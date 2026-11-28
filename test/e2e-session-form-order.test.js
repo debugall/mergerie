@@ -117,12 +117,13 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'taskReviewAfterRow',
       'taskConvergeRow',
       'taskAutoPushRow',
+      'taskCommitRow',                 // le message du commit, avec les décisions git — plus caché sous « Avancé »
       'taskImages',                    // une possibilité, pas une étape
       'taskAskQuestionsRow',           // COMMENT : l'IA peut demander, hors de l'accordéon
       'taskPlanFirstRow',              // …et planifier d'abord : même famille, codage seulement
       'taskScheduleRow',               // QUAND : lancer plus tard, juste au-dessus du bouton qu'elle renomme
       'taskRepeatRow',                 // …ou répéter : l'autre façon de dire quand, elle aussi renomme le bouton
-      'taskAdvanced',                  // message de commit, session d'agent, skills — replié
+      'taskAdvanced',                  // session d'agent, skills — replié
     ]);
     assert.equal(await page.evaluate(() => document.querySelector('#taskAdvanced').open), false, 'l’avancé démarre replié');
     assert.deepEqual(erreurs, []);

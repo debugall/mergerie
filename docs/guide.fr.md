@@ -916,8 +916,9 @@ le `Relancer` d'un projet en particulier.
 
 **La case est en vue, « Avancé » est replié.** « L'IA peut me poser des questions » a quitté
 l'accordéon Avancé : c'est une décision prise pour chaque session, pas un réglage à aller chercher — elle
-est au-dessus de « Lancer plus tard », dans les formulaires de codage, d'exploration et sur dépôt local. L'accordéon
-(message de commit, session d'agent à reprendre, skills) s'ouvre replié pour que le formulaire tienne à
+est au-dessus de « Lancer plus tard », dans les formulaires de codage, d'exploration et sur dépôt local. Le **message de commit** est
+sorti lui aussi : il suit « Auto-push », avec les décisions git de la session. L'accordéon
+(session d'agent à reprendre, skills) s'ouvre replié pour que le formulaire tienne à
 l'écran ; un clic le déplie, et l'édition d'une session le déplie d'elle-même quand un de ses champs
 porte une valeur.
 

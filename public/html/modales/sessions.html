@@ -145,6 +145,11 @@
                 <!-- HORS DÉPÔT SEULEMENT : sur dépôt, la MR se crée depuis la carte ou par la convergence. Ici la
                      forge se retrouve par le remote du dossier ; sans remote connu, la branche est poussée et c'est tout. -->
                 <label id="taskCreateMrRow" class="inline-check" hidden><input type="checkbox" name="create_mr" /> <span data-i18n="local.git.create-mr">Créer la merge request (implique le push)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="local.git.create-mr-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+                <!-- LE MESSAGE DE COMMIT, à côté du push qu'il précède : il se décide avec la session, il n'est
+                     pas un réglage qu'on cherche dans « Avancé ». -->
+                <label id="taskCommitRow"><span data-i18n="task.lbl.message-de-commit-optionnel">Message de commit (optionnel)</span> <button type="button" class="hint" tabindex="-1" aria-label="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-tip="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-i18n-tip="task.tip.message-du-commit-cree-par"><svg class="ico"><use href="#i-info"/></svg></button>
+                    <input name="commit_message" placeholder="défaut : 1ère ligne du prompt" data-i18n-placeholder="task.ph.defaut-1ere-ligne-du-prompt" />
+                </label>
             </div>
             <!-- UNE LIGNE, PAS UNE BOÎTE POINTILLÉE DE 80 PIXELS VIDE : joindre un fichier est
                  une possibilité, pas une étape. -->
@@ -273,9 +278,6 @@
                     </div>
                     <p class="muted" style="margin:4px 0 0" data-i18n="agents.task.skills-hint">Tape « / » dans la demande pour insérer un skill, « @ » pour nommer un sous-agent.</p>
                 </div>
-                <label id="taskCommitRow"><span data-i18n="task.lbl.message-de-commit-optionnel">Message de commit (optionnel)</span> <button type="button" class="hint" tabindex="-1" aria-label="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-tip="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-i18n-tip="task.tip.message-du-commit-cree-par"><svg class="ico"><use href="#i-info"/></svg></button>
-                <input name="commit_message" placeholder="défaut : 1ère ligne du prompt" data-i18n-placeholder="task.ph.defaut-1ere-ligne-du-prompt" />
-            </label>
             </details>
             <div class="modal-actions">
                 <button type="button" id="taskCancel" class="btn" title="Fermer sans enregistrer" data-i18n-title="task.title.fermer-sans-enregistrer" data-i18n="task.btn.annuler">Annuler</button>

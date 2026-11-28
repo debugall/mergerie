@@ -106,6 +106,20 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     await fermerSession();
   });
 
+  test('la chaîne de validation est un bloc encadré : ses cases ne se lisent pas dans la foulée de celles de la session', async () => {
+    await ouvrirSession('code');
+    const cadre = (sel) => page.locator(sel).evaluate((e) => { const c = getComputedStyle(e); return c.borderTopStyle !== 'none' && parseFloat(c.borderTopWidth) > 0; });
+    assert.equal(await cadre('#taskChaineBox'), true, 'la chaîne a son cadre');
+    assert.equal(await cadre('#taskChaineList'), true, 'la liste des vérificateurs a sa boîte');
+    // Ce qui ne vaut que pour la chaîne est dedans ; les décisions de la session, dehors.
+    assert.equal(await page.locator('#taskChaineBox #taskChaineScenRow').count(), 1);
+    assert.equal(await page.locator('#taskChaineBox #taskChaineSkillRow').count(), 1);
+    for (const n of ['review_after', 'converge_after', 'auto_push', 'commit_message']) {
+      assert.equal(await page.locator(`#taskChaineBox [name="${n}"]`).count(), 0, `${n} hors du cadre de la chaîne`);
+    }
+    await fermerSession();
+  });
+
   test('l’avancé groupe les champs qu’on ne touche pas, replié ; la question de l’IA reste dehors', async () => {
     await ouvrirSession('code');
     /* REGROUPÉS ET REPLIÉS. Ils ferment le formulaire sous un titre qui dit ce qu'ils sont, et
@@ -116,7 +130,9 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
       'replié par défaut : le formulaire tient à l’écran, un clic déplie');
     const dedans = await page.$$eval('#taskAdvanced input, #taskAdvanced textarea',
       (els) => els.map((e) => e.name).filter(Boolean));
-    assert.deepEqual(dedans.sort(), ['commit_message', 'session_id']);
+    assert.deepEqual(dedans, ['session_id']);
+    // Le message de commit se décide avec la session : sous les yeux, à côté du push.
+    assert.equal(await page.locator('#taskForm [name="commit_message"]').isVisible(), true, 'le message de commit est hors de l’accordéon');
     assert.equal(await page.locator('#taskForm [name="ask_questions"]').isVisible(), true,
       'la case est sous les yeux, hors de l’accordéon');
     await page.locator('#taskAdvanced > summary').click();

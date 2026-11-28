@@ -434,11 +434,11 @@ function infoDuplication(brancheDecalee, nImages) {
    L'ÉDITION n'a ni l'un ni l'autre : elle enregistre (voir les appelants qui posent
    `launchAfterCreate = false` et masquent le secondaire). */
 /* L'ACCORDÉON « AVANCÉ » DÉMARRE REPLIÉ. À l'édition, une valeur qu'on ne verrait pas serait
-   une surprise : s'il porte un message de commit ou une session d'agent, on le déplie. */
+   une surprise : s'il porte une session d'agent, on le déplie. */
 function deplierAvanceSiRempli(f) {
   const av = $('#taskAdvanced');
   if (!av) return;
-  const rempli = (f.commit_message && f.commit_message.value) || (f.session_id && f.session_id.value);
+  const rempli = f.session_id && f.session_id.value;
   if (rempli) av.open = true;
 }
 function boutonsCreation() {

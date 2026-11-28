@@ -218,13 +218,13 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
       { fn: () => document.querySelector('#targetRows .target-row .t-base').value === 'develop' },
     );
 
-    await deplierAvance();
-    await page.locator('#taskForm [name="commit_message"]').fill('feat: cache du panier');
+    await page.locator('#taskForm [name="commit_message"]').fill('feat: cache du panier');   // sous les yeux, sans déplier « Avancé »
     for (const c of ['ask_questions', 'review_after', 'notify_jira', 'auto_push', 'plan_first']) {
       await page.locator(`#taskForm [name="${c}"]`).check();
     }
 
-    // Skills et sous-agents : le filtre MASQUE sans décocher.
+    // Skills et sous-agents : le filtre MASQUE sans décocher. Ils sont, eux, sous « Avancé ».
+    await deplierAvance();
     await page.waitForSelector('#taskSkills [data-skill$="|perso"]');
     await page.locator('#taskSkills [data-skill$="|perso"]').check();
     await page.locator('#taskSubagents [data-skill$="|chercheur"]').check();
@@ -602,7 +602,6 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     const avant = compte('local_task');
     await ouvrir('local');
     const visible = (sel) => page.locator(sel).isVisible();
-    await deplierAvance();
     assert.equal(await visible('#taskLocalBranchRow'), true, 'le champ branche est offert hors dépôt');
     for (const sel of ['#codeOnlyFields', '#taskAutoPushRow', '#taskCreateMrRow', '#taskConvergeRow']) {
       assert.equal(await visible(sel), true, `${sel} : les cases git se voient avant la branche`);
@@ -823,8 +822,9 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     assert.equal(await page.locator('#taskConvergeRow').isVisible(), true, 'pas encore lancée : la case est là');
     assert.equal(await page.locator('#taskForm [name="label"]').inputValue(), 'Ajout du cache');
     assert.equal(await page.locator('#taskForm [name="commit_message"]').inputValue(), 'feat: cache du panier');
-    // Un message de commit relu se VOIT : l'avancé s'est déplié tout seul à l'édition.
-    assert.equal(await page.locator('#taskAdvanced').evaluate((e) => e.open), true, 'l’avancé se déplie quand il porte une valeur');
+    // Un message de commit relu se VOIT : il est hors de l'avancé, qui reste replié sans session d'agent à reprendre.
+    assert.equal(await page.locator('#taskForm [name="commit_message"]').isVisible(), true, 'le message de commit relu est sous les yeux');
+    assert.equal(await page.locator('#taskAdvanced').evaluate((e) => e.open), false, 'rien dans l’avancé : il reste replié');
     for (const c of ['ask_questions', 'review_after', 'notify_jira', 'auto_push', 'plan_first']) {
       assert.equal(await page.locator(`#taskForm [name="${c}"]`).isChecked(), true, `${c} relu`);
     }

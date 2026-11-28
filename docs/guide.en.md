@@ -793,8 +793,9 @@ message, auto-push, verifier) — last because it is chronologically last, and i
 soon as there is nothing to commit. Two discreet captions separate the last three groups; a **free
 question** shows none of them, it only has the request. **“The AI may ask me questions when unsure” stays in
 plain sight**, above “Launch later, on”, in the coding, exploration and local repo forms alike: whether the AI
-may stop and ask is a decision you take for each session, not a setting to go looking for. The **Advanced**
-accordion (commit message, agent session to resume, skills, read-only linked projects) opens **folded** so the
+may stop and ask is a decision you take for each session, not a setting to go looking for. The **commit
+message** is out too: it follows “Auto-push”, with the session's git decisions. The **Advanced**
+accordion (agent session to resume, skills, read-only linked projects) opens **folded** so the
 form fits the screen; one click unfolds it, and editing a session unfolds it by itself when one of its fields
 holds a value.
 

@@ -107,9 +107,16 @@
 .task-jetons-note { margin: 4px 0 0; color: var(--amber-text, var(--amber)); }
 
 /* La chaîne de validation : le choix dans la fenêtre de session, et son état sur la carte. */
-.task-chaine-box { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
-.task-chaine-list { max-height: 160px; overflow-y: auto; }
-.task-chaine-row { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; }
+/* LA CHAÎNE EST UN BLOC À PART : un cadre qui tient ensemble la liste des vérificateurs et ce qui ne vaut que pour
+   elle (skill de diagnostic, tests écrits à la fin), la liste elle-même dans sa boîte comme les autres listes à
+   cocher. Sans ça, ses cases se lisaient dans la foulée de « Reviewer », « converger », « Auto-push » — des
+   décisions de la session, pas des vérificateurs. */
+.task-chaine-box { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.task-chaine-list { max-height: 160px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); padding: 4px; }
+.task-chaine-list:empty { display: none; }
+.task-chaine-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 5px; cursor: pointer; }
+.task-chaine-row:hover { background: var(--panel); }
+.task-chaine-box > .inline-check, .task-chaine-box > label { margin: 0; }
 .task-chaine-rang { min-width: 1.5em; font-weight: 600; color: var(--accent); }
 .task-chaine { margin: 6px 0 2px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .task-chaine.is-attention { border-color: var(--amber); }

@@ -46,6 +46,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ### Changed
 
+- **AI Dev: the validation chain reads as one block in the session window.** Its verifiers sit in their own framed list, with the diagnosis skill and “Write the tests at the end of the chain” inside the same frame, so they no longer run on into the session's own boxes (review, converge, auto-push).
+- **AI Dev: the commit message is no longer hidden under Advanced.** In the coding session window it now sits with the git decisions, right after Auto-push, open from the start.
 - **A verifier no longer runs twice at once.** Two verifications of the same verifier — two merge requests verified on arrival, a session's validation chain and a preparation — used to run side by side when they touched different repositories, and a verifier's commands often start an environment of their own (ports, database, containers). The second now waits for the first in the queue.
 - **Jira is no longer moved to another status on a merge.** The Jira box of the merge window used to move the ticket to the next state and add a comment; it now only posts the merge request's link, in the ticket's single Mergerie comment (see *Post the merge request link*). The ticket's status is decided in Jira.
 - **Dev IA: “Out-of-repo coding” is now “Local repo coding”** (« Codage sur dépôt local »), and the Jira ticket button “Code outside a repo” becomes “Code on a local repo” — the name says what you pick, a folder on your machine.
