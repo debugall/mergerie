@@ -194,6 +194,32 @@ async function loadTasks() {
   loadLots();
 }
 
+/* LA FRISE EN DIRECT sur les cartes. La liste ne se relisait qu'au début et à la fin d'un job, or une
+   convergence ou une chaîne de validation franchit toutes ses étapes DANS un seul job : la frise restait
+   sur l'étape où on l'avait trouvée, jusqu'à recharger la page. Tant qu'une session de la liste a une
+   étape qui tourne ou attend son tour, on la relit toutes les 3 s, comme la Supervision ; on ne réécrit
+   l'écran que si un statut ou une frise a changé (un formulaire ouvert est repris par `renderTasks`, qui
+   arme ce suivi à chaque rendu : changer de sous-onglet le relance aussi). */
+let frisesTimer = null;
+const friseActive = (t) => t.status === 'running'
+  || ((t.workflow || {}).etapes || []).some((e) => e.etat === 'en_cours' || e.etat === 'en_file');
+const sigFrises = (ts) => JSON.stringify(ts.map((t) => [t.id, t.status, t.workflow]));
+function suivreFrises() {
+  if (frisesTimer) return;
+  frisesTimer = setInterval(async () => {
+    const ici = $('#tab-task.active') && taskVue !== 'cockpit' && (taskKind === 'code' || taskKind === 'local');
+    if (!ici || ![...allTasks, ...localTasks].some(friseActive)) { clearInterval(frisesTimer); frisesTimer = null; return; }
+    if (document.hidden) return;
+    const seq = tasksSeq;
+    let tasks; let locals;
+    try { [tasks, locals] = await Promise.all([api('/tasks'), api('/local-tasks')]); } catch { return; }
+    if (seq !== tasksSeq) return;          // un chargement complet est passé entre-temps
+    if (sigFrises(tasks) === sigFrises(allTasks) && sigFrises(locals) === sigFrises(localTasks)) return;
+    allTasks = tasks; localTasks = locals;
+    renderTasks();
+  }, 3000);
+}
+
 // Texte de recherche courant (sessions de codage, hors dépôt et exploration partagent
 // le même champ : une seule liste est visible à la fois).
 function taskQuery() {

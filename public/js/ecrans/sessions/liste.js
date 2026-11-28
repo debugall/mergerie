@@ -273,6 +273,7 @@ function reportHiddenCount(n) {
 }
 
 function renderTasks() {
+  suivreFrises();
   renderFiltreProprio();
   renderFiltreSpec();
   const isLocal = taskKind === 'local';

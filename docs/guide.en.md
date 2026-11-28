@@ -1037,14 +1037,14 @@ session's repositories. The test worktrees are removed with the session; its bra
 forge. A chain set up before this version keeps its box ticked: its scenario verifier and skill are ignored, and the
 step now writes its tests itself then runs the whole chain again (`MERGERIE_SCENARIO` stays set, empty).
 
-**The cockpit.** The **Cockpit** sub-tab, first in **Dev AI**, is the view you leave open (the orange badge on the Dev AI menu counts, from any screen, what waits for you there, and leads there in one click) while the agents work: **Your turn** (a
+**Supervision.** The **Supervision** sub-tab, last in **Dev AI**, is the view you leave open (the orange badge on the Dev AI menu counts, from any screen, what waits for you there, and leads there in one click) while the agents work: **Your turn** (a
 session asking a question or waiting for its plan's approval, a stopped chain with the reason — broken
 base, broken branch and its diagnosis, failing scenario —, a session in error), **Running** (what runs or
 waits for its turn, with the job's last line), **Done (24 h)** (chain validated or all green, or a session
 pushed without a chain). Re-read every three seconds while shown; each row opens its session in one click.
 Sessions idle for three days are left out.
 
-**The workflow strip.** Each row — and, in **Coding** and **Local repo coding**, each session card — shows
+**The workflow strip.** Each row — and, in **Coding** and **Local repo coding**, each session card, re-read every 3 s while a step is running or queued, without reloading the page — shows
 **every step** of the session, in order, and what is going to happen: **Coding** → **Push** → the convergence loop (**Review** with its score, then **Fix n** and
 **Review n** per pass, and the end — threshold reached, cap, score dropping) → each verifier of the chain
 (**base**, then **branch**, and its **diagnosis** if any) → the tests (**Tests written**,
@@ -1103,13 +1103,13 @@ unfolds in the block its status, description, “#tech” comment and comments, 
 default when the ticket names no repository, and with no extra Jira call. Repositories the ticket's text
 **names without a token** (“the payment module”) are offered as chips: one click fills the repository row. Its request comes from its `&&> …` lines (otherwise: carry
 out the ticket described), its label and commit message from the key and summary. Each block has three
-buttons: **`Start`** (created and started), **`Save without starting`** (created, it waits in the cockpit's
+buttons: **`Start`** (created and started), **`Save without starting`** (created, it waits in Supervision's
 **Ready to start**) and **`Edit`** (created without starting, then opened in the session window — with no
 repository typed, the window prepared from the ticket). So you start tickets **one by one**; **`Start all`**
 and **`Save all without starting`** do the same for the remaining blocks. Creating or starting costs no Jira
 call.
 
-**Ready to start, and delete.** The cockpit lists sessions saved without starting under **Ready to start**,
+**Ready to start, and delete.** Supervision lists sessions saved without starting under **Ready to start**,
 with **`Start`** and **`Edit`**. Every row that is not running has a **bin**: it deletes the session **and every
 other session of the same ticket** (the confirmation says how many), validation chain included; a running
 session blocks the deletion.
@@ -1339,7 +1339,7 @@ launch. The number is **pre-filled** if the working branch already contains a ke
 - **⚡ Converge from a session — *from prompt to converged MR*.** The
   `…then converge up to 8/10 (3 passes max)` checkbox of the **new session dialog** — **kept on the session**:
   it is read back and can be changed when editing as long as the session has not been started, and its first
-  **`Start`** (the card, the cockpit, “Start my day”) converges; a later re-run stays a re-run — and the
+  **`Start`** (the card, Supervision, “Start my day”) converges; a later re-run stays a re-run — and the
   `Converge` button of an **existing session** — chain **the whole path** without intervention: the AI **codes**
   the task → **commit** → **push** → **creates the MR** (target = the starting branch) → then starts the
   **convergence loop** (review → fix → re-review) until the threshold. You write an intention, you come

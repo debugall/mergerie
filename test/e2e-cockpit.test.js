@@ -287,6 +287,13 @@ describe('Cockpit et « Lancer ma journée »', () => {
     });
     after(async () => { if (navigateur) await navigateur.close(); });
 
+    test('la Supervision est le dernier sous-onglet de Dev IA', async () => {
+      const ordre = await page.$$eval('#tab-task .subnav > button', (bs) => bs.map((b) => b.dataset.vue || b.dataset.kind));
+      assert.equal(ordre[0], 'code');
+      assert.equal(ordre.at(-1), 'cockpit');
+      assert.equal((await page.locator('#tab-task .subnav [data-vue="cockpit"]').innerText()).trim(), 'Supervision');
+    });
+
     test('le sous-onglet de Dev IA montre les trois sections, la chaîne arrêtée « à toi », et sa session s’ouvre d’un clic', async () => {
       assert.equal(await page.locator('nav button[data-tab="cockpit"]').count(), 0, 'plus de menu à part');
       assert.equal(await page.locator('#taskList').isHidden(), true, 'le cockpit remplace la liste');
@@ -321,7 +328,7 @@ describe('Cockpit et « Lancer ma journée »', () => {
       assert.equal(await page.locator('#cockpitBox').isHidden(), true);
       // La pastille orange de Dev IA dit ce qui attend, et y mène.
       await page.locator('#navATOiTask:not([hidden])').waitFor();
-      assert.match(await page.locator('#navATOiTask').getAttribute('aria-label'), /cockpit/);
+      assert.match(await page.locator('#navATOiTask').getAttribute('aria-label'), /Supervision/);
       await page.locator('#navATOiTask').click();
       await page.locator('#tab-task.active.vue-cockpit #cockpitBox [data-cockpit-sec="a_toi"]').waitFor();
       await page.locator('#tab-task .subnav [data-kind="code"]').click();

@@ -485,6 +485,25 @@ describe('La frise du déroulé, cas par cas', () => {
       assert.equal(await boite().locator('.frise-etapes:not([hidden])').count(), 0, 'repliée, elle le reste aussi');
     });
 
+    test('sur la carte d’une session de codage, la frise suit le job sans recharger la page, et cesse de se relire une fois tout posé', async () => {
+      const t = await creer({ targets: [{ repo_id: r1, branch: 'ai/direct' }] });
+      const [c1] = cibles(t.id);
+      app.db.prepare("UPDATE task SET status = 'running' WHERE id = ?").run(t.id);
+      app.db.prepare("UPDATE task_target SET status = 'running' WHERE id = ?").run(c1);
+      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await page.locator('nav button[data-tab="task"]').click();   // la liste relue une fois, avec la session qui tourne
+      const code = page.locator(`#taskList [data-frise="code-${t.id}"] .ph-code`);
+      await page.waitForFunction((id) => !!document.querySelector(`#taskList [data-frise="code-${id}"] .ph-code.is-en_cours`), t.id);
+      // Le job avance en base, sans job qui démarre ni qui finit : seule la relecture périodique peut le montrer.
+      app.db.prepare("UPDATE task_target SET status = 'done', commit_sha = 'abc1234' WHERE id = ?").run(c1);
+      app.db.prepare("UPDATE task SET status = 'done' WHERE id = ?").run(t.id);
+      await page.waitForFunction((id) => !!document.querySelector(`#taskList [data-frise="code-${id}"] .ph-code.is-fait`), t.id, { timeout: 15000 });
+      assert.match(await code.getAttribute('class'), /is-fait/);
+      // Plus rien ne tourne : la relecture s'arrête d'elle-même au tour suivant.
+      await page.waitForFunction(() => frisesTimer === null, null, { timeout: 15000 });
+      await app.api('DELETE', `/api/tasks/${t.id}`);
+    });
+
     test('étroite, la frise se redresse à la verticale ; « réduire les animations » arrête l’arc qui tourne', async () => {
       const s = { id: 9106, kind: 'code', workflow: { etapes: [{ cle: 'code', etat: 'fait' }, { cle: 'review', n: 0, etat: 'en_cours' }, { cle: 'validee', etat: 'a_venir' }], courante: 1, continuer: null } };
       await poser(s);

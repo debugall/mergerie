@@ -1084,7 +1084,7 @@ forge. Une chaîne configurée avant cette version garde sa case cochée : son v
 scénarios sont ignorés, et l'étape écrit désormais ses tests elle-même puis rejoue toute la chaîne
 (`MERGERIE_SCENARIO` reste posée, vide).
 
-**Le cockpit.** Le sous-onglet **Cockpit**, le premier de **Dev IA**, est la vue qu'on laisse ouverte (la pastille orange du menu Dev IA compte, depuis n'importe quel écran, ce qui t'y attend, et y mène d'un clic) pendant que les agents travaillent :
+**La supervision.** Le sous-onglet **Supervision**, le dernier de **Dev IA**, est la vue qu'on laisse ouverte (la pastille orange du menu Dev IA compte, depuis n'importe quel écran, ce qui t'y attend, et y mène d'un clic) pendant que les agents travaillent :
 **À toi** (une session qui pose une question ou attend l'approbation de son plan, une chaîne arrêtée avec
 la raison — base cassée, branche cassée et le diagnostic, scénario en échec —, une session en erreur),
 **En cours** (ce qui tourne ou attend son tour, avec la dernière ligne du job), **Terminé (24 h)** (chaîne
@@ -1092,7 +1092,7 @@ validée ou toute verte, ou session poussée sans chaîne). Relu toutes les troi
 affiché ; chaque ligne ouvre sa session d'un clic. Les sessions sans mouvement depuis trois jours n'y sont pas.
 
 **La frise du déroulé.** Chaque ligne — et, dans **Codage** et **Codage sur dépôt local**, chaque carte de
-session — montre **toutes les étapes** de la session, dans l'ordre, et ce qui va se passer : **Codage** → **Push** → la boucle de convergence (**Review** avec sa note, puis
+session, relue toutes les 3 s tant qu'une étape tourne ou attend, sans recharger la page — montre **toutes les étapes** de la session, dans l'ordre, et ce qui va se passer : **Codage** → **Push** → la boucle de convergence (**Review** avec sa note, puis
 **Correction n** et **Review n** par passe, et la fin — seuil atteint, plafond, note en baisse) → chaque
 vérificateur de la chaîne (**base**, puis **branche**, et son **diagnostic** s'il y en a un) → le
 les tests (**Écriture des tests**, une étape par dépôt touché avec sa zone, puis **« avec les tests »** pour
@@ -1155,12 +1155,12 @@ et sans appel Jira de plus. Les dépôts que le texte du ticket **cite sans jeto
 sont proposés en pastilles : un clic remplit la ligne de dépôt. Sa demande vient
 de ses lignes `&&> …` (à défaut : réaliser le ticket décrit), son libellé et son message de commit de la clé
 et du titre. Chaque bloc a trois boutons : **`Lancer`** (créée et lancée), **`Enregistrer sans lancer`**
-(créée, elle attend dans **Prêt à lancer** du cockpit) et **`Éditer`** (créée sans être lancée, puis ouverte
+(créée, elle attend dans **Prêt à lancer** de la Supervision) et **`Éditer`** (créée sans être lancée, puis ouverte
 dans la fenêtre de session — sans dépôt saisi, la fenêtre préparée depuis le ticket). Tu lances donc les
 tickets **un par un** ; **`Tout lancer`** et **`Tout enregistrer sans lancer`** font de même pour les blocs
 restants. Créer ou lancer ne coûte aucun appel Jira.
 
-**Prêt à lancer, et supprimer.** Le cockpit range les sessions enregistrées sans être lancées dans **Prêt à
+**Prêt à lancer, et supprimer.** La Supervision range les sessions enregistrées sans être lancées dans **Prêt à
 lancer**, avec **`Lancer`** et **`Éditer`**. Chaque ligne qui ne tourne pas a une **corbeille** : elle supprime
 la session **et toutes celles du même ticket** (la confirmation dit combien), chaîne de validation comprise ;
 une session en cours bloque la suppression.
@@ -1405,7 +1405,7 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
 - **⚡ Converger depuis une session — *du prompt à la MR convergée*.** La case
   `…puis converger jusqu’à 8/10 (3 passes max)` de la **modale de nouvelle session** — **retenue sur la
   session** : elle se relit et se modifie à l'édition tant que la session n'a pas été lancée, et son premier
-  **`Lancer`** (la carte, le cockpit, « Lancer ma journée ») converge ; une relance ensuite reste une relance — et le bouton
+  **`Lancer`** (la carte, la Supervision, « Lancer ma journée ») converge ; une relance ensuite reste une relance — et le bouton
   `Converger` d’une **session existante** — enchaînent **tout le chemin** sans
   intervention : l'IA **code** la tâche → **commit** → **push** → **crée la MR** (cible = la branche de
   départ) → puis lance la **boucle de convergence** (review → correction → re-review) jusqu'au seuil.

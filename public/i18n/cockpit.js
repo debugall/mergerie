@@ -9,8 +9,8 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   return {
     fr: {
-      "cockpit.title": "Cockpit",
-      "cockpit.tab-title": "Cockpit : tes sessions du jour, ce qui attend ta réponse, ce qui tourne",
+      "cockpit.title": "Supervision",
+      "cockpit.tab-title": "Supervision : tes sessions du jour, ce qui attend ta réponse, ce qui tourne",
       "cockpit.subtitle": "tes sessions du jour",
       "cockpit.sec.a_toi": "À toi",
       "cockpit.sec.en_cours": "En cours",
@@ -151,8 +151,8 @@
       "cockpit.delete.running": "La session #{id} tourne : arrête-la avant de supprimer.",
     },
     en: {
-      "cockpit.title": "Cockpit",
-      "cockpit.tab-title": "Cockpit: today's sessions, what waits for your answer, what is running",
+      "cockpit.title": "Supervision",
+      "cockpit.tab-title": "Supervision: today's sessions, what waits for your answer, what is running",
       "cockpit.subtitle": "today's sessions",
       "cockpit.sec.a_toi": "Your turn",
       "cockpit.sec.en_cours": "Running",
