@@ -64,6 +64,8 @@ const TEXTES = {
     verifAuto: 'Coché « automatique », il part tout seul dès qu’une merge request arrive, et le résultat attend sur la carte',
     session: 'Du prompt à la MR convergée : l’IA code, commit, pousse, ouvre la MR et la fait converger. Le merge reste à toi',
     question: 'En cas d’ambiguïté, l’IA s’arrête et te demande — au lieu de deviner',
+    supervision: 'La Supervision : tes sessions du jour d’un coup d’œil — ce qui attend ta réponse, ce qui tourne, ce qui est fini',
+    supervisionFrise: 'Chaque session se lit comme un pipeline : code et push, convergence notée passe par passe, validation par les vérificateurs',
     agents: 'Un agent est un profil de session : un rôle, un périmètre de dépôts, des outils, une sortie — et parfois un horaire',
     agentsKnow: 'Un agent de domaine garde la carte de son sujet, versionnée — et l’outil compte les commits qui l’ont périmée',
     briefTitre: 'Notes',
@@ -90,6 +92,8 @@ const TEXTES = {
     verifAuto: 'Tick “automatic” and it fires on its own as soon as a merge request lands, with the result waiting on the card',
     session: 'From prompt to merged-ready MR: the AI codes, commits, pushes, opens the MR and converges it. The merge stays yours',
     question: 'When something is ambiguous the AI stops and asks — instead of guessing',
+    supervision: 'Supervision: today’s sessions at a glance — what waits for your answer, what is running, what is done',
+    supervisionFrise: 'Each session reads like a pipeline: code and push, convergence scored pass by pass, validation by the verifiers',
     agents: 'An agent is a session profile: a role, a scope of repositories, tools, an output — and sometimes a schedule',
     agentsKnow: 'A domain agent keeps the map of its subject, versioned — and the tool counts the commits that made it stale',
     briefTitre: 'Notes',
@@ -484,6 +488,29 @@ async function enregistrer(lang) {
       await sleep(900);
       await moveTo(page, page.locator('#taskList .q-opt').first());
       await sleep(4000);
+    });
+
+    /* ═══ 5 bis) Supervision ═══
+       Le dernier sous-onglet de Dev IA : toutes les sessions du jour rangées par ce qu'elles
+       attendent de toi, chacune avec sa frise en pipeline. On ouvre la phase courante d'une
+       chaîne arrêtée « à toi », puis on survole la courbe de convergence d'une session en cours. */
+    await section('Dev IA · Supervision', async () => {
+      await clickEl(page, page.locator('#tab-task .subnav [data-vue="cockpit"]'));
+      await page.waitForSelector('#cockpitBox [data-cockpit-sec]', { state: 'visible', timeout: 10000 }).catch(() => {});
+      if (!(await need(page, '#cockpitBox .cockpit-item', 'Supervision'))) return;
+      await cap(page, T.supervision);
+      await sleep(900);
+      await glide(page, W * 0.5, H * 0.4);
+      await sleep(2600);
+      await cap(page, T.supervisionFrise);
+      const courbe = page.locator('#cockpitBox svg.frise-courbe').first();
+      if (await present(page, '#cockpitBox svg.frise-courbe')) { await moveTo(page, courbe, 520); await sleep(2200); }
+      else warnings.push('« Supervision » : aucune courbe de convergence en démo');
+      const tete = page.locator('#cockpitBox .frise-phase.is-courante .frise-phase-tete').first();
+      if (await present(page, '#cockpitBox .frise-phase.is-courante .frise-phase-tete')) {
+        await clickEl(page, tete);
+        await sleep(3200);
+      }
     });
 
     /* ═══ 5 bis) Agents ═══
