@@ -11,6 +11,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-11-29
+
 ### Added
 
 - **AI Dev: a validation chain after a coding session.** The session window's new **Validation chain** ticks verifiers in the order they run. When the session (or its convergence) ends, each one runs on the session's **base**, then — green — on its **branch**, one after the other, with **two attempts per side**. Red twice on the base: that verifier stops and waits for you — a notification and a todo say *your turn* — while the next ones go on; red twice on the branch, same. **Run again** on the card replays only what is not green; a pushed fix (follow-up or push) replays every verifier's branch, not the base. Any verifier can be chosen, even one that does not cover the session's repositories — the test repository's, typically: those repositories are put on the base or the branch in your local clone for its run. The same verifier never runs twice at once: started elsewhere, it waits for its turn. The card shows each verifier's base and branch, and the attempt in progress.
@@ -59,10 +61,10 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ### Removed
 
-- **The *Team* tab (“Our morning”).** The page of pending decisions, unanswered questions and failing verifications is gone, along with its menu entry: the same facts are on the Reviews, AI Dev and Cockpit cards, where the gestures are. The **Team workstations** list — each author of the data repository, their last sync, *quiet* past N working days — stays in Settings → Shared data, with its setting.
-
+- **The *Team* tab (“Our morning”).** The page of pending decisions, unanswered questions and failing verifications is gone, along with its menu entry: the same facts are on the Reviews, AI Dev and Supervision cards, where the gestures are. The **Team workstations** list — each author of the data repository, their last sync, *quiet* past N working days — stays in Settings → Shared data, with its setting.
 
 ### Fixed
+
 - **Tell Jira when a merge request is merged: also when it is merged from Mergerie.** Only a merge seen by discovery or *Refresh from the forge* commented the ticket; one merged from the merge window was marked closed on the spot and never reached the ticket.
 - **Agents: the repository list scrolls again.** In New agent and New domain agent, with many repositories only the first three showed and the list would not scroll; it now scrolls down to the last one.
 - **Jira, demo mode: loading an epic's tickets no longer fails** (the demo list was read as an array).
@@ -4293,7 +4295,8 @@ well; a few things now ask for a click or a setting, and those are listed first.
 
 First public release — see the [README](./README.md) for what the tool does.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/debugall/mergerie/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/debugall/mergerie/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/debugall/mergerie/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/debugall/mergerie/compare/v2.0.1...v3.0.0
