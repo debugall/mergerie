@@ -761,6 +761,19 @@ function verserEnMarge(repoId) {
    travail du relecteur — « à traiter », « reviewée », le contexte saisi à la main — est
    exactement ce qu'une équipe a intérêt à partager. Ce sont ses `partagees` qui partent, et
    elles seules. */
+/* La famille sous laquelle l'aperçu du rattachement compte une table : c'est aussi la clé de son
+   libellé, `datasync.apercu.<famille>`. Une table partagée absente d'ici s'affichait sous son nom
+   brut de clé de traduction — un test vérifie que chaque table de `tablesFichier()` a la sienne. */
+const GROUPES_APERCU = {
+  mr: 'mrs', review: 'reviews', review_version: 'reviews', finding: 'reviews',
+  convergence_run: 'reviews', review_rule: 'rules', verifier: 'verifiers', verification: 'verifiers',
+  agent: 'agents', agent_knowledge: 'agents', task: 'sessions', local_task: 'sessions',
+  question: 'sessions', agent_pass: 'sessions', piece_jointe: 'sessions',
+  note_page: 'notes', todo: 'todos', lot: 'lots', config: 'settings',
+  repo_group: 'repo_groups', ticket_spec: 'specs', ticket_spec_version: 'specs',
+};
+const groupeApercu = (table) => GROUPES_APERCU[table] || table;
+
 const tablesFichier = () => registre.REGISTRE
   .filter((e) => (e.famille === 'P' || (e.partagees || []).length) && e.chemin && e.toFile)
   .map((e) => e.table);
@@ -920,6 +933,7 @@ module.exports = {
   tablesFichier,
   partageable,
   apercuExport,
+  groupeApercu,
   marquer,
   verifierFormat,
   exporterTout,

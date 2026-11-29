@@ -24,6 +24,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **Pipelines: the “Your turn” and “Running” lists no longer miss runs** past the first page of open runs, and their count is the real one.
 - **Pipelines: smaller fixes.** Answering an agent's questions on several repositories refuses the whole answer when one repository has none, instead of starting the first and failing on the second; ticking several tickets no longer stops at the first one already running (the others start, the refused ones are named); “Edit what follows” moves the run at once instead of at the next tick; the node's job log no longer shows lines twice, and a late refresh no longer brings back a “Your turn” banner you just answered.
 
+- **Settings → Shared data: the attach preview names every family.** Repository groups and technical briefs (with their versions) were counted under raw translation keys — `datasync.apercu.repo_group`, `datasync.apercu.ticket_spec`, `datasync.apercu.ticket_spec_version` — instead of a label. They now read *repository groups* and *technical briefs and their versions*, in French and in English.
+
 ## [4.0.0] - 2026-11-29
 
 ### Added

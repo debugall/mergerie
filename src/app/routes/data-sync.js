@@ -38,13 +38,6 @@ app.get('/api/data-sync/postes', wrap((req, res) => {
  * l'apprendre maintenant plutôt qu'en cherchant sa session chez un collègue.
  * Le sens du geste (initialiser un dépôt vide / rejoindre un dépôt pourvu) vient d'un
  * `ls-remote` : pas de clone, pas d'écriture, rien d'irréversible avant le « oui ». */
-const GROUPES_APERCU = {
-  mr: 'mrs', review: 'reviews', review_version: 'reviews', finding: 'reviews',
-  convergence_run: 'reviews', review_rule: 'rules', verifier: 'verifiers', verification: 'verifiers',
-  agent: 'agents', agent_knowledge: 'agents', task: 'sessions', local_task: 'sessions',
-  question: 'sessions', agent_pass: 'sessions', piece_jointe: 'sessions',
-  note_page: 'notes', todo: 'todos', lot: 'lots', config: 'settings',
-};
 /* UN POST, ET NON UN GET : l'aperçu lance `git ls-remote` et `git fetch` vers une adresse
    REÇUE. En GET, n'importe quelle page ouverte dans le navigateur pouvait faire joindre à ce
    poste l'adresse de son choix ; en POST, la requête doit venir de l'application. Et l'adresse
@@ -56,7 +49,7 @@ app.post('/api/data-sync/preview', wrap(async (req, res) => {
   const partants = {};
   const retenus = {};
   for (const table of store.tablesFichier()) {
-    const groupe = GROUPES_APERCU[table] || table;
+    const groupe = store.groupeApercu(table);
     const rows = db.prepare(`SELECT * FROM ${table}`).all();
     const ctx = store.contexte();
     let part = 0;
