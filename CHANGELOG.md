@@ -11,6 +11,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-11-29
+
 ### Added
 
 - **AI Dev → Pipelines: draw your own sequence of operations, run it, follow it.** A new **Pipelines** sub-tab, for when the sequence you want is not the one a session runs. You place **nodes** on a canvas and link them with arrows: a trigger (Manual with its own form, Schedule, Event, Ticket), operations Mergerie already knows (Coding — new session or follow-up —, Review, Convergence, Verification, Diagnosis, Tests, Agent, Git, Merge request, Jira, Output) and control nodes (Condition, Approval, For each). An arrow leaves an **outcome** of a node — `done`, `failure`, `green`, `branch broken`, `yes` / `no`… —, an arrow that goes back is a **loop** that carries a number (`↺ ×3`, 1 to 20) and can go somewhere else once exhausted, and a node reads what an upstream node returned with `{{node.output}}` in its prompt, text or branch name. Nodes sit on a grid and arrows route themselves; **Tidy** lines everything up from left to right. Every palette item has a **`?`** card — what it does, when to use it and when not, what it needs, what it returns, each outcome and what happens with no arrow, what it writes elsewhere — with **Add to the canvas** and **Insert the typical setup**. A badly set node gets a red dot and the pipeline is saved as a draft that cannot run. **Run…** shows the trigger's form, what the run will write outside Mergerie, and the canvas — adjustable **for this run only**, or saved back into the pipeline or as a new one (`Shift`+click runs at once). A run is the same drawing, live: each node with its state, duration, outputs, job log and a link to its usual object — the session in AI Dev, the report in Reviews, the verification —, which carries a `pipeline · <name>` badge back to the run. A run never stops silently: an agent question, a plan to approve, an approval, a broken base, a merge conflict, an exhausted loop or a failure with no arrow puts it under **Your turn** — at the top of the tab, in Supervision, in the menu badge and in a desktop notification — where you answer in place, **replay** the node, **skip** it, **grant one more pass**, **edit what follows** or **run again with changes**. A pipeline that starts by itself is armed from its row and has guard rails: runs per day (20) and at the same time (1, the next event waits or is ignored), never on an event it produced itself, a cap of 100 node passes per run, a schedule slot missed by more than ten minutes is lost rather than caught up, and **Writes allowed** must be ticked on the trigger before it may publish a review, comment, mark ready or merge a merge request, move or comment a Jira ticket, tag or merge branches. **Simulate** says what each node would do without running anything, and saving announces the Jira calls a run will make (two to read a ticket or change its status, one to comment). Three templates to duplicate — **Ticket → MR ready**, **New MR → review + verification**, **Nightly release** —, the last 20 saved versions under **History**, and JSON **Export** / **Import** to hand a pipeline to a colleague (pipelines stay on this workstation; repositories, verifiers and agent profiles not found on the importing machine are listed to pick again). Nothing existing changes: the session window, its validation chain, Supervision, verification preparations and recurring sessions work as before. Not there yet: nodes declared by a plugin, out-of-repo coding, reviewing a branch that has no merge request. The demo shows three pipelines and a run in each state.
@@ -61,10 +63,10 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ### Removed
 
-- **The *Team* tab (“Our morning”).** The page of pending decisions, unanswered questions and failing verifications is gone, along with its menu entry: the same facts are on the Reviews, AI Dev and Cockpit cards, where the gestures are. The **Team workstations** list — each author of the data repository, their last sync, *quiet* past N working days — stays in Settings → Shared data, with its setting.
-
+- **The *Team* tab (“Our morning”).** The page of pending decisions, unanswered questions and failing verifications is gone, along with its menu entry: the same facts are on the Reviews, AI Dev and Supervision cards, where the gestures are. The **Team workstations** list — each author of the data repository, their last sync, *quiet* past N working days — stays in Settings → Shared data, with its setting.
 
 ### Fixed
+
 - **Tell Jira when a merge request is merged: also when it is merged from Mergerie.** Only a merge seen by discovery or *Refresh from the forge* commented the ticket; one merged from the merge window was marked closed on the spot and never reached the ticket.
 - **Agents: the repository list scrolls again.** In New agent and New domain agent, with many repositories only the first three showed and the list would not scroll; it now scrolls down to the last one.
 - **Jira, demo mode: loading an epic's tickets no longer fails** (the demo list was read as an array).
@@ -4295,7 +4297,8 @@ well; a few things now ask for a click or a setting, and those are listed first.
 
 First public release — see the [README](./README.md) for what the tool does.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/debugall/mergerie/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/debugall/mergerie/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/debugall/mergerie/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/debugall/mergerie/compare/v2.0.1...v3.0.0
