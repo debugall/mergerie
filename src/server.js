@@ -78,6 +78,7 @@ const copilot = require('./agent/copilot');
 const agentprofile = require('./agent/profile');
 const agentschedule = require('./agent/schedule');
 const jobs = require('./jobs');
+const pipelines = require('./jobs/pipeline');
 const events = require('./core/events');
 const plugins = require('./plugins');
 const coffre = require('./data/coffre');
@@ -136,6 +137,7 @@ require('./app/routes/pieces');
 require('./app/routes/plugins');
 require('./app/routes/programmation');
 require('./app/routes/recurrences');
+require('./app/routes/pipelines');
 require('./app/routes/questions');
 require('./app/routes/repos');
 require('./app/routes/retouches');
@@ -280,6 +282,8 @@ function demarrerFond() {
   jobs.programmation.demarrer((m) => console.log(`[programmation] ${m}`));
   // Les sessions récurrentes : un modèle, une session neuve à chaque échéance.
   jobs.recurrences.demarrer((m) => console.log(`[récurrences] ${m}`));
+  // Les pipelines : les lancements non terminés sont réévalués, puis un tick par minute (pauses, horaires).
+  pipelines.demarrer((m) => console.log(`[pipelines] ${m}`));
   /* LES CLONES D'AVANT portaient le jeton de la forge dans `origin` : on le retire de ceux qui
      dorment, sans attendre leur prochain fetch. */
   git.nettoyerOrigines(getConfig())
@@ -305,6 +309,7 @@ async function arreterFond() {
   agentschedule.arreter();
   jobs.programmation.arreter();
   jobs.recurrences.arreter();
+  pipelines.arreter();
   datasync.arreter();
   await plugins.arreter().catch(() => {});
 }
@@ -334,6 +339,7 @@ module.exports = {
     agentschedule.arreter();
     jobs.programmation.arreter();
     jobs.recurrences.arreter();
+    pipelines.arreter();
     return new Promise((resolve) => server.close(resolve));
   },
 };

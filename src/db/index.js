@@ -43,6 +43,7 @@ const TRANCHES = [
   '28-coffre',
   '29-recurrences',
   '30-jira-plan',
+  '31-pipelines',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
 const { DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN, DEFAULT_PROMPT_MODIFY } = require('./schema/10-config-git');

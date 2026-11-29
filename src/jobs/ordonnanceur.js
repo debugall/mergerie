@@ -5,7 +5,7 @@ const path = require('node:path');
 const db = require('../db');
 const proc = require('../core/proc');
 const { t } = require('../core/i18n');
-const { MAX_RUNNING, RUNNERS, active, activeJob, canRetry, conflictsWithRunning, jobKeys, keysClash, mrRowById, mrsToReview, parallelBusy, queue, rememberRetry, setJob } = require('./file');
+const { MAX_RUNNING, RUNNERS, active, activeJob, canRetry, conflictsWithRunning, jobKeys, keysClash, mrRowById, mrsToReview, notifierFinDeJob, parallelBusy, queue, rememberRetry, setJob } = require('./file');
 
 /* File d'attente SÉQUENTIELLE : un job à la fois, les suivants attendent. L'état est
    persisté en table `job` pour survivre à la fermeture d'onglet.
@@ -67,6 +67,8 @@ function launch(entry, lane) {
     // Sinon les opérations git HORS file (explorateur, tag-author, find-ref) échoueraient
     // à tort avec « Job arrêté par l'utilisateur ».
     if (!active.size) proc.reset();
+    // Le job est sorti des actifs, son statut est écrit : un lancement de pipeline qui l'attendait avance.
+    notifierFinDeJob(entry.jobId);
   });
 }
 /* LE PARALLÉLISME EST AUTOMATIQUE POUR CE QUI NE SE TOUCHE PAS. Une review automatique sur le
@@ -355,6 +357,7 @@ function stopJob(jobId) {
       if (i === -1) { const err = new Error(t('err.job-introuvable')); err.code = 'BUSY'; throw err; }
       queue.splice(i, 1);
       setJob(Number(jobId), { status: 'stopped', finished_at: now, message: t('job.msg.cancelled-queued') });
+      notifierFinDeJob(jobId);
       return { ok: true, cancelledQueue: 1 };
     }
     proc.cancel(a.ctx);
@@ -363,6 +366,7 @@ function stopJob(jobId) {
   const pending = queue.splice(0); // retire les jobs en attente
   for (const p of pending) {
     setJob(p.jobId, { status: 'stopped', finished_at: now, message: t('job.msg.cancelled-queued') });
+    notifierFinDeJob(p.jobId);
   }
   const hadRunning = active.size > 0 || !!activeJob();
   for (const a of active.values()) proc.cancel(a.ctx);

@@ -26,12 +26,14 @@ const KIND_LABEL = {
 };
 
 /* ---- Sous-onglet Cockpit : une VUE, pas un kind — `taskKind` garde la saveur que la modale ouvre. ---- */
-let taskVue = (() => { try { return localStorage.getItem('aidevtools_task_vue') === 'cockpit' ? 'cockpit' : 'liste'; } catch { return 'liste'; } })();
+/* « pipelines » est la troisième vue : même mécanique que le cockpit, son écran à la place du reste. */
+let taskVue = (() => { try { const v = localStorage.getItem('aidevtools_task_vue'); return v === 'cockpit' || v === 'pipelines' ? v : 'liste'; } catch { return 'liste'; } })();
 function poserVueTask() {
   const cockpit = taskVue === 'cockpit';
   $('#tab-task').classList.toggle('vue-cockpit', cockpit);
-  $$('#tab-task .subnav [data-vue]').forEach((b) => b.classList.toggle('active', cockpit));
-  $$('#tab-task .subnav [data-kind]').forEach((b) => b.classList.toggle('active', !cockpit && b.dataset.kind === taskKind));
+  $('#tab-task').classList.toggle('vue-pipelines', taskVue === 'pipelines');
+  $$('#tab-task .subnav [data-vue]').forEach((b) => b.classList.toggle('active', b.dataset.vue === taskVue));
+  $$('#tab-task .subnav [data-kind]').forEach((b) => b.classList.toggle('active', taskVue === 'liste' && b.dataset.kind === taskKind));
 }
 function changerVueTask(vue) {
   taskVue = vue;
@@ -40,11 +42,12 @@ function changerVueTask(vue) {
 }
 poserVueTask();
 $$('#tab-task .subnav [data-vue="cockpit"]').forEach((b) => b.addEventListener('click', () => { changerVueTask('cockpit'); loadCockpit(); }));
+$$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => b.addEventListener('click', () => { changerVueTask('pipelines'); plAfficherListe(); }));
 // La pastille orange du menu (« à toi ») mène au cockpit : son clic remonte ensuite au bouton de Dev IA.
 const pastilleAToi = $('#navATOiTask');
 if (pastilleAToi) pastilleAToi.addEventListener('click', () => changerVueTask('cockpit'));
 // Rouvrir Dev IA sur le cockpit le relit (et relance sa relecture périodique).
-$$('nav button[data-tab="task"]').forEach((b) => b.addEventListener('click', () => { if (taskVue === 'cockpit') loadCockpit(); }));
+$$('nav button[data-tab="task"]').forEach((b) => b.addEventListener('click', () => { if (taskVue === 'cockpit') loadCockpit(); if (taskVue === 'pipelines') plCharger(); }));
 
 /* ---- Sous-onglets Codage / Exploration ---- */
 $$('#tab-task .subnav [data-kind]').forEach((b) => b.addEventListener('click', () => {

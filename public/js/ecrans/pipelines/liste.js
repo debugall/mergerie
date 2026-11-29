@@ -1,0 +1,298 @@
+'use strict';
+/* Dev IA → Pipelines : la liste. En tête ce qui attend quelqu'un (« À toi », avec la réponse sur place), puis ce
+   qui tourne (une ligne compacte par lancement : les nœuds parcourus, dans l'ordre), les vingt derniers finis, et
+   les pipelines — recherche, déclencheur, dernier lancement, gestes par ligne. Ce fichier tient l'état commun de
+   l'écran (`PL`), sa relecture périodique et le rendu ; les gestes vivent dans `gestes.js`.
+
+   RELU, PAS RÉÉCRIT. Toutes les trois secondes tant qu'un lancement est ouvert et que l'écran est affiché, toutes
+   les quinze sinon (un déclencheur automatique peut partir seul). Chaque section compare son HTML à celui d'avant :
+   rien n'a changé, rien ne bouge — ni le champ de recherche, ni une réponse en cours de frappe. */
+// @expose plAfficherListe, plCharger, plCompterAToi
+
+const PL = {
+  pipelines: [], ouverts: [], finis: [], totalFinis: 0, modeles: null, origines: {}, catalogue: null,
+  charge: false, seq: 0, tic: 0, html: {}, nAToi: -1,
+};
+/* Les gestes de l'écran, par nom : `data-action="pl-…"` sur un bouton mène ici (voir `gestes.js`). */
+const PL_ACTIONS = {};
+
+const plIci = () => !!$('#tab-task.active.vue-pipelines');
+const plSurLancement = () => plIci() && !$('#plLancement').hidden;
+async function plCatalogue() {
+  if (!PL.catalogue) PL.catalogue = await api('/pipeline-node-types');
+  return PL.catalogue;
+}
+const plNomType = (type) => (type ? tr(`pl.noeud.${type}.nom`) : tr('plui.decl.aucun'));
+const plFin = (r) => r.finished_at || r.stopped_at || r.started_at || '';
+
+/* ---------- Ce qu'on dit d'un lancement ---------- */
+
+/* Ses entrées en une ligne : le ticket, le nombre de dépôts, la merge request. */
+function plResumeEntrees(run) {
+  const out = [];
+  for (const v of Object.values((run && run.entrees) || {})) {
+    if (Array.isArray(v) && v.length && v[0] && v[0].key) out.push(v.map((x) => x.key).join(', '));
+    else if (Array.isArray(v) && v.length && v[0] && v[0].repo_id != null) {
+      const mr = v.find((x) => x.mr_iid);
+      out.push(mr ? `!${mr.mr_iid}` : tr('plui.resume.depots', { n: v.length, count: v.length }));
+    } else if (v && typeof v === 'object' && v.key) out.push(v.summary ? `${v.key} « ${v.summary} »` : v.key);
+  }
+  return out.join(' · ');
+}
+/* L'état d'un lancement, dit en mots ET en couleur : terminé se précise (vert, avec des échecs). */
+function plEtatRun(r) {
+  if (r.etat === 'termine') return r.outcome === 'avec_echecs' ? { cle: 'avec_echecs', cls: 'pl-rouge' } : { cle: 'termine', cls: 'pl-vert' };
+  if (r.etat === 'a_toi') return { cle: 'a_toi', cls: 'pl-ambre' };
+  if (r.etat === 'en_cours') return { cle: 'en_cours', cls: 'pl-bleu' };
+  return { cle: 'arrete', cls: '' };
+}
+const plPuceEtat = (r) => { const e = plEtatRun(r); return `<span class="pl-tag ${e.cls}">${esc(tr(`plui.etat.${e.cle}`))}</span>`; };
+
+/* La ligne compacte : les passages, dans l'ordre où ils ont eu lieu ; un nœud rejoué porte son tour (↺ 2). Au-delà
+   de huit, le début est replié — c'est la fin qui dit où on en est. */
+const PL_CLASSE_NOEUD = { fait: 'pl-n-fait', en_cours: 'pl-n-cours', en_file: 'pl-n-cours', a_toi: 'pl-n-atoi', echec: 'pl-n-echec', saute: 'pl-n-saute', arrete: 'pl-n-arrete', rejoue: 'pl-n-fait' };
+/* Le compteur d'une boucle empruntée (`↺ 2/3`) se pose sur le dernier passage du nœud d'où part sa flèche. */
+function plRailHtml(run) {
+  const tous = run.parcours || [];
+  const vus = tous.slice(-8);
+  const boucles = run.boucles || [];
+  const compteur = (b) => `<em class="pl-tour" data-boucle="${esc(b.id)}" title="${esc(tr('plui.rail.boucle', { n: b.emprunts, max: b.max }))}">↺ ${b.emprunts}/${b.max}</em>`;
+  const dernier = new Map();
+  vus.forEach((p, i) => dernier.set(p.cle, i));
+  const hors = boucles.filter((b) => !dernier.has(b.de));
+  const pas = vus.map((p, i) => {
+    const etat = p.etat || 'a_venir';
+    const ici = dernier.get(p.cle) === i ? boucles.filter((b) => b.de === p.cle) : [];
+    const trait = i ? `<i class="pl-t${vus[i - 1].etat === 'fait' || vus[i - 1].etat === 'rejoue' ? ' pl-t-fait' : ''}"></i>` : '';
+    return `${trait}<span class="pl-n ${PL_CLASSE_NOEUD[etat] || ''}" data-cle="${esc(p.cle)}" data-etat="${esc(etat)}" title="${esc(tr(`plui.noeud.${etat}`))}">${esc(p.nom)}${ici.length ? ` ${ici.map(compteur).join(' ')}` : (p.tour > 1 ? ` <em class="pl-tour">↺ ${p.tour}</em>` : '')}</span>`;
+  }).join('') + (hors.length ? ` <span class="pl-n pl-n-avant">${hors.map(compteur).join(' ')}</span>` : '');
+  return `<div class="pl-rail">${tous.length > vus.length ? `<span class="pl-n pl-n-avant muted">${esc(tr('plui.rail.avant', { n: tous.length - vus.length }))}</span><i class="pl-t pl-t-fait"></i>` : ''}${pas}</div>`;
+}
+/* Où il en est : le dernier passage actif. */
+function plCourant(run) {
+  const actif = [...(run.parcours || [])].reverse().find((p) => ['en_cours', 'en_file', 'a_toi'].includes(p.etat));
+  return actif ? `<span class="pl-tag pl-bleu pl-courant">${esc(actif.nom)}${actif.tour > 1 ? ` · ${esc(tr('plui.passage', { n: actif.tour }))}` : ''}</span>` : '<span></span>';
+}
+const plAttrsRun = (r) => `data-run="${r.id}" data-uid="${esc(r.pipeline_uid || '')}" data-etat="${esc(r.etat)}"`;
+
+function plLigneEnCours(r) {
+  const resume = [plResumeEntrees(r), depuis(r.started_at)].filter(Boolean).join(' · ');
+  return `<div class="pl-rang pl-run" ${plAttrsRun(r)}>
+    <div class="pl-qui"><button type="button" class="pl-lien-titre" data-action="pl-ouvrir-lancement" data-run="${r.id}">${esc(r.pipeline_name)}</button><span class="muted">#${r.id}${resume ? ` · ${esc(resume)}` : ''}</span></div>
+    ${plRailHtml(r)}
+    ${plCourant(r)}
+    <div class="pl-actions">
+      <button type="button" class="btn btn-sm" data-action="pl-ouvrir-lancement" data-run="${r.id}">${esc(tr('ui.open'))}</button>
+      <button type="button" class="btn btn-sm btn-danger" data-action="pl-arreter" data-run="${r.id}">${esc(tr('plui.act.arreter'))}</button>
+    </div>
+  </div>`;
+}
+/* Un lancement fini ou arrêté : la liste « Finis » et l'historique. */
+function plLigneFini(r) {
+  const resume = [plResumeEntrees(r), r.adjusted ? tr('plui.run.ajuste') : ''].filter(Boolean).join(' · ');
+  return `<div class="pl-rang pl-fini" ${plAttrsRun(r)}>
+    <div class="pl-qui"><button type="button" class="pl-lien-titre" data-action="pl-ouvrir-lancement" data-run="${r.id}">${esc(r.pipeline_name)}</button><span class="muted">#${r.id}${resume ? ` · ${esc(resume)}` : ''}</span></div>
+    <div class="pl-dernier">${plPuceEtat(r)} <span class="muted" data-when="${esc(plFin(r))}">${esc(depuis(plFin(r)))}</span></div>
+    <div class="pl-actions">
+      <button type="button" class="btn btn-sm" data-action="pl-ouvrir-lancement" data-run="${r.id}">${esc(tr('ui.open'))}</button>
+      ${r.etat === 'arrete' ? `<button type="button" class="btn btn-sm" data-action="pl-reprendre" data-run="${r.id}">${esc(tr('plui.act.reprendre'))}</button>` : ''}
+      ${r.etat === 'a_toi' || r.etat === 'en_cours' ? '' : `<button type="button" class="btn btn-sm" data-action="pl-relancer" data-run="${r.id}" data-uid="${esc(r.pipeline_uid || '')}">${esc(tr('plui.act.relancer'))}</button>`}
+    </div>
+  </div>`;
+}
+
+/* ---------- « À toi » : la carte, et sa réponse sur place ---------- */
+
+const PL_CODES = new Set(['approbation', 'question', 'plan', 'echec', 'issue', 'epuisee', 'plafond', 'confirmer', 'arrete', 'erreur', 'conflit', 'pas_pousse']);
+/* Le formulaire d'une réponse : une zone par question de l'agent, ou une seule (plan, réponse libre). */
+function plReponseHtml(a) {
+  const q = a.question || {};
+  if (q.genre === 'questions') {
+    return `<div class="pl-reponse">${(q.cibles || []).map((c) => (c.questions || []).map((x) => `<label class="pl-atoi-question"><span>${c.project ? `<b>${esc(c.project)}</b> — ` : ''}${esc(x.question || x.texte || '')}</span>
+      <textarea rows="2" data-cible="${esc(String(c.target_id))}" data-q="${esc(String(x.id))}" placeholder="${esc(tr('plui.atoi.reponse-ph'))}"></textarea></label>`).join('')).join('')}</div>`;
+  }
+  return `<div class="pl-reponse"><textarea rows="2" data-texte placeholder="${esc(tr(q.genre === 'plan' ? 'plui.atoi.plan-ph' : 'plui.atoi.reponse-ph'))}"></textarea></div>`;
+}
+function plBoutonsAToi(run, a, { ouvrirLancement = true } = {}) {
+  const cible = `data-run="${run.id}"${a.cle ? ` data-cle="${esc(a.cle)}"` : ''}${a.fleche ? ` data-fleche="${esc(a.fleche)}"` : ''}`;
+  const b = (action, primaire) => `<button type="button" class="btn btn-sm${primaire ? ' btn-primary' : ''}" data-action="pl-${action}" ${cible}>${esc(tr(action === 'repondre' && (a.question || {}).genre === 'plan' ? 'plui.act.approuver' : `plui.act.${action}`))}</button>`;
+  const out = [];
+  const actions = a.actions || [];
+  for (const x of ['continuer', 'repondre', 'accorder', 'confirmer']) if (actions.includes(x)) out.push(b(x, true));
+  for (const x of ['refuser', 'rejouer', 'passer']) if (actions.includes(x)) out.push(b(x, false));
+  if (a.lien && a.lien.id != null) out.push(`<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(a.lien.genre)}" data-id="${esc(String(a.lien.id))}">${esc(tr(`plui.lien.${['session', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(a.lien.genre) ? a.lien.genre : 'objet'}`))}</button>`);
+  if (ouvrirLancement) out.push(`<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lancement" data-run="${run.id}"${a.cle ? ` data-cle="${esc(a.cle)}"` : ''}>${esc(tr('plui.act.ouvrir-lancement'))}</button>`);
+  return out.join('');
+}
+/* `bandeau` : dans l'écran du lancement, le nom du pipeline est déjà au-dessus — on ne garde que le nœud et sa raison. */
+function plAToiHtml(run, a, { bandeau = false } = {}) {
+  const code = PL_CODES.has(a.code) ? a.code : 'autre';
+  const resume = plResumeEntrees(run);
+  const titre = bandeau ? (a.nom || '') : `${run.pipeline_name}${resume ? ` · ${resume}` : ''}`;
+  const raison = bandeau ? (a.raison || '') : [a.nom, a.raison].filter(Boolean).join(' : ');
+  return `<div class="pl-atoi${bandeau ? ' pl-bandeau' : ''}" ${plAttrsRun(run)} data-code="${esc(a.code || '')}"${a.cle ? ` data-cle="${esc(a.cle)}"` : ''}>
+    <span class="pl-tag pl-ambre">${esc(tr(`plui.atoi.code.${code}`))}</span>
+    <div class="pl-quoi">${titre ? `<b>${esc(titre)}</b>` : ''}<span class="pl-raison">${esc(raison)}</span>${(a.actions || []).includes('repondre') ? plReponseHtml(a) : ''}</div>
+    <div class="pl-actions">${plBoutonsAToi(run, a, { ouvrirLancement: !bandeau })}</div>
+  </div>`;
+}
+const plAToiDe = (runs) => runs.filter((r) => r.etat === 'a_toi').flatMap((r) => (r.a_toi || []).map((a) => ({ run: r, a })));
+function plCompterAToi() { return plAToiDe(PL.ouverts).length; }
+
+/* ---------- Les pipelines ---------- */
+
+function plLignePipeline(p) {
+  const d = p.dernier;
+  const sous = [tr('plui.pl.noeuds', { n: p.noeuds, count: p.noeuds }), p.draft ? tr('plui.pl.brouillon') : '', p.builtin ? tr('plui.pl.livre') : ''].filter(Boolean).join(' · ');
+  const decl = plNomType(p.declencheur);
+  const armer = p.automatique ? `<button type="button" class="pl-tag pl-bascule${p.enabled ? ' pl-vert' : ''}" data-action="pl-armer" data-uid="${esc(p.uid)}" data-on="${p.enabled ? 1 : 0}" aria-pressed="${p.enabled ? 'true' : 'false'}" title="${esc(tr(p.enabled ? 'plui.decl.desarmer-titre' : 'plui.decl.armer-titre'))}">${esc(tr(p.enabled ? 'plui.decl.arme' : 'plui.decl.desarme'))}</button>` : '';
+  const dernier = d
+    ? `${plPuceEtat(d)} <button type="button" class="pl-lien" data-action="pl-ouvrir-lancement" data-run="${d.id}">#${d.id}</button> <span class="muted" data-when="${esc(plFin(d))}">· ${esc(depuis(d.etat === 'termine' || d.etat === 'arrete' ? plFin(d) : d.started_at))}</span>`
+    : `<span class="muted">${esc(tr('plui.pl.jamais'))}</span>`;
+  return `<div class="pl-rang pl-pl" data-uid="${esc(p.uid)}" data-etat="${p.draft ? 'brouillon' : 'pret'}" data-cherche="${esc(`${p.name} ${decl}`.toLowerCase())}">
+    <div class="pl-qui"><b>${esc(p.name)}</b><span class="muted">${esc(sous)}</span></div>
+    <div class="pl-decl"><span class="pl-tag${p.automatique ? ' pl-violet' : ''}">${esc(decl)}</span>${armer}</div>
+    <div class="pl-dernier">${dernier}</div>
+    <div class="pl-actions">
+      <button type="button" class="btn btn-sm btn-primary" data-action="pl-lancer" data-uid="${esc(p.uid)}"${p.draft ? ` disabled title="${esc(tr('plui.pl.brouillon-titre'))}"` : ` title="${esc(tr('plui.act.lancer-titre'))}"`}><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('plui.act.lancer'))}</button>
+      <button type="button" class="btn btn-sm" data-action="pl-modifier" data-uid="${esc(p.uid)}">${esc(tr(p.builtin ? 'plui.act.voir' : 'plui.act.modifier'))}</button>
+      <button type="button" class="btn btn-sm" data-action="pl-dupliquer" data-uid="${esc(p.uid)}">${esc(tr('plui.act.dupliquer'))}</button>
+      <button type="button" class="btn btn-sm btn-icon" data-action="pl-exporter" data-uid="${esc(p.uid)}" title="${esc(tr('plui.act.exporter'))}" aria-label="${esc(tr('plui.act.exporter'))}"><svg class="ico ico-sm"><use href="#i-download"/></svg></button>
+      ${p.builtin ? '' : `<button type="button" class="btn btn-sm btn-icon btn-danger" data-action="pl-supprimer" data-uid="${esc(p.uid)}" title="${esc(tr('ui.delete'))}" aria-label="${esc(tr('ui.delete'))}"><svg class="ico ico-sm"><use href="#i-trash"/></svg></button>`}
+    </div>
+  </div>`;
+}
+/* Les modèles livrés : ils ne se modifient pas, on les duplique. */
+function plModelesHtml() {
+  return (PL.modeles || []).map((m) => `<div class="pl-rang pl-modele" data-modele="${esc(m.cle)}">
+    <div class="pl-qui"><b>${esc(m.nom)}</b><span class="muted">${esc(m.description || '')}</span></div>
+    <div class="pl-actions">
+      <button type="button" class="btn btn-sm" data-action="pl-modele-voir" data-modele="${esc(m.cle)}">${esc(tr('plui.act.voir'))}</button>
+      <button type="button" class="btn btn-sm btn-primary" data-action="pl-modele-dupliquer" data-modele="${esc(m.cle)}">${esc(tr('plui.act.dupliquer'))}</button>
+    </div>
+  </div>`).join('');
+}
+
+/* ---------- Le rendu ---------- */
+
+const plVide = (cle) => `<p class="muted pl-vide">${esc(tr(`plui.vide.${cle}`))}</p>`;
+/* Le squelette, posé une fois : les sections gardent leur en-tête (et le champ de recherche sa saisie). */
+function plSquelette() {
+  const el = $('#plListe');
+  if (!el || el.firstElementChild) return;
+  const sec = (cle, outils = '') => `<section class="pl-sec" data-sec="${cle}">
+    <div class="pl-tete-sec"><h3 class="pl-titre-sec">${esc(tr(`plui.sec.${cle}`))} <span class="pl-compteur" data-nb></span></h3>${outils}</div>
+    <div class="pl-corps" data-corps></div></section>`;
+  el.innerHTML = sec('a_toi') + sec('en_cours')
+    + sec('finis', `<span class="spacer"></span><button type="button" class="btn btn-sm btn-ghost" data-action="pl-tout-voir">${esc(tr('plui.act.tout-voir'))}</button>`)
+    + sec('pipelines', `<span class="spacer"></span>
+      <input id="plRecherche" class="search pl-recherche" type="search" placeholder="${esc(tr('plui.pl.recherche'))}" aria-label="${esc(tr('plui.pl.recherche'))}" />
+      <button type="button" class="btn" data-action="pl-importer"><svg class="ico ico-sm"><use href="#i-upload"/></svg>${esc(tr('plui.act.importer'))}</button>
+      <input id="plImportFichier" type="file" accept=".json,application/json" hidden />
+      <button type="button" class="btn btn-primary" data-action="pl-nouveau"><svg class="ico ico-sm"><use href="#i-plus"/></svg>${esc(tr('plui.act.nouveau'))}</button>`)
+    + sec('modeles');
+  onEl($('#plRecherche'), 'input', () => filtrerLignes($('#plRecherche'), $('#plListe [data-sec="pipelines"] [data-corps]')));
+}
+/* Une section : son HTML, son compteur. `garder` : ne pas réécrire tant qu'une réponse y est en cours de frappe. */
+function plPoser(cle, html, n, { garder = false, cache = false } = {}) {
+  const sec = $(`#plListe [data-sec="${cle}"]`);
+  if (!sec) return false;
+  sec.hidden = cache;
+  const nb = sec.querySelector('[data-nb]');
+  nb.textContent = n == null ? '' : String(n);
+  nb.hidden = n == null;
+  if (PL.html[cle] === html) return false;
+  const corps = sec.querySelector('[data-corps]');
+  if (garder && $$('textarea', corps).some((t) => t.value.trim() || t === document.activeElement)) return false;
+  PL.html[cle] = html;
+  corps.innerHTML = html;
+  return true;
+}
+function plRendreListe({ force = false } = {}) {
+  const el = $('#plListe');
+  if (!el || !PL.charge) return;
+  plSquelette();
+  if (force) PL.html = {};
+  const aToi = plAToiDe(PL.ouverts);
+  const enCours = PL.ouverts.filter((r) => r.etat === 'en_cours');
+  // Rien du tout : ni pipeline ni lancement — l'état vide et les modèles, sans trois sections qui disent « rien ».
+  const desert = !PL.pipelines.length && !PL.ouverts.length && !PL.finis.length;
+  el.classList.toggle('pl-desert', desert);
+  plPoser('a_toi', aToi.length ? aToi.map((x) => plAToiHtml(x.run, x.a)).join('') : plVide('a_toi'), aToi.length, { garder: !force, cache: desert });
+  plPoser('en_cours', enCours.length ? `<div class="pl-carte">${enCours.map(plLigneEnCours).join('')}</div>` : plVide('en_cours'), enCours.length, { cache: desert });
+  plPoser('finis', PL.finis.length ? `<div class="pl-carte">${PL.finis.map(plLigneFini).join('')}</div>` : plVide('finis'), PL.totalFinis, { cache: desert });
+  const tete = `<div class="pl-rang pl-pl pl-tete"><span>${esc(tr('plui.col.nom'))}</span><span>${esc(tr('plui.col.declencheur'))}</span><span>${esc(tr('plui.col.dernier'))}</span><span></span></div>`;
+  const change = plPoser('pipelines', PL.pipelines.length
+    ? `<div class="pl-carte">${tete}${PL.pipelines.map(plLignePipeline).join('')}<p class="muted pl-vide" data-no-match hidden>${esc(tr('plui.pl.aucun-resultat'))}</p></div>`
+    : emptyState({ icon: 'merge', title: esc(tr('plui.vide.titre')), text: esc(tr('plui.vide.texte')) }), PL.pipelines.length || null);
+  if (change) filtrerLignes($('#plRecherche'), $('#plListe [data-sec="pipelines"] [data-corps]'));
+  const modeles = plModelesHtml();
+  plPoser('modeles', modeles ? `<p class="muted pl-vide">${esc(tr('plui.modeles.intro'))}</p><div class="pl-carte">${modeles}</div>` : '', null, { cache: !modeles });
+}
+
+/* Le badge du sous-onglet ; la pastille du menu, elle, additionne les sessions et les lancements dans `refreshStatus`. */
+function plMajBadges() {
+  const n = plCompterAToi();
+  const b = $('#plCompteAToi');
+  if (b) { b.textContent = String(n); b.hidden = !n; b.title = tr('plui.badge.a-toi', { n, count: n }); }
+  if (n !== PL.nAToi) { const premier = PL.nAToi < 0; PL.nAToi = n; if (!premier || n) refreshStatus(); }
+}
+
+/* ---------- Charger, relire ---------- */
+
+async function plChargerOuverts() {
+  try { PL.ouverts = (await api('/pipeline-runs?etat=ouvert&limite=200')).runs || []; } catch { return; }
+  plMajBadges();
+}
+async function plCharger({ force = false } = {}) {
+  const seq = ++PL.seq;
+  try {
+    const [p, o, f, a] = await Promise.all([api('/pipelines'), api('/pipeline-runs?etat=ouvert&limite=200'), api('/pipeline-runs?etat=termine&limite=20'), api('/pipeline-runs?etat=arrete&limite=20')]);
+    if (!PL.modeles) { try { PL.modeles = (await api('/pipeline-models')).modeles || []; } catch { PL.modeles = []; } }
+    if (seq !== PL.seq) return;
+    PL.pipelines = p.pipelines || [];
+    PL.ouverts = o.runs || [];
+    PL.finis = [...(f.runs || []), ...(a.runs || [])].sort((x, y) => String(plFin(y)).localeCompare(String(plFin(x))) || y.id - x.id).slice(0, 20);
+    PL.totalFinis = (f.total || 0) + (a.total || 0);
+    PL.charge = true;
+  } catch (e) {
+    if (!PL.charge && $('#plListe')) { $('#plListe').innerHTML = errorBox(explainError(e.message)); PL.html = {}; }
+    return;
+  }
+  plMajBadges();
+  plRendreListe({ force });
+}
+/* D'où vient chaque session : le badge « pipeline · <nom> » des cartes. La liste des sessions n'est redessinée
+   que si la réponse a changé, et seulement quand elle est à l'écran. */
+async function plChargerOrigines() {
+  let d;
+  try { d = await api('/pipeline-origins'); } catch { return; }
+  const avant = JSON.stringify(PL.origines);
+  PL.origines = d.sessions || {};
+  if (avant !== JSON.stringify(PL.origines) && $('#tab-task.active') && !plIci() && !$('#tab-task.vue-cockpit')) renderTasks();
+}
+
+/* Revenir à la liste (depuis le sous-onglet, ou depuis l'écran d'un lancement). */
+function plAfficherListe() {
+  $('#plLancement').hidden = true;
+  $('#plListe').hidden = false;
+  if (typeof plQuitterLancement === 'function') plQuitterLancement();
+  return plCharger();
+}
+
+setInterval(() => {
+  if (document.hidden) return;
+  PL.tic += 1;
+  const lent = PL.tic % 5 === 0;
+  if (plSurLancement()) { plRafraichirLancement(); if (lent) plChargerOuverts(); return; }
+  if (plIci()) { if (PL.ouverts.length || lent) plCharger(); return; }
+  // Ailleurs : le badge et le cockpit suivent — vite quand un lancement est ouvert, sinon de loin en loin.
+  if (lent || (PL.ouverts.length && $('#tab-task.active.vue-cockpit'))) plChargerOuverts();
+  if (PL.tic % 10 === 0) {
+    plChargerOrigines();
+    // …et la liste des pipelines : la palette et le détail d'un ticket Jira la lisent sans passer par cet écran.
+    api('/pipelines').then((d) => { PL.pipelines = d.pipelines || []; }).catch(() => {});
+  }
+}, 3000);
+plChargerOuverts();
+plChargerOrigines();

@@ -385,6 +385,7 @@ async function runCommand(targets, command) {
 }
 
 module.exports = {
+  runGitAt,
   roots, rootById, addRoot, removeRoot,
   projects, projectDir, currentBranch, isGitRepo,
   branches, checkout, parseGitArgs, assertSafeGitArgs, runCommand,
