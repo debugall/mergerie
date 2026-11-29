@@ -16,6 +16,7 @@ données & sauvegarde et le modèle de sécurité. Pour une prise en main rapide
 - [Première review réelle en 5 minutes](#première-review-réelle-en-5-minutes)
 - [Les onglets en détail](#les-onglets-en-détail) — Reviews, Dev IA, Agents, Notes, Jira, Git, Stats, Réglages, et trois plugins tiers (Docker, Jenkins, Liens)
 - [Vérification objective (vérificateurs)](#vérification-objective-vérificateurs)
+- [Pipelines](#pipelines) — dessiner son propre enchaînement d'opérations, le lancer, le suivre ; une section par nœud
 - [Configuration (.env)](#configuration-env)
 - [GitLab self-hosted / GitHub Enterprise / Jenkins interne / certificat d'entreprise](#gitlab-self-hosted--github-enterprise--jenkins-interne--certificat-dentreprise)
 - [Mode dry-run (sans IA)](#mode-dry-run-sans-ia)
@@ -3383,6 +3384,666 @@ Dans les deux cas le refus est immédiat et dit laquelle des deux raisons s'appl
 
 **Mode dry-run** : il ne concerne que l'agent IA. Une vérification, elle, **reste réelle** si elle est
 configurée. En **mode démo**, en revanche, aucune commande n'est lancée : le verdict est simulé.
+
+## Pipelines
+
+**Dev IA → Pipelines.** Un pipeline est un enchaînement d'opérations que tu **dessines** : des **nœuds**
+posés sur un canevas, reliés par des flèches, lancé sur une entrée — un ticket, des dépôts et leurs
+branches, une merge request. Chaque nœud est une opération que Mergerie sait déjà faire, et l'objet qu'il
+produit est l'objet habituel : une session dans Dev IA, un rapport dans Reviews, une vérification avec son
+verdict. Le pipeline ne fait que lancer, attendre, et passer les sorties d'un nœud au suivant.
+
+### À quoi ça sert, et quand garder la fenêtre de session
+
+Une session de codage déroule déjà un enchaînement : coder → pousser → converger → chaîne de validation →
+diagnostic → tests → validée. Cet enchaînement-là est câblé. Un pipeline sert **quand l'enchaînement voulu
+n'est pas celui-là** :
+
+- ticket Jira → codage → review → codage des retours → vérificateurs → MR prête → ticket « En review » ;
+- chaque nouvelle merge request d'un dépôt → review → vérificateur → commentaire sur la MR ;
+- chaque nuit : merge `develop → release` sur six dépôts → vérificateurs → tag ;
+- un vérificateur qui finit rouge → un agent d'enquête → une page de notes et un todo.
+
+**La fenêtre de session reste celle du quotidien.** Pour coder un ticket avec le déroulé habituel, elle
+est plus rapide : rien à dessiner, et la Supervision la suit déjà. Les pipelines **s'ajoutent** : la
+fenêtre de session, sa chaîne de validation, la Supervision, « Lancer ma journée », les préparations de
+Git → Vérificateur et les sessions récurrentes restent, avec le même comportement. Le modèle livré
+« Ticket → MR prête » recouvre volontairement le déroulé d'une session : il sert de banc d'essai — on peut
+comparer les deux sur le même ticket — et de point de départ à dupliquer.
+
+Trois choses à savoir avant de dessiner :
+
+- **Tout passe par la file de jobs.** Deux branches du pipeline sur des dépôts différents tournent en
+  parallèle d'elles-mêmes ; sur le même dépôt, elles se suivent. Rien à déclarer, et le `Stop` habituel
+  s'applique.
+- **Un pipeline s'arrête sur « À toi », jamais en silence** : question d'agent, base cassée, conflit de
+  merge, approbation demandée. Tu réponds sur place, il reprend.
+- **Les pipelines sont de ce poste.** Ils ne partent pas dans le dépôt de données d'équipe : on se passe
+  un pipeline par `Exporter` / `Importer`.
+
+Ce qui n'existe pas (encore) : des nœuds déclarés par un plugin, le codage hors dépôt (le nœud Codage ne
+travaille que sur des dépôts suivis), la review d'une branche sans merge request.
+
+### Dessiner un pipeline
+
+`Nouveau pipeline` ouvre l'éditeur : la **palette** à gauche, le **canevas** au centre, le **panneau** de
+l'élément sélectionné à droite. L'enregistrement est explicite ; un pipeline qui a des erreurs s'enregistre
+en **brouillon** et ne se lance pas tant qu'il en reste.
+
+#### La palette et l'aide `?`
+
+La palette range les nœuds en trois familles — **Déclencheurs**, **Opérations**, **Contrôle** — avec un
+champ `Chercher un nœud`, qui cherche aussi dans l'aide : taper « tests cassés » fait remonter Diagnostic
+sans connaître son nom. On pose un nœud en le glissant sur le canevas, ou avec son `+`.
+
+**Chaque élément porte un `?`**. Il ouvre une fiche à côté de la palette, sans quitter le canevas ; `Échap`,
+la croix ou un clic ailleurs la referme. Elle répond toujours aux mêmes questions, dans le même ordre :
+**En une phrase**, **Quand l'utiliser**, **Quand ne pas l'utiliser** (avec le nœud qu'il faut à la place),
+**Il lui faut**, **Il rend** (avec le nom à écrire dans `{{…}}`), **Ses issues** (ce que chacune signifie,
+où on la relie d'habitude, ce qui se passe sans flèche), **Ce qu'il écrit ailleurs**, **Montage type**.
+En bas, trois boutons :
+
+- **`+ Ajouter au canevas`** pose le nœud ;
+- **`Insérer le montage type`** pose le nœud avec ses voisins habituels et leurs flèches déjà tirées ;
+  s'il manque un nœud requis en amont, la fiche le dit et n'insère rien ;
+- **`Guide`** renvoie à la section de ce nœud, plus bas dans ce chapitre.
+
+Le même `?` est dans l'en-tête du panneau d'un nœud posé, et une flèche de boucle a le sien
+(« À quoi sert le nombre ? »).
+
+#### Le canevas, les flèches, `Ranger`
+
+Le canevas est une **grille** : un nœud occupe une case, on le glisse d'une case à l'autre et il s'y
+aimante. Les écarts ne se règlent pas : ils sont calculés pour que les flèches y passent, et les flèches
+se tracent toutes seules.
+
+- **Relier.** Chaque boîte a un point d'entrée et **un point de sortie par issue** (`fait`, `échec`, et
+  les issues propres au nœud : `oui` / `non` d'une Condition, `vert` / `branche cassée` / `base cassée`
+  d'une Vérification). On tire une flèche d'une issue vers un autre nœud : **une flèche = « quand cette
+  issue se produit, lance ce nœud »**.
+- **Une issue sans flèche** arrête cette branche du pipeline : normalement pour une issue comme `fait`,
+  sur **« À toi »** pour une issue comme `échec`. La fiche d'aide le dit pour chacune.
+- **Plusieurs flèches depuis une même issue** : les nœuds visés partent en parallèle.
+- **Plusieurs flèches vers un même nœud** : il attend que toutes les branches actives qui mènent à lui
+  soient arrivées. L'autre côté d'une Condition, non emprunté, ne se fait pas attendre.
+- **Insérer un nœud au milieu** : double-clic sur une flèche, ou `Insérer un nœud` dans son panneau.
+- **Que faire en cas d'échec** n'est pas un réglage : c'est la flèche tirée depuis l'issue `échec` — vers
+  la suite pour continuer quand même, vers le nœud lui-même en boucle pour réessayer, vers un autre nœud
+  pour un plan B.
+
+La barre d'outils zoome, fait tout tenir dans la fenêtre (`Tout voir`), annule et rétablit, et
+**`Ranger`** range tous les nœuds de gauche à droite (annulable). Au clavier : `Suppr` retire la
+sélection, `Ctrl+Z` / `Ctrl+Maj+Z` annule et rétablit, `Ctrl+D` duplique, `Ctrl+C` / `Ctrl+V` copie et
+colle des nœuds avec leurs flèches — y compris d'un pipeline à l'autre —, les flèches du clavier déplacent
+le nœud sélectionné. Supprimer un nœud au milieu d'une chaîne la recolle quand c'est possible. Un nœud mal
+réglé (champ obligatoire manquant, variable introuvable, type incompatible) porte une pastille rouge. À
+partir de 20 nœuds, l'éditeur avertit que le dessin devient difficile à lire — sans refuser.
+
+#### Les boucles : `↺ ×n`
+
+**Une flèche qui revient en arrière est une boucle** : elle rejoue le nœud visé et tout ce qui le suit,
+avec les sorties fraîches. Dès qu'une flèche ferme un cycle, l'éditeur demande son nombre de passages
+(de 1 à 20, 3 proposé) et la dessine différemment, avec l'étiquette `↺ ×3`. Un cycle sans nombre ne peut
+pas exister.
+
+- Le nombre dit combien de fois on peut repasser par cette flèche dans un lancement. Une Condition placée
+  devant dit **quand** sortir ; le nombre **garantit** qu'on sort.
+- Une flèche d'un nœud vers lui-même, c'est « réessayer n fois ».
+- **Une fois le nombre atteint**, la flèche n'est plus empruntée. Par défaut le lancement s'arrête sur
+  « À toi : n passes sans y arriver », avec le dernier rapport ou verdict, et tu peux
+  `Accorder une passe de plus`. Tu peux aussi relier sa suite `épuisée` à un autre nœud — une Approbation,
+  une Sortie.
+- Pendant un lancement, la flèche de boucle affiche son compteur (`2/3`), et chaque passage d'un nœud
+  rejoué reste dans son historique (passage 1, 2, 3).
+
+#### Le panneau d'un nœud, le panneau d'une flèche
+
+Cliquer une boîte ouvre son panneau. Il est généré depuis le type du nœud, toujours dans le même ordre :
+
+- ce qui est commun à tous : **Nom**, **Note**, **Désactivé** (le nœud est sauté), **Délai max** en minutes
+  (dépassé, le nœud est arrêté et le lancement passe sur « À toi ») ;
+- les réglages propres au type — les sélecteurs de dépôts, de branches, de vérificateurs et de profils
+  d'agent ont tous leur champ de recherche ; un prompt s'ouvre en `Plein écran` et propose
+  `Insérer une variable` ;
+- ses **Entrées** : pour chacune, *d'où elle vient* — « par défaut » (le nœud d'où vient la flèche), ou la
+  sortie d'un nœud **en amont**, choisie dans une liste filtrée par type. Les flèches disent l'**ordre** ;
+  les données se choisissent ici. Dans le cas courant, relier suffit ;
+- **Ensuite →** : pour chaque issue, où elle mène, et de quoi la relier sans souris ;
+- `Dupliquer`, `Copier`, `Changer de type`, `Supprimer`.
+
+Cliquer une flèche ouvre le sien : issue de départ, arrivée, **Libellé**, **Boucle** (passages au plus, et
+« Une fois épuisée » : s'arrêter sur « À toi », ou aller à un nœud), **Pause avant de passer** (aucune,
+attendre un nombre de minutes, ou `Demander confirmation` — la flèche attend alors ton accord), une case
+pour la **désactiver** (dessinée, jamais empruntée), `Inverser`, `Insérer un nœud`.
+
+### Variables et conditions
+
+**Variables.** Un nœud lit ce qu'un nœud en amont a rendu avec `{{noeud.sortie}}` ou
+`{{noeud.sortie.champ}}`, dans tout champ de prompt, de texte ou de nom de branche. `noeud` est la clé du
+nœud dans le dessin (celle que montre `Insérer une variable`), pas son type.
+
+| Forme | Vaut |
+|---|---|
+| `{{depart.<champ du formulaire>}}` | ce qui a été saisi au lancement : `{{depart.ticket.key}}`, `.summary`, `.context` |
+| `{{<nœud>.<sortie>}}` | la sortie du **dernier passage terminé** de ce nœud : `{{review.rapport}}`, `{{verif.casses}}` |
+| `{{<nœud>.tour}}`, `{{<nœud>.statut}}`, `{{<nœud>.lien}}`, `{{<nœud>.duree}}` | sorties communes à tous les nœuds : numéro du passage, statut, lien vers l'objet créé, durée |
+| `{{pipeline.nom}}`, `{{lancement.id}}`, `{{lancement.date}}` | le contexte ; la date est le jour local, `AAAA-MM-JJ` |
+
+Un texte est rendu tel quel, un nombre en chiffres, un périmètre en liste `projet : base → branche`, un
+verdict en phrase suivie des tests cassés, une liste en puces. Il n'y a ni fonction, ni filtre, ni calcul.
+Trois garanties :
+
+- une variable introuvable est une **erreur de validation** — jamais une chaîne vide envoyée à une IA ;
+  et une variable sans valeur au moment de démarrer arrête le nœud sur « À toi » ;
+- un texte injecté est coupé au-delà de 20 000 caractères, avec la mention de la coupe ;
+- un rapport, un journal ou un ticket est du texte écrit par d'autres : injecté dans un prompt, il est
+  balisé comme contenu non fiable (sauf un identifiant court sans espace — une clé de ticket, un nom de
+  branche —, écrit tel quel), et une valeur injectée n'est jamais relue comme une variable.
+
+**Conditions.** La **Règle** d'un nœud Condition n'est pas un langage : une ou plusieurs lignes
+« sortie · opérateur · valeur », réunies par **Toutes les lignes (ET)** ou **Au moins une ligne (OU)**, sur
+un seul niveau.
+
+| Type de la sortie | Opérateurs |
+|---|---|
+| nombre | `=` `≠` `<` `≤` `>` `≥` |
+| texte | `contient`, `ne contient pas`, `est vide`, `n'est pas vide` |
+| verdict | `est vert`, `est rouge` |
+| statut | `est` / `n'est pas` + une valeur de la liste |
+| liste | `est vide`, `n'est pas vide`, `compte ≥ n` |
+
+La boîte affiche sa règle en clair (« note ≥ 8 »). Une sortie absente au moment du test — son nœud a été
+sauté — rend la ligne **fausse**, et le journal le dit.
+
+### Lancer, et ajuster pour un lancement
+
+`Lancer…`, sur la ligne d'un pipeline, n'envoie pas tout de suite. La fenêtre montre :
+
+- à gauche, le **formulaire** du déclencheur (ticket — avec `Récupérer` —, dépôts et branches, texte libre,
+  merge request, liste de tickets), puis **« Ce lancement va… »** : ce que le dessin fera avec ces entrées,
+  et en particulier ce qu'il **écrira hors de Mergerie** (forge, Jira) ;
+- à droite, le **canevas**, éditable comme dans l'éditeur : changer le prompt d'un Codage, décocher un
+  vérificateur, désactiver un nœud, en ajouter ou en supprimer un, modifier le `×3` d'une boucle.
+
+Ces ajustements ne valent **que pour ce lancement** : le pipeline enregistré ne bouge pas. Chaque nœud
+touché est marqué « modifié pour ce lancement », listé sous le dessin avec `Rétablir` (et `Tout rétablir`).
+En bas : **`Lancer`**, **`Lancer et enregistrer dans le pipeline`**, **`Lancer et enregistrer comme
+nouveau pipeline`**. Sans rien à ajuster, `Maj`+clic sur `Lancer…` saute la fenêtre.
+
+Dans l'éditeur, **`Simuler`** (une fois le pipeline enregistré) déroule le dessin et dit ce que chaque nœud
+*ferait*, dans l'ordre — dépôts, branches, écritures hors de Mergerie — sans rien lancer.
+
+Un lancement identique déjà en cours est refusé, et dit lequel.
+
+### Suivre un lancement, et répondre
+
+**En tête de l'onglet** : **À toi** (les lancements arrêtés, avec leur raison et la réponse sur place),
+**En cours** (une ligne compacte par lancement : les nœuds parcourus, dans l'ordre) et **Finis** ;
+`Tout voir` ouvre l'historique des lancements, avec recherche (pipeline, ticket, dépôt) et filtre par état.
+La pastille du menu Dev IA compte les « À toi », la **Supervision** les range dans sa colonne « À toi » et
+liste les pipelines en cours, et une notification de bureau part pour chaque « À toi » et à la fin d'un
+lancement (Réglages → Notifications : trois cases, dont celle du nœud Sortie).
+
+**L'écran d'un lancement** est le même dessin, en lecture : chaque boîte teintée par son état (à venir,
+en file, en cours, à toi, fait, échec, sauté, arrêté), le chemin emprunté marqué. Cliquer un nœud montre
+son état, sa durée, ses passages successifs, ses entrées et ses sorties, le journal de son job en direct
+et un lien `Ouvrir` vers son objet dans son écran habituel — la session, le rapport, la vérification,
+Git → Merge. À droite, le **journal du pipeline**. Dans l'autre sens, une session née d'un pipeline porte
+un badge `pipeline · <nom>` qui ramène au lancement.
+
+**Ce qui met un lancement sur « À toi »** : une question de l'IA, un plan à valider, une Approbation, une
+flèche qui demande confirmation, un nœud en échec ou une issue à laquelle rien n'est relié, une boucle
+épuisée, un conflit de merge (résolu dans Git → Merge, le lancement repart), un commit fait mais pas
+poussé, le délai maximal d'un nœud dépassé, le plafond de passages atteint. Selon le cas, tu peux :
+
+- **`Répondre`** à la question, **`Approuver`** le plan, **`Continuer`** ou **`Refuser`** une approbation
+  (avec un commentaire facultatif), **`Confirmer`** une flèche en pause ;
+- **`Rejouer ce nœud`** — après avoir corrigé ce qui le faisait échouer ;
+- **`Passer`** le nœud : sa première issue est suivie, comme s'il avait abouti ;
+- **`Accorder une passe de plus`** à une boucle épuisée ;
+- **`Modifier la suite`** : éditer, ajouter ou supprimer les nœuds **pas encore partis** (ceux qui ont
+  tourné sont verrouillés), puis `Enregistrer et reprendre` — pour ce lancement seulement ;
+- **`Arrêter`** le lancement, et le **`Reprendre`** ;
+- **`Relancer avec modifications`** : rouvre la fenêtre « Lancer… » préremplie du dessin et des entrées de
+  **ce lancement-là**, ajustements compris. Une relance ne rejoue que ce qui n'avait pas abouti : un nœud
+  resté sur sa première issue (`fait`, `vert`, `oui`…) est repris sans être rejoué ; une branche cassée,
+  un « non », un refus se rejouent.
+
+Un redémarrage de Mergerie ne perd rien : l'état d'un nœud qui tourne se lit sur l'objet qu'il a lancé.
+
+### Déclencheurs automatiques et garde-fous
+
+Un pipeline dont le déclencheur est **Horaire**, **Événement** ou **Ticket** part tout seul une fois
+**armé**, depuis sa ligne dans la liste (`armé` / `désarmé`). Un brouillon ne s'arme pas, et un pipeline à
+déclencheur Manuel non plus : il se lance à la main. Ce qu'un déclencheur a lancé, refusé ou fait attendre
+est écrit dans son journal. Les garde-fous se règlent sur le déclencheur lui-même :
+
+- **Lancements par jour, au plus** (20 par défaut) et **lancements en même temps, au plus** (1 par
+  défaut). Si un lancement est déjà en cours : `Attendre son tour` (un seul événement attend, le dernier)
+  ou `Ignorer`.
+- **Écritures autorisées.** Un pipeline déclenché tout seul qui écrit hors de Mergerie n'est armé que si
+  la case « Écritures autorisées (forge, Jira) sans personne devant l'écran » est cochée sur son
+  déclencheur. Compte comme écriture : Merge request `prête`, `commenter` et `merger` ; Review avec
+  « Publier » ; Jira `statut` et `commenter` ; Git `tag`, `merge` et `commande` ; et tout ce qui pousse sur
+  une branche — Codage (sauf push décoché sans merge request), Convergence, Tests, Diagnostic : sous un
+  déclencheur Événement, cette branche peut être celle d'un collègue. Ouvrir une merge request par le nœud
+  Merge request et créer une branche ne se cochent pas. Dans un prompt, ce qu'un déclencheur automatique
+  transmet (le titre d'une merge request, le résumé d'un ticket) entre balisé comme une donnée, jamais
+  comme une consigne.
+- **Anti-emballement.** Un pipeline ne se déclenche jamais sur un événement qu'il a lui-même produit,
+  toute boucle est bornée, et un lancement a un plafond global de 100 passages de nœuds, quel que soit le
+  dessin.
+- **Horaire : pas de rattrapage.** Un créneau passé depuis plus de dix minutes — Mergerie ne tournait pas
+  — est perdu, et le journal du déclencheur le dit.
+- **Budget Jira.** Chaque nœud Jira compte ses appels, annoncés à l'enregistrement du pipeline : deux pour
+  `lire` (le ticket, ses commentaires), deux pour `statut` (les transitions, le passage), un pour
+  `commenter`.
+
+Rien ne se déclenche en mode démo.
+
+### Dupliquer, exporter, importer, historique
+
+- **Modèles livrés.** Sous la liste, trois modèles : **« Ticket → MR prête »** (codage, review et retours
+  en boucle, vérification, diagnostic, tests, puis Jira et une notification), **« Nouvelle MR → review +
+  vérif »** (à chaque merge request ouverte : une review, les vérificateurs, puis un commentaire sur la MR
+  quand tout est vert) et **« Release nocturne »** (chaque nuit de semaine, si quelque chose a bougé : merge
+  de develop dans release, vérification, tag, notification). Un modèle ne se modifie pas : on en crée une
+  copie, à compléter avec ses dépôts et ses vérificateurs — elle reste en brouillon tant qu'il en manque.
+- **`Dupliquer`** : une copie complète nommée « &lt;nom&gt; (copie) ». Elle naît avec son déclencheur
+  **désarmé** — deux pipelines identiques ne doivent pas répondre au même événement — et sans lancements.
+- **`Exporter` / `Importer`** (JSON) : la façon de passer un pipeline à un collègue. Dépôts et
+  vérificateurs y sont écrits par leur nom ; à l'import, ceux qui sont introuvables sur ce poste (dépôts,
+  vérificateurs, profils d'agent) sont listés, à re-choisir.
+- **`Historique`**, dans l'éditeur : les 20 dernières versions enregistrées. Une version s'affiche sur le
+  canevas sans rien écrire, puis `Restaurer`. Enregistrer n'affecte aucun lancement en cours : son dessin
+  est figé au départ. Un pipeline modifié ailleurs entre-temps est signalé, avec `Recharger` ou
+  `Enregistrer comme copie`.
+- **`Supprimer`** demande confirmation et dit combien de lancements partent avec le pipeline. Les
+  sessions, rapports et vérifications qu'ils ont créés ne sont **jamais** supprimés. Le journal d'un
+  lancement terminé suit la rétention des journaux de jobs réglée dans Réglages.
+
+### Les nœuds, un par un
+
+Ce qui suit reprend la fiche `?` de chaque nœud ; c'est là que mène son bouton `Guide`. Pour chaque issue,
+« sans flèche » dit ce qui arrive si rien n'y est relié. Les noms de sortie sont ceux à écrire dans
+`{{…}}` ; tous les nœuds rendent en plus `statut`, `lien`, `duree` et `tour`.
+
+<a id="pipelines-declencheurs"></a>
+#### Déclencheurs : Manuel, Horaire, Événement, Ticket
+
+Un pipeline a **un** déclencheur, et c'est son premier nœud. Son unique issue, `fait`, se relie au premier
+nœud à jouer ; sans flèche, le lancement se termine aussitôt.
+
+- **Manuel** — tu lances le pipeline toi-même, en remplissant le formulaire qu'il déclare. Pour un travail
+  qu'on décide au cas par cas : traiter un ticket, reprendre une merge request existante, lancer la même
+  suite sur des dépôts choisis au moment de lancer. Le formulaire se compose de champs ticket, dépôts et
+  branches, texte libre, merge request ou liste de tickets, chacun obligatoire ou non ; chaque champ devient
+  une sortie à son nom (`{{depart.ticket.key}}`), et un champ merge request donne un périmètre avec sa MR.
+- **Horaire** — lance le pipeline à heure fixe, sur des dépôts et des branches fixés d'avance : une release
+  nocturne, une vérification de la branche principale chaque matin. L'horaire s'écrit `daily 07:00`,
+  `weekly mon,thu 07:00` ou `monthly 15 07:00`. Facultatif : sauter le créneau si aucune branche n'a bougé
+  depuis le dernier lancement. Il rend `perimetre`.
+- **Événement** — lance le pipeline quand quelque chose se produit dans Mergerie : une merge request
+  découverte (`mr.created`), une review finie (`review.completed`), une vérification finie
+  (`verify.finished`), une convergence finie (`converge.finished`), une session finie
+  (`session.finished`) — ou un événement de plugin, saisi par son nom. Facultatif, pour filtrer : des
+  dépôts, une branche cible, « seulement quand c'est un échec ». Le périmètre est déduit de l'événement
+  quand il porte une MR, une vérification ou une session ; si la suite a besoin d'une merge request
+  (Review, Convergence), choisis un événement qui en porte une : MR créée, review finie, convergence
+  finie. Il rend `perimetre`, `evenement`, `titre`, `note`, `verdict`, `resultat`, `url`, `chemin`.
+- **Ticket** — lance le pipeline pour un ticket Jira, un lancement par ticket : quand un ticket surveillé
+  (Jira → Surveillés) passe dans le statut indiqué. Facultatifs : ce statut, et les dépôts et branches du
+  périmètre — le nom de branche accepte `{{depart.ticket.key}}`. Il rend `ticket` (clé, résumé, contexte)
+  et `perimetre`. Pour saisir autre chose qu'un ticket au lancement, c'est Manuel avec un champ ticket.
+
+Horaire, Événement et Ticket portent les plafonds et la case « Écritures autorisées » décrits dans
+[Déclencheurs automatiques et garde-fous](#déclencheurs-automatiques-et-garde-fous).
+
+<a id="pipelines-codage"></a>
+#### Codage
+
+Une session de codage : l'IA écrit le code dans les dépôts du périmètre, commite, pousse, et ouvre la
+merge request si tu le demandes.
+
+- **Quand l'utiliser.** Après un déclencheur, pour faire le travail d'un ticket (prompt =
+  `{{depart.ticket.context}}`). En mode **suite**, après une Review ou une Condition, pour corriger dans
+  la même session et sur les mêmes branches : Codage → Review → Codage (suite, prompt =
+  `{{review.rapport}}`).
+- **Quand ne pas l'utiliser.** Pour écrire les tests de ce qui vient d'être codé, c'est Tests. Pour
+  corriger un vérificateur rouge, c'est Diagnostic, qui cherche la cause avant de toucher au code. Pour la
+  boucle review → correction toute faite, c'est Convergence. Pour une question sans commit, c'est Agent.
+- **Il lui faut.** Un prompt (variables admises). En nouvelle session : un périmètre — les dépôts et
+  branches saisis sur le nœud, sinon celui qui arrive d'amont ; facultatifs : un ticket (il préfixe le
+  prompt), des dépôts de contexte en lecture seule, un profil d'agent, plan d'abord, questions autorisées,
+  message de commit, push, merge request (non, brouillon, ouverte). En mode suite : le Codage dont il
+  prend la suite, placé en amont.
+- **Il rend.** `perimetre` (dépôts, branches, commit, MR), `resume` (la dernière réponse de la session),
+  `session`.
+- **Ce qu'il écrit ailleurs.** Il commite dans les dépôts du périmètre, pousse la branche sur la forge
+  (sauf push décoché sans merge request) et y ouvre la merge request demandée.
+- **Issues.** `fait` : tout ce qui était demandé est obtenu — commit, push, merge request ; on la relie
+  d'habitude à une Review ou à une Vérification ; sans flèche, la branche du pipeline s'arrête là,
+  normalement. `échec` : la session a fini en erreur, ou la merge request demandée n'a pas pu être
+  ouverte ; le périmètre rendu ne garde que les projets qui ont abouti ; sans flèche, « À toi ». Une
+  question de l'IA ou un plan à valider ne sont pas des issues : le nœud attend sur « À toi ».
+
+<a id="pipelines-review"></a>
+#### Review
+
+Une review notée de la merge request de chaque dépôt du périmètre : un rapport, une note sur 10, le
+compte des constats.
+
+- **Quand l'utiliser.** Après un Codage qui ouvre une merge request (brouillon possible), pour juger
+  avant d'aller plus loin : Codage → Review → Condition « note ≥ 8 ». Ou derrière un déclencheur Événement
+  « MR créée », pour reviewer chaque nouvelle MR.
+- **Quand ne pas l'utiliser.** Sur une branche sans merge request : la Review ne lit que des MR —
+  ouvre-la d'abord (Codage avec MR, ou Merge request « ouvrir »). Pour corriger les retours, c'est un
+  Codage en mode suite ; pour reviewer et corriger jusqu'à une note, c'est Convergence. Une note basse
+  n'est pas un échec : c'est une Condition qui la lit.
+- **Il lui faut.** Un périmètre dont chaque dépôt a sa merge request. Facultatif : publier le rapport ou
+  son lien sur la MR ; re-review incrémentale quand un rapport existe déjà.
+- **Il rend.** `rapport` (les rapports mis bout à bout, titrés par dépôt), `note` (la plus basse du
+  périmètre), `bloquants`, `majeurs`, `mineurs`, `perimetre`.
+- **Ce qu'il écrit ailleurs.** Seulement si « Publier » est réglé : il poste le rapport, ou le lien vers
+  le rapport, en commentaire de la merge request sur la forge.
+- **Issues.** `fait` : le rapport est rendu, quelle que soit la note ; on la relie d'habitude à une
+  Condition sur `{{review.note}}` ou `{{review.bloquants}}`. `échec` : la review n'a rendu aucun rapport,
+  ou la publication sur la merge request a été refusée ; sans flèche, « À toi ».
+
+<a id="pipelines-convergence"></a>
+#### Convergence
+
+La boucle toute faite « review → correction → re-review », rejouée jusqu'à ce que la note atteigne le
+seuil ou que les passes soient épuisées. C'est la même boucle que celle de l'écran Reviews, visible
+là-bas.
+
+- **Quand l'utiliser.** Après un Codage qui ouvre une merge request, quand tu veux une MR au niveau sans
+  dessiner la boucle : Codage → Convergence → Vérification.
+- **Quand ne pas l'utiliser.** Si tu veux décider toi-même quoi faire entre deux passes (une approbation,
+  un autre prompt, une vérification au milieu) : dessine la boucle avec Review, Condition et Codage en
+  mode suite. Sur une branche sans merge request : il lui en faut une.
+- **Il lui faut.** Un périmètre dont chaque dépôt a sa merge request. Facultatifs : la note à atteindre
+  (8 par défaut) et le nombre de passes (3 par défaut).
+- **Il rend.** `note` (la plus basse), `passes`, `rapport` (le dernier), `perimetre`.
+- **Ce qu'il écrit ailleurs.** Chaque passe de correction commite et pousse sur la branche de la merge
+  request.
+- **Issues.** `fait` : le seuil est atteint sur toutes les merge requests ; on la relie d'habitude à une
+  Vérification. `sous le seuil` : les passes sont épuisées — ou la note a cessé de monter — et le seuil
+  n'est pas atteint ; on la relie à une Approbation (« continuer quand même ? ») ou à une Sortie qui
+  prévient ; sans flèche, « À toi », avec le dernier rapport. `échec` : la convergence n'a pas pu aller
+  au bout ; sans flèche, « À toi ».
+
+<a id="pipelines-verification"></a>
+#### Vérification
+
+Un verdict objectif : tes vérificateurs (lint, tests, e2e…) sont joués l'un après l'autre, sur la base
+puis sur la branche, pour savoir si c'est la branche qui casse. Voir
+[Vérification objective](#vérification-objective-vérificateurs) pour ce qu'est un vérificateur.
+
+- **Quand l'utiliser.** Après un Codage, une Convergence ou un merge Git, avant de dire qu'une merge
+  request est prête : Codage → Vérification → Diagnostic. Après Tests (issue « écrits »), pour jouer les
+  tests qui viennent d'être écrits. Elle marche sans merge request.
+- **Quand ne pas l'utiliser.** Pour un avis sur le code, c'est Review : la Vérification exécute, elle ne
+  lit pas. Pour comprendre pourquoi c'est rouge et corriger, c'est Diagnostic, relié à « branche cassée ».
+  Un verdict rouge n'est pas un échec : c'est une issue.
+- **Il lui faut.** Des vérificateurs, dans l'ordre, et un périmètre. Facultatifs : le périmètre des dépôts
+  de tests rendu par un nœud Tests (réuni au premier), branche seule au lieu de base puis branche, essais
+  par côté (2), tout dérouler au lieu de s'arrêter au premier rouge, HOME jetable. Rejouée par une boucle,
+  elle ne refait que ce qui n'est pas vert sur les commits actuels.
+- **Il rend.** `verdict`, `casses` (les tests cassés par la branche), `extrait_log`, `perimetre`.
+- **Issues.** `vert` : tous les vérificateurs passent ; on la relie à Tests, à Merge request « prête » ou
+  à la suite. `branche cassée` : un vérificateur est vert sur la base et rouge sur la branche après ses
+  essais — c'est la branche ; on la relie d'habitude à un Diagnostic (ou à Tests, en boucle, quand ce sont
+  les tests écrits qui cassent) ; sans flèche, « À toi », avec le verdict. `base cassée` : un vérificateur
+  est déjà rouge sur la base — la branche n'y est pour rien, et elle n'est pas jouée pour ce
+  vérificateur ; on la relie à une Approbation (« base rouge : continuer ? ») ; sans flèche, « À toi ».
+  `échec` : un vérificateur n'a pas pu rendre de verdict (erreur d'exécution, pas un test rouge), même
+  après ses essais ; sans flèche, « À toi ».
+
+<a id="pipelines-diagnostic"></a>
+#### Diagnostic
+
+La session qui a écrit le code lit l'échec d'un vérificateur, dit pourquoi il casse — avec une preuve —
+et corrige si c'est la faute de la branche.
+
+- **Quand l'utiliser.** Derrière l'issue « branche cassée » d'une Vérification, quand des tests cassés
+  doivent être compris avant d'être corrigés ; son issue « corrigé » revient vers la Vérification en
+  boucle (`↺ ×2`).
+- **Quand ne pas l'utiliser.** Pour corriger des retours de review, c'est un Codage en mode suite. Pour
+  corriger des tests que le nœud Tests vient d'écrire, c'est Tests lui-même, en boucle.
+- **Il lui faut.** Une Vérification rouge en amont (par défaut la plus proche) et une session : celle d'un
+  Codage en amont (par défaut le plus proche), sinon — pipeline parti d'une merge request ou de dépôts
+  avec leur branche — celle que le nœud ouvre lui-même sur les branches reçues, sans passe de codage.
+  Facultatif : la méthode — la consigne intégrée, ou un skill du
+  dépôt de tests. Un tour par passage ; sur les mêmes commits et le même vérificateur, il rend la même
+  issue sans redemander à l'IA. Plusieurs vérificateurs rouges : le premier, les suivants au tour d'après.
+- **Il rend.** `cause`, `preuve`, `perimetre`.
+- **Ce qu'il écrit ailleurs.** Quand la cause est la branche, la session corrige, commite et pousse sur
+  sa branche (sa merge request se met à jour). Le dépôt de tests, lui, n'est lié qu'en lecture seule.
+  Sans Codage en amont, la branche est celle d'un autre : avec un dépôt de tests séparé renseigné (celui
+  du vérificateur, sinon le réglage commun), rien n'y est écrit — la passe tourne en lecture seule, l'agent
+  lit le code et les journaux sans rien exécuter ; sans dépôt de tests renseigné, la correction y est
+  commitée et poussée.
+- **Issues.** `corrigé` : la cause était la branche, la session a corrigé, commité, poussé ; on la relie
+  à la Vérification, en boucle (`↺ ×2`), pour rejouer ; sans flèche, la branche du pipeline s'arrête là —
+  sans revérifier. `branche en cause` : la cause est la branche et rien n'a été corrigé — le cas sans
+  Codage en amont avec un dépôt de tests séparé ; on la relie à une Sortie ou à un commentaire qui
+  prévient son auteur. `base` : le test cassait déjà avant la branche, rien n'a été modifié. `environnement` :
+  la cause est l'environnement d'exécution (un service absent, une configuration, le réseau), pas le
+  code. `instable` : le test passe et casse sans que le code change ; on peut la relier à la Vérification
+  en boucle pour retenter. `inconnu` : la session n'a pas rendu de conclusion exploitable — ouvre-la pour
+  lire ce qu'elle a répondu. `échec` : la session a fini en erreur avant de conclure. Sans flèche, ces
+  six-là s'arrêtent sur « À toi », avec le diagnostic à lire.
+
+<a id="pipelines-tests"></a>
+#### Tests
+
+Écrit les tests de ce qui vient d'être codé — ou de ce qu'apporte une merge request, une branche —, là
+où ils vivent : dans les dépôts de la session, et dans les dépôts de tests séparés de tes vérificateurs.
+
+**Les tests d'une merge request faite par un autre.** Un pipeline sans Codage : Manuel (un champ « merge
+request », ou des dépôts avec une branche chacun) → Vérification → Tests → Vérification des tests →
+Merge request « prête ». Le nœud ouvre lui-même une session sur les branches reçues, sans passe de
+codage. Avec un dépôt de tests séparé renseigné, ces branches ne sont pas touchées : le pipeline rend la
+merge request de tests, sur une branche du même nom dans le dépôt de tests. Sans dépôt de tests
+renseigné, les tests sont commités et poussés dans les branches reçues.
+
+- **Quand l'utiliser.** Après une Vérification verte, pour couvrir le nouveau code : Vérification → Tests
+  → Vérification (des tests). Quand cette seconde Vérification casse, sa flèche « branche cassée » revient
+  ici en boucle : avec ce verdict rouge, le nœud corrige les tests qu'il a écrits.
+- **Quand ne pas l'utiliser.** Pour lancer les tests, c'est Vérification : ce nœud écrit, il n'exécute
+  rien. Pour corriger le code quand un test existant casse, c'est Diagnostic.
+- **Il lui faut.** Une session : celle d'un Codage en amont (par défaut le plus proche), sinon celle que
+  le nœud ouvre lui-même sur les branches reçues. Facultatifs : les
+  vérificateurs dont on déduit les dépôts de tests (par défaut ceux de la Vérification en amont), ce qu'il
+  faut tester (4 000 caractères au plus, variables admises), et un verdict rouge à corriger. Chaque dépôt
+  de tests séparé doit avoir son clone local.
+- **Il rend.** `perimetre`, `perimetre_tests` (les dépôts de tests : branche, MR brouillon), `fichiers`
+  (ajoutés ou modifiés), `couvert_par` (les tests existants qui couvrent déjà), `code_modifie` (1 si du
+  code hors tests a été touché, sinon 0).
+- **Ce qu'il écrit ailleurs.** Dans les dépôts de la session : commit et push sur sa branche (sa merge
+  request se met à jour). Dans chaque dépôt de tests séparé : une branche au nom de la session, poussée,
+  avec une merge request en brouillon. Sans Codage en amont : rien dans les branches reçues dès qu'un
+  dépôt de tests séparé est renseigné ; sinon les tests y sont commités et poussés.
+- **Issues.** `écrits` : des fichiers de tests ont été ajoutés ou modifiés, ils restent à jouer ; on la
+  relie à une Vérification qui reçoit aussi `{{tests.perimetre_tests}}` ; sans flèche, les tests sont
+  écrits mais jamais joués. `couvert` : rien à écrire — l'agent cite des tests existants qui couvrent déjà
+  le changement, et chaque chemin cité a été contrôlé sur disque ; on la relie à la suite (Merge request
+  « prête »). `rien` : ni test écrit, ni couverture démontrée ; sans flèche, « À toi » ; relie-la à une
+  Approbation si tu acceptes de continuer sans tests. `échec` : le nœud n'a pas pu travailler (pas de
+  clone local d'un dépôt de tests, forge non configurée, branche du même nom venue d'ailleurs, push
+  refusé) — la cause est donnée ; sans flèche, « À toi ».
+
+<a id="pipelines-agent"></a>
+#### Agent
+
+Lance un de tes profils d'agent avec une demande, et rend son rapport.
+
+- **Quand l'utiliser.** Pour ce qui n'est pas du codage de ticket : explorer un dépôt, enquêter sur un
+  incident après un événement (Événement → Agent → Sortie), faire tourner un agent de domaine ou le
+  bibliothécaire.
+- **Quand ne pas l'utiliser.** Pour coder un ticket avec commit, push et merge request, c'est Codage.
+  Pour un avis noté sur une merge request, c'est Review. Pour comprendre un vérificateur rouge, c'est
+  Diagnostic.
+- **Il lui faut.** Un profil d'agent et une demande (variables admises). Facultatifs : le mode — question
+  en lecture seule (défaut) ou code — et un périmètre, pour dire sur quels dépôts et quelles branches il
+  travaille.
+- **Il rend.** `rapport`, `session`, `perimetre`.
+- **Issues.** `fait` : l'agent a répondu, son rapport est dans `{{agent.rapport}}` ; on la relie à une
+  Sortie (page de notes, notification) ou à une Condition. `échec` : la session de l'agent a fini en
+  erreur ; sans flèche, « À toi ». Une question de l'agent n'est pas une issue : le nœud attend sur
+  « À toi ».
+
+<a id="pipelines-git"></a>
+#### Git
+
+Une opération Git sur tous les dépôts du périmètre : créer une branche, merger une branche dans une
+autre, poser un tag, ou lancer une commande enregistrée.
+
+- **Quand l'utiliser.** Pour une release : Horaire → Git (merge develop → release) → Vérification → Git
+  (tag). Pour créer la même branche dans plusieurs dépôts avant un Codage.
+- **Quand ne pas l'utiliser.** Pour merger une merge request sur la forge, c'est Merge request
+  « merger ». Pour la branche de travail d'un Codage, rien à faire : il la crée lui-même. Pour commiter du
+  code, c'est Codage.
+- **Il lui faut.** Un périmètre, et selon l'opération : un nom de branche ou de tag (facultatif : depuis
+  quelle ref, un message) ; une branche source et une branche cible pour un merge (facultatif : le
+  message) ; une commande enregistrée dans Git → Commandes, jouée dans le clone local de chaque dépôt. Les
+  noms acceptent les variables et `{date}`.
+- **Il rend.** `perimetre`, mis à jour — la branche créée, ou la cible du merge, devient sa branche — et
+  `sortie` (la sortie de la commande).
+- **Ce qu'il écrit ailleurs.** Branche et tag sont créés sur le dépôt distant ; un merge sans conflit est
+  commité puis poussé sur la branche cible. Une commande enregistrée fait ce qu'elle dit, dans ton clone
+  local, avec tes propres identifiants git (jamais le jeton de la forge), 60 secondes au plus.
+- **Issues.** `fait` : l'opération a abouti sur tous les dépôts (un merge « déjà à jour » compte comme
+  fait). `échec` : elle n'a pas abouti sur au moins un dépôt (ref refusée, push refusé, commande en
+  erreur, pas de clone local) ; sans flèche, « À toi ». Un conflit de merge n'est pas une issue : le nœud
+  attend sur « À toi » avec le lien vers Git → Merge, et repart une fois le conflit résolu là-bas.
+
+<a id="pipelines-merge-request"></a>
+#### Merge request
+
+Agit sur la merge request de chaque dépôt du périmètre : l'ouvrir, la passer de brouillon à prête, la
+commenter, ou la merger.
+
+- **Quand l'utiliser.** En fin de parcours, quand tout est vert : Vérification → Merge request « prête »
+  → Jira. « Ouvrir » sert quand la branche ne vient pas d'un Codage — après un merge Git par exemple ; une
+  MR déjà ouverte sur la branche est reprise, pas dupliquée.
+- **Quand ne pas l'utiliser.** Pour ouvrir la MR d'un Codage, règle « Ouvrir la merge request » sur le
+  Codage lui-même. Pour publier un rapport de review, c'est l'option « Publier » de la Review. Pour merger
+  deux branches sans merge request, c'est Git « merge ».
+- **Il lui faut.** Un périmètre. Pour « prête », « commenter » et « merger » : une merge request sur
+  chaque dépôt, ouverte en amont. Pour « ouvrir » : une branche de travail par dépôt ; facultatifs :
+  titre, brouillon, squash, suppression de la branche source. Pour « commenter » : le texte (variables
+  admises). Un périmètre vide n'est pas un échec : il n'y a rien à faire.
+- **Il rend.** `perimetre`, complété de sa merge request.
+- **Ce qu'il écrit ailleurs.** Tout se passe sur la forge (GitLab ou GitHub) : la merge request y est
+  créée, sortie du brouillon, commentée ou mergée — un merge ne se défait pas.
+- **Issues.** `fait` : la forge a accepté l'action sur tous les dépôts ; on la relie à Jira ou à une
+  Sortie. `échec` : la forge a refusé sur au moins un dépôt (pas de merge request, droits, pipeline de la
+  forge encore rouge, conflit) ; sans flèche, « À toi ».
+
+<a id="pipelines-jira"></a>
+#### Jira
+
+Agit sur un ticket Jira : le lire, changer son statut, ou y poster un commentaire.
+
+- **Quand l'utiliser.** En fin de parcours, pour que le ticket suive le travail : Merge request « prête »
+  → Jira (statut « En review ») → Sortie. En début, « lire » récupère le contexte d'un ticket dont on n'a
+  que la clé.
+- **Quand ne pas l'utiliser.** Pour lancer le pipeline quand un ticket change de statut, c'est le
+  déclencheur Ticket. Pour commenter la merge request plutôt que le ticket, c'est Merge request
+  « commenter ».
+- **Il lui faut.** Un ticket : sa clé saisie sur le nœud (`{{depart.ticket.key}}`), ou l'entrée
+  « ticket » reliée. Pour « statut » : le nom du statut visé, tel que Jira le propose depuis l'état actuel
+  du ticket. Pour « commenter » : le texte (variables admises). Budget annoncé à l'enregistrement : deux
+  appels pour « lire » et pour « statut », un pour « commenter ».
+- **Il rend.** `ticket` (clé, résumé, contexte), `perimetre`.
+- **Ce qu'il écrit ailleurs.** « Changer le statut » fait passer le ticket dans Jira ; « Commenter » y
+  poste un commentaire, visible de tous ceux qui suivent le ticket. « Lire » n'écrit rien.
+- **Issues.** `fait` : Jira a répondu — le ticket est lu, déplacé ou commenté. `échec` : pas de ticket,
+  Jira injoignable, ou statut impossible depuis l'état actuel — la raison liste alors les statuts
+  possibles ; sans flèche, « À toi ».
+
+<a id="pipelines-sortie"></a>
+#### Sortie
+
+Dit que c'est fait, dans Mergerie : une notification de bureau, un texte ajouté à une page de notes, ou
+un todo.
+
+- **Quand l'utiliser.** En dernier nœud, pour prévenir : … → Merge request « prête » → Sortie (notifier).
+  Pour garder une trace : le rapport d'un Agent écrit dans une page de notes. Pour ne pas oublier : un
+  todo quand une Vérification finit sur « base cassée ».
+- **Quand ne pas l'utiliser.** Pour écrire hors de Mergerie : un commentaire sur la merge request, c'est
+  Merge request « commenter » ; sur le ticket, c'est Jira « commenter ». Pour arrêter le pipeline et
+  demander une décision, c'est Approbation.
+- **Il lui faut.** Un texte (variables admises). Pour une page de notes ou un todo : un titre — une page
+  qui porte déjà ce titre est complétée, sinon elle est créée.
+- **Issues.** `fait` : c'est notifié ou écrit ; c'est d'habitude le dernier nœud. `échec` : la page ou le
+  todo n'a pas pu être écrit (titre vide après remplacement des variables, par exemple) ; sans flèche,
+  « À toi ».
+
+<a id="pipelines-condition"></a>
+#### Condition
+
+Aiguille le pipeline selon une sortie d'un nœud en amont : « note ≥ 8 », « bloquants = 0 », « statut est
+échec ». Deux chemins : oui, non.
+
+- **Quand l'utiliser.** Après une Review, pour décider si la note suffit : Review → Condition → oui :
+  Vérification / non : Codage en mode suite. Devant une boucle : c'est elle qui dit quand en sortir, le
+  nombre de la flèche garantit qu'on en sort.
+- **Quand ne pas l'utiliser.** Pour suivre ce qu'un nœud a conclu, pas besoin de Condition : tire la
+  flèche depuis son issue (vert, branche cassée, échec…). Pour demander l'avis de quelqu'un, c'est
+  Approbation.
+- **Il lui faut.** Une **Règle** : une ou plusieurs lignes « sortie · opérateur · valeur », toutes vraies
+  (ET) ou au moins une (OU) — voir [Variables et conditions](#variables-et-conditions). Les sorties
+  viennent de nœuds en amont. Une sortie absente — son nœud a été sauté — rend la ligne fausse, et le
+  journal le dit.
+- **Issues.** `oui` : la règle est vraie ; on la relie au chemin « ça suffit ». `non` : la règle est
+  fausse (ou une sortie manquait) ; on la relie au chemin de correction, souvent un Codage en mode suite
+  qui revient en boucle. Sans flèche, l'une comme l'autre arrête cette branche du pipeline, sans
+  « À toi ».
+
+<a id="pipelines-approbation"></a>
+#### Approbation
+
+Arrête le pipeline sur « À toi » avec une question et ce qu'il y a à relire, et attend que quelqu'un
+réponde : continuer, ou refuser.
+
+- **Quand l'utiliser.** Avant ce qui ne se défait pas : une Approbation devant Merge request « merger »
+  ou un tag Git. Quand une machine ne peut pas trancher : derrière « base cassée » d'une Vérification
+  (« base rouge : continuer ? »).
+- **Quand ne pas l'utiliser.** Pour une décision qu'une sortie permet de prendre seule (une note, un
+  verdict), c'est Condition. Pour une simple pause avant une flèche, règle « Demander confirmation » sur
+  la flèche. Pour prévenir sans attendre, c'est Sortie.
+- **Il lui faut.** La question posée (variables admises). Facultatif : ce qu'il y a à relire — un
+  rapport, un verdict, cités par variables.
+- **Il rend.** `commentaire` (celui de la réponse, dans `{{approbation.commentaire}}`), `perimetre`.
+- **Issues.** `continuer` : la personne a dit de continuer ; on la relie à la suite. `refuser` : la
+  personne a refusé ; on la laisse d'habitude sans flèche — la branche du pipeline s'arrête là, sans
+  autre « À toi » — ou on la relie à une Sortie qui en garde la trace.
+
+<a id="pipelines-pour-chaque"></a>
+#### Pour chaque
+
+Joue la même suite de nœuds une fois par élément d'une liste : chaque dépôt du périmètre, ou chaque
+ticket d'une liste. C'est « Lancer ma journée ».
+
+- **Quand l'utiliser.** Derrière un déclencheur Manuel dont le formulaire a un champ « liste de
+  tickets » : Manuel → Pour chaque → Codage, un sous-lancement par ticket. Ou pour traiter séparément
+  chaque dépôt d'un périmètre.
+- **Quand ne pas l'utiliser.** Pour rejouer un nœud tant que ce n'est pas bon, c'est une flèche de boucle
+  (`↺ ×n`). Pour un seul ticket, pas besoin de lui. Les nœuds savent déjà traiter plusieurs dépôts d'un
+  coup : ne l'utilise que si chaque dépôt doit suivre son propre chemin.
+- **Il lui faut.** La liste à parcourir : les dépôts du périmètre, ou des tickets (l'entrée « tickets »,
+  reliée à un champ du formulaire). Facultatif : l'ordre — en parallèle (défaut) ou l'un après l'autre.
+  Aucune flèche ne sort du corps vers le reste du pipeline.
+- **Il rend.** Dans le corps, `ticket` et `element` désignent l'élément en cours ; `en_echec` liste les
+  éléments qui n'ont pas fini au vert ; `perimetre`.
+- **Issues.** `chaque` : le corps — ce qu'on relie ici est joué une fois par élément, chacun dans son
+  sous-lancement (ouvert depuis le nœud) ; sans flèche, il n'y a pas de corps. `fait` : tous les
+  sous-lancements ont fini, et tous au vert ; on la relie à ce qui vient après la liste, souvent une
+  Sortie. `échec` : au moins un élément n'a pas fini au vert ; sans flèche, « À toi » ; relie-la à une
+  Sortie qui les signale, ou à la suite pour continuer avec les autres.
 
 ## Configuration (.env)
 

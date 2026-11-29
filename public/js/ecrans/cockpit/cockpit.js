@@ -41,10 +41,12 @@ function cockpitLigne(l, { quoi = null, pret = false } = {}) {
     ${friseHtml({ id: l.task_id, kind: 'code', workflow: l.workflow })}
   </div>`;
 }
-function cockpitSection(cle, lignes, rendu) {
+/* `plus` : des lignes déjà rendues qui rejoignent la section — les « à toi » des lancements de pipeline. */
+function cockpitSection(cle, lignes, rendu, plus = []) {
+  const n = lignes.length + plus.length;
   return `<section class="cockpit-sec" data-cockpit-sec="${cle}">
-    <h3>${esc(tr(`cockpit.sec.${cle}`))} <span class="seg-count">${lignes.length}</span></h3>
-    ${lignes.length ? lignes.map(rendu).join('') : `<p class="muted cockpit-vide">${esc(tr(`cockpit.empty.${cle}`))}</p>`}
+    <h3>${esc(tr(`cockpit.sec.${cle}`))} <span class="seg-count">${n}</span></h3>
+    ${n ? plus.join('') + lignes.map(rendu).join('') : `<p class="muted cockpit-vide">${esc(tr(`cockpit.empty.${cle}`))}</p>`}
   </section>`;
 }
 /* Relu toutes les 3 s : rien ne change, rien ne se réécrit — le focus, une phase dépliée et les animations de
@@ -53,11 +55,17 @@ let cockpitHtml = '';
 function renderCockpit(d) {
   const box = $('#cockpitBox');
   if (!box) return;
-  const html = cockpitSection('a_toi', d.a_toi, (l) => cockpitLigne(l, { quoi: l.quoi }))
+  // Les lancements de pipeline : leurs « à toi » dans la colonne existante, une ligne par lancement ouvert —
+  // et rien du tout quand il n'y en a aucun.
+  const html = cockpitSection('a_toi', d.a_toi, (l) => cockpitLigne(l, { quoi: l.quoi }), plCockpitAToi())
+    + plCockpitHtml()
     + cockpitSection('pret', d.pret || [], (l) => cockpitLigne(l, { pret: true }))
     + cockpitSection('en_cours', d.en_cours, (l) => cockpitLigne(l))
     + cockpitSection('termine', d.termine, (l) => cockpitLigne(l));
   if (html === cockpitHtml && box.firstElementChild) return;
+  // Une réponse en cours de frappe sur un « à toi » de pipeline : réécrire la boîte l'effacerait, avec le focus.
+  // Envoyée, la zone se vide (`PL_ACTIONS.repondre`) et la relecture suivante passe.
+  if ($$('.pl-atoi textarea', box).some((t) => t.value.trim() || t === document.activeElement)) return;
   cockpitHtml = html;
   friseHorloge();
   box.innerHTML = html;

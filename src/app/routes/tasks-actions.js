@@ -16,6 +16,7 @@ const forge = require('../../forge');
 const { wrap } = require('../http');
 const { prevenirJira } = require('../lib/jira');
 const { mergeOptsFor, rememberMergeOpts } = require('../lib/merge');
+const mrsDeSession = require('../../session/mrs');
 const { savePiecesEtImages } = require('../lib/pieces');
 const { effectiveMr, envoyerSuivi, normalizeTargetIds, poserSuivi, targetById, taskById, taskTargets } = require('../lib/sessions');
 
@@ -223,29 +224,10 @@ app.post('/api/tasks/:id/push-all', wrap((req, res) => {
 app.post('/api/tasks/:id/mrs', wrap(async (req, res) => {
   const t2 = taskById(Number(req.params.id));
   if (!t2) throw new Error(t('err.session-introuvable'));
-  const cfg = getConfig();
-  const squash = !!(req.body && req.body.squash);
-  const removeSourceBranch = !!(req.body && req.body.removeSourceBranch);
-  const cibles = taskTargets(t2.id).filter((tg) => tg.status === 'pushed' && !effectiveMr(tg));
-  if (!cibles.length) throw new Error(t('err.aucune-mr-a-creer'));
-  const created = []; const failed = [];
-  for (const tg of cibles) {
-    try {
-      const title = t2.commit_message || tg.branch;
-      let target = tg.base_branch;
-      if (!target) { const b = await forge.clientFor(tg).listBranches(cfg, tg.project); target = b.default || 'main'; }
-      const mr = await forge.clientFor(tg).createMergeRequest(cfg, tg.project, {
-        source_branch: tg.branch, target_branch: target, title, squash, removeSourceBranch,
-      });
-      db.prepare('UPDATE task_target SET mr_iid = ?, mr_url = ?, mr_target = ?, mr_merged = 0, updated_at = ? WHERE id = ?')
-        .run(mr.iid, mr.web_url, target, new Date().toISOString(), tg.id);
-      rememberMergeOpts(tg.repo_id, mr.iid, squash, removeSourceBranch);
-      created.push({ project: tg.project, iid: mr.iid, url: mr.web_url });
-    } catch (e) {
-      failed.push({ project: tg.project, error: e.message });
-    }
-  }
-  res.json({ created, failed });
+  // La logique vit dans `session/mrs.js` : un nœud Codage de pipeline ouvre ses MR par la même fonction.
+  res.json(await mrsDeSession.ouvrirMrsDeSession(t2.id, {
+    squash: !!(req.body && req.body.squash), removeSourceBranch: !!(req.body && req.body.removeSourceBranch),
+  }));
 }));
 app.post('/api/tasks/:id/targets/:tid/mr', wrap(async (req, res) => {
   const tache = taskById(Number(req.params.id));

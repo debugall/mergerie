@@ -46,6 +46,9 @@ describe('Front découpé — manifeste chargé entier, chaque écran s’ouvre 
     page.on('console', (m) => {
       if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) erreurs.push(`console : ${m.text()}`);
     });
+    /* Le navigateur ne garde que 250 entrées de `performance` par défaut : le manifeste en compte davantage depuis
+       les écrans des pipelines, et les derniers scripts sortaient du tampon — « jamais demandés » à tort. */
+    await page.addInitScript(() => performance.setResourceTimingBufferSize(2000));
     await page.goto(app.base);
     await page.waitForSelector('nav button[data-tab="review"]');
   });

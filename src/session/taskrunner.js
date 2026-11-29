@@ -429,7 +429,7 @@ function dryrunTests(prompt, cwd, taskId, { zone = 'session', avecTests = false 
   return (ecritIci ? `# Tests écrits (dry-run)\n\n- ${ici.project}` : '# Rien à écrire ici (dry-run)') + vus;
 }
 
-async function execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, forcePush, resume, passKind, imageIds, planOnly, scenAvecTests = false }) {
+async function execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, forcePush, resume, passKind, imageIds, planOnly, scenAvecTests = false, lectureSeule = false }) {
   // On REPREND la session dès qu'un handle existe pour cette cible : la continuité vaut pour
   // le run initial, « Demander une correction » (followup), une relance, la reprise après
   // questions et les passes de convergence. Le 1er passage la crée.
@@ -571,6 +571,9 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
 
   try {
   const imgBlock = attachImages(task, cwd, onLog, { imageIds });
+  // Lecture seule : le commit où la passe trouve la branche, pour y revenir si l'agent en fait un malgré tout.
+  let shaLecture = null;
+  if (lectureSeule) { try { shaLecture = await git.headSha(cwd); } catch { /* dépôt sans commit : rien à comparer */ } }
 
   onLog(t('log.task.run', { mode: copilot.isDryRun() ? 'dry-run' : t('log.mode.ai') }));
   let agentText = '';
@@ -629,7 +632,9 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
        route — « stopper et reprendre avec cette consigne » — se reprend alors là où elle en était,
        au lieu de repartir d'un agent neuf. */
     const onHandle = (h) => { if (!doResume && h) setTarget(tg.id, { session_key: h, session_backend: 'claude', session_cwd: cwd }); };
-    const saveur = planOnly ? 'plan' : 'code';
+    /* Lecture seule : la saveur de LECTURE (`agentpolicy`) — en mode sécurisé, l'agent n'a ni outil qui écrit
+       ni outil qui exécute ; il raisonne sur le code et sur les journaux que la consigne lui donne. */
+    const saveur = planOnly ? 'plan' : (lectureSeule ? 'explore' : 'code');
     try {
       r = await agentsession.runInSession({ key, handle: doResume ? tg.session_key : null, prompt: envoye + imgBlock, cwd, resume: doResume, onLog, options, saveur, onHandle });
     } catch (e) {
@@ -678,6 +683,24 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
     setTarget(tg.id, { status: 'planned', last_error: null, questions_json: null });
     onLog(t('log.task.planned'));
     return { planned: true };
+  }
+
+  /* UNE PASSE EN LECTURE SEULE (le Diagnostic d'un pipeline sur la branche d'un autre) : la réponse est gardée,
+     rien n'est commité ni poussé. Ce que l'agent aurait écrit malgré la consigne est remis à plat, et la cible
+     retrouve l'état qu'elle avait. */
+  if (lectureSeule) {
+    try { await git.resetWorktree(cwd, onLog); } catch { /* best-effort : ensureCleanWorktree repassera */ }
+    /* `resetWorktree` efface les fichiers, jamais un COMMIT : celui que l'agent aurait fait resterait sur la
+       branche locale et partirait au prochain push d'une autre passe. La branche revient où elle était. */
+    try {
+      if (shaLecture && (await git.headSha(cwd)) !== shaLecture) {
+        await git.run('git', ['reset', '--hard', shaLecture], { cwd, onLog });
+        onLog(t('log.task.read-only-commit'));
+      }
+    } catch (e) { onLog(t('log.task.read-only-commit-error', { message: String(e.message).split('\n')[0] })); }
+    setTarget(tg.id, { status: ['new', 'running', 'error'].includes(tg.status) ? 'pushed' : tg.status, last_error: null });
+    onLog(t('log.task.read-only'));
+    return { lectureSeule: true };
   }
 
   // L'agent a-t-il posé des questions ? Si oui → session en ATTENTE, sans commit (il s'est
@@ -758,7 +781,7 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
 
 // Session de codage : chaque projet est traité l'un après l'autre. Un projet en échec
 // n'interrompt pas les suivants — son erreur est consignée sur SA ligne.
-async function runCodeTask(task, { promptText, promptRepli, message, allowCreate, onLog, passKind, targetIds, imageIds, planOnly, scenAvecTests }) {
+async function runCodeTask(task, { promptText, promptRepli, message, allowCreate, onLog, passKind, targetIds, imageIds, planOnly, scenAvecTests, lectureSeule }) {
   /* `targetIds` restreint la passe à certains projets. Une session multi-dépôts se relançait
      forcément EN ENTIER : sur dix dépôts dont six ont réussi, cela coûtait six appels IA pour
      refaire un travail bon, et faisait repasser l'agent sur du code qu'on ne voulait plus voir
@@ -773,7 +796,7 @@ async function runCodeTask(task, { promptText, promptRepli, message, allowCreate
     onLog(`──────── ${tg.project} · ${tg.branch} ────────`);
     setTarget(tg.id, { status: 'running', last_error: null });
     try {
-      const r = await execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, passKind, imageIds, planOnly, scenAvecTests });
+      const r = await execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, passKind, imageIds, planOnly, scenAvecTests, lectureSeule });
       if (r && r.needsInput) waiting += 1; else if (r && r.planned) planned += 1; else ok += 1;
     } catch (e) {
       setTarget(tg.id, { status: 'error', last_error: e.message });
@@ -1111,7 +1134,10 @@ async function runTask(task, onLog = () => {}, opts = {}) {
 // remarque porte presque toujours sur UN dépôt ; la passer à tous refait du travail bon.
 /* `passKind: 'scenario'` : l'étape tests de la chaîne de validation — `message`, celui de ses commits ;
    `testsPasses`, une passe par dépôt de tests séparé, lancée après celle de la session (`passeDepotTests`). */
-async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds, imageIds, passKind = 'followup', message: msg = null, testsPasses = [] } = {}) {
+/* Deux options pour une session PORTEUSE de pipeline (la branche d'un autre, sans Codage en amont) :
+   `sansSession` — l'étape tests ne lance que les passes des dépôts de tests séparés, les branches de la session
+   ne sont pas touchées ; `lectureSeule` — la passe répond sans rien commiter (`execOnTarget`). */
+async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds, imageIds, passKind = 'followup', message: msg = null, testsPasses = [], sansSession = false, lectureSeule = false } = {}) {
   const instr = String(instruction || '').trim();
   if (!instr) throw new Error(t('err.demande-de-suivi-vide'));
 
@@ -1124,7 +1150,13 @@ async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds,
     'Tu travailles sur une branche existante de ce projet ; le travail précédent est déjà '
     + `committé. Applique la demande de suivi ci-dessous en modifiant directement les fichiers.\n\n`
     + `Demande de suivi : ${instr}`, consignesPermanentes(depotPrincipal(task)));
-  const r = await runCodeTask(task, { promptText, message, allowCreate: false, onLog, passKind, targetIds, imageIds, scenAvecTests: testsPasses.length > 0 });
+  let r = null;
+  if (passKind === 'scenario' && sansSession && testsPasses.length) {
+    onLog(t('log.task.tests-only'));
+    syncTaskStatus(task.id);
+  } else {
+    r = await runCodeTask(task, { promptText, message, allowCreate: false, onLog, passKind, targetIds, imageIds, scenAvecTests: testsPasses.length > 0, lectureSeule });
+  }
   if (passKind === 'scenario' && testsPasses.length) {
     for (const p of testsPasses) await passeDepotTests(task, p, { onLog, message });
   }

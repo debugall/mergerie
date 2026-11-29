@@ -78,9 +78,11 @@ function echecDe(verificationId) {
   ].filter(Boolean).join('\n\n');
 }
 
-function consigne(task, step, verificationId, depotsTests) {
+/* `skillChoisi` : le skill passé par l'appelant — la chaîne câblée ne le passe pas (`undefined`) et il est lu
+   sur la session, comme avant ; un nœud Diagnostic de pipeline passe le sien, ou `null` pour la consigne intégrée. */
+function consigne(task, step, verificationId, depotsTests, skillChoisi, { lectureSeule = false } = {}) {
   const nonce = nonceDiag(task.id);
-  const skill = texteSkill(lire(task.verify_chain_skill, null));
+  const skill = texteSkill(skillChoisi === undefined ? lire(task.verify_chain_skill, null) : skillChoisi);
   const tests = depotsTests.map((r) => r.project).join(', ') || '—';
   const methode = skill
     ? t('task.chaine.diag.with-skill', { project: skill.project }) + `\n\n${skill.corps}`
@@ -95,7 +97,7 @@ function consigne(task, step, verificationId, depotsTests) {
     '',
     echecDe(verificationId) || t('task.chaine.diag.no-detail'),
     '',
-    t('task.chaine.diag.steps'),
+    t(lectureSeule ? 'task.chaine.diag.steps-read-only' : 'task.chaine.diag.steps'),
     '',
     t('task.chaine.diag.block', { nonce }),
     `<<<DIAGNOSTIC ${nonce}`,
@@ -105,10 +107,11 @@ function consigne(task, step, verificationId, depotsTests) {
   ].join('\n');
 }
 
-/* Lancer le diagnostic d'une étape : le dépôt de tests (les dépôts du vérificateur hors de la session)
+/* `lectureSeule` (un nœud Diagnostic de pipeline sur la branche d'un autre) : la session constate, sans corriger.
+   Lancer le diagnostic d'une étape : le dépôt de tests (les dépôts du vérificateur hors de la session)
    devient un projet lié en lecture seule, puis la session reçoit la consigne en suivi, sur ses projets
    qui ont du code. Rend le `diag` à écrire sur l'étape. */
-function lancer(task, step, verificationId, sig, { couverts, projets }) {
+function lancer(task, step, verificationId, sig, { couverts, projets, skill, lectureSeule = false }) {
   const depotsTests = [...couverts.keys()].filter((id) => !projets.some((p) => p.repo_id === id))
     .map((id) => db.prepare('SELECT id, project FROM repo WHERE id = ?').get(id)).filter(Boolean);
   for (const r of depotsTests) {
@@ -121,9 +124,9 @@ function lancer(task, step, verificationId, sig, { couverts, projets }) {
   // Un vérificateur qui ne couvre que les dépôts de la session : ses scénarios sont là, on les nomme.
   const nommes = depotsTests.length ? depotsTests
     : [...couverts.keys()].map((id) => db.prepare('SELECT id, project FROM repo WHERE id = ?').get(id)).filter(Boolean);
-  startTaskJob(task.id, 'followup', { instruction: consigne(task, step, verificationId, nommes), targetIds: cibles });
+  const job = startTaskJob(task.id, 'followup', { instruction: consigne(task, step, verificationId, nommes, skill, { lectureSeule }), targetIds: cibles, ...(lectureSeule ? { lectureSeule: true } : {}) });
   const d = step.diag || {};
-  return { ...d, rounds: (d.rounds || 0) + 1, en_cours: { sig, at, verification_id: verificationId } };
+  return { ...d, rounds: (d.rounds || 0) + 1, en_cours: { sig, at, verification_id: verificationId, job_id: job && job.id } };
 }
 
 /* Le diagnostic est-il encore en route ? La session tourne ou attend son tour. */
@@ -148,4 +151,4 @@ function conclure(taskId, diag) {
   return { cause: 'inconnu', preuve: '', sig: diag.en_cours.sig, at: new Date().toISOString() };
 }
 
-module.exports = { MAX_DIAG, normaliserSkill, peutDiagnostiquer, lancer, enRoute, conclure, nonceDiag };
+module.exports = { MAX_DIAG, CAUSES, normaliserSkill, peutDiagnostiquer, lancer, enRoute, conclure, nonceDiag, consigne };

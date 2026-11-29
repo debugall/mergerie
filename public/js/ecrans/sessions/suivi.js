@@ -207,7 +207,7 @@ const sigFrises = (ts) => JSON.stringify(ts.map((t) => [t.id, t.status, t.workfl
 function suivreFrises() {
   if (frisesTimer) return;
   frisesTimer = setInterval(async () => {
-    const ici = $('#tab-task.active') && taskVue !== 'cockpit' && (taskKind === 'code' || taskKind === 'local');
+    const ici = $('#tab-task.active') && taskVue === 'liste' && (taskKind === 'code' || taskKind === 'local');
     if (!ici || ![...allTasks, ...localTasks].some(friseActive)) { clearInterval(frisesTimer); frisesTimer = null; return; }
     if (document.hidden) return;
     const seq = tasksSeq;
