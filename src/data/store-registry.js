@@ -1877,6 +1877,11 @@ const REGISTRE = [
   { table: 'verif_plan', famille: 'L', note: 'les préparations de vérification (Git → Vérificateur) : personnelles, elles restent sur CE poste' },
   { table: 'verif_plan_run', famille: 'L', note: 'les lancements d’une préparation de CE poste ; les rapports de vérification, eux, voyagent' },
   { table: 'verif_chaine', famille: 'L', note: 'l’avancement de la chaîne de validation d’une session sur CE poste — c’est lui qui lance ses vérifications' },
+  { table: 'pipeline', famille: 'L', note: 'les pipelines dessinés sur CE poste : on se les passe par export / import, pas par le dépôt d’équipe' },
+  { table: 'pipeline_version', famille: 'L', note: 'les 20 derniers enregistrements d’un pipeline de CE poste' },
+  { table: 'pipeline_run', famille: 'L', note: 'les lancements d’un pipeline : c’est CE poste qui les fait avancer' },
+  { table: 'pipeline_run_node', famille: 'L', note: 'les passages d’un lancement sur CE poste ; les sessions, rapports et vérifications qu’ils créent, eux, suivent leur propre règle' },
+  { table: 'pipeline_run_log', famille: 'L', note: 'le journal de pipeline d’un lancement, et celui d’un déclencheur, sur CE poste' },
 
   /* ── Réglages ────────────────────────────────────────────────────────────────────────── */
   /* `config` est la seule table dont CHAQUE colonne est classée nommément, et dont les deux

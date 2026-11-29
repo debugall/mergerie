@@ -94,7 +94,12 @@ function depotsTestsDe(verifierIds, session) {
   }
   return { depots: [...parRepo.values()] };
 }
-const depotsTests = (task) => depotsTestsDe(idsChaine(task), db.prepare('SELECT repo_id FROM task_target WHERE task_id = ?').all(task.id).map((x) => x.repo_id));
+/* LES VÉRIFICATEURS DONT VIENNENT LES DÉPÔTS DE TESTS, ET L'« ATTENDU ». Par défaut ceux de la session (sa
+   chaîne câblée, son scénario) — c'est ce que fait la chaîne, qui ne passe rien. Un nœud Tests de pipeline
+   les passe dans l'état : `scen.verifier_ids` (une liste d'ids) et `scen.attendu_cfg` (`{ attendu, attendu_source }`). */
+const idsDe = (task, scen) => (scen && Array.isArray(scen.verifier_ids) ? [...new Set(scen.verifier_ids.map(Number).filter(Boolean))] : idsChaine(task));
+const attenduDe = (task, scen) => (scen && scen.attendu_cfg !== undefined ? scen.attendu_cfg : lireScenario(task));
+const depotsTests = (task, scen) => depotsTestsDe(idsDe(task, scen), db.prepare('SELECT repo_id FROM task_target WHERE task_id = ?').all(task.id).map((x) => x.repo_id));
 // Les worktrees de tests d'une session, d'avant l'écriture en place : `nettoyerSession` les retire encore.
 function dossierWorktrees(taskId) { return path.join(DATA_DIR, 'scenario-tests', `task-${Number(taskId)}`); }
 // Ce que la passe d'un dépôt de tests rend au constat (`taskrunner.passeDepotTests`), un fichier par passe.
@@ -122,8 +127,8 @@ const refExiste = (cwd, ref) => { try { gitL(cwd, ['rev-parse', '--verify', '--q
 
 /* LE CLONE LOCAL D'UN DÉPÔT, là où la vérification tourne « en place » : le dossier qu'un vérificateur de la
    chaîne déclare en mode in place pour ce dépôt, sinon le clone trouvé sous les racines locales. */
-async function cloneLocal(task, repo) {
-  for (const vid of idsChaine(task)) {
+async function cloneLocal(task, repo, scen) {
+  for (const vid of idsDe(task, scen)) {
     const l = groupes.couvertureVerifier(vid).get(repo.id);
     if (l && l.mode === 'in_place' && l.workdir) return { workdir: l.workdir, checkout_allowed: l.checkout_allowed ? 1 : 0 };
   }
@@ -138,7 +143,7 @@ async function cloneLocal(task, repo) {
    branche de fonctionnalité. Rien n'est déplacé ici : la passe le fait, dossiers réservés dans la file. Rend
    `{ depots, positions }` ou `{ erreur, cause }`. */
 async function preparer(task, scen) {
-  const { depots, erreur } = depotsTests(task);
+  const { depots, erreur } = depotsTests(task, scen);
   if (erreur) return { erreur };
   const cfg = getConfig();
   const branche = brancheSession(task.id);
@@ -150,7 +155,7 @@ async function preparer(task, scen) {
     for (const { repo } of depots) {
       const avant = connus.get(repo.id) || null;
       if (!forge.isConfigured(cfg, repo)) throw Object.assign(new Error(t('task.chaine.scen.forge-missing', { repo: repo.project, forge: forge.label(repo) })), { cause: 'forge' });
-      const clone = await cloneLocal(task, repo);
+      const clone = await cloneLocal(task, repo, scen);
       if (!clone) throw sansClone(repo);
       const reprendre = !!(avant && avant.cree && avant.chemin === clone.workdir);
       if (!reprendre && (refExiste(clone.workdir, `refs/heads/${branche}`) || refExiste(clone.workdir, `refs/remotes/origin/${branche}`))) {
@@ -163,7 +168,7 @@ async function preparer(task, scen) {
       for (const tg of db.prepare('SELECT repo_id, branch FROM task_target WHERE task_id = ? AND commit_sha IS NOT NULL ORDER BY id').all(task.id)) {
         const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id);
         if (!repo) continue;
-        const clone = await cloneLocal(task, repo);
+        const clone = await cloneLocal(task, repo, scen);
         if (!clone) throw sansClone(repo);
         positions.push({ repo_id: repo.id, project: repo.project, branche: tg.branch, ...clone });
       }
@@ -270,7 +275,7 @@ function consigne(task, scen, { quoi, rouges = [], raison = null, intro, depots,
     '',
     corriger ? t(raison ? 'task.chaine.scen.fix-intro-reason' : 'task.chaine.scen.fix-intro') : null,
     intro,
-    blocAttendu(lireScenario(task)),
+    blocAttendu(attenduDe(task, scen)),
     corriger && ecrits.length ? `## ${t('task.chaine.scen.written-title')}\n\n${ecrits.join('\n')}` : null,
     corriger && raison ? nonFiable(t('task.chaine.scen.fix-reason'), raison) : null,
     ...(corriger ? blocsEchecs(rouges) : []),
@@ -501,5 +506,5 @@ function conclure(task, scen, { fini = true } = {}) {
 
 module.exports = {
   MAX_CORRECTIONS, MAX_ATTENDU, normaliserScenario, lireScenario, depotsTests, apercuDepots, preparer, nettoyerSession, marquerPretes,
-  lancerAgent, enRoute, conclure, nonceScen, cheminSur, controlerCouvert, consigneEcrire, consigneSession, consigneTests,
+  lancerAgent, enRoute, conclure, nonceScen, cheminSur, controlerCouvert, consigneEcrire, consigneSession, consigneTests, depotsTestsDe,
 };

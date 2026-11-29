@@ -196,8 +196,8 @@ function handleNotifEvent(e, p) {
       if (p.mr_merged) showNotif(tr('notif.mr-merged.title', { iid: e.iid, project: e.project }), e.title || '',
         () => (e.mr_id ? navMrReport(e.mr_id) : navReviews('reviewed')));
       break;
-    // Un genre déclaré par un plugin : c'est lui qui compose le titre, le corps et le clic.
-    default: pluginsNotif(e, p); break;
+    // Un lancement de pipeline (« à toi », fini, note) : son écran compose la notification ; sinon, un genre de plugin.
+    default: if (!plNotifier(e, p, showNotif)) pluginsNotif(e, p); break;
   }
 }
 
@@ -217,6 +217,8 @@ async function pollNotifications() {
   }
   // De même pour une opération git aboutie : l'écran Git relit ses listes de refs (branches supprimées, créées).
   for (const e of (d.events || []).filter((x) => x.type === 'git_done')) document.dispatchEvent(new CustomEvent('mergerie:git-done', { detail: e }));
+  // …et pour un lancement de pipeline : la liste et les badges suivent, notification affichée ou non.
+  if (p.muted || notifPermission() !== 'granted') for (const e of (d.events || [])) plNotifier(e, p, null);
   // Muet ou permission non accordée : on avance quand même le curseur (pas d'accumulation).
   if (!p.muted && notifPermission() === 'granted') {
     for (const e of (d.events || [])) handleNotifEvent(e, p);

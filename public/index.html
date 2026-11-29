@@ -78,6 +78,8 @@
 <link rel="stylesheet" href="/css/ecrans/git-verificateur.css" />
 <link rel="stylesheet" href="/css/ecrans/reglages-securite.css" />
 <link rel="stylesheet" href="/css/ecrans/cockpit.css" />
+<link rel="stylesheet" href="/css/ecrans/pipelines-canevas.css" />
+<link rel="stylesheet" href="/css/ecrans/pipelines.css" />
     <!-- LES PLUGINS ACTIFS posent ici leurs feuilles de style (src/plugins/pageplugins.js). -->
     <!--@plugins:styles-->
     <!-- Le thème avant le premier rendu. Un FICHIER et non un script en ligne : la politique
@@ -150,6 +152,8 @@
 <!--@include html/modales/dashboard.html-->
 
 
+<!--@include html/modales/pipelines.html-->
+
 <!--@include html/modales/transverse.html-->
 
 <!--@include html/modales/reviews-merge.html-->
@@ -192,6 +196,9 @@
 <script src="/i18n/jobs.js"></script>
 <script src="/i18n/plugins.js"></script>
 <script src="/i18n/cockpit.js"></script>
+<script src="/i18n/pipelines.js"></script>
+<script src="/i18n/pipelines-ecran.js"></script>
+<script src="/i18n/pipelines-editeur.js"></script>
 <!-- Les dictionnaires des plugins actifs, AVANT le moteur qui les lit ; puis leurs déclarations d'écran, en JSON (pas un script : du texte que js/transverse/plugins.js lit). -->
 <!--@plugins:i18n-->
 <!--@plugins:meta-->
@@ -341,6 +348,21 @@
 <script src="/js/ecrans/reglages/skill-export.js"></script>
 <script src="/js/ecrans/cockpit/cockpit.js"></script>
 <script src="/js/ecrans/cockpit/journee.js"></script>
+<script src="/js/ecrans/pipelines/routage.js"></script>
+<script src="/js/ecrans/pipelines/editeur-modele.js"></script>
+<script src="/js/ecrans/pipelines/champs.js"></script>
+<script src="/js/ecrans/pipelines/champs-listes.js"></script>
+<script src="/js/ecrans/pipelines/fleches.js"></script>
+<script src="/js/ecrans/pipelines/panneau.js"></script>
+<script src="/js/ecrans/pipelines/aide.js"></script>
+<script src="/js/ecrans/pipelines/editeur-palette.js"></script>
+<script src="/js/ecrans/pipelines/editeur-gestes.js"></script>
+<script src="/js/ecrans/pipelines/canevas.js"></script>
+<script src="/js/ecrans/pipelines/liste.js"></script>
+<script src="/js/ecrans/pipelines/gestes.js"></script>
+<script src="/js/ecrans/pipelines/fenetre.js"></script>
+<script src="/js/ecrans/pipelines/lancer.js"></script>
+<script src="/js/ecrans/pipelines/lancement.js"></script>
 <!-- Le bundle de chaque plugin actif (/plugins/<nom>/bundle.js) : après tous les écrans, avant le câblage. -->
 <!--@plugins:scripts-->
 <script src="/js/demarrage.js"></script>

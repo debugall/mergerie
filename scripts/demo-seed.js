@@ -2243,6 +2243,11 @@ async function semerPlugins() {
     if (chemin) require('../src/data/localstate').etat.ecrire('author', chemin, 'name', 'Ali');
   }
   counts.team_decision = dec ? 1 : 0;
+  /* LES PIPELINES (Dev IA → Pipelines) : trois pipelines et un lancement dans chaque état. En dernier : ils
+     s'appuient sur les dépôts, les vérificateurs, une session et une merge request déjà semés. */
+  const pl = require('../src/jobs/pipeline/demo').semer(db, at);
+  counts.pipelines = pl.pipelines;
+  counts.pipeline_runs = pl.lancements;
 }
 
 semerDiffsLocaux().then(semerPlugins).then(() => {

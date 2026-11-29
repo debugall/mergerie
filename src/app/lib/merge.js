@@ -13,12 +13,8 @@ function mergeOptsFor(mr, body) {
     removeSourceBranch: pick(body && body.removeSourceBranch, !!(mr && mr.remove_source_branch)),
   };
 }
-/* Mémorise les options choisies à la création. Indispensable pour GitHub, dont l'API de
-   création ne sait pas les exprimer : c'est ici qu'on retrouve l'intention au merge. */
-function rememberMergeOpts(repoId, iid, squash, removeSourceBranch) {
-  db.prepare('UPDATE mr SET squash = ?, remove_source_branch = ? WHERE repo_id = ? AND iid = ?')
-    .run(squash ? 1 : 0, removeSourceBranch ? 1 : 0, repoId, iid);
-}
+// Descendu dans `session/mrs.js` avec l'ouverture des merge requests d'une session.
+const { rememberMergeOpts } = require('../../session/mrs');
 
 module.exports = {
   mergeOptsFor, rememberMergeOpts,

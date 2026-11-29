@@ -29,6 +29,9 @@ const NOTIF_DEFAULTS = {
      atteint se lit comme « tout a été fait » alors que du travail attend un clic. */
   restore_error: true, // un dossier de travail n'a pas été rendu dans son état — toujours
   cap_reached: true,   // des MR laissées de côté par un plafond automatique
+  /* Les pipelines : un lancement arrêté sur quelqu'un (avec sa raison), sa fin, et la note qu'un nœud Sortie
+     demande d'envoyer. Rien pour chaque nœud. */
+  pipeline_a_toi: true, pipeline_done: true, pipeline_note: true,
   threshold: 5,       // seuil « note basse » (sur 10)
   muted: false,       // mode silencieux global (toggle footer)
 };

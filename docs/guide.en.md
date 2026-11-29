@@ -14,6 +14,7 @@ security model. For a quick start, stay on the [README](../README.md).
 - [First real review in 5 minutes](#first-real-review-in-5-minutes)
 - [The tabs in detail](#the-tabs-in-detail) — Reviews, AI Dev, Agents, Notes, Jira, Git, Docker, Jenkins, Links, Stats, Settings
 - [Objective verification (verifiers)](#objective-verification-verifiers)
+- [Pipelines](#pipelines) — draw your own sequence of operations, run it, follow it; one section per node
 - [Configuration (.env)](#configuration-env)
 - [Self-hosted GitLab / GitHub Enterprise / internal Jenkins / corporate certificate](#self-hosted-gitlab--github-enterprise--internal-jenkins--corporate-certificate)
 - [Dry-run mode (no AI)](#dry-run-mode-no-ai)
@@ -3231,6 +3232,617 @@ In both cases the refusal is immediate and says which of the two reasons applies
 
 **Dry-run mode**: it only concerns the AI agent. A verification **stays real** if it is configured. In
 **demo mode**, on the other hand, no command is run at all: the verdict is simulated.
+
+## Pipelines
+
+**AI Dev → Pipelines.** A pipeline is a sequence of operations you **draw**: **nodes** placed on a canvas,
+linked by arrows, run on an input — a ticket, repositories and their branches, a merge request. Each node
+is an operation Mergerie already knows, and the object it produces is the usual one: a session in AI Dev, a
+report in Reviews, a verification with its verdict. The pipeline only starts, waits, and hands one node's
+outputs to the next.
+
+### What it is for, and when to keep the session window
+
+A coding session already runs a sequence: code → push → converge → validation chain → diagnosis → tests →
+validated. That sequence is hard-wired. A pipeline is for **when the sequence you want is not that one**:
+
+- Jira ticket → coding → review → coding the feedback → verifiers → MR ready → ticket “In review”;
+- every new merge request of a repository → review → verifier → comment on the MR;
+- every night: merge `develop → release` on six repositories → verifiers → tag;
+- a verifier ending red → an investigating agent → a notes page and a todo.
+
+**The session window stays the everyday one.** To code a ticket with the usual sequence it is faster:
+nothing to draw, and Supervision already follows it. Pipelines are **an addition**: the session window, its
+validation chain, Supervision, “Start my day”, the verification preparations of Git → Verifier and
+recurring sessions all stay, with the same behaviour. The built-in template “Ticket → MR ready” overlaps a
+session's sequence on purpose: it is a test bench — you can compare both on the same ticket — and a
+starting point to duplicate.
+
+Three things to know before drawing:
+
+- **Everything goes through the job queue.** Two paths of the pipeline on different repositories run in
+  parallel by themselves; on the same repository, they follow one another. Nothing to declare, and the
+  usual `Stop` applies.
+- **A pipeline stops on “Your turn”, never silently**: an agent question, a broken base, a merge
+  conflict, an approval asked for. You answer in place, it carries on.
+- **Pipelines belong to this workstation.** They do not go into the team data repository: a pipeline is
+  handed over with `Export` / `Import`.
+
+What does not exist (yet): nodes declared by a plugin, out-of-repo coding (the Coding node only works on
+tracked repositories), reviewing a branch that has no merge request.
+
+### Drawing a pipeline
+
+`New pipeline` opens the editor: the **palette** on the left, the **canvas** in the middle, the **panel**
+of the selected element on the right. Saving is explicit; a pipeline with errors is saved as a **draft**
+and cannot run while any remain.
+
+#### The palette and the `?` help
+
+The palette sorts the nodes into three families — **Triggers**, **Operations**, **Control** — with a
+`Search a node` field that also searches the help: typing “broken tests” brings up Diagnosis without
+knowing its name. A node is placed by dragging it onto the canvas, or with its `+`.
+
+**Every item carries a `?`**. It opens a card next to the palette, without leaving the canvas; `Esc`, the
+cross or a click elsewhere closes it. It always answers the same questions, in the same order: **In one
+sentence**, **When to use it**, **When not to use it** (with the node to use instead), **It needs**, **It
+returns** (with the name to write in `{{…}}`), **Its outcomes** (what each one means, where it is usually
+wired, what happens with no arrow), **What it writes elsewhere**, **Typical setup**. At the bottom, three
+buttons:
+
+- **`+ Add to the canvas`** places the node;
+- **`Insert the typical setup`** places the node with its usual neighbours and their arrows already
+  drawn; if a required upstream node is missing, the card says so and inserts nothing;
+- **`Guide`** points to that node's section, further down in this chapter.
+
+The same `?` is in the header of a placed node's panel, and a loop arrow has its own (“What is the number
+for?”).
+
+#### The canvas, the arrows, `Tidy`
+
+The canvas is a **grid**: a node occupies one cell, you drag it from cell to cell and it snaps there. The
+gaps are not adjustable: they are computed so the arrows fit, and the arrows route themselves.
+
+- **Wiring.** Each box has an entry point and **one exit point per outcome** (`done`, `failure`, and the
+  node's own outcomes: `yes` / `no` of a Condition, `green` / `branch broken` / `base broken` of a
+  Verification). You draw an arrow from an outcome to another node: **an arrow = “when this outcome
+  happens, start that node”**.
+- **An outcome with no arrow** ends that path of the pipeline: normally for an outcome like `done`, on
+  **“Your turn”** for an outcome like `failure`. The help card says which for each.
+- **Several arrows from one outcome**: the targeted nodes start in parallel.
+- **Several arrows into one node**: it waits until every active path leading to it has arrived. The other
+  side of a Condition, not taken, is not waited for.
+- **Inserting a node in the middle**: double-click an arrow, or `Insert a node` in its panel.
+- **What to do on failure** is not a setting: it is the arrow drawn from the `failure` outcome — to what
+  follows to carry on anyway, to the node itself as a loop to retry, to another node for a plan B.
+
+The toolbar zooms, fits everything in the window (`Fit`), undoes and redoes, and **`Tidy`** lines all the
+nodes up from left to right (can be undone). On the keyboard: `Del` removes the selection, `Ctrl+Z` /
+`Ctrl+Shift+Z` undoes and redoes, `Ctrl+D` duplicates, `Ctrl+C` / `Ctrl+V` copies and pastes nodes with
+their arrows — from one pipeline to another too —, the arrow keys move the selected node. Deleting a node
+in the middle of a chain joins the chain back up when it can. A badly set node (a required field missing,
+a variable not found, an incompatible type) carries a red dot. From 20 nodes on, the editor warns that the
+drawing is getting hard to read — without refusing.
+
+#### Loops: `↺ ×n`
+
+**An arrow that goes back is a loop**: it replays the node it targets and everything after it, with fresh
+outputs. As soon as an arrow closes a cycle, the editor asks for its number of passes (1 to 20, 3
+suggested) and draws it differently, with the label `↺ ×3`. A cycle without a number cannot exist.
+
+- The number says how many times this arrow can be taken in one run. A Condition placed in front says
+  **when** to leave; the number **guarantees** leaving.
+- An arrow from a node to itself means “retry n times”.
+- **Once the number is reached**, the arrow is no longer taken. By default the run stops on “Your turn: n
+  passes without getting there”, with the last report or verdict, and you can `Grant one more pass`. You
+  can also wire its `exhausted` follow-up to another node — an Approval, an Output.
+- During a run, the loop arrow shows its counter (`2/3`), and every pass of a replayed node stays in its
+  history (pass 1, 2, 3).
+
+#### A node's panel, an arrow's panel
+
+Clicking a box opens its panel. It is generated from the node's type, always in the same order:
+
+- what every node has: **Name**, **Note**, **Disabled** (the node is skipped), **Max time** in minutes
+  (once exceeded, the node is stopped and the run goes to “Your turn”);
+- the settings of its type — the repository, branch, verifier and agent profile pickers all have their
+  search field; a prompt opens in `Full screen` and offers `Insert a variable`;
+- its **Inputs**: for each, *where it comes from* — “default” (the node the arrow comes from), or the
+  output of an **upstream** node, picked in a list filtered by type. Arrows say the **order**; data is
+  picked here. In the common case, wiring is enough;
+- **Then →**: for each outcome, where it leads, and how to connect it without a mouse;
+- `Duplicate`, `Copy`, `Change type`, `Delete`.
+
+Clicking an arrow opens its own: starting outcome, target, **Label**, **Loop** (passes at most, and “Once
+exhausted”: stop on “Your turn”, or go to a node), **Pause before passing** (none, wait a number of
+minutes, or `Ask for confirmation` — the arrow then waits for your go-ahead), a box to **disable** it
+(drawn, never taken), `Reverse`, `Insert a node`.
+
+### Variables and conditions
+
+**Variables.** A node reads what an upstream node returned with `{{node.output}}` or
+`{{node.output.field}}`, in any prompt, text or branch name field. `node` is the node's key in the drawing
+(the one `Insert a variable` shows), not its type.
+
+| Form | Value |
+|---|---|
+| `{{depart.<form field>}}` | what was typed at start: `{{depart.ticket.key}}`, `.summary`, `.context` |
+| `{{<node>.<output>}}` | the output of that node's **last finished pass**: `{{review.rapport}}`, `{{verif.casses}}` |
+| `{{<node>.tour}}`, `{{<node>.statut}}`, `{{<node>.lien}}`, `{{<node>.duree}}` | outputs every node has: pass number, status, link to the object created, duration |
+| `{{pipeline.nom}}`, `{{lancement.id}}`, `{{lancement.date}}` | the context; the date is the local day, `YYYY-MM-DD` |
+
+A text is rendered as is, a number in digits, a scope as a list `project: base → branch`, a verdict as a
+sentence followed by the broken tests, a list as bullets. There are no functions, no filters, no
+arithmetic. Three guarantees:
+
+- a variable that cannot be found is a **validation error** — never an empty string sent to an AI; and a
+  variable with no value at start time stops the node on “Your turn”;
+- an injected text is cut beyond 20,000 characters, and the cut is stated;
+- a report, a log or a ticket is text written by others: injected into a prompt, it is marked as
+  untrusted content (except a short identifier with no space — a ticket key, a branch name —, written as
+  is), and an injected value is never read again as a variable.
+
+**Conditions.** The **Rule** of a Condition node is not a language: one or more “output · operator ·
+value” lines, combined with **All lines (AND)** or **At least one line (OR)**, on a single level.
+
+| Type of the output | Operators |
+|---|---|
+| number | `=` `≠` `<` `≤` `>` `≥` |
+| text | `contains`, `does not contain`, `is empty`, `is not empty` |
+| verdict | `is green`, `is red` |
+| status | `is` / `is not` + a value from the list |
+| list | `is empty`, `is not empty`, `count ≥ n` |
+
+The box shows its rule in plain words (“score ≥ 8”). An output missing at test time — its node was
+skipped — makes the line **false**, and the log says so.
+
+### Running, and adjusting for one run
+
+`Run…`, on a pipeline's row, does not send right away. The window shows:
+
+- on the left, the trigger's **form** (ticket — with `Fetch` —, repositories and branches, free text,
+  merge request, list of tickets), then **“This run will…”**: what the drawing will do with these inputs,
+  and in particular what it will **write outside Mergerie** (forge, Jira);
+- on the right, the **canvas**, editable as in the editor: change a Coding node's prompt, untick a
+  verifier, disable a node, add or delete one, change a loop's `×3`.
+
+These adjustments hold **for this run only**: the saved pipeline does not move. Each node touched is
+marked “changed for this run”, listed under the drawing with `Restore` (and `Restore all`). At the bottom:
+**`Run`**, **`Run and save into the pipeline`**, **`Run and save as a new pipeline`**. With nothing to
+adjust, `Shift`+click on `Run…` skips the window.
+
+In the editor, **`Simulate`** (once the pipeline is saved) walks through the drawing and says what each
+node *would* do, in order — repositories, branches, writes outside Mergerie — without running anything.
+
+An identical run already in progress is refused, and names it.
+
+### Following a run, and answering
+
+**At the top of the tab**: **Your turn** (the stopped runs, with their reason and the answer in place),
+**Running** (one compact line per run: the nodes gone through, in order) and **Finished**; `See all` opens
+the run history, with a search (pipeline, ticket, repository) and a filter by state. The AI Dev menu badge
+counts the “Your turn” items, **Supervision** puts them in its “Your turn” column and lists the running
+pipelines, and a desktop notification goes out for each “Your turn” and at the end of a run (Settings →
+Notifications: three boxes, including the Output node's).
+
+**A run's screen** is the same drawing, read-only: each box tinted by its state (to come, queued,
+running, your turn, done, failed, skipped, stopped), the path taken marked. Clicking a node shows its
+state, its duration, its successive passes, its inputs and outputs, its job log live and an `Open` link to
+its object in its usual screen — the session, the report, the verification, Git → Merge. On the right, the
+**pipeline log**. The other way round, a session created by a pipeline carries a `pipeline · <name>` badge
+that leads back to the run.
+
+**What puts a run on “Your turn”**: an AI question, a plan to approve, an Approval, an arrow asking for
+confirmation, a failed node or an outcome nothing is wired to, an exhausted loop, a merge conflict
+(resolved in Git → Merge, the run carries on), a commit made but not pushed, a node's max time exceeded,
+the cap of passes reached. Depending on the case, you can:
+
+- **`Answer`** the question, **`Approve`** the plan, **`Continue`** or **`Refuse`** an approval (with an
+  optional comment), **`Confirm`** a paused arrow;
+- **`Replay this node`** — after fixing what made it fail;
+- **`Skip`** the node: its first outcome is followed, as if it had succeeded;
+- **`Grant one more pass`** to an exhausted loop;
+- **`Edit what follows`**: edit, add or delete the nodes that have **not started yet** (those that ran
+  are locked), then `Save and resume` — for this run only;
+- **`Stop`** the run, and **`Resume`** it;
+- **`Run again with changes`**: reopens the “Run…” window prefilled with the drawing and the inputs of
+  **that run**, adjustments included. Running again only replays what had not succeeded: a node that
+  ended on its first outcome (`done`, `green`, `yes`…) is reused without being replayed; a broken branch,
+  a “no”, a refusal are replayed.
+
+Restarting Mergerie loses nothing: the state of a running node is read from the object it started.
+
+### Automatic triggers and guard rails
+
+A pipeline whose trigger is **Schedule**, **Event** or **Ticket** starts by itself once **armed**, from
+its row in the list (`armed` / `disarmed`). A draft cannot be armed, nor can a pipeline with a Manual
+trigger: it is run by hand. What a trigger started, refused or kept waiting is written in its log. The
+guard rails are set on the trigger itself:
+
+- **Runs per day, at most** (20 by default) and **runs at the same time, at most** (1 by default). If a
+  run is already in progress: `Wait its turn` (a single event waits, the last one) or `Ignore`.
+- **Writes allowed.** A pipeline that starts by itself and writes outside Mergerie is only armed if the
+  box “Writes allowed (forge, Jira) with nobody at the screen” is ticked on its trigger. Counts as a
+  write: Merge request `ready`, `comment` and `merge`; Review with “Publish”; Jira `status` and
+  `comment`; Git `tag` and `merge`. Opening a merge request and creating a branch need no tick.
+- **No runaway.** A pipeline never fires on an event it produced itself, every loop is bounded, and a
+  run has an overall cap of 100 node passes, whatever the drawing.
+- **Schedule: no catching up.** A slot more than ten minutes in the past — Mergerie was not running — is
+  lost, and the trigger's log says so.
+- **Jira budget.** Each Jira node counts its calls, announced when the pipeline is saved: two for `read`
+  (the ticket, its comments), two for `status` (the transitions, the move), one for `comment`.
+
+Nothing fires in demo mode.
+
+### Duplicating, exporting, importing, history
+
+- **Built-in templates.** Under the list, three templates: **“Ticket → MR ready”** (coding, review and
+  feedback in a loop, verification, diagnosis, tests, then Jira and a notification), **“New MR → review +
+  verification”** (on every merge request opened: a review, the verifiers, then a comment on the MR when
+  everything is green) and **“Nightly release”** (every weeknight, if something moved: merge develop into
+  release, verification, tag, notification). A template cannot be edited: you create a copy of it, to
+  complete with your repositories and verifiers — it stays a draft while any are missing.
+- **`Duplicate`**: a full copy named “&lt;name&gt; (copy)”. It is born with its trigger **disarmed** —
+  two identical pipelines must not answer the same event — and with no runs.
+- **`Export` / `Import`** (JSON): the way to hand a pipeline to a colleague. Repositories and verifiers
+  are written in it by name; on import, those not found on this workstation (repositories, verifiers,
+  agent profiles) are listed, to pick again.
+- **`History`**, in the editor: the last 20 saved versions. A version is shown on the canvas without
+  writing anything, then `Restore`. Saving affects no run in progress: its drawing is frozen at start. A
+  pipeline changed elsewhere in the meantime is flagged, with `Reload` or `Save as a copy`.
+- **`Delete`** asks for confirmation and says how many runs go with the pipeline. The sessions, reports
+  and verifications they created are **never** deleted. A finished run's log follows the job log
+  retention set in Settings.
+
+### The nodes, one by one
+
+What follows restates each node's `?` card; this is where its `Guide` button leads. For each outcome,
+“with no arrow” says what happens when nothing is wired to it. Output names are the ones to write in
+`{{…}}`; every node also returns `statut`, `lien`, `duree` and `tour`.
+
+<a id="pipelines-declencheurs"></a>
+#### Triggers: Manual, Schedule, Event, Ticket
+
+A pipeline has **one** trigger, and it is its first node. Its single outcome, `done`, is wired to the
+first node to play; with no arrow, the run ends at once.
+
+- **Manual** — you start the pipeline yourself, by filling in the form it declares. For work decided case
+  by case: handle a ticket, pick up an existing merge request, run the same sequence on repositories
+  chosen at start time. The form is made of ticket, repositories and branches, free text, merge request or
+  list of tickets fields, each required or not; each field becomes an output under its name
+  (`{{depart.ticket.key}}`), and a merge request field gives a scope with its MR.
+- **Schedule** — starts the pipeline at a fixed time, on repositories and branches set in advance: a
+  nightly release, a check of the main branch every morning. The schedule is written `daily 07:00`,
+  `weekly mon,thu 07:00` or `monthly 15 07:00`. Optional: skip the slot if no branch moved since the last
+  run. It returns `perimetre`.
+- **Event** — starts the pipeline when something happens in Mergerie: a merge request discovered
+  (`mr.created`), a review finished (`review.completed`), a verification finished (`verify.finished`), a
+  convergence finished (`converge.finished`), a session finished (`session.finished`) — or a plugin
+  event, typed by name. Optional, to filter: repositories, a target branch, “only on failure”. The scope
+  is derived from the event when it carries an MR, a verification or a session; if what follows needs a
+  merge request (Review, Convergence), pick an event that carries one: MR created, review finished,
+  convergence finished. It returns `perimetre`, `evenement`, `titre`, `note`, `verdict`, `resultat`,
+  `url`, `chemin`.
+- **Ticket** — starts the pipeline for a Jira ticket, one run per ticket: when a watched ticket (Jira →
+  Watched) moves into the given status. Optional: that status, and the repositories and branches of the
+  scope — the branch name accepts `{{depart.ticket.key}}`. It returns `ticket` (key, summary, context)
+  and `perimetre`. To type in something other than a ticket at start, use Manual with a ticket field.
+
+Schedule, Event and Ticket carry the caps and the “Writes allowed” box described in
+[Automatic triggers and guard rails](#automatic-triggers-and-guard-rails).
+
+<a id="pipelines-codage"></a>
+#### Coding
+
+A coding session: the AI writes the code in the repositories of the scope, commits, pushes, and opens the
+merge request if you ask for it.
+
+- **When to use it.** After a trigger, to do the work of a ticket (prompt =
+  `{{depart.ticket.context}}`). In **follow-up** mode, after a Review or a Condition, to fix things in
+  the same session and on the same branches: Coding → Review → Coding (follow-up, prompt =
+  `{{review.rapport}}`).
+- **When not to use it.** To write the tests for what was just coded, use Tests. To fix a red verifier,
+  use Diagnosis, which looks for the cause before touching the code. For the ready-made review → fix
+  loop, use Convergence. For a question with no commit, use Agent.
+- **It needs.** A prompt (variables allowed). In a new session: a scope — the repositories and branches
+  typed on the node, otherwise the one arriving from upstream; optional: a ticket (it prefixes the
+  prompt), read-only context repositories, an agent profile, plan first, questions allowed, commit
+  message, push, merge request (no, draft, open). In follow-up mode: the Coding node it follows up,
+  placed upstream.
+- **It returns.** `perimetre` (repositories, branches, commit, MR), `resume` (the session's last answer),
+  `session`.
+- **What it writes elsewhere.** It commits in the repositories of the scope, pushes the branch to the
+  forge (unless push is unticked with no merge request) and opens the requested merge request there.
+- **Outcomes.** `done`: everything asked for was obtained — commit, push, merge request; it is usually
+  wired to a Review or a Verification; with no arrow, this path of the pipeline ends there, normally.
+  `failure`: the session ended in error, or the requested merge request could not be opened; the scope
+  returned keeps only the projects that succeeded; with no arrow, “Your turn”. An AI question or a plan
+  to approve are not outcomes: the node waits on “Your turn”.
+
+<a id="pipelines-review"></a>
+#### Review
+
+A scored review of the merge request of each repository in the scope: a report, a score out of 10, the
+count of findings.
+
+- **When to use it.** After a Coding node that opens a merge request (a draft is fine), to judge before
+  going further: Coding → Review → Condition “score ≥ 8”. Or behind an Event trigger “MR created”, to
+  review every new MR.
+- **When not to use it.** On a branch with no merge request: Review only reads MRs — open it first
+  (Coding with MR, or Merge request “open”). To fix the feedback, use a Coding node in follow-up mode; to
+  review and fix up to a score, use Convergence. A low score is not a failure: a Condition reads it.
+- **It needs.** A scope in which every repository has its merge request. Optional: publish the report or
+  its link on the MR; incremental re-review when a report already exists.
+- **It returns.** `rapport` (the reports put end to end, titled by repository), `note` (the lowest of the
+  scope), `bloquants`, `majeurs`, `mineurs`, `perimetre`.
+- **What it writes elsewhere.** Only if “Publish” is set: it posts the report, or the link to the report,
+  as a comment on the merge request on the forge.
+- **Outcomes.** `done`: the report is in, whatever the score; it is usually wired to a Condition on
+  `{{review.note}}` or `{{review.bloquants}}`. `failure`: the review returned no report, or publishing on
+  the merge request was refused; with no arrow, “Your turn”.
+
+<a id="pipelines-convergence"></a>
+#### Convergence
+
+The ready-made “review → fix → re-review” loop, replayed until the score reaches the threshold or the
+passes run out. It is the same loop as on the Reviews screen, visible there.
+
+- **When to use it.** After a Coding node that opens a merge request, when you want an MR up to standard
+  without drawing the loop: Coding → Convergence → Verification.
+- **When not to use it.** If you want to decide yourself what happens between two passes (an approval,
+  another prompt, a verification in the middle): draw the loop with Review, Condition and Coding in
+  follow-up mode. On a branch with no merge request: it needs one.
+- **It needs.** A scope in which every repository has its merge request. Optional: the score to reach (8
+  by default) and the number of passes (3 by default).
+- **It returns.** `note` (the lowest), `passes`, `rapport` (the last one), `perimetre`.
+- **What it writes elsewhere.** Each fixing pass commits and pushes on the branch of the merge request.
+- **Outcomes.** `done`: the threshold is reached on every merge request; it is usually wired to a
+  Verification. `below threshold`: the passes ran out — or the score stopped rising — and the threshold
+  is not reached; wire it to an Approval (“continue anyway?”) or to an Output that warns; with no arrow,
+  “Your turn”, with the last report. `failure`: the convergence could not complete; with no arrow, “Your
+  turn”.
+
+<a id="pipelines-verification"></a>
+#### Verification
+
+An objective verdict: your verifiers (lint, tests, e2e…) are run one after the other, on the base then on
+the branch, to know whether it is the branch that breaks. See
+[Objective verification](#objective-verification-verifiers) for what a verifier is.
+
+- **When to use it.** After a Coding node, a Convergence or a Git merge, before calling a merge request
+  ready: Coding → Verification → Diagnosis. After Tests (“written” outcome), to run the tests that were
+  just written. It works without a merge request.
+- **When not to use it.** For an opinion on the code, use Review: Verification executes, it does not
+  read. To understand why it is red and fix it, use Diagnosis, wired to “branch broken”. A red verdict is
+  not a failure: it is an outcome.
+- **It needs.** Verifiers, in order, and a scope. Optional: the scope of the test repositories returned
+  by a Tests node (merged with the first), branch only instead of base then branch, attempts per side
+  (2), run them all instead of stopping at the first red, disposable HOME. Replayed by a loop, it only
+  redoes what is not green on the current commits.
+- **It returns.** `verdict`, `casses` (the tests broken by the branch), `extrait_log`, `perimetre`.
+- **Outcomes.** `green`: all verifiers pass; wire it to Tests, to Merge request “ready” or to what
+  follows. `branch broken`: a verifier is green on the base and red on the branch after its attempts — it
+  is the branch; it is usually wired to a Diagnosis (or to Tests, as a loop, when it is the written tests
+  that break); with no arrow, “Your turn”, with the verdict. `base broken`: a verifier is already red on
+  the base — the branch has nothing to do with it, and it is not run for that verifier; wire it to an
+  Approval (“base red: continue?”); with no arrow, “Your turn”. `failure`: a verifier could not return a
+  verdict (an execution error, not a red test), even after its attempts; with no arrow, “Your turn”.
+
+<a id="pipelines-diagnostic"></a>
+#### Diagnosis
+
+The session that wrote the code reads a verifier's failure, says why it breaks — with evidence — and
+fixes it if the branch is at fault.
+
+- **When to use it.** Behind the “branch broken” outcome of a Verification, when broken tests need to be
+  understood before being fixed; its “fixed” outcome goes back to the Verification as a loop (`↺ ×2`).
+- **When not to use it.** To fix review feedback, use a Coding node in follow-up mode. To fix tests the
+  Tests node just wrote, use Tests itself, as a loop. Without a Coding node upstream (a pipeline started
+  from an existing merge request), it is refused: it needs the session that wrote the code.
+- **It needs.** A red Verification upstream (by default the closest) and the session of a Coding node
+  upstream (by default the closest). Optional: the method — the built-in instruction, or a skill of the
+  test repository. One round per pass; on the same commits and the same verifier, it returns the same
+  outcome without asking the AI again. Several red verifiers: the first one, the next ones on the
+  following round.
+- **It returns.** `cause`, `preuve`, `perimetre`.
+- **What it writes elsewhere.** When the cause is the branch, the session fixes, commits and pushes on
+  its branch (its merge request updates). The test repository itself is only linked read-only.
+- **Outcomes.** `fixed`: the cause was the branch, the session fixed, committed, pushed; wire it to the
+  Verification, as a loop (`↺ ×2`), to replay; with no arrow, this path of the pipeline ends there —
+  without re-verifying. `base`: the test already broke before the branch, nothing was changed.
+  `environment`: the cause is the execution environment (a missing service, a configuration, the
+  network), not the code. `flaky`: the test passes and breaks without the code changing; it can be wired
+  to the Verification as a loop to try again. `unknown`: the session returned no usable conclusion — open
+  it to read what it answered. `failure`: the session ended in error before concluding. With no arrow,
+  these five stop on “Your turn”, with the diagnosis to read.
+
+<a id="pipelines-tests"></a>
+#### Tests
+
+Writes the tests for what was just coded, where they live: in the session's repositories, and in the
+separate test repositories of your verifiers.
+
+- **When to use it.** After a green Verification, to cover the new code: Verification → Tests →
+  Verification (of the tests). When that second Verification breaks, its “branch broken” arrow comes back
+  here as a loop: with that red verdict, the node fixes the tests it wrote.
+- **When not to use it.** To run the tests, use Verification: this node writes, it executes nothing. To
+  fix the code when an existing test breaks, use Diagnosis. Without a Coding node upstream, it is
+  refused: it needs the session that wrote the code.
+- **It needs.** The session of a Coding node upstream (by default the closest). Optional: the verifiers
+  the test repositories are derived from (by default those of the Verification upstream), what to test
+  (4,000 characters at most, variables allowed), and a red verdict to fix. Each separate test repository
+  must have its local clone.
+- **It returns.** `perimetre`, `perimetre_tests` (the test repositories: branch, draft MR), `fichiers`
+  (added or modified), `couvert_par` (the existing tests that already cover), `code_modifie` (1 if code
+  outside tests was touched, otherwise 0).
+- **What it writes elsewhere.** In the session's repositories: commit and push on its branch (its merge
+  request updates). In each separate test repository: a branch named after the session, pushed, with a
+  draft merge request.
+- **Outcomes.** `written`: test files were added or modified, they still have to be run; wire it to a
+  Verification that also receives `{{tests.perimetre_tests}}`; with no arrow, the tests are written but
+  never run. `covered`: nothing to write — the agent names existing tests that already cover the change,
+  and each path named was checked on disk; wire it to what follows (Merge request “ready”). `nothing`:
+  no test written, no coverage shown; with no arrow, “Your turn”; wire it to an Approval if you accept
+  carrying on without tests. `failure`: the node could not work (no local clone of a test repository,
+  forge not configured, a branch of the same name from elsewhere, push refused) — the cause is given;
+  with no arrow, “Your turn”.
+
+<a id="pipelines-agent"></a>
+#### Agent
+
+Runs one of your agent profiles with a request, and returns its report.
+
+- **When to use it.** For what is not ticket coding: explore a repository, investigate an incident after
+  an event (Event → Agent → Output), run a domain agent or the librarian.
+- **When not to use it.** To code a ticket with commit, push and merge request, use Coding. For a scored
+  opinion on a merge request, use Review. To understand a red verifier, use Diagnosis.
+- **It needs.** An agent profile and a request (variables allowed). Optional: the mode — read-only
+  question (default) or code — and a scope, to say which repositories and branches it works on.
+- **It returns.** `rapport`, `session`, `perimetre`.
+- **Outcomes.** `done`: the agent answered, its report is in `{{agent.rapport}}`; wire it to an Output
+  (notes page, notification) or to a Condition. `failure`: the agent's session ended in error; with no
+  arrow, “Your turn”. A question from the agent is not an outcome: the node waits on “Your turn”.
+
+<a id="pipelines-git"></a>
+#### Git
+
+A Git operation on every repository of the scope: create a branch, merge a branch into another, create a
+tag, or run a saved command.
+
+- **When to use it.** For a release: Schedule → Git (merge develop → release) → Verification → Git
+  (tag). To create the same branch in several repositories before a Coding node.
+- **When not to use it.** To merge a merge request on the forge, use Merge request “merge”. For the
+  working branch of a Coding node, nothing to do: it creates it itself. To commit code, use Coding.
+- **It needs.** A scope, and depending on the operation: a branch or tag name (optional: from which ref,
+  a message); a source branch and a target branch for a merge (optional: the message); a command saved in
+  Git → Commands, run in the local clone of each repository. Names accept variables and `{date}`.
+- **It returns.** `perimetre`, updated — the branch created, or the merge target, becomes its branch —
+  and `sortie` (the command's output).
+- **What it writes elsewhere.** Branch and tag are created on the remote repository; a merge with no
+  conflict is committed then pushed to the target branch. A saved command does what it says, in your
+  local clone.
+- **Outcomes.** `done`: the operation succeeded on every repository (an “already up to date” merge counts
+  as done). `failure`: it did not succeed on at least one repository (ref refused, push refused, command
+  in error, no local clone); with no arrow, “Your turn”. A merge conflict is not an outcome: the node
+  waits on “Your turn” with the link to Git → Merge, and carries on once the conflict is resolved there.
+
+<a id="pipelines-merge-request"></a>
+#### Merge request
+
+Acts on the merge request of each repository in the scope: open it, move it from draft to ready, comment
+on it, or merge it.
+
+- **When to use it.** At the end of the path, when everything is green: Verification → Merge request
+  “ready” → Jira. “Open” is for a branch that does not come from a Coding node — after a Git merge for
+  instance; an MR already open on the branch is reused, not duplicated.
+- **When not to use it.** To open the MR of a Coding node, set “Open the merge request” on the Coding
+  node itself. To publish a review report, use the “Publish” option of the Review. To merge two branches
+  without a merge request, use Git “merge”.
+- **It needs.** A scope. For “ready”, “comment” and “merge”: a merge request on each repository, opened
+  upstream. For “open”: a working branch per repository; optional: title, draft, squash, deletion of the
+  source branch. For “comment”: the text (variables allowed). An empty scope is not a failure: there is
+  nothing to do.
+- **It returns.** `perimetre`, completed with its merge request.
+- **What it writes elsewhere.** Everything happens on the forge (GitLab or GitHub): the merge request is
+  created there, taken out of draft, commented on or merged — a merge cannot be undone.
+- **Outcomes.** `done`: the forge accepted the action on every repository; wire it to Jira or to an
+  Output. `failure`: the forge refused on at least one repository (no merge request, permissions, forge
+  pipeline still red, conflict); with no arrow, “Your turn”.
+
+<a id="pipelines-jira"></a>
+#### Jira
+
+Acts on a Jira ticket: read it, change its status, or post a comment on it.
+
+- **When to use it.** At the end of the path, so the ticket follows the work: Merge request “ready” →
+  Jira (status “In review”) → Output. At the start, “read” fetches the context of a ticket of which only
+  the key is known.
+- **When not to use it.** To start the pipeline when a ticket changes status, use the Ticket trigger. To
+  comment on the merge request rather than the ticket, use Merge request “comment”.
+- **It needs.** A ticket: its key typed on the node (`{{depart.ticket.key}}`), or the “ticket” input
+  wired. For “status”: the name of the target status, as Jira offers it from the ticket's current state.
+  For “comment”: the text (variables allowed). Budget announced on saving: two calls for “read” and for
+  “status”, one for “comment”.
+- **It returns.** `ticket` (key, summary, context), `perimetre`.
+- **What it writes elsewhere.** “Change the status” moves the ticket in Jira; “Comment” posts a comment
+  there, visible to everyone following the ticket. “Read” writes nothing.
+- **Outcomes.** `done`: Jira answered — the ticket is read, moved or commented. `failure`: no ticket,
+  Jira unreachable, or status not reachable from the current state — the reason then lists the possible
+  statuses; with no arrow, “Your turn”.
+
+<a id="pipelines-sortie"></a>
+#### Output
+
+Says it is done, inside Mergerie: a desktop notification, a text added to a notes page, or a todo.
+
+- **When to use it.** As the last node, to give notice: … → Merge request “ready” → Output (notify). To
+  keep a record: the report of an Agent written to a notes page. So as not to forget: a todo when a
+  Verification ends on “base broken”.
+- **When not to use it.** To write outside Mergerie: a comment on the merge request is Merge request
+  “comment”; on the ticket, Jira “comment”. To stop the pipeline and ask for a decision, use Approval.
+- **It needs.** A text (variables allowed). For a notes page or a todo: a title — a page that already
+  bears that title is appended to, otherwise it is created.
+- **Outcomes.** `done`: it is notified or written; it is usually the last node. `failure`: the page or
+  the todo could not be written (title empty once variables are filled in, for instance); with no arrow,
+  “Your turn”.
+
+<a id="pipelines-condition"></a>
+#### Condition
+
+Routes the pipeline according to an output of an upstream node: “score ≥ 8”, “blocking = 0”, “status is
+failure”. Two paths: yes, no.
+
+- **When to use it.** After a Review, to decide whether the score is enough: Review → Condition → yes:
+  Verification / no: Coding in follow-up mode. In front of a loop: it says when to leave it, the number on
+  the arrow guarantees leaving it.
+- **When not to use it.** To follow what a node concluded, no Condition is needed: draw the arrow from
+  its outcome (green, branch broken, failure…). To ask for someone's opinion, use Approval.
+- **It needs.** A **Rule**: one or more “output · operator · value” lines, all true (AND) or at least one
+  (OR) — see [Variables and conditions](#variables-and-conditions). Outputs come from upstream nodes. A
+  missing output — its node was skipped — makes the line false, and the log says so.
+- **Outcomes.** `yes`: the rule is true; wire it to the “good enough” path. `no`: the rule is false (or
+  an output was missing); wire it to the fixing path, often a Coding node in follow-up mode looping back.
+  With no arrow, either one ends this path of the pipeline, with no “Your turn”.
+
+<a id="pipelines-approbation"></a>
+#### Approval
+
+Stops the pipeline on “Your turn” with a question and what there is to review, and waits for someone to
+answer: continue, or refuse.
+
+- **When to use it.** Before what cannot be undone: an Approval in front of Merge request “merge” or a
+  Git tag. When a machine cannot decide: behind “base broken” of a Verification (“base red: continue?”).
+- **When not to use it.** For a decision an output allows making alone (a score, a verdict), use
+  Condition. For a mere pause before an arrow, set “Ask for confirmation” on the arrow. To give notice
+  without waiting, use Output.
+- **It needs.** The question asked (variables allowed). Optional: what there is to review — a report, a
+  verdict, quoted through variables.
+- **It returns.** `commentaire` (the answer's, in `{{approbation.commentaire}}`), `perimetre`.
+- **Outcomes.** `continue`: the person said to continue; wire it to what follows. `refuse`: the person
+  refused; it is usually left with no arrow — this path of the pipeline ends there, with no further “Your
+  turn” — or wired to an Output that keeps a record.
+
+<a id="pipelines-pour-chaque"></a>
+#### For each
+
+Plays the same sequence of nodes once per item of a list: each repository of the scope, or each ticket of
+a list. It is “Start my day”.
+
+- **When to use it.** Behind a Manual trigger whose form has a “list of tickets” field: Manual → For each
+  → Coding, one sub-run per ticket. Or to handle each repository of a scope separately.
+- **When not to use it.** To replay a node until it is right, use a loop arrow (`↺ ×n`). For a single
+  ticket, it is not needed. Nodes already handle several repositories at once: only use it if each
+  repository must follow its own path.
+- **It needs.** The list to go through: the repositories of the scope, or tickets (the “tickets” input,
+  wired to a form field). Optional: the order — in parallel (default) or one after the other. No arrow
+  leaves the body towards the rest of the pipeline.
+- **It returns.** In the body, `ticket` and `element` refer to the current item; `en_echec` lists the
+  items that did not end green; `perimetre`.
+- **Outcomes.** `each`: the body — what is wired here is played once per item, each in its own sub-run
+  (opened from the node); with no arrow, there is no body. `done`: every sub-run has finished, all of
+  them green; wire it to what comes after the list, often an Output. `failure`: at least one item did not
+  end green; with no arrow, “Your turn”; wire it to an Output that reports them, or to what follows to
+  carry on with the others.
 
 ## Configuration (.env)
 
