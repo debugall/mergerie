@@ -71,7 +71,8 @@ module.exports = {
     montage: ['verification', 'tests', 'verification'], avant: ['codage'], guide: 'tests',
     fleches: [{ de: 'verification', issue: 'vert', vers: 'tests' }],
   },
-  ecritDehors: () => false,
+  // Une MR de tests s'ouvre toujours : dans le dépôt de tests, ou sur la branche reçue.
+  ecritDehors: () => true,
 
   async demarrer(ctx, entrees, params) {
     const noeudSession = ctx.sessionDe();

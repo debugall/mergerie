@@ -46,7 +46,9 @@ describe('Pipelines — CRUD par l’API et données', () => {
     const mr = r.body.types.find((x) => x.type === 'merge_request');
     assert.deepEqual(mr.ecritDehors.map((e) => e.valeur).sort(), ['commenter', 'merger', 'prete'], 'ce qui écrit ailleurs est dit, variante par variante');
     assert.deepEqual(r.body.types.find((x) => x.type === 'review').ecritDehors.map((e) => `${e.champ}=${e.valeur}`).sort(), ['publier=lien', 'publier=rapport']);
-    assert.equal(r.body.types.find((x) => x.type === 'codage').ecritDehors, false);
+    assert.equal(r.body.types.find((x) => x.type === 'codage').ecritDehors, true, 'un Codage pousse quelle que soit la valeur choisie : écrit, tout court');
+    assert.equal(r.body.types.find((x) => x.type === 'convergence').ecritDehors, true);
+    assert.equal(r.body.types.find((x) => x.type === 'agent').ecritDehors, false, 'un agent en mode code commite sans pousser');
     assert.ok(r.body.evenements.includes('mr.created'));
     assert.equal(r.body.format, 1);
   });

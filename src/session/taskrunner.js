@@ -571,6 +571,9 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
 
   try {
   const imgBlock = attachImages(task, cwd, onLog, { imageIds });
+  // Lecture seule : le commit où la passe trouve la branche, pour y revenir si l'agent en fait un malgré tout.
+  let shaLecture = null;
+  if (lectureSeule) { try { shaLecture = await git.headSha(cwd); } catch { /* dépôt sans commit : rien à comparer */ } }
 
   onLog(t('log.task.run', { mode: copilot.isDryRun() ? 'dry-run' : t('log.mode.ai') }));
   let agentText = '';
@@ -629,7 +632,9 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
        route — « stopper et reprendre avec cette consigne » — se reprend alors là où elle en était,
        au lieu de repartir d'un agent neuf. */
     const onHandle = (h) => { if (!doResume && h) setTarget(tg.id, { session_key: h, session_backend: 'claude', session_cwd: cwd }); };
-    const saveur = planOnly ? 'plan' : 'code';
+    /* Lecture seule : la saveur de LECTURE (`agentpolicy`) — en mode sécurisé, l'agent n'a ni outil qui écrit
+       ni outil qui exécute ; il raisonne sur le code et sur les journaux que la consigne lui donne. */
+    const saveur = planOnly ? 'plan' : (lectureSeule ? 'explore' : 'code');
     try {
       r = await agentsession.runInSession({ key, handle: doResume ? tg.session_key : null, prompt: envoye + imgBlock, cwd, resume: doResume, onLog, options, saveur, onHandle });
     } catch (e) {
@@ -685,6 +690,14 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
      retrouve l'état qu'elle avait. */
   if (lectureSeule) {
     try { await git.resetWorktree(cwd, onLog); } catch { /* best-effort : ensureCleanWorktree repassera */ }
+    /* `resetWorktree` efface les fichiers, jamais un COMMIT : celui que l'agent aurait fait resterait sur la
+       branche locale et partirait au prochain push d'une autre passe. La branche revient où elle était. */
+    try {
+      if (shaLecture && (await git.headSha(cwd)) !== shaLecture) {
+        await git.run('git', ['reset', '--hard', shaLecture], { cwd, onLog });
+        onLog(t('log.task.read-only-commit'));
+      }
+    } catch (e) { onLog(t('log.task.read-only-commit-error', { message: String(e.message).split('\n')[0] })); }
     setTarget(tg.id, { status: ['new', 'running', 'error'].includes(tg.status) ? 'pushed' : tg.status, last_error: null });
     onLog(t('log.task.read-only'));
     return { lectureSeule: true };

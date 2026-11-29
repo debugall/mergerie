@@ -289,13 +289,13 @@ describe('Pipelines — déclencheurs automatiques et garde-fous', () => {
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.deepEqual(compter(), avant, 'aucune session, MR ni vérification créée');
     assert.deepEqual(r.body.etapes.map((e) => e.cle), ['depart', 'codage', 'verif', 'mr', 'lire', 'statut', 'dire']);
-    assert.deepEqual(r.body.ecritures, ['mr', 'statut', 'dire'], 'ce qui écrit sur la forge et dans Jira est signalé');
+    assert.deepEqual(r.body.ecritures, ['codage', 'mr', 'statut', 'dire'], 'ce qui écrit sur la forge (le Codage pousse) et dans Jira est signalé');
     assert.deepEqual(r.body.depots, [{ projet, base: 'main', head: 'ai/sim' }]);
     assert.ok(r.body.etapes.every((e) => typeof e.fait === 'string' && e.fait.length > 0));
     // U-DEC-15 : lire = 2 (le ticket, ses commentaires), statut = 2 (les transitions, puis le passage), commenter = 1.
     assert.equal(r.body.budget_jira, 5);
     assert.equal(p.budget_jira, 5, 'annoncé à l’enregistrement');
-    assert.deepEqual(p.ecritures, ['mr', 'statut', 'dire']);
+    assert.deepEqual(p.ecritures, ['codage', 'mr', 'statut', 'dire']);
   });
 
   test('A-DEC-05 U-MOT-51 un lancement dont un nœud émet l’événement écouté ne se relance pas lui-même', async () => {
@@ -327,6 +327,14 @@ describe('Pipelines — déclencheurs automatiques et garde-fous', () => {
     def.noeuds[0].params.ecritures_autorisees = true;
     assert.equal((await app.api('PUT', `/api/pipelines/${uid}`, { definition: def, version: p.version })).status, 200);
     assert.equal((await app.api('PUT', `/api/pipelines/${uid}`, { enabled: true })).body.enabled, true);
+    /* Ce qui POUSSE compte comme une écriture : une Convergence sous `mr.created` pousserait ses correctifs sur
+       la branche de la MR de n'importe quel collègue — refusée tant que la case n'est pas cochée. */
+    const conv = await creer('declencheur.evenement', { evenement: 'mr.created' }, { armer: false, corps: [nd('conv', 'convergence', 1)], fleches: [{ id: 'f1', de: 'depart', issue: 'fait', vers: 'conv' }] });
+    const refusConv = await app.api('PUT', `/api/pipelines/${conv}`, { enabled: true });
+    assert.equal(refusConv.status, 400, JSON.stringify(refusConv.body));
+    assert.equal(refusConv.body.code, 'ECRITURES');
+    assert.deepEqual(refusConv.body.noeuds, ['conv']);
+    assert.equal(donnees.parUid(conv).enabled, false);
     // On décoche alors qu'il est armé : il est désarmé plutôt que laissé partir.
     const p2 = (await app.api('GET', `/api/pipelines/${uid}`)).body;
     const def2 = JSON.parse(JSON.stringify(p2.definition));

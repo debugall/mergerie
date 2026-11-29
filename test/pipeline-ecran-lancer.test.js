@@ -220,8 +220,8 @@ describe('Pipelines — la fenêtre « Lancer… »', { skip: SAUT }, () => {
     for (const etape of sim.etapes.filter((x) => !x.type.startsWith('declencheur.'))) assert.ok(dit.includes(etape.fait), `« ${etape.fait} » est annoncé`);
     assert.match(dit, /unitaires/);
     // …et les écritures sur la forge sont dites à part, avec le nœud qui écrit.
-    assert.deepEqual(sim.ecritures, ['prete'], 'passer la MR à « prête » écrit sur la forge');
-    assert.equal(await fen('#plLancerVa .pl-va-ecrit').getAttribute('data-ecritures'), '1');
+    assert.deepEqual(sim.ecritures, ['codage', 'prete'], 'pousser la branche et passer la MR à « prête » écrivent sur la forge');
+    assert.equal(await fen('#plLancerVa .pl-va-ecrit').getAttribute('data-ecritures'), '2');
     assert.match(await fen('#plLancerVa .pl-va-ecrit').innerText(), /prete/);
     // Le dépôt choisi rejoint le résumé, avec ses branches.
     const option = await choisir('pl-f-depot', 'pl-lancer', String(depotA.id));

@@ -3624,8 +3624,12 @@ est écrit dans son journal. Les garde-fous se règlent sur le déclencheur lui-
 - **Écritures autorisées.** Un pipeline déclenché tout seul qui écrit hors de Mergerie n'est armé que si
   la case « Écritures autorisées (forge, Jira) sans personne devant l'écran » est cochée sur son
   déclencheur. Compte comme écriture : Merge request `prête`, `commenter` et `merger` ; Review avec
-  « Publier » ; Jira `statut` et `commenter` ; Git `tag` et `merge`. Ouvrir une merge request et créer une
-  branche ne se cochent pas.
+  « Publier » ; Jira `statut` et `commenter` ; Git `tag`, `merge` et `commande` ; et tout ce qui pousse sur
+  une branche — Codage (sauf push décoché sans merge request), Convergence, Tests, Diagnostic : sous un
+  déclencheur Événement, cette branche peut être celle d'un collègue. Ouvrir une merge request par le nœud
+  Merge request et créer une branche ne se cochent pas. Dans un prompt, ce qu'un déclencheur automatique
+  transmet (le titre d'une merge request, le résumé d'un ticket) entre balisé comme une donnée, jamais
+  comme une consigne.
 - **Anti-emballement.** Un pipeline ne se déclenche jamais sur un événement qu'il a lui-même produit,
   toute boucle est bornée, et un lancement a un plafond global de 100 passages de nœuds, quel que soit le
   dessin.
@@ -3817,8 +3821,9 @@ et corrige si c'est la faute de la branche.
 - **Ce qu'il écrit ailleurs.** Quand la cause est la branche, la session corrige, commite et pousse sur
   sa branche (sa merge request se met à jour). Le dépôt de tests, lui, n'est lié qu'en lecture seule.
   Sans Codage en amont, la branche est celle d'un autre : avec un dépôt de tests séparé renseigné (celui
-  du vérificateur, sinon le réglage commun), rien n'y est écrit ; sans dépôt de tests renseigné, la
-  correction y est commitée et poussée.
+  du vérificateur, sinon le réglage commun), rien n'y est écrit — la passe tourne en lecture seule, l'agent
+  lit le code et les journaux sans rien exécuter ; sans dépôt de tests renseigné, la correction y est
+  commitée et poussée.
 - **Issues.** `corrigé` : la cause était la branche, la session a corrigé, commité, poussé ; on la relie
   à la Vérification, en boucle (`↺ ×2`), pour rejouer ; sans flèche, la branche du pipeline s'arrête là —
   sans revérifier. `branche en cause` : la cause est la branche et rien n'a été corrigé — le cas sans
@@ -3908,7 +3913,7 @@ autre, poser un tag, ou lancer une commande enregistrée.
   `sortie` (la sortie de la commande).
 - **Ce qu'il écrit ailleurs.** Branche et tag sont créés sur le dépôt distant ; un merge sans conflit est
   commité puis poussé sur la branche cible. Une commande enregistrée fait ce qu'elle dit, dans ton clone
-  local.
+  local, avec tes propres identifiants git (jamais le jeton de la forge), 60 secondes au plus.
 - **Issues.** `fait` : l'opération a abouti sur tous les dépôts (un merge « déjà à jour » compte comme
   fait). `échec` : elle n'a pas abouti sur au moins un dépôt (ref refusée, push refusé, commande en
   erreur, pas de clone local) ; sans flèche, « À toi ». Un conflit de merge n'est pas une issue : le nœud

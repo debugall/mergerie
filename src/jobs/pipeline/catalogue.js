@@ -70,10 +70,12 @@ function publier() {
     /* « Peut écrire ailleurs » : avec les valeurs par défaut, ou pour l'une des valeurs d'un champ à choix
        (la variante d'une Merge request, le « publier » d'une Review). Rend ces valeurs, ou un booléen. */
     const ecrivent = [];
+    let choix = 0;
     for (const c of d.champs.filter((x) => x.type === 'choix')) {
-      for (const v of c.choix || []) if (d.ecritDehors({ [c.cle]: v })) ecrivent.push({ champ: c.cle, valeur: v });
+      for (const v of c.choix || []) { choix += 1; if (d.ecritDehors({ [c.cle]: v })) ecrivent.push({ champ: c.cle, valeur: v }); }
     }
-    const ecrit = ecrivent.length ? ecrivent : !!d.ecritDehors({});
+    // Un type qui écrit quelle que soit la valeur choisie (un Codage qui pousse) écrit, tout court.
+    const ecrit = ecrivent.length && ecrivent.length < choix ? ecrivent : (ecrivent.length > 0 || !!d.ecritDehors({}));
     return {
       type: d.type, famille: d.famille, champs: d.champs, entrees: d.entrees,
       // Un déclencheur calcule ses sorties : celles d'un formulaire vide sont publiées (le Manuel y ajoute ses champs).

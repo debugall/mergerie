@@ -63,6 +63,9 @@ function renderCockpit(d) {
     + cockpitSection('en_cours', d.en_cours, (l) => cockpitLigne(l))
     + cockpitSection('termine', d.termine, (l) => cockpitLigne(l));
   if (html === cockpitHtml && box.firstElementChild) return;
+  // Une réponse en cours de frappe sur un « à toi » de pipeline : réécrire la boîte l'effacerait, avec le focus.
+  // Envoyée, la zone se vide (`PL_ACTIONS.repondre`) et la relecture suivante passe.
+  if ($$('.pl-atoi textarea', box).some((t) => t.value.trim() || t === document.activeElement)) return;
   cockpitHtml = html;
   friseHorloge();
   box.innerHTML = html;

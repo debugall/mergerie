@@ -25,7 +25,8 @@ module.exports = {
   sorties: [{ cle: 'note', type: 'nombre' }, { cle: 'passes', type: 'nombre' }, { cle: 'rapport', type: 'texte' }, { cle: 'perimetre', type: 'perimetre' }],
   issues: [{ cle: 'fait', sansFleche: 'fin' }, { cle: 'sous_le_seuil', sansFleche: 'a_toi' }, { cle: 'echec', sansFleche: 'a_toi' }],
   aide: { montage: ['codage', 'convergence', 'verification'], avant: ['codage'], guide: 'convergence' },
-  ecritDehors: () => false,
+  // Chaque passe pousse ses correctifs sur la branche de la MR — celle d'un collègue, sous un déclencheur Événement.
+  ecritDehors: () => true,
 
   async demarrer(ctx, entrees, params) {
     const lignes = await review.mrsDuPerimetre(entrees.perimetre);

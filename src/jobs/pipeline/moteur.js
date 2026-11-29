@@ -215,8 +215,11 @@ function resoudre(run, g, noeud, arrivees) {
   const params = { ...(noeud.params || {}) };
   for (const c of d.champs) if (params[c.cle] === undefined && c.defaut !== undefined) params[c.cle] = c.defaut;
   const manquantes = [];
+  // Seul le formulaire d'un lancement MANUEL est de la main de l'utilisateur : ce qu'un déclencheur automatique
+  // (ou la relance d'un tel lancement) pose au départ vient d'ailleurs, et se balise dans un prompt.
+  const saisies = new Set(run.triggered_by === 'manual' ? Object.keys(run.entrees || {}) : []);
   const remplir = (v, mode) => {
-    const r = valeurs.remplir(v, ctx, { mode, types, projetDe });
+    const r = valeurs.remplir(v, ctx, { mode, types, projetDe, saisies });
     manquantes.push(...r.manquantes);
     return r.texte;
   };

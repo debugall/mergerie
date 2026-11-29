@@ -249,14 +249,23 @@ function lancerSurTickets(uid, tickets) {
   if (!d || d.type !== 'declencheur.ticket') throw donnees.refus(t('pl.err.pas-declencheur-ticket'));
   let perimetre = [];
   try { perimetre = depots.perimetreDepuis(d.params.depots || []); } catch { perimetre = []; }
+  /* Un ticket refusé (déjà en cours sur ce pipeline) n'arrête pas les suivants, et ceux déjà partis sont rendus
+     avec lui. Aucun n'est parti : le premier refus remonte tel quel, avec son code. Le plafond du jour ne
+     s'applique pas — c'est un geste de l'utilisateur, ticket par ticket, pas un déclenchement tout seul. */
   const runs = [];
+  const refuses = [];
+  let premier = null;
   for (const brut of tickets || []) {
     const tk = typeof brut === 'string' ? { key: brut } : brut;
     const ticket = { key: String(tk.key || '').toUpperCase(), summary: String(tk.summary || ''), context: String(tk.context || tk.summary || tk.key || '') };
     if (!ticket.key) continue;
-    runs.push(actions.lancer(uid, { entrees: { ticket: ticket.key }, triggeredBy: 'ticket', sortiesExtra: { ticket, perimetre } }));
+    try { runs.push(actions.lancer(uid, { entrees: { ticket: ticket.key }, triggeredBy: 'ticket', sortiesExtra: { ticket, perimetre } })); } catch (e) {
+      premier = premier || e;
+      refuses.push({ key: ticket.key, erreur: e.message, code: e.code || null });
+    }
   }
-  return runs;
+  if (!runs.length && premier) throw premier;
+  return { runs, refuses };
 }
 
 /* ---------- Simuler, budget ---------- */

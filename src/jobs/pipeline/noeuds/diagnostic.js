@@ -52,7 +52,9 @@ module.exports = {
     montage: ['verification', 'diagnostic'], avant: ['verification'], guide: 'diagnostic',
     fleches: [{ de: 'verification', issue: 'branche_cassee', vers: 'diagnostic' }, { de: 'diagnostic', issue: 'corrige', vers: 'verification', max: 2 }],
   },
-  ecritDehors: () => false,
+  /* Corrige et pousse sur la branche reçue, sauf dépôt de tests séparé (constat seul) — ce que seuls les
+     réglages du jour du lancement disent : à l'activation, il compte donc toujours comme une écriture. */
+  ecritDehors: () => true,
 
   async demarrer(ctx, entrees, params) {
     const noeudVerif = ctx.verificationDe();

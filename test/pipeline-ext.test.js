@@ -182,11 +182,13 @@ describe('Pipelines — nœuds qui écrivent ailleurs, Git, Agent, Pour chaque',
     assert.ok(app.state.branches[gl.projet].some((b) => b.name === `release/${run}`), 'la branche existe sur la forge');
     // Ce qui écrit dehors : un tag se coche, pas une branche (U-NOE-44).
     const types = (await app.api('GET', '/api/pipeline-node-types')).body.types;
-    assert.deepEqual(types.find((x) => x.type === 'git').ecritDehors.map((e) => e.valeur).sort(), ['merge', 'tag']);
+    assert.deepEqual(types.find((x) => x.type === 'git').ecritDehors.map((e) => e.valeur).sort(), ['commande', 'merge', 'tag'], 'une commande libre peut pousser : elle se coche aussi');
     assert.deepEqual(types.find((x) => x.type === 'jira').ecritDehors.map((e) => e.valeur).sort(), ['commenter', 'statut']);
-    for (const type of ['codage', 'verification', 'condition', 'approbation', 'sortie', 'diagnostic', 'tests', 'agent', 'pour_chaque']) {
+    for (const type of ['verification', 'condition', 'approbation', 'sortie', 'agent', 'pour_chaque']) {
       assert.equal(types.find((x) => x.type === type).ecritDehors, false, type);
     }
+    // Ce qui pousse sur une branche — peut-être celle d'un collègue — écrit dehors.
+    for (const type of ['codage', 'convergence', 'diagnostic', 'tests']) assert.equal(types.find((x) => x.type === type).ecritDehors, true, type);
   });
 
   test('A-EXT-05 A-EXT-06 Git : merge `develop → release` (commit et push) ; conflit → « à toi », résolu dans Git → Merge, le lancement repart', async () => {

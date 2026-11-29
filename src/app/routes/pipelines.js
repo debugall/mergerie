@@ -112,7 +112,7 @@ app.post('/api/pipelines/:uid/runs', wrap(async (req, res) => {
 // Déclencheur Ticket : des tickets cochés dans « Mes tickets » → un lancement par ticket.
 app.post('/api/pipelines/:uid/tickets', wrap((req, res) => {
   const p = exiger(req.params.uid);
-  res.json({ runs: declencheurs.lancerSurTickets(p.uid, (req.body && req.body.tickets) || []) });
+  res.json(declencheurs.lancerSurTickets(p.uid, (req.body && req.body.tickets) || []));
 }));
 
 /* ---------- Lancements ---------- */

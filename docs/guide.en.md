@@ -3464,7 +3464,11 @@ guard rails are set on the trigger itself:
 - **Writes allowed.** A pipeline that starts by itself and writes outside Mergerie is only armed if the
   box “Writes allowed (forge, Jira) with nobody at the screen” is ticked on its trigger. Counts as a
   write: Merge request `ready`, `comment` and `merge`; Review with “Publish”; Jira `status` and
-  `comment`; Git `tag` and `merge`. Opening a merge request and creating a branch need no tick.
+  `comment`; Git `tag`, `merge` and `command`; and anything that pushes to a branch — Coding (unless
+  push is unticked with no merge request), Convergence, Tests, Diagnosis: under an Event trigger, that
+  branch may be a colleague's. Opening a merge request through the Merge request node and creating a
+  branch need no tick. In a prompt, what an automatic trigger passes on (a merge request's title, a
+  ticket's summary) goes in marked as data, never as an instruction.
 - **No runaway.** A pipeline never fires on an event it produced itself, every loop is bounded, and a
   run has an overall cap of 100 node passes, whatever the drawing.
 - **Schedule: no catching up.** A slot more than ten minutes in the past — Mergerie was not running — is
@@ -3649,8 +3653,9 @@ fixes it if the branch is at fault.
 - **What it writes elsewhere.** When the cause is the branch, the session fixes, commits and pushes on
   its branch (its merge request updates). The test repository itself is only linked read-only. With no
   Coding node upstream, the branch is someone else's: with a separate test repository set (the
-  verifier's, otherwise the shared setting), nothing is written there; with no test repository set, the
-  fix is committed and pushed there.
+  verifier's, otherwise the shared setting), nothing is written there — the pass runs read-only, the
+  agent reads the code and the logs and executes nothing; with no test repository set, the fix is
+  committed and pushed there.
 - **Outcomes.** `fixed`: the cause was the branch, the session fixed, committed, pushed; wire it to the
   Verification, as a loop (`↺ ×2`), to replay; with no arrow, this path of the pipeline ends there —
   without re-verifying. `branch at fault`: the cause is the branch and nothing was fixed — the case with
@@ -3734,7 +3739,7 @@ tag, or run a saved command.
   and `sortie` (the command's output).
 - **What it writes elsewhere.** Branch and tag are created on the remote repository; a merge with no
   conflict is committed then pushed to the target branch. A saved command does what it says, in your
-  local clone.
+  local clone, with your own git credentials (never the forge token), 60 seconds at most.
 - **Outcomes.** `done`: the operation succeeded on every repository (an “already up to date” merge counts
   as done). `failure`: it did not succeed on at least one repository (ref refused, push refused, command
   in error, no local clone); with no arrow, “Your turn”. A merge conflict is not an outcome: the node

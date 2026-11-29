@@ -84,8 +84,11 @@ function lire(ctx, noeud, chemin) {
 /* REMPLIR un texte. `ctx` : { <cle de nœud>: { <sortie>: valeur, tour, statut, lien }, pipeline, lancement }.
    `mode` : 'prompt' (les textes venus d'ailleurs sont balisés « contenu non fiable »), 'texte' (tels quels),
    'branche' (le résultat doit être une ref sûre, sinon erreur).
-   Une variable sans valeur est une ERREUR (jamais une chaîne vide envoyée à une IA) : `manquantes` les liste. */
-function remplir(texte, ctx, { mode = 'texte', types = {}, projetDe, fiables = ['depart', 'pipeline', 'lancement'] } = {}) {
+   Une variable sans valeur est une ERREUR (jamais une chaîne vide envoyée à une IA) : `manquantes` les liste.
+   `saisies` : les sorties du départ que l'utilisateur a tapées lui-même (les champs du formulaire d'un lancement
+   manuel). Donné, tout le reste du départ est tenu pour écrit par d'autres — le titre d'une MR qu'un déclencheur
+   Événement transmet est celui de son auteur. Absent : tout le départ est le sien. */
+function remplir(texte, ctx, { mode = 'texte', types = {}, projetDe, fiables = ['depart', 'pipeline', 'lancement'], saisies = null } = {}) {
   const manquantes = [];
   const source = String(texte == null ? '' : texte);
   let rendu = source.replace(VARIABLE, (brut, noeud, reste) => {
@@ -98,7 +101,7 @@ function remplir(texte, ctx, { mode = 'texte', types = {}, projetDe, fiables = [
     /* Un rapport, un log, un ticket : du texte écrit par d'autres. Dans un prompt, il est balisé. Ce que
        l'utilisateur a saisi lui-même au lancement (un champ texte du formulaire) est le sien — sauf le
        contenu d'un ticket, qui vient de Jira. */
-    const saisi = fiables.includes(noeud) && !(chemin[0] === 'ticket' || /context|summary|description/.test(chemin[chemin.length - 1]));
+    const saisi = fiables.includes(noeud) && (noeud !== 'depart' || !saisies || saisies.has(chemin[0])) && !(chemin[0] === 'ticket' || /context|summary|description/.test(chemin[chemin.length - 1]));
     // Un identifiant court sans espace (une clé de ticket, un nom de branche) ne peut pas porter de consigne : tel quel.
     const jeton = /^[\w.\-/#:@]{1,80}$/.test(s);
     if (mode === 'prompt' && typeof r.valeur !== 'number' && !saisi && !jeton && s) return nonFiable(`${noeud}.${chemin.join('.')}`, s);

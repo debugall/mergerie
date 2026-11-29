@@ -57,6 +57,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS pipeline_run (
 db.exec('CREATE INDEX IF NOT EXISTS idx_pipeline_run_pipeline ON pipeline_run(pipeline_uid, id)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_pipeline_run_ouvert ON pipeline_run(finished_at, id)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_pipeline_run_parent ON pipeline_run(parent_run_id)');
+// Le dernier lancement de chaque pipeline (la liste) : les sous-lancements de « Pour chaque » n'y comptent pas.
+db.exec('CREATE INDEX IF NOT EXISTS idx_pipeline_run_racine ON pipeline_run(pipeline_uid, id) WHERE parent_run_id IS NULL');
 db.exec(`CREATE TABLE IF NOT EXISTS pipeline_run_node (
   id INTEGER PRIMARY KEY,
   run_id INTEGER NOT NULL REFERENCES pipeline_run(id) ON DELETE CASCADE,

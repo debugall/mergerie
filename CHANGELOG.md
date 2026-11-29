@@ -11,6 +11,19 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ## [Unreleased]
 
+### Changed
+
+- **Pipelines: “Writes allowed” now covers everything that pushes.** A pipeline that starts by itself (Schedule, Event, Ticket) could be enabled without the box when it held a Convergence, Coding, Tests or Diagnosis node, or a free git command — although each of them pushes to a branch, which under an Event trigger may be a colleague's merge request. They now count as writes: enabling such a pipeline asks for the box, the “Run…” window lists them among what the run writes, and the editor warns when their `failure` outcome has no arrow. A pipeline already enabled keeps running; the box is asked the next time you enable it.
+- **Pipelines: a Diagnosis on someone else's branch is read-only for real.** With a separate test repository set, the pass now runs with the read-only agent permissions (in Secured mode: no tool that writes or executes — it reads the code and the logs), and a commit the agent would make anyway is undone before anything can push it.
+- **Pipelines: a saved git command runs like the Git → Commands screen** — in your local clone with your own git credentials (never the forge token), 60 seconds at most, output capped. A non-zero exit code is the node's `failure`.
+
+### Fixed
+
+- **Pipelines: text written by others no longer enters a prompt as an instruction.** The title of a merge request passed on by an Event trigger (`{{depart.titre}}`) and the summary of a Jira ticket prefixed to a Coding prompt are now marked as data, like reports and ticket contents already were. Only what you type in the form of a manual run is taken as yours.
+- **Supervision: an answer being typed on a pipeline's “Your turn” card is no longer wiped** when another run moves — the screen waits until the answer is sent or cleared.
+- **Pipelines: the “Your turn” and “Running” lists no longer miss runs** past the first page of open runs, and their count is the real one.
+- **Pipelines: smaller fixes.** Answering an agent's questions on several repositories refuses the whole answer when one repository has none, instead of starting the first and failing on the second; ticking several tickets no longer stops at the first one already running (the others start, the refused ones are named); “Edit what follows” moves the run at once instead of at the next tick; the node's job log no longer shows lines twice, and a late refresh no longer brings back a “Your turn” banner you just answered.
+
 ## [4.0.0] - 2026-11-29
 
 ### Added

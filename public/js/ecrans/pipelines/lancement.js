@@ -9,7 +9,7 @@
    Tant qu'il est ouvert, le lancement est relu par `POST …/advance` : le serveur fait le pas que son tick ne ferait
    qu'à la minute, et l'écran suit une réponse donnée ailleurs sans attendre. */
 
-const PL_RUN = { id: null, vue: null, editeur: null, sigDessin: '', sel: null, tour: null, sig: {}, journal: [], job: { id: null, apres: 0 }, seq: 0 };
+const PL_RUN = { id: null, vue: null, editeur: null, sigDessin: '', sel: null, tour: null, sig: {}, journal: [], job: { id: null, apres: 0, encours: false }, seq: 0 };
 const PL_LIEN_REF = { task: 'session', verification: 'verification', mr: 'mr', git_merge: 'merge' };
 
 const plHeure = (iso) => fmtHour(iso);
@@ -94,12 +94,17 @@ function plRunNoeudHtml(run) {
 /* Le journal du job du nœud, en direct : on n'ajoute que les lignes nouvelles. */
 async function plRunPomperJob() {
   const zone = $('#plLancement [data-job-log]');
-  if (!zone) { PL_RUN.job = { id: null, apres: 0 }; return; }
+  if (!zone) { PL_RUN.job = { id: null, apres: 0, encours: false }; return; }
   const id = Number(zone.dataset.jobLog);
-  if (PL_RUN.job.id !== id || !zone.dataset.suivi) { PL_RUN.job = { id, apres: 0 }; zone.dataset.suivi = '1'; zone.textContent = ''; }
+  if (PL_RUN.job.id !== id || !zone.dataset.suivi) { PL_RUN.job = { id, apres: 0, encours: false }; zone.dataset.suivi = '1'; zone.textContent = ''; }
+  /* Appelée par le minuteur ET après chaque rendu, sans être attendue : deux lectures parties du même `apres`
+     écriraient deux fois les mêmes lignes. Une seule à la fois, et sa réponse ne vaut que pour SON suivi. */
+  const suivi = PL_RUN.job;
+  if (suivi.encours) return;
+  suivi.encours = true;
   let d;
-  try { d = await api(`/jobs/${id}/log?after=${PL_RUN.job.apres}`); } catch { return; }
-  if (!zone.isConnected || !(d.lines || []).length) return;
+  try { d = await api(`/jobs/${id}/log?after=${suivi.apres}`); } catch { return; } finally { suivi.encours = false; }
+  if (suivi !== PL_RUN.job || !zone.isConnected || !(d.lines || []).length) return;
   const enBas = zone.scrollTop + zone.clientHeight >= zone.scrollHeight - 8;
   zone.append(document.createTextNode(`${d.lines.map((l) => l.text).join('\n')}\n`));
   PL_RUN.job.apres = d.lines[d.lines.length - 1].id;
@@ -219,6 +224,9 @@ async function plRafraichirLancement(vue = null) {
     const seq = ++PL_RUN.seq;
     try { run = etat === 'en_cours' || etat === 'a_toi' ? await api(`/pipeline-runs/${id}/advance`, { method: 'POST', body: {} }) : await api(`/pipeline-runs/${id}`); } catch { return; }
     if (seq !== PL_RUN.seq || id !== PL_RUN.id) return;
+  } else {
+    // La vue fraîche d'un geste périme toute relecture partie avant lui : sa réponse, en retard, ne la remplace pas.
+    PL_RUN.seq += 1;
   }
   plRunPoser(run, { force: !!vue });
   plRunJournal();

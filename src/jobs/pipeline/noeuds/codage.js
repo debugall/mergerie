@@ -96,7 +96,8 @@ module.exports = {
   issues: [{ cle: 'fait', sansFleche: 'fin' }, { cle: 'echec', sansFleche: 'a_toi' }],
   // Le montage type s'arrête à la Vérification : une Review exigerait que ce Codage ouvre une MR.
   aide: { montage: ['declencheur.manuel', 'codage', 'verification'], avant: [], guide: 'codage' },
-  ecritDehors: () => false,
+  // Pousser une branche, ouvrir une MR : cela se voit sur la forge, et se coche sous un déclencheur automatique.
+  ecritDehors: (params) => params.push !== false || (params.mr || 'non') !== 'non',
 
   /* Le corps de `POST /api/tasks` que ce nœud enverrait : c'est lui que `champsDeSession` valide. */
   corpsDeSession(entrees, params, { libelle } = {}) {
@@ -104,7 +105,9 @@ module.exports = {
     const ticket = entrees.ticket;
     let prompt = String(params.prompt || '');
     if (ticket && ticket.key && !prompt.includes(ticket.key)) {
-      prompt = `${ticket.key}${ticket.summary ? ` — ${ticket.summary}` : ''}\n\n${nonFiable(`ticket ${ticket.key}`, ticket.context || '')}\n\n${prompt}`.trim();
+      // Le résumé comme le contexte viennent de Jira : les deux entrent balisés, seule la clé reste en clair.
+      const dit = [...new Set([ticket.summary, ticket.context].map((x) => String(x || '').trim()))].filter((x) => x && x !== ticket.key);
+      prompt = `${ticket.key}\n\n${dit.length ? `${nonFiable(`ticket ${ticket.key}`, dit.join('\n\n'))}\n\n` : ''}${prompt}`.trim();
     }
     const mr = params.mr || 'non';
     return {
@@ -205,7 +208,8 @@ module.exports = {
     if (!enAttente.length) throw Object.assign(new Error(t('pl.err.rien-a-repondre')), { status: 409 });
     const parCible = (reponse && reponse.reponses) || {};
     const texte = String((reponse && reponse.texte) || '').trim();
-    for (const tg of enAttente) {
+    // Tout valider AVANT de rien lancer : une cible sans réponse refuse l'ensemble, aucune n'est déjà partie.
+    const repondues = enAttente.map((tg) => {
       const donnees = parCible[tg.id] || parCible[String(tg.id)] || {};
       let n = 0;
       const qs = lire(tg.questions_json, []).map((q) => {
@@ -215,6 +219,9 @@ module.exports = {
         return { ...q, answer: a, answeredAt: now };
       });
       if (!n) throw Object.assign(new Error(t('err.reponses-manquantes')), { status: 400 });
+      return { tg, qs };
+    });
+    for (const { tg, qs } of repondues) {
       db.prepare("UPDATE task_target SET questions_json = ?, status = 'running', last_error = NULL, updated_at = ? WHERE id = ?").run(JSON.stringify(qs), now, tg.id);
       jobs.push(ordonnanceur.startTaskJob(task.id, 'answer', { targetId: tg.id }).id);
     }

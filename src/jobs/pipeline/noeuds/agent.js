@@ -21,6 +21,7 @@ module.exports = {
   sorties: [{ cle: 'rapport', type: 'texte' }, { cle: 'session', type: 'session' }, { cle: 'perimetre', type: 'perimetre' }],
   issues: [{ cle: 'fait', sansFleche: 'fin' }, { cle: 'echec', sansFleche: 'a_toi' }],
   aide: { montage: ['declencheur.evenement', 'agent', 'sortie'], avant: [], guide: 'agent' },
+  // En mode code, la session commite dans le clone de Mergerie SANS pousser (`autoPush: 0`) : rien ne sort.
   ecritDehors: () => false,
 
   demarrer(ctx, entrees, params) {

@@ -175,12 +175,19 @@ function lister({ etat = null, uid = null, limite = 50, depuis = 0, recherche = 
   else if (etat === 'en_cours' || etat === 'a_toi' || etat === 'ouvert') where.push('finished_at IS NULL AND stopped_at IS NULL');
   const q = String(recherche || '').trim().toLowerCase();
   if (q) { where.push('(LOWER(pipeline_name) LIKE ? OR LOWER(inputs_json) LIKE ?)'); args.push(`%${q}%`, `%${q}%`); }
+  const taille = Math.min(200, Number(limite) || 50);
+  const debut = Number(depuis) || 0;
+  /* « En cours » et « à toi » se LISENT (ils ne sont pas stockés) : on filtre TOUS les lancements ouverts — peu
+     nombreux, bornés par les plafonds des déclencheurs — puis on découpe la page. Découper d'abord rendait une
+     page sans aucun « à toi » alors qu'il en restait plus loin, et un total égal à la taille de la page. */
+  if (etat === 'en_cours' || etat === 'a_toi') {
+    const ouverts = db.prepare(`SELECT id FROM pipeline_run WHERE ${where.join(' AND ')} ORDER BY id DESC`).all(...args)
+      .map((r) => vue(r.id, { leger: true })).filter((r) => r.etat === etat);
+    return { total: ouverts.length, runs: ouverts.slice(debut, debut + taille) };
+  }
   const total = db.prepare(`SELECT COUNT(*) n FROM pipeline_run WHERE ${where.join(' AND ')}`).get(...args).n;
-  const lignes = db.prepare(`SELECT id FROM pipeline_run WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, Math.min(200, Number(limite) || 50), Number(depuis) || 0);
-  let runs = lignes.map((r) => vue(r.id, { leger: true }));
-  // « En cours » et « à toi » se LISENT (ils ne sont pas stockés) : le total est celui de ce qui est rendu.
-  if (etat === 'en_cours' || etat === 'a_toi') { runs = runs.filter((r) => r.etat === etat); return { total: runs.length, runs }; }
-  return { total, runs };
+  const lignes = db.prepare(`SELECT id FROM pipeline_run WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, taille, debut);
+  return { total, runs: lignes.map((r) => vue(r.id, { leger: true })) };
 }
 /* Le dernier lancement de chaque pipeline, pour la liste. */
 function derniers() {
@@ -335,6 +342,8 @@ async function modifierSuite(runId, definition) {
   run.attente.arrivees = run.attente.arrivees.filter((a) => apres.has(a.vers));
   stock.ecrireRun(run.id, { definition, adjusted: 1, attente: run.attente });
   stock.journal(run.id, null, null, t('pl.log.suite-modifiee'));
+  // Une flèche ajoutée vers un nœud prêt part tout de suite, sans attendre le prochain tick.
+  await moteur.avancer(run.id);
   return vue(run.id);
 }
 

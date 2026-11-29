@@ -8,7 +8,6 @@
 const db = require('../../../db');
 const { t } = require('../../../core/i18n');
 const { getConfig } = require('../../../data/config');
-const git = require('../../../git/git');
 const gitmerge = require('../../../git/gitmerge');
 const localrepos = require('../../../git/localrepos');
 const demoMode = require('../../../demo/mode');
@@ -36,8 +35,9 @@ module.exports = {
   sorties: [{ cle: 'perimetre', type: 'perimetre' }, { cle: 'sortie', type: 'texte' }],
   issues: [{ cle: 'fait', sansFleche: 'fin' }, { cle: 'echec', sansFleche: 'a_toi' }],
   aide: { montage: ['declencheur.horaire', 'git', 'verification'], avant: [], guide: 'git' },
-  // Pousser un tag, merger dans une branche : cela écrit chez les autres, et se coche.
-  ecritDehors: (params) => ['tag', 'merge'].includes(params.variante),
+  // Pousser un tag, merger dans une branche : cela écrit chez les autres, et se coche. Une commande libre
+  // aussi : la palette laisse passer `push`, `merge`, `reset`.
+  ecritDehors: (params) => ['tag', 'merge', 'commande'].includes(params.variante),
 
   async demarrer(ctx, entrees, params) {
     const perimetre = (entrees.perimetre || []).map((p) => ({ ...p }));
@@ -67,10 +67,13 @@ module.exports = {
         const repo = depots.depot(p.repo_id);
         const dir = repo ? await cloneLocalDe(repo) : null;
         if (!dir) { erreurs.push(t('task.chaine.scen.no-local-clone', { repo: repo ? repo.project : `#${p.repo_id}` })); continue; }
-        try {
-          const r = await git.run('git', args, { cwd: dir });
-          sorties.push(`$ git ${args.join(' ')}  (${repo.project})\n${String(r.stdout || '').trim()}`);
-        } catch (e) { erreurs.push(`${repo.project} : ${String(e.message).split('\n')[0]}`); }
+        /* La porte de l'écran Git → Commandes : ce dossier est celui de l'utilisateur, la commande y tourne
+           SANS le jeton de la forge, sous un délai et une sortie plafonnée. Un code ≠ 0 est un échec du nœud. */
+        const r = await localrepos.runGitAt(dir, args);
+        const sortie = String(r.output || '').trim();
+        sorties.push(`$ git ${args.join(' ')}  (${repo.project})\n${sortie}`);
+        // Délai dépassé : le processus est tué, son code n'est pas 0 et la dernière ligne le dit.
+        if (r.code !== 0) erreurs.push(`${repo.project} : ${(sortie.split('\n').filter(Boolean).pop() || `code ${r.code}`).slice(0, 300)}`);
       }
       if (erreurs.length) return { issue: 'echec', sorties: { perimetre, sortie: sorties.join('\n\n') }, raison: erreurs.join(' ; ') };
       return { issue: 'fait', sorties: { perimetre, sortie: sorties.join('\n\n').slice(0, 20000) } };
