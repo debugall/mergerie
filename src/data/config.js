@@ -6,6 +6,7 @@ const registre = require('./store-registry');
 const { t } = require('../core/i18n');
 const { adresseAdmise, origineDe } = require('../core/garde');
 const approbation = require('./approbation');
+const coffre = require('./coffre');
 
 /* DEUX TABLES, UN SEUL OBJET. Les réglages vivent désormais dans `config` (ce que l'ÉQUIPE a
    décidé : gabarits de prompt, seuils, politiques, URL de la forge) et dans `local_config` (ce
@@ -23,6 +24,9 @@ function getConfig() {
   const row = { ...db.prepare('SELECT * FROM config WHERE id = 1').get() };
   const local = db.prepare('SELECT * FROM local_config WHERE id = 1').get() || {};
   for (const champ of CHAMPS_POSTE) row[champ] = local[champ];
+  // Coffre actif : les jetons viennent de lui (vides tant qu'il est verrouillé), pas de `local_config`.
+  const jetons = coffre.jetonsCoeur();
+  if (jetons) Object.assign(row, jetons);
   if (!row.clone_path) row.clone_path = DEFAULT_CLONE_DIR;
   return row;
 }
@@ -39,7 +43,7 @@ const ALLOWED = [
   'review_link_template', 'jira_notify_template', 'jira_notify_merge', 'jira_merge_template',
   'auto_review_new', 'review_auto_max', 'auto_rereview_stale',
   'auto_runner',
-  'verif_auto_max', 'verif_auto_authors', 'todo_close_on_merge', 'jira_test_key', 'agent_auto_max',
+  'verif_auto_max', 'verif_auto_authors', 'test_repo', 'todo_close_on_merge', 'jira_test_key', 'agent_auto_max',
   'agent_max_turns', 'agent_daily_budget_usd',
   'agent_write_mode', 'agent_write_allow', 'agent_sandbox_network_domains', 'agent_read_unrestricted',
   'agent_bin', 'agent_args', 'agent_timeout_ms', 'agent_backend', 'agent_mode', 'agent_env', 'agent_name', 'clone_blobless',
@@ -50,11 +54,12 @@ const ALLOWED = [
   'confluence_url', 'confluence_token', 'spec_marker', 'spec_team_instructions',
   'data_repo_url', 'data_repo_branch', 'data_sync_seconds', 'usage_share',
   'periode_banner_days', 'periode_hide_bots', 'periode_watch_protected',
-  'jira_stats_bug_types', 'jira_stats_us_types',
+  'jira_stats_bug_types', 'jira_stats_us_types', 'jira_tech_marker',
   'mr_files_enabled', 'mr_files_max', 'mr_files_cross_targets',
   'tests_touched_enabled', 'tests_touched_min_code', 'test_patterns', 'neutral_patterns',
   'deps_enabled', 'manifest_patterns',
   'mr_commits_enabled',
+  'fix_links_enabled', 'fix_window_days', 'fix_min_lines', 'fix_links_max',
   'registry_enabled', 'registry_recent_days', 'registry_max', 'private_patterns', 'registry_urls',
   'team_quiet_days',
 ];
@@ -148,6 +153,21 @@ function updateConfig(patch) {
   }
   next.deps_enabled = String(next.deps_enabled) === '0' ? '0' : '1';
   next.mr_commits_enabled = String(next.mr_commits_enabled) === '0' ? '0' : '1';
+  /* Les retouches après merge : l'interrupteur (coché d'office), la fenêtre en jours (30, de 1 à 365),
+     le minimum de lignes réécrites (3, 0 = toute ligne), le plafond de MR analysées par tour (10, 0 = sans limite). */
+  next.fix_links_enabled = String(next.fix_links_enabled) === '0' ? '0' : '1';
+  if ('fix_window_days' in patch) {
+    const fw = parseInt(patch.fix_window_days, 10);
+    next.fix_window_days = Number.isFinite(fw) && fw >= 1 ? Math.min(365, fw) : 30;
+  }
+  if ('fix_min_lines' in patch) {
+    const fl = parseInt(patch.fix_min_lines, 10);
+    next.fix_min_lines = Number.isFinite(fl) && fl >= 0 ? Math.min(100000, fl) : 3;
+  }
+  if ('fix_links_max' in patch) {
+    const fx = parseInt(patch.fix_links_max, 10);
+    next.fix_links_max = Number.isFinite(fx) && fx >= 0 ? Math.min(1000, fx) : 10;
+  }
   for (const champ of ['test_patterns', 'neutral_patterns', 'manifest_patterns', 'private_patterns']) {
     if (champ in patch) next[champ] = require('../core/glob').normaliserMotifs(patch[champ]);
   }
@@ -183,6 +203,8 @@ function updateConfig(patch) {
   // Jira → Stats : un champ vidé retombe sur le défaut, l'écran montre toujours ce qui est compté.
   next.jira_stats_bug_types = String(next.jira_stats_bug_types || '').trim() || 'Bug';
   next.jira_stats_us_types = String(next.jira_stats_us_types || '').trim() || 'Story, User Story';
+  // Le marqueur du commentaire technique : vidé, il retombe sur « #tech » — jamais « tout commentaire ».
+  next.jira_tech_marker = String(next.jira_tech_marker || '').trim() || '#tech';
   /* Coché par défaut : une todo « suivre !201 » n'a plus de raison d'être une fois !201
      mergée, et la cocher soi-même après coup est le geste qu'on oublie. */
   next.todo_close_on_merge = next.todo_close_on_merge === '0' ? '0' : '1';
@@ -221,6 +243,15 @@ function updateConfig(patch) {
   /* QUI PEUT FAIRE EXÉCUTER SON CODE ICI SANS UN CLIC : moi seul (défaut), ou tout le monde —
      un choix explicite, plus un défaut. Toute autre valeur retombe sur le prudent. */
   next.verif_auto_authors = next.verif_auto_authors === 'all' ? 'all' : 'mine';
+  /* Le dépôt de tests : `forge/projet` d'un dépôt suivi ICI quand on le choisit ; une valeur venue d'un
+     collègue pour un dépôt que ce poste ne suit pas reste telle quelle tant qu'on n'y touche pas. */
+  next.test_repo = String(next.test_repo || '').trim();
+  if ('test_repo' in patch && next.test_repo && next.test_repo !== current.test_repo) {
+    const i = next.test_repo.indexOf('/');
+    if (i <= 0 || !db.prepare("SELECT 1 FROM repo WHERE COALESCE(forge, 'gitlab') = ? AND project = ?").get(next.test_repo.slice(0, i), next.test_repo.slice(i + 1))) {
+      throw new Error(t('err.config.test-repo-unknown', { repo: next.test_repo }));
+    }
+  }
   if ('verif_auto_max' in patch) {
     const vm = parseInt(patch.verif_auto_max, 10);
     next.verif_auto_max = Number.isFinite(vm) && vm >= 0 ? Math.min(50, vm) : 5;
@@ -345,9 +376,11 @@ function updateConfig(patch) {
       stale_mr_days = @stale_mr_days,
       verif_auto_max = @verif_auto_max,
       verif_auto_authors = @verif_auto_authors,
+      test_repo = @test_repo,
       agent_auto_max = @agent_auto_max,
       periode_watch_protected = @periode_watch_protected,
       jira_stats_bug_types = @jira_stats_bug_types,
+      jira_tech_marker = @jira_tech_marker,
       jira_stats_us_types = @jira_stats_us_types,
       mr_files_enabled = @mr_files_enabled,
       mr_files_max = @mr_files_max,
@@ -358,6 +391,10 @@ function updateConfig(patch) {
       neutral_patterns = @neutral_patterns,
       deps_enabled = @deps_enabled,
       mr_commits_enabled = @mr_commits_enabled,
+      fix_links_enabled = @fix_links_enabled,
+      fix_window_days = @fix_window_days,
+      fix_min_lines = @fix_min_lines,
+      fix_links_max = @fix_links_max,
       manifest_patterns = @manifest_patterns,
       registry_enabled = @registry_enabled,
       registry_recent_days = @registry_recent_days,
@@ -365,6 +402,17 @@ function updateConfig(patch) {
       private_patterns = @private_patterns,
       team_quiet_days = @team_quiet_days
     WHERE id = 1`).run(next);
+  /* COFFRE ACTIF : les jetons partent chiffrés dans le coffre, et `local_config` reste vide. Verrouillé,
+     on ne touche pas au coffre — ses jetons lus ici sont vides, les y réécrire les effacerait — et un
+     jeton FOURNI est refusé plutôt que perdu. */
+  if (coffre.actif()) {
+    if (coffre.verrouille()) {
+      if (coffre.SECRETS_COEUR.some((k) => k in patch && patch[k] != null && patch[k] !== '***' && String(patch[k]) !== '')) {
+        throw Object.assign(new Error(t('err.vault.locked')), { status: 423 });
+      }
+    } else coffre.ecrireJetonsCoeur(Object.fromEntries(coffre.SECRETS_COEUR.map((k) => [k, next[k]])));
+    for (const k of coffre.SECRETS_COEUR) next[k] = '';
+  }
   /* CE QUI APPARTIENT À CE POSTE. Les six jetons sont ici, et nulle part ailleurs : les
      colonnes de même nom dans `config` sont vidées et gelées au démarrage (`src/db.js`). */
   db.prepare(`UPDATE local_config SET

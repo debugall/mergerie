@@ -10,6 +10,7 @@
 const https = require('https');
 const http = require('http');
 const { t } = require('../core/i18n');
+const JETONSRT = require('../../public/runtime/jetons-runtime.js');
 
 // Client HTTP autonome (Jira Cloud est en TLS public : pas d'agent CA self-signed).
 /* LE QUOTA D'APPELS DE JIRA, RESPECTÉ PLUTÔT QUE DEVINÉ. Jira Cloud ne publie pas de budget : il
@@ -263,7 +264,9 @@ function authHeader(cfg) {
 async function fetchIssue(cfg, key) {
   if (!isConfigured(cfg)) throw new Error(t('err.jira.not-configured'));
   const base = String(cfg.jira_url).trim().replace(/\/+$/, '');
-  const url = `${base}/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,description,status,attachment`;
+  /* `comment` dans les champs : la première page des commentaires vient avec le ticket, SANS
+     appel de plus — c'est là qu'on cherche le commentaire « #tech » (cf. `commentaireTech`). */
+  const url = `${base}/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,description,status,attachment,issuetype,issuelinks,comment`;
   const res = await request(url, {
     headers: { Authorization: authHeader(cfg), Accept: 'application/json' },
   });
@@ -273,10 +276,27 @@ async function fetchIssue(cfg, key) {
   let data;
   try { data = JSON.parse(res.body); } catch { throw new Error(t('err.jira.not-json')); }
   const fields = data.fields || {};
+  /* Les commentaires : ceux venus avec le ticket ; sinon (un serveur qui ne les joint pas) une
+     lecture à part, best-effort — un ticket sans ses commentaires reste un ticket. */
+  let commentaires = fields.comment && Array.isArray(fields.comment.comments) ? fields.comment.comments : null;
+  if (!commentaires) {
+    try {
+      const c = await jiraGet(cfg, `/rest/api/3/issue/${encodeURIComponent(key)}/comment?maxResults=100&orderBy=created`);
+      commentaires = c.comments || [];
+    } catch { commentaires = []; }
+  }
+  const marqueur = marqueurTech(cfg);
   return {
     key: data.key || key,
     summary: fields.summary || '',
     descriptionMd: adfToMarkdown(fields.description),
+    techMd: commentaireTech(commentaires.map((cm) => adfToMarkdown(cm.body)), marqueur),
+    techMarker: marqueur,
+    /* Les commentaires lisibles (les vingt derniers) : « Lancer ma journée » montre le ticket entier pour
+       choisir ses dépôts, sans relire Jira. */
+    comments: commentaires.slice(-20).map((cm) => ({
+      author: (cm.author && cm.author.displayName) || '', created: cm.created || '', bodyMd: adfToMarkdown(cm.body),
+    })),
     /* LE STATUT ÉTAIT DANS LA RÉPONSE ET PARTAIT À LA POUBELLE. On le garde : c'est ce qui
        permet de dire « ticket en revue » sur une merge request SANS surveiller son ticket,
        et sans un seul appel de plus — la découverte lit déjà l'issue en entier. */
@@ -285,15 +305,58 @@ async function fetchIssue(cfg, key) {
     /* Les captures du ticket : « Faire coder l'IA » les propose en cases à cocher. Sans elles,
        la route les lisait ici et n'y trouvait jamais rien hors démo. */
     attachments: (fields.attachment || []).map((a) => ({ id: a.id, filename: a.filename, mimeType: a.mimeType })),
+    /* Le type (Bug, Story…) et les clés des tickets liés : ce qui qualifie une retouche après merge
+       — « le ticket de B est un Bug lié à celui de A » —, lus ici, écrits nulle part chez Jira. */
+    type: (fields.issuetype && fields.issuetype.name) || '',
+    links: (fields.issuelinks || []).map((l) => (l && l.outwardIssue && l.outwardIssue.key) || (l && l.inwardIssue && l.inwardIssue.key) || null).filter(Boolean),
   };
 }
 
-// Bloc de contexte prêt à stocker : titre + description.
+/* LE COMMENTAIRE « #tech » : la précision technique que l'équipe pose sur le ticket en
+   commentaire — là où le PO n'écrit pas —, et qui compte autant que la description pour juger
+   une merge request. Le PREMIER commentaire qui commence par le marqueur, lui seul : les autres
+   commentaires (relances, « reproduit en préprod ») n'ont pas leur place dans un prompt.
+   Le marqueur se compare sans la casse ni les espaces — l'éditeur de Jira fait d'un « #tech »
+   tapé en début de ligne un titre « # tech » —, et il est retiré du texte retenu. */
+const MARQUEUR_TECH_DEFAUT = '#tech';
+const marqueurTech = (cfg) => String((cfg && cfg.jira_tech_marker) || '').trim() || MARQUEUR_TECH_DEFAUT;
+function commentaireTech(corps, marqueur = MARQUEUR_TECH_DEFAUT) {
+  const m = String(marqueur || MARQUEUR_TECH_DEFAUT).replace(/\s+/g, '');
+  if (!m) return '';
+  /* Frontière après le marqueur quand il finit par une lettre : « #technique » n'est pas « #tech ». */
+  const fin = /[\p{L}\p{N}_]$/u.test(m) ? '(?![\\p{L}\\p{N}_])' : '';
+  const re = new RegExp(`^\\s*${[...m].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*')}${fin}`, 'iu');
+  for (const texte of corps || []) {
+    const s = String(texte || '');
+    if (!re.test(s)) continue;
+    return s.replace(re, '').replace(/^[\s:—–-]+/, '').trim();
+  }
+  return '';
+}
+
+// Bloc de contexte prêt à stocker : titre + description + le commentaire « #tech » s'il existe.
+/* Le contexte d'un ticket, tel que le lit un agent — session, review, convergence. Les lignes `&&>`
+   (la demande, tirée à part) et `&&?` (le scénario attendu, réservé à l'étape scénario de la chaîne)
+   n'y figurent jamais, quel que soit l'appelant. */
+const sansMarqueurs = (texte) => JETONSRT.retirerAttendu(JETONSRT.retirerDemande(texte));
 function issueToContext(issue) {
   const parts = [];
+  const description = sansMarqueurs(issue.descriptionMd);
+  const tech = sansMarqueurs(issue.techMd);
   if (issue.summary) parts.push(`# ${issue.summary}`);
-  if (issue.descriptionMd) parts.push(issue.descriptionMd);
+  if (description) parts.push(description);
+  if (tech) parts.push(`## ${t('jira.tech-comment.title', { marker: issue.techMarker || MARQUEUR_TECH_DEFAUT })}\n\n${tech}`);
   return parts.join('\n\n').trim();
+}
+
+/* LA DEMANDE ÉCRITE DANS LE TICKET (`&&> …`, cf. runtime/jetons-runtime.js), LE SCÉNARIO ATTENDU (`&&? …`)
+   et le contexte qui reste sans eux — ce que « Faire coder l'IA » et « Récupérer » mettent dans la modale.
+   Le commentaire « #tech » l'emporte, entier, sur la description, pour l'un comme pour l'autre : on ne
+   coud pas deux consignes ensemble. Les deux marqueurs quittent le contexte des deux côtés. */
+function demandeTicket(issue) {
+  const demande = JETONSRT.demandeDe(issue.techMd) || JETONSRT.demandeDe(issue.descriptionMd);
+  const attendu = JETONSRT.attenduDe(issue.techMd) || JETONSRT.attenduDe(issue.descriptionMd);
+  return { demande, attendu, context: issueToContext(issue) };
 }
 
 /* ---------- Onglet Jira : tickets qui me sont affectés ---------- */
@@ -933,6 +996,30 @@ async function epicChildren(cfg, epicKey) {
   }));
 }
 
+/* ---------- Plusieurs tickets, en une recherche ----------
+   Le plan d'un lot de tickets (Jira → Plans) les lit TOUS : une recherche `key IN (…)` par
+   tranche de cent — une page, un appel — plutôt qu'un détail par ticket. Description en
+   Markdown, liens et sous-tâches (les dépendances que l'ordonnancement doit voir). Un ticket
+   absent de la réponse (supprimé, pas le droit de le voir) n'est simplement pas rendu : c'est à
+   l'appelant de le dire. */
+async function issuesByKeys(cfg, keys) {
+  if (!isConfigured(cfg)) throw new Error(t('err.jira.not-configured'));
+  const cles = [...new Set((keys || []).map((k) => String(k || '').trim().toUpperCase()).filter((k) => /^[A-Z][A-Z0-9]+-\d+$/.test(k)))];
+  const out = [];
+  for (let i = 0; i < cles.length; i += PAGE) {
+    const tranche = cles.slice(i, i + PAGE);
+    const data = await runSearch(cfg, `key IN (${tranche.join(', ')}) ORDER BY key ASC`, `${TICKET_FIELDS},description,issuelinks,subtasks`, PAGE);
+    for (const issue of data.issues || []) {
+      out.push({
+        ...withUrls(cfg, issueMeta(issue)),
+        descriptionMd: adfToMarkdown((issue.fields || {}).description),
+        related: relatedOf(cfg, issue.fields || {}),
+      });
+    }
+  }
+  return out;
+}
+
 // Transitions POSSIBLES du ticket (= les changements d'état autorisés pour l'utilisateur) :
 // chaque transition a un id, un nom (l'action) et l'état cible.
 async function transitions(cfg, key) {
@@ -1003,4 +1090,4 @@ async function downloadAttachment(cfg, id) {
   return { filename: meta.filename || `piece-${id}`, mimeType: meta.mimeType || bin.contentType, buffer: bin.buffer };
 }
 
-module.exports = { isConfigured, request, detectTeamField, teamDe, CHAMP_SPRINT, jiraGet, jiraPost, searchAll, PLAFOND_PAGES, jqlDe, valeursJql, changedDuring, dateJql, epicChildren, updateComment, listComments, mdToAdf, statusOfKeys, projectStatuses, allFields, detectSprintField, sprintsDe, countMineInProgress, cleValide, fetchIssue, issueToContext, adfToMarkdown, ticketKey, listAssignees, searchByAssignees, myself, issueDetail, issueUrl, downloadAttachment, transitions, transitionIssue, addComment };
+module.exports = { issuesByKeys, isConfigured, request, commentaireTech, marqueurTech, detectTeamField, teamDe, CHAMP_SPRINT, jiraGet, jiraPost, searchAll, PLAFOND_PAGES, jqlDe, valeursJql, changedDuring, dateJql, epicChildren, updateComment, listComments, mdToAdf, statusOfKeys, projectStatuses, allFields, detectSprintField, sprintsDe, countMineInProgress, cleValide, fetchIssue, issueToContext, demandeTicket, adfToMarkdown, ticketKey, listAssignees, searchByAssignees, myself, issueDetail, issueUrl, downloadAttachment, transitions, transitionIssue, addComment };

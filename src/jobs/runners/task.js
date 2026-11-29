@@ -5,12 +5,14 @@ const db = require('../../db');
 const taskrunner = require('../../session/taskrunner');
 const { apresRun } = require('../../agent/profile/apres');
 const spec = require('../../session/spec');
+const planJira = require('../../session/plan');
 const { exigerApprobation } = require('../../agent/profile/modele');
 const proc = require('../../core/proc');
 const notify = require('../../core/notify');
 const events = require('../../core/events');
 const { t } = require('../../core/i18n');
 const { suiviAutomatique, todoQuestion, verifierApresSession } = require('../apres-session');
+const chaineVerif = require('../chaine-verif');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
 const cli = require('../../agent/cli');
 
@@ -42,7 +44,7 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
     /* LE BINAIRE CHOISI PAR LA SESSION (`task.cli_id`) est posé sur le contexte du job : toutes
        les passes — première, suivi, réponses, plan approuvé, rebase — partent avec lui. */
     else await cli.avecSession(task, onLog, async () => {
-      if (action === 'followup') await taskrunner.runTaskFollowup(task, opts.instruction, onLog, { targetIds: opts.targetIds, imageIds: opts.imageIds });
+      if (action === 'followup') await taskrunner.runTaskFollowup(task, opts.instruction, onLog, { targetIds: opts.targetIds, imageIds: opts.imageIds, passKind: opts.passKind, testsPasses: opts.testsPasses, message: opts.message });
       else if (action === 'answer') await taskrunner.runTaskAnswer(task, opts.targetId, onLog);
       else if (action === 'approve-plan') await taskrunner.runTaskApprovePlan(task, opts.targetIds, opts.instruction, onLog);
       else if (action === 'revise-plan') await taskrunner.runTaskRevisePlan(task, opts.targetIds, opts.instruction, onLog);
@@ -63,6 +65,9 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
        sur des questions. Même règle que la sortie d'un agent : une erreur ici ne fait pas
        échouer le job, le Markdown reste lisible dans Dev IA. */
     try { spec.apresRun(db.prepare('SELECT * FROM task WHERE id = ?').get(task.id), onLog); }
+    catch (e) { onLog(t('agents.log.output-failed', { message: e.message })); }
+    // LE PLAN D'UN LOT DE TICKETS : même règle — ses blocs extraits, ou ses questions en attente.
+    try { planJira.apresRun(db.prepare('SELECT * FROM task WHERE id = ?').get(task.id), onLog); }
     catch (e) { onLog(t('agents.log.output-failed', { message: e.message })); }
     // La session peut s'être mise EN ATTENTE (l'agent a posé des questions) : notif dédiée,
     // pas « prête à push ». Sinon, codage terminé → prêt à push/MR.
@@ -85,9 +90,16 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
         notify.push('session_done', { task_id: task.id });
         /* Le vérificateur choisi part maintenant, une fois. Pas sur un `followup` demandé à la
            main ni sur `push` — on vérifie ce qu'une session a produit, pas chaque geste qu'on
-           pose ensuite. */
-        await verifierApresSession(db.prepare('SELECT * FROM task WHERE id = ?').get(task.id), onLog);
+           pose ensuite. Une chaîne de validation choisie le remplace. */
+        const fraiche = db.prepare('SELECT * FROM task WHERE id = ?').get(task.id);
+        if (chaineVerif.idsChaine(fraiche).length) await chaineVerif.apresSession(task.id, onLog);
+        else await verifierApresSession(fraiche, onLog);
       }
+    } else if ((action === 'followup' || action === 'push' || action === 'push-all' || action === 'update-base') && task.kind !== 'explore') {
+      /* LA CHAÎNE, ELLE, SUIT AUSSI LES CORRECTIFS : un suivi ou un push qui apporte un commit rend
+         la branche à revérifier (la base, déjà verte, ne bouge pas). Sans chaîne, ou sans commit
+         nouveau : rien ne repart. */
+      await chaineVerif.apresSession(task.id, onLog);
     }
     logLine(jobId, null, t('log.job.task-end', { id: jobId }));
   } catch (e) {
@@ -102,12 +114,16 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
     const full = (e && e.stack) ? `${e.message}\n\n${e.stack}` : String(e && e.message || e);
     db.prepare("UPDATE task SET status='error', last_error=?, updated_at=? WHERE id=?").run(full, new Date().toISOString(), task.id);
     try { spec.marquerErreur(task.id, e.message); } catch { /* la spec ne doit pas masquer l'erreur de la session */ }
+    try { planJira.marquerErreur(task.id, e.message); } catch { /* le plan non plus */ }
     logLine(jobId, null, `❌ Task ERREUR : ${e.message}`);
     setJob(jobId, { status: 'error', finished_at: new Date().toISOString(), message: e.message });
     notify.push('job_failed', { task_id: task.id, message: String(e.message).slice(0, 200) });
   } finally {
     // `push`/`push-all` déplacent du code déjà produit : la session n'a pas tourné.
     if (action !== 'push' && action !== 'push-all') marquerFinExecution('task', task.id);
+    /* Arrêtée ou en erreur pendant l'étape tests de la chaîne : la chaîne la conclut une fois ce job sorti
+       de la file. */
+    if (fin === 'stopped' || fin === 'error') setTimeout(() => { chaineVerif.apresArret(task.id).catch(() => {}); }, 50).unref();
     if (estSession) events.emit('session.finished', { kind: 'task', id: task.id, action, status: fin }).catch(() => {});
   }
 }

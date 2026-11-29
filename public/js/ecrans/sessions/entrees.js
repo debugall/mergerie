@@ -1,6 +1,6 @@
 'use strict';
 /* Les portes d'entrée de la modale : faire coder à partir de cette réponse (B9), d'une question (B18), d'un ticket, d'une page de notes ; dupliquer. */
-// @expose openLocalTaskForJira, openTaskForJira, openTaskForNote, openTaskForSpec
+// @expose openLocalTaskForJira, openTaskEdit, openTaskForJira, openTaskForNote, openTaskForSpec
 /* ---------- B9 : « Faire coder à partir de cette réponse » ----------
    L'exploration a lu trois dépôts et répondu. Le codage qui suit part des MÊMES dépôts, avec
    la question et la réponse en contexte, et surtout DANS LA SESSION D'AGENT de l'exploration :
@@ -195,7 +195,8 @@ async function openLocalTaskForJira(key) {
   const blocs = [];
   if (issue) blocs.push(`${tr('task.jira.context-header', { key })}\n\n${(issue.context || '').trim()}`);
   if (md) blocs.push(`${tr('task.jira.spec-header', { key })}\n\n${md}`);
-  f.prompt.value = blocs.length ? `${blocs.join('\n\n---\n\n')}\n\n---\n\n` : '';
+  const demande = String((issue && issue.demande) || '').trim();   // `&&> …` du ticket, comme en codage
+  f.prompt.value = blocs.length ? `${blocs.join('\n\n---\n\n')}\n\n---\n\n${demande ? `${demande}\n` : ''}` : demande;
   if (f.label) f.label.value = `${key} ${(issue && issue.summary) || ''}`.trim();
   $('#taskModalTitle').textContent = tr('jira.local-modal-title', { key });
   $('#taskExistingImgs').textContent = issue ? tr('jira.code-from', { key, summary: issue.summary || '' }) : '';
@@ -206,7 +207,7 @@ async function openLocalTaskForJira(key) {
 
 async function openTaskForJira(key) {
   const f = $('#taskForm');
-  f.reset(); resetTaskFiles();
+  f.reset(); resetTaskFiles(); oublierJetonsDepots();
   editingTaskId = null; taskKind = 'code';
   launchAfterCreate = false;   // on prépare, l'utilisateur lance
   await loadRepoOptions();
@@ -225,12 +226,21 @@ async function openTaskForJira(key) {
   const projetJira = String(key).split('-')[0].toUpperCase();
   const memo = memoDepotJira()[projetJira];
   const connu = memo && repoOptions.some((r) => r.id === Number(memo));
-  renderTargetRows([connu ? { branch, repo_id: Number(memo) } : { branch }]);
+  /* LES DÉPÔTS NOMMÉS DANS LE TICKET passent devant le souvenir : `&&dépôt:branche` dans sa
+     description ou son commentaire « #tech », et la session se prépare sans rien choisir. Les
+     lignes partent sur la branche du ticket ; celle d'un jeton (ou `&&*:branche`) est posée par
+     `synchroniserJetonsDepots`, une fois la modale ouverte. */
+  const nommes = [...JETONSRT.resoudreJetonsDepots(issue ? `${issue.context || ''}\n${issue.demande || ''}` : '', repoOptions).voulus.keys()];
+  if (nommes.length) renderTargetRows(nommes.map((id) => ({ branch, repo_id: id })));
+  else renderTargetRows([connu ? { branch, repo_id: Number(memo) } : { branch }]);
   renderCtxRepoRows([]);
   setupTaskJira(branch);
 
   if (issue) {
-    f.prompt.value = `${tr('task.jira.context-header', { key: issue.key })}\n\n${(issue.context || '').trim()}\n\n---\n\n`;
+    /* La demande écrite dans le ticket (`&&> …`) prend la place de ce qu'on tapait après le
+       séparateur : elle reste à relire et à corriger avant de lancer. */
+    const demande = String(issue.demande || '').trim();
+    f.prompt.value = `${tr('task.jira.context-header', { key: issue.key })}\n\n${(issue.context || '').trim()}\n\n---\n\n${demande ? `${demande}\n` : ''}`;
     if (f.commit_message) f.commit_message.value = `${key} ${issue.summary || ''}`.trim();
   }
   cleJiraDeLaSession = key;
@@ -242,10 +252,12 @@ async function openTaskForJira(key) {
   await proposerPiecesJira(issue);
   await majVerificateursSession('');   // §0 — idem depuis un ticket
   await appliquerDefautsSession(f);    // A20 — et les cases par défaut, comme partout ailleurs
+  if (issue) poserAttenduJira(issue.attendu);   // `&&? …` du ticket : le scénario attendu, jamais la demande
   $('#taskModalTitle').textContent = tr('jira.code-modal-title', { key });
   $('#taskExistingImgs').textContent = issue ? tr('jira.code-from', { key: issue.key, summary: issue.summary || '' }) : '';
   boutonsCreation();
   showTaskModal();
+  synchroniserJetonsDepots();   // les branches des jetons, et ce qui n'a rien posé, signalé
   f.prompt.focus();
   // Curseur après le bloc de contexte : on écrit SA demande, pas au milieu du ticket.
   const end = f.prompt.value.length;
@@ -301,9 +313,16 @@ async function openTaskEdit(id) {
   if (f.notify_jira) f.notify_jira.checked = !!t.notify_jira;
   if (f.review_after) f.review_after.checked = !!t.review_after;
   if (f.plan_first) f.plan_first.checked = !!t.plan_first;
+  // « …puis converger » se relit, et se modifie, tant que la session n'a pas été lancée.
+  if (taskKind === 'code' && t.status === 'new' && $('#taskConvergeRow')) {
+    $('#taskConvergeRow').hidden = false;
+    if (f.converge_after) f.converge_after.checked = !!t.converge_after;
+  }
   cliPreselection = t.cli_id || '';    // le binaire choisi, relu par showTaskModal
     poserDateProgrammee(f, t.scheduled_at);
-    await majVerificateursSession(t.verifier_id || '', { autoPick: false });
+    // L'étape tests démarrée : le scénario attendu se lit, il ne se modifie plus.
+    await majVerificateursSession(t.verifier_id || '', { autoPick: false, chaine: t.verify_chain, chaineSkill: t.verify_chain_skill, chaineScenario: t.verify_chain_scenario,
+      chaineVerrouille: !!t.tests_demarres });
     if (f.session_id) f.session_id.value = sharedSessionKey(t.targets);
     deplierAvanceSiRempli(f);
     $('#taskModalTitle').textContent = tr(taskKind === 'code' ? 'task.edit.code-title' : 'task.edit.explore-title');
@@ -376,7 +395,7 @@ async function dupliquerTask(id) {
   /* « AUCUN » SE COPIE AUSSI. La duplication reprend le vérificateur de l'original — son
      commentaire le dit — donc un « aucun » délibéré ne doit pas se faire remplacer par le
      vérificateur unique qui couvre les dépôts : même raison qu'à l'édition. */
-  await majVerificateursSession(t.verifier_id || '', { autoPick: false });
+  await majVerificateursSession(t.verifier_id || '', { autoPick: false, chaine: t.verify_chain, chaineSkill: t.verify_chain_skill, chaineScenario: t.verify_chain_scenario });
   /* L'AGENT FAIT PARTIE DE CE QU'ON COPIE. La duplication reprenait tout — prompt, dépôts,
      cases, vérificateur — sauf le profil d'agent : la copie d'un run de l'enquêteur repartait
      en session ordinaire, sans son rôle, ses outils ni ses skills, et rien ne le disait. */
@@ -415,11 +434,11 @@ function infoDuplication(brancheDecalee, nImages) {
    L'ÉDITION n'a ni l'un ni l'autre : elle enregistre (voir les appelants qui posent
    `launchAfterCreate = false` et masquent le secondaire). */
 /* L'ACCORDÉON « AVANCÉ » DÉMARRE REPLIÉ. À l'édition, une valeur qu'on ne verrait pas serait
-   une surprise : s'il porte un message de commit ou une session d'agent, on le déplie. */
+   une surprise : s'il porte une session d'agent, on le déplie. */
 function deplierAvanceSiRempli(f) {
   const av = $('#taskAdvanced');
   if (!av) return;
-  const rempli = (f.commit_message && f.commit_message.value) || (f.session_id && f.session_id.value);
+  const rempli = f.session_id && f.session_id.value;
   if (rempli) av.open = true;
 }
 function boutonsCreation() {

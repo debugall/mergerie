@@ -107,7 +107,7 @@ function renderReports() {
     (m.lots || []).map((l) => l.id).join(','),
     m.verification && [m.verification.id, m.verification.verdict, m.verification.stale,
       m.verification.failed_count, m.verification.detail_source].join(','),
-    sigCroise(m), sigTests(m), sigDeps(m), sigStack(m),
+    sigCroise(m), sigTests(m), sigDeps(m), sigStack(m), sigRetouches(m),
     m.origin_task && [m.origin_task.id, m.origin_task.status].join(',')].join('\u0001'))].join('\u0002');
   const html = rows.map((m) => `
     <div class="card selectable report-card ${selectedMr === m.id ? 'active' : ''}" data-id="${m.id}">
@@ -133,6 +133,7 @@ function renderReports() {
           ${badgeCartes(m)}
           ${badgeTicket(m)}
           ${badgeStack(m)}
+          ${badgeRetouches(m)}
           ${badgeCroise(m)}
           ${badgeConflit(m)}
           ${pluginsHtml('mr-badge', m)}
@@ -301,7 +302,11 @@ function badgeCIForge(m) {
   const cls = { success: 'done', failed: 'stale', running: 'to_review', pending: 'to_review', canceled: '' }[c.state] || '';
   const signe = { success: '✓', failed: '✗', running: '⋯', pending: '⋯', canceled: '–' }[c.state] || '?';
   const titre = tr(`mr.ci-forge.${c.state}`);
-  const html = `<span class="tag ${cls}" data-ci-forge="${m.id}" title="${esc(titre)}">${tr('mr.ci-forge.label')} ${signe}</span>`;
+  /* LA COUVERTURE QUE LE PIPELINE DÉCLARE, à côté — celle de toute la suite, pas du diff, et le
+     titre le dit. Sans chiffre (GitHub, pipeline en cours, pas de `coverage:`), rien. */
+  const pct = c.coverage == null ? '' : Number(c.coverage).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const couv = pct ? `<span class="tag" data-ci-coverage="${m.id}" title="${esc(tr('mr.ci-forge.coverage', { pct }))}">${pct} %</span>` : '';
+  const html = `<span class="tag ${cls}" data-ci-forge="${m.id}" title="${esc(titre)}">${tr('mr.ci-forge.label')} ${signe}</span>${couv}`;
   return c.url ? `<a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener noreferrer" class="tag-link">${html}</a>` : html;
 }
 
@@ -415,6 +420,12 @@ document.addEventListener('click', async (e) => {
   await openSplit(id);
 });
 
+/* Un commit de tests poussé par l'étape tests d'une chaîne de validation, qu'aucune review ne couvre encore : la
+   re-review incrémentale le relit. */
+function badgeTestsNonRelus(m) {
+  if (!m || !m.tests_non_relus) return '';
+  return `<span class="tag stale" title="${esc(tr('mr.tag.tests-unreviewed-title', { sha: String(m.tests_non_relus).slice(0, 8) }))}">${esc(tr('mr.tag.tests-unreviewed'))}</span>`;
+}
 function badgeDraft(m) {
   if (!m || !m.is_draft) return '';
   return `<span class="tag draft" title="${esc(tr('mr.tag.draft-title'))}">${svgIco('edit')} ${esc(tr('mr.tag.draft'))}</span>`;

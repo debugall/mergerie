@@ -52,7 +52,9 @@
     <link rel="stylesheet" href="/css/ecrans/jira.css" />
     <link rel="stylesheet" href="/css/ecrans/jira-spec.css" />
     <link rel="stylesheet" href="/css/ecrans/jira-stats.css" />
+    <link rel="stylesheet" href="/css/ecrans/jira-plan.css" />
     <link rel="stylesheet" href="/css/transverse/demo.css" />
+    <link rel="stylesheet" href="/css/transverse/frise.css" />
     <link rel="stylesheet" href="/css/ecrans/verification.css" />
     <link rel="stylesheet" href="/css/ecrans/reglages-menus.css" />
     <link rel="stylesheet" href="/css/ecrans/sessions-iterations.css" />
@@ -72,7 +74,10 @@
     <link rel="stylesheet" href="/css/ecrans/reviews-tests.css" />
 <link rel="stylesheet" href="/css/ecrans/reviews-dependances.css" />
 <link rel="stylesheet" href="/css/ecrans/reviews-empilees.css" />
-<link rel="stylesheet" href="/css/ecrans/equipe.css" />
+<link rel="stylesheet" href="/css/ecrans/reviews-retouches.css" />
+<link rel="stylesheet" href="/css/ecrans/git-verificateur.css" />
+<link rel="stylesheet" href="/css/ecrans/reglages-securite.css" />
+<link rel="stylesheet" href="/css/ecrans/cockpit.css" />
     <!-- LES PLUGINS ACTIFS posent ici leurs feuilles de style (src/plugins/pageplugins.js). -->
     <!--@plugins:styles-->
     <!-- Le thème avant le premier rendu. Un FICHIER et non un script en ligne : la politique
@@ -119,7 +124,6 @@
     <!--@include html/ecrans/jira.html-->
 
     <!--@include html/ecrans/notes.html-->
-    <!--@include html/ecrans/equipe.html-->
 
 
     <!--@include html/ecrans/reglages.html-->
@@ -137,6 +141,8 @@
 
 <!--@include html/modales/sessions-converger.html-->
 
+<!--@include html/modales/sessions-export.html-->
+
 <!--@include html/modales/transverse-palette.html-->
 
 <!--@include html/modales/transverse-raccourcis.html-->
@@ -151,6 +157,8 @@
 <!--@include html/modales/verification.html-->
 
 <!--@include html/modales/git.html-->
+
+<!--@include html/modales/cockpit.html-->
 
 <!--@include html/modales/verification-branche.html-->
 
@@ -183,13 +191,14 @@
 <script src="/i18n/stats.js"></script>
 <script src="/i18n/jobs.js"></script>
 <script src="/i18n/plugins.js"></script>
-<script src="/i18n/equipe.js"></script>
+<script src="/i18n/cockpit.js"></script>
 <!-- Les dictionnaires des plugins actifs, AVANT le moteur qui les lit ; puis leurs déclarations d'écran, en JSON (pas un script : du texte que js/transverse/plugins.js lit). -->
 <!--@plugins:i18n-->
 <!--@plugins:meta-->
 <script src="/runtime/i18n-runtime.js"></script>
 <script src="/runtime/ansi-runtime.js"></script>
 <script src="/runtime/notes-runtime.js"></script>
+<script src="/runtime/jetons-runtime.js"></script>
 <script src="/js/core/dom.js"></script>
 <script src="/js/core/i18n.js"></script>
 <script src="/js/core/securite.js"></script>
@@ -224,6 +233,7 @@
 <script src="/js/transverse/palette.js"></script>
 <script src="/js/transverse/kit.js"></script>
 <script src="/js/transverse/presence.js"></script>
+<script src="/js/transverse/frise.js"></script>
 <script src="/js/ecrans/reviews/liste.js"></script>
 <script src="/js/ecrans/reviews/merge.js"></script>
 <script src="/js/ecrans/reviews/rapports.js"></script>
@@ -238,8 +248,13 @@
 <script src="/js/ecrans/reviews/tests-touches.js"></script>
 <script src="/js/ecrans/reviews/dependances.js"></script>
 <script src="/js/ecrans/reviews/empilees.js"></script>
+<script src="/js/ecrans/reviews/retouches.js"></script>
 <script src="/js/ecrans/dashboard/dashboard.js"></script>
 <script src="/js/ecrans/dashboard/activite.js"></script>
+<script src="/js/ecrans/dashboard/apercu.js"></script>
+<script src="/js/ecrans/dashboard/flux.js"></script>
+<script src="/js/ecrans/dashboard/qualite.js"></script>
+<script src="/js/ecrans/dashboard/cout.js"></script>
 <script src="/js/ecrans/reglages/sessions-ia.js"></script>
 <script src="/js/ecrans/reglages/sauvegarde.js"></script>
 <script src="/js/ecrans/reglages/formulaire.js"></script>
@@ -254,6 +269,7 @@
 <script src="/js/ecrans/reglages/groupes.js"></script>
 <script src="/js/ecrans/reglages/plugins.js"></script>
 <script src="/js/ecrans/reglages/secrets.js"></script>
+<script src="/js/ecrans/reglages/securite.js"></script>
 <script src="/js/ecrans/sessions/liste.js"></script>
 <script src="/js/ecrans/sessions/converger.js"></script>
 <script src="/js/ecrans/sessions/cibles.js"></script>
@@ -279,6 +295,9 @@
 <script src="/js/ecrans/sessions/vers-reviews.js"></script>
 <script src="/js/ecrans/sessions/dependances.js"></script>
 <script src="/js/ecrans/sessions/reprise.js"></script>
+<script src="/js/ecrans/sessions/jetons-depots.js"></script>
+<script src="/js/ecrans/sessions/recurrences.js"></script>
+<script src="/js/ecrans/sessions/chaine-verif.js"></script>
 <script src="/js/ecrans/git/actions.js"></script>
 <script src="/js/ecrans/git/explorateur.js"></script>
 <script src="/js/ecrans/git/navigation.js"></script>
@@ -287,6 +306,7 @@
 <script src="/js/ecrans/git/commandes.js"></script>
 <script src="/js/ecrans/git/tags-periode.js"></script>
 <script src="/js/ecrans/git/ecouteurs.js"></script>
+<script src="/js/ecrans/git/verificateur.js"></script>
 <script src="/js/ecrans/jira/liste.js"></script>
 <script src="/js/ecrans/jira/filtres.js"></script>
 <script src="/js/ecrans/jira/detail.js"></script>
@@ -294,6 +314,8 @@
 <script src="/js/ecrans/jira/spec.js"></script>
 <script src="/js/ecrans/jira/analyses.js"></script>
 <script src="/js/ecrans/jira/stats.js"></script>
+<script src="/js/ecrans/jira/plan.js"></script>
+<script src="/js/ecrans/jira/plan-resultat.js"></script>
 <script src="/js/ecrans/agents/disque.js"></script>
 <script src="/js/ecrans/agents/profils.js"></script>
 <script src="/js/ecrans/agents/editeur.js"></script>
@@ -317,7 +339,8 @@
 <script src="/js/ecrans/reglages/clis.js"></script>
 <script src="/js/ecrans/reglages/tests-touches.js"></script>
 <script src="/js/ecrans/reglages/skill-export.js"></script>
-<script src="/js/ecrans/equipe/equipe.js"></script>
+<script src="/js/ecrans/cockpit/cockpit.js"></script>
+<script src="/js/ecrans/cockpit/journee.js"></script>
 <!-- Le bundle de chaque plugin actif (/plugins/<nom>/bundle.js) : après tous les écrans, avant le câblage. -->
 <!--@plugins:scripts-->
 <script src="/js/demarrage.js"></script>

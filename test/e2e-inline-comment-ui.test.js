@@ -167,10 +167,19 @@ describe('Commentaire en ligne — le bouton reste sous les yeux', { skip: dispo
     const avant = posts();
 
     await ouvrirEditeur();
-    await page.locator('.cmt-editor textarea').fill('à revoir : nom trop court');
+    /* Un VRAI paragraphe : court, le défaut ne se voyait pas. Le fil vit dans le <pre> du code,
+       et un brouillon long qui ne plie pas envoyait ses boutons hors du panneau. */
+    await page.locator('.cmt-editor textarea').fill('à revoir : nom trop court, et ce que la fonction fait quand la liste est vide n’est dit nulle part, '
+      + 'ni dans le nom, ni dans un commentaire, ni dans un test ; le prochain lecteur devra relire tout l’appelant pour le savoir.');
     await page.locator('.cmt-editor .cmt-draft-save').click();
 
     await page.waitForSelector('#fileContent .cmt-draft');
+    const dansLePanneau = async (sel) => {
+      const [b, p] = await Promise.all([page.locator(sel).first().boundingBox(), page.locator('#fileContent').boundingBox()]);
+      assert.ok(b && p && b.x >= p.x && b.x + b.width <= p.x + p.width + 1, `${sel} tient dans le panneau visible (${JSON.stringify(b)} vs ${JSON.stringify(p)})`);
+      return b;
+    };
+    await dansLePanneau('[data-draftedit]');
     assert.equal(posts(), avant, 'enregistrer ne doit RIEN envoyer à la forge');
     assert.match(await page.locator('.cmt-draft').textContent(), /nom trop court/);
     assert.match(await page.locator('.cmt-draft-head').textContent(), /attente/,
@@ -179,6 +188,9 @@ describe('Commentaire en ligne — le bouton reste sous les yeux', { skip: dispo
 
     // On le corrige — tant qu'il n'est pas parti, il n'appartient qu'à nous.
     await page.locator('[data-draftedit]').first().click();
+    // …et l'éditeur a une vraie largeur, sans l'agrandir à la main.
+    const ta = await dansLePanneau('.cmt-draft-edit');
+    assert.ok(ta.width >= 400, `éditeur assez large (${ta.width}px)`);
     await page.locator('.cmt-draft-edit').fill('à revoir : nom trop court, et le test manque');
     await page.locator('[data-draftsave]').first().click();
     await page.waitForFunction(() => /le test manque/.test(document.querySelector('.cmt-draft').textContent));
@@ -192,6 +204,13 @@ describe('Commentaire en ligne — le bouton reste sous les yeux', { skip: dispo
     await page.locator('.cmt-editor textarea').fill('deuxième remarque');
     await page.locator('.cmt-editor .cmt-draft-save').click();
     await page.waitForFunction(() => document.querySelector('#draftsCount').textContent === '2');
+    /* Sur une remarque COURTE aussi : la largeur de l'éditeur ne doit pas suivre le texte — un
+       `width: 100%` dans un bloc en fit-content se repliait à 177 px. */
+    await page.locator('#fileContent .cmt-draft').filter({ hasText: 'deuxième remarque' }).locator('[data-draftedit]').click();
+    const ta2 = await dansLePanneau('.cmt-draft-edit');
+    assert.ok(ta2.width >= 400, `éditeur assez large sur une remarque courte (${ta2.width}px)`);
+    await page.locator('[data-draftcancel]').click();
+    await page.waitForSelector('.cmt-draft-edit', { state: 'detached' });
 
     /* L'envoi CONFIRME : publier notifie l'auteur de la MR. Et la question dit combien
        partent — c'est le seul moyen de s'apercevoir qu'on en avait oublié un. */

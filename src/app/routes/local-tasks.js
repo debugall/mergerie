@@ -13,15 +13,18 @@ const i18n = require('../../core/i18n');
 const { t } = i18n;
 const notes = require('../../notes/notes');
 const jobs = require('../../jobs');
+const workflow = require('../../jobs/workflow');
 const agentsession = require('../../agent/session');
 const agentpass = require('../../agent/pass');
 const localsnapshot = require('../../session/localsnapshot');
+const git = require('../../git/git');
 const localcoder = require('../../session/localcoder');
 const localgit = require('../../session/localgit');
+const localscript = require('../../session/localscript');
 const pieces = require('../../agent/pieces');
 const path = require('path');
 const fs = require('fs');
-const { readFileSafe, wrap } = require('../http');
+const { parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { auteurs, basculerPartage, exigerProprietaire, passesPayload, programmations, rangement } = require('../lib/partage');
 const { piecesExposees, savePiecesEtImages } = require('../lib/pieces');
 const { applySessionId, chapeauReponse, coutParSession, diffDePasse, dureeParSession, envoyerSuivi, lireCliSession, lireLibelle, localDirsFor, localTaskById, normalizeDirIds, normalizeSessionId, poserSuivi } = require('../lib/sessions');
@@ -76,6 +79,8 @@ app.get('/api/local-tasks', wrap((req, res) => {
     lt.todo_waiting = !!db.prepare(`SELECT 1 FROM todo
       WHERE auto_kind = 'local_question' AND auto_ref = ? AND status = 'open' AND archived_at IS NULL`)
       .get(String(lt.id));
+    // Les étapes de son déroulé, dossier par dossier, et celle où elle en est.
+    lt.workflow = workflow.friseLocale(lt, { job: jobs.jobLocalEnCoursPour(lt.id) });
   }
   res.json(list);
 }));
@@ -172,6 +177,29 @@ app.post('/api/local-tasks/:id/run', wrap((req, res) => {
   jobs.programmation.programmer('local_task', lt.uid, 'run', null);
   res.json(jobs.startLocalJob(lt.id, dirIds ? { dirIds } : {}));
 }));
+/* « Converger » une session hors dépôt, depuis sa carte : ce qui reste est codé, tout est poussé sur
+   la branche de la session, puis MR et boucle de convergence par dossier — comme sur dépôt. Sans
+   branche, rien à pousser : on le dit plutôt que de lancer un job qui ne ferait rien. */
+app.post('/api/local-tasks/:id/converge', wrap((req, res) => {
+  const lt = localTaskById(Number(req.params.id));
+  if (!lt) throw new Error(t('err.session-introuvable'));
+  if (!lt.branch) throw new Error(t('err.local.converge-needs-branch'));
+  jobs.programmation.programmer('local_task', lt.uid, 'run', null);
+  res.json(jobs.startLocalJob(lt.id, { converger: parseConvergeOpts(req.body) }));
+}));
+/* La session en script bash autonome : mêmes dossiers, même demande, puis commit, push, MR —
+   et, `?converge=1`, la boucle de convergence (relecture, correction, relecture… jusqu'au seuil) ;
+   `?blank=1`, un modèle vierge : demande, branches, message de commit et titre de MR à remplir ;
+   `?yolo=1|0`, l'agent sans restriction ou en mode sécurisé (absent : le réglage du poste). */
+app.get('/api/local-tasks/:id/script', wrap((req, res) => {
+  const { script, fichier } = localscript.scriptDe(Number(req.params.id), {
+    converge: req.query.converge === '1', vierge: req.query.blank === '1',
+    yolo: req.query.yolo === undefined ? undefined : req.query.yolo === '1',
+  });
+  res.set('Content-Type', 'text/x-shellscript; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="${fichier}"`);
+  res.send(script);
+}));
 // Demande de correction : nouvelle passe de l'IA sur les mêmes dossiers, en REPRENANT
 // la session de chacun (l'IA garde le contexte du travail qu'elle vient de produire).
 /* Réponses aux questions de l'agent, hors dépôt. Même contrat que la route des sessions sur
@@ -222,10 +250,13 @@ app.post('/api/local-tasks/:id/followup', wrap((req, res) => {
   if (!lt) throw new Error(t('err.session-introuvable'));
   const instruction = (req.body && req.body.instruction || '').trim() || lt.followup_draft || '';
   if (!instruction) throw new Error(t('err.demande-de-suivi-requise'));
+  /* `dirs` : le suivi d'UN dossier, comme `targets` côté dépôt — la remarque vaut presque toujours
+     pour un seul, et les autres n'ont pas à repasser sur du travail qu'on ne veut plus voir toucher. */
+  const dirIds = normalizeDirIds(lt.id, req.body && req.body.dirs);
   // Même geste que sur une session de dépôt : une capture peut accompagner la demande.
   const imageIds = savePiecesEtImages('local', lt.id, req.body || {}, { followup: 1 });
   res.json(envoyerSuivi('local_task', lt, () => jobs.startLocalJob(lt.id,
-    { instruction, ...(imageIds.length ? { imageIds } : {}) })));
+    { instruction, ...(dirIds ? { dirIds } : {}), ...(imageIds.length ? { imageIds } : {}) })));
 }));
 // Suivi en attente d'une session hors dépôt — même contrat que POST /tasks/:id/followup-draft.
 app.put('/api/local-tasks/:id/followup-draft', wrap((req, res) => {
@@ -281,6 +312,26 @@ app.get('/api/local-tasks/:id/dirs/:did/passes/:n/filediff', wrap(async (req, re
   const d = dossierLocalOu404(req.params.id, req.params.did);
   const p = passeLocaleDe(req.params.id, d, req.params.n);
   res.json(await viewerFileDiff(ctxPasseLocale(req.params.id, d, p), String(req.query.path || '')));
+}));
+/* « VOIR LE DIFF » D'UN DOSSIER : toute la session, de la première passe à la dernière — le même
+   viewer, les mêmes trois routes que le diff d'un projet de codage (`/tasks/:id/targets/:tid`). */
+async function ctxSessionLocale(taskId, dirId) {
+  const d = dossierLocalOu404(taskId, dirId);
+  const b = await localsnapshot.bornesSession(Number(taskId), d.id);
+  if (!b) throw new Error(t('err.local.dir-no-diff'));
+  return { d, b, ctx: { cwd: b.gitdir, ref: b.head, target: b.base, shaRange: true } };
+}
+app.get('/api/local-tasks/:id/dirs/:did/diffview', wrap(async (req, res) => {
+  const { d, b, ctx } = await ctxSessionLocale(req.params.id, req.params.did);
+  const diff = b.base === b.head ? '' : await git.diffRange(b.gitdir, b.base, b.head);
+  if (!diff.trim()) throw new Error(t('err.local.dir-no-change'));
+  res.json({ ...(await viewerPayload(ctx, { diff, source: d.path })), project: d.path || d.dir_label || '', branch: d.branch || '' });
+}));
+app.get('/api/local-tasks/:id/dirs/:did/file', wrap(async (req, res) => {
+  res.json(await viewerFile((await ctxSessionLocale(req.params.id, req.params.did)).ctx, String(req.query.path || '')));
+}));
+app.get('/api/local-tasks/:id/dirs/:did/filediff', wrap(async (req, res) => {
+  res.json(await viewerFileDiff((await ctxSessionLocale(req.params.id, req.params.did)).ctx, String(req.query.path || '')));
 }));
 // Retour de l'agent pour UN dossier (ce qu'il dit avoir fait).
 app.get('/api/local-tasks/:id/dirs/:did/output', wrap((req, res) => {

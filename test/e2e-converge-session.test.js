@@ -64,6 +64,61 @@ describe('Converger depuis une session de dev IA', () => {
     assert.equal(detail.convergence.best_note, 8);
   });
 
+  /* « …PUIS CONVERGER » RETENU : la case vit sur la session ; son premier « Lancer » converge, une relance non. */
+  test('« …puis converger » retenu : modifiable avant le lancement, le premier « Lancer » converge, la frise l’annonce', async () => {
+    const { repoId } = await addRepo('retenue', 'grp/retenue');
+    const task = (await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Ajoute un endpoint /version', converge_after: true,
+      targets: [{ repo_id: repoId, branch: 'ai/version', base_branch: 'main' }],
+    })).body;
+    assert.equal(task.converge_after, 1);
+    const ligne = async () => Object.values((await app.api('GET', '/api/cockpit')).body).flat().find((l) => l && l.task_id === task.id);
+    assert.deepEqual((await ligne()).workflow.etapes.slice(0, 3).map((e) => `${e.cle}${e.n == null ? '' : e.n}:${e.etat}`),
+      ['code:a_venir', 'push:a_venir', 'review0:a_venir'], 'la convergence fait partie de ce qui va se passer');
+    // Décochée puis recochée avant le lancement : la route d'édition la prend.
+    assert.equal((await app.api('PUT', `/api/tasks/${task.id}`, { converge_after: false })).body.converge_after, 0);
+    assert.equal((await app.api('PUT', `/api/tasks/${task.id}`, { converge_after: true })).body.converge_after, 1);
+    const job = await app.api('POST', `/api/tasks/${task.id}/run`, {});
+    assert.equal(job.body.kind, 'converge-session', 'le premier lancement converge');
+    await waitForJobs(app.api);
+    const tg = (await app.api('GET', `/api/tasks/${task.id}`)).body.task.targets[0];
+    assert.ok(tg.mr_iid, 'la MR est ouverte');
+    assert.ok((await ligne()).workflow.etapes.some((e) => e.cle === 'converge-fin' && e.etat === 'fait'));
+    // Lancée : la case ne bouge plus, et « Relancer » reste une relance.
+    assert.equal((await app.api('PUT', `/api/tasks/${task.id}`, { converge_after: false })).body.converge_after, 1);
+    const relance = await app.api('POST', `/api/tasks/${task.id}/run`, {});
+    assert.equal(relance.body.kind, 'task');
+    await waitForJobs(app.api);
+  });
+
+  /* « CONTINUER » DEPUIS LE COCKPIT : une convergence coupée (serveur arrêté pendant la review) arrête la frise sur
+     cette étape ; l'action proposée reprend la convergence, sans recoder, et la frise va au bout. */
+  test('une convergence coupée : le cockpit propose de la reprendre, et la reprise va au bout', async () => {
+    const { repoId } = await addRepo('reprise', 'grp/reprise');
+    const task = (await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Ajoute un endpoint /live', auto_push: 1,
+      targets: [{ repo_id: repoId, branch: 'ai/live', base_branch: 'main' }],
+    })).body;
+    await app.api('POST', `/api/tasks/${task.id}/converge`, { threshold: 8 });
+    await waitForJobs(app.api);
+    // La coupure : la boucle était dans sa review, le serveur s'arrête.
+    app.db.prepare("UPDATE convergence_run SET status = 'running', phase = 'review', notes_json = NULL WHERE id = (SELECT MAX(id) FROM convergence_run)").run();
+    app.db.reconcilierTravauxCoupes('serveur arrêté');
+    const ligne = async () => Object.values((await app.api('GET', '/api/cockpit')).body).flat().find((l) => l && l.task_id === task.id);
+    let l = await ligne();
+    assert.equal(l.workflow.etapes[l.workflow.courante].cle, 'review');
+    assert.equal(l.workflow.etapes[l.workflow.courante].etat, 'echec');
+    assert.deepEqual(l.workflow.continuer, { action: 'converge' });
+    const passes = app.db.prepare("SELECT COUNT(*) n FROM agent_pass WHERE task_id = ? AND kind = 'run'").get(task.id).n;
+    // « Continuer » : la route qu'appelle l'écran.
+    assert.equal((await app.api('POST', `/api/tasks/${task.id}/converge`, {})).status, 200);
+    await waitForJobs(app.api);
+    l = await ligne();
+    assert.ok(l.workflow.etapes.some((e) => e.cle === 'converge-fin' && e.etat === 'fait' && e.detail === 'converged'), JSON.stringify(l.workflow.etapes));
+    assert.equal(l.workflow.continuer, null, 'plus rien à reprendre');
+    assert.equal(app.db.prepare("SELECT COUNT(*) n FROM agent_pass WHERE task_id = ? AND kind = 'run'").get(task.id).n, passes, 'le code n’est pas refait');
+  });
+
   /* LE VERDICT À CÔTÉ DE LA BOUCLE. La session porte un vérificateur : après chaque passe de
      correction, il tourne dans le job (HOME jetable) et son verdict se lit sur la merge request —
      sans jamais décider de la sortie : ici le seuil est inatteignable, et c'est la note qui arrête. */
@@ -93,6 +148,17 @@ describe('Converger depuis une session de dev IA', () => {
     assert.ok(detail.verification && detail.verification.verdict, 'le panneau lit le dernier verdict');
     const log = app.db.prepare('SELECT GROUP_CONCAT(text, char(10)) AS t FROM job_log WHERE job_id = ?').get(job.body.id).t || '';
     assert.match(log, /verdict-passe/, 'le journal nomme le vérificateur et son verdict');
+    // La boucle note chaque review et dit où elle en est : la frise du cockpit les relit.
+    const run = app.db.prepare('SELECT * FROM convergence_run WHERE mr_id = ? ORDER BY id DESC').get(mrRow.id);
+    assert.equal(JSON.parse(run.notes_json).length, run.passes_done + 1, 'la note de départ, puis une par passe');
+    assert.equal(run.phase, null, 'finie : plus d’étape en cours');
+    assert.ok(run.phase_at && run.phase_at >= run.started_at && run.phase_at <= run.finished_at, `l’heure du dernier changement d’étape (${run.phase_at})`);
+    const ligne = Object.values((await app.api('GET', '/api/cockpit')).body).flat().find((l) => l && l.task_id === task.id);
+    const cles = ligne.workflow.etapes.map((e) => `${e.cle}${e.n == null ? '' : e.n}:${e.etat}`);
+    assert.deepEqual(cles.slice(0, 5), ['code:fait', 'push:fait', 'review0:fait', 'fix1:fait', 'review1:fait']);
+    assert.ok(cles.includes('converge-fin:fait'), cles.join(' '));
+    assert.equal(ligne.workflow.etapes.find((e) => e.cle === 'review').note, 8, 'la note de la première review');
+    assert.equal(ligne.workflow.etapes.at(-1).cle, 'verif', 'puis le vérificateur de la session');
     mrVerdict = mrRow;
   });
 
@@ -176,6 +242,14 @@ describe('Converger depuis une session de dev IA', () => {
     const targets = (await app.api('GET', `/api/tasks/${task.id}`)).body.task.targets;
     assert.equal(targets.length, 2);
     assert.ok(targets.every((tg) => tg.mr_iid), 'chaque projet a sa MR');
+
+    // La frise : chaque projet a ses étapes — son codage, son push, sa convergence —, l'écran en fait une frise chacun.
+    const wf = (await app.api('GET', '/api/tasks')).body.find((x) => x.id === task.id).workflow;
+    for (const p of [a, b]) {
+      const siennes = wf.etapes.filter((e) => e.projet === p.project).map((e) => `${e.cle}${e.n == null ? '' : e.n}:${e.etat}`);
+      assert.deepEqual(siennes, ['code:fait', 'push:fait', 'review0:fait', 'converge-fin:fait'], `${p.project} : ${siennes.join(' ')}`);
+    }
+    assert.ok(wf.etapes.every((e) => e.projet), 'aucune étape commune sans chaîne');
   });
 
   test('une session déjà exécutée n’est PAS recodée : la MR existante est convergée directement', async () => {

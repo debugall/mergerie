@@ -45,13 +45,15 @@
             </label>
             <div id="taskReposWrap" class="targets-editor">
                 <div class="targets-head">
-                    <span id="targetsLabel" data-i18n="task.span.projets-et-branches">Projets et branches</span>
+                    <span id="targetsLabel" data-i18n="task.span.projets-et-branches">Projets et branches</span> <button type="button" class="hint hint-code" id="taskJetonsTip" tabindex="-1" data-i18n-tip="task.tip.jetons" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
                     <span id="taskGroupChips"></span>
                     <button type="button" id="clearTargets" class="btn btn-sm" hidden title="Retirer tous les projets pour les choisir un par un" data-i18n-title="task.title.tout-retirer"><svg class="ico ico-sm"><use href="#i-close"/></svg><span data-i18n="task.btn.tout-retirer">Tout retirer</span></button>
                     <button type="button" id="addTarget" class="btn btn-sm" title="Ajouter un projet à cette session" data-i18n-title="task.title.ajouter-un-projet-a-cette"><svg class="ico ico-sm"><use href="#i-plus"/></svg><span data-i18n="task.btn.ajouter-un-projet">Ajouter un projet</span></button>
                 </div>
                 <div id="targetRows"></div>
                 <p class="muted" id="targetsHint" style="margin:6px 0 0"></p>
+                <!-- Les jetons &&dépôt de la demande qui ne posent aucune ligne : inconnus, ambigus, trop courts. -->
+                <p class="field-note task-jetons-note" id="taskJetonsNote" hidden></p>
                 <!-- LES MR OUVERTES DU DÉPÔT COCHÉ, et celles qui touchent un chemin écrit dans le prompt :
                      une ligne grise, information seulement — rien n'est bloqué, aucun bouton de plus. -->
                 <p class="field-note" id="taskCroisements" hidden></p>
@@ -72,7 +74,7 @@
             </div>
             <!-- L'avertissement suit le choix qu'il qualifie : lu en bas du formulaire, il
                  arrivait après la décision, une fois le prompt déjà écrit. -->
-            <p id="taskLocalWarn" class="converge-note" hidden><svg class="ico ico-sm"><use href="#i-alert"/></svg> <span data-i18n-html="local.warn">L'IA modifie les fichiers <strong>en place</strong>, sans commit. Si le dossier est un <strong>dépôt git</strong>, tu peux relire et annuler toi-même (git diff / git checkout) ; sinon, <strong>aucune annulation</strong> n'est possible.</span></p>
+            <p id="taskLocalWarn" class="converge-note" hidden><svg class="ico ico-sm"><use href="#i-alert"/></svg> <span data-i18n-html="local.warn">L'IA modifie les fichiers <strong>en place</strong>, sans commit — sauf si tu donnes une branche plus bas. Si le dossier est un <strong>dépôt git</strong>, tu peux relire et annuler toi-même (git diff / git checkout) ; sinon, <strong>aucune annulation</strong> n'est possible.</span></p>
             <!-- UN TITRE COURT, FACULTATIF. Une liste de sessions se lit par son prompt — trois
                  lignes repliées dont les premiers mots se ressemblent d'une session à l'autre.
                  Vide, la carte retombe sur le prompt : rien ne se perd. -->
@@ -103,6 +105,31 @@
                 <!-- UNE LISTE VIDE DIT POURQUOI : quel vérificateur couvre quoi, et ce qui lui
                      manque pour couvrir la sélection. Avec la porte pour aller le compléter. -->
                 <p id="taskVerifierMissing" class="field-note" hidden></p>
+                <!-- LA CHAÎNE DE VALIDATION : des vérificateurs dans l'ordre où ils tournent, chacun sur la base
+                     puis sur la branche, deux essais par côté. Tous sont proposés, qu'ils couvrent les dépôts de la
+                     session ou non (les dépôts non couverts sont mis sur la bonne ref dans le clone local). Choisie,
+                     elle remplace « Vérifier après » et coche l'auto-push. -->
+                <div id="taskChaineBox" class="task-chaine-box">
+                    <span class="task-chaine-lbl"><span data-i18n="task.lbl.chaine">Chaîne de validation (optionnel)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="task.tip.chaine" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></span>
+                    <input id="taskChaineFiltre" class="repo-multi-search" type="search" data-i18n-placeholder="task.chaine.search" placeholder="Filtrer les vérificateurs" />
+                    <div id="taskChaineList" class="task-chaine-list"></div>
+                    <!-- Le skill que la session suit pour diagnostiquer une branche qui casse un vérificateur : ceux du
+                         dépôt de tests (les dépôts des vérificateurs cochés). Aucun = analyse directe du dépôt de tests. -->
+                    <label id="taskChaineSkillRow" hidden><span data-i18n="task.chaine.skill.label">Skill de diagnostic (dépôt de tests)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="task.chaine.skill.tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                        <select id="taskChaineSkill"></select>
+                    </label>
+                    <!-- ÉTAPE 3 : tout vert, la session écrit les tests (dans les dépôts de la session ou un dépôt de
+                         tests séparé), puis tous les vérificateurs de la chaîne sont rejoués. Le scénario attendu n'est
+                         lu par l'agent qu'à cette étape, jamais au codage. -->
+                    <label id="taskChaineScenRow" class="inline-check" hidden><input type="checkbox" id="taskChaineScen" /> <span data-i18n="task.chaine.scen.opt">Écrire les tests à la fin de la chaîne</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="task.chaine.scen.opt-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+                    <div id="taskChaineScenBox" class="task-chaine-scen" hidden>
+                        <label for="taskChaineScenAttendu" data-i18n="task.chaine.scen.expected">Scénario attendu</label>
+                        <textarea id="taskChaineScenAttendu" rows="3" maxlength="4000"></textarea>
+                        <p class="muted task-chaine-scen-aide" data-i18n="task.chaine.scen.expected-help">Ce qu’il faut ajouter comme tests : le parcours, les données, le résultat attendu. Lu par l’agent après le codage, pas avant.</p>
+                        <p id="taskChaineScenVerrou" class="muted" data-i18n="task.chaine.scen.expected-locked" hidden>L’étape tests a démarré : le scénario attendu ne se modifie plus.</p>
+                        <p id="taskChaineScenInfo" class="muted task-chaine-scen-info"></p>
+                    </div>
+                </div>
                 <!-- « CONVERGER » N'EST PLUS UN SECOND BOUTON PRIMAIRE au pied de la modale,
                      sans un mot sur ce qu'il ferait de plus. C'est la suite du vérificateur :
                      une case qui dit son seuil et son plafond de passes. -->
@@ -118,6 +145,11 @@
                 <!-- HORS DÉPÔT SEULEMENT : sur dépôt, la MR se crée depuis la carte ou par la convergence. Ici la
                      forge se retrouve par le remote du dossier ; sans remote connu, la branche est poussée et c'est tout. -->
                 <label id="taskCreateMrRow" class="inline-check" hidden><input type="checkbox" name="create_mr" /> <span data-i18n="local.git.create-mr">Créer la merge request (implique le push)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="local.git.create-mr-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+                <!-- LE MESSAGE DE COMMIT, à côté du push qu'il précède : il se décide avec la session, il n'est
+                     pas un réglage qu'on cherche dans « Avancé ». -->
+                <label id="taskCommitRow"><span data-i18n="task.lbl.message-de-commit-optionnel">Message de commit (optionnel)</span> <button type="button" class="hint" tabindex="-1" aria-label="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-tip="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-i18n-tip="task.tip.message-du-commit-cree-par"><svg class="ico"><use href="#i-info"/></svg></button>
+                    <input name="commit_message" placeholder="défaut : 1ère ligne du prompt" data-i18n-placeholder="task.ph.defaut-1ere-ligne-du-prompt" />
+                </label>
             </div>
             <!-- UNE LIGNE, PAS UNE BOÎTE POINTILLÉE DE 80 PIXELS VIDE : joindre un fichier est
                  une possibilité, pas une étape. -->
@@ -149,6 +181,48 @@
                     <input type="time" name="scheduled_at_time" id="taskScheduleTime" step="60" data-i18n-aria="task.lbl.schedule-time" aria-label="Lancer plus tard, le — heure" />
                 </span>
             </label>
+            <!-- RÉPÉTER : la session devient un MODÈLE, et une session neuve en naît à chaque
+                 échéance (Dev IA → Récurrentes). Des jours qu'on coche, une heure, trois raccourcis,
+                 et la phrase + la prochaine échéance en direct — c'est le serveur qui lancera, c'est
+                 lui qui les calcule. Codage et exploration seulement ; masqué à l'édition d'une
+                 session ordinaire. -->
+            <div id="taskRepeatRow" class="task-repeat" hidden>
+                <div class="task-repeat-head">
+                    <span data-i18n="recur.lbl.repeat">Répéter</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="recur.tip.repeat"><svg class="ico"><use href="#i-info"/></svg></button>
+                    <div class="segmented task-repeat-freq" role="radiogroup" data-i18n-aria="recur.lbl.repeat" aria-label="Répéter">
+                        <button type="button" data-repeat="" class="active" data-i18n="recur.freq.none">Jamais</button>
+                        <button type="button" data-repeat="daily" data-i18n="recur.freq.daily">Chaque jour</button>
+                        <button type="button" data-repeat="weekly" data-i18n="recur.freq.weekly">Chaque semaine</button>
+                        <button type="button" data-repeat="monthly" data-i18n="recur.freq.monthly">Chaque mois</button>
+                    </div>
+                </div>
+                <div id="taskRepeatDetail" class="task-repeat-detail" hidden>
+                    <div class="task-repeat-line">
+                        <span id="taskRepeatDays" class="task-repeat-days" role="group" data-i18n-aria="recur.lbl.days" aria-label="Jours">
+                            <button type="button" class="task-repeat-day" data-dow="mon" aria-pressed="false" data-i18n="recur.dow.mon">L</button>
+                            <button type="button" class="task-repeat-day" data-dow="tue" aria-pressed="false" data-i18n="recur.dow.tue">M</button>
+                            <button type="button" class="task-repeat-day" data-dow="wed" aria-pressed="false" data-i18n="recur.dow.wed">M</button>
+                            <button type="button" class="task-repeat-day" data-dow="thu" aria-pressed="false" data-i18n="recur.dow.thu">J</button>
+                            <button type="button" class="task-repeat-day" data-dow="fri" aria-pressed="false" data-i18n="recur.dow.fri">V</button>
+                            <button type="button" class="task-repeat-day" data-dow="sat" aria-pressed="false" data-i18n="recur.dow.sat">S</button>
+                            <button type="button" class="task-repeat-day" data-dow="sun" aria-pressed="false" data-i18n="recur.dow.sun">D</button>
+                        </span>
+                        <label id="taskRepeatDomRow" class="task-repeat-inline" hidden><span data-i18n="recur.lbl.dom">le</span> <input type="number" id="taskRepeatDom" min="1" max="28" value="1" /></label>
+                        <label class="task-repeat-inline"><span data-i18n="recur.lbl.time">à</span> <input type="time" id="taskRepeatTime" step="60" value="07:00" /></label>
+                    </div>
+                    <div class="task-repeat-presets">
+                        <span class="muted" data-i18n="recur.presets">Raccourcis :</span>
+                        <button type="button" class="btn btn-sm" data-repeat-preset="weekdays" data-i18n="recur.preset.weekdays">Jours ouvrés, 7 h</button>
+                        <button type="button" class="btn btn-sm" data-repeat-preset="monday" data-i18n="recur.preset.monday">Le lundi, 9 h</button>
+                        <button type="button" class="btn btn-sm" data-repeat-preset="first" data-i18n="recur.preset.first">Le 1er du mois, 7 h</button>
+                    </div>
+                    <p id="taskRepeatSaid" class="task-repeat-said" aria-live="polite"></p>
+                    <p id="taskRepeatBranch" class="field-note" hidden></p>
+                    <label class="inline-check"><input type="checkbox" name="repeat_skip_unchanged" /> <span data-i18n="recur.lbl.skip-unchanged">Seulement s’il y a eu des commits depuis la dernière fois</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="recur.tip.skip-unchanged"><svg class="ico"><use href="#i-info"/></svg></button></label>
+                    <label class="task-repeat-inline"><span data-i18n="recur.lbl.keep">Garder les</span> <input type="number" name="repeat_keep_last" min="1" max="100" value="10" /> <span data-i18n="recur.lbl.keep-after">dernières sessions</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="recur.tip.keep"><svg class="ico"><use href="#i-info"/></svg></button></label>
+                    <label id="taskRepeatRunNowRow" class="inline-check"><input type="checkbox" name="repeat_run_now" /> <span data-i18n="recur.lbl.run-now">Lancer la première tout de suite</span></label>
+                </div>
+            </div>
             <!-- PARTAGER CETTE SESSION-LÀ. Une session est un processus, pas un produit : le
                  prompt tel qu'on l'a tapé, les trois relances, la capture collée qui montre un
                  autre onglet. Le résultat, lui, part déjà par la forge ou la carte du code. La
@@ -204,9 +278,6 @@
                     </div>
                     <p class="muted" style="margin:4px 0 0" data-i18n="agents.task.skills-hint">Tape « / » dans la demande pour insérer un skill, « @ » pour nommer un sous-agent.</p>
                 </div>
-                <label id="taskCommitRow"><span data-i18n="task.lbl.message-de-commit-optionnel">Message de commit (optionnel)</span> <button type="button" class="hint" tabindex="-1" aria-label="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-tip="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-i18n-tip="task.tip.message-du-commit-cree-par"><svg class="ico"><use href="#i-info"/></svg></button>
-                <input name="commit_message" placeholder="défaut : 1ère ligne du prompt" data-i18n-placeholder="task.ph.defaut-1ere-ligne-du-prompt" />
-            </label>
             </details>
             <div class="modal-actions">
                 <button type="button" id="taskCancel" class="btn" title="Fermer sans enregistrer" data-i18n-title="task.title.fermer-sans-enregistrer" data-i18n="task.btn.annuler">Annuler</button>

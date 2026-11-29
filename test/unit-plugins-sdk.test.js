@@ -209,7 +209,7 @@ describe('SDK — createTestContext', () => {
     assert.deepEqual(ui.tabs.map((x) => x.id), ['hello']);
     assert.deepEqual(ui.settingsTabs.map((x) => x.id), ['hellocfg']);
     assert.deepEqual(ui.actions.map((x) => `${x.target}:${x.id}`), ['mr:hello-say']);
-    assert.deepEqual(ui.notifKinds.map((x) => x.type), ['hello_rang']);
+    assert.deepEqual(ui.notifKinds.map((x) => [x.type, x.default, x.own]), [['hello_rang', true, false], ['hello_prive', false, true]], '`own` : réglé par le plugin, pas dans Réglages → Notifications');
     assert.equal(t.i18n.t('hello-fixture.tab'), 'Hello', 'le dictionnaire du plugin est enregistré');
     const palette = await t.registre.palette('hello');
     assert.equal(palette[0].nav.plugin, 'hello-fixture');
@@ -277,5 +277,16 @@ describe('SDK — jobs, flux de processus, répertoires locaux', () => {
     const t = sdk.createTestContext({ manifest: m(['repos']), localRoots: [{ path: '/tmp/a', label: 'A' }, { path: '/tmp/b' }] });
     assert.deepEqual(t.ctx.repos.localRoots().map((r) => [r.path, r.label]), [['/tmp/a', 'A'], ['/tmp/b', '']]);
     assert.equal(sdk.createTestContext({ manifest: m([]) }).ctx.repos, undefined);
+  });
+  test('secretsEnClair : un réglage chaîne au nom de secret sans `x-secret` est signalé, `x-secret: false` le tait', () => {
+    const { secretsEnClair } = require('../sdk/lib/manifeste');
+    const props = {
+      jenkins_user: { type: 'string' }, api_key: { type: 'string' }, apikey: { type: 'string' }, db_password: { type: 'string' },
+      private_key: { type: 'string' }, client_secret: { type: 'string' }, token: { type: 'string', 'x-secret': true },
+      password_hint: { type: 'string', 'x-secret': false }, token_ttl: { type: 'integer' }, tokenizer: { type: 'string' },
+    };
+    assert.deepEqual(secretsEnClair({ settingsSchema: { type: 'object', properties: props } }), ['api_key', 'apikey', 'db_password', 'private_key', 'client_secret']);
+    assert.deepEqual(secretsEnClair({}), []);
+    assert.deepEqual(secretsEnClair(null), []);
   });
 });

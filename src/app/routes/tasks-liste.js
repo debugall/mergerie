@@ -11,6 +11,9 @@ const { auteurs, avecRangement, programmations, rangement } = require('../lib/pa
 const { piecesExposees } = require('../lib/pieces');
 const { chapeauReponse, coutParSession, dureeParSession, taskById, taskContextRepos, taskTargets } = require('../lib/sessions');
 const reprise = require('../../session/reprise');
+const chaineVerif = require('../../jobs/chaine-verif');
+const workflow = require('../../jobs/workflow');
+const { jobEnCoursPour } = require('../../jobs');
 const identite = require('../../core/identite');
 
 /* LA REPRISE D'UNE SESSION DE COLLÈGUE, sur la liste : d'où vient une reprise (`resumed_from`), qui a
@@ -111,13 +114,21 @@ app.get('/api/tasks', wrap((req, res) => {
       WHERE auto_kind = 'session_question' AND auto_ref = ? AND status = 'open' AND archived_at IS NULL`)
       .get(String(tache.id)),
     ...lignee(tache, taskTargets(tache.id)),
+    // La chaîne de validation, vérificateur par vérificateur : base, branche, essai.
+    ...(() => {
+      const chaine = tache.verify_chain ? chaineVerif.resume(tache.id) : null;
+      // Une session de codage : les étapes de son déroulé et celle où elle en est (comme au cockpit).
+      return { chaine, workflow: tache.kind === 'code' ? workflow.frise(tache, { chaine, job: jobEnCoursPour(tache.id) }) : null };
+    })(),
   })));
 }));
 app.get('/api/tasks/:id', wrap((req, res) => {
   const tache = taskById(Number(req.params.id));
   if (!tache) throw new Error(t('err.session-introuvable'));
   res.json({
-    task: { ...tache, targets: taskTargets(tache.id), context_repos: taskContextRepos(tache.id) },
+    // `tests_demarres` : l'étape tests de la chaîne a démarré — la fenêtre montre son scénario attendu figé.
+    task: { ...tache, targets: taskTargets(tache.id), context_repos: taskContextRepos(tache.id),
+      tests_demarres: !!(((chaineVerif.resume(tache.id) || {}).scenario || {}).demarre) },
     images: piecesExposees('task', tache.id),
   });
 }));

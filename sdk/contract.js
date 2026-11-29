@@ -39,6 +39,7 @@ const PERMISSIONS = {
   env: 'lire les variables d’environnement préfixées par son nom (ctx.env)',
   services: 'exposer et appeler des services nommés entre plugins et cœur (ctx.services)',
   jobs: 'des jobs dans la file du cœur : journal en direct, progression, arrêt, écran des jobs (ctx.jobs)',
+  agent: 'poser une question à l’agent IA réglé dans Mergerie, en lecture seule et hors de tout dépôt (ctx.agent)',
   storage: 'un dossier privé où écrire des fichiers — un profil de navigateur, un cache — qui survit aux mises à jour du plugin (ctx.dataDir)',
 };
 
@@ -86,12 +87,14 @@ const CTX = {
   'ui.registerBriefSection': { permission: 'ui.actions', signature: '(section: { id: string, label: string }) => void', description: 'une section du brief « Aujourd’hui », rendue côté navigateur' },
   'ui.registerLinkKind': { permission: 'ui.actions', signature: '(kind: { kind: string, label: string }) => void', description: 'un genre de lien de todo (ouvert côté navigateur)' },
   'ui.registerPaletteProvider': { permission: 'ui.palette', signature: '(provider: (query: string, limit: number) => PaletteEntry[]) => void', description: 'des entrées de la palette Ctrl+K, calculées sans réseau' },
-  'notify.registerKind': { permission: 'notify', signature: '(kind: { type: string, label: string, default: boolean }) => void', description: 'un genre de notification, avec sa case dans Réglages → Notifications' },
+  'notify.registerKind': { permission: 'notify', signature: '(kind: { type: string, label: string, default: boolean, own?: boolean }) => void', description: 'un genre de notification, avec sa case dans Réglages → Notifications (`own: true` : le plugin la pose dans ses propres réglages)' },
   'notify.push': { permission: 'notify', signature: '(type: string, data: object) => void', description: 'un fait, que le navigateur affiche selon les préférences' },
   'demo.isDemo': { permission: 'demo', signature: '() => boolean', description: 'MERGERIE_DEMO=1 ?' },
   'demo.seed': { permission: 'demo', signature: '(fn: (ctx) => void) => void', description: 'ce que le plugin sème dans une base de démo' },
   dataDir: { permission: 'storage', signature: 'string', description: 'le dossier privé du plugin (<dataDir>/plugin-data/<name>/), créé à l’activation ; ni son code, ni celui d’un autre plugin — supprimé avec ses données à la désinstallation si on le demande' },
   'env.get': { permission: 'env', signature: '(name: string) => string | undefined', description: 'une variable <NAME>_* de l’environnement du serveur' },
+  'agent.ask': { permission: 'agent', signature: '(prompt: string, options?: { data?: { label: string, text: string }[] }) => Promise<{ text: string, simulated: boolean }>', description: 'une question à l’agent IA réglé (claude, copilot…), en lecture seule, dans un dossier vide ; `data` est balisé comme donnée NON FIABLE (des logs, un texte collé) ; `simulated` : pas d’agent sur ce poste, la réponse est factice ; compte dans le budget et la télémétrie ; peut durer des minutes — à lancer hors d’une requête HTTP' },
+  'agent.available': { permission: 'agent', signature: '() => boolean', description: 'un vrai agent est-il réglé et trouvé sur ce poste ?' },
   'services.register': { permission: 'services', signature: '(name: string, fn: (payload) => unknown) => void', description: 'expose un service nommé <plugin>.<nom>' },
   'services.call': { permission: 'services', signature: '(name: string, payload?) => Promise<unknown>', description: 'appelle un service du cœur ou d’un autre plugin' },
   'services.has': { permission: 'services', signature: '(name: string) => boolean', description: 'le service existe-t-il ?' },

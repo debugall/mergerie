@@ -52,6 +52,7 @@
       "plugins.listens": "Écoute",
       "plugins.emits": "Émet",
       "plugins.api": "API",
+      "plugins.clear-secrets": "Réglage(s) {fields} : le nom évoque un secret, mais le plugin ne le marque pas « x-secret ». La valeur est rangée en clair, hors du coffre de Réglages → Sécurité.",
       "plugins.exec-warning": "Ce plugin tiers peut lancer des programmes sur ce poste (permission exec). N’active que ce dont tu as lu le code.",
       "plugins.state.active": "actif",
       "plugins.state.inactive": "inactif",
@@ -78,6 +79,7 @@
       "plugins.perm.demo": "semer le mode démo",
       "plugins.perm.env": "lire ses variables d’environnement",
       "plugins.perm.services": "exposer et appeler des services nommés",
+      "plugins.perm.agent": "poser des questions à l’agent IA (lecture seule, compte dans le budget)",
     },
     en: {
       "plugins.settings.sub": "Plugins",
@@ -123,6 +125,7 @@
       "plugins.listens": "Listens to",
       "plugins.emits": "Emits",
       "plugins.api": "API",
+      "plugins.clear-secrets": "Setting(s) {fields}: the name suggests a secret, but the plugin does not mark it \"x-secret\". The value is stored in clear, outside the Settings → Security vault.",
       "plugins.exec-warning": "This third-party plugin can run programs on this machine (exec permission). Only enable code you have read.",
       "plugins.state.active": "active",
       "plugins.state.inactive": "inactive",
@@ -149,6 +152,7 @@
       "plugins.perm.demo": "seed the demo mode",
       "plugins.perm.env": "read its environment variables",
       "plugins.perm.services": "expose and call named services",
+      "plugins.perm.agent": "ask the AI agent questions (read-only, counts in the budget)",
     },
   };
 }));

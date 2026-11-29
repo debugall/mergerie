@@ -92,6 +92,23 @@ pre.diff .dl.flash { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cmt-thread { position: sticky; left: 0; width: fit-content; max-width: 100vw;
   background: var(--panel); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 12px 4px 64px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 .cmt-thread .cmt-body, .cmt-thread .cmt-head { max-width: 620px; }
+/* Le fil vit dans le <pre> du code et en héritait `white-space: pre` : un brouillon d'un
+   paragraphe ne passait pas à la ligne, le bloc prenait toute la largeur autorisée, et ses
+   boutons « Modifier / Supprimer », alignés à droite, partaient hors du panneau — à aller
+   chercher au scroll horizontal. Le texte garde ses retours à la ligne, mais il plie. */
+.cmt-thread { white-space: normal; }
+/* LE BROUILLON SE RECONNAÎT AU PREMIER REGARD — liseré et en-tête ambre : il n'est PAS parti.
+   Ces règles avaient suivi le style.css monolithique dans le plugin Jenkins lors de son
+   extraction : sans ce plugin, un brouillon ressemblait à un commentaire publié, et avec lui
+   son `width: 100%` d'éditeur, dans un bloc en `fit-content`, se repliait à 177 px. Elles vivent
+   ici, et le sélecteur de l'éditeur est assez précis pour qu'aucune feuille de plugin ne le batte. */
+.cmt-thread.cmt-draft { border-left: 3px solid var(--amber); }
+.cmt-draft-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--amber); margin-bottom: 4px; }
+.cmt-thread .cmt-draft-body { max-width: 620px; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 6px; }
+/* L'éditeur d'un brouillon : la même largeur que l'éditeur d'un nouveau commentaire, pas la
+   taille par défaut d'un textarea (vingt colonnes), qu'il fallait agrandir à chaque fois. */
+.cmt-thread.cmt-draft textarea.cmt-draft-edit { display: block; width: 620px; max-width: calc(100vw - 200px); background: var(--panel); border: 1px solid var(--line);
+  color: var(--text); border-radius: var(--radius); padding: 8px; font: inherit; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; min-height: 80px; resize: vertical; }
 .cmt-thread .cmt { padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .cmt-thread .cmt:last-child { border-bottom: none; }
 .cmt-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; margin-bottom: 2px; }
@@ -136,6 +153,11 @@ pre.code { margin: 0; padding: 12px 14px; font-family: ui-monospace, SFMono-Regu
 .tree-file { padding: 3px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
 .tree-file:hover { background: var(--panel2); }
 .tree-file.active { background: var(--accent); }
+/* Le rapport mène au code : `fichier:ligne` cliquable, et la puce du constat entière. */
+#splitMd .md-ref { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+#splitMd .md-ref:hover { color: var(--accent); }
+#splitMd .md-ref-item { cursor: pointer; border-radius: 4px; }
+#splitMd .md-ref-item:hover { background: var(--panel2); }
 .tree-file .tf-name { overflow: hidden; text-overflow: ellipsis; }
 .tree-file.changed .tf-name { color: var(--amber); }
 .tree-file.active .tf-name, .tree-file.active .dot { color: var(--on-accent); }

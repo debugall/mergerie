@@ -127,9 +127,11 @@ function closeTaskModal() {
   // Les deux drapeaux vont de pair : un « Converger » dont le POST a échoué détournerait
   // sinon le submit suivant (session non lancée, modale de convergence à la place).
   editingTaskId = null; launchAfterCreate = false;
+  oublierJetonsDepots();   // les lignes posées par les jetons de CETTE demande ne concernent pas la suivante
   $('#taskModal').hidden = true;
   $('#taskSubmitOnly').hidden = true;
   $('#taskSubmit').innerHTML = `<svg class="ico"><use href="#i-save"/></svg>${tr('ui.save')}`;
+  retourOngletRecurrence();
 }
 
 // Détecte une clé de ticket (PROJ-1234) dans un nom de branche — même logique que côté serveur.
@@ -206,7 +208,10 @@ $('#taskJiraFetch') && $('#taskJiraFetch').addEventListener('click', async () =>
     const header = tr('task.jira.context-header', { key: d.key });
     const block = `${header}\n\n${(d.context || '').trim()}\n\n---`;
     const f = $('#taskForm');
-    f.prompt.value = block + (f.prompt.value.trim() ? `\n\n${f.prompt.value}` : '\n\n');
+    /* La demande écrite dans le ticket (`&&> …`) remplit la suite — sauf si on avait déjà écrit la
+       sienne : ce qu'on tape passe devant le ticket. */
+    const demande = String(d.demande || '').trim();
+    f.prompt.value = block + (f.prompt.value.trim() ? `\n\n${f.prompt.value}` : `\n\n${demande ? `${demande}\n` : ''}`);
     /* LE MÊME GESTE QUE « FAIRE CODER » DEPUIS UN TICKET. Ce bouton ne remplissait que la
        demande : le libellé de la session et le message de commit restaient vides, alors que le
        ticket vient de donner son titre et sa clé. On ne remplace jamais ce qui est déjà écrit —
@@ -215,12 +220,15 @@ $('#taskJiraFetch') && $('#taskJiraFetch').addEventListener('click', async () =>
     if (f.label && !f.label.value.trim()) f.label.value = resume.slice(0, 120);
     if (f.commit_message && !f.commit_message.value.trim()) f.commit_message.value = resume;
     cleJiraDeLaSession = d.key;
+    poserAttenduJira(d.attendu);   // `&&? …` : le scénario attendu de l'étape tests, à part de la demande
     await proposerPiecesJira(d);   // ses captures, à cocher, comme depuis « Faire coder l'IA »
     $('#taskJiraStatus').textContent = tr('task.jira.added', { key: d.key });
+    synchroniserJetonsDepots();   // les dépôts que le ticket nomme (`&&dépôt:branche`) rejoignent les lignes
     f.prompt.focus();
   } catch (e) { $('#taskJiraStatus').textContent = ''; toast(explainError(e.message), true); }
 });
-$('#btnNewTask').addEventListener('click', () => openTaskModal(taskKind).catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true)));
+$('#btnNewTask').addEventListener('click', () => (taskKind === 'recur' ? nouvelleRecurrence('code') : openTaskModal(taskKind))
+  .catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true)));
 /* Le champ « reprendre une session » : la mise en garde s'affiche dès qu'on saisit quelque
    chose. Elle vit sinon dans une info-bulle, qui ne s'ouvre pas toute seule — or c'est
    précisément au moment de coller un identifiant qu'il faut savoir qu'une session est liée à
@@ -239,15 +247,13 @@ $('#taskSubmitOnly').addEventListener('click', () => {
 });
 fermerAuFond('#taskModal', closeTaskModal);
 
-/* La proposition de branche suit le libellé et le prompt tant qu'on n'a pas touché au champ.
-   Débouncée : recalculer à chaque touche pendant qu'on écrit un prompt de cinq lignes ferait
-   défiler un nom de branche sous les yeux. */
+/* La proposition de branche suit le libellé tant qu'on n'a pas touché au champ — le libellé
+   seul : la demande ne nomme pas la branche (voir `proposerBranche`). Débouncée. */
 (() => {
   const f = $('#taskForm');
   if (!f) return;
   const maj = debounce(() => proposerBranche(), 250);
   if (f.label) f.label.addEventListener('input', maj);
-  if (f.prompt) f.prompt.addEventListener('input', maj);
   /* CTRL/⌘ + ENTRÉE SOUMET DEPUIS LE PROMPT. Entrée y insère une ligne — c'est ce qu'on veut
      dans une zone de texte —, mais il faut alors viser le bouton à la souris pour partir. */
   if (f.prompt) {
@@ -282,6 +288,10 @@ $('#taskForm').addEventListener('submit', async (e) => {
        silencieusement retiré de la session. À la création c'est déjà fâcheux ; à l'édition
        ce serait une perte de données. On refuse plutôt que d'enregistrer une liste amputée. */
     if (dirs.length !== picks.length) { toast(tr('local.dirs-unresolved'), true); return; }
+    /* Une case git cochée sans branche serait ignorée par le serveur : la session partirait sans
+       commit ni push, alors qu'on les a demandés. */
+    const g = corpsGitLocal(f);
+    if (!g.branch && (g.auto_push || g.create_mr || g.converge_after)) { signalerChamp(f.branch, tr('local.git.branch-required')); return; }
     // Les captures cochées du ticket s'ajoutent aux pièces déjà choisies, comme en codage.
     let fichiers = taskNewImages;
     if (cleJiraDeLaSession) {
@@ -354,6 +364,10 @@ $('#taskForm').addEventListener('submit', async (e) => {
     } catch (err) { toast(explainError(err.message), true); }
     return;
   }
+  /* Les jetons `&&dépôt` ont fait leur travail dans les lignes : l'agent ne les lit pas. Une
+     demande qui n'en contient que des jetons n'a rien à lui dire — on le signale sous le champ. */
+  const promptEnvoye = retirerJetonsDepots(f.prompt.value);
+  if (!promptEnvoye) { signalerChamp(f.prompt, tr('task.jeton.prompt-vide')); return; }
   const targets = readTargetRows();
   if (!targets.length) { toast(tr('toast.selectionne-au-moins-un-projet'), true); return; }
   /* LA BRANCHE DE TRAVAIL EST OBLIGATOIRE EN CODAGE, et on le dit SOUS le champ concerné.
@@ -375,7 +389,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
   const body = {
     kind: taskKind,
     label: f.label ? f.label.value : '',
-    prompt: f.prompt.value,
+    prompt: promptEnvoye,
     commit_message: f.commit_message ? f.commit_message.value : '',
     auto_push: f.auto_push ? f.auto_push.checked : false,
     force_push: forcePushCreation,
@@ -385,9 +399,15 @@ $('#taskForm').addEventListener('submit', async (e) => {
     review_after: f.review_after ? f.review_after.checked : false,
     // « Planifier d'abord » : lu à la création ET à l'édition — la même route PUT accepte le champ.
     plan_first: f.plan_first ? f.plan_first.checked : false,
+    // « …puis converger » : retenu sur la session — son premier « Lancer » converge (la carte, le cockpit).
+    ...(taskKind === 'code' && f.converge_after && !$('#taskConvergeRow').hidden ? { converge_after: f.converge_after.checked } : {}),
     // Le binaire de cette session : vide = le défaut. Création et édition, la route PUT l'accepte.
     cli_id: f.cli_id ? f.cli_id.value : '',
     verifier_id: f.verifier_id ? Number(f.verifier_id.value) || null : null,
+    // La chaîne de validation, dans l'ordre : création et édition (la route PUT l'accepte).
+    verify_chain: chaineVerifValeur(),
+    verify_chain_skill: chaineSkillValeur(),
+    verify_chain_scenario: chaineScenarioValeur(),
     // Session existante à reprendre. Vide = nouvelle session, le cas courant. Le champ
     // n'est lu qu'à la CRÉATION : la modale d'édition ne réaffecte pas une session déjà
     // en cours, qui a son propre handle par projet.
@@ -408,6 +428,9 @@ $('#taskForm').addEventListener('submit', async (e) => {
     // Projets liés en lecture seule : codage seulement — une exploration n'en a pas l'usage.
     context_repos: taskKind === 'code' ? readCtxRepoRows() : undefined,
   };
+  /* RÉPÉTER : un modèle, pas une session — son propre envoi. Les captures et la session d'agent
+     ne le suivent pas, elles n'appartiendraient qu'à la première échéance. */
+  if (repetitionActive()) { await soumettreRecurrence(f, body); return; }
   // B10 : les captures du ticket cochées viennent s'ajouter aux pièces déjà choisies.
   if (cleJiraDeLaSession) {
     const pieces = await piecesJiraCochees();
@@ -429,7 +452,6 @@ $('#taskForm').addEventListener('submit', async (e) => {
   const veutConverger = !editingTaskId && taskKind === 'code' && !!(f.converge_after && f.converge_after.checked);
   // Une convergence ne se programme pas : on le dit sous la date plutôt que d'en ignorer une des deux.
   if (veutConverger && programmeA) { signalerChamp(f.scheduled_at_date, tr('err.programmation.converge')); return; }
-  let convergeId = null;
   try {
     await busy(btn, async () => {
       if (editingTaskId) {
@@ -442,11 +464,10 @@ $('#taskForm').addEventListener('submit', async (e) => {
       if (programmeA) {
         await api(`/tasks/${created.id}/schedule`, { method: 'PUT', body: { at: programmeA } });
         toast(tr('toast.session-programmee', { when: fmtDateTime(programmeA) }));
-      } else if (veutConverger) {
-        convergeId = created.id; // on ne lance PAS le run : la convergence pilote tout
       } else if (launchAfterCreate) {
+        // Retenue sur la session, la case fait converger ce premier lancement (le serveur en décide).
         await api(`/tasks/${created.id}/run`, { method: 'POST' });
-        toast(tr('toast.session-lancee')); refreshStatus();
+        toast(tr(veutConverger ? 'toast.converge-lancee' : 'toast.session-lancee')); refreshStatus();
       } else {
         toast(taskKind === 'code'
           ? tr('toast.code-session-created')
@@ -456,11 +477,6 @@ $('#taskForm').addEventListener('submit', async (e) => {
     resetTaskFiles();
     closeTaskModal();
     loadTasks();
-    if (convergeId) {
-      const d = await defautsConvergence();
-      await api(`/tasks/${convergeId}/converge`, { method: 'POST', body: { threshold: d.seuil, maxPasses: d.passes } });
-      toast(tr('toast.converge-lancee')); refreshStatus();
-    }
   } catch (err) { toast(explainError(err.message), true); }
 });
 

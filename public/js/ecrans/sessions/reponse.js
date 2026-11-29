@@ -1,6 +1,6 @@
 'use strict';
 /* Ce qu'une session a répondu et ce qu'elle a coûté, une todo t'attend, la MR devenue, répondre aux questions. */
-// @expose fmtMilliers
+// @expose fmtMilliers, questionsForm
 /* ---------- Ce qu'une session a répondu, et ce qu'elle a coûté ----------
    Les deux premières lignes de la réponse sur la carte : on retrouve celle qu'on cherche sans
    ouvrir « Voir la réponse » l'une après l'autre. Repliées par défaut sur une ligne — la carte
@@ -66,7 +66,8 @@ function dureeCourte(ms) {
 }
 
 
-function targetLine(t, tg) {
+/* `frise` : la frise de ce projet (session à plusieurs projets), rangée dans sa ligne, sur toute la largeur. */
+function targetLine(t, tg, frise = '') {
   const st = TASK_STATUS[tg.status] || { label: tg.status, cls: '' };
   /* `has_diff` vient du serveur : le patch est un fichier de CE poste, mais le commit, lui,
      voyage — et la route refait le diff depuis le clone quand le fichier manque. Se fier au
@@ -155,6 +156,7 @@ function targetLine(t, tg) {
     ${canMr ? `<button class="btn btn-sm btn-primary" data-tgmr="${tg.id}" data-task="${t.id}" data-project="${esc(tg.project || '')}" data-title="${esc(defaultMrTitle)}" data-branch="${esc(tg.branch || '')}" data-target="${esc(tg.base_branch || '')}" data-forge="${esc(tg.forge || '')}" title="${esc(tr('task.title.open-mr'))}"><svg class="ico ico-sm"><use href="#i-branch"/></svg>${tr('task.btn.create-mr')}</button>` : ''}
     ${mrIid && !tg.mr_merged ? `<button class="btn btn-sm btn-danger" data-tgmerge="${tg.id}" data-task="${t.id}" data-iid="${mrIid}" data-target="${esc(tg.mr_target || tg.base_branch || '')}" data-forge="${esc(tg.forge || '')}" data-project="${esc(tg.project || '')}" title="${esc(tr('task.title.merge-mr'))}"><svg class="ico ico-sm"><use href="#i-merge"/></svg>${tr('task.btn.merge')}</button>` : ''}
     ${tg.last_error ? `<span class="t-err" title="${esc(tg.last_error)}">${svgIco('alert')} ${tr('task.failed')}</span>` : ''}
+    ${frise}
   </div>${lignesReprises(t, tg)}${followTarget ? `
   <div class="mr-create followup followup-target" data-followform="tg${tg.id}" hidden>
     <textarea class="followup-text" placeholder="${esc(tr('task.followup.ph-target', { project: tg.project }))}"></textarea>
@@ -292,6 +294,7 @@ function exploreCard(t) {
   ], [
     `<button class="btn btn-icon btn-sm" data-tedit="${t.id}" title="${tr('task.title.edit')}"><svg class="ico"><use href="#i-edit"/></svg></button>`,
     `<button class="btn btn-icon btn-sm" data-tcopy="${t.id}" title="${esc(tr('task.title.duplicate'))}"><svg class="ico"><use href="#i-copy"/></svg></button>`,
+    `<button class="btn btn-icon btn-sm" data-trecur="${t.id}" title="${esc(tr('recur.title.make'))}"><svg class="ico"><use href="#i-repeat"/></svg></button>`,
     shareBtn('task', t),
     hideBtn('task', t),
     // La session d'un collègue ne se supprime pas : on la range, et le bouton disparaît.

@@ -3,7 +3,7 @@
  *
  * Les opérations multi-dépôts sont couvertes par l'API (e2e-git) ; ce fichier passe par
  * l'ÉCRAN, du choix du dépôt jusqu'à la ref réellement créée ou supprimée sur la forge :
- *   - les neuf sous-onglets, et celui qu'on retrouve au rechargement ;
+ *   - les dix sous-onglets, et celui qu'on retrouve au rechargement ;
  *   - le formulaire qui change de forme selon l'action ;
  *   - créer une branche, un tag par projet avec son message, supprimer des branches cochées
  *     dans une liste filtrée (le filtre MASQUE, il ne décoche rien) — aperçu, confirmation,
@@ -159,10 +159,10 @@ describe('Menu Git : sous-onglets, Actions et Historique', { skip: dispo ? false
 
   /* ---------------------------------------------------------------- tests ---- */
 
-  test('les neuf sous-onglets ouvrent chacun leur écran, et le dernier revient au rechargement', async () => {
+  test('les dix sous-onglets ouvrent chacun leur écran, et le dernier revient au rechargement', async () => {
     await allerGit('actions');
     const subs = await page.locator('#tab-git .subnav [data-gsub]').evaluateAll((els) => els.map((e) => e.dataset.gsub));
-    assert.deepEqual(subs, ['actions', 'merge', 'navigate', 'commands', 'explore', 'compare', 'findref', 'tags', 'history']);
+    assert.deepEqual(subs, ['actions', 'merge', 'navigate', 'commands', 'explore', 'compare', 'findref', 'tags', 'verif', 'history']);
     for (const s of subs) {
       await page.locator(`#tab-git .subnav [data-gsub="${s}"]`).click();
       await page.waitForSelector(`#gsub-${s}.active`);
@@ -198,6 +198,13 @@ describe('Menu Git : sous-onglets, Actions et Historique', { skip: dispo ? false
     const libelles = await ligne(0).locator('.git-ref-item code').allTextContents();
     assert.ok(!libelles.includes('main'), libelles.join(', '));
     assert.match(await ligne(0).locator('.git-ref-hidden').innerText(), /masquée/);
+    // Un nom long PLIE, sans points de suspension : la colonne est étroite, et le nom est l'information.
+    const mesure = await ligne(0).locator('.git-ref-item code').first().evaluate((el, nom) => {
+      el.textContent = nom;
+      const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+      return { h: r.height, fs: parseFloat(cs.fontSize), deborde: el.scrollWidth > el.clientWidth + 1, ws: cs.whiteSpace };
+    }, 'feature/' + 'segment-au-nom-long-'.repeat(8) + 'fin');
+    assert.ok(mesure.h > mesure.fs * 2 && !mesure.deborde && mesure.ws !== 'nowrap', JSON.stringify(mesure));
 
     await action('delete_tag');
     assert.match(await page.locator('#gitTargetsLabel').innerText(), /tag/i);

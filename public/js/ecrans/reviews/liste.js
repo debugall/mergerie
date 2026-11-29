@@ -69,8 +69,8 @@ function loadSegment(seg = currentSeg) {
 $$('.segmented [data-seg]').forEach((b) => b.addEventListener('click', () => loadSegment(b.dataset.seg)));
 
 /* ---------- Recherche (filtre client sur titre / auteur / projet / ticket / numéro) ----------
-   « 260 » ou « !260 » retrouve la merge request : c'est sous ce numéro que la page Équipe, les
-   croisements et les empilements la nomment. */
+   « 260 » ou « !260 » retrouve la merge request : c'est sous ce numéro que les croisements et
+   les empilements la nomment. */
 function matchMr(m, q) {
   return [m.title, m.author, m.project, m.ticket_key, m.source_branch, m.iid != null ? `!${m.iid}` : '']
     .some((v) => String(v || '').toLowerCase().includes(q));
@@ -237,6 +237,11 @@ const ordonnerFile = (rows) => rows.slice().sort((a, b) => (mrsEnTete.has(b.id) 
       moiSurLesForges = d;
     }
   } catch { /* pas d'identité : pas de filtre, et rien à signaler */ }
+  /* LE RENDU ATTEND LA FIN DU CHARGEMENT. Ce fichier part AVANT `rapports.js`, qui déclare
+     `reportRows` ; le navigateur exécute les réponses réseau entre deux scripts, et sur une
+     machine chargée `/me` revenait avant que `rapports.js` soit évalué : le rendu du stade
+     « Reviewées » lisait un nom qui n'existait pas encore (« reportRows is not defined »). */
+  if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
   renderFiltreAuteur();
 })();
 
@@ -298,9 +303,9 @@ function renderToReview() {
        changement d'un autre champ. */
     m.verification && [m.verification.id, m.verification.verdict, m.verification.stale,
       m.verification.failed_count, m.verification.detail_source].join(','),
-    m.verifiable, mrSelection.has(m.id),
+    m.verifiable, mrSelection.has(m.id), m.jira_merge_notified_at,
     // Les badges de croisement et de tests touchés font partie de ce que la carte affiche.
-    sigCroise(m), sigTests(m), sigDeps(m), sigStack(m),
+    sigCroise(m), sigTests(m), sigDeps(m), sigStack(m), sigRetouches(m),
     m.origin_task && [m.origin_task.id, m.origin_task.status].join(',')].join('\u0001')).join('\u0002');
   if (!renderIfChanged(el, sig, rows.map(mrCard).join(''))) { majBoutonReview(); return; }
   stagger('#toReviewList .card');
@@ -448,7 +453,7 @@ function mrCard(m) {
         ${badgeDeps(m)}
         ${(m.risk || []).map((r) => `<span class="tag risk" title="${esc(tr('mr.risk-title', { pattern: r.path_match }))}">${svgIco('alert')} ${esc(r.label)}</span>`).join('')}
         <span class="tag ${mrStatus(m.status).cls}">${mrStatus(m.status).label}</span>
-        ${badgeDraft(m)}
+        ${badgeDraft(m)}${badgeTestsNonRelus(m)}
         ${badgeGens(m)}
         ${badgeUpvotes(m)}
         ${fenteBrouillons(m)}
@@ -456,6 +461,7 @@ function mrCard(m) {
         ${badgeCartes(m)}
         ${badgeTicket(m)}
         ${badgeStack(m)}
+        ${badgeRetouches(m)}
         ${badgeCroise(m)}
         ${badgeConflit(m)}
         ${(m.lots || []).slice(0, 2).map((l) => `<span class="tag" title="${esc(tr('mr.lot.title', { name: l.name }))}">${svgIco('inbox')} ${esc(l.name)}</span>`).join('')}
@@ -518,6 +524,11 @@ function mrCard(m) {
         ${jiraConfigured && (m.ticket_key || jiraCleDe(m))
     ? `<button role="menuitem" data-jira-watch="${esc(m.ticket_key || jiraCleDe(m))}">${tr('mr.btn.watch-ticket', { key: m.ticket_key || jiraCleDe(m) })}</button>`
     : ''}
+        ${/* PUBLIER LE LIEN SUR LE TICKET : un commentaire par ticket, que chaque MR du ticket complète.
+              Masqué une fois publié — la fusion le tient à jour d'elle-même. */''}
+        ${jiraConfigured && jiraCleDe(m) && !m.jira_merge_notified_at
+    ? `<button role="menuitem" data-jira-link="${m.id}" data-key="${esc(jiraCleDe(m))}">${tr('mr.btn.jira-link', { key: jiraCleDe(m) })}</button>`
+    : ''}
         <button role="menuitem" data-done="${m.id}" data-iid="${esc(m.iid)}">${tr('mr.btn.dismiss')}</button>
         ${m.closed_seen ? '' : `<button role="menuitem" class="danger" data-merge="${m.id}">${tr('task.btn.merge')}</button>`}
       </div>
@@ -562,6 +573,20 @@ document.addEventListener('click', async (e) => {
   } catch (err) { toast(explainError(err.message), true); return; }
   navTab('jira');
   showJiraSub('watch');
+});
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-jira-link]');
+  if (!b) return;
+  closeSplitMenus();
+  try {
+    const r = await api(`/mrs/${b.dataset.jiraLink}/jira-link`, { method: 'POST' });
+    toast(tr('toast.jira-link-published', { key: (r && r.key) || b.dataset.key }));
+  } catch (err) { toast(explainError(err.message), true); return; }
+  /* Le menu est sur une carte de la file ou dans l'en-tête du rapport : les deux se redessinent sans
+     l'entrée (le bouton, lui, a pu partir avec un rendu de fond — on ne le relit pas). */
+  loadToReview();
+  if (selectedMr === Number(b.dataset.jiraLink)) openReport(selectedMr, { keep: true });
 });
 
 document.addEventListener('click', (e) => {

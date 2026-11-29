@@ -23,6 +23,7 @@ const croisements = require('../../review/croisements');
 const testsTouches = require('../../review/tests-touches');
 const dependances = require('../../review/dependances');
 const empilees = require('../../review/empilees');
+const retouches = require('../../review/retouches');
 const git = require('../../git/git');
 const demoDiff = require('../../demo/diff');
 const agentsession = require('../../agent/session');
@@ -142,6 +143,7 @@ app.get('/api/mrs', wrap((req, res) => {
   const deps = dependances.pourCartes(cfg);
   // LES MR EMPILÉES : « contient !214 » — l'inclusion des listes de commits, une requête, zéro réseau.
   const empiles = empilees.pourCartes(cfg);
+  const retouchees = retouches.pourCartes(cfg);
   const riskOf = (changed) => {
     if (!changed || !pathRules.length) return [];
     const paths = String(changed).split('\n').filter(Boolean);
@@ -171,6 +173,7 @@ app.get('/api/mrs', wrap((req, res) => {
     // …et les dépôts couverts PAR UN GROUPE (`verifier_group`), résolus par leurs membres.
     ...db.prepare('SELECT DISTINCT m.repo_id FROM verifier_group vg JOIN repo_group_member m ON m.group_id = vg.group_id').all().map((r) => r.repo_id),
   ]);
+  const testsPousses = require('../../jobs/chaine-verif').commitsDeTestsParMr();
   res.json(rows.map((r) => {
     /* LA CLÉ NE COMPTE QUE SI ELLE N'A PAS DÉJÀ ÉCHOUÉ. `ticket_jira_key` est posé au discover
        aussi bien sur succès QUE sur échec (404, accès refusé…) — c'est `ticket_jira_error` qui
@@ -185,6 +188,8 @@ app.get('/api/mrs', wrap((req, res) => {
       ...r,
       verification: verifs.has(r.id) ? resumeVerification(detailVerification(verifs.get(r.id))) : null,
       verifiable: couverts.has(r.repo_id),
+      // Un commit de tests poussé par l'étape tests de la chaîne, qu'aucune review ne couvre encore.
+      tests_non_relus: (() => { const sha = testsPousses.get(`${r.repo_id}:${r.iid}`); return sha && sha !== r.reviewed_sha ? sha : null; })(),
       has_review: hasReview.has(r.id),
       note: noteByMr[r.id] || null,
       note_detail: derniereVersion[r.id] || null,
@@ -242,6 +247,9 @@ app.get('/api/mrs', wrap((req, res) => {
       tests: testes[r.id] || null,
       deps: deps[r.id] || null,
       stack: empiles[r.id] || null,
+      /* RETOUCHES : ce qui a réécrit le code de cette MR après son merge (`touched_by`), ou ce qu'elle
+         a réécrit (`touches`) — un fait de git, jamais un verdict ; `null` sans lien. */
+      fix: retouchees[r.id] || null,
       origin_task: origineParBranche.get(`${r.repo_id}\u0001${r.source_branch}`) || null,
     };
   }));
@@ -303,6 +311,7 @@ app.get('/api/mrs/:id', wrap((req, res) => {
   const testes = testsTouches.pourCartes(getConfig(), { mrIds: [mr.id] })[mr.id] || null;
   const deps = dependances.pourCartes(getConfig(), { mrIds: [mr.id] })[mr.id] || null;
   const stack = empilees.pourCartes(getConfig(), { mrIds: [mr.id] })[mr.id] || null;
+  const fix = retouches.pourCartes(getConfig(), { mrIds: [mr.id] })[mr.id] || null;
   res.json({
     mr,
     /* B3 — LES TODOS OUVERTES DE CETTE MERGE REQUEST. Le rapport proposait d'en AJOUTER une
@@ -392,6 +401,7 @@ app.get('/api/mrs/:id', wrap((req, res) => {
     tests: testes,
     deps,
     stack,
+    fix,
     // La phrase de fait que la review reçoit (« contient !214 : 12 commits et 9 fichiers déjà soumis là-bas »), telle quelle.
     stack_facts: empilees.phrasesDeFait(getConfig(), mr.id),
   });

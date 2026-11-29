@@ -430,6 +430,8 @@ for (const m of REVIEWED) {
   db.prepare(`INSERT INTO convergence_run (mr_id, status, threshold, max_passes, passes_done, start_note, best_note, best_version, message, started_at, finished_at)
     VALUES (?, 'converged', 8, 3, 2, 5.8, 8.4, 3, ?, ?, ?)`)
     .run(mr.id, 'convergé : 8.4/10 en 2 passe(s) (seuil 8)', iso(1.5), iso(1));
+  // La note de chaque review, dans l'ordre : la frise du cockpit les montre passe par passe.
+  db.prepare("UPDATE convergence_run SET notes_json = '[5.8,7.1,8.4]' WHERE mr_id = ?").run(mr.id);
 
   // Vitrine « Converger DEPUIS une session » : la session de dev qui a produit CETTE MR
   // (du prompt → code → push → MR → convergée). Dans Dev IA, la carte pointe la MR convergée.
@@ -800,6 +802,112 @@ const t4 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, s
 db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, mr_iid, mr_url, mr_merged, updated_at) VALUES (?,?,?,?,?,?,?,1,?)')
   .run(t4.lastInsertRowid, repoIds['groupe/api-core'], 'ai/orders-schema', 'main', 'pushed', 244,
     'https://gitlab.demo/groupe/api-core/-/merge_requests/244', at(9));
+
+// ---------- sessions récurrentes (Dev IA → Récurrentes) ----------
+/* DEUX MODÈLES, deux états qu'on veut voir : un codage hebdomadaire dont la dernière session a
+   ouvert sa merge request (badge ↻ sur la carte de cette session), et une exploration mensuelle
+   « seulement si ça a bougé » dont la dernière échéance a été SAUTÉE faute de commit. Le mode démo
+   ne lance rien tout seul (`jobs/recurrences.js`) : les modèles se montrent, ils ne tournent pas. */
+{
+  const { ulid } = require('../src/core/ulid');
+  const jourDe = (iso) => iso.slice(0, 10);
+  const insRec = db.prepare(`INSERT INTO recurrence (uid, label, kind, spec, payload_json, skip_unchanged, keep_last, paused,
+      last_fired_at, last_run_at, last_task_uid, last_skip, last_skip_at, last_shas_json, created_at, updated_at)
+    VALUES (?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?)`);
+  const recCode = ulid();
+  const quandCode = at(3);
+  const tR1 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, auto_push, label, triggered_by, recurrence_uid, created_at, updated_at) VALUES (?,?,?,?,?,?,1,?,?,?,?,?)')
+    .run(repoIds['groupe/api-core'], 'Mets à jour les dépendances mineures et correctives, lance les tests, et résume les changements notables dans la description de la MR.',
+      `ai/deps-${jourDe(quandCode)}`, 'main', 'pushed', 'code', `Dépendances à jour — ${jourDe(quandCode)}`, 'recurrence', recCode, quandCode, quandCode);
+  db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, mr_iid, mr_url, mr_merged, updated_at) VALUES (?,?,?,?,?,?,?,0,?)')
+    .run(tR1.lastInsertRowid, repoIds['groupe/api-core'], `ai/deps-${jourDe(quandCode)}`, 'main', 'pushed', 261,
+      'https://gitlab.demo/groupe/api-core/-/merge_requests/261', quandCode);
+  insRec.run(recCode, 'Dépendances à jour', 'code', 'weekly mon 07:00', JSON.stringify({
+    kind: 'code', prompt: 'Mets à jour les dépendances mineures et correctives, lance les tests, et résume les changements notables dans la description de la MR.',
+    commitMessage: 'chore: dépendances à jour', autoPush: 1, askQuestions: 0, verifierId: null, notifyJira: 0, reviewAfter: 1,
+    targets: [{ repo_id: repoIds['groupe/api-core'], branch: 'ai/deps-{date}', base_branch: 'main' }], contextRepos: [], shared: 0, planFirst: 0,
+  }), 0, 8, at(0), quandCode, db.prepare('SELECT uid FROM task WHERE id = ?').get(tR1.lastInsertRowid).uid, null, null, null, at(40), at(3));
+
+  const recExplo = ulid();
+  const quandExplo = at(20);
+  const tR2 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, triggered_by, recurrence_uid, created_at, updated_at, md_path) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(repoIds['groupe/batch-jobs'], 'Fais l’inventaire des TODO et FIXME du code, classés par ancienneté et par risque.', '', '', 'done', 'explore',
+      `Audit des TODO — ${jourDe(quandExplo)}`, 'recurrence', recExplo, quandExplo, quandExplo, path.join(TASKS_DIR, 'demo-recurrence-todo.md'));
+  db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, updated_at) VALUES (?,?,?,?,?,?)')
+    .run(tR2.lastInsertRowid, repoIds['groupe/batch-jobs'], '', '', 'done', quandExplo);
+  ensureDir(TASKS_DIR);
+  fs.writeFileSync(path.join(TASKS_DIR, 'demo-recurrence-todo.md'), '# TODO et FIXME — inventaire\n\nDouze marqueurs, dont trois de plus d’un an dans la reprise des lots échoués…\n', 'utf8');
+  insRec.run(recExplo, 'Audit des TODO', 'explore', 'monthly 1 07:00', JSON.stringify({
+    kind: 'explore', prompt: 'Fais l’inventaire des TODO et FIXME du code, classés par ancienneté et par risque.',
+    commitMessage: null, autoPush: 0, askQuestions: 0, verifierId: null, notifyJira: 0, reviewAfter: 0,
+    targets: [{ repo_id: repoIds['groupe/batch-jobs'], branch: '', base_branch: null }], contextRepos: [], shared: 0, planFirst: 0,
+  }), 1, 12, at(0), quandExplo, db.prepare('SELECT uid FROM task WHERE id = ?').get(tR2.lastInsertRowid).uid,
+  'unchanged', at(1), JSON.stringify({ [repoIds['groupe/batch-jobs']]: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2' }), at(60), at(1));
+}
+
+// ---------- Jira → Plans : un lot de tickets ordonnancé ----------
+/* UN PLAN PRÊT, de quoi tout voir sans IA : l'ordre (un ticket à créer glissé en deuxième place), deux
+   compléments dont un déjà publié, un ticket à créer, une synthèse — et le prompt qui l'a produit,
+   tel qu'il a été préparé. Les tickets sont ceux du Jira fictif ; PROJ-1375, déjà terminé, reste hors de l'ordre. */
+{
+  const planDemo = require('../src/session/plan');
+  const jiraplanDemo = require('../src/integrations/jiraplan');
+  const demoJiraSeed = require('../src/demo/jira');
+  const cles = ['PROJ-1421', 'PROJ-1408', 'PROJ-1402', 'PROJ-1375'];
+  const p = planDemo.creer({
+    label: 'Paiement et panier', epic_key: 'PROJ-1100', ticket_keys: cles,
+    repo_ids: [repoIds['groupe/api-core'], repoIds['groupe/webapp-front']], repo_branches: { [repoIds['groupe/api-core']]: 'main' },
+    complement: 'Le paiement en 3× doit sortir avant la fin du sprint ; l’équipe front est réduite de moitié cette semaine.',
+    include_comments: false, ask_questions: true,
+  }, { verifierOrigine: false });
+  const tickets = cles.map((k) => demoJiraSeed.issue(k));
+  const nonce = jiraplanDemo.nonceRun();
+  planDemo.poser(p.id, {
+    prompt: jiraplanDemo.composerPrompt({ tickets, manquants: [], pages: [], complement: p.complement, nonce }),
+    // Préparé APRÈS la dernière saisie des entrées : sinon l'écran l'annoncerait périmé.
+    prompt_at: new Date(Date.now() + 1000).toISOString(), nonce, tickets_json: JSON.stringify(tickets.map(jiraplanDemo.photoTicket)), pages_json: '[]', missing_json: '[]',
+  });
+  const resultat = {
+    ordre: [
+      { key: 'PROJ-1421', raison: 'le paiement fractionné relit le panier restauré : sans ce correctif, il calcule sur un panier vide', nouveau: false },
+      { key: 'NOUVEAU-1', raison: 'le contrat de l’API de paiement fractionné doit exister avant que front et back s’y branchent', nouveau: true },
+      { key: 'PROJ-1408', raison: 'dépend du panier corrigé et du contrat d’API', nouveau: false },
+      { key: 'PROJ-1402', raison: 'indépendant : peut avancer en parallèle, côté journal structuré', nouveau: false },
+    ],
+    complements: {
+      'PROJ-1421': '**À préciser** :\n- la durée de vie attendue du panier d’un visiteur non connecté (le code la fixe à 30 min dans `cart/session.ts`) ;\n- le comportement quand un article du panier n’est plus en stock à la reconnexion.',
+      'PROJ-1408': '**À préciser** :\n- qui paie les frais du paiement fractionné quand l’offre est « sans frais » (marge ou partenaire) ;\n- le montant minimum et maximum éligibles ;\n- le remboursement partiel d’une commande payée en 3×.',
+    },
+    nouveaux: [{ ref: 'NOUVEAU-1', titre: 'Définir le contrat de l’API de paiement fractionné', markdown: 'Décrire les routes, les états d’un paiement en plusieurs fois et les erreurs, avant que `api-core` et `webapp-front` ne s’y branchent.\n\n**Critères d’acceptation** : un schéma OpenAPI relu par le front et le back.' }],
+    fonctionnel: [
+      '### Objectif et périmètre',
+      'Fiabiliser le tunnel de commande : le panier survit à la reconnexion, et le client peut payer en 3× sans frais. **Hors périmètre** : le paiement en 4×, les cartes cadeaux.',
+      '', '### Acteurs', '- le client, connecté ou non ;', '- le partenaire de paiement fractionné ;', '- le service client, qui rembourse.',
+      '', '### Parcours',
+      '1. Le client remplit son panier sans être connecté, puis se connecte : il retrouve ses articles, fusionnés avec ceux de son compte (PROJ-1421).',
+      '2. À la caisse, l’option « 3× sans frais » s’affiche quand le montant est éligible (PROJ-1408).',
+      '3. Il valide : la première échéance est prélevée, les deux suivantes à 30 et 60 jours.',
+      '', '### Règles de gestion',
+      '- **RG-1** : un panier anonyme vit 30 min sans activité (PROJ-1421 — valeur lue dans `cart/session.ts`).',
+      '- **RG-2** : à la reconnexion, un article présent des deux côtés garde la plus grande quantité (PROJ-1421).',
+      '- **RG-3** : le 3× n’est proposé qu’entre un montant minimum et un maximum (PROJ-1408 — bornes à fixer).',
+      '- **RG-4** : chaque étape du paiement écrit un événement au journal structuré (PROJ-1402).',
+      '', '### États et transitions', 'Paiement fractionné : `créé → 1re échéance payée → soldé`, ou `→ en défaut` sur un rejet d’échéance.',
+      '', '### Cas limites et erreurs', '- un article du panier n’est plus en stock à la reconnexion ;', '- le partenaire refuse le dossier : retour au paiement comptant, panier intact.',
+      '', '### Critères d’acceptation',
+      '- **PROJ-1421** : après reconnexion, le panier contient les articles des deux sessions.',
+      '- **PROJ-1408** : une commande éligible se paie en 3×, une non éligible ne voit pas l’option.',
+      '- **PROJ-1402** : chaque transition du paiement laisse un événement au journal.',
+      '', '### Points ouverts et hypothèses', '- qui paie les frais du 3× « sans frais » ;', '- **hypothèse** : le remboursement partiel suit l’échéancier restant.',
+    ].join('\n'),
+    synthese: 'Chemin critique : **PROJ-1421 → contrat d’API → PROJ-1408**. PROJ-1402 avance en parallèle. Risque principal : la règle des frais du paiement en 3×, à trancher avec le PO avant de coder.',
+  };
+  planDemo.ajouterVersion(planDemo.planById(p.id), resultat, 'ai');
+  planDemo.poser(p.id, { status: 'done' });
+  const v = planDemo.versionCourante(p.id);
+  planDemo.noterPost(p.id, 'PROJ-1421', { commentId: 'demo-plan-1', version: v.version,
+    text: jiraplanDemo.corpsCommentaire({ marker: '📋 Complément de plan — Mergerie', label: p.label, uid: p.uid, version: v.version, markdown: resultat.complements['PROJ-1421'] }) });
+}
 
 // ---------- codage hors dépôt (« Codage personnalisé ») ----------
 // Session de codage IA dans des dossiers locaux, SANS git : remplit l'onglet dédié.
@@ -1288,6 +1396,156 @@ mrsP3x.forEach((mr) => {
     mr.sha.slice(0, 7), mr.iid, mr.web_url
       || `https://gitlab.demo/${mr.project}/-/merge_requests/${mr.iid}`, at(0.5));
 });
+
+/* ---------- Git → Vérificateur : une préparation et son dernier lancement ----------
+   Trois dépôts sur leur ref (deux branches, un tag livré), trois vérificateurs en séquence. Le
+   premier est vert, le deuxième rouge — la suite s'arrête là : le troisième est « non lancé », avec
+   son bouton pour le lancer seul. Un lancement précédent, tout vert, garnit l'historique. */
+{
+  const cibles = [
+    { repo_id: repoIds['groupe/api-core'], branch: 'main', tag: null },
+    { repo_id: repoIds['groupe/webapp-front'], branch: 'main', tag: null },
+    { repo_id: repoIds['groupe/batch-jobs'], branch: null, tag: 'v2.4.0' },
+  ];
+  const planId = db.prepare('INSERT INTO verif_plan (name, targets_json, verifier_ids_json, created_at, updated_at) VALUES (?,?,?,?,?)')
+    .run('Recette du vendredi', JSON.stringify(cibles), JSON.stringify([verifierId, cmdId, p3xVerifId]), at(3), at(3)).lastInsertRowid;
+  const sha = () => require('crypto').randomBytes(20).toString('hex');
+  const cible = (c) => ({ repo_id: c.repo_id, mr_id: null, head_sha: sha(), base_sha: null, branch: c.tag || c.branch, tag: c.tag, mode: 'worktree' });
+  const verif = (runId, vid, nom, verdict, siennes, quand, echecs = []) => db.prepare(`INSERT INTO verification
+    (verifier_id, verifier_name, status, verdict, targets_json, head_run_json, imputable_json, started_at, finished_at, created_at, plan_run_id)
+    VALUES (?,?,'done',?,?,?,?,?,?,?,?)`).run(vid, nom, verdict, JSON.stringify(siennes.map(cible)),
+    JSON.stringify({ version: 1, status: verdict === 'verified_pass' ? 'pass' : 'fail', total: 120, duration_ms: 60000, failed: echecs, detail_source: 'tap' }),
+    JSON.stringify(echecs), quand, quand, quand, runId).lastInsertRowid;
+  const lancement = (quand, etapes) => {
+    const runId = db.prepare('INSERT INTO verif_plan_run (plan_id, steps_json, created_at) VALUES (?,?,?)').run(planId, '[]', quand).lastInsertRowid;
+    const steps = etapes.map((e) => ({ verifier_id: e.vid, verifier_name: e.nom, chaine: true, erreur: null,
+      verification_id: e.verdict ? verif(runId, e.vid, e.nom, e.verdict, e.cibles, quand, e.echecs) : null }));
+    db.prepare('UPDATE verif_plan_run SET steps_json = ? WHERE id = ?').run(JSON.stringify(steps), runId);
+  };
+  const [api, front, batch] = cibles;
+  lancement(at(2), [
+    { vid: verifierId, nom: 'integ (démo)', verdict: 'verified_pass', cibles: [api, front] },
+    { vid: cmdId, nom: 'tests front (démo)', verdict: 'verified_pass', cibles: [front, batch] },
+    { vid: p3xVerifId, nom: 'intégration paiement (démo)', verdict: 'verified_pass', cibles: [api, front, batch] },
+  ]);
+  lancement(at(0.2), [
+    { vid: verifierId, nom: 'integ (démo)', verdict: 'verified_pass', cibles: [api, front] },
+    { vid: cmdId, nom: 'tests front (démo)', verdict: 'verified_fail', cibles: [front, batch],
+      echecs: [{ test: 'panier › total avec remise', message: 'attendu 90, reçu 100' }] },
+    { vid: p3xVerifId, nom: 'intégration paiement (démo)' },
+  ]);
+
+  /* LA CHAÎNE DE VALIDATION de la session « Endpoint /metrics » : le premier vérificateur vert sur la base
+     puis sur la branche ; le second rouge deux fois sur la BASE — la carte dit « base cassée — à toi » et
+     propose « Relancer ». */
+  const tache = t1.lastInsertRowid;
+  // Récente : le cockpit (les trois derniers jours) la montre « à toi », chaîne arrêtée.
+  db.prepare('UPDATE task SET verify_chain = ?, auto_push = 1, updated_at = ? WHERE id = ?').run(JSON.stringify([verifierId, cmdId, p3xVerifId]), at(0.05), tache);
+  const chaineId = db.prepare('INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?,?,?,?,?)')
+    .run(tache, '[]', 'attention', at(3.9), at(3.9)).lastInsertRowid;
+  const enChaine = (vid, nom, verdict, ref, quand) => {
+    const id = verif(null, vid, nom, verdict, [{ ...api, branch: ref }], quand, verdict === 'verified_pass' ? [] : [{ test: 'migration › colonne metrics', message: 'table absente sur main' }]);
+    db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(chaineId, id);
+    return { verification_id: id, sig: '', at: quand };
+  };
+  const etapes = [
+    { verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null,
+      base: { depuis: 0, runs: [enChaine(verifierId, 'integ (démo)', 'verified_pass', 'main', at(3.95))] },
+      head: { depuis: 0, runs: [enChaine(verifierId, 'integ (démo)', 'verified_pass', 'ai/metrics-endpoint', at(3.94))] } },
+    { verifier_id: cmdId, verifier_name: 'tests front (démo)', erreur: null,
+      base: { depuis: 0, runs: [enChaine(cmdId, 'tests front (démo)', 'verified_fail', 'main', at(3.93)), enChaine(cmdId, 'tests front (démo)', 'verified_fail', 'main', at(3.92))] },
+      head: { depuis: 0, runs: [] } },
+    /* Le troisième : rouge deux fois sur la BRANCHE ; la session qui a écrit le code a diagnostiqué —
+       l'environnement, pas la branche —, la carte montre sa conclusion et sa preuve. */
+    { verifier_id: p3xVerifId, verifier_name: 'intégration paiement (démo)', erreur: null,
+      base: { depuis: 0, runs: [enChaine(p3xVerifId, 'intégration paiement (démo)', 'verified_pass', 'main', at(3.91))] },
+      head: { depuis: 0, runs: [enChaine(p3xVerifId, 'intégration paiement (démo)', 'verified_fail', 'ai/metrics-endpoint', at(3.9)),
+        enChaine(p3xVerifId, 'intégration paiement (démo)', 'verified_fail', 'ai/metrics-endpoint', at(3.89))] },
+      diag: { rounds: 1, en_cours: null, dernier: { cause: 'environnement', sig: '', at: at(3.85),
+        preuve: 'Le scénario échoue sur un délai de connexion au bac à sable de paiement ; la branche ne touche pas ce client.' } } },
+  ];
+  db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify(etapes), chaineId);
+
+  /* « PRÊT À LANCER » : une session de la journée enregistrée sans être lancée — ticket PROJ-1421, dépôt saisi
+     dans la fenêtre, chaîne reprise du modèle. Le cockpit la propose avec Lancer, Éditer, Supprimer. */
+  const pret = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, verify_chain, auto_push, created_at, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,1,?,?)`).run(repoIds['groupe/api-core'], 'Contexte du ticket PROJ-1421\n\n---\n\nCorrige la déconnexion après 30 minutes de session.',
+    'feature/PROJ-1421-deconnexion', 'main', 'new', 'code', 'PROJ-1421 Déconnexion après 30 min', 'PROJ-1421', JSON.stringify([verifierId, cmdId]), at(0.1), at(0.1)).lastInsertRowid;
+  /* Sur deux dépôts — l'API et le front : chacun a sa frise, et sa validation y est rangée — « integ » couvre
+     les deux (groupe backend), « tests front » le seul front. */
+  for (const projet of ['groupe/api-core', 'groupe/webapp-front']) {
+    db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, updated_at) VALUES (?,?,?,?,?,?)')
+      .run(pret, repoIds[projet], 'feature/PROJ-1421-deconnexion', 'main', 'new', at(0.1));
+  }
+
+  /* EN PLEINE CONVERGENCE : une session de la journée codée, poussée, sa MR ouverte, deux passes faites (5,1 →
+     6,4 → 7,2) et l'IA qui pose une question pendant la TROISIÈME correction — la frise du cockpit la montre « à
+     toi » à cette étape, avec la chaîne et le scénario de couverture qui suivront. Une boucle « en cours »
+     ne survivrait pas au démarrage : le serveur arrête ce qui tournait. */
+  const mrHotfix = db.prepare("SELECT id, iid, web_url FROM mr WHERE repo_id = ? AND source_branch = 'hotfix/export-timeout'").get(repoIds['groupe/batch-jobs']);
+  if (mrHotfix) {
+    const conv = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, verify_chain, verify_chain_scenario, auto_push, created_at, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`).run(repoIds['groupe/batch-jobs'], 'Corrige le timeout de l’export nocturne.', 'hotfix/export-timeout', 'main', 'needs_input', 'code',
+      'PROJ-1430 Timeout export nocturne', 'PROJ-1430', JSON.stringify([verifierId, cmdId]), JSON.stringify({ verifier_id: verifierId, skill: null }), at(0.08), at(0.01)).lastInsertRowid;
+    db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, mr_iid, mr_url, updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(conv, repoIds['groupe/batch-jobs'], 'hotfix/export-timeout', 'main', 'needs_input', 'b7e1c0d', mrHotfix.iid, mrHotfix.web_url, at(0.05));
+    // La question est posée depuis un quart d'heure : la frise dit « à toi · depuis 14 min ».
+    db.prepare(`INSERT INTO convergence_run (mr_id, status, threshold, max_passes, passes_done, start_note, best_note, phase, phase_at, notes_json, message, started_at, finished_at)
+      VALUES (?, 'needs_input', 8, 3, 2, 5.1, 7.2, 'fix', ?, '[5.1,6.4,7.2]', ?, ?, ?)`).run(mrHotfix.id, at(0.01), 'En attente de tes réponses.', at(0.04), at(0.01));
+  }
+}
+
+/* ---------- L'étape tests de la chaîne : écrits dans les deux zones, verts, MR de tests prête ----------
+   Une session du jour, validée : son scénario attendu (venu du ticket), un test écrit dans l'API (poussé, dans la
+   MR, « commit de tests non relu »), un scénario et une fixture écrits par la passe du dépôt de tests
+   (webapp-front, le réglage de la démo) dans un worktree de Mergerie, sur une branche poussée avec sa merge
+   request — passée de brouillon à prête au vert. Tous les vérificateurs ont été rejoués, verts. */
+{
+  const api = repoIds['groupe/api-core']; const front = repoIds['groupe/webapp-front'];
+  const BR = 'feature/PROJ-1433-export-csv';
+  const h = () => require('crypto').randomBytes(20).toString('hex');
+  const shaCode = h(); const shaTests = h(); const departFront = h(); const finFront = h();
+  const tId = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, verify_chain, verify_chain_scenario, auto_push, created_at, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`).run(api, 'Contexte du ticket PROJ-1433\n\n---\n\nAjoute l’export CSV des factures du mois.', BR, 'main', 'pushed', 'code',
+    'PROJ-1433 Export CSV des factures', 'PROJ-1433', JSON.stringify([verifierId, cmdId]),
+    JSON.stringify({ actif: true, attendu: 'Un export de 3 factures produit un CSV de 4 lignes (en-tête compris),\nmontants au format 1 234,56 et dates au format JJ/MM/AAAA.', attendu_source: 'jira' }),
+    at(0.06), at(0.02)).lastInsertRowid;
+  db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, mr_iid, mr_url, updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(tId, api, BR, 'main', 'pushed', shaTests, 271, 'https://gitlab.demo/groupe/api-core/-/merge_requests/271', at(0.03));
+  const chaineId = db.prepare('INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?,?,?,?,?)')
+    .run(tId, '[]', 'validated', at(0.05), at(0.02)).lastInsertRowid;
+  const lancement = (vid, nom, quand, head) => {
+    const id = db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, started_at, finished_at, created_at, chaine_id)
+      VALUES (?,?, 'done', 'verified_pass', ?, ?, ?, ?, ?)`).run(vid, nom, JSON.stringify([{ repo_id: api, mr_id: null, head_sha: head, base_sha: null, branch: BR, mode: 'worktree' }]),
+      quand, quand, quand, chaineId).lastInsertRowid;
+    return id;
+  };
+  const sigChaine = `${api}:${shaCode}`;
+  const sigRejeu = `${api}:${shaTests}|${front}:${finFront}`;
+  const cote = (vid, nom, quand, head, sig) => ({ runs: [{ verification_id: lancement(vid, nom, quand, head), sig, at: quand }], depuis: 0 });
+  const etapes = [
+    { verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null, base: cote(verifierId, 'integ (démo)', at(0.05), 'main', ''), head: cote(verifierId, 'integ (démo)', at(0.045), shaCode, sigChaine) },
+    { verifier_id: cmdId, verifier_name: 'tests front (démo)', erreur: null, base: cote(cmdId, 'tests front (démo)', at(0.044), 'main', ''), head: cote(cmdId, 'tests front (démo)', at(0.04), shaCode, sigChaine) },
+  ];
+  const scenario = {
+    prepare: false, ecrit: true, a_rejouer: true, final: 'vert', corrections: 0, code_modifie: [],
+    sig_chaine: sigChaine, sigs_etape: [sigChaine, `${api}:${shaTests}`],
+    depots: [
+      { zone: 'session', repo_id: api, project: 'groupe/api-core', chemin: '', branche: BR, sha_depart: shaCode, sha_final: shaTests,
+        ajoutes: ['tests/export/factures-csv.test.js'], modifies: [], supprimes: [], tests: ['tests/export/factures-csv.test.js'], autres: [], mr_iid: 271,
+        mr_url: 'https://gitlab.demo/groupe/api-core/-/merge_requests/271' },
+      { zone: 'tests', repo_id: front, project: 'groupe/webapp-front', chemin: '', branche: BR, base: 'main', cree: true,
+        sha_depart: departFront, sha_final: finFront, ajoutes: ['e2e/export-factures.spec.ts'], modifies: ['e2e/fixtures/factures.json'], supprimes: [],
+        tests: ['e2e/export-factures.spec.ts', 'e2e/fixtures/factures.json'], autres: [], pousse: true,
+        mr_iid: 88, mr_url: 'https://gitlab.demo/groupe/webapp-front/-/merge_requests/88', mr_pret: true },
+    ],
+    rejeu: {
+      [verifierId]: { runs: [{ verification_id: lancement(verifierId, 'integ (démo)', at(0.025), shaTests), sig: sigRejeu, at: at(0.025) }], depuis: 0 },
+      [cmdId]: { runs: [{ verification_id: lancement(cmdId, 'tests front (démo)', at(0.022), shaTests), sig: sigRejeu, at: at(0.022) }], depuis: 0 },
+    },
+  };
+  db.prepare('UPDATE verif_chaine SET steps_json = ?, scenario_json = ? WHERE id = ?').run(JSON.stringify(etapes), JSON.stringify(scenario), chaineId);
+}
 
 /* ---------- Notes, todos et rappels (plan_add_notes.md §10) ----------
    La démo doit montrer l'onglet VIVANT, brief compris : une page avec des références
@@ -1917,12 +2175,59 @@ async function semerPlugins() {
     empilees.poserCommits(m.id, { sha: m.current_sha, target: 'main', shas: m.iid === 214 ? socle : [...socle, ...propres], source: 'forge', now: at(0.01) });
   }
   counts.mr_commits = 2;
+  /* …et LES RETOUCHES APRÈS MERGE, sur le même dépôt : trois merge requests mergées AU VERT il y a
+     sept semaines, et ce que git dit ensuite — !302 a réécrit 23 lignes de !301 trois jours après son
+     merge (« retouchée par !302 · 3 j · 23 lignes », qualifiée bug par un commit `fix:`) ; !304 est le
+     revert de !303 un jour après (« annulée par !304 · 1 j ») ; !306 a réécrit 6 lignes de !305 mais
+     Claire a dit « pas un correctif » (« évolution par !306 », gris, hors du chiffre). Posées comme le
+     tour de découverte les écrirait — un fait de git, jamais un verdict —, avec les plages de lignes
+     que `git blame -L` confirmerait sur un vrai clone. Assez vieilles pour entrer dans le dénominateur
+     de Stats (fenêtre de 30 jours écoulée). */
+  {
+    const sha40 = (texte) => sha(texte);
+    const mergee = (m, { iid, note, jours, changed, summary }) => {
+      const mr = insertMr({ project: 'groupe/tarification', title: m, branch: `feature/${iid}`, status: 'done', changed, summary }, { iid, date: at(jours + 3), author: AUTHORS[iid % AUTHORS.length] });
+      db.prepare('UPDATE mr SET closed_seen = 1, merged_at = ?, status_at = ?, head_sha = current_sha, base_sha = ?, squash_commit_sha = ? WHERE id = ?')
+        .run(at(jours), at(jours), sha40(`base-${iid}`), sha40(`squash-${iid}`), mr.id);
+      if (note != null) {
+        const dir = ensureDir(path.join(REVIEWS_DIR, slugify('groupe/tarification'), String(iid)));
+        const mdPath = path.join(dir, 'review-v1.md');
+        fs.writeFileSync(mdPath, reviewMd(mr, note, (changed || []).slice(0, 2).map((file, i) => ({ file, line: 12 * (i + 1), severity: 'minor', title: ['documenter le contrat', 'ajouter un test'][i] }))), 'utf8');
+        db.prepare('INSERT INTO review (mr_id, md_path, note_value, created_at, updated_at) VALUES (?,?,?,?,?)').run(mr.id, mdPath, note / 10, at(jours + 1), at(jours + 1));
+        db.prepare('INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at) VALUES (?,?,?,?,?,?,?)').run(mr.id, 1, mdPath, note / 10, mr.sha, 'review', at(jours + 1));
+      }
+      return mr;
+    };
+    const a1 = mergee('Paliers de remise par volume annuel', { iid: 301, note: 8.4, jours: 50, changed: ['src/remise/paliers.js', 'src/remise/calcul.js', 'src/api/remises.js'], summary: 'introduit les paliers de remise' });
+    const b1 = mergee('Paliers : arrondi et borne haute du dernier palier', { iid: 302, note: 7.9, jours: 47, changed: ['src/remise/paliers.js', 'src/remise/calcul.js', 'src/api/remises.js'], summary: 'corrige l’arrondi des paliers' });
+    const a2 = mergee('Cache des tarifs par pays', { iid: 303, note: 7.6, jours: 49, changed: ['src/api/tarifs.js', 'src/cache/pays.js'], summary: 'met les tarifs en cache par pays' });
+    const b2 = mergee('Revert "Cache des tarifs par pays"', { iid: 304, note: null, jours: 48, changed: ['src/api/tarifs.js', 'src/cache/pays.js'], summary: 'annule le cache des tarifs' });
+    const a3 = mergee('TVA : arrondi au centime sur les lignes de facture', { iid: 305, note: 8.9, jours: 55, changed: ['src/facture/lignes.js', 'src/tva/taux.js'], summary: 'arrondit la TVA au centime' });
+    const b3 = mergee('Factures : regroupement des lignes par taux', { iid: 306, note: 8.1, jours: 51, changed: ['src/facture/lignes.js', 'src/facture/total.js'], summary: 'regroupe les lignes par taux de TVA' });
+    const lien = db.prepare(`INSERT INTO mr_fix_link (origin_mr_id, fix_mr_id, fix_commit_sha, kind, lines, files, days, large, detail, bug, computed_at, head_sha_b, status, status_by, status_at)
+      VALUES (?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`);
+    lien.run(a1.id, b1.id, 'rewrites', 23, 3, 3, JSON.stringify({ ranges: { 'src/remise/paliers.js': [[41, 52], [88, 88]], 'src/remise/calcul.js': [[17, 24]], 'src/api/remises.js': [[9, 10]] }, signals: [{ kind: 'reference', where: 'description' }] }),
+      JSON.stringify([{ kind: 'commit-fix' }]), at(46.9), sha40('squash-302'), 'auto', null, null);
+    lien.run(a1.id, b1.id, 'reference', 23, 3, 3, JSON.stringify({ ranges: {}, signals: [{ kind: 'reference', where: 'description' }] }), '[]', at(46.9), sha40('squash-302'), 'auto', null, null);
+    lien.run(a2.id, b2.id, 'revert', 41, 2, 1, JSON.stringify({ ranges: { 'src/api/tarifs.js': [[12, 38]], 'src/cache/pays.js': [[1, 14]] }, signals: [{ kind: 'revert', commit: sha40('squash-304'), reverts: sha40('squash-303') }] }),
+      JSON.stringify([{ kind: 'revert', ref: sha40('squash-303') }]), at(47.9), sha40('squash-304'), 'auto', null, null);
+    lien.run(a3.id, b3.id, 'rewrites', 6, 1, 4, JSON.stringify({ ranges: { 'src/facture/lignes.js': [[30, 35]] }, signals: [] }), '[]', at(50.9), sha40('squash-306'), 'dismissed', 'Claire', at(49));
+    for (const m of [a1, b1, a2, b2, a3, b3]) db.prepare("INSERT OR REPLACE INTO mr_fix_scan (kind, ref, sha, scanned_at, note) VALUES ('mr', ?, ?, ?, 'demo')").run(String(m.id), sha40(`squash-${m.iid}`), at(0.5));
+    /* Toute MR mergée de la démo passe pour relue : la carte Stats ne doit pas annoncer un retard
+       d'analyse qu'aucune découverte ne viendra jamais résorber ici. */
+    db.prepare(`INSERT OR REPLACE INTO mr_fix_scan (kind, ref, sha, scanned_at, note)
+      SELECT 'mr', CAST(id AS TEXT), COALESCE(squash_commit_sha, merge_commit_sha, head_sha), ?, 'demo' FROM mr
+      WHERE merged_at IS NOT NULL AND COALESCE(squash_commit_sha, merge_commit_sha, head_sha) IS NOT NULL`).run(at(0.5));
+    counts.mr_fix_link = 4;
+  }
   // eslint-disable-next-line global-require
   const registreDeps = require('../src/review/registre');
   /* …et LE CONTRÔLE AU REGISTRE, coché dans la démo et SANS RÉSEAU : le cache porte déjà ce que npm
      dirait de `left-pad` (inconnu — le nom n'existe pas sur ce registre de démo) et de `date-fns`
      (publié depuis 2014). « +2 dépendances · 1 inconnue » sur la carte de !260, le détail dans le panneau. */
   db.prepare("UPDATE config SET registry_enabled = '1' WHERE id = 1").run();
+  // Le dépôt de tests de la chaîne de validation (Réglages → Vérificateurs) : celui du vérificateur e2e.
+  db.prepare("UPDATE config SET test_repo = 'gitlab/groupe/webapp-front' WHERE id = 1").run();
   registreDeps.poser('npm', 'left-pad', { status: 'unknown', reason: '404', now: at(0.01) });
   registreDeps.poser('npm', 'date-fns', { status: 'known', first_published: '2014-11-18T13:52:20.000Z', latest_published: at(40), now: at(0.01) });
   counts.registry_lookup = 2;

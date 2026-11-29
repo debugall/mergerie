@@ -12,6 +12,7 @@ const jira = require('../../integrations/jira');
 const jiraspec = require('../../integrations/jiraspec');
 const specTicket = require('../../session/spec');
 const notes = require('../../notes/notes');
+const discover = require('../../notes/discover');
 const demoMode = require('../../demo/mode');
 const demoJira = require('../../demo/jira');
 const pieces = require('../../agent/pieces');
@@ -19,7 +20,7 @@ const tasks = require('../../agent/tasks');
 const { servirFichierNonFiable } = require('../fichiers');
 const { mrById, wrap } = require('../http');
 const { exigerJetonFrais, noterTest } = require('../lib/connexions');
-const { checkJiraWatch, engagementsSurTicket, lireJiraBadge, lireNote, marquerVu, prevenirJira, refreshJiraBadge, sprintFieldId, teamFieldId, statutsDesProjets, personnesAssignables, watchRows } = require('../lib/jira');
+const { checkJiraWatch, engagementsSurTicket, lireJiraBadge, lireNote, marquerVu, prevenirJira, refreshJiraBadge, sprintFieldId, teamFieldId, statutsDesProjets, catalogueDe, personnesAssignables, watchRows } = require('../lib/jira');
 const { targetById } = require('../lib/sessions');
 
 // Test de la connexion Jira : récupère un ticket témoin pour valider URL/email/token.
@@ -56,6 +57,17 @@ app.get('/api/jira/statuses', wrap(async (req, res) => {
   const cfg = getConfig();
   if (!jira.isConfigured(cfg)) return res.json({ configured: false, statuses: [] });
   res.json({ configured: true, statuses: await statutsDesProjets(cfg, cles) });
+}));
+/* Les valeurs que les filtres proposent, lues dans les catalogues de Jira (et non dans un extrait de
+   tickets) — par projet pour les types, composants, versions, sprints et epics. Mémorisé trente minutes. */
+app.get('/api/jira/catalogue', wrap(async (req, res) => {
+  const cles = [...new Set(String(req.query.projects || '').split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 10);
+  const parts = String(req.query.parts || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const garder = (o) => (parts.length ? Object.fromEntries(Object.entries(o).filter(([k]) => parts.includes(k))) : o);
+  if (demoMode.isDemo()) return res.json({ configured: true, ...garder(demoJira.catalogue(cles)) });
+  const cfg = getConfig();
+  if (!jira.isConfigured(cfg)) return res.json({ configured: false });
+  res.json({ configured: true, ...(parts.length ? await catalogueDe(cfg, cles, parts) : await catalogueDe(cfg, cles)) });
 }));
 app.get('/api/jira/tickets', wrap(async (req, res) => {
   const accountIds = String(req.query.assignees || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -152,14 +164,17 @@ app.post('/api/jira/fetch', wrap(async (req, res) => {
   const pieces = (liste) => (liste || []).map((a) => ({ id: a.id, filename: a.filename, mimeType: a.mimeType }));
   if (demoMode.isDemo()) {
     const d = demoJira.issue(key);
-    const body = [`# ${d.summary}`, '', d.descriptionMd || ''].join('\n');
-    return res.json({ key: d.key, summary: d.summary, context: body, attachments: pieces(d.attachments) });
+    const marqueur = jira.marqueurTech(getConfig());
+    const tech = jira.commentaireTech((d.comments || []).map((c) => c.bodyMd), marqueur);
+    const { demande, attendu, context } = jira.demandeTicket({ summary: d.summary, descriptionMd: d.descriptionMd || '', techMd: tech, techMarker: marqueur });
+    return res.json({ key: d.key, summary: d.summary, context, demande, attendu, attachments: pieces(d.attachments) });
   }
   const cfg = getConfig();
   if (!jira.isConfigured(cfg)) throw new Error(t('err.jira.not-configured'));
   const issue = await jira.fetchIssue(cfg, key);
+  const { demande, attendu, context } = jira.demandeTicket(issue);
   res.json({
-    key: issue.key, summary: issue.summary, context: jira.issueToContext(issue),
+    key: issue.key, summary: issue.summary, context, demande, attendu,
     attachments: pieces(issue.attachments),
   });
 }));
@@ -308,23 +323,11 @@ app.post('/api/mrs/:id/jira-refresh', wrap(async (req, res) => {
     throw e;   // remonte l'erreur au front pour l'afficher
   }
 }));
-/* B2 — MERGER FERME LA BOUCLE JIRA. « Prévenir Jira » n'existait qu'à la CRÉATION de la merge
-   request : une fois mergée, on ouvrait Jira, on cherchait le ticket, on le passait à l'état
-   suivant, on collait le lien. Trois fois par jour. Le geste est le même que pour une session
-   — même commentaire, même transition lue chez Jira et jamais devinée — mais la source est une
-   merge request, pas un projet de session. */
-app.post('/api/mrs/:id/notify-jira', wrap(async (req, res) => {
-  const mr = mrById(Number(req.params.id));
-  if (!mr) throw new Error(t('err.mr-introuvable'));
-  const repo = db.prepare('SELECT project FROM repo WHERE id = ?').get(mr.repo_id) || {};
-  res.json(await prevenirJira({
-    branch: mr.ticket_jira_key || mr.source_branch || '',
-    project: repo.project || '',
-    mr_iid: mr.iid,
-    mr_url: mr.web_url || '',
-    mr_title: mr.title || '',
-    mr_target: mr.target_branch || '',
-  }));
+/* B2 — PUBLIER LE LIEN DE LA MERGE REQUEST SUR SON TICKET : l'entrée du menu ⋯ de la carte, et la case
+   de la modale de merge. Un commentaire PAR TICKET, réécrit à chaque MR publiée (voir `publierLienMr`),
+   et jamais de transition : le statut du ticket se décide dans Jira. */
+app.post('/api/mrs/:id/jira-link', wrap(async (req, res) => {
+  res.json(await discover.publierLienMr(Number(req.params.id), { explicite: true }));
 }));
 app.post('/api/tasks/:id/targets/:tid/notify-jira', wrap(async (req, res) => {
   const cible = targetById(Number(req.params.id), Number(req.params.tid));

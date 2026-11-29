@@ -29,6 +29,8 @@ const { stripAnsi } = require('../../public/runtime/ansi-runtime.js');
 const { t } = require('../core/i18n');
 
 const WORKTREES_DIR = path.join(DATA_DIR, 'worktrees');
+// Copie de secours des fichiers suivis-mais-ignorés mis de côté le temps d'un run in place.
+const IGNORES_DIR = path.join(DATA_DIR, 'inplace-ignores');
 const GRACE_KILL_MS = 10_000;   // délai entre SIGTERM et SIGKILL
 
 /* ---------------------------------------------------------------- appel du script */
@@ -196,6 +198,9 @@ async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { h
   if (!lignes.length) return { erreur: 'aucune commande déclarée' };
 
   const env = envVerifier(verifier, { home });
+  /* Posée vide, pour les commandes qui la lisaient : la chaîne de validation ne lance plus un scénario seul,
+     elle rejoue les vérificateurs entiers (les tests écrits vivent dans les dossiers qu'ils jouent déjà). */
+  env.MERGERIE_SCENARIO = '';
   const fin = Date.now() + Math.max(1, verifier.timeout_s) * 1000;   // budget GLOBAL
   const multi = repos.length > 1;
   const tous = [];
@@ -345,12 +350,107 @@ async function inspecterWorkdir(repo, workdir) {
      une note de travail — c'est-à-dire à presque tous.
      (Si un non-suivi porte le nom d'un fichier de la ref visée, git refuse le checkout de
      lui-même, avec sa propre explication : on n'écrase rien en douce.) */
-  const lignes = (await gitTexte(workdir, ['status', '--porcelain'])).split('\n').filter(Boolean);
-  const untracked = lignes.filter((l) => l.startsWith('??')).length;
-  const dirty = lignes.length - untracked > 0;
+  const { suivis, untracked, sousModules, modifies } = lireStatut(await gitTexteBrut(workdir, ['status', '--porcelain=v2', '-z']));
+  /* Un fichier commité AVANT d'entrer dans le `.gitignore` reste suivi : sa version locale
+     (une conf de poste, typiquement) est voulue, pas du travail en cours. Il ne bloque pas :
+     il est mis de côté et reposé (`preparerInPlace`). Seulement une modification non indexée
+     d'un fichier ordinaire — le reste se rejoue mal à l'identique. */
+  let ignores = [];
+  if (modifies.length) {
+    const ign = new Set((await gitTexteBrut(workdir, ['ls-files', '-z', '-c', '-i', '--exclude-standard'])).split('\0'));
+    ignores = modifies.filter((f) => ign.has(f) && fichierOuAbsent(path.join(workdir, f)));
+  }
+  const dirty = suivis > sousModules.length + ignores.length;
   const branche = await gitTexte(workdir, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const sha = await gitTexte(workdir, ['rev-parse', 'HEAD']);
-  return { ok: true, remote, dirty, untracked, branche, sha };
+  return { ok: true, remote, dirty, untracked, sousModules, ignores, branche, sha };
+}
+
+// Sans `trim` : en `-z`, un chemin peut finir par une espace.
+const gitTexteBrut = async (cwd, args) => {
+  const r = await git.run('git', args, { cwd });
+  return String(r && r.stdout != null ? r.stdout : '');
+};
+
+/* `status --porcelain=v2 -z`. Un sous-module dont SEUL le commit a bougé (`.M SC..`, ou `SC.U`
+   avec des non-suivis dedans) ne porte aucun travail perdable : le commit vers lequel il
+   pointait reste dans son dépôt. On le compte à part, pour le repointer au lieu de refuser. Le
+   moindre fichier suivi modifié DANS le sous-module (`m`), ou un pointeur déjà indexé, reste un
+   refus. */
+function lireStatut(sortie) {
+  const champs = sortie.split('\0');
+  let suivis = 0; let untracked = 0; const sousModules = []; const modifies = [];
+  for (let i = 0; i < champs.length; i += 1) {
+    const l = champs[i];
+    if (!l) continue;
+    if (l.startsWith('? ')) { untracked += 1; continue; }
+    if (l.startsWith('! ') || l.startsWith('# ')) continue;
+    suivis += 1;
+    if (l.startsWith('2 ')) { i += 1; continue; }   // renommage : le chemin d'origine suit
+    const m = /^1 \.M SC\.[.U] (?:\S+ ){5}(.+)$/.exec(l);
+    if (m) { sousModules.push(m[1]); continue; }
+    // Modifié ou supprimé dans l'arbre, rien d'indexé, pas un sous-module.
+    const f = /^1 \.[MD] N\.\.\. (?:\S+ ){5}(.+)$/.exec(l);
+    if (f) modifies.push(f[1]);
+  }
+  return { suivis, untracked, sousModules, modifies };
+}
+
+function fichierOuAbsent(p) {
+  try { return fs.lstatSync(p).isFile(); } catch { return true; }
+}
+
+/* Met de côté les fichiers suivis-mais-ignorés modifiés : copie sur disque (survit à un arrêt
+   brutal du serveur), puis version commitée remise pour que le checkout passe. */
+async function mettreDeCoteIgnores(workdir, fichiers, noter) {
+  if (!fichiers.length) return null;
+  const dir = ensureDir(path.join(IGNORES_DIR, `${Date.now()}-${path.basename(workdir)}`));
+  const locaux = fichiers.map((chemin) => {
+    const p = path.join(workdir, chemin);
+    if (!fs.existsSync(p)) return { chemin, existe: false, mode: 0 };
+    ensureDir(path.dirname(path.join(dir, chemin)));
+    fs.copyFileSync(p, path.join(dir, chemin));
+    return { chemin, existe: true, mode: fs.statSync(p).mode };
+  });
+  await git.run('git', ['checkout', 'HEAD', '--', ...fichiers], { cwd: workdir });
+  noter(`  ${fichiers.length} fichier(s) suivi(s) mais ignoré(s) par .gitignore, version locale gardée (copie : ${dir}) : ${fichiers.join(', ')}`);
+  return { dir, locaux };
+}
+
+// Repose la version locale — pendant le run comme après la restauration.
+function reposerIgnores(workdir, cote) {
+  for (const l of cote.locaux) {
+    const p = path.join(workdir, l.chemin);
+    if (!l.existe) { fs.rmSync(p, { force: true }); continue; }
+    ensureDir(path.dirname(p));
+    fs.copyFileSync(path.join(cote.dir, l.chemin), p);
+    fs.chmodSync(p, l.mode);
+  }
+}
+
+// Rend aux fichiers la version du commit courant, pour qu'un checkout ne bute pas dessus.
+async function oterIgnores(workdir, cote) {
+  for (const l of cote.locaux) {
+    try { await git.run('git', ['checkout', 'HEAD', '--', l.chemin], { cwd: workdir }); }
+    catch { fs.rmSync(path.join(workdir, l.chemin), { force: true }); }   // absent du commit visé
+  }
+}
+
+/* Remet chaque sous-module sur le commit que le dépôt enregistre, et rend de quoi le remettre
+   où on l'a trouvé — sa branche s'il en suivait une, sinon le commit détaché. `--checkout` :
+   un `submodule.<nom>.update = rebase|merge` configuré ne s'applique pas ici. */
+async function repointerSousModules(workdir, chemins, noter) {
+  const origines = [];
+  for (const chemin of chemins) {
+    const dir = path.join(workdir, chemin);
+    const branche = await gitTexte(dir, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const sha = await gitTexte(dir, ['rev-parse', 'HEAD']);
+    origines.push({ dir, chemin, ref: branche && branche !== 'HEAD' ? branche : sha });
+    await git.run('git', ['submodule', 'update', '--checkout', '--', chemin], { cwd: workdir });
+    const enregistre = await gitTexte(dir, ['rev-parse', 'HEAD']);
+    noter(`  sous-module ${chemin} repointé : ${sha.slice(0, 8)} → ${enregistre.slice(0, 8)} (commit enregistré)`);
+  }
+  return origines;
 }
 
 /* Prépare un dépôt en place et rend de quoi le remettre comme on l'a trouvé.
@@ -361,6 +461,8 @@ async function preparerInPlace(repo, ligne, sha, noter) {
   const etat = await inspecterWorkdir(repo, ligne.workdir);
   if (!etat.ok) throw new Error(etat.raison);
   if (etat.dirty) throw new Error(t('err.verify.dirty', { workdir: ligne.workdir }));
+  const sousModules = await repointerSousModules(ligne.workdir, etat.sousModules, noter);
+  const ignores = await mettreDeCoteIgnores(ligne.workdir, etat.ignores, noter);
 
   // La ref d'origine : une branche si on est dessus, sinon le SHA détaché.
   const refOrigine = etat.branche && etat.branche !== 'HEAD' ? etat.branche : etat.sha;
@@ -371,11 +473,54 @@ async function preparerInPlace(repo, ligne, sha, noter) {
   if (etat.untracked) noter(`  ${etat.untracked} fichier(s) non suivi(s) laissés en place`);
   /* La branche vient d'être poussée depuis le clone du dataDir : le répertoire de
      l'utilisateur ne la connaît pas encore. */
-  try { await git.run('git', ['fetch', 'origin', sha], { cwd: ligne.workdir }); }
-  catch { await git.run('git', ['fetch', 'origin'], { cwd: ligne.workdir }); }
-  // Checkout DÉTACHÉ par SHA : aucune branche locale créée dans le dépôt de l'utilisateur.
-  await git.run('git', ['checkout', '--detach', sha], { cwd: ligne.workdir });
-  return { workdir: ligne.workdir, refOrigine };
+  try {
+    try { await git.run('git', ['fetch', 'origin', sha], { cwd: ligne.workdir }); }
+    catch { await git.run('git', ['fetch', 'origin'], { cwd: ligne.workdir }); }
+    // Checkout DÉTACHÉ par SHA : aucune branche locale créée dans le dépôt de l'utilisateur.
+    await git.run('git', ['checkout', '--detach', sha], { cwd: ligne.workdir });
+    if (ignores) reposerIgnores(ligne.workdir, ignores);
+  } catch (e) {
+    // Le run n'aura pas lieu : sous-modules et fichiers mis de côté reviennent tout de suite.
+    const err = await restaurerInPlace({ workdir: ligne.workdir, refOrigine, sousModules, ignores }, noter);
+    if (err) noter(`⚠ ${err}`);
+    throw e;
+  }
+  return { workdir: ligne.workdir, refOrigine, sousModules, ignores };
+}
+
+/* LE CLONE DE L'UTILISATEUR SUR UNE BRANCHE À ÉCRIRE — l'étape tests de la chaîne (`jobs/chaine-scenario.js`) : un
+   agent y écrit les tests, Mergerie y commite et pousse, et les vérificateurs « in place » rejouent ce dossier
+   même. Les garde-fous de `preparerInPlace` (refus si du travail non commité, sous-modules et fichiers
+   suivis-ignorés mis de côté), mais une BRANCHE locale : reprise si `reprendre` (cette session l'a créée), sinon
+   créée depuis `origin/<base>` ; une branche du même nom qui n'est pas la sienne est refusée. Les fichiers
+   suivis-ignorés ne sont PAS reposés pendant la passe : le commit emporterait la version locale. Rend l'état de
+   `restaurerInPlace`, plus `depart` : le commit d'où part l'agent. */
+async function preparerBrancheEnPlace(repo, ligne, { branche, base, reprendre }, noter) {
+  if (!ligne.checkout_allowed) throw new Error(t('err.verify.no-checkout', { workdir: ligne.workdir }));
+  const etat = await inspecterWorkdir(repo, ligne.workdir);
+  if (!etat.ok) throw new Error(etat.raison);
+  if (etat.dirty) throw new Error(t('err.verify.dirty', { workdir: ligne.workdir }));
+  const cwd = ligne.workdir;
+  await git.run('git', ['fetch', 'origin'], { cwd });
+  const existe = async (ref) => { try { await git.run('git', ['rev-parse', '--verify', '--quiet', ref], { cwd }); return true; } catch { return false; } };
+  const locale = await existe(`refs/heads/${branche}`);
+  const distante = await existe(`refs/remotes/origin/${branche}`);
+  if ((locale || distante) && !reprendre) {
+    throw Object.assign(new Error(t('task.chaine.scen.branch-foreign', { branch: branche, repo: repo.project })), { cause: 'branche' });
+  }
+  const sousModules = await repointerSousModules(cwd, etat.sousModules, noter);
+  const ignores = await mettreDeCoteIgnores(cwd, etat.ignores, noter);
+  const refOrigine = etat.branche && etat.branche !== 'HEAD' ? etat.branche : etat.sha;
+  noter(`in place ${cwd} : ${refOrigine} → ${branche}`);
+  try {
+    if (locale) await git.run('git', ['checkout', branche], { cwd });
+    else await git.run('git', ['checkout', '-b', branche, distante ? `origin/${branche}` : `origin/${base}`], { cwd });
+  } catch (e) {
+    const err = await restaurerInPlace({ workdir: cwd, refOrigine, sousModules, ignores }, noter);
+    if (err) noter(`⚠ ${err}`);
+    throw e;
+  }
+  return { workdir: cwd, refOrigine, sousModules, ignores, depart: await gitTexte(cwd, ['rev-parse', 'HEAD']) };
 }
 
 /* Branche par défaut TELLE QUE LE DÉPÔT LA DÉCLARE (`origin/HEAD`), pas une liste devinée de
@@ -404,10 +549,11 @@ async function lireContexte(verifier, reposCibles) {
     const defaut = await brancheParDefaut(l.workdir);
     contexte.push({
       repo_id: repo.id, project: repo.project, workdir: l.workdir,
-      branche: etat.branche, sha: etat.sha, dirty: etat.dirty, untracked: etat.untracked,
+      // Un sous-module décalé change le code lu : pour le contexte, c'est une modification.
+      branche: etat.branche, sha: etat.sha, dirty: etat.dirty || etat.sousModules.length > 0, untracked: etat.untracked,
       /* Les non-suivis n'alertent pas : ils n'empêchent pas de savoir QUEL code a été lu,
          qui est la question à laquelle le contexte répond. Ils restent affichés. */
-      warn: !!etat.dirty || (!!defaut && etat.branche !== defaut),
+      warn: !!etat.dirty || etat.sousModules.length > 0 || (!!defaut && etat.branche !== defaut),
     });
   }
   return contexte;
@@ -415,14 +561,29 @@ async function lireContexte(verifier, reposCibles) {
 
 async function restaurerInPlace(etat, noter) {
   try {
+    if (etat.ignores) await oterIgnores(etat.workdir, etat.ignores);
     await git.run('git', ['checkout', etat.refOrigine], { cwd: etat.workdir });
     noter(`in place ${etat.workdir} : remis sur ${etat.refOrigine}`);
-    return null;
+    if (etat.ignores) {
+      reposerIgnores(etat.workdir, etat.ignores);
+      fs.rmSync(etat.ignores.dir, { recursive: true, force: true });
+      noter(`  version locale reposée : ${etat.ignores.locaux.map((l) => l.chemin).join(', ')}`);
+    }
   } catch (e) {
     // On ne masque JAMAIS un échec de restauration : le répertoire de l'utilisateur est
     // resté sur un commit détaché, et lui seul peut décider quoi en faire.
-    return `Restauration manuelle requise sur ${etat.workdir} (attendu : ${etat.refOrigine}) — ${e.message}`;
+    const copie = etat.ignores ? ` ; version locale des fichiers ignorés dans ${etat.ignores.dir}` : '';
+    return `Restauration manuelle requise sur ${etat.workdir} (attendu : ${etat.refOrigine})${copie} — ${e.message}`;
   }
+  for (const sm of etat.sousModules || []) {
+    try {
+      await git.run('git', ['checkout', sm.ref], { cwd: sm.dir });
+      noter(`  sous-module ${sm.chemin} remis sur ${sm.ref}`);
+    } catch (e) {
+      return `Restauration manuelle requise sur ${sm.dir} (attendu : ${sm.ref}) — ${e.message}`;
+    }
+  }
+  return null;
 }
 
 /* ---------------------------------------------------------------- orchestration (§5) */
@@ -550,6 +711,19 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
           for (const c of contexte.filter((x) => x.warn)) {
             noter(`⚠ contexte ${c.project} : ${c.raison || `${c.branche}${c.dirty ? ', modifications non commitées' : ''}`}`);
           }
+        }
+        /* LES DÉPÔTS DU PLAN QUE CE VÉRIFICATEUR NE COUVRE PAS (Git → Vérificateur) : mis sur leur
+           ref dans le clone local de l'utilisateur, avec les mêmes garde-fous et la même restauration
+           qu'un dépôt in place — les commandes peuvent lire un voisin, et ce voisin doit être sur la
+           branche choisie pour le lot, pas sur celle où on l'a laissé. */
+        for (const p of JSON.parse(v.positions_json || '[]')) {
+          const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
+          if (!repo) throw new Error(t('err.verify.repo-gone', { id: p.repo_id }));
+          if (!p.workdir) throw new Error(t('err.verify.no-local-clone', { project: repo.project }));
+          if (aRestaurer.some((r) => r.workdir === p.workdir)) continue;
+          const sha = await resoudre(repo, p.tag ? `refs/tags/${p.tag}^{commit}` : `origin/${p.branch}`, p);
+          noter(t('log.verify.position', { project: repo.project, ref: p.tag || p.branch, workdir: p.workdir }));
+          aRestaurer.push(await preparerInPlace(repo, { workdir: p.workdir, checkout_allowed: 1 }, sha, noter));
         }
       }
       for (const c of ciblesResolues) {
@@ -922,6 +1096,6 @@ module.exports = {
   WORKTREES_DIR, cheminWorktree, executerVerification, commenterSurForge, commenterSurJira, todosDuVerdict, noterTestsDuRun, testsInstables,
   corpsCommentaire, publierCommentaire, blocsCommentaire,
   lancerCommandes, detailDesTests, envVerifier, ajouterWorktree, retirerWorktree, gcWorktrees,
-  inspecterWorkdir, preparerInPlace, restaurerInPlace, lireContexte,
+  inspecterWorkdir, preparerInPlace, preparerBrancheEnPlace, restaurerInPlace, lireContexte,
   envMinimal,
 };

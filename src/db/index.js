@@ -28,6 +28,7 @@ const TRANCHES = [
   '14-identite',
   '15-local-state',
   '16-slug',
+  '16a-retouches',
   '17-store',
   '18-plugins',
   '19-periode',
@@ -38,6 +39,10 @@ const TRANCHES = [
   '24-registre',
   '25-reprise',
   '26-equipe',
+  '27-plans-verif',
+  '28-coffre',
+  '29-recurrences',
+  '30-jira-plan',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
 const { DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN, DEFAULT_PROMPT_MODIFY } = require('./schema/10-config-git');
@@ -79,6 +84,9 @@ function reconcilierTravauxCoupes(raison) {
      quand son exécution échoue, et c'est lui qui rend la relance possible. */
   compte.verifications = maj(`UPDATE verification SET status = 'error', verdict = 'verify_error',
                               finished_at = ? WHERE status = 'running'`, maintenant);
+  /* Une boucle de convergence coupée resterait « en cours » pour toujours (le cockpit montrerait une review
+     qui ne tourne plus) : arrêtée, sa phase gardée — on voit à quelle étape elle s'est arrêtée. */
+  maj(`UPDATE convergence_run SET status = 'stopped', message = ?, finished_at = ? WHERE status = 'running'`, raison, maintenant);
   return compte;
 }
 

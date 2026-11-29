@@ -302,6 +302,20 @@ const REGISTRE = [
         comment_log: ctx.enfants('comment_log', 'mr_id', r.id).map((c) => ({
           uid: c.uid, body: c.body, note_id: c.gitlab_note_id || null, sent_at: c.sent_at,
         })),
+        /* LES RETOUCHES REQUALIFIÉES À LA MAIN — et elles seules. Le lien lui-même (lignes, délai,
+           plages) se recalcule sur chaque poste depuis son clone ; ce qui ne se recalcule pas, c'est
+           « Claire a dit : pas un correctif ». La MR qui retouche est désignée par son numéro, un
+           commit direct par son SHA ; un signal par ligne, comme en base. */
+        fix_links: (() => {
+          const locaux = ctx.enfants('mr_fix_link', 'origin_mr_id', r.id)
+            .filter((l) => l.status && l.status !== 'auto')
+            .map((l) => {
+              const b = l.fix_mr_id ? ctx.mrChemin(l.fix_mr_id) : null;
+              if (l.fix_mr_id && !b) return null;
+              return { fix_iid: b ? b.iid : null, fix_commit_sha: l.fix_commit_sha || '', kind: l.kind, status: l.status, status_by: l.status_by || null, status_at: l.status_at || null };
+            }).filter(Boolean);
+          return [...locaux, ...ctx.margeInconnue('mr_fix_link', r.uid, locaux)];
+        })(),
       };
     },
     /* HYDRATER une MR ne CRÉE pas la ligne de cache : la découverte s'en charge, avec le titre et
@@ -384,8 +398,42 @@ const REGISTRE = [
           gitlab_note_id: item.note_id || null, sent_at: item.sent_at,
         } : null),
       },
+      {
+        table: 'mr_fix_link',
+        liste: 'fix_links',
+        colonneParent: 'origin_mr_id',
+        /* ON NE REMPLACE PAS, ON POSE L'ARBITRAGE : les liens `auto` de ce poste restent (ils sont
+           à lui, recalculés d'ici), et chaque requalification reçue s'écrit sur la paire — créée
+           avec le seul statut si le calcul local ne l'a pas encore vue, mise à jour sinon, sans
+           jamais écraser une décision locale PLUS RÉCENTE. La MR qui retouche inconnue ici (pas
+           encore découverte) reste en marge, réémise au prochain écrit. */
+        remplace: (db2, parent, items, ctx, signaler) => {
+          const horsPerimetre = [];
+          const up = db2.prepare(`INSERT INTO mr_fix_link (origin_mr_id, fix_mr_id, fix_commit_sha, kind, lines, files, days, large, detail, bug, computed_at, head_sha_b, status, status_by, status_at)
+            VALUES (?, ?, ?, ?, 0, 0, NULL, 0, '{}', '[]', NULL, NULL, ?, ?, ?)
+            ON CONFLICT (origin_mr_id, fix_mr_id, fix_commit_sha, kind) DO UPDATE SET
+              status = excluded.status, status_by = excluded.status_by, status_at = excluded.status_at
+            WHERE mr_fix_link.status_at IS NULL OR excluded.status_at IS NULL OR excluded.status_at >= mr_fix_link.status_at`);
+          for (const l of items) {
+            if (!l || !l.kind || !l.status || l.status === 'auto') continue;
+            let fixId = 0;
+            if (l.fix_iid) {
+              const b = db2.prepare('SELECT id FROM mr WHERE repo_id = ? AND iid = ?').get(parent.repo_id, Number(l.fix_iid));
+              if (!b) { signaler(`retouche par !${l.fix_iid}, merge request inconnue sur ce poste`); horsPerimetre.push(l); continue; }
+              fixId = b.id;
+            } else if (!l.fix_commit_sha) continue;
+            up.run(parent.id, fixId, String(l.fix_commit_sha || ''), String(l.kind), String(l.status), l.status_by || null, l.status_at || null);
+          }
+          garderHorsPerimetre(db2, 'mr_fix_link', parent.uid, horsPerimetre);
+        },
+      },
     ],
   },
+  /* LE LIEN SE RECALCULE, L'ARBITRAGE VOYAGE. Lignes, fichiers, délai, plages : un fait de git que
+     chaque poste relit sur son clone. `status`, `status_by`, `status_at` : ce qu'un humain a décidé,
+     porté par le fichier de la merge request d'origine. */
+  { table: 'mr_fix_link', famille: 'P', uidPropre: false /* pas de clé primaire propre : (origine, retouche, signal) la décrit entièrement */, parent: 'mr', liste: 'fix_links', fusion: 'parent' },
+  { table: 'mr_fix_scan', famille: 'L', note: 'ce que CE poste a déjà analysé pour les retouches : une MR mergée par son SHA, une branche par sa pointe' },
   { table: 'mr_link', famille: 'P', uidPropre: true, parent: 'mr', liste: 'links', fusion: 'parent' },
   /* UN BROUILLON NE PART JAMAIS. Ces remarques-là ne sont pas encore des commentaires : elles
      se modifient jusqu'à un envoi explicite. Partagées, deux relecteurs de la même merge request
@@ -565,6 +613,9 @@ const REGISTRE = [
       /* La meilleure version par son UID, pas par son numéro : les numéros se renumérotent. */
       best_version: r.best_version ? ctx.uid('review_version', r.best_version) : null,
       message: r.message || null,
+      // L'étape en cours et les notes de chaque review : la frise du cockpit, chez un collègue aussi.
+      phase: r.phase || null,
+      notes: (() => { try { return r.notes_json ? JSON.parse(r.notes_json) : null; } catch { return null; } })(),
       started_at: r.started_at,
       finished_at: r.finished_at || null,
     }),
@@ -579,6 +630,8 @@ const REGISTRE = [
       best_note: doc.best_note == null ? null : doc.best_note,
       best_version: doc.best_version ? ctx.id('review_version', doc.best_version) : null,
       message: doc.message || null,
+      phase: doc.phase || null,
+      notes_json: Array.isArray(doc.notes) ? JSON.stringify(doc.notes) : null,
       started_at: doc.started_at,
       finished_at: doc.finished_at || null,
     }),
@@ -721,6 +774,8 @@ const REGISTRE = [
       /* LES NOMS SEULS : le collègue sait quoi renseigner, et aucune valeur ne voyage. */
       env_keys: (() => { try { return JSON.parse(r.env_keys || '[]'); } catch { return []; } })(),
       report_path: r.report_path || null,
+      // Le dépôt de tests de ce vérificateur : une référence `forge/projet`, la même partout.
+      test_repo: r.test_repo || null,
       parse_tap: r.parse_tap ? 1 : 0,
       isolated_home: r.isolated_home ? 1 : 0,
       created_at: r.created_at,
@@ -773,6 +828,7 @@ const REGISTRE = [
       mentions: doc.mentions || null,
       env_keys: JSON.stringify(Array.isArray(doc.env_keys) ? doc.env_keys : []),
       report_path: doc.report_path || null,
+      test_repo: doc.test_repo || null,
       parse_tap: doc.parse_tap ? 1 : 0,
       isolated_home: doc.isolated_home ? 1 : 0,
       created_at: doc.created_at,
@@ -1096,7 +1152,7 @@ const REGISTRE = [
        ESSAIE — l'endroit même où l'on tente un prompt sans engager l'équipe. */
     /* `auto_push` NE VOYAGE PAS (plan_secure.md, lot C, S5) : une session reçue du dépôt
        partagé avec `auto_push: 1` poussait, lue brute à l'exécution. */
-    fusion: 'last-writer', locales: ['md_path', 'diff_path', 'hidden', 'shared', 'followup_draft', 'agent_draft_json', 'auto_push', 'cli_id'],
+    fusion: 'last-writer', locales: ['md_path', 'diff_path', 'hidden', 'shared', 'followup_draft', 'agent_draft_json', 'auto_push', 'cli_id', 'recurrence_uid', 'jira_key', 'converge_after'],
     /* LE FICHIER EST NOMMÉ PAR SON UID, PAS PAR SON DÉPÔT : comme `fromFile` ci-dessous, le
        balayage lit le dépôt de la PREMIÈRE cible — c'est elle qui décide si cette session
        s'hydrate ici. Une session sans cible connue n'a rien à juger. */
@@ -1804,6 +1860,11 @@ const REGISTRE = [
   { table: 'plugin_state', famille: 'L', note: 'quel plugin est activé sur CE poste, sa version, son erreur' },
   { table: 'plugin_setting', famille: 'L', note: 'les réglages des plugins de CE poste' },
   { table: 'plugin_secret', famille: 'L', note: 'les secrets des plugins de CE poste' },
+  { table: 'coffre', famille: 'L', note: 'les jetons chiffrés par le mot de passe maître de CE poste (Réglages → Sécurité)' },
+  { table: 'jira_plan', famille: 'L', note: 'le plan d’un lot de tickets Jira (Jira → Plans) : de poste, par choix — ni ses entrées ni son prompt ne partent' },
+  { table: 'jira_plan_version', famille: 'L', note: 'les versions d’un plan de tickets — suivent leur plan, de poste' },
+  { table: 'jira_plan_post', famille: 'L', note: 'les commentaires publiés par un plan de tickets, par ticket : l’id à mettre à jour au lieu d’en empiler un autre' },
+  { table: 'recurrence', famille: 'L', note: 'les modèles de sessions récurrentes de CE poste : partagés, trois instances les lanceraient trois fois' },
   { table: 'plugin_migration', famille: 'L', note: 'les migrations de plugin jouées sur CETTE base' },
   { table: 'git_command', famille: 'L', uidPropre: true, note: 'la palette de commandes git de CE poste' },
   { table: 'git_op', famille: 'L', uidPropre: true, note: 'le journal des refs créées/supprimées depuis CE poste' },
@@ -1813,6 +1874,9 @@ const REGISTRE = [
      seul a à vider. */
   { table: 'periode', famille: 'L', note: 'une fenêtre de dates rattrapée depuis CE poste' },
   { table: 'periode_item', famille: 'L', note: 'les lignes d’une période, et ce que CE poste a marqué vu' },
+  { table: 'verif_plan', famille: 'L', note: 'les préparations de vérification (Git → Vérificateur) : personnelles, elles restent sur CE poste' },
+  { table: 'verif_plan_run', famille: 'L', note: 'les lancements d’une préparation de CE poste ; les rapports de vérification, eux, voyagent' },
+  { table: 'verif_chaine', famille: 'L', note: 'l’avancement de la chaîne de validation d’une session sur CE poste — c’est lui qui lance ses vérifications' },
 
   /* ── Réglages ────────────────────────────────────────────────────────────────────────── */
   /* `config` est la seule table dont CHAQUE colonne est classée nommément, et dont les deux
@@ -1873,6 +1937,8 @@ const REGISTRE = [
          tourner les reviews automatiques »), pas une préférence de poste. */
       'auto_runner',
       'review_auto_max', 'verif_auto_max', 'verif_auto_authors', 'agent_auto_max',
+      // Le dépôt de tests de la chaîne de validation : une référence `forge/projet`, la même partout.
+      'test_repo',
       /* `retention_days` RESTE D'ÉQUIPE, et c'est délibéré : une purge passe par le store, donc
          elle retire les fichiers du dépôt POUR TOUT LE MONDE. Une seule valeur évite qu'un poste
          réglé à sept jours efface l'historique des autres. */
@@ -1881,7 +1947,7 @@ const REGISTRE = [
       // Ce qu'on appelle « entré sans relecture » : la branche par défaut, et les protégées ou non.
       'periode_watch_protected',
       // Jira → Stats : ce qui compte comme « bug » et comme « US » — une convention d'équipe.
-      'jira_stats_bug_types', 'jira_stats_us_types',
+      'jira_stats_bug_types', 'jira_stats_us_types', 'jira_tech_marker',
       // Les croisements de MR : relever les fichiers, le plafond d'appels, croiser entre cibles — l'outil, pas la machine.
       'mr_files_enabled', 'mr_files_max', 'mr_files_cross_targets',
       // Les tests touchés : l'interrupteur, le seuil, et les motifs de test / neutres — un faux positif corrigé par l'un l'est pour tous.
@@ -1890,6 +1956,8 @@ const REGISTRE = [
       'deps_enabled', 'manifest_patterns',
       // Les MR empilées : relever les commits des MR ouvertes — l'outil, pas la machine.
       'mr_commits_enabled',
+      // Les retouches après merge : l'interrupteur, la fenêtre, le minimum de lignes, le plafond — le chiffre qui calibre le seuil est d'équipe.
+      'fix_links_enabled', 'fix_window_days', 'fix_min_lines', 'fix_links_max',
       // Le contrôle au registre : l'interrupteur, le seuil « récent », le plafond par tour, les motifs de paquets privés — d'équipe ; les URL, elles, sont de poste.
       'registry_enabled', 'registry_recent_days', 'registry_max', 'private_patterns',
       // Les postes de l'équipe : quand un poste est dit silencieux — une lecture commune.
@@ -2013,6 +2081,7 @@ const UNIQUES_SANS_CLE = {
   'repo_group_member.group_id+repo_id': 'liste fille remplacée en bloc avec son groupe',
   'agent_repo.agent_id+repo_id': 'liste fille remplacée en bloc avec son agent',
   'lot_member.lot_id+kind+ref_id': 'liste fille remplacée en bloc avec son lot',
+  'mr_fix_link.origin_mr_id+fix_mr_id+fix_commit_sha+kind': 'liste fille posée par upsert sur la paire (origine, retouche, signal) : le fichier ne porte que l’arbitrage, écrit sur la ligne qui existe ou créée avec lui',
   'agent_knowledge.agent_id': 'partielle (status = active) : `apresHydratation` renumérote et une seule version reste active',
   'agent_knowledge.agent_id+version': '`version` est posée en négatif provisoire puis renumérotée : jamais deux égales en vol',
 };

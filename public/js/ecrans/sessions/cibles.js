@@ -72,17 +72,23 @@ function slugBranche(texte, mots = 6) {
     .join('-').slice(0, 40);
 }
 
-/* LA BRANCHE DE TRAVAIL SE PROPOSE. C'est le seul champ obligatoire de la modale que rien ne
-   remplit, et la source est sous la main : le libellé de la session, sinon les premiers mots
-   du prompt. Proposée seulement — on n'écrase JAMAIS ce qui a été tapé, et un champ vidé
-   volontairement le reste (`data-touche`). */
-function proposerBranche() {
-  if (taskKind !== 'code') return;
+/* LA BRANCHE DE TRAVAIL SE PROPOSE DEPUIS LE LIBELLÉ — et depuis lui seul. Elle suivait aussi
+   les premiers mots de la demande : un nom de branche qui se réécrit sous les yeux à chaque mot
+   tapé, pour finir sur les quatre premiers d'une phrase qui n'était pas un titre. Sans libellé,
+   le champ reste vide, à écrire. Proposée seulement — on n'écrase JAMAIS ce qui a été tapé, et
+   un champ vidé volontairement le reste (`data-touche`). Un jeton `&&*:branche` dans la demande
+   (sessions/jetons-depots.js) passe devant le libellé : une ligne ajoutée au « + » le reçoit. */
+function propositionBranche() {
   const f = $('#taskForm');
-  if (!f) return;
-  const source = (f.label && f.label.value.trim()) || (f.prompt && f.prompt.value.trim()) || '';
-  const slug = slugBranche(source);
-  if (!slug) return;
+  if (!f || taskKind !== 'code') return '';
+  const globale = f.prompt ? brancheGlobaleJeton(f.prompt.value) : '';
+  if (globale) return globale;
+  const slug = slugBranche((f.label && f.label.value.trim()) || '');
+  return slug ? `ai/${slug}` : '';
+}
+function proposerBranche() {
+  const proposition = propositionBranche();
+  if (!proposition) return;
   /* `.target-row` : la ligne d'EN-TÊTE porte la même classe pour s'aligner sur la colonne,
      et n'est pas un champ. */
   for (const champ of $$('#targetRows .target-row .t-branch')) {
@@ -91,7 +97,7 @@ function proposerBranche() {
        quand on l'a volontairement vidée. */
     if (champ.dataset.touche === '1') continue;
     if (champ.value.trim() && champ.dataset.propose !== '1') continue;
-    champ.value = `ai/${slug}`;
+    champ.value = proposition;
     champ.dataset.propose = '1';
   }
 }
@@ -173,9 +179,7 @@ function renderTargetRows(list) {
   wireBranchPickers();
   proposerBranche();
   avertirBrancheDejaPrise();
-  $('#targetsHint').textContent = taskKind === 'code'
-    ? tr('task.hint.code')
-    : tr('task.hint.explore');
+  $('#targetsHint').textContent = `${taskKind === 'code' ? tr('task.hint.code') : tr('task.hint.explore')} ${tr('task.jeton.aide')}`;
   /* « TOUT RETIRER » n'a de sens que devant une liste : un agent sur « tous les dépôts actifs »
      ouvre la modale sur trente lignes pré-remplies, et n'en garder deux demandait vingt-huit
      croix. Une seule ligne, et le bouton n'a rien à retirer — il se cache. */

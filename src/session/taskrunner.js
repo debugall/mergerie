@@ -1,11 +1,13 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('node:child_process');
 const db = require('../db');
 const localsession = require('../data/localsession');
 const { getConfig } = require('../data/config');
 const { TASKS_DIR, ensureDir, slugify } = require('../core/paths');
 const git = require('../git/git');
+const forge = require('../forge');
 const integrite = require('../git/integrite');
 const configagent = require('../data/configagent');
 const copilot = require('../agent/copilot');
@@ -15,6 +17,8 @@ const { nonFiable, nonceRun } = require('../core/nonfiable');
 const agentsession = require('../agent/session');
 const questions = require('../agent/questions');
 const specTicket = require('./spec');
+const planJira = require('./plan');
+const jiraplan = require('../integrations/jiraplan');
 const jiraspec = require('../integrations/jiraspec');
 const { avecConsignes } = require('../core/prompts');
 const agentpass = require('../agent/pass');
@@ -25,6 +29,7 @@ const reprise = require('./reprise');
 const apres = require('../agent/profile/apres');
 const demoAgents = require('../demo/agents');
 const pieces = require('../agent/pieces');
+const verifyrun = require('../verify/verifyrun');
 const { t, deNom } = require('../core/i18n');
 
 const WORK_REL = 'ai-dev-tools-internal';
@@ -371,7 +376,60 @@ function commitMessageFor(task, defaut) {
    cette correction ») ne se comprend pas sans la tâche d'origine, que la session perdue
    portait. Le défaut réinjecte donc ce contexte — mais un premier run le contient déjà, et le
    lui ajouter enverrait deux fois la même consigne, prompt de la tâche compris. */
-async function execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, forcePush, resume, passKind, imageIds, planOnly }) {
+/* DRY-RUN DE L'ÉTAPE TESTS : l'agent simulé écrit dans la zone que la consigne demande — un mot-clé du
+   scénario attendu, comme `DRYRUN_COUVERT` : `DRYRUN_TESTS=session|tests|deux|json-invalide|modifie-existant|code`.
+   `DRYRUN_ROUGE=1` nomme le test écrit `ROUGE-…` (la fixture le juge rouge), la correction le retire ;
+   `DRYRUN_ROUGE=toujours`, jamais. `DRYRUN_COUVERT` cite un test qui existe ; `DRYRUN_COUVERT_ABSENT`, un
+   test absent ; `DRYRUN_COUVERT_CHEMIN=<chemin>`, ce chemin. Chaque passe ne touche que son dossier (`cwd`) :
+   `zone` dit laquelle c'est — la session (`avecTests` : une passe de dépôt de tests suit, c'est elle qui
+   écrit `tests`, `modifie-existant` et répond « déjà couvert ») ou un dépôt de tests. */
+function dryrunTests(prompt, cwd, taskId, { zone = 'session', avecTests = false } = {}) {
+  const nonce = (prompt.match(/<<<COUVERT (\S+)/) || [])[1] || '';
+  const correction = /(^|: )fix: /m.test(prompt);   // la consigne de correction ouvre sur « fix: » (dans « Demande de suivi : … »)
+  const ligne = [...prompt.matchAll(/^- (\S+) : (\/.+) \((session|tests)\)$/gm)].find((m) => path.resolve(m[2]) === path.resolve(cwd));
+  const ici = { project: ligne ? ligne[1] : '', chemin: cwd };
+  const quoi = (prompt.match(/DRYRUN_TESTS=([\w-]+)/) || [])[1] || 'session';
+  const rouge = (prompt.match(/DRYRUN_ROUGE=(\w+)/) || [])[1] || '';
+  const nom = rouge ? `ROUGE-${taskId}.test.sh` : `scenario-${taskId}.test.sh`;
+  const ecrire = (fichier, contenu) => { fs.mkdirSync(path.join(cwd, 'tests'), { recursive: true }); fs.writeFileSync(path.join(cwd, 'tests', fichier), contenu, 'utf8'); };
+  const existant = () => {
+    try { return String(execFileSync('git', ['ls-files', 'tests'], { cwd, encoding: 'utf8' })).split('\n').filter(Boolean)[0] || null; } catch { return null; }
+  };
+  const bloc = (par) => `# Tests (dry-run)\n\n<<<COUVERT ${nonce}\npar: ${par}\nraison: déjà couvert (dry-run)\nCOUVERT ${nonce}>>>`;
+  const repond = zone === 'tests' || !avecTests;   // « déjà couvert » : la passe du dépôt de tests s'il y en a une
+  if (repond && !correction && /DRYRUN_COUVERT_CHEMIN=(\S+)/.test(prompt)) return bloc(`${ici.project}:${prompt.match(/DRYRUN_COUVERT_CHEMIN=(\S+)/)[1]}`);
+  if (repond && /DRYRUN_COUVERT_ABSENT/.test(prompt) && !correction) return bloc(`${ici.project}:tests/absent-${taskId}.test.sh`);
+  if (/DRYRUN_COUVERT(?!_)/.test(prompt)) return repond ? bloc(`${ici.project}:${existant() || 'README.md'}`) : '# Rien à écrire ici (dry-run)';
+  if (!repond && !correction && /DRYRUN_COUVERT/.test(prompt)) return '# Rien à écrire ici (dry-run)';
+  if (correction) {
+    // La correction : les tests rouges retirés (sauf `toujours`), le JSON réparé ; `DRYRUN_FIX=code` touche aussi le code.
+    const dir = path.join(cwd, 'tests');
+    for (const f of (fs.existsSync(dir) ? fs.readdirSync(dir) : [])) {
+      if (/^ROUGE-/.test(f)) {
+        if (rouge === 'toujours') fs.appendFileSync(path.join(dir, f), `# encore rouge (${new Date().toISOString()})\n`);
+        else fs.renameSync(path.join(dir, f), path.join(dir, f.replace(/^ROUGE-/, 'scenario-')));
+      }
+      if (/^data-.*\.json$/.test(f)) fs.writeFileSync(path.join(dir, f), '{ "ok": true }\n', 'utf8');
+    }
+    if (zone === 'session' && /DRYRUN_FIX=code/.test(prompt)) fs.appendFileSync(path.join(cwd, 'PROJ_TASK_DRYRUN.md'), '\n## correction du code (dry-run)\n', 'utf8');
+    return '# Tests corrigés (dry-run)';
+  }
+  const pourTests = ['tests', 'deux', 'modifie-existant'].includes(quoi);
+  const ecritIci = zone === 'tests' ? pourTests : (quoi !== 'tests' && quoi !== 'modifie-existant') || !avecTests;
+  if (ecritIci) {
+    if (quoi === 'json-invalide') ecrire(`data-${taskId}.json`, '{ invalide');
+    else if (quoi === 'modifie-existant' && existant()) fs.appendFileSync(path.join(cwd, existant()), `\n# modifié par la session ${taskId} (dry-run)\n`, 'utf8');
+    else ecrire(nom, `#!/bin/sh\n# test dry-run de la session ${taskId}\nexit 0\n`);
+  }
+  if (zone === 'session' && quoi === 'code') fs.appendFileSync(path.join(cwd, 'PROJ_TASK_DRYRUN.md'), '\n## code touché à l’étape tests (dry-run)\n', 'utf8');
+  // Les dépôts de la fonctionnalité que la consigne cite : le commit où la passe les trouve (les tests le contrôlent).
+  const vus = zone === 'tests' ? [...prompt.matchAll(/(?:positionné dans|checked out in) (\/.+)$/gm)].map((m) => {
+    try { return `\nvu : ${m[1]} @ ${String(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: m[1], encoding: 'utf8' })).trim()}`; } catch { return `\nvu : ${m[1]} @ ?`; }
+  }).join('') : '';
+  return (ecritIci ? `# Tests écrits (dry-run)\n\n- ${ici.project}` : '# Rien à écrire ici (dry-run)') + vus;
+}
+
+async function execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, forcePush, resume, passKind, imageIds, planOnly, scenAvecTests = false }) {
   // On REPREND la session dès qu'un handle existe pour cette cible : la continuité vaut pour
   // le run initial, « Demander une correction » (followup), une relance, la reprise après
   // questions et les passes de convergence. Le 1er passage la crée.
@@ -525,6 +583,18 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
     } else if (task.ask_questions && !doResume) {
       onLog('$ (DRY-RUN — l’agent pose des questions)');
       agentText = questions.dryrunQuestions(nonceQuestionsTache(task)); // simule le bloc <<<QUESTIONS>>> au 1er passage
+    } else if (passKind === 'scenario') {
+      onLog('$ (DRY-RUN — tests de la chaîne de validation simulés)');
+      agentText = dryrunTests(promptText, cwd, task.id, { zone: 'session', avecTests: scenAvecTests });
+    } else if (/<<<DIAGNOSTIC \S+/.test(promptText)) {
+      /* DRY-RUN + DIAGNOSTIC DE LA CHAÎNE DE VALIDATION : le bloc au nonce demandé. La cause est
+         `branche` (l'agent corrige : un fichier change), sauf si l'échec rapporté dit `DRYRUN_CAUSE=…`
+         — c'est ainsi qu'un test fait répondre « environnement » sans IA. */
+      const nonce = (promptText.match(/<<<DIAGNOSTIC (\S+)/) || [])[1];
+      const cause = (promptText.match(/DRYRUN_CAUSE=(\w+)/) || [])[1] || 'branche';
+      onLog('$ (DRY-RUN — diagnostic simulé)');
+      if (cause === 'branche') fs.appendFileSync(path.join(cwd, 'PROJ_TASK_DRYRUN.md'), `\n## ${message}\n`, 'utf8');
+      agentText = `# Diagnostic (dry-run)\n\n<<<DIAGNOSTIC ${nonce}\ncause: ${cause}\npreuve: diagnostic simulé (dry-run)\nDIAGNOSTIC ${nonce}>>>`;
     } else {
       onLog('$ (DRY-RUN — aucune vraie modification)');
       fs.appendFileSync(path.join(cwd, 'PROJ_TASK_DRYRUN.md'), `\n## ${message}\n${promptText.slice(0, 200)}\n`, 'utf8');
@@ -597,7 +667,7 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
   // Retour de l'agent (ce qu'il dit avoir fait), consultable en fin de session — comme la
   // réponse d'une exploration. Vide en dry-run (pas de vrai retour).
   const passeN = saveAgentOutput(task.id, tg.id, agentText, {
-    kind: passKind || 'run', prompt: promptText + imgBlock, costUsd: coutUsd, unitUid: tg.uid,
+    kind: passKind === 'scenario' ? 'followup' : (passKind || 'run'), prompt: promptText + imgBlock, costUsd: coutUsd, unitUid: tg.uid,
   });
 
   /* LE PLAN EST RENDU : la cible attend son approbation, rien n'est commité. Un agent qui aurait
@@ -640,7 +710,8 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
         : t('err.aucun-changement-produit-rien-a'));
     }
     onLog(t('log.task.already-done', { n: dejaFait, count: dejaFait, base }));
-    await reappliquerMessage(cwd, tg.branch, message, onLog);
+    // L'étape tests sans rien dans ce projet : le commit d'avant garde son message, il n'est pas celui des tests.
+    if (passKind !== 'scenario') await reappliquerMessage(cwd, tg.branch, message, onLog);
   }
   const sha = await git.headSha(cwd);
 
@@ -687,7 +758,7 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
 
 // Session de codage : chaque projet est traité l'un après l'autre. Un projet en échec
 // n'interrompt pas les suivants — son erreur est consignée sur SA ligne.
-async function runCodeTask(task, { promptText, promptRepli, message, allowCreate, onLog, passKind, targetIds, imageIds, planOnly }) {
+async function runCodeTask(task, { promptText, promptRepli, message, allowCreate, onLog, passKind, targetIds, imageIds, planOnly, scenAvecTests }) {
   /* `targetIds` restreint la passe à certains projets. Une session multi-dépôts se relançait
      forcément EN ENTIER : sur dix dépôts dont six ont réussi, cela coûtait six appels IA pour
      refaire un travail bon, et faisait repasser l'agent sur du code qu'on ne voulait plus voir
@@ -702,7 +773,7 @@ async function runCodeTask(task, { promptText, promptRepli, message, allowCreate
     onLog(`──────── ${tg.project} · ${tg.branch} ────────`);
     setTarget(tg.id, { status: 'running', last_error: null });
     try {
-      const r = await execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, passKind, imageIds, planOnly });
+      const r = await execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, passKind, imageIds, planOnly, scenAvecTests });
       if (r && r.needsInput) waiting += 1; else if (r && r.planned) planned += 1; else ok += 1;
     } catch (e) {
       setTarget(tg.id, { status: 'error', last_error: e.message });
@@ -906,6 +977,14 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
       stdout = jiraspec.sortieDryRun(sp.nonce, sp.ticket_key);
       fs.writeFileSync(outAbs, stdout, 'utf8');
       copilot.recordUsage('explore', prompt, stdout, null, { kind: 'task', id: task.id });
+    } else if (copilot.isDryRun() && planJira.planDeTache(task.id) && (apresReponses || previous || !task.ask_questions)) {
+      /* DRY-RUN + PLAN DE TICKETS : des blocs ORDRE · COMPLEMENT · NOUVEAU · SYNTHESE complets au
+         nonce du plan — la chaîne entière (job → extraction → version → publication) sans IA. */
+      const pl = planJira.planDeTache(task.id);
+      onLog('$ (DRY-RUN — plan de tickets simulé)');
+      stdout = jiraplan.sortieDryRun(pl.nonce, planJira.clesAOrdonner(pl));
+      fs.writeFileSync(outAbs, stdout, 'utf8');
+      copilot.recordUsage('explore', prompt, stdout, null, { kind: 'task', id: task.id });
     } else if (copilot.isDryRun() && task.ask_questions && !apresReponses) {
       /* Dry-run, première passe : l'agent simule ses questions au lieu de répondre — et il les
          écrit DANS LE FICHIER de réponse, pas sur la sortie standard. C'est ce que fait un
@@ -1030,7 +1109,9 @@ async function runTask(task, onLog = () => {}, opts = {}) {
 
 // `targetIds` : correction limitée à certains projets d'une session multi-dépôts. Une
 // remarque porte presque toujours sur UN dépôt ; la passer à tous refait du travail bon.
-async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds, imageIds } = {}) {
+/* `passKind: 'scenario'` : l'étape tests de la chaîne de validation — `message`, celui de ses commits ;
+   `testsPasses`, une passe par dépôt de tests séparé, lancée après celle de la session (`passeDepotTests`). */
+async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds, imageIds, passKind = 'followup', message: msg = null, testsPasses = [] } = {}) {
   const instr = String(instruction || '').trim();
   if (!instr) throw new Error(t('err.demande-de-suivi-vide'));
 
@@ -1038,12 +1119,108 @@ async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds,
     const previous = task.md_path && fs.existsSync(task.md_path) ? fs.readFileSync(task.md_path, 'utf8') : '';
     return runExploration(task, { question: instr, previous, onLog, imageIds });
   }
-  const message = commitMessageFor(task, instr.split('\n')[0].slice(0, 72));
+  const message = commitMessageFor(task, msg || instr.split('\n')[0].slice(0, 72));
   const promptText = avecConsignes(
     'Tu travailles sur une branche existante de ce projet ; le travail précédent est déjà '
     + `committé. Applique la demande de suivi ci-dessous en modifiant directement les fichiers.\n\n`
     + `Demande de suivi : ${instr}`, consignesPermanentes(depotPrincipal(task)));
-  return runCodeTask(task, { promptText, message, allowCreate: false, onLog, passKind: 'followup', targetIds, imageIds });
+  const r = await runCodeTask(task, { promptText, message, allowCreate: false, onLog, passKind, targetIds, imageIds, scenAvecTests: testsPasses.length > 0 });
+  if (passKind === 'scenario' && testsPasses.length) {
+    for (const p of testsPasses) await passeDepotTests(task, p, { onLog, message });
+  }
+  return r;
+}
+
+/* LA PASSE D'UN DÉPÔT DE TESTS, EN PLACE : l'agent tourne dans le CLONE de l'utilisateur, mis sur la branche de la
+   session — les vérificateurs « in place » rejouent ce dossier même. Avant lui, les clones locaux des dépôts de la
+   session sont mis sur leur branche de fonctionnalité (au commit que la passe de la session vient de pousser) : la
+   consigne ne cite que ces branches et ces chemins, l'agent lit le code lui-même (`--add-dir` quand le CLI le
+   prend). Puis commit, push de la branche et merge request en BROUILLON, ouverte une fois. Chaque clone revient
+   ensuite où on l'a trouvé ; l'état à remettre est noté sur disque le temps de la passe, pour qu'un redémarrage le
+   remette aussi (`chaine-verif.reprendreApresRedemarrage`). Le résultat va dans `p.sortie`, que la chaîne relit :
+   aucune erreur n'est levée ici. */
+async function passeDepotTests(task, p, { onLog, message }) {
+  const cfg = getConfig();
+  const out = { texte: '', prompt: '', depart: null, sha: null, pousse: false, mr_iid: p.mr_iid || null, mr_url: p.mr_url || null, erreur: null, cause: null };
+  const cwd = p.chemin;
+  const aRestaurer = [];
+  const journal = journalRestauration(p.sortie);
+  let phase = 'clone';   // la cause d'un échec : préparer les clones, puis écrire et pousser
+  const garder = () => { fs.mkdirSync(path.dirname(journal), { recursive: true }); fs.writeFileSync(journal, JSON.stringify(aRestaurer), 'utf8'); };
+  onLog(`──────── ${p.project} · ${p.branche} (${t('log.task.tests-pass')}) ────────`);
+  try {
+    const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
+    if (!repo) throw new Error(t('err.depot-introuvable'));
+    const etat = await verifyrun.preparerBrancheEnPlace(repo, { workdir: cwd, checkout_allowed: p.checkout_allowed },
+      { branche: p.branche, base: p.base, reprendre: p.reprendre }, onLog);
+    aRestaurer.push(etat); garder();
+    out.depart = etat.depart;
+    for (const pos of p.positions || []) {
+      const r = db.prepare('SELECT * FROM repo WHERE id = ?').get(pos.repo_id);
+      const cible = db.prepare('SELECT commit_sha FROM task_target WHERE task_id = ? AND repo_id = ? AND commit_sha IS NOT NULL').get(task.id, pos.repo_id);
+      if (!r || !cible) continue;
+      aRestaurer.push(await verifyrun.preparerInPlace(r, { workdir: pos.workdir, checkout_allowed: pos.checkout_allowed }, cible.commit_sha, onLog));
+      garder();
+    }
+    phase = 'push';
+    const prompt = p.prompt;
+    out.prompt = prompt;
+    const addDirs = (p.positions || []).map((x) => x.workdir);
+    if (copilot.isDryRun()) {
+      onLog('$ (DRY-RUN — tests du dépôt de tests simulés)');
+      out.texte = dryrunTests(prompt, cwd, task.id, { zone: 'tests' });
+    } else if (agentsession.reprenable()) {
+      const r = await agentsession.runInSession({ key: `task-${task.id}-tests-${repo.id}`, prompt, cwd, resume: false, onLog, options: optionsFor(task), saveur: 'code', addDirs });
+      out.texte = r.text || '';
+      copilot.recordUsage('task', prompt, out.texte, null, { kind: 'task', id: task.id }, r.costUsd);
+    } else {
+      out.texte = (await copilot.runPrompt(prompt, cwd, { kind: 'task', addDirs }, onLog)) || '';
+    }
+    onLog(`commit : ${message}`);
+    await git.commitAll(cwd, message, onLog);
+    out.sha = await git.headSha(cwd);
+    if (await git.aheadOf(cwd, p.base)) {
+      onLog(`push : git push -u origin ${p.branche}`);
+      await git.pushBranch(cwd, p.branche, onLog, git.secretsOf(cfg));
+      out.pousse = true;
+      if (!out.mr_iid) {
+        const mr = await forge.clientFor(repo).createMergeRequest(cfg, repo.project, { source_branch: p.branche, target_branch: p.base, title: p.mr_titre, draft: true });
+        out.mr_iid = mr && mr.iid ? mr.iid : null;
+        out.mr_url = (mr && mr.web_url) || null;
+        onLog(t('log.task.tests-mr', { project: repo.project, iid: out.mr_iid || '?' }));
+      }
+    }
+  } catch (e) {
+    out.erreur = String(e.message || e).split('\n')[0];
+    out.cause = e.cause === 'branche' ? 'branche' : phase;
+    onLog(t('log.task.project-error', { project: p.project, message: out.erreur }));
+  }
+  // Les clones reviennent où on les a trouvés, dans l'ordre inverse ; un échec n'est jamais masqué.
+  for (const etat of aRestaurer.reverse()) {
+    const err = await verifyrun.restaurerInPlace(etat, onLog);
+    if (!err) continue;
+    onLog(`⚠ ${err}`);
+    if (!out.erreur) Object.assign(out, { erreur: err, cause: 'restauration' });
+  }
+  try { fs.rmSync(journal, { force: true }); } catch { /* rien à effacer */ }
+  try { fs.mkdirSync(path.dirname(p.sortie), { recursive: true }); fs.writeFileSync(p.sortie, JSON.stringify(out), 'utf8'); }
+  catch (e) { onLog(t('log.task.project-error', { project: p.project, message: e.message })); }
+}
+// L'état des clones à remettre, à côté de la sortie de la passe, le temps qu'elle tourne.
+function journalRestauration(sortie) { return `${sortie}.restaurer`; }
+/* Après un redémarrage en pleine passe : les clones qu'elle avait déplacés reviennent où on les a trouvés. Rend
+   les échecs (texte), vide si tout est revenu. */
+async function restaurerClonesLaisses(sortie, onLog = () => {}) {
+  const journal = journalRestauration(sortie);
+  let etats = [];
+  try { etats = JSON.parse(fs.readFileSync(journal, 'utf8')); } catch { return []; }
+  const erreurs = [];
+  for (const etat of (Array.isArray(etats) ? etats : []).reverse()) {
+    const err = await verifyrun.restaurerInPlace(etat, onLog);
+    if (err) erreurs.push(err);
+  }
+  try { fs.rmSync(journal, { force: true }); } catch { /* rien à effacer */ }
+  return erreurs;
 }
 
 /* « APPROUVER ET CODER » : les cibles planifiées reprennent LEUR session d'agent avec l'ordre de
@@ -1317,5 +1494,5 @@ async function pushTargets(task, targetIds, onLog = () => {}) {
 module.exports = {
   reconcileTargets, pushTargets,
   runTask, runTaskFollowup, mettreAJourDepuisBase, runTaskAnswer, runTaskApprovePlan, runTaskRevisePlan, buildPlanPrompt, pushTarget, targetsOf, setTarget, syncTaskStatus,
-  execOnTarget, buildCodePrompt, commitMessageFor, saveAgentOutput, reappliquerMessage,
+  execOnTarget, buildCodePrompt, commitMessageFor, saveAgentOutput, reappliquerMessage, restaurerClonesLaisses,
 };

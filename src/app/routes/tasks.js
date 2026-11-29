@@ -11,92 +11,31 @@ const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const jobs = require('../../jobs');
+const chaineVerif = require('../../jobs/chaine-verif');
+const chaineDiag = require('../../jobs/chaine-diagnostic');
+const chaineScen = require('../../jobs/chaine-scenario');
 const git = require('../../git/git');
 const demoDiff = require('../../demo/diff');
-const agentpass = require('../../agent/pass');
-const pieces = require('../../agent/pieces');
-const skillscan = require('../../agent/skillscan');
 const tasks = require('../../agent/tasks');
-const agentprofile = require('../../agent/profile');
-const path = require('path');
-const fs = require('fs');
 const { gardeConfigAgent, parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { basculerPartage, exigerProprietaire, passesPayload } = require('../lib/partage');
 const { savePiecesEtImages } = require('../lib/pieces');
-const { applySessionId, demoMrDe, insertTargets, insertContextRepos, lireCliSession, lireLibelle, lireVerifierSession, normalizeSessionId, normalizeTargetIds, normalizeTargets, normalizeContextRepos, reposPourScan, targetById, taskById, taskContextRepos, taskTargets } = require('../lib/sessions');
+const { applySessionId, champsDeSession, demoMrDe, insertTargets, insertContextRepos, lireCliSession, lireLibelle, lireVerifierSession, normalizeSessionId, normalizeTargetIds, normalizeTargets, normalizeContextRepos, targetById, taskById, taskContextRepos, taskTargets } = require('../lib/sessions');
 const { targetCloneCtx, viewerFile, viewerFileDiff, viewerPayload } = require('../lib/visionneuse');
 
 app.post('/api/tasks', wrap((req, res) => {
-  const { kind, prompt, commit_message, auto_push, images, targets, context_repos, ask_questions, session_id, verifier_id, label, force_push } = req.body || {};
-  const k = kind === 'explore' ? 'explore' : 'code';
-  if (!(prompt || '').trim()) throw new Error(t('err.prompt-requis'));
-  // Le binaire choisi pour cette session (`agent_cli`) ; vide = le défaut, sans rien écrire.
-  const cliChoisi = lireCliSession(req.body);
-  const sessionId = normalizeSessionId(session_id, cliChoisi.cliId);
-  const list = normalizeTargets(targets, k);
-  /* Projets liés en lecture seule : seule la session de CODAGE en a l'usage — l'IA modifie
-     un projet et peut avoir besoin d'en LIRE un autre pour respecter son API. Une exploration
-     lit déjà tous ses dépôts côte à côte (§ runExploration), et n'a rien à distinguer. */
-  const contextRepos = k === 'code' ? normalizeContextRepos(context_repos, list.map((x) => x.repo_id)) : [];
-  const now = new Date().toISOString();
-  /* « L'IA peut poser des questions » : opt-in, en codage COMME en exploration. Une exploration
-     hésite de la même façon — « de quel des trois services parles-tu ? » vaut mieux qu'une
-     synthèse à côté du sujet. Le codage hors dépôt a sa propre table, et sa propre route. */
-  const ask = ask_questions ? 1 : 0;
-  /* LES SKILLS COCHÉS OUVRENT LA DEMANDE. `/mon-skill` est ce que le CLI attend pour en
-     invoquer un ; le nom seul, pour ceux qui refusent le `/`. La ligne est écrite DANS le
-     prompt (et non gardée à part) : c'est elle que l'agent lit, et c'est elle qu'on relit
-     en rouvrant la session pour comprendre ce qui a été demandé. */
-  const enTeteSkills = skillscan.ligneSkills(req.body && req.body.skills, {
-    repos: reposPourScan(list.map((x) => x.repo_id).join(',')), cfg: getConfig(),
-  });
-  const promptFinal = (enTeteSkills ? `${enTeteSkills}\n\n` : '') + prompt.trim();
-  /* UN RUN D'AGENT EST UNE SESSION : la route accepte `agent_id`, recopie le nom du profil et
-     compose sa demande. `auto_push` est alors forcé à 0 — un agent ne pousse jamais de
-     lui-même (spec agents, règle 1), quoi qu'ait coché le formulaire. */
-  const profil = req.body && req.body.agent_id ? agentprofile.lire(Number(req.body.agent_id)) : null;
-  /* A18 — LE BROUILLON D'UN PROFIL QU'ON ESSAIE. « Essai » n'ouvrait qu'une session pré-remplie
-     du gabarit : modèle, outils, sous-agents et prompt système restaient à quai, donc on
-     essayait tout sauf ce qu'on venait de régler. Le brouillon voyage avec la session et sert
-     d'options ; aucun agent n'est créé — essayer ne doit rien laisser derrière. On VALIDE ici
-     ce qui échouerait au lancement, comme à la sauvegarde d'un vrai profil. */
-  const brouillon = (!profil && req.body && req.body.agent_draft) ? agentprofile.brouillonValide(req.body.agent_draft) : null;
-  const compose = profil ? agentprofile.composer(profil, { question: promptFinal, targets: list, kind: k }) : null;
-  const taskId = tasks.creerTask({
-    kind: k,
-    prompt: compose ? compose.prompt : promptFinal,
-    // `task.branch` est un héritage mono-projet (la vérité est dans task_target) et
-    // la colonne est NOT NULL : en exploration la branche est facultative, on y range
-    // donc '' plutôt que NULL — sinon la création échoue sur une erreur SQL brute.
-    branch: list[0].branch || '',
-    commitMessage: (commit_message || '').trim() || null,
-    autoPush: profil ? 0 : (auto_push ? 1 : 0),
-    /* UNE SESSION QUI VA RÉÉCRIRE L'HISTORIQUE (mettre à jour la branche d'une merge request en
-       conflit : rebase par-dessus la cible) le dit à la création : « Pousser » forcera avec
-       `--force-with-lease` au lieu de buter sur le refus d'un push normal. Codage seulement. */
-    forcePush: k === 'code' && !!force_push,
-    askQuestions: ask,
-    verifierId: lireVerifierSession(k, profil ? 0 : auto_push, verifier_id),
-    label: lireLibelle(label) || (profil ? profil.name : null),
-    // B5 : décoché par défaut — écrire chez les autres se décide, session par session.
-    notifyJira: req.body && req.body.notify_jira ? 1 : 0,
-    // B9 : idem — une review coûte un appel IA, elle se demande.
-    reviewAfter: req.body && req.body.review_after ? 1 : 0,
-    targets: list,
-    contextRepos,
-    sessionId,
-    agentId: profil ? profil.id : null,
-    agentName: profil ? profil.name : (brouillon ? brouillon.name : null),
-    triggeredBy: 'manual',
-    agentQuestion: profil ? promptFinal : null,
-    agentDraft: brouillon,
-    // Partager cette session-là : décoché par défaut, et la case n'apparaît qu'en mode partagé.
-    shared: req.body && req.body.shared ? 1 : 0,
-    /* « Planifier d'abord » : une passe de lecture rend un plan, la carte attend « Approuver
-       et coder ». Pas pour un agent programmé : personne n'est là pour approuver. */
-    planFirst: !profil && req.body && req.body.plan_first ? 1 : 0,
-    ...cliChoisi,
-  });
+  const champs = champsDeSession(req.body || {});
+  const taskId = tasks.creerTask(champs);
+  // La chaîne de validation : codage, et code poussé — comme le vérificateur unique, qu'elle remplace.
+  if (champs.kind === 'code' && champs.autoPush) {
+    const chaine = chaineVerif.normaliserChaine((req.body || {}).verify_chain);
+    // Le skill de diagnostic du dépôt de tests : n'a de sens qu'avec une chaîne.
+    db.prepare('UPDATE task SET verify_chain = ?, verify_chain_skill = ?, verify_chain_scenario = ? WHERE id = ?')
+      .run(chaine, chaine ? chaineDiag.normaliserSkill((req.body || {}).verify_chain_skill) : null,
+        chaine ? chaineScen.normaliserScenario((req.body || {}).verify_chain_scenario) : null, taskId);
+  }
+  // « …puis converger » : codage seulement, retenu pour le premier lancement.
+  if (champs.kind === 'code') db.prepare('UPDATE task SET converge_after = ? WHERE id = ?').run((req.body || {}).converge_after ? 1 : 0, taskId);
   savePiecesEtImages('task', taskId, req.body || {});
   res.json({ ...taskById(taskId), targets: taskTargets(taskId), context_repos: taskContextRepos(taskId) });
 }));
@@ -165,21 +104,44 @@ app.put('/api/tasks/:id', wrap((req, res) => {
     cliEdit.cliId || null, cliEdit.cliName || null,
     new Date().toISOString(), tache.id,
   );
+  /* La chaîne : absente du corps, on garde — mais elle tombe avec l'auto-push, comme le vérificateur. */
+  const chaineEnvoyee = (req.body || {}).verify_chain;
+  const pousse = auto_push == null ? tache.auto_push : (auto_push ? 1 : 0);
+  const chaine = tache.kind === 'code' && pousse ? (chaineEnvoyee === undefined ? tache.verify_chain || null : chaineVerif.normaliserChaine(chaineEnvoyee)) : null;
+  const skillEnvoye = (req.body || {}).verify_chain_skill;
+  // Les tests et leur scénario attendu : modifiables tant que l'étape tests n'a pas démarré, figés ensuite.
+  const etapeTests = ((chaineVerif.resume(tache.id) || {}).scenario) || null;
+  const scenEnvoye = etapeTests && etapeTests.demarre ? undefined : (req.body || {}).verify_chain_scenario;
+  db.prepare('UPDATE task SET verify_chain = ?, verify_chain_skill = ?, verify_chain_scenario = ? WHERE id = ?').run(chaine,
+    chaine ? (skillEnvoye === undefined ? tache.verify_chain_skill || null : chaineDiag.normaliserSkill(skillEnvoye)) : null,
+    chaine ? (scenEnvoye === undefined ? tache.verify_chain_scenario || null : chaineScen.normaliserScenario(scenEnvoye)) : null,
+    tache.id);
+  // « …puis converger » : modifiable tant que la session n'a pas été lancée — ensuite, « Converger » sur la carte.
+  if (tache.kind === 'code' && tache.status === 'new' && (req.body || {}).converge_after !== undefined) {
+    db.prepare('UPDATE task SET converge_after = ? WHERE id = ?').run(req.body.converge_after ? 1 : 0, tache.id);
+  }
   savePiecesEtImages('task', tache.id, req.body || {});
   // Après une éventuelle recréation des cibles : celles-ci repartent sans handle.
   applySessionId('task_target', 'task_id', tache.id, sessionId, taskTargets(tache.id));
   res.json({ ...taskById(tache.id), targets: taskTargets(tache.id), context_repos: taskContextRepos(tache.id) });
+}));
+/* LA CHAÎNE DE VALIDATION : son état (la carte le lit aussi dans la liste), et « Relancer » — les côtés
+   cassés oublient leurs échecs, la chaîne repart de ce qui n'est pas vert. */
+app.get('/api/tasks/:id/chaine', wrap((req, res) => {
+  if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
+  res.json(chaineVerif.resume(Number(req.params.id)));
+}));
+app.post('/api/tasks/:id/chaine/relancer', wrap(async (req, res) => {
+  if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
+  res.json(await chaineVerif.relancer(Number(req.params.id)));
 }));
 app.delete('/api/tasks/:id', wrap((req, res) => {
   /* LA SESSION D'UN COLLÈGUE NE SE SUPPRIME PAS : la supprimer ici retirerait son fichier du
      dépôt, et la ligne disparaîtrait chez son auteur au `pull` suivant. On la range. */
   const aSupprimer = taskById(Number(req.params.id));
   if (aSupprimer) exigerProprietaire('task', aSupprimer);
-  db.prepare('DELETE FROM task_target WHERE task_id = ?').run(Number(req.params.id));
-  agentpass.removeTask('task', Number(req.params.id));   // pas de FK : nettoyage explicite
-  pieces.removeOwner('task', Number(req.params.id));     // idem pour les pièces jointes
-  db.prepare('DELETE FROM task WHERE id = ?').run(Number(req.params.id));
-  try { fs.rmSync(path.join(TASKS_DIR, String(Number(req.params.id))), { recursive: true, force: true }); } catch { /* rien */ }
+  tasks.supprimerTask(req.params.id);
+  chaineScen.nettoyerSession(Number(req.params.id));   // ses worktrees de tests
   res.json({ ok: true });
 }));
 /* Ranger / ressortir une session. Volontairement séparé de PUT /tasks/:id : c'est un geste
@@ -313,6 +275,11 @@ app.post('/api/tasks/:id/run', wrap(async (req, res) => {
   }
   // Lancer à la main annule le lancement programmé : la session ne doit pas partir deux fois.
   jobs.programmation.programmer('task', tache.uid, 'run', null);
+  /* Le PREMIER lancement d'une session « …puis converger » converge : coder, pousser, ouvrir la MR, boucler.
+     Une relance ensuite reste une relance — la convergence se redemande depuis la carte. */
+  if (tache.kind === 'code' && tache.converge_after && tache.status === 'new' && !targetIds) {
+    return res.json(jobs.startConvergeSessionJob(tache.id, parseConvergeOpts({})));
+  }
   res.json(jobs.startTaskJob(tache.id, 'run', targetIds ? { targetIds } : {}));
 }));
 // « Converger » une session de dev : du prompt à la/les MR convergée(s). L'IA code,

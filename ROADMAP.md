@@ -47,4 +47,7 @@ nothing to the model, a coding session can carry one and run it when it is done,
 by itself on every new merge request (1.2.0). Since 1.3.0 that verdict also **leaves the tool**: it
 publishes as a comment on the merge request, mentions the people who need to know when it breaks, re-runs
 when it goes stale, and can be asked of a **branch with no merge request at all**. Since 2.0.0 it runs
-**inside the convergence job** after every pass — beside the loop, as decided above.
+**inside the convergence job** after every pass — beside the loop, as decided above. Since 4.0.0 a coding session can end with a
+**validation chain**: its verifiers run on the base then on the branch, a branch broken twice is diagnosed by
+the session that wrote it, and the chain can end with the missing tests written in the test repository and
+proved by the verifiers themselves.

@@ -72,6 +72,20 @@ describe('Reprise après un arrêt du serveur', () => {
     assert.equal(task(id).last_error, null, 'une session aboutie ne doit pas hériter d’un message d’erreur');
   });
 
+  test('une boucle de convergence coupée s’arrête, en gardant l’étape où elle en était', () => {
+    const now = new Date().toISOString();
+    const mr = app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, updated_at)
+      VALUES (?, 9101, 'coupée', 'feat/conv', 'main', 'to_review', ?)`).run(repoId, now).lastInsertRowid;
+    const run = app.db.prepare(`INSERT INTO convergence_run (mr_id, status, threshold, max_passes, passes_done, phase, notes_json, started_at)
+      VALUES (?, 'running', 8, 3, 1, 'review', '[5]', ?)`).run(mr, now).lastInsertRowid;
+    app.db.reconcilierTravauxCoupes('serveur arrêté');
+    const ligne = app.db.prepare('SELECT * FROM convergence_run WHERE id = ?').get(run);
+    assert.equal(ligne.status, 'stopped', 'plus « en cours » : rien ne la fait tourner');
+    assert.equal(ligne.phase, 'review', 'la frise dit où elle s’est arrêtée');
+    assert.equal(ligne.message, 'serveur arrêté');
+    assert.ok(ligne.finished_at);
+  });
+
   test('une vérification coupée repart avec un verdict, pas dans le vide', () => {
     const now = new Date().toISOString();
     const v = app.db.prepare(`INSERT INTO verification (verifier_name, status, targets_json, created_at, started_at)
@@ -108,5 +122,26 @@ describe('Reprise après un arrêt du serveur', () => {
       assert.ok(I18N[langue]['job.status.interrupted'],
         `job.status.interrupted manque en ${langue} — le panneau afficherait le mot brut`);
     }
+  });
+  /* L'ÉTAPE TESTS DE LA CHAÎNE COUPÉE EN ROUTE : sa passe tournait, son job est perdu. Au redémarrage, « À toi », la
+     cause dite ; les worktrees restent, « Relancer » repart de là. Une étape sans passe en cours n'est pas touchée. */
+  test('l’étape tests coupée pendant sa passe : « À toi », cause redémarrage ; une étape au repos n’est pas touchée', () => {
+    // eslint-disable-next-line global-require
+    const chaineVerif = require('../src/jobs/chaine-verif');
+    const now = new Date().toISOString();
+    const etape = (scenario) => {
+      const t = app.db.prepare(`INSERT INTO task (repo_id, kind, prompt, branch, status, verify_chain_scenario, created_at, updated_at)
+        VALUES (?, 'code', 'tests', 'ai/coupee', 'pushed', '{"actif":true}', ?, ?)`).run(repoId, now, now).lastInsertRowid;
+      app.db.prepare('INSERT INTO verif_chaine (task_id, steps_json, scenario_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(t, '[]', JSON.stringify(scenario), 'running', now, now);
+      return t;
+    };
+    const coupee = etape({ prepare: true, ecrit: true, depots: [], en_cours: { quoi: 'ecrire', at: now, avant: {}, sorties: {} } });
+    const repos = etape({ prepare: true, ecrit: true, depots: [], a_rejouer: true });
+    chaineVerif.reprendreApresRedemarrage();
+    const c = app.db.prepare('SELECT status, scenario_json FROM verif_chaine WHERE task_id = ?').get(coupee);
+    assert.equal(c.status, 'attention');
+    assert.deepEqual([JSON.parse(c.scenario_json).cause, JSON.parse(c.scenario_json).en_cours], ['redemarrage', null]);
+    assert.equal(app.db.prepare('SELECT status FROM verif_chaine WHERE task_id = ?').get(repos).status, 'running');
   });
 });

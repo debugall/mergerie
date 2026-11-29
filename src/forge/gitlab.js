@@ -258,15 +258,25 @@ async function postMrNote(cfg, project, iid, body) {
   );
 }
 
-// Crée une merge request et renvoie l'objet MR (iid, web_url…).
-async function createMergeRequest(cfg, project, { source_branch, target_branch, title, squash, removeSourceBranch }) {
+const PREFIXE_BROUILLON = /^\s*(\[draft\]|\(draft\)|draft:|wip:)\s*/i;
+// Crée une merge request et renvoie l'objet MR (iid, web_url…). `draft` : le préfixe « Draft: » du titre, que GitLab lit comme brouillon.
+async function createMergeRequest(cfg, project, { source_branch, target_branch, title, squash, removeSourceBranch, draft }) {
   const enc = encodeProject(project);
-  const payload = { source_branch, target_branch, title };
+  const payload = { source_branch, target_branch, title: draft ? `Draft: ${String(title).replace(PREFIXE_BROUILLON, '')}` : title };
   // GitLab retient ces deux choix DÈS la création : ils s'appliqueront au merge, y
   // compris si celui-ci est fait depuis l'interface GitLab.
   if (squash != null) payload.squash = !!squash;
   if (removeSourceBranch != null) payload.remove_source_branch = !!removeSourceBranch;
   return gitlabFetch(cfg, `/projects/${enc}/merge_requests`, { method: 'POST', body: JSON.stringify(payload) });
+}
+
+/* Un brouillon devient prêt : le titre perd son préfixe (« Draft: », « WIP: »). Déjà prêt, rien ne part. */
+async function markMergeRequestReady(cfg, project, iid) {
+  const enc = encodeProject(project);
+  const m = await gitlabFetch(cfg, `/projects/${enc}/merge_requests/${iid}`);
+  const titre = String((m && m.title) || '');
+  if (!PREFIXE_BROUILLON.test(titre) && !(m && (m.draft || m.work_in_progress))) return m;
+  return gitlabFetch(cfg, `/projects/${enc}/merge_requests/${iid}`, { method: 'PUT', body: JSON.stringify({ title: titre.replace(PREFIXE_BROUILLON, '') }) });
 }
 
 /* Merge une merge request. `opts.squash` écrase l'historique de la branche en un seul
@@ -436,12 +446,24 @@ function normaliserPipeline(status) {
   if (s === 'canceled' || s === 'canceling' || s === 'skipped') return 'canceled';
   return s ? 'pending' : 'none';
 }
+/* Le pourcentage que GitLab a lu sur la sortie du job (`coverage:` du .gitlab-ci.yml) : une chaîne
+   « 83.4 », ou null. Rien d'autre n'est inventé : pas de chiffre, pas de badge. */
+const lireCouverture = (v) => { const n = Number(v); return v == null || v === '' || !Number.isFinite(n) ? null : Math.round(n * 10) / 10; };
 async function pipelineStatus(cfg, project, iid) {
   const enc = encodeProject(project);
   const items = await gitlabFetch(cfg, `/projects/${enc}/merge_requests/${iid}/pipelines?per_page=1`);
   const p = Array.isArray(items) && items[0];
-  if (!p) return { state: 'none', url: null, label: '' };
-  return { state: normaliserPipeline(p.status), url: p.web_url || null, label: `#${p.id || ''}`.trim(), raw: p.status || '' };
+  if (!p) return { state: 'none', url: null, label: '', coverage: null };
+  const state = normaliserPipeline(p.status);
+  /* LA COUVERTURE GLOBALE QUE LE PIPELINE DÉCLARE. La liste des pipelines d'une merge request ne
+     la porte pas, le pipeline seul oui : un appel de plus, pour un pipeline FINI seulement (en
+     cours, elle n'existe pas encore), et jamais une erreur — la carte se passe du chiffre. C'est
+     la couverture de toute la suite, pas celle du diff ; l'écran le dit. */
+  let coverage = null;
+  if (p.id && (state === 'success' || state === 'failed')) {
+    try { const d = await gitlabFetch(cfg, `/projects/${enc}/pipelines/${p.id}`); coverage = lireCouverture(d && d.coverage); } catch { coverage = null; }
+  }
+  return { state, url: p.web_url || null, label: `#${p.id || ''}`.trim(), raw: p.status || '', coverage };
 }
 
 /* ---------- Opérations sur les refs (onglet Git) ----------
@@ -654,6 +676,6 @@ async function listAllMRs(cfg, project, { updatedAfter = null } = {}) {
     }));
 }
 
-module.exports = { approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
+module.exports = { approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
   listBranchesFull, listTags, listProtectedBranches, listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits,
   createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents };

@@ -1,4 +1,7 @@
     <section id="tab-admin" class="tab">
+        <!-- LA BARRE RESTE SOUS L'EN-TÊTE PENDANT LE DÉFILEMENT : un sous-onglet de Réglages fait
+             plusieurs écrans de haut, et changer d'onglet obligeait à remonter tout en haut. -->
+        <div class="reglages-barre-onglets">
         <div class="segmented subnav" role="tablist">
             <!-- L'ORDRE SUIT LE PARCOURS, et non l'ordre dans lequel les fonctionnalités ont été
                  écrites : connecter (Git) → choisir le code (Dépôts) → régler la review (Merge
@@ -14,11 +17,13 @@
             <button data-sub="config" role="tab" title="Apparence, langue, brief du matin, conservation des données et zone dangereuse" data-i18n-title="settings.title.general" data-i18n="settings.btn.general">Général</button>
             <button data-sub="notif" role="tab" title="Notifications bureau : quels événements déclenchent une notification système" data-i18n-title="settings.title.notifications-bureau" data-i18n="settings.sub.notif">Notifications</button>
             <button data-sub="datasync" role="tab" title="Le dépôt git où l'équipe partage son travail accumulé" data-i18n-title="datasync.sub-title" data-i18n="datasync.head">Données partagées</button>
+            <button data-sub="security" role="tab" title="Protéger les jetons par un mot de passe maître, et la double authentification" data-i18n-title="settings.security.tab-title" data-i18n="settings.security.title">Sécurité</button>
             <button data-sub="jiracfg" role="tab" title="Connexion Jira : URL, email et jeton d'API" data-i18n-title="settings.title.jira" data-i18n="settings.sub.jira">Jira</button>
             <!-- Les sous-onglets des plugins actifs. -->
             <!--@plugins:settings-nav-->
             <button data-sub="plugins" role="tab" title="Les plugins installés : activer, désactiver, régler, installer" data-i18n-title="plugins.settings.title" data-i18n="plugins.settings.sub">Plugins</button>
             <button data-sub="aisession" role="tab" title="Vérifier qu'on peut reprendre une session d'agent (test technique)" data-i18n-title="settings.aisession.tab-title" data-i18n="settings.sub.aisession">AI sessions</button>
+        </div>
         </div>
 
         <!-- Sous-onglet : Vérificateurs (vérification objective) -->
@@ -47,6 +52,23 @@
                 <div class="form-actions">
                     <button class="btn btn-primary" type="submit" form="configForm" title="Enregistrer les réglages" data-i18n-title="settings.title.enregistrer-les-reglages"><svg class="ico"><use href="#i-save"/></svg><span data-i18n="settings.btn.enregistrer">Enregistrer</span></button>
                     <span id="configInfoVerif" class="muted"></span>
+                </div>
+            </div>
+
+            <!-- LE DÉPÔT DE TESTS, commun à tous les vérificateurs : là où l'étape 3 de la chaîne de validation
+                 écrit son scénario. Une référence `forge/projet` (réglage d'équipe) ; vide = déduit s'il n'y a
+                 qu'un candidat. Le champ caché appartient à #configForm, comme ceux du bloc ci-dessus. -->
+            <div class="form form-plafond" style="max-width:520px">
+                <h3 data-i18n="settings.verifier.group.tests">Dépôt de tests</h3>
+                <label><span data-i18n="settings.lbl.test-repo">Dépôt de tests</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.test-repo" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                    <div class="combo" id="testRepoBox">
+                        <input class="cb-search" data-combo="cfg-test-repo" autocomplete="off" placeholder="(déduit)" data-i18n-placeholder="settings.ph.test-repo" />
+                        <input type="hidden" class="cfg-test-repo" name="test_repo" form="configForm" value="" data-label="" />
+                        <div class="combo-options" hidden></div>
+                    </div>
+                </label>
+                <div class="form-actions">
+                    <button class="btn btn-primary" type="submit" form="configForm" title="Enregistrer les réglages" data-i18n-title="settings.title.enregistrer-les-reglages"><svg class="ico"><use href="#i-save"/></svg><span data-i18n="settings.btn.enregistrer">Enregistrer</span></button>
                 </div>
             </div>
 
@@ -118,6 +140,15 @@
                     <summary data-i18n="settings.verifier.advanced">Avancé</summary>
                     <label><span data-i18n="settings.verifier.lbl.report">Rapport JUnit produit par les commandes (optionnel)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.verifier.tip.report" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
                         <input name="report_path" placeholder="ex. reports/junit.xml" data-i18n-placeholder="settings.verifier.ph.report" />
+                    </label>
+                    <!-- Le dépôt de tests de CE vérificateur, quand il est celui des scénarios d'une chaîne : il surcharge
+                         celui des réglages (en tête de page). Vide = le réglage général. -->
+                    <label><span data-i18n="settings.verifier.lbl.test-repo">Dépôt de tests (surcharge le réglage général)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.verifier.tip.test-repo" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                        <div class="combo" id="verifierTestRepoBox">
+                            <input class="cb-search" data-combo="vf-test-repo" autocomplete="off" placeholder="(réglage général)" data-i18n-placeholder="settings.verifier.ph.test-repo" />
+                            <input type="hidden" class="vf-test-repo" name="test_repo" value="" data-label="" />
+                            <div class="combo-options" hidden></div>
+                        </div>
                     </label>
                     <label><span data-i18n="settings.verifier.lbl.env">Variables d'environnement (optionnel, une par ligne)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.verifier.tip.env" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
                         <textarea name="env" rows="3" placeholder="PATH=/home/moi/.nvm/versions/node/v20/bin:/usr/bin:/bin" data-i18n-placeholder="settings.verifier.ph.env"></textarea>
@@ -234,7 +265,7 @@
             <!-- Répertoires LOCAUX : un dossier de la machine, un sous-dossier par projet git.
                  Sert à l'onglet Git → Navigation et au choix du dossier du codage hors dépôt. -->
             <h2 data-i18n="settings.localroot.title">Répertoires locaux</h2>
-            <p class="muted" style="max-width:760px" data-i18n="settings.localroot.intro">Un répertoire local contient un dossier par projet git déjà cloné sur ta machine. Il alimente l'onglet Git → Navigation et le codage hors dépôt.</p>
+            <p class="muted" style="max-width:760px" data-i18n="settings.localroot.intro">Un répertoire local contient un dossier par projet git déjà cloné sur ta machine. Il alimente l'onglet Git → Navigation et le codage sur dépôt local.</p>
             <form id="localRootForm" class="form inline">
                 <input name="path" placeholder="/chemin/vers/mes-projets" data-i18n-placeholder="settings.localroot.ph.path" required style="flex:2" /><button type="button" class="hint" tabindex="0" data-i18n-tip="settings.localroot.tip.path" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
                 <input name="label" placeholder="nom affiché (optionnel)" data-i18n-placeholder="settings.localroot.ph.label" /><button type="button" class="hint" tabindex="0" data-i18n-tip="settings.localroot.tip.label" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
@@ -441,12 +472,63 @@
             <div id="dataSyncConflicts"></div>
             <!-- LES POSTES : une ligne par auteur du dépôt de données — sa dernière synchro, « silencieux »
                  au-delà du seuil ci-dessous. Un diagnostic de synchro (les données de qui sont périmées),
-                 pas une présence : il vit ici, et la page Équipe n'en dit qu'un nombre. -->
+                 pas une présence (`src/data/postes.js`). -->
             <h3 data-i18n="datasync.group.team">Postes de l'équipe</h3>
             <div id="dataSyncPostes" class="datasync-postes"></div>
             <label><span data-i18n="datasync.lbl.team-quiet-days">Poste silencieux après N jours ouvrés</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="datasync.tip.team-quiet-days" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button> <input form="configForm" name="team_quiet_days" type="number" min="0" max="365" step="1" placeholder="2" /></label>
         </div>
         </div><!-- /sub-datasync -->
+
+        <!-- Sous-onglet : Sécurité — le coffre des jetons (mot de passe maître) et la 2FA
+             (js/ecrans/reglages/securite.js). Chaque action a son petit formulaire, replié tant
+             qu'on ne l'a pas demandée : rien ne part sans le mot de passe tapé. -->
+        <div id="sub-security" class="subtab">
+        <h2 data-i18n="settings.security.title">Sécurité</h2>
+        <p class="muted reglages-secu-intro" data-i18n="settings.security.intro">Par défaut, les jetons GitLab, GitHub, Jira, Confluence et ceux des plugins sont stockés en clair dans la base de ce poste. Le coffre les chiffre par un mot de passe maître, demandé à chaque lancement de Mergerie : une copie du fichier — sauvegarde, disque volé — ne les livre plus.</p>
+        <div class="form reglages-secu-bloc">
+            <h3 data-i18n="settings.security.vault.title">Coffre des jetons</h3>
+            <p id="secuEtat" class="reglages-secu-etat"></p>
+            <div class="form-actions">
+                <button type="button" class="btn btn-primary" id="secuActiver"><svg class="ico"><use href="#i-lock"/></svg><span data-i18n="settings.security.vault.enable">Protéger les tokens en coffre</span></button>
+                <button type="button" class="btn" id="secuDesactiver" hidden><span data-i18n="settings.security.vault.disable">Désactiver le coffre</span></button>
+                <button type="button" class="btn" id="secuChanger" hidden><span data-i18n="settings.security.password.change">Changer le mot de passe maître</span></button>
+                <button type="button" class="btn" id="secuVerrouiller" hidden><svg class="ico"><use href="#i-lock"/></svg><span data-i18n="settings.security.lock">Verrouiller maintenant</span></button>
+            </div>
+            <form id="secuFormActiver" class="reglages-secu-form" hidden>
+                <p class="muted" data-i18n="settings.security.vault.enable-help">Retiens-le bien : sans lui, les jetons sont perdus et il faudra les ressaisir.</p>
+                <label><span data-i18n="settings.security.password.new">Mot de passe maître</span> <input type="password" name="mdp" autocomplete="new-password" required /></label>
+                <label><span data-i18n="settings.security.password.confirm">Confirmer le mot de passe</span> <input type="password" name="confirmation" autocomplete="new-password" required /></label>
+                <div class="form-actions"><button type="submit" class="btn btn-primary" data-i18n="settings.security.vault.enable-submit">Chiffrer les jetons</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
+            </form>
+            <form id="secuFormDesactiver" class="reglages-secu-form" hidden>
+                <p class="muted" data-i18n="settings.security.vault.disable-help">Les jetons redeviennent lisibles en clair dans la base de ce poste, comme avant le coffre. La 2FA est désactivée avec.</p>
+                <label><span data-i18n="settings.security.password.current">Mot de passe maître actuel</span> <input type="password" name="mdp" autocomplete="current-password" required /></label>
+                <div class="form-actions"><button type="submit" class="btn btn-danger" data-i18n="settings.security.vault.disable-submit">Remettre les jetons en clair</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
+            </form>
+            <form id="secuFormMdp" class="reglages-secu-form" hidden>
+                <label><span data-i18n="settings.security.password.current">Mot de passe maître actuel</span> <input type="password" name="ancien" autocomplete="current-password" required /></label>
+                <label><span data-i18n="settings.security.password.new">Mot de passe maître</span> <input type="password" name="nouveau" autocomplete="new-password" required /></label>
+                <label><span data-i18n="settings.security.password.confirm">Confirmer le mot de passe</span> <input type="password" name="confirmation" autocomplete="new-password" required /></label>
+                <div class="form-actions"><button type="submit" class="btn btn-primary" data-i18n="settings.security.password.change-submit">Changer</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
+            </form>
+        </div>
+        <div class="form reglages-secu-bloc">
+            <h3 data-i18n="settings.security.totp.title">Double authentification</h3>
+            <label class="inline-check"><input type="checkbox" id="secuTotp" /> <span data-i18n="settings.security.totp.enable">Activer la 2FA</span></label>
+            <p class="muted" id="secuTotpAide" data-i18n="settings.security.totp.help">À la connexion, un code à six chiffres d'une application d'authentification (Google Authenticator, Authy, 1Password…) s'ajoute au mot de passe maître. Disponible une fois le coffre activé.</p>
+            <form id="secuFormTotp" class="reglages-secu-form" hidden>
+                <p class="muted" data-i18n="settings.security.totp.scan">Scanne ce QR code avec ton application, ou saisis la clé à la main, puis tape le code qu'elle affiche.</p>
+                <div id="secuQr" class="reglages-secu-qr"></div>
+                <code id="secuSecret" class="reglages-secu-cle"></code>
+                <label><span data-i18n="settings.security.totp.code">Code à six chiffres</span> <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" required /></label>
+                <div class="form-actions"><button type="submit" class="btn btn-primary" data-i18n="settings.security.totp.enable-submit">Activer</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
+            </form>
+            <form id="secuFormTotpOff" class="reglages-secu-form" hidden>
+                <label><span data-i18n="settings.security.password.current">Mot de passe maître actuel</span> <input type="password" name="mdp" autocomplete="current-password" required /></label>
+                <div class="form-actions"><button type="submit" class="btn btn-danger" data-i18n="settings.security.totp.disable-submit">Désactiver la 2FA</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
+            </form>
+        </div>
+        </div><!-- /sub-security -->
 
         <!-- Sous-onglet : Git — connexion GitLab + dossier de clonage (déplacés depuis Général),
              et la palette de commandes git de l'onglet « Commandes Git ». Champs rattachés à
@@ -504,6 +586,7 @@
             <label><span data-i18n="settings.lbl.jira-watch-minutes">Vérifier les tickets surveillés toutes les</span> <button type="button" class="hint" tabindex="-1" aria-label="Cadence de vérification des tickets surveillés, en minutes. 0 = surveillance désactivée. Alimente aussi le compteur du menu Jira." data-tip="Cadence de vérification des tickets surveillés, en minutes. 0 = surveillance désactivée. Alimente aussi le compteur du menu Jira." data-i18n-tip="settings.tip.jira-watch-minutes"><svg class="ico"><use href="#i-info"/></svg></button> <input form="configForm" name="jira_watch_minutes" type="number" min="0" step="1" placeholder="5" /></label>
             <!-- JIRA → STATS : ce qui compte comme « bug » et comme « US ». Le nom d'un type est libre
                  d'une instance à l'autre ; une décision d'équipe, partagée comme le reste. -->
+            <label><span data-i18n="settings.lbl.jira-tech-marker">Commentaire technique repris dans la review</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.jira-tech-marker" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button> <input form="configForm" name="jira_tech_marker" placeholder="#tech" /></label>
             <label><span data-i18n="settings.lbl.jira-stats-bug-types">Types comptés comme « bug » (Jira → Stats)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.jira-stats-bug-types" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button> <input form="configForm" name="jira_stats_bug_types" placeholder="Bug" /></label>
             <label><span data-i18n="settings.lbl.jira-stats-us-types">Types comptés comme « US » (Jira → Stats)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.jira-stats-us-types" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button> <input form="configForm" name="jira_stats_us_types" placeholder="Story, User Story" /></label>
             <!-- B10 : le verdict d'une vérification remonte vers le ticket. Décoché par
@@ -649,6 +732,20 @@
             <label class="inline-check"><input form="configForm" name="mr_commits_enabled" type="checkbox" /> <span data-i18n="settings.lbl.mr-commits-enabled">Relever les commits des MR ouvertes</span>
                 <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.mr-commits-enabled" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
             <p class="field-note" id="mrCommitsDep" hidden data-i18n="settings.mr-commits.dep">Nécessite « Relever les fichiers des MR ouvertes » ci-dessus, dont il partage le plafond : sans relevé, aucun badge.</p>
+            <!-- LES RETOUCHES APRÈS MERGE : quand une MR mergée B réécrit des lignes qu'une MR mergée A avait
+                 introduites dans les N jours d'avant, le dire sur la carte de A — un fait de git (blame sur le
+                 clone), aucun appel d'IA ni de forge. D'équipe : c'est le chiffre qui calibre le seuil. -->
+            <label class="inline-check"><input form="configForm" name="fix_links_enabled" type="checkbox" /> <span data-i18n="settings.lbl.fix-links-enabled">Suivre les retouches après merge</span>
+                <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.fix-links-enabled" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <label class="sous-reglage"><span data-i18n="settings.lbl.fix-window-days">Fenêtre en jours</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.fix-window-days" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <input form="configForm" name="fix_window_days" type="number" min="1" max="365" step="1" placeholder="30" />
+            </label>
+            <label class="sous-reglage"><span data-i18n="settings.lbl.fix-min-lines">Lignes réécrites minimales</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.fix-min-lines" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <input form="configForm" name="fix_min_lines" type="number" min="0" max="100000" step="1" placeholder="3" />
+            </label>
+            <label class="sous-reglage"><span data-i18n="settings.lbl.fix-links-max">Au plus N MR analysées par tour</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.fix-links-max" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <input form="configForm" name="fix_links_max" type="number" min="0" max="1000" step="1" placeholder="10" />
+            </label>
             <!-- LES TESTS TOUCHÉS : « 14 fichiers · 0 test » sur la carte, calculé sur les listes de
                  fichiers des croisements par des MOTIFS de chemin — un fichier est un test ou n'en est
                  pas un, sans IA, sans couverture. Sans relevé des fichiers, pas de badge : la note le dit. -->
@@ -805,7 +902,7 @@
                  qu'il s'applique aux sessions de codage — dépôt ET hors dépôt —, au même endroit
                  que ce qui concerne les sessions d'agent. -->
             <h2 data-i18n="settings.extra.title">Consignes permanentes</h2>
-            <p class="muted" data-i18n="settings.extra.intro">Ajoutées à la fin du prompt de TOUTES les sessions de codage et de codage hors dépôt — au premier lancement comme à chaque suivi. Ce qu'on redit à chaque fois : la langue des commentaires, une commande à lancer avant de committer, une interdiction. Laissé vide, rien n'est ajouté.</p>
+            <p class="muted" data-i18n="settings.extra.intro">Ajoutées à la fin du prompt de TOUTES les sessions de codage et de codage sur dépôt local — au premier lancement comme à chaque suivi. Ce qu'on redit à chaque fois : la langue des commentaires, une commande à lancer avant de committer, une interdiction. Laissé vide, rien n'est ajouté.</p>
             <div class="form">
                 <label><span data-i18n="settings.extra.lbl">Consignes ajoutées à chaque session</span>
                     <textarea form="configForm" name="ai_extra_instructions" rows="5" placeholder="Ex. : commente en français ; lance `npm run check` avant de committer." data-i18n-placeholder="settings.extra.ph"></textarea></label>

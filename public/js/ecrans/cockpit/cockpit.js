@@ -1,0 +1,108 @@
+'use strict';
+/* LE COCKPIT : ce qui attend l'utilisateur, ce qui tourne, ce qui a abouti — les sessions de codage du jour
+   et leur chaîne de validation. Un sous-onglet de Dev IA, relu toutes les trois secondes tant qu'il est affiché : c'est
+   l'écran qu'on laisse ouvert pendant que les agents travaillent. Chaque ligne ouvre sa session ; la
+   chaîne se lit (et se relance) comme sur la carte de Dev IA. */
+// @expose loadCockpit
+let cockpitDonnees = null;
+let cockpitTimer = null;
+
+function cockpitRaison(r) {
+  if (r.quoi === 'base') return tr('cockpit.reason.base', { name: r.nom });
+  if (r.quoi === 'branche') return r.cause ? tr('cockpit.reason.branch-diag', { name: r.nom, cause: tr(`task.chaine.diag.cause.${r.cause}`) }) : tr('cockpit.reason.branch', { name: r.nom });
+  if (r.quoi === 'scenario') return tr('cockpit.reason.scenario', { detail: r.detail || '' });
+  return tr('cockpit.reason.error', { name: r.nom || '', detail: r.detail || '' });
+}
+function cockpitActions(l, { pret = false } = {}) {
+  const enCours = !!l.job || l.status === 'running';
+  return `<span class="cockpit-actions">
+    ${pret ? `<button type="button" class="btn btn-sm btn-primary" data-cockpit-run="${l.task_id}"><svg class="ico"><use href="#i-play"/></svg>${esc(tr('cockpit.journee.go'))}</button>
+    <button type="button" class="btn btn-sm" data-cockpit-edit="${l.task_id}"><svg class="ico"><use href="#i-edit"/></svg>${esc(tr('cockpit.journee.edit'))}</button>` : ''}
+    ${enCours ? '' : `<button type="button" class="btn btn-sm btn-ghost" data-cockpit-del="${l.task_id}" data-cockpit-n="${l.n_ticket || 1}" data-cockpit-key="${esc(l.jira_key || '')}" title="${esc(tr('cockpit.delete.title'))}" aria-label="${esc(tr('cockpit.delete.title'))}"><svg class="ico"><use href="#i-trash"/></svg></button>`}
+  </span>`;
+}
+function cockpitLigne(l, { quoi = null, pret = false } = {}) {
+  const projets = (l.projets || []).map((p) => `${esc(p.project)} · <code>${esc(p.branch || '')}</code>`).join(' — ');
+  let pourquoi = '';
+  if (quoi === 'question') pourquoi = tr('cockpit.why.question');
+  else if (quoi === 'plan') pourquoi = tr('cockpit.why.plan');
+  else if (quoi === 'erreur') pourquoi = tr('cockpit.why.error', { detail: l.detail || '' });
+  else if (quoi === 'chaine') pourquoi = (l.raisons || []).map(cockpitRaison).join(' · ');
+  const job = l.job ? `<span class="tag to_review">${esc(l.job.en_file ? tr('cockpit.job.queued') : tr('cockpit.job.running'))}</span> <span class="muted cockpit-job">${esc(l.job.message || '')}</span>` : '';
+  return `<div class="cockpit-item${quoi ? ` is-${quoi}` : ''}" data-cockpit-task="${l.task_id}">
+    <div class="cockpit-item-head">
+      <button type="button" class="cockpit-titre" data-cockpit-open="${l.task_id}">#${l.task_id} ${esc(l.label || '')}</button>
+      ${job}
+      <span class="spacer"></span>
+      ${cockpitActions(l, { pret })}
+    </div>
+    <div class="meta">${projets}</div>
+    ${pourquoi ? `<div class="cockpit-pourquoi">${esc(pourquoi)}</div>` : ''}
+    ${friseHtml({ id: l.task_id, kind: 'code', workflow: l.workflow })}
+  </div>`;
+}
+function cockpitSection(cle, lignes, rendu) {
+  return `<section class="cockpit-sec" data-cockpit-sec="${cle}">
+    <h3>${esc(tr(`cockpit.sec.${cle}`))} <span class="seg-count">${lignes.length}</span></h3>
+    ${lignes.length ? lignes.map(rendu).join('') : `<p class="muted cockpit-vide">${esc(tr(`cockpit.empty.${cle}`))}</p>`}
+  </section>`;
+}
+/* Relu toutes les 3 s : rien ne change, rien ne se réécrit — le focus, une phase dépliée et les animations de
+   la frise restent où ils sont. */
+let cockpitHtml = '';
+function renderCockpit(d) {
+  const box = $('#cockpitBox');
+  if (!box) return;
+  const html = cockpitSection('a_toi', d.a_toi, (l) => cockpitLigne(l, { quoi: l.quoi }))
+    + cockpitSection('pret', d.pret || [], (l) => cockpitLigne(l, { pret: true }))
+    + cockpitSection('en_cours', d.en_cours, (l) => cockpitLigne(l))
+    + cockpitSection('termine', d.termine, (l) => cockpitLigne(l));
+  if (html === cockpitHtml && box.firstElementChild) return;
+  cockpitHtml = html;
+  friseHorloge();
+  box.innerHTML = html;
+}
+async function loadCockpit() {
+  try { cockpitDonnees = await api('/cockpit'); } catch (e) { const b = $('#cockpitBox'); if (b) b.innerHTML = errorBox(explainError(e.message)); cockpitHtml = ''; return; }
+  renderCockpit(cockpitDonnees);
+  // Relu tant que le sous-onglet est à l'écran ; arrêté dès qu'on en sort.
+  if (!cockpitTimer) {
+    cockpitTimer = setInterval(() => {
+      if (!$('#tab-task.active.vue-cockpit')) { clearInterval(cockpitTimer); cockpitTimer = null; return; }
+      if (!document.hidden) api('/cockpit').then((d) => { cockpitDonnees = d; renderCockpit(d); }).catch(() => {});
+    }, 3000);
+  }
+}
+$('#cockpitBox') && $('#cockpitBox').addEventListener('click', async (e) => {
+  if (!e.target.closest) return;
+  const o = e.target.closest('[data-cockpit-open]');
+  if (o) { ouvrirSession(Number(o.dataset.cockpitOpen), 'code'); return; }
+  const run = e.target.closest('[data-cockpit-run]');
+  if (run) {
+    try { await busy(run, () => api(`/tasks/${run.dataset.cockpitRun}/run`, { method: 'POST', body: {} })); toast(tr('toast.session-lancee')); }
+    catch (err) { toast(explainError(err.message), true); }
+    loadCockpit(); refreshStatus();
+    return;
+  }
+  const ed = e.target.closest('[data-cockpit-edit]');
+  if (ed) { openTaskEdit(Number(ed.dataset.cockpitEdit)); return; }
+  const del = e.target.closest('[data-cockpit-del]');
+  if (del) await supprimerElementCockpit(del);
+});
+/* Supprimer un élément : la session — et, si elle vient d'un ticket, toutes celles du même ticket. Confirmé dans
+   la fenêtre de l'application (jamais `confirm()`), qui dit combien partent. */
+async function supprimerElementCockpit(b) {
+  const n = Number(b.dataset.cockpitN) || 1;
+  const key = b.dataset.cockpitKey;
+  const ok = await confirmDialog({
+    title: tr('cockpit.delete.title'),
+    text: key ? tr('cockpit.delete.text-ticket', { key, n, count: n }) : tr('cockpit.delete.text'),
+    confirmLabel: tr('cockpit.delete.ok'),
+  });
+  if (!ok) return;
+  try {
+    const r = await api('/cockpit/supprimer', { method: 'POST', body: { task_id: Number(b.dataset.cockpitDel) } });
+    toast(tr('cockpit.delete.done', { n: r.supprimees.length, count: r.supprimees.length }));
+  } catch (err) { toast(explainError(err.message), true); }
+  loadCockpit();
+}

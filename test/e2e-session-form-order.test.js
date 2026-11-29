@@ -107,6 +107,8 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       /* La liste des vérificateurs est vide ici (aucun ne couvre le dépôt) : elle DIT pourquoi,
          juste dessous, au lieu de laisser un menu muet. */
       'taskVerifierMissing',
+      // La chaîne de validation : elle remplace « Vérifier après » quand on la choisit, juste dessous.
+      'taskChaineBox',
       /* « Prévenir Jira » vit avec les décisions qui portent sur la merge request : il
          n'apparaît qu'en codage, et seulement si Jira est connecté. */
       'taskNotifyJiraRow',
@@ -115,11 +117,13 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'taskReviewAfterRow',
       'taskConvergeRow',
       'taskAutoPushRow',
+      'taskCommitRow',                 // le message du commit, avec les décisions git — plus caché sous « Avancé »
       'taskImages',                    // une possibilité, pas une étape
       'taskAskQuestionsRow',           // COMMENT : l'IA peut demander, hors de l'accordéon
       'taskPlanFirstRow',              // …et planifier d'abord : même famille, codage seulement
       'taskScheduleRow',               // QUAND : lancer plus tard, juste au-dessus du bouton qu'elle renomme
-      'taskAdvanced',                  // message de commit, session d'agent, skills — replié
+      'taskRepeatRow',                 // …ou répéter : l'autre façon de dire quand, elle aussi renomme le bouton
+      'taskAdvanced',                  // session d'agent, skills — replié
     ]);
     assert.equal(await page.evaluate(() => document.querySelector('#taskAdvanced').open), false, 'l’avancé démarre replié');
     assert.deepEqual(erreurs, []);
@@ -135,7 +139,11 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'taskLocalWrap',
       'taskLocalWarn',
       'label',
-      'taskLocalBranchRow',            // la branche, facultative : sans elle, rien de « une fois le code écrit »
+      'taskLocalBranchRow',            // la branche, facultative : les cases git la proposent si elle manque
+      'groupe:task.group.after',
+      'taskConvergeRow',
+      'taskAutoPushRow',
+      'taskCreateMrRow',
       'taskImages',
       'taskAskQuestionsRow',
       'taskScheduleRow',
@@ -157,6 +165,7 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'taskImages',
       'taskAskQuestionsRow',
       'taskScheduleRow',
+      'taskRepeatRow',
       'taskAdvanced',
     ]);
     assert.ok(!ordre.includes('groupe:task.group.after'),

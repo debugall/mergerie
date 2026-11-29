@@ -8,7 +8,7 @@ const CONFIG_FIELDS = ['gitlab_url', 'jira_url', 'jira_email', 'jira_token', 'ac
   'github_url', 'github_token',
   'clone_path', 'prompt_review', 'prompt_explain', 'prompt_modify', 'prompt_fix', 'ai_extra_instructions',
   'converge_threshold', 'converge_max_passes', 'jira_watch_minutes', 'retention_days', 'mr_retention_days', 'clone_blobless',
-  'verif_auto_max', 'verif_auto_authors', 'review_auto_max', 'todo_close_on_merge', 'jira_test_key', 'agent_auto_max',
+  'verif_auto_max', 'verif_auto_authors', 'test_repo', 'review_auto_max', 'todo_close_on_merge', 'jira_test_key', 'agent_auto_max',
   'agent_max_turns', 'agent_daily_budget_usd',
   'agent_write_mode', 'agent_write_allow', 'agent_sandbox_network_domains',
   'agent_mode',
@@ -18,11 +18,12 @@ const CONFIG_FIELDS = ['gitlab_url', 'jira_url', 'jira_email', 'jira_token', 'ac
   'stale_mr_days', 'auto_runner', 'auto_post_review_link', 'review_link_template', 'jira_notify_template',
   'jira_notify_merge', 'jira_merge_template',
   'periode_banner_days', 'periode_hide_bots', 'periode_watch_protected',
-  'jira_stats_bug_types', 'jira_stats_us_types',
+  'jira_stats_bug_types', 'jira_stats_us_types', 'jira_tech_marker',
   'mr_files_enabled', 'mr_files_max', 'mr_files_cross_targets',
   'tests_touched_enabled', 'tests_touched_min_code', 'test_patterns', 'neutral_patterns',
   'deps_enabled', 'manifest_patterns',
   'mr_commits_enabled',
+  'fix_links_enabled', 'fix_window_days', 'fix_min_lines', 'fix_links_max',
   'registry_enabled', 'registry_recent_days', 'registry_max', 'private_patterns', 'registry_urls',
   /* Données partagées : l'adresse du dépôt d'équipe, sa branche, la cadence. De POSTE — c'est
      par là que cette machine rejoint l'équipe, et la mettre dans les réglages d'équipe serait
@@ -231,7 +232,8 @@ function renderNotifSettings() {
   /* Les genres déclarés par les plugins actifs : une case chacun, posée une fois dans la liste. */
   const zone = $('#notifPluginKinds');
   if (zone && !zone.childElementCount) {
-    zone.innerHTML = pluginsNotifKinds().map((k) => `<label class="inline-check"><input type="checkbox" data-notif="${esc(k.type)}" /> <span>${esc(k.i18n ? tr(k.i18n) : k.label)}</span></label>`).join('');
+    // `own` : le plugin règle ce genre dans ses propres réglages (même préférence locale), pas ici.
+    zone.innerHTML = pluginsNotifKinds().filter((k) => !k.own).map((k) => `<label class="inline-check"><input type="checkbox" data-notif="${esc(k.type)}" /> <span>${esc(k.i18n ? tr(k.i18n) : k.label)}</span></label>`).join('');
     $$('#notifPluginKinds [data-notif]').forEach((cb) => cb.addEventListener('change', () => { const q = notifPrefs(); q[cb.dataset.notif] = cb.checked; setNotifPrefs(q); updateMuteBtn(); }));
   }
   $$('#sub-notif [data-notif]').forEach((cb) => { cb.checked = !!p[cb.dataset.notif]; });
@@ -287,3 +289,25 @@ document.addEventListener('click', async (e) => {
   } catch (err) { toast(explainError(err.message), true); }
 });
 
+
+/* LE DÉPÔT DE TESTS (Réglages → Vérificateurs) : un combo, car les dépôts peuvent être nombreux. La valeur
+   est la référence `forge/projet` — réglage d'équipe, un id ne voyagerait pas ; le libellé, le projet. */
+const refDepot = (r) => `${r.forge || 'gitlab'}/${r.project}`;
+function poserDepotTests(ref) {
+  const box = $('#testRepoBox');
+  if (!box) return;
+  const v = String(ref || '');
+  const label = v ? v.slice(v.indexOf('/') + 1) : '';
+  const cache = box.querySelector('.cfg-test-repo');
+  cache.value = v;
+  cache.dataset.label = label;
+  const champ = box.querySelector('.cb-search');
+  champ.value = label;
+  champ.title = label;
+}
+if ($('#testRepoBox')) {
+  wireCombo($('#testRepoBox').parentNode, 'cfg-test-repo', async () => [
+    { value: '', label: tr('settings.opt.test-repo.none') },
+    ...(await loadRepoOptions()).map((r) => ({ value: refDepot(r), label: r.project })),
+  ]);
+}
