@@ -3637,38 +3637,51 @@ fixes it if the branch is at fault.
 - **When to use it.** Behind the “branch broken” outcome of a Verification, when broken tests need to be
   understood before being fixed; its “fixed” outcome goes back to the Verification as a loop (`↺ ×2`).
 - **When not to use it.** To fix review feedback, use a Coding node in follow-up mode. To fix tests the
-  Tests node just wrote, use Tests itself, as a loop. Without a Coding node upstream (a pipeline started
-  from an existing merge request), it is refused: it needs the session that wrote the code.
-- **It needs.** A red Verification upstream (by default the closest) and the session of a Coding node
-  upstream (by default the closest). Optional: the method — the built-in instruction, or a skill of the
+  Tests node just wrote, use Tests itself, as a loop.
+- **It needs.** A red Verification upstream (by default the closest) and a session: the one of a Coding
+  node upstream (by default the closest), otherwise — a pipeline started from a merge request or from
+  repositories with their branch — the one the node opens itself on the received branches, with no coding
+  pass. Optional: the method — the built-in instruction, or a skill of the
   test repository. One round per pass; on the same commits and the same verifier, it returns the same
   outcome without asking the AI again. Several red verifiers: the first one, the next ones on the
   following round.
 - **It returns.** `cause`, `preuve`, `perimetre`.
 - **What it writes elsewhere.** When the cause is the branch, the session fixes, commits and pushes on
-  its branch (its merge request updates). The test repository itself is only linked read-only.
+  its branch (its merge request updates). The test repository itself is only linked read-only. With no
+  Coding node upstream, the branch is someone else's: with a separate test repository set (the
+  verifier's, otherwise the shared setting), nothing is written there; with no test repository set, the
+  fix is committed and pushed there.
 - **Outcomes.** `fixed`: the cause was the branch, the session fixed, committed, pushed; wire it to the
   Verification, as a loop (`↺ ×2`), to replay; with no arrow, this path of the pipeline ends there —
-  without re-verifying. `base`: the test already broke before the branch, nothing was changed.
+  without re-verifying. `branch at fault`: the cause is the branch and nothing was fixed — the case with
+  no Coding node upstream and a separate test repository; wire it to an Output or a comment that tells
+  its author. `base`: the test already broke before the branch, nothing was changed.
   `environment`: the cause is the execution environment (a missing service, a configuration, the
   network), not the code. `flaky`: the test passes and breaks without the code changing; it can be wired
   to the Verification as a loop to try again. `unknown`: the session returned no usable conclusion — open
   it to read what it answered. `failure`: the session ended in error before concluding. With no arrow,
-  these five stop on “Your turn”, with the diagnosis to read.
+  these six stop on “Your turn”, with the diagnosis to read.
 
 <a id="pipelines-tests"></a>
 #### Tests
 
-Writes the tests for what was just coded, where they live: in the session's repositories, and in the
-separate test repositories of your verifiers.
+Writes the tests for what was just coded — or for what a merge request or a branch brings — where they
+live: in the session's repositories, and in the separate test repositories of your verifiers.
+
+**The tests of a merge request made by someone else.** A pipeline with no Coding node: Manual (a “merge
+request” field, or repositories with a branch each) → Verification → Tests → Verification of the tests →
+Merge request “ready”. The node opens a session itself on the received branches, with no coding pass.
+With a separate test repository set, those branches are left untouched: the pipeline delivers the test
+merge request, on a branch of the same name in the test repository. With no test repository set, the
+tests are committed and pushed to the received branches.
 
 - **When to use it.** After a green Verification, to cover the new code: Verification → Tests →
   Verification (of the tests). When that second Verification breaks, its “branch broken” arrow comes back
   here as a loop: with that red verdict, the node fixes the tests it wrote.
 - **When not to use it.** To run the tests, use Verification: this node writes, it executes nothing. To
-  fix the code when an existing test breaks, use Diagnosis. Without a Coding node upstream, it is
-  refused: it needs the session that wrote the code.
-- **It needs.** The session of a Coding node upstream (by default the closest). Optional: the verifiers
+  fix the code when an existing test breaks, use Diagnosis.
+- **It needs.** A session: the one of a Coding node upstream (by default the closest), otherwise the one
+  the node opens itself on the received branches. Optional: the verifiers
   the test repositories are derived from (by default those of the Verification upstream), what to test
   (4,000 characters at most, variables allowed), and a red verdict to fix. Each separate test repository
   must have its local clone.
@@ -3677,7 +3690,8 @@ separate test repositories of your verifiers.
   outside tests was touched, otherwise 0).
 - **What it writes elsewhere.** In the session's repositories: commit and push on its branch (its merge
   request updates). In each separate test repository: a branch named after the session, pushed, with a
-  draft merge request.
+  draft merge request. With no Coding node upstream: nothing in the received branches as soon as a
+  separate test repository is set; otherwise the tests are committed and pushed there.
 - **Outcomes.** `written`: test files were added or modified, they still have to be run; wire it to a
   Verification that also receives `{{tests.perimetre_tests}}`; with no arrow, the tests are written but
   never run. `covered`: nothing to write — the agent names existing tests that already cover the change,

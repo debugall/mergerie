@@ -6,7 +6,10 @@
      journal et la méthode (un skill du dépôt de tests, ou la consigne intégrée), et rend un bloc cause + preuve.
    — Un tour par passage : le plafond est le `×n` de la flèche de boucle. Un diagnostic n'est pas redemandé
      sur les mêmes commits : le nœud rend alors la même issue, sans appel d'IA.
-   — Une session, un seul pilote : refusé sur une session dont la chaîne câblée est active. */
+   — Une session, un seul pilote : refusé sur une session dont la chaîne câblée est active.
+   — Sans Codage en amont, le nœud ouvre une session PORTEUSE sur le périmètre reçu (`porteuse.js`). Avec un
+     dépôt de tests séparé renseigné pour le vérificateur, elle CONSTATE sans corriger : une cause `branche`
+     sort par l'issue `branche`, la branche du développeur intacte. Sans dépôt de tests renseigné, elle corrige. */
 const db = require('../../../db');
 const groupes = require('../../../data/groupes');
 const { t } = require('../../../core/i18n');
@@ -14,9 +17,12 @@ const chaineDiag = require('../../chaine-diagnostic');
 const ordonnanceur = require('../../ordonnanceur');
 const depots = require('../depots');
 const codage = require('./codage');
+const porteuse = require('../porteuse');
 
 const lire = (j, d) => { try { return JSON.parse(j); } catch { return d; } };
-const ISSUE_DE = { branche: 'corrige', base: 'base', environnement: 'environnement', instable: 'instable', inconnu: 'inconnu' };
+const ISSUES = { branche: 'corrige', base: 'base', environnement: 'environnement', instable: 'instable', inconnu: 'inconnu' };
+// En lecture seule, la cause `branche` n'est pas corrigée : elle a son issue.
+const issueDe = (cause, lectureSeule) => (cause === 'branche' && lectureSeule ? 'branche' : (ISSUES[cause] || 'inconnu'));
 const projetsDe = (taskId) => db.prepare(`SELECT tt.repo_id, tt.branch, tt.base_branch, tt.commit_sha FROM task_target tt
   WHERE tt.task_id = ? AND tt.commit_sha IS NOT NULL AND tt.branch IS NOT NULL ORDER BY tt.id`).all(Number(taskId));
 const signature = (taskId) => projetsDe(taskId).map((p) => `${p.repo_id}:${p.commit_sha}`).join(',');
@@ -29,7 +35,7 @@ function sorties(taskId, d) {
 module.exports = {
   type: 'diagnostic',
   famille: 'operation',
-  exigeSession: true,
+  exigeSession: true,   // un Codage en amont, sinon une session porteuse ouverte sur le périmètre reçu
   champs: [
     { cle: 'verification', type: 'noeud', types: ['verification'] },
     { cle: 'session', type: 'noeud', types: ['codage'] },
@@ -39,7 +45,7 @@ module.exports = {
   entrees: [{ cle: 'perimetre', type: 'perimetre', defaut: 'amont' }],
   sorties: [{ cle: 'cause', type: 'texte' }, { cle: 'preuve', type: 'texte' }, { cle: 'perimetre', type: 'perimetre' }],
   issues: [
-    { cle: 'corrige', sansFleche: 'fin' }, { cle: 'base', sansFleche: 'a_toi' }, { cle: 'environnement', sansFleche: 'a_toi' },
+    { cle: 'corrige', sansFleche: 'fin' }, { cle: 'branche', sansFleche: 'a_toi' }, { cle: 'base', sansFleche: 'a_toi' }, { cle: 'environnement', sansFleche: 'a_toi' },
     { cle: 'instable', sansFleche: 'a_toi' }, { cle: 'inconnu', sansFleche: 'a_toi' }, { cle: 'echec', sansFleche: 'a_toi' },
   ],
   aide: {
@@ -48,22 +54,24 @@ module.exports = {
   },
   ecritDehors: () => false,
 
-  demarrer(ctx, entrees, params) {
+  async demarrer(ctx, entrees, params) {
     const noeudVerif = ctx.verificationDe();
     const dv = noeudVerif ? ctx.dernier(noeudVerif.cle) : null;
     const verdict = dv && dv.sorties && dv.sorties.verdict;
     if (!verdict || verdict.ok || !verdict.verification_id) throw new Error(t('pl.err.rien-a-diagnostiquer'));
     const noeudSession = ctx.sessionDe();
-    const taskId = codage.sessionDuNoeud(ctx, noeudSession && noeudSession.cle);
+    const taskId = noeudSession ? codage.sessionDuNoeud(ctx, noeudSession.cle) : await porteuse.obtenir(ctx, entrees.perimetre);
     const task = db.prepare('SELECT * FROM task WHERE id = ?').get(taskId);
+    const lectureSeule = porteuse.estPorteuse(task) && porteuse.lectureSeule(taskId, [verdict.verificateur_id]);
     if (chaineActive(task)) throw new Error(t('pl.err.chaine-cablee', { id: taskId }));
     if (ordonnanceur.jobEnCoursPour(taskId)) throw new Error(t('pl.err.session-occupee', { id: taskId }));
     const sig = signature(taskId);
     // Déjà diagnostiqué sur ces commits, pour ce vérificateur : la même issue, sans redemander.
     const avant = ctx.etatPrecedent();
     if (avant && avant.dernier && avant.dernier.sig === sig && avant.verificateur_id === verdict.verificateur_id) {
-      ctx.journal(t('pl.log.diag-deja', { cause: t(`pl.issue.${ISSUE_DE[avant.dernier.cause] || 'inconnu'}`) }));
-      return { issue: ISSUE_DE[avant.dernier.cause] || 'inconnu', sorties: sorties(taskId, avant.dernier), state: avant, lien: { genre: 'session', id: taskId } };
+      const issue = issueDe(avant.dernier.cause, avant.lecture_seule);
+      ctx.journal(t('pl.log.diag-deja', { cause: t(`pl.issue.${issue}`) }));
+      return { issue, sorties: sorties(taskId, avant.dernier), state: avant, lien: { genre: 'session', id: taskId } };
     }
     let skill = null;
     if (params.methode === 'skill' && params.skill && params.skill.name) {
@@ -72,10 +80,11 @@ module.exports = {
       skill = { name: String(params.skill.name), repo_id: repo.id };
     }
     const couverts = groupes.couvertureVerifier(verdict.verificateur_id);
-    const diag = chaineDiag.lancer(task, { verifier_name: verdict.verificateur, diag: {} }, verdict.verification_id, sig, { couverts, projets: projetsDe(taskId), skill });
+    const diag = chaineDiag.lancer(task, { verifier_name: verdict.verificateur, diag: {} }, verdict.verification_id, sig, { couverts, projets: projetsDe(taskId), skill, lectureSeule });
+    if (lectureSeule) ctx.journal(t('pl.log.diag-lecture-seule'));
     return {
       ref_kind: 'task', ref_id: taskId, jobs: diag.en_cours.job_id ? [diag.en_cours.job_id] : [],
-      state: { diag, sig, verificateur_id: verdict.verificateur_id, verification_id: verdict.verification_id },
+      state: { diag, sig, verificateur_id: verdict.verificateur_id, verification_id: verdict.verification_id, lecture_seule: lectureSeule },
     };
   },
 
@@ -94,10 +103,11 @@ module.exports = {
     if (!etat.diag || !etat.diag.en_cours) return { etat: 'fini', issue: 'inconnu', sorties: { cause: 'inconnu', preuve: '', perimetre: codage.perimetreDe(taskId) }, lien };
     const dernier = chaineDiag.conclure(taskId, etat.diag);
     // Le diagnostic vaut pour les commits qu'il a vus EN PARTANT : c'est sur eux qu'il n'est pas redemandé.
+    const issue = issueDe(dernier.cause, etat.lecture_seule);
     return {
-      etat: 'fini', issue: ISSUE_DE[dernier.cause] || 'inconnu', sorties: sorties(taskId, dernier), lien,
+      etat: 'fini', issue, sorties: sorties(taskId, dernier), lien,
       state: { ...etat, dernier: { cause: dernier.cause, preuve: dernier.preuve, sig: etat.sig } },
-      raison: dernier.cause === 'branche' ? null : t('pl.raison.diagnostic', { cause: t(`pl.issue.${ISSUE_DE[dernier.cause] || 'inconnu'}`), preuve: dernier.preuve || '—' }),
+      raison: issue === 'corrige' ? null : t('pl.raison.diagnostic', { cause: t(`pl.issue.${issue}`), preuve: dernier.preuve || '—' }),
     };
   },
 

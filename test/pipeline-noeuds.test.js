@@ -58,7 +58,7 @@ describe('U-NOE — les adaptateurs : la lecture d’état', () => {
       if (echec) assert.equal(echec.sansFleche, 'a_toi', d.type);
     }
     assert.deepEqual(catalogue.declaration('verification').issues.map((i) => i.cle), ['vert', 'branche_cassee', 'base_cassee', 'echec']);
-    assert.deepEqual(catalogue.declaration('diagnostic').issues.map((i) => i.cle), ['corrige', 'base', 'environnement', 'instable', 'inconnu', 'echec']);
+    assert.deepEqual(catalogue.declaration('diagnostic').issues.map((i) => i.cle), ['corrige', 'branche', 'base', 'environnement', 'instable', 'inconnu', 'echec']);
     assert.deepEqual(catalogue.declaration('tests').issues.map((i) => i.cle), ['ecrits', 'couvert', 'rien', 'echec']);
     assert.deepEqual(catalogue.declaration('convergence').issues.map((i) => i.cle), ['fait', 'sous_le_seuil', 'echec']);
   });

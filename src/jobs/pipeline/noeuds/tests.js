@@ -4,6 +4,10 @@
    constat — l'état `scen` est rangé dans le passage au lieu de `verif_chaine`.
    — La session est reprise pour les tests de SES dépôts ; puis une passe d'agent neuve par dépôt de tests
      séparé, dans le clone local, sur une branche au nom de la session, avec une MR en brouillon.
+   — Sans Codage en amont (la merge request d'un autre, des dépôts avec leur branche), le nœud ouvre une session
+     PORTEUSE sur le périmètre reçu (`porteuse.js`). Avec un dépôt de tests séparé, seules ses passes tournent :
+     les branches du périmètre ne sont pas touchées. Sans dépôt de tests renseigné, les tests s'écrivent dans
+     ces branches, commités et poussés.
    — Avec un verdict rouge en entrée (la flèche `branche cassée` d'une Vérification y revient), le nœud
      CORRIGE les tests qu'il a écrits.
    — Une reprise interne (JSON invalide, bloc COUVERT refusé) reste dans le nœud, sans consommer la boucle.
@@ -14,6 +18,7 @@ const scenario = require('../../chaine-scenario');
 const ordonnanceur = require('../../ordonnanceur');
 const depots = require('../depots');
 const codage = require('./codage');
+const porteuse = require('../porteuse');
 const diagnostic = require('./diagnostic');
 
 const perimetreTests = (scen) => ((scen && scen.depots) || []).filter((d) => d.zone === 'tests' && d.sha_final)
@@ -44,7 +49,9 @@ function rougesDe(ctx, params) {
 module.exports = {
   type: 'tests',
   famille: 'operation',
-  exigeSession: true,
+  exigeSession: true,   // un Codage en amont, sinon une session porteuse ouverte sur le périmètre reçu
+  // Il ouvre la merge request en brouillon de chaque dépôt de tests séparé : un nœud Merge request « prête » peut suivre.
+  donneMr: () => true,
   champs: [
     { cle: 'session', type: 'noeud', types: ['codage'] },
     { cle: 'verificateurs', type: 'verificateurs' },
@@ -68,7 +75,7 @@ module.exports = {
 
   async demarrer(ctx, entrees, params) {
     const noeudSession = ctx.sessionDe();
-    const taskId = codage.sessionDuNoeud(ctx, noeudSession && noeudSession.cle);
+    const taskId = noeudSession ? codage.sessionDuNoeud(ctx, noeudSession.cle) : await porteuse.obtenir(ctx, entrees.perimetre);
     const task = db.prepare('SELECT * FROM task WHERE id = ?').get(taskId);
     if (diagnostic.chaineActive(task)) throw new Error(t('pl.err.chaine-cablee', { id: taskId }));
     if (ordonnanceur.jobEnCoursPour(taskId)) throw new Error(t('pl.err.session-occupee', { id: taskId }));
@@ -88,10 +95,13 @@ module.exports = {
     const r = await scenario.preparer(task, scen);
     if (r.erreur) return { issue: 'echec', sorties: sorties(taskId, scen), raison: r.erreur, state: { scen: { ...scen, erreur: r.erreur, cause: r.cause || 'preparer' }, reprises: 0 }, ref_kind: 'task', ref_id: taskId };
     scen = { ...scen, prepare: true, depots: [...(scen.depots || []).filter((d) => d.zone !== 'tests'), ...r.depots], positions: r.positions };
-    scen = scenario.lancerAgent(task, scen, corriger ? { quoi: 'corriger', rouges } : { quoi: 'ecrire' });
+    // Session porteuse et dépôt de tests séparé : la branche du développeur n'est pas touchée.
+    const sansSession = porteuse.estPorteuse(task) && r.depots.length > 0;
+    scen = scenario.lancerAgent(task, scen, corriger ? { quoi: 'corriger', rouges, sansSession } : { quoi: 'ecrire', sansSession });
     const porte = ordonnanceur.jobEnCoursPour(taskId);
     ctx.journal(t(corriger ? 'pl.log.tests-corrige' : 'pl.log.tests-ecrit'));
-    return { ref_kind: 'task', ref_id: taskId, jobs: porte ? [porte.jobId] : [], state: { scen, reprises: 0, mode: corriger ? 'corriger' : 'ecrire' } };
+    if (sansSession) ctx.journal(t('pl.log.tests-lecture-seule'));
+    return { ref_kind: 'task', ref_id: taskId, jobs: porte ? [porte.jobId] : [], state: { scen, reprises: 0, mode: corriger ? 'corriger' : 'ecrire', sans_session: sansSession } };
   },
 
   etat(passage) {
@@ -123,7 +133,7 @@ module.exports = {
     const fini = !['error', 'new'].includes(task.status);
     const s = scenario.conclure(task, etat.scen, { fini });
     if (s.reprise && (etat.reprises || 0) < scenario.MAX_CORRECTIONS) {
-      const relance = scenario.lancerAgent(task, s, { quoi: 'corriger', raison: s.reprise.raison });
+      const relance = scenario.lancerAgent(task, s, { quoi: 'corriger', raison: s.reprise.raison, sansSession: !!etat.sans_session });
       const porte = ordonnanceur.jobEnCoursPour(taskId);
       ctx.journal(t('pl.log.tests-reprise'));
       return { ref_kind: 'task', ref_id: taskId, jobs: porte ? [porte.jobId] : [], state: { ...etat, scen: relance, reprises: (etat.reprises || 0) + 1 }, journal: false };

@@ -310,8 +310,9 @@ const consigneEcrire = (task, scen) => consigneSession(task, scen, { quoi: 'ecri
 /* ---------- Les passes ---------- */
 
 /* Un seul job : la passe de la session (suivi, sur ses cibles), puis celle de chaque dépôt de tests dans son
-   clone. On note d'où partent les dépôts de la session ; ceux de tests, la passe le rend (`depart`). */
-function lancerAgent(task, scen, { quoi, rouges = [], raison = null }) {
+   clone. `sansSession` (un nœud Tests de pipeline sur la branche d'un autre) : les passes des dépôts de tests
+   seulement — les branches de la session restent telles quelles. On note d'où partent les dépôts de la session ; ceux de tests, la passe le rend (`depart`). */
+function lancerAgent(task, scen, { quoi, rouges = [], raison = null, sansSession = false }) {
   const cibles = db.prepare('SELECT id, commit_sha FROM task_target WHERE task_id = ? AND commit_sha IS NOT NULL').all(task.id);
   const at = new Date().toISOString();
   const opts = { quoi, rouges, raison };
@@ -321,7 +322,7 @@ function lancerAgent(task, scen, { quoi, rouges = [], raison = null }) {
   const titreMr = t('task.chaine.scen.mr-title', { id: task.id, quoi: String(task.label || task.prompt || '').split('\n')[0].slice(0, 80) });
   startTaskJob(task.id, 'followup', {
     instruction: consigneSession(task, scen, opts), targetIds: cibles.map((c) => c.id),
-    passKind: 'scenario', message: t('task.chaine.scen.commit', { id: task.id }),
+    passKind: 'scenario', message: t('task.chaine.scen.commit', { id: task.id }), sansSession: !!sansSession && tests.length > 0,
     testsPasses: tests.map((d) => ({
       repo_id: d.repo_id, project: d.project, chemin: d.chemin, checkout_allowed: d.checkout_allowed, branche: d.branche, base: d.base,
       reprendre: !!d.sha_depart, positions: scen.positions || [],

@@ -3806,38 +3806,50 @@ et corrige si c'est la faute de la branche.
   doivent être compris avant d'être corrigés ; son issue « corrigé » revient vers la Vérification en
   boucle (`↺ ×2`).
 - **Quand ne pas l'utiliser.** Pour corriger des retours de review, c'est un Codage en mode suite. Pour
-  corriger des tests que le nœud Tests vient d'écrire, c'est Tests lui-même, en boucle. Sans Codage en
-  amont (pipeline parti d'une merge request existante), il est refusé : il lui faut la session qui a écrit
-  le code.
-- **Il lui faut.** Une Vérification rouge en amont (par défaut la plus proche) et la session d'un Codage
-  en amont (par défaut le plus proche). Facultatif : la méthode — la consigne intégrée, ou un skill du
+  corriger des tests que le nœud Tests vient d'écrire, c'est Tests lui-même, en boucle.
+- **Il lui faut.** Une Vérification rouge en amont (par défaut la plus proche) et une session : celle d'un
+  Codage en amont (par défaut le plus proche), sinon — pipeline parti d'une merge request ou de dépôts
+  avec leur branche — celle que le nœud ouvre lui-même sur les branches reçues, sans passe de codage.
+  Facultatif : la méthode — la consigne intégrée, ou un skill du
   dépôt de tests. Un tour par passage ; sur les mêmes commits et le même vérificateur, il rend la même
   issue sans redemander à l'IA. Plusieurs vérificateurs rouges : le premier, les suivants au tour d'après.
 - **Il rend.** `cause`, `preuve`, `perimetre`.
 - **Ce qu'il écrit ailleurs.** Quand la cause est la branche, la session corrige, commite et pousse sur
   sa branche (sa merge request se met à jour). Le dépôt de tests, lui, n'est lié qu'en lecture seule.
+  Sans Codage en amont, la branche est celle d'un autre : avec un dépôt de tests séparé renseigné (celui
+  du vérificateur, sinon le réglage commun), rien n'y est écrit ; sans dépôt de tests renseigné, la
+  correction y est commitée et poussée.
 - **Issues.** `corrigé` : la cause était la branche, la session a corrigé, commité, poussé ; on la relie
   à la Vérification, en boucle (`↺ ×2`), pour rejouer ; sans flèche, la branche du pipeline s'arrête là —
-  sans revérifier. `base` : le test cassait déjà avant la branche, rien n'a été modifié. `environnement` :
+  sans revérifier. `branche en cause` : la cause est la branche et rien n'a été corrigé — le cas sans
+  Codage en amont avec un dépôt de tests séparé ; on la relie à une Sortie ou à un commentaire qui
+  prévient son auteur. `base` : le test cassait déjà avant la branche, rien n'a été modifié. `environnement` :
   la cause est l'environnement d'exécution (un service absent, une configuration, le réseau), pas le
   code. `instable` : le test passe et casse sans que le code change ; on peut la relier à la Vérification
   en boucle pour retenter. `inconnu` : la session n'a pas rendu de conclusion exploitable — ouvre-la pour
   lire ce qu'elle a répondu. `échec` : la session a fini en erreur avant de conclure. Sans flèche, ces
-  cinq-là s'arrêtent sur « À toi », avec le diagnostic à lire.
+  six-là s'arrêtent sur « À toi », avec le diagnostic à lire.
 
 <a id="pipelines-tests"></a>
 #### Tests
 
-Écrit les tests de ce qui vient d'être codé, là où ils vivent : dans les dépôts de la session, et dans
-les dépôts de tests séparés de tes vérificateurs.
+Écrit les tests de ce qui vient d'être codé — ou de ce qu'apporte une merge request, une branche —, là
+où ils vivent : dans les dépôts de la session, et dans les dépôts de tests séparés de tes vérificateurs.
+
+**Les tests d'une merge request faite par un autre.** Un pipeline sans Codage : Manuel (un champ « merge
+request », ou des dépôts avec une branche chacun) → Vérification → Tests → Vérification des tests →
+Merge request « prête ». Le nœud ouvre lui-même une session sur les branches reçues, sans passe de
+codage. Avec un dépôt de tests séparé renseigné, ces branches ne sont pas touchées : le pipeline rend la
+merge request de tests, sur une branche du même nom dans le dépôt de tests. Sans dépôt de tests
+renseigné, les tests sont commités et poussés dans les branches reçues.
 
 - **Quand l'utiliser.** Après une Vérification verte, pour couvrir le nouveau code : Vérification → Tests
   → Vérification (des tests). Quand cette seconde Vérification casse, sa flèche « branche cassée » revient
   ici en boucle : avec ce verdict rouge, le nœud corrige les tests qu'il a écrits.
 - **Quand ne pas l'utiliser.** Pour lancer les tests, c'est Vérification : ce nœud écrit, il n'exécute
-  rien. Pour corriger le code quand un test existant casse, c'est Diagnostic. Sans Codage en amont, il est
-  refusé : il lui faut la session qui a écrit le code.
-- **Il lui faut.** La session d'un Codage en amont (par défaut le plus proche). Facultatifs : les
+  rien. Pour corriger le code quand un test existant casse, c'est Diagnostic.
+- **Il lui faut.** Une session : celle d'un Codage en amont (par défaut le plus proche), sinon celle que
+  le nœud ouvre lui-même sur les branches reçues. Facultatifs : les
   vérificateurs dont on déduit les dépôts de tests (par défaut ceux de la Vérification en amont), ce qu'il
   faut tester (4 000 caractères au plus, variables admises), et un verdict rouge à corriger. Chaque dépôt
   de tests séparé doit avoir son clone local.
@@ -3846,7 +3858,8 @@ les dépôts de tests séparés de tes vérificateurs.
   code hors tests a été touché, sinon 0).
 - **Ce qu'il écrit ailleurs.** Dans les dépôts de la session : commit et push sur sa branche (sa merge
   request se met à jour). Dans chaque dépôt de tests séparé : une branche au nom de la session, poussée,
-  avec une merge request en brouillon.
+  avec une merge request en brouillon. Sans Codage en amont : rien dans les branches reçues dès qu'un
+  dépôt de tests séparé est renseigné ; sinon les tests y sont commités et poussés.
 - **Issues.** `écrits` : des fichiers de tests ont été ajoutés ou modifiés, ils restent à jouer ; on la
   relie à une Vérification qui reçoit aussi `{{tests.perimetre_tests}}` ; sans flèche, les tests sont
   écrits mais jamais joués. `couvert` : rien à écrire — l'agent cite des tests existants qui couvrent déjà

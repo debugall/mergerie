@@ -44,7 +44,7 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
     /* LE BINAIRE CHOISI PAR LA SESSION (`task.cli_id`) est posé sur le contexte du job : toutes
        les passes — première, suivi, réponses, plan approuvé, rebase — partent avec lui. */
     else await cli.avecSession(task, onLog, async () => {
-      if (action === 'followup') await taskrunner.runTaskFollowup(task, opts.instruction, onLog, { targetIds: opts.targetIds, imageIds: opts.imageIds, passKind: opts.passKind, testsPasses: opts.testsPasses, message: opts.message });
+      if (action === 'followup') await taskrunner.runTaskFollowup(task, opts.instruction, onLog, { targetIds: opts.targetIds, imageIds: opts.imageIds, passKind: opts.passKind, testsPasses: opts.testsPasses, message: opts.message, sansSession: opts.sansSession, lectureSeule: opts.lectureSeule });
       else if (action === 'answer') await taskrunner.runTaskAnswer(task, opts.targetId, onLog);
       else if (action === 'approve-plan') await taskrunner.runTaskApprovePlan(task, opts.targetIds, opts.instruction, onLog);
       else if (action === 'revise-plan') await taskrunner.runTaskRevisePlan(task, opts.targetIds, opts.instruction, onLog);

@@ -241,17 +241,20 @@ describe('U-MOD — validation d’un pipeline', () => {
     );
     assert.deepEqual(erreurs(d), []);
   });
-  test('U-MOD-37 Diagnostic sans Codage en amont ; sans Vérification dont lire le verdict → erreur', () => {
+  test('U-MOD-37 Diagnostic sans Codage en amont → valide (session porteuse) ; session citée qui n’est pas un Codage, ou sans Vérification dont lire le verdict → erreur', () => {
     const sansCodage = doc([['v', 'verification', { verificateurs: ['lint'] }], ['d', 'diagnostic']], [['depart', 'fait', 'v'], ['v', 'branche_cassee', 'd']]);
-    assert.ok(a(sansCodage, 'sans-session'));
+    assert.deepEqual(erreurs(sansCodage), []);
+    const citee = doc([['v', 'verification', { verificateurs: ['lint'] }], ['d', 'diagnostic', { session: 'v' }]], [['depart', 'fait', 'v'], ['v', 'branche_cassee', 'd']]);
+    assert.ok(a(citee, 'sans-session'));
     const sansVerif = doc([['c', 'codage', codage()], ['d', 'diagnostic']], [['depart', 'fait', 'c'], ['c', 'fait', 'd']]);
     assert.ok(a(sansVerif, 'diagnostic-sans-verification'));
     const ok = doc([['c', 'codage', codage()], ['v', 'verification', { verificateurs: ['lint'] }], ['d', 'diagnostic']],
       [['depart', 'fait', 'c'], ['c', 'fait', 'v'], ['v', 'branche_cassee', 'd'], ['d', 'corrige', 'v', { max: 2 }]]);
     assert.deepEqual(erreurs(ok), []);
   });
-  test('U-MOD-38 Tests sans Codage en amont → erreur', () => {
-    assert.ok(a(doc([['t', 'tests']], [['depart', 'fait', 't']]), 'sans-session'));
+  test('U-MOD-38 Tests sans Codage en amont → valide (session porteuse) ; session citée absente → erreur', () => {
+    assert.deepEqual(erreurs(doc([['t', 'tests']], [['depart', 'fait', 't']])), []);
+    assert.ok(a(doc([['t', 'tests', { session: 'nulle-part' }]], [['depart', 'fait', 't']]), 'sans-session'));
   });
   test('U-MOD-39 Convergence sans MR possible en amont → erreur', () => {
     assert.ok(a(doc([['k', 'convergence']], [['depart', 'fait', 'k']]), 'sans-mr'));

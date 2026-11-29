@@ -316,6 +316,146 @@ exit 0
     assert.equal((await app.api('GET', '/api/pipeline-origins')).body.sessions[classique.body.id], undefined);
   });
 
+  /* ---------- SANS CODAGE EN AMONT : la branche d'un autre développeur, une session porteuse ---------- */
+
+  // Une branche déjà poussée par quelqu'un d'autre : elle porte le marqueur que les vérificateurs lisent côté « head ».
+  const brancheDUnAutre = () => {
+    seq += 1;
+    const b = `dev/autre-${seq}`;
+    g(appR.work, 'checkout', '-q', '-B', b, 'main');
+    fs.writeFileSync(path.join(appR.work, 'PROJ_TASK_DRYRUN.md'), `# fonctionnalité ${b}\n`);
+    g(appR.work, 'add', '-A'); g(appR.work, 'commit', '-qm', `feat: ${b}`); g(appR.work, 'push', '-q', 'origin', b);
+    const sha = g(appR.work, 'rev-parse', 'HEAD');
+    g(appR.work, 'checkout', '-q', 'main');
+    return { b, sha };
+  };
+  const porteuse = (run) => app.db.prepare("SELECT * FROM task WHERE pipeline_run_id = ? AND triggered_by = 'pipeline-porteuse'").all(run);
+  const sansDepotDeTests = async (fn) => {
+    await app.api('PUT', '/api/config', { test_repo: '' });
+    try { await fn(); } finally { await app.api('PUT', '/api/config', { test_repo: 'gitlab/grp/dt-tests' }); }
+  };
+
+  test('A-TST-07 dépôts + branche d’un autre, sans Codage → Vérification → Tests → Vérification des tests → MR de tests prête ; la branche du développeur n’est pas touchée', async () => {
+    vider();
+    const { b, sha } = brancheDUnAutre();
+    const p = await creer([
+      n('verif', 'verification', 1, { verificateurs: ['pl-unit'], cotes: 'branche', essais: 1 }),
+      n('tests', 'tests', 2, { attendu: 'Un devis renvoie trois échéances. DRYRUN_TESTS=tests' }),
+      n('verif_tests', 'verification', 3, { verificateurs: ['pl-e2e'], cotes: 'branche', essais: 1 }, { entrees: { perimetre_tests: { de: 'tests', sortie: 'perimetre_tests' } } }),
+      n('mr_tests', 'merge_request', 4, { variante: 'prete' }, { entrees: { perimetre: { de: 'tests', sortie: 'perimetre_tests' } } }),
+    ], fl(['depart', 'fait', 'verif'], ['verif', 'vert', 'tests'], ['tests', 'ecrits', 'verif_tests'], ['verif_tests', 'branche_cassee', 'tests', { max: 2 }], ['verif_tests', 'vert', 'mr_tests']));
+    const run = await lancer(p, entrees(b));
+    const v = await repos(run, 400000);
+    assert.equal(v.etat, 'termine', JSON.stringify([v.a_toi, v.passages.map((x) => [x.cle, x.issue, x.raison])]));
+    assert.deepEqual(v.passages.map((x) => `${x.cle}:${x.issue}`), ['depart:fait', 'verif:vert', 'tests:ecrits', 'verif_tests:vert', 'mr_tests:fait']);
+    // Une session porteuse, née « poussée » sur le commit du développeur, sans passe de codage.
+    const [t, ...autres] = porteuse(run);
+    assert.ok(t && !autres.length, 'une seule session porteuse');
+    assert.equal(de(v, 'tests')[0].ref_id, t.id);
+    assert.equal(t.status, 'pushed');
+    assert.equal(passes(t.id).length, 0, 'aucune passe d’agent dans la branche du développeur');
+    // La branche du développeur : le même commit, sur la forge comme dans le périmètre rendu.
+    assert.equal(g(appR.bare, 'rev-parse', b), sha);
+    const tests = de(v, 'tests')[0];
+    assert.deepEqual(tests.sorties.perimetre.map((x) => [x.repo_id, x.head, x.head_sha]), [[repoId, b, sha]]);
+    // La MR de tests : sur une branche du même nom dans le dépôt de tests, prête.
+    assert.deepEqual(tests.sorties.perimetre_tests.map((x) => [x.repo_id, x.head, !!x.mr_iid]), [[testsId, b, true]]);
+    const mrs = mrTests(b);
+    assert.equal(mrs.length, 1);
+    assert.equal(/^(Draft|WIP):/i.test(mrs[0].title), false);
+    assert.match(trace('pl-e2e').pop(), /^head \| .*\.test\./, 'les tests écrits ont été joués contre la branche du développeur');
+    assert.deepEqual(surMain(cloneTests), ['main', '']);
+    assert.deepEqual(surMain(cloneApp), ['main', '']);
+  });
+
+  test('A-TST-09 départ par la merge request d’un autre → Tests : la merge request de tests, la branche de la MR intacte', async () => {
+    vider();
+    const { b, sha } = brancheDUnAutre();
+    const mrId = Number(app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, web_url, current_sha, status, updated_at)
+      VALUES (?, ?, ?, ?, 'main', ?, ?, 'to_review', ?)`).run(repoId, 9000 + seq, `MR de ${b}`, b, `https://forge.test/mr/${seq}`, sha, new Date().toISOString()).lastInsertRowid);
+    seq += 1;
+    const definition = {
+      format: 1, formulaire: [{ cle: 'mr', type: 'mr', libelle: 'Merge request', obligatoire: true }],
+      noeuds: [n('depart', 'declencheur.manuel', 0), n('tests', 'tests', 1, { attendu: 'DRYRUN_TESTS=tests', verificateurs: ['pl-e2e'] })],
+      fleches: fl(['depart', 'fait', 'tests']),
+    };
+    const cree = await app.api('POST', '/api/pipelines', { name: `Tests d’une MR ${seq}`, definition });
+    assert.equal(cree.body.draft, false, JSON.stringify(cree.body.validation));
+    const run = await lancer(cree.body, { mr: mrId });
+    const v = await repos(run, 400000);
+    const tests = de(v, 'tests')[0];
+    assert.equal(tests.issue, 'ecrits', JSON.stringify([tests.raison, v.a_toi]));
+    assert.equal(v.etat, 'termine');
+    assert.deepEqual(tests.sorties.perimetre_tests.map((x) => [x.repo_id, x.head, !!x.mr_iid]), [[testsId, b, true]]);
+    assert.equal(mrTests(b).length, 1, 'la merge request de tests est ouverte');
+    assert.equal(g(appR.bare, 'rev-parse', b), sha, 'la branche de la merge request n’est pas touchée');
+    assert.equal(porteuse(run).length, 1);
+    assert.deepEqual(surMain(cloneTests), ['main', '']);
+    assert.deepEqual(surMain(cloneApp), ['main', '']);
+  });
+
+  test('A-DIAG-05 sans Codage, dépôt de tests renseigné : le Diagnostic constate sans corriger — issue `branche`, « à toi », branche intacte', async () => {
+    vider();
+    echouer('pl-unit', 99);
+    const { b, sha } = brancheDUnAutre();
+    const p = await creer([
+      n('verif', 'verification', 1, { verificateurs: ['pl-unit'], cotes: 'base_puis_branche', essais: 2 }),
+      n('diag', 'diagnostic', 2, { methode: 'integree' }, { lig: 1 }),
+    ], fl(['depart', 'fait', 'verif'], ['verif', 'branche_cassee', 'diag'], ['diag', 'corrige', 'verif', { max: 2 }]));
+    const run = await lancer(p, entrees(b));
+    const v = await repos(run, 400000);
+    assert.equal(v.etat, 'a_toi', JSON.stringify(v.passages.map((x) => [x.cle, x.issue, x.raison])));
+    const diag = de(v, 'diag')[0];
+    assert.equal(diag.issue, 'branche');
+    assert.equal(diag.sorties.cause, 'branche');
+    assert.equal(v.a_toi[0].cle, 'diag');
+    const [t] = porteuse(run);
+    assert.equal(diag.ref_id, t.id);
+    const consignes = passes(t.id, DIAG);
+    assert.equal(consignes.length, 1);
+    assert.match(consignes[0], /AUCUN fichier/);
+    assert.equal(g(appR.bare, 'rev-parse', b), sha, 'rien n’est poussé sur la branche du développeur');
+    assert.equal(app.db.prepare('SELECT commit_sha FROM task_target WHERE task_id = ?').get(t.id).commit_sha, sha);
+    assert.equal(de(v, 'verif').length, 1, 'rien n’est rejoué');
+    await app.api('POST', `/api/pipeline-runs/${run}/stop`);
+    vider();
+  });
+
+  test('A-TST-08 A-DIAG-06 sans Codage ni dépôt de tests renseigné : Tests écrit dans la branche reçue, Diagnostic la corrige — commités et poussés', async () => {
+    await sansDepotDeTests(async () => {
+      vider();
+      const un = brancheDUnAutre();
+      const p = await creer([n('tests', 'tests', 1, { attendu: 'Couvre la branche.', verificateurs: ['pl-unit'] })], fl(['depart', 'fait', 'tests']));
+      const run = await lancer(p, entrees(un.b));
+      const v = await repos(run, 400000);
+      const tests = de(v, 'tests')[0];
+      assert.equal(tests.issue, 'ecrits', JSON.stringify([tests.raison, v.a_toi]));
+      assert.deepEqual(tests.sorties.perimetre_tests, []);
+      const pousse = g(appR.bare, 'rev-parse', un.b);
+      assert.notEqual(pousse, un.sha, 'un commit de tests sur la branche du développeur');
+      assert.equal(g(appR.bare, 'rev-parse', `${un.b}~1`), un.sha, 'par-dessus son travail, sans le réécrire');
+      assert.match(g(appR.bare, 'diff', '--name-only', un.sha, pousse), /^tests\//);
+      assert.equal(tests.sorties.perimetre[0].head_sha, pousse);
+      assert.equal(porteuse(run).length, 1);
+
+      // Le Diagnostic, dans les mêmes conditions : il corrige, et la Vérification rejoue verte.
+      vider();
+      echouer('pl-unit', 2);
+      const deux = brancheDUnAutre();
+      const q = await creer([
+        n('verif', 'verification', 1, { verificateurs: ['pl-unit'], cotes: 'base_puis_branche', essais: 2 }),
+        n('diag', 'diagnostic', 2, { methode: 'integree' }, { lig: 1 }),
+      ], fl(['depart', 'fait', 'verif'], ['verif', 'branche_cassee', 'diag'], ['diag', 'corrige', 'verif', { max: 2 }]));
+      const run2 = await lancer(q, entrees(deux.b));
+      const w = await repos(run2, 400000);
+      assert.equal(w.etat, 'termine', JSON.stringify([w.a_toi, w.passages.map((x) => [x.cle, x.issue, x.raison])]));
+      assert.deepEqual(w.passages.map((x) => `${x.cle}#${x.tour}:${x.issue}`), ['depart#1:fait', 'verif#1:branche_cassee', 'diag#1:corrige', 'verif#2:vert']);
+      assert.equal(g(appR.bare, 'rev-parse', `${deux.b}~1`), deux.sha, 'le correctif est poussé par-dessus');
+      assert.doesNotMatch(passes(porteuse(run2)[0].id, DIAG)[0], /AUCUN fichier/);
+      vider();
+    });
+  });
+
   describe('U-CHA — l’adaptation du diagnostic et des tests de la chaîne', () => {
     let chaineDiag; let scenario; let task; let verifId;
     before(() => {

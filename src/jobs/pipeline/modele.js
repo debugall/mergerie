@@ -346,8 +346,10 @@ function valider(definition, { nom } = {}) {
       if (!cible || cible.type !== 'codage' || !amont.has(cible.cle)) err('suite-sans-codage', { cle: n.cle, champ: 'suite_de' });
     }
     if (d.exigeSession) {
+      /* Sans Codage en amont, le nœud ouvre lui-même sa session sur le périmètre reçu (`porteuse.js`). Seul un
+         Codage CITÉ qui n'en est pas un, ou qui n'est pas en amont, est refusé. */
       const s = sessionDe(n, g);
-      if (!s || !(decl(s) || {}).donneSession || !amont.has(s.cle)) err('sans-session', { cle: n.cle }, { type: catalogue.nomType(n.type) });
+      if (params.session && (!s || !(decl(s) || {}).donneSession || !amont.has(s.cle))) err('sans-session', { cle: n.cle }, { type: catalogue.nomType(n.type) });
     }
     if (n.type === 'diagnostic') {
       const v = verificationDe(n, g);
