@@ -98,7 +98,7 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
     await page.waitForSelector('#toReviewList .card[data-id]');
     await page.locator('.segmented [data-seg="reviewed"]').click();
     await page.waitForSelector('#reportList .card[data-id]');
-    await page.locator('#reportList .card[data-id]').first().click();
+    await page.locator('#reportList .card[data-id] .title').first().click();
     await page.waitForFunction(() => /^#\/reviews\/\d+$/.test(window.location.hash));
     await page.waitForFunction(() => (document.querySelector('#mdView') || {}).textContent?.trim().length > 50);
   });

@@ -148,7 +148,7 @@ async function renderVerifBrancheRows() {
   }).join('');
   /* Recherche obligatoire dès qu'on choisit des dépôts (règle du projet) : elle MASQUE les
      lignes sans jamais décocher — filtrer ne doit pas changer ce qui va être lancé. */
-  el.innerHTML = `<input class="repo-multi-search vb-search" type="search" placeholder="${esc(tr('verify.branch.search-ph'))}" />
+  el.innerHTML = `<input class="repo-multi-search vb-search" type="search" aria-label="${esc(tr('verify.branch.search-ph'))}" placeholder="${esc(tr('verify.branch.search-ph'))}" />
     <div class="repo-multi-list vb-list">${lignes}</div>`;
   const rech = $('.vb-search', el);
   rech.addEventListener('input', () => {

@@ -67,6 +67,10 @@ whose due date has passed asks just as much, and lateness is exactly what gets f
 ### Reviews
 The three stages of one merge request, behind a segmented filter — **To review · Reviewed · Done** — with a
 shared search (title, author, project, ticket, number: "!260").
+**A card reads in three lines.** The **state** first — the only filled chip (*to review*, *reviewed*, *done*),
+the verification verdict and the buttons that act; then the **alerts**, in red only (failed CI, conflict,
+stale report, risk), absent when all is well; then the rest as **grey text** — reviewers, ticket, batch,
+pipeline, coverage —, where what leads somewhere stays clickable.
 **Where to start.** A dropdown arranges the queue — **usual order** (a ticket in review comes first),
 **smallest first**, **oldest first**, **lowest score**. The size and the age are written on every card;
 what was missing was being able to use them. The choice is remembered, and it sits on the same row as the
@@ -1241,7 +1245,8 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   nowhere. The footer's **journal button** says what is behind it even when the panel is hidden: **amber and
   pulsing** while a job still runs, green once done, red on a failure — hiding the panel (or its own
   auto-collapse a few seconds after a job ends) no longer leaves it looking the same whether the job is still
-  working or long finished.
+  working or long finished. A job **already finished when the page opens** stays folded in that button instead
+  of covering the screen's last card; an error still shows.
 - **The project list opens folded.** Past a few repositories, a session filled the whole screen and hid the
   others — which are exactly what you came to look at. A “Show the N projects” unfolds it, and the state is
   **remembered per session**: otherwise the automatic refresh would close it again every second and a half
@@ -1496,6 +1501,8 @@ An **agent** is a **session profile**: what you put *around* an AI launch — a 
 repositories, tools, skills, subagents, an output, sometimes a schedule. Mergerie does not reinvent an
 orchestrator: the intelligence stays in the CLI. An **agent run is an ordinary session** — same
 follow-ups, same questions, same archived passes, same job queue, same cost.
+In the list, **Ask** stays neutral and only takes the primary colour on the hovered (or focused) card:
+"New domain agent" is the screen's only primary button.
 
 A session launched inside a clone already has a lot: the code, the repository's `CLAUDE.md`, its skills.
 What it does not have, Mergerie has: **the twenty other clones**, what was just merged, and
@@ -2245,6 +2252,8 @@ ready, error), the prompt tab a dot when Jira changed since.
 
 ### Git
 Operations across **several repositories at once**, and branch exploration.
+The ten sub-tabs are sorted into three families: **Act** (Actions, Merge, Git commands), **Find** (Branch
+explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifier, History).
 
 - **Actions** — `Create a branch` · `Create a tag` · `Delete branches` · `Delete tags`. You only **type** a
   name to create; to delete, you **pick from the list** of existing refs — the default branch and protected
@@ -2610,6 +2619,12 @@ Every chart displays **the question it answers**. The token total is a **lower b
 work is not counted).
 
 ### Settings
+
+The sub-tabs form a **column on the left**, in families that follow the path: *Connection* (Git), *Code and
+review* (Repositories, Merge Request, Rules, Verifiers), *The tool* (General, Notifications, Shared data,
+Security), *Integrations* (Jira, plugins) and *Advanced* (AI sessions). The column stays visible while
+scrolling; on a narrow screen it turns back into a bar at the top. Forms take the reading width, a number
+field keeps the width of a number.
 
 #### Repository groups
 

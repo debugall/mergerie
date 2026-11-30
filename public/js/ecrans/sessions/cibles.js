@@ -26,18 +26,18 @@ function targetRowHtml(idx, sel = {}) {
     ? hint(tr('task.tip.work-branch-code'))
     : hint(tr('task.tip.work-branch-explore'));
   const workField = taskKind === 'code'
-    ? `<input class="t-branch" value="${esc(sel.branch || '')}" placeholder="${tr('task.ph.work-branch')}" />`
-    : `<div class="combo"><input class="t-branch" data-pick="1" autocomplete="off" value="${esc(sel.branch || '')}" placeholder="${tr('task.ph.read-branch')}" /><div class="combo-options" hidden></div></div>`;
+    ? `<input class="t-branch" value="${esc(sel.branch || '')}" aria-label="${tr('task.ph.work-branch')}" placeholder="${tr('task.ph.work-branch')}" />`
+    : `<div class="combo"><input class="t-branch" data-pick="1" autocomplete="off" value="${esc(sel.branch || '')}" aria-label="${tr('task.ph.read-branch')}" placeholder="${tr('task.ph.read-branch')}" /><div class="combo-options" hidden></div></div>`;
   /* LA BRANCHE DE DÉPART N'EST PAS `main` PARTOUT. Un dépôt part de `develop`, un autre de
      `master` ; on la retapait à chaque session. On propose donc la dernière retenue POUR CE
      DÉPÔT — modifiable, comme le fait déjà « Vérifier une branche ». */
   const baseMemo = sel.base_branch || (cur ? (memoBaseSession()[cur.id] || '') : '');
   const baseField = taskKind === 'code'
-    ? `<div class="combo"><input class="t-base" data-pick="1" autocomplete="off" value="${esc(baseMemo)}" placeholder="${tr('task.ph.base-branch')}" /><div class="combo-options" hidden></div></div>`
+    ? `<div class="combo"><input class="t-base" data-pick="1" autocomplete="off" value="${esc(baseMemo)}" aria-label="${tr('task.ph.base-branch')}" placeholder="${tr('task.ph.base-branch')}" /><div class="combo-options" hidden></div></div>`
     : '';
   return `<div class="target-row" data-row="${idx}">
     <div class="combo repo-combo">
-      <input class="t-repo-search" data-pick-repo="1" autocomplete="off" value="${esc(cur ? cur.project : '')}" title="${esc(cur ? cur.project : '')}" placeholder="${repoOptions.length ? tr('task.ph.search-repo') : tr('task.ph.no-repo')}" ${repoOptions.length ? '' : 'disabled'} />
+      <input class="t-repo-search" data-pick-repo="1" autocomplete="off" value="${esc(cur ? cur.project : '')}" title="${esc(cur ? cur.project : '')}" aria-label="${repoOptions.length ? tr('task.ph.search-repo') : tr('task.ph.no-repo')}" placeholder="${repoOptions.length ? tr('task.ph.search-repo') : tr('task.ph.no-repo')}" ${repoOptions.length ? '' : 'disabled'} />
       <input type="hidden" class="t-repo" value="${cur ? cur.id : ''}" />
       <div class="combo-options" hidden></div>
     </div>${hint(tr('task.tip.repo'))}

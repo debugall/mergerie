@@ -73,7 +73,7 @@ function agentStatutHtml(a) {
      répondent à la seule question qu'on se pose ici — cet agent lit-il trop à chaque passage ? */
   const cout = a.last_run.tokens ? ` · ${tr('agents.card.tokens', { n: fmtMilliers(a.last_run.tokens) })}` : '';
   const quand = a.last_run.finished_at
-    ? `<span class="muted" data-when="${esc(a.last_run.finished_at)}"> · ${esc(depuis(a.last_run.finished_at))}</span>` : '';
+    ? `<span class="muted" data-when="${esc(a.last_run.finished_at)}"> · ${esc(fmtDateHour(a.last_run.finished_at))}</span>` : '';
   /* Le dernier run MÈNE à sa session : c'est ce qu'on veut lire quand on voit « en erreur ». */
   const lien = `<button type="button" class="badge-statut st-${esc(a.last_run.status)}" data-go-session="${a.last_run.task_id}"
     data-go-kind="${esc(a.kind === 'code' ? 'code' : 'explore')}" title="${esc(tr('agents.card.last-run-title'))}">${esc(tr(`task.status.${a.last_run.status}`))}</button>`;
@@ -140,7 +140,7 @@ function agentCardHtml(a) {
           ressemblent assez pour qu'on hésite, et deux d'entre eux lancent une session qui
           coûte : l'explication au survol est moins chère qu'un run lancé pour voir. */''}
     <div class="agent-actions">
-      <button class="btn btn-sm btn-primary btn-agent-ask" data-id="${a.id}" data-tip="${esc(tr('agents.tip.ask'))}"><svg class="ico ico-sm"><use href="#i-search"/></svg>${esc(tr('agents.btn.ask'))}</button>
+      <button class="btn btn-sm btn-agent-ask" data-id="${a.id}" data-tip="${esc(tr('agents.tip.ask'))}"><svg class="ico ico-sm"><use href="#i-search"/></svg>${esc(tr('agents.btn.ask'))}</button>
       ${peutCoder ? `<button class="btn btn-sm btn-agent-code" data-id="${a.id}" data-tip="${esc(tr('agents.tip.code'))}"><svg class="ico ico-sm"><use href="#i-bot"/></svg>${esc(tr('agents.btn.code'))}</button>` : ''}
       ${a.is_domain ? `<button class="btn btn-sm btn-agent-knowledge" data-id="${a.id}" data-tip="${esc(tr('agents.tip.knowledge'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('agents.btn.knowledge'))}</button>` : ''}
       ${a.is_domain ? `<button class="btn btn-sm btn-agent-refresh" data-id="${a.id}" data-tip="${esc(tr('agents.tip.refresh'))}"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>${esc(tr('agents.btn.refresh'))}</button>` : ''}

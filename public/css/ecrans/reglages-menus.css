@@ -3,10 +3,10 @@
    souris ; les flèches font le même travail au clavier, et servent aussi de repère quand on ne
    pense pas à glisser. */
 .nav-prefs-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.nav-prefs-lbl { font-size: 13px; color: var(--muted); }
+.nav-prefs-lbl { font-size: var(--fs-sm); color: var(--muted); }
 .nav-prefs { width: 100%; display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .nav-prefs-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: var(--panel);
-  border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; }
+  border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--fs-sm); }
 .nav-prefs-row.dragging { opacity: .5; }
 /* Le libellé pousse les flèches vers le bord : alignées sous le nom, elles bougeraient d'une
    ligne à l'autre selon la longueur du mot, et l'œil les chercherait à chaque fois. */

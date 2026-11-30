@@ -73,12 +73,10 @@ const TASK_STATUS = {
   planned: { label: tr('task.status.planned'), cls: 'needs-input' },
   error: { label: tr('task.status.error'), cls: 'stale' },
 };
-const fmtDateTime = (iso) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return d.toLocaleDateString(I18Nrt.currentLocale(), { day: '2-digit', month: '2-digit', year: '2-digit' })
-    + ' ' + d.toLocaleTimeString(I18Nrt.currentLocale(), { hour: '2-digit', minute: '2-digit' });
-};
+/* UN SEUL FORMAT DE DATE SUR LES CARTES : celui de `fmtDateHour` (core), année entière. Les
+   sessions écrivaient « 30/11/26 17:45 », les merge requests « 30/11/2026 », les pipelines
+   « il y a 10 heures » : trois lectures pour une même question. Le relatif reste au survol. */
+const fmtDateTime = (iso) => (iso ? fmtDateHour(iso) : '');
 /* Une date ISO → la valeur d'un `<input type="datetime-local">`, en heure LOCALE : c'est l'heure
    du poste qui lancera, et « 7:00 » veut dire 7:00 ici. Vide si pas de date. */
 function versDatetimeLocal(iso) {
@@ -313,6 +311,8 @@ function renderTasks() {
   $('#kindCountExplore').textContent = counts.explore;
   $('#kindCountLocal').textContent = localTasks.length;
   $('#kindCountRecur').textContent = recurrencesListe.length;
+  // Nés vides (`is-waiting`), comme ceux de Reviews : « 0 » pendant le chargement mentait.
+  $$('#tab-task .subnav .seg-count.is-waiting').forEach((el) => el.classList.remove('is-waiting'));
   // Le badge du menu signale le TRAVAIL EN ATTENTE (sessions jamais lancées, tous types),
   // comme celui de « Reviews » qui compte les MR à traiter — pas un total.
   const nav = $('#navCountTask');

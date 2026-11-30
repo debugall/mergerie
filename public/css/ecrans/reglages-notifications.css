@@ -1,8 +1,8 @@
 /* ---------- Réglages → Notifications ---------- */
 .notif-perm { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0; }
-.notif-status { font-size: 13px; }
-.notif-status.notif-granted { color: var(--ok, #2e7d46); }
-.notif-status.notif-denied { color: var(--danger, #c0392b); }
+.notif-status { font-size: var(--fs-sm); }
+.notif-status.notif-granted { color: var(--ok); }
+.notif-status.notif-denied { color: var(--danger); }
 /* Un compteur en attente de sa donnée : il garde sa place (sinon l'onglet s'élargit d'un
    demi-caractère quand le chiffre arrive) mais n'affirme rien. */
 .seg-count.is-waiting { min-width: 1.2em; color: transparent; }

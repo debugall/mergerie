@@ -124,7 +124,7 @@ async function planVerifOuvrir(plan = null) {
   }).join('');
   const el = $('#planVerifRepos');
   // Recherche obligatoire là où l'on choisit des dépôts : elle MASQUE, elle ne décoche rien.
-  el.innerHTML = `<input class="repo-multi-search pv-search" type="search" placeholder="${esc(tr('git.verif.modal.search'))}" />
+  el.innerHTML = `<input class="repo-multi-search pv-search" type="search" aria-label="${esc(tr('git.verif.modal.search'))}" placeholder="${esc(tr('git.verif.modal.search'))}" />
     <div class="repo-multi-list pv-repo-list">${lignes}</div>`;
   wireCombo(el, 'pv-branch', async (row) => {
     const repoId = Number(row && row.dataset.repo);

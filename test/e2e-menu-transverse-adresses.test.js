@@ -139,9 +139,9 @@ describe('Transverse — les adresses des objets et l’historique du navigateur
     await page.goto(app.base);
     await page.locator('nav button[data-tab="review"]').click();
     await page.locator('.segmented [data-seg="reviewed"]').click();
-    await page.locator(`#reportList .card[data-id="${donnees.mr.a2}"]`).click();
+    await page.locator(`#reportList .card[data-id="${donnees.mr.a2}"] .title`).click();
     await rapportOuvert(page, donnees.mr.a2, 'Alpha mal notée');
-    await page.locator(`#reportList .card[data-id="${donnees.mr.b1}"]`).click();
+    await page.locator(`#reportList .card[data-id="${donnees.mr.b1}"] .title`).click();
     await rapportOuvert(page, donnees.mr.b1, 'Beta bien notée');
     await page.evaluate((id) => { window.location.hash = `#/notes/${id}`; }, pageNote.id);
     await page.waitForFunction((t) => (document.querySelector('#pageTitle') || {}).value === t, 'Page adressée');
@@ -166,7 +166,7 @@ describe('Transverse — les adresses des objets et l’historique du navigateur
     await page.goto(app.base);
     await page.locator('nav button[data-tab="review"]').click();
     await page.locator('.segmented [data-seg="reviewed"]').click();
-    await page.locator(`#reportList .card[data-id="${donnees.mr.b1}"]`).click();
+    await page.locator(`#reportList .card[data-id="${donnees.mr.b1}"] .title`).click();
     await rapportOuvert(page, donnees.mr.b1, 'Beta bien notée');
     await page.evaluate((id) => { window.location.hash = `#/notes/${id}`; }, pageNote.id);
     await page.waitForFunction((t) => (document.querySelector('#pageTitle') || {}).value === t, 'Page adressée');
@@ -189,9 +189,9 @@ describe('Transverse — les adresses des objets et l’historique du navigateur
     let liberer; const retenue = new Promise((r) => { liberer = r; });
     let demandee; const partie = new Promise((r) => { demandee = r; });
     await page.route(`**/api/mrs/${donnees.mr.b1}`, async (route) => { demandee(); await retenue; await route.continue(); });
-    await page.locator(`#reportList .card[data-id="${donnees.mr.b1}"]`).click();
+    await page.locator(`#reportList .card[data-id="${donnees.mr.b1}"] .title`).click();
     await partie;                                   // la requête du premier est en vol
-    await page.locator(`#reportList .card[data-id="${donnees.mr.a2}"]`).click();
+    await page.locator(`#reportList .card[data-id="${donnees.mr.a2}"] .title`).click();
     await rapportOuvert(page, donnees.mr.a2, 'Alpha mal notée');
     const arrivee = page.waitForResponse((r) => r.url().endsWith(`/api/mrs/${donnees.mr.b1}`));
     liberer();

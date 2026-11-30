@@ -19,7 +19,7 @@ const PLED_ZOOM_LISIBLE = 0.6;
 const PLED_PAS_MAX = 50;
 const PLED_SEUIL_NOEUDS = 20;
 const PLED_SEUIL_CROISEMENTS = 5;
-const PLED_LARGEUR_BOITE = 164;
+const PLED_LARGEUR_BOITE = 184;
 
 function plEdNormaliser(definition) {
   const d = plEdClone(definition || {});

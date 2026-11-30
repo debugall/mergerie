@@ -12,7 +12,7 @@
 .apercu-tete-init { border-left-color: var(--green); }
 .apercu-tete-muet { border-left-color: var(--amber); }
 .apercu-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (max-width: 620px) { .apercu-cols { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .apercu-cols { grid-template-columns: 1fr; } }
 .apercu-col, .apercu-bloc { background: var(--panel2); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 10px 12px; }
 /* Ce qui part et ce qui reste ne sont pas deux listes de même nature : la première ouvre,
@@ -29,7 +29,7 @@
 .apercu-vide { margin: 0; font-size: var(--fs-sm); }
 .apercu-note { margin: 8px 0 0; font-size: var(--fs-xs); line-height: 1.4; }
 .apercu-chiffres { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-@media (max-width: 620px) { .apercu-chiffres { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) { .apercu-chiffres { grid-template-columns: repeat(2, 1fr); } }
 .apercu-chiffre { display: flex; flex-direction: column; align-items: center; gap: 2px;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 4px; }
 .apercu-chiffre b { font-size: var(--fs-lg, 1.15rem); font-variant-numeric: tabular-nums; }

@@ -98,7 +98,7 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
   /* Ouvre (ou rouvre) le rapport d'une MR par un clic sur sa carte — un clic explicite rend
      toujours. `pret` : une condition que SEUL le rendu attendu satisfait. */
   async function ouvrir(iid, pret = null) {
-    await page.locator(`#reportList .card[data-id="${id[iid]}"]`).click();
+    await page.locator(`#reportList .card[data-id="${id[iid]}"] .title`).click();
     await page.waitForFunction((n) => {
       const t = document.querySelector('#reportDetail .title');
       return t && t.textContent.includes(`!${n}`) && document.querySelector('#aMore');

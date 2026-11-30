@@ -18,6 +18,23 @@
 .modal-box input[type="color"] { padding: 2px; height: 38px; cursor: pointer; }
 .modal-box input[type="file"] { padding: 7px 10px; }
 .modal-box select { cursor: pointer; }
+/* DEUX LISTES DÉROULANTES, UN SEUL HABILLAGE. 56 `<select>` natifs cohabitent avec les combos
+   maison (`comboHtml`) : sur le même formulaire, « Agent » (combo) et « Vérifier après »
+   (natif) n'avaient ni la même hauteur, ni la même bordure, ni la même flèche. Le natif perd
+   donc son dessin système au profit du chevron du socle, et le combo prend ce même chevron.
+   Le fond, la bordure et le rayon par défaut sont en `:where()` — sans poids, toute règle d'écran
+   les remplace ; le chevron et sa place, eux, l'emportent sur les règles d'écran ordinaires. */
+:where(select) {
+  background-color: var(--panel2); border: 1px solid var(--line); color: var(--text);
+  border-radius: var(--radius); padding: 6px 10px; font: inherit;
+}
+select:not([multiple]):not([size]), .combo > input:not([type="hidden"]) {
+  -webkit-appearance: none; appearance: none;
+  background-image: var(--icon-chevron); background-repeat: no-repeat;
+  background-position: right 9px center; background-size: 12px; padding-right: 28px;
+}
+select:not([multiple]):not([size]) { cursor: pointer; }
+select:disabled { opacity: .6; cursor: not-allowed; }
 /* …sauf dans une barre d'outils : une rangée « Tout ranger dans [ dev ] » n'est pas une
    colonne de formulaire, et un champ pleine largeur y casserait la phrase. */
 .modal-box .toolbar input, .modal-box .toolbar select { width: auto; }
@@ -44,7 +61,7 @@ details summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
 .tree-file { display: flex; align-items: center; gap: 6px; }
 .tree-file .tf-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tf-badges { flex: 0 0 auto; display: inline-flex; gap: 3px; }
-.tf-badge { font-size: 10px; line-height: 1.5; padding: 0 4px; border-radius: 6px;
+.tf-badge { font-size: var(--fs-2xs); line-height: 1.5; padding: 0 4px; border-radius: var(--r-sm);
   background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
 .tf-badge.tf-blocker { color: var(--red-text, var(--red)); border-color: currentColor; }
 .tf-badge.tf-draft { color: var(--accent-text, var(--accent)); }
@@ -53,7 +70,7 @@ details summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
 .repo-sheet { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
   display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 18px;
   align-items: start; }
-.repo-sheet-sec h5 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase;
+.repo-sheet-sec h5 { margin: 0 0 4px; font-size: var(--fs-xs); text-transform: uppercase;
   letter-spacing: .04em; color: var(--muted); }
 .repo-sheet-sec ul { margin: 0; padding-left: 16px; }
 .repo-sheet-sec li { margin: 2px 0; }
@@ -61,7 +78,7 @@ details summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
 .repo-edit input { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 8px 10px; font: inherit; }
 /* Chaque champ du formulaire d'un dépôt : son libellé et sa bulle au-dessus, le contrôle en pleine largeur. */
 .repo-edit-field { display: flex; flex-direction: column; gap: 4px; }
-.repo-edit-field > span { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.repo-edit-field > span { display: flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted); }
 .repo-edit-field input, .repo-edit-field textarea { width: 100%; box-sizing: border-box; }
 .repo-edit-actions { display: flex; gap: 8px; }
 
@@ -88,9 +105,9 @@ details summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
    c'est l'ordre du DOM qui tranche : la question passait sous la modale qui l'avait posée, et
    son bouton n'était plus cliquable. Elle vit donc au-dessus des autres modales, sous les
    messages (300), qui doivent rester lisibles par-dessus tout. */
-#confirmModal { z-index: 150; }
+#confirmModal { z-index: var(--z-confirm); }
 /* Idem pour toute fenêtre modale ouverte : la page derrière reste où elle était. */
 html:has(.modal:not([hidden])) { overflow: hidden; scrollbar-gutter: stable; }
-.modal { position: fixed; inset: 0; z-index: 110; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal { position: fixed; inset: 0; z-index: var(--z-modale); background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .modal-box { overscroll-behavior: contain; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; width: 640px; max-width: 100%; max-height: 90vh; overflow-y: auto; }
-.modal-box h3 { margin: 0 0 4px; font-size: 16px; }
+.modal-box h3 { margin: 0 0 4px; font-size: var(--fs-lg); }

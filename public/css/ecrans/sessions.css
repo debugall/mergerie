@@ -25,11 +25,11 @@
 /* `position` et coordonnées sont posées en JS à l'ouverture (`placerMenu`) : le menu se pose en
    `fixed`, sinon le défilement d'un conteneur le rogne. L'absolu ci-dessous n'est que le repli
    si le menu s'affichait avant d'être placé. */
-.combo-options { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin-top: 2px; max-height: 240px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--sh-2); }
-.combo-opt { padding: 7px 10px; cursor: pointer; font-size: 13px; }
+.combo-options { position: absolute; z-index: var(--z-pop); left: 0; right: 0; top: 100%; margin-top: 2px; max-height: 240px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--sh-2); }
+.combo-opt { padding: 7px 10px; cursor: pointer; font-size: var(--fs-sm); }
 /* Mention accolée à une option de liste : « non exécutable en démo », le suffixe par défaut
    d'une branche. Discrète — elle qualifie l'option, elle ne la remplace pas. */
-.combo-hint { color: var(--muted); font-size: 11px; margin-left: 6px; }
+.combo-hint { color: var(--muted); font-size: var(--fs-2xs); margin-left: 6px; }
 .combo-opt:hover { background: var(--panel2); }
 /* L'option désignée AU CLAVIER. Même fond que le survol — c'est le même état, atteint par un
    autre moyen —, plus une barre d'accent : sans elle, dans une liste de trois cents branches,
@@ -53,10 +53,11 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 /* Bandeau au-dessus d'une liste : options d'affichage + décompte de ce qui est filtré.
    Le décompte n'est pas décoratif — sans lui, une session rangée disparaît sans laisser
    de trace et on la croit supprimée. */
-.list-head { display: flex; align-items: center; gap: 12px; padding: 2px 2px 0; }
+/* Un réglage discret, à la taille des métadonnées : en 14 px, il pesait autant que les cartes. */
+.list-head { display: flex; align-items: center; gap: 12px; padding: 2px 2px 0; font-size: var(--fs-sm); color: var(--muted); }
 .list-head .inline-check { align-items: center !important; margin: 0; cursor: pointer; }
 .list-head .inline-check > input[type="checkbox"] { margin-top: 0; }
-.list-head .muted { font-size: 12.5px; }
+.list-head .muted { font-size: var(--fs-sm); }
 /* Session rangée, visible parce que la case est cochée : reconnaissable au premier coup
    d'œil, sinon on ne sait plus laquelle on vient de ranger. */
 .card.is-hidden { opacity: .62; border-style: dashed; }
@@ -65,10 +66,10 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .inline-check-mid > input[type="checkbox"] { margin-top: 0; }
 .task-previews { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; margin-top: 6px; }
 .task-prev { position: relative; display: inline-block; }
-.task-prev img { max-height: 90px; border: 1px solid var(--line); border-radius: 6px; display: block; }
+.task-prev img { max-height: 90px; border: 1px solid var(--line); border-radius: var(--r-sm); display: block; }
 .task-prev button { position: absolute; top: -6px; right: -6px; background: var(--red); color: var(--on-accent); border: none; border-radius: 50%; width: 20px; height: 20px; cursor: pointer; line-height: 1; }
 .task-row { align-items: flex-start; }
-.task-prompt { color: var(--muted); font-size: 13px; margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+.task-prompt { color: var(--muted); font-size: var(--fs-sm); margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
 /* Prompt replié sur trois lignes plutôt que coupé à N caractères : la coupure suit ce qui est
    VISIBLE, donc la largeur réelle de la carte, et « Voir plus » restitue le texte intégral —
    qui est déjà dans le DOM, donc trouvable par la recherche du navigateur. */
@@ -79,11 +80,11 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 }
 .prompt-more {
   background: none; border: none; padding: 0; margin-top: 2px;
-  color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer;
+  color: var(--accent); font: inherit; font-size: var(--fs-sm); cursor: pointer;
 }
 .prompt-more:hover { text-decoration: underline; }
-.task-pushcmd { margin-top: 6px; font-size: 12.5px; }
-.task-pushcmd code { background: var(--code-bg); padding: 2px 6px; border-radius: 4px; }
+.task-pushcmd { margin-top: 6px; font-size: var(--fs-sm); }
+.task-pushcmd code { background: var(--code-bg); padding: 2px 6px; border-radius: var(--r-xs); }
 .mr-create { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .mr-create .mr-title { flex: 1; min-width: 220px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 6px 10px; font: inherit; }
 .followup { flex-wrap: wrap; }
@@ -92,9 +93,9 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
    distinguer du prompt juste au-dessus, et les couleurs sortent des variables de thème —
    il se lit pareil en clair et en sombre. */
 .followup-draft { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--panel2); border-radius: var(--radius); }
-.followup-draft-head { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: .85rem; margin-bottom: 4px; }
+.followup-draft-head { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--fs-sm); margin-bottom: 4px; }
 .followup-draft-head .muted { font-weight: 400; }
-.followup-draft-text { white-space: pre-wrap; font-size: .9rem; margin-bottom: 6px; }
+.followup-draft-text { white-space: pre-wrap; font-size: var(--fs-md); margin-bottom: 6px; }
 .followup-draft-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 /* Armé : le liseré passe au vert, comme partout ailleurs pour « ça va se faire tout seul ». */
 .followup-draft.is-auto { border-left-color: var(--green); }
@@ -135,8 +136,8 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .plan-approve { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .plan-approve .plan-remark { flex: 1 1 100%; min-height: 48px; }
 /* Le verdict objectif sur le panneau de convergence : vert, rouge, périmé. */
-.converge-verdict-pass { color: var(--green); }
-.converge-verdict-fail { color: var(--red); }
+.converge-verdict-pass { color: var(--green-text); }
+.converge-verdict-fail { color: var(--red-text); }
 .converge-verdict-stale { color: var(--muted); }
 .plan-approve .plan-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
@@ -147,7 +148,7 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 /* L'atterrissage depuis ailleurs : la carte visée garde un contour tant qu'on n'a pas cliqué
    ailleurs — un balayage d'une seconde pendant un défilement, personne ne le voit — et le
    bandeau dit laquelle et d'où l'on vient. */
-.task-landed { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.task-landed { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--r-md); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
 .task-landed-text { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 auto; flex-wrap: wrap; }
 .task-landed-text .ico { color: var(--accent); }
 
@@ -173,7 +174,7 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .form .task-repeat .task-repeat-inline > input[type="number"] { width: 64px; }
 .task-repeat-presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .task-repeat-said { margin: 0; color: var(--accent); font-weight: var(--fw-med); }
-.task-repeat-said.is-error { color: var(--danger); }
+.task-repeat-said.is-error { color: var(--danger-text); }
 
 /* Dev IA → Récurrentes : la carte d'un modèle. En pause, elle s'efface sans disparaître. */
 .task-recur.is-paused { opacity: .7; }

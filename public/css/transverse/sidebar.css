@@ -10,28 +10,34 @@
   position: sticky; top: var(--header-h, 60px); flex: 0 0 var(--sidebar-w, 194px);
   width: var(--sidebar-w, 194px); display: flex; flex-direction: column; gap: 2px;
   padding: 12px 10px; border-right: 1px solid var(--line); background: var(--panel);
-  height: calc(100vh - var(--header-h, 60px) - 36px); overflow-y: auto;
+  /* `--bandeaux-h` : la part encore visible des bandeaux au-dessus de l'en-tête (démo, agent
+     introuvable). Sans elle, le bas du menu — « Réduire » — passait sous le pied de page. */
+  height: calc(100vh - var(--header-h, 60px) - var(--bandeaux-h, 0px) - 36px); overflow-y: auto;
 }
 .sidebar button[data-tab] {
   background: transparent; border: 1px solid transparent; color: var(--muted);
-  padding: 8px 10px; border-radius: var(--radius); cursor: pointer; font-size: 14px;
+  padding: 8px 10px; border-radius: var(--radius); cursor: pointer; font-size: var(--fs-md);
   display: flex; align-items: center; gap: 9px; text-align: left; width: 100%;
 }
 .sidebar button[data-tab].active { background: var(--panel2); color: var(--text); border-color: var(--line); }
 /* Le libellé prend la place restante : les badges se rangent à droite, alignés d'une ligne
    à l'autre — c'est ce qui rend la colonne lisible d'un coup d'œil. */
 .sidebar button[data-tab] > span:not([class]) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* L'alerte toujours à droite, quel que soit l'ordre du HTML (un plugin pose les siens) : on la
+   retrouve au même endroit d'une entrée à l'autre. */
 .sidebar .nav-count, .sidebar .nav-health { flex: none; margin-left: 0; }
+.sidebar .nav-count { order: 1; }
+.sidebar .nav-health { order: 2; }
 /* ---- Les fenêtres réduites, au bas du menu ----
    Le dock prend l'espace libre du bas quand il existe ; sinon c'est « Réduire le menu » qui
    le prend, comme avant. Une seule des deux règles s'applique à la fois, faute de quoi
    l'espace se partagerait entre les deux et les deux flotteraient au milieu. */
 .modal-dock { margin-top: auto; display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .modal-dock:not([hidden]) ~ .sidebar-toggle { margin-top: 8px; }
-.dock-titre { font-size: 11px; text-transform: uppercase; letter-spacing: .3px; padding: 0 2px 2px; }
+.dock-titre { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .3px; padding: 0 2px 2px; }
 .dock-chip { display: flex; align-items: center; gap: 2px; }
 .dock-open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px;
-  padding: 6px 8px; font-size: 13px; text-align: left; cursor: pointer;
+  padding: 6px 8px; font-size: var(--fs-sm); text-align: left; cursor: pointer;
   background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); }
 .dock-open:hover { border-color: var(--accent); }
 .dock-open .ico { flex: none; color: var(--muted); }
@@ -47,33 +53,52 @@ body.sidebar-compacte .modal-dock .dock-open { justify-content: center; padding:
 
 .sidebar-toggle {
   margin-top: auto; background: transparent; border: 1px solid transparent; color: var(--muted);
-  padding: 7px 10px; border-radius: var(--radius); cursor: pointer; font-size: 13px;
+  padding: 7px 10px; border-radius: var(--radius); cursor: pointer; font-size: var(--fs-sm);
   display: flex; align-items: center; gap: 9px; width: 100%;
 }
 .sidebar-toggle:hover { background: var(--hover); color: var(--text); }
 /* COMPACTE : icônes seules. Les libellés sont masqués, pas retirés — les lecteurs d'écran
-   et le `title` continuent de dire où l'on va. */
+   et le `title` continuent de dire où l'on va. Deux façons d'y arriver, mêmes règles : le
+   bouton « Réduire » (`sidebar-compacte`), ou une fenêtre sous 1100 px tant que l'utilisateur
+   n'a pas demandé le format large (`sidebar-large`). */
 body.sidebar-compacte { --sidebar-w: 56px; }
 body.sidebar-compacte .sidebar button > span:not([class]) { display: none; }
-body.sidebar-compacte .sidebar button[data-tab] { justify-content: center; padding: 9px 0; }
+body.sidebar-compacte .sidebar button[data-tab] { justify-content: center; padding: 9px 0; position: relative; }
 body.sidebar-compacte .sidebar-toggle { justify-content: center; }
 body.sidebar-compacte .sidebar-toggle .ico { transform: rotate(180deg); }
-/* Les badges d'un menu compact se posent sur l'icône : côte à côte, ils déborderaient. */
+/* Les badges d'un menu compact se posent sur l'icône, l'un AU-DESSUS de l'autre : posés au même
+   endroit, le second cachait le premier — et c'était l'alerte qui disparaissait. Le compte en
+   haut, l'alerte en bas, toujours à droite. */
 body.sidebar-compacte .sidebar .nav-count, body.sidebar-compacte .sidebar .nav-health {
-  position: absolute; top: 2px; right: 4px; font-size: 9px; min-width: 14px; height: 14px; line-height: 14px; padding: 0 3px;
+  position: absolute; right: 2px; font-size: var(--fs-2xs); min-width: 14px; height: 14px; line-height: 14px; padding: 0 3px; margin: 0;
 }
-body.sidebar-compacte .sidebar button[data-tab] { position: relative; }
+body.sidebar-compacte .sidebar .nav-count { top: 0; }
+body.sidebar-compacte .sidebar .nav-health { bottom: 0; }
+@media (max-width: 1100px) {
+  body:not(.sidebar-large) { --sidebar-w: 56px; }
+  body:not(.sidebar-large) .sidebar button > span:not([class]) { display: none; }
+  body:not(.sidebar-large) .sidebar button[data-tab] { justify-content: center; padding: 9px 0; position: relative; }
+  body:not(.sidebar-large) .sidebar-toggle { justify-content: center; }
+  body:not(.sidebar-large) .sidebar-toggle .ico { transform: rotate(180deg); }
+  body:not(.sidebar-large) .sidebar .nav-count, body:not(.sidebar-large) .sidebar .nav-health {
+    position: absolute; right: 2px; font-size: var(--fs-2xs); min-width: 14px; height: 14px; line-height: 14px; padding: 0 3px; margin: 0;
+  }
+  body:not(.sidebar-large) .sidebar .nav-count { top: 0; }
+  body:not(.sidebar-large) .sidebar .nav-health { bottom: 0; }
+  body:not(.sidebar-large) .modal-dock .dock-titre, body:not(.sidebar-large) .modal-dock .dock-close { display: none; }
+  body:not(.sidebar-large) .modal-dock .dock-open { justify-content: center; padding: 8px 0; }
+}
 /* Le déclencheur de palette occupe le centre. `margin: 0 auto` le CENTRE dans l'en-tête
    plutôt que de le coller à la marque : c'est un point de mire, pas un appendice du logo. */
 .palette-trigger {
   flex: 1 1 auto; max-width: 460px; margin: 0 auto; display: flex; align-items: center; gap: 8px;
   padding: 7px 12px; background: var(--panel2); border: 1px solid var(--line);
-  border-radius: var(--r-full); color: var(--muted); cursor: pointer; font: inherit; font-size: 13px;
+  border-radius: var(--r-full); color: var(--muted); cursor: pointer; font: inherit; font-size: var(--fs-sm);
 }
 .palette-trigger:hover { border-color: var(--accent); color: var(--text); }
 .palette-trigger > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .palette-trigger kbd {
-  flex: none; font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px;
+  flex: none; font: inherit; font-size: var(--fs-2xs); padding: 1px 6px; border-radius: var(--r-xs);
   background: var(--panel); border: 1px solid var(--line); color: var(--muted);
 }
 /* Sous 900 px, le champ ne tient plus avec le reste : l'icône seule suffit à le rappeler. */
@@ -82,18 +107,18 @@ body.sidebar-compacte .sidebar button[data-tab] { position: relative; }
   .palette-trigger > span, .palette-trigger kbd { display: none; }
 }
 .header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-.badge { background: var(--amber); color: var(--on-amber); padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.badge { background: var(--amber); color: var(--on-amber); padding: 2px 8px; border-radius: var(--r-full); font-size: var(--fs-xs); font-weight: 600; }
 
-.chrono { display: flex; align-items: center; gap: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 6px 3px 12px; }
-.chrono #chronoTime { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; min-width: 54px; text-align: center; letter-spacing: .5px; color: var(--text); }
-.chrono button { background: transparent; border: none; color: var(--text); cursor: pointer; font-size: 13px; width: 26px; height: 26px; border-radius: 50%; line-height: 1; display: flex; align-items: center; justify-content: center; }
+.chrono { display: flex; align-items: center; gap: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-full); padding: 3px 6px 3px 12px; }
+.chrono #chronoTime { font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--fs-md); min-width: 54px; text-align: center; letter-spacing: .5px; color: var(--text); }
+.chrono button { background: transparent; border: none; color: var(--text); cursor: pointer; font-size: var(--fs-sm); width: 26px; height: 26px; border-radius: 50%; line-height: 1; display: flex; align-items: center; justify-content: center; }
 .chrono button:hover { background: var(--line); }
 .chrono .chrono-ico { color: var(--muted); flex: 0 0 auto; }
 /* Au repos et à zéro : l'icône dit ce que c'est, le temps s'efface. */
 .chrono.idle { padding-left: 8px; }
 .chrono.idle #chronoTime { display: none; }
 .chrono.running { border-color: var(--green); }
-.chrono.running #chronoTime { color: var(--green); }
+.chrono.running #chronoTime { color: var(--green-text); }
 
 button { font-family: inherit; }
 

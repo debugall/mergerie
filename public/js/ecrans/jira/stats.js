@@ -387,7 +387,7 @@ function jsRenderChamps() {
         <span class="spacer"></span>
         <button type="button" class="btn btn-icon btn-sm" data-jsdel="${esc(cle)}" title="${esc(tr('jira.ff.remove'))}"><svg class="ico"><use href="#i-close"/></svg></button>
       </div>
-      <input type="search" class="jira-sf-search" data-jssearch="${esc(cle)}" placeholder="${esc(tr('jira.ff.search'))}" />
+      <input type="search" class="jira-sf-search" data-jssearch="${esc(cle)}" aria-label="${esc(tr('jira.ff.search'))}" placeholder="${esc(tr('jira.ff.search'))}" />
       <div class="jira-status-filter-body">
         ${vals.map((x) => `<label class="jira-sf-item" data-jsrow="${esc(String(x.l).toLowerCase())}">
           <input type="checkbox" data-jsval="${esc(cle)}" value="${esc(x.v)}"${choisies.includes(x.v) ? ' checked' : ''} />

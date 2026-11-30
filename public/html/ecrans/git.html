@@ -1,16 +1,35 @@
     <!-- Git : opérations multi-dépôts (branches, tags, commandes, navigation) -->
     <section id="tab-git" class="tab">
-        <div class="segmented subnav" role="tablist">
-            <button data-gsub="actions" class="active" role="tab"><svg class="ico"><use href="#i-branch"/></svg><span data-i18n="git.sub.actions">Actions</span></button>
-            <button data-gsub="merge" role="tab"><svg class="ico"><use href="#i-merge"/></svg><span data-i18n="git.sub.merge">Merge</span></button>
-            <button data-gsub="navigate" role="tab"><svg class="ico"><use href="#i-repeat"/></svg><span data-i18n="git.sub.navigate">Navigation</span></button>
-            <button data-gsub="commands" role="tab"><svg class="ico"><use href="#i-branch"/></svg><span data-i18n="git.sub.commands">Commandes Git</span></button>
-            <button data-gsub="explore" role="tab"><svg class="ico"><use href="#i-search"/></svg><span data-i18n="git.sub.explorer">Explorateur de branches</span></button>
-            <button data-gsub="compare" role="tab"><svg class="ico"><use href="#i-copy"/></svg><span data-i18n="git.sub.compare">Comparer</span></button>
-            <button data-gsub="findref" role="tab"><svg class="ico"><use href="#i-branch"/></svg><span data-i18n="git.sub.findref">Trouver une ref</span></button>
-            <button data-gsub="tags" role="tab"><svg class="ico"><use href="#i-tag"/></svg><span data-i18n="git.sub.tags">Tags par période</span></button>
-            <button data-gsub="verif" role="tab"><svg class="ico"><use href="#i-check"/></svg><span data-i18n="git.sub.verif">Vérificateur</span></button>
-            <button data-gsub="history" role="tab"><svg class="ico"><use href="#i-clock"/></svg><span data-i18n="git.sub.history">Historique</span></button>
+        <!-- DIX SOUS-ONGLETS EN TROIS FAMILLES. Dix entrées de même poids se lisaient une à une ; le
+             rangement dit à quoi sert chacune avant qu'on la lise — agir sur les dépôts, y chercher,
+             contrôler. Chaque famille garde la classe `subnav` : les sélecteurs qui ouvrent un
+             sous-onglet (`#tab-git .subnav [data-gsub]`) ne changent pas. -->
+        <div class="git-familles">
+            <div class="git-famille">
+                <span class="git-famille-titre" id="gitFamille-act" data-i18n="git.famille.act">Agir</span>
+                <div class="segmented subnav" role="tablist" aria-labelledby="gitFamille-act">
+                    <button data-gsub="actions" class="active" role="tab"><svg class="ico"><use href="#i-branch"/></svg><span data-i18n="git.sub.actions">Actions</span></button>
+                    <button data-gsub="merge" role="tab"><svg class="ico"><use href="#i-merge"/></svg><span data-i18n="git.sub.merge">Merge</span></button>
+                    <button data-gsub="commands" role="tab"><svg class="ico"><use href="#i-branch"/></svg><span data-i18n="git.sub.commands">Commandes Git</span></button>
+                </div>
+            </div>
+            <div class="git-famille">
+                <span class="git-famille-titre" id="gitFamille-find" data-i18n="git.famille.find">Chercher</span>
+                <div class="segmented subnav" role="tablist" aria-labelledby="gitFamille-find">
+                    <button data-gsub="explore" role="tab"><svg class="ico"><use href="#i-search"/></svg><span data-i18n="git.sub.explorer">Explorateur de branches</span></button>
+                    <button data-gsub="compare" role="tab"><svg class="ico"><use href="#i-copy"/></svg><span data-i18n="git.sub.compare">Comparer</span></button>
+                    <button data-gsub="findref" role="tab"><svg class="ico"><use href="#i-branch"/></svg><span data-i18n="git.sub.findref">Trouver une ref</span></button>
+                    <button data-gsub="tags" role="tab"><svg class="ico"><use href="#i-tag"/></svg><span data-i18n="git.sub.tags">Tags par période</span></button>
+                    <button data-gsub="navigate" role="tab"><svg class="ico"><use href="#i-repeat"/></svg><span data-i18n="git.sub.navigate">Navigation</span></button>
+                </div>
+            </div>
+            <div class="git-famille">
+                <span class="git-famille-titre" id="gitFamille-check" data-i18n="git.famille.check">Contrôler</span>
+                <div class="segmented subnav" role="tablist" aria-labelledby="gitFamille-check">
+                    <button data-gsub="verif" role="tab"><svg class="ico"><use href="#i-check"/></svg><span data-i18n="git.sub.verif">Vérificateur</span></button>
+                    <button data-gsub="history" role="tab"><svg class="ico"><use href="#i-clock"/></svg><span data-i18n="git.sub.history">Historique</span></button>
+                </div>
+            </div>
         </div>
 
         <!-- Sous-onglet : actions multi-dépôts -->
@@ -21,9 +40,6 @@
                  ligne désactivée invitant à « ajouter d'abord un dépôt » et un « chargement… »
                  qui ne finissait jamais : trois impasses au lieu d'une porte. -->
             <div id="gitNoRepo" hidden></div>
-            <!-- B7 : les branches des merge requests mergées, en un lot pré-rempli. Le bouton
-                 n'apparaît que s'il y en a — un bouton qui annonce « 0 » n'apprend rien. -->
-            <p id="gitMergedBar" hidden><button type="button" class="btn" id="gitMergedFill"></button></p>
             <p class="muted" style="max-width:900px" data-i18n="git.actions.intro">Applique la même opération à plusieurs dépôts d'un coup. Rien n'est exécuté sans un aperçu préalable.</p>
             <!-- 900 px comme les sous-onglets voisins (Navigation, Commandes) : à 760, le
                  champ de branche tombait sous les 330 px et coupait les noms longs. -->
@@ -80,6 +96,11 @@
                 </div>
                 <p class="field-note" data-i18n="verify.branch.hint">« Vérifier une branche » ne touche à rien : il lance un vérificateur sur une branche et rend son verdict.</p>
             </div>
+            <!-- B7 : les branches des merge requests mergées, en un lot pré-rempli. Le bouton
+                 n'apparaît que s'il y en a — un bouton qui annonce « 0 » n'apprend rien. APRÈS le
+                 formulaire et en rouge : une suppression de masse n'est ni la première chose de
+                 l'écran, ni une action neutre (il ne fait que pré-remplir, l'aperçu suit). -->
+            <p id="gitMergedBar" class="git-merged-bar" hidden><button type="button" class="btn btn-danger" id="gitMergedFill"></button></p>
             <div id="gitPreviewBox" hidden></div>
         </div>
 
@@ -199,8 +220,8 @@
         <div id="gsub-findref" class="subtab">
             <p class="muted" style="max-width:760px" data-i18n="git.findref.intro">Saisis un nom de tag ou de branche : l'outil cherche dans tous les dépôts actifs lesquels le possèdent.</p>
             <form id="findRefForm" class="form inline" style="max-width:none">
-                <input id="findRefName" placeholder="ex. v1.2.0 ou feature/PROJ-42" data-i18n-placeholder="git.findref.ph" autocomplete="off" required />
-                <select id="findRefType">
+                <input id="findRefName" placeholder="ex. v1.2.0 ou feature/PROJ-42" data-i18n-placeholder="git.findref.ph" autocomplete="off" required data-i18n-aria="git.findref.name-aria" aria-label="Nom du tag ou de la branche" />
+                <select id="findRefType" data-i18n-aria="git.findref.type-aria" aria-label="Type de référence">
                     <option value="both" data-i18n="git.findref.type.both">Tag ou branche</option>
                     <option value="tag" data-i18n="git.findref.type.tag">Tag</option>
                     <option value="branch" data-i18n="git.findref.type.branch">Branche</option>
@@ -245,7 +266,7 @@
             <!-- Deux cents lignes sans filtre : on cherchait « la branche supprimée jeudi » en
                  faisant défiler. Il MASQUE, comme partout ailleurs dans l'outil. -->
             <div class="toolbar">
-                <input id="gitHistFilter" class="search" type="search" placeholder="Filtrer (projet, ref, action)…" data-i18n-placeholder="git.history.filter-ph" />
+                <input id="gitHistFilter" class="search" type="search" placeholder="Filtrer (projet, ref, action)…" data-i18n-placeholder="git.history.filter-ph" data-i18n-aria="git.history.filter-ph" aria-label="Filtrer (projet, ref, action)" />
                 <label class="inline-check"><input type="checkbox" id="gitHistErrOnly" /><span data-i18n="git.history.err-only">Échecs seulement</span></label>
             </div>
             <div id="gitHistoryBox" class="list"></div>

@@ -72,6 +72,9 @@ h4, .brief-sec h3, .link-free-head, .dash-card > h3 {
   background: var(--panel2); color: var(--text);
   border: 1px solid var(--line); border-radius: var(--r-md);
   cursor: pointer; white-space: nowrap;
+  /* Un lien habillé en bouton (`<a class="btn">`) ne garde pas le soulignement du navigateur :
+     souligné ET dans une pilule, il portait deux signes pour une seule action. */
+  text-decoration: none;
   transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
 }
 .btn:hover { border-color: var(--accent); color: var(--accent); }
@@ -88,7 +91,7 @@ h4, .brief-sec h3, .link-free-head, .dash-card > h3 {
    pas de l'attirer — un fond plein dominerait le `btn-primary` voisin. */
 .btn-danger { border-color: color-mix(in srgb, var(--red) 55%, var(--line)); color: var(--red-text); }
 .btn-danger:hover { border-color: var(--red); color: var(--red-text); background: color-mix(in srgb, var(--red) 10%, var(--panel2)); }
-.btn-ok { border-color: var(--green); color: var(--green); }
+.btn-ok { border-color: var(--green); color: var(--green-text); }
 .btn-ok:hover { background: var(--green); color: var(--on-green); border-color: var(--green); }
 
 /* État « en cours » : le libellé s'efface au profit d'un spinner. */
@@ -111,7 +114,12 @@ button[data-busy]::after {
 .ico-sm { width: 14px; height: 14px; flex-basis: 14px; }
 .forge-ico { width: 14px; height: 14px; flex-basis: 14px; vertical-align: -2px; color: var(--muted); }
 
-.toolbar { display: flex; gap: 8px; align-items: center; padding: 14px 18px; }
+/* `wrap` : sur un écran étroit, une barre d'actions passe à la ligne au lieu de faire défiler
+   toute la page à l'horizontale (« Reviewer les 19 MR » coupé à 390 px). */
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 18px; }
+/* Cases et boutons radio : la teinte des boutons primaires, dans les deux thèmes — la case native
+   gardait le bleu ou le gris du système, étranger au reste de l'écran. */
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent-btn); }
 
 main { padding: 0 var(--s-6) var(--s-12); max-width: var(--content-w); margin-inline: auto; width: 100%; flex: 1; min-width: 0; }
 .tab { display: none; }

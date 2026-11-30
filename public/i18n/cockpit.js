@@ -11,7 +11,7 @@
     fr: {
       "cockpit.title": "Supervision",
       "cockpit.tab-title": "Supervision : tes sessions du jour, ce qui attend ta réponse, ce qui tourne",
-      "cockpit.subtitle": "tes sessions du jour",
+      "cockpit.subtitle": "Tes sessions du jour",
       "cockpit.sec.a_toi": "À toi",
       "cockpit.sec.en_cours": "En cours",
       "cockpit.sec.termine": "Terminé (24 h)",
@@ -153,7 +153,7 @@
     en: {
       "cockpit.title": "Supervision",
       "cockpit.tab-title": "Supervision: today's sessions, what waits for your answer, what is running",
-      "cockpit.subtitle": "today's sessions",
+      "cockpit.subtitle": "Today's sessions",
       "cockpit.sec.a_toi": "Your turn",
       "cockpit.sec.en_cours": "Running",
       "cockpit.sec.termine": "Done (24 h)",

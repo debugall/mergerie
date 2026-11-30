@@ -162,7 +162,8 @@ describe('Menu Git : sous-onglets, Actions et Historique', { skip: dispo ? false
   test('les dix sous-onglets ouvrent chacun leur écran, et le dernier revient au rechargement', async () => {
     await allerGit('actions');
     const subs = await page.locator('#tab-git .subnav [data-gsub]').evaluateAll((els) => els.map((e) => e.dataset.gsub));
-    assert.deepEqual(subs, ['actions', 'merge', 'navigate', 'commands', 'explore', 'compare', 'findref', 'tags', 'verif', 'history']);
+    // Rangés en trois familles : Agir, Chercher, Contrôler.
+    assert.deepEqual(subs, ['actions', 'merge', 'commands', 'explore', 'compare', 'findref', 'tags', 'navigate', 'verif', 'history']);
     for (const s of subs) {
       await page.locator(`#tab-git .subnav [data-gsub="${s}"]`).click();
       await page.waitForSelector(`#gsub-${s}.active`);

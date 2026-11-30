@@ -114,7 +114,7 @@ function renderReports() {
       ${noteBadge(m.note, m)}
       <div class="report-main">
         <div class="title">${titreMr(m)}</div>
-        <div class="meta">${esc(m.project)}${m.author ? ` · ${esc(m.author)}` : ''}${m.gitlab_created_at ? ` · ${dateHtml(m.gitlab_created_at, fmtDate(m.gitlab_created_at))}` : ''}${ticketLink(m.ticket_url, m.ticket_key)}</div>
+        <div class="meta">${esc(m.project)}${m.author ? ` · ${esc(m.author)}` : ''}${m.gitlab_created_at ? ` · ${dateHtml(m.gitlab_created_at, fmtDateHour(m.gitlab_created_at))}` : ''}${ticketLink(m.ticket_url, m.ticket_key)}</div>
         ${/* A13 — LA TAILLE ET LES LOTS, comme sur une carte à traiter. Le tri « petites
               d'abord » s'applique à ce stade aussi, et il triait sur une donnée que la carte
               ne montrait pas : on lisait une liste réordonnée sans voir selon quoi. Un lot,
@@ -124,7 +124,7 @@ function renderReports() {
           ${badgeTests(m)}
           ${badgeDeps(m)}
           ${(m.lots || []).slice(0, 2).map((l) => `<span class="tag" title="${esc(tr('mr.lot.title', { name: l.name }))}">${svgIco('inbox')} ${esc(l.name)}</span>`).join('')}
-          <span class="tag ${mrStatus(m.status).cls}">${mrStatus(m.status).label}</span>
+          <span class="tag mr-etat ${mrStatus(m.status).cls}">${mrStatus(m.status).label}</span>
           ${badgeDraft(m)}
           ${badgeGens(m)}
           ${badgeUpvotes(m)}
@@ -304,8 +304,10 @@ function badgeCIForge(m) {
   const titre = tr(`mr.ci-forge.${c.state}`);
   /* LA COUVERTURE QUE LE PIPELINE DÉCLARE, à côté — celle de toute la suite, pas du diff, et le
      titre le dit. Sans chiffre (GitHub, pipeline en cours, pas de `coverage:`), rien. */
-  const pct = c.coverage == null ? '' : Number(c.coverage).toLocaleString(undefined, { maximumFractionDigits: 1 });
-  const couv = pct ? `<span class="tag" data-ci-coverage="${m.id}" title="${esc(tr('mr.ci-forge.coverage', { pct }))}">${pct} %</span>` : '';
+  /* Formatée dans la langue de l'APPLICATION, pas du navigateur (« 83,4 » ici, « 83.4 » là), et
+     nommée : « 61 % » seul, entre deux puces CI, se lisait comme un taux de réussite. */
+  const pct = c.coverage == null ? '' : Number(c.coverage).toLocaleString(I18Nrt.currentLocale(), { maximumFractionDigits: 1 });
+  const couv = pct ? `<span class="tag" data-ci-coverage="${m.id}" title="${esc(tr('mr.ci-forge.coverage', { pct }))}">${esc(tr('mr.ci-forge.coverage-short', { pct }))}</span>` : '';
   const html = `<span class="tag ${cls}" data-ci-forge="${m.id}" title="${esc(titre)}">${tr('mr.ci-forge.label')} ${signe}</span>${couv}`;
   return c.url ? `<a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener noreferrer" class="tag-link">${html}</a>` : html;
 }

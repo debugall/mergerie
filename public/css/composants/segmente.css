@@ -1,5 +1,5 @@
 /* ---------- Filtre segmenté (les 3 stades d'une MR) ---------- */
-.segmented { display: inline-flex; gap: 2px; padding: 3px; margin: var(--s-3) 0 var(--s-2);
+.segmented { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 2px; padding: 3px; margin: var(--s-3) 0 var(--s-2);
   background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-md); }
 .segmented button {
   display: inline-flex; align-items: center; gap: 6px;

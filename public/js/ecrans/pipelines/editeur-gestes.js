@@ -10,7 +10,7 @@ const PLED_SEUIL_GLISSE = 5;      // en pixels d'écran : en dessous, c'est un c
 /* La case ou le couloir sous un point du plan : la cible à donner à `plGrillePoser`, et son rectangle. */
 function plEdCibleA(ed, x, y) {
   const r = ed.route;
-  if (!r.colonnes.length) return { cible: { col: 0, lig: 0 }, rect: { x: 0, y: 0, w: 164, h: 58 } };
+  if (!r.colonnes.length) return { cible: { col: 0, lig: 0 }, rect: { x: 0, y: 0, w: PLED_LARGEUR_BOITE, h: 58 } };
   const dans = (bandes, v, taille) => bandes.findIndex((b) => v >= b[taille === 'w' ? 'x' : 'y'] && v <= b[taille === 'w' ? 'x' : 'y'] + b[taille]);
   const avant = (bandes, v, taille) => bandes.filter((b) => b[taille === 'w' ? 'x' : 'y'] + b[taille] < v).length;
   const col = dans(r.colonnes, x, 'w'), lig = dans(r.lignes, y, 'h');

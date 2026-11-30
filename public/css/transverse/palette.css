@@ -5,21 +5,21 @@
 /* Le fond de la modale ne s'assombrit pas : la palette est une suggestion, pas une décision
    qui met le reste en pause — et on veut continuer de voir ce qu'on quitte. */
 #paletteModal { background: transparent; align-items: flex-start; justify-content: flex-start; }
-.palette-input { width: 100%; border: none; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 15px; padding: 14px 16px; outline: none; }
+.palette-input { width: 100%; border: none; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-lg); padding: 14px 16px; outline: none; }
 .palette-list { max-height: 320px; overflow-y: auto; }
 /* En-tête de section de la palette (état vide seulement). */
-.palette-head { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+.palette-head { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
   padding: 8px 10px 3px; }
 .palette-head:first-child { padding-top: 3px; }
-.palette-item { display: flex; align-items: center; gap: 10px; padding: 8px 16px; cursor: pointer; font-size: 13.5px; }
+.palette-item { display: flex; align-items: center; gap: 10px; padding: 8px 16px; cursor: pointer; font-size: var(--fs-sm); }
 .palette-item.active, .palette-item:hover { background: var(--panel2); }
 .palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.palette-kind { flex: 0 0 auto; font-size: 12px; }
-.palette-empty { padding: 14px 16px; font-size: 13px; }
-.palette-hint { padding: 8px 16px; margin: 0; border-top: 1px solid var(--line); font-size: 12px; }
+.palette-kind { flex: 0 0 auto; font-size: var(--fs-xs); }
+.palette-empty { padding: 14px 16px; font-size: var(--fs-sm); }
+.palette-hint { padding: 8px 16px; margin: 0; border-top: 1px solid var(--line); font-size: var(--fs-xs); }
 /* Feuille de raccourcis : deux colonnes, la touche puis ce qu'elle fait. */
 .shortcuts-list { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; margin: 10px 0 4px; }
-.shortcuts-list kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 2px 7px; white-space: nowrap; }
+.shortcuts-list kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xs); background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 2px 7px; white-space: nowrap; }
 /* Anneau de sélection clavier. Absent tant qu'on n'a pas pressé j/k : un raccourci qui agit
    sur un élément qu'on n'a pas désigné est un piège. */
 .card.focused { outline: 2px solid var(--accent); outline-offset: 1px; }

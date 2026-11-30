@@ -6,13 +6,14 @@
 .brand-logo.dark { display: none; }
 :root[data-theme="dark"] .brand-logo.light { display: none; }
 :root[data-theme="dark"] .brand-logo.dark { display: block; }
-/* Deux lignes, chacune insécable : c'est la COUPURE qui est choisie, pas la largeur qui la
-   décide — sinon elle se déplacerait à chaque redimensionnement, et le sens avec elle. */
-.baseline { display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--muted);
+/* UNE LIGNE, deux phrases insécables : sur deux lignes, la devise fixait à elle seule la hauteur
+   de l'en-tête (73 px) et coûtait une vingtaine de pixels à chaque écran. Chaque phrase reste
+   insécable — la coupure, s'il en faut une, tombe entre les deux, jamais au milieu du sens. */
+.baseline { display: flex; flex-wrap: wrap; column-gap: .35em; font-size: var(--fs-xs); color: var(--muted);
   letter-spacing: .01em; line-height: 1.35; }
 .baseline > span { white-space: nowrap; }
 /* baseline : masquée quand la place manque, pour ne pas écraser la navigation */
-@media (max-width: 1200px) { .baseline { display: none; } }
+@media (max-width: 1100px) { .baseline { display: none; } }
 nav button { display: inline-flex; align-items: center; gap: 6px; transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast); }
 nav button:hover { color: var(--text); background: var(--hover); }
 .nav-count {

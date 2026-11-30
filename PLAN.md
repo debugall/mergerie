@@ -1590,7 +1590,8 @@ du tout si rien n'a bougé).
 sous-onglet sans `segmented`, id inconnu, icône absente, `busy()` mal appelé, **nom redéfini au
 premier niveau du front** — lu comme la concaténation des scripts du manifeste, une seule portée globale (une `function` écrase la précédente par hoisting sans avertissement ; un `const`/`let` en double est pire — SyntaxError, et plus une ligne du fichier fautif ni des suivants ne s'exécute), **liste de
 refs git sans recherche**, `<select>` de dépôt
-sans recherche) et `i18n-check.js` (parité fr/en, clés absentes, entités HTML, français en dur).
+sans recherche, **valeur en dur à la place d'un jeton du socle** — taille de texte, rayon, `z-index` au-delà de 9,
+point de rupture hors 640/900/1100 px, couleur hors `socle.css`) et `i18n-check.js` (parité fr/en, clés absentes, entités HTML, français en dur).
 Chacun est né d'un bug réel : ils attrapent en statique ce que `node --check` ne voit pas.
 
 ## Internationalisation (fr / en)

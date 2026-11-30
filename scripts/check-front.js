@@ -610,6 +610,47 @@ function tousLes(dir, ext, out = []) {
     : ok(fichiersJs.length ? `Chaque usage respecte la direction core ← transverse ← ecrans ← demarrage (${fichiersJs.length} fichiers, ${nPorts} ports)` : 'Direction des dépendances : un seul script, rien à ordonner');
 }
 
+/* LES JETONS DU SOCLE, ET RIEN D'AUTRE. Le relevé du 30 nov. 2026 (design.md) comptait 21 tailles
+   de texte à l'écran pour une échelle de 7, 22 rayons, 21 plans et 8 points de rupture : le
+   socle existait, chaque nouvelle règle le contournait d'un chiffre. Hors de `socle.css` (qui
+   DÉFINIT les jetons), une feuille de style écrit donc :
+     — une taille de texte par `var(--fs-*)` (ou en `em`/`%`, relative à son parent) ;
+     — un rayon par `var(--r-*)`, ou `0`, ou `50%` (le rond) ;
+     — un plan au-delà de 9 par `var(--z-*)` (de 1 à 9 : empilement local à un composant) ;
+     — un point de rupture parmi 640, 900 et 1 100 px ;
+     — une couleur par un jeton — `#000` et `#fff` restent permis, en masque ou en dégradé. */
+{
+  const SEUILS = new Set(['640', '900', '1100']);
+  const ecarts = [];
+  const feuilles = [];
+  const parcourir = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) parcourir(p);
+    else if (e.name.endsWith('.css')) feuilles.push(p);
+  });
+  parcourir(path.join(PUBLIC, 'css'));
+  for (const p of feuilles) {
+    const rel = path.relative(ROOT, p);
+    if (rel.endsWith('socle.css')) continue;
+    // Les commentaires citent volontiers les anciennes valeurs : on les blanchit, lignes comprises.
+    const texte = fs.readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+    texte.split('\n').forEach((l, i) => {
+      const ici = `${rel}:${i + 1}`;
+      for (const m of l.matchAll(/(?:^|[^-\w])font-size:\s*([0-9.]+(?:px|rem))/g)) ecarts.push(`${ici}  font-size: ${m[1]} — un jeton --fs-*`);
+      for (const m of l.matchAll(/border(?:-(?:top|bottom)-(?:left|right))?-radius:\s*([^;}]+)/g)) {
+        const nus = m[1].replace(/var\([^)]*\)/g, '').match(/\b[1-9][0-9.]*px\b/g);
+        if (nus) ecarts.push(`${ici}  border-radius: ${m[1].trim()} — un jeton --r-*`);
+      }
+      for (const m of l.matchAll(/z-index:\s*(\d+)/g)) if (Number(m[1]) > 9) ecarts.push(`${ici}  z-index: ${m[1]} — un plan --z-*`);
+      for (const m of l.matchAll(/@media[^{]*?(?:max|min)-width:\s*(\d+)px/g)) if (!SEUILS.has(m[1])) ecarts.push(`${ici}  @media ${m[1]}px — 640, 900 ou 1100`);
+      for (const m of l.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) if (!/^#(?:000|fff)$/i.test(m[0])) ecarts.push(`${ici}  ${m[0]} — une couleur du socle`);
+    });
+  }
+  ecarts.length
+    ? fail('Valeur en dur à la place d’un jeton du socle', ecarts)
+    : ok(`Tailles, rayons, plans, points de rupture et couleurs passent par le socle (${feuilles.length - 1} feuilles)`);
+}
+
 console.log('');
 if (failures) { console.log(`${failures} contrôle(s) en échec.`); process.exit(1); }
 console.log('Contrôles front : OK');

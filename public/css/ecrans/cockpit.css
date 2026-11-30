@@ -4,16 +4,20 @@
 #tab-task.vue-cockpit .cockpit-vue { display: block; }
 #tab-task.vue-cockpit > :not(.subnav):not(.cockpit-vue) { display: none !important; }
 .cockpit-toolbar { align-items: center; }
-.cockpit-sous-titre { font-size: 14px; font-weight: normal; }
+.cockpit-sous-titre { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-sem); }
 .cockpit-sec { margin: 14px 0; }
-.cockpit-sec h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
-.cockpit-item { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; background: var(--panel, transparent); }
+/* Même titre de section que la liste des Pipelines (`.pl-titre-sec`) : la carte « À toi » s'y
+   retrouve dans les deux écrans, et le titre doit s'y lire pareil. */
+.cockpit-sec h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px;
+  font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: var(--fw-sem); }
+.cockpit-sec h3 .seg-count { letter-spacing: 0; text-transform: none; }
+.cockpit-item { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; margin: 6px 0; background: var(--panel, transparent); }
 .cockpit-item.is-question, .cockpit-item.is-plan, .cockpit-item.is-chaine { border-left: 3px solid var(--amber); }
 .cockpit-item.is-erreur { border-left: 3px solid var(--red); }
 .cockpit-item-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .cockpit-titre { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-align: left; }
 .cockpit-titre:hover { color: var(--accent); }
-.cockpit-job { font-size: 12px; overflow-wrap: anywhere; }
+.cockpit-job { font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .cockpit-pourquoi { margin-top: 4px; color: var(--amber-text, var(--amber)); }
 .cockpit-vide { margin: 4px 0; }
 .cockpit-journee-box textarea { width: 100%; }
@@ -25,12 +29,12 @@
 .cockpit-actions { display: inline-flex; gap: 4px; align-items: center; }
 .cockpit-item-head .spacer { flex: 1; }
 .cockpit-prepares { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; max-height: 50vh; overflow-y: auto; }
-.cockpit-prep { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.cockpit-prep { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; }
 .cockpit-prep.is-fait { opacity: .75; }
 .cockpit-prep-head { margin-bottom: 4px; }
 .cockpit-prep-manque { color: var(--amber-text, var(--amber)); margin: 2px 0 6px; }
 .cockpit-cibles { display: flex; flex-direction: column; gap: 4px; }
-.cockpit-attendu { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.cockpit-attendu { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font-size: var(--fs-xs); color: var(--muted); }
 .cockpit-attendu textarea { width: 100%; font: inherit; color: var(--text); }
 .cockpit-cible { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr auto; gap: 6px; align-items: center; }
 .cockpit-prep-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
@@ -39,8 +43,8 @@
 @media (max-width: 640px) { .cockpit-cible { grid-template-columns: 1fr; } }
 .cockpit-ticket-voir { margin: 4px 0 6px; }
 .cockpit-ticket-voir > summary { cursor: pointer; color: var(--accent); }
-.cockpit-ticket-lien { display: inline-block; margin: 4px 0; font-size: 12px; }
+.cockpit-ticket-lien { display: inline-block; margin: 4px 0; font-size: var(--fs-xs); }
 .cockpit-ticket-corps { max-height: 260px; overflow-y: auto; border-left: 2px solid var(--line); padding: 2px 10px; margin-top: 4px; }
-.cockpit-ticket-corps h4 { margin: 10px 0 4px; font-size: 13px; }
+.cockpit-ticket-corps h4 { margin: 10px 0 4px; font-size: var(--fs-sm); }
 .cockpit-ticket-com { border-top: 1px dashed var(--line); padding-top: 4px; margin-top: 4px; }
 .cockpit-suggestions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 2px 0 6px; }

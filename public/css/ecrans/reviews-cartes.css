@@ -9,7 +9,7 @@
 }
 .card { min-width: 0; }
 .card .title { font-weight: 600; }
-.card .meta { color: var(--muted); font-size: 12px; }
+.card .meta { color: var(--muted); font-size: var(--fs-xs); }
 .card .spacer { flex: 1; }
 /* Ligne de MR : contenu à gauche (prend la place), actions groupées à droite qui wrappent
    proprement en bloc aligné à droite plutôt que de laisser le bouton principal orphelin. */
@@ -28,7 +28,7 @@
 .card-actions:has(.btn-group), .detail-actions:has(.btn-group) { gap: 20px; }
 /* Tags de la carte : métadonnées, sous l'identité — jamais dans la rangée d'actions,
    dont le point de départ deviendrait dépendant de leur nombre (R2 de l'étude). */
-.card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.card-tags { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .card-tags:empty { display: none; }
 /* La fente du badge « remarques en attente » : le viewer la réécrit quand le lot change. Elle
    ne doit pas peser dans la rangée — `contents` laisse le badge lui-même être l'élément flex,
@@ -37,3 +37,26 @@
 /* évite les débordements de texte dans les listes (colonne étroite) */
 .list .card > div:not(.spacer) { min-width: 0; }
 
+
+/* ---- Les puces rangées en trois lignes (rangement.js) : état, alertes, informations ---- */
+.ct-etat, .ct-alertes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* Une ligne sans rien de visible ne prend pas de place (une fente vide n'est pas un contenu). */
+.ct-ligne:not(:has(> :not([data-vide]))) { display: none; }
+.ct-ligne > [data-vide] { display: none; }
+/* LA puce pleine de la carte : le stade. Toutes les autres sont au trait, ou du texte. */
+.ct-etat > .mr-etat { font-weight: var(--fw-sem); }
+.ct-etat > .mr-etat.to_review { background: var(--amber); border-color: var(--amber); color: var(--on-amber); }
+.ct-etat > .mr-etat.reviewed { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--on-accent); }
+.ct-etat > .mr-etat.done { background: var(--green); border-color: var(--green); color: var(--on-green); }
+/* Les informations : du texte gris, séparé par des points. Ce qui agit reste un bouton, ce qui
+   mène ailleurs reste un lien. Le poids de `.ct-ligne.ct-infos` passe
+   devant les teintes des puces (`.tag.to_review`, `.tag.done`…), qui n'ont plus cours ici. */
+.ct-infos { display: flex; flex-wrap: wrap; align-items: center; font-size: var(--fs-xs); color: var(--muted-text); line-height: 1.6; }
+.ct-infos > :not([data-vide]) ~ :not([data-vide])::before { content: '·'; display: inline-block; margin: 0 6px; color: var(--muted); text-decoration: none; }
+.ct-ligne.ct-infos .tag { border-color: transparent; background: none; padding: 0; color: inherit; font-size: inherit; font-weight: inherit; }
+/* Ce qui agit se lit comme un lien (teinte d'accent), sans soulignement : souligné, le point
+   séparateur placé devant le prenait aussi. */
+.ct-ligne.ct-infos button.tag { color: var(--accent-text); text-decoration: none; }
+.ct-ligne.ct-infos button.tag:hover, .ct-ligne.ct-infos button.tag:focus-visible { color: var(--text); background: none; text-decoration: none; }
+.ct-infos .tag .ico { width: 12px; height: 12px; flex-basis: 12px; }
+.ct-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }

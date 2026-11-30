@@ -92,7 +92,7 @@ function plLigneFini(r) {
   const resume = [plResumeEntrees(r), r.adjusted ? tr('plui.run.ajuste') : ''].filter(Boolean).join(' · ');
   return `<div class="pl-rang pl-fini" ${plAttrsRun(r)}>
     <div class="pl-qui"><button type="button" class="pl-lien-titre" data-action="pl-ouvrir-lancement" data-run="${r.id}">${esc(r.pipeline_name)}</button><span class="muted">#${r.id}${resume ? ` · ${esc(resume)}` : ''}</span></div>
-    <div class="pl-dernier">${plPuceEtat(r)} <span class="muted" data-when="${esc(plFin(r))}">${esc(depuis(plFin(r)))}</span></div>
+    <div class="pl-dernier">${plPuceEtat(r)} <span class="muted" data-when="${esc(plFin(r))}">${esc(fmtDateHour(plFin(r)))}</span></div>
     <div class="pl-actions">
       <button type="button" class="btn btn-sm" data-action="pl-ouvrir-lancement" data-run="${r.id}">${esc(tr('ui.open'))}</button>
       ${r.etat === 'arrete' ? `<button type="button" class="btn btn-sm" data-action="pl-reprendre" data-run="${r.id}">${esc(tr('plui.act.reprendre'))}</button>` : ''}
@@ -147,7 +147,7 @@ function plLignePipeline(p) {
   const decl = plNomType(p.declencheur);
   const armer = p.automatique ? `<button type="button" class="pl-tag pl-bascule${p.enabled ? ' pl-vert' : ''}" data-action="pl-armer" data-uid="${esc(p.uid)}" data-on="${p.enabled ? 1 : 0}" aria-pressed="${p.enabled ? 'true' : 'false'}" title="${esc(tr(p.enabled ? 'plui.decl.desarmer-titre' : 'plui.decl.armer-titre'))}">${esc(tr(p.enabled ? 'plui.decl.arme' : 'plui.decl.desarme'))}</button>` : '';
   const dernier = d
-    ? `${plPuceEtat(d)} <button type="button" class="pl-lien" data-action="pl-ouvrir-lancement" data-run="${d.id}">#${d.id}</button> <span class="muted" data-when="${esc(plFin(d))}">· ${esc(depuis(d.etat === 'termine' || d.etat === 'arrete' ? plFin(d) : d.started_at))}</span>`
+    ? `${plPuceEtat(d)} <button type="button" class="pl-lien" data-action="pl-ouvrir-lancement" data-run="${d.id}">#${d.id}</button> <span class="muted" data-when="${esc(plFin(d))}">· ${esc(fmtDateHour(d.etat === 'termine' || d.etat === 'arrete' ? plFin(d) : d.started_at))}</span>`
     : `<span class="muted">${esc(tr('plui.pl.jamais'))}</span>`;
   return `<div class="pl-rang pl-pl" data-uid="${esc(p.uid)}" data-etat="${p.draft ? 'brouillon' : 'pret'}" data-cherche="${esc(`${p.name} ${decl}`.toLowerCase())}">
     <div class="pl-qui"><b>${esc(p.name)}</b><span class="muted">${esc(sous)}</span></div>

@@ -66,7 +66,9 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
   test('le bouton de la barre latérale ouvre Statistiques, sans erreur de page', async () => {
     assert.equal(await page.locator('#tab-dashboard').isVisible(), true);
     assert.equal(await page.locator('nav button[data-tab="dashboard"]').getAttribute('class'), 'active');
-    assert.match(await page.locator('#tab-dashboard .toolbar h2').textContent(), /^Stats/);
+    // Le menu dit « Statistiques » en entier ; l'écran, comme les autres, n'a plus de titre de page.
+    assert.match(await page.locator('nav button[data-tab="dashboard"]').textContent(), /^Statistiques$/);
+    assert.equal(await page.locator('#tab-dashboard .toolbar h2').count(), 0);
     assert.equal(await page.locator('#dashRefresh').isVisible(), true);
     assert.deepEqual(erreurs, [], 'aucune exception JavaScript pendant le rendu');
   });

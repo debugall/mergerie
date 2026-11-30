@@ -39,7 +39,7 @@ function plChampHtml(c) {
   let corps = '';
   if (c.type === 'ticket') {
     const t = v || {};
-    corps = `<div class="pl-ticket"><input type="text" class="pl-f-ticket" autocomplete="off" spellcheck="false" value="${esc(t.key || '')}" placeholder="PROJ-1408" />
+    corps = `<div class="pl-ticket"><input type="text" class="pl-f-ticket" autocomplete="off" spellcheck="false" value="${esc(t.key || '')}" aria-label="${esc(c.libelle || tr(`pl.typeform.${c.type}`))}" placeholder="PROJ-1408" />
       <button type="button" class="btn btn-sm" data-action="pl-lan-ticket">${esc(tr('plui.lancer.recuperer'))}</button></div>
       <p class="pl-ticket-resume muted" data-resume>${esc(t.summary || '')}</p>`;
   } else if (c.type === 'tickets') {

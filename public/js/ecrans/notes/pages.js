@@ -262,7 +262,7 @@ function renderPageEditor() {
   const mode = (notePanesMode === 'preview' && !String(p.content || '').trim()) ? 'editor' : notePanesMode;
   box.innerHTML = `
     <div class="note-editor-head">
-      <input id="pageTitle" type="text" class="note-title" maxlength="200" value="${esc(p.title)}" placeholder="${esc(tr('notes.page.title-ph'))}" />
+      <input id="pageTitle" type="text" class="note-title" maxlength="200" value="${esc(p.title)}" aria-label="${esc(tr('notes.page.title-ph'))}" placeholder="${esc(tr('notes.page.title-ph'))}" />
       <span id="pageSaved" class="note-saved"></span>
       <span class="spacer"></span>
       <button type="button" id="pagePin" class="btn btn-sm${p.pinned ? ' active' : ''}" title="${esc(tr('notes.page.pin-title'))}">${svgIco('tag')}<span>${esc(tr(p.pinned ? 'notes.page.unpin' : 'notes.page.pin'))}</span></button>

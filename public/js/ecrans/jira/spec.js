@@ -57,7 +57,7 @@ function formulaireHtml(cle, it, vue) {
   return `<form class="jira-spec-form" data-spec-form="${esc(cle)}" autocomplete="off">
       <div class="jira-spec-field">
         <span class="jira-spec-lbl">${esc(tr('jira.spec.lbl.repos'))}</span>
-        <input type="search" class="jira-spec-filtre" data-spec-filtre placeholder="${esc(tr('jira.spec.repos-ph'))}" value="${esc(f.filtre)}" />
+        <input type="search" class="jira-spec-filtre" data-spec-filtre aria-label="${esc(tr('jira.spec.repos-ph'))}" placeholder="${esc(tr('jira.spec.repos-ph'))}" value="${esc(f.filtre)}" />
         <div class="jira-spec-repos">${lignes || `<span class="muted">${esc(tr('jira.spec.repos-none'))}</span>`}</div>
       </div>
       ${epic ? `<label class="inline-check"><input type="checkbox" data-spec-epic${f.epic ? ' checked' : ''} /> <span>${esc(tr('jira.spec.lbl.epic', { key: epic.key }))}</span></label>` : ''}
@@ -65,7 +65,7 @@ function formulaireHtml(cle, it, vue) {
         <span class="jira-spec-lbl">${esc(tr('jira.spec.lbl.confluence'))}</span>
         <ul class="jira-spec-pages">${f.pages.map((u, i) => `<li><span class="jira-spec-url" title="${esc(u)}">${esc(u)}</span> <button type="button" class="btn btn-sm" data-spec-page-del="${i}" title="${esc(tr('jira.spec.btn.cancel'))}">×</button></li>`).join('')}</ul>
         <div class="jira-spec-add">
-          <input type="url" data-spec-page-url placeholder="${esc(tr('jira.spec.add-page-ph'))}" />
+          <input type="url" data-spec-page-url aria-label="${esc(tr('jira.spec.add-page-ph'))}" placeholder="${esc(tr('jira.spec.add-page-ph'))}" />
           <button type="button" class="btn btn-sm" data-spec-page-add>${esc(tr('jira.spec.btn.add-page'))}</button>
         </div>
       </div>
@@ -402,7 +402,7 @@ async function ouvrirLotEpic(epicKey, f, box) {
   catch (err) { toast(explainError(err.message), true); return; }
   const enfants = (d.children || []).filter((c) => !c.isSubtask);
   const html = enfants.length
-    ? `<input type="search" class="jira-spec-filtre" data-lot-filtre placeholder="${esc(tr('jira.spec.epic-filter-ph'))}" />
+    ? `<input type="search" class="jira-spec-filtre" data-lot-filtre aria-label="${esc(tr('jira.spec.epic-filter-ph'))}" placeholder="${esc(tr('jira.spec.epic-filter-ph'))}" />
        <div class="jira-spec-lot">${enfants.map((c) => {
     const deja = d.specs[c.key];
     const fini = c.statusCategory === 'done';

@@ -31,7 +31,7 @@
                 </select>
             </label>
         </div>
-        <input id="searchReview" class="search" type="search" placeholder="Rechercher (titre, auteur, projet, ticket)…" data-i18n-placeholder="ui.ph.rechercher-titre-auteur-projet-ticket" />
+        <input id="searchReview" class="search" type="search" placeholder="Rechercher (titre, auteur, projet, ticket)…" data-i18n-placeholder="ui.ph.rechercher-titre-auteur-projet-ticket" data-i18n-aria="ui.ph.rechercher-titre-auteur-projet-ticket" aria-label="Rechercher (titre, auteur, projet, ticket)" />
         <div id="reviewErrors"></div>
         <!-- Sélection multiple : vérifier ENSEMBLE des MR qui ne valent qu'ensemble.
              La barre n'apparaît qu'une fois au moins une case cochée. -->
@@ -40,7 +40,7 @@
             <span class="spacer"></span>
             <span id="mrBulkWarn" class="bulk-warn" hidden></span>
             <button id="btnBulkVerify" class="btn btn-primary" type="button"><svg class="ico"><use href="#i-check"/></svg><span data-i18n="verify.btn.verify-together">Vérifier ensemble</span></button>
-            <input id="mrBulkLotName" class="bulk-lot-name" type="text" placeholder="nom du lot" data-i18n-placeholder="verify.ph.lot-name" />
+            <input id="mrBulkLotName" class="bulk-lot-name" type="text" placeholder="nom du lot" data-i18n-placeholder="verify.ph.lot-name" data-i18n-aria="verify.ph.lot-name" aria-label="nom du lot" />
             <button id="btnBulkLot" class="btn" type="button"><svg class="ico"><use href="#i-inbox"/></svg><span data-i18n="verify.btn.make-lot">Créer un lot</span></button>
             <!-- C4 : créer un lot ET le vérifier est le geste réel — on ne crée pas un lot
                  pour le regarder. Le bouton simple reste, pour préparer sans lancer. -->

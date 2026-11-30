@@ -71,12 +71,13 @@ describe('Menu Reviews — approuver, résoudre un fil, la CI de la forge', { sk
     assert.equal(await badge.locator('..').getAttribute('href'), 'https://gitlab.test/grp/app/-/pipelines/77');
     // …et la couverture que le pipeline déclare (lue sur le pipeline seul, la liste ne la porte pas).
     const couv = page.locator(`#reportList .card[data-id="${mrId}"] [data-ci-coverage]`);
-    assert.match(await couv.textContent(), /83[.,]4\s*%/);
+    // Nommée, et au format de la langue de l'application (fr : virgule), pas de celle du navigateur.
+    assert.match(await couv.textContent(), /^couv\. 83,4\s*%$/);
     assert.match(await couv.getAttribute('title'), /toute la suite/, 'le titre dit que ce n’est pas la couverture du diff');
   });
 
   test('« Approuver » demande, dit la note et le verdict, puis passe à « Approuvé ✓ » — et se retire', async () => {
-    await page.locator(`#reportList .card[data-id="${mrId}"]`).click();
+    await page.locator(`#reportList .card[data-id="${mrId}"] .title`).click();
     await page.waitForSelector('#aApprove', { state: 'attached' });
     /* Dans le menu « ⋯ », au-dessus de « Publier » : la barre garde ses trois actions. */
     await page.locator('#aMore').click();

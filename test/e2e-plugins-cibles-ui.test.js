@@ -61,6 +61,9 @@ describe('Plugins — cibles d’écran repo-row, job.finished et nom des jobs d
     // Le navigateur apprend la fin par le suivi de la file : l'événement part avec le genre `plugin:<nom>`.
     await page.waitForFunction((id) => window.__jobsFinis.some((j) => j.id === id && j.kind === 'plugin:ui-cibles' && j.status === 'done'), lance.body.id);
     // Le journal d'activité le nomme du nom du plugin (son `displayName`), pas de son genre technique.
+    /* Un job déjà fini quand la page s'ouvre reste replié dans le pied : le journal se rouvre
+       alors par son bouton « journal ». */
+    if (await page.locator('#logPanel').isHidden()) await page.locator('#footerLogs').click();
     if (await page.locator('#logHist').isHidden()) await page.locator('#logHistBtn').click();
     const ligne = page.locator('#logHist .log-queue-row').filter({ has: page.locator(`[data-histlog="${lance.body.id}"]`) });
     await ligne.waitFor();

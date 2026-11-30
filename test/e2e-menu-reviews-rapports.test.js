@@ -252,7 +252,7 @@ describe('Menu Reviews — liste des rapports', { skip: dispo ? false : MSG_NAVI
     await attendreListe([16]);
     await page.waitForFunction(() => document.querySelector('#segCountDone').textContent.trim() === '1');
     assert.equal(await page.locator('#filtrePret').isVisible(), false);
-    await page.locator(`#reportList .card[data-id="${id[16]}"]`).click();
+    await page.locator(`#reportList .card[data-id="${id[16]}"] .title`).click();
     await page.waitForSelector('#aReopen', { state: 'attached' });
     assert.equal(await page.locator('#aDone').count(), 0, 'une MR traitée se rouvre, elle ne se reclasse pas');
     await page.locator('[data-seg="reviewed"]').click();

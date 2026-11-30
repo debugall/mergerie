@@ -79,6 +79,10 @@ une todo normale dont l'échéance est dépassée réclame autant, et c'est just
 ### Reviews
 Les trois stades d'une même merge request, réunis derrière un filtre segmenté —
 **À traiter · Reviewées · Traitées** — avec une recherche commune (titre, auteur, projet, ticket, numéro : « !260 »).
+**Une carte se lit en trois lignes.** L'**état** d'abord — la seule puce pleine (*à traiter*, *reviewée*,
+*traitée*), le verdict de vérification et les boutons qui agissent ; puis les **alertes**, en rouge seulement
+(CI en échec, conflit, rapport périmé, risque), absentes quand tout va bien ; enfin le reste en **texte gris**
+— relecteurs, ticket, lot, pipeline, couverture —, où ce qui mène quelque part reste cliquable.
 **Par quoi commencer.** Une liste déroulante range la file — **ordre habituel** (le ticket en revue
 passe devant), **petites d'abord**, **plus anciennes**, **note la plus basse**. La taille et l'âge sont
 écrits sur chaque carte ; il manquait de pouvoir s'en servir. Le choix est mémorisé, et il se lit sur la
@@ -1295,7 +1299,8 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   s'est terminé depuis ta dernière visite est marqué, et le compte s'affiche sur le bouton. Le bouton
   **« journal »** du pied de page dit aussi l'état du job derrière un panneau replié : **ambre et
   pulsant** tant qu'il tourne, vert quand c'est fini, rouge en échec — replié, il avait la même tête
-  qu'un job encore au travail ou fini depuis longtemps. Les
+  qu'un job encore au travail ou fini depuis longtemps. Un job **déjà terminé à l'ouverture de la page**
+  reste replié dans ce bouton au lieu de recouvrir la dernière carte de l'écran ; une erreur, elle, s'affiche. Les
   notifications bureau ne répondaient pas à cette question : elles ne vivent qu'en mémoire du
   serveur et ne sont volontairement pas rejouées au chargement — donc tout ce qui finissait onglet
   fermé n'existait nulle part.
@@ -1563,6 +1568,8 @@ Un **agent** est un **profil de session** : ce qu'on met *autour* d'un lancement
 périmètre de dépôts, des outils, des skills, des sous-agents, une sortie, parfois un horaire. Mergerie
 ne réinvente pas d'orchestrateur : l'intelligence reste dans le CLI. Un **run d'agent est une session**
 ordinaire — mêmes suivis, mêmes questions, mêmes passes archivées, même file de jobs, même coût.
+Sur la liste, **« Demander »** reste neutre et ne prend la couleur principale que sur la carte survolée
+(ou qui a le focus) : « Nouvel agent de domaine » est le seul bouton principal de l'écran.
 
 Une session lancée dans un clone a déjà beaucoup : le code, le `CLAUDE.md` du dépôt, ses skills. Ce
 qu'elle n'a pas, Mergerie l'a : **les vingt autres clones**, ce qui vient d'être mergé, et une
@@ -2342,6 +2349,9 @@ questions, prêt, erreur), celui du prompt une pastille quand Jira a changé dep
 
 ### Git
 Opérations sur **plusieurs dépôts à la fois** et exploration des branches.
+Les dix sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge, Commandes Git), **Chercher**
+(Explorateur de branches, Comparer, Trouver une ref, Tags par période, Navigation) et **Contrôler**
+(Vérificateur, Historique).
 
 - **Actions** — `Créer une branche` · `Créer un tag` · `Supprimer des branches` · `Supprimer des tags`.
   On ne **saisit** un nom que pour créer ; pour supprimer, on **choisit dans la liste** des refs
@@ -2721,6 +2731,12 @@ Chaque graphe affiche **la question à laquelle il répond**. Le total de tokens
 travail interne de l'agent n'est pas compté).
 
 ### Réglages
+
+Les sous-onglets forment une **colonne à gauche**, en familles qui suivent le parcours : *Connexion* (Git),
+*Code et review* (Dépôts, Merge Request, Règles, Vérificateurs), *L'outil* (Général, Notifications, Données
+partagées, Sécurité), *Intégrations* (Jira, les plugins) et *Avancé* (Sessions IA). La colonne reste visible
+pendant le défilement ; sur un écran étroit, elle redevient une barre en haut. Les formulaires prennent la
+largeur de lecture, un champ numérique garde une largeur de nombre.
 
 #### Groupes de dépôts
 

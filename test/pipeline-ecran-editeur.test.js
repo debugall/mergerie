@@ -362,6 +362,8 @@ describe('Pipelines — l’éditeur à l’écran', { skip: dispo ? false : MSG
     await page.evaluate(() => plCharger({ force: true }));
     await page.locator(`#plListe [data-action="pl-modifier"][data-uid="${uid}"]`).click();
     await page.locator(`${R}.pl-editeur .pl-zone`).waitFor();
+    // Le zoom se pose après la zone : on attend l'attribut, sur un runner chargé il arrive un temps après.
+    await page.waitForFunction(({ sel, z }) => document.querySelector(sel).dataset.zoom === z, { sel: R, z: choisi });
     assert.equal(await zoom(), choisi);
     // …et n'est jamais dans le pipeline
     const p = (await app.api('GET', `/api/pipelines/${uid}`)).body;

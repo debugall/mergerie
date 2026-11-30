@@ -16,7 +16,7 @@
 
         <div id="notesSubTodos" hidden>
             <div class="toolbar">
-                <input id="todoQuickAdd" type="text" class="todo-quick" autocomplete="off" maxlength="200" placeholder="Ajouter une todo…" data-i18n-placeholder="notes.todo.add-ph" />
+                <input id="todoQuickAdd" type="text" class="todo-quick" autocomplete="off" maxlength="200" placeholder="Ajouter une todo…" data-i18n-placeholder="notes.todo.add-ph" data-i18n-aria="notes.todo.add-ph" aria-label="Ajouter une todo" />
                 <button id="todoQuickBtn" class="btn btn-primary" data-i18n-title="notes.todo.add-title"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="notes.todo.add">Ajouter</span></button>
                 <span class="spacer"></span>
                 <div class="segmented todo-filter" role="tablist">
@@ -45,7 +45,7 @@
                     <div class="toolbar toolbar-tight">
                         <button id="pageNew" class="btn btn-primary" data-i18n-title="notes.page.new-title"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="notes.page.new">Nouvelle page</span></button>
                     </div>
-                    <input id="pageSearch" type="search" class="jira-search" placeholder="Rechercher (titre et contenu)…" data-i18n-placeholder="notes.page.search" />
+                    <input id="pageSearch" type="search" class="jira-search" placeholder="Rechercher (titre et contenu)…" data-i18n-placeholder="notes.page.search" data-i18n-aria="notes.page.search" aria-label="Rechercher (titre et contenu)" />
                     <div id="pageList" class="notes-list"></div>
                 </div>
                 <div class="notes-editor-col">

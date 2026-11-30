@@ -23,18 +23,18 @@
    teinte ne se distinguent plus. */
 .pass-item-actions { display: flex; gap: 2px; align-items: center; }
 .pass-item-actions button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px;
-  border-radius: 6px; line-height: 0; }
+  border-radius: var(--r-sm); line-height: 0; }
 .pass-item-actions button:hover { background: var(--panel2); color: var(--text); }
 .pass-star.on { color: var(--accent); }
-.pass-item-name { font-size: 13px; font-weight: var(--fw-sem); }
+.pass-item-name { font-size: var(--fs-sm); font-weight: var(--fw-sem); }
 .pass-rename { grid-column: 1 / -1; width: 100%; margin-top: 4px; background: var(--panel2);
-  border: 1px solid var(--accent); border-radius: 6px; color: var(--text); font: inherit; font-size: 13px; padding: 4px 6px; }
-.pass-item-head { font-size: 12px; color: var(--muted); }
+  border: 1px solid var(--accent); border-radius: var(--r-sm); color: var(--text); font: inherit; font-size: var(--fs-sm); padding: 4px 6px; }
+.pass-item-head { font-size: var(--fs-xs); color: var(--muted); }
 .pass-item.active .pass-item-head { color: var(--accent); font-weight: 600; }
 /* Trois lignes suffisent à reconnaître sa demande ; le texte entier reste dans l'info-bulle,
    et sous le titre de l'itération choisie, à droite. */
-.pass-item-prompt { font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3;
+.pass-item-prompt { font-size: var(--fs-sm); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3;
   -webkit-box-orient: vertical; overflow: hidden; }
-#taskPassNoMatch { margin: 0; padding: 0 12px 12px; font-size: 13px; }
+#taskPassNoMatch { margin: 0; padding: 0 12px 12px; font-size: var(--fs-sm); }
 @media (max-width: 900px) { .pass-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } }
 

@@ -1,34 +1,67 @@
 /* ---------- Réglages ---------- */
 .form-actions { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 .danger-zone { border: 1px solid var(--red); border-radius: var(--r-lg); padding: var(--s-3) var(--s-4); margin-bottom: var(--s-6); }
-.danger-zone summary { cursor: pointer; color: var(--red); font-weight: var(--fw-sem); }
+.danger-zone summary { cursor: pointer; color: var(--red-text); font-weight: var(--fw-sem); }
 .danger-zone p { margin: var(--s-3) 0; }
 .errhint { padding: 8px 10px; color: var(--text); font-size: var(--fs-sm); line-height: 1.5; border-bottom: 1px solid rgba(224,90,90,.3); background: var(--hover); }
 
 /* ---------- Sous-onglets des Réglages ---------- */
 .subnav { margin: var(--s-4) 0 var(--s-5); flex-wrap: wrap; }
-/* LA BARRE COLLE SOUS L'EN-TÊTE (`--header-h`, mesuré en JS comme pour la barre latérale) : un
-   sous-onglet de Réglages fait plusieurs écrans de haut, et changer d'onglet obligeait à remonter
-   tout en haut. Le fond pleine largeur cache ce qui défile derrière, le trait marque le bord ;
-   z-index sous l'en-tête (10) et les menus déroulants, au-dessus du contenu. */
-.reglages-barre-onglets {
+/* LE MENU DES RÉGLAGES EST UNE COLONNE, à gauche du contenu, groupée en familles : treize
+   sous-onglets à plat tenaient sur deux lignes, et chaque plugin en ajoutait un. Elle colle sous
+   l'en-tête (`--header-h`, mesuré en JS) : un sous-onglet fait plusieurs écrans de haut, et
+   changer d'onglet ne doit pas obliger à remonter. Les listes (dépôts, règles) prennent toute la
+   largeur ; les formulaires, la largeur « lecture » (plus bas). */
+#tab-admin.active { display: grid; grid-template-columns: 200px minmax(0, 1fr); column-gap: var(--s-8); align-items: start; }
+#tab-admin > * { grid-column: 2; min-width: 0; }
+#tab-admin > .reglages-barre-onglets {
+  grid-column: 1; grid-row: 1 / span 60;
   position: sticky; top: var(--header-h, 56px); z-index: 8;
-  margin: 0 0 var(--s-5); padding: var(--s-2) 0;
-  background: var(--bg); border-bottom: 1px solid var(--line);
+  padding: var(--s-4) 0 var(--s-4); max-height: calc(100vh - var(--header-h, 56px) - var(--footer-h)); overflow-y: auto;
 }
-.reglages-barre-onglets .subnav { margin: 0; }
+#tab-admin > .subtab.active { padding-top: var(--s-4); }
+.reglages-menu.segmented { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 1px; margin: 0;
+  padding: 0; background: none; border: 0; }
+/* UN TITRE NE DOIT PAS SE LIRE COMME UN LIEN. Les entrées et les titres de famille avaient la même
+   teinte grise et le même retrait : on cliquait « Code et review ». Les entrées prennent la couleur
+   du texte, un retrait et un fond au survol ; les titres restent petits, plus pâles, collés au bord,
+   et un trait sépare chaque famille de la précédente. */
+.reglages-menu.segmented button { justify-content: flex-start; text-align: left; padding: 6px 10px 6px 14px;
+  border: 1px solid transparent; color: var(--text); }
+.reglages-menu.segmented button:hover { background: var(--hover); }
+.reglages-menu.segmented button.active { background: var(--panel2); border-color: var(--line); box-shadow: none; font-weight: var(--fw-sem); }
+.reglages-famille { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+  font-weight: var(--fw-sem); opacity: .75; cursor: default; user-select: none;
+  margin: var(--s-3) 0 4px; padding: var(--s-3) 0 0 2px; border-top: 1px solid var(--line-soft); }
+.reglages-famille:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+/* Une famille dont tous les sous-onglets sont repliés (un plugin masqué) ne garde pas son titre seul. */
+.reglages-famille:has(+ .reglages-famille), .reglages-famille:last-child { display: none; }
+/* Écran étroit : la colonne redevient une barre en haut, qui passe à la ligne. */
+@media (max-width: 900px) {
+  #tab-admin.active { display: block; }
+  #tab-admin > .reglages-barre-onglets { position: static; max-height: none; padding: var(--s-4) 0 var(--s-2); margin-bottom: var(--s-4); border-bottom: 1px solid var(--line); }
+  .reglages-menu.segmented { flex-direction: row; flex-wrap: wrap; }
+  .reglages-famille { display: none; }
+}
+/* Les champs d'un formulaire de réglage remplissent la largeur « lecture » ; un nombre, lui,
+   garde une largeur de nombre — « 90 » dans un champ de 900 px ne se lit plus. */
+#tab-admin .form { max-width: var(--w-lecture); }
+#tab-admin .form input[type="number"] { max-width: 160px; }
+/* …et passe quand même à la ligne sous son libellé, comme les autres champs : la marge à droite
+   lui réserve le reste de la ligne. */
+#tab-admin .form label > input[type="number"] { margin-right: calc(100% - 160px); }
 .subtab { display: none; }
 .subtab.active { display: block; }
 .subtab > h2:first-child { margin-top: 0; }
 /* La jauge d'occupation disque : une table courte, une barre par catégorie. */
 .disk-box { margin: 10px 0; }
 .disk-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.disk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.disk-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .disk-table td { padding: 3px 8px 3px 0; vertical-align: middle; }
 .disk-table .disk-size { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .disk-table .disk-files { white-space: nowrap; }
 .disk-table .disk-bar { width: 40%; }
-.disk-table .disk-bar span { display: block; height: 8px; border-radius: 4px; background: var(--accent); opacity: .7; }
+.disk-table .disk-bar span { display: block; height: 8px; border-radius: var(--r-xs); background: var(--accent); opacity: .7; }
 .disk-table tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
 
 /* Les autres binaires d'agent (Réglages → Session IA) : une ligne par profil, ses actions à droite. */
@@ -36,7 +69,7 @@
 .agentcli-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 12px; }
 .agentcli-main { min-width: 0; flex: 1; }
 .agentcli-main > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 2px; }
-.agentcli-main code { font-size: 12px; word-break: break-all; }
+.agentcli-main code { font-size: var(--fs-xs); word-break: break-all; }
 .agentcli-meta { font-size: var(--fs-sm); margin-left: 4px; }
 .agentcli-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; max-width: 46%; }
 .agentcli-item.is-default { border-color: var(--accent); }
@@ -50,7 +83,7 @@
 /* Un jeton et son bouton « copier » : le champ prend la place, le bouton reste à côté. */
 .secret-row { display: flex; gap: 6px; align-items: center; }
 .secret-row input { flex: 1; min-width: 0; }
-.secret-copy.copied { color: var(--ok, #3fa66b); border-color: var(--ok, #3fa66b); }
+.secret-copy.copied { color: var(--ok); border-color: var(--ok); }
 
 /* LA BARRE « ENREGISTRER » de Réglages → Sessions IA : un seul bouton pour tout l'onglet, collé au bas de l'écran pendant le défilement. */
 .reglages-barre-enregistrer {
@@ -67,6 +100,6 @@
 
 /* Données partagées → Postes de l'équipe : une ligne par auteur du dépôt de données. */
 .datasync-postes { margin: 4px 0 12px; max-width: 620px; }
-.datasync-poste { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; font-size: 13px; }
+.datasync-poste { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; font-size: var(--fs-sm); }
 .datasync-poste-nom { font-weight: 600; min-width: 120px; }
 .datasync-poste.quiet .datasync-poste-nom { color: var(--muted); }
