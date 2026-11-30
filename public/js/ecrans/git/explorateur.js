@@ -39,7 +39,7 @@ function gitTagsHtml(tags, repoId) {
     + '<div class="md-tablewrap"><table class="md-table"><thead><tr>'
     + `<th>${esc(tr('git.tags.col.name'))}</th><th>${esc(tr('git.tags.col.date'))}</th><th>${esc(tr('git.tags.col.branches'))}</th><th>${esc(tr('git.tags.col.author'))}</th><th>${esc(tr('git.tags.col.type'))}</th><th>${esc(tr('git.tags.col.message'))}</th>`
     + '</tr></thead><tbody>'
-    + tags.map((tg) => `<tr><td><code>${esc(tg.name)}</code></td>`
+    + tags.map((tg) => `<tr data-tag="${esc(tg.name)}"><td><code>${esc(tg.name)}</code></td>`
       + `<td class="muted">${tg.committed_date ? fmtDateHour(tg.committed_date) : '—'}</td>`
       + `<td class="git-tag-branches">${tagBranchesHtml(tg.branches)}</td>`
       + `<td class="git-tag-author"><span class="muted">${tg.author ? esc(tg.author) : '—'}</span> `
@@ -58,6 +58,7 @@ function gitRenderExplorer(d, box) {
      (les cases servent à la suppression groupée), et un dépôt actif en compte des
      centaines. Comme ailleurs, il masque des lignes sans toucher aux cases cochées. */
   box.innerHTML = '<input type="search" class="search git-ex-filter" placeholder="' + esc(tr('git.refs.search-ph')) + '" aria-label="' + esc(tr('git.refs.search-ph')) + '" />' +
+    '<div class="git-frise"></div>' +
     '<div class="md-tablewrap"><table class="md-table git-explorer"><thead><tr>' +
     '<th></th><th>' + esc(tr('git.col.branch')) + '</th><th>' + esc(tr('git.col.vs-default')) + '</th>' +
     '<th>' + esc(tr('git.col.origin')) + '</th><th>' + esc(tr('git.col.merged-into')) + '</th><th>' + esc(tr('git.col.last-commit')) + '</th><th></th>' +
@@ -98,7 +99,7 @@ function gitRenderExplorer(d, box) {
         : (canMr
           ? '<button class="btn btn-sm" data-gitmr="' + esc(b.name) + '" data-target="' + esc(mrTarget) + '" title="' + esc(tr('git.mr.title', { target: mrTarget })) + '"><svg class="ico ico-sm"><use href="#i-branch"/></svg>' + esc(tr('git.btn.create-mr')) + '</button>'
           : '');
-      return '<tr' + (b.default ? ' class="git-ex-default"' : '') + '><td>' + pick + '</td>' +
+      return '<tr data-branche="' + esc(b.name) + '"' + (b.default ? ' class="git-ex-default"' : '') + '><td>' + pick + '</td>' +
         '<td>' + chipBranche(b.name) + (b.default ? ' <span class="tag">' + esc(tr('git.tag.default')) + '</span>' : '') +
           (b.protected ? ' <span class="tag stale">' + esc(tr('git.tag.protected')) + '</span>' : '') +
           (cleanable ? ' ' + svgIco('trash') : '') + (stale && !b.merged_into ? ' ' + svgIco('alert') : '') +
@@ -136,7 +137,9 @@ function gitRenderExplorer(d, box) {
       if (hit) shown += 1;
     }
     $('.git-ex-nomatch', box).hidden = shown > 0;
+    gitFriseFiltrer(box, q);
   });
+  gitFriseMonter(d, box);
 
   const refresh = () => {
     const n = $$('.git-ex-pick:checked', box).length;

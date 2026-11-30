@@ -2346,7 +2346,23 @@ Operations across **several repositories at once**, and branch exploration.
   the command must start with a subcommand. A failing project is **isolated**; the others still run.
 - **Branch explorer** — per project, one row per branch with its columns: `↑ahead ↓behind` versus the
   default branch, its **branch of origin**, the **branch it was merged into** and its **last commit**.
-  Sorted **by last-commit date, most recent first**. From a branch, **`Create MR`** opens an MR between it
+  Sorted **by last-commit date, most recent first**. **Above the table, a timeline** places the branches in
+  time: one bar per branch, from its creation (the first commit of its own lineage — its first parents,
+  until it joins its branch of origin —, author date, which a rebase does not rewrite; the opening of its
+  merge request if that is older) to its merge (`→ main !230`) or its last
+  commit; blue when active, green when merged, hatched after more than 90 days without a commit. The default
+  branch comes first and carries the **tags** (◆), each extended by a dotted line across the whole height to
+  see which branch was alive at which version; the others follow by last commit, most recent first. Pick the
+  period — **1, 3, 6 or 12 months** (6 by default, kept from one analysis to the next) —; hovering a bar
+  gives its dates, author and merge request. A branch that **lives on and is merged regularly** (`develop`
+  into `main`) keeps its real start, runs to its last commit and carries a green notch at its last merge.
+  **Clicking a bar or a tag opens a popup**: what is known about it, `Show in the table` for a branch, and
+  **`Delete the branch` / `Delete the tag`** — through the same path as the Actions tab: the server's
+  preview (it refuses a protected ref and says whether the branch is merged or has an open merge request),
+  a confirmation, then the job, recorded in *History* where it can be restored. A protected or default
+  branch has no such button. The search field
+  filters the timeline like the table; past fifteen branches, `+ N more branches` unfolds the rest. From a
+  branch, **`Create MR`** opens an MR between it
   and its source (the inferred origin, otherwise the default branch) — the same title popup as in AI Dev,
   offered only when the branch has commits ahead. Ticking branches then `Delete selection` opens the
   pre-filled preview. **Every row also carries what the database knows about the branch**: the score of its

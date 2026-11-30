@@ -95,11 +95,55 @@ async function inferOrigin(cwd, ref, candidates, defaultBranch) {
   return { branch: best.branch, confidence: 'inferred' };
 }
 
+/* LIGNÉE PROPRE d'une branche : la suite de ses PREMIERS parents. Un merge fait entrer une autre
+   branche par son second parent, sans l'ajouter à cette suite : `develop` mergée dix fois dans
+   `main` n'apparaît jamais dans la lignée de `main`, et `main` mergée dans une branche n'en
+   rallonge pas la lignée. Mémoïsée par ref pour l'analyse en cours. */
+async function lignee(cwd, ref, memo) {
+  if (!memo.has(ref)) {
+    memo.set(ref, gitOut(cwd, ['rev-list', '--first-parent', ref])
+      .then((out) => new Set(out.split('\n').filter(Boolean)))
+      .catch(() => new Set()));
+  }
+  return memo.get(ref);
+}
+
+/* Début d'une branche sur la frise : on remonte sa lignée propre jusqu'au premier commit qui
+   appartient à la lignée d'une de ses références (sa branche d'origine, la branche par défaut) ;
+   le commit d'avant est le premier de la branche. Juste avant comme après un merge — les commits
+   d'une branche mergée restent hors de la lignée de sa cible —, et juste pour une branche qui VIT
+   et se merge régulièrement (`develop` dans `main`) : son début ne recule pas à chaque merge.
+   Date d'AUTEUR : un rebase réécrit la date de commit à aujourd'hui, pas celle-là. Null quand la
+   branche n'a rien en propre, ou après une avance rapide (sa lignée est alors celle de la cible). */
+async function branchStartDate(cwd, ref, references, memo) {
+  const refs = await Promise.all(references.map((r) => lignee(cwd, r, memo)));
+  const dedans = (sha) => refs.some((set) => set.has(sha));
+  try {
+    for (const limite of [2000, 0]) {
+      const args = ['log', '--first-parent', '--format=%H %aI'];
+      if (limite) args.push(`-n${limite}`);
+      const lignes = (await gitOut(cwd, [...args, ref])).split('\n').filter(Boolean);
+      let debut = null;
+      for (const l of lignes) {
+        const [sha, date] = l.split(' ');
+        if (dedans(sha)) return debut;
+        debut = date;
+      }
+      // Lignée entière parcourue sans croiser de référence : histoire disjointe, son plus vieux commit.
+      if (!limite || lignes.length < limite) return debut;
+    }
+  } catch { /* ref illisible */ }
+  return null;
+}
+
+const plusTot = (a, b) => (!a ? b || null : (!b ? a : (Date.parse(a) <= Date.parse(b) ? a : b)));
+
 /* Analyse complète d'un dépôt cloné.
    `mrs` vient de l'API GitLab : c'est la seule source CERTAINE d'une origine
    (source_branch → target_branch d'une MR réellement mergée). */
 async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit = 400 }) {
   const names = branches.map((b) => b.name);
+  const memo = new Map();
   // Index des MR par branche source : une MR mergée fixe l'origine ET la cible.
   const bySource = new Map();
   for (const m of mrs) {
@@ -114,6 +158,7 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
       committed_date: b.committed_date, author: b.author,
       ahead: null, behind: null, merged_into: null, merged_mr: null, contained_in: [],
       origin: null, origin_confidence: 'unknown', origin_alternatives: null, open_mr: null,
+      started_at: null, merged_at: null,
     };
     if (b.default) { out.push(row); continue; }
 
@@ -126,12 +171,15 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
     row.ahead = ab.ahead; row.behind = ab.behind;
 
     // 1) La MR mergée : source certaine, on la privilégie toujours.
-    const merged = (bySource.get(b.name) || []).find((m) => m.state === 'merged');
+    /* La DERNIÈRE MR mergée : une branche qui vit (`develop`) se merge plusieurs fois. */
+    const merged = (bySource.get(b.name) || []).filter((m) => m.state === 'merged')
+      .sort((x, y) => (Date.parse(y.merged_at || 0) || 0) - (Date.parse(x.merged_at || 0) || 0))[0];
     if (merged) {
       row.merged_into = merged.target_branch;
       row.merged_mr = { iid: merged.iid, url: merged.web_url };
       row.origin = merged.target_branch;
       row.origin_confidence = 'certain';   // une MR part de sa cible, par construction
+      row.merged_at = merged.merged_at || null;
     } else {
       // 2) Repli exact : dans quelles branches ref est-elle contenue ?
       //    ⚠ Techniquement, une branche est « contenue » dans toutes celles qui en
@@ -159,9 +207,14 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
         row.origin_alternatives = null;
       }
     }
+    /* Début : le premier commit de sa lignée propre ; l'ouverture de sa plus ancienne MR si elle
+       est antérieure, ou s'il n'y a rien à dater. */
+    const references = [...new Set([row.origin, defaultBranch].filter((r) => r && r !== b.name))].map((r) => `origin/${r}`);
+    const premiereMr = (bySource.get(b.name) || []).map((m) => m.created_at).filter(Boolean).sort()[0] || null;
+    row.started_at = plusTot(await branchStartDate(cwd, `origin/${b.name}`, references, memo), premiereMr);
     out.push(row);
   }
   return out;
 }
 
-module.exports = { fetchRepo, aheadBehind, mergedInto, inferOrigin, analyzeBranches };
+module.exports = { fetchRepo, aheadBehind, mergedInto, inferOrigin, branchStartDate, analyzeBranches };

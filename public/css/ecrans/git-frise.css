@@ -1,0 +1,89 @@
+/* Git → Explorateur : la chronologie des branches et des tags, au-dessus du tableau.
+   Positions en pourcentage de la piste : la frise suit la largeur du bloc sans se recalculer. */
+.git-frise { --frise-nom: 220px; margin: 4px 0 14px; }
+.git-frise-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
+.git-frise-periodes { display: inline-flex; gap: 4px; }
+.git-frise-periodes .btn.is-actif { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--on-accent); }
+.git-frise-legende { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; }
+.git-frise-lg { display: inline-block; width: 18px; height: 6px; border-radius: 3px; margin-left: 6px; }
+.git-frise-lg-tag { color: var(--amber); margin-left: 6px; }
+
+.git-frise-grille { position: relative; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); padding: 4px 0; }
+.git-frise-ligne { display: flex; align-items: center; min-height: 22px; }
+.git-frise-ligne[hidden] { display: none; }
+.git-frise-nom { flex: 0 0 var(--frise-nom); min-width: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.git-frise-nom code { background: none; padding: 0; }
+.git-frise-piste { position: relative; flex: 1; height: 22px; margin-right: 96px; }
+
+/* Axe du temps : graduations en haut, « aujourd'hui » au bord droit. */
+.git-frise-axe { min-height: 0; height: 18px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.git-frise-axe .git-frise-piste { height: 18px; }
+.git-frise-grad { position: absolute; top: 2px; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.git-frise-grad::before { content: ''; position: absolute; left: 50%; top: 14px; height: 4px; border-left: 1px solid var(--line); }
+.git-frise-auj { position: absolute; right: 0; top: 0; bottom: -4px; border-right: 2px solid var(--accent); }
+
+/* Repères des tags : un trait pointillé sur toute la hauteur, pour situer chaque branche par
+   rapport aux versions. Posé sur la colonne des pistes, sous les barres, à partir de la
+   première branche — 61 px = marge 4 + axe 18 + bordure 1 + écart 4 + branche par défaut 34 —
+   pour ne pas barrer les noms des tags. Hauteurs FIXES au-dessus : le bloc naît replié, on ne
+   peut pas les mesurer au rendu. */
+.git-frise-reperes { position: absolute; top: 0; bottom: 0; left: var(--frise-nom); right: 96px; pointer-events: none; }
+.git-frise-repere { position: absolute; top: 61px; bottom: 0; border-left: 1px dashed color-mix(in srgb, var(--amber) 55%, transparent); }
+
+/* Branche par défaut : le trait en BAS de sa piste, les losanges posés dessus et le nom du tag
+   AU-DESSUS, sur fond — jamais traversé par le trait ni par un repère. */
+.git-frise-ligne.is-defaut { font-weight: 600; height: 34px; align-items: flex-end; }
+.git-frise-ligne.is-defaut .git-frise-nom { padding-bottom: 4px; }
+.git-frise-ligne.is-defaut .git-frise-piste { height: 34px; }
+.git-frise-axe-defaut { position: absolute; left: 0; right: 0; top: 24px; height: 2px; background: var(--muted); border-radius: 1px; }
+.git-frise-tag { position: absolute; top: 17px; transform: translateX(-50%); color: var(--amber); font-size: 12px; line-height: 16px; cursor: default; z-index: 1; }
+.git-frise-tag-nom {
+  position: absolute; left: 50%; bottom: 15px; transform: translateX(-50%);
+  padding: 0 4px; border-radius: 3px; background: var(--panel2);
+  font-size: 11px; line-height: 15px; font-weight: 500; color: var(--text); white-space: nowrap;
+}
+
+.git-frise-barre {
+  position: absolute; top: 6px; height: 10px; min-width: 6px; padding: 0; border: 0; border-radius: 5px;
+  cursor: pointer; z-index: 1;
+}
+.git-frise-barre:hover, .git-frise-barre:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.is-active > .git-frise-piste > .git-frise-barre, .git-frise-lg.is-active { background: var(--accent); }
+.is-mergee > .git-frise-piste > .git-frise-barre, .git-frise-lg.is-mergee { background: color-mix(in srgb, var(--green) 60%, var(--panel2)); }
+.is-inactive > .git-frise-piste > .git-frise-barre, .git-frise-lg.is-inactive {
+  background: repeating-linear-gradient(45deg, var(--muted) 0 3px, transparent 3px 6px); opacity: .7;
+}
+.git-frise-ligne.is-inactive .git-frise-nom { color: var(--muted); }
+.git-frise-fin { position: absolute; top: 3px; margin-left: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.git-frise-vide { margin: 6px 10px; font-size: 12px; }
+.git-frise-plus { margin-top: 4px; }
+
+/* Une barre cliquée fait ressortir sa ligne du tableau. */
+@keyframes git-ex-surligne { from { background: color-mix(in srgb, var(--accent) 24%, transparent); } to { background: transparent; } }
+.git-explorer tr.git-ex-surligne > td { animation: git-ex-surligne 2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .git-explorer tr.git-ex-surligne > td { animation: none; background: color-mix(in srgb, var(--accent) 16%, transparent); } }
+
+@media (max-width: 700px) { .git-frise { --frise-nom: 120px; } .git-frise-piste { margin-right: 8px; } .git-frise-reperes { right: 8px; } .git-frise-fin { display: none; } }
+/* Suivre une branche de son nom à sa barre sur une frise large. */
+.git-frise-ligne[data-frise-rang]:hover { background: var(--hover); }
+
+/* Le dernier merge d'une branche qui continue de vivre (`develop` → `main`) : une encoche verte. */
+.git-frise-encoche {
+  position: absolute; top: 3px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px;
+  background: var(--green); box-shadow: 0 0 0 2px var(--panel2); z-index: 2; pointer-events: auto;
+}
+
+/* La popup d'une barre ou d'un tag. */
+.git-frise { position: relative; }
+.git-frise-pop {
+  position: absolute; z-index: 20; min-width: 240px; max-width: 360px; padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .25); font-size: 12px;
+}
+.git-frise-pop-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.git-frise-pop-tete code { font-weight: 600; overflow-wrap: anywhere; }
+.git-frise-pop-info { line-height: 1.5; }
+.git-frise-pop-gestes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.git-frise-pop-protege { display: inline-flex; align-items: center; gap: 4px; }
+.git-frise-tag { background: none; border: 0; padding: 0; cursor: pointer; }
+.git-frise-tag:hover, .git-frise-tag:focus-visible { filter: brightness(1.25); outline: none; }

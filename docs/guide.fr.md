@@ -2451,6 +2451,22 @@ Opérations sur **plusieurs dépôts à la fois** et exploration des branches.
   vs la branche par défaut, sa **branche d'origine**, la **branche dans laquelle elle a été mergée** et son
   **dernier commit**. Trié **par date du dernier commit, du plus récent au plus ancien**. Le sélecteur de
   dépôts porte **`Tout cocher` / `Tout décocher`** et le compte des cochés, comme celui des Commandes Git.
+  **Au-dessus du tableau, une chronologie** situe les branches dans le temps : une barre par branche, de sa
+  création (le premier commit de sa lignée propre — ses premiers parents, jusqu'à rejoindre sa branche
+  d'origine —, en date d'auteur, qu'un rebase ne réécrit pas ; l'ouverture de sa merge request si elle est
+  plus ancienne) à son merge (`→ main !230`) ou à son dernier commit ; bleue si active,
+  verte si mergée, hachurée sans commit depuis plus de 90 jours. La branche par défaut est en tête et porte
+  les **tags** (◆), chacun prolongé d'un trait pointillé sur toute la hauteur pour voir quelle branche
+  vivait à quelle version ; les autres suivent par dernier commit, la plus récente d'abord. On choisit la
+  période — **1, 3, 6 ou 12 mois** (6 par défaut, retenue d'une analyse à l'autre) —, le survol d'une barre
+  donne ses dates, son auteur et sa merge request. Une branche qui **vit et se merge régulièrement**
+  (`develop` dans `main`) garde son vrai début, va jusqu'à son dernier commit et porte une encoche verte
+  à son dernier merge. **Un clic sur une barre ou sur un tag ouvre une popup** : ce qu'on en sait,
+  `Voir dans le tableau` pour une branche, et **`Supprimer la branche` / `Supprimer le tag`** — par le
+  même chemin que l'onglet Actions : l'aperçu du serveur (il refuse une ref protégée et dit si la branche
+  est mergée ou a une merge request ouverte), une confirmation, puis le job, noté dans *Historique* d'où
+  il se restaure. Une branche protégée ou par défaut n'a pas le bouton. Le champ de recherche
+  filtre la frise comme le tableau ; au-delà de quinze branches, `+ N autres branches` déplie le reste.
   Depuis une branche,
   **`Créer la MR`** ouvre une MR entre elle et sa source (l'origine déduite, sinon la branche par défaut) —
   même popup de titre que dans Dev IA, proposé seulement quand la branche a des commits d'avance. Cocher des
