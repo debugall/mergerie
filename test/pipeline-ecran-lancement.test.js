@@ -301,5 +301,40 @@ describe('Pipelines — l’écran d’un lancement', { skip: SAUT }, () => {
     await ecran(run, 'termine').waitFor();
   });
 
+  /* UN LANCEMENT SE REGARDE LÀ OÙ IL EN EST. Quatorze nœuds en ligne ne tiennent à l'écran qu'à une échelle où l'on
+     ne lit plus aucun nom : la vue se pose à 100 % sur le nœud qui tourne, le suit quand le lancement avance, et
+     ne bouge plus dès qu'on a déplacé le canevas soi-même. */
+  test('E-RUN-15 un long pipeline s’ouvre à 100 % sur le nœud qui tourne, la vue le suit, puis respecte un déplacement fait à la main', async () => {
+    const cles = Array.from({ length: 14 }, (_, i) => `r15n${i + 1}`);
+    const p = outil.creer(cles.map((c) => [c]), cles.map((c, i) => [i ? cles[i - 1] : 'depart', 'fait', c]), { nom: 'Quatorze' });
+    const run = await outil.lancer(p.uid);
+    for (const c of cles.slice(0, 9)) { outil.finir(c); await outil.avancer(run); }
+    await ouvrir(run);
+    await page.locator('#plRunCanevas .pl-noeud[data-cle="r15n10"][data-etat="en_cours"]').waitFor();
+    const zone = page.locator('#plRunCanevas .pl-zone');
+    const dedans = async (cle) => {
+      const z = await zone.boundingBox(); const b = await boite(cle).boundingBox();
+      return b.x >= z.x && b.x + b.width <= z.x + z.width && b.y >= z.y && b.y + b.height <= z.y + z.height;
+    };
+    assert.equal(await page.locator('#plRunCanevas').getAttribute('data-zoom'), '100', 'lisible, pas tout cadré');
+    assert.ok(await dedans('r15n10'), 'le nœud qui tourne est à l’écran');
+    assert.ok(!(await dedans('r15n1')), 'le début du dessin, lui, ne l’est plus');
+
+    outil.finir('r15n10'); await outil.avancer(run); await relire(page);
+    await page.locator('#plRunCanevas .pl-noeud[data-cle="r15n11"][data-etat="en_cours"]').waitFor();
+    await page.waitForFunction(() => { const z = document.querySelector('#plRunCanevas .pl-zone').getBoundingClientRect(); const b = document.querySelector('#plRunCanevas .pl-noeud[data-cle="r15n11"]').getBoundingClientRect(); return b.left >= z.left && b.right <= z.right; });
+
+    // Un déplacement à la main : la vue est à l'utilisateur, le lancement qui avance ne la reprend plus.
+    const z = await zone.boundingBox();
+    await page.mouse.move(z.x + z.width / 2, z.y + z.height - 80);
+    await page.mouse.wheel(600, 0);
+    await page.waitForFunction(() => document.querySelector('#plRunCanevas .pl-plan').style.transform !== '');
+    const avant = await page.locator('#plRunCanevas .pl-plan').evaluate((el) => el.style.transform);
+    outil.finir('r15n11'); await outil.avancer(run); await relire(page);
+    await page.locator('#plRunCanevas .pl-noeud[data-cle="r15n12"][data-etat="en_cours"]').waitFor();
+    assert.equal(await page.locator('#plRunCanevas .pl-plan').evaluate((el) => el.style.transform), avant);
+    await e.arreter(run);
+  });
+
   test('aucune erreur de page pendant le parcours', () => { assert.deepEqual(e.erreurs, []); });
 });

@@ -3426,7 +3426,9 @@ pipelines, and a desktop notification goes out for each “Your turn” and at t
 Notifications: three boxes, including the Output node's).
 
 **A run's screen** is the same drawing, read-only: each box tinted by its state (to come, queued,
-running, your turn, done, failed, skipped, stopped), the path taken marked. Clicking a node shows its
+running, your turn, done, failed, skipped, stopped), the path taken marked. It opens at 100 % on the node waiting for
+someone, otherwise on the one running, and follows the run from node to node until you pan or zoom the
+canvas yourself; `Fit` still fits the whole drawing. Clicking a node shows its
 state, its duration, its successive passes, its inputs and outputs, its job log live and an `Open` link to
 its object in its usual screen — the session, the report, the verification, Git → Merge. On the right, the
 **pipeline log**. The other way round, a session created by a pipeline carries a `pipeline · <name>` badge

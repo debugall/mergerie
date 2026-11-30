@@ -3585,7 +3585,9 @@ liste les pipelines en cours, et une notification de bureau part pour chaque « 
 lancement (Réglages → Notifications : trois cases, dont celle du nœud Sortie).
 
 **L'écran d'un lancement** est le même dessin, en lecture : chaque boîte teintée par son état (à venir,
-en file, en cours, à toi, fait, échec, sauté, arrêté), le chemin emprunté marqué. Cliquer un nœud montre
+en file, en cours, à toi, fait, échec, sauté, arrêté), le chemin emprunté marqué. Il s'ouvre à 100 % sur le nœud
+qui attend quelqu'un, sinon sur celui qui tourne, et le suit d'un nœud à l'autre tant qu'on n'a pas
+déplacé ou zoomé le canevas soi-même ; `Tout voir` fait toujours tenir tout le dessin. Cliquer un nœud montre
 son état, sa durée, ses passages successifs, ses entrées et ses sorties, le journal de son job en direct
 et un lien `Ouvrir` vers son objet dans son écran habituel — la session, le rapport, la vérification,
 Git → Merge. À droite, le **journal du pipeline**. Dans l'autre sens, une session née d'un pipeline porte

@@ -169,7 +169,7 @@ function plRunPoser(run, { force = false } = {}) {
     if (PL_RUN.editeur) { try { PL_RUN.editeur.detruire(); } catch { /* déjà défait */ } }
     PL_RUN.sig.secours = '';
     PL_RUN.editeur = plMonterEditeur($('#plRunCanevas'), {
-      definition: run.definition, catalogue: PL.catalogue, mode: 'lecture', lancement: run,
+      definition: run.definition, catalogue: PL.catalogue, mode: 'lecture', lancement: run, foyer: PL_RUN.sel,
       surChange: () => {},
       surSelection: (sel) => { if (sel && sel.genre === 'noeud' && sel.cle !== PL_RUN.sel) plRunSelectionner(sel.cle); },
     });

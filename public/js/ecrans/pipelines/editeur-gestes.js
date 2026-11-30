@@ -96,6 +96,7 @@ function plEdGlisserVue(ed, ev) {
     bouge = true; ed.geste = 'vue';
     ed.els.zone.classList.add('pl-deplace');
     ed.vue.x = depart.vx + dx; ed.vue.y = depart.vy + dy;
+    ed.vueManuelle = true;
     ed.appliquerVue();
   };
   const finir = () => {
@@ -194,6 +195,7 @@ function plEdGestesCabler(ed) {
   zone.addEventListener('wheel', (e) => {
     if (horsCanevas(e.target)) return;
     e.preventDefault();
+    ed.vueManuelle = true;
     if (e.ctrlKey || e.metaKey) ed.zoomer(ed.vue.z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX, e.clientY);
     else { ed.vue.x -= e.deltaX; ed.vue.y -= e.deltaY; ed.appliquerVue(); }
   }, { passive: false });
@@ -202,6 +204,7 @@ function plEdGestesCabler(ed) {
     const b = e.target.closest('[data-outil]');
     if (!b) return;
     const outil = b.dataset.outil;
+    if (['moins', 'plus', 'tout'].includes(outil)) ed.vueManuelle = true;
     if (outil === 'moins') ed.zoomer(ed.vue.z - 0.1);
     else if (outil === 'plus') ed.zoomer(ed.vue.z + 0.1);
     else if (outil === 'tout') ed.toutVoir();

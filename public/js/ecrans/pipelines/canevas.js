@@ -14,6 +14,8 @@
 let plEdPresse = null;          // le presse-papiers, partagé entre les éditeurs ouverts (copier d'un pipeline à l'autre)
 let plEdRang = 0;
 const PLED_VUE_CLE = 'mergerie_pl_vue';
+// En dessous de ce zoom, le nom d'une boîte ne se lit plus : on ne cadre pas tout le dessin, on centre une boîte.
+const PLED_ZOOM_LISIBLE = 0.6;
 const PLED_PAS_MAX = 50;
 const PLED_SEUIL_NOEUDS = 20;
 const PLED_SEUIL_CROISEMENTS = 5;
@@ -115,7 +117,7 @@ function plEditeurMonter(racine, options) {
     lancement: o.lancement || null,
     verrouilles: new Set(o.verrouilles || []),
     editable: mode !== 'lecture' && !o.lectureSeule,
-    sel: null, multi: new Set(), vue: { z: 1, x: 20, y: 20 }, vuePosee: false,
+    sel: null, multi: new Set(), vue: { z: 1, x: 20, y: 20 }, vuePosee: false, vueManuelle: false, foyerPose: null,
     route: null, aRouter: [], val: { erreurs: [], avertissements: [] }, seqVal: 0,
     annuler: [], refaire: [], enregistre: '', auto: false, clesVues: new Set(), rangFleche: 0,
     ajustes: { noeuds: new Set(), fleches: new Set() }, question: null, geste: null, refs: {}, els: {}, detruit: false,
@@ -187,12 +189,35 @@ function plEditeurMonter(racine, options) {
     const b = cle != null ? ed.route.boites[cle] : null;
     if (b ? visible(b) : Object.values(ed.route.boites).every(visible)) return;
     const tient = Math.min((W - 32) / Math.max(ed.route.largeur, 1), (H - 90) / Math.max(ed.route.hauteur, 1));
-    if (!b || tient >= 0.6) { ed.toutVoir(); return; }
+    if (!b || tient >= PLED_ZOOM_LISIBLE) { ed.toutVoir(); return; }
     v.x = W / 2 - (b.x + b.w / 2) * v.z; v.y = (H - 50) / 2 - (b.y + b.h / 2) * v.z;
     ed.appliquerVue();
   };
+  /* UN LANCEMENT SE REGARDE LÀ OÙ IL EN EST. Tout cadrer réduit un pipeline d'une dizaine de nœuds à des
+     boîtes dont on ne lit plus le nom : la vue se pose à 100 % sur le nœud qui attend quelqu'un, sinon sur
+     celui qui tourne, sinon sur le nœud choisi — et ne cadre tout que si le dessin entier reste lisible.
+     Elle suit le lancement d'un nœud à l'autre tant qu'on ne l'a pas déplacée ou zoomée soi-même. */
+  ed.foyer = () => {
+    const vus = (ed.lancement || {}).noeuds || {};
+    const cles = ed.doc.noeuds.map((n) => n.cle);
+    return cles.find((c) => (vus[c] || {}).etat === 'a_toi')
+      || cles.find((c) => ['en_cours', 'en_file'].includes((vus[c] || {}).etat))
+      || (o.foyer && cles.includes(o.foyer) ? o.foyer : null);
+  };
+  ed.centrer = (cle) => {
+    const W = ed.els.zone.clientWidth, H = ed.els.zone.clientHeight;
+    if (!W || !H || !ed.route) return false;
+    const b = cle != null ? ed.route.boites[cle] : null;
+    const tient = Math.min((W - 32) / Math.max(ed.route.largeur, 1), (H - 90) / Math.max(ed.route.hauteur, 1));
+    ed.foyerPose = cle;
+    if (!b || tient >= PLED_ZOOM_LISIBLE) return ed.toutVoir(false);
+    ed.vue = { z: 1, x: W / 2 - (b.x + b.w / 2), y: (H - 50) / 2 - (b.y + b.h / 2) };
+    ed.appliquerVue(false);
+    return true;
+  };
   const poserVue = () => {
     if (ed.vuePosee || !ed.els.zone.clientWidth) return;
+    if (mode === 'lecture' && ed.lancement) { ed.vuePosee = ed.centrer(ed.foyer()); return; }
     const v = lireVues()[cleVue];
     // La position gardée ne vaut que pour une fenêtre de la même taille ; sinon le zoom seul est repris, le dessin recentré.
     const meme = v && Math.abs((v.w || 0) - ed.els.zone.clientWidth) < 60 && Math.abs((v.h || 0) - ed.els.zone.clientHeight) < 60;
@@ -413,6 +438,7 @@ function plEditeurMonter(racine, options) {
       if (mode === 'lecture' && figee && figee !== plEdStable(ed.doc)) { ed.doc = plEdNormaliser(lancement.definition); ed.rendre(); return; }
       if ($$('.pl-noeud-etat', ed.els.boites).length !== ed.doc.noeuds.length) { ed.rendre(); return; }
       majEtats();
+      if (mode === 'lecture' && ed.vuePosee && !ed.vueManuelle) { const f = ed.foyer(); if (f && f !== ed.foyerPose) ed.centrer(f); }
     },
     selectionner: (sel) => ed.selectionner(sel || null, { silence: true }),
     toutVoir: () => ed.toutVoir(),
