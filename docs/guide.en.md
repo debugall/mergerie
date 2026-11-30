@@ -2360,7 +2360,13 @@ Operations across **several repositories at once**, and branch exploration.
   **`Delete the branch` / `Delete the tag`** — through the same path as the Actions tab: the server's
   preview (it refuses a protected ref and says whether the branch is merged or has an open merge request),
   a confirmation, then the job, recorded in *History* where it can be restored. A protected or default
-  branch has no such button. The search field
+  branch has no such button. A branch's popup also offers **`Bring in changes from a branch…`** — to
+  align a feature branch with `main`, for instance: pick the source branch (its origin by default,
+  otherwise the default branch), **`Check`** replays the merge in memory without touching anything and
+  says how many commits there are to bring in, or which files would conflict. With no conflict,
+  **`Bring in`** (after a confirmation) creates the merge commit and pushes the branch, never forced,
+  through the same path as *Git → Merge*. With conflicts nothing is done: **`Open in Git → Merge`** takes
+  you there with the repository and both branches filled in, to resolve them by hand. The search field
   filters the timeline like the table; past fifteen branches, `+ N more branches` unfolds the rest. From a
   branch, **`Create MR`** opens an MR between it
   and its source (the inferred origin, otherwise the default branch) — the same title popup as in AI Dev,

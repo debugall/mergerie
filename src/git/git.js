@@ -145,7 +145,8 @@ function run(cmd, args, opts = {}) {
       proc.clearActive(child);
       if (onLog) { if (obuf) onLog(obuf); if (ebuf) onLog(ebuf); }
       if (proc.isCancelled()) return reject(new Error(t('err.job.stopped')));
-      if (code === 0) resolve({ stdout, stderr });
+      // `okCodes` : une commande qui RÉPOND par son code (`merge-tree` : 1 = conflits) n'échoue pas.
+      if (code === 0 || (opts.okCodes || []).includes(code)) resolve({ stdout, stderr, code });
       else reject(new Error(t('err.cmd.failed', { cmd: `${cmd} ${redact(args, secrets).join(' ')}`, code, sortie: stderr || stdout })));
     });
   });

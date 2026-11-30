@@ -292,4 +292,17 @@ function compareFile(projetA, coteA, projetB, coteB, chemin) {
   };
 }
 
-module.exports = { isDemo, refs, branches, tagAuthor, findRef, tagsPeriod, listsFor, compare, compareFile };
+// --- /api/git/catch-up (chronologie : récupérer une branche dans une autre) ---
+/* Null pour le dépôt RÉEL du décor : celui-là se vérifie et se merge pour de bon. Pour les autres,
+   une réponse fixe et parlante — une branche de commande en conflit, les autres propres. */
+function rattrapage(project, url, source, target) {
+  if (url && fs.existsSync(url)) return null;
+  const p = dataset()[project];
+  if (!p) return { etat: 'a_jour', commits: 0, conflits: [] };
+  const cible = p.branches.find((b) => b.name === target) || {};
+  if (source === p.default && !cible.behind) return { etat: 'a_jour', commits: 0, conflits: [] };
+  if (/order|checkout/.test(target)) return { etat: 'conflit', commits: cible.behind || 4, conflits: ['src/orders/index.js', 'src/orders/schema.sql'] };
+  return { etat: 'propre', commits: cible.behind || 3, conflits: [] };
+}
+
+module.exports = { isDemo, refs, branches, tagAuthor, findRef, tagsPeriod, listsFor, compare, compareFile, rattrapage };

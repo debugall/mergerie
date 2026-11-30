@@ -69,6 +69,10 @@ function gitFriseFinie(b) {
   return m == null || c == null || c <= m + 60000;
 }
 
+/* Le nom d'une branche, qui passe à la ligne : de préférence après un `/` ou un `-`
+   (`feature/PROJ-1234-…`), n'importe où en dernier recours (CSS). */
+const gitFriseNomHtml = (nom) => `<div class="git-frise-nom"><code>${esc(nom).replace(/([/_-])/g, '$1<wbr>')}</code></div>`;
+
 /* Ce qu'on sait d'une branche, une ligne par fait : la bulle au survol et la popup au clic. */
 function gitFriseInfosBranche(b, iv, inactive) {
   return [
@@ -109,12 +113,14 @@ function gitFriseHtml(d, mois) {
   const graduations = gitFriseGraduations(t0, t1, mois).map((g) => `<span class="git-frise-grad" style="left:${pct(g.t)}">${esc(g.txt)}</span>`).join('');
   const reperes = tags.map((tg) => `<span class="git-frise-repere" style="left:${pct(gitFriseT(tg.committed_date))}"></span>`).join('');
 
+  let defaut = '';
   const corps = lignes.map(({ b, iv }, i) => {
     if (b.default) {
       const losanges = tags.map((tg) => `<button type="button" class="git-frise-tag" data-frise-tag="${esc(tg.name)}" style="left:${pct(gitFriseT(tg.committed_date))}" title="${esc(tg.name + ' · ' + fmtDateHour(tg.committed_date))}">◆${nommes.has(tg) ? `<span class="git-frise-tag-nom">${esc(tg.name)}</span>` : ''}</button>`).join('');
-      return `<div class="git-frise-ligne is-defaut" data-frise-branche="${esc(b.name)}">`
-        + `<div class="git-frise-nom" title="${esc(b.name)}"><code>${esc(b.name)}</code></div>`
+      defaut = `<div class="git-frise-ligne is-defaut" data-frise-branche="${esc(b.name)}">`
+        + gitFriseNomHtml(b.name)
         + `<div class="git-frise-piste"><span class="git-frise-axe-defaut"></span>${losanges}</div></div>`;
+      return '';
     }
     const mergee = gitFriseFinie(b);
     const inactive = !mergee && (t1 - (gitFriseT(b.committed_date) || t1)) > GIT_FRISE_INACTIVE_J * 86400000;
@@ -129,7 +135,7 @@ function gitFriseHtml(d, mois) {
       ? `<span class="git-frise-fin" style="left:${pct(iv.fin)}">→ ${esc(b.merged_into)}${b.merged_mr ? ' !' + b.merged_mr.iid : ''}</span>`
       : (b.open_mr ? `<span class="git-frise-fin" style="left:${pct(iv.fin)}">!${b.open_mr.iid}</span>` : '');
     return `<div class="git-frise-ligne ${etat}" data-frise-branche="${esc(b.name)}" data-frise-rang="${i}" data-frise-inactive="${inactive ? 1 : 0}">`
-      + `<div class="git-frise-nom" title="${esc(b.name)}"><code>${esc(b.name)}</code></div>`
+      + gitFriseNomHtml(b.name)
       + `<div class="git-frise-piste"><button type="button" class="git-frise-barre" style="left:${pct(iv.debut)};width:max(6px, ${largeur})" title="${esc(bulle)}" aria-label="${esc(bulle)}"></button>${encoche}${fin}</div></div>`;
   }).join('');
 
@@ -140,7 +146,9 @@ function gitFriseHtml(d, mois) {
     + `<span class="git-frise-lg is-inactive"></span>${esc(tr('git.frise.lg.inactive'))}`
     + `<span class="git-frise-lg-tag">◆</span>${esc(tr('git.frise.lg.tag'))}</span></div>`
     + `<div class="git-frise-grille"><div class="git-frise-ligne git-frise-axe"><div class="git-frise-nom"></div><div class="git-frise-piste">${graduations}<span class="git-frise-auj" title="${esc(tr('git.frise.aujourdhui'))}"></span></div></div>`
-    + `<div class="git-frise-reperes">${reperes}</div>${corps}</div>`
+    /* Les repères des tags vivent dans le bloc des AUTRES branches : ils partent sous la branche
+       par défaut quelle que soit sa hauteur (un nom long passe à la ligne). */
+    + `${defaut}<div class="git-frise-corps"><div class="git-frise-reperes">${reperes}</div>${corps}</div></div>`
     + `<p class="muted git-frise-vide" hidden>${esc(tr('git.frise.vide'))}</p>`
     + '<button type="button" class="btn btn-sm btn-ghost git-frise-plus" hidden></button>';
 }
@@ -176,14 +184,45 @@ function gitFriseFiltrer(box, q) {
 /* LA POPUP D'UNE BARRE OU D'UN TAG : ce qu'on en sait, et les gestes — voir la ligne du tableau,
    supprimer. Une seule ouverte à la fois ; un clic ailleurs ou Échap la ferme. */
 document.addEventListener('click', (e) => {
-  if (e.target.closest && e.target.closest('.git-frise-pop, .git-frise-barre, .git-frise-tag')) return;
+  // Une modale ouverte DEPUIS la popup (la confirmation) ne la ferme pas : la réponse s'y affiche.
+  if (e.target.closest && e.target.closest('.git-frise-pop, .git-frise-barre, .git-frise-tag, .modal, .combo-options')) return;
   $$('.git-frise-pop').forEach((p) => p.remove());
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') $$('.git-frise-pop').forEach((p) => p.remove());
 });
 
-function gitFrisePopHtml(kind, nom, infos, { supprimable, protegeKey, voir }) {
+/* « Récupérer les modifications d'une autre branche » : la source se choisit dans un combo avec
+   recherche (un dépôt compte des centaines de branches), proposée d'office sur l'origine de la
+   branche, sinon la branche par défaut. */
+function gitFriseRecupHtml(source) {
+  return `<div class="git-frise-recup" hidden>`
+    + `<div class="git-frise-recup-lib muted">${esc(tr('git.frise.recup.depuis'))}</div>`
+    + `<div class="git-frise-recup-ligne">${comboHtml('git-frise-src', { value: source, label: source, ph: tr('git.refs.search-ph') })}`
+    + `<button type="button" class="btn btn-sm" data-frise-recup-verif>${esc(tr('git.frise.recup.verifier'))}</button></div>`
+    + '<div class="git-frise-recup-res" aria-live="polite"></div></div>';
+}
+
+/* Le verdict de la vérification, et le geste qui va avec : « Récupérer » si c'est propre, Git →
+   Merge s'il y a des conflits — ceux-là se regardent à la main. */
+function gitFriseRecupResHtml(v, source, cible) {
+  if (v.etat === 'a_jour') return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.frise.recup.a-jour', { source, cible }))}</div>`;
+  if (v.etat === 'propre') {
+    return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.frise.recup.propre', { n: v.commits, count: v.commits, source }))}</div>`
+      + `<button type="button" class="btn btn-sm btn-primary" data-frise-recup-go>${esc(tr('git.frise.recup.go', { source }))}</button>`;
+  }
+  if (v.etat === 'recupere') return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.frise.recup.fait', { source, cible, sha: String(v.commit_sha || '').slice(0, 8) }))}</div>`;
+  const fichiers = (v.conflits || []).slice(0, 5).map((f) => `<li><code>${esc(f)}</code></li>`).join('')
+    + ((v.conflits || []).length > 5 ? `<li class="muted">${esc(tr('git.frise.recup.et-autres', { n: v.conflits.length - 5 }))}</li>` : '');
+  const texte = v.etat === 'sans_ancetre'
+    ? tr('git.frise.recup.sans-ancetre', { source, cible })
+    : tr('git.frise.recup.conflit', { n: v.conflits.length, count: v.conflits.length, source });
+  return `<div class="git-frise-recup-ko">${svgIco('alert')} ${esc(texte)}</div>`
+    + (fichiers ? `<ul class="git-frise-recup-fichiers">${fichiers}</ul>` : '')
+    + `<button type="button" class="btn btn-sm" data-frise-recup-merge>${esc(tr('git.frise.recup.ouvrir-merge'))}</button>`;
+}
+
+function gitFrisePopHtml(kind, nom, infos, { supprimable, protegeKey, voir, recup }) {
   const geste = supprimable
     ? `<button type="button" class="btn btn-sm btn-danger" data-frise-suppr="${kind}">${svgIco('trash')}${esc(tr(kind === 'tag' ? 'git.frise.suppr-tag' : 'git.frise.suppr-branche'))}</button>`
     : `<span class="muted git-frise-pop-protege">${svgIco('lock')} ${esc(tr(protegeKey))}</span>`;
@@ -192,7 +231,9 @@ function gitFrisePopHtml(kind, nom, infos, { supprimable, protegeKey, voir }) {
     + infos.map((l) => `<div class="git-frise-pop-info muted">${esc(l)}</div>`).join('')
     + '<div class="git-frise-pop-gestes">'
     + (voir ? `<button type="button" class="btn btn-sm" data-frise-voir>${esc(tr('git.frise.voir'))}</button>` : '')
-    + geste + '</div>';
+    + (recup != null ? `<button type="button" class="btn btn-sm" data-frise-recup-ouvrir>${svgIco('branch')}${esc(tr('git.frise.recup.ouvrir'))}</button>` : '')
+    + geste + '</div>'
+    + (recup != null ? gitFriseRecupHtml(recup) : '');
 }
 
 function gitFriseMonter(d, box) {
@@ -223,7 +264,8 @@ function gitFriseMonter(d, box) {
       if (!b) return;
       const ligne = ancre.closest('[data-frise-branche]');
       const infos = gitFriseInfosBranche(b, gitFriseIntervalle(b), ligne && ligne.dataset.friseInactive === '1');
-      html = gitFrisePopHtml('branch', nom, infos, { supprimable: !b.protected && !b.default, protegeKey: 'git.frise.protegee', voir: true });
+      const source = [b.origin, d.default].find((x) => x && x !== nom) || '';
+      html = gitFrisePopHtml('branch', nom, infos, { supprimable: !b.protected && !b.default, protegeKey: 'git.frise.protegee', voir: true, recup: source });
     }
     const pop = document.createElement('div');
     pop.className = 'git-frise-pop';
@@ -233,6 +275,8 @@ function gitFriseMonter(d, box) {
     pop.dataset.nom = nom;
     pop.innerHTML = html;
     frise.appendChild(pop);
+    wireCombo(pop, 'git-frise-src', async () => d.branches.filter((x) => x.name !== nom)
+      .map((x) => ({ value: x.name, label: x.name, hint: x.default ? tr('git.refs.default-suffix') : '' })));
     // Sous l'élément cliqué, sans déborder du bloc à droite.
     const rf = frise.getBoundingClientRect();
     const ra = ancre.getBoundingClientRect();
@@ -280,6 +324,38 @@ function gitFriseMonter(d, box) {
     oublierRefs();
     refreshStatus();
   };
+  /* Récupérer dans `cible` les modifications de la source choisie : vérifier d'abord (rien ne
+     bouge), puis, si c'est propre et confirmé, merger et pousser par le chemin de Git → Merge. */
+  const recup = async (pop, quoi, btn) => {
+    const cible = pop.dataset.nom;
+    const source = ($('.git-frise-src', pop) || {}).value || '';
+    const res = $('.git-frise-recup-res', pop);
+    if (!source) { toast(tr('git.frise.recup.choisir'), true); return; }
+    const body = { repo_id: d.repo_id, source, target: cible };
+    if (quoi === 'merge') {
+      // Les conflits se regardent dans Git → Merge, le formulaire déjà rempli.
+      mergeMemoriser(body);
+      if ($('#mergeRepoBox')) $('#mergeRepoBox').innerHTML = '';   // sinon le dépôt déjà choisi là-bas l'emporte sur ce formulaire
+      pop.remove();
+      showGitSub('merge');
+      return;
+    }
+    if (quoi === 'go') {
+      const ok = await confirmDialog({
+        title: tr('git.frise.recup.go', { source }),
+        text: tr('git.frise.recup.confirm', { source, cible, project: d.project || '' }),
+        detail: tr('git.frise.recup.confirm-detail'),
+        confirmLabel: tr('git.frise.recup.go', { source }), danger: false,
+      });
+      if (!ok) return;
+    }
+    try {
+      const v = await busy(btn, () => api(quoi === 'go' ? '/git/catch-up' : '/git/catch-up/check', { method: 'POST', body }));
+      if (v.demo) { toast(tr('git.frise.recup.demo')); return; }
+      res.innerHTML = gitFriseRecupResHtml(v, source, cible);
+      if (v.etat === 'recupere') { toast(tr('git.frise.recup.fait', { source, cible, sha: String(v.commit_sha || '').slice(0, 8) })); oublierRefs(); }
+    } catch (err) { res.innerHTML = errorBox(err.message); }
+  };
   frise.addEventListener('click', (e) => {
     const p = e.target.closest('[data-frise-mois]');
     if (p) {
@@ -293,6 +369,16 @@ function gitFriseMonter(d, box) {
     if (pop) {
       if (e.target.closest('.git-frise-pop-fermer')) { pop.remove(); return; }
       if (e.target.closest('[data-frise-voir]')) { pop.remove(); voirLigne(pop.dataset.nom); return; }
+      if (e.target.closest('[data-frise-recup-ouvrir]')) {
+        const bloc = $('.git-frise-recup', pop);
+        bloc.hidden = !bloc.hidden;
+        if (!bloc.hidden) $('[data-frise-recup-verif]', pop).focus();
+        return;
+      }
+      for (const [sel, quoi] of [['[data-frise-recup-verif]', 'verif'], ['[data-frise-recup-go]', 'go'], ['[data-frise-recup-merge]', 'merge']]) {
+        const btn = e.target.closest(sel);
+        if (btn) { recup(pop, quoi, btn); return; }
+      }
       const suppr = e.target.closest('[data-frise-suppr]');
       if (suppr) supprimer(suppr, pop.dataset.kind, pop.dataset.nom);
       return;

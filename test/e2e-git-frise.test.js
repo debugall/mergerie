@@ -10,6 +10,8 @@
  *   - une branche qui VIT et se merge régulièrement (`develop` → `main`) garde son vrai début ;
  *   - un clic sur une barre ou un tag ouvre une popup : voir la ligne du tableau, supprimer — par
  *     l'aperçu du serveur et le job des Actions, jamais pour une ref protégée ;
+ *   - « Récupérer les modifications d'une branche » : vérifier sans rien toucher, récupérer si
+ *     c'est propre (merge poussé), Git → Merge pré-rempli s'il y a des conflits ;
  *   - au-delà de quinze branches, « + N autres branches ».
  *
  * Un seul `startApp()`, un seul navigateur ; les tests s'enchaînent dans l'ordre. */
@@ -43,13 +45,13 @@ function commitDate(work, branche, fichier, jours, { continuer = false } = {}) {
 }
 
 describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
-  let app; let navigateur; let page; let idDepot;
+  let app; let navigateur; let page; let idDepot; let depot;
   const erreurs = [];
 
   before(async () => {
     app = await startApp();
     await app.configure();
-    const depot = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'frise-')), { branch: 'feat/recente' });
+    depot = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'frise-')), { branch: 'feat/recente' });
     const shaRecente = commitDate(depot.work, 'feat/recente', 'recente.txt', 10);
     const shaAncienne = commitDate(depot.work, 'feat/ancienne', 'ancienne.txt', 260);
     const shaMergee = commitDate(depot.work, 'feat/mergee', 'mergee.txt', 45);
@@ -67,6 +69,10 @@ describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? fal
     const shaDevelop = commitDate(depot.work, 'develop', 'develop.txt', 5, { continuer: true });
     git(depot.work, ['merge', '--no-ff', 'feat/fusionnee', '-m', 'Merge feat/fusionnee']);
     git(depot.work, ['merge', '--no-ff', 'feat/sans-mr', '-m', 'Merge feat/sans-mr']);
+    // main touche le fichier de feat/recente : la récupérer y fera un conflit.
+    fs.writeFileSync(path.join(depot.work, 'recente.txt'), 'main a sa version\n');
+    git(depot.work, ['add', '-A']);
+    git(depot.work, ['commit', '-m', 'main touche recente.txt']);
     git(depot.work, ['push', 'origin', 'main']);
     const shaMain = git(depot.work, ['rev-parse', 'HEAD']).trim();
     const br = (name, sha, jours, extra = {}) => ({
@@ -252,6 +258,56 @@ describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? fal
     assert.ok(!app.state.tags['grp/frise'].some((t) => t.name === 'v1.0.0'), 'supprimé sur la forge');
   });
 
+  test('récupérer main dans une branche : vérifier sans rien toucher, puis récupérer si c’est propre', async () => {
+    const avant = git(depot.bare, ['rev-parse', 'feat/fusionnee']).trim();
+    await page.locator('[data-frise-branche="feat/fusionnee"] .git-frise-barre').click();
+    const pop = page.locator('.git-frise-pop');
+    await pop.locator('[data-frise-recup-ouvrir]').click();
+    assert.equal(await pop.locator('.git-frise-src').inputValue(), 'main', 'proposée d’office : son origine');
+    await pop.locator('[data-frise-recup-verif]').click();
+    await pop.locator('[data-frise-recup-go]').waitFor();
+    assert.match(await pop.locator('.git-frise-recup-ok').textContent(), /main/);
+    assert.equal(git(depot.bare, ['rev-parse', 'feat/fusionnee']).trim(), avant, 'vérifier ne touche à rien');
+
+    await pop.locator('[data-frise-recup-go]').click();
+    await page.locator('#confirmModal').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#confirmText').textContent(), /main.*feat\/fusionnee/);
+    await page.locator('#confirmOk').click();
+    await pop.locator('.git-frise-recup-ok', { hasText: /[0-9a-f]{8}/ }).waitFor();
+    assert.equal(await pop.locator('[data-frise-recup-go]').count(), 0);
+    const apres = git(depot.bare, ['rev-parse', 'feat/fusionnee']).trim();
+    assert.notEqual(apres, avant, 'poussée sur la forge');
+    git(depot.bare, ['merge-base', '--is-ancestor', 'main', 'feat/fusionnee']);   // lève si main n'y est pas
+    assert.equal(git(depot.bare, ['rev-parse', `${apres}^1`]).trim(), avant, 'un commit de merge, la branche en premier parent');
+    await page.keyboard.press('Escape');
+  });
+
+  test('des conflits : rien n’est récupéré, Git → Merge s’ouvre pré-rempli', async () => {
+    const avant = git(depot.bare, ['rev-parse', 'feat/recente']).trim();
+    await page.locator('[data-frise-branche="feat/recente"] .git-frise-barre').click();
+    const pop = page.locator('.git-frise-pop');
+    await pop.locator('[data-frise-recup-ouvrir]').click();
+    await pop.locator('[data-frise-recup-verif]').click();
+    await pop.locator('.git-frise-recup-ko').waitFor();
+    assert.match(await pop.locator('.git-frise-recup-fichiers').textContent(), /recente\.txt/);
+    assert.equal(await pop.locator('[data-frise-recup-go]').count(), 0, 'pas de « Récupérer » en cas de conflit');
+    assert.equal(git(depot.bare, ['rev-parse', 'feat/recente']).trim(), avant);
+
+    await pop.locator('[data-frise-recup-merge]').click();
+    await page.locator('#gsub-merge.active').waitFor();
+    await page.waitForFunction(() => document.querySelector('#gsub-merge .merge-target') && document.querySelector('#gsub-merge .merge-target').value === 'feat/recente');
+    assert.equal(await page.locator('#gsub-merge .merge-source').inputValue(), 'main');
+    assert.equal(await page.locator('#gsub-merge .merge-repo').inputValue(), String(idDepot));
+    await page.locator('#tab-git .subnav [data-gsub="explore"]').click();
+  });
+
+  test('l’API : déjà à jour, et une branche ne se récupère pas elle-même', async () => {
+    const r = await app.api('POST', '/api/git/catch-up/check', { repo_id: idDepot, source: 'feat/sans-mr', target: 'main' });
+    assert.deepEqual(r.body, { etat: 'a_jour', commits: 0, conflits: [] });
+    const meme = await app.api('POST', '/api/git/catch-up/check', { repo_id: idDepot, source: 'main', target: 'main' });
+    assert.ok(meme.status >= 400);
+  });
+
   test('au-delà de quinze branches : « + N autres branches », qui déplie le reste', async () => {
     const etat = await page.evaluate(() => {
       const box = document.createElement('div');
@@ -272,6 +328,36 @@ describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? fal
     assert.match(etat.avant.plus, /5/);
     assert.equal(etat.avant.cache, false);
     assert.deepEqual(etat.apres, { vues: 21, cache: true });
+  });
+
+  test('un nom de branche long passe à la ligne, entier, et les repères des tags suivent', async () => {
+    const etat = await page.evaluate(() => {
+      const box = document.createElement('div');
+      box.style.width = '1200px';
+      box.innerHTML = '<div class="git-frise"></div>';
+      document.body.appendChild(box);
+      const ilYa = (j) => new Date(Date.now() - j * 86400000).toISOString();
+      const long = 'hotfix/COMPTA-2210-correction-arrondi-echeances-trimestrielles';
+      gitFriseMonter({
+        branches: [{ name: 'main', default: true, committed_date: ilYa(0) }, { name: long, committed_date: ilYa(2), started_at: ilYa(9) }],
+        tags: [{ name: 'v9.9.9', committed_date: ilYa(3) }],
+      }, box);
+      const nom = box.querySelector(`[data-frise-branche="${long}"] .git-frise-nom`);
+      const ligne = nom.closest('.git-frise-ligne');
+      const repere = box.querySelector('.git-frise-repere').getBoundingClientRect();
+      const defaut = box.querySelector('.git-frise-ligne.is-defaut').getBoundingClientRect();
+      const r = {
+        texte: nom.textContent, haut: ligne.getBoundingClientRect().height,
+        deborde: nom.scrollWidth > nom.clientWidth,
+        repereSousDefaut: repere.top >= defaut.bottom - 0.5, repereJusquEnBas: repere.bottom >= ligne.getBoundingClientRect().bottom - 0.5,
+      };
+      box.remove();
+      return r;
+    });
+    assert.equal(etat.texte, 'hotfix/COMPTA-2210-correction-arrondi-echeances-trimestrielles', 'le nom entier, sans points de suspension');
+    assert.ok(etat.haut > 30, `sur plusieurs lignes (${etat.haut} px)`);
+    assert.equal(etat.deborde, false);
+    assert.ok(etat.repereSousDefaut && etat.repereJusquEnBas, 'le repère couvre les branches, pas la ligne des tags');
   });
 
   test('aucune erreur de page', () => {

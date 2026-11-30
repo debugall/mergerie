@@ -2465,7 +2465,14 @@ Opérations sur **plusieurs dépôts à la fois** et exploration des branches.
   `Voir dans le tableau` pour une branche, et **`Supprimer la branche` / `Supprimer le tag`** — par le
   même chemin que l'onglet Actions : l'aperçu du serveur (il refuse une ref protégée et dit si la branche
   est mergée ou a une merge request ouverte), une confirmation, puis le job, noté dans *Historique* d'où
-  il se restaure. Une branche protégée ou par défaut n'a pas le bouton. Le champ de recherche
+  il se restaure. Une branche protégée ou par défaut n'a pas le bouton. La popup d'une branche propose
+  aussi **`Récupérer les modifications d'une branche…`** — aligner une branche de fonctionnalité sur
+  `main`, par exemple : on choisit la branche source (son origine d'office, sinon la branche par défaut),
+  **`Vérifier`** rejoue le merge en mémoire sans rien toucher et dit combien de commits sont à récupérer,
+  ou quels fichiers seraient en conflit. Sans conflit, **`Récupérer`** (après confirmation) crée le commit
+  de merge et pousse la branche, sans forçage, par le même chemin que *Git → Merge*. Avec des conflits,
+  rien n'est fait : **`Ouvrir dans Git → Merge`** y emmène avec le dépôt et les deux branches déjà
+  remplis, pour les résoudre à la main. Le champ de recherche
   filtre la frise comme le tableau ; au-delà de quinze branches, `+ N autres branches` déplie le reste.
   Depuis une branche,
   **`Créer la MR`** ouvre une MR entre elle et sa source (l'origine déduite, sinon la branche par défaut) —
