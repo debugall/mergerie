@@ -91,7 +91,17 @@ function ecran(app, page) {
   const palette = (type) => page.locator(`${R} .pl-palette-el[data-type="${type}"]`);
   const zone = page.locator(`${R} .pl-zone`);
 
-  const centre = async (locator) => { const b = await locator.first().boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  /* Le centre d'un élément À L'ÉCRAN. `boundingBox()` rend `null` sur un élément pas encore affiché, ou remplacé
+     par un redessin entre la recherche et la mesure (quitter un survol redessine la zone) : on attend qu'il soit
+     visible, et on remesure tant qu'un redessin passe. */
+  const centre = async (locator) => {
+    for (let i = 0; i < 50; i++) {
+      await locator.first().waitFor({ state: 'visible' });
+      const b = await locator.first().boundingBox();
+      if (b) return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    }
+    throw new Error('élément jamais mesurable à l’écran');
+  };
   async function glisser(de, vers) {
     await page.mouse.move(de.x, de.y);
     await page.mouse.down();

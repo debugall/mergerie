@@ -102,8 +102,11 @@ describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? fal
       iid: 10, state: 'merged', source_branch: 'develop', target_branch: 'main', title: 'Release 2',
       web_url: 'http://forge/grp/frise/-/merge_requests/10', created_at: ilYa(41), merged_at: ilYa(40), updated_at: ilYa(40),
     }];
+    /* 25 jours, pas 30 : « 1 mois » recule d'un mois CALENDAIRE — 28 à 31 jours selon le mois précédent. Un tag
+       daté de 30 jours sortait de la fenêtre un 2 décembre (novembre a 30 jours), et le test d'après restait sur
+       « 1 mois », sans les tags que les suivants cliquent. */
     app.state.tags['grp/frise'] = [{ name: 'v1.0.0', target: depot.mainSha, message: '',
-      commit: { id: depot.mainSha, committed_date: ilYa(30), author_name: 'Alice' } },
+      commit: { id: depot.mainSha, committed_date: ilYa(25), author_name: 'Alice' } },
     // Un tag PROTÉGÉ : la liste du tableau ne le sait pas, l'aperçu du serveur si.
     { name: 'v0.9.0', target: depot.mainSha, message: '',
       commit: { id: depot.mainSha, committed_date: ilYa(50), author_name: 'Alice' } }];
@@ -181,7 +184,7 @@ describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? fal
     await page.locator('[data-frise-mois="1"]').click();
     await page.waitForFunction(() => document.querySelector('.git-frise').dataset.mois === '1');
     assert.deepEqual(await lignes(), ['main', 'feat/recente', 'develop', 'feat/mergee', 'feat/fusionnee'], 'mergées il y a 18 et 20 j : encore dans le mois');
-    assert.equal(await page.locator('.git-frise-repere').count(), 1, 'v1.0.0 (30 j) au bord du mois');
+    assert.equal(await page.locator('.git-frise-repere').count(), 1, 'v1.0.0 (25 j) dans le mois, quel que soit le mois');
 
     // Une nouvelle analyse rouvre sur la période choisie.
     await page.locator('[data-frise-mois="3"]').click();
