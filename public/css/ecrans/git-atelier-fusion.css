@@ -1,0 +1,92 @@
+/* ===== Git · Dépôt local → Résoudre un conflit (trois volets, à la manière d'IntelliJ) =====
+   Les trois volets partagent UNE hauteur de ligne (--atl-fus-lh, la même que ATL_FUS_LH dans
+   atelier-fusion.js) : c'est elle qui place fonds, bandes et flèches à la ligne près. Les
+   couleurs sont celles d'IntelliJ — bleu modifié, vert ajouté, gris supprimé, rouge conflit —
+   tirées des jetons du socle, donc justes dans les deux thèmes. */
+.atl-fus-modal { padding: 12px; }
+.atl-fus-box {
+  --atl-fus-lh: 18px;
+  --atl-fus-modif: color-mix(in srgb, var(--accent) 22%, transparent);
+  --atl-fus-ajout: color-mix(in srgb, var(--green) 22%, transparent);
+  --atl-fus-suppr: color-mix(in srgb, var(--muted) 24%, transparent);
+  --atl-fus-conflit: color-mix(in srgb, var(--red) 26%, transparent);
+  width: 100%; max-width: none; height: 100%; max-height: none;
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+}
+.atl-fus-tete { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.atl-fus-tete h3 { margin: 0; font-size: var(--fs-md); display: flex; align-items: center; gap: 6px; min-width: 0; }
+.atl-fus-tete h3 code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atl-fus-fermer { margin-left: auto; }
+.atl-fus-outils { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.atl-fus-outils select { width: auto; padding: 4px 8px; font-size: var(--fs-sm); }
+.atl-fus-groupe { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--fs-sm); }
+.atl-fus-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.atl-fus-pied { align-items: center; margin-top: 0; }
+.atl-fus-compte { font-size: var(--fs-sm); font-weight: var(--fw-med); color: var(--ok-text); }
+.atl-fus-compte.atl-fus-reste { color: var(--danger-text); }
+.atl-fus-aide { font-size: var(--fs-xs); margin-right: auto; }
+
+.atl-fus-grille { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1.15fr) 44px minmax(0, 1fr); }
+.atl-fus-volet { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--code-bg); overflow: hidden; }
+.atl-fus-milieu { border-color: var(--accent); }
+.atl-fus-titre { padding: 5px 10px; font-size: var(--fs-xs); font-weight: var(--fw-sem); color: var(--muted-text); background: var(--panel2); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Un volet latéral : numéros collés à gauche, texte, et les fonds des changements derrière. */
+.atl-fus-defil { flex: 1; min-height: 0; overflow: auto; }
+.atl-fus-page { position: relative; display: flex; width: max-content; min-width: 100%; }
+.atl-fus-num, .atl-fus-texte, .atl-fus-box textarea {
+  margin: 0; font-family: var(--ff-mono); font-size: var(--fs-xs); line-height: var(--atl-fus-lh); color: var(--code-text); tab-size: 4;
+}
+.atl-fus-num { position: sticky; left: 0; z-index: 2; min-width: 44px; padding: 0 8px 0 4px; text-align: right; color: var(--muted); background: var(--code-bg); border-right: 1px solid var(--line-soft); user-select: none; }
+.atl-fus-texte { position: relative; z-index: 1; padding: 0 8px; white-space: pre; }
+.atl-fus-fonds { position: absolute; inset: 0; pointer-events: none; }
+.atl-fus-bloc { position: absolute; left: 0; right: 0; }
+.atl-fus-bloc.vide { margin-top: -1px; }
+.atl-fus-modif { background: var(--atl-fus-modif); }
+.atl-fus-ajout { background: var(--atl-fus-ajout); }
+.atl-fus-suppr { background: var(--atl-fus-suppr); }
+.atl-fus-conflit { background: var(--atl-fus-conflit); }
+.atl-fus-bloc.vide.atl-fus-modif { background: var(--accent); }
+.atl-fus-bloc.vide.atl-fus-ajout { background: var(--green); }
+.atl-fus-bloc.vide.atl-fus-suppr { background: var(--muted); }
+.atl-fus-bloc.vide.atl-fus-conflit { background: var(--red); }
+.atl-fus-bloc.resolu { opacity: .35; }
+.atl-fus-bloc.courant { box-shadow: inset 3px 0 0 var(--text); }
+
+/* Le milieu : un vrai champ, transparent, posé sur ses fonds ; numéros et fonds suivent son défilement. */
+.atl-fus-defil-r { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.atl-fus-defil-r > .atl-fus-num { position: absolute; top: 0; left: 0; width: 44px; z-index: 2; }
+.atl-fus-zone { position: absolute; inset: 0 0 0 44px; overflow: hidden; }
+.atl-fus-zone .atl-fus-fonds { right: auto; width: 100000px; }
+.atl-fus-box textarea {
+  position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; border-radius: 0; outline: none;
+  padding: 0 8px; background: transparent; white-space: pre; overflow: auto; caret-color: var(--text);
+}
+
+/* Entre deux volets : les bandes (SVG) et les flèches. */
+.atl-fus-lien { position: relative; overflow: hidden; }
+.atl-fus-lien svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.atl-fus-bande { stroke: none; }
+.atl-fus-bande.atl-fus-modif { fill: var(--atl-fus-modif); }
+.atl-fus-bande.atl-fus-ajout { fill: var(--atl-fus-ajout); }
+.atl-fus-bande.atl-fus-suppr { fill: var(--atl-fus-suppr); }
+.atl-fus-bande.atl-fus-conflit { fill: var(--atl-fus-conflit); }
+.atl-fus-bande.resolu { opacity: .35; }
+.atl-fus-bande:not(.atl-fus-modif):not(.atl-fus-ajout):not(.atl-fus-suppr):not(.atl-fus-conflit) { fill: none; }
+.atl-fus-fleches { position: absolute; inset: 0; }
+.atl-fus-paire { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 2px; }
+.atl-fus-fleche {
+  width: 18px; height: var(--atl-fus-lh); padding: 0; border: 1px solid var(--line); border-radius: var(--r-xs);
+  background: var(--panel); color: var(--accent-text); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-bold); line-height: 1; cursor: pointer;
+}
+.atl-fus-fleche:hover { background: var(--accent-btn); color: var(--on-accent); border-color: var(--accent-btn); }
+.atl-fus-x { color: var(--muted-text); }
+.atl-fus-x:hover { background: var(--panel2); color: var(--danger-text); border-color: var(--line); }
+
+.atl-fus-binaire { max-width: var(--w-lecture); margin: 24px auto; text-align: center; }
+.atl-fus-choix { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+
+@media (max-width: 900px) {
+  .atl-fus-grille { grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr) 36px minmax(0, 1fr); }
+  .atl-fus-aide { display: none; }
+}

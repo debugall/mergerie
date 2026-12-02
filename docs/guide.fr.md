@@ -2349,7 +2349,7 @@ questions, prêt, erreur), celui du prompt une pastille quand Jira a changé dep
 
 ### Git
 Opérations sur **plusieurs dépôts à la fois** et exploration des branches.
-Les dix sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge, Commandes Git), **Chercher**
+Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge, Commandes Git, Dépôt local), **Chercher**
 (Explorateur de branches, Comparer, Trouver une ref, Tags par période, Navigation) et **Contrôler**
 (Vérificateur, Historique).
 
@@ -2457,6 +2457,84 @@ Les dix sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge, 
   les flags qui permettent d'exécuter une commande arbitraire ou de sortir du dossier (`-c`, `--upload-pack`,
   `--receive-pack`, `--exec`, `-C`, `--git-dir`, transport `ext::`…) sont bloqués, et la commande doit
   commencer par une sous-commande. Un projet en échec est **isolé** ; les autres s'exécutent quand même.
+- **Dépôt local** — un client git sur **un projet de tes répertoires locaux** (ceux de *Réglages → Dépôts →
+  Répertoires locaux*). On choisit le répertoire puis le projet ; l'en-tête dit la branche, son avance et
+  son retard sur la branche distante. **La branche se change là**, dans une liste avec recherche : les
+  branches locales, puis les distantes pas encore chez toi (choisir l'une d'elles la crée en local, en la
+  suivant). Les modifications en cours suivent sur la nouvelle branche, comme avec `git switch` ; git refuse
+  si l'une d'elles serait écrasée, et rien ne bouge. L'en-tête porte aussi **Merger…** (une autre branche
+  dans la courante, choisie dans une liste avec recherche ; le travail en cours doit être commité ou mis de
+  côté), **Tirer** (avance rapide seulement), **Pousser** (crée la branche distante au premier push) et ⟳. **Au survol, chaque bouton dit ce qu'il fait et la commande git exacte
+  qu'il lancera** — avec les fichiers cochés, le SHA, la branche ou le message tapé. Le bouton **plein écran**, au bout de l'en-tête, étend la zone (en-tête, onglets, colonnes)
+  à toute la fenêtre ; Échap ou le même bouton en sort. Quatre volets, la liste
+  à gauche et le détail à droite :
+  - **Modifications** — les fichiers depuis le dernier commit, **groupés par nature** (en conflit, modifiés,
+    ajoutés, renommés, supprimés, nouveaux jamais suivis), avec leurs lignes `+/−` et « indexé » quand ils
+    le sont. Un clic montre le **diff** du fichier (un fichier nouveau en entier). On coche un ou plusieurs
+    fichiers (un filtre masque des lignes sans rien décocher) pour **Indexer**, **Désindexer**, **Mettre de
+    côté** (stash de la sélection) ou **Annuler les modifications** : après confirmation, un fichier suivi
+    revient à sa version du dernier commit et un fichier jamais suivi est supprimé. Sous la liste, le
+    **message du commit** et **Commiter** (Ctrl+Entrée), qui commite ce qui est indexé.
+    Le bouton **Historique** du détail d'un fichier ouvre l'historique de ce fichier (voir plus bas).
+  - **Conflits** — un fichier en conflit porte trois gestes, comme la fenêtre *Conflicts* d'IntelliJ :
+    **La mienne** et **La leur** gardent une version entière (après confirmation : l'autre côté est écarté), **Résoudre…** (ou un clic sur le fichier)
+    ouvre l'**outil de résolution en trois volets**, plein écran : à gauche ta version, à droite la leur
+    (chaque titre dit de quelle branche ou de quel commit elle vient — pendant un rebase, les côtés sont
+    ceux de git, la branche d'arrivée à gauche), au milieu le **Résultat**, qui part de l'ancêtre commun.
+    Chaque changement est coloré (bleu modifié, vert ajouté, gris supprimé, **rouge en conflit**) et relié
+    à sa place dans le résultat par une bande ; le défilement des trois volets est synchronisé. Les
+    changements **sans conflit sont déjà appliqués** à l'ouverture (Ctrl+Z les retire ; la baguette les
+    réapplique de gauche, de droite ou des deux). Sur chaque changement, **»** ou **«** le prend dans le
+    résultat, **×** l'ignore ; sur un conflit, prendre un côté puis l'autre met **les deux**, à la suite.
+    Le résultat s'**édite au clavier** comme dans un éditeur. F7 / Maj+F7 passent au changement suivant ou
+    précédent, Ctrl+Z / Ctrl+Maj+Z annulent et refont, *Tout à gauche* / *Tout à droite* gardent un côté
+    entier, et l'on peut ignorer les espaces. Le compteur dit ce qui reste ; **Appliquer et marquer
+    résolu** écrit le fichier (sauvegardé d'abord) et l'indexe — avec une confirmation s'il reste des
+    conflits. Un fichier binaire, trop gros ou supprimé d'un côté se règle en gardant une version entière
+    ou en le supprimant. Tant qu'une opération est arrêtée sur des conflits — merge, rebase, cherry-pick,
+    revert lancés d'ici ou d'un terminal, ou stash appliqué —, un **bandeau** la nomme, compte les
+    fichiers restants et propose **Terminer** / **Continuer** (une fois tout résolu : le commit de merge,
+    le commit suivant du rebase…) ou **Abandonner** (confirmé ; les fichiers modifiés sont sauvegardés
+    d'abord).
+  - **Fichiers** — **l'arbre du dépôt** tel qu'il est sur le disque : les fichiers suivis et les nouveaux
+    non ignorés, dossiers d'abord. Chaque fichier en cours porte sa pastille (M, A, ?, U, D) et chaque
+    dossier celle de son contenu le plus urgent ; les dossiers qui contiennent un changement s'ouvrent
+    seuls, les autres se déplient au clic (et restent comme on les a laissés). Le champ **Filtrer** aplatit
+    l'arbre en chemins entiers. Un fichier choisi s'affiche à droite en deux vues : **Contenu**, numéroté
+    et **coloré** comme dans la visionneuse des merge requests — celui du disque, ou, par le choix
+    *Afficher*, tel qu'il est sur une autre branche, locale ou distante, sans s'y placer — et
+    **Historique**, le même historique de fichier que ci-dessous, dans le même volet. Un fichier en
+    conflit propose **Résoudre…**, un fichier modifié **Voir la modification** (l'onglet Modifications,
+    sur lui).
+  - **Stash** — mettre tout de côté (avec ou sans les fichiers nouveaux, avec un message), la liste des
+    stashs avec leur branche et leur âge, le contenu de chacun fichier par fichier, **Appliquer**,
+    **Appliquer et retirer**, **Supprimer**. Un stash qui tombe en conflit **reste appliqué avec ses
+    conflits**, à résoudre dans l'outil à trois volets ; le bandeau propose alors **Terminer** (et, pour
+    « Appliquer et retirer », le stash quitte enfin la liste) ou **Abandonner**, qui défait ce que le stash
+    a touché — et seulement ça : le travail qui était là avant lui reste, et le stash aussi.
+  - **Historique** — les commits de la branche (50 par page, « non poussé » marqué), une recherche dans le
+    message ou l'auteur, et pour un commit son message et son diff (un merge contre son
+    premier parent). Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
+    sont modifiés ; un bandeau ramène sur la branche), **Créer une branche ici**, **Revert** (un commit
+    d'inversion ; un conflit défait tout) et **Ramener la branche ici** (reset : les changements restent
+    indexés, ou, case cochée puis seconde confirmation, sont jetés avec le travail en cours).
+    **L'historique d'un fichier** : en choisissant « un fichier (son historique) » à côté de la recherche,
+    on choisit l'un des fichiers suivis du dépôt, et la liste devient celle des commits qui l'ont touché,
+    **en suivant ses renommages** (`git log --follow` ; le nom qu'il portait alors est indiqué). Pour un
+    commit, trois vues : **ce que ce commit a changé** dans le fichier, **le fichier à ce commit** (entier,
+    numéroté), **comparer avec ma version** de travail ; **Voir le commit entier** ouvre le commit dans
+    l'historique de la branche, et **Récupérer cette version** remplace la version de travail par celle-là,
+    indexée — sauvegardée d'abord, rétablissable par le toast et le bandeau.
+
+  **Rien ne se perd sans recours** : annuler des fichiers et ramener la branche commencent par une
+  **sauvegarde** hors du dépôt (le contenu des fichiers, et le commit d'où l'on partait). Le toast propose
+  de la rétablir, et le bandeau **Sauvegardes** garde les dix dernières du projet. Rétablir recopie les
+  fichiers (non indexés) et ramène la branche ; c'est refusé si l'un d'eux a été retouché depuis, pour ne
+  pas écraser ce nouveau travail. Les chemins envoyés par l'écran sont relus dans le `git status` du
+  serveur : un fichier qui n'y est plus est refusé et l'écran se relit. Les hooks git du dépôt ne sont pas
+  exécutés, et git tourne avec tes propres identifiants, jamais le jeton de la forge. En démo,
+  `boutique-api` a une vraie copie de travail à manipuler, et `boutique-web` est arrêté en plein merge
+  sur deux conflits, pour essayer l'outil de résolution.
 - **Explorateur de branches** — par projet, une ligne par branche avec ses colonnes : `↑avance ↓retard`
   vs la branche par défaut, sa **branche d'origine**, la **branche dans laquelle elle a été mergée** et son
   **dernier commit**. Trié **par date du dernier commit, du plus récent au plus ancien**. Le sélecteur de

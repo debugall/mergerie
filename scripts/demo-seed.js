@@ -136,6 +136,125 @@ function depotLocalDeDemo() {
 
 depotLocalDeDemo();
 
+/* LA COPIE DE TRAVAIL DE « boutique-api », pour Git → Dépôt local. En démo, les répertoires
+ * locaux sont fictifs (`/home/moi/dev`) ; ce projet-là a pourtant une VRAIE copie, sous
+ * `<données>/poste/`, pour que l'écran se manipule pour de bon : un historique de quelques
+ * jours, deux commits pas encore poussés, deux stashs, et du travail en cours de chaque
+ * nature — modifié, indexé, supprimé, jamais suivi. Son remote est un dépôt nu voisin : pousser
+ * y fonctionne. */
+function posteDeDemo() {
+  const { execFileSync } = require('child_process');
+  const nu = path.join(DEMO_DIR, 'depots', 'boutique-api.git');
+  const w = path.join(DEMO_DIR, 'poste', 'boutique-api');
+  fs.mkdirSync(nu, { recursive: true });
+  fs.mkdirSync(w, { recursive: true });
+  const jour = (j, h) => new Date(Date.now() - j * 86400000 - h * 3600000).toISOString();
+  const g = (env, ...a) => execFileSync('git', a, { cwd: w, stdio: 'pipe', env: { ...process.env, ...env } });
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', '.'], { cwd: nu, stdio: 'pipe' });
+  g({}, 'init', '-q', '-b', 'main', '.');
+  g({}, 'config', 'user.email', 'moi@boutique.demo');
+  g({}, 'config', 'user.name', 'Moi');
+  g({}, 'remote', 'add', 'origin', nu);
+  const ecrire = (rel, txt) => { fs.mkdirSync(path.dirname(path.join(w, rel)), { recursive: true }); fs.writeFileSync(path.join(w, rel), txt); };
+  const commit = (msg, auteur, j, h) => {
+    const [nom, mail] = auteur;
+    const env = { GIT_AUTHOR_NAME: nom, GIT_AUTHOR_EMAIL: mail, GIT_AUTHOR_DATE: jour(j, h), GIT_COMMITTER_DATE: jour(j, h) };
+    g(env, 'add', '-A');
+    g(env, 'commit', '-qm', msg);
+  };
+  const LINA = ['Lina Roux', 'lina@boutique.demo'];
+  const KARIM = ['Karim Belkacem', 'karim@boutique.demo'];
+  const MOI = ['Moi', 'moi@boutique.demo'];
+  const panier = (lignes) => `// Panier : lignes, total, remise\n${lignes.join('\n')}\n\nmodule.exports = { total };\n`;
+
+  ecrire('README.md', '# boutique-api\n\nL’API de la boutique : catalogue, panier, commandes.\n');
+  ecrire('package.json', '{\n  "name": "boutique-api",\n  "version": "1.4.0",\n  "main": "src/index.js"\n}\n');
+  ecrire('src/index.js', "const panier = require('./panier');\nconst catalogue = require('./catalogue');\n\nmodule.exports = { panier, catalogue };\n");
+  ecrire('src/catalogue.js', "const PRODUITS = [\n  { id: 1, nom: 'Carnet', prix: 4.5 },\n  { id: 2, nom: 'Stylo', prix: 1.2 },\n];\n\nmodule.exports = { PRODUITS };\n");
+  ecrire('src/panier.js', panier(['function total(lignes) {', '  return lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '}']));
+  ecrire('src/ancien-export.js', "// Export CSV des paniers — remplacé par l'API commandes.\nmodule.exports = () => '';\n");
+  commit('catalogue et panier : première version', LINA, 9, 3);
+  ecrire('src/catalogue.js', "const PRODUITS = [\n  { id: 1, nom: 'Carnet', prix: 4.5 },\n  { id: 2, nom: 'Stylo', prix: 1.2 },\n  { id: 3, nom: 'Agenda 2027', prix: 12 },\n];\n\nmodule.exports = { PRODUITS };\n");
+  commit('catalogue : agenda 2027', KARIM, 7, 5);
+  ecrire('src/commandes.js', "// Commandes : création et suivi\nfunction creer(panier) {\n  return { id: Date.now(), lignes: panier, statut: 'nouvelle' };\n}\n\nmodule.exports = { creer };\n");
+  commit('commandes : création d’une commande depuis le panier', LINA, 5, 2);
+  ecrire('src/panier.js', panier(['function total(lignes) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  return Math.round(brut * 100) / 100;', '}']));
+  commit('panier : total arrondi au centime', KARIM, 3, 6);
+  g({}, 'push', '-q', '-u', 'origin', 'main');
+  // De quoi changer de branche : une locale, et une distante qu'on n'a pas encore chez soi.
+  g({}, 'branch', 'correctif/tva');
+  g({}, 'push', '-q', 'origin', 'HEAD:refs/heads/feature/paiement');
+  g({}, 'fetch', '-q', 'origin');
+  // Deux commits locaux, pas encore poussés.
+  ecrire('src/commandes.js', "// Commandes : création et suivi\nfunction creer(panier) {\n  return { id: Date.now(), lignes: panier, statut: 'nouvelle' };\n}\n\nfunction annuler(commande) {\n  return { ...commande, statut: 'annulée' };\n}\n\nmodule.exports = { creer, annuler };\n");
+  commit('commandes : annulation', MOI, 1, 4);
+  ecrire('README.md', '# boutique-api\n\nL’API de la boutique : catalogue, panier, commandes.\n\n## Lancer\n\n    npm start\n');
+  commit('readme : comment lancer', MOI, 0, 5);
+
+  // Deux stashs : une piste abandonnée, puis une idée mise de côté avec un fichier nouveau.
+  ecrire('src/catalogue.js', fs.readFileSync(path.join(w, 'src/catalogue.js'), 'utf8').replace("prix: 12 }", "prix: 12, stock: 40 }"));
+  g({}, 'stash', 'push', '-q', '-m', 'essai : stock dans le catalogue');
+  ecrire('src/livraison.js', "// Frais de livraison — idée à reprendre\nmodule.exports = (total) => (total >= 50 ? 0 : 4.9);\n");
+  ecrire('src/panier.js', panier(['const livraison = require(\'./livraison\');', '', 'function total(lignes) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  return Math.round((brut + livraison(brut)) * 100) / 100;', '}']));
+  g({}, 'stash', 'push', '-q', '--include-untracked', '-m', 'frais de livraison (à reprendre)');
+
+  // Le travail en cours : de chaque nature.
+  ecrire('src/panier.js', panier(['const REMISE_FIDELITE = 0.05;', '', 'function total(lignes, fidele = false) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  const net = fidele ? brut * (1 - REMISE_FIDELITE) : brut;', '  return Math.round(net * 100) / 100;', '}']));
+  ecrire('package.json', '{\n  "name": "boutique-api",\n  "version": "1.5.0",\n  "main": "src/index.js"\n}\n');
+  g({}, 'add', 'package.json');
+  fs.rmSync(path.join(w, 'src/ancien-export.js'));
+  ecrire('src/remise.js', "// Remise fidélité : à brancher sur le panier\nmodule.exports = { taux: 0.05 };\n");
+  ecrire('notes.txt', 'À faire : brancher la remise sur la commande.\n');
+}
+posteDeDemo();
+
+/* « boutique-web » : une copie de travail ARRÊTÉE EN PLEIN MERGE, pour l'outil de résolution à
+ * trois volets. `develop` et `feature/theme-sombre` ont touché les mêmes lignes de deux fichiers
+ * (deux conflits), et chacune a aussi fait des changements sans conflit, que l'outil applique
+ * tout seul. Un troisième fichier s'est fusionné sans heurt. Pas de remote : rien à pousser. */
+function posteEnConflitDeDemo() {
+  const { execFileSync } = require('child_process');
+  const w = path.join(DEMO_DIR, 'poste', 'boutique-web');
+  fs.mkdirSync(w, { recursive: true });
+  const jour = (j) => new Date(Date.now() - j * 86400000).toISOString();
+  const g = (env, ...a) => execFileSync('git', a, { cwd: w, stdio: 'pipe', env: { ...process.env, ...env } });
+  g({}, 'init', '-q', '-b', 'develop', '.');
+  g({}, 'config', 'user.email', 'moi@boutique.demo');
+  g({}, 'config', 'user.name', 'Moi');
+  const ecrire = (rel, txt) => { fs.mkdirSync(path.dirname(path.join(w, rel)), { recursive: true }); fs.writeFileSync(path.join(w, rel), txt); };
+  const commit = (msg, nom, j) => {
+    const env = { GIT_AUTHOR_NAME: nom, GIT_AUTHOR_EMAIL: 'equipe@boutique.demo', GIT_AUTHOR_DATE: jour(j), GIT_COMMITTER_DATE: jour(j) };
+    g(env, 'add', '-A'); g(env, 'commit', '-qm', msg);
+  };
+  const theme = (l) => `// Thème de l’interface\n${l.join('\n')}\n`;
+  ecrire('src/theme.js', theme([
+    'export const couleurs = {', "  fond: '#ffffff',", "  texte: '#1b2230',", "  accent: '#2563eb',", '};', '',
+    'export function appliquer(racine) {', "  racine.style.setProperty('--fond', couleurs.fond);", "  racine.style.setProperty('--texte', couleurs.texte);", '}', '',
+    'export const police = "Inter, sans-serif";']));
+  ecrire('src/styles.css', ':root {\n  --rayon: 6px;\n  --espace: 8px;\n}\n\n.bouton {\n  padding: var(--espace);\n  border-radius: var(--rayon);\n}\n');
+  ecrire('src/panier.js', "export function total(lignes) {\n  return lignes.reduce((s, l) => s + l.prix * l.qte, 0);\n}\n");
+  ecrire('README.md', '# boutique-web\n\nLe site de la boutique.\n');
+  commit('init : thème, styles et panier', 'Lina Roux', 6);
+  g({}, 'checkout', '-q', '-b', 'feature/theme-sombre');
+  ecrire('src/theme.js', theme([
+    'export const couleurs = {', "  fond: '#0f1420',", "  texte: '#e6ebf5',", "  accent: '#2563eb',", '};', '',
+    'export function appliquer(racine) {', "  racine.style.setProperty('--fond', couleurs.fond);", "  racine.style.setProperty('--texte', couleurs.texte);",
+    "  racine.dataset.theme = 'sombre';", '}', '',
+    'export const police = "Inter, sans-serif";']));
+  ecrire('src/styles.css', ':root {\n  --rayon: 4px;\n  --espace: 8px;\n  color-scheme: dark;\n}\n\n.bouton {\n  padding: var(--espace);\n  border-radius: var(--rayon);\n}\n');
+  commit('thème sombre : couleurs et color-scheme', 'Karim Belkacem', 3);
+  g({}, 'checkout', '-q', 'develop');
+  ecrire('src/theme.js', theme([
+    'export const couleurs = {', "  fond: '#f5f7fb',", "  texte: '#1b2230',", "  accent: '#1d4ed8',", '};', '',
+    'export function appliquer(racine) {', "  racine.style.setProperty('--fond', couleurs.fond);", "  racine.style.setProperty('--texte', couleurs.texte);", '}', '',
+    'export const police = "Inter, system-ui, sans-serif";']));
+  ecrire('src/styles.css', ':root {\n  --rayon: 8px;\n  --espace: 8px;\n}\n\n.bouton {\n  padding: var(--espace) calc(var(--espace) * 2);\n  border-radius: var(--rayon);\n}\n');
+  ecrire('src/panier.js', "export function total(lignes) {\n  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);\n  return Math.round(brut * 100) / 100;\n}\n");
+  commit('develop : fond plus doux, accent plus foncé, boutons plus larges', 'Lina Roux', 1);
+  try { g({}, 'merge', '--no-edit', 'feature/theme-sombre'); } catch { /* attendu : deux conflits */ }
+}
+posteEnConflitDeDemo();
+
 const PROJECTS = [
   { project: 'groupe/api-core', url: 'https://gitlab.demo/groupe/api-core.git', forge: 'gitlab' },
   { project: 'groupe/webapp-front', url: 'https://gitlab.demo/groupe/webapp-front.git', forge: 'gitlab' },

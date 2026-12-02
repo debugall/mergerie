@@ -2252,7 +2252,7 @@ ready, error), the prompt tab a dot when Jira changed since.
 
 ### Git
 Operations across **several repositories at once**, and branch exploration.
-The ten sub-tabs are sorted into three families: **Act** (Actions, Merge, Git commands), **Find** (Branch
+The eleven sub-tabs are sorted into three families: **Act** (Actions, Merge, Git commands, Local repository), **Find** (Branch
 explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifier, History).
 
 - **Actions** — `Create a branch` · `Create a tag` · `Delete branches` · `Delete tags`. You only **type** a
@@ -2353,6 +2353,78 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
   dangerous git options**: the flags that allow running an arbitrary command or escaping the folder (`-c`,
   `--upload-pack`, `--receive-pack`, `--exec`, `-C`, `--git-dir`, the `ext::` transport…) are blocked, and
   the command must start with a subcommand. A failing project is **isolated**; the others still run.
+- **Local repository** — a git client on **one project from your local directories** (those of *Settings →
+  Repositories → Local directories*). Pick the directory then the project; the header shows the branch, how
+  far ahead and behind its remote branch it is. **You switch branch right there**, from a list with a search:
+  local branches, then remote ones you don't have yet (picking one creates it locally, tracking the remote).
+  Uncommitted changes come along to the new branch, as with `git switch`; git refuses if one of them would be
+  overwritten, and nothing moves. The header also holds **Merge…** (another branch into the current one,
+  picked from a searchable list; work in progress must be committed or stashed first), **Pull**
+  (fast-forward only), **Push** (creates the remote branch on the first push) and ⟳. **Hovering any button says what it does and the exact git command it
+  will run** — with the ticked files, the SHA, the branch or the typed message. The **full screen** button, at the end of the header, spreads the area (header, tabs,
+  columns) over the whole window; Esc or the same button leaves it. Four panes, the list on the
+  left and the detail on the right:
+  - **Changes** — the files since the last commit, **grouped by kind** (in conflict, modified, added,
+    renamed, deleted, new and never tracked), with their `+/−` lines and “staged” when they are. A click
+    shows the file's **diff** (a new file in full). Tick one or more files (a filter hides rows without
+    unticking anything) to **Stage**, **Unstage**, **Stash** (stash the selection) or **Discard changes**:
+    once confirmed, a tracked file goes back to its version in the last commit and a never-tracked file is
+    deleted. Under the list, the **commit message** and **Commit** (Ctrl+Enter), which commits what is
+    staged. The **History** button in a file's detail opens that file's history (see below).
+  - **Conflicts** — a file in conflict carries three actions, like IntelliJ's *Conflicts* window: **Mine**
+    and **Theirs** keep one whole version (once confirmed: the other side is dropped), **Resolve…** (or a click on the file) opens the **three-pane
+    resolution tool**, full screen: your version on the left, theirs on the right (each title says which
+    branch or commit it comes from — during a rebase the sides are git's, the branch being rebased onto on
+    the left), and in the middle the **Result**, which starts from the common ancestor. Each change is
+    coloured (blue changed, green added, grey deleted, **red in conflict**) and linked to its place in the
+    result by a band; the three panes scroll together. **Non-conflicting changes are already applied** when
+    the tool opens (Ctrl+Z takes them out; the wand applies them again from the left, the right or both).
+    On each change, **»** or **«** takes it into the result and **×** ignores it; on a conflict, taking one
+    side then the other puts **both** in, one after the other. The result is **edited with the keyboard**,
+    as in an editor. F7 / Shift+F7 move to the next or previous change, Ctrl+Z / Ctrl+Shift+Z undo and
+    redo, *Accept left* / *Accept right* keep one whole side, and whitespace can be ignored. The counter
+    says what is left; **Apply and mark resolved** writes the file (backed up first) and stages it — with
+    a confirmation if conflicts are left. A binary file, one too big or one deleted on one side is settled
+    by keeping a whole version or deleting it. While an operation is stopped on conflicts — a merge,
+    rebase, cherry-pick or revert started here or in a terminal, or an applied stash —, a **banner** names
+    it, counts the files left and offers **Finish** / **Continue** (once everything is resolved: the merge
+    commit, the rebase's next commit…) or **Abort** (confirmed; changed files are backed up first).
+  - **Files** — **the repository tree** as it is on disk: tracked files and new non-ignored ones, folders
+    first. Each file in progress carries its badge (M, A, ?, U, D) and each folder the most urgent one of
+    its content; folders holding a change open by themselves, the others unfold on click (and stay as you
+    left them). The **Filter** field flattens the tree into whole paths. A chosen file shows on the right in
+    two views: **Content**, numbered and **highlighted** as in the merge request viewer — the one on disk,
+    or, through the *Show* choice, as it is on another branch, local or remote, without checking it out —
+    and **History**, the same file history as below, in the same pane. A file in conflict offers
+    **Resolve…**, a modified one **See the change** (the Changes tab, on that file).
+  - **Stash** — stash everything (with or without new files, with a message), the list of stashes with
+    their branch and age, each one's content file by file, **Apply**, **Apply and drop**, **Delete**. A
+    stash that runs into a conflict **stays applied with its conflicts**, to be resolved in the three-pane
+    tool; the banner then offers **Finish** (and, for “Apply and drop”, the stash finally leaves the list)
+    or **Abort**, which undoes what the stash touched — and only that: the work that was there before it
+    stays, and so does the stash.
+  - **History** — the branch's commits (50 per page, “not pushed” marked), a search in the message or the
+    author, and for a commit its message and its diff (a merge against its first parent).
+    Four actions: **Check out** (detached HEAD, refused while tracked files are modified; a banner takes you
+    back to the branch), **Branch from here**, **Revert** (a reverting commit; a conflict undoes it all) and
+    **Reset the branch here** (the changes stay staged, or, box ticked then a second confirmation, are
+    thrown away along with the work in progress).
+    **A file's history**: picking “one file (its history)” next to the search lets you choose one of the
+    repository's tracked files, and the list becomes the commits that touched it, **following its renames**
+    (`git log --follow`; the name it had then is shown). For a commit, three views: **what this commit
+    changed** in the file, **the file at this commit** (whole, numbered), **compare with my version**;
+    **See the whole commit** opens the commit in the branch history, and **Get this version back** replaces
+    the working version with that one, staged — backed up first, restorable from the toast and the banner.
+
+  **Nothing is lost without a way back**: discarding files and resetting the branch start with a **backup**
+  outside the repository (the files' content, and the commit you started from). The toast offers to
+  restore it, and the **Backups** banner keeps the project's last ten. Restoring copies the files back
+  (unstaged) and moves the branch back; it is refused if one of them has been edited since, so as not to
+  overwrite that new work. The paths the screen sends are checked against the server's own `git status`: a
+  file no longer there is refused and the screen reloads. The repository's git hooks are not run, and git
+  uses your own credentials, never the forge token. In the demo, `boutique-api` has a real working copy to
+  play with, and `boutique-web` is stopped in the middle of a merge on two conflicts, to try the resolution
+  tool.
 - **Branch explorer** — per project, one row per branch with its columns: `↑ahead ↓behind` versus the
   default branch, its **branch of origin**, the **branch it was merged into** and its **last commit**.
   Sorted **by last-commit date, most recent first**. **Above the table, a timeline** places the branches in

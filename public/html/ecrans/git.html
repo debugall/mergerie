@@ -1,6 +1,6 @@
     <!-- Git : opérations multi-dépôts (branches, tags, commandes, navigation) -->
     <section id="tab-git" class="tab">
-        <!-- DIX SOUS-ONGLETS EN TROIS FAMILLES. Dix entrées de même poids se lisaient une à une ; le
+        <!-- ONZE SOUS-ONGLETS EN TROIS FAMILLES. Onze entrées de même poids se lisaient une à une ; le
              rangement dit à quoi sert chacune avant qu'on la lise — agir sur les dépôts, y chercher,
              contrôler. Chaque famille garde la classe `subnav` : les sélecteurs qui ouvrent un
              sous-onglet (`#tab-git .subnav [data-gsub]`) ne changent pas. -->
@@ -11,6 +11,7 @@
                     <button data-gsub="actions" class="active" role="tab"><svg class="ico"><use href="#i-branch"/></svg><span data-i18n="git.sub.actions">Actions</span></button>
                     <button data-gsub="merge" role="tab"><svg class="ico"><use href="#i-merge"/></svg><span data-i18n="git.sub.merge">Merge</span></button>
                     <button data-gsub="commands" role="tab"><svg class="ico"><use href="#i-branch"/></svg><span data-i18n="git.sub.commands">Commandes Git</span></button>
+                    <button data-gsub="local" role="tab"><svg class="ico"><use href="#i-doc"/></svg><span data-i18n="git.sub.local">Dépôt local</span></button>
                 </div>
             </div>
             <div class="git-famille">
@@ -191,6 +192,21 @@
             </div>
             <div id="cmdPreviewBox" hidden></div>
             <div id="cmdResultBox" hidden></div>
+        </div>
+
+        <!-- Sous-onglet : un projet local, son travail en cours, son stash, son historique
+             (public/js/ecrans/git/atelier*.js). Le corps se dessine une fois le projet choisi. -->
+        <div id="gsub-local" class="subtab">
+            <p class="muted atl-intro" data-i18n="git.atelier.intro">Un projet de tes répertoires locaux : ce qui a changé depuis le dernier commit, le diff de chaque fichier, annuler, indexer, commiter, pousser, mettre de côté, remonter l’historique. Ce qui est annulé ou écrasé est sauvegardé d’abord, et se rétablit.</p>
+            <div class="atl-choix">
+                <label><span data-i18n="git.navigate.root">Répertoire local</span>
+                    <div id="atlRootBox" class="nav-root-box"></div>
+                </label>
+                <label><span data-i18n="git.atelier.project">Projet</span>
+                    <div id="atlProjetBox"></div>
+                </label>
+            </div>
+            <div id="atlCorps"></div>
         </div>
 
         <!-- Sous-onglet : explorateur -->

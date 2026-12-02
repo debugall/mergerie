@@ -1,0 +1,116 @@
+'use strict';
+/* Git → « Dépôt local » : un projet d'un répertoire local, son travail en cours, son stash, son
+   historique. Le métier est dans `src/git/atelier*.js` ; ici, seulement le HTTP. Chaque appel
+   désigne le projet par son répertoire (`root_id`) et son nom (`name`), comme Navigation. */
+const { app } = require('../app');
+const { wrap } = require('../http');
+const atelier = require('../../git/atelier');
+const stash = require('../../git/atelier-stash');
+const historique = require('../../git/atelier-historique');
+const fusion = require('../../git/atelier-fusion');
+
+const projet = (src) => [Number(src.root_id), String(src.name || '')];
+const corps = (req) => req.body || {};
+
+app.get('/api/git/atelier/etat', wrap(async (req, res) => {
+  res.json(await atelier.etat(...projet(req.query)));
+}));
+app.get('/api/git/atelier/diff', wrap(async (req, res) => {
+  res.json(await atelier.diffFichier(...projet(req.query), req.query.path));
+}));
+app.post('/api/git/atelier/annuler', wrap(async (req, res) => {
+  res.json(await atelier.annuler(...projet(corps(req)), corps(req).paths));
+}));
+app.post('/api/git/atelier/retablir', wrap(async (req, res) => {
+  res.json(await atelier.retablir(...projet(corps(req)), corps(req).id));
+}));
+app.post('/api/git/atelier/indexer', wrap(async (req, res) => {
+  res.json(await atelier.indexer(...projet(corps(req)), corps(req).paths, { retirer: !!corps(req).retirer }));
+}));
+app.post('/api/git/atelier/commit', wrap(async (req, res) => {
+  res.json(await atelier.commiter(...projet(corps(req)), corps(req).message));
+}));
+app.post('/api/git/atelier/pousser', wrap(async (req, res) => {
+  res.json(await atelier.pousser(...projet(corps(req))));
+}));
+app.post('/api/git/atelier/tirer', wrap(async (req, res) => {
+  res.json(await atelier.tirer(...projet(corps(req))));
+}));
+
+app.get('/api/git/atelier/stashs', wrap(async (req, res) => {
+  res.json(await stash.liste(...projet(req.query)));
+}));
+app.get('/api/git/atelier/stash', wrap(async (req, res) => {
+  res.json(await stash.detail(...projet(req.query), String(req.query.sha || '')));
+}));
+app.post('/api/git/atelier/stash', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await stash.creer(...projet(b), { message: b.message, paths: b.paths, nonSuivis: !!b.non_suivis }));
+}));
+app.post('/api/git/atelier/stash/appliquer', wrap(async (req, res) => {
+  res.json(await stash.appliquer(...projet(corps(req)), String(corps(req).sha || ''), { retirer: !!corps(req).retirer }));
+}));
+app.post('/api/git/atelier/stash/supprimer', wrap(async (req, res) => {
+  res.json(await stash.supprimer(...projet(corps(req)), String(corps(req).sha || '')));
+}));
+
+app.get('/api/git/atelier/log', wrap(async (req, res) => {
+  res.json(await historique.log(...projet(req.query), { skip: req.query.skip, q: req.query.q, dans: req.query.dans }));
+}));
+app.get('/api/git/atelier/commit', wrap(async (req, res) => {
+  res.json(await historique.commit(...projet(req.query), String(req.query.sha || '')));
+}));
+app.post('/api/git/atelier/seplacer', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await historique.seplacer(...projet(b), { sha: b.sha ? String(b.sha) : null, branche: b.branche ? String(b.branche) : null, distante: b.distante ? String(b.distante) : null }));
+}));
+app.post('/api/git/atelier/branche', wrap(async (req, res) => {
+  res.json(await historique.brancheIci(...projet(corps(req)), String(corps(req).sha || ''), corps(req).nom));
+}));
+app.post('/api/git/atelier/revert', wrap(async (req, res) => {
+  res.json(await historique.revert(...projet(corps(req)), String(corps(req).sha || '')));
+}));
+app.post('/api/git/atelier/reset', wrap(async (req, res) => {
+  res.json(await historique.reset(...projet(corps(req)), String(corps(req).sha || ''), corps(req).mode));
+}));
+
+app.get('/api/git/atelier/fichiers', wrap(async (req, res) => {
+  res.json(await historique.fichiers(...projet(req.query)));
+}));
+app.get('/api/git/atelier/log-fichier', wrap(async (req, res) => {
+  res.json(await historique.logFichier(...projet(req.query), { path: req.query.path, skip: req.query.skip }));
+}));
+app.get('/api/git/atelier/diff-au', wrap(async (req, res) => {
+  const q = req.query;
+  res.json(await historique.diffFichierAu(...projet(q), { sha: String(q.sha || ''), path: q.path, ancien: q.ancien || null, actuel: q.actuel === '1' }));
+}));
+app.get('/api/git/atelier/version-au', wrap(async (req, res) => {
+  res.json(await historique.versionAu(...projet(req.query), { sha: String(req.query.sha || ''), path: req.query.path }));
+}));
+app.get('/api/git/atelier/arbre', wrap(async (req, res) => {
+  res.json(await historique.arbre(...projet(req.query)));
+}));
+app.get('/api/git/atelier/contenu', wrap(async (req, res) => {
+  res.json(await historique.contenu(...projet(req.query), { path: req.query.path, ref: req.query.ref ? String(req.query.ref) : '' }));
+}));
+app.post('/api/git/atelier/recuperer', wrap(async (req, res) => {
+  res.json(await historique.recuperer(...projet(corps(req)), { sha: String(corps(req).sha || ''), path: corps(req).path }));
+}));
+
+app.get('/api/git/atelier/conflit', wrap(async (req, res) => {
+  res.json(await fusion.conflit(...projet(req.query), String(req.query.path || '')));
+}));
+app.post('/api/git/atelier/resoudre', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await fusion.resoudre(...projet(b), { path: String(b.path || ''), texte: typeof b.texte === 'string' ? b.texte : undefined, garder: b.garder, eol: b.eol }));
+}));
+app.post('/api/git/atelier/continuer', wrap(async (req, res) => {
+  res.json(await fusion.continuer(...projet(corps(req))));
+}));
+app.post('/api/git/atelier/abandonner', wrap(async (req, res) => {
+  res.json(await fusion.abandonner(...projet(corps(req))));
+}));
+app.post('/api/git/atelier/merger', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await fusion.merger(...projet(b), { branche: b.branche ? String(b.branche) : null, distante: b.distante ? String(b.distante) : null }));
+}));

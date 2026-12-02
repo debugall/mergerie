@@ -215,6 +215,7 @@ function showGitSub(name) {
   if (name === 'findref') poserMemoireFindRef();
   if (name === 'tags') tagsPeriodeInit();
   if (name === 'commands') loadGitCommands();
+  if (name === 'local') atelierOuvrir();
   if (name === 'compare') renderCompareCotes();
   if (name === 'merge') mergeLoad();
   if (name === 'verif') planVerifCharger();

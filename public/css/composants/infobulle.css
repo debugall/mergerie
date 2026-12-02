@@ -23,6 +23,10 @@
   opacity: 0; transform: translateY(3px); transition: opacity .12s, transform .12s;
 }
 #tip.on { opacity: 1; transform: none; }
+/* La commande qu'un bouton va lancer, sous son explication (`data-tip-cmd`). */
+#tip .tip-cmd { display: block; margin-top: 6px; padding: 5px 8px; border-radius: var(--r-sm);
+  background: var(--code-bg); color: var(--code-text); font-family: var(--ff-mono); font-size: var(--fs-xs);
+  white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Une bulle peut porter PLUSIEURS LIGNES — les messages des commits arrivés depuis la review.
    `pre-line` garde les retours voulus sans figer les espaces d'indentation. */
 #tip { white-space: pre-line; }

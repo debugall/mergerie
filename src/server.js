@@ -118,6 +118,7 @@ require('./app/routes/data-sync');
 require('./app/routes/git');
 require('./app/routes/git-compare');
 require('./app/routes/git-merge');
+require('./app/routes/git-atelier');
 require('./app/routes/groupes');
 require('./app/routes/maintenance');
 require('./app/routes/jira');

@@ -177,7 +177,15 @@ demandent de traverser des dossiers.
   tous dépôts confondus, copiés en tableau prêt pour Teams), **préparations de vérification** (des dépôts sur
   une branche ou un tag, des vérificateurs lancés l'un après l'autre en arrière-plan, arrêt au premier rouge,
   chaque verdict sur la carte) et **comparaison de deux dépôts** (sans histoire
-  commune nécessaire), suppressions **restaurables**, tout **avec aperçu**.
+  commune nécessaire), suppressions **restaurables**, tout **avec aperçu** ; et un **client git sur un projet
+  local** (*Dépôt local*) : changer de branche, fichiers en cours et leur diff, annuler un ou plusieurs
+  fichiers, indexer, commiter, pousser, stash, historique — se placer sur un commit, y brancher, revert,
+  reset —, **l'arbre du dépôt** (le statut de chaque fichier, son contenu coloré sur le disque ou sur une
+  autre branche, son historique), **l'historique d'un fichier** (renommages suivis, récupérer une version), **merger une branche**
+  et **résoudre les conflits dans un outil à trois volets à la IntelliJ** (ta version, le résultat éditable,
+  la leur ; flèches par changement, « les deux », changements sans conflit appliqués d'office), puis
+  terminer ou abandonner le merge, le rebase ou le stash ; chaque geste qui jette du travail étant d'abord
+  sauvegardé et rétablissable.
 - **Docker** *(un plugin : [docker-mergerie](https://gitlab.com/amady/docker-mergerie), à installer depuis Réglages → Plugins)* — état des projets compose (drift `.env`, santé), actions par lot, **logs live** multi-containers,
   badges d'erreur dans le menu.
 - **Plugins** — étendre Mergerie sans toucher à son cœur : un plugin est un dossier avec un manifeste et un

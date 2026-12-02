@@ -17,6 +17,7 @@
  *     sessions, tickets Jira, (les décors Docker, Jenkins et Liens sont ceux des plugins, éprouvés chez eux) ;
  *   - « Chercher les nouvelles MR » ne part pas sur le réseau et ne lève aucune erreur ;
  *   - une nouvelle session propose d'office le SEUL dépôt réellement clonable ;
+ *   - Git → Dépôt local se manipule sur une vraie copie de travail ;
  *   - aucune erreur JavaScript. */
 
 const { test, before, after, describe } = require('node:test');
@@ -129,6 +130,17 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
   test('Jira montre son décor', async () => {
     await aller('jira');
     await page.waitForSelector('#jiraList .jira-item');
+  });
+
+  /* Git → Dépôt local : en démo, « boutique-api » a une vraie copie de travail semée (cinq
+     fichiers en cours, deux stashs, deux commits pas encore poussés). */
+  test('Git → Dépôt local montre la copie de travail de boutique-api', async () => {
+    await aller('git');
+    await page.locator('#tab-git .subnav [data-gsub="local"]').click();
+    await page.waitForSelector('#gsub-local.active #atlGrille .atl-fichier');
+    assert.equal(await page.locator('#atlGrille .atl-fichier').count(), 5);
+    assert.match(await page.locator('#atlCorps [data-atab="stash"]').textContent(), /2/);
+    assert.match(await page.locator('#atlCorps .atl-tete').textContent(), /↑ 2/);
   });
 
   test('aucune erreur JavaScript pendant tout le parcours', () => {
