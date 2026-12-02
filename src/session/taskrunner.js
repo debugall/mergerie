@@ -1525,6 +1525,6 @@ async function pushTargets(task, targetIds, onLog = () => {}) {
 
 module.exports = {
   reconcileTargets, pushTargets,
-  runTask, runTaskFollowup, mettreAJourDepuisBase, runTaskAnswer, runTaskApprovePlan, runTaskRevisePlan, buildPlanPrompt, pushTarget, targetsOf, setTarget, syncTaskStatus,
+  runTask, runTaskFollowup, mettreAJourDepuisBase, runTaskAnswer, runTaskApprovePlan, runTaskRevisePlan, buildPlanPrompt, promptRevisionPlan, pushTarget, targetsOf, setTarget, syncTaskStatus,
   execOnTarget, buildCodePrompt, commitMessageFor, saveAgentOutput, reappliquerMessage, restaurerClonesLaisses,
 };

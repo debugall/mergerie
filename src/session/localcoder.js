@@ -19,7 +19,7 @@ const proc = require('../core/proc');
 const agentpass = require('../agent/pass');
 const localsnapshot = require('./localsnapshot');
 const localgit = require('./localgit');
-const { commitMessageFor } = require('./taskrunner');
+const { commitMessageFor, promptRevisionPlan } = require('./taskrunner');
 const { getConfig } = require('../data/config');
 const { avecConsignes } = require('../core/prompts');
 const { nonceRun } = require('../core/nonfiable');
@@ -77,6 +77,8 @@ function syncStatus(taskId) {
      alors qu'une question est posée ferait passer à autre chose sans y répondre — et le travail
      de ce dossier-là ne repartirait jamais. */
   else if (dirs.some((d) => d.status === 'needs_input')) status = 'needs_input';
+  // Un plan attend son approbation : la même attente qu'une question.
+  else if (dirs.some((d) => d.status === 'planned')) status = 'planned';
   else if (dirs.length && dirs.every((d) => d.status === 'error')) status = 'error';
   db.prepare('UPDATE local_task SET status = ?, updated_at = ? WHERE id = ?').run(status, now(), taskId);
 }
@@ -100,6 +102,23 @@ function cadrer(texte) {
 }
 const introPremierePasse = (demande) => 'Réalise la tâche de développement suivante dans ce dossier. '
   + `Modifie directement les fichiers nécessaires.\n\n${demande}`;
+/* « PLANIFIER D'ABORD », hors dépôt : la première passe lit le dossier et rend un plan, sans rien écrire
+   (l'agent tourne avec la saveur `plan`) ; « Approuver et coder » reprend la session du dossier avec l'ordre
+   de le réaliser ; « Régénérer le plan » lui renvoie les retours. Pas de « libre d'écrire à côté » ici :
+   une passe de plan n'écrit nulle part. Une reprise impossible repart d'une session neuve qui reçoit la
+   tâche, le dernier plan et l'ordre (`repli`). */
+const promptPlan = (demande) => avecConsignes('Tu prépares une tâche de développement dans ce dossier. NE MODIFIE '
+  + 'AUCUN FICHIER et ne lance aucune commande qui écrit : cette passe est une lecture. Étudie le code concerné et '
+  + 'rédige un PLAN d\'implémentation en Markdown : les fichiers à toucher et pourquoi, les étapes dans l\'ordre, les '
+  + 'risques ou effets de bord, les questions que tu te poses. Réponds par le plan seul — il sera relu et approuvé '
+  + `par un humain avant que tu ne codes, dans cette même session.\n\nTâche : ${demande}`, getConfig().ai_extra_instructions);
+const promptApprobation = (remarque) => cadrer('Le plan que tu as proposé est approuvé. Réalise-le maintenant dans '
+  + 'ce dossier : modifie directement les fichiers nécessaires, dans l\'ordre que tu as prévu. Si un point du plan '
+  + 's\'avère impossible, fais au plus proche et dis-le dans ta réponse.' + (remarque ? `\n\nRemarque avant de coder : ${remarque}` : ''));
+function dernierPlan(d) {
+  try { return d.output_path && fs.existsSync(d.output_path) ? fs.readFileSync(d.output_path, 'utf8') : ''; } catch { return ''; }
+}
+
 /** Le prompt d'une première passe, tel que l'agent le reçoit — partagé avec l'export en script. */
 const promptPremierePasse = (demande) => cadrer(introPremierePasse(demande));
 
@@ -108,7 +127,11 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
   if (!task) throw new Error(t('err.session-introuvable'));
   const reponses = opts.answersDirId ? Number(opts.answersDirId) : null;
   const followup = String(opts.instruction || '').trim();
-  const passKind = reponses ? 'answer' : (followup ? 'followup' : 'run');
+  const approuver = opts.approuver || null;
+  const reviser = String(opts.reviser || '').trim();
+  // Une passe de plan : la première d'une session « Planifier d'abord » (ou sa relance), ou une révision.
+  const planifier = !reponses && !followup && !approuver && !!(reviser || task.plan_first);
+  const passKind = planifier ? 'plan' : reponses ? 'answer' : (followup ? 'followup' : 'run');
   const voulus = Array.isArray(opts.dirIds) && opts.dirIds.length
     ? new Set(opts.dirIds.map(Number)) : null;
   /* LE CHEMIN EST RÉSOLU ICI, sur ce poste. Une session hors dépôt peut venir d'un collègue :
@@ -141,14 +164,20 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
   const repondu = reponses
     ? questions.buildAnswerInstruction(lireQuestions(dirs[0]))
     : null;
-  const promptText = cadrer(repondu || (followup
+  const promptText = planifier ? (reviser ? promptRevisionPlan(reviser) : promptPlan(`${task.prompt}${imgBlock}`))
+    : approuver ? promptApprobation(String(approuver.remarque || '').trim())
+    : cadrer(repondu || (followup
     ? 'Tu as déjà travaillé dans ce dossier lors d’une passe précédente. Applique la demande '
       + `de suivi ci-dessous en modifiant directement les fichiers.\n\nDemande de suivi : ${followup}${imgBlock}`
     : introPremierePasse(`${task.prompt}${imgBlock}`)))
     /* Option « l'IA peut poser des questions » : hors dépôt aussi. C'est même là qu'elle
        compte le plus — l'agent travaille EN PLACE, sans branche ni commit à relire : mieux
        vaut une question qu'un fichier réécrit selon une hypothèse qu'on n'a pas validée. */
-    + (task.ask_questions ? questions.questionsInstruction(nonceQuestions) : '');
+    + (task.ask_questions && !planifier ? questions.questionsInstruction(nonceQuestions) : '');
+  // Sans la session du dossier : la tâche, le dernier plan, puis l'ordre — sinon l'agent ne saurait de quoi on parle.
+  const repli = (d) => ((planifier && reviser) || approuver
+    ? [promptPlan(`${task.prompt}${imgBlock}`), dernierPlan(d) ? `Ton plan précédent :\n\n${dernierPlan(d)}` : '', promptText].filter(Boolean).join('\n\n')
+    : promptText);
 
   /* L'AGENT S'EST ARRÊTÉ POUR DEMANDER. Le dossier passe EN ATTENTE — ni succès ni échec —
      et garde ses questions ; la file se libère. Rendre `true` fait sauter la fin du tour :
@@ -160,6 +189,36 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
     setDir(dossier.id, { questions_json: JSON.stringify(qs), status: 'needs_input', last_error: null });
     log(t('log.task.questions', { n: qs.length, count: qs.length }));
     return true;
+  }
+
+  /* LA PASSE DE PLAN D'UN DOSSIER : ni branche posée, ni mesure du dossier, ni commit — l'agent lit et
+     rend son plan, le dossier passe « plan à approuver ». */
+  async function passePlan(d) {
+    onLog(t('log.local.plan', { mode: copilot.isDryRun() ? 'dry-run' : 'IA' }));
+    let texte;
+    if (copilot.isDryRun()) {
+      onLog('$ (DRY-RUN — l’agent rend un plan, sans toucher aux fichiers)');
+      texte = `# Plan (dry-run${reviser ? ', révisé avec tes retours' : ''})\n\n1. Lire les fichiers concernés par « ${String(task.prompt || '').split('\n')[0].slice(0, 80)} ».\n2. Écrire la modification.\n3. Ajouter un test.\n\n> Simulation dry-run : approuve pour que la session code.`;
+    } else if (agentsession.backendName() !== 'unknown') {
+      const key = `local-${taskId}-dir-${d.id}`;
+      const doResume = !!(reviser && d.session_key);
+      let r;
+      try {
+        r = await agentsession.runInSession({ key, handle: doResume ? d.session_key : null, prompt: doResume ? promptText : repli(d), cwd: d.path, resume: doResume, onLog, saveur: 'plan' });
+      } catch (e) {
+        if (!doResume) throw e;
+        onLog(`⚠ reprise impossible (${String(e.message).split('\n')[0]}) → session neuve`);
+        r = await agentsession.runInSession({ key, prompt: repli(d), cwd: d.path, resume: false, onLog, saveur: 'plan' });
+      }
+      copilot.recordUsage('task', promptText, r.text || '', null, { kind: 'local', id: taskId });
+      setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path });
+      texte = r.text || '';
+    } else {
+      texte = await copilot.runPrompt(repli(d), d.path, { kind: 'task' }, onLog);
+    }
+    saveAgentOutput(taskId, d.id, texte, { kind: 'plan', prompt: promptText });
+    setDir(d.id, { status: 'planned', last_error: null, questions_json: null });
+    onLog(t('log.task.planned'));
   }
 
   let ok = 0;
@@ -178,6 +237,10 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
       let st;
       try { st = fs.statSync(d.path); } catch { throw new Error('Dossier introuvable'); }
       if (!st.isDirectory()) throw new Error('Le chemin n’est pas un dossier');
+      if (planifier) {
+        await passePlan(d);
+        continue;
+      }
 
       /* L'ÉTAT DU DOSSIER AVANT QUE L'AGENT N'Y TOUCHE. C'est l'autre borne du diff de cette
          itération : ici il n'y a ni branche ni commit, donc rien ne dirait, en relisant un
@@ -225,11 +288,11 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
         const doResume = !!d.session_key;
         let r; let created = !doResume;
         try {
-          r = await agentsession.runInSession({ key, handle: doResume ? d.session_key : null, prompt: promptText, cwd: d.path, resume: doResume, onLog, saveur: 'local' });
+          r = await agentsession.runInSession({ key, handle: doResume ? d.session_key : null, prompt: doResume ? promptText : repli(d), cwd: d.path, resume: doResume, onLog, saveur: 'local' });
         } catch (e) {
           if (!doResume) throw e;
           onLog(`⚠ reprise impossible (${String(e.message).split('\n')[0]}) → session neuve`);
-          r = await agentsession.runInSession({ key, prompt: promptText, cwd: d.path, resume: false, onLog, saveur: 'local' });
+          r = await agentsession.runInSession({ key, prompt: repli(d), cwd: d.path, resume: false, onLog, saveur: 'local' });
           created = true;
         }
         copilot.recordUsage('task', promptText, r.text || '', null, { kind: 'local', id: taskId });
@@ -239,7 +302,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
         if (attendQuestions(task, taskId, d, r.text, onLog)) { await mesurer(); continue; }
       } else {
         // Backend non reprenable → appel one-shot (pas de commande de reprise possible).
-        const out = await copilot.runPrompt(promptText, d.path, { kind: 'task' }, onLog); // renvoie le texte
+        const out = await copilot.runPrompt(repli(d), d.path, { kind: 'task' }, onLog); // renvoie le texte
         passeN = saveAgentOutput(taskId, d.id, out, { kind: passKind, prompt: promptText });
         if (attendQuestions(task, taskId, d, out, onLog)) { await mesurer(); continue; }
       }
@@ -264,7 +327,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
   /* « Aucun dossier traité » n'est une ERREUR que si personne n'a rien demandé. Un dossier
      qui ATTEND une réponse n'a pas échoué : il s'est arrêté exprès, et faire échouer la
      session effacerait la question au lieu de la poser. */
-  const attente = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status = 'needs_input'").get(taskId).c;
+  const attente = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status IN ('needs_input', 'planned')").get(taskId).c;
   if (!ok && !attente && !proc.isCancelled()) throw new Error(t('err.local.none-handled'));
 }
 

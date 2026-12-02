@@ -143,6 +143,26 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
     assert.match(await page.locator('#atlCorps .atl-tete').textContent(), /↑ 2/);
   });
 
+  /* …et « boutique-web » est arrêté en plein merge sur deux conflits : le bandeau le dit, l'outil à trois
+     volets s'ouvre, et l'onglet Fichiers montre l'arbre avec ses deux fichiers en conflit. Rien n'est écrit. */
+  test('Git → Dépôt local : boutique-web en plein merge, l’outil de résolution et l’arbre', async () => {
+    await page.locator('[data-combo="atl-projet"]').click();
+    await page.locator('[data-combo="atl-projet"]').fill('boutique-web');
+    await page.locator('.combo-opt[data-v="boutique-web"]').click();
+    await page.waitForFunction(() => /2 fichiers en conflit/.test((document.querySelector('#atlCorps .atl-operation') || {}).textContent || ''));
+    await page.locator('#atlGrille .atl-fichier[data-path="src/theme.js"] [data-atl-fusion]').click();
+    await page.waitForSelector('#atlFusTexte');
+    await page.waitForFunction(() => /conflit/.test(document.querySelector('#atlFusCompte').textContent));
+    await page.locator('#atlFusAnnuler').click();
+    await page.waitForSelector('#atlFusionModal', { state: 'hidden' });
+    await page.locator('#atlCorps [data-atab="fichiers"]').click();
+    await page.waitForSelector('#atlArbre [data-arb-path="src/theme.js"] .atl-nat');
+    assert.equal(await page.locator('#atlArbre .atl-arb-fichier .atl-nat', { hasText: 'U' }).count(), 2);
+    await page.locator('#atlArbre [data-arb-path="src/theme.js"]').click();
+    await page.waitForSelector('#atlArbVue .atl-fich-code');
+    await page.locator('#atlCorps [data-atab="modifs"]').click();
+  });
+
   test('aucune erreur JavaScript pendant tout le parcours', () => {
     assert.deepEqual(erreurs, []);
   });

@@ -597,6 +597,103 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await relire();
   });
 
+  test('tirer : la branche reçoit en avance rapide ce qu’un autre a poussé', async () => {
+    g('push', '-q', 'origin', 'main');
+    const autre = path.join(app.dataDir, 'autre-clone');
+    git(app.dataDir, ['clone', '-q', distant.bare, autre]);
+    poserIdentiteGit(autre);
+    fs.writeFileSync(path.join(autre, 'tire.txt'), 'venu d’ailleurs\n');
+    git(autre, ['add', 'tire.txt']); git(autre, ['commit', '-q', '-m', 'tire : un commit d’ailleurs']); git(autre, ['push', '-q', 'origin', 'HEAD:main']);
+    g('fetch', '-q', 'origin');
+    await relire();
+    await page.waitForFunction(() => /↓ 1/.test(document.querySelector('#atlCorps .atl-tete').textContent));
+    assert.equal((await bulle('#atlTirer')).cmd, 'git pull --ff-only --no-rebase');
+    await page.locator('#atlTirer').click();
+    await surDisque(() => existe('tire.txt') && lire('tire.txt') === 'venu d’ailleurs\n', 'le commit tiré est là');
+    await page.waitForFunction(() => /↓ 0/.test(document.querySelector('#atlCorps .atl-tete').textContent));
+  });
+
+  /* UNE OPÉRATION LANCÉE AILLEURS : un rebase arrêté sur un conflit dans le terminal. L'écran la reconnaît,
+     la nomme, et la mène au bout — résoudre (ici, en gardant le commit rejoué), puis « Continuer ». */
+  test('un rebase lancé dans le terminal : le bandeau le reprend, on résout, « Continuer » le termine', async () => {
+    preparerConflit('rebase-src');
+    g('checkout', '-q', 'rebase-src');
+    assert.throws(() => g('rebase', 'main'), 'le rebase s’arrête sur le conflit');
+    const enRebase = () => fs.existsSync(path.join(dir, '.git', 'rebase-merge')) || fs.existsSync(path.join(dir, '.git', 'rebase-apply'));
+    await relire();
+    await page.waitForFunction(() => /Rebase de rebase-src sur main/.test((document.querySelector('#atlCorps .atl-operation') || {}).textContent || ''));
+    assert.match(await page.locator('#atlOpTerminer').textContent(), /Continuer/);
+    assert.ok(await page.locator('#atlOpTerminer').isDisabled(), 'tant qu’un conflit reste, on ne continue pas');
+    await onglet('modifs');
+    await page.locator('#atlGrille .atl-fichier[data-path="fusion.txt"] [data-atl-garder="theirs"]').click();
+    await confirmer();
+    await surDisque(() => statut().includes('M  fusion.txt'), 'résolu, indexé');
+    await page.waitForSelector('#atlOpTerminer:not([disabled])');
+    await page.locator('#atlOpTerminer').click();
+    await surDisque(() => !enRebase(), 'rebase terminé');
+    assert.equal(g('branch', '--show-current').trim(), 'rebase-src');
+    assert.equal(lire('fusion.txt'), 'un\nDEUX-theme\ntrois\nquatre\ncinq\nsix\n');
+    assert.equal(g('log', '-1', '--format=%s').trim(), 'fusion : côté thème', 'le commit rejoué est au bout');
+    assert.equal(g('rev-parse', 'HEAD~1').trim(), g('rev-parse', 'main').trim(), 'posé sur main');
+    await page.waitForFunction(() => !document.querySelector('#atlCorps .atl-operation'));
+    g('checkout', '-q', 'main');
+    await relire();
+  });
+
+  /* UN CONFLIT SANS TEXTE : modifié ici, supprimé de l'autre côté. L'arbre le marque, « Résoudre… » l'ouvre
+     depuis l'onglet Fichiers, et l'outil propose une version entière ou la suppression. */
+  test('un fichier supprimé d’un côté : repéré dans l’arbre, réglé en entier dans l’outil, le merge se termine', async () => {
+    fs.writeFileSync(path.join(dir, 'sup.txt'), 'base\n');
+    g('add', 'sup.txt'); g('commit', '-q', '-m', 'sup : base');
+    g('checkout', '-q', '-b', 'sup-src'); g('rm', '-q', 'sup.txt'); g('commit', '-q', '-m', 'sup : supprimé');
+    g('checkout', '-q', 'main');
+    fs.writeFileSync(path.join(dir, 'sup.txt'), 'modifié ici\n');
+    g('commit', '-q', '-am', 'sup : modifié');
+    assert.throws(() => g('merge', '--no-edit', 'sup-src'));
+    await relire();
+    await onglet('fichiers');
+    const ligneArbre = page.locator('#atlArbre [data-arb-path="sup.txt"]');
+    await ligneArbre.waitFor();
+    assert.equal((await ligneArbre.locator('.atl-nat').textContent()).trim(), 'U');
+    await ligneArbre.click();
+    await page.locator('#atlArbDetail [data-atl-fusion="sup.txt"]').click();
+    await page.waitForSelector('#atlFusionModal .atl-fus-binaire');
+    assert.match(await page.locator('#atlFusionModal .atl-fus-binaire').textContent(), /supprimé du leur/);
+    await page.locator('#atlFusionModal [data-fus-garder="theirs"]').click();
+    await confirmer();
+    await surDisque(() => !existe('sup.txt') && statut().includes('D  sup.txt'), 'la suppression gardée, indexée');
+    await page.waitForSelector('#atlOpTerminer:not([disabled])');
+    await page.locator('#atlOpTerminer').click();
+    await surDisque(() => !enMerge(), 'merge terminé');
+    assert.equal(g('rev-list', '--parents', '-n1', 'HEAD').trim().split(' ').length, 3);
+  });
+
+  test('l’arbre : un dossier fermé se remplit à l’ouverture et reste comme on l’a laissé ; un fichier supprimé le dit', async () => {
+    fs.mkdirSync(path.join(dir, 'outils'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'outils/x.js'), 'module.exports = 1;\n');
+    fs.writeFileSync(path.join(dir, 'efface.md'), '# efface\n');
+    g('add', 'outils/x.js', 'efface.md'); g('commit', '-q', '-m', 'arbre : un dossier et un fichier');
+    fs.rmSync(path.join(dir, 'efface.md'));
+    await relire();
+    await onglet('fichiers');
+    const dossierOutils = page.locator('#atlArbre details[data-arb-dir="outils"]');
+    await dossierOutils.waitFor();
+    assert.equal(await dossierOutils.evaluate((d) => d.open), false, 'sans changement : fermé');
+    assert.equal(await dossierOutils.locator('.tree-children > *').count(), 0, 'fermé : son contenu n’est pas dans la page');
+    await dossierOutils.locator('summary').click();
+    await page.locator('#atlArbre [data-arb-path="outils/x.js"]').waitFor();
+    await relire();
+    await page.locator('#atlArbre [data-arb-path="outils/x.js"]').waitFor();
+    assert.equal(await page.locator('#atlArbre details[data-arb-dir="outils"]').evaluate((d) => d.open), true, 'ouvert à la main : le reste');
+
+    const efface = page.locator('#atlArbre [data-arb-path="efface.md"]');
+    assert.equal((await efface.locator('.atl-nat').textContent()).trim(), 'D');
+    await efface.click();
+    await page.waitForFunction(() => /plus dans la copie de travail/.test((document.querySelector('#atlArbVue') || {}).textContent || ''));
+    g('checkout', '-q', '--', 'efface.md');
+    await relire();
+  });
+
   test('le serveur refuse un chemin qui n’est pas dans le statut', async () => {
     const corps = { root_id: idRacine, name: 'proj' };
     const r1 = await app.api('POST', '/api/git/atelier/annuler', { ...corps, paths: ['../../etc/passwd'] });

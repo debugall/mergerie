@@ -178,6 +178,9 @@ try { db.exec('ALTER TABLE local_task_dir ADD COLUMN output_path TEXT'); } catch
    DOSSIER — chacun a sa propre session d'agent, donc ses propres hésitations. */
 try { db.exec('ALTER TABLE local_task ADD COLUMN ask_questions INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE local_task_dir ADD COLUMN questions_json TEXT'); } catch { /* déjà présente */ }
+/* « Planifier d'abord » hors dépôt : la première passe rend un plan par dossier (statut `planned`),
+   l'approbation reprend la session du dossier pour coder — comme `task.plan_first`. */
+try { db.exec('ALTER TABLE local_task ADD COLUMN plan_first INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 /* « Une branche, un commit, un push, une MR, une convergence » hors dépôt — FACULTATIF, et
    seulement quand `branch` est renseignée : sans nom de branche, la session reste ce qu'elle a
    toujours été (l'agent écrit en place, rien n'est commité). Les cinq colonnes de `local_task`

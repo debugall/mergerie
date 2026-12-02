@@ -698,8 +698,8 @@ branches — which matters when the list of repositories is long.
 how many are filtered out. This applies to coding, local repo coding and exploration alike. In the list, a
 long prompt is **folded to three lines** with a **“Show more”** that unrolls it.
 
-**“Plan first”: read, approve, then code.** Ticked in the session modal (repository coding only), the
-first pass touches nothing: the agent reads the repository and returns a **plan** — files, steps,
+**“Plan first”: read, approve, then code.** Ticked in the session modal (repository coding and local repo
+coding), the first pass touches nothing: the agent reads the repository and returns a **plan** — files, steps,
 risks, open questions — as an iteration marked *plan*. The project line says **plan to approve**,
 offers **Read the plan**, an optional remark (“keep the API as is”), and two actions — the same ones
 in the view **Read the plan** opens, where the feedback field replaces “Prepare a follow-up”: you
@@ -710,6 +710,12 @@ as many rounds as needed. **Approve and code**: the same session resumes and car
 remark included, then commits as usual. Relaunching a planned session plans again from scratch. With Claude the pass runs in its *plan* mode whatever the
 secure/yolo switch says — this is what the session asked for, not a restriction; another backend
 follows the instruction, and the next pass starts from a clean clone anyway.
+On a **local repo** session it is the same flow, **folder by folder**: each folder returns its plan (nothing
+is written there, no branch is created), its line carries *plan to approve*, **Read the plan**, the remark,
+**Regenerate the plan with my feedback** and **Approve and code** — which resumes that folder's session, then
+commits, pushes and opens the MR as usual when a branch is asked for. In both flavours the **workflow strip**
+starts with a **Plan** step: yours while it waits (its **Read the plan** button opens the session), done once
+approved, coding coming after.
 
 **“Stop and resume with this instruction.”** While a session runs, the follow-up field no longer
 hides its button: it becomes **Stop and resume with this instruction**. The pass stops, and the
@@ -1057,7 +1063,7 @@ Sessions idle for three days are left out.
 one step per touched repository with its zone, then **“with the tests”** for each verifier run again, and their
 **fix**) → **Validated**, with a **“test MR in draft”** badge, green **“test MR ready”** once the rerun is green,
 when tests live in a test repository. It reads like a
-**pipeline**: a **rail**, **one node per phase** — **Code & push** (“Code, push & MR” for local sessions),
+**pipeline**: a **rail**, **one node per phase** — **Plan** (“Plan first” ticked), **Code & push** (“Code, push & MR” for local sessions),
 **Convergence**, **Validation**, **Tests**, **Validated** —, solid up to where the session is, dashed for
 what comes. The node tells the state: green check done, **spinning arc** running (a glint travels along the rail
 leading to it), amber node **breathing** when it's your turn, red cross failed, a number for what comes, a double
@@ -1091,7 +1097,7 @@ code is pushed → it starts. A question or a plan to approve cannot be skipped:
 **`Answer to continue`** and opens the session; a question asked during a convergence fix, once answered,
 brings `Continue` back, which resumes convergence. Nothing shows while a job runs.
 
-On a **local repo** session, the strip follows each folder: **Coding**, then — with a branch — **Commit**,
+On a **local repo** session, the strip follows each folder: **Plan** when the box is ticked, **Coding**, then — with a branch — **Commit**,
 **Push**, **Merge request** (skipped, with the reason, when the folder's remote is not a known repository)
 and the convergence loop; with several folders, one strip per folder. `Continue` there codes again only
 the failed folders, and resumes a stopped commit, push, MR or convergence through “Converge” when the

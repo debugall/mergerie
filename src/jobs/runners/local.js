@@ -39,10 +39,12 @@ async function runLocalJob(jobId, taskId, opts = {}) {
     /* UN DOSSIER ATTEND UNE RÉPONSE : ce n'est ni une fin ni un échec. On prévient, on pose la
        todo, et surtout on n'arme PAS le suivi automatique — il repartirait sur une question
        restée sans réponse. */
+    /* …ou un PLAN attend son approbation (« Planifier d'abord ») : la même attente, rien ne repartira seul. */
     const attente = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status = 'needs_input'").get(taskId).c;
-    if (attente) {
+    const plans = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status = 'planned'").get(taskId).c;
+    if (attente || plans) {
       fin = 'needs_input';
-      notify.push('needs_input', { local_task_id: taskId });
+      notify.push('needs_input', { local_task_id: taskId, ...(attente ? {} : { plan: 1 }) });
       todoQuestionLocal(taskId);
     } else {
       // La MR et la convergence d'abord : un suivi armé repartirait sur une branche encore en chantier.

@@ -1153,6 +1153,13 @@ renote pas… ta sortie est une réponse ») + `review.ask.report-label` + rappo
   retours sur le plan… rends le PLAN COMPLET réécrit ») ; `promptApprobationPlan(task, remarque)` (« Le plan
   que tu as proposé est approuvé. Réalise-le maintenant… Si un point s'avère impossible, fais au plus proche
   et dis-le » + « Remarque avant de coder : … »). Mode `plan` de Claude en plus de la consigne.
+  **Hors dépôt** (`local_task.plan_first`, `localcoder`) : `promptPlan`, `promptRevisionPlan` partagé,
+  `promptApprobation` ; la passe de plan d'un dossier ne pose ni branche ni instantané, saveur `plan`, dossier
+  → `planned` (session `planned` si aucun ne tourne ni n'attend de réponse) ; routes
+  `/api/local-tasks/:id/approve-plan|revise-plan` (`dirs`, `instruction`), job local `{ approuver }` /
+  `{ reviser }` ; une reprise impossible repart d'une session neuve avec la tâche et le dernier plan (`repli`).
+  **Frise** (`workflow.etatPlan`) : étape `plan` avant `code` sur les deux saveurs, lue dans les passes de
+  l'unité (un plan puis une passe d'une autre sorte = approuvé) ; `continuer` = `{ action: 'repondre', plan: true }`.
 - **Suivi** (`runTaskFollowup`) : « Tu travailles sur une branche existante de ce projet ; le travail
   précédent est déjà committé. Applique la demande de suivi ci-dessous… Demande de suivi : … ».
 - **Projets de contexte** (`execOnTarget`, `ctxBlock`) : « D'AUTRES PROJETS sont fournis EN LECTURE SEULE,

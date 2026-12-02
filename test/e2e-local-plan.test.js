@@ -1,0 +1,168 @@
+'use strict';
+/* « PLANIFIER D'ABORD », HORS DÉPÔT. La case existait pour le codage sur dépôt seulement : une session sur
+ * des dossiers locaux codait d'emblée. On prouve ici, de bout en bout, que la case est proposée et câblée
+ * dans l'envoi PROPRE au hors dépôt (création, puis relecture à l'édition) ; que la première passe rend un
+ * plan par dossier sans rien écrire ; que la carte du dossier le fait lire, réviser avec des retours, puis
+ * approuver avec une remarque — et que l'agent code alors, dans la même session ; et que la frise du
+ * déroulé porte une étape Plan, à toi tant qu'il attend, faite une fois approuvé.
+ */
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  startApp, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
+} = require('./helpers/app');
+
+const { dispo } = navigateurDispo();
+
+describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
+  let app; let nav; let page; let dossier;
+  const erreurs = [];
+  const passes = (taskId, dirId) => app.db
+    .prepare("SELECT kind, prompt FROM agent_pass WHERE scope = 'local' AND task_id = ? AND unit_id = ? ORDER BY n").all(taskId, dirId);
+  const lire = async (id) => (await app.api('GET', '/api/local-tasks')).body.find((x) => x.id === id);
+  const etapes = (lt) => lt.workflow.etapes.map((e) => `${e.cle}:${e.etat}`);
+  const ecrit = () => fs.existsSync(path.join(dossier, 'PROJ_LOCAL_DRYRUN.md'));
+
+  before(async () => {
+    app = await startApp();
+    await app.configure();
+    dossier = fs.mkdtempSync(path.join(app.dataDir, 'lplan-'));
+    await app.api('POST', '/api/local-roots', { path: path.dirname(dossier) });
+    nav = await lancerNavigateur();
+    page = await nav.newPage({ viewport: { width: 1400, height: 950 } });
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    await page.goto(app.base);
+    await page.locator('[data-tab="task"]').click();
+    await page.locator('#tab-task .subnav [data-kind="local"]').click();
+  });
+  after(async () => {
+    if (nav) await nav.close();
+    if (app) await app.stop();
+  });
+
+  let ltId;
+  test('la case est proposée hors dépôt, arrive en base par son propre envoi, et se relit à l’édition', async () => {
+    await page.waitForSelector('#btnNewTask:not([hidden])');
+    await page.locator('#btnNewTask').click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    const casePlan = page.locator('#taskForm [name="plan_first"]');
+    assert.equal(await casePlan.isVisible(), true, 'proposée en hors dépôt');
+    await page.locator('#taskForm [name="prompt"]').fill('Ajoute un cache au panier');
+    await casePlan.check();
+    await page.locator('#taskLocalDirRows .cb-search').first().fill(path.basename(dossier));
+    await page.waitForSelector('.combo-options:not([hidden]) .combo-opt[data-v]');
+    await page.locator('.combo-options:not([hidden]) .combo-opt[data-v]').first().click();
+    await page.locator('#taskSubmitOnly').click();
+    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
+    const cree = app.db.prepare('SELECT id, plan_first FROM local_task ORDER BY id DESC LIMIT 1').get();
+    assert.equal(cree.plan_first, 1, 'cochée à l’écran, retenue en base');
+    ltId = cree.id;
+
+    await page.locator(`#localList [data-local="${ltId}"] [data-ledit="${ltId}"]`).click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    assert.equal(await page.locator('#taskForm [name="plan_first"]').isChecked(), true, 'relue à l’édition');
+    await page.locator('#taskForm [name="plan_first"]').uncheck();
+    await page.locator('#taskSubmit').click();
+    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
+    await attendreServeur(() => app.db.prepare('SELECT plan_first FROM local_task WHERE id = ?').get(ltId).plan_first === 0, 'décochée à l’édition, enregistrée');
+    await app.api('PUT', `/api/local-tasks/${ltId}`, { plan_first: true });
+  });
+
+  test('la première passe rend un plan par dossier, sans rien écrire ; la frise porte « Plan », à toi', async () => {
+    assert.equal((await lire(ltId)).workflow.etapes[0].cle, 'plan', 'l’étape Plan est là avant même de lancer');
+    await app.api('POST', `/api/local-tasks/${ltId}/run`);
+    await waitForJobs(app.api);
+    const lt = await lire(ltId);
+    assert.equal(lt.status, 'planned');
+    assert.equal(lt.dirs[0].status, 'planned');
+    assert.deepEqual(passes(ltId, lt.dirs[0].id).map((p) => p.kind), ['plan']);
+    assert.match(passes(ltId, lt.dirs[0].id)[0].prompt, /NE MODIFIE AUCUN FICHIER/);
+    assert.equal(ecrit(), false, 'une passe de plan n’écrit rien dans le dossier');
+    assert.deepEqual(etapes(lt), ['plan:a_toi', 'code:a_venir']);
+    assert.deepEqual(lt.workflow.continuer, { action: 'repondre', plan: true }, '« Lire le plan » ouvre la session');
+    const todos = (await app.api('GET', '/api/todos')).body;
+    assert.ok((todos.todos || todos).some((x) => x.auto_kind === 'local_question' && x.auto_ref === String(ltId)), 'une todo attend l’approbation');
+  });
+
+  test('sur la carte : la frise montre la phase Plan ; réviser exige des retours, puis approuver fait coder avec la remarque', async () => {
+    await page.reload();
+    await page.locator('[data-tab="task"]').click();
+    await page.locator('#tab-task .subnav [data-kind="local"]').click();
+    const carte = `#localList [data-local="${ltId}"]`;
+    await page.waitForSelector(`${carte} [data-frise-phase^="plan|"]`);
+    await page.waitForSelector(`${carte} [data-lplanform]`);
+
+    await page.locator(`${carte} [data-ldplanrevise]`).click();
+    await page.waitForSelector('.toast');
+    await page.locator(`${carte} [data-lplanform] .plan-remark`).fill('garde le cache en mémoire');
+    await page.locator(`${carte} [data-ldplanrevise]`).click();
+    const dirId = (await lire(ltId)).dirs[0].id;
+    await attendreServeur(() => passes(ltId, dirId).length === 2, 'le plan révisé');
+    await waitForJobs(app.api);
+    assert.deepEqual(passes(ltId, dirId).map((p) => p.kind), ['plan', 'plan'], 'le plan, puis le plan révisé');
+    assert.match(passes(ltId, dirId)[1].prompt, /garde le cache en mémoire/);
+    assert.equal((await lire(ltId)).status, 'planned', 'toujours à approuver');
+    assert.equal(ecrit(), false);
+
+    await page.waitForFunction((sel) => {
+      const f = document.querySelector(`${sel} [data-lplanform] .plan-remark`);
+      return f && !f.value;
+    }, carte);
+    await page.locator(`${carte} [data-lplanform] .plan-remark`).fill('pas de migration');
+    await page.locator(`${carte} [data-ldplanok]`).click();
+    await attendreServeur(async () => (await lire(ltId)).status === 'done', 'la session a codé');
+    await waitForJobs(app.api);
+    const lt = await lire(ltId);
+    assert.equal(lt.status, 'done', `la session a codé (${lt.last_error || ''})`);
+    const toutes = passes(ltId, dirId);
+    assert.equal(toutes[toutes.length - 1].kind, 'run');
+    assert.match(toutes[toutes.length - 1].prompt, /plan que tu as proposé est approuvé[\s\S]*pas de migration/);
+    assert.equal(ecrit(), true, 'approuvé, l’agent a écrit dans le dossier');
+    assert.deepEqual(etapes(lt), ['plan:fait', 'code:fait']);
+    await page.waitForFunction((sel) => !document.querySelector(`${sel} [data-lplanform]`), carte);
+  });
+
+  test('approuver ou réviser un dossier qui n’a pas de plan est refusé', async () => {
+    assert.equal((await app.api('POST', `/api/local-tasks/${ltId}/approve-plan`, {})).status, 409);
+    assert.equal((await app.api('POST', `/api/local-tasks/${ltId}/revise-plan`, {})).status, 400, 'sans retours');
+  });
+
+  /* PLUSIEURS DOSSIERS : un plan PAR DOSSIER, chacun approuvé pour lui ; la session attend tant qu'un dossier
+     attend, et sa frise a une bande par dossier. Sans liste, l'approbation vaut pour tous ceux qui attendent. */
+  test('plusieurs dossiers : un plan par dossier, approuvés un à un ; la frise suit chaque dossier', async () => {
+    const a = fs.mkdtempSync(path.join(app.dataDir, 'lplan-a-'));
+    const b = fs.mkdtempSync(path.join(app.dataDir, 'lplan-b-'));
+    const { body: cree } = await app.api('POST', '/api/local-tasks', { prompt: 'Un format de log commun', dirs: [a, b], plan_first: true });
+    await app.api('POST', `/api/local-tasks/${cree.id}/run`);
+    await waitForJobs(app.api);
+    let lt = await lire(cree.id);
+    const [d1, d2] = lt.dirs;
+    assert.deepEqual(lt.dirs.map((d) => d.status), ['planned', 'planned']);
+    assert.deepEqual([passes(cree.id, d1.id), passes(cree.id, d2.id)].map((p) => p.map((x) => x.kind)), [['plan'], ['plan']]);
+    assert.equal(lt.status, 'planned');
+    const bandes = (w) => w.etapes.map((e) => `${e.dir_id === d1.id ? 'a' : 'b'}:${e.cle}:${e.etat}`);
+    assert.deepEqual(bandes(lt.workflow), ['a:plan:a_toi', 'a:code:a_venir', 'b:plan:a_toi', 'b:code:a_venir']);
+
+    assert.equal((await app.api('POST', `/api/local-tasks/${cree.id}/approve-plan`, { dirs: [d1.id] })).status, 200);
+    await waitForJobs(app.api);
+    lt = await lire(cree.id);
+    assert.deepEqual(lt.dirs.map((d) => d.status), ['done', 'planned'], 'seul le dossier approuvé a codé');
+    assert.equal(lt.status, 'planned', 'la session attend tant qu’un dossier attend');
+    assert.ok(fs.existsSync(path.join(a, 'PROJ_LOCAL_DRYRUN.md')) && !fs.existsSync(path.join(b, 'PROJ_LOCAL_DRYRUN.md')));
+    assert.deepEqual(bandes(lt.workflow), ['a:plan:fait', 'a:code:fait', 'b:plan:a_toi', 'b:code:a_venir']);
+    const todos = (await app.api('GET', '/api/todos')).body;
+    assert.ok((todos.todos || todos).some((x) => x.auto_kind === 'local_question' && x.auto_ref === String(cree.id) && x.status === 'open'),
+      'la todo reste ouverte tant qu’un plan attend');
+
+    assert.equal((await app.api('POST', `/api/local-tasks/${cree.id}/approve-plan`, {})).status, 200);
+    await waitForJobs(app.api);
+    lt = await lire(cree.id);
+    assert.deepEqual(lt.dirs.map((d) => d.status), ['done', 'done']);
+    assert.equal(lt.status, 'done');
+    assert.deepEqual(bandes(lt.workflow), ['a:plan:fait', 'a:code:fait', 'b:plan:fait', 'b:code:fait']);
+  });
+
+  test('aucune erreur de page', () => { assert.deepEqual(erreurs, []); });
+});

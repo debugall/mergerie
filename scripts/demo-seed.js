@@ -1132,6 +1132,26 @@ const lt0 = db.prepare('INSERT INTO local_task (prompt, status, created_at, upda
   .run('Passe ces scripts en ES modules et remplace les require() restants.', 'new', at(0.4), at(0.4));
 db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUES (?,?,?,?)')
   .run(lt0.lastInsertRowid, '/home/moi/dev/scripts', 'new', at(0.4));
+/* Codage hors dépôt « PLANIFIER D'ABORD » : la première passe a rendu le plan du dossier, qui attend son
+   approbation. La ligne du dossier propose « Lire le plan », la remarque, « Régénérer le plan » et
+   « Approuver et coder » ; la frise de la carte s'arrête sur l'étape Plan, à toi. */
+{
+  const lt = db.prepare('INSERT INTO local_task (prompt, label, status, plan_first, created_at, updated_at) VALUES (?,?,?,1,?,?)')
+    .run('Ajoute un mode --dry-run au script de sauvegarde : il liste ce qu’il copierait, sans rien écrire.', 'Sauvegarde à blanc', 'planned', at(0.3), at(0.3));
+  const dir = db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUES (?,?,?,?)')
+    .run(lt.lastInsertRowid, '/home/moi/dev/scripts', 'planned', at(0.3));
+  const sortie = ensureDir(path.join(TASKS_DIR, 'local', String(lt.lastInsertRowid), String(dir.lastInsertRowid)));
+  const f = path.join(sortie, 'output-v1.md');
+  fs.writeFileSync(f, ['# Plan — sauvegarde à blanc', '',
+    '1. `backup.sh` : lire une option `--dry-run` (ou `-n`) au début, dans la boucle des arguments existante.',
+    '2. Remplacer chaque `cp` et `rsync` par une fonction `copier()` qui, à blanc, affiche `would copy <src> → <dst>` au lieu de copier.',
+    '3. `README.md` : documenter l’option, avec un exemple.', '',
+    '**Risque** : `rsync --delete` supprime aussi ; à blanc, je passe `--dry-run` à rsync plutôt que de le sauter, pour lister les suppressions.', '',
+    '**Question** : faut-il un code de sortie différent quand il y aurait quelque chose à copier ?'].join('\n'), 'utf8');
+  db.prepare('UPDATE local_task_dir SET output_path = ? WHERE id = ?').run(f, dir.lastInsertRowid);
+  db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('local',?,?,1,'plan',?,?,?)`)
+    .run(lt.lastInsertRowid, dir.lastInsertRowid, 'Rédige un plan d’implémentation pour : mode --dry-run du script de sauvegarde.', f, at(0.3));
+}
 /* Codage hors dépôt AVEC UNE BRANCHE : le dossier est un dépôt git (`boutique-api`), la session y a créé
    sa branche, commité, poussé, et la merge request s'est ouverte parce que son remote est un dépôt connu.
    C'est la carte qui montre la branche, l'état du commit et le lien de la MR sur chaque dossier. */

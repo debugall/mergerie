@@ -88,12 +88,27 @@ function localDirLine(d, t, frise = '') {
     /* Hors dépôt, CHAQUE DOSSIER a sa session d'agent : ses questions sont les siennes, et
        la réponse ne repart que dans celui-là. Un formulaire par dossier, donc. */
     + `${d.status === 'needs_input' && d.questions && d.questions.length && t
-      ? questionsForm(t, d, `/local-tasks/${t.id}/dirs/${d.id}/answer`) : ''}`;
+      ? questionsForm(t, d, `/local-tasks/${t.id}/dirs/${d.id}/answer`) : ''}`
+    + `${d.status === 'planned' && t ? localPlanForm(t, d) : ''}`;
+}
+
+/* LE PLAN À APPROUVER d'un dossier (« Planifier d'abord ») — le pendant de `planForm` sur dépôt : lire le
+   plan, écrire des retours, puis « Régénérer le plan » (les retours repartent dans la session du dossier)
+   ou « Approuver et coder » (avec la remarque, s'il y en a une). */
+function localPlanForm(t, d) {
+  return `<div class="mr-create followup plan-approve" data-lplanform="${d.id}">
+    <button type="button" class="btn btn-sm" data-ldout="${d.id}" data-ltask="${t.id}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('task.btn.read-plan'))}</button>
+    <textarea class="plan-remark" placeholder="${esc(tr('task.plan.remark-ph'))}"></textarea>
+    <div class="plan-actions">
+      <button type="button" class="btn" data-ldplanrevise="${d.id}" data-ltask="${t.id}" title="${esc(tr('task.title.revise-plan'))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${esc(tr('task.btn.revise-plan'))}</button>
+      <button type="button" class="btn btn-primary" data-ldplanok="${d.id}" data-ltask="${t.id}" title="${esc(tr('task.title.approve-plan'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('task.btn.approve-plan'))}</button>
+    </div>
+  </div>`;
 }
 
 function localCard(t) {
   const st = TASK_STATUS[t.status] || { label: t.status, cls: '' };
-  const canRun = ['new', 'error', 'done'].includes(t.status);
+  const canRun = ['new', 'error', 'done', 'planned'].includes(t.status);
   // Une correction n'a de sens que sur un dossier DÉJÀ traité : sinon il n'y a rien à corriger.
   /* … ou sur une session QUI TOURNE : là on ne corrige pas, on prépare. La remarque se voit
      pendant le travail, pas vingt minutes après. */
@@ -193,6 +208,17 @@ function renderLocalTasks() {
     if (!await confirmerRelance(d && d.status !== 'new')) return;
     busy(b, () => api(`/local-tasks/${b.dataset.ltask}/run`, { method: 'POST', body: { dirs: [Number(b.dataset.ldrun)] } }))
       .then(() => { toast(tr('local.started')); loadTasks(); refreshStatus(); })
+      .catch((e) => toast(explainError(e.message), true));
+  }));
+  // Le plan d'un dossier : approuvé (la remarque part avec), ou renvoyé avec des retours — requis.
+  $$('#localList [data-ldplanok], #localList [data-ldplanrevise]').forEach((b) => b.addEventListener('click', () => {
+    const reviser = !!b.dataset.ldplanrevise;
+    const form = b.closest('[data-lplanform]');
+    const instruction = form ? form.querySelector('.plan-remark').value.trim() : '';
+    if (reviser && !instruction) { toast(tr('err.plan-retours-requis'), true); if (form) form.querySelector('.plan-remark').focus(); return; }
+    const dir = Number(b.dataset.ldplanok || b.dataset.ldplanrevise);
+    busy(b, () => api(`/local-tasks/${b.dataset.ltask}/${reviser ? 'revise-plan' : 'approve-plan'}`, { method: 'POST', body: { dirs: [dir], instruction } }))
+      .then(() => { toast(tr(reviser ? 'toast.plan-revise' : 'toast.plan-approuve')); loadTasks(); refreshStatus(); })
       .catch((e) => toast(explainError(e.message), true));
   }));
   $$('#localList [data-lconverge]').forEach((b) => b.addEventListener('click',

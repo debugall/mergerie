@@ -40,7 +40,7 @@ function texteEcrits(e) {
    la phase a produit (la MR, la courbe des notes vers la note visée, la grille des vérificateurs) et, pour la
    phase active, son étape et depuis quand, avec « Continuer ». Le détail des étapes se déplie au clic, une
    phase à la fois, et le reste malgré le rafraîchissement. */
-const PHASE_DE = { code: 'code', commit: 'code', push: 'code', mr: 'code', review: 'convergence', fix: 'convergence',
+const PHASE_DE = { plan: 'plan', code: 'code', commit: 'code', push: 'code', mr: 'code', review: 'convergence', fix: 'convergence',
   'converge-fin': 'convergence', verif: 'validation', diag: 'validation', 'scen-ecrire': 'scenario',
   'scen-rejouer': 'scenario', 'scen-corriger': 'scenario', validee: 'fin' };
 const GRAVITE = ['echec', 'a_toi', 'en_cours', 'en_file'];
@@ -257,7 +257,7 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
   const k = wf.continuer;
   const continuer = k ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="${esc(s.kind || 'code')}" data-action="${esc(k.action)}"
       data-targets="${esc((k.targets || []).join(','))}" title="${esc(tr(`cockpit.wf.continue.${k.action}`))}">
-      <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : 'play'}"/></svg>${esc(tr(k.action === 'repondre' ? 'cockpit.wf.answer' : 'cockpit.wf.continue'))}</button>` : '';
+      <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : 'play'}"/></svg>${esc(tr(k.plan ? 'cockpit.wf.read-plan' : k.action === 'repondre' ? 'cockpit.wf.answer' : 'cockpit.wf.continue'))}</button>` : '';
   let continuerPose = false;
   /* Une bande : le rail des phases, puis le détail de la phase ouverte. `ref` distingue les bandes d'une même
      frise ; la première qui porte l'étape arrêtée reçoit « Continuer », sous cette phase. */
@@ -346,7 +346,15 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const id = Number(b.dataset.friseContinuer);
   const kind = b.dataset.kind === 'local' ? 'local' : 'code';
-  if (b.dataset.action === 'repondre') { ouvrirSession(id, kind); return; }
+  if (b.dataset.action === 'repondre') {
+    await ouvrirSession(id, kind);
+    /* Plusieurs projets ou dossiers : ce qui attend (un plan, des questions) vit sur LEURS lignes, repliées par
+       défaut — arriver sur la carte sans les déplier laissait le formulaire caché derrière « Voir les N… ». */
+    const carte = kind === 'local' ? `#localList [data-local="${id}"]` : `#taskList .task-row[data-task="${id}"]`;
+    const pli = $(`${carte} .targets-toggle[aria-expanded="false"]`);
+    if (pli) pli.click();
+    return;
+  }
   const route = (FRISE_ROUTES[kind] || {})[b.dataset.action];
   if (!route) return;
   const [url, body] = route(id, b);

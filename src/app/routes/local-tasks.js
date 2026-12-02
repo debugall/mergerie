@@ -85,7 +85,7 @@ app.get('/api/local-tasks', wrap((req, res) => {
   res.json(list);
 }));
 app.post('/api/local-tasks', wrap((req, res) => {
-  const { prompt, dirs, images, session_id, label, ask_questions } = req.body || {};
+  const { prompt, dirs, images, session_id, label, ask_questions, plan_first } = req.body || {};
   if (!(prompt || '').trim()) throw new Error(t('err.prompt-requis'));
   const cliChoisi = lireCliSession(req.body);   // le binaire choisi pour cette session ; vide = le défaut
   const sessionId = normalizeSessionId(session_id, cliChoisi.cliId);
@@ -93,10 +93,10 @@ app.post('/api/local-tasks', wrap((req, res) => {
   if (!list.length) throw new Error(t('err.local-dirs-required'));
   const now = new Date().toISOString();
   const g = lireGit(req.body);
-  const id = db.prepare(`INSERT INTO local_task (prompt, label, ask_questions, shared, cli_id, cli_name, status,
+  const id = db.prepare(`INSERT INTO local_task (prompt, label, ask_questions, plan_first, shared, cli_id, cli_name, status,
       branch, commit_message, auto_push, create_mr, converge_after, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?)`)
-    .run(prompt.trim(), lireLibelle(label), ask_questions ? 1 : 0,
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?)`)
+    .run(prompt.trim(), lireLibelle(label), ask_questions ? 1 : 0, plan_first ? 1 : 0,
       req.body && req.body.shared ? 1 : 0, cliChoisi.cliId || null, cliChoisi.cliName || null,
       g.branch, g.commit_message, g.auto_push, g.create_mr, g.converge_after, now, now).lastInsertRowid;
   // Même principe que pour les sessions sur dépôt : la session fournie est rangée comme
@@ -135,7 +135,7 @@ app.get('/api/local-tasks/:id', wrap((req, res) => {
 app.put('/api/local-tasks/:id', wrap((req, res) => {
   const lt = localTaskById(Number(req.params.id));
   if (!lt) throw new Error(t('err.session-introuvable'));
-  const { prompt, dirs, images, session_id, label, ask_questions } = req.body || {};
+  const { prompt, dirs, images, session_id, label, ask_questions, plan_first } = req.body || {};
   // Le binaire : absent du corps, on garde ; vide, le défaut ; un id, on le photographie — comme sur dépôt.
   const cliEdit = (req.body && req.body.cli_id) !== undefined ? lireCliSession(req.body) : { cliId: lt.cli_id, cliName: lt.cli_name };
   const sessionId = normalizeSessionId(session_id, cliEdit.cliId);
@@ -156,12 +156,13 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
   }
   if (prompt != null && !String(prompt).trim()) throw new Error(t('err.prompt-requis'));
   const g = lireGit(req.body, lt);
-  db.prepare(`UPDATE local_task SET prompt = ?, label = ?, ask_questions = ?, cli_id = ?, cli_name = ?,
+  db.prepare(`UPDATE local_task SET prompt = ?, label = ?, ask_questions = ?, plan_first = ?, cli_id = ?, cli_name = ?,
       branch = ?, commit_message = ?, auto_push = ?, create_mr = ?, converge_after = ?, updated_at = ? WHERE id = ?`)
     .run(prompt != null ? String(prompt).trim() : lt.prompt,
       label === undefined ? lt.label : lireLibelle(label),
       // Absent du body → on garde la valeur actuelle, comme pour les sessions sur dépôt.
       ask_questions == null ? lt.ask_questions : (ask_questions ? 1 : 0),
+      plan_first == null ? lt.plan_first : (plan_first ? 1 : 0),
       cliEdit.cliId || null, cliEdit.cliName || null,
       g.branch, g.commit_message, g.auto_push, g.create_mr, g.converge_after,
       new Date().toISOString(), lt.id);
@@ -176,6 +177,30 @@ app.post('/api/local-tasks/:id/run', wrap((req, res) => {
   // Lancer à la main annule le lancement programmé : la session ne doit pas partir deux fois.
   jobs.programmation.programmer('local_task', lt.uid, 'run', null);
   res.json(jobs.startLocalJob(lt.id, dirIds ? { dirIds } : {}));
+}));
+/* LE PLAN D'UN DOSSIER, comme sur dépôt (`tasks-actions.js`) : « Approuver et coder » reprend la session
+   de chaque dossier planifié pour réaliser son plan, avec la remarque s'il y en a une ; « Régénérer le
+   plan » renvoie les retours (requis) et le dossier rend un plan réécrit, toujours à approuver. */
+function dossiersPlanifies(lt, body) {
+  const voulus = normalizeDirIds(lt.id, body && body.dirs);
+  const ids = (lt.dirs || []).filter((d) => d.status === 'planned' && (!voulus || voulus.includes(d.id))).map((d) => d.id);
+  if (!ids.length) { const e = new Error(t('err.plan-rien-a-approuver')); e.code = 'BUSY'; throw e; }
+  return ids;
+}
+app.post('/api/local-tasks/:id/approve-plan', wrap((req, res) => {
+  const lt = localTaskById(Number(req.params.id));
+  if (!lt) throw new Error(t('err.session-introuvable'));
+  const dirIds = dossiersPlanifies(lt, req.body);
+  const attendent = (lt.dirs || []).filter((d) => (d.status === 'planned' || d.status === 'needs_input') && !dirIds.includes(d.id)).length;
+  if (!attendent) notes.fermerTodoAuto('local_question', lt.id);
+  res.json(jobs.startLocalJob(lt.id, { dirIds, approuver: { remarque: String((req.body && req.body.instruction) || '').trim() } }));
+}));
+app.post('/api/local-tasks/:id/revise-plan', wrap((req, res) => {
+  const lt = localTaskById(Number(req.params.id));
+  if (!lt) throw new Error(t('err.session-introuvable'));
+  const retours = String((req.body && req.body.instruction) || '').trim();
+  if (!retours) throw new Error(t('err.plan-retours-requis'));
+  res.json(jobs.startLocalJob(lt.id, { dirIds: dossiersPlanifies(lt, req.body), reviser: retours }));
 }));
 /* « Converger » une session hors dépôt, depuis sa carte : ce qui reste est codé, tout est poussé sur
    la branche de la session, puis MR et boucle de convergence par dossier — comme sur dépôt. Sans
@@ -218,7 +243,7 @@ app.post('/api/local-tasks/:id/dirs/:did/answer', wrap((req, res) => {
   if (req.body && req.body.elsewhere) {
     db.prepare("UPDATE local_task_dir SET questions_json = NULL, status = 'done', last_error = NULL, updated_at = ? WHERE id = ?")
       .run(new Date().toISOString(), d.id);
-    const attendent = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status = 'needs_input'")
+    const attendent = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status IN ('needs_input', 'planned')")
       .get(lt.id).c;
     if (!attendent) notes.fermerTodoAuto('local_question', lt.id);
     localcoder.syncStatus(lt.id);   // le statut de la session suit celui de ses dossiers
@@ -240,7 +265,7 @@ app.post('/api/local-tasks/:id/dirs/:did/answer', wrap((req, res) => {
     .run(JSON.stringify(qs), new Date().toISOString(), d.id);
   /* La todo ne se referme que si plus AUCUN dossier n'attend : sur une session à cinq
      dossiers, répondre au premier ne solde pas le travail. */
-  const encore = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status = 'needs_input'")
+  const encore = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status IN ('needs_input', 'planned')")
     .get(lt.id).c;
   if (!encore) notes.fermerTodoAuto('local_question', lt.id);
   res.json(jobs.startLocalJob(lt.id, { answersDirId: d.id }));

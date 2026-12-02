@@ -731,7 +731,7 @@ rappelle combien sont filtrées. Vaut pour le codage, le codage sur dépôt loca
 liste, un prompt long est **replié sur trois lignes** avec un **« Voir plus »** qui le déroule entier.
 
 **« Planifier d'abord » : lire, approuver, puis coder.** Cochée dans la modale de session (codage sur
-dépôt seulement), la première passe ne touche à rien : l'agent lit le dépôt et rend un **plan** —
+dépôt et codage hors dépôt), la première passe ne touche à rien : l'agent lit le dépôt et rend un **plan** —
 fichiers, étapes, risques, questions ouvertes — comme une itération marquée *plan*. La ligne du
 projet dit **plan à approuver**, propose **Lire le plan**, une remarque facultative (« garde l'API
 telle quelle ») et deux gestes — les mêmes dans la vue qu'ouvre **Lire le plan**, où le champ de
@@ -743,6 +743,12 @@ d'habitude. Relancer une session planifiée replanifie de zéro. Avec
 Claude, la passe tourne dans son mode *plan* quoi que dise l'interrupteur sécurisé/yolo — c'est ce
 que la session demande, pas une restriction ; un autre backend suit la consigne, et la passe
 suivante repart de toute façon d'un clone propre.
+**Hors dépôt**, c'est le même déroulé, **dossier par dossier** : chaque dossier rend son plan (rien n'y est
+écrit, aucune branche n'est posée), sa ligne porte *plan à approuver*, **Lire le plan**, la remarque,
+**Régénérer le plan avec mes retours** et **Approuver et coder** — qui reprend la session de ce dossier, puis
+commit, push et MR comme d'habitude quand une branche est demandée. Dans les deux saveurs, la **frise du
+déroulé** commence par une étape **Plan** : à toi tant qu'il attend (son bouton **Lire le plan** ouvre la
+session), faite une fois approuvé, le codage venant après.
 
 **« Stopper et reprendre avec cette consigne ».** Pendant qu'une session tourne, le champ de suivi
 ne cache plus son bouton : il devient **Stopper et reprendre avec cette consigne**. La passe
@@ -1104,7 +1110,7 @@ vérificateur de la chaîne (**base**, puis **branche**, et son **diagnostic** s
 les tests (**Écriture des tests**, une étape par dépôt touché avec sa zone, puis **« avec les tests »** pour
 chaque vérificateur rejoué, et leur **correction**) → **Validée**, avec un badge **« MR de tests en brouillon »**,
 vert **« MR de tests prête »** une fois le rejeu vert, quand des tests vivent dans un dépôt de tests. Elle se lit comme un **pipeline** : un **rail**, un **nœud par
-phase** — **Code & push** (« Code, push & MR » hors dépôt), **Convergence**, **Validation**, **Tests**, **Validée** —, plein jusqu'où l'on en est, en pointillé pour ce qui vient. Le nœud dit l'état :
+phase** — **Plan** (« Planifier d'abord » cochée), **Code & push** (« Code, push & MR » hors dépôt), **Convergence**, **Validation**, **Tests**, **Validée** —, plein jusqu'où l'on en est, en pointillé pour ce qui vient. Le nœud dit l'état :
 coche verte faite, **arc qui tourne** en cours (un reflet avance sur le rail qui y mène), nœud orange **qui
 respire** quand c'est à toi, croix rouge en échec, numéro pour ce qui vient, double anneau pour l'arrivée. Sous
 chaque nœud, ce que la phase a produit : le lien de la **MR** sur Code ; sur Convergence, la **dernière note en
@@ -1141,7 +1147,7 @@ approuver ne se saute pas : le bouton devient **`Répondre pour continuer`** et 
 question posée pendant une correction de convergence, une fois répondue, redonne `Continuer`, qui reprend
 la convergence. Rien ne s'affiche tant qu'un job tourne.
 
-Sur une session **hors dépôt**, la frise suit chaque dossier : **Codage**, puis — avec une branche —
+Sur une session **hors dépôt**, la frise suit chaque dossier : **Plan** si la case est cochée, **Codage**, puis — avec une branche —
 **Commit**, **Push**, **Merge request** (sautée, avec la raison, quand le remote du dossier n'est pas un
 dépôt connu) et la boucle de convergence ; plusieurs dossiers, une frise par dossier. `Continuer` y
 recode les seuls dossiers en échec, et reprend par « Converger » un commit, un push, une MR ou une
