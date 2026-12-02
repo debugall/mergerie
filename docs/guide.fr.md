@@ -734,6 +734,11 @@ approbation, codage, suivi, réponses aux questions, convergence. Hors dépôt e
 d'écrire hors du dossier reste, **sauf dans les autres dossiers de la session** ; en mode sécurisé, elle
 n'existe pas. Une session sur un seul projet ou dossier n'a pas ce bloc.
 
+**Modifier une session déjà lancée.** Changer le prompt garde tout : statut, commit, MR et session d'agent de
+chaque projet ; un job en cours finit avec l'ancien prompt, le nouveau vaut pour les passes suivantes. Ajouter ou
+retirer un projet (ou un dossier) ne touche **que** celui-là : les autres gardent leur état, l'ajouté est *à
+exécuter*. Tant qu'un job tourne sur la session, la liste des projets ne se change pas (le prompt, si).
+
 **Ranger les sessions terminées.** Une session finie se **masque** sans être supprimée ; une case
 **« afficher les sessions masquées »** (dont l'état est mémorisé) les fait revenir, et un compteur
 rappelle combien sont filtrées. Vaut pour le codage, le codage sur dépôt local et l'exploration. Dans la
@@ -749,7 +754,9 @@ retours remplace « Préparer un suivi » : on relit un plan pour le corriger ou
 *plan à approuver*, avec une nouvelle itération *plan* — autant de tours qu'il faut. **Approuver et
 coder** : la même session reprend et réalise le plan, remarque comprise, puis commite comme
 d'habitude. Hors dépôt, un dossier approuvé, codé et poussé ouvre sa merge request (et converge) **sans
-attendre les autres** dossiers encore *plan à approuver*. Relancer une session planifiée replanifie de zéro. Avec
+attendre les autres** dossiers encore *plan à approuver*. Relancer une session planifiée replanifie de zéro — sauf un dépôt ou dossier dont le plan approuvé a
+échoué au codage (la frise le montre *Plan ✓*, *Code* en échec) : **Lancer** ou **Continuer** le recode avec ce plan,
+sans le faire réapprouver. Avec
 Claude, la passe tourne dans son mode *plan* quoi que dise l'interrupteur sécurisé/yolo — c'est ce
 que la session demande, pas une restriction ; un autre backend suit la consigne, et la passe
 suivante repart de toute façon d'un clone propre.
@@ -1112,6 +1119,10 @@ la raison — base cassée, branche cassée et le diagnostic, scénario en éche
 **En cours** (ce qui tourne ou attend son tour, avec la dernière ligne du job), **Terminé (24 h)** (chaîne
 validée ou toute verte, ou session poussée sans chaîne). Relu toutes les trois secondes tant qu'il est
 affiché ; chaque ligne ouvre sa session d'un clic. Les sessions sans mouvement depuis trois jours n'y sont pas.
+Les sessions **sur dépôt local** y sont aussi, marquées *dépôt local*, avec leur frise dossier par dossier : un
+plan ou une question qui attend, un dossier en erreur — nommé avec son erreur, même quand un autre dossier
+attend son plan —, enregistrée sans être lancée, en cours, terminée ; la ligne ouvre sa carte dans **Codage
+sur dépôt local**, et la pastille les compte.
 
 **La frise du déroulé.** Chaque ligne — et, dans **Codage** et **Codage sur dépôt local**, chaque carte de
 session, relue toutes les 3 s tant qu'une étape tourne ou attend, sans recharger la page — montre **toutes les étapes** de la session, dans l'ordre, et ce qui va se passer : **Codage** → **Push** → la boucle de convergence (**Review** avec sa note, puis

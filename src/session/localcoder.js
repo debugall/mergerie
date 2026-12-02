@@ -176,7 +176,9 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
     ? questions.buildAnswerInstruction(lireQuestions(dirs[0]))
     : null;
   // Le prompt d'UN dossier : la même demande partout, le périmètre propre à chacun.
-  const promptDe = (perim) => (planifier ? (reviser ? avecPerimetre(promptRevisionPlan(reviser), perim) : promptPlan(`${task.prompt}${imgBlock}`, perim))
+  /* `m` : le mode de la passe d'UN dossier — celui du job, sauf pour un dossier dont le plan approuvé a
+     échoué au codage, recodé avec ce plan (`apresPlan`, plus bas). */
+  const promptDe = (perim, { planifier, approuver }) => (planifier ? (reviser ? avecPerimetre(promptRevisionPlan(reviser), perim) : promptPlan(`${task.prompt}${imgBlock}`, perim))
     : approuver ? promptApprobation(String(approuver.remarque || '').trim(), perim)
     : cadrer(repondu || (followup
     ? 'Tu as déjà travaillé dans ce dossier lors d’une passe précédente. Applique la demande '
@@ -187,7 +189,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
        vaut une question qu'un fichier réécrit selon une hypothèse qu'on n'a pas validée. */
     + (task.ask_questions && !planifier ? questions.questionsInstruction(nonceQuestions) : ''));
   // Sans la session du dossier : la tâche, le dernier plan, puis l'ordre — sinon l'agent ne saurait de quoi on parle.
-  const repli = (d, promptText) => ((planifier && reviser) || approuver
+  const repli = (d, promptText, { planifier, approuver }) => ((planifier && reviser) || approuver
     ? [promptPlan(`${task.prompt}${imgBlock}`), dernierPlan(d) ? `Ton plan précédent :\n\n${dernierPlan(d)}` : '', promptText].filter(Boolean).join('\n\n')
     : promptText);
 
@@ -206,6 +208,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
   /* LA PASSE DE PLAN D'UN DOSSIER : ni branche posée, ni mesure du dossier, ni commit — l'agent lit et
      rend son plan, le dossier passe « plan à approuver ». */
   async function passePlan(d, promptText) {
+    const m = { planifier: true, approuver: null };
     onLog(t('log.local.plan', { mode: copilot.isDryRun() ? 'dry-run' : 'IA' }));
     let texte;
     if (copilot.isDryRun()) {
@@ -216,17 +219,17 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
       const doResume = !!(reviser && d.session_key);
       let r;
       try {
-        r = await agentsession.runInSession({ key, handle: doResume ? d.session_key : null, prompt: doResume ? promptText : repli(d, promptText), cwd: d.path, resume: doResume, onLog, saveur: 'plan' });
+        r = await agentsession.runInSession({ key, handle: doResume ? d.session_key : null, prompt: doResume ? promptText : repli(d, promptText, m), cwd: d.path, resume: doResume, onLog, saveur: 'plan' });
       } catch (e) {
         if (!doResume) throw e;
         onLog(`⚠ reprise impossible (${String(e.message).split('\n')[0]}) → session neuve`);
-        r = await agentsession.runInSession({ key, prompt: repli(d, promptText), cwd: d.path, resume: false, onLog, saveur: 'plan' });
+        r = await agentsession.runInSession({ key, prompt: repli(d, promptText, m), cwd: d.path, resume: false, onLog, saveur: 'plan' });
       }
       copilot.recordUsage('task', promptText, r.text || '', null, { kind: 'local', id: taskId });
       setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path });
       texte = r.text || '';
     } else {
-      texte = await copilot.runPrompt(repli(d, promptText), d.path, { kind: 'task' }, onLog);
+      texte = await copilot.runPrompt(repli(d, promptText, m), d.path, { kind: 'task' }, onLog);
     }
     saveAgentOutput(taskId, d.id, texte, { kind: 'plan', prompt: promptText });
     setDir(d.id, { status: 'planned', last_error: null, questions_json: null });
@@ -237,7 +240,14 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
   for (const d of dirs) {
     if (proc.isCancelled()) break;
     onLog(`──────── ${d.path || d.dir_label || '?'} ────────`);
-    const promptText = promptDe(perimetreDossier(tous, d));
+    /* UN PLAN APPROUVÉ QUI A ÉCHOUÉ AU CODAGE (un `git checkout` refusé, un agent indisponible) : relancer ce
+       dossier le recode avec son plan, comme « Approuver et coder », au lieu de tout replanifier — la frise le
+       montre déjà « Plan ✓ ». Les autres dossiers suivent le mode du job. */
+    const apresPlan = planifier && !reviser && d.status === 'error' && agentpass.list('local', taskId, d.id).some((p) => p.kind === 'plan');
+    const m = apresPlan ? { planifier: false, approuver: { remarque: '' } } : { planifier, approuver };
+    const kindIci = apresPlan ? 'run' : passKind;
+    if (apresPlan) onLog(t('log.local.recode-approved'));
+    const promptText = promptDe(perimetreDossier(tous, d), m);
     setDir(d.id, { status: 'running', last_error: null });
     try {
       /* LE DOSSIER D'UN AUTRE POSTE. Une session hors dépôt peut venir d'un collègue : sa ligne
@@ -250,7 +260,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
       let st;
       try { st = fs.statSync(d.path); } catch { throw new Error('Dossier introuvable'); }
       if (!st.isDirectory()) throw new Error('Le chemin n’est pas un dossier');
-      if (planifier) {
+      if (m.planifier) {
         await passePlan(d, promptText);
         continue;
       }
@@ -285,14 +295,14 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
         // Dry-run, première passe : l'agent simule ses questions plutôt que de coder.
         onLog('$ (DRY-RUN — l’agent pose des questions)');
         const dryText = questions.dryrunQuestions(nonceQuestions);
-        passeN = saveAgentOutput(taskId, d.id, dryText, { kind: passKind, prompt: promptText });
+        passeN = saveAgentOutput(taskId, d.id, dryText, { kind: kindIci, prompt: promptText });
         attendQuestions(task, taskId, d, dryText, onLog);
         await mesurer();
         continue;
       } else if (copilot.isDryRun()) {
         // dry-run : trace visible, aucune vraie modification de code.
         fs.appendFileSync(path.join(d.path, 'PROJ_LOCAL_DRYRUN.md'), `\n## ${task.prompt.slice(0, 120)}\n`, 'utf8');
-        passeN = saveAgentOutput(taskId, d.id, `(dry-run) ${followup ? 'Suivi appliqué' : 'Tâche réalisée'} dans \`${d.path}\`.`, { kind: passKind, prompt: promptText });
+        passeN = saveAgentOutput(taskId, d.id, `(dry-run) ${followup ? 'Suivi appliqué' : 'Tâche réalisée'} dans \`${d.path}\`.`, { kind: kindIci, prompt: promptText });
       } else if (agentsession.backendName() !== 'unknown') {
         // Session reprenable par dossier (clé local-<task>-dir-<id>) → commande de reprise copiable.
         const key = `local-${taskId}-dir-${d.id}`;
@@ -301,22 +311,22 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
         const doResume = !!d.session_key;
         let r; let created = !doResume;
         try {
-          r = await agentsession.runInSession({ key, handle: doResume ? d.session_key : null, prompt: doResume ? promptText : repli(d, promptText), cwd: d.path, resume: doResume, onLog, saveur: 'local' });
+          r = await agentsession.runInSession({ key, handle: doResume ? d.session_key : null, prompt: doResume ? promptText : repli(d, promptText, m), cwd: d.path, resume: doResume, onLog, saveur: 'local' });
         } catch (e) {
           if (!doResume) throw e;
           onLog(`⚠ reprise impossible (${String(e.message).split('\n')[0]}) → session neuve`);
-          r = await agentsession.runInSession({ key, prompt: repli(d, promptText), cwd: d.path, resume: false, onLog, saveur: 'local' });
+          r = await agentsession.runInSession({ key, prompt: repli(d, promptText, m), cwd: d.path, resume: false, onLog, saveur: 'local' });
           created = true;
         }
         copilot.recordUsage('task', promptText, r.text || '', null, { kind: 'local', id: taskId });
-        passeN = saveAgentOutput(taskId, d.id, r.text, { kind: passKind, prompt: promptText });
+        passeN = saveAgentOutput(taskId, d.id, r.text, { kind: kindIci, prompt: promptText });
         // À chaque passe : une reprise peut rendre un identifiant nouveau (cf. agentsession).
         setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path });
         if (attendQuestions(task, taskId, d, r.text, onLog)) { await mesurer(); continue; }
       } else {
         // Backend non reprenable → appel one-shot (pas de commande de reprise possible).
-        const out = await copilot.runPrompt(repli(d, promptText), d.path, { kind: 'task' }, onLog); // renvoie le texte
-        passeN = saveAgentOutput(taskId, d.id, out, { kind: passKind, prompt: promptText });
+        const out = await copilot.runPrompt(repli(d, promptText, m), d.path, { kind: 'task' }, onLog); // renvoie le texte
+        passeN = saveAgentOutput(taskId, d.id, out, { kind: kindIci, prompt: promptText });
         if (attendQuestions(task, taskId, d, out, onLog)) { await mesurer(); continue; }
       }
       await mesurer();

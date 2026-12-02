@@ -702,6 +702,11 @@ follow-up, answers to questions, convergence. Out of repo in **yolo** mode, the 
 folder stays, **except in the session's other folders**; in secure mode it does not exist. A session on a
 single project or folder has no such block.
 
+**Editing a session already started.** Changing the prompt keeps everything: each project's status, commit,
+merge request and agent session; a running job finishes with the old prompt, the new one applies to the next
+passes. Adding or removing a project (or folder) touches **only** that one: the others keep their state, the
+added one is *to run*. While a job runs on the session, the list of projects cannot change (the prompt can).
+
 **Tidying finished sessions.** A finished session can be **hidden** without being deleted; a
 **“Show hidden sessions”** checkbox (whose state is remembered) brings them back, and a counter reminds you
 how many are filtered out. This applies to coding, local repo coding and exploration alike. In the list, a
@@ -717,7 +722,9 @@ the plan with my feedback** sends your feedback to the **same session**, which r
 plan with it, still without coding: the line stays *plan to approve*, with a new *plan* iteration —
 as many rounds as needed. **Approve and code**: the same session resumes and carries the plan out,
 remark included, then commits as usual. Out of repo, a folder approved, coded and pushed opens its merge
-request (and converges) **without waiting for** the other folders still *plan to approve*. Relaunching a planned session plans again from scratch. With Claude the pass runs in its *plan* mode whatever the
+request (and converges) **without waiting for** the other folders still *plan to approve*. Relaunching a planned session plans again from scratch — except a repository or folder whose approved plan
+failed while coding (its strip shows *Plan ✓*, *Code* failed): **Run** or **Continue** codes it again with that plan,
+without approving it again. With Claude the pass runs in its *plan* mode whatever the
 secure/yolo switch says — this is what the session asked for, not a restriction; another backend
 follows the instruction, and the next pass starts from a clean clone anyway.
 On a **local repo** session it is the same flow, **folder by folder**: each folder returns its plan (nothing
@@ -1064,7 +1071,10 @@ session asking a question or waiting for its plan's approval, a stopped chain wi
 base, broken branch and its diagnosis, failing scenario —, a session in error), **Running** (what runs or
 waits for its turn, with the job's last line), **Done (24 h)** (chain validated or all green, or a session
 pushed without a chain). Re-read every three seconds while shown; each row opens its session in one click.
-Sessions idle for three days are left out.
+Sessions idle for three days are left out. **Local repo** sessions are there too, tagged *local repo*, with
+their strip folder by folder: a plan or a question waiting, a folder in error — named with its error, even
+while another folder waits for its plan —, saved and not yet started, running, finished; the row opens the
+card in **Local repo coding**, and the badge counts them.
 
 **The workflow strip.** Each row — and, in **Coding** and **Local repo coding**, each session card, re-read every 3 s while a step is running or queued, without reloading the page — shows
 **every step** of the session, in order, and what is going to happen: **Coding** → **Push** → the convergence loop (**Review** with its score, then **Fix n** and

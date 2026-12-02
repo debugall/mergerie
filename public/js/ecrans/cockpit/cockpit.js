@@ -15,6 +15,12 @@ function cockpitRaison(r) {
 }
 function cockpitActions(l, { pret = false } = {}) {
   const enCours = !!l.job || l.status === 'running';
+  /* Hors dépôt : lancer et éditer comme sa carte ; la suppression reste sur la carte (elle distingue
+     « supprimer » de « ranger » selon l'auteur, ce que le cockpit ne sait pas). */
+  if (l.kind === 'local') {
+    return `<span class="cockpit-actions">${pret ? `<button type="button" class="btn btn-sm btn-primary" data-cockpit-lrun="${l.local_id}"><svg class="ico"><use href="#i-play"/></svg>${esc(tr('cockpit.journee.go'))}</button>
+    <button type="button" class="btn btn-sm" data-cockpit-ledit="${l.local_id}"><svg class="ico"><use href="#i-edit"/></svg>${esc(tr('cockpit.journee.edit'))}</button>` : ''}</span>`;
+  }
   return `<span class="cockpit-actions">
     ${pret ? `<button type="button" class="btn btn-sm btn-primary" data-cockpit-run="${l.task_id}"><svg class="ico"><use href="#i-play"/></svg>${esc(tr('cockpit.journee.go'))}</button>
     <button type="button" class="btn btn-sm" data-cockpit-edit="${l.task_id}"><svg class="ico"><use href="#i-edit"/></svg>${esc(tr('cockpit.journee.edit'))}</button>` : ''}
@@ -22,23 +28,28 @@ function cockpitActions(l, { pret = false } = {}) {
   </span>`;
 }
 function cockpitLigne(l, { quoi = null, pret = false } = {}) {
-  const projets = (l.projets || []).map((p) => `${esc(p.project)} · <code>${esc(p.branch || '')}</code>`).join(' — ');
+  const local = l.kind === 'local';
+  const id = local ? l.local_id : l.task_id;
+  const projets = (l.projets || []).map((p) => `${esc(p.project)}${p.branch ? ` · <code>${esc(p.branch)}</code>` : ''}`).join(' — ');
   let pourquoi = '';
   if (quoi === 'question') pourquoi = tr('cockpit.why.question');
   else if (quoi === 'plan') pourquoi = tr('cockpit.why.plan');
-  else if (quoi === 'erreur') pourquoi = tr('cockpit.why.error', { detail: l.detail || '' });
+  // Hors dépôt, l'erreur est dite par dossier (`erreurs`, plus bas) : pas de « Session en erreur : » vide au-dessus.
+  else if (quoi === 'erreur' && !(l.erreurs || []).length) pourquoi = tr('cockpit.why.error', { detail: l.detail || '' });
   else if (quoi === 'chaine') pourquoi = (l.raisons || []).map(cockpitRaison).join(' · ');
+  // Hors dépôt : chaque dossier en échec, avec son erreur — même quand un autre attend son plan.
+  const erreurs = (l.erreurs || []).map((x) => `<div class="cockpit-pourquoi">${esc(tr('cockpit.why.dir-error', { dir: x.dossier, detail: x.detail }))}</div>`).join('');
   const job = l.job ? `<span class="tag to_review">${esc(l.job.en_file ? tr('cockpit.job.queued') : tr('cockpit.job.running'))}</span> <span class="muted cockpit-job">${esc(l.job.message || '')}</span>` : '';
-  return `<div class="cockpit-item${quoi ? ` is-${quoi}` : ''}" data-cockpit-task="${l.task_id}">
+  return `<div class="cockpit-item${quoi ? ` is-${quoi}` : ''}" ${local ? `data-cockpit-local="${id}"` : `data-cockpit-task="${id}"`}>
     <div class="cockpit-item-head">
-      <button type="button" class="cockpit-titre" data-cockpit-open="${l.task_id}">#${l.task_id} ${esc(l.label || '')}</button>
+      <button type="button" class="cockpit-titre" data-cockpit-open="${id}" data-kind="${local ? 'local' : 'code'}">${local ? `<span class="tag">${esc(tr('cockpit.kind.local'))}</span> ` : ''}#${id} ${esc(l.label || '')}</button>
       ${job}
       <span class="spacer"></span>
       ${cockpitActions(l, { pret })}
     </div>
     <div class="meta">${projets}</div>
-    ${pourquoi ? `<div class="cockpit-pourquoi">${esc(pourquoi)}</div>` : ''}
-    ${friseHtml({ id: l.task_id, kind: 'code', workflow: l.workflow })}
+    ${pourquoi ? `<div class="cockpit-pourquoi">${esc(pourquoi)}</div>` : ''}${erreurs}
+    ${friseHtml({ id, kind: local ? 'local' : 'code', workflow: l.workflow })}
   </div>`;
 }
 /* `plus` : des lignes déjà rendues qui rejoignent la section — les « à toi » des lancements de pipeline. */
@@ -84,7 +95,16 @@ async function loadCockpit() {
 $('#cockpitBox') && $('#cockpitBox').addEventListener('click', async (e) => {
   if (!e.target.closest) return;
   const o = e.target.closest('[data-cockpit-open]');
-  if (o) { ouvrirSession(Number(o.dataset.cockpitOpen), 'code'); return; }
+  if (o) { ouvrirSession(Number(o.dataset.cockpitOpen), o.dataset.kind === 'local' ? 'local' : 'code'); return; }
+  const lrun = e.target.closest('[data-cockpit-lrun]');
+  if (lrun) {
+    try { await busy(lrun, () => api(`/local-tasks/${lrun.dataset.cockpitLrun}/run`, { method: 'POST', body: {} })); toast(tr('toast.session-lancee')); }
+    catch (err) { toast(explainError(err.message), true); }
+    loadCockpit(); refreshStatus();
+    return;
+  }
+  const led = e.target.closest('[data-cockpit-ledit]');
+  if (led) { openLocalTaskEdit(Number(led.dataset.cockpitLedit)); return; }
   const run = e.target.closest('[data-cockpit-run]');
   if (run) {
     try { await busy(run, () => api(`/tasks/${run.dataset.cockpitRun}/run`, { method: 'POST', body: {} })); toast(tr('toast.session-lancee')); }

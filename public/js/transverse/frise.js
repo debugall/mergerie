@@ -62,6 +62,16 @@ function friseDepuis(iso) {
   return tr('cockpit.wf.since', { d });
 }
 
+/* « DEPUIS » AVANCE SANS REDESSIN. Les cartes de Codage ne se réécrivent que quand l'état change : une étape qui
+   tourne une heure restait « depuis 1 min ». Le texte est recalculé sur place, partout où une frise l'affiche. */
+setInterval(() => {
+  if (document.hidden) return;
+  for (const el of $$('[data-frise-depuis]')) {
+    const v = friseDepuis(el.dataset.friseDepuis);
+    if (el.textContent !== v) el.textContent = v;
+  }
+}, 20000);
+
 /* L'HORLOGE DES ANIMATIONS. Les listes se redessinent toutes les quelques secondes : un arc qui tourne ou un
    nœud qui respire repartirait de zéro à chaque fois, d'un à-coup. Le retard négatif, calé sur l'heure, fait
    reprendre chaque animation là où l'ancienne en était. À appeler juste avant d'écrire la liste. */
@@ -154,8 +164,8 @@ function lienMr(items) {
 }
 /* Le statut de l'étape active : une pastille teintée, « à toi · depuis 14 min ». */
 function statutHtml(e) {
-  const texte = [tr(`cockpit.wf.etat.${e.etat}`), e.depuis ? friseDepuis(e.depuis) : ''].filter(Boolean).join(' · ');
-  return `<span class="frise-statut is-${esc(e.etat)}">${esc(texte)}</span>`;
+  const depuis = e.depuis ? ` · <span data-frise-depuis="${esc(e.depuis)}">${esc(friseDepuis(e.depuis))}</span>` : '';
+  return `<span class="frise-statut is-${esc(e.etat)}">${esc(tr(`cockpit.wf.etat.${e.etat}`))}${depuis}</span>`;
 }
 const friseMeta = (texte, cls = '') => (texte ? `<span class="frise-meta${cls}" title="${esc(texte)}">${esc(texte)}</span>` : '');
 

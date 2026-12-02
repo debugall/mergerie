@@ -781,13 +781,13 @@ describe('Sessions de dev de bout en bout', () => {
       'ce sont les MÊMES lignes, pas des remplaçantes');
     assert.equal(apres.prompt, 'Où est vérifié le jeton ? (reformulé)', 'le prompt, lui, est bien mis à jour');
 
-    // …mais ajouter un dépôt CHANGE la composition : là, les cibles sont refaites.
+    // …retirer un dépôt CHANGE la composition : le retiré part, celui qui reste garde son état.
     await app.api('PUT', `/api/tasks/${t.id}`, {
       targets: [{ repo_id: repoId }],
     });
     const reduit = (await app.api('GET', `/api/tasks/${t.id}`)).body.task;
     assert.equal(reduit.targets.length, 1, 'la composition a bien été appliquée');
-    assert.equal(reduit.targets[0].status, 'new', 'une cible neuve repart à zéro, c’est normal');
+    assert.deepEqual([reduit.targets[0].id, reduit.targets[0].status], [avant.targets[0].id, 'done'], 'le dépôt restant n’est pas recréé');
   });
 
   test('GET /api/tasks liste les sessions avec leurs projets', async () => {

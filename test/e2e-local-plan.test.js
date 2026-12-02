@@ -164,5 +164,33 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.deepEqual(bandes(lt.workflow), ['a:plan:fait', 'a:code:fait', 'b:plan:fait', 'b:code:fait']);
   });
 
+  /* UN PLAN APPROUVÉ QUI ÉCHOUE AU CODAGE : relancer ce dossier le recode avec son plan, sans repasser par
+     « plan à approuver » ; un dossier jamais planifié, dans la même relance, est planifié normalement. */
+  test('relancer un dossier dont le plan approuvé a échoué au codage : recodé avec ce plan, sans replanifier', async () => {
+    const d1 = fs.mkdtempSync(path.join(path.dirname(dossier), 'lrecode-'));
+    const lt = (await app.api('POST', '/api/local-tasks', { prompt: 'Migre en PHP 8.4', dirs: [d1], plan_first: true })).body;
+    await app.api('POST', `/api/local-tasks/${lt.id}/run`);
+    await waitForJobs(app.api);
+    const dirId = (await lire(lt.id)).dirs[0].id;
+    // Le dossier disparaît le temps de l'approbation : le codage échoue, le plan reste approuvé.
+    const cache = `${d1}-cache`;
+    fs.renameSync(d1, cache);
+    await app.api('POST', `/api/local-tasks/${lt.id}/approve-plan`, { dirs: [dirId] });
+    await waitForJobs(app.api);
+    let l = await lire(lt.id);
+    assert.equal(l.dirs[0].status, 'error');
+    assert.deepEqual(etapes(l).slice(0, 2), ['plan:fait', 'code:echec'], 'la frise : plan fait, codage en échec');
+    assert.deepEqual(l.workflow.continuer, { action: 'code', targets: [dirId] });
+    fs.renameSync(cache, d1);
+    await app.api('POST', `/api/local-tasks/${lt.id}/run`, { dirs: [dirId] });
+    await waitForJobs(app.api);
+    l = await lire(lt.id);
+    assert.equal(l.dirs[0].status, 'done', 'codé, pas « plan à approuver »');
+    const p = passes(lt.id, dirId);
+    assert.deepEqual(p.map((x) => x.kind), ['plan', 'run'], 'aucun nouveau plan');
+    assert.match(p[1].prompt, /Le plan que tu as proposé est approuvé/);
+    assert.ok(fs.existsSync(path.join(d1, 'PROJ_LOCAL_DRYRUN.md')), 'le dossier est codé');
+  });
+
   test('aucune erreur de page', () => { assert.deepEqual(erreurs, []); });
 });

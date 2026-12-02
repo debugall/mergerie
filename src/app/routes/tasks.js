@@ -63,12 +63,26 @@ app.put('/api/tasks/:id', wrap((req, res) => {
          qui n'en envoie aucune — et rouvrir une exploration terminée pour l'enregistrer sans
          rien changer remettait tous ses dépôts « à exécuter », sous une session « terminée ».
          `|| ''` sur la branche pour la même raison : `null` et `''` désignent ici la même
-         absence de choix, mais ne s'écrivent pas pareil dans une clé. */
-      const key = (x) => [x.repo_id, x.branch || '', tache.kind === 'explore' ? '' : (x.base_branch || '')].join(':');
-      const cur = taskTargets(tache.id).map(key).join('|');
-      if (cur !== list.map(key).join('|')) {
-        db.prepare('DELETE FROM task_target WHERE task_id = ?').run(tache.id);
-        insertTargets(tache.id, list);
+         absence de choix, mais ne s'écrivent pas pareil. */
+      const avant = taskTargets(tache.id);
+      /* Une ligne envoyée SANS branche de départ garde celle que le run a résolue : « pas de choix » n'est pas
+         un changement. Chaque cible existante est appariée à au plus une ligne envoyée. */
+      const libres = [...list];
+      const paire = (x) => {
+        const i = libres.findIndex((y) => y.repo_id === x.repo_id && (y.branch || '') === (x.branch || '')
+          && (tache.kind === 'explore' || !y.base_branch || y.base_branch === (x.base_branch || '')));
+        return i < 0 ? null : libres.splice(i, 1)[0];
+      };
+      const gardees = avant.filter((x) => paire(x));
+      if (gardees.length !== avant.length || libres.length) {
+        /* SEULS LES PROJETS AJOUTÉS OU RETIRÉS CHANGENT : tout recréer remettait « à exécuter » les dépôts déjà
+           traités, sans commit, MR ni session d'agent. Et jamais pendant un job, qui écrirait sur des lignes
+           disparues. */
+        if (jobs.jobEnCoursPour(tache.id) || avant.some((x) => x.status === 'running')) {
+          const e = new Error(t('err.composition-job-en-cours')); e.code = 'BUSY'; throw e;
+        }
+        for (const x of avant) if (!gardees.includes(x)) db.prepare('DELETE FROM task_target WHERE id = ?').run(x.id);
+        insertTargets(tache.id, libres);
       }
     }
     /* Contrairement aux cibles, les projets liés n'ont pas d'état d'exécution : on remplace

@@ -97,7 +97,7 @@ function poserDepuis(etapes, { job, attente }) {
       if (e.verification_id) {
         const v = db.prepare('SELECT started_at, created_at FROM verification WHERE id = ?').get(e.verification_id);
         if (v) e.depuis = e.etat === 'en_file' ? v.created_at : (v.started_at || v.created_at);
-      } else if (['code', 'commit', 'push', 'mr'].includes(e.cle)) {
+      } else if (['plan', 'code', 'commit', 'push', 'mr'].includes(e.cle)) {
         e.depuis = e.etat === 'a_toi' ? attente(e) : (e.etat === 'en_cours' ? debutJob : null);
       }
     }

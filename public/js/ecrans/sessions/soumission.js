@@ -1,4 +1,5 @@
 'use strict';
+// @expose openLocalTaskEdit
 /* Dupliquer hors dépôt, éditer une question, reprendre une session, la branche suit le libellé, le `submit` de la modale. */
 /* Les choix git d'une session hors dépôt, de la carte vers le formulaire — pour l'édition ET la duplication. */
 function relireGitLocal(f, t) {

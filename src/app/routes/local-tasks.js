@@ -143,15 +143,23 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
     const list = [...new Set(dirs.map((d) => String(d || '').trim()).filter(Boolean))];
     if (!list.length) throw new Error(t('err.local-dirs-required'));
     if (list.join('|') !== lt.dirs.map((d) => d.path).join('|')) {
+      /* SEULS LES DOSSIERS AJOUTÉS OU RETIRÉS CHANGENT. Tout était recréé : ajouter un dossier à une session à
+         moitié faite remettait les autres « à exécuter », sans leur statut, leur MR ni leur session d'agent.
+         Et jamais pendant un job : il écrirait sur des lignes qui viennent de disparaître. */
+      if (jobs.jobLocalEnCoursPour(lt.id) || lt.dirs.some((d) => d.status === 'running')) {
+        const e = new Error(t('err.composition-job-en-cours')); e.code = 'BUSY'; throw e;
+      }
       const now = new Date().toISOString();
-      db.prepare('DELETE FROM local_task_dir WHERE task_id = ?').run(lt.id);
+      const voulus = list.map((p) => localdirs.declarer(p));
+      const gardes = new Set(db.prepare('SELECT dir_hash FROM local_task_dir WHERE task_id = ?').all(lt.id).map((d) => d.dir_hash));
+      const hashes = new Set(voulus.map((v) => v.dir_hash));
+      for (const d of db.prepare('SELECT id, dir_hash FROM local_task_dir WHERE task_id = ?').all(lt.id)) {
+        if (!hashes.has(d.dir_hash)) db.prepare('DELETE FROM local_task_dir WHERE id = ?').run(d.id);
+      }
       const ins = db.prepare(`INSERT INTO local_task_dir (task_id, path, dir_hash, dir_label, owner, status, updated_at)
         VALUES (?, '', ?, ?, ?, 'new', ?)`);
       const moi = identite.nom() || null;
-      for (const p of list) {
-        const { dir_hash: h, dir_label: lbl } = localdirs.declarer(p);
-        ins.run(lt.id, h, lbl, moi, now);
-      }
+      for (const v of voulus) if (!gardes.has(v.dir_hash)) { ins.run(lt.id, v.dir_hash, v.dir_label, moi, now); gardes.add(v.dir_hash); }
     }
   }
   if (prompt != null && !String(prompt).trim()) throw new Error(t('err.prompt-requis'));

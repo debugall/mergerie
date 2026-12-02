@@ -1,6 +1,6 @@
 'use strict';
 /* LE COCKPIT : ce qui tourne, ce qui attend l'utilisateur, ce qui vient d'aboutir — les sessions de codage
-   et leur chaîne de validation, sur un écran qu'on laisse ouvert le matin. Une lecture, aucun appel sortant :
+   (sur dépôt et hors dépôt) et leur chaîne de validation, sur un écran qu'on laisse ouvert le matin. Une lecture, aucun appel sortant :
    l'état des sessions, de leur chaîne et du job qui les porte.
 
    « À toi » : une session qui pose une question ou attend l'approbation de son plan, une chaîne arrêtée
@@ -12,7 +12,7 @@
 const db = require('../db');
 const chaineVerif = require('./chaine-verif');
 const workflow = require('./workflow');
-const { jobEnCoursPour } = require('./ordonnanceur');
+const { jobEnCoursPour, jobLocalEnCoursPour } = require('./ordonnanceur');
 
 const FENETRE_JOURS = 3;
 const lire = (j, defaut) => { try { return JSON.parse(j); } catch { return defaut; } };
@@ -57,7 +57,35 @@ function construire({ maintenant = new Date() } = {}) {
     else if (job || t.status === 'running' || (chaine && chaine.status === 'running')) enCours.push(ligne);
     else if (t.updated_at >= hier && (chaine ? ['validated', 'passed'].includes(chaine.status) : ['pushed', 'committed'].includes(t.status))) termine.push(ligne);
   }
+  horsDepot({ depuis, hier, aToi, pret, enCours, termine });
+  // Les deux familles mêlées, la plus récente d'abord dans chaque section.
+  for (const l of [aToi, pret, enCours, termine]) l.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
   return { a_toi: aToi, pret, en_cours: enCours, termine, fenetre_jours: FENETRE_JOURS };
+}
+
+/* LES SESSIONS HORS DÉPÔT, rangées par les mêmes règles — dossier par dossier : un dossier en erreur est « à toi »
+   même quand un autre attend son plan, et la ligne nomme les dossiers en échec avec leur erreur. Elles portent
+   `kind: 'local'` et `local_id` ; l'écran ouvre leur carte dans « Codage sur dépôt local ». */
+function horsDepot({ depuis, hier, aToi, pret, enCours, termine }) {
+  const sessions = db.prepare(`SELECT * FROM local_task WHERE updated_at >= ? ORDER BY updated_at DESC LIMIT 200`).all(depuis);
+  for (const lt of sessions) {
+    const dirs = db.prepare('SELECT id, dir_label, branch, status, last_error FROM local_task_dir WHERE task_id = ? ORDER BY id').all(lt.id);
+    const job = jobLocalEnCoursPour(lt.id);
+    const erreurs = job ? [] : dirs.filter((d) => d.status === 'error')
+      .map((d) => ({ dossier: d.dir_label || '?', detail: String(d.last_error || '').split('\n')[0].slice(0, 300) }));
+    const ligne = {
+      kind: 'local', local_id: lt.id, label: lt.label || String(lt.prompt || '').split('\n')[0].slice(0, 120), status: lt.status,
+      projets: dirs.map((d) => ({ project: d.dir_label || '?', branch: d.branch || lt.branch || '' })), erreurs, updated_at: lt.updated_at,
+      workflow: workflow.friseLocale(lt, { job }),
+      job: job ? { en_file: job.enFile, message: (db.prepare('SELECT message FROM job WHERE id = ?').get(job.jobId) || {}).message || '' } : null,
+    };
+    if (lt.status === 'needs_input' || lt.status === 'planned') aToi.push({ ...ligne, quoi: lt.status === 'planned' ? 'plan' : 'question' });
+    else if (!job && (lt.status === 'error' || erreurs.length)) {
+      aToi.push({ ...ligne, quoi: 'erreur', detail: erreurs.length ? '' : String(lt.last_error || '').split('\n')[0].slice(0, 300) });
+    } else if (lt.status === 'new' && !job) pret.push(ligne);
+    else if (job || lt.status === 'running') enCours.push(ligne);
+    else if (lt.updated_at >= hier && lt.status === 'done') termine.push(ligne);
+  }
 }
 
 /* Les sessions qui peuvent servir de modèle à « Lancer ma journée » : celles qui ont une chaîne, ou qui
@@ -70,7 +98,7 @@ function modeles() {
   }));
 }
 
-/* Le nombre de lignes « à toi », sans construire le cockpit : la pastille orange de Dev IA, relue avec
+/* Le nombre de lignes « à toi » (sessions sur dépôt et hors dépôt), sans construire le cockpit : la pastille orange de Dev IA, relue avec
    l'état de l'application. Même règle que `construire`, en une requête. */
 function compterAToi({ maintenant = new Date() } = {}) {
   const depuis = new Date(maintenant.getTime() - FENETRE_JOURS * 86400000).toISOString();
@@ -78,7 +106,10 @@ function compterAToi({ maintenant = new Date() } = {}) {
     LEFT JOIN verif_chaine v ON v.task_id = t.id AND t.verify_chain IS NOT NULL
     WHERE t.kind = 'code' AND t.updated_at >= ? AND (t.status IN ('needs_input', 'planned', 'error') OR v.status = 'attention')`)
     .all(depuis)
-    .filter((l) => l.status === 'needs_input' || l.status === 'planned' || !jobEnCoursPour(l.id)).length;
+    .filter((l) => l.status === 'needs_input' || l.status === 'planned' || !jobEnCoursPour(l.id)).length
+    + db.prepare(`SELECT lt.id, lt.status FROM local_task lt WHERE lt.updated_at >= ? AND (lt.status IN ('needs_input', 'planned', 'error')
+      OR EXISTS (SELECT 1 FROM local_task_dir d WHERE d.task_id = lt.id AND d.status = 'error'))`).all(depuis)
+      .filter((l) => l.status === 'needs_input' || l.status === 'planned' || !jobLocalEnCoursPour(l.id)).length;
 }
 
 module.exports = { construire, compterAToi, modeles, raisonsChaine, FENETRE_JOURS };

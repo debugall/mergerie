@@ -1130,12 +1130,25 @@ async function runTask(task, onLog = () => {}, opts = {}) {
     return runExploration(task, { question: task.prompt, previous: null, onLog });
   }
   /* « Planifier d'abord » : cette passe rend un plan et s'arrête ; « Approuver et coder » fait
-     la suite (`runTaskApprovePlan`). Relancer la session replanifie — c'est ce que la case dit. */
+     la suite (`runTaskApprovePlan`). Relancer la session replanifie — c'est ce que la case dit —, SAUF un
+     projet dont le plan approuvé a échoué au codage (en erreur, un plan rendu : la frise le dit « Plan ✓ ») :
+     il est recodé avec ce plan, comme à l'approbation, au lieu de tout replanifier. */
   if (task.plan_first) {
+    const voulus = Array.isArray(opts.targetIds) && opts.targetIds.length ? opts.targetIds.map(Number) : null;
+    const vises = targetsOf(task.id).filter((tg) => !voulus || voulus.includes(tg.id));
+    const aRecoder = vises.filter((tg) => tg.status === 'error' && agentpass.list('task', task.id, tg.id).some((p) => p.kind === 'plan'));
+    const aPlanifier = vises.filter((tg) => !aRecoder.includes(tg));
+    let echec = null;
+    if (aRecoder.length) {
+      const ids = aRecoder.map((tg) => tg.id);
+      db.prepare(`UPDATE task_target SET status = 'planned' WHERE id IN (${ids.map(() => '?').join(',')})`).run(...ids);
+      try { await runTaskApprovePlan(task, ids, '', onLog); } catch (e) { echec = e; }
+      if (!aPlanifier.length) { if (echec) throw echec; return undefined; }
+    }
     return runCodeTask(task, {
       promptText: buildPlanPrompt(task), promptRepli: buildPlanPrompt(task),
       message: commitMessageFor(task), allowCreate: true, onLog, passKind: 'plan', planOnly: true,
-      targetIds: opts.targetIds,
+      targetIds: aRecoder.length ? aPlanifier.map((tg) => tg.id) : opts.targetIds,
     });
   }
   return runCodeTask(task, {

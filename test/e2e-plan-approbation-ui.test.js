@@ -160,5 +160,27 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     assert.equal((await app.api('POST', `/api/tasks/${id}/approve-plan`, {})).status, 409, 'plus rien à approuver');
   });
 
+  /* UN PLAN APPROUVÉ QUI A ÉCHOUÉ AU CODAGE (l'état est posé tel que l'approbation le laisse) : relancer ce dépôt
+     le recode avec son plan, sans repasser par « plan à approuver ». */
+  test('relancer un dépôt dont le plan approuvé a échoué au codage : recodé avec ce plan, sans replanifier', async () => {
+    const id = (await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Passe en PHP 8.4', plan_first: true, targets: [{ repo_id: repoId, branch: 'feat/recode' }],
+    })).body.id;
+    await app.api('POST', `/api/tasks/${id}/run`);
+    await waitForJobs(app.api);
+    const lire = async () => (await app.api('GET', `/api/tasks/${id}`)).body.task;
+    const tg = (await lire()).targets[0];
+    app.db.prepare("UPDATE task_target SET status = 'error', last_error = 'cannot lock ref' WHERE id = ?").run(tg.id);
+    app.db.prepare("UPDATE task SET status = 'error' WHERE id = ?").run(id);
+    await app.api('POST', `/api/tasks/${id}/run`, { targets: [tg.id] });
+    await waitForJobs(app.api);
+    const t = await lire();
+    assert.notEqual(t.targets[0].status, 'planned', 'recodé, pas replanifié');
+    assert.notEqual(t.targets[0].status, 'error');
+    const p = app.db.prepare("SELECT kind, prompt FROM agent_pass WHERE scope = 'task' AND task_id = ? AND unit_id = ? ORDER BY n").all(id, tg.id);
+    assert.deepEqual(p.map((x) => x.kind), ['plan', 'run'], 'aucun nouveau plan');
+    assert.match(p[1].prompt, /Le plan que tu as proposé est approuvé/);
+  });
+
   test('aucune erreur de page', () => { assert.deepEqual(erreurs, []); });
 });
