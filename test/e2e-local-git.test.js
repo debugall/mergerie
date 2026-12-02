@@ -87,6 +87,36 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
     retourSurMain(connu);
   });
 
+  /* PLUSIEURS DOSSIERS, PLANIFIER D'ABORD : un dossier approuvé, codé et poussé a sa MR TOUT DE SUITE, sans
+     attendre que les autres aient approuvé leur plan — sa frise s'arrêtait avant « Merge request », la
+     session restant « plan à approuver ». Approuver le suivant ne rouvre ni ne reconverge le premier. */
+  test('plusieurs dossiers, plan d’abord : la MR d’un dossier approuvé s’ouvre pendant que l’autre attend son plan', async () => {
+    const lt = await creer({ dirs: [connu.work, inconnu.work], branch: 'feature/plan-mr', create_mr: true, plan_first: true });
+    let t = await lancer(lt.id);
+    assert.deepEqual(t.dirs.map((d) => d.status), ['planned', 'planned']);
+    const [dc, di] = t.dirs;
+    await app.api('POST', `/api/local-tasks/${lt.id}/approve-plan`, { dirs: [dc.id] });
+    await waitForJobs(app.api);
+    t = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task;
+    assert.equal(t.status, 'planned', 'l’autre dossier attend toujours son plan');
+    assert.equal(t.dirs[1].status, 'planned');
+    assert.equal(t.dirs[0].git_status, 'pushed');
+    assert.ok(t.dirs[0].mr_iid, 'la MR du dossier approuvé est ouverte sans attendre l’autre');
+    const mrs = () => (app.state.mrs['grp/local-git'] || []).filter((m) => m.source_branch === 'feature/plan-mr');
+    assert.equal(mrs().length, 1);
+    const frise = (await app.api('GET', '/api/local-tasks')).body.find((x) => x.id === lt.id).workflow.etapes
+      .filter((e) => e.dir_id === dc.id && e.cle === 'mr');
+    assert.deepEqual(frise.map((e) => e.etat), ['fait'], 'sa frise passe l’étape Merge request');
+
+    await app.api('POST', `/api/local-tasks/${lt.id}/approve-plan`, { dirs: [di.id] });
+    await waitForJobs(app.api);
+    t = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task;
+    assert.equal(t.status, 'done');
+    assert.equal(t.dirs[1].git_note, 'no-repo', 'le second dossier est publié à son tour');
+    assert.equal(mrs().length, 1, 'la MR du premier n’est pas rouverte');
+    retourSurMain(connu); retourSurMain(inconnu);
+  });
+
   test('converger : la boucle tourne sur la MR ouverte', async () => {
     const lt = await creer({ dirs: [connu.work], branch: 'feature/converge', converge_after: true });
     const fin = await lancer(lt.id);

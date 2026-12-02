@@ -56,10 +56,15 @@ async function ouvrirMr(task, d, repo, onLog) {
  * Une erreur sur un dossier est consignée sur SA ligne et n'arrête pas les autres.
  * `converger` (seuil, passes) = « Converger » depuis la carte : MR et convergence sans les cases.
  */
-async function publier(taskId, onLog = () => {}, converger = null) {
+async function publier(taskId, onLog = () => {}, converger = null, { dirIds } = {}) {
   const task = db.prepare('SELECT * FROM local_task WHERE id = ?').get(taskId);
   if (!task || !task.branch || !(task.create_mr || converger)) return;
-  const dossiers = db.prepare("SELECT * FROM local_task_dir WHERE task_id = ? AND git_status = 'pushed' ORDER BY id").all(taskId);
+  /* `dirIds` : les dossiers que le job vient de traiter (une relance, une approbation ciblées) — plus tout
+     dossier poussé encore sans MR, qu'un job précédent a laissé en attendant les autres. Un dossier déjà
+     publié et que ce job n'a pas touché n'est pas reconvergé. */
+  const voulus = Array.isArray(dirIds) && dirIds.length ? new Set(dirIds.map(Number)) : null;
+  const dossiers = db.prepare("SELECT * FROM local_task_dir WHERE task_id = ? AND git_status = 'pushed' ORDER BY id").all(taskId)
+    .filter((d) => !voulus || voulus.has(d.id) || !d.mr_iid);
   for (const d of dossiers) {
     onLog(`──────── ${d.dir_label || '?'} · ${d.branch} ────────`);
     try {

@@ -25,6 +25,8 @@ async function runLocalJob(jobId, taskId, opts = {}) {
     /* `opts.converger` : « Converger » depuis la carte — coder ce qui reste, pousser, puis la MR et la
        boucle de convergence, sans dépendre des cases cochées à la création. */
     const converger = opts.converger || null;
+    // Les dossiers que ce job traite (vide = tous) : ceux dont la MR peut partir à la fin.
+    const traites = opts.dirIds || (opts.answersDirId ? [opts.answersDirId] : null);
     await cli.avecSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId), onLog,
       () => (converger ? apresLocal.preparerConvergence(taskId, onLog) : localcoder.runLocal(taskId, onLog, opts)));
     if (proc.isCancelled()) {
@@ -44,11 +46,17 @@ async function runLocalJob(jobId, taskId, opts = {}) {
     const plans = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status = 'planned'").get(taskId).c;
     if (attente || plans) {
       fin = 'needs_input';
+      /* LES DOSSIERS PRÊTS N'ATTENDENT PAS LES AUTRES : un dossier dont le plan est approuvé, codé et poussé
+         a sa MR (et sa convergence) maintenant — sans quoi sa frise restait arrêtée avant « Merge request »
+         tant qu'un autre dossier attendait son plan ou une réponse. Ceux de CE job (et les poussés encore sans
+         MR) : un dossier déjà publié par un job précédent n'est pas reconvergé. */
+      await cli.avecSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId), onLog,
+        () => apresLocal.publier(taskId, onLog, converger, { dirIds: traites }));
       notify.push('needs_input', { local_task_id: taskId, ...(attente ? {} : { plan: 1 }) });
       todoQuestionLocal(taskId);
     } else {
       // La MR et la convergence d'abord : un suivi armé repartirait sur une branche encore en chantier.
-      await cli.avecSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId), onLog, () => apresLocal.publier(taskId, onLog, converger));
+      await cli.avecSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId), onLog, () => apresLocal.publier(taskId, onLog, converger, { dirIds: traites }));
       if (converger) localcoder.syncStatus(taskId);
       if (!suiviAutomatique('local', taskId, onLog)) notify.push('session_done', { local_task_id: taskId });
     }

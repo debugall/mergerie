@@ -748,7 +748,8 @@ retours remplace « Préparer un suivi » : on relit un plan pour le corriger ou
 **même session**, qui réécrit le plan complet en les intégrant, toujours sans coder : la ligne reste
 *plan à approuver*, avec une nouvelle itération *plan* — autant de tours qu'il faut. **Approuver et
 coder** : la même session reprend et réalise le plan, remarque comprise, puis commite comme
-d'habitude. Relancer une session planifiée replanifie de zéro. Avec
+d'habitude. Hors dépôt, un dossier approuvé, codé et poussé ouvre sa merge request (et converge) **sans
+attendre les autres** dossiers encore *plan à approuver*. Relancer une session planifiée replanifie de zéro. Avec
 Claude, la passe tourne dans son mode *plan* quoi que dise l'interrupteur sécurisé/yolo — c'est ce
 que la session demande, pas une restriction ; un autre backend suit la consigne, et la passe
 suivante repart de toute façon d'un clone propre.

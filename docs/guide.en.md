@@ -716,7 +716,8 @@ re-read a plan to correct it or approve it. **Regenerate
 the plan with my feedback** sends your feedback to the **same session**, which rewrites the whole
 plan with it, still without coding: the line stays *plan to approve*, with a new *plan* iteration —
 as many rounds as needed. **Approve and code**: the same session resumes and carries the plan out,
-remark included, then commits as usual. Relaunching a planned session plans again from scratch. With Claude the pass runs in its *plan* mode whatever the
+remark included, then commits as usual. Out of repo, a folder approved, coded and pushed opens its merge
+request (and converges) **without waiting for** the other folders still *plan to approve*. Relaunching a planned session plans again from scratch. With Claude the pass runs in its *plan* mode whatever the
 secure/yolo switch says — this is what the session asked for, not a restriction; another backend
 follows the instruction, and the next pass starts from a clean clone anyway.
 On a **local repo** session it is the same flow, **folder by folder**: each folder returns its plan (nothing
