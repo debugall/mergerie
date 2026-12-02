@@ -8,20 +8,70 @@
 [![CI](https://github.com/debugall/mergerie/actions/workflows/ci.yml/badge.svg)](https://github.com/debugall/mergerie/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](./LICENSE)
 
-**From prompt to merge — a local AI dev cockpit for GitLab and GitHub.**
+**A personal AI software factory — from ticket to ready merge request, on your own machine. For GitLab and GitHub.**
 
-*Mergerie* (pronounced *mer-zhuh-REE*) is a local, single-user web app that turns an AI agent CLI into a
-review-and-ship workstation for your GitLab and GitHub projects. One instance each — and a team shares its
-accumulated work through a git repository it owns, with no server in between.
+*Mergerie* (pronounced *mer-zhuh-REE*) turns the AI agent CLI you already pay for into a software factory
+that runs on your workstation: tickets and requests go in, merge requests come out — planned, coded,
+reviewed and fixed until they reach your score, verified by your own commands, their tests written —
+across all your repositories at once. You supervise the line, you approve the plans, **you merge**.
+
+**Every developer runs their own factory**, and through a git repository the team owns — with no server in
+between — **the factories share their methods**: review rules, verifiers, repository groups, team settings,
+agents and their map of the code, technical briefs, reviews, sessions and notes. A colleague's session can be
+resumed where it stopped.
 
 Everything runs **on your machine** — a Node + SQLite server and a web UI, nothing sent anywhere except the
 services **you** configure. It drives your **existing Claude or Copilot subscription** through their own CLI
 (`claude` / `copilot`) — Codex CLI and Gemini CLI are wired from their documentation, and any
 other CLI runs as is, with the guarantee level said in plain words — so there are no extra API
-keys or tokens to buy. The AI **prepares** the work — review,
-corrections, autonomous convergence — and **you** merge.
+keys or tokens to buy.
 
 ![demo](docs/demo.gif)
+
+## How the factory works
+
+```mermaid
+flowchart LR
+  T["Jira ticket<br/>or request"] --> P["Plan<br/>you approve it"]
+  P --> C["Code<br/>commit · push · MR"]
+  C --> R["Review ⇄ fix<br/>until your score"]
+  R --> V["Verification<br/>your commands, base vs branch"]
+  V --> X["Tests written<br/>replayed green"]
+  X --> M["MR ready"]
+  M --> Y(("You merge"))
+```
+
+Each station is a choice on the session — *Plan first*, *then converge*, a validation chain, the tests to
+write — and one session covers **N repositories or local folders**, each in its own pass, told which share is
+its own. When the line you need is not that one, **draw it** in **Pipelines**: nodes linked by arrows,
+started by hand, on a schedule, on an event or from a ticket, with approvals and bounded loops.
+**Supervision** is the control room: what waits for you (a plan, a question, a red verification, an error),
+what runs, what finished. **Start my day** opens one session per ticket assigned to you.
+
+```mermaid
+flowchart TB
+  subgraph M1["Your machine"]
+    F1["Factory<br/>your agent · your tokens"]
+  end
+  subgraph M2["A teammate's machine"]
+    F2["Factory<br/>their agent · their tokens"]
+  end
+  subgraph M3["Another teammate's machine"]
+    F3["Factory<br/>their agent · their tokens"]
+  end
+  G[("Team git repository<br/>rules · verifiers · repository groups<br/>agents' knowledge · sessions · notes")]
+  F1 <--> G
+  F2 <--> G
+  F3 <--> G
+```
+
+What stays on each machine: the agent and its subscription, the tokens, the paths, and the decisions —
+launching, approving a plan, merging. Code that arrives through the shared repository waits for your approval
+before it runs here. There is no central queue dispatching work: it is a **fleet of factories sharing their
+methods**, not a server.
+
+> Throughout the docs, **"MR"** means either a GitLab *merge request* or a GitHub *pull request* — the
+> screens and actions are identical.
 
 ## Quick start
 
@@ -65,9 +115,6 @@ branch, pushed commit and open merge request on the folder's line.
 ```bash
 npm run demo       # http://localhost:4319
 ```
-
-> Throughout the docs, **"MR"** means either a GitLab *merge request* or a GitHub *pull request* — the
-> screens and actions are identical.
 
 ## Built for N repositories
 

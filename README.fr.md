@@ -10,23 +10,72 @@
 [![CI](https://github.com/debugall/mergerie/actions/workflows/ci.yml/badge.svg)](https://github.com/debugall/mergerie/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](./LICENSE)
 
-**From prompt to merge — un cockpit de dev local, assisté par IA, pour GitLab et GitHub.**
+**Une usine logicielle personnelle, propulsée par l'IA — du ticket à la merge request prête, sur ton propre poste. Pour GitLab et GitHub.**
 
-Outil local (mono-utilisateur) pour **reviewer les merge requests GitLab et les pull requests GitHub** assisté par IA, **piloter des
-sessions de développement** automatisées (l'IA code, commite, pousse, ouvre la MR) et **explorer
-du code** en lecture seule pour répondre à une question, via un CLI d'agent (`claude` / `copilot` —
-Codex CLI et Gemini CLI sont câblés d'après leur documentation, et tout autre CLI tourne tel quel,
-avec son niveau de garantie dit en clair). Une instance chacun — et une **équipe partage le travail accumulé** par un dépôt git
-qui lui appartient, sans serveur au milieu.
+*Mergerie* transforme le CLI d'agent IA que tu paies déjà en une usine logicielle qui tourne sur ton poste :
+les tickets et les demandes entrent, les merge requests sortent — planifiées, codées, relues et corrigées
+jusqu'à ta note cible, vérifiées par tes propres commandes, leurs tests écrits —, sur tous tes dépôts à la
+fois. Tu supervises la chaîne, tu approuves les plans, **c'est toi qui merges**.
+
+**Chaque développeur fait tourner sa propre usine**, et par un dépôt git qui appartient à l'équipe — sans
+serveur au milieu — **les usines partagent leurs méthodes** : règles de review, vérificateurs, groupes de
+dépôts, réglages d'équipe, agents et leur carte du code, précisions techniques, reviews, sessions et notes.
+La session d'un collègue se reprend là où elle s'est arrêtée.
+
+Tout tourne **en local** : un serveur Node + SQLite + une interface web. Aucune donnée n'est envoyée
+ailleurs que vers les services que **tu** configures. L'outil pilote ton **abonnement Claude ou Copilot
+existant** par leur propre CLI (`claude` / `copilot` — Codex CLI et Gemini CLI sont câblés d'après leur
+documentation, et tout autre CLI tourne tel quel, avec son niveau de garantie dit en clair) : aucune clé
+d'API ni jeton supplémentaire à acheter. Voir [PLAN.md](./PLAN.md) pour l'architecture détaillée, et le
+**[Guide complet](./docs/guide.fr.md)** pour le détail de chaque onglet.
+
+![démo](docs/demo.gif)
+
+## Comment tourne l'usine
+
+```mermaid
+flowchart LR
+  T["Ticket Jira<br/>ou demande"] --> P["Plan<br/>tu l'approuves"]
+  P --> C["Code<br/>commit · push · MR"]
+  C --> R["Review ⇄ correction<br/>jusqu'à ta note"]
+  R --> V["Vérification<br/>tes commandes, base contre branche"]
+  V --> X["Tests écrits<br/>rejoués au vert"]
+  X --> M["MR prête"]
+  M --> Y(("Tu merges"))
+```
+
+Chaque poste est un choix sur la session — *Planifier d'abord*, *…puis converger*, une chaîne de validation,
+les tests à écrire — et une session couvre **N dépôts ou dossiers locaux**, chacun dans sa propre passe, qui
+sait quelle part est la sienne. Quand la chaîne qu'il te faut n'est pas celle-là, **dessine-la** dans
+**Pipelines** : des nœuds reliés par des flèches, lancés à la main, à heure fixe, sur un événement ou depuis
+un ticket, avec des approbations et des boucles bornées. La **Supervision** est la salle de contrôle : ce qui
+t'attend (un plan, une question, une vérification rouge, une erreur), ce qui tourne, ce qui a abouti.
+**Lancer ma journée** ouvre une session par ticket qui t'est assigné.
+
+```mermaid
+flowchart TB
+  subgraph M1["Ton poste"]
+    F1["Usine<br/>ton agent · tes jetons"]
+  end
+  subgraph M2["Le poste d'un collègue"]
+    F2["Usine<br/>son agent · ses jetons"]
+  end
+  subgraph M3["Le poste d'un autre collègue"]
+    F3["Usine<br/>son agent · ses jetons"]
+  end
+  G[("Dépôt git de l'équipe<br/>règles · vérificateurs · groupes de dépôts<br/>connaissance des agents · sessions · notes")]
+  F1 <--> G
+  F2 <--> G
+  F3 <--> G
+```
+
+Ce qui reste sur chaque poste : l'agent et son abonnement, les jetons, les chemins, et les décisions —
+lancer, approuver un plan, merger. Le code qui arrive par le dépôt partagé attend ton approbation avant de
+tourner ici. Aucune file centrale ne distribue le travail : c'est une **flotte d'usines qui partagent leurs
+méthodes**, pas un serveur.
 
 Dans toute la documentation, **« MR »** désigne indifféremment une *merge request* GitLab ou une
 *pull request* GitHub : les écrans et les actions sont les mêmes.
-
-Tout tourne **en local** : un serveur Node + SQLite + une interface web. Aucune donnée n'est envoyée
-ailleurs que vers les services que **tu** configures. L'outil pilote ton **abonnement Claude ou Copilot existant**
-par leur propre CLI — aucune clé d'API ni jeton supplémentaire à acheter. L'IA **prépare** (review, corrections, convergence),
-c'est **toi** qui merges. Voir [PLAN.md](./PLAN.md) pour l'architecture détaillée, et le
-**[Guide complet](./docs/guide.fr.md)** pour le détail de chaque onglet.
 
 ## Démarrage
 

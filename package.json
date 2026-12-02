@@ -1,7 +1,7 @@
 {
   "name": "mergerie",
   "version": "4.0.0",
-  "description": "From prompt to merge — a local AI dev cockpit for GitLab and GitHub: MR/PR review, autonomous coding sessions across many repositories, and convergence.",
+  "description": "A personal AI software factory — from ticket to ready merge request, on your own machine, for GitLab and GitHub: planned and coded sessions across many repositories, review and convergence, objective verification, tests written, shared by a team through git.",
   "license": "AGPL-3.0-only",
   "author": "Amady (https://github.com/debugall)",
   "keywords": [
