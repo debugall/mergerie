@@ -693,6 +693,15 @@ Two sub-tabs. In both cases a session covers **one or several projects**, each w
 creation date is shown. The **repository is picked from the keyboard** (a selector with search), like the
 branches — which matters when the list of repositories is long.
 
+**Several repositories or folders: each pass has its scope.** Each project (or folder) is handled by its own
+pass, in its own agent session, but they all receive the same request. Each pass's prompt therefore says
+**which one is its own** and names the others as handled by their own passes: the agent writes nothing there
+and does not plan their share — its plan, its code and its answer are about its project alone; if it depends on
+the others (API, schema, contract), it says so. This holds for every pass: plan, revision, approval, coding,
+follow-up, answers to questions, convergence. Out of repo in **yolo** mode, the freedom to write outside the
+folder stays, **except in the session's other folders**; in secure mode it does not exist. A session on a
+single project or folder has no such block.
+
 **Tidying finished sessions.** A finished session can be **hidden** without being deleted; a
 **“Show hidden sessions”** checkbox (whose state is remembered) brings them back, and a counter reminds you
 how many are filtered out. This applies to coding, local repo coding and exploration alike. In the list, a

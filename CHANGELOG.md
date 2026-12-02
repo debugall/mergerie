@@ -31,6 +31,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ### Fixed
 
+- **AI Dev: a session over several repositories or folders no longer works on the others' share.** Each repository or folder has its own pass, but they all received the same request without being told which part was theirs: reading one folder's plan, you found steps for the other folders, and a coding pass could write in a neighbouring folder. Each pass's prompt now names its repository or folder and lists the others as handled by their own passes — nothing to write there, nothing to plan for them, only what it depends on to point out —, for every pass (plan, revision, approval, coding, follow-up, answers, convergence) and in the exported script, where the list follows the folders written at its top. Out of repo in yolo mode, the agent may still write outside its folder, except in the session's other folders; a single-folder session is unchanged.
 - **Settings → Shared data: the attach preview names every family.** Repository groups and technical briefs (with their versions) were counted under raw translation keys — `datasync.apercu.repo_group`, `datasync.apercu.ticket_spec`, `datasync.apercu.ticket_spec_version` — instead of a label. They now read *repository groups* and *technical briefs and their versions*, in French and in English.
 
 ## [4.0.0] - 2026-11-29

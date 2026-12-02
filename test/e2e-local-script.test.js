@@ -167,7 +167,10 @@ describe('Codage hors dépôt : export en script bash', () => {
     assert.notEqual(r.status, 0, 'un dossier introuvable fait échouer le script…');
     assert.match(r.stderr, /\/nulle\/part/);
     assert.equal(git(depot.bare, ['rev-parse', 'refs/heads/feature/edite']), git(depot.work, ['rev-parse', 'feature/edite']), '…sans arrêter les autres');
-    assert.equal(fs.readFileSync(journal, 'utf8'), localcoder.promptPremierePasse('Nouvelle demande, écrite à la main'));
+    // Le dossier ajouté en tête est cité dans le périmètre de la passe, comme s'il était de la session.
+    const { blocPerimetre } = require('../src/core/prompts');
+    assert.equal(fs.readFileSync(journal, 'utf8'), localcoder.promptPremierePasse('Nouvelle demande, écrite à la main',
+      blocPerimetre({ ici: depot.work, autres: ['/nulle/part'] })));
     const mr = (app.state.mrs['grp/local-script'] || []).find((m) => m.source_branch === 'feature/edite');
     assert.equal(mr && mr.title, 'Titre de MR écrit à la main', 'la MR porte le titre édité en tête du script');
     git(depot.work, ['checkout', '-q', 'main']);
@@ -247,6 +250,34 @@ describe('Codage hors dépôt : export en script bash', () => {
     assert.match(recu, /Contexte\.[\s\S]*note/, 'le ticket est bien là');
     assert.doesNotMatch(recu, /SENTINELLE-SCRIPT|demande cachée|&&\?|&&>/);
     git(depot.work, ['checkout', '-q', 'main']);
+  });
+
+  /* PLUSIEURS DOSSIERS : chaque passe reçoit le périmètre de la session — son dossier, les autres cités comme
+     traités par leur propre passe —, calculé à l'exécution sur les dossiers en tête du script : le prompt est
+     celui que la session aurait envoyé, au caractère près. Un dossier retiré en tête n'est plus cité. */
+  test('plusieurs dossiers : chaque passe reçoit son périmètre, recalculé sur les dossiers du script', async () => {
+    const racine = fs.mkdtempSync(path.join(app.dataDir, 'perim-'));
+    const [x, y, z] = ['x', 'y & z', 'w'].map((n) => { const d = path.join(racine, n); fs.mkdirSync(d); return d; });
+    const espion = path.join(app.dataDir, 'agent-perim.sh');
+    fs.writeFileSync(espion, `#!/bin/sh\nfor a in "$@"; do last="$a"; done\nprintf '%s' "$last" > "${racine}/prompt-$(basename "$PWD")"\n`);
+    fs.chmodSync(espion, 0o755);
+    const { blocPerimetre } = require('../src/core/prompts');
+    const lu = (d) => fs.readFileSync(path.join(racine, `prompt-${path.basename(d)}`), 'utf8');
+    const lt = (await app.api('POST', '/api/local-tasks', { prompt: 'Le front suit le back', dirs: [x, y, z] })).body;
+    const texte = (await exporter(lt.id)).texte.replace(/^BRANCH=.*$/m, "BRANCH=''");
+    const fichier = path.join(app.dataDir, 'perim.sh');
+    fs.writeFileSync(fichier, texte);
+    const r = await lancer(fichier, { AGENT_BIN: espion });
+    assert.equal(r.status, 0, r.stderr);
+    for (const [ici, autres] of [[x, [y, z]], [y, [x, z]], [z, [x, y]]]) {
+      assert.equal(lu(ici), localcoder.promptPremierePasse('Le front suit le back', blocPerimetre({ ici, autres })), `le périmètre de ${ici}`);
+    }
+    // Un seul dossier laissé en tête : plus de bloc, le prompt d'une session à un dossier.
+    fs.writeFileSync(fichier, texte.replace(/^FOLDERS=\(\n[\s\S]*?\n\)$/m, `FOLDERS=(\n  'x'\n)`));
+    fs.rmSync(path.join(racine, 'prompt-x'));
+    const seul = await lancer(fichier, { AGENT_BIN: espion });
+    assert.equal(seul.status, 0, seul.stderr);
+    assert.equal(lu(x), localcoder.promptPremierePasse('Le front suit le back'));
   });
 
   test('sans commit, les modifications restent en place ; sans retour, le dossier reste sur la branche de travail', async () => {

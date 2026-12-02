@@ -261,6 +261,23 @@ function avecConsignes(prompt, consignes) {
   return c ? `${prompt}\n\nConsignes permanentes, valables pour toutes les sessions :\n${c}` : prompt;
 }
 
+/* LE PÉRIMÈTRE D'UNE PASSE, quand la session porte sur plusieurs dossiers ou dépôts. Chaque cible a sa
+   propre passe et sa propre session d'agent, mais toutes reçoivent la même demande, qui décrit souvent le
+   travail de toutes : sans ce bloc, l'agent d'une cible planifiait — et codait — la part des autres.
+   `ici` est la cible de la passe, `autres` le reste de la session ; `lisibles` dit si l'agent peut les
+   ouvrir (un dossier local, oui ; le clone d'un autre dépôt, non). `n` force le compte affiché — le
+   script exporté s'en sert pour poser ses marques, qu'il remplace à l'exécution, avec `liste` (la liste
+   des autres déjà écrite). Vide sur une cible seule. */
+function blocPerimetre({ ici, autres = [], unite = 'dossier', lisibles = true, n, liste }) {
+  if (!autres.length) return '';
+  const pluriel = `${unite}s`;
+  return `PÉRIMÈTRE DE CETTE PASSE — cette session porte sur ${n || autres.length + 1} ${pluriel} ; cette passe ne `
+    + `traite que \`${ici}\`. Les autres sont traités par des passes séparées, chacun dans sa propre session `
+    + `d'agent :\n${liste || autres.map((a) => `- \`${a}\``).join('\n')}\n\nN'écris rien dans ces ${pluriel} et ne planifie pas `
+    + `leur part : ton plan, ton code et ta réponse ne portent que sur \`${ici}\`. Si ta part dépend d'eux (API, `
+    + `schéma, contrat), ${lisibles ? 'lis-les si besoin et ' : ''}signale-le dans ta réponse.`;
+}
+
 /* LES DÉFAUTS D'AVANT, gardés pour une seule raison : reconnaître un gabarit que personne n'a
    touché. Sans cette liste, l'installation existante garderait pour toujours un gabarit qui
    invoque `git-review` — jamais réécrit, puisqu'il ne correspond plus à aucun défaut connu, donc
@@ -356,5 +373,5 @@ function gabarit(field, cfg = {}) {
 }
 
 module.exports = {
-  PROMPTS, ANCIENS_PROMPTS, ANCIEN_PROMPT_REVIEW_COURT, ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER, FIELDS, isDefault, promptsFor, avecConsignes, gabarit,
+  PROMPTS, ANCIENS_PROMPTS, ANCIEN_PROMPT_REVIEW_COURT, ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER, FIELDS, isDefault, promptsFor, avecConsignes, blocPerimetre, gabarit,
 };

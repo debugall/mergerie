@@ -20,7 +20,7 @@ const specTicket = require('./spec');
 const planJira = require('./plan');
 const jiraplan = require('../integrations/jiraplan');
 const jiraspec = require('../integrations/jiraspec');
-const { avecConsignes } = require('../core/prompts');
+const { avecConsignes, blocPerimetre } = require('../core/prompts');
 const agentpass = require('../agent/pass');
 const protocol = require('../agent/protocol');
 const { etat } = require('../data/localstate');
@@ -429,6 +429,14 @@ function dryrunTests(prompt, cwd, taskId, { zone = 'session', avecTests = false 
   return (ecritIci ? `# Tests écrits (dry-run)\n\n- ${ici.project}` : '# Rien à écrire ici (dry-run)') + vus;
 }
 
+/* Les autres dépôts de la session, nommés par leur projet (et leur branche quand un projet revient deux
+   fois). Pas de « lis-les » : leur clone n'est pas celui de la passe, ni forcément à jour. */
+function perimetreCible(task, tg) {
+  const tous = targetsOf(task.id);
+  const nom = (x) => (tous.filter((y) => y.project === x.project).length > 1 ? `${x.project} · ${x.branch}` : x.project);
+  return blocPerimetre({ ici: nom(tg), autres: tous.filter((x) => x.id !== tg.id).map(nom), unite: 'dépôt', lisibles: false });
+}
+
 async function execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, forcePush, resume, passKind, imageIds, planOnly, scenAvecTests = false, lectureSeule = false }) {
   // On REPREND la session dès qu'un handle existe pour cette cible : la continuité vaut pour
   // le run initial, « Demander une correction » (followup), une relance, la reprise après
@@ -451,6 +459,14 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
         passes: t('log.task.reprise.passes', { n: b.passes || 0, count: b.passes || 0 }), tokens: reprise.tokensCourt(b.tokens || 0),
       }));
     }
+  }
+  /* LE PÉRIMÈTRE DE LA PASSE : chaque dépôt a sa passe, toutes reçoivent la même demande. Posé ICI, il
+     suit toutes les passes d'une cible — code, plan, approbation, révision, suivi, réponses, convergence,
+     chaîne de validation — et leur repli, qui réinjecte `promptText`. */
+  const perim = perimetreCible(task, tg);
+  if (perim) {
+    promptText = `${promptText}\n\n${perim}`;
+    if (promptRepli != null) promptRepli = `${promptRepli}\n\n${perim}`;
   }
   const cfg = getConfig();
   const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id);

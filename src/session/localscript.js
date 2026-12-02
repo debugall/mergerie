@@ -35,6 +35,7 @@ const { commitMessageFor } = require('./taskrunner');
 const { promptPremierePasse } = require('./localcoder');
 const { t } = require('../core/i18n');
 const prompts = require('../core/prompts');
+const { blocPerimetre } = prompts;
 const { nonFiable } = require('../core/nonfiable');
 const { convergeDefaults } = require('../review/converge');
 const { jiraBash } = require('./localscript-jira');
@@ -175,6 +176,10 @@ function construireScript(taskId, { converge, vierge }) {
   const i = complet.indexOf(task.prompt);
   const avant = i >= 0 ? complet.slice(0, i) : '';
   const apres = i >= 0 ? complet.slice(i + task.prompt.length) : '';
+  /* PLUSIEURS DOSSIERS : le même cadre, plus le périmètre de la passe — ses marques sont remplacées à
+     l'exécution, les dossiers se modifiant en tête du script. */
+  const multi = avecPreambule(promptPremierePasse(task.prompt, blocPerimetre({ ici: '__SCOPE_HERE__', autres: ['-'], n: '__SCOPE_N__', liste: '__SCOPE_OTHERS__' })));
+  const apresMulti = i >= 0 ? multi.slice(multi.indexOf(task.prompt) + task.prompt.length) : '';
   const agent = agentDe(task);
   const cfg = getConfig();
   /* VIERGE : un modèle à remplir — demande, branches, message et titre vides, et le script refuse
@@ -305,6 +310,7 @@ LOG_DIR=\${LOG_DIR:-''}
 ${c('framing')}
 ${heredoc('PROMPT_BEFORE', avant, '__BEFORE__').code}
 ${heredoc('PROMPT_AFTER', apres, '__AFTER__').code}
+${heredoc('PROMPT_AFTER_MULTI', apresMulti, '__AFTER_MULTI__').code}
 ${conv ? `${heredoc('PREAMBLE', conv.preambule, '__PREAMBLE__').code}
 ${heredoc('REVIEW_RULES', conv.regles, '__RULES__').code}
 ${heredoc('PREVIOUS_INTRO', t('local.script.previous-report'), '__PREVIOUS__').code}
@@ -434,7 +440,7 @@ commit_work() {
 }
 
 process_folder() {
-  local dir=$1 base='' start=HEAD target a t0
+  local dir=$1 base='' start=HEAD target a t0 prompt_after=$PROMPT_AFTER others
   local args=()
   [ -d "$dir" ] || fail "$(printf ${sq(m('no-folder'))} "$dir")"
   cd "$dir"
@@ -460,7 +466,14 @@ process_folder() {
   res step agent
   t0=$SECONDS
   AGENT_START=$(git rev-parse -q --verify HEAD 2>/dev/null || true)
-  "$AGENT_BIN" \${args[@]+"\${args[@]}"} \${AGENT_PROMPT_FORM[@]+"\${AGENT_PROMPT_FORM[@]}"} "$PROMPT_BEFORE$JIRA_PREFIX$PROMPT$PROMPT_AFTER" < /dev/null
+  # Several folders: this pass handles this one only, the others are named as handled by their own pass.
+  if [ \${#FOLDERS[@]} -gt 1 ]; then
+    others=$(for a in "\${FOLDERS[@]}"; do [ "$a" = "$dir" ] || printf -- '- \`%s\`\n' "$a"; done)
+    prompt_after=\${PROMPT_AFTER_MULTI//__SCOPE_N__/\${#FOLDERS[@]}}
+    prompt_after=\${prompt_after//__SCOPE_HERE__/"$dir"}
+    prompt_after=\${prompt_after//__SCOPE_OTHERS__/"$others"}
+  fi
+  "$AGENT_BIN" \${args[@]+"\${args[@]}"} \${AGENT_PROMPT_FORM[@]+"\${AGENT_PROMPT_FORM[@]}"} "$PROMPT_BEFORE$JIRA_PREFIX$PROMPT$prompt_after" < /dev/null
   ok "$(printf ${sq(m('step-agent-done'))} "$(fmt_dur $((SECONDS - t0)))")"
 
   if [ -z "$BRANCH" ]; then res status nobranch; return 0; fi

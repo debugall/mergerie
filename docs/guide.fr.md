@@ -725,6 +725,15 @@ Deux sous-onglets. Dans les deux cas, une session porte sur **un ou plusieurs pr
 sa propre branche, et sa date de création est affichée. Le **choix du dépôt se fait au clavier**
 (sélecteur avec recherche), comme celui des branches — utile quand la liste des dépôts est longue.
 
+**Plusieurs dépôts ou dossiers : chaque passe a son périmètre.** Chaque projet (ou dossier) est traité par
+sa propre passe, dans sa propre session d'agent, mais toutes reçoivent la même demande. Le prompt de chaque
+passe dit donc **laquelle est la sienne** et cite les autres comme traités par leurs propres passes : l'agent
+n'y écrit rien et ne planifie pas leur part — son plan, son code et sa réponse portent sur son projet seul ;
+s'il dépend des autres (API, schéma, contrat), il le signale. Vaut pour toutes les passes : plan, révision,
+approbation, codage, suivi, réponses aux questions, convergence. Hors dépôt en mode **yolo**, la liberté
+d'écrire hors du dossier reste, **sauf dans les autres dossiers de la session** ; en mode sécurisé, elle
+n'existe pas. Une session sur un seul projet ou dossier n'a pas ce bloc.
+
 **Ranger les sessions terminées.** Une session finie se **masque** sans être supprimée ; une case
 **« afficher les sessions masquées »** (dont l'état est mémorisé) les fait revenir, et un compteur
 rappelle combien sont filtrées. Vaut pour le codage, le codage sur dépôt local et l'exploration. Dans la
