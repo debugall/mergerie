@@ -2,18 +2,25 @@
 // @expose openLocalTaskEdit
 /* Dupliquer hors dépôt, éditer une question, reprendre une session, la branche suit le libellé, le `submit` de la modale. */
 /* Les choix git d'une session hors dépôt, de la carte vers le formulaire — pour l'édition ET la duplication. */
-function relireGitLocal(f, t) {
+async function relireGitLocal(f, t) {
   if (f.branch) f.branch.value = t.branch || '';
   if (f.commit_message) f.commit_message.value = t.commit_message || '';
   if (f.auto_push) f.auto_push.checked = !!t.auto_push;
   if (f.create_mr) f.create_mr.checked = !!t.create_mr;
   if (f.converge_after) f.converge_after.checked = !!t.converge_after;
+  // La chaîne de validation de la session (ou aucune) : sans cette relecture, celle de la fenêtre précédente restait cochée.
+  await initChaineVerif(t.verify_chain, t.verify_chain_skill, t.verify_chain_scenario);
   majGitLocal('local');
 }
 /* …et du formulaire vers le corps de la requête. Branche vide = pas de git : le serveur ignore alors le reste. */
 function corpsGitLocal(f) {
+  const branche = f.branch ? f.branch.value.trim() : '';
   return {
-    branch: f.branch ? f.branch.value.trim() : '',
+    branch: branche,
+    // La chaîne de validation : seulement avec une branche, qu'elle vérifie poussée (le serveur l'exige aussi).
+    verify_chain: branche ? chaineVerifValeur() : [],
+    verify_chain_skill: branche ? chaineSkillValeur() : null,
+    verify_chain_scenario: branche ? chaineScenarioValeur() : null,
     commit_message: f.commit_message ? f.commit_message.value : '',
     auto_push: f.auto_push ? f.auto_push.checked : false,
     create_mr: f.create_mr ? f.create_mr.checked : false,
@@ -48,7 +55,7 @@ async function dupliquerLocalTask(id) {
   if (f.review_after) f.review_after.checked = !!t.review_after;
   cliPreselection = t.cli_id || '';    // le binaire fait partie de ce qu'on copie
   if (f.session_id) f.session_id.value = '';
-  relireGitLocal(f, t);
+  await relireGitLocal(f, t);
   $('#taskModalTitle').textContent = tr('task.duplicate.title-local');
   infoDuplication(false, (d.images && d.images.length) || 0);
   boutonsCreation();
@@ -95,7 +102,7 @@ async function openLocalTaskEdit(id) {
   cliPreselection = t.cli_id || '';    // le binaire choisi, relu par showTaskModal
   poserDateProgrammee(f, t.scheduled_at);
   if (f.session_id) f.session_id.value = sharedSessionKey(t.dirs);
-  relireGitLocal(f, t);
+  await relireGitLocal(f, t);
   deplierAvanceSiRempli(f);
   $('#taskModalTitle').textContent = tr('local.edit-title');
   setTaskPieces('local', d.images);

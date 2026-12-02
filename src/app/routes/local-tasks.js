@@ -13,6 +13,10 @@ const i18n = require('../../core/i18n');
 const { t } = i18n;
 const notes = require('../../notes/notes');
 const jobs = require('../../jobs');
+const chaineVerif = require('../../jobs/chaine-verif');
+const chaineDiag = require('../../jobs/chaine-diagnostic');
+const chaineScen = require('../../jobs/chaine-scenario');
+const chaineLocale = require('../../jobs/chaine-locale');
 const workflow = require('../../jobs/workflow');
 const agentsession = require('../../agent/session');
 const agentpass = require('../../agent/pass');
@@ -50,6 +54,22 @@ function lireGit(body, actuel = null) {
   };
 }
 
+/* LA CHAÎNE DE VALIDATION d'une session hors dépôt : les vérificateurs dans l'ordre, le skill de diagnostic,
+   l'étape tests — comme sur dépôt. Elle vérifie une branche POUSSÉE : sans branche, pas de chaîne ; avec,
+   l'auto-push est forcé (`g` est corrigé en place). Absente du corps, la valeur en base est gardée. */
+function lireChaine(body, g, actuel = null) {
+  const b = body || {};
+  const pris = (k, norm) => (b[k] !== undefined ? norm(b[k]) : (actuel ? actuel[k] || null : null));
+  const chaine = g.branch ? pris('verify_chain', chaineVerif.normaliserChaine) : null;
+  if (!chaine) return { verify_chain: null, verify_chain_skill: null, verify_chain_scenario: null };
+  g.auto_push = 1;
+  return {
+    verify_chain: chaine,
+    verify_chain_skill: pris('verify_chain_skill', chaineDiag.normaliserSkill),
+    verify_chain_scenario: pris('verify_chain_scenario', chaineScen.normaliserScenario),
+  };
+}
+
 app.get('/api/local-tasks', wrap((req, res) => {
   // Même tri que les sessions de codage : d'abord ce qui tourne, puis ce qui vient de finir.
   const list = db.prepare(`SELECT * FROM local_task
@@ -81,6 +101,8 @@ app.get('/api/local-tasks', wrap((req, res) => {
       .get(String(lt.id));
     // Les étapes de son déroulé, dossier par dossier, et celle où elle en est.
     lt.workflow = workflow.friseLocale(lt, { job: jobs.jobLocalEnCoursPour(lt.id) });
+    // Sa session de validation (chaîne choisie, dossiers poussés) : l'id et l'état de la chaîne, pour la carte.
+    lt.validation = chaineLocale.resume(lt.id);
   }
   res.json(list);
 }));
@@ -93,12 +115,14 @@ app.post('/api/local-tasks', wrap((req, res) => {
   if (!list.length) throw new Error(t('err.local-dirs-required'));
   const now = new Date().toISOString();
   const g = lireGit(req.body);
+  const ch = lireChaine(req.body, g);
   const id = db.prepare(`INSERT INTO local_task (prompt, label, ask_questions, plan_first, shared, cli_id, cli_name, status,
-      branch, commit_message, auto_push, create_mr, converge_after, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?)`)
+      branch, commit_message, auto_push, create_mr, converge_after, verify_chain, verify_chain_skill, verify_chain_scenario, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(prompt.trim(), lireLibelle(label), ask_questions ? 1 : 0, plan_first ? 1 : 0,
       req.body && req.body.shared ? 1 : 0, cliChoisi.cliId || null, cliChoisi.cliName || null,
-      g.branch, g.commit_message, g.auto_push, g.create_mr, g.converge_after, now, now).lastInsertRowid;
+      g.branch, g.commit_message, g.auto_push, g.create_mr, g.converge_after,
+      ch.verify_chain, ch.verify_chain_skill, ch.verify_chain_scenario, now, now).lastInsertRowid;
   // Même principe que pour les sessions sur dépôt : la session fournie est rangée comme
   // si la première passe l'avait créée, `localcoder` la reprend alors sans rien savoir.
   /* `path` reste à la chaîne vide : la colonne est `NOT NULL` depuis l'origine, et elle est
@@ -164,8 +188,10 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
   }
   if (prompt != null && !String(prompt).trim()) throw new Error(t('err.prompt-requis'));
   const g = lireGit(req.body, lt);
+  const ch = lireChaine(req.body, g, lt);
   db.prepare(`UPDATE local_task SET prompt = ?, label = ?, ask_questions = ?, plan_first = ?, cli_id = ?, cli_name = ?,
-      branch = ?, commit_message = ?, auto_push = ?, create_mr = ?, converge_after = ?, updated_at = ? WHERE id = ?`)
+      branch = ?, commit_message = ?, auto_push = ?, create_mr = ?, converge_after = ?,
+      verify_chain = ?, verify_chain_skill = ?, verify_chain_scenario = ?, updated_at = ? WHERE id = ?`)
     .run(prompt != null ? String(prompt).trim() : lt.prompt,
       label === undefined ? lt.label : lireLibelle(label),
       // Absent du body → on garde la valeur actuelle, comme pour les sessions sur dépôt.
@@ -173,6 +199,7 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
       plan_first == null ? lt.plan_first : (plan_first ? 1 : 0),
       cliEdit.cliId || null, cliEdit.cliName || null,
       g.branch, g.commit_message, g.auto_push, g.create_mr, g.converge_after,
+      ch.verify_chain, ch.verify_chain_skill, ch.verify_chain_scenario,
       new Date().toISOString(), lt.id);
   savePiecesEtImages('local', lt.id, req.body || {});
   applySessionId('local_task_dir', 'task_id', lt.id, sessionId, localDirsFor(lt.id));
@@ -379,6 +406,7 @@ app.delete('/api/local-tasks/:id', wrap((req, res) => {
   if (aSupprimer) exigerProprietaire('local_task', aSupprimer);
   agentpass.removeTask('local', id);                     // pas de FK : nettoyage explicite
   pieces.removeOwner('local', id);
+  chaineLocale.supprimer(id);                            // sa session de validation n'a pas de sens seule
   db.prepare('DELETE FROM local_task WHERE id = ?').run(id); // cascade sur dirs + images
   try { fs.rmSync(path.join(TASKS_DIR, 'local', String(id)), { recursive: true, force: true }); } catch { /* rien */ }
   res.json({ ok: true });

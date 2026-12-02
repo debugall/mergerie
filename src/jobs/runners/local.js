@@ -9,6 +9,7 @@ const localcoder = require('../../session/localcoder');
 const { t } = require('../../core/i18n');
 const { suiviAutomatique, todoQuestionLocal } = require('../apres-session');
 const apresLocal = require('../apres-local');
+const chaineLocale = require('../chaine-locale');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
 const cli = require('../../agent/cli');
 
@@ -58,6 +59,9 @@ async function runLocalJob(jobId, taskId, opts = {}) {
       // La MR et la convergence d'abord : un suivi armé repartirait sur une branche encore en chantier.
       await cli.avecSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId), onLog, () => apresLocal.publier(taskId, onLog, converger, { dirIds: traites }));
       if (converger) localcoder.syncStatus(taskId);
+      /* La chaîne de validation, s'il y en a une : sa session de validation suit les SHA que les dossiers viennent
+         de pousser. Une erreur ici ne fait pas échouer la passe : le code est poussé, la chaîne le dira. */
+      try { await chaineLocale.synchroniser(taskId, onLog); } catch (e) { onLog(t('log.chaine.local.error', { message: e.message })); }
       if (!suiviAutomatique('local', taskId, onLog)) notify.push('session_done', { local_task_id: taskId });
     }
   } catch (e) {

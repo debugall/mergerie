@@ -109,6 +109,8 @@ function taskHead(t) {
       ${t.spec_key ? `<button type="button" class="tag task-spec" data-spec-open="${esc(t.spec_key)}" title="${esc(tr('task.card.spec-title', { key: t.spec_key }))}">${svgIco('tag')} ${esc(tr('task.card.spec', { key: t.spec_key }))}</button>` : ''}
       ${t.triggered_by === 'schedule' ? `<span class="tag" title="${esc(tr('agents.card.by-schedule'))}">${svgIco('clock')}</span>` : ''}
       ${badgeProgrammation(t, '')}${badgeRecurrence(t)}${plBadgeSession(t)}
+      ${/* La session de validation d'une session hors dépôt : la porte retour vers elle. */''}
+      ${t.local_task_id ? `<button type="button" class="tag task-validation-locale" data-local-origine="${t.local_task_id}" title="${esc(tr('task.chaine.local-open'))}">${svgIco('doc')} ${esc(tr('task.chaine.local-of', { id: t.local_task_id }))}</button>` : ''}
       ${/* Chez tout le monde, ou à soi : la question se pose d'un coup d'œil, comme pour une
             page de notes. Le pictogramme est le même — c'est le même geste. */''}
       ${shareMark(t)}${tagReprise(t)}
@@ -287,3 +289,9 @@ function targetStepper(tg) {
   }).join('');
   return `<span class="tstepper${merged ? ' merged' : ''}" aria-label="${esc(labels.slice(0, done).join(' → '))}">${pips}</span>`;
 }
+
+// La session de validation mène à sa session hors dépôt (Codage sur dépôt local), où elle se relance.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-local-origine]');
+  if (b) ouvrirSession(Number(b.dataset.localOrigine), 'local');
+});

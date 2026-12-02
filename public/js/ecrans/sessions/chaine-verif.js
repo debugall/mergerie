@@ -119,6 +119,7 @@ function majChaineVerif() {
   if (ligne) ligne.hidden = actif;
   if (actif && sel && sel.value) sel.value = '';
   if (actif && f && f.auto_push && !f.auto_push.checked) f.auto_push.checked = true;
+  if (taskKind === 'local') majGitLocal('local');   // hors dépôt : la chaîne verrouille l'auto-push
 }
 const chaineVerifValeur = () => [...chaineOrdre];
 $('#taskChaineSkill') && $('#taskChaineSkill').addEventListener('change', (e) => { chaineSkillVoulu = e.target.value; });

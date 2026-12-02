@@ -269,6 +269,9 @@ app.post('/api/tasks/:id/reconcile', wrap((req, res) => {
 app.post('/api/tasks/:id/run', wrap(async (req, res) => {
   const tache = taskById(Number(req.params.id));
   if (!tache) throw new Error(t('err.session-introuvable'));
+  /* La session de validation d'une session hors dépôt n'a rien à coder : la relancer recoderait la demande dans le
+     clone de Mergerie. On la relance depuis sa session hors dépôt ; sa chaîne, elle, se relance ici. */
+  if (tache.local_task_id) { const e = new Error(t('err.chaine.local-run', { id: tache.local_task_id })); e.code = 'BUSY'; throw e; }
   const targetIds = normalizeTargetIds(tache.id, req.body && req.body.targets);
   if (tache.kind === 'code') {
     for (const tg of db.prepare('SELECT * FROM task_target WHERE task_id = ?').all(tache.id)) {

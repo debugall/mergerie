@@ -159,3 +159,12 @@
 /* Sur un écran étroit, une puce longue (« MR !214 · 7,5/10 · vérifiée ») passe à la ligne dans
    sa largeur au lieu de pousser la carte hors de l'écran. */
 .target-line .tag { max-width: 100%; white-space: normal; }
+
+/* Hors dépôt, « une fois le code écrit » ne garde que la chaîne de validation : le vérificateur unique, Jira et
+   la review supposent un dépôt enregistré. */
+.task-checks-local > :not(#taskChaineBox) { display: none; }
+/* La ligne de la chaîne sur la carte hors dépôt : son état, et la porte vers sa session de validation. */
+.task-chaine-local { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; font-size: var(--fs-sm); }
+.task-chaine-local.is-attention { color: var(--amber-text); }
+.task-chaine-local.is-validated, .task-chaine-local.is-passed { color: var(--ok-text); }
+.task-validation-locale { cursor: pointer; }

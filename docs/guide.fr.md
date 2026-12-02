@@ -1479,6 +1479,16 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   passes) ; les dossiers pas encore codés le sont, ceux qui ont été commités sans push — ou codés avant qu'on ajoute la
   branche — sont commités et poussés, puis la MR s'ouvre et converge, dossier par dossier. Les cases de la session ne
   changent pas : un `Relancer` ultérieur ne convergera pas de lui-même.
+  **La chaîne de validation**, avec une branche : la même liste que sur dépôt (vérificateurs dans l'ordre, skill de
+  diagnostic, tests à écrire), qui force l'auto-push — elle vérifie la branche **poussée**. Elle ne tourne pas dans
+  ton dossier : à la fin de la passe, une **session de validation** sur dépôt est créée dans **Codage** (« Validation ·
+  <libellé> »), avec pour projets les dépôts reconnus des dossiers poussés (par leur remote `origin`), à leur SHA ; la
+  chaîne ordinaire y tourne — base, branche, diagnostic, tests écrits, MR prête. Un dossier sans remote reconnu n'y entre
+  pas, le journal dit pourquoi ; chaque passe suivante y fait suivre le nouveau SHA. La carte hors dépôt dit l'état de la
+  chaîne et ouvre sa session de validation, dont la carte ramène à la session hors dépôt. Ce que le diagnostic corrige
+  ou que l'étape tests écrit part sur la branche distante, depuis le clone de Mergerie : un `git pull` dans ton dossier
+  le rapporte. La session de validation ne se relance pas elle-même (sa chaîne, si) ; elle part avec la session hors
+  dépôt quand on supprime celle-ci.
   **Exporter en script** (icône de téléchargement sur la carte, qui ouvre une modale à trois cases : **avec convergence**,
   **script vierge** et **mode yolo** — cochée par défaut si le poste est en yolo ; décochée, le script porte les options du
   mode sécurisé, l'agent modifie les fichiers du dossier de travail sans rien demander mais sans `--dangerously-skip-permissions`,

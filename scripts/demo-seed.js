@@ -1605,6 +1605,32 @@ mrsP3x.forEach((mr) => {
   ];
   db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify(etapes), chaineId);
 
+  /* HORS DÉPÔT, LA CHAÎNE AUSSI : « Cache des tarifs », codée dans le dossier `api-core` de l'utilisateur, sa
+     branche poussée — et sa SESSION DE VALIDATION sur le dépôt reconnu par le remote, où la chaîne est passée
+     au vert. La carte hors dépôt dit « tout est vert » et ouvre la session de validation, qui ramène à elle. */
+  {
+    const branche = 'feature/cache-tarifs';
+    const demande = 'Mets en cache la grille tarifaire (5 min) et invalide-la à chaque import.';
+    const lt = db.prepare(`INSERT INTO local_task (prompt, label, status, branch, auto_push, verify_chain, created_at, updated_at, finished_at)
+      VALUES (?,?,?,?,1,?,?,?,?)`).run(demande, 'Cache des tarifs', 'done', branche, JSON.stringify([verifierId]), at(0.9), at(0.9), at(0.9)).lastInsertRowid;
+    db.prepare(`INSERT INTO local_task_dir (task_id, path, status, branch, base_branch, git_status, commit_sha, updated_at)
+      VALUES (?,?,?,?,?,?,?,?)`).run(lt, '/home/moi/dev/api-core', 'done', branche, 'main', 'pushed', 'c4ce7a1', at(0.9));
+    const val = db.prepare(`INSERT INTO task (repo_id, prompt, label, branch, base_branch, status, kind, verify_chain, auto_push, local_task_id, created_at, updated_at)
+      VALUES (?,?,?,?,?,'pushed','code',?,1,?,?,?)`).run(repoIds['groupe/api-core'], demande, 'Validation · Cache des tarifs', branche, 'main',
+      JSON.stringify([verifierId]), lt, at(0.89), at(0.89)).lastInsertRowid;
+    db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at)
+      VALUES (?,?,?,?,'pushed',?,?)`).run(val, repoIds['groupe/api-core'], branche, 'main', 'c4ce7a1', at(0.89));
+    const cid = db.prepare('INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?,?,?,?,?)')
+      .run(val, '[]', 'passed', at(0.88), at(0.85)).lastInsertRowid;
+    const run = (ref, quand) => {
+      const id = verif(null, verifierId, 'integ (démo)', 'verified_pass', [{ ...api, branch: ref }], quand);
+      db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(cid, id);
+      return { verification_id: id, sig: '', at: quand };
+    };
+    db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify([{ verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null,
+      base: { depuis: 0, runs: [run('main', at(0.87))] }, head: { depuis: 0, runs: [run(branche, at(0.86))] } }]), cid);
+  }
+
   /* « PRÊT À LANCER » : une session de la journée enregistrée sans être lancée — ticket PROJ-1421, dépôt saisi
      dans la fenêtre, chaîne reprise du modèle. Le cockpit la propose avec Lancer, Éditer, Supprimer. */
   const pret = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, verify_chain, auto_push, created_at, updated_at)

@@ -106,6 +106,18 @@ function localPlanForm(t, d) {
   </div>`;
 }
 
+/* LA CHAÎNE DE VALIDATION d'une session hors dépôt : elle tourne sur sa session de validation (Codage), créée à la
+   première passe poussée. Ici, son état et la porte vers elle — ou « pas encore lancée » tant que rien n'est poussé. */
+function chaineLocaleHtml(t) {
+  if (!t.verify_chain) return '';
+  const v = t.validation;
+  const etat = v && v.status ? tr(`task.chaine.status.${v.status}`) : tr('local.chaine.pending');
+  return `<div class="task-chaine-local${v && v.status ? ` is-${esc(v.status)}` : ''}" data-chaine-locale="${t.id}">
+    <span>${esc(etat)}</span>
+    ${v ? `<button type="button" class="btn btn-sm" data-lchaine-open="${v.task_id}">${svgIco('external')} ${esc(tr('local.chaine.open'))}</button>` : ''}
+  </div>`;
+}
+
 function localCard(t) {
   const st = TASK_STATUS[t.status] || { label: t.status, cls: '' };
   const canRun = ['new', 'error', 'done', 'planned'].includes(t.status);
@@ -128,6 +140,7 @@ function localCard(t) {
       ${coutCarte(t)}${badgeTodoAttente(t)}
       ${/* Plusieurs dossiers : chacun porte sa frise sur sa ligne ; ici, l'étape en cours et « Continuer ». */''}
       ${friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { commun: n > 1 })}
+      ${chaineLocaleHtml(t)}
       ${toggleProjetsHtml('local', t.id, n)}
       <div class="targets"${projetsVisibles('local', t.id, n) ? '' : ' hidden'}>${(t.dirs || []).map((d) => localDirLine(d, t, n > 1 ? friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { cible: d.id }) : '')).join('')}</div>
       ${suiviBlock(t, 'l')}
@@ -192,6 +205,7 @@ function renderLocalTasks() {
   /* Le codage hors dépôt a sa propre liste : `wireTaskActions` ne porte que sur `#taskList`,
      le repli doit donc être câblé ici aussi. */
   $$('#localList [data-tfold]').forEach((b) => b.addEventListener('click', () => basculerProjets(b.dataset.tfold)));
+  $$('#localList [data-lchaine-open]').forEach((b) => b.addEventListener('click', () => ouvrirSession(Number(b.dataset.lchaineOpen), 'code')));
   $$('#localList [data-lrun]').forEach((b) => b.addEventListener('click', async () => {
     const t2 = localTasks.find((x) => String(x.id) === b.dataset.lrun);
     if (!await confirmerRelance(t2 && t2.status !== 'new')) return;

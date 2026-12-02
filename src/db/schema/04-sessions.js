@@ -181,6 +181,14 @@ try { db.exec('ALTER TABLE local_task_dir ADD COLUMN questions_json TEXT'); } ca
 /* « Planifier d'abord » hors dépôt : la première passe rend un plan par dossier (statut `planned`),
    l'approbation reprend la session du dossier pour coder — comme `task.plan_first`. */
 try { db.exec('ALTER TABLE local_task ADD COLUMN plan_first INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+/* LA CHAÎNE DE VALIDATION HORS DÉPÔT : les mêmes trois champs que `task` (vérificateurs dans l'ordre, skill de
+   diagnostic, étape tests). Elle tourne sur une SESSION DE VALIDATION sur dépôt, créée pour la session hors dépôt
+   (`jobs/chaine-locale.js`) : ses projets sont les dépôts reconnus des dossiers poussés, à leurs SHA — c'est
+   `task.local_task_id` qui l'y rattache (de poste : la session hors dépôt n'a pas le même id ailleurs). */
+try { db.exec('ALTER TABLE local_task ADD COLUMN verify_chain TEXT'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE local_task ADD COLUMN verify_chain_skill TEXT'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE local_task ADD COLUMN verify_chain_scenario TEXT'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE task ADD COLUMN local_task_id INTEGER'); } catch { /* déjà présente */ }
 /* « Une branche, un commit, un push, une MR, une convergence » hors dépôt — FACULTATIF, et
    seulement quand `branch` est renseignée : sans nom de branche, la session reste ce qu'elle a
    toujours été (l'agent écrit en place, rien n'est commité). Les cinq colonnes de `local_task`

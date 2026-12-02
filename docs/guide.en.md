@@ -1410,6 +1410,16 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   passes); folders not yet coded are coded, those committed without a push — or coded before the branch was added —
   are committed and pushed, then the MR opens and converges, folder by folder. The session's boxes do not change: a
   later `Run again` will not converge on its own.
+  **The validation chain**, with a branch: the same list as on a repository (verifiers in order, diagnosis skill,
+  tests to write), which forces auto-push — it verifies the **pushed** branch. It does not run in your folder: at the
+  end of the pass, a repository **validation session** is created in **Coding** (“Validation · <label>”), whose
+  projects are the recognised repositories of the pushed folders (through their `origin` remote), at their SHA; the
+  ordinary chain runs there — base, branch, diagnosis, tests written, MR ready. A folder without a recognised remote
+  stays out, and the log says why; each later pass makes it follow the new SHA. The local repo card shows the chain's
+  state and opens its validation session, whose card leads back to the local repo session. What the diagnosis fixes
+  or the tests step writes goes to the remote branch, from Mergerie's clone: a `git pull` in your folder brings it
+  back. The validation session is not run again by itself (its chain is); it goes away with the local repo session
+  when that one is deleted.
   **Export as script** (download icon on the card, which opens a modal with three boxes: **with convergence**,
   **blank script** and **yolo mode** — ticked by default when the machine runs in yolo; unticked, the script carries the
   secure mode's options, the agent edits the working folder's files without asking but without `--dangerously-skip-permissions`,
