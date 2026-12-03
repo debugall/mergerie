@@ -359,10 +359,13 @@ function friseLocale(lt, { job = null } = {}) {
     const note = String(d.git_note || '');
     const enRoute = code === 'fait' && !!job;
     etapes.push({ cle: 'commit', etat: ['committed', 'pushed'].includes(gs) ? 'fait' : gs === 'unchanged' ? 'saute' : enRoute ? 'en_cours' : 'a_venir', projet, dir_id: d.id });
-    if (gs === 'unchanged') return;   // rien de modifié : ni push, ni MR, ni convergence
+    /* Rien de modifié : ni push, ni MR, ni convergence — sauf si une passe d'avant a déjà poussé et ouvert la
+       MR (relance après une édition, suivi sans effet) : la branche est sur la forge, son histoire reste. */
+    const dejaPoussee = gs === 'unchanged' && !!d.mr_iid;
+    if (gs === 'unchanged' && !dejaPoussee) return;
     // Une MR déjà ouverte (« Converger » depuis la carte, sans les cases) garde ses étapes.
-    if (lt.auto_push || lt.create_mr || converger || gs === 'pushed') {
-      etapes.push({ cle: 'push', etat: gs === 'pushed' ? 'fait' : (gs === 'committed' && enRoute ? 'en_cours' : 'a_venir'), projet, dir_id: d.id });
+    if (lt.auto_push || lt.create_mr || converger || gs === 'pushed' || dejaPoussee) {
+      etapes.push({ cle: 'push', etat: gs === 'pushed' || dejaPoussee ? 'fait' : (gs === 'committed' && enRoute ? 'en_cours' : 'a_venir'), projet, dir_id: d.id });
     }
     if (!(lt.create_mr || converger || d.mr_iid)) return;
     let mr = 'a_venir';

@@ -309,6 +309,7 @@ describe('La frise du déroulé, cas par cas', () => {
     dossier('c', { git: 'pushed', note: 'mr-error: 403 interdit' });
     dossier('d', { git: 'pushed', iid: 5, url: 'https://gitlab.test/grp/d/-/merge_requests/5' });
     dossier('e', { git: 'unchanged' });
+    dossier('f', { git: 'unchanged', iid: 6, url: 'https://gitlab.test/grp/f/-/merge_requests/6' });
     const lt = app.db.prepare('SELECT * FROM local_task WHERE id = ?').get(ltId);
     let f = wf.friseLocale(lt);
     const de = (label) => resume(f.etapes.filter((e) => e.projet === label));
@@ -319,6 +320,9 @@ describe('La frise du déroulé, cas par cas', () => {
     assert.equal(f.etapes.find((e) => e.projet === 'c' && e.cle === 'mr').detail, '403 interdit');
     assert.deepEqual(['mr_iid', 'mr_url'].map((k) => f.etapes.find((e) => e.projet === 'd' && e.cle === 'mr')[k]), [5, 'https://gitlab.test/grp/d/-/merge_requests/5']);
     assert.deepEqual(de('e'), ['code:fait', 'commit:saute'], 'rien de modifié : rien après');
+    // Relancé sans rien de neuf après une passe qui avait poussé et ouvert la MR : son push, sa MR et sa convergence restent.
+    assert.deepEqual(de('f'), ['code:fait', 'commit:saute', ...de('d').slice(2)], 'comme le dossier poussé avec sa MR, convergence comprise');
+    assert.ok(de('f').length > 4, 'la convergence reste affichée');
     // La question répondue, la MR en échec devient l'étape arrêtée : « Converger » la reprend.
     app.db.prepare("UPDATE local_task_dir SET status = 'done', git_status = 'unchanged' WHERE id = ?").run(question);
     f = wf.friseLocale(lt);
