@@ -112,4 +112,18 @@ function compterAToi({ maintenant = new Date() } = {}) {
       .filter((l) => l.status === 'needs_input' || l.status === 'planned' || !jobLocalEnCoursPour(l.id)).length;
 }
 
-module.exports = { construire, compterAToi, modeles, raisonsChaine, FENETRE_JOURS };
+/* Le nombre de lignes « en cours » : l'indicateur d'activité de l'en-tête, relu avec l'état de l'application. Même
+   règle que `construire` — une session qui attend l'utilisateur (question, plan, erreur sans job) n'y est pas. */
+function compterEnCours({ maintenant = new Date() } = {}) {
+  const depuis = new Date(maintenant.getTime() - FENETRE_JOURS * 86400000).toISOString();
+  const surDepot = db.prepare(`SELECT t.id, t.status, v.status chaine FROM task t
+    LEFT JOIN verif_chaine v ON v.task_id = t.id AND t.verify_chain IS NOT NULL
+    WHERE t.kind = 'code' AND t.updated_at >= ? AND t.status NOT IN ('needs_input', 'planned')`).all(depuis)
+    .filter((l) => jobEnCoursPour(l.id) || l.status === 'running' || (l.chaine === 'running' && l.status !== 'error')).length;
+  const horsDepot = db.prepare(`SELECT lt.id, lt.status, EXISTS (SELECT 1 FROM local_task_dir d WHERE d.task_id = lt.id AND d.status = 'error') erreur
+    FROM local_task lt WHERE lt.updated_at >= ? AND lt.status NOT IN ('needs_input', 'planned')`).all(depuis)
+    .filter((l) => jobLocalEnCoursPour(l.id) || (l.status === 'running' && !l.erreur)).length;
+  return surDepot + horsDepot;
+}
+
+module.exports = { construire, compterAToi, compterEnCours, modeles, raisonsChaine, FENETRE_JOURS };

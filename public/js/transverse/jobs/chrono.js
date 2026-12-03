@@ -1,5 +1,5 @@
 'use strict';
-/* Temps écoulé du job ; chrono de session de travail. */
+/* Temps écoulé du job. */
 /* ---------- Temps écoulé du job ----------
    Une review sur trente MR peut tourner un quart d'heure : sans compteur, impossible de
    savoir si le job avance depuis dix secondes ou depuis dix minutes. On mesure à partir du
@@ -105,64 +105,3 @@ $('#logStop').addEventListener('click', async () => {
   catch (e) { toast(e.message, true); }
   finally { setTimeout(() => { b.disabled = false; b.innerHTML = `<svg class="ico"><use href="#i-stop"/></svg>Stop`; refreshStatus(); }, 500); }
 });
-
-/* ---------- Chrono de session de travail ---------- */
-(function () {
-  const KEY = 'aidevtools_chrono';
-  const RESUME_GAP = 8000; // au-delà, on considère le navigateur fermé -> pas de reprise auto
-  let accMs = 0;      // temps réellement compté (hors run en cours)
-  let startedAt = 0;  // Date.now() du début du run courant (0 si en pause) — en mémoire seulement
-  let tick = null;
-
-  const elapsed = () => accMs + (startedAt ? Date.now() - startedAt : 0);
-  // On persiste le temps RÉELLEMENT écoulé + un battement horodaté (pas l'horloge de départ).
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ms: elapsed(), running: !!startedAt, beat: Date.now() })); } catch { /* ignore */ } };
-  const pad = (n) => String(n).padStart(2, '0');
-  const fmt = (ms) => {
-    const s = Math.floor(ms / 1000); const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60);
-    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
-  };
-  const render = () => {
-    const ms = elapsed();
-    $('#chronoTime').textContent = fmt(ms);
-    const running = !!startedAt;
-    $('#chrono').classList.toggle('running', running);
-    /* À zéro et à l'arrêt, il se réduit : l'heure ne dit rien et la remise à zéro n'a rien à
-       remettre. C'est l'état dans lequel il passe l'essentiel du temps, en haut à droite de
-       tous les écrans. */
-    $('#chrono').classList.toggle('idle', !running && ms === 0);
-    $('#chronoStart').hidden = running;
-    $('#chronoPause').hidden = !running;
-    $('#chronoReset').hidden = !running && ms === 0;
-  };
-  const beat = () => { render(); save(); };               // chaque battement met à jour ET sauvegarde
-  const startTick = () => { if (!tick) tick = setInterval(beat, 1000); };
-  const stopTick = () => { if (tick) { clearInterval(tick); tick = null; } };
-
-  $('#chronoStart').addEventListener('click', () => { if (!startedAt) { startedAt = Date.now(); save(); startTick(); render(); } });
-  $('#chronoPause').addEventListener('click', () => { if (startedAt) { accMs = elapsed(); startedAt = 0; save(); stopTick(); render(); } });
-  $('#chronoReset').addEventListener('click', () => { accMs = 0; startedAt = 0; save(); stopTick(); render(); });
-
-  // Synchro multi-onglets : l'événement 'storage' ne se déclenche que dans les AUTRES
-  // onglets. On adopte l'état écrit, en réinitialisant startedAt à maintenant quand ça
-  // tourne (sinon deux onglets running divergeraient en ajoutant chacun leur propre delta).
-  window.addEventListener('storage', (e) => {
-    if (e.key !== KEY || !e.newValue) return;
-    let s;
-    try { s = JSON.parse(e.newValue); } catch { return; }
-    accMs = s.ms || 0;
-    if (s.running) { startedAt = Date.now(); startTick(); }
-    else { startedAt = 0; stopTick(); }
-    render();
-  });
-
-  // Restauration : on repart du temps sauvegardé. On ne reprend le décompte QUE si le
-  // dernier battement est récent (simple rechargement) ; sinon on reste en pause.
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY) || '{}');
-    accMs = s.ms || 0;
-    if (s.running && (Date.now() - (s.beat || 0)) < RESUME_GAP) { startedAt = Date.now(); startTick(); }
-  } catch { /* ignore */ }
-  render();
-})();
-

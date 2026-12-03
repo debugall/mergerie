@@ -37,8 +37,6 @@ async function runLocalJob(jobId, taskId, opts = {}) {
       fin = 'stopped';
       return;
     }
-    setJob(jobId, { status: 'done', done_count: 1, finished_at: new Date().toISOString(), message: '' });
-    logLine(jobId, null, t('log.job.local-end', { id: jobId }));
     /* UN DOSSIER ATTEND UNE RÉPONSE : ce n'est ni une fin ni un échec. On prévient, on pose la
        todo, et surtout on n'arme PAS le suivi automatique — il repartirait sur une question
        restée sans réponse. */
@@ -64,6 +62,10 @@ async function runLocalJob(jobId, taskId, opts = {}) {
       try { await chaineLocale.synchroniser(taskId, onLog); } catch (e) { onLog(t('log.chaine.local.error', { message: e.message })); }
       if (!suiviAutomatique('local', taskId, onLog)) notify.push('session_done', { local_task_id: taskId });
     }
+    /* Terminé APRÈS la MR, la convergence et la chaîne : elles tournent dans ce job. Posé avant, le journal disait
+       « terminé » pendant que la convergence faisait défiler ses commandes. */
+    setJob(jobId, { status: 'done', done_count: 1, finished_at: new Date().toISOString(), message: '' });
+    logLine(jobId, null, t('log.job.local-end', { id: jobId }));
   } catch (e) {
     if (proc.isCancelled()) {
       db.prepare("UPDATE local_task SET status = 'new', updated_at = ? WHERE id = ?").run(new Date().toISOString(), taskId);

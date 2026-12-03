@@ -234,6 +234,7 @@ async function refreshStatus() {
       aToi.title = '';
       aToi.setAttribute('aria-label', bulle);
     }
+    majActivite(s);
     const job = s.job;
     const running = s.running;
     const queued = s.queued || 0;

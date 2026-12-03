@@ -1076,6 +1076,11 @@ their strip folder by folder: a plan or a question waiting, a folder in error �
 while another folder waits for its plan —, saved and not yet started, running, finished; the row opens the
 card in **Local repo coding**, and the badge counts them.
 
+**What is running, from any screen.** At the top right, the activity icon (in place of the former work-session
+timer) spins as soon as a session is **Running** and shows how many; at rest it is grey and still. A click opens
+its panel: each running session with its step, its projects and for how long, opening its card; below, a reminder
+of what waits for you and **Open Supervision**. Escape or a click elsewhere closes it.
+
 **The workflow strip.** Each row — and, in **Coding** and **Local repo coding**, each session card, re-read every 3 s while a step is running or queued, without reloading the page — shows
 **every step** of the session, in order, and what is going to happen: **Coding** → **Push** → the convergence loop (**Review** with its score, then **Fix n** and
 **Review n** per pass, and the end — threshold reached, cap, score dropping) → each verifier of the chain

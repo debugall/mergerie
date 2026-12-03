@@ -1124,6 +1124,12 @@ plan ou une question qui attend, un dossier en erreur — nommé avec son erreur
 attend son plan —, enregistrée sans être lancée, en cours, terminée ; la ligne ouvre sa carte dans **Codage
 sur dépôt local**, et la pastille les compte.
 
+**Ce qui tourne, depuis n'importe quel écran.** En haut à droite, l'icône d'activité (à la place de l'ancien
+chrono de session de travail) tourne dès qu'une session est **En cours** et en porte le nombre ; au repos, elle
+est grise et immobile. Un clic ouvre son panneau : chaque session en cours avec son étape, ses projets et depuis
+quand, qui ouvre sa carte ; en bas, le rappel de ce qui t'attend et **Ouvrir la Supervision**. Échap ou un clic
+ailleurs le referme.
+
 **La frise du déroulé.** Chaque ligne — et, dans **Codage** et **Codage sur dépôt local**, chaque carte de
 session, relue toutes les 3 s tant qu'une étape tourne ou attend, sans recharger la page — montre **toutes les étapes** de la session, dans l'ordre, et ce qui va se passer : **Codage** → **Push** → la boucle de convergence (**Review** avec sa note, puis
 **Correction n** et **Review n** par passe, et la fin — seuil atteint, plafond, note en baisse) → chaque

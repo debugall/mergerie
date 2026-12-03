@@ -170,24 +170,6 @@ describe('Transverse — accueil, états vides, bandeau, notifications, langue',
     assert.match(await page.locator('#dryBadge').getAttribute('title'), /simulés|IA/);
   });
 
-  test('le chrono démarre, se met en pause, survit au rechargement et se remet à zéro', async () => {
-    await page.waitForSelector('#chrono.idle');
-    assert.equal(await page.locator('#chronoTime').textContent(), '00:00');
-    await page.locator('#chronoStart').click();
-    await page.waitForSelector('#chrono.running');
-    await page.waitForFunction(() => document.querySelector('#chronoTime').textContent !== '00:00', null, { timeout: 10000 });
-    await page.locator('#chronoPause').click();
-    await page.waitForSelector('#chronoStart:not([hidden])');
-    const fige = await page.locator('#chronoTime').textContent();
-    assert.notEqual(fige, '00:00');
-    await recharger();
-    await page.waitForFunction((t) => document.querySelector('#chronoTime').textContent === t, fige);
-    assert.equal(await page.locator('#chrono').evaluate((el) => el.classList.contains('running')), false, 'en pause, il le reste');
-    await page.locator('#chronoReset').click();
-    await page.waitForSelector('#chrono.idle');
-    assert.equal(await page.locator('#chronoTime').textContent(), '00:00');
-  });
-
   /* ------------------------------------------------------ le bandeau du bas ---- */
 
   test('« live / stats » bascule d’un clic, libellé et bulle compris', async () => {

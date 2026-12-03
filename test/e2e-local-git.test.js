@@ -124,6 +124,13 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
     const run = app.db.prepare(`SELECT c.status FROM convergence_run c JOIN mr ON mr.id = c.mr_id
       WHERE mr.iid = ?`).get(fin.dirs[0].mr_iid);
     assert.ok(run, 'une convergence a été lancée sur cette MR');
+    /* La convergence tourne DANS le job hors dépôt : il ne se dit terminé qu'après elle. Il le disait avant, et le
+       journal affichait « terminé » pendant que la convergence faisait défiler ses commandes. */
+    const conv = app.db.prepare(`SELECT c.finished_at FROM convergence_run c JOIN mr ON mr.id = c.mr_id WHERE mr.iid = ?
+      ORDER BY c.id DESC`).get(fin.dirs[0].mr_iid);
+    const job = app.db.prepare("SELECT id, finished_at FROM job WHERE kind = 'local' ORDER BY id DESC").get();
+    assert.ok(conv.finished_at && job.finished_at >= conv.finished_at, `job fini à ${job.finished_at}, convergence à ${conv.finished_at}`);
+    assert.match(app.db.prepare('SELECT text FROM job_log WHERE job_id = ? ORDER BY id DESC').get(job.id).text, /terminé|finished/, 'la dernière ligne du journal');
     retourSurMain(connu);
   });
 

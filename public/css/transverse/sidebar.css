@@ -109,16 +109,5 @@ body.sidebar-compacte .sidebar .nav-health { bottom: 0; }
 .header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .badge { background: var(--amber); color: var(--on-amber); padding: 2px 8px; border-radius: var(--r-full); font-size: var(--fs-xs); font-weight: 600; }
 
-.chrono { display: flex; align-items: center; gap: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-full); padding: 3px 6px 3px 12px; }
-.chrono #chronoTime { font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--fs-md); min-width: 54px; text-align: center; letter-spacing: .5px; color: var(--text); }
-.chrono button { background: transparent; border: none; color: var(--text); cursor: pointer; font-size: var(--fs-sm); width: 26px; height: 26px; border-radius: 50%; line-height: 1; display: flex; align-items: center; justify-content: center; }
-.chrono button:hover { background: var(--line); }
-.chrono .chrono-ico { color: var(--muted); flex: 0 0 auto; }
-/* Au repos et à zéro : l'icône dit ce que c'est, le temps s'efface. */
-.chrono.idle { padding-left: 8px; }
-.chrono.idle #chronoTime { display: none; }
-.chrono.running { border-color: var(--green); }
-.chrono.running #chronoTime { color: var(--green-text); }
-
 button { font-family: inherit; }
 
