@@ -501,10 +501,10 @@ async function branchesForCommit(cwd, sha, defaultBranch) {
 
 /* L'histoire de PREMIER PARENT d'une branche distante : sha → distance à sa pointe. C'est la ligne que la branche a
    suivie elle-même ; un commit arrivé par un merge (second parent) n'y est pas. Bornée dans le temps et en nombre. */
-async function premiersParents(cwd, branch, { depuis = null, max = 5000 } = {}) {
+async function premiersParents(cwd, branch, { depuis = null, max = 5000, ref = `origin/${branch}` } = {}) {
   const out = new Map();
   try {
-    const args = ['rev-list', '--first-parent', `--max-count=${max}`, ...(depuis ? [`--since=${depuis}`] : []), `origin/${branch}`];
+    const args = ['rev-list', '--first-parent', `--max-count=${max}`, ...(depuis ? [`--since=${depuis}`] : []), ref];
     const { stdout } = await run('git', args, { cwd });
     stdout.split('\n').map((l) => l.trim()).filter(Boolean).forEach((sha, i) => out.set(sha, i));
   } catch { /* best-effort : branche absente du clone */ }

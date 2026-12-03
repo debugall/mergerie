@@ -229,7 +229,7 @@ demandent de traverser des dossiers.
   chaque verdict sur la carte) et **comparaison de deux dépôts** (sans histoire
   commune nécessaire), suppressions **restaurables**, tout **avec aperçu** ; et un **client git sur un projet
   local** (*Dépôt local*) : changer de branche, fichiers en cours et leur diff, annuler un ou plusieurs
-  fichiers, indexer, commiter, pousser, stash, historique — se placer sur un commit, y brancher, revert,
+  fichiers, indexer, commiter, pousser, stash, **chronologie** des branches et des tags (créer, supprimer et pousser un tag, actualiser depuis origin avec prune), historique — se placer sur un commit, y brancher, revert,
   reset —, **l'arbre du dépôt** (le statut de chaque fichier, son contenu coloré sur le disque ou sur une
   autre branche, son historique), **l'historique d'un fichier** (renommages suivis, récupérer une version), **merger une branche**
   et **résoudre les conflits dans un outil à trois volets à la IntelliJ** (ta version, le résultat éditable,

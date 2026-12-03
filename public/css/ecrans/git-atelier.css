@@ -134,3 +134,16 @@
 .atl-plein-ecran .atl-grille { flex: 1 1 auto; min-height: 320px; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 .atl-plein-ecran .atl-liste, .atl-plein-ecran .atl-detail { position: static; max-height: none; overflow: auto; }
 .atl-plein-ecran .atl-arbre { max-height: none; }
+
+/* ---------- Chronologie : la frise de l'explorateur, sur toute la largeur ---------- */
+.atl-chrono { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.atl-chrono-barre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.atl-chrono-filtre.search { flex: 0 1 260px; min-width: 160px; width: auto; margin: 0; }
+.atl-chrono-compte { margin-left: auto; font-size: var(--fs-xs); }
+.atl-chrono-form {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-3);
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.atl-chrono-form #atlTagNom { flex: 0 1 200px; }
+.atl-chrono-form .combo { flex: 0 1 240px; }
+.atl-chrono-form #atlTagMsg { flex: 1 1 220px; }

@@ -119,7 +119,7 @@ async function atlRenderProjets() {
   $('.atl-projet', box).addEventListener('change', (e) => {
     ATL.projet = e.target.value;
     ATL.choisis.clear(); ATL.fichier = null; ATL.message = ''; ATL.filtre = '';
-    atlStashReinit(); atlLogReinit(); atlArbReinit();
+    atlStashReinit(); atlLogReinit(); atlArbReinit(); atlChronoReinit();
     atlMemoriser({ rootId: ATL.rootId, projet: ATL.projet });
     atlCharger();
   });
@@ -232,6 +232,7 @@ function atlRendre() {
       ${onglet('modifs', tr('git.atelier.tab.changes'), d.files.length)}
       ${onglet('fichiers', tr('git.atelier.tab.files'), null)}
       ${onglet('stash', tr('git.atelier.tab.stash'), d.stashs)}
+      ${onglet('chrono', tr('git.atelier.tab.timeline'), null)}
       ${onglet('historique', tr('git.atelier.tab.history'), null)}
     </div>
     <div class="atl-grille" id="atlGrille"></div>`;
@@ -245,6 +246,7 @@ function atlRendreOnglet() {
   if (ATL.onglet === 'stash') atlStashRendre();
   else if (ATL.onglet === 'fichiers') atlArbRendre();
   else if (ATL.onglet === 'historique') atlLogRendre();
+  else if (ATL.onglet === 'chrono') atlChronoRendre();
   else atlModifsRendre();
 }
 

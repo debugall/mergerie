@@ -2555,6 +2555,17 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     conflits**, à résoudre dans l'outil à trois volets ; le bandeau propose alors **Terminer** (et, pour
     « Appliquer et retirer », le stash quitte enfin la liste) ou **Abandonner**, qui défait ce que le stash
     a touché — et seulement ça : le travail qui était là avant lui reste, et le stash aussi.
+  - **Chronologie** — la frise de l'explorateur de branches, lue dans ton dossier : les branches **locales et
+    d'origin**, réunies par nom (la popup d'une barre dit si elle est locale seulement, sur origin seulement,
+    ou les deux), les tags chacun sur la branche où il a été posé, les périodes 1/3/6/12 mois et un champ qui
+    filtre les branches. Les merge requests datent les merges quand l'`origin` du dossier est un dépôt
+    enregistré. **Nouveau tag** : un nom, une cible (branche ou commit, liste avec recherche ; la branche
+    courante par défaut, ou la branche cliquée par **Créer un tag sur la pointe**), un message facultatif (le
+    tag est alors annoté) et **Pousser vers origin**, coché par défaut. Un clic sur un tag le **supprime**,
+    sur origin aussi si la case de la confirmation reste cochée : une forge qui protège le tag refuse, et il
+    reste ici aussi. **Actualiser depuis origin** lance `git fetch --prune --prune-tags --force origin` : les
+    branches et les tags disparus d'origin disparaissent d'ici — tes branches locales ne bougent pas, et les
+    tags locaux jamais poussés qui partiraient sont nommés dans la confirmation avant.
   - **Historique** — les commits de la branche (50 par page, « non poussé » marqué), une recherche dans le
     message ou l'auteur, et pour un commit son message et son diff (un merge contre son
     premier parent). Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis

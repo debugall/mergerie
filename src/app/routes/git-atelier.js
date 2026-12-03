@@ -8,6 +8,8 @@ const atelier = require('../../git/atelier');
 const stash = require('../../git/atelier-stash');
 const historique = require('../../git/atelier-historique');
 const fusion = require('../../git/atelier-fusion');
+const chrono = require('../../git/atelier-chrono');
+const { mrsDuDossier } = require('../lib/mrs-dossier');
 
 const projet = (src) => [Number(src.root_id), String(src.name || '')];
 const corps = (req) => req.body || {};
@@ -113,4 +115,23 @@ app.post('/api/git/atelier/abandonner', wrap(async (req, res) => {
 app.post('/api/git/atelier/merger', wrap(async (req, res) => {
   const b = corps(req);
   res.json(await fusion.merger(...projet(b), { branche: b.branche ? String(b.branche) : null, distante: b.distante ? String(b.distante) : null }));
+}));
+
+app.get('/api/git/atelier/chrono', wrap(async (req, res) => {
+  const [rootId, name] = projet(req.query);
+  res.json(await chrono.lire(rootId, name, { mrs: mrsDuDossier(rootId, name) }));
+}));
+app.post('/api/git/atelier/tag', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await chrono.creerTag(...projet(b), { nom: b.nom, cible: b.cible, message: b.message, pousser: b.pousser !== false }));
+}));
+app.post('/api/git/atelier/tag/supprimer', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await chrono.supprimerTag(...projet(b), { nom: b.nom, pousser: b.pousser !== false }));
+}));
+app.get('/api/git/atelier/actualiser', wrap(async (req, res) => {
+  res.json(await chrono.apercuActualiser(...projet(req.query)));
+}));
+app.post('/api/git/atelier/actualiser', wrap(async (req, res) => {
+  res.json(await chrono.actualiser(...projet(corps(req))));
 }));

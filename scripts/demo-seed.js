@@ -178,11 +178,16 @@ function posteDeDemo() {
   commit('catalogue : agenda 2027', KARIM, 7, 5);
   ecrire('src/commandes.js', "// Commandes : création et suivi\nfunction creer(panier) {\n  return { id: Date.now(), lignes: panier, statut: 'nouvelle' };\n}\n\nmodule.exports = { creer };\n");
   commit('commandes : création d’une commande depuis le panier', LINA, 5, 2);
+  // Des versions, pour la Chronologie : un tag annoté par release, poussé avec main.
+  g({ GIT_COMMITTER_DATE: jour(5, 1) }, 'tag', '-a', 'v1.3.0', '-m', 'Release 1.3 — commandes');
   ecrire('src/panier.js', panier(['function total(lignes) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  return Math.round(brut * 100) / 100;', '}']));
   commit('panier : total arrondi au centime', KARIM, 3, 6);
-  g({}, 'push', '-q', '-u', 'origin', 'main');
+  g({ GIT_COMMITTER_DATE: jour(3, 5) }, 'tag', '-a', 'v1.4.0', '-m', 'Release 1.4 — total arrondi');
+  g({}, 'push', '-q', '-u', 'origin', 'main', '--follow-tags');
   // De quoi changer de branche : une locale, et une distante qu'on n'a pas encore chez soi.
   g({}, 'branch', 'correctif/tva');
+  // …et un tag jamais poussé : « Actualiser depuis origin » le nomme avant de le retirer.
+  g({}, 'tag', 'essai-tva', 'correctif/tva');
   g({}, 'push', '-q', 'origin', 'HEAD:refs/heads/feature/paiement');
   g({}, 'fetch', '-q', 'origin');
   // Deux commits locaux, pas encore poussés.

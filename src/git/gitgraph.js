@@ -46,11 +46,13 @@ async function aheadBehind(cwd, ref, base) {
    DANS X (donc ses ancêtres), soit exactement l'inverse de ce qu'on cherche ici.
    `--contains X` liste les branches dont l'historique inclut le sommet de X — donc
    celles dans lesquelles X a bien été mergée. Exact, contrairement à l'origine. */
-async function mergedInto(cwd, ref, candidates) {
-  const bare = String(ref).replace(/^origin\//, '');
+async function mergedInto(cwd, ref, candidates, { bare = String(ref).replace(/^origin\//, ''), local = false } = {}) {
   try {
-    const out = await gitOut(cwd, ['branch', '-r', '--contains', ref, '--format=%(refname:short)']);
-    const names = out.split('\n').map((s) => s.replace(/^origin\//, '').trim()).filter(Boolean);
+    /* Un dépôt LOCAL (Git → Dépôt local) compte ses branches locales ET celles d'origin, réunies par nom. */
+    const out = local
+      ? await gitOut(cwd, ['for-each-ref', '--contains', ref, '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
+      : await gitOut(cwd, ['branch', '-r', '--contains', ref, '--format=%(refname:short)']);
+    const names = [...new Set(out.split('\n').map((s) => s.trim().replace(local ? /^refs\/(heads|remotes\/origin)\// : /^origin\//, '')).filter(Boolean))];
     return names.filter((n) => n !== bare && candidates.includes(n));
   } catch { return []; }
 }
@@ -60,18 +62,18 @@ async function mergedInto(cwd, ref, candidates) {
    propres à ref). En cas d'égalité entre plusieurs candidates, l'origine est
    ambiguë et on le dit — c'est précisément le cas des branches parties du même
    commit, qu'aucune heuristique ne peut départager. */
-async function inferOrigin(cwd, ref, candidates, defaultBranch) {
-  const tip = await gitOut(cwd, ['rev-parse', `origin/${ref}`]).catch(() => '');
+async function inferOrigin(cwd, ref, candidates, defaultBranch, refDe = (n) => `origin/${n}`) {
+  const tip = await gitOut(cwd, ['rev-parse', refDe(ref)]).catch(() => '');
   const scored = [];
   for (const cand of candidates) {
     if (cand === ref) continue;
     try {
-      const base = await gitOut(cwd, ['merge-base', `origin/${cand}`, `origin/${ref}`]);
+      const base = await gitOut(cwd, ['merge-base', refDe(cand), refDe(ref)]);
       if (!base) continue;
       // base === sommet de ref → ref est un ANCÊTRE de la candidate : celle-ci
       // est en aval, elle ne peut pas être l'origine.
       if (tip && base === tip) continue;
-      const own = parseInt(await gitOut(cwd, ['rev-list', '--count', `${base}..origin/${ref}`]), 10);
+      const own = parseInt(await gitOut(cwd, ['rev-list', '--count', `${base}..${refDe(ref)}`]), 10);
       if (!Number.isFinite(own)) continue;
       scored.push({ branch: cand, own, base });
     } catch { /* candidate inatteignable : on l'ignore */ }
@@ -140,8 +142,10 @@ const plusTot = (a, b) => (!a ? b || null : (!b ? a : (Date.parse(a) <= Date.par
 
 /* Analyse complète d'un dépôt cloné.
    `mrs` vient de l'API GitLab : c'est la seule source CERTAINE d'une origine
-   (source_branch → target_branch d'une MR réellement mergée). */
-async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit = 400 }) {
+   (source_branch → target_branch d'une MR réellement mergée).
+   `refDe` : la ref git d'une branche — `origin/<nom>` dans nos clones ; dans le dépôt de l'utilisateur (Git → Dépôt
+   local), sa branche locale si elle existe, sinon celle d'origin (`local: true`). */
+async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit = 400, refDe = (n) => `origin/${n}`, local = false }) {
   const names = branches.map((b) => b.name);
   const memo = new Map();
   // Index des MR par branche source : une MR mergée fixe l'origine ET la cible.
@@ -167,7 +171,7 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
     const open = (bySource.get(b.name) || []).find((m) => m.state === 'opened' || m.state === 'reopened');
     if (open) row.open_mr = { iid: open.iid, url: open.web_url, target: open.target_branch };
 
-    const ab = await aheadBehind(cwd, `origin/${b.name}`, `origin/${defaultBranch}`);
+    const ab = await aheadBehind(cwd, refDe(b.name), refDe(defaultBranch));
     row.ahead = ab.ahead; row.behind = ab.behind;
 
     // 1) La MR mergée : source certaine, on la privilégie toujours.
@@ -187,12 +191,12 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
       //    trompeur — ce n'est pas ce que « mergée dans » veut dire pour un humain.
       //    On ne retient donc comme merge REEL que la branche par défaut ; les autres
       //    conteneurs sont exposés à part, sans le mot « mergée ».
-      const into = await mergedInto(cwd, `origin/${b.name}`, names);
+      const into = await mergedInto(cwd, refDe(b.name), names, { bare: b.name, local });
       row.contained_in = into;
       if (into.includes(defaultBranch)) row.merged_into = defaultBranch;
 
       // 3) Origine inférée, avec son niveau de confiance.
-      const org = await inferOrigin(cwd, b.name, names, defaultBranch);
+      const org = await inferOrigin(cwd, b.name, names, defaultBranch, refDe);
       row.origin = org.branch;
       row.origin_confidence = org.confidence;
       row.origin_alternatives = org.alternatives || null;
@@ -209,9 +213,9 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
     }
     /* Début : le premier commit de sa lignée propre ; l'ouverture de sa plus ancienne MR si elle
        est antérieure, ou s'il n'y a rien à dater. */
-    const references = [...new Set([row.origin, defaultBranch].filter((r) => r && r !== b.name))].map((r) => `origin/${r}`);
+    const references = [...new Set([row.origin, defaultBranch].filter((r) => r && r !== b.name))].map(refDe);
     const premiereMr = (bySource.get(b.name) || []).map((m) => m.created_at).filter(Boolean).sort()[0] || null;
-    row.started_at = plusTot(await branchStartDate(cwd, `origin/${b.name}`, references, memo), premiereMr);
+    row.started_at = plusTot(await branchStartDate(cwd, refDe(b.name), references, memo), premiereMr);
     out.push(row);
   }
   return out;

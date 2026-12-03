@@ -2444,6 +2444,17 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
     tool; the banner then offers **Finish** (and, for “Apply and drop”, the stash finally leaves the list)
     or **Abort**, which undoes what the stash touched — and only that: the work that was there before it
     stays, and so does the stash.
+  - **Timeline** — the branch explorer's timeline, read from your folder: **local and origin** branches,
+    merged by name (a bar's popup says whether it is local only, on origin only, or both), each tag on the
+    branch it was created on, the 1/3/6/12-month periods and a field filtering the branches. Merge requests
+    date the merges when the folder's `origin` is a registered repository. **New tag**: a name, a target
+    (branch or commit, searchable list; the current branch by default, or the clicked branch through
+    **Create a tag on the tip**), an optional message (the tag is then annotated) and **Push to origin**,
+    ticked by default. A click on a tag **deletes** it, on origin too while the confirmation's box stays
+    ticked: a forge protecting the tag refuses, and it stays here too. **Update from origin** runs
+    `git fetch --prune --prune-tags --force origin`: branches and tags gone from origin go from here — your
+    local branches do not move, and the never-pushed local tags that would go are named in the confirmation
+    first.
   - **History** — the branch's commits (50 per page, “not pushed” marked), a search in the message or the
     author, and for a commit its message and its diff (a merge against its first parent).
     Four actions: **Check out** (detached HEAD, refused while tracked files are modified; a banner takes you
