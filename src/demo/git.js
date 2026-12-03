@@ -138,7 +138,9 @@ function branches(project, repoId) {
   const tags = p.tags
     .slice()
     .sort((a, b) => a.days - b.days) // plus récent d'abord
-    .map((t) => ({ name: t.name, committed_date: iso(t.days), author: t.author, annotated: !!t.annotated, message: t.message || '', sha: t.sha, branches: t.branches.map(([n]) => n) }));
+    .map((t) => ({ name: t.name, committed_date: iso(t.days), author: t.author, annotated: !!t.annotated, message: t.message || '', sha: t.sha, branches: t.branches.map(([n]) => n),
+      // La branche où il a été posé : celle dont il est la pointe, sinon la branche par défaut.
+      branche: (t.branches.find(([, pointe]) => pointe) || [p.default])[0] }));
   return { project, repo_id: repoId, default: p.default, branches: rows, tags };
 }
 

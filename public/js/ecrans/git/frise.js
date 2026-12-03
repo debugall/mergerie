@@ -113,10 +113,16 @@ function gitFriseHtml(d, mois) {
   const graduations = gitFriseGraduations(t0, t1, mois).map((g) => `<span class="git-frise-grad" style="left:${pct(g.t)}">${esc(g.txt)}</span>`).join('');
   const reperes = tags.map((tg) => `<span class="git-frise-repere" style="left:${pct(gitFriseT(tg.committed_date))}"></span>`).join('');
 
+  /* CHAQUE TAG SUR LA LIGNE DE LA BRANCHE OÙ IL A ÉTÉ POSÉ (`branche`, calculée par le serveur) — tous allaient sur
+     la branche par défaut. Sans branche connue, ou sur une branche que la frise ne montre pas : la branche par défaut. */
+  const montrees = new Set(lignes.map(({ b }) => b.name));
+  const ligneDu = (tg) => (tg.branche && montrees.has(tg.branche) ? tg.branche : (lignes.find(({ b }) => b.default) || {}).b?.name);
+  const losangesDe = (nom) => tags.filter((tg) => ligneDu(tg) === nom).map((tg) => `<button type="button" class="git-frise-tag" data-frise-tag="${esc(tg.name)}" style="left:${pct(gitFriseT(tg.committed_date))}" title="${esc(tg.name + ' · ' + fmtDateHour(tg.committed_date))}">◆${nommes.has(tg) ? `<span class="git-frise-tag-nom">${esc(tg.name)}</span>` : ''}</button>`).join('');
+
   let defaut = '';
   const corps = lignes.map(({ b, iv }, i) => {
     if (b.default) {
-      const losanges = tags.map((tg) => `<button type="button" class="git-frise-tag" data-frise-tag="${esc(tg.name)}" style="left:${pct(gitFriseT(tg.committed_date))}" title="${esc(tg.name + ' · ' + fmtDateHour(tg.committed_date))}">◆${nommes.has(tg) ? `<span class="git-frise-tag-nom">${esc(tg.name)}</span>` : ''}</button>`).join('');
+      const losanges = losangesDe(b.name);
       defaut = `<div class="git-frise-ligne is-defaut" data-frise-branche="${esc(b.name)}">`
         + gitFriseNomHtml(b.name)
         + `<div class="git-frise-piste"><span class="git-frise-axe-defaut"></span>${losanges}</div></div>`;
@@ -134,9 +140,10 @@ function gitFriseHtml(d, mois) {
     const fin = mergee
       ? `<span class="git-frise-fin" style="left:${pct(iv.fin)}">→ ${esc(b.merged_into)}${b.merged_mr ? ' !' + b.merged_mr.iid : ''}</span>`
       : (b.open_mr ? `<span class="git-frise-fin" style="left:${pct(iv.fin)}">!${b.open_mr.iid}</span>` : '');
-    return `<div class="git-frise-ligne ${etat}" data-frise-branche="${esc(b.name)}" data-frise-rang="${i}" data-frise-inactive="${inactive ? 1 : 0}">`
+    const sesTags = losangesDe(b.name);
+    return `<div class="git-frise-ligne ${etat}${sesTags ? ' a-tags' : ''}" data-frise-branche="${esc(b.name)}" data-frise-rang="${i}" data-frise-inactive="${inactive ? 1 : 0}">`
       + gitFriseNomHtml(b.name)
-      + `<div class="git-frise-piste"><button type="button" class="git-frise-barre" style="left:${pct(iv.debut)};width:max(6px, ${largeur})" title="${esc(bulle)}" aria-label="${esc(bulle)}"></button>${encoche}${fin}</div></div>`;
+      + `<div class="git-frise-piste"><button type="button" class="git-frise-barre" style="left:${pct(iv.debut)};width:max(6px, ${largeur})" title="${esc(bulle)}" aria-label="${esc(bulle)}"></button>${encoche}${fin}${sesTags}</div></div>`;
   }).join('');
 
   return `<div class="git-frise-tete"><strong>${esc(tr('git.frise.titre'))}</strong>`

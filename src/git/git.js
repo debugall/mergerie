@@ -499,6 +499,35 @@ async function branchesForCommit(cwd, sha, defaultBranch) {
   } catch { return []; }
 }
 
+/* L'histoire de PREMIER PARENT d'une branche distante : sha → distance à sa pointe. C'est la ligne que la branche a
+   suivie elle-même ; un commit arrivé par un merge (second parent) n'y est pas. Bornée dans le temps et en nombre. */
+async function premiersParents(cwd, branch, { depuis = null, max = 5000 } = {}) {
+  const out = new Map();
+  try {
+    const args = ['rev-list', '--first-parent', `--max-count=${max}`, ...(depuis ? [`--since=${depuis}`] : []), `origin/${branch}`];
+    const { stdout } = await run('git', args, { cwd });
+    stdout.split('\n').map((l) => l.trim()).filter(Boolean).forEach((sha, i) => out.set(sha, i));
+  } catch { /* best-effort : branche absente du clone */ }
+  return out;
+}
+
+/* LA BRANCHE OÙ UN TAG A ÉTÉ POSÉ, parmi celles qui portent son commit (`candidates`). Git ne la retient pas ;
+   « contient le commit » ne suffit pas — une fois la branche mergée, la branche par défaut le contient aussi.
+   On prend la branche dont la ligne de premier parent passe par ce commit : la branche par défaut d'abord
+   (un tag de release posé sur elle y reste), sinon celle dont la pointe en est la plus proche. `fp(branche)`
+   rend (et garde en cache) `premiersParents`. Rien de sûr : null. */
+async function brancheDuTag(sha, candidates, defaultBranch, fp) {
+  if (!sha || !candidates || !candidates.length) return null;
+  if (candidates.includes(defaultBranch) && (await fp(defaultBranch)).has(sha)) return defaultBranch;
+  let choix = null; let mieux = Infinity;
+  for (const b of candidates) {
+    if (b === defaultBranch) continue;
+    const d = (await fp(b)).get(sha);
+    if (d != null && d < mieux) { mieux = d; choix = b; }
+  }
+  return choix;
+}
+
 // Variante enrichie de branchesForCommit : pour chaque branche portant le commit, on
 // ajoute la date du DERNIER commit de la branche (sa pointe) et `isTip` = « le commit
 // visé est justement cette pointe ». Sert à « Trouver une ref » : comparer la date du tag
@@ -800,6 +829,7 @@ async function ensureCleanWorktree(cwd, onLog = () => {}) {
 }
 
 module.exports = {
+  premiersParents, brancheDuTag,
   diffDeuxArbres,
   surClone,
   aheadOf, behindOf, isPushed, renommerDernierCommit, nonPousses,

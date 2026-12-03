@@ -156,6 +156,13 @@ app.get('/api/git/branches', wrap(async (req, res) => {
   await Promise.all(tagsSorted.slice(0, 200).map(async (tg) => {
     tg.branches = await git.branchesForCommit(cwd, tg.sha, defaultBranch);
   }));
+  /* …et celle où il a été POSÉ, pour le dessiner sur sa ligne dans la frise : tous allaient sur la branche par
+     défaut, qui contient aussi les commits des branches mergées. Une histoire de premier parent par branche
+     candidate, sur la plus longue période de la frise. */
+  const depuis = new Date(Date.now() - 400 * 86400000).toISOString();
+  const fps = new Map();
+  const fp = (b) => { if (!fps.has(b)) fps.set(b, git.premiersParents(cwd, b, { depuis })); return fps.get(b); };
+  for (const tg of tagsSorted.slice(0, 200)) tg.branche = await git.brancheDuTag(tg.sha, tg.branches, defaultBranch, fp);
   nommerBranches(repo.id, rows);
   res.json({ project: repo.project, repo_id: repo.id, forge: forge.forgeOf(repo), default: defaultBranch, branches: rows, tags: tagsSorted });
 }));

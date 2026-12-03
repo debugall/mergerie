@@ -2586,8 +2586,11 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   création (le premier commit de sa lignée propre — ses premiers parents, jusqu'à rejoindre sa branche
   d'origine —, en date d'auteur, qu'un rebase ne réécrit pas ; l'ouverture de sa merge request si elle est
   plus ancienne) à son merge (`→ main !230`) ou à son dernier commit ; bleue si active,
-  verte si mergée, hachurée sans commit depuis plus de 90 jours. La branche par défaut est en tête et porte
-  les **tags** (◆), chacun prolongé d'un trait pointillé sur toute la hauteur pour voir quelle branche
+  verte si mergée, hachurée sans commit depuis plus de 90 jours. La branche par défaut est en tête. Chaque
+  **tag** (◆) est posé sur la ligne de la branche où il a été créé — celle dont la lignée propre (ses
+  premiers parents) passe par son commit : la branche par défaut pour un tag de release posé sur elle, la
+  branche `release/2.4` pour un tag posé sur elle, même une fois mergée ; sur la branche par défaut si sa
+  ligne n'est pas affichée —, prolongé d'un trait pointillé sur toute la hauteur pour voir quelle branche
   vivait à quelle version ; les autres suivent par dernier commit, la plus récente d'abord. On choisit la
   période — **1, 3, 6 ou 12 mois** (6 par défaut, retenue d'une analyse à l'autre) —, le survol d'une barre
   donne ses dates, son auteur et sa merge request. Une branche qui **vit et se merge régulièrement**

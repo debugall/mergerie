@@ -44,6 +44,13 @@
   padding: 0 4px; border-radius: var(--r-xs); background: var(--panel2);
   font-size: var(--fs-2xs); line-height: 15px; font-weight: 500; color: var(--text); white-space: nowrap;
 }
+/* Une branche qui porte des tags (posés sur elle, pas sur la branche par défaut) : la ligne s'élargit pour le nom,
+   la barre descend, le losange se pose dessus. */
+.git-frise-ligne.a-tags { min-height: 34px; align-items: flex-end; }
+.git-frise-ligne.a-tags .git-frise-piste { height: 34px; }
+.git-frise-ligne.a-tags .git-frise-barre { top: 18px; }
+.git-frise-ligne.a-tags .git-frise-tag { top: 15px; z-index: 2; }
+.git-frise-ligne.a-tags .git-frise-fin, .git-frise-ligne.a-tags .git-frise-encoche { top: 15px; }
 
 .git-frise-barre {
   position: absolute; top: 6px; height: 10px; min-width: 6px; padding: 0; border: 0; border-radius: var(--r-xs);

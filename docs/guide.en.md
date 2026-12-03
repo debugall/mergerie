@@ -2473,8 +2473,10 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
   until it joins its branch of origin —, author date, which a rebase does not rewrite; the opening of its
   merge request if that is older) to its merge (`→ main !230`) or its last
   commit; blue when active, green when merged, hatched after more than 90 days without a commit. The default
-  branch comes first and carries the **tags** (◆), each extended by a dotted line across the whole height to
-  see which branch was alive at which version; the others follow by last commit, most recent first. Pick the
+  branch comes first. Each **tag** (◆) sits on the row of the branch it was created on — the one whose own
+  lineage (its first parents) goes through its commit: the default branch for a release tag set on it,
+  `release/2.4` for a tag set there, even once merged; on the default branch when that row is not shown —,
+  extended by a dotted line across the whole height to see which branch was alive at which version; the others follow by last commit, most recent first. Pick the
   period — **1, 3, 6 or 12 months** (6 by default, kept from one analysis to the next) —; hovering a bar
   gives its dates, author and merge request. A branch that **lives on and is merged regularly** (`develop`
   into `main`) keeps its real start, runs to its last commit and carries a green notch at its last merge.

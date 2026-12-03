@@ -45,7 +45,7 @@ function commitDate(work, branche, fichier, jours, { continuer = false } = {}) {
 }
 
 describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
-  let app; let navigateur; let page; let idDepot; let depot;
+  let app; let navigateur; let page; let idDepot; let depot; let shas;
   const erreurs = [];
 
   before(async () => {
@@ -75,6 +75,7 @@ describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? fal
     git(depot.work, ['commit', '-m', 'main touche recente.txt']);
     git(depot.work, ['push', 'origin', 'main']);
     const shaMain = git(depot.work, ['rev-parse', 'HEAD']).trim();
+    shas = { recente: shaRecente, fusionnee: shaFusionnee, main: shaMain };
     const br = (name, sha, jours, extra = {}) => ({
       name, default: false, protected: false, merged: false,
       commit: { id: sha, committed_date: ilYa(jours), author_name: 'Alice' }, ...extra,
@@ -361,6 +362,29 @@ describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? fal
     assert.ok(etat.haut > 30, `sur plusieurs lignes (${etat.haut} px)`);
     assert.equal(etat.deborde, false);
     assert.ok(etat.repereSousDefaut && etat.repereJusquEnBas, 'le repère couvre les branches, pas la ligne des tags');
+  });
+
+  /* CHAQUE TAG SUR LA BRANCHE OÙ IL A ÉTÉ POSÉ. Tous allaient sur la ligne de la branche par défaut — qui contient
+     aussi les commits des branches mergées. Un tag sur la pointe de main reste sur main ; un tag sur une branche
+     jamais mergée va sur elle ; un tag sur une branche mergée dans main par un commit de merge va sur ELLE, pas
+     sur main (son commit n'est pas sur la ligne de premier parent de main). */
+  test('chaque tag sur la ligne de la branche où il a été posé', async () => {
+    const tag = (name, sha, jours) => ({ name, target: sha, message: '', commit: { id: sha, committed_date: ilYa(jours), author_name: 'Alice' } });
+    app.state.tags['grp/frise'] = [tag('v-main', shas.main, 1), tag('v-recente', shas.recente, 10), tag('v-fusionnee', shas.fusionnee, 70)];
+    const d = (await app.api('GET', `/api/git/branches?repo_id=${idDepot}`)).body;
+    assert.deepEqual(Object.fromEntries(d.tags.map((t) => [t.name, t.branche])),
+      { 'v-main': 'main', 'v-recente': 'feat/recente', 'v-fusionnee': 'feat/fusionnee' });
+    assert.ok(d.tags.find((t) => t.name === 'v-fusionnee').branches.includes('main'), 'main contient pourtant son commit');
+
+    await page.locator('#gitExploreGo').click();
+    // La frise d'avant peut encore être là : on attend celle qui porte les nouveaux tags, puis la période de 6 mois.
+    await page.locator('[data-frise-tag="v-main"]').waitFor({ state: 'attached' });
+    await page.evaluate(() => document.querySelector('[data-frise-mois="6"]').click());
+    for (const [branche, nom] of [['main', 'v-main'], ['feat/recente', 'v-recente'], ['feat/fusionnee', 'v-fusionnee']]) {
+      await page.locator(`.git-frise-ligne[data-frise-branche="${branche}"] [data-frise-tag="${nom}"]`).waitFor({ state: 'attached' });
+    }
+    assert.equal(await page.locator('.git-frise-ligne[data-frise-branche="main"] .git-frise-tag').count(), 1, 'main ne porte que le sien');
+    assert.equal(await page.locator('.git-frise-ligne[data-frise-branche="feat/recente"].a-tags').count(), 1, 'la ligne s’élargit pour le nom');
   });
 
   test('aucune erreur de page', () => {
