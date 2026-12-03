@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  startApp, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
+  startApp, makeRemoteRepo, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
 
 const { dispo } = navigateurDispo();
@@ -41,6 +41,29 @@ describe('L’indicateur d’activité de l’en-tête', () => {
     assert.equal((await statut()).tasksEnCours, 1, 'le plan qui attend est « à toi », pas « en cours »');
     assert.equal(cockpit.compterEnCours(), cockpit.construire().en_cours.length);
     assert.deepEqual(cockpit.construire().en_cours.map((l) => l.local_id), [tourne]);
+  });
+
+  /* Les sessions SUR DÉPÔT suivent la même règle : une qui code, une dont la chaîne de validation tourne, sont en
+     cours ; une en erreur ou qui pose une question attend l'utilisateur — pas comptée. Le compte rapide de
+     `/api/status` et la section du cockpit disent toujours le même nombre. */
+  test('sur dépôt aussi : codage et chaîne qui tournent comptent, une erreur ou une question non', async () => {
+    const maintenant = new Date().toISOString();
+    const depot = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'activite-depot-')));
+    const repoId = (await app.api('POST', '/api/repos', { project: 'grp/activite', url: depot.bare })).body.id;
+    const tache = async (status, chaine = false) => {
+      const id = (await app.api('POST', '/api/tasks', { kind: 'code', prompt: 'x', label: `dépôt ${status}`, targets: [{ repo_id: repoId, branch: `ai/${status}` }] })).body.id;
+      app.db.prepare('UPDATE task SET status = ?, verify_chain = ?, updated_at = ? WHERE id = ?').run(status, chaine ? '[1]' : null, maintenant, id);
+      return id;
+    };
+    const ids = [await tache('running'), await tache('pushed', true), await tache('error'), await tache('needs_input')];
+    app.db.prepare(`INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?, '[]', 'running', ?, ?)`)
+      .run(ids[1], maintenant, maintenant);
+    const s = await statut();
+    const enCours = cockpit.construire().en_cours.filter((l) => !l.kind).map((l) => l.task_id).sort();
+    assert.deepEqual(enCours, [ids[0], ids[1]].sort(), 'le codage et la chaîne qui tournent');
+    assert.equal(s.tasksEnCours, cockpit.construire().en_cours.length, 'le compte rapide dit la même chose que le cockpit');
+    for (const id of ids) app.db.prepare('DELETE FROM task WHERE id = ?').run(id);
+    assert.equal(cockpit.compterEnCours(), cockpit.construire().en_cours.length);
   });
 
   describe('à l’écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {

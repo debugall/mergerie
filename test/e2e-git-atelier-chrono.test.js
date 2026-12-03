@@ -155,6 +155,60 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     fs.rmSync(hook);
   });
 
+  /* L'`origin` du dossier est un dépôt enregistré : les merge requests que Mergerie en connaît datent le merge et
+     nomment la MR sur la frise, comme dans l'explorateur. */
+  test('un origin reconnu : la MR mergée connue de Mergerie date le merge de sa branche', async () => {
+    const repoId = (await app.api('POST', '/api/repos', { project: 'grp/chrono', url: distant.bare })).body.id;
+    const mergee = new Date(Date.now() - 2 * 86400000).toISOString();
+    app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, web_url, merged_at, gitlab_created_at, updated_at)
+      VALUES (?, 42, 'Feature', ?, 'main', 'http://forge/grp/chrono/-/merge_requests/42', ?, ?, ?)`)
+      .run(repoId, distant.branch, mergee, new Date(Date.now() - 5 * 86400000).toISOString(), mergee);
+    const b = (await chrono()).branches.find((x) => x.name === distant.branch);
+    assert.equal(b.merged_mr && b.merged_mr.iid, 42);
+    assert.equal(b.merged_into, 'main');
+    assert.equal(b.merged_at, mergee);
+    // Commitée depuis son merge, elle vit encore : l'encoche de son dernier merge nomme la MR.
+    await recharge();
+    assert.match(await ligne(distant.branch).locator('.git-frise-encoche').getAttribute('title'), /!42/);
+  });
+
+  test('supprimer un tag jamais poussé, case « origin » cochée : supprimé ici, origin ne l’avait pas', async () => {
+    assert.equal((await app.api('POST', '/api/git/atelier/tag', { root_id: idRacine, name: 'proj', nom: 'brouillon', pousser: false })).status, 200);
+    const r = await app.api('POST', '/api/git/atelier/tag/supprimer', { root_id: idRacine, name: 'proj', nom: 'brouillon', pousser: true });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.body.absent, true);
+    assert.ok(!tagsIci().includes('brouillon'));
+  });
+
+  /* Un dossier sans `origin` : le tag se crée ici et le dit (rien où pousser), l'actualisation est refusée, et
+     l'écran le sait d'avance — case et bouton désactivés. */
+  test('un dossier sans origin : le tag reste local, l’actualisation est refusée et ses boutons désactivés', async () => {
+    const seul = path.join(path.dirname(dir), 'sans-origine');
+    fs.mkdirSync(seul);
+    git(seul, ['init', '-q', '-b', 'main']);
+    poserIdentiteGit(seul);
+    fs.writeFileSync(path.join(seul, 'a.txt'), 'a\n');
+    git(seul, ['add', '-A']); git(seul, ['commit', '-qm', 'init']);
+    const base = { root_id: idRacine, name: 'sans-origine' };
+    const r = await app.api('POST', '/api/git/atelier/tag', { ...base, nom: 'v0.1', pousser: true });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.body.pousse, false);
+    assert.match(r.body.erreur, /origin/);
+    assert.ok(git(seul, ['tag', '--list']).includes('v0.1'));
+    const a = await app.api('GET', `/api/git/atelier/actualiser?root_id=${idRacine}&name=sans-origine`);
+    assert.notEqual(a.status, 200);
+    assert.equal((await app.api('GET', `/api/git/atelier/chrono?root_id=${idRacine}&name=sans-origine`)).body.remote, false);
+
+    await page.evaluate(() => { ATL.projet = 'sans-origine'; atlChronoReinit(); return atlCharger(); });
+    await page.locator('#atlCorps [data-atab="chrono"]').click();
+    await page.locator('#atlChrono [data-frise-tag="v0.1"]').waitFor({ state: 'attached' });
+    assert.equal(await page.locator('#atlActualiser').isDisabled(), true);
+    await page.locator('#atlTagNouveau').click();
+    assert.equal(await page.locator('#atlTagPousser').isDisabled(), true);
+    await page.evaluate(() => { ATL.projet = 'proj'; atlChronoReinit(); return atlCharger(); });
+    await page.waitForFunction(() => ATL.etat && ATL.projet === 'proj');
+  });
+
   test('actualiser depuis origin : les tags locaux qui partiraient sont nommés, puis branches et tags disparus d’origin retirés', async () => {
     git(distant.work, ['push', 'origin', '--delete', 'origin-seule', 'refs/tags/v0.9']);
     await page.locator('#atlActualiser').click();

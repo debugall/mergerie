@@ -87,6 +87,28 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
     retourSurMain(connu);
   });
 
+  /* RELANCÉ SANS RIEN DE NEUF (après une édition de la session, par exemple) : le dossier finit « rien à commiter »,
+     mais sa branche est sur la forge et sa MR ouverte — la frise garde push et merge request, elle s'arrêtait au
+     commit. De bout en bout : deux vrais lancements, la frise lue dans la liste comme la carte la lit. */
+  test('relancé sans rien de neuf : « rien à commiter », et la frise garde son push et sa MR', async () => {
+    const lt = await creer({ dirs: [connu.work], branch: 'feature/relance', create_mr: true });
+    const premier = (await lancer(lt.id)).dirs[0];
+    assert.equal(premier.git_status, 'pushed');
+    await app.api('PUT', `/api/local-tasks/${lt.id}`, { commit_message: 'feat: autre libellé' });
+    /* L'agent du dry-run écrit à chaque passe : on lui fait « ne rien changer » en demandant à git d'ignorer ce
+       qu'il réécrit — la relance n'a alors rien à commiter, comme un vrai agent qui n'a rien eu à faire. */
+    git(connu.work, ['update-index', '--assume-unchanged', 'PROJ_LOCAL_DRYRUN.md']);
+    const second = (await lancer(lt.id)).dirs[0];
+    git(connu.work, ['update-index', '--no-assume-unchanged', 'PROJ_LOCAL_DRYRUN.md']);
+    git(connu.work, ['checkout', '--', 'PROJ_LOCAL_DRYRUN.md']);
+    assert.equal(second.git_status, 'unchanged', 'rien de neuf à commiter');
+    assert.equal(second.mr_iid, premier.mr_iid, 'la MR reste la même');
+    const wf = (await app.api('GET', '/api/local-tasks')).body.find((x) => x.id === lt.id).workflow;
+    const etats = wf.etapes.map((e) => `${e.cle}:${e.etat}`);
+    assert.deepEqual(etats, ['code:fait', 'commit:saute', 'push:fait', 'mr:fait']);
+    retourSurMain(connu);
+  });
+
   /* PLUSIEURS DOSSIERS, PLANIFIER D'ABORD : un dossier approuvé, codé et poussé a sa MR TOUT DE SUITE, sans
      attendre que les autres aient approuvé leur plan — sa frise s'arrêtait avant « Merge request », la
      session restant « plan à approuver ». Approuver le suivant ne rouvre ni ne reconverge le premier. */

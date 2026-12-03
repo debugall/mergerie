@@ -145,9 +145,13 @@ async function supprimerTag(rootId, name, { nom, pousser = true } = {}) {
     /* Sur origin D'ABORD : une forge qui protège le tag refuse, et le tag local reste — on ne laisse pas l'utilisateur
        croire qu'il est parti. Absent d'origin (jamais poussé), ce n'est pas une erreur. */
     if (pousser) {
-      p = await versOrigin(dir, ['push', 'origin', '--delete', `refs/tags/${n}`]);
-      if (!p.pousse && /remote ref does not exist/i.test(p.erreur || '')) p = { pousse: false, absent: true };
-      else if (!p.pousse) throw A.erreur('err.atelier.tag-delete-remote', { raison: p.erreur });
+      let present = true;
+      try { present = !!(await A.g(dir, ['ls-remote', '--tags', 'origin', `refs/tags/${n}`])).stdout.trim(); } catch { /* injoignable : le push le dira */ }
+      if (!present) p = { pousse: false, absent: true };
+      else {
+        p = await versOrigin(dir, ['push', 'origin', '--delete', `refs/tags/${n}`]);
+        if (!p.pousse) throw A.erreur('err.atelier.tag-delete-remote', { raison: p.erreur });
+      }
     }
     await A.g(dir, ['tag', '-d', n]);
     return { ok: true, nom: n, ...p };
