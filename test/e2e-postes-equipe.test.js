@@ -72,8 +72,8 @@ describe('Postes de l’équipe (Réglages → Données partagées)', () => {
       await page.locator('#tab-admin .subnav [data-sub="datasync"]').click();
       await page.locator('#dataSyncPostes .datasync-poste').first().waitFor();
       const lignes = await page.locator('#dataSyncPostes .datasync-poste').allInnerTexts();
-      assert.ok(lignes.some((t) => /^Claire/.test(t)), lignes.join(' | '));
-      assert.ok(lignes.some((t) => /^Ali/.test(t)), lignes.join(' | '));
+      assert.ok(lignes.some((t) => /^Claire/.test(t.trim())), lignes.join(' | '));
+      assert.ok(lignes.some((t) => /^Ali/.test(t.trim())), lignes.join(' | '));
       assert.equal(await page.locator('#dataSyncPostes a[href]').count(), 0, 'une personne n’est pas un lien');
       assert.deepEqual(erreurs, []);
     });
