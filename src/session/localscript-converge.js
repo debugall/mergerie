@@ -55,10 +55,9 @@ at_least() { awk -v a="$1" -v b="$(printf '%s' "$2" | tr , .)" 'BEGIN { exit !(a
 
 # $1 = pass number: the full diff base...HEAD read by the agent in read-only mode, its report in review-N.md.
 run_review() {
-  local n=$1 a prompt t0=$SECONDS args=()
+  local n=$1 prompt t0=$SECONDS
   res step review
   git diff "$REF...HEAD" > "$WORK/diff.patch"
-  expand_args \${REVIEW_ARGS[@]+"\${REVIEW_ARGS[@]}"}
   prompt=$(fill "$REVIEW_PROMPT"$'\\n\\n'"$REVIEW_RULES")
   if [ "$n" -gt 0 ] && [ -f "$RUN/review-$((n - 1)).md" ]; then
     prompt="$prompt"$'\\n\\n'"$PREVIOUS_INTRO"$'\\n'"$(data_block ${sq(t('local.script.data.previous'))} "$(cat "$RUN/review-$((n - 1)).md")")"
@@ -67,20 +66,24 @@ run_review() {
     prompt="$prompt"$'\\n\\n'"$(printf ${sq(t('local.script.ticket-intro'))} "$JIRA_TICKET")"$'\\n'"$(data_block "$(printf ${sq(t('local.script.data.ticket'))} "$JIRA_TICKET")" "$JIRA_CONTEXT")"
   fi
   step "$(printf ${sq(m('conv-review'))} "$n")"
-  "$AGENT_BIN" \${args[@]+"\${args[@]}"} \${AGENT_PROMPT_FORM[@]+"\${AGENT_PROMPT_FORM[@]}"} "$PREAMBLE"$'\\n\\n'"$prompt" < /dev/null > "$RUN/review-$n.md"
+  ask_agent review "$n" review "$PREAMBLE"$'\\n\\n'"$prompt" "$RUN/review-$n.md"
+  if [ -n "$RUN_DIR" ]; then mkdir -p "$RUN_DIR/reviews/$CUR_REPO"; mask < "$RUN/review-$n.md" > "$RUN_DIR/reviews/$CUR_REPO/review-$n.md"; fi
   say "$(printf ${sq(m('conv-report'))} "$RUN/review-$n.md") ($(fmt_dur $((SECONDS - t0))))"
 }
 
 run_verify() {
   local cmd
   for cmd in \${VERIFY_CMDS[@]+"\${VERIFY_CMDS[@]}"}; do
-    if bash -c "$cmd" > "$WORK/verify.log" 2>&1; then say "✓ $cmd"; else say "$(printf ${sq(m('conv-verify-failed'))} "$cmd" "$WORK/verify.log")"; fi
+    if bash -c "$cmd" > "$WORK/verify.log" 2>&1; then say "✓ $cmd"
+    else say "$(printf ${sq(m('conv-verify-failed'))} "$cmd" "$WORK/verify.log")"; res blocking "$(printf ${sq(m('conv-verify-failed'))} "$cmd" verify.log)"; fi
   done
 }
 
 # The loop: review, then while the score is below the threshold, fix → commit → push → review again.
+# Written as phases (review, decide, fix, fix-push), each one the step of the run's state: a resumed
+# run starts again at the phase it stopped in, with the reviews it already had.
 converge_folder() {
-  local score new pass=0 status a args=()
+  local score='' new pass=0 status a phase=review rfix=0 done=0
   REF=$1
   WORK="$(git rev-parse --absolute-git-dir)/converge"
   # One folder per run, so a second run never overwrites the reports of the first.
@@ -92,33 +95,62 @@ converge_folder() {
   res reports "$RUN"
   DIFF_REL="$WORK/diff.patch"
   say "$(printf ${sq(m('conv-start'))} "$THRESHOLD" "$MAX_PASSES" "$REF")"
-  run_review 0
-  score=$(score_of "$RUN/review-0.md")
-  res score "$score"
+  if [ "$RESUME" = 1 ] && [ -n "$RUN_DIR" ] && [ -f "$RUN_DIR/reviews/$CUR_REPO/review-0.md" ]; then
+    cp "$RUN_DIR/reviews/$CUR_REPO"/review-*.md "$RUN/"
+    pass=$(res_get "$RES_FILE" iteration); pass=\${pass:-0}
+    case $RESUME_STEP in
+      fix) phase=fix; rfix=1 ;;
+      fix-push) phase=fix-push ;;
+      *) if [ -f "$RUN/review-$pass.md" ]; then phase=decide; else phase=review; fi ;;
+    esac
+    if [ "$phase" = decide ]; then score=$(score_of "$RUN/review-$pass.md")
+    elif [ "$pass" -gt 0 ]; then score=$(score_of "$RUN/review-$((pass - 1)).md"); fi
+  fi
   while :; do
-    if [ -z "$score" ]; then status=${sq(m('conv-no-score'))}; break; fi
-    say "$(printf ${sq(m('conv-score'))} "$score")"
-    if at_least "$score" "$THRESHOLD"; then status="$(printf ${sq(m('conv-converged'))} "$score" "$pass")"; break; fi
-    if [ "$pass" -ge "$MAX_PASSES" ]; then status="$(printf ${sq(m('conv-capped'))} "$MAX_PASSES" "$score")"; break; fi
-    pass=$((pass + 1))
-    step "$(printf ${sq(m('conv-fix'))} "$pass" "$MAX_PASSES")"
-    res step fix
-    CUR_REPORT=$(cat "$RUN/review-$((pass - 1)).md")
-    expand_args \${AGENT_ARGS[@]+"\${AGENT_ARGS[@]}"}
-    AGENT_START=$(git rev-parse HEAD)
-    "$AGENT_BIN" \${args[@]+"\${args[@]}"} \${AGENT_PROMPT_FORM[@]+"\${AGENT_PROMPT_FORM[@]}"} "$PREAMBLE"$'\\n\\n'"$(fill "$FIX_PROMPT")" < /dev/null
-    if ! commit_work; then status=${sq(m('conv-no-change'))}; break; fi
-    if [ "$PUSH" = 1 ] || [ "$CREATE_MR" = 1 ]; then git push -q origin "$BRANCH"; fi
-    run_verify
-    run_review "$pass"
-    new=$(score_of "$RUN/review-$pass.md")
-    res score "$new"
-    if [ -n "$new" ] && ! at_least "$new" "$THRESHOLD" && at_least "$score" "$new"; then
-      status="$(printf ${sq(m('conv-regressed'))} "$new" "$score")"; break
-    fi
-    score=$new
+    case $phase in
+      review)
+        run_review "$pass"
+        new=$(score_of "$RUN/review-$pass.md")
+        res score "$new"
+        if [ "$pass" -gt 0 ] && [ -n "$new" ] && [ -n "$score" ] && ! at_least "$new" "$THRESHOLD" && at_least "$score" "$new"; then
+          status="$(printf ${sq(m('conv-regressed'))} "$new" "$score")"; break
+        fi
+        score=$new
+        res step decide
+        write_handoff
+        phase=decide ;;
+      decide)
+        if [ -z "$score" ]; then status=${sq(m('conv-no-score'))}; break; fi
+        say "$(printf ${sq(m('conv-score'))} "$score")"
+        if at_least "$score" "$THRESHOLD"; then status="$(printf ${sq(m('conv-converged'))} "$score" "$pass")"; done=1; break; fi
+        if [ "$pass" -ge "$MAX_PASSES" ]; then status="$(printf ${sq(m('conv-capped'))} "$MAX_PASSES" "$score")"; break; fi
+        pass=$((pass + 1))
+        res iteration "$pass"
+        phase=fix ;;
+      fix)
+        step "$(printf ${sq(m('conv-fix'))} "$pass" "$MAX_PASSES")"
+        res step fix
+        CUR_REPORT=$(cat "$RUN/review-$((pass - 1)).md")
+        a=$(res_get "$RES_FILE" agent_start)
+        if [ "$rfix" = 1 ] && [ -n "$a" ]; then AGENT_START=$a; else AGENT_START=$(git rev-parse HEAD); res agent_start "$AGENT_START"; fi
+        if res_has "$RES_FILE" done "fix-$pass"; then :
+        elif [ "$rfix" = 1 ] && [ -n "$RESUME_OPEN" ]; then
+          ask_agent fix "$pass" code "$RESUME_PROMPT" '' "$RESUME_OPEN" "$PREAMBLE"$'\\n\\n'"$(fill "$FIX_PROMPT")$(resume_context)"
+        else ask_agent fix "$pass" code "$PREAMBLE"$'\\n\\n'"$(fill "$FIX_PROMPT")"; fi
+        res done "fix-$pass"
+        rfix=0
+        if ! commit_work; then status=${sq(m('conv-no-change'))}; break; fi
+        res step fix-push
+        phase=fix-push ;;
+      fix-push)
+        if [ "$PUSH" = 1 ] || [ "$CREATE_MR" = 1 ]; then git push -q origin "$BRANCH"; fi
+        run_verify
+        phase=review ;;
+    esac
   done
   say "$status"
+  [ "$done" = 1 ] || res blocking "$status"
+  write_handoff
   say "$(printf ${sq(m('conv-reports'))} "$RUN")"
   for a in "$RUN"/review-*.md; do new=$(score_of "$a"); say "  $(basename "$a") — \${new:-?}/10"; done
 }

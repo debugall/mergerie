@@ -1568,7 +1568,23 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   laisse son rapport (`review-0.md`, `review-1.md`…) dans un dossier propre à l'exécution,
   `.git/converge/<branche>-<date>/` du dossier — ou `REPORTS_DIR/<dossier>/<branche>-<date>/` si `REPORTS_DIR` est
   renseigné ; une nouvelle exécution n'écrase rien. Le chemin de chaque rapport s'affiche à sa sortie, et la fin
-  récapitule les rapports avec leur note. Pas de questions de l'IA ni de reprise de session : chaque appel repart à neuf.
+  récapitule les rapports avec leur note. Pas de questions de l'IA : chaque appel repart à neuf.
+  **Chaque exécution des deux scripts est historisée et reprenable** : un dossier par run sous `RUNS_DIR`
+  (`.runs` à côté du script par défaut, créé en 700, un simple avertissement s'il tombe dans un dépôt, jamais commité)
+  avec `state.json` (statut `en_cours` / `termine` / `echec` / `interrompu`, et par dépôt son remote, sa branche, son
+  étape, son itération, sa MR, ses notes et les ID de session de l'agent, réécrit d'un bloc après chaque étape),
+  `journal.jsonl` (chaque demande envoyée à l'agent et chaque réponse finale, une ligne JSON par événement), `raw/`
+  (la sortie complète de chaque appel, transcript de la session compris), `prompt.md`, les rapports par itération et
+  `handoff.md`, la note de passation que le script écrit lui-même à partir de ce que le run a déjà (commits, fichiers,
+  dernière réponse de l'agent, dernier rapport, étape d'arrêt) — aucun appel d'agent en plus. Aucun chemin du poste
+  n'y figure (un dépôt est son remote, un dossier son nom sous `WORKSPACE_DIR`) et les secrets sont masqués avant toute
+  écriture (jetons, en-têtes `Authorization`, mots de passe, variables sensibles du `.env` ; motifs dans
+  `MASK_PATTERNS`) : le dossier peut être poussé dans un dépôt partagé. `--list` liste les runs, `--show <run>`
+  affiche le journal, `--resume <run>` reprend à l'étape en cours sans refaire ce qui est fait (branche, agent, commit,
+  push, MR, itérations de la convergence) — la session de l'agent est reprise si elle existe sur le poste (Claude et
+  Copilot, par l'ID que le script lui a donné), sinon une session neuve reçoit la note, les derniers échanges et le
+  chemin du journal ; un run terminé ne refait rien. Ces trois options lisent les fichiers avec `jq` ;
+  `--runs-readme` décrit le tout.
   **`Retour de l'IA`** — ce que l'agent dit avoir fait, utile quand le dossier n'a pas bougé (prompt
   incomplet, l'IA a répondu au lieu de coder) —, et la session propose **`Envoyer un suivi`** :
   une nouvelle passe sur les mêmes dossiers qui **reprend la session de chacun**, donc l'IA garde tout

@@ -1498,8 +1498,23 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   (`REVIEW_PROMPT`) and the fix instructions (`FIX_PROMPT`) come right after the request, editable. Each pass leaves its
   report (`review-0.md`, `review-1.md`…) in a folder of its own run, the folder's `.git/converge/<branch>-<date>/` —
   or `REPORTS_DIR/<folder>/<branch>-<date>/` when `REPORTS_DIR` is set; a new run overwrites nothing. Each report's
-  path is printed as it comes out, and the end lists the reports with their scores. No AI questions and no session resume: each call
+  path is printed as it comes out, and the end lists the reports with their scores. No AI questions: each call
   starts fresh.
+  **Every run of both scripts is recorded and can be resumed**: one folder per run under `RUNS_DIR` (`.runs` next to
+  the script by default, created 700, a mere warning when it sits inside a repository, never committed) with
+  `state.json` (status `en_cours` / `termine` / `echec` / `interrompu`, and per repository its remote, branch, step,
+  iteration, MR, scores and the agent's session IDs, rewritten whole after every step), `journal.jsonl` (every request
+  sent to the agent and every final reply, one JSON line per event), `raw/` (each call's full output, session
+  transcript included), `prompt.md`, the reports per iteration and `handoff.md`, the handoff note the script writes
+  itself from what the run already has (commits, files, the agent's last reply, the last report, where it stopped) —
+  no extra agent call. No path of the machine is in it (a repository is its remote, a folder its name under
+  `WORKSPACE_DIR`) and secrets are masked before anything is written (tokens, `Authorization` headers, passwords,
+  sensitive `.env` variables; patterns in `MASK_PATTERNS`): the folder can be pushed to a shared repository. `--list`
+  lists the runs, `--show <run>` prints the journal, `--resume <run>` goes on from the current step without redoing
+  what is done (branch, agent, commit, push, MR, convergence iterations) — the agent's session is resumed when it
+  exists on this machine (Claude and Copilot, by the ID the script gave it), otherwise a new session gets the note, the
+  last exchanges and the journal's path; a finished run does nothing. These three options read the files with `jq`;
+  `--runs-readme` describes it all.
   coding, each folder exposes **`AI output`** — what the agent says it did, useful when the folder has not
   moved (incomplete prompt, the AI answered instead of coding) — and the session offers
   **`Send a follow-up`**: a fresh pass over the same folders that **resumes each one's session**, so the AI
