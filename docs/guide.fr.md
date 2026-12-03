@@ -1508,7 +1508,7 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   ou `'optim<develop'` —, qui passent devant `BRANCH` et `BASE_BRANCH`, valables pour les autres dossiers ; de
   même avec `-d 'optim:feature/x<develop'`, et le récapitulatif affiche la branche de chacun — aucun chemin de la machine qui exporte n'y est figé, le dossier
   temporaire du bac à sable de l'agent compris (celui de `TMPDIR` au lancement), ni le chemin absolu d'une
-  commande de vérificateur approuvée (`/Users/…/bin/npm ci` devient `npm ci`, résolu par le `PATH`) ; la **commande de l'agent et ses arguments** (`AGENT_BIN`,
+  commande de vérificateur approuvée (`/Users/…/bin/npm ci` devient `npm ci`, résolu par le `PATH`) ; avec Claude ou Copilot, l'agent reçoit aussi `--add-dir @WORKSPACE@`, remplacé par `WORKSPACE_DIR` au lancement, pour lire et modifier les dossiers voisins (retiré si `WORKSPACE_DIR` est vide) ; la **commande de l'agent et ses arguments** (`AGENT_BIN`,
   `AGENT_ARGS`, `AGENT_PROMPT_FORM` — Copilot, Claude ou autre), puis la **demande**, puis **branche de départ** (`BASE_BRANCH` : la branche part d'elle et la MR la vise ; préremplie avec celle
   qu'a relevée une exécution, vide = la branche courante de chaque dossier), branche à créer, message de commit,
   **titre de la merge request** (`MR_TITLE`, vide = le message de commit), push et MR (1/0), l'agent (`AGENT_BIN=…` dans l'environnement l'emporte) — chaque variable a son commentaire. **Un fichier `.env` à côté

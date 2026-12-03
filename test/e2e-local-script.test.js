@@ -309,7 +309,7 @@ describe('Codage hors dépôt : export en script bash', () => {
   /* Aucun chemin de la machine qui exporte : le parent des dossiers est WORKSPACE_DIR, le dossier
      temporaire du bac à sable celui de la machine qui lance. Un .env à côté du script les fixe,
      l'environnement l'emporte sur lui, et ce qu'il porte n'est pas transmis à l'agent. */
-  test('WORKSPACE_DIR et TMPDIR : surchargés par le .env, l’environnement l’emporte, l’agent ne reçoit pas les jetons', async () => {
+  test('WORKSPACE_DIR et TMPDIR : surchargés par le .env, l’environnement l’emporte, l’agent voit WORKSPACE_DIR et ne reçoit pas les jetons', async () => {
     /* Le bac à sable (et son dossier temporaire) n'existe qu'en mode sécurisé, sur un poste dont le
        sandbox est vérifié, avec un claude qui connaît `--settings` : un faux qui l'annonce. */
     const faux = path.join(app.dataDir, 'faux-claude', 'claude');
@@ -330,6 +330,7 @@ describe('Codage hors dépôt : export en script bash', () => {
     const options = texte.match(/^AGENT_ARGS=\(.*\)$/m)[0];
     assert.ok(options.includes('@TMPDIR@'), 'le dossier temporaire du bac à sable, posé au lancement');
     assert.ok(!options.includes(os.tmpdir()), 'pas celui de la machine qui exporte');
+    assert.ok(options.includes("'--add-dir' '@WORKSPACE@'"), 'le dossier parent commun, posé au lancement');
 
     const dossier = fs.mkdtempSync(path.join(app.dataDir, 'avec-env-'));
     const fichier = path.join(dossier, 'avec-env.sh');
@@ -359,6 +360,14 @@ describe('Codage hors dépôt : export en script bash', () => {
     assert.ok(args.includes(`"${tmpEnv}"`), 'le TMPDIR du .env dans le bac à sable, sans « / » final');
     assert.ok(args.includes(`"${depot.work}"`) || args.includes(`"${fs.realpathSync(depot.work)}"`), 'le dossier de travail aussi');
     assert.ok(!args.includes('@TMPDIR@') && !args.includes('@FOLDER@'));
+    const lignes = args.split('\n');
+    assert.equal(lignes[lignes.indexOf(path.dirname(depot.work)) - 1], '--add-dir', 'l’agent voit les dossiers voisins, sous WORKSPACE_DIR');
+    assert.ok(!args.includes('@WORKSPACE@'));
+    // WORKSPACE_DIR vidé : le « --add-dir » part avec lui ; « ~ » vaut le HOME.
+    const fn = texte.match(/^expand_args\(\) \{[\s\S]*?^\}$/m)[0];
+    const etendre = (ws) => spawnSync('bash', ['-c', `set -euo pipefail\nAGENT_TMP=/t; WORKSPACE_DIR='${ws}'\n${fn}\nexpand_args -m x --add-dir @WORKSPACE@ --add-dir @TMPDIR@\nprintf '%s\\n' "\${args[@]}"`], { encoding: 'utf8' });
+    assert.equal(etendre('').stdout, '-m\nx\n--add-dir\n/t\n');
+    assert.equal(etendre('~/w').stdout, `-m\nx\n--add-dir\n${os.homedir()}/w\n--add-dir\n/t\n`);
     const env = fs.readFileSync(path.join(traces, 'env'), 'utf8');
     assert.doesNotMatch(env, /jeton-du-env|^WORKSPACE_DIR=\/nulle/m, 'ce que porte le .env reste au script');
     assert.ok(env.split('\n').includes(`TMPDIR=${tmpEnv}/`), 'sauf TMPDIR, que le bac à sable suit');

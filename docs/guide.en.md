@@ -1438,7 +1438,7 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   over `BRANCH` and `BASE_BRANCH`, valid for the other folders; likewise with `-d 'optim:feature/x<develop'`, and
   the recap shows each folder's branch — no path of the exporting machine is baked in, the agent sandbox's temporary
   folder included (the launching machine's `TMPDIR`), nor an approved check command's absolute path
-  (`/Users/…/bin/npm ci` becomes `npm ci`, found through the `PATH`); the **agent command and its arguments** (`AGENT_BIN`,
+  (`/Users/…/bin/npm ci` becomes `npm ci`, found through the `PATH`); with Claude or Copilot the agent also gets `--add-dir @WORKSPACE@`, replaced by `WORKSPACE_DIR` at launch, to read and change the neighbouring folders (dropped when `WORKSPACE_DIR` is empty); the **agent command and its arguments** (`AGENT_BIN`,
   `AGENT_ARGS`, `AGENT_PROMPT_FORM` — Copilot, Claude or another), then the **request**, then the **starting branch** (`BASE_BRANCH`: the branch starts from it and the MR targets it; prefilled with
   the one a run recorded, empty = each folder's current branch), the branch to create, commit message, the **merge request title** (`MR_TITLE`, empty = the commit message), push and MR (1/0), the
   agent (`AGENT_BIN=…` in the environment wins) — each variable carries its comment. **A `.env` file next to the

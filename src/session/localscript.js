@@ -40,7 +40,7 @@ const { nonFiable } = require('../core/nonfiable');
 const { convergeDefaults } = require('../review/converge');
 const { jiraBash } = require('./localscript-jira');
 const { cliBash } = require('./localscript-cli');
-const { convergeBash, DOSSIER, TEMPORAIRE } = require('./localscript-converge');
+const { convergeBash, DOSSIER, TEMPORAIRE, ESPACE } = require('./localscript-converge');
 
 
 const sq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -105,7 +105,7 @@ function sansCheminsDuPoste(a) {
 
 /* L'agent de la session, tel qu'il serait lancé : binaire, options, forme de la demande. `relecture` :
    les options d'une review, EN LECTURE SEULE (kind `review` de agent/policy.js). */
-function agentDe(task) {
+function agentDe(task, racine) {
   return cli.avec(cli.deSession(task), () => {
     const bin = copilot.binActuel();
     const backend = agentpolicy.backendDe(bin);
@@ -113,7 +113,9 @@ function agentDe(task) {
       const pol = agentpolicy.argvPermissions({ backend, bin, extra: copilot.argsActuels(), kind, cwd: DOSSIER });
       const flags = [...pol.extra, ...pol.args];
       flags.push(...agentpolicy.argsMaxTurns(backend, flags));
-      return nettoyerArgs(flags).map(sansCheminsDuPoste);
+      const args = nettoyerArgs(flags).map(sansCheminsDuPoste);
+      // Le dossier parent commun, en lecture et écriture : la demande touche souvent un dossier voisin.
+      return racine && ['claude', 'copilot'].includes(backend) ? [...args, '--add-dir', ESPACE] : args;
     };
     const marque = '\u0000';
     const forme = require('../agent/backends').pour(backend).promptArgs(marque).filter((x) => x !== marque);
@@ -180,7 +182,7 @@ function construireScript(taskId, { converge, vierge }) {
      l'exécution, les dossiers se modifiant en tête du script. */
   const multi = avecPreambule(promptPremierePasse(task.prompt, blocPerimetre({ ici: '__SCOPE_HERE__', autres: ['-'], n: '__SCOPE_N__', liste: '__SCOPE_OTHERS__' })));
   const apresMulti = i >= 0 ? multi.slice(multi.indexOf(task.prompt) + task.prompt.length) : '';
-  const agent = agentDe(task);
+  const agent = agentDe(task, racine);
   const cfg = getConfig();
   /* VIERGE : un modèle à remplir — demande, branches, message et titre vides, et le script refuse
      de partir tant qu'ils le sont. Le cadre autour de la demande reste celui de la session. */
@@ -329,6 +331,23 @@ C_OK=''; C_ERR=''; C_WARN=''; C_DIM=''; C_B=''; C_OFF=''
 say() { printf '%s\\n' "$*" >&2; }
 fail() { say "\${C_ERR}✖ $*\${C_OFF}"; exit 1; }
 
+# The agent's arguments, tokens replaced, into the caller's args: ${DOSSIER} = the working folder, ${TEMPORAIRE} = the
+# launching machine's temporary folder, ${ESPACE} = WORKSPACE_DIR — dropped with its --add-dir when that is empty.
+expand_args() {
+  local a ws=\${WORKSPACE_DIR:-}
+  ws=\${ws/#\\~/$HOME}
+  args=()
+  for a in "$@"; do
+    case $a in *${ESPACE}*)
+      if [ -z "$ws" ]; then
+        [ \${#args[@]} -eq 0 ] || [ "\${args[\${#args[@]}-1]}" != --add-dir ] || unset "args[\${#args[@]}-1]"
+        continue
+      fi ;;
+    esac
+    a=\${a//${DOSSIER}/$PWD}; a=\${a//${ESPACE}/$ws}; args+=("\${a//${TEMPORAIRE}/$AGENT_TMP}")
+  done
+}
+
 json_str() {
   local s=$1
   s=\${s//\\\\/\\\\\\\\}; s=\${s//\\"/\\\\\\"}; s=\${s//$'\\n'/\\\\n}; s=\${s//$'\\r'/\\\\r}; s=\${s//$'\\t'/\\\\t}
@@ -460,7 +479,7 @@ process_folder() {
   fi
 
   if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git ls-files -z --others --exclude-standard > "$UNTRACKED_BEFORE"; fi
-  for a in \${AGENT_ARGS[@]+"\${AGENT_ARGS[@]}"}; do a=\${a//${DOSSIER}/$PWD}; args+=("\${a//${TEMPORAIRE}/$AGENT_TMP}"); done
+  expand_args \${AGENT_ARGS[@]+"\${AGENT_ARGS[@]}"}
   step "$(printf ${sq(m('step-agent'))} "$AGENT_BIN")"
   say "\${C_DIM}$ $AGENT_BIN \${args[*]+\${args[*]}} \${AGENT_PROMPT_FORM[*]+\${AGENT_PROMPT_FORM[*]}} …\${C_OFF}"
   res step agent

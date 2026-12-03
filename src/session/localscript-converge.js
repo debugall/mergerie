@@ -6,6 +6,7 @@
 
 const DOSSIER = '@FOLDER@';   // le dossier de travail dans les options d'agent, posé par le script
 const TEMPORAIRE = '@TMPDIR@'; // le dossier temporaire de la machine qui LANCE le script, pas de celle qui l'exporte
+const ESPACE = '@WORKSPACE@';  // WORKSPACE_DIR au lancement : l'agent voit les dossiers voisins
 
 function convergeBash({ m, t, sq }) {
   return `# ── ${t('local.script.converge-code')}
@@ -57,7 +58,7 @@ run_review() {
   local n=$1 a prompt t0=$SECONDS args=()
   res step review
   git diff "$REF...HEAD" > "$WORK/diff.patch"
-  for a in \${REVIEW_ARGS[@]+"\${REVIEW_ARGS[@]}"}; do a=\${a//${DOSSIER}/$PWD}; args+=("\${a//${TEMPORAIRE}/$AGENT_TMP}"); done
+  expand_args \${REVIEW_ARGS[@]+"\${REVIEW_ARGS[@]}"}
   prompt=$(fill "$REVIEW_PROMPT"$'\\n\\n'"$REVIEW_RULES")
   if [ "$n" -gt 0 ] && [ -f "$RUN/review-$((n - 1)).md" ]; then
     prompt="$prompt"$'\\n\\n'"$PREVIOUS_INTRO"$'\\n'"$(data_block ${sq(t('local.script.data.previous'))} "$(cat "$RUN/review-$((n - 1)).md")")"
@@ -103,8 +104,7 @@ converge_folder() {
     step "$(printf ${sq(m('conv-fix'))} "$pass" "$MAX_PASSES")"
     res step fix
     CUR_REPORT=$(cat "$RUN/review-$((pass - 1)).md")
-    args=()
-    for a in \${AGENT_ARGS[@]+"\${AGENT_ARGS[@]}"}; do a=\${a//${DOSSIER}/$PWD}; args+=("\${a//${TEMPORAIRE}/$AGENT_TMP}"); done
+    expand_args \${AGENT_ARGS[@]+"\${AGENT_ARGS[@]}"}
     AGENT_START=$(git rev-parse HEAD)
     "$AGENT_BIN" \${args[@]+"\${args[@]}"} \${AGENT_PROMPT_FORM[@]+"\${AGENT_PROMPT_FORM[@]}"} "$PREAMBLE"$'\\n\\n'"$(fill "$FIX_PROMPT")" < /dev/null
     if ! commit_work; then status=${sq(m('conv-no-change'))}; break; fi
@@ -125,4 +125,4 @@ converge_folder() {
 `;
 }
 
-module.exports = { convergeBash, DOSSIER, TEMPORAIRE };
+module.exports = { convergeBash, DOSSIER, TEMPORAIRE, ESPACE };
