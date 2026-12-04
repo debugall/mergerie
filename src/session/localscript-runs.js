@@ -354,6 +354,11 @@ runs_show() {
     (.contenu | split("\n") | map("   " + .) | join("\n")), ""' "$d/journal.jsonl"
 }
 
+# One setting of a run's state.json as one line of text; an array or an object reads as nothing.
+run_field() {
+  jq -r --arg k "$2" '.config[$k] | if type == "string" or type == "number" or type == "boolean" then tostring else "" end | gsub("[\r\n]"; " ")' "$1/state.json"
+}
+
 # --resume: the run's state read back — request, settings, repositories found again on this machine by
 # their remote under WORKSPACE_DIR — and each folder's step, so the loop starts where it stopped.
 resume_load() {
@@ -365,15 +370,23 @@ resume_load() {
     jq -r '.depots[] | "  \(.nom) · \(.resultat) · \(.etape)\(if .mr != "" then " · MR " + .mr else "" end)"' "$d/state.json" >&2
     exit 0
   fi
-  RUN_DIR=$d; RUN_ID=$(basename "$d"); RESUME=1
+  RUN_ID=$(basename "$d"); RESUME=1
   RUN_CREATED=$(jq -r '.cree // ""' "$d/state.json")
   PROMPT=$(cat "$d/prompt.md"); PROMPT_FILE=''
-  eval "$(jq -r '.config | @sh "COMMIT=\(.commit) PUSH=\(.push) CREATE_MR=\(.create_mr) RESTORE_BRANCH=\(.restore_branch) COMMIT_MESSAGE=\(.commit_message) MR_TITLE=\(.mr_title) JIRA_TICKET=\(.jira_ticket)"' "$d/state.json")"
-${conv ? String.raw`  eval "$(jq -r '.config | @sh "CONVERGE=\(.converge) THRESHOLD=\(.threshold // "") MAX_PASSES=\(.max_passes // "")"' "$d/state.json")"
+  # Never evaluated: a state.json may come from a shared repository. One line of text per field, the switches checked.
+  COMMIT=$(run_field "$d" commit); PUSH=$(run_field "$d" push); CREATE_MR=$(run_field "$d" create_mr); RESTORE_BRANCH=$(run_field "$d" restore_branch)
+  for k in "$COMMIT" "$PUSH" "$CREATE_MR" "$RESTORE_BRANCH"; do case $k in 0|1) ;; *) fail "$(printf ${sq(m('run-bad-state'))} "$d")" ;; esac; done
+  COMMIT_MESSAGE=$(run_field "$d" commit_message); MR_TITLE=$(run_field "$d" mr_title); JIRA_TICKET=$(run_field "$d" jira_ticket)
+${conv ? String.raw`  CONVERGE=$(run_field "$d" converge); THRESHOLD=$(run_field "$d" threshold); MAX_PASSES=$(run_field "$d" max_passes)
+  case $CONVERGE in 0|1) ;; *) fail "$(printf ${sq(m('run-bad-state'))} "$d")" ;; esac
+  case $THRESHOLD in ''|*[!0-9.]*) fail "$(printf ${sq(m('run-bad-state'))} "$d")" ;; esac
+  case $MAX_PASSES in ''|*[!0-9]*) fail "$(printf ${sq(m('run-bad-state'))} "$d")" ;; esac
 ` : ''}  BRANCH=''; BASE_BRANCH=''; OPT_FOLDERS=()
   n=$(jq '.depots | length' "$d/state.json")
   for k in $(seq 0 $((n - 1))); do
     nom=$(jq -r ".depots[$k].nom" "$d/state.json"); key=$(jq -r ".depots[$k].depot" "$d/state.json")
+    # A folder name from a shared state.json stays under WORKSPACE_DIR.
+    case $nom in ''|/*|*..*|*$'\n'*) fail "$(printf ${sq(m('run-bad-state'))} "$d")" ;; esac
     br=$(jq -r ".depots[$k].branche" "$d/state.json"); bs=$(jq -r ".depots[$k].base" "$d/state.json")
     cand="${D}{WORKSPACE_DIR/#\~/$HOME}/$nom"
     if [ -n "$key" ] && [ "$(repo_key "$cand")" != "$key" ]; then
@@ -384,7 +397,7 @@ ${conv ? String.raw`  eval "$(jq -r '.config | @sh "CONVERGE=\(.converge) THRESH
     fi
     spec=$cand; [ -z "$br" ] || spec="$spec:$br"; [ -z "$bs" ] || spec="$spec<$bs"
     OPT_FOLDERS+=("$spec")
-    jq -r ".depots[$k] | (\"name=\" + .nom), (\"repo=\" + .depot), (\"remote=\" + .remote), (\"branch=\" + .branche), (\"base=\" + .base),
+    jq -r ".depots[$k] | walk(if type == \"string\" then gsub(\"[\\r\\n]\"; \" \") else . end) | (\"name=\" + .nom), (\"repo=\" + .depot), (\"remote=\" + .remote), (\"branch=\" + .branche), (\"base=\" + .base),
       (\"target=\" + .cible), (\"origin_branch=\" + .branche_origine), (\"step=\" + .etape), (\"status=\" + .resultat),
       (\"iteration=\" + (.iteration | tostring)), (\"agent_start=\" + .agent_start), (\"mr=\" + .mr), (\"commits=\" + .commits),
       (.notes[] | \"score=\" + tostring), (.fait[] | \"done=\" + .), (.sessions[] | \"session=\" + .id + \"|\" + .etape + \"|\" + (.iteration | tostring)),
@@ -392,7 +405,8 @@ ${conv ? String.raw`  eval "$(jq -r '.config | @sh "CONVERGE=\(.converge) THRESH
     jq -rs --arg d "$nom" '[.[] | select(.depot == $d and .role == "agent" and .etape != "review")] | last | .contenu // empty' "$d/journal.jsonl" \
       > "$REPLIES_DIR/$((k + 1))" 2>/dev/null || true
   done
-  RUN_STATUS=en_cours
+  # Only now, everything read and checked: a refused resume leaves the run as it was.
+  RUN_DIR=$d; RUN_STATUS=en_cours
 }
 # A folder of a resumed run: its earlier state comes back first (the results file is kept, not rewritten).
 resume_folder() {

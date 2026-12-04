@@ -346,7 +346,9 @@ summary() {
 CURRENT_DIR=''; CURRENT_ORIGIN=''; T0=0
 on_interrupt() {
   local now
-  trap - INT TERM
+  # Ignored, not reset: bash may still be reaping the interrupted pipeline (agent | tee), and with the
+  # default action back it would kill itself on the next $(…) instead of finishing this cleanup.
+  trap '' INT TERM
   say ""
   [ -z "$RUN_DIR" ] || RUN_STATUS=interrompu
   if [ -z "$CURRENT_DIR" ]; then warn ${sq(m('interrupted-before'))}; exit 130; fi

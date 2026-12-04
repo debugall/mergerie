@@ -8,10 +8,13 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync, spawn } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const { startApp, makeRemoteRepo } = require('./helpers/app');
 
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+/* --list, --show et --resume lisent l'historique avec jq, présent sur le runner de la CI (ubuntu-latest) ;
+   absent, ces tests se sautent en le disant plutôt que d'échouer sur une machine qui ne l'a pas. */
+const SANS_JQ = spawnSync('jq', ['--version']).status !== 0 ? 'jq absent de cette machine' : false;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 describe('Script exporté : historique des runs, reprise', () => {
@@ -92,7 +95,7 @@ esac
   });
   after(async () => { await app.stop(); });
 
-  test('un run complet : dossier en 700, état terminé, journal, sorties brutes, rapport, passation, sans chemin du poste ni secret', async () => {
+  test('un run complet : dossier en 700, état terminé, journal, sorties brutes, rapport, passation, sans chemin du poste ni secret', { skip: SANS_JQ }, async () => {
     const { fichier, racine } = await preparer('historique-complet', 'feature/runs-complet');
     const r = await lancer(fichier).fin;
     assert.equal(r.status, 0, r.stderr);
@@ -171,7 +174,7 @@ esac
     git(depot.work, ['checkout', '-q', 'main']);
   });
 
-  test('interrompu par Ctrl-C pendant l’agent, puis repris : la session de l’agent est reprise, le run va au bout', async () => {
+  test('interrompu par Ctrl-C pendant l’agent, puis repris : la session de l’agent est reprise, le run va au bout', { skip: SANS_JQ }, async () => {
     const { fichier, racine } = await preparer('historique-repris', 'feature/runs-repris');
     rebloquer();
     const run = lancer(fichier, [], { BLOQUER: '1' });
@@ -208,7 +211,7 @@ esac
     git(depot.work, ['checkout', '-q', 'main']);
   });
 
-  test('repris sur un autre poste, sans la session de l’agent : session neuve avec la note, les derniers échanges et le chemin du journal', async () => {
+  test('repris sur un autre poste, sans la session de l’agent : session neuve avec la note, les derniers échanges et le chemin du journal', { skip: SANS_JQ }, async () => {
     const { fichier, racine } = await preparer('historique-passe', 'feature/runs-passe');
     rebloquer();
     // L'agent a déjà écrit quand on l'interrompt : le dossier reste sur la branche, modifié.
@@ -247,6 +250,56 @@ esac
     assert.deepEqual(s.depots[0].sessions.map((x) => x.etape), ['agent', 'agent', 'review']);
     assert.ok(git(depot.work, ['show', '--name-only', '--format=', 'feature/runs-passe']).split('\n').includes('AGENT_DONE.md'), 'le travail d’avant l’interruption et celui d’après, dans le même commit');
     assert.equal(runs(racine).length, 1, 'le run d’origine n’a pas été dupliqué');
+    git(depot.work, ['checkout', '-q', 'main']);
+  });
+
+  /* Un dossier de runs se partage : son state.json n'est jamais exécuté. Un réglage piégé, un nom de
+     dossier qui sort de WORKSPACE_DIR : la reprise refuse, rien ne tourne. */
+  test('--resume sur un state.json piégé : refusé, sans rien exécuter', { skip: SANS_JQ }, async () => {
+    const { fichier, racine } = await preparer('historique-piege', 'feature/runs-piege');
+    assert.equal((await lancer(fichier).fin).status, 0);
+    const [id] = runs(racine);
+    const dir = path.join(racine, id);
+    const temoin = path.join(app.dataDir, 'PIEGE');
+    const pieger = (f) => { const s = etat(dir); s.statut = 'interrompu'; f(s); fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(s)); };
+    const avant = nAppels();
+    for (const f of [
+      (s) => { s.config.commit = ['1', `$(touch ${temoin})`]; },
+      (s) => { s.config.commit = `1; touch ${temoin}`; },
+      (s) => { s.config.threshold = `$(touch ${temoin})`; },
+      (s) => { s.depots[0].nom = '../../etc'; },
+    ]) {
+      pieger(f);
+      const r = await lancer(fichier, ['--resume', id]).fin;
+      assert.notEqual(r.status, 0, r.stderr);
+      assert.match(r.stderr, /reprise refusée/);
+      assert.ok(!fs.existsSync(temoin), 'rien d’exécuté');
+      assert.equal(etat(dir).statut, 'interrompu', 'le run refusé reste tel quel');
+      pieger((s) => { s.config.commit = 1; s.config.threshold = 8; s.depots[0].nom = path.basename(depot.work); });
+    }
+    // Un message de commit piégé reste du texte : il part tel quel dans le commit.
+    pieger((s) => { s.config.commit_message = `Tâche $(touch ${temoin}) \`touch ${temoin}\``; });
+    assert.equal(nAppels(), avant, 'l’agent n’a pas été lancé');
+    assert.ok(!fs.existsSync(temoin));
+    git(depot.work, ['checkout', '-q', 'main']);
+  });
+
+  /* Sans jq, un run ordinaire tourne et s'historise quand même ; seules les trois options le réclament. */
+  test('sans jq : le run s’historise, --list le réclame clairement', async () => {
+    const { fichier, racine } = await preparer('historique-sans-jq', 'feature/runs-sans-jq');
+    const bin = path.join(app.dataDir, 'bin-sans-jq'); fs.mkdirSync(bin, { recursive: true });
+    for (const outil of ['git', 'curl', 'sed', 'awk', 'tr', 'od', 'tee', 'cat', 'ls', 'mkdir', 'chmod', 'mktemp', 'date', 'rm', 'mv', 'cp', 'cut', 'head', 'tail', 'grep', 'find', 'wc', 'sort', 'basename', 'dirname', 'cmp', 'uuidgen', 'sleep', 'touch', 'env', 'sh', 'bash']) {
+      const p = spawnSync('sh', ['-c', `command -v ${outil}`], { encoding: 'utf8' }).stdout.trim();
+      if (p) fs.symlinkSync(p, path.join(bin, outil));
+    }
+    const env = { PATH: `${bin}:${path.dirname(process.execPath)}` };
+    const r = await lancer(fichier, [], env).fin;
+    assert.equal(r.status, 0, r.stderr);
+    const [id] = runs(racine);
+    assert.equal(etat(path.join(racine, id)).statut, 'termine');
+    const liste = await lancer(fichier, ['--list'], env).fin;
+    assert.notEqual(liste.status, 0);
+    assert.match(liste.stderr, /jq est nécessaire pour --list, --show et --resume/);
     git(depot.work, ['checkout', '-q', 'main']);
   });
 
