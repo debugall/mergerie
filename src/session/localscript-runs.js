@@ -220,10 +220,10 @@ ask_agent() {
   journal user "$step" "$it" "$prompt" "$sid"
   # Standard error shown as it comes and kept; standard output to the terminal (or the file) and kept.
   if [ -n "$out" ]; then
-    { "$AGENT_BIN" ${D}{args[@]+"${D}{args[@]}"} ${D}{sargs[@]+"${D}{sargs[@]}"} ${D}{AGENT_PROMPT_FORM[@]+"${D}{AGENT_PROMPT_FORM[@]}"} "$prompt" < /dev/null 2>&1 1>&3 3>&- | tee "$tmp/err" >&2 3>&-; } 3> "$tmp/out" || rc=$?
+    { "$AGENT_BIN" ${D}{args[@]+"${D}{args[@]}"} ${D}{sargs[@]+"${D}{sargs[@]}"} ${D}{AGENT_PROMPT_FORM[@]+"${D}{AGENT_PROMPT_FORM[@]}"} "$prompt" < /dev/null 2>&1 1>&3 3>&- 9>&- | tee "$tmp/err" >&2 3>&-; } 3> "$tmp/out" || rc=$?
     cp "$tmp/out" "$out"
   else
-    { "$AGENT_BIN" ${D}{args[@]+"${D}{args[@]}"} ${D}{sargs[@]+"${D}{sargs[@]}"} ${D}{AGENT_PROMPT_FORM[@]+"${D}{AGENT_PROMPT_FORM[@]}"} "$prompt" < /dev/null 2>&1 1>&3 3>&- | tee "$tmp/err" >&2 3>&-; } 3>&1 | tee "$tmp/out" || rc=$?
+    { "$AGENT_BIN" ${D}{args[@]+"${D}{args[@]}"} ${D}{sargs[@]+"${D}{sargs[@]}"} ${D}{AGENT_PROMPT_FORM[@]+"${D}{AGENT_PROMPT_FORM[@]}"} "$prompt" < /dev/null 2>&1 1>&3 3>&- 9>&- | tee "$tmp/err" >&2 3>&-; } 3>&1 | tee "$tmp/out" || rc=$?
   fi
   if [ -n "$RUN_DIR" ]; then
     n=$(( $(ls "$RUN_DIR/raw" | wc -l) + 1 ))

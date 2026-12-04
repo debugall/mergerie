@@ -333,7 +333,8 @@ if [ "$NO_PROXY_GITLAB" = 1 ]; then
 fi
 if [ -n "$no_proxy" ]; then export no_proxy NO_PROXY=$no_proxy; else unset no_proxy; fi
 C_OK=''; C_ERR=''; C_WARN=''; C_DIM=''; C_B=''; C_OFF=''
-say() { printf '%s\\n' "$*" >&2; }
+# The log's writer gone (killed with a Ctrl-C), a line still reaches the terminal: back to the stderr kept in fd 9.
+say() { printf '%s\\n' "$*" >&2 || { [ -z "$LOG_PID" ] || { exec 1>&9 2>&9; LOG_PID=''; printf '%s\\n' "$*" >&2; }; }; }
 fail() { say "\${C_ERR}✖ $*\${C_OFF}"; exit 1; }
 
 # The agent's arguments, tokens replaced, into the caller's args: ${DOSSIER} = the working folder, ${TEMPORAIRE} = the

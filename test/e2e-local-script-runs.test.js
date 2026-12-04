@@ -38,7 +38,7 @@ describe('Script exporté : historique des runs, reprise', () => {
     let stderr = ''; let stdout = '';
     p.stdout.on('data', (d) => { stdout += d; });
     p.stderr.on('data', (d) => { stderr += d; });
-    const fin = new Promise((resolve) => { p.on('close', (status) => resolve({ status, stderr, stdout })); });
+    const fin = new Promise((resolve) => { p.on('close', (status, signal) => resolve({ status, signal, stderr, stdout })); });
     return { p, fin };
   };
   const attendre = async (f) => {
@@ -181,7 +181,7 @@ esac
     await attendre(path.join(appels, 'bloque'));
     process.kill(-run.p.pid, 'SIGINT');
     const r = await run.fin;
-    assert.equal(r.status, 130, r.stderr);
+    assert.equal(r.status, 130, `signal ${r.signal}\n${r.stderr}`);
     const [id] = runs(racine);
     const dir = path.join(racine, id);
     let s = etat(dir);
@@ -218,7 +218,8 @@ esac
     const run = lancer(fichier, [], { BLOQUER: '1', ECRIRE_AVANT: '1' });
     await attendre(path.join(appels, 'bloque'));
     process.kill(-run.p.pid, 'SIGINT');
-    assert.equal((await run.fin).status, 130);
+    const r = await run.fin;
+    assert.equal(r.status, 130, `signal ${r.signal}\n${r.stderr}`);
     assert.equal(git(depot.work, ['rev-parse', '--abbrev-ref', 'HEAD']), 'feature/runs-passe');
     const [id] = runs(racine);
     const ouverte = etat(path.join(racine, id)).depots[0].session_ouverte;

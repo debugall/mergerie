@@ -53,7 +53,7 @@ env_example() {
   for n in PROMPT_FILE LOG_DIR RUNS_DIR TMPDIR no_proxy GITLAB_TOKEN GITHUB_TOKEN JIRA_TOKEN; do printf '# %s=\n' "$n"; done
 }
 
-OPT_FOLDERS=(); DRY_RUN=0; ASSUME_YES=${D}{ASSUME_YES:-0}; NO_LOG=0; LOG_FILE=''
+OPT_FOLDERS=(); DRY_RUN=0; ASSUME_YES=${D}{ASSUME_YES:-0}; NO_LOG=0; LOG_FILE=''; LOG_PID=''
 # The options win over the variables above: "--name value" or "--name=value".
 parse_cli() {
   local o
@@ -303,7 +303,9 @@ start_log() {
   if ! mkdir -p "$dir" 2>/dev/null; then warn "$(printf ${sq(m('log-failed'))} "$dir")"; return 0; fi
   LOG_FILE="$dir/$(date +%Y%m%d-%H%M%S)-$$.log"
   : > "$LOG_FILE"
+  exec 9>&2
   exec 2> >(trap '' INT TERM; tee >(sed -u $'s/\033\\[[0-9;]*m//g' >> "$LOG_FILE") >&2)
+  LOG_PID=$!
   exec 1>&2
 }
 
@@ -347,8 +349,9 @@ CURRENT_DIR=''; CURRENT_ORIGIN=''; T0=0
 on_interrupt() {
   local now
   # Ignored, not reset: bash may still be reaping the interrupted pipeline (agent | tee), and with the
-  # default action back it would kill itself on the next $(…) instead of finishing this cleanup.
-  trap '' INT TERM
+  # default action back it would kill itself on the next $(…) instead of finishing this cleanup. PIPE: if the
+  # log's writer died with the Ctrl-C, a line written to it fails (say falls back) instead of killing the run.
+  trap '' INT TERM PIPE
   say ""
   [ -z "$RUN_DIR" ] || RUN_STATUS=interrompu
   if [ -z "$CURRENT_DIR" ]; then warn ${sq(m('interrupted-before'))}; exit 130; fi

@@ -283,7 +283,8 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
      l'ouverture du rapport : une découverte (le bouton « Chercher », le sondage automatique) rechargeait les listes mais pas le
      rapport ouvert, et il fallait rafraîchir la page. Les tests d'avant rouvraient le rapport après la découverte — le trou.
      Ce qui rafraîchissait l'écran malgré tout — la fin d'un job, ou le sondage d'état quand une synchro a bougé — n'est pas la découverte
-     elle-même : on vérifie donc que le rapport est rechargé PAR la découverte, avant le moindre sondage d'état. */
+     elle-même : le sondage d'état est RETENU le temps du test (il part toutes les quelques secondes, et sur un runner lent il
+     passait avant le rechargement), si bien que le rapport ne peut être rechargé que PAR la découverte. */
   test('un rapport DÉJÀ OUVERT devient « périmé » après une découverte : « Relancer (delta) » apparaît sans rechargement', async () => {
     await ouvrir(21, () => !document.querySelector('#aStaleRe'));
     assert.equal(await page.locator('#aStaleRe').count(), 0, 'à jour : pas de badge « périmé »');
@@ -293,14 +294,20 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
 
     avancerBranche(pushChange(repo, 'src/app.js', 'const a = 1;\nconst b = 5;\nmodule.exports = { a, b };\n', 'fix: b encore et encore'));
     const requetes = [];
-    page.on('request', (r) => { const u = r.url().replace(/^.*\/api/, ''); if (/^\/(status|mrs\/\d+$)/.test(u)) requetes.push(u); });
-    await page.locator('#btnDiscover').click();
-    await attendreServeur(async () => (await detail(21)).stale === true, 'le serveur voit le rapport périmé');
-    // SANS rouvrir le rapport, SANS recharger la page : l'écran le montre.
-    await page.waitForFunction(() => !!document.querySelector('#aStaleRe'), null, { timeout: 15000 });
-    const iRapport = requetes.indexOf(`/mrs/${id[21]}`); const iStatut = requetes.indexOf('/status');
-    assert.ok(iRapport !== -1, 'le rapport ouvert a été rechargé');
-    assert.ok(iStatut === -1 || iRapport < iStatut, `rechargé par la découverte, pas par le sondage d’état — ordre vu : ${JSON.stringify(requetes)}`);
+    page.on('request', (r) => { const u = r.url().replace(/^.*\/api/, ''); if (/^\/mrs\/\d+$/.test(u)) requetes.push(u); });
+    let lacher; const retenu = new Promise((r) => { lacher = r; });
+    const statut = /\/api\/status(\?|$)/;
+    await page.route(statut, async (route) => { await retenu; await route.continue().catch(() => {}); });
+    try {
+      await page.locator('#btnDiscover').click();
+      await attendreServeur(async () => (await detail(21)).stale === true, 'le serveur voit le rapport périmé');
+      // SANS rouvrir le rapport, SANS recharger la page, sans le sondage d'état : l'écran le montre.
+      await page.waitForFunction(() => !!document.querySelector('#aStaleRe'), null, { timeout: 15000 });
+      assert.ok(requetes.includes(`/mrs/${id[21]}`), 'le rapport ouvert a été rechargé par la découverte');
+    } finally {
+      lacher();
+      await page.unroute(statut);
+    }
     await menu();
     assert.equal(await page.locator('#aReInc').count(), 1, '« Relancer (delta) » est dans le menu');
     await page.keyboard.press('Escape');
