@@ -297,6 +297,19 @@ describe('GitHub de bout en bout', () => {
     assert.equal(app.state.mrs['grp/brouillon'].find((m) => m.iid === mr.iid).title, 'Tests de la session');
   });
 
+  test('retargetMergeRequest change la branche cible, PR GitHub comme MR GitLab', async () => {
+    const github = require('../src/forge/github');
+    const gitlab = require('../src/forge/gitlab');
+    const cfg = { github_url: app.githubUrl, github_token: app.ghState.token };
+    const pr = await github.createMergeRequest(cfg, PROJECT, { source_branch: 'ai/recible', target_branch: 'main', title: 'Recible' });
+    const maj = await github.retargetMergeRequest(cfg, PROJECT, pr.iid, 'release');
+    assert.equal(maj.target_branch, 'release');
+    assert.equal(app.ghState.pulls[PROJECT].find((p) => p.number === pr.iid).base.ref, 'release');
+    const gcfg = { gitlab_url: app.gitlabUrl, access_token: app.state.token };
+    const mr = await gitlab.createMergeRequest(gcfg, 'grp/recible', { source_branch: 'ai/recible', target_branch: 'main', title: 'Recible' });
+    assert.equal((await gitlab.retargetMergeRequest(gcfg, 'grp/recible', mr.iid, 'release')).target_branch, 'release');
+  });
+
   /* ---------- Onglet Git ---------- */
 
   test('GET /api/git/refs liste branches et tags, protection incluse', async () => {

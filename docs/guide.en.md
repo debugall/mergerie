@@ -1173,8 +1173,8 @@ launch. The number is **pre-filled** if the working branch already contains a ke
 - **Coding** — the AI modifies the code. For each project: a working branch, and an optional **starting
   branch** (a dropdown with search; empty = the repository's default branch). **Changing the starting branch of a
   project that already ran** recreates its working branch from the new one at the next run, then force-pushes it
-  (`--force-with-lease`): the commits made on the old base are replaced, and `Run` says so before starting. An
-  existing branch no run has touched yet (a colleague's) is picked up as it is. Projects are picked in their
+  (`--force-with-lease`): the commits made on the old base are replaced, and `Run` says so before starting; an
+  already open MR switches its target branch at the push that follows. An existing branch no run has touched yet (a colleague's) is picked up as it is. Projects are picked in their
   combo, or **named in the request as you type**: `&&pricing` (four letters at least) adds the repository
   whose name contains "pricing", `&&pricing:feature/x` also sets its working branch (“:”),
   `&&pricing:feature/x<develop` creates it from `develop` (“<”, the **starting branch**), `&&pricing<develop`

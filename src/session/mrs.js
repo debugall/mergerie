@@ -61,4 +61,28 @@ async function ouvrirMrsDeSession(taskId, { squash = false, removeSourceBranch =
   return { created, failed };
 }
 
-module.exports = { effectiveMr, rememberMergeOpts, ouvrirMrsDeSession, ciblesDe };
+/* LA BRANCHE DE DÉPART A CHANGÉ, LA MERGE REQUEST SUIT. Appelé après chaque push d'un projet : seul celui dont la
+   branche a été recréée depuis une nouvelle base (`retarget_mr`) a quelque chose à faire. Sa MR, ouverte vers
+   l'ancienne, change de cible — sans quoi elle montrait la nouvelle base entière comme diff. Un refus de la forge
+   (MR fermée, branche cible protégée) est dit dans le journal sans faire échouer le push, qui, lui, a eu lieu. */
+async function recibleMr(targetId, onLog = () => {}) {
+  const tg = db.prepare(`SELECT tt.*, repo.project AS project, repo.forge AS forge
+    FROM task_target tt JOIN repo ON repo.id = tt.repo_id WHERE tt.id = ?`).get(Number(targetId));
+  if (!tg || !tg.retarget_mr) return null;
+  db.prepare('UPDATE task_target SET retarget_mr = 0 WHERE id = ?').run(tg.id);
+  const mr = tg.mr_merged ? null : effectiveMr(tg);
+  if (!mr || !tg.base_branch || tg.mr_target === tg.base_branch) return null;
+  try {
+    const maj = await forge.clientFor(tg).retargetMergeRequest(getConfig(), tg.project, mr.iid, tg.base_branch);
+    db.prepare('UPDATE task_target SET mr_iid = ?, mr_url = COALESCE(mr_url, ?), mr_target = ?, updated_at = ? WHERE id = ?')
+      .run(mr.iid, (maj && maj.web_url) || null, tg.base_branch, new Date().toISOString(), tg.id);
+    db.prepare('UPDATE mr SET target_branch = ? WHERE repo_id = ? AND iid = ?').run(tg.base_branch, tg.repo_id, mr.iid);
+    onLog(t('log.task.mr-retarget', { iid: mr.iid, base: tg.base_branch }));
+    return mr.iid;
+  } catch (e) {
+    onLog(t('log.task.mr-retarget-failed', { iid: mr.iid, base: tg.base_branch, error: e.message }));
+    return null;
+  }
+}
+
+module.exports = { effectiveMr, rememberMergeOpts, ouvrirMrsDeSession, ciblesDe, recibleMr };

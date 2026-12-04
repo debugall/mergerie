@@ -210,6 +210,8 @@ try { db.exec('ALTER TABLE local_task_dir ADD COLUMN followup_failed TEXT'); } c
 /* LA BRANCHE DE DÉPART D'UN PROJET A CHANGÉ (`PUT /api/tasks/:id`) : sa branche de travail, bâtie sur l'ancienne,
    est recréée depuis la nouvelle au lancement suivant, puis poussée en force (`taskrunner.execOnTarget`). */
 try { db.exec('ALTER TABLE task_target ADD COLUMN recreate_branch INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+// …et sa merge request, déjà ouverte vers l'ancienne, change de cible après le push qui suit (`session/mrs.recibleMr`).
+try { db.exec('ALTER TABLE task_target ADD COLUMN retarget_mr INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 for (const table of ['local_task_dir', 'task_target']) {
   for (const col of ['followup_draft TEXT', 'followup_auto INTEGER DEFAULT 0']) {
     try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`); } catch { /* déjà présente */ }

@@ -57,6 +57,39 @@ describe('Branche de départ changée : la branche de travail est recréée depu
     assert.match(journal, /recréée depuis release/);
   });
 
+  /* SA MERGE REQUEST SUIT. Ouverte vers main, elle montrait après la recréation tout release comme diff : elle passe
+     à release au push qui suit — ici le bouton Pousser, la session n'ayant pas l'auto-push. */
+  test('la MR déjà ouverte vers l’ancienne base change de cible au push qui suit la recréation', async () => {
+    const { body: t } = await app.api('POST', '/api/tasks', { kind: 'code', prompt: 'Ajoute un pied', targets: [{ repo_id: repoId, branch: 'ai/mr-suit', base_branch: 'main' }] });
+    await app.api('POST', `/api/tasks/${t.id}/run`);
+    await waitForJobs(app.api);
+    const premiere = await cible(t.id);
+    assert.equal((await app.api('POST', `/api/tasks/${t.id}/targets/${premiere.id}/push`)).status, 200);
+    await waitForJobs(app.api);
+    const ouverte = await app.api('POST', `/api/tasks/${t.id}/targets/${premiere.id}/mr`, {});
+    assert.equal(ouverte.status, 200, JSON.stringify(ouverte.body));
+    const mrForge = () => app.state.mrs['grp/depart'].find((m) => m.iid === ouverte.body.iid);
+    assert.equal(mrForge().target_branch, 'main');
+
+    await app.api('PUT', `/api/tasks/${t.id}`, { targets: [{ repo_id: repoId, branch: 'ai/mr-suit', base_branch: 'release' }] });
+    const neuve = await cible(t.id);
+    assert.equal(neuve.mr_iid, ouverte.body.iid, 'la MR reste attachée au projet recréé');
+    assert.equal(neuve.retarget_mr, 1);
+    await app.api('POST', `/api/tasks/${t.id}/run`, { targets: [neuve.id] });
+    await waitForJobs(app.api);
+    assert.equal(mrForge().target_branch, 'main', 'pas avant le push : la forge comparerait l’ancienne branche à la nouvelle base');
+
+    assert.equal((await app.api('POST', `/api/tasks/${t.id}/targets/${neuve.id}/push`, { force: true })).status, 200);
+    await waitForJobs(app.api);
+    const apres = await cible(t.id);
+    assert.equal(apres.status, 'pushed', apres.last_error || '');
+    assert.equal(mrForge().target_branch, 'release', 'la MR vise la nouvelle base');
+    assert.equal(apres.mr_target, 'release');
+    assert.equal(apres.retarget_mr, 0);
+    const journal = app.db.prepare("SELECT GROUP_CONCAT(text, ' | ') l FROM job_log WHERE job_id = (SELECT MAX(id) FROM job)").get().l || '';
+    assert.match(journal, new RegExp(`MR !${ouverte.body.iid} : branche cible changée pour release`));
+  });
+
   test('un projet qui n’a jamais tourné garde sa branche existante, même si on change sa base', async () => {
     const { body: t } = await app.api('POST', '/api/tasks', { kind: 'code', prompt: 'x', targets: [{ repo_id: repoId, branch: remote.branch, base_branch: 'main' }] });
     await app.api('PUT', `/api/tasks/${t.id}`, { targets: [{ repo_id: repoId, branch: remote.branch, base_branch: 'release' }] });

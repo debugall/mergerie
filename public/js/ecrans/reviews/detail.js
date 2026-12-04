@@ -43,6 +43,7 @@ async function openReport(id, opts = {}) {
   // B8 : ne pas re-rendre toute la liste au clic dedans (flash + perte de scroll) —
   // on met simplement à jour la sélection.
   $$('#reportList .card').forEach((c) => c.classList.toggle('active', Number(c.dataset.id) === id));
+  const adresse = window.location.hash;
   const d = await api(`/mrs/${id}`);
   /* Le rapport est ouvert ICI : la pastille « nouveau pour toi » tombe (état de ce poste). Sans
      attendre — l'écran n'en dépend pas, et une liste rechargée le relira. */
@@ -55,7 +56,9 @@ async function openReport(id, opts = {}) {
      fin d'un job relisent le rapport ouvert pendant qu'on est peut-être déjà dans Notes — reposer
      `#/reviews/<id>` ajoutait alors une entrée d'historique par-dessus, et Précédent ramenait aux
      Notes au lieu du rapport. */
-  if (!opts.keep) poserAdresse(`#/reviews/${id}`);   // le rapport existe : l'adresse mène quelque part
+  /* …ni si l'adresse a bougé pendant la lecture : Précédent deux fois de suite, la réouverture du premier retour
+     revenait quand le second était déjà là, et reposait son adresse par-dessus — l'écran sautait au rapport quitté. */
+  if (!opts.keep && window.location.hash === adresse) poserAdresse(`#/reviews/${id}`);   // le rapport existe : l'adresse mène quelque part
   const sig = reportSig(d);
   const stamp = (d.review && d.review.updated_at) || '';
   /* Rechargement de fond (fin de job, sauvegarde d'un contexte) : si rien de ce qui est

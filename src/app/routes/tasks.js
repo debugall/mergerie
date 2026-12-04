@@ -92,7 +92,11 @@ app.put('/api/tasks/:id', wrap((req, res) => {
           for (const x of retirees) {
             if (!x.branch || (x.status === 'new' && !x.commit_sha)) continue;
             const n = neuves.find((y) => y.repo_id === x.repo_id && y.branch === x.branch && (y.base_branch || '') !== (x.base_branch || ''));
-            if (n) db.prepare('UPDATE task_target SET recreate_branch = 1 WHERE id = ?').run(n.id);
+            if (!n) continue;
+            /* Sa merge request, ouverte vers l'ancienne base, reste la sienne (même branche) : elle suit la ligne
+               neuve, et changera de cible au push qui suit la recréation. */
+            db.prepare(`UPDATE task_target SET recreate_branch = 1, retarget_mr = 1, mr_iid = ?, mr_url = ?, mr_target = ?,
+              mr_merged = ? WHERE id = ?`).run(x.mr_iid || null, x.mr_url || null, x.mr_target || null, x.mr_merged ? 1 : 0, n.id);
           }
         }
       }

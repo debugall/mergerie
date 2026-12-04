@@ -29,6 +29,7 @@ const reprise = require('./reprise');
 const apres = require('../agent/profile/apres');
 const demoAgents = require('../demo/agents');
 const pieces = require('../agent/pieces');
+const mrsSession = require('./mrs');
 const verifyrun = require('../verify/verifyrun');
 const { t, deNom } = require('../core/i18n');
 
@@ -795,6 +796,7 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
     await git.pushBranch(cwd, tg.branch, onLog, git.secretsOf(cfg), { force: doitForcer });
     setTarget(tg.id, { status: 'pushed', force_push: 0 });
     onLog(t('log.task.pushed'));
+    await mrsSession.recibleMr(tg.id, onLog);
   } else {
     onLog(t('log.task.commit-ready'));
   }
@@ -1534,6 +1536,7 @@ async function pushTarget(taskId, targetId, onLog = () => {}, { force } = {}) {
   setTarget(tg.id, { status: 'pushed', force_push: 0, last_error: null });
   syncTaskStatus(taskId);
   onLog(t('log.task.pushed'));
+  await mrsSession.recibleMr(tg.id, onLog);
 }
 
 /* Pousse PLUSIEURS projets d'une session en un seul job. Un projet en échec n'interrompt pas

@@ -202,6 +202,50 @@ describe('Transverse — les adresses des objets et l’historique du navigateur
     assert.equal(await hash(page), `#/reviews/${donnees.mr.a2}`, 'et ne repose pas son adresse');
   });
 
+  /* PRÉCÉDENT DEUX FOIS DE SUITE. Le premier retour rouvre b1 ; avant que sa lecture ne revienne, le second est déjà
+     sur a2. La réponse de b1 arrivée ensuite reposait #/reviews/b1 par-dessus a2 : l’écran sautait au rapport quitté
+     et l’historique prenait une entrée — le flaky de « Précédent et Suivant » sur un runner chargé. */
+  test('Précédent pendant la réouverture du rapport précédent : l’adresse reste celle du dernier retour', async () => {
+    const page = await nouvellePage();
+    await page.goto(app.base);
+    await page.locator('nav button[data-tab="review"]').click();
+    await page.locator('.segmented [data-seg="reviewed"]').click();
+    await page.locator(`#reportList .card[data-id="${donnees.mr.a2}"] .title`).click();
+    await rapportOuvert(page, donnees.mr.a2, 'Alpha mal notée');
+    await page.locator(`#reportList .card[data-id="${donnees.mr.b1}"] .title`).click();
+    await rapportOuvert(page, donnees.mr.b1, 'Beta bien notée');
+    await page.evaluate((id) => { window.location.hash = `#/notes/${id}`; }, pageNote.id);
+    await page.waitForFunction((t) => (document.querySelector('#pageTitle') || {}).value === t, 'Page adressée');
+    let liberer; const retenue = new Promise((r) => { liberer = r; });
+    let demandee; const partie = new Promise((r) => { demandee = r; });
+    await page.route(`**/api/mrs/${donnees.mr.b1}`, async (route) => { demandee(); await retenue; await route.continue(); });
+    // La liste que relit le retour vers a2 est retenue aussi : a2 n’est pas encore rouvert quand b1 répond.
+    let libererListe; const retenueListe = new Promise((r) => { libererListe = r; });
+    let listeDemandee; const listePartie = new Promise((r) => { listeDemandee = r; });
+    try {
+      await page.goBack();
+      await partie;                                 // la réouverture de b1 est en vol
+      await page.route('**/api/mrs?status=*', async (route) => { listeDemandee(); await retenueListe; await route.continue(); });
+      const avant = await page.evaluate(() => history.length);
+      await page.goBack();
+      await page.waitForFunction((h) => window.location.hash === h, `#/reviews/${donnees.mr.a2}`);
+      await listePartie;                            // le retour vers a2 attend sa liste
+      const arrivee = page.waitForResponse((r) => r.url().endsWith(`/api/mrs/${donnees.mr.b1}`));
+      liberer();
+      await arrivee;
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      assert.equal(await hash(page), `#/reviews/${donnees.mr.a2}`, 'la réponse en retard ne repose pas son adresse');
+      assert.equal(await page.evaluate(() => history.length), avant, 'aucune entrée d’historique ajoutée');
+      libererListe();
+      await rapportOuvert(page, donnees.mr.a2, 'Alpha mal notée');
+      await page.goForward();
+      await rapportOuvert(page, donnees.mr.b1, 'Beta bien notée');
+    } finally {
+      liberer(); libererListe();
+      await page.unroute(`**/api/mrs/${donnees.mr.b1}`); await page.unroute('**/api/mrs?status=*');
+    }
+  });
+
   test('changer d’onglet oublie l’adresse ; le rechargement rouvre l’onglet, pas l’objet', async () => {
     const page = await nouvellePage();
     await page.goto(`${app.base}/#/reviews/${donnees.mr.a2}`);

@@ -1227,7 +1227,7 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   facultative (liste déroulante avec recherche ; vide = branche par défaut du dépôt). **Changer la branche de
   départ d'un projet qui a déjà tourné** recrée sa branche de travail depuis la nouvelle au lancement suivant,
   puis la pousse en force (`--force-with-lease`) : les commits faits sur l'ancienne base sont remplacés, et
-  `Lancer` le dit avant de partir. Une branche existante qu'aucun run n'a encore touchée (celle d'un collègue)
+  `Lancer` le dit avant de partir ; une MR déjà ouverte change de branche cible au push qui suit. Une branche existante qu'aucun run n'a encore touchée (celle d'un collègue)
   se reprend telle quelle. Les projets se
   choisissent dans leur combo, ou **se nomment dans la demande au fil de la frappe** : `&&tarification`
   (quatre lettres au moins) ajoute le dépôt dont le nom contient « tarification », `&&tarification:feature/x`

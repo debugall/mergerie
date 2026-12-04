@@ -299,6 +299,12 @@ async function createMergeRequest(cfg, project, { source_branch, target_branch, 
   return toMr(pr);
 }
 
+// La branche CIBLE d'une PR change : c'est sa `base`.
+async function retargetMergeRequest(cfg, project, iid, target) {
+  const pr = await githubFetch(cfg, `/repos/${encodeProject(project)}/pulls/${iid}`, { method: 'PATCH', body: JSON.stringify({ base: target }) });
+  return toMr(pr);
+}
+
 /* Merge. GitHub renvoie `{ merged, message }` et NON la PR : on relit la PR pour
    rendre l'état normalisé que l'appelant teste (`state === 'merged'`).
 
@@ -870,7 +876,7 @@ module.exports = {
   // mêmes noms que gitlab.js (contrat commun consommé via src/forge.js)
   listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches,
   updateNote, currentUser,
-  latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion,
+  latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion,
   listMrDiscussions, replyToDiscussion, listBranchesFull, listTags, listProtectedBranches,
   approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus,
   listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits, createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents,
