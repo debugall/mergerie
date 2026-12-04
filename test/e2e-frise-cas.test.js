@@ -72,6 +72,12 @@ describe('La frise du déroulé, cas par cas', () => {
     assert.equal(f.etapes[2].detail, 'boom');
     assert.equal(f.etapes[2].depuis, undefined, 'un échec n’a pas de durée');
     assert.deepEqual(f.continuer, { action: 'code', targets: [c2] });
+    /* Le second a un commit d'une passe précédente, mais sa dernière passe a échoué : son codage est EN ÉCHEC (lu
+       « fait », la phase s'affichait commencée, comme s'il tournait encore), et « Continuer » ne recode que lui. */
+    f = poser(['error', 'boom', maintenant()], ['pushed', 'abc1234', null, null, null], ['error', 'def5678', 'aucun changement', null, null]);
+    assert.deepEqual(resume(f.etapes), ['code:fait', 'push:fait', 'code:echec', 'push:a_venir']);
+    assert.equal(f.etapes[2].detail, 'aucun changement');
+    assert.deepEqual(f.continuer, { action: 'code', targets: [c2] });
     // Tout est commité mais le push a été refusé : l'échec se pose sur le push, « Continuer » pousse.
     f = poser(['error', 'push refusé', maintenant()], ['committed', 'abc1234', null, null, null], ['committed', 'def5678', null, null, null]);
     assert.equal(f.etapes[1].etat, 'echec');

@@ -150,6 +150,24 @@ describe('Menu Dev IA — les gestes d’une session de codage', { skip: dispo ?
     assert.equal(passes(tgApp.id), avantApp, 'l’autre projet n’a pas été retouché');
   });
 
+  /* SA BRANCHE DE DÉPART A CHANGÉ : « Lancer » dit que la branche sera recréée et poussée en force — les commits
+     de l'ancienne base partent. « Annuler » ne lance rien. */
+  test('« Lancer » un projet dont la branche de départ a changé prévient de la recréation, « Annuler » ne lance rien', async () => {
+    const tgLib = await cible(ids.multi, repoLib);
+    app.db.prepare('UPDATE task_target SET recreate_branch = 1 WHERE id = ?').run(tgLib.id);
+    const avant = jobs('task');
+    await recharger();
+    await deplier(ids.multi);
+    await ligne(ids.multi, 'grp/lib').locator('[data-tgrun]').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    assert.equal((await page.locator('#confirmText').textContent()).trim(),
+      await tr('confirm.recreate-branch', { branch: tgLib.branch, base: tgLib.base_branch || '' }));
+    await page.locator('#confirmCancel').click();
+    await page.waitForSelector('#confirmModal[hidden]', { state: 'attached' });
+    assert.equal(jobs('task'), avant, 'rien n’est lancé');
+    app.db.prepare('UPDATE task_target SET recreate_branch = 0 WHERE id = ?').run(tgLib.id);
+  });
+
   test('« Corriger » UN projet envoie la remarque à lui seul', async () => {
     await recharger();
     await deplier(ids.multi);

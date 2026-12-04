@@ -227,10 +227,13 @@ function frise(task, { chaine = null, job = null } = {}) {
     const marquer = () => { for (let k = debut; k < etapes.length; k += 1) etapes[k].cible = c.id; };
     const codeFait = !!c.commit_sha || ['committed', 'pushed', 'done'].includes(c.status);
     let codage = 'a_venir';
-    if (codeFait) codage = 'fait';
+    /* EN ERREUR, MÊME AVEC UN COMMIT D'UNE PASSE PRÉCÉDENTE : c'est la DERNIÈRE passe qui a échoué. Lu « fait »,
+       le codage laissait la phase entre « fait » et « à venir », que l'écran dessine commencée — un projet en
+       échec qui avait l'air de tourner encore. */
+    if (c.status === 'error') codage = 'echec';
+    else if (codeFait) codage = 'fait';
     else if (c.status === 'needs_input' || task.status === 'planned') codage = 'a_toi';
     else if (c.status === 'running') codage = 'en_cours';
-    else if (c.status === 'error') codage = 'echec';
     else if (job) codage = job.enFile || unTourne ? 'en_file' : 'en_cours';
     else if (task.status === 'needs_input' && !plusieurs) codage = 'a_toi';
     else if (task.status === 'error' && !plusieurs) codage = 'echec';
@@ -309,7 +312,10 @@ function continuer(task, etapes, courante, cibles, chaine) {
   if (e && e.etat === 'a_toi' && (e.cle === 'code' || e.cle === 'fix')) return { action: 'repondre' };
   if (e && e.etat === 'echec') {
     if (e.cle === 'code' || e.cle === 'plan') {
-      const ids = cibles.filter((c) => !c.commit_sha && !['committed', 'pushed', 'done'].includes(c.status)).map((c) => c.id);
+      // Ceux en échec ; sinon ceux qui n'ont rien commité. Jamais tous d'office : ceux qui ont réussi n'ont rien à refaire.
+      const enEchec = cibles.filter((c) => c.status === 'error').map((c) => c.id);
+      const ids = enEchec.length ? enEchec
+        : cibles.filter((c) => !c.commit_sha && !['committed', 'pushed', 'done'].includes(c.status)).map((c) => c.id);
       return { action: 'code', targets: ids.length ? ids : cibles.map((c) => c.id) };
     }
     if (e.cle === 'push') return { action: 'push' };

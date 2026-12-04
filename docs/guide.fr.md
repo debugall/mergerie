@@ -1224,7 +1224,11 @@ sont récupérés via l'API Jira et **ajoutés en tête du prompt** comme bloc d
 clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'exploration.
 
 - **Codage** — l'IA modifie le code. Pour chaque projet : branche de travail, et **branche de départ**
-  facultative (liste déroulante avec recherche ; vide = branche par défaut du dépôt). Les projets se
+  facultative (liste déroulante avec recherche ; vide = branche par défaut du dépôt). **Changer la branche de
+  départ d'un projet qui a déjà tourné** recrée sa branche de travail depuis la nouvelle au lancement suivant,
+  puis la pousse en force (`--force-with-lease`) : les commits faits sur l'ancienne base sont remplacés, et
+  `Lancer` le dit avant de partir. Une branche existante qu'aucun run n'a encore touchée (celle d'un collègue)
+  se reprend telle quelle. Les projets se
   choisissent dans leur combo, ou **se nomment dans la demande au fil de la frappe** : `&&tarification`
   (quatre lettres au moins) ajoute le dépôt dont le nom contient « tarification », `&&tarification:feature/x`
   pose aussi sa branche de travail (« : »), `&&tarification:feature/x<develop` la crée depuis `develop`

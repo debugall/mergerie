@@ -81,8 +81,20 @@ app.put('/api/tasks/:id', wrap((req, res) => {
         if (jobs.jobEnCoursPour(tache.id) || avant.some((x) => x.status === 'running')) {
           const e = new Error(t('err.composition-job-en-cours')); e.code = 'BUSY'; throw e;
         }
-        for (const x of avant) if (!gardees.includes(x)) db.prepare('DELETE FROM task_target WHERE id = ?').run(x.id);
+        const retirees = avant.filter((x) => !gardees.includes(x));
+        for (const x of retirees) db.prepare('DELETE FROM task_target WHERE id = ?').run(x.id);
         insertTargets(tache.id, libres);
+        /* MÊME DÉPÔT, MÊME BRANCHE, AUTRE BRANCHE DE DÉPART, sur un projet qui a déjà tourné : sa branche est bâtie
+           sur l'ancienne base. Elle sera recréée depuis la nouvelle au prochain lancement — sinon le run reprenait
+           l'ancienne branche et ne comparait qu'à la nouvelle base. */
+        if (tache.kind === 'code') {
+          const neuves = db.prepare("SELECT id, repo_id, branch, base_branch FROM task_target WHERE task_id = ? AND status = 'new'").all(tache.id);
+          for (const x of retirees) {
+            if (!x.branch || (x.status === 'new' && !x.commit_sha)) continue;
+            const n = neuves.find((y) => y.repo_id === x.repo_id && y.branch === x.branch && (y.base_branch || '') !== (x.base_branch || ''));
+            if (n) db.prepare('UPDATE task_target SET recreate_branch = 1 WHERE id = ?').run(n.id);
+          }
+        }
       }
     }
     /* Contrairement aux cibles, les projets liés n'ont pas d'état d'exécution : on remplace
@@ -276,6 +288,7 @@ app.post('/api/tasks/:id/run', wrap(async (req, res) => {
   if (tache.kind === 'code') {
     for (const tg of db.prepare('SELECT * FROM task_target WHERE task_id = ?').all(tache.id)) {
       if (targetIds && !targetIds.includes(tg.id)) continue;
+      if (tg.recreate_branch) continue;   // recréée depuis sa base : ce que porte l'ancienne branche ne sera pas repris
       await gardeConfigAgent(db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id), tg.branch, tg.base_branch, req.body);
     }
   } else if (tache.kind === 'explore') {

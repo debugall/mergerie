@@ -385,7 +385,11 @@ function wireTaskActions() {
   on('[data-tgrun]', async (b) => {
     const t2 = allTasks.find((x) => x.id === Number(b.dataset.task));
     const tg = ((t2 && t2.targets) || []).find((x) => x.id === Number(b.dataset.tgrun));
-    if (!await confirmerRelance(tg && tg.status !== 'new', 'confirm.rerun-target')) return;
+    /* Sa branche de départ a changé : la branche de travail sera recréée depuis elle et poussée en force — les
+       commits faits sur l'ancienne base partent. On le dit avant, même sur un projet « nouveau ». */
+    if (tg && tg.recreate_branch) {
+      if (!await confirmDialog({ title: tr('confirm.recreate-branch.title'), text: tr('confirm.recreate-branch', { branch: tg.branch, base: tg.base_branch || '' }), confirmLabel: tr('task.btn.run-target') })) return;
+    } else if (!await confirmerRelance(tg && tg.status !== 'new', 'confirm.rerun-target')) return;
     busy(b, () => avecConfigAgent((accord) => api(`/tasks/${b.dataset.task}/run`, { method: 'POST', body: { targets: [Number(b.dataset.tgrun)], ...accord } })))
       .then(() => { toast(tr('toast.projet-lance')); loadTasks(); refreshStatus(); })
       .catch((e) => { if (!e.annule) toast(explainError(e.message), true); });

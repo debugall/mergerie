@@ -489,7 +489,13 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
      local. Le push refusera en fast-forward — un échec qui se voit et se répare —, là où
      l'écrasement, lui, ne se voit jamais. `reconcileTargets` applique déjà cette règle. */
   const nonPousses = hasLocal && hasRemote ? await git.nonPousses(cwd, tg.branch) : 0;
-  if (hasLocal && (!hasRemote || nonPousses)) {
+  if (tg.recreate_branch) {
+    /* LA BRANCHE DE DÉPART A CHANGÉ : la branche de travail repart de la nouvelle. Déjà poussée, elle le sera en
+       force (`--force-with-lease`) ; le drapeau tombe ici, le local porte désormais la bonne base. */
+    onLog(t('log.task.branch-recreate', { branch: tg.branch, base }));
+    await git.createBranchFrom(cwd, tg.branch, `origin/${base}`, onLog);
+    setTarget(tg.id, { recreate_branch: 0, ...(hasRemote ? { force_push: 1 } : {}) });
+  } else if (hasLocal && (!hasRemote || nonPousses)) {
     onLog(nonPousses
       ? t('log.task.branch-keep', { branch: tg.branch, n: nonPousses, count: nonPousses })
       : t('log.task.branch-local', { branch: tg.branch }));
