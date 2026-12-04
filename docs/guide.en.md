@@ -1395,7 +1395,11 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   — a failing folder does not stop the others, and the status is shown per folder. From two folders on, each
   processed folder has its own **`Send a follow-up`**: the follow-up goes back to that folder only, the others do not
   work again — like a project of a coding session; the card's follow-up still goes to all of them, and one sent from
-  **`AI output`** opened on a folder goes to that folder only. Each processed folder also has its **`View diff`**:
+  **`AI output`** opened on a folder goes to that folder only. A **follow-up that fails** in a folder — the agent did its
+  pass but the push was refused, say — keeps its instruction on that folder: its line offers **`Replay the follow-up`**
+  (the instruction on hover), which runs it again in that folder only, and keeps **`Send a follow-up`**, prefilled with
+  that instruction so you can fix it before sending it again. `Continue` and `Re-run failed projects` redo the original
+  task instead. Each processed folder also has its **`View diff`**:
   everything the session changed there, from the first pass to the last (including what you changed yourself between
   two passes, like a manual commit on a branch), in the same view as a coding project's diff — read from Mergerie's
   tracking repository, nothing is written to your folder. As with repository

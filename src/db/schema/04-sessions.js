@@ -202,6 +202,9 @@ for (const col of ['branch TEXT', 'base_branch TEXT', 'commit_sha TEXT', 'repo_i
   'mr_url TEXT', 'git_note TEXT', 'git_status TEXT']) {
   try { db.exec(`ALTER TABLE local_task_dir ADD COLUMN ${col}`); } catch { /* déjà présente */ }
 }
+/* LE SUIVI QUI A ÉCHOUÉ dans ce dossier : sa consigne, pour « Rejouer le suivi ». Le brouillon de la session
+   est vidé au lancement ; sans elle, un push refusé après la passe de l'agent faisait perdre le texte. */
+try { db.exec('ALTER TABLE local_task_dir ADD COLUMN followup_failed TEXT'); } catch { /* déjà présente */ }
 // Rangement d'une session hors dépôt — même principe que `task.hidden`.
 
 /* ---------- Question libre ----------

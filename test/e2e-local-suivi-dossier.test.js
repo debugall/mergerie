@@ -30,6 +30,17 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
     return { lt, dirs };
   }
 
+  const dossiers = async (id) => (await app.api('GET', `/api/local-tasks/${id}`)).body.task.dirs;
+  /* Un suivi qui ÉCHOUE dans le second dossier, comme un push refusé après la passe : le dossier a
+     disparu le temps du suivi, puis revient. */
+  async function suiviEchoue(lt, d, instruction) {
+    const ailleurs = `${d.path}-parti`;
+    fs.renameSync(d.path, ailleurs);
+    await app.api('POST', `/api/local-tasks/${lt.id}/followup`, { instruction, dirs: [d.id] });
+    await waitForJobs(app.api);
+    fs.renameSync(ailleurs, d.path);
+  }
+
   before(async () => { app = await startApp(); await app.configure(); });
   after(async () => {
     if (navigateur) await navigateur.close();
@@ -52,6 +63,43 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
     await waitForJobs(app.api);
     assert.equal(passes(lt.id, dirs[0].id).length, 2, 'sans `dirs`, le suivi vaut toujours pour tous');
     assert.equal(passes(lt.id, dirs[1].id).length, 3);
+  });
+
+  /* UN SUIVI QUI A ÉCHOUÉ SE REJOUE. Le brouillon de la session est vidé au lancement : sans la consigne
+     gardée sur le dossier, un push refusé après la passe faisait perdre le texte, et le dossier en erreur
+     n'offrait plus de suivi du tout. */
+  test('un suivi en échec garde sa consigne sur le dossier, et se rejoue dans ce dossier seul', async () => {
+    const { lt, dirs } = await sessionDeux('Range les imports');
+    await suiviEchoue(lt, dirs[1], 'Trie aussi les exports');
+    await app.api('PUT', `/api/local-tasks/${lt.id}/followup-draft`, { instruction: 'Brouillon de la session' });
+    let d = await dossiers(lt.id);
+    assert.equal(d[1].status, 'error');
+    assert.equal(d[1].followup_failed, 'Trie aussi les exports');
+    assert.equal(d[0].followup_failed, null, 'l’autre dossier n’a rien à rejouer');
+
+    const rien = await app.api('POST', `/api/local-tasks/${lt.id}/dirs/${dirs[0].id}/followup/replay`);
+    assert.equal(rien.status, 400, 'un dossier sans suivi en échec n’a rien à rejouer');
+
+    const r = await app.api('POST', `/api/local-tasks/${lt.id}/dirs/${dirs[1].id}/followup/replay`);
+    assert.equal(r.status, 200);
+    await waitForJobs(app.api);
+    d = await dossiers(lt.id);
+    assert.equal(d[1].status, 'done');
+    assert.equal(d[1].followup_failed, null, 'rejoué avec succès : plus rien à rejouer');
+    assert.deepEqual(passes(lt.id, dirs[1].id).map((p) => p.kind), ['run', 'followup']);
+    assert.match(passes(lt.id, dirs[1].id)[1].prompt, /Trie aussi les exports/);
+    assert.deepEqual(passes(lt.id, dirs[0].id).map((p) => p.kind), ['run'], 'l’autre dossier n’a pas bougé');
+    const brouillon = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task.followup_draft;
+    assert.equal(brouillon, 'Brouillon de la session', 'rejouer ne touche pas au brouillon de la session');
+
+    // Relancé par « Lancer » et en échec à nouveau : ce n'était pas un suivi, il n'y a rien à rejouer.
+    fs.renameSync(dirs[1].path, `${dirs[1].path}-parti`);
+    await app.api('POST', `/api/local-tasks/${lt.id}/run`, { dirs: [dirs[1].id] });
+    await waitForJobs(app.api);
+    fs.renameSync(`${dirs[1].path}-parti`, dirs[1].path);
+    d = await dossiers(lt.id);
+    assert.equal(d[1].status, 'error');
+    assert.equal(d[1].followup_failed, null);
   });
 
   /* « VOIR LE DIFF » D'UN DOSSIER : toute la session, pas la dernière itération — les deux passes
@@ -168,6 +216,35 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
       assert.equal(await page.locator('#splitTitle').innerText(), dirs[1].path, 'pas de « — » sans branche');
       await page.locator('#splitView').getByText('PROJ_LOCAL_DRYRUN.md').first().waitFor();
       await page.locator('#splitClose').click();
+    });
+
+    test('un dossier dont le suivi a échoué : « Rejouer le suivi » et « Envoyer un suivi » repartent de sa consigne', async () => {
+      const { lt, dirs } = await sessionDeux('Ajoute un bandeau');
+      await suiviEchoue(lt, dirs[1], 'Mets le bandeau en haut');
+      await ouvrirListe();
+      const carte = page.locator(`#localList .card[data-local="${lt.id}"]`);
+      await deplier(carte);
+      assert.equal(await carte.locator('[data-ldreplay]').count(), 1, 'seul le dossier en échec a un suivi à rejouer');
+      // Le suivi reste proposé sur le dossier en échec, prérempli de la consigne qui a échoué.
+      await carte.locator(`[data-ldfollow="${dirs[1].id}"]`).click();
+      const form = carte.locator(`.followup[data-lfollowform="d${dirs[1].id}"]`);
+      await form.waitFor();
+      assert.equal(await form.locator('.followup-text').inputValue(), 'Mets le bandeau en haut');
+      await form.locator(`[data-lfollowcancel="d${dirs[1].id}"]`).click();
+
+      await carte.locator(`[data-ldreplay="${dirs[1].id}"]`).click();
+      for (let i = 0; i < 300 && passes(lt.id, dirs[1].id).length < 2; i += 1) {
+        await new Promise((r) => { setTimeout(r, 100); });
+      }
+      await waitForJobs(app.api);
+      assert.deepEqual(passes(lt.id, dirs[1].id).map((p) => p.kind), ['run', 'followup']);
+      assert.match(passes(lt.id, dirs[1].id)[1].prompt, /le bandeau en haut/);
+      assert.deepEqual(passes(lt.id, dirs[0].id).map((p) => p.kind), ['run'], 'l’autre dossier n’a pas bougé');
+      await page.waitForFunction((id) => {
+        const c = document.querySelector(`#localList .card[data-local="${id}"]`);
+        return c && !c.querySelector('[data-ldreplay]');
+      }, lt.id);
+      assert.deepEqual(erreurs, []);
     });
 
     test('un seul dossier : pas de bouton par dossier, le suivi de la carte suffit', async () => {

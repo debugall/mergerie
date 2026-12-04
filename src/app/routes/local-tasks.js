@@ -318,6 +318,16 @@ app.post('/api/local-tasks/:id/followup', wrap((req, res) => {
   res.json(envoyerSuivi('local_task', lt, () => jobs.startLocalJob(lt.id,
     { instruction, ...(dirIds ? { dirIds } : {}), ...(imageIds.length ? { imageIds } : {}) })));
 }));
+/* REJOUER LE SUIVI QUI A ÉCHOUÉ dans un dossier, tel qu'il était parti, dans ce dossier seul. Pas par
+   `/followup` : il viderait le brouillon de la session, qui n'a rien à voir avec ce suivi-là. */
+app.post('/api/local-tasks/:id/dirs/:did/followup/replay', wrap((req, res) => {
+  const lt = localTaskById(Number(req.params.id));
+  if (!lt) throw new Error(t('err.session-introuvable'));
+  const d = (lt.dirs || []).find((x) => x.id === Number(req.params.did));
+  if (!d) throw new Error(t('err.local-dir-not-found'));
+  if (d.status !== 'error' || !d.followup_failed) throw new Error(t('err.local-followup-nothing-to-replay'));
+  res.json(jobs.startLocalJob(lt.id, { instruction: d.followup_failed, dirIds: [d.id] }));
+}));
 // Suivi en attente d'une session hors dépôt — même contrat que POST /tasks/:id/followup-draft.
 app.put('/api/local-tasks/:id/followup-draft', wrap((req, res) => {
   const lt = localTaskById(Number(req.params.id));

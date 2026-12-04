@@ -1137,6 +1137,27 @@ const lt0 = db.prepare('INSERT INTO local_task (prompt, status, created_at, upda
   .run('Passe ces scripts en ES modules et remplace les require() restants.', 'new', at(0.4), at(0.4));
 db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUES (?,?,?,?)')
   .run(lt0.lastInsertRowid, '/home/moi/dev/scripts', 'new', at(0.4));
+/* Codage hors dépôt dont UN SUIVI A ÉCHOUÉ dans un dossier : l'agent a fait sa passe, le push a été refusé.
+   La ligne du dossier en erreur propose « Rejouer le suivi » (sa consigne au survol) et garde « Envoyer un
+   suivi », prérempli de cette consigne ; l'autre dossier, traité, n'a rien à rejouer. */
+{
+  const lt = db.prepare('INSERT INTO local_task (prompt, label, status, created_at, updated_at) VALUES (?,?,?,?,?)')
+    .run('Passe les deux scripts de purge en PHP 8.4 et mets à jour leur Dockerfile.', 'Purges en PHP 8.4', 'error', at(0.2), at(0.2));
+  const dossiers = [
+    ['/home/moi/dev/purge-comptes', 'done', null, null],
+    ['/home/moi/dev/purge-journaux', 'error', 'git push : la connexion TLS au serveur a été refusée (certificat inconnu)',
+      'Garde aussi la compatibilité PHP 8.3 dans le Dockerfile.'],
+  ];
+  for (const [p, statut, erreur, suivi] of dossiers) {
+    const info = db.prepare('INSERT INTO local_task_dir (task_id, path, status, last_error, followup_failed, updated_at) VALUES (?,?,?,?,?,?)')
+      .run(lt.lastInsertRowid, p, statut, erreur, suivi, at(0.2));
+    const dir = ensureDir(path.join(TASKS_DIR, 'local', String(lt.lastInsertRowid), String(info.lastInsertRowid)));
+    const out = path.join(dir, 'output.md');
+    fs.writeFileSync(out, '## Ce que j’ai fait\n\n- Image passée en `php:8.4-cli`.\n- Paramètres implicitement nullables rendus explicites.\n', 'utf8');
+    db.prepare('UPDATE local_task_dir SET output_path = ?, session_key = ?, session_backend = ? WHERE id = ?')
+      .run(out, `demo-local-${info.lastInsertRowid}`, 'claude', info.lastInsertRowid);
+  }
+}
 /* Codage hors dépôt « PLANIFIER D'ABORD » : la première passe a rendu le plan du dossier, qui attend son
    approbation. La ligne du dossier propose « Lire le plan », la remarque, « Régénérer le plan » et
    « Approuver et coder » ; la frise de la carte s'arrête sur l'étape Plan, à toi. */

@@ -248,7 +248,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
     const kindIci = apresPlan ? 'run' : passKind;
     if (apresPlan) onLog(t('log.local.recode-approved'));
     const promptText = promptDe(perimetreDossier(tous, d), m);
-    setDir(d.id, { status: 'running', last_error: null });
+    setDir(d.id, { status: 'running', last_error: null, followup_failed: null });
     try {
       /* LE DOSSIER D'UN AUTRE POSTE. Une session hors dépôt peut venir d'un collègue : sa ligne
          dit quel dossier, pas où il est. On le dit franchement plutôt que de laisser tomber
@@ -340,7 +340,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
       onLog(`✅ ${d.path}`);
       ok += 1;
     } catch (e) {
-      setDir(d.id, { status: 'error', last_error: String(e.message) });
+      setDir(d.id, { status: 'error', last_error: String(e.message), followup_failed: followup || null });
       onLog(`⚠ ${d.path} : ${e.message}`);
     }
   }
