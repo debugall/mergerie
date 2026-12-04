@@ -102,6 +102,45 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
     assert.equal(d[1].followup_failed, null);
   });
 
+  /* LES SUIVIS ENREGISTRÉS PAR DOSSIER : écrits pendant qu'un autre dossier travaille, ils attendent sur leur ligne
+     et partent un job chacun — d'eux-mêmes à la fin du travail en cours si leur case est cochée. Un suivi ciblé
+     envoyé avec son texte ne consomme plus le brouillon de la session. */
+  test('un suivi enregistré sur un dossier part à la fin du travail en cours, ou à la main ; celui de la session reste', async () => {
+    const { lt, dirs } = await sessionDeux('Range les imports');
+    const brouillon = (id) => app.db.prepare('SELECT followup_draft d, followup_auto a FROM local_task_dir WHERE id = ?').get(id);
+    let r = await app.api('PUT', `/api/local-tasks/${lt.id}/dirs/${dirs[1].id}/followup-draft`, { instruction: 'Trie aussi les exports', auto: true });
+    assert.equal(r.status, 200);
+    assert.deepEqual(brouillon(dirs[1].id), { d: 'Trie aussi les exports', a: 1 });
+    await app.api('PUT', `/api/local-tasks/${lt.id}/followup-draft`, { instruction: 'Brouillon de la session' });
+
+    await app.api('POST', `/api/local-tasks/${lt.id}/followup`, { instruction: 'Ajoute un en-tête', dirs: [dirs[0].id] });
+    await waitForJobs(app.api);
+    for (let i = 0; i < 100 && passes(lt.id, dirs[1].id).length < 2; i += 1) {
+      await new Promise((res) => { setTimeout(res, 100); });
+      await waitForJobs(app.api);
+    }
+    assert.deepEqual(passes(lt.id, dirs[1].id).map((p) => p.kind), ['run', 'followup'], 'le suivi armé est parti à la fin');
+    assert.match(passes(lt.id, dirs[1].id)[1].prompt, /Trie aussi les exports/);
+    assert.deepEqual(brouillon(dirs[1].id), { d: null, a: 0 }, 'parti une fois, pas en boucle');
+    assert.equal(passes(lt.id, dirs[0].id).length, 2);
+    assert.equal((await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task.followup_draft, 'Brouillon de la session',
+      'un suivi ciblé avec son texte laisse le brouillon de la session');
+
+    // Sans case : il attend qu'on l'envoie.
+    await app.api('PUT', `/api/local-tasks/${lt.id}/dirs/${dirs[0].id}/followup-draft`, { instruction: 'Et les commentaires' });
+    await app.api('POST', `/api/local-tasks/${lt.id}/followup`, { instruction: 'Encore', dirs: [dirs[1].id] });
+    await waitForJobs(app.api);
+    assert.equal(passes(lt.id, dirs[0].id).length, 2, 'sans case, rien ne part tout seul');
+    r = await app.api('POST', `/api/local-tasks/${lt.id}/followup-drafts/send`, {});
+    assert.equal(r.status, 200);
+    assert.equal(r.body.jobs.length, 1);
+    await waitForJobs(app.api);
+    assert.match(passes(lt.id, dirs[0].id)[2].prompt, /Et les commentaires/);
+    assert.equal(brouillon(dirs[0].id).d, null);
+    r = await app.api('POST', `/api/local-tasks/${lt.id}/followup-drafts/send`, {});
+    assert.equal(r.status, 400, 'plus rien à envoyer');
+  });
+
   /* « VOIR LE DIFF » D'UN DOSSIER : toute la session, pas la dernière itération — les deux passes
      écrivent ici chacune une ligne `## …` dans le même fichier, le diff doit porter les deux. */
   test('« Voir le diff » d’un dossier : tout ce que la session y a changé, de la première passe à la dernière', async () => {
@@ -244,6 +283,50 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
         const c = document.querySelector(`#localList .card[data-local="${id}"]`);
         return c && !c.querySelector('[data-ldreplay]');
       }, lt.id);
+      assert.deepEqual(erreurs, []);
+    });
+
+    test('pendant qu’un dossier travaille, l’autre reçoit un suivi enregistré, puis envoyé depuis la carte', async () => {
+      const { lt, dirs } = await sessionDeux('Ajoute une licence');
+      // Comme une passe en cours sur le premier dossier.
+      app.db.prepare("UPDATE local_task SET status = 'running' WHERE id = ?").run(lt.id);
+      app.db.prepare("UPDATE local_task_dir SET status = 'running' WHERE id = ?").run(dirs[0].id);
+      await ouvrirListe();
+      const carte = page.locator(`#localList .card[data-local="${lt.id}"]`);
+      await deplier(carte);
+      // Le dossier qui travaille : le suivi se prépare seulement.
+      await carte.locator(`[data-ldfollow="${dirs[0].id}"]`).click();
+      const form0 = carte.locator(`.followup[data-lfollowform="d${dirs[0].id}"]`);
+      await form0.waitFor();
+      assert.equal(await form0.locator('[data-lfollowsubmit]').count(), 0, 'pas d’envoi sur le dossier qui travaille');
+      await form0.locator(`[data-lfollowcancel="d${dirs[0].id}"]`).click();
+
+      await carte.locator(`[data-ldfollow="${dirs[1].id}"]`).click();
+      const form = carte.locator(`.followup[data-lfollowform="d${dirs[1].id}"]`);
+      await form.waitFor();
+      await form.locator('.followup-text').fill('Mets la licence en MIT');
+      await form.locator('.followup-auto').check();
+      await form.locator(`[data-ldfollowsave="${dirs[1].id}"]`).click();
+      for (let i = 0; i < 300; i += 1) {
+        const d = app.db.prepare('SELECT followup_draft d, followup_auto a FROM local_task_dir WHERE id = ?').get(dirs[1].id);
+        if (d.d) { assert.deepEqual(d, { d: 'Mets la licence en MIT', a: 1 }); break; }
+        await new Promise((r) => { setTimeout(r, 100); });
+      }
+      await carte.locator(`[data-ldfollowdraft="${dirs[1].id}"]`).waitFor();
+      assert.match(await carte.locator(`[data-ldfollowdraft="${dirs[1].id}"]`).textContent(), /Mets la licence en MIT/);
+
+      // Le travail en cours s'est arrêté sans finir : on l'envoie à la main, depuis la carte.
+      app.db.prepare("UPDATE local_task SET status = 'done' WHERE id = ?").run(lt.id);
+      app.db.prepare("UPDATE local_task_dir SET status = 'done' WHERE id = ?").run(dirs[0].id);
+      await page.evaluate(() => loadTasks());
+      await carte.locator(`[data-lunitsend="${lt.id}"]`).click();
+      for (let i = 0; i < 300 && passes(lt.id, dirs[1].id).length < 2; i += 1) {
+        await new Promise((r) => { setTimeout(r, 100); });
+      }
+      await waitForJobs(app.api);
+      assert.match(passes(lt.id, dirs[1].id)[1].prompt, /licence en MIT/);
+      assert.deepEqual(passes(lt.id, dirs[0].id).map((p) => p.kind), ['run'], 'l’autre dossier n’a pas bougé');
+      await carte.locator(`[data-ldfollowdraft="${dirs[1].id}"]`).waitFor({ state: 'detached' });
       assert.deepEqual(erreurs, []);
     });
 

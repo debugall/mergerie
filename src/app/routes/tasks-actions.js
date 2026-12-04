@@ -18,7 +18,7 @@ const { prevenirJira } = require('../lib/jira');
 const { mergeOptsFor, rememberMergeOpts } = require('../lib/merge');
 const mrsDeSession = require('../../session/mrs');
 const { savePiecesEtImages } = require('../lib/pieces');
-const { effectiveMr, envoyerSuivi, normalizeTargetIds, poserSuivi, targetById, taskById, taskTargets } = require('../lib/sessions');
+const { effectiveMr, envoyerSuivi, envoyerSuiviCible, normalizeTargetIds, poserSuivi, poserSuiviUnite, targetById, taskById, taskTargets } = require('../lib/sessions');
 
 /* Itération : nouvelle passe de l'IA (codage) ou question de suivi (exploration).
 
@@ -38,8 +38,28 @@ app.post('/api/tasks/:id/followup', wrap((req, res) => {
      refusé (un autre tourne déjà), elle reste jointe à la session plutôt que d'être perdue —
      le texte du suivi, lui, est déjà remis en brouillon par `envoyerSuivi`. */
   const imageIds = savePiecesEtImages('task', tache.id, req.body || {}, { followup: 1 });
-  res.json(envoyerSuivi('task', tache, () => jobs.startTaskJob(tache.id, 'followup',
-    { instruction, ...(targetIds ? { targetIds } : {}), ...(imageIds.length ? { imageIds } : {}) })));
+  const lancer = () => jobs.startTaskJob(tache.id, 'followup',
+    { instruction, ...(targetIds ? { targetIds } : {}), ...(imageIds.length ? { imageIds } : {}) });
+  res.json(targetIds && (req.body.instruction || '').trim() ? envoyerSuiviCible('task_target', targetIds, lancer) : envoyerSuivi('task', tache, lancer));
+}));
+/* LE SUIVI ENREGISTRÉ D'UN PROJET — écrit pendant qu'un autre tourne. Même contrat que `followup-draft` de la
+   session, sans date : vide, il s'efface. */
+app.put('/api/tasks/:id/targets/:tid/followup-draft', wrap((req, res) => {
+  const tache = taskById(Number(req.params.id));
+  if (!tache) throw new Error(t('err.session-introuvable'));
+  const [tid] = normalizeTargetIds(tache.id, [req.params.tid]) || [];
+  if (!tid) throw new Error(t('err.projet-introuvable-pour-cette-session-2'));
+  poserSuiviUnite('task_target', tid, req.body && req.body.instruction, req.body && req.body.auto);
+  res.json({ ok: true });
+}));
+// Les suivis enregistrés des projets (`targets` : ceux-là seulement), un job chacun, en file derrière ce qui tourne.
+app.post('/api/tasks/:id/followup-drafts/send', wrap((req, res) => {
+  const tache = taskById(Number(req.params.id));
+  if (!tache) throw new Error(t('err.session-introuvable'));
+  const targetIds = normalizeTargetIds(tache.id, req.body && req.body.targets);
+  const lances = jobs.envoyerSuivisUnites('task', tache.id, { ids: targetIds });
+  if (!lances.length) throw new Error(t('err.suivis-unites-rien'));
+  res.json({ jobs: lances });
 }));
 /* « APPROUVER ET CODER ». La session a rendu son plan (cibles `planned`) ; on relance la MÊME
    session d'agent pour le réaliser — avec, au besoin, une remarque avant de coder. Les cibles

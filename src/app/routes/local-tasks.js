@@ -31,7 +31,7 @@ const fs = require('fs');
 const { parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { auteurs, basculerPartage, exigerProprietaire, passesPayload, programmations, rangement } = require('../lib/partage');
 const { piecesExposees, savePiecesEtImages } = require('../lib/pieces');
-const { applySessionId, chapeauReponse, coutParSession, diffDePasse, dureeParSession, envoyerSuivi, lireCliSession, lireLibelle, localDirsFor, localTaskById, normalizeDirIds, normalizeSessionId, poserSuivi } = require('../lib/sessions');
+const { applySessionId, chapeauReponse, coutParSession, diffDePasse, dureeParSession, envoyerSuivi, envoyerSuiviCible, lireCliSession, lireLibelle, localDirsFor, localTaskById, normalizeDirIds, normalizeSessionId, poserSuivi, poserSuiviUnite } = require('../lib/sessions');
 const { viewerFile, viewerFileDiff, viewerPayload } = require('../lib/visionneuse');
 
 
@@ -315,8 +315,27 @@ app.post('/api/local-tasks/:id/followup', wrap((req, res) => {
   const dirIds = normalizeDirIds(lt.id, req.body && req.body.dirs);
   // Même geste que sur une session de dépôt : une capture peut accompagner la demande.
   const imageIds = savePiecesEtImages('local', lt.id, req.body || {}, { followup: 1 });
-  res.json(envoyerSuivi('local_task', lt, () => jobs.startLocalJob(lt.id,
-    { instruction, ...(dirIds ? { dirIds } : {}), ...(imageIds.length ? { imageIds } : {}) })));
+  const lancer = () => jobs.startLocalJob(lt.id, { instruction, ...(dirIds ? { dirIds } : {}), ...(imageIds.length ? { imageIds } : {}) });
+  res.json(dirIds && (req.body.instruction || '').trim() ? envoyerSuiviCible('local_task_dir', dirIds, lancer) : envoyerSuivi('local_task', lt, lancer));
+}));
+/* LE SUIVI ENREGISTRÉ D'UN DOSSIER — écrit pendant qu'un autre tourne. Même contrat que `followup-draft` de la
+   session, sans date : vide, il s'efface. */
+app.put('/api/local-tasks/:id/dirs/:did/followup-draft', wrap((req, res) => {
+  const lt = localTaskById(Number(req.params.id));
+  if (!lt) throw new Error(t('err.session-introuvable'));
+  const d = (lt.dirs || []).find((x) => x.id === Number(req.params.did));
+  if (!d) throw new Error(t('err.local-dir-not-found'));
+  poserSuiviUnite('local_task_dir', d.id, req.body && req.body.instruction, req.body && req.body.auto);
+  res.json(localTaskById(lt.id));
+}));
+// Les suivis enregistrés des dossiers (`dirs` : ceux-là seulement), un job chacun, en file derrière ce qui tourne.
+app.post('/api/local-tasks/:id/followup-drafts/send', wrap((req, res) => {
+  const lt = localTaskById(Number(req.params.id));
+  if (!lt) throw new Error(t('err.session-introuvable'));
+  const dirIds = normalizeDirIds(lt.id, req.body && req.body.dirs);
+  const lances = jobs.envoyerSuivisUnites('local', lt.id, { ids: dirIds });
+  if (!lances.length) throw new Error(t('err.suivis-unites-rien'));
+  res.json({ jobs: lances });
 }));
 /* REJOUER LE SUIVI QUI A ÉCHOUÉ dans un dossier, tel qu'il était parti, dans ce dossier seul. Pas par
    `/followup` : il viderait le brouillon de la session, qui n'a rien à voir avec ce suivi-là. */

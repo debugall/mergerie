@@ -268,6 +268,20 @@ function poserSuivi(table, id, valeur, auto, at) {
   db.prepare(`UPDATE ${table} SET followup_draft = ?, followup_auto = ?, updated_at = ? WHERE id = ?`)
     .run(texte, (texte && auto && !date) ? 1 : 0, new Date().toISOString(), id);
 }
+/* Le suivi enregistré d'UN dossier ou projet (`local_task_dir` / `task_target`) : du texte et sa case, sans
+   date — il part à la main, ou à la fin du travail en cours. Vide, il s'efface avec sa case. */
+function poserSuiviUnite(table, id, valeur, auto) {
+  const texte = lireSuivi(valeur);
+  db.prepare(`UPDATE ${table} SET followup_draft = ?, followup_auto = ? WHERE id = ?`).run(texte, (texte && auto) ? 1 : 0, id);
+}
+/* Un suivi ENVOYÉ sur des unités précises avec son propre texte : le brouillon de la session n'est pas le
+   sien et reste ; ceux de ces unités, préremplis dans leur formulaire, sont partis avec. */
+function envoyerSuiviCible(table, ids, lancer) {
+  const job = lancer();
+  const effacer = db.prepare(`UPDATE ${table} SET followup_draft = NULL, followup_auto = 0 WHERE id = ?`);
+  for (const id of ids) effacer.run(id);
+  return job;
+}
 /* Un projet de session n'a pas de numéro de MR : on le présente au dépôt fictif de démo
    sous la même forme qu'une merge request, pour réutiliser le même viewer. */
 const demoMrDe = (tg) => ({
@@ -369,5 +383,5 @@ function normalizeDirIds(taskId, brut) {
 
 
 module.exports = {
-  champsDeSession, taskById, taskTargets, effectiveMr, targetById, normalizeTargets, insertTargets, taskContextRepos, normalizeContextRepos, insertContextRepos, applySessionId, normalizeSessionId, assertValidBranch, sansMarquage, chapeauReponse, coutParSession, dureeParSession, lireLibelle, lireCliSession, lireSuivi, poserSuivi, lireVerifierSession, reposPourScan, demoMrDe, diffDePasse, normalizeTargetIds, localDirsFor, localTaskById, envoyerSuivi, normalizeDirIds,
+  champsDeSession, taskById, taskTargets, effectiveMr, targetById, normalizeTargets, insertTargets, taskContextRepos, normalizeContextRepos, insertContextRepos, applySessionId, normalizeSessionId, assertValidBranch, sansMarquage, chapeauReponse, coutParSession, dureeParSession, lireLibelle, lireCliSession, lireSuivi, poserSuivi, lireVerifierSession, reposPourScan, demoMrDe, diffDePasse, normalizeTargetIds, localDirsFor, localTaskById, envoyerSuivi, normalizeDirIds, poserSuiviUnite, envoyerSuiviCible,
 };

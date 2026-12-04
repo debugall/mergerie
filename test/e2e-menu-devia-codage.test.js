@@ -169,6 +169,50 @@ describe('Menu Dev IA — les gestes d’une session de codage', { skip: dispo ?
     assert.match(derniere.prompt, /Renomme la variable du cache/);
   });
 
+  /* UN SUIVI ENREGISTRÉ SUR UN PROJET pendant qu'un autre travaille : il attend sur sa ligne, case cochée il part
+     à la fin du travail en cours ; sans case, « Envoyer les suivis enregistrés » de la carte l'envoie. */
+  test('pendant qu’un projet travaille, l’autre reçoit un suivi enregistré qui part à la fin ; un autre part depuis la carte', async () => {
+    const tgApp = await cible(ids.multi, repoApp);
+    const tgLib = await cible(ids.multi, repoLib);
+    const statutLib = tgLib.status;
+    app.db.prepare("UPDATE task_target SET status = 'running' WHERE id = ?").run(tgLib.id);
+    await recharger();
+    await deplier(ids.multi);
+    await ligne(ids.multi, 'grp/lib').locator('[data-tgfollow]').click();
+    const formLib = page.locator(`#taskList .followup[data-followform="tg${tgLib.id}"]`);
+    await formLib.waitFor({ state: 'visible' });
+    assert.equal(await formLib.locator('[data-followsubmit]').count(), 0, 'pas d’envoi sur le projet qui travaille');
+    await formLib.locator(`[data-followcancel="tg${tgLib.id}"]`).click();
+
+    await ligne(ids.multi, 'grp/app').locator('[data-tgfollow]').click();
+    const form = page.locator(`#taskList .followup[data-followform="tg${tgApp.id}"]`);
+    await form.waitFor({ state: 'visible' });
+    await form.locator('.followup-text').fill('Documente le cache');
+    await form.locator('.followup-auto').check();
+    await form.locator(`[data-tgfollowsave="${tgApp.id}"]`).click();
+    await attendreServeur(async () => (await cible(ids.multi, repoApp)).followup_draft === 'Documente le cache', 'le suivi du projet est enregistré');
+    assert.equal((await cible(ids.multi, repoApp)).followup_auto, 1);
+    await page.locator(`${carte(ids.multi)} [data-tgfollowdraft="${tgApp.id}"]`).waitFor();
+
+    // Le travail sur lib se termine (un suivi ciblé) : celui d'app part derrière, tout seul.
+    app.db.prepare('UPDATE task_target SET status = ? WHERE id = ?').run(statutLib, tgLib.id);
+    const avantApp = passes(tgApp.id);
+    await app.api('POST', `/api/tasks/${ids.multi}/followup`, { instruction: 'Ajoute un log', targets: [tgLib.id] });
+    await attendreServeur(async () => passes(tgApp.id) > avantApp, 'le suivi armé du projet est parti');
+    await waitForJobs(app.api, { timeout: 120000 });
+    assert.equal((await cible(ids.multi, repoApp)).followup_draft, null);
+
+    // Sans case : il attend, et la carte l'envoie.
+    await app.api('PUT', `/api/tasks/${ids.multi}/targets/${tgLib.id}/followup-draft`, { instruction: 'Teste le log' });
+    await recharger();
+    const avantLib = passes(tgLib.id);
+    await page.locator(`${carte(ids.multi)} [data-tunitsend="${ids.multi}"]`).click();
+    await attendreServeur(async () => passes(tgLib.id) > avantLib, 'le suivi enregistré est parti depuis la carte');
+    await waitForJobs(app.api, { timeout: 120000 });
+    const derniere = app.db.prepare("SELECT prompt FROM agent_pass WHERE scope = 'task' AND unit_id = ? ORDER BY n DESC LIMIT 1").get(tgLib.id);
+    assert.match(derniere.prompt, /Teste le log/);
+  });
+
   /* ------------------------------------------------------------ suivi de session ---- */
 
   test('le formulaire de suivi s’ouvre et « Annuler » le referme', async () => {

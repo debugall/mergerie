@@ -102,6 +102,35 @@ function suiviBlock(t, pre) {
   </div>`;
 }
 
+/* LE SUIVI ENREGISTRÉ D'UN DOSSIER OU D'UN PROJET, sous sa ligne : le même encart que celui de la carte, sans
+   date. `pre` préfixe ses boutons (`ld`, `tg`), `attrSession` porte l'id de la session. Envoyer reste
+   possible pendant que l'unité travaille : le suivi part en file, juste après. */
+const autoSuiviUniteCase = (u) => `<label class="inline-check followup-auto-line"><input type="checkbox" class="followup-auto"${u.followup_auto ? ' checked' : ''} />
+    <span>${tr('task.followup.unit-auto')}</span></label>`;
+function suiviUniteBlock(u, pre, attrSession, sessionId) {
+  if (!u.followup_draft) return '';
+  const arme = !!u.followup_auto;
+  const ids = `="${u.id}" data-${attrSession}="${sessionId}"`;
+  return `<div class="followup-draft followup-draft-unite${arme ? ' is-auto' : ''}" data-${pre}followdraft="${u.id}">
+    <div class="followup-draft-head">${svgIco('repeat')}<span>${tr(arme ? 'task.followup.draft-auto' : 'task.followup.draft')}</span>
+      <span class="muted">${tr(arme ? 'task.followup.unit-hint-auto' : 'task.followup.draft-hint')}</span></div>
+    <div class="followup-draft-text">${esc(u.followup_draft)}</div>
+    <div class="followup-draft-actions">
+      <button class="btn btn-sm" data-${pre}followedit${ids}>${tr('ui.edit')}</button>
+      <button class="btn btn-sm btn-danger" data-${pre}followdrop${ids}>${tr('ui.delete')}</button>
+      <button class="btn btn-sm btn-primary" data-${pre}followsend${ids} title="${esc(tr(u.status === 'running' ? 'task.title.send-unit-followup-wait' : 'task.title.send-followup'))}">${tr('task.btn.send-followup')}</button>
+    </div>
+  </div>`;
+}
+// Les suivis enregistrés des unités, un job chacun. `corps` : `{ dirs }` / `{ targets }` pour une seule.
+async function envoyerSuivisUnites(b, route, corps = {}) {
+  try {
+    await busy(b, () => api(route, { method: 'POST', body: corps }));
+    toast(tr('toast.lance'));
+    refreshStatus(); loadTasks();
+  } catch (e) { toast(explainError(e.message), true); }
+}
+
 /* Enregistrer, corriger, supprimer, envoyer : les quatre gestes du suivi, identiques pour une
    session de dépôt et pour une session hors dépôt — seule la route change. */
 async function enregistrerSuivi(b, route) {

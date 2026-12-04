@@ -1227,7 +1227,13 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   session, **each project carries its own button**: a remark almost never applies to all five repositories
   (“use AbortController here instead” means nothing elsewhere), and sending it to the whole session costs
   one AI call per repository to redo work that was already fine. The button on the card itself still
-  addresses everyone. An **exploration** answers as a single whole: it does not narrow down to one
+  addresses everyone. While one project works, the others keep that button: the
+  follow-up is **queued** right after it, or **saved** for later (**`Save the follow-up`**) — it then waits under the
+  project's line with `Edit`, `Delete` and `Send the follow-up`, and the card offers **`Send saved follow-ups (N)`**,
+  one job per project. Tick “Send it automatically when the work in progress finishes” and it goes out by itself
+  once what is running is done. On the project that is working itself, the button becomes **`Prepare a follow-up`**:
+  write it, save it, it goes later. A follow-up sent to a project with its own text leaves the card's prepared
+  follow-up alone. An **exploration** answers as a single whole: it does not narrow down to one
   repository. The button also shows up on a project that **stopped without coding**, as long as its AI session
   is still alive — an AI that pauses to ask “should I continue?” in plain text has committed nothing, and that
   button is the one that answers it. Its label carries the **count of follow-ups already sent** — “Send a
@@ -1398,7 +1404,9 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   **`AI output`** opened on a folder goes to that folder only. A **follow-up that fails** in a folder — the agent did its
   pass but the push was refused, say — keeps its instruction on that folder: its line offers **`Replay the follow-up`**
   (the instruction on hover), which runs it again in that folder only, and keeps **`Send a follow-up`**, prefilled with
-  that instruction so you can fix it before sending it again. `Continue` and `Re-run failed projects` redo the original
+  that instruction so you can fix it before sending it again. As with repositories, while one folder works the
+  others keep their follow-up — queued, or saved under their line with its “when the work in progress finishes”
+  box — and the card offers `Send saved follow-ups (N)`. `Continue` and `Re-run failed projects` redo the original
   task instead. Each processed folder also has its **`View diff`**:
   everything the session changed there, from the first pass to the last (including what you changed yourself between
   two passes, like a manual commit on a branch), in the same view as a coding project's diff — read from Mergerie's

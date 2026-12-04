@@ -8,6 +8,7 @@ const events = require('../../core/events');
 const localcoder = require('../../session/localcoder');
 const { t } = require('../../core/i18n');
 const { suiviAutomatique, todoQuestionLocal } = require('../apres-session');
+const { suivisUnitesAuto } = require('../suivis-unites');
 const apresLocal = require('../apres-local');
 const chaineLocale = require('../chaine-locale');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
@@ -62,6 +63,8 @@ async function runLocalJob(jobId, taskId, opts = {}) {
       try { await chaineLocale.synchroniser(taskId, onLog); } catch (e) { onLog(t('log.chaine.local.error', { message: e.message })); }
       if (!suiviAutomatique('local', taskId, onLog)) notify.push('session_done', { local_task_id: taskId });
     }
+    // Les suivis armés des dossiers, un job chacun, derrière celui-ci — même si un autre dossier attend une réponse.
+    suivisUnitesAuto('local', taskId, onLog);
     /* Terminé APRÈS la MR, la convergence et la chaîne : elles tournent dans ce job. Posé avant, le journal disait
        « terminé » pendant que la convergence faisait défiler ses commandes. */
     setJob(jobId, { status: 'done', done_count: 1, finished_at: new Date().toISOString(), message: '' });

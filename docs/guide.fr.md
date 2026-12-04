@@ -1283,7 +1283,13 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   session multi-dépôts, **chaque projet porte son propre bouton** : une remarque ne vaut presque jamais
   pour les cinq dépôts (« utilise plutôt AbortController ici » ne veut rien dire ailleurs), et l'envoyer
   à toute la session coûte un appel IA par dépôt pour refaire du travail déjà bon. Le bouton de la carte,
-  lui, s'adresse toujours à tous. Une **exploration** répond d'un seul tenant : elle ne se restreint pas
+  lui, s'adresse toujours à tous. Pendant qu'un projet travaille, les autres gardent ce bouton : le
+  suivi part **en file**, juste après, ou s'**enregistre** pour plus tard (**`Enregistrer le suivi`**) — il attend
+  alors sous la ligne du projet, avec `Modifier`, `Supprimer` et `Envoyer le suivi`, et la carte propose
+  **`Envoyer les suivis enregistrés (N)`**, un job par projet. Coche « L'envoyer automatiquement à la fin du
+  travail en cours » et il part tout seul dès que ce qui tourne a fini. Sur le projet qui travaille lui-même, le
+  bouton devient **`Préparer un suivi`** : on l'écrit, on l'enregistre, il partira après. Un suivi envoyé sur un
+  projet avec son propre texte laisse intact le suivi préparé de la carte. Une **exploration** répond d'un seul tenant : elle ne se restreint pas
   à un dépôt.
   À la fin du codage, **`Retour de l'IA`** affiche ce que l'agent dit avoir fait (comme la réponse d'une
   exploration) — utile pour comprendre son travail, ou **quand rien n'a changé** : si le prompt était
@@ -1468,7 +1474,9 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   **`Retour de l'IA`** ouvert sur un dossier ne vaut que pour lui. Un **suivi qui échoue** dans un dossier — l'agent a
   fait sa passe mais le push a été refusé, par exemple — garde sa consigne sur ce dossier : sa ligne propose
   **`Rejouer le suivi`** (la consigne au survol), qui le relance dans ce dossier seul, et garde **`Envoyer un suivi`**,
-  prérempli de cette consigne pour la corriger avant de la renvoyer. `Continuer` et `Relancer les projets en échec`,
+  prérempli de cette consigne pour la corriger avant de la renvoyer. Comme sur dépôt, pendant qu'un dossier
+  travaille, les autres gardent leur suivi — en file, ou enregistré sous leur ligne avec sa case « à la fin du
+  travail en cours » — et la carte propose `Envoyer les suivis enregistrés (N)`. `Continuer` et `Relancer les projets en échec`,
   eux, refont la tâche d'origine. Chaque dossier traité a aussi son **`Voir le diff`** :
   tout ce que la session y a changé, de la première passe à la dernière (ce que tu y as modifié toi-même entre deux
   passes compris, comme un commit à la main dans une branche), dans la même vue que le diff d'un projet de codage —

@@ -1315,7 +1315,7 @@ const REGISTRE = [
   },
   {
     table: 'task_target', famille: 'P', uidPropre: true, parent: 'task', liste: 'targets', fusion: 'parent',
-    locales: ['session_key', 'session_backend', 'session_cwd', 'diff_path', 'output_path'],
+    locales: ['session_key', 'session_backend', 'session_cwd', 'diff_path', 'output_path', 'followup_draft', 'followup_auto'],
     note: '`session_*` a déménagé dans `local_session` ; `diff_path` et `output_path` désignent '
       + 'des fichiers du clone local, que chaque poste refait lui-même',
   },
@@ -1425,7 +1425,7 @@ const REGISTRE = [
   {
     table: 'local_task_dir', famille: 'P', uidPropre: true, parent: 'local_task', liste: 'dirs', fusion: 'parent',
     locales: ['path', 'session_key', 'session_backend', 'session_cwd', 'output_path',
-      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed'],
+      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto'],
     note: '`path` est vidé et gelé : le chemin vit dans `local_dir_map`, sur le poste qui le '
       + 'connaît. La ligne porte `dir_hash`, `dir_label` et `owner`, qui eux voyagent — chez le '
       + 'voisin la session se relit avec son libellé, et « Relancer » est refusé plutôt que de '

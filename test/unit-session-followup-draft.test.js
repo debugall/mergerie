@@ -41,11 +41,18 @@ describe('le suivi en attente ne part pas tout seul', () => {
     assert.ok(debut > 0, 'la fonction d’envoi du suivi en attente doit exister sous ce nom');
     const fin = src.indexOf('\n}', debut);
     const dedans = src.slice(debut, fin);
+    /* Le SECOND chemin permis : les suivis enregistrés d'un dossier ou d'un projet (`jobs/suivis-unites.js`),
+       avec les mêmes gardes — case exigée pour l'envoi automatique, texte retiré avant le lancement. */
+    const debutU = src.indexOf('function envoyerSuivisUnites(');
+    assert.ok(debutU > 0, 'la fonction d’envoi des suivis par unité doit exister sous ce nom');
+    const dedansU = src.slice(debutU, src.indexOf('\n}', debutU));
+    assert.match(dedansU, /auto \? l\.followup_auto && u\.pret\.includes\(l\.status\)/, 'en automatique, la case et une unité prête');
+    assert.ok(dedansU.indexOf('poser.run(null, 0, l.id)') < dedansU.indexOf('startLocalJob('), 'le texte est retiré avant le lancement');
 
     const dehors = [];
     src.split('\n').forEach((ligne, i) => {
       if (!/followup_(draft|auto)/.test(ligne)) return;
-      if (!dedans.includes(ligne)) dehors.push(`src/jobs/ (ligne ${i + 1} du dossier concaténé)  ${ligne.trim()}`);
+      if (!dedans.includes(ligne) && !dedansU.includes(ligne)) dehors.push(`src/jobs/ (ligne ${i + 1} du dossier concaténé)  ${ligne.trim()}`);
     });
     assert.deepEqual(dehors, [],
       'un second chemin d’envoi n’aurait ni la garde de la case ni le retrait du texte : il bouclerait');

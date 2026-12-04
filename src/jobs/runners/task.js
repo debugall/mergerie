@@ -12,6 +12,7 @@ const notify = require('../../core/notify');
 const events = require('../../core/events');
 const { t } = require('../../core/i18n');
 const { suiviAutomatique, todoQuestion, verifierApresSession } = require('../apres-session');
+const { suivisUnitesAuto } = require('../suivis-unites');
 const chaineVerif = require('../chaine-verif');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
 const cli = require('../../agent/cli');
@@ -101,6 +102,8 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
          nouveau : rien ne repart. */
       await chaineVerif.apresSession(task.id, onLog);
     }
+    // Les suivis armés des projets, un job chacun : ils partent derrière celui-ci.
+    if (estSession) suivisUnitesAuto('task', task.id, onLog);
     logLine(jobId, null, t('log.job.task-end', { id: jobId }));
   } catch (e) {
     if (proc.isCancelled()) {

@@ -69,9 +69,12 @@ function localDirLine(d, t, frise = '') {
   /* SUIVI DE CE DOSSIER SEUL, comme « Demander une correction » sur un projet de codage : à partir
      de deux dossiers (sur un seul, le suivi de la carte fait la même chose), sur un dossier traité —
      ou en échec : un suivi dont le push a été refusé laisse le dossier là, et il faut pouvoir repartir. */
-  const suiviDossier = t && (t.dirs || []).length > 1 && dejaTraite(d) && t.status !== 'running';
+  /* Pendant qu'un AUTRE dossier travaille aussi : le suivi part en file derrière lui, ou s'enregistre pour plus
+     tard. Sur un dossier qui travaille lui-même, il se prépare seulement. */
+  const enCoursIci = d.status === 'running';
+  const suiviDossier = t && (t.dirs || []).length > 1 && (dejaTraite(d) || enCoursIci);
   // Le suivi qui a échoué ici, rejouable d'un clic — même sur une session à un seul dossier.
-  const rejouer = t && d.status === 'error' && d.followup_failed && t.status !== 'running';
+  const rejouer = t && d.status === 'error' && d.followup_failed;
   return `<div class="target-line"><span class="tag ${st.cls}">${st.label}</span>`
     + `<code class="local-dir-path">${esc(d.path)}</code>`
     + localGitTags(d)
@@ -87,14 +90,17 @@ function localDirLine(d, t, frise = '') {
     // Tout ce que la session a changé dans ce dossier, comme « Voir le diff » d'un projet de codage.
     + `${d.has_diff && t && d.status !== 'running' ? `<button class="btn btn-sm" data-lddiff="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}`
     + `${rejouer ? `<button class="btn btn-sm" data-ldreplay="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.replay-followup', { instruction: d.followup_failed }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('local.btn.replay-followup')}</button>` : ''}`
-    + `${suiviDossier ? `<button class="btn btn-sm" data-ldfollow="${d.id}" title="${esc(tr('local.title.request-fix-dir', { dir: d.dir_label || d.path || '' }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('task.btn.request-fix')}</button>` : ''}`
+    + `${suiviDossier ? `<button class="btn btn-sm" data-ldfollow="${d.id}" title="${esc(tr('local.title.request-fix-dir', { dir: d.dir_label || d.path || '' }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr(enCoursIci ? 'task.btn.draft-followup' : 'task.btn.request-fix')}</button>` : ''}`
     + `${resumeCmdBtn(d.resume_cmd)}${frise}</div>`
     + `${suiviDossier ? `<div class="mr-create followup followup-target" data-lfollowform="d${d.id}" hidden>
-        <textarea class="followup-text" placeholder="${esc(tr('local.followup.ph-dir', { dir: d.dir_label || d.path || '' }))}">${esc(d.status === 'error' ? d.followup_failed || '' : '')}</textarea>
+        <textarea class="followup-text" placeholder="${esc(tr('local.followup.ph-dir', { dir: d.dir_label || d.path || '' }))}">${esc(d.followup_draft || (d.status === 'error' ? d.followup_failed || '' : ''))}</textarea>
         ${suiviCapturesHtml()}
+        ${t.status === 'running' ? autoSuiviUniteCase(d) : ''}
         <button class="btn" data-lfollowcancel="d${d.id}">${tr('ui.cancel')}</button>
-        <button class="btn btn-primary" data-lfollowsubmit="${t.id}" data-lfollowdir="${d.id}">${tr('task.btn.run-iteration')}</button>
+        <button class="btn" data-ldfollowsave="${d.id}" data-ltask="${t.id}">${tr('task.btn.save-followup')}</button>
+        ${enCoursIci ? '' : `<button class="btn btn-primary" data-lfollowsubmit="${t.id}" data-lfollowdir="${d.id}">${tr('task.btn.run-iteration')}</button>`}
       </div>` : ''}`
+    + `${t ? suiviUniteBlock(d, 'ld', 'ltask', t.id) : ''}`
     /* Hors dépôt, CHAQUE DOSSIER a sa session d'agent : ses questions sont les siennes, et
        la réponse ne repart que dans celui-là. Un formulaire par dossier, donc. */
     + `${d.status === 'needs_input' && d.questions && d.questions.length && t
@@ -178,6 +184,11 @@ function localCard(t) {
     (t.dirs || []).some((d) => d.has_output)
       ? `<button class="btn" data-lout="${t.id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : '',
     canFollow ? followBtn(t, 'lfollow', 'local.followup.title') : '',
+    // Les suivis enregistrés sur les dossiers, tous d'un geste : un job par dossier, en file.
+    (() => {
+      const n = (t.dirs || []).filter((d) => d.followup_draft).length;
+      return n ? `<button class="btn" data-lunitsend="${t.id}" title="${esc(tr('task.title.send-unit-followups'))}"><svg class="ico"><use href="#i-repeat"/></svg>${tr('task.btn.send-unit-followups', { n })}</button>` : '';
+    })(),
   ], [
     `<button class="btn btn-icon btn-sm" data-ledit="${t.id}" title="${esc(tr('local.edit-title'))}"><svg class="ico"><use href="#i-edit"/></svg></button>`,
     `<button class="btn btn-icon btn-sm" data-lcopy="${t.id}" title="${esc(tr('local.title.duplicate'))}"><svg class="ico"><use href="#i-copy"/></svg></button>`,
@@ -234,6 +245,18 @@ function renderLocalTasks() {
       .then(() => { toast(tr('local.started')); loadTasks(); refreshStatus(); })
       .catch((e) => toast(explainError(e.message), true));
   }));
+  $$('#localList [data-ldfollowsave]').forEach((b) => b.addEventListener('click',
+    () => enregistrerSuivi(b, `/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldfollowsave}/followup-draft`)));
+  $$('#localList [data-ldfollowedit]').forEach((b) => b.addEventListener('click', () => {
+    const form = $(`#localList .followup[data-lfollowform="d${b.dataset.ldfollowedit}"]`);
+    if (form) { form.hidden = false; form.querySelector('.followup-text').focus(); }
+  }));
+  $$('#localList [data-ldfollowdrop]').forEach((b) => b.addEventListener('click',
+    () => supprimerSuivi(b, `/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldfollowdrop}/followup-draft`)));
+  $$('#localList [data-ldfollowsend]').forEach((b) => b.addEventListener('click',
+    () => envoyerSuivisUnites(b, `/local-tasks/${b.dataset.ltask}/followup-drafts/send`, { dirs: [Number(b.dataset.ldfollowsend)] })));
+  $$('#localList [data-lunitsend]').forEach((b) => b.addEventListener('click',
+    () => envoyerSuivisUnites(b, `/local-tasks/${b.dataset.lunitsend}/followup-drafts/send`)));
   $$('#localList [data-ldreplay]').forEach((b) => b.addEventListener('click', () => {
     busy(b, () => api(`/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldreplay}/followup/replay`, { method: 'POST' }))
       .then(() => { toast(tr('local.started')); loadTasks(); refreshStatus(); })

@@ -205,6 +205,13 @@ for (const col of ['branch TEXT', 'base_branch TEXT', 'commit_sha TEXT', 'repo_i
 /* LE SUIVI QUI A ÉCHOUÉ dans ce dossier : sa consigne, pour « Rejouer le suivi ». Le brouillon de la session
    est vidé au lancement ; sans elle, un push refusé après la passe de l'agent faisait perdre le texte. */
 try { db.exec('ALTER TABLE local_task_dir ADD COLUMN followup_failed TEXT'); } catch { /* déjà présente */ }
+/* LE SUIVI ENREGISTRÉ D'UN DOSSIER OU D'UN PROJET, et sa case « à la fin du travail en cours »
+   (`jobs/suivis-unites.js`) : écrit pendant qu'un autre tourne, envoyé plus tard. */
+for (const table of ['local_task_dir', 'task_target']) {
+  for (const col of ['followup_draft TEXT', 'followup_auto INTEGER DEFAULT 0']) {
+    try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`); } catch { /* déjà présente */ }
+  }
+}
 // Rangement d'une session hors dépôt — même principe que `task.hidden`.
 
 /* ---------- Question libre ----------
