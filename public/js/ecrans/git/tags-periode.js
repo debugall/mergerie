@@ -68,6 +68,7 @@ async function tagsPeriodeChercher(e) {
   let html = tagsPeriodeLignes.length
     ? `<p class="git-tags-actions"><button type="button" class="btn" id="tagsPeriodCopy" title="${esc(tr('git.tags.period.copy-title'))}">${svgIco('copy')}${esc(tr('git.tags.period.copy'))}</button>`
       + `<button type="button" class="btn" id="tagsPeriodVerify" title="${esc(tr('git.tags.period.verify-title'))}">${svgIco('check')}${esc(tr('git.tags.period.verify'))}</button>`
+      + `<button type="button" class="btn" id="tagsPeriodPrepare" title="${esc(tr('git.tags.period.prepare-title'))}">${svgIco('plus')}${esc(tr('git.tags.period.prepare'))}</button>`
       + `<span id="tagsPeriodHidden" class="muted" hidden></span></p>`
       + '<div class="md-tablewrap"><table class="md-table git-tags-table"><thead><tr>'
       + TAGS_PERIODE_COLONNES.map((c) => `<th data-tags-col="${c}">${esc(tr(`git.tags.period.col.${c}`))}`
@@ -90,6 +91,8 @@ async function tagsPeriodeChercher(e) {
   if (copier) copier.addEventListener('click', () => tagsPeriodeCopier(copier));
   const verifier = $('#tagsPeriodVerify');
   if (verifier) verifier.addEventListener('click', tagsPeriodeVerifier);
+  const preparer = $('#tagsPeriodPrepare');
+  if (preparer) preparer.addEventListener('click', tagsPeriodePreparer);
 }
 
 /* « Vérifier ces tags » : la question d'après le tableau — « ce qu'on a livré passe-t-il encore ? ».
@@ -111,6 +114,18 @@ function tagsPeriodeVerifier() {
   const cibles = tagsPeriodeCibles();
   if (!cibles.length) { toast(tr('git.tags.period.verify-none'), true); return; }
   ouvrirVerifBranche(null, { cibles });
+}
+
+/* « Préparer une vérification » : les mêmes cibles, mais pour la GARDER — une préparation de Git →
+   Vérificateur (des vérificateurs en séquence, relançable, « Se positionner »). On y passe avec la
+   modale déjà composée ; il reste à choisir les vérificateurs. Même règle d'un tag par dépôt. */
+function tagsPeriodePreparer() {
+  const cibles = tagsPeriodeCibles();
+  if (!cibles.length) { toast(tr('git.tags.period.verify-none'), true); return; }
+  const bornes = { from: fmtDate(`${$('#tagsPeriodFrom').value}T12:00:00`), to: fmtDate(`${$('#tagsPeriodTo').value}T12:00:00`) };
+  const note = cibles.filter((c) => c.n > 1).map((c) => esc(tr('verify.branch.several-tags', { repo: c.project, n: c.n, tag: c.tag }))).join('<br>');
+  showGitSub('verif');
+  planVerifOuvrir(null, { name: tr('git.tags.period.prepare-name', bornes), targets: cibles.map((c) => ({ repo_id: c.repo_id, tag: c.tag })), note });
 }
 
 /* Masquer, c'est cacher la ligne ou la colonne (pas la reconstruire : le tableau reste où il est) et le dire au-dessus. */

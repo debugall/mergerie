@@ -2699,7 +2699,11 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   « ce qu'on a livré passe-t-il encore ? » — il ouvre *Vérifier une branche* avec les dépôts du tableau cochés,
   chacun en genre *Tag* sur son tag, les lignes masquées restant dehors ; le vérificateur proposé est celui qui
   couvre le plus de ces dépôts, ceux qu'il ne couvre pas sont nommés sous le sélecteur, et un dépôt à plusieurs tags
-  visibles reçoit le plus récent (changeable sur sa ligne). La date d'un tag est sa date de **création** quand la forge la donne
+  visibles reçoit le plus récent (changeable sur sa ligne). **`Préparer une vérification`** fait la même sélection
+  pour la **garder** : on passe dans *Vérificateur*, la modale de préparation ouverte avec un nom tiré de la
+  période (« Tags du 01/07/2026 au 31/08/2026 »), les dépôts du tableau cochés **en tête de liste**, chacun en
+  *Tag* sur son tag — lignes masquées dehors, le plus récent pour un dépôt à plusieurs tags, ce que la modale
+  dit ; il reste à choisir les vérificateurs. La date d'un tag est sa date de **création** quand la forge la donne
   (GitLab, tag annoté), sinon celle du commit pointé ; les tags GitHub, que l'API ne date pas, sont lus
   dans le clone local. Un tag que l'outil n'arrive pas à dater est **compté à part**, jamais placé au
   hasard ; un dépôt injoignable est nommé.
@@ -2710,7 +2714,12 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   où on les coche est l'ordre où ils tourneront ; un vérificateur qui ne couvre aucun dépôt coché est grisé,
   et la ligne dit combien il en couvre. **`Créer`** : la préparation rejoint la liste. Sur la carte, chaque
   vérificateur a son bouton **`Lancer`** pour le faire tourner **seul**, hors séquence (un nouveau lancement
-  où les autres restent *non lancés*). **`Tout lancer`** fait
+  où les autres restent *non lancés*). **`Se positionner`** fait ce que fait la *Navigation*, sur les refs de la
+  préparation : chaque dépôt est mis sur sa branche ou son tag **dans ton clone local** (trouvé par son remote
+  `origin` dans les répertoires locaux déclarés) et **y reste** — un tag en HEAD détachée, une branche alignée
+  en fast-forward. Tes modifications sont gardées et listées, un dépôt sans clone local ou dont la ref est
+  introuvable est une ligne en échec du bilan sans bloquer les autres ; le bilan s'affiche sur la carte
+  jusqu'à **`Fermer`**. Grisé pendant un lancement, qui se sert de ces mêmes clones. **`Tout lancer`** fait
   tourner les vérificateurs **l'un après l'autre, en arrière-plan** — chacun est une vérification ordinaire,
   visible dans le journal, avec son rapport — et la carte montre le verdict de chacun au fil de l'eau. **Un
   rouge ou une erreur arrête la suite** : les vérificateurs restants sont marqués *non lancé*, chacun avec son

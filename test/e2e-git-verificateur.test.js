@@ -7,7 +7,9 @@
  *   2. un vérificateur qui ne couvre pas tout le lot trouve les AUTRES dépôts sur leur ref, dans le
  *      clone local de l'utilisateur, le temps de son run — puis ce clone est remis où il était ;
  *   3. un rouge arrête la suite : les étapes restantes sont « non lancées », et chacune se lance seule ;
- *   4. l'écran compose une préparation, la lance, et montre les verdicts.
+ *   4. l'écran compose une préparation, la lance, et montre les verdicts ;
+ *   5. « Se positionner » met les clones locaux sur les refs de la préparation — un tag en HEAD
+ *      détachée —, et un dépôt sans clone local est une ligne en échec, pas un refus.
  */
 
 const { test, before, after, describe } = require('node:test');
@@ -213,6 +215,48 @@ describe('Git → Vérificateur', () => {
     assert.match(d.log_excerpt || '', /grp\/c n'a pas de clone/);
   });
 
+  let planPos;
+  test('« Se positionner » : chaque clone local sur la ref de la préparation, sans remise en place', async () => {
+    git(B.dir, 'tag', 'v1-b', B.sha);
+    const v = await verificateur('pv-pos', 'exit 0', [bId]);
+    planPos = (await app.api('POST', '/api/verif-plans', {
+      name: 'Positionner B', targets: [{ repo_id: aId, branch: 'develop' }, { repo_id: bId, tag: 'v1-b' }], verifier_ids: [v.id],
+    })).body;
+    const r = await app.api('POST', `/api/verif-plans/${planPos.id}/position`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const par = Object.fromEntries(r.body.results.map((x) => [x.project, x]));
+    assert.equal(par['grp/a'].state, 'error', 'A n’a pas de clone local : une ligne en échec');
+    assert.match(par['grp/a'].error, /grp\/a/);
+    assert.equal(par['grp/b'].state, 'done');
+    assert.equal(par['grp/b'].tag, 'v1-b');
+    assert.equal(par['grp/b'].from, 'main');
+    assert.deepEqual(r.body.counts, { done: 1, dirty: 0, failed: 1 });
+    // Sur le disque : le tag, en HEAD détachée — et il y RESTE, c'est tout le propos.
+    assert.equal(git(cloneB, 'rev-parse', 'HEAD'), B.sha);
+    assert.equal(git(cloneB, 'rev-parse', '--abbrev-ref', 'HEAD'), 'HEAD', 'HEAD détachée');
+    const encore = await app.api('POST', `/api/verif-plans/${planPos.id}/position`);
+    assert.equal(encore.body.results.find((x) => x.project === 'grp/b').state, 'already', 'déjà en place : dit tel quel');
+
+    // Une branche, avec une modification locale : positionné quand même, et rien n'est jeté.
+    await app.api('PUT', `/api/verif-plans/${planPos.id}`, { name: 'Positionner B', targets: [{ repo_id: bId, branch: 'main' }], verifier_ids: [v.id] });
+    fs.writeFileSync(path.join(cloneB, 'brouillon.txt'), 'note\n');
+    const br = (await app.api('POST', `/api/verif-plans/${planPos.id}/position`)).body.results[0];
+    assert.equal(br.state, 'done_dirty');
+    assert.deepEqual(br.files.map((x) => x.file), ['brouillon.txt']);
+    assert.equal(git(cloneB, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+    assert.ok(fs.existsSync(path.join(cloneB, 'brouillon.txt')));
+    fs.rmSync(path.join(cloneB, 'brouillon.txt'));
+
+    // Un tag qui n'existe pas : l'échec est dans le bilan, le clone ne bouge pas.
+    await app.api('PUT', `/api/verif-plans/${planPos.id}`, { name: 'Positionner B', targets: [{ repo_id: bId, tag: 'v9-absent' }], verifier_ids: [v.id] });
+    const absent = (await app.api('POST', `/api/verif-plans/${planPos.id}/position`)).body.results[0];
+    assert.equal(absent.state, 'error');
+    assert.match(absent.error, /v9-absent/);
+    assert.equal(git(cloneB, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+    await app.api('PUT', `/api/verif-plans/${planPos.id}`, { name: 'Positionner B', targets: [{ repo_id: bId, tag: 'v1-b' }], verifier_ids: [v.id] });
+    assert.equal((await app.api('POST', '/api/verif-plans/99999/position')).status, 400);
+  });
+
   test('depuis l’écran : préparer, lancer, voir les verdicts', async (t) => {
     if (!navigateurDispo().dispo) { t.skip(MSG_NAVIGATEUR); return; }
     app.state.branches['grp/a'] = [
@@ -282,6 +326,16 @@ describe('Git → Vérificateur', () => {
       await attendreFin(rouge.id);
       const apres = (await app.api('GET', '/api/verif-plans')).body.find((x) => x.id === rouge.id).runs[0].steps[0].verification.id;
       assert.ok(apres > idRouge, 'relancée depuis l’écran');
+
+      // « Se positionner » sur la carte : le bilan s'y affiche, et le clone local est sur le tag.
+      const cartePos = page.locator(`#planVerifList .pv-card[data-plan="${planPos.id}"]`);
+      await cartePos.locator('[data-pvpos]').click();
+      await cartePos.locator('.pv-pos tbody tr').waitFor();
+      assert.match(await cartePos.locator('.pv-pos tbody tr').innerText(), /grp\/b\s+v1-b Tag\s+positionné/);
+      assert.equal(git(cloneB, 'rev-parse', 'HEAD'), B.sha);
+      await cartePos.locator('[data-pvposclose]').click();
+      await cartePos.locator('.pv-pos').waitFor({ state: 'detached' });
+      git(cloneB, 'checkout', '-q', 'main');
       assert.equal(erreurs.length, 0, `aucune erreur JS : ${erreurs.join(' | ')}`);
     } finally { await nav.close(); }
   });

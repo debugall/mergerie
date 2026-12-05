@@ -54,6 +54,10 @@ app.post('/api/verif-plans/:id/run', wrap(async (req, res) => {
   await planVerif.lancerPlan(req.params.id, { seul: req.body && req.body.index != null ? req.body.index : null });
   res.json(vuePlan(planVerif.planParId(req.params.id)));
 }));
+// Synchrone, comme la Navigation : la réponse EST le bilan par dépôt que l'écran affiche.
+app.post('/api/verif-plans/:id/position', wrap(async (req, res) => {
+  res.json(await planVerif.positionnerPlan(req.params.id));
+}));
 app.post('/api/verif-plan-runs/:id/steps/:index/run', wrap(async (req, res) => {
   const run = await planVerif.lancerEtapeSeule(req.params.id, req.params.index);
   res.json(vuePlan(planVerif.planParId(run.plan_id)));

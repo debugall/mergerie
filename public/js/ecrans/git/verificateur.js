@@ -9,6 +9,9 @@ let planVerifVerifiers = [];
 let planVerifEdite = null;     // id de la préparation en modification, null à la création
 let planVerifOrdre = [];       // les vérificateurs cochés, dans l'ordre où ils tourneront
 let planVerifMinuteur = null;
+/* Le bilan du dernier « Se positionner » de chaque préparation : la carte se redessine (relecture,
+   lancement), le bilan doit survivre jusqu'à ce qu'on le ferme. */
+const planVerifBilans = new Map();
 
 async function planVerifCharger() {
   const box = $('#planVerifList');
@@ -63,11 +66,13 @@ function planVerifCarteHtml(p, ouverts) {
         <div class="pv-refs">${p.targets.map(planVerifRefHtml).join('')}</div></div>
       <div class="pv-actions">
         <button type="button" class="btn btn-primary btn-sm" data-pvrun="${p.id}"${p.running ? ' disabled' : ''}>${svgIco('play')} ${esc(tr(p.running ? 'git.verif.running' : 'git.verif.run'))}</button>
+        <button type="button" class="btn btn-sm" data-pvpos="${p.id}" title="${esc(tr('git.verif.position-title'))}"${p.running ? ' disabled' : ''}>${svgIco('repeat')} ${esc(tr('git.verif.position'))}</button>
         <button type="button" class="btn btn-icon btn-sm" data-pvedit="${p.id}" title="${esc(tr('git.verif.edit'))}" aria-label="${esc(tr('git.verif.edit'))}">${svgIco('edit')}</button>
         <button type="button" class="btn btn-icon btn-sm btn-danger" data-pvdel="${p.id}" title="${esc(tr('git.verif.delete'))}" aria-label="${esc(tr('git.verif.delete'))}">${svgIco('trash')}</button>
       </div>
     </div>
     <ol class="pv-verifiers">${verifs}</ol>
+    ${planVerifBilans.has(p.id) ? `<div class="pv-pos">${navResultHtml(planVerifBilans.get(p.id))}<button type="button" class="btn btn-sm btn-ghost" data-pvposclose="${p.id}">${esc(tr('ui.close'))}</button></div>` : ''}
     ${dernier ? planVerifRunHtml(dernier, tr('git.verif.last-run', { date: fmtDateHour(dernier.created_at) })) : `<p class="muted pv-never">${esc(tr('git.verif.never-run'))}</p>`}
     ${hist.length ? `<details class="pv-hist"${ouverts.has(p.id) ? ' open' : ''}><summary>${esc(tr('git.verif.history', { n: hist.length, count: hist.length }))}</summary>
       ${hist.map((r) => planVerifRunHtml(r, fmtDateHour(r.created_at))).join('')}</details>` : ''}
@@ -90,11 +95,14 @@ function planVerifRendre() {
 const planVerifGenre = (row) => (row.dataset.genre === 'tag' ? 'tag' : 'branch');
 const planVerifCoches = () => $$('#planVerifRepos .pv-repo-row').filter((r) => $('.pv-pick', r).checked).map((r) => Number(r.dataset.repo));
 
-async function planVerifOuvrir(plan = null) {
+/* `prerempli` ({ name, targets, note }) : une préparation NOUVELLE qui arrive déjà composée — depuis
+   Tags par période, les dépôts et tags du tableau. Ces dépôts passent en tête de liste : cochés au
+   milieu de cinquante, on ne les verrait pas. */
+async function planVerifOuvrir(plan = null, prerempli = null) {
   planVerifEdite = plan ? plan.id : null;
   planVerifOrdre = plan ? plan.verifiers.map((v) => v.id) : [];
   $('#planVerifTitle').textContent = tr(plan ? 'git.verif.modal.edit-title' : 'git.verif.modal.title');
-  $('#planVerifName').value = plan ? plan.name || '' : '';
+  $('#planVerifName').value = plan ? plan.name || '' : ((prerempli && prerempli.name) || '');
   $('#planVerifSave span').textContent = tr(plan ? 'git.verif.modal.save' : 'git.verif.modal.create');
   $('#planVerifRepos').innerHTML = skeleton(3);
   $('#planVerifVerifiers').innerHTML = '';
@@ -108,8 +116,9 @@ async function planVerifOuvrir(plan = null) {
     setTimeout(() => toast(explainError(e.message), true), 0);
     return;
   }
-  const choisis = new Map(((plan && plan.targets) || []).map((c) => [c.repo_id, c]));
-  const lignes = repoOptions.map((r) => {
+  const choisis = new Map(((plan && plan.targets) || (prerempli && prerempli.targets) || []).map((c) => [c.repo_id, c]));
+  const ordre = prerempli ? [...repoOptions].sort((a, b) => Number(choisis.has(b.id)) - Number(choisis.has(a.id))) : repoOptions;
+  const lignes = ordre.map((r) => {
     const c = choisis.get(r.id);
     const genre = c && c.tag ? 'tag' : 'branch';
     const ref = c ? (c.tag || c.branch || '') : '';
@@ -124,7 +133,7 @@ async function planVerifOuvrir(plan = null) {
   }).join('');
   const el = $('#planVerifRepos');
   // Recherche obligatoire là où l'on choisit des dépôts : elle MASQUE, elle ne décoche rien.
-  el.innerHTML = `<input class="repo-multi-search pv-search" type="search" aria-label="${esc(tr('git.verif.modal.search'))}" placeholder="${esc(tr('git.verif.modal.search'))}" />
+  el.innerHTML = `${prerempli && prerempli.note ? `<p class="muted pv-note">${prerempli.note}</p>` : ''}<input class="repo-multi-search pv-search" type="search" aria-label="${esc(tr('git.verif.modal.search'))}" placeholder="${esc(tr('git.verif.modal.search'))}" />
     <div class="repo-multi-list pv-repo-list">${lignes}</div>`;
   wireCombo(el, 'pv-branch', async (row) => {
     const repoId = Number(row && row.dataset.repo);
@@ -237,9 +246,20 @@ $('#planVerifSave') && $('#planVerifSave').addEventListener('click', async (e) =
 
 $('#planVerifNew') && $('#planVerifNew').addEventListener('click', () => planVerifOuvrir());
 $('#planVerifList') && $('#planVerifList').addEventListener('click', async (e) => {
-  const b = e.target.closest && e.target.closest('[data-pvrun],[data-pvone],[data-pvstep],[data-pvedit],[data-pvdel]');
+  const b = e.target.closest && e.target.closest('[data-pvrun],[data-pvone],[data-pvstep],[data-pvedit],[data-pvdel],[data-pvpos],[data-pvposclose]');
   if (!b) return;
+  if (b.dataset.pvposclose) { planVerifBilans.delete(Number(b.dataset.pvposclose)); planVerifRendre(); return; }
   try {
+    if (b.dataset.pvpos) {
+      const d = await busy(b, () => api(`/verif-plans/${b.dataset.pvpos}/position`, { method: 'POST' }));
+      planVerifBilans.set(Number(b.dataset.pvpos), d);
+      toast(tr('toast.navigate-done', { done: d.counts.done, failed: d.counts.failed }), d.counts.failed > 0);
+      // Les branches courantes des répertoires locaux viennent de changer : Navigation les relira.
+      localProjectsCache.clear();
+      navBranchCache.clear();
+      planVerifRendre();
+      return;
+    }
     if (b.dataset.pvedit) { planVerifOuvrir(planVerifPlans.find((p) => p.id === Number(b.dataset.pvedit))); return; }
     if (b.dataset.pvdel) {
       if (!await confirmDialog({ text: tr('git.verif.delete-confirm'), confirmLabel: tr('ui.delete') })) return;

@@ -224,9 +224,9 @@ demandent de traverser des dossiers.
   écran** met les versions côte à côte et saute de conflit en conflit ; puis commit et push, chacun derrière
   sa confirmation),
   explorateur de branches avec une **chronologie** des branches et des tags sur 1, 3, 6 ou 12 mois (un clic sur une branche y récupère `main` s'il n'y a pas de conflit, ou la supprime), recherche de refs, **tags par période** (tous les tags posés entre deux dates,
-  tous dépôts confondus, copiés en tableau prêt pour Teams), **préparations de vérification** (des dépôts sur
+  tous dépôts confondus, copiés en tableau prêt pour Teams, ou transformés en préparation de vérification), **préparations de vérification** (des dépôts sur
   une branche ou un tag, des vérificateurs lancés l'un après l'autre en arrière-plan, arrêt au premier rouge,
-  chaque verdict sur la carte) et **comparaison de deux dépôts** (sans histoire
+  chaque verdict sur la carte, et « Se positionner » qui met tes clones locaux sur ces refs) et **comparaison de deux dépôts** (sans histoire
   commune nécessaire), suppressions **restaurables**, tout **avec aperçu** ; et un **client git sur un projet
   local** (*Dépôt local*) : changer de branche, fichiers en cours et leur diff, annuler un ou plusieurs
   fichiers, indexer, commiter, pousser, stash, **chronologie** des branches et des tags (créer, supprimer et pousser un tag, actualiser depuis origin avec prune), historique — se placer sur un commit, y brancher, revert,

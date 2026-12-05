@@ -2580,7 +2580,11 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
   “does what we shipped still pass?” — it opens *Verify a branch* with the table's repositories ticked, each in
   *Tag* mode on its tag, hidden rows staying out; the proposed verifier is the one covering most of those
   repositories, the ones it does not cover are named under the selector, and a repository with several visible
-  tags gets the most recent (changeable on its row). A tag's date is its **creation** date when the forge gives it (GitLab, annotated tags),
+  tags gets the most recent (changeable on its row). **`Prepare a verification`** makes the same selection
+  to **keep** it: you land in *Verifier* with the preparation modal open, a name taken from the period
+  (“Tags from 07/01/2026 to 08/31/2026”), the table's repositories ticked **at the top of the list**, each in
+  *Tag* mode on its tag — hidden rows out, the most recent for a repository with several tags, which the modal
+  says; what is left is picking the verifiers. A tag's date is its **creation** date when the forge gives it (GitLab, annotated tags),
   otherwise the date of the commit it points to; GitHub tags, which the API does not date, are read from
   the local clone. A tag the tool cannot date is **counted separately**, never placed at random; an
   unreachable repository is named.
@@ -2589,7 +2593,12 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
   proposed), then one or more **verifiers** — the order you tick them in is the order they run in; a
   verifier that covers no ticked repository is greyed out, and the row says how many it covers.
   **`Create`**: the preparation joins the list. On the card, each verifier has its own **`Run`** button to
-  run it **alone**, outside the sequence (a new run where the others stay *not run*). **`Run all`** runs the verifiers **one after the other, in the
+  run it **alone**, outside the sequence (a new run where the others stay *not run*). **`Check out`** does what
+  *Navigation* does, on the preparation's refs: each repository is put on its branch or tag **in your local clone**
+  (found by its `origin` remote in the declared local directories) and **stays there** — a tag as a detached HEAD, a
+  branch fast-forwarded. Your changes are kept and listed; a repository with no local clone, or whose ref cannot be
+  found, is a failed row of the summary without blocking the others; the summary stays on the card until
+  **`Close`**. Greyed out during a run, which uses those same clones. **`Run all`** runs the verifiers **one after the other, in the
   background** — each one is an ordinary verification, visible in the log, with its report — and the card
   shows each verdict as it lands. **A red or an error stops the rest**: the remaining verifiers are marked
   *not run*, each with its own **`Run`** button to run it alone; the one that failed carries **`Run again`** (once the

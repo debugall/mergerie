@@ -410,6 +410,39 @@ describe('Menu Git : Explorateur de branches et Trouver une ref', { skip: dispo 
       assert.equal(erreurs.length, 0, `aucune erreur JS : ${erreurs.join(' | ')}`);
     });
 
+    /* « PRÉPARER UNE VÉRIFICATION » : la même sélection, mais GARDÉE — on passe dans Git → Vérificateur,
+       la modale de préparation ouverte sur un nom tiré de la période, les dépôts du tableau cochés en
+       tête, chacun en TAG sur son tag ; une ligne masquée reste dehors, deux tags sur un dépôt le disent. */
+    test('« Préparer une vérification » ouvre une préparation composée des dépôts et tags du tableau', async () => {
+      await chercher('2026-07-01', '2026-08-31');
+      const v1 = page.locator('#tagsPeriodBox tbody tr', { hasText: 'Première livraison' });
+      await v1.locator('[data-tags-hide]').click();
+      await v1.waitFor({ state: 'hidden' });
+      await page.locator('#tagsPeriodPrepare').click();
+      await page.waitForSelector('#planVerifModal:not([hidden]) .pv-repo-row');
+      assert.equal(await page.locator('#gsub-verif.active').count(), 1, 'on est passé sur Vérificateur');
+      assert.equal(await page.locator('#planVerifName').inputValue(), 'Tags du 01/07/2026 au 31/08/2026');
+      const rangees = page.locator('#planVerifRepos .pv-repo-row');
+      const premieres = await rangees.evaluateAll((rs) => rs.slice(0, 2).map((r) => [Number(r.dataset.repo), r.querySelector('.pv-pick').checked, r.dataset.genre, r.querySelector('.cb-search').value]));
+      assert.deepEqual(premieres.sort(), [[idAlpha, true, 'tag', 'v1.0.0-rc1'], [idBeta, true, 'tag', 'v2.0.0']].sort(), 'les dépôts du tableau en tête, cochés, sur leur tag — la ligne masquée dehors');
+      assert.equal(await page.locator('#planVerifRepos .pv-note').count(), 0, 'un seul tag visible par dépôt : rien à dire');
+      await page.locator('#planVerifCancel').click();
+      await page.waitForSelector('#planVerifModal', { state: 'hidden' });
+
+      // Tout réaffiché : deux tags sur alpha, le plus récent est posé et la note le dit.
+      await allerGit('tags');
+      await page.locator('#tagsPeriodShowAll').click();
+      await v1.waitFor({ state: 'visible' });
+      await page.locator('#tagsPeriodPrepare').click();
+      await page.waitForSelector('#planVerifModal:not([hidden]) .pv-repo-row');
+      await page.waitForFunction((id) => (document.querySelector(`#planVerifRepos .pv-repo-row[data-repo="${id}"] .cb-search`) || {}).value === 'v1.0.0', idAlpha);
+      assert.match(await page.locator('#planVerifRepos .pv-note').innerText(), /grp\/alpha : 2 tags dans le tableau, le plus récent est proposé \(v1\.0\.0\)/);
+      await page.locator('#planVerifCancel').click();
+      await page.waitForSelector('#planVerifModal', { state: 'hidden' });
+      await allerGit('tags');
+      assert.equal(erreurs.length, 0, `aucune erreur JS : ${erreurs.join(' | ')}`);
+    });
+
     test('une période sans tag : un vide qui le dit, sans bouton copier', async () => {
       await chercher('2026-09-01', '2026-09-30');
       assert.match(await page.locator('#tagsPeriodBox').innerText(), /Aucun tag du 01\/09\/2026 au 30\/09\/2026/);
