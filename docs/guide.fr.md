@@ -753,7 +753,8 @@ retours remplace « Préparer un suivi » : on relit un plan pour le corriger ou
 **même session**, qui réécrit le plan complet en les intégrant, toujours sans coder : la ligne reste
 *plan à approuver*, avec une nouvelle itération *plan* — autant de tours qu'il faut. **Approuver et
 coder** : la même session reprend et réalise le plan, remarque comprise, puis commite comme
-d'habitude. Hors dépôt, un dossier approuvé, codé et poussé ouvre sa merge request (et converge) **sans
+d'habitude. Le plan approuvé reste : **Plan approuvé**, sur la ligne du projet ou du dossier, le rouvre à tout
+moment — même après dix suivis —, et la liste des itérations le marque *approuvé*. Hors dépôt, un dossier approuvé, codé et poussé ouvre sa merge request (et converge) **sans
 attendre les autres** dossiers encore *plan à approuver*. Relancer une session planifiée replanifie de zéro — sauf un dépôt ou dossier dont le plan approuvé a
 échoué au codage (la frise le montre *Plan ✓*, *Code* en échec) : **Lancer** ou **Continuer** le recode avec ce plan,
 sans le faire réapprouver. Avec

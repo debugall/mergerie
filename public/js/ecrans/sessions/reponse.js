@@ -146,6 +146,8 @@ function targetLine(t, tg, frise = '') {
     <span class="spacer"></span>
     ${boutonReprise(t, tg)}
     ${resumeCmdBtn(tg.resume_cmd)}
+    ${/* LE PLAN APPROUVÉ se relit à tout moment, sans chercher son itération parmi les suivis. */''}
+    ${tg.plan_n && tg.status !== 'planned' ? `<button class="btn btn-sm" data-tgplan="${tg.id}" data-task="${t.id}" data-n="${tg.plan_n}" title="${esc(tr('task.title.approved-plan'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.approved-plan')}</button>` : ''}
     ${tg.has_output ? `<button class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : ''}
     ${showDiff ? `<button class="btn btn-sm" data-tgdiff="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}
     ${runTarget ? `<button class="btn btn-sm" data-tgrun="${tg.id}" data-task="${t.id}" title="${esc(tg.status === 'new' ? tr('task.title.run-target') : tr('task.title.rerun-target'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${tr('task.btn.run-target')}</button>` : ''}
@@ -442,6 +444,7 @@ function wireTaskActions() {
   // --- actions PAR PROJET (codage) ---
   on('[data-tgdiff]', (b) => openTargetDiff(b.dataset.task, b.dataset.tgdiff));
   on('[data-tgout]', (b) => openTargetOutput(b.dataset.task, b.dataset.tgout));
+  on('[data-tgplan]', (b) => openPasses(`/tasks/${b.dataset.task}/targets/${b.dataset.tgplan}`, b.dataset.n));
   // « Approuver et coder » : la remarque part avec l'approbation, dans la même session d'agent.
   on('[data-tgplanok]', (b) => {
     const form = b.closest('[data-planform]');

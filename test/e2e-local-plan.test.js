@@ -122,6 +122,13 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.equal(ecrit(), true, 'approuvé, l’agent a écrit dans le dossier');
     assert.deepEqual(etapes(lt), ['plan:fait', 'code:fait']);
     await page.waitForFunction((sel) => !document.querySelector(`${sel} [data-lplanform]`), carte);
+    // Le plan approuvé (le révisé) reste relisible depuis la ligne du dossier.
+    assert.equal(lt.dirs[0].plan_n, 2);
+    await page.locator(`${carte} [data-ldplan="${dirId}"]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden])');
+    await page.waitForSelector('#taskPassList .pass-item.active[data-pass="2"] .tag.done');
+    assert.match(await page.locator('#taskMdBody').textContent(), /Plan approuvé le[\s\S]*garde le cache en mémoire/);
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
   });
 
   test('approuver ou réviser un dossier qui n’a pas de plan est refusé', async () => {

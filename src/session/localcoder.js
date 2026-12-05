@@ -249,6 +249,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
     if (apresPlan) onLog(t('log.local.recode-approved'));
     const promptText = promptDe(perimetreDossier(tous, d), m);
     setDir(d.id, { status: 'running', last_error: null, followup_failed: null });
+    if (m.approuver) agentpass.approuverPlan('local', taskId, d.id);
     try {
       /* LE DOSSIER D'UN AUTRE POSTE. Une session hors dépôt peut venir d'un collègue : sa ligne
          dit quel dossier, pas où il est. On le dit franchement plutôt que de laisser tomber

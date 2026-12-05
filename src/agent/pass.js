@@ -70,8 +70,24 @@ function record(scope, taskId, unitId, { kind, prompt, text, costUsd, compromise
 // Les passes d'une unité, de la plus ancienne à la plus récente (contenu lu à la demande).
 function list(scope, taskId, unitId) {
   return db.prepare(`SELECT id, uid, n, kind, prompt, output_path, created_at, favori, titre, cost_usd, tokens_est,
-      base_sha, head_sha, diff_path FROM agent_pass
+      base_sha, head_sha, diff_path, approved_at FROM agent_pass
     WHERE scope = ? AND task_id = ? AND unit_id = ? ORDER BY n`).all(scope, taskId, unitId);
+}
+
+/* « APPROUVER ET CODER » marque le DERNIER plan rendu de l'unité : c'est lui que l'agent réalise. La première date
+   reste — recoder un plan approuvé après un échec ne le réapprouve pas. */
+function approuverPlan(scope, taskId, unitId) {
+  db.prepare(`UPDATE agent_pass SET approved_at = COALESCE(approved_at, ?) WHERE id = (SELECT id FROM agent_pass
+    WHERE scope = ? AND task_id = ? AND unit_id = ? AND kind = 'plan' ORDER BY n DESC LIMIT 1)`)
+    .run(new Date().toISOString(), scope, Number(taskId), Number(unitId));
+}
+
+// Le dernier plan approuvé de chaque unité d'une session : unité → numéro de passe. Une requête pour toute la liste.
+function plansApprouves(scope, taskId) {
+  const m = new Map();
+  for (const r of db.prepare(`SELECT unit_id, MAX(n) n FROM agent_pass
+    WHERE scope = ? AND task_id = ? AND kind = 'plan' AND approved_at IS NOT NULL GROUP BY unit_id`).all(scope, Number(taskId))) m.set(r.unit_id, r.n);
+  return m;
 }
 
 /* Nombre d'itérations déjà faites, par session — TOUTES unités confondues (chaque projet d'une
@@ -173,7 +189,7 @@ function marquer(id, { favori, titre } = {}) {
 // Une passe précise, avec le retour de l'agent lu sur disque.
 function get(scope, taskId, unitId, n) {
   const p = db.prepare(`SELECT id, n, kind, prompt, output_path, created_at, favori, titre, cost_usd, tokens_est,
-      base_sha, head_sha, diff_path FROM agent_pass
+      base_sha, head_sha, diff_path, approved_at FROM agent_pass
     WHERE scope = ? AND task_id = ? AND unit_id = ? AND n = ?`).get(scope, taskId, unitId, Number(n));
   if (!p) return null;
   let output = '';
@@ -188,4 +204,4 @@ function removeTask(scope, taskId) {
   db.prepare('DELETE FROM agent_pass WHERE scope = ? AND task_id = ?').run(scope, taskId);
 }
 
-module.exports = { record, list, get, marquer, removeTask, attacherDiff, diffDe, purgerDiffsAnciens, countsFor };
+module.exports = { record, list, get, marquer, approuverPlan, plansApprouves, removeTask, attacherDiff, diffDe, purgerDiffsAnciens, countsFor };

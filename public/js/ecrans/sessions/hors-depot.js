@@ -86,6 +86,7 @@ function localDirLine(d, t, frise = '') {
     + `${['new', 'done', 'error'].includes(d.status) && t
       ? `<button class="btn btn-sm" data-ldrun="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.run-dir'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${tr('task.btn.run-target')}</button>` : ''}`
     // Retour de l'agent : la seule fenêtre sur son travail quand le dossier n'a pas bougé.
+    + `${d.plan_n && d.status !== 'planned' ? `<button class="btn btn-sm" data-ldplan="${d.id}" data-ltask="${d.task_id}" data-n="${d.plan_n}" title="${esc(tr('task.title.approved-plan'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.approved-plan')}</button>` : ''}`
     + `${d.has_output ? `<button class="btn btn-sm" data-ldout="${d.id}" data-ltask="${d.task_id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : ''}`
     // Tout ce que la session a changé dans ce dossier, comme « Voir le diff » d'un projet de codage.
     + `${d.has_diff && t && d.status !== 'running' ? `<button class="btn btn-sm" data-lddiff="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}`
@@ -290,6 +291,8 @@ function renderLocalTasks() {
     () => openLocalDirDiff(b.dataset.ltask, b.dataset.lddiff)));
   $$('#localList [data-ldout]').forEach((b) => b.addEventListener('click',
     () => openLocalDirOutput(b.dataset.ltask, b.dataset.ldout)));
+  $$('#localList [data-ldplan]').forEach((b) => b.addEventListener('click',
+    () => openPasses(`/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldplan}`, b.dataset.n)));
   // Depuis la carte : on ouvre le premier dossier ayant un retour, les autres sont au sélecteur.
   $$('#localList [data-lout]').forEach((b) => b.addEventListener('click', () => {
     const t = localTasks.find((x) => String(x.id) === b.dataset.lout);

@@ -1303,6 +1303,7 @@ async function runTaskApprovePlan(task, targetIds, remarque, onLog = () => {}) {
   let ok = 0; const fails = [];
   for (const tg of cibles) {
     onLog(`──────── ${tg.project} · ${tg.branch} (${t('log.task.plan-approved')}) ────────`);
+    agentpass.approuverPlan('task', task.id, tg.id);
     setTarget(tg.id, { status: 'running', last_error: null });
     try {
       const r = await execOnTarget(task, tg, {

@@ -83,6 +83,7 @@ function taskTargets(taskId) {
      commentaires en attente d'envoi. Tout est déjà en base — une requête pour toute la liste,
      pas une par ligne, sur un écran qui se redessine toutes les secondes et demie. */
   const avecRetour = unitesAvecRetour('task', taskId);
+  const plans = agentpass.plansApprouves('task', taskId);
   const notesParMr = {};
   const cmtParMr = {};
   if (rows.some((r) => r.mr_row_id)) {
@@ -115,6 +116,8 @@ function taskTargets(taskId) {
       ...ligne, questions, has_verify_fail: echec ? 1 : 0,
       // Le bouton « Retour de l'IA » se décide sur les PASSES, qui voyagent — pas sur un chemin local.
       has_output: (avecRetour.has(r.id) || !!r.output_path) ? 1 : 0,
+      // Le plan approuvé, relisible après le codage (« Plan approuvé » sur la ligne).
+      plan_n: plans.get(r.id) || null,
       /* MÊME HISTOIRE POUR LE DIFF DE LA BRANCHE. Le patch est rangé dans un fichier de CE
          poste ; la route, elle, sait déjà le refaire depuis le clone quand il manque. Ce qui
          dit qu'il y a quelque chose à montrer, c'est le COMMIT — et lui voyage. */
@@ -334,12 +337,14 @@ function localDirsFor(taskId) {
   const carteDirs = localdirs.carte();
   const poignees = localsession.carte('local_task_dir');
   const avecRetour = unitesAvecRetour('local', taskId);
+  const plans = agentpass.plansApprouves('local', taskId);
   const profilCli = cli.deSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId));
   return db.prepare('SELECT * FROM local_task_dir WHERE task_id = ? ORDER BY id').all(taskId)
     .map((brute) => localsession.resoudre('local_task_dir', brute, poignees))
     .map((d) => ({
       ...d,
       has_output: (avecRetour.has(d.id) || !!d.output_path) ? 1 : 0,
+      plan_n: plans.get(d.id) || null,
       has_diff: localsnapshot.aUnSuivi(taskId, d.id) ? 1 : 0,
       path: carteDirs.get(d.dir_hash) || null,
       // Sur la ligne RECOLLÉE à `local_session` : la ligne brute n'a plus la poignée.

@@ -721,7 +721,8 @@ re-read a plan to correct it or approve it. **Regenerate
 the plan with my feedback** sends your feedback to the **same session**, which rewrites the whole
 plan with it, still without coding: the line stays *plan to approve*, with a new *plan* iteration —
 as many rounds as needed. **Approve and code**: the same session resumes and carries the plan out,
-remark included, then commits as usual. Out of repo, a folder approved, coded and pushed opens its merge
+remark included, then commits as usual. The approved plan stays: **Approved plan**, on the project or folder line,
+opens it again at any time — even ten follow-ups later —, and the iteration list marks it *approved*. Out of repo, a folder approved, coded and pushed opens its merge
 request (and converges) **without waiting for** the other folders still *plan to approve*. Relaunching a planned session plans again from scratch — except a repository or folder whose approved plan
 failed while coding (its strip shows *Plan ✓*, *Code* failed): **Run** or **Continue** codes it again with that plan,
 without approving it again. With Claude the pass runs in its *plan* mode whatever the

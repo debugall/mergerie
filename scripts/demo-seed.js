@@ -905,6 +905,29 @@ const t6 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, s
   db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?').run(f2, tg.lastInsertRowid);
 }
 
+/* Session « PLANIFIER D'ABORD » dont le plan a été APPROUVÉ puis codé : la ligne du projet garde « Plan approuvé »,
+   qui rouvre le plan réalisé, marqué dans la liste des itérations. */
+const t6b = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, plan_first, label, created_at, updated_at) VALUES (?,?,?,?,?,?,1,?,?,?)')
+  .run(repoIds['groupe/api-core'], 'Ajoute une limite de débit de 100 requêtes par minute et par clé d’API sur /search.',
+    'ai/search-rate-limit', 'main', 'committed', 'code', 'Limite de débit /search', at(1.2), at(1));
+{
+  const tg = db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at) VALUES (?,?,?,?,?,?,?)')
+    .run(t6b.lastInsertRowid, repoIds['groupe/api-core'], 'ai/search-rate-limit', 'main', 'committed', 'a11ce5e', at(1));
+  const dir = ensureDir(path.join(TASKS_DIR, String(t6b.lastInsertRowid), String(tg.lastInsertRowid)));
+  const f1 = path.join(dir, 'output-v1.md');
+  fs.writeFileSync(f1, ['# Plan — limite de débit sur /search', '',
+    '1. `src/http/ratelimit.js` : un compteur à fenêtre glissante par clé d’API, en mémoire (pas de Redis : une seule instance).',
+    '2. `src/routes/search.js` : le middleware devant la route ; au-delà de 100/min, une 429 avec `Retry-After`.',
+    '3. `test/search.test.js` : la 101e requête de la minute est refusée, la première de la minute suivante passe.'].join('\n'), 'utf8');
+  db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at, approved_at) VALUES ('task',?,?,1,'plan',?,?,?,?)`)
+    .run(t6b.lastInsertRowid, tg.lastInsertRowid, 'Rédige un plan d’implémentation pour : limite de débit sur /search.', f1, at(1.2), at(1.1));
+  const f2 = path.join(dir, 'output-v2.md');
+  fs.writeFileSync(f2, 'Plan réalisé : middleware `ratelimit` devant /search (429 + Retry-After), trois tests ajoutés.', 'utf8');
+  db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('task',?,?,2,'run',?,?,?)`)
+    .run(t6b.lastInsertRowid, tg.lastInsertRowid, 'Le plan que tu as proposé est approuvé. Réalise-le maintenant.', f2, at(1));
+  db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?').run(f2, tg.lastInsertRowid);
+}
+
 /* Session RANGÉE + prompt LONG : les deux nouveautés de la liste réunies sur une seule fiche.
    Elle n'apparaît qu'en cochant « afficher les sessions masquées », et son prompt dépasse
    trois lignes, donc « Voir plus » s'y affiche. */

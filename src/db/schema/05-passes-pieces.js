@@ -63,6 +63,9 @@ try { db.exec('ALTER TABLE agent_pass ADD COLUMN compromised_detail TEXT'); } ca
 try { db.exec('ALTER TABLE agent_pass ADD COLUMN base_sha TEXT'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE agent_pass ADD COLUMN head_sha TEXT'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE agent_pass ADD COLUMN diff_path TEXT'); } catch { /* déjà présente */ }
+/* LE PLAN APPROUVÉ : la passe de plan que « Approuver et coder » a fait réaliser (`agentpass.approuverPlan`). Elle
+   reste relisible depuis la ligne du projet ou du dossier, longtemps après le codage. */
+try { db.exec('ALTER TABLE agent_pass ADD COLUMN approved_at TEXT'); } catch { /* déjà présente */ }
 /* APRÈS la création de la table, et pas avant : un `ALTER` posé plus haut dans ce fichier
    échoue sur une table qui n'existe pas encore, et le `catch` l'avale sans un mot. La colonne
    n'apparaît alors que sur les bases où la table préexistait — le genre de différence qui ne

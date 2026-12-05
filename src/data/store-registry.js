@@ -1448,7 +1448,7 @@ const REGISTRE = [
        réponse — voir `sessionPartagee`. */
     partageable: (r, ctx) => ctx.sessionPartagee(r.scope, r.task_id),
     fichiers: ['pass-{uid}.json (demande, genre, coût)'],
-    note: '`favori` et `titre` sont PARTAGÉS — ranger une passe utile sert à toute l’équipe ; `n` est dérivé. '
+    note: '`favori`, `titre` et `approved_at` (le plan approuvé) sont PARTAGÉS — ranger une passe utile sert à toute l’équipe ; `n` est dérivé. '
       + 'AJOUT SEUL : le fichier est nommé par un ULID, deux postes ne touchent jamais le même.',
     commitMessage: (r) => `pass ${r.kind} #${r.n}`,
     corps: 'content',
@@ -1468,6 +1468,7 @@ const REGISTRE = [
       content: r.output_path ? ctx.lireDisque(r.output_path) : '',
       favori: r.favori ? 1 : 0,
       titre: r.titre || null,
+      approved_at: r.approved_at || null,
 
       base_sha: r.base_sha || null,
       head_sha: r.head_sha || null,
@@ -1486,6 +1487,7 @@ const REGISTRE = [
       output_path: ctx.ecrireDisque(`tasks/passes/${doc.session || 'orphelines'}`, `pass-${doc.uid}.md`, doc.content || ''),
       favori: doc.favori ? 1 : 0,
       titre: doc.titre || null,
+      approved_at: doc.approved_at || null,
 
       base_sha: doc.base_sha || null,
       head_sha: doc.head_sha || null,

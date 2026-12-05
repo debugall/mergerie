@@ -92,6 +92,17 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     assert.equal(await page.locator('#taskMdFollowToggle').isVisible(), true);
     assert.equal(await page.locator('#taskMdPlan').isVisible(), false);
     await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
+    /* LE PLAN APPROUVÉ RESTE RELISIBLE : marqué sur sa passe (le plan révisé, pas le premier), et « Plan approuvé »
+       sur la ligne l'ouvre directement, quel que soit le nombre de suivis qui ont suivi. */
+    assert.deepEqual(passes.map((p) => `${p.kind}:${p.approved}`), ['plan:0', 'plan:1', 'run:0']);
+    assert.equal((await app.api('GET', `/api/tasks/${taskId}`)).body.task.targets[0].plan_n, 2);
+    await page.locator(`${carte} .target-line [data-tgplan]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden])');
+    await page.waitForSelector('#taskPassList .pass-item.active[data-pass="2"] .tag.done');
+    assert.match(await page.locator('#taskMdBody').textContent(), /Plan approuvé le/);
+    assert.match(await page.locator('#taskMdBody').textContent(), /pas de Redis/, 'la passe ouverte est le plan révisé');
+    assert.equal(await page.locator('#taskPassList .tag.done').count(), 1, 'seul le plan approuvé porte la marque');
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
   });
 
   test('pendant qu’une session tourne, le suivi propose « Stopper et reprendre » — sinon « Lancer l’itération »', async () => {
