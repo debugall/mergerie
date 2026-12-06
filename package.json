@@ -1,6 +1,6 @@
 {
   "name": "mergerie",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "A personal AI software factory — from ticket to ready merge request, on your own machine, for GitLab and GitHub: planned and coded sessions across many repositories, review and convergence, objective verification, tests written, shared by a team through git.",
   "license": "AGPL-3.0-only",
   "author": "Amady (https://github.com/debugall)",

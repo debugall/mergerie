@@ -11,6 +11,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-06
+
 ### Added
 
 - **Git → Local repository → Files: find a file like in IntelliJ.** The field above the tree now matches the typed letters in order, not necessarily side by side — `packj` finds `package.json` — and lists the most relevant files first: consecutive letters, word starts and the file name count more than a match spread across folders; with a `/`, the whole path is searched. The found letters are marked.
@@ -4346,7 +4348,8 @@ well; a few things now ask for a click or a setting, and those are listed first.
 
 First public release — see the [README](./README.md) for what the tool does.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/debugall/mergerie/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/debugall/mergerie/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/debugall/mergerie/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/debugall/mergerie/compare/v3.0.0...v3.1.0
