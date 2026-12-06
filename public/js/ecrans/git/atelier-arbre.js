@@ -64,10 +64,10 @@ function atlArbNatureDossier(noeud) {
   return ATL_NATURES[rang] || null;
 }
 
-function atlArbFichierHtml(f, libelle) {
+function atlArbFichierHtml(f, libelle, html = null) {
   const n = f.nature;
   return `<button type="button" role="treeitem" class="tree-file atl-arb-fichier${ATL_ARB.choisi === f.path ? ' active' : ''}" data-arb-path="${esc(f.path)}" title="${esc(f.path)}">
-    <span class="tf-name${n ? ` atl-arb-${n}` : ''}">${esc(libelle)}</span>${n ? `<span class="atl-nat atl-nat-${n}" title="${esc(tr(`git.atelier.nature.${n}`))}">${ATL_LETTRE[n]}</span>` : ''}</button>`;
+    <span class="tf-name${n ? ` atl-arb-${n}` : ''}">${html == null ? esc(libelle) : html}</span>${n ? `<span class="atl-nat atl-nat-${n}" title="${esc(tr(`git.atelier.nature.${n}`))}">${ATL_LETTRE[n]}</span>` : ''}</button>`;
 }
 
 function atlArbEnfantsHtml(noeud, chemin) {
@@ -95,16 +95,93 @@ function atlArbListeRendre() {
   const note = ATL_ARB.tronque ? `<p class="muted atl-arb-note">${esc(tr('git.atelier.tree-truncated', { n: ATL_ARB.fichiers.length }))}</p>` : '';
   if (!tous.length) { box.innerHTML = `<p class="muted atl-vide">${esc(tr('git.atelier.tree-empty'))}</p>`; return; }
   if (q) {
-    // Une recherche aplatit l'arbre : les chemins entiers qui contiennent le texte.
-    const trouves = tous.filter((f) => f.path.toLowerCase().includes(q));
+    // Une recherche aplatit l'arbre : les fichiers qui correspondent, les plus pertinents d'abord (atlFlou).
+    const trouves = atlFlouTrier(tous, q);
     box.innerHTML = trouves.length
-      ? trouves.slice(0, ATL_ARB_MAX_TROUVES).map((f) => atlArbFichierHtml(f, f.path)).join('')
+      ? trouves.slice(0, ATL_ARB_MAX_TROUVES).map((t) => atlArbFichierHtml(t.f, t.f.path, atlFlouHtml(t))).join('')
         + (trouves.length > ATL_ARB_MAX_TROUVES ? `<p class="muted atl-arb-note">${esc(tr('git.atelier.tree-more', { n: trouves.length - ATL_ARB_MAX_TROUVES }))}</p>` : '')
       : `<p class="muted atl-vide">${esc(tr('git.atelier.tree-no-match'))}</p>`;
     return;
   }
   ATL_ARB.noeuds = new Map();
   box.innerHTML = note + atlArbEnfantsHtml(buildTree(tous), '');
+}
+
+/* RECHERCHE DE FICHIER À LA INTELLIJ : les lettres tapées, dans l'ordre, pas forcément côte à côte (« packj » trouve
+   package.json). Une correspondance vaut plus quand ses lettres se suivent, tombent en début de mot (après / . - _
+   ou sur une majuscule de camelCase) ou en tête du nom ; un écart coûte un peu. Sans « / » dans la saisie, le NOM du
+   fichier est essayé d'abord et prime sur un chemin qui n'y correspond qu'en passant par ses dossiers ; avec « / »,
+   c'est le chemin entier (« src/app » trouve src/app/server.js). Les espaces sont ignorés. */
+function atlFlou(q, texte) {
+  const n = texte.length; const m = q.length;
+  if (!m || m > n) return null;
+  const bas = texte.toLowerCase();
+  let k = 0;
+  for (let i = 0; i < n && k < m; i += 1) if (bas[i] === q[k]) k += 1;
+  if (k < m) return null;
+  const bonus = (i) => {
+    if (i === 0) return 10;
+    const avant = texte[i - 1];
+    if ('/._- '.includes(avant)) return 8;
+    if (texte[i] !== bas[i] && avant === bas[i - 1] && /[a-z]/.test(avant)) return 7;   // bosse camelCase
+    return 0;
+  };
+  // meil[j][i] : meilleur score avec q[j] posé sur texte[i] ; prec : où était q[j-1].
+  const meil = Array.from({ length: m }, () => new Float64Array(n).fill(-Infinity));
+  const prec = Array.from({ length: m }, () => new Int32Array(n).fill(-1));
+  for (let j = 0; j < m; j += 1) {
+    let mieuxAvant = -Infinity; let ouAvant = -1;   // le meilleur meil[j-1][p] pour p < i - 1, écart compté
+    for (let i = j; i < n; i += 1) {
+      if (j > 0 && i - 2 >= 0 && meil[j - 1][i - 2] > -Infinity) {
+        const v = meil[j - 1][i - 2];
+        if (v > mieuxAvant + 0) { mieuxAvant = v; ouAvant = i - 2; }
+      }
+      if (bas[i] !== q[j]) continue;
+      const b = 1 + bonus(i);
+      if (j === 0) { meil[j][i] = b - Math.min(i, 20) * 0.05; continue; }
+      const suite = meil[j - 1][i - 1] > -Infinity ? meil[j - 1][i - 1] + b + 6 : -Infinity;
+      const saut = mieuxAvant > -Infinity ? mieuxAvant + b - Math.min(i - ouAvant - 1, 15) * 0.2 : -Infinity;
+      if (suite >= saut && suite > -Infinity) { meil[j][i] = suite; prec[j][i] = i - 1; }
+      else if (saut > -Infinity) { meil[j][i] = saut; prec[j][i] = ouAvant; }
+    }
+  }
+  let fin = -1; let score = -Infinity;
+  for (let i = 0; i < n; i += 1) if (meil[m - 1][i] > score) { score = meil[m - 1][i]; fin = i; }
+  if (fin < 0) return null;
+  const pos = [];
+  for (let j = m - 1, i = fin; j >= 0; j -= 1) { pos.unshift(i); i = prec[j][i]; }
+  return { score, pos };
+}
+
+function atlFlouTrier(fichiers, saisie) {
+  const q = saisie.replace(/\s+/g, '').toLowerCase();
+  if (!q) return [];
+  const parChemin = q.includes('/');
+  const out = [];
+  for (const f of fichiers) {
+    const coupe = f.path.lastIndexOf('/') + 1;
+    const nom = f.path.slice(coupe);
+    let r = parChemin ? null : atlFlou(q, nom);
+    if (r) {
+      out.push({ f, score: r.score + 30 + (nom.toLowerCase().startsWith(q) ? 20 : 0), pos: r.pos.map((p) => p + coupe) });
+      continue;
+    }
+    r = atlFlou(q, f.path);
+    if (r) out.push({ f, score: r.score, pos: r.pos });
+  }
+  return out.sort((a, b) => b.score - a.score || a.f.path.length - b.f.path.length || a.f.path.localeCompare(b.f.path));
+}
+
+// Le nom en clair, son dossier en retrait, les lettres trouvées marquées.
+function atlFlouHtml(t) {
+  const p = t.f.path; const coupe = p.lastIndexOf('/') + 1;
+  const marques = new Set(t.pos);
+  const morceau = (de, a) => {
+    let h = '';
+    for (let i = de; i < a; i += 1) h += marques.has(i) ? `<mark class="atl-flou-mark">${esc(p[i])}</mark>` : esc(p[i]);
+    return h;
+  };
+  return `<span class="atl-flou-nom">${morceau(coupe, p.length)}</span>${coupe ? ` <span class="atl-flou-dossier">${morceau(0, coupe - 1)}</span>` : ''}`;
 }
 
 function atlArbChoisir(chemin) {

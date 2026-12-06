@@ -17,6 +17,7 @@
 const A = require('./atelier');
 const git = require('./git');
 const gitgraph = require('./gitgraph');
+const { t } = require('../core/i18n');
 
 const PERIODE_J = 400;   // la plus longue période de la frise (12 mois), avec de la marge
 const MAX_TAGS = 200;
@@ -182,4 +183,96 @@ async function actualiser(rootId, name) {
   });
 }
 
-module.exports = { lire, creerTag, supprimerTag, apercuActualiser, actualiser };
+/* LES BRANCHES, comme dans Git → Explorateur, mais ici, dans le dossier.
+
+   RÉCUPÉRER dans une branche les modifications d'une autre : vérifier d'abord sans rien toucher (`merge-tree
+   --write-tree` rejoue le merge en mémoire), puis, si c'est propre, un commit de merge LOCAL, pas poussé — pousser
+   reste le geste de l'en-tête. La branche courante passe par un vrai `git merge`, qui met l'arbre de travail à jour
+   (git refuse s'il écraserait des modifications en cours) ; une autre ne bouge que par sa ref, et seulement si elle
+   n'a pas bougé entre-temps. Un conflit ne se résout pas ici : l'écran propose de se placer dessus et de merger.
+
+   SUPPRIMER une branche : la locale, et — case cochée par défaut — celle d'origin, d'abord (une forge qui la protège
+   refuse, et la locale reste). Ni la courante, ni celle par défaut. L'aperçu dit combien de ses commits ne sont sur
+   aucune autre branche, et le SHA rendu permet de la recréer. */
+async function brancheDe(dir, nom, brs) {
+  const b = (brs || await branchesDe(dir)).find((x) => x.name === nom);
+  if (!b) throw A.erreur('err.atelier.branch-unknown', { name: nom }, 404);
+  return b;
+}
+
+async function analyseRecup(dir, source, cible) {
+  if (!source || !cible) throw new Error(t('err.merge.branches-required'));
+  if (source === cible) throw new Error(t('err.merge.same-branch'));
+  const brs = await branchesDe(dir);
+  const s = await brancheDe(dir, source, brs);
+  const c = await brancheDe(dir, cible, brs);
+  const commits = Number((await A.g(dir, ['rev-list', '--count', `${c.sha}..${s.sha}`])).stdout.trim()) || 0;
+  const base = { commits, conflits: [], source_sha: s.sha, cible_sha: c.sha, source_locale: s.local, cible_locale: c.local };
+  if (!commits) return { etat: 'a_jour', ...base };
+  if (!(await A.g(dir, ['merge-base', c.sha, s.sha], { okCodes: [1] })).stdout.trim()) return { etat: 'sans_ancetre', ...base };
+  // Code 0 : propre, la première ligne est l'arbre. Code 1 : conflits, un chemin par ligne après l'arbre.
+  const r = await A.g(dir, ['merge-tree', '--write-tree', '--name-only', '--no-messages', c.sha, s.sha], { okCodes: [1] });
+  const lignes = r.stdout.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (r.code === 0) return { etat: 'propre', ...base, arbre: lignes[0] };
+  return { etat: 'conflit', ...base, conflits: [...new Set(lignes.slice(1))] };
+}
+
+async function verifierRecup(rootId, name, { source, cible } = {}) {
+  const v = await analyseRecup(A.dossier(rootId, name), String(source || ''), String(cible || ''));
+  delete v.arbre;
+  return v;
+}
+
+async function recupererBranche(rootId, name, { source, cible } = {}) {
+  const dir = A.dossier(rootId, name);
+  return A.verrou(dir, async () => {
+    const v = await analyseRecup(dir, String(source || ''), String(cible || ''));
+    if (v.etat !== 'propre') { delete v.arbre; return v; }
+    if (!v.cible_locale) throw A.erreur('err.atelier.branch-origin-only', { name: cible });
+    const sujet = `Merge branch '${source}' into ${cible}`;
+    const st = await A.lireStatut(dir);
+    let sha;
+    if (st.branch === cible && !st.detached) {
+      try { await A.g(dir, ['merge', '--no-ff', '-m', sujet, v.source_sha]); }
+      catch (e) { throw A.erreur('err.atelier.recup-refused', { raison: A.raison(e) }); }
+      sha = (await A.g(dir, ['rev-parse', 'HEAD'])).stdout.trim();
+    } else {
+      sha = (await A.g(dir, ['commit-tree', v.arbre, '-p', v.cible_sha, '-p', v.source_sha, '-m', sujet])).stdout.trim();
+      // L'ancienne valeur attendue : si la branche a bougé depuis la vérification, rien n'est écrasé.
+      try { await A.g(dir, ['update-ref', '-m', sujet, `refs/heads/${cible}`, sha, v.cible_sha]); }
+      catch { throw A.erreur('err.atelier.branch-moved', { name: cible }); }
+    }
+    return { etat: 'recupere', commits: v.commits, conflits: [], commit_sha: sha, courante: st.branch === cible };
+  });
+}
+
+async function apercuSuppression(rootId, name, nom) {
+  const dir = A.dossier(rootId, name);
+  const brs = await branchesDe(dir);
+  const b = await brancheDe(dir, String(nom || ''), brs);
+  const autres = brs.filter((x) => x.name !== b.name).map((x) => `^${x.sha}`);
+  const seuls = Number((await A.g(dir, ['rev-list', '--count', b.sha, ...autres])).stdout.trim()) || 0;
+  const st = await A.lireStatut(dir);
+  const defaut = await brancheParDefaut(dir, brs.map((x) => x.name));
+  return { nom: b.name, sha: b.sha, local: b.local, distante: b.distante, commits_seuls: seuls,
+    courante: b.local && st.branch === b.name, defaut: b.name === defaut, remote: await aOrigin(dir) };
+}
+
+async function supprimerBranche(rootId, name, { nom, pousser = true } = {}) {
+  const dir = A.dossier(rootId, name);
+  return A.verrou(dir, async () => {
+    const a = await apercuSuppression(rootId, name, nom);
+    if (a.courante) throw A.erreur('err.atelier.branch-current', { name: a.nom });
+    if (a.defaut) throw A.erreur('err.atelier.branch-default', { name: a.nom });
+    if (!a.local && !pousser) throw A.erreur('err.atelier.branch-origin-only', { name: a.nom });
+    let p = { pousse: false };
+    if (pousser && a.distante) {
+      p = await versOrigin(dir, ['push', 'origin', '--delete', `refs/heads/${a.nom}`]);
+      if (!p.pousse) throw A.erreur('err.atelier.branch-delete-remote', { raison: p.erreur });
+    }
+    if (a.local) await A.g(dir, ['branch', '-D', a.nom]);
+    return { ok: true, nom: a.nom, sha: a.sha, local: a.local, ...p };
+  });
+}
+
+module.exports = { lire, creerTag, supprimerTag, apercuActualiser, actualiser, verifierRecup, recupererBranche, apercuSuppression, supprimerBranche };

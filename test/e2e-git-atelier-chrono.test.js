@@ -116,7 +116,7 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
   });
 
   test('un tag sur la pointe d’une branche, depuis sa barre, gardé ici sans le pousser ; un nom déjà pris est refusé', async () => {
-    await ligne('locale').locator('.git-frise-barre').click();
+    await ligne('locale').locator('.git-frise-barre').dispatchEvent('click');
     await page.locator('.git-frise-pop [data-atl-tag-pointe]').click();
     await page.locator('#atlTagNom').waitFor();
     assert.equal(await page.locator('#atlChronoForm .atl-tag-cible').inputValue(), 'locale');
@@ -207,6 +207,101 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     assert.equal(await page.locator('#atlTagPousser').isDisabled(), true);
     await page.evaluate(() => { ATL.projet = 'proj'; atlChronoReinit(); return atlCharger(); });
     await page.waitForFunction(() => ATL.etat && ATL.projet === 'proj');
+  });
+
+  /* Les gestes de l'explorateur sur une branche, ici, dans le dossier : récupérer les modifications d'une autre
+     (vérifier sans rien toucher, puis un commit de merge LOCAL, pas poussé) et supprimer la branche. */
+  test('récupérer main dans une autre branche : vérifié, puis un commit de merge ici, sans toucher l’arbre de travail', async () => {
+    fs.writeFileSync(path.join(dir, 'avance.txt'), 'main avance\n');
+    g('add', '-A'); g('commit', '-m', 'main avance');
+    const avantLocale = g('rev-parse', 'locale');
+    await recharge();
+    await ligne('locale').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-frise-recup-ouvrir]').click();
+    assert.equal(await page.locator('.git-frise-pop .git-frise-src').inputValue(), 'main', 'proposée d’office : la branche par défaut');
+    await page.locator('.git-frise-pop [data-frise-recup-verif]').click();
+    await page.locator('.git-frise-pop .git-frise-recup-res', { hasText: /1 commit de main à récupérer, sans conflit/ }).waitFor();
+    assert.equal(g('rev-parse', 'locale'), avantLocale, 'vérifier ne bouge rien');
+    await page.locator('.git-frise-pop [data-atl-recup-go]').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    await page.locator('#confirmOk').click();
+    await attendreServeur(() => g('rev-parse', 'locale') !== avantLocale, 'locale a récupéré main');
+    assert.equal(g('rev-parse', 'locale^1'), avantLocale);
+    assert.equal(g('rev-parse', 'locale^2'), g('rev-parse', 'main'));
+    assert.equal(g('rev-parse', '--abbrev-ref', 'HEAD'), 'main', 'on reste sur main');
+    assert.equal(g('status', '--porcelain'), '', 'l’arbre de travail ne bouge pas');
+    assert.ok(!git(distant.bare, ['branch', '--list', 'locale']).trim(), 'rien n’est poussé');
+    await toastContient(/a récupéré main/);
+  });
+
+  test('un conflit : nommé à la vérification, puis « se placer et merger » l’ouvre dans l’écran du dépôt', async () => {
+    g('checkout', '-b', 'divergente');
+    fs.writeFileSync(path.join(dir, 'avance.txt'), 'divergente\n');
+    g('commit', '-am', 'divergente');
+    g('checkout', 'main');
+    fs.writeFileSync(path.join(dir, 'avance.txt'), 'main encore\n');
+    g('commit', '-am', 'main encore');
+    const v = await app.api('POST', '/api/git/atelier/branche/recup/verifier', { root_id: idRacine, name: 'proj', source: 'main', cible: 'divergente' });
+    assert.equal(v.status, 200, v.text);
+    assert.equal(v.body.etat, 'conflit');
+    assert.deepEqual(v.body.conflits, ['avance.txt']);
+    const r = await app.api('POST', '/api/git/atelier/branche/recup', { root_id: idRacine, name: 'proj', source: 'main', cible: 'divergente' });
+    assert.equal(r.body.etat, 'conflit', 'rien n’est écrit sur un conflit');
+
+    await recharge();
+    await ligne('divergente').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-frise-recup-ouvrir]').click();
+    await page.locator('.git-frise-pop [data-frise-recup-verif]').click();
+    await page.locator('.git-frise-pop [data-atl-recup-merger]', { hasText: /Se placer sur divergente et merger/ }).click();
+    await attendreServeur(() => fs.existsSync(path.join(dir, '.git', 'MERGE_HEAD')), 'merge en cours, en conflit');
+    assert.equal(g('rev-parse', '--abbrev-ref', 'HEAD'), 'divergente');
+    await page.waitForFunction(() => ATL.etat && ATL.etat.operation);
+    g('merge', '--abort');
+    g('checkout', 'main');
+    await page.evaluate(() => atlCharger());
+  });
+
+  test('récupérer dans une branche qui n’est que sur origin : refusé, il faut d’abord s’y placer', async () => {
+    const r = await app.api('POST', '/api/git/atelier/branche/recup', { root_id: idRacine, name: 'proj', source: 'main', cible: 'release/1.0' });
+    assert.notEqual(r.status, 200);
+    assert.match(r.body.error, /que sur origin/);
+  });
+
+  test('supprimer une branche locale : la confirmation compte ses commits seuls et donne de quoi la recréer', async () => {
+    g('checkout', '-b', 'jetable');
+    fs.writeFileSync(path.join(dir, 'jetable.txt'), 'x\n');
+    g('add', '-A'); g('commit', '-m', 'jetable');
+    g('checkout', 'main');
+    const sha = g('rev-parse', 'jetable');
+    await recharge();
+    await ligne('jetable').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-atl-branche-suppr]').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    const detail = await page.locator('#confirmDetail').textContent();
+    assert.match(detail, /1 commit n’est sur aucune autre branche/);
+    assert.match(detail, new RegExp(`git branch jetable ${sha.slice(0, 12)}`));
+    await page.locator('#confirmOk').click();
+    await attendreServeur(() => !g('branch', '--list', 'jetable'), 'supprimée ici');
+    await toastContient(/supprimée ici/);
+    await page.waitForFunction(() => !document.querySelector('#atlChrono [data-frise-branche="jetable"]'));
+  });
+
+  test('supprimer une branche poussée : sur origin d’abord ; une origin qui la protège refuse, et elle reste ici', async () => {
+    for (const b of ['partagee', 'gardee']) { g('branch', b, 'main'); g('push', '-q', 'origin', b); }
+    const base = { root_id: idRacine, name: 'proj' };
+    const r = await app.api('POST', '/api/git/atelier/branche/supprimer', { ...base, nom: 'partagee', pousser: true });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.body.pousse, true);
+    assert.ok(!git(distant.bare, ['branch', '--list', 'partagee']).trim() && !g('branch', '--list', 'partagee'), 'partie des deux côtés');
+
+    const hook = path.join(distant.bare, 'hooks', 'pre-receive');
+    fs.writeFileSync(hook, '#!/bin/sh\nwhile read old new ref; do\n  if [ "$ref" = "refs/heads/gardee" ]; then echo "branche protégée"; exit 1; fi\ndone\n', { mode: 0o755 });
+    const k = await app.api('POST', '/api/git/atelier/branche/supprimer', { ...base, nom: 'gardee', pousser: true });
+    assert.notEqual(k.status, 200);
+    assert.match(k.body.error, /origin refuse/);
+    assert.ok(g('branch', '--list', 'gardee'), 'gardée ici');
+    fs.rmSync(hook);
+    assert.notEqual((await app.api('POST', '/api/git/atelier/branche/supprimer', { ...base, nom: 'main' })).status, 200, 'ni la courante ni celle par défaut');
   });
 
   test('actualiser depuis origin : les tags locaux qui partiraient sont nommés, puis branches et tags disparus d’origin retirés', async () => {

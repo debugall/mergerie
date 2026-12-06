@@ -2475,11 +2475,20 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
   - **Files** — **the repository tree** as it is on disk: tracked files and new non-ignored ones, folders
     first. Each file in progress carries its badge (M, A, ?, U, D) and each folder the most urgent one of
     its content; folders holding a change open by themselves, the others unfold on click (and stay as you
-    left them). The **Filter** field flattens the tree into whole paths. A chosen file shows on the right in
+    left them). The **Find a file** field flattens the tree and searches like
+    IntelliJ: the typed letters in order, not necessarily side by side (`packj` finds `package.json`), the
+    most relevant first (consecutive letters, word starts, the file name before its folders; with a `/`, the
+    whole path), the found letters marked. A chosen file shows on the right in
     two views: **Content**, numbered and **highlighted** as in the merge request viewer — the one on disk,
     or, through the *Show* choice, as it is on another branch, local or remote, without checking it out —
     and **History**, the same file history as below, in the same pane. A file in conflict offers
     **Resolve…**, a modified one **See the change** (the Changes tab, on that file).
+  - **Search** — a text in **the content of every file** of the repository, tracked and new (not ignored
+    nor binary ones), through `git grep`. Exact text by default; **Aa** matches case, **Word** keeps whole
+    words only, **.*** switches to a regular expression; the second field filters the files (`*.js`,
+    `src/`, `!test/` to exclude). Found lines are grouped by file, the match highlighted; a picked line
+    shows the file on the right with that line marked, and **Open in Files** opens it in the Files tab. At
+    most 50 lines per file, 1,000 in all. Each open repository keeps its own search.
   - **Stash** — stash everything (with or without new files, with a message), the list of stashes with
     their branch and age, each one's content file by file, **Apply**, **Apply and drop**, **Delete**. A
     stash that runs into a conflict **stays applied with its conflicts**, to be resolved in the three-pane
@@ -2496,7 +2505,13 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
     ticked: a forge protecting the tag refuses, and it stays here too. **Update from origin** runs
     `git fetch --prune --prune-tags --force origin`: branches and tags gone from origin go from here — your
     local branches do not move, and the never-pushed local tags that would go are named in the confirmation
-    first.
+    first. A branch's popup also has the explorer's gestures, here in the folder. **Bring in changes from a
+    branch…** checks first without touching anything, then creates a merge commit **here, not pushed**; a
+    branch other than the current one moves without the working tree moving. On a conflict, or on a branch
+    only on origin, **Switch to … and merge** opens the conflict in the repository screen. **Delete the
+    branch** deletes it here and, box ticked, on origin first: the confirmation says how many of its commits
+    are on no other branch and gives the command that recreates it. Neither the current branch nor the
+    default one.
   - **History** — the branch's commits (50 per page, “not pushed” marked), a search in the message or the
     author, and for a commit its message and its diff (a merge against its first parent).
     Four actions: **Check out** (detached HEAD, refused while tracked files are modified; a banner takes you

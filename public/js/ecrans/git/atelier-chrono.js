@@ -67,7 +67,7 @@ function atlChronoFrise(mois) {
 function atlChronoPop(ancre, kind, nom) {
   const frise = $('#atlChrono .atl-chrono-frise'); const d = ATL_CHRONO.d;
   $$('.git-frise-pop').forEach((p) => p.remove());
-  let infos; let geste;
+  let infos; let geste; let recup = '';
   if (kind === 'tag') {
     const tg = d.tags.find((x) => x.name === nom); if (!tg) return;
     infos = gitFriseInfosTag(tg);
@@ -77,7 +77,13 @@ function atlChronoPop(ancre, kind, nom) {
     const ligne = ancre.closest('[data-frise-branche]');
     infos = [...gitFriseInfosBranche(b, gitFriseIntervalle(b), ligne && ligne.dataset.friseInactive === '1'),
       tr(b.local && b.distante ? 'git.atelier.chrono.both' : b.local ? 'git.atelier.chrono.local-only' : 'git.atelier.chrono.origin-only')];
-    geste = `<button type="button" class="btn btn-sm" data-atl-tag-pointe>${svgIco('tag')}<span>${esc(tr('git.atelier.chrono.tag-tip'))}</span></button>`;
+    const source = [b.origin, d.default].find((x) => x && x !== nom) || '';
+    const verrou = b.default ? 'git.atelier.chrono.branch-default' : (b.local && d.courante === nom ? 'git.atelier.chrono.branch-current' : '');
+    geste = `<button type="button" class="btn btn-sm" data-atl-tag-pointe>${svgIco('tag')}<span>${esc(tr('git.atelier.chrono.tag-tip'))}</span></button>`
+      + `<button type="button" class="btn btn-sm" data-frise-recup-ouvrir>${svgIco('branch')}<span>${esc(tr('git.frise.recup.ouvrir'))}</span></button>`
+      + (verrou ? `<span class="muted git-frise-pop-protege">${svgIco('lock')} ${esc(tr(verrou))}</span>`
+        : `<button type="button" class="btn btn-sm btn-danger" data-atl-branche-suppr${atlBulle('chrono-branch-delete', atlChronoCmdSuppr(b))}>${svgIco('trash')}<span>${esc(tr('git.frise.suppr-branche'))}</span></button>`);
+    recup = gitFriseRecupHtml(source);
   }
   const pop = document.createElement('div');
   pop.className = 'git-frise-pop';
@@ -88,12 +94,93 @@ function atlChronoPop(ancre, kind, nom) {
   pop.innerHTML = `<div class="git-frise-pop-tete"><code>${esc(nom)}</code>`
     + `<button type="button" class="btn btn-sm btn-ghost git-frise-pop-fermer" aria-label="${esc(tr('ui.close'))}">${svgIco('close')}</button></div>`
     + infos.map((l) => `<div class="git-frise-pop-info muted">${esc(l)}</div>`).join('')
-    + `<div class="git-frise-pop-gestes">${geste}</div>`;
+    + `<div class="git-frise-pop-gestes">${geste}</div>` + recup;
   frise.appendChild(pop);
+  if (recup) wireCombo(pop, 'git-frise-src', async () => d.branches.filter((x) => x.name !== nom)
+    .map((x) => ({ value: x.name, label: x.name, hint: x.default ? tr('git.refs.default-suffix') : '' })));
   const rf = frise.getBoundingClientRect(); const ra = ancre.getBoundingClientRect();
   pop.style.left = Math.min(Math.max(0, ra.left - rf.left), Math.max(0, rf.width - pop.offsetWidth)) + 'px';
-  pop.style.top = (ra.bottom - rf.top + 6) + 'px';
-  $('.git-frise-pop-gestes button', pop).focus();
+  gitFrisePopPlacer(pop, frise, { top: ra.top - rf.top, bottom: ra.bottom - rf.top });
+  $('.git-frise-pop-gestes button', pop).focus({ preventScroll: true });
+}
+
+/* Les commandes d'une suppression de branche : sur origin d'abord, puis ici. */
+function atlChronoCmdSuppr(b, pousser = true) {
+  return [pousser && b.distante ? `git push origin --delete refs/heads/${atlQ(b.name)}` : '', b.local ? `git branch -D ${atlQ(b.name)}` : ''];
+}
+
+/* « Récupérer les modifications d'une branche » : le verdict, et le geste qui va avec. Propre : un commit de merge
+   ici, pas poussé. En conflit, ou sur une branche qui n'est que sur origin : se placer dessus et merger, pour
+   résoudre dans l'écran du dépôt. */
+function atlChronoRecupRes(v, source, cible) {
+  const d = ATL_CHRONO.d;
+  const seplacer = d.courante === cible ? '' : `<button type="button" class="btn btn-sm" data-atl-recup-merger${atlBulle('chrono-recup-merge', [`git switch ${atlQ(cible)}`, `git merge --no-edit ${atlQ(source)}`])}>${esc(tr('git.atelier.chrono.recup-switch', { cible }))}</button>`;
+  const merger = d.courante === cible ? `<button type="button" class="btn btn-sm" data-atl-recup-merger${atlBulle('chrono-recup-merge', `git merge --no-edit ${atlQ(source)}`)}>${esc(tr('git.atelier.chrono.recup-merge', { source }))}</button>` : seplacer;
+  if (v.etat === 'a_jour') return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.frise.recup.a-jour', { source, cible }))}</div>`;
+  if (v.etat === 'recupere') return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.atelier.chrono.recup-done', { source, cible, sha: String(v.commit_sha || '').slice(0, 8) }))}</div>`;
+  if (v.etat === 'propre') {
+    return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.frise.recup.propre', { n: v.commits, count: v.commits, source }))}</div>`
+      + (v.cible_locale ? `<button type="button" class="btn btn-sm btn-primary" data-atl-recup-go${atlBulle('chrono-recup', d.courante === cible ? `git merge --no-ff ${atlQ(source)}` : `git merge-tree --write-tree ${atlQ(cible)} ${atlQ(source)}`)}>${esc(tr('git.frise.recup.go', { source }))}</button>` : merger);
+  }
+  const fichiers = (v.conflits || []).slice(0, 5).map((x) => `<li><code>${esc(x)}</code></li>`).join('')
+    + ((v.conflits || []).length > 5 ? `<li class="muted">${esc(tr('git.frise.recup.et-autres', { n: v.conflits.length - 5 }))}</li>` : '');
+  const texte = v.etat === 'sans_ancetre' ? tr('git.frise.recup.sans-ancetre', { source, cible })
+    : tr('git.frise.recup.conflit', { n: v.conflits.length, count: v.conflits.length, source });
+  return `<div class="git-frise-recup-ko">${svgIco('alert')} ${esc(texte)}</div>`
+    + (fichiers ? `<ul class="git-frise-recup-fichiers">${fichiers}</ul>` : '') + merger;
+}
+
+async function atlChronoRecup(pop, quoi, btn) {
+  const cible = pop.dataset.nom;
+  const source = ($('.git-frise-src', pop) || {}).value || '';
+  const res = $('.git-frise-recup-res', pop);
+  if (!source) { toast(tr('git.frise.recup.choisir'), true); return; }
+  const d = ATL_CHRONO.d;
+  if (quoi === 'merger') {
+    // Se placer sur la branche (si besoin), puis le merge de l'en-tête : un conflit se résout dans l'écran du dépôt.
+    const c = d.branches.find((x) => x.name === cible); const s = d.branches.find((x) => x.name === source);
+    if (d.courante !== cible) {
+      const r = await atlGeste(btn, () => atlPost('seplacer', c && !c.local ? { distante: cible } : { branche: cible }));
+      if (!r) return;
+    }
+    pop.remove();
+    await atlMerger(btn, `${s && !s.local ? 'R' : 'L'}:${source}`);
+    return;
+  }
+  if (quoi === 'go' && !await confirmDialog({
+    title: tr('git.frise.recup.go', { source }), text: tr('git.atelier.chrono.recup-confirm', { source, cible }),
+    detail: tr('git.atelier.chrono.recup-confirm-detail'), confirmLabel: tr('git.frise.recup.go', { source }), danger: false,
+  })) return;
+  try {
+    const v = await busy(btn, () => atlPost(quoi === 'go' ? 'branche/recup' : 'branche/recup/verifier', { source, cible }));
+    res.innerHTML = atlChronoRecupRes(v, source, cible);
+    gitFrisePopPlacer(pop, $('#atlChrono .atl-chrono-frise'));
+    if (v.etat === 'recupere') {
+      toast(tr('git.atelier.chrono.recup-done', { source, cible, sha: String(v.commit_sha || '').slice(0, 8) }));
+      ATL.logCharge = false;
+      atlChronoRendre();
+      atlCharger({ silencieux: true });
+    }
+  } catch (e) { res.innerHTML = errorBox(explainError(e.message)); }
+}
+
+async function atlChronoSupprBranche(nom, btn) {
+  let a;
+  try { a = await busy(btn, () => atlGet('branche/apercu', `&nom=${encodeURIComponent(nom)}`)); } catch (e) { toast(explainError(e.message), true); return; }
+  const detail = [a.commits_seuls ? tr('git.atelier.chrono.branch-unique', { n: a.commits_seuls, count: a.commits_seuls }) : tr('git.atelier.chrono.branch-all-elsewhere'),
+    tr('git.atelier.chrono.branch-restore', { cmd: `git branch ${atlQ(nom)} ${a.sha.slice(0, 12)}` })].join(' · ');
+  const rep = await confirmDialog({
+    title: tr('git.frise.suppr-branche'), text: tr(a.local ? 'git.atelier.chrono.branch-confirm' : 'git.atelier.chrono.branch-confirm-origin', { name: nom }),
+    detail, confirmLabel: tr('ui.delete'), check: a.local && a.distante && a.remote ? { label: tr('git.atelier.chrono.branch-delete-origin'), checked: true } : null,
+  });
+  const ok = typeof rep === 'object' ? rep.ok : rep;
+  if (!ok) return;
+  const pousser = a.local ? (typeof rep === 'object' ? rep.checked : false) : true;
+  let r;
+  try { r = await busy(btn, () => atlPost('branche/supprimer', { nom, pousser })); } catch (e) { toast(explainError(e.message), true); return; }
+  toast(tr(r.pousse ? (r.local ? 'git.atelier.chrono.branch-deleted-origin' : 'git.atelier.chrono.branch-deleted-origin-only') : 'git.atelier.chrono.branch-deleted', { name: nom, sha: String(r.sha || '').slice(0, 12) }));
+  $$('.git-frise-pop').forEach((p) => p.remove());
+  atlChronoRendre();
 }
 
 function atlChronoOuvrirForm(cible) {
@@ -167,7 +254,19 @@ $('#atlCorps') && $('#atlCorps').addEventListener('click', (e) => {
     if (e.target.closest('.git-frise-pop-fermer')) { pop.remove(); return; }
     if (e.target.closest('[data-atl-tag-pointe]')) { pop.remove(); atlChronoOuvrirForm(pop.dataset.nom); return; }
     const suppr = e.target.closest('[data-atl-tag-suppr]');
-    if (suppr) atlChronoSupprimer(pop.dataset.nom, suppr);
+    if (suppr) { atlChronoSupprimer(pop.dataset.nom, suppr); return; }
+    const supprB = e.target.closest('[data-atl-branche-suppr]');
+    if (supprB) { atlChronoSupprBranche(pop.dataset.nom, supprB); return; }
+    if (e.target.closest('[data-frise-recup-ouvrir]')) {
+      const bloc = $('.git-frise-recup', pop);
+      bloc.hidden = !bloc.hidden;
+      if (!bloc.hidden) { $('[data-frise-recup-verif]', pop).focus({ preventScroll: true }); gitFrisePopPlacer(pop, $('#atlChrono .atl-chrono-frise')); }
+      return;
+    }
+    for (const [sel, quoi] of [['[data-frise-recup-verif]', 'verif'], ['[data-atl-recup-go]', 'go'], ['[data-atl-recup-merger]', 'merger']]) {
+      const btn = e.target.closest(sel);
+      if (btn) { atlChronoRecup(pop, quoi, btn); return; }
+    }
     return;
   }
   const tag = e.target.closest('.git-frise-tag');

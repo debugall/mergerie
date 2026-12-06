@@ -135,6 +135,46 @@ describe('Git → Dépôt local : plusieurs dépôts, et la fenêtre', { skip: d
     await page.waitForSelector('#atlFenetre', { state: 'hidden' });
   });
 
+  /* Rechercher : le contenu de tous les fichiers du dépôt ouvert, suivis ET nouveaux, par `git grep`. */
+  test('rechercher dans le contenu : les nouveaux fichiers compris, casse, expression, chemins exclus', async () => {
+    const q = (p) => app.api('GET', `/api/git/atelier/recherche?root_id=${idRacine}&name=beta&${new URLSearchParams(p)}`);
+    const chemins = (r) => r.body.fichiers.map((x) => x.path).sort();
+    let r = await q({ q: 'FAIRE' });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(chemins(r), ['note.txt'], 'un fichier jamais ajouté est cherché aussi');
+    assert.deepEqual(r.body.fichiers[0].lignes, [{ n: 1, texte: 'à faire' }]);
+    assert.equal((await q({ q: 'FAIRE', casse: 1 })).body.fichiers.length, 0, 'la casse respectée sur demande');
+    r = await q({ q: 'a *= *[0-9]', regex: 1 });
+    assert.deepEqual(chemins(r), ['src/app.js']);
+    assert.equal((await q({ q: 'a *= *[0-9]' })).body.fichiers.length, 0, 'texte exact par défaut');
+    assert.equal((await q({ q: 'faire', chemin: '!note.txt' })).body.fichiers.length, 0, 'un chemin exclu');
+    assert.deepEqual(chemins(await q({ q: 'faire', chemin: '*.txt' })), ['note.txt']);
+    r = await q({ q: '(', regex: 1 });
+    assert.notEqual(r.status, 200);
+    assert.match(r.body.error, /Expression régulière/);
+  });
+
+  test('l’onglet Rechercher : une ligne trouvée ouvre le fichier à cet endroit, puis dans Fichiers ; la recherche reste au dépôt', async () => {
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.locator('#atlCorps [data-atab="recherche"]').click();
+    await page.locator('#atlRechQ').fill('faire');
+    const ligneTrouvee = page.locator('#atlRechRes .atl-rech-ligne[data-rech-path="note.txt"]');
+    await ligneTrouvee.waitFor();
+    assert.equal(await ligneTrouvee.locator('.atl-rech-mark').innerText(), 'faire');
+    await ligneTrouvee.click();
+    await page.locator('#atlRechVue .atl-rech-bande[data-ligne="1"]').waitFor();
+    // Un autre dépôt n'a pas cette recherche ; revenir rend la sienne.
+    await onglet('alpha').locator('.atl-depot-nom').click();
+    await page.waitForFunction(() => document.querySelector('#atlDepots .atl-depot.active').textContent.includes('alpha') && ATL_RECH.q === '');
+    await onglet('beta').locator('.atl-depot-nom').click();
+    await page.waitForFunction(() => document.querySelector('#atlRechQ') && document.querySelector('#atlRechQ').value === 'faire');
+    await ligneTrouvee.click();
+    await page.locator('#atlRechDetail [data-rech-fichiers]').click();
+    await page.waitForSelector('#atlArbDetail .atl-fich-code');
+    assert.equal(await page.locator('#atlCorps [data-atab="fichiers"]').evaluate((e) => e.classList.contains('active')), true);
+    assert.match(await page.locator('#atlArbDetail .atl-detail-tete code').innerText(), /note\.txt/);
+  });
+
   test('fermer un onglet le retire de la barre, sans toucher au dépôt', async () => {
     const avant = statut('beta');
     await page.locator('nav button[data-tab="git"]').click();

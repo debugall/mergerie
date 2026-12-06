@@ -9,6 +9,7 @@ const stash = require('../../git/atelier-stash');
 const historique = require('../../git/atelier-historique');
 const fusion = require('../../git/atelier-fusion');
 const chrono = require('../../git/atelier-chrono');
+const recherche = require('../../git/atelier-recherche');
 const { mrsDuDossier } = require('../lib/mrs-dossier');
 
 const projet = (src) => [Number(src.root_id), String(src.name || '')];
@@ -121,6 +122,11 @@ app.post('/api/git/atelier/merger', wrap(async (req, res) => {
   res.json(await fusion.merger(...projet(b), { branche: b.branche ? String(b.branche) : null, distante: b.distante ? String(b.distante) : null }));
 }));
 
+app.get('/api/git/atelier/recherche', wrap(async (req, res) => {
+  const q = req.query;
+  const oui = (v) => v === '1' || v === 'true';
+  res.json(await recherche.chercher(...projet(q), { q: q.q, casse: oui(q.casse), mot: oui(q.mot), regex: oui(q.regex), chemin: q.chemin }));
+}));
 app.get('/api/git/atelier/chrono', wrap(async (req, res) => {
   const [rootId, name] = projet(req.query);
   res.json(await chrono.lire(rootId, name, { mrs: mrsDuDossier(rootId, name) }));
@@ -132,6 +138,21 @@ app.post('/api/git/atelier/tag', wrap(async (req, res) => {
 app.post('/api/git/atelier/tag/supprimer', wrap(async (req, res) => {
   const b = corps(req);
   res.json(await chrono.supprimerTag(...projet(b), { nom: b.nom, pousser: b.pousser !== false }));
+}));
+app.post('/api/git/atelier/branche/recup/verifier', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await chrono.verifierRecup(...projet(b), { source: b.source, cible: b.cible }));
+}));
+app.post('/api/git/atelier/branche/recup', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await chrono.recupererBranche(...projet(b), { source: b.source, cible: b.cible }));
+}));
+app.get('/api/git/atelier/branche/apercu', wrap(async (req, res) => {
+  res.json(await chrono.apercuSuppression(...projet(req.query), req.query.nom));
+}));
+app.post('/api/git/atelier/branche/supprimer', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await chrono.supprimerBranche(...projet(b), { nom: b.nom, pousser: b.pousser !== false }));
 }));
 app.get('/api/git/atelier/actualiser', wrap(async (req, res) => {
   res.json(await chrono.apercuActualiser(...projet(req.query)));

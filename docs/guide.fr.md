@@ -2586,13 +2586,22 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   - **Fichiers** — **l'arbre du dépôt** tel qu'il est sur le disque : les fichiers suivis et les nouveaux
     non ignorés, dossiers d'abord. Chaque fichier en cours porte sa pastille (M, A, ?, U, D) et chaque
     dossier celle de son contenu le plus urgent ; les dossiers qui contiennent un changement s'ouvrent
-    seuls, les autres se déplient au clic (et restent comme on les a laissés). Le champ **Filtrer** aplatit
-    l'arbre en chemins entiers. Un fichier choisi s'affiche à droite en deux vues : **Contenu**, numéroté
+    seuls, les autres se déplient au clic (et restent comme on les a laissés). Le champ **Chercher un fichier** aplatit
+    l'arbre et cherche comme IntelliJ : les lettres tapées dans l'ordre, pas forcément côte à côte
+    (`packj` trouve `package.json`), les plus pertinents d'abord (lettres qui se suivent, débuts de mot, nom
+    du fichier avant ses dossiers ; avec un `/`, le chemin entier), les lettres trouvées marquées. Un fichier choisi s'affiche à droite en deux vues : **Contenu**, numéroté
     et **coloré** comme dans la visionneuse des merge requests — celui du disque, ou, par le choix
     *Afficher*, tel qu'il est sur une autre branche, locale ou distante, sans s'y placer — et
     **Historique**, le même historique de fichier que ci-dessous, dans le même volet. Un fichier en
     conflit propose **Résoudre…**, un fichier modifié **Voir la modification** (l'onglet Modifications,
     sur lui).
+  - **Rechercher** — un texte dans **le contenu de tous les fichiers** du dépôt, suivis et nouveaux (pas les
+    ignorés ni les binaires), par `git grep`. Texte exact par défaut ; **Aa** respecte la casse, **Mot** ne
+    garde que les mots entiers, **.*** passe en expression régulière ; le second champ filtre les fichiers
+    (`*.js`, `src/`, `!test/` pour exclure). Les lignes trouvées sont groupées par fichier, l'occurrence
+    surlignée ; une ligne choisie affiche le fichier à droite, cette ligne marquée, et **Ouvrir dans
+    Fichiers** l'ouvre dans l'onglet Fichiers. 50 lignes au plus par fichier, 1 000 en tout. Chaque dépôt
+    ouvert garde sa recherche.
   - **Stash** — mettre tout de côté (avec ou sans les fichiers nouveaux, avec un message), la liste des
     stashs avec leur branche et leur âge, le contenu de chacun fichier par fichier, **Appliquer**,
     **Appliquer et retirer**, **Supprimer**. Un stash qui tombe en conflit **reste appliqué avec ses
@@ -2610,6 +2619,13 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     reste ici aussi. **Actualiser depuis origin** lance `git fetch --prune --prune-tags --force origin` : les
     branches et les tags disparus d'origin disparaissent d'ici — tes branches locales ne bougent pas, et les
     tags locaux jamais poussés qui partiraient sont nommés dans la confirmation avant.
+    La popup d'une branche a aussi les gestes de l'explorateur, ici dans le dossier. **Récupérer les
+    modifications d'une branche…** vérifie d'abord sans rien toucher, puis crée un commit de merge **ici, pas
+    poussé** ; une autre branche que la courante avance sans que l'arbre de travail bouge. En conflit, ou sur
+    une branche qui n'est que sur origin, **Se placer sur … et merger** ouvre le conflit dans l'écran du dépôt.
+    **Supprimer la branche** la supprime ici et, case cochée, sur origin d'abord : la confirmation dit combien
+    de ses commits ne sont sur aucune autre branche et donne la commande qui la recrée. Ni la branche
+    courante ni celle par défaut.
   - **Historique** — les commits de la branche (50 par page, « non poussé » marqué), une recherche dans le
     message ou l'auteur, et pour un commit son message et son diff (un merge contre son
     premier parent). Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis

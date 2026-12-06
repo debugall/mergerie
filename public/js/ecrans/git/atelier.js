@@ -184,6 +184,7 @@ function atlRendre() {
     + `<div class="segmented atl-onglets" role="tablist">
       ${onglet('modifs', tr('git.atelier.tab.changes'), d.files.length)}
       ${onglet('fichiers', tr('git.atelier.tab.files'), null)}
+      ${onglet('recherche', tr('git.atelier.tab.search'), null)}
       ${onglet('stash', tr('git.atelier.tab.stash'), d.stashs)}
       ${onglet('chrono', tr('git.atelier.tab.timeline'), null)}
       ${onglet('historique', tr('git.atelier.tab.history'), null)}
@@ -198,6 +199,7 @@ function atlRendre() {
 function atlRendreOnglet() {
   if (ATL.onglet === 'stash') atlStashRendre();
   else if (ATL.onglet === 'fichiers') atlArbRendre();
+  else if (ATL.onglet === 'recherche') atlRechRendre();
   else if (ATL.onglet === 'historique') atlLogRendre();
   else if (ATL.onglet === 'chrono') atlChronoRendre();
   else atlModifsRendre();
@@ -420,8 +422,8 @@ async function atlChangerBranche(valeur) {
   atlCharger({ silencieux: true });
 }
 
-async function atlMerger(btn) {
-  const v = ($('.atl-merger-src', $('#atlCorps')) || {}).value || '';
+async function atlMerger(btn, valeur = null) {
+  const v = valeur || ($('.atl-merger-src', $('#atlCorps')) || {}).value || '';
   if (!v) return;
   const distante = v.startsWith('R:'); const b = v.slice(2);
   const r = await atlGeste(btn, () => atlPost('merger', distante ? { distante: b } : { branche: b }));

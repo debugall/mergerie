@@ -112,7 +112,7 @@ function atlDepotsRendre() {
 
 function atlVueSauver() {
   const d = atlDepotCourant(); if (!d) return;
-  d.vue = { onglet: ATL.onglet, choisis: [...ATL.choisis], fichier: ATL.fichier, message: ATL.message, filtre: ATL.filtre };
+  d.vue = { onglet: ATL.onglet, choisis: [...ATL.choisis], fichier: ATL.fichier, message: ATL.message, filtre: ATL.filtre, recherche: atlRechVue() };
 }
 function atlDepotAller(cle) {
   const d = atlDepots.find((x) => atlCle(x.rootId, x.projet) === cle);
@@ -125,7 +125,7 @@ function atlDepotAller(cle) {
   ATL.onglet = v.onglet || ATL.onglet || 'modifs';
   ATL.choisis = new Set(v.choisis || []); ATL.fichier = v.fichier || null;
   ATL.message = v.message || ''; ATL.filtre = v.filtre || '';
-  atlStashReinit(); atlLogReinit(); atlArbReinit(); atlChronoReinit();
+  atlStashReinit(); atlLogReinit(); atlArbReinit(); atlChronoReinit(); atlRechReinit(v.recherche);
   atlDepotsMemoriser();
   atlDepotsRendre();
   atlCharger();

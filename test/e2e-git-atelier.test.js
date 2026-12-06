@@ -554,6 +554,12 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     // La recherche aplatit l'arbre.
     await page.locator('#atlArbQ').fill('intro');
     await page.waitForFunction(() => [...document.querySelectorAll('#atlArbre [data-arb-path]')].map((b) => b.dataset.arbPath).join() === 'docs/guide/intro.md');
+    // À la IntelliJ : les lettres dans l'ordre, pas forcément côte à côte, le nom avant le chemin, les lettres marquées.
+    await page.locator('#atlArbQ').fill('itrmd');
+    await page.waitForFunction(() => (document.querySelector('#atlArbre [data-arb-path]') || {}).dataset?.arbPath === 'docs/guide/intro.md');
+    assert.equal(await page.locator('#atlArbre [data-arb-path="docs/guide/intro.md"] .atl-flou-mark').allInnerTexts().then((l) => l.join('')), 'itrmd');
+    await page.locator('#atlArbQ').fill('apjs');
+    await page.waitForFunction(() => (document.querySelector('#atlArbre [data-arb-path]') || {}).dataset?.arbPath === 'src/app.js');
     await page.locator('#atlArbQ').fill('');
     await fichierArbre('src/app.js').waitFor();
 

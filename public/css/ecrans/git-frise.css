@@ -88,6 +88,8 @@
   position: absolute; z-index: var(--z-pop); min-width: 240px; max-width: 360px; padding: 10px 12px;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .25); font-size: var(--fs-xs);
+  /* Le défilement qui la ramène à l’écran s’arrête au-dessus du journal et du pied fixes. */
+  scroll-margin: 12px 12px calc(var(--logpanel-h, 0px) + var(--footer-h, 0px) + 12px);
 }
 .git-frise-pop-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .git-frise-pop-tete code { font-weight: 600; overflow-wrap: anywhere; }

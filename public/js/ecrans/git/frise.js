@@ -229,6 +229,22 @@ function gitFriseRecupResHtml(v, source, cible) {
     + `<button type="button" class="btn btn-sm" data-frise-recup-merge>${esc(tr('git.frise.recup.ouvrir-merge'))}</button>`;
 }
 
+/* Sous l'élément cliqué ; au-dessus quand la place manque en bas de l'écran (journal et pied fixes, fin de page) :
+   ses gestes restent cliquables. `ancre` : le rectangle de l'élément cliqué, relatif à la frise. */
+function gitFrisePopPlacer(pop, frise, ancre) {
+  if (!pop || !pop.isConnected) return;
+  if (ancre) { pop.dataset.ancreHaut = String(ancre.top); pop.dataset.ancreBas = String(ancre.bottom); }
+  const rf = frise.getBoundingClientRect();
+  pop.style.top = (Number(pop.dataset.ancreBas) + 6) + 'px';
+  const cs = getComputedStyle(document.body);
+  const bas = window.innerHeight - (parseFloat(cs.getPropertyValue('--logpanel-h')) || 0) - (parseFloat(cs.getPropertyValue('--footer-h')) || 0) - 12;
+  const dessous = rf.top + Number(pop.dataset.ancreBas) + 6 + pop.offsetHeight;
+  if (dessous > bas && rf.top + Number(pop.dataset.ancreHaut) - 6 - pop.offsetHeight > 0) {
+    pop.style.top = (Number(pop.dataset.ancreHaut) - 6 - pop.offsetHeight) + 'px';
+  }
+  pop.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 function gitFrisePopHtml(kind, nom, infos, { supprimable, protegeKey, voir, recup }) {
   const geste = supprimable
     ? `<button type="button" class="btn btn-sm btn-danger" data-frise-suppr="${kind}">${svgIco('trash')}${esc(tr(kind === 'tag' ? 'git.frise.suppr-tag' : 'git.frise.suppr-branche'))}</button>`
@@ -289,9 +305,9 @@ function gitFriseMonter(d, box) {
     const ra = ancre.getBoundingClientRect();
     const x = Math.min(Math.max(0, ra.left - rf.left), Math.max(0, rf.width - pop.offsetWidth));
     pop.style.left = x + 'px';
-    pop.style.top = (ra.bottom - rf.top + 6) + 'px';
+    gitFrisePopPlacer(pop, frise, { top: ra.top - rf.top, bottom: ra.bottom - rf.top });
     const premier = $('[data-frise-suppr], [data-frise-voir]', pop);
-    if (premier) premier.focus();
+    if (premier) premier.focus({ preventScroll: true });
   };
   /* Supprimer passe par le MÊME chemin que l'onglet Actions : l'aperçu du serveur d'abord (il
      sait ce que la liste ignore, un tag protégé par exemple, et dit si la branche est mergée),
@@ -360,6 +376,7 @@ function gitFriseMonter(d, box) {
       const v = await busy(btn, () => api(quoi === 'go' ? '/git/catch-up' : '/git/catch-up/check', { method: 'POST', body }));
       if (v.demo) { toast(tr('git.frise.recup.demo')); return; }
       res.innerHTML = gitFriseRecupResHtml(v, source, cible);
+      gitFrisePopPlacer(pop, frise);
       if (v.etat === 'recupere') { toast(tr('git.frise.recup.fait', { source, cible, sha: String(v.commit_sha || '').slice(0, 8) })); oublierRefs(); }
     } catch (err) { res.innerHTML = errorBox(err.message); }
   };
@@ -379,7 +396,7 @@ function gitFriseMonter(d, box) {
       if (e.target.closest('[data-frise-recup-ouvrir]')) {
         const bloc = $('.git-frise-recup', pop);
         bloc.hidden = !bloc.hidden;
-        if (!bloc.hidden) $('[data-frise-recup-verif]', pop).focus();
+        if (!bloc.hidden) { $('[data-frise-recup-verif]', pop).focus({ preventScroll: true }); gitFrisePopPlacer(pop, frise); }
         return;
       }
       for (const [sel, quoi] of [['[data-frise-recup-verif]', 'verif'], ['[data-frise-recup-go]', 'go'], ['[data-frise-recup-merge]', 'merge']]) {
