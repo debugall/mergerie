@@ -72,9 +72,11 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
   const toastContient = (re) => page.waitForFunction((src) => [...document.querySelectorAll('#toasts .toast')]
     .some((t) => new RegExp(src, 'i').test(t.textContent)), re.source);
   const ligne = (b) => page.locator(`#atlChrono .git-frise-ligne[data-frise-branche="${b}"]`);
+  // Une frise FRAÎCHE : la lecture lancée par ce clic, pas celle d'avant (le jeton de la Chronologie a avancé et est servi).
   const recharge = async () => {
+    const avant = await page.evaluate(() => ATL_CHRONO.jeton);
     await page.locator('#atlCorps [data-atab="chrono"]').click();
-    await page.locator('#atlChrono .atl-chrono-frise .git-frise-grille').waitFor({ state: 'attached' });
+    await page.waitForFunction((n) => ATL_CHRONO.jeton > n && document.querySelector('#atlChrono .atl-chrono-frise .git-frise-grille'), avant);
   };
 
   test('le serveur réunit branches locales et d’origin, et pose chaque tag sur la branche où il a été posé', async () => {

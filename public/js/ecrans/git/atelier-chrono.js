@@ -3,7 +3,7 @@
    réunies, tags sur la branche où ils ont été posés), et les tags qu'on y crée ou supprime — poussés sur origin
    par défaut. « Actualiser depuis origin » fait `fetch --prune --prune-tags` : ce qui a disparu d'origin
    disparaît d'ici, et un tag local jamais poussé est nommé avant de partir. */
-const ATL_CHRONO = { d: null, formOuvert: false, cible: '' };
+const ATL_CHRONO = { d: null, formOuvert: false, cible: '', jeton: 0 };
 
 function atlChronoReinit() { ATL_CHRONO.d = null; ATL_CHRONO.formOuvert = false; ATL_CHRONO.cible = ''; }
 
@@ -35,8 +35,14 @@ function atlChronoFormHtml(d) {
 async function atlChronoRendre() {
   const grille = $('#atlGrille'); if (!grille) return;
   grille.innerHTML = `<div class="atl-chrono" id="atlChrono">${skeleton(3)}</div>`;
-  try { ATL_CHRONO.d = await atlGet('chrono'); }
-  catch (e) { $('#atlChrono').innerHTML = errorBox(explainError(e.message)); return; }
+  /* Deux lectures peuvent se croiser (le dépôt relu, puis l'onglet recliqué) : seule la dernière dessine, sinon la plus
+     lente redessinerait la frise par-dessus une popup déjà ouverte. */
+  const jeton = ++ATL_CHRONO.jeton;
+  let d;
+  try { d = await atlGet('chrono'); }
+  catch (e) { if (jeton === ATL_CHRONO.jeton && $('#atlChrono')) $('#atlChrono').innerHTML = errorBox(explainError(e.message)); return; }
+  if (jeton !== ATL_CHRONO.jeton) return;
+  ATL_CHRONO.d = d;
   atlChronoDessiner();
 }
 
