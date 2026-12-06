@@ -1005,7 +1005,9 @@ describe('Git · Merge de branche à branche', () => {
         return Array.isArray(f.body.propositions) && f.body.propositions.length === 1;
       }, 'la proposition de b3.txt finit par arriver côté serveur');
       await page.locator('.cf-hunk .cf-ia').first().waitFor();
-      assert.equal(await page.locator('#mergeAiPropose').count(), 1, 'le bouton redevient disponible une fois la demande terminée');
+      // La proposition s'affiche avant que l'écran apprenne la fin de la demande : attendre le bouton, pas le lire.
+      await page.locator('#mergeAiPropose').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#mergeAiStatus').count(), 0, 'le bouton redevient disponible une fois la demande terminée');
 
       // a.txt, qu'on ne regardait plus, a aussi reçu la sienne — sans avoir eu à la redemander.
       await page.locator('[data-mfile="a.txt"]').click();

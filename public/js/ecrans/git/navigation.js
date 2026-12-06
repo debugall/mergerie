@@ -125,13 +125,14 @@ const NAV_STATE = {
   error: { cls: 'err', icon: svgIco('close'), key: 'git.navigate.state.error' },
 };
 
-function navRenderResult(d) {
-  const box = $('#navResultBox');
+/* Le bilan en HTML : la Navigation l'affiche sous ses lignes, une préparation de Git → Vérificateur
+   (« Se positionner ») sur sa carte. Une ligne peut y porter un TAG au lieu d'une branche. */
+function navResultHtml(d) {
   const rows = d.results.map((r) => {
     const st = NAV_STATE[r.state] || { cls: '', icon: '', key: null };
     const notes = [
       r.error ? `<div class="t-err">${esc(r.error)}</div>` : '',
-      (r.from && r.from !== r.branch && r.state !== 'error') ? `<div class="muted">${esc(tr('git.navigate.from', { branch: r.from }))}</div>` : '',
+      (r.from && r.from !== (r.tag || r.branch) && r.state !== 'error') ? `<div class="muted">${esc(tr('git.navigate.from', { branch: r.from }))}</div>` : '',
       r.fetch_error ? `<div class="muted">${esc(tr('git.navigate.fetch-failed', { error: r.fetch_error }))}</div>` : '',
       r.ff_error ? `<div class="muted">${esc(tr('git.navigate.ff-failed', { error: r.ff_error }))}</div>` : '',
       r.local_only ? `<div class="muted">${esc(tr('git.navigate.local-only'))}</div>` : '',
@@ -140,17 +141,22 @@ function navRenderResult(d) {
       (r.files && r.files.length) ? `<details class="nav-files"><summary>${esc(tr('git.navigate.files', { n: r.files.length, count: r.files.length }))}</summary>`
         + `<ul>${r.files.map((f) => `<li><code>${esc(f.code)}</code> ${esc(f.file)}</li>`).join('')}</ul></details>` : '',
     ].join('');
-    return `<tr class="git-pv-${st.cls}"><td>${esc(r.project)}</td><td><code>${esc(r.branch || '—')}</code></td>`
+    return `<tr class="git-pv-${st.cls}"><td>${esc(r.project)}</td><td><code>${esc(r.tag || r.branch || '—')}</code>${r.tag ? ` <span class="muted">${esc(tr('verify.branch.kind-tag'))}</span>` : ''}</td>`
       + `<td>${st.icon} ${esc(st.key ? tr(st.key) : r.state)}${notes}</td></tr>`;
   }).join('');
-  box.hidden = false;
-  box.innerHTML = `<div class="box git-preview">
+  return `<div class="box git-preview">
     <h4>${esc(tr('git.navigate.result'))}</h4>
     <div class="md-tablewrap"><table class="md-table"><thead><tr>
       <th>${esc(tr('git.col.project'))}</th><th>${esc(tr('git.col.branch'))}</th><th>${esc(tr('git.navigate.col.state'))}</th>
     </tr></thead><tbody>${rows}</tbody></table></div>
     <p class="muted git-pv-counts">${esc(tr('git.navigate.counts', d.counts))}</p>
   </div>`;
+}
+
+function navRenderResult(d) {
+  const box = $('#navResultBox');
+  box.hidden = false;
+  box.innerHTML = navResultHtml(d);
 }
 
 async function navCheckout() {

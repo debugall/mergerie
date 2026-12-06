@@ -178,6 +178,17 @@ try { db.exec('ALTER TABLE local_task_dir ADD COLUMN output_path TEXT'); } catch
    DOSSIER — chacun a sa propre session d'agent, donc ses propres hésitations. */
 try { db.exec('ALTER TABLE local_task ADD COLUMN ask_questions INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE local_task_dir ADD COLUMN questions_json TEXT'); } catch { /* déjà présente */ }
+/* « Planifier d'abord » hors dépôt : la première passe rend un plan par dossier (statut `planned`),
+   l'approbation reprend la session du dossier pour coder — comme `task.plan_first`. */
+try { db.exec('ALTER TABLE local_task ADD COLUMN plan_first INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+/* LA CHAÎNE DE VALIDATION HORS DÉPÔT : les mêmes trois champs que `task` (vérificateurs dans l'ordre, skill de
+   diagnostic, étape tests). Elle tourne sur une SESSION DE VALIDATION sur dépôt, créée pour la session hors dépôt
+   (`jobs/chaine-locale.js`) : ses projets sont les dépôts reconnus des dossiers poussés, à leurs SHA — c'est
+   `task.local_task_id` qui l'y rattache (de poste : la session hors dépôt n'a pas le même id ailleurs). */
+try { db.exec('ALTER TABLE local_task ADD COLUMN verify_chain TEXT'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE local_task ADD COLUMN verify_chain_skill TEXT'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE local_task ADD COLUMN verify_chain_scenario TEXT'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE task ADD COLUMN local_task_id INTEGER'); } catch { /* déjà présente */ }
 /* « Une branche, un commit, un push, une MR, une convergence » hors dépôt — FACULTATIF, et
    seulement quand `branch` est renseignée : sans nom de branche, la session reste ce qu'elle a
    toujours été (l'agent écrit en place, rien n'est commité). Les cinq colonnes de `local_task`
@@ -190,6 +201,21 @@ for (const col of ['branch TEXT', 'commit_message TEXT', 'auto_push INTEGER DEFA
 for (const col of ['branch TEXT', 'base_branch TEXT', 'commit_sha TEXT', 'repo_id INTEGER', 'mr_iid INTEGER',
   'mr_url TEXT', 'git_note TEXT', 'git_status TEXT']) {
   try { db.exec(`ALTER TABLE local_task_dir ADD COLUMN ${col}`); } catch { /* déjà présente */ }
+}
+/* LE SUIVI QUI A ÉCHOUÉ dans ce dossier : sa consigne, pour « Rejouer le suivi ». Le brouillon de la session
+   est vidé au lancement ; sans elle, un push refusé après la passe de l'agent faisait perdre le texte. */
+try { db.exec('ALTER TABLE local_task_dir ADD COLUMN followup_failed TEXT'); } catch { /* déjà présente */ }
+/* LE SUIVI ENREGISTRÉ D'UN DOSSIER OU D'UN PROJET, et sa case « à la fin du travail en cours »
+   (`jobs/suivis-unites.js`) : écrit pendant qu'un autre tourne, envoyé plus tard. */
+/* LA BRANCHE DE DÉPART D'UN PROJET A CHANGÉ (`PUT /api/tasks/:id`) : sa branche de travail, bâtie sur l'ancienne,
+   est recréée depuis la nouvelle au lancement suivant, puis poussée en force (`taskrunner.execOnTarget`). */
+try { db.exec('ALTER TABLE task_target ADD COLUMN recreate_branch INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+// …et sa merge request, déjà ouverte vers l'ancienne, change de cible après le push qui suit (`session/mrs.recibleMr`).
+try { db.exec('ALTER TABLE task_target ADD COLUMN retarget_mr INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+for (const table of ['local_task_dir', 'task_target']) {
+  for (const col of ['followup_draft TEXT', 'followup_auto INTEGER DEFAULT 0']) {
+    try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`); } catch { /* déjà présente */ }
+  }
 }
 // Rangement d'une session hors dépôt — même principe que `task.hidden`.
 

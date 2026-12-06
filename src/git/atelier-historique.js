@@ -1,0 +1,265 @@
+'use strict';
+/* « Dépôt local » → Historique : les commits de la branche, le détail d'un commit, et ce
+   qu'on fait depuis l'un d'eux — s'y placer (HEAD détachée), y créer une branche, l'inverser
+   (revert), ou y ramener la branche (reset).
+
+   Le reset est le seul geste qui fait QUITTER des commits à la branche. Il passe par la même
+   sauvegarde que l'annulation de fichiers : le commit d'où l'on part et, en mode « hard », le
+   contenu des fichiers modifiés qu'il écrase. Rétablir y ramène la branche. */
+
+const fs = require('node:fs');
+const { t } = require('../core/i18n');
+const A = require('./atelier');
+
+const PAGE = 50;
+const SHA_RE = /^[0-9a-f]{7,40}$/;
+const BRANCHE_RE = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock$)(?!.*\/$)[A-Za-z0-9._/-]{1,200}$/;
+
+async function log(rootId, name, { skip = 0, q = '', dans = 'message' } = {}) {
+  const dir = A.dossier(rootId, name);
+  const st = await A.lireStatut(dir);
+  if (!st.sha) return { commits: [], suite: false, head: null };
+  const args = ['log', '--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1f%P%x1f%D%x1e', `-n${PAGE + 1}`, `--skip=${Math.max(0, Number(skip) || 0)}`];
+  const texte = String(q || '').trim().slice(0, 200);
+  if (texte && dans === 'auteur') args.push('-i', `--author=${texte}`);
+  else if (texte && dans === 'message') args.push('-i', '--fixed-strings', `--grep=${texte}`);
+  args.push('HEAD');
+  if (texte && dans === 'fichier') args.push('--', texte);
+  const { stdout } = await A.g(dir, args);
+  /* Les commits pas encore poussés : ceux qu'un reset ferait vraiment disparaître (les autres
+     restent sur le serveur), et ceux qu'on reconnaît d'un coup d'œil avant de pousser. */
+  let nonPousses = new Set();
+  if (st.upstream) {
+    const r = await A.g(dir, ['rev-list', '--max-count=500', '@{u}..HEAD']).catch(() => null);
+    if (r) nonPousses = new Set(r.stdout.split('\n').filter(Boolean));
+  }
+  const commits = stdout.split('\x1e').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [sha, court, auteur, date, sujet, parents, refs] = l.split('\x1f');
+    return {
+      sha, court, auteur, date, sujet,
+      parents: String(parents || '').split(' ').filter(Boolean).length,
+      refs: String(refs || '').split(', ').map((r) => r.replace(/^HEAD -> /, '')).filter((r) => r && r !== 'HEAD'),
+      nonPousse: nonPousses.has(sha),
+    };
+  });
+  return { commits: commits.slice(0, PAGE), suite: commits.length > PAGE, head: st.sha };
+}
+
+async function verifierCommit(dir, sha) {
+  if (!SHA_RE.test(String(sha || ''))) throw A.erreur('err.atelier.commit-unknown', null, 404);
+  const r = await A.g(dir, ['cat-file', '-t', sha]).catch(() => null);
+  if (!r || r.stdout.trim() !== 'commit') throw A.erreur('err.atelier.commit-unknown', null, 404);
+}
+
+async function commit(rootId, name, sha) {
+  const dir = A.dossier(rootId, name);
+  await verifierCommit(dir, sha);
+  const { stdout } = await A.g(dir, ['show', '-s', '--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%P%x1f%B', sha]);
+  const [complet, auteur, email, date, parents, ...corps] = stdout.split('\x1f');
+  const nbParents = String(parents || '').split(' ').filter(Boolean).length;
+  /* Un merge se lit contre son PREMIER parent : c'est « ce que ce merge a apporté à la
+     branche », pas le diff combiné que git montre par défaut et que personne ne sait lire. */
+  const { stdout: diff } = nbParents > 1
+    ? await A.g(dir, ['diff', '-M', `${complet}^1`, complet])
+    : await A.g(dir, ['show', '--format=', '-p', '-M', complet]);
+  return { sha: complet, auteur, email, date, parents: nbParents, message: corps.join('\x1f').trim(), ...A.bornerDiff(diff) };
+}
+
+const traces = (st) => st.files.filter((f) => f.nature !== 'nouveau');
+
+/* Changer de branche emporte les modifications en cours (comme `git switch`) ; git refuse de
+   lui-même si l'une d'elles serait écrasée. Une branche distante sans copie locale est créée en
+   la suivant. */
+async function seplacer(rootId, name, { sha, branche, distante } = {}) {
+  const dir = A.dossier(rootId, name);
+  return A.verrou(dir, async () => {
+    const st = await A.lireStatut(dir);
+    if (branche || distante) {
+      const b = String(branche || distante);
+      if (!BRANCHE_RE.test(b)) throw A.erreur('err.navigate.invalid-branch', { branch: b });
+      const ns = distante ? 'refs/remotes/' : 'refs/heads/';
+      await A.g(dir, ['show-ref', '--verify', '-q', ns + b])
+        .catch(() => { throw A.erreur('err.navigate.invalid-branch', { branch: b }); });
+      try { await A.g(dir, distante ? ['switch', '-q', '--track', b] : ['switch', '-q', b]); }
+      catch (e) { throw new Error(t('err.atelier.checkout-failed', { raison: A.raison(e) })); }
+      const local = distante ? b.slice(b.indexOf('/') + 1) : b;
+      return { ok: true, branche: local, emportes: traces(st).length };
+    }
+    await verifierCommit(dir, sha);
+    // Partir en HEAD détachée avec des modifications : elles suivraient, et on les retrouverait
+    // mélangées à un état du passé. On demande de les mettre de côté d'abord.
+    if (traces(st).length) throw A.erreur('err.atelier.dirty');
+    try { await A.g(dir, ['checkout', '-q', '--detach', sha]); }
+    catch (e) { throw new Error(t('err.atelier.checkout-failed', { raison: A.raison(e) })); }
+    return { ok: true, precedente: st.branch };
+  });
+}
+
+async function brancheIci(rootId, name, sha, nom) {
+  const dir = A.dossier(rootId, name);
+  const b = String(nom || '').trim();
+  if (!BRANCHE_RE.test(b)) throw A.erreur('err.navigate.invalid-branch', { branch: b });
+  return A.verrou(dir, async () => {
+    await verifierCommit(dir, sha);
+    if (await A.g(dir, ['rev-parse', '--verify', '--quiet', `refs/heads/${b}`]).then(() => true, () => false)) {
+      throw A.erreur('err.atelier.branch-exists', { branch: b });
+    }
+    try { await A.g(dir, ['checkout', '-q', '-b', b, sha]); }
+    catch (e) { throw new Error(t('err.atelier.checkout-failed', { raison: A.raison(e) })); }
+    return { ok: true, branche: b };
+  });
+}
+
+async function revert(rootId, name, sha) {
+  const dir = A.dossier(rootId, name);
+  return A.verrou(dir, async () => {
+    await verifierCommit(dir, sha);
+    const st = await A.lireStatut(dir);
+    if (traces(st).length) throw A.erreur('err.atelier.dirty');
+    const { stdout } = await A.g(dir, ['show', '-s', '--format=%P', sha]);
+    const args = ['revert', '--no-edit'];
+    if (stdout.trim().split(' ').filter(Boolean).length > 1) args.push('-m', '1');
+    try { await A.g(dir, [...args, sha]); }
+    catch (e) {
+      // Un revert en conflit laisse le dépôt au milieu du geste : on le défait, rien n'a changé.
+      await A.g(dir, ['revert', '--abort']).catch(() => {});
+      throw Object.assign(new Error(t('err.atelier.revert-conflict', { raison: A.raison(e) })), { status: 409 });
+    }
+    const r = await A.g(dir, ['log', '-1', '--format=%H']);
+    return { ok: true, sha: r.stdout.trim() };
+  });
+}
+
+async function reset(rootId, name, sha, mode) {
+  const dir = A.dossier(rootId, name);
+  const m = mode === 'hard' ? 'hard' : 'soft';
+  return A.verrou(dir, async () => {
+    await verifierCommit(dir, sha);
+    const st = await A.lireStatut(dir);
+    if (st.detached) throw A.erreur('err.atelier.detached');
+    /* Seulement vers un ANCÊTRE de la branche : « ramener la branche à ce commit » n'a de
+       sens que sur son propre historique, et c'est ce que l'écran propose. */
+    const ancetre = await A.g(dir, ['merge-base', '--is-ancestor', sha, 'HEAD']).then(() => true, () => false);
+    if (!ancetre) throw A.erreur('err.atelier.not-ancestor');
+    const fichiers = m === 'hard' ? traces(st).flatMap((f) => (f.orig ? [f.path, f.orig] : [f.path])) : [];
+    const sauvegarde = A.sauvegarder(dir, fichiers, { raison: `reset-${m}`, head: st.sha, mode: m });
+    await A.g(dir, ['reset', '-q', `--${m}`, sha]);
+    return { ok: true, sauvegarde };
+  });
+}
+
+/* ---------- L'historique d'UN fichier ----------
+   Les fichiers suivis (pour le choisir), ses commits en suivant ses renommages (`--follow`), et à
+   chaque commit : son diff, son contenu, l'écart avec la version de travail, et le geste de le
+   récupérer tel qu'il était. */
+const MAX_SUIVIS = 20000;
+
+async function fichiers(rootId, name) {
+  const dir = A.dossier(rootId, name);
+  const { stdout } = await A.g(dir, ['ls-files', '-z']);
+  const tous = stdout.split('\0').filter(Boolean);
+  return { fichiers: tous.slice(0, MAX_SUIVIS), tronque: tous.length > MAX_SUIVIS };
+}
+
+// Un chemin tel que git le comprend : relatif, sans `..`, sans caractère de contrôle.
+function cheminSur(p) {
+  const c = String(p || '').replace(/^\/+/, '');
+  if (!c || c.length > 1000 || /(^|\/)\.\.(\/|$)/.test(c) || /[\0-\x1f]/.test(c)) throw A.erreur('err.atelier.unknown-file', { path: c });
+  return c;
+}
+
+async function logFichier(rootId, name, { path: p, skip = 0 } = {}) {
+  const dir = A.dossier(rootId, name);
+  const chemin = cheminSur(p);
+  const st = await A.lireStatut(dir);
+  if (!st.sha) return { commits: [], suite: false };
+  const { stdout } = await A.g(dir, ['log', '--follow', '-M', '--name-status', '--format=%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s',
+    `-n${PAGE + 1}`, `--skip=${Math.max(0, Number(skip) || 0)}`, 'HEAD', '--', chemin]);
+  const commits = stdout.split('\x1e').filter((b) => b.trim()).map((bloc) => {
+    const [tete, ...reste] = bloc.split('\n');
+    const [sha, court, auteur, date, sujet] = tete.split('\x1f');
+    const ns = reste.map((l) => l.split('\t')).find((c) => c.length >= 2) || [];
+    const statut = String(ns[0] || 'M')[0];
+    return { sha, court, auteur, date, sujet, statut, chemin: ns[ns.length - 1] || chemin, ancien: statut === 'R' ? ns[1] : null };
+  });
+  return { commits: commits.slice(0, PAGE), suite: commits.length > PAGE };
+}
+
+// À un commit : le diff du fichier par ce commit, ou (actuel) l'écart entre ce commit et la copie de travail.
+async function diffFichierAu(rootId, name, { sha, path: p, ancien, actuel = false } = {}) {
+  const dir = A.dossier(rootId, name);
+  await verifierCommit(dir, sha);
+  const chemin = cheminSur(p);
+  const chemins = ancien ? [cheminSur(ancien), chemin] : [chemin];
+  const { stdout } = actuel
+    ? await A.g(dir, ['diff', '-M', sha, '--', ...chemins])
+    : await A.g(dir, ['show', '--format=', '-p', '-M', sha, '--', ...chemins]);
+  return A.bornerDiff(stdout);
+}
+
+async function versionAu(rootId, name, { sha, path: p } = {}) {
+  const dir = A.dossier(rootId, name);
+  await verifierCommit(dir, sha);
+  const chemin = cheminSur(p);
+  const objet = `${sha}:${chemin}`;
+  const r = await A.g(dir, ['cat-file', '-s', objet]).catch(() => null);
+  if (!r) return { absent: true };
+  if (Number(r.stdout.trim()) > A.DIFF_MAX) return { trop_gros: true };
+  const { stdout } = await A.g(dir, ['cat-file', 'blob', objet]);
+  if (stdout.includes('\0')) return { binaire: true };
+  return { texte: stdout };
+}
+
+/* ---------- L'arbre du dépôt (onglet Fichiers) ----------
+   Ce qui est sur le disque : les fichiers suivis et les nouveaux non ignorés. Un fichier en
+   conflit figure une fois par étage dans l'index : dédoublonné. */
+async function arbre(rootId, name) {
+  const dir = A.dossier(rootId, name);
+  const { stdout } = await A.g(dir, ['ls-files', '-co', '--exclude-standard', '-z']);
+  const tous = [...new Set(stdout.split('\0').filter(Boolean))].sort();
+  return { fichiers: tous.slice(0, MAX_SUIVIS), tronque: tous.length > MAX_SUIVIS };
+}
+
+/* Le contenu d'un fichier : celui de la copie de travail, ou tel qu'il est sur une branche ou à
+   un commit (`ref`), résolu en SHA d'abord — un nom commençant par `-` n'arrive jamais à git. */
+async function contenu(rootId, name, { path: p, ref } = {}) {
+  const dir = A.dossier(rootId, name);
+  const chemin = cheminSur(p);
+  if (ref) {
+    const r = String(ref);
+    if (!SHA_RE.test(r) && !BRANCHE_RE.test(r)) throw A.erreur('err.atelier.commit-unknown', null, 404);
+    const res = await A.g(dir, ['rev-parse', '--verify', '-q', `${r}^{commit}`]).catch(() => null);
+    if (!res) throw A.erreur('err.atelier.commit-unknown', null, 404);
+    const sha = res.stdout.trim();
+    return { sha, ...(await versionAu(rootId, name, { sha, path: chemin })) };
+  }
+  const abs = A.dansLeDepot(dir, chemin);
+  let s;
+  try { s = fs.lstatSync(abs); } catch { return { absent: true }; }
+  if (s.isSymbolicLink()) return { texte: fs.readlinkSync(abs) };
+  if (s.isDirectory()) return { sous_module: true };
+  if (s.size > A.DIFF_MAX) return { trop_gros: true };
+  const buf = fs.readFileSync(abs);
+  if (buf.includes(0)) return { binaire: true };
+  return { texte: buf.toString('utf8') };
+}
+
+/* Récupérer le fichier tel qu'il était à ce commit : il remplace la version de travail (sauvegardée
+   d'abord) et arrive indexé, comme `git checkout <sha> -- fichier`. */
+async function recuperer(rootId, name, { sha, path: p } = {}) {
+  const dir = A.dossier(rootId, name);
+  await verifierCommit(dir, sha);
+  const chemin = cheminSur(p);
+  A.dansLeDepot(dir, chemin);
+  return A.verrou(dir, async () => {
+    const st = await A.lireStatut(dir);
+    if (st.files.some((f) => f.path === chemin && f.nature === 'conflit')) throw A.erreur('err.atelier.conflicts');
+    await A.g(dir, ['cat-file', '-e', `${sha}:${chemin}`]).catch(() => { throw A.erreur('err.atelier.not-in-commit', { path: chemin }); });
+    const sauvegarde = A.sauvegarder(dir, [chemin], { raison: 'recuperer' });
+    await A.g(dir, ['checkout', '-q', sha, '--', chemin]);
+    A.noterApres(dir, sauvegarde.id);
+    return { ok: true, sauvegarde };
+  });
+}
+
+module.exports = { log, commit, seplacer, brancheIci, revert, reset, BRANCHE_RE, fichiers, logFichier, diffFichierAu, versionAu, recuperer, arbre, contenu };

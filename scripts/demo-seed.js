@@ -136,6 +136,130 @@ function depotLocalDeDemo() {
 
 depotLocalDeDemo();
 
+/* LA COPIE DE TRAVAIL DE « boutique-api », pour Git → Dépôt local. En démo, les répertoires
+ * locaux sont fictifs (`/home/moi/dev`) ; ce projet-là a pourtant une VRAIE copie, sous
+ * `<données>/poste/`, pour que l'écran se manipule pour de bon : un historique de quelques
+ * jours, deux commits pas encore poussés, deux stashs, et du travail en cours de chaque
+ * nature — modifié, indexé, supprimé, jamais suivi. Son remote est un dépôt nu voisin : pousser
+ * y fonctionne. */
+function posteDeDemo() {
+  const { execFileSync } = require('child_process');
+  const nu = path.join(DEMO_DIR, 'depots', 'boutique-api.git');
+  const w = path.join(DEMO_DIR, 'poste', 'boutique-api');
+  fs.mkdirSync(nu, { recursive: true });
+  fs.mkdirSync(w, { recursive: true });
+  const jour = (j, h) => new Date(Date.now() - j * 86400000 - h * 3600000).toISOString();
+  const g = (env, ...a) => execFileSync('git', a, { cwd: w, stdio: 'pipe', env: { ...process.env, ...env } });
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', '.'], { cwd: nu, stdio: 'pipe' });
+  g({}, 'init', '-q', '-b', 'main', '.');
+  g({}, 'config', 'user.email', 'moi@boutique.demo');
+  g({}, 'config', 'user.name', 'Moi');
+  g({}, 'remote', 'add', 'origin', nu);
+  const ecrire = (rel, txt) => { fs.mkdirSync(path.dirname(path.join(w, rel)), { recursive: true }); fs.writeFileSync(path.join(w, rel), txt); };
+  const commit = (msg, auteur, j, h) => {
+    const [nom, mail] = auteur;
+    const env = { GIT_AUTHOR_NAME: nom, GIT_AUTHOR_EMAIL: mail, GIT_AUTHOR_DATE: jour(j, h), GIT_COMMITTER_DATE: jour(j, h) };
+    g(env, 'add', '-A');
+    g(env, 'commit', '-qm', msg);
+  };
+  const LINA = ['Lina Roux', 'lina@boutique.demo'];
+  const KARIM = ['Karim Belkacem', 'karim@boutique.demo'];
+  const MOI = ['Moi', 'moi@boutique.demo'];
+  const panier = (lignes) => `// Panier : lignes, total, remise\n${lignes.join('\n')}\n\nmodule.exports = { total };\n`;
+
+  ecrire('README.md', '# boutique-api\n\nL’API de la boutique : catalogue, panier, commandes.\n');
+  ecrire('package.json', '{\n  "name": "boutique-api",\n  "version": "1.4.0",\n  "main": "src/index.js"\n}\n');
+  ecrire('src/index.js', "const panier = require('./panier');\nconst catalogue = require('./catalogue');\n\nmodule.exports = { panier, catalogue };\n");
+  ecrire('src/catalogue.js', "const PRODUITS = [\n  { id: 1, nom: 'Carnet', prix: 4.5 },\n  { id: 2, nom: 'Stylo', prix: 1.2 },\n];\n\nmodule.exports = { PRODUITS };\n");
+  ecrire('src/panier.js', panier(['function total(lignes) {', '  return lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '}']));
+  ecrire('src/ancien-export.js', "// Export CSV des paniers — remplacé par l'API commandes.\nmodule.exports = () => '';\n");
+  commit('catalogue et panier : première version', LINA, 9, 3);
+  ecrire('src/catalogue.js', "const PRODUITS = [\n  { id: 1, nom: 'Carnet', prix: 4.5 },\n  { id: 2, nom: 'Stylo', prix: 1.2 },\n  { id: 3, nom: 'Agenda 2027', prix: 12 },\n];\n\nmodule.exports = { PRODUITS };\n");
+  commit('catalogue : agenda 2027', KARIM, 7, 5);
+  ecrire('src/commandes.js', "// Commandes : création et suivi\nfunction creer(panier) {\n  return { id: Date.now(), lignes: panier, statut: 'nouvelle' };\n}\n\nmodule.exports = { creer };\n");
+  commit('commandes : création d’une commande depuis le panier', LINA, 5, 2);
+  // Des versions, pour la Chronologie : un tag annoté par release, poussé avec main.
+  g({ GIT_COMMITTER_DATE: jour(5, 1) }, 'tag', '-a', 'v1.3.0', '-m', 'Release 1.3 — commandes');
+  ecrire('src/panier.js', panier(['function total(lignes) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  return Math.round(brut * 100) / 100;', '}']));
+  commit('panier : total arrondi au centime', KARIM, 3, 6);
+  g({ GIT_COMMITTER_DATE: jour(3, 5) }, 'tag', '-a', 'v1.4.0', '-m', 'Release 1.4 — total arrondi');
+  g({}, 'push', '-q', '-u', 'origin', 'main', '--follow-tags');
+  // De quoi changer de branche : une locale, et une distante qu'on n'a pas encore chez soi.
+  g({}, 'branch', 'correctif/tva');
+  // …et un tag jamais poussé : « Actualiser depuis origin » le nomme avant de le retirer.
+  g({}, 'tag', 'essai-tva', 'correctif/tva');
+  g({}, 'push', '-q', 'origin', 'HEAD:refs/heads/feature/paiement');
+  g({}, 'fetch', '-q', 'origin');
+  // Deux commits locaux, pas encore poussés.
+  ecrire('src/commandes.js', "// Commandes : création et suivi\nfunction creer(panier) {\n  return { id: Date.now(), lignes: panier, statut: 'nouvelle' };\n}\n\nfunction annuler(commande) {\n  return { ...commande, statut: 'annulée' };\n}\n\nmodule.exports = { creer, annuler };\n");
+  commit('commandes : annulation', MOI, 1, 4);
+  ecrire('README.md', '# boutique-api\n\nL’API de la boutique : catalogue, panier, commandes.\n\n## Lancer\n\n    npm start\n');
+  commit('readme : comment lancer', MOI, 0, 5);
+
+  // Deux stashs : une piste abandonnée, puis une idée mise de côté avec un fichier nouveau.
+  ecrire('src/catalogue.js', fs.readFileSync(path.join(w, 'src/catalogue.js'), 'utf8').replace("prix: 12 }", "prix: 12, stock: 40 }"));
+  g({}, 'stash', 'push', '-q', '-m', 'essai : stock dans le catalogue');
+  ecrire('src/livraison.js', "// Frais de livraison — idée à reprendre\nmodule.exports = (total) => (total >= 50 ? 0 : 4.9);\n");
+  ecrire('src/panier.js', panier(['const livraison = require(\'./livraison\');', '', 'function total(lignes) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  return Math.round((brut + livraison(brut)) * 100) / 100;', '}']));
+  g({}, 'stash', 'push', '-q', '--include-untracked', '-m', 'frais de livraison (à reprendre)');
+
+  // Le travail en cours : de chaque nature.
+  ecrire('src/panier.js', panier(['const REMISE_FIDELITE = 0.05;', '', 'function total(lignes, fidele = false) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  const net = fidele ? brut * (1 - REMISE_FIDELITE) : brut;', '  return Math.round(net * 100) / 100;', '}']));
+  ecrire('package.json', '{\n  "name": "boutique-api",\n  "version": "1.5.0",\n  "main": "src/index.js"\n}\n');
+  g({}, 'add', 'package.json');
+  fs.rmSync(path.join(w, 'src/ancien-export.js'));
+  ecrire('src/remise.js', "// Remise fidélité : à brancher sur le panier\nmodule.exports = { taux: 0.05 };\n");
+  ecrire('notes.txt', 'À faire : brancher la remise sur la commande.\n');
+}
+posteDeDemo();
+
+/* « boutique-web » : une copie de travail ARRÊTÉE EN PLEIN MERGE, pour l'outil de résolution à
+ * trois volets. `develop` et `feature/theme-sombre` ont touché les mêmes lignes de deux fichiers
+ * (deux conflits), et chacune a aussi fait des changements sans conflit, que l'outil applique
+ * tout seul. Un troisième fichier s'est fusionné sans heurt. Pas de remote : rien à pousser. */
+function posteEnConflitDeDemo() {
+  const { execFileSync } = require('child_process');
+  const w = path.join(DEMO_DIR, 'poste', 'boutique-web');
+  fs.mkdirSync(w, { recursive: true });
+  const jour = (j) => new Date(Date.now() - j * 86400000).toISOString();
+  const g = (env, ...a) => execFileSync('git', a, { cwd: w, stdio: 'pipe', env: { ...process.env, ...env } });
+  g({}, 'init', '-q', '-b', 'develop', '.');
+  g({}, 'config', 'user.email', 'moi@boutique.demo');
+  g({}, 'config', 'user.name', 'Moi');
+  const ecrire = (rel, txt) => { fs.mkdirSync(path.dirname(path.join(w, rel)), { recursive: true }); fs.writeFileSync(path.join(w, rel), txt); };
+  const commit = (msg, nom, j) => {
+    const env = { GIT_AUTHOR_NAME: nom, GIT_AUTHOR_EMAIL: 'equipe@boutique.demo', GIT_AUTHOR_DATE: jour(j), GIT_COMMITTER_DATE: jour(j) };
+    g(env, 'add', '-A'); g(env, 'commit', '-qm', msg);
+  };
+  const theme = (l) => `// Thème de l’interface\n${l.join('\n')}\n`;
+  ecrire('src/theme.js', theme([
+    'export const couleurs = {', "  fond: '#ffffff',", "  texte: '#1b2230',", "  accent: '#2563eb',", '};', '',
+    'export function appliquer(racine) {', "  racine.style.setProperty('--fond', couleurs.fond);", "  racine.style.setProperty('--texte', couleurs.texte);", '}', '',
+    'export const police = "Inter, sans-serif";']));
+  ecrire('src/styles.css', ':root {\n  --rayon: 6px;\n  --espace: 8px;\n}\n\n.bouton {\n  padding: var(--espace);\n  border-radius: var(--rayon);\n}\n');
+  ecrire('src/panier.js', "export function total(lignes) {\n  return lignes.reduce((s, l) => s + l.prix * l.qte, 0);\n}\n");
+  ecrire('README.md', '# boutique-web\n\nLe site de la boutique.\n');
+  commit('init : thème, styles et panier', 'Lina Roux', 6);
+  g({}, 'checkout', '-q', '-b', 'feature/theme-sombre');
+  ecrire('src/theme.js', theme([
+    'export const couleurs = {', "  fond: '#0f1420',", "  texte: '#e6ebf5',", "  accent: '#2563eb',", '};', '',
+    'export function appliquer(racine) {', "  racine.style.setProperty('--fond', couleurs.fond);", "  racine.style.setProperty('--texte', couleurs.texte);",
+    "  racine.dataset.theme = 'sombre';", '}', '',
+    'export const police = "Inter, sans-serif";']));
+  ecrire('src/styles.css', ':root {\n  --rayon: 4px;\n  --espace: 8px;\n  color-scheme: dark;\n}\n\n.bouton {\n  padding: var(--espace);\n  border-radius: var(--rayon);\n}\n');
+  commit('thème sombre : couleurs et color-scheme', 'Karim Belkacem', 3);
+  g({}, 'checkout', '-q', 'develop');
+  ecrire('src/theme.js', theme([
+    'export const couleurs = {', "  fond: '#f5f7fb',", "  texte: '#1b2230',", "  accent: '#1d4ed8',", '};', '',
+    'export function appliquer(racine) {', "  racine.style.setProperty('--fond', couleurs.fond);", "  racine.style.setProperty('--texte', couleurs.texte);", '}', '',
+    'export const police = "Inter, system-ui, sans-serif";']));
+  ecrire('src/styles.css', ':root {\n  --rayon: 8px;\n  --espace: 8px;\n}\n\n.bouton {\n  padding: var(--espace) calc(var(--espace) * 2);\n  border-radius: var(--rayon);\n}\n');
+  ecrire('src/panier.js', "export function total(lignes) {\n  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);\n  return Math.round(brut * 100) / 100;\n}\n");
+  commit('develop : fond plus doux, accent plus foncé, boutons plus larges', 'Lina Roux', 1);
+  try { g({}, 'merge', '--no-edit', 'feature/theme-sombre'); } catch { /* attendu : deux conflits */ }
+}
+posteEnConflitDeDemo();
+
 const PROJECTS = [
   { project: 'groupe/api-core', url: 'https://gitlab.demo/groupe/api-core.git', forge: 'gitlab' },
   { project: 'groupe/webapp-front', url: 'https://gitlab.demo/groupe/webapp-front.git', forge: 'gitlab' },
@@ -781,6 +905,29 @@ const t6 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, s
   db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?').run(f2, tg.lastInsertRowid);
 }
 
+/* Session « PLANIFIER D'ABORD » dont le plan a été APPROUVÉ puis codé : la ligne du projet garde « Plan approuvé »,
+   qui rouvre le plan réalisé, marqué dans la liste des itérations. */
+const t6b = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, plan_first, label, created_at, updated_at) VALUES (?,?,?,?,?,?,1,?,?,?)')
+  .run(repoIds['groupe/api-core'], 'Ajoute une limite de débit de 100 requêtes par minute et par clé d’API sur /search.',
+    'ai/search-rate-limit', 'main', 'committed', 'code', 'Limite de débit /search', at(1.2), at(1));
+{
+  const tg = db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at) VALUES (?,?,?,?,?,?,?)')
+    .run(t6b.lastInsertRowid, repoIds['groupe/api-core'], 'ai/search-rate-limit', 'main', 'committed', 'a11ce5e', at(1));
+  const dir = ensureDir(path.join(TASKS_DIR, String(t6b.lastInsertRowid), String(tg.lastInsertRowid)));
+  const f1 = path.join(dir, 'output-v1.md');
+  fs.writeFileSync(f1, ['# Plan — limite de débit sur /search', '',
+    '1. `src/http/ratelimit.js` : un compteur à fenêtre glissante par clé d’API, en mémoire (pas de Redis : une seule instance).',
+    '2. `src/routes/search.js` : le middleware devant la route ; au-delà de 100/min, une 429 avec `Retry-After`.',
+    '3. `test/search.test.js` : la 101e requête de la minute est refusée, la première de la minute suivante passe.'].join('\n'), 'utf8');
+  db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at, approved_at) VALUES ('task',?,?,1,'plan',?,?,?,?)`)
+    .run(t6b.lastInsertRowid, tg.lastInsertRowid, 'Rédige un plan d’implémentation pour : limite de débit sur /search.', f1, at(1.2), at(1.1));
+  const f2 = path.join(dir, 'output-v2.md');
+  fs.writeFileSync(f2, 'Plan réalisé : middleware `ratelimit` devant /search (429 + Retry-After), trois tests ajoutés.', 'utf8');
+  db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('task',?,?,2,'run',?,?,?)`)
+    .run(t6b.lastInsertRowid, tg.lastInsertRowid, 'Le plan que tu as proposé est approuvé. Réalise-le maintenant.', f2, at(1));
+  db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?').run(f2, tg.lastInsertRowid);
+}
+
 /* Session RANGÉE + prompt LONG : les deux nouveautés de la liste réunies sur une seule fiche.
    Elle n'apparaît qu'en cochant « afficher les sessions masquées », et son prompt dépasse
    trois lignes, donc « Voir plus » s'y affiche. */
@@ -1013,6 +1160,48 @@ const lt0 = db.prepare('INSERT INTO local_task (prompt, status, created_at, upda
   .run('Passe ces scripts en ES modules et remplace les require() restants.', 'new', at(0.4), at(0.4));
 db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUES (?,?,?,?)')
   .run(lt0.lastInsertRowid, '/home/moi/dev/scripts', 'new', at(0.4));
+/* Codage hors dépôt dont UN SUIVI A ÉCHOUÉ dans un dossier : l'agent a fait sa passe, le push a été refusé.
+   La ligne du dossier en erreur propose « Rejouer le suivi » (sa consigne au survol) et garde « Envoyer un
+   suivi », prérempli de cette consigne ; l'autre dossier, traité, porte un suivi ENREGISTRÉ pour plus tard, que la
+   carte propose d'envoyer (« Envoyer les suivis enregistrés (1) »). */
+{
+  const lt = db.prepare('INSERT INTO local_task (prompt, label, status, created_at, updated_at) VALUES (?,?,?,?,?)')
+    .run('Passe les deux scripts de purge en PHP 8.4 et mets à jour leur Dockerfile.', 'Purges en PHP 8.4', 'error', at(0.2), at(0.2));
+  const dossiers = [
+    ['/home/moi/dev/purge-comptes', 'done', null, null, 'Ajoute un test de la purge sur une base vide.'],
+    ['/home/moi/dev/purge-journaux', 'error', 'git push : la connexion TLS au serveur a été refusée (certificat inconnu)',
+      'Garde aussi la compatibilité PHP 8.3 dans le Dockerfile.'],
+  ];
+  for (const [p, statut, erreur, suivi, enregistre] of dossiers) {
+    const info = db.prepare('INSERT INTO local_task_dir (task_id, path, status, last_error, followup_failed, followup_draft, updated_at) VALUES (?,?,?,?,?,?,?)')
+      .run(lt.lastInsertRowid, p, statut, erreur, suivi, enregistre || null, at(0.2));
+    const dir = ensureDir(path.join(TASKS_DIR, 'local', String(lt.lastInsertRowid), String(info.lastInsertRowid)));
+    const out = path.join(dir, 'output.md');
+    fs.writeFileSync(out, '## Ce que j’ai fait\n\n- Image passée en `php:8.4-cli`.\n- Paramètres implicitement nullables rendus explicites.\n', 'utf8');
+    db.prepare('UPDATE local_task_dir SET output_path = ?, session_key = ?, session_backend = ? WHERE id = ?')
+      .run(out, `demo-local-${info.lastInsertRowid}`, 'claude', info.lastInsertRowid);
+  }
+}
+/* Codage hors dépôt « PLANIFIER D'ABORD » : la première passe a rendu le plan du dossier, qui attend son
+   approbation. La ligne du dossier propose « Lire le plan », la remarque, « Régénérer le plan » et
+   « Approuver et coder » ; la frise de la carte s'arrête sur l'étape Plan, à toi. */
+{
+  const lt = db.prepare('INSERT INTO local_task (prompt, label, status, plan_first, created_at, updated_at) VALUES (?,?,?,1,?,?)')
+    .run('Ajoute un mode --dry-run au script de sauvegarde : il liste ce qu’il copierait, sans rien écrire.', 'Sauvegarde à blanc', 'planned', at(0.3), at(0.3));
+  const dir = db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUES (?,?,?,?)')
+    .run(lt.lastInsertRowid, '/home/moi/dev/scripts', 'planned', at(0.3));
+  const sortie = ensureDir(path.join(TASKS_DIR, 'local', String(lt.lastInsertRowid), String(dir.lastInsertRowid)));
+  const f = path.join(sortie, 'output-v1.md');
+  fs.writeFileSync(f, ['# Plan — sauvegarde à blanc', '',
+    '1. `backup.sh` : lire une option `--dry-run` (ou `-n`) au début, dans la boucle des arguments existante.',
+    '2. Remplacer chaque `cp` et `rsync` par une fonction `copier()` qui, à blanc, affiche `would copy <src> → <dst>` au lieu de copier.',
+    '3. `README.md` : documenter l’option, avec un exemple.', '',
+    '**Risque** : `rsync --delete` supprime aussi ; à blanc, je passe `--dry-run` à rsync plutôt que de le sauter, pour lister les suppressions.', '',
+    '**Question** : faut-il un code de sortie différent quand il y aurait quelque chose à copier ?'].join('\n'), 'utf8');
+  db.prepare('UPDATE local_task_dir SET output_path = ? WHERE id = ?').run(f, dir.lastInsertRowid);
+  db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('local',?,?,1,'plan',?,?,?)`)
+    .run(lt.lastInsertRowid, dir.lastInsertRowid, 'Rédige un plan d’implémentation pour : mode --dry-run du script de sauvegarde.', f, at(0.3));
+}
 /* Codage hors dépôt AVEC UNE BRANCHE : le dossier est un dépôt git (`boutique-api`), la session y a créé
    sa branche, commité, poussé, et la merge request s'est ouverte parce que son remote est un dépôt connu.
    C'est la carte qui montre la branche, l'état du commit et le lien de la MR sur chaque dossier. */
@@ -1465,6 +1654,32 @@ mrsP3x.forEach((mr) => {
         preuve: 'Le scénario échoue sur un délai de connexion au bac à sable de paiement ; la branche ne touche pas ce client.' } } },
   ];
   db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify(etapes), chaineId);
+
+  /* HORS DÉPÔT, LA CHAÎNE AUSSI : « Cache des tarifs », codée dans le dossier `api-core` de l'utilisateur, sa
+     branche poussée — et sa SESSION DE VALIDATION sur le dépôt reconnu par le remote, où la chaîne est passée
+     au vert. La carte hors dépôt dit « tout est vert » et ouvre la session de validation, qui ramène à elle. */
+  {
+    const branche = 'feature/cache-tarifs';
+    const demande = 'Mets en cache la grille tarifaire (5 min) et invalide-la à chaque import.';
+    const lt = db.prepare(`INSERT INTO local_task (prompt, label, status, branch, auto_push, verify_chain, created_at, updated_at, finished_at)
+      VALUES (?,?,?,?,1,?,?,?,?)`).run(demande, 'Cache des tarifs', 'done', branche, JSON.stringify([verifierId]), at(0.9), at(0.9), at(0.9)).lastInsertRowid;
+    db.prepare(`INSERT INTO local_task_dir (task_id, path, status, branch, base_branch, git_status, commit_sha, updated_at)
+      VALUES (?,?,?,?,?,?,?,?)`).run(lt, '/home/moi/dev/api-core', 'done', branche, 'main', 'pushed', 'c4ce7a1', at(0.9));
+    const val = db.prepare(`INSERT INTO task (repo_id, prompt, label, branch, base_branch, status, kind, verify_chain, auto_push, local_task_id, created_at, updated_at)
+      VALUES (?,?,?,?,?,'pushed','code',?,1,?,?,?)`).run(repoIds['groupe/api-core'], demande, 'Validation · Cache des tarifs', branche, 'main',
+      JSON.stringify([verifierId]), lt, at(0.89), at(0.89)).lastInsertRowid;
+    db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at)
+      VALUES (?,?,?,?,'pushed',?,?)`).run(val, repoIds['groupe/api-core'], branche, 'main', 'c4ce7a1', at(0.89));
+    const cid = db.prepare('INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?,?,?,?,?)')
+      .run(val, '[]', 'passed', at(0.88), at(0.85)).lastInsertRowid;
+    const run = (ref, quand) => {
+      const id = verif(null, verifierId, 'integ (démo)', 'verified_pass', [{ ...api, branch: ref }], quand);
+      db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(cid, id);
+      return { verification_id: id, sig: '', at: quand };
+    };
+    db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify([{ verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null,
+      base: { depuis: 0, runs: [run('main', at(0.87))] }, head: { depuis: 0, runs: [run(branche, at(0.86))] } }]), cid);
+  }
 
   /* « PRÊT À LANCER » : une session de la journée enregistrée sans être lancée — ticket PROJ-1421, dépôt saisi
      dans la fenêtre, chaîne reprise du modèle. Le cockpit la propose avec Lancer, Éditer, Supprimer. */
@@ -2243,6 +2458,11 @@ async function semerPlugins() {
     if (chemin) require('../src/data/localstate').etat.ecrire('author', chemin, 'name', 'Ali');
   }
   counts.team_decision = dec ? 1 : 0;
+  /* LES PIPELINES (Dev IA → Pipelines) : trois pipelines et un lancement dans chaque état. En dernier : ils
+     s'appuient sur les dépôts, les vérificateurs, une session et une merge request déjà semés. */
+  const pl = require('../src/jobs/pipeline/demo').semer(db, at);
+  counts.pipelines = pl.pipelines;
+  counts.pipeline_runs = pl.lancements;
 }
 
 semerDiffsLocaux().then(semerPlugins).then(() => {

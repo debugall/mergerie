@@ -9,7 +9,7 @@ function ctxRepoRowHtml(idx, sel = {}) {
   return `<div class="target-row" data-row="${idx}">
     ${repoComboHtml(sel.repo_id, { idClass: 'ctx-repo', defaultFirst: false })}
     <div class="combo ctx-branch-combo">
-      <input class="ctx-branch" data-pick-ctx="1" autocomplete="off" value="${esc(sel.branch || '')}" placeholder="${tr('task.ctx.branch-ph')}" />
+      <input class="ctx-branch" data-pick-ctx="1" autocomplete="off" value="${esc(sel.branch || '')}" aria-label="${tr('task.ctx.branch-ph')}" placeholder="${tr('task.ctx.branch-ph')}" />
       <div class="combo-options" hidden></div>
     </div>
     <button type="button" class="btn btn-icon btn-sm btn-danger" data-rmctx="${idx}" title="${tr('task.ctx.remove')}"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>

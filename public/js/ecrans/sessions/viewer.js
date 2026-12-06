@@ -148,7 +148,7 @@ function renderPassList(passes, courante, tokensTotal) {
       <button type="button" class="pass-open" title="${esc(prompt || tr('task.pass.no-prompt'))}">
         <span class="pass-item-head">${esc(tr('task.pass.option', {
     n: p.n, kind: tr(`task.pass.kind.${p.kind}`), date: fmtDateTime(p.created_at),
-  }))}${p.tokens_est != null ? ` <span class="muted">· ${esc(tr('task.cost.tokens', { n: fmtMilliers(p.tokens_est) }))}</span>` : ''}</span>
+  }))}${p.approved ? ` <span class="tag done">${esc(tr('task.pass.approved-tag'))}</span>` : ''}${p.tokens_est != null ? ` <span class="muted">· ${esc(tr('task.cost.tokens', { n: fmtMilliers(p.tokens_est) }))}</span>` : ''}</span>
         ${titre ? `<span class="pass-item-name">${esc(titre)}</span>` : ''}
         <span class="pass-item-prompt${prompt ? '' : ' muted'}">${esc(prompt || tr('task.pass.no-prompt'))}</span>
       </button>
@@ -241,7 +241,8 @@ function passBodyHtml(p) {
   const diff = p.has_diff
     ? `<p class="pass-diff-line"><button type="button" class="btn btn-sm" data-passdiff="${p.n}">${svgIco('eye')}<span>${esc(tr('task.pass.diff'))}</span></button></p>`
     : (p.no_change ? `<p class="muted pass-diff-line">${esc(tr('task.pass.no-change'))}</p>` : '');
-  return (prompt ? `<h3>${esc(tr('task.pass.prompt'))}</h3><pre class="pass-prompt">${esc(prompt)}</pre>` : '')
+  return (p.approved_at ? `<p class="pass-diff-line"><span class="tag done">${esc(tr('task.pass.approved-on', { date: fmtDateTime(p.approved_at) }))}</span></p>` : '')
+    + (prompt ? `<h3>${esc(tr('task.pass.prompt'))}</h3><pre class="pass-prompt">${esc(prompt)}</pre>` : '')
     + diff
     + `<h3>${esc(tr('task.pass.answer'))}</h3>`
     + (p.output ? mdToHtml(p.output, IA) : `<p class="muted">${esc(tr('task.no-output'))}</p>`);

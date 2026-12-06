@@ -324,6 +324,17 @@ function verifyBloquePar(repoIds) {
 const RUNNERS = Object.create(null);
 function enregistrer(kind, fn) { RUNNERS[kind] = fn; }
 
+/* LA FIN D'UN JOB, DITE À QUI VEUT L'ENTENDRE. L'ordonnanceur appelle `notifierFinDeJob` au seul endroit
+   où un job se termine (succès, erreur, arrêt — et retrait de la file) ; le moteur de pipelines s'y inscrit
+   pour faire avancer le lancement qui portait ce job. Un abonné qui lève est ignoré : la fin d'un job ne
+   dépend jamais de ce qu'on en fait ensuite. */
+const abonnesFin = [];
+function surFinDeJob(fn) { if (typeof fn === 'function' && !abonnesFin.includes(fn)) abonnesFin.push(fn); }
+function notifierFinDeJob(jobId) {
+  for (const fn of abonnesFin) { try { fn(Number(jobId)); } catch { /* l'abonné ne fait pas échouer la file */ } }
+}
+
 module.exports = {
+  surFinDeJob, notifierFinDeJob,
   queue, active, MAX_RUNNING, activeJob, currentJob, runningJobs, queuedJobs, queueCount, parallelBusy, runningCount, setJob, insertLog, logLine, mrsToReview, mrRowById, jobKeys, jobTargets, runningTargets, keysClash, conflictsWithRunning, RETRYABLE, rememberRetry, canRetry, marquerFinExecution, reposDUnVerify, verifyBloquePar, RUNNERS, enregistrer,
 };

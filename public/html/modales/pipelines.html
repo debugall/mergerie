@@ -1,0 +1,80 @@
+<!-- PIPELINES : les trois fenêtres de l'écran (js/ecrans/pipelines/). Toutes réductibles dans le dock : la fenêtre est
+     masquée, jamais reconstruite — le dessin en cours, les champs et les ajustements y restent. -->
+
+<!-- L'éditeur : l'hôte du composant `plEditeurMonter` (palette, canevas, panneau). Sert aussi à « Modifier la suite »
+     d'un lancement arrêté — même dessin, nœuds déjà partis verrouillés. -->
+<div id="plEditeurModal" class="modal" hidden>
+    <div class="modal-box pl-fenetre">
+        <h3 id="plEditeurTitre" data-i18n="plui.editeur.titre">Pipeline</h3>
+        <div class="pl-fen-barre">
+            <input id="plEditeurNom" class="pl-nom" type="text" maxlength="120" autocomplete="off" placeholder="Nom du pipeline" data-i18n-placeholder="plui.editeur.nom-ph" aria-label="Nom du pipeline" data-i18n-aria="plui.editeur.nom-ph" />
+            <span id="plEditeurEtat" class="pl-fen-etat"></span>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-sm" data-action="pl-ed-journal-decl" hidden><svg class="ico ico-sm"><use href="#i-doc"/></svg><span data-i18n="plui.editeur.journal-decl">Journal du déclencheur</span></button>
+            <button type="button" class="btn btn-sm" data-action="pl-ed-simuler"><svg class="ico ico-sm"><use href="#i-eye"/></svg><span data-i18n="plui.editeur.simuler">Simuler</span></button>
+            <button type="button" class="btn btn-sm" data-action="pl-ed-historique"><svg class="ico ico-sm"><use href="#i-clock"/></svg><span data-i18n="plui.editeur.historique">Historique</span></button>
+            <button type="button" class="btn btn-sm" data-action="pl-ed-exporter"><svg class="ico ico-sm"><use href="#i-download"/></svg><span data-i18n="plui.act.exporter">Exporter</span></button>
+            <button type="button" class="btn btn-sm" data-action="pl-ed-dupliquer"><svg class="ico ico-sm"><use href="#i-copy"/></svg><span data-i18n="plui.act.dupliquer">Dupliquer</span></button>
+            <button type="button" class="btn btn-sm" data-action="pl-ed-reprendre" hidden><svg class="ico ico-sm"><use href="#i-play"/></svg><span data-i18n="plui.suite.enregistrer-reprendre">Enregistrer et reprendre</span></button>
+            <button type="button" class="btn btn-sm btn-primary" data-action="pl-ed-enregistrer"><svg class="ico ico-sm"><use href="#i-save"/></svg><span data-i18n="ui.save">Enregistrer</span></button>
+            <button type="button" class="btn btn-sm btn-ghost pl-fen-fermer" data-action="pl-ed-fermer" title="Fermer" data-i18n-title="ui.close" aria-label="Fermer" data-i18n-aria="ui.close"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
+        </div>
+        <!-- Ce que la fenêtre a à dire : « modifié ailleurs », les erreurs de validation, la version affichée. -->
+        <div id="plEditeurAlerte" class="pl-fen-alerte" hidden></div>
+        <div class="pl-fen-corps">
+            <div id="plEditeurCorps" class="pl-fen-canevas"></div>
+            <!-- Le tiroir : l'historique des versions, ou le résultat de « Simuler ». -->
+            <aside id="plEditeurTiroir" class="pl-tiroir" hidden></aside>
+        </div>
+    </div>
+</div>
+
+<!-- « Lancer… » : le formulaire du déclencheur et ce que le lancement va faire, à gauche ; le dessin, ajustable pour ce
+     lancement seulement, à droite ; les ajustements et leur « Rétablir » dessous. -->
+<div id="plLancerModal" class="modal" hidden>
+    <div class="modal-box pl-fenetre">
+        <h3 id="plLancerTitre" data-i18n="plui.lancer.titre-nu">Lancer</h3>
+        <div class="pl-fen-barre">
+            <span id="plLancerCompte" class="pl-tag pl-ambre" hidden></span>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-sm btn-ghost pl-fen-fermer" data-action="pl-lan-fermer" title="Fermer" data-i18n-title="ui.close" aria-label="Fermer" data-i18n-aria="ui.close"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="pl-fen-corps">
+            <div class="pl-lan-gauche">
+                <div id="plLancerForm" class="pl-lan-form"></div>
+                <p class="pl-lan-note muted" data-i18n="plui.lancer.note">Le canevas à droite est éditable comme dans l'éditeur : cliquer un nœud ou une flèche pour le régler, en ajouter, en supprimer. Rien de ce qui est changé ici ne modifie le pipeline enregistré, sauf si vous le demandez en bas.</p>
+                <div id="plLancerVa" class="pl-lan-va" aria-live="polite"></div>
+            </div>
+            <div class="pl-lan-droite">
+                <div id="plLancerCanevas" class="pl-fen-canevas"></div>
+                <div id="plLancerAjustements" class="pl-ajustements" hidden></div>
+            </div>
+        </div>
+        <div class="pl-fen-pied">
+            <span id="plLancerRefus" class="pl-lan-refus" role="alert"></span>
+            <span class="spacer"></span>
+            <button type="button" class="btn" data-action="pl-lan-fermer" data-i18n="ui.cancel">Annuler</button>
+            <button type="button" class="btn" data-action="pl-lan-go" data-enregistrer="nouveau" data-i18n="plui.lancer.go-nouveau">Lancer et enregistrer comme nouveau pipeline</button>
+            <button type="button" class="btn" data-action="pl-lan-go" data-enregistrer="pipeline" data-i18n="plui.lancer.go-pipeline">Lancer et enregistrer dans le pipeline</button>
+            <button type="button" class="btn btn-primary" data-action="pl-lan-go" data-enregistrer="non"><svg class="ico ico-sm"><use href="#i-play"/></svg><span data-i18n="plui.lancer.go">Lancer</span></button>
+        </div>
+    </div>
+</div>
+
+<!-- « Tout voir » : l'historique des lancements, qui grandit sans limite — recherche côté serveur, filtre par état,
+     pages de cinquante. -->
+<div id="plHistoModal" class="modal" hidden>
+    <div class="modal-box modal-lg pl-histo-boite">
+        <h3 data-i18n="plui.histo.titre">Historique des lancements</h3>
+        <div class="toolbar pl-histo-outils">
+            <input id="plHistoRecherche" class="search" type="search" placeholder="Pipeline, ticket, dépôt…" data-i18n-placeholder="plui.histo.recherche" aria-label="Chercher un lancement" data-i18n-aria="plui.histo.recherche-aria" />
+            <div id="plHistoEtats" class="segmented pl-histo-etats" role="group"></div>
+            <span id="plHistoTotal" class="muted"></span>
+        </div>
+        <div id="plHistoListe" class="pl-carte pl-histo-liste"></div>
+        <div class="modal-actions">
+            <button type="button" class="btn" data-action="pl-histo-plus" id="plHistoPlus" hidden data-i18n="plui.histo.plus">Afficher la suite</button>
+            <button type="button" class="btn" data-action="pl-histo-fermer" data-i18n="ui.close">Fermer</button>
+        </div>
+    </div>
+</div>

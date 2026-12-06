@@ -1,0 +1,204 @@
+/* ===== Git · Dépôt local =====
+   La liste à gauche, le détail (diff) à droite, chacun défilant dans sa colonne : un dépôt en
+   plein travail a cent fichiers modifiés, et le diff ouvert ne doit pas renvoyer la liste hors
+   de l'écran. Sous 900 px, les deux colonnes s'empilent. */
+.atl-intro { max-width: var(--w-lecture); }
+/* Un onglet par dépôt ouvert : le nom, la branche, les pastilles (● en cours, ⚠ conflit, ↑ pas poussé). */
+.atl-depots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+.atl-depot { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
+.atl-depot.active { border-color: var(--accent); background: var(--panel); box-shadow: inset 0 -2px 0 var(--accent); }
+.atl-depot-nom { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 4px 5px 10px; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.atl-depot-projet { font-weight: var(--fw-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atl-depot:not(.active) .atl-depot-projet { font-weight: normal; }
+.atl-depot-ref { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.atl-depot-badge { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.atl-depot-badge.atl-depot-err { color: var(--red-text); font-weight: var(--fw-bold); }
+.atl-depot-fermer { opacity: .55; }
+.atl-depot:hover .atl-depot-fermer, .atl-depot-fermer:focus-visible { opacity: 1; }
+/* « Ouvrir un dépôt » : un répertoire, puis un projet. */
+.atl-ajout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 14px; max-width: var(--w-lecture); margin-bottom: 12px; }
+.atl-ajout label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); color: var(--muted); }
+.atl-ajout .combo { width: 100%; }
+.atl-ailleurs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* La fenêtre « Dépôts locaux », par-dessus n'importe quel écran ; sous les modales (conflit, confirmation). */
+.atl-fenetre { position: fixed; inset: 0; z-index: var(--z-vue); background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center; padding: 2vh 2vw; }
+.atl-fenetre[hidden] { display: none; }
+.atl-fenetre-cadre { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--sh-3); overflow: hidden; }
+.atl-fenetre-tete { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.atl-fenetre-tete h3 { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-lg); }
+.atl-fenetre-aide { font-size: var(--fs-xs); margin-left: auto; }
+.atl-fenetre-corps { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 16px; }
+/* Le bouton de l'en-tête : rouge quand un dépôt ouvert a un conflit ou une opération arrêtée. */
+.atl-entete-btn.atl-entete-alerte { color: var(--red-text); border-color: var(--red); }
+.atl-entete-btn.atl-entete-alerte .activite-n { color: var(--red-text); }
+
+.atl-tete { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.atl-branche { display: inline-flex; align-items: center; gap: 6px; }
+.atl-branche-box .combo { width: 240px; max-width: 60vw; }
+.atl-branche-box .cb-search { font-weight: 600; }
+.atl-detachee { color: var(--amber-text); font-weight: var(--fw-med); }
+.atl-chemin { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.atl-tete-actions { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.atl-bandeau { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.atl-retour-box { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
+.atl-retour-box .combo { min-width: 200px; }
+
+.atl-sauvegardes { margin-top: 8px; border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 12px; background: var(--panel); }
+.atl-sauvegardes summary { cursor: pointer; font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 6px; }
+.atl-sauvegardes ul { list-style: none; margin: 8px 0 4px; padding: 0; }
+.atl-sauvegardes li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); }
+.atl-sauvegardes p { margin: 4px 0 2px; font-size: var(--fs-xs); }
+
+.atl-grille { display: grid; grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr); gap: 14px; align-items: start; }
+.atl-plein { grid-column: 1 / -1; }
+.atl-liste, .atl-detail { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 10px 12px; min-width: 0; }
+.atl-detail { position: sticky; top: calc(var(--bandeaux-h, 0px) + 8px); max-height: calc(100vh - var(--bandeaux-h, 0px) - var(--footer-h, 0px) - 24px); overflow: auto; }
+.atl-vide { padding: 12px 0; margin: 0; }
+
+.atl-barre { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.atl-tout { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.atl-filtre.search { flex: 1; min-width: 140px; width: auto; margin: 0; }
+/* Les champs de l'écran vivent hors d'un `.form` : on leur donne l'habillage commun. */
+#atlCorps input[type="text"], #atlCorps textarea {
+  background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+  padding: 8px 10px; border-radius: var(--radius); font: inherit;
+}
+.atl-sel-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+
+.atl-groupe h4 { margin: 10px 0 4px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.atl-fichiers, .atl-stashs, .atl-commits { list-style: none; margin: 0; padding: 0; }
+.atl-fichier { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: var(--r-sm); }
+.atl-fichier:hover, .atl-stash:hover, .atl-commit-ligne:hover { background: var(--hover); }
+.atl-fichier.active, .atl-stash.active, .atl-commit-ligne.active { background: var(--panel2); box-shadow: inset 3px 0 0 var(--accent); }
+.atl-ouvrir { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 3px 2px; cursor: pointer; }
+.atl-ouvrir code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; cursor: pointer; }
+.atl-nat { display: inline-flex; justify-content: center; min-width: 18px; font-family: var(--ff-mono); font-size: var(--fs-xs); font-weight: var(--fw-sem); border-radius: var(--r-xs); padding: 0 3px; }
+.atl-detail-tete .atl-nat { min-width: 0; padding: 0 6px; }
+.atl-nat-modifie, .atl-nat-renomme { color: var(--amber-text); }
+.atl-nat-ajoute, .atl-nat-nouveau { color: var(--ok-text); }
+.atl-nat-supprime, .atl-nat-conflit { color: var(--danger-text); }
+.atl-stat { font-family: var(--ff-mono); font-size: var(--fs-xs); white-space: nowrap; display: inline-flex; gap: 4px; }
+.atl-plus { color: var(--ok-text); }
+.atl-moins { color: var(--danger-text); }
+.atl-indexe { font-size: var(--fs-2xs); }
+
+.atl-commit { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.atl-commit label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); color: var(--muted); }
+.atl-commit textarea { width: 100%; resize: vertical; font-family: var(--ff-mono); font-size: var(--fs-sm); }
+.atl-commit-pied { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.atl-note { font-size: var(--fs-xs); margin: 6px 0 0; }
+
+.atl-detail-tete { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
+.atl-detail-actions { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.atl-diff .ln-comment { display: none; }
+.atl-diff .difflines { font-size: var(--fs-xs); }
+.atl-diff-fichier { border: 1px solid var(--line-soft); border-radius: var(--r-sm); margin: 6px 0; }
+.atl-diff-fichier summary { cursor: pointer; padding: 4px 8px; background: var(--panel2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.atl-confirm-liste { margin: 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: var(--fs-sm); }
+
+.atl-stash-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.atl-stash-form input[type="text"] { flex: 1 1 180px; }
+.atl-case { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.atl-stash .atl-ouvrir, .atl-commit-ligne .atl-ouvrir { flex-direction: column; width: 100%; align-items: stretch; gap: 2px; padding: 5px 8px; }
+.atl-stash, .atl-commit-ligne { border-radius: var(--r-sm); border-bottom: 1px solid var(--line-soft); }
+.atl-stash-titre, .atl-commit-sujet { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atl-commit-haut { display: flex; gap: 8px; min-width: 0; }
+.atl-commit-haut code { flex: none; direction: ltr; }
+.atl-commit-bas { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: var(--fs-xs); }
+.atl-head { color: var(--accent-text); }
+.atl-non-pousse { color: var(--amber-text); }
+#atlLogPlus { margin-top: 8px; }
+.atl-commit-tete { align-items: flex-start; }
+.atl-commit-message { flex: 1 1 100%; }
+.atl-commit-message pre { white-space: pre-wrap; margin: 6px 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.atl-branche-form { flex: 1 1 100%; display: flex; gap: 6px; }
+.atl-branche-form input { flex: 1; }
+
+@media (max-width: 900px) {
+  .atl-grille, .atl-ajout { grid-template-columns: minmax(0, 1fr); }
+  .atl-fenetre { padding: 0; }
+  .atl-fenetre-aide { display: none; }
+  .atl-detail { position: static; max-height: none; }
+  .atl-tete-actions { margin-left: 0; }
+}
+
+/* Conflits : les gestes rapides d'une ligne, le bandeau d'opération, le formulaire de merge. */
+.atl-conflit-gestes { display: inline-flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
+.atl-conflit-gestes .btn { padding: 1px 6px; font-size: var(--fs-xs); }
+.atl-operation { border-color: var(--accent); }
+.atl-operation-conflits { border-color: var(--red); }
+.atl-operation-gestes { margin-left: auto; display: inline-flex; gap: 6px; }
+.atl-merger .combo { min-width: 220px; }
+.atl-merger-note { flex: 1 1 100%; font-size: var(--fs-xs); }
+
+/* Historique d'un fichier : le choix du fichier, ses vues, son contenu à un commit. */
+.atl-fich-choix { flex: 1; min-width: 180px; }
+.atl-fich-choix .combo { width: 100%; }
+.atl-fich-note { margin: 0 0 6px; font-size: var(--fs-xs); }
+.atl-fich-vues { margin-top: 6px; flex: 1 1 100%; }
+.atl-fich-texte { display: flex; overflow: auto; background: var(--code-bg); border-radius: var(--r-sm); }
+.atl-fich-num, .atl-fich-code { margin: 0; padding: 6px 8px; font-family: var(--ff-mono); font-size: var(--fs-xs); line-height: 1.5; color: var(--code-text); }
+.atl-fich-num { text-align: right; color: var(--muted); user-select: none; border-right: 1px solid var(--line-soft); position: sticky; left: 0; background: var(--code-bg); }
+.atl-fich-code { white-space: pre; }
+
+/* Onglet Fichiers : l'arbre (classes `tree-*` de la visionneuse) et le choix de la version. */
+.atl-arbre { max-height: calc(100vh - var(--bandeaux-h, 0px) - var(--footer-h, 0px) - 220px); overflow: auto; }
+.atl-arb-fichier { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.atl-arb-fichier .atl-nat { margin-left: auto; }
+.tree-file.atl-arb-fichier.active .atl-nat { color: var(--on-accent); }
+.atl-arb-point { font-size: var(--fs-2xs); }
+.atl-arb-conflit { color: var(--red-text); }
+.atl-arb-modifie, .atl-arb-renomme { color: var(--amber-text); }
+.atl-arb-ajoute, .atl-arb-nouveau { color: var(--green-text); }
+.atl-arb-supprime { color: var(--muted); text-decoration: line-through; }
+.atl-arb-note { margin: 4px 0; font-size: var(--fs-xs); }
+.atl-arb-ref { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted); }
+.atl-arb-ref .combo { min-width: 220px; }
+.atl-arb-histo #atlLogListe { max-height: 260px; overflow: auto; margin-bottom: 10px; }
+
+/* Plein écran : la zone entière par-dessus l'application (sous les modales) ; les deux colonnes
+   prennent la hauteur qui reste sous l'en-tête et défilent chacune pour soi. */
+.atl-plein-ecran { position: fixed; inset: 0; z-index: var(--z-plein); background: var(--bg); padding: 16px 20px; display: flex; flex-direction: column; overflow: auto; }
+.atl-plein-ecran .atl-grille { flex: 1 1 auto; min-height: 320px; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.atl-plein-ecran .atl-liste, .atl-plein-ecran .atl-detail { position: static; max-height: none; overflow: auto; }
+.atl-plein-ecran .atl-arbre { max-height: none; }
+
+/* ---------- Chronologie : la frise de l'explorateur, sur toute la largeur ---------- */
+.atl-chrono { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.atl-chrono-barre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.atl-chrono-filtre.search { flex: 0 1 260px; min-width: 160px; width: auto; margin: 0; }
+.atl-chrono-compte { margin-left: auto; font-size: var(--fs-xs); }
+.atl-chrono-form {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-3);
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.atl-chrono-form #atlTagNom { flex: 0 1 200px; }
+.atl-chrono-form .combo { flex: 0 1 240px; }
+.atl-chrono-form #atlTagMsg { flex: 1 1 220px; }
+
+/* Rechercher : la barre (texte, bascules), le filtre de chemins, les lignes trouvées groupées par fichier ; à droite,
+   le fichier, la ligne choisie sur une bande. */
+.atl-rech-barre { flex-wrap: nowrap; }
+.atl-rech-opt { font-family: var(--ff-mono); min-width: 32px; justify-content: center; }
+.atl-rech-opt[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text); border-color: var(--accent); }
+.atl-rech-chemin { width: 100%; margin-bottom: 8px; font-size: var(--fs-sm); }
+.atl-rech-compte { font-size: var(--fs-xs); margin: 0 0 6px; }
+.atl-rech-fichier { margin-bottom: 10px; }
+.atl-rech-fichier-tete { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 2px; font-size: var(--fs-sm); }
+.atl-rech-fichier-tete code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.atl-rech-ligne { display: flex; gap: 8px; width: 100%; min-width: 0; padding: 2px 6px; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font-family: var(--ff-mono); font-size: var(--fs-xs); text-align: left; cursor: pointer; }
+.atl-rech-ligne:hover { background: var(--panel2); }
+.atl-rech-ligne.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.atl-rech-n { flex: none; min-width: 3ch; text-align: right; color: var(--muted); }
+.atl-rech-texte { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.atl-rech-mark { background: color-mix(in srgb, var(--amber) 30%, transparent); color: inherit; border-radius: var(--r-xs); }
+.atl-rech-plus { font-size: var(--fs-xs); margin: 2px 0 0 6px; }
+.atl-fich-texte.atl-rech-cadre { position: relative; }
+.atl-rech-bande { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--amber) 30%, transparent); pointer-events: none; }
+.atl-rech-cadre .atl-fich-code { position: relative; background: transparent; }
+
+/* Fichiers, recherche floue : le nom, son dossier en retrait, les lettres trouvées marquées. */
+.atl-flou-dossier { color: var(--muted); font-size: var(--fs-xs); }
+.atl-flou-mark { background: none; color: var(--accent-text); font-weight: var(--fw-bold); }
+.tree-file.atl-arb-fichier.active .atl-flou-dossier, .tree-file.atl-arb-fichier.active .atl-flou-mark { color: inherit; }

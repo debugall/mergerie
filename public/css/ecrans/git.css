@@ -20,7 +20,7 @@
 .git-row > .git-name { flex: 1 1 calc(100% - 40px); min-width: 160px; width: auto; }
 /* Fenêtre étroite : dépôt et branche ne tiennent plus côte à côte sans recouper les noms
    longs — la branche prend la ligne entière plutôt que de rétrécir sous les 400 px. */
-@media (max-width: 1000px) { .git-row > .git-ref-combo { flex: 1 1 100%; } }
+@media (max-width: 1100px) { .git-row > .git-ref-combo { flex: 1 1 100%; } }
 
 /* Sélection multiple des refs à supprimer : une liste qui défile plutôt qu'un
    champ de saisie — on ne tape jamais le nom de ce qu'on s'apprête à détruire.
@@ -37,19 +37,19 @@
   padding: 6px 10px 6px 30px; background-position: 9px center; font-size: var(--fs-sm);
   border-width: 0 0 1px; border-radius: var(--r-md) var(--r-md) 0 0;
 }
-.git-ref-nomatch, .git-ex-nomatch { padding: 6px 8px; font-size: 12px; }
+.git-ref-nomatch, .git-ex-nomatch { padding: 6px 8px; font-size: var(--fs-xs); }
 .git-ex-filter { max-width: 340px; margin-bottom: 8px; }
 .git-ref-item {
   display: flex; align-items: flex-start; gap: 8px; padding: 4px 8px;
-  border-radius: 5px; cursor: pointer; font-size: var(--fs-sm);
+  border-radius: var(--r-xs); cursor: pointer; font-size: var(--fs-sm);
 }
 .git-ref-item:hover { background: var(--panel); }
 /* Le nom PLIE, sans points de suspension : la colonne est étroite et le nom est l'information —
    « feature/PROJ-1234-refonte-du-tunnel-de-paie… » ne distingue pas deux branches sœurs. */
 .git-ref-item code { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.35; }
 .git-ref-item input[type="checkbox"] { margin-top: 2px; flex: 0 0 auto; }
-.git-ref-date { flex: 0 0 auto; font-size: 12px; }
-.git-ref-hidden { padding: 6px 8px; font-size: 12px; border-top: 1px solid var(--line); margin-top: 4px; }
+.git-ref-date { flex: 0 0 auto; font-size: var(--fs-xs); }
+.git-ref-hidden { padding: 6px 8px; font-size: var(--fs-xs); border-top: 1px solid var(--line); margin-top: 4px; }
 
 /* ---------- Navigation : positionner des projets locaux sur une branche ----------
    Le combo du répertoire occupe toute la largeur sous son libellé, comme les <input>
@@ -73,7 +73,7 @@
 .repo-multi-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
 .repo-multi-search { flex: 1; width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 8px 10px; font: inherit; }
 .repo-multi-list { max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); padding: 4px; }
-.repo-multi-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px; cursor: pointer; font-size: 13px; }
+.repo-multi-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: var(--r-xs); cursor: pointer; font-size: var(--fs-sm); }
 .repo-multi-item:hover { background: var(--panel); }
 .repo-multi-item input { flex: 0 0 auto; }
 .git-multi-count { margin: 6px 0 0; }
@@ -91,8 +91,8 @@
 /* Devant la ref, son GENRE : Branche ou Tag. Un sélecteur natif court, la ref prend le reste. */
 .vb-list .verif-branche-row .vb-ref { display: flex; align-items: center; gap: 6px; margin-left: 26px; }
 .vb-list .verif-branche-row .vb-ref .combo { flex: 1; min-width: 0; }
-.vb-list .verif-branche-row .vb-genre { width: auto; flex: 0 0 auto; padding: 5px 6px; font-size: 13px; }
-.vb-list .verif-branche-row .combo input { padding: 6px 10px; font-size: 13px; }
+.vb-list .verif-branche-row .vb-genre { width: auto; flex: 0 0 auto; padding: 5px 6px; font-size: var(--fs-sm); }
+.vb-list .verif-branche-row .combo input { padding: 6px 10px; font-size: var(--fs-sm); }
 
 /* Un bloc de résultat par dépôt, replié par défaut. */
 .git-ex-project { border: 1px solid var(--line); border-radius: var(--r-md); margin: 8px 0; background: var(--panel); }
@@ -116,17 +116,17 @@
 .git-pv-counts { margin: 10px 0 0; font-weight: 600; }
 /* Ref source → ref créée : c'est la ref CRÉÉE qui compte, elle ressort. */
 .git-pv-target { font-weight: 600; }
-.git-pv-safe { margin: 6px 0 0; font-size: 12px; opacity: .85; }
-.git-pv-ok td:last-child { color: var(--green); }
-.git-pv-warn td:last-child { color: var(--amber); }
-.git-pv-err td:last-child { color: var(--red); }
+.git-pv-safe { margin: 6px 0 0; font-size: var(--fs-xs); opacity: .85; }
+.git-pv-ok td:last-child { color: var(--green-text); }
+.git-pv-warn td:last-child { color: var(--amber-text); }
+.git-pv-err td:last-child { color: var(--red-text); }
 .git-pv-skip td:last-child { color: var(--muted); }
-.git-sha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.git-sha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xs); }
 
 /* Explorateur : le retard est l'information qu'on vient chercher, il est mis en avant. */
 .git-explorer th:first-child, .git-explorer td:first-child { width: 28px; }
-.git-ab { white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-.git-behind { color: var(--amber); }
+.git-ab { white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-sm); }
+.git-behind { color: var(--amber-text); }
 .git-ex-default { opacity: .7; }
 /* Une origine inférée ne doit jamais avoir l'apparence d'un fait établi. */
 .git-inferred { font-style: italic; opacity: .85; }
@@ -136,20 +136,20 @@
    Trois natures distinctes, visuellement séparées : ce qui s'exécute vraiment,
    l'équivalent git donné pour comprendre, et l'appel API sous-jacent. */
 .git-cmd-row td { padding-top: 0; border-top: none; }
-.git-cmd { display: flex; align-items: baseline; gap: 8px; margin: 2px 0; font-size: 12px; }
+.git-cmd { display: flex; align-items: baseline; gap: 8px; margin: 2px 0; font-size: var(--fs-xs); }
 .git-cmd code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
-  background: var(--code-bg); padding: 2px 7px; border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xs);
+  background: var(--code-bg); padding: 2px 7px; border-radius: var(--r-xs);
   overflow-wrap: anywhere; min-width: 0;
 }
 .git-cmd-tag {
   flex: 0 0 96px; text-align: right; text-transform: uppercase;
-  font-size: 10px; letter-spacing: .04em; color: var(--muted);
+  font-size: var(--fs-2xs); letter-spacing: .04em; color: var(--muted);
 }
 /* Seule la commande réellement exécutée est mise en avant. */
 .git-cmd-real code { border-left: 2px solid var(--amber); }
 .git-cmd-api { opacity: .6; }
-.git-pv-legend { margin: 10px 0 0; font-size: 12px; }
+.git-pv-legend { margin: 10px 0 0; font-size: var(--fs-xs); }
 
 /* Combo dépôt de l'explorateur Git : dans une .form.inline, on lui donne une
    largeur confortable pour la recherche (sinon il s'écrase à la taille du texte). */
@@ -169,3 +169,20 @@
 .git-tags-table th .git-tags-colhide { opacity: .4; margin-left: 4px; vertical-align: middle; }
 .git-tags-table th:hover .git-tags-colhide:not([disabled]) { opacity: 1; }
 .git-tags-table th .git-tags-colhide[disabled] { visibility: hidden; }
+.git-merged-bar { margin: var(--s-4) 0 0; }
+/* « Ajouter un projet » et « Rafraîchir la liste » flottaient au milieu de la ligne (réparties
+   par `space-between`) : le titre prend la place, les boutons se rangent contre le bord droit,
+   à l'aplomb des lignes de projets qu'ils commandent. */
+#gsub-actions .targets-head { justify-content: flex-start; flex-wrap: wrap; }
+#gsub-actions .targets-head #gitTargetsLabel { flex: 1 1 auto; }
+.git-merged-bar .btn { white-space: normal; height: auto; min-height: 32px; padding-block: 6px; text-align: left; }
+/* Les trois familles de sous-onglets : un petit titre au-dessus de chaque barre. */
+.git-familles { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2) var(--s-4); margin: var(--s-4) 0 var(--s-5); }
+.git-famille { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.git-famille-titre { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: var(--fw-sem); padding-left: 4px; }
+.git-famille .segmented { margin: 0; }
+/* Les libellés longs portent leur coupure (« Explorateur\nde branches », i18n) et passent sur deux lignes ICI
+   seulement — ailleurs le retour à la ligne redevient une espace : les trois familles tiennent sur une ligne. */
+.git-famille .segmented { flex-wrap: nowrap; }
+.git-famille .segmented button { padding: 5px 8px; gap: 5px; min-height: calc(2.3em + 10px); }
+.git-famille .segmented button > span { white-space: pre-line; line-height: 1.15; text-align: left; }

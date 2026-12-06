@@ -196,8 +196,8 @@ function handleNotifEvent(e, p) {
       if (p.mr_merged) showNotif(tr('notif.mr-merged.title', { iid: e.iid, project: e.project }), e.title || '',
         () => (e.mr_id ? navMrReport(e.mr_id) : navReviews('reviewed')));
       break;
-    // Un genre déclaré par un plugin : c'est lui qui compose le titre, le corps et le clic.
-    default: pluginsNotif(e, p); break;
+    // Un lancement de pipeline (« à toi », fini, note) : son écran compose la notification ; sinon, un genre de plugin.
+    default: if (!plNotifier(e, p, showNotif)) pluginsNotif(e, p); break;
   }
 }
 
@@ -217,6 +217,8 @@ async function pollNotifications() {
   }
   // De même pour une opération git aboutie : l'écran Git relit ses listes de refs (branches supprimées, créées).
   for (const e of (d.events || []).filter((x) => x.type === 'git_done')) document.dispatchEvent(new CustomEvent('mergerie:git-done', { detail: e }));
+  // …et pour un lancement de pipeline : la liste et les badges suivent, notification affichée ou non.
+  if (p.muted || notifPermission() !== 'granted') for (const e of (d.events || [])) plNotifier(e, p, null);
   // Muet ou permission non accordée : on avance quand même le curseur (pas d'accumulation).
   if (!p.muted && notifPermission() === 'granted') {
     for (const e of (d.events || [])) handleNotifEvent(e, p);
@@ -261,6 +263,7 @@ const SESSION_SELECTEUR = {
 async function ouvrirSession(id, kind = 'code', { vivant = () => true, depuis = null } = {}) {
   const saveur = ['explore', 'local', 'ask'].includes(kind) ? kind : 'code';
   navTab('task');
+  const adresse = window.location.hash;   // après navTab, qui l'efface hors routage
   const sous = $(`#tab-task .subnav [data-kind="${saveur}"]`);
   if (sous && !sous.classList.contains('active')) sous.click();   // autre saveur, ou le cockpit
   await loadTasks();
@@ -273,7 +276,8 @@ async function ouvrirSession(id, kind = 'code', { vivant = () => true, depuis = 
   if (!carte) return;
   // L'adresse est posée une fois qu'on a VRAIMENT atterri : une adresse vers une session
   // introuvable ne ramènerait nulle part au rechargement.
-  poserAdresse(`#/sessions/${saveur}/${id}`);
+  // …et seulement si elle n'a pas bougé pendant le chargement (Précédent, un autre lien) : sinon on la reposerait par-dessus.
+  if (window.location.hash === adresse) poserAdresse(`#/sessions/${saveur}/${id}`);
   poserAtterrissage(carte, { id: Number(id), depuis, revelee });
   carte.scrollIntoView({ block: 'center', behavior: 'smooth' });
   // Le balayage part quand le défilement est FINI : lancé avec lui, il était terminé avant que

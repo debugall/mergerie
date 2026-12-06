@@ -79,7 +79,7 @@ describe('Reviews — liste et rapport défilent séparément', { skip: dispo ? 
   async function ouvrirStade(seg) {
     await page.locator(`[data-seg="${seg}"]`).click();
     await page.waitForSelector('#reportSplit:not([hidden]) #reportList .card');
-    await page.locator('#reportList .card').first().click();
+    await page.locator('#reportList .card .title').first().click();
     /* Le rapport de droite est chargé : ses actions n'existent que là (« Marquer traitée » ou
        « Rouvrir » selon le stade). C'est l'effet qu'on attend, pas un délai. Elles vivent dans
        le menu « ⋯ », donc repliées : on attend leur PRÉSENCE, pas leur visibilité. */
@@ -215,14 +215,17 @@ describe('Reviews — liste et rapport défilent séparément', { skip: dispo ? 
     /* CE QUI SUIT LES ACTIONS, pas `#mdView` nommément : sous les boutons vient d'abord la
        liste des constats quand il y en a une — elle n'apparaissait ici que faute d'exister sur
        une review d'une seule passe, et elle existe maintenant. Le sujet du test reste le mur
-       d'actions : c'est lui qui repoussait la lecture hors de l'écran. */
-    const y = await page.evaluate(() => {
+       d'actions : c'est lui qui repoussait la lecture hors de l'écran. Mesuré DEPUIS LE HAUT DU
+       RAPPORT, pas de la fenêtre : la position de la page dépend de l'endroit où l'on a cliqué la
+       carte, alors que l'écart entre le haut du rapport et sa lecture, lui, ne dépend que du mur
+       d'actions. Onze boutons le portaient au-delà de la moitié de la fenêtre. */
+    const ecart = await page.evaluate(() => {
       const box = document.querySelector('#resolutionBox');
       const premier = box && !box.hidden ? box : document.querySelector('#mdView');
-      return premier.getBoundingClientRect().top;
+      return premier.getBoundingClientRect().top - document.querySelector('#reportDetail').getBoundingClientRect().top;
     });
     const h = await page.evaluate(() => window.innerHeight);
-    assert.ok(y < h, `la lecture doit commencer dans l’écran (y=${Math.round(y)}, fenêtre ${h})`);
+    assert.ok(ecart < h / 2, `la lecture doit commencer dans le premier écran du rapport (à ${Math.round(ecart)} px de son haut, fenêtre ${h})`);
 
     // Le menu contient bien le reste, dont la suppression — en dernier, derrière un séparateur.
     await page.locator('#aMore').click();

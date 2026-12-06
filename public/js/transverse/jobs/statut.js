@@ -225,7 +225,8 @@ async function refreshStatus() {
        sessions jamais lancées — l'un dit ce qui reste à faire, l'autre ce qui t'attend maintenant. */
     const aToi = $('#navATOiTask');
     if (aToi) {
-      const n = s.tasksAToi || 0;
+      // …et les lancements de pipeline arrêtés sur quelqu'un : le Cockpit les range dans la même colonne.
+      const n = (s.tasksAToi || 0) + plCompterAToi();
       aToi.textContent = n;
       aToi.hidden = !n;
       const bulle = tr('nav.tasks.a-toi', { n, count: n });
@@ -233,6 +234,7 @@ async function refreshStatus() {
       aToi.title = '';
       aToi.setAttribute('aria-label', bulle);
     }
+    majActivite(s);
     const job = s.job;
     const running = s.running;
     const queued = s.queued || 0;

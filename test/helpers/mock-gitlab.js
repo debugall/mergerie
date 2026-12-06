@@ -136,6 +136,7 @@ function handleGitlab(req, res, pathname, query, body) {
     if (sub === '' && req.method === 'GET') return json(res, 200, mr);
     if (sub === '' && req.method === 'PUT') {
       if (body.title != null) { mr.title = body.title; mr.draft = /^\s*(draft|wip)\s*:/i.test(mr.title); }
+      if (body.target_branch != null) mr.target_branch = body.target_branch;
       return json(res, 200, mr);
     }
     if (sub === '/merge' && req.method === 'PUT') {

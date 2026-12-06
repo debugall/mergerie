@@ -206,7 +206,7 @@ describe('Merge requests empilées', () => {
 
     test('la modale Contexte du rapport montre la phrase de fait telle que l’IA l’a reçue', async () => {
       await page.locator('[data-seg="reviewed"]').click();
-      await page.locator(`#reportList .card[data-id="${ids[2]}"]`).click();
+      await page.locator(`#reportList .card[data-id="${ids[2]}"] .title`).click();
       await page.waitForFunction((n) => { const t = document.querySelector('#reportDetail .title'); return t && t.textContent.includes(`!${n}`) && document.querySelector('#aMore'); }, 2);
       assert.match(await page.locator('#reportDetail .tag.stack').innerText(), /contient !1|contains !1/, 'le badge est repris dans l’en-tête du rapport');
       await page.locator('#aMore').click();

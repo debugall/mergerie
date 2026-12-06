@@ -279,6 +279,12 @@ async function markMergeRequestReady(cfg, project, iid) {
   return gitlabFetch(cfg, `/projects/${enc}/merge_requests/${iid}`, { method: 'PUT', body: JSON.stringify({ title: titre.replace(PREFIXE_BROUILLON, '') }) });
 }
 
+/* La branche CIBLE d'une merge request change (la branche de départ de la session a changé). */
+async function retargetMergeRequest(cfg, project, iid, target) {
+  const enc = encodeProject(project);
+  return gitlabFetch(cfg, `/projects/${enc}/merge_requests/${iid}`, { method: 'PUT', body: JSON.stringify({ target_branch: target }) });
+}
+
 /* Merge une merge request. `opts.squash` écrase l'historique de la branche en un seul
    commit ; `opts.removeSourceBranch` supprime la branche source après le merge. Les deux
    sont natifs côté GitLab (paramètres du merge). */
@@ -676,6 +682,6 @@ async function listAllMRs(cfg, project, { updatedAfter = null } = {}) {
     }));
 }
 
-module.exports = { approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
+module.exports = { approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
   listBranchesFull, listTags, listProtectedBranches, listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits,
   createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents };

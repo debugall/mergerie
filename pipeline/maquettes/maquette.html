@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Maquette — Pipelines</title>
+<!-- Maquette statique de pipeline.md : aucune logique, seulement de quoi capturer les écrans.
+     ?ecran=liste|editeur|fleche|lancer|lancement  &theme=dark|light   (captures : node capturer.js) -->
+<style>
+/* Les jetons de public/css/socle.css, recopiés : la maquette doit avoir les couleurs de l'application. */
+:root {
+  --bg:#0f1420; --panel:#171d2b; --panel2:#1e2636; --line:#2a3346; --line-soft:#212a3a;
+  --text:#e6ebf5; --muted:#8b97ad; --accent:#4f8cff; --green:#35c07f; --amber:#e0a838; --red:#e05a5a; --purple:#b47ce6;
+  --accent-btn:#2f6fe0; --accent-text:#79a8ff; --amber-text:#e8b356; --green-text:#35c07f; --red-text:#e56a6a;
+  --hover:rgba(255,255,255,.045); --sh-2:0 4px 12px rgba(0,0,0,.38); --sh-3:0 12px 32px rgba(0,0,0,.5);
+  --grid:rgba(255,255,255,.055); --voile:rgba(5,8,14,.62);
+  --ff-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+:root[data-theme="light"] {
+  --bg:#f5f7fb; --panel:#ffffff; --panel2:#eef1f7; --line:#d6dce8; --line-soft:#e6eaf2;
+  --text:#1b2230; --muted:#5d6a80; --accent:#2563eb; --green:#14804a; --amber:#a15c00; --red:#c62d2d; --purple:#7c3aed;
+  --accent-btn:#2563eb; --accent-text:#1d4ed8; --amber-text:#8a5200; --green-text:#0f6b3d; --red-text:#c62d2d;
+  --hover:rgba(16,24,40,.04); --sh-2:0 4px 14px rgba(16,24,40,.10); --sh-3:0 14px 36px rgba(16,24,40,.16);
+  --grid:rgba(16,24,40,.07); --voile:rgba(27,34,48,.38);
+}
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; }
+body { font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); overflow:hidden; }
+button { font:inherit; color:inherit; }
+.muted { color:var(--muted); }
+.mono { font-family:var(--ff-mono); font-size:12px; }
+
+/* ---- coquille ---- */
+header.top { height:52px; display:flex; align-items:center; gap:14px; padding:0 18px; background:var(--panel); border-bottom:1px solid var(--line); }
+header.top .logo { width:24px; height:24px; border-radius:7px; background:linear-gradient(135deg,var(--accent),var(--purple)); }
+header.top h1 { font-size:16px; margin:0; letter-spacing:.3px; }
+header.top .sp { flex:1; }
+header.top .pill { font-size:12px; padding:3px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
+.shell { display:flex; height:calc(100% - 52px - 28px); }
+nav.side { flex:0 0 190px; background:var(--panel); border-right:1px solid var(--line); padding:12px 10px; display:flex; flex-direction:column; gap:2px; }
+nav.side.compacte { flex-basis:56px; }
+nav.side a { display:flex; align-items:center; gap:9px; padding:8px 10px; border-radius:9px; color:var(--muted); border:1px solid transparent; }
+nav.side.compacte a { justify-content:center; padding:9px 0; }
+nav.side.compacte a span { display:none; }
+nav.side a.actif { background:var(--panel2); color:var(--text); border-color:var(--line); }
+nav.side a i { margin-left:auto; font-style:normal; font-size:11px; font-weight:700; background:var(--amber); color:#1a1400; border-radius:999px; padding:0 6px; }
+nav.side.compacte a i { display:none; }
+svg.ico { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+footer.pied { height:28px; display:flex; align-items:center; gap:16px; padding:0 14px; font-size:12px; color:var(--muted); background:var(--panel); border-top:1px solid var(--line); }
+footer.pied b { color:var(--green-text); font-weight:600; }
+main { flex:1; min-width:0; display:flex; flex-direction:column; }
+.soustabs { display:flex; gap:4px; padding:10px 18px 0; border-bottom:1px solid var(--line); background:var(--bg); }
+.soustabs a { padding:7px 12px; color:var(--muted); border-bottom:2px solid transparent; font-size:14px; }
+.soustabs a.actif { color:var(--text); border-color:var(--accent); font-weight:600; }
+.soustabs a i { font-style:normal; font-size:11px; font-weight:700; margin-left:6px; background:var(--amber); color:#1a1400; border-radius:999px; padding:0 6px; }
+
+/* ---- composants ---- */
+.btn { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:9px; border:1px solid var(--line); background:var(--panel2); cursor:pointer; font-size:13px; white-space:nowrap; }
+.btn.pri { background:var(--accent-btn); border-color:var(--accent-btn); color:#fff; font-weight:600; }
+.btn.fant { background:transparent; }
+.btn.petit { padding:3px 9px; font-size:12px; }
+.btn.danger { color:var(--red-text); }
+.champ { width:100%; padding:6px 9px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; font-size:13px; }
+.champ.rech { padding-left:28px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239aa0aa' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5 14 14'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:8px center; background-size:14px; }
+.puce { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+.puce.vert { color:var(--green-text); border-color:color-mix(in srgb,var(--green) 45%,transparent); background:color-mix(in srgb,var(--green) 12%,transparent); }
+.puce.ambre { color:var(--amber-text); border-color:color-mix(in srgb,var(--amber) 50%,transparent); background:color-mix(in srgb,var(--amber) 13%,transparent); }
+.puce.bleu { color:var(--accent-text); border-color:color-mix(in srgb,var(--accent) 45%,transparent); background:color-mix(in srgb,var(--accent) 12%,transparent); }
+.puce.rouge { color:var(--red-text); border-color:color-mix(in srgb,var(--red) 45%,transparent); background:color-mix(in srgb,var(--red) 11%,transparent); }
+.puce.violet { color:var(--purple); border-color:color-mix(in srgb,var(--purple) 45%,transparent); background:color-mix(in srgb,var(--purple) 11%,transparent); }
+.carte { background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+.case { width:15px; height:15px; border-radius:4px; border:1.5px solid var(--muted); display:inline-block; flex:none; position:relative; }
+.case.on { background:var(--accent-btn); border-color:var(--accent-btn); }
+.case.on::after { content:""; position:absolute; left:4px; top:1px; width:4px; height:8px; border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg); }
+.radio { width:15px; height:15px; border-radius:50%; border:1.5px solid var(--muted); display:inline-block; flex:none; position:relative; }
+.radio.on { border-color:var(--accent); }
+.radio.on::after { content:""; position:absolute; inset:3px; border-radius:50%; background:var(--accent); }
+.l { display:flex; align-items:center; gap:8px; }
+
+/* ---- liste ---- */
+.page { padding:16px 22px; overflow:hidden; display:flex; flex-direction:column; gap:14px; }
+.titre-sec { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); font-weight:600; display:flex; align-items:center; gap:8px; }
+.atoi { border-color:color-mix(in srgb,var(--amber) 55%,var(--line)); padding:12px 14px; display:flex; align-items:center; gap:14px; }
+.atoi .quoi { flex:1; min-width:0; }
+.atoi .quoi b { display:block; }
+.rang { display:grid; align-items:center; gap:12px; padding:10px 14px; border-top:1px solid var(--line-soft); }
+.rang:first-child { border-top:0; }
+.rang.run { grid-template-columns: 240px 1fr 150px 190px; }
+.rang.pl { grid-template-columns: 1.3fr 1fr 1.25fr 330px; }
+.rang.tete { font-size:12px; color:var(--muted); padding-top:8px; padding-bottom:8px; }
+.rail { display:flex; align-items:center; gap:0; min-width:0; }
+.rail .n { display:flex; align-items:center; gap:5px; font-size:12px; white-space:nowrap; }
+.rail .n::before { content:""; width:11px; height:11px; border-radius:50%; border:2px solid var(--muted); flex:none; }
+.rail .n.fait::before { background:var(--green); border-color:var(--green); }
+.rail .n.cours::before { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent); }
+.rail .n.atoi2::before { background:var(--amber); border-color:var(--amber); }
+.rail .n.venir { color:var(--muted); }
+.rail .t { flex:0 0 18px; height:2px; background:var(--line); margin:0 5px; }
+.rail .t.fait { background:var(--green); }
+.actions { display:flex; gap:6px; justify-content:flex-end; }
+
+/* ---- éditeur ---- */
+.barre { display:flex; align-items:center; gap:10px; padding:9px 14px; border-bottom:1px solid var(--line); background:var(--panel); }
+.barre .nom { font-weight:650; font-size:15px; }
+.barre .sp { flex:1; }
+.atelier { flex:1; display:flex; min-height:0; }
+.palette { flex:0 0 172px; border-right:1px solid var(--line); background:var(--panel); padding:10px; display:flex; flex-direction:column; gap:6px; font-size:13px; }
+.palette h4 { margin:8px 0 2px; font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); font-weight:600; }
+.palette .t { display:flex; align-items:center; gap:8px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--panel2); }
+.palette .t .q { margin-left:auto; width:17px; height:17px; border-radius:50%; border:1px solid var(--line); color:var(--muted); font-size:11px; font-weight:700; line-height:15px; text-align:center; flex:none; background:var(--panel); }
+.palette .t .q.on { background:var(--accent-btn); border-color:var(--accent-btn); color:#fff; }
+.palette .t::before { content:""; width:8px; height:8px; border-radius:2px; background:var(--c,var(--accent)); flex:none; }
+.canevas { flex:1; position:relative; overflow:hidden; background-color:var(--bg);
+  background-image:radial-gradient(var(--grid) 1.2px, transparent 1.2px); background-size:18px 18px; }
+.plan { position:absolute; left:0; top:0; transform-origin:0 0; }
+.plan svg { position:absolute; left:0; top:0; overflow:visible; }
+.outils { position:absolute; left:12px; bottom:12px; display:flex; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:4px; box-shadow:var(--sh-2); font-size:12px; }
+.outils span { padding:3px 9px; border-radius:6px; color:var(--muted); }
+.outils span.b { color:var(--text); background:var(--panel2); }
+.noeud { position:absolute; width:150px; background:var(--panel); border:1px solid var(--line); border-radius:10px; box-shadow:var(--sh-2); font-size:12px; }
+.noeud .tete { display:flex; align-items:center; gap:6px; padding:6px 8px 2px; font-weight:650; font-size:12.5px; white-space:nowrap; overflow:hidden; }
+.noeud .tete::before { content:""; width:8px; height:8px; border-radius:2px; background:var(--c,var(--accent)); flex:none; }
+.noeud .sous { padding:0 8px 4px 22px; color:var(--muted); font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; height:18px; }
+.noeud .issue { height:20px; display:flex; align-items:center; justify-content:flex-end; padding-right:12px; font-size:10.5px; color:var(--muted); position:relative; border-top:1px solid var(--line-soft); }
+.noeud .issue::after { content:""; position:absolute; right:-5px; top:5px; width:9px; height:9px; border-radius:50%; background:var(--panel); border:2px solid var(--muted); }
+.noeud .issue.liee::after { background:var(--muted); }
+.noeud .issue.prise { color:var(--green-text); font-weight:600; }
+.noeud .issue.prise::after { background:var(--green); border-color:var(--green); }
+.noeud .entree { position:absolute; left:-4px; width:7px; height:7px; border-radius:50%; background:var(--muted); border:1px solid var(--panel); }
+.noeud.sel { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent), var(--sh-2); }
+.noeud.err .tete::after { content:"!"; margin-left:auto; width:15px; height:15px; border-radius:50%; background:var(--red); color:#fff; font-size:10px; line-height:15px; text-align:center; flex:none; }
+.noeud .marque { position:absolute; top:-9px; right:8px; font-size:9.5px; padding:0 6px; border-radius:999px; background:var(--amber); color:#1a1400; font-weight:700; }
+.noeud .etat { position:absolute; top:-9px; left:8px; font-size:9.5px; padding:0 6px; border-radius:999px; font-weight:700; color:#fff; }
+.noeud.e-fait { border-color:color-mix(in srgb,var(--green) 65%,var(--line)); }
+.noeud.e-fait .etat { background:var(--green); }
+.noeud.e-cours { border-color:var(--accent); }
+.noeud.e-cours .etat { background:var(--accent-btn); }
+.noeud.e-atoi { border-color:var(--amber); box-shadow:0 0 0 3px color-mix(in srgb,var(--amber) 30%,transparent), var(--sh-2); }
+.noeud.e-atoi .etat { background:var(--amber); color:#1a1400; }
+.noeud.e-venir { border-style:dashed; box-shadow:none; opacity:.72; }
+.noeud.e-saute { border-style:dashed; box-shadow:none; opacity:.45; }
+.noeud.e-saute .etat { background:var(--muted); }
+.noeud.inactif { opacity:.45; border-style:dashed; }
+.etiq { position:absolute; transform:translate(-50%,-50%); font-size:9.5px; line-height:13px; padding:0 6px; border-radius:999px; background:var(--panel); border:1px solid var(--line); color:var(--muted); white-space:nowrap; font-weight:600; }
+.etiq.boucle { color:var(--purple); border-color:color-mix(in srgb,var(--purple) 55%,var(--line)); }
+.etiq.sel { color:#fff; background:var(--accent-btn); border-color:var(--accent-btn); }
+.etiq.compte { color:var(--green-text); border-color:color-mix(in srgb,var(--green) 55%,var(--line)); }
+.etiq.modif { color:#1a1400; background:var(--amber); border-color:var(--amber); }
+
+/* ---- fiche d'aide d'un élément de la palette ---- */
+.fiche { position:absolute; left:10px; top:16px; width:486px; background:var(--panel); border:1px solid var(--line); border-radius:12px; box-shadow:var(--sh-3); padding:14px 16px; font-size:13px; z-index:5; }
+.fiche::before { content:""; position:absolute; left:-7px; top:365px; width:12px; height:12px; background:var(--panel); border:solid var(--line); border-width:0 0 1px 1px; transform:rotate(45deg); }
+.fiche h3 { margin:0 0 2px; font-size:15px; display:flex; align-items:center; gap:8px; }
+.fiche h3::before { content:""; width:9px; height:9px; border-radius:2px; background:var(--accent); }
+.fiche h3 .x { margin-left:auto; color:var(--muted); font-weight:400; }
+.fiche h6 { margin:11px 0 3px; font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); font-weight:600; }
+.fiche p { margin:0; line-height:1.45; }
+.fiche ul { margin:0; padding-left:17px; line-height:1.5; }
+.fiche .schema { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:8px 10px; border-radius:8px; background:var(--bg); border:1px solid var(--line-soft); font-size:12px; }
+.fiche .schema b { padding:2px 8px; border-radius:6px; background:var(--panel2); border:1px solid var(--line); font-weight:600; }
+.fiche .deux { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.fiche .pied { display:flex; gap:8px; margin-top:13px; }
+
+/* ---- panneau ---- */
+.panneau { flex:0 0 326px; border-left:1px solid var(--line); background:var(--panel); padding:12px 14px; overflow:hidden; display:flex; flex-direction:column; gap:10px; font-size:13px; }
+.panneau h3 { margin:0; font-size:14px; display:flex; align-items:center; gap:8px; }
+.panneau h3::before { content:""; width:9px; height:9px; border-radius:2px; background:var(--c,var(--accent)); }
+.panneau h3 .puce { margin-left:auto; }
+.panneau h5 { margin:6px 0 0; font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); font-weight:600; border-top:1px solid var(--line-soft); padding-top:9px; }
+.panneau label { display:block; font-size:12px; color:var(--muted); margin-bottom:3px; }
+.panneau .aide { font-size:11.5px; color:var(--muted); line-height:1.35; }
+.tri { display:flex; align-items:center; gap:8px; padding:4px 8px; border:1px solid var(--line-soft); border-radius:7px; background:var(--bg); }
+.tri .g { color:var(--muted); letter-spacing:-2px; font-size:11px; }
+.tri .o { margin-left:auto; color:var(--muted); font-size:11px; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; font-size:12px; }
+.seg span { padding:4px 10px; color:var(--muted); }
+.seg span.on { background:var(--accent-btn); color:#fff; }
+.nb { display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.nb span { padding:3px 9px; color:var(--muted); }
+.nb b { padding:3px 12px; border:solid var(--line); border-width:0 1px; background:var(--bg); }
+.journal { font-family:var(--ff-mono); font-size:11px; line-height:1.55; background:var(--bg); border:1px solid var(--line-soft); border-radius:8px; padding:7px 9px; color:var(--muted); }
+.journal b { color:var(--text); font-weight:500; }
+
+/* ---- bandeau « à toi » d'un lancement ---- */
+.bandeau { display:flex; align-items:center; gap:12px; padding:9px 14px; background:color-mix(in srgb,var(--amber) 13%,var(--panel)); border-bottom:1px solid color-mix(in srgb,var(--amber) 45%,var(--line)); font-size:13px; }
+.bandeau .sp { flex:1; }
+
+/* ---- modale ---- */
+.voile { position:fixed; inset:0; background:var(--voile); display:flex; align-items:center; justify-content:center; }
+.modale { width:1520px; height:830px; background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:var(--sh-3); display:flex; flex-direction:column; overflow:hidden; }
+.modale .mt { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); }
+.modale .mt b { font-size:15px; }
+.modale .mt .sp { flex:1; }
+.modale .mc { flex:1; display:flex; min-height:0; }
+.modale .form { flex:0 0 372px; padding:14px 16px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:10px; font-size:13px; }
+.modale .form label { display:block; font-size:12px; color:var(--muted); margin-bottom:3px; }
+.modale .droite { flex:1; display:flex; flex-direction:column; min-width:0; }
+.modale .mp { display:flex; align-items:center; gap:8px; padding:11px 16px; border-top:1px solid var(--line); }
+.modale .mp .sp { flex:1; }
+table.dep { width:100%; border-collapse:collapse; font-size:12px; }
+table.dep td, table.dep th { padding:5px 6px; border-top:1px solid var(--line-soft); text-align:left; }
+table.dep th { color:var(--muted); font-weight:500; border-top:0; }
+.modifs { border-top:1px solid var(--line); padding:9px 14px; display:flex; flex-direction:column; gap:5px; font-size:12.5px; background:var(--panel); }
+.modifs .m { display:flex; align-items:center; gap:8px; }
+.modifs .m a { margin-left:auto; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<script>
+'use strict';
+const q = new URLSearchParams(location.search);
+const ECRAN = q.get('ecran') || 'editeur';
+document.documentElement.dataset.theme = q.get('theme') === 'light' ? 'light' : 'dark';
+
+/* ---------- le pipeline d'exemple ---------- */
+const W = 150, MARGE = 18, PAS = 10, PAS_H = 14;   // les voies horizontales portent des étiquettes : plus espacées
+const BLEU = 'var(--accent)', VIOLET = 'var(--purple)', VERT = 'var(--green)', AMBRE = 'var(--amber)';
+/* Un nœud vit dans une CASE de la grille (col, lig) : ses coordonnées sont calculées, jamais saisies. */
+const NOEUDS = [
+  { cle: 'depart', nom: 'Ticket', sous: 'déclencheur · manuel', col: 0, lig: 0, c: VERT, issues: ['fait'] },
+  { cle: 'codage', nom: 'Codage', sous: 'nouvelle session · MR brouillon', col: 1, lig: 0, c: BLEU, issues: ['fait', 'échec'] },
+  { cle: 'review', nom: 'Review', sous: 'règles du dépôt', col: 2, lig: 0, c: BLEU, issues: ['fait', 'échec'] },
+  { cle: 'cond', nom: 'Note ≥ 8 ?', sous: 'condition · review.note', col: 3, lig: 0, c: VIOLET, issues: ['oui', 'non'] },
+  { cle: 'verif', nom: 'Vérification', sous: 'lint · unit · e2e', col: 4, lig: 0, c: BLEU, issues: ['vert', 'branche cassée', 'base cassée', 'échec'] },
+  { cle: 'tests', nom: 'Tests', sous: 'attendu : {{ticket.context}}', col: 5, lig: 0, c: BLEU, issues: ['écrits', 'couvert', 'rien'] },
+  { cle: 'mr', nom: 'MR prête', sous: 'merge request · prête', col: 6, lig: 0, c: AMBRE, issues: ['fait', 'échec'] },
+  { cle: 'retours', nom: 'Retours de review', sous: 'codage · suite de Codage', col: 4, lig: 1, c: BLEU, issues: ['fait', 'échec'] },
+  { cle: 'diag', nom: 'Diagnostic', sous: 'session de Codage', col: 5, lig: 1, c: BLEU, issues: ['corrigé', 'autre cause'] },
+  { cle: 'approb', nom: 'Base rouge', sous: 'approbation', col: 5, lig: 2, c: VIOLET, issues: ['continuer', 'refuser'] },
+];
+const FLECHES = [
+  { id: 'f1', de: 'depart', i: 0, vers: 'codage' }, { id: 'f2', de: 'codage', i: 0, vers: 'review' },
+  { id: 'f3', de: 'review', i: 0, vers: 'cond' }, { id: 'f4', de: 'cond', i: 0, vers: 'verif' },
+  { id: 'f5', de: 'cond', i: 1, vers: 'retours' },
+  { id: 'f6', de: 'retours', i: 0, vers: 'review', max: 3 },
+  { id: 'f7', de: 'verif', i: 0, vers: 'tests' }, { id: 'f8', de: 'verif', i: 1, vers: 'diag' },
+  { id: 'f9', de: 'verif', i: 2, vers: 'approb' },
+  { id: 'f10', de: 'diag', i: 0, vers: 'verif', max: 2 },
+  { id: 'f11', de: 'tests', i: 0, vers: 'verif', max: 2 },
+  { id: 'f12', de: 'tests', i: 1, vers: 'mr' }, { id: 'f13', de: 'approb', i: 0, vers: 'mr' },
+];
+const N = (cle) => NOEUDS.find((n) => n.cle === cle);
+const hauteur = (n) => 46 + 20 * n.issues.length + 6;
+
+/* LE ROUTAGE (pipeline.md, « Routage des flèches ») : une fonction pure de la grille et des flèches.
+   Entre deux colonnes, un couloir vertical ; entre deux lignes, un couloir horizontal ; aucun nœud n'y entre.
+   Chaque tronçon de flèche y reçoit SA voie : deux flèches ne partagent jamais un tronçon. */
+function router() {
+  const nc = Math.max(...NOEUDS.map((n) => n.col)) + 1, nl = Math.max(...NOEUDS.map((n) => n.lig)) + 1;
+  const R = FLECHES.map((f) => {
+    const s = N(f.de), t = N(f.vers), r = { f, s, t, adj: t.col === s.col + 1 };
+    // Hors colonne voisine : par le couloir horizontal — entre les deux lignes, sinon au-dessus (en avant) ou au-dessous (retour).
+    if (!r.adj) r.h = s.lig === t.lig ? (t.col > s.col ? s.lig : s.lig + 1) : Math.max(s.lig, t.lig);
+    return r;
+  });
+  const VC = Array.from({ length: nc + 1 }, () => []), HC = Array.from({ length: nl + 1 }, () => []);
+  for (const r of R) {
+    if (r.adj) VC[r.t.col].push({ r, role: 'a' });
+    else { VC[r.s.col + 1].push({ r, role: 'dep' }); HC[r.h].push(r); VC[r.t.col].push({ r, role: 'arr' }); }
+  }
+  const larg = (k) => (k === 0 && !VC[0].length ? 0 : Math.max(38, 2 * MARGE + (VC[k].length - 1) * PAS));
+  const haut = (l) => (HC[l].length ? 2 * MARGE + (HC[l].length - 1) * PAS_H : (l === 0 ? 14 : 34));
+  const vcG = [], colX = [], hcH = [], ligY = [];
+  let x = 16;
+  for (let k = 0; k <= nc; k += 1) { vcG[k] = x; x += larg(k); if (k < nc) { colX[k] = x; x += W; } }
+  let y = 6;
+  for (let l = 0; l <= nl; l += 1) { hcH[l] = y; y += haut(l); if (l < nl) { ligY[l] = y; y += Math.max(...NOEUDS.filter((n) => n.lig === l).map(hauteur)); } }
+  for (const n of NOEUDS) { n.x = colX[n.col]; n.y = ligY[n.lig]; }
+  for (const r of R) r.sy = r.s.y + 46 + 20 * r.f.i + 10;
+  // Couloirs horizontaux : ce qui vient d'en haut prend les voies du haut, puis le plus court d'abord (les boucles s'emboîtent).
+  HC.forEach((liste, l) => {
+    liste.sort((a, b) => (a.s.lig < l ? 0 : 1) - (b.s.lig < l ? 0 : 1) || Math.abs(a.s.col + 1 - a.t.col) - Math.abs(b.s.col + 1 - b.t.col));
+    liste.forEach((r, i) => { r.hy = hcH[l] + (haut(l) - (liste.length - 1) * PAS_H) / 2 + i * PAS_H; r.rangH = i - (liste.length - 1) / 2; });
+  });
+  // Couloirs verticaux : départs à gauche, liaisons directes au milieu, arrivées à droite ; dans chaque groupe,
+  // l'ordre qui évite qu'un tronçon horizontal coupe une voie voisine.
+  VC.forEach((liste, k) => {
+    const sens = (it) => (it.role === 'dep' ? it.r.hy > it.r.sy : it.role === 'a' ? it.r.t.y + 23 > it.r.sy : it.r.hy > it.r.t.y);
+    const rang = { dep: 0, a: 1, arr: 2 };
+    liste.sort((a, b) => rang[a.role] - rang[b.role]
+      || (a.role === 'arr' ? (sens(a) ? b.r.hy - a.r.hy : a.r.hy - b.r.hy)
+        : (sens(b) ? 1 : 0) - (sens(a) ? 1 : 0) || (sens(a) ? b.r.sy - a.r.sy : a.r.sy - b.r.sy)));
+    liste.forEach((it, i) => {
+      const vx = vcG[k] + (larg(k) - (liste.length - 1) * PAS) / 2 + i * PAS;
+      if (it.role === 'dep') it.r.xDep = vx; else if (it.role === 'arr') it.r.xArr = vx; else it.r.xA = vx;
+    });
+  });
+  // Une flèche, un point d'entrée : rangés de haut en bas selon d'où elle arrive.
+  for (const n of NOEUDS) {
+    const arr = R.filter((r) => r.t === n);
+    const cle = (r) => (r.adj ? r.sy : r.hy > n.y ? 1e6 + r.xArr : -1e6 - r.xArr);
+    arr.sort((a, b) => cle(a) - cle(b)).forEach((r, i) => { r.ey = n.y + 23 + (i - (arr.length - 1) / 2) * PAS; });
+    n.entrees = arr.map((r) => r.ey - n.y);
+  }
+  for (const r of R) {
+    const S = [r.s.x + W, r.sy], T = [r.t.x - 2, r.ey];
+    const pts = r.adj ? [S, [r.xA, r.sy], [r.xA, r.ey], T] : [S, [r.xDep, r.sy], [r.xDep, r.hy], [r.xArr, r.hy], [r.xArr, r.ey], T];
+    r.pts = pts.filter((p, i) => !i || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1])
+      .filter((p, i, a) => !i || i === a.length - 1 || !((a[i - 1][0] === p[0] && p[0] === a[i + 1][0]) || (a[i - 1][1] === p[1] && p[1] === a[i + 1][1])));
+    // L'étiquette : sur le tronçon horizontal, décalée d'une voie à l'autre pour qu'aucune n'en recouvre une autre.
+    if (!r.adj) r.etiq = [Math.max(Math.min(r.xDep, r.xArr) + 30, Math.min(Math.max(r.xDep, r.xArr) - 30, (r.xDep + r.xArr) / 2 + r.rangH * 76)), r.hy];
+  }
+  return { R, largeur: x + 16, hauteur: y + 6 };
+}
+
+/* Une ligne brisée aux coins arrondis, le rayon borné par le plus court des deux tronçons. */
+function brisee(pts) {
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  const lg = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+  for (let k = 1; k < pts.length - 1; k += 1) {
+    const [a, b, e] = [pts[k - 1], pts[k], pts[k + 1]];
+    const r = Math.min(7, lg(a, b) / 2, lg(b, e) / 2);
+    const v1 = [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])], v2 = [Math.sign(e[0] - b[0]), Math.sign(e[1] - b[1])];
+    d += ` L${b[0] - v1[0] * r} ${b[1] - v1[1] * r} Q${b[0]} ${b[1]} ${b[0] + v2[0] * r} ${b[1] + v2[1] * r}`;
+  }
+  const f = pts[pts.length - 1];
+  return `${d} L${f[0]} ${f[1]}`;
+}
+const ROUTE = router();
+
+/* opts : dispo (largeur offerte), ty, sel (clé ou id sélectionné), etats {cle: fait|cours|atoi|venir|saute}, prises [ids],
+   comptes {id:'2/3'}, marques {cle:'modifié'}, inactifs [cles], maxDe {id:n}, modifFleches [ids], sous {cle:texte}. */
+function plan(o = {}) {
+  const e = Math.min(1, ((o.dispo || 1166) - 28) / ROUTE.largeur);
+  const prises = new Set(o.prises || []);
+  const liees = new Set(FLECHES.map((f) => `${f.de}:${f.i}`));
+  let svg = '', etiqs = '';
+  // Les flèches empruntées et la flèche sélectionnée sont dessinées en dernier : elles passent au-dessus.
+  const ordre = [...ROUTE.R].sort((a, b) => (prises.has(a.f.id) ? 1 : 0) + (o.sel === a.f.id ? 2 : 0) - (prises.has(b.f.id) ? 1 : 0) - (o.sel === b.f.id ? 2 : 0));
+  for (const r of ordre) {
+    const f = r.f, sel = o.sel === f.id, prise = prises.has(f.id);
+    const max = (o.maxDe && o.maxDe[f.id]) || f.max;
+    const couleur = sel ? 'var(--accent)' : prise ? 'var(--green)' : f.max ? 'var(--purple)' : 'var(--muted)';
+    const pointe = sel ? 'p-sel' : prise ? 'p-prise' : f.max ? 'p-boucle' : 'p';
+    const ep = sel ? 2.6 : prise ? 2.2 : 1.5, d = brisee(r.pts);
+    // Le liseré couleur de fond : à un croisement, la flèche du dessus interrompt celle du dessous.
+    svg += `<path d="${d}" fill="none" stroke="var(--bg)" stroke-width="${ep + 5}"/>`
+      + `<path d="${d}" fill="none" stroke="${couleur}" stroke-width="${ep}" ${f.max && !prise ? 'stroke-dasharray="5 4"' : ''} marker-end="url(#${pointe})"/>`;
+    if (f.max) {
+      const cl = sel ? 'sel' : (o.modifFleches || []).includes(f.id) ? 'modif' : o.comptes && o.comptes[f.id] ? 'compte' : 'boucle';
+      etiqs += `<span class="etiq ${cl}" style="left:${r.etiq[0]}px;top:${r.etiq[1]}px">↺ ${o.comptes && o.comptes[f.id] ? o.comptes[f.id] : '×' + max}</span>`;
+    }
+  }
+  const defs = [['p', 'var(--muted)'], ['p-sel', 'var(--accent)'], ['p-prise', 'var(--green)'], ['p-boucle', 'var(--purple)']]
+    .map(([id, col]) => `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="${col}"/></marker>`).join('');
+  const libEtat = { fait: '✓ fait', cours: 'en cours', atoi: 'à toi', venir: '', saute: 'sauté' };
+  const boites = NOEUDS.map((n) => {
+    const et = o.etats && o.etats[n.cle];
+    const cls = ['noeud', o.sel === n.cle ? 'sel' : '', et ? `e-${et}` : '', (o.inactifs || []).includes(n.cle) ? 'inactif' : ''].join(' ');
+    const issues = n.issues.map((nom, i) => {
+      const id = (FLECHES.find((f) => f.de === n.cle && f.i === i) || {}).id;
+      return `<div class="issue ${liees.has(`${n.cle}:${i}`) ? 'liee' : ''} ${prises.has(id) ? 'prise' : ''}">${nom}</div>`;
+    }).join('');
+    const sous = (o.sous && o.sous[n.cle]) || n.sous;
+    return `<div class="${cls}" style="left:${n.x}px;top:${n.y}px;--c:${n.c}">
+      ${n.entrees.map((dy) => `<span class="entree" style="top:${dy - 4.5}px"></span>`).join('')}
+      ${et && libEtat[et] ? `<span class="etat">${libEtat[et]}</span>` : ''}
+      ${o.marques && o.marques[n.cle] ? `<span class="marque">${o.marques[n.cle]}</span>` : ''}
+      <div class="tete">${n.nom}</div><div class="sous">${sous}</div>${issues}</div>`;
+  }).join('');
+  return `<div class="plan" style="transform:translate(14px,${o.ty || 60}px) scale(${e})">
+    <svg width="${ROUTE.largeur}" height="${ROUTE.hauteur}"><defs>${defs}</defs>${svg}</svg>${boites}${etiqs}</div>`;
+}
+const pourcent = (dispo) => `${Math.round(Math.min(1, (dispo - 28) / ROUTE.largeur) * 100)} %`;
+
+/* ---------- la coquille ---------- */
+const ICO = {
+  merge: '<circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="8" r="1.7"/><path d="M4 5.2v5.6M4 8h6.3"/>',
+  bot: '<rect x="3" y="5" width="10" height="8" rx="2"/><path d="M8 2.5V5M6 9v1M10 9v1"/>',
+  zap: '<path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/>',
+  clip: '<rect x="3.5" y="2.5" width="9" height="11.5" rx="1.5"/><path d="M6 6h4M6 9h4"/>',
+  tag: '<path d="M2.5 8.5V3h5.5l5.5 5.5-5.5 5.5z"/><circle cx="5.5" cy="6" r=".8"/>',
+  branch: '<circle cx="4.5" cy="3.5" r="1.7"/><circle cx="4.5" cy="12.5" r="1.7"/><circle cx="11.5" cy="5.5" r="1.7"/><path d="M4.5 5.2v5.6M11.5 7.2c0 3-7 1.5-7 3.6"/>',
+  chart: '<path d="M2.5 13.5h11M5 11V7M8 11V3.5M11 11V8.5"/>',
+  sliders: '<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.4"/><circle cx="10.5" cy="8" r="1.4"/><circle cx="5" cy="11.5" r="1.4"/>',
+};
+const ico = (n) => `<svg class="ico" viewBox="0 0 16 16">${ICO[n]}</svg>`;
+function coquille(contenu, { compacte = false } = {}) {
+  const menu = [['merge', 'Reviews'], ['bot', 'Dev IA', true, 1], ['zap', 'Agents'], ['clip', 'Notes'], ['tag', 'Jira'], ['branch', 'Git'], ['chart', 'Statistiques'], ['sliders', 'Réglages']];
+  return `<header class="top"><span class="logo"></span><h1>Mergerie</h1><span class="sp"></span><span class="pill">démo</span><span class="pill">FR</span></header>
+  <div class="shell"><nav class="side ${compacte ? 'compacte' : ''}">${menu.map(([i, l, a, n]) => `<a class="${a ? 'actif' : ''}">${ico(i)}<span>${l}</span>${n ? `<i>${n}</i>` : ''}</a>`).join('')}</nav>
+  <main>${contenu}</main></div>
+  <footer class="pied"><span><b>●</b> 2 jobs en cours</span><span>file : 1</span><span>pipeline « Ticket → MR prête » · lancement #14</span></footer>`;
+}
+const soustabs = `<div class="soustabs"><a>Cockpit</a><a>Sessions</a><a>Récurrentes</a><a class="actif">Pipelines<i>1</i></a></div>`;
+const palette = (aide = false) => `<aside class="palette"><input class="champ rech" placeholder="Chercher un nœud" value="">
+  <h4>Déclencheurs</h4><div class="t" style="--c:var(--green)">Manuel<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t" style="--c:var(--green)">Horaire<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t" style="--c:var(--green)">Événement<span class="q" title="À quoi sert ce nœud ?">?</span></div>
+  <h4>Opérations</h4><div class="t">Codage<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t">Review<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t">Convergence<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t">Vérification<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t">Diagnostic<span class="q${aide ? ' on' : ''}" title="À quoi sert ce nœud ?">?</span></div><div class="t">Tests<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t">Agent<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t">Git<span class="q" title="À quoi sert ce nœud ?">?</span></div>
+  <div class="t" style="--c:var(--amber)">Merge request<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t" style="--c:var(--amber)">Jira<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t" style="--c:var(--amber)">Notifier<span class="q" title="À quoi sert ce nœud ?">?</span></div>
+  <h4>Contrôle</h4><div class="t" style="--c:var(--purple)">Condition<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t" style="--c:var(--purple)">Approbation<span class="q" title="À quoi sert ce nœud ?">?</span></div><div class="t" style="--c:var(--purple)">Pour chaque<span class="q" title="À quoi sert ce nœud ?">?</span></div></aside>`;
+const outils = () => `<div class="outils"><span>−</span><span class="b">${pourcent(1166)}</span><span>+</span><span>Tout voir</span><span class="b">Ranger</span><span>↶</span><span>↷</span></div>`;
+const barreEditeur = `<div class="barre"><span class="muted">Pipelines ›</span><span class="nom">Ticket → MR prête</span><span class="puce vert">valide</span><span class="puce">10 nœuds · 13 flèches · 3 boucles</span>
+  <span class="sp"></span><button class="btn fant">Historique</button><button class="btn fant">Dupliquer</button><button class="btn fant">Simuler</button><button class="btn">Enregistrer</button><button class="btn pri">▶ Lancer…</button></div>`;
+
+/* ---------- les écrans ---------- */
+const ECRANS = {
+  liste() {
+    const rail = (xs) => `<div class="rail">${xs.map(([n, e], k) => `${k ? `<span class="t ${xs[k - 1][1] === 'fait' ? 'fait' : ''}"></span>` : ''}<span class="n ${e}">${n}</span>`).join('')}</div>`;
+    return coquille(`${soustabs}<div class="page">
+      <div class="titre-sec">À toi <span class="puce ambre">1</span></div>
+      <div class="carte atoi"><span class="puce ambre">approbation</span><div class="quoi"><b>Ticket → MR prête · LIN-1408 « Export CSV des factures »</b>
+        <span class="muted">Base rouge sur <span class="mono">e2e</span> (2 tests déjà cassés sur <span class="mono">develop</span>) — continuer sans attendre la base ?</span></div>
+        <button class="btn pri">Continuer</button><button class="btn">Refuser</button><button class="btn fant">Ouvrir le lancement</button></div>
+
+      <div class="titre-sec">En cours <span class="puce bleu">2</span></div>
+      <div class="carte">
+        <div class="rang run"><div><b>Nouvelle MR → review + vérif</b><br><span class="muted">!231 · api-factures · depuis 4 min</span></div>
+          ${rail([['MR créée', 'fait'], ['Review 8,6', 'fait'], ['Vérification', 'cours'], ['Commenter', 'venir']])}
+          <span class="puce bleu">vérification · unit</span><div class="actions"><button class="btn petit">Ouvrir</button><button class="btn petit danger">Arrêter</button></div></div>
+        <div class="rang run"><div><b>Ticket → MR prête</b><br><span class="muted">LIN-1412 · 2 dépôts · depuis 21 min</span></div>
+          ${rail([['Codage', 'fait'], ['Review 7,1', 'fait'], ['Retours ↺ 2/3', 'cours'], ['Vérification', 'venir'], ['Tests', 'venir'], ['MR prête', 'venir']])}
+          <span class="puce bleu">codage · passe 2</span><div class="actions"><button class="btn petit">Ouvrir</button><button class="btn petit danger">Arrêter</button></div></div>
+      </div>
+
+      <div class="titre-sec" style="margin-top:4px">Pipelines <span class="sp" style="flex:1"></span>
+        <input class="champ rech" style="width:260px;text-transform:none;letter-spacing:0" placeholder="Chercher un pipeline"><button class="btn">Importer</button><button class="btn pri">+ Nouveau pipeline</button></div>
+      <div class="carte">
+        <div class="rang pl tete"><span>Nom</span><span>Déclencheur</span><span>Dernier lancement</span><span></span></div>
+        ${[
+          ['Ticket → MR prête', '10 nœuds · 3 boucles', '<span class="puce">manuel</span> <span class="puce">ticket coché</span>', '<span class="puce ambre">à toi</span> #14 · il y a 9 min'],
+          ['Nouvelle MR → review + vérif', '5 nœuds', '<span class="puce violet">événement · mr.created</span>', '<span class="puce bleu">en cours</span> #37 · il y a 4 min'],
+          ['Release nocturne', '8 nœuds · 6 dépôts', '<span class="puce violet">horaire · lun–ven 02:00</span>', '<span class="puce vert">terminé</span> #9 · cette nuit, 18 min'],
+          ['Console Jenkins rouge → enquête', '4 nœuds', '<span class="puce violet">événement · jenkins.job.finished</span> <span class="puce">désactivé</span>', '<span class="puce rouge">terminé avec échec</span> #3 · hier'],
+          ['Ticket → MR prête (copie)', '10 nœuds · brouillon', '<span class="puce">manuel</span>', '<span class="muted">jamais lancé</span>'],
+        ].map(([n, s, d, l]) => `<div class="rang pl"><div><b>${n}</b><br><span class="muted">${s}</span></div><div>${d}</div><div>${l}</div>
+          <div class="actions"><button class="btn petit pri">▶ Lancer…</button><button class="btn petit">Modifier</button><button class="btn petit">Dupliquer</button><button class="btn petit fant">⋯</button></div></div>`).join('')}
+      </div></div>`);
+  },
+
+  editeur() {
+    const panneau = `<aside class="panneau" style="--c:var(--accent)">
+      <h3>Vérification <span class="puce">nœud</span></h3>
+      <div><label>Nom</label><input class="champ" value="Vérification"></div>
+      <div class="l"><span class="case"></span> Désactivé <span class="muted" style="margin-left:auto">Délai max</span><input class="champ" style="width:70px" value="30 min"></div>
+      <h5>Vérificateurs — dans l'ordre</h5>
+      <input class="champ rech" placeholder="Filtrer les vérificateurs (14)">
+      <div class="tri"><span class="g">⋮⋮</span><span class="case on"></span> lint <span class="o">api-factures</span></div>
+      <div class="tri"><span class="g">⋮⋮</span><span class="case on"></span> unit <span class="o">api-factures</span></div>
+      <div class="tri"><span class="g">⋮⋮</span><span class="case on"></span> e2e <span class="o">tests-e2e</span></div>
+      <div class="tri"><span class="g">⋮⋮</span><span class="case"></span> perf <span class="o">tests-perf</span></div>
+      <div class="l"><span class="seg"><span class="on">Base puis branche</span><span>Branche seule</span></span></div>
+      <div class="l">Essais par côté <span class="nb" style="margin-left:auto"><span>−</span><b>2</b><span>+</span></span></div>
+      <div class="l"><span class="case on"></span> S'arrêter au premier rouge</div>
+      <h5>Entrées</h5>
+      <div><label>Périmètre</label><select class="champ"><option>Sortie de « Codage » · périmètre</option></select></div>
+      <h5>Issues</h5>
+      <div class="aide"><span class="puce vert">vert</span> → Tests &nbsp; <span class="puce rouge">branche cassée</span> → Diagnostic<br style="line-height:2.2"><span class="puce ambre">base cassée</span> → Base rouge &nbsp; <span class="puce">échec</span> → à toi</div>
+      <div class="l" style="margin-top:auto"><button class="btn petit">Dupliquer</button><button class="btn petit">Changer de type</button><button class="btn petit danger" style="margin-left:auto">Supprimer</button></div>
+    </aside>`;
+    return coquille(`${barreEditeur}<div class="atelier">${palette()}<div class="canevas">${plan({ sel: 'verif', ty: 150 })}${outils()}</div>${panneau}</div>`, { compacte: true });
+  },
+
+  fleche() {
+    const panneau = `<aside class="panneau" style="--c:var(--purple)">
+      <h3>Retours de review → Review <span class="puce violet">flèche de boucle</span></h3>
+      <div class="aide">Cette flèche revient en arrière : elle ferme la boucle <b>Review → Note ≥ 8 ? → Retours de review</b>. Un nombre de passages est obligatoire.</div>
+      <div><label>Issue de départ</label><select class="champ"><option>fait</option></select></div>
+      <div><label>Arrivée</label><select class="champ"><option>Review</option></select></div>
+      <div><label>Libellé</label><input class="champ" value="retours de review"></div>
+      <h5>Boucle</h5>
+      <div class="l">Passages au plus <span class="nb" style="margin-left:auto"><span>−</span><b>3</b><span>+</span></span></div>
+      <label style="margin-top:2px">Une fois épuisée</label>
+      <div class="l"><span class="radio on"></span> S'arrêter sur « À toi »</div>
+      <div class="l"><span class="radio"></span> Aller au nœud… <span class="muted">(issue « épuisée »)</span></div>
+      <h5>Pause avant de passer</h5>
+      <div class="l"><span class="seg"><span class="on">Aucune</span><span>Attendre…</span><span>Demander confirmation</span></span></div>
+      <h5>État</h5>
+      <div class="l"><span class="case"></span> Désactivée <span class="muted">(dessinée, jamais empruntée)</span></div>
+      <div class="aide" style="margin-top:4px">Dans les prompts : <span class="mono">{{review.tour}}</span> donne le numéro du passage.</div>
+      <div class="l" style="margin-top:auto"><button class="btn petit">Inverser</button><button class="btn petit">Insérer un nœud</button><button class="btn petit danger" style="margin-left:auto">Supprimer</button></div>
+    </aside>`;
+    return coquille(`${barreEditeur}<div class="atelier">${palette()}<div class="canevas">${plan({ sel: 'f6', ty: 150 })}${outils()}</div>${panneau}</div>`, { compacte: true });
+  },
+
+  aide() {
+    const fiche = `<div class="fiche">
+      <h3>Diagnostic <span class="puce bleu">opération</span><span class="x">✕</span></h3>
+      <p class="muted">La session qui a écrit le code dit pourquoi un vérificateur casse — et corrige si c'est elle.</p>
+      <h6>Quand l'utiliser</h6>
+      <ul><li>Après une <b>Vérification</b>, sur son issue <span class="puce rouge">branche cassée</span>.</li>
+        <li>Quand on veut savoir si le rouge vient du code, de la base, de l'environnement ou d'un test instable avant de déranger quelqu'un.</li></ul>
+      <h6>Quand ne pas l'utiliser</h6>
+      <ul><li>Sans <b>Codage</b> en amont : il lui faut la session qui a écrit le code.</li>
+        <li>Pour corriger des retours de review : c'est un <b>Codage</b> en mode « suite ».</li></ul>
+      <div class="deux"><div><h6>Il lui faut</h6><ul><li>le verdict d'une Vérification</li><li>la session d'un Codage</li><li>un skill du dépôt de tests <span class="muted">(facultatif)</span></li></ul></div>
+        <div><h6>Il rend</h6><ul><li><span class="mono">cause</span>, <span class="mono">preuve</span></li><li>le périmètre, à jour s'il a corrigé</li></ul></div></div>
+      <h6>Ses issues</h6>
+      <p><span class="puce vert">corrigé</span> il a corrigé et poussé : à relier à la Vérification, en boucle.<br style="line-height:2.1">
+        <span class="puce ambre">base</span> <span class="puce ambre">environnement</span> <span class="puce ambre">instable</span> <span class="puce">inconnu</span> rien n'est touché ; sans flèche, « À toi ».</p>
+      <h6>Montage type</h6>
+      <div class="schema"><b>Vérification</b> <span class="puce rouge">branche cassée</span> → <b>Diagnostic</b> <span class="puce vert">corrigé</span> <span class="puce violet">↺ ×2</span> → <b>Vérification</b></div>
+      <div class="pied"><button class="btn pri">+ Ajouter au canevas</button><button class="btn">Insérer le montage type</button><span style="flex:1"></span><button class="btn fant">Guide</button></div>
+    </div>`;
+    return coquille(`${barreEditeur}<div class="atelier">${palette(true)}<div class="canevas">${plan({ ty: 150 })}${fiche}${outils()}</div>
+      <aside class="panneau"><h3 style="--c:var(--muted)">Rien de sélectionné</h3><div class="aide">Cliquer un nœud ou une flèche pour le régler. Le <b>?</b> à côté de chaque élément de la palette dit à quoi il sert, quand l'utiliser, ce qu'il lui faut et ce qu'il rend.</div>
+      <h5>Ce pipeline</h5><div class="aide">10 nœuds · 13 flèches · 3 boucles · 6 croisements<br>Déclencheur : manuel, ticket coché<br>Écrit sur la forge : MR prête</div></aside></div>`, { compacte: true });
+  },
+
+  lancer() {
+    const fond = coquille(`${soustabs}<div class="page"></div>`);
+    const dep = [['api-factures', 'develop', 'feature/LIN-1408'], ['front-compta', 'develop', 'feature/LIN-1408']];
+    return `${fond}<div class="voile"><div class="modale">
+      <div class="mt"><b>Lancer « Ticket → MR prête »</b><span class="puce ambre">3 ajustements pour ce lancement</span><span class="sp"></span><span class="muted">—</span><span class="muted">✕</span></div>
+      <div class="mc">
+        <div class="form">
+          <div><label>Ticket</label><input class="champ rech" value="LIN-1408 — Export CSV des factures"></div>
+          <div><label>Dépôts et branches</label><input class="champ rech" placeholder="Chercher un dépôt ou un groupe (42)">
+            <table class="dep" style="margin-top:6px"><tr><th></th><th>Dépôt</th><th>Départ</th><th>Travail</th></tr>
+            ${dep.map(([d, b, t]) => `<tr><td><span class="case on"></span></td><td>${d}</td><td class="mono">${b}</td><td class="mono">${t}</td></tr>`).join('')}
+            <tr><td><span class="case"></span></td><td class="muted">api-paiement</td><td class="mono muted">develop</td><td class="mono muted">—</td></tr></table></div>
+          <div><label>Consigne complémentaire <span class="muted">(facultatif)</span></label><textarea class="champ" style="height:66px;resize:none">Le séparateur est le point-virgule, encodage UTF-8 avec BOM.</textarea></div>
+          <div class="aide">Le canevas à droite est éditable comme dans l'éditeur : cliquer un nœud ou une flèche pour le régler, en ajouter, en supprimer. Rien de ce qui est changé ici ne modifie le pipeline enregistré, sauf si vous le demandez en bas.</div>
+          <div class="carte" style="padding:9px 11px;background:var(--bg)"><b style="font-size:12.5px">Ce lancement va</b>
+            <div class="aide" style="margin-top:3px">créer 1 session sur 2 dépôts · ouvrir 2 merge requests en brouillon · lancer 2 vérificateurs · <span style="color:var(--amber-text)">écrire sur la forge : passer les MR à « prêtes »</span></div></div>
+        </div>
+        <div class="droite"><div class="canevas">${plan({ dispo: 1146, ty: 70, sel: 'verif', marques: { verif: 'modifié', tests: 'désactivé' }, inactifs: ['tests'], sous: { verif: 'lint · unit' }, maxDe: { f6: 5 }, modifFleches: ['f6'] })}</div>
+          <div class="modifs"><b>Ajustements pour ce lancement</b>
+            <div class="m"><span class="puce ambre">nœud</span> Vérification — vérificateur <span class="mono">e2e</span> décoché <a>Rétablir</a></div>
+            <div class="m"><span class="puce ambre">flèche</span> Retours de review → Review — boucle ×3 → <b>×5</b> <a>Rétablir</a></div>
+            <div class="m"><span class="puce ambre">nœud</span> Tests — désactivé (sauté, la suite continue) <a>Rétablir</a></div></div></div>
+      </div>
+      <div class="mp"><button class="btn fant">Simuler</button><span class="sp"></span><button class="btn fant">Annuler</button>
+        <button class="btn">Lancer et enregistrer comme nouveau pipeline</button><button class="btn">Lancer et enregistrer dans le pipeline</button><button class="btn pri">▶ Lancer</button></div>
+    </div></div>`;
+  },
+
+  lancement() {
+    const barre = `<div class="barre"><span class="muted">Pipelines › Ticket → MR prête ›</span><span class="nom">Lancement #14</span><span class="puce ambre">à toi</span>
+      <span class="puce">LIN-1408 · 2 dépôts · 27 min</span><span class="sp"></span><button class="btn fant">Journal</button><button class="btn fant">Modifier la suite</button><button class="btn fant">Relancer avec modifications</button><button class="btn danger">Arrêter</button></div>
+      <div class="bandeau"><span class="puce ambre">à toi · approbation</span><span><b>Base rouge :</b> <span class="mono">e2e</span> casse déjà 2 tests sur <span class="mono">develop</span>. Continuer vers « MR prête » sans attendre la base ?</span>
+      <span class="sp"></span><button class="btn pri">Continuer</button><button class="btn">Refuser</button></div>`;
+    const panneau = `<aside class="panneau" style="--c:var(--accent)">
+      <h3>Vérification <span class="puce ambre">base cassée</span></h3>
+      <div class="aide">Passage 1 · 6 min 12 s · périmètre : api-factures, front-compta sur <span class="mono">feature/LIN-1408</span></div>
+      <div class="tri"><span class="puce vert">✓</span> lint <span class="o">base ✓ · branche ✓</span></div>
+      <div class="tri"><span class="puce vert">✓</span> unit <span class="o">base ✓ · branche ✓</span></div>
+      <div class="tri"><span class="puce ambre">!</span> e2e <span class="o">base ✗ essai 2/2</span></div>
+      <div class="journal">✗ facture › export PDF multi-pages<br>✗ facture › avoir lié à une facture annulée<br><span>2 tests cassés sur la base — rien d'imputable à la branche</span></div>
+      <div class="l"><button class="btn petit">Ouvrir la vérification</button><button class="btn petit">Rejouer ce nœud</button></div>
+      <h5>Sorties</h5>
+      <div class="aide"><span class="mono">verif.verdict</span> rouge (base) · <span class="mono">verif.cassés</span> 0 · <span class="mono">verif.périmètre</span> 2 dépôts</div>
+      <h5>Journal du pipeline</h5>
+      <div class="journal"><b>14:02</b> Codage → fait · session #482, 2 MR brouillon<br><b>14:09</b> Review → fait · note 6,8<br><b>14:09</b> Note ≥ 8 ? → non<br><b>14:15</b> Retours de review → fait · ↺ 1/3<br><b>14:19</b> Review → fait · note 7,6 → non<br><b>14:24</b> Retours de review → fait · ↺ 2/3<br><b>14:27</b> Review → fait · note 8,4 → oui<br><b>14:33</b> Vérification → base cassée<br><b>14:33</b> Base rouge → <span style="color:var(--amber-text)">à toi</span></div>
+    </aside>`;
+    const etats = { depart: 'fait', codage: 'fait', review: 'fait', cond: 'fait', retours: 'fait', verif: 'fait', approb: 'atoi', tests: 'venir', mr: 'venir', diag: 'saute' };
+    return coquille(`${barre}<div class="atelier"><div class="canevas">${plan({ dispo: 1338, ty: 110, sel: 'verif', etats, prises: ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f9'], comptes: { f6: '2/3' },
+      sous: { review: 'passage 3 · note 8,4', retours: 'passage 2 · session #482', codage: 'session #482 · 2 MR', verif: 'e2e : base rouge' } })}
+      <div class="outils"><span>−</span><span class="b">${pourcent(1338)}</span><span>+</span><span>Tout voir</span></div></div>${panneau}</div>`, { compacte: true });
+  },
+};
+document.body.innerHTML = (ECRANS[ECRAN] || ECRANS.editeur)();
+</script>
+</body>
+</html>

@@ -1,0 +1,716 @@
+'use strict';
+/* GIT → « DÉPÔT LOCAL », SUR UN VRAI DÉPÔT, DANS UN VRAI NAVIGATEUR.
+ *
+ * L'écran manipule le dépôt de l'utilisateur : la vérité se lit donc SUR LE DISQUE (`git status`,
+ * `git log`, le contenu des fichiers), jamais dans le texte de l'écran.
+ *   - au survol, chaque bouton dit son geste et la commande git exacte qu'il lance ;
+ *   - Modifications : groupes par nature, diff d'un fichier suivi et d'un fichier jamais suivi,
+ *     filtre qui masque sans décocher ;
+ *   - annuler : confirmé, sauvegardé, rétabli par le toast puis par le bandeau ; un rétablissement
+ *     qui écraserait un fichier retouché depuis est refusé ;
+ *   - indexer, commiter, pousser (le dépôt nu reçoit le commit) ;
+ *   - stash : mettre de côté une sélection, relire, réappliquer et retirer ; un stash en conflit
+ *     reste appliqué avec ses conflits, et « Abandonner » défait ce qu'il a touché ; supprimer ;
+ *   - historique : se placer sur un commit puis revenir, créer une branche, revert, ramener la
+ *     branche (soft, puis hard) et rétablir ;
+ *   - changer de branche depuis l'en-tête : les modifications suivent, git refuse s'il écraserait ;
+ *     une branche distante est créée en local ;
+ *   - merger une branche depuis l'en-tête, résoudre dans l'outil à trois volets (flèches, « les
+ *     deux », annuler / refaire), appliquer, terminer le merge ; régler un conflit d'un côté entier,
+ *     abandonner un merge ;
+ *   - l'historique d'un fichier : depuis le détail d'une modification, ses vues, récupérer une version ;
+ *   - le serveur refuse un chemin qui n'est pas dans le statut.
+ *
+ * Un seul `startApp()`, un seul navigateur ; les tests s'enchaînent dans l'ordre. */
+
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  startApp, makeRemoteRepo, git, poserIdentiteGit, attendreServeur, navigateurDispo, lancerNavigateur,
+  MSG_NAVIGATEUR, afficherMenusOptionnels,
+} = require('./helpers/app');
+
+const { dispo } = navigateurDispo();
+const INITIAL = 'const a = 1;\nmodule.exports = { a };\n';
+const MODIFIE = 'const a = 1;\nconst neuf = 42;\nmodule.exports = { a, neuf };\n';
+
+describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
+  let app; let navigateur; let page; let distant; let dir; let idRacine;
+  const erreurs = [];
+  const lire = (rel) => fs.readFileSync(path.join(dir, rel), 'utf8');
+  const existe = (rel) => fs.existsSync(path.join(dir, rel));
+  const g = (...a) => git(dir, a);
+  const statut = () => g('status', '--porcelain').split('\n').filter(Boolean).sort();
+  const nbStashs = () => g('stash', 'list').split('\n').filter(Boolean).length;
+  /* Pendant que le serveur travaille, le disque passe par des états intermédiaires : `git checkout`
+     efface puis réécrit un fichier, `git status` bute sur l'`index.lock` d'une opération en cours.
+     Une lecture qui échoue là n'est pas un échec : la condition n'est simplement pas encore vraie.
+     (Invisible ici, systématique sur le runner à 2 cœurs, plus lent.) */
+  const surDisque = (cond, quoi) => attendreServeur(async () => { try { return await cond(); } catch { return false; } }, quoi, 15000);
+
+  before(async () => {
+    app = await startApp();
+    await app.configure();
+    const racine = path.join(app.dataDir, 'postes');
+    fs.mkdirSync(racine, { recursive: true });
+    distant = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'rem-')));
+    git(racine, ['clone', distant.bare, 'proj']);
+    dir = path.join(racine, 'proj');
+    poserIdentiteGit(dir);
+    // Du travail en cours de chaque nature.
+    fs.writeFileSync(path.join(dir, 'src/app.js'), MODIFIE);
+    fs.rmSync(path.join(dir, 'README.md'));
+    fs.mkdirSync(path.join(dir, 'lib'));
+    fs.writeFileSync(path.join(dir, 'lib/nouveau.js'), 'module.exports = 1;\n');
+    g('add', 'lib/nouveau.js');
+    fs.mkdirSync(path.join(dir, 'notes'));
+    fs.writeFileSync(path.join(dir, 'notes/idee.txt'), 'une idée\n');
+    idRacine = (await app.api('POST', '/api/local-roots', { path: racine, label: 'postes' })).body.id;
+    assert.ok(idRacine);
+
+    navigateur = await lancerNavigateur();
+    page = await navigateur.newPage({ viewport: { width: 1500, height: 1000 } });
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    await afficherMenusOptionnels(page);
+    await page.goto(app.base);
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.waitForSelector('#tab-git.active');
+    await page.locator('#tab-git .subnav [data-gsub="local"]').click();
+    await page.waitForSelector('#gsub-local.active #atlGrille .atl-fichier');
+  });
+
+  after(async () => {
+    if (navigateur) await navigateur.close();
+    if (app) await app.stop();
+  });
+
+  /* ---------------------------------------------------------------- outils ---- */
+
+  const ligne = (p) => page.locator(`#atlGrille .atl-fichier[data-path="${p}"]`);
+  async function cocher(...chemins) {
+    for (const p of chemins) await ligne(p).locator('.atl-coche').click();
+  }
+  async function confirmer({ cocherCase = false } = {}) {
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    if (cocherCase) await page.locator('#confirmCheck').check();
+    await page.locator('#confirmOk').click();
+  }
+  async function relire() {
+    await page.locator('#atlRelire').click();
+    await page.waitForFunction(() => !document.querySelector('#atlRelire[disabled]'));
+  }
+  async function onglet(cle) {
+    await page.locator(`#atlCorps [data-atab="${cle}"]`).click();
+    await page.waitForSelector(`#atlCorps [data-atab="${cle}"].active`);
+  }
+  const toastContient = (re) => page.waitForFunction((src) => [...document.querySelectorAll('#toasts .toast')]
+    .some((t) => new RegExp(src, 'i').test(t.textContent)), re.source);
+  // Les chemins listés, groupe par groupe : { 'Modifiés': ['src/app.js'], … }.
+  const groupes = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#atlGrille .atl-groupe')]
+    .map((s) => [s.querySelector('h4').firstChild.textContent.trim(), [...s.querySelectorAll('.atl-fichier')].map((l) => l.dataset.path)])));
+  const ouvrirCommit = async (sujet) => {
+    await page.locator('#atlLogListe .atl-commit-ligne', { hasText: sujet }).first().locator('.atl-ouvrir').click();
+    await page.waitForFunction((s) => (document.querySelector('#atlDetail .atl-commit-message') || {}).textContent === s, sujet);
+  };
+
+  /* ----------------------------------------------------------------- tests ---- */
+
+  test('les fichiers en cours sont groupés par nature, et chacun montre son diff', async () => {
+    assert.deepEqual(await groupes(), {
+      'Modifiés': ['src/app.js'], 'Ajoutés': ['lib/nouveau.js'], 'Supprimés': ['README.md'], 'Nouveaux, jamais suivis': ['notes/idee.txt'],
+    });
+    assert.match(await page.locator('#atlCorps [data-atab="modifs"]').textContent(), /4/);
+    assert.equal(await page.locator('#atlCorps [data-combo="atl-branche-choix"]').inputValue(), 'main', 'la branche actuelle en tête');
+    assert.equal(await ligne('lib/nouveau.js').locator('.atl-indexe').count(), 1, 'un fichier indexé le dit');
+
+    await ligne('src/app.js').locator('.atl-ouvrir').click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#atlDetail .dl-row.add')].some((r) => r.textContent.includes('const neuf = 42')));
+    await ligne('notes/idee.txt').locator('.atl-ouvrir').click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#atlDetail .dl-row.add')].some((r) => r.textContent.includes('une idée')));
+  });
+
+  test('le filtre masque des lignes sans en décocher aucune', async () => {
+    await cocher('src/app.js');
+    await page.locator('#atlFiltre').fill('notes');
+    await page.waitForFunction(() => document.querySelector('#atlGrille .atl-fichier[data-path="src/app.js"]').hidden);
+    assert.equal(await ligne('src/app.js').locator('.atl-coche').isChecked(), true);
+    assert.match(await page.locator('#atlCompte').textContent(), /1 fichier coché/);
+    await page.locator('#atlFiltre').fill('');
+    await cocher('src/app.js');       // décoché : on repart d'une sélection vide
+  });
+
+  /* La bulle dit le geste, PUIS la commande exacte — avec les fichiers cochés, le message tapé. */
+  /* Survoler fait défiler la page jusqu'au bouton s'il le faut, et TOUT défilement referme la bulle
+     (elle est en position fixe) : un défilement qui arrive après le survol la referme aussitôt.
+     On amène donc le bouton à l'écran d'abord, et l'on resurvole tant que la bulle n'est pas là. */
+  const bulle = async (sel) => {
+    await page.locator(sel).scrollIntoViewIfNeeded();
+    const ouverte = (s) => document.querySelector('#tip.on') && document.querySelector('#tip .tip-cmd') && document.querySelector(s).matches(':hover');
+    for (let essai = 0; ; essai++) {
+      await page.mouse.move(0, 0);
+      await page.locator(sel).hover();
+      try { await page.waitForFunction(ouverte, sel, { timeout: 2000 }); break; }
+      catch (e) { if (essai >= 4) throw e; }
+    }
+    return page.evaluate(() => ({
+      texte: document.querySelector('#tip').firstChild.textContent,
+      cmd: document.querySelector('#tip .tip-cmd').textContent,
+    }));
+  };
+
+  test('au survol, chaque bouton dit ce qu’il fait et la commande qu’il lance', async () => {
+    let b = await bulle('#atlPousser');
+    assert.match(b.texte, /origin\/main/);
+    assert.equal(b.cmd, 'git push');
+    assert.equal((await bulle('#atlTirer')).cmd, 'git pull --ff-only --no-rebase');
+
+    b = await bulle('#atlGrille [data-atl-sel="annuler"]');
+    assert.equal(b.cmd, 'git checkout -q HEAD -- <fichiers cochés>', 'sans sélection, la place des fichiers');
+    await cocher('src/app.js', 'notes/idee.txt');
+    b = await bulle('#atlGrille [data-atl-sel="annuler"]');
+    assert.match(b.texte, /dernier commit/);
+    assert.equal(b.cmd, 'git checkout -q HEAD -- src/app.js\nrm notes/idee.txt');
+    assert.equal((await bulle('#atlGrille [data-atl-sel="indexer"]')).cmd, 'git add -A -- src/app.js notes/idee.txt');
+    assert.equal((await bulle('#atlGrille [data-atl-sel="stash"]')).cmd, 'git stash push --include-untracked -- src/app.js notes/idee.txt');
+    await cocher('src/app.js', 'notes/idee.txt');
+
+    await page.locator('#atlMessage').fill('mon "message"');
+    assert.equal((await bulle('#atlCommit')).cmd, 'git commit -q -m "mon \\"message\\""');
+    await page.locator('#atlMessage').fill('');
+    await page.mouse.move(0, 0);
+  });
+
+  test('annuler deux fichiers : confirmé, sauvegardé, puis rétabli par le toast', async () => {
+    await cocher('src/app.js', 'notes/idee.txt');
+    await page.locator('#atlGrille [data-atl-sel="annuler"]').click();
+    assert.match(await page.locator('#confirmBody').textContent(), /src\/app\.js[\s\S]*notes\/idee\.txt/);
+    await confirmer();
+    await surDisque(() => lire('src/app.js') === INITIAL && !existe('notes/idee.txt'), 'les deux fichiers annulés sur le disque');
+    assert.equal(existe('notes'), false, 'le dossier devenu vide disparaît aussi');
+    await page.waitForFunction(() => !document.querySelector('#atlGrille .atl-fichier[data-path="src/app.js"]'));
+
+    await page.locator('#toasts .toast-btn').last().click();
+    await surDisque(() => lire('src/app.js') === MODIFIE && existe('notes/idee.txt'), 'rétablis depuis la sauvegarde');
+    await page.waitForSelector('#atlGrille .atl-fichier[data-path="notes/idee.txt"]');
+  });
+
+  test('le bandeau des sauvegardes rétablit aussi, et refuse un fichier retouché depuis', async () => {
+    await ligne('src/app.js').locator('.atl-ouvrir').click();
+    await page.waitForSelector('#atlDetail [data-atl-un="annuler"]');
+    await page.locator('#atlDetail [data-atl-un="annuler"]').click();
+    await confirmer();
+    await surDisque(() => lire('src/app.js') === INITIAL, 'src/app.js annulé');
+
+    fs.writeFileSync(path.join(dir, 'src/app.js'), 'retouché depuis\n');
+    await relire();
+    await page.locator('#atlCorps .atl-sauvegardes summary').click();
+    await page.locator('#atlCorps [data-atl-retablir]').first().click();
+    await toastContient(/retouchés depuis/);
+    assert.equal(lire('src/app.js'), 'retouché depuis\n', 'le nouveau travail n’est pas écrasé');
+
+    g('checkout', '--', 'src/app.js');
+    await relire();
+    if (!await page.locator('#atlCorps .atl-sauvegardes[open]').count()) await page.locator('#atlCorps .atl-sauvegardes summary').click();
+    await page.locator('#atlCorps [data-atl-retablir]').first().click();
+    await surDisque(() => lire('src/app.js') === MODIFIE, 'rétabli depuis le bandeau');
+    await page.waitForFunction(() => !document.querySelector('#atlCorps .atl-sauvegardes'));
+  });
+
+  test('indexer, commiter, puis pousser : le dépôt distant reçoit le commit', async () => {
+    await page.waitForSelector('#atlGrille .atl-fichier[data-path="src/app.js"]');
+    await cocher('src/app.js');
+    await page.locator('#atlGrille [data-atl-sel="indexer"]').click();
+    await surDisque(() => g('diff', '--cached', '--name-only').includes('src/app.js'), 'src/app.js indexé');
+    await page.waitForFunction(() => !document.querySelector('#atlCommit[disabled]'));
+
+    await page.locator('#atlMessage').fill('app : la constante neuf');
+    await page.locator('#atlCommit').click();
+    await surDisque(() => g('log', '-1', '--format=%s').trim() === 'app : la constante neuf', 'le commit existe');
+    assert.deepEqual(g('show', '--name-only', '--format=', 'HEAD').split('\n').filter(Boolean).sort(), ['lib/nouveau.js', 'src/app.js']);
+    await page.waitForFunction(() => document.querySelector('#atlMessage') && document.querySelector('#atlMessage').value === '');
+    await page.waitForFunction(() => /↑ 1/.test(document.querySelector('#atlCorps .atl-tete').textContent));
+
+    await page.locator('#atlPousser').click();
+    const head = g('rev-parse', 'HEAD').trim();
+    await surDisque(() => git(distant.bare, ['rev-parse', 'main']).trim() === head, 'main poussée vers le dépôt nu');
+    await page.waitForFunction(() => /↑ 0/.test(document.querySelector('#atlCorps .atl-tete').textContent));
+  });
+
+  test('stash : mettre de côté une sélection, la relire, la réappliquer et la retirer', async () => {
+    await cocher('notes/idee.txt');
+    await page.locator('#atlGrille [data-atl-sel="stash"]').click();
+    await surDisque(() => !existe('notes/idee.txt') && nbStashs() === 1, 'le fichier nouveau est dans le stash');
+    assert.ok(statut().includes(' D README.md'), 'le reste du travail n’a pas bougé');
+
+    await onglet('stash');
+    await page.locator('#atlStashListe .atl-stash .atl-ouvrir').first().click();
+    await page.waitForFunction(() => /notes\/idee\.txt/.test((document.querySelector('#atlDetail') || {}).textContent || ''));
+    await page.locator('#atlDetail [data-atl-stash="pop"]').click();
+    await surDisque(() => existe('notes/idee.txt') && nbStashs() === 0, 'réappliqué et retiré');
+    await page.waitForSelector('#atlStashListe .atl-vide');
+  });
+
+  test('un stash en conflit reste appliqué avec ses conflits ; « Abandonner » défait ce qu’il a touché ; puis on le supprime', async () => {
+    fs.writeFileSync(path.join(dir, 'src/app.js'), 'version du stash\n');
+    g('stash', 'push', '-m', 'conflit à venir', '--', 'src/app.js');
+    fs.writeFileSync(path.join(dir, 'src/app.js'), 'version commitée\n');
+    g('commit', '-q', '-m', 'app : autre version', '--', 'src/app.js');
+    const avant = statut();
+    await relire();
+    await onglet('stash');
+    await page.locator('#atlStashListe .atl-stash .atl-ouvrir').first().click();
+    await page.waitForSelector('#atlDetail [data-atl-stash="appliquer"]');
+    await page.locator('#atlDetail [data-atl-stash="appliquer"]').click();
+    await toastContient(/Stash appliqué avec 1 conflit/);
+    assert.ok(statut().includes('UU src/app.js'), 'le conflit est là, à résoudre');
+    await page.waitForFunction(() => /Stash « conflit à venir »/.test((document.querySelector('#atlCorps .atl-operation') || {}).textContent || ''));
+    await page.waitForSelector('#atlGrille .atl-fichier[data-path="src/app.js"] [data-atl-fusion]');
+    assert.ok(await page.locator('#atlOpTerminer').isDisabled(), 'on ne termine pas avec un conflit ouvert');
+    await page.locator('#atlOpAbandonner').click();
+    await confirmer();
+    await surDisque(() => JSON.stringify(statut()) === JSON.stringify(avant), 'le stash défait, le reste intact');
+    assert.equal(lire('src/app.js'), 'version commitée\n');
+    assert.equal(nbStashs(), 1, 'le stash est toujours là');
+    await page.waitForFunction(() => !document.querySelector('#atlCorps .atl-operation'));
+
+    await onglet('stash');
+    await page.locator('#atlStashListe .atl-stash .atl-ouvrir').first().click();
+    await page.waitForSelector('#atlDetail [data-atl-stash="supprimer"]');
+    await page.locator('#atlDetail [data-atl-stash="supprimer"]').click();
+    await confirmer();
+    await surDisque(() => nbStashs() === 0, 'stash supprimé');
+  });
+
+  test('historique : se placer sur un commit, puis revenir sur la branche', async () => {
+    g('checkout', '--', 'README.md');            // l'arbre suivi doit être propre pour partir
+    await relire();
+    await onglet('historique');
+    await page.waitForSelector('#atlLogListe .atl-commit-ligne');
+    const sujets = await page.locator('#atlLogListe .atl-commit-sujet').allTextContents();
+    assert.deepEqual(sujets, ['app : autre version', 'app : la constante neuf', 'init']);
+    assert.equal(await page.locator('#atlLogListe .atl-non-pousse').count(), 1, 'seul le dernier commit n’est pas poussé');
+
+    await ouvrirCommit('init');
+    const court = distant.mainSha.slice(0, 7);
+    assert.equal((await bulle('#atlDetail [data-atl-log="seplacer"]')).cmd, `git checkout -q --detach ${court}`);
+    assert.match((await bulle('#atlDetail [data-atl-log="reset"]')).cmd, new RegExp(`^git reset -q --soft ${court}\\n.*git reset -q --hard ${court}$`));
+    await page.locator('#atlDetail [data-atl-log="seplacer"]').click();
+    await confirmer();
+    await surDisque(() => g('rev-parse', '--abbrev-ref', 'HEAD').trim() === 'HEAD', 'HEAD détachée');
+    await page.waitForSelector('#atlCorps .atl-bandeau');
+    await page.locator('#atlRetour').click();
+    await surDisque(() => g('rev-parse', '--abbrev-ref', 'HEAD').trim() === 'main', 'de retour sur main');
+    await page.waitForFunction(() => !document.querySelector('#atlCorps .atl-bandeau'));
+  });
+
+  test('chercher, créer une branche ici, revert', async () => {
+    await onglet('historique');
+    await page.locator('#atlLogQ').fill('constante');
+    await page.waitForFunction(() => [...document.querySelectorAll('#atlLogListe .atl-commit-sujet')].map((e) => e.textContent).join('|') === 'app : la constante neuf');
+    await page.locator('#atlLogQ').fill('');
+    await page.waitForFunction(() => document.querySelectorAll('#atlLogListe .atl-commit-ligne').length === 3);
+
+    await ouvrirCommit('init');
+    await page.locator('#atlDetail [data-atl-log="branche"]').click();
+    await page.locator('#atlBrancheNom').fill('essai/depuis-init');
+    await page.locator('#atlBrancheForm button[type="submit"]').click();
+    await surDisque(() => g('branch', '--show-current').trim() === 'essai/depuis-init', 'branche créée et sortie');
+    assert.equal(g('rev-parse', 'HEAD').trim(), distant.mainSha);
+    g('checkout', '-q', 'main');
+
+    await relire();
+    await onglet('historique');
+    await ouvrirCommit('app : autre version');
+    await page.locator('#atlDetail [data-atl-log="revert"]').click();
+    await confirmer();
+    await surDisque(() => /^Revert "app : autre version"/.test(g('log', '-1', '--format=%s').trim()), 'commit de revert créé');
+    assert.equal(lire('src/app.js'), MODIFIE);
+  });
+
+  test('ramener la branche à un commit : soft, rétabli ; puis hard, rétabli depuis le bandeau', async () => {
+    const depart = g('rev-parse', 'HEAD').trim();
+    await relire();
+    await onglet('historique');
+    await ouvrirCommit('init');
+    await page.locator('#atlDetail [data-atl-log="reset"]').click();
+    assert.match(await page.locator('#confirmText').textContent(), /3 commits quittent la branche/);
+    await confirmer();
+    await surDisque(() => g('rev-parse', 'HEAD').trim() === distant.mainSha, 'branche ramenée (soft)');
+    assert.ok(g('diff', '--cached', '--name-only').includes('src/app.js'), 'soft : les changements restent, indexés');
+    await page.locator('#toasts .toast-btn').last().click();
+    await surDisque(() => g('rev-parse', 'HEAD').trim() === depart, 'soft rétabli');
+
+    fs.writeFileSync(path.join(dir, 'src/app.js'), 'travail en cours\n');
+    await relire();
+    await onglet('historique');
+    await ouvrirCommit('init');
+    await page.locator('#atlDetail [data-atl-log="reset"]').click();
+    await confirmer({ cocherCase: true });
+    // La seconde confirmation : un fichier modifié sera écrasé.
+    await page.waitForFunction(() => /Écraser/.test(document.querySelector('#confirmTitle').textContent)
+      && !document.querySelector('#confirmModal').hidden);
+    await confirmer();
+    await surDisque(() => g('rev-parse', 'HEAD').trim() === distant.mainSha && lire('src/app.js') === INITIAL, 'branche ramenée (hard)');
+
+    await page.waitForSelector('#atlCorps .atl-sauvegardes');
+    await page.locator('#atlCorps .atl-sauvegardes summary').click();
+    await page.locator('#atlCorps [data-atl-retablir]').first().click();
+    await surDisque(() => g('rev-parse', 'HEAD').trim() === depart && lire('src/app.js') === 'travail en cours\n', 'hard rétabli');
+  });
+
+  test('changer de branche depuis l’en-tête : refusé si un fichier serait écrasé, sinon les modifications suivent ; une distante est créée en local', async () => {
+    // État laissé par le test précédent : sur main, src/app.js modifié ; essai/depuis-init existe.
+    g('push', '-q', 'origin', `${distant.mainSha}:refs/heads/feature-distante`);
+    g('fetch', '-q', 'origin');
+    fs.writeFileSync(path.join(dir, 'README.md'), 'readme retouché\n');
+    await relire();
+    const choix = '#atlCorps [data-combo="atl-branche-choix"]';
+    assert.equal(await page.locator(choix).inputValue(), 'main');
+    assert.equal((await bulle('#atlCorps .atl-branche-box')).cmd, 'git switch <branche>');
+    const choisir = async (filtre, valeur) => {
+      await page.locator(choix).click();
+      await page.locator(choix).fill(filtre);
+      await page.locator(`#atlCorps .combo-opt[data-v="${valeur}"]`).click();
+    };
+
+    // src/app.js diffère entre main et init : git refuse, rien ne bouge.
+    await choisir('essai', 'L:essai/depuis-init');
+    await toastContient(/src\/app\.js/);
+    assert.equal(g('branch', '--show-current').trim(), 'main');
+    assert.equal(lire('src/app.js'), 'travail en cours\n');
+
+    g('checkout', '--', 'src/app.js');
+    await relire();
+    await choisir('essai', 'L:essai/depuis-init');
+    await surDisque(() => g('branch', '--show-current').trim() === 'essai/depuis-init', 'sur essai/depuis-init');
+    assert.equal(lire('README.md'), 'readme retouché\n', 'la modification a suivi');
+    await toastContient(/1 fichier modifié a suivi/);
+    await page.waitForFunction((s) => document.querySelector(s).value === 'essai/depuis-init', choix);
+
+    await choisir('feature', 'R:origin/feature-distante');
+    await surDisque(() => g('branch', '--show-current').trim() === 'feature-distante', 'branche distante créée en local');
+    assert.equal(g('rev-parse', '--abbrev-ref', '@{u}').trim(), 'origin/feature-distante');
+    assert.equal(lire('README.md'), 'readme retouché\n');
+    g('checkout', '-q', '--', 'README.md');
+    g('checkout', '-q', 'main');
+  });
+
+  /* Un conflit construit sur le disque : `fusion.txt` change à la ligne 2 des deux côtés (conflit),
+     main change aussi la ligne 4 et la branche ajoute une ligne 6 (sans conflit). */
+  const FUS_BASE = 'un\ndeux\ntrois\nquatre\ncinq\n';
+  function preparerConflit(branche) {
+    fs.writeFileSync(path.join(dir, 'fusion.txt'), FUS_BASE);
+    g('add', 'fusion.txt'); g('commit', '-q', '-m', `fusion : base pour ${branche}`);
+    g('checkout', '-q', '-b', branche);
+    fs.writeFileSync(path.join(dir, 'fusion.txt'), 'un\nDEUX-theme\ntrois\nquatre\ncinq\nsix\n');
+    g('commit', '-q', '-am', 'fusion : côté thème');
+    g('checkout', '-q', 'main');
+    fs.writeFileSync(path.join(dir, 'fusion.txt'), 'un\nDEUX-main\ntrois\nQUATRE\ncinq\n');
+    g('commit', '-q', '-am', 'fusion : côté main');
+  }
+  const enMerge = () => { try { g('rev-parse', '-q', '--verify', 'MERGE_HEAD'); return true; } catch { return false; } };
+  const valeurMilieu = () => page.locator('#atlFusTexte').inputValue();
+  async function mergerDepuisLEntete(branche) {
+    await page.locator('#atlMergerOuvrir').click();
+    await page.locator('#atlCorps [data-combo="atl-merger-src"]').click();
+    await page.locator('#atlCorps [data-combo="atl-merger-src"]').fill(branche);
+    await page.locator(`#atlCorps .combo-opt[data-v="L:${branche}"]`).click();
+    assert.equal((await bulle('#atlMerger')).cmd, `git merge --no-edit ${branche}`);
+    await page.locator('#atlMerger').click();
+    await surDisque(() => enMerge(), 'merge arrêté sur le conflit');
+    await page.waitForSelector('#atlGrille .atl-fichier[data-path="fusion.txt"] [data-atl-fusion]');
+  }
+
+  test('merger une branche, résoudre dans les trois volets (flèches, les deux, Ctrl+Z), appliquer, terminer', async () => {
+    preparerConflit('theme');
+    await relire();
+    await mergerDepuisLEntete('theme');
+    assert.match(await page.locator('#atlCorps .atl-operation').textContent(), /Merge de theme dans main en cours\..*1 fichier en conflit/s);
+
+    // Un clic sur le fichier en conflit ouvre l'outil ; le non-conflictuel est déjà appliqué.
+    await page.locator('#atlGrille .atl-fichier[data-path="fusion.txt"] .atl-ouvrir').click();
+    await page.waitForSelector('#atlFusTexte');
+    assert.match(await page.locator('#atlFusionModal .atl-fus-titre').first().textContent(), /Ta version — main/);
+    assert.match(await page.locator('#atlFusionModal .atl-fus-titre').last().textContent(), /Leur version — theme/);
+    assert.equal(await valeurMilieu(), 'un\ndeux\ntrois\nQUATRE\ncinq\nsix\n', 'l’ancêtre au milieu, les changements sans conflit appliqués');
+    await page.waitForFunction(() => /1 conflit restant/.test(document.querySelector('#atlFusCompte').textContent));
+
+    await page.locator('#atlFusLienG [data-fus-prendre="g"]').click();
+    await page.waitForFunction(() => document.querySelector('#atlFusTexte').value.includes('DEUX-main'));
+    // Les flèches se redessinent à l'image suivante : l'autre côté propose maintenant de s'AJOUTER.
+    await page.waitForFunction(() => /Ajouter aussi/.test((document.querySelector('#atlFusLienD [data-fus-prendre="d"]') || { dataset: {} }).dataset.tip || ''));
+    await page.locator('#atlFusLienD [data-fus-prendre="d"]').click();
+    await page.waitForFunction(() => /Tout est résolu/.test(document.querySelector('#atlFusCompte').textContent));
+    assert.equal(await valeurMilieu(), 'un\nDEUX-main\nDEUX-theme\ntrois\nQUATRE\ncinq\nsix\n');
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(() => !document.querySelector('#atlFusTexte').value.includes('DEUX-theme'));
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.waitForFunction(() => document.querySelector('#atlFusTexte').value.includes('DEUX-theme'));
+
+    await page.locator('#atlFusAppliquer').click();
+    await page.waitForSelector('#atlFusionModal', { state: 'hidden' });
+    await surDisque(() => lire('fusion.txt') === 'un\nDEUX-main\nDEUX-theme\ntrois\nQUATRE\ncinq\nsix\n', 'résultat écrit');
+    assert.ok(statut().includes('M  fusion.txt'), 'indexé : résolu');
+    await page.waitForFunction(() => /Tous les conflits sont résolus/.test((document.querySelector('#atlCorps .atl-operation') || {}).textContent || ''));
+    assert.equal((await bulle('#atlOpTerminer')).cmd, 'git commit --no-edit');
+    await page.locator('#atlOpTerminer').click();
+    await surDisque(() => !enMerge(), 'merge terminé');
+    assert.equal(g('rev-list', '--parents', '-n1', 'HEAD').trim().split(' ').length, 3, 'un commit de merge');
+    await page.waitForFunction(() => !document.querySelector('#atlCorps .atl-operation'));
+  });
+
+  test('un conflit se règle aussi d’un côté entier ; un merge s’abandonne', async () => {
+    preparerConflit('theme2');
+    const depart = g('rev-parse', 'HEAD').trim();
+    await relire();
+    await mergerDepuisLEntete('theme2');
+    await page.locator('#atlGrille .atl-fichier[data-path="fusion.txt"] [data-atl-garder="theirs"]').click();
+    await page.waitForFunction(() => /Garder leur version/.test(document.querySelector('#confirmTitle').textContent) && !document.querySelector('#confirmModal').hidden);
+    assert.match(await page.locator('#confirmText').textContent(), /\(theme2\)/, 'la confirmation nomme le côté gardé');
+    await page.locator('#confirmCancel').click();
+    await page.waitForSelector('#confirmModal', { state: 'hidden' });
+    assert.ok(statut().includes('UU fusion.txt'), 'refusé : rien n’a bougé');
+    await page.locator('#atlGrille .atl-fichier[data-path="fusion.txt"] [data-atl-garder="theirs"]').click();
+    await confirmer();
+    await surDisque(() => lire('fusion.txt') === 'un\nDEUX-theme\ntrois\nquatre\ncinq\nsix\n' && statut().includes('M  fusion.txt'), 'leur version gardée, indexée');
+    await page.waitForSelector('#atlOpAbandonner');
+    await page.locator('#atlOpAbandonner').click();
+    await confirmer();
+    await surDisque(() => !enMerge() && lire('fusion.txt') === 'un\nDEUX-main\ntrois\nQUATRE\ncinq\n', 'merge abandonné');
+    assert.equal(g('rev-parse', 'HEAD').trim(), depart);
+    assert.deepEqual(statut().filter((l) => !l.startsWith('??')), [], 'rien de suivi ne reste modifié');
+  });
+
+  test('l’historique d’un fichier : depuis une modification, ses vues, récupérer une version', async () => {
+    fs.writeFileSync(path.join(dir, 'fusion.txt'), 'travail en cours\n');
+    await relire();
+    await onglet('modifs');
+    await ligne('fusion.txt').locator('.atl-ouvrir').click();
+    await page.locator('#atlDetail [data-atl-histo="fusion.txt"]').click();
+    await page.waitForSelector('#atlCorps [data-atab="historique"].active');
+    await page.waitForFunction(() => document.querySelectorAll('#atlLogListe [data-fich-commit]').length >= 4);
+    const sujets = await page.locator('#atlLogListe .atl-commit-sujet').allTextContents();
+    assert.ok(sujets.includes('fusion : base pour theme') && sujets.includes('fusion : côté thème'), sujets.join(' | '));
+    assert.ok(!sujets.includes('app : autre version'), 'seulement les commits du fichier');
+    assert.equal(await page.locator('#atlCorps [data-combo="atl-fich-choix"]').inputValue(), 'fusion.txt');
+
+    await page.locator('#atlLogListe .atl-commit-ligne', { hasText: 'fusion : base pour theme' }).first().locator('.atl-ouvrir').click();
+    await page.waitForSelector('#atlFichVue .atl-diff');
+    await page.locator('#atlDetail [data-fich-vue="version"]').click();
+    await page.waitForFunction((t) => (document.querySelector('#atlFichVue .atl-fich-code') || {}).textContent === t, FUS_BASE.replace(/\n$/, ''));
+    await page.locator('#atlDetail [data-fich-vue="actuel"]').click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#atlFichVue .dl-row.add')].some((r) => r.textContent.includes('travail en cours')));
+
+    await page.locator('#atlDetail [data-fich-geste="recuperer"]').click();
+    await confirmer();
+    await surDisque(() => lire('fusion.txt') === FUS_BASE, 'version récupérée');
+    assert.ok(statut().includes('M  fusion.txt'), 'récupérée et indexée');
+    await page.locator('#toasts .toast-btn').last().click();
+    await surDisque(() => lire('fusion.txt') === 'travail en cours\n', 'rétablie par le toast');
+    g('checkout', '-q', 'HEAD', '--', 'fusion.txt');
+  });
+
+  test('l’onglet Fichiers : l’arbre et ses statuts, le contenu coloré, sur disque ou sur une branche, l’historique, la recherche', async () => {
+    fs.writeFileSync(path.join(dir, 'src/app.js'), 'const vu = "dans l’arbre";\n');
+    fs.mkdirSync(path.join(dir, 'docs/guide'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'docs/guide/intro.md'), '# intro\n');
+    await relire();
+    await onglet('fichiers');
+    const fichierArbre = (p) => page.locator(`#atlArbre [data-arb-path="${p}"]`);
+    // Les dossiers qui portent un changement s'ouvrent seuls, avec leur pastille ; les fichiers ont la leur.
+    await fichierArbre('src/app.js').waitFor();
+    await fichierArbre('docs/guide/intro.md').waitFor();
+    assert.equal((await fichierArbre('src/app.js').locator('.atl-nat').textContent()).trim(), 'M');
+    assert.equal((await fichierArbre('docs/guide/intro.md').locator('.atl-nat').textContent()).trim(), '?');
+    assert.equal(await page.locator('#atlArbre details[data-arb-dir="src"] > summary .atl-arb-modifie').count(), 1);
+
+    // Le contenu sur le disque, coloré comme dans la visionneuse des merge requests.
+    await fichierArbre('src/app.js').click();
+    await page.waitForFunction(() => (document.querySelector('#atlArbVue .atl-fich-code') || {}).textContent === 'const vu = "dans l’arbre";');
+    assert.equal(await page.locator('#atlArbVue .atl-fich-code .c-kw').first().textContent(), 'const');
+    assert.equal(await page.locator('#atlArbVue .atl-fich-code .c-str').count(), 1);
+
+    // Le même fichier sur une autre branche, sans s'y placer.
+    const ref = '#atlArbDetail [data-combo="atl-arb-ref"]';
+    await page.locator(ref).click();
+    await page.locator(ref).fill('essai');
+    await page.locator('#atlArbDetail .combo-opt[data-v="essai/depuis-init"]').click();
+    await page.waitForFunction((t) => (document.querySelector('#atlArbVue .atl-fich-code') || {}).textContent === t, INITIAL.replace(/\n$/, ''));
+    assert.equal(g('branch', '--show-current').trim(), 'main', 'on n’a pas changé de branche');
+    await page.locator(ref).click();
+    await page.locator('#atlArbDetail .combo-opt[data-v=""]').click();
+    await page.waitForFunction(() => ((document.querySelector('#atlArbVue .atl-fich-code') || {}).textContent || '').startsWith('const vu'));
+
+    // Son historique, dans le même volet.
+    await page.locator('#atlArbDetail [data-arb-vue="historique"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('#atlArbDetail #atlLogListe [data-fich-commit]').length >= 2);
+    await page.locator('#atlArbDetail #atlLogListe .atl-ouvrir').first().click();
+    await page.waitForSelector('#atlArbDetail #atlFichVue .atl-diff');
+    assert.ok(await page.locator('#atlCorps [data-atab="fichiers"].active').count(), 'toujours dans l’onglet Fichiers');
+
+    // La recherche aplatit l'arbre.
+    await page.locator('#atlArbQ').fill('intro');
+    await page.waitForFunction(() => [...document.querySelectorAll('#atlArbre [data-arb-path]')].map((b) => b.dataset.arbPath).join() === 'docs/guide/intro.md');
+    // À la IntelliJ : les lettres dans l'ordre, pas forcément côte à côte, le nom avant le chemin, les lettres marquées.
+    await page.locator('#atlArbQ').fill('itrmd');
+    await page.waitForFunction(() => (document.querySelector('#atlArbre [data-arb-path]') || {}).dataset?.arbPath === 'docs/guide/intro.md');
+    assert.equal(await page.locator('#atlArbre [data-arb-path="docs/guide/intro.md"] .atl-flou-mark').allInnerTexts().then((l) => l.join('')), 'itrmd');
+    await page.locator('#atlArbQ').fill('apjs');
+    await page.waitForFunction(() => (document.querySelector('#atlArbre [data-arb-path]') || {}).dataset?.arbPath === 'src/app.js');
+    await page.locator('#atlArbQ').fill('');
+    await fichierArbre('src/app.js').waitFor();
+
+    // « Voir la modification » mène à l'onglet Modifications, sur ce fichier.
+    await page.locator('#atlArbDetail [data-arb-vue="contenu"]').click();
+    await page.locator('#atlArbDetail [data-arb-modif="src/app.js"]').click();
+    await page.waitForSelector('#atlGrille .atl-fichier.active[data-path="src/app.js"]');
+
+    // L'onglet Historique, lui, montre toujours la branche entière.
+    await onglet('historique');
+    await page.waitForFunction(() => document.querySelectorAll('#atlLogListe .atl-commit-ligne').length >= 2);
+
+    const q = `root_id=${idRacine}&name=proj`;
+    assert.equal((await app.api('GET', `/api/git/atelier/contenu?${q}&path=src/app.js&ref=${encodeURIComponent('--output=/tmp/x')}`)).status, 404);
+    assert.ok((await app.api('GET', `/api/git/atelier/contenu?${q}&path=${encodeURIComponent('../x')}`)).status >= 400);
+    g('checkout', '-q', '--', 'src/app.js');
+    fs.rmSync(path.join(dir, 'docs'), { recursive: true });
+  });
+
+  test('plein écran : toute la zone par-dessus l’application, Échap en sort sauf si une modale s’ouvre par-dessus', async () => {
+    const fixe = () => page.evaluate(() => getComputedStyle(document.querySelector('#atlCorps')).position === 'fixed');
+    await page.locator('#atlPleinEcran').click();
+    await page.waitForSelector('#atlCorps.atl-plein-ecran #atlPleinEcran[aria-pressed="true"]');
+    assert.ok(await fixe());
+    // L'onglet et le geste restent utilisables : une confirmation s'ouvre au-dessus, Échap la ferme seule.
+    fs.writeFileSync(path.join(dir, 'src/app.js'), 'plein écran\n');
+    await relire();
+    await onglet('modifs');
+    await cocher('src/app.js');
+    await page.locator('#atlCorps [data-atl-sel="annuler"]').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#confirmModal', { state: 'hidden' });
+    assert.ok(await fixe(), 'toujours en plein écran');
+    assert.equal(lire('src/app.js'), 'plein écran\n', 'rien d’annulé');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#atlCorps:not(.atl-plein-ecran) #atlPleinEcran[aria-pressed="false"]');
+    assert.ok(!await fixe());
+    await cocher('src/app.js');
+    g('checkout', '-q', '--', 'src/app.js');
+    await relire();
+  });
+
+  test('tirer : la branche reçoit en avance rapide ce qu’un autre a poussé', async () => {
+    g('push', '-q', 'origin', 'main');
+    const autre = path.join(app.dataDir, 'autre-clone');
+    git(app.dataDir, ['clone', '-q', distant.bare, autre]);
+    poserIdentiteGit(autre);
+    fs.writeFileSync(path.join(autre, 'tire.txt'), 'venu d’ailleurs\n');
+    git(autre, ['add', 'tire.txt']); git(autre, ['commit', '-q', '-m', 'tire : un commit d’ailleurs']); git(autre, ['push', '-q', 'origin', 'HEAD:main']);
+    g('fetch', '-q', 'origin');
+    await relire();
+    await page.waitForFunction(() => /↓ 1/.test(document.querySelector('#atlCorps .atl-tete').textContent));
+    assert.equal((await bulle('#atlTirer')).cmd, 'git pull --ff-only --no-rebase');
+    await page.locator('#atlTirer').click();
+    await surDisque(() => existe('tire.txt') && lire('tire.txt') === 'venu d’ailleurs\n', 'le commit tiré est là');
+    await page.waitForFunction(() => /↓ 0/.test(document.querySelector('#atlCorps .atl-tete').textContent));
+  });
+
+  /* UNE OPÉRATION LANCÉE AILLEURS : un rebase arrêté sur un conflit dans le terminal. L'écran la reconnaît,
+     la nomme, et la mène au bout — résoudre (ici, en gardant le commit rejoué), puis « Continuer ». */
+  test('un rebase lancé dans le terminal : le bandeau le reprend, on résout, « Continuer » le termine', async () => {
+    preparerConflit('rebase-src');
+    g('checkout', '-q', 'rebase-src');
+    assert.throws(() => g('rebase', 'main'), 'le rebase s’arrête sur le conflit');
+    const enRebase = () => fs.existsSync(path.join(dir, '.git', 'rebase-merge')) || fs.existsSync(path.join(dir, '.git', 'rebase-apply'));
+    await relire();
+    await page.waitForFunction(() => /Rebase de rebase-src sur main/.test((document.querySelector('#atlCorps .atl-operation') || {}).textContent || ''));
+    assert.match(await page.locator('#atlOpTerminer').textContent(), /Continuer/);
+    assert.ok(await page.locator('#atlOpTerminer').isDisabled(), 'tant qu’un conflit reste, on ne continue pas');
+    await onglet('modifs');
+    await page.locator('#atlGrille .atl-fichier[data-path="fusion.txt"] [data-atl-garder="theirs"]').click();
+    await confirmer();
+    await surDisque(() => statut().includes('M  fusion.txt'), 'résolu, indexé');
+    await page.waitForSelector('#atlOpTerminer:not([disabled])');
+    await page.locator('#atlOpTerminer').click();
+    await surDisque(() => !enRebase(), 'rebase terminé');
+    assert.equal(g('branch', '--show-current').trim(), 'rebase-src');
+    assert.equal(lire('fusion.txt'), 'un\nDEUX-theme\ntrois\nquatre\ncinq\nsix\n');
+    assert.equal(g('log', '-1', '--format=%s').trim(), 'fusion : côté thème', 'le commit rejoué est au bout');
+    assert.equal(g('rev-parse', 'HEAD~1').trim(), g('rev-parse', 'main').trim(), 'posé sur main');
+    await page.waitForFunction(() => !document.querySelector('#atlCorps .atl-operation'));
+    g('checkout', '-q', 'main');
+    await relire();
+  });
+
+  /* UN CONFLIT SANS TEXTE : modifié ici, supprimé de l'autre côté. L'arbre le marque, « Résoudre… » l'ouvre
+     depuis l'onglet Fichiers, et l'outil propose une version entière ou la suppression. */
+  test('un fichier supprimé d’un côté : repéré dans l’arbre, réglé en entier dans l’outil, le merge se termine', async () => {
+    fs.writeFileSync(path.join(dir, 'sup.txt'), 'base\n');
+    g('add', 'sup.txt'); g('commit', '-q', '-m', 'sup : base');
+    g('checkout', '-q', '-b', 'sup-src'); g('rm', '-q', 'sup.txt'); g('commit', '-q', '-m', 'sup : supprimé');
+    g('checkout', '-q', 'main');
+    fs.writeFileSync(path.join(dir, 'sup.txt'), 'modifié ici\n');
+    g('commit', '-q', '-am', 'sup : modifié');
+    assert.throws(() => g('merge', '--no-edit', 'sup-src'));
+    await relire();
+    await onglet('fichiers');
+    const ligneArbre = page.locator('#atlArbre [data-arb-path="sup.txt"]');
+    await ligneArbre.waitFor();
+    assert.equal((await ligneArbre.locator('.atl-nat').textContent()).trim(), 'U');
+    await ligneArbre.click();
+    await page.locator('#atlArbDetail [data-atl-fusion="sup.txt"]').click();
+    await page.waitForSelector('#atlFusionModal .atl-fus-binaire');
+    assert.match(await page.locator('#atlFusionModal .atl-fus-binaire').textContent(), /supprimé du leur/);
+    await page.locator('#atlFusionModal [data-fus-garder="theirs"]').click();
+    await confirmer();
+    await surDisque(() => !existe('sup.txt') && statut().includes('D  sup.txt'), 'la suppression gardée, indexée');
+    await page.waitForSelector('#atlOpTerminer:not([disabled])');
+    await page.locator('#atlOpTerminer').click();
+    await surDisque(() => !enMerge(), 'merge terminé');
+    assert.equal(g('rev-list', '--parents', '-n1', 'HEAD').trim().split(' ').length, 3);
+  });
+
+  test('l’arbre : un dossier fermé se remplit à l’ouverture et reste comme on l’a laissé ; un fichier supprimé le dit', async () => {
+    fs.mkdirSync(path.join(dir, 'outils'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'outils/x.js'), 'module.exports = 1;\n');
+    fs.writeFileSync(path.join(dir, 'efface.md'), '# efface\n');
+    g('add', 'outils/x.js', 'efface.md'); g('commit', '-q', '-m', 'arbre : un dossier et un fichier');
+    fs.rmSync(path.join(dir, 'efface.md'));
+    await relire();
+    await onglet('fichiers');
+    const dossierOutils = page.locator('#atlArbre details[data-arb-dir="outils"]');
+    await dossierOutils.waitFor();
+    assert.equal(await dossierOutils.evaluate((d) => d.open), false, 'sans changement : fermé');
+    assert.equal(await dossierOutils.locator('.tree-children > *').count(), 0, 'fermé : son contenu n’est pas dans la page');
+    await dossierOutils.locator('summary').click();
+    await page.locator('#atlArbre [data-arb-path="outils/x.js"]').waitFor();
+    await relire();
+    await page.locator('#atlArbre [data-arb-path="outils/x.js"]').waitFor();
+    assert.equal(await page.locator('#atlArbre details[data-arb-dir="outils"]').evaluate((d) => d.open), true, 'ouvert à la main : le reste');
+
+    const efface = page.locator('#atlArbre [data-arb-path="efface.md"]');
+    assert.equal((await efface.locator('.atl-nat').textContent()).trim(), 'D');
+    await efface.click();
+    await page.waitForFunction(() => /plus dans la copie de travail/.test((document.querySelector('#atlArbVue') || {}).textContent || ''));
+    g('checkout', '-q', '--', 'efface.md');
+    await relire();
+  });
+
+  test('le serveur refuse un chemin qui n’est pas dans le statut', async () => {
+    const corps = { root_id: idRacine, name: 'proj' };
+    const r1 = await app.api('POST', '/api/git/atelier/annuler', { ...corps, paths: ['../../etc/passwd'] });
+    assert.equal(r1.status, 409);
+    const r2 = await app.api('GET', `/api/git/atelier/diff?root_id=${idRacine}&name=proj&path=${encodeURIComponent('../x')}`);
+    assert.equal(r2.status, 409);
+    const r3 = await app.api('GET', `/api/git/atelier/etat?root_id=${idRacine}&name=${encodeURIComponent('../proj')}`);
+    assert.equal(r3.status, 400);
+  });
+
+  test('aucune erreur JavaScript', () => {
+    assert.deepEqual(erreurs, []);
+  });
+});

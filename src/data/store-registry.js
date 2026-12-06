@@ -1315,7 +1315,7 @@ const REGISTRE = [
   },
   {
     table: 'task_target', famille: 'P', uidPropre: true, parent: 'task', liste: 'targets', fusion: 'parent',
-    locales: ['session_key', 'session_backend', 'session_cwd', 'diff_path', 'output_path'],
+    locales: ['session_key', 'session_backend', 'session_cwd', 'diff_path', 'output_path', 'followup_draft', 'followup_auto', 'recreate_branch', 'retarget_mr'],
     note: '`session_*` a déménagé dans `local_session` ; `diff_path` et `output_path` désignent '
       + 'des fichiers du clone local, que chaque poste refait lui-même',
   },
@@ -1369,6 +1369,7 @@ const REGISTRE = [
       label: r.label || null,
       status: r.status,
       ask_questions: r.ask_questions ? 1 : 0,
+      plan_first: r.plan_first ? 1 : 0,
       branch: r.branch || null,
       commit_message: r.commit_message || null,
       auto_push: r.auto_push ? 1 : 0,
@@ -1396,6 +1397,7 @@ const REGISTRE = [
       label: doc.label || null,
       status: doc.status || 'new',
       ask_questions: doc.ask_questions ? 1 : 0,
+      plan_first: doc.plan_first ? 1 : 0,
       branch: doc.branch || null,
       commit_message: doc.commit_message || null,
       auto_push: doc.auto_push ? 1 : 0,
@@ -1423,7 +1425,7 @@ const REGISTRE = [
   {
     table: 'local_task_dir', famille: 'P', uidPropre: true, parent: 'local_task', liste: 'dirs', fusion: 'parent',
     locales: ['path', 'session_key', 'session_backend', 'session_cwd', 'output_path',
-      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status'],
+      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto'],
     note: '`path` est vidé et gelé : le chemin vit dans `local_dir_map`, sur le poste qui le '
       + 'connaît. La ligne porte `dir_hash`, `dir_label` et `owner`, qui eux voyagent — chez le '
       + 'voisin la session se relit avec son libellé, et « Relancer » est refusé plutôt que de '
@@ -1446,7 +1448,7 @@ const REGISTRE = [
        réponse — voir `sessionPartagee`. */
     partageable: (r, ctx) => ctx.sessionPartagee(r.scope, r.task_id),
     fichiers: ['pass-{uid}.json (demande, genre, coût)'],
-    note: '`favori` et `titre` sont PARTAGÉS — ranger une passe utile sert à toute l’équipe ; `n` est dérivé. '
+    note: '`favori`, `titre` et `approved_at` (le plan approuvé) sont PARTAGÉS — ranger une passe utile sert à toute l’équipe ; `n` est dérivé. '
       + 'AJOUT SEUL : le fichier est nommé par un ULID, deux postes ne touchent jamais le même.',
     commitMessage: (r) => `pass ${r.kind} #${r.n}`,
     corps: 'content',
@@ -1466,6 +1468,7 @@ const REGISTRE = [
       content: r.output_path ? ctx.lireDisque(r.output_path) : '',
       favori: r.favori ? 1 : 0,
       titre: r.titre || null,
+      approved_at: r.approved_at || null,
 
       base_sha: r.base_sha || null,
       head_sha: r.head_sha || null,
@@ -1484,6 +1487,7 @@ const REGISTRE = [
       output_path: ctx.ecrireDisque(`tasks/passes/${doc.session || 'orphelines'}`, `pass-${doc.uid}.md`, doc.content || ''),
       favori: doc.favori ? 1 : 0,
       titre: doc.titre || null,
+      approved_at: doc.approved_at || null,
 
       base_sha: doc.base_sha || null,
       head_sha: doc.head_sha || null,
@@ -1877,6 +1881,11 @@ const REGISTRE = [
   { table: 'verif_plan', famille: 'L', note: 'les préparations de vérification (Git → Vérificateur) : personnelles, elles restent sur CE poste' },
   { table: 'verif_plan_run', famille: 'L', note: 'les lancements d’une préparation de CE poste ; les rapports de vérification, eux, voyagent' },
   { table: 'verif_chaine', famille: 'L', note: 'l’avancement de la chaîne de validation d’une session sur CE poste — c’est lui qui lance ses vérifications' },
+  { table: 'pipeline', famille: 'L', note: 'les pipelines dessinés sur CE poste : on se les passe par export / import, pas par le dépôt d’équipe' },
+  { table: 'pipeline_version', famille: 'L', note: 'les 20 derniers enregistrements d’un pipeline de CE poste' },
+  { table: 'pipeline_run', famille: 'L', note: 'les lancements d’un pipeline : c’est CE poste qui les fait avancer' },
+  { table: 'pipeline_run_node', famille: 'L', note: 'les passages d’un lancement sur CE poste ; les sessions, rapports et vérifications qu’ils créent, eux, suivent leur propre règle' },
+  { table: 'pipeline_run_log', famille: 'L', note: 'le journal de pipeline d’un lancement, et celui d’un déclencheur, sur CE poste' },
 
   /* ── Réglages ────────────────────────────────────────────────────────────────────────── */
   /* `config` est la seule table dont CHAQUE colonne est classée nommément, et dont les deux

@@ -24,6 +24,11 @@ const jira = require('../../integrations/jira');
 const testsTouches = require('../../review/tests-touches');
 const dependances = require('../../review/dependances');
 const { getConfig } = require('../../data/config');
+/* La validation d'une demande de session et l'ouverture de ses merge requests vivent sous la couche HTTP
+   (`session/champs.js`, `session/mrs.js`) : la route, les récurrences, « Lancer ma journée » et un nœud de
+   pipeline appellent la même fonction. */
+const { champsDeSession, normalizeSessionId, lireLibelle, lireCliSession, lireVerifierSession, reposPourScan } = require('../../session/champs');
+const { effectiveMr } = require('../../session/mrs');
 
 /* ---------- Tasks (tâches de dev pilotées par l'IA) ---------- */
 function taskById(id) {
@@ -78,6 +83,7 @@ function taskTargets(taskId) {
      commentaires en attente d'envoi. Tout est déjà en base — une requête pour toute la liste,
      pas une par ligne, sur un écran qui se redessine toutes les secondes et demie. */
   const avecRetour = unitesAvecRetour('task', taskId);
+  const plans = agentpass.plansApprouves('task', taskId);
   const notesParMr = {};
   const cmtParMr = {};
   if (rows.some((r) => r.mr_row_id)) {
@@ -110,6 +116,8 @@ function taskTargets(taskId) {
       ...ligne, questions, has_verify_fail: echec ? 1 : 0,
       // Le bouton « Retour de l'IA » se décide sur les PASSES, qui voyagent — pas sur un chemin local.
       has_output: (avecRetour.has(r.id) || !!r.output_path) ? 1 : 0,
+      // Le plan approuvé, relisible après le codage (« Plan approuvé » sur la ligne).
+      plan_n: plans.get(r.id) || null,
       /* MÊME HISTOIRE POUR LE DIFF DE LA BRANCHE. Le patch est rangé dans un fichier de CE
          poste ; la route, elle, sait déjà le refaire depuis le clone quand il manque. Ce qui
          dit qu'il y a quelque chose à montrer, c'est le COMMIT — et lui voyage. */
@@ -141,16 +149,6 @@ function taskTargets(taskId) {
       resume_cmd: cli.avec(profilCli, () => agentsession.resumeCommand(ligne.session_backend, ligne.session_key, ligne.session_cwd, optionsAgent)),
     };
   });
-}
-// MR effectivement rattachée à un projet de session : celle créée par l'app, sinon
-// une MR ouverte déjà connue sur la même branche.
-function effectiveMr(tg) {
-  if (!tg) return null;
-  if (tg.mr_iid) return { iid: tg.mr_iid, fromApp: true };
-  const found = db.prepare(`SELECT iid FROM mr
-    WHERE repo_id = ? AND source_branch = ? AND (closed_seen IS NULL OR closed_seen = 0)
-    LIMIT 1`).get(tg.repo_id, tg.branch);
-  return found ? { iid: found.iid, fromApp: false } : null;
 }
 function targetById(taskId, targetId) {
   return localsession.resoudre('task_target', db.prepare(`SELECT tt.*, repo.project AS project, repo.forge AS forge
@@ -192,19 +190,6 @@ function applySessionId(scope, key, taskId, sessionId, units) {
   for (const u of units) {
     localsession.ecrire(scope, u.uid, { session_key: sessionId, session_backend: backend, session_cwd: null });
   }
-}
-/* `cliId` : le binaire choisi pour la session — c'est SON backend qui dit la forme d'un handle
-   (un UUID avec claude, un chemin de home avec copilot), pas celui du défaut du moment. */
-function normalizeSessionId(raw, cliId) {
-  const id = String(raw || '').trim();
-  if (!id) return null;
-  if (id.startsWith('-')) throw new Error(t('err.session-id-invalide'));
-  const backend = cli.avec(cli.deSession({ cli_id: cliId }), () => agentsession.backendName());
-  if (backend === 'claude'
-    && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-    throw new Error(t('err.session-id-uuid-attendu'));
-  }
-  return id;
 }
 // Nom de branche sûr : pas de flag (pas de `-` en tête), pas de `..`, caractères limités.
 // Empêche l'injection d'arguments dans les commandes git.
@@ -263,26 +248,6 @@ function dureeParSession(kind) {
   }
   return out;
 }
-// Crée une session : `kind` = 'code' (l'IA modifie le code) ou 'explore' (lecture seule).
-// `targets` = [{ repo_id, branch }] — une session peut porter sur plusieurs projets.
-/* UN VÉRIFICATEUR NE SE LANCE PAS SANS CODE POUSSÉ : il travaille sur ce que la forge expose.
-   Choisir un vérificateur implique donc l'auto-push, et retirer l'auto-push retire le
-   vérificateur. L'écran le dit et coche la case ; le serveur le REFAIT — un client n'est pas
-   un garde-fou, et l'API est appelable sans lui. */
-/* Un libellé vide et un libellé absent sont la MÊME chose : NULL. Sans ça, une chaîne vide
-   s'afficherait comme un titre — un titre invisible qui pousse le prompt d'un cran. */
-const lireLibelle = (v) => (v == null ? null : (String(v).trim().slice(0, 120) || null));
-/* Le binaire choisi pour une session (`cli_id`, Réglages → Session IA → autres binaires) :
-   vide = le défaut, sans rien écrire ; un id inconnu est refusé — la carte dirait un nom que
-   personne n'a saisi. Le nom est PHOTOGRAPHIÉ : il reste lisible après suppression du profil,
-   et chez un collègue qui ne l'a pas. */
-function lireCliSession(body) {
-  const brut = body && body.cli_id;
-  if (brut === undefined || brut === null || brut === '' || Number(brut) === 0) return { cliId: null, cliName: null };
-  const profil = require('../../data/agentcli').parId(brut);
-  if (!profil) throw new Error(t('err.cli.not-found'));
-  return { cliId: profil.id, cliName: profil.name };
-}
 /* Un suivi vide n'est pas un suivi : l'écran afficherait un bloc « suivi prêt » sans texte,
    avec un bouton « Envoyer » qui échouerait. Effacer le texte EST la façon de le supprimer. */
 const lireSuivi = (v) => (v == null ? null : (String(v).trim() || null));
@@ -306,22 +271,19 @@ function poserSuivi(table, id, valeur, auto, at) {
   db.prepare(`UPDATE ${table} SET followup_draft = ?, followup_auto = ?, updated_at = ? WHERE id = ?`)
     .run(texte, (texte && auto && !date) ? 1 : 0, new Date().toISOString(), id);
 }
-function lireVerifierSession(kind, autoPush, verifierId) {
-  if (kind !== 'code' || !autoPush) return null;
-  const id = Number(verifierId) || 0;
-  if (!id) return null;
-  return db.prepare('SELECT 1 FROM verifier WHERE id = ?').get(id) ? id : null;
+/* Le suivi enregistré d'UN dossier ou projet (`local_task_dir` / `task_target`) : du texte et sa case, sans
+   date — il part à la main, ou à la fin du travail en cours. Vide, il s'efface avec sa case. */
+function poserSuiviUnite(table, id, valeur, auto) {
+  const texte = lireSuivi(valeur);
+  db.prepare(`UPDATE ${table} SET followup_draft = ?, followup_auto = ? WHERE id = ?`).run(texte, (texte && auto) ? 1 : 0, id);
 }
-/* ---------- Skills et sous-agents de fichier (lecture seule) ----------
-   Le disque est la vérité : `.claude/skills/<nom>/SKILL.md` d'un dépôt cloné, et ceux du home.
-   Rien n'est écrit, jamais — ni ici, ni ailleurs (spec agents §18). `repos` restreint le scan
-   aux dépôts qui nous intéressent (les cibles d'une session) ; absent, tous les dépôts actifs. */
-function reposPourScan(param) {
-  const ids = String(param || '').split(',').map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0);
-  if (ids.length) {
-    return db.prepare(`SELECT * FROM repo WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
-  }
-  return db.prepare('SELECT * FROM repo WHERE enabled = 1 ORDER BY project').all();
+/* Un suivi ENVOYÉ sur des unités précises avec son propre texte : le brouillon de la session n'est pas le
+   sien et reste ; ceux de ces unités, préremplis dans leur formulaire, sont partis avec. */
+function envoyerSuiviCible(table, ids, lancer) {
+  const job = lancer();
+  const effacer = db.prepare(`UPDATE ${table} SET followup_draft = NULL, followup_auto = 0 WHERE id = ?`);
+  for (const id of ids) effacer.run(id);
+  return job;
 }
 /* Un projet de session n'a pas de numéro de MR : on le présente au dépôt fictif de démo
    sous la même forme qu'une merge request, pour réutiliser le même viewer. */
@@ -375,12 +337,14 @@ function localDirsFor(taskId) {
   const carteDirs = localdirs.carte();
   const poignees = localsession.carte('local_task_dir');
   const avecRetour = unitesAvecRetour('local', taskId);
+  const plans = agentpass.plansApprouves('local', taskId);
   const profilCli = cli.deSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId));
   return db.prepare('SELECT * FROM local_task_dir WHERE task_id = ? ORDER BY id').all(taskId)
     .map((brute) => localsession.resoudre('local_task_dir', brute, poignees))
     .map((d) => ({
       ...d,
       has_output: (avecRetour.has(d.id) || !!d.output_path) ? 1 : 0,
+      plan_n: plans.get(d.id) || null,
       has_diff: localsnapshot.aUnSuivi(taskId, d.id) ? 1 : 0,
       path: carteDirs.get(d.dir_hash) || null,
       // Sur la ligne RECOLLÉE à `local_session` : la ligne brute n'a plus la poignée.
@@ -422,81 +386,7 @@ function normalizeDirIds(taskId, brut) {
   return ids;
 }
 
-/* UNE DEMANDE DE SESSION (le corps de `POST /api/tasks`) → les champs de `creerTask`, validés.
-   La route de création et celle des sessions récurrentes passent par ici : un modèle récurrent
-   se valide comme une session, et une règle ajoutée à l'une vaut pour l'autre. */
-function champsDeSession(body) {
-  const { kind, prompt, commit_message, auto_push, images, targets, context_repos, ask_questions, session_id, verifier_id, label, force_push } = body || {};
-  const k = kind === 'explore' ? 'explore' : 'code';
-  if (!(prompt || '').trim()) throw new Error(t('err.prompt-requis'));
-  // Le binaire choisi pour cette session (`agent_cli`) ; vide = le défaut, sans rien écrire.
-  const cliChoisi = lireCliSession(body);
-  const sessionId = normalizeSessionId(session_id, cliChoisi.cliId);
-  const list = normalizeTargets(targets, k);
-  /* Projets liés en lecture seule : seule la session de CODAGE en a l'usage — l'IA modifie
-     un projet et peut avoir besoin d'en LIRE un autre pour respecter son API. Une exploration
-     lit déjà tous ses dépôts côte à côte (§ runExploration), et n'a rien à distinguer. */
-  const contextRepos = k === 'code' ? normalizeContextRepos(context_repos, list.map((x) => x.repo_id)) : [];
-  /* « L'IA peut poser des questions » : opt-in, en codage COMME en exploration. Une exploration
-     hésite de la même façon — « de quel des trois services parles-tu ? » vaut mieux qu'une
-     synthèse à côté du sujet. Le codage hors dépôt a sa propre table, et sa propre route. */
-  const ask = ask_questions ? 1 : 0;
-  /* LES SKILLS COCHÉS OUVRENT LA DEMANDE. `/mon-skill` est ce que le CLI attend pour en
-     invoquer un ; le nom seul, pour ceux qui refusent le `/`. La ligne est écrite DANS le
-     prompt (et non gardée à part) : c'est elle que l'agent lit, et c'est elle qu'on relit
-     en rouvrant la session pour comprendre ce qui a été demandé. */
-  const enTeteSkills = skillscan.ligneSkills(body && body.skills, {
-    repos: reposPourScan(list.map((x) => x.repo_id).join(',')), cfg: getConfig(),
-  });
-  const promptFinal = (enTeteSkills ? `${enTeteSkills}\n\n` : '') + prompt.trim();
-  /* UN RUN D'AGENT EST UNE SESSION : la route accepte `agent_id`, recopie le nom du profil et
-     compose sa demande. `auto_push` est alors forcé à 0 — un agent ne pousse jamais de
-     lui-même (spec agents, règle 1), quoi qu'ait coché le formulaire. */
-  const profil = body && body.agent_id ? agentprofile.lire(Number(body.agent_id)) : null;
-  /* A18 — LE BROUILLON D'UN PROFIL QU'ON ESSAIE. « Essai » n'ouvrait qu'une session pré-remplie
-     du gabarit : modèle, outils, sous-agents et prompt système restaient à quai, donc on
-     essayait tout sauf ce qu'on venait de régler. Le brouillon voyage avec la session et sert
-     d'options ; aucun agent n'est créé — essayer ne doit rien laisser derrière. On VALIDE ici
-     ce qui échouerait au lancement, comme à la sauvegarde d'un vrai profil. */
-  const brouillon = (!profil && body && body.agent_draft) ? agentprofile.brouillonValide(body.agent_draft) : null;
-  const compose = profil ? agentprofile.composer(profil, { question: promptFinal, targets: list, kind: k }) : null;
-  return {
-    kind: k,
-    prompt: compose ? compose.prompt : promptFinal,
-    // `task.branch` est un héritage mono-projet (la vérité est dans task_target) et
-    // la colonne est NOT NULL : en exploration la branche est facultative, on y range
-    // donc '' plutôt que NULL — sinon la création échoue sur une erreur SQL brute.
-    branch: list[0].branch || '',
-    commitMessage: (commit_message || '').trim() || null,
-    autoPush: profil ? 0 : (auto_push ? 1 : 0),
-    /* UNE SESSION QUI VA RÉÉCRIRE L'HISTORIQUE (mettre à jour la branche d'une merge request en
-       conflit : rebase par-dessus la cible) le dit à la création : « Pousser » forcera avec
-       `--force-with-lease` au lieu de buter sur le refus d'un push normal. Codage seulement. */
-    forcePush: k === 'code' && !!force_push,
-    askQuestions: ask,
-    verifierId: lireVerifierSession(k, profil ? 0 : auto_push, verifier_id),
-    label: lireLibelle(label) || (profil ? profil.name : null),
-    // B5 : décoché par défaut — écrire chez les autres se décide, session par session.
-    notifyJira: body && body.notify_jira ? 1 : 0,
-    // B9 : idem — une review coûte un appel IA, elle se demande.
-    reviewAfter: body && body.review_after ? 1 : 0,
-    targets: list,
-    contextRepos,
-    sessionId,
-    agentId: profil ? profil.id : null,
-    agentName: profil ? profil.name : (brouillon ? brouillon.name : null),
-    triggeredBy: 'manual',
-    agentQuestion: profil ? promptFinal : null,
-    agentDraft: brouillon,
-    // Partager cette session-là : décoché par défaut, et la case n'apparaît qu'en mode partagé.
-    shared: body && body.shared ? 1 : 0,
-    /* « Planifier d'abord » : une passe de lecture rend un plan, la carte attend « Approuver
-       et coder ». Pas pour un agent programmé : personne n'est là pour approuver. */
-    planFirst: !profil && body && body.plan_first ? 1 : 0,
-    ...cliChoisi,
-  };
-}
 
 module.exports = {
-  champsDeSession, taskById, taskTargets, effectiveMr, targetById, normalizeTargets, insertTargets, taskContextRepos, normalizeContextRepos, insertContextRepos, applySessionId, normalizeSessionId, assertValidBranch, sansMarquage, chapeauReponse, coutParSession, dureeParSession, lireLibelle, lireCliSession, lireSuivi, poserSuivi, lireVerifierSession, reposPourScan, demoMrDe, diffDePasse, normalizeTargetIds, localDirsFor, localTaskById, envoyerSuivi, normalizeDirIds,
+  champsDeSession, taskById, taskTargets, effectiveMr, targetById, normalizeTargets, insertTargets, taskContextRepos, normalizeContextRepos, insertContextRepos, applySessionId, normalizeSessionId, assertValidBranch, sansMarquage, chapeauReponse, coutParSession, dureeParSession, lireLibelle, lireCliSession, lireSuivi, poserSuivi, lireVerifierSession, reposPourScan, demoMrDe, diffDePasse, normalizeTargetIds, localDirsFor, localTaskById, envoyerSuivi, normalizeDirIds, poserSuiviUnite, envoyerSuiviCible,
 };

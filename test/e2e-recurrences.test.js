@@ -92,7 +92,7 @@ describe('Sessions récurrentes', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await page.locator('[data-repeat-preset="weekdays"]').click();
     assert.deepEqual(await page.locator('.task-repeat-day[aria-pressed="true"]').evaluateAll((bs) => bs.map((b) => b.dataset.dow)),
       ['mon', 'tue', 'wed', 'thu', 'fri']);
-    await page.waitForFunction(() => /du lundi au vendredi à 07:00 — prochaine : \d\d\/\d\d\/\d\d \d\d:\d\d/.test(document.querySelector('#taskRepeatSaid').textContent));
+    await page.waitForFunction(() => /du lundi au vendredi à 07:00 — prochaine : \d\d\/\d\d\/\d{4} \d\d:\d\d/.test(document.querySelector('#taskRepeatSaid').textContent));
     assert.match(await page.locator('#taskRepeatBranch').textContent(), new RegExp(`ai/deps-${jour}`), 'la branche s’annonce datée');
 
     // Revenir à « Jamais » rend les boutons d'une session ordinaire.

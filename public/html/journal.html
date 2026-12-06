@@ -17,7 +17,7 @@
         <!-- A41 : chercher DANS le journal. Un run de vérification déverse deux mille lignes ;
              retrouver « ECONNREFUSED » ou ne garder que les erreurs se faisait au défilement,
              à l'œil. Le champ MASQUE les lignes qui ne correspondent pas — il ne coupe rien. -->
-        <input id="logFilter" class="search log-filter" type="search" placeholder="Filtrer le journal…" data-i18n-placeholder="job.log.filter-ph" />
+        <input id="logFilter" class="search log-filter" type="search" placeholder="Filtrer le journal…" data-i18n-placeholder="job.log.filter-ph" data-i18n-aria="job.log.filter-ph" aria-label="Filtrer le journal" />
         <label class="inline-check"><input type="checkbox" id="logErrOnly" /><span data-i18n="job.log.err-only">Erreurs</span></label>
         <span id="logFilterInfo" class="muted"></span>
         <button id="logHide" class="btn btn-sm btn-ghost" title="Masquer le panneau de logs" data-i18n-title="ui.title.masquer-le-panneau-de-logs" data-i18n="ui.btn.masquer">masquer</button>
@@ -27,7 +27,7 @@
     <!-- Journal d'activité : ce qui a tourné, dépliable à la demande, au même endroit que la file. -->
     <!-- Quarante lignes de tous types mêlés : on cherchait « la review d'hier » à l'œil. -->
     <div id="logHistBar" class="log-queue log-hist-bar" hidden>
-        <input id="histFilter" class="search" type="search" placeholder="Filtrer (objet, type, erreur)…" data-i18n-placeholder="job.hist.filter-ph" />
+        <input id="histFilter" class="search" type="search" placeholder="Filtrer (objet, type, erreur)…" data-i18n-placeholder="job.hist.filter-ph" data-i18n-aria="job.hist.filter-ph" aria-label="Filtrer (objet, type, erreur)" />
         <label class="inline-check"><input type="checkbox" id="histErrOnly" /><span data-i18n="job.hist.err-only">Échecs seulement</span></label>
     </div>
     <div id="logHist" class="log-queue" hidden></div>

@@ -20,37 +20,44 @@
   left: calc(var(--sidebar-w, 194px) + 18px); right: 18px; margin: 0;
   max-height: calc(100vh - var(--header-h, 56px) - var(--footer-h, 30px) - 24px);
   display: flex; flex-direction: column;
-  z-index: 30; box-shadow: var(--sh-2); }
+  z-index: var(--z-journal); box-shadow: var(--sh-2); }
 /* Déplié, c'est le JOURNAL qui défile — pas le panneau, dont la tête doit rester atteignable. */
 .logpanel #logBox { flex: 1 1 auto; min-height: 0; overflow: auto; }
 /* A41 — le filtre du journal vit dans sa barre d'outils : étroit (il ne doit pas pousser les
    boutons hors de la ligne) et discret tant qu'il est vide. */
-.logpanel .log-filter { max-width: 180px; padding: 2px 8px; font-size: 12px; }
+.logpanel .log-filter { max-width: 180px; margin: 0; padding: 3px 8px 3px 28px; font-size: var(--fs-xs);
+  /* La loupe du champ `.search` a besoin de sa marge à gauche : sans elle, elle couvrait le texte. */
+  background-position: 9px center; background-size: 13px; }
+/* Les cases de la barre : alignées sur la ligne, et séparées de leur libellé. */
+.logpanel .loghead label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.logpanel .loghead label > input[type="checkbox"] { margin: 0; }
+/* `.inline-check` aligne en haut, en `!important` (sessions.css) : on le contredit au même rang. */
+.logpanel .loghead .inline-check { align-items: center !important; }
 .logpanel .loghead { flex: 0 0 auto; }
-.logpanel .loghead { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.logpanel .loghead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
 .logpanel .loghead .spacer { flex: 1; }
 .logstatus { font-weight: 600; }
-.logstatus.running { color: var(--amber); }
-.logstatus.done { color: var(--green); }
-.logstatus.error { color: var(--red); }
+.logstatus.running { color: var(--amber-text); }
+.logstatus.done { color: var(--green-text); }
+.logstatus.error { color: var(--red-text); }
 .logstatus .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: currentColor; }
 .logstatus.running .dot { animation: pulse 1s infinite; }
 /* Temps écoulé du job. Chiffres à chasse fixe : sans ça la ligne tressaute à chaque seconde,
    la largeur des chiffres variant dans la police de l'interface. */
 .logelapsed {
   font-variant-numeric: tabular-nums; font-feature-settings: 'tnum';
-  color: var(--muted); font-size: 12.5px;
-  padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px;
+  color: var(--muted); font-size: var(--fs-sm);
+  padding: 1px 7px; border: 1px solid var(--line); border-radius: var(--r-full);
 }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
-.logpanel .loghead .log-toggle { background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: 6px; width: 24px; height: 24px; padding: 0; cursor: pointer; font-size: 12px; }
+.logpanel .loghead .log-toggle { background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: var(--r-sm); width: 24px; height: 24px; padding: 0; cursor: pointer; font-size: var(--fs-xs); }
 /* #logBox est un CONTENEUR de volets (un par job en cours) : c'est le volet qui défile,
    pas le conteneur, sinon changer d'onglet ferait sauter la position de défilement. */
 #logBox { margin: 0; background: var(--code-bg); }
 /* Ligne d'en-tête d'un journal élagué : discrète mais présente — un journal tronqué en
    silence ferait douter de ce qu'on lit. */
 .log-trunc { color: var(--muted); font-style: italic; }
-.logpane { margin: 0; padding: 10px 12px; max-height: 340px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; color: var(--code-text); background: var(--code-bg); white-space: pre-wrap; word-break: break-word; user-select: text; }
+.logpane { margin: 0; padding: 10px 12px; max-height: 340px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xs); line-height: 1.5; color: var(--code-text); background: var(--code-bg); white-space: pre-wrap; word-break: break-word; user-select: text; }
 /* Onglets de job : même grammaire que les onglets du visualiseur (.split-tabs). */
 .log-tabs { display: flex; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
 /* L'onglet est une enveloppe : elle porte la bordure et l'état, les deux boutons qu'elle
@@ -58,7 +65,7 @@
 .log-tabs .jobtab { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .log-tabs .jobtab:hover:not(.active) { border-color: var(--accent); }
 .log-tabs .jobtab.active { background: var(--panel2); }
-.log-tabs button { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: none; color: var(--muted); padding: 3px 10px; cursor: pointer; font-size: 12.5px; }
+.log-tabs button { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: none; color: var(--muted); padding: 3px 10px; cursor: pointer; font-size: var(--fs-sm); }
 .log-tabs .jobtab:hover .jobtab-pick, .log-tabs .jobtab.active .jobtab-pick { color: var(--text); }
 /* Le stop reste discret : c'est l'onglet qu'on vient chercher, pas lui. Il ne rougit qu'au
    survol — un ✕ rouge en permanence sur chaque onglet ferait un bandeau d'alarmes. */
@@ -78,7 +85,7 @@
    l'écran — on ouvrait « Activité » pour se repérer, et on perdait de vue ce qu'on lisait. */
 .log-queue { padding: 4px 10px 8px; border-bottom: 1px solid var(--line); background: var(--panel2);
   max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
-.log-queue-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 12.5px; }
+.log-queue-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: var(--fs-sm); }
 .log-queue-row .spacer { flex: 1; }
 .log-queue-what { color: var(--muted); }
 .log-queue-why { max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -87,10 +94,10 @@
 .logpane .err { color: var(--diff-del-text); }
 .logpane .hdr { color: var(--hunk); font-weight: 600; }
 /* « … voir » : le bouton d'une ligne qui a une annexe — discret, dans la ligne, jamais une ligne de plus. */
-.log-voir { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 11px; cursor: pointer; }
+.log-voir { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-full); background: transparent; color: var(--accent); font: inherit; font-size: var(--fs-2xs); cursor: pointer; }
 .log-voir:hover { background: var(--panel); }
 .log-annexe-body { max-height: 65vh; overflow: auto; }
-.log-annexe-body pre { margin: 0; padding: 10px 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; background: var(--code-bg); color: var(--code-text); border-radius: var(--radius); }
-.annexe-diff .del { display: block; background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
-.annexe-diff .add { display: block; background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
+.log-annexe-body pre { margin: 0; padding: 10px 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; word-break: break-word; background: var(--code-bg); color: var(--code-text); border-radius: var(--radius); }
+.annexe-diff .del { display: block; background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red-text); }
+.annexe-diff .add { display: block; background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green-text); }
 .annexe-diff .ctx { display: block; color: var(--muted); }

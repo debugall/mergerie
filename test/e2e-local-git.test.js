@@ -87,6 +87,58 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
     retourSurMain(connu);
   });
 
+  /* RELANCÉ SANS RIEN DE NEUF (après une édition de la session, par exemple) : le dossier finit « rien à commiter »,
+     mais sa branche est sur la forge et sa MR ouverte — la frise garde push et merge request, elle s'arrêtait au
+     commit. De bout en bout : deux vrais lancements, la frise lue dans la liste comme la carte la lit. */
+  test('relancé sans rien de neuf : « rien à commiter », et la frise garde son push et sa MR', async () => {
+    const lt = await creer({ dirs: [connu.work], branch: 'feature/relance', create_mr: true });
+    const premier = (await lancer(lt.id)).dirs[0];
+    assert.equal(premier.git_status, 'pushed');
+    await app.api('PUT', `/api/local-tasks/${lt.id}`, { commit_message: 'feat: autre libellé' });
+    /* L'agent du dry-run écrit à chaque passe : on lui fait « ne rien changer » en demandant à git d'ignorer ce
+       qu'il réécrit — la relance n'a alors rien à commiter, comme un vrai agent qui n'a rien eu à faire. */
+    git(connu.work, ['update-index', '--assume-unchanged', 'PROJ_LOCAL_DRYRUN.md']);
+    const second = (await lancer(lt.id)).dirs[0];
+    git(connu.work, ['update-index', '--no-assume-unchanged', 'PROJ_LOCAL_DRYRUN.md']);
+    git(connu.work, ['checkout', '--', 'PROJ_LOCAL_DRYRUN.md']);
+    assert.equal(second.git_status, 'unchanged', 'rien de neuf à commiter');
+    assert.equal(second.mr_iid, premier.mr_iid, 'la MR reste la même');
+    const wf = (await app.api('GET', '/api/local-tasks')).body.find((x) => x.id === lt.id).workflow;
+    const etats = wf.etapes.map((e) => `${e.cle}:${e.etat}`);
+    assert.deepEqual(etats, ['code:fait', 'commit:saute', 'push:fait', 'mr:fait']);
+    retourSurMain(connu);
+  });
+
+  /* PLUSIEURS DOSSIERS, PLANIFIER D'ABORD : un dossier approuvé, codé et poussé a sa MR TOUT DE SUITE, sans
+     attendre que les autres aient approuvé leur plan — sa frise s'arrêtait avant « Merge request », la
+     session restant « plan à approuver ». Approuver le suivant ne rouvre ni ne reconverge le premier. */
+  test('plusieurs dossiers, plan d’abord : la MR d’un dossier approuvé s’ouvre pendant que l’autre attend son plan', async () => {
+    const lt = await creer({ dirs: [connu.work, inconnu.work], branch: 'feature/plan-mr', create_mr: true, plan_first: true });
+    let t = await lancer(lt.id);
+    assert.deepEqual(t.dirs.map((d) => d.status), ['planned', 'planned']);
+    const [dc, di] = t.dirs;
+    await app.api('POST', `/api/local-tasks/${lt.id}/approve-plan`, { dirs: [dc.id] });
+    await waitForJobs(app.api);
+    t = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task;
+    assert.equal(t.status, 'planned', 'l’autre dossier attend toujours son plan');
+    assert.equal(t.dirs[1].status, 'planned');
+    assert.equal(t.dirs[0].git_status, 'pushed');
+    assert.ok(t.dirs[0].mr_iid, 'la MR du dossier approuvé est ouverte sans attendre l’autre');
+    const mrs = () => (app.state.mrs['grp/local-git'] || []).filter((m) => m.source_branch === 'feature/plan-mr');
+    assert.equal(mrs().length, 1);
+    const frise = (await app.api('GET', '/api/local-tasks')).body.find((x) => x.id === lt.id).workflow.etapes
+      .filter((e) => e.dir_id === dc.id && e.cle === 'mr');
+    assert.deepEqual(frise.map((e) => e.etat), ['fait'], 'sa frise passe l’étape Merge request');
+
+    await app.api('POST', `/api/local-tasks/${lt.id}/approve-plan`, { dirs: [di.id] });
+    await waitForJobs(app.api);
+    t = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task;
+    assert.equal(t.status, 'done');
+    assert.equal(t.dirs[1].git_note, 'no-repo', 'le second dossier est publié à son tour');
+    assert.equal(mrs().length, 1, 'la MR du premier n’est pas rouverte');
+    retourSurMain(connu); retourSurMain(inconnu);
+  });
+
   test('converger : la boucle tourne sur la MR ouverte', async () => {
     const lt = await creer({ dirs: [connu.work], branch: 'feature/converge', converge_after: true });
     const fin = await lancer(lt.id);
@@ -94,6 +146,13 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
     const run = app.db.prepare(`SELECT c.status FROM convergence_run c JOIN mr ON mr.id = c.mr_id
       WHERE mr.iid = ?`).get(fin.dirs[0].mr_iid);
     assert.ok(run, 'une convergence a été lancée sur cette MR');
+    /* La convergence tourne DANS le job hors dépôt : il ne se dit terminé qu'après elle. Il le disait avant, et le
+       journal affichait « terminé » pendant que la convergence faisait défiler ses commandes. */
+    const conv = app.db.prepare(`SELECT c.finished_at FROM convergence_run c JOIN mr ON mr.id = c.mr_id WHERE mr.iid = ?
+      ORDER BY c.id DESC`).get(fin.dirs[0].mr_iid);
+    const job = app.db.prepare("SELECT id, finished_at FROM job WHERE kind = 'local' ORDER BY id DESC").get();
+    assert.ok(conv.finished_at && job.finished_at >= conv.finished_at, `job fini à ${job.finished_at}, convergence à ${conv.finished_at}`);
+    assert.match(app.db.prepare('SELECT text FROM job_log WHERE job_id = ? ORDER BY id DESC').get(job.id).text, /terminé|finished/, 'la dernière ligne du journal');
     retourSurMain(connu);
   });
 

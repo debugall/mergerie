@@ -73,8 +73,9 @@ function preparerVerificationApres(task) {
 function todoQuestionLocal(taskId) {
   const tache = db.prepare('SELECT * FROM local_task WHERE id = ?').get(taskId);
   if (!tache) return;
-  const dossiers = db.prepare("SELECT path FROM local_task_dir WHERE task_id = ? AND status = 'needs_input'")
-    .all(taskId).map((d) => d.path);
+  // Un dossier dont le plan attend son approbation attend lui aussi : même todo.
+  const dossiers = db.prepare("SELECT path, dir_label FROM local_task_dir WHERE task_id = ? AND status IN ('needs_input', 'planned')")
+    .all(taskId).map((d) => d.path || d.dir_label);
   if (!dossiers.length) return;
   const quoi = (tache.label || tache.prompt || '').split('\n')[0].slice(0, 80);
   try {

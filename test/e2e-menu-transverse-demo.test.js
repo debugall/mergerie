@@ -17,6 +17,7 @@
  *     sessions, tickets Jira, (les décors Docker, Jenkins et Liens sont ceux des plugins, éprouvés chez eux) ;
  *   - « Chercher les nouvelles MR » ne part pas sur le réseau et ne lève aucune erreur ;
  *   - une nouvelle session propose d'office le SEUL dépôt réellement clonable ;
+ *   - Git → Dépôt local se manipule sur une vraie copie de travail ;
  *   - aucune erreur JavaScript. */
 
 const { test, before, after, describe } = require('node:test');
@@ -98,7 +99,7 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
     await page.waitForSelector('#toReviewList .card[data-id]');
     await page.locator('.segmented [data-seg="reviewed"]').click();
     await page.waitForSelector('#reportList .card[data-id]');
-    await page.locator('#reportList .card[data-id]').first().click();
+    await page.locator('#reportList .card[data-id] .title').first().click();
     await page.waitForFunction(() => /^#\/reviews\/\d+$/.test(window.location.hash));
     await page.waitForFunction(() => (document.querySelector('#mdView') || {}).textContent?.trim().length > 50);
   });
@@ -129,6 +130,38 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
   test('Jira montre son décor', async () => {
     await aller('jira');
     await page.waitForSelector('#jiraList .jira-item');
+  });
+
+  /* Git → Dépôt local : en démo, « boutique-api » a une vraie copie de travail semée (cinq
+     fichiers en cours, deux stashs, deux commits pas encore poussés). */
+  test('Git → Dépôt local montre la copie de travail de boutique-api', async () => {
+    await aller('git');
+    await page.locator('#tab-git .subnav [data-gsub="local"]').click();
+    await page.waitForSelector('#gsub-local.active #atlGrille .atl-fichier');
+    assert.equal(await page.locator('#atlGrille .atl-fichier').count(), 5);
+    assert.match(await page.locator('#atlCorps [data-atab="stash"]').textContent(), /2/);
+    assert.match(await page.locator('#atlCorps .atl-tete').textContent(), /↑ 2/);
+  });
+
+  /* …et « boutique-web » est arrêté en plein merge sur deux conflits : le bandeau le dit, l'outil à trois
+     volets s'ouvre, et l'onglet Fichiers montre l'arbre avec ses deux fichiers en conflit. Rien n'est écrit. */
+  test('Git → Dépôt local : boutique-web en plein merge, l’outil de résolution et l’arbre', async () => {
+    // Un second dépôt s'ouvre dans son onglet, à côté de boutique-api.
+    await page.locator('#atlDepotPlus').click();
+    await page.locator('#atlAjout [data-combo="atl-projet"]').fill('boutique-web');
+    await page.locator('#atlAjout .combo-opt[data-v="boutique-web"]').click();
+    await page.waitForFunction(() => /2 fichiers en conflit/.test((document.querySelector('#atlCorps .atl-operation') || {}).textContent || ''));
+    await page.locator('#atlGrille .atl-fichier[data-path="src/theme.js"] [data-atl-fusion]').click();
+    await page.waitForSelector('#atlFusTexte');
+    await page.waitForFunction(() => /conflit/.test(document.querySelector('#atlFusCompte').textContent));
+    await page.locator('#atlFusAnnuler').click();
+    await page.waitForSelector('#atlFusionModal', { state: 'hidden' });
+    await page.locator('#atlCorps [data-atab="fichiers"]').click();
+    await page.waitForSelector('#atlArbre [data-arb-path="src/theme.js"] .atl-nat');
+    assert.equal(await page.locator('#atlArbre .atl-arb-fichier .atl-nat', { hasText: 'U' }).count(), 2);
+    await page.locator('#atlArbre [data-arb-path="src/theme.js"]').click();
+    await page.waitForSelector('#atlArbVue .atl-fich-code');
+    await page.locator('#atlCorps [data-atab="modifs"]').click();
   });
 
   test('aucune erreur JavaScript pendant tout le parcours', () => {

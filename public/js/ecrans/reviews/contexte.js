@@ -44,7 +44,7 @@ function linkRowHtml(idx, sel = {}) {
   return `<div class="link-row" data-row="${idx}">
     ${repoComboHtml(sel.repo_id, { idClass: 'link-repo', defaultFirst: false })}
     <div class="combo link-branch-combo">
-      <input class="link-branch" data-pick-link="1" autocomplete="off" value="${esc(sel.branch || '')}" placeholder="${tr('context.links.branch-ph')}" />
+      <input class="link-branch" data-pick-link="1" autocomplete="off" value="${esc(sel.branch || '')}" aria-label="${tr('context.links.branch-ph')}" placeholder="${tr('context.links.branch-ph')}" />
       <div class="combo-options" hidden></div>
     </div>
     <button type="button" class="btn btn-icon btn-sm btn-danger" data-rmlink="${idx}" title="${tr('context.links.remove')}"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>

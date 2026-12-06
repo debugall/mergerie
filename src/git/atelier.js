@@ -1,0 +1,523 @@
+'use strict';
+/* « DÉPÔT LOCAL » (Git → Dépôt local) : un petit client git sur UN projet d'un répertoire local —
+   ce qui a changé, le diff de chaque fichier, annuler, indexer, commiter, pousser. Le stash et
+   l'historique vivent à côté (`atelier-stash.js`, `atelier-historique.js`) et passent par les
+   mêmes portes que celles-ci : `dossier`, `g`, `verrou`, `sauvegarder`.
+
+   ⚠ Ces dépôts sont ceux de l'utilisateur, avec son travail en cours dedans (même règle que
+   `localrepos.js`). Tout geste qui JETTE quelque chose — annuler un fichier, ramener la branche
+   à un commit — commence par en faire une SAUVEGARDE hors du dépôt, qu'on peut rétablir. Le
+   reflog ne couvre ni un fichier jamais commité ni une modification jamais indexée.
+
+   Les chemins de fichiers qu'envoie l'écran ne servent jamais tels quels : ils doivent figurer
+   dans le `git status` que le serveur relit lui-même. C'est ce qui empêche un `../` de faire
+   supprimer un fichier hors du dépôt. */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const git = require('./git');
+const localrepos = require('./localrepos');
+const { DATA_DIR } = require('../core/paths');
+const { t } = require('../core/i18n');
+
+const isDemo = () => process.env.MERGERIE_DEMO === '1';
+const MAX_FICHIERS = 1000;
+const DIFF_MAX = 512 * 1024;
+const SAUVEGARDES = () => path.join(DATA_DIR, 'atelier-sauvegardes');
+const SAUVEGARDES_GARDEES = 100;
+// L'arbre vide de git : la référence d'un dépôt qui n'a encore aucun commit.
+const ARBRE_VIDE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+const erreur = (cle, vars, status) => Object.assign(new Error(t(cle, vars)), status ? { status } : {});
+
+/* Le dossier d'un projet. En démo, la machine de l'utilisateur n'existe pas : les projets du
+   répertoire fictif ont une VRAIE copie de travail semée dans le dossier de données
+   (`demo-seed.js`, `<data>/poste/<projet>`), pour que l'écran se manipule pour de bon. */
+function dossier(rootId, name) {
+  const nm = String(name || '').trim();
+  let dir;
+  if (isDemo()) {
+    if (!/^[\w.-]+$/.test(nm) || nm === '.' || nm === '..') throw erreur('err.local-project.invalid-name', { name: nm });
+    dir = path.join(DATA_DIR, 'poste', nm);
+    if (!fs.existsSync(path.join(dir, '.git'))) throw erreur('err.atelier.demo-absent', { name: nm });
+    return dir;
+  }
+  dir = localrepos.projectDir(rootId, nm);
+  if (!localrepos.isGitRepo(dir)) throw erreur('err.local-project.not-git', { name: nm });
+  return dir;
+}
+
+/* Git dans le dossier de l'utilisateur, par la porte durcie de `git.run` (ni hook, ni diff
+   externe), SANS le jeton de la forge : `GIT_CONFIG_COUNT=0` neutralise les en-têtes que
+   `envGit` pose pour nos propres clones. Ses remotes s'authentifient par ses moyens à lui.
+   `GIT_LITERAL_PATHSPECS` : un fichier nommé `[a].js` ou `*.log` est un NOM, pas un motif —
+   sans lui, annuler ce fichier-là annulerait aussi tous ceux que le motif attrape. */
+const ENV_ATELIER = { GIT_CONFIG_COUNT: '0', GIT_LITERAL_PATHSPECS: '1' };
+function g(dir, args, opts = {}) {
+  const env = { ...ENV_ATELIER, ...(opts.env || {}) };
+  if (!process.env.GIT_SSH_COMMAND) env.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes';   // jamais d'invite qu'on ne verrait pas
+  return git.run('git', args, { cwd: dir, okCodes: opts.okCodes, env });
+}
+// Première ligne utile d'une erreur git, sans la commande que `git.run` met en tête.
+const raison = (e) => String((e && e.message) || e).split('\n').map((l) => l.trim())
+  .filter((l) => l && !/^(hint|astuce)\s*:/i.test(l)).slice(-3).join(' ').slice(0, 400);
+
+/* Une opération à la fois PAR DÉPÔT : deux clics rapprochés lanceraient deux git sur le même
+   index, et le second échouerait sur `index.lock` avec un message incompréhensible. */
+const files = new Map();
+function verrou(dir, fn) {
+  const avant = files.get(dir) || Promise.resolve();
+  const suite = avant.catch(() => {}).then(fn);
+  files.set(dir, suite);
+  suite.finally(() => { if (files.get(dir) === suite) files.delete(dir); }).catch(() => {});
+  return suite;
+}
+
+/* ---------- État ---------- */
+
+function nature(x, y) {
+  if (x === 'R' || y === 'R') return 'renomme';
+  if (x === 'A') return 'ajoute';            // avant « supprimé » : ajouté puis effacé n'est pas dans HEAD
+  if (x === 'D' || y === 'D') return 'supprime';
+  return 'modifie';
+}
+
+async function lireStatut(dir) {
+  const { stdout } = await g(dir, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'],
+    { env: { GIT_OPTIONAL_LOCKS: '0' } });
+  const out = { branch: null, detached: false, sha: null, upstream: null, ahead: 0, behind: 0, files: [], tronque: false };
+  const champs = stdout.split('\0');
+  for (let i = 0; i < champs.length; i++) {
+    const l = champs[i];
+    if (!l) continue;
+    if (l.startsWith('# ')) {
+      const [, cle, ...reste] = l.split(' ');
+      const v = reste.join(' ');
+      if (cle === 'branch.oid') out.sha = v === '(initial)' ? null : v;
+      else if (cle === 'branch.head') { out.detached = v === '(detached)'; out.branch = out.detached ? null : v; }
+      else if (cle === 'branch.upstream') out.upstream = v;
+      else if (cle === 'branch.ab') { const m = /\+(\d+) -(\d+)/.exec(v); if (m) { out.ahead = +m[1]; out.behind = +m[2]; } }
+      continue;
+    }
+    const p = l.split(' ');
+    let f = null;
+    if (l[0] === '1') f = { path: p.slice(8).join(' '), x: p[1][0], y: p[1][1] };
+    else if (l[0] === '2') { f = { path: p.slice(9).join(' '), x: p[1][0], y: p[1][1], orig: champs[i + 1] }; i += 1; }
+    else if (l[0] === 'u') f = { path: p.slice(10).join(' '), x: p[1][0], y: p[1][1], nature: 'conflit' };
+    else if (l[0] === '?') f = { path: l.slice(2), x: '?', y: '?', nature: 'nouveau' };
+    if (!f) continue;
+    if (out.files.length >= MAX_FICHIERS) { out.tronque = true; continue; }
+    f.nature = f.nature || nature(f.x, f.y);
+    f.indexe = f.nature !== 'nouveau' && f.nature !== 'conflit' && f.x !== '.';
+    f.nonIndexe = f.nature === 'nouveau' || f.nature === 'conflit' || f.y !== '.';
+    out.files.push(f);
+  }
+  return out;
+}
+
+// Lignes ajoutées / retirées par fichier, depuis le dernier commit (indexé ou non, confondus).
+async function compterLignes(dir, st) {
+  const parChemin = new Map(st.files.map((f) => [f.path, f]));
+  try {
+    const { stdout } = await g(dir, ['diff', '--numstat', '-z', '-M', st.sha ? 'HEAD' : ARBRE_VIDE]);
+    const c = stdout.split('\0');
+    for (let i = 0; i < c.length; i++) {
+      const m = /^(-|\d+)\t(-|\d+)\t(.*)$/.exec(c[i]);
+      if (!m) continue;
+      let chemin = m[3];
+      if (!chemin) { chemin = c[i + 2]; i += 2; }      // renommage : « a\td\t\0ancien\0nouveau »
+      const f = parChemin.get(chemin);
+      if (!f) continue;
+      if (m[1] === '-') f.binaire = true;
+      else { f.plus = +m[1]; f.moins = +m[2]; }
+    }
+  } catch { /* les compteurs sont un confort */ }
+  // Un fichier jamais suivi n'apparaît pas dans `git diff` : on compte ses lignes à la main.
+  for (const f of st.files) {
+    if (f.nature !== 'nouveau') continue;
+    try {
+      const abs = path.join(dir, f.path);
+      const taille = fs.statSync(abs).size;
+      if (taille > DIFF_MAX) { f.plus = null; continue; }
+      const buf = fs.readFileSync(abs);
+      if (buf.includes(0)) { f.binaire = true; continue; }
+      const s = buf.toString('utf8');
+      f.plus = s ? s.split('\n').length - (s.endsWith('\n') ? 1 : 0) : 0;
+      f.moins = 0;
+    } catch { /* fichier disparu entre-temps */ }
+  }
+}
+
+async function nbStashs(dir) {
+  try { const { stdout } = await g(dir, ['stash', 'list', '--format=%H']); return stdout.split('\n').filter(Boolean).length; }
+  catch { return 0; }
+}
+
+/* Les branches où l'on peut se placer : les locales, puis les distantes qui n'ont pas encore de
+   copie locale (s'y placer la crée, en la suivant). Bornées : un dépôt actif en a des centaines. */
+async function brancheS(dir) {
+  const refs = async (ns) => (await g(dir, ['for-each-ref', '--format=%(refname:short)', '--sort=-committerdate', '--count=500', ns]))
+    .stdout.split('\n').filter(Boolean);
+  const branches = await refs('refs/heads');
+  const locales = new Set(branches);
+  const distantes = (await refs('refs/remotes'))
+    .filter((r) => r.includes('/') && !r.endsWith('/HEAD') && !locales.has(r.slice(r.indexOf('/') + 1)));
+  return { branches, distantes };
+}
+
+async function etat(rootId, name) {
+  const dir = dossier(rootId, name);
+  const st = await lireStatut(dir);
+  await compterLignes(dir, st);
+  st.stashs = await nbStashs(dir);
+  st.remote = await aUnRemote(dir);
+  Object.assign(st, await brancheS(dir));
+  /* HEAD détachée (après « Se placer sur ce commit ») : l'écran propose d'en sortir, vers la
+     branche d'où l'on venait d'abord. */
+  if (st.detached) {
+    const prec = await g(dir, ['rev-parse', '--abbrev-ref', '@{-1}']).catch(() => null);
+    st.precedente = prec ? prec.stdout.trim() || null : null;
+  }
+  st.operation = await operation(dir, st);
+  st.sauvegardes = sauvegardesDe(dir);
+  st.path = dir;
+  return st;
+}
+
+/* Le RÉSUMÉ d'un dépôt ouvert, pour sa pastille (onglet de dépôt, bouton de l'en-tête) : le statut
+   seul, sans compter les lignes ni lister stash et sauvegardes — il se relit toutes les 30 s pour
+   chaque dépôt ouvert. Une erreur (dossier déplacé, plus un dépôt) se rend sur la ligne, pas en
+   exception : un dépôt disparu ne doit pas éteindre les pastilles des autres. */
+async function resumes(depots) {
+  const out = [];
+  for (const dp of (Array.isArray(depots) ? depots : []).slice(0, 200)) {
+    const ligne = { root_id: Number(dp.root_id), name: String(dp.name || '') };
+    try {
+      const dir = dossier(ligne.root_id, ligne.name);
+      const st = await lireStatut(dir);
+      const op = await operation(dir, st);
+      Object.assign(ligne, {
+        branch: st.branch, detached: st.detached, sha: st.sha ? st.sha.slice(0, 7) : null,
+        ahead: st.ahead, behind: st.behind, upstream: !!st.upstream,
+        fichiers: st.files.length, conflits: st.files.filter((f) => f.nature === 'conflit').length,
+        operation: op ? op.type : null,
+      });
+    } catch (e) { ligne.error = String(e.message).split('\n')[0].slice(0, 200); }
+    out.push(ligne);
+  }
+  return out;
+}
+
+/* ---------- Opération en cours ----------
+   Un merge, un rebase, un cherry-pick ou un revert arrêtés sur des conflits — lancés d'ici ou
+   d'un terminal, git le dit par ses fichiers d'état. Un stash appliqué avec conflits n'en laisse
+   aucun : c'est l'écran qui pose sa marque (`MARQUE_STASH`) pour pouvoir le terminer ou le défaire.
+   Les noms disent QUI est à gauche (« ours ») et à droite (« theirs ») : pendant un rebase, la
+   gauche est la branche d'arrivée et la droite le commit qu'on rejoue — l'inverse d'un merge. */
+const MARQUE_STASH = 'mergerie-stash.json';
+
+async function dossierGit(dir) {
+  const { stdout } = await g(dir, ['rev-parse', '--absolute-git-dir']);
+  return stdout.trim();
+}
+const lireTexte = (p) => { try { return fs.readFileSync(p, 'utf8').trim(); } catch { return null; } };
+
+async function lireMarqueStash(dir) {
+  try { return JSON.parse(fs.readFileSync(path.join(await dossierGit(dir), MARQUE_STASH), 'utf8')); } catch { return null; }
+}
+async function poserMarqueStash(dir, marque) {
+  const f = path.join(await dossierGit(dir), MARQUE_STASH);
+  if (marque) fs.writeFileSync(f, JSON.stringify(marque));
+  else fs.rmSync(f, { force: true });
+}
+
+// Une branche qui pointe sur ce commit, sinon son SHA court.
+async function nomDuCommit(dir, sha) {
+  const r = await g(dir, ['for-each-ref', '--format=%(refname:short)', '--points-at', sha, 'refs/heads', 'refs/remotes']).catch(() => null);
+  const nom = r && r.stdout.split('\n').filter((l) => l && !l.endsWith('/HEAD'))[0];
+  return nom || String(sha).slice(0, 7);
+}
+async function resumeDe(dir, ref) {
+  const r = await g(dir, ['log', '-1', '--format=%h %s', ref]).catch(() => null);
+  return r ? r.stdout.trim().slice(0, 120) : null;
+}
+
+async function operation(dir, st) {
+  const gd = await dossierGit(dir);
+  const existe = (n) => fs.existsSync(path.join(gd, n));
+  const ici = st.branch || String(st.sha || '').slice(0, 7);
+  let op = null;
+  if (existe('rebase-merge') || existe('rebase-apply')) {
+    const rd = existe('rebase-merge') ? 'rebase-merge' : 'rebase-apply';
+    const onto = lireTexte(path.join(gd, rd, 'onto'));
+    const branche = (lireTexte(path.join(gd, rd, 'head-name')) || '').replace(/^refs\/heads\//, '');
+    op = { type: 'rebase', branche, ours: onto ? await nomDuCommit(dir, onto) : '?', theirs: (await resumeDe(dir, 'REBASE_HEAD')) || branche };
+  } else if (existe('MERGE_HEAD')) {
+    const m = /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(lireTexte(path.join(gd, 'MERGE_MSG')) || '');
+    const sha = (lireTexte(path.join(gd, 'MERGE_HEAD')) || '').split('\n')[0];
+    op = { type: 'merge', ours: ici, theirs: m ? m[1] : await nomDuCommit(dir, sha) };
+  } else if (existe('CHERRY_PICK_HEAD')) {
+    op = { type: 'cherry-pick', ours: ici, theirs: await resumeDe(dir, 'CHERRY_PICK_HEAD') };
+  } else if (existe('REVERT_HEAD')) {
+    op = { type: 'revert', ours: ici, theirs: await resumeDe(dir, 'REVERT_HEAD') };
+  } else {
+    const m = await lireMarqueStash(dir);
+    if (m) op = { type: 'stash', ours: ici, theirs: m.message || 'stash', retirer: !!m.retirer };
+  }
+  const conflits = st.files.filter((f) => f.nature === 'conflit').length;
+  if (!op && conflits) op = { type: 'inconnue', ours: ici, theirs: null };
+  if (op) op.conflits = conflits;
+  return op;
+}
+
+async function aUnRemote(dir) {
+  try { const { stdout } = await g(dir, ['remote']); return stdout.split('\n').filter(Boolean)[0] || null; }
+  catch { return null; }
+}
+
+/* Les fichiers DEMANDÉS, relus dans le statut. Un chemin absent du statut est refusé : soit
+   l'écran est en retard (le fichier a été commité ailleurs), soit on tente de nous faire
+   toucher autre chose que le travail en cours. */
+function choisir(st, paths) {
+  const liste = Array.isArray(paths) ? [...new Set(paths.map(String))] : [];
+  if (!liste.length) throw erreur('err.atelier.no-file');
+  const parChemin = new Map(st.files.map((f) => [f.path, f]));
+  return liste.map((p) => {
+    const f = parChemin.get(p);
+    if (!f) throw erreur('err.atelier.unknown-file', { path: p }, 409);
+    return f;
+  });
+}
+
+// Un chemin RELATIF au dépôt, résolu, et qui y reste.
+function dansLeDepot(dir, rel) {
+  const abs = path.resolve(dir, rel);
+  if (abs !== dir && !abs.startsWith(dir + path.sep)) throw erreur('err.atelier.unknown-file', { path: rel });
+  return abs;
+}
+
+/* ---------- Diff d'un fichier ---------- */
+
+function bornerDiff(diff) {
+  const binaire = /^Binary files .* differ$/m.test(diff) || /^GIT binary patch$/m.test(diff);
+  if (diff.length > DIFF_MAX) return { diff: '', trop_gros: true, binaire };
+  return { diff, trop_gros: false, binaire };
+}
+
+async function diffFichier(rootId, name, chemin) {
+  const dir = dossier(rootId, name);
+  const st = await lireStatut(dir);
+  const [f] = choisir(st, [chemin]);
+  let diff;
+  if (f.nature === 'nouveau') {
+    const abs = dansLeDepot(dir, f.path);
+    if (fs.statSync(abs).size > DIFF_MAX) return { path: f.path, nature: f.nature, diff: '', trop_gros: true, binaire: false };
+    ({ stdout: diff } = await g(dir, ['diff', '--no-index', '--', '/dev/null', f.path], { okCodes: [1] }));
+  } else {
+    const chemins = f.orig ? [f.orig, f.path] : [f.path];
+    ({ stdout: diff } = await g(dir, ['diff', '-M', st.sha ? 'HEAD' : ARBRE_VIDE, '--', ...chemins]));
+  }
+  return { path: f.path, orig: f.orig || null, nature: f.nature, ...bornerDiff(diff) };
+}
+
+/* ---------- Sauvegardes ----------
+   Un dossier par geste, sous le dossier de données : le contenu des fichiers AVANT le geste,
+   et, pour un retour de branche, le commit d'où l'on partait. Le rétablissement recopie, il
+   ne rejoue pas un patch : un fichier binaire ou jamais suivi revient à l'identique. L'index
+   (ce qui était indexé ou non) n'est pas restitué — tout revient « modifié, non indexé ». */
+
+function idSauvegarde() { return `${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`; }
+
+function sauvegarder(dir, chemins, { raison: motif, head = null, mode = null } = {}) {
+  const id = idSauvegarde();
+  const base = path.join(SAUVEGARDES(), id);
+  fs.mkdirSync(path.join(base, 'fichiers'), { recursive: true });
+  const fichiers = [];
+  for (const rel of [...new Set(chemins)]) {
+    const abs = dansLeDepot(dir, rel);
+    let existait = false;
+    try {
+      if (fs.lstatSync(abs).isFile()) {
+        const cible = path.join(base, 'fichiers', rel);
+        fs.mkdirSync(path.dirname(cible), { recursive: true });
+        fs.copyFileSync(abs, cible);
+        existait = true;
+      }
+    } catch { /* absent : rétablir le fera disparaître de nouveau */ }
+    fichiers.push({ path: rel, existait });
+  }
+  const manifeste = { id, dir, at: new Date().toISOString(), raison: motif, head, mode, fichiers, retabli: null };
+  fs.writeFileSync(path.join(base, 'manifeste.json'), JSON.stringify(manifeste, null, 2));
+  elaguer();
+  return { id, at: manifeste.at, raison: motif, n: fichiers.length, head };
+}
+
+/* Un geste qui LAISSE le fichier dans les modifications (récupérer une version, résoudre un
+   conflit) note l'empreinte de ce qu'il a écrit : rétablir reste permis tant que le fichier n'a
+   pas bougé depuis — c'est le geste lui-même qu'on défait, pas un travail venu après. */
+const empreinte = (abs) => { try { return crypto.createHash('sha1').update(fs.readFileSync(abs)).digest('hex'); } catch { return null; } };
+function noterApres(dir, id) {
+  const f = path.join(SAUVEGARDES(), id, 'manifeste.json');
+  const m = JSON.parse(fs.readFileSync(f, 'utf8'));
+  m.apres = Object.fromEntries(m.fichiers.map((x) => [x.path, empreinte(dansLeDepot(dir, x.path))]));
+  fs.writeFileSync(f, JSON.stringify(m, null, 2));
+}
+
+function lireManifestes() {
+  let ids = [];
+  try { ids = fs.readdirSync(SAUVEGARDES()); } catch { return []; }
+  const out = [];
+  for (const id of ids) {
+    try { out.push(JSON.parse(fs.readFileSync(path.join(SAUVEGARDES(), id, 'manifeste.json'), 'utf8'))); }
+    catch { /* dossier incomplet */ }
+  }
+  return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+
+function elaguer() {
+  for (const m of lireManifestes().slice(SAUVEGARDES_GARDEES)) {
+    try { fs.rmSync(path.join(SAUVEGARDES(), m.id), { recursive: true, force: true }); } catch { /* tant pis */ }
+  }
+}
+
+function sauvegardesDe(dir) {
+  return lireManifestes().filter((m) => m.dir === dir && !m.retabli).slice(0, 10)
+    .map((m) => ({ id: m.id, at: m.at, raison: m.raison, n: m.fichiers.length, head: m.head, mode: m.mode, fichiers: m.fichiers.slice(0, 20).map((f) => f.path) }));
+}
+
+async function retablir(rootId, name, id) {
+  const dir = dossier(rootId, name);
+  return verrou(dir, async () => {
+    const m = lireManifestes().find((x) => x.id === String(id));
+    if (!m || m.dir !== dir) throw erreur('err.atelier.backup-unknown', null, 404);
+    if (m.retabli) throw erreur('err.atelier.backup-used');
+    const st = await lireStatut(dir);
+    /* Recopier par-dessus un fichier retravaillé depuis le geste jetterait ce nouveau travail :
+       on refuse, en nommant les fichiers. */
+    const touches = new Set(st.files.map((f) => f.path));
+    const intact = (f) => m.apres && m.apres[f.path] !== undefined && m.apres[f.path] === empreinte(dansLeDepot(dir, f.path));
+    const pris = m.fichiers.filter((f) => touches.has(f.path) && !intact(f)).map((f) => f.path);
+    if (pris.length) throw erreur('err.atelier.backup-conflict', { files: pris.slice(0, 5).join(', ') }, 409);
+    if (m.head) {
+      if (m.mode === 'hard' && st.files.some((f) => f.nature !== 'nouveau')) throw erreur('err.atelier.dirty');
+      await g(dir, ['reset', '-q', m.mode === 'soft' ? '--soft' : '--hard', m.head]);
+    }
+    for (const f of m.fichiers) {
+      const abs = dansLeDepot(dir, f.path);
+      if (f.existait) {
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.copyFileSync(path.join(SAUVEGARDES(), m.id, 'fichiers', f.path), abs);
+      } else {
+        fs.rmSync(abs, { force: true });
+      }
+    }
+    // Le geste avait indexé ces fichiers (récupérer, résoudre) : ils reviennent non indexés, comme le reste.
+    if (m.apres && st.sha) await g(dir, ['reset', '-q', '--', ...m.fichiers.map((f) => f.path)]).catch(() => {});
+    m.retabli = new Date().toISOString();
+    fs.writeFileSync(path.join(SAUVEGARDES(), m.id, 'manifeste.json'), JSON.stringify(m, null, 2));
+    return { ok: true, n: m.fichiers.length };
+  });
+}
+
+/* ---------- Annuler des fichiers ---------- */
+
+// Remonte les dossiers devenus vides après la suppression d'un fichier jamais suivi.
+function nettoyerDossiers(dir, abs) {
+  let d = path.dirname(abs);
+  while (d.startsWith(dir + path.sep)) {
+    try { if (fs.readdirSync(d).length) break; fs.rmdirSync(d); } catch { break; }
+    d = path.dirname(d);
+  }
+}
+
+async function annuler(rootId, name, paths) {
+  const dir = dossier(rootId, name);
+  return verrou(dir, async () => {
+    const st = await lireStatut(dir);
+    const choisis = choisir(st, paths);
+    const sauvegarde = sauvegarder(dir, choisis.flatMap((f) => (f.orig ? [f.path, f.orig] : [f.path])), { raison: 'annuler' });
+    const depuisHead = [];
+    for (const f of choisis) {
+      if (f.nature === 'nouveau') {
+        const abs = dansLeDepot(dir, f.path);
+        fs.rmSync(abs, { force: true });
+        nettoyerDossiers(dir, abs);
+      } else if (f.nature === 'ajoute' || f.x === 'R') {
+        // Absent du dernier commit sous ce nom : on le retire de l'index, puis du disque.
+        await g(dir, ['rm', '-q', '--cached', '-f', '--', f.path]);
+        const abs = dansLeDepot(dir, f.path);
+        fs.rmSync(abs, { force: true });
+        nettoyerDossiers(dir, abs);
+        if (f.orig) depuisHead.push(f.orig);
+      } else {
+        depuisHead.push(f.path);
+        if (f.orig) depuisHead.push(f.orig);
+      }
+    }
+    if (depuisHead.length && st.sha) await g(dir, ['checkout', '-q', 'HEAD', '--', ...depuisHead]);
+    return { ok: true, n: choisis.length, sauvegarde };
+  });
+}
+
+/* ---------- Indexer, commiter, pousser, tirer ---------- */
+
+async function indexer(rootId, name, paths, { retirer = false } = {}) {
+  const dir = dossier(rootId, name);
+  return verrou(dir, async () => {
+    const st = await lireStatut(dir);
+    const choisis = choisir(st, paths).flatMap((f) => (f.orig ? [f.path, f.orig] : [f.path]));
+    if (retirer) await g(dir, st.sha ? ['reset', '-q', '--', ...choisis] : ['rm', '-q', '--cached', '-r', '--', ...choisis]);
+    else await g(dir, ['add', '-A', '--', ...choisis]);
+    return { ok: true };
+  });
+}
+
+async function commiter(rootId, name, message) {
+  const dir = dossier(rootId, name);
+  const msg = String(message || '').trim();
+  if (!msg) throw erreur('err.atelier.message-required');
+  return verrou(dir, async () => {
+    const st = await lireStatut(dir);
+    if (st.files.some((f) => f.nature === 'conflit')) throw erreur('err.atelier.conflicts');
+    if (!st.files.some((f) => f.indexe)) throw erreur('err.atelier.nothing-staged');
+    try { await g(dir, ['commit', '-q', '-m', msg]); }
+    catch (e) { throw new Error(t('err.atelier.commit-failed', { raison: raison(e) })); }
+    const { stdout } = await g(dir, ['log', '-1', '--format=%H%x1f%s']);
+    const [sha, sujet] = stdout.trim().split('\x1f');
+    return { ok: true, sha, sujet };
+  });
+}
+
+async function pousser(rootId, name) {
+  const dir = dossier(rootId, name);
+  return verrou(dir, async () => {
+    const st = await lireStatut(dir);
+    if (st.detached || !st.branch) throw erreur('err.atelier.detached');
+    const remote = await aUnRemote(dir);
+    if (!remote) throw erreur('err.atelier.no-remote');
+    const args = st.upstream ? ['push'] : ['push', '-u', remote, st.branch];
+    try {
+      const r = await g(dir, args);
+      return { ok: true, sortie: (r.stderr || r.stdout || '').trim().slice(0, 2000), nouvelle: !st.upstream };
+    } catch (e) { throw new Error(t('err.atelier.push-failed', { raison: raison(e) })); }
+  });
+}
+
+async function tirer(rootId, name) {
+  const dir = dossier(rootId, name);
+  return verrou(dir, async () => {
+    const st = await lireStatut(dir);
+    if (!st.upstream) throw erreur('err.atelier.no-upstream');
+    try {
+      const r = await g(dir, ['pull', '--ff-only', '--no-rebase']);
+      return { ok: true, sortie: (r.stdout || r.stderr || '').trim().slice(0, 2000) };
+    } catch (e) { throw new Error(t('err.atelier.pull-failed', { raison: raison(e) })); }
+  });
+}
+
+module.exports = {
+  dossier, g, verrou, lireStatut, choisir, dansLeDepot, sauvegarder, raison, erreur, bornerDiff, nettoyerDossiers,
+  etat, resumes, diffFichier, annuler, retablir, indexer, commiter, pousser, tirer,
+  operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE,
+};

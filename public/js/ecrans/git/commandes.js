@@ -49,7 +49,7 @@ async function cmdRenderProjects() {
   }
   if (!projects.length) { box.innerHTML = `<p class="muted">${esc(tr('git.commands.no-project'))}</p>`; cmdUpdateCount(); return; }
   box.innerHTML = `<div class="cmd-picker-top">
-      <input class="cmd-search" type="search" placeholder="${esc(tr('git.commands.search-ph'))}" />
+      <input class="cmd-search" type="search" aria-label="${esc(tr('git.commands.search-ph'))}" placeholder="${esc(tr('git.commands.search-ph'))}" />
       <label class="cmd-selall"><input type="checkbox" id="cmdSelAll" /> <span>${esc(tr('git.commands.select-all'))}</span></label>
     </div>
     <div class="cmd-plist">${projects.map((p) => `<label class="cmd-pitem"><input type="checkbox" value="${esc(p.name)}"${CMD.selected.has(p.name) ? ' checked' : ''}/>

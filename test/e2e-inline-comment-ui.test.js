@@ -71,7 +71,7 @@ describe('Commentaire en ligne — le bouton reste sous les yeux', { skip: dispo
     await page.goto(app.base);
     await page.locator('[data-seg="reviewed"]').click();
     await page.waitForSelector('#reportList .card');
-    await page.locator('#reportList .card').first().click();
+    await page.locator('#reportList .card .title').first().click();
     await page.waitForSelector('#reportDetail [data-open-code], #reportDetail button');
     await page.locator('#reportDetail button').filter({ hasText: /Ouvrir le code/i }).first().click();
     await page.waitForSelector('#splitView:not([hidden]) #fileContent .dl-row');

@@ -19,7 +19,7 @@
   cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .ticket-file:hover { color: var(--accent); }
 .ticket-preview-wrap { display: flex; align-items: flex-start; gap: 8px; width: 100%; }
-.ticket-preview-wrap img { max-width: 100%; max-height: 300px; border: 1px solid var(--line); border-radius: 6px; }
+.ticket-preview-wrap img { max-width: 100%; max-height: 300px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 /* PIED COLLANT. `.modal-box` défile (max-height 90vh) : sur un formulaire long — la session
    de dev en fait 720 px sur un écran de 800 —, « Annuler » et le bouton principal tombaient
    sous la ligne de flottaison. On ouvrait une fenêtre dont on ne voyait aucune issue, et il

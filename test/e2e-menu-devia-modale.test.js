@@ -172,8 +172,8 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
         assert.equal(await page.locator('#taskAdvanced').evaluate((e) => e.open), false, `${kind} : l’avancé démarre replié`);
         await deplierAvance();
       }
-      // « Planifier d'abord » n'a de sens qu'en codage sur dépôt.
-      assert.equal(await page.locator('#taskPlanFirstRow').isVisible(), kind === 'code', `${kind} : planifier d’abord`);
+      // « Planifier d'abord » : les deux saveurs qui codent, sur dépôt et hors dépôt.
+      assert.equal(await page.locator('#taskPlanFirstRow').isVisible(), kind === 'code' || kind === 'local', `${kind} : planifier d’abord`);
       for (let i = 0; i < BLOCS.length; i += 1) {
         assert.equal(await page.locator(BLOCS[i]).isVisible(), attendu[i], `${kind} : ${BLOCS[i]} ${attendu[i] ? 'visible' : 'masqué'}`);
       }

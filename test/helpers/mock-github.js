@@ -165,6 +165,10 @@ function handle(req, res, pathname, query, body) {
     if (!pr) return json(res, 404, { message: 'Not Found' });
     const key = `${project}#${number}`;
     if (sub === '' && req.method === 'GET') return json(res, 200, pr);
+    if (sub === '' && req.method === 'PATCH') {
+      if (body.base != null) pr.base = { ...(pr.base || {}), ref: body.base };
+      return json(res, 200, pr);
+    }
     if (sub === '/merge' && req.method === 'PUT') {
       if (!state.mergeRefuses) { pr.merged = true; pr.merged_at = new Date().toISOString(); pr.state = 'closed'; }
       return json(res, 200, { merged: !state.mergeRefuses, message: 'ok' });

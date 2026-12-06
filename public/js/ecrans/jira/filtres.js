@@ -182,7 +182,7 @@ function renderJiraFieldFilter() {
         <span class="spacer"></span>
         <button type="button" class="btn btn-icon btn-sm" data-ffdel="${esc(cle)}" title="${esc(tr('jira.ff.remove'))}"><svg class="ico"><use href="#i-close"/></svg></button>
       </div>
-      <input type="search" class="jira-sf-search" data-ffsearch="${esc(cle)}" placeholder="${esc(tr('jira.ff.search'))}" />
+      <input type="search" class="jira-sf-search" data-ffsearch="${esc(cle)}" aria-label="${esc(tr('jira.ff.search'))}" placeholder="${esc(tr('jira.ff.search'))}" />
       <div class="jira-status-filter-body">
         ${vals.map((x) => `<label class="jira-sf-item" data-ffrow="${esc(String(x.l).toLowerCase())}">
           <input type="checkbox" data-ffval="${esc(cle)}" value="${esc(x.v)}"${choisies.includes(x.v) ? ' checked' : ''} />

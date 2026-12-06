@@ -175,7 +175,7 @@ describe('Converger depuis une session de dev IA', () => {
       // La liste est segmentée par état : une MR convergée est relue, elle vit sous « reviewed ».
       const seg = (await app.api('GET', `/api/mrs/${mrVerdict.id}`)).body.mr.status === 'to_review' ? 'to_review' : 'reviewed';
       await page.locator(`[data-seg="${seg}"]`).click();
-      await page.locator(`#reportList .card[data-id="${mrVerdict.id}"]`).click();
+      await page.locator(`#reportList .card[data-id="${mrVerdict.id}"] .title`).click();
       await page.waitForSelector('#reportDetail .converge-box');
       await page.waitForSelector('#reportDetail .converge-verdict-pass');
       assert.match(await page.locator('#reportDetail .converge-verdict-pass').textContent(), /tests verts|tests green/i);

@@ -196,20 +196,40 @@ async function fastForward(dir, branch, out, onLog) {
 
 async function checkoutOne(tg, onLog) {
   const name = String(tg.name || '').trim();
-  const branch = String(tg.branch || '').trim();
-  const out = {
-    root_id: Number(tg.root_id), project: name, branch,
-    path: null, from: null, files: [], state: 'error',
-  };
   const dir = projectDir(tg.root_id, name);
-  out.path = dir;
+  return { root_id: Number(tg.root_id), ...await positionnerDossier(dir, { project: name, branch: tg.branch }, onLog) };
+}
+
+/* Un dossier sur une branche OU sur un tag. Le tag (Git → Vérificateur « Se positionner ») se pose
+   en HEAD DÉTACHÉE : il n'y a pas de branche à suivre, et en créer une locale au nom du tag laisserait
+   un nom de plus dans le dépôt de l'utilisateur. Même règle que pour une branche : rien n'est jeté. */
+async function positionnerDossier(dir, { project, branch: br, tag: tg }, onLog = () => {}) {
+  const name = String(project || '').trim();
+  const tag = String(tg || '').trim();
+  const branch = tag ? '' : String(br || '').trim();
+  const out = { project: name, branch: branch || null, tag: tag || null, path: dir, from: null, files: [], state: 'error' };
   if (!isGitRepo(dir)) throw new Error(t('err.local-project.not-git', { name }));
-  if (!branch) throw new Error(t('err.navigate.branch-required', { name }));
-  if (!BRANCH_RE.test(branch)) throw new Error(t('err.navigate.invalid-branch', { branch }));
+  if (!tag && !branch) throw new Error(t('err.navigate.branch-required', { name }));
+  if (!BRANCH_RE.test(tag || branch)) throw new Error(t('err.navigate.invalid-branch', { branch: tag || branch }));
   out.from = currentBranch(dir);
 
   await fetchRemote(dir, out, onLog);
   out.files = await dirtyFiles(dir);
+
+  if (tag) {
+    // Un tag poussé depuis le dernier fetch n'est pas toujours rapporté par un fetch de branches.
+    try { await git.run('git', [...git.gitTlsArgs(), 'fetch', 'origin', `refs/tags/${tag}:refs/tags/${tag}`], { cwd: dir, onLog }); } catch { /* hors ligne, ou déjà là */ }
+    let sha;
+    try { sha = (await git.run('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`], { cwd: dir })).stdout.trim(); } catch { sha = ''; }
+    if (!sha) throw new Error(t('err.navigate.tag-not-found', { tag }));
+    const head = (await git.run('git', ['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+    // `symbolic-ref` échoue sur une HEAD détachée ; lire .git/HEAD raterait un worktree (`.git` fichier).
+    const detachee = await git.run('git', ['symbolic-ref', '-q', 'HEAD'], { cwd: dir }).then(() => false, () => true);
+    if (head === sha && detachee) { out.state = out.files.length ? 'already_dirty' : 'already'; return out; }
+    await git.run('git', ['checkout', '--detach', sha], { cwd: dir, onLog });
+    out.state = out.files.length ? 'done_dirty' : 'done';
+    return out;
+  }
 
   if (out.from === branch) {
     // Déjà sur place : on n'en profite pas moins pour aligner sur la distante.
@@ -253,15 +273,41 @@ async function checkout(targets, onLog = () => {}) {
       });
     }
   }
-  const done = results.filter((r) => /^(done|already)/.test(r.state)).length;
-  return {
-    results,
-    counts: {
-      done,
-      dirty: results.filter((r) => /_dirty$/.test(r.state)).length,
-      failed: results.filter((r) => r.state === 'error').length,
-    },
-  };
+  return bilan(results);
+}
+
+const bilan = (results) => ({
+  results,
+  counts: {
+    done: results.filter((r) => /^(done|already)/.test(r.state)).length,
+    dirty: results.filter((r) => /_dirty$/.test(r.state)).length,
+    failed: results.filter((r) => r.state === 'error').length,
+  },
+});
+
+/* Des dossiers déjà trouvés (`dir`, ou `null` avec l'erreur qui dit pourquoi), chacun sur sa branche
+   ou son tag. Même bilan que la Navigation, même règle : un échec n'arrête pas les autres. */
+async function positionner(items, onLog = () => {}) {
+  if (isDemo()) {
+    return bilan(items.map((it) => ({
+      project: it.project, branch: it.tag ? null : it.branch, tag: it.tag || null,
+      path: `${DEMO_ROOT_PATH}/${String(it.project).split('/').pop()}`, from: it.tag || it.branch, files: [], state: 'already',
+    })));
+  }
+  const results = [];
+  for (const it of items) {
+    onLog(`──────── ${it.project} → ${it.tag || it.branch} ────────`);
+    try {
+      if (!it.dir) throw new Error(it.error);
+      results.push(await positionnerDossier(it.dir, it, onLog));
+    } catch (e) {
+      results.push({
+        project: it.project, branch: it.tag ? null : it.branch, tag: it.tag || null, path: it.dir || null, from: null, files: [],
+        state: 'error', error: String(e.message).split('\n').slice(0, 3).join(' ').slice(0, 400),
+      });
+    }
+  }
+  return bilan(results);
 }
 
 /* ---------- Commandes git multi-projets (onglet « Commandes Git ») ---------- */
@@ -385,7 +431,8 @@ async function runCommand(targets, command) {
 }
 
 module.exports = {
+  runGitAt,
   roots, rootById, addRoot, removeRoot,
   projects, projectDir, currentBranch, isGitRepo,
-  branches, checkout, parseGitArgs, assertSafeGitArgs, runCommand,
+  branches, checkout, positionner, parseGitArgs, assertSafeGitArgs, runCommand,
 };

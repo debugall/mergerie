@@ -63,6 +63,8 @@ app.get('/api/status', wrap((req, res) => {
     /* CE QUI T'ATTEND DANS DEV IA : les lignes « à toi » du cockpit (question, plan, chaîne arrêtée,
        erreur) — la pastille orange du menu, visible depuis n'importe quel écran. */
     tasksAToi: require('../../jobs/cockpit').compterAToi(),
+    // …et ce qui tourne : l'indicateur d'activité de l'en-tête, qui remplace le chrono.
+    tasksEnCours: require('../../jobs/cockpit').compterEnCours(),
     agentsPending: (db.prepare("SELECT COUNT(*) c FROM agent_knowledge WHERE status = 'pending'").get() || {}).c || 0,
     /* LE NUMÉRO DES DONNÉES REÇUES D'UNE SYNCHRO : quand il change, la page recharge l'écran
        affiché — un collègue a reviewé, coché, écrit. Voir `store.versionDonnees`. */

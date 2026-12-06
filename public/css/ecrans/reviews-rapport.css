@@ -10,7 +10,7 @@
 /* Sauvegarde : une action isolée dans un formulaire de réglages — elle ne s'enregistre pas
    avec le reste, elle produit un fichier. D'où sa propre ligne, et son compte rendu à côté. */
 .backup-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; }
-.backup-row .ok { color: var(--green); }
+.backup-row .ok { color: var(--green-text); }
 .backup-row .err { color: var(--red-text, var(--red)); }
 
 .note-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 2px 0 10px; }
@@ -24,7 +24,7 @@
   background: var(--panel2); }
 .nf-item:hover { color: var(--text); }
 .nf-item input { cursor: pointer; margin: 0; }
-.nf-item .note { min-width: 0; padding: 2px 6px; font-size: 11px; }
+.nf-item .note { min-width: 0; padding: 2px 6px; font-size: var(--fs-2xs); }
 .nf-count { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 /* Un filtre actif se voit AU REPOS : sans ce repère, une liste courte se lit comme
    « il n'y a que ça », et on ne pense pas à regarder trois cases au-dessus. */
@@ -54,10 +54,10 @@
 /* Le rapport peut être court : la barre de défilement du navigateur ne s'affiche alors pas,
    mais `min-height: 300px` le ferait dépasser sur un écran bas — d'où le plafond commun. */
 #reportSplit .col-detail { min-height: 0; }
-.note { flex: 0 0 auto; min-width: 44px; text-align: center; font-weight: 700; font-size: 12px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); }
+.note { flex: 0 0 auto; min-width: 44px; text-align: center; font-weight: 700; font-size: var(--fs-xs); padding: 4px 8px; border-radius: var(--r-sm); border: 1px solid var(--line); }
 .note.good { color: var(--on-green); background: var(--green); border-color: var(--green); }
 .note.mid { color: var(--on-amber); background: var(--amber); border-color: var(--amber); }
-.note.bad { color: var(--on-red); background: var(--red); border-color: var(--red); }
+.note.bad { color: var(--on-red); background: var(--badge-err); border-color: var(--badge-err); } /* blanc sur --red : 3,63:1 en sombre ; --badge-err : 5,62:1 */
 .note.none { color: var(--muted); background: transparent; }
 
 .list .card.selectable { cursor: pointer; }
@@ -65,14 +65,14 @@
 .list .card.active { border-color: var(--accent); }
 
 .md { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; overflow-x: auto; }
-.md h1 { font-size: 18px; } .md h2 { font-size: 15px; margin-top: 16px; } .md h3 { font-size: 14px; }
-.md-body h1 { font-size: 17px; } .md-body h2 { font-size: 15px; } .md-body h3, .md-body h4 { font-size: 14px; }
+.md h1 { font-size: var(--fs-lg); } .md h2 { font-size: var(--fs-lg); margin-top: 16px; } .md h3 { font-size: var(--fs-md); }
+.md-body h1 { font-size: var(--fs-lg); } .md-body h2 { font-size: var(--fs-lg); } .md-body h3, .md-body h4 { font-size: var(--fs-md); }
 /* Le markdown rendu écrit ses propres titres : ce sont ceux de l'AUTEUR du rapport, pas des
    sections d'interface. Ils reprennent donc la couleur et la casse du texte, pas le traitement
    de section posé plus haut sur `h4`. */
 .md h4, .md-body h4 { text-transform: none; letter-spacing: normal; color: var(--text); font-weight: var(--fw-sem); }
-.md code, .md-body code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
-.md pre, .md-body pre { background: var(--code-bg); padding: 10px; border-radius: 6px; overflow-x: auto; }
+.md code, .md-body code { background: var(--code-bg); padding: 1px 5px; border-radius: var(--r-xs); font-size: var(--fs-sm); }
+.md pre, .md-body pre { background: var(--code-bg); padding: 10px; border-radius: var(--r-sm); overflow-x: auto; }
 /* Dans un bloc, le code ne reprend pas la pastille du code INLINE : deux fonds l'un sur
    l'autre feraient un damier sur chaque identifiant. */
 .md pre code, .md-body pre code { background: none; padding: 0; }
@@ -81,7 +81,7 @@
 .md-body hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .md-tablewrap { overflow-x: auto; margin: 12px 0; }
 .md-table { border-collapse: collapse; }
-.md-table th, .md-table td { border: 1px solid var(--line); padding: 6px 11px; font-size: 13px; vertical-align: top; }
+.md-table th, .md-table td { border: 1px solid var(--line); padding: 6px 11px; font-size: var(--fs-sm); vertical-align: top; }
 /* En-tête entièrement vide : la source n'en avait pas. On le masque plutôt que d'afficher
    une bande sans libellé — et surtout plutôt que de promouvoir une ligne de données. */
 .md-table-nohead thead { display: none; }

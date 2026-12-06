@@ -14,7 +14,7 @@ function repoComboHtml(currentId, { idClass = '', idAttr = '', defaultFirst = tr
   const dis = repoOptions.length ? '' : 'disabled';
   const ph = repoOptions.length ? tr('task.ph.search-repo') : tr('task.ph.no-repo');
   return `<div class="combo repo-combo">
-    <input class="rc-search" data-repo-combo autocomplete="off" value="${esc(cur ? cur.project : '')}" title="${esc(cur ? cur.project : '')}" placeholder="${ph}" ${dis} />
+    <input class="rc-search" data-repo-combo autocomplete="off" value="${esc(cur ? cur.project : '')}" title="${esc(cur ? cur.project : '')}" aria-label="${ph}" placeholder="${ph}" ${dis} />
     <input type="hidden" class="rc-id ${idClass}"${idAttr ? ` id="${idAttr}"` : ''} value="${cur ? cur.id : ''}" />
     <div class="combo-options" hidden></div>
   </div>`;
@@ -116,7 +116,7 @@ function wireRepoCombos(root) {
    qu'une valeur est bel et bien retenue. */
 function comboHtml(cls, { value = '', label = '', ph = '', disabled = false, wrapClass = '' } = {}) {
   return `<div class="combo ${wrapClass}">
-    <input class="cb-search" data-combo="${cls}" autocomplete="off" value="${esc(label)}" title="${esc(label)}" placeholder="${esc(ph)}" ${disabled ? 'disabled' : ''} />
+    <input class="cb-search" data-combo="${cls}" autocomplete="off" value="${esc(label)}" title="${esc(label)}" placeholder="${esc(ph)}" aria-label="${esc(ph || label)}" ${disabled ? 'disabled' : ''} />
     <input type="hidden" class="${cls}" value="${esc(String(value))}" data-label="${esc(label)}" />
     <div class="combo-options" hidden></div>
   </div>`;

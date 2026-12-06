@@ -120,8 +120,8 @@ function fmtDate(iso) {
 /* L'heure seule, à composer avec `fmtDate`. Utile là où l'ORDRE est le sujet : dans un
    classement par fraîcheur, plusieurs dépôts partagent la même journée et le rang paraît
    alors arbitraire — « pourquoi celui-ci est-il devant ? ».
-   Distinct de `fmtDateTime`, qui abrège l'année sur deux chiffres : à côté d'une colonne
-   qui l'écrit en entier, deux formats de date dans le même écran se remarquent. */
+   `fmtDateHour` les compose : c'est LE format des dates de cartes (sessions, merge requests,
+   pipelines, activité) — `fmtDateTime` des sessions n'en est plus qu'un alias. */
 function fmtHour(iso) {
   try {
     const d = new Date(iso);

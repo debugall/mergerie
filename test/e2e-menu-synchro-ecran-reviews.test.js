@@ -194,7 +194,7 @@ describe('Reviews · l’écran suit ce que la collègue a fait, après une sync
 
   test('un rapport OUVERT suit la nouvelle passe de Claire (v2 dans le sélecteur de versions)', async () => {
     await recharger('reviewed');
-    await page.locator(`#reportList .card[data-id="${id[1]}"]`).click();
+    await page.locator(`#reportList .card[data-id="${id[1]}"] .title`).click();
     await page.waitForFunction(() => /#\/reviews\/\d+/.test(location.hash) && document.querySelector('#reportDetail .detail-actions'));
     assert.equal(await page.locator('#mdVersion').isHidden(), true, 'une seule passe : pas de sélecteur');
     await claireReviewe(1, 'rereview');
@@ -203,7 +203,7 @@ describe('Reviews · l’écran suit ce que la collègue a fait, après une sync
     assert.equal(await versionsIci(1), 2, 'la seconde passe de Claire est arrivée ici');
     const ouvrir = async () => {
       await recharger('reviewed');
-      await page.locator(`#reportList .card[data-id="${id[1]}"]`).click();
+      await page.locator(`#reportList .card[data-id="${id[1]}"] .title`).click();
     };
     await exigerQueLEcranSuive(page, {
       predicat: () => {
@@ -250,7 +250,7 @@ describe('Reviews · l’écran suit ce que la collègue a fait, après une sync
 
   test('Claire SUPPRIME le rapport que j’ai ouvert : sa carte quitte « Reviewées », le compteur suit', async () => {
     await recharger('reviewed');
-    await page.locator(`#reportList .card[data-id="${id[2]}"]`).click();
+    await page.locator(`#reportList .card[data-id="${id[2]}"] .title`).click();
     await page.waitForFunction((mid) => location.hash === `#/reviews/${mid}` && document.querySelector('#reportDetail .detail-actions'), id[2]);
     const n0 = Number((await compteurs()).reviewees);
     await claireFait(2, 'delete-review');

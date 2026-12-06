@@ -152,7 +152,7 @@ describe('Questions sur une revue', () => {
       await page.locator('nav button[data-tab="review"]').click();
       await page.locator('.segmented [data-seg="reviewed"]').click();
       await page.waitForFunction(() => document.querySelectorAll('#reportList .card').length > 0);
-      await page.locator(`#reportList .card[data-id="${mr2}"]`).click();
+      await page.locator(`#reportList .card[data-id="${mr2}"] .title`).click();
     });
     after(async () => { if (navigateur) await navigateur.close(); });
 

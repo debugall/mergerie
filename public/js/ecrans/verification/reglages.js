@@ -67,7 +67,7 @@ function renderVerifierRepoBox(lignes = []) {
           ${localRoots.length
     ? comboHtml('vr-local', { ph: tr('verify.ph.pick-local'), wrapClass: 'vr-local-combo' })
     : `<span class="muted">${esc(tr('verify.no-local-root'))}</span>`}
-          <input class="vr-workdir" type="text" placeholder="${esc(tr('verify.ph.workdir'))}" value="${esc((l && l.workdir) || '')}" />
+          <input class="vr-workdir" type="text" aria-label="${esc(tr('verify.ph.workdir'))}" placeholder="${esc(tr('verify.ph.workdir'))}" value="${esc((l && l.workdir) || '')}" />
           <button type="button" class="btn vr-test">${esc(tr('verify.btn.test-workdir'))}</button>
           <label class="inline-check"><input type="checkbox" class="vr-allow" ${l && l.checkout_allowed ? 'checked' : ''} /> <span>${esc(tr('verify.lbl.checkout-allowed'))}</span></label>
           <span class="vr-test-info muted"></span>
@@ -75,7 +75,7 @@ function renderVerifierRepoBox(lignes = []) {
       </div>
     </div>`;
   }).join('');
-  box.innerHTML = `<input class="repo-multi-search" type="search" placeholder="${esc(tr('git.explorer.search-ph'))}" />
+  box.innerHTML = `<input class="repo-multi-search" type="search" aria-label="${esc(tr('git.explorer.search-ph'))}" placeholder="${esc(tr('git.explorer.search-ph'))}" />
     <div class="repo-multi-list vr-list">${items || `<span class="muted">${esc(tr('settings.repo.empty.title'))}</span>`}</div>`;
   const search = $('.repo-multi-search', box);
   search.addEventListener('input', () => {
@@ -199,7 +199,7 @@ function renderCommandList(commands) {
   const liste = (commands && commands.length ? commands : ['']).map(ligneCommande);
   el.innerHTML = liste.map((c, i) => `<div class="vc-row" data-scope="${c.scope}">
     <span class="vc-rank muted">${i + 1}</span>
-    <input class="vc-cmd" type="text" value="${esc(c.command)}" placeholder="${esc(tr('settings.verifier.ph.command-line'))}" />
+    <input class="vc-cmd" type="text" value="${esc(c.command)}" aria-label="${esc(tr('settings.verifier.ph.command-line'))}" placeholder="${esc(tr('settings.verifier.ph.command-line'))}" />
     <select class="vc-scope" title="${esc(tr('settings.verifier.scope.title'))}" aria-label="${esc(tr('settings.verifier.scope.title'))}">
       <option value="repo"${c.scope === 'repo' ? ' selected' : ''}>${esc(tr('settings.verifier.scope.repo'))}</option>
       <option value="global"${c.scope === 'global' ? ' selected' : ''}>${esc(tr('settings.verifier.scope.global'))}</option>

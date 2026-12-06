@@ -46,7 +46,7 @@ function passesPayload(scope, unitId, taskId, wantedN, title, legacyOutputPath) 
   const passes = agentpass.list(scope, taskId, unitId)
     .map((p) => ({
       id: p.id, n: p.n, kind: p.kind, created_at: p.created_at, has_output: !!p.output_path,
-      prompt: p.prompt || '', favori: p.favori ? 1 : 0, titre: p.titre || '',
+      prompt: p.prompt || '', favori: p.favori ? 1 : 0, titre: p.titre || '', approved: p.approved_at ? 1 : 0,
       /* CE QUE CETTE ITÉRATION A CHANGÉ, ou le fait qu'elle n'ait rien changé : deux états
          distincts, et un troisième — on ne sait pas — pour tout ce qui n'a pas de git (le
          hors-dépôt, une question libre) ou date d'avant la mesure. L'écran ne doit proposer
@@ -93,6 +93,7 @@ function passesPayload(scope, unitId, taskId, wantedN, title, legacyOutputPath) 
     current: current ? {
       id: current.id, n: current.n, kind: current.kind, created_at: current.created_at,
       prompt: current.prompt, output: current.output ? protocol.nettoyer(current.output) : current.output, favori: current.favori ? 1 : 0, titre: current.titre || '',
+      approved_at: current.approved_at || null,
       has_diff: !!current.diff_path || recalculable(current), no_change: sansChangement(current),
       cost_usd: current.cost_usd == null ? null : current.cost_usd,
       tokens_est: current.tokens_est == null ? null : current.tokens_est,

@@ -1,0 +1,208 @@
+/* Dev IA → Pipelines : la liste (à toi, en cours, finis, les pipelines), les fenêtres (éditeur, « Lancer… »,
+   historique) et l'écran d'un lancement. Le dessin lui-même — palette, canevas, panneau — est habillé par
+   `pipelines-canevas.css`. Aucune couleur en dur : les jetons de `socle.css`, donc les deux thèmes. Un état se
+   dit toujours en mots (la puce porte son libellé), la couleur ne fait que l'appuyer. */
+
+/* Un sous-onglet de Dev IA qui remplace le reste de l'écran, comme la Supervision. */
+.pl-vue { display: none; }
+#tab-task.vue-pipelines .pl-vue { display: block; }
+#tab-task.vue-pipelines > :not(.subnav):not(.pl-vue) { display: none !important; }
+.pl-compte { font-size: var(--fs-2xs); font-weight: var(--fw-bold); min-width: 17px; padding: 0 5px; border-radius: var(--r-full); background: var(--badge-warn); color: var(--on-overlay); text-align: center; font-variant-numeric: tabular-nums; }
+
+/* ---- Puces d'état ---- */
+.pl-tag { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); line-height: 1.5; padding: 1px 8px; border-radius: var(--r-full); border: 1px solid var(--line); color: var(--muted-text); background: transparent; white-space: nowrap; font-family: inherit; }
+.pl-tag.pl-vert { color: var(--green-text); border-color: color-mix(in srgb, var(--green) 45%, transparent); background: color-mix(in srgb, var(--green) 12%, transparent); }
+.pl-tag.pl-ambre { color: var(--amber-text); border-color: color-mix(in srgb, var(--amber) 50%, transparent); background: color-mix(in srgb, var(--amber) 13%, transparent); }
+.pl-tag.pl-bleu { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pl-tag.pl-rouge { color: var(--danger-text); border-color: color-mix(in srgb, var(--red) 45%, transparent); background: color-mix(in srgb, var(--red) 11%, transparent); }
+.pl-tag.pl-violet { color: var(--purple); border-color: color-mix(in srgb, var(--purple) 45%, transparent); background: color-mix(in srgb, var(--purple) 11%, transparent); }
+button.pl-tag.pl-bascule { cursor: pointer; }
+button.pl-tag.pl-bascule:hover, button.pl-tag.pl-bascule:focus-visible { border-color: var(--accent); color: var(--text); }
+.pl-lien, .pl-lien-titre { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: left; }
+.pl-lien { color: var(--accent-text); }
+.pl-lien:hover, .pl-lien:focus-visible { text-decoration: underline; }
+.pl-lien-titre { color: var(--text); font-weight: var(--fw-sem); }
+.pl-lien-titre:hover, .pl-lien-titre:focus-visible { color: var(--accent-text); }
+.pl-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+.pl-vide { margin: 4px 2px; }
+
+/* ---- La liste ---- */
+.pl-liste { padding: 4px 18px 24px; display: flex; flex-direction: column; gap: 18px; max-width: var(--content-w); }
+.pl-sec[hidden] { display: none; }
+.pl-tete-sec { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; min-height: 30px; }
+.pl-tete-sec .spacer { flex: 1; }
+.pl-titre-sec { margin: 0; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: var(--fw-sem); display: flex; align-items: center; gap: 8px; }
+.pl-compteur { font-size: var(--fs-2xs); padding: 0 7px; border-radius: var(--r-full); border: 1px solid var(--line); color: var(--muted-text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.pl-sec[data-sec="a_toi"] .pl-compteur { color: var(--amber-text); border-color: color-mix(in srgb, var(--amber) 50%, transparent); }
+.pl-recherche { width: 260px; }
+.pl-carte { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.pl-rang { display: grid; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line-soft); min-width: 0; }
+.pl-rang:first-child { border-top: 0; }
+.pl-rang[hidden] { display: none; }
+.pl-rang.pl-run { grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) auto auto; }
+.pl-rang.pl-fini { grid-template-columns: minmax(180px, 1.4fr) minmax(0, 1fr) auto; }
+.pl-rang.pl-pl { grid-template-columns: minmax(180px, 1.3fr) minmax(0, 1fr) minmax(0, 1.25fr) 348px; }
+.pl-rang.pl-modele { grid-template-columns: minmax(0, 1fr) auto; }
+.pl-rang.pl-tete { font-size: var(--fs-xs); color: var(--muted); padding-top: 8px; padding-bottom: 8px; }
+.pl-rang.just-landed { animation: pl-atterri 1.4s ease-out; }
+@keyframes pl-atterri { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } to { background: transparent; } }
+.pl-qui { display: flex; flex-direction: column; min-width: 0; }
+.pl-qui > b, .pl-qui > .pl-lien-titre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-qui > span { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-modele .pl-qui > span { white-space: normal; }
+.pl-decl, .pl-dernier { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-sm); }
+.pl-desert .pl-sec[data-sec="pipelines"] .pl-tete-sec .pl-recherche { display: none; }
+
+/* La ligne compacte d'un lancement : ses nœuds parcourus, dans l'ordre. */
+.pl-rail { display: flex; align-items: center; flex-wrap: wrap; row-gap: 4px; min-width: 0; }
+.pl-n { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); white-space: nowrap; color: var(--muted-text); }
+.pl-n::before { content: ""; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--muted); flex: none; box-sizing: border-box; }
+.pl-n.pl-n-fait { color: var(--text); }
+.pl-n.pl-n-fait::before { background: var(--green); border-color: var(--green); }
+.pl-n.pl-n-cours { color: var(--text); font-weight: var(--fw-med); }
+.pl-n.pl-n-cours::before { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.pl-n.pl-n-atoi { color: var(--amber-text); font-weight: var(--fw-med); }
+.pl-n.pl-n-atoi::before { background: var(--amber); border-color: var(--amber); }
+.pl-n.pl-n-echec, .pl-n.pl-n-arrete { color: var(--danger-text); }
+.pl-n.pl-n-echec::before, .pl-n.pl-n-arrete::before { border-color: var(--red); border-style: double; }
+.pl-n.pl-n-saute { text-decoration: line-through; }
+.pl-n.pl-n-saute::before { border-style: dashed; }
+.pl-n.pl-n-avant::before { display: none; }
+.pl-tour { font-style: normal; color: var(--purple); font-weight: var(--fw-sem); }
+.pl-t { flex: 0 0 16px; height: 2px; background: var(--line); margin: 0 5px; }
+.pl-t.pl-t-fait { background: var(--green); }
+
+/* « À toi » : la carte, sa raison, sa réponse sur place. */
+.pl-atoi { display: flex; align-items: flex-start; gap: 14px; padding: 12px 14px; margin: 0 0 8px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--amber) 55%, var(--line)); border-radius: var(--r-lg); }
+.pl-atoi > .pl-tag { margin-top: 2px; }
+.pl-atoi > .pl-actions { flex: none; max-width: 46%; }
+.pl-quoi { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pl-raison { color: var(--muted-text); overflow-wrap: anywhere; }
+.pl-reponse { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.pl-reponse textarea { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 7px 9px; font: inherit; resize: vertical; }
+.pl-atoi-question { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
+.pl-atoi.pl-bandeau { margin: 0; border-radius: 0; border-width: 0 0 1px; background: color-mix(in srgb, var(--amber) 13%, var(--panel)); border-color: color-mix(in srgb, var(--amber) 45%, var(--line)); align-items: center; }
+.pl-atoi.pl-bandeau .pl-quoi { flex-direction: row; flex-wrap: wrap; column-gap: 8px; }
+.pl-atoi.pl-bandeau .pl-raison { color: var(--text); }
+.pl-atoi.pl-bandeau .pl-reponse { flex-basis: 100%; }
+.pl-cockpit .pl-carte { margin-top: 6px; }
+.pl-badge-session { cursor: pointer; font: inherit; font-size: var(--fs-2xs); background: transparent; color: var(--purple); border-color: color-mix(in srgb, var(--purple) 55%, var(--line)); }
+.pl-badge-session:hover, .pl-badge-session:focus-visible { background: color-mix(in srgb, var(--purple) 12%, transparent); }
+.pl-rechoisir { margin: 8px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; max-height: 40vh; overflow-y: auto; }
+
+/* ---- Les fenêtres (éditeur, « Lancer… ») : toute la place, le dessin au centre ---- */
+.modal-box.pl-fenetre { position: relative; width: min(1600px, 97vw); max-width: none; height: min(940px, 93vh); max-height: none; padding: 0; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.pl-fenetre > .modal-outils { position: absolute; top: 15px; right: 16px; height: auto; }
+.pl-fenetre > h3 { grid-column: 1; grid-row: 1; margin: 0; padding: 14px 4px 12px 16px; font-size: var(--fs-lg); align-self: center; max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--line); height: 100%; display: flex; align-items: center; }
+.pl-fenetre > h3:first-of-type { padding-right: 4px; }
+/* Le nom complet reste dans le titre pour le dock (qui le lit), sans doubler le champ du nom à l'écran. */
+.pl-fenetre > h3 .pl-titre-dock { display: none; }
+.pl-fen-barre { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 10px 50px 10px 10px; border-bottom: 1px solid var(--line); min-width: 0; flex-wrap: wrap; }
+.pl-fen-barre .spacer { flex: 1; }
+.modal-box .pl-fen-barre .pl-nom { width: clamp(150px, 19vw, 300px); font-weight: var(--fw-sem); padding: 5px 9px; }
+.pl-fen-barre .pl-nom[readonly] { border-color: transparent; background: transparent; }
+/* L'état (brouillon, avertissements, changements, budget Jira) a sa propre ligne sous les boutons : la barre ne se
+   recompose pas quand une puce apparaît. */
+.pl-fen-etat { order: 9; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pl-fen-etat:empty { display: none; }
+.pl-fen-alerte { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; font-size: var(--fs-sm); background: color-mix(in srgb, var(--amber) 10%, var(--panel)); border-bottom: 1px solid color-mix(in srgb, var(--amber) 40%, var(--line)); }
+.pl-fen-alerte[hidden] { display: none; }
+.pl-fen-alerte .spacer { flex: 1; }
+.pl-fen-corps { grid-column: 1 / -1; grid-row: 3; display: flex; min-height: 0; min-width: 0; }
+/* La racine du composant de dessin : c'est lui qui dispose sa palette, son canevas et son panneau. */
+.pl-fen-canevas { flex: 1; min-width: 0; min-height: 0; position: relative; }
+.pl-fen-pied { grid-column: 1 / -1; grid-row: 4; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 11px 16px; border-top: 1px solid var(--line); }
+.pl-fen-pied .spacer { flex: 1; }
+.pl-sans-editeur { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; color: var(--muted-text); text-align: center; background: var(--bg); }
+.pl-secours { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 720px; }
+
+/* Le tiroir de l'éditeur : validation, historique des versions, simulation. */
+.pl-tiroir { flex: 0 0 340px; border-left: 1px solid var(--line); background: var(--panel); padding: 12px 14px; overflow-y: auto; font-size: var(--fs-sm); position: relative; }
+.pl-tiroir[hidden] { display: none; }
+.pl-tiroir h4 { margin: 0 28px 6px 0; font-size: var(--fs-md); text-transform: none; letter-spacing: 0; color: var(--text); }
+.pl-tiroir h5, .pl-run-panneau h5, .pl-lan-va h4, .pl-ajustements h4 { margin: 12px 0 5px; font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: var(--fw-sem); }
+.pl-tiroir-fermer { position: absolute; top: 8px; right: 8px; width: 26px; padding: 0; }
+.pl-msgs, .pl-versions, .pl-etapes, .pl-sim-depots { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.pl-msg { padding: 5px 8px; border-radius: var(--r-sm); border: 1px solid var(--line-soft); border-left: 3px solid var(--amber); }
+.pl-msg.pl-msg-err { border-left-color: var(--red); }
+.pl-msg .pl-lien { color: var(--text); }
+.pl-version { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); }
+.pl-version.pl-version-vue { border-color: var(--purple); }
+.pl-etapes { counter-reset: pl-etape; }
+.pl-etape { counter-increment: pl-etape; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.pl-etape::before { content: counter(pl-etape) "."; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pl-etape.pl-etape-sautee { opacity: .6; border-style: dashed; }
+.pl-etape.pl-etape-ecrit { border-left: 3px solid var(--amber); }
+.pl-sim-erreur { color: var(--danger-text); margin: 4px 0; }
+.pl-sim-depots code { font-family: var(--ff-mono); font-size: var(--fs-xs); }
+
+/* ---- « Lancer… » ---- */
+.pl-lan-gauche { flex: 0 0 420px; max-width: 40%; border-right: 1px solid var(--line); padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-sm); }
+.pl-lan-droite { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pl-lan-form { display: flex; flex-direction: column; gap: 12px; }
+.pl-lchamp { display: flex; flex-direction: column; gap: 4px; }
+.pl-lchamp-nom { font-size: var(--fs-xs); color: var(--muted-text); }
+.pl-lrequis { color: var(--amber-text); font-weight: var(--fw-bold); }
+.pl-lchamp.pl-lchamp-refuse { outline: 1px solid var(--red); outline-offset: 5px; border-radius: var(--r-sm); }
+.modal-box .pl-lchamp textarea { margin: 0; resize: vertical; }
+.pl-ticket { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pl-ticket .field-error { order: 9; flex-basis: 100%; margin: 0; }
+.pl-ticket input { flex: 1; min-width: 0; font-family: var(--ff-mono); }
+.pl-ticket-resume { margin: 0; min-height: 1.2em; }
+.pl-ldepots { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.pl-ldepots > [data-lignes] { display: flex; flex-direction: column; gap: 5px; width: 100%; }
+.pl-ldepot { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr) 26px; gap: 5px; align-items: center; width: 100%; }
+.pl-ldepot.pl-ldepot-tete { font-size: var(--fs-xs); }
+.modal-box .pl-ldepot .combo input { padding: 5px 7px; font-size: var(--fs-xs); }
+.pl-ldepot .btn-icon { width: 26px; }
+.pl-lan-note { margin: 0; line-height: 1.45; }
+.pl-lan-va { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; background: var(--bg); min-height: 64px; }
+.pl-lan-va:empty { display: none; }
+.pl-lan-va h4 { margin-top: 0; }
+.pl-lan-va p { margin: 4px 0; line-height: 1.45; }
+.pl-va-ecrit { color: var(--amber-text); font-weight: var(--fw-med); }
+.pl-lan-refus { color: var(--danger-text); font-size: var(--fs-sm); max-width: 44%; }
+.pl-ajustements { border-top: 1px solid var(--line); padding: 9px 14px; display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-sm); background: var(--panel); max-height: 170px; overflow-y: auto; }
+.pl-ajustements[hidden] { display: none; }
+.pl-ajustements h4 { margin: 0 0 2px; }
+.pl-ajustement { display: flex; align-items: center; gap: 8px; }
+.pl-ajust-quoi { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* ---- Historique des lancements ---- */
+.pl-histo-boite { display: flex; flex-direction: column; }
+.pl-histo-outils { padding: 8px 0; flex-wrap: wrap; }
+.pl-histo-outils .search { flex: 1; min-width: 200px; }
+.pl-histo-etats { margin: 0; }
+.pl-histo-liste { overflow-y: auto; min-height: 120px; max-height: 58vh; }
+
+/* ---- L'écran d'un lancement ---- */
+.pl-lancement { display: flex; flex-direction: column; height: calc(100vh - var(--header-h, 72px) - var(--footer-h) - 130px); min-height: 420px; border-top: 1px solid var(--line); }
+.pl-lancement[hidden] { display: none; }
+.pl-run-tete { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.pl-fil { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.pl-run-titre { font-size: var(--fs-lg); }
+.pl-run-corps { flex: 1; display: flex; min-height: 0; }
+.pl-run-dessin { flex: 1; min-width: 0; display: flex; background: var(--bg); }
+.pl-run-panneau { flex: 0 0 340px; max-width: 42%; border-left: 1px solid var(--line); background: var(--panel); padding: 12px 14px; overflow-y: auto; font-size: var(--fs-sm); display: flex; flex-direction: column; gap: 4px; }
+.pl-run-noeud h4 { margin: 0; font-size: var(--fs-md); text-transform: none; letter-spacing: 0; color: var(--text); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pl-run-type, .pl-run-meta { margin: 2px 0; }
+.pl-run-noeud .pl-raison { margin: 6px 0; color: var(--text); }
+.pl-run-gestes { justify-content: flex-start; margin: 8px 0 2px; }
+.pl-tours { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.pl-valeurs { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; }
+.pl-valeurs dt { font-family: var(--ff-mono); font-size: var(--fs-xs); color: var(--muted-text); }
+.pl-valeurs dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.pl-journal { font-family: var(--ff-mono); font-size: var(--fs-xs); line-height: 1.55; background: var(--bg); border: 1px solid var(--line-soft); border-radius: var(--r-md); padding: 7px 9px; color: var(--muted-text); overflow-y: auto; min-height: 90px; max-height: 320px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pl-journal b { color: var(--text); font-weight: var(--fw-med); }
+.pl-log-l.pl-log-sel { color: var(--text); box-shadow: inset 2px 0 0 var(--accent); padding-left: 6px; margin-left: -6px; }
+.pl-journal-job { max-height: 240px; }
+
+@media (max-width: 1100px) {
+  .pl-rang.pl-run, .pl-rang.pl-pl, .pl-rang.pl-fini { grid-template-columns: minmax(0, 1fr) auto; }
+  .pl-rang.pl-tete { display: none; }
+  .pl-atoi { flex-wrap: wrap; }
+  .pl-atoi > .pl-actions { max-width: none; flex-basis: 100%; justify-content: flex-start; }
+  .pl-run-corps, .pl-fen-corps { flex-direction: column; }
+  .pl-run-panneau, .pl-lan-gauche { flex: none; max-width: none; border-left: 0; border-right: 0; border-top: 1px solid var(--line); max-height: 44%; }
+  .pl-tiroir { flex: none; border-left: 0; border-top: 1px solid var(--line); max-height: 40%; }
+}

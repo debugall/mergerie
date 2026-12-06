@@ -1,11 +1,12 @@
     <!-- Dev IA -->
     <section id="tab-task" class="tab">
         <div class="segmented subnav" role="tablist">
-            <button data-kind="code" class="active" role="tab" title="L'IA modifie le code, commite et ouvre les MR" data-i18n-title="ui.title.l-ia-modifie-le-code"><span data-i18n="task.kind.code">Codage</span><span class="seg-count" id="kindCountCode">0</span></button>
-            <button data-kind="local" role="tab" title="L'IA code dans des dossiers locaux, en place, sans git (ni commit ni push)" data-i18n-title="local.tab-title"><span data-i18n="task.kind.local">Codage sur dépôt local</span><span class="seg-count" id="kindCountLocal">0</span></button>
-            <button data-kind="explore" role="tab" title="L'IA répond à une question sur le code, sans rien modifier" data-i18n-title="ui.title.l-ia-repond-a-une"><span data-i18n="task.kind.explore">Exploration</span><span class="seg-count" id="kindCountExplore">0</span></button>
-            <button data-kind="ask" role="tab" title="Poser une question à l'IA sans lien avec un dépôt, et garder la réponse" data-i18n-title="ask.tab-title"><span data-i18n="task.kind.ask">Question libre</span><span class="seg-count" id="kindCountAsk">0</span></button>
-            <button data-kind="recur" role="tab" title="Des sessions de codage ou d'exploration qui reviennent seules, à l'horaire choisi" data-i18n-title="recur.tab-title"><svg class="ico"><use href="#i-repeat"/></svg><span data-i18n="recur.tab">Récurrentes</span><span class="seg-count" id="kindCountRecur">0</span></button>
+            <button data-kind="code" class="active" role="tab" title="L'IA modifie le code, commite et ouvre les MR" data-i18n-title="ui.title.l-ia-modifie-le-code"><span data-i18n="task.kind.code">Codage</span><span class="seg-count is-waiting" id="kindCountCode"></span></button>
+            <button data-kind="local" role="tab" title="L'IA code dans des dossiers locaux, en place, sans git (ni commit ni push)" data-i18n-title="local.tab-title"><span data-i18n="task.kind.local">Codage sur dépôt local</span><span class="seg-count is-waiting" id="kindCountLocal"></span></button>
+            <button data-kind="explore" role="tab" title="L'IA répond à une question sur le code, sans rien modifier" data-i18n-title="ui.title.l-ia-repond-a-une"><span data-i18n="task.kind.explore">Exploration</span><span class="seg-count is-waiting" id="kindCountExplore"></span></button>
+            <button data-kind="ask" role="tab" title="Poser une question à l'IA sans lien avec un dépôt, et garder la réponse" data-i18n-title="ask.tab-title"><span data-i18n="task.kind.ask">Question libre</span><span class="seg-count is-waiting" id="kindCountAsk"></span></button>
+            <button data-kind="recur" role="tab" title="Des sessions de codage ou d'exploration qui reviennent seules, à l'horaire choisi" data-i18n-title="recur.tab-title"><svg class="ico"><use href="#i-repeat"/></svg><span data-i18n="recur.tab">Récurrentes</span><span class="seg-count is-waiting" id="kindCountRecur"></span></button>
+            <button data-vue="pipelines" role="tab" title="Pipelines : des enchaînements d'opérations dessinés, lancés et suivis" data-i18n-title="plui.onglet.titre"><svg class="ico"><use href="#i-merge"/></svg><span data-i18n="plui.titre">Pipelines</span><span class="pl-compte" id="plCompteAToi" hidden>0</span></button>
             <button data-vue="cockpit" role="tab" title="Supervision : tes sessions du jour, ce qui attend ta réponse, ce qui tourne" data-i18n-title="cockpit.tab-title"><svg class="ico"><use href="#i-play"/></svg><span data-i18n="cockpit.title">Supervision</span></button>
         </div>
         <!-- COCKPIT : les sessions de codage du jour et leur chaîne de validation, la vue qu'on laisse ouverte.
@@ -14,11 +15,18 @@
              le reste de l'écran (classe `vue-cockpit` sur #tab-task), c'est un sous-onglet sans « kind ». -->
         <div id="taskCockpit" class="cockpit-vue">
             <div class="toolbar cockpit-toolbar">
-                <span class="muted cockpit-sous-titre" data-i18n="cockpit.subtitle">tes sessions du jour</span>
+                <h2 class="cockpit-sous-titre" data-i18n="cockpit.subtitle">Tes sessions du jour</h2>
                 <span class="spacer"></span>
                 <button id="cockpitJournee" class="btn btn-primary" type="button"><svg class="ico"><use href="#i-play"/></svg><span data-i18n="cockpit.journee.btn">Lancer ma journée</span></button>
             </div>
             <div id="cockpitBox"></div>
+        </div>
+        <!-- PIPELINES : un sous-onglet sans « kind », comme la Supervision (classe `vue-pipelines` sur #tab-task).
+             Deux vues dans le même conteneur : la liste (à toi, en cours, finis, les pipelines) et l'écran d'un
+             lancement. Remplies par `js/ecrans/pipelines/liste.js` et `lancement.js`. -->
+        <div id="taskPipelines" class="pl-vue">
+            <div id="plListe" class="pl-liste"></div>
+            <div id="plLancement" class="pl-lancement" hidden></div>
         </div>
         <div id="taskToolbar" class="toolbar">
             <button id="btnNewTask" class="btn btn-primary"><svg class="ico"><use href="#i-plus"/></svg><span id="btnNewTaskLabel" data-i18n="ui.span.nouvelle-session-de-codage">Nouvelle session de codage</span></button>

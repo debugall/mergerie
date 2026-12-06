@@ -5,6 +5,9 @@ const { app } = require('../app');
 const configModule = require('../../data/config');
 const { getConfig, updateConfig } = configModule;
 const gitmerge = require('../../git/gitmerge');
+const rattrapage = require('../../git/rattrapage');
+const db = require('../../db');
+const demoGit = require('../../demo/git');
 const jobs = require('../../jobs');
 const path = require('path');
 const { wrap } = require('../http');
@@ -68,4 +71,23 @@ app.post('/api/git/merges/:id/push', wrap(async (req, res) => {
 }));
 app.delete('/api/git/merges/:id', wrap(async (req, res) => {
   res.json(await gitmerge.abandonner(getConfig(), Number(req.params.id)));
+}));
+
+/* ---------- Récupérer dans une branche les modifications d'une autre (Git → Explorateur, chronologie) ----------
+   Vérifier d'abord, sans rien toucher ; récupérer ensuite, seulement si c'est propre. */
+const corpsRattrapage = (req) => {
+  const b = req.body || {};
+  const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(Number(b.repo_id)) || {};
+  return { repo, args: { repo_id: b.repo_id, source: String(b.source || ''), target: String(b.target || '') } };
+};
+app.post('/api/git/catch-up/check', wrap(async (req, res) => {
+  const { repo, args } = corpsRattrapage(req);
+  const demo = demoGit.isDemo() ? demoGit.rattrapage(repo.project, repo.url, args.source, args.target) : null;
+  res.json(demo || await rattrapage.verifier(getConfig(), args));
+}));
+app.post('/api/git/catch-up', wrap(async (req, res) => {
+  const { repo, args } = corpsRattrapage(req);
+  // En démo, une écriture reste décorative, comme les Actions.
+  if (demoGit.isDemo() && demoGit.rattrapage(repo.project, repo.url, args.source, args.target)) return res.json({ demo: true });
+  res.json(await rattrapage.recuperer(getConfig(), args));
 }));

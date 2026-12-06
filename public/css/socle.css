@@ -41,6 +41,8 @@
   /* Loupe des champs de recherche (V2.8 : remplace l'emoji 🔍, mal rendu sur WSL/Linux).
      Gris médian lisible sur les deux thèmes ; mutualisée entre .search et .jira-search. */
   --icon-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239aa0aa' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5 14 14'/%3E%3C/svg%3E");
+  /* Chevron des listes déroulantes — `<select>` natif et combo maison portent le même. */
+  --icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239aa0aa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
   /* Bulle pleine pour masque (l'alpha sert de pochoir ; la couleur vient de background-color). */
   --icon-comment: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 2h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-3.5 3v-3H2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z'/%3E%3C/svg%3E");
 
@@ -48,6 +50,7 @@
   --fs-2xs: 11px; --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px;
   --fs-lg: 16px;  --fs-xl: 20px; --fs-3xl: 28px;
   --content-w: 1400px;   /* la seule largeur de contenu : tous les onglets s'y tiennent */
+  --w-lecture: 900px;    /* la largeur « lecture » : formulaires et textes longs (Réglages, Notes) */
   --footer-h: 30px;      /* le bandeau « live » du bas, fixe : ce qui flotte doit passer au-dessus */
   --fw-med: 500; --fw-sem: 620; --fw-bold: 700;
   --ff-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -56,8 +59,25 @@
   --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-12: 48px;
 
   /* ---- Rayons (--radius reste un alias pour ne rien casser) ---- */
-  --r-sm: 6px; --r-md: 9px; --r-lg: 14px; --r-full: 999px;
+  --r-xs: 4px; --r-sm: 6px; --r-md: 9px; --r-lg: 14px; --r-full: 999px;
   --radius: var(--r-md);
+
+  /* ---- Plans (z-index) : une échelle NOMMÉE, de bas en haut. Un chiffre de 1 à 9 reste
+     permis pour un empilement LOCAL à un composant (nœud au-dessus de sa flèche) ; tout ce
+     qui passe par-dessus le reste de l'écran prend un de ces plans — `npm run check` refuse
+     un chiffre nu au-delà de 9. ---- */
+  --z-entete: 10;    /* en-tête collant, barres collantes */
+  --z-pop: 20;       /* listes de combo, menus et bulles posés sur une carte */
+  --z-journal: 30;   /* le panneau du journal, flottant */
+  --z-pied: 40;      /* le bandeau « live » du bas */
+  --z-dessus: 50;    /* une carte dont le menu est ouvert passe au-dessus du pied */
+  --z-plein: 60;     /* écrans plein cadre (page de notes, canevas agrandi) */
+  --z-menu: 70;      /* menus et fantômes de glisser au-dessus d'un plein cadre */
+  --z-vue: 100;      /* la vue partagée (diff + rapport) */
+  --z-modale: 110;
+  --z-confirm: 150;  /* la confirmation, au-dessus de la modale qui l'a demandée */
+  --z-bulle: 200;    /* l'info-bulle, au-dessus de tout ce qu'elle explique */
+  --z-toast: 300;
 
   /* ---- Élévation ---- */
   --sh-1: 0 1px 2px rgba(0,0,0,.32);
@@ -77,6 +97,13 @@
   --accent-text: #79a8ff;   /* l'accent, éclairci pour porter du texte sur fond sombre */
   --muted-text: #98a4b9;    /* le gris discret, relevé pour rester lisible sur un fond teinté */
   --row-alt: rgba(255,255,255,.02); --minimap-bg: rgba(255,255,255,.03);
+  /* LE BANDEAU « TERMINAL » DU BAS garde son fond quasi noir dans les DEUX thèmes : ses teintes
+     ne suivent donc pas le thème, et le thème clair ne les redéfinit pas. */
+  --term-bg: #070b07; --term-line: #1c3b26; --term-dim: #3f8f5c; --term-text: #7ee39a; --term-hi: #b8f5cd;
+  --term-amber: #ffd166; --term-amber-hi: #ffe79a; --term-mute: #8a6d3b; --term-mute-line: #4a3a1c; --term-mute-hi: #e0b464;
+  --term-ok: #35c07f; --term-err: #e05a5a; --term-warn: #e8b356; --term-red: #e56a6a;
+  /* Lien posé sur le voile sombre d'une visionneuse d'image, dans les deux thèmes. */
+  --overlay-link: #bcd6f5;
 }
 
 /* Thème CLAIR */
@@ -123,6 +150,6 @@ body {
    détail d'un ticket Jira — dont le titre se retrouvait sur la même ligne que les boutons. */
 body > header {
   display: flex; align-items: center; gap: 16px; padding: 10px 18px;
-  background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10;
+  background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: var(--z-entete);
 }
-header h1 { font-size: 16px; margin: 0; letter-spacing: .3px; }
+header h1 { font-size: var(--fs-lg); margin: 0; letter-spacing: .3px; }

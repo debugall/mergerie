@@ -169,7 +169,7 @@ describe('Publier le rapport de review — écran', { skip: dispo ? false : MSG_
     await page.reload();
     await page.locator('[data-tab="review"]').click();
     await page.locator('[data-seg="reviewed"]').click();
-    await page.locator('#reportList .card').first().click();
+    await page.locator('#reportList .card .title').first().click();
     /* « Publier » est une action secondaire : elle vit dans le menu « ⋯ » du rapport, avec
        tout ce qui n'est ni « Ouvrir le code », ni « Faire corriger », ni « Merger ». */
     const bouton = page.locator('#aPublish');

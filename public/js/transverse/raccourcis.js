@@ -28,6 +28,7 @@ const SHORTCUTS = [
   ['N', 'shortcuts.new-task'],
   ['o', 'shortcuts.palette-o'],
   ['l', 'shortcuts.logs'],
+  ['Ctrl/Cmd + ⇧ + G', 'shortcuts.local-repos'],
   ['?', 'shortcuts.help'],
   ['Échap', 'shortcuts.escape'],
   /* C12 — LES DEUX GESTES QUE PERSONNE NE DEVINE. `Ctrl+Entrée` envoie un champ de texte

@@ -442,7 +442,7 @@ function mrCard(m) {
     <label class="mr-pick-box" title="${esc(tr('verify.pick.mr-title'))}"><input type="checkbox" class="mr-pick" value="${m.id}" ${mrSelection.has(m.id) ? 'checked' : ''} /></label>
     <div class="card-main">
       <div class="title">${titreMr(m)}</div>
-      <div class="meta">${esc(m.project)}${m.author ? ` · ${esc(m.author)}` : ''}${m.gitlab_created_at ? ` · ${dateHtml(m.gitlab_created_at, fmtDate(m.gitlab_created_at))}` : ''}</div>
+      <div class="meta">${esc(m.project)}${m.author ? ` · ${esc(m.author)}` : ''}${m.gitlab_created_at ? ` · ${dateHtml(m.gitlab_created_at, fmtDateHour(m.gitlab_created_at))}` : ''}</div>
       ${mrLinks(m)}
       <div class="meta branches">${chipBranche(m.source_branch)} <span class="branch-arrow">→</span> ${chipBranche(m.target_branch, { cible: true })}</div>
       ${tailleMr(m)}
@@ -452,7 +452,7 @@ function mrCard(m) {
         ${badgeTests(m)}
         ${badgeDeps(m)}
         ${(m.risk || []).map((r) => `<span class="tag risk" title="${esc(tr('mr.risk-title', { pattern: r.path_match }))}">${svgIco('alert')} ${esc(r.label)}</span>`).join('')}
-        <span class="tag ${mrStatus(m.status).cls}">${mrStatus(m.status).label}</span>
+        <span class="tag mr-etat ${mrStatus(m.status).cls}">${mrStatus(m.status).label}</span>
         ${badgeDraft(m)}${badgeTestsNonRelus(m)}
         ${badgeGens(m)}
         ${badgeUpvotes(m)}

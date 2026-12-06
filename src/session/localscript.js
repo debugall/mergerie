@@ -35,11 +35,13 @@ const { commitMessageFor } = require('./taskrunner');
 const { promptPremierePasse } = require('./localcoder');
 const { t } = require('../core/i18n');
 const prompts = require('../core/prompts');
+const { blocPerimetre } = prompts;
 const { nonFiable } = require('../core/nonfiable');
 const { convergeDefaults } = require('../review/converge');
 const { jiraBash } = require('./localscript-jira');
 const { cliBash } = require('./localscript-cli');
-const { convergeBash, DOSSIER, TEMPORAIRE } = require('./localscript-converge');
+const { convergeBash, DOSSIER, TEMPORAIRE, ESPACE } = require('./localscript-converge');
+const { runsBash } = require('./localscript-runs');
 
 
 const sq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -104,7 +106,7 @@ function sansCheminsDuPoste(a) {
 
 /* L'agent de la session, tel qu'il serait lancé : binaire, options, forme de la demande. `relecture` :
    les options d'une review, EN LECTURE SEULE (kind `review` de agent/policy.js). */
-function agentDe(task) {
+function agentDe(task, racine) {
   return cli.avec(cli.deSession(task), () => {
     const bin = copilot.binActuel();
     const backend = agentpolicy.backendDe(bin);
@@ -112,7 +114,9 @@ function agentDe(task) {
       const pol = agentpolicy.argvPermissions({ backend, bin, extra: copilot.argsActuels(), kind, cwd: DOSSIER });
       const flags = [...pol.extra, ...pol.args];
       flags.push(...agentpolicy.argsMaxTurns(backend, flags));
-      return nettoyerArgs(flags).map(sansCheminsDuPoste);
+      const args = nettoyerArgs(flags).map(sansCheminsDuPoste);
+      // Le dossier parent commun, en lecture et écriture : la demande touche souvent un dossier voisin.
+      return racine && ['claude', 'copilot'].includes(backend) ? [...args, '--add-dir', ESPACE] : args;
     };
     const marque = '\u0000';
     const forme = require('../agent/backends').pour(backend).promptArgs(marque).filter((x) => x !== marque);
@@ -175,7 +179,11 @@ function construireScript(taskId, { converge, vierge }) {
   const i = complet.indexOf(task.prompt);
   const avant = i >= 0 ? complet.slice(0, i) : '';
   const apres = i >= 0 ? complet.slice(i + task.prompt.length) : '';
-  const agent = agentDe(task);
+  /* PLUSIEURS DOSSIERS : le même cadre, plus le périmètre de la passe — ses marques sont remplacées à
+     l'exécution, les dossiers se modifiant en tête du script. */
+  const multi = avecPreambule(promptPremierePasse(task.prompt, blocPerimetre({ ici: '__SCOPE_HERE__', autres: ['-'], n: '__SCOPE_N__', liste: '__SCOPE_OTHERS__' })));
+  const apresMulti = i >= 0 ? multi.slice(multi.indexOf(task.prompt) + task.prompt.length) : '';
+  const agent = agentDe(task, racine);
   const cfg = getConfig();
   /* VIERGE : un modèle à remplir — demande, branches, message et titre vides, et le script refuse
      de partir tant qu'ils le sont. Le cadre autour de la demande reste celui de la session. */
@@ -225,6 +233,8 @@ load_env() {
     # Set for the script, not exported: the agent never sees the tokens. TMPDIR alone is, the agent's sandbox follows it.
     eval "$line"
     [ "$key" != TMPDIR ] || export TMPDIR
+    # Its values are masked wherever the run writes (journal, raw outputs, reports).
+    case $key in *[Tt][Oo][Kk][Ee][Nn]*|*[Ss][Ee][Cc][Rr][Ee][Tt]*|*[Pp][Aa][Ss][Ss]*|*[Kk][Ee][Yy]*|*[Pp][Ww][Dd]*|*[Cc][Rr][Ee][Dd]*) ENV_SECRET_KEYS="\${ENV_SECRET_KEYS:-} $key" ;; esac
   done < "$1"
 }
 ENV_FILE=\${ENV_FILE:-"$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)/.env"}
@@ -300,11 +310,14 @@ NO_PROXY_GITLAB=0
 
 ${v('LOG_DIR')}
 LOG_DIR=\${LOG_DIR:-''}
+${v('RUNS_DIR')}
+RUNS_DIR=\${RUNS_DIR:-'.runs'}
 
 # ────────────────────────────────────────────────────────────────────────────
 ${c('framing')}
 ${heredoc('PROMPT_BEFORE', avant, '__BEFORE__').code}
 ${heredoc('PROMPT_AFTER', apres, '__AFTER__').code}
+${heredoc('PROMPT_AFTER_MULTI', apresMulti, '__AFTER_MULTI__').code}
 ${conv ? `${heredoc('PREAMBLE', conv.preambule, '__PREAMBLE__').code}
 ${heredoc('REVIEW_RULES', conv.regles, '__RULES__').code}
 ${heredoc('PREVIOUS_INTRO', t('local.script.previous-report'), '__PREVIOUS__').code}
@@ -320,8 +333,26 @@ if [ "$NO_PROXY_GITLAB" = 1 ]; then
 fi
 if [ -n "$no_proxy" ]; then export no_proxy NO_PROXY=$no_proxy; else unset no_proxy; fi
 C_OK=''; C_ERR=''; C_WARN=''; C_DIM=''; C_B=''; C_OFF=''
-say() { printf '%s\\n' "$*" >&2; }
+# The log's writer gone (killed with a Ctrl-C), a line still reaches the terminal: back to the stderr kept in fd 9.
+say() { printf '%s\\n' "$*" >&2 || { [ -z "$LOG_PID" ] || { exec 1>&9 2>&9; LOG_PID=''; printf '%s\\n' "$*" >&2; }; }; }
 fail() { say "\${C_ERR}✖ $*\${C_OFF}"; exit 1; }
+
+# The agent's arguments, tokens replaced, into the caller's args: ${DOSSIER} = the working folder, ${TEMPORAIRE} = the
+# launching machine's temporary folder, ${ESPACE} = WORKSPACE_DIR — dropped with its --add-dir when that is empty.
+expand_args() {
+  local a ws=\${WORKSPACE_DIR:-}
+  ws=\${ws/#\\~/$HOME}
+  args=()
+  for a in "$@"; do
+    case $a in *${ESPACE}*)
+      if [ -z "$ws" ]; then
+        [ \${#args[@]} -eq 0 ] || [ "\${args[\${#args[@]}-1]}" != --add-dir ] || unset "args[\${#args[@]}-1]"
+        continue
+      fi ;;
+    esac
+    a=\${a//${DOSSIER}/$PWD}; a=\${a//${ESPACE}/$ws}; args+=("\${a//${TEMPORAIRE}/$AGENT_TMP}")
+  done
+}
 
 json_str() {
   local s=$1
@@ -347,6 +378,8 @@ ask_secret() {
 ${jiraBash({ m, t, sq })}
 
 ${cliBash({ m, t, sq, conv })}
+
+${runsBash({ m, t, sq, conv })}
 
 # origin remote → R_HOST (host, port included) and R_PATH (group/project).
 remote_info() {
@@ -382,7 +415,11 @@ create_mr() {
     ref=$(printf '%s' "$resp" | grep -o '"html_url": *"[^"]*"' | head -1 | sed 's/.*"\\(http[^"]*\\)"/\\1/' || true)
     case $code in
       201) say "$(printf ${sq(m('mr-created'))} "$ref")"; res mr "$ref" ;;
-      422) say ${sq(m('mr-exists'))}; res mr exists ;;
+      422) say ${sq(m('mr-exists'))}
+        # The open one found again, so the run keeps its link.
+        ref=$(curl -sS -H "Authorization: Bearer $GITHUB_TOKEN" -H 'Accept: application/vnd.github+json' \\
+          "$api/repos/$R_PATH/pulls?state=open&head=\${R_PATH%%/*}:$source" 2>/dev/null | grep -o '"html_url": *"[^"]*/pull/[0-9]*"' | head -1 | sed 's/.*"\\(http[^"]*\\)"/\\1/' || true)
+        res mr "\${ref:-exists}" ;;
       *) say "$(printf ${sq(m('mr-failed'))} "$code")"; say "$resp"; return 1 ;;
     esac
   else
@@ -395,7 +432,10 @@ create_mr() {
     ref=$(printf '%s' "$resp" | grep -o '"iid": *[0-9]*' | head -1 | grep -o '[0-9]*$' || true)
     case $code in
       201) say "$(printf ${sq(m('mr-created'))} "$api/$R_PATH/-/merge_requests/$ref")"; res mr "$api/$R_PATH/-/merge_requests/$ref" ;;
-      409) say ${sq(m('mr-exists'))}; res mr exists ;;
+      409) say ${sq(m('mr-exists'))}
+        ref=$(curl -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \\
+          "$api/api/v4/projects/\${R_PATH//\\//%2F}/merge_requests?state=opened&source_branch=$source" 2>/dev/null | grep -o '"web_url": *"[^"]*"' | head -1 | sed 's/.*"\\(http[^"]*\\)"/\\1/' || true)
+        res mr "\${ref:-exists}" ;;
       *) say "$(printf ${sq(m('mr-failed'))} "$code")"; say "$resp"; return 1 ;;
     esac
   fi
@@ -418,12 +458,17 @@ dirty_files() {
 # nor the never-committed files that were there before it: 0 = committed, 1 = nothing.
 # The agent's own commits since AGENT_START are folded into this one: the message is always COMMIT_MESSAGE.
 UNTRACKED_BEFORE=$(mktemp)
-trap 'rm -f "$UNTRACKED_BEFORE"; [ -z "$RESULTS_DIR" ] || rm -rf -- "$RESULTS_DIR"' EXIT
+trap 'run_close; rm -f "$UNTRACKED_BEFORE"; [ -z "$RESULTS_DIR" ] || rm -rf -- "$RESULTS_DIR"; rm -rf -- "$REPLIES_DIR"' EXIT
 AGENT_START=''
 commit_work() {
-  local f
+  local f a
   if [ -n "$AGENT_START" ] && [ "$(git rev-parse HEAD)" != "$AGENT_START" ]; then git reset -q --soft "$AGENT_START"; fi
   git add -A
+  # The runs folder, when it sits in this repository, never goes into its commits.
+  if [ -n "$RUN_DIR" ]; then
+    f=$(cd "$(runs_root)" 2>/dev/null && pwd -P || true); a=$(git rev-parse --show-toplevel)
+    case $f in "$a"/*) git reset -q -- "\${f#"$a"/}" ;; esac
+  fi
   # Never with an empty list: without a path, git reset unstages everything.
   if [ -s "$UNTRACKED_BEFORE" ]; then git --literal-pathspecs reset -q --pathspec-from-file="$UNTRACKED_BEFORE" --pathspec-file-nul; fi
   git diff --cached --name-only -z | while IFS= read -r -d '' f; do
@@ -434,10 +479,11 @@ commit_work() {
 }
 
 process_folder() {
-  local dir=$1 base='' start=HEAD target a t0
+  local dir=$1 base='' start=HEAD target a t0 prompt_after=$PROMPT_AFTER others full keep
   local args=()
   [ -d "$dir" ] || fail "$(printf ${sq(m('no-folder'))} "$dir")"
   cd "$dir"
+  CUR_DIR=$PWD
   if [ -n "$BRANCH" ]; then
     git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "$(printf ${sq(m('not-git'))} "$dir")"
     base=$(git rev-parse --abbrev-ref HEAD)
@@ -453,23 +499,42 @@ process_folder() {
     base=\${BASE_BRANCH:-$base}
   fi
 
-  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git ls-files -z --others --exclude-standard > "$UNTRACKED_BEFORE"; fi
-  for a in \${AGENT_ARGS[@]+"\${AGENT_ARGS[@]}"}; do a=\${a//${DOSSIER}/$PWD}; args+=("\${a//${TEMPORAIRE}/$AGENT_TMP}"); done
-  step "$(printf ${sq(m('step-agent'))} "$AGENT_BIN")"
-  say "\${C_DIM}$ $AGENT_BIN \${args[*]+\${args[*]}} \${AGENT_PROMPT_FORM[*]+\${AGENT_PROMPT_FORM[*]}} …\${C_OFF}"
-  res step agent
+  # The never-committed files from before the agent: kept with the run, a resumed run reads them back.
+  keep="\${RUN_DIR:+$RUN_DIR/.untracked-$(basename "$RES_FILE")}"
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    if [ "$RESUME" = 1 ] && [ -n "$keep" ] && [ -f "$keep" ]; then cp "$keep" "$UNTRACKED_BEFORE"
+    else git ls-files -z --others --exclude-standard > "$UNTRACKED_BEFORE"; [ -z "$keep" ] || cp "$UNTRACKED_BEFORE" "$keep"; fi
+  fi
   t0=$SECONDS
-  AGENT_START=$(git rev-parse -q --verify HEAD 2>/dev/null || true)
-  "$AGENT_BIN" \${args[@]+"\${args[@]}"} \${AGENT_PROMPT_FORM[@]+"\${AGENT_PROMPT_FORM[@]}"} "$PROMPT_BEFORE$JIRA_PREFIX$PROMPT$PROMPT_AFTER" < /dev/null
-  ok "$(printf ${sq(m('step-agent-done'))} "$(fmt_dur $((SECONDS - t0)))")"
+  AGENT_START=$(res_get "$RES_FILE" agent_start)
+  if [ "$RESUME" != 1 ] || [ -z "$AGENT_START" ]; then AGENT_START=$(git rev-parse -q --verify HEAD 2>/dev/null || true); res agent_start "$AGENT_START"; fi
+  # Several folders: this pass handles this one only, the others are named as handled by their own pass.
+  if [ \${#FOLDERS[@]} -gt 1 ]; then
+    others=$(for a in "\${FOLDERS[@]}"; do [ "$a" = "$dir" ] || printf -- '- \`%s\`\n' "$a"; done)
+    prompt_after=\${PROMPT_AFTER_MULTI//__SCOPE_N__/\${#FOLDERS[@]}}
+    prompt_after=\${prompt_after//__SCOPE_HERE__/"$dir"}
+    prompt_after=\${prompt_after//__SCOPE_OTHERS__/"$others"}
+  fi
+  full="$PROMPT_BEFORE$JIRA_PREFIX$PROMPT$prompt_after"
+  if res_has "$RES_FILE" done agent; then say ${sq(m('run-skip-agent'))}
+  else
+    step "$(printf ${sq(m('step-agent'))} "$AGENT_BIN")"
+    res step agent
+    # Interrupted during this call: its session resumed, otherwise a new one handed the note.
+    if [ "$RESUME_STEP" = agent ] && [ -n "$RESUME_OPEN" ]; then ask_agent agent 0 code "$RESUME_PROMPT" '' "$RESUME_OPEN" "$full$(resume_context)"
+    else ask_agent agent 0 code "$full"; fi
+    res done agent
+    ok "$(printf ${sq(m('step-agent-done'))} "$(fmt_dur $((SECONDS - t0)))")"
+  fi
 
   if [ -z "$BRANCH" ]; then res status nobranch; return 0; fi
   res branch "$BRANCH"
   if [ "$COMMIT" != 1 ]; then say "$(printf ${sq(m('no-commit'))} "$BRANCH")"; res status uncommitted; return 0; fi
   res step commit
-  commit_work || say ${sq(m('nothing'))}
+  if ! res_has "$RES_FILE" done commit; then commit_work || say ${sq(m('nothing'))}; res done commit; fi
   target=\${base:-$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)}
   target=\${target:-main}
+  res target "$target"
   # No commit of its own over the target: pushing would open a merge request of someone else's commits.
   a=$target
   git rev-parse -q --verify "$a^{commit}" >/dev/null || a="origin/$target"
@@ -479,24 +544,39 @@ process_folder() {
   res commits "$(git rev-list --count "$a..HEAD" 2>/dev/null || echo '?')"
   if [ "$PUSH" = 1 ] || [ "$CREATE_MR" = 1 ]; then
     res step push
-    git push -q -u origin "$BRANCH"
+    # Resumed: a branch already on origin at this commit is not pushed again.
+    if [ "$RESUME" = 1 ] && [ "$(GIT_TERMINAL_PROMPT=0 git ls-remote "$(git remote get-url --push origin)" "refs/heads/$BRANCH" 2>/dev/null | cut -f1)" = "$(git rev-parse HEAD)" ]; then
+      say "$(printf ${sq(m('run-pushed'))} "$BRANCH")"
+    else git push -q -u origin "$BRANCH"; fi
   fi
   if [ "$CREATE_MR" = 1 ]; then
     res step mr
-    create_mr "$BRANCH" "$target" "\${MR_TITLE:-$COMMIT_MESSAGE}"
-  fi${conv ? `
+    a=$(res_get "$RES_FILE" mr)
+    if [ "$RESUME" = 1 ] && [ -n "$a" ] && [ "$a" != exists ]; then say "$(printf ${sq(m('run-mr-known'))} "$a")"
+    else create_mr "$BRANCH" "$target" "\${MR_TITLE:-$COMMIT_MESSAGE}"; fi
+    a=$target
+    git rev-parse -q --verify "$a^{commit}" >/dev/null || a="origin/$target"
+  fi
+  write_handoff${conv ? `
   if [ "$CONVERGE" = 1 ]; then
     if git rev-parse -q --verify "$target^{commit}" >/dev/null; then converge_folder "$target"
     elif git rev-parse -q --verify "origin/$target^{commit}" >/dev/null; then converge_folder "origin/$target"
     else say "$(printf ${sq(m('conv-no-base'))} "$target")"; fi
   fi` : ''}
   res commits "$(git rev-list --count "$a..HEAD" 2>/dev/null || echo '?')"
+  res step fini
   res status ok
 }
 
 trap on_interrupt INT TERM
 parse_cli "$@"
 colours
+case $RUNS_ACTION in
+  list) runs_list; exit 0 ;;
+  show) runs_show "$RUNS_ARG"; exit 0 ;;
+  readme) printf '%s\\n' ${sq(t('local.script.runs-readme'))}; exit 0 ;;
+esac
+[ -z "$RESUME_RUN" ] || resume_load "$RESUME_RUN"
 resolve_inputs
 
 ${c(vierge ? 'required' : 'required-prompt')}
@@ -546,21 +626,39 @@ ${conv ? `
 REPORTS_ROOT=\${REPORTS_DIR/#\~/$HOME}
 case $REPORTS_ROOT in ''|/*) ;; *) REPORTS_ROOT="$PWD/$REPORTS_ROOT" ;; esac
 ` : ''}
+# ${t('local.script.run-start')}
+mask_init
+if [ "$RESUME" = 1 ]; then
+  write_state
+  journal system reprise 0 "$(printf ${sq(m('run-resume'))} "$RUN_ID" interrompu)"
+  say "$(printf ${sq(m('run-dir'))} "$RUN_DIR")"
+else run_start; fi
+
 failed=0
 i=0
 for dir in "\${FOLDERS[@]}"; do
   i=$((i + 1))
   RES_FILE="$RESULTS_DIR/$i"
-  printf 'dir=%s\n' "$dir" > "$RES_FILE"
   say ""
   say "\${C_B}[$i/\${#FOLDERS[@]}] $(basename "$dir")\${C_OFF}  \${C_DIM}$dir\${C_OFF}"
+  RESUME_STEP=''; RESUME_OPEN=''; CUR_REPO=$(repo_name "$dir"); CUR_DIR=''
+  # Resumed: a folder already through stays as it is, the others start again from their step.
+  if [ "$RESUME" = 1 ] && [ -f "$RES_FILE" ]; then
+    case $(res_get "$RES_FILE" status) in ok|nothing|nobranch|uncommitted) say ${sq(m('run-skip-done'))}; continue ;; esac
+    resume_folder
+    printf 'dir=%s\\nstatus=\\n' "$dir" >> "$RES_FILE"
+  else printf 'dir=%s\\n' "$dir" > "$RES_FILE"; fi
   # ${t('local.script.restore')}
   origin=''
   if [ -d "$dir" ] && git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     origin=$(git -C "$dir" symbolic-ref -q --short HEAD || git -C "$dir" rev-parse -q --verify HEAD || true)
+    [ "$RESUME" != 1 ] || [ -z "$(res_get "$RES_FILE" origin_branch)" ] || origin=$(res_get "$RES_FILE" origin_branch)
+    res repo "$(repo_key "$dir")"
+    res remote "$(git -C "$dir" remote get-url origin 2>/dev/null | sed -E 's#(://)[^/@]*@#\\1#' || true)"
   fi
   CURRENT_DIR=$dir; CURRENT_ORIGIN=$origin; T0=$SECONDS
   folder_branches $((i - 1))   # its own branches, otherwise BRANCH / BASE_BRANCH
+  res name "$CUR_REPO"; res origin_branch "$origin"; res branch "$BRANCH"; res base "$BASE_BRANCH"
   set +e
   ( set -e; process_folder "$dir" )
   rc=$?
@@ -576,6 +674,7 @@ for dir in "\${FOLDERS[@]}"; do
   CURRENT_DIR=''
 done
 folder_branches
+if [ "$failed" -eq 0 ]; then run_close termine; else run_close echec; fi
 summary
 say ""
 say "$(printf ${sq(m('done'))} "$(( \${#FOLDERS[@]} - failed ))" "\${#FOLDERS[@]}")"

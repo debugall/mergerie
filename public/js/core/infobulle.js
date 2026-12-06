@@ -15,6 +15,14 @@ function showTip(el) {
   // `data-when` : le texte est calculé maintenant, pas au rendu (cf. `dateHtml`).
   tipEl.textContent = el.dataset.tip || (el.dataset.when ? depuis(el.dataset.when) : '');
   if (!tipEl.textContent) return;
+  /* `data-tip-cmd` : la commande que le bouton va lancer, sous son explication, en bloc de code
+     (Git → Dépôt local). Un nœud texte, jamais du HTML : elle porte des noms de fichiers. */
+  if (el.dataset.tipCmd) {
+    const c = document.createElement('code');
+    c.className = 'tip-cmd';
+    c.textContent = el.dataset.tipCmd;
+    tipEl.appendChild(c);
+  }
   // Tooltip « code » (large, monospace, multi-ligne) pour le contenu d'une commande Makefile.
   tipEl.classList.toggle('tip-code', el.classList.contains('hint-code'));
   tipEl.classList.add('on');
@@ -30,10 +38,11 @@ function showTip(el) {
 const hideTip = () => { tipPour = null; tipEl.classList.remove('on'); };
 
 /** Change le texte d'une bulle, ouverte ou non — l'attribut fait foi, l'affichage suit. */
-function majTip(el, texte) {
+function majTip(el, texte, cmd) {
   if (!el) return;
   el.dataset.tip = texte;
-  if (tipPour === el) tipEl.textContent = texte;
+  if (cmd !== undefined) el.dataset.tipCmd = cmd;
+  if (tipPour === el) showTip(el);
 }
 
 /* Délégation : couvre aussi les champs rendus dynamiquement (lignes de projet).

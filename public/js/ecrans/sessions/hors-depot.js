@@ -57,12 +57,24 @@ function localGitTags(d) {
     + `${noteTxt ? `<span class="muted" title="${esc(noteTxt)}">${svgIco('alert')} ${esc(noteTxt)}</span>` : ''}`;
 }
 
+/* UN DOSSIER OÙ L'AGENT EST DÉJÀ PASSÉ : traité, ou en échec APRÈS sa passe (un push refusé). Un suivi y a un
+   sens ; dans un dossier où l'agent n'a jamais rien rendu, c'est « Lancer » qu'il faut. */
+function dejaTraite(d) {
+  return d.status === 'done' || (d.status === 'error' && !!d.has_output);
+}
+
 /* `frise` : la frise de ce dossier (session à plusieurs dossiers), rangée dans sa ligne. */
 function localDirLine(d, t, frise = '') {
   const st = TASK_STATUS[d.status] || { label: d.status, cls: '' };
   /* SUIVI DE CE DOSSIER SEUL, comme « Demander une correction » sur un projet de codage : à partir
-     de deux dossiers (sur un seul, le suivi de la carte fait la même chose), sur un dossier traité. */
-  const suiviDossier = t && (t.dirs || []).length > 1 && d.status === 'done' && t.status !== 'running';
+     de deux dossiers (sur un seul, le suivi de la carte fait la même chose), sur un dossier traité —
+     ou en échec : un suivi dont le push a été refusé laisse le dossier là, et il faut pouvoir repartir. */
+  /* Pendant qu'un AUTRE dossier travaille aussi : le suivi part en file derrière lui, ou s'enregistre pour plus
+     tard. Sur un dossier qui travaille lui-même, il se prépare seulement. */
+  const enCoursIci = d.status === 'running';
+  const suiviDossier = t && (t.dirs || []).length > 1 && (dejaTraite(d) || enCoursIci);
+  // Le suivi qui a échoué ici, rejouable d'un clic — même sur une session à un seul dossier.
+  const rejouer = t && d.status === 'error' && d.followup_failed;
   return `<div class="target-line"><span class="tag ${st.cls}">${st.label}</span>`
     + `<code class="local-dir-path">${esc(d.path)}</code>`
     + localGitTags(d)
@@ -74,31 +86,63 @@ function localDirLine(d, t, frise = '') {
     + `${['new', 'done', 'error'].includes(d.status) && t
       ? `<button class="btn btn-sm" data-ldrun="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.run-dir'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${tr('task.btn.run-target')}</button>` : ''}`
     // Retour de l'agent : la seule fenêtre sur son travail quand le dossier n'a pas bougé.
+    + `${d.plan_n && d.status !== 'planned' ? `<button class="btn btn-sm" data-ldplan="${d.id}" data-ltask="${d.task_id}" data-n="${d.plan_n}" title="${esc(tr('task.title.approved-plan'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.approved-plan')}</button>` : ''}`
     + `${d.has_output ? `<button class="btn btn-sm" data-ldout="${d.id}" data-ltask="${d.task_id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : ''}`
     // Tout ce que la session a changé dans ce dossier, comme « Voir le diff » d'un projet de codage.
     + `${d.has_diff && t && d.status !== 'running' ? `<button class="btn btn-sm" data-lddiff="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}`
-    + `${suiviDossier ? `<button class="btn btn-sm" data-ldfollow="${d.id}" title="${esc(tr('local.title.request-fix-dir', { dir: d.dir_label || d.path || '' }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('task.btn.request-fix')}</button>` : ''}`
+    + `${rejouer ? `<button class="btn btn-sm" data-ldreplay="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.replay-followup', { instruction: d.followup_failed }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('local.btn.replay-followup')}</button>` : ''}`
+    + `${suiviDossier ? `<button class="btn btn-sm" data-ldfollow="${d.id}" title="${esc(tr('local.title.request-fix-dir', { dir: d.dir_label || d.path || '' }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr(enCoursIci ? 'task.btn.draft-followup' : 'task.btn.request-fix')}</button>` : ''}`
     + `${resumeCmdBtn(d.resume_cmd)}${frise}</div>`
     + `${suiviDossier ? `<div class="mr-create followup followup-target" data-lfollowform="d${d.id}" hidden>
-        <textarea class="followup-text" placeholder="${esc(tr('local.followup.ph-dir', { dir: d.dir_label || d.path || '' }))}"></textarea>
+        <textarea class="followup-text" placeholder="${esc(tr('local.followup.ph-dir', { dir: d.dir_label || d.path || '' }))}">${esc(d.followup_draft || (d.status === 'error' ? d.followup_failed || '' : ''))}</textarea>
         ${suiviCapturesHtml()}
+        ${t.status === 'running' ? autoSuiviUniteCase(d) : ''}
         <button class="btn" data-lfollowcancel="d${d.id}">${tr('ui.cancel')}</button>
-        <button class="btn btn-primary" data-lfollowsubmit="${t.id}" data-lfollowdir="${d.id}">${tr('task.btn.run-iteration')}</button>
+        <button class="btn" data-ldfollowsave="${d.id}" data-ltask="${t.id}">${tr('task.btn.save-followup')}</button>
+        ${enCoursIci ? '' : `<button class="btn btn-primary" data-lfollowsubmit="${t.id}" data-lfollowdir="${d.id}">${tr('task.btn.run-iteration')}</button>`}
       </div>` : ''}`
+    + `${t ? suiviUniteBlock(d, 'ld', 'ltask', t.id) : ''}`
     /* Hors dépôt, CHAQUE DOSSIER a sa session d'agent : ses questions sont les siennes, et
        la réponse ne repart que dans celui-là. Un formulaire par dossier, donc. */
     + `${d.status === 'needs_input' && d.questions && d.questions.length && t
-      ? questionsForm(t, d, `/local-tasks/${t.id}/dirs/${d.id}/answer`) : ''}`;
+      ? questionsForm(t, d, `/local-tasks/${t.id}/dirs/${d.id}/answer`) : ''}`
+    + `${d.status === 'planned' && t ? localPlanForm(t, d) : ''}`;
+}
+
+/* LE PLAN À APPROUVER d'un dossier (« Planifier d'abord ») — le pendant de `planForm` sur dépôt : lire le
+   plan, écrire des retours, puis « Régénérer le plan » (les retours repartent dans la session du dossier)
+   ou « Approuver et coder » (avec la remarque, s'il y en a une). */
+function localPlanForm(t, d) {
+  return `<div class="mr-create followup plan-approve" data-lplanform="${d.id}">
+    <button type="button" class="btn btn-sm" data-ldout="${d.id}" data-ltask="${t.id}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('task.btn.read-plan'))}</button>
+    <textarea class="plan-remark" placeholder="${esc(tr('task.plan.remark-ph'))}"></textarea>
+    <div class="plan-actions">
+      <button type="button" class="btn" data-ldplanrevise="${d.id}" data-ltask="${t.id}" title="${esc(tr('task.title.revise-plan'))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${esc(tr('task.btn.revise-plan'))}</button>
+      <button type="button" class="btn btn-primary" data-ldplanok="${d.id}" data-ltask="${t.id}" title="${esc(tr('task.title.approve-plan'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('task.btn.approve-plan'))}</button>
+    </div>
+  </div>`;
+}
+
+/* LA CHAÎNE DE VALIDATION d'une session hors dépôt : elle tourne sur sa session de validation (Codage), créée à la
+   première passe poussée. Ici, son état et la porte vers elle — ou « pas encore lancée » tant que rien n'est poussé. */
+function chaineLocaleHtml(t) {
+  if (!t.verify_chain) return '';
+  const v = t.validation;
+  const etat = v && v.status ? tr(`task.chaine.status.${v.status}`) : tr('local.chaine.pending');
+  return `<div class="task-chaine-local${v && v.status ? ` is-${esc(v.status)}` : ''}" data-chaine-locale="${t.id}">
+    <span>${esc(etat)}</span>
+    ${v ? `<button type="button" class="btn btn-sm" data-lchaine-open="${v.task_id}">${svgIco('external')} ${esc(tr('local.chaine.open'))}</button>` : ''}
+  </div>`;
 }
 
 function localCard(t) {
   const st = TASK_STATUS[t.status] || { label: t.status, cls: '' };
-  const canRun = ['new', 'error', 'done'].includes(t.status);
+  const canRun = ['new', 'error', 'done', 'planned'].includes(t.status);
   // Une correction n'a de sens que sur un dossier DÉJÀ traité : sinon il n'y a rien à corriger.
   /* … ou sur une session QUI TOURNE : là on ne corrige pas, on prépare. La remarque se voit
      pendant le travail, pas vingt minutes après. */
   const enCours = t.status === 'running';
-  const canFollow = enCours || (canRun && (t.dirs || []).some((d) => d.status === 'done'));
+  const canFollow = enCours || (canRun && (t.dirs || []).some(dejaTraite));
   const n = (t.dirs || []).length;
   return `<div class="card task-row${t.hidden ? ' is-hidden' : ''}" data-local="${t.id}">
     <div style="min-width:0;flex:1">
@@ -113,6 +157,7 @@ function localCard(t) {
       ${coutCarte(t)}${badgeTodoAttente(t)}
       ${/* Plusieurs dossiers : chacun porte sa frise sur sa ligne ; ici, l'étape en cours et « Continuer ». */''}
       ${friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { commun: n > 1 })}
+      ${chaineLocaleHtml(t)}
       ${toggleProjetsHtml('local', t.id, n)}
       <div class="targets"${projetsVisibles('local', t.id, n) ? '' : ' hidden'}>${(t.dirs || []).map((d) => localDirLine(d, t, n > 1 ? friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { cible: d.id }) : '')).join('')}</div>
       ${suiviBlock(t, 'l')}
@@ -140,6 +185,11 @@ function localCard(t) {
     (t.dirs || []).some((d) => d.has_output)
       ? `<button class="btn" data-lout="${t.id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : '',
     canFollow ? followBtn(t, 'lfollow', 'local.followup.title') : '',
+    // Les suivis enregistrés sur les dossiers, tous d'un geste : un job par dossier, en file.
+    (() => {
+      const n = (t.dirs || []).filter((d) => d.followup_draft).length;
+      return n ? `<button class="btn" data-lunitsend="${t.id}" title="${esc(tr('task.title.send-unit-followups'))}"><svg class="ico"><use href="#i-repeat"/></svg>${tr('task.btn.send-unit-followups', { n })}</button>` : '';
+    })(),
   ], [
     `<button class="btn btn-icon btn-sm" data-ledit="${t.id}" title="${esc(tr('local.edit-title'))}"><svg class="ico"><use href="#i-edit"/></svg></button>`,
     `<button class="btn btn-icon btn-sm" data-lcopy="${t.id}" title="${esc(tr('local.title.duplicate'))}"><svg class="ico"><use href="#i-copy"/></svg></button>`,
@@ -177,6 +227,7 @@ function renderLocalTasks() {
   /* Le codage hors dépôt a sa propre liste : `wireTaskActions` ne porte que sur `#taskList`,
      le repli doit donc être câblé ici aussi. */
   $$('#localList [data-tfold]').forEach((b) => b.addEventListener('click', () => basculerProjets(b.dataset.tfold)));
+  $$('#localList [data-lchaine-open]').forEach((b) => b.addEventListener('click', () => ouvrirSession(Number(b.dataset.lchaineOpen), 'code')));
   $$('#localList [data-lrun]').forEach((b) => b.addEventListener('click', async () => {
     const t2 = localTasks.find((x) => String(x.id) === b.dataset.lrun);
     if (!await confirmerRelance(t2 && t2.status !== 'new')) return;
@@ -193,6 +244,34 @@ function renderLocalTasks() {
     if (!await confirmerRelance(d && d.status !== 'new')) return;
     busy(b, () => api(`/local-tasks/${b.dataset.ltask}/run`, { method: 'POST', body: { dirs: [Number(b.dataset.ldrun)] } }))
       .then(() => { toast(tr('local.started')); loadTasks(); refreshStatus(); })
+      .catch((e) => toast(explainError(e.message), true));
+  }));
+  $$('#localList [data-ldfollowsave]').forEach((b) => b.addEventListener('click',
+    () => enregistrerSuivi(b, `/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldfollowsave}/followup-draft`)));
+  $$('#localList [data-ldfollowedit]').forEach((b) => b.addEventListener('click', () => {
+    const form = $(`#localList .followup[data-lfollowform="d${b.dataset.ldfollowedit}"]`);
+    if (form) { form.hidden = false; form.querySelector('.followup-text').focus(); }
+  }));
+  $$('#localList [data-ldfollowdrop]').forEach((b) => b.addEventListener('click',
+    () => supprimerSuivi(b, `/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldfollowdrop}/followup-draft`)));
+  $$('#localList [data-ldfollowsend]').forEach((b) => b.addEventListener('click',
+    () => envoyerSuivisUnites(b, `/local-tasks/${b.dataset.ltask}/followup-drafts/send`, { dirs: [Number(b.dataset.ldfollowsend)] })));
+  $$('#localList [data-lunitsend]').forEach((b) => b.addEventListener('click',
+    () => envoyerSuivisUnites(b, `/local-tasks/${b.dataset.lunitsend}/followup-drafts/send`)));
+  $$('#localList [data-ldreplay]').forEach((b) => b.addEventListener('click', () => {
+    busy(b, () => api(`/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldreplay}/followup/replay`, { method: 'POST' }))
+      .then(() => { toast(tr('local.started')); loadTasks(); refreshStatus(); })
+      .catch((e) => toast(explainError(e.message), true));
+  }));
+  // Le plan d'un dossier : approuvé (la remarque part avec), ou renvoyé avec des retours — requis.
+  $$('#localList [data-ldplanok], #localList [data-ldplanrevise]').forEach((b) => b.addEventListener('click', () => {
+    const reviser = !!b.dataset.ldplanrevise;
+    const form = b.closest('[data-lplanform]');
+    const instruction = form ? form.querySelector('.plan-remark').value.trim() : '';
+    if (reviser && !instruction) { toast(tr('err.plan-retours-requis'), true); if (form) form.querySelector('.plan-remark').focus(); return; }
+    const dir = Number(b.dataset.ldplanok || b.dataset.ldplanrevise);
+    busy(b, () => api(`/local-tasks/${b.dataset.ltask}/${reviser ? 'revise-plan' : 'approve-plan'}`, { method: 'POST', body: { dirs: [dir], instruction } }))
+      .then(() => { toast(tr(reviser ? 'toast.plan-revise' : 'toast.plan-approuve')); loadTasks(); refreshStatus(); })
       .catch((e) => toast(explainError(e.message), true));
   }));
   $$('#localList [data-lconverge]').forEach((b) => b.addEventListener('click',
@@ -212,6 +291,8 @@ function renderLocalTasks() {
     () => openLocalDirDiff(b.dataset.ltask, b.dataset.lddiff)));
   $$('#localList [data-ldout]').forEach((b) => b.addEventListener('click',
     () => openLocalDirOutput(b.dataset.ltask, b.dataset.ldout)));
+  $$('#localList [data-ldplan]').forEach((b) => b.addEventListener('click',
+    () => openPasses(`/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldplan}`, b.dataset.n)));
   // Depuis la carte : on ouvre le premier dossier ayant un retour, les autres sont au sélecteur.
   $$('#localList [data-lout]').forEach((b) => b.addEventListener('click', () => {
     const t = localTasks.find((x) => String(x.id) === b.dataset.lout);

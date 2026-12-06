@@ -173,8 +173,11 @@ describe('Menu Statistiques — états vides et dégradés', { skip: dispo ? fal
 
   test('la fenêtre 12 mois d’un dépôt sans activité le dit, et se ferme d’un clic au fond', async () => {
     await page.locator('#dashRefresh').click();
+    // Un dépôt sans commit est endormi : il reste à l'écran, marqué — replié sous « N dépôts sans activité ».
+    await page.waitForSelector('#dashActivity .pab-vides > summary');
+    assert.equal(await page.locator('#dashActivity .pab-vides .pab').count(), 1, 'le dépôt vide est rangé sous le repli');
+    await page.locator('#dashActivity .pab-vides > summary').click();
     await page.waitForSelector('#dashActivity [data-pab-detail]');
-    // Un dépôt sans commit est endormi : il reste à l'écran, marqué.
     assert.equal(await page.locator('#dashActivity .pab.dort').count(), 1);
     await page.locator('#dashActivity [data-pab-detail]').first().click();
     await page.waitForSelector('#activityModal:not([hidden]) .ad-chart');

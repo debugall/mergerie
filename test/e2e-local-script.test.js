@@ -167,7 +167,10 @@ describe('Codage hors dépôt : export en script bash', () => {
     assert.notEqual(r.status, 0, 'un dossier introuvable fait échouer le script…');
     assert.match(r.stderr, /\/nulle\/part/);
     assert.equal(git(depot.bare, ['rev-parse', 'refs/heads/feature/edite']), git(depot.work, ['rev-parse', 'feature/edite']), '…sans arrêter les autres');
-    assert.equal(fs.readFileSync(journal, 'utf8'), localcoder.promptPremierePasse('Nouvelle demande, écrite à la main'));
+    // Le dossier ajouté en tête est cité dans le périmètre de la passe, comme s'il était de la session.
+    const { blocPerimetre } = require('../src/core/prompts');
+    assert.equal(fs.readFileSync(journal, 'utf8'), localcoder.promptPremierePasse('Nouvelle demande, écrite à la main',
+      blocPerimetre({ ici: depot.work, autres: ['/nulle/part'] })));
     const mr = (app.state.mrs['grp/local-script'] || []).find((m) => m.source_branch === 'feature/edite');
     assert.equal(mr && mr.title, 'Titre de MR écrit à la main', 'la MR porte le titre édité en tête du script');
     git(depot.work, ['checkout', '-q', 'main']);
@@ -249,6 +252,34 @@ describe('Codage hors dépôt : export en script bash', () => {
     git(depot.work, ['checkout', '-q', 'main']);
   });
 
+  /* PLUSIEURS DOSSIERS : chaque passe reçoit le périmètre de la session — son dossier, les autres cités comme
+     traités par leur propre passe —, calculé à l'exécution sur les dossiers en tête du script : le prompt est
+     celui que la session aurait envoyé, au caractère près. Un dossier retiré en tête n'est plus cité. */
+  test('plusieurs dossiers : chaque passe reçoit son périmètre, recalculé sur les dossiers du script', async () => {
+    const racine = fs.mkdtempSync(path.join(app.dataDir, 'perim-'));
+    const [x, y, z] = ['x', 'y & z', 'w'].map((n) => { const d = path.join(racine, n); fs.mkdirSync(d); return d; });
+    const espion = path.join(app.dataDir, 'agent-perim.sh');
+    fs.writeFileSync(espion, `#!/bin/sh\nfor a in "$@"; do last="$a"; done\nprintf '%s' "$last" > "${racine}/prompt-$(basename "$PWD")"\n`);
+    fs.chmodSync(espion, 0o755);
+    const { blocPerimetre } = require('../src/core/prompts');
+    const lu = (d) => fs.readFileSync(path.join(racine, `prompt-${path.basename(d)}`), 'utf8');
+    const lt = (await app.api('POST', '/api/local-tasks', { prompt: 'Le front suit le back', dirs: [x, y, z] })).body;
+    const texte = (await exporter(lt.id)).texte.replace(/^BRANCH=.*$/m, "BRANCH=''");
+    const fichier = path.join(app.dataDir, 'perim.sh');
+    fs.writeFileSync(fichier, texte);
+    const r = await lancer(fichier, { AGENT_BIN: espion });
+    assert.equal(r.status, 0, r.stderr);
+    for (const [ici, autres] of [[x, [y, z]], [y, [x, z]], [z, [x, y]]]) {
+      assert.equal(lu(ici), localcoder.promptPremierePasse('Le front suit le back', blocPerimetre({ ici, autres })), `le périmètre de ${ici}`);
+    }
+    // Un seul dossier laissé en tête : plus de bloc, le prompt d'une session à un dossier.
+    fs.writeFileSync(fichier, texte.replace(/^FOLDERS=\(\n[\s\S]*?\n\)$/m, `FOLDERS=(\n  'x'\n)`));
+    fs.rmSync(path.join(racine, 'prompt-x'));
+    const seul = await lancer(fichier, { AGENT_BIN: espion });
+    assert.equal(seul.status, 0, seul.stderr);
+    assert.equal(lu(x), localcoder.promptPremierePasse('Le front suit le back'));
+  });
+
   test('sans commit, les modifications restent en place ; sans retour, le dossier reste sur la branche de travail', async () => {
     const lt = (await app.api('POST', '/api/local-tasks', { prompt: 'Sans commit', label: 'Brouillon', dirs: [depot.work] })).body;
     const texte = (await exporter(lt.id)).texte;
@@ -278,7 +309,7 @@ describe('Codage hors dépôt : export en script bash', () => {
   /* Aucun chemin de la machine qui exporte : le parent des dossiers est WORKSPACE_DIR, le dossier
      temporaire du bac à sable celui de la machine qui lance. Un .env à côté du script les fixe,
      l'environnement l'emporte sur lui, et ce qu'il porte n'est pas transmis à l'agent. */
-  test('WORKSPACE_DIR et TMPDIR : surchargés par le .env, l’environnement l’emporte, l’agent ne reçoit pas les jetons', async () => {
+  test('WORKSPACE_DIR et TMPDIR : surchargés par le .env, l’environnement l’emporte, l’agent voit WORKSPACE_DIR et ne reçoit pas les jetons', async () => {
     /* Le bac à sable (et son dossier temporaire) n'existe qu'en mode sécurisé, sur un poste dont le
        sandbox est vérifié, avec un claude qui connaît `--settings` : un faux qui l'annonce. */
     const faux = path.join(app.dataDir, 'faux-claude', 'claude');
@@ -299,6 +330,7 @@ describe('Codage hors dépôt : export en script bash', () => {
     const options = texte.match(/^AGENT_ARGS=\(.*\)$/m)[0];
     assert.ok(options.includes('@TMPDIR@'), 'le dossier temporaire du bac à sable, posé au lancement');
     assert.ok(!options.includes(os.tmpdir()), 'pas celui de la machine qui exporte');
+    assert.ok(options.includes("'--add-dir' '@WORKSPACE@'"), 'le dossier parent commun, posé au lancement');
 
     const dossier = fs.mkdtempSync(path.join(app.dataDir, 'avec-env-'));
     const fichier = path.join(dossier, 'avec-env.sh');
@@ -328,6 +360,14 @@ describe('Codage hors dépôt : export en script bash', () => {
     assert.ok(args.includes(`"${tmpEnv}"`), 'le TMPDIR du .env dans le bac à sable, sans « / » final');
     assert.ok(args.includes(`"${depot.work}"`) || args.includes(`"${fs.realpathSync(depot.work)}"`), 'le dossier de travail aussi');
     assert.ok(!args.includes('@TMPDIR@') && !args.includes('@FOLDER@'));
+    const lignes = args.split('\n');
+    assert.equal(lignes[lignes.indexOf(path.dirname(depot.work)) - 1], '--add-dir', 'l’agent voit les dossiers voisins, sous WORKSPACE_DIR');
+    assert.ok(!args.includes('@WORKSPACE@'));
+    // WORKSPACE_DIR vidé : le « --add-dir » part avec lui ; « ~ » vaut le HOME.
+    const fn = texte.match(/^expand_args\(\) \{[\s\S]*?^\}$/m)[0];
+    const etendre = (ws) => spawnSync('bash', ['-c', `set -euo pipefail\nAGENT_TMP=/t; WORKSPACE_DIR='${ws}'\n${fn}\nexpand_args -m x --add-dir @WORKSPACE@ --add-dir @TMPDIR@\nprintf '%s\\n' "\${args[@]}"`], { encoding: 'utf8' });
+    assert.equal(etendre('').stdout, '-m\nx\n--add-dir\n/t\n');
+    assert.equal(etendre('~/w').stdout, `-m\nx\n--add-dir\n${os.homedir()}/w\n--add-dir\n/t\n`);
     const env = fs.readFileSync(path.join(traces, 'env'), 'utf8');
     assert.doesNotMatch(env, /jeton-du-env|^WORKSPACE_DIR=\/nulle/m, 'ce que porte le .env reste au script');
     assert.ok(env.split('\n').includes(`TMPDIR=${tmpEnv}/`), 'sauf TMPDIR, que le bac à sable suit');

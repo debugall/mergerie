@@ -108,7 +108,9 @@ function taskHead(t) {
       ${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}
       ${t.spec_key ? `<button type="button" class="tag task-spec" data-spec-open="${esc(t.spec_key)}" title="${esc(tr('task.card.spec-title', { key: t.spec_key }))}">${svgIco('tag')} ${esc(tr('task.card.spec', { key: t.spec_key }))}</button>` : ''}
       ${t.triggered_by === 'schedule' ? `<span class="tag" title="${esc(tr('agents.card.by-schedule'))}">${svgIco('clock')}</span>` : ''}
-      ${badgeProgrammation(t, '')}${badgeRecurrence(t)}
+      ${badgeProgrammation(t, '')}${badgeRecurrence(t)}${plBadgeSession(t)}
+      ${/* La session de validation d'une session hors dépôt : la porte retour vers elle. */''}
+      ${t.local_task_id ? `<button type="button" class="tag task-validation-locale" data-local-origine="${t.local_task_id}" title="${esc(tr('task.chaine.local-open'))}">${svgIco('doc')} ${esc(tr('task.chaine.local-of', { id: t.local_task_id }))}</button>` : ''}
       ${/* Chez tout le monde, ou à soi : la question se pose d'un coup d'œil, comme pour une
             page de notes. Le pictogramme est le même — c'est le même geste. */''}
       ${shareMark(t)}${tagReprise(t)}
@@ -241,6 +243,11 @@ function codeCard(t) {
     canRun ? `<button class="btn btn-primary" data-trun="${t.id}" title="${t.status === 'new' ? tr('task.title.run-all') : tr('task.title.rerun-all')}"><svg class="ico"><use href="#i-play"/></svg>${t.status === 'new' ? tr('local.run-short') : tr('task.btn.rerun')}</button>` : '',
     canRun ? `<button class="btn" data-tconverge="${t.id}" data-label="${esc(tr('task.projects', { n: (t.targets || []).length, count: (t.targets || []).length }))}" title="${tr('task.title.converge')}"><svg class="ico"><use href="#i-zap"/></svg>${tr('report.btn.converge')}</button>` : '',
     canFollow ? followBtn(t, 'tfollow', 'task.title.request-fix') : '',
+    // Les suivis enregistrés sur les projets, tous d'un geste : un job par projet, en file.
+    (() => {
+      const n = cibles.filter((x) => x.followup_draft).length;
+      return n ? `<button class="btn" data-tunitsend="${t.id}" title="${esc(tr('task.title.send-unit-followups'))}"><svg class="ico"><use href="#i-repeat"/></svg>${tr('task.btn.send-unit-followups', { n })}</button>` : '';
+    })(),
     /* N'apparaît que s'il y a quelque chose à réparer : un projet en erreur dont le travail
        peut très bien être déjà commité. Relancer coûterait un appel IA par dépôt pour refaire
        du travail fait — ce bouton ne fait que relire les branches. */
@@ -287,3 +294,9 @@ function targetStepper(tg) {
   }).join('');
   return `<span class="tstepper${merged ? ' merged' : ''}" aria-label="${esc(labels.slice(0, done).join(' → '))}">${pips}</span>`;
 }
+
+// La session de validation mène à sa session hors dépôt (Codage sur dépôt local), où elle se relance.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-local-origine]');
+  if (b) ouvrirSession(Number(b.dataset.localOrigine), 'local');
+});

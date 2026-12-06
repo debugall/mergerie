@@ -154,7 +154,7 @@ function renderCompare(d) {
       <span>${esc(tr('git.compare.summary', {
     gauche, droite, a: d.a.files, b: d.b.files, same: d.same,
   }))}</span>
-      <input id="compareFilter" class="search" type="search" placeholder="${esc(tr('git.compare.filter'))}" />
+      <input id="compareFilter" class="search" type="search" aria-label="${esc(tr('git.compare.filter'))}" placeholder="${esc(tr('git.compare.filter'))}" />
     </div>
     ${d.tronque ? `<p class="converge-note">${svgIco('alert')} <span>${esc(tr('git.compare.truncated'))}</span></p>` : ''}
     <div class="compare-grid">
@@ -215,6 +215,7 @@ function showGitSub(name) {
   if (name === 'findref') poserMemoireFindRef();
   if (name === 'tags') tagsPeriodeInit();
   if (name === 'commands') loadGitCommands();
+  if (name === 'local') atelierOuvrir();
   if (name === 'compare') renderCompareCotes();
   if (name === 'merge') mergeLoad();
   if (name === 'verif') planVerifCharger();
@@ -240,7 +241,7 @@ function renderGitExploreRepos() {
   const items = repoOptions.map((r) =>
     `<label class="repo-multi-item"><input type="checkbox" class="git-multi-pick" value="${r.id}" /> <span>${esc(r.project)}</span></label>`).join('');
   box.innerHTML = `<div class="repo-multi-toolbar">
-      <input class="repo-multi-search" type="search" placeholder="${esc(tr('git.explorer.search-ph'))}" />
+      <input class="repo-multi-search" type="search" aria-label="${esc(tr('git.explorer.search-ph'))}" placeholder="${esc(tr('git.explorer.search-ph'))}" />
       <button type="button" class="btn btn-sm git-multi-all">${esc(tr('git.explorer.select-all'))}</button>
       <button type="button" class="btn btn-sm git-multi-none">${esc(tr('git.explorer.clear-all'))}</button>
     </div>

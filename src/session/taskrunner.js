@@ -20,7 +20,7 @@ const specTicket = require('./spec');
 const planJira = require('./plan');
 const jiraplan = require('../integrations/jiraplan');
 const jiraspec = require('../integrations/jiraspec');
-const { avecConsignes } = require('../core/prompts');
+const { avecConsignes, blocPerimetre } = require('../core/prompts');
 const agentpass = require('../agent/pass');
 const protocol = require('../agent/protocol');
 const { etat } = require('../data/localstate');
@@ -29,6 +29,7 @@ const reprise = require('./reprise');
 const apres = require('../agent/profile/apres');
 const demoAgents = require('../demo/agents');
 const pieces = require('../agent/pieces');
+const mrsSession = require('./mrs');
 const verifyrun = require('../verify/verifyrun');
 const { t, deNom } = require('../core/i18n');
 
@@ -429,7 +430,15 @@ function dryrunTests(prompt, cwd, taskId, { zone = 'session', avecTests = false 
   return (ecritIci ? `# Tests écrits (dry-run)\n\n- ${ici.project}` : '# Rien à écrire ici (dry-run)') + vus;
 }
 
-async function execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, forcePush, resume, passKind, imageIds, planOnly, scenAvecTests = false }) {
+/* Les autres dépôts de la session, nommés par leur projet (et leur branche quand un projet revient deux
+   fois). Pas de « lis-les » : leur clone n'est pas celui de la passe, ni forcément à jour. */
+function perimetreCible(task, tg) {
+  const tous = targetsOf(task.id);
+  const nom = (x) => (tous.filter((y) => y.project === x.project).length > 1 ? `${x.project} · ${x.branch}` : x.project);
+  return blocPerimetre({ ici: nom(tg), autres: tous.filter((x) => x.id !== tg.id).map(nom), unite: 'dépôt', lisibles: false });
+}
+
+async function execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, forcePush, resume, passKind, imageIds, planOnly, scenAvecTests = false, lectureSeule = false }) {
   // On REPREND la session dès qu'un handle existe pour cette cible : la continuité vaut pour
   // le run initial, « Demander une correction » (followup), une relance, la reprise après
   // questions et les passes de convergence. Le 1er passage la crée.
@@ -452,6 +461,14 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
       }));
     }
   }
+  /* LE PÉRIMÈTRE DE LA PASSE : chaque dépôt a sa passe, toutes reçoivent la même demande. Posé ICI, il
+     suit toutes les passes d'une cible — code, plan, approbation, révision, suivi, réponses, convergence,
+     chaîne de validation — et leur repli, qui réinjecte `promptText`. */
+  const perim = perimetreCible(task, tg);
+  if (perim) {
+    promptText = `${promptText}\n\n${perim}`;
+    if (promptRepli != null) promptRepli = `${promptRepli}\n\n${perim}`;
+  }
   const cfg = getConfig();
   const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id);
   if (!repo) throw new Error(t('err.depot-introuvable'));
@@ -473,7 +490,13 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
      local. Le push refusera en fast-forward — un échec qui se voit et se répare —, là où
      l'écrasement, lui, ne se voit jamais. `reconcileTargets` applique déjà cette règle. */
   const nonPousses = hasLocal && hasRemote ? await git.nonPousses(cwd, tg.branch) : 0;
-  if (hasLocal && (!hasRemote || nonPousses)) {
+  if (tg.recreate_branch) {
+    /* LA BRANCHE DE DÉPART A CHANGÉ : la branche de travail repart de la nouvelle. Déjà poussée, elle le sera en
+       force (`--force-with-lease`) ; le drapeau tombe ici, le local porte désormais la bonne base. */
+    onLog(t('log.task.branch-recreate', { branch: tg.branch, base }));
+    await git.createBranchFrom(cwd, tg.branch, `origin/${base}`, onLog);
+    setTarget(tg.id, { recreate_branch: 0, ...(hasRemote ? { force_push: 1 } : {}) });
+  } else if (hasLocal && (!hasRemote || nonPousses)) {
     onLog(nonPousses
       ? t('log.task.branch-keep', { branch: tg.branch, n: nonPousses, count: nonPousses })
       : t('log.task.branch-local', { branch: tg.branch }));
@@ -571,6 +594,9 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
 
   try {
   const imgBlock = attachImages(task, cwd, onLog, { imageIds });
+  // Lecture seule : le commit où la passe trouve la branche, pour y revenir si l'agent en fait un malgré tout.
+  let shaLecture = null;
+  if (lectureSeule) { try { shaLecture = await git.headSha(cwd); } catch { /* dépôt sans commit : rien à comparer */ } }
 
   onLog(t('log.task.run', { mode: copilot.isDryRun() ? 'dry-run' : t('log.mode.ai') }));
   let agentText = '';
@@ -629,7 +655,9 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
        route — « stopper et reprendre avec cette consigne » — se reprend alors là où elle en était,
        au lieu de repartir d'un agent neuf. */
     const onHandle = (h) => { if (!doResume && h) setTarget(tg.id, { session_key: h, session_backend: 'claude', session_cwd: cwd }); };
-    const saveur = planOnly ? 'plan' : 'code';
+    /* Lecture seule : la saveur de LECTURE (`agentpolicy`) — en mode sécurisé, l'agent n'a ni outil qui écrit
+       ni outil qui exécute ; il raisonne sur le code et sur les journaux que la consigne lui donne. */
+    const saveur = planOnly ? 'plan' : (lectureSeule ? 'explore' : 'code');
     try {
       r = await agentsession.runInSession({ key, handle: doResume ? tg.session_key : null, prompt: envoye + imgBlock, cwd, resume: doResume, onLog, options, saveur, onHandle });
     } catch (e) {
@@ -678,6 +706,24 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
     setTarget(tg.id, { status: 'planned', last_error: null, questions_json: null });
     onLog(t('log.task.planned'));
     return { planned: true };
+  }
+
+  /* UNE PASSE EN LECTURE SEULE (le Diagnostic d'un pipeline sur la branche d'un autre) : la réponse est gardée,
+     rien n'est commité ni poussé. Ce que l'agent aurait écrit malgré la consigne est remis à plat, et la cible
+     retrouve l'état qu'elle avait. */
+  if (lectureSeule) {
+    try { await git.resetWorktree(cwd, onLog); } catch { /* best-effort : ensureCleanWorktree repassera */ }
+    /* `resetWorktree` efface les fichiers, jamais un COMMIT : celui que l'agent aurait fait resterait sur la
+       branche locale et partirait au prochain push d'une autre passe. La branche revient où elle était. */
+    try {
+      if (shaLecture && (await git.headSha(cwd)) !== shaLecture) {
+        await git.run('git', ['reset', '--hard', shaLecture], { cwd, onLog });
+        onLog(t('log.task.read-only-commit'));
+      }
+    } catch (e) { onLog(t('log.task.read-only-commit-error', { message: String(e.message).split('\n')[0] })); }
+    setTarget(tg.id, { status: ['new', 'running', 'error'].includes(tg.status) ? 'pushed' : tg.status, last_error: null });
+    onLog(t('log.task.read-only'));
+    return { lectureSeule: true };
   }
 
   // L'agent a-t-il posé des questions ? Si oui → session en ATTENTE, sans commit (il s'est
@@ -750,6 +796,7 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
     await git.pushBranch(cwd, tg.branch, onLog, git.secretsOf(cfg), { force: doitForcer });
     setTarget(tg.id, { status: 'pushed', force_push: 0 });
     onLog(t('log.task.pushed'));
+    await mrsSession.recibleMr(tg.id, onLog);
   } else {
     onLog(t('log.task.commit-ready'));
   }
@@ -758,7 +805,7 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
 
 // Session de codage : chaque projet est traité l'un après l'autre. Un projet en échec
 // n'interrompt pas les suivants — son erreur est consignée sur SA ligne.
-async function runCodeTask(task, { promptText, promptRepli, message, allowCreate, onLog, passKind, targetIds, imageIds, planOnly, scenAvecTests }) {
+async function runCodeTask(task, { promptText, promptRepli, message, allowCreate, onLog, passKind, targetIds, imageIds, planOnly, scenAvecTests, lectureSeule }) {
   /* `targetIds` restreint la passe à certains projets. Une session multi-dépôts se relançait
      forcément EN ENTIER : sur dix dépôts dont six ont réussi, cela coûtait six appels IA pour
      refaire un travail bon, et faisait repasser l'agent sur du code qu'on ne voulait plus voir
@@ -773,7 +820,7 @@ async function runCodeTask(task, { promptText, promptRepli, message, allowCreate
     onLog(`──────── ${tg.project} · ${tg.branch} ────────`);
     setTarget(tg.id, { status: 'running', last_error: null });
     try {
-      const r = await execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, passKind, imageIds, planOnly, scenAvecTests });
+      const r = await execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, passKind, imageIds, planOnly, scenAvecTests, lectureSeule });
       if (r && r.needsInput) waiting += 1; else if (r && r.planned) planned += 1; else ok += 1;
     } catch (e) {
       setTarget(tg.id, { status: 'error', last_error: e.message });
@@ -1091,12 +1138,25 @@ async function runTask(task, onLog = () => {}, opts = {}) {
     return runExploration(task, { question: task.prompt, previous: null, onLog });
   }
   /* « Planifier d'abord » : cette passe rend un plan et s'arrête ; « Approuver et coder » fait
-     la suite (`runTaskApprovePlan`). Relancer la session replanifie — c'est ce que la case dit. */
+     la suite (`runTaskApprovePlan`). Relancer la session replanifie — c'est ce que la case dit —, SAUF un
+     projet dont le plan approuvé a échoué au codage (en erreur, un plan rendu : la frise le dit « Plan ✓ ») :
+     il est recodé avec ce plan, comme à l'approbation, au lieu de tout replanifier. */
   if (task.plan_first) {
+    const voulus = Array.isArray(opts.targetIds) && opts.targetIds.length ? opts.targetIds.map(Number) : null;
+    const vises = targetsOf(task.id).filter((tg) => !voulus || voulus.includes(tg.id));
+    const aRecoder = vises.filter((tg) => tg.status === 'error' && agentpass.list('task', task.id, tg.id).some((p) => p.kind === 'plan'));
+    const aPlanifier = vises.filter((tg) => !aRecoder.includes(tg));
+    let echec = null;
+    if (aRecoder.length) {
+      const ids = aRecoder.map((tg) => tg.id);
+      db.prepare(`UPDATE task_target SET status = 'planned' WHERE id IN (${ids.map(() => '?').join(',')})`).run(...ids);
+      try { await runTaskApprovePlan(task, ids, '', onLog); } catch (e) { echec = e; }
+      if (!aPlanifier.length) { if (echec) throw echec; return undefined; }
+    }
     return runCodeTask(task, {
       promptText: buildPlanPrompt(task), promptRepli: buildPlanPrompt(task),
       message: commitMessageFor(task), allowCreate: true, onLog, passKind: 'plan', planOnly: true,
-      targetIds: opts.targetIds,
+      targetIds: aRecoder.length ? aPlanifier.map((tg) => tg.id) : opts.targetIds,
     });
   }
   return runCodeTask(task, {
@@ -1111,7 +1171,10 @@ async function runTask(task, onLog = () => {}, opts = {}) {
 // remarque porte presque toujours sur UN dépôt ; la passer à tous refait du travail bon.
 /* `passKind: 'scenario'` : l'étape tests de la chaîne de validation — `message`, celui de ses commits ;
    `testsPasses`, une passe par dépôt de tests séparé, lancée après celle de la session (`passeDepotTests`). */
-async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds, imageIds, passKind = 'followup', message: msg = null, testsPasses = [] } = {}) {
+/* Deux options pour une session PORTEUSE de pipeline (la branche d'un autre, sans Codage en amont) :
+   `sansSession` — l'étape tests ne lance que les passes des dépôts de tests séparés, les branches de la session
+   ne sont pas touchées ; `lectureSeule` — la passe répond sans rien commiter (`execOnTarget`). */
+async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds, imageIds, passKind = 'followup', message: msg = null, testsPasses = [], sansSession = false, lectureSeule = false } = {}) {
   const instr = String(instruction || '').trim();
   if (!instr) throw new Error(t('err.demande-de-suivi-vide'));
 
@@ -1124,7 +1187,13 @@ async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds,
     'Tu travailles sur une branche existante de ce projet ; le travail précédent est déjà '
     + `committé. Applique la demande de suivi ci-dessous en modifiant directement les fichiers.\n\n`
     + `Demande de suivi : ${instr}`, consignesPermanentes(depotPrincipal(task)));
-  const r = await runCodeTask(task, { promptText, message, allowCreate: false, onLog, passKind, targetIds, imageIds, scenAvecTests: testsPasses.length > 0 });
+  let r = null;
+  if (passKind === 'scenario' && sansSession && testsPasses.length) {
+    onLog(t('log.task.tests-only'));
+    syncTaskStatus(task.id);
+  } else {
+    r = await runCodeTask(task, { promptText, message, allowCreate: false, onLog, passKind, targetIds, imageIds, scenAvecTests: testsPasses.length > 0, lectureSeule });
+  }
   if (passKind === 'scenario' && testsPasses.length) {
     for (const p of testsPasses) await passeDepotTests(task, p, { onLog, message });
   }
@@ -1234,6 +1303,7 @@ async function runTaskApprovePlan(task, targetIds, remarque, onLog = () => {}) {
   let ok = 0; const fails = [];
   for (const tg of cibles) {
     onLog(`──────── ${tg.project} · ${tg.branch} (${t('log.task.plan-approved')}) ────────`);
+    agentpass.approuverPlan('task', task.id, tg.id);
     setTarget(tg.id, { status: 'running', last_error: null });
     try {
       const r = await execOnTarget(task, tg, {
@@ -1467,6 +1537,7 @@ async function pushTarget(taskId, targetId, onLog = () => {}, { force } = {}) {
   setTarget(tg.id, { status: 'pushed', force_push: 0, last_error: null });
   syncTaskStatus(taskId);
   onLog(t('log.task.pushed'));
+  await mrsSession.recibleMr(tg.id, onLog);
 }
 
 /* Pousse PLUSIEURS projets d'une session en un seul job. Un projet en échec n'interrompt pas
@@ -1493,6 +1564,6 @@ async function pushTargets(task, targetIds, onLog = () => {}) {
 
 module.exports = {
   reconcileTargets, pushTargets,
-  runTask, runTaskFollowup, mettreAJourDepuisBase, runTaskAnswer, runTaskApprovePlan, runTaskRevisePlan, buildPlanPrompt, pushTarget, targetsOf, setTarget, syncTaskStatus,
+  runTask, runTaskFollowup, mettreAJourDepuisBase, runTaskAnswer, runTaskApprovePlan, runTaskRevisePlan, buildPlanPrompt, promptRevisionPlan, pushTarget, targetsOf, setTarget, syncTaskStatus,
   execOnTarget, buildCodePrompt, commitMessageFor, saveAgentOutput, reappliquerMessage, restaurerClonesLaisses,
 };

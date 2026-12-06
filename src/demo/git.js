@@ -25,24 +25,30 @@ function dataset() {
       default: 'main',
       branches: [
         { name: 'main', sha: 'a1b2c3d4', protected: true, days: 0.2, author: 'Lina Roux', ahead: 0, behind: 0, origin: null },
-        { name: 'feat/PROJ-812-health', sha: 'b2c3d4e5', days: 0.4, author: 'Karim Belkacem', ahead: 3, behind: 2, origin: 'main', originConfidence: 'certain', openMr: 201 },
-        { name: 'feat/PROJ-833-order-index', sha: 'c3d4e5f6', days: 2.1, author: 'Sofia Marchetti', ahead: 1, behind: 6, origin: 'main', originConfidence: 'inferred' },
-        { name: 'feat/PROJ-700-upload', sha: 'd4e5f6a7', days: 4.5, author: 'Lina Roux', ahead: 0, behind: 9, mergedInto: 'main', mergedMr: 230, origin: 'main', originConfidence: 'certain' },
-        { name: 'release/2.4', sha: 'e5f6a7b8', protected: true, days: 12, author: 'Lina Roux', ahead: 0, behind: 24, origin: 'main', originConfidence: 'inferred' },
+        { name: 'feat/PROJ-812-health', sha: 'b2c3d4e5', days: 0.4, author: 'Karim Belkacem', ahead: 3, behind: 2, origin: 'main', originConfidence: 'certain', openMr: 201, startDays: 9 },
+        { name: 'feat/PROJ-833-order-index', sha: 'c3d4e5f6', days: 2.1, author: 'Sofia Marchetti', ahead: 1, behind: 6, origin: 'main', originConfidence: 'inferred', startDays: 15 },
+        { name: 'feat/PROJ-700-upload', sha: 'd4e5f6a7', days: 4.5, author: 'Lina Roux', ahead: 0, behind: 9, mergedInto: 'main', mergedMr: 230, origin: 'main', originConfidence: 'certain', startDays: 26, mergedDays: 4 },
+        { name: 'release/2.4', sha: 'e5f6a7b8', protected: true, days: 12, author: 'Lina Roux', ahead: 0, behind: 24, origin: 'main', originConfidence: 'inferred', startDays: 19 },
+        { name: 'feat/PROJ-610-rate-limit', sha: '0a1b2c3d', days: 92, author: 'Karim Belkacem', ahead: 0, behind: 41, mergedInto: 'main', mergedMr: 188, origin: 'main', originConfidence: 'certain', startDays: 131, mergedDays: 90 },
+        { name: 'spike/graphql-gateway', sha: '9f8e7d6c', days: 158, author: 'Sofia Marchetti', ahead: 7, behind: 63, origin: 'main', originConfidence: 'inferred', startDays: 204 },
+        { name: 'release/2.0', sha: '1b2c3d4e', protected: true, days: 212, author: 'Lina Roux', ahead: 0, behind: 88, origin: 'main', originConfidence: 'inferred', startDays: 240 },
       ],
       tags: [
         { name: 'v2.4.0', sha: 'e5f6a7b8', days: 12, author: 'Lina Roux', annotated: true, protected: true, tagger: 'Release Bot', message: 'Release 2.4.0 — sondes de santé et rate limiting', branches: [['release/2.4', true], ['main', false]] },
         { name: 'v2.3.1', sha: '77aa88bb', days: 34, author: 'Karim Belkacem', annotated: false, message: '', branches: [['main', false]] },
+        { name: 'v2.2.0', sha: '33cc44dd', days: 88, author: 'Lina Roux', annotated: true, tagger: 'Release Bot', message: 'Release 2.2.0 — limitation de débit', branches: [['main', false]] },
+        { name: 'v2.0.0', sha: '1b2c3d4e', days: 212, author: 'Lina Roux', annotated: true, protected: true, tagger: 'Release Bot', message: 'Release 2.0.0', branches: [['release/2.0', true], ['main', false]] },
+        { name: 'v1.9.0', sha: '55ee66ff', days: 318, author: 'Karim Belkacem', annotated: true, tagger: 'Release Bot', message: 'Release 1.9.0', branches: [['main', false]] },
       ],
     },
     'groupe/webapp-front': {
       default: 'main',
       branches: [
         { name: 'main', sha: 'f0e1d2c3', protected: true, days: 0.5, author: 'Sofia Marchetti', ahead: 0, behind: 0, origin: null },
-        { name: 'feat/PROJ-720-checkout', sha: '3c4d5e6f', days: 1, author: 'Sofia Marchetti', ahead: 4, behind: 0, origin: 'main', originConfidence: 'certain', openMr: 220 },
-        { name: 'feat/PROJ-790-login', sha: '1a2b3c4d', days: 0.8, author: 'Karim Belkacem', ahead: 5, behind: 1, origin: 'main', originConfidence: 'inferred', openMr: 203 },
-        { name: 'feat/PROJ-701-dark', sha: '2b3c4d5e', days: 3.2, author: 'Lina Roux', ahead: 2, behind: 4, origin: 'main', originConfidence: 'inferred' },
-        { name: 'feat/PROJ-540-a11y', sha: '4d5e6f70', days: 22, author: 'Sofia Marchetti', ahead: 0, behind: 30, mergedInto: 'main', mergedMr: 190, origin: 'main', originConfidence: 'certain' },
+        { name: 'feat/PROJ-720-checkout', sha: '3c4d5e6f', days: 1, author: 'Sofia Marchetti', ahead: 4, behind: 0, origin: 'main', originConfidence: 'certain', openMr: 220, startDays: 11 },
+        { name: 'feat/PROJ-790-login', sha: '1a2b3c4d', days: 0.8, author: 'Karim Belkacem', ahead: 5, behind: 1, origin: 'main', originConfidence: 'inferred', openMr: 203, startDays: 7 },
+        { name: 'feat/PROJ-701-dark', sha: '2b3c4d5e', days: 3.2, author: 'Lina Roux', ahead: 2, behind: 4, origin: 'main', originConfidence: 'inferred', startDays: 38 },
+        { name: 'feat/PROJ-540-a11y', sha: '4d5e6f70', days: 22, author: 'Sofia Marchetti', ahead: 0, behind: 30, mergedInto: 'main', mergedMr: 190, origin: 'main', originConfidence: 'certain', startDays: 61, mergedDays: 22 },
       ],
       tags: [
         { name: 'v1.8.0', sha: '4d5e6f70', days: 22, author: 'Sofia Marchetti', annotated: true, protected: true, tagger: 'Sofia Marchetti', message: 'Release 1.8 — accessibilité', branches: [['main', false]] },
@@ -52,9 +58,9 @@ function dataset() {
       default: 'main',
       branches: [
         { name: 'main', sha: '5e6f7081', protected: true, days: 1.5, author: 'Lina Roux', ahead: 0, behind: 0, origin: null },
-        { name: 'hotfix/export-timeout', sha: '6f708192', days: 0.6, author: 'Karim Belkacem', ahead: 1, behind: 0, origin: 'main', originConfidence: 'inferred', openMr: 204 },
-        { name: 'feat/PROJ-590-import', sha: '708192a3', days: 13, author: 'Sofia Marchetti', ahead: 0, behind: 18, mergedInto: 'main', mergedMr: 175, origin: 'main', originConfidence: 'certain' },
-        { name: 'release/1.2', sha: '8192a3b4', protected: true, days: 40, author: 'Lina Roux', ahead: 0, behind: 60, origin: 'main', originConfidence: 'inferred' },
+        { name: 'hotfix/export-timeout', sha: '6f708192', days: 0.6, author: 'Karim Belkacem', ahead: 1, behind: 0, origin: 'main', originConfidence: 'inferred', openMr: 204, startDays: 1.2 },
+        { name: 'feat/PROJ-590-import', sha: '708192a3', days: 13, author: 'Sofia Marchetti', ahead: 0, behind: 18, mergedInto: 'main', mergedMr: 175, origin: 'main', originConfidence: 'certain', startDays: 47, mergedDays: 13 },
+        { name: 'release/1.2', sha: '8192a3b4', protected: true, days: 40, author: 'Lina Roux', ahead: 0, behind: 60, origin: 'main', originConfidence: 'inferred', startDays: 55 },
       ],
       tags: [
         { name: 'v1.2.0', sha: '8192a3b4', days: 40, author: 'Lina Roux', annotated: true, protected: true, tagger: 'Release Bot', message: 'Release 1.2', branches: [['release/1.2', true], ['main', false]] },
@@ -126,11 +132,15 @@ function branches(project, repoId) {
     origin_confidence: b.origin ? (b.originConfidence || 'inferred') : 'unknown',
     origin_alternatives: null,
     open_mr: b.openMr ? { iid: b.openMr, url: mrUrl(project, b.openMr), target: p.default } : null,
+    started_at: b.startDays != null ? iso(b.startDays) : null,
+    merged_at: b.mergedDays != null ? iso(b.mergedDays) : null,
   }));
   const tags = p.tags
     .slice()
     .sort((a, b) => a.days - b.days) // plus récent d'abord
-    .map((t) => ({ name: t.name, committed_date: iso(t.days), author: t.author, annotated: !!t.annotated, message: t.message || '', sha: t.sha, branches: t.branches.map(([n]) => n) }));
+    .map((t) => ({ name: t.name, committed_date: iso(t.days), author: t.author, annotated: !!t.annotated, message: t.message || '', sha: t.sha, branches: t.branches.map(([n]) => n),
+      // La branche où il a été posé : celle dont il est la pointe, sinon la branche par défaut.
+      branche: (t.branches.find(([, pointe]) => pointe) || [p.default])[0] }));
   return { project, repo_id: repoId, default: p.default, branches: rows, tags };
 }
 
@@ -284,4 +294,17 @@ function compareFile(projetA, coteA, projetB, coteB, chemin) {
   };
 }
 
-module.exports = { isDemo, refs, branches, tagAuthor, findRef, tagsPeriod, listsFor, compare, compareFile };
+// --- /api/git/catch-up (chronologie : récupérer une branche dans une autre) ---
+/* Null pour le dépôt RÉEL du décor : celui-là se vérifie et se merge pour de bon. Pour les autres,
+   une réponse fixe et parlante — une branche de commande en conflit, les autres propres. */
+function rattrapage(project, url, source, target) {
+  if (url && fs.existsSync(url)) return null;
+  const p = dataset()[project];
+  if (!p) return { etat: 'a_jour', commits: 0, conflits: [] };
+  const cible = p.branches.find((b) => b.name === target) || {};
+  if (source === p.default && !cible.behind) return { etat: 'a_jour', commits: 0, conflits: [] };
+  if (/order|checkout/.test(target)) return { etat: 'conflit', commits: cible.behind || 4, conflits: ['src/orders/index.js', 'src/orders/schema.sql'] };
+  return { etat: 'propre', commits: cible.behind || 3, conflits: [] };
+}
+
+module.exports = { isDemo, refs, branches, tagAuthor, findRef, tagsPeriod, listsFor, compare, compareFile, rattrapage };

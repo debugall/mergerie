@@ -17,7 +17,7 @@ const D = '$';
 
 /* Les noms de variables que l'aide affiche, et ceux qu'un `.env` peut fixer. */
 const VALEURS = ['WORKSPACE_DIR', 'AGENT_BIN', 'PROMPT_FILE', 'BASE_BRANCH', 'BRANCH', 'COMMIT_MESSAGE', 'MR_TITLE',
-  'COMMIT', 'PUSH', 'CREATE_MR', 'RESTORE_BRANCH', 'JIRA_TICKET'];
+  'COMMIT', 'PUSH', 'CREATE_MR', 'RESTORE_BRANCH', 'JIRA_TICKET', 'RUNS_DIR'];
 const VALEURS_CONV = ['CONVERGE', 'THRESHOLD', 'MAX_PASSES', 'REPORTS_DIR'];
 
 function cliBash({ m, t, sq, conv }) {
@@ -50,10 +50,10 @@ env_example() {
   for n in WORKSPACE_DIR AGENT_BIN JIRA_URL JIRA_EMAIL GITLAB_URL GITHUB_URL; do
     if [ -n "${D}{!n:-}" ]; then printf '%s=%q\n' "$n" "${D}{!n}"; else printf '# %s=\n' "$n"; fi
   done
-  for n in PROMPT_FILE LOG_DIR TMPDIR no_proxy GITLAB_TOKEN GITHUB_TOKEN JIRA_TOKEN; do printf '# %s=\n' "$n"; done
+  for n in PROMPT_FILE LOG_DIR RUNS_DIR TMPDIR no_proxy GITLAB_TOKEN GITHUB_TOKEN JIRA_TOKEN; do printf '# %s=\n' "$n"; done
 }
 
-OPT_FOLDERS=(); DRY_RUN=0; ASSUME_YES=${D}{ASSUME_YES:-0}; NO_LOG=0; LOG_FILE=''
+OPT_FOLDERS=(); DRY_RUN=0; ASSUME_YES=${D}{ASSUME_YES:-0}; NO_LOG=0; LOG_FILE=''; LOG_PID=''
 # The options win over the variables above: "--name value" or "--name=value".
 parse_cli() {
   local o
@@ -71,8 +71,10 @@ parse_cli() {
       --no-push) PUSH=0; CREATE_MR=0 ;;
       --no-mr) CREATE_MR=0 ;;
       --no-restore) RESTORE_BRANCH=0 ;;
+      --list) RUNS_ACTION=list ;;
+      --runs-readme) RUNS_ACTION=readme ;;
 ${conv ? `      --no-converge) CONVERGE=0 ;;
-` : ''}      -p|--prompt|-f|--prompt-file|-b|--branch|--base|-m|--message|-t|--title|-j|--ticket|-d|--folder|-w|--workspace|-a|--agent|--log-dir${conv ? optionsConv : ''})
+` : ''}      -p|--prompt|-f|--prompt-file|-b|--branch|--base|-m|--message|-t|--title|-j|--ticket|-d|--folder|-w|--workspace|-a|--agent|--log-dir|--show|--resume|--runs-dir${conv ? optionsConv : ''})
         [ $# -ge 2 ] || fail "$(printf ${sq(m('opt-value'))} "$o")"
         case $o in
           -p|--prompt) PROMPT=$2; PROMPT_FILE='' ;;
@@ -86,6 +88,9 @@ ${conv ? `      --no-converge) CONVERGE=0 ;;
           -w|--workspace) WORKSPACE_DIR=$2 ;;
           -a|--agent) AGENT_BIN=$2 ;;
           --log-dir) LOG_DIR=$2 ;;
+          --show) RUNS_ACTION=show; RUNS_ARG=$2 ;;
+          --resume) RESUME_RUN=$2 ;;
+          --runs-dir) RUNS_DIR=$2 ;;
 ${conv ? `          --threshold) THRESHOLD=$2 ;;
           --max-passes) MAX_PASSES=$2 ;;
           --reports-dir) REPORTS_DIR=$2 ;;
@@ -190,6 +195,7 @@ recap() {
   [ -z "$JIRA_TICKET" ] || say "  $(printf ${sq(m('recap-jira'))} "$JIRA_TICKET")"
 ${conv ? `  if [ "$CONVERGE" = 1 ]; then say "  $(printf ${sq(m('recap-converge'))} "$THRESHOLD" "$MAX_PASSES")"; fi
 ` : ''}  [ -z "$LOG_FILE" ] || say "  $(printf ${sq(m('recap-log'))} "$LOG_FILE")"
+  [ "$RESUME" != 1 ] || say "  $(printf ${sq(m('recap-resume'))} "$RUN_ID")"
 }
 
 # Fails now rather than after the agent's work: missing agent, git or curl, a folder with changes
@@ -212,6 +218,13 @@ preflight() {
       continue
     fi
     changes=$(dirty_files "$d")
+    # Resumed: a folder already through is not checked again, one stopped mid-change keeps its changes.
+    if [ "$RESUME" = 1 ] && [ -f "$RESULTS_DIR/$((n + 1))" ]; then
+      case $(res_get "$RESULTS_DIR/$((n + 1))" status) in ok|nothing|nobranch|uncommitted) ok "$d"; continue ;; esac
+      if [ -n "$changes" ]; then
+        case $(res_get "$RESULTS_DIR/$((n + 1))" step) in agent|commit|fix) warn "$(printf ${sq(m('run-dirty-resumed'))} "$d")"; changes='' ;; esac
+      fi
+    fi
     if [ -n "$changes" ]; then
       dirty=1
       bad "$(printf ${sq(m('dirty-folder'))} "$d")"
@@ -290,13 +303,16 @@ start_log() {
   if ! mkdir -p "$dir" 2>/dev/null; then warn "$(printf ${sq(m('log-failed'))} "$dir")"; return 0; fi
   LOG_FILE="$dir/$(date +%Y%m%d-%H%M%S)-$$.log"
   : > "$LOG_FILE"
+  exec 9>&2
   exec 2> >(trap '' INT TERM; tee >(sed -u $'s/\033\\[[0-9;]*m//g' >> "$LOG_FILE") >&2)
+  LOG_PID=$!
   exec 1>&2
 }
 
 RESULTS_DIR=$(mktemp -d)
 RES_FILE=''
-res() { [ -z "$RES_FILE" ] || printf '%s=%s\n' "$1" "$2" >> "$RES_FILE"; }
+# Every result also rewrites the run's state.json (localscript-runs.js).
+res() { [ -z "$RES_FILE" ] || { printf '%s=%s\n' "$1" "$2" >> "$RES_FILE"; write_state; }; }
 res_get() { sed -n "s/^$2=//p" "$1" | tail -n 1; }
 
 # One line per folder: what it became, with its merge request, its score and how long it took.
@@ -323,6 +339,8 @@ summary() {
     v=$(res_get "$f" reports); [ -z "$v" ] || say "      $(printf ${sq(m('sum-reports'))} "$v")"
   done
   [ -z "$LOG_FILE" ] || say "  $(printf ${sq(m('sum-log'))} "$LOG_FILE")"
+  [ -z "$RUN_DIR" ] || say "  $(printf ${sq(m('sum-run'))} "$RUN_DIR")"
+  case $RUN_STATUS in interrompu|echec) say "  $(printf ${sq(m('sum-resume'))} "$0" "$RUN_ID")" ;; esac
 }
 
 # Ctrl-C: the folder in progress goes back to its branch when nothing of the agent's would follow it
@@ -330,8 +348,12 @@ summary() {
 CURRENT_DIR=''; CURRENT_ORIGIN=''; T0=0
 on_interrupt() {
   local now
-  trap - INT TERM
+  # Ignored, not reset: bash may still be reaping the interrupted pipeline (agent | tee), and with the
+  # default action back it would kill itself on the next $(…) instead of finishing this cleanup. PIPE: if the
+  # log's writer died with the Ctrl-C, a line written to it fails (say falls back) instead of killing the run.
+  trap '' INT TERM PIPE
   say ""
+  [ -z "$RUN_DIR" ] || RUN_STATUS=interrompu
   if [ -z "$CURRENT_DIR" ]; then warn ${sq(m('interrupted-before'))}; exit 130; fi
   warn "$(printf ${sq(m('interrupted'))} "$CURRENT_DIR" "$(res_get "$RES_FILE" step)")"
   res status interrupted

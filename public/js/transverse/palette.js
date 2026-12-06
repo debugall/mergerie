@@ -46,7 +46,9 @@ let paletteSeq = 0;
    moyen évident d'y revenir. L'index reste celui de PALETTE_ACTIONS : c'est lui qui exécute. */
 /* Les actions du cœur, puis celles que les plugins ont enregistrées (`mergerie.ui.registerPaletteAction`) :
    un seul tableau, un seul index. */
-const actionsPalette = () => [...PALETTE_ACTIONS, ...pluginsPaletteActions()];
+/* …puis « Pipelines » et le nom de chaque pipeline (`js/ecrans/pipelines/gestes.js`). */
+/* …puis « Dépôts locaux » et chaque dépôt ouvert dans Git → Dépôt local (`js/ecrans/git/atelier-depots.js`). */
+const actionsPalette = () => [...PALETTE_ACTIONS, ...pluginsPaletteActions()].concat(plPaletteActions(), atlPaletteActions());
 const libelleAction = (a) => (a.key ? tr(a.key) : a.label);
 const paletteActions = () => actionsPalette()
   .map((a, i) => ({ id: `act:${i}`, label: libelleAction(a), tab: a.tab }))

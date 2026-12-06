@@ -63,12 +63,42 @@ app.put('/api/tasks/:id', wrap((req, res) => {
          qui n'en envoie aucune — et rouvrir une exploration terminée pour l'enregistrer sans
          rien changer remettait tous ses dépôts « à exécuter », sous une session « terminée ».
          `|| ''` sur la branche pour la même raison : `null` et `''` désignent ici la même
-         absence de choix, mais ne s'écrivent pas pareil dans une clé. */
-      const key = (x) => [x.repo_id, x.branch || '', tache.kind === 'explore' ? '' : (x.base_branch || '')].join(':');
-      const cur = taskTargets(tache.id).map(key).join('|');
-      if (cur !== list.map(key).join('|')) {
-        db.prepare('DELETE FROM task_target WHERE task_id = ?').run(tache.id);
-        insertTargets(tache.id, list);
+         absence de choix, mais ne s'écrivent pas pareil. */
+      const avant = taskTargets(tache.id);
+      /* Une ligne envoyée SANS branche de départ garde celle que le run a résolue : « pas de choix » n'est pas
+         un changement. Chaque cible existante est appariée à au plus une ligne envoyée. */
+      const libres = [...list];
+      const paire = (x) => {
+        const i = libres.findIndex((y) => y.repo_id === x.repo_id && (y.branch || '') === (x.branch || '')
+          && (tache.kind === 'explore' || !y.base_branch || y.base_branch === (x.base_branch || '')));
+        return i < 0 ? null : libres.splice(i, 1)[0];
+      };
+      const gardees = avant.filter((x) => paire(x));
+      if (gardees.length !== avant.length || libres.length) {
+        /* SEULS LES PROJETS AJOUTÉS OU RETIRÉS CHANGENT : tout recréer remettait « à exécuter » les dépôts déjà
+           traités, sans commit, MR ni session d'agent. Et jamais pendant un job, qui écrirait sur des lignes
+           disparues. */
+        if (jobs.jobEnCoursPour(tache.id) || avant.some((x) => x.status === 'running')) {
+          const e = new Error(t('err.composition-job-en-cours')); e.code = 'BUSY'; throw e;
+        }
+        const retirees = avant.filter((x) => !gardees.includes(x));
+        for (const x of retirees) db.prepare('DELETE FROM task_target WHERE id = ?').run(x.id);
+        insertTargets(tache.id, libres);
+        /* MÊME DÉPÔT, MÊME BRANCHE, AUTRE BRANCHE DE DÉPART, sur un projet qui a déjà tourné : sa branche est bâtie
+           sur l'ancienne base. Elle sera recréée depuis la nouvelle au prochain lancement — sinon le run reprenait
+           l'ancienne branche et ne comparait qu'à la nouvelle base. */
+        if (tache.kind === 'code') {
+          const neuves = db.prepare("SELECT id, repo_id, branch, base_branch FROM task_target WHERE task_id = ? AND status = 'new'").all(tache.id);
+          for (const x of retirees) {
+            if (!x.branch || (x.status === 'new' && !x.commit_sha)) continue;
+            const n = neuves.find((y) => y.repo_id === x.repo_id && y.branch === x.branch && (y.base_branch || '') !== (x.base_branch || ''));
+            if (!n) continue;
+            /* Sa merge request, ouverte vers l'ancienne base, reste la sienne (même branche) : elle suit la ligne
+               neuve, et changera de cible au push qui suit la recréation. */
+            db.prepare(`UPDATE task_target SET recreate_branch = 1, retarget_mr = 1, mr_iid = ?, mr_url = ?, mr_target = ?,
+              mr_merged = ? WHERE id = ?`).run(x.mr_iid || null, x.mr_url || null, x.mr_target || null, x.mr_merged ? 1 : 0, n.id);
+          }
+        }
       }
     }
     /* Contrairement aux cibles, les projets liés n'ont pas d'état d'exécution : on remplace
@@ -255,10 +285,14 @@ app.post('/api/tasks/:id/reconcile', wrap((req, res) => {
 app.post('/api/tasks/:id/run', wrap(async (req, res) => {
   const tache = taskById(Number(req.params.id));
   if (!tache) throw new Error(t('err.session-introuvable'));
+  /* La session de validation d'une session hors dépôt n'a rien à coder : la relancer recoderait la demande dans le
+     clone de Mergerie. On la relance depuis sa session hors dépôt ; sa chaîne, elle, se relance ici. */
+  if (tache.local_task_id) { const e = new Error(t('err.chaine.local-run', { id: tache.local_task_id })); e.code = 'BUSY'; throw e; }
   const targetIds = normalizeTargetIds(tache.id, req.body && req.body.targets);
   if (tache.kind === 'code') {
     for (const tg of db.prepare('SELECT * FROM task_target WHERE task_id = ?').all(tache.id)) {
       if (targetIds && !targetIds.includes(tg.id)) continue;
+      if (tg.recreate_branch) continue;   // recréée depuis sa base : ce que porte l'ancienne branche ne sera pas repris
       await gardeConfigAgent(db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id), tg.branch, tg.base_branch, req.body);
     }
   } else if (tache.kind === 'explore') {

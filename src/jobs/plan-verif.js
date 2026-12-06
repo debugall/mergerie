@@ -228,7 +228,28 @@ async function apresVerification(verificationId, verdict) {
   return lancerEtape(run.id, i + 1, { chaine: true });
 }
 
+/* « SE POSITIONNER » : chaque dépôt de la préparation sur sa branche ou son tag, dans son clone LOCAL —
+   celui que `cloneLocalDe` trouve par `origin`, comme pendant un run, mais sans remise en place : c'est
+   le but. Refusé pendant un lancement, qui peut être en train de se servir de ces mêmes clones. Un
+   dépôt sans clone local est une ligne en échec du bilan, pas un refus du tout. */
+async function positionnerPlan(planId) {
+  const plan = planParId(planId);
+  if (!plan) throw new Error(t('err.plan.not-found'));
+  const dernier = lancementsDe(plan.id)[0];
+  if (dernier && runActif(dernier)) throw new Error(t('err.plan.running'));
+  const items = [];
+  for (const c of plan.targets) {
+    const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
+    if (!repo) continue;
+    const dir = process.env.MERGERIE_DEMO === '1' ? null : await cloneLocalDe(repo);
+    items.push({ repo_id: repo.id, project: repo.project, branch: c.branch, tag: c.tag, dir, error: dir ? null : t('err.plan.no-local-clone', { project: repo.project }) });
+  }
+  const d = await localrepos.positionner(items);
+  d.results.forEach((r, i) => { r.repo_id = items[i].repo_id; });
+  return d;
+}
+
 module.exports = {
   plans, planParId, creerPlan, modifierPlan, supprimerPlan, lancementsDe, runParId, etatEtapes, runActif,
-  lancerPlan, lancerEtapeSeule, apresVerification, cloneLocalDe,
+  lancerPlan, lancerEtapeSeule, apresVerification, cloneLocalDe, positionnerPlan,
 };

@@ -8,10 +8,14 @@
   vertical-align: -3px; transition: color var(--t-fast);
 }
 .hint:hover, .hint:focus-visible { color: var(--accent); }
+/* La bulle reste à 16 px à l'œil, mais sa zone de clic atteint 24 px (WCAG 2.2) : un pseudo-
+   élément transparent déborde de 4 px de chaque côté, sans rien pousser autour. */
+.hint, .todo-check, .btn-split-caret { position: relative; }
+.hint::before { content: ''; position: absolute; inset: -4px; }
 .hint .ico { width: 15px; height: 15px; flex-basis: 15px; }
 
 #tip {
-  position: fixed; z-index: 200; max-width: 340px; pointer-events: none;
+  position: fixed; z-index: var(--z-bulle); max-width: 340px; pointer-events: none;
   background: var(--panel); color: var(--text);
   border: 1px solid var(--line); border-radius: var(--r-md);
   box-shadow: var(--sh-2); padding: 9px 12px;
@@ -19,13 +23,17 @@
   opacity: 0; transform: translateY(3px); transition: opacity .12s, transform .12s;
 }
 #tip.on { opacity: 1; transform: none; }
+/* La commande qu'un bouton va lancer, sous son explication (`data-tip-cmd`). */
+#tip .tip-cmd { display: block; margin-top: 6px; padding: 5px 8px; border-radius: var(--r-sm);
+  background: var(--code-bg); color: var(--code-text); font-family: var(--ff-mono); font-size: var(--fs-xs);
+  white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Une bulle peut porter PLUSIEURS LIGNES — les messages des commits arrivés depuis la review.
    `pre-line` garde les retours voulus sans figer les espaces d'indentation. */
 #tip { white-space: pre-line; }
 /* Variante « code » : le contenu d'une commande Makefile, large et monospace pour tenir sur
    peu de lignes. Les retours à la ligne de la recette sont préservés (pre-wrap). */
 #tip.tip-code { max-width: min(820px, 92vw); white-space: pre-wrap; text-align: left;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; }
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-xs); line-height: 1.45; }
 
 /* Le label était en colonne : l'icône « i » se serait retrouvée seule sur une
    ligne entre le libellé et le champ. On passe en rangée qui se replie — libellé
@@ -54,7 +62,7 @@
 /* Le label ajouté dans la modale Contexte n'est pas dans un `.form` : on lui
    redonne le même rendu (libellé discret, icône « i » sur la même ligne, champ
    en dessous). `>` direct pour ne pas attraper `label.ticket-file`. */
-.modal-box > label { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; font-size: 13px; color: var(--muted); }
+.modal-box > label { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; font-size: var(--fs-sm); color: var(--muted); }
 .modal-box > label > textarea { flex: 0 0 100%; }
 
 /* Le sélecteur de dépôt est passé en combo avec recherche : il reprend la largeur

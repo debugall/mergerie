@@ -215,11 +215,12 @@ describe('Codage hors dépôt (dossiers locaux)', () => {
     assert.deepEqual(maj.body.dirs.map((d) => [d.id, d.status, !!d.output_path]),
       avant.dirs.map((d) => [d.id, d.status, !!d.output_path]), 'rien n’a été recréé');
 
-    // Composition modifiée → on repart à neuf sur les dossiers (c'est une autre session de travail).
+    // Composition modifiée → seul ce qui change change : « a » garde son état, « b » part, « c » est à faire.
     const c = mkdir();
     const change = await app.api('PUT', `/api/local-tasks/${created.id}`, { dirs: [a, c] });
     assert.deepEqual(change.body.dirs.map((d) => d.path), [a, c]);
-    assert.ok(change.body.dirs.every((d) => d.status === 'new' && !d.output_path));
+    assert.deepEqual(change.body.dirs.map((d) => [d.status, !!d.output_path]), [['done', true], ['new', false]]);
+    assert.equal(change.body.dirs[0].id, avant.dirs[0].id, 'la ligne de « a » est gardée');
     assert.equal(change.body.prompt, 'version 2', 'un PUT sans prompt ne l’efface pas');
 
     assert.equal((await app.api('PUT', `/api/local-tasks/${created.id}`, { prompt: '  ' })).status, 400);

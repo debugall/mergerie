@@ -120,7 +120,7 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'taskCommitRow',                 // le message du commit, avec les décisions git — plus caché sous « Avancé »
       'taskImages',                    // une possibilité, pas une étape
       'taskAskQuestionsRow',           // COMMENT : l'IA peut demander, hors de l'accordéon
-      'taskPlanFirstRow',              // …et planifier d'abord : même famille, codage seulement
+      'taskPlanFirstRow',              // …et planifier d'abord : même famille, les saveurs qui codent
       'taskScheduleRow',               // QUAND : lancer plus tard, juste au-dessus du bouton qu'elle renomme
       'taskRepeatRow',                 // …ou répéter : l'autre façon de dire quand, elle aussi renomme le bouton
       'taskAdvanced',                  // session d'agent, skills — replié
@@ -146,6 +146,7 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'taskCreateMrRow',
       'taskImages',
       'taskAskQuestionsRow',
+      'taskPlanFirstRow',              // planifier d'abord : hors dépôt aussi, à la même place qu'en codage
       'taskScheduleRow',
       'taskAdvanced',
     ]);

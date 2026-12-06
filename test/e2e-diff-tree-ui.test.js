@@ -70,7 +70,7 @@ describe('Explorateur de code — l’arbre ne se referme pas sous les doigts', 
     await page.goto(app.base);
     await page.locator('[data-seg="reviewed"]').click();
     await page.waitForSelector('#reportList .card');
-    await page.locator('#reportList .card').first().click();
+    await page.locator('#reportList .card .title').first().click();
     await page.locator('#reportDetail button').filter({ hasText: /Ouvrir le code/i }).first().click();
     await page.waitForSelector('#splitView:not([hidden]) #fileContent .dl-row');
   });
@@ -138,7 +138,7 @@ describe('Explorateur de code — l’arbre ne se referme pas sous les doigts', 
      où les mêmes noms de dossiers ne parlent pas du même code. */
   test('elle ne survit pas à l’ouverture d’un autre diff', async () => {
     await page.locator('#splitClose').click();
-    await page.locator('#reportList .card').first().click();
+    await page.locator('#reportList .card .title').first().click();
     await page.locator('#reportDetail button').filter({ hasText: /Ouvrir le code/i }).first().click();
     await page.waitForSelector('#splitView:not([hidden]) #fileContent .dl-row');
     assert.equal(await ouvert('src'), true, 'on repart de la règle par défaut, pas de l’humeur d’une session précédente');

@@ -1,5 +1,5 @@
 /* ---------- Dashboard : coût tokens + tendances + légendes d'utilité ---------- */
-.dash-help { margin: -4px 0 12px; font-size: 12px; color: var(--muted); font-style: italic; }
+.dash-help { margin: -4px 0 12px; font-size: var(--fs-xs); color: var(--muted); font-style: italic; }
 
 /* Camembert des tokens par type (conic-gradient : aucun calcul d'arc SVG). */
 .donut-wrap { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -8,8 +8,8 @@
           mask: radial-gradient(circle 34px at center, transparent 98%, #000 100%); }
 .donut-legend { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 4px; }
 .donut-leg { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
-.donut-leg .dot { width: 10px; height: 10px; border-radius: 2px; flex: 0 0 10px; }
-.dash-floor { margin: 8px 0 0; font-size: 11px; }
+.donut-leg .dot { width: 10px; height: 10px; border-radius: var(--r-xs); flex: 0 0 10px; }
+.dash-floor { margin: 8px 0 0; font-size: var(--fs-2xs); }
 
 /* Barres de la tendance de note : teintées par niveau, semaine sans donnée = creux. */
 .vbar-fill.vf-good { background: var(--green); }
@@ -19,12 +19,12 @@
 
 /* Flèche de tendance par projet. */
 .proj-trend { font-weight: 700; white-space: nowrap; }
-.proj-trend.up { color: var(--green); }
-.proj-trend.down { color: var(--red); }
+.proj-trend.up { color: var(--green-text); }
+.proj-trend.down { color: var(--red-text); }
 .proj-trend.flat { color: var(--muted); }
 
 /* Badge « risque » sur les cartes MR : calculé sur les chemins du diff × règles. */
-.tag.risk { color: var(--red); border-color: var(--red); font-weight: 600; }
+.tag.risk { color: var(--red-text); border-color: var(--red); font-weight: 600; }
 .rule-label { max-width: 140px; }
 
 /* Projets liés dans la modale de contexte. */
@@ -42,17 +42,17 @@
 /* « Trouver une ref » : une ligne par branche = pastille + date de son dernier commit. */
 .findref-branches { display: flex; flex-direction: column; gap: 4px; }
 .findref-branch { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.findref-tip { color: var(--ok, #2e7d32); font-weight: 600; }
+.findref-tip { color: var(--ok); font-weight: 600; }
 
 /* « L'IA pose une question » : bandeau de statut + formulaire de réponses sur la carte. */
 /* L'accent de marque sur un fond teinté du même accent : 2,86:1 en clair pour 11 px de texte.
    Le fond s'allège et la couleur passe par la teinte réglée pour le texte. */
 .tag.needs-input { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-text); }
-.questions-box { margin: 8px 0 4px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent, #7c5cff) 45%, var(--border, #ccc)); border-radius: 10px; background: color-mix(in srgb, var(--accent, #7c5cff) 7%, transparent); }
-.questions-box .q-head { font-size: 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+.questions-box { margin: 8px 0 4px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--r-md); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.questions-box .q-head { font-size: var(--fs-md); margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
 .q-item { margin: 10px 0; }
 .q-question { font-weight: 600; }
-.q-context { font-size: 13px; margin: 2px 0 6px; }
+.q-context { font-size: var(--fs-sm); margin: 2px 0 6px; }
 .q-opts { display: flex; flex-direction: column; gap: 4px; }
 .q-opt { display: flex; align-items: center; gap: 6px; }
 .q-opt input[type=radio] { width: auto; }

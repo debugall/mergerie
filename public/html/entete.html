@@ -8,9 +8,9 @@
         <div class="brand-text">
         <!-- Nom du produit : jamais traduit → pas de data-i18n ici. -->
         <h1>Mergerie</h1>
-        <!-- Deux lignes, alignées sous le nom du produit : la phrase disait la même chose
-             sur une ligne, mais elle courait alors jusqu'à la navigation. La coupure est
-             sémantique — ce que fait l'IA, puis ce que tu fais — et non un repli de place. -->
+        <!-- Deux phrases — ce que fait l'IA, puis ce que tu fais — sur UNE ligne sous le nom du
+             produit (sur deux, elle fixait la hauteur de l'en-tête). Faute de place, la
+             coupure tombe entre les deux phrases, jamais au milieu (en-tete.css). -->
         <span class="baseline"><span data-i18n="ui.baseline.1">L'IA prépare tes MR — review, corrections, convergence.</span><span data-i18n="ui.baseline.2">C'est toi qui merges.</span></span>
         </div>
     </div>
@@ -27,18 +27,25 @@
         <span id="dryBadge" class="badge" hidden title="Mode dry-run : les rapports sont simulés, l'IA n'est pas appelée" data-i18n-title="ui.title.mode-dry-run-les-rapports">dry-run</span>
         <!-- LE MODE YOLO SE DIT, DISCRÈTEMENT : un badge, cliquable, qui mène au réglage. C'est le
              défaut d'une installation qui n'a rien touché ; le sécurisé se choisit. -->
-        <!-- CHRONO DE SESSION DE TRAVAIL. Il occupait le coin de l'écran sur les dix onglets,
-             en gros chiffres, sans dire de quoi il parlait : « 00:00 ▶ ↺ » ressemble à un
-             minuteur du produit. Il porte maintenant une icône qui le nomme, il passe APRÈS
-             les badges d'état (qui, eux, parlent de l'application), et il se réduit à l'icône
-             et au bouton de départ tant qu'il est à zéro — la remise à zéro d'un zéro ne
-             servait à rien et faisait la moitié de son encombrement. -->
-        <div id="chrono" class="chrono" title="Chrono de session de travail" data-i18n-title="ui.title.chrono-de-session-de-travail">
-            <svg class="ico ico-sm chrono-ico" aria-hidden="true"><use href="#i-clock"/></svg>
-            <span id="chronoTime">00:00</span>
-            <button id="chronoStart" title="Démarrer" data-i18n-title="ui.title.demarrer"><svg class="ico ico-sm"><use href="#i-play"/></svg></button>
-            <button id="chronoPause" title="Pause" data-i18n-title="ui.title.pause" hidden><svg class="ico ico-sm"><use href="#i-pause"/></svg></button>
-            <button id="chronoReset" title="Remettre à zéro" data-i18n-title="ui.title.remettre-a-zero"><svg class="ico ico-sm"><use href="#i-reset"/></svg></button>
+        <!-- CE QUI TOURNE, DEPUIS N'IMPORTE QUEL ÉCRAN. La section « En cours » de la Supervision, en
+             petit : l'icône tourne et compte les sessions en cours, son panneau les liste avec leur étape
+             et ouvre leur carte. Elle a pris la place du chrono de session de travail, un minuteur
+             personnel qui ne disait rien de l'application. -->
+        <div class="activite">
+            <button type="button" id="activiteBtn" class="activite-btn" aria-haspopup="true" aria-expanded="false"
+                title="Ce qui tourne" data-i18n-title="cockpit.activite.title">
+                <svg class="ico ico-sm activite-ico" aria-hidden="true"><use href="#i-refresh"/></svg>
+                <span id="activiteN" class="activite-n" hidden></span>
+            </button>
+            <div id="activitePanel" class="activite-panel" role="dialog" hidden></div>
         </div>
+        <!-- LES DÉPÔTS LOCAUX, DEPUIS N'IMPORTE QUEL ÉCRAN : Git → Dépôt local dans une fenêtre par-dessus
+             (atelier-depots.js). La pastille compte les fichiers en cours de tous les dépôts ouverts,
+             rouge s'il y a un conflit ou une opération arrêtée. -->
+        <button type="button" id="atlFenetreBtn" class="activite-btn atl-entete-btn" aria-haspopup="dialog"
+            title="Dépôts locaux — Ctrl+Shift+G" data-i18n-title="git.atelier.window.open-title" data-i18n-aria="git.atelier.window.title" aria-label="Dépôts locaux">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-branch"/></svg>
+            <span id="atlFenetreN" class="activite-n" hidden></span>
+        </button>
     </div>
 </header>

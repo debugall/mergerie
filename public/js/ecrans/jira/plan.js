@@ -101,25 +101,25 @@ function entreesHtml(b, v) {
       <div class="jira-spec-field">
         <span class="jira-spec-lbl">${esc(tr('jira.plan.lbl.tickets'))}</span>
         <div class="jira-spec-add">
-          <input type="text" id="jiraPlanEpic" value="${esc(b.epic)}" placeholder="${esc(tr('jira.plan.epic-ph'))}" />
+          <input type="text" id="jiraPlanEpic" value="${esc(b.epic)}" aria-label="${esc(tr('jira.plan.epic-ph'))}" placeholder="${esc(tr('jira.plan.epic-ph'))}" />
           <button type="button" class="btn btn-sm" data-plan-epic-load>${esc(tr('jira.plan.btn.epic'))}</button>
-          <input type="text" id="jiraPlanKeys" placeholder="${esc(tr('jira.plan.keys-ph'))}" />
+          <input type="text" id="jiraPlanKeys" aria-label="${esc(tr('jira.plan.keys-ph'))}" placeholder="${esc(tr('jira.plan.keys-ph'))}" />
           <button type="button" class="btn btn-sm" data-plan-keys-add>${esc(tr('jira.plan.btn.keys'))}</button>
         </div>
-        <input type="search" class="jira-spec-filtre" data-plan-filtre-tickets placeholder="${esc(tr('jira.plan.tickets-filter-ph'))}" value="${esc(b.filtreTickets)}" />
+        <input type="search" class="jira-spec-filtre" data-plan-filtre-tickets aria-label="${esc(tr('jira.plan.tickets-filter-ph'))}" placeholder="${esc(tr('jira.plan.tickets-filter-ph'))}" value="${esc(b.filtreTickets)}" />
         <div class="jira-plan-tickets" id="jiraPlanTickets">${ticketsHtml(b)}</div>
       </div>
       <div class="jira-spec-field">
         <span class="jira-spec-lbl">${esc(tr('jira.spec.lbl.confluence'))}</span>
         <ul class="jira-spec-pages">${b.pages.map((u, i) => `<li><span class="jira-spec-url" title="${esc(u)}">${esc(u)}</span> <button type="button" class="btn btn-sm" data-plan-page-del="${i}" title="${esc(tr('ui.delete'))}">×</button></li>`).join('')}</ul>
         <div class="jira-spec-add">
-          <input type="url" id="jiraPlanPageUrl" placeholder="${esc(tr('jira.spec.add-page-ph'))}" />
+          <input type="url" id="jiraPlanPageUrl" aria-label="${esc(tr('jira.spec.add-page-ph'))}" placeholder="${esc(tr('jira.spec.add-page-ph'))}" />
           <button type="button" class="btn btn-sm" data-plan-page-add>${esc(tr('jira.spec.btn.add-page'))}</button>
         </div>
       </div>
       <div class="jira-spec-field">
         <span class="jira-spec-lbl">${esc(tr('jira.plan.lbl.repos'))}</span>
-        <input type="search" class="jira-spec-filtre" data-plan-filtre-repos placeholder="${esc(tr('jira.spec.repos-ph'))}" value="${esc(b.filtreRepos)}" />
+        <input type="search" class="jira-spec-filtre" data-plan-filtre-repos aria-label="${esc(tr('jira.spec.repos-ph'))}" placeholder="${esc(tr('jira.spec.repos-ph'))}" value="${esc(b.filtreRepos)}" />
         <div class="jira-spec-repos" id="jiraPlanRepos">${reposHtml(b)}</div>
       </div>
       <label class="jira-spec-field"><span class="jira-spec-lbl">${esc(tr('jira.plan.lbl.complement'))}</span>

@@ -44,8 +44,8 @@ function applyKindToModal(kind) {
   const av = $('#taskAdvanced'); if (av) { av.hidden = isAsk; av.open = false; }   // replié à chaque ouverture
   // La case « l'IA peut poser une question » vit hors de l'accordéon, pour les trois saveurs à cible.
   const aq = $('#taskAskQuestionsRow'); if (aq) aq.hidden = isAsk;
-  // « Planifier d'abord » : codage sur dépôt seulement — une exploration ne code pas, le hors dépôt a son propre envoi.
-  const pf = $('#taskPlanFirstRow'); if (pf) pf.hidden = kind !== 'code';
+  // « Planifier d'abord » : les deux saveurs qui codent — sur dépôt, et hors dépôt (câblée dans son propre envoi).
+  const pf = $('#taskPlanFirstRow'); if (pf) pf.hidden = kind !== 'code' && !isLocal;
   // Le binaire : les trois saveurs à cible — une question libre part toujours sur le défaut.
   const cr = $('#taskCliRow'); if (cr && isAsk) cr.hidden = true;
   // Codage hors dépôt : dossiers locaux à la place des projets, Jira & avertissement.
@@ -233,20 +233,24 @@ function majGitLocal(kind) {
   const mr = $('#taskCreateMrRow'); const checks = $('#taskCodeChecks');
   if (!local) {
     if (mr) mr.hidden = true;
-    if (checks) checks.hidden = false;
+    if (checks) { checks.hidden = false; checks.classList.remove('task-checks-local'); }
     for (const n of ['auto_push', 'create_mr']) if (f[n]) f[n].disabled = false;
     return;
   }
   const avec = !!(f.branch && f.branch.value.trim());
-  checks.hidden = true;                                  // vérificateur, Jira, review : supposent un dépôt enregistré
+  /* Vérificateur unique, Jira, review supposent un dépôt enregistré : masqués. La CHAÎNE DE VALIDATION reste, dès
+     qu'il y a une branche — elle vérifie la branche poussée, sur le dépôt reconnu de chaque dossier. */
+  checks.hidden = !avec;
+  checks.classList.add('task-checks-local');
   $('#codeOnlyFields').hidden = false;
   mr.hidden = false;
   $('#taskConvergeRow').hidden = false;
   $('#taskCommitRow').hidden = !avec;
   if (f.converge_after.checked) f.create_mr.checked = true;
   f.create_mr.disabled = f.converge_after.checked;
-  if (f.create_mr.checked) f.auto_push.checked = true;
-  f.auto_push.disabled = f.create_mr.checked;
+  const chaine = avec && chaineVerifValeur().length > 0;   // la chaîne vérifie du code poussé
+  if (f.create_mr.checked || chaine) f.auto_push.checked = true;
+  f.auto_push.disabled = f.create_mr.checked || chaine;
 }
 for (const sel of ['#taskLocalBranch', '[name=auto_push]', '[name=create_mr]', '[name=converge_after]']) {
   const el = $(`#taskForm ${sel}`);

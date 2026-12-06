@@ -10,23 +10,72 @@
 [![CI](https://github.com/debugall/mergerie/actions/workflows/ci.yml/badge.svg)](https://github.com/debugall/mergerie/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](./LICENSE)
 
-**From prompt to merge — un cockpit de dev local, assisté par IA, pour GitLab et GitHub.**
+**Une usine logicielle personnelle, propulsée par l'IA — du ticket à la merge request prête, sur ton propre poste. Pour GitLab et GitHub.**
 
-Outil local (mono-utilisateur) pour **reviewer les merge requests GitLab et les pull requests GitHub** assisté par IA, **piloter des
-sessions de développement** automatisées (l'IA code, commite, pousse, ouvre la MR) et **explorer
-du code** en lecture seule pour répondre à une question, via un CLI d'agent (`claude` / `copilot` —
-Codex CLI et Gemini CLI sont câblés d'après leur documentation, et tout autre CLI tourne tel quel,
-avec son niveau de garantie dit en clair). Une instance chacun — et une **équipe partage le travail accumulé** par un dépôt git
-qui lui appartient, sans serveur au milieu.
+*Mergerie* transforme le CLI d'agent IA que tu paies déjà en une usine logicielle qui tourne sur ton poste :
+les tickets et les demandes entrent, les merge requests sortent — planifiées, codées, relues et corrigées
+jusqu'à ta note cible, vérifiées par tes propres commandes, leurs tests écrits —, sur tous tes dépôts à la
+fois. Tu supervises la chaîne, tu approuves les plans, **c'est toi qui merges**.
+
+**Chaque développeur fait tourner sa propre usine**, et par un dépôt git qui appartient à l'équipe — sans
+serveur au milieu — **les usines partagent leurs méthodes** : règles de review, vérificateurs, groupes de
+dépôts, réglages d'équipe, agents et leur carte du code, précisions techniques, reviews, sessions et notes.
+La session d'un collègue se reprend là où elle s'est arrêtée.
+
+Tout tourne **en local** : un serveur Node + SQLite + une interface web. Aucune donnée n'est envoyée
+ailleurs que vers les services que **tu** configures. L'outil pilote ton **abonnement Claude ou Copilot
+existant** par leur propre CLI (`claude` / `copilot` — Codex CLI et Gemini CLI sont câblés d'après leur
+documentation, et tout autre CLI tourne tel quel, avec son niveau de garantie dit en clair) : aucune clé
+d'API ni jeton supplémentaire à acheter. Voir [PLAN.md](./PLAN.md) pour l'architecture détaillée, et le
+**[Guide complet](./docs/guide.fr.md)** pour le détail de chaque onglet.
+
+![démo](docs/demo.gif)
+
+## Comment tourne l'usine
+
+```mermaid
+flowchart LR
+  T["Ticket Jira<br/>ou demande"] --> P["Plan<br/>tu l'approuves"]
+  P --> C["Code<br/>commit · push · MR"]
+  C --> R["Review ⇄ correction<br/>jusqu'à ta note"]
+  R --> V["Vérification<br/>tes commandes, base contre branche"]
+  V --> X["Tests écrits<br/>rejoués au vert"]
+  X --> M["MR prête"]
+  M --> Y(("Tu merges"))
+```
+
+Chaque poste est un choix sur la session — *Planifier d'abord*, *…puis converger*, une chaîne de validation,
+les tests à écrire — et une session couvre **N dépôts ou dossiers locaux**, chacun dans sa propre passe, qui
+sait quelle part est la sienne. Quand la chaîne qu'il te faut n'est pas celle-là, **dessine-la** dans
+**Pipelines** : des nœuds reliés par des flèches, lancés à la main, à heure fixe, sur un événement ou depuis
+un ticket, avec des approbations et des boucles bornées. La **Supervision** est la salle de contrôle : ce qui
+t'attend (un plan, une question, une vérification rouge, une erreur), ce qui tourne, ce qui a abouti.
+**Lancer ma journée** ouvre une session par ticket qui t'est assigné.
+
+```mermaid
+flowchart TB
+  subgraph M1["Ton poste"]
+    F1["Usine<br/>ton agent · tes jetons"]
+  end
+  subgraph M2["Le poste d'un collègue"]
+    F2["Usine<br/>son agent · ses jetons"]
+  end
+  subgraph M3["Le poste d'un autre collègue"]
+    F3["Usine<br/>son agent · ses jetons"]
+  end
+  G[("Dépôt git de l'équipe<br/>règles · vérificateurs · groupes de dépôts<br/>connaissance des agents · sessions · notes")]
+  F1 <--> G
+  F2 <--> G
+  F3 <--> G
+```
+
+Ce qui reste sur chaque poste : l'agent et son abonnement, les jetons, les chemins, et les décisions —
+lancer, approuver un plan, merger. Le code qui arrive par le dépôt partagé attend ton approbation avant de
+tourner ici. Aucune file centrale ne distribue le travail : c'est une **flotte d'usines qui partagent leurs
+méthodes**, pas un serveur.
 
 Dans toute la documentation, **« MR »** désigne indifféremment une *merge request* GitLab ou une
 *pull request* GitHub : les écrans et les actions sont les mêmes.
-
-Tout tourne **en local** : un serveur Node + SQLite + une interface web. Aucune donnée n'est envoyée
-ailleurs que vers les services que **tu** configures. L'outil pilote ton **abonnement Claude ou Copilot existant**
-par leur propre CLI — aucune clé d'API ni jeton supplémentaire à acheter. L'IA **prépare** (review, corrections, convergence),
-c'est **toi** qui merges. Voir [PLAN.md](./PLAN.md) pour l'architecture détaillée, et le
-**[Guide complet](./docs/guide.fr.md)** pour le détail de chaque onglet.
 
 ## Démarrage
 
@@ -115,7 +164,7 @@ demandent de traverser des dossiers.
   lignes — un seul exemplaire, relu par tous au même endroit, et ce commentaire peut compter les constats
   de la passe (`{blockers}`, `{majors}`, `{minors}`). Et le verdict que la forge lit elle-même : un bouton **Approuver** (approbation GitLab, review `APPROVE` GitHub — jamais une rafale de commentaires inline), **Résoudre / Rouvrir** sur chaque fil de discussion, et la **CI de la forge** (pipeline GitLab avec la couverture de tests qu'il déclare, checks GitHub) en badge sur chaque carte, à côté des **reviewers demandés**, des **assignés** et des **👍** que porte la forge. Une merge request **en conflit**, ou simplement **en retard sur sa cible** (la carte dit de combien de commits), porte `Mettre à jour avec l'IA` : une session de codage pré-remplie fusionne la cible dans la branche, résout les conflits et les commite — des commits ajoutés, pas d'historique réécrit, donc pas de force push — sans pousser : tu relis, puis tu pousses. Le brief du matin compte ce qui est **prêt à merger** — note au-dessus du seuil, vérification verte, aucun ticket en travers. Rien n'est mergé : l'outil dit combien n'attendent qu'une décision. Deux merge requests ouvertes du même dépôt qui modifient les **mêmes fichiers** le disent sur leur carte — `croise !214 · 3 fichiers · 2 j`, les chemins communs dans un panneau — avant que la forge ne parle de conflit : un fait calculé depuis les listes de fichiers relevées à la découverte, sans IA, sans verdict ; le brief du matin liste les paires. Et chaque carte compte les **fichiers de test** que la merge request modifie — `14 fichiers · 0 test`, accentué quand le code change sans un test, par motifs de chemin, sans prétendre à une couverture — et les **dépendances** qu'elle ajoute — `+2 dépendances · 1 majeur`, lues dans le diff de ses manifestes (`package.json`, `go.mod`, `pom.xml`…) gardé au relevé des fichiers, sans verdict — et, si tu actives le **contrôle au registre** (décoché d'office ; c'est le seul appel qui parte ailleurs que vers ta forge et Jira), `· 1 inconnue` quand le registre public ne connaît pas ce nom. Une merge request dont la branche embarque les commits d'une autre merge request ouverte dit `contient !214` — et l'autre `contenue dans !219` — avec le diff propre dans un panneau : l'ordre de merge, lu sur la carte, d'après git seul. Et un mois plus tard, l'outil dit si un rapport au vert a tenu : `retouchée par !230 · 3 j · 23 lignes` sur la carte d'une merge request mergée dont une autre a réécrit le code dans la fenêtre — `git blame` sur les lignes retirées, un fait, jamais un verdict —, requalifiable à la main, et dans Stats la table **Note contre retouche**, par tranche de note, jamais par personne.
 - **Supervision** (dernier sous-onglet de Dev IA, une pastille orange au menu qui compte ce qui t'attend) — la vue qu'on laisse ouverte le matin : ce qui t'attend (questions, plans, chaînes de validation arrêtées avec leur raison, erreurs), ce qui tourne, ce qui a abouti, chaque session dessinée en **pipeline** — un rail avec un nœud par phase : code et push avec sa merge request, convergence avec sa dernière note et la courbe vers l'objectif, une grille des vérificateurs sur la base, la branche et le diagnostic, le test de couverture, validée —, la phase active qui tourne ou respire avec depuis combien de temps elle tourne ou attend, chaque phase qui se déplie en ses étapes, un pipeline entier par dépôt (validation comprise), et **Continuer** quand elle s'arrête sur une étape ; la même frise est sur chaque carte de Codage et de Codage sur dépôt local, suivie en direct — et **Lancer ma journée**, une session de codage par ticket Jira coché, ses dépôts et sa demande lus dans le ticket ou saisis dans la fenêtre à côté du contenu du ticket et des dépôts qu'il cite, lancées ou enregistrées une par une, supprimables avec les autres sessions du même ticket, la chaîne de validation reprise d'une session modèle.
-- **Dev IA** — sessions de codage automatisées (l'IA code, commite, pousse, ouvre la MR, et — au bout d'une chaîne de validation toute verte — écrit les tests que tu as décrits là où ils vivent : dans la MR, ou dans ton dépôt de tests par une merge request en brouillon, écrite par une passe neuve qui tourne dans ton clone local et lit la fonctionnalité sur ses branches, en place ; puis chaque vérificateur est rejoué, un à la fois par dépôt, les prouve et passe cette merge request prête), **codage sur dépôt local** (avec, en option, commit, push, merge request et **convergence** — à la création ou plus tard depuis la carte ; et **exportable en script bash autonome** qui la rejoue — mêmes dossiers, même demande, puis commit, push et merge request, jetons demandés au lancement — ou avec la **boucle de convergence** en plus : l'agent relit le diff complet en lecture seule, le note, puis corrige, commite, pousse et relit jusqu'au seuil). La **session de codage partagée** d'un collègue se **reprend sur ce poste** : une session neuve, à toi, sur la tête de sa branche telle que la forge la donne, dont l'agent reçoit tout l'historique de la sienne — jamais résumé — puis ta consigne ; sa session n'est pas touchée et les deux cartes disent la filiation. Une session de codage ou d'exploration peut aussi **se répéter** (« Répéter » : chaque jour, certains jours de la semaine ou chaque mois, avec des raccourcis et la prochaine échéance affichée en direct) : elle devient un modèle dans **Dev IA → Récurrentes**, et chaque échéance crée une session neuve — sa branche datée, sa MR, son rapport — qui part seule ; une échéance est sautée tant que la précédente tourne, et en option quand aucun commit n'est arrivé depuis ; les N dernières sessions sont gardées, et toute carte de session se **rend récurrente** avec ↻.
+- **Dev IA** — sessions de codage automatisées (l'IA code, commite, pousse, ouvre la MR, et — au bout d'une chaîne de validation toute verte — écrit les tests que tu as décrits là où ils vivent : dans la MR, ou dans ton dépôt de tests par une merge request en brouillon, écrite par une passe neuve qui tourne dans ton clone local et lit la fonctionnalité sur ses branches, en place ; puis chaque vérificateur est rejoué, un à la fois par dépôt, les prouve et passe cette merge request prête), **codage sur dépôt local** (avec, en option, commit, push, merge request, **convergence** — à la création ou plus tard depuis la carte — et une **chaîne de validation** sur la branche poussée, menée par une session de validation sur le dépôt reconnu du dossier ; et **exportable en script bash autonome** qui la rejoue — mêmes dossiers, même demande, puis commit, push et merge request, jetons demandés au lancement — ou avec la **boucle de convergence** en plus : l'agent relit le diff complet en lecture seule, le note, puis corrige, commite, pousse et relit jusqu'au seuil ; chaque exécution est historisée — état, journal, sorties de l'agent, note de passation, secrets masqués — et `--resume` reprend un run interrompu, ici ou sur le poste d'un collègue). La **session de codage partagée** d'un collègue se **reprend sur ce poste** : une session neuve, à toi, sur la tête de sa branche telle que la forge la donne, dont l'agent reçoit tout l'historique de la sienne — jamais résumé — puis ta consigne ; sa session n'est pas touchée et les deux cartes disent la filiation. Une session de codage ou d'exploration peut aussi **se répéter** (« Répéter » : chaque jour, certains jours de la semaine ou chaque mois, avec des raccourcis et la prochaine échéance affichée en direct) : elle devient un modèle dans **Dev IA → Récurrentes**, et chaque échéance crée une session neuve — sa branche datée, sa MR, son rapport — qui part seule ; une échéance est sautée tant que la précédente tourne, et en option quand aucun commit n'est arrivé depuis ; les N dernières sessions sont gardées, et toute carte de session se **rend récurrente** avec ↻.
   (avec retour de l'IA et demande de correction), **exploration** de code en lecture seule et **questions
   libres** posées hors de tout dépôt (gardées, libellées, reprenables) ; les dépôts d'une session se
   **nomment dans la demande** (`&&tarification&feature/x` ajoute le dépôt et sa branche au fil de la frappe,
@@ -129,7 +178,8 @@ demandent de traverser des dossiers.
   pour l'annuler, lancer à la main l'annule aussi, et la date est celle de *ton* poste — c'est
   lui qui lance, et il rattrape le lancement s'il était éteint à l'heure dite. Un suivi peut s'**écrire
   pendant que la session tourne** et attend sur la carte — ou part de lui-même à la fin si tu coches la
-  case. Les sessions terminées se **rangent** sans être supprimées. **« Planifier d'abord »** : la première
+  case. Les sessions terminées se **rangent** sans être supprimées. **« Planifier d'abord »** — sur dépôt ou
+  hors dépôt, dossier par dossier —, avec une étape **Plan** sur la frise du déroulé : la première
   passe lit et rend un plan, on le lit, on envoie des retours qui le font réécrire par la même session
   (depuis la carte ou depuis la vue du plan elle-même), et **« Approuver et coder »** reprend cette session
   pour le réaliser. Pendant qu'une session tourne, le champ de suivi propose **« Stopper et reprendre avec
@@ -139,6 +189,7 @@ demandent de traverser des dossiers.
   et chaque message d'agent tronqué ou chaque `Edit` porte un **« … voir »** qui ouvre le texte entier ou
   le diff. Les jobs qui touchent des dépôts différents **tournent en parallèle d'eux-mêmes**, ceux lancés à
   la main d'abord.
+- **Pipelines** (un sous-onglet de Dev IA, avec au menu le nombre de ce qui t'attend) — quand l'enchaînement voulu n'est pas celui d'une session, **dessine-le** : des nœuds posés sur un canevas et reliés par des flèches, chaque nœud une opération que Mergerie sait déjà faire — Codage, Review, Convergence, Vérification, Diagnostic, Tests, Agent, Git, Merge request, Jira, Sortie —, plus Condition, Approbation et Pour chaque, derrière un déclencheur (Manuel, Horaire, Événement, Ticket). Une flèche part d'une **issue** (`fait`, `échec`, `vert`, `branche cassée`…) ; une flèche qui revient est une **boucle**, bornée par un nombre (`↺ ×3`) ; un nœud lit ce qu'un nœud en amont a rendu par `{{noeud.sortie}}`. Chaque élément de la palette a son `?` : à quoi il sert, quand ne pas l'utiliser, ce qu'il écrit ailleurs. **Lancer…** montre le formulaire du déclencheur et le canevas, ajustable pour ce lancement seulement ; le lancement est le même dessin, en direct, chaque nœud ouvrant son objet habituel (la session dans Dev IA, le rapport dans Reviews, la vérification). Il ne s'arrête jamais en silence : une question d'agent, une base cassée, un conflit de merge ou une approbation le posent sur **À toi**, avec la réponse sur place — rejouer un nœud, le passer, accorder une passe à une boucle, modifier la suite, relancer avec modifications. Un pipeline qui part tout seul a ses plafonds, ne se déclenche jamais sur ses propres événements, et doit avoir **Écritures autorisées** coché pour commenter, merger, taguer, changer un statut — et pour tout ce qui pousse sur une branche (Codage, Convergence, Tests, Diagnostic, une commande git) : sous un déclencheur Événement, cette branche peut être celle d'un collègue. Trois modèles à dupliquer (**Ticket → MR prête**, **Nouvelle MR → review + vérif**, **Release nocturne**) ; export / import JSON pour en passer un à un collègue. Pas besoin de Codage pour **écrire les tests de la merge request d'un autre** : pars de la merge request (ou de dépôts avec une branche chacun), Vérification → Tests, et le pipeline rend la merge request de tests sans toucher à la branche du développeur. Il s'ajoute à la fenêtre de session, à la Supervision et aux sessions récurrentes — il n'en remplace aucune. Voir le [guide](./docs/guide.fr.md#pipelines).
 - **Agents** — des **profils de session** : un rôle, un périmètre, des outils, des skills, une sortie, parfois un horaire. Deux exemples livrés — l'**enquêteur d'incident**, qui trouve dans quel dépôt et quel fichier vit le code désigné par une trace, et le **documentaliste**, qui tient la carte des services dans une page de notes — avec un schéma « qui appelle qui » et, pour chaque dépôt, son schéma de base lu dans les migrations. Et les **agents de domaine** : on donne un sujet, le cartographe écrit la carte du sujet à travers les dépôts — chemins vérifiés un par un, âge de la carte compté sans IA, mise à jour relue et validée. Un agent ne pousse jamais et ne publie jamais de lui-même.
 - **Vérification objective** — une liste de commandes (`npm ci`, `npm test`) donne à
   une merge request un verdict qui n'est pas un avis : `✓ vérifié`, `✗ 2 tests cassés`, `⚠ base déjà rouge`. Les
@@ -172,11 +223,19 @@ demandent de traverser des dossiers.
   conflit de chaque fichier en un seul job, avec sa raison, que tu valides une par une ; une vue **plein
   écran** met les versions côte à côte et saute de conflit en conflit ; puis commit et push, chacun derrière
   sa confirmation),
-  explorateur de branches, recherche de refs, **tags par période** (tous les tags posés entre deux dates,
-  tous dépôts confondus, copiés en tableau prêt pour Teams), **préparations de vérification** (des dépôts sur
+  explorateur de branches avec une **chronologie** des branches et des tags sur 1, 3, 6 ou 12 mois (un clic sur une branche y récupère `main` s'il n'y a pas de conflit, ou la supprime), recherche de refs, **tags par période** (tous les tags posés entre deux dates,
+  tous dépôts confondus, copiés en tableau prêt pour Teams, ou transformés en préparation de vérification), **préparations de vérification** (des dépôts sur
   une branche ou un tag, des vérificateurs lancés l'un après l'autre en arrière-plan, arrêt au premier rouge,
-  chaque verdict sur la carte) et **comparaison de deux dépôts** (sans histoire
-  commune nécessaire), suppressions **restaurables**, tout **avec aperçu**.
+  chaque verdict sur la carte, et « Se positionner » qui met tes clones locaux sur ces refs) et **comparaison de deux dépôts** (sans histoire
+  commune nécessaire), suppressions **restaurables**, tout **avec aperçu** ; et un **client git sur tes projets
+  locaux** (*Dépôt local*, plusieurs ouverts côte à côte en onglets, aussi dans une fenêtre par-dessus n’importe quel écran — bouton de l’en-tête ou Ctrl+Shift+G) : changer de branche, fichiers en cours et leur diff, annuler un ou plusieurs
+  fichiers, indexer, commiter, pousser, stash, **chronologie** des branches et des tags (créer, supprimer et pousser un tag, récupérer une branche dans une autre, supprimer une branche, actualiser depuis origin avec prune), **une recherche dans le contenu de tous les fichiers** (casse, mot entier, expression régulière, filtre de chemins), historique — se placer sur un commit, y brancher, revert,
+  reset —, **l'arbre du dépôt** (le statut de chaque fichier, son contenu coloré sur le disque ou sur une
+  autre branche, son historique), **l'historique d'un fichier** (renommages suivis, récupérer une version), **merger une branche**
+  et **résoudre les conflits dans un outil à trois volets à la IntelliJ** (ta version, le résultat éditable,
+  la leur ; flèches par changement, « les deux », changements sans conflit appliqués d'office), puis
+  terminer ou abandonner le merge, le rebase ou le stash ; chaque geste qui jette du travail étant d'abord
+  sauvegardé et rétablissable.
 - **Docker** *(un plugin : [docker-mergerie](https://gitlab.com/amady/docker-mergerie), à installer depuis Réglages → Plugins)* — état des projets compose (drift `.env`, santé), actions par lot, **logs live** multi-containers,
   badges d'erreur dans le menu.
 - **Plugins** — étendre Mergerie sans toucher à son cœur : un plugin est un dossier avec un manifeste et un

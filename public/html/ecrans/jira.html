@@ -16,7 +16,7 @@
         <div id="jiraError"></div>
         <div class="jira-layout">
             <div class="jira-list-col">
-                <input id="jiraSearch" type="search" class="jira-search" placeholder="Rechercher un ticket…" data-i18n-placeholder="jira.search" />
+                <input id="jiraSearch" type="search" class="jira-search" placeholder="Rechercher un ticket…" data-i18n-placeholder="jira.search" data-i18n-aria="jira.search" aria-label="Rechercher un ticket" />
                 <div id="jiraStatusQuick" class="jira-status-quick" role="group" data-i18n-aria="jira.quick.title" hidden></div>
                 <div id="jiraList" class="jira-list"></div>
             </div>
@@ -25,7 +25,7 @@
                 <details id="jiraAssigneeFilter" class="jira-status-filter" hidden>
                     <summary><svg class="ico ico-sm"><use href="#i-bot"/></svg> <span data-i18n="jira.assignees">Assignés</span> <span id="jiraAssigneeFilterCount" class="muted"></span></summary>
                     <div class="jira-sf-pop">
-                        <input id="jiraAssigneeSearch" type="search" class="jira-sf-search" placeholder="Rechercher une personne…" data-i18n-placeholder="jira.people-search" />
+                        <input id="jiraAssigneeSearch" type="search" class="jira-sf-search" placeholder="Rechercher une personne…" data-i18n-placeholder="jira.people-search" data-i18n-aria="jira.people-search" aria-label="Rechercher une personne" />
                         <div class="jira-sf-actions">
                             <button type="button" class="btn btn-sm btn-ghost" data-jsfall="assignee" data-i18n="jira.sf.all">Tout cocher</button>
                             <button type="button" class="btn btn-sm btn-ghost" data-jsfnone="assignee" data-i18n-title="jira.sf.none-assignee-title" data-i18n="jira.sf.none">Tout décocher</button>
@@ -36,7 +36,7 @@
                 <details id="jiraStatusFilter" class="jira-status-filter" hidden>
                     <summary><svg class="ico ico-sm"><use href="#i-sliders"/></svg> <span data-i18n="jira.statuses">Statuts</span> <span id="jiraStatusFilterCount" class="muted"></span></summary>
                     <div class="jira-sf-pop">
-                        <input id="jiraStatusSearch" type="search" class="jira-sf-search" placeholder="Rechercher un statut…" data-i18n-placeholder="jira.status-search" />
+                        <input id="jiraStatusSearch" type="search" class="jira-sf-search" placeholder="Rechercher un statut…" data-i18n-placeholder="jira.status-search" data-i18n-aria="jira.status-search" aria-label="Rechercher un statut" />
                         <div class="jira-sf-actions">
                             <button type="button" class="btn btn-sm btn-ghost" data-jsfall="status" data-i18n="jira.sf.all">Tout cocher</button>
                             <button type="button" class="btn btn-sm btn-ghost" data-jsfnone="status" data-i18n="jira.sf.none">Tout décocher</button>
@@ -57,7 +57,7 @@
                 <details id="jiraSprintFilter" class="jira-status-filter" hidden>
                     <summary><svg class="ico ico-sm"><use href="#i-repeat"/></svg> <span data-i18n="jira.sprints">Sprints</span> <span id="jiraSprintFilterCount" class="muted"></span></summary>
                     <div class="jira-sf-pop">
-                        <input id="jiraSprintSearch" type="search" class="jira-sf-search" placeholder="Rechercher un sprint…" data-i18n-placeholder="jira.sprint-search" />
+                        <input id="jiraSprintSearch" type="search" class="jira-sf-search" placeholder="Rechercher un sprint…" data-i18n-placeholder="jira.sprint-search" data-i18n-aria="jira.sprint-search" aria-label="Rechercher un sprint" />
                         <div class="jira-sf-actions">
                             <button type="button" class="btn btn-sm btn-ghost" data-jsfnone="sprint" data-i18n="jira.sf.none">Tout décocher</button>
                         </div>
@@ -79,7 +79,7 @@
 
         <div id="jiraSubWatch" hidden>
             <div class="toolbar">
-                <input id="jiraWatchKey" type="text" class="jira-watch-key" spellcheck="false" autocomplete="off" placeholder="PROJ-1421" data-i18n-placeholder="jira.watch.ph" />
+                <input id="jiraWatchKey" type="text" class="jira-watch-key" spellcheck="false" autocomplete="off" placeholder="PROJ-1421" data-i18n-placeholder="jira.watch.ph" data-i18n-aria="jira.watch.key-aria" aria-label="Clé du ticket à suivre" />
                 <textarea id="jiraWatchNote" class="jira-watch-note" rows="2" maxlength="500" placeholder="pourquoi tu le surveilles (optionnel)" data-i18n-placeholder="jira.watch.note-ph" data-i18n-title="jira.watch.note-hint" title="Entrée passe à la ligne ; Ctrl/Cmd + Entrée enregistre."></textarea>
                 <button id="jiraWatchAdd" class="btn btn-primary" data-i18n-title="jira.watch.add-title"><svg class="ico"><use href="#i-eye"/></svg><span data-i18n="jira.watch.add">Surveiller</span></button>
                 <button id="jiraWatchCheck" class="btn" data-i18n-title="jira.watch.check-title"><svg class="ico"><use href="#i-refresh"/></svg><span data-i18n="jira.watch.check">Vérifier maintenant</span></button>
@@ -109,7 +109,7 @@
             <!-- Même disposition que « Mes tickets » : la liste à gauche, le ticket (avec sa précision technique) à droite. -->
             <div class="jira-layout">
                 <div class="jira-list-col">
-                    <input id="jiraAnaSearch" type="search" class="jira-search" placeholder="Rechercher un ticket analysé…" data-i18n-placeholder="jira.ana.search" />
+                    <input id="jiraAnaSearch" type="search" class="jira-search" placeholder="Rechercher un ticket analysé…" data-i18n-placeholder="jira.ana.search" data-i18n-aria="jira.ana.search" aria-label="Rechercher un ticket analysé" />
                     <div id="jiraAnaList" class="jira-list"></div>
                 </div>
                 <div class="jira-detail-col">
@@ -130,7 +130,7 @@
             <div class="jira-plan-layout">
                 <aside class="jira-plan-side">
                     <button type="button" id="jiraPlanNew" class="btn btn-primary"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="jira.plan.new">Nouveau plan</span></button>
-                    <input id="jiraPlanSearch" type="search" class="search" placeholder="Rechercher un plan…" data-i18n-placeholder="jira.plan.search-ph" />
+                    <input id="jiraPlanSearch" type="search" class="search" placeholder="Rechercher un plan…" data-i18n-placeholder="jira.plan.search-ph" data-i18n-aria="jira.plan.search-ph" aria-label="Rechercher un plan" />
                     <div id="jiraPlanList" class="jira-plan-list"></div>
                 </aside>
                 <div id="jiraPlanMain" class="jira-plan-main"></div>
@@ -144,10 +144,10 @@
                 <!-- La plage de MOUVEMENT, facultative : seuls les tickets qui ont bougé dedans (création,
                      mise à jour, changement de statut, d'assigné, de priorité, de résolution) sont comptés. -->
                 <span class="jira-stats-plage" data-i18n-title="jira.stats.dates.hint" title="">
-                    <span class="muted" data-i18n="jira.stats.dates.from">Mouvement du</span>
-                    <input type="date" id="jiraStatsDepuis" />
-                    <span class="muted" data-i18n="jira.stats.dates.to">au</span>
-                    <input type="date" id="jiraStatsJusqua" />
+                    <span class="muted" id="jiraStatsDepuisLbl" data-i18n="jira.stats.dates.from">Mouvement du</span>
+                    <input type="date" id="jiraStatsDepuis" aria-labelledby="jiraStatsDepuisLbl" />
+                    <span class="muted" id="jiraStatsJusquaLbl" data-i18n="jira.stats.dates.to">au</span>
+                    <input type="date" id="jiraStatsJusqua" aria-labelledby="jiraStatsDepuisLbl jiraStatsJusquaLbl" />
                     <button type="button" class="btn btn-icon btn-sm" id="jiraStatsDatesClear" data-i18n-title="jira.stats.dates.clear" title="" hidden><svg class="ico"><use href="#i-close"/></svg></button>
                 </span>
                 <span id="jiraStatsInfo" class="muted"></span>
@@ -156,7 +156,7 @@
                 <details id="jiraStatsAssigneeFilter" class="jira-status-filter" hidden>
                     <summary><svg class="ico ico-sm"><use href="#i-bot"/></svg> <span data-i18n="jira.assignees">Assignés</span> <span id="jiraStatsAssigneeFilterCount" class="muted"></span></summary>
                     <div class="jira-sf-pop">
-                        <input id="jiraStatsAssigneeSearch" type="search" class="jira-sf-search" data-jss="assignee" placeholder="Rechercher une personne…" data-i18n-placeholder="jira.people-search" />
+                        <input id="jiraStatsAssigneeSearch" type="search" class="jira-sf-search" data-jss="assignee" placeholder="Rechercher une personne…" data-i18n-placeholder="jira.people-search" data-i18n-aria="jira.people-search" aria-label="Rechercher une personne" />
                         <div class="jira-sf-actions">
                             <button type="button" class="btn btn-sm btn-ghost" data-jsall="assignee" data-i18n="jira.sf.all">Tout cocher</button>
                             <button type="button" class="btn btn-sm btn-ghost" data-jsnone="assignee" data-i18n-title="jira.sf.none-assignee-title" data-i18n="jira.sf.none">Tout décocher</button>
@@ -167,7 +167,7 @@
                 <details id="jiraStatsStatusFilter" class="jira-status-filter" hidden>
                     <summary><svg class="ico ico-sm"><use href="#i-sliders"/></svg> <span data-i18n="jira.statuses">Statuts</span> <span id="jiraStatsStatusFilterCount" class="muted"></span></summary>
                     <div class="jira-sf-pop">
-                        <input id="jiraStatsStatusSearch" type="search" class="jira-sf-search" data-jss="status" placeholder="Rechercher un statut…" data-i18n-placeholder="jira.status-search" />
+                        <input id="jiraStatsStatusSearch" type="search" class="jira-sf-search" data-jss="status" placeholder="Rechercher un statut…" data-i18n-placeholder="jira.status-search" data-i18n-aria="jira.status-search" aria-label="Rechercher un statut" />
                         <div class="jira-sf-actions">
                             <button type="button" class="btn btn-sm btn-ghost" data-jsall="status" data-i18n="jira.sf.all">Tout cocher</button>
                             <button type="button" class="btn btn-sm btn-ghost" data-jsnone="status" data-i18n="jira.sf.none">Tout décocher</button>
@@ -178,7 +178,7 @@
                 <details id="jiraStatsSprintFilter" class="jira-status-filter" hidden>
                     <summary><svg class="ico ico-sm"><use href="#i-repeat"/></svg> <span data-i18n="jira.sprints">Sprints</span> <span id="jiraStatsSprintFilterCount" class="muted"></span></summary>
                     <div class="jira-sf-pop">
-                        <input id="jiraStatsSprintSearch" type="search" class="jira-sf-search" data-jss="sprint" placeholder="Rechercher un sprint…" data-i18n-placeholder="jira.sprint-search" />
+                        <input id="jiraStatsSprintSearch" type="search" class="jira-sf-search" data-jss="sprint" placeholder="Rechercher un sprint…" data-i18n-placeholder="jira.sprint-search" data-i18n-aria="jira.sprint-search" aria-label="Rechercher un sprint" />
                         <div class="jira-sf-actions">
                             <button type="button" class="btn btn-sm btn-ghost" data-jsnone="sprint" data-i18n="jira.sf.none">Tout décocher</button>
                         </div>

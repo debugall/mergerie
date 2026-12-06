@@ -112,8 +112,14 @@ async function fillDashboardActivity() {
 
   const dormants = projets.filter(endormi).length;
   const partiels = projets.filter((p) => p.partiel).length;
+  /* LES DÉPÔTS À ZÉRO SE REPLIENT. Six barres vides marquées « 0 » sur neuf occupaient plus de
+     place que l'activité elle-même : elles restent consultables, sous une seule ligne. */
+  const actifs = projets.filter((p) => p.totalDays > 0);
+  const vides = projets.filter((p) => !(p.totalDays > 0));
   el.innerHTML = entete
-    + `<div class="pab-chart" role="group" aria-label="${esc(tr('stats.activity.title'))}">${projets.map(barre).join('')}</div>`
+    + `<div class="pab-chart" role="group" aria-label="${esc(tr('stats.activity.title'))}">${actifs.map(barre).join('')}</div>`
+    + (vides.length ? `<details class="pab-vides"><summary class="muted">${esc(tr('stats.activity.empty-group', { n: vides.length, count: vides.length }))}</summary>
+        <div class="pab-chart">${vides.map(barre).join('')}</div></details>` : '')
     // Légende : chaque mois avec sa pastille, dans l'ordre du graphe.
     + `<div class="pab-legend">
         ${mois.map((m, i) => `<span class="pab-mois"><span class="pab-key" style="--c:var(--mois-${i + 1})"></span>${esc(libelleMois(m))}${i === mois.length - 1 ? '*' : ''}</span>`).join('')}

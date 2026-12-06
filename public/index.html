@@ -78,6 +78,11 @@
 <link rel="stylesheet" href="/css/ecrans/git-verificateur.css" />
 <link rel="stylesheet" href="/css/ecrans/reglages-securite.css" />
 <link rel="stylesheet" href="/css/ecrans/cockpit.css" />
+<link rel="stylesheet" href="/css/ecrans/pipelines-canevas.css" />
+<link rel="stylesheet" href="/css/ecrans/pipelines.css" />
+<link rel="stylesheet" href="/css/ecrans/git-frise.css" />
+<link rel="stylesheet" href="/css/ecrans/git-atelier.css" />
+<link rel="stylesheet" href="/css/ecrans/git-atelier-fusion.css" />
     <!-- LES PLUGINS ACTIFS posent ici leurs feuilles de style (src/plugins/pageplugins.js). -->
     <!--@plugins:styles-->
     <!-- Le thème avant le premier rendu. Un FICHIER et non un script en ligne : la politique
@@ -150,6 +155,8 @@
 <!--@include html/modales/dashboard.html-->
 
 
+<!--@include html/modales/pipelines.html-->
+
 <!--@include html/modales/transverse.html-->
 
 <!--@include html/modales/reviews-merge.html-->
@@ -192,6 +199,9 @@
 <script src="/i18n/jobs.js"></script>
 <script src="/i18n/plugins.js"></script>
 <script src="/i18n/cockpit.js"></script>
+<script src="/i18n/pipelines.js"></script>
+<script src="/i18n/pipelines-ecran.js"></script>
+<script src="/i18n/pipelines-editeur.js"></script>
 <!-- Les dictionnaires des plugins actifs, AVANT le moteur qui les lit ; puis leurs déclarations d'écran, en JSON (pas un script : du texte que js/transverse/plugins.js lit). -->
 <!--@plugins:i18n-->
 <!--@plugins:meta-->
@@ -199,6 +209,7 @@
 <script src="/runtime/ansi-runtime.js"></script>
 <script src="/runtime/notes-runtime.js"></script>
 <script src="/runtime/jetons-runtime.js"></script>
+<script src="/runtime/fusion-runtime.js"></script>
 <script src="/js/core/dom.js"></script>
 <script src="/js/core/i18n.js"></script>
 <script src="/js/core/securite.js"></script>
@@ -213,6 +224,7 @@
 <script src="/js/core/infobulle.js"></script>
 <script src="/js/core/theme.js"></script>
 <script src="/js/core/redessin.js"></script>
+<script src="/js/core/code.js"></script>
 <script src="/js/transverse/plugins.js"></script>
 <script src="/js/transverse/erreurs.js"></script>
 <script src="/js/transverse/modale.js"></script>
@@ -234,6 +246,7 @@
 <script src="/js/transverse/kit.js"></script>
 <script src="/js/transverse/presence.js"></script>
 <script src="/js/transverse/frise.js"></script>
+<script src="/js/transverse/activite-entete.js"></script>
 <script src="/js/ecrans/reviews/liste.js"></script>
 <script src="/js/ecrans/reviews/merge.js"></script>
 <script src="/js/ecrans/reviews/rapports.js"></script>
@@ -249,6 +262,7 @@
 <script src="/js/ecrans/reviews/dependances.js"></script>
 <script src="/js/ecrans/reviews/empilees.js"></script>
 <script src="/js/ecrans/reviews/retouches.js"></script>
+<script src="/js/ecrans/reviews/rangement.js"></script>
 <script src="/js/ecrans/dashboard/dashboard.js"></script>
 <script src="/js/ecrans/dashboard/activite.js"></script>
 <script src="/js/ecrans/dashboard/apercu.js"></script>
@@ -307,6 +321,16 @@
 <script src="/js/ecrans/git/tags-periode.js"></script>
 <script src="/js/ecrans/git/ecouteurs.js"></script>
 <script src="/js/ecrans/git/verificateur.js"></script>
+<script src="/js/ecrans/git/frise.js"></script>
+<script src="/js/ecrans/git/atelier.js"></script>
+<script src="/js/ecrans/git/atelier-stash.js"></script>
+<script src="/js/ecrans/git/atelier-historique.js"></script>
+<script src="/js/ecrans/git/atelier-fichier.js"></script>
+<script src="/js/ecrans/git/atelier-fusion.js"></script>
+<script src="/js/ecrans/git/atelier-arbre.js"></script>
+<script src="/js/ecrans/git/atelier-chrono.js"></script>
+<script src="/js/ecrans/git/atelier-depots.js"></script>
+<script src="/js/ecrans/git/atelier-recherche.js"></script>
 <script src="/js/ecrans/jira/liste.js"></script>
 <script src="/js/ecrans/jira/filtres.js"></script>
 <script src="/js/ecrans/jira/detail.js"></script>
@@ -341,6 +365,21 @@
 <script src="/js/ecrans/reglages/skill-export.js"></script>
 <script src="/js/ecrans/cockpit/cockpit.js"></script>
 <script src="/js/ecrans/cockpit/journee.js"></script>
+<script src="/js/ecrans/pipelines/routage.js"></script>
+<script src="/js/ecrans/pipelines/editeur-modele.js"></script>
+<script src="/js/ecrans/pipelines/champs.js"></script>
+<script src="/js/ecrans/pipelines/champs-listes.js"></script>
+<script src="/js/ecrans/pipelines/fleches.js"></script>
+<script src="/js/ecrans/pipelines/panneau.js"></script>
+<script src="/js/ecrans/pipelines/aide.js"></script>
+<script src="/js/ecrans/pipelines/editeur-palette.js"></script>
+<script src="/js/ecrans/pipelines/editeur-gestes.js"></script>
+<script src="/js/ecrans/pipelines/canevas.js"></script>
+<script src="/js/ecrans/pipelines/liste.js"></script>
+<script src="/js/ecrans/pipelines/gestes.js"></script>
+<script src="/js/ecrans/pipelines/fenetre.js"></script>
+<script src="/js/ecrans/pipelines/lancer.js"></script>
+<script src="/js/ecrans/pipelines/lancement.js"></script>
 <!-- Le bundle de chaque plugin actif (/plugins/<nom>/bundle.js) : après tous les écrans, avant le câblage. -->
 <!--@plugins:scripts-->
 <script src="/js/demarrage.js"></script>

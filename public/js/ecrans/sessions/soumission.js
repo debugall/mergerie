@@ -1,18 +1,26 @@
 'use strict';
+// @expose openLocalTaskEdit
 /* Dupliquer hors dépôt, éditer une question, reprendre une session, la branche suit le libellé, le `submit` de la modale. */
 /* Les choix git d'une session hors dépôt, de la carte vers le formulaire — pour l'édition ET la duplication. */
-function relireGitLocal(f, t) {
+async function relireGitLocal(f, t) {
   if (f.branch) f.branch.value = t.branch || '';
   if (f.commit_message) f.commit_message.value = t.commit_message || '';
   if (f.auto_push) f.auto_push.checked = !!t.auto_push;
   if (f.create_mr) f.create_mr.checked = !!t.create_mr;
   if (f.converge_after) f.converge_after.checked = !!t.converge_after;
+  // La chaîne de validation de la session (ou aucune) : sans cette relecture, celle de la fenêtre précédente restait cochée.
+  await initChaineVerif(t.verify_chain, t.verify_chain_skill, t.verify_chain_scenario);
   majGitLocal('local');
 }
 /* …et du formulaire vers le corps de la requête. Branche vide = pas de git : le serveur ignore alors le reste. */
 function corpsGitLocal(f) {
+  const branche = f.branch ? f.branch.value.trim() : '';
   return {
-    branch: f.branch ? f.branch.value.trim() : '',
+    branch: branche,
+    // La chaîne de validation : seulement avec une branche, qu'elle vérifie poussée (le serveur l'exige aussi).
+    verify_chain: branche ? chaineVerifValeur() : [],
+    verify_chain_skill: branche ? chaineSkillValeur() : null,
+    verify_chain_scenario: branche ? chaineScenarioValeur() : null,
     commit_message: f.commit_message ? f.commit_message.value : '',
     auto_push: f.auto_push ? f.auto_push.checked : false,
     create_mr: f.create_mr ? f.create_mr.checked : false,
@@ -42,11 +50,12 @@ async function dupliquerLocalTask(id) {
   f.prompt.value = t.prompt || '';
   if (f.label) f.label.value = t.label || '';
   if (f.ask_questions) f.ask_questions.checked = !!t.ask_questions;
+  if (f.plan_first) f.plan_first.checked = !!t.plan_first;
   if (f.notify_jira) f.notify_jira.checked = !!t.notify_jira;
   if (f.review_after) f.review_after.checked = !!t.review_after;
   cliPreselection = t.cli_id || '';    // le binaire fait partie de ce qu'on copie
   if (f.session_id) f.session_id.value = '';
-  relireGitLocal(f, t);
+  await relireGitLocal(f, t);
   $('#taskModalTitle').textContent = tr('task.duplicate.title-local');
   infoDuplication(false, (d.images && d.images.length) || 0);
   boutonsCreation();
@@ -87,12 +96,13 @@ async function openLocalTaskEdit(id) {
   f.prompt.value = t.prompt || '';
   if (f.label) f.label.value = t.label || '';
   if (f.ask_questions) f.ask_questions.checked = !!t.ask_questions;
+  if (f.plan_first) f.plan_first.checked = !!t.plan_first;
   if (f.notify_jira) f.notify_jira.checked = !!t.notify_jira;
   if (f.review_after) f.review_after.checked = !!t.review_after;
   cliPreselection = t.cli_id || '';    // le binaire choisi, relu par showTaskModal
   poserDateProgrammee(f, t.scheduled_at);
   if (f.session_id) f.session_id.value = sharedSessionKey(t.dirs);
-  relireGitLocal(f, t);
+  await relireGitLocal(f, t);
   deplierAvanceSiRempli(f);
   $('#taskModalTitle').textContent = tr('local.edit-title');
   setTaskPieces('local', d.images);
@@ -306,6 +316,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
           prompt: f.prompt.value, dirs, files: fichiers,
           session_id: f.session_id ? f.session_id.value : '',
           ask_questions: f.ask_questions ? f.ask_questions.checked : false,
+          plan_first: f.plan_first ? f.plan_first.checked : false,
           cli_id: f.cli_id ? f.cli_id.value : '',
           ...corpsGitLocal(f),
         } }));
@@ -318,6 +329,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
         label: f.label ? f.label.value : '',
         prompt: f.prompt.value, dirs, files: fichiers, session_id: f.session_id ? f.session_id.value : '',
         ask_questions: f.ask_questions ? f.ask_questions.checked : false,
+        plan_first: f.plan_first ? f.plan_first.checked : false,   // « Planifier d'abord » : câblée ici aussi
         /* La modale est commune aux trois saveurs, mais CHAQUE SAVEUR A SON ENVOI : la case
            « partager » doit donc être câblée trois fois, sans quoi elle ne ferait rien ici. */
         shared: f.shared ? f.shared.checked : false,

@@ -98,7 +98,11 @@ function targetLine(t, tg, frise = '') {
      toute la session coûtait un appel IA par dépôt et faisait repasser l'agent sur du code
      qu'on ne voulait plus voir toucher. Comme « Lancer », le bouton n'apparaît qu'à partir de
      deux projets — sur un seul il ferait doublon avec « Demander une correction ». */
-  const followTarget = (t.targets || []).length > 1 && ['committed', 'pushed'].includes(tg.status);
+  /* … y compris pendant qu'un autre projet travaille (le suivi part en file, ou s'enregistre pour plus tard) ;
+     sur un projet qui travaille lui-même, il se prépare seulement. */
+  const enCoursIci = tg.status === 'running';
+  const followTarget = (t.targets || []).length > 1 && (['committed', 'pushed'].includes(tg.status) || enCoursIci);
+  const sessionTourne = t.status === 'running' || (t.targets || []).some((x) => x.status === 'running');
   const defaultMrTitle = t.commit_message || `${tg.branch}: ${(t.prompt || '').split('\n')[0].slice(0, 72)}`;
   return `<div class="target-line">
     <span class="tag ${st.cls}">${st.label}</span>
@@ -142,10 +146,12 @@ function targetLine(t, tg, frise = '') {
     <span class="spacer"></span>
     ${boutonReprise(t, tg)}
     ${resumeCmdBtn(tg.resume_cmd)}
+    ${/* LE PLAN APPROUVÉ se relit à tout moment, sans chercher son itération parmi les suivis. */''}
+    ${tg.plan_n && tg.status !== 'planned' ? `<button class="btn btn-sm" data-tgplan="${tg.id}" data-task="${t.id}" data-n="${tg.plan_n}" title="${esc(tr('task.title.approved-plan'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.approved-plan')}</button>` : ''}
     ${tg.has_output ? `<button class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : ''}
     ${showDiff ? `<button class="btn btn-sm" data-tgdiff="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}
     ${runTarget ? `<button class="btn btn-sm" data-tgrun="${tg.id}" data-task="${t.id}" title="${esc(tg.status === 'new' ? tr('task.title.run-target') : tr('task.title.rerun-target'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${tr('task.btn.run-target')}</button>` : ''}
-    ${followTarget ? `<button class="btn btn-sm" data-tgfollow="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.request-fix-target', { project: tg.project }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('task.btn.request-fix')}</button>` : ''}
+    ${followTarget ? `<button class="btn btn-sm" data-tgfollow="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.request-fix-target', { project: tg.project }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr(enCoursIci ? 'task.btn.draft-followup' : 'task.btn.request-fix')}</button>` : ''}
     ${peutRattraper ? (() => {
       /* RATTRAPER LA BRANCHE DE DÉPART. Le cas : la merge request existe, la branche de départ
          a avancé, la forge affiche des conflits. On rejoue nos commits par-dessus elle. */
@@ -159,14 +165,16 @@ function targetLine(t, tg, frise = '') {
     ${frise}
   </div>${lignesReprises(t, tg)}${followTarget ? `
   <div class="mr-create followup followup-target" data-followform="tg${tg.id}" hidden>
-    <textarea class="followup-text" placeholder="${esc(tr('task.followup.ph-target', { project: tg.project }))}"></textarea>
+    <textarea class="followup-text" placeholder="${esc(tr('task.followup.ph-target', { project: tg.project }))}">${esc(tg.followup_draft || '')}</textarea>
     ${suiviCapturesHtml()}
     ${tg.has_review ? boutonSuiviReview(t.id, tg.id) : ''}
     ${tg.has_verify_fail ? boutonSuiviVerif(t.id, tg.id) : ''}
     ${pluginsHtml('session-target', { task: t, target: tg })}
+    ${sessionTourne ? autoSuiviUniteCase(tg) : ''}
     <button class="btn" data-followcancel="tg${tg.id}">${tr('ui.cancel')}</button>
-    <button class="btn btn-primary" data-followsubmit="${t.id}" data-followtarget="${tg.id}">${tr('task.btn.run-iteration')}</button>
-  </div>` : ''}${tg.status === 'needs_input' && tg.questions && tg.questions.length
+    <button class="btn" data-tgfollowsave="${tg.id}" data-task="${t.id}">${tr('task.btn.save-followup')}</button>
+    ${enCoursIci ? '' : `<button class="btn btn-primary" data-followsubmit="${t.id}" data-followtarget="${tg.id}">${tr('task.btn.run-iteration')}</button>`}
+  </div>` : ''}${suiviUniteBlock(tg, 'tg', 'task', t.id)}${tg.status === 'needs_input' && tg.questions && tg.questions.length
     ? (sessionEtrangere(t, tg) ? questionsLecture(t, tg) : questionsForm(t, tg, `/tasks/${t.id}/targets/${tg.id}/answer`)) : ''}${tg.status === 'planned' ? planForm(t, tg) : ''}`;
 }
 
@@ -379,7 +387,11 @@ function wireTaskActions() {
   on('[data-tgrun]', async (b) => {
     const t2 = allTasks.find((x) => x.id === Number(b.dataset.task));
     const tg = ((t2 && t2.targets) || []).find((x) => x.id === Number(b.dataset.tgrun));
-    if (!await confirmerRelance(tg && tg.status !== 'new', 'confirm.rerun-target')) return;
+    /* Sa branche de départ a changé : la branche de travail sera recréée depuis elle et poussée en force — les
+       commits faits sur l'ancienne base partent. On le dit avant, même sur un projet « nouveau ». */
+    if (tg && tg.recreate_branch) {
+      if (!await confirmDialog({ title: tr('confirm.recreate-branch.title'), text: tr('confirm.recreate-branch', { branch: tg.branch, base: tg.base_branch || '' }), confirmLabel: tr('task.btn.run-target') })) return;
+    } else if (!await confirmerRelance(tg && tg.status !== 'new', 'confirm.rerun-target')) return;
     busy(b, () => avecConfigAgent((accord) => api(`/tasks/${b.dataset.task}/run`, { method: 'POST', body: { targets: [Number(b.dataset.tgrun)], ...accord } })))
       .then(() => { toast(tr('toast.projet-lance')); loadTasks(); refreshStatus(); })
       .catch((e) => { if (!e.annule) toast(explainError(e.message), true); });
@@ -432,6 +444,7 @@ function wireTaskActions() {
   // --- actions PAR PROJET (codage) ---
   on('[data-tgdiff]', (b) => openTargetDiff(b.dataset.task, b.dataset.tgdiff));
   on('[data-tgout]', (b) => openTargetOutput(b.dataset.task, b.dataset.tgout));
+  on('[data-tgplan]', (b) => openPasses(`/tasks/${b.dataset.task}/targets/${b.dataset.tgplan}`, b.dataset.n));
   // « Approuver et coder » : la remarque part avec l'approbation, dans la même session d'agent.
   on('[data-tgplanok]', (b) => {
     const form = b.closest('[data-planform]');
@@ -505,6 +518,14 @@ function wireTaskActions() {
     if (form) { form.hidden = false; form.querySelector('.followup-text').focus(); }
   });
   // Correction d'UN projet : même formulaire, restreint à cette cible.
+  on('[data-tgfollowsave]', (b) => enregistrerSuivi(b, `/tasks/${b.dataset.task}/targets/${b.dataset.tgfollowsave}/followup-draft`));
+  on('[data-tgfollowedit]', (b) => {
+    const form = $(`#taskList .followup[data-followform="tg${b.dataset.tgfollowedit}"]`);
+    if (form) { form.hidden = false; form.querySelector('.followup-text').focus(); }
+  });
+  on('[data-tgfollowdrop]', (b) => supprimerSuivi(b, `/tasks/${b.dataset.task}/targets/${b.dataset.tgfollowdrop}/followup-draft`));
+  on('[data-tgfollowsend]', (b) => envoyerSuivisUnites(b, `/tasks/${b.dataset.task}/followup-drafts/send`, { targets: [Number(b.dataset.tgfollowsend)] }));
+  on('[data-tunitsend]', (b) => envoyerSuivisUnites(b, `/tasks/${b.dataset.tunitsend}/followup-drafts/send`));
   on('[data-tgfollow]', (b) => {
     const form = $(`#taskList .followup[data-followform="tg${b.dataset.tgfollow}"]`);
     if (form) { form.hidden = false; form.querySelector('.followup-text').focus(); }

@@ -11,6 +11,7 @@ let autoHideJobId = null;
 let autoHideTimer = null;
 let lastJobStatus = null; // dernière issue connue (done/error/stopped…) → pastille du bouton « journal »
 let lastJobRunning = false; // le job tourne ENCORE derrière un panneau masqué → pastille en cours
+let journalPremierPompage = true; // le premier relevé de la page : un job déjà fini n'y est pas annoncé
 
 // Rouvre le panneau de log (masqué par « masquer » ou par le repli auto).
 function showLogPanel() {
@@ -253,7 +254,15 @@ async function pumpLogUneFois() {
      lancer un autre — c'est lui qu'on veut voir. Sans ça, l'épingle survivait à la remise à zéro,
      désignait un volet qui n'existait plus, et le bandeau restait sur « terminé » pendant que le
      nouveau job tournait dans un volet caché, jusqu'au rechargement de la page. */
-  if (!LOGP.shown.includes(d.job_id)) { logReset(); logHidden = false; logPaneEpingle = null; }
+  if (!LOGP.shown.includes(d.job_id)) {
+    logReset(); logPaneEpingle = null;
+    /* UN JOB DÉJÀ FINI QUAND LA PAGE S'OUVRE reste replié dans le pied : il n'a rien à annoncer
+       qu'on n'ait déjà vu, et le panneau flottant recouvrait la dernière carte de chaque écran.
+       La pastille « journal » du pied le rouvre. Une ERREUR, elle, s'affiche : elle appelle une
+       action. Un job lancé ensuite s'affiche comme avant. */
+    logHidden = journalPremierPompage && !d.running && (d.status === 'done' || d.status === 'stopped');
+  }
+  journalPremierPompage = false;
   logJobId = d.job_id;
   if (!logHidden) panel.hidden = false;
   const pane = logPane(d.job_id);

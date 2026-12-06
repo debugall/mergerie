@@ -97,7 +97,7 @@ function poserDepuis(etapes, { job, attente }) {
       if (e.verification_id) {
         const v = db.prepare('SELECT started_at, created_at FROM verification WHERE id = ?').get(e.verification_id);
         if (v) e.depuis = e.etat === 'en_file' ? v.created_at : (v.started_at || v.created_at);
-      } else if (['code', 'commit', 'push', 'mr'].includes(e.cle)) {
+      } else if (['plan', 'code', 'commit', 'push', 'mr'].includes(e.cle)) {
         e.depuis = e.etat === 'a_toi' ? attente(e) : (e.etat === 'en_cours' ? debutJob : null);
       }
     }
@@ -106,6 +106,25 @@ function poserDepuis(etapes, { job, attente }) {
 }
 
 /* Le vérificateur unique « Vérifier après » (sans chaîne) : sa dernière vérification depuis la session. */
+/* « PLANIFIER D'ABORD » : l'étape Plan, avant le codage de chaque projet ou dossier. Les passes de l'unité
+   disent où l'on en est : un plan rendu puis une passe d'une autre sorte = approuvé. Un job qui tourne
+   planifie (première passe, révision) ou code après approbation (`approuve`). Tant que le plan n'est pas
+   approuvé, le codage reste à venir. Rend `{ plan, code }` — `code` à `null` : le calcul habituel vaut. */
+function etatPlan(scope, taskId, unite, { codeFait, job, approbationEnCours }) {
+  const kinds = db.prepare('SELECT kind FROM agent_pass WHERE scope = ? AND task_id = ? AND unit_id = ? ORDER BY n').all(scope, taskId, unite.id).map((p) => p.kind);
+  const dernierPlan = kinds.lastIndexOf('plan');
+  const planRendu = dernierPlan >= 0;
+  const approuve = codeFait || (planRendu && kinds.slice(dernierPlan + 1).length > 0);
+  if (unite.status === 'planned') return { plan: 'a_toi', code: 'a_venir' };
+  if (approuve) return { plan: 'fait', code: null };
+  if (job || unite.status === 'running') {
+    if (approbationEnCours) return { plan: 'fait', code: null };
+    return { plan: job && job.enFile ? 'en_file' : 'en_cours', code: 'a_venir' };
+  }
+  if (unite.status === 'error') return planRendu ? { plan: 'fait', code: null } : { plan: 'echec', code: 'a_venir' };
+  return { plan: 'a_venir', code: 'a_venir' };
+}
+
 function etapeVerificateur(task) {
   const v = db.prepare('SELECT id, name FROM verifier WHERE id = ?').get(task.verifier_id);
   if (!v) return null;
@@ -208,13 +227,21 @@ function frise(task, { chaine = null, job = null } = {}) {
     const marquer = () => { for (let k = debut; k < etapes.length; k += 1) etapes[k].cible = c.id; };
     const codeFait = !!c.commit_sha || ['committed', 'pushed', 'done'].includes(c.status);
     let codage = 'a_venir';
-    if (codeFait) codage = 'fait';
+    /* EN ERREUR, MÊME AVEC UN COMMIT D'UNE PASSE PRÉCÉDENTE : c'est la DERNIÈRE passe qui a échoué. Lu « fait »,
+       le codage laissait la phase entre « fait » et « à venir », que l'écran dessine commencée — un projet en
+       échec qui avait l'air de tourner encore. */
+    if (c.status === 'error') codage = 'echec';
+    else if (codeFait) codage = 'fait';
     else if (c.status === 'needs_input' || task.status === 'planned') codage = 'a_toi';
     else if (c.status === 'running') codage = 'en_cours';
-    else if (c.status === 'error') codage = 'echec';
     else if (job) codage = job.enFile || unTourne ? 'en_file' : 'en_cours';
     else if (task.status === 'needs_input' && !plusieurs) codage = 'a_toi';
     else if (task.status === 'error' && !plusieurs) codage = 'echec';
+    if (task.plan_first) {
+      const p = etatPlan('task', task.id, c, { codeFait, job, approbationEnCours: !!(job && job.entry && job.entry.action === 'approve-plan') });
+      etapes.push({ cle: 'plan', etat: p.plan, projet, detail: p.plan === 'echec' ? String(c.last_error || task.last_error || '').split('\n')[0].slice(0, 200) : '' });
+      if (p.code) codage = p.code;
+    }
     const erreur = codage === 'echec' ? String(c.last_error || task.last_error || '').split('\n')[0].slice(0, 200) : '';
     etapes.push({ cle: 'code', etat: codage, projet, detail: erreur });
 
@@ -281,10 +308,14 @@ function continuer(task, etapes, courante, cibles, chaine) {
   // Une question pendant une correction de convergence : une fois répondue, la convergence se reprend.
   const repondue = task.status !== 'needs_input' && !cibles.some((c) => c.status === 'needs_input');
   if (e && e.etat === 'a_toi' && e.cle === 'fix' && repondue) return { action: 'converge' };
+  if (e && e.etat === 'a_toi' && e.cle === 'plan') return { action: 'repondre', plan: true };
   if (e && e.etat === 'a_toi' && (e.cle === 'code' || e.cle === 'fix')) return { action: 'repondre' };
   if (e && e.etat === 'echec') {
-    if (e.cle === 'code') {
-      const ids = cibles.filter((c) => !c.commit_sha && !['committed', 'pushed', 'done'].includes(c.status)).map((c) => c.id);
+    if (e.cle === 'code' || e.cle === 'plan') {
+      // Ceux en échec ; sinon ceux qui n'ont rien commité. Jamais tous d'office : ceux qui ont réussi n'ont rien à refaire.
+      const enEchec = cibles.filter((c) => c.status === 'error').map((c) => c.id);
+      const ids = enEchec.length ? enEchec
+        : cibles.filter((c) => !c.commit_sha && !['committed', 'pushed', 'done'].includes(c.status)).map((c) => c.id);
       return { action: 'code', targets: ids.length ? ids : cibles.map((c) => c.id) };
     }
     if (e.cle === 'push') return { action: 'push' };
@@ -322,16 +353,25 @@ function friseLocale(lt, { job = null } = {}) {
     else if (d.status === 'needs_input') code = 'a_toi';
     else if (d.status === 'error') code = 'echec';
     else if (job) code = 'en_file';
+    if (lt.plan_first) {
+      const opts = (job && job.entry && job.entry.opts) || {};
+      const p = etatPlan('local', lt.id, d, { codeFait: code === 'fait', job: opts.converger ? null : job, approbationEnCours: !!opts.approuver });
+      etapes.push({ cle: 'plan', etat: p.plan, projet, dir_id: d.id, detail: p.plan === 'echec' ? String(d.last_error || '').split('\n')[0].slice(0, 200) : '' });
+      if (p.code) code = p.code;
+    }
     etapes.push({ cle: 'code', etat: code, projet, dir_id: d.id, detail: code === 'echec' ? String(d.last_error || '').split('\n')[0].slice(0, 200) : '' });
     if (!lt.branch) return;
     const gs = d.git_status || '';
     const note = String(d.git_note || '');
     const enRoute = code === 'fait' && !!job;
     etapes.push({ cle: 'commit', etat: ['committed', 'pushed'].includes(gs) ? 'fait' : gs === 'unchanged' ? 'saute' : enRoute ? 'en_cours' : 'a_venir', projet, dir_id: d.id });
-    if (gs === 'unchanged') return;   // rien de modifié : ni push, ni MR, ni convergence
+    /* Rien de modifié : ni push, ni MR, ni convergence — sauf si une passe d'avant a déjà poussé et ouvert la
+       MR (relance après une édition, suivi sans effet) : la branche est sur la forge, son histoire reste. */
+    const dejaPoussee = gs === 'unchanged' && !!d.mr_iid;
+    if (gs === 'unchanged' && !dejaPoussee) return;
     // Une MR déjà ouverte (« Converger » depuis la carte, sans les cases) garde ses étapes.
-    if (lt.auto_push || lt.create_mr || converger || gs === 'pushed') {
-      etapes.push({ cle: 'push', etat: gs === 'pushed' ? 'fait' : (gs === 'committed' && enRoute ? 'en_cours' : 'a_venir'), projet, dir_id: d.id });
+    if (lt.auto_push || lt.create_mr || converger || gs === 'pushed' || dejaPoussee) {
+      etapes.push({ cle: 'push', etat: gs === 'pushed' || dejaPoussee ? 'fait' : (gs === 'committed' && enRoute ? 'en_cours' : 'a_venir'), projet, dir_id: d.id });
     }
     if (!(lt.create_mr || converger || d.mr_iid)) return;
     let mr = 'a_venir';
@@ -361,9 +401,10 @@ function friseLocale(lt, { job = null } = {}) {
 function continuerLocal(lt, etapes, courante) {
   const e = courante >= 0 ? etapes[courante] : null;
   if (!e) return null;
+  if (e.etat === 'a_toi' && e.cle === 'plan') return { action: 'repondre', plan: true };
   if (e.etat === 'a_toi' && e.cle === 'code') return { action: 'repondre' };
-  if (e.etat === 'echec' && e.cle === 'code') {
-    const ids = [...new Set(etapes.filter((x) => x.cle === 'code' && x.etat === 'echec').map((x) => x.dir_id))].filter(Boolean);
+  if (e.etat === 'echec' && (e.cle === 'code' || e.cle === 'plan')) {
+    const ids = [...new Set(etapes.filter((x) => (x.cle === 'code' || x.cle === 'plan') && x.etat === 'echec').map((x) => x.dir_id))].filter(Boolean);
     return { action: 'code', targets: ids };
   }
   if ((e.etat === 'echec' || e.etat === 'a_toi') && ['commit', 'push', 'mr', 'review', 'fix', 'converge-fin'].includes(e.cle) && lt.branch && lt.converge_after) {

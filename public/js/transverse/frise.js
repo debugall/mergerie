@@ -40,7 +40,7 @@ function texteEcrits(e) {
    la phase a produit (la MR, la courbe des notes vers la note visée, la grille des vérificateurs) et, pour la
    phase active, son étape et depuis quand, avec « Continuer ». Le détail des étapes se déplie au clic, une
    phase à la fois, et le reste malgré le rafraîchissement. */
-const PHASE_DE = { code: 'code', commit: 'code', push: 'code', mr: 'code', review: 'convergence', fix: 'convergence',
+const PHASE_DE = { plan: 'plan', code: 'code', commit: 'code', push: 'code', mr: 'code', review: 'convergence', fix: 'convergence',
   'converge-fin': 'convergence', verif: 'validation', diag: 'validation', 'scen-ecrire': 'scenario',
   'scen-rejouer': 'scenario', 'scen-corriger': 'scenario', validee: 'fin' };
 const GRAVITE = ['echec', 'a_toi', 'en_cours', 'en_file'];
@@ -61,6 +61,16 @@ function friseDepuis(iso) {
   else d = tr('cockpit.wf.dur.j', { n: Math.floor(min / 1440) });
   return tr('cockpit.wf.since', { d });
 }
+
+/* « DEPUIS » AVANCE SANS REDESSIN. Les cartes de Codage ne se réécrivent que quand l'état change : une étape qui
+   tourne une heure restait « depuis 1 min ». Le texte est recalculé sur place, partout où une frise l'affiche. */
+setInterval(() => {
+  if (document.hidden) return;
+  for (const el of $$('[data-frise-depuis]')) {
+    const v = friseDepuis(el.dataset.friseDepuis);
+    if (el.textContent !== v) el.textContent = v;
+  }
+}, 20000);
 
 /* L'HORLOGE DES ANIMATIONS. Les listes se redessinent toutes les quelques secondes : un arc qui tourne ou un
    nœud qui respire repartirait de zéro à chaque fois, d'un à-coup. Le retard négatif, calé sur l'heure, fait
@@ -154,8 +164,8 @@ function lienMr(items) {
 }
 /* Le statut de l'étape active : une pastille teintée, « à toi · depuis 14 min ». */
 function statutHtml(e) {
-  const texte = [tr(`cockpit.wf.etat.${e.etat}`), e.depuis ? friseDepuis(e.depuis) : ''].filter(Boolean).join(' · ');
-  return `<span class="frise-statut is-${esc(e.etat)}">${esc(texte)}</span>`;
+  const depuis = e.depuis ? ` · <span data-frise-depuis="${esc(e.depuis)}">${esc(friseDepuis(e.depuis))}</span>` : '';
+  return `<span class="frise-statut is-${esc(e.etat)}">${esc(tr(`cockpit.wf.etat.${e.etat}`))}${depuis}</span>`;
 }
 const friseMeta = (texte, cls = '') => (texte ? `<span class="frise-meta${cls}" title="${esc(texte)}">${esc(texte)}</span>` : '');
 
@@ -257,7 +267,7 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
   const k = wf.continuer;
   const continuer = k ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="${esc(s.kind || 'code')}" data-action="${esc(k.action)}"
       data-targets="${esc((k.targets || []).join(','))}" title="${esc(tr(`cockpit.wf.continue.${k.action}`))}">
-      <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : 'play'}"/></svg>${esc(tr(k.action === 'repondre' ? 'cockpit.wf.answer' : 'cockpit.wf.continue'))}</button>` : '';
+      <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : 'play'}"/></svg>${esc(tr(k.plan ? 'cockpit.wf.read-plan' : k.action === 'repondre' ? 'cockpit.wf.answer' : 'cockpit.wf.continue'))}</button>` : '';
   let continuerPose = false;
   /* Une bande : le rail des phases, puis le détail de la phase ouverte. `ref` distingue les bandes d'une même
      frise ; la première qui porte l'étape arrêtée reçoit « Continuer », sous cette phase. */
@@ -346,7 +356,15 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const id = Number(b.dataset.friseContinuer);
   const kind = b.dataset.kind === 'local' ? 'local' : 'code';
-  if (b.dataset.action === 'repondre') { ouvrirSession(id, kind); return; }
+  if (b.dataset.action === 'repondre') {
+    await ouvrirSession(id, kind);
+    /* Plusieurs projets ou dossiers : ce qui attend (un plan, des questions) vit sur LEURS lignes, repliées par
+       défaut — arriver sur la carte sans les déplier laissait le formulaire caché derrière « Voir les N… ». */
+    const carte = kind === 'local' ? `#localList [data-local="${id}"]` : `#taskList .task-row[data-task="${id}"]`;
+    const pli = $(`${carte} .targets-toggle[aria-expanded="false"]`);
+    if (pli) pli.click();
+    return;
+  }
   const route = (FRISE_ROUTES[kind] || {})[b.dataset.action];
   if (!route) return;
   const [url, body] = route(id, b);

@@ -6,8 +6,8 @@
 /* ---- brief ---- */
 .brief { max-width: 900px; }
 .brief-head { margin: 4px 0 18px; }
-.brief-hello { font-size: 13px; color: var(--muted); }
-.brief-date { font-size: 22px; font-weight: 650; }
+.brief-hello { font-size: var(--fs-sm); color: var(--muted); }
+.brief-date { font-size: var(--fs-xl); font-weight: 650; }
 /* Une majuscule à la PREMIÈRE lettre seulement : `capitalize` en mettrait une à chaque mot,
    ce qui donnerait « Vendredi 7 Août 2026 » là où le français écrit le jour et le mois en
    minuscules. L'anglais, lui, les capitalise déjà à la source. */
@@ -15,9 +15,9 @@
 .brief-sec { margin-bottom: 22px; }
 .brief-sec h3 { display: flex; align-items: center; gap: 8px; }
 .brief-sec h3 .ico { width: 15px; height: 15px; }
-.brief-hint { margin: -4px 0 8px; font-size: 12px; }
+.brief-hint { margin: -4px 0 8px; font-size: var(--fs-xs); }
 .brief-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; }
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: 6px; }
 .brief-item-main { flex: 1; min-width: 0; }
 /* La croix « écarter » : présente mais effacée, elle se révèle au survol de sa ligne. Elle
    reste visible au clavier (focus) — un bouton qui n'existe qu'à la souris n'existe pas. */
@@ -25,9 +25,9 @@
 .brief-item:hover .brief-hide, .brief-hide:focus-visible { opacity: .8; }
 .brief-hide:hover { opacity: 1; color: var(--text); }
 @media (hover: none) { .brief-hide { opacity: .6; } }
-.brief-hidden-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 12px; }
+.brief-hidden-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: var(--fs-xs); }
 .brief-item-title { font-weight: 550; overflow-wrap: anywhere; }
-.brief-item .meta { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap;
+.brief-item .meta { color: var(--muted); font-size: var(--fs-xs); display: flex; flex-wrap: wrap;
   align-items: center; gap: 6px; margin-top: 2px; }
 .brief-clickable { cursor: pointer; }
 .brief-clickable:hover { background: var(--panel2); }
@@ -35,7 +35,7 @@
 
 /* ---- todos ---- */
 .todo-quick { flex: 1 1 320px; min-width: 200px; height: 38px; padding: 8px 12px; font: inherit;
-  background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); }
 .todo-quick:focus { border-color: var(--accent); outline: none; }
 .todo-list { display: flex; flex-direction: column; gap: 6px; max-width: 900px; }
 .todo-row { display: flex; align-items: flex-start; gap: 10px; }
@@ -45,21 +45,23 @@
 .todo-row:hover .todo-grip { opacity: 1; }
 .todo-row.dragging { opacity: .5; outline: 1px dashed var(--accent); }
 .todo-row.todo-move { cursor: default; }
-.todo-check { margin-top: 3px; width: 16px; height: 16px; flex: none; cursor: pointer; }
+/* Le geste le plus fréquent de l'écran : 18 px à l'œil, et la ligne entière autour qui reste
+   cliquable par son libellé. */
+.todo-check { margin-top: 2px; width: 18px; height: 18px; flex: none; cursor: pointer; }
 /* Une todo faite reste LISIBLE, seulement barrée : elle attend sept jours avant de partir,
    et on veut voir ce qu'on a fait cette semaine — pas deviner sous un gris illisible. */
 .todo-row.done .brief-item-title { text-decoration: line-through; color: var(--muted); }
-.todo-note { font-size: 13px; margin-top: 4px; color: var(--muted); }
+.todo-note { font-size: var(--fs-sm); margin-top: 4px; color: var(--muted); }
 .todo-note p { margin: 2px 0; }
 .todo-snooze { display: flex; gap: 4px; flex: none; }
 .todo-due { display: inline-flex; align-items: center; gap: 4px; }
 .todo-due .ico { width: 12px; height: 12px; }
 /* Le rouge est réservé au DÉPASSÉ : une échéance à venir n'est pas une alarme. */
 .todo-due.late { color: var(--red-text); font-weight: 600; }
-.prio { padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 650; }
+.prio { padding: 1px 7px; border-radius: var(--r-full); font-size: var(--fs-2xs); font-weight: 650; }
 .prio-high { background: var(--badge-err); color: var(--on-red); }
 .prio-low { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
-.todo-filter button { font-size: 12px; }
+.todo-filter button { font-size: var(--fs-xs); }
 
 /* ---- pages ---- */
 .notes-layout { display: flex; gap: 18px; align-items: flex-start; }
@@ -74,7 +76,7 @@
    vue plein écran des revues (100), qui peuvent toujours s'ouvrir par-dessus. */
 .notes-layout.note-fullscreen .notes-list-col { display: none; }
 .notes-layout.note-fullscreen .notes-editor-col {
-  position: fixed; inset: 0; z-index: 60; background: var(--bg);
+  position: fixed; inset: 0; z-index: var(--z-plein); background: var(--bg);
   padding: 16px 20px; overflow: auto; display: flex; flex-direction: column;
 }
 .notes-layout.note-fullscreen .notes-editor { flex: 1; min-height: 0; }
@@ -113,14 +115,14 @@
    une colonne qui en compte déjà vingt. */
 .note-fold, .note-fold-vide { flex: 0 0 18px; width: 18px; }
 .note-fold { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer;
-  display: flex; align-items: center; justify-content: center; border-radius: 6px; }
+  display: flex; align-items: center; justify-content: center; border-radius: var(--r-sm); }
 .note-fold:hover { color: var(--text); background: var(--panel2); }
 .note-fold .ico { width: 14px; height: 14px; }
 /* Combien de sous-pages sont pliées là-dessous : sans ce chiffre, une page générale repliée
    ne se distingue pas d'une page qui n'a rien. */
-.note-item-count { flex: none; font-size: 11px; color: var(--muted); background: var(--panel2);
-  border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
-.note-item.note-sub .note-item-title { font-size: 12px; }
+.note-item-count { flex: none; font-size: var(--fs-2xs); color: var(--muted); background: var(--panel2);
+  border: 1px solid var(--line); border-radius: var(--r-full); padding: 0 6px; }
+.note-item.note-sub .note-item-title { font-size: var(--fs-xs); }
 /* Une page ramenée seulement parce que sa sous-page correspond à la recherche. */
 .note-item.note-contexte .note-item-title { opacity: .6; }
 /* Où l'on est dans l'arbre, au-dessus des colonnes. */
@@ -133,7 +135,7 @@
    et le titre passait à la ligne trois mots plus tôt. */
 .note-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: 100%; text-align: left;
   padding: 8px 10px; background: var(--panel); color: var(--text);
-  border: 1px solid var(--line); border-radius: 9px; cursor: pointer; font: inherit; }
+  border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; font: inherit; }
 .note-item:hover { background: var(--panel2); }
 .note-item.active { border-color: var(--accent); background: var(--panel2); }
 /* LE TITRE SE LIT EN ENTIER. Coupé par des points de suspension, « Carte des services — groupe/api-… »
@@ -141,7 +143,7 @@
    et un mot plus long que la colonne (une URL, un chemin) se casse plutôt que de la faire défiler. */
 .note-item-title { flex: 1 0 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 .note-item-title .ico { width: 12px; height: 12px; }
-.note-item-date { color: var(--muted); font-size: 11px; flex: none; margin-left: auto; }
+.note-item-date { color: var(--muted); font-size: var(--fs-2xs); flex: none; margin-left: auto; }
 .notes-editor { display: flex; flex-direction: column; gap: 10px; }
 .note-none { padding: 40px 0; text-align: center; }
 .note-editor-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -151,13 +153,13 @@
 .note-conflict p { margin: 0 0 8px; }
 .note-conflict-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 /* « partagé par Claire » : discret, à côté du pictogramme de partage. */
-.auteur-partage { font-size: 12px; font-weight: normal; }
+.auteur-partage { font-size: var(--fs-xs); font-weight: normal; }
 /* « PARTAGER CETTE PAGE » : une case, dans la barre, à la hauteur des boutons. Elle ne crie
    pas — c'est un réglage de la page, pas une action — mais elle se voit quand elle est cochée :
    savoir d'un coup d'œil qu'on écrit sous les yeux de l'équipe change ce qu'on écrit. */
 .note-share { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px;
-  font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none;
-  background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; }
+  font-size: var(--fs-sm); color: var(--muted); cursor: pointer; user-select: none;
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-md); }
 .note-share:hover { border-color: var(--accent); }
 .note-share > input { margin: 0; }
 .note-share:has(> input:checked) { color: var(--text); border-color: var(--accent); }
@@ -166,11 +168,11 @@
 .note-partagee { color: var(--accent); }
 .note-title { flex: 1 1 240px; min-width: 160px; height: 38px; padding: 8px 12px;
   font: inherit; font-weight: 600; background: var(--panel2); color: var(--text);
-  border: 1px solid var(--line); border-radius: 10px; }
+  border: 1px solid var(--line); border-radius: var(--r-md); }
 .note-title:focus { border-color: var(--accent); outline: none; }
 /* L'indicateur d'enregistrement est DISCRET par construction : il rassure quand on le
    cherche, il ne réclame pas l'attention à chaque frappe. */
-.note-saved { font-size: 12px; color: var(--muted); min-width: 90px; }
+.note-saved { font-size: var(--fs-xs); color: var(--muted); min-width: 90px; }
 /* Le choix des colonnes, au-dessus d'elles : un segment de trois positions, avec le bouton
    plein écran à côté — pas dedans, il n'est pas une position au même titre que les trois. */
 .note-panes-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
@@ -182,10 +184,10 @@
 .note-content, .note-preview { flex: 1 1 50%; min-width: 0; min-height: 60vh; }
 .note-content { padding: 12px; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
   background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-  border-radius: 10px; resize: vertical; }
+  border-radius: var(--r-md); resize: vertical; }
 .note-content:focus { border-color: var(--accent); outline: none; }
 .note-preview { padding: 12px 16px; overflow: auto; background: var(--panel);
-  border: 1px solid var(--line); border-radius: 10px; }
+  border: 1px solid var(--line); border-radius: var(--r-md); }
 /* Les références autolinkées se voient comme des liens, sans souligner tout le texte. */
 .note-link, .note-url { color: var(--accent); text-decoration: none; border-bottom: 1px dotted currentColor; }
 .note-link:hover, .note-url:hover { color: var(--accent-hi); }
@@ -197,7 +199,7 @@
 /* ---- capture rapide ---- */
 .modal-capture { width: min(520px, 92vw); display: flex; flex-direction: column; gap: 10px; }
 .modal-capture input[type="text"] { height: 40px; padding: 8px 12px; font: inherit;
-  background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); }
 .modal-capture input[type="text"]:focus { border-color: var(--accent); outline: none; }
 .modal-capture #captureMore { align-self: flex-start; }
 .modal-capture #captureDetails { display: flex; flex-direction: column; gap: 8px; }
@@ -209,3 +211,10 @@
   .note-content, .note-preview { min-height: 34vh; }
 }
 
+/* La croix « écarter », invisible au repos, gardait sa place À DROITE du bouton d'action : les
+   « Répondre » s'arrêtaient à 55 px du bord quand « +1 h / Demain 9 h » y touchaient. Elle passe
+   avant le bouton, qui rejoint le bord comme les autres. */
+.brief-item > .brief-hide { order: 1; }
+.brief-item > .btn:not(.brief-hide) { order: 2; }
+.notes-periode-banner > .brief-hide { order: 1; }
+.notes-periode-banner > .btn:not(.brief-hide) { order: 2; }

@@ -10,7 +10,7 @@ const path = require('node:path');
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  startApp, makeRemoteRepo, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
+  startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
 
 const { dispo } = navigateurDispo();
@@ -46,6 +46,11 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
 
   test('la ligne du projet dit « plan à approuver », ouvre le plan, et « Approuver et coder » fait coder la session', async () => {
     const carte = `#taskList [data-task="${taskId}"]`;
+    // La frise du déroulé porte l'étape Plan, à toi tant qu'il attend ; le codage vient après.
+    const frise = async () => ((await app.api('GET', '/api/tasks')).body.find((x) => x.id === taskId).workflow.etapes)
+      .filter((e) => e.cle === 'plan' || e.cle === 'code').map((e) => `${e.cle}:${e.etat}`);
+    assert.deepEqual(await frise(), ['plan:a_toi', 'code:a_venir']);
+    await page.waitForSelector(`${carte} [data-frise-phase^="plan|"]`);
     await page.waitForSelector(`${carte} [data-planform]`);
     assert.match(await page.locator(`${carte} .target-line .tag`).first().textContent(), /plan/i);
     // Lire le plan : la vue des itérations s'ouvre sur la passe « plan ».
@@ -78,6 +83,7 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     await page.waitForFunction((sel) => /commit/i.test((document.querySelector(`${sel} .target-line .tag`) || {}).textContent || ''), carte);
     const t = (await app.api('GET', `/api/tasks/${taskId}`)).body.task;
     assert.equal(t.status, 'committed', `la session a codé (${t.last_error || ''})`);
+    assert.deepEqual(await frise(), ['plan:fait', 'code:fait']);
     const passes = (await app.api('GET', `/api/tasks/${taskId}/targets/${t.targets[0].id}/passes`)).body.passes;
     assert.match(passes[passes.length - 1].prompt, /pas de migration/, 'la remarque est partie avec l’approbation');
     // Une fois codé, le retour se relit comme n'importe quel autre : le suivi revient, le plan s'efface.
@@ -85,6 +91,17 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     await page.waitForSelector('#taskMdView:not([hidden])');
     assert.equal(await page.locator('#taskMdFollowToggle').isVisible(), true);
     assert.equal(await page.locator('#taskMdPlan').isVisible(), false);
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
+    /* LE PLAN APPROUVÉ RESTE RELISIBLE : marqué sur sa passe (le plan révisé, pas le premier), et « Plan approuvé »
+       sur la ligne l'ouvre directement, quel que soit le nombre de suivis qui ont suivi. */
+    assert.deepEqual(passes.map((p) => `${p.kind}:${p.approved}`), ['plan:0', 'plan:1', 'run:0']);
+    assert.equal((await app.api('GET', `/api/tasks/${taskId}`)).body.task.targets[0].plan_n, 2);
+    await page.locator(`${carte} .target-line [data-tgplan]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden])');
+    await page.waitForSelector('#taskPassList .pass-item.active[data-pass="2"] .tag.done');
+    assert.match(await page.locator('#taskMdBody').textContent(), /Plan approuvé le/);
+    assert.match(await page.locator('#taskMdBody').textContent(), /pas de Redis/, 'la passe ouverte est le plan révisé');
+    assert.equal(await page.locator('#taskPassList .tag.done').count(), 1, 'seul le plan approuvé porte la marque');
     await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
   });
 
@@ -102,6 +119,78 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     }, taskId);
     await page.waitForSelector(`${carte} [data-followstopresume]`);
     assert.equal(await page.locator(`${carte} [data-followsubmit="${taskId}"]`).count(), 0, 'en cours : pas de lancement par-dessus');
+  });
+
+  /* PLUSIEURS DÉPÔTS : un plan PAR DÉPÔT, chacun dans sa session d'agent, chacun approuvé pour lui. Approuver
+     l'un le fait coder pendant que l'autre attend encore ; la session reste « plan à approuver » tant qu'un
+     dépôt attend, et sa frise a une bande par dépôt, chacune avec son étape Plan. */
+  test('plusieurs dépôts : un plan par dépôt, approuvés un à un ; la frise suit chaque dépôt', async () => {
+    const w = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'web-')));
+    app.state.branches['grp/web'] = [{ name: 'main', default: true, protected: false, merged: false, commit: { id: w.mainSha } }];
+    const webId = (await app.api('POST', '/api/repos', { url: w.url, project: 'grp/web' })).body.id;
+    const c = await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Un contrat de panier partagé', plan_first: true, label: 'Panier partagé',
+      targets: [{ repo_id: repoId, branch: 'feat/multi-plan' }, { repo_id: webId, branch: 'feat/multi-plan' }],
+    });
+    const id = c.body.id;
+    await app.api('POST', `/api/tasks/${id}/run`);
+    await waitForJobs(app.api);
+    const lire = async () => (await app.api('GET', `/api/tasks/${id}`)).body.task;
+    let t = await lire();
+    assert.deepEqual(t.targets.map((x) => x.status), ['planned', 'planned'], 'un plan rendu par dépôt');
+    assert.equal(t.status, 'planned');
+    const kinds = (tg) => app.db.prepare("SELECT kind FROM agent_pass WHERE scope = 'task' AND task_id = ? AND unit_id = ? ORDER BY n").all(id, tg.id).map((p) => p.kind);
+    assert.deepEqual(t.targets.map(kinds), [['plan'], ['plan']], 'chaque dépôt a sa propre passe de plan');
+    const frise = async () => ((await app.api('GET', '/api/tasks')).body.find((x) => x.id === id).workflow.etapes)
+      .filter((e) => e.cle === 'plan' || e.cle === 'code').map((e) => `${e.projet}:${e.cle}:${e.etat}`);
+    assert.deepEqual(await frise(), ['grp/app:plan:a_toi', 'grp/app:code:a_venir', 'grp/web:plan:a_toi', 'grp/web:code:a_venir']);
+
+    // Sur la carte : un formulaire de plan par ligne de dépôt ; on n'approuve que le premier.
+    await page.reload();
+    await page.locator('nav button[data-tab="task"]').click();
+    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    const carte = `#taskList [data-task="${id}"]`;
+    // Les lignes des dépôts sont repliées : « Lire le plan », sous la frise, les déplie.
+    await page.locator(`${carte} [data-frise-continuer]`).first().click();
+    await page.waitForFunction((sel) => [...document.querySelectorAll(`${sel} [data-planform]`)].filter((f) => f.offsetParent).length === 2, carte);
+    await page.locator(`${carte} [data-tgplanok="${t.targets[0].id}"]`).click();
+    await attendreServeur(async () => (await lire()).targets[0].status === 'committed', 'le premier dépôt a codé');
+    await waitForJobs(app.api);
+    t = await lire();
+    assert.equal(t.targets[1].status, 'planned', 'le second attend toujours son approbation');
+    assert.equal(t.status, 'planned', 'la session attend tant qu’un dépôt attend');
+    assert.deepEqual(await frise(), ['grp/app:plan:fait', 'grp/app:code:fait', 'grp/web:plan:a_toi', 'grp/web:code:a_venir']);
+    await page.waitForFunction((sel) => document.querySelectorAll(`${sel} [data-planform]`).length === 1, carte);
+
+    // Sans liste de dépôts, l'approbation vaut pour tous ceux qui attendent encore.
+    assert.equal((await app.api('POST', `/api/tasks/${id}/approve-plan`, {})).status, 200);
+    await waitForJobs(app.api);
+    t = await lire();
+    assert.deepEqual(t.targets.map((x) => x.status), ['committed', 'committed']);
+    assert.deepEqual(await frise(), ['grp/app:plan:fait', 'grp/app:code:fait', 'grp/web:plan:fait', 'grp/web:code:fait']);
+    assert.equal((await app.api('POST', `/api/tasks/${id}/approve-plan`, {})).status, 409, 'plus rien à approuver');
+  });
+
+  /* UN PLAN APPROUVÉ QUI A ÉCHOUÉ AU CODAGE (l'état est posé tel que l'approbation le laisse) : relancer ce dépôt
+     le recode avec son plan, sans repasser par « plan à approuver ». */
+  test('relancer un dépôt dont le plan approuvé a échoué au codage : recodé avec ce plan, sans replanifier', async () => {
+    const id = (await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Passe en PHP 8.4', plan_first: true, targets: [{ repo_id: repoId, branch: 'feat/recode' }],
+    })).body.id;
+    await app.api('POST', `/api/tasks/${id}/run`);
+    await waitForJobs(app.api);
+    const lire = async () => (await app.api('GET', `/api/tasks/${id}`)).body.task;
+    const tg = (await lire()).targets[0];
+    app.db.prepare("UPDATE task_target SET status = 'error', last_error = 'cannot lock ref' WHERE id = ?").run(tg.id);
+    app.db.prepare("UPDATE task SET status = 'error' WHERE id = ?").run(id);
+    await app.api('POST', `/api/tasks/${id}/run`, { targets: [tg.id] });
+    await waitForJobs(app.api);
+    const t = await lire();
+    assert.notEqual(t.targets[0].status, 'planned', 'recodé, pas replanifié');
+    assert.notEqual(t.targets[0].status, 'error');
+    const p = app.db.prepare("SELECT kind, prompt FROM agent_pass WHERE scope = 'task' AND task_id = ? AND unit_id = ? ORDER BY n").all(id, tg.id);
+    assert.deepEqual(p.map((x) => x.kind), ['plan', 'run'], 'aucun nouveau plan');
+    assert.match(p[1].prompt, /Le plan que tu as proposé est approuvé/);
   });
 
   test('aucune erreur de page', () => { assert.deepEqual(erreurs, []); });

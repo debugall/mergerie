@@ -285,8 +285,14 @@ function appliquerSidebar(compacte) {
   const b = $('#sidebarToggle');
   if (b) b.title = tr(compacte ? 'nav.expand' : 'nav.collapse');
 }
+/* Compacte À L'ÉCRAN, pas seulement par la classe : sous 1100 px sans choix enregistré, le CSS
+   compacte seul, et le bouton doit alors ÉLARGIR — il réduisait un menu déjà réduit. */
+function sidebarCompacteAffichee() {
+  const b = document.body.classList;
+  return b.contains('sidebar-compacte') || (!b.contains('sidebar-large') && window.matchMedia('(max-width: 1100px)').matches);
+}
 $('#sidebarToggle') && $('#sidebarToggle').addEventListener('click', () => {
-  const compacte = !document.body.classList.contains('sidebar-compacte');
+  const compacte = !sidebarCompacteAffichee();
   try { localStorage.setItem(SIDEBAR_KEY, compacte ? '1' : '0'); } catch { /* stockage indisponible */ }
   appliquerSidebar(compacte);
 });

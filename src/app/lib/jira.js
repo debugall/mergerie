@@ -190,6 +190,10 @@ async function faireCheckJiraWatch() {
          aucune notification, quel que soit le nombre de vérifications. */
       if (r.status) {
         notify.push('jira_status', { key: r.key, summary: cur.summary || '', from: r.status, to: cur.status || '' });
+        /* UN PIPELINE À DÉCLENCHEUR « TICKET » part quand le ticket entre dans le statut qu'il vise. Jamais
+           bloquant : la surveillance ne casse pas pour un pipeline. */
+        try { require('../../jobs/pipeline').declencheurs.ticketChange({ key: r.key, summary: cur.summary || '' }, { statut: cur.status || '' }); }
+        catch { /* le déclencheur écrit son refus dans son propre journal */ }
         /* B5 — LA TODO QUI SURVIT À LA NOTIFICATION. Une notification bureau se ferme avec
            l'onglet ; une todo reste sous les yeux, dans Notes et dans le brief — c'est
            exactement ce que fait déjà une session arrêtée sur une question. Le MOTIF de

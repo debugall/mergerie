@@ -29,7 +29,7 @@
 .card.running-now { position: relative; }
 .card.running-now::before {
   content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px;
-  border-radius: 3px; background: var(--accent);
+  border-radius: var(--r-xs); background: var(--accent);
   animation: running-pulse 1.8s ease-in-out infinite;
 }
 @keyframes running-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }

@@ -61,10 +61,21 @@ ouvrirDepuisAdresse();
 // Mesure la hauteur réelle de l'en-tête → le panneau de logs sticky se cale juste en dessous.
 (function stickHeader() {
   const hdr = document.querySelector('header'); if (!hdr) return;
-  const set = () => document.documentElement.style.setProperty('--header-h', hdr.offsetHeight + 'px');
+  /* Les bandeaux (démo, agent introuvable) défilent avec la page, au-dessus de l'en-tête : la
+     part encore visible pousse le menu vers le bas, et le menu doit raccourcir d'autant. */
+  const bandeaux = () => {
+    const h = hdr.getBoundingClientRect().top;
+    document.documentElement.style.setProperty('--bandeaux-h', Math.max(0, Math.round(h)) + 'px');
+  };
+  const set = () => { document.documentElement.style.setProperty('--header-h', hdr.offsetHeight + 'px'); bandeaux(); };
   set();
-  if (window.ResizeObserver) new ResizeObserver(set).observe(hdr);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(set);
+    ro.observe(hdr);
+    ['#demoBanner', '#agentBanner'].forEach((s) => { const el = document.querySelector(s); if (el) ro.observe(el); });
+  }
   window.addEventListener('resize', set);
+  window.addEventListener('scroll', bandeaux, { passive: true });
 })();
 setInterval(() => { if (!pollTimer) refreshStatus(); }, 5000);
 

@@ -128,11 +128,16 @@ function renderQuestions() {
    ouvrir la session. Le texte COMPLET est désormais dans le DOM, replié sur trois lignes par
    CSS ; « Voir plus » le déplie sur place. Le bouton n'est révélé qu'après mesure (voir
    wirePromptToggles) : un prompt de deux lignes n'a rien à déplier. */
+/* REPLIÉ, L'APERÇU VA À L'ESSENTIEL : sans lignes vides ni séparateurs Markdown (`---`, `***`).
+   Un prompt tiré d'un ticket commençait par « Contexte du ticket PROJ-1433 », une ligne vide,
+   puis « --- » : deux des trois lignes visibles ne disaient rien. Déplié, le texte est entier. */
+const promptCondense = (txt) => txt.split('\n').filter((l) => l.trim() && !/^\s*([-*_=]\s*){3,}$/.test(l)).join('\n');
 function promptBlock(prompt) {
   const txt = String(prompt || '');
   if (!txt.trim()) return '';
+  const court = promptCondense(txt);
   return `<div class="task-prompt-wrap">
-      <div class="task-prompt clamped">${esc(txt)}</div>
+      <div class="task-prompt clamped"${court !== txt ? ` data-plein="${esc(txt)}" data-court="${esc(court)}"` : ''}>${esc(court)}</div>
       <button type="button" class="prompt-more" hidden>${tr('task.prompt.more')}</button>
     </div>`;
 }
@@ -152,6 +157,7 @@ function wirePromptToggles(root) {
     btn.addEventListener('click', () => {
       const p = w.querySelector('.task-prompt');
       const open = p.classList.toggle('clamped');   // `clamped` présent = replié
+      if (p.dataset.plein != null) p.textContent = open ? p.dataset.court : p.dataset.plein;
       btn.textContent = open ? tr('task.prompt.more') : tr('task.prompt.less');
     });
   }
