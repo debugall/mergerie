@@ -181,3 +181,8 @@
 .git-famille { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .git-famille-titre { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: var(--fw-sem); padding-left: 4px; }
 .git-famille .segmented { margin: 0; }
+/* Les libellés longs portent leur coupure (« Explorateur\nde branches », i18n) et passent sur deux lignes ICI
+   seulement — ailleurs le retour à la ligne redevient une espace : les trois familles tiennent sur une ligne. */
+.git-famille .segmented { flex-wrap: nowrap; }
+.git-famille .segmented button { padding: 5px 8px; gap: 5px; min-height: calc(2.3em + 10px); }
+.git-famille .segmented button > span { white-space: pre-line; line-height: 1.15; text-align: left; }

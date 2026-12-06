@@ -2425,8 +2425,8 @@ questions, prêt, erreur), celui du prompt une pastille quand Jira a changé dep
 
 ### Git
 Opérations sur **plusieurs dépôts à la fois** et exploration des branches.
-Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge, Commandes Git, Dépôt local), **Chercher**
-(Explorateur de branches, Comparer, Trouver une ref, Tags par période, Navigation) et **Contrôler**
+Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge, Commandes, Dépôt local), **Chercher**
+(Explorateur, Comparer, Trouver une ref, Tags, Navigation) et **Contrôler**
 (Vérificateur, Historique).
 
 - **Actions** — `Créer une branche` · `Créer un tag` · `Supprimer des branches` · `Supprimer des tags`.
@@ -2524,7 +2524,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   quand même et le bilan **liste les fichiers concernés** — un compte ne permettrait pas de vérifier ce
   qu'on emporte d'une branche à l'autre. Un échec (branche absente, checkout refusé) est **isolé** :
   il n'interrompt pas les autres projets et sa raison est affichée.
-- **Commandes Git** — exécute **la même commande git à la racine de plusieurs projets locaux** d'un coup.
+- **Commandes** — exécute **la même commande git à la racine de plusieurs projets locaux** d'un coup.
   On choisit un **répertoire local**, on **coche les projets** (recherche + « tout cocher »), puis on
   saisit une commande git **ou** on la prend dans une **palette** (gérée dans *Réglages → Git*). Flux en
   trois temps : **Prévisualiser** (la commande exacte + la liste des projets visés) → **Exécuter** → la
@@ -2649,7 +2649,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   exécutés, et git tourne avec tes propres identifiants, jamais le jeton de la forge. En démo,
   `boutique-api` a une vraie copie de travail à manipuler, et `boutique-web` est arrêté en plein merge
   sur deux conflits, pour essayer l'outil de résolution.
-- **Explorateur de branches** — par projet, une ligne par branche avec ses colonnes : `↑avance ↓retard`
+- **Explorateur** — par projet, une ligne par branche avec ses colonnes : `↑avance ↓retard`
   vs la branche par défaut, sa **branche d'origine**, la **branche dans laquelle elle a été mergée** et son
   **dernier commit**. Trié **par date du dernier commit, du plus récent au plus ancien**. Le sélecteur de
   dépôts porte **`Tout cocher` / `Tout décocher`** et le compte des cochés, comme celui des Commandes Git.
@@ -2715,7 +2715,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   lien vers la forge, date,
   branche(s) portant le tag, auteur — avec le même bouton `Auteur du tag`. Un dépôt injoignable est
   signalé à part, jamais confondu avec « absente ».
-- **Tags par période** — « qu'a-t-on livré ces deux semaines ? ». Deux dates (raccourcis *7* et *30
+- **Tags** — « qu'a-t-on livré ces deux semaines ? ». Deux dates (raccourcis *7* et *30
   derniers jours* ; les 30 derniers sont posés à l'ouverture) et l'outil liste **tous les tags créés entre
   ces deux jours, bornes incluses, dans tous les dépôts actifs** : dépôt, tag (lien vers la forge), date **et heure**
   (deux tags du même jour se distinguent), première ligne du message. La croix au bout d'une ligne la **masque** — un tag de test, une rustine

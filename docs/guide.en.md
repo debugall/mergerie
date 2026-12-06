@@ -2324,8 +2324,8 @@ ready, error), the prompt tab a dot when Jira changed since.
 
 ### Git
 Operations across **several repositories at once**, and branch exploration.
-The eleven sub-tabs are sorted into three families: **Act** (Actions, Merge, Git commands, Local repository), **Find** (Branch
-explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifier, History).
+The eleven sub-tabs are sorted into three families: **Act** (Actions, Merge, Commands, Local repository), **Find** (Explorer,
+Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
 
 - **Actions** — `Create a branch` · `Create a tag` · `Delete branches` · `Delete tags`. You only **type** a
   name to create; to delete, you **pick from the list** of existing refs — the default branch and protected
@@ -2417,7 +2417,7 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
   repository has pending changes, the checkout is done anyway and the summary **lists the affected files** —
   a count would not let you check what you are carrying from one branch to the other. A failure (missing
   branch, refused checkout) is **isolated**: it does not stop the other projects, and its reason is shown.
-- **Git commands** — runs **the same git command at the root of several local projects** at once. You pick a
+- **Commands** — runs **the same git command at the root of several local projects** at once. You pick a
   **local directory**, **tick the projects** (search + “check all”), then type a git command **or** take it
   from a **palette** (managed in *Settings → Git*). A three-step flow: **Preview** (the exact command + the
   list of targeted projects) → **Run** → **each project's output** appears, with its exit code. **Git only**,
@@ -2534,7 +2534,7 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
   uses your own credentials, never the forge token. In the demo, `boutique-api` has a real working copy to
   play with, and `boutique-web` is stopped in the middle of a merge on two conflicts, to try the resolution
   tool.
-- **Branch explorer** — per project, one row per branch with its columns: `↑ahead ↓behind` versus the
+- **Explorer** — per project, one row per branch with its columns: `↑ahead ↓behind` versus the
   default branch, its **branch of origin**, the **branch it was merged into** and its **last commit**.
   Sorted **by last-commit date, most recent first**. **Above the table, a timeline** places the branches in
   time: one bar per branch, from its creation (the first commit of its own lineage — its first parents,
@@ -2595,7 +2595,7 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
   repository** (GitLab and GitHub alike), which ones have it: type, commit + link to the forge, date, the
   branch(es) carrying the tag, the author — with the same `Tag author` button. An unreachable repository is
   reported separately, never confused with “absent”.
-- **Tags by period** — “what did we ship these two weeks?”. Two dates (shortcuts *Last 7* and *Last 30
+- **Tags** — “what did we ship these two weeks?”. Two dates (shortcuts *Last 7* and *Last 30
   days*; the last 30 are set when the sub-tab opens) and the tool lists **every tag created between those
   two days, both included, across all active repositories**: repository, tag (link to the forge), date **and time**
   (two tags of the same day stay apart), first line of the message. The cross at the end of a row **hides** it — a test tag, a hotfix nobody
