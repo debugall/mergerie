@@ -23,7 +23,13 @@ BRANCH=$(git branch --show-current)
 echo "branche : $BRANCH, node $(node --version), npm $(npm --version)"
 if [ "$PUBLISH" = 1 ]; then
   [ "$BRANCH" = main ] || fail "on publie depuis main (ici : $BRANCH) — la version taguée, jamais develop"
-  [ -z "$(git status --porcelain)" ] || fail "arbre de travail sale : commiter ou remiser avant de publier"
+  # Un fichier suivi modifié bloque. Un fichier non suivi ne bloque que s'il partirait dans l'archive (sous `files`
+  # de package.json) : une note de travail à la racine (IA.md…) n'y entre pas.
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "arbre de travail sale : commiter ou remiser avant de publier"
+  EMBARQUES=$(node -p "require('./package.json').files.join(' ')")
+  # shellcheck disable=SC2086
+  NON_SUIVIS=$(git ls-files --others --exclude-standard -- $EMBARQUES)
+  [ -z "$NON_SUIVIS" ] || fail "fichiers non suivis qui partiraient dans l'archive : $NON_SUIVIS"
   git describe --tags --exact-match >/dev/null 2>&1 || fail "HEAD n'est pas tagué : la release (vX.Y.Z) vient avant la publication"
   npm whoami >/dev/null 2>&1 || fail "pas connecté au registre : npm login d'abord (compte npmjs.com avec 2FA)"
 fi
