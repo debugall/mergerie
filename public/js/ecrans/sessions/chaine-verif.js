@@ -5,6 +5,10 @@
 
 let chaineOrdre = [];          // les vérificateurs cochés, dans l'ordre de passage
 let chaineVerifiers = [];
+/* Édition d'une session au code poussé dont la chaîne n'a jamais démarré : « Enregistrer et démarrer la chaîne »
+   s'offre (posé par `openTaskEdit`). `chaineADemarrer` : ce bouton-là a soumis le formulaire. */
+let chaineDemarrable = false;
+let chaineADemarrer = false;
 let chaineSkillVoulu = '';     // `<repo_id>:<nom>` du skill de diagnostic, gardé pendant que la liste se recharge
 let chaineAttenduSource = null; // d'où vient le scénario attendu : 'jira' (le ticket) ou 'saisi' (tapé ici)
 
@@ -120,7 +124,20 @@ function majChaineVerif() {
   if (actif && sel && sel.value) sel.value = '';
   if (actif && f && f.auto_push && !f.auto_push.checked) f.auto_push.checked = true;
   if (taskKind === 'local') majGitLocal('local');   // hors dépôt : la chaîne verrouille l'auto-push
+  majBoutonChaine();
 }
+// Visible en édition d'une session dont la chaîne peut démarrer ; actif dès qu'un vérificateur est coché.
+function majBoutonChaine() {
+  const b = $('#taskSubmitChaine');
+  if (!b) return;
+  b.hidden = !(editingTaskId && chaineDemarrable && taskKind === 'code');
+  b.disabled = !chaineOrdre.length;
+}
+$('#taskSubmitChaine') && $('#taskSubmitChaine').addEventListener('click', () => {
+  if (!chaineOrdre.length) return;
+  chaineADemarrer = true;
+  $('#taskForm').requestSubmit();
+});
 const chaineVerifValeur = () => [...chaineOrdre];
 $('#taskChaineSkill') && $('#taskChaineSkill').addEventListener('change', (e) => { chaineSkillVoulu = e.target.value; });
 

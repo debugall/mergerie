@@ -261,6 +261,10 @@ function codeCard(t) {
        un sens, et rien ne se range tout seul. */
     (!t.hidden && (t.targets || []).length && (t.targets || []).every((tg) => tg.mr_merged))
       ? `<button class="btn" data-hide="${t.id}" data-scope="task" data-on="0" title="${esc(tr('task.title.archive-merged'))}"><svg class="ico"><use href="#i-archive"/></svg>${esc(tr('task.btn.archive-merged'))}</button>` : '',
+    /* LE CODE EST POUSSÉ, SANS CHAÎNE : une validation peut encore s'ajouter — après une convergence, typiquement.
+       La fenêtre de la session s'ouvre sur la chaîne ; « Enregistrer » la garde, « Enregistrer et démarrer » la lance. */
+    t.kind === 'code' && !enCours && !t.verify_chain && ((t.workflow && t.workflow.etapes) || []).some((e) => e.cle === 'push' && e.etat === 'fait')
+      ? `<button class="btn" data-tchaine-ajout="${t.id}" title="${esc(tr('task.title.add-chain'))}"><svg class="ico"><use href="#i-check"/></svg>${esc(tr('task.btn.add-chain'))}</button>` : '',
     (t.targets || []).some((tg) => tg.status === 'error')
       ? `<button class="btn" data-treconcile="${t.id}" title="${esc(tr('task.title.reconcile'))}"><svg class="ico"><use href="#i-branch"/></svg>${tr('task.btn.reconcile')}</button>` : '',
   ], [

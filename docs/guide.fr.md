@@ -1038,6 +1038,15 @@ sur la **base** de la session, puis — vert — sur sa **branche** :
 La carte de session montre la chaîne vérificateur par vérificateur — `base ✓ · branche ✗`, l'essai en
 cours —, chaque côté ouvrant son rapport.
 
+**Ajouter une validation après coup.** Une session dont le code est poussé et qui n'a pas de chaîne —
+après une convergence, typiquement — affiche **`Ajouter une validation`** sur sa carte. La fenêtre de la
+session s'ouvre sur la chaîne : coche les vérificateurs, et si tu veux, **`Écrire les tests à la fin de la
+chaîne`** avec son **`Scénario attendu`**. **`Enregistrer`** garde la chaîne **sans la démarrer** : la
+frise de la carte s'allonge (Validation, Tests, Validée) et **`Continuer`** la lancera quand tu veux.
+**`Enregistrer et démarrer la chaîne`** l'enregistre et la lance tout de suite ; la session continue alors
+sur les étapes suivantes, comme si la chaîne avait été choisie dès le départ. Ce second bouton n'apparaît
+qu'à l'édition d'une session poussée dont la chaîne n'est jamais partie.
+
 **Le diagnostic par la session qui a écrit le code.** Rouge deux fois sur la **branche**, un vérificateur
 ne s'arrête plus tout de suite sur « À toi » : la **session de codage est reprise** — elle sait ce
 qu'elle a changé et pourquoi —, avec le **dépôt de tests** du vérificateur monté en lecture seule à côté

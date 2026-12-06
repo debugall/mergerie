@@ -999,6 +999,14 @@ without unticking). Chosen, it **replaces** `Verify afterwards` and ticks auto-p
 The session card shows the chain verifier by verifier — `base ✓ · branch ✗`, the current attempt —,
 each side opening its report.
 
+**Adding a validation afterwards.** A session whose code is pushed and that has no chain — after a
+convergence, typically — shows **`Add a validation`** on its card. The session window opens on the chain:
+tick the verifiers and, if you want, **`Write the tests at the end of the chain`** with its **`Expected
+scenario`**. **`Save`** keeps the chain **without starting it**: the card's strip grows (Validation, Tests,
+Validated) and **`Continue`** will start it when you want. **`Save and start the chain`** saves it and
+starts it right away; the session then carries on through the next steps, as if the chain had been chosen
+from the start. That second button only shows when editing a pushed session whose chain never started.
+
 **The diagnosis by the session that wrote the code.** Red twice on the **branch**, a verifier no longer
 stops on “your turn” right away: the **coding session is resumed** — it knows what it changed and why
 —, with the verifier's **test repository** mounted read-only next to it (it becomes a linked project of

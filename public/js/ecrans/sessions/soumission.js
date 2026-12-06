@@ -279,6 +279,9 @@ fermerAuFond('#taskModal', closeTaskModal);
 $('#taskForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
+  // Lu tout de suite : un envoi qui s'arrête en chemin ne doit pas laisser le prochain démarrer la chaîne.
+  const demarrerChaine = chaineADemarrer && !!editingTaskId;
+  chaineADemarrer = false;
   /* LANCER PLUS TARD : lue une fois pour les trois saveurs. `false` = date passée, déjà signalée
      sous le champ — on s'arrête là plutôt que de créer une session qui ne partirait jamais. */
   const programmeA = lireDateProgrammee(f);
@@ -469,6 +472,11 @@ $('#taskForm').addEventListener('submit', async (e) => {
       if (editingTaskId) {
         await api(`/tasks/${editingTaskId}`, { method: 'PUT', body });
         await majProgrammationEdition(f, `/tasks/${editingTaskId}/schedule`, programmeA);
+        if (demarrerChaine) {
+          await api(`/tasks/${editingTaskId}/chaine/relancer`, { method: 'POST' });
+          toast(tr('task.chaine.saved-started'));
+          return;
+        }
         toast(tr('toast.session-mise-a-jour'));
         return;
       }

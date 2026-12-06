@@ -423,6 +423,7 @@ function wireTaskActions() {
     });
   });
   on('[data-tedit]', (b) => openTaskEdit(Number(b.dataset.tedit)).catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true)));
+  on('[data-tchaine-ajout]', (b) => openTaskEdit(Number(b.dataset.tchaineAjout), { chaine: true }).catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true)));
   on('[data-tcopy]', (b) => dupliquerTask(Number(b.dataset.tcopy)).catch((e) => toast(explainError(e.message), true)));
   on('[data-tmd]', (b) => openTaskMd(Number(b.dataset.tmd)));
   on('[data-tcode]', (b) => coderDepuisExploration(Number(b.dataset.tcode)));

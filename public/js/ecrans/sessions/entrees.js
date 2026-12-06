@@ -292,9 +292,10 @@ async function openTaskForSpec(pre) {
   try { f.prompt.setSelectionRange(end, end); } catch { /* champ non focusable */ }
 }
 
-async function openTaskEdit(id) {
+async function openTaskEdit(id, { chaine = false } = {}) {
   const f = $('#taskForm');
   f.reset(); resetTaskFiles();
+  chaineADemarrer = false;
   try {
     const d = await api(`/tasks/${id}`);
     const t = d.task;
@@ -325,11 +326,20 @@ async function openTaskEdit(id) {
       chaineVerrouille: !!t.tests_demarres });
     if (f.session_id) f.session_id.value = sharedSessionKey(t.targets);
     deplierAvanceSiRempli(f);
+    // La chaîne peut démarrer d'ici : code poussé, rien qui tourne, et aucune chaîne déjà partie (la carte le sait).
+    const carte = (allTasks || []).find((x) => x.id === Number(id));
+    chaineDemarrable = taskKind === 'code' && !!carte && !carte.chaine && carte.status !== 'running'
+      && ((carte.workflow && carte.workflow.etapes) || []).some((e) => e.cle === 'push' && e.etat === 'fait');
     $('#taskModalTitle').textContent = tr(taskKind === 'code' ? 'task.edit.code-title' : 'task.edit.explore-title');
     setTaskPieces('task', d.images);      // les pièces, pas leur compte : on veut les VOIR
     $('#taskSubmit').innerHTML = `<svg class="ico"><use href="#i-save"/></svg>${tr('ui.save')}`;
     $('#taskSubmitOnly').hidden = true;
     showTaskModal();
+    // « Ajouter une validation » : la fenêtre s'ouvre sur la chaîne.
+    if (chaine && $('#taskChaineBox')) {
+      $('#taskChaineBox').scrollIntoView({ block: 'center' });
+      const filtre = $('#taskChaineFiltre'); if (filtre) filtre.focus({ preventScroll: true });
+    }
     /* L'agent qui a porté la session, replacé dans le combo. Supprimé depuis, il garde son
        NOM sur la session : on l'affiche quand même, et le combo reste inerte — sinon la
        relecture d'une session ancienne perdrait l'information sans rien dire. */

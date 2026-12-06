@@ -484,5 +484,64 @@ exit 0
       } finally { await app.api('PUT', '/api/config', { test_repo: '' }); }
       assert.deepEqual(erreurs, []);
     });
+
+    /* UNE VALIDATION AJOUTÉE APRÈS COUP : une session poussée sans chaîne (après sa convergence, typiquement) en
+       reçoit une depuis sa carte. « Enregistrer » la garde sans la démarrer ; « Enregistrer et démarrer la chaîne »
+       la lance. Le bouton ne s'offre ni à une création, ni une fois la chaîne partie. */
+    test('une session poussée sans chaîne : « Ajouter une validation », Enregistrer la garde, « Enregistrer et démarrer » la lance', async () => {
+      vider();
+      const t = await app.api('POST', '/api/tasks', { kind: 'code', prompt: 'ajout de chaîne après coup', auto_push: true, targets: [{ repo_id: repoId, branch: 'ai/chaine-apres' }] });
+      assert.equal(t.status, 200, JSON.stringify(t.body));
+      const id = t.body.id;
+      await app.api('POST', `/api/tasks/${id}/run`);
+      await waitForJobs(app.api);
+      await page.reload();
+      await page.locator('nav button[data-tab="task"]').click();
+      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      const ajout = page.locator(`#taskList .task-row[data-task="${id}"] [data-tchaine-ajout="${id}"]`);
+      await ajout.click();
+      await page.waitForSelector('#taskModal:not([hidden])');
+      await page.locator(`#taskChaineList .task-chaine-pick[value="${vApp}"]`).waitFor();
+      assert.equal(await page.locator('#taskSubmitChaine').isVisible(), true, 'le bouton de démarrage s’offre');
+      assert.equal(await page.locator('#taskSubmitChaine').isDisabled(), true, 'inactif tant qu’aucun vérificateur n’est coché');
+      await page.locator(`#taskChaineList .task-chaine-pick[value="${vApp}"]`).check();
+      assert.equal(await page.locator('#taskSubmitChaine').isEnabled(), true);
+      await page.locator('#taskChaineScen').check();
+      await page.fill('#taskChaineScenAttendu', 'Une remise de 10 % s’applique au panier');
+      await page.locator('#taskSubmit').click();
+      await page.waitForSelector('#taskModal', { state: 'hidden' });
+      await attendreServeur(async () => (await app.api('GET', '/api/tasks')).body.find((x) => x.id === id).verify_chain === JSON.stringify([vApp]), 'la chaîne est enregistrée');
+      const gardee = (await app.api('GET', '/api/tasks')).body.find((x) => x.id === id);
+      assert.equal(JSON.parse(gardee.verify_chain_scenario).attendu, 'Une remise de 10 % s’applique au panier');
+      assert.equal((await chaine(id)) || null, null, 'Enregistrer ne démarre pas la chaîne');
+      assert.deepEqual(cotes('unitaires'), [], 'aucun vérificateur n’a tourné');
+      // La carte n'offre plus l'ajout : la chaîne est choisie, « Continuer » la démarrera.
+      await page.locator(`#taskList .task-row[data-task="${id}"] [data-frise-continuer]`).waitFor();
+      assert.equal(await ajout.count(), 0);
+
+      // Rouverte : « Enregistrer et démarrer la chaîne » la lance.
+      await page.locator(`#taskList .task-row[data-task="${id}"] [data-tedit="${id}"]`).click();
+      await page.waitForSelector('#taskModal:not([hidden])');
+      await page.locator(`#taskChaineList .task-chaine-pick[value="${vApp}"]:checked`).waitFor({ state: 'attached' });
+      await page.locator('#taskSubmitChaine:not([disabled])').click();
+      await page.waitForSelector('#taskModal', { state: 'hidden' });
+      await attendreServeur(async () => !!(await chaine(id)), 'la chaîne démarre');
+      await attendreServeur(async () => cotes('unitaires').length >= 2, 'le vérificateur tourne sur la base puis la branche', 120000);
+      assert.deepEqual(cotes('unitaires').slice(0, 2), ['base', 'head']);
+
+      // Partie : l'édition n'offre plus de la démarrer.
+      await page.locator(`#taskList .task-row[data-task="${id}"] [data-tedit="${id}"]`).click();
+      await page.waitForSelector('#taskModal:not([hidden])');
+      await page.locator(`#taskChaineList .task-chaine-pick[value="${vApp}"]:checked`).waitFor({ state: 'attached' });
+      assert.equal(await page.locator('#taskSubmitChaine').isHidden(), true, 'chaîne déjà partie : pas de second démarrage');
+      await page.locator('#taskCancel').click();
+      // Une création ne l'offre jamais.
+      await page.locator('#btnNewTask').click();
+      await page.waitForSelector('#taskModal:not([hidden])');
+      assert.equal(await page.locator('#taskSubmitChaine').isHidden(), true);
+      await page.locator('#taskCancel').click();
+      await page.waitForSelector('#taskModal', { state: 'hidden' });
+      assert.deepEqual(erreurs, []);
+    });
   });
 });

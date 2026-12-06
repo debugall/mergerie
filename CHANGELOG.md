@@ -11,6 +11,9 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ## [Unreleased]
 
+### Added
+- **AI Dev: add a validation chain to a session that is already pushed.** A coding session whose code is pushed without a chain — after a convergence, typically — shows **Add a validation** on its card. The session window opens on the chain: pick the verifiers and, if you want, the tests to write with their expected scenario. **Save** keeps the chain without starting it (**Continue** on the card starts it later); **Save and start the chain** starts it right away, and the session carries on through validation, tests and *Validated*.
+
 ## [4.1.0] - 2026-12-06
 
 ### Added

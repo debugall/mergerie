@@ -282,6 +282,9 @@
             <div class="modal-actions">
                 <button type="button" id="taskCancel" class="btn" title="Fermer sans enregistrer" data-i18n-title="task.title.fermer-sans-enregistrer" data-i18n="task.btn.annuler">Annuler</button>
                 <button type="button" id="taskSubmitOnly" class="btn" hidden title="Créer la session sans l'exécuter — tu la lanceras quand tu veux depuis Dev IA" data-i18n-title="task.title.creer-la-session-sans-l"><svg class="ico"><use href="#i-save"/></svg><span data-i18n="task.btn.creer-sans-lancer">Créer sans lancer</span></button>
+                <!-- Édition d'une session poussée dont la chaîne n'a jamais démarré : « Enregistrer » garde la chaîne pour plus
+                     tard, ce bouton-ci l'enregistre et la démarre. -->
+                <button type="button" id="taskSubmitChaine" class="btn" hidden title="Enregistre la session puis démarre tout de suite sa chaîne de validation." data-i18n-title="task.title.save-start-chain"><svg class="ico"><use href="#i-play"/></svg><span data-i18n="task.btn.save-start-chain">Enregistrer et démarrer la chaîne</span></button>
                 <button class="btn btn-primary" type="submit" id="taskSubmit" title="Enregistrer la tâche (ou la créer et la lancer selon le contexte)" data-i18n-title="task.title.enregistrer-la-tache-ou-la"><svg class="ico"><use href="#i-save"/></svg><span data-i18n="settings.btn.enregistrer">Enregistrer</span></button>
             </div>
         </form>
