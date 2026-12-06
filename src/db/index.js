@@ -46,7 +46,7 @@ const TRANCHES = [
   '31-pipelines',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
-const { DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN, DEFAULT_PROMPT_MODIFY } = require('./schema/10-config-git');
+const { DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN } = require('./schema/10-config-git');
 
 
 // Au démarrage : tout job resté "running" a été coupé -> interrupted.
@@ -107,5 +107,5 @@ for (const [table, col] of [['mr', 'iid'], ['task_target', 'mr_iid'], ['task_tar
 module.exports = db;
 module.exports.reconcilierTravauxCoupes = reconcilierTravauxCoupes;
 module.exports.DEFAULTS = {
-  DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN, DEFAULT_PROMPT_MODIFY,
+  DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN,
 };

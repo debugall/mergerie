@@ -421,13 +421,13 @@ describe('prompts et gabarits', () => {
   });
 
   test('changer de langue n’écrase jamais un prompt personnalisé', () => {
-    const auDefaut = { prompt_review: PROMPTS.fr.prompt_review, prompt_explain: '', prompt_modify: PROMPTS.en.prompt_modify };
+    const auDefaut = { prompt_review: PROMPTS.fr.prompt_review, prompt_explain: '', prompt_fix: PROMPTS.en.prompt_fix };
     const patch = promptsFor('en', auDefaut);
     assert.equal(patch.prompt_review, PROMPTS.en.prompt_review);
     assert.equal(patch.prompt_explain, PROMPTS.en.prompt_explain, 'un gabarit vide est considéré « jamais renseigné »');
-    assert.equal(patch.prompt_modify, undefined, 'déjà au défaut anglais : rien à faire');
+    assert.equal(patch.prompt_fix, undefined, 'déjà au défaut anglais : rien à faire');
 
-    const personnalise = { prompt_review: 'Mon prompt à moi', prompt_explain: PROMPTS.fr.prompt_explain, prompt_modify: PROMPTS.fr.prompt_modify };
+    const personnalise = { prompt_review: 'Mon prompt à moi', prompt_explain: PROMPTS.fr.prompt_explain, prompt_fix: PROMPTS.fr.prompt_fix };
     assert.equal(promptsFor('en', personnalise).prompt_review, undefined, 'piège n°4 : le sur-mesure est intouchable');
     assert.equal(isDefault('prompt_review', 'Mon prompt à moi'), false);
     assert.deepEqual(promptsFor('kl', personnalise), {}, 'langue inconnue = aucun patch');

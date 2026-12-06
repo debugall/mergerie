@@ -328,6 +328,25 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     });
   });
 
+  test('chaque template de prompt liste SES variables sous son champ, celles que le serveur remplit', async () => {
+    await ouvrirReglages('mr');
+    await page.locator('#sub-mr details.prompt-templates > summary').click();
+    const attendues = {
+      prompt_review: ['{source}', '{target}', '{project}', '{title}', '{description}', '{diff_file}', '{lines_file}', '{out_file}'],
+      prompt_explain: ['{source}', '{target}', '{diff_file}', '{out_file}'],
+      prompt_fix: ['{source}', '{target}', '{report}'],
+    };
+    for (const [champ, vars] of Object.entries(attendues)) {
+      const ligne = page.locator(`#sub-mr textarea[name="${champ}"] ~ .template-vars`);
+      await ligne.waitFor({ state: 'visible' });
+      const texte = await ligne.innerText();
+      for (const v of vars) assert.ok(texte.includes(v), `${champ} : ${v} figure sous le champ : ${texte}`);
+    }
+    // Les variables d'un autre gabarit ne s'y glissent pas : {report} n'est rempli que pour la correction.
+    assert.ok(!(await page.locator('#sub-mr textarea[name="prompt_review"] ~ .template-vars').innerText()).includes('{report}'));
+    await page.locator('#sub-mr details.prompt-templates > summary').click();
+  });
+
   test('le plafond des reviews auto est indenté sous sa case, et éteint avec elle', async () => {
     await ouvrirReglages('mr');
     const lire = () => page.locator('#reviewAutoMaxRow').evaluate((e) => ({

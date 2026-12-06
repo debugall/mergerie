@@ -652,7 +652,6 @@ const REGISTRE = [
       name: r.name,
       description: r.description || null,
       prompt_review: r.prompt_review || null,
-      prompt_modify: r.prompt_modify || null,
       prompt_fix: r.prompt_fix || null,
       ai_extra_instructions: r.ai_extra_instructions || null,
       // Les motifs de test et neutres du groupe (tests touchés) : d'équipe, comme ses gabarits.
@@ -672,7 +671,6 @@ const REGISTRE = [
       name: doc.name,
       description: doc.description || '',
       prompt_review: doc.prompt_review || '',
-      prompt_modify: doc.prompt_modify || '',
       prompt_fix: doc.prompt_fix || '',
       ai_extra_instructions: doc.ai_extra_instructions || '',
       test_patterns: doc.test_patterns || '',
@@ -1931,7 +1929,9 @@ const REGISTRE = [
       'spec_marker', 'spec_team_instructions',
       // Ce qu'on demande à l'IA. D'équipe, et c'est le point : deux reviews de la même MR
       // faites avec des consignes différentes ne sont pas comparables.
-      'prompt_review', 'prompt_explain', 'prompt_modify', 'prompt_fix', 'review_skill',
+      'prompt_review', 'prompt_explain', 'prompt_fix', 'review_skill',
+      // Colonne inerte (le gabarit de modification n'était lu nulle part, retiré des réglages) : classée pour la règle « toute colonne a une famille ».
+      'prompt_modify',
       'ai_extra_instructions',
       // Politiques : ce qui part tout seul, à quelle cadence, jusqu'où, et ce qu'on garde.
       'auto_review_new', 'auto_rereview_stale', 'auto_post_review', 'auto_post_blocking_only',

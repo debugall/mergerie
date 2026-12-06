@@ -99,14 +99,13 @@ for (const lang of ['fr', 'en']) {
 
 const DEFAULT_PROMPT_REVIEW = PROMPTS.fr.prompt_review;
 const DEFAULT_PROMPT_EXPLAIN = PROMPTS.fr.prompt_explain;
-const DEFAULT_PROMPT_MODIFY = PROMPTS.fr.prompt_modify;
 
 const hasConfig = db.prepare('SELECT 1 FROM config WHERE id = 1').get();
 if (!hasConfig) {
   db.prepare(`INSERT INTO config
-    (id, gitlab_url, access_token, clone_path, prompt_review, prompt_explain, prompt_modify, review_skill)
-    VALUES (1, '', '', ?, ?, ?, ?, 'git-review')`)
-    .run(DEFAULT_CLONE_DIR, DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN, DEFAULT_PROMPT_MODIFY);
+    (id, gitlab_url, access_token, clone_path, prompt_review, prompt_explain, review_skill)
+    VALUES (1, '', '', ?, ?, ?, 'git-review')`)
+    .run(DEFAULT_CLONE_DIR, DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN);
 }
 
 // Palette de commandes git (onglet « Commandes Git »), gérée dans Réglages → Git.
@@ -188,4 +187,4 @@ db.exec(`CREATE TABLE IF NOT EXISTS jira_merge_comment (
    ne trouve plus rien et ne dit rien. */
 try { db.exec('DROP TABLE IF EXISTS health_status'); } catch { /* déjà partie */ }
 
-module.exports = { DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN, DEFAULT_PROMPT_MODIFY };
+module.exports = { DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN };

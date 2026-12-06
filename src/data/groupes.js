@@ -11,7 +11,7 @@
  * est le dernier cran, réservé. */
 const db = require('../db');
 
-const CHAMPS_HERITES = ['prompt_review', 'prompt_modify', 'prompt_fix', 'ai_extra_instructions'];
+const CHAMPS_HERITES = ['prompt_review', 'prompt_fix', 'ai_extra_instructions'];
 
 function lister() {
   const groupes = db.prepare('SELECT * FROM repo_group ORDER BY name').all();

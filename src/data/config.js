@@ -37,7 +37,7 @@ const destinationDe = (champ) => (CHAMPS_POSTE.includes(champ) ? 'poste' : 'equi
 const ALLOWED = [
   'gitlab_url', 'access_token', 'clone_path', 'jira_url',
   'github_url', 'github_token',
-  'prompt_review', 'prompt_explain', 'prompt_modify', 'prompt_fix', 'language', 'ai_extra_instructions',
+  'prompt_review', 'prompt_explain', 'prompt_fix', 'language', 'ai_extra_instructions',
   'jira_email', 'jira_token', 'review_explain', 'converge_threshold', 'converge_max_passes',
   'brief_on_open', 'auto_post_review', 'auto_post_blocking_only', 'auto_post_review_link',
   'review_link_template', 'jira_notify_template', 'jira_notify_merge', 'jira_merge_template',
@@ -349,7 +349,6 @@ function updateConfig(patch) {
       jira_url = @jira_url,
       prompt_review = @prompt_review,
       prompt_explain = @prompt_explain,
-      prompt_modify = @prompt_modify,
       prompt_fix = @prompt_fix,
       ai_extra_instructions = @ai_extra_instructions,
       jira_test_key = @jira_test_key,
