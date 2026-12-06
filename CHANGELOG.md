@@ -16,6 +16,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ### Changed
 - **Settings → Merge Request: each prompt template lists its own variables under its field.** One shared line used to list five placeholders, two of them not filled by most templates, and left out `{project}`, `{title}`, `{description}`, `{lines_file}`, `{out_file}` and `{report}`. The header tagline now reads *From ticket to verified MR — plan, code, review, tests.*
+- **An empty prompt template now always means the shipped default**, in the interface language, and the empty field shows that text greyed out. Emptying the review or explanation template used to send the AI an empty instruction. **Restore the default**, under each template, copies the shipped text into the field to start from.
 
 ### Removed
 - **The "Edit prompt" template** (Settings → Merge Request, and repository groups). Nothing read it: asking the AI to change a report reuses the review template. Editing it had no effect.

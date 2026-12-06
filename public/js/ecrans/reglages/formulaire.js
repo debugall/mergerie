@@ -67,6 +67,19 @@ function marquerConfig(sale) {
     else if (m.classList.contains('form-info-dirty')) { m.textContent = ''; m.classList.remove('form-info-dirty'); }
   }
 }
+/* « Rétablir le défaut » : recopie le texte livré (posé par `loadConfig`) dans le gabarit, comme
+   une saisie — le formulaire devient « non enregistré », rien ne part avant Enregistrer. */
+let defautsPrompts = {};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-prompt-defaut]');
+  if (!b) return;
+  const champ = $('#configForm')[b.dataset.promptDefaut];
+  const texte = defautsPrompts[b.dataset.promptDefaut];
+  if (!champ || !texte) return;
+  champ.value = texte;
+  champ.dispatchEvent(new Event('input', { bubbles: true }));
+  champ.focus();
+});
 /* `change` autant qu'`input` : une case à cocher et un <select> ne produisent que le premier. */
 for (const ev of ['input', 'change']) {
   document.addEventListener(ev, (e) => {

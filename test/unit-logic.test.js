@@ -433,6 +433,17 @@ describe('prompts et gabarits', () => {
     assert.deepEqual(promptsFor('kl', personnalise), {}, 'langue inconnue = aucun patch');
   });
 
+  test('un gabarit vide part avec le texte livré de la langue, pour la review, l’explication et la correction', () => {
+    const { gabarit } = require('../src/core/prompts');
+    for (const champ of ['prompt_review', 'prompt_explain', 'prompt_fix']) {
+      assert.equal(gabarit(champ, { [champ]: '  ', language: 'en' }), PROMPTS.en[champ], champ + ' vide : le défaut anglais');
+      assert.equal(gabarit(champ, { [champ]: 'Le mien' }), 'Le mien', champ + ' renseigné : intouché');
+    }
+    /* LE RELECTEUR PASSE PAR CE REPLI : il lisait la valeur brute, et un gabarit vidé partait vide. */
+    const src = fs.readFileSync(require('./helpers/sources').cheminSource('reviewer.js'), 'utf8');
+    assert.doesNotMatch(src, /generate\((cfg|[^,]*\.config)\.prompt_(review|explain)\b/, 'aucune lecture brute d’un gabarit');
+  });
+
   /* fillTemplate (reviewer.js) ne remplace que /\{(\w+)\}/ : un défaut qui écrirait un
      marqueur avec un espace ou de la ponctuation (« {branche source} ») partirait tel
      quel dans le prompt envoyé à l'IA — qui le prendrait pour du contexte manquant. */
