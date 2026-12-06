@@ -227,8 +227,8 @@ demandent de traverser des dossiers.
   tous dépôts confondus, copiés en tableau prêt pour Teams, ou transformés en préparation de vérification), **préparations de vérification** (des dépôts sur
   une branche ou un tag, des vérificateurs lancés l'un après l'autre en arrière-plan, arrêt au premier rouge,
   chaque verdict sur la carte, et « Se positionner » qui met tes clones locaux sur ces refs) et **comparaison de deux dépôts** (sans histoire
-  commune nécessaire), suppressions **restaurables**, tout **avec aperçu** ; et un **client git sur un projet
-  local** (*Dépôt local*) : changer de branche, fichiers en cours et leur diff, annuler un ou plusieurs
+  commune nécessaire), suppressions **restaurables**, tout **avec aperçu** ; et un **client git sur tes projets
+  locaux** (*Dépôt local*, plusieurs ouverts côte à côte en onglets, aussi dans une fenêtre par-dessus n’importe quel écran — bouton de l’en-tête ou Ctrl+Shift+G) : changer de branche, fichiers en cours et leur diff, annuler un ou plusieurs
   fichiers, indexer, commiter, pousser, stash, **chronologie** des branches et des tags (créer, supprimer et pousser un tag, actualiser depuis origin avec prune), historique — se placer sur un commit, y brancher, revert,
   reset —, **l'arbre du dépôt** (le statut de chaque fichier, son contenu coloré sur le disque ou sur une
   autre branche, son historique), **l'historique d'un fichier** (renommages suivis, récupérer une version), **merger une branche**

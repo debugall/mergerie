@@ -146,9 +146,10 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
   /* …et « boutique-web » est arrêté en plein merge sur deux conflits : le bandeau le dit, l'outil à trois
      volets s'ouvre, et l'onglet Fichiers montre l'arbre avec ses deux fichiers en conflit. Rien n'est écrit. */
   test('Git → Dépôt local : boutique-web en plein merge, l’outil de résolution et l’arbre', async () => {
-    await page.locator('[data-combo="atl-projet"]').click();
-    await page.locator('[data-combo="atl-projet"]').fill('boutique-web');
-    await page.locator('.combo-opt[data-v="boutique-web"]').click();
+    // Un second dépôt s'ouvre dans son onglet, à côté de boutique-api.
+    await page.locator('#atlDepotPlus').click();
+    await page.locator('#atlAjout [data-combo="atl-projet"]').fill('boutique-web');
+    await page.locator('#atlAjout .combo-opt[data-v="boutique-web"]').click();
     await page.waitForFunction(() => /2 fichiers en conflit/.test((document.querySelector('#atlCorps .atl-operation') || {}).textContent || ''));
     await page.locator('#atlGrille .atl-fichier[data-path="src/theme.js"] [data-atl-fusion]').click();
     await page.waitForSelector('#atlFusTexte');

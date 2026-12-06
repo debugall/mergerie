@@ -152,11 +152,21 @@ $('#pageSearch') && $('#pageSearch').addEventListener('input', () => {
   pageSearchTimer = setTimeout(loadPages, 200);
 });
 
+/* La DERNIÈRE ouverture demandée gagne, et une ouverture en retard ne repose pas son adresse. Changer
+   `location.hash` déclenche deux routages (popstate PUIS hashchange) : le premier, périmé, finissait
+   parfois après un Précédent — et poussait `#/notes/<id>` par-dessus le rapport où l'on revenait. */
+let notesOuverture = 0;
 async function openNotePage(id) {
+  const mon = ++notesOuverture;
+  const adresse = window.location.hash;
   await viderPageSave();          // la frappe en attente appartient à la page qu'on quitte
-  try { NOTES.page = await api(`/notes/${id}`); } catch (e) { toast(explainError(e.message), true); return; }
+  let page;
+  try { page = await api(`/notes/${id}`); } catch (e) { if (mon === notesOuverture) toast(explainError(e.message), true); return; }
+  if (mon !== notesOuverture) return;
+  NOTES.page = page;
   NOTES.pageId = id;
-  poserAdresse(`#/notes/${id}`);   // après le chargement : la page existe, l'adresse mène quelque part
+  // après le chargement : la page existe, l'adresse mène quelque part — si l'on n'est pas parti ailleurs entre-temps
+  if (window.location.hash === adresse) poserAdresse(`#/notes/${id}`);
   renderPageList(($('#pageSearch') && $('#pageSearch').value) || '');
   renderPageEditor();
 }

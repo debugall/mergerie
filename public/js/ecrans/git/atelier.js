@@ -1,7 +1,7 @@
 'use strict';
 /* Git · Dépôt local : un projet d'un répertoire local, ce qui a changé, le diff de chaque fichier, annuler, indexer, commiter, pousser. */
 /* ============ Git · Dépôt local (onglet « Dépôt local ») ============
- * Un répertoire, un projet, puis quatre volets : Modifications (ici), Fichiers (`atelier-arbre.js`),
+ * Un ou plusieurs projets ouverts (`atelier-depots.js`), puis les volets : Modifications (ici), Fichiers (`atelier-arbre.js`),
  * Stash (`atelier-stash.js`), Historique (`atelier-historique.js`). La liste à gauche, le diff à droite — le même rendu que
  * les merge requests et « Comparer ».
  *
@@ -10,7 +10,7 @@
  * est annulé ou écrasé part d'abord dans une sauvegarde : le toast propose de la rétablir, et le
  * bandeau « Sauvegardes » la garde au-delà du toast. */
 const ATL = {
-  rootId: null, projet: '', projets: [], etat: null, onglet: 'modifs',
+  rootId: null, projet: '', etat: null, onglet: 'modifs',
   choisis: new Set(), fichier: null, message: '', filtre: '', jeton: 0, mergerOuvert: false, pleinEcran: false,
 };
 const ATL_MEMO = 'aidevtools_git_atelier';
@@ -76,55 +76,7 @@ function atlBullesSelection() {
 
 /* ---------- Répertoire et projet ---------- */
 
-function atelierOuvrir() {
-  const box = $('#atlRootBox'); if (!box) return;
-  if (!localRoots.length) {
-    box.innerHTML = '';
-    $('#atlProjetBox').innerHTML = '';
-    $('#atlCorps').innerHTML = emptyState({
-      icon: 'doc', title: esc(tr('git.atelier.no-root')), text: esc(tr('git.atelier.no-root-text')),
-    });
-    return;
-  }
-  const memo = atlMemo();
-  if (!ATL.rootId) ATL.rootId = String(memo.rootId || '');
-  const cur = localRoots.find((r) => String(r.id) === String(ATL.rootId)) || localRoots[0];
-  ATL.rootId = String(cur.id);
-  box.innerHTML = comboHtml('atl-root', { value: cur.id, label: rootLabel(cur), ph: tr('git.navigate.ph.root') });
-  wireCombo(box, 'atl-root', () => localRoots.map((r) => ({ value: r.id, label: rootLabel(r) })));
-  $('.atl-root', box).addEventListener('change', (e) => {
-    ATL.rootId = e.target.value; ATL.projet = '';
-    atlMemoriser({ rootId: ATL.rootId, projet: '' });
-    atlRenderProjets();
-  });
-  atlRenderProjets();
-}
-
-async function atlRenderProjets() {
-  const box = $('#atlProjetBox'); if (!box) return;
-  let projets = [];
-  try { projets = (await localProjectsOf(ATL.rootId)).filter((p) => p.git); }
-  catch (e) { box.innerHTML = ''; $('#atlCorps').innerHTML = errorBox(explainError(e.message)); return; }
-  ATL.projets = projets;
-  if (!projets.length) {
-    box.innerHTML = '';
-    $('#atlCorps').innerHTML = `<p class="muted">${esc(tr('git.commands.no-project'))}</p>`;
-    return;
-  }
-  const memo = atlMemo();
-  if (!ATL.projet) ATL.projet = memo.rootId === ATL.rootId ? memo.projet || '' : '';
-  if (!projets.some((p) => p.name === ATL.projet)) ATL.projet = projets[0].name;
-  box.innerHTML = comboHtml('atl-projet', { value: ATL.projet, label: ATL.projet, ph: tr('git.atelier.project-ph') });
-  wireCombo(box, 'atl-projet', () => ATL.projets.map((p) => ({ value: p.name, label: p.name, hint: p.branch || '' })));
-  $('.atl-projet', box).addEventListener('change', (e) => {
-    ATL.projet = e.target.value;
-    ATL.choisis.clear(); ATL.fichier = null; ATL.message = ''; ATL.filtre = '';
-    atlStashReinit(); atlLogReinit(); atlArbReinit(); atlChronoReinit();
-    atlMemoriser({ rootId: ATL.rootId, projet: ATL.projet });
-    atlCharger();
-  });
-  atlCharger();
-}
+/* Ouvrir le sous-onglet, choisir et changer de dépôt : `atelier-depots.js` (un onglet par dépôt ouvert). */
 
 /* ---------- Chargement et rendu de l'en-tête ---------- */
 
@@ -139,6 +91,7 @@ async function atlCharger({ silencieux = false } = {}) {
   catch (e) { if (jeton === ATL.jeton) corps.innerHTML = errorBox(explainError(e.message)); return; }
   if (jeton !== ATL.jeton) return;
   ATL.etat = d;
+  atlDepotsMajCourant(d);           // la pastille de son onglet suit ce qu'on vient de lire
   const presents = new Set(d.files.map((f) => f.path));
   for (const p of [...ATL.choisis]) if (!presents.has(p)) ATL.choisis.delete(p);
   if (ATL.fichier && !presents.has(ATL.fichier)) ATL.fichier = null;
@@ -609,6 +562,5 @@ $('#atlCorps') && $('#atlCorps').addEventListener('keydown', (e) => {
 });
 /* On revient d'un éditeur : ce qui a changé sur le disque pendant ce temps se relit seul. */
 window.addEventListener('focus', () => {
-  const s = $('#gsub-local');
-  if (s && s.classList.contains('active') && s.offsetParent && ATL.projet && ATL.onglet === 'modifs') atlCharger({ silencieux: true });
+  if (atlZoneVisible() && ATL.projet && ATL.onglet === 'modifs') atlCharger({ silencieux: true });
 });

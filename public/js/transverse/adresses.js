@@ -263,6 +263,7 @@ const SESSION_SELECTEUR = {
 async function ouvrirSession(id, kind = 'code', { vivant = () => true, depuis = null } = {}) {
   const saveur = ['explore', 'local', 'ask'].includes(kind) ? kind : 'code';
   navTab('task');
+  const adresse = window.location.hash;   // après navTab, qui l'efface hors routage
   const sous = $(`#tab-task .subnav [data-kind="${saveur}"]`);
   if (sous && !sous.classList.contains('active')) sous.click();   // autre saveur, ou le cockpit
   await loadTasks();
@@ -275,7 +276,8 @@ async function ouvrirSession(id, kind = 'code', { vivant = () => true, depuis = 
   if (!carte) return;
   // L'adresse est posée une fois qu'on a VRAIMENT atterri : une adresse vers une session
   // introuvable ne ramènerait nulle part au rechargement.
-  poserAdresse(`#/sessions/${saveur}/${id}`);
+  // …et seulement si elle n'a pas bougé pendant le chargement (Précédent, un autre lien) : sinon on la reposerait par-dessus.
+  if (window.location.hash === adresse) poserAdresse(`#/sessions/${saveur}/${id}`);
   poserAtterrissage(carte, { id: Number(id), depuis, revelee });
   carte.scrollIntoView({ block: 'center', behavior: 'smooth' });
   // Le balayage part quand le défilement est FINI : lancé avec lui, il était terminé avant que

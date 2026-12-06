@@ -39,5 +39,13 @@
             </button>
             <div id="activitePanel" class="activite-panel" role="dialog" hidden></div>
         </div>
+        <!-- LES DÉPÔTS LOCAUX, DEPUIS N'IMPORTE QUEL ÉCRAN : Git → Dépôt local dans une fenêtre par-dessus
+             (atelier-depots.js). La pastille compte les fichiers en cours de tous les dépôts ouverts,
+             rouge s'il y a un conflit ou une opération arrêtée. -->
+        <button type="button" id="atlFenetreBtn" class="activite-btn atl-entete-btn" aria-haspopup="dialog"
+            title="Dépôts locaux — Ctrl+Shift+G" data-i18n-title="git.atelier.window.open-title" data-i18n-aria="git.atelier.window.title" aria-label="Dépôts locaux">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-branch"/></svg>
+            <span id="atlFenetreN" class="activite-n" hidden></span>
+        </button>
     </div>
 </header>

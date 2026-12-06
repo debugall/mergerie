@@ -1,0 +1,158 @@
+'use strict';
+/* GIT → « DÉPÔT LOCAL » À PLUSIEURS DÉPÔTS, ET PAR-DESSUS N'IMPORTE QUEL ÉCRAN.
+ *
+ *   - un onglet par dépôt ouvert ; « Ouvrir un dépôt » en ajoute un, un clic passe de l'un à l'autre,
+ *     et chaque dépôt retrouve SA vue (fichiers cochés, message de commit en cours) ;
+ *   - les pastilles disent ce qui attend sur chaque dépôt, même celui qu'on ne regarde pas ;
+ *   - la liste des dépôts ouverts survit au rechargement ; fermer un onglet ne touche pas au dépôt ;
+ *   - le bouton de l'en-tête, Ctrl+Shift+G et la palette ouvrent la MÊME zone dans une fenêtre par-dessus
+ *     l'écran courant (le message commencé y est), Échap la referme et la rend au sous-onglet ;
+ *   - la route des résumés rend une ligne par dépôt, une erreur sur la sienne. */
+
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  startApp, makeRemoteRepo, git, poserIdentiteGit, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, afficherMenusOptionnels,
+} = require('./helpers/app');
+
+const { dispo } = navigateurDispo();
+
+describe('Git → Dépôt local : plusieurs dépôts, et la fenêtre', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
+  let app; let navigateur; let page; let racine; let idRacine;
+  const erreurs = [];
+  const onglet = (nom) => page.locator('#atlDepots .atl-depot', { has: page.locator('.atl-depot-projet', { hasText: new RegExp(`^${nom}`) }) });
+  const statut = (nom) => git(path.join(racine, nom), ['status', '--porcelain']).split('\n').filter(Boolean).sort();
+
+  before(async () => {
+    app = await startApp();
+    await app.configure();
+    racine = path.join(app.dataDir, 'postes');
+    fs.mkdirSync(racine, { recursive: true });
+    for (const nom of ['alpha', 'beta']) {
+      const distant = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, `rem-${nom}-`)));
+      git(racine, ['clone', distant.bare, nom]);
+      poserIdentiteGit(path.join(racine, nom));
+    }
+    // alpha : propre. beta : deux fichiers en cours.
+    fs.writeFileSync(path.join(racine, 'beta', 'src/app.js'), 'const a = 2;\n');
+    fs.writeFileSync(path.join(racine, 'beta', 'note.txt'), 'à faire\n');
+    idRacine = (await app.api('POST', '/api/local-roots', { path: racine, label: 'postes' })).body.id;
+
+    navigateur = await lancerNavigateur();
+    page = await navigateur.newPage({ viewport: { width: 1500, height: 1000 } });
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    await afficherMenusOptionnels(page);
+    await page.goto(app.base);
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.locator('#tab-git .subnav [data-gsub="local"]').click();
+  });
+  after(async () => {
+    if (navigateur) await navigateur.close();
+    if (app) await app.stop();
+  });
+
+  test('première visite : le premier projet s’ouvre seul, dans son onglet', async () => {
+    await page.waitForSelector('#gsub-local.active #atlCorps .atl-tete');
+    assert.equal(await page.locator('#atlDepots .atl-depot').count(), 1);
+    assert.equal(await onglet('alpha').evaluate((e) => e.classList.contains('active')), true);
+  });
+
+  test('« Ouvrir un dépôt » ajoute un onglet et y passe ; les pastilles disent ce qui attend', async () => {
+    await page.locator('#atlDepotPlus').click();
+    await page.locator('#atlAjout [data-combo="atl-projet"]').fill('beta');
+    await page.locator('#atlAjout .combo-opt[data-v="beta"]').click();
+    await page.waitForSelector('#atlAjout', { state: 'hidden' });
+    await page.waitForSelector('#atlGrille .atl-fichier[data-path="note.txt"]');
+    assert.equal(await page.locator('#atlDepots .atl-depot').count(), 2);
+    assert.equal(await onglet('beta').evaluate((e) => e.classList.contains('active')), true);
+    await page.waitForFunction(() => /●2/.test([...document.querySelectorAll('#atlDepots .atl-depot')].find((e) => /beta/.test(e.textContent)).textContent));
+    assert.match(await onglet('beta').locator('.atl-depot-ref').innerText(), /main/);
+  });
+
+  test('chaque dépôt retrouve sa vue : fichier coché et message de commit', async () => {
+    await page.locator('#atlGrille .atl-fichier[data-path="note.txt"] .atl-coche').click();
+    await page.locator('#atlMessage').fill('wip beta');
+    await onglet('alpha').locator('.atl-depot-nom').click();
+    await page.waitForFunction(() => document.querySelector('#atlDepots .atl-depot.active').textContent.includes('alpha')
+      && document.querySelector('#atlCorps .atl-tete') && !document.querySelector('#atlGrille .atl-fichier'));
+    // alpha, qu'on ne regarde plus, garde sa pastille : beta en a deux en cours.
+    assert.match(await onglet('beta').innerText(), /●2/);
+    await onglet('beta').locator('.atl-depot-nom').click();
+    await page.waitForSelector('#atlGrille .atl-fichier[data-path="note.txt"]');
+    assert.equal(await page.locator('#atlGrille .atl-fichier[data-path="note.txt"] .atl-coche').isChecked(), true);
+    assert.equal(await page.locator('#atlMessage').inputValue(), 'wip beta');
+  });
+
+  test('la liste des dépôts ouverts survit au rechargement', async () => {
+    await page.reload();
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.locator('#tab-git .subnav [data-gsub="local"]').click();
+    await page.waitForSelector('#atlGrille .atl-fichier[data-path="note.txt"]');
+    assert.deepEqual(await page.locator('#atlDepots .atl-depot-projet').allInnerTexts(), ['alpha', 'beta']);
+    assert.equal(await onglet('beta').evaluate((e) => e.classList.contains('active')), true, 'on revient sur le dernier regardé');
+  });
+
+  test('la fenêtre : par-dessus un autre écran, la même zone, Échap la rend au sous-onglet', async () => {
+    await page.locator('#atlMessage').fill('commencé dans l’onglet');
+    await page.locator('nav button[data-tab="notes"]').click();
+    await page.waitForSelector('#tab-notes.active');
+    // La pastille de l'en-tête : les fichiers en cours de tous les dépôts ouverts.
+    assert.equal(await page.locator('#atlFenetreN').innerText(), '2');
+    await page.locator('#atlFenetreBtn').click();
+    await page.waitForSelector('#atlFenetre:not([hidden]) #atlZone #atlGrille .atl-fichier');
+    assert.equal(await page.locator('#tab-notes.active').count(), 1, 'l’écran courant ne change pas');
+    assert.equal(await page.locator('#atlFenetre #atlMessage').inputValue(), 'commencé dans l’onglet', 'la même zone, pas une copie');
+    await page.locator('#atlFenetre #atlMessage').fill('fini dans la fenêtre');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#atlFenetre', { state: 'hidden' });
+    assert.equal(await page.locator('#atlMaison #atlZone').count(), 1, 'la zone est rendue au sous-onglet');
+
+    await page.keyboard.press('Control+Shift+G');
+    await page.waitForSelector('#atlFenetre:not([hidden]) #atlZone');
+    await page.locator('#atlFenetreFermer').click();
+    await page.waitForSelector('#atlFenetre', { state: 'hidden' });
+
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.waitForSelector('#gsub-local.active #atlMessage');
+    assert.equal(await page.locator('#atlMessage').inputValue(), 'fini dans la fenêtre');
+    assert.equal(await page.locator('#atlAilleurs').isHidden(), true);
+  });
+
+  test('la palette ouvre la fenêtre sur un dépôt ouvert', async () => {
+    await onglet('alpha').locator('.atl-depot-nom').click();
+    await page.waitForFunction(() => document.querySelector('#atlDepots .atl-depot.active').textContent.includes('alpha'));
+    await page.locator('nav button[data-tab="notes"]').click();
+    await page.click('#paletteTrigger');
+    await page.waitForSelector('#paletteModal:not([hidden])');
+    await page.fill('#paletteInput', 'Dépôt local : beta');
+    await page.waitForFunction(() => [...document.querySelectorAll('#paletteList .palette-item')].some((e) => e.textContent.includes('Dépôt local : beta')));
+    await page.locator('#paletteList .palette-item', { hasText: 'Dépôt local : beta' }).first().click();
+    await page.waitForSelector('#atlFenetre:not([hidden]) #atlGrille .atl-fichier[data-path="note.txt"]');
+    assert.equal(await onglet('beta').evaluate((e) => e.classList.contains('active')), true);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#atlFenetre', { state: 'hidden' });
+  });
+
+  test('fermer un onglet le retire de la barre, sans toucher au dépôt', async () => {
+    const avant = statut('beta');
+    await page.locator('nav button[data-tab="git"]').click();
+    await onglet('beta').locator('.atl-depot-fermer').click();
+    await page.waitForFunction(() => document.querySelectorAll('#atlDepots .atl-depot').length === 1);
+    await page.waitForFunction(() => document.querySelector('#atlDepots .atl-depot.active').textContent.includes('alpha'));
+    assert.deepEqual(statut('beta'), avant, 'le travail en cours de beta est toujours là');
+  });
+
+  test('les résumés : une ligne par dépôt, une erreur sur la sienne', async () => {
+    const r = await app.api('POST', '/api/git/atelier/resumes', { depots: [
+      { root_id: idRacine, name: 'beta' }, { root_id: idRacine, name: 'absent' },
+    ] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body[0].fichiers, 2);
+    assert.equal(r.body[0].branch, 'main');
+    assert.equal(r.body[0].conflits, 0);
+    assert.ok(r.body[1].error, 'un dossier absent est une erreur sur sa ligne, pas un refus du tout');
+    assert.equal(erreurs.length, 0, `aucune erreur JS : ${erreurs.join(' | ')}`);
+  });
+});

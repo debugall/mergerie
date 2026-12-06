@@ -33,6 +33,20 @@
     </div>
 </div>
 
+<!-- Git → Dépôt local PAR-DESSUS N'IMPORTE QUEL ÉCRAN (bouton de l'en-tête, Ctrl+Shift+G) : la zone du
+     sous-onglet vient s'y poser et y garde son état ; Échap ou ✕ la renvoie. Sous les modales (la
+     résolution de conflit, les confirmations s'ouvrent par-dessus). -->
+<div id="atlFenetre" class="atl-fenetre" hidden>
+    <div class="atl-fenetre-cadre" role="dialog" aria-modal="true" aria-labelledby="atlFenetreTitre">
+        <div class="atl-fenetre-tete">
+            <h3 id="atlFenetreTitre"><svg class="ico ico-sm"><use href="#i-branch"/></svg><span data-i18n="git.atelier.window.title">Dépôts locaux</span></h3>
+            <span class="muted atl-fenetre-aide" data-i18n="git.atelier.window.help">Échap pour fermer · Ctrl+Shift+G depuis n'importe où</span>
+            <button type="button" id="atlFenetreFermer" class="btn btn-icon btn-sm btn-ghost" data-i18n-title="ui.close" data-i18n-aria="ui.close" title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-close"/></svg></button>
+        </div>
+        <div id="atlFenetreCorps" class="atl-fenetre-corps"></div>
+    </div>
+</div>
+
 <!-- Git → Dépôt local : résoudre un fichier en conflit, en trois volets plein écran (notre version,
      le résultat éditable, leur version), à la manière d'IntelliJ. Rempli par atelier-fusion.js. -->
 <div id="atlFusionModal" class="modal atl-fus-modal" hidden>

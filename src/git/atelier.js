@@ -185,6 +185,30 @@ async function etat(rootId, name) {
   return st;
 }
 
+/* Le RÉSUMÉ d'un dépôt ouvert, pour sa pastille (onglet de dépôt, bouton de l'en-tête) : le statut
+   seul, sans compter les lignes ni lister stash et sauvegardes — il se relit toutes les 30 s pour
+   chaque dépôt ouvert. Une erreur (dossier déplacé, plus un dépôt) se rend sur la ligne, pas en
+   exception : un dépôt disparu ne doit pas éteindre les pastilles des autres. */
+async function resumes(depots) {
+  const out = [];
+  for (const dp of (Array.isArray(depots) ? depots : []).slice(0, 200)) {
+    const ligne = { root_id: Number(dp.root_id), name: String(dp.name || '') };
+    try {
+      const dir = dossier(ligne.root_id, ligne.name);
+      const st = await lireStatut(dir);
+      const op = await operation(dir, st);
+      Object.assign(ligne, {
+        branch: st.branch, detached: st.detached, sha: st.sha ? st.sha.slice(0, 7) : null,
+        ahead: st.ahead, behind: st.behind, upstream: !!st.upstream,
+        fichiers: st.files.length, conflits: st.files.filter((f) => f.nature === 'conflit').length,
+        operation: op ? op.type : null,
+      });
+    } catch (e) { ligne.error = String(e.message).split('\n')[0].slice(0, 200); }
+    out.push(ligne);
+  }
+  return out;
+}
+
 /* ---------- Opération en cours ----------
    Un merge, un rebase, un cherry-pick ou un revert arrêtés sur des conflits — lancés d'ici ou
    d'un terminal, git le dit par ses fichiers d'état. Un stash appliqué avec conflits n'en laisse
@@ -494,6 +518,6 @@ async function tirer(rootId, name) {
 
 module.exports = {
   dossier, g, verrou, lireStatut, choisir, dansLeDepot, sauvegarder, raison, erreur, bornerDiff, nettoyerDossiers,
-  etat, diffFichier, annuler, retablir, indexer, commiter, pousser, tirer,
+  etat, resumes, diffFichier, annuler, retablir, indexer, commiter, pousser, tirer,
   operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE,
 };

@@ -2425,8 +2425,19 @@ explorer, Compare, Find a ref, Tags by period, Navigation) and **Check** (Verifi
   dangerous git options**: the flags that allow running an arbitrary command or escaping the folder (`-c`,
   `--upload-pack`, `--receive-pack`, `--exec`, `-C`, `--git-dir`, the `ext::` transport…) are blocked, and
   the command must start with a subcommand. A failing project is **isolated**; the others still run.
-- **Local repository** — a git client on **one project from your local directories** (those of *Settings →
-  Repositories → Local directories*). Pick the directory then the project; the header shows the branch, how
+- **Local repository** — a git client on **the projects of your local directories** (those of *Settings →
+  Repositories → Local directories*). **Several repositories open side by side**, one tab each: **`Open a
+  repository`** (a directory, then a project) adds one, **a click on a tab** switches to it, and each repository
+  gets its own view back — the open pane, the ticked files, the file shown, the commit message in progress.
+  Each tab shows its branch and badges: **●** files in progress, **⚠** (red) a conflict or a stopped
+  operation, **↑** commits not pushed yet; those of the repositories you are not looking at are read again on
+  opening and every 30 s while the screen is visible. A tab's cross closes it without touching the
+  repository; the list of open repositories is remembered from one visit to the next, with no limit on
+  their number. **From any screen**, the ⎇ button of the header (its badge counts the files in progress of
+  every open repository, red when there is a conflict), **Ctrl+Shift+G** or the palette (“Local repository:
+  <project>”) open the same repositories in a **window over the current screen**: it is the same area, not a
+  copy — a message started in the tab is there —, Esc or ✕ closes it and the screen is as you left it. The
+  header of the repository shown gives the branch, how
   far ahead and behind its remote branch it is. **You switch branch right there**, from a list with a search:
   local branches, then remote ones you don't have yet (picking one creates it locally, tracking the remote).
   Uncommitted changes come along to the new branch, as with `git switch`; git refuses if one of them would be

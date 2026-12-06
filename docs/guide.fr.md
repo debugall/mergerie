@@ -2533,8 +2533,19 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   les flags qui permettent d'exécuter une commande arbitraire ou de sortir du dossier (`-c`, `--upload-pack`,
   `--receive-pack`, `--exec`, `-C`, `--git-dir`, transport `ext::`…) sont bloqués, et la commande doit
   commencer par une sous-commande. Un projet en échec est **isolé** ; les autres s'exécutent quand même.
-- **Dépôt local** — un client git sur **un projet de tes répertoires locaux** (ceux de *Réglages → Dépôts →
-  Répertoires locaux*). On choisit le répertoire puis le projet ; l'en-tête dit la branche, son avance et
+- **Dépôt local** — un client git sur **les projets de tes répertoires locaux** (ceux de *Réglages → Dépôts →
+  Répertoires locaux*). **Plusieurs dépôts s'ouvrent côte à côte**, un onglet chacun : **`Ouvrir un dépôt`**
+  (un répertoire, puis un projet) en ajoute un, **un clic sur un onglet** passe de l'un à l'autre, et chaque
+  dépôt retrouve sa vue — le volet ouvert, les fichiers cochés, le fichier affiché, le message de commit en
+  cours. Chaque onglet porte sa branche et des pastilles : **●** les fichiers en cours, **⚠** (rouge) un
+  conflit ou une opération arrêtée, **↑** les commits pas encore poussés ; celles des dépôts qu'on ne regarde
+  pas se relisent à l'ouverture et toutes les 30 s tant que l'écran est visible. La croix d'un onglet le
+  ferme sans rien toucher au dépôt ; la liste des dépôts ouverts est retenue d'une visite à l'autre, sans
+  limite de nombre. **Depuis n'importe quel écran**, le bouton ⎇ de l'en-tête (sa pastille compte les
+  fichiers en cours de tous les dépôts ouverts, rouge s'il y a un conflit), **Ctrl+Shift+G** ou la palette
+  (« Dépôt local : <projet> ») ouvrent ces mêmes dépôts dans une **fenêtre par-dessus l'écran courant** :
+  c'est la même zone, pas une copie — un message commencé dans l'onglet y est —, Échap ou ✕ la referme et on
+  retrouve l'écran tel quel. L'en-tête du dépôt affiché dit la branche, son avance et
   son retard sur la branche distante. **La branche se change là**, dans une liste avec recherche : les
   branches locales, puis les distantes pas encore chez toi (choisir l'une d'elles la crée en local, en la
   suivant). Les modifications en cours suivent sur la nouvelle branche, comme avec `git switch` ; git refuse

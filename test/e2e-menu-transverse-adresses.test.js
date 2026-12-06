@@ -70,9 +70,20 @@ describe('Transverse — les adresses des objets et l’historique du navigateur
   const hash = (page) => page.evaluate(() => window.location.hash);
   const actif = async (page, onglet) => page.locator(`#tab-${onglet}`).evaluate((el) => el.classList.contains('active'));
   // Le rapport de cette MR est à l'écran (son titre est dans le détail, et l'adresse le désigne).
+  /* En cas d'échec, l'ÉTAT RÉEL plutôt qu'un « Timeout » : une course de routage ne se reproduit que sur
+     le runner chargé, et le message est alors tout ce qu'on en voit. */
   async function rapportOuvert(page, mrId, titre) {
-    await page.waitForFunction((h) => window.location.hash === h, `#/reviews/${mrId}`);
-    await page.waitForFunction((t) => (document.querySelector('#reportDetail') || {}).textContent?.includes(t), titre);
+    try {
+      await page.waitForFunction((h) => window.location.hash === h, `#/reviews/${mrId}`);
+      await page.waitForFunction((t) => (document.querySelector('#reportDetail') || {}).textContent?.includes(t), titre);
+    } catch (e) {
+      const etat = await page.evaluate(() => ({
+        hash: window.location.hash, selectedMr, historique: history.length, enRoutage, seqRoutage,
+        detail: ((document.querySelector('#reportDetail h2, #reportDetail h3') || {}).textContent || (document.querySelector('#reportDetail') || {}).textContent || '').trim().slice(0, 80),
+        onglet: (document.querySelector('.tab.active') || {}).id, segment: currentSeg,
+      })).catch(() => ({}));
+      throw new Error(`rapport ${mrId} (« ${titre} ») attendu ; état : ${JSON.stringify(etat)} — ${e.message.split('\n')[0]}`);
+    }
   }
 
   /* ------------------------------------------------------ au chargement ---- */
@@ -243,6 +254,42 @@ describe('Transverse — les adresses des objets et l’historique du navigateur
     } finally {
       liberer(); libererListe();
       await page.unroute(`**/api/mrs/${donnees.mr.b1}`); await page.unroute('**/api/mrs?status=*');
+    }
+  });
+
+  /* UNE OUVERTURE DE NOTE EN RETARD NE REPOSE PAS SON ADRESSE. Poser `#/notes/<id>` déclenche DEUX routages
+     (popstate puis hashchange) : le premier, périmé, lit la page lui aussi. Sur le runner chargé, sa lecture
+     finissait après un Précédent — et poussait `#/notes/<id>` par-dessus le rapport où l'on revenait :
+     le Précédent suivant ramenait aux Notes (vu dans « Précédent et Suivant… », 1 fois sur 12 en CI). */
+  test('Précédent pendant une ouverture de note en retard : l’adresse reste celle du retour', async () => {
+    const page = await nouvellePage();
+    await page.goto(app.base);
+    await page.locator('nav button[data-tab="review"]').click();
+    await page.locator('.segmented [data-seg="reviewed"]').click();
+    await page.locator(`#reportList .card[data-id="${donnees.mr.b1}"] .title`).click();
+    await rapportOuvert(page, donnees.mr.b1, 'Beta bien notée');
+    let liberer; const retenue = new Promise((r) => { liberer = r; });
+    let premiere = true;
+    await page.route(`**/api/notes/${pageNote.id}`, async (route) => {
+      if (premiere) { premiere = false; await retenue; }   // la lecture du routage périmé
+      await route.continue();
+    });
+    try {
+      await page.evaluate((id) => { window.location.hash = `#/notes/${id}`; }, pageNote.id);
+      await page.waitForFunction((t) => (document.querySelector('#pageTitle') || {}).value === t, 'Page adressée');
+      await page.goBack();
+      await rapportOuvert(page, donnees.mr.b1, 'Beta bien notée');
+      const avant = await page.evaluate(() => history.length);
+      const arrivee = page.waitForResponse((r) => r.url().endsWith(`/api/notes/${pageNote.id}`));
+      liberer();
+      await arrivee;
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      assert.equal(await hash(page), `#/reviews/${donnees.mr.b1}`, 'la lecture en retard ne repose pas son adresse');
+      assert.equal(await page.evaluate(() => history.length), avant, 'aucune entrée d’historique ajoutée');
+      assert.equal(await actif(page, 'review'), true);
+    } finally {
+      liberer();
+      await page.unroute(`**/api/notes/${pageNote.id}`);
     }
   });
 

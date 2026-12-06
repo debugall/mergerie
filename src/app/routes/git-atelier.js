@@ -17,6 +17,10 @@ const corps = (req) => req.body || {};
 app.get('/api/git/atelier/etat', wrap(async (req, res) => {
   res.json(await atelier.etat(...projet(req.query)));
 }));
+// Les pastilles des dépôts ouverts, en un appel : POST parce que la liste peut être longue.
+app.post('/api/git/atelier/resumes', wrap(async (req, res) => {
+  res.json(await atelier.resumes(corps(req).depots));
+}));
 app.get('/api/git/atelier/diff', wrap(async (req, res) => {
   res.json(await atelier.diffFichier(...projet(req.query), req.query.path));
 }));
