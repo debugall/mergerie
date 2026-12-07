@@ -44,10 +44,13 @@ async function log(rootId, name, { skip = 0, q = '', dans = 'message' } = {}) {
   };
   const commits = stdout.split('\x1e').map((l) => l.trim()).filter(Boolean).map((l) => {
     const [sha, court, auteur, date, sujet, parents, refs] = l.split('\x1f');
+    // `%D` mêle branches et tags (« tag: v1.2 ») : les tags sortent à part, l'écran les montre comme tels.
+    const deco = String(refs || '').split(', ').map((r) => r.replace(/^HEAD -> /, '')).filter((r) => r && r !== 'HEAD');
     return {
       sha, court, auteur, date, sujet,
       parents: String(parents || '').split(' ').filter(Boolean).length,
-      refs: String(refs || '').split(', ').map((r) => r.replace(/^HEAD -> /, '')).filter((r) => r && r !== 'HEAD'),
+      refs: deco.filter((r) => !r.startsWith('tag: ')),
+      tags: deco.filter((r) => r.startsWith('tag: ')).map((r) => r.slice(5)),
       pousse: statutPush(sha),
       nonPousse: statutPush(sha) === false,
     };
@@ -72,7 +75,9 @@ async function commit(rootId, name, sha) {
   const { stdout: diff } = nbParents > 1
     ? await A.g(dir, ['diff', '-M', `${complet}^1`, complet])
     : await A.g(dir, ['show', '--format=', '-p', '-M', complet]);
-  return { sha: complet, auteur, email, date, parents: nbParents, message: corps.join('\x1f').trim(), ...A.bornerDiff(diff) };
+  const { stdout: tagsTexte } = await A.g(dir, ['tag', '--points-at', complet]).catch(() => ({ stdout: '' }));
+  const tags = tagsTexte.split('\n').map((x) => x.trim()).filter(Boolean);
+  return { sha: complet, auteur, email, date, parents: nbParents, tags, message: corps.join('\x1f').trim(), ...A.bornerDiff(diff) };
 }
 
 const traces = (st) => st.files.filter((f) => f.nature !== 'nouveau');

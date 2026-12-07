@@ -46,10 +46,16 @@ function atlLogListeRendre() {
         <span class="atl-commit-bas muted">${esc(c.auteur)} · <span title="${esc(fmtDateHour(c.date))}">${esc(depuis(c.date))}</span>
           ${c.sha === head ? `<span class="tag atl-head">HEAD</span>` : ''}
           ${atlPousseTag(c.pousse)}
+          ${atlTagsHtml(c.tags)}
           ${c.refs.map((r) => `<span class="tag">${esc(r)}</span>`).join('')}</span>
       </button></li>`).join('')}</ul>
     ${ATL_LOG.suite ? `<button type="button" class="btn btn-sm" id="atlLogPlus"${atlBulle('log-more', `git log -n ${50 + 1} --skip=${ATL_LOG.commits.length} HEAD`)}>${esc(tr('git.atelier.log-more'))}</button>` : ''}`;
   if (ATL_LOG.choisi) atlCommitOuvrir(ATL_LOG.choisi);
+}
+
+/* Les tags posés sur le commit, distincts des branches : icône d'étiquette, nom tel quel. */
+function atlTagsHtml(tags) {
+  return (tags || []).map((n) => `<span class="tag atl-tag" title="${esc(tr('git.atelier.tag-tip', { name: n }))}">${svgIco('tag')}${esc(n)}</span>`).join('');
 }
 
 /* Poussé / non poussé sur chaque ligne ; rien quand on ne sait pas (aucun dépôt distant). */
@@ -75,7 +81,8 @@ async function atlCommitOuvrir(sha) {
       <div class="atl-commit-message"><strong>${esc(sujet)}</strong>${reste.join('\n').trim() ? `<pre>${esc(reste.join('\n').trim())}</pre>` : ''}</div>
       <span class="muted">${esc(d.auteur)} · ${esc(fmtDateHour(d.date))}${d.parents > 1 ? ' ·' : ''}
         ${d.parents > 1 ? esc(tr('git.atelier.merge-commit')) : ''}
-        ${atlPousseTag((ATL_LOG.commits.find((c) => c.sha === d.sha) || {}).pousse)}</span>
+        ${atlPousseTag((ATL_LOG.commits.find((c) => c.sha === d.sha) || {}).pousse)}
+        ${atlTagsHtml(d.tags)}</span>
       <button type="button" class="git-cmd-copy atl-sha-complet" data-copy-txt="${esc(d.sha)}" title="${esc(tr('ui.copy'))}"><code>${esc(d.sha)}</code></button>
       <span class="atl-detail-actions">
         <button type="button" class="btn btn-sm" data-atl-log="seplacer"${estHead ? ' disabled' : ''}${atlBulle('checkout', `git checkout -q --detach ${court}`)}>${svgIco('eye')}<span>${esc(tr('git.atelier.checkout'))}</span></button>

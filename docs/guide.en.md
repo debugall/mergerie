@@ -2543,7 +2543,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     are on no other branch and gives the command that recreates it. Neither the current branch nor the
     default one.
   - **History** — the branch's commits (50 per page), each marked **pushed** (a remote branch contains it, as of
-    the last fetch) or **not pushed** — nothing when the repository has no remote —, a search in the message or the
+    the last fetch) or **not pushed** — nothing when the repository has no remote — and its tags if any (a label icon), a search in the message or the
     author, and for a commit its full SHA (one click copies it), its message and its diff (a merge against its first parent).
     Four actions: **Check out** (detached HEAD, refused while tracked files are modified; a banner takes you
     back to the branch), **Branch from here**, **Revert** (a reverting commit; a conflict undoes it all) and

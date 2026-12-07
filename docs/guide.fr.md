@@ -2659,7 +2659,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     de ses commits ne sont sur aucune autre branche et donne la commande qui la recrée. Ni la branche
     courante ni celle par défaut.
   - **Historique** — les commits de la branche (50 par page), chacun marqué **poussé** (une branche distante le
-    contient, d'après le dernier fetch) ou **non poussé** — rien quand le dépôt n'a aucun distant —, une recherche dans le
+    contient, d'après le dernier fetch) ou **non poussé** — rien quand le dépôt n'a aucun distant — et ses tags éventuels (icône d'étiquette), une recherche dans le
     message ou l'auteur, et pour un commit son SHA complet (un clic le copie), son message et son diff (un merge contre son
     premier parent). Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
     sont modifiés ; un bandeau ramène sur la branche), **Créer une branche ici**, **Revert** (un commit

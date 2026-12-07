@@ -110,6 +110,8 @@
 .atl-non-pousse { color: var(--amber-text); }
 .atl-pousse { display: inline-flex; align-items: center; gap: calc(var(--s-2) / 2); color: var(--green-text); }
 .atl-pousse .ico { width: 11px; height: 11px; flex-basis: 11px; }
+.atl-tag { display: inline-flex; align-items: center; gap: calc(var(--s-2) / 2); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.atl-tag .ico { width: 11px; height: 11px; flex-basis: 11px; }
 .atl-sha-complet { align-self: flex-start; max-width: 100%; }
 .atl-sha-complet code { word-break: break-all; user-select: all; }
 #atlLogPlus { margin-top: 8px; }

@@ -285,6 +285,8 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
 
   test('historique : se placer sur un commit, puis revenir sur la branche', async () => {
     g('checkout', '--', 'README.md');            // l'arbre suivi doit être propre pour partir
+    // Deux tags sur « init », un léger et un annoté : tous deux montrés, à part des branches.
+    g('tag', 'v0.1', distant.mainSha); g('tag', '-a', 'v0.1-annote', '-m', 'annoté', distant.mainSha);
     await relire();
     await onglet('historique');
     await page.waitForSelector('#atlLogListe .atl-commit-ligne');
@@ -295,12 +297,18 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     const etats = await page.locator('#atlLogListe .atl-commit-ligne').evaluateAll((ls) => ls.map((l) =>
       (l.querySelector('.atl-pousse') ? 'poussé' : (l.querySelector('.atl-non-pousse') ? 'non poussé' : '?'))));
     assert.deepEqual(etats, ['non poussé', 'poussé', 'poussé']);
+    const ligneInit = page.locator('#atlLogListe .atl-commit-ligne', { hasText: 'init' });
+    assert.deepEqual((await ligneInit.locator('.atl-tag').allTextContents()).map((x) => x.trim()).sort(), ['v0.1', 'v0.1-annote']);
+    assert.ok(!/tag:/.test(await ligneInit.textContent()), 'plus de « tag: » brut parmi les branches');
+    assert.equal(await page.locator('#atlLogListe .atl-tag').count(), 2, 'seul init porte des tags');
 
     await ouvrirCommit('init');
     // Le détail montre le SHA complet, à copier tel quel, et l'état poussé du commit.
     assert.equal((await page.locator('#atlDetail .atl-sha-complet code').textContent()).trim(), distant.mainSha);
     assert.equal(await page.locator('#atlDetail .atl-sha-complet').getAttribute('data-copy-txt'), distant.mainSha);
     assert.equal(await page.locator('#atlDetail .atl-commit-tete .atl-pousse').count(), 1);
+    assert.deepEqual((await page.locator('#atlDetail .atl-commit-tete .atl-tag').allTextContents()).map((x) => x.trim()).sort(), ['v0.1', 'v0.1-annote']);
+    g('tag', '-d', 'v0.1', 'v0.1-annote');       // les tests suivants comptent les tags du dépôt
     const court = distant.mainSha.slice(0, 7);
     assert.equal((await bulle('#atlDetail [data-atl-log="seplacer"]')).cmd, `git checkout -q --detach ${court}`);
     assert.match((await bulle('#atlDetail [data-atl-log="reset"]')).cmd, new RegExp(`^git reset -q --soft ${court}\\n.*git reset -q --hard ${court}$`));
