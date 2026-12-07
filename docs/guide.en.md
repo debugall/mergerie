@@ -712,6 +712,22 @@ added one is *to run*. While a job runs on the session, the list of projects can
 how many are filtered out. This applies to coding, local repo coding and exploration alike. In the list, a
 long prompt is **folded to three lines** with a **“Show more”** that unrolls it.
 
+**“One agent for every repository”: the migration that spans several repositories.** A session over several
+repositories normally runs one pass per repository, each isolated: the project's agent cannot see the internal
+library it installs, nor fix it when the install fails. Ticked in the modal (shown from two lines on, repository
+coding and local coding), the box starts **a single agent** in a workspace where each repository has its own
+subfolder, under its short name (`app/`, `lib-a/` — the full path flattened only when two names clash, and
+frozen once given). The agent reads and changes every repository, goes from a library to the project and back as
+often as needed; it commits nothing. At the end, each changed repository gets its commit (the session's message),
+its push and its merge request; a repository it did not need to touch becomes **unchanged** — no error, skipped on
+its pipeline, no MR. No repository touched: the session fails and says so. There is no main repository: if one
+is, the request says so. The card carries the **Shared agent** badge and, during the pass, **a single banner** (no
+line highlighted); there is no per-line **Start** any more. Plan, questions, follow-ups and resume belong to the
+session: one plan, one question form, one shared pass per follow-up — sent from a repository's line, it starts
+with “This follow-up is first about `lib-a/`”. **Converge** codes in one shared pass, then converges each MR; fixing
+an MR goes back through the shared agent, focused on its repository. Out of repository, the same with folders (a
+folder that is not on this machine blocks the pass); such a session cannot be exported as a script.
+
 **“Plan first”: read, approve, then code.** Ticked in the session modal (repository coding and local repo
 coding), the first pass touches nothing: the agent reads the repository and returns a **plan** — files, steps,
 risks, open questions — as an iteration marked *plan*. The project line says **plan to approve**,

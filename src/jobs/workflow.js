@@ -233,6 +233,13 @@ function frise(task, { chaine = null, job = null } = {}) {
     const debut = etapes.length;
     // Chaque étape de ce projet porte sa cible : la carte la range sous la ligne du dépôt.
     const marquer = () => { for (let k = debut; k < etapes.length; k += 1) etapes[k].cible = c.id; };
+    /* SESSION COMMUNE : un dépôt que l'agent n'a pas eu à toucher. Son code est « sauté » — ni push, ni convergence
+       (pas de MR) : la frise ne doit pas l'attendre. */
+    if (c.status === 'unchanged') {
+      etapes.push({ cle: 'code', etat: 'saute', projet, detail: '' });
+      marquer();
+      continue;
+    }
     const codeFait = !!c.commit_sha || ['committed', 'pushed', 'done'].includes(c.status);
     let codage = 'a_venir';
     /* EN ERREUR, MÊME AVEC UN COMMIT D'UNE PASSE PRÉCÉDENTE : c'est la DERNIÈRE passe qui a échoué. Lu « fait »,
@@ -327,7 +334,7 @@ function continuer(task, etapes, courante, cibles, chaine) {
       // Ceux en échec ; sinon ceux qui n'ont rien commité. Jamais tous d'office : ceux qui ont réussi n'ont rien à refaire.
       const enEchec = cibles.filter((c) => c.status === 'error').map((c) => c.id);
       const ids = enEchec.length ? enEchec
-        : cibles.filter((c) => !c.commit_sha && !['committed', 'pushed', 'done'].includes(c.status)).map((c) => c.id);
+        : cibles.filter((c) => !c.commit_sha && !['committed', 'pushed', 'done', 'unchanged'].includes(c.status)).map((c) => c.id);
       return { action: 'code', targets: ids.length ? ids : cibles.map((c) => c.id) };
     }
     if (e.cle === 'push') return { action: 'push' };
@@ -360,6 +367,8 @@ function friseLocale(lt, { job = null } = {}) {
   }
   function etapesDossier(d, projet) {
     let code = 'a_venir';
+    // Session commune : un dossier que l'agent n'a pas eu à toucher — sauté, rien ne l'attend.
+    if (d.status === 'unchanged') { etapes.push({ cle: 'code', etat: 'saute', projet, dir_id: d.id, detail: '' }); return; }
     if (d.status === 'done') code = 'fait';
     else if (d.status === 'running') code = 'en_cours';
     else if (d.status === 'needs_input') code = 'a_toi';

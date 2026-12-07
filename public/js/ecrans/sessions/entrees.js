@@ -314,6 +314,7 @@ async function openTaskEdit(id, { chaine = false } = {}) {
   if (f.notify_jira) f.notify_jira.checked = !!t.notify_jira;
   if (f.review_after) f.review_after.checked = !!t.review_after;
   if (f.plan_first) f.plan_first.checked = !!t.plan_first;
+  if (f.commune) f.commune.checked = !!t.commune;
   /* « …puis converger » se relit et se modifie, même après un lancement : le prochain lancement complet converge
      (tant que la session n'a pas déjà convergé — ensuite, « Converger » sur la carte). */
   if (taskKind === 'code' && $('#taskConvergeRow')) {
@@ -402,6 +403,7 @@ async function dupliquerTask(id) {
   if (f.notify_jira) f.notify_jira.checked = !!t.notify_jira;
   if (f.review_after) f.review_after.checked = !!t.review_after;
   if (f.plan_first) f.plan_first.checked = !!t.plan_first;
+  if (f.commune) f.commune.checked = !!t.commune;
   cliPreselection = t.cli_id || '';    // le binaire fait partie de ce qu'on copie
   /* « AUCUN » SE COPIE AUSSI. La duplication reprend le vérificateur de l'original — son
      commentaire le dit — donc un « aucun » délibéré ne doit pas se faire remplacer par le

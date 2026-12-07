@@ -1171,6 +1171,7 @@ const REGISTRE = [
       commit_message: r.commit_message || null,
       ask_questions: r.ask_questions ? 1 : 0,
       plan_first: r.plan_first ? 1 : 0,
+      commune: r.commune ? 1 : 0,
       notify_jira: r.notify_jira ? 1 : 0,
       review_after: r.review_after ? 1 : 0,
       status: r.status,
@@ -1251,6 +1252,7 @@ const REGISTRE = [
       auto_push: 0,
       ask_questions: doc.ask_questions ? 1 : 0,
       plan_first: doc.plan_first ? 1 : 0,
+      commune: doc.commune ? 1 : 0,
       notify_jira: doc.notify_jira ? 1 : 0,
       review_after: doc.review_after ? 1 : 0,
       status: doc.status || 'new',
@@ -1313,7 +1315,7 @@ const REGISTRE = [
   },
   {
     table: 'task_target', famille: 'P', uidPropre: true, parent: 'task', liste: 'targets', fusion: 'parent',
-    locales: ['session_key', 'session_backend', 'session_cwd', 'diff_path', 'output_path', 'followup_draft', 'followup_auto', 'followup_failed', 'recreate_branch', 'retarget_mr'],
+    locales: ['session_key', 'session_backend', 'session_cwd', 'diff_path', 'output_path', 'followup_draft', 'followup_auto', 'followup_failed', 'recreate_branch', 'retarget_mr', 'espace_nom'],
     note: '`session_*` a déménagé dans `local_session` ; `diff_path` et `output_path` désignent '
       + 'des fichiers du clone local, que chaque poste refait lui-même',
   },
@@ -1368,6 +1370,7 @@ const REGISTRE = [
       status: r.status,
       ask_questions: r.ask_questions ? 1 : 0,
       plan_first: r.plan_first ? 1 : 0,
+      commune: r.commune ? 1 : 0,
       branch: r.branch || null,
       commit_message: r.commit_message || null,
       auto_push: r.auto_push ? 1 : 0,
@@ -1396,6 +1399,7 @@ const REGISTRE = [
       status: doc.status || 'new',
       ask_questions: doc.ask_questions ? 1 : 0,
       plan_first: doc.plan_first ? 1 : 0,
+      commune: doc.commune ? 1 : 0,
       branch: doc.branch || null,
       commit_message: doc.commit_message || null,
       auto_push: doc.auto_push ? 1 : 0,
@@ -1423,7 +1427,7 @@ const REGISTRE = [
   {
     table: 'local_task_dir', famille: 'P', uidPropre: true, parent: 'local_task', liste: 'dirs', fusion: 'parent',
     locales: ['path', 'session_key', 'session_backend', 'session_cwd', 'output_path',
-      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto'],
+      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto', 'espace_nom'],
     note: '`path` est vidé et gelé : le chemin vit dans `local_dir_map`, sur le poste qui le '
       + 'connaît. La ligne porte `dir_hash`, `dir_label` et `owner`, qui eux voyagent — chez le '
       + 'voisin la session se relit avec son libellé, et « Relancer » est refusé plutôt que de '

@@ -93,7 +93,8 @@ function targetLine(t, tg, frise = '') {
   /* Lancer UN projet d'une session multi-dépôts. Absent quand le projet est déjà en cours ou en
      attente de réponses : relancer par-dessus perdrait la question posée. Le bouton ne s'affiche
      que sur une session à plusieurs projets — sur un seul, il ferait doublon avec « Relancer ». */
-  const runTarget = (t.targets || []).length > 1 && !['running', 'needs_input', 'planned'].includes(tg.status);
+  // Session commune : une seule passe pour tous les dépôts — pas de « Lancer » par ligne.
+  const runTarget = !t.commune && (t.targets || []).length > 1 && !['running', 'needs_input', 'planned'].includes(tg.status);
   /* Corriger CE projet. Une remarque porte presque toujours sur un dépôt précis : l'envoyer à
      toute la session coûtait un appel IA par dépôt et faisait repasser l'agent sur du code
      qu'on ne voulait plus voir toucher. Comme « Lancer », le bouton n'apparaît qu'à partir de
@@ -101,12 +102,14 @@ function targetLine(t, tg, frise = '') {
   /* … y compris pendant qu'un autre projet travaille (le suivi part en file, ou s'enregistre pour plus tard) ;
      sur un projet qui travaille lui-même, il se prépare seulement. */
   const enCoursIci = tg.status === 'running';
+  // Session commune : le bandeau de la carte dit qu'un agent travaille partout — aucune ligne n'est mise en avant.
+  const misEnAvant = enCoursIci && !t.commune;
   const followTarget = (t.targets || []).length > 1 && (['committed', 'pushed'].includes(tg.status) || enCoursIci);
   const sessionTourne = t.status === 'running' || (t.targets || []).some((x) => x.status === 'running');
   const defaultMrTitle = t.commit_message || `${tg.branch}: ${(t.prompt || '').split('\n')[0].slice(0, 72)}`;
   /* UN BLOC PAR PROJET : sa ligne, son suivi enregistré, ses questions, son plan. Frères dans
      .targets, le suivi d'un dépôt se lisait comme un bloc à part — à quel dépôt était-il ? */
-  return `<div class="target-bloc${enCoursIci ? ' is-running' : ''}"><div class="target-line">
+  return `<div class="target-bloc${misEnAvant ? ' is-running' : ''}"><div class="target-line">
     <span class="tag ${st.cls}">${st.label}</span>
     ${tg.status === 'error' ? '' : targetStepper(tg)}
     ${badgeTestsCible(tg)}

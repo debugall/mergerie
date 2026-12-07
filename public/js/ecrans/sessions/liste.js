@@ -71,6 +71,8 @@ const TASK_STATUS = {
   done: { label: tr('task.status.done'), cls: 'done' },
   needs_input: { label: tr('task.status.needs-input'), cls: 'needs-input' },
   planned: { label: tr('task.status.planned'), cls: 'needs-input' },
+  // Session commune : un dépôt que l'agent n'a pas eu à toucher — ni échec, ni travail.
+  unchanged: { label: tr('task.status.unchanged'), cls: 'to_review' },
   error: { label: tr('task.status.error'), cls: 'stale' },
 };
 /* UN SEUL FORMAT DE DATE SUR LES CARTES : celui de `fmtDateHour` (core), année entière. Les

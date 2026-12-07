@@ -46,6 +46,7 @@ function applyKindToModal(kind) {
   const aq = $('#taskAskQuestionsRow'); if (aq) aq.hidden = isAsk;
   // « Planifier d'abord » : les deux saveurs qui codent — sur dépôt, et hors dépôt (câblée dans son propre envoi).
   const pf = $('#taskPlanFirstRow'); if (pf) pf.hidden = kind !== 'code' && !isLocal;
+  majCaseCommune();
   // Le binaire : les trois saveurs à cible — une question libre part toujours sur le défaut.
   const cr = $('#taskCliRow'); if (cr && isAsk) cr.hidden = true;
   // Codage hors dépôt : dossiers locaux à la place des projets, Jira & avertissement.

@@ -31,6 +31,8 @@ const demoAgents = require('../demo/agents');
 const pieces = require('../agent/pieces');
 const mrsSession = require('./mrs');
 const verifyrun = require('../verify/verifyrun');
+const commune = require('./commune');
+const espace = require('./espace');
 const { t, deNom } = require('../core/i18n');
 
 const WORK_REL = 'ai-dev-tools-internal';
@@ -98,7 +100,9 @@ function setTarget(id, fields) {
 // Statut global d'une session = agrégat de ses projets (le plus « en retard » gagne,
 // une erreur quelque part rend la session en erreur).
 function syncTaskStatus(taskId) {
-  const st = db.prepare('SELECT status FROM task_target WHERE task_id = ?').all(taskId).map((r) => r.status);
+  /* « Inchangé » (session commune : un dépôt que l'agent n'a pas eu à toucher) ne pèse pas : ni attente, ni échec,
+     ni travail à pousser. */
+  const st = db.prepare('SELECT status FROM task_target WHERE task_id = ?').all(taskId).map((r) => r.status).filter((s) => s !== 'unchanged');
   let status = 'new';
   if (st.length) {
     if (st.includes('error')) status = 'error';
@@ -221,8 +225,8 @@ const nonceQuestionsTache = (task) => protocolesecret.hmac(`questions-${task && 
    par la session « normale » (runTask) et la session « convergée » (converge.js).
    Le jour où on affine ce prompt — c'est le cœur produit — les deux chemins suivent. */
 function buildCodePrompt(task) {
-  const base = avecConsignes('Réalise la tâche de développement suivante dans ce dépôt. '
-    + `Modifie directement les fichiers nécessaires.\n\n${task.prompt}`, consignesPermanentes(depotPrincipal(task)));
+  const base = avecConsignes(`Réalise la tâche de développement suivante ${ICI(task)}. `
+    + `Modifie directement les fichiers nécessaires.\n\n${task.prompt}`, consignesSession(task));
   // Option « l'IA peut poser des questions » : on ajoute la consigne du bloc <<<QUESTIONS>>>.
   return task && task.ask_questions ? base + questions.questionsInstruction(nonceQuestionsTache(task)) : base;
 }
@@ -232,12 +236,12 @@ function buildCodePrompt(task) {
    déjà lu le dépôt et sait ce qu'elle a proposé. Pas de bloc de questions ici : le plan est
    l'endroit où l'agent pose ses questions ouvertes, et la remarque d'approbation y répond. */
 function buildPlanPrompt(task) {
-  return avecConsignes('Tu prépares une tâche de développement dans ce dépôt. NE MODIFIE AUCUN FICHIER '
+  return avecConsignes(`Tu prépares une tâche de développement ${ICI(task)}. NE MODIFIE AUCUN FICHIER `
     + 'et ne lance aucune commande qui écrit : cette passe est une lecture. Étudie le code concerné et '
     + 'rédige un PLAN d\'implémentation en Markdown : les fichiers à toucher et pourquoi, les étapes dans '
     + 'l\'ordre, les risques ou effets de bord, les questions que tu te poses. Réponds par le plan seul — '
     + 'il sera relu et approuvé par un humain avant que tu ne codes, dans cette même session.\n\n'
-    + `Tâche : ${task.prompt}`, consignesPermanentes(depotPrincipal(task)));
+    + `Tâche : ${task.prompt}`, consignesSession(task));
 }
 /* RÉVISER LE PLAN : les retours du relecteur, sans approbation. La même session relit son plan, les
    intègre et rend le PLAN COMPLET réécrit — toujours sans toucher aux fichiers. On approuve ensuite,
@@ -248,9 +252,9 @@ const promptRevisionPlan = (retours) => 'Voici mes retours sur le plan que tu as
   + 'les différences. Il sera relu et approuvé par un humain avant que tu ne codes, dans cette même session.\n\n'
   + `Retours : ${retours}`;
 const promptApprobationPlan = (task, remarque) => avecConsignes('Le plan que tu as proposé est approuvé. '
-  + 'Réalise-le maintenant dans ce dépôt : modifie directement les fichiers nécessaires, dans l\'ordre que tu '
+  + `Réalise-le maintenant ${ICI(task)} : modifie directement les fichiers nécessaires, dans l'ordre que tu `
   + 'as prévu. Si un point du plan s\'avère impossible, fais au plus proche et dis-le dans ta réponse.'
-  + (remarque ? `\n\nRemarque avant de coder : ${remarque}` : ''), consignesPermanentes(depotPrincipal(task)));
+  + (remarque ? `\n\nRemarque avant de coder : ${remarque}` : ''), consignesSession(task));
 
 /* REPRENDRE UNE CONVERSATION QUI S'EST TENUE AILLEURS.
  *
@@ -348,6 +352,16 @@ function redigerTranscription(taskId, unitId, passes, titre, avertissement) {
 /* …et celles du GROUPE du dépôt visé quand il en porte (`data/groupes.js`) : une session sur un
    micro-service reçoit les consignes de son groupe, pas celles d'un autre. */
 const consignesPermanentes = (repoId) => require('../data/groupes').consignesPour(getConfig(), repoId);
+/* LES CONSIGNES D'UNE PASSE DE SESSION : celles du dépôt principal — sauf en session commune, où l'agent travaille
+   dans tous les dépôts : les consignes de chacun, regroupées (une seule fois quand elles sont les mêmes). */
+function consignesSession(task) {
+  if (!commune.estCommune(task)) return consignesPermanentes(depotPrincipal(task));
+  const cibles = db.prepare('SELECT tt.id, tt.repo_id, tt.espace_nom, r.project FROM task_target tt JOIN repo r ON r.id = tt.repo_id WHERE tt.task_id = ? ORDER BY tt.id').all(task.id);
+  const noms = espace.nommer(cibles.map((c) => ({ id: c.id, chemin: c.project, nom: c.espace_nom || null })));
+  return espace.consignesRegroupees(cibles.map((c) => ({ nom: noms.get(c.id), consignes: consignesPermanentes(c.repo_id) })));
+}
+// « dans ce dépôt » — ou, en session commune, dans tous ceux de l'espace.
+const ICI = (task) => (commune.estCommune(task) ? 'dans les dépôts de l\'espace de travail décrit plus bas' : 'dans ce dépôt');
 /* Le dépôt PRINCIPAL d'une session multi-dépôts : sa première cible. Un prompt composé pour
    toute la session ne peut porter qu'un jeu de consignes ; celles de la première cible valent. */
 const depotPrincipal = (task) => {
@@ -438,37 +452,10 @@ function perimetreCible(task, tg) {
   return blocPerimetre({ ici: nom(tg), autres: tous.filter((x) => x.id !== tg.id).map(nom), unite: 'dépôt', lisibles: false });
 }
 
-async function execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, forcePush, resume, passKind, imageIds, planOnly, scenAvecTests = false, lectureSeule = false }) {
-  // On REPREND la session dès qu'un handle existe pour cette cible : la continuité vaut pour
-  // le run initial, « Demander une correction » (followup), une relance, la reprise après
-  // questions et les passes de convergence. Le 1er passage la crée.
-  let doResume = !!(resume || tg.session_key);
-  /* LA REPRISE DE LA SESSION D'UN COLLÈGUE : la première passe envoie le premier message assemblé
-     (tout l'historique de la session d'origine, puis ma consigne) à la place du prompt — et jamais
-     un handle venu d'ailleurs : un `session_key` qui serait arrivé par le fichier partagé n'est pas
-     repris, il est ignoré et le journal le dit. */
-  if (task.resumed_from_uid && !agentpass.list('task', task.id, tg.id).length) {
-    if (tg.session_key) { onLog(t('log.task.reprise-handle-ignored', { handle: String(tg.session_key).slice(0, 12) })); doResume = false; setTarget(tg.id, { session_key: null, session_backend: null, session_cwd: null }); }
-    const premier = reprise.premierMessage(task.id);
-    if (premier) {
-      task = { ...task, prompt: premier };
-      promptText = buildCodePrompt(task);
-      if (promptRepli != null) promptRepli = promptText;
-      const b = reprise.bilan(task.id) || {};
-      onLog(t('log.task.reprise', {
-        id: task.id, origine: b.origine_id || '?', de_auteur: deNom(b.auteur || '?'), branch: b.branch || tg.base_branch || '', sha: String(b.sha || '').slice(0, 7),
-        passes: t('log.task.reprise.passes', { n: b.passes || 0, count: b.passes || 0 }), tokens: reprise.tokensCourt(b.tokens || 0),
-      }));
-    }
-  }
-  /* LE PÉRIMÈTRE DE LA PASSE : chaque dépôt a sa passe, toutes reçoivent la même demande. Posé ICI, il
-     suit toutes les passes d'une cible — code, plan, approbation, révision, suivi, réponses, convergence,
-     chaîne de validation — et leur repli, qui réinjecte `promptText`. */
-  const perim = perimetreCible(task, tg);
-  if (perim) {
-    promptText = `${promptText}\n\n${perim}`;
-    if (promptRepli != null) promptRepli = `${promptRepli}\n\n${perim}`;
-  }
+/* PLACER LA BRANCHE D'UNE CIBLE dans son clone, avant que l'agent n'y touche : clone à jour, worktree propre,
+   branche reprise, créée ou recréée — et le commit de départ de la passe. Commun à la passe par cible
+   (`execOnTarget`) et à la passe commune (`session/commune`), qui prépare ainsi chacun de ses dépôts. */
+async function preparerCible(task, tg, { allowCreate, doResume, onLog }) {
   const cfg = getConfig();
   const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id);
   if (!repo) throw new Error(t('err.depot-introuvable'));
@@ -528,7 +515,12 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
      rien ici ne vaut de faire échouer un codage. */
   let shaDepart = null;
   try { shaDepart = await git.headSha(cwd); } catch { shaDepart = null; }
+  return { cfg, repo, cwd, base, shaDepart };
+}
 
+/* MONTER LES DÉPÔTS DE CONTEXTE de la session sous `<dossier>/${WORK_REL}/context/`, en lecture seule. Rend le
+   bloc de consigne qui les présente (vide s'il n'y en a pas) et la fonction qui les remet à zéro après la passe. */
+async function monterContexte(task, cwd, { cfg, onLog }) {
   /* Projets liés en LECTURE SEULE : l'IA a parfois besoin du contexte d'un autre projet (l'API
      qu'il expose, le schéma qu'il respecte) sans avoir le droit d'y toucher. Même dispositif
      que les « projets liés » d'une review (src/review/reviewer.js) : montés en symlink sous
@@ -584,6 +576,137 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
     try { fs.rmSync(ctxRoot, { recursive: true, force: true }); } catch { /* déjà parti */ }
     if (ctxDirs.length) onLog(t('log.task.context-reset'));
   }
+  return { ctxBlock, cleanupContext };
+}
+
+/* APRÈS LA PASSE, DANS UNE CIBLE : commit, diff de la branche et de la passe, push si la session le demande.
+   `commune` : la passe a porté sur tous les dépôts — un dépôt que l'agent n'a pas touché n'est pas une erreur. Il
+   garde l'état qu'il avait (`avant`) s'il portait déjà du travail, sinon il passe « inchangé ». Rend `commite`,
+   `pousse`, `garde` ou `inchange`. */
+async function finirCible(task, tg, { cfg, cwd, base, message, passKind, passeN, shaDepart, forcePush, agentText, commune = false, avant = null, onLog }) {
+  if (commune) {
+    let head = null;
+    try { head = await git.headSha(cwd); } catch { head = null; }
+    const propre = await git.estPropre(cwd);
+    if (propre && head && head === shaDepart) {
+      if (avant && ['committed', 'pushed'].includes(avant.status)) {
+        setTarget(tg.id, { status: avant.status, last_error: null, questions_json: null });
+        onLog(t('log.commune.kept', { project: tg.project }));
+        return 'garde';
+      }
+      if (!await git.aheadOf(cwd, base)) {
+        setTarget(tg.id, { status: 'unchanged', last_error: null, questions_json: null });
+        onLog(t('log.commune.unchanged', { project: tg.project }));
+        return 'inchange';
+      }
+    }
+  }
+  onLog(`commit : ${message}`);
+  const committed = await git.commitAll(cwd, message, onLog);
+  if (!committed) {
+    /* « Rien à committer » recouvre deux situations opposées, et les confondre coûtait cher :
+       la branche peut DÉJÀ porter le travail. C'est le cas d'une relance après un échec
+       survenu APRÈS le commit (un push refusé, par exemple) : l'IA repasse, constate que tout
+       est fait, ne touche à rien — et la session repartait en erreur, sans diff ni bouton
+       « Créer la MR », alors que le code est là et prêt. On regarde donc l'état réel de la
+       branche avant de conclure. */
+    const dejaFait = await git.aheadOf(cwd, base);
+    if (!dejaFait) {
+      // Branche vide : là, l'IA a bien répondu au lieu de coder (prompt incomplet). On REMONTE
+      // sa réponse pour que l'erreur soit parlante.
+      const said = String(agentText || '').trim();
+      throw new Error(said
+        ? t('err.no-change-agent-said', { said: said.slice(0, 500) })
+        : t('err.aucun-changement-produit-rien-a'));
+    }
+    onLog(t('log.task.already-done', { n: dejaFait, count: dejaFait, base }));
+    // L'étape tests sans rien dans ce projet : le commit d'avant garde son message, il n'est pas celui des tests.
+    /* …sauf en passe commune : un dépôt que l'agent n'a pas touché garde le message de son commit. */
+    if (passKind !== 'scenario' && !commune) await reappliquerMessage(cwd, tg.branch, message, onLog);
+  }
+  const sha = await git.headSha(cwd);
+
+  const diff = await git.branchDiff(cwd, base);
+  const dpath = path.join(ensureDir(path.join(taskDir(task.id), String(tg.id))), 'diff.patch');
+  fs.writeFileSync(dpath, diff, 'utf8');
+
+  /* …ET LE DIFF DE CETTE SEULE ITÉRATION, à côté de celui de la branche entière. Les deux
+     répondent à deux questions différentes : « qu'est-ce que cette branche apporte » et
+     « qu'est-ce que ce suivi a changé ». Un diff vide n'est pas écrit : `attacherDiff` garde
+     alors les deux SHA, qui disent que l'itération n'a rien changé au code. */
+  if (passeN && shaDepart) {
+    let dePasse = '';
+    try { dePasse = shaDepart === sha ? '' : await git.diffRange(cwd, shaDepart, sha); }
+    catch { dePasse = ''; }
+    agentpass.attacherDiff('task', task.id, tg.id, passeN, { baseSha: shaDepart, headSha: sha, diff: dePasse });
+  }
+
+  /* Une cible marquée « push forcé » (créée pour réécrire l'historique, ou rattrapée depuis)
+     montre la commande qui passera vraiment : un `git push -u` affiché puis refusé enverrait
+     chercher comment forcer, alors que le bouton le fera de lui-même. */
+  const forcerPush = !!(db.prepare('SELECT force_push FROM task_target WHERE id = ?').get(tg.id) || {}).force_push;
+  const pushCommand = forcerPush ? `git push --force-with-lease origin ${tg.branch}` : `git push -u origin ${tg.branch}`;
+  setTarget(tg.id, {
+    base_branch: base, commit_sha: sha, diff_path: dpath, push_command: pushCommand,
+    last_error: null, status: 'committed', questions_json: null, // questions soldées
+  });
+
+  if (task.auto_push || forcePush) {
+    /* Une branche rattrapée reste réécrite tant qu'elle n'a pas été repoussée : un suivi qui
+       commite par-dessus et pousse automatiquement se ferait refuser comme le bouton. On relit
+       le drapeau en base plutôt que la copie chargée au début — le rattrapage a pu passer entre
+       les deux. */
+    const doitForcer = !!(db.prepare('SELECT force_push FROM task_target WHERE id = ?').get(tg.id) || {}).force_push;
+    onLog(`push : ${doitForcer ? `git push --force-with-lease origin ${tg.branch}` : pushCommand}`);
+    await git.pushBranch(cwd, tg.branch, onLog, git.secretsOf(cfg), { force: doitForcer });
+    setTarget(tg.id, { status: 'pushed', force_push: 0 });
+    onLog(t('log.task.pushed'));
+    await mrsSession.recibleMr(tg.id, onLog);
+    return 'pousse';
+  }
+  onLog(t('log.task.commit-ready'));
+  return 'commite';
+}
+
+async function execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, forcePush, resume, passKind, imageIds, planOnly, scenAvecTests = false, lectureSeule = false, focus = null, rienOk = false }) {
+  /* SESSION COMMUNE : une passe sur UNE cible (réponses, convergence, correction) est une passe de la session — un
+     seul agent, tous les dépôts. L'étape tests de la chaîne et les passes en lecture seule restent par dépôt. */
+  if (commune.estCommune(task) && passKind !== 'scenario' && !lectureSeule) {
+    return lancerCommune(task, { promptText, promptRepli, message, allowCreate, onLog, forcePush, resume, passKind, imageIds, planOnly, focus, rienOk });
+  }
+  // On REPREND la session dès qu'un handle existe pour cette cible : la continuité vaut pour
+  // le run initial, « Demander une correction » (followup), une relance, la reprise après
+  // questions et les passes de convergence. Le 1er passage la crée.
+  let doResume = !!(resume || tg.session_key);
+  /* LA REPRISE DE LA SESSION D'UN COLLÈGUE : la première passe envoie le premier message assemblé
+     (tout l'historique de la session d'origine, puis ma consigne) à la place du prompt — et jamais
+     un handle venu d'ailleurs : un `session_key` qui serait arrivé par le fichier partagé n'est pas
+     repris, il est ignoré et le journal le dit. */
+  if (task.resumed_from_uid && !agentpass.list('task', task.id, tg.id).length) {
+    if (tg.session_key) { onLog(t('log.task.reprise-handle-ignored', { handle: String(tg.session_key).slice(0, 12) })); doResume = false; setTarget(tg.id, { session_key: null, session_backend: null, session_cwd: null }); }
+    const premier = reprise.premierMessage(task.id);
+    if (premier) {
+      task = { ...task, prompt: premier };
+      promptText = buildCodePrompt(task);
+      if (promptRepli != null) promptRepli = promptText;
+      const b = reprise.bilan(task.id) || {};
+      onLog(t('log.task.reprise', {
+        id: task.id, origine: b.origine_id || '?', de_auteur: deNom(b.auteur || '?'), branch: b.branch || tg.base_branch || '', sha: String(b.sha || '').slice(0, 7),
+        passes: t('log.task.reprise.passes', { n: b.passes || 0, count: b.passes || 0 }), tokens: reprise.tokensCourt(b.tokens || 0),
+      }));
+    }
+  }
+  /* LE PÉRIMÈTRE DE LA PASSE : chaque dépôt a sa passe, toutes reçoivent la même demande. Posé ICI, il
+     suit toutes les passes d'une cible — code, plan, approbation, révision, suivi, réponses, convergence,
+     chaîne de validation — et leur repli, qui réinjecte `promptText`. */
+  const perim = perimetreCible(task, tg);
+  if (perim) {
+    promptText = `${promptText}\n\n${perim}`;
+    if (promptRepli != null) promptRepli = `${promptRepli}\n\n${perim}`;
+  }
+  const { cfg, repo, cwd, base, shaDepart } = await preparerCible(task, tg, { allowCreate, doResume, onLog });
+  void repo;
+  const { ctxBlock, cleanupContext } = await monterContexte(task, cwd, { cfg, onLog });
   /* Ajouté aussi à `promptRepli` : à la toute première passe (pas de handle de session), c'est
      LUI que `reinjecte()` envoie, pas `promptText` — sans ça l'IA n'apprenait jamais l'existence
      des projets montés, alors qu'ils venaient d'être clonés pour rien. */
@@ -737,69 +860,7 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
     }
   }
 
-  onLog(`commit : ${message}`);
-  const committed = await git.commitAll(cwd, message, onLog);
-  if (!committed) {
-    /* « Rien à committer » recouvre deux situations opposées, et les confondre coûtait cher :
-       la branche peut DÉJÀ porter le travail. C'est le cas d'une relance après un échec
-       survenu APRÈS le commit (un push refusé, par exemple) : l'IA repasse, constate que tout
-       est fait, ne touche à rien — et la session repartait en erreur, sans diff ni bouton
-       « Créer la MR », alors que le code est là et prêt. On regarde donc l'état réel de la
-       branche avant de conclure. */
-    const dejaFait = await git.aheadOf(cwd, base);
-    if (!dejaFait) {
-      // Branche vide : là, l'IA a bien répondu au lieu de coder (prompt incomplet). On REMONTE
-      // sa réponse pour que l'erreur soit parlante.
-      const said = String(agentText || '').trim();
-      throw new Error(said
-        ? t('err.no-change-agent-said', { said: said.slice(0, 500) })
-        : t('err.aucun-changement-produit-rien-a'));
-    }
-    onLog(t('log.task.already-done', { n: dejaFait, count: dejaFait, base }));
-    // L'étape tests sans rien dans ce projet : le commit d'avant garde son message, il n'est pas celui des tests.
-    if (passKind !== 'scenario') await reappliquerMessage(cwd, tg.branch, message, onLog);
-  }
-  const sha = await git.headSha(cwd);
-
-  const diff = await git.branchDiff(cwd, base);
-  const dpath = path.join(ensureDir(path.join(taskDir(task.id), String(tg.id))), 'diff.patch');
-  fs.writeFileSync(dpath, diff, 'utf8');
-
-  /* …ET LE DIFF DE CETTE SEULE ITÉRATION, à côté de celui de la branche entière. Les deux
-     répondent à deux questions différentes : « qu'est-ce que cette branche apporte » et
-     « qu'est-ce que ce suivi a changé ». Un diff vide n'est pas écrit : `attacherDiff` garde
-     alors les deux SHA, qui disent que l'itération n'a rien changé au code. */
-  if (passeN && shaDepart) {
-    let dePasse = '';
-    try { dePasse = shaDepart === sha ? '' : await git.diffRange(cwd, shaDepart, sha); }
-    catch { dePasse = ''; }
-    agentpass.attacherDiff('task', task.id, tg.id, passeN, { baseSha: shaDepart, headSha: sha, diff: dePasse });
-  }
-
-  /* Une cible marquée « push forcé » (créée pour réécrire l'historique, ou rattrapée depuis)
-     montre la commande qui passera vraiment : un `git push -u` affiché puis refusé enverrait
-     chercher comment forcer, alors que le bouton le fera de lui-même. */
-  const forcerPush = !!(db.prepare('SELECT force_push FROM task_target WHERE id = ?').get(tg.id) || {}).force_push;
-  const pushCommand = forcerPush ? `git push --force-with-lease origin ${tg.branch}` : `git push -u origin ${tg.branch}`;
-  setTarget(tg.id, {
-    base_branch: base, commit_sha: sha, diff_path: dpath, push_command: pushCommand,
-    last_error: null, status: 'committed', questions_json: null, // questions soldées
-  });
-
-  if (task.auto_push || forcePush) {
-    /* Une branche rattrapée reste réécrite tant qu'elle n'a pas été repoussée : un suivi qui
-       commite par-dessus et pousse automatiquement se ferait refuser comme le bouton. On relit
-       le drapeau en base plutôt que la copie chargée au début — le rattrapage a pu passer entre
-       les deux. */
-    const doitForcer = !!(db.prepare('SELECT force_push FROM task_target WHERE id = ?').get(tg.id) || {}).force_push;
-    onLog(`push : ${doitForcer ? `git push --force-with-lease origin ${tg.branch}` : pushCommand}`);
-    await git.pushBranch(cwd, tg.branch, onLog, git.secretsOf(cfg), { force: doitForcer });
-    setTarget(tg.id, { status: 'pushed', force_push: 0 });
-    onLog(t('log.task.pushed'));
-    await mrsSession.recibleMr(tg.id, onLog);
-  } else {
-    onLog(t('log.task.commit-ready'));
-  }
+  await finirCible(task, tg, { cfg, cwd, base, message, passKind, passeN, shaDepart, forcePush, agentText, onLog });
   } finally { await cleanupContext(); }
 }
 
@@ -815,6 +876,13 @@ async function runCodeTask(task, { promptText, promptRepli, message, allowCreate
   const targets = voulus ? tous.filter((tg) => voulus.includes(tg.id)) : tous;
   if (!tous.length) throw new Error(t('err.aucun-projet-selectionne-pour-cette'));
   if (!targets.length) throw new Error(t('err.projet-introuvable-pour-cette-session-2'));
+  /* SESSION COMMUNE : une seule passe, sur tous les dépôts — `targetIds` ne restreint plus rien ; pour un suivi
+     envoyé depuis une ligne, il dit sur quoi il porte d'abord. */
+  if (commune.estCommune(task) && passKind !== 'scenario' && !lectureSeule) {
+    await lancerCommune(task, { promptText, promptRepli, message, allowCreate, onLog, passKind, imageIds, planOnly,
+      focus: passKind === 'followup' && voulus ? voulus : null }, { suivi });
+    return;
+  }
   let ok = 0; let waiting = 0; let planned = 0; const fails = [];
   for (const tg of targets) {
     onLog(`──────── ${tg.project} · ${tg.branch} ────────`);
@@ -841,6 +909,41 @@ async function runCodeTask(task, { promptText, promptRepli, message, allowCreate
     if (fails.length === 1) throw new Error(fails[0].error);
     if (fails.length) throw new Error(`${t('err.aucun-projet-n-a-pu')}\n\n${fails.map((f) => `— ${f.project} :\n${f.error}`).join('\n\n')}`);
     throw new Error(t('err.aucun-projet-n-a-pu'));
+  }
+}
+
+/* LA PASSE COMMUNE, vue du runner : toutes les cibles « en cours », la passe (`session/commune`), puis le statut de la
+   session. Une passe qui échoue met en erreur ce qui tournait encore ; un SUIVI qui échoue garde sa consigne sur la
+   première cible en erreur — « Rejouer le suivi » et « Continuer » la relancent. */
+const dossierEspace = (taskId) => path.join(taskDir(taskId), 'espace');
+function helpersCommune() {
+  return {
+    targetsOf, setTarget, preparerCible, monterContexte, finirCible, saveAgentOutput, attachImages, buildCodePrompt,
+    transcriptionDesPasses, rattrapageDesPasses, nonceQuestionsTache, dossierEspace,
+    premierMessageReprise: (id) => reprise.premierMessage(id),
+  };
+}
+async function lancerCommune(task, opts, { suivi = null } = {}) {
+  const tous = targetsOf(task.id);
+  const avant = new Map(tous.map((c) => [c.id, { status: c.status }]));
+  for (const tg of tous) setTarget(tg.id, { status: 'running', last_error: null, followup_failed: null });
+  try {
+    const r = await commune.passeCommune(task, { ...opts, avant }, helpersCommune());
+    syncTaskStatus(task.id);
+    if (r && r.resultats) {
+      const n = (e) => r.resultats.filter((x) => x.etat === e).length;
+      (opts.onLog || (() => {}))(t('log.commune.done', { ok: n('commite') + n('pousse'), inchanges: n('inchange'), total: tous.length }));
+    }
+    return r;
+  } catch (e) {
+    const apres = targetsOf(task.id);
+    for (const tg of apres) if (tg.status === 'running') setTarget(tg.id, { status: 'error', last_error: e.message });
+    if (suivi) {
+      const enErreur = targetsOf(task.id).find((tg) => tg.status === 'error');
+      if (enErreur) setTarget(enErreur.id, { followup_failed: suivi });
+    }
+    syncTaskStatus(task.id);
+    throw e;
   }
 }
 
@@ -1142,6 +1245,12 @@ async function runTask(task, onLog = () => {}, opts = {}) {
      la suite (`runTaskApprovePlan`). Relancer la session replanifie — c'est ce que la case dit —, SAUF un
      projet dont le plan approuvé a échoué au codage (en erreur, un plan rendu : la frise le dit « Plan ✓ ») :
      il est recodé avec ce plan, comme à l'approbation, au lieu de tout replanifier. */
+  if (task.plan_first && commune.estCommune(task)) {
+    return runCodeTask(task, {
+      promptText: buildPlanPrompt(task), promptRepli: buildPlanPrompt(task),
+      message: commitMessageFor(task), allowCreate: true, onLog, passKind: 'plan', planOnly: true,
+    });
+  }
   if (task.plan_first) {
     const voulus = Array.isArray(opts.targetIds) && opts.targetIds.length ? opts.targetIds.map(Number) : null;
     const vises = targetsOf(task.id).filter((tg) => !voulus || voulus.includes(tg.id));
@@ -1185,9 +1294,12 @@ async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds,
   }
   const message = commitMessageFor(task, msg || instr.split('\n')[0].slice(0, 72));
   const promptText = avecConsignes(
-    'Tu travailles sur une branche existante de ce projet ; le travail précédent est déjà '
+    (commune.estCommune(task)
+      ? 'Tu travailles dans les dépôts de l\'espace de travail décrit plus bas, chacun sur sa branche existante ; le travail '
+      : 'Tu travailles sur une branche existante de ce projet ; le travail ')
+    + 'précédent est déjà '
     + `committé. Applique la demande de suivi ci-dessous en modifiant directement les fichiers.\n\n`
-    + `Demande de suivi : ${instr}`, consignesPermanentes(depotPrincipal(task)));
+    + `Demande de suivi : ${instr}`, consignesSession(task));
   let r = null;
   if (passKind === 'scenario' && sansSession && testsPasses.length) {
     onLog(t('log.task.tests-only'));
@@ -1301,6 +1413,11 @@ async function runTaskApprovePlan(task, targetIds, remarque, onLog = () => {}) {
   const cibles = targetsOf(task.id).filter((tg) => tg.status === 'planned' && (!voulus || voulus.includes(tg.id)));
   if (!cibles.length) throw new Error(t('err.plan-rien-a-approuver'));
   const promptText = promptApprobationPlan(task, String(remarque || '').trim());
+  if (commune.estCommune(task)) {
+    agentpass.approuverPlan('task', task.id, targetsOf(task.id)[0].id);
+    await lancerCommune(task, { promptText, message: commitMessageFor(task), allowCreate: false, onLog, resume: true, passKind: 'run' });
+    return;
+  }
   let ok = 0; const fails = [];
   for (const tg of cibles) {
     onLog(`──────── ${tg.project} · ${tg.branch} (${t('log.task.plan-approved')}) ────────`);
@@ -1330,6 +1447,15 @@ async function runTaskRevisePlan(task, targetIds, retours, onLog = () => {}) {
   const voulus = Array.isArray(targetIds) && targetIds.length ? targetIds.map(Number) : null;
   const cibles = targetsOf(task.id).filter((tg) => tg.status === 'planned' && (!voulus || voulus.includes(tg.id)));
   if (!cibles.length) throw new Error(t('err.plan-rien-a-approuver'));
+  if (commune.estCommune(task)) {
+    const porteuse = targetsOf(task.id)[0];
+    await lancerCommune(task, {
+      promptText: promptRevisionPlan(texte),
+      promptRepli: [buildPlanPrompt(task), transcriptionDesPasses(task.id, porteuse.id), promptRevisionPlan(texte)].filter(Boolean).join('\n\n'),
+      message: commitMessageFor(task), allowCreate: false, onLog, resume: true, passKind: 'plan', planOnly: true,
+    });
+    return;
+  }
   let ok = 0; const fails = [];
   for (const tg of cibles) {
     onLog(`──────── ${tg.project} · ${tg.branch} (${t('log.task.plan-revise')}) ────────`);
@@ -1372,7 +1498,7 @@ async function runTaskAnswer(task, targetId, onLog = () => {}) {
   }
   onLog(`──────── ${tg.project} · ${tg.branch} (${t('log.task.after-answers')}) ────────`);
   setTarget(tg.id, { status: 'running', last_error: null });
-  const promptText = avecConsignes(questions.buildAnswerInstruction(qs), consignesPermanentes(tg.repo_id));
+  const promptText = avecConsignes(questions.buildAnswerInstruction(qs), commune.estCommune(task) ? consignesSession(task) : consignesPermanentes(tg.repo_id));
   try {
     const res = await execOnTarget(task, tg, {
       promptText, message: commitMessageFor(task, t('log.task.answers-commit')),

@@ -13,6 +13,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ### Added
 - **AI Dev: add a validation chain to a session that is already pushed.** A coding session whose code is pushed without a chain — after a convergence, typically — shows **Add a validation** on its card. The session window opens on the chain: pick the verifiers and, if you want, the tests to write with their expected scenario. **Save** keeps the chain without starting it (**Continue** on the card starts it later); **Save and start the chain** starts it right away, and the session carries on through validation, tests and *Validated*.
+- **AI Dev: one agent for every repository of a session.** A new box in the session window, shown from two repositories on: a single agent works in all of them at once, each in its own subfolder, so it can fix an internal library and come back to the project that uses it — the round trip a migration needs. At the end each changed repository gets its own commit, push and merge request; a repository it did not need to touch is marked *unchanged*, without error. Plan, questions, follow-ups and convergence go through that same agent. Also for out-of-repository sessions, folder by folder.
 
 ### Changed
 - **AI Dev: `…then converge` can be ticked on a coding session that has already run.** Editing a session after its first run used to hide the box; it now shows and saves it, and the next full `Start` codes, pushes, opens the merge request and converges — as long as the session has not converged yet (after that, `Converge` on the card).

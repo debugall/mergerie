@@ -39,6 +39,7 @@ function renderLocalDirRows() {
     if (!localPicks.length) localPicks = [''];
     renderLocalDirRows();
   }));
+  majCaseCommune();
 }
 $('#taskLocalAddDir') && $('#taskLocalAddDir').addEventListener('click', () => {
   localPicks.push(''); renderLocalDirRows();
@@ -72,11 +73,13 @@ function localDirLine(d, t, frise = '') {
   /* Pendant qu'un AUTRE dossier travaille aussi : le suivi part en file derrière lui, ou s'enregistre pour plus
      tard. Sur un dossier qui travaille lui-même, il se prépare seulement. */
   const enCoursIci = d.status === 'running';
+  // Session commune : le bandeau de la carte suffit, aucune ligne n'est mise en avant.
+  const misEnAvant = enCoursIci && !(t && t.commune);
   const suiviDossier = t && (t.dirs || []).length > 1 && (dejaTraite(d) || enCoursIci);
   // Le suivi qui a échoué ici, rejouable d'un clic — même sur une session à un seul dossier.
   const rejouer = t && d.status === 'error' && d.followup_failed;
   // Un bloc par dossier : sa ligne et ce qui s'y rattache (suivi, questions, plan), comme un projet de codage.
-  return `<div class="target-bloc${enCoursIci ? ' is-running' : ''}"><div class="target-line"><span class="tag ${st.cls}">${st.label}</span>`
+  return `<div class="target-bloc${misEnAvant ? ' is-running' : ''}"><div class="target-line"><span class="tag ${st.cls}">${st.label}</span>`
     + `<code class="local-dir-path">${esc(d.path)}</code>`
     + localGitTags(d)
     + `${d.last_error ? `<span class="muted" title="${esc(d.last_error)}">${svgIco('alert')}</span>` : ''}`
@@ -84,7 +87,7 @@ function localDirLine(d, t, frise = '') {
     /* RELANCER CE DOSSIER-LÀ. Les dossiers d'une session sont indépendants : refaire les
        quatre qui ont réussi pour rattraper le cinquième coûte quatre passes d'agent. Pas
        proposé pendant que ça tourne, ni sur un dossier qui attend une réponse. */
-    + `${['new', 'done', 'error'].includes(d.status) && t
+    + `${['new', 'done', 'error'].includes(d.status) && t && !t.commune
       ? `<button class="btn btn-sm" data-ldrun="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.run-dir'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${tr('task.btn.run-target')}</button>` : ''}`
     // Retour de l'agent : la seule fenêtre sur son travail quand le dossier n'a pas bougé.
     + `${d.plan_n && d.status !== 'planned' ? `<button class="btn btn-sm" data-ldplan="${d.id}" data-ltask="${d.task_id}" data-n="${d.plan_n}" title="${esc(tr('task.title.approved-plan'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.approved-plan')}</button>` : ''}`
@@ -149,7 +152,7 @@ function localCard(t) {
     <div style="min-width:0;flex:1">
       <div class="title">
         <span class="tag ${st.cls}">${st.label}</span>
-        <span class="task-projects">${tr('local.dirs-count', { n, count: n })}</span>${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}${badgeProgrammation(t, 'l')}${shareMark(t)}
+        <span class="task-projects">${tr('local.dirs-count', { n, count: n })}</span>${t.commune && n > 1 ? `<span class="tag sp-tag-commune" title="${esc(tr('local.badge.commune-tip'))}">${svgIco('bot')} ${esc(tr('task.badge.commune'))}</span>` : ''}${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}${badgeProgrammation(t, 'l')}${shareMark(t)}
         <span class="task-date" title="${tr('task.created-at')}" data-when="${esc(t.created_at || '')}">${esc(fmtDateTime(t.created_at))}</span>
       </div>
       ${libelleBlock(t, 'local')}
@@ -160,6 +163,7 @@ function localCard(t) {
       ${friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { commun: n > 1 })}
       ${chaineLocaleHtml(t)}
       ${toggleProjetsHtml('local', t.id, n)}
+      ${t.commune && n > 1 && (t.dirs || []).some((x) => x.status === 'running') ? `<div class="sp-commune-bandeau" role="status">${svgIco('bot')} ${esc(tr('local.commune.running', { n }))}</div>` : ''}
       <div class="targets"${projetsVisibles('local', t.id, n) ? '' : ' hidden'}>${(t.dirs || []).map((d) => localDirLine(d, t, n > 1 ? friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { cible: d.id }) : '')).join('')}</div>
       ${suiviBlock(t, 'l')}
       <div class="mr-create followup" data-lfollowform="${t.id}" hidden>

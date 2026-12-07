@@ -185,6 +185,19 @@ function renderTargetRows(list) {
      croix. Une seule ligne, et le bouton n'a rien à retirer — il se cache. */
   const vider = $('#clearTargets');
   if (vider) vider.hidden = list.length < 2;
+  majCaseCommune();
+}
+/* « UN SEUL AGENT POUR TOUS LES DÉPÔTS » : codage, sur dépôt ou hors dépôt, et seulement à partir de deux lignes —
+   sur une seule, la passe par dépôt fait exactement la même chose. Masquée, la case garde sa valeur : l'envoi ne la
+   lit pas. */
+function majCaseCommune() {
+  const row = $('#taskCommuneRow');
+  if (!row) return;
+  const lignes = taskKind === 'local' ? $$('#taskLocalDirRows .local-dir-row').length
+    : taskKind === 'code' ? $$('#targetRows .target-row').length : 0;
+  row.hidden = lignes < 2;
+  const lbl = row.querySelector('[data-i18n]');
+  if (lbl) { lbl.dataset.i18n = taskKind === 'local' ? 'local.lbl.commune' : 'task.lbl.commune'; lbl.textContent = tr(lbl.dataset.i18n); }
 }
 $('#addTarget').addEventListener('click', () => {
   renderTargetRows([...readTargetRows(), {}]);

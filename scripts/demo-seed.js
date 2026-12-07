@@ -755,6 +755,35 @@ index 1122334..5566778 100644
   db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?')
     .run(path.join(dossier, `output-v${PASSES_T1.length}.md`), tgt1);
 }
+/* « UN SEUL AGENT POUR TOUS LES DÉPÔTS » : une migration qui traverse l'application et ses librairies internes. Un
+   seul agent, une seule passe (sur la première ligne) ; trois dépôts modifiés et commités, le quatrième « inchangé ». */
+{
+  const depots = ['groupe/portail-client', 'groupe/facturation', 'groupe/webhooks-php', 'groupe/back-office'];
+  const noms = ['portail-client', 'facturation', 'webhooks-php', 'back-office'];
+  const tc = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, commune, label, commit_message, created_at, updated_at, finished_at)
+    VALUES (?,?,?,?,?,?,1,?,?,?,?,?)`).run(repoIds[depots[0]],
+    'Passe portail-client en PHP 8.3. Ses librairies internes (facturation, webhooks-php, back-office) doivent suivre : si composer refuse une version, corrige la librairie puis reviens au portail.',
+    'ai/php-8.3', 'main', 'committed', 'code', 'Migration PHP 8.3 — app et librairies', 'chore: migrate to PHP 8.3', at(0.4), at(0.3), at(0.3));
+  const insT = db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, espace_nom, updated_at)
+    VALUES (?,?,?,?,?,?,?,?)`);
+  depots.forEach((p, i) => insT.run(tc.lastInsertRowid, repoIds[p], 'ai/php-8.3', 'main', i === 3 ? 'unchanged' : 'committed',
+    i === 3 ? null : `c0ffee${i}a1b2c3d4e5f60718293a4b5c6d7e8f9`, noms[i], at(0.3)));
+  const porteuse = db.prepare('SELECT id FROM task_target WHERE task_id = ? ORDER BY id LIMIT 1').get(tc.lastInsertRowid).id;
+  const dossier = ensureDir(path.join(TASKS_DIR, String(tc.lastInsertRowid), String(porteuse)));
+  const sortie = path.join(dossier, 'output-v1.md');
+  fs.writeFileSync(sortie, `## Bilan par dépôt
+
+- \`portail-client/\` : \`composer.json\` en \`php: ^8.3\`, propriétés typées dans \`src/Panier.php\`, \`utf8_encode\` retiré.
+- \`facturation/\` : composer refusait la contrainte \`php: ^7.4\` — passée en \`^8.1\`, \`each()\` remplacé dans \`src/Arrondi.php\`.
+- \`webhooks-php/\` : paramètre optionnel avant un obligatoire (déprécié en 8.0) corrigé dans \`src/Signature.php\`.
+- \`back-office/\` : rien — déjà compatible 8.3.
+
+J'ai relancé \`composer update\` dans \`portail-client/\` après chaque correction de librairie : il passe.
+`, 'utf8');
+  db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('task',?,?,1,'run',?,?,?)`)
+    .run(tc.lastInsertRowid, porteuse, 'Réalise la tâche de développement suivante dans les dépôts de l’espace de travail décrit plus bas. …\n\nESPACE DE TRAVAIL COMMUN — cette session porte sur 4 dépôts…', sortie, at(0.3));
+  db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?').run(sortie, porteuse);
+}
 /* Un suivi écrit PENDANT que la session travaillait, et toujours pas envoyé : c'est l'état
    qu'on veut montrer. Il attend un geste — la case « automatiquement » est décochée, donc rien
    ne le déclenche à la fin de la session. */

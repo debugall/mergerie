@@ -104,6 +104,7 @@ function taskHead(t) {
   return `<div class="title">
       <span class="tag ${st.cls}">${st.label}</span>
       <span class="task-projects">${tr('task.projects', { n: nb, count: nb })}</span>
+      ${t.commune && nb > 1 ? `<span class="tag sp-tag-commune" title="${esc(tr('task.badge.commune-tip'))}">${svgIco('bot')} ${esc(tr('task.badge.commune'))}</span>` : ''}
       ${t.agent_name ? `<span class="tag tag-agent" title="${esc(tr('agents.card.ran-by'))}">${svgIco('zap')} ${esc(t.agent_name)}</span>` : ''}
       ${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}
       ${t.spec_key ? `<button type="button" class="tag task-spec" data-spec-open="${esc(t.spec_key)}" title="${esc(tr('task.card.spec-title', { key: t.spec_key }))}">${svgIco('tag')} ${esc(tr('task.card.spec', { key: t.spec_key }))}</button>` : ''}
@@ -218,6 +219,8 @@ function codeCard(t) {
     <div style="min-width:0;flex:1">
       ${taskHead(t)}
       ${toggleProjetsHtml('code', t.id, cibles.length)}
+      ${/* Session commune : UN bandeau pendant la passe — un seul agent travaille, aucune ligne n'est « la » courante. */''}
+      ${t.commune && cibles.length > 1 && cibles.some((x) => x.status === 'running') ? `<div class="sp-commune-bandeau" role="status">${svgIco('bot')} ${esc(tr('task.commune.running', { n: cibles.length }))}</div>` : ''}
       <div class="targets"${ouvert ? '' : ' hidden'}>
         ${cibles.map((tg) => targetLine(t, tg, cibles.length > 1 ? friseHtml({ id: t.id, kind: 'code', workflow: t.workflow }, { cible: tg.id }) : '')).join('')}
       </div>

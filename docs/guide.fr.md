@@ -744,6 +744,23 @@ exécuter*. Tant qu'un job tourne sur la session, la liste des projets ne se cha
 rappelle combien sont filtrées. Vaut pour le codage, le codage sur dépôt local et l'exploration. Dans la
 liste, un prompt long est **replié sur trois lignes** avec un **« Voir plus »** qui le déroule entier.
 
+**« Un seul agent pour tous les dépôts » : la migration qui traverse plusieurs dépôts.** Une session à
+plusieurs dépôts lance d'ordinaire une passe par dépôt, chacune isolée : l'agent du projet ne voit pas la
+librairie interne qu'il installe, et ne peut pas la corriger quand l'installation échoue. Cochée dans la modale
+(visible à partir de deux lignes, codage sur dépôt et hors dépôt), la case lance **un seul agent** dans un
+espace où chaque dépôt a son sous-dossier, sous son nom court (`app/`, `lib-a/` — le chemin complet aplati
+seulement quand deux noms se ressemblent, et figé une fois donné). L'agent lit et modifie tous les dépôts, va
+d'une librairie au projet et revient, autant de fois qu'il faut ; il ne commite rien. À la fin, chaque dépôt
+modifié a son commit (le message de la session), son push et sa merge request ; un dépôt qu'il n'a pas eu à
+toucher passe **inchangé** — sans erreur, sauté sur sa frise, sans MR. Aucun dépôt touché : la session échoue
+et le dit. Il n'y a pas de dépôt principal : si l'un l'est, la demande le dit. La carte porte le badge **Agent
+commun** et, pendant la passe, **un seul bandeau** (aucune ligne mise en avant) ; plus de **Lancer** par ligne.
+Plan, questions, suivis et reprise sont ceux de la session : un seul plan, un seul formulaire de questions,
+une passe commune par suivi — envoyé depuis la ligne d'un dépôt, il commence par « Ce suivi porte d'abord sur
+`lib-a/` ». **Converger** code en une passe commune, puis fait converger chaque MR ; la correction d'une MR
+repasse par l'agent commun, centrée sur son dépôt. Hors dépôt, même chose avec des dossiers (un dossier qui
+n'est pas sur ce poste bloque la passe) ; une telle session ne s'exporte pas en script.
+
 **« Planifier d'abord » : lire, approuver, puis coder.** Cochée dans la modale de session (codage sur
 dépôt et codage hors dépôt), la première passe ne touche à rien : l'agent lit le dépôt et rend un **plan** —
 fichiers, étapes, risques, questions ouvertes — comme une itération marquée *plan*. La ligne du

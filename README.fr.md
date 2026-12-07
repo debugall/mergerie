@@ -178,7 +178,7 @@ demandent de traverser des dossiers.
   pour l'annuler, lancer à la main l'annule aussi, et la date est celle de *ton* poste — c'est
   lui qui lance, et il rattrape le lancement s'il était éteint à l'heure dite. Un suivi peut s'**écrire
   pendant que la session tourne** et attend sur la carte — ou part de lui-même à la fin si tu coches la
-  case. Les sessions terminées se **rangent** sans être supprimées. **« Planifier d'abord »** — sur dépôt ou
+  case. **« Un seul agent pour tous les dépôts »** : un agent travaille dans tous les dépôts de la session à la fois, chacun dans son sous-dossier — il peut corriger une librairie interne puis revenir au projet —, et chaque dépôt modifié garde son commit, son push et sa MR (un dépôt non touché passe *inchangé*) ; aussi pour les dossiers locaux. Les sessions terminées se **rangent** sans être supprimées. **« Planifier d'abord »** — sur dépôt ou
   hors dépôt, dossier par dossier —, avec une étape **Plan** sur la frise du déroulé : la première
   passe lit et rend un plan, on le lit, on envoie des retours qui le font réécrire par la même session
   (depuis la carte ou depuis la vue du plan elle-même), et **« Approuver et coder »** reprend cette session

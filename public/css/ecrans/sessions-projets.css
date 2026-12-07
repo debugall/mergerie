@@ -206,3 +206,16 @@
 }
 body.tab-cachee .target-bloc.is-running { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .target-bloc.is-running { animation: none; } }
+
+/* SESSION COMMUNE (« Un seul agent pour tous les dépôts ») : le badge de la carte, et UN bandeau pendant la passe —
+   les lignes ne sont pas mises en avant une à une, l'agent travaille dans toutes. */
+.sp-tag-commune { display: inline-flex; align-items: center; gap: 4px; color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.sp-commune-bandeau {
+  display: flex; align-items: center; gap: var(--s-2); margin: var(--s-2) 0; padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--accent); border-left-width: 5px; border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text);
+  animation: sp-bloc-actif 1.8s ease-in-out infinite;
+}
+body.tab-cachee .sp-commune-bandeau { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .sp-commune-bandeau { animation: none; } }

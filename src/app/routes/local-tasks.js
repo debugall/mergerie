@@ -107,7 +107,7 @@ app.get('/api/local-tasks', wrap((req, res) => {
   res.json(list);
 }));
 app.post('/api/local-tasks', wrap((req, res) => {
-  const { prompt, dirs, images, session_id, label, ask_questions, plan_first } = req.body || {};
+  const { prompt, dirs, images, session_id, label, ask_questions, plan_first, commune } = req.body || {};
   if (!(prompt || '').trim()) throw new Error(t('err.prompt-requis'));
   const cliChoisi = lireCliSession(req.body);   // le binaire choisi pour cette session ; vide = le défaut
   const sessionId = normalizeSessionId(session_id, cliChoisi.cliId);
@@ -116,10 +116,10 @@ app.post('/api/local-tasks', wrap((req, res) => {
   const now = new Date().toISOString();
   const g = lireGit(req.body);
   const ch = lireChaine(req.body, g);
-  const id = db.prepare(`INSERT INTO local_task (prompt, label, ask_questions, plan_first, shared, cli_id, cli_name, status,
+  const id = db.prepare(`INSERT INTO local_task (prompt, label, ask_questions, plan_first, commune, shared, cli_id, cli_name, status,
       branch, commit_message, auto_push, create_mr, converge_after, verify_chain, verify_chain_skill, verify_chain_scenario, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(prompt.trim(), lireLibelle(label), ask_questions ? 1 : 0, plan_first ? 1 : 0,
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(prompt.trim(), lireLibelle(label), ask_questions ? 1 : 0, plan_first ? 1 : 0, commune ? 1 : 0,
       req.body && req.body.shared ? 1 : 0, cliChoisi.cliId || null, cliChoisi.cliName || null,
       g.branch, g.commit_message, g.auto_push, g.create_mr, g.converge_after,
       ch.verify_chain, ch.verify_chain_skill, ch.verify_chain_scenario, now, now).lastInsertRowid;
@@ -159,7 +159,7 @@ app.get('/api/local-tasks/:id', wrap((req, res) => {
 app.put('/api/local-tasks/:id', wrap((req, res) => {
   const lt = localTaskById(Number(req.params.id));
   if (!lt) throw new Error(t('err.session-introuvable'));
-  const { prompt, dirs, images, session_id, label, ask_questions, plan_first } = req.body || {};
+  const { prompt, dirs, images, session_id, label, ask_questions, plan_first, commune } = req.body || {};
   // Le binaire : absent du corps, on garde ; vide, le défaut ; un id, on le photographie — comme sur dépôt.
   const cliEdit = (req.body && req.body.cli_id) !== undefined ? lireCliSession(req.body) : { cliId: lt.cli_id, cliName: lt.cli_name };
   const sessionId = normalizeSessionId(session_id, cliEdit.cliId);
@@ -189,7 +189,7 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
   if (prompt != null && !String(prompt).trim()) throw new Error(t('err.prompt-requis'));
   const g = lireGit(req.body, lt);
   const ch = lireChaine(req.body, g, lt);
-  db.prepare(`UPDATE local_task SET prompt = ?, label = ?, ask_questions = ?, plan_first = ?, cli_id = ?, cli_name = ?,
+  db.prepare(`UPDATE local_task SET prompt = ?, label = ?, ask_questions = ?, plan_first = ?, commune = ?, cli_id = ?, cli_name = ?,
       branch = ?, commit_message = ?, auto_push = ?, create_mr = ?, converge_after = ?,
       verify_chain = ?, verify_chain_skill = ?, verify_chain_scenario = ?, updated_at = ? WHERE id = ?`)
     .run(prompt != null ? String(prompt).trim() : lt.prompt,
@@ -197,6 +197,7 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
       // Absent du body → on garde la valeur actuelle, comme pour les sessions sur dépôt.
       ask_questions == null ? lt.ask_questions : (ask_questions ? 1 : 0),
       plan_first == null ? lt.plan_first : (plan_first ? 1 : 0),
+      commune == null ? (lt.commune || 0) : (commune ? 1 : 0),
       cliEdit.cliId || null, cliEdit.cliName || null,
       g.branch, g.commit_message, g.auto_push, g.create_mr, g.converge_after,
       ch.verify_chain, ch.verify_chain_skill, ch.verify_chain_scenario,
@@ -252,6 +253,12 @@ app.post('/api/local-tasks/:id/converge', wrap((req, res) => {
    `?blank=1`, un modèle vierge : demande, branches, message de commit et titre de MR à remplir ;
    `?yolo=1|0`, l'agent sans restriction ou en mode sécurisé (absent : le réglage du poste). */
 app.get('/api/local-tasks/:id/script', wrap((req, res) => {
+  /* Une session commune ne s'exporte pas (encore) : le script lance une passe par dossier, il trahirait la case. */
+  const lt0 = db.prepare('SELECT commune FROM local_task WHERE id = ?').get(Number(req.params.id));
+  if (lt0 && lt0.commune && req.query.blank !== '1'
+    && db.prepare('SELECT COUNT(*) n FROM local_task_dir WHERE task_id = ?').get(Number(req.params.id)).n > 1) {
+    throw new Error(t('err.commune.export'));
+  }
   const { script, fichier } = localscript.scriptDe(Number(req.params.id), {
     converge: req.query.converge === '1', vierge: req.query.blank === '1',
     yolo: req.query.yolo === undefined ? undefined : req.query.yolo === '1',

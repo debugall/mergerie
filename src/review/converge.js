@@ -75,6 +75,22 @@ async function applyFixAndPush(repo, mr, reviewMd, message, onLog, ctx = {}) {
     }
   }
 
+  /* SESSION COMMUNE : la correction passe par la session commune — un agent, tous les dépôts, centrée sur celui de
+     la MR. Le gabarit de correction est le même ; chaque dépôt modifié est commité et poussé sur sa branche. */
+  if (ctx.task && ctx.targetId && require('../session/commune').estCommune(ctx.task)) {
+    const tg = reloadTarget(ctx.targetId);
+    const avant = tg.commit_sha;
+    const consigne = fillTemplate(prompts.gabarit('prompt_fix', require('../data/groupes').configPourDepot(cfg, mr.repo_id).config), {
+      source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
+    });
+    const r = await taskrunner.execOnTarget(ctx.task, tg, {
+      promptText: consigne, message, allowCreate: false, onLog, forcePush: true, resume: true, passKind: 'converge-fix',
+      focus: [tg.id], rienOk: true,
+    });
+    if (r && r.needsInput) return { needsInput: true, questions: r.questions };
+    const apres = reloadTarget(ctx.targetId);
+    return { sha: apres.commit_sha && apres.commit_sha !== avant ? apres.commit_sha : null };
+  }
   const ask = !!(ctx.task && ctx.task.ask_questions);
   const nonceQuestions = ask ? nonceRun() : null;
   /* LE MÊME GABARIT QUE « FAIRE CORRIGER PAR L'IA ». Ce texte était recopié ici en français,
@@ -395,8 +411,26 @@ async function convergeSession(taskId, opts, onLog = () => {}) {
   db.prepare("UPDATE task SET status = 'running', last_error = NULL, updated_at = ? WHERE id = ?").run(new Date().toISOString(), taskId);
 
   const results = [];
-  for (const tg of targets) {
+  /* SESSION COMMUNE : le code se fait en UNE passe pour tous les dépôts, avant la boucle ; chaque MR converge ensuite
+     séparément. Un dépôt « inchangé » n'a pas de MR et ne converge pas ; un dépôt resté sans commit garde son erreur. */
+  const enCommun = require('../session/commune').estCommune(task);
+  if (enCommun && targets.some((tg) => tg.status === 'new' || !tg.commit_sha)) {
+    onLog(t('log.converge.commune-dev'));
+    try {
+      const res = await taskrunner.execOnTarget(task, targets[0], {
+        promptText: taskrunner.buildCodePrompt(task), message: taskrunner.commitMessageFor(task), allowCreate: true, onLog, forcePush: true, passKind: 'converge',
+      });
+      if (res && res.needsInput) { onLog(t('log.converge.questions')); taskrunner.syncTaskStatus(taskId); return [{ status: 'needs_input' }]; }
+    } catch (e) {
+      taskrunner.syncTaskStatus(taskId);
+      throw e;
+    }
+  }
+  for (const tg0 of targets) {
     if (proc.isCancelled()) break;
+    const tg = enCommun ? reloadTarget(tg0.id) : tg0;
+    if (enCommun && tg.status === 'unchanged') { results.push({ project: tg.project, status: 'unchanged' }); continue; }
+    if (enCommun && !tg.commit_sha) { results.push({ project: tg.project, status: 'error', error: tg.last_error || '' }); continue; }
     onLog(`════════ ${tg.project} · ${tg.branch} ════════`);
     taskrunner.setTarget(tg.id, { status: 'running', last_error: null });
     try {
@@ -421,11 +455,12 @@ async function convergeSession(taskId, opts, onLog = () => {}) {
   // « 2/2 projet(s) » alors qu'aucune MR n'a atteint le seuil.
   const converged = results.filter((r) => r.status === 'converged').length;
   const failed = results.filter((r) => r.status === 'error').length;
-  onLog(t('log.converge.session-done', { ok: converged, total: targets.length, failed }));
+  const comptes = results.filter((r) => r.status !== 'unchanged');
+  onLog(t('log.converge.session-done', { ok: converged, total: comptes.length, failed }));
   // Un échec total, ou un arrêt utilisateur, ne doit PAS ressortir en job « ✅ terminé » :
   // on relance pour que jobs.js pose 'error' / 'stopped' (cf. runCodeTask).
   if (proc.isCancelled()) throw new Error(t('err.converge.stopped'));
-  if (failed && failed === results.length) {
+  if (failed && failed === comptes.length) {
     throw new Error(results[0].error || 'Aucun projet n’a pu converger');
   }
   return results;

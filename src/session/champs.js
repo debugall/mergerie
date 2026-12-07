@@ -135,6 +135,8 @@ function champsDeSession(body) {
     /* « Planifier d'abord » : une passe de lecture rend un plan, la carte attend « Approuver
        et coder ». Pas pour un agent programmé : personne n'est là pour approuver. */
     planFirst: !profil && body && body.plan_first ? 1 : 0,
+    // « Un seul agent pour tous les dépôts » (session/commune.js) : codage à plusieurs dépôts.
+    commune: body && body.commune ? 1 : 0,
     ...cliChoisi,
   };
 }

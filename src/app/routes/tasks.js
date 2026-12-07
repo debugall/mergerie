@@ -116,7 +116,7 @@ app.put('/api/tasks/:id', wrap((req, res) => {
       insertContextRepos(tache.id, list2);
     }
   })();
-  db.prepare('UPDATE task SET prompt = ?, commit_message = ?, auto_push = ?, ask_questions = ?, verifier_id = ?, label = ?, notify_jira = ?, review_after = ?, plan_first = ?, cli_id = ?, cli_name = ?, updated_at = ? WHERE id = ?').run(
+  db.prepare('UPDATE task SET prompt = ?, commit_message = ?, auto_push = ?, ask_questions = ?, verifier_id = ?, label = ?, notify_jira = ?, review_after = ?, plan_first = ?, commune = ?, cli_id = ?, cli_name = ?, updated_at = ? WHERE id = ?').run(
     prompt != null ? String(prompt).trim() : tache.prompt,
     commit_message != null ? (String(commit_message).trim() || null) : tache.commit_message,
     auto_push == null ? tache.auto_push : (auto_push ? 1 : 0),
@@ -132,6 +132,7 @@ app.put('/api/tasks/:id', wrap((req, res) => {
     (req.body && req.body.notify_jira) === undefined ? tache.notify_jira : (req.body.notify_jira ? 1 : 0),
     (req.body && req.body.review_after) === undefined ? tache.review_after : (req.body.review_after ? 1 : 0),
     (req.body && req.body.plan_first) === undefined ? tache.plan_first : (req.body.plan_first && tache.kind === 'code' ? 1 : 0),
+    (req.body && req.body.commune) === undefined ? (tache.commune || 0) : (req.body.commune && tache.kind === 'code' ? 1 : 0),
     cliEdit.cliId || null, cliEdit.cliName || null,
     new Date().toISOString(), tache.id,
   );
