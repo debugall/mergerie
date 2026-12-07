@@ -11,16 +11,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  startApp, makeRemoteRepo, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
+  startApp, makeRemoteRepo, waitForJobs, git, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
 
 const { dispo } = navigateurDispo();
 
 describe('Session commune — un seul agent pour tous les dépôts', () => {
-  let app; let navigateur; let page; let espace; let wf;
+  let app; let navigateur; let page; let espace; let wf; let commune; let taskrunner;
+  const remotes = {};
   let n = 0;
   const depot = async (nom) => {
     const r = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, `${nom.replace(/\//g, '-')}-`)));
+    remotes[nom] = r;
     app.state.mrs[nom] = app.state.mrs[nom] || [];   // le faux GitLab : la convergence y ouvre ses MR
     return (await app.api('POST', '/api/repos', { url: r.url, project: nom })).body.id;
   };
@@ -49,6 +51,10 @@ describe('Session commune — un seul agent pour tous les dépôts', () => {
     espace = require('../src/session/espace');
     // eslint-disable-next-line global-require
     wf = require('../src/jobs/workflow');
+    // eslint-disable-next-line global-require
+    commune = require('../src/session/commune');
+    // eslint-disable-next-line global-require
+    taskrunner = require('../src/session/taskrunner');
   });
   after(async () => {
     if (navigateur) await navigateur.close();
@@ -94,7 +100,7 @@ describe('Session commune — un seul agent pour tous les dépôts', () => {
 
     // La frise : l'inchangé est sauté, rien ne l'attend.
     const etapes = wf.frise(app.db.prepare('SELECT * FROM task WHERE id = ?').get(t.id)).etapes.filter((e) => e.cible === c3.id);
-    assert.deepEqual(etapes.map((e) => [e.cle, e.etat]), [['code', 'saute']]);
+    assert.deepEqual(etapes.map((e) => [e.cle, e.etat]), [['commit', 'saute']]);
   });
 
   test('aucun dépôt touché : la session échoue avec un message clair', async () => {
@@ -186,6 +192,92 @@ describe('Session commune — un seul agent pour tous les dépôts', () => {
     assert.match(fixes[0].prompt, new RegExp(`porte d'abord sur le dépôt \`${noms[0]}/\``), '…centrée sur le dépôt de la MR');
   });
 
+  test('la frise : une phase Code commune en tête, puis par dépôt son commit (« inchangé » sauté)', async () => {
+    const { t } = await session((x) => `Migre DRYRUN_DEPOTS=${x[0]}`);
+    await app.api('POST', `/api/tasks/${t.id}/run`);
+    await waitForJobs(app.api, { timeout: 120000 });
+    const cibles = (await tache(t.id)).targets;
+    const f = wf.frise(app.db.prepare('SELECT * FROM task WHERE id = ?').get(t.id));
+    const communes = f.etapes.filter((e) => e.cible == null);
+    assert.deepEqual(communes.map((e) => [e.cle, e.etat]), [['code', 'fait']], 'une seule phase Code, sans dépôt');
+    assert.deepEqual(f.etapes.filter((e) => e.cible === cibles[0].id).map((e) => [e.cle, e.etat]), [['commit', 'fait']]);
+    assert.deepEqual(f.etapes.filter((e) => e.cible === cibles[1].id).map((e) => [e.cle, e.etat]), [['commit', 'saute']]);
+    assert.ok(!f.etapes.some((e) => e.cible != null && e.cle === 'code'), 'aucun codage par dépôt');
+  });
+
+  /* SÉCURITÉ : un dépôt qui ne se prépare pas — un refus de la configuration de l'agent, typiquement — bloque toute
+     la passe (l'agent les voit tous), nomme le dépôt et garde l'erreur d'origine (son examen, pour l'accepter). Le
+     contrôle lui-même ne tourne pas en dry-run : on le simule à la place de la préparation. */
+  test('un dépôt refusé bloque la passe commune, nommé, l’erreur d’origine intacte', async () => {
+    const { t } = await session('Migre tout');
+    const task = app.db.prepare('SELECT * FROM task WHERE id = ?').get(t.id);
+    const refus = Object.assign(new Error('CLAUDE.md modifié sur la branche'), { code: 'AGENT_CONFIG', examen: { fichiers: ['CLAUDE.md'] } });
+    const vus = [];
+    const h = {
+      targetsOf: taskrunner.targetsOf, setTarget: taskrunner.setTarget, dossierEspace: () => path.join(app.dataDir, 'inutile'),
+      preparerCible: async (_t, tg) => { vus.push(tg.project); if (vus.length === 2) throw refus; return { cfg: {}, cwd: app.dataDir, base: 'main', shaDepart: null }; },
+    };
+    await assert.rejects(commune.passeCommune(task, { promptText: 'x', message: 'm' }, h), (e) => {
+      assert.equal(e, refus, 'la même erreur, pas une copie');
+      assert.equal(e.code, 'AGENT_CONFIG');
+      assert.deepEqual(e.examen, { fichiers: ['CLAUDE.md'] });
+      assert.match(e.message, new RegExp(vus[1].replace('/', '\\/')), 'le dépôt est nommé');
+      return true;
+    });
+    assert.equal(vus.length, 2, 'la passe s’arrête au dépôt refusé, l’agent n’est jamais lancé');
+    const apres = (await tache(t.id)).targets;
+    assert.equal(apres[1].status, 'error');
+    assert.equal(apres[0].status, 'new', 'les autres reviennent à leur état');
+    assert.equal(passes(t.id).length, 0);
+  });
+
+  test('suivis enregistrés : chacun part en passe commune, centrée sur son dépôt', async () => {
+    const { t, noms } = await session('Migre tout');
+    await app.api('POST', `/api/tasks/${t.id}/run`);
+    await waitForJobs(app.api, { timeout: 120000 });
+    const tgs = (await tache(t.id)).targets;
+    assert.equal((await app.api('PUT', `/api/tasks/${t.id}/targets/${tgs[1].id}/followup-draft`, { instruction: 'Typage strict' })).status, 200);
+    const r = await app.api('POST', `/api/tasks/${t.id}/followup-drafts/send`, {});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await waitForJobs(app.api, { timeout: 120000 });
+    const p = passes(t.id);
+    assert.equal(p.length, 2);
+    assert.match(p[1].prompt, /Typage strict/);
+    assert.match(p[1].prompt, new RegExp(`porte d'abord sur le dépôt \`${noms[1]}/\``));
+    const apres = (await tache(t.id)).targets;
+    assert.notEqual(apres[1].commit_sha, tgs[1].commit_sha, 'le dépôt visé a un nouveau commit');
+    assert.equal(apres[0].commit_sha, tgs[0].commit_sha);
+  });
+
+  test('un suivi en échec se rejoue par la session commune, et « Continuer » le propose', async () => {
+    const { t } = await session('Migre tout');
+    await app.api('POST', `/api/tasks/${t.id}/run`);
+    await waitForJobs(app.api, { timeout: 120000 });
+    const tgs = (await tache(t.id)).targets;
+    const distant = remotes[tgs[2].project].url;
+    fs.renameSync(distant, `${distant}-parti`);
+    await app.api('POST', `/api/tasks/${t.id}/followup`, { instruction: 'Renomme instalments' });
+    await waitForJobs(app.api, { timeout: 120000 });
+    fs.renameSync(`${distant}-parti`, distant);
+    let apres = (await tache(t.id)).targets;
+    assert.equal(apres[2].status, 'error', 'le dépôt injoignable est en erreur');
+    assert.equal(apres[2].followup_failed, 'Renomme instalments');
+    assert.equal(apres[0].status, 'committed', 'les autres gardent leur état');
+    assert.equal(passes(t.id).length, 1, 'la passe n’a pas été lancée');
+    const row = app.db.prepare('SELECT * FROM task WHERE id = ?').get(t.id);
+    assert.deepEqual(wf.frise(row).continuer, { action: 'suivi', targets: [apres[2].id] });
+    const r = await app.api('POST', `/api/tasks/${t.id}/followup/replay`, { targets: [apres[2].id] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await waitForJobs(app.api, { timeout: 120000 });
+    const p = passes(t.id);
+    assert.equal(p.length, 2, 'une passe commune');
+    assert.match(p[1].prompt, /Renomme instalments/);
+    assert.doesNotMatch(p[1].prompt, /Migre tout/);
+    apres = (await tache(t.id)).targets;
+    assert.equal(apres[2].followup_failed, null);
+    assert.notEqual(apres[2].status, 'error', apres[2].last_error || '');
+  });
+
   /* HORS DÉPÔT : la même passe commune, sur des dossiers locaux. Ici, pas de clone — les liens pointent sur les
      dossiers eux-mêmes ; un dossier non touché passe « inchangé ». */
   test('hors dépôt : une seule passe pour tous les dossiers, l’inchangé n’est pas une erreur', async () => {
@@ -219,6 +311,77 @@ describe('Session commune — un seul agent pour tous les dépôts', () => {
     assert.deepEqual(apres.map((d) => d.status), ['done', 'done', 'done'], 'le dossier visé a changé ; les autres gardent « fait »');
   });
 
+  const dossiers = (noms, { git: avecGit = false } = {}) => {
+    const racine = fs.mkdtempSync(path.join(app.dataDir, 'lc-'));
+    return noms.map((x) => {
+      const p = path.join(racine, x);
+      if (avecGit) {
+        const r = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, `lr-${x}-`)));
+        git(app.dataDir, ['clone', '-q', r.url, p]);
+        git(p, ['config', 'user.email', 'test@example.com']); git(p, ['config', 'user.name', 'Test']);
+      } else { fs.mkdirSync(p); fs.writeFileSync(path.join(p, 'a.txt'), 'x'); }
+      return p;
+    });
+  };
+  const passesL = (id) => app.db.prepare("SELECT kind, prompt FROM agent_pass WHERE scope = 'local' AND task_id = ? ORDER BY id").all(id);
+  const locale = async (id) => (await app.api('GET', `/api/local-tasks/${id}`)).body.task;
+
+  test('hors dépôt : un plan pour tous, puis l’approbation code partout', async () => {
+    const { body: lt } = await app.api('POST', '/api/local-tasks', { prompt: 'Migre', dirs: dossiers(['a', 'b']), commune: true, plan_first: true });
+    await app.api('POST', `/api/local-tasks/${lt.id}/run`);
+    await waitForJobs(app.api, { timeout: 120000 });
+    let task = await locale(lt.id);
+    assert.deepEqual(task.dirs.map((d) => d.status), ['planned', 'planned'], JSON.stringify(task.dirs.map((d) => d.last_error)));
+    assert.equal(passesL(lt.id).length, 1);
+    const ok = await app.api('POST', `/api/local-tasks/${lt.id}/approve-plan`, { dirs: [task.dirs[0].id] });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    await waitForJobs(app.api, { timeout: 120000 });
+    task = await locale(lt.id);
+    assert.deepEqual(task.dirs.map((d) => d.status), ['done', 'done'], JSON.stringify(task.dirs.map((d) => d.last_error)));
+    assert.equal(passesL(lt.id).length, 2);
+  });
+
+  test('hors dépôt : un seul formulaire de questions, la réponse reprend la passe commune', async () => {
+    const { body: lt } = await app.api('POST', '/api/local-tasks', { prompt: 'Migre', dirs: dossiers(['a', 'b']), commune: true, ask_questions: true });
+    await app.api('POST', `/api/local-tasks/${lt.id}/run`);
+    await waitForJobs(app.api, { timeout: 120000 });
+    let task = await locale(lt.id);
+    const [q, autre] = task.dirs;
+    assert.equal(q.status, 'needs_input', q.last_error || '');
+    assert.ok(q.questions_json && !autre.questions_json && autre.status === 'needs_input');
+    const answers = Object.fromEntries(JSON.parse(q.questions_json).map((x) => [x.id, 'oui']));
+    const r = await app.api('POST', `/api/local-tasks/${lt.id}/dirs/${q.id}/answer`, { answers });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await waitForJobs(app.api, { timeout: 120000 });
+    task = await locale(lt.id);
+    assert.deepEqual(task.dirs.map((d) => d.status), ['done', 'done'], JSON.stringify(task.dirs.map((d) => d.last_error)));
+  });
+
+  test('hors dépôt avec branche : chaque dossier modifié a son commit, l’inchangé n’en a pas', async () => {
+    const { body: lt } = await app.api('POST', '/api/local-tasks', { prompt: 'Migre DRYRUN_DEPOTS=a', dirs: dossiers(['a', 'b'], { git: true }), commune: true, branch: 'ai/commune' });
+    await app.api('POST', `/api/local-tasks/${lt.id}/run`);
+    await waitForJobs(app.api, { timeout: 120000 });
+    const task = await locale(lt.id);
+    assert.deepEqual(task.dirs.map((d) => d.status), ['done', 'unchanged'], JSON.stringify(task.dirs.map((d) => d.last_error)));
+    assert.ok(task.dirs[0].commit_sha, 'un commit dans le dossier modifié');
+    assert.ok(!task.dirs[1].commit_sha, 'aucun dans l’autre');
+    assert.equal(git(task.dirs[0].path, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'ai/commune');
+    const f = wf.friseLocale(app.db.prepare('SELECT * FROM local_task WHERE id = ?').get(lt.id));
+    assert.deepEqual(f.etapes.filter((e) => e.dir_id == null).map((e) => e.cle), ['code'], 'la phase Code commune');
+  });
+
+  test('hors dépôt : un dossier qui n’est pas sur ce poste bloque la passe', async () => {
+    const { body: lt } = await app.api('POST', '/api/local-tasks', { prompt: 'Migre', dirs: dossiers(['a', 'b']), commune: true });
+    const d2 = app.db.prepare('SELECT dir_hash FROM local_task_dir WHERE task_id = ? ORDER BY id').all(lt.id)[1];
+    app.db.prepare('DELETE FROM local_dir_map WHERE dir_hash = ?').run(d2.dir_hash);
+    await app.api('POST', `/api/local-tasks/${lt.id}/run`);
+    await waitForJobs(app.api, { timeout: 120000 });
+    const task = await locale(lt.id);
+    assert.equal(task.status, 'error');
+    assert.ok(task.dirs.every((d) => d.status === 'error'), 'aucun dossier n’a été traité');
+    assert.equal(passesL(lt.id).length, 0, 'l’agent n’a pas été lancé');
+  });
+
   describe('à l’écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     before(async () => {
       navigateur = await lancerNavigateur();
@@ -246,6 +409,18 @@ describe('Session commune — un seul agent pour tous les dépôts', () => {
       if (await pli.count()) await pli.click();
       await page.locator(`${carte} .target-bloc`).first().waitFor();
       assert.equal(await page.locator(`${carte} [data-tgrun]`).count(), 0, 'pas de « Lancer » par ligne');
+    });
+
+    test('plan d’abord : un seul formulaire d’approbation, au-dessus des lignes', async () => {
+      const { t } = await session('Migre tout', { plan_first: true });
+      await app.api('POST', `/api/tasks/${t.id}/run`);
+      await waitForJobs(app.api, { timeout: 120000 });
+      await page.reload();
+      await page.locator('nav button[data-tab="task"]').click();
+      const carte = `#taskList .task-row[data-task="${t.id}"]`;
+      await page.locator(`${carte} [data-planform]`).first().waitFor();
+      assert.equal(await page.locator(`${carte} [data-planform]`).count(), 1, 'un seul plan');
+      assert.equal(await page.locator(`${carte} .target-bloc [data-planform]`).count(), 0, 'pas sur une ligne');
     });
   });
 });

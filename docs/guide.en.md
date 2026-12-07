@@ -722,7 +722,10 @@ often as needed; it commits nothing. At the end, each changed repository gets it
 its push and its merge request; a repository it did not need to touch becomes **unchanged** — no error, skipped on
 its pipeline, no MR. No repository touched: the session fails and says so. There is no main repository: if one
 is, the request says so. The card carries the **Shared agent** badge and, during the pass, **a single banner** (no
-line highlighted); there is no per-line **Start** any more. Plan, questions, follow-ups and resume belong to the
+line highlighted); there is no per-line **Start** any more. The pipeline opens on a **Shared agent** phase (plan and
+coding), then each repository keeps its commit — skipped, “unchanged”, when the agent did not touch it —, its push
+and its convergence. **Resume in terminal**, the plan to approve and the agent's questions sit at card level, above
+the lines: there is only one of each. Plan, questions, follow-ups and resume belong to the
 session: one plan, one question form, one shared pass per follow-up — sent from a repository's line, it starts
 with “This follow-up is first about `lib-a/`”. **Converge** codes in one shared pass, then converges each MR; fixing
 an MR goes back through the shared agent, focused on its repository. Out of repository, the same with folders (a

@@ -90,7 +90,10 @@ async function passeCommune(task, opts, h) {
       unites.push({ tg, nom: noms.get(tg.id), ...p });
     } catch (e) {
       for (const c of cibles) h.setTarget(c.id, c.id === tg.id ? { status: 'error', last_error: e.message } : { status: (avant.get(c.id) || {}).status === 'running' ? 'new' : (avant.get(c.id) || {}).status || 'new' });
-      throw new Error(t('err.commune.prepare', { project: tg.project, message: String(e.message).split('\n')[0] }));
+      /* Le dépôt est nommé, et l'erreur d'origine garde ses propriétés : un refus de configuration de l'agent
+         (`configagent.erreur`) porte de quoi l'accepter depuis l'écran — une nouvelle Error les perdrait. */
+      e.message = t('err.commune.prepare', { project: tg.project, message: String(e.message).split('\n')[0] });
+      throw e;
     }
   }
 

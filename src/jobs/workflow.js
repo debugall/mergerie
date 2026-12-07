@@ -105,6 +105,29 @@ function poserDepuis(etapes, { job, attente }) {
   }
 }
 
+/* LA PHASE COMMUNE d'une session commune : son plan (« Planifier d'abord ») et son codage, une passe pour toutes les
+   unités. Le plan se lit sur la première unité, qui porte la session d'agent. Le codage : en cours tant qu'une unité
+   tourne, à toi si l'agent attend une réponse, en échec si toutes ont échoué, fait dès qu'une unité a du travail ou
+   est « inchangée ». */
+function etapesCommunes(tache, unites, { job, unTourne, scope }) {
+  const out = [];
+  const fait = (u) => !!u.commit_sha || ['committed', 'pushed', 'done', 'unchanged'].includes(u.status);
+  let code = 'a_venir';
+  if (unTourne) code = 'en_cours';
+  else if (unites.some((u) => u.status === 'needs_input')) code = 'a_toi';
+  else if (unites.every((u) => u.status === 'error')) code = 'echec';
+  else if (unites.some(fait)) code = 'fait';
+  else if (job) code = job.enFile ? 'en_file' : 'en_cours';
+  if (tache.plan_first) {
+    const p = etatPlan(scope, tache.id, unites[0], { codeFait: unites.some(fait), job, approbationEnCours: !!(job && job.entry && (job.entry.action === 'approve-plan' || (job.entry.opts || {}).approuver)) });
+    out.push({ cle: 'plan', etat: p.plan, projet: null, commune: true, detail: p.plan === 'echec' ? String(unites[0].last_error || '').split('\n')[0].slice(0, 200) : '' });
+    if (p.code) code = p.code;
+  }
+  const premiere = unites.find((u) => u.status === 'error');
+  out.push({ cle: 'code', etat: code, projet: null, commune: true, detail: code === 'echec' && premiere ? String(premiere.last_error || '').split('\n')[0].slice(0, 200) : '' });
+  return out;
+}
+
 /* Le vérificateur unique « Vérifier après » (sans chaîne) : sa dernière vérification depuis la session. */
 /* « PLANIFIER D'ABORD » : l'étape Plan, avant le codage de chaque projet ou dossier. Les passes de l'unité
    disent où l'on en est : un plan rendu puis une passe d'une autre sorte = approuvé. Un job qui tourne
@@ -228,6 +251,11 @@ function frise(task, { chaine = null, job = null } = {}) {
   const pousser = task.auto_push || task.verify_chain || task.converge_after || jobKind === 'converge-session';
   const maxDefaut = Number(getConfig().converge_max_passes) || 3;
   const unTourne = cibles.some((c) => c.status === 'running');
+  /* SESSION COMMUNE (« Un seul agent pour tous les dépôts ») : le plan et le codage sont UNE passe — une phase commune
+     en tête (sans cible : l'écran la range dans les étapes communes). Chaque dépôt garde ensuite son Commit
+     (« inchangé » : sauté), son push et sa convergence. */
+  const enCommun = !!task.commune && plusieurs;
+  if (enCommun) etapes.push(...etapesCommunes(task, cibles, { job, unTourne, scope: 'task' }));
   for (const c of cibles) {
     const projet = plusieurs ? c.project : null;
     const debut = etapes.length;
@@ -236,11 +264,16 @@ function frise(task, { chaine = null, job = null } = {}) {
     /* SESSION COMMUNE : un dépôt que l'agent n'a pas eu à toucher. Son code est « sauté » — ni push, ni convergence
        (pas de MR) : la frise ne doit pas l'attendre. */
     if (c.status === 'unchanged') {
-      etapes.push({ cle: 'code', etat: 'saute', projet, detail: '' });
+      etapes.push({ cle: enCommun ? 'commit' : 'code', etat: 'saute', projet, detail: '' });
       marquer();
       continue;
     }
     const codeFait = !!c.commit_sha || ['committed', 'pushed', 'done'].includes(c.status);
+    if (enCommun) {
+      // Le commit de ce dépôt, posé à la fin de la passe commune : fait, en échec, ou à venir.
+      const commit = c.status === 'error' ? 'echec' : codeFait ? 'fait' : 'a_venir';
+      etapes.push({ cle: 'commit', etat: commit, projet, detail: commit === 'echec' ? String(c.last_error || '').split('\n')[0].slice(0, 200) : '' });
+    }
     let codage = 'a_venir';
     /* EN ERREUR, MÊME AVEC UN COMMIT D'UNE PASSE PRÉCÉDENTE : c'est la DERNIÈRE passe qui a échoué. Lu « fait »,
        le codage laissait la phase entre « fait » et « à venir », que l'écran dessine commencée — un projet en
@@ -252,13 +285,13 @@ function frise(task, { chaine = null, job = null } = {}) {
     else if (job) codage = job.enFile || unTourne ? 'en_file' : 'en_cours';
     else if (task.status === 'needs_input' && !plusieurs) codage = 'a_toi';
     else if (task.status === 'error' && !plusieurs) codage = 'echec';
-    if (task.plan_first) {
+    if (task.plan_first && !enCommun) {
       const p = etatPlan('task', task.id, c, { codeFait, job, approbationEnCours: !!(job && job.entry && job.entry.action === 'approve-plan') });
       etapes.push({ cle: 'plan', etat: p.plan, projet, detail: p.plan === 'echec' ? String(c.last_error || task.last_error || '').split('\n')[0].slice(0, 200) : '' });
       if (p.code) codage = p.code;
     }
     const erreur = codage === 'echec' ? String(c.last_error || task.last_error || '').split('\n')[0].slice(0, 200) : '';
-    etapes.push({ cle: 'code', etat: codage, projet, detail: erreur });
+    if (!enCommun) etapes.push({ cle: 'code', etat: codage, projet, detail: erreur });
 
     // Le push : poussé (une MR ouverte l'a été) — en cours tant que le job tourne sur du code fait.
     const pousse = c.status === 'pushed' || !!c.mr_iid;
@@ -327,7 +360,7 @@ function continuer(task, etapes, courante, cibles, chaine) {
   if (e && e.etat === 'a_toi' && e.cle === 'plan') return { action: 'repondre', plan: true };
   if (e && e.etat === 'a_toi' && (e.cle === 'code' || e.cle === 'fix')) return { action: 'repondre' };
   if (e && e.etat === 'echec') {
-    if (e.cle === 'code' || e.cle === 'plan') {
+    if (e.cle === 'code' || e.cle === 'plan' || e.cle === 'commit') {
       // Un SUIVI a échoué : on le rejoue, lui — recoder rejouerait la demande initiale de la session.
       const suivis = cibles.filter((c) => c.status === 'error' && c.followup_failed).map((c) => c.id);
       if (suivis.length) return { action: 'suivi', targets: suivis };
@@ -358,6 +391,8 @@ function friseLocale(lt, { job = null } = {}) {
   const converger = !!lt.converge_after || !!(job && job.entry && job.entry.opts && job.entry.opts.converger);
   const maxDefaut = Number(getConfig().converge_max_passes) || 3;
   const etapes = [];
+  const enCommun = !!lt.commune && plusieurs;
+  if (enCommun) etapes.push(...etapesCommunes(lt, dirs, { job, unTourne: dirs.some((d) => d.status === 'running'), scope: 'local' }));
   for (const d of dirs) {
     const projet = plusieurs ? (d.dir_label || '?') : null;
     const debut = etapes.length;
@@ -368,19 +403,22 @@ function friseLocale(lt, { job = null } = {}) {
   function etapesDossier(d, projet) {
     let code = 'a_venir';
     // Session commune : un dossier que l'agent n'a pas eu à toucher — sauté, rien ne l'attend.
-    if (d.status === 'unchanged') { etapes.push({ cle: 'code', etat: 'saute', projet, dir_id: d.id, detail: '' }); return; }
+    if (d.status === 'unchanged') { etapes.push({ cle: enCommun ? 'commit' : 'code', etat: 'saute', projet, dir_id: d.id, detail: '' }); return; }
     if (d.status === 'done') code = 'fait';
     else if (d.status === 'running') code = 'en_cours';
     else if (d.status === 'needs_input') code = 'a_toi';
     else if (d.status === 'error') code = 'echec';
     else if (job) code = 'en_file';
-    if (lt.plan_first) {
+    if (enCommun) {
+      // Session commune : le codage est la phase commune ; ici, le seul échec propre au dossier se lit sur son commit.
+      if (!lt.branch && d.status === 'error') etapes.push({ cle: 'commit', etat: 'echec', projet, dir_id: d.id, detail: String(d.last_error || '').split('\n')[0].slice(0, 200) });
+    } else if (lt.plan_first) {
       const opts = (job && job.entry && job.entry.opts) || {};
       const p = etatPlan('local', lt.id, d, { codeFait: code === 'fait', job: opts.converger ? null : job, approbationEnCours: !!opts.approuver });
       etapes.push({ cle: 'plan', etat: p.plan, projet, dir_id: d.id, detail: p.plan === 'echec' ? String(d.last_error || '').split('\n')[0].slice(0, 200) : '' });
       if (p.code) code = p.code;
     }
-    etapes.push({ cle: 'code', etat: code, projet, dir_id: d.id, detail: code === 'echec' ? String(d.last_error || '').split('\n')[0].slice(0, 200) : '' });
+    if (!enCommun) etapes.push({ cle: 'code', etat: code, projet, dir_id: d.id, detail: code === 'echec' ? String(d.last_error || '').split('\n')[0].slice(0, 200) : '' });
     if (!lt.branch) return;
     const gs = d.git_status || '';
     const note = String(d.git_note || '');
@@ -424,6 +462,11 @@ function continuerLocal(lt, etapes, courante) {
   if (!e) return null;
   if (e.etat === 'a_toi' && e.cle === 'plan') return { action: 'repondre', plan: true };
   if (e.etat === 'a_toi' && e.cle === 'code') return { action: 'repondre' };
+  // Session commune : la passe est une — un codage ou un commit en échec relance la passe commune.
+  if (e.etat === 'echec' && lt.commune && (e.cle === 'code' || e.cle === 'plan' || (e.cle === 'commit' && !lt.branch))) {
+    const suivis = db.prepare("SELECT id FROM local_task_dir WHERE task_id = ? AND status = 'error' AND followup_failed IS NOT NULL ORDER BY id").all(lt.id).map((x) => x.id);
+    return suivis.length ? { action: 'suivi', targets: suivis } : { action: 'code', targets: [] };
+  }
   if (e.etat === 'echec' && (e.cle === 'code' || e.cle === 'plan')) {
     const ids = [...new Set(etapes.filter((x) => (x.cle === 'code' || x.cle === 'plan') && x.etat === 'echec').map((x) => x.dir_id))].filter(Boolean);
     // Un suivi a échoué dans un dossier : on le rejoue, lui, pas la demande initiale.

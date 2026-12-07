@@ -755,6 +755,9 @@ modifié a son commit (le message de la session), son push et sa merge request ;
 toucher passe **inchangé** — sans erreur, sauté sur sa frise, sans MR. Aucun dépôt touché : la session échoue
 et le dit. Il n'y a pas de dépôt principal : si l'un l'est, la demande le dit. La carte porte le badge **Agent
 commun** et, pendant la passe, **un seul bandeau** (aucune ligne mise en avant) ; plus de **Lancer** par ligne.
+La frise s'ouvre sur une phase **Agent commun** (plan et codage), puis chaque dépôt garde son commit — sauté,
+« inchangé », quand l'agent n'y a pas touché —, son push et sa convergence. **Reprendre au terminal**, le plan à
+approuver et les questions de l'agent sont au niveau de la carte, au-dessus des lignes : il n'y en a qu'un.
 Plan, questions, suivis et reprise sont ceux de la session : un seul plan, un seul formulaire de questions,
 une passe commune par suivi — envoyé depuis la ligne d'un dépôt, il commence par « Ce suivi porte d'abord sur
 `lib-a/` ». **Converger** code en une passe commune, puis fait converger chaque MR ; la correction d'une MR

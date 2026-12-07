@@ -756,18 +756,22 @@ index 1122334..5566778 100644
     .run(path.join(dossier, `output-v${PASSES_T1.length}.md`), tgt1);
 }
 /* « UN SEUL AGENT POUR TOUS LES DÉPÔTS » : une migration qui traverse l'application et ses librairies internes. Un
-   seul agent, une seule passe (sur la première ligne) ; trois dépôts modifiés et commités, le quatrième « inchangé ». */
+   seul agent, une seule passe (sur la première ligne) ; trois dépôts modifiés, poussés, leur MR ouverte ; le
+   quatrième « inchangé » ; un suivi enregistré sur la carte. */
 {
   const depots = ['groupe/portail-client', 'groupe/facturation', 'groupe/webhooks-php', 'groupe/back-office'];
   const noms = ['portail-client', 'facturation', 'webhooks-php', 'back-office'];
   const tc = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, commune, label, commit_message, created_at, updated_at, finished_at)
     VALUES (?,?,?,?,?,?,1,?,?,?,?,?)`).run(repoIds[depots[0]],
     'Passe portail-client en PHP 8.3. Ses librairies internes (facturation, webhooks-php, back-office) doivent suivre : si composer refuse une version, corrige la librairie puis reviens au portail.',
-    'ai/php-8.3', 'main', 'committed', 'code', 'Migration PHP 8.3 — app et librairies', 'chore: migrate to PHP 8.3', at(0.4), at(0.3), at(0.3));
-  const insT = db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, espace_nom, updated_at)
-    VALUES (?,?,?,?,?,?,?,?)`);
-  depots.forEach((p, i) => insT.run(tc.lastInsertRowid, repoIds[p], 'ai/php-8.3', 'main', i === 3 ? 'unchanged' : 'committed',
-    i === 3 ? null : `c0ffee${i}a1b2c3d4e5f60718293a4b5c6d7e8f9`, noms[i], at(0.3)));
+    'ai/php-8.3', 'main', 'pushed', 'code', 'Migration PHP 8.3 — app et librairies', 'chore: migrate to PHP 8.3', at(0.4), at(0.3), at(0.3));
+  const insT = db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, espace_nom, mr_iid, mr_url, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  depots.forEach((p, i) => insT.run(tc.lastInsertRowid, repoIds[p], 'ai/php-8.3', 'main', i === 3 ? 'unchanged' : 'pushed',
+    i === 3 ? null : `c0ffee${i}a1b2c3d4e5f60718293a4b5c6d7e8f9`, noms[i],
+    i === 3 ? null : 271 + i, i === 3 ? null : `https://gitlab.demo/${p}/-/merge_requests/${271 + i}`, at(0.3)));
+  db.prepare('UPDATE task SET auto_push = 1, followup_draft = ? WHERE id = ?')
+    .run('Ajoute la CI PHP 8.3 dans les trois dépôts modifiés.', tc.lastInsertRowid);
   const porteuse = db.prepare('SELECT id FROM task_target WHERE task_id = ? ORDER BY id LIMIT 1').get(tc.lastInsertRowid).id;
   const dossier = ensureDir(path.join(TASKS_DIR, String(tc.lastInsertRowid), String(porteuse)));
   const sortie = path.join(dossier, 'output-v1.md');

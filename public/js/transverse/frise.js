@@ -22,6 +22,8 @@ function friseDetail(e) {
   if (e.cle === 'converge-fin' && e.detail) out.push(tr(`cockpit.wf.fin.${e.detail}`));
   else if (e.cle === 'diag' && e.detail) out.push(tr(`task.chaine.diag.cause.${e.detail}`));
   else if (e.cle === 'mr' && e.etat === 'saute' && e.detail) out.push(tr(`cockpit.wf.mr.${e.detail}`));
+  // Session commune : un dépôt que l'agent n'a pas eu à toucher — la raison de l'étape sautée.
+  else if (e.cle === 'commit' && e.etat === 'saute') out.push(tr('cockpit.wf.commit.unchanged'));
   else if (e.cle === 'scen-ecrire' && e.couvert) out.push(e.couvert.map((p) => `${p.project}:${p.chemin}`).join(', '));
   else if (e.cle === 'scen-ecrire' && e.compte) out.push(texteEcrits(e), ...(e.mr ? [tr(e.mr.pret ? 'cockpit.wf.scen.mr-ready' : 'cockpit.wf.scen.mr-draft', { iid: e.mr.iid })] : []));
   else if (e.detail && (e.etat === 'echec' || e.etat === 'a_toi')) out.push(e.detail);
@@ -307,7 +309,12 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
       ${bande(items, true, ref)}
     </div>`;
   // Rendu à la demande : une bande rendue pose « Continuer », une bande calculée pour rien le volerait.
-  const communesHtml = () => (communes.length ? groupeHtml(tr('cockpit.wf.group.common'), '', communes, 'commun') : '');
+  /* Session commune : le plan et le codage de l'agent commun ouvrent la frise, sous leur propre titre — « Validation
+     (tous les dépôts) » ne vaut que pour la chaîne. */
+  const agentCommun = communes.filter(([e]) => e.commune);
+  const validation = communes.filter((x) => !agentCommun.includes(x));
+  const communesHtml = () => (agentCommun.length ? groupeHtml(tr('cockpit.wf.group.shared-agent'), 'agent-commun', agentCommun, 'agent') : '')
+    + (validation.length ? groupeHtml(tr('cockpit.wf.group.common'), '', validation, 'commun') : '');
   let corps;
   if (commun) corps = (groupes.length > 1 ? apercuHtml(groupes) : '') + communesHtml();
   else if (groupes.length > 1) corps = groupes.map((g) => groupeHtml(g.nom, g.nom, g.items, `g${g.cible}`)).join('') + communesHtml();

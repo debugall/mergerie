@@ -220,7 +220,7 @@ function codeCard(t) {
       ${taskHead(t)}
       ${toggleProjetsHtml('code', t.id, cibles.length)}
       ${/* Session commune : UN bandeau pendant la passe — un seul agent travaille, aucune ligne n'est « la » courante. */''}
-      ${t.commune && cibles.length > 1 && cibles.some((x) => x.status === 'running') ? `<div class="sp-commune-bandeau" role="status">${svgIco('bot')} ${esc(tr('task.commune.running', { n: cibles.length }))}</div>` : ''}
+      ${communeCarteHtml(t)}
       <div class="targets"${ouvert ? '' : ' hidden'}>
         ${cibles.map((tg) => targetLine(t, tg, cibles.length > 1 ? friseHtml({ id: t.id, kind: 'code', workflow: t.workflow }, { cible: tg.id }) : '')).join('')}
       </div>

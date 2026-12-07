@@ -96,7 +96,7 @@ function localDirLine(d, t, frise = '') {
     + `${d.has_diff && t && d.status !== 'running' ? `<button class="btn btn-sm" data-lddiff="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}`
     + `${rejouer ? `<button class="btn btn-sm" data-ldreplay="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.replay-followup', { instruction: d.followup_failed }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('local.btn.replay-followup')}</button>` : ''}`
     + `${suiviDossier ? `<button class="btn btn-sm" data-ldfollow="${d.id}" title="${esc(tr('local.title.request-fix-dir', { dir: d.dir_label || d.path || '' }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr(enCoursIci ? 'task.btn.draft-followup' : 'task.btn.request-fix')}</button>` : ''}`
-    + `${resumeCmdBtn(d.resume_cmd)}${frise}</div>`
+    + `${t && t.commune ? '' : resumeCmdBtn(d.resume_cmd)}${frise}</div>`
     + `${suiviDossier ? `<div class="mr-create followup followup-target" data-lfollowform="d${d.id}" hidden>
         <textarea class="followup-text" placeholder="${esc(tr('local.followup.ph-dir', { dir: d.dir_label || d.path || '' }))}">${esc(d.followup_draft || (d.status === 'error' ? d.followup_failed || '' : ''))}</textarea>
         ${suiviCapturesHtml()}
@@ -108,9 +108,21 @@ function localDirLine(d, t, frise = '') {
     + `${t ? suiviUniteBlock(d, 'ld', 'ltask', t.id) : ''}`
     /* Hors dépôt, CHAQUE DOSSIER a sa session d'agent : ses questions sont les siennes, et
        la réponse ne repart que dans celui-là. Un formulaire par dossier, donc. */
-    + `${d.status === 'needs_input' && d.questions && d.questions.length && t
+    + `${d.status === 'needs_input' && d.questions && d.questions.length && t && !t.commune
       ? questionsForm(t, d, `/local-tasks/${t.id}/dirs/${d.id}/answer`) : ''}`
-    + `${d.status === 'planned' && t ? localPlanForm(t, d) : ''}</div>`;
+    + `${d.status === 'planned' && t && !t.commune ? localPlanForm(t, d) : ''}</div>`;
+}
+
+/* SESSION COMMUNE hors dépôt, au niveau de la carte : un bandeau, une commande de reprise, un plan, un formulaire. */
+function communeLocaleHtml(t) {
+  const dirs = t.dirs || [];
+  if (!t.commune || dirs.length < 2) return '';
+  const porteuse = dirs[0];
+  const resume = dirs.map((x) => x.resume_cmd).find(Boolean) || '';
+  const bandeau = dirs.some((x) => x.status === 'running') ? `<div class="sp-commune-bandeau" role="status">${svgIco('bot')} ${esc(tr('local.commune.running', { n: dirs.length }))}</div>` : '';
+  const questions = porteuse.status === 'needs_input' && porteuse.questions && porteuse.questions.length
+    ? questionsForm(t, porteuse, `/local-tasks/${t.id}/dirs/${porteuse.id}/answer`) : '';
+  return `${bandeau}${resume ? `<div class="sp-commune-reprise">${resumeCmdBtn(resume)}</div>` : ''}${questions}${porteuse.status === 'planned' ? localPlanForm(t, porteuse) : ''}`;
 }
 
 /* LE PLAN À APPROUVER d'un dossier (« Planifier d'abord ») — le pendant de `planForm` sur dépôt : lire le
@@ -163,7 +175,7 @@ function localCard(t) {
       ${friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { commun: n > 1 })}
       ${chaineLocaleHtml(t)}
       ${toggleProjetsHtml('local', t.id, n)}
-      ${t.commune && n > 1 && (t.dirs || []).some((x) => x.status === 'running') ? `<div class="sp-commune-bandeau" role="status">${svgIco('bot')} ${esc(tr('local.commune.running', { n }))}</div>` : ''}
+      ${communeLocaleHtml(t)}
       <div class="targets"${projetsVisibles('local', t.id, n) ? '' : ' hidden'}>${(t.dirs || []).map((d) => localDirLine(d, t, n > 1 ? friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { cible: d.id }) : '')).join('')}</div>
       ${suiviBlock(t, 'l')}
       <div class="mr-create followup" data-lfollowform="${t.id}" hidden>

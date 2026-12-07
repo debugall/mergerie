@@ -111,7 +111,7 @@ function targetLine(t, tg, frise = '') {
      .targets, le suivi d'un dépôt se lisait comme un bloc à part — à quel dépôt était-il ? */
   return `<div class="target-bloc${misEnAvant ? ' is-running' : ''}"><div class="target-line">
     <span class="tag ${st.cls}">${st.label}</span>
-    ${tg.status === 'error' ? '' : targetStepper(tg)}
+    ${['error', 'unchanged'].includes(tg.status) ? '' : targetStepper(tg)}
     ${badgeTestsCible(tg)}
     ${badgeDepsCible(tg)}
     <span class="t-name">${esc(tg.project)}</span>
@@ -150,7 +150,7 @@ function targetLine(t, tg, frise = '') {
     ${tg.mr_merged ? `<span class="tag merged" title="${tr('task.tag.merged-title', { forge: forgeLabel(tg.forge) })}">${tr('task.tag.merged')}</span>` : ''}
     <span class="spacer"></span>
     ${boutonReprise(t, tg)}
-    ${resumeCmdBtn(tg.resume_cmd)}
+    ${t.commune ? '' : resumeCmdBtn(tg.resume_cmd)}
     ${/* LE PLAN APPROUVÉ se relit à tout moment, sans chercher son itération parmi les suivis. */''}
     ${tg.plan_n && tg.status !== 'planned' ? `<button class="btn btn-sm" data-tgplan="${tg.id}" data-task="${t.id}" data-n="${tg.plan_n}" title="${esc(tr('task.title.approved-plan'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.approved-plan')}</button>` : ''}
     ${tg.has_output ? `<button class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : ''}
@@ -180,8 +180,24 @@ function targetLine(t, tg, frise = '') {
     <button class="btn" data-followcancel="tg${tg.id}">${tr('ui.cancel')}</button>
     <button class="btn" data-tgfollowsave="${tg.id}" data-task="${t.id}">${tr('task.btn.save-followup')}</button>
     ${enCoursIci ? '' : `<button class="btn btn-primary" data-followsubmit="${t.id}" data-followtarget="${tg.id}">${tr('task.btn.run-iteration')}</button>`}
-  </div>` : ''}${suiviUniteBlock(tg, 'tg', 'task', t.id)}${tg.status === 'needs_input' && tg.questions && tg.questions.length
-    ? (sessionEtrangere(t, tg) ? questionsLecture(t, tg) : questionsForm(t, tg, `/tasks/${t.id}/targets/${tg.id}/answer`)) : ''}${tg.status === 'planned' ? planForm(t, tg) : ''}</div>`;
+  </div>` : ''}${suiviUniteBlock(tg, 'tg', 'task', t.id)}${!t.commune && tg.status === 'needs_input' && tg.questions && tg.questions.length
+    ? (sessionEtrangere(t, tg) ? questionsLecture(t, tg) : questionsForm(t, tg, `/tasks/${t.id}/targets/${tg.id}/answer`)) : ''}${!t.commune && tg.status === 'planned' ? planForm(t, tg) : ''}</div>`;
+}
+
+/* SESSION COMMUNE, AU NIVEAU DE LA CARTE : un agent pour tous les dépôts, donc UN bandeau pendant la passe, UNE
+   commande « Reprendre au terminal » (son répertoire est l'espace), UN plan à approuver et UN formulaire de
+   questions — portés par la première ligne, qui range la session d'agent, mais affichés au-dessus des lignes. */
+function communeCarteHtml(t) {
+  const cibles = t.targets || [];
+  if (!t.commune || cibles.length < 2) return '';
+  const porteuse = cibles[0];
+  const tourne = cibles.some((x) => x.status === 'running');
+  const resume = cibles.map((x) => x.resume_cmd).find(Boolean) || '';
+  const bandeau = tourne ? `<div class="sp-commune-bandeau" role="status">${svgIco('bot')} ${esc(tr('task.commune.running', { n: cibles.length }))}</div>` : '';
+  const questions = porteuse.status === 'needs_input' && porteuse.questions && porteuse.questions.length
+    ? (sessionEtrangere(t, porteuse) ? questionsLecture(t, porteuse) : questionsForm(t, porteuse, `/tasks/${t.id}/targets/${porteuse.id}/answer`)) : '';
+  const plan = porteuse.status === 'planned' ? planForm(t, porteuse) : '';
+  return `${bandeau}${resume ? `<div class="sp-commune-reprise">${resumeCmdBtn(resume)}</div>` : ''}${questions}${plan}`;
 }
 
 /* LA QUESTION D'UN COLLÈGUE SE LIT, ELLE NE SE RÉPOND PAS D'ICI : son agent attend sur son poste, et un

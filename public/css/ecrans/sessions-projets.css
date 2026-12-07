@@ -219,3 +219,4 @@ body.tab-cachee .target-bloc.is-running { animation-play-state: paused; }
 }
 body.tab-cachee .sp-commune-bandeau { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .sp-commune-bandeau { animation: none; } }
+.sp-commune-reprise { display: flex; justify-content: flex-end; margin: var(--s-1) 0; }
