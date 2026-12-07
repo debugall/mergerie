@@ -3,7 +3,7 @@
 /* QUAND RIEN NE TOURNE, L'ÉCRAN CHANGE DE SUJET — il n'invente rien. Le passé (replay), l'état
    des dépôts (carte), l'avenir (comptes à rebours) : tout vient de la base, et tout bouge à la
    seconde sans relire le serveur. */
-const LIVE_REPLAY_S = 60;    // une journée rejouée en une minute
+const LIVE_REPLAY_S = 60;    // une journée rejouée en une minute, une fois par tour de scènes (scenes.js)
 const LIVE_FICHE_S = 7;      // une fiche « à l'affiche » toutes les sept secondes
 const liveVeilleEtat = { fiches: [], fiche: 0 };
 
@@ -11,12 +11,13 @@ function liveRendreVeille() {
   const v = liveEtat.veille;
   if (!v) return;
   $('#liveCarte').innerHTML = liveCarteHtml(v.depots);
-  liveRendreReplay(v.replay);
   liveVeilleEtat.fiches = liveFiches(v, liveEtat.stats || {});
   liveVeilleEtat.fiche %= Math.max(1, liveVeilleEtat.fiches.length);
   liveRendreFiche();
   liveRendreAVenir();
   $('#liveRuban').innerHTML = liveRubanHtml(v.merges);
+  // Le bandeau du haut : le replay et les graphiques des Statistiques, à tour de rôle.
+  liveScenesPreparer();
 }
 
 /* ---------- La carte des dépôts ----------
@@ -70,12 +71,12 @@ function liveCarteHtml(tous) {
    La dernière journée active, de 8 h à 20 h au moins, rejouée en une minute : une tête de lecture
    traverse la frise, chaque événement s'allume à son passage et la légende le raconte. */
 function liveHeureDe(iso) { const d = new Date(iso); return d.getHours() + d.getMinutes() / 60; }
-function liveRendreReplay(r) {
+function liveRendreReplay(r, pointsScenes = '') {
   const box = $('#liveReplay');
   const titre = $('#liveReplayTitre');
   if (!r || !r.evenements.length) {
     titre.textContent = tr('live.zone.replay');
-    box.innerHTML = `<p class="live-vide">${esc(tr('live.replay.empty'))}</p>`;
+    box.innerHTML = `<p class="live-vide">${esc(tr('live.replay.empty'))}</p>${pointsScenes}`;
     return;
   }
   titre.textContent = r.jours === 1 ? tr('live.zone.replay')
@@ -98,14 +99,14 @@ function liveRendreReplay(r) {
   box.innerHTML = `<div class="live-replay">
     <div class="live-frise">${graduations.join('')}${points}<span class="live-tete-lecture" id="liveReplayTete"></span></div>
     <div class="live-replay-bas"><p class="live-legende" id="liveReplayLegende" aria-live="off"></p><div class="live-puces">${resume}</div></div>
-  </div>`;
+  </div>${pointsScenes}`;
   liveReplaySeconde(liveEtat.tic);
 }
 function liveReplaySeconde(tic) {
   const r = liveEtat.veille && liveEtat.veille.replay;
   const tete = $('#liveReplayTete');
   if (!r || !r.evenements.length || !tete) return;
-  const pos = liveCalme() ? 100 : ((tic % LIVE_REPLAY_S) / LIVE_REPLAY_S) * 100;
+  const pos = liveReplayPosition(tic);
   tete.style.left = `${pos}%`;
   let dernier = -1;
   $$('#liveReplay .live-point-ev').forEach((p) => {
@@ -199,7 +200,7 @@ function liveRubanHtml(merges) {
 
 function liveVeilleSeconde(tic) {
   if (!liveEtat.veille) return;
-  liveReplaySeconde(tic);
+  liveScenesSeconde(tic);
   $$('#liveAVenir .live-compte').forEach((c) => { c.textContent = liveCompte(Date.parse(c.dataset.at)); });
   if (tic % LIVE_FICHE_S === 0 && liveVeilleEtat.fiches.length > 1) {
     liveVeilleEtat.fiche = (liveVeilleEtat.fiche + 1) % liveVeilleEtat.fiches.length;

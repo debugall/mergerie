@@ -65,8 +65,9 @@ async function liveTour() {
       api('/live'),
       veilleDue ? api('/live/veille') : rien,
       // Les statistiques VARIENT le carrousel : leur absence ne doit rien casser.
-      veilleDue ? api('/stats?days=7&section=qualite').catch(() => null) : rien,
-      veilleDue ? api('/stats?days=7&section=flux').catch(() => null) : rien,
+      /* Soixante jours : les scènes du bandeau tracent des semaines, une seule n'y suffirait pas. */
+      veilleDue ? api('/stats?days=60&section=qualite').catch(() => null) : rien,
+      veilleDue ? api('/stats?days=60&section=flux').catch(() => null) : rien,
     ]);
     if (v) {
       liveEtat.veille = v; liveEtat.stats = { qualite, flux }; liveEtat.derniereVeille = Date.now();

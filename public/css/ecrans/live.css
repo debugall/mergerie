@@ -69,6 +69,76 @@ html.live-ouvert body { overflow: hidden; }
 .live-replay-bas { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-5); flex-wrap: wrap; }
 .live-legende { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-puces { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+/* Les scènes de statistiques du bandeau : faites pour être vues de loin. */
+.live-zone-bandeau { min-height: 250px; }
+.live-zone-bandeau .live-corps { display: flex; flex-direction: column; }
+.live-scenes-pts { justify-content: center; margin-top: auto; padding-top: var(--s-2); }
+.live-scene { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+
+/* Colonnes en dégradé, avec leur lueur et la moyenne en pointillé. */
+.live-colonnes { display: flex; align-items: stretch; height: 180px; --c: var(--accent); --c2: var(--purple); }
+.live-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: calc(var(--s-2) / 2); min-width: 0; }
+.live-col-piste { flex: 1; align-self: stretch; position: relative; display: flex; align-items: flex-end; justify-content: center; padding: 0 calc(var(--s-3) / 2); }
+.live-col.ton-ok { --c: var(--green); --c2: color-mix(in srgb, var(--green) 40%, var(--accent)); }
+.live-col.ton-warn { --c: var(--amber); --c2: var(--red); }
+.live-col.ton-err { --c: var(--red); --c2: var(--purple); }
+.live-col.ton-accent { --c: var(--accent); --c2: var(--green); }
+.live-col-barre {
+  width: 100%; max-width: 76px; min-height: 3px; position: relative; z-index: 1; border-radius: var(--r-md) var(--r-md) var(--r-xs) var(--r-xs);
+  background: linear-gradient(180deg, var(--c), color-mix(in srgb, var(--c2) 55%, transparent));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c) 45%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 35%, transparent);
+  transform-origin: bottom; animation: live-monte 1s cubic-bezier(.2, .9, .3, 1.15) both; animation-delay: calc(var(--i) * 90ms);
+}
+.live-col-v { min-height: 1.4em; font-size: var(--fs-lg); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.live-col-l { font-size: var(--fs-2xs); color: var(--muted); }
+.live-moyenne { position: absolute; left: 0; right: 0; border-top: 2px dashed color-mix(in srgb, var(--text) 40%, transparent); z-index: 2; pointer-events: none; }
+.live-moyenne span { position: absolute; right: 0; bottom: 4px; font-size: var(--fs-2xs); color: var(--text); background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 0 var(--s-2); border-radius: var(--r-sm); white-space: nowrap; }
+
+/* La courbe : une aire en dégradé, un trait lumineux qui se dessine, des points qui brillent. */
+.live-courbe-aire { position: relative; height: 170px; margin: 0 var(--s-6) var(--s-5); }
+.live-courbe-aire svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.live-aire { fill: url(#liveDegradeAire); animation: live-apparait 1.4s ease-out both; }
+.live-trait { fill: none; stroke: var(--green); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--green) 70%, transparent)); stroke-dasharray: 1; stroke-dashoffset: 1; animation: live-dessine 1.6s ease-out forwards; }
+.live-seuil { stroke: var(--amber); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: .7; }
+.live-seuil-l { position: absolute; right: 0; transform: translateY(-120%); font-size: var(--fs-2xs); color: var(--amber); }
+.live-point-courbe { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 25%, transparent), 0 0 14px var(--green); animation: live-surgit .5s ease-out both; animation-delay: calc(.3s + var(--i) * 150ms); }
+.live-point-courbe b { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); font-size: var(--fs-sm); white-space: nowrap; }
+.live-axe { position: absolute; left: 0; right: 0; bottom: calc(-1 * var(--s-5)); }
+.live-axe span { position: absolute; transform: translateX(-50%); font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; }
+
+/* Les anneaux : un par dépôt, qui se remplissent. */
+.live-anneaux { display: flex; justify-content: space-around; gap: var(--s-4); flex-wrap: wrap; }
+.live-anneau { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s-2); --c: var(--accent); }
+.live-anneau.ton-ok { --c: var(--green); }
+.live-anneau.ton-warn { --c: var(--amber); }
+.live-anneau.ton-err { --c: var(--red); }
+.live-anneau svg { width: 132px; height: 132px; transform: rotate(-90deg); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 40%, transparent)); }
+.live-anneau-fond { fill: none; stroke: var(--panel2); stroke-width: 3.2; }
+.live-anneau-arc { fill: none; stroke: var(--c); stroke-width: 3.2; stroke-linecap: round; stroke-dasharray: var(--p) 100; animation: live-remplit 1.4s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i) * 120ms); }
+.live-anneau-v { position: absolute; top: 66px; transform: translateY(-50%); font-size: var(--fs-xl); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.live-anneau-nom { font-weight: var(--fw-sem); font-size: var(--fs-sm); }
+
+/* L'entonnoir des merge requests. */
+.live-entonnoir { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+.live-etage { width: var(--l); min-width: 200px; display: flex; align-items: center; justify-content: center; gap: var(--s-3); padding: var(--s-2) var(--s-4); border-radius: var(--r-full); --c: var(--accent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 25%, transparent), color-mix(in srgb, var(--c) 65%, transparent), color-mix(in srgb, var(--c) 25%, transparent));
+  box-shadow: 0 0 20px color-mix(in srgb, var(--c) 30%, transparent); animation: live-etire 1s cubic-bezier(.2, .9, .3, 1.1) both; animation-delay: calc(var(--i) * 160ms); }
+.live-etage.ton-purple { --c: var(--purple); }
+.live-etage.ton-ok { --c: var(--green); }
+.live-etage-n { font-size: var(--fs-xl); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.live-etage-l { font-size: var(--fs-sm); }
+
+/* Les barres couchées, en dégradé lumineux. */
+.live-barres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-6); }
+.live-barre-l { display: grid; grid-template-columns: minmax(0, 9rem) 1fr auto; align-items: center; gap: var(--s-3); --c: var(--accent); --c2: var(--purple); }
+.live-barre-l.ton-ok { --c: var(--green); --c2: var(--accent); }
+.live-barre-l.ton-warn { --c: var(--amber); --c2: var(--red); }
+.live-barre-l.ton-err { --c: var(--red); --c2: var(--purple); }
+.live-barre-nom { font-weight: var(--fw-sem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-barre-piste { height: 14px; border-radius: var(--r-full); background: var(--panel2); overflow: visible; }
+.live-barre-piste span { display: block; height: 100%; border-radius: var(--r-full); background: linear-gradient(90deg, var(--c2), var(--c)); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 50%, transparent); transform-origin: left; animation: live-etire 1s cubic-bezier(.2, .9, .3, 1.1) both; animation-delay: calc(var(--i) * 90ms); }
+.live-barre-v { font-variant-numeric: tabular-nums; font-size: var(--fs-md); font-weight: var(--fw-sem); min-width: 4.5em; text-align: right; }
+@media (max-width: 900px) { .live-barres { grid-template-columns: minmax(0, 1fr); } }
 .live-puce { padding: calc(var(--s-2) / 2) var(--s-2); border-radius: var(--r-full); background: var(--panel2); color: var(--muted); font-size: var(--fs-xs); }
 
 /* ---------- Agents au travail ---------- */
@@ -176,6 +246,12 @@ html.live-ouvert body { overflow: hidden; }
 @keyframes live-halo { 0% { transform: scale(.9); opacity: .8; } 100% { transform: scale(1.8); opacity: 0; } }
 @keyframes live-trace { from { stroke-dashoffset: 400; } to { stroke-dashoffset: 0; } }
 @keyframes live-defile { to { transform: translateX(-50%); } }
+@keyframes live-monte { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes live-dessine { to { stroke-dashoffset: 0; } }
+@keyframes live-apparait { from { opacity: 0; } to { opacity: 1; } }
+@keyframes live-surgit { from { transform: scale(0); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes live-remplit { from { stroke-dasharray: 0 100; } }
+@keyframes live-etire { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes live-arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 1100px) {
@@ -191,4 +267,5 @@ html.live-ouvert body { overflow: hidden; }
   .live-ruban-copie { display: none; }
   .live-ruban-defile { flex-wrap: wrap; white-space: normal; }
   .live-ecg path { stroke-dashoffset: 0; }
+  .live-trait { stroke-dashoffset: 0; }
 }

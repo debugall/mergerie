@@ -2768,7 +2768,7 @@ and something else that is true otherwise. The header badge reads **On air** as 
 
 | Zone | Live | Standby |
 |---|---|---|
-| Top band | the **verifications** running, then their verdict | the **replay** of the last active day: a playhead crosses the day in one minute, each event lights up as it passes and the caption tells it |
+| Top band | the **verifications** running, then their verdict | **scenes** in turn: the **replay** of the last active day (a playhead crosses the day in one minute, each event lights up as it passes and the caption tells it), played once, then animated charts from the Stats tab — gradient columns of reviews per week with their average, the average-score curve drawing itself above the threshold, the merge request funnel, green-rate rings per repository, the spread of scores, bars of cycle time and score per repository — fifteen seconds each; a scene with no data is skipped |
 | Large zone | the **agents at work**: one tile per job, its ticket, its timer, the last lines of its log | the **repository map**: the followed repositories, named in full, sized by this week's activity, coloured by their last verification verdict, with a halo on those that moved in the last 24 h |
 | Centre | the **merge requests on the move** and the step they are at (opened, reviewing, reviewed, merged) | **Featured**: one card every seven seconds — the week in numbers, the best score, the merge request to rework, tickets delivered, a closed ticket whose merge request is still open, and figures from the Stats tab (recurring finding, cycle time, score trend) |
 | Right column | the **feed** of the last ten minutes | **Coming up**: recurring and scheduled sessions, the next merge request discovery, as countdowns |

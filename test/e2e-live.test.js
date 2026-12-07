@@ -27,9 +27,9 @@ const S = 1000;
 describe('Live — direct et veille, zone par zone', () => {
   let app; let db; let ids;
   const ilYa = (ms) => new Date(Date.now() - ms).toISOString();
-  /* « Vieilli » = avant-hier : plus rien de direct, et hors du replay d'hier même pour un test
-     lancé à minuit cinq. */
-  const VIEUX = () => ilYa(2 * 24 * 3600 * S - 3600 * S);
+  /* « Vieilli » = il y a trois jours : plus rien de direct, et hors du replay d’hier à toute heure
+     (deux jours moins une heure tombait dans « hier » passé 23 h). */
+  const VIEUX = () => ilYa(3 * 24 * 3600 * S);
   // Hier à heure fixe : le replay doit retrouver la journée, quelle que soit l'heure du test.
   const hier = (h) => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(h, 0, 0, 0); return d.toISOString(); };
 
@@ -47,6 +47,11 @@ describe('Live — direct et veille, zone par zone', () => {
     // Un ticket livré : sa merge request est mergée cette semaine.
     const livree = seed.insererMr(db, ids['grp/alpha'], 12, { titre: 'Merge de la veille', statut: 'done', merge: ilYa(20 * 3600 * S) });
     db.prepare("UPDATE mr SET ticket_jira_key = 'LIVE-3' WHERE id = ?").run(livree);
+    // Deux verdicts sur grp/alpha : de quoi tracer la scène « taux de vert par dépôt » du bandeau.
+    for (const verdict of ['verified_pass', 'verified_fail']) {
+      db.prepare(`INSERT INTO verification (verifier_name, status, verdict, targets_json, started_at, finished_at, created_at)
+        VALUES ('integ', 'done', ?, ?, ?, ?, ?)`).run(verdict, JSON.stringify([{ repo_id: ids['grp/alpha'], mr_id: null }]), VIEUX(), VIEUX(), VIEUX());
+    }
     // Une session récurrente : « ce qui arrive ».
     db.prepare(`INSERT INTO recurrence (uid, label, kind, spec, payload_json, skip_unchanged, keep_last, paused, created_at, updated_at)
       VALUES ('rec-live', 'Audit hebdomadaire', 'code', 'weekly mon 07:00', ?, 0, 4, 0, ?, ?)`)
@@ -153,7 +158,7 @@ describe('Live — direct et veille, zone par zone', () => {
       for (const z of ['verifs', 'agents', 'mrs', 'activite']) assert.equal(await etat(z), 'veille', z);
       const noms = await page.locator('#liveCarte .live-etiquette b').allTextContents();
       assert.deepEqual(noms.sort(), ['alpha', 'beta']);
-      assert.equal(await page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"]').getAttribute('title'), 'grp/alpha · 1 merge');
+      assert.match(await page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"]').getAttribute('title'), /^grp\/alpha · 1 merge · dernière vérification/);
       // Le replay rejoue hier ; sans mouvement, la tête est au bout et la légende dit le dernier événement.
       assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Replay d’hier');
       assert.equal(await page.locator('#liveReplay .live-point-ev').count(), 2);
@@ -165,6 +170,30 @@ describe('Live — direct et veille, zone par zone', () => {
       assert.match(await rdv.locator('.live-compte').textContent(), /^dans /);
       assert.match(await page.locator('#liveRuban').textContent(), /!12 grp\/alpha — Merge de la veille/);
       assert.ok(!(await page.locator('#liveVue').textContent()).includes('Personne Secrète'));
+    });
+
+    test('le bandeau ne reboucle pas sur le replay : il passe aux graphiques des Statistiques, puis revient', async () => {
+      const bandeau = page.locator('#liveVue .live-zone-bandeau');
+      assert.equal(await bandeau.getAttribute('data-scene'), 'replay');
+      /* Le replay dure une minute : on avance l'horloge de l'écran plutôt que de l'attendre — la
+         seconde suivante constate que la scène a fait son temps. */
+      await page.evaluate(() => { liveEtat.tic += LIVE_REPLAY_S + LIVE_PAUSE_REPLAY_S; });
+      const scene = (nom) => page.waitForFunction((n) => document.querySelector('#liveVue .live-zone-bandeau').dataset.scene === n, nom);
+      // L'entonnoir des merge requests : une à traiter, une traitée.
+      await scene('entonnoir');
+      assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Où en sont les merge requests');
+      assert.deepEqual(await page.locator('#liveReplay .live-etage').allTextContents().then((xs) => xs.map((x) => x.trim())),
+        ['1à traiter', '0reviewées', '1traitées']);
+      assert.equal(await page.locator('#liveReplay .live-scenes-pts .live-pt').count(), 3, 'une pastille par scène : replay, entonnoir, taux de vert');
+      // Le taux de vert, en anneaux : grp/alpha a un vert sur deux.
+      await page.evaluate(() => { liveEtat.tic += LIVE_SCENE_S; });
+      await scene('vert');
+      assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Taux de vert des vérifications, par dépôt');
+      const alpha = page.locator('#liveReplay .live-anneau', { hasText: 'alpha' });
+      assert.equal(await alpha.locator('.live-anneau-v').textContent(), '50 %');
+      await page.evaluate(() => { liveEtat.tic += LIVE_SCENE_S; });
+      await page.waitForFunction(() => document.querySelector('#liveVue .live-zone-bandeau').dataset.scene === 'replay');
+      assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Replay d’hier');
     });
 
     test('l’activité arrive : SA zone passe en direct toute seule, les autres restent en veille', async () => {
