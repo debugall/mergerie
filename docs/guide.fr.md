@@ -2699,7 +2699,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   **autres dépôts de la préparation** sont mis sur leur ref **dans ton clone local** (trouvé dans les
   répertoires locaux déclarés, Réglages → Dépôts, par son remote `origin`) le temps de son run, puis remis où
   ils étaient — mêmes garde-fous que le mode *in place* : un clone avec des modifications suivies, ou
-  introuvable, arrête le run en le disant. Le dernier lancement est sur la carte, les précédents dans
+  introuvable, arrête le run en le disant. La carte tient en **un tableau, une ligne par vérificateur** : son rang, son nom, le verdict de son dernier lancement (qui ouvre le rapport) et une seule action à droite — **`Lancer`** / **`Relancer`** pour une étape à reprendre, sinon **`Lancer seul`**, hors séquence. Le dernier lancement est donc sur la carte, les précédents dans
   l'historique dépliable. Les préparations sont **personnelles** : elles ne partent pas dans le dépôt de
   données partagé (les rapports de vérification, eux, oui).
 

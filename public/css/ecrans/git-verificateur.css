@@ -1,28 +1,47 @@
 /* Git → Vérificateur : les préparations (dépôts sur une ref, vérificateurs en séquence) et la modale
    qui les compose. Couleurs du thème uniquement : les deux modes suivent sans règle en double. */
-.pv-card { display: flex; flex-direction: column; gap: 8px; }
-.pv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.pv-titre { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.pv-name { margin: 0; font-size: var(--fs-lg); overflow-wrap: anywhere; }
-.pv-refs { display: flex; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
-.pv-ref { white-space: nowrap; }
-.pv-ref code { font-size: var(--fs-xs); }
-.pv-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
-.pv-verifiers { font-size: var(--fs-sm); margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
-.pv-verifier > span { margin-right: 6px; }
-.pv-run-head { font-size: var(--fs-xs); margin-bottom: 4px; }
-.pv-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
-.pv-step { display: list-item; }
-.pv-step .pv-vname { font-weight: 600; margin-right: 4px; }
+/* La carte : nom et actions, les dépôts en pastilles, puis UN tableau — une ligne par vérificateur, son
+   dernier résultat et une seule action, alignée à droite. `.card` centre ses enfants : on les étire. */
+.pv-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-3); }
+.pv-card.is-running { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.pv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+.pv-titre { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; flex: 1 1 320px; }
+.pv-name { margin: 0; font-size: var(--fs-lg); font-weight: 600; text-transform: none; letter-spacing: normal; color: var(--text); overflow-wrap: anywhere; }
+.pv-refs { display: flex; flex-wrap: wrap; gap: var(--s-2); min-width: 0; }
+.pv-ref { display: inline-flex; align-items: center; gap: calc(var(--s-2) / 2); padding: 2px var(--s-2); border: 1px solid var(--line);
+  border-radius: var(--r-md); font-size: var(--fs-sm); white-space: nowrap; background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.pv-ref .ico { color: var(--muted); }
+.pv-ref code { font-size: var(--fs-xs); color: var(--accent-text); background: none; padding: 0; }
+.pv-actions { display: flex; gap: var(--s-2); flex-shrink: 0; flex-wrap: wrap; align-items: center; }
+
+.pv-run-head { display: flex; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; font-size: var(--fs-xs);
+  color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 0 var(--s-2) var(--s-2); }
+.pv-table { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.pv-row { display: grid; grid-template-columns: 2em minmax(0, 16rem) minmax(0, 1fr) auto; align-items: center; gap: var(--s-3);
+  padding: var(--s-2) var(--s-3); min-height: 40px; font-size: var(--fs-sm); }
+.pv-row + .pv-row { border-top: 1px solid var(--line); }
+.pv-row:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.pv-row .pv-rang { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.pv-row .pv-vname { font-weight: 600; overflow-wrap: anywhere; }
+.pv-row .pv-etat-cell { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; min-width: 0; }
+.pv-row .pv-action { justify-self: end; }
+.pv-row .pv-etat-cell > * { margin: 0; }
+.pv-row.pv-hors { opacity: .6; }
+.pv-row[data-etat="running"] { box-shadow: inset 3px 0 0 var(--accent); }
+.pv-jamais { font-size: var(--fs-xs); }
 .pv-etat.pv-queued, .pv-etat.pv-pending, .pv-etat.pv-not_run { color: var(--muted); border-color: var(--line); }
 .pv-etat.pv-running { color: var(--accent); border-color: var(--accent); }
 .pv-etat.pv-error { color: var(--red-text); border-color: var(--red); }
 .pv-err { color: var(--red-text); font-size: var(--fs-xs); }
-.pv-hist summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); }
+.pv-hist summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); padding: 0 var(--s-2); }
+.pv-hist .pv-run { margin-top: var(--s-3); }
 /* Le bilan de « Se positionner » : celui de la Navigation, posé sur la carte, avec son « Fermer ». */
-.pv-pos { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.pv-pos { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); }
 .pv-pos .git-preview { align-self: stretch; margin: 0; }
-.pv-hist .pv-run { margin-top: 8px; padding-left: 8px; border-left: 2px solid var(--line); }
+@media (max-width: 640px) {
+  .pv-row { grid-template-columns: 2em 1fr auto; }
+  .pv-row .pv-etat-cell { grid-column: 2 / -1; grid-row: 2; }
+}
 
 /* La modale : une ligne par dépôt (case, puis genre et ref en retrait), puis les vérificateurs. */
 .pv-note { font-size: var(--fs-xs); margin: 0 0 6px; }

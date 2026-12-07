@@ -33,34 +33,69 @@ function planVerifSuivre() {
   planVerifMinuteur = setTimeout(() => { if (visible()) planVerifCharger(); }, 2000);
 }
 
-const planVerifRefHtml = (c) => `<span class="pv-ref">${esc(c.project)} <code>${c.tag ? `${svgIco('tag')} ` : ''}${esc(c.tag || c.branch || '')}</code></span>`;
+const planVerifRefHtml = (c) => `<span class="pv-ref">${svgIco(c.tag ? 'tag' : 'branch')}<span class="pv-ref-projet">${esc(c.project)}</span><code>${esc(c.tag || c.branch || '')}</code></span>`;
 
-/* Une étape : son rang, son vérificateur, et ce qu'on en sait — le badge du verdict (qui ouvre le
-   rapport), l'attente, ou le bouton qui la lance seule quand la séquence s'est arrêtée avant elle. */
-function planVerifEtapeHtml(run, s, i) {
-  let etat = '';
+/* Ce qu'on sait d'une étape : le badge du verdict (qui ouvre le rapport), l'attente, ou le refus. */
+function planVerifEtatHtml(s) {
+  let etat;
   if (s.etat === 'done' && s.verification) etat = verifyBadge(s.verification);
   else if (s.etat === 'error') etat = `<span class="tag pv-etat pv-error">${esc(tr('git.verif.state.error'))}</span> <span class="pv-err">${esc(s.erreur || '')}</span>`;
   else etat = `<span class="tag pv-etat pv-${esc(s.etat)}">${esc(tr(`git.verif.state.${s.etat}`))}</span>`;
   if ((s.etat === 'queued' || s.etat === 'running') && s.verification) {
-    etat += ` <button type="button" class="btn btn-sm" data-vreport="${s.verification.id}">${esc(tr('git.verif.see-report'))}</button>`;
+    etat += ` <button type="button" class="btn btn-sm btn-ghost" data-vreport="${s.verification.id}">${esc(tr('git.verif.see-report'))}</button>`;
   }
-  // Non lancée, refusée, ou échouée : elle se (re)lance seule. Une étape verte, non.
-  const echouee = s.etat === 'done' && (!s.verification || s.verification.verdict !== 'verified_pass');
-  const lancer = s.etat === 'not_run' || s.etat === 'error' || echouee
-    ? ` <button type="button" class="btn btn-sm" data-pvstep="${run.id}:${i}">${svgIco(echouee ? 'refresh' : 'play')} ${esc(tr(echouee ? 'git.verif.rerun-step' : 'git.verif.run-step'))}</button>` : '';
-  return `<li class="pv-step" data-etat="${esc(s.etat)}"><span class="pv-vname">${esc(s.verifier_name || '?')}</span> ${etat}${lancer}</li>`;
+  return etat;
 }
 
-const planVerifRunHtml = (run, titre) => `<div class="pv-run"><div class="pv-run-head muted">${esc(titre)}</div>
-  <ol class="pv-steps">${run.steps.map((s, i) => planVerifEtapeHtml(run, s, i)).join('')}</ol></div>`;
+/* Non lancée, refusée, ou échouée : l'étape se (re)lance seule, dans son lancement. Une étape verte, non. */
+function planVerifBoutonEtape(run, s, i) {
+  const echouee = s.etat === 'done' && (!s.verification || s.verification.verdict !== 'verified_pass');
+  if (!(s.etat === 'not_run' || s.etat === 'error' || echouee)) return '';
+  return `<button type="button" class="btn btn-sm" data-pvstep="${run.id}:${i}">${svgIco(echouee ? 'refresh' : 'play')} ${esc(tr(echouee ? 'git.verif.rerun-step' : 'git.verif.run-step'))}</button>`;
+}
+
+/* UNE LIGNE PAR VÉRIFICATEUR : rang, nom, état, une seule action à droite. La configuration et le dernier
+   lancement se lisaient en deux listes qui répétaient les mêmes noms ; ici, une ligne dit les deux. */
+const planVerifLigneHtml = ({ rang, nom, etat, action, classe = '', attrs = '' }) => `<li class="pv-row ${classe}"${attrs}>
+    <span class="pv-rang">${esc(rang)}</span><span class="pv-vname">${esc(nom)}</span>
+    <span class="pv-etat-cell">${etat}</span><span class="pv-action">${action}</span></li>`;
+
+// Un lancement de l'historique : ses étapes, dans le même gabarit de ligne.
+const planVerifRunHtml = (run, titre) => `<div class="pv-run"><div class="pv-run-head">${esc(titre)}</div>
+  <ol class="pv-table">${run.steps.map((s, i) => planVerifLigneHtml({
+    rang: `${i + 1}`, nom: s.verifier_name || '?', etat: planVerifEtatHtml(s), action: planVerifBoutonEtape(run, s, i),
+    classe: 'pv-step', attrs: ` data-etat="${esc(s.etat)}"`,
+  })).join('')}</ol></div>`;
+
+function planVerifTableHtml(p, dernier) {
+  const pris = new Set();
+  const lignes = p.verifiers.map((v, i) => {
+    const k = dernier ? dernier.steps.findIndex((s, j) => !pris.has(j) && s.verifier_id === v.id) : -1;
+    if (k >= 0) pris.add(k);
+    const s = k >= 0 ? dernier.steps[k] : null;
+    const etat = s ? planVerifEtatHtml(s)
+      : `<span class="muted pv-jamais">${esc(tr(dernier ? 'git.verif.not-in-run' : 'git.verif.state.not_run'))}</span>`;
+    // Une étape à reprendre se relance dans son lancement ; sinon, le vérificateur part seul, hors séquence.
+    const action = (s && planVerifBoutonEtape(dernier, s, k))
+      || `<button type="button" class="btn btn-sm btn-ghost" data-pvone="${p.id}:${i}" title="${esc(tr('git.verif.run-one-title'))}"${p.running || !v.name ? ' disabled' : ''}>${svgIco('play')} ${esc(tr('git.verif.run-alone'))}</button>`;
+    return planVerifLigneHtml({ rang: `${i + 1}`, nom: v.name || tr('git.verif.verifier-gone'), etat, action,
+      classe: s ? 'pv-step' : '', attrs: s ? ` data-etat="${esc(s.etat)}"` : '' });
+  });
+  // Une étape du dernier lancement dont le vérificateur a quitté la préparation : montrée, grisée.
+  if (dernier) dernier.steps.forEach((s, j) => {
+    if (pris.has(j)) return;
+    lignes.push(planVerifLigneHtml({ rang: '–', nom: s.verifier_name || '?', etat: planVerifEtatHtml(s),
+      action: planVerifBoutonEtape(dernier, s, j), classe: 'pv-step pv-hors', attrs: ` data-etat="${esc(s.etat)}"` }));
+  });
+  return `<div class="pv-run pv-courant">
+    <div class="pv-run-head"><span>${esc(tr('git.verif.verifiers-head', { n: p.verifiers.length, count: p.verifiers.length }))}</span>
+      <span>${dernier ? esc(tr('git.verif.last-run', { date: fmtDateHour(dernier.created_at) })) : esc(tr('git.verif.never-run'))}</span></div>
+    <ol class="pv-table">${lignes.join('')}</ol></div>`;
+}
 
 function planVerifCarteHtml(p, ouverts) {
   const [dernier, ...hist] = p.runs;
-  // Chaque vérificateur se lance aussi seul, hors séquence : un nouveau lancement où lui seul part.
-  const verifs = p.verifiers.map((v, i) => `<li class="pv-verifier"><span>${esc(v.name || tr('git.verif.verifier-gone'))}</span>
-    <button type="button" class="btn btn-sm" data-pvone="${p.id}:${i}" title="${esc(tr('git.verif.run-one-title'))}"${p.running || !v.name ? ' disabled' : ''}>${svgIco('play')} ${esc(tr('git.verif.run-step'))}</button></li>`).join('');
-  return `<div class="card pv-card" data-plan="${p.id}">
+  return `<div class="card pv-card${p.running ? ' is-running' : ''}" data-plan="${p.id}">
     <div class="pv-head">
       <div class="pv-titre"><h4 class="pv-name">${esc(p.name || tr('git.verif.unnamed'))}</h4>
         <div class="pv-refs">${p.targets.map(planVerifRefHtml).join('')}</div></div>
@@ -71,9 +106,8 @@ function planVerifCarteHtml(p, ouverts) {
         <button type="button" class="btn btn-icon btn-sm btn-danger" data-pvdel="${p.id}" title="${esc(tr('git.verif.delete'))}" aria-label="${esc(tr('git.verif.delete'))}">${svgIco('trash')}</button>
       </div>
     </div>
-    <ol class="pv-verifiers">${verifs}</ol>
     ${planVerifBilans.has(p.id) ? `<div class="pv-pos">${navResultHtml(planVerifBilans.get(p.id))}<button type="button" class="btn btn-sm btn-ghost" data-pvposclose="${p.id}">${esc(tr('ui.close'))}</button></div>` : ''}
-    ${dernier ? planVerifRunHtml(dernier, tr('git.verif.last-run', { date: fmtDateHour(dernier.created_at) })) : `<p class="muted pv-never">${esc(tr('git.verif.never-run'))}</p>`}
+    ${planVerifTableHtml(p, dernier)}
     ${hist.length ? `<details class="pv-hist"${ouverts.has(p.id) ? ' open' : ''}><summary>${esc(tr('git.verif.history', { n: hist.length, count: hist.length }))}</summary>
       ${hist.map((r) => planVerifRunHtml(r, fmtDateHour(r.created_at))).join('')}</details>` : ''}
   </div>`;

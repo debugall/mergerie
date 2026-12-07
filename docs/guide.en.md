@@ -2574,7 +2574,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   covers**; the **preparation's other repositories** are put on their ref **in your local clone** (found in
   the declared local directories, Settings → Repositories, by its `origin` remote) for its run, then put back
   where they were — the same guard rails as *in place* mode: a clone with tracked changes, or none found,
-  stops the run and says so. The last run is on the card, the previous ones in a collapsible history.
+  stops the run and says so. The card is **one table, a row per verifier**: its rank, its name, its last run's verdict (which opens the report) and a single action on the right — **`Run`** / **`Run again`** for a step to pick up, otherwise **`Run alone`**, outside the sequence. So the last run is on the card, the previous ones in a collapsible history.
   Preparations are **personal**: they do not go to the shared data repository (verification reports do).
 
 > ⚠️ **A branch's origin is an inference, not a fact.** Git records nowhere which branch a branch was
