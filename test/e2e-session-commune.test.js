@@ -298,8 +298,8 @@ describe('Session commune — un seul agent pour tous les dépôts', () => {
     assert.match(p[0].prompt, /ESPACE DE TRAVAIL COMMUN/);
     assert.match(p[0].prompt, /dans les dossiers de l’espace de travail/);
     assert.doesNotMatch(p[0].prompt, /PÉRIMÈTRE DE CETTE PASSE/);
-    // Le script exporté lancerait une passe par dossier : refusé tant que la case est cochée.
-    assert.equal((await app.api('GET', `/api/local-tasks/${lt.id}/script`)).status, 400);
+    // L'export en script bash a été retiré : la route n'existe plus.
+    assert.equal((await app.api('GET', `/api/local-tasks/${lt.id}/script`)).status, 404);
     // Un suivi depuis la ligne d'un dossier : une passe commune de plus, centrée sur lui.
     const r = await app.api('POST', `/api/local-tasks/${lt.id}/followup`, { instruction: 'Ajoute un log', dirs: [task.dirs[2].id] });
     assert.equal(r.status, 200, JSON.stringify(r.body));

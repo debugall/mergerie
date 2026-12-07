@@ -729,7 +729,7 @@ the lines: there is only one of each. Plan, questions, follow-ups and resume bel
 session: one plan, one question form, one shared pass per follow-up — sent from a repository's line, it starts
 with “This follow-up is first about `lib-a/`”. **Converge** codes in one shared pass, then converges each MR; fixing
 an MR goes back through the shared agent, focused on its repository. Out of repository, the same with folders (a
-folder that is not on this machine blocks the pass); such a session cannot be exported as a script.
+folder that is not on this machine blocks the pass).
 
 **“Plan first”: read, approve, then code.** Ticked in the session modal (repository coding and local repo
 coding), the first pass touches nothing: the agent reads the repository and returns a **plan** — files, steps,
@@ -1226,7 +1226,7 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   a request already written in the dialog wins. Lines starting with **`&&? …`** write the tests' **expected
   scenario** the same way (same rule: `#tech` wins, consecutive lines joined): they fill the `Expected scenario`
   box under the chain, never the request, and leave every context sent to an agent — the session's, a review's,
-  a convergence's, the exported script's. A typical ticket: `&&api-core:feature/PROJ-12<develop` then
+  a convergence's. A typical ticket: `&&api-core:feature/PROJ-12<develop` then
   `&&> Add the /installments/quote endpoint` and `&&? A 3-installment quote returns 3 amounts summing to the total`
   — all that is left is to read it over and launch. Local repo
   coding opened from a ticket gets it too. A repository named twice keeps the last branch
@@ -1471,97 +1471,7 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   or the tests step writes goes to the remote branch, from Mergerie's clone: a `git pull` in your folder brings it
   back. The validation session is not run again by itself (its chain is); it goes away with the local repo session
   when that one is deleted.
-  **Export as script** (download icon on the card, which opens a modal with three boxes: **with convergence**,
-  **blank script** and **yolo mode** — ticked by default when the machine runs in yolo; unticked, the script carries the
-  secure mode's options, the agent edits the working folder's files without asking but without `--dangerously-skip-permissions`,
-  and the prompt no longer tells it it may write elsewhere. The machine's setting is left unchanged): a standalone bash script, `<label>.sh`, that replays the
-  session without the tool — in each folder, the branch (the session's, otherwise `ai/<label>`), the session's
-  agent with its options and **the same prompt** (standing instructions included), then commit, push and merge
-  request towards the starting branch (GitLab or GitHub, from the `origin` remote). At the top of the file, to
-  edit freely: the **folders**, one per line, written from their common parent folder `WORKSPACE_DIR`
-  (by name, `'optim'`); a folder can carry **its own branches**, with a session's token syntax —
-  `'optim:feature/x<develop'` (working and starting branch), `'optim:feature/x'` or `'optim<develop'` —, which win
-  over `BRANCH` and `BASE_BRANCH`, valid for the other folders; likewise with `-d 'optim:feature/x<develop'`, and
-  the recap shows each folder's branch — no path of the exporting machine is baked in, the agent sandbox's temporary
-  folder included (the launching machine's `TMPDIR`), nor an approved check command's absolute path
-  (`/Users/…/bin/npm ci` becomes `npm ci`, found through the `PATH`); with Claude or Copilot the agent also gets `--add-dir @WORKSPACE@`, replaced by `WORKSPACE_DIR` at launch, to read and change the neighbouring folders (dropped when `WORKSPACE_DIR` is empty); the **agent command and its arguments** (`AGENT_BIN`,
-  `AGENT_ARGS`, `AGENT_PROMPT_FORM` — Copilot, Claude or another), then the **request**, then the **starting branch** (`BASE_BRANCH`: the branch starts from it and the MR targets it; prefilled with
-  the one a run recorded, empty = each folder's current branch), the branch to create, commit message, the **merge request title** (`MR_TITLE`, empty = the commit message), push and MR (1/0), the
-  agent (`AGENT_BIN=…` in the environment wins) — each variable carries its comment. **A `.env` file next to the
-  script** (or `ENV_FILE=…`) is read at start, one `NAME=value` line per variable: `WORKSPACE_DIR`, `AGENT_BIN`,
-  `TMPDIR`, the Jira and forge URLs, the tokens; the environment wins over the `.env`, which wins over the value
-  written in the script. These values stay with the script: the agent does not get them (`TMPDIR` aside), a
-  token from the `.env` is never passed to it. **Behind a corporate proxy**, the script turns at start the
-  `*.domain` entries of `no_proxy` / `NO_PROXY` — which curl ignores — into `.domain`, leaving the others alone;
-  `NO_PROXY_GITLAB=1` adds the `GITLAB_URL` host, for an internal GitLab the company did not list (never for
-  gitlab.com, which must go through the proxy).
-
-  **The script day to day.** The header separates what changes from one run to the next (**To fill in**:
-  folders, agent, request, convergence, git, ticket) from the **advanced settings** (agent arguments, Jira,
-  forge, log), and opens with usage notes. **Options win over the variables**, without editing the file:
-  `-f request.md` (or `-f -` for standard input, or `PROMPT_FILE`), `-p`, `-b`, `--base`, `-m`, `-t`, `-j`,
-  `-d folder` (repeatable), `-w`, `-a`, `--no-commit`, `--no-push`, `--no-mr`, `--no-restore`, and with
-  convergence `--threshold`, `--max-passes`, `--verify`, `--reports-dir`, `--no-converge`; `--help` lists them
-  with the current values, `--env-example > .env` writes a `.env` ready to fill. Before any work, the script
-  **recaps** what is about to happen (folders, request, branches, commit, MR, agent and mode, ticket,
-  convergence) then **checks**: agent, git and curl present, no folder with changes in progress, starting branch
-  and reachable remote (warnings), forge token tried on the API (refused = stop before the agent). `--dry-run`
-  stops there; at a terminal, it asks for confirmation (`--yes` to skip it). The run reads as steps (`[1/2]
-  optim`, how long the agent and each review took), coloured at a terminal only (`NO_COLOR`, `--no-color`), and
-  all the output also goes to a dated **log** (`LOG_DIR`, by default a `<script>-logs` folder in the temporary
-  folder; `--no-log`). At the end, a **summary** per folder: status, branch, commits, MR link, final score,
-  reports folder, duration, and the log's path. **Ctrl-C** puts the folder in progress back on its branch when
-  nothing of the agent's would follow it there (otherwise it leaves it and says how to go back), prints the
-  summary and exits with 130. Nothing secret is written in it: tokens come from
-  `GITLAB_TOKEN` / `GITHUB_TOKEN` or are asked at start, hidden, before the agent works; an HTTPS push asks for
-  its credentials through git. The script does not name the tool and carries neither its data-protection rules
-  nor the agent variables set on screen. A failing folder does not stop the others. **A folder with changes in progress**
-  (a tracked file modified or staged — a file never committed does not count, nor what `.gitignore` names,
-  even a file committed in the past: they stay where they are, out of the commit) **stops the script at once**, before any
-  branch or agent, listing the files. At the end, success or failure, each folder goes back to the branch it was
-  on before the script (`RESTORE_BRANCH=0` leaves it on the working branch). `COMMIT=0` only makes the changes:
-  they stay uncommitted on the working branch, with no push, merge request or convergence. Each variable's comment
-  says what 1 or 0 implies. The commit message is always `COMMIT_MESSAGE`: when the agent commits by itself, its
-  commits are folded into one under that message. A folder with no working commit over the starting branch is
-  neither pushed nor offered as a merge request. Bash 3.2 (macOS) is enough; `git` and `curl` are needed.
-  **Blank script**, with or without convergence: the same scripts as templates, with the
-  request, `BASE_BRANCH`, `BRANCH`, `COMMIT_MESSAGE` and `MR_TITLE` left empty (folders, agent and instructions kept);
-  while the request, the commit message or the MR title is empty, the script stops at once naming them, before any
-  branch or agent. Both branches may stay empty: they keep their usual meaning.
-  **With convergence**: the same script, followed by the **convergence loop**
-  in each folder — the agent reviews **read-only** the full diff since the starting branch and scores it out of 10
-  (“Overall score: X/10”, the line the tool reads); below the threshold, a fixing pass applies the report, commit,
-  push (the MR updates itself), then a new review, the previous report as context. Stops at the threshold, on a
-  score that drops or stalls, at the fix cap, on a report without a score or a fix that changes nothing. At the
-  top, in addition: `THRESHOLD` and `MAX_PASSES` (the settings' values at export), `VERIFY_CMDS` (commands run after
-  each fix, for information, never a stop condition), and the review and fix instructions (your templates from the
-  settings). In both scripts, optional: **a Jira ticket**
-  (`JIRA_TICKET`, with `JIRA_URL`, `JIRA_EMAIL` — empty for a Data Center personal access token — and
-  `JIRA_TECH_MARKER`, `#tech` by default); the token is asked at start (or `JIRA_TOKEN`), and the title, description
-  and first comment opening with the marker go before the request in the coding prompt (as in a session opened from
-  the ticket) and are added to the context of every review. An unreadable ticket (token refused, not found, Jira
-  unreachable, no token) blocks nothing: the script goes on without it. The review instructions
-  (`REVIEW_PROMPT`) and the fix instructions (`FIX_PROMPT`) come right after the request, editable. Each pass leaves its
-  report (`review-0.md`, `review-1.md`…) in a folder of its own run, the folder's `.git/converge/<branch>-<date>/` —
-  or `REPORTS_DIR/<folder>/<branch>-<date>/` when `REPORTS_DIR` is set; a new run overwrites nothing. Each report's
-  path is printed as it comes out, and the end lists the reports with their scores. No AI questions: each call
-  starts fresh.
-  **Every run of both scripts is recorded and can be resumed**: one folder per run under `RUNS_DIR` (`.runs` next to
-  the script by default, created 700, a mere warning when it sits inside a repository, never committed) with
-  `state.json` (status `en_cours` / `termine` / `echec` / `interrompu`, and per repository its remote, branch, step,
-  iteration, MR, scores and the agent's session IDs, rewritten whole after every step), `journal.jsonl` (every request
-  sent to the agent and every final reply, one JSON line per event), `raw/` (each call's full output, session
-  transcript included), `prompt.md`, the reports per iteration and `handoff.md`, the handoff note the script writes
-  itself from what the run already has (commits, files, the agent's last reply, the last report, where it stopped) —
-  no extra agent call. No path of the machine is in it (a repository is its remote, a folder its name under
-  `WORKSPACE_DIR`) and secrets are masked before anything is written (tokens, `Authorization` headers, passwords,
-  sensitive `.env` variables; patterns in `MASK_PATTERNS`): the folder can be pushed to a shared repository. `--list`
-  lists the runs, `--show <run>` prints the journal, `--resume <run>` goes on from the current step without redoing
-  what is done (branch, agent, commit, push, MR, convergence iterations) — the agent's session is resumed when it
-  exists on this machine (Claude and Copilot, by the ID the script gave it), otherwise a new session gets the note, the
-  last exchanges and the journal's path; a finished run does nothing. These three options read the files with `jq`;
-  `--runs-readme` describes it all.
-  coding, each folder exposes **`AI output`** — what the agent says it did, useful when the folder has not
+  After coding, each folder exposes **`AI output`** — what the agent says it did, useful when the folder has not
   moved (incomplete prompt, the AI answered instead of coding) — and the session offers
   **`Send a follow-up`**: a fresh pass over the same folders that **resumes each one's session**, so the AI
   keeps all the context of what it has just produced. A local repo session is **editable** afterwards
@@ -2482,8 +2392,9 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     shows the file's **diff** (a new file in full). Tick one or more files (a filter hides rows without
     unticking anything) to **Stage**, **Unstage**, **Stash** (stash the selection) or **Discard changes**:
     once confirmed, a tracked file goes back to its version in the last commit and a never-tracked file is
-    deleted. Under the list, the **commit message** and **Commit** (Ctrl+Enter), which commits what is
-    staged. The **History** button in a file's detail opens that file's history (see below).
+    deleted. Under the list, the **commit message** and **Commit** (Ctrl+Enter), which commits **exactly the
+    ticked files**, as they are on disk (no need to stage them first); what is staged but not ticked stays staged,
+    out of the commit. The **History** button in a file's detail opens that file's history (see below).
   - **Conflicts** — a file in conflict carries three actions, like IntelliJ's *Conflicts* window: **Mine**
     and **Theirs** keep one whole version (once confirmed: the other side is dropped), **Resolve…** (or a click on the file) opens the **three-pane
     resolution tool**, full screen: your version on the left, theirs on the right (each title says which

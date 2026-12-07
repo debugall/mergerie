@@ -56,10 +56,18 @@ function atlCmdsAnnuler(chemins) {
   if (nouveaux.length) out.push(`rm ${atlListe(nouveaux)}`);
   return out;
 }
+// Le commit porte les fichiers cochés : indexés au passage, puis `--only` (le reste de l'index n'y entre pas).
 function atlCmdCommit() {
   const m = String(ATL.message || '').trim();
   const court = m.split('\n')[0].slice(0, 60) + (m.length > 60 || m.includes('\n') ? '…' : '');
-  return `git commit -q -m "${(court || tr('git.atelier.tip.message-ph')).replace(/"/g, '\\"')}"`;
+  const ch = [...ATL.choisis];
+  const liste = ch.length ? atlListe(atlAvecOrigines(ch)) : tr('git.atelier.tip.files-ph');
+  return `git add -A -- ${liste}\ngit commit -q -m "${(court || tr('git.atelier.tip.message-ph')).replace(/"/g, '\\"')}" --only -- ${liste}`;
+}
+// Un fichier renommé emporte son ancien nom : sans lui, la suppression de l'ancien resterait hors du commit.
+function atlAvecOrigines(chemins) {
+  const orig = (ATL.etat ? ATL.etat.files : []).filter((f) => chemins.includes(f.path) && f.orig).map((f) => f.orig);
+  return [...chemins, ...orig];
 }
 // Les boutons de la sélection : la commande suit les cases cochées.
 function atlBullesSelection() {
@@ -237,7 +245,6 @@ function atlModifsRendre() {
     return;
   }
   const groupes = ATL_NATURES.map((n) => [n, d.files.filter((f) => f.nature === n)]).filter(([, l]) => l.length);
-  const indexes = d.files.filter((f) => f.indexe).length;
   grille.innerHTML = `<div class="atl-liste">
       <div class="atl-barre">
         <label class="atl-tout"><input type="checkbox" id="atlTout" /> <span id="atlCompte"></span></label>
@@ -257,8 +264,8 @@ function atlModifsRendre() {
         <label><span>${esc(tr('git.atelier.commit-message'))}</span>
           <textarea id="atlMessage" rows="3" placeholder="${esc(tr('git.atelier.commit-ph'))}">${esc(ATL.message)}</textarea></label>
         <div class="atl-commit-pied">
-          <span class="muted">${esc(tr('git.atelier.staged-n', { n: indexes, count: indexes }))}</span>
-          <button type="button" class="btn btn-primary" id="atlCommit"${indexes ? '' : ' disabled'}${atlBulle('commit', atlCmdCommit())}>${svgIco('check')}<span>${esc(tr('git.atelier.commit'))}</span></button>
+          <span class="muted" id="atlCommitCompte"></span>
+          <button type="button" class="btn btn-primary" id="atlCommit" disabled${atlBulle('commit', atlCmdCommit())}>${svgIco('check')}<span>${esc(tr('git.atelier.commit'))}</span></button>
         </div>
         <p class="muted atl-note">${esc(tr('git.atelier.hooks-note'))}</p>
       </div>
@@ -293,6 +300,11 @@ function atlMajSelection() {
     tout.indeterminate = cochees > 0 && cochees < visibles.length;
   }
   for (const b of $$('#atlGrille [data-atl-sel]')) b.disabled = !n;
+  // Commiter = les fichiers cochés : le bouton et son compte suivent les cases.
+  const commit = $('#atlCommit');
+  if (commit) { commit.disabled = !n; majTip(commit, commit.dataset.tip, atlCmdCommit()); }
+  const pied = $('#atlCommitCompte');
+  if (pied) pied.textContent = n ? tr('git.atelier.commit-n', { n, count: n }) : tr('git.atelier.commit-none');
   atlBullesSelection();
 }
 
@@ -369,8 +381,11 @@ async function atlIndexer(chemins, retirer, btn) {
 async function atlCommiter(btn) {
   const message = ($('#atlMessage') || {}).value || '';
   if (!message.trim()) { toast(tr('err.atelier.message-required'), true); $('#atlMessage').focus(); return; }
-  const r = await atlGeste(btn, () => atlPost('commit', { message }));
+  const paths = atlCheminsChoisis();
+  if (!paths.length) { toast(tr('err.atelier.no-file'), true); return; }
+  const r = await atlGeste(btn, () => atlPost('commit', { message, paths }));
   if (!r) return;
+  for (const p of paths) ATL.choisis.delete(p);
   ATL.message = '';
   ATL.logCharge = false;
   toast(tr('git.atelier.committed', { sha: r.sha.slice(0, 7), sujet: r.sujet }));

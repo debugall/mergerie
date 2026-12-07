@@ -762,7 +762,7 @@ Plan, questions, suivis et reprise sont ceux de la session : un seul plan, un se
 une passe commune par suivi — envoyé depuis la ligne d'un dépôt, il commence par « Ce suivi porte d'abord sur
 `lib-a/` ». **Converger** code en une passe commune, puis fait converger chaque MR ; la correction d'une MR
 repasse par l'agent commun, centrée sur son dépôt. Hors dépôt, même chose avec des dossiers (un dossier qui
-n'est pas sur ce poste bloque la passe) ; une telle session ne s'exporte pas en script.
+n'est pas sur ce poste bloque la passe).
 
 **« Planifier d'abord » : lire, approuver, puis coder.** Cochée dans la modale de session (codage sur
 dépôt et codage hors dépôt), la première passe ne touche à rien : l'agent lit le dépôt et rend un **plan** —
@@ -1283,7 +1283,7 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   écrite dans la modale passe devant. Les lignes **`&&? …`** écrivent de même le **scénario attendu** des
   tests (même règle : le `#tech` l'emporte, lignes consécutives jointes) : elles remplissent la zone
   `Scénario attendu` sous la chaîne, jamais la demande, et quittent tout contexte envoyé à un agent — celui
-  de la session, d'une review, d'une convergence, du script exporté. Ticket typique :
+  de la session, d'une review, d'une convergence. Ticket typique :
   `&&api-core:feature/PROJ-12<develop` puis `&&> Ajouter l'endpoint /installments/quote` et
   `&&? Un devis à 3 échéances renvoie 3 montants dont la somme vaut le total` — il ne reste qu'à relire et lancer. Vaut aussi pour le codage hors dépôt ouvert depuis un ticket.
   Un même dépôt cité deux fois garde la dernière branche écrite : la demande se lit description, puis
@@ -1544,96 +1544,6 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   ou que l'étape tests écrit part sur la branche distante, depuis le clone de Mergerie : un `git pull` dans ton dossier
   le rapporte. La session de validation ne se relance pas elle-même (sa chaîne, si) ; elle part avec la session hors
   dépôt quand on supprime celle-ci.
-  **Exporter en script** (icône de téléchargement sur la carte, qui ouvre une modale à trois cases : **avec convergence**,
-  **script vierge** et **mode yolo** — cochée par défaut si le poste est en yolo ; décochée, le script porte les options du
-  mode sécurisé, l'agent modifie les fichiers du dossier de travail sans rien demander mais sans `--dangerously-skip-permissions`,
-  et le prompt ne lui dit plus qu'il peut écrire à côté. Le réglage du poste n'est pas modifié) : un script bash autonome, `<libellé>.sh`, qui
-  refait la session sans l'outil — dans chaque dossier, la branche (celle de la session, sinon `ai/<libellé>`),
-  l'agent de la session avec ses options et **le même prompt** (consignes permanentes comprises), puis commit,
-  push et merge request vers la branche de départ (GitLab ou GitHub, déduit du remote `origin`). En tête du
-  fichier, à modifier librement : les **dossiers**, un par ligne, écrits à partir de leur dossier parent commun
-  `WORKSPACE_DIR` (par leur nom, `'optim'`) ; un dossier peut porter **ses propres branches**, avec la syntaxe
-  des jetons d'une session — `'optim:feature/x<develop'` (branche de travail et de départ), `'optim:feature/x'`
-  ou `'optim<develop'` —, qui passent devant `BRANCH` et `BASE_BRANCH`, valables pour les autres dossiers ; de
-  même avec `-d 'optim:feature/x<develop'`, et le récapitulatif affiche la branche de chacun — aucun chemin de la machine qui exporte n'y est figé, le dossier
-  temporaire du bac à sable de l'agent compris (celui de `TMPDIR` au lancement), ni le chemin absolu d'une
-  commande de vérificateur approuvée (`/Users/…/bin/npm ci` devient `npm ci`, résolu par le `PATH`) ; avec Claude ou Copilot, l'agent reçoit aussi `--add-dir @WORKSPACE@`, remplacé par `WORKSPACE_DIR` au lancement, pour lire et modifier les dossiers voisins (retiré si `WORKSPACE_DIR` est vide) ; la **commande de l'agent et ses arguments** (`AGENT_BIN`,
-  `AGENT_ARGS`, `AGENT_PROMPT_FORM` — Copilot, Claude ou autre), puis la **demande**, puis **branche de départ** (`BASE_BRANCH` : la branche part d'elle et la MR la vise ; préremplie avec celle
-  qu'a relevée une exécution, vide = la branche courante de chaque dossier), branche à créer, message de commit,
-  **titre de la merge request** (`MR_TITLE`, vide = le message de commit), push et MR (1/0), l'agent (`AGENT_BIN=…` dans l'environnement l'emporte) — chaque variable a son commentaire. **Un fichier `.env` à côté
-  du script** (ou `ENV_FILE=…`) est lu au démarrage, une ligne `NOM=valeur` par variable : `WORKSPACE_DIR`,
-  `AGENT_BIN`, `TMPDIR`, les URL Jira et de forge, les jetons ; l'environnement l'emporte sur le `.env`, qui
-  l'emporte sur la valeur écrite dans le script. Ces valeurs restent au script : l'agent ne les reçoit pas (sauf
-  `TMPDIR`), un jeton du `.env` ne lui est jamais transmis. **Derrière un proxy d'entreprise**, le script convertit au
-  démarrage les entrées `*.domaine` de `no_proxy` / `NO_PROXY` — que curl ignore — en `.domaine`, sans toucher
-  aux autres ; `NO_PROXY_GITLAB=1` y ajoute l'hôte de `GITLAB_URL`, pour un GitLab interne que l'entreprise n'a
-  pas listé (jamais pour gitlab.com, qui doit passer par le proxy).
-
-  **Le script au quotidien.** L'en-tête sépare ce qui change d'une exécution à l'autre (**À renseigner** :
-  dossiers, agent, demande, convergence, git, ticket) des **réglages avancés** (arguments de l'agent, Jira, forge,
-  journal), et commence par un mode d'emploi. **Des options l'emportent sur les variables**, sans éditer le
-  fichier : `-f demande.md` (ou `-f -` pour l'entrée standard, ou `PROMPT_FILE`), `-p`, `-b`, `--base`, `-m`, `-t`,
-  `-j`, `-d dossier` (répétable), `-w`, `-a`, `--no-commit`, `--no-push`, `--no-mr`, `--no-restore`, et avec la
-  convergence `--threshold`, `--max-passes`, `--verify`, `--reports-dir`, `--no-converge` ; `--help` les liste avec
-  les valeurs actuelles, `--env-example > .env` écrit un `.env` prêt à remplir. Avant tout travail, le script
-  **récapitule** ce qui va se passer (dossiers, demande, branches, commit, MR, agent et mode, ticket, convergence)
-  puis **vérifie** : agent, git et curl présents, aucun dossier avec des modifications en cours, branche de
-  départ et remote joignable (avertissements), jeton de forge essayé sur l'API (refusé = arrêt avant l'agent).
-  `--dry-run` s'arrête là ; au terminal, il demande confirmation (`--yes` pour s'en passer). Le déroulé est en
-  étapes (`[1/2] optim`, durée de l'agent et de chaque relecture), en couleur au terminal seulement
-  (`NO_COLOR`, `--no-color`), et toute la sortie part aussi dans un **journal** daté (`LOG_DIR`, par défaut un
-  dossier `<script>-logs` du dossier temporaire ; `--no-log`). À la fin, un **bilan** par dossier : statut,
-  branche, commits, lien de la MR, note finale, dossier des rapports, durée, et le chemin du journal. **Ctrl-C**
-  remet le dossier en cours sur sa branche quand rien de l'agent ne le suivrait (sinon il le laisse et dit
-  comment revenir), affiche le bilan et sort en 130. Rien de secret n'y est écrit : les
-  jetons viennent de `GITLAB_TOKEN` / `GITHUB_TOKEN` ou sont demandés au lancement, masqués, avant le travail de
-  l'agent ; un push HTTPS demande ses identifiants par git. Le script ne nomme pas l'outil et ne reprend ni ses
-  règles de protection de données ni les variables d'agent réglées à l'écran. Un dossier en échec n'arrête pas
-  les autres. **Un dossier avec des modifications en cours** (un fichier suivi modifié ou indexé — un fichier jamais commité ne compte pas,
-  ni ce que `.gitignore` nomme, même un fichier commité par le passé : ils restent en place, hors du commit) **arrête le script d'emblée**, avant toute branche ou agent, en listant les fichiers. À la fin, réussite ou échec,
-  chaque dossier revient sur la branche où il était avant le script (`RESTORE_BRANCH=0` le laisse sur la
-  branche de travail). `COMMIT=0` se contente des modifications : elles restent non commitées sur la branche de
-  travail, sans push, merge request ni convergence. Le message de commit est toujours `COMMIT_MESSAGE` : si l'agent commite
-  lui-même, ses commits sont repliés en un seul sous ce message. Un dossier sans aucun commit de travail par rapport à la
-  branche de départ n'est ni poussé ni proposé en merge request. Chaque variable dit en commentaire ce qu'implique 1 ou 0. Bash 3.2 (macOS) suffit ; il faut `git` et `curl`.
-  **Script vierge**, avec ou sans convergence : les mêmes scripts en modèle, la
-  demande, `BASE_BRANCH`, `BRANCH`, `COMMIT_MESSAGE` et `MR_TITLE` laissés vides (dossiers, agent et consignes gardés) ;
-  tant que la demande, le message de commit ou le titre de MR est vide, le script s'arrête d'emblée en les nommant, avant
-  toute branche ou agent. Les deux branches peuvent rester vides : elles gardent leur sens habituel.
-  **Avec convergence** : le même script, suivi de la **boucle de convergence**
-  dans chaque dossier — l'agent relit **en lecture seule** le diff complet depuis la branche de départ et le note sur
-  10 (« Note globale : X/10 », la ligne que lit l'outil) ; sous le seuil, une passe de correction applique le
-  rapport, commit, push (la MR se met à jour), puis nouvelle relecture, le rapport précédent en contexte. Arrêt au
-  seuil, sur une note qui baisse ou stagne, au plafond de corrections, sur un rapport sans note ou une correction
-  qui ne change rien. En tête, en plus : `THRESHOLD` et `MAX_PASSES` (ceux des réglages à l'export),
-  `VERIFY_CMDS` (des commandes lancées après chaque correction, pour information, jamais une condition d'arrêt), et
-  les consignes de relecture et de correction (tes gabarits des réglages). Dans les deux scripts, facultatif : **un ticket Jira**
-  (`JIRA_TICKET`, avec `JIRA_URL`, `JIRA_EMAIL` — vide pour un jeton d'accès personnel Data Center — et
-  `JIRA_TECH_MARKER`, `#tech` par défaut) ; le jeton est demandé au lancement (ou `JIRA_TOKEN`), et le titre, la
-  description et le premier commentaire qui commence par le marqueur passent devant la demande dans le prompt de
-  codage (comme une session ouverte depuis le ticket) et s'ajoutent au contexte de chaque relecture. Un ticket
-  illisible (jeton refusé, introuvable, Jira injoignable, pas de jeton) ne bloque rien : le script continue sans lui. La consigne de relecture
-  (`REVIEW_PROMPT`) et celle de correction (`FIX_PROMPT`) suivent directement la demande, modifiables. Chaque passe
-  laisse son rapport (`review-0.md`, `review-1.md`…) dans un dossier propre à l'exécution,
-  `.git/converge/<branche>-<date>/` du dossier — ou `REPORTS_DIR/<dossier>/<branche>-<date>/` si `REPORTS_DIR` est
-  renseigné ; une nouvelle exécution n'écrase rien. Le chemin de chaque rapport s'affiche à sa sortie, et la fin
-  récapitule les rapports avec leur note. Pas de questions de l'IA : chaque appel repart à neuf.
-  **Chaque exécution des deux scripts est historisée et reprenable** : un dossier par run sous `RUNS_DIR`
-  (`.runs` à côté du script par défaut, créé en 700, un simple avertissement s'il tombe dans un dépôt, jamais commité)
-  avec `state.json` (statut `en_cours` / `termine` / `echec` / `interrompu`, et par dépôt son remote, sa branche, son
-  étape, son itération, sa MR, ses notes et les ID de session de l'agent, réécrit d'un bloc après chaque étape),
-  `journal.jsonl` (chaque demande envoyée à l'agent et chaque réponse finale, une ligne JSON par événement), `raw/`
-  (la sortie complète de chaque appel, transcript de la session compris), `prompt.md`, les rapports par itération et
-  `handoff.md`, la note de passation que le script écrit lui-même à partir de ce que le run a déjà (commits, fichiers,
-  dernière réponse de l'agent, dernier rapport, étape d'arrêt) — aucun appel d'agent en plus. Aucun chemin du poste
-  n'y figure (un dépôt est son remote, un dossier son nom sous `WORKSPACE_DIR`) et les secrets sont masqués avant toute
-  écriture (jetons, en-têtes `Authorization`, mots de passe, variables sensibles du `.env` ; motifs dans
-  `MASK_PATTERNS`) : le dossier peut être poussé dans un dépôt partagé. `--list` liste les runs, `--show <run>`
-  affiche le journal, `--resume <run>` reprend à l'étape en cours sans refaire ce qui est fait (branche, agent, commit,
-  push, MR, itérations de la convergence) — la session de l'agent est reprise si elle existe sur le poste (Claude et
-  Copilot, par l'ID que le script lui a donné), sinon une session neuve reçoit la note, les derniers échanges et le
-  chemin du journal ; un run terminé ne refait rien. Ces trois options lisent les fichiers avec `jq` ;
-  `--runs-readme` décrit le tout.
   **`Retour de l'IA`** — ce que l'agent dit avoir fait, utile quand le dossier n'a pas bougé (prompt
   incomplet, l'IA a répondu au lieu de coder) —, et la session propose **`Envoyer un suivi`** :
   une nouvelle passe sur les mêmes dossiers qui **reprend la session de chacun**, donc l'IA garde tout
@@ -2593,7 +2503,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     fichiers (un filtre masque des lignes sans rien décocher) pour **Indexer**, **Désindexer**, **Mettre de
     côté** (stash de la sélection) ou **Annuler les modifications** : après confirmation, un fichier suivi
     revient à sa version du dernier commit et un fichier jamais suivi est supprimé. Sous la liste, le
-    **message du commit** et **Commiter** (Ctrl+Entrée), qui commite ce qui est indexé.
+    **message du commit** et **Commiter** (Ctrl+Entrée), qui commite **exactement les fichiers cochés**, tels qu'ils
+    sont sur le disque (inutile de les indexer d'abord) ; ce qui est indexé sans être coché reste indexé, hors du commit.
     Le bouton **Historique** du détail d'un fichier ouvre l'historique de ce fichier (voir plus bas).
   - **Conflits** — un fichier en conflit porte trois gestes, comme la fenêtre *Conflicts* d'IntelliJ :
     **La mienne** et **La leur** gardent une version entière (après confirmation : l'autre côté est écarté), **Résoudre…** (ou un clic sur le fichier)

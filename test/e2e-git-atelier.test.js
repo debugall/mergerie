@@ -177,7 +177,7 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await cocher('src/app.js', 'notes/idee.txt');
 
     await page.locator('#atlMessage').fill('mon "message"');
-    assert.equal((await bulle('#atlCommit')).cmd, 'git commit -q -m "mon \\"message\\""');
+    assert.equal((await bulle('#atlCommit')).cmd, 'git add -A -- <fichiers cochés>\ngit commit -q -m "mon \\"message\\"" --only -- <fichiers cochés>');
     await page.locator('#atlMessage').fill('');
     await page.mouse.move(0, 0);
   });
@@ -218,17 +218,25 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await page.waitForFunction(() => !document.querySelector('#atlCorps .atl-sauvegardes'));
   });
 
-  test('indexer, commiter, puis pousser : le dépôt distant reçoit le commit', async () => {
+  test('commiter les fichiers cochés, et eux seuls, puis pousser : le dépôt distant reçoit le commit', async () => {
     await page.waitForSelector('#atlGrille .atl-fichier[data-path="src/app.js"]');
-    await cocher('src/app.js');
-    await page.locator('#atlGrille [data-atl-sel="indexer"]').click();
-    await surDisque(() => g('diff', '--cached', '--name-only').includes('src/app.js'), 'src/app.js indexé');
+    // README.md supprimé ET indexé, mais pas coché : il doit rester indexé, hors du commit.
+    g('add', 'README.md');
+    await relire();
+    assert.ok(await page.locator('#atlCommit').isDisabled(), 'rien de coché : rien à commiter');
+    // src/app.js n'est PAS indexé : le cocher suffit.
+    await cocher('src/app.js', 'lib/nouveau.js');
     await page.waitForFunction(() => !document.querySelector('#atlCommit[disabled]'));
+    assert.match(await page.locator('#atlCommitCompte').textContent(), /2 fichiers cochés/);
+    assert.equal((await bulle('#atlCommit')).cmd.split('\n')[0], 'git add -A -- src/app.js lib/nouveau.js');
 
     await page.locator('#atlMessage').fill('app : la constante neuf');
     await page.locator('#atlCommit').click();
     await surDisque(() => g('log', '-1', '--format=%s').trim() === 'app : la constante neuf', 'le commit existe');
     assert.deepEqual(g('show', '--name-only', '--format=', 'HEAD').split('\n').filter(Boolean).sort(), ['lib/nouveau.js', 'src/app.js']);
+    assert.ok(statut().includes('D  README.md'), 'README.md toujours indexé, hors du commit');
+    assert.ok(statut().some((l) => l.startsWith('?? notes/')), 'le fichier neuf non coché n’a pas bougé');
+    g('reset', '-q', '--', 'README.md');          // les tests suivants l'attendent supprimé, non indexé
     await page.waitForFunction(() => document.querySelector('#atlMessage') && document.querySelector('#atlMessage').value === '');
     await page.waitForFunction(() => /↑ 1/.test(document.querySelector('#atlCorps .atl-tete').textContent));
 

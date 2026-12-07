@@ -473,15 +473,23 @@ async function indexer(rootId, name, paths, { retirer = false } = {}) {
   });
 }
 
-async function commiter(rootId, name, message) {
+/* `paths` (l'écran l'envoie toujours) : le commit porte EXACTEMENT ces fichiers, dans leur état sur le disque —
+   indexés au passage (`add -A`, suppressions et fichiers neufs compris), puis `commit --only`. Ce qui était
+   indexé sans être choisi reste indexé, hors du commit. Sans `paths` (un client d'API) : ce qui est indexé. */
+async function commiter(rootId, name, message, paths) {
   const dir = dossier(rootId, name);
   const msg = String(message || '').trim();
   if (!msg) throw erreur('err.atelier.message-required');
   return verrou(dir, async () => {
     const st = await lireStatut(dir);
     if (st.files.some((f) => f.nature === 'conflit')) throw erreur('err.atelier.conflicts');
-    if (!st.files.some((f) => f.indexe)) throw erreur('err.atelier.nothing-staged');
-    try { await g(dir, ['commit', '-q', '-m', msg]); }
+    let args = ['commit', '-q', '-m', msg];
+    if (paths !== undefined) {
+      const chemins = choisir(st, paths).flatMap((f) => (f.orig ? [f.path, f.orig] : [f.path]));
+      await g(dir, ['add', '-A', '--', ...chemins]);
+      args = [...args, '--only', '--', ...chemins];
+    } else if (!st.files.some((f) => f.indexe)) throw erreur('err.atelier.nothing-staged');
+    try { await g(dir, args); }
     catch (e) { throw new Error(t('err.atelier.commit-failed', { raison: raison(e) })); }
     const { stdout } = await g(dir, ['log', '-1', '--format=%H%x1f%s']);
     const [sha, sujet] = stdout.trim().split('\x1f');

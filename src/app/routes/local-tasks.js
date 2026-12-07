@@ -24,7 +24,6 @@ const localsnapshot = require('../../session/localsnapshot');
 const git = require('../../git/git');
 const localcoder = require('../../session/localcoder');
 const localgit = require('../../session/localgit');
-const localscript = require('../../session/localscript');
 const pieces = require('../../agent/pieces');
 const path = require('path');
 const fs = require('fs');
@@ -247,25 +246,6 @@ app.post('/api/local-tasks/:id/converge', wrap((req, res) => {
   if (!lt.branch) throw new Error(t('err.local.converge-needs-branch'));
   jobs.programmation.programmer('local_task', lt.uid, 'run', null);
   res.json(jobs.startLocalJob(lt.id, { converger: parseConvergeOpts(req.body) }));
-}));
-/* La session en script bash autonome : mêmes dossiers, même demande, puis commit, push, MR —
-   et, `?converge=1`, la boucle de convergence (relecture, correction, relecture… jusqu'au seuil) ;
-   `?blank=1`, un modèle vierge : demande, branches, message de commit et titre de MR à remplir ;
-   `?yolo=1|0`, l'agent sans restriction ou en mode sécurisé (absent : le réglage du poste). */
-app.get('/api/local-tasks/:id/script', wrap((req, res) => {
-  /* Une session commune ne s'exporte pas (encore) : le script lance une passe par dossier, il trahirait la case. */
-  const lt0 = db.prepare('SELECT commune FROM local_task WHERE id = ?').get(Number(req.params.id));
-  if (lt0 && lt0.commune && req.query.blank !== '1'
-    && db.prepare('SELECT COUNT(*) n FROM local_task_dir WHERE task_id = ?').get(Number(req.params.id)).n > 1) {
-    throw new Error(t('err.commune.export'));
-  }
-  const { script, fichier } = localscript.scriptDe(Number(req.params.id), {
-    converge: req.query.converge === '1', vierge: req.query.blank === '1',
-    yolo: req.query.yolo === undefined ? undefined : req.query.yolo === '1',
-  });
-  res.set('Content-Type', 'text/x-shellscript; charset=utf-8');
-  res.set('Content-Disposition', `attachment; filename="${fichier}"`);
-  res.send(script);
 }));
 // Demande de correction : nouvelle passe de l'IA sur les mêmes dossiers, en REPRENANT
 // la session de chacun (l'IA garde le contexte du travail qu'elle vient de produire).

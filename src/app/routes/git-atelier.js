@@ -35,7 +35,7 @@ app.post('/api/git/atelier/indexer', wrap(async (req, res) => {
   res.json(await atelier.indexer(...projet(corps(req)), corps(req).paths, { retirer: !!corps(req).retirer }));
 }));
 app.post('/api/git/atelier/commit', wrap(async (req, res) => {
-  res.json(await atelier.commiter(...projet(corps(req)), corps(req).message));
+  res.json(await atelier.commiter(...projet(corps(req)), corps(req).message, corps(req).paths));
 }));
 app.post('/api/git/atelier/pousser', wrap(async (req, res) => {
   res.json(await atelier.pousser(...projet(corps(req))));
