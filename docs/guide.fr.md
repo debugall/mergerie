@@ -3054,7 +3054,7 @@ chaque commande de test : les commandes tournent **sur l'hôte**, c'est dans la 
 dans un conteneur. Chaque suggestion est une **ligne exacte**, celle qui sera approuvée telle quelle — à
 ajouter d'un clic) ·
 **Notifications** (sous-onglet dédié, voir ci-dessous) ·
-**Général** (thème clair/sombre/auto, langue, densité, **arrangement des menus**, brief du matin,
+**Général** (thème sombre par défaut, clair ou auto, langue, densité, **arrangement des menus**, brief du matin,
 conservation des données, sauvegarde, et une **zone dangereuse** pour la remise à zéro) ·
 **Données partagées** (le dépôt git où l'équipe partage son travail accumulé, voir *Partager avec une
 équipe* plus bas) ·

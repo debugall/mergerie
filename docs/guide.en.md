@@ -2904,7 +2904,7 @@ on disk, **nothing is executed** — to add in one click; when a compose file is
 **on the host**, and it is in the line that you say to enter a container; every suggestion is an **exact line**,
 the one that will be approved as is) ·
 **General** (with its own **Save** button — the fields of every sub-tab belong to the same form,
-and this one had none: you ticked a box and nothing left; light/dark/auto theme, language, density,
+and this one had none: you ticked a box and nothing left; theme (dark by default, light or auto), language, density,
 **menu arrangement**, morning brief, data retention, backup, and a **danger zone** for a full
 reset) ·
 **Notifications** (a dedicated sub-tab, see below) ·
