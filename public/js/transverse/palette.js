@@ -21,6 +21,7 @@ const PALETTE_ACTIONS = [
   { key: 'palette.go.jira', tab: 'jira', run: () => $('nav button[data-tab="jira"]').click() },
   { key: 'palette.go.git', tab: 'git', run: () => $('nav button[data-tab="git"]').click() },
   { key: 'palette.go.stats', tab: 'dashboard', run: () => $('nav button[data-tab="dashboard"]').click() },
+  { key: 'palette.go.live', run: () => ouvrirLive() },
   { key: 'palette.go.agents', tab: 'agents', run: () => $('nav button[data-tab="agents"]').click() },
   { key: 'palette.go.settings', run: () => $('nav button[data-tab="admin"]').click() },
   { key: 'palette.act.discover', tab: 'review', run: () => { $('nav button[data-tab="review"]').click(); $('#btnDiscover').click(); } },

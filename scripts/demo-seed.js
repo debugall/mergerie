@@ -2505,6 +2505,38 @@ async function semerPlugins() {
   const pl = require('../src/jobs/pipeline/demo').semer(db, at);
   counts.pipelines = pl.pipelines;
   counts.pipeline_runs = pl.lancements;
+  semerLive();
+}
+
+/* LE MODE LIVE (onglet Live) : la veille lit la semaine — merges et ouvertures d'hier pour le replay,
+   reviews récentes pour la meilleure note et la tendance, tickets livrés et un ticket clos dont la
+   merge request est encore ouverte (Jira tel que la base le connaît, aucun appel). Le direct, lui,
+   s'allume dès qu'on lance quelque chose : rien à semer, il ne montre que ce qui tourne vraiment. */
+function semerLive() {
+  const hier = (h, m = 0) => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  const feed = db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)');
+  feed.run('mr_opened', 205, 'groupe/api-core', 'lina', 'Pagination des commandes', hier(9, 12));
+  feed.run('mr_merged', 186, 'groupe/batch-jobs', 'karim', 'Export CSV en flux', hier(11, 40));
+  feed.run('mr_merged', 188, 'groupe/api-core', 'sofia', 'Cache des tarifs', hier(14, 32));
+  feed.run('mr_opened', 207, 'groupe/webapp-front', 'noah', 'Tableau de bord client', hier(16, 5));
+  feed.run('mr_merged', 191, 'groupe/webapp-front', 'lina', 'Correctif du formulaire de connexion', hier(17, 48));
+  /* Des reviews récentes, pour le replay, la meilleure note et la tendance : on RAJEUNIT la dernière
+     version existante de quelques merge requests plutôt que d'en créer une sans rapport — l'écran
+     Reviews ouvre toujours la dernière version, elle doit avoir son fichier. */
+  const dernieres = db.prepare(`SELECT rv.id FROM review_version rv
+    WHERE rv.note_value IS NOT NULL AND rv.version = (SELECT MAX(x.version) FROM review_version x WHERE x.mr_id = rv.mr_id)
+    ORDER BY rv.mr_id LIMIT 4`).all();
+  [hier(10, 20), hier(13, 5), hier(15, 50), at(3)].forEach((quand, i) => {
+    if (dernieres[i]) db.prepare('UPDATE review_version SET created_at = ? WHERE id = ?').run(quand, dernieres[i].id);
+  });
+  // Tickets livrés cette semaine (merge request mergée), et un ticket clos dont la merge request attend encore.
+  const mergees = db.prepare('SELECT id FROM mr WHERE merged_at IS NOT NULL ORDER BY merged_at DESC LIMIT 3').all();
+  ['PROJ-1377', 'PROJ-1384', 'PROJ-1391'].forEach((k, i) => {
+    if (mergees[i]) db.prepare("UPDATE mr SET ticket_jira_key = ?, ticket_jira_category = 'done', merged_at = ? WHERE id = ?").run(k, at(1 + i), mergees[i].id);
+  });
+  const attend = db.prepare(`SELECT id FROM mr WHERE status = 'to_review' AND merged_at IS NULL AND ticket_jira_key IS NULL ORDER BY id DESC LIMIT 1`).get();
+  if (attend) db.prepare("UPDATE mr SET ticket_jira_key = 'PROJ-1402', ticket_jira_status = 'Terminé', ticket_jira_category = 'done' WHERE id = ?").run(attend.id);
+  counts.live = mergees.length + (attend ? 1 : 0);
 }
 
 semerDiffsLocaux().then(semerPlugins).then(() => {

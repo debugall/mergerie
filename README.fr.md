@@ -258,6 +258,7 @@ demandent de traverser des dossiers.
   liens, les MR, les tickets, les notes et les todos, classés par frécence. Un service associé à un dépôt pose
   ses boutons directement sur ses merge requests, y compris des liens **templatés** (`{env}`, `{branch}`,
   `{mr_iid}`) résolus au clic. Les favoris Chrome s'importent avec aperçu.
+- **Live** — ouvert par le bouton de l'en-tête (ou `#/live`) par-dessus l'application : un écran « salle de contrôle » à laisser ouvert sur un second écran, qui bascule tout seul, zone par zone : agents au travail avec leur journal, merge requests qui bougent, vérifications et dix dernières minutes quand quelque chose tourne ; sinon, le replay de la dernière journée active, la carte des dépôts nommés en clair, une fiche *À l'affiche* qui tourne et les comptes à rebours de ce qui arrive. Aucun interrupteur, aucun nom, aucun coût, aucun appel à Jira.
 - **Stats** — quatre sous-onglets, une question chacun : **Vue d'ensemble** (un bandeau de six tuiles et
   l'activité des dépôts), **Flux** (reviews par semaine, délai de cycle, tableau par projet), **Qualité**
   (notes, retouches, taux de vert, **les constats qui reviennent** — le même constat relevé sur trois merge

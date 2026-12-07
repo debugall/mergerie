@@ -1,0 +1,224 @@
+'use strict';
+/* L'ONGLET LIVE — un seul écran, qui passe tout seul, zone par zone, du direct à la veille.
+ *
+ * Ce qui est prouvé :
+ *   — par l'API : `vivant` zone par zone (rien de récent → tout en veille ; un job fini il y a
+ *     cinq secondes → agents en direct ; une minute plus tard → retour en veille ; une
+ *     vérification qui tourne → bandeau en direct), le replay de la dernière journée active, la
+ *     carte des dépôts, les fiches tirées de Jira SANS appel (ticket clos / merge request ouverte,
+ *     tickets livrés), ce qui arrive (session récurrente) ;
+ *   — à l'écran : la veille au chargement (noms des dépôts en clair, replay, fiches, compte à
+ *     rebours, ruban des merges), puis la bascule AUTOMATIQUE d'une zone en direct quand
+ *     l'activité arrive — sans aucun clic — pendant que les autres zones restent en veille, et
+ *     son retour en veille quand l'activité vieillit.
+ *
+ * Les données sont posées en base (`app.db`) : un vrai job d'agent prendrait des minutes pour un
+ * écran qui ne fait que lire. Les animations sont coupées (`reducedMotion`) : le test lit des
+ * états, pas des images en mouvement. */
+
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, afficherMenusOptionnels } = require('./helpers/app');
+const seed = require('./helpers/stats-seed');
+
+const { dispo } = navigateurDispo();
+const S = 1000;
+
+describe('Live — direct et veille, zone par zone', () => {
+  let app; let db; let ids;
+  const ilYa = (ms) => new Date(Date.now() - ms).toISOString();
+  /* « Vieilli » = avant-hier : plus rien de direct, et hors du replay d'hier même pour un test
+     lancé à minuit cinq. */
+  const VIEUX = () => ilYa(2 * 24 * 3600 * S - 3600 * S);
+  // Hier à heure fixe : le replay doit retrouver la journée, quelle que soit l'heure du test.
+  const hier = (h) => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(h, 0, 0, 0); return d.toISOString(); };
+
+  before(async () => {
+    app = await startApp();
+    await app.configure();
+    ({ db } = app);
+    ids = await seed.creerDepots(app, ['grp/alpha', 'grp/beta']);
+    const feed = db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)');
+    feed.run('mr_opened', 11, 'grp/alpha', 'Personne Secrète', 'Ouverture de la veille', hier(9));
+    feed.run('mr_merged', 12, 'grp/alpha', 'Personne Secrète', 'Merge de la veille', hier(15));
+    // Ticket clos chez Jira (tel que la base le connaît), merge request encore ouverte.
+    const ouverte = seed.insererMr(db, ids['grp/beta'], 21, { titre: 'Encore ouverte', statut: 'to_review' });
+    db.prepare("UPDATE mr SET ticket_jira_key = 'LIVE-7', ticket_jira_category = 'done' WHERE id = ?").run(ouverte);
+    // Un ticket livré : sa merge request est mergée cette semaine.
+    const livree = seed.insererMr(db, ids['grp/alpha'], 12, { titre: 'Merge de la veille', statut: 'done', merge: ilYa(20 * 3600 * S) });
+    db.prepare("UPDATE mr SET ticket_jira_key = 'LIVE-3' WHERE id = ?").run(livree);
+    // Une session récurrente : « ce qui arrive ».
+    db.prepare(`INSERT INTO recurrence (uid, label, kind, spec, payload_json, skip_unchanged, keep_last, paused, created_at, updated_at)
+      VALUES ('rec-live', 'Audit hebdomadaire', 'code', 'weekly mon 07:00', ?, 0, 4, 0, ?, ?)`)
+      .run(JSON.stringify({ kind: 'code', prompt: 'audit', targets: [{ repo_id: ids['grp/alpha'], branch: 'ai/audit', base_branch: 'main' }] }), ilYa(S), ilYa(S));
+  });
+
+  after(async () => { if (app) await app.stop(); });
+
+  // Un job d'agent fini à `quand`, avec son journal : ce que la zone « agents » montre.
+  function jobFini(quand, lignes) {
+    const tache = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, created_at, updated_at)
+      VALUES (?, 'Cache des tarifs', 'ai/cache', 'main', 'committed', 'code', 'Cache des tarifs', 'LIVE-42', ?, ?)`).run(ids['grp/alpha'], quand, quand).lastInsertRowid;
+    db.prepare("INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, updated_at) VALUES (?, ?, 'ai/cache', 'main', 'committed', ?)").run(tache, ids['grp/alpha'], quand);
+    const job = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at, target_kind, target_id)
+      VALUES ('task', 'done', 1, 1, 'ok', ?, ?, 'task', ?)`).run(ilYa(5 * 60 * S), quand, tache).lastInsertRowid;
+    for (const l of lignes) db.prepare('INSERT INTO job_log (job_id, mr_id, ts, text) VALUES (?, NULL, ?, ?)').run(job, quand, l);
+    return job;
+  }
+
+  test('rien de récent : toutes les zones en veille', async () => {
+    const r = await app.api('GET', '/api/live');
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.body.vivant, { agents: false, verifs: false, mrs: false, activite: false });
+    assert.equal(r.body.en_direct, false);
+  });
+
+  test('la veille : replay d’hier, carte des dépôts, fiches Jira sans appel, ce qui arrive', async () => {
+    const r = await app.api('GET', '/api/live/veille?fresh=1');
+    assert.equal(r.status, 200, r.text);
+    const v = r.body;
+    assert.equal(v.replay.jours, 1);
+    assert.deepEqual(v.replay.evenements.map((e) => e.type), ['mr_opened', 'mr_merged'], 'dans l’ordre de la journée');
+    assert.ok(!JSON.stringify(v).includes('Personne Secrète'), 'aucun nom de personne ne sort');
+    assert.deepEqual(v.depots.map((d) => d.project).sort(), ['grp/alpha', 'grp/beta']);
+    const alpha = v.depots.find((d) => d.project === 'grp/alpha');
+    assert.equal(alpha.merges, 1);
+    const fiche = (cle) => v.affiche.find((a) => a.cle === cle);
+    assert.equal(fiche('reconcilier').tickets[0].key, 'LIVE-7');
+    assert.deepEqual(fiche('livres').keys, ['LIVE-3']);
+    assert.equal(v.a_venir[0].type, 'recurrence');
+    assert.equal(v.a_venir[0].titre, 'Audit hebdomadaire');
+    assert.ok(Date.parse(v.a_venir[0].at) > Date.now());
+    assert.equal(v.merges[0].mr, '!12');
+  });
+
+  test('un job fini il y a cinq secondes allume les agents ; une minute plus tard, la zone repasse en veille', async () => {
+    const job = jobFini(ilYa(5 * S), ['Lecture du ticket', 'npm test — 48 verts']);
+    let r = await app.api('GET', '/api/live');
+    assert.equal(r.body.vivant.agents, true);
+    assert.equal(r.body.vivant.verifs, false, 'zone par zone : le bandeau reste en veille');
+    const a = r.body.agents.find((x) => x.job_id === job);
+    assert.equal(a.statut, 'done');
+    assert.equal(a.jira_key, 'LIVE-42');
+    assert.deepEqual(a.projets, ['grp/alpha']);
+    assert.deepEqual(a.lignes, ['Lecture du ticket', 'npm test — 48 verts']);
+    // Le fil d'activité le raconte aussi.
+    assert.equal(r.body.vivant.activite, true);
+    assert.ok(r.body.activite.some((e) => e.id === `job-${job}`));
+
+    db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(ilYa(r.body.maintien_ms + 5 * S), job);
+    r = await app.api('GET', '/api/live');
+    assert.equal(r.body.vivant.agents, false, 'passé le maintien, la zone n’a plus rien de direct');
+    db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(VIEUX(), job);
+  });
+
+  test('une vérification qui tourne met le bandeau en direct ; une merge request qui bouge, la zone des MR', async () => {
+    const v = db.prepare(`INSERT INTO verification (verifier_name, status, targets_json, started_at, created_at)
+      VALUES ('integ', 'running', ?, ?, ?)`).run(JSON.stringify([{ repo_id: ids['grp/beta'], mr_id: null }]), ilYa(S), ilYa(S)).lastInsertRowid;
+    const f = db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)')
+      .run('mr_merged', 30, 'grp/beta', 'x', 'Mergée à l’instant', ilYa(2 * S)).lastInsertRowid;
+    const r = await app.api('GET', '/api/live');
+    assert.equal(r.body.vivant.verifs, true);
+    assert.deepEqual(r.body.verifs[0].projets, ['grp/beta']);
+    assert.equal(r.body.vivant.mrs, true);
+    assert.deepEqual(r.body.mrs.map((m) => [m.mr, m.etape]), [['!30', 'merged']]);
+    db.prepare("UPDATE verification SET status = 'done', verdict = 'verified_pass', finished_at = ? WHERE id = ?").run(VIEUX(), v);
+    db.prepare('UPDATE feed SET at = ? WHERE id = ?').run(VIEUX(), f);
+  });
+
+  describe('l’écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
+    let navigateur; let page;
+    const erreurs = [];
+    const etat = (zone) => page.locator(`#liveVue .live-zone[data-zone="${zone}"]`).getAttribute('data-etat');
+    const attendreEtat = (zone, valeur) => page.waitForFunction(([z, v]) => {
+      const el = document.querySelector(`#liveVue .live-zone[data-zone="${z}"]`);
+      return el && el.dataset.etat === v;
+    }, [zone, valeur], { timeout: 20000 });
+
+    before(async () => {
+      navigateur = await lancerNavigateur();
+      const ctx = await navigateur.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      page = await ctx.newPage();
+      await afficherMenusOptionnels(page);
+      page.on('pageerror', (e) => erreurs.push(e.message));
+      await page.goto(app.base);
+      await page.locator('#liveBtn').click();
+      await page.waitForSelector('#liveCarte .live-noeud');
+    });
+
+    after(async () => { if (navigateur) await navigateur.close(); });
+
+    test('au repos : les noms des dépôts en clair, le replay, les fiches, le compte à rebours, le ruban', async () => {
+      assert.equal(await page.locator('#livePastilleTxt').textContent(), 'En veille');
+      for (const z of ['verifs', 'agents', 'mrs', 'activite']) assert.equal(await etat(z), 'veille', z);
+      const noms = await page.locator('#liveCarte .live-etiquette b').allTextContents();
+      assert.deepEqual(noms.sort(), ['alpha', 'beta']);
+      assert.equal(await page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"]').getAttribute('title'), 'grp/alpha · 1 merge');
+      // Le replay rejoue hier ; sans mouvement, la tête est au bout et la légende dit le dernier événement.
+      assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Replay d’hier');
+      assert.equal(await page.locator('#liveReplay .live-point-ev').count(), 2);
+      await page.waitForFunction(() => /!12 mergée — Merge de la veille/.test(document.querySelector('#liveReplayLegende').textContent));
+      // Plusieurs fiches à l'affiche, dont les tickets — Jira tel que la base le connaît.
+      assert.ok(await page.locator('#liveAffiche .live-pt').count() >= 3);
+      // Ce qui arrive : la session récurrente, avec un compte à rebours.
+      const rdv = page.locator('#liveAVenir .live-rdv', { hasText: 'Audit hebdomadaire' });
+      assert.match(await rdv.locator('.live-compte').textContent(), /^dans /);
+      assert.match(await page.locator('#liveRuban').textContent(), /!12 grp\/alpha — Merge de la veille/);
+      assert.ok(!(await page.locator('#liveVue').textContent()).includes('Personne Secrète'));
+    });
+
+    test('l’activité arrive : SA zone passe en direct toute seule, les autres restent en veille', async () => {
+      const tache = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, created_at, updated_at)
+        VALUES (?, 'Moteur', 'ai/moteur', 'main', 'committed', 'code', 'Accélérer le moteur', ?, ?)`).run(ids['grp/beta'], ilYa(S), ilYa(S)).lastInsertRowid;
+      const job = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at, target_kind, target_id)
+        VALUES ('task', 'done', 1, 1, 'ok', ?, ?, 'task', ?)`).run(ilYa(90 * S), ilYa(S), tache).lastInsertRowid;
+      db.prepare('INSERT INTO job_log (job_id, mr_id, ts, text) VALUES (?, NULL, ?, ?)').run(job, ilYa(S), 'Profilage terminé : 3× plus rapide');
+
+      await attendreEtat('agents', 'direct');
+      assert.equal(await page.locator('#livePastilleTxt').textContent(), 'En direct');
+      const tuile = page.locator(`#liveAgents .live-agent[data-job="${job}"]`);
+      assert.match(await tuile.textContent(), /Accélérer le moteur/);
+      assert.match(await tuile.locator('.live-log').textContent(), /Profilage terminé : 3× plus rapide/);
+      assert.equal(await etat('verifs'), 'veille', 'aucune vérification : le bandeau garde son replay');
+      // La face cachée sort de l'arbre d'accessibilité.
+      assert.equal(await page.locator('#liveVue .live-zone[data-zone="agents"] .live-face[data-face="veille"]').getAttribute('aria-hidden'), 'true');
+
+      // L'activité vieillit : les zones reviennent en veille, sans clic.
+      db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(VIEUX(), job);
+      await attendreEtat('agents', 'veille');
+      await attendreEtat('activite', 'veille');
+      assert.equal(await page.locator('#livePastilleTxt').textContent(), 'En veille');
+    });
+
+    test('un mode d’affichage, pas un onglet : bouton d’en-tête, Échap, et l’adresse #/live', async () => {
+      assert.equal(await page.locator('nav button[data-tab="live"]').count(), 0, 'aucune entrée de menu');
+      assert.equal(new URL(page.url()).hash, '#/live', 'ouvert, il porte son adresse');
+      await page.keyboard.press('Escape');
+      await page.locator('#liveVue').waitFor({ state: 'hidden' });
+      assert.equal(new URL(page.url()).hash, '', 'fermé, l’adresse est rendue');
+      // L'adresse seule l'ouvre : celle qu'on met en favori sur l'écran de l'équipe.
+      await page.goto(`${app.base}/#/live`);
+      await page.locator('#liveVue').waitFor({ state: 'visible' });
+      await page.waitForSelector('#liveCarte .live-noeud');
+      await page.locator('#liveFermer').click();
+      await page.locator('#liveVue').waitFor({ state: 'hidden' });
+    });
+
+    test('le voyant de l’en-tête s’allume quand un job tourne, et s’éteint ensuite', async () => {
+      assert.equal(await page.locator('#liveBtn.running').count(), 0, 'rien ne tourne : éteint');
+      /* Un vrai job d'agent prendrait des minutes : on fait dire à `/api/status` (relu toutes les 5 s)
+         qu'un job tourne, et l'on attend que le voyant le montre. */
+      await page.route('**/api/status', async (route) => {
+        const r = await route.fetch();
+        await route.fulfill({ response: r, json: { ...(await r.json()), running: true } });
+      });
+      await page.locator('#liveBtn.running').waitFor({ timeout: 20000 });
+      await page.unroute('**/api/status');
+      await page.locator('#liveBtn:not(.running)').waitFor({ timeout: 20000 });
+    });
+
+    test('aucune erreur dans la page', () => {
+      assert.deepEqual(erreurs, []);
+    });
+  });
+});

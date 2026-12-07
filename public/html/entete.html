@@ -31,6 +31,13 @@
              petit : l'icône tourne et compte les sessions en cours, son panneau les liste avec leur étape
              et ouvre leur carte. Elle a pris la place du chrono de session de travail, un minuteur
              personnel qui ne disait rien de l'application. -->
+        <!-- LE LIVE : l'écran « salle de contrôle », par-dessus l'application. Le point est un voyant :
+             il s'allume quand un job tourne ou attend, depuis n'importe quel onglet. -->
+        <button type="button" id="liveBtn" class="activite-btn live-btn" aria-haspopup="dialog"
+            title="Ouvrir le Live — l’écran « salle de contrôle »" data-i18n-title="live.open-tip" data-i18n-aria="live.open-aria" aria-label="Ouvrir le Live">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-live"/></svg>
+            <span class="live-btn-point" aria-hidden="true"></span>
+        </button>
         <div class="activite">
             <button type="button" id="activiteBtn" class="activite-btn" aria-haspopup="true" aria-expanded="false"
                 title="Ce qui tourne" data-i18n-title="cockpit.activite.title">

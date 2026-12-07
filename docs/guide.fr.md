@@ -2878,6 +2878,41 @@ la raison au survol.
 Chaque graphe affiche **la question à laquelle il répond**. Le total de tokens est un **minorant** (le
 travail interne de l'agent n'est pas compté).
 
+### Live
+Un écran à laisser ouvert — sur un second écran, une télé de l'équipe — pour voir Mergerie
+travailler. Ce n'est pas un onglet mais un **mode d'affichage** : le bouton **Live** de l'en-tête
+(l'antenne, à côté de l'indicateur d'activité) l'ouvre par-dessus l'application, en plein écran ;
+**Échap** ou **Fermer** rend l'onglet où l'on était. La palette l'ouvre aussi (« Ouvrir le Live »),
+et l'adresse **`#/live`** l'ouvre directement — c'est celle à mettre en favori sur l'écran de l'équipe
+(le navigateur n'accorde le plein écran qu'à un clic : le bouton **Plein écran** est là pour ça).
+Le point du bouton est un **voyant** : il s'allume en vert dès qu'un job tourne ou attend, depuis
+n'importe quel onglet.
+
+Il ne se règle pas : **il passe tout seul, zone par zone, du direct à la veille**. Un
+mode « direct » choisi à la main serait vide dès que rien ne tourne ; ici, chaque zone montre ce qui
+se passe s'il se passe quelque chose, et sinon autre chose de vrai. La pastille de l'en-tête dit
+**En direct** dès qu'une zone l'est, **En veille** sinon.
+
+| Zone | En direct | En veille |
+|---|---|---|
+| Bandeau du haut | les **vérifications** qui tournent, puis leur verdict | le **replay** de la dernière journée active : une tête de lecture traverse la journée en une minute, chaque événement s'allume à son passage et la légende le raconte |
+| Grande zone | les **agents au travail** : une tuile par job, son ticket, son chrono, les dernières lignes de son journal | la **carte des dépôts** : les dépôts suivis, nommés en clair, leur taille selon l'activité de la semaine, leur couleur selon le dernier verdict de vérification, un halo sur ceux qui ont bougé dans les 24 h |
+| Centre | les **merge requests qui bougent** et l'étape où elles en sont (ouverte, en review, reviewée, mergée) | **À l'affiche** : une fiche toutes les sept secondes — la semaine en chiffres, la meilleure note, la merge request à reprendre, les tickets livrés, un ticket clos dont la merge request est encore ouverte, et des chiffres de l'onglet Stats (constat qui revient, temps de cycle, tendance des notes) |
+| Colonne de droite | le **fil** des dix dernières minutes | **Ce qui arrive** : sessions récurrentes et programmées, prochaine découverte des merge requests, en compte à rebours |
+
+En pied, un **ruban** fait défiler les derniers merges ; dans l'en-tête, un tracé bat au rythme de la
+relève des forges et annonce la prochaine.
+
+Une zone reste en direct **une minute** après la fin de son activité — on voit le verdict avant le
+retour en veille, et un job de trois secondes ne fait pas clignoter l'écran. Le direct est relu toutes
+les quatre secondes, la veille toutes les trois minutes ; rien n'est lu quand le Live est fermé ou
+la page cachée.
+
+Ce que l'écran **ne montre pas**, parce qu'il se voit de loin : aucun nom de personne, aucun coût.
+Et **aucun appel à Jira** : les tickets affichés sont ceux que Mergerie connaît déjà, par une merge
+request ou une session. Le mouvement est un décor : *réduire les animations* dans le système le coupe,
+le contenu reste.
+
 ### Réglages
 
 Les sous-onglets forment une **colonne à gauche**, en familles qui suivent le parcours : *Connexion* (Git),

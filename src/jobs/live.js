@@ -1,0 +1,298 @@
+'use strict';
+/* LE MODE LIVE : un écran qui paraît vivant en permanence, sans jamais rien inventer.
+
+   Deux lectures, deux rythmes :
+   — `direct()` : ce qui se passe MAINTENANT (agents au travail, merge requests qui bougent,
+     vérifications, fil d'activité). Lue toutes les quelques secondes : elle ne lit que la base
+     et la file en mémoire, jamais une forge ni Jira.
+   — `veille()` : de quoi montrer quand rien ne tourne (replay de la dernière journée active,
+     carte des dépôts, fiches « à l'affiche », ce qui arrive, derniers merges). Plus lourde,
+     elle est mise en cache quelques minutes.
+
+   LA BASCULE EST DÉCIDÉE ICI, zone par zone (`vivant`), et non par un interrupteur à l'écran :
+   un mode « direct » choisi à la main serait vide dès que rien ne tourne. Une zone reste en
+   direct `MAINTIEN_MS` après la fin de son activité — on voit le verdict final avant le retour
+   en veille, et un job de trois secondes ne fait pas basculer l'écran deux fois.
+
+   Aucun appel Jira : les tickets montrés sont ceux que Mergerie a déjà en base (clé liée à une
+   merge request ou à une session). Aucun nom de personne, aucun coût : l'écran se voit de loin. */
+const db = require('../db');
+const { runningJobs, queueCount } = require('./file');
+const recurrences = require('./recurrences');
+const programmation = require('./programmation');
+
+const MAINTIEN_MS = 60 * 1000;            // une zone reste en direct une minute après la fin
+const FENETRE_EVENEMENTS_MS = 10 * 60 * 1000;   // un événement « en direct » a moins de dix minutes
+const LIGNES_JOURNAL = 6;
+const CACHE_VEILLE_MS = 2 * 60 * 1000;
+const JOUR_MS = 86400000;
+
+const iso = (ms) => new Date(ms).toISOString();
+const court = (v, n = 90) => String(v || '').split('\n')[0].trim().slice(0, n);
+// `note_value` est normalisée sur [0,1].
+const sur10 = (v) => (v == null ? null : Math.round(v * 100) / 10);
+const lireJson = (s, defaut) => { try { return JSON.parse(s || '') || defaut; } catch { return defaut; } };
+
+/* ---------- Ce qu'un job désigne ---------- */
+const qMr = () => db.prepare('SELECT mr.id, mr.iid, mr.title, mr.ticket_jira_key, repo.project FROM mr JOIN repo ON repo.id = mr.repo_id WHERE mr.id = ?');
+function objetDuJob(j) {
+  const mrId = j.target_kind === 'mr' ? j.target_id : (j.target_kind ? null : j.current_mr_id);
+  if (mrId) {
+    const m = qMr().get(mrId);
+    if (m) return { titre: court(m.title), projets: [m.project], mr: `!${m.iid}`, jira_key: m.ticket_jira_key || null };
+  }
+  if (j.target_kind === 'task') {
+    const t = db.prepare('SELECT label, prompt, jira_key FROM task WHERE id = ?').get(j.target_id);
+    if (t) {
+      const projets = db.prepare('SELECT r.project FROM task_target tt JOIN repo r ON r.id = tt.repo_id WHERE tt.task_id = ? ORDER BY tt.id').all(j.target_id).map((r) => r.project);
+      return { titre: court(t.label || t.prompt), projets, mr: null, jira_key: t.jira_key || null };
+    }
+  }
+  if (j.target_kind === 'local') {
+    const l = db.prepare('SELECT label, prompt FROM local_task WHERE id = ?').get(j.target_id);
+    if (l) return { titre: court(l.label || l.prompt), projets: [], mr: null, jira_key: null };
+  }
+  if (j.target_kind === 'verification') {
+    const v = db.prepare('SELECT verifier_name, targets_json FROM verification WHERE id = ?').get(j.target_id);
+    if (v) return { titre: court(v.verifier_name), projets: projetsDesCibles(v.targets_json), mr: null, jira_key: null };
+  }
+  return { titre: court(j.message), projets: [], mr: null, jira_key: null };
+}
+
+let nomsDepots = null;
+function nomDepot(id) {
+  if (!nomsDepots) nomsDepots = new Map(db.prepare('SELECT id, project FROM repo').all().map((r) => [r.id, r.project]));
+  return nomsDepots.get(id) || null;
+}
+function projetsDesCibles(json) {
+  const cibles = lireJson(json, []);
+  return [...new Set(cibles.map((c) => c.project || nomDepot(c.repo_id)).filter(Boolean))];
+}
+
+/* ---------- Les événements datés : le fil d'activité et le replay les partagent ---------- */
+function evenements(depuis, jusqua, limite = 300) {
+  const out = [];
+  for (const f of db.prepare(`SELECT id, type, mr_iid, project, title, at FROM feed
+    WHERE at >= ? AND at < ? ORDER BY at DESC LIMIT ?`).all(depuis, jusqua, limite)) {
+    out.push({ id: `feed-${f.id}`, at: f.at, type: f.type, project: f.project, mr: f.mr_iid ? `!${f.mr_iid}` : null, titre: court(f.title) });
+  }
+  for (const r of db.prepare(`SELECT rv.id, rv.created_at, rv.note_value, rv.kind, mr.iid, mr.title, repo.project
+    FROM review_version rv JOIN mr ON mr.id = rv.mr_id JOIN repo ON repo.id = mr.repo_id
+    WHERE rv.created_at >= ? AND rv.created_at < ? ORDER BY rv.created_at DESC LIMIT ?`).all(depuis, jusqua, limite)) {
+    out.push({ id: `review-${r.id}`, at: r.created_at, type: 'review', project: r.project, mr: `!${r.iid}`, titre: court(r.title), note: sur10(r.note_value) });
+  }
+  for (const v of db.prepare(`SELECT id, verifier_name, verdict, targets_json, finished_at FROM verification
+    WHERE finished_at >= ? AND finished_at < ? ORDER BY finished_at DESC LIMIT ?`).all(depuis, jusqua, limite)) {
+    const projets = projetsDesCibles(v.targets_json);
+    out.push({ id: `verif-${v.id}`, at: v.finished_at, type: 'verification', project: projets[0] || null, titre: court(v.verifier_name), verdict: v.verdict || null });
+  }
+  /* Les jobs d'agent terminés. Les reviews ont déjà leur événement (la version écrite) : on ne
+     les compte pas deux fois. */
+  for (const j of db.prepare(`SELECT * FROM job WHERE finished_at >= ? AND finished_at < ?
+    AND kind NOT IN ('review', 'rereview', 'verify') ORDER BY finished_at DESC LIMIT ?`).all(depuis, jusqua, limite)) {
+    const o = objetDuJob(j);
+    out.push({ id: `job-${j.id}`, at: j.finished_at, type: 'job', kind: j.kind, statut: j.status, project: o.projets[0] || null, titre: o.titre, jira_key: o.jira_key });
+  }
+  return out.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, limite);
+}
+
+/* ---------- Le direct ---------- */
+function direct({ maintenant = Date.now() } = {}) {
+  nomsDepots = null;
+  const ilYa = (ms) => iso(maintenant - ms);
+  const lignes = db.prepare('SELECT text FROM job_log WHERE job_id = ? ORDER BY id DESC LIMIT ?');
+
+  // Les agents : ce qui tourne, puis ce qui vient de finir (pour montrer le verdict).
+  const enCours = runningJobs().filter((j) => j.kind !== 'verify');
+  const finis = db.prepare(`SELECT * FROM job WHERE finished_at >= ? AND kind != 'verify'
+    ORDER BY finished_at DESC LIMIT 6`).all(ilYa(MAINTIEN_MS));
+  const vus = new Set();
+  const agents = [...enCours, ...finis].filter((j) => !vus.has(j.id) && vus.add(j.id)).slice(0, 6).map((j) => ({
+    job_id: j.id, kind: j.kind, statut: j.finished_at ? j.status : 'running',
+    started_at: j.started_at, finished_at: j.finished_at || null,
+    total: j.total || 0, fait: j.done_count || 0,
+    ...objetDuJob(j),
+    lignes: lignes.all(j.id, LIGNES_JOURNAL).reverse().map((l) => court(l.text, 160)).filter(Boolean),
+  }));
+
+  const verifs = db.prepare(`SELECT id, verifier_name, status, verdict, targets_json, started_at, finished_at FROM verification
+    WHERE status IN ('queued', 'running') OR finished_at >= ? ORDER BY id DESC LIMIT 8`).all(ilYa(MAINTIEN_MS))
+    .map((v) => ({ id: v.id, nom: court(v.verifier_name), statut: v.status, verdict: v.verdict || null, projets: projetsDesCibles(v.targets_json), started_at: v.started_at, finished_at: v.finished_at }));
+
+  // Le fil : les dix dernières minutes.
+  const activite = evenements(ilYa(FENETRE_EVENEMENTS_MS), iso(maintenant + 1000), 30);
+
+  /* Les merge requests qui bougent : celles dont un événement est récent, et celles qu'un agent
+     relit en ce moment. Une ligne par merge request, à son étape la plus récente. */
+  const mrs = new Map();
+  for (const e of activite) {
+    if (!e.mr || !e.project) continue;
+    const cle = `${e.project}${e.mr}`;
+    if (!mrs.has(cle)) mrs.set(cle, { project: e.project, mr: e.mr, titre: e.titre, etape: e.type === 'review' ? 'reviewed' : e.type.replace(/^mr_/, ''), note: e.note ?? null, at: e.at });
+  }
+  for (const a of agents) {
+    if (!a.mr || a.statut !== 'running' || !['review', 'rereview'].includes(a.kind)) continue;
+    const cle = `${a.projets[0]}${a.mr}`;
+    mrs.set(cle, { project: a.projets[0], mr: a.mr, titre: a.titre, etape: 'reviewing', note: null, at: a.started_at });
+  }
+
+  const vivant = {
+    agents: agents.length > 0,
+    verifs: verifs.length > 0,
+    mrs: mrs.size > 0,
+    activite: activite.length > 0,
+  };
+  return {
+    now: iso(maintenant),
+    vivant,
+    en_direct: Object.values(vivant).some(Boolean),
+    file: queueCount(),
+    agents,
+    verifs,
+    mrs: [...mrs.values()].slice(0, 6),
+    activite: activite.slice(0, 14),
+    maintien_ms: MAINTIEN_MS,
+  };
+}
+
+/* ---------- La veille ---------- */
+
+/* LE REPLAY : la dernière journée qui a eu de l'activité, hier d'abord, en remontant au plus
+   une semaine. « Hier » vide un lundi matin rendrait la zone muette : on rejoue vendredi. */
+function replay(maintenant) {
+  const minuit = new Date(maintenant); minuit.setHours(0, 0, 0, 0);
+  for (let i = 1; i <= 7; i += 1) {
+    const debut = new Date(minuit); debut.setDate(debut.getDate() - i);
+    const fin = new Date(debut); fin.setDate(fin.getDate() + 1);
+    const evs = evenements(debut.toISOString(), fin.toISOString(), 120);
+    if (evs.length) return { jour: debut.toISOString(), jours: i, evenements: evs.reverse() };
+  }
+  return { jour: null, jours: 0, evenements: [] };
+}
+
+/* LA CARTE DES DÉPÔTS : l'activité de la semaine par dépôt suivi, et la santé de sa branche
+   principale lue dans le dernier verdict de vérification qui le touche. */
+function depots(maintenant) {
+  const semaine = iso(maintenant - 7 * JOUR_MS);
+  const jour = iso(maintenant - JOUR_MS);
+  const parNom = new Map();
+  for (const r of db.prepare('SELECT id, project FROM repo WHERE enabled = 1').all()) {
+    parNom.set(r.project, { project: r.project, mrs_ouvertes: 0, merges: 0, reviews: 0, sessions: 0, notes: [], dernier_at: null, sante: null });
+  }
+  const touche = (nom, at) => {
+    const d = parNom.get(nom);
+    if (d && at && (!d.dernier_at || at > d.dernier_at)) d.dernier_at = at;
+    return d;
+  };
+  for (const r of db.prepare(`SELECT repo.project, COUNT(*) n FROM mr JOIN repo ON repo.id = mr.repo_id
+    WHERE mr.status IN ('to_review', 'reviewed') AND mr.merged_at IS NULL AND mr.closed_at IS NULL GROUP BY repo.project`).all()) {
+    const d = parNom.get(r.project); if (d) d.mrs_ouvertes = r.n;
+  }
+  for (const f of db.prepare("SELECT project, at FROM feed WHERE type = 'mr_merged' AND at >= ?").all(semaine)) {
+    const d = touche(f.project, f.at); if (d) d.merges += 1;
+  }
+  for (const r of db.prepare(`SELECT repo.project, rv.created_at, rv.note_value FROM review_version rv
+    JOIN mr ON mr.id = rv.mr_id JOIN repo ON repo.id = mr.repo_id WHERE rv.created_at >= ?`).all(semaine)) {
+    const d = touche(r.project, r.created_at);
+    if (d) { d.reviews += 1; if (r.note_value != null) d.notes.push(r.note_value); }
+  }
+  for (const s of db.prepare(`SELECT r.project, t.updated_at FROM task t JOIN task_target tt ON tt.task_id = t.id
+    JOIN repo r ON r.id = tt.repo_id WHERE t.updated_at >= ?`).all(semaine)) {
+    const d = touche(s.project, s.updated_at); if (d) d.sessions += 1;
+  }
+  // Le DERNIER verdict par dépôt : les vérifications du plus récent au plus ancien.
+  for (const v of db.prepare(`SELECT verdict, targets_json, finished_at FROM verification
+    WHERE verdict IS NOT NULL ORDER BY COALESCE(finished_at, created_at) DESC LIMIT 400`).all()) {
+    for (const nom of projetsDesCibles(v.targets_json)) {
+      const d = parNom.get(nom);
+      if (d && d.sante == null) d.sante = v.verdict === 'verified_pass' ? 'ok' : 'ko';
+    }
+  }
+  return [...parNom.values()].map(({ notes, ...d }) => ({
+    ...d,
+    activite: d.merges * 3 + d.reviews * 2 + d.sessions + d.mrs_ouvertes,
+    note: notes.length ? Math.round((notes.reduce((a, b) => a + b, 0) / notes.length) * 100) / 10 : null,
+    actif: !!(d.dernier_at && d.dernier_at >= jour),
+  })).sort((a, b) => b.activite - a.activite || a.project.localeCompare(b.project)).slice(0, 12);
+}
+
+/* « À L'AFFICHE » : des fiches tirées de ce que Mergerie sait déjà. Le front y ajoute celles de
+   `/api/stats` (constats récurrents, temps de cycle, tendance des notes) : chaque fiche absente
+   faute de donnée est simplement omise — une fiche « 0 » n'apprend rien. */
+function affiche(maintenant) {
+  const semaine = iso(maintenant - 7 * JOUR_MS);
+  const out = [];
+  const merges = db.prepare("SELECT COUNT(*) c FROM feed WHERE type = 'mr_merged' AND at >= ?").get(semaine).c;
+  const reviews = db.prepare('SELECT COUNT(*) c FROM review_version WHERE created_at >= ?').get(semaine).c;
+  const sessions = db.prepare('SELECT COUNT(*) c FROM task WHERE created_at >= ?').get(semaine).c
+    + db.prepare('SELECT COUNT(*) c FROM local_task WHERE created_at >= ?').get(semaine).c;
+  if (merges || reviews || sessions) out.push({ cle: 'semaine', merges, reviews, sessions });
+
+  const meilleure = db.prepare(`SELECT rv.note_value, mr.iid, mr.title, repo.project FROM review_version rv
+    JOIN mr ON mr.id = rv.mr_id JOIN repo ON repo.id = mr.repo_id
+    WHERE rv.created_at >= ? AND rv.note_value IS NOT NULL ORDER BY rv.note_value DESC, rv.created_at DESC LIMIT 1`).get(semaine);
+  if (meilleure) out.push({ cle: 'meilleure', note: sur10(meilleure.note_value), project: meilleure.project, mr: `!${meilleure.iid}`, titre: court(meilleure.title) });
+
+  // La plus faible des merge requests encore à traiter : celle qui demande une reprise.
+  const faible = db.prepare(`SELECT review.note_value, mr.iid, mr.title, repo.project FROM review
+    JOIN mr ON mr.id = review.mr_id JOIN repo ON repo.id = mr.repo_id
+    WHERE mr.status = 'reviewed' AND review.note_value IS NOT NULL AND review.note_value < 0.7
+    ORDER BY review.note_value ASC LIMIT 1`).get();
+  if (faible) out.push({ cle: 'a_reprendre', note: sur10(faible.note_value), project: faible.project, mr: `!${faible.iid}`, titre: court(faible.title) });
+
+  // Jira, SANS APPEL : l'état du ticket tel que la dernière lecture l'a laissé en base.
+  const reconcilier = db.prepare(`SELECT mr.ticket_jira_key k, mr.iid, repo.project FROM mr JOIN repo ON repo.id = mr.repo_id
+    WHERE mr.ticket_jira_key IS NOT NULL AND mr.ticket_jira_category = 'done'
+    AND mr.status IN ('to_review', 'reviewed') AND mr.merged_at IS NULL AND mr.closed_at IS NULL
+    ORDER BY mr.updated_at DESC LIMIT 3`).all();
+  if (reconcilier.length) out.push({ cle: 'reconcilier', tickets: reconcilier.map((r) => ({ key: r.k, project: r.project, mr: `!${r.iid}` })) });
+
+  const livres = db.prepare(`SELECT DISTINCT mr.ticket_jira_key k FROM mr
+    WHERE mr.ticket_jira_key IS NOT NULL AND mr.merged_at >= ? ORDER BY mr.merged_at DESC`).all(semaine).map((r) => r.k);
+  if (livres.length) out.push({ cle: 'livres', n: livres.length, keys: livres.slice(0, 5) });
+
+  // Le ticket derrière les sessions de la semaine : ceux qui occupent les agents.
+  const tickets = db.prepare(`SELECT jira_key k, COUNT(*) n FROM task WHERE jira_key IS NOT NULL AND created_at >= ?
+    GROUP BY jira_key ORDER BY n DESC, MAX(created_at) DESC LIMIT 1`).get(semaine);
+  if (tickets && tickets.n > 1) out.push({ cle: 'ticket_actif', key: tickets.k, n: tickets.n });
+  return out;
+}
+
+/* CE QUI ARRIVE : les rendez-vous déjà connus de Mergerie, dans l'ordre. La prochaine
+   découverte des merge requests est ajoutée par la route (elle vit dans la couche app). */
+function aVenir(maintenant) {
+  const out = [];
+  for (const r of recurrences.lister()) {
+    if (r.next_at && !r.paused) out.push({ type: 'recurrence', at: r.next_at, titre: court(r.label), projets: r.projects.map((p) => p.project).filter(Boolean) });
+  }
+  for (const p of programmation.lister()) {
+    if (Date.parse(p.at) < maintenant) continue;
+    const s = db.prepare(`SELECT label, prompt FROM ${p.kind} WHERE uid = ?`).get(p.uid);
+    if (s) out.push({ type: p.quoi === 'run' ? 'programmation' : 'relance', at: p.at, titre: court(s.label || s.prompt) });
+  }
+  return out.sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, 8);
+}
+
+function derniersMerges(maintenant) {
+  return db.prepare(`SELECT mr_iid, project, title, at FROM feed WHERE type = 'mr_merged' AND at >= ?
+    ORDER BY at DESC LIMIT 14`).all(iso(maintenant - 14 * JOUR_MS))
+    .map((f) => ({ project: f.project, mr: f.mr_iid ? `!${f.mr_iid}` : null, titre: court(f.title, 70), at: f.at }));
+}
+
+let cache = null;
+function veille({ maintenant = Date.now(), frais = false } = {}) {
+  if (!frais && cache && maintenant - cache.a < CACHE_VEILLE_MS) return cache.valeur;
+  nomsDepots = null;
+  const valeur = {
+    calcule_a: iso(maintenant),
+    replay: replay(maintenant),
+    depots: depots(maintenant),
+    affiche: affiche(maintenant),
+    a_venir: aVenir(maintenant),
+    merges: derniersMerges(maintenant),
+  };
+  cache = { a: maintenant, valeur };
+  return valeur;
+}
+
+module.exports = { direct, veille, evenements, MAINTIEN_MS, FENETRE_EVENEMENTS_MS };

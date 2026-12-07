@@ -12,6 +12,9 @@ let activiteHtml = '';   // relu toutes les 3 s : rien ne change, rien ne se ré
 function majActivite(s) {
   const n = Number(s.tasksEnCours) || 0;
   activiteATOi = (Number(s.tasksAToi) || 0) + plCompterAToi();
+  // Le voyant du Live : un job qui tourne ou qui attend, quel que soit l'onglet.
+  const live = $('#liveBtn');
+  if (live) live.classList.toggle('running', !!s.running || Number(s.queued) > 0 || n > 0);
   const btn = $('#activiteBtn');
   if (!btn) return;
   btn.classList.toggle('running', n > 0);

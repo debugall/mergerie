@@ -1,0 +1,65 @@
+    <!-- Live : un écran « salle de contrôle », ouvert par le bouton de l'en-tête (ou `#/live`) PAR-DESSUS
+         l'application — un mode d'affichage qu'on lance et qu'on laisse tourner, pas un onglet de travail.
+         Chaque zone a deux faces, le direct et la veille ; le serveur dit laquelle montrer
+         (`/api/live` → `vivant`), aucun interrupteur à l'écran. -->
+    <section id="liveVue" class="live-vue" role="dialog" aria-modal="true" aria-labelledby="liveNom" hidden>
+        <div class="live" id="live" data-etat="veille">
+            <header class="live-tete">
+                <span class="live-pastille" id="livePastille"><span class="live-point" aria-hidden="true"></span><span id="livePastilleTxt" data-i18n="live.standby">En veille</span></span>
+                <h2 class="live-nom" id="liveNom" data-i18n="live.title">Mergerie Live</h2>
+                <div class="live-pouls" id="livePouls">
+                    <svg class="live-ecg" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12 H38 L44 4 L50 20 L56 2 L62 12 H120"/></svg>
+                    <span id="livePoulsTxt"></span>
+                </div>
+                <span class="live-horloge" id="liveHorloge"></span>
+                <button type="button" class="btn" id="liveEcran" title="Afficher le Live en plein écran" data-i18n-title="live.fullscreen-tip"><svg class="ico"><use href="#i-expand"/></svg><span data-i18n="live.fullscreen">Plein écran</span></button>
+                <button type="button" class="btn" id="liveFermer" title="Fermer le Live (Échap)" data-i18n-title="live.close-tip"><svg class="ico"><use href="#i-close"/></svg><span data-i18n="live.close">Fermer</span></button>
+            </header>
+
+            <section class="live-zone live-zone-bandeau" data-zone="verifs" data-etat="veille">
+                <div class="live-face" data-face="direct">
+                    <h3 class="live-titre" data-i18n="live.zone.verifs">Vérifications en cours</h3>
+                    <div class="live-corps" id="liveVerifs"></div>
+                </div>
+                <div class="live-face" data-face="veille">
+                    <h3 class="live-titre" id="liveReplayTitre" data-i18n="live.zone.replay">Replay d’hier</h3>
+                    <div class="live-corps" id="liveReplay"></div>
+                </div>
+            </section>
+
+            <div class="live-grille">
+                <section class="live-zone" data-zone="agents" data-etat="veille">
+                    <div class="live-face" data-face="direct">
+                        <h3 class="live-titre" data-i18n="live.zone.agents">Agents au travail</h3>
+                        <div class="live-corps" id="liveAgents"></div>
+                    </div>
+                    <div class="live-face" data-face="veille">
+                        <h3 class="live-titre" data-i18n="live.zone.map">Les dépôts, cette semaine</h3>
+                        <div class="live-corps" id="liveCarte"></div>
+                    </div>
+                </section>
+                <section class="live-zone" data-zone="mrs" data-etat="veille">
+                    <div class="live-face" data-face="direct">
+                        <h3 class="live-titre" data-i18n="live.zone.mrs">Merge requests qui bougent</h3>
+                        <div class="live-corps" id="liveMrs"></div>
+                    </div>
+                    <div class="live-face" data-face="veille">
+                        <h3 class="live-titre" data-i18n="live.zone.featured">À l’affiche</h3>
+                        <div class="live-corps" id="liveAffiche"></div>
+                    </div>
+                </section>
+                <section class="live-zone" data-zone="activite" data-etat="veille">
+                    <div class="live-face" data-face="direct">
+                        <h3 class="live-titre" data-i18n="live.zone.activity">En ce moment</h3>
+                        <div class="live-corps" id="liveActivite"></div>
+                    </div>
+                    <div class="live-face" data-face="veille">
+                        <h3 class="live-titre" data-i18n="live.zone.next">Ce qui arrive</h3>
+                        <div class="live-corps" id="liveAVenir"></div>
+                    </div>
+                </section>
+            </div>
+
+            <footer class="live-ruban" id="liveRuban" aria-live="off"></footer>
+        </div>
+    </section>

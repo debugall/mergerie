@@ -2752,6 +2752,38 @@ letting you believe in a complete count. An unreachable repository keeps its bar
 Every chart displays **the question it answers**. The token total is a **lower bound** (the agent's internal
 work is not counted).
 
+### Live
+A screen to leave open — on a second monitor, a team TV — to watch Mergerie at work. It is not a tab
+but a **display mode**: the **Live** button in the header (the antenna, next to the activity indicator)
+opens it over the application, in full screen; **Esc** or **Close** brings back the tab you were on.
+The palette opens it too (“Open Live”), and the address **`#/live`** opens it directly — the one to
+bookmark on the team screen (browsers only grant full screen to a click: the **Full screen** button is
+there for that). The button's dot is a **light**: it turns green as soon as a job runs or waits, from
+any tab.
+
+It has no setting: **it switches on its own, zone by zone, between live and standby**. A “live” mode picked by
+hand would be empty whenever nothing runs; here each zone shows what is happening when something is,
+and something else that is true otherwise. The header badge reads **On air** as soon as one zone is,
+**Standby** otherwise.
+
+| Zone | Live | Standby |
+|---|---|---|
+| Top band | the **verifications** running, then their verdict | the **replay** of the last active day: a playhead crosses the day in one minute, each event lights up as it passes and the caption tells it |
+| Large zone | the **agents at work**: one tile per job, its ticket, its timer, the last lines of its log | the **repository map**: the followed repositories, named in full, sized by this week's activity, coloured by their last verification verdict, with a halo on those that moved in the last 24 h |
+| Centre | the **merge requests on the move** and the step they are at (opened, reviewing, reviewed, merged) | **Featured**: one card every seven seconds — the week in numbers, the best score, the merge request to rework, tickets delivered, a closed ticket whose merge request is still open, and figures from the Stats tab (recurring finding, cycle time, score trend) |
+| Right column | the **feed** of the last ten minutes | **Coming up**: recurring and scheduled sessions, the next merge request discovery, as countdowns |
+
+At the bottom a **ribbon** scrolls the latest merges; in the header a trace beats with the forge sync
+and announces the next one.
+
+A zone stays live **one minute** after its activity ends — you see the verdict before it goes back to
+standby, and a three-second job does not make the screen flicker. Live data is read every four seconds,
+standby data every three minutes; nothing is read while Live is closed or the page hidden.
+
+What the screen **does not show**, because it is seen from afar: no person's name, no cost. And **no
+call to Jira**: the tickets shown are the ones Mergerie already knows, through a merge request or a
+session. Motion is decoration: *reduce motion* in the system turns it off, the content stays.
+
 ### Settings
 
 The sub-tabs form a **column on the left**, in families that follow the path: *Connection* (Git), *Code and

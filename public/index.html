@@ -83,6 +83,7 @@
 <link rel="stylesheet" href="/css/ecrans/git-frise.css" />
 <link rel="stylesheet" href="/css/ecrans/git-atelier.css" />
 <link rel="stylesheet" href="/css/ecrans/git-atelier-fusion.css" />
+<link rel="stylesheet" href="/css/ecrans/live.css" />
     <!-- LES PLUGINS ACTIFS posent ici leurs feuilles de style (src/plugins/pageplugins.js). -->
     <!--@plugins:styles-->
     <!-- Le thème avant le premier rendu. Un FICHIER et non un script en ligne : la politique
@@ -122,6 +123,8 @@
     <!--@include html/ecrans/agents.html-->
 
     <!--@include html/ecrans/dashboard.html-->
+
+    <!--@include html/ecrans/live.html-->
 
     <!--@include html/ecrans/git.html-->
 
@@ -201,6 +204,7 @@
 <script src="/i18n/pipelines.js"></script>
 <script src="/i18n/pipelines-ecran.js"></script>
 <script src="/i18n/pipelines-editeur.js"></script>
+<script src="/i18n/live.js"></script>
 <!-- Les dictionnaires des plugins actifs, AVANT le moteur qui les lit ; puis leurs déclarations d'écran, en JSON (pas un script : du texte que js/transverse/plugins.js lit). -->
 <!--@plugins:i18n-->
 <!--@plugins:meta-->
@@ -379,6 +383,9 @@
 <script src="/js/ecrans/pipelines/fenetre.js"></script>
 <script src="/js/ecrans/pipelines/lancer.js"></script>
 <script src="/js/ecrans/pipelines/lancement.js"></script>
+<script src="/js/ecrans/live/live.js"></script>
+<script src="/js/ecrans/live/direct.js"></script>
+<script src="/js/ecrans/live/veille.js"></script>
 <!-- Le bundle de chaque plugin actif (/plugins/<nom>/bundle.js) : après tous les écrans, avant le câblage. -->
 <!--@plugins:scripts-->
 <script src="/js/demarrage.js"></script>
