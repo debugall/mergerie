@@ -16,6 +16,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **AI Dev: one agent for every repository of a session.** A new box in the session window, shown from two repositories on: a single agent works in all of them at once, each in its own subfolder, so it can fix an internal library and come back to the project that uses it — the round trip a migration needs. At the end each changed repository gets its own commit, push and merge request; a repository it did not need to touch is marked *unchanged*, without error. Plan, questions, follow-ups and convergence go through that same agent. Also for out-of-repository sessions, folder by folder.
 
 ### Changed
+- **Git → Local repository → History: every commit says whether it is pushed, and the full SHA shows.** Each line now carries **pushed** (a remote branch contains it) or **not pushed** — only the second existed, and only against the branch's upstream, so a branch never pushed showed nothing. Opening a commit shows its full SHA, copied in one click.
 - **AI Dev: `…then converge` can be ticked on a coding session that has already run.** Editing a session after its first run used to hide the box; it now shows and saves it, and the next full `Start` codes, pushes, opens the merge request and converges — as long as the session has not converged yet (after that, `Converge` on the card).
 - **AI Dev: in a session over several repositories, each repository is a block you can tell apart.** Unfolded, the blocks used to blend into one another; each now carries an accent bar on its left, a firmer border and space around it, and the repository name reads as its title. The block now also holds what belongs to that repository — a follow-up saved for it, its questions, its plan — so a saved follow-up no longer floats between two repositories. Same for the folders of an out-of-repository session. The repository the agent is working on stands out from the others: tinted, ringed in the accent colour, its side bar wider and pulsing (still when motion is reduced).
 - **Dark theme by default.** A browser that has never chosen a theme opens in dark, whatever the system says; Light and Auto (follows the system) stay one click away in Settings → General. A choice already made is kept.
@@ -27,6 +28,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ### Fixed
 
+- **AI Dev: removing a repository from a coding session no longer leaves its "N open merge requests on this repository" line behind.** The grey line under the repositories was only refreshed on a field change; it now follows every row added, removed or cleared.
 - **AI Dev: when a follow-up fails on one repository, `Continue` replays that follow-up, not the initial request.** It used to code the failed repository again from the session's original prompt, and the follow-up's instruction was lost. The failed follow-up is now kept on its repository, whose line also offers `Replay the follow-up` (instruction on hover). Out-of-repository sessions: `Continue` replays a folder's failed follow-up the same way.
 
 ## [4.1.0] - 2026-12-06

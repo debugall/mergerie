@@ -291,8 +291,16 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     const sujets = await page.locator('#atlLogListe .atl-commit-sujet').allTextContents();
     assert.deepEqual(sujets, ['app : autre version', 'app : la constante neuf', 'init']);
     assert.equal(await page.locator('#atlLogListe .atl-non-pousse').count(), 1, 'seul le dernier commit n’est pas poussé');
+    // Chaque ligne dit son état : les deux commits que origin/main contient sont marqués « poussé ».
+    const etats = await page.locator('#atlLogListe .atl-commit-ligne').evaluateAll((ls) => ls.map((l) =>
+      (l.querySelector('.atl-pousse') ? 'poussé' : (l.querySelector('.atl-non-pousse') ? 'non poussé' : '?'))));
+    assert.deepEqual(etats, ['non poussé', 'poussé', 'poussé']);
 
     await ouvrirCommit('init');
+    // Le détail montre le SHA complet, à copier tel quel, et l'état poussé du commit.
+    assert.equal((await page.locator('#atlDetail .atl-sha-complet code').textContent()).trim(), distant.mainSha);
+    assert.equal(await page.locator('#atlDetail .atl-sha-complet').getAttribute('data-copy-txt'), distant.mainSha);
+    assert.equal(await page.locator('#atlDetail .atl-commit-tete .atl-pousse').count(), 1);
     const court = distant.mainSha.slice(0, 7);
     assert.equal((await bulle('#atlDetail [data-atl-log="seplacer"]')).cmd, `git checkout -q --detach ${court}`);
     assert.match((await bulle('#atlDetail [data-atl-log="reset"]')).cmd, new RegExp(`^git reset -q --soft ${court}\\n.*git reset -q --hard ${court}$`));

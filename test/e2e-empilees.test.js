@@ -226,6 +226,18 @@ describe('Merge requests empilées', () => {
       await page.waitForSelector('#taskModal:not([hidden])');
       await page.fill('#targetRows .target-row input.t-branch', 'feature/1');
       await page.locator('#taskCroisements').filter({ hasText: /contiendra !1|will contain !1/ }).waitFor({ state: 'visible' });
+      // Retirer la ligne (une autre ajoutée d'abord : on n'ôte pas la dernière) efface ce qu'elle portait.
+      await page.click('#addTarget');
+      await page.waitForFunction(() => document.querySelectorAll('#targetRows .target-row').length === 2);
+      // Une branche tapée sur la ligne gardée : plus rien d'autre ne viendra rafraîchir la ligne grise.
+      await page.fill('#targetRows .target-row:nth-child(3) input.t-branch', 'feature/autre');
+      // Quitter le champ maintenant : sinon son « change » partirait au clic sur la croix et masquerait le défaut.
+      await page.locator('#targetRows .target-row:nth-child(3) input.t-branch').blur();
+      // Deux lignes relues : chacune préfixée de son dépôt.
+      await page.waitForFunction(() => (document.querySelector('#taskCroisements').textContent.match(/ : /g) || []).length >= 2);
+      await page.locator('#targetRows .target-row').first().locator('[data-rmrow]').click();
+      await page.waitForFunction(() => document.querySelectorAll('#targetRows .target-row').length === 1);
+      await page.waitForFunction(() => { const el = document.querySelector('#taskCroisements'); return el.hidden || !/!1/.test(el.textContent); });
       await page.click('#taskCancel');
       await page.waitForFunction(() => document.querySelector('#taskModal').hidden);
     });

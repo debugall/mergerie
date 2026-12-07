@@ -45,11 +45,18 @@ function atlLogListeRendre() {
         <span class="atl-commit-haut"><code>${esc(c.court)}</code> <span class="atl-commit-sujet">${esc(c.sujet)}</span></span>
         <span class="atl-commit-bas muted">${esc(c.auteur)} · <span title="${esc(fmtDateHour(c.date))}">${esc(depuis(c.date))}</span>
           ${c.sha === head ? `<span class="tag atl-head">HEAD</span>` : ''}
-          ${c.nonPousse ? `<span class="tag atl-non-pousse">${esc(tr('git.atelier.unpushed'))}</span>` : ''}
+          ${atlPousseTag(c.pousse)}
           ${c.refs.map((r) => `<span class="tag">${esc(r)}</span>`).join('')}</span>
       </button></li>`).join('')}</ul>
     ${ATL_LOG.suite ? `<button type="button" class="btn btn-sm" id="atlLogPlus"${atlBulle('log-more', `git log -n ${50 + 1} --skip=${ATL_LOG.commits.length} HEAD`)}>${esc(tr('git.atelier.log-more'))}</button>` : ''}`;
   if (ATL_LOG.choisi) atlCommitOuvrir(ATL_LOG.choisi);
+}
+
+/* Poussé / non poussé sur chaque ligne ; rien quand on ne sait pas (aucun dépôt distant). */
+function atlPousseTag(pousse) {
+  if (pousse === true) return `<span class="tag atl-pousse" title="${esc(tr('git.atelier.pushed-tip'))}">${svgIco('check')}${esc(tr('git.atelier.pushed'))}</span>`;
+  if (pousse === false) return `<span class="tag atl-non-pousse" title="${esc(tr('git.atelier.unpushed-tip'))}">${esc(tr('git.atelier.unpushed'))}</span>`;
+  return '';
 }
 
 async function atlCommitOuvrir(sha) {
@@ -66,9 +73,10 @@ async function atlCommitOuvrir(sha) {
   const court = d.sha.slice(0, 7);
   box.innerHTML = `<div class="atl-detail-tete atl-commit-tete">
       <div class="atl-commit-message"><strong>${esc(sujet)}</strong>${reste.join('\n').trim() ? `<pre>${esc(reste.join('\n').trim())}</pre>` : ''}</div>
-      <span class="muted">${esc(d.auteur)} · ${esc(fmtDateHour(d.date))} ·
-        <button type="button" class="git-cmd-copy" data-copy-txt="${esc(d.sha)}" title="${esc(tr('ui.copy'))}"><code>${esc(d.sha.slice(0, 10))}</code></button>
-        ${d.parents > 1 ? ` · ${esc(tr('git.atelier.merge-commit'))}` : ''}</span>
+      <span class="muted">${esc(d.auteur)} · ${esc(fmtDateHour(d.date))}${d.parents > 1 ? ' ·' : ''}
+        ${d.parents > 1 ? esc(tr('git.atelier.merge-commit')) : ''}
+        ${atlPousseTag((ATL_LOG.commits.find((c) => c.sha === d.sha) || {}).pousse)}</span>
+      <button type="button" class="git-cmd-copy atl-sha-complet" data-copy-txt="${esc(d.sha)}" title="${esc(tr('ui.copy'))}"><code>${esc(d.sha)}</code></button>
       <span class="atl-detail-actions">
         <button type="button" class="btn btn-sm" data-atl-log="seplacer"${estHead ? ' disabled' : ''}${atlBulle('checkout', `git checkout -q --detach ${court}`)}>${svgIco('eye')}<span>${esc(tr('git.atelier.checkout'))}</span></button>
         <button type="button" class="btn btn-sm" data-atl-log="branche"${atlBulle('branch', `git checkout -q -b ${tr('git.atelier.tip.branch-ph')} ${court}`)}>${svgIco('branch')}<span>${esc(tr('git.atelier.branch-here'))}</span></button>

@@ -12,6 +12,7 @@ const { t } = require('../core/i18n');
 const A = require('./atelier');
 
 const PAGE = 50;
+const NON_POUSSES_MAX = 2000;
 const SHA_RE = /^[0-9a-f]{7,40}$/;
 const BRANCHE_RE = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock$)(?!.*\/$)[A-Za-z0-9._/-]{1,200}$/;
 
@@ -26,20 +27,29 @@ async function log(rootId, name, { skip = 0, q = '', dans = 'message' } = {}) {
   args.push('HEAD');
   if (texte && dans === 'fichier') args.push('--', texte);
   const { stdout } = await A.g(dir, args);
-  /* Les commits pas encore poussés : ceux qu'un reset ferait vraiment disparaître (les autres
-     restent sur le serveur), et ceux qu'on reconnaît d'un coup d'œil avant de pousser. */
-  let nonPousses = new Set();
-  if (st.upstream) {
-    const r = await A.g(dir, ['rev-list', '--max-count=500', '@{u}..HEAD']).catch(() => null);
-    if (r) nonPousses = new Set(r.stdout.split('\n').filter(Boolean));
+  /* Poussé ou pas, commit par commit : un commit est poussé dès qu'une branche distante connue le
+     contient (`HEAD --not --remotes`), même sans suivi configuré. Les non poussés sont ceux qu'un
+     reset ferait vraiment disparaître. Pas de distant, ou plus de NON_POUSSES_MAX commits jamais
+     poussés : au-delà de la liste on ne sait pas, et l'écran ne dit rien (`pousse: null`). */
+  let nonPousses = null;
+  const distants = await A.g(dir, ['for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes']).catch(() => null);
+  if (distants && distants.stdout.trim()) {
+    const r = await A.g(dir, ['rev-list', `--max-count=${NON_POUSSES_MAX}`, 'HEAD', '--not', '--remotes']).catch(() => null);
+    if (r) { const l = r.stdout.split('\n').filter(Boolean); nonPousses = { shas: new Set(l), complet: l.length < NON_POUSSES_MAX }; }
   }
+  const statutPush = (sha) => {
+    if (!nonPousses) return null;
+    if (nonPousses.shas.has(sha)) return false;
+    return nonPousses.complet ? true : null;
+  };
   const commits = stdout.split('\x1e').map((l) => l.trim()).filter(Boolean).map((l) => {
     const [sha, court, auteur, date, sujet, parents, refs] = l.split('\x1f');
     return {
       sha, court, auteur, date, sujet,
       parents: String(parents || '').split(' ').filter(Boolean).length,
       refs: String(refs || '').split(', ').map((r) => r.replace(/^HEAD -> /, '')).filter((r) => r && r !== 'HEAD'),
-      nonPousse: nonPousses.has(sha),
+      pousse: statutPush(sha),
+      nonPousse: statutPush(sha) === false,
     };
   });
   return { commits: commits.slice(0, PAGE), suite: commits.length > PAGE, head: st.sha };
