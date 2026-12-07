@@ -186,3 +186,23 @@
 .targets:has(> .target-bloc ~ .target-bloc) > .target-bloc > .target-line { padding: var(--s-2) var(--s-3); }
 .targets:has(> .target-bloc ~ .target-bloc) > .target-bloc > .target-line > .t-name { font-size: var(--fs-md); font-weight: var(--fw-sem); }
 .targets:has(> .target-bloc ~ .target-bloc) > .target-bloc > .followup-draft { margin-top: 0; }
+/* LE DÉPÔT QUI TRAVAILLE se repère d'un coup d'œil parmi les autres : tous portent le liseré,
+   lui seul est teinté, cerclé d'accent, et son liseré respire — comme la carte qui tourne
+   (.running-now). Fixe en mouvement réduit, en pause quand l'onglet est caché. */
+.targets:has(> .target-bloc ~ .target-bloc) > .target-bloc.is-running {
+  border-color: var(--accent);
+  border-left-width: 5px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 30%, transparent);
+  animation: sp-bloc-actif 1.8s ease-in-out infinite;
+}
+.targets:has(> .target-bloc ~ .target-bloc) > .target-bloc.is-running > .target-line {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel2));
+}
+@keyframes sp-bloc-actif {
+  0%, 100% { border-left-color: var(--accent); }
+  50% { border-left-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+}
+body.tab-cachee .target-bloc.is-running { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .target-bloc.is-running { animation: none; } }

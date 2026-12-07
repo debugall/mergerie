@@ -106,7 +106,7 @@ function targetLine(t, tg, frise = '') {
   const defaultMrTitle = t.commit_message || `${tg.branch}: ${(t.prompt || '').split('\n')[0].slice(0, 72)}`;
   /* UN BLOC PAR PROJET : sa ligne, son suivi enregistré, ses questions, son plan. Frères dans
      .targets, le suivi d'un dépôt se lisait comme un bloc à part — à quel dépôt était-il ? */
-  return `<div class="target-bloc"><div class="target-line">
+  return `<div class="target-bloc${enCoursIci ? ' is-running' : ''}"><div class="target-line">
     <span class="tag ${st.cls}">${st.label}</span>
     ${tg.status === 'error' ? '' : targetStepper(tg)}
     ${badgeTestsCible(tg)}

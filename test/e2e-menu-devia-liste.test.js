@@ -415,6 +415,26 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
         assert.ok(style.gap >= 8, `les blocs sont espacés : ${style.gap}px`);
         assert.ok(style.liseré >= 3, `chaque bloc porte un liseré : ${style.liseré}px`);
         assert.ok(style.ligneDansBloc, 'la ligne du dépôt est dans son bloc');
+
+        /* LE DÉPÔT QUI TRAVAILLE se distingue des autres : teinté, liseré plus large. */
+        const premiere = app.db.prepare('SELECT id, status FROM task_target WHERE task_id = ? ORDER BY id LIMIT 1').get(id);
+        app.db.prepare("UPDATE task_target SET status = 'running' WHERE id = ?").run(premiere.id);
+        try {
+          await page.reload();
+          await aller(kind);
+          await page.waitForSelector(`${carte} .targets > .target-bloc.is-running`);
+          const blocs = await page.locator(`${carte} .targets > .target-bloc`).evaluateAll((els) => els.map((el) => ({
+            actif: el.classList.contains('is-running'),
+            fond: getComputedStyle(el).backgroundColor,
+            liseré: parseFloat(getComputedStyle(el).borderLeftWidth),
+          })));
+          const actif = blocs.find((b) => b.actif); const autre = blocs.find((b) => !b.actif);
+          assert.equal(blocs.filter((b) => b.actif).length, 1, 'un seul bloc en cours');
+          assert.notEqual(actif.fond, autre.fond, 'le bloc en cours est teinté');
+          assert.ok(actif.liseré > autre.liseré, `son liseré est plus large : ${actif.liseré} > ${autre.liseré}`);
+        } finally {
+          app.db.prepare('UPDATE task_target SET status = ? WHERE id = ?').run(premiere.status, premiere.id);
+        }
       }
 
       await page.reload();
