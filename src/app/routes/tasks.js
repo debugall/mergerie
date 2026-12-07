@@ -11,6 +11,7 @@ const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const jobs = require('../../jobs');
+const workflow = require('../../jobs/workflow');
 const chaineVerif = require('../../jobs/chaine-verif');
 const chaineDiag = require('../../jobs/chaine-diagnostic');
 const chaineScen = require('../../jobs/chaine-scenario');
@@ -146,8 +147,9 @@ app.put('/api/tasks/:id', wrap((req, res) => {
     chaine ? (skillEnvoye === undefined ? tache.verify_chain_skill || null : chaineDiag.normaliserSkill(skillEnvoye)) : null,
     chaine ? (scenEnvoye === undefined ? tache.verify_chain_scenario || null : chaineScen.normaliserScenario(scenEnvoye)) : null,
     tache.id);
-  // « …puis converger » : modifiable tant que la session n'a pas été lancée — ensuite, « Converger » sur la carte.
-  if (tache.kind === 'code' && tache.status === 'new' && (req.body || {}).converge_after !== undefined) {
+  /* « …puis converger » : modifiable à tout moment. Sur une session déjà lancée, c'est le prochain lancement complet
+     qui converge — tant qu'elle n'a pas déjà convergé (`workflow.aConverge`). */
+  if (tache.kind === 'code' && (req.body || {}).converge_after !== undefined) {
     db.prepare('UPDATE task SET converge_after = ? WHERE id = ?').run(req.body.converge_after ? 1 : 0, tache.id);
   }
   savePiecesEtImages('task', tache.id, req.body || {});
@@ -309,9 +311,10 @@ app.post('/api/tasks/:id/run', wrap(async (req, res) => {
   }
   // Lancer à la main annule le lancement programmé : la session ne doit pas partir deux fois.
   jobs.programmation.programmer('task', tache.uid, 'run', null);
-  /* Le PREMIER lancement d'une session « …puis converger » converge : coder, pousser, ouvrir la MR, boucler.
-     Une relance ensuite reste une relance — la convergence se redemande depuis la carte. */
-  if (tache.kind === 'code' && tache.converge_after && tache.status === 'new' && !targetIds) {
+  /* Le lancement complet d'une session « …puis converger » converge : coder, pousser, ouvrir la MR, boucler. La case
+     peut avoir été cochée après un premier lancement (à l'édition). Une fois la session convergée, une relance reste
+     une relance — la convergence se redemande depuis la carte. */
+  if (tache.kind === 'code' && tache.converge_after && !targetIds && (tache.status === 'new' || !workflow.aConverge(tache))) {
     return res.json(jobs.startConvergeSessionJob(tache.id, parseConvergeOpts({})));
   }
   res.json(jobs.startTaskJob(tache.id, 'run', targetIds ? { targetIds } : {}));

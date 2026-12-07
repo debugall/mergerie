@@ -817,7 +817,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
 
     assert.equal((await page.locator('#taskModalTitle').textContent()).trim(), await tr('task.edit.code-title'));
     assert.equal(await page.locator('#taskSubmitOnly').isVisible(), false, 'on modifie : rien à créer');
-    // Jamais lancée : « …puis converger » se relit et se modifie encore (une session lancée converge depuis sa carte).
+    // « …puis converger » se relit et se modifie (lancée, elle convergera au prochain lancement complet).
     assert.equal((await app.api('GET', `/api/tasks/${creee.id}`)).body.task.status, 'new');
     assert.equal(await page.locator('#taskConvergeRow').isVisible(), true, 'pas encore lancée : la case est là');
     assert.equal(await page.locator('#taskForm [name="label"]').inputValue(), 'Ajout du cache');
@@ -854,6 +854,26 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
      où un sélecteur vide ne se remarque pas. Mais rouvrir une session déjà écrite où « aucun » a
      été choisi et enregistré est aussi une initialisation du sélecteur : sans distinction, ce
      même réflexe effaçait le retrait délibéré à chaque réouverture. */
+  test('codage : une session déjà lancée montre « …puis converger » à l’édition, et l’enregistre', async () => {
+    const cree = (await app.api('POST', '/api/tasks', { kind: 'code', prompt: 'Lancée', targets: [{ repo_id: repoApp, branch: 'ai/lancee' }] })).body;
+    // Lancée et poussée, sans convergence : c'est le cas où la case disparaissait.
+    app.db.prepare("UPDATE task SET status = 'pushed' WHERE id = ?").run(cree.id);
+    app.db.prepare("UPDATE task_target SET status = 'pushed' WHERE task_id = ?").run(cree.id);
+    await aller('code');
+    const carte = `#taskList .card[data-task="${cree.id}"]`;
+    await page.waitForSelector(carte);
+    await page.locator(`${carte} [data-tedit]`).click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    await page.locator('#taskConvergeRow').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#taskConvergeRow [name="converge_after"]').isChecked(), false);
+    await page.locator('#taskConvergeRow [name="converge_after"]').click();
+    await page.locator('#taskSubmit').click();
+    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
+    await attendreServeur(async () => app.db.prepare('SELECT converge_after FROM task WHERE id = ?').get(cree.id).converge_after === 1,
+      'cochée après le lancement, enregistrée');
+    await app.api('DELETE', `/api/tasks/${cree.id}`);
+  });
+
   test('codage : « aucun » vérificateur choisi en édition reste « aucun » à la réouverture', async () => {
     const avant = compte('task');
     const cree = (await app.api('POST', '/api/tasks', {

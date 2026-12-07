@@ -1466,8 +1466,9 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   un banc d'essai dans *Réglages → AI sessions*.
 - **⚡ Converger depuis une session — *du prompt à la MR convergée*.** La case
   `…puis converger jusqu’à 8/10 (3 passes max)` de la **modale de nouvelle session** — **retenue sur la
-  session** : elle se relit et se modifie à l'édition tant que la session n'a pas été lancée, et son premier
-  **`Lancer`** (la carte, la Supervision, « Lancer ma journée ») converge ; une relance ensuite reste une relance — et le bouton
+  session** : elle se relit et se modifie à l'édition, même après un lancement, et le **`Lancer`** complet (la carte, la
+  Supervision, « Lancer ma journée ») converge tant que la session n'a pas encore convergé — cochée sur une session déjà
+  lancée, c'est son prochain lancement qui converge ; une fois convergée, une relance reste une relance — et le bouton
   `Converger` d’une **session existante** — enchaînent **tout le chemin** sans
   intervention : l'IA **code** la tâche → **commit** → **push** → **crée la MR** (cible = la branche de
   départ) → puis lance la **boucle de convergence** (review → correction → re-review) jusqu'au seuil.

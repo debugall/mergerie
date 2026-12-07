@@ -84,8 +84,33 @@ describe('Converger depuis une session de dev IA', () => {
     const tg = (await app.api('GET', `/api/tasks/${task.id}`)).body.task.targets[0];
     assert.ok(tg.mr_iid, 'la MR est ouverte');
     assert.ok((await ligne()).workflow.etapes.some((e) => e.cle === 'converge-fin' && e.etat === 'fait'));
-    // Lancée : la case ne bouge plus, et « Relancer » reste une relance.
-    assert.equal((await app.api('PUT', `/api/tasks/${task.id}`, { converge_after: false })).body.converge_after, 1);
+    // Convergée : la case se modifie encore, mais « Relancer » reste une relance — on reconverge depuis la carte.
+    assert.equal((await app.api('PUT', `/api/tasks/${task.id}`, { converge_after: true })).body.converge_after, 1);
+    const relance = await app.api('POST', `/api/tasks/${task.id}/run`, {});
+    assert.equal(relance.body.kind, 'task');
+    await waitForJobs(app.api);
+  });
+
+  /* COCHÉE APRÈS COUP : une session lancée sans convergence, rouverte, « …puis converger » coché — le prochain
+     « Lancer » complet converge, et la frise l'annonce dès l'enregistrement. */
+  test('« …puis converger » coché sur une session déjà lancée : le prochain lancement complet converge', async () => {
+    const { repoId } = await addRepo('apres', 'grp/apres');
+    const task = (await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Ajoute un endpoint /sante',
+      targets: [{ repo_id: repoId, branch: 'ai/sante', base_branch: 'main' }],
+    })).body;
+    await app.api('POST', `/api/tasks/${task.id}/run`, {});
+    await waitForJobs(app.api);
+    assert.notEqual((await app.api('GET', `/api/tasks/${task.id}`)).body.task.status, 'new');
+    const ligne = async () => Object.values((await app.api('GET', '/api/cockpit')).body).flat().find((l) => l && l.task_id === task.id);
+    const avecBoucle = async () => ((await ligne()) || { workflow: { etapes: [] } }).workflow.etapes.some((e) => e.cle === 'review' || /^review/.test(e.cle));
+    assert.equal((await app.api('PUT', `/api/tasks/${task.id}`, { converge_after: true })).body.converge_after, 1, 'la case s’enregistre après le lancement');
+    if (await ligne()) assert.equal(await avecBoucle(), true, 'la frise annonce la convergence à venir');
+    const job = await app.api('POST', `/api/tasks/${task.id}/run`, {});
+    assert.equal(job.body.kind, 'converge-session', 'le lancement complet converge');
+    await waitForJobs(app.api);
+    assert.ok((await app.api('GET', `/api/tasks/${task.id}`)).body.task.targets[0].mr_iid, 'la MR est ouverte');
+    // Relancer un seul projet reste une relance, et une fois convergée la session ne reconverge pas d'elle-même.
     const relance = await app.api('POST', `/api/tasks/${task.id}/run`, {});
     assert.equal(relance.body.kind, 'task');
     await waitForJobs(app.api);

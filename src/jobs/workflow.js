@@ -208,6 +208,14 @@ function etapesChaine(task, chaine) {
   return out;
 }
 
+/* LA SESSION A-T-ELLE DÉJÀ CONVERGÉ ? Une boucle de convergence lancée depuis sa création sur la MR d'un de ses
+   projets. « …puis converger » ne fait converger le lancement complet qu'avant : une relance ensuite reste une
+   relance — on reconverge depuis la carte. */
+function aConverge(task) {
+  return !!db.prepare(`SELECT 1 FROM task_target tt JOIN mr ON mr.repo_id = tt.repo_id AND mr.iid = tt.mr_iid
+    JOIN convergence_run cr ON cr.mr_id = mr.id AND cr.started_at >= ? WHERE tt.task_id = ? LIMIT 1`).get(task.created_at || '', task.id);
+}
+
 function frise(task, { chaine = null, job = null } = {}) {
   const cibles = db.prepare(`SELECT tt.id, tt.repo_id, tt.status, tt.commit_sha, tt.mr_iid, tt.mr_url, tt.last_error, tt.followup_failed, r.project FROM task_target tt
     JOIN repo r ON r.id = tt.repo_id WHERE tt.task_id = ? ORDER BY tt.id`).all(task.id);
@@ -255,8 +263,9 @@ function frise(task, { chaine = null, job = null } = {}) {
     // La convergence de ce projet, lancée pour cette session (après sa création).
     const mr = c.mr_iid ? db.prepare('SELECT id FROM mr WHERE repo_id = ? AND iid = ?').get(c.repo_id, c.mr_iid) : null;
     const run = mr ? db.prepare('SELECT * FROM convergence_run WHERE mr_id = ? AND started_at >= ? ORDER BY id DESC LIMIT 1').get(mr.id, task.created_at || '') : null;
-    // Pas encore de boucle : elle viendra si le job converge, ou si la session pas encore lancée doit converger.
-    if (run || jobKind === 'converge-session' || (task.converge_after && ['new', 'running'].includes(task.status))) {
+    /* Pas encore de boucle : elle viendra si le job converge, ou si la session doit converger au prochain lancement
+       (« …puis converger », cochée à la création ou plus tard, à l'édition). */
+    if (run || jobKind === 'converge-session' || (task.converge_after && !aConverge(task))) {
       etapes.push(...etapesConvergence(run, projet, maxDefaut));
     }
     marquer();
@@ -419,4 +428,4 @@ function continuerLocal(lt, etapes, courante) {
   return null;
 }
 
-module.exports = { frise, friseLocale, etapesConvergence };
+module.exports = { frise, friseLocale, etapesConvergence, aConverge };

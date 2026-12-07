@@ -314,8 +314,9 @@ async function openTaskEdit(id, { chaine = false } = {}) {
   if (f.notify_jira) f.notify_jira.checked = !!t.notify_jira;
   if (f.review_after) f.review_after.checked = !!t.review_after;
   if (f.plan_first) f.plan_first.checked = !!t.plan_first;
-  // « …puis converger » se relit, et se modifie, tant que la session n'a pas été lancée.
-  if (taskKind === 'code' && t.status === 'new' && $('#taskConvergeRow')) {
+  /* « …puis converger » se relit et se modifie, même après un lancement : le prochain lancement complet converge
+     (tant que la session n'a pas déjà convergé — ensuite, « Converger » sur la carte). */
+  if (taskKind === 'code' && $('#taskConvergeRow')) {
     $('#taskConvergeRow').hidden = false;
     if (f.converge_after) f.converge_after.checked = !!t.converge_after;
   }

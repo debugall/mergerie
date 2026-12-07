@@ -1396,8 +1396,9 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   existing session. Resuming was first validated by a test bench in *Settings → AI sessions*.
 - **⚡ Converge from a session — *from prompt to converged MR*.** The
   `…then converge up to 8/10 (3 passes max)` checkbox of the **new session dialog** — **kept on the session**:
-  it is read back and can be changed when editing as long as the session has not been started, and its first
-  **`Start`** (the card, Supervision, “Start my day”) converges; a later re-run stays a re-run — and the
+  it is read back and can be changed when editing, even after a run, and the full **`Start`** (the card, Supervision,
+  “Start my day”) converges as long as the session has not converged yet — ticked on a session already run, its next
+  start converges; once converged, a re-run stays a re-run — and the
   `Converge` button of an **existing session** — chain **the whole path** without intervention: the AI **codes**
   the task → **commit** → **push** → **creates the MR** (target = the starting branch) → then starts the
   **convergence loop** (review → fix → re-review) until the threshold. You write an intention, you come
