@@ -153,6 +153,7 @@ function targetLine(t, tg, frise = '') {
     ${tg.has_output ? `<button class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : ''}
     ${showDiff ? `<button class="btn btn-sm" data-tgdiff="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}
     ${runTarget ? `<button class="btn btn-sm" data-tgrun="${tg.id}" data-task="${t.id}" title="${esc(tg.status === 'new' ? tr('task.title.run-target') : tr('task.title.rerun-target'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${tr('task.btn.run-target')}</button>` : ''}
+    ${tg.status === 'error' && tg.followup_failed ? `<button class="btn btn-sm" data-tgreplay="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.replay-followup', { instruction: tg.followup_failed }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('local.btn.replay-followup')}</button>` : ''}
     ${followTarget ? `<button class="btn btn-sm" data-tgfollow="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.request-fix-target', { project: tg.project }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr(enCoursIci ? 'task.btn.draft-followup' : 'task.btn.request-fix')}</button>` : ''}
     ${peutRattraper ? (() => {
       /* RATTRAPER LA BRANCHE DE DÉPART. Le cas : la merge request existe, la branche de départ
@@ -386,6 +387,12 @@ function wireTaskActions() {
     });
   });
 
+  // Le suivi qui a échoué sur ce projet, rejoué tel quel — « Lancer » recoderait la demande initiale.
+  on('[data-tgreplay]', (b) => {
+    busy(b, () => api(`/tasks/${b.dataset.task}/followup/replay`, { method: 'POST', body: { targets: [Number(b.dataset.tgreplay)] } }))
+      .then(() => { toast(tr('toast.projet-lance')); loadTasks(); refreshStatus(); })
+      .catch((e) => toast(explainError(e.message), true));
+  });
   on('[data-tgrun]', async (b) => {
     const t2 = allTasks.find((x) => x.id === Number(b.dataset.task));
     const tg = ((t2 && t2.targets) || []).find((x) => x.id === Number(b.dataset.tgrun));

@@ -805,7 +805,7 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
 
 // Session de codage : chaque projet est traité l'un après l'autre. Un projet en échec
 // n'interrompt pas les suivants — son erreur est consignée sur SA ligne.
-async function runCodeTask(task, { promptText, promptRepli, message, allowCreate, onLog, passKind, targetIds, imageIds, planOnly, scenAvecTests, lectureSeule }) {
+async function runCodeTask(task, { promptText, promptRepli, message, allowCreate, onLog, passKind, targetIds, imageIds, planOnly, scenAvecTests, lectureSeule, suivi = null }) {
   /* `targetIds` restreint la passe à certains projets. Une session multi-dépôts se relançait
      forcément EN ENTIER : sur dix dépôts dont six ont réussi, cela coûtait six appels IA pour
      refaire un travail bon, et faisait repasser l'agent sur du code qu'on ne voulait plus voir
@@ -818,12 +818,13 @@ async function runCodeTask(task, { promptText, promptRepli, message, allowCreate
   let ok = 0; let waiting = 0; let planned = 0; const fails = [];
   for (const tg of targets) {
     onLog(`──────── ${tg.project} · ${tg.branch} ────────`);
-    setTarget(tg.id, { status: 'running', last_error: null });
+    setTarget(tg.id, { status: 'running', last_error: null, followup_failed: null });
     try {
       const r = await execOnTarget(task, tg, { promptText, promptRepli, message, allowCreate, onLog, passKind, imageIds, planOnly, scenAvecTests, lectureSeule });
       if (r && r.needsInput) waiting += 1; else if (r && r.planned) planned += 1; else ok += 1;
     } catch (e) {
-      setTarget(tg.id, { status: 'error', last_error: e.message });
+      // Un suivi qui échoue garde sa consigne : « Continuer » le rejoue, pas la demande initiale.
+      setTarget(tg.id, { status: 'error', last_error: e.message, followup_failed: suivi });
       fails.push({ project: tg.project, error: e.message });
       onLog(t('log.task.project-error', { project: tg.project, message: e.message }));
     }
@@ -1192,7 +1193,7 @@ async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds,
     onLog(t('log.task.tests-only'));
     syncTaskStatus(task.id);
   } else {
-    r = await runCodeTask(task, { promptText, message, allowCreate: false, onLog, passKind, targetIds, imageIds, scenAvecTests: testsPasses.length > 0, lectureSeule });
+    r = await runCodeTask(task, { promptText, message, allowCreate: false, onLog, passKind, targetIds, imageIds, scenAvecTests: testsPasses.length > 0, lectureSeule, suivi: passKind === 'followup' ? instr : null });
   }
   if (passKind === 'scenario' && testsPasses.length) {
     for (const p of testsPasses) await passeDepotTests(task, p, { onLog, message });

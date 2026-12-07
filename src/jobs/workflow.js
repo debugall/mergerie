@@ -209,7 +209,7 @@ function etapesChaine(task, chaine) {
 }
 
 function frise(task, { chaine = null, job = null } = {}) {
-  const cibles = db.prepare(`SELECT tt.id, tt.repo_id, tt.status, tt.commit_sha, tt.mr_iid, tt.mr_url, tt.last_error, r.project FROM task_target tt
+  const cibles = db.prepare(`SELECT tt.id, tt.repo_id, tt.status, tt.commit_sha, tt.mr_iid, tt.mr_url, tt.last_error, tt.followup_failed, r.project FROM task_target tt
     JOIN repo r ON r.id = tt.repo_id WHERE tt.task_id = ? ORDER BY tt.id`).all(task.id);
   const plusieurs = cibles.length > 1;
   const jobKind = job ? (db.prepare('SELECT kind FROM job WHERE id = ?').get(job.jobId) || {}).kind : null;
@@ -312,6 +312,9 @@ function continuer(task, etapes, courante, cibles, chaine) {
   if (e && e.etat === 'a_toi' && (e.cle === 'code' || e.cle === 'fix')) return { action: 'repondre' };
   if (e && e.etat === 'echec') {
     if (e.cle === 'code' || e.cle === 'plan') {
+      // Un SUIVI a échoué : on le rejoue, lui — recoder rejouerait la demande initiale de la session.
+      const suivis = cibles.filter((c) => c.status === 'error' && c.followup_failed).map((c) => c.id);
+      if (suivis.length) return { action: 'suivi', targets: suivis };
       // Ceux en échec ; sinon ceux qui n'ont rien commité. Jamais tous d'office : ceux qui ont réussi n'ont rien à refaire.
       const enEchec = cibles.filter((c) => c.status === 'error').map((c) => c.id);
       const ids = enEchec.length ? enEchec
@@ -405,6 +408,9 @@ function continuerLocal(lt, etapes, courante) {
   if (e.etat === 'a_toi' && e.cle === 'code') return { action: 'repondre' };
   if (e.etat === 'echec' && (e.cle === 'code' || e.cle === 'plan')) {
     const ids = [...new Set(etapes.filter((x) => (x.cle === 'code' || x.cle === 'plan') && x.etat === 'echec').map((x) => x.dir_id))].filter(Boolean);
+    // Un suivi a échoué dans un dossier : on le rejoue, lui, pas la demande initiale.
+    const suivis = db.prepare("SELECT id FROM local_task_dir WHERE task_id = ? AND status = 'error' AND followup_failed IS NOT NULL ORDER BY id").all(lt.id).map((x) => x.id);
+    if (suivis.length) return { action: 'suivi', targets: suivis };
     return { action: 'code', targets: ids };
   }
   if ((e.etat === 'echec' || e.etat === 'a_toi') && ['commit', 'push', 'mr', 'review', 'fix', 'converge-fin'].includes(e.cle) && lt.branch && lt.converge_after) {

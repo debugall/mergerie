@@ -397,6 +397,9 @@ describe('La frise du déroulé, cas par cas', () => {
         ['code', { action: 'chaine' }, 'POST /api/tasks/987654/chaine/relancer {}'],
         ['local', { action: 'code', targets: [5] }, 'POST /api/local-tasks/987654/run {"dirs":[5]}'],
         ['local', { action: 'converge' }, 'POST /api/local-tasks/987654/converge {}'],
+        // Un suivi en échec se rejoue, lui — pas la demande initiale.
+        ['code', { action: 'suivi', targets: [4] }, 'POST /api/tasks/987654/followup/replay {"targets":[4]}'],
+        ['local', { action: 'suivi', targets: [5] }, 'POST /api/local-tasks/987654/followup/replay {"dirs":[5]}'],
       ];
       for (const [kind, continuer, attendu] of cas) {
         await poser({ id: 987654, kind, workflow: { etapes: [{ cle: 'code', etat: 'echec' }], courante: 0, continuer } });

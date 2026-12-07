@@ -267,7 +267,7 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
   const k = wf.continuer;
   const continuer = k ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="${esc(s.kind || 'code')}" data-action="${esc(k.action)}"
       data-targets="${esc((k.targets || []).join(','))}" title="${esc(tr(`cockpit.wf.continue.${k.action}`))}">
-      <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : 'play'}"/></svg>${esc(tr(k.plan ? 'cockpit.wf.read-plan' : k.action === 'repondre' ? 'cockpit.wf.answer' : 'cockpit.wf.continue'))}</button>` : '';
+      <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : k.action === 'suivi' ? 'repeat' : 'play'}"/></svg>${esc(tr(k.plan ? 'cockpit.wf.read-plan' : k.action === 'repondre' ? 'cockpit.wf.answer' : k.action === 'suivi' ? 'local.btn.replay-followup' : 'cockpit.wf.continue'))}</button>` : '';
   let continuerPose = false;
   /* Une bande : le rail des phases, puis le détail de la phase ouverte. `ref` distingue les bandes d'une même
      frise ; la première qui porte l'étape arrêtée reçoit « Continuer », sous cette phase. */
@@ -344,10 +344,12 @@ const FRISE_ROUTES = {
     push: (id) => [`/tasks/${id}/push-all`, {}],
     converge: (id) => [`/tasks/${id}/converge`, {}],
     chaine: (id) => [`/tasks/${id}/chaine/relancer`, {}],
+    suivi: (id, b) => [`/tasks/${id}/followup/replay`, { targets: friseCibles(b) }],
   },
   local: {
     code: (id, b) => [`/local-tasks/${id}/run`, { dirs: friseCibles(b) }],
     converge: (id) => [`/local-tasks/${id}/converge`, {}],
+    suivi: (id, b) => [`/local-tasks/${id}/followup/replay`, { dirs: friseCibles(b) }],
   },
 };
 const friseCibles = (b) => (b.dataset.targets || '').split(',').filter(Boolean).map(Number);

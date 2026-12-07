@@ -212,6 +212,9 @@ try { db.exec('ALTER TABLE local_task_dir ADD COLUMN followup_failed TEXT'); } c
 try { db.exec('ALTER TABLE task_target ADD COLUMN recreate_branch INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 // …et sa merge request, déjà ouverte vers l'ancienne, change de cible après le push qui suit (`session/mrs.recibleMr`).
 try { db.exec('ALTER TABLE task_target ADD COLUMN retarget_mr INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+/* LE SUIVI QUI A ÉCHOUÉ sur ce projet, comme `local_task_dir.followup_failed` : « Continuer » et « Rejouer le
+   suivi » le relancent tel quel — sans lui, ils recodaient la demande initiale de la session. */
+try { db.exec('ALTER TABLE task_target ADD COLUMN followup_failed TEXT'); } catch { /* déjà présente */ }
 for (const table of ['local_task_dir', 'task_target']) {
   for (const col of ['followup_draft TEXT', 'followup_auto INTEGER DEFAULT 0']) {
     try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`); } catch { /* déjà présente */ }

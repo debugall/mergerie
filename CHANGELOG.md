@@ -23,6 +23,10 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ### Removed
 - **The "Edit prompt" template** (Settings → Merge Request, and repository groups). Nothing read it: asking the AI to change a report reuses the review template. Editing it had no effect.
 
+### Fixed
+
+- **AI Dev: when a follow-up fails on one repository, `Continue` replays that follow-up, not the initial request.** It used to code the failed repository again from the session's original prompt, and the follow-up's instruction was lost. The failed follow-up is now kept on its repository, whose line also offers `Replay the follow-up` (instruction on hover). Out-of-repository sessions: `Continue` replays a folder's failed follow-up the same way.
+
 ## [4.1.0] - 2026-12-06
 
 ### Added

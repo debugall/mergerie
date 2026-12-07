@@ -347,6 +347,14 @@ app.post('/api/local-tasks/:id/dirs/:did/followup/replay', wrap((req, res) => {
   if (d.status !== 'error' || !d.followup_failed) throw new Error(t('err.local-followup-nothing-to-replay'));
   res.json(jobs.startLocalJob(lt.id, { instruction: d.followup_failed, dirIds: [d.id] }));
 }));
+// Les suivis en échec de plusieurs dossiers (`dirs`, tous sans), comme `/api/tasks/:id/followup/replay`.
+app.post('/api/local-tasks/:id/followup/replay', wrap((req, res) => {
+  const lt = localTaskById(Number(req.params.id));
+  if (!lt) throw new Error(t('err.session-introuvable'));
+  const lances = jobs.rejouerSuivisEchoues('local', lt.id, { ids: normalizeDirIds(lt.id, req.body && req.body.dirs) });
+  if (!lances.length) throw new Error(t('err.followup-nothing-to-replay'));
+  res.json({ jobs: lances });
+}));
 // Suivi en attente d'une session hors dépôt — même contrat que POST /tasks/:id/followup-draft.
 app.put('/api/local-tasks/:id/followup-draft', wrap((req, res) => {
   const lt = localTaskById(Number(req.params.id));

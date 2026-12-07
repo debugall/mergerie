@@ -39,4 +39,15 @@ function envoyerSuivisUnites(scope, sessionId, { ids = null, auto = false, onLog
 }
 const suivisUnitesAuto = (scope, sessionId, onLog) => envoyerSuivisUnites(scope, sessionId, { auto: true, onLog });
 
-module.exports = { envoyerSuivisUnites, suivisUnitesAuto, UNITES };
+/* REJOUER LES SUIVIS QUI ONT ÉCHOUÉ (`ids` : ces unités-là seulement) : chacun repart tel qu'il était parti, dans
+   son projet ou son dossier seul, un job chacun, en file. Relancer le codage aurait rejoué la demande initiale. */
+function rejouerSuivisEchoues(scope, sessionId, { ids = null } = {}) {
+  const u = UNITES[scope];
+  const lignes = db.prepare(`SELECT id, followup_failed FROM ${u.table} WHERE task_id = ? AND status = 'error' AND followup_failed IS NOT NULL ORDER BY id`)
+    .all(sessionId).filter((l) => !ids || ids.includes(l.id));
+  return lignes.map((l) => (scope === 'local'
+    ? startLocalJob(sessionId, { instruction: l.followup_failed, dirIds: [l.id] })
+    : startTaskJob(sessionId, 'followup', { instruction: l.followup_failed, targetIds: [l.id] })));
+}
+
+module.exports = { envoyerSuivisUnites, suivisUnitesAuto, rejouerSuivisEchoues, UNITES };

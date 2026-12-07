@@ -30,10 +30,10 @@ require('./runners/verify');
 require('./runners/merge-ai');
 require('./runners/periode');
 
-const { envoyerSuivisUnites } = require('./suivis-unites');
+const { envoyerSuivisUnites, rejouerSuivisEchoues } = require('./suivis-unites');
 
 module.exports = {
-  envoyerSuivisUnites,
+  envoyerSuivisUnites, rejouerSuivisEchoues,
   startVerifyJob, verifyBloquePar, preparerVerificationApres,
   verifierPour, appliquerModes, creerVerification, ciblesDepuisBranches, planVerif,
   startJob, startTaskJob, startGitJob, startConvergeJob, startConvergeSessionJob,

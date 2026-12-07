@@ -1175,7 +1175,9 @@ Une boucle de convergence coupée par un arrêt du serveur est arrêtée au red�
 était marquée en échec.
 
 **`Continuer`.** Quand le déroulé s'arrête sur une étape, un bouton **`Continuer`** à côté de l'étape en
-cours le fait repartir de là : codage en échec → le codage repart sur les projets qui n'ont pas abouti ;
+cours le fait repartir de là : codage en échec → le codage repart sur les projets qui n'ont pas abouti —
+sauf si c'est un **suivi** qui a échoué : le bouton devient **`Rejouer le suivi`** et relance ce suivi-là, sur
+ces projets seuls, pas la demande initiale (la ligne du projet propose le même bouton, la consigne au survol) ;
 push refusé → ce qui est commité est poussé ; convergence coupée ou en erreur → la convergence reprend
 (le code déjà fait n'est pas refait, la MR ouverte est reprise), puis la chaîne part d'elle-même ;
 vérificateur, diagnostic ou scénario arrêté → la chaîne repart de ce qui n'est pas vert (comme
@@ -1187,7 +1189,7 @@ la convergence. Rien ne s'affiche tant qu'un job tourne.
 Sur une session **hors dépôt**, la frise suit chaque dossier : **Plan** si la case est cochée, **Codage**, puis — avec une branche —
 **Commit**, **Push**, **Merge request** (sautée, avec la raison, quand le remote du dossier n'est pas un
 dépôt connu) et la boucle de convergence ; plusieurs dossiers, une frise par dossier. `Continuer` y
-recode les seuls dossiers en échec, et reprend par « Converger » un commit, un push, une MR ou une
+recode les seuls dossiers en échec (ou y rejoue le suivi qui a échoué), et reprend par « Converger » un commit, un push, une MR ou une
 convergence arrêtés quand la session devait converger.
 
 **« Lancer ma journée ».** Tape des clés de tickets, ou coche-les dans **`Mes tickets`** (tes tickets non
@@ -1490,8 +1492,8 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   **`Rejouer le suivi`** (la consigne au survol), qui le relance dans ce dossier seul, et garde **`Envoyer un suivi`**,
   prérempli de cette consigne pour la corriger avant de la renvoyer. Comme sur dépôt, pendant qu'un dossier
   travaille, les autres gardent leur suivi — en file, ou enregistré sous leur ligne avec sa case « à la fin du
-  travail en cours » — et la carte propose `Envoyer les suivis enregistrés (N)`. `Continuer` et `Relancer les projets en échec`,
-  eux, refont la tâche d'origine. Chaque dossier traité a aussi son **`Voir le diff`** :
+  travail en cours » — et la carte propose `Envoyer les suivis enregistrés (N)`. `Continuer` rejoue lui aussi le suivi
+  en échec ; `Relancer les projets en échec`, lui, refait la tâche d'origine. Chaque dossier traité a aussi son **`Voir le diff`** :
   tout ce que la session y a changé, de la première passe à la dernière (ce que tu y as modifié toi-même entre deux
   passes compris, comme un commit à la main dans une branche), dans la même vue que le diff d'un projet de codage —
   lu dans le dépôt de suivi de Mergerie, rien n'est posé dans ton dossier. Comme pour le codage sur dépôt, chaque dossier expose

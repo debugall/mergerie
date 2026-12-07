@@ -1123,7 +1123,9 @@ it is at and its status —, and `Continue`.
 A convergence loop cut by a server stop is stopped at restart, the step it was at marked failed.
 
 **`Continue`.** When the workflow stops on a step, a **`Continue`** button next to the current step starts it
-again from there: failed coding → coding runs again on the projects that did not finish; refused push →
+again from there: failed coding → coding runs again on the projects that did not finish — unless a
+**follow-up** is what failed: the button becomes **`Replay the follow-up`** and runs that follow-up again, on
+those projects only, not the initial request (the project's line offers the same button, instruction on hover); refused push →
 what is committed is pushed; convergence cut or failed → convergence resumes (code already done is not
 redone, the open MR is reused), then the chain starts by itself; stopped verifier, diagnosis or scenario →
 the chain runs again from what is not green (like `Run again`); a chain that never started although the
@@ -1134,7 +1136,7 @@ brings `Continue` back, which resumes convergence. Nothing shows while a job run
 On a **local repo** session, the strip follows each folder: **Plan** when the box is ticked, **Coding**, then — with a branch — **Commit**,
 **Push**, **Merge request** (skipped, with the reason, when the folder's remote is not a known repository)
 and the convergence loop; with several folders, one strip per folder. `Continue` there codes again only
-the failed folders, and resumes a stopped commit, push, MR or convergence through “Converge” when the
+the failed folders (or replays the follow-up that failed there), and resumes a stopped commit, push, MR or convergence through “Converge” when the
 session was meant to converge.
 
 **“Start my day”.** Type ticket keys, or tick them in **`My tickets`** (your unfinished tickets — one Jira
@@ -1418,8 +1420,8 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   (the instruction on hover), which runs it again in that folder only, and keeps **`Send a follow-up`**, prefilled with
   that instruction so you can fix it before sending it again. As with repositories, while one folder works the
   others keep their follow-up — queued, or saved under their line with its “when the work in progress finishes”
-  box — and the card offers `Send saved follow-ups (N)`. `Continue` and `Re-run failed projects` redo the original
-  task instead. Each processed folder also has its **`View diff`**:
+  box — and the card offers `Send saved follow-ups (N)`. `Continue` replays the failed
+  follow-up too; `Re-run failed projects` redoes the original task instead. Each processed folder also has its **`View diff`**:
   everything the session changed there, from the first pass to the last (including what you changed yourself between
   two passes, like a manual commit on a branch), in the same view as a coding project's diff — read from Mergerie's
   tracking repository, nothing is written to your folder. As with repository

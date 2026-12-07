@@ -42,6 +42,14 @@ app.post('/api/tasks/:id/followup', wrap((req, res) => {
     { instruction, ...(targetIds ? { targetIds } : {}), ...(imageIds.length ? { imageIds } : {}) });
   res.json(targetIds && (req.body.instruction || '').trim() ? envoyerSuiviCible('task_target', targetIds, lancer) : envoyerSuivi('task', tache, lancer));
 }));
+/* REJOUER LE SUIVI QUI A ÉCHOUÉ sur ces projets (`targets`, tous ceux en échec sans), tel qu'il était parti. */
+app.post('/api/tasks/:id/followup/replay', wrap((req, res) => {
+  const tache = taskById(Number(req.params.id));
+  if (!tache) throw new Error(t('err.session-introuvable'));
+  const lances = jobs.rejouerSuivisEchoues('task', tache.id, { ids: normalizeTargetIds(tache.id, req.body && req.body.targets) });
+  if (!lances.length) throw new Error(t('err.followup-nothing-to-replay'));
+  res.json({ jobs: lances });
+}));
 /* LE SUIVI ENREGISTRÉ D'UN PROJET — écrit pendant qu'un autre tourne. Même contrat que `followup-draft` de la
    session, sans date : vide, il s'efface. */
 app.put('/api/tasks/:id/targets/:tid/followup-draft', wrap((req, res) => {
