@@ -409,10 +409,12 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
            dépliés, ils se fondaient et on ne savait plus dans lequel on lisait. */
         const style = await page.locator(`${carte} .targets`).evaluate((el) => ({
           gap: parseFloat(getComputedStyle(el).rowGap),
-          liseré: parseFloat(getComputedStyle(el.querySelector('.target-line')).borderLeftWidth),
+          liseré: parseFloat(getComputedStyle(el.querySelector('.target-bloc')).borderLeftWidth),
+          ligneDansBloc: !!el.querySelector(':scope > .target-bloc > .target-line'),
         }));
         assert.ok(style.gap >= 8, `les blocs sont espacés : ${style.gap}px`);
         assert.ok(style.liseré >= 3, `chaque bloc porte un liseré : ${style.liseré}px`);
+        assert.ok(style.ligneDansBloc, 'la ligne du dépôt est dans son bloc');
       }
 
       await page.reload();

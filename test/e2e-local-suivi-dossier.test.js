@@ -314,6 +314,9 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
       }
       await carte.locator(`[data-ldfollowdraft="${dirs[1].id}"]`).waitFor();
       assert.match(await carte.locator(`[data-ldfollowdraft="${dirs[1].id}"]`).textContent(), /Mets la licence en MIT/);
+      // Dans le bloc de SON dossier, sous sa ligne.
+      assert.equal(await carte.locator(`[data-ldfollowdraft="${dirs[1].id}"]`)
+        .evaluate((el) => el.closest('.target-bloc').querySelector('.local-dir-path').textContent), dirs[1].path);
 
       // Le travail en cours s'est arrêté sans finir : on l'envoie à la main, depuis la carte.
       app.db.prepare("UPDATE local_task SET status = 'done' WHERE id = ?").run(lt.id);

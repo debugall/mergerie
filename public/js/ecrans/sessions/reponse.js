@@ -104,7 +104,9 @@ function targetLine(t, tg, frise = '') {
   const followTarget = (t.targets || []).length > 1 && (['committed', 'pushed'].includes(tg.status) || enCoursIci);
   const sessionTourne = t.status === 'running' || (t.targets || []).some((x) => x.status === 'running');
   const defaultMrTitle = t.commit_message || `${tg.branch}: ${(t.prompt || '').split('\n')[0].slice(0, 72)}`;
-  return `<div class="target-line">
+  /* UN BLOC PAR PROJET : sa ligne, son suivi enregistré, ses questions, son plan. Frères dans
+     .targets, le suivi d'un dépôt se lisait comme un bloc à part — à quel dépôt était-il ? */
+  return `<div class="target-bloc"><div class="target-line">
     <span class="tag ${st.cls}">${st.label}</span>
     ${tg.status === 'error' ? '' : targetStepper(tg)}
     ${badgeTestsCible(tg)}
@@ -175,7 +177,7 @@ function targetLine(t, tg, frise = '') {
     <button class="btn" data-tgfollowsave="${tg.id}" data-task="${t.id}">${tr('task.btn.save-followup')}</button>
     ${enCoursIci ? '' : `<button class="btn btn-primary" data-followsubmit="${t.id}" data-followtarget="${tg.id}">${tr('task.btn.run-iteration')}</button>`}
   </div>` : ''}${suiviUniteBlock(tg, 'tg', 'task', t.id)}${tg.status === 'needs_input' && tg.questions && tg.questions.length
-    ? (sessionEtrangere(t, tg) ? questionsLecture(t, tg) : questionsForm(t, tg, `/tasks/${t.id}/targets/${tg.id}/answer`)) : ''}${tg.status === 'planned' ? planForm(t, tg) : ''}`;
+    ? (sessionEtrangere(t, tg) ? questionsLecture(t, tg) : questionsForm(t, tg, `/tasks/${t.id}/targets/${tg.id}/answer`)) : ''}${tg.status === 'planned' ? planForm(t, tg) : ''}</div>`;
 }
 
 /* LA QUESTION D'UN COLLÈGUE SE LIT, ELLE NE SE RÉPOND PAS D'ICI : son agent attend sur son poste, et un

@@ -75,7 +75,8 @@ function localDirLine(d, t, frise = '') {
   const suiviDossier = t && (t.dirs || []).length > 1 && (dejaTraite(d) || enCoursIci);
   // Le suivi qui a échoué ici, rejouable d'un clic — même sur une session à un seul dossier.
   const rejouer = t && d.status === 'error' && d.followup_failed;
-  return `<div class="target-line"><span class="tag ${st.cls}">${st.label}</span>`
+  // Un bloc par dossier : sa ligne et ce qui s'y rattache (suivi, questions, plan), comme un projet de codage.
+  return `<div class="target-bloc"><div class="target-line"><span class="tag ${st.cls}">${st.label}</span>`
     + `<code class="local-dir-path">${esc(d.path)}</code>`
     + localGitTags(d)
     + `${d.last_error ? `<span class="muted" title="${esc(d.last_error)}">${svgIco('alert')}</span>` : ''}`
@@ -106,7 +107,7 @@ function localDirLine(d, t, frise = '') {
        la réponse ne repart que dans celui-là. Un formulaire par dossier, donc. */
     + `${d.status === 'needs_input' && d.questions && d.questions.length && t
       ? questionsForm(t, d, `/local-tasks/${t.id}/dirs/${d.id}/answer`) : ''}`
-    + `${d.status === 'planned' && t ? localPlanForm(t, d) : ''}`;
+    + `${d.status === 'planned' && t ? localPlanForm(t, d) : ''}</div>`;
 }
 
 /* LE PLAN À APPROUVER d'un dossier (« Planifier d'abord ») — le pendant de `planForm` sur dépôt : lire le

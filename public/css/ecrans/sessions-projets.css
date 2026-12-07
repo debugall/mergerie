@@ -169,13 +169,20 @@
 .task-chaine-local.is-validated, .task-chaine-local.is-passed { color: var(--ok-text); }
 .task-validation-locale { cursor: pointer; }
 
-/* PLUSIEURS DÉPÔTS, UN BLOC CHACUN, QUI SE VOIT. Même fond que la carte, bordure pâle et 4 px
-   d'écart : dépliés, les blocs se fondaient et on ne savait plus dans lequel on lisait. Un liseré
-   d'accent à gauche, une bordure plus franche, de l'air entre eux, et le nom du dépôt en titre. */
-.targets:has(> .target-line ~ .target-line) { gap: var(--s-3); }
-.targets:has(> .target-line ~ .target-line) > .target-line {
-  border-color: color-mix(in srgb, var(--text) 18%, var(--line));
+/* Le bloc d'un projet : sa ligne, puis ce qui lui appartient (suivi enregistré, questions, plan). */
+.target-bloc { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+/* PLUSIEURS DÉPÔTS, UN BLOC CHACUN, QUI SE VOIT. Dépliés, les blocs se fondaient, et le suivi
+   enregistré d'un dépôt flottait entre deux lignes sans dire à qui il était. Le cadre et le
+   liseré d'accent entourent la ligne ET ce qui s'y rattache ; de l'air entre les blocs, et le nom
+   du dépôt en titre. */
+.targets:has(> .target-bloc ~ .target-bloc) { gap: var(--s-3); }
+.targets:has(> .target-bloc ~ .target-bloc) > .target-bloc {
+  border: 1px solid color-mix(in srgb, var(--text) 18%, var(--line));
   border-left: 3px solid var(--accent);
-  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  padding: var(--s-2);
 }
-.targets:has(> .target-line ~ .target-line) > .target-line > .t-name { font-size: var(--fs-md); font-weight: var(--fw-sem); }
+.targets:has(> .target-bloc ~ .target-bloc) > .target-bloc > .target-line { padding: var(--s-2) var(--s-3); }
+.targets:has(> .target-bloc ~ .target-bloc) > .target-bloc > .target-line > .t-name { font-size: var(--fs-md); font-weight: var(--fw-sem); }
+.targets:has(> .target-bloc ~ .target-bloc) > .target-bloc > .followup-draft { margin-top: 0; }

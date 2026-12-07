@@ -211,6 +211,9 @@ describe('Menu Dev IA — les gestes d’une session de codage', { skip: dispo ?
     await attendreServeur(async () => (await cible(ids.multi, repoApp)).followup_draft === 'Documente le cache', 'le suivi du projet est enregistré');
     assert.equal((await cible(ids.multi, repoApp)).followup_auto, 1);
     await page.locator(`${carte(ids.multi)} [data-tgfollowdraft="${tgApp.id}"]`).waitFor();
+    // Le suivi enregistré est DANS le bloc de son dépôt, sous sa ligne : on voit à qui il appartient.
+    assert.match(await page.locator(`${carte(ids.multi)} [data-tgfollowdraft="${tgApp.id}"]`)
+      .evaluate((el) => el.closest('.target-bloc').querySelector('.t-name').textContent), /grp\/app/);
 
     // Le travail sur lib se termine (un suivi ciblé) : celui d'app part derrière, tout seul.
     app.db.prepare('UPDATE task_target SET status = ? WHERE id = ?').run(statutLib, tgLib.id);

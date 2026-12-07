@@ -1585,6 +1585,15 @@ mrsP3x.forEach((mr) => {
     mr.sha.slice(0, 7), mr.iid, mr.web_url
       || `https://gitlab.demo/${mr.project}/-/merge_requests/${mr.iid}`, at(0.5));
 });
+/* UN SUIVI ENREGISTRÉ SUR UN SEUL DÉPÔT : il s'affiche dans le bloc de ce dépôt, sous sa ligne — sur
+   une session à cinq dépôts, c'est là qu'on voit à qui il appartient. */
+{
+  const premier = mrsP3x[0];
+  if (premier) {
+    db.prepare('UPDATE task_target SET followup_draft = ? WHERE task_id = ? AND repo_id = ?')
+      .run('Renomme instalments en installments partout, y compris dans le contrat.', tP3x.lastInsertRowid, repoIds[premier.project]);
+  }
+}
 
 /* ---------- Git → Vérificateur : une préparation et son dernier lancement ----------
    Trois dépôts sur leur ref (deux branches, un tag livré), trois vérificateurs en séquence. Le
