@@ -2383,7 +2383,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   Uncommitted changes come along to the new branch, as with `git switch`; git refuses if one of them would be
   overwritten, and nothing moves. The header also holds **Merge…** (another branch into the current one,
   picked from a searchable list; work in progress must be committed or stashed first), **Pull**
-  (fast-forward only), **Push** (creates the remote branch on the first push) and ⟳. **Hovering any button says what it does and the exact git command it
+  (fast-forward only), **Push** (creates the remote branch on the first push), **Update from origin** (see the Timeline below; it applies to every tab) and ⟳. **Hovering any button says what it does and the exact git command it
   will run** — with the ticked files, the SHA, the branch or the typed message. The **full screen** button, at the end of the header, spreads the area (header, tabs,
   columns) over the whole window; Esc or the same button leaves it. Four panes, the list on the
   left and the detail on the right:
@@ -2443,7 +2443,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     (branch or commit, searchable list; the current branch by default, or the clicked branch through
     **Create a tag on the tip**), an optional message (the tag is then annotated) and **Push to origin**,
     ticked by default. A click on a tag **deletes** it, on origin too while the confirmation's box stays
-    ticked: a forge protecting the tag refuses, and it stays here too. **Update from origin** runs
+    ticked: a forge protecting the tag refuses, and it stays here too. **Update from origin**, in the repository header (greyed out without an `origin` remote), runs
     `git fetch --prune --prune-tags --force origin`: branches and tags gone from origin go from here — your
     local branches do not move, and the never-pushed local tags that would go are named in the confirmation
     first. A branch's popup also has the explorer's gestures, here in the folder. **Bring in changes from a

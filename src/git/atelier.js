@@ -172,6 +172,7 @@ async function etat(rootId, name) {
   await compterLignes(dir, st);
   st.stashs = await nbStashs(dir);
   st.remote = await aUnRemote(dir);
+  st.origin = await aOrigin(dir);
   Object.assign(st, await brancheS(dir));
   /* HEAD détachée (après « Se placer sur ce commit ») : l'écran propose d'en sortir, vers la
      branche d'où l'on venait d'abord. */
@@ -269,6 +270,12 @@ async function operation(dir, st) {
   if (!op && conflits) op = { type: 'inconnue', ours: ici, theirs: null };
   if (op) op.conflits = conflits;
   return op;
+}
+
+// « Actualiser depuis origin » ne parle qu'à `origin`, pas au premier remote venu.
+async function aOrigin(dir) {
+  try { return (await g(dir, ['remote'])).stdout.split('\n').map((s) => s.trim()).includes('origin'); }
+  catch { return false; }
 }
 
 async function aUnRemote(dir) {

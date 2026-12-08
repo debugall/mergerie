@@ -107,6 +107,8 @@ async function atlCharger({ silencieux = false } = {}) {
   atlRendre();
 }
 
+const ATL_CMD_ACTUALISER = 'git fetch --prune --prune-tags --force origin';
+
 function atlTeteHtml(d) {
   const pos = d.detached
     ? `<span class="atl-branche atl-detachee">${svgIco('alert')} ${esc(tr('git.atelier.detached', { sha: String(d.sha || '').slice(0, 7) }))}</span>`
@@ -120,6 +122,7 @@ function atlTeteHtml(d) {
     <button type="button" class="git-cmd-copy atl-chemin" data-copy-txt="${esc(d.path)}" title="${esc(tr('ui.copy'))}"><code>${esc(d.path)}</code></button>
     <span class="atl-tete-actions">
       ${d.detached ? '' : `<button type="button" class="btn btn-sm" id="atlMergerOuvrir" aria-expanded="${ATL.mergerOuvert ? 'true' : 'false'}"${atlBulle('merge-open', 'git merge --no-edit <branche>', { branch: d.branch || '' })}>${svgIco('merge')}<span>${esc(tr('git.atelier.merge-open'))}</span></button>`}
+      <button type="button" class="btn btn-sm" id="atlActualiser"${d.origin ? '' : ' disabled'}${atlBulle('refresh-origin', ATL_CMD_ACTUALISER)}>${svgIco('repeat')}<span>${esc(tr('git.atelier.refresh-origin'))}</span></button>
       <button type="button" class="btn btn-sm" id="atlTirer"${d.upstream && d.behind ? '' : ' disabled'}${atlBulle('pull', 'git pull --ff-only --no-rebase', { upstream: d.upstream || '' })}>${svgIco('download')}<span>${esc(tr('git.atelier.pull'))}</span></button>
       <button type="button" class="btn btn-sm" id="atlPousser"${!d.detached && d.remote && (d.ahead || !d.upstream) ? '' : ' disabled'}${d.upstream
     ? atlBulle('push', 'git push', { upstream: d.upstream })
@@ -408,6 +411,25 @@ async function atlTirer(btn) {
   atlCharger({ silencieux: true });
 }
 
+/* « Actualiser depuis origin » : `fetch --prune --prune-tags` — ce qui a disparu d'origin (branches, tags) disparaît
+   d'ici, pour tous les onglets ; un tag local jamais poussé partirait avec, l'aperçu les nomme d'abord. */
+async function atlActualiser(btn) {
+  let apercu;
+  try { apercu = await busy(btn, () => atlGet('actualiser')); } catch (e) { toast(explainError(e.message), true); return; }
+  const perdus = apercu.tags_locaux_seuls || [];
+  if (perdus.length) {
+    const ok = await confirmDialog({
+      title: tr('git.atelier.refresh-origin'), text: tr('git.atelier.refresh-confirm-prune', { n: perdus.length, count: perdus.length }),
+      detail: perdus.slice(0, 20).join(', ') + (perdus.length > 20 ? '…' : ''), confirmLabel: tr('git.atelier.refresh-origin'),
+    });
+    if (!ok) return;
+  }
+  try { await busy(btn, () => atlPost('actualiser')); } catch (e) { toast(explainError(e.message), true); return; }
+  toast(tr('git.atelier.refreshed-origin'));
+  ATL.logCharge = false;
+  atlCharger({ silencieux: true });   // l'en-tête (↑ ↓) et l'onglet ouvert se relisent
+}
+
 async function atlRetour(btn) {
   const b = ($('.atl-retour', $('#atlCorps')) || {}).value || '';
   if (!b) return;
@@ -514,6 +536,7 @@ $('#atlCorps') && $('#atlCorps').addEventListener('click', (e) => {
   if (cible.id === 'atlPleinEcran') { atlPleinEcran(!ATL.pleinEcran); return; }
   if (cible.id === 'atlPousser') { atlPousser(cible); return; }
   if (cible.id === 'atlTirer') { atlTirer(cible); return; }
+  if (cible.id === 'atlActualiser') { atlActualiser(cible); return; }
   if (cible.id === 'atlRetour') { atlRetour(cible); return; }
   if (cible.id === 'atlMergerOuvrir') { ATL.mergerOuvert = !ATL.mergerOuvert; atlRendre(); if (ATL.mergerOuvert) $('#atlCorps [data-combo="atl-merger-src"]').focus(); return; }
   if (cible.id === 'atlMerger') { atlMerger(cible); return; }

@@ -2493,7 +2493,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   suivant). Les modifications en cours suivent sur la nouvelle branche, comme avec `git switch` ; git refuse
   si l'une d'elles serait écrasée, et rien ne bouge. L'en-tête porte aussi **Merger…** (une autre branche
   dans la courante, choisie dans une liste avec recherche ; le travail en cours doit être commité ou mis de
-  côté), **Tirer** (avance rapide seulement), **Pousser** (crée la branche distante au premier push) et ⟳. **Au survol, chaque bouton dit ce qu'il fait et la commande git exacte
+  côté), **Actualiser depuis origin** (voir la Chronologie plus bas ; il vaut pour tous les onglets), **Tirer** (avance rapide seulement), **Pousser** (crée la branche distante au premier push) et ⟳. **Au survol, chaque bouton dit ce qu'il fait et la commande git exacte
   qu'il lancera** — avec les fichiers cochés, le SHA, la branche ou le message tapé. Le bouton **plein écran**, au bout de l'en-tête, étend la zone (en-tête, onglets, colonnes)
   à toute la fenêtre ; Échap ou le même bouton en sort. Quatre volets, la liste
   à gauche et le détail à droite :
@@ -2559,7 +2559,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     courante par défaut, ou la branche cliquée par **Créer un tag sur la pointe**), un message facultatif (le
     tag est alors annoté) et **Pousser vers origin**, coché par défaut. Un clic sur un tag le **supprime**,
     sur origin aussi si la case de la confirmation reste cochée : une forge qui protège le tag refuse, et il
-    reste ici aussi. **Actualiser depuis origin** lance `git fetch --prune --prune-tags --force origin` : les
+    reste ici aussi. **Actualiser depuis origin**, dans l'en-tête du dépôt (grisé sans remote `origin`), lance `git fetch --prune --prune-tags --force origin` : les
     branches et les tags disparus d'origin disparaissent d'ici — tes branches locales ne bougent pas, et les
     tags locaux jamais poussés qui partiraient sont nommés dans la confirmation avant.
     La popup d'une branche a aussi les gestes de l'explorateur, ici dans le dossier. **Récupérer les
