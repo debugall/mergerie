@@ -60,9 +60,9 @@ function atlFichListeRendre() {
         <span class="atl-commit-bas muted"><span class="atl-nat atl-nat-${{ A: 'ajoute', D: 'supprime', R: 'renomme' }[c.statut] || 'modifie'}">${lettre[c.statut] || 'M'}</span>
           ${esc(c.auteur)} · <span title="${esc(fmtDateHour(c.date))}">${esc(depuis(c.date))}</span>
           ${c.chemin !== ATL_FICH.chemin ? `<span class="tag" title="${esc(c.chemin)}">${esc(tr('git.atelier.file-was', { path: c.chemin }))}</span>` : ''}</span>
-        ${atlContenantLigneHtml(c.sha, ATL_FICH.contenant)}
+        ${atlContenantLigneHtml(c.sha, ATL_FICH.contenant, [], atlBrancheCourante())}
       </button></li>`).join('')}</ul>
-    ${ATL_FICH.suite ? `<button type="button" class="btn btn-sm" id="atlFichPlus"${atlBulle('log-more', `git log --follow --skip=${ATL_FICH.commits.length} -- ${atlQuote(ATL_FICH.chemin)}`)}>${esc(tr('git.atelier.log-more'))}</button>` : ''}`;
+    ${ATL_FICH.suite ? `<button type="button" class="btn btn-sm" id="atlFichPlus"${atlBulle('log-more', `git log --follow --skip=${ATL_FICH.commits.length} --branches --remotes --tags HEAD -- ${atlQuote(ATL_FICH.chemin)}`)}>${esc(tr('git.atelier.log-more'))}</button>` : ''}`;
   if (ATL_FICH.choisi) atlFichOuvrir(ATL_FICH.choisi);
   atlFichContenant();
 }

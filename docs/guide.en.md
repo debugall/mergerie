@@ -2454,15 +2454,16 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     are on no other branch and gives the command that recreates it. Neither the current branch nor the
     default one.
   - **History** — the branch's commits (50 per page), each marked **pushed** (a remote branch contains it, as of
-    the last fetch) or **not pushed** — nothing when the repository has no remote — and **the branches and tags that contain it** (three of each on the line, the rest in “+N”, the full lists in the detail; the branch whose tip it is in bold), a search in the message or the
+    the last fetch) or **not pushed** — nothing when the repository has no remote — and **the branches and tags that contain it** (three of each on the line, the rest in “+N”, the full lists in the detail; the current branch first, the one whose tip it is in bold), a search in the message or the
     author, and for a commit its full SHA (one click copies it), its message and its diff (a merge against its first parent).
     Four actions: **Check out** (detached HEAD, refused while tracked files are modified; a banner takes you
     back to the branch), **Branch from here**, **Revert** (a reverting commit; a conflict undoes it all) and
     **Reset the branch here** (the changes stay staged, or, box ticked then a second confirmation, are
     thrown away along with the work in progress).
     **A file's history**: picking “one file (its history)” next to the search lets you choose one of the
-    repository's tracked files, and the list becomes the commits that touched it, **following its renames**
-    (`git log --follow`; the name it had then is shown). As in the branch history, each commit says **where this version is**: the
+    repository's tracked files, and the list becomes the commits that touched it **on every branch** — local,
+    remote and tags, not only the current branch; a commit that is not on it carries “not on main” —,
+    **following its renames** (`git log --follow`; the name it had then is shown). As in the branch history, each commit says **where this version is**: the
     branches (local, and remote ones with no local copy) and the tags that contain it — three of each on
     the line, the rest in “+N” whose bubble names them, the full lists in the detail; the names arrive
     just after the list, computed commit by commit (`git for-each-ref --contains`). For a commit, three views: **what this commit

@@ -47,7 +47,7 @@ function atlLogListeRendre() {
         <span class="atl-commit-bas muted">${esc(c.auteur)} · <span title="${esc(fmtDateHour(c.date))}">${esc(depuis(c.date))}</span>
           ${c.sha === head ? `<span class="tag atl-head">HEAD</span>` : ''}
           ${atlPousseTag(c.pousse)}</span>
-        ${atlContenantLigneHtml(c.sha, ATL_LOG.contenant, c.refs)}
+        ${atlContenantLigneHtml(c.sha, ATL_LOG.contenant, c.refs, atlBrancheCourante())}
       </button></li>`).join('')}</ul>
     ${ATL_LOG.suite ? `<button type="button" class="btn btn-sm" id="atlLogPlus"${atlBulle('log-more', `git log -n ${50 + 1} --skip=${ATL_LOG.commits.length} HEAD`)}>${esc(tr('git.atelier.log-more'))}</button>` : ''}`;
   if (ATL_LOG.choisi) atlCommitOuvrir(ATL_LOG.choisi);
@@ -66,12 +66,17 @@ function atlLogContenant(extra = []) {
    branche dont la pointe EST ce commit (`pointe`, les décorations de `git log`) est marquée. */
 const ATL_CONTENANT_LIGNE = 3;
 const ATL_CONTENANT_LOT = 50;
-function atlContenantHtml(r, { complet = false, pointe = [] } = {}) {
+function atlContenantHtml(r, { complet = false, pointe = [], courante = '' } = {}) {
   if (!r) return '';
+  // Historique d'un fichier, toutes branches : un commit absent de la branche courante le dit.
+  const ailleurs = !complet && courante && !r.branches.includes(courante)
+    ? `<span class="tag atl-ailleurs" title="${esc(tr('git.atelier.file-elsewhere-tip', { branch: courante }))}">${esc(tr('git.atelier.file-elsewhere', { branch: courante }))}</span>` : '';
   const ici = new Set(pointe || []);
   const locales = new Set(r.branches);
   const distantes = complet ? r.distantes : r.distantes.filter((d) => !locales.has(d.slice(d.indexOf('/') + 1)));
-  const branches = [...r.branches, ...distantes];
+  // La branche courante en tête : c'est elle qu'on cherche d'abord.
+  const ordonnees = courante && r.branches.includes(courante) ? [courante, ...r.branches.filter((b) => b !== courante)] : r.branches;
+  const branches = [...ordonnees, ...distantes];
   if (!branches.length && !r.tags.length) return complet ? `<span class="muted">${esc(tr('git.atelier.file-in-none'))}</span>` : '';
   const brancheHtml = (b) => `<span class="tag atl-branche${ici.has(b) ? ' is-pointe' : ''}" title="${esc(tr(ici.has(b) ? 'git.atelier.branch-tip' : 'git.atelier.file-in-branch', { name: b }))}">${svgIco('branch')}${esc(b)}</span>`;
   if (complet) {
@@ -80,10 +85,11 @@ function atlContenantHtml(r, { complet = false, pointe = [] } = {}) {
   }
   const bv = branches.slice(0, ATL_CONTENANT_LIGNE); const tv = r.tags.slice(0, ATL_CONTENANT_LIGNE);
   const reste = [...branches.slice(ATL_CONTENANT_LIGNE), ...r.tags.slice(ATL_CONTENANT_LIGNE)];
-  return `${bv.map(brancheHtml).join('')}${atlTagsHtml(tv, { contient: true })}${reste.length ? `<span class="tag atl-plus" title="${esc(reste.join(', '))}">${esc(tr('git.atelier.file-in-more', { n: reste.length }))}</span>` : ''}`;
+  return `${ailleurs}${bv.map(brancheHtml).join('')}${atlTagsHtml(tv, { contient: true })}${reste.length ? `<span class="tag atl-plus" title="${esc(reste.join(', '))}">${esc(tr('git.atelier.file-in-more', { n: reste.length }))}</span>` : ''}`;
 }
-const atlContenantLigneHtml = (sha, cache, pointe = []) => `<span class="atl-contenant" data-contenant="${esc(sha)}" data-pointe="${esc(JSON.stringify(pointe || []))}">${atlContenantHtml(cache[sha], { pointe })}</span>`;
-const atlContenantDetailHtml = (sha, cache, pointe = []) => `<div class="atl-contenant atl-contenant-detail" id="atlContenantDetail" data-sha="${esc(sha)}" data-pointe="${esc(JSON.stringify(pointe || []))}">${cache[sha] ? atlContenantHtml(cache[sha], { complet: true, pointe }) : ''}</div>`;
+const atlContenantLigneHtml = (sha, cache, pointe = [], courante = '') => `<span class="atl-contenant" data-contenant="${esc(sha)}" data-pointe="${esc(JSON.stringify(pointe || []))}" data-courante="${esc(courante || '')}">${atlContenantHtml(cache[sha], { pointe, courante })}</span>`;
+const atlBrancheCourante = () => (ATL.etat && !ATL.etat.detached ? ATL.etat.branch : '');
+const atlContenantDetailHtml = (sha, cache, pointe = []) => `<div class="atl-contenant atl-contenant-detail" id="atlContenantDetail" data-sha="${esc(sha)}" data-pointe="${esc(JSON.stringify(pointe || []))}">${cache[sha] ? atlContenantHtml(cache[sha], { complet: true, pointe, courante: atlBrancheCourante() }) : ''}</div>`;
 // `encore()` : la liste est-elle toujours celle pour laquelle on a demandé ? Sinon la réponse est jetée.
 async function atlContenantCharger(cache, shas, encore) {
   const manquants = [...new Set(shas)].filter((s) => !cache[s]);
@@ -96,10 +102,10 @@ async function atlContenantCharger(cache, shas, encore) {
   const pointe = (el) => { try { return JSON.parse(el.dataset.pointe || '[]'); } catch { return []; } };
   for (const el of $$('#atlLogListe [data-contenant]')) {
     const r = cache[el.dataset.contenant];
-    if (r) el.innerHTML = atlContenantHtml(r, { pointe: pointe(el) });
+    if (r) el.innerHTML = atlContenantHtml(r, { pointe: pointe(el), courante: el.dataset.courante });
   }
   const box = $('#atlContenantDetail');
-  if (box && cache[box.dataset.sha]) box.innerHTML = atlContenantHtml(cache[box.dataset.sha], { complet: true, pointe: pointe(box) });
+  if (box && cache[box.dataset.sha]) box.innerHTML = atlContenantHtml(cache[box.dataset.sha], { complet: true, pointe: pointe(box), courante: atlBrancheCourante() });
 }
 
 /* Les tags d'un commit : icône d'étiquette, nom tel quel. */

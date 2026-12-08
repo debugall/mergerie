@@ -328,7 +328,7 @@ async function atlOuvrirFichier(chemin) {
       <span class="atl-detail-actions">
         ${f.nonIndexe ? `<button type="button" class="btn btn-sm" data-atl-un="indexer"${atlBulle('stage', `git add -A -- ${atlListe(f.orig ? [f.path, f.orig] : [f.path])}`)}>${esc(tr('git.atelier.stage'))}</button>` : ''}
         ${f.indexe ? `<button type="button" class="btn btn-sm" data-atl-un="desindexer"${atlBulle('unstage', `git reset -q -- ${atlListe(f.orig ? [f.path, f.orig] : [f.path])}`)}>${esc(tr('git.atelier.unstage'))}</button>` : ''}
-        ${f.nature !== 'nouveau' && f.nature !== 'ajoute' ? `<button type="button" class="btn btn-sm" data-atl-histo="${esc(f.orig || f.path)}"${atlBulle('file-history', `git log --follow -- ${atlQuote(f.orig || f.path)}`)}>${svgIco('clock')}<span>${esc(tr('git.atelier.file-history'))}</span></button>` : ''}
+        ${f.nature !== 'nouveau' && f.nature !== 'ajoute' ? `<button type="button" class="btn btn-sm" data-atl-histo="${esc(f.orig || f.path)}"${atlBulle('file-history', `git log --follow --branches --remotes --tags HEAD -- ${atlQuote(f.orig || f.path)}`)}>${svgIco('clock')}<span>${esc(tr('git.atelier.file-history'))}</span></button>` : ''}
         <button type="button" class="btn btn-sm btn-danger" data-atl-un="annuler"${atlBulle('discard', atlCmdsAnnuler([f.path]))}>${svgIco('reset')}<span>${esc(tr('git.atelier.discard-file'))}</span></button>
       </span>
     </div>

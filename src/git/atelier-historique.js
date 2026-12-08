@@ -164,7 +164,9 @@ async function reset(rootId, name, sha, mode) {
 }
 
 /* ---------- L'historique d'UN fichier ----------
-   Les fichiers suivis (pour le choisir), ses commits en suivant ses renommages (`--follow`), et à
+   Les fichiers suivis (pour le choisir), ses commits en suivant ses renommages (`--follow`) SUR
+   TOUTES LES BRANCHES — locales, distantes, tags, et HEAD s'il est détaché ; pas `--all`, qui
+   ramènerait les commits internes des stashs —, et à
    chaque commit : son diff, son contenu, l'écart avec la version de travail, et le geste de le
    récupérer tel qu'il était. */
 const MAX_SUIVIS = 20000;
@@ -189,7 +191,7 @@ async function logFichier(rootId, name, { path: p, skip = 0 } = {}) {
   const st = await A.lireStatut(dir);
   if (!st.sha) return { commits: [], suite: false };
   const { stdout } = await A.g(dir, ['log', '--follow', '-M', '--name-status', '--format=%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s',
-    `-n${PAGE + 1}`, `--skip=${Math.max(0, Number(skip) || 0)}`, 'HEAD', '--', chemin]);
+    `-n${PAGE + 1}`, `--skip=${Math.max(0, Number(skip) || 0)}`, '--branches', '--remotes', '--tags', 'HEAD', '--', chemin]);
   const commits = stdout.split('\x1e').filter((b) => b.trim()).map((bloc) => {
     const [tete, ...reste] = bloc.split('\n');
     const [sha, court, auteur, date, sujet] = tete.split('\x1f');

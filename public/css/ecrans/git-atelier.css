@@ -219,3 +219,4 @@
 .atl-plus { color: var(--muted); }
 .atl-contenant-detail { flex-direction: column; align-items: flex-start; flex-basis: 100%; width: 100%; margin-top: calc(var(--s-2) / 2); }
 .atl-contenant-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s-2) / 2); font-size: var(--fs-sm); }
+.atl-ailleurs { color: var(--amber-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }

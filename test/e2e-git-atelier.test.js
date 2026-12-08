@@ -521,6 +521,15 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     /* Un tag posé sur « fusion : base pour theme » : ce commit est DANS ce tag, ses descendants non. */
     const base = g('log', '--follow', '--format=%H %s', 'HEAD', '--', 'fusion.txt').split('\n').find((l) => l.endsWith(' fusion : base pour theme')).split(' ')[0];
     g('tag', 'fich-v1', base);
+    /* Un commit qui touche le fichier sur une AUTRE branche seulement, posé dans un worktree à part
+       (la copie de travail ne change pas de branche) : l'historique du fichier le montre, marqué
+       « hors de main ». */
+    const wt = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fich-ailleurs-'));
+    fs.rmdirSync(wt);
+    g('worktree', 'add', '-q', '-b', 'fich-ailleurs', wt, 'HEAD');
+    fs.writeFileSync(path.join(wt, 'fusion.txt'), 'ailleurs\n');
+    git(wt, ['commit', '-q', '-am', 'fusion : sur une autre branche']);
+    g('worktree', 'remove', '--force', wt);
     const contiennent = g('for-each-ref', '--contains', base, '--format=%(refname:short)', 'refs/heads').split('\n').filter(Boolean).sort();
     await relire();
     await onglet('modifs');
@@ -538,8 +547,13 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     const ligneDe = (sujet) => page.locator('#atlLogListe .atl-commit-ligne').filter({ has: page.locator('.atl-commit-sujet', { hasText: new RegExp(`^${sujet}$`) }) }).first();
     const ligneBase = ligneDe('fusion : base pour theme');
     await ligneBase.locator('.atl-contenant .atl-tag', { hasText: 'fich-v1' }).waitFor();
-    assert.equal(await ligneBase.locator('.atl-contenant .atl-branche').first().textContent(), contiennent[0]);
+    assert.equal(await ligneBase.locator('.atl-contenant .atl-branche').first().textContent(), 'main', 'la branche courante en tête');
     const ligneTheme = ligneDe('fusion : côté thème');
+    // Toutes branches confondues : le commit de fich-ailleurs est là, et dit qu'il n'est pas sur main.
+    const ligneAilleurs = ligneDe('fusion : sur une autre branche');
+    await ligneAilleurs.locator('.atl-contenant .atl-branche', { hasText: 'fich-ailleurs' }).waitFor();
+    assert.equal(await ligneAilleurs.locator('.atl-ailleurs').textContent(), 'hors de main');
+    assert.equal(await ligneBase.locator('.atl-ailleurs').count(), 0, 'un commit de main n’est pas marqué');
     await ligneTheme.locator('.atl-contenant .atl-branche').first().waitFor();
     assert.equal(await ligneTheme.locator('.atl-contenant .atl-tag', { hasText: 'fich-v1' }).count(), 0, 'un descendant n’est pas dans le tag');
 
@@ -563,6 +577,7 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await surDisque(() => lire('fusion.txt') === 'travail en cours\n', 'rétablie par le toast');
     g('checkout', '-q', 'HEAD', '--', 'fusion.txt');
     g('tag', '-d', 'fich-v1');
+    g('branch', '-D', 'fich-ailleurs');
   });
 
   test('l’onglet Fichiers : l’arbre et ses statuts, le contenu coloré, sur disque ou sur une branche, l’historique, la recherche', async () => {
