@@ -49,10 +49,18 @@ html.live-ouvert body { overflow: hidden; }
 .live-verif { display: grid; gap: calc(var(--s-2) / 2); min-width: 180px; padding: var(--s-3); border-radius: var(--r-md); background: var(--panel2); border-left: 3px solid var(--accent); position: relative; overflow: hidden; }
 .live-verif.is-ok { border-left-color: var(--green); }
 .live-verif.is-err { border-left-color: var(--red); }
-.live-verif.is-running::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 40%; background: var(--accent); animation: live-balaye 1.6s ease-in-out infinite; }
+.live-verif.is-running:not(.a-duree)::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 40%; background: var(--accent); animation: live-balaye 1.6s ease-in-out infinite; }
 .live-verif-nom { font-weight: var(--fw-sem); }
 .live-verif-cible { color: var(--muted); font-size: var(--fs-xs); }
 .live-verif-etat { font-size: var(--fs-xs); font-weight: var(--fw-sem); }
+.live-verif-pied { display: flex; align-items: center; gap: var(--s-2); }
+.live-histo { display: inline-flex; gap: 3px; margin-left: auto; }
+.live-histo i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .55; }
+.live-histo i.is-ok { background: var(--green); opacity: 1; }
+.live-histo i.is-ko { background: var(--red); opacity: 1; }
+.live-histo i.is-actuelle { box-shadow: 0 0 0 2px var(--panel2), 0 0 0 3px var(--text); }
+.live-histo i.is-cours { background: var(--accent); opacity: 1; animation: live-respire 1.8s ease-in-out infinite; }
+.live-verif-temps { margin-top: calc(var(--s-2) / 2); }
 .live-verif.is-ok .live-verif-etat { color: var(--ok-text); }
 .live-verif.is-err .live-verif-etat { color: var(--danger-text); }
 
@@ -159,6 +167,10 @@ html.live-ouvert body { overflow: hidden; }
 .live-agent-projets { display: flex; gap: var(--s-2); flex-wrap: wrap; font-size: var(--fs-2xs); color: var(--muted); }
 .live-barre { height: 4px; border-radius: var(--r-full); background: var(--line); overflow: hidden; }
 .live-barre span { display: block; height: 100%; background: var(--green); transition: width .6s ease; }
+.live-barre.is-temps span { background: linear-gradient(90deg, var(--accent), var(--green)); transition: width 1s linear; }
+.live-barre.is-temps.is-depasse span { background: linear-gradient(90deg, var(--amber), var(--red)); }
+.live-eta { font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1em; }
+.live-agent-pas { font-family: var(--ff-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 .live-log { list-style: none; margin: 0; padding: var(--s-2); border-radius: var(--r-sm); background: var(--bg); font-family: var(--ff-mono); font-size: var(--fs-2xs); color: var(--muted); display: flex; flex-direction: column; gap: 2px; min-height: 96px; overflow: hidden; }
 .live-log-ligne { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-log-ligne:last-child { color: var(--text); }
@@ -172,6 +184,10 @@ html.live-ouvert body { overflow: hidden; }
 .live-mr-projet { color: var(--muted); font-size: var(--fs-xs); }
 .live-note { margin-left: auto; font-weight: var(--fw-sem); }
 .live-mr-titre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-mr-courbe { --c: var(--accent); margin-left: auto; width: 64px; height: 20px; display: inline-flex; }
+.live-mr-courbe .live-spark { width: 100%; height: 100%; }
+.live-mr-courbe + .live-note { margin-left: 0; }
+.live-mr-depuis { font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .live-etapes { display: flex; gap: calc(var(--s-2) / 2); margin-top: calc(var(--s-2) / 2); }
 .live-etape { flex: 1; text-align: center; padding: 2px var(--s-2); border-radius: var(--r-full); font-size: var(--fs-2xs); color: var(--muted); background: var(--bg); }
 .live-etape.is-fait { color: var(--ok-text); background: color-mix(in srgb, var(--green) 12%, transparent); }
@@ -187,6 +203,17 @@ html.live-ouvert body { overflow: hidden; }
 .live-ev.ton-warn { --c: var(--amber); }
 .live-ev.ton-muted { --c: var(--muted); }
 .live-ev-projet { color: var(--muted); font-size: var(--fs-xs); }
+.live-pouls-fil { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s-4); margin-bottom: var(--s-3); padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); }
+.live-pouls-barres { display: flex; align-items: flex-end; gap: 3px; height: 40px; }
+.live-pouls-b { flex: 1; height: 100%; display: flex; align-items: flex-end; position: relative; }
+.live-pouls-b::before { content: ""; width: 100%; height: max(3px, var(--h)); border-radius: var(--r-sm) var(--r-sm) 0 0; background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--purple) 70%, transparent)); transform-origin: bottom; animation: live-monte-barre .8s cubic-bezier(.2, .9, .3, 1.1) both; }
+.live-pouls-b.is-maintenant::before { background: linear-gradient(180deg, var(--green), var(--accent)); box-shadow: 0 0 10px color-mix(in srgb, var(--green) 50%, transparent); }
+.live-jour { display: flex; align-items: baseline; gap: var(--s-3); }
+.live-jour-titre { color: var(--muted); font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .06em; }
+.live-jour-c { display: grid; justify-items: center; line-height: 1.1; }
+.live-jour-c > span { color: var(--muted); font-size: var(--fs-2xs); }
+.live-jour-v { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+.live-jour-c.is-monte .live-jour-v { color: var(--ok-text); animation: live-monte 1.2s ease-out; }
 
 /* ---------- Carte des dépôts ---------- */
 .live-carte { position: absolute; inset: 0; }
@@ -299,6 +326,8 @@ html.live-ouvert body { overflow: hidden; }
 @keyframes live-monte { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes live-dessine { to { stroke-dashoffset: 0; } }
 @keyframes live-tuile { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes live-monte-barre { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes live-monte { 0% { transform: scale(1.4); } 100% { transform: scale(1); } }
 @keyframes live-pouls-point { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @keyframes live-apparait { from { opacity: 0; } to { opacity: 1; } }
 @keyframes live-surgit { from { transform: scale(0); opacity: 0; } to { transform: none; opacity: 1; } }

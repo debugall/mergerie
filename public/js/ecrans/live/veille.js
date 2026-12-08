@@ -189,9 +189,10 @@ function liveFiches(v, stats) {
 const liveNbPages = () => Math.max(1, Math.ceil(liveVeilleEtat.fiches.length / LIVE_TUILES));
 
 // La courbe des derniers jours, en aire : `non-scaling-stroke` garde un trait net une fois étirée.
-function liveSparkHtml(valeurs) {
+// `zero` : l'axe part de zéro (des comptes) ; sinon il serre les valeurs (des notes, qui bougent peu).
+function liveSparkHtml(valeurs, { zero = true } = {}) {
   if (!valeurs || valeurs.length < 2) return '';
-  const max = Math.max(...valeurs); const min = Math.min(0, ...valeurs);
+  const max = Math.max(...valeurs); const min = zero ? Math.min(0, ...valeurs) : Math.min(...valeurs);
   const y = (v) => (max === min ? 20 : 28 - ((v - min) / (max - min)) * 24).toFixed(1);
   const pts = valeurs.map((v, i) => `${((i / (valeurs.length - 1)) * 100).toFixed(1)},${y(v)}`);
   return `<svg class="live-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">

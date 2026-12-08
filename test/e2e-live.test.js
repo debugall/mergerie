@@ -320,6 +320,91 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.locator('#liveBtn:not(.running)').waitFor({ timeout: 20000 });
     });
 
+    /* Placé en dernier : ses reviews et sa merge request changeraient les scènes et fiches de veille
+       que les tests précédents lisent. */
+    test('le direct s’enrichit : fin estimée, verdicts précédents, courbe des notes, pouls du fil — et la bulle tient pendant les relectures', async () => {
+      const J = 24 * 3600 * S;
+      // Trois explications passées de 100, 120 et 140 s, puis une de 120 s finie à l'instant : médiane 120.
+      const jobExpl = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at)
+        VALUES ('explain', 'done', 1, 1, 'Explication du module', ?, ?)`);
+      [[20, 100], [21, 120], [22, 140]].forEach(([j, d]) => jobExpl.run(ilYa(j * J + d * S), ilYa(j * J)));
+      const expl = jobExpl.run(ilYa(125 * S), ilYa(5 * S)).lastInsertRowid;
+      // Un vérificateur et ses trois passes (vert, rouge, vert ; 60, 90, 120 s), puis une passe en cours.
+      const cible = JSON.stringify([{ repo_id: ids['grp/alpha'], mr_id: null }]);
+      const verif = db.prepare(`INSERT INTO verification (verifier_name, status, verdict, targets_json, started_at, finished_at, created_at)
+        VALUES ('e2e nuit', ?, ?, ?, ?, ?, ?)`);
+      [['verified_pass', 60, 25], ['verified_fail', 90, 24], ['verified_pass', 120, 23]].forEach(([v, d, j]) =>
+        verif.run('done', v, cible, ilYa(j * J + d * S), ilYa(j * J), ilYa(j * J)));
+      const enCours = verif.run('running', null, cible, ilYa(30 * S), null, ilYa(30 * S)).lastInsertRowid;
+      // Une merge request qui bouge, avec deux reviews passées : 6,2 puis 8,1.
+      const mr = seed.insererMr(db, ids['grp/alpha'], 40, { titre: 'Refonte du panier', statut: 'done', cree: ilYa(4 * J) });
+      [[1, 0.62, 3], [2, 0.81, 2]].forEach(([v, n, j]) => db.prepare(`INSERT INTO review_version (mr_id, version, note_value, kind, created_at)
+        VALUES (?, ?, ?, 'review', ?)`).run(mr, v, n, ilYa(j * J)));
+      const feed = db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)');
+      const ouverte = feed.run('mr_opened', 40, 'grp/alpha', 'x', 'Refonte du panier', ilYa(2 * S)).lastInsertRowid;
+      const mergee = feed.run('mr_merged', 41, 'grp/beta', 'x', 'Mergée tout à l’heure', new Date().toISOString()).lastInsertRowid;
+
+      // L'API d'abord : ce que le serveur a calculé.
+      const r = await app.api('GET', '/api/live');
+      assert.equal(r.body.agents.find((a) => a.job_id === expl).habituel_s, 120);
+      const v = r.body.verifs.find((x) => x.id === enCours);
+      assert.equal(v.habituel_s, 90);
+      assert.deepEqual(v.historique, ['ok', 'ko', 'ok']);
+      const m = r.body.mrs.find((x) => x.mr === '!40');
+      assert.deepEqual(m.notes, [6.2, 8.1]);
+      assert.ok(m.ouverte_at);
+      assert.equal(r.body.pouls.minutes.length, 10);
+      assert.ok(r.body.pouls.minutes[9] + r.body.pouls.minutes[8] >= 2, 'les événements de l’instant tombent dans les dernières minutes');
+      assert.ok(r.body.pouls.jour.merges >= 1);
+
+      // L'écran : chaque zone en direct, enrichie.
+      // Les tests d'avant l'ont refermé : on le rouvre par son bouton.
+      if (!(await page.locator('#liveVue').isVisible())) await page.locator('#liveBtn').click();
+      await attendreEtat('agents', 'direct');
+      await attendreEtat('verifs', 'direct');
+      await page.waitForFunction(() => /, d’habitude 2:00$/.test(document.querySelector('#liveAgents .live-eta')?.textContent || ''));
+      const carteVerif = page.locator('#liveVerifs .live-verif', { hasText: 'e2e nuit' });
+      assert.equal(await carteVerif.locator('.live-histo i').count(), 4, 'trois passes et celle en cours');
+      assert.equal(await carteVerif.locator('.live-histo i.is-actuelle.is-cours').count(), 1);
+      await page.waitForFunction(() => [...document.querySelectorAll('#liveVerifs .live-eta')].some((e) => /^Fin estimée dans \d+:\d\d$/.test(e.textContent)));
+      const carteMr = page.locator('#liveMrs .live-mr', { hasText: '!40' });
+      await carteMr.locator('.live-mr-courbe svg').waitFor();
+      await page.waitForFunction(() => /^À cette étape depuis \d+:\d\d$/.test(document.querySelector('#liveMrs .live-mr-depuis')?.textContent || ''));
+      assert.equal(await page.locator('#liveActivite .live-pouls-b').count(), 10);
+
+      // Le compteur du jour monte quand un merge tombe.
+      const compteur = () => page.locator('#liveActivite .live-jour-c[data-cle="merges"] .live-jour-v').textContent().then(Number);
+      const avant = await compteur();
+      const encore = feed.run('mr_merged', 42, 'grp/beta', 'x', 'Encore une', new Date().toISOString()).lastInsertRowid;
+      await page.waitForFunction((n) => {
+        const c = document.querySelector('#liveActivite .live-jour-c[data-cle="merges"]');
+        return c && Number(c.querySelector('.live-jour-v').textContent) === n && c.classList.contains('is-monte');
+      }, avant + 1);
+
+      // La bulle d'une vérification : son historique.
+      const bulle = page.locator('#liveInfo');
+      await carteVerif.hover();
+      await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre')?.textContent === 'e2e nuit');
+      const dts = await bulle.locator('dt').allTextContents();
+      assert.equal((await bulle.locator('dd').allTextContents())[dts.indexOf('Passes précédentes')], '2 vertes sur 3');
+      // Celle d'une merge request tient pendant que le direct est relu.
+      await carteMr.hover();
+      await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre')?.textContent === '!40 Refonte du panier');
+      assert.equal((await bulle.locator('dd').allTextContents())[(await bulle.locator('dt').allTextContents()).indexOf('Notes de review')], '6,2 → 8,1');
+      await page.evaluate(() => { window.__lecture = liveEtat.direct; });
+      await page.waitForFunction(() => liveEtat.direct !== window.__lecture, null, { timeout: 20000 });
+      assert.ok(await bulle.isVisible(), 'la zone survolée ne s’est pas redessinée sous la souris');
+      await page.mouse.move(2, 2);
+      await bulle.waitFor({ state: 'hidden' });
+
+      // Tout vieillit : retour en veille.
+      db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(VIEUX(), expl);
+      db.prepare("UPDATE verification SET status = 'done', verdict = 'verified_pass', finished_at = ? WHERE id = ?").run(VIEUX(), enCours);
+      for (const id of [ouverte, mergee, encore]) db.prepare('UPDATE feed SET at = ? WHERE id = ?').run(VIEUX(), id);
+      await attendreEtat('agents', 'veille');
+      await attendreEtat('verifs', 'veille');
+    });
+
     test('aucune erreur dans la page', () => {
       assert.deepEqual(erreurs, []);
     });

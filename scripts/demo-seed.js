@@ -2541,6 +2541,13 @@ function semerLive() {
      pipelines planifiés n'y apparaissent donc pas. */
   const demain = new Date(); demain.setDate(demain.getDate() + 1); demain.setHours(10, 0, 0, 0);
   db.prepare('UPDATE todo SET due_at = ? WHERE shared = 1 AND auto_kind IS NULL AND done_at IS NULL').run(demain.toISOString());
+  /* Un historique de reviews terminées, pour que le direct estime la fin d'une review lancée en
+     démo (médiane des exécutions précédentes du même genre, trois au moins). */
+  const job = db.prepare("INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at) VALUES ('review', 'done', 1, 1, ?, ?, ?)");
+  [[2, 9, 150], [3, 14, 172], [4, 10, 138], [5, 16, 196], [6, 11, 160]].forEach(([j, h, s]) => {
+    const debut = new Date(); debut.setDate(debut.getDate() - j); debut.setHours(h, 0, 0, 0);
+    job.run('Review terminée', debut.toISOString(), new Date(debut.getTime() + s * 1000).toISOString());
+  });
   counts.live = mergees.length + (attend ? 1 : 0);
 }
 

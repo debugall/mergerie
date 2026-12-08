@@ -100,6 +100,39 @@ function evenements(depuis, jusqua, limite = 300) {
 }
 
 /* ---------- Le direct ---------- */
+
+/* LA DURÉE HABITUELLE : médiane des trente dernières exécutions réussies du même genre. Un job en
+   cours s'y compare (« fin estimée », « plus long que d'habitude ») — une estimation honnête, qui
+   ne prétend rien quand l'historique manque (moins de trois exécutions : rien). */
+function mediane(lignes) {
+  const d = lignes.map((l) => (Date.parse(l.finished_at) - Date.parse(l.started_at)) / 1000)
+    .filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+  if (d.length < 3) return null;
+  const m = Math.floor(d.length / 2);
+  return Math.round(d.length % 2 ? d[m] : (d[m - 1] + d[m]) / 2);
+}
+
+/* LE POULS DU FIL : les événements des dix dernières minutes, minute par minute (la dernière case
+   est la minute en cours), et les compteurs du jour depuis minuit. */
+function pouls(maintenant) {
+  const minutes = new Array(10).fill(0);
+  for (const e of evenements(iso(maintenant - FENETRE_EVENEMENTS_MS), iso(maintenant + 1000), 300)) {
+    const age = maintenant - Date.parse(e.at);
+    if (age >= 0 && age < FENETRE_EVENEMENTS_MS) minutes[9 - Math.floor(age / 60000)] += 1;
+  }
+  const minuit = new Date(maintenant); minuit.setHours(0, 0, 0, 0);
+  const m = minuit.toISOString();
+  const n = (sql) => db.prepare(sql).get(m).n;
+  return {
+    minutes,
+    jour: {
+      merges: n("SELECT COUNT(*) n FROM feed WHERE type = 'mr_merged' AND at >= ?"),
+      reviews: n('SELECT COUNT(*) n FROM review_version WHERE created_at >= ?'),
+      verifs: n('SELECT COUNT(*) n FROM verification WHERE finished_at >= ?'),
+    },
+  };
+}
+
 function direct({ maintenant = Date.now() } = {}) {
   nomsDepots = null;
   const ilYa = (ms) => iso(maintenant - ms);
@@ -110,17 +143,37 @@ function direct({ maintenant = Date.now() } = {}) {
   const finis = db.prepare(`SELECT * FROM job WHERE finished_at >= ? AND kind != 'verify'
     ORDER BY finished_at DESC LIMIT 6`).all(ilYa(MAINTIEN_MS));
   const vus = new Set();
+  const habituels = new Map();
+  const habituelJob = (kind) => {
+    if (!habituels.has(kind)) {
+      habituels.set(kind, mediane(db.prepare(`SELECT started_at, finished_at FROM job WHERE kind = ? AND finished_at IS NOT NULL
+        AND started_at IS NOT NULL AND status NOT IN ('error', 'stopped', 'interrupted') ORDER BY finished_at DESC LIMIT 30`).all(kind)));
+    }
+    return habituels.get(kind);
+  };
   const agents = [...enCours, ...finis].filter((j) => !vus.has(j.id) && vus.add(j.id)).slice(0, 6).map((j) => ({
     job_id: j.id, kind: j.kind, statut: j.finished_at ? j.status : 'running',
     started_at: j.started_at, finished_at: j.finished_at || null,
     total: j.total || 0, fait: j.done_count || 0,
+    habituel_s: habituelJob(j.kind),
     ...objetDuJob(j),
     lignes: lignes.all(j.id, LIGNES_JOURNAL).reverse().map((l) => court(l.text, 160)).filter(Boolean),
   }));
 
   const verifs = db.prepare(`SELECT id, verifier_name, status, verdict, targets_json, started_at, finished_at FROM verification
     WHERE status IN ('queued', 'running') OR finished_at >= ? ORDER BY id DESC LIMIT 8`).all(ilYa(MAINTIEN_MS))
-    .map((v) => ({ id: v.id, nom: court(v.verifier_name), statut: v.status, verdict: v.verdict || null, projets: projetsDesCibles(v.targets_json), started_at: v.started_at, finished_at: v.finished_at }));
+    .map((v) => {
+      /* Le même vérificateur, ses dernières passes avant celle-ci : sa durée habituelle et ses
+         cinq derniers verdicts, du plus ancien au plus récent. */
+      const avant = db.prepare(`SELECT verdict, started_at, finished_at FROM verification WHERE verifier_name = ? AND id < ?
+        AND status = 'done' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 30`).all(v.verifier_name, v.id);
+      return {
+        id: v.id, nom: court(v.verifier_name), statut: v.status, verdict: v.verdict || null,
+        projets: projetsDesCibles(v.targets_json), started_at: v.started_at, finished_at: v.finished_at,
+        habituel_s: mediane(avant),
+        historique: avant.slice(0, 5).reverse().map((a) => (a.verdict === 'verified_pass' ? 'ok' : 'ko')),
+      };
+    });
 
   // Le fil : les dix dernières minutes.
   const activite = evenements(ilYa(FENETRE_EVENEMENTS_MS), iso(maintenant + 1000), 30);
@@ -145,6 +198,18 @@ function direct({ maintenant = Date.now() } = {}) {
     mrs: mrs.size > 0,
     activite: activite.length > 0,
   };
+  /* Chaque merge request montrée : ses notes de review dans l'ordre (la mini-courbe) et sa date
+     d'ouverture. L'étape est datée par l'événement qui l'y a mise (`at`). */
+  const notesMr = db.prepare(`SELECT rv.note_value, mr.gitlab_created_at FROM mr JOIN repo ON repo.id = mr.repo_id
+    LEFT JOIN review_version rv ON rv.mr_id = mr.id WHERE repo.project = ? AND mr.iid = ? ORDER BY rv.created_at`);
+  const listeMrs = [...mrs.values()].slice(0, 6).map((m) => {
+    const lignes = notesMr.all(m.project, Number(String(m.mr).replace('!', '')));
+    return {
+      ...m,
+      notes: lignes.filter((l) => l.note_value != null).slice(-8).map((l) => sur10(l.note_value)),
+      ouverte_at: (lignes[0] && lignes[0].gitlab_created_at) || null,
+    };
+  });
   return {
     now: iso(maintenant),
     vivant,
@@ -152,7 +217,8 @@ function direct({ maintenant = Date.now() } = {}) {
     file: queueCount(),
     agents,
     verifs,
-    mrs: [...mrs.values()].slice(0, 6),
+    mrs: listeMrs,
+    pouls: pouls(maintenant),
     activite: activite.slice(0, 14),
     maintien_ms: MAINTIEN_MS,
   };
