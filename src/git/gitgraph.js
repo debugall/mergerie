@@ -4,9 +4,9 @@
    Trois informations, de fiabilité TRÈS différente — c'est le point central de ce
    module, et l'interface doit le refléter au lieu de tout présenter à plat :
 
-   1. ahead/behind vs la branche par défaut  → EXACT   (git rev-list)
+   1. ahead/behind vs la branche par défaut  → EXACT   (graphe des commits)
    2. « mergée dans X »                      → CERTAIN si une MR l'atteste,
-                                               sinon EXACT via git branch --merged
+                                               sinon EXACT (branches qui contiennent son sommet)
    3. « créée depuis X »                     → INFÉRÉ, jamais certain
 
    Sur le point 3 : git n'enregistre nulle part de quelle branche une branche a été
@@ -29,72 +29,6 @@ async function fetchRepo(cwd, onLog = () => {}) {
 async function gitOut(cwd, args) {
   const r = await git.run('git', args, { cwd });
   return String(r.stdout || '').trim();
-}
-
-/* Commits d'avance / de retard par rapport à la branche de référence.
-   `A...B` avec --left-right --count donne les deux compteurs d'un coup. */
-async function aheadBehind(cwd, ref, base) {
-  try {
-    const out = await gitOut(cwd, ['rev-list', '--left-right', '--count', `${base}...${ref}`]);
-    const [behind, ahead] = out.split(/\s+/).map((x) => parseInt(x, 10) || 0);
-    return { ahead, behind };
-  } catch { return { ahead: null, behind: null }; }
-}
-
-/* Branches dans lesquelles `ref` est entièrement contenue.
-   ⚠ C'est `--contains`, PAS `--merged` : `--merged X` liste les branches contenues
-   DANS X (donc ses ancêtres), soit exactement l'inverse de ce qu'on cherche ici.
-   `--contains X` liste les branches dont l'historique inclut le sommet de X — donc
-   celles dans lesquelles X a bien été mergée. Exact, contrairement à l'origine. */
-async function mergedInto(cwd, ref, candidates, { bare = String(ref).replace(/^origin\//, ''), local = false } = {}) {
-  try {
-    /* Un dépôt LOCAL (Git → Dépôt local) compte ses branches locales ET celles d'origin, réunies par nom. */
-    const out = local
-      ? await gitOut(cwd, ['for-each-ref', '--contains', ref, '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
-      : await gitOut(cwd, ['branch', '-r', '--contains', ref, '--format=%(refname:short)']);
-    const names = [...new Set(out.split('\n').map((s) => s.trim().replace(local ? /^refs\/(heads|remotes\/origin)\// : /^origin\//, '')).filter(Boolean))];
-    return names.filter((n) => n !== bare && candidates.includes(n));
-  } catch { return []; }
-}
-
-/* Origine INFÉRÉE. Pour chaque candidate, on calcule la base commune ; on retient
-   celle dont la base est la plus PROCHE du sommet de `ref` (le moins de commits
-   propres à ref). En cas d'égalité entre plusieurs candidates, l'origine est
-   ambiguë et on le dit — c'est précisément le cas des branches parties du même
-   commit, qu'aucune heuristique ne peut départager. */
-async function inferOrigin(cwd, ref, candidates, defaultBranch, refDe = (n) => `origin/${n}`) {
-  const tip = await gitOut(cwd, ['rev-parse', refDe(ref)]).catch(() => '');
-  const scored = [];
-  for (const cand of candidates) {
-    if (cand === ref) continue;
-    try {
-      const base = await gitOut(cwd, ['merge-base', refDe(cand), refDe(ref)]);
-      if (!base) continue;
-      // base === sommet de ref → ref est un ANCÊTRE de la candidate : celle-ci
-      // est en aval, elle ne peut pas être l'origine.
-      if (tip && base === tip) continue;
-      const own = parseInt(await gitOut(cwd, ['rev-list', '--count', `${base}..${refDe(ref)}`]), 10);
-      if (!Number.isFinite(own)) continue;
-      scored.push({ branch: cand, own, base });
-    } catch { /* candidate inatteignable : on l'ignore */ }
-  }
-  if (!scored.length) return { branch: null, confidence: 'unknown' };
-  scored.sort((a, b) => a.own - b.own || a.branch.length - b.branch.length);
-  const best = scored[0];
-  const ties = scored.filter((s) => s.own === best.own);
-  if (ties.length > 1) {
-    // Égalité stricte : aucune heuristique ne peut départager (branches parties
-    // du même commit). On privilégie la branche par défaut, de loin la plus
-    // probable en pratique, mais on garde la confiance à « ambiguous » et on
-    // expose les autres candidates — l'interface doit montrer le doute.
-    const pick = ties.find((t) => t.branch === defaultBranch) || best;
-    return {
-      branch: pick.branch,
-      confidence: 'ambiguous',
-      alternatives: ties.map((t) => t.branch).filter((b) => b !== pick.branch).slice(0, 4),
-    };
-  }
-  return { branch: best.branch, confidence: 'inferred' };
 }
 
 /* LIGNÉE PROPRE d'une branche : la suite de ses PREMIERS parents. Un merge fait entrer une autre
@@ -138,6 +72,133 @@ async function branchStartDate(cwd, ref, references, memo) {
   return null;
 }
 
+/* LE GRAPHE EN MÉMOIRE. Avance/retard, « contenue dans » et l'origine se répondaient à coups de `rev-list` et de
+   `merge-base` — un processus par PAIRE de branches pour l'origine : 59 000 processus et neuf minutes sur un dépôt de
+   175 branches. Un seul `rev-list --parents` sur les sommets donne tout le graphe ; les ancêtres d'un commit sont un
+   ensemble de bits, et chaque question devient une opération sur deux ensembles.
+   - `sauf(a, b)` = |ancêtres(a) \ ancêtres(b)| = `git rev-list --count b..a`.
+   - L'origine comptait les commits propres à la branche depuis sa `merge-base` avec la candidate. Quand cette base est
+     unique, les ancêtres communs sont exactement les siens, et ce compte vaut `sauf(ref, cand)`. Après un merge croisé
+     (plusieurs bases), git en prenait une au hasard de son parcours ; ici, c'est l'ensemble commun : le compte le plus juste.
+   `refs` : les motifs de `for-each-ref` ; leur ordre est celui de `contained_in`. */
+async function chargerGraphe(cwd, refs) {
+  const sommets = new Map();   // refname complet → sha
+  try {
+    const out = await gitOut(cwd, ['for-each-ref', '--format=%(refname) %(objectname) %(objecttype)', ...refs]);
+    for (const l of out.split('\n').filter(Boolean)) {
+      const [ref, sha, type] = l.split(' ');
+      if (type === 'commit') sommets.set(ref, sha);
+    }
+  } catch { /* dépôt illisible : graphe vide, chaque réponse sera « inconnue » comme avant */ }
+  const index = new Map();
+  const parents = [];
+  const shas = [...new Set(sommets.values())];
+  if (shas.length) {
+    try {
+      const out = await gitOut(cwd, ['rev-list', '--parents', ...shas]);
+      const lignes = out.split('\n').filter(Boolean).map((l) => l.split(' '));
+      lignes.forEach((p) => index.set(p[0], index.size));
+      for (const p of lignes) parents.push(p.slice(1).map((x) => index.get(x)).filter((x) => x != null));
+    } catch { index.clear(); parents.length = 0; }
+  }
+  const mots = Math.ceil(index.size / 32) || 1;
+  const memo = new Map();
+  function ancetres(sha) {
+    const i = index.get(sha);
+    if (i == null) return null;
+    if (memo.has(i)) return memo.get(i);
+    const bits = new Uint32Array(mots);
+    const pile = [i];
+    let n = 0;
+    while (pile.length) {
+      const c = pile.pop();
+      const m = 1 << (c & 31);
+      if (bits[c >>> 5] & m) continue;
+      bits[c >>> 5] |= m; n++;
+      for (const p of parents[c]) pile.push(p);
+    }
+    const r = { bits, n };
+    memo.set(i, r);
+    return r;
+  }
+  const pop = (x) => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; };
+  const tip = (ref) => sommets.get(ref) || sommets.get(`refs/remotes/${ref}`) || sommets.get(`refs/heads/${ref}`) || null;
+  return {
+    sommets, tip, ancetres,
+    /* |ancêtres(a) \ ancêtres(b)| ; null si l'un manque. */
+    sauf(a, b) {
+      const A = ancetres(a); const B = ancetres(b);
+      if (!A || !B) return null;
+      let n = 0;
+      for (let k = 0; k < mots; k++) n += pop(A.bits[k] & ~B.bits[k]);
+      return n;
+    },
+    contient(conteneur, sha) {
+      const A = ancetres(conteneur); const i = index.get(sha);
+      return !!A && i != null && !!(A.bits[i >>> 5] & (1 << (i & 31)));
+    },
+  };
+}
+
+/* Les trois questions de l'analyse, sur le graphe : `rev-list --left-right --count`, `for-each-ref --contains` (les
+   branches dont l'historique inclut le sommet — PAS `--merged`, qui dit l'inverse) et l'origine par base commune la plus
+   proche du sommet. */
+function aheadBehindG(G, ref, base) {
+  const r = G.tip(ref); const b = G.tip(base);
+  const ahead = r && b ? G.sauf(r, b) : null;
+  const behind = r && b ? G.sauf(b, r) : null;
+  return ahead == null || behind == null ? { ahead: null, behind: null } : { ahead, behind };
+}
+
+function mergedIntoG(G, ref, candidates, { bare, prefixe }) {
+  const sha = G.tip(ref);
+  if (!sha) return [];
+  const noms = [];
+  for (const [r, s] of G.sommets) {
+    const n = r.replace(prefixe, '');
+    if (n !== bare && candidates.includes(n) && !noms.includes(n) && G.contient(s, sha)) noms.push(n);
+  }
+  return noms;
+}
+
+function inferOriginG(G, ref, candidates, defaultBranch, refDe) {
+  const tip = G.tip(refDe(ref));
+  const scored = [];
+  if (tip) {
+    const total = G.ancetres(tip).n;
+    for (const cand of candidates) {
+      if (cand === ref) continue;
+      const c = G.tip(refDe(cand));
+      if (!c) continue;
+      const own = G.sauf(tip, c);
+      // 0 : ref est un ancêtre de la candidate, en aval. Tout : aucune base commune (histoires disjointes).
+      if (own == null || own === 0 || own === total) continue;
+      scored.push({ branch: cand, own });
+    }
+  }
+  if (!scored.length) return { branch: null, confidence: 'unknown' };
+  scored.sort((a, b) => a.own - b.own || a.branch.length - b.branch.length);
+  const best = scored[0];
+  const ties = scored.filter((s) => s.own === best.own);
+  if (ties.length > 1) {
+    /* Égalité stricte (branches parties du même commit) : aucune heuristique ne départage. La branche par défaut,
+       la plus probable, mais « ambiguous » et les autres exposées — l'interface montre le doute. */
+    const pick = ties.find((t) => t.branch === defaultBranch) || best;
+    return { branch: pick.branch, confidence: 'ambiguous', alternatives: ties.map((t) => t.branch).filter((b) => b !== pick.branch).slice(0, 4) };
+  }
+  return { branch: best.branch, confidence: 'inferred' };
+}
+
+/* `fn` sur chaque élément, `n` à la fois, résultats dans l'ordre : ce qui reste par branche (une lignée, un `log`) est
+   un processus git chacun, et en série ils s'additionnent. */
+async function parLots(items, n, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  const ouvrier = async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); } };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, ouvrier));
+  return out;
+}
+
 const plusTot = (a, b) => (!a ? b || null : (!b ? a : (Date.parse(a) <= Date.parse(b) ? a : b)));
 
 /* Analyse complète d'un dépôt cloné.
@@ -155,8 +216,10 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
     bySource.get(m.source_branch).push(m);
   }
 
-  const out = [];
-  for (const b of branches.slice(0, limit)) {
+  /* Un dépôt LOCAL compte ses branches locales ET celles d'origin, réunies par nom ; un clone, ses branches distantes. */
+  const G = await chargerGraphe(cwd, local ? ['refs/heads', 'refs/remotes/origin'] : ['refs/remotes']);
+  const prefixe = local ? /^refs\/(heads|remotes\/origin)\// : /^refs\/remotes\/origin\//;
+  const ligne = async (b) => {
     const row = {
       name: b.name, sha: b.sha, default: b.default, protected: b.protected,
       committed_date: b.committed_date, author: b.author,
@@ -164,14 +227,14 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
       origin: null, origin_confidence: 'unknown', origin_alternatives: null, open_mr: null,
       started_at: null, merged_at: null,
     };
-    if (b.default) { out.push(row); continue; }
+    if (b.default) return row;
 
     // Une MR OUVERTE depuis cette branche : on la remonte pour que l'explorateur
     // n'offre pas d'en créer une seconde et propose plutôt le lien vers l'existante.
     const open = (bySource.get(b.name) || []).find((m) => m.state === 'opened' || m.state === 'reopened');
     if (open) row.open_mr = { iid: open.iid, url: open.web_url, target: open.target_branch };
 
-    const ab = await aheadBehind(cwd, refDe(b.name), refDe(defaultBranch));
+    const ab = aheadBehindG(G, refDe(b.name), refDe(defaultBranch));
     row.ahead = ab.ahead; row.behind = ab.behind;
 
     // 1) La MR mergée : source certaine, on la privilégie toujours.
@@ -191,12 +254,12 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
       //    trompeur — ce n'est pas ce que « mergée dans » veut dire pour un humain.
       //    On ne retient donc comme merge REEL que la branche par défaut ; les autres
       //    conteneurs sont exposés à part, sans le mot « mergée ».
-      const into = await mergedInto(cwd, refDe(b.name), names, { bare: b.name, local });
+      const into = mergedIntoG(G, refDe(b.name), names, { bare: b.name, prefixe });
       row.contained_in = into;
       if (into.includes(defaultBranch)) row.merged_into = defaultBranch;
 
       // 3) Origine inférée, avec son niveau de confiance.
-      const org = await inferOrigin(cwd, b.name, names, defaultBranch, refDe);
+      const org = inferOriginG(G, b.name, names, defaultBranch, refDe);
       row.origin = org.branch;
       row.origin_confidence = org.confidence;
       row.origin_alternatives = org.alternatives || null;
@@ -216,9 +279,9 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
     const references = [...new Set([row.origin, defaultBranch].filter((r) => r && r !== b.name))].map(refDe);
     const premiereMr = (bySource.get(b.name) || []).map((m) => m.created_at).filter(Boolean).sort()[0] || null;
     row.started_at = plusTot(await branchStartDate(cwd, refDe(b.name), references, memo), premiereMr);
-    out.push(row);
-  }
-  return out;
+    return row;
+  };
+  return parLots(branches.slice(0, limit), 6, ligne);
 }
 
-module.exports = { fetchRepo, aheadBehind, mergedInto, inferOrigin, branchStartDate, analyzeBranches };
+module.exports = { fetchRepo, branchStartDate, analyzeBranches, chargerGraphe, parLots };

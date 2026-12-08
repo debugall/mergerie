@@ -94,13 +94,17 @@ async function lire(rootId, name, { mrs = [] } = {}) {
   const depuis = new Date(Date.now() - PERIODE_J * 86400000).toISOString();
   const fps = new Map();
   const fp = (b) => { if (!fps.has(b)) fps.set(b, git.premiersParents(dir, b, { depuis, ref: refDe(b) })); return fps.get(b); };
-  for (const tg of tags.slice(0, MAX_TAGS)) {
-    try {
-      const { stdout } = await A.g(dir, ['for-each-ref', '--contains', tg.sha, '--format=%(refname)', 'refs/heads', 'refs/remotes/origin']);
-      tg.branches = [...new Set(stdout.split('\n').map((s) => sansPrefixe(s.trim())).filter((n) => n && n !== 'HEAD'))];
-    } catch { tg.branches = []; }
+  // Les branches qui portent son commit : sur le graphe, pas un `for-each-ref --contains` par tag.
+  const G = await gitgraph.chargerGraphe(dir, ['refs/heads', 'refs/remotes/origin']);
+  await gitgraph.parLots(tags.slice(0, MAX_TAGS), 6, async (tg) => {
+    const noms = [];
+    for (const [ref, sha] of G.sommets) {
+      const n = sansPrefixe(ref);
+      if (n && n !== 'HEAD' && !noms.includes(n) && G.contient(sha, tg.sha)) noms.push(n);
+    }
+    tg.branches = noms;
     tg.branche = await git.brancheDuTag(tg.sha, tg.branches, defaut, fp);
-  }
+  });
   const st = await A.lireStatut(dir);
   return { project: name, default: defaut, courante: st.branch || null, remote: await aOrigin(dir), branches: lignes, tags };
 }

@@ -132,10 +132,9 @@ app.get('/api/git/branches', wrap(async (req, res) => {
   await git.ensureRepo(cfg, repo, () => {});
   const cwd = git.cloneDirFor(cfg, repo);
   await gitgraph.fetchRepo(cwd, () => {});
-  /* A33 — L'ANALYSE EST MISE EN CACHE, PAR ÉTAT DU DÉPÔT. Elle est quadratique en processus
-     git (`merge-base` de chaque branche contre chaque candidate) : sur un dépôt à deux cents
-     branches, rouvrir l'explorateur coûtait des dizaines de secondes pour un résultat
-     IDENTIQUE — rien n'a bougé entre deux clics. La clé est l'empreinte des sommets : dès
+  /* A33 — L'ANALYSE EST MISE EN CACHE, PAR ÉTAT DU DÉPÔT. Elle lit le graphe et une lignée par
+     branche : quelques secondes sur un dépôt à deux cents branches, à ne pas repayer pour un
+     résultat IDENTIQUE — rien n'a bougé entre deux clics. La clé est l'empreinte des sommets : dès
      qu'une branche avance, apparaît ou disparaît, elle change et l'analyse repart. Un cache
      daté aurait menti dans l'autre sens (périmé alors que rien n'a changé, ou l'inverse). */
   const empreinte = crypto.createHash('sha1')

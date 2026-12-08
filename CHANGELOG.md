@@ -38,6 +38,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ### Fixed
 
+- **Git → Local repository → Timeline, and the branch explorer, open in seconds on a repository with many branches.** Every branch was compared with every other one by a separate git command — nine minutes on a repository of 175 branches; the commit graph is now read once (under five seconds there). On a branch whose history crosses another one's through criss-cross merges, the inferred origin can change: it now counts exactly the commits the branch has of its own.
 - **AI Dev: removing a repository from a coding session no longer leaves its "N open merge requests on this repository" line behind.** The grey line under the repositories was only refreshed on a field change; it now follows every row added, removed or cleared.
 - **AI Dev: when a follow-up fails on one repository, `Continue` replays that follow-up, not the initial request.** It used to code the failed repository again from the session's original prompt, and the follow-up's instruction was lost. The failed follow-up is now kept on its repository, whose line also offers `Replay the follow-up` (instruction on hover). Out-of-repository sessions: `Continue` replays a folder's failed follow-up the same way.
 
