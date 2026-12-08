@@ -150,18 +150,16 @@ app.get('/api/git/branches', wrap(async (req, res) => {
   // création de tag distincte : on trie sur committed_date (date du commit pointé),
   // le meilleur proxy disponible — exact pour un tag léger, très proche pour un annoté.
   const tagsSorted = tags.slice().sort((a, b) => (Date.parse(b.committed_date || 0) || 0) - (Date.parse(a.committed_date || 0) || 0));
-  // Branche(s) portant chaque tag (commit contenu). Local, best-effort ; borné pour
-  // ne pas transformer un dépôt à millier de tags en millier de « git branch --contains ».
-  await Promise.all(tagsSorted.slice(0, 200).map(async (tg) => {
-    tg.branches = await git.branchesForCommit(cwd, tg.sha, defaultBranch);
-  }));
+  // Branche(s) portant chaque tag (commit contenu), sur le graphe du clone lu une fois. Borné à 200 tags.
+  const graphe = await gitgraph.chargerGraphe(cwd, ['refs/remotes']);
+  for (const tg of tagsSorted.slice(0, 200)) tg.branches = gitgraph.branchesPortant(graphe, tg.sha, defaultBranch);
   /* …et celle où il a été POSÉ, pour le dessiner sur sa ligne dans la frise : tous allaient sur la branche par
      défaut, qui contient aussi les commits des branches mergées. Une histoire de premier parent par branche
      candidate, sur la plus longue période de la frise. */
   const depuis = new Date(Date.now() - 400 * 86400000).toISOString();
   const fps = new Map();
   const fp = (b) => { if (!fps.has(b)) fps.set(b, git.premiersParents(cwd, b, { depuis })); return fps.get(b); };
-  for (const tg of tagsSorted.slice(0, 200)) tg.branche = await git.brancheDuTag(tg.sha, tg.branches, defaultBranch, fp);
+  await gitgraph.parLots(tagsSorted.slice(0, 200), 6, async (tg) => { tg.branche = await git.brancheDuTag(tg.sha, tg.branches, defaultBranch, fp); });
   nommerBranches(repo.id, rows);
   res.json({ project: repo.project, repo_id: repo.id, forge: forge.forgeOf(repo), default: defaultBranch, branches: rows, tags: tagsSorted });
 }));

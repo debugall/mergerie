@@ -80,4 +80,16 @@ describe('gitgraph · le graphe en mémoire', () => {
     assert.equal(de('x').origin, 'y');
     assert.equal(de('x').origin_confidence, 'inferred');
   });
+
+  test('les branches distantes qui portent un commit : celles de `git branch -r --contains`', async () => {
+    const git = require('../src/git/git');
+    const clone = fs.mkdtempSync(path.join(os.tmpdir(), 'graphe-clone-'));
+    g(clone, 'clone', '-q', '--no-checkout', dir, '.');
+    const G = await gitgraph.chargerGraphe(clone, ['refs/remotes']);
+    const shas = g(dir, 'rev-list', '--all').split('\n');
+    assert.ok(shas.length > 10);
+    for (const sha of [...shas, 'f'.repeat(40)]) {
+      assert.deepEqual(gitgraph.branchesPortant(G, sha, 'main'), await git.branchesForCommit(clone, sha, 'main'), sha);
+    }
+  });
 });

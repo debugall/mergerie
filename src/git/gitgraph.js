@@ -189,6 +189,17 @@ function inferOriginG(G, ref, candidates, defaultBranch, refDe) {
   return { branch: best.branch, confidence: 'inferred' };
 }
 
+/* Les branches distantes qui portent `sha`, la branche par défaut d'abord — ce que rendait `git.branchesForCommit`
+   (`branch -r --contains`, un processus par tag), lu sur un graphe chargé sur `refs/remotes`. */
+function branchesPortant(G, sha, defaultBranch) {
+  const noms = [];
+  for (const [ref, s] of G.sommets) {
+    const n = ref.split('/').slice(3).join('/');
+    if (n && n !== 'HEAD' && !noms.includes(n) && G.contient(s, sha)) noms.push(n);
+  }
+  return noms.sort((a, b) => (a === defaultBranch ? -1 : b === defaultBranch ? 1 : a.localeCompare(b)));
+}
+
 /* `fn` sur chaque élément, `n` à la fois, résultats dans l'ordre : ce qui reste par branche (une lignée, un `log`) est
    un processus git chacun, et en série ils s'additionnent. */
 async function parLots(items, n, fn) {
@@ -284,4 +295,4 @@ async function analyzeBranches(cwd, { branches, defaultBranch, mrs = [], limit =
   return parLots(branches.slice(0, limit), 6, ligne);
 }
 
-module.exports = { fetchRepo, branchStartDate, analyzeBranches, chargerGraphe, parLots };
+module.exports = { fetchRepo, branchStartDate, analyzeBranches, chargerGraphe, parLots, branchesPortant };
