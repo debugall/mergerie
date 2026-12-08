@@ -208,12 +208,12 @@ function atlArbDetailRendre() {
       <span class="atl-detail-actions">${geste}</span>
       <div class="segmented atl-fich-vues" role="tablist">
         ${onglet('contenu', ATL_ARB.ref ? `git show ${atlQuote(ATL_ARB.ref)}:${q}` : `cat ${q}`)}
-        ${onglet('historique', `git log --follow -- ${q}`)}
+        ${onglet('historique', `git log --follow --branches --remotes --tags HEAD -- ${q}`)}
       </div>
     </div>
     ${vue === 'contenu' ? `<div class="atl-arb-ref">${esc(tr('git.atelier.tree-ref-label'))} ${comboHtml('atl-arb-ref', { value: ATL_ARB.ref, label: ATL_ARB.ref || tr('git.atelier.tree-ref-work'), ph: tr('git.atelier.tree-ref-work') })}</div>
       <div id="atlArbVue">${skeleton(3)}</div>`
-    : `<div class="atl-arb-histo"><div id="atlLogListe">${skeleton(3)}</div><div id="atlDetail"></div></div>`}`;
+    : `<div class="atl-arb-histo"><div class="atl-barre">${atlFichRechercheHtml()}</div><div id="atlLogListe">${skeleton(3)}</div><div id="atlDetail"></div></div>`}`;
   if (vue === 'contenu') {
     wireCombo(box, 'atl-arb-ref', () => [{ value: '', label: tr('git.atelier.tree-ref-work') }]
       .concat(atlBranchesOptions().map((o) => ({ ...o, value: o.value.slice(2) }))));

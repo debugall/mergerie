@@ -2463,7 +2463,8 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     **A file's history**: picking “one file (its history)” next to the search lets you choose one of the
     repository's tracked files, and the list becomes the commits that touched it **on every branch** — local,
     remote and tags, not only the current branch; a commit that is not on it carries “not on main” —,
-    **following its renames** (`git log --follow`; the name it had then is shown). As in the branch history, each commit says **where this version is**: the
+    **following its renames** (`git log --follow`; the name it had then is shown). A field **searches its
+    commits** — subject, author or start of the SHA, case-insensitive. As in the branch history, each commit says **where this version is**: the
     branches (local, and remote ones with no local copy) and the tags that contain it — three of each on
     the line, the rest in “+N” whose bubble names them, the full lists in the detail; the names arrive
     just after the list, computed commit by commit (`git for-each-ref --contains`). For a commit, three views: **what this commit

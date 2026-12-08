@@ -141,6 +141,8 @@
 /* Historique d'un fichier : le choix du fichier, ses vues, son contenu à un commit. */
 .atl-fich-choix { flex: 1; min-width: 180px; }
 .atl-fich-choix .combo { width: 100%; }
+.atl-fich-q { flex: 1 1 100%; }
+.atl-arb-histo .atl-fich-q { flex: 1 1 auto; }
 .atl-fich-note { margin: 0 0 6px; font-size: var(--fs-xs); }
 .atl-fich-vues { margin-top: 6px; flex: 1 1 100%; }
 .atl-fich-texte { display: flex; overflow: auto; background: var(--code-bg); border-radius: var(--r-sm); }
@@ -161,7 +163,7 @@
 .atl-arb-note { margin: 4px 0; font-size: var(--fs-xs); }
 .atl-arb-ref { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted); }
 .atl-arb-ref .combo { min-width: 220px; }
-.atl-arb-histo #atlLogListe { max-height: 260px; overflow: auto; margin-bottom: 10px; }
+.atl-arb-histo #atlLogListe { max-height: 440px; overflow: auto; margin-bottom: 10px; }
 
 /* Plein écran : la zone entière par-dessus l'application (sous les modales) ; les deux colonnes
    prennent la hauteur qui reste sous l'en-tête et défilent chacune pour soi. */

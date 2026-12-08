@@ -554,6 +554,16 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await ligneAilleurs.locator('.atl-contenant .atl-branche', { hasText: 'fich-ailleurs' }).waitFor();
     assert.equal(await ligneAilleurs.locator('.atl-ailleurs').textContent(), 'hors de main');
     assert.equal(await ligneBase.locator('.atl-ailleurs').count(), 0, 'un commit de main n’est pas marqué');
+
+    // La recherche parmi les commits du fichier (sujet, auteur, SHA), sans casse même accentuée.
+    const sujetsFich = () => page.locator('#atlLogListe .atl-commit-sujet').allTextContents();
+    const nbAvant = (await sujetsFich()).length;
+    await page.locator('#atlFichQ').fill('CÔTÉ THÈME');
+    await page.waitForFunction(() => { const s = [...document.querySelectorAll('#atlLogListe .atl-commit-sujet')].map((x) => x.textContent); return s.length && s.every((t) => t === 'fusion : côté thème'); });
+    await page.locator('#atlFichQ').fill('introuvable-xyz');
+    await page.waitForFunction(() => /Aucun commit de ce fichier ne correspond/.test(document.querySelector('#atlLogListe').textContent));
+    await page.locator('#atlFichQ').fill('');
+    await page.waitForFunction((n) => document.querySelectorAll('#atlLogListe .atl-commit-sujet').length === n, nbAvant);
     await ligneTheme.locator('.atl-contenant .atl-branche').first().waitFor();
     assert.equal(await ligneTheme.locator('.atl-contenant .atl-tag', { hasText: 'fich-v1' }).count(), 0, 'un descendant n’est pas dans le tag');
 
@@ -614,6 +624,9 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     // Son historique, dans le même volet.
     await page.locator('#atlArbDetail [data-arb-vue="historique"]').click();
     await page.waitForFunction(() => document.querySelectorAll('#atlArbDetail #atlLogListe [data-fich-commit]').length >= 2);
+    // Sa recherche est là aussi, et la liste a de la hauteur.
+    assert.equal(await page.locator('#atlArbDetail #atlFichQ').count(), 1);
+    assert.equal(await page.locator('#atlArbDetail #atlLogListe').evaluate((el) => getComputedStyle(el).maxHeight), '440px');
     await page.locator('#atlArbDetail #atlLogListe .atl-ouvrir').first().click();
     await page.waitForSelector('#atlArbDetail #atlFichVue .atl-diff');
     assert.ok(await page.locator('#atlCorps [data-atab="fichiers"].active').count(), 'toujours dans l’onglet Fichiers');

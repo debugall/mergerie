@@ -185,20 +185,30 @@ function cheminSur(p) {
   return c;
 }
 
-async function logFichier(rootId, name, { path: p, skip = 0 } = {}) {
+const RECHERCHE_MAX = 5000;
+async function logFichier(rootId, name, { path: p, skip = 0, q = '' } = {}) {
   const dir = A.dossier(rootId, name);
   const chemin = cheminSur(p);
   const st = await A.lireStatut(dir);
   if (!st.sha) return { commits: [], suite: false };
+  /* LA RECHERCHE porte sur le sujet, l'auteur OU le début du SHA. git ne sait pas faire ce « ou »
+     (`--grep` et `--author` ensemble se cumulent) ni plier « É » en « é » : on lit les commits du
+     fichier (RECHERCHE_MAX au plus) et l'on filtre ici, puis on pagine le résultat. */
+  const texte = String(q || '').trim().slice(0, 200).toLocaleLowerCase();
+  const debut = Math.max(0, Number(skip) || 0);
   const { stdout } = await A.g(dir, ['log', '--follow', '-M', '--name-status', '--format=%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s',
-    `-n${PAGE + 1}`, `--skip=${Math.max(0, Number(skip) || 0)}`, '--branches', '--remotes', '--tags', 'HEAD', '--', chemin]);
-  const commits = stdout.split('\x1e').filter((b) => b.trim()).map((bloc) => {
+    ...(texte ? [`-n${RECHERCHE_MAX}`] : [`-n${PAGE + 1}`, `--skip=${debut}`]), '--branches', '--remotes', '--tags', 'HEAD', '--', chemin]);
+  let commits = stdout.split('\x1e').filter((b) => b.trim()).map((bloc) => {
     const [tete, ...reste] = bloc.split('\n');
     const [sha, court, auteur, date, sujet] = tete.split('\x1f');
     const ns = reste.map((l) => l.split('\t')).find((c) => c.length >= 2) || [];
     const statut = String(ns[0] || 'M')[0];
     return { sha, court, auteur, date, sujet, statut, chemin: ns[ns.length - 1] || chemin, ancien: statut === 'R' ? ns[1] : null };
   });
+  if (texte) {
+    commits = commits.filter((c) => c.sujet.toLocaleLowerCase().includes(texte) || c.auteur.toLocaleLowerCase().includes(texte) || c.sha.startsWith(texte))
+      .slice(debut, debut + PAGE + 1);
+  }
   return { commits: commits.slice(0, PAGE), suite: commits.length > PAGE };
 }
 

@@ -4,15 +4,19 @@
  * renommages (`git log --follow`). Pour chacun, trois vues — ce que ce commit lui a fait, le fichier
  * tel qu'il était, l'écart avec ma version de travail — et un geste : le récupérer tel quel
  * (sauvegardé d'abord, rétablissable par le toast et le bandeau). */
-const ATL_FICH = { chemin: null, commits: [], suite: false, choisi: null, vue: 'diff', fichiers: null, contenant: {} };
+const ATL_FICH = { chemin: null, commits: [], suite: false, choisi: null, vue: 'diff', fichiers: null, contenant: {}, q: '' };
 
 function atlFichReinit({ garderListe = false } = {}) {
-  Object.assign(ATL_FICH, { chemin: null, commits: [], suite: false, choisi: null, vue: 'diff', contenant: {} });
+  Object.assign(ATL_FICH, { chemin: null, commits: [], suite: false, choisi: null, vue: 'diff', contenant: {}, q: '' });
   if (!garderListe) ATL_FICH.fichiers = null;
 }
 
 function atlFichChoixHtml() {
-  return `<span class="atl-fich-choix">${comboHtml('atl-fich-choix', { value: ATL_FICH.chemin || '', label: ATL_FICH.chemin || '', ph: tr('git.atelier.file-pick') })}</span>`;
+  return `<span class="atl-fich-choix">${comboHtml('atl-fich-choix', { value: ATL_FICH.chemin || '', label: ATL_FICH.chemin || '', ph: tr('git.atelier.file-pick') })}</span>${atlFichRechercheHtml()}`;
+}
+// Chercher parmi les commits du fichier : sujet, auteur ou début du SHA, filtrés par le serveur.
+function atlFichRechercheHtml() {
+  return `<input type="search" id="atlFichQ" class="search atl-filtre atl-fich-q" value="${esc(ATL_FICH.q)}" aria-label="${esc(tr('git.atelier.file-search'))}" placeholder="${esc(tr('git.atelier.file-search'))}" />`;
 }
 
 // Le volet vient d'être dessiné en mode « Fichier » : on branche le choix et on charge la liste.
@@ -37,9 +41,10 @@ async function atlFichCharger({ plus = false } = {}) {
   const chemin = ATL_FICH.chemin;
   const skip = plus ? ATL_FICH.commits.length : 0;
   let d;
-  try { d = await atlGet('log-fichier', `&path=${encodeURIComponent(chemin)}&skip=${skip}`); }
+  const q = ATL_FICH.q;
+  try { d = await atlGet('log-fichier', `&path=${encodeURIComponent(chemin)}&skip=${skip}&q=${encodeURIComponent(q)}`); }
   catch (e) { const box = $('#atlLogListe'); if (box) box.innerHTML = errorBox(explainError(e.message)); return; }
-  if (ATL_FICH.chemin !== chemin) return;
+  if (ATL_FICH.chemin !== chemin || ATL_FICH.q !== q) return;
   // Relue du début, la liste reprend aussi les branches et tags (une branche a pu avancer).
   if (!plus) ATL_FICH.contenant = {};
   ATL_FICH.commits = plus ? ATL_FICH.commits.concat(d.commits) : d.commits;
@@ -51,7 +56,7 @@ async function atlFichCharger({ plus = false } = {}) {
 
 function atlFichListeRendre() {
   const box = $('#atlLogListe'); if (!box) return;
-  if (!ATL_FICH.commits.length) { box.innerHTML = `<p class="muted atl-vide">${esc(tr('git.atelier.file-no-commit'))}</p>`; return; }
+  if (!ATL_FICH.commits.length) { box.innerHTML = `<p class="muted atl-vide">${esc(tr(ATL_FICH.q ? 'git.atelier.file-no-match' : 'git.atelier.file-no-commit'))}</p>`; return; }
   const lettre = { A: 'A', M: 'M', D: 'D', R: 'R', C: 'A' };
   box.innerHTML = `<p class="muted atl-fich-note">${esc(tr('git.atelier.file-follow', { n: ATL_FICH.commits.length, count: ATL_FICH.commits.length }))}</p>
     <ul class="atl-commits">${ATL_FICH.commits.map((c) => `<li class="atl-commit-ligne${ATL_FICH.choisi === c.sha ? ' active' : ''}" data-sha="${esc(c.sha)}">
@@ -134,6 +139,10 @@ $('#atlCorps') && $('#atlCorps').addEventListener('click', (e) => {
   if (b.dataset.fichVue) { ATL_FICH.vue = b.dataset.fichVue; atlFichOuvrir(ATL_FICH.choisi); return; }
   if (b.dataset.fichGeste) { atlFichGeste(b.dataset.fichGeste, b); return; }
   if (b.id === 'atlFichPlus') busy(b, () => atlFichCharger({ plus: true }));
+});
+const atlFichChercher = debounce(() => { ATL_FICH.choisi = null; if (ATL_FICH.chemin) atlFichCharger(); }, 300);
+$('#atlCorps') && $('#atlCorps').addEventListener('input', (e) => {
+  if (e.target.id === 'atlFichQ') { ATL_FICH.q = e.target.value; atlFichChercher(); }
 });
 $('#atlCorps') && $('#atlCorps').addEventListener('change', (e) => {
   if (!e.target.classList.contains('atl-fich-choix')) return;

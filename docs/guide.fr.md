@@ -2580,7 +2580,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     on choisit l'un des fichiers suivis du dépôt, et la liste devient celle des commits qui l'ont touché
     **sur toutes les branches** — locales, distantes et tags, pas seulement la branche courante ; un commit
     qui n'est pas sur celle-ci porte « hors de main » —, **en suivant ses renommages** (`git log --follow` ;
-    le nom qu'il portait alors est indiqué). Comme dans
+    le nom qu'il portait alors est indiqué). Un champ **cherche parmi ses commits** — sujet, auteur ou début
+    du SHA, sans tenir compte de la casse ni des accents en majuscule. Comme dans
     l'historique de la branche, chaque commit dit **où se trouve cette version** : les branches (locales, et distantes sans copie locale) et
     les tags qui le contiennent — trois de chaque sur la ligne, le reste dans « +N » dont la bulle les
     nomme, les listes entières dans le détail ; ces noms arrivent juste après la liste, calculés commit
