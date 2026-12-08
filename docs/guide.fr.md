@@ -2897,8 +2897,8 @@ se passe s'il se passe quelque chose, et sinon autre chose de vrai. La pastille 
 |---|---|---|
 | Bandeau du haut | les **vérifications** qui tournent, puis leur verdict | des **scènes** à tour de rôle : le **replay** de la dernière journée active (une tête de lecture traverse la journée en une minute, chaque événement s'allume à son passage et la légende le raconte), joué une fois, puis les graphiques de l'onglet Stats, animés — colonnes en dégradé des reviews par semaine avec leur moyenne, courbe de la note moyenne qui se dessine au-dessus du seuil, entonnoir des merge requests, anneaux du taux de vert par dépôt, répartition des notes, barres du délai de cycle et de la note par dépôt — quinze secondes chacun ; une scène sans donnée est sautée |
 | Grande zone | les **agents au travail** : une tuile par job, son ticket, son chrono, les dernières lignes de son journal | la **carte des dépôts** : les dépôts suivis, nommés en clair, leur taille selon l'activité de la semaine, leur couleur selon le dernier verdict de vérification, un halo sur ceux qui ont bougé dans les 24 h |
-| Centre | les **merge requests qui bougent** et l'étape où elles en sont (ouverte, en review, reviewée, mergée) | **À l'affiche** : une fiche toutes les sept secondes — la semaine en chiffres, la meilleure note, la merge request à reprendre, les tickets livrés, un ticket clos dont la merge request est encore ouverte, et des chiffres de l'onglet Stats (constat qui revient, temps de cycle, tendance des notes) |
-| Colonne de droite | le **fil** des dix dernières minutes | **Ce qui arrive** : sessions récurrentes et programmées, prochaine découverte des merge requests, en compte à rebours |
+| Centre | les **merge requests qui bougent** et l'étape où elles en sont (ouverte, en review, reviewée, mergée) | **À l'affiche** : une mosaïque de quatre tuiles, qui change de page toutes les dix secondes — merges, reviews et sessions IA de la semaine, chacun avec sa tendance face à la semaine d'avant (▲ ▼) et sa courbe des sept jours ; la meilleure note et la merge request à reprendre avec leur anneau ; les tickets livrés et un ticket clos dont la merge request est encore ouverte, en pastilles ; et des chiffres de l'onglet Stats (constat qui revient, temps de cycle, tendance des notes) |
+| Colonne de droite | le **fil** des dix dernières minutes | **Ce qui arrive** : le prochain rendez-vous en vedette (compte à rebours à la seconde sous vingt-quatre heures, barre qui se remplit à l'approche), une frise des sept prochains jours, puis les suivants — sessions récurrentes et programmées, pipelines planifiés, todos à échéance (le titre d'une todo partagée, la priorité seulement d'une todo personnelle), prochaine découverte des merge requests |
 
 En pied, un **ruban** fait défiler les derniers merges ; dans l'en-tête, un tracé bat au rythme de la
 relève des forges et annonce la prochaine.
@@ -2912,6 +2912,15 @@ Ce que l'écran **ne montre pas**, parce qu'il se voit de loin : aucun nom de pe
 Et **aucun appel à Jira** : les tickets affichés sont ceux que Mergerie connaît déjà, par une merge
 request ou une session. Le mouvement est un décor : *réduire les animations* dans le système le coupe,
 le contenu reste.
+
+L'écran ne porte **aucune légende** : de près, **la souris donne le détail**. Survolez un rond de la
+carte (son activité décomposée — merges, reviews, sessions IA, MR ouvertes —, sa note moyenne, sa
+dernière vérification, et comment lire la carte : taille = activité de la semaine, merge ×3 et
+review ×2 ; couleur = dernière vérification ; halo = a bougé dans les dernières 24 h), un point du
+replay, une colonne, un anneau ou une barre des graphiques, une tuile (la semaine jour par jour et
+la semaine d'avant, d'où vient le chiffre), un rendez-vous (sa date exacte) ou un merge du ruban.
+Pendant qu'une bulle est ouverte, l'écran **attend** : la scène et la page de tuiles ne tournent
+pas avant qu'on ait fini de lire.
 
 ### Réglages
 

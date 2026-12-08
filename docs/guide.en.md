@@ -2770,8 +2770,8 @@ and something else that is true otherwise. The header badge reads **On air** as 
 |---|---|---|
 | Top band | the **verifications** running, then their verdict | **scenes** in turn: the **replay** of the last active day (a playhead crosses the day in one minute, each event lights up as it passes and the caption tells it), played once, then animated charts from the Stats tab — gradient columns of reviews per week with their average, the average-score curve drawing itself above the threshold, the merge request funnel, green-rate rings per repository, the spread of scores, bars of cycle time and score per repository — fifteen seconds each; a scene with no data is skipped |
 | Large zone | the **agents at work**: one tile per job, its ticket, its timer, the last lines of its log | the **repository map**: the followed repositories, named in full, sized by this week's activity, coloured by their last verification verdict, with a halo on those that moved in the last 24 h |
-| Centre | the **merge requests on the move** and the step they are at (opened, reviewing, reviewed, merged) | **Featured**: one card every seven seconds — the week in numbers, the best score, the merge request to rework, tickets delivered, a closed ticket whose merge request is still open, and figures from the Stats tab (recurring finding, cycle time, score trend) |
-| Right column | the **feed** of the last ten minutes | **Coming up**: recurring and scheduled sessions, the next merge request discovery, as countdowns |
+| Centre | the **merge requests on the move** and the step they are at (opened, reviewing, reviewed, merged) | **Featured**: a mosaic of four tiles, turning a page every ten seconds — the week's merges, reviews and AI sessions, each with its trend against the week before (▲ ▼) and its seven-day curve; the best score and the merge request to rework with their ring; tickets delivered and a closed ticket whose merge request is still open, as chips; and figures from the Stats tab (recurring finding, cycle time, score trend) |
+| Right column | the **feed** of the last ten minutes | **Coming up**: the next appointment in the spotlight (a to-the-second countdown under twenty-four hours, a bar filling as it nears), a timeline of the next seven days, then the following ones — recurring and scheduled sessions, scheduled pipelines, todos falling due (a shared todo's title, only the priority of a personal one), the next merge request discovery |
 
 At the bottom a **ribbon** scrolls the latest merges; in the header a trace beats with the forge sync
 and announces the next one.
@@ -2783,6 +2783,14 @@ standby data every three minutes; nothing is read while Live is closed or the pa
 What the screen **does not show**, because it is seen from afar: no person's name, no cost. And **no
 call to Jira**: the tickets shown are the ones Mergerie already knows, through a merge request or a
 session. Motion is decoration: *reduce motion* in the system turns it off, the content stays.
+
+The screen carries **no legend**: up close, **the mouse gives the detail**. Hover a circle of the
+map (its activity broken down — merges, reviews, AI sessions, open MRs —, its average score, its
+last verification, and how to read the map: size = the week's activity, merge ×3 and review ×2;
+colour = last verification; halo = moved in the last 24 h), a replay point, a column, ring or bar
+of the charts, a tile (the week day by day and the week before, where the figure comes from), an
+appointment (its exact date) or a merge in the ribbon. While a bubble is open the screen **waits**:
+the scene and the page of tiles do not turn until you are done reading.
 
 ### Settings
 

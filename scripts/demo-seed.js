@@ -2536,6 +2536,11 @@ function semerLive() {
   });
   const attend = db.prepare(`SELECT id FROM mr WHERE status = 'to_review' AND merged_at IS NULL AND ticket_jira_key IS NULL ORDER BY id DESC LIMIT 1`).get();
   if (attend) db.prepare("UPDATE mr SET ticket_jira_key = 'PROJ-1402', ticket_jira_status = 'Terminé', ticket_jira_category = 'done' WHERE id = ?").run(attend.id);
+  /* « Ce qui arrive » : la todo d'équipe à échéance demain matin — partagée, donc son titre peut
+     s'afficher sur l'écran. Aucun pipeline n'est armé en démo (pipeline-demo.test.js) : les
+     pipelines planifiés n'y apparaissent donc pas. */
+  const demain = new Date(); demain.setDate(demain.getDate() + 1); demain.setHours(10, 0, 0, 0);
+  db.prepare('UPDATE todo SET due_at = ? WHERE shared = 1 AND auto_kind IS NULL AND done_at IS NULL').run(demain.toISOString());
   counts.live = mergees.length + (attend ? 1 : 0);
 }
 

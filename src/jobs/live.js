@@ -20,6 +20,9 @@ const db = require('../db');
 const { runningJobs, queueCount } = require('./file');
 const recurrences = require('./recurrences');
 const programmation = require('./programmation');
+const pipelines = require('./pipeline/donnees');
+const { declencheurDe } = require('./pipeline/declencheurs');
+const horaire = require('../agent/horaire');
 
 const MAINTIEN_MS = 60 * 1000;            // une zone reste en direct une minute après la fin
 const FENETRE_EVENEMENTS_MS = 10 * 60 * 1000;   // un événement « en direct » a moins de dix minutes
@@ -222,11 +225,29 @@ function depots(maintenant) {
 function affiche(maintenant) {
   const semaine = iso(maintenant - 7 * JOUR_MS);
   const out = [];
-  const merges = db.prepare("SELECT COUNT(*) c FROM feed WHERE type = 'mr_merged' AND at >= ?").get(semaine).c;
-  const reviews = db.prepare('SELECT COUNT(*) c FROM review_version WHERE created_at >= ?').get(semaine).c;
-  const sessions = db.prepare('SELECT COUNT(*) c FROM task WHERE created_at >= ?').get(semaine).c
-    + db.prepare('SELECT COUNT(*) c FROM local_task WHERE created_at >= ?').get(semaine).c;
-  if (merges || reviews || sessions) out.push({ cle: 'semaine', merges, reviews, sessions });
+  /* La semaine, jour par jour (sept cases, la dernière = les dernières 24 h), et la semaine
+     d'avant pour la tendance : de quoi tracer une courbe et une flèche sous chaque chiffre. */
+  const avant = iso(maintenant - 14 * JOUR_MS);
+  const dates = {
+    merges: db.prepare("SELECT at FROM feed WHERE type = 'mr_merged' AND at >= ?").all(avant).map((r) => r.at),
+    reviews: db.prepare('SELECT created_at at FROM review_version WHERE created_at >= ?').all(avant).map((r) => r.at),
+    sessions: [...db.prepare('SELECT created_at at FROM task WHERE created_at >= ?').all(avant),
+      ...db.prepare('SELECT created_at at FROM local_task WHERE created_at >= ?').all(avant)].map((r) => r.at),
+  };
+  const semaineDe = (liste) => {
+    const jours = [0, 0, 0, 0, 0, 0, 0];
+    let precedent = 0;
+    for (const at of liste) {
+      const age = maintenant - Date.parse(at);
+      if (age < 0 || Number.isNaN(age)) continue;
+      if (age < 7 * JOUR_MS) jours[6 - Math.floor(age / JOUR_MS)] += 1;
+      else if (age < 14 * JOUR_MS) precedent += 1;
+    }
+    return { n: jours.reduce((a, b) => a + b, 0), precedent, jours };
+  };
+  const chiffres = { merges: semaineDe(dates.merges), reviews: semaineDe(dates.reviews), sessions: semaineDe(dates.sessions) };
+  const { merges, reviews, sessions } = { merges: chiffres.merges.n, reviews: chiffres.reviews.n, sessions: chiffres.sessions.n };
+  if (merges || reviews || sessions) out.push({ cle: 'semaine', merges, reviews, sessions, detail: chiffres });
 
   const meilleure = db.prepare(`SELECT rv.note_value, mr.iid, mr.title, repo.project FROM review_version rv
     JOIN mr ON mr.id = rv.mr_id JOIN repo ON repo.id = mr.repo_id
@@ -234,11 +255,11 @@ function affiche(maintenant) {
   if (meilleure) out.push({ cle: 'meilleure', note: sur10(meilleure.note_value), project: meilleure.project, mr: `!${meilleure.iid}`, titre: court(meilleure.title) });
 
   // La plus faible des merge requests encore à traiter : celle qui demande une reprise.
-  const faible = db.prepare(`SELECT review.note_value, mr.iid, mr.title, repo.project FROM review
+  const faible = db.prepare(`SELECT review.note_value, mr.iid, mr.title, mr.gitlab_created_at, repo.project FROM review
     JOIN mr ON mr.id = review.mr_id JOIN repo ON repo.id = mr.repo_id
     WHERE mr.status = 'reviewed' AND review.note_value IS NOT NULL AND review.note_value < 0.7
     ORDER BY review.note_value ASC LIMIT 1`).get();
-  if (faible) out.push({ cle: 'a_reprendre', note: sur10(faible.note_value), project: faible.project, mr: `!${faible.iid}`, titre: court(faible.title) });
+  if (faible) out.push({ cle: 'a_reprendre', note: sur10(faible.note_value), project: faible.project, mr: `!${faible.iid}`, titre: court(faible.title), depuis: faible.gitlab_created_at });
 
   // Jira, SANS APPEL : l'état du ticket tel que la dernière lecture l'a laissé en base.
   const reconcilier = db.prepare(`SELECT mr.ticket_jira_key k, mr.iid, repo.project FROM mr JOIN repo ON repo.id = mr.repo_id
@@ -270,7 +291,22 @@ function aVenir(maintenant) {
     const s = db.prepare(`SELECT label, prompt FROM ${p.kind} WHERE uid = ?`).get(p.uid);
     if (s) out.push({ type: p.quoi === 'run' ? 'programmation' : 'relance', at: p.at, titre: court(s.label || s.prompt) });
   }
-  return out.sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, 8);
+  // Les pipelines armés sur un horaire : leur prochain créneau.
+  for (const p of pipelines.tous()) {
+    if (!p.enabled || p.draft) continue;
+    const d = declencheurDe(p);
+    if (!d || d.type !== 'declencheur.horaire') continue;
+    const spec = horaire.parse(d.params.horaire);
+    const prochain = spec ? horaire.creneauSuivant(spec, new Date(maintenant)) : null;
+    if (prochain) out.push({ type: 'pipeline', at: prochain.toISOString(), titre: court(p.name) });
+  }
+  /* Les todos à échéance. Une todo est souvent personnelle et l'écran se voit de loin : seul le
+     titre d'une todo PARTAGÉE s'affiche, les autres disent leur priorité. */
+  const todos = db.prepare(`SELECT title, priority, shared, due_at FROM todo
+    WHERE due_at IS NOT NULL AND due_at > ? AND done_at IS NULL AND archived_at IS NULL AND status != 'done'
+    ORDER BY due_at LIMIT 6`).all(iso(maintenant));
+  for (const t of todos) out.push({ type: 'todo', at: t.due_at, titre: t.shared ? court(t.title) : null, priorite: t.priority || 'normal' });
+  return out.sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, 12);
 }
 
 function derniersMerges(maintenant) {

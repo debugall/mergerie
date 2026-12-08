@@ -56,6 +56,21 @@ describe('Live — direct et veille, zone par zone', () => {
     db.prepare(`INSERT INTO recurrence (uid, label, kind, spec, payload_json, skip_unchanged, keep_last, paused, created_at, updated_at)
       VALUES ('rec-live', 'Audit hebdomadaire', 'code', 'weekly mon 07:00', ?, 0, 4, 0, ?, ?)`)
       .run(JSON.stringify({ kind: 'code', prompt: 'audit', targets: [{ repo_id: ids['grp/alpha'], branch: 'ai/audit', base_branch: 'main' }] }), ilYa(S), ilYa(S));
+    // Deux merges la semaine d'avant : la tuile « Merges » descend d'un cran (1 contre 2).
+    feed.run('mr_merged', 5, 'grp/beta', 'Personne Secrète', 'Merge d’il y a neuf jours', ilYa(9 * 24 * 3600 * S));
+    feed.run('mr_merged', 6, 'grp/beta', 'Personne Secrète', 'Merge d’il y a dix jours', ilYa(10 * 24 * 3600 * S));
+    /* Deux todos à échéance : la partagée montre son titre, la personnelle seulement sa priorité.
+       Dans moins d'une heure : elles passent avant la récurrence du lundi à toute heure du test. */
+    const todo = db.prepare(`INSERT INTO todo (title, priority, shared, due_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`);
+    const dans = (ms) => new Date(Date.now() + ms).toISOString();
+    todo.run('Relire le lot avant vendredi', 'normal', 1, dans(30 * 60 * 1000), ilYa(S), ilYa(S));
+    todo.run('Appeler le notaire', 'high', 0, dans(50 * 60 * 1000), ilYa(S), ilYa(S));
+    /* Un pipeline armé sur un horaire quotidien, cinq heures plus tard : son prochain créneau
+       s'affiche. Son départ est daté de maintenant, le tick ne le fait donc pas partir. */
+    const h = new Date(Date.now() + 5 * 3600 * 1000);
+    const def = { noeuds: [{ cle: 'depart', type: 'declencheur.horaire', nom: 'Départ', x: 0, y: 0, params: { horaire: `daily ${h.getHours()}:${String(h.getMinutes()).padStart(2, '0')}` } }], liens: [] };
+    db.prepare(`INSERT INTO pipeline (uid, name, definition_json, enabled, draft, trigger_json, created_at, updated_at) VALUES ('pl-live', 'Release du soir', ?, 1, 0, ?, ?, ?)`)
+      .run(JSON.stringify(def), JSON.stringify({ depuis: new Date().toISOString() }), new Date().toISOString(), new Date().toISOString());
   });
 
   after(async () => { if (app) await app.stop(); });
@@ -91,9 +106,21 @@ describe('Live — direct et veille, zone par zone', () => {
     const fiche = (cle) => v.affiche.find((a) => a.cle === cle);
     assert.equal(fiche('reconcilier').tickets[0].key, 'LIVE-7');
     assert.deepEqual(fiche('livres').keys, ['LIVE-3']);
-    assert.equal(v.a_venir[0].type, 'recurrence');
-    assert.equal(v.a_venir[0].titre, 'Audit hebdomadaire');
-    assert.ok(Date.parse(v.a_venir[0].at) > Date.now());
+    const semaine = fiche('semaine');
+    assert.equal(semaine.merges, 1);
+    assert.equal(semaine.detail.merges.precedent, 2, 'la semaine d’avant, pour la tendance');
+    assert.equal(semaine.detail.merges.jours.length, 7);
+    assert.equal(semaine.detail.merges.jours.reduce((a, b) => a + b, 0), 1);
+    const rdv = (type) => v.a_venir.filter((a) => a.type === type);
+    assert.equal(rdv('recurrence')[0].titre, 'Audit hebdomadaire');
+    assert.ok(Date.parse(rdv('recurrence')[0].at) > Date.now());
+    // Les todos à échéance : le titre d'une todo partagée seulement.
+    assert.deepEqual(rdv('todo').map((t) => [t.titre, t.priorite]), [['Relire le lot avant vendredi', 'normal'], [null, 'high']]);
+    assert.ok(!JSON.stringify(v).includes('Appeler le notaire'), 'le titre d’une todo personnelle ne sort pas');
+    // Le pipeline armé sur un horaire : son prochain créneau, dans cinq heures.
+    const pl = rdv('pipeline')[0];
+    assert.equal(pl.titre, 'Release du soir');
+    assert.ok(Math.abs(Date.parse(pl.at) - (Date.now() + 5 * 3600 * 1000)) < 2 * 60 * 1000, pl.at);
     assert.equal(v.merges[0].mr, '!12');
   });
 
@@ -158,18 +185,65 @@ describe('Live — direct et veille, zone par zone', () => {
       for (const z of ['verifs', 'agents', 'mrs', 'activite']) assert.equal(await etat(z), 'veille', z);
       const noms = await page.locator('#liveCarte .live-etiquette b').allTextContents();
       assert.deepEqual(noms.sort(), ['alpha', 'beta']);
-      assert.match(await page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"]').getAttribute('title'), /^grp\/alpha · 1 merge · dernière vérification/);
       // Le replay rejoue hier ; sans mouvement, la tête est au bout et la légende dit le dernier événement.
       assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Replay d’hier');
       assert.equal(await page.locator('#liveReplay .live-point-ev').count(), 2);
       await page.waitForFunction(() => /!12 mergée — Merge de la veille/.test(document.querySelector('#liveReplayLegende').textContent));
-      // Plusieurs fiches à l'affiche, dont les tickets — Jira tel que la base le connaît.
-      assert.ok(await page.locator('#liveAffiche .live-pt').count() >= 3);
-      // Ce qui arrive : la session récurrente, avec un compte à rebours.
-      const rdv = page.locator('#liveAVenir .live-rdv', { hasText: 'Audit hebdomadaire' });
-      assert.match(await rdv.locator('.live-compte').textContent(), /^dans /);
+      /* À l'affiche : une mosaïque de quatre tuiles. La première page ouvre sur la semaine — les
+         merges avec leur tendance face à la semaine d'avant et la courbe des sept jours. */
+      assert.equal(await page.locator('#liveAffiche .live-tuile').count(), 4);
+      const merges = page.locator('#liveAffiche .live-tuile', { hasText: 'Merges' });
+      assert.equal(await merges.locator('.live-tuile-grand').textContent(), '1');
+      assert.equal(await merges.locator('.live-tendance').textContent(), '▼ 1 vs sem. préc.');
+      assert.equal(await merges.locator('.live-spark').count(), 1);
+      assert.ok(await page.locator('#liveAffiche .live-pt').count() >= 2, 'plusieurs pages de tuiles');
+      // Les tickets — Jira tel que la base le connaît — sont sur une page suivante.
+      await page.evaluate(() => { liveVeilleEtat.fiche = 1; liveRendreFiche(); });
+      await page.locator('#liveAffiche .live-tuile', { hasText: 'LIVE-7' }).waitFor();
+      /* Ce qui arrive : la todo partagée en vedette, avec un compte à rebours à la seconde ; la
+         frise des sept jours ; la todo personnelle dit sa priorité, jamais son titre. */
+      assert.equal(await page.locator('#liveAVenir .live-vedette-titre').textContent(), 'Relire le lot avant vendredi');
+      assert.match(await page.locator('#liveRebours').textContent(), /^00:[0-3]\d:\d\d$/);
+      assert.ok(await page.locator('#liveAVenir .live-frise-rdv').count() >= 3);
+      assert.equal(await page.locator('#liveAVenir .live-rdv.type-todo b').textContent(), 'Priorité haute');
+      assert.ok(!(await page.locator('#liveVue').textContent()).includes('Appeler le notaire'));
+      assert.match(await page.locator('#liveAVenir .live-rdv', { hasText: 'Release du soir' }).locator('.live-compte').textContent(), /^dans /);
       assert.match(await page.locator('#liveRuban').textContent(), /!12 grp\/alpha — Merge de la veille/);
       assert.ok(!(await page.locator('#liveVue').textContent()).includes('Personne Secrète'));
+    });
+
+    test('au survol, une bulle dit ce que montre l’élément — et l’écran attend qu’on l’ait lue', async () => {
+      const bulle = page.locator('#liveInfo');
+      // Le rond d'un dépôt : le détail de son activité, et comment lire la carte.
+      await page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"] .live-bulle').hover();
+      await bulle.waitFor({ state: 'visible' });
+      assert.equal(await bulle.locator('.live-info-titre').textContent(), 'grp/alpha');
+      const lignes = await bulle.locator('dt').allTextContents();
+      const valeurs = await bulle.locator('dd').allTextContents();
+      const ligne = (k) => valeurs[lignes.indexOf(k)];
+      assert.equal(ligne('Merges'), '1');
+      assert.equal(ligne('Activité sur 7 jours'), '3', 'un merge compte triple');
+      // Les deux verdicts semés ont la même date : l'un ou l'autre, mais jamais « aucune ».
+      assert.match(ligne('Dernière vérification'), /^(verte|rouge)$/);
+      assert.match(await bulle.locator('.live-info-note').textContent(), /^Taille du rond : activité de la semaine/);
+      // Une tuile : la semaine jour par jour, et la semaine d'avant.
+      await page.locator('#liveAffiche .live-tuile', { hasText: 'Merges' }).hover();
+      await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'Merges');
+      assert.ok((await bulle.locator('dt').allTextContents()).includes('Semaine d’avant'));
+      // Tant qu'on la lit, la page de tuiles ne tourne pas : dix secondes passent, la tuile reste.
+      const page0 = await page.evaluate(() => liveVeilleEtat.fiche);
+      await page.evaluate(() => { liveEtat.tic = Math.ceil((liveEtat.tic + 1) / LIVE_FICHE_S) * LIVE_FICHE_S - 1; });
+      await page.waitForFunction((t) => liveEtat.tic > t, await page.evaluate(() => liveEtat.tic));
+      assert.equal(await page.evaluate(() => liveVeilleEtat.fiche), page0);
+      assert.ok(await bulle.isVisible());
+      // La souris s'en va : la bulle aussi.
+      await page.mouse.move(2, 2);
+      await bulle.waitFor({ state: 'hidden' });
+      // Le ruban : la date du merge.
+      await page.locator('#liveRuban .live-ruban-item', { hasText: '!12' }).first().hover();
+      await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'Merge de la veille');
+      assert.ok((await bulle.locator('dt').allTextContents()).includes('Mergée le'));
+      await page.mouse.move(2, 2);
     });
 
     test('le bandeau ne reboucle pas sur le replay : il passe aux graphiques des Statistiques, puis revient', async () => {
