@@ -2570,7 +2570,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     de ses commits ne sont sur aucune autre branche et donne la commande qui la recrée. Ni la branche
     courante ni celle par défaut.
   - **Historique** — les commits de la branche (50 par page), chacun marqué **poussé** (une branche distante le
-    contient, d'après le dernier fetch) ou **non poussé** — rien quand le dépôt n'a aucun distant — et ses tags éventuels (icône d'étiquette), une recherche dans le
+    contient, d'après le dernier fetch) ou **non poussé** — rien quand le dépôt n'a aucun distant — et **les branches et les tags qui le contiennent** (trois de chaque sur la ligne, le reste dans « +N », les listes entières dans le détail ; la branche dont c'est la pointe en gras), une recherche dans le
     message ou l'auteur, et pour un commit son SHA complet (un clic le copie), son message et son diff (un merge contre son
     premier parent). Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
     sont modifiés ; un bandeau ramène sur la branche), **Créer une branche ici**, **Revert** (un commit
@@ -2578,8 +2578,11 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     indexés, ou, case cochée puis seconde confirmation, sont jetés avec le travail en cours).
     **L'historique d'un fichier** : en choisissant « un fichier (son historique) » à côté de la recherche,
     on choisit l'un des fichiers suivis du dépôt, et la liste devient celle des commits qui l'ont touché,
-    **en suivant ses renommages** (`git log --follow` ; le nom qu'il portait alors est indiqué). Pour un
-    commit, trois vues : **ce que ce commit a changé** dans le fichier, **le fichier à ce commit** (entier,
+    **en suivant ses renommages** (`git log --follow` ; le nom qu'il portait alors est indiqué). Comme dans
+    l'historique de la branche, chaque commit dit **où se trouve cette version** : les branches (locales, et distantes sans copie locale) et
+    les tags qui le contiennent — trois de chaque sur la ligne, le reste dans « +N » dont la bulle les
+    nomme, les listes entières dans le détail ; ces noms arrivent juste après la liste, calculés commit
+    par commit (`git for-each-ref --contains`). Pour un commit, trois vues : **ce que ce commit a changé** dans le fichier, **le fichier à ce commit** (entier,
     numéroté), **comparer avec ma version** de travail ; **Voir le commit entier** ouvre le commit dans
     l'historique de la branche, et **Récupérer cette version** remplace la version de travail par celle-là,
     indexée — sauvegardée d'abord, rétablissable par le toast et le bandeau.

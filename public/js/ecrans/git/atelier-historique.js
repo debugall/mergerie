@@ -3,9 +3,9 @@
 /* Quatre gestes, du plus sûr au plus lourd : se placer sur le commit (HEAD détachée, sans rien
    perdre), y créer une branche, l'inverser (revert, un commit de plus), y ramener la branche
    (reset). Ce dernier passe par une sauvegarde que le toast et le bandeau savent rétablir. */
-const ATL_LOG = { commits: [], suite: false, q: '', dans: 'message', choisi: null };
+const ATL_LOG = { commits: [], suite: false, q: '', dans: 'message', choisi: null, contenant: {} };
 
-function atlLogReinit() { ATL_LOG.commits = []; ATL_LOG.suite = false; ATL_LOG.q = ''; ATL_LOG.dans = 'message'; ATL_LOG.choisi = null; ATL.logCharge = false; atlFichReinit(); }
+function atlLogReinit() { ATL_LOG.commits = []; ATL_LOG.suite = false; ATL_LOG.contenant = {}; ATL_LOG.q = ''; ATL_LOG.dans = 'message'; ATL_LOG.choisi = null; ATL.logCharge = false; atlFichReinit(); }
 
 function atlLogRendre() {
   const grille = $('#atlGrille'); if (!grille) return;
@@ -30,6 +30,7 @@ async function atlLogCharger({ plus = false } = {}) {
   let d;
   try { d = await atlGet('log', extra); }
   catch (e) { const box = $('#atlLogListe'); if (box) box.innerHTML = errorBox(explainError(e.message)); return; }
+  if (!plus) ATL_LOG.contenant = {};
   ATL_LOG.commits = plus ? ATL_LOG.commits.concat(d.commits) : d.commits;
   ATL_LOG.suite = d.suite;
   ATL.logCharge = true;
@@ -45,17 +46,65 @@ function atlLogListeRendre() {
         <span class="atl-commit-haut"><code>${esc(c.court)}</code> <span class="atl-commit-sujet">${esc(c.sujet)}</span></span>
         <span class="atl-commit-bas muted">${esc(c.auteur)} · <span title="${esc(fmtDateHour(c.date))}">${esc(depuis(c.date))}</span>
           ${c.sha === head ? `<span class="tag atl-head">HEAD</span>` : ''}
-          ${atlPousseTag(c.pousse)}
-          ${atlTagsHtml(c.tags)}
-          ${c.refs.map((r) => `<span class="tag">${esc(r)}</span>`).join('')}</span>
+          ${atlPousseTag(c.pousse)}</span>
+        ${atlContenantLigneHtml(c.sha, ATL_LOG.contenant, c.refs)}
       </button></li>`).join('')}</ul>
     ${ATL_LOG.suite ? `<button type="button" class="btn btn-sm" id="atlLogPlus"${atlBulle('log-more', `git log -n ${50 + 1} --skip=${ATL_LOG.commits.length} HEAD`)}>${esc(tr('git.atelier.log-more'))}</button>` : ''}`;
   if (ATL_LOG.choisi) atlCommitOuvrir(ATL_LOG.choisi);
+  atlLogContenant();
+}
+function atlLogContenant(extra = []) {
+  const commits = ATL_LOG.commits;
+  atlContenantCharger(ATL_LOG.contenant, [...commits.map((c) => c.sha), ...extra], () => ATL_LOG.commits === commits);
 }
 
-/* Les tags posés sur le commit, distincts des branches : icône d'étiquette, nom tel quel. */
-function atlTagsHtml(tags) {
-  return (tags || []).map((n) => `<span class="tag atl-tag" title="${esc(tr('git.atelier.tag-tip', { name: n }))}">${svgIco('tag')}${esc(n)}</span>`).join('');
+/* OÙ EST CE COMMIT : les branches (locales et distantes) et les tags qui le CONTIENNENT, demandés
+   après la liste (un `--contains` par commit côté serveur, `GET contenant`) et posés en place —
+   l'historique principal comme celui d'un fichier. La ligne en montre trois de chaque, locales
+   d'abord, une distante seulement si sa locale ne contient pas le commit (« origin/x » sans « x ») ;
+   le reste tient dans « +N », dont la bulle nomme tout. Le détail donne les listes entières. Une
+   branche dont la pointe EST ce commit (`pointe`, les décorations de `git log`) est marquée. */
+const ATL_CONTENANT_LIGNE = 3;
+const ATL_CONTENANT_LOT = 50;
+function atlContenantHtml(r, { complet = false, pointe = [] } = {}) {
+  if (!r) return '';
+  const ici = new Set(pointe || []);
+  const locales = new Set(r.branches);
+  const distantes = complet ? r.distantes : r.distantes.filter((d) => !locales.has(d.slice(d.indexOf('/') + 1)));
+  const branches = [...r.branches, ...distantes];
+  if (!branches.length && !r.tags.length) return complet ? `<span class="muted">${esc(tr('git.atelier.file-in-none'))}</span>` : '';
+  const brancheHtml = (b) => `<span class="tag atl-branche${ici.has(b) ? ' is-pointe' : ''}" title="${esc(tr(ici.has(b) ? 'git.atelier.branch-tip' : 'git.atelier.file-in-branch', { name: b }))}">${svgIco('branch')}${esc(b)}</span>`;
+  if (complet) {
+    return `${branches.length ? `<span class="atl-contenant-ligne"><span class="muted">${esc(tr('git.atelier.file-in-branches'))}</span> ${branches.map(brancheHtml).join('')}</span>` : ''}
+      ${r.tags.length ? `<span class="atl-contenant-ligne"><span class="muted">${esc(tr('git.atelier.file-in-tags'))}</span> ${atlTagsHtml(r.tags, { contient: true })}</span>` : ''}`;
+  }
+  const bv = branches.slice(0, ATL_CONTENANT_LIGNE); const tv = r.tags.slice(0, ATL_CONTENANT_LIGNE);
+  const reste = [...branches.slice(ATL_CONTENANT_LIGNE), ...r.tags.slice(ATL_CONTENANT_LIGNE)];
+  return `${bv.map(brancheHtml).join('')}${atlTagsHtml(tv, { contient: true })}${reste.length ? `<span class="tag atl-plus" title="${esc(reste.join(', '))}">${esc(tr('git.atelier.file-in-more', { n: reste.length }))}</span>` : ''}`;
+}
+const atlContenantLigneHtml = (sha, cache, pointe = []) => `<span class="atl-contenant" data-contenant="${esc(sha)}" data-pointe="${esc(JSON.stringify(pointe || []))}">${atlContenantHtml(cache[sha], { pointe })}</span>`;
+const atlContenantDetailHtml = (sha, cache, pointe = []) => `<div class="atl-contenant atl-contenant-detail" id="atlContenantDetail" data-sha="${esc(sha)}" data-pointe="${esc(JSON.stringify(pointe || []))}">${cache[sha] ? atlContenantHtml(cache[sha], { complet: true, pointe }) : ''}</div>`;
+// `encore()` : la liste est-elle toujours celle pour laquelle on a demandé ? Sinon la réponse est jetée.
+async function atlContenantCharger(cache, shas, encore) {
+  const manquants = [...new Set(shas)].filter((s) => !cache[s]);
+  for (let i = 0; i < manquants.length; i += ATL_CONTENANT_LOT) {
+    let d;
+    try { d = await atlGet('contenant', `&shas=${manquants.slice(i, i + ATL_CONTENANT_LOT).join(',')}`); } catch { return; }
+    if (!encore()) return;
+    Object.assign(cache, d.contenant);
+  }
+  const pointe = (el) => { try { return JSON.parse(el.dataset.pointe || '[]'); } catch { return []; } };
+  for (const el of $$('#atlLogListe [data-contenant]')) {
+    const r = cache[el.dataset.contenant];
+    if (r) el.innerHTML = atlContenantHtml(r, { pointe: pointe(el) });
+  }
+  const box = $('#atlContenantDetail');
+  if (box && cache[box.dataset.sha]) box.innerHTML = atlContenantHtml(cache[box.dataset.sha], { complet: true, pointe: pointe(box) });
+}
+
+/* Les tags d'un commit : icône d'étiquette, nom tel quel. */
+function atlTagsHtml(tags, { contient = false } = {}) {
+  return (tags || []).map((n) => `<span class="tag atl-tag" title="${esc(tr(contient ? 'git.atelier.file-in-tag' : 'git.atelier.tag-tip', { name: n }))}">${svgIco('tag')}${esc(n)}</span>`).join('');
 }
 
 /* Poussé / non poussé sur chaque ligne ; rien quand on ne sait pas (aucun dépôt distant). */
@@ -82,7 +131,8 @@ async function atlCommitOuvrir(sha) {
       <span class="muted">${esc(d.auteur)} · ${esc(fmtDateHour(d.date))}${d.parents > 1 ? ' ·' : ''}
         ${d.parents > 1 ? esc(tr('git.atelier.merge-commit')) : ''}
         ${atlPousseTag((ATL_LOG.commits.find((c) => c.sha === d.sha) || {}).pousse)}
-        ${atlTagsHtml(d.tags)}</span>
+</span>
+      ${atlContenantDetailHtml(d.sha, ATL_LOG.contenant, (ATL_LOG.commits.find((c) => c.sha === d.sha) || {}).refs)}
       <button type="button" class="git-cmd-copy atl-sha-complet" data-copy-txt="${esc(d.sha)}" title="${esc(tr('ui.copy'))}"><code>${esc(d.sha)}</code></button>
       <span class="atl-detail-actions">
         <button type="button" class="btn btn-sm" data-atl-log="seplacer"${estHead ? ' disabled' : ''}${atlBulle('checkout', `git checkout -q --detach ${court}`)}>${svgIco('eye')}<span>${esc(tr('git.atelier.checkout'))}</span></button>
@@ -96,6 +146,8 @@ async function atlCommitOuvrir(sha) {
       </form>
     </div>
     ${atlDiffParFichierHtml(d)}`;
+  // Ouvert depuis un autre écran, le commit peut ne pas être dans la liste : ses branches à lui.
+  if (!ATL_LOG.contenant[d.sha]) atlLogContenant([d.sha]);
 }
 
 // Les commits que « ramener la branche ici » fait quitter : ceux AU-DESSUS du commit, dans la

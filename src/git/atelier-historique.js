@@ -200,6 +200,30 @@ async function logFichier(rootId, name, { path: p, skip = 0 } = {}) {
   return { commits: commits.slice(0, PAGE), suite: commits.length > PAGE };
 }
 
+/* OÙ SE TROUVE CETTE VERSION : les branches (locales et distantes) et les tags qui CONTIENNENT
+   chaque commit — « cette modification est-elle dans v1.4, dans develop ? ». Un `--contains` par
+   commit, quatre à la fois : demandé à part, après la liste, pour que celle-ci s'affiche sans
+   attendre sur un dépôt aux centaines de branches. Tags du plus récent au plus ancien. */
+const CONTENANT_MAX = PAGE;
+async function contenant(rootId, name, shas) {
+  const dir = A.dossier(rootId, name);
+  const liste = [...new Set(String(shas || '').split(',').map((s) => s.trim()).filter((s) => SHA_RE.test(s)))].slice(0, CONTENANT_MAX);
+  const out = {};
+  const un = async (sha) => {
+    const r = await A.g(dir, ['for-each-ref', '--contains', sha, '--sort=-creatordate', '--format=%(refname)',
+      'refs/heads', 'refs/remotes', 'refs/tags']).catch(() => null);
+    const refs = r ? r.stdout.split('\n').filter(Boolean) : [];
+    const sous = (p) => refs.filter((x) => x.startsWith(p)).map((x) => x.slice(p.length));
+    out[sha] = {
+      branches: sous('refs/heads/').sort(),
+      distantes: sous('refs/remotes/').filter((x) => !x.endsWith('/HEAD')).sort(),
+      tags: sous('refs/tags/'),
+    };
+  };
+  for (let i = 0; i < liste.length; i += 4) await Promise.all(liste.slice(i, i + 4).map(un));
+  return { contenant: out };
+}
+
 // À un commit : le diff du fichier par ce commit, ou (actuel) l'écart entre ce commit et la copie de travail.
 async function diffFichierAu(rootId, name, { sha, path: p, ancien, actuel = false } = {}) {
   const dir = A.dossier(rootId, name);
@@ -277,4 +301,4 @@ async function recuperer(rootId, name, { sha, path: p } = {}) {
   });
 }
 
-module.exports = { log, commit, seplacer, brancheIci, revert, reset, BRANCHE_RE, fichiers, logFichier, diffFichierAu, versionAu, recuperer, arbre, contenu };
+module.exports = { log, commit, seplacer, brancheIci, revert, reset, BRANCHE_RE, fichiers, logFichier, contenant, diffFichierAu, versionAu, recuperer, arbre, contenu };

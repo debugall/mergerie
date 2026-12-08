@@ -305,17 +305,25 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     const etats = await page.locator('#atlLogListe .atl-commit-ligne').evaluateAll((ls) => ls.map((l) =>
       (l.querySelector('.atl-pousse') ? 'poussé' : (l.querySelector('.atl-non-pousse') ? 'non poussé' : '?'))));
     assert.deepEqual(etats, ['non poussé', 'poussé', 'poussé']);
+    /* Chaque ligne dit où est le commit : les branches et tags qui le CONTIENNENT, arrivés juste
+       après la liste. Tous les commits sont sur main ; la pointe de main (HEAD) est marquée. */
+    await page.waitForFunction(() => [...document.querySelectorAll('#atlLogListe [data-contenant]')].every((el) => el.querySelector('.atl-branche')));
+    const branchesDe = (l) => l.locator('.atl-contenant .atl-branche').allTextContents().then((xs) => xs.map((x) => x.trim()));
+    for (const l of await page.locator('#atlLogListe .atl-commit-ligne').all()) assert.ok((await branchesDe(l)).includes('main'));
+    assert.equal(await page.locator('#atlLogListe .atl-commit-ligne').first().locator('.atl-branche.is-pointe', { hasText: /^main$/ }).count(), 1, 'main pointe sur le dernier commit');
     const ligneInit = page.locator('#atlLogListe .atl-commit-ligne', { hasText: 'init' });
     assert.deepEqual((await ligneInit.locator('.atl-tag').allTextContents()).map((x) => x.trim()).sort(), ['v0.1', 'v0.1-annote']);
     assert.ok(!/tag:/.test(await ligneInit.textContent()), 'plus de « tag: » brut parmi les branches');
-    assert.equal(await page.locator('#atlLogListe .atl-tag').count(), 2, 'seul init porte des tags');
+    assert.equal(await page.locator('#atlLogListe .atl-tag').count(), 2, 'les commits d’après init ne sont pas dans ses tags');
 
     await ouvrirCommit('init');
     // Le détail montre le SHA complet, à copier tel quel, et l'état poussé du commit.
     assert.equal((await page.locator('#atlDetail .atl-sha-complet code').textContent()).trim(), distant.mainSha);
     assert.equal(await page.locator('#atlDetail .atl-sha-complet').getAttribute('data-copy-txt'), distant.mainSha);
     assert.equal(await page.locator('#atlDetail .atl-commit-tete .atl-pousse').count(), 1);
-    assert.deepEqual((await page.locator('#atlDetail .atl-commit-tete .atl-tag').allTextContents()).map((x) => x.trim()).sort(), ['v0.1', 'v0.1-annote']);
+    await page.locator('#atlContenantDetail .atl-tag').first().waitFor();
+    assert.deepEqual((await page.locator('#atlContenantDetail .atl-tag').allTextContents()).map((x) => x.trim()).sort(), ['v0.1', 'v0.1-annote']);
+    assert.ok((await page.locator('#atlContenantDetail .atl-branche').allTextContents()).map((x) => x.trim()).includes('main'));
     g('tag', '-d', 'v0.1', 'v0.1-annote');       // les tests suivants comptent les tags du dépôt
     const court = distant.mainSha.slice(0, 7);
     assert.equal((await bulle('#atlDetail [data-atl-log="seplacer"]')).cmd, `git checkout -q --detach ${court}`);
@@ -510,6 +518,10 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
 
   test('l’historique d’un fichier : depuis une modification, ses vues, récupérer une version', async () => {
     fs.writeFileSync(path.join(dir, 'fusion.txt'), 'travail en cours\n');
+    /* Un tag posé sur « fusion : base pour theme » : ce commit est DANS ce tag, ses descendants non. */
+    const base = g('log', '--follow', '--format=%H %s', 'HEAD', '--', 'fusion.txt').split('\n').find((l) => l.endsWith(' fusion : base pour theme')).split(' ')[0];
+    g('tag', 'fich-v1', base);
+    const contiennent = g('for-each-ref', '--contains', base, '--format=%(refname:short)', 'refs/heads').split('\n').filter(Boolean).sort();
     await relire();
     await onglet('modifs');
     await ligne('fusion.txt').locator('.atl-ouvrir').click();
@@ -521,8 +533,23 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     assert.ok(!sujets.includes('app : autre version'), 'seulement les commits du fichier');
     assert.equal(await page.locator('#atlCorps [data-combo="atl-fich-choix"]').inputValue(), 'fusion.txt');
 
-    await page.locator('#atlLogListe .atl-commit-ligne', { hasText: 'fusion : base pour theme' }).first().locator('.atl-ouvrir').click();
+    // Chaque ligne dit où se trouve cette version : branches et tags qui contiennent le commit.
+    // Le sujet EXACT : « fusion : base pour theme2 » existe aussi.
+    const ligneDe = (sujet) => page.locator('#atlLogListe .atl-commit-ligne').filter({ has: page.locator('.atl-commit-sujet', { hasText: new RegExp(`^${sujet}$`) }) }).first();
+    const ligneBase = ligneDe('fusion : base pour theme');
+    await ligneBase.locator('.atl-contenant .atl-tag', { hasText: 'fich-v1' }).waitFor();
+    assert.equal(await ligneBase.locator('.atl-contenant .atl-branche').first().textContent(), contiennent[0]);
+    const ligneTheme = ligneDe('fusion : côté thème');
+    await ligneTheme.locator('.atl-contenant .atl-branche').first().waitFor();
+    assert.equal(await ligneTheme.locator('.atl-contenant .atl-tag', { hasText: 'fich-v1' }).count(), 0, 'un descendant n’est pas dans le tag');
+
+    await ligneBase.locator('.atl-ouvrir').click();
     await page.waitForSelector('#atlFichVue .atl-diff');
+    // Le détail donne les listes entières.
+    const detail = page.locator('#atlContenantDetail');
+    await detail.locator('.atl-tag', { hasText: 'fich-v1' }).waitFor();
+    const noms = (await detail.locator('.atl-branche').allTextContents()).filter((n) => !n.includes('/'));
+    assert.deepEqual(noms.sort(), contiennent);
     await page.locator('#atlDetail [data-fich-vue="version"]').click();
     await page.waitForFunction((t) => (document.querySelector('#atlFichVue .atl-fich-code') || {}).textContent === t, FUS_BASE.replace(/\n$/, ''));
     await page.locator('#atlDetail [data-fich-vue="actuel"]').click();
@@ -535,6 +562,7 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await page.locator('#toasts .toast-btn').last().click();
     await surDisque(() => lire('fusion.txt') === 'travail en cours\n', 'rétablie par le toast');
     g('checkout', '-q', 'HEAD', '--', 'fusion.txt');
+    g('tag', '-d', 'fich-v1');
   });
 
   test('l’onglet Fichiers : l’arbre et ses statuts, le contenu coloré, sur disque ou sur une branche, l’historique, la recherche', async () => {

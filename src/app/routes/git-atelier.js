@@ -87,6 +87,9 @@ app.get('/api/git/atelier/fichiers', wrap(async (req, res) => {
 app.get('/api/git/atelier/log-fichier', wrap(async (req, res) => {
   res.json(await historique.logFichier(...projet(req.query), { path: req.query.path, skip: req.query.skip }));
 }));
+app.get('/api/git/atelier/contenant', wrap(async (req, res) => {
+  res.json(await historique.contenant(...projet(req.query), req.query.shas));
+}));
 app.get('/api/git/atelier/diff-au', wrap(async (req, res) => {
   const q = req.query;
   res.json(await historique.diffFichierAu(...projet(q), { sha: String(q.sha || ''), path: q.path, ancien: q.ancien || null, actuel: q.actuel === '1' }));

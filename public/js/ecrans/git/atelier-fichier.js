@@ -4,10 +4,10 @@
  * renommages (`git log --follow`). Pour chacun, trois vues — ce que ce commit lui a fait, le fichier
  * tel qu'il était, l'écart avec ma version de travail — et un geste : le récupérer tel quel
  * (sauvegardé d'abord, rétablissable par le toast et le bandeau). */
-const ATL_FICH = { chemin: null, commits: [], suite: false, choisi: null, vue: 'diff', fichiers: null };
+const ATL_FICH = { chemin: null, commits: [], suite: false, choisi: null, vue: 'diff', fichiers: null, contenant: {} };
 
 function atlFichReinit({ garderListe = false } = {}) {
-  Object.assign(ATL_FICH, { chemin: null, commits: [], suite: false, choisi: null, vue: 'diff' });
+  Object.assign(ATL_FICH, { chemin: null, commits: [], suite: false, choisi: null, vue: 'diff', contenant: {} });
   if (!garderListe) ATL_FICH.fichiers = null;
 }
 
@@ -40,6 +40,8 @@ async function atlFichCharger({ plus = false } = {}) {
   try { d = await atlGet('log-fichier', `&path=${encodeURIComponent(chemin)}&skip=${skip}`); }
   catch (e) { const box = $('#atlLogListe'); if (box) box.innerHTML = errorBox(explainError(e.message)); return; }
   if (ATL_FICH.chemin !== chemin) return;
+  // Relue du début, la liste reprend aussi les branches et tags (une branche a pu avancer).
+  if (!plus) ATL_FICH.contenant = {};
   ATL_FICH.commits = plus ? ATL_FICH.commits.concat(d.commits) : d.commits;
   ATL_FICH.suite = d.suite;
   // Ouvert depuis l'onglet Fichiers, la liste de l'onglet Historique n'est pas chargée pour autant.
@@ -58,9 +60,15 @@ function atlFichListeRendre() {
         <span class="atl-commit-bas muted"><span class="atl-nat atl-nat-${{ A: 'ajoute', D: 'supprime', R: 'renomme' }[c.statut] || 'modifie'}">${lettre[c.statut] || 'M'}</span>
           ${esc(c.auteur)} · <span title="${esc(fmtDateHour(c.date))}">${esc(depuis(c.date))}</span>
           ${c.chemin !== ATL_FICH.chemin ? `<span class="tag" title="${esc(c.chemin)}">${esc(tr('git.atelier.file-was', { path: c.chemin }))}</span>` : ''}</span>
+        ${atlContenantLigneHtml(c.sha, ATL_FICH.contenant)}
       </button></li>`).join('')}</ul>
     ${ATL_FICH.suite ? `<button type="button" class="btn btn-sm" id="atlFichPlus"${atlBulle('log-more', `git log --follow --skip=${ATL_FICH.commits.length} -- ${atlQuote(ATL_FICH.chemin)}`)}>${esc(tr('git.atelier.log-more'))}</button>` : ''}`;
   if (ATL_FICH.choisi) atlFichOuvrir(ATL_FICH.choisi);
+  atlFichContenant();
+}
+function atlFichContenant() {
+  const chemin = ATL_FICH.chemin;
+  atlContenantCharger(ATL_FICH.contenant, ATL_FICH.commits.map((c) => c.sha), () => ATL_FICH.chemin === chemin);
 }
 
 async function atlFichOuvrir(sha) {
@@ -76,6 +84,7 @@ async function atlFichOuvrir(sha) {
       <span class="muted">${esc(c.auteur)} · ${esc(fmtDateHour(c.date))} ·
         <button type="button" class="git-cmd-copy" data-copy-txt="${esc(c.sha)}" title="${esc(tr('ui.copy'))}"><code>${esc(c.sha.slice(0, 10))}</code></button>
         · <code>${esc(c.chemin)}</code>${c.ancien ? ` ${esc(tr('git.atelier.file-renamed-from', { path: c.ancien }))}` : ''}</span>
+      ${atlContenantDetailHtml(c.sha, ATL_FICH.contenant)}
       <span class="atl-detail-actions">
         <button type="button" class="btn btn-sm" data-fich-geste="commit"${atlBulle('file-whole-commit', `git show ${court}`)}>${svgIco('eye')}<span>${esc(tr('git.atelier.file-whole-commit'))}</span></button>
         ${c.statut === 'D' ? '' : `<button type="button" class="btn btn-sm btn-danger" data-fich-geste="recuperer"${atlBulle('file-restore', `git checkout -q ${court} -- ${p}`)}>${svgIco('reset')}<span>${esc(tr('git.atelier.file-restore'))}</span></button>`}
