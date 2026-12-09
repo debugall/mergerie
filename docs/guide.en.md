@@ -2206,9 +2206,7 @@ comment.
   background, the list chips follow. Each ticket then keeps its own
   brief: follow-up, edit, post, ticket by ticket.
 - **In the list**, every ticket carries a *brief proposed / posted / to review / waiting for your answers*
-  chip. **In AI Dev**, the analysis session carries the *Brief PROJ-123* tag (which opens the ticket), and
-  a *with / without / only ticket briefs* chip hides those sessions in one gesture — remembered per
-  machine, nothing archived; an analysis waiting for an answer stays visible whatever the filter.
+  chip. **In AI Dev**, the analysis session carries the *Brief PROJ-123* tag (which opens the ticket).
 - **Settings → Jira**: address and token of a Confluence Server / Data Center, the comment's marker line,
   and **team guidelines** added to every analysis ("our endpoints follow `/v2/<resource>`", "never a
   destructive migration") — guidance, not protocol: the proposal's format itself is not editable.

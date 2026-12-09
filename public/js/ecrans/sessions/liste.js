@@ -208,35 +208,6 @@ document.addEventListener('click', (e) => {
   renderTasks();
 });
 
-/* AVEC / SANS / SEULEMENT les analyses de tickets (la session d'exploration qui produit la
-   précision technique d'un ticket Jira). Un refinement hebdomadaire ou une epic en lot en
-   crée des dizaines, dont le vrai écran est Jira : on les masque d'un geste, sans rien ranger.
-   Une analyse qui ATTEND une réponse reste visible quel que soit le filtre — la masquer ferait
-   croire que rien n'est bloqué. Mémorisé dans le navigateur, comme le filtre de propriétaire. */
-let filtreSpec = 'avec';
-try { filtreSpec = localStorage.getItem('mergerie_task_spec') || 'avec'; } catch { /* ignore */ }
-function renderFiltreSpec() {
-  const box = $('#taskSpecFiltre');
-  if (!box) return;
-  const existe = allTasks.some((t) => t.spec_key);
-  box.hidden = !existe;
-  if (!existe) return;
-  const opts = [['avec', 'session.filter.spec.with'], ['sans', 'session.filter.spec.without'], ['seulement', 'session.filter.spec.only']];
-  box.innerHTML = opts.map(([v, k]) => `<button type="button" class="chip${filtreSpec === v ? ' active' : ''}" data-task-spec="${v}">${esc(tr(k))}</button>`).join('');
-}
-document.addEventListener('click', (e) => {
-  const b = e.target.closest && e.target.closest('[data-task-spec]');
-  if (!b) return;
-  filtreSpec = b.dataset.taskSpec;
-  try { localStorage.setItem('mergerie_task_spec', filtreSpec); } catch { /* ignore */ }
-  renderTasks();
-});
-function duSpec(t) {
-  if (filtreSpec === 'avec') return true;
-  if (t.spec_key && t.status === 'needs_input') return true;
-  return filtreSpec === 'sans' ? !t.spec_key : !!t.spec_key;
-}
-
 /* « Les miennes » = ce que personne d'autre n'a écrit : une session sans auteur n'est jamais
    partie dans le dépôt, elle est donc à moi. */
 function duProprio(t) {
@@ -246,11 +217,11 @@ function duProprio(t) {
 }
 
 // Une session rangée ne sort que si la case le demande.
-const taskVisible = (t) => (showHiddenTasks || !t.hidden) && duProprio(t) && duSpec(t);
+const taskVisible = (t) => (showHiddenTasks || !t.hidden) && duProprio(t);
 /* ARRIVER SUR UNE SESSION QUE LA LISTE CACHE. Depuis un rapport ou une carte de merge request, on
    demande « la session qui a produit cette branche » : rangée, d'un autre auteur, ou d'une spec,
    elle n'est pas rendue et le clic ne menait nulle part. On lève ce qui la cache — la case des
-   sessions rangées, le filtre d'auteur, celui des specs — puis on redessine. Rend vrai si la
+   sessions rangées, le filtre d'auteur — puis on redessine. Rend vrai si la
    session est connue de la liste. */
 function revelerSession(id) {
   const t = allTasks.find((x) => x.id === Number(id));
@@ -262,7 +233,6 @@ function revelerSession(id) {
     try { localStorage.setItem('aidevtools_show_hidden', '1'); } catch { /* ignore */ }
   }
   if (!duProprio(t)) { filtreProprio = 'toutes'; try { localStorage.setItem('mergerie_task_owner', 'toutes'); } catch { /* ignore */ } }
-  if (!duSpec(t)) filtreSpec = 'avec';
   renderTasks();
   return true;
 }
@@ -278,7 +248,6 @@ function reportHiddenCount(n) {
 function renderTasks() {
   suivreFrises();
   renderFiltreProprio();
-  renderFiltreSpec();
   const isLocal = taskKind === 'local';
   const isAsk = taskKind === 'ask';
   const isRecur = taskKind === 'recur';
@@ -292,10 +261,10 @@ function renderTasks() {
   $('#askPanel').hidden = !isAsk;
   $('#recurPanel').hidden = !isRecur;
   $('#btnNewRecurExplore').hidden = !isRecur;
-  // Rangement et filtres d'auteur ou de spec : des gestes de SESSION, sans objet sur un modèle.
+  // Rangement et filtre d'auteur : des gestes de SESSION, sans objet sur un modèle.
   $('#tab-task .list-head').hidden = isRecur;
   const filtreAgent = $('#taskAgentFilterBox'); if (filtreAgent) filtreAgent.hidden = isRecur;
-  if (isRecur) for (const sel of ['#taskOwnerFiltre', '#taskSpecFiltre']) { const x = $(sel); if (x) x.hidden = true; }
+  if (isRecur) { const x = $('#taskOwnerFiltre'); if (x) x.hidden = true; }
   // Un lot regroupe des merge requests : il n'a rien à faire sous le codage hors dépôt
   // ni sous l'exploration, qui ne produisent pas de MR.
   $('#lotPanel').hidden = taskKind !== 'code';
@@ -319,8 +288,7 @@ function renderTasks() {
   // comme celui de « Reviews » qui compte les MR à traiter — pas un total.
   const nav = $('#navCountTask');
   if (nav) {
-    // Le compteur suit le filtre des analyses de tickets : « sans », elles ne comptent plus.
-    const pending = allTasks.filter((t) => t.status === 'new' && duSpec(t)).length
+    const pending = allTasks.filter((t) => t.status === 'new').length
       + localTasks.filter((t) => t.status === 'new').length
       + questions.filter((q) => q.status === 'new').length;
     nav.textContent = pending;

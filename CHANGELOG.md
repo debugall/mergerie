@@ -34,6 +34,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **An empty prompt template now always means the shipped default**, in the interface language, and the empty field shows that text greyed out. Emptying the review or explanation template used to send the AI an empty instruction. **Restore the default**, under each template, copies the shipped text into the field to start from.
 
 ### Removed
+- **AI Dev: the *with / without / only ticket briefs* chips.** Ticket analysis sessions are always listed with the others; their *Brief PROJ-123* tag still opens the ticket.
 - **AI Dev: exporting a local repository session as a bash script.** The download icon on the card, its window (convergence, blank script, yolo mode) and the scripts it produced are gone, run history and `--resume` included. A session runs from Mergerie only.
 - **The "Edit prompt" template** (Settings → Merge Request, and repository groups). Nothing read it: asking the AI to change a report reuses the review template. Editing it had no effect.
 

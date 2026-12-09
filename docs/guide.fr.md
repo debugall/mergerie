@@ -2304,9 +2304,7 @@ et le propose en commentaire.
   garde ensuite sa précision propre : suivi, édition, post, ticket par ticket.
 - **Dans la liste**, chaque ticket porte une pastille *spec proposée / postée / à revoir / attend tes
   réponses*. **Dans Dev IA**, la session d'analyse porte l'étiquette *Spec PROJ-123* (qui ramène au
-  ticket), et une pastille *avec / sans / seulement les analyses de tickets* masque ces sessions d'un
-  geste — mémorisée par poste, sans rien ranger ; une analyse qui attend une réponse reste visible quel
-  que soit le filtre.
+  ticket).
 - **Réglages → Jira** : adresse et jeton d'un Confluence Server / Data Center, la ligne repère du
   commentaire, et des **consignes d'équipe** ajoutées à chaque analyse (« nos endpoints suivent
   `/v2/<ressource>` », « jamais de migration destructive ») — de la consigne, pas du protocole : le format
