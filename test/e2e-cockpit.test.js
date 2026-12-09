@@ -470,6 +470,20 @@ describe('Cockpit et « Lancer ma journée »', () => {
       await apercu.waitFor();
       assert.deepEqual(await apercu.locator('.frise-apercu-nom').allTextContents(), ['grp/paiement', 'grp/catalogue']);
       assert.equal(await apercu.locator('.frise-apercu-l').nth(0).locator('.frise-mini-p').count(), 3);
+      /* Le nom en entier, jamais coupé de points de suspension, et les phases alignées d'une ligne à l'autre : un nom
+         plus long que l'ancienne colonne de 220 px, posé dans la carte telle qu'elle est rendue (elle se redessine). */
+      const mesure = await page.waitForFunction(() => {
+        const a = [...document.querySelectorAll('#taskList .frise-apercu')].find((x) => x.textContent.includes('grp/catalogue'));
+        if (!a) return null;
+        const noms = a.querySelectorAll('.frise-apercu-nom');
+        noms[0].textContent = 'grp/projetseres/sf-laposte/lin-verifconnexion-bundle-avec-un-nom-tres-long';
+        const css = getComputedStyle(noms[0]);
+        return { coupe: css.textOverflow === 'ellipsis' || noms[0].scrollWidth > noms[0].clientWidth,
+          x: [...a.querySelectorAll('.frise-apercu-ici')].map((e) => Math.round(e.getBoundingClientRect().x)) };
+      });
+      const m = await mesure.jsonValue();
+      assert.equal(m.coupe, false, 'nom entier');
+      assert.equal(new Set(m.x).size, 1, `phases alignées : ${m.x}`);
       await carte.locator('.targets-toggle').click();
       await apercu.waitFor({ state: 'hidden' });
       await carte.locator('.targets .frise-cible').first().waitFor();

@@ -173,10 +173,13 @@
 
 /* L'aperçu d'une carte à plusieurs dépôts : une ligne par dépôt, ses phases en points sur un rail. Les lignes
    dépliées portent la frise entière : l'aperçu s'efface. */
-.frise-apercu { display: grid; gap: 5px; margin: 4px 0; }
+/* Le nom de chaque dépôt en entier, jamais tronqué : la première colonne prend la largeur du plus long (les lignes
+   partagent les colonnes de l'aperçu, `subgrid`, pour que points et phases restent alignés) et un nom trop long pour
+   la carte passe à la ligne. */
+.frise-apercu { display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr); gap: 5px 12px; margin: 4px 0; }
 .card:has(.targets:not([hidden])) .frise-apercu { display: none; }
-.frise-apercu-l { display: grid; grid-template-columns: minmax(0, 220px) auto minmax(0, 1fr); align-items: center; gap: 12px; font-size: var(--fs-xs); }
-.frise-apercu-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+.frise-apercu-l { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; font-size: var(--fs-xs); }
+.frise-apercu-nom { overflow-wrap: anywhere; font-weight: 600; color: var(--text); }
 .frise-apercu-ici { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); }
 .frise-apercu-phase { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
 .frise-mini { display: inline-flex; align-items: center; }
@@ -199,7 +202,7 @@
   .frise-phase::after { top: 32px; bottom: 4px; left: 12px; right: auto; width: 2px; height: auto; }
   .frise-phase.is-fait.suivi-en_cours::after { animation: none; }
 }
-@media (max-width: 640px) { .frise-apercu-l { grid-template-columns: minmax(0, 1fr) auto; } .frise-apercu-ici { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .frise-apercu { grid-template-columns: minmax(0, 1fr); } .frise-apercu-l { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; } .frise-apercu-ici { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) {
   .frise-phase::after, .frise-noeud, .frise-noeud::before, .frise-case .ico, .frise-etape .ico, .frise-etapes.vient-de-souvrir { animation: none !important; }
 }
