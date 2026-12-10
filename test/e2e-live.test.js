@@ -25,7 +25,7 @@ const { dispo } = navigateurDispo();
 const S = 1000;
 
 describe('Live — direct et veille, zone par zone', () => {
-  let app; let db; let ids; let agentConverge;
+  let app; let db; let ids; let agentConverge; let multi;
   const ilYa = (ms) => new Date(Date.now() - ms).toISOString();
   /* « Vieilli » = il y a trois jours : plus rien de direct, et hors du replay d’hier à toute heure
      (deux jours moins une heure tombait dans « hier » passé 23 h). */
@@ -180,16 +180,116 @@ describe('Live — direct et veille, zone par zone', () => {
     db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, mr_iid, updated_at)
       VALUES (?, ?, 'ai/paliers', 'main', 'pushed', 'abc', 21, ?)`).run(tache, ids['grp/beta'], quand);
     const mr = db.prepare('SELECT id FROM mr WHERE repo_id = ? AND iid = 21').get(ids['grp/beta']).id;
+    /* La boucle et le job partent au même instant : deux `ilYa()` séparés les décalaient de quelques ms sous charge,
+       la boucle tombait avant le job et hors de sa fenêtre. */
+    const debut = ilYa(300 * S);
     const run = db.prepare(`INSERT INTO convergence_run (mr_id, status, threshold, max_passes, passes_done, start_note, best_note, notes_json, started_at, finished_at)
-      VALUES (?, 'converged', 8, 3, 1, 6.2, 8.1, '[6.2,8.1]', ?, ?)`).run(mr, ilYa(300 * S), quand).lastInsertRowid;
+      VALUES (?, 'converged', 8, 3, 1, 6.2, 8.1, '[6.2,8.1]', ?, ?)`).run(mr, debut, quand).lastInsertRowid;
     const job = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at, target_kind, target_id)
-      VALUES ('converge-session', 'done', 1, 1, 'ok', ?, ?, 'task', ?)`).run(ilYa(300 * S), quand, tache).lastInsertRowid;
+      VALUES ('converge-session', 'done', 1, 1, 'ok', ?, ?, 'task', ?)`).run(debut, quand, tache).lastInsertRowid;
     const r = await app.api('GET', '/api/live');
     const a = r.body.agents.find((x) => x.job_id === job);
     assert.deepEqual(a.convergence, { seuil: 8, max: 3, passes: 1, phase: null, statut: 'converged', notes: [6.2, 8.1], meilleure: 8.1 });
     assert.ok(a.deroule.some((e) => e.cle === 'review' && e.etat === 'fait'), JSON.stringify(a.deroule));
     agentConverge = { job, tache, run };
     // L'écran s'ouvre au repos : le job vieillit, le test de la tuile le rajeunira.
+    db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(VIEUX(), job);
+  });
+
+  /* UNE SESSION SUR TROIS DÉPÔTS, en plein travail : alpha est fait, beta tourne (le journal l'a ouvert il y a une
+     minute), gamma attend son tour. Un vrai job prendrait des minutes : on l'inscrit dans les jobs actifs de la
+     file, le temps du test, comme l'ordonnanceur le ferait. Quatre sessions passées de deux dépôts en dix minutes
+     donnent la durée habituelle d'un dépôt : cinq minutes. */
+  function sessionMulti() {
+    const { active } = require('../src/jobs/file');
+    const gamma = db.prepare("INSERT INTO repo (project, url, enabled, created_at) VALUES ('grp/gamma', 'https://gitlab.test/grp/gamma.git', 0, ?)").run(VIEUX()).lastInsertRowid;
+    const J = 24 * 3600 * S;
+    const passe = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at)
+      VALUES ('task', 'done', 1, 1, 'ok', ?, ?)`);
+    const sep = db.prepare('INSERT INTO job_log (job_id, mr_id, ts, text) VALUES (?, NULL, ?, ?)');
+    for (const j of [20, 21, 22, 23]) {
+      const id = passe.run(ilYa(j * J + 600 * S), ilYa(j * J)).lastInsertRowid;
+      sep.run(id, ilYa(j * J + 600 * S), '──────── grp/x · ai/a ────────');
+      sep.run(id, ilYa(j * J + 300 * S), '──────── grp/y · ai/a ────────');
+    }
+    const tache = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, created_at, updated_at)
+      VALUES (?, 'Trois dépôts', 'ai/trois', 'main', 'running', 'code', 'Renommer le client partout', ?, ?)`).run(ids['grp/alpha'], VIEUX(), VIEUX()).lastInsertRowid;
+    const cible = db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at)
+      VALUES (?, ?, 'ai/trois', 'main', ?, ?, ?)`);
+    const cibles = {
+      alpha: cible.run(tache, ids['grp/alpha'], 'committed', 'abc', VIEUX()).lastInsertRowid,
+      beta: cible.run(tache, ids['grp/beta'], 'running', null, VIEUX()).lastInsertRowid,
+      gamma: cible.run(tache, gamma, 'new', null, VIEUX()).lastInsertRowid,
+    };
+    const job = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at, target_kind, target_id)
+      VALUES ('task', 'done', 1, 0, 'en cours', ?, ?, 'task', ?)`).run(ilYa(400 * S), VIEUX(), tache).lastInsertRowid;
+    const debutBeta = ilYa(60 * S);
+    sep.run(job, ilYa(400 * S), '──────── grp/alpha · ai/trois ────────');
+    sep.run(job, ilYa(390 * S), 'Lecture du code');
+    sep.run(job, debutBeta, '──────── grp/beta · ai/trois ────────');
+    // Allumé : le job tourne (en base et dans la file) ; éteint : fini depuis longtemps, rien ne reste en direct.
+    const allumer = () => {
+      db.prepare("UPDATE job SET status = 'running', finished_at = NULL WHERE id = ?").run(job);
+      active.set(job, { ctx: {}, entry: { jobId: job, kind: 'task', taskId: tache, action: 'run', opts: {} }, lane: 'main' });
+    };
+    const eteindre = () => {
+      active.delete(job);
+      db.prepare("UPDATE job SET status = 'done', finished_at = ? WHERE id = ?").run(VIEUX(), job);
+    };
+    return { job, tache, cibles, debutBeta, allumer, eteindre };
+  }
+
+  test('une session sur plusieurs dépôts : chacun son état, celui qui attend son tour et vers quelle heure', async () => {
+    multi = sessionMulti();
+    multi.allumer();
+    try {
+      const r = await app.api('GET', '/api/live');
+      const a = r.body.agents.find((x) => x.job_id === multi.job);
+      assert.equal(a.statut, 'running');
+      assert.deepEqual(a.depots.map((d) => [d.projet, d.etat, d.rang ?? null]),
+        [['grp/alpha', 'fait', null], ['grp/beta', 'en_cours', null], ['grp/gamma', 'attente', 1]]);
+      const [, beta, gamma] = a.depots;
+      assert.equal(beta.depuis, multi.debutBeta, 'le dépôt en cours depuis que le journal l’a ouvert');
+      assert.equal(a.par_depot_s, 300, 'dix minutes pour deux dépôts : cinq par dépôt');
+      assert.equal(Date.parse(gamma.prevu_at) - Date.parse(multi.debutBeta), 300 * S, 'gamma part quand beta aura fini');
+      assert.equal(a.habituel_s, 900, 'trois dépôts dans ce job, cinq minutes chacun');
+      assert.deepEqual(a.communes, []);
+    } finally { multi.eteindre(); }
+
+    // Fini : plus personne n'attend — gamma n'a pas été lancé, rien ne le date.
+    db.prepare("UPDATE job SET status = 'done', finished_at = ? WHERE id = ?").run(ilYa(S), multi.job);
+    const r = await app.api('GET', '/api/live');
+    const a = r.body.agents.find((x) => x.job_id === multi.job);
+    assert.deepEqual(a.depots.map((d) => d.etat), ['fait', 'en_cours', 'a_venir']);
+    assert.ok(a.depots.every((d) => !d.prevu_at));
+    db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(VIEUX(), multi.job);
+  });
+
+  test('une session commune n’a pas de tour : tous ses dépôts avancent ensemble', () => {
+    const { suiviDepots } = require('../src/jobs/live');
+    const wf = { etapes: [
+      { cle: 'code', etat: 'en_cours' },
+      { cle: 'commit', etat: 'a_venir', cible: 1 }, { cle: 'push', etat: 'a_venir', cible: 1 },
+      { cle: 'commit', etat: 'a_venir', cible: 2 }, { cle: 'push', etat: 'a_venir', cible: 2 },
+    ] };
+    const cibles = [{ id: 1, nom: 'grp/a' }, { id: 2, nom: 'grp/b' }];
+    const s1 = suiviDepots(wf, cibles, { tourne: true, commune: true, parDepotS: 300 });
+    assert.deepEqual(s1.depots.map((d) => [d.etat, d.rang ?? null]), [['en_cours', null], ['en_cours', null]]);
+    assert.deepEqual(s1.communes.map((e) => e.cle), ['code']);
+    // Un seul dépôt : pas de lignes par dépôt, la tuile garde son déroulé.
+    assert.equal(suiviDepots(wf, cibles.slice(0, 1), { tourne: true, commune: false }), null);
+  });
+
+  test('une session hors dépôt sur deux dossiers : une ligne par dossier', async () => {
+    const lt = db.prepare("INSERT INTO local_task (prompt, status, created_at, updated_at) VALUES ('Doc', 'done', ?, ?)").run(VIEUX(), VIEUX()).lastInsertRowid;
+    const dir = db.prepare('INSERT INTO local_task_dir (task_id, path, dir_label, status, updated_at) VALUES (?, ?, ?, ?, ?)');
+    dir.run(lt, '/tmp/doc-api', 'doc-api', 'done', VIEUX());
+    dir.run(lt, '/tmp/doc-front', 'doc-front', 'error', VIEUX());
+    const job = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at, target_kind, target_id)
+      VALUES ('local', 'error', 1, 1, 'ko', ?, ?, 'local', ?)`).run(ilYa(60 * S), ilYa(2 * S), lt).lastInsertRowid;
+    const r = await app.api('GET', '/api/live');
+    const a = r.body.agents.find((x) => x.job_id === job);
+    assert.deepEqual(a.depots.map((d) => [d.projet, d.etat]), [['doc-api', 'fait'], ['doc-front', 'echec']]);
     db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(VIEUX(), job);
   });
 
@@ -383,6 +483,44 @@ describe('Live — direct et veille, zone par zone', () => {
       assert.equal(await tuile.locator('.live-ph.is-fait', { hasText: 'Convergence' }).locator('.live-coche').count(), 1);
       // Il vieillit : la zone repasse en veille.
       db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(VIEUX(), agentConverge.job);
+      await attendreEtat('agents', 'veille');
+    });
+
+    test('une session sur plusieurs dépôts : une ligne par dépôt sur la tuile, celui qui attend dans « Ensuite »', async () => {
+      multi.allumer();
+      // La file a aussi un job qui attend : le serveur le dirait, on le lui fait dire.
+      await page.route('**/api/live', async (route) => {
+        const r = await route.fetch();
+        const corps = await r.json();
+        await route.fulfill({ response: r, json: { ...corps, en_file: [{ job_id: 999999, kind: 'task', titre: 'Audit des dépendances', projets: ['grp/alpha'] }] } });
+      });
+      try {
+        const tuile = page.locator(`#liveAgents .live-agent[data-job="${multi.job}"]`);
+        await tuile.locator('.live-dep').first().waitFor({ timeout: 20000 });
+        assert.equal(await tuile.locator('.live-agent-projets').count(), 0, 'les lignes remplacent les pastilles de dépôts');
+        assert.deepEqual(await tuile.locator('.live-dep b').allTextContents(), ['alpha', 'beta', 'gamma']);
+        assert.equal(await tuile.locator('.live-dep.is-fait .live-coche').count(), 1);
+        assert.match(await tuile.locator('.live-dep.is-en_cours .live-dep-etat').textContent(), /^Codage · \d+:\d\d$/);
+        const attente = await tuile.locator('.live-dep.is-attente .live-dep-etat').textContent();
+        assert.match(attente, /^en attente · 1er · vers \d\d:\d\d$/);
+        assert.equal(await tuile.locator('.live-dep.is-attente .live-ph-ico').textContent(), '1');
+
+        const suite = page.locator('#liveSuite');
+        await suite.locator('.live-suite-l').first().waitFor();
+        assert.equal(await suite.locator('.live-titre').textContent(), 'Ensuite');
+        const gamma = suite.locator('.live-suite-l.type-depot');
+        assert.equal(await gamma.locator('b').textContent(), 'gamma');
+        assert.match(await gamma.textContent(), /dépôt suivant · 1er · après beta — Renommer le client partout/);
+        assert.match(await gamma.locator('.live-compte').textContent(), /^(\d:\d\d|maintenant)$/);
+        const file = suite.locator('.live-suite-l.type-file');
+        assert.match(await file.textContent(), /Audit des dépendances/);
+        assert.match(await file.textContent(), /en file · 1er/);
+      } finally {
+        await page.unroute('**/api/live');
+        multi.eteindre();
+      }
+      // Le job s'est arrêté et a vieilli (eteindre) : plus rien n'attend, le bloc s'efface.
+      await page.locator('#liveSuite').waitFor({ state: 'hidden', timeout: 20000 });
       await attendreEtat('agents', 'veille');
     });
 

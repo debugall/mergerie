@@ -2787,7 +2787,22 @@ and something else that is true otherwise. The header badge reads **On air** as 
 | Centre | the **merge requests on the move**, the step they are at (opened, reviewing, reviewed, merged) and for how long, with a small curve of their successive review scores | **Featured**: a mosaic of four tiles, turning a page every ten seconds — the week's merges, reviews and AI sessions, each with its trend against the week before (▲ ▼) and its seven-day curve; the best score and the merge request to rework with their ring; tickets delivered and a closed ticket whose merge request is still open, as chips; and figures from the Stats tab (recurring finding, cycle time, score trend) |
 | Right column | the **feed** of the last ten minutes, under its **pulse** — one bar per minute — and today's counters (merges, reviews, checks since midnight) that tick up when an event lands | **Coming up**: the next appointment in the spotlight (a to-the-second countdown under twenty-four hours, a bar filling as it nears), a timeline of the next seven days, then the following ones — recurring and scheduled sessions, scheduled pipelines, todos falling due (a shared todo's title, only the priority of a personal one), the next merge request discovery |
 
-Under the right column, on both its faces, the **To handle** block: how many open merge requests
+A **session over several repositories** (or several folders, out of repository) goes through them
+one after the other: its tile gives **one line per repository** — its name, its phases as dots, and
+where it stands: the current phase and for how long (with the score reached against the target during
+a convergence), *done* with a check mark, *failed*, or *waiting · #2 · around 14:32* for those waiting
+their turn. The time comes from the usual duration of **one** repository in past sessions; without
+history, only the rank. Steps for the whole session (shared pass, verifications, *validated*) follow
+under *Together*, and the tile's estimated end counts the job's repositories. A shared session (one
+agent for every repository) has no turns: its repositories move together. The convergence ring
+follows the current repository and names it.
+
+Under the right column, on both its faces, the **Up next** block announces what starts next: the
+repositories waiting their turn in running sessions (*next repository · 1st · after beta*, with a
+countdown when the time is known), then the jobs still in the queue, in the order they will start.
+Nothing to announce: it disappears.
+
+Below it, still on both faces, the **To handle** block: how many open merge requests
 are still waiting to be handled, and the five that have waited longest — their number, title,
 repository, *draft* or *conflicts* when relevant, their last score if a review already happened, and
 their age ticking by the second. It is a backlog, not an event: it stays on screen whether the zone

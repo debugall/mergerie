@@ -31,6 +31,7 @@ function liveRendreDirect() {
   livePoser('#liveMrs', () => liveMrsHtml(d.mrs));
   livePoser('#liveActivite', () => liveActiviteHtml(d.activite, d.pouls));
   liveRendreATraiter(d.a_traiter);
+  liveRendreSuite(d);
   liveCompterPouls();
   liveDirectSeconde();
 }
@@ -105,9 +106,10 @@ function liveAgentsHtml(agents, file) {
         <span class="live-chrono" data-depuis="${esc(a.started_at || '')}" data-jusqua="${esc(a.finished_at || '')}">${a.started_at ? esc(liveDuree(a.started_at, a.finished_at)) : ''}</span>
       </header>
       <div class="live-agent-titre">${a.mr ? `<b>${esc(a.mr)}</b> ` : ''}${esc(a.titre)}</div>
-      ${a.projets.length ? `<div class="live-agent-projets">${a.projets.map((p) => `<span>${esc(p)}</span>`).join('')}</div>` : ''}
+      ${!a.depots && a.projets.length ? `<div class="live-agent-projets">${a.projets.map((p) => `<span>${esc(p)}</span>`).join('')}</div>` : ''}
       ${barre}${eta}
-      ${a.convergence || a.deroule ? `<div class="live-agent-suivi">${liveAnneauConvHtml(a.convergence)}${liveDerouleHtml(a)}</div>` : ''}
+      ${a.depots ? `<div class="live-agent-suivi is-depots">${liveAnneauConvHtml(a.convergence)}${liveDepotsHtml(a)}</div>`
+    : (a.convergence || a.deroule ? `<div class="live-agent-suivi">${liveAnneauConvHtml(a.convergence)}${liveDerouleHtml(a)}</div>` : '')}
       <ol class="live-log">${lignes || `<li class="live-log-ligne">${esc(tr('live.agent.starting'))}</li>`}</ol>
     </article>`;
   }).join('');
@@ -237,6 +239,7 @@ function liveDirectSeconde() {
   });
   $$('#liveVue .live-eta').forEach((el) => { el.textContent = liveEtaTexte(el); });
   $$('#liveVue .live-barre.is-temps').forEach(liveTempsMaj);
+  liveSuiteSeconde();
   $$('#liveATraiter .live-at-age').forEach((el) => { el.textContent = liveAge(el.dataset.at); });
   $$('#liveMrs .live-mr-depuis').forEach((el) => { el.textContent = tr('live.mr.since', { t: liveDureeS(liveEcoule(el.dataset.at, null)) }); });
 }

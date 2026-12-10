@@ -17,7 +17,7 @@
    Aucun appel Jira : les tickets montrés sont ceux que Mergerie a déjà en base (clé liée à une
    merge request ou à une session). Aucun nom de personne, aucun coût : l'écran se voit de loin. */
 const db = require('../db');
-const { runningJobs, queueCount } = require('./file');
+const { runningJobs, queueCount, queuedJobs } = require('./file');
 const recurrences = require('./recurrences');
 const programmation = require('./programmation');
 const pipelines = require('./pipeline/donnees');
@@ -25,7 +25,7 @@ const { declencheurDe } = require('./pipeline/declencheurs');
 const horaire = require('../agent/horaire');
 const workflow = require('./workflow');
 const chaineVerif = require('./chaine-verif');
-const { jobEnCoursPour } = require('./ordonnanceur');
+const { jobEnCoursPour, jobLocalEnCoursPour } = require('./ordonnanceur');
 
 const MAINTIEN_MS = 60 * 1000;            // une zone reste en direct une minute après la fin
 const FENETRE_EVENEMENTS_MS = 10 * 60 * 1000;   // un événement « en direct » a moins de dix minutes
@@ -105,40 +105,129 @@ function evenements(depuis, jusqua, limite = 300) {
 /* ---------- Le direct ---------- */
 
 /* LE DÉROULÉ D'UN AGENT DE CODAGE : les étapes de sa session (la frise des cartes), pour que sa tuile les coche
-   une à une. Seulement ce qu'il faut pour les dessiner ; rien pour un job qui n'est pas une session de codage. */
-function derouleDuJob(j) {
-  if (j.target_kind !== 'task') return null;
-  const t = db.prepare('SELECT * FROM task WHERE id = ?').get(j.target_id);
-  if (!t || t.kind !== 'code') return null;
+   une à une — session de dépôt ou hors dépôt. Seulement ce qu'il faut pour les dessiner ; rien pour un job qui
+   n'est pas une session de codage. Plusieurs dépôts : chaque étape garde sa cible, `suiviDepots` en fait une
+   ligne par dépôt. */
+const etapeCourte = (e) => ({
+  cle: e.cle, etat: e.etat, ...(e.si ? { si: true } : {}), ...(e.n != null ? { n: e.n } : {}),
+  ...(e.note != null ? { note: sur10Brut(e.note) } : {}), ...(e.seuil != null ? { seuil: e.seuil } : {}),
+});
+// Une note de review lue dans la frise : déjà sur 10, arrondie au dixième.
+const sur10Brut = (n) => Math.round(n * 10) / 10;
+function friseDuJob(j) {
   try {
-    const chaine = t.verify_chain ? chaineVerif.resume(t.id) : null;
-    const wf = workflow.frise(t, { chaine, job: jobEnCoursPour(t.id) });
-    return wf.etapes.map((e) => ({ cle: e.cle, etat: e.etat, ...(e.si ? { si: true } : {}), ...(e.n != null ? { n: e.n } : {}) }));
-  } catch { return null; }
+    if (j.target_kind === 'task') {
+      const t = db.prepare('SELECT * FROM task WHERE id = ?').get(j.target_id);
+      if (!t || t.kind !== 'code') return null;
+      const chaine = t.verify_chain ? chaineVerif.resume(t.id) : null;
+      const cibles = db.prepare(`SELECT tt.id, r.project nom, r.project chemin FROM task_target tt JOIN repo r ON r.id = tt.repo_id
+        WHERE tt.task_id = ? ORDER BY tt.id`).all(t.id);
+      return { wf: workflow.frise(t, { chaine, job: jobEnCoursPour(t.id) }), cibles, commune: !!t.commune };
+    }
+    if (j.target_kind === 'local') {
+      const lt = db.prepare('SELECT * FROM local_task WHERE id = ?').get(j.target_id);
+      if (!lt) return null;
+      const cibles = db.prepare("SELECT id, COALESCE(dir_label, path, '?') nom, path chemin FROM local_task_dir WHERE task_id = ? ORDER BY id").all(lt.id);
+      return { wf: workflow.friseLocale(lt, { job: jobLocalEnCoursPour(lt.id) }), cibles, commune: !!lt.commune };
+    }
+  } catch { /* une frise illisible : la tuile reste sans déroulé */ }
+  return null;
+}
+
+/* OÙ EN EST CHAQUE DÉPÔT d'une session à plusieurs dépôts. Les dépôts passent l'un après l'autre (le journal
+   ouvre chacun par « ──────── dépôt · branche ») : celui que le journal a ouvert en dernier est EN COURS, ceux
+   qui ont encore du travail ATTENDENT leur tour, numérotés dans l'ordre où ils viendront. Une session commune
+   (un seul agent pour tous) n'a pas de tour : tant que sa passe commune tourne, tous les dépôts avancent.
+   `par_depot_s` (la durée habituelle d'un dépôt) date l'arrivée de chacun ; sans historique, pas d'heure. */
+const ACTIF = new Set(['en_cours', 'en_file', 'a_toi', 'echec']);
+const SEPARATEUR = '──────── ';
+function suiviDepots(wf, cibles, { tourne, commune, journal = [], parDepotS = null, maintenant = Date.now() }) {
+  if (!wf || cibles.length < 2) return null;
+  // Le dépôt ouvert en dernier par le journal, et quand.
+  let courant = null; let debutCourant = null;
+  for (const l of journal) {
+    if (!l.text.startsWith(SEPARATEUR)) continue;
+    const c = cibles.find((x) => l.text.startsWith(`${SEPARATEUR}${x.nom} `) || (x.chemin && l.text.startsWith(`${SEPARATEUR}${x.chemin} `)));
+    if (c) { courant = c.id; debutCourant = l.ts; }
+  }
+  const communeTourne = commune && wf.etapes.some((e) => e.cible == null && e.etat === 'en_cours');
+  const depots = cibles.map((c) => {
+    const etapes = wf.etapes.filter((e) => e.cible === c.id);
+    const utiles = etapes.filter((e) => !e.si);
+    let etat;
+    if (utiles.some((e) => e.etat === 'echec')) etat = 'echec';
+    else if (utiles.some((e) => e.etat === 'a_toi')) etat = 'a_toi';
+    else if (utiles.length && utiles.every((e) => e.etat === 'saute')) etat = 'saute';
+    else if (utiles.every((e) => e.etat === 'fait' || e.etat === 'saute')) etat = 'fait';
+    else if (!tourne) etat = utiles.some((e) => ACTIF.has(e.etat)) ? 'en_cours' : 'a_venir';
+    else if (commune) etat = communeTourne || utiles.some((e) => e.etat === 'en_cours') ? 'en_cours' : 'attente';
+    else if (courant != null) etat = c.id === courant ? 'en_cours' : 'attente';
+    else etat = utiles.some((e) => e.etat === 'en_cours') ? 'en_cours' : 'attente';
+    return { cible: c.id, projet: c.nom, etat, etapes: etapes.map(etapeCourte) };
+  });
+  // Sans dépôt ouvert par le journal (une boucle de convergence), le premier qui a une étape en cours.
+  const ici = depots.findIndex((d) => d.etat === 'en_cours');
+  // Le tour de chacun : ceux qui suivent le dépôt en cours, puis ceux d'avant, dans l'ordre de la session.
+  const ordre = ici < 0 ? depots : [...depots.slice(ici + 1), ...depots.slice(0, ici)];
+  const debut = debutCourant ? Date.parse(debutCourant) : null;
+  // Le dépôt en cours finit à son début + la durée habituelle — maintenant s'il l'a déjà dépassée.
+  const finCourant = parDepotS && debut != null ? Math.max(maintenant, debut + parDepotS * 1000) : null;
+  let rang = 0;
+  for (const d of ordre) {
+    if (d.etat !== 'attente') continue;
+    rang += 1;
+    d.rang = rang;
+    if (finCourant != null) d.prevu_at = iso(finCourant + (rang - 1) * parDepotS * 1000);
+  }
+  const ouvert = depots[ici];
+  if (ouvert && debutCourant) ouvert.depuis = debutCourant;
+  return {
+    depots,
+    // Les étapes de l'ensemble : la passe commune, la chaîne de vérification, « validée ».
+    communes: wf.etapes.filter((e) => e.cible == null).map(etapeCourte),
+    // Combien de dépôts ce job aura traités : ceux déjà ouverts par le journal, plus ceux qui attendent.
+    a_traiter: new Set(journal.filter((l) => l.text.startsWith(SEPARATEUR)).map((l) => l.text)).size + rang,
+  };
+}
+
+/* LA DURÉE HABITUELLE D'UN DÉPÔT : les sessions passées du même genre, chacune divisée par le nombre de dépôts que
+   son journal a ouverts — une session de quatre dépôts ne se compare pas à une session d'un seul. */
+function habituelParDepot(kind) {
+  const lignes = db.prepare(`SELECT j.started_at, j.finished_at,
+      (SELECT COUNT(*) FROM job_log l WHERE l.job_id = j.id AND l.text LIKE '${SEPARATEUR}%') n
+    FROM job j WHERE j.kind = ? AND j.finished_at IS NOT NULL AND j.started_at IS NOT NULL
+    AND j.status NOT IN ('error', 'stopped', 'interrupted') ORDER BY j.finished_at DESC LIMIT 30`).all(kind);
+  return mediane(lignes.map((l) => {
+    const d = (Date.parse(l.finished_at) - Date.parse(l.started_at)) / Math.max(1, l.n);
+    return { started_at: l.started_at, finished_at: new Date(Date.parse(l.started_at) + d).toISOString() };
+  }));
 }
 
 /* LA BOUCLE DE CONVERGENCE qu'un agent fait tourner (ou vient de finir) : la note visée, les passes permises et
-   faites, l'étape en cours et la note de chaque review — de quoi dessiner l'anneau de la tuile. */
-function convergenceDuJob(j) {
+   faites, l'étape en cours et la note de chaque review — de quoi dessiner l'anneau de la tuile. Plusieurs dépôts :
+   la boucle du dépôt en cours (`cible`) d'abord, puis celle qui tourne, puis la dernière ; `projet` dit le sien. */
+function convergenceDuJob(j, cible = null) {
   let mrs = [];
   let depuis = '';
-  if (j.target_kind === 'mr' && j.kind === 'converge') mrs = [j.target_id];
+  if (j.target_kind === 'mr' && j.kind === 'converge') mrs = [{ id: j.target_id, cible: null, project: null }];
   else if (j.target_kind === 'task') {
     const t = db.prepare('SELECT created_at FROM task WHERE id = ?').get(j.target_id);
     depuis = (t && t.created_at) || '';
-    mrs = db.prepare(`SELECT mr.id FROM task_target tt JOIN repo r ON r.id = tt.repo_id
-      JOIN mr ON mr.repo_id = tt.repo_id AND mr.iid = tt.mr_iid WHERE tt.task_id = ?`).all(j.target_id).map((m) => m.id);
+    mrs = db.prepare(`SELECT mr.id, tt.id cible, r.project FROM task_target tt JOIN repo r ON r.id = tt.repo_id
+      JOIN mr ON mr.repo_id = tt.repo_id AND mr.iid = tt.mr_iid WHERE tt.task_id = ?`).all(j.target_id);
   }
   if (!mrs.length) return null;
   const debut = j.started_at && j.started_at > depuis ? j.started_at : depuis;
+  const prefere = (mrs.find((m) => m.cible != null && m.cible === cible) || {}).id || 0;
   const run = db.prepare(`SELECT * FROM convergence_run WHERE mr_id IN (${mrs.map(() => '?').join(',')}) AND started_at >= ?
-    ORDER BY (status = 'running') DESC, id DESC LIMIT 1`).get(...mrs, debut || '');
+    ORDER BY (mr_id = ?) DESC, (status = 'running') DESC, id DESC LIMIT 1`).get(...mrs.map((m) => m.id), debut || '', prefere);
   if (!run) return null;
   const notes = lireJson(run.notes_json, null) || (run.start_note == null ? [] : [run.start_note]);
   return {
     seuil: run.threshold, max: run.max_passes, passes: run.passes_done || 0, phase: run.phase || null,
     statut: run.status, notes: notes.map((n) => (n == null ? null : Math.round(n * 10) / 10)),
     meilleure: run.best_note == null ? null : Math.round(run.best_note * 10) / 10,
+    ...(mrs.length > 1 ? { projet: (mrs.find((m) => m.id === run.mr_id) || {}).project || null } : {}),
   };
 }
 
@@ -217,16 +306,30 @@ function direct({ maintenant = Date.now() } = {}) {
     }
     return habituels.get(kind);
   };
-  const agents = [...enCours, ...finis].filter((j) => !vus.has(j.id) && vus.add(j.id)).slice(0, 6).map((j) => ({
-    job_id: j.id, kind: j.kind, statut: j.finished_at ? j.status : 'running',
-    started_at: j.started_at, finished_at: j.finished_at || null,
-    total: j.total || 0, fait: j.done_count || 0,
-    habituel_s: habituelJob(j.kind),
-    ...objetDuJob(j),
-    lignes: lignes.all(j.id, LIGNES_JOURNAL).reverse().map((l) => court(l.text, 160)).filter(Boolean),
-    deroule: derouleDuJob(j),
-    convergence: convergenceDuJob(j),
-  }));
+  const parDepot = new Map();
+  const parDepotJob = (kind) => { if (!parDepot.has(kind)) parDepot.set(kind, habituelParDepot(kind)); return parDepot.get(kind); };
+  const separateurs = db.prepare(`SELECT ts, text FROM job_log WHERE job_id = ? AND text LIKE '${SEPARATEUR}%' ORDER BY id`);
+  const agents = [...enCours, ...finis].filter((j) => !vus.has(j.id) && vus.add(j.id)).slice(0, 6).map((j) => {
+    const tourne = !j.finished_at;
+    const f = friseDuJob(j);
+    const parDepotS = f && f.cibles.length > 1 ? parDepotJob(j.kind) : null;
+    const suivi = f ? suiviDepots(f.wf, f.cibles, { tourne, commune: f.commune, journal: separateurs.all(j.id), parDepotS, maintenant }) : null;
+    const ouvert = suivi && suivi.depots.find((d) => d.etat === 'en_cours');
+    return {
+      job_id: j.id, kind: j.kind, statut: tourne ? 'running' : j.status,
+      started_at: j.started_at, finished_at: j.finished_at || null,
+      total: j.total || 0, fait: j.done_count || 0,
+      // Plusieurs dépôts : la durée habituelle d'UN dépôt, fois ceux que ce job traite.
+      habituel_s: parDepotS && suivi && suivi.a_traiter ? parDepotS * suivi.a_traiter : habituelJob(j.kind),
+      ...objetDuJob(j),
+      lignes: lignes.all(j.id, LIGNES_JOURNAL).reverse().map((l) => court(l.text, 160)).filter(Boolean),
+      deroule: f ? f.wf.etapes.map(etapeCourte) : null,
+      depots: suivi ? suivi.depots : null,
+      communes: suivi ? suivi.communes : null,
+      par_depot_s: parDepotS,
+      convergence: convergenceDuJob(j, ouvert ? ouvert.cible : null),
+    };
+  });
 
   const verifs = db.prepare(`SELECT id, verifier_name, status, verdict, targets_json, started_at, finished_at FROM verification
     WHERE status IN ('queued', 'running') OR finished_at >= ? ORDER BY id DESC LIMIT 8`).all(ilYa(MAINTIEN_MS))
@@ -283,6 +386,8 @@ function direct({ maintenant = Date.now() } = {}) {
     vivant,
     en_direct: Object.values(vivant).some(Boolean),
     file: queueCount(),
+    // Ce qui attend son tour dans la file : « Ce qui arrive » le montre, dans l'ordre où ça partira.
+    en_file: queuedJobs().slice(0, 4).map((j) => ({ job_id: j.id, kind: j.kind, ...objetDuJob(j) })),
     agents,
     verifs,
     mrs: listeMrs,
@@ -494,4 +599,4 @@ function veille({ maintenant = Date.now(), frais = false } = {}) {
   return valeur;
 }
 
-module.exports = { direct, veille, evenements, MAINTIEN_MS, FENETRE_EVENEMENTS_MS };
+module.exports = { direct, veille, evenements, suiviDepots, MAINTIEN_MS, FENETRE_EVENEMENTS_MS };

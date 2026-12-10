@@ -42,7 +42,7 @@ function liveAnneauConvHtml(c) {
   if (tourne) sous = c.passes === 0 && c.phase !== 'fix' ? tr('live.conv.initial') : tr('live.conv.pass-phase', { k: c.phase === 'fix' ? c.passes + 1 : c.passes, max: c.max, phase: tr(c.phase === 'fix' ? 'live.conv.fix' : 'live.conv.review') });
   else sous = tr(`converge.status.${c.statut}`, { note: centre == null ? '—' : liveNote(centre), passes: c.passes, threshold: c.seuil });
   const info = {
-    t: tr('live.conv.title'),
+    t: c.projet ? `${tr('live.conv.title')} · ${c.projet}` : tr('live.conv.title'),
     l: [[tr('live.conv.target'), liveNote(c.seuil)], [tr('live.conv.passes'), `${c.passes} / ${c.max}`],
       ...c.notes.map((n, k) => [k === 0 ? tr('live.conv.initial') : tr('live.conv.pass', { k }), n == null ? '—' : liveNote(n)])],
     n: tr('live.tip.conv'),
@@ -50,7 +50,7 @@ function liveAnneauConvHtml(c) {
   return `<div class="live-conv is-${esc(c.statut)}${centre != null && centre >= c.seuil ? ' is-atteint' : ''}"${liveInfoAttr(info)}>
     <svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${segments}</g></svg>
     <div class="live-conv-centre"><b>${centre == null ? '…' : esc(liveNote(centre))}</b><span>${esc(tr('live.conv.aim', { n: liveNote(c.seuil) }))}</span></div>
-    <p class="live-conv-sous">${esc(sous)}</p>
+    <p class="live-conv-sous">${c.projet ? `<b>${esc(liveNomCourt(c.projet))}</b> · ` : ''}${esc(sous)}</p>
   </div>`;
 }
 

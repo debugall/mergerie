@@ -2190,8 +2190,16 @@ const counts = {
     usageSession.run(se.kind === 'explore' ? 'explore' : se.kind, tok * 3, tok, tok, iso(i % 12), se.owner, se.id);
     const debut = new Date(Date.now() - (i + 1) * 3600 * 1000);
     const fin = new Date(debut.getTime() + (45 + (se.id * 23) % 400) * 1000);
-    jobSession.run(se.kind === 'explore' ? 'explain' : 'task', 'done',
-      debut.toISOString(), fin.toISOString(), se.owner, se.id);
+    const job = jobSession.run(se.kind === 'explore' ? 'explain' : 'task', 'done',
+      debut.toISOString(), fin.toISOString(), se.owner, se.id).lastInsertRowid;
+    /* Le journal ouvre chaque dépôt comme le vrai : le Live en tire la durée habituelle d'UN dépôt, qui date
+       le tour des dépôts en attente d'une session à plusieurs dépôts lancée en démo. */
+    if (se.owner === 'task') {
+      const cibles = db.prepare('SELECT r.project, tt.branch FROM task_target tt JOIN repo r ON r.id = tt.repo_id WHERE tt.task_id = ? ORDER BY tt.id').all(se.id);
+      const pas = (fin - debut) / Math.max(1, cibles.length);
+      cibles.forEach((c, k) => db.prepare('INSERT INTO job_log (job_id, mr_id, ts, text) VALUES (?, NULL, ?, ?)')
+        .run(job, new Date(debut.getTime() + k * pas).toISOString(), `──────── ${c.project} · ${c.branch} ────────`));
+    }
   });
 }
 
