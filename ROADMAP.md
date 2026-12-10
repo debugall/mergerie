@@ -51,3 +51,26 @@ when it goes stale, and can be asked of a **branch with no merge request at all*
 **validation chain**: its verifiers run on the base then on the branch, a branch broken twice is diagnosed by
 the session that wrote it, and the chain can end with the missing tests written in the test repository and
 proved by the verifiers themselves.
+
+## Replay to evaluate a model, a skill or a prompt
+
+Changing the model, a skill or a predefined prompt is judged by feel today: a handful of merge requests
+look better, and a regression on the others goes unnoticed. Mergerie already holds what a fair comparison
+needs — past reviews with their findings and scores, the fix commits that followed a finding (or did not),
+what git said afterwards about code rewritten soon after a merge, verifier verdicts and convergence scores.
+Replaying a fixed set against two configurations turns the change into figures.
+
+- **Replay reviews first.** Pick a reference set of already-reviewed merge requests (10 to 30), then run
+  configuration A and configuration B on exactly the same input: the diff at the SHA of the time, the same
+  rules. Side by side: findings found or missed against those that led to a fix, new findings to sort by
+  hand, score gap, tokens, duration. The input is frozen and the output comparable, so the signal is cheap
+  and clear.
+- **Then replay coding sessions, judged by the verifiers.** Recreate the repository at the session's base
+  SHA (a worktree), run the same brief with each configuration, and let the validation chain decide:
+  green or red, plus duration and cost. Limited to tickets that carry a chain — without an objective judge,
+  two diffs cannot be ranked honestly.
+
+Ground rules for both: **two or three runs per configuration** (a model never answers twice the same, one
+run compares noise), the **budget shown before launching** (tokens and calls, as for Jira requests), and
+**metrics defined before the code** — a "good finding" is one a fix commit followed, otherwise the screen
+produces tables nobody can read.
