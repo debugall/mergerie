@@ -103,6 +103,11 @@ describe('Live — direct et veille, zone par zone', () => {
     assert.deepEqual(v.depots.map((d) => d.project).sort(), ['grp/alpha', 'grp/beta']);
     const alpha = v.depots.find((d) => d.project === 'grp/alpha');
     assert.equal(alpha.merges, 1);
+    // Le dernier merge de chaque dépôt, pour le projecteur de la carte — même hors de la semaine.
+    assert.deepEqual(alpha.dernier_merge && [alpha.dernier_merge.mr, alpha.dernier_merge.titre], ['!12', 'Merge de la veille']);
+    const beta = v.depots.find((d) => d.project === 'grp/beta');
+    assert.equal(beta.merges, 0);
+    assert.equal(beta.dernier_merge.mr, '!5', 'neuf jours : hors de la semaine, mais c’est bien le dernier');
     const fiche = (cle) => v.affiche.find((a) => a.cle === cle);
     assert.equal(fiche('reconcilier').tickets[0].key, 'LIVE-7');
     assert.deepEqual(fiche('livres').keys, ['LIVE-3']);
@@ -244,6 +249,54 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'Merge de la veille');
       assert.ok((await bulle.locator('dt').allTextContents()).includes('Mergée le'));
       await page.mouse.move(2, 2);
+    });
+
+    test('la carte : anneau, chiffres qui défilent, projecteur sur un dépôt avec sa fiche', async () => {
+      const alpha = page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"]');
+      assert.equal(await alpha.locator('.live-anneau-depot').count(), 1, 'un merge : l’anneau dit sa part');
+      assert.deepEqual(await alpha.locator('.live-stat').allTextContents(), ['1 merge'], 'un seul chiffre : il reste');
+      /* Sous le nom, les chiffres de la semaine — un à la fois, et le suivant vient tout seul. Les
+         dépôts semés n'en ont qu'un chacun : grp/beta en reçoit un second, côté écran seulement. */
+      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots.map((d) => (d.project === 'grp/beta' ? { ...d, sessions: 2 } : d))));
+      const beta = page.locator('#liveCarte .live-noeud[data-projet="grp/beta"]');
+      const stats = await beta.locator('.live-stat').allTextContents();
+      assert.ok(stats.length >= 2, stats.join(' | '));
+      const premier = await beta.locator('.live-stat.is-vu').textContent();
+      await page.waitForFunction((t) => document.querySelector('#liveCarte .live-noeud[data-projet="grp/beta"] .live-stat.is-vu').textContent !== t, premier, { timeout: 20000 });
+      assert.equal(await beta.locator('.live-stat.is-vu').count(), 1);
+      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots));
+      // Le projecteur passe de dépôt en dépôt ; sur grp/alpha, sa fiche dit le dernier merge.
+      await page.waitForFunction(() => {
+        const f = document.querySelector('#liveCarte .live-carte-fiche-titre');
+        return f && f.textContent === 'grp/alpha';
+      }, null, { timeout: 30000 });
+      assert.equal(await page.locator('#liveCarte .live-noeud.is-projecteur').getAttribute('data-projet'), 'grp/alpha');
+      assert.match(await page.locator('#liveCarte .live-carte-fiche').textContent(), /Dernier merge\s*!12 Merge de la veille/);
+    });
+
+    test('la carte bouge avec le replay, et un dépôt qui change de rang glisse vers sa place', async () => {
+      // Sans `reducedMotion` : c'est précisément le mouvement qu'on prouve ici.
+      const ctx = await navigateur.newContext({ viewport: { width: 1440, height: 900 } });
+      const p = await ctx.newPage();
+      const errs = [];
+      p.on('pageerror', (e) => errs.push(e.message));
+      await afficherMenusOptionnels(p);
+      await p.goto(`${app.base}/#/live`);
+      await p.waitForSelector('#liveCarte .live-noeud');
+      await p.waitForFunction(() => liveCarteEtat.replay !== null);
+      // La tête de lecture saute au bout de la journée : les deux événements de grp/alpha sont traversés.
+      await p.evaluate(() => { liveScenes.debut = liveEtat.tic - LIVE_REPLAY_S; });
+      await p.waitForFunction(() => {
+        const n = document.querySelector('#liveCarte .live-noeud[data-projet="grp/alpha"]');
+        return n && n.dataset.impulsions === '2';
+      }, null, { timeout: 20000 });
+      // grp/beta n'a rien eu hier : pas d'onde.
+      assert.equal(await p.locator('#liveCarte .live-noeud[data-projet="grp/beta"]').getAttribute('data-impulsions'), null);
+      // Un nouveau classement : les deux dépôts échangent leur alvéole en glissant.
+      await p.evaluate(() => liveRendreCarte([...liveEtat.veille.depots].reverse()));
+      assert.equal(await p.locator('#liveCarte .live-noeud.is-glisse').count(), 2);
+      assert.deepEqual(errs, []);
+      await ctx.close();
     });
 
     test('le bandeau ne reboucle pas sur le replay : il passe aux graphiques des Statistiques, puis revient', async () => {

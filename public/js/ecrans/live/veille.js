@@ -11,7 +11,7 @@ const liveVeilleEtat = { fiches: [], fiche: 0 };   // `fiche` = la page affiché
 function liveRendreVeille() {
   const v = liveEtat.veille;
   if (!v) return;
-  $('#liveCarte').innerHTML = liveCarteHtml(v.depots);
+  liveRendreCarte(v.depots);
   liveVeilleEtat.fiches = liveFiches(v, liveEtat.stats || {});
   liveVeilleEtat.fiche %= liveNbPages();
   liveRendreFiche();
@@ -19,64 +19,6 @@ function liveRendreVeille() {
   $('#liveRuban').innerHTML = liveRubanHtml(v.merges);
   // Le bandeau du haut : le replay et les graphiques des Statistiques, à tour de rôle.
   liveScenesPreparer();
-}
-
-/* ---------- La carte des dépôts ----------
-   Des alvéoles fixes : le dépôt le plus actif au centre, six autour, quatre dans les coins pour
-   les plus calmes — onze au plus, les autres sont comptés. Des places fixes plutôt qu'un calcul
-   de forces : les étiquettes ne se chevauchent jamais, et un dépôt ne saute pas d'un bout à
-   l'autre de la carte quand son activité change d'un cran. La taille d'un nœud suit l'activité
-   de la semaine, sa couleur le dernier verdict de vérification, un halo pulse sur ceux qui ont
-   bougé dans les dernières vingt-quatre heures. Le nom s'affiche en clair. */
-const LIVE_ALVEOLES = [
-  { x: 50, y: 46 },
-  { x: 50, y: 13, lien: 0 }, { x: 80, y: 30, lien: 0 }, { x: 80, y: 64, lien: 0 },
-  { x: 50, y: 82, lien: 0 }, { x: 20, y: 64, lien: 0 }, { x: 20, y: 30, lien: 0 },
-  { x: 86, y: 8, lien: 2 }, { x: 86, y: 92, lien: 3 }, { x: 14, y: 92, lien: 5 }, { x: 14, y: 8, lien: 6 },
-];
-function liveStatDepot(d) {
-  if (d.mrs_ouvertes) return tr('live.map.open', { n: d.mrs_ouvertes });
-  if (d.merges) return tr('live.map.merged', { n: d.merges });
-  if (d.reviews) return tr('live.map.reviews', { n: d.reviews });
-  if (d.sessions) return tr('live.map.sessions', { n: d.sessions });
-  return tr('live.map.calm');
-}
-// Le nom du dépôt sans son groupe : c'est lui qu'on reconnaît de loin ; le chemin complet est au survol.
-const liveNomCourt = (projet) => String(projet).split('/').pop();
-function liveCarteHtml(tous) {
-  if (!tous || !tous.length) return `<p class="live-vide">${esc(tr('live.map.empty'))}</p>`;
-  const depots = tous.slice(0, LIVE_ALVEOLES.length);
-  const max = Math.max(1, ...depots.map((d) => d.activite));
-  const liens = depots.map((_, i) => LIVE_ALVEOLES[i]).filter((p) => p.lien != null)
-    .map((p) => `<line x1="${LIVE_ALVEOLES[p.lien].x}" y1="${LIVE_ALVEOLES[p.lien].y}" x2="${p.x}" y2="${p.y}"/>`).join('');
-  const noeuds = depots.map((d, i) => {
-    const p = LIVE_ALVEOLES[i];
-    const taille = Math.round(14 + 34 * Math.sqrt(d.activite / max));
-    const couleur = d.sante === 'ok' ? 'var(--green)' : (d.sante === 'ko' ? 'var(--red)' : 'var(--accent)');
-    const info = {
-      t: d.project,
-      l: [
-        [tr('live.tip.activity'), String(d.activite)],
-        [tr('live.tip.merges'), String(d.merges)], [tr('live.tip.reviews'), String(d.reviews)],
-        [tr('live.tip.sessions'), String(d.sessions)], [tr('live.tip.open'), String(d.mrs_ouvertes)],
-        ...(d.note != null ? [[tr('live.tip.avg'), liveNote(d.note)]] : []),
-        [tr('live.tip.verif'), tr(d.sante === 'ok' ? 'live.tip.verif-ok' : (d.sante === 'ko' ? 'live.tip.verif-ko' : 'live.tip.verif-none'))],
-        [tr('live.tip.day24'), tr(d.actif ? 'live.tip.day24-yes' : 'live.tip.day24-no')],
-      ],
-      n: tr('live.tip.map'),
-    };
-    return `<div class="live-noeud" data-projet="${esc(d.project)}" style="left:${p.x}%;top:${p.y}%;--c:${couleur}"${liveInfoAttr(info)}>
-      <div class="live-flotte" style="animation-delay:${(-i * 1.3).toFixed(1)}s">
-        <span class="live-bulle" style="width:${taille}px;height:${taille}px">${d.actif ? '<span class="live-halo"></span>' : ''}</span>
-        <span class="live-etiquette"><b>${esc(liveNomCourt(d.project))}</b><span>${esc(liveStatDepot(d))}</span></span>
-      </div>
-    </div>`;
-  }).join('');
-  const reste = tous.length - depots.length;
-  return `<div class="live-carte" role="img" aria-label="${esc(tous.map((d) => `${d.project} : ${liveStatDepot(d)}`).join(' ; '))}">
-    <svg class="live-liens" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${liens}</svg>${noeuds}
-    ${reste > 0 ? `<span class="live-carte-reste">${esc(tr('live.map.more', { n: reste }))}</span>` : ''}
-  </div>`;
 }
 
 /* ---------- Le replay ----------
@@ -126,6 +68,7 @@ function liveReplaySeconde(tic) {
     p.classList.toggle('is-passe', passe);
     if (passe) dernier = Math.max(dernier, Number(p.dataset.i));
   });
+  liveCarteReplay(r, dernier);   // la carte réagit à chaque événement que la tête traverse (carte.js)
   const legende = $('#liveReplayLegende');
   if (dernier < 0) { legende.textContent = tr('live.replay.start'); return; }
   const e = r.evenements[dernier];
@@ -331,6 +274,7 @@ function liveVeilleSeconde(tic) {
   const survol = liveSurvol();
   if (survol) liveScenes.debut += 1;
   liveScenesSeconde(tic);
+  liveCarteSeconde(tic, survol);
   liveAVenirSeconde();
   if (!survol && tic % LIVE_FICHE_S === 0 && liveNbPages() > 1) {
     liveVeilleEtat.fiche = (liveVeilleEtat.fiche + 1) % liveNbPages();

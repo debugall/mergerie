@@ -246,7 +246,7 @@ function depots(maintenant) {
   const jour = iso(maintenant - JOUR_MS);
   const parNom = new Map();
   for (const r of db.prepare('SELECT id, project FROM repo WHERE enabled = 1').all()) {
-    parNom.set(r.project, { project: r.project, mrs_ouvertes: 0, merges: 0, reviews: 0, sessions: 0, notes: [], dernier_at: null, sante: null });
+    parNom.set(r.project, { project: r.project, mrs_ouvertes: 0, merges: 0, reviews: 0, sessions: 0, notes: [], dernier_at: null, sante: null, dernier_merge: null });
   }
   const touche = (nom, at) => {
     const d = parNom.get(nom);
@@ -268,6 +268,12 @@ function depots(maintenant) {
   for (const s of db.prepare(`SELECT r.project, t.updated_at FROM task t JOIN task_target tt ON tt.task_id = t.id
     JOIN repo r ON r.id = tt.repo_id WHERE t.updated_at >= ?`).all(semaine)) {
     const d = touche(s.project, s.updated_at); if (d) d.sessions += 1;
+  }
+  /* Le dernier merge de chaque dépôt, même plus vieux que la semaine : le projecteur de la carte
+     le montre. SQLite rend les colonnes de la ligne qui porte le MAX. */
+  for (const f of db.prepare(`SELECT project, mr_iid, title, MAX(at) at FROM feed WHERE type = 'mr_merged' GROUP BY project`).all()) {
+    const d = parNom.get(f.project);
+    if (d) d.dernier_merge = { mr: f.mr_iid ? `!${f.mr_iid}` : null, titre: court(f.title), at: f.at };
   }
   // Le DERNIER verdict par dépôt : les vérifications du plus récent au plus ancien.
   for (const v of db.prepare(`SELECT verdict, targets_json, finished_at FROM verification

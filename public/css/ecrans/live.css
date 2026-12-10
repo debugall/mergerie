@@ -220,13 +220,59 @@ html.live-ouvert body { overflow: hidden; }
 .live-liens { position: absolute; inset: 0; width: 100%; height: 100%; }
 .live-liens line { stroke: var(--line); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .live-noeud { position: absolute; transform: translate(-50%, -50%); }
-.live-flotte { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s-2) / 2); animation: live-flotte 7s ease-in-out infinite; }
+.live-flotte { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--s-2) / 2); animation: live-flotte 7s ease-in-out infinite; }
 .live-bulle { position: relative; border-radius: 50%; background: color-mix(in srgb, var(--c) 22%, transparent); border: 2px solid var(--c); }
 .live-halo { position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--c); animation: live-halo 2.4s ease-out infinite; }
 .live-etiquette { display: flex; flex-direction: column; align-items: center; padding: 2px var(--s-3); border-radius: var(--r-md); background: var(--bg); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); line-height: 1.25; max-width: 160px; }
 .live-etiquette b { color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-sem); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-etiquette span { color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; }
 .live-carte-reste { position: absolute; right: 0; bottom: 0; color: var(--muted); font-size: var(--fs-xs); }
+.live-noeud { transition: opacity .6s ease; }
+.live-noeud.is-glisse { transition: translate .9s cubic-bezier(.2, .9, .3, 1), opacity .6s ease; }
+.live-noeud.is-glisse .live-bulle { transition: width .9s ease, height .9s ease; }
+.live-noeud.is-nouveau .live-flotte { animation: live-surgit .6s cubic-bezier(.2, .9, .3, 1.3) both, live-flotte 7s ease-in-out .6s infinite; }
+/* L'anneau : merges, reviews, sessions IA, MR ouvertes, dans la proportion de l'activité. */
+.live-anneau-depot {
+  position: absolute; inset: -7px; border-radius: 50%;
+  background: conic-gradient(var(--green) 0 var(--p1), var(--accent) 0 var(--p2), var(--purple) 0 var(--p3), var(--amber) 0 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), var(--text) calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), var(--text) calc(100% - 2px));
+  opacity: .85; animation: live-tourne-in .9s cubic-bezier(.2, .9, .3, 1) both;
+}
+.live-bulle { transition: scale .6s ease, box-shadow .6s ease; }
+/* Les chiffres sous le nom : empilés dans la même case, un seul visible, en fondu. */
+.live-stats { display: grid; justify-items: center; }
+.live-etiquette .live-stat { grid-area: 1 / 1; opacity: 0; transform: translateY(4px); transition: opacity .5s ease, transform .5s ease; }
+.live-etiquette .live-stat.is-vu { opacity: 1; transform: none; }
+/* Le replay : une onde, un « +1 », une particule le long du lien. */
+.live-onde { position: absolute; inset: -2px; border-radius: 50%; border: 3px solid var(--o, var(--accent)); animation: live-onde 1.6s ease-out forwards; pointer-events: none; }
+.live-plus { position: absolute; left: 50%; top: 0; color: var(--o, var(--accent)); font-weight: var(--fw-sem); font-size: var(--fs-sm); animation: live-plus 1.6s ease-out forwards; pointer-events: none; }
+.live-particule {
+  position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; pointer-events: none;
+  background: var(--o, var(--accent)); box-shadow: 0 0 10px var(--o, var(--accent));
+  animation: live-particule 1.1s ease-in forwards;
+}
+:is(.live-onde, .live-plus, .live-particule).ton-ok { --o: var(--green); }
+:is(.live-onde, .live-plus, .live-particule).ton-err { --o: var(--red); }
+:is(.live-onde, .live-plus, .live-particule).ton-warn { --o: var(--amber); }
+:is(.live-onde, .live-plus, .live-particule).ton-muted { --o: var(--muted); }
+/* Le projecteur : la bulle grossit et s'éclaire, les autres s'effacent, la fiche se pose à côté. */
+.live-carte.has-projecteur .live-noeud:not(.is-projecteur) { opacity: .4; }
+.live-noeud.is-projecteur { z-index: 2; }
+.live-noeud.is-projecteur .live-bulle { scale: 1.18; box-shadow: 0 0 24px color-mix(in srgb, var(--c) 55%, transparent); }
+.live-carte-fiche {
+  position: absolute; z-index: 3; width: max-content; max-width: 280px; padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md); background: var(--panel); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--text) 18%, transparent); font-size: var(--fs-xs); pointer-events: none;
+  animation: live-arrive .4s ease-out both;
+}
+.live-carte-fiche.is-droite { translate: 44px -50%; }
+.live-carte-fiche.is-gauche { translate: calc(-100% - 44px) -50%; }
+.live-carte-fiche-titre { margin: 0 0 calc(var(--s-2) / 2); font-weight: var(--fw-sem); color: var(--text); overflow-wrap: anywhere; }
+.live-carte-fiche dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--s-3); margin: 0; }
+.live-carte-fiche dt { color: var(--muted); }
+.live-carte-fiche dd { margin: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-carte-fiche dd span { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- À l'affiche : une mosaïque de quatre tuiles ---------- */
 #liveAffiche { display: flex; flex-direction: column; gap: var(--s-3); }
@@ -333,6 +379,10 @@ html.live-ouvert body { overflow: hidden; }
 @keyframes live-surgit { from { transform: scale(0); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes live-remplit { from { stroke-dasharray: 0 100; } }
 @keyframes live-etire { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes live-onde { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes live-plus { 0% { transform: translate(-50%, 0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(-50%, -28px); opacity: 0; } }
+@keyframes live-particule { 0% { left: var(--x0); top: var(--y0); opacity: 0; } 15% { opacity: 1; } 100% { left: var(--x1); top: var(--y1); opacity: 0; } }
+@keyframes live-tourne-in { from { transform: rotate(-90deg); opacity: 0; } to { transform: none; opacity: .85; } }
 @keyframes live-arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 1100px) {
