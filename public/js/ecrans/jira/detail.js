@@ -208,6 +208,8 @@ async function chargerEngagements(cle) {
     if (m.note != null) bouts.push(esc(fmtNote10(m.note * 10)));
     if (m.verdict) bouts.push(esc(tr(`mr.ref.verdict.${m.verdict}`)));
     bouts.push(esc(tr(m.closed ? 'notes.todo.mr.closed' : `mr.status.${String(m.status).replace('_', '-')}`)));
+    if (m.merged_at && m.tag_livraison) bouts.push(esc(tr('mr.tag.in-tag', { tag: m.tag_livraison })));
+    else if (m.merged_at && m.tag_livraison === '') bouts.push(esc(tr('mr.tag.untagged')));
     return `<li><button type="button" class="lien-reglage" data-jira-mr="${m.id}">!${m.iid} — ${esc(m.title || '')}</button> <span class="muted">${bouts.join(' · ')}</span></li>`;
   };
   const ligneTache = (x) => `<li><button type="button" class="lien-reglage" data-jira-task="${x.id}">${esc(x.label || String(x.prompt || '').slice(0, 70))}</button> <span class="muted">${esc(tr(`task.status.${x.status}`, {}) || x.status)}</span></li>`;
@@ -220,11 +222,20 @@ async function chargerEngagements(cle) {
      même dépôt rendraient le verdict ininterprétable — c'est déjà la règle de la sélection
      multiple, et elle ne change pas parce qu'on part du ticket. */
   const ouvertes = (d.mrs || []).filter((m) => !m.closed);
+  /* « Le ticket est-il sorti ? » : les MR mergées dont on sait où elles en sont (`mr.tag_livraison`,
+     null = inconnu, '' = pas encore taguée). Rien quand on ne sait rien. */
+  const connues = (d.mrs || []).filter((m) => m.merged_at && m.tag_livraison != null);
+  const nonTaguees = connues.filter((m) => !m.tag_livraison).length;
+  const tagsDuTicket = [...new Set(connues.map((m) => m.tag_livraison).filter(Boolean))];
+  const livraison = !connues.length ? ''
+    : nonTaguees ? tr('jira.mergerie.untagged', { n: nonTaguees, count: nonTaguees, total: connues.length })
+      : tr('jira.mergerie.in-tags', { n: connues.length, count: connues.length, tags: tagsDuTicket.join(', ') });
   const depots = new Set(ouvertes.map((m) => m.project));
   const groupables = ouvertes.length >= 2 && depots.size === ouvertes.length;
   box.innerHTML = `<h4>${esc(tr('jira.mergerie.title'))}</h4>
     <div class="jira-card">
       ${(d.mrs || []).length ? `<ul class="jira-eng">${d.mrs.map(ligneMr).join('')}</ul>` : ''}
+      ${livraison ? `<p class="muted jira-livraison">${esc(livraison)}</p>` : ''}
       ${(d.tasks || []).length ? `<ul class="jira-eng">${d.tasks.map(ligneTache).join('')}</ul>` : ''}
       ${/* B4 — les notes qui citent ce ticket. Le ticket est l'endroit où l'on se demande « on
             en avait parlé, où ? » : la réponse était une recherche plein texte à refaire. */''}

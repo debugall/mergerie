@@ -2534,6 +2534,16 @@ function semerLive() {
   ['PROJ-1377', 'PROJ-1384', 'PROJ-1391'].forEach((k, i) => {
     if (mergees[i]) db.prepare("UPDATE mr SET ticket_jira_key = ?, ticket_jira_category = 'done', merged_at = ? WHERE id = ?").run(k, at(1 + i), mergees[i].id);
   });
+  /* « Dans v2.4.0 » (`notes/livraison.js`) : en démo il n'y a pas de clone à lire. Les deux MR mergées les plus
+     récentes ne sont pas encore taguées, les suivantes sont dans un tag, la plus ancienne reste inconnue. */
+  const toutesMergees = db.prepare('SELECT id, merged_at FROM mr WHERE merged_at IS NOT NULL ORDER BY merged_at DESC, id DESC').all();
+  toutesMergees.forEach((m, i) => {
+    if (i === toutesMergees.length - 1 && i > 2) return;
+    // Un tag est toujours posé APRÈS les merges qu'il contient.
+    const recent = m.merged_at > at(30);
+    const tag = i < 2 ? '' : recent ? 'v2.4.0' : 'v2.3.1';
+    db.prepare('UPDATE mr SET tag_livraison = ?, tag_livraison_le = ? WHERE id = ?').run(tag, tag ? at(recent ? 2.5 : 20) : null, m.id);
+  });
   const attend = db.prepare(`SELECT id FROM mr WHERE status = 'to_review' AND merged_at IS NULL AND ticket_jira_key IS NULL ORDER BY id DESC LIMIT 1`).get();
   if (attend) db.prepare("UPDATE mr SET ticket_jira_key = 'PROJ-1402', ticket_jira_status = 'Terminé', ticket_jira_category = 'done' WHERE id = ?").run(attend.id);
   /* « Ce qui arrive » : la todo d'équipe à échéance demain matin — partagée, donc son titre peut

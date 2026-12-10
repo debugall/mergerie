@@ -643,6 +643,15 @@ Mergerie la lit, il ne la remplace pas.
   la file entière quels que soient la recherche et les filtres : on cherchait « paiement », on
   cliquait, et trente-sept reviews sans rapport partaient avec. Le libellé dit ce qui va partir.
 - Une MR qui n'est plus ouverte sur la forge porte le badge **mergée** ; le bouton Merger disparaît.
+- **Mergée, et sortie ?** À côté du badge **mergée**, `dans v4.1.0` nomme le **premier tag qui contient la
+  merge request** (sa date de création au survol), et `pas encore tagué` dit qu'elle est dans sa branche
+  cible sans qu'aucun tag la contienne encore. C'est un fait de git, lu dans le clone à chaque découverte :
+  le commit de squash, sinon le commit de merge, sinon la tête de la MR (avance rapide), cherché dans les
+  tags du plus ancien au plus récent. Aucun appel à la forge ; les tags sont relus au plus une fois par
+  heure, et seulement dans un clone qui existe déjà (Mergerie n'en crée pas pour ça). Quand on ne sait pas
+  — pas de clone, commit réécrit par un rebase, MR hors de sa cible —, rien ne s'affiche plutôt qu'un
+  « pas encore tagué » faux. Un cherry-pick sur une branche de release n'est pas reconnu (son SHA change).
+  Un tag dit que le code est **publié**, pas qu'il est **déployé**.
 - **Filtrer par couleur de note.** Sous *Reviewées* et *Traitées*, quatre cases au-dessus de la liste —
   vert (≥ 7/10), orange (4 à 6,9), rouge (< 4) et **`— sans note`** — **se cumulent** : « montre-moi les rouges et les
   oranges » tient en deux clics, et chacune porte le nombre de merge requests qu'elle fera apparaître.
@@ -2129,7 +2138,9 @@ bougé sur la fenêtre, dans les projets du filtre s'il y en a, comptes désacti
 - **Section `Dans Mergerie`.** Ce que l'outil sait déjà de ce ticket, sans aller le chercher : les **merge
   requests qui portent sa clé** (avec leur note et leur verdict de vérification) et les **sessions de
   codage parties de lui**. La liste des tickets porte le même marqueur en une ligne, de sorte qu'on voit
-  d'un coup d'œil lequel est déjà engagé dans Mergerie et lequel n'a encore rien.
+  d'un coup d'œil lequel est déjà engagé dans Mergerie et lequel n'a encore rien. Une merge request mergée y
+  porte aussi `dans v4.1.0` ou `pas encore tagué`, et une ligne sous la liste répond à « le ticket est-il
+  sorti ? » : « 2 MR mergées, toutes dans un tag : v4.1.0 » ou « 1 MR mergée sur 2 pas encore taguée ».
 - **`Faire coder l'IA` depuis le ticket.** Le bouton en tête du détail ouvre la **modale de session de
   codage déjà remplie** : le contenu du ticket (titre + description) est mis en tête du prompt, le message
   de commit et le **nom de branche** (`feature/PROJ-1421-…`) sont proposés d'après la clé et le résumé, et

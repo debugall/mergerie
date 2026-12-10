@@ -84,10 +84,12 @@ async function branchStartDate(cwd, ref, references, memo) {
 async function chargerGraphe(cwd, refs) {
   const sommets = new Map();   // refname complet → sha
   try {
-    const out = await gitOut(cwd, ['for-each-ref', '--format=%(refname) %(objectname) %(objecttype)', ...refs]);
+    /* Un tag ANNOTÉ est un objet `tag` : son sommet est le commit qu'il désigne (`*objectname`). */
+    const out = await gitOut(cwd, ['for-each-ref', '--format=%(refname) %(objectname) %(objecttype) %(*objectname) %(*objecttype)', ...refs]);
     for (const l of out.split('\n').filter(Boolean)) {
-      const [ref, sha, type] = l.split(' ');
+      const [ref, sha, type, pele, typePele] = l.split(' ');
       if (type === 'commit') sommets.set(ref, sha);
+      else if (type === 'tag' && typePele === 'commit') sommets.set(ref, pele);
     }
   } catch { /* dépôt illisible : graphe vide, chaque réponse sera « inconnue » comme avant */ }
   const index = new Map();

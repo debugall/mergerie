@@ -614,6 +614,14 @@ overridden at launch**. A
   the whole queue whatever the search and the filters: you searched “payment”, clicked, and
   thirty-seven unrelated reviews went with it. The label says what is about to go.
 - An MR that is no longer open on the forge carries the **merged** badge; the Merge button disappears.
+- **Merged, and released?** Next to the **merged** badge, `in v4.1.0` names the **first tag containing the
+  merge request** (its creation date on hover), and `not tagged yet` says it is in its target branch but no
+  tag contains it yet. It is a git fact, read in the clone at each discovery: the squash commit, else the
+  merge commit, else the MR's head (fast-forward), looked up in the tags from oldest to newest. No call to
+  the forge; tags are re-read at most once an hour, and only in a clone that already exists (Mergerie does
+  not create one for this). When it cannot tell — no clone, a commit rewritten by a rebase, an MR outside
+  its target — nothing shows, rather than a wrong `not tagged yet`. A cherry-pick onto a release branch is
+  not recognised (its SHA changes). A tag says the code is **released**, not that it is **deployed**.
 - **Filter by score colour.** Under *Reviewed* and *Done*, four checkboxes above the list — green
   (≥ 7/10), amber (4 to 6.9), red (< 4) and **`— no score`** — **combine**: “show me the red and the amber ones” is two clicks,
   and each carries the number of merge requests it will bring up. The choice is remembered between visits;
@@ -2032,7 +2040,9 @@ projects if any, deactivated accounts and applications excluded; **you ticked by
 - **An `In Mergerie` section.** What the tool already knows about this ticket, without going to fetch it:
   the **merge requests carrying its key** (with their score and verification verdict) and the **coding
   sessions started from it**. The ticket list carries the same marker in one line, so you see at a glance
-  which ticket is already under way in Mergerie and which one has nothing yet.
+  which ticket is already under way in Mergerie and which one has nothing yet. A merged merge request there
+  also carries `in v4.1.0` or `not tagged yet`, and a line under the list answers “is the ticket
+  released?”: “2 merged MRs, all in a tag: v4.1.0” or “1 of 2 merged MRs not tagged yet”.
 - **`Let the AI code it` from the ticket.** The button at the head of the detail opens the **coding session
   dialog already filled in**: the ticket's content (title + description) is placed at the top of the prompt,
   the commit message and the **branch name** (`feature/PROJ-1421-…`) are proposed from the key and the

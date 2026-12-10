@@ -7,9 +7,17 @@
 function mrFermetureTag(m) {
   if (!m || !m.closed_seen) return '';
   const forge = forgeLabel(m.forge);
-  if (m.merged_at) return `<span class="tag merged" title="${esc(tr('mr.tag.merged-title', { forge }))}">${svgIco('merge')} ${tr('mr.tag.merged')}</span>`;
+  if (m.merged_at) return `<span class="tag merged" title="${esc(tr('mr.tag.merged-title', { forge }))}">${svgIco('merge')} ${tr('mr.tag.merged')}</span>${mrLivraisonTag(m)}`;
   if (m.closed_at) return `<span class="tag closed" title="${esc(tr('mr.tag.closed-only-title', { forge }))}">${svgIco('close')} ${tr('mr.tag.closed')}</span>`;
   return `<span class="tag merged" title="${esc(tr('mr.tag.closed-title', { forge }))}">${svgIco('merge')} ${tr('mr.tag.gone')}</span>`;
+}
+/* « dans v4.1.0 » : le premier tag qui contient la MR mergée, lu dans le clone à la découverte
+   (`notes/livraison.js`). '' = dans la cible, pas encore taguée ; null = inconnu, rien d'affiché. */
+function mrLivraisonTag(m) {
+  if (!m || m.tag_livraison == null) return '';
+  if (!m.tag_livraison) return ` <span class="tag non-tague" title="${esc(tr('mr.tag.untagged-title', { target: m.target_branch || '' }))}">${tr('mr.tag.untagged')}</span>`;
+  const titre = m.tag_livraison_le ? tr('mr.tag.in-tag-title', { tag: m.tag_livraison, date: fmtDate(m.tag_livraison_le) }) : tr('mr.tag.in-tag-title-nodate', { tag: m.tag_livraison });
+  return ` <span class="tag livre" title="${esc(titre)}">${esc(tr('mr.tag.in-tag', { tag: m.tag_livraison }))}</span>`;
 }
 // Statuts de MR : la base stocke de l'anglais snake_case, l'UI parle français
 // (symétrique de TASK_STATUS, qui le faisait déjà pour les tâches).
