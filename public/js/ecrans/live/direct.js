@@ -29,6 +29,7 @@ function liveRendreDirect() {
   livePoser('#liveVerifs', () => liveVerifsHtml(d.verifs));
   livePoser('#liveMrs', () => liveMrsHtml(d.mrs));
   livePoser('#liveActivite', () => liveActiviteHtml(d.activite, d.pouls));
+  liveRendreATraiter(d.a_traiter);
   liveCompterPouls();
   liveDirectSeconde();
 }
@@ -230,5 +231,62 @@ function liveDirectSeconde() {
   });
   $$('#liveVue .live-eta').forEach((el) => { el.textContent = liveEtaTexte(el); });
   $$('#liveVue .live-barre.is-temps').forEach(liveTempsMaj);
+  $$('#liveATraiter .live-at-age').forEach((el) => { el.textContent = liveAge(el.dataset.at); });
   $$('#liveMrs .live-mr-depuis').forEach((el) => { el.textContent = tr('live.mr.since', { t: liveDureeS(liveEcoule(el.dataset.at, null)) }); });
+}
+
+/* ---------- À traiter : la file des merge requests qui attendent ----------
+   Sous les deux faces de la zone « En ce moment / Ce qui arrive » : c'est un stock, il compte au
+   repos comme en pleine activité. Les cinq qui attendent depuis le plus longtemps, leur âge qui
+   avance à la seconde ; une MR qui entre s'allume, une MR traitée s'efface à sa place avant de
+   laisser la sienne aux autres. */
+const liveATraiterEtat = { avant: [] };
+const liveCleMr = (m) => `${m.project}${m.mr}`;
+// « 4:05 » sous l'heure, « 5 h 12 » sous deux jours, « 3 j 4 h » au-delà.
+function liveAge(iso) {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+  if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const h = Math.floor(s / 3600);
+  if (h < 48) return tr('live.queue.age-h', { h, m: String(Math.floor((s % 3600) / 60)).padStart(2, '0') });
+  return tr('live.queue.age-d', { j: Math.floor(h / 24), h: h % 24 });
+}
+function liveATraiterLigne(m, { sortie = false } = {}) {
+  const info = {
+    t: m.titre,
+    l: [[tr('live.tip.mr'), m.mr], [tr('live.tip.repo'), m.project],
+      ...(m.depuis ? [[tr('live.tip.opened'), fmtDateHour(m.depuis)]] : []),
+      ...(m.note != null ? [[tr('live.tip.last-score'), liveNote(m.note)]] : [])],
+    n: tr('live.tip.queue'),
+  };
+  const marques = [
+    m.brouillon ? `<span class="live-at-marque">${esc(tr('live.queue.draft'))}</span>` : '',
+    m.conflits ? `<span class="live-at-marque is-err">${esc(tr('live.queue.conflicts'))}</span>` : '',
+    m.note != null ? `<span class="live-at-note ${m.note >= 7 ? 'is-ok' : 'is-warn'}">${esc(liveNote(m.note))}</span>` : '',
+  ].join('');
+  const classe = sortie ? ' is-sortie' : liveNouveau(`a-traiter:${liveCleMr(m)}`);
+  return `<li class="live-at${classe}" data-cle="${esc(liveCleMr(m))}"${sortie ? ' aria-hidden="true"' : liveInfoAttr(info)}>
+    <span class="live-at-mr">${esc(m.mr)}</span>
+    <span class="live-at-texte"><b>${esc(m.titre)}</b><span>${esc(liveNomCourt(m.project))}</span></span>
+    ${marques}
+    ${m.depuis ? `<span class="live-at-age" data-at="${esc(m.depuis)}">${esc(liveAge(m.depuis))}</span>` : ''}
+  </li>`;
+}
+function liveRendreATraiter(q) {
+  const box = $('#liveATraiter');
+  if (!box || !q) return;
+  if (liveSurvol() && box.contains(liveInfoEtat.el)) return;
+  const cles = new Set(q.mrs.map(liveCleMr));
+  // Les sorties reprennent leur ancienne place, le temps de s'effacer.
+  const lignes = q.mrs.map((m) => liveATraiterLigne(m));
+  liveATraiterEtat.avant.forEach((m, i) => {
+    if (!cles.has(liveCleMr(m))) lignes.splice(Math.min(i, lignes.length), 0, liveATraiterLigne(m, { sortie: true }));
+  });
+  liveATraiterEtat.avant = q.mrs;
+  const reste = q.total - q.mrs.length;
+  box.innerHTML = `<p class="live-at-tete"><span class="live-titre">${esc(tr('live.queue.title'))}</span>
+      <b class="live-at-total">${esc(tr('live.queue.total', { n: q.total }))}</b></p>
+    ${q.total || lignes.length ? `<ol class="live-at-liste">${lignes.join('')}</ol>` : `<p class="live-vide">${esc(tr('live.queue.empty'))}</p>`}
+    ${reste > 0 ? `<p class="live-at-reste">${esc(tr('live.queue.more', { n: reste }))}</p>` : ''}`;
+  // Une sortie a fini de s'effacer : elle quitte la liste.
+  box.querySelectorAll('.live-at.is-sortie').forEach((li) => setTimeout(() => li.replaceWith(), 900));
 }

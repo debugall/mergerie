@@ -219,6 +219,7 @@ function direct({ maintenant = Date.now() } = {}) {
     verifs,
     mrs: listeMrs,
     pouls: pouls(maintenant),
+    a_traiter: aTraiter(),
     activite: activite.slice(0, 14),
     maintien_ms: MAINTIEN_MS,
   };
@@ -237,6 +238,26 @@ function replay(maintenant) {
     if (evs.length) return { jour: debut.toISOString(), jours: i, evenements: evs.reverse() };
   }
   return { jour: null, jours: 0, evenements: [] };
+}
+
+/* LA FILE « À TRAITER » : les merge requests ouvertes que personne n'a encore traitées, de la plus
+   ancienne à la plus récente — un stock, pas un événement, donc montré sur les deux faces de la
+   zone. Lue avec le direct (toutes les 4 s) : une MR qui arrive ou qui part se voit tout de suite.
+   Ni auteur ni relecteur : l'écran se voit de loin. */
+const A_TRAITER_MAX = 5;
+function aTraiter() {
+  const ouvertes = `FROM mr JOIN repo ON repo.id = mr.repo_id WHERE repo.enabled = 1 AND mr.status = 'to_review'
+    AND mr.merged_at IS NULL AND mr.closed_at IS NULL`;
+  const { n } = db.prepare(`SELECT COUNT(*) n ${ouvertes}`).get();
+  const mrs = db.prepare(`SELECT mr.id, mr.iid, mr.title, mr.is_draft, mr.has_conflicts, repo.project,
+      COALESCE(mr.gitlab_created_at, mr.updated_at) depuis,
+      (SELECT rv.note_value FROM review_version rv WHERE rv.mr_id = mr.id ORDER BY rv.created_at DESC LIMIT 1) note
+    ${ouvertes} ORDER BY depuis IS NULL, depuis, mr.id LIMIT ?`).all(A_TRAITER_MAX)
+    .map((m) => ({
+      project: m.project, mr: `!${m.iid}`, titre: court(m.title), depuis: m.depuis || null,
+      note: sur10(m.note), brouillon: !!m.is_draft, conflits: m.has_conflicts === 1,
+    }));
+  return { total: n, mrs };
 }
 
 /* LA CARTE DES DÉPÔTS : l'activité de la semaine par dépôt suivi, et la santé de sa branche

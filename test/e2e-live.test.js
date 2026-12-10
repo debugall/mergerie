@@ -332,6 +332,9 @@ describe('Live — direct et veille, zone par zone', () => {
 
       await attendreEtat('agents', 'direct');
       assert.equal(await page.locator('#livePastilleTxt').textContent(), 'En direct');
+      // « À traiter » est un stock : la zone d'activité passe en direct, la file reste sous ses yeux.
+      await attendreEtat('activite', 'direct');
+      assert.ok(await page.locator('#liveATraiter .live-at[data-cle="grp/beta!21"]').isVisible());
       const tuile = page.locator(`#liveAgents .live-agent[data-job="${job}"]`);
       assert.match(await tuile.textContent(), /Accélérer le moteur/);
       assert.match(await tuile.locator('.live-log').textContent(), /Profilage terminé : 3× plus rapide/);
@@ -344,6 +347,39 @@ describe('Live — direct et veille, zone par zone', () => {
       await attendreEtat('agents', 'veille');
       await attendreEtat('activite', 'veille');
       assert.equal(await page.locator('#livePastilleTxt').textContent(), 'En veille');
+    });
+
+    test('à traiter : la file des MR ouvertes, sur les deux faces ; une MR qui arrive s’allume, une MR traitée s’efface', async () => {
+      const r = await app.api('GET', '/api/live');
+      assert.deepEqual(r.body.a_traiter, { total: 1, mrs: [{ project: 'grp/beta', mr: '!21', titre: 'Encore ouverte', depuis: r.body.a_traiter.mrs[0].depuis, note: null, brouillon: false, conflits: false }] });
+      await attendreEtat('activite', 'veille');
+      const file = page.locator('#liveATraiter');
+      assert.equal(await file.locator('.live-at-total').textContent(), '1 merge request');
+      assert.match(await file.locator('.live-at[data-cle="grp/beta!21"]').textContent(), /!21\s*Encore ouverte\s*beta/);
+      // L'âge avance à la seconde, sans relire le serveur.
+      const age = file.locator('.live-at[data-cle="grp/beta!21"] .live-at-age');
+      const age0 = await age.textContent();
+      await page.waitForFunction((t) => document.querySelector('#liveATraiter .live-at-age').textContent !== t, age0);
+
+      // Une MR arrive, ouverte il y a deux jours et demi, déjà notée : elle passe devant, et s'allume.
+      const nouvelle = seed.insererMr(db, ids['grp/alpha'], 77, { titre: 'Arrivée à l’instant', statut: 'to_review', cree: ilYa(60 * 3600 * S) });
+      db.prepare("UPDATE mr SET has_conflicts = 1 WHERE id = ?").run(nouvelle);
+      db.prepare('INSERT INTO review_version (mr_id, version, created_at, note_value) VALUES (?, 1, ?, ?)').run(nouvelle, ilYa(S), 0.55);
+      const ligne = file.locator('.live-at[data-cle="grp/alpha!77"]');
+      // L'éclat d'arrivée ne vaut qu'au premier rendu : on l'attend, on ne le relit pas après.
+      await file.locator('.live-at.is-new[data-cle="grp/alpha!77"]').waitFor();
+      assert.equal(await file.locator('.live-at-total').textContent(), '2 merge requests');
+      assert.equal(await file.locator('.live-at').first().getAttribute('data-cle'), 'grp/alpha!77', 'la plus ancienne d’abord');
+      assert.match(await ligne.textContent(), /conflits\s*5,5/);
+      assert.match(await ligne.locator('.live-at-age').textContent(), /^2 j 1\d h$/);
+
+      // Elle est traitée : elle s'efface à sa place, puis quitte la liste.
+      db.prepare("UPDATE mr SET status = 'reviewed' WHERE id = ?").run(nouvelle);
+      await file.locator('.live-at.is-sortie[data-cle="grp/alpha!77"]').waitFor();
+      await ligne.waitFor({ state: 'detached', timeout: 20000 });
+      assert.equal(await file.locator('.live-at-total').textContent(), '1 merge request');
+      db.prepare('DELETE FROM review_version WHERE mr_id = ?').run(nouvelle);
+      db.prepare('DELETE FROM mr WHERE id = ?').run(nouvelle);
     });
 
     test('un mode d’affichage, pas un onglet : bouton d’en-tête, Échap, et l’adresse #/live', async () => {

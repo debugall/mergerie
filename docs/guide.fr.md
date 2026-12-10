@@ -2915,6 +2915,13 @@ se passe s'il se passe quelque chose, et sinon autre chose de vrai. La pastille 
 | Centre | les **merge requests qui bougent**, l'étape où elles en sont (ouverte, en review, reviewée, mergée) et depuis quand, avec une petite courbe de leurs notes de review successives | **À l'affiche** : une mosaïque de quatre tuiles, qui change de page toutes les dix secondes — merges, reviews et sessions IA de la semaine, chacun avec sa tendance face à la semaine d'avant (▲ ▼) et sa courbe des sept jours ; la meilleure note et la merge request à reprendre avec leur anneau ; les tickets livrés et un ticket clos dont la merge request est encore ouverte, en pastilles ; et des chiffres de l'onglet Stats (constat qui revient, temps de cycle, tendance des notes) |
 | Colonne de droite | le **fil** des dix dernières minutes, sous son **pouls** — une barre par minute — et les compteurs du jour (merges, reviews, vérifications depuis minuit) qui montent quand un événement tombe | **Ce qui arrive** : le prochain rendez-vous en vedette (compte à rebours à la seconde sous vingt-quatre heures, barre qui se remplit à l'approche), une frise des sept prochains jours, puis les suivants — sessions récurrentes et programmées, pipelines planifiés, todos à échéance (le titre d'une todo partagée, la priorité seulement d'une todo personnelle), prochaine découverte des merge requests |
 
+Sous la colonne de droite, sur ses deux faces, le bloc **À traiter** : combien de merge requests
+ouvertes attendent encore d'être traitées, et les cinq qui attendent depuis le plus longtemps — leur
+numéro, leur titre, leur dépôt, *brouillon* ou *conflits* s'il y a lieu, leur dernière note si une
+review a déjà eu lieu, et leur âge qui avance à la seconde. C'est un stock, pas un événement : il
+reste affiché que la zone soit en direct ou en veille. Une MR qui arrive dans la file s'allume ; une
+MR traitée s'efface à sa place. Toujours sans auteur ni relecteur.
+
 En pied, un **ruban** fait défiler les derniers merges ; dans l'en-tête, un tracé bat au rythme de la
 relève des forges et annonce la prochaine.
 

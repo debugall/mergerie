@@ -215,6 +215,31 @@ html.live-ouvert body { overflow: hidden; }
 .live-jour-v { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
 .live-jour-c.is-monte .live-jour-v { color: var(--ok-text); animation: live-monte 1.2s ease-out; }
 
+/* ---------- À traiter : sous les deux faces de la zone d'activité ---------- */
+.live-zone[data-zone="activite"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+.live-zone[data-zone="activite"] .live-face { overflow: hidden; mask-image: linear-gradient(to bottom, var(--text) calc(100% - var(--s-5)), transparent); }
+.live-a-traiter { grid-area: 2 / 1; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--amber) 4%, var(--panel)); }
+.live-a-traiter:empty { display: none; }
+.live-at-tete { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin: 0; }
+.live-at-tete .live-titre { margin: 0; }
+.live-at-total { color: var(--amber); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.live-at-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.live-at { display: flex; align-items: center; gap: var(--s-2); padding: 3px var(--s-2); border-radius: var(--r-sm); min-width: 0; }
+.live-at:hover { background: var(--panel2); }
+.live-at-mr { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; flex: none; }
+.live-at-texte { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s-2); }
+.live-at-texte b { font-size: var(--fs-sm); font-weight: normal; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.live-at-texte span { color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; flex: none; }
+.live-at-marque { flex: none; padding: 0 var(--s-2); border-radius: var(--r-sm); font-size: var(--fs-2xs); color: var(--muted); border: 1px dashed var(--line); }
+.live-at-marque.is-err { color: var(--red-text); border: 1px solid color-mix(in srgb, var(--red) 45%, transparent); }
+.live-at-note { flex: none; font-size: var(--fs-2xs); font-weight: var(--fw-sem); font-variant-numeric: tabular-nums; }
+.live-at-note.is-ok { color: var(--green-text); }
+.live-at-note.is-warn { color: var(--amber); }
+.live-at-age { flex: none; min-width: 5.5em; text-align: right; color: var(--amber); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.live-at.is-new { animation: live-at-entre 1.6s ease-out; }
+.live-at.is-sortie { animation: live-at-sort .9s ease-in forwards; }
+.live-at-reste { margin: 0; color: var(--muted); font-size: var(--fs-2xs); }
+
 /* ---------- Carte des dépôts ---------- */
 .live-carte { position: absolute; inset: 0; }
 .live-liens { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -383,6 +408,8 @@ html.live-ouvert body { overflow: hidden; }
 @keyframes live-plus { 0% { transform: translate(-50%, 0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(-50%, -28px); opacity: 0; } }
 @keyframes live-particule { 0% { left: var(--x0); top: var(--y0); opacity: 0; } 15% { opacity: 1; } 100% { left: var(--x1); top: var(--y1); opacity: 0; } }
 @keyframes live-tourne-in { from { transform: rotate(-90deg); opacity: 0; } to { transform: none; opacity: .85; } }
+@keyframes live-at-entre { 0% { background: color-mix(in srgb, var(--amber) 35%, transparent); transform: translateX(-8px); opacity: 0; } 25% { opacity: 1; transform: none; } 100% { background: transparent; } }
+@keyframes live-at-sort { to { opacity: 0; transform: translateX(16px); } }
 @keyframes live-arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 1100px) {
