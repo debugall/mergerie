@@ -168,6 +168,47 @@ describe('Vérification objective — mode in place', () => {
     await app.api('DELETE', `/api/verifiers/${v.id}`);
   });
 
+  /* PLUSIEURS DOSSIERS SALES : un seul refus, qui les nomme TOUS. Avant, le premier arrêtait le run ; on le
+     nettoyait, on relançait, et le suivant l'arrêtait à son tour — une relance par dossier. Et rien n'a bougé :
+     aucun des deux n'est passé sur une autre ref avant le refus. */
+  test('deux dossiers en place avec des modifications : un seul refus qui les liste tous, aucun n’est touché', async () => {
+    const autreRemote = fs.mkdtempSync(path.join(os.tmpdir(), 'ip-autre-remote-'));
+    git(autreRemote, 'init', '-q', '-b', 'main');
+    poserIdentiteGit(autreRemote);
+    fs.writeFileSync(path.join(autreRemote, 'b.txt'), 'b\n');
+    git(autreRemote, 'add', '-A'); git(autreRemote, 'commit', '-qm', 'b');
+    const autreWd = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ip-autre-wd-')), 'autre');
+    execFileSync('git', ['clone', '-q', autreRemote, autreWd], { stdio: 'pipe' });
+    const autreId = (await app.api('POST', '/api/repos', { project: 'grp/autre-sale', url: autreRemote })).body.id;
+
+    fs.writeFileSync(path.join(workdir, 'a.txt'), 'travail en cours\n');
+    fs.writeFileSync(path.join(autreWd, 'b.txt'), 'autre travail\n');
+    const v = (await app.api('POST', '/api/verifiers', {
+      name: 'ip-deux-sales', run_base: false, kind: 'commands', commands: [script(PASSE, 'ip-deux-sales')], timeout_s: 60,
+      repos: [
+        { repo_id: repoId, mode: 'in_place', workdir, checkout_allowed: true },
+        { repo_id: autreId, mode: 'in_place', workdir: autreWd, checkout_allowed: true },
+      ],
+    })).body;
+    // Une vérification de branche sur les deux dépôts : les deux dossiers sont à préparer.
+    const r = await app.api('POST', '/api/verify/branches', { verifier_id: v.id, targets: [{ repo_id: repoId, branch: 'feature/x' }, { repo_id: autreId, branch: 'main' }] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const d = await attendre(r.body.verification.id);
+    assert.equal(d.verdict, 'verify_error');
+    const log = d.log_excerpt || '';
+    assert.match(log, /2 dépôts ne peuvent pas être préparés/);
+    assert.ok(log.includes(`grp/app (${workdir}) : modifications non commitées`), log);
+    assert.ok(log.includes(`grp/autre-sale (${autreWd}) : modifications non commitées`), log);
+    // Rien n'a bougé : chacun sur sa branche, son travail intact.
+    assert.equal(git(workdir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+    assert.equal(git(autreWd, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+    assert.equal(fs.readFileSync(path.join(workdir, 'a.txt'), 'utf8'), 'travail en cours\n');
+    assert.equal(fs.readFileSync(path.join(autreWd, 'b.txt'), 'utf8'), 'autre travail\n');
+    git(workdir, 'checkout', '--', 'a.txt');
+    git(autreWd, 'checkout', '--', 'b.txt');
+    await app.api('DELETE', `/api/verifiers/${v.id}`);
+  });
+
   /* Des fichiers NON SUIVIS ne sont dans aucun commit : le checkout détaché ne les touche
      pas. Refuser à cause d'eux interdisait le mode in place à tout répertoire portant un
      `.env`, un dossier d'artefacts ou une note de travail — c'est-à-dire à presque tous. */

@@ -27,6 +27,7 @@ const demoVerify = require('../demo/verify');
 const { DATA_DIR, ensureDir } = require('../core/paths');
 const { stripAnsi } = require('../../public/runtime/ansi-runtime.js');
 const { t } = require('../core/i18n');
+const controleEnPlace = require('./controle-en-place');
 
 const WORKTREES_DIR = path.join(DATA_DIR, 'worktrees');
 // Copie de secours des fichiers suivis-mais-ignorés mis de côté le temps d'un run in place.
@@ -689,6 +690,19 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
     const preparer = async (champ) => {
       const repos = [];
       if (!ciblesResolues) {
+        /* TOUS LES DOSSIERS EN PLACE D'ABORD (cibles en place et positions) : un dossier sale, sans checkout permis
+           ou sans clone refuse le run avec les AUTRES, en une liste — pas un refus par relance (controle-en-place.js). */
+        const enPlace = [];
+        for (const p of JSON.parse(v.positions_json || '[]')) {
+          const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
+          if (repo) enPlace.push({ repo, workdir: p.workdir || null, checkout_allowed: 1 });
+        }
+        for (const c of cibles.filter((x) => x.mode === 'in_place')) {
+          const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
+          const ligne = repo && db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ? AND repo_id = ?').get(verifier.id, c.repo_id);
+          if (ligne) enPlace.push({ repo, workdir: ligne.workdir, checkout_allowed: ligne.checkout_allowed });
+        }
+        await controleEnPlace.exigerPropres(enPlace, inspecterWorkdir);
         ciblesResolues = [];
         for (const c of cibles) {
           const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);

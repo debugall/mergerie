@@ -30,6 +30,8 @@ const { cloneLocalDe } = require('./plan-verif');
 const diagnostic = require('./chaine-diagnostic');
 const scenarioMod = require('./chaine-scenario');
 const taskrunner = require('../session/taskrunner');
+const controleEnPlace = require('../verify/controle-en-place');
+const { inspecterWorkdir } = require('../verify/verifyrun');
 
 const ESSAIS = 2;
 const COTES = ['base', 'head'];
@@ -143,6 +145,32 @@ async function preparerCote(verifier, taskId, quoi, { tests = [] } = {}) {
   return { cibles: appliquerModes(verifier, cibles), positions };
 }
 
+/* LES DOSSIERS EN PLACE DE TOUTE LA CHAÎNE, contrôlés avant de lancer un côté : ceux de CHAQUE vérificateur
+   (cibles en place et positions), pas seulement de celui qui part. Un dossier sale chez le troisième vérificateur
+   se dit dès le premier, avec les autres — on corrige tout, on relance une fois. Un dossier qu'une vérification en
+   cours occupe (une autre chaîne, un autre lot) est laissé de côté : ses commandes peuvent l'avoir modifié, et ce
+   n'est pas du travail de l'utilisateur ; la vérification qui partira le contrôlera de nouveau, de toute façon. */
+async function controlerDossiersChaine(chaine) {
+  const occupes = controleEnPlace.dossiersOccupes();
+  const entrees = [];
+  for (const s of chaine.steps) {
+    const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(s.verifier_id);
+    if (!verifier) continue;
+    let cote;
+    try { cote = await preparerCote(verifier, chaine.task_id, 'head'); } catch { continue; }
+    for (const p of cote.positions) {
+      const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
+      if (repo) entrees.push({ repo, workdir: p.workdir || null, checkout_allowed: 1 });
+    }
+    for (const x of cote.cibles.filter((y) => y.mode === 'in_place')) {
+      const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(x.repo_id);
+      const ligne = repo && db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ? AND repo_id = ?').get(verifier.id, x.repo_id);
+      if (ligne) entrees.push({ repo, workdir: ligne.workdir, checkout_allowed: ligne.checkout_allowed });
+    }
+  }
+  await controleEnPlace.exigerPropres(entrees.filter((e) => !e.workdir || !occupes.has(e.workdir)), inspecterWorkdir);
+}
+
 const enCours = new Set();   // chaînes en train de lancer leur côté suivant (les attentes ci-dessus)
 const etapeEnCours = new Set();   // chaînes dont l'étape tests est en train d'avancer
 
@@ -153,6 +181,7 @@ async function lancerCote(chaine, index, quoi) {
   try {
     const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(step.verifier_id);
     if (!verifier) throw new Error(t('err.verify.verifier-gone'));
+    await controlerDossiersChaine(chaine);
     const { cibles, positions } = await preparerCote(verifier, chaine.task_id, quoi);
     // En file plutôt que refusé : le même dépôt ou le même vérificateur occupé ailleurs fait attendre.
     const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, positions });

@@ -1061,6 +1061,12 @@ sur la **base** de la session, puis — vert — sur sa **branche** :
   dépôt de tests tourne sur son dépôt (sa branche par défaut), et les dépôts de la session qu'il ne
   couvre pas sont mis sur la base ou la branche, selon le côté, dans ton **clone local** (Réglages →
   Dépôts → répertoires locaux) le temps du run, puis remis.
+- **Tes dossiers sont contrôlés tous ensemble, avant le premier lancement.** Chaque dossier que la chaîne
+  devra mettre sur une autre ref — ceux des vérificateurs *in place* et tes clones locaux mis en position,
+  pour **tous** les vérificateurs de la chaîne — est inspecté d'abord. Des modifications non commitées
+  (ou un checkout non autorisé, un clone introuvable) dans plusieurs d'entre eux : **un seul refus, qui
+  les liste tous** (« 3 dépôts ne peuvent pas être préparés — corrige-les tous, puis relance », puis un
+  dépôt par ligne), sans rien lancer ni toucher. Tu nettoies tout, `Relancer` une fois.
 - **Un même vérificateur ne tourne jamais deux fois en même temps** : lancé ailleurs (autre session,
   préparation, merge request), il attend son tour dans la file.
 
@@ -3394,7 +3400,8 @@ doit pas passer inaperçu.
   se recrée pas (base de données locale, containers déjà chauds, `node_modules` installés). Trois
   garde-fous, dans cet ordre : **consentement explicite** à cocher, **identité du dépôt** vérifiée
   (le `origin` du répertoire doit être celui du dépôt), et **refus net si des fichiers SUIVIS ont été
-  modifiés** — jamais de `stash` automatique. Des fichiers **non suivis** ne bloquent pas : ils ne sont
+  modifiés** — jamais de `stash` automatique. Tous les répertoires du run sont contrôlés avant d'en préparer
+  un seul : plusieurs refusés, un seul refus qui les nomme tous. Des fichiers **non suivis** ne bloquent pas : ils ne sont
   dans aucun commit, le checkout détaché ne les touche pas et la restauration les laisse où ils sont —
   exiger le contraire interdisait le mode *in place* à tout répertoire portant un `.env.local` ou un
   dossier d'artefacts, c'est-à-dire à presque tous. Ils sont comptés et **notés au journal du run** :

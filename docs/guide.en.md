@@ -1020,6 +1020,12 @@ without unticking). Chosen, it **replaces** `Verify afterwards` and ticks auto-p
   repository's verifier runs on its own repository (its default branch), and the session's
   repositories it does not cover are put on the base or the branch, depending on the side, in your
   **local clone** (Settings → Repositories → local directories) for the run, then put back.
+- **Your directories are checked all together, before the first launch.** Every directory the chain will
+  have to put on another ref — those of *in place* verifiers and your local clones put in position, for
+  **every** verifier of the chain — is inspected first. Uncommitted changes (or a checkout not allowed, a
+  clone not found) in several of them: **one refusal listing them all** (“3 repositories cannot be
+  prepared — fix them all, then run again”, then one repository per line), with nothing launched or
+  touched. You clean everything up and `Run again` once.
 - **The same verifier never runs twice at once**: started elsewhere (another session, a preparation,
   a merge request), it waits for its turn in the queue.
 
@@ -3227,7 +3233,8 @@ modified): a green obtained thanks to a neighbour left on an old branch must not
   recreated (a local database, containers already warm, `node_modules` installed). Three guard rails, in
   this order: **explicit consent** to tick, the repository's **identity** checked (the directory's `origin`
   must be the repository's), and a **flat refusal if TRACKED files have been modified** — never an automatic
-  `stash`. **Untracked** files do not block: they are in no commit, the detached checkout does not touch
+  `stash`. Every directory of the run is checked before any is prepared: several refused, one refusal naming
+  them all. **Untracked** files do not block: they are in no commit, the detached checkout does not touch
   them and the restore leaves them where they are — requiring the opposite forbade *in place* mode to any
   directory carrying a `.env.local` or an artefacts folder, that is to say to almost all of them. They are
   counted and **noted in the run's log**: they stay there during the tests and may weigh on the result. (If

@@ -294,6 +294,44 @@ exit 0
     assert.equal(file.keysClash(a, autre), false, 'un autre vérificateur sur un autre dépôt tourne en même temps');
   });
 
+  /* DES DOSSIERS SALES CHEZ PLUSIEURS VÉRIFICATEURS : la chaîne les nomme tous dès son premier lancement, sans
+     rien lancer ni toucher. Ici le clone local de l'application (que deux vérificateurs mettent en position) et le
+     clone du dépôt de tests (en place pour le deuxième) : un refus, deux dossiers — on nettoie, on relance une fois. */
+  test('des dossiers en place modifiés chez plusieurs vérificateurs : la chaîne les liste tous au premier refus', async () => {
+    vider();
+    const cloneTests = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'chaine-tests-wd-')), 'tests');
+    execFileSync('git', ['clone', '-q', tests.url, cloneTests], { stdio: 'pipe' });
+    const integ = await app.api('POST', '/api/verifiers', {
+      name: 'integ-en-place', kind: 'commands', commands: ['true'], timeout_s: 60, run_base: 0,
+      repos: [{ repo_id: testsId, mode: 'in_place', workdir: cloneTests, checkout_allowed: true }],
+    });
+    assert.equal(integ.status, 200, JSON.stringify(integ.body));
+    fs.writeFileSync(path.join(cloneApp, 'README.md'), 'en cours\n');
+    fs.writeFileSync(path.join(cloneTests, 'README.md'), 'en cours aussi\n');
+    const avant = app.db.prepare('SELECT COUNT(*) n FROM verification').get().n;
+    try {
+      const id = await session('ai/chaine-sales', [vApp, integ.body.id, vTests]);
+      let c = await finie(id);
+      assert.equal(c.status, 'attention');
+      const erreur = c.steps[0].erreur || '';
+      assert.match(erreur, /^2 dépôts ne peuvent pas être préparés/, erreur);
+      assert.ok(erreur.includes(`grp/app (${cloneApp}) : modifications non commitées`), erreur);
+      assert.ok(erreur.includes(`grp/tests (${cloneTests}) : modifications non commitées`), erreur);
+      assert.equal(app.db.prepare('SELECT COUNT(*) n FROM verification').get().n, avant, 'rien n’est lancé');
+      assert.equal(fs.readFileSync(path.join(cloneApp, 'README.md'), 'utf8'), 'en cours\n', 'le travail est intact');
+
+      // Tout nettoyé d'un coup : une relance, et la chaîne va au bout.
+      execFileSync('git', ['checkout', '--', 'README.md'], { cwd: cloneApp });
+      execFileSync('git', ['checkout', '--', 'README.md'], { cwd: cloneTests });
+      assert.equal((await app.api('POST', `/api/tasks/${id}/chaine/relancer`)).status, 200);
+      c = await finie(id);
+      assert.equal(c.status, 'passed', JSON.stringify(c.steps.map((s) => [s.verifier_name, s.base, s.head])));
+    } finally {
+      for (const d of [cloneApp, cloneTests]) { try { execFileSync('git', ['checkout', '--', 'README.md'], { cwd: d }); } catch { /* déjà propre */ } }
+      await app.api('DELETE', `/api/verifiers/${integ.body.id}`);
+    }
+  });
+
   test('sans auto-push la chaîne tombe ; une exploration n’en a pas', async () => {
     const t = await app.api('POST', '/api/tasks', { kind: 'code', prompt: 'p', auto_push: false, verify_chain: [vApp], targets: [{ repo_id: repoId, branch: 'ai/x' }] });
     assert.equal(t.body.verify_chain, null);

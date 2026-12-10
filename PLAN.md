@@ -905,7 +905,7 @@ renverrait l'utilisateur à son écran alors que tous les autres jobs de Mergeri
 invalide : tout tombe en `verify_error`. Le seul chemin vers `verified_pass` est une liste de commandes
 allée jusqu'au bout, toutes sorties à zéro.
 
-**Ce qu'on a trouvé est restauré.** Jamais de `stash` automatique — déplacer le travail non commité de quelqu'un sans le lui dire n'est pas un service à rendre : on refuse, il décide. Worktrees supprimés dans un `finally`, orphelins ramassés au boot,
+**Tous les dossiers en place d'abord** (`verify/controle-en-place.js`) : avant de préparer un seul répertoire, `executerVerification` inspecte toutes ses cibles *in place* et ses positions (`exigerPropres` ← `inspecterWorkdir`), et la chaîne de validation (`controlerDossiersChaine`, avant chaque lancement de côté) ceux de TOUS ses vérificateurs, hors des dossiers qu'une vérification en cours occupe (`dossiersOccupes`) ; un refus unique les liste tous (`err.verify.inplace.many`, une ligne par dépôt), le message d'un seul dossier reste celui de toujours. **Ce qu'on a trouvé est restauré.** Jamais de `stash` automatique — déplacer le travail non commité de quelqu'un sans le lui dire n'est pas un service à rendre : on refuse, il décide. Worktrees supprimés dans un `finally`, orphelins ramassés au boot,
 répertoire *in place* remis sur sa ref d'origine y compris sur timeout — et si la restauration échoue,
 `restore_error` le dit de façon persistante au lieu de le noyer dans un journal.
 

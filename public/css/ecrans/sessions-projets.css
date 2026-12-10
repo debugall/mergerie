@@ -130,7 +130,7 @@
 .task-chaine-cote.is-pass { color: var(--green-text); border-color: var(--green); }
 .task-chaine-cote.is-broken { color: var(--red-text); border-color: var(--red); }
 .task-chaine-cote.is-running, .task-chaine-cote.is-queued { color: var(--accent); border-color: var(--accent); }
-.task-chaine-erreur { font-size: var(--fs-xs); color: var(--red-text); }
+.task-chaine-erreur { font-size: var(--fs-xs); color: var(--red-text); white-space: pre-line; }
 .task-chaine-diag.is-branche { color: var(--green-text); border-color: var(--green); }
 .task-chaine-preuve { flex-basis: 100%; font-size: var(--fs-xs); color: var(--muted); padding-left: 8.5em; }
 .task-chaine-scen { display: flex; flex-direction: column; gap: 4px; padding-left: 22px; }

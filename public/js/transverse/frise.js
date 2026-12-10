@@ -183,7 +183,8 @@ function corpsPhase(ph, tous = []) {
     if (nom && nom !== titrePhase(cle, items)) out.push(friseMeta(nom));
     out.push(statutHtml(a));
     const raison = (a.etat === 'echec' || a.etat === 'a_toi') && a.detail && a.cle !== 'diag' ? friseDetail(a) : '';
-    if (raison) out.push(friseMeta(raison, ' frise-raison'));
+    // Une raison sur plusieurs lignes (les dossiers à nettoyer avant une chaîne) se lit en liste, pas tronquée.
+    if (raison) out.push(friseMeta(raison, raison.includes('\n') ? ' frise-raison is-liste' : ' frise-raison'));
   };
   if (cle === 'code') {
     out.push(lienMr(items));
