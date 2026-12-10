@@ -24,6 +24,9 @@ function liveScenesDisponibles(v, stats) {
   if (q.notes && q.notes.buckets && q.notes.buckets.some((b) => b.count)) out.push('repartition');
   if (x.cycle && (x.cycle.projets || []).some((p) => p.total_h != null)) out.push('cycle');
   if ((x.projects || []).filter((p) => p.avg != null).length >= 2) out.push('depots');
+  // Les deux scènes de Mergerie lui-même : la semaine heure par heure, et son circuit.
+  if ((v.semaine_heures || []).some((h) => h.n)) out.push('semaine');
+  if (v.circuit && Object.values(v.circuit).some(Boolean)) out.push('circuit');
   return out.length ? out : ['replay'];
 }
 
@@ -46,14 +49,15 @@ function liveSceneSuivante() {
 
 function liveRendreScene() {
   const scene = liveScenes.liste[liveScenes.ici];
-  const points = liveScenes.liste.length > 1
-    ? `<div class="live-pts live-scenes-pts" aria-hidden="true">${liveScenes.liste.map((_, i) => `<span class="live-pt${i === liveScenes.ici ? ' is-ici' : ''}"></span>`).join('')}</div>` : '';
+  // Une barre par scène, la courante se remplit du temps qui lui reste (liveScenesSeconde).
+  const points = liveScenes.liste.length > 1 ? liveSegmentsHtml(liveScenes.liste.length, liveScenes.ici, 'live-scenes-pts') : '';
   $('#liveVue .live-zone-bandeau').dataset.scene = scene;
   if (scene === 'replay') { liveRendreReplay(liveEtat.veille.replay, points); return; }
-  const { titre, html } = liveSceneStat(scene, liveEtat.stats || {});
+  const { titre, html } = liveSceneStat(scene, liveEtat.stats || {}, liveEtat.veille);
   $('#liveReplayTitre').textContent = titre;
   $('#liveReplay').innerHTML = `<div class="live-scene is-new" data-scene="${scene}">${html}</div>${points}`;
   liveCompter($('#liveReplay'));
+  liveScenesProgression(liveEtat.tic);
 }
 
 // La position de la tête du replay : une seule traversée, depuis le début de la scène.
@@ -62,9 +66,16 @@ function liveReplayPosition(tic) {
   return Math.min(100, ((tic - liveScenes.debut) / LIVE_REPLAY_S) * 100);
 }
 
+// La part écoulée de la scène en cours : sa barre se remplit d'autant.
+const liveSceneDuree = (scene) => (scene === 'replay' ? LIVE_REPLAY_S + LIVE_PAUSE_REPLAY_S : LIVE_SCENE_S);
+function liveScenesProgression(tic) {
+  const scene = liveScenes.liste[liveScenes.ici];
+  liveSegmentsAvancer($('#liveReplay'), (tic - liveScenes.debut) / liveSceneDuree(scene));
+}
 function liveScenesSeconde(tic) {
   const scene = liveScenes.liste[liveScenes.ici];
   const ecoule = tic - liveScenes.debut;
+  liveScenesProgression(tic);
   if (scene === 'replay') {
     liveReplaySeconde(tic);
     if (ecoule >= LIVE_REPLAY_S + LIVE_PAUSE_REPLAY_S) {
@@ -174,7 +185,9 @@ function liveEntonnoirHtml(f) {
     </div>`).join('')}</div>`;
 }
 
-function liveSceneStat(scene, stats) {
+function liveSceneStat(scene, stats, v = {}) {
+  if (scene === 'semaine') return { titre: tr('live.scene.week-grid'), html: liveSemaineHtml(v.semaine_heures) };
+  if (scene === 'circuit') return { titre: tr('live.scene.circuit'), html: liveCircuitHtml(v.circuit) };
   const q = stats.qualite || {};
   const x = stats.flux || {};
   if (scene === 'reviews') {

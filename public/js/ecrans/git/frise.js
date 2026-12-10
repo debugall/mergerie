@@ -99,15 +99,7 @@ function gitFriseHtml(d, mois) {
   const pct = (t) => (Math.max(0, Math.min(1, (t - t0) / (t1 - t0))) * 100).toFixed(2) + '%';
   const lignes = gitFriseLignes(d, t0);
   const tags = (d.tags || []).filter((tg) => { const t = gitFriseT(tg.committed_date); return t != null && t >= t0 && t <= t1; });
-  /* Un nom de tag seulement s'il a la place : trop près du précédent nommé, les deux se
-     chevauchent — le losange reste, le nom passe au survol. Le plus récent est nommé d'abord :
-     c'est la dernière version qu'on cherche. */
-  const nommes = new Set();
-  let precedent = Infinity;
-  for (const tg of tags.slice().sort((x, y) => gitFriseT(y.committed_date) - gitFriseT(x.committed_date))) {
-    const x = (gitFriseT(tg.committed_date) - t0) / (t1 - t0);
-    if (precedent - x >= 0.07) { nommes.add(tg); precedent = x; }
-  }
+  // Chaque tag porte son nom ; `gitFriseEtaler` décide, en pixels, lesquels ont la place de l'afficher.
 
   const periodes = GIT_FRISE_PERIODES.map((m) => `<button type="button" class="btn btn-sm${m === mois ? ' is-actif' : ''}" data-frise-mois="${m}" aria-pressed="${m === mois}">${esc(tr('git.frise.mois', { n: m, count: m }))}</button>`).join('');
   const graduations = gitFriseGraduations(t0, t1, mois).map((g) => `<span class="git-frise-grad" style="left:${pct(g.t)}">${esc(g.txt)}</span>`).join('');
@@ -117,7 +109,7 @@ function gitFriseHtml(d, mois) {
      la branche par défaut. Sans branche connue, ou sur une branche que la frise ne montre pas : la branche par défaut. */
   const montrees = new Set(lignes.map(({ b }) => b.name));
   const ligneDu = (tg) => (tg.branche && montrees.has(tg.branche) ? tg.branche : (lignes.find(({ b }) => b.default) || {}).b?.name);
-  const losangesDe = (nom) => tags.filter((tg) => ligneDu(tg) === nom).map((tg) => `<button type="button" class="git-frise-tag" data-frise-tag="${esc(tg.name)}" style="left:${pct(gitFriseT(tg.committed_date))}" title="${esc(tg.name + ' · ' + fmtDateHour(tg.committed_date))}">◆${nommes.has(tg) ? `<span class="git-frise-tag-nom">${esc(tg.name)}</span>` : ''}</button>`).join('');
+  const losangesDe = (nom) => tags.filter((tg) => ligneDu(tg) === nom).map((tg) => `<button type="button" class="git-frise-tag" data-frise-tag="${esc(tg.name)}" style="left:${pct(gitFriseT(tg.committed_date))}" data-pct="${pct(gitFriseT(tg.committed_date))}" data-t="${gitFriseT(tg.committed_date)}" title="${esc(tg.name + ' · ' + fmtDateHour(tg.committed_date))}">◆<span class="git-frise-tag-nom">${esc(tg.name)}</span></button>`).join('');
 
   let defaut = '';
   const corps = lignes.map(({ b, iv }, i) => {
@@ -179,6 +171,70 @@ function gitFriseAppliquer(frise) {
   plus.hidden = !masquees;
   plus.textContent = tr('git.frise.plus', { n: masquees, count: masquees });
   $('.git-frise-vide', frise).hidden = vues > 0 || masquees > 0;
+  gitFriseEtaler(frise);
+  // La largeur change (fenêtre, panneau) : les tags se rangent à nouveau.
+  if (!frise.gitFriseObs && window.ResizeObserver) {
+    let largeur = 0;
+    frise.gitFriseObs = new ResizeObserver(() => {
+      if (frise.clientWidth === largeur) return;
+      largeur = frise.clientWidth;
+      gitFriseEtaler(frise);
+    });
+    frise.gitFriseObs.observe(frise);
+  }
+}
+
+/* DEUX TAGS PROCHES NE SE COUVRENT PLUS. Mesuré en pixels, ligne par ligne, après le rendu :
+   — les losanges trop serrés s'écartent, groupés autour de leur date moyenne (à cette échelle, quelques
+     pixels ne disent rien du temps ; le survol donne l'heure exacte) ;
+   — les noms se posent du plus récent au plus ancien — c'est la dernière version qu'on cherche — sur un
+     premier étage, sinon sur un second, sinon pas du tout : le losange reste, le nom passe au survol. */
+const GIT_FRISE_ECART = 13;   // px entre deux losanges
+function gitFriseEtaler(frise) {
+  for (const piste of $$('.git-frise-ligne:not([hidden]) .git-frise-piste', frise)) {
+    const tags = $$('.git-frise-tag', piste);
+    const ligne = piste.closest('.git-frise-ligne');
+    if (!tags.length) continue;
+    const W = piste.clientWidth;
+    if (!W) continue;
+    // Les losanges : des groupes trop serrés, centrés sur leur moyenne, fusionnés tant qu'ils se touchent.
+    const pts = tags.map((el) => ({ el, x: (parseFloat(el.dataset.pct) / 100) * W, t: Number(el.dataset.t) })).sort((a, b) => a.x - b.x);
+    let groupes = pts.map((p) => ({ pts: [p], centre: p.x }));
+    const debutDe = (g) => Math.max(0, Math.min(W - (g.pts.length - 1) * GIT_FRISE_ECART, g.centre - ((g.pts.length - 1) * GIT_FRISE_ECART) / 2));
+    for (let change = true; change;) {
+      change = false;
+      for (let i = 0; i < groupes.length - 1; i += 1) {
+        const a = groupes[i]; const b = groupes[i + 1];
+        if (debutDe(a) + (a.pts.length - 1) * GIT_FRISE_ECART + GIT_FRISE_ECART > debutDe(b)) {
+          const tous = [...a.pts, ...b.pts];
+          groupes.splice(i, 2, { pts: tous, centre: tous.reduce((s, p) => s + p.x, 0) / tous.length });
+          change = true;
+          break;
+        }
+      }
+    }
+    for (const g of groupes) {
+      const d0 = debutDe(g);
+      g.pts.forEach((p, k) => { p.pos = d0 + k * GIT_FRISE_ECART; p.el.style.left = `${p.pos.toFixed(1)}px`; });
+    }
+    // Les noms : deux étages, le plus récent d'abord.
+    const etages = [[], []];
+    let haut = false;
+    for (const p of pts.slice().sort((a, b) => b.t - a.t)) {
+      const nom = $('.git-frise-tag-nom', p.el);
+      nom.classList.remove('is-haut', 'is-cache');
+      const w = nom.offsetWidth;
+      // Le nom est centré sur son losange, mais ne sort pas de la piste.
+      const g = Math.max(0, Math.min(W - w, p.pos - w / 2));
+      nom.style.setProperty('--decale', `${(g - (p.pos - w / 2)).toFixed(1)}px`);
+      const libre = (et) => etages[et].every(([a, b]) => g + w + 4 <= a || g >= b + 4);
+      const et = libre(0) ? 0 : (libre(1) ? 1 : -1);
+      if (et < 0) { nom.classList.add('is-cache'); continue; }
+      etages[et].push([g, g + w]);
+      if (et === 1) { nom.classList.add('is-haut'); haut = true; }
+    }
+    ligne.classList.toggle('a-tags-2', haut);
+  }
 }
 
 function gitFriseFiltrer(box, q) {

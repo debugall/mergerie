@@ -26,6 +26,7 @@ function liveRendreDirect() {
   const d = liveEtat.direct;
   if (!d) return;
   livePoser('#liveAgents', () => liveAgentsHtml(d.agents, d.file));
+  liveTaper($('#liveAgents'));
   livePoser('#liveVerifs', () => liveVerifsHtml(d.verifs));
   livePoser('#liveMrs', () => liveMrsHtml(d.mrs));
   livePoser('#liveActivite', () => liveActiviteHtml(d.activite, d.pouls));
@@ -85,7 +86,11 @@ function liveInfoAgent(a) {
 function liveAgentsHtml(agents, file) {
   if (!agents.length) return '';
   const tuiles = agents.map((a) => {
-    const lignes = a.lignes.map((l) => `<li class="live-log-ligne${liveNouveau(`${a.job_id}:${l}`)}">${esc(l)}</li>`).join('');
+    // La dernière ligne arrivée s'écrit lettre à lettre (liveTaper) ; les autres apparaissent.
+    const lignes = a.lignes.map((l, k) => {
+      const nouv = liveNouveau(`${a.job_id}:${l}`);
+      return `<li class="live-log-ligne${nouv}"${nouv && k === a.lignes.length - 1 ? ' data-tape' : ''}>${esc(l)}</li>`;
+    }).join('');
     const etapes = a.total > 1;
     const barre = etapes
       ? `<div class="live-barre" role="progressbar" aria-valuemin="0" aria-valuemax="${a.total}" aria-valuenow="${a.fait}"><span style="width:${Math.round((a.fait / a.total) * 100)}%"></span></div>`
@@ -102,6 +107,7 @@ function liveAgentsHtml(agents, file) {
       <div class="live-agent-titre">${a.mr ? `<b>${esc(a.mr)}</b> ` : ''}${esc(a.titre)}</div>
       ${a.projets.length ? `<div class="live-agent-projets">${a.projets.map((p) => `<span>${esc(p)}</span>`).join('')}</div>` : ''}
       ${barre}${eta}
+      ${a.convergence || a.deroule ? `<div class="live-agent-suivi">${liveAnneauConvHtml(a.convergence)}${liveDerouleHtml(a)}</div>` : ''}
       <ol class="live-log">${lignes || `<li class="live-log-ligne">${esc(tr('live.agent.starting'))}</li>`}</ol>
     </article>`;
   }).join('');
@@ -136,7 +142,7 @@ function liveVerifsHtml(verifs) {
     return `<div class="live-verif ${ton}${temps ? ' a-duree' : ''}${liveNouveau(`verif:${v.id}:${v.statut}`)}"${liveInfoAttr(liveInfoVerif(v, fini))}>
       <span class="live-verif-nom">${esc(v.nom)}</span>
       <span class="live-verif-cible">${esc(v.projets.join(', '))}</span>
-      <span class="live-verif-pied"><span class="live-verif-etat">${esc(etat)}</span>${liveHistoriqueHtml(v, fini)}</span>
+      <span class="live-verif-pied"><span class="live-verif-etat">${fini && v.verdict === 'verified_pass' ? LIVE_COCHE : ''}${esc(etat)}</span>${liveHistoriqueHtml(v, fini)}</span>
       ${temps ? `<div class="live-eta" ${liveTempsAttrs(v)}></div><div class="live-barre is-temps live-verif-temps" ${liveTempsAttrs(v)} aria-hidden="true"><span></span></div>` : ''}
     </div>`;
   }).join('')}</div>`;

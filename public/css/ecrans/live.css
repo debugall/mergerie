@@ -334,6 +334,79 @@ html.live-ouvert body { overflow: hidden; }
 .live-pts { display: flex; justify-content: center; gap: calc(var(--s-2) / 2); }
 .live-pt { width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
 .live-pt.is-ici { background: var(--accent); }
+/* Les segments « stories » : un par scène ou par page, le courant se remplit du temps qui lui reste. */
+.live-segs { gap: var(--s-2); }
+.live-segs .live-pt { position: relative; width: 28px; height: 3px; border-radius: var(--r-xs); overflow: hidden; background: color-mix(in srgb, var(--muted) 30%, transparent); }
+.live-segs .live-pt i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); transition: width 1s linear; }
+.live-segs .live-pt.is-fait i { width: 100%; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.live-segs .live-pt.is-ici { background: color-mix(in srgb, var(--muted) 30%, transparent); }
+
+/* ---------- La tuile d'un agent : anneau de convergence et déroulé ---------- */
+.live-agent-suivi { display: flex; align-items: center; gap: var(--s-4); min-width: 0; }
+.live-conv { position: relative; flex: none; width: 120px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.live-conv svg { width: 88px; height: 88px; overflow: visible; }
+.live-conv-seg { fill: none; stroke-width: 7; stroke: color-mix(in srgb, var(--muted) 25%, transparent); stroke-linecap: butt; transition: stroke .6s ease; }
+.live-conv-seg.is-ok { stroke: var(--green); animation: live-apparait .5s ease-out both; animation-delay: calc(var(--i) * 120ms); }
+.live-conv-seg.is-bas { stroke: var(--amber); animation: live-apparait .5s ease-out both; animation-delay: calc(var(--i) * 120ms); }
+.live-conv-seg.is-cours { stroke: var(--accent); animation: live-respire 1.2s ease-in-out infinite; }
+.live-conv.is-atteint svg { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--green) 55%, transparent)); }
+.live-conv-centre { position: absolute; top: 0; left: 0; right: 0; height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.live-conv-centre b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; color: var(--text); }
+.live-conv-centre span { font-size: var(--fs-2xs); color: var(--muted); }
+.live-conv-sous { margin: 0; max-width: 100%; font-size: var(--fs-2xs); color: var(--muted); text-align: center; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.live-deroule { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: var(--fs-xs); }
+.live-ph { display: flex; align-items: center; gap: var(--s-2); color: var(--muted); }
+.live-ph-ico { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--line); font-size: var(--fs-2xs); font-weight: var(--fw-sem); }
+.live-ph-ico .ico { width: 10px; height: 10px; }
+.live-ph.is-fait { color: var(--text); }
+.live-ph.is-fait .live-ph-ico { border-color: var(--green); background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green-text); }
+.live-ph.is-en_cours .live-ph-ico, .live-ph.is-en_file .live-ph-ico { border-color: var(--accent); border-top-color: transparent; animation: live-tourne 1s linear infinite; }
+.live-ph.is-en_cours { color: var(--text); font-weight: var(--fw-sem); }
+.live-ph.is-a_toi .live-ph-ico { border-color: var(--amber); color: var(--amber); }
+.live-ph.is-echec .live-ph-ico { border-color: var(--red); color: var(--red-text); }
+/* La coche se dessine la première fois qu'on la voit. */
+.live-coche { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.live-coche path { stroke-dasharray: 24; stroke-dashoffset: 0; }
+.is-new .live-coche path { animation: live-coche .6s ease-out both; animation-delay: .15s; }
+.live-verif-etat .live-coche { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; color: var(--green-text); }
+/* La ligne du journal qui s'écrit : un curseur la suit. */
+.live-log-ligne.is-tape::after { content: "▍"; margin-left: 1px; color: var(--accent); animation: live-curseur .8s steps(1) infinite; }
+
+/* ---------- Scène « la semaine en points » ---------- */
+.live-semaine { display: flex; flex-direction: column; gap: 4px; padding: var(--s-2) var(--s-3) 0; }
+.live-sem-ligne { display: grid; grid-template-columns: 3.2em repeat(24, minmax(0, 1fr)); align-items: center; gap: 2px; }
+.live-sem-jour { color: var(--muted); font-size: var(--fs-2xs); text-transform: capitalize; }
+.live-sem-p { justify-self: center; width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.live-sem-p.is-actif {
+  background: var(--accent); opacity: var(--k); scale: calc(.6 + var(--k) * .7);
+  box-shadow: 0 0 calc(var(--k) * 10px) color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: live-sem-allume .5s ease-out both; animation-delay: calc(var(--h) * 60ms);
+}
+.live-sem-axe { position: relative; height: 14px; margin-left: 3.2em; }
+.live-sem-axe span { position: absolute; left: calc(var(--h) / 24 * 100%); color: var(--muted); font-size: var(--fs-2xs); }
+.live-sem-total { margin: var(--s-2) 0 0; color: var(--muted); font-size: var(--fs-xs); text-align: right; }
+
+/* ---------- Scène « le circuit de la semaine » ---------- */
+.live-circuit { display: flex; align-items: center; gap: 0; padding: var(--s-4) var(--s-3) 0; }
+.live-circ-n {
+  --c: var(--accent); flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 96px;
+  padding: var(--s-3); border-radius: var(--r-lg); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 16%, var(--panel2)), var(--panel2) 70%);
+  animation: live-tuile .6s cubic-bezier(.2, .9, .3, 1.1) both; animation-delay: calc(var(--i) * 160ms);
+}
+.live-circ-n.ton-purple { --c: var(--purple); }
+.live-circ-n.ton-warn { --c: var(--amber); }
+.live-circ-n.ton-ok { --c: var(--green); }
+.live-circ-ico { color: var(--c); }
+.live-circ-n b { font-size: var(--fs-xl); font-variant-numeric: tabular-nums; color: var(--text); }
+.live-circ-n > span:last-child { color: var(--muted); font-size: var(--fs-xs); }
+.live-circ-lien { position: relative; flex: 1; height: 2px; margin: 0 var(--s-2); background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 10px); }
+.live-circ-lien i {
+  position: absolute; top: -3px; left: 0; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 10px var(--accent);
+  animation: live-etincelle var(--d) linear infinite; animation-delay: calc(var(--d) * var(--k) / var(--n) * -1);
+}
+.live-circ-lien.is-vide { opacity: .4; }
 
 /* ---------- Ce qui arrive : la vedette, la frise des sept jours, les suivants ---------- */
 #liveAVenir { display: flex; flex-direction: column; gap: var(--s-4); }
@@ -410,6 +483,10 @@ html.live-ouvert body { overflow: hidden; }
 @keyframes live-tourne-in { from { transform: rotate(-90deg); opacity: 0; } to { transform: none; opacity: .85; } }
 @keyframes live-at-entre { 0% { background: color-mix(in srgb, var(--amber) 35%, transparent); transform: translateX(-8px); opacity: 0; } 25% { opacity: 1; transform: none; } 100% { background: transparent; } }
 @keyframes live-at-sort { to { opacity: 0; transform: translateX(16px); } }
+@keyframes live-coche { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes live-tourne { to { transform: rotate(360deg); } }
+@keyframes live-sem-allume { from { opacity: 0; scale: 0; } }
+@keyframes live-etincelle { 0% { left: 0; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { left: calc(100% - 8px); opacity: 0; } }
 @keyframes live-arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 1100px) {

@@ -326,17 +326,19 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
 }
 
 /* L'APERÇU d'une carte à plusieurs dépôts, lignes repliées : une ligne par dépôt — son nom, ses phases en
-   points sur un rail, la phase où il en est. Les lignes dépliées portent la frise entière : l'aperçu
-   s'efface (CSS, `:has`). */
+   points sur un rail, la phase où il en est, puis celles qui restent À VENIR en toutes lettres : un point gris
+   seul ne disait pas qu'une convergence ou une validation était prévue. Les lignes dépliées portent la frise
+   entière : l'aperçu s'efface (CSS, `:has`). */
 function apercuHtml(groupes) {
   return `<div class="frise-apercu">${groupes.map((g) => {
     const phases = phasesDe(g.items);
     const ici = phases.find((ph) => GRAVITE.includes(ph.etat)) || phases.find((ph) => ph.etat !== 'fait') || phases[phases.length - 1];
     const actif = ici.items.find(([e]) => GRAVITE.includes(e.etat));
+    const suite = phases.slice(phases.indexOf(ici) + 1).filter((ph) => ph.etat === 'a_venir').map((ph) => titrePhase(ph.cle, ph.items));
     const points = phases.map((ph) => `<span class="frise-mini-p is-${esc(ph.etat)}${ph === ici ? ' is-ici' : ''}" title="${esc(`${titrePhase(ph.cle, ph.items)} — ${tr(`cockpit.wf.etat.${ph.etat}`)}`)}"></span>`).join('');
     return `<div class="frise-apercu-l"><span class="frise-apercu-nom" title="${esc(g.nom)}">${esc(g.nom)}</span>
       <span class="frise-mini" aria-hidden="true">${points}</span>
-      <span class="frise-apercu-ici"><span class="frise-apercu-phase">${esc(titrePhase(ici.cle, ici.items))}</span>${actif ? statutHtml(actif[0]) : (ici.etat === 'fait' ? '' : `<span class="frise-meta">${esc(tr(`cockpit.wf.etat.${ici.etat}`))}</span>`)}</span>
+      <span class="frise-apercu-ici"><span class="frise-apercu-phase">${esc(titrePhase(ici.cle, ici.items))}</span>${actif ? statutHtml(actif[0]) : (ici.etat === 'fait' ? '' : `<span class="frise-meta">${esc(tr(`cockpit.wf.etat.${ici.etat}`))}</span>`)}${suite.length ? `<span class="frise-apercu-suite">${esc(tr('cockpit.wf.then', { phases: suite.join(' → ') }))}</span>` : ''}</span>
     </div>`;
   }).join('')}</div>`;
 }

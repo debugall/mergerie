@@ -6,7 +6,7 @@
 const LIVE_REPLAY_S = 60;    // une journée rejouée en une minute, une fois par tour de scènes (scenes.js)
 const LIVE_FICHE_S = 10;     // une page de quatre tuiles « à l'affiche » toutes les dix secondes
 const LIVE_TUILES = 4;
-const liveVeilleEtat = { fiches: [], fiche: 0 };   // `fiche` = la page affichée
+const liveVeilleEtat = { fiches: [], fiche: 0, debutPage: 0 };   // `fiche` = la page affichée, `debutPage` = sa première seconde
 
 function liveRendreVeille() {
   const v = liveEtat.veille;
@@ -165,9 +165,10 @@ function liveRendreFiche() {
   const page = liveVeilleEtat.fiche;
   const tuiles = fiches.slice(page * LIVE_TUILES, (page + 1) * LIVE_TUILES);
   const pages = liveNbPages();
-  const points = pages > 1 ? `<div class="live-pts" aria-hidden="true">${Array.from({ length: pages }, (_, i) => `<span class="live-pt${i === page ? ' is-ici' : ''}"></span>`).join('')}</div>` : '';
+  const points = pages > 1 ? liveSegmentsHtml(pages, page) : '';
   box.innerHTML = `<div class="live-mosaique" data-page="${page}">${tuiles.map(liveTuileHtml).join('')}</div>${points}`;
   liveCompter(box);
+  liveSegmentsAvancer(box, (liveEtat.tic - liveVeilleEtat.debutPage) / LIVE_FICHE_S);
 }
 
 /* ---------- Ce qui arrive ----------
@@ -272,12 +273,13 @@ function liveVeilleSeconde(tic) {
   liveInfoSeconde();
   // On lit une bulle : l'écran retient son souffle — la scène garde sa place, la page ses tuiles.
   const survol = liveSurvol();
-  if (survol) liveScenes.debut += 1;
+  if (survol) { liveScenes.debut += 1; liveVeilleEtat.debutPage += 1; }
   liveScenesSeconde(tic);
   liveCarteSeconde(tic, survol);
   liveAVenirSeconde();
-  if (!survol && tic % LIVE_FICHE_S === 0 && liveNbPages() > 1) {
+  if (!survol && tic - liveVeilleEtat.debutPage >= LIVE_FICHE_S && liveNbPages() > 1) {
     liveVeilleEtat.fiche = (liveVeilleEtat.fiche + 1) % liveNbPages();
+    liveVeilleEtat.debutPage = tic;
     liveRendreFiche();
-  }
+  } else liveSegmentsAvancer($('#liveAffiche'), (tic - liveVeilleEtat.debutPage) / LIVE_FICHE_S);
 }

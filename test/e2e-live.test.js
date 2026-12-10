@@ -25,7 +25,7 @@ const { dispo } = navigateurDispo();
 const S = 1000;
 
 describe('Live — direct et veille, zone par zone', () => {
-  let app; let db; let ids;
+  let app; let db; let ids; let agentConverge;
   const ilYa = (ms) => new Date(Date.now() - ms).toISOString();
   /* « Vieilli » = il y a trois jours : plus rien de direct, et hors du replay d’hier à toute heure
      (deux jours moins une heure tombait dans « hier » passé 23 h). */
@@ -52,10 +52,12 @@ describe('Live — direct et veille, zone par zone', () => {
       db.prepare(`INSERT INTO verification (verifier_name, status, verdict, targets_json, started_at, finished_at, created_at)
         VALUES ('integ', 'done', ?, ?, ?, ?, ?)`).run(verdict, JSON.stringify([{ repo_id: ids['grp/alpha'], mr_id: null }]), VIEUX(), VIEUX(), VIEUX());
     }
-    // Une session récurrente : « ce qui arrive ».
-    db.prepare(`INSERT INTO recurrence (uid, label, kind, spec, payload_json, skip_unchanged, keep_last, paused, created_at, updated_at)
-      VALUES ('rec-live', 'Audit hebdomadaire', 'code', 'weekly mon 07:00', ?, 0, 4, 0, ?, ?)`)
-      .run(JSON.stringify({ kind: 'code', prompt: 'audit', targets: [{ repo_id: ids['grp/alpha'], branch: 'ai/audit', base_branch: 'main' }] }), ilYa(S), ilYa(S));
+    /* Une session récurrente : « ce qui arrive ». Son dernier créneau (lundi passé) est marqué tiré : sinon le
+       planificateur, qui passe chaque minute, la lance pour de vrai au milieu du fichier — un job en erreur
+       (forge factice) garde la zone des agents en direct. */
+    db.prepare(`INSERT INTO recurrence (uid, label, kind, spec, payload_json, skip_unchanged, keep_last, paused, last_fired_at, created_at, updated_at)
+      VALUES ('rec-live', 'Audit hebdomadaire', 'code', 'weekly mon 07:00', ?, 0, 4, 0, ?, ?, ?)`)
+      .run(JSON.stringify({ kind: 'code', prompt: 'audit', targets: [{ repo_id: ids['grp/alpha'], branch: 'ai/audit', base_branch: 'main' }] }), ilYa(-S), ilYa(S), ilYa(S));
     // Deux merges la semaine d'avant : la tuile « Merges » descend d'un cran (1 contre 2).
     feed.run('mr_merged', 5, 'grp/beta', 'Personne Secrète', 'Merge d’il y a neuf jours', ilYa(9 * 24 * 3600 * S));
     feed.run('mr_merged', 6, 'grp/beta', 'Personne Secrète', 'Merge d’il y a dix jours', ilYa(10 * 24 * 3600 * S));
@@ -127,6 +129,11 @@ describe('Live — direct et veille, zone par zone', () => {
     assert.equal(pl.titre, 'Release du soir');
     assert.ok(Math.abs(Date.parse(pl.at) - (Date.now() + 5 * 3600 * 1000)) < 2 * 60 * 1000, pl.at);
     assert.equal(v.merges[0].mr, '!12');
+    // La semaine heure par heure (heures UTC, le front les range en heures locales) et le circuit de la semaine.
+    assert.ok(v.semaine_heures.every((h) => /T\d\d:00:00\.000Z$/.test(h.at) && h.n > 0), JSON.stringify(v.semaine_heures));
+    assert.ok(v.semaine_heures.reduce((a, h) => a + h.n, 0) >= 2, 'au moins l’ouverture et le merge d’hier');
+    assert.deepEqual(Object.keys(v.circuit), ['ouvertes', 'reviews', 'verifs', 'merges']);
+    assert.equal(v.circuit.merges, 1);
   });
 
   test('un job fini il y a cinq secondes allume les agents ; une minute plus tard, la zone repasse en veille', async () => {
@@ -139,6 +146,9 @@ describe('Live — direct et veille, zone par zone', () => {
     assert.equal(a.jira_key, 'LIVE-42');
     assert.deepEqual(a.projets, ['grp/alpha']);
     assert.deepEqual(a.lignes, ['Lecture du ticket', 'npm test — 48 verts']);
+    // Une session de codage : son déroulé (la frise des cartes), pour que la tuile le coche ; pas de convergence.
+    assert.deepEqual(a.deroule.map((e) => `${e.cle}:${e.etat}`), ['code:fait']);
+    assert.equal(a.convergence, null);
     // Le fil d'activité le raconte aussi.
     assert.equal(r.body.vivant.activite, true);
     assert.ok(r.body.activite.some((e) => e.id === `job-${job}`));
@@ -161,6 +171,26 @@ describe('Live — direct et veille, zone par zone', () => {
     assert.deepEqual(r.body.mrs.map((m) => [m.mr, m.etape]), [['!30', 'merged']]);
     db.prepare("UPDATE verification SET status = 'done', verdict = 'verified_pass', finished_at = ? WHERE id = ?").run(VIEUX(), v);
     db.prepare('UPDATE feed SET at = ? WHERE id = ?').run(VIEUX(), f);
+  });
+
+  test('un agent qui converge : sa boucle (note visée, passes, notes de chaque review) et son déroulé', async () => {
+    const quand = ilYa(3 * S);
+    const tache = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, auto_push, converge_after, created_at, updated_at)
+      VALUES (?, 'Paliers', 'ai/paliers', 'main', 'pushed', 'code', 'Remises par palier', 1, 1, ?, ?)`).run(ids['grp/beta'], ilYa(600 * S), quand).lastInsertRowid;
+    db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, mr_iid, updated_at)
+      VALUES (?, ?, 'ai/paliers', 'main', 'pushed', 'abc', 21, ?)`).run(tache, ids['grp/beta'], quand);
+    const mr = db.prepare('SELECT id FROM mr WHERE repo_id = ? AND iid = 21').get(ids['grp/beta']).id;
+    const run = db.prepare(`INSERT INTO convergence_run (mr_id, status, threshold, max_passes, passes_done, start_note, best_note, notes_json, started_at, finished_at)
+      VALUES (?, 'converged', 8, 3, 1, 6.2, 8.1, '[6.2,8.1]', ?, ?)`).run(mr, ilYa(300 * S), quand).lastInsertRowid;
+    const job = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at, target_kind, target_id)
+      VALUES ('converge-session', 'done', 1, 1, 'ok', ?, ?, 'task', ?)`).run(ilYa(300 * S), quand, tache).lastInsertRowid;
+    const r = await app.api('GET', '/api/live');
+    const a = r.body.agents.find((x) => x.job_id === job);
+    assert.deepEqual(a.convergence, { seuil: 8, max: 3, passes: 1, phase: null, statut: 'converged', notes: [6.2, 8.1], meilleure: 8.1 });
+    assert.ok(a.deroule.some((e) => e.cle === 'review' && e.etat === 'fait'), JSON.stringify(a.deroule));
+    agentConverge = { job, tache, run };
+    // L'écran s'ouvre au repos : le job vieillit, le test de la tuile le rajeunira.
+    db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(VIEUX(), job);
   });
 
   describe('l’écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
@@ -311,16 +341,49 @@ describe('Live — direct et veille, zone par zone', () => {
       assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Où en sont les merge requests');
       assert.deepEqual(await page.locator('#liveReplay .live-etage').allTextContents().then((xs) => xs.map((x) => x.trim())),
         ['1à traiter', '0reviewées', '1traitées']);
-      assert.equal(await page.locator('#liveReplay .live-scenes-pts .live-pt').count(), 3, 'une pastille par scène : replay, entonnoir, taux de vert');
+      assert.equal(await page.locator('#liveReplay .live-scenes-pts .live-pt').count(), 5, 'un segment par scène : replay, entonnoir, taux de vert, la semaine, le circuit');
+      assert.equal(await page.locator('#liveReplay .live-scenes-pts .live-pt.is-fait').count(), 1, 'le replay, passé, est plein');
+      // Le segment de la scène en cours se remplit du temps qui passe.
+      await page.waitForFunction(() => parseFloat(document.querySelector('#liveReplay .live-scenes-pts .live-pt.is-ici i').style.width) > 0);
       // Le taux de vert, en anneaux : grp/alpha a un vert sur deux.
       await page.evaluate(() => { liveEtat.tic += LIVE_SCENE_S; });
       await scene('vert');
       assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Taux de vert des vérifications, par dépôt');
       const alpha = page.locator('#liveReplay .live-anneau', { hasText: 'alpha' });
       assert.equal(await alpha.locator('.live-anneau-v').textContent(), '50 %');
+      // La semaine en points : un point par heure, allumé là où il s'est passé quelque chose.
+      await page.evaluate(() => { liveEtat.tic += LIVE_SCENE_S; });
+      await scene('semaine');
+      assert.equal(await page.locator('#liveReplayTitre').textContent(), 'La semaine, heure par heure');
+      assert.equal(await page.locator('#liveReplay .live-sem-p').count(), 7 * 24);
+      assert.ok(await page.locator('#liveReplay .live-sem-p.is-actif').count() >= 1);
+      assert.match(await page.locator('#liveReplay .live-sem-total').textContent(), /^\d+ événements sur sept jours$/);
+      // Le circuit : quatre étapes reliées, et le merge d'hier au bout.
+      await page.evaluate(() => { liveEtat.tic += LIVE_SCENE_S; });
+      await scene('circuit');
+      assert.equal(await page.locator('#liveReplay .live-circ-n').count(), 4);
+      assert.match(await page.locator('#liveReplay .live-circ-n').last().textContent(), /1\s*merges/);
       await page.evaluate(() => { liveEtat.tic += LIVE_SCENE_S; });
       await page.waitForFunction(() => document.querySelector('#liveVue .live-zone-bandeau').dataset.scene === 'replay');
       assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Replay d’hier');
+    });
+
+    test('la tuile d’un agent qui a convergé : l’anneau colore chaque review face à la note visée, le déroulé se coche', async () => {
+      // Le job du test d'API vient de finir : on le rajeunit, la zone des agents passe en direct.
+      db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(ilYa(S), agentConverge.job);
+      const tuile = page.locator(`#liveAgents .live-agent[data-job="${agentConverge.job}"]`);
+      await tuile.locator('.live-conv').waitFor();
+      assert.match(await tuile.locator('.live-conv').getAttribute('class'), /is-converged is-atteint/);
+      assert.equal(await tuile.locator('.live-conv-seg').count(), 4, 'une case par review permise : l’initiale et trois passes');
+      assert.equal(await tuile.locator('.live-conv-seg.is-bas').count(), 1, '6,2 : sous la note visée');
+      assert.equal(await tuile.locator('.live-conv-seg.is-ok').count(), 1, '8,1 : atteinte');
+      assert.equal(await tuile.locator('.live-conv-centre b').textContent(), '8,1/10');
+      const phases = tuile.locator('.live-deroule .live-ph');
+      assert.ok((await phases.allTextContents()).includes('Convergence'));
+      assert.equal(await tuile.locator('.live-ph.is-fait', { hasText: 'Convergence' }).locator('.live-coche').count(), 1);
+      // Il vieillit : la zone repasse en veille.
+      db.prepare('UPDATE job SET finished_at = ? WHERE id = ?').run(VIEUX(), agentConverge.job);
+      await attendreEtat('agents', 'veille');
     });
 
     test('l’activité arrive : SA zone passe en direct toute seule, les autres restent en veille', async () => {

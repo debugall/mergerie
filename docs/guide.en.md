@@ -1146,7 +1146,8 @@ repositories it covers (one that covers none, say a test repository's, goes to a
 “Validated” to all of them. On a session **card** (Coding, Local repo coding), each repository's or folder's
 strip sits **in its own line**, under “Collapse projects” (“Collapse folders” for local sessions); with the
 lines folded, the card shows an **overview**, one line per repository — its phases as dots on a rail, the one
-it is at and its status —, and `Continue`.
+it is at and its status, then the ones still to come spelled out (“then Convergence → Validated”) —, and
+`Continue`.
 A convergence loop cut by a server stop is stopped at restart, the step it was at marked failed.
 
 **`Continue`.** When the workflow stops on a step, a **`Continue`** button next to the current step starts it
@@ -2499,7 +2500,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   branch comes first. Each **tag** (◆) sits on the row of the branch it was created on — the one whose own
   lineage (its first parents) goes through its commit: the default branch for a release tag set on it,
   `release/2.4` for a tag set there, even once merged; on the default branch when that row is not shown —,
-  extended by a dotted line across the whole height to see which branch was alive at which version; the others follow by last commit, most recent first. Pick the
+  extended by a dotted line across the whole height to see which branch was alive at which version. Two tags very close together do not cover each other: their diamonds move apart, their names stack on two levels, most recent first, and one that has no room left shows on hover; the others follow by last commit, most recent first. Pick the
   period — **1, 3, 6 or 12 months** (6 by default, kept from one analysis to the next) —; hovering a bar
   gives its dates, author and merge request. A branch that **lives on and is merged regularly** (`develop`
   into `main`) keeps its real start, runs to its last commit and carries a green notch at its last merge.

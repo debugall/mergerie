@@ -181,6 +181,7 @@
 .frise-apercu-l { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; font-size: var(--fs-xs); }
 .frise-apercu-nom { overflow-wrap: anywhere; font-weight: 600; color: var(--text); }
 .frise-apercu-ici { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); }
+.frise-apercu-suite { color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .frise-apercu-phase { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
 .frise-mini { display: inline-flex; align-items: center; }
 .frise-mini-p { position: relative; flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line); color: var(--line); }

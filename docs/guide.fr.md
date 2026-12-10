@@ -1199,7 +1199,8 @@ qu'il couvre (un vérificateur qui n'en couvre aucun, celui d'un dépôt de test
 scénario et « Validée » dans toutes. Sur la **carte** d'une session (Codage, Codage sur dépôt local), la frise
 de chaque dépôt ou dossier est **dans sa ligne**, sous « Replier les projets » (« Replier les dossiers » hors
 dépôt) ; lignes repliées, la carte montre un **aperçu** d'une ligne par dépôt — ses phases en points sur un
-rail, celle où il en est et son statut —, et `Continuer`.
+rail, celle où il en est et son statut, puis celles qui restent à venir en toutes lettres (« puis Convergence →
+Validée ») —, et `Continuer`.
 Une boucle de convergence coupée par un arrêt du serveur est arrêtée au redémarrage, l'étape où elle en
 était marquée en échec.
 
@@ -2621,7 +2622,9 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   premiers parents) passe par son commit : la branche par défaut pour un tag de release posé sur elle, la
   branche `release/2.4` pour un tag posé sur elle, même une fois mergée ; sur la branche par défaut si sa
   ligne n'est pas affichée —, prolongé d'un trait pointillé sur toute la hauteur pour voir quelle branche
-  vivait à quelle version ; les autres suivent par dernier commit, la plus récente d'abord. On choisit la
+  vivait à quelle version. Deux tags très proches ne se couvrent pas : leurs losanges s'écartent, leurs
+  noms se rangent sur deux étages, le plus récent d'abord, et celui qui n'a plus la place passe au survol ;
+  les autres suivent par dernier commit, la plus récente d'abord. On choisit la
   période — **1, 3, 6 ou 12 mois** (6 par défaut, retenue d'une analyse à l'autre) —, le survol d'une barre
   donne ses dates, son auteur et sa merge request. Une branche qui **vit et se merge régulièrement**
   (`develop` dans `main`) garde son vrai début, va jusqu'à son dernier commit et porte une encoche verte

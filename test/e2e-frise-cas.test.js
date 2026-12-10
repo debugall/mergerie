@@ -547,6 +547,13 @@ describe('La frise du déroulé, cas par cas', () => {
       assert.equal(await lignes.nth(0).locator('.frise-mini-p.is-ici').getAttribute('class'), 'frise-mini-p is-a_toi is-ici');
       assert.match(await lignes.nth(1).textContent(), /grp\/front[\s\S]*Validée/, 'le second n’attend plus que la validation');
       assert.equal(await boite().locator('.frise-ou [data-frise-continuer][data-action="converge"]').count(), 1);
+      // Ce qui reste à venir se lit en toutes lettres : un point gris seul ne disait pas qu'une étape était prévue.
+      assert.equal(await lignes.nth(0).locator('.frise-apercu-suite').textContent(), 'puis Validée');
+      assert.equal(await lignes.nth(1).locator('.frise-apercu-suite').count(), 0, 'rien après la dernière phase');
+      // Pas encore lancée, « …puis converger » cochée : la convergence prévue se lit dès l'aperçu.
+      const prevue = [1, 2].flatMap((c) => [e('code', 'a_venir', c), e('push', 'a_venir', c), e('review', 'a_venir', c, { n: 0 }), e('fix', 'a_venir', c, { n: 1, si: true })]);
+      await poser({ id: 9108, kind: 'code', workflow: { etapes: prevue, courante: 0, continuer: null } }, { commun: true });
+      assert.deepEqual(await boite().locator('.frise-apercu-suite').allTextContents(), ['puis Convergence', 'puis Convergence']);
       // La ligne d'un dépôt porte sa frise entière, validation comprise, sans « Continuer » (il est sur la carte).
       await poser({ id: 9107, kind: 'code', workflow: { etapes, courante: 2, continuer: { action: 'converge' } } }, { cible: 2 });
       assert.deepEqual(await boite().locator('.frise-phase .frise-nom').allTextContents(), ['Code & push', 'Validée']);

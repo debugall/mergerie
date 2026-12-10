@@ -23,6 +23,9 @@ const programmation = require('./programmation');
 const pipelines = require('./pipeline/donnees');
 const { declencheurDe } = require('./pipeline/declencheurs');
 const horaire = require('../agent/horaire');
+const workflow = require('./workflow');
+const chaineVerif = require('./chaine-verif');
+const { jobEnCoursPour } = require('./ordonnanceur');
 
 const MAINTIEN_MS = 60 * 1000;            // une zone reste en direct une minute après la fin
 const FENETRE_EVENEMENTS_MS = 10 * 60 * 1000;   // un événement « en direct » a moins de dix minutes
@@ -101,6 +104,69 @@ function evenements(depuis, jusqua, limite = 300) {
 
 /* ---------- Le direct ---------- */
 
+/* LE DÉROULÉ D'UN AGENT DE CODAGE : les étapes de sa session (la frise des cartes), pour que sa tuile les coche
+   une à une. Seulement ce qu'il faut pour les dessiner ; rien pour un job qui n'est pas une session de codage. */
+function derouleDuJob(j) {
+  if (j.target_kind !== 'task') return null;
+  const t = db.prepare('SELECT * FROM task WHERE id = ?').get(j.target_id);
+  if (!t || t.kind !== 'code') return null;
+  try {
+    const chaine = t.verify_chain ? chaineVerif.resume(t.id) : null;
+    const wf = workflow.frise(t, { chaine, job: jobEnCoursPour(t.id) });
+    return wf.etapes.map((e) => ({ cle: e.cle, etat: e.etat, ...(e.si ? { si: true } : {}), ...(e.n != null ? { n: e.n } : {}) }));
+  } catch { return null; }
+}
+
+/* LA BOUCLE DE CONVERGENCE qu'un agent fait tourner (ou vient de finir) : la note visée, les passes permises et
+   faites, l'étape en cours et la note de chaque review — de quoi dessiner l'anneau de la tuile. */
+function convergenceDuJob(j) {
+  let mrs = [];
+  let depuis = '';
+  if (j.target_kind === 'mr' && j.kind === 'converge') mrs = [j.target_id];
+  else if (j.target_kind === 'task') {
+    const t = db.prepare('SELECT created_at FROM task WHERE id = ?').get(j.target_id);
+    depuis = (t && t.created_at) || '';
+    mrs = db.prepare(`SELECT mr.id FROM task_target tt JOIN repo r ON r.id = tt.repo_id
+      JOIN mr ON mr.repo_id = tt.repo_id AND mr.iid = tt.mr_iid WHERE tt.task_id = ?`).all(j.target_id).map((m) => m.id);
+  }
+  if (!mrs.length) return null;
+  const debut = j.started_at && j.started_at > depuis ? j.started_at : depuis;
+  const run = db.prepare(`SELECT * FROM convergence_run WHERE mr_id IN (${mrs.map(() => '?').join(',')}) AND started_at >= ?
+    ORDER BY (status = 'running') DESC, id DESC LIMIT 1`).get(...mrs, debut || '');
+  if (!run) return null;
+  const notes = lireJson(run.notes_json, null) || (run.start_note == null ? [] : [run.start_note]);
+  return {
+    seuil: run.threshold, max: run.max_passes, passes: run.passes_done || 0, phase: run.phase || null,
+    statut: run.status, notes: notes.map((n) => (n == null ? null : Math.round(n * 10) / 10)),
+    meilleure: run.best_note == null ? null : Math.round(run.best_note * 10) / 10,
+  };
+}
+
+/* LA SEMAINE HEURE PAR HEURE : le nombre d'événements de chaque heure des sept derniers jours, l'heure donnée par
+   son début (UTC). Le front les range en jours et en heures LOCALES — le serveur ne connaît pas le fuseau de l'écran. */
+function semaineHeures(maintenant) {
+  const parHeure = new Map();
+  for (const e of evenements(iso(maintenant - 7 * JOUR_MS), iso(maintenant + 1000), 5000)) {
+    const h = new Date(e.at); h.setUTCMinutes(0, 0, 0);
+    const k = h.toISOString();
+    parHeure.set(k, (parHeure.get(k) || 0) + 1);
+  }
+  return [...parHeure].map(([at, n]) => ({ at, n })).sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/* LE CIRCUIT DE LA SEMAINE : ce qui est entré (MR ouvertes), relu (reviews), vérifié, mergé — les quatre étapes
+   que l'écran relie par des flux, plus ou moins nourris selon le volume. */
+function circuit(maintenant) {
+  const semaine = iso(maintenant - 7 * JOUR_MS);
+  const n = (sql) => db.prepare(sql).get(semaine).n;
+  return {
+    ouvertes: n("SELECT COUNT(*) n FROM feed WHERE type = 'mr_opened' AND at >= ?"),
+    reviews: n('SELECT COUNT(*) n FROM review_version WHERE created_at >= ?'),
+    verifs: n('SELECT COUNT(*) n FROM verification WHERE finished_at >= ?'),
+    merges: n("SELECT COUNT(*) n FROM feed WHERE type = 'mr_merged' AND at >= ?"),
+  };
+}
+
 /* LA DURÉE HABITUELLE : médiane des trente dernières exécutions réussies du même genre. Un job en
    cours s'y compare (« fin estimée », « plus long que d'habitude ») — une estimation honnête, qui
    ne prétend rien quand l'historique manque (moins de trois exécutions : rien). */
@@ -158,6 +224,8 @@ function direct({ maintenant = Date.now() } = {}) {
     habituel_s: habituelJob(j.kind),
     ...objetDuJob(j),
     lignes: lignes.all(j.id, LIGNES_JOURNAL).reverse().map((l) => court(l.text, 160)).filter(Boolean),
+    deroule: derouleDuJob(j),
+    convergence: convergenceDuJob(j),
   }));
 
   const verifs = db.prepare(`SELECT id, verifier_name, status, verdict, targets_json, started_at, finished_at FROM verification
@@ -419,6 +487,8 @@ function veille({ maintenant = Date.now(), frais = false } = {}) {
     affiche: affiche(maintenant),
     a_venir: aVenir(maintenant),
     merges: derniersMerges(maintenant),
+    semaine_heures: semaineHeures(maintenant),
+    circuit: circuit(maintenant),
   };
   cache = { a: maintenant, valeur };
   return valeur;
