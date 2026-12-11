@@ -23,7 +23,6 @@ function loadAgents() { showAgentsSub(); }
 $$('#tab-agents .subnav [data-sub]').forEach((b) => b.addEventListener('click', () => showAgentsSub(b.dataset.sub)));
 onEl($('#skillFilter'), 'input', () => filtrerLignes($('#skillFilter'), $('#skillList')));
 onEl($('#taskSkillFilter'), 'input', () => filtrerLignes($('#taskSkillFilter'), $('#taskSkills')));
-onEl($('#taskSubagentFilter'), 'input', () => filtrerLignes($('#taskSubagentFilter'), $('#taskSubagents')));
 onEl($('#btnSkillRescan'), 'click', (e) => busy(e.currentTarget, async () => {
   await api('/skills/rescan', { method: 'POST' });
   skillsCache = { cle: null, items: [], uncloned: [] };

@@ -79,19 +79,17 @@ function skillCaseHtml(s) {
   </label>`;
 }
 
+/* Les sous-agents n'ont PAS de case ici : cocher ne les transmettait pas, seul le `@nom` tapé dans la
+   demande les désigne (l'autocomplétion les propose). Un profil d'agent, lui, les déclare. */
 async function majSkillsSession() {
-  const boxS = $('#taskSkills'); const boxA = $('#taskSubagents');
-  if (!boxS || !boxA) return;
+  const boxS = $('#taskSkills');
+  if (!boxS) return;
   const repos = readTargetRows().map((t) => t.repo_id).filter(Boolean);
   const d = await chargerSkills(repos);
   const skills = d.items.filter((x) => x.kind === 'skill');
-  const sousAgents = d.items.filter((x) => x.kind === 'agent');
   boxS.innerHTML = (skills.map(skillCaseHtml).join('') || `<div class="muted">${esc(tr('agents.task.no-skill'))}</div>`)
     + `<div class="muted" data-no-match hidden>${esc(tr('agents.skills.no-match'))}</div>`;
-  boxA.innerHTML = (sousAgents.map(skillCaseHtml).join('') || `<div class="muted">${esc(tr('agents.task.no-subagent'))}</div>`)
-    + `<div class="muted" data-no-match hidden>${esc(tr('agents.skills.no-match'))}</div>`;
   filtrerLignes($('#taskSkillFilter'), boxS);
-  filtrerLignes($('#taskSubagentFilter'), boxA);
 }
 
 // Ce qui part dans le corps de POST /api/tasks : le serveur en fait la première ligne du prompt.

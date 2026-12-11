@@ -88,7 +88,7 @@ function composer(agent, { question, targets, kind, entrees, backend = backendCo
   // 1. les skills cochés sur le profil.
   const ligne = skillscan.ligneSkills(jsonOu(agent.skills_json, []), {
     repos: (targets || []).map((x) => db.prepare('SELECT * FROM repo WHERE id = ?').get(x.repo_id)).filter(Boolean),
-    cfg,
+    cfg, backend, natifs: (targets || []).length === 1 ? [targets[0].repo_id] : [],
   });
   if (ligne) morceaux.push(ligne);
 

@@ -223,17 +223,10 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
       await page.locator(`#taskForm [name="${c}"]`).check();
     }
 
-    // Skills et sous-agents : le filtre MASQUE sans décocher. Ils sont, eux, sous « Avancé ».
+    // Les skills, sous « Avancé ».
     await deplierAvance();
     await page.waitForSelector('#taskSkills [data-skill$="|perso"]');
     await page.locator('#taskSkills [data-skill$="|perso"]').check();
-    await page.locator('#taskSubagents [data-skill$="|chercheur"]').check();
-    await page.locator('#taskSubagentFilter').fill('tradu');
-    await page.waitForFunction(() => document.querySelector('#taskSubagents [data-skill$="|chercheur"]').closest('label').hidden);
-    assert.equal(await page.locator('#taskSubagents [data-skill$="|traducteur"]').isVisible(), true);
-    assert.equal(await page.locator('#taskSubagents [data-skill$="|chercheur"]').isChecked(), true,
-      'filtrer ne doit jamais décocher ce qu’on ne voit plus');
-    await page.locator('#taskSubagentFilter').fill('');
 
     // Deux pièces jointes, dont une qu'on retire avant d'envoyer.
     await page.locator('#taskFile').setInputFiles([
@@ -254,7 +247,8 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     assert.equal(t.kind, 'code');
     assert.equal(t.status, 'new', '« créer sans lancer » ne lance pas');
     assert.equal(t.label, 'Ajout du cache');
-    assert.match(t.prompt, /^\/perso/, 'le skill coché ouvre la demande');
+    // `/perso` avec Claude Code, nommé ailleurs (son SKILL.md n'a pas de corps) : le binaire dépend du poste.
+    assert.match(t.prompt, /^(\/perso|Utilise le skill « perso »)/, 'le skill coché ouvre la demande');
     assert.match(t.prompt, /Ajouter un cache sur le panier/);
     assert.equal(t.commit_message, 'feat: cache du panier');
     assert.equal(t.ask_questions, 1);

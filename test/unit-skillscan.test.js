@@ -140,11 +140,43 @@ describe('skillscan : la ligne de skills du prompt', () => {
     skillscan.invalidate();
     const ligne = skillscan.ligneSkills(
       [{ name: 'revue-de-code', source: 'repo', repo_id: 1 }, { name: 'interne', source: 'repo', repo_id: 1 }],
-      { repos: [repoApi], cfg },
+      { repos: [repoApi], cfg, backend: 'claude', natifs: [1] },
     );
     assert.match(ligne, /\/revue-de-code/);
     assert.ok(!ligne.includes('/interne'), ligne);
     assert.match(ligne, /interne/);
+  });
+
+  /* `/nom` ne vaut que là où le CLI CHARGE le skill : sinon il est recopié, borné, et retrouvé par
+     son DOSSIER (`revue/`), pas par le `name:` de son frontmatter (`revue-de-code`). */
+  test('hors Claude Code, ou hors du dépôt qui le porte, le skill est recopié', () => {
+    skillscan.invalidate();
+    const choisi = [{ name: 'revue-de-code', source: 'repo', repo_id: 1 }];
+    for (const [backend, natifs] of [['copilot', [1]], ['codex', [1]], ['unknown', [1]], ['claude', []], ['claude', [2]], [null, [1]]]) {
+      const ligne = skillscan.ligneSkills(choisi, { repos: [repoApi], cfg, backend, natifs });
+      assert.ok(!ligne.includes('/revue-de-code'), `${backend} ${natifs} : ${ligne}`);
+      assert.match(ligne, /revue-de-code/);
+      assert.match(ligne, /groupe\/api\/\.claude\/skills\/revue\/SKILL\.md/);
+      assert.match(ligne, /<<<\n# Revue\nDu contenu\.\n>>>/, ligne);
+    }
+  });
+
+  test('un skill du home est chargé par Claude Code partout, recopié ailleurs', () => {
+    skillscan.invalidate();
+    const choisi = [{ name: 'perso', source: 'user', repo_id: null }];
+    assert.equal(skillscan.ligneSkills(choisi, { repos: [repoApi], cfg, backend: 'claude', natifs: [] }), '/perso');
+    // Son SKILL.md n'a pas de corps : rien à recopier, il est nommé.
+    assert.doesNotMatch(skillscan.ligneSkills(choisi, { repos: [repoApi], cfg, backend: 'copilot' }), /\/perso/);
+  });
+
+  test('chargés d’abord sur une ligne, recopiés ensuite', () => {
+    skillscan.invalidate();
+    const ligne = skillscan.ligneSkills(
+      [{ name: 'revue-de-code', source: 'repo', repo_id: 1 }, { name: 'perso', source: 'user', repo_id: null }],
+      { repos: [repoApi], cfg, backend: 'claude', natifs: [] },
+    );
+    assert.ok(ligne.startsWith('/perso\n\n'), ligne);
+    assert.match(ligne, /Du contenu\./);
   });
 
   test('un skill qui n’existe pas sur le disque n’écrit rien dans le prompt', () => {

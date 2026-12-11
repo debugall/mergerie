@@ -47,6 +47,17 @@ function lireCliSession(body) {
   if (!profil) throw new Error(t('err.cli.not-found'));
   return { cliId: profil.id, cliName: profil.name };
 }
+/* Où un `/nom` sera chargé (`skillscan.ligneSkills`) : le backend du binaire de la session, et le dépôt
+   dont l'agent a la copie de travail pour dossier — un seul, et pas en « un seul agent pour tous ». */
+function skillsNatifs(cliId, cibles, commune) {
+  const backend = cli.avec(cli.deSession({ cli_id: cliId }), () => agentsession.backendName());
+  return { backend, natifs: cibles.length === 1 && !commune ? [cibles[0].repo_id] : [] };
+}
+/* Les skills cochés d'une session HORS DÉPÔT : même résolution, dans des dossiers qu'aucun dépôt ne
+   connaît — un skill de dépôt y est donc toujours recopié, un skill du home chargé par Claude Code. */
+function enTeteSkillsLocale(skills, cliId) {
+  return skillscan.ligneSkills(skills, { repos: reposPourScan(''), cfg: getConfig(), ...skillsNatifs(cliId, [], false) });
+}
 function lireVerifierSession(kind, autoPush, verifierId) {
   if (kind !== 'code' || !autoPush) return null;
   const id = Number(verifierId) || 0;
@@ -89,6 +100,7 @@ function champsDeSession(body) {
      en rouvrant la session pour comprendre ce qui a été demandé. */
   const enTeteSkills = skillscan.ligneSkills(body && body.skills, {
     repos: reposPourScan(list.map((x) => x.repo_id).join(',')), cfg: getConfig(),
+    ...skillsNatifs(cliChoisi.cliId, list, body && body.commune),
   });
   const promptFinal = (enTeteSkills ? `${enTeteSkills}\n\n` : '') + prompt.trim();
   /* UN RUN D'AGENT EST UNE SESSION : la route accepte `agent_id`, recopie le nom du profil et
@@ -141,4 +153,4 @@ function champsDeSession(body) {
   };
 }
 
-module.exports = { champsDeSession, normalizeSessionId, lireLibelle, lireCliSession, lireVerifierSession, reposPourScan };
+module.exports = { champsDeSession, normalizeSessionId, lireLibelle, lireCliSession, lireVerifierSession, reposPourScan, skillsNatifs, enTeteSkillsLocale };

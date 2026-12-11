@@ -23,6 +23,7 @@ const agentpass = require('../../agent/pass');
 const localsnapshot = require('../../session/localsnapshot');
 const git = require('../../git/git');
 const localcoder = require('../../session/localcoder');
+const { enTeteSkillsLocale } = require('../../session/champs');
 const localgit = require('../../session/localgit');
 const pieces = require('../../agent/pieces');
 const path = require('path');
@@ -115,10 +116,12 @@ app.post('/api/local-tasks', wrap((req, res) => {
   const now = new Date().toISOString();
   const g = lireGit(req.body);
   const ch = lireChaine(req.body, g);
+  // Les skills cochés ouvrent la demande, comme sur dépôt — à la création seulement, comme sur dépôt.
+  const enTete = enTeteSkillsLocale(req.body.skills, cliChoisi.cliId);
   const id = db.prepare(`INSERT INTO local_task (prompt, label, ask_questions, plan_first, commune, shared, cli_id, cli_name, status,
       branch, commit_message, auto_push, create_mr, converge_after, verify_chain, verify_chain_skill, verify_chain_scenario, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(prompt.trim(), lireLibelle(label), ask_questions ? 1 : 0, plan_first ? 1 : 0, commune ? 1 : 0,
+    .run((enTete ? `${enTete}\n\n` : '') + prompt.trim(), lireLibelle(label), ask_questions ? 1 : 0, plan_first ? 1 : 0, commune ? 1 : 0,
       req.body && req.body.shared ? 1 : 0, cliChoisi.cliId || null, cliChoisi.cliName || null,
       g.branch, g.commit_message, g.auto_push, g.create_mr, g.converge_after,
       ch.verify_chain, ch.verify_chain_skill, ch.verify_chain_scenario, now, now).lastInsertRowid;

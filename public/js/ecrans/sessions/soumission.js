@@ -341,6 +341,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
            « partager » doit donc être câblée trois fois, sans quoi elle ne ferait rien ici. */
         shared: f.shared ? f.shared.checked : false,
         cli_id: f.cli_id ? f.cli_id.value : '',   // le binaire : câblé ici aussi, même raison
+        skills: skillsChoisis(),                  // les skills cochés : idem, la liste s'affiche aussi hors dépôt
         ...corpsGitLocal(f),                      // branche, message, push, MR, convergence : idem
       } }));
       if (programmeA) {
