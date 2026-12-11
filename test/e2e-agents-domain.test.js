@@ -129,6 +129,53 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
   });
 
+  /* L'EXPORT : une page à donner à quelqu'un qui n'a pas Mergerie. Elle est ouverte ici depuis le
+     disque, dans un contexte HORS LIGNE : si elle demandait quoi que ce soit au serveur, elle
+     ne marcherait pas chez son destinataire. */
+  test('« Exporter en HTML » donne une page autonome où l’on navigue sans Mergerie', async () => {
+    await allerAgents();
+    await carteDomaine().locator('.btn-agent-knowledge').click();
+    await page.waitForSelector('#knowledgeModal:not([hidden])');
+    await page.waitForFunction(() => !document.querySelector('#knowledgeWfN').hidden);
+    assert.ok(await page.locator('#knowledgeExportWf').isHidden(), 'l’export appartient à l’onglet Workflows');
+    await page.locator('#knowledgeVue button[data-vue="wf"]').click();
+    await page.waitForSelector('#knowledgeExportWf:not([hidden])');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#knowledgeExportWf').click()]);
+    assert.match(dl.suggestedFilename(), /^workflows-notifications.*-v\d+\.html$/);
+    const fichier = path.join(app.dataDir, dl.suggestedFilename());
+    await dl.saveAs(fichier);
+    await page.locator('#knowledgeClose').click();
+    await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
+
+    const html = fs.readFileSync(fichier, 'utf8');
+    assert.ok(!/<script[^>]+src=|<link[^>]+href=/i.test(html), 'aucune ressource externe');
+    assert.ok(!/mergerie/i.test(html), 'le fichier exporté ne nomme pas l’application');
+    assert.ok(!/\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}/.test(html.replace(/<script>[\s\S]*?<\/script>/g, '')), 'pas de date d’export dans la page');
+    const ctx = await navigateur.newContext({ offline: true });
+    const p2 = await ctx.newPage();
+    const errs = []; const reseau = [];
+    p2.on('pageerror', (e) => errs.push(e.message));
+    p2.on('request', (r) => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:')) reseau.push(r.url()); });
+    try {
+      await p2.goto(`file://${fichier}`);
+      await p2.waitForSelector('#knowledgeWf .agents-wf-etat');
+      assert.equal(await p2.locator('.agents-wf-choix button').count(), 2);
+      assert.match(await p2.locator('h1').innerText(), /Notification/);
+      await p2.locator('.agents-wf-etat[data-e="e2"]').click();
+      await p2.waitForSelector('.agents-wf-bulle');
+      assert.match(await p2.locator('.agents-wf-bulle').innerText(), /src\/notify\.js:12/);
+      await p2.keyboard.press('Escape');
+      await p2.waitForSelector('.agents-wf-bulle', { state: 'detached' });
+      await p2.locator('.agents-wf-choix button[data-w="afficher-toast"]').click();
+      await p2.waitForSelector('.agents-wf-retour');
+      // Le thème est venu avec : une couleur de fond résolue, pas une variable vide.
+      const fond = await p2.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      assert.notEqual(fond, 'rgba(0, 0, 0, 0)');
+      assert.deepEqual(errs, []);
+      assert.deepEqual(reseau, [], 'la page exportée ne demande rien au réseau');
+    } finally { await ctx.close(); }
+  });
+
   test('un chemin qui n’existe pas est compté et marqué « non vérifié »', async () => {
     // Un chemin plausible fait perdre plus de temps qu'une carte absente : on le dit.
     const a = (await app.api('GET', '/api/agents')).body.find((x) => x.is_domain);

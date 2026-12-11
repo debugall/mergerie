@@ -227,7 +227,7 @@ function afficherCarteWorkflows(carte) {
   if (!wfCarte) { box.innerHTML = `<p class="muted">${esc(tr('agents.wf.none'))}</p>`; return; }
   const s = wfCarte.stats || {};
   box.innerHTML = `<div class="agents-wf-choix">${wfCarte.workflows.map((w) => `<button type="button" class="btn btn-sm" data-w="${esc(w.id)}" aria-pressed="false">${esc(w.nom)}</button>`).join('')}</div>
-    <p class="muted agents-wf-stats">${esc(tr('agents.wf.stats', { ok: s.preuves_ok || 0, total: s.preuves || 0, sans: s.sans_preuve || 0, count: s.sans_preuve || 0 }))}</p>
+    <p class="muted agents-wf-stats">${esc(tr('agents.wf.stats', { ok: s.preuves_ok || 0, total: s.preuves || 0, sans: s.sans_preuve || 0, n: s.sans_preuve || 0 }))}</p>
     <div class="agents-wf-fiche"></div><div class="agents-wf-fig"></div>${wfLegende()}`;
   wfMontrer(wfCarte.workflows[0].id);
 }

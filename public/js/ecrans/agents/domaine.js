@@ -12,6 +12,7 @@ let knowledgeAgent = null;
 let knowledgeVersion = null;
 // Quelle lecture de la version est ouverte : le document, ou ses workflows. Gardée d'une version à l'autre.
 let knowledgeVue = 'doc';
+let knowledgeCarte = null; // la carte de la version affichée, pour l'export
 
 async function ouvrirDomainModal() {
   await loadRepoOptions();
@@ -72,6 +73,7 @@ async function montrerVersion(n) {
   $$('#knowledgeVersions .knowledge-version').forEach((b) => b.classList.toggle('active', Number(b.dataset.id) === Number(n)));
   const v = await api(`/agents/${knowledgeAgent.id}/knowledge/${n}`);
   $('#knowledgeBody').innerHTML = mdToHtml(v.content || '', IA);
+  knowledgeCarte = v.carte && (v.carte.workflows || []).length ? v.carte : null;
   afficherCarteWorkflows(v.carte);
   const nWf = v.carte ? (v.carte.workflows || []).length : 0;
   $('#knowledgeWfN').textContent = String(nWf);
@@ -96,7 +98,16 @@ function choisirVueConnaissance(vue) {
   $$('#knowledgeVue button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.vue === knowledgeVue)));
   $('#knowledgeBody').hidden = knowledgeVue !== 'doc';
   $('#knowledgeWf').hidden = knowledgeVue !== 'wf';
+  // L'export est celui de l'onglet Workflows : visible là, et seulement s'il y a une carte.
+  $('#knowledgeExportWf').hidden = knowledgeVue !== 'wf' || !knowledgeCarte;
 }
+onEl($('#knowledgeExportWf'), 'click', (e) => busy(e.currentTarget, async () => {
+  if (!knowledgeCarte) return;
+  try {
+    const nom = await exporterCarteWorkflows(knowledgeCarte, { agent: knowledgeAgent.name, version: knowledgeVersion });
+    toast(tr('agents.wf.exported', { file: nom }));
+  } catch (err) { toast(explainError(err.message), true); }
+}));
 onEl($('#knowledgeVue'), 'click', (e) => {
   const b = e.target.closest('button[data-vue]');
   if (b) choisirVueConnaissance(b.dataset.vue);
