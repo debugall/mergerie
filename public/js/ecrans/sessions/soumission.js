@@ -163,6 +163,7 @@ function setupTaskJira(branch) {
   // Les captures proposées appartiennent à l'ouverture précédente.
   piecesJiraProposees = [];
   const pieces = $('#taskJiraPieces'); if (pieces) { pieces.hidden = true; pieces.innerHTML = ''; }
+  oublierCommentairesJira();   // ceux du ticket d'avant
 }
 /* MES TICKETS, SOUS LE CHAMP. La plupart des sessions de codage partent d'un ticket : le champ
    propose ceux qui me sont affectés dès qu'on y entre, filtrés à la frappe (clé ou titre) ; en
@@ -234,6 +235,7 @@ $('#taskJiraFetch') && $('#taskJiraFetch').addEventListener('click', async () =>
     cleJiraDeLaSession = d.key;
     poserAttenduJira(d.attendu);   // `&&? …` : le scénario attendu de l'étape tests, à part de la demande
     await proposerPiecesJira(d);   // ses captures, à cocher, comme depuis « Faire coder l'IA »
+    proposerCommentairesJira(d);   // et ses commentaires, à cocher pour la demande
     $('#taskJiraStatus').textContent = tr('task.jira.added', { key: d.key });
     synchroniserJetonsDepots();   // les dépôts que le ticket nomme (`&&dépôt:branche`) rejoignent les lignes
     f.prompt.focus();

@@ -286,16 +286,23 @@ async function fetchIssue(cfg, key) {
     } catch { commentaires = []; }
   }
   const marqueur = marqueurTech(cfg);
+  /* Les images EMBARQUÉES d'un commentaire sont des pièces jointes du ticket : nom → id, pour les
+     rendre en vignette par le proxy (`![nom](/api/jira/attachment/id)`). Le « #tech », lui, part
+     dans le prompt : il garde le nom seul, une adresse de proxy ne dirait rien à l'agent. */
+  const attMap = {};
+  for (const a of fields.attachment || []) if (a && a.filename) attMap[String(a.filename).toLowerCase()] = String(a.id);
   return {
     key: data.key || key,
     summary: fields.summary || '',
     descriptionMd: adfToMarkdown(fields.description),
     techMd: commentaireTech(commentaires.map((cm) => adfToMarkdown(cm.body)), marqueur),
     techMarker: marqueur,
-    /* Les commentaires lisibles (les vingt derniers) : « Lancer ma journée » montre le ticket entier pour
-       choisir ses dépôts, sans relire Jira. */
-    comments: commentaires.slice(-20).map((cm) => ({
-      author: (cm.author && cm.author.displayName) || '', created: cm.created || '', bodyMd: adfToMarkdown(cm.body),
+    /* Les commentaires lisibles, tous ceux de la page reçue (100 au plus, sans appel de plus) :
+       « Lancer ma journée » montre le ticket entier pour choisir ses dépôts, et la modale de
+       session les propose à cocher. */
+    comments: commentaires.slice(-100).map((cm) => ({
+      id: cm.id ? String(cm.id) : '',
+      author: (cm.author && cm.author.displayName) || '', created: cm.created || '', bodyMd: adfToMarkdown(cm.body, { attachments: attMap }),
     })),
     /* LE STATUT ÉTAIT DANS LA RÉPONSE ET PARTAIT À LA POUBELLE. On le garde : c'est ce qui
        permet de dire « ticket en revue » sur une merge request SANS surveiller son ticket,
@@ -332,6 +339,20 @@ function commentaireTech(corps, marqueur = MARQUEUR_TECH_DEFAUT) {
     return s.replace(re, '').replace(/^[\s:—–-]+/, '').trim();
   }
   return '';
+}
+
+/* LES COMMENTAIRES À COCHER dans la modale de session. Même nettoyage que la description : les
+   lignes `&&>` (la demande) et `&&?` (le scénario attendu) n'en sortent jamais. Le commentaire
+   « #tech » est MARQUÉ — il est déjà dans le contexte, l'écran le montre coché et grisé —, le
+   premier seulement, comme `commentaireTech`. Un commentaire vide après nettoyage disparaît. */
+function commentairesSession(comments, marqueur = MARQUEUR_TECH_DEFAUT) {
+  let techVu = false;
+  return (comments || []).map((c, i) => {
+    const brut = String(c.bodyMd || '');
+    const tech = !techVu && !!commentaireTech([brut], marqueur);
+    if (tech) techVu = true;
+    return { id: String(c.id || `c${i}`), author: c.author || '', created: c.created || '', body: sansMarqueurs(brut).trim(), tech };
+  }).filter((c) => c.body);
 }
 
 // Bloc de contexte prêt à stocker : titre + description + le commentaire « #tech » s'il existe.
@@ -1090,4 +1111,4 @@ async function downloadAttachment(cfg, id) {
   return { filename: meta.filename || `piece-${id}`, mimeType: meta.mimeType || bin.contentType, buffer: bin.buffer };
 }
 
-module.exports = { issuesByKeys, isConfigured, request, commentaireTech, marqueurTech, detectTeamField, teamDe, CHAMP_SPRINT, jiraGet, jiraPost, searchAll, PLAFOND_PAGES, jqlDe, valeursJql, changedDuring, dateJql, epicChildren, updateComment, listComments, mdToAdf, statusOfKeys, projectStatuses, allFields, detectSprintField, sprintsDe, countMineInProgress, cleValide, fetchIssue, issueToContext, demandeTicket, adfToMarkdown, ticketKey, listAssignees, searchByAssignees, myself, issueDetail, issueUrl, downloadAttachment, transitions, transitionIssue, addComment };
+module.exports = { issuesByKeys, isConfigured, request, commentaireTech, commentairesSession, marqueurTech, detectTeamField, teamDe, CHAMP_SPRINT, jiraGet, jiraPost, searchAll, PLAFOND_PAGES, jqlDe, valeursJql, changedDuring, dateJql, epicChildren, updateComment, listComments, mdToAdf, statusOfKeys, projectStatuses, allFields, detectSprintField, sprintsDe, countMineInProgress, cleValide, fetchIssue, issueToContext, demandeTicket, adfToMarkdown, ticketKey, listAssignees, searchByAssignees, myself, issueDetail, issueUrl, downloadAttachment, transitions, transitionIssue, addComment };

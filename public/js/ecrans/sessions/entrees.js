@@ -192,6 +192,7 @@ async function openLocalTaskForJira(key) {
   $('#taskJiraKey').value = key;
   cleJiraDeLaSession = key;
   await proposerPiecesJira(issue);   // les captures du ticket, à cocher
+  proposerCommentairesJira(issue);   // et ses commentaires
   const blocs = [];
   if (issue) blocs.push(`${tr('task.jira.context-header', { key })}\n\n${(issue.context || '').trim()}`);
   if (md) blocs.push(`${tr('task.jira.spec-header', { key })}\n\n${md}`);
@@ -250,6 +251,7 @@ async function openTaskForJira(key) {
      en cases à cocher, cochées d'office s'il y en a trois ou moins (au-delà, choisir est le
      geste utile). Le téléchargement passe par le proxy existant. */
   await proposerPiecesJira(issue);
+  proposerCommentairesJira(issue);   // ses commentaires, à cocher : les cochés rejoignent la demande
   await majVerificateursSession('');   // §0 — idem depuis un ticket
   await appliquerDefautsSession(f);    // A20 — et les cases par défaut, comme partout ailleurs
   if (issue) poserAttenduJira(issue.attendu);   // `&&? …` du ticket : le scénario attendu, jamais la demande

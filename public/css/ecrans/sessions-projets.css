@@ -220,3 +220,24 @@ body.tab-cachee .target-bloc.is-running { animation-play-state: paused; }
 body.tab-cachee .sp-commune-bandeau { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .sp-commune-bandeau { animation: none; } }
 .sp-commune-reprise { display: flex; justify-content: flex-end; margin: var(--s-1) 0; }
+
+/* Les commentaires d'un ticket, à cocher pour la demande. */
+.task-jira-com { margin: 6px 0 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.task-jira-com #taskJiraComSel { font-size: var(--fs-xs); }
+.task-jira-com-panel { flex: 0 0 100%; display: flex; flex-direction: column; gap: 6px; }
+.task-jira-com-panel input[type="search"] { max-width: 320px; }
+.task-jira-com-list { max-height: 55vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
+#taskJiraComments .task-jira-com-item { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+#taskJiraComments .task-jira-com-item[hidden] { display: none; }
+.task-jira-com-tete { font-size: var(--fs-sm); margin: 0; cursor: pointer; }
+.task-jira-com-item:has(input:disabled) .task-jira-com-tete { cursor: default; opacity: .75; }
+.task-jira-com-corps { margin: 4px 0 0 24px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.task-jira-com-corps > :first-child { margin-top: 0; }
+.task-jira-com-corps > :last-child { margin-bottom: 0; }
+.task-jira-com-corps img { max-width: min(280px, 100%); max-height: 200px; height: auto; cursor: zoom-in;
+  border: 1px solid var(--line); border-radius: var(--r-sm); }
+/* Replié : six lignes environ, un fondu dit qu'il y a une suite. */
+.task-jira-com-item.plie .task-jira-com-corps { max-height: 150px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+.task-jira-com-plier { margin: 4px 0 0 24px; }
+.task-jira-com-list [data-no-match] { margin: 8px 10px; }

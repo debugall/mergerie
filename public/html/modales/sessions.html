@@ -30,6 +30,18 @@
                      dossier Téléchargements pour chaque bug d'affichage. -->
                 <div id="taskJiraPieces" class="jira-pieces" hidden></div>
             </div>
+            <!-- Les commentaires du ticket, à cocher : les cochés s'écrivent dans la demande, juste
+                 après le contexte du ticket (le « #tech » y est déjà, coché et grisé). Hors du bloc
+                 « Enrichir » : ils suivent le ticket ouvert, pas le réglage Jira — la démo ouvre des
+                 tickets sans Jira configuré. -->
+            <div id="taskJiraCom" class="task-jira-com" hidden>
+                <button type="button" id="taskJiraComBtn" class="btn btn-sm" aria-expanded="false" aria-controls="taskJiraComPanel"><svg class="ico ico-sm"><use href="#i-plus"/></svg><span data-i18n="task.jira.com.btn">Ajouter des commentaires</span> <span id="taskJiraComN" class="badge"></span></button>
+                <span id="taskJiraComSel" class="muted"></span>
+                <div id="taskJiraComPanel" class="task-jira-com-panel" hidden>
+                    <input id="taskJiraCommentFilter" type="search" autocomplete="off" placeholder="Filtrer par auteur ou texte…" data-i18n-placeholder="task.jira.com.filter" />
+                    <div id="taskJiraComments" class="task-jira-com-list"></div>
+                </div>
+            </div>
             <!-- QUEL AGENT PORTE CETTE SESSION. Juste APRÈS ce qu'on vient dire, et juste
                  AVANT les dépôts : choisir un agent change les cibles, il faut donc l'avoir
                  lu avant de les regarder. Pas plus haut — la première chose qu'on lit reste

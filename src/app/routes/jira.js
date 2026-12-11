@@ -167,7 +167,8 @@ app.post('/api/jira/fetch', wrap(async (req, res) => {
     const marqueur = jira.marqueurTech(getConfig());
     const tech = jira.commentaireTech((d.comments || []).map((c) => c.bodyMd), marqueur);
     const { demande, attendu, context } = jira.demandeTicket({ summary: d.summary, descriptionMd: d.descriptionMd || '', techMd: tech, techMarker: marqueur });
-    return res.json({ key: d.key, summary: d.summary, context, demande, attendu, attachments: pieces(d.attachments) });
+    return res.json({ key: d.key, summary: d.summary, context, demande, attendu, attachments: pieces(d.attachments),
+      comments: jira.commentairesSession(d.comments, marqueur) });
   }
   const cfg = getConfig();
   if (!jira.isConfigured(cfg)) throw new Error(t('err.jira.not-configured'));
@@ -176,6 +177,8 @@ app.post('/api/jira/fetch', wrap(async (req, res) => {
   res.json({
     key: issue.key, summary: issue.summary, context, demande, attendu,
     attachments: pieces(issue.attachments),
+    // Les commentaires, à cocher dans la modale de session : venus avec le ticket, aucun appel de plus.
+    comments: jira.commentairesSession(issue.comments, issue.techMarker),
   });
 }));
 app.get('/api/jira/watch', wrap((req, res) => {
