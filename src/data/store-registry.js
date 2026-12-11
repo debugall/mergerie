@@ -1085,7 +1085,7 @@ const REGISTRE = [
   {
     table: 'agent_knowledge', famille: 'P', uidPropre: true, cle: 'uid', chemin: 'agents/{agent}/knowledge-{uid}.md',
     fusion: 'append-only', locales: ['md_path', 'version'],
-    fichiers: ['agents/{agent}/knowledge-{uid}.json (repos, gaps, statut)'],
+    fichiers: ['agents/{agent}/knowledge-{uid}.json (repos, gaps, statut, workflows)'],
     note: 'la carte du code d’un agent de domaine : le document coûte des heures d’agent à '
       + 'produire, et c’est exactement ce qu’une équipe a intérêt à écrire une seule fois. '
       + '`version` est DÉRIVÉE — l’hydratation renumérote dans l’ordre des uid.',
@@ -1105,6 +1105,8 @@ const REGISTRE = [
          les sessions ne sont pas partagées sur ce dépôt. */
       task: r.task_id ? ctx.uid('task', r.task_id) : null,
       tokens: r.tokens,
+      // La carte des workflows voyage avec sa version : elle aussi coûte un run à produire.
+      workflows_json: r.workflows_json || null,
       created_at: r.created_at,
       activated_at: r.activated_at || null,
     }),
@@ -1119,6 +1121,7 @@ const REGISTRE = [
       status: doc.status || 'pending',
       task_id: doc.task ? ctx.id('task', doc.task) : null,
       tokens: doc.tokens || null,
+      workflows_json: doc.workflows_json || null,
       created_at: doc.created_at,
       activated_at: doc.activated_at || null,
     }),

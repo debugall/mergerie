@@ -1979,6 +1979,18 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
     'active', at(9), at(9));
   insK.run(notif, 3, ecrireK(notif, 3, corpsNotif(3)), reposNotif, null,
     'Dépôts ajoutés : aucun.\n2 chemins apparus.\nLe dossier des gabarits a été renommé.', '[]', 'pending', at(1), null);
+  /* La CARTE DES WORKFLOWS de « Notifications » : celle que rend le cartographe de démonstration,
+     sur les deux versions récentes. Les dépôts de démo ne sont pas clonés au seed : les preuves
+     sont marquées comme le contrôle les marquerait — celle qui cite un fichier absent du dépôt
+     reste non retrouvée, et l'écran le montre. */
+  {
+    const wf = require('../src/agent/workflows');
+    const { workflowsDemo } = require('../src/demo/agents');
+    const liste = wf.normaliser(workflowsDemo('groupe/api-core', 'groupe/webapp-front'));
+    for (const w of liste) for (const e of w.etapes) for (const pr of e.preuves) pr.ok = pr.fichier !== 'src/notify.js';
+    const carte = JSON.stringify({ workflows: liste, stats: wf.stats(liste) });
+    db.prepare('UPDATE agent_knowledge SET workflows_json = ? WHERE agent_id = ? AND version IN (2, 3)').run(carte, notif);
+  }
 
   // « BDD » : une seule version, en service.
   const bdd = insAgent.run('Accès base de données', 'Comment on parle à la base : connexions, migrations, transactions.',

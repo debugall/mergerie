@@ -110,7 +110,9 @@ app.put('/api/agents/:id/knowledge', wrap((req, res) => {
 app.post('/api/agents/:id/knowledge/refresh', wrap(async (req, res) => {
   const a = agentOu404(req.params.id);
   if (!a.is_domain) throw new Error(t('agents.err.not-domain'));
-  res.json(await agentprofile.refreshKnowledge(a, 'manual'));
+  const corps = req.body || {};
+  // « Dessiner les workflows » est une mise à jour qui DEMANDE la carte ; sans le champ, on suit la version en service.
+  res.json(await agentprofile.refreshKnowledge(a, 'manual', { workflows: 'workflows' in corps ? !!corps.workflows : null }));
 }));
 app.post('/api/agents/:id/knowledge/:version/activate', wrap((req, res) => {
   const a = agentOu404(req.params.id);
@@ -148,7 +150,7 @@ app.post('/api/agents/domain', wrap((req, res) => {
   const repoIds = choisis.length ? choisis.map((r) => r.repo_id) : corps.repo_ids;
   const branches = Object.fromEntries(choisis.filter((r) => r.branch).map((r) => [Number(r.repo_id), String(r.branch)]));
   res.json(agentprofile.lancer(carto, {
-    mode: 'ask', question: subject, repoIds, branches, triggeredBy: 'manual',
+    mode: 'ask', question: subject, repoIds, branches, triggeredBy: 'manual', workflows: !!corps.workflows,
   }));
 }));
 /* Déclencher un tick d'horaire à la main. Attendre la minute dans un test serait un pari sur

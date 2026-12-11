@@ -195,3 +195,69 @@
   background: var(--accent-btn); border-color: var(--accent-btn); color: var(--on-accent);
 }
 .agent-card .btn-agent-ask:hover { background: var(--accent-btn-hi); border-color: var(--accent-btn-hi); color: var(--on-accent); }
+
+/* ---------- La carte des workflows (modale Connaissance) ----------
+   Un diagramme d'état par workflow : des états réduits à leur titre, le détail dans une bulle.
+   Les couleurs portent un sens et un seul : l'accent pour l'agent IA, le vert pour une fin
+   réussie, le rouge pour une fin en échec ; le reste est à l'encre du thème. */
+.agents-wf-option { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.agents-wf-vues { display: flex; gap: 6px; margin-bottom: 10px; }
+.agents-wf-vues button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--panel2)); }
+/* La carte des workflows a besoin de hauteur : le diagramme passe sous la fiche du workflow. */
+.knowledge-main:has(> #knowledgeWf:not([hidden])) { max-height: 74vh; }
+.agents-wf-choix { display: flex; flex-wrap: wrap; gap: 6px; }
+.agents-wf-choix button[aria-pressed="true"] { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--on-accent); }
+.agents-wf-stats { margin: 8px 0 0; font-size: var(--fs-xs); }
+.agents-wf-fiche h4 { margin: 14px 0 4px; font-size: var(--fs-lg); }
+.agents-wf-fiche p { margin: 0 0 8px; max-width: 75ch; }
+.agents-wf-bornes { display: grid; grid-template-columns: repeat(auto-fit, minmax(16em, 1fr)); gap: 6px 24px; font-size: var(--fs-sm); }
+.agents-wf-bornes b, .agents-wf-attention b, .agents-wf-liens b { display: block; font-size: var(--fs-xs); color: var(--muted-text); font-weight: var(--fw-sem); }
+.agents-wf-attention { margin-top: 8px; font-size: var(--fs-sm); color: var(--red-text); }
+.agents-wf-attention ul { margin: 2px 0 0; padding-left: 18px; }
+.agents-wf-liens { margin-top: 8px; font-size: var(--fs-sm); }
+.agents-wf-liens b { display: inline; }
+.agents-wf-lien { border: 0; background: none; padding: 0; color: var(--accent-text); text-decoration: underline; cursor: pointer; font: inherit; }
+.agents-wf-fig { position: relative; overflow: auto; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 6px; }
+.agents-wf-fig svg { display: block; }
+.agents-wf-fig text { font-size: var(--fs-sm); fill: var(--text); }
+.agents-wf-fig .agents-wf-lb { font-size: var(--fs-xs); fill: var(--muted-text); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+.agents-wf-titre.agents-wf-ko { fill: var(--red-text); }
+.agents-wf-forme { fill: var(--panel2); stroke: var(--text); stroke-width: 1.2; }
+.agents-wf-t-ia { fill: color-mix(in srgb, var(--accent) 18%, var(--panel2)); stroke: var(--accent); }
+.agents-wf-t-attente { stroke-dasharray: 5 4; }
+.agents-wf-legende .agents-wf-t-attente { stroke-dasharray: 3 2; }
+.agents-wf-t-fin { stroke: var(--muted); stroke-width: 2.4; }
+.agents-wf-n-succes { stroke: var(--green); fill: color-mix(in srgb, var(--green) 14%, var(--panel2)); }
+.agents-wf-n-echec { stroke: var(--red); fill: color-mix(in srgb, var(--red) 12%, var(--panel2)); }
+.agents-wf-etat { cursor: pointer; outline: none; }
+.agents-wf-etat:hover .agents-wf-forme { stroke-width: 2.2; }
+.agents-wf-etat:focus-visible .agents-wf-forme, .agents-wf-etat.sel .agents-wf-forme { stroke-width: 2.8; }
+/* Un état qu'aucune preuve ne tient : visible d'un coup d'œil, à lire avec réserve. */
+.agents-wf-sans .agents-wf-forme { stroke: var(--amber); }
+.agents-wf-fl { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-linejoin: round; }
+.agents-wf-async { stroke: var(--accent); stroke-dasharray: 6 4; }
+.agents-wf-retour { stroke: var(--muted); stroke-dasharray: 4 4; }
+.agents-wf-pointe { fill: var(--text); }
+.agents-wf-pointe-async { fill: var(--accent); }
+.agents-wf-pointe-retour { fill: var(--muted); }
+.agents-wf-debut { fill: var(--text); }
+.agents-wf-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: var(--fs-xs); color: var(--muted-text); }
+.agents-wf-legende span { display: inline-flex; gap: 6px; align-items: center; }
+.agents-wf-bulle {
+  position: absolute; z-index: var(--z-pop); width: 320px; max-height: 50vh; overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md);
+  padding: 12px 14px; font-size: var(--fs-sm); box-shadow: 0 6px 20px rgba(0,0,0,.25);
+}
+.agents-wf-bulle h4, .agents-wf-fiche h4 { text-transform: none; letter-spacing: normal; }
+.agents-wf-bulle h4 { margin: 2px 24px 6px 0; font-size: var(--fs-md); }
+.agents-wf-bulle p { margin: 0 0 8px; }
+.agents-wf-bulle ul { margin: 0 0 8px; padding-left: 18px; }
+.agents-wf-x { position: absolute; right: 4px; top: 2px; border: 0; background: none; color: var(--text); font-size: var(--fs-xl); cursor: pointer; padding: 2px 8px; }
+.agents-wf-k, .agents-wf-t { font-size: var(--fs-xs); color: var(--muted-text); font-weight: var(--fw-sem); }
+.agents-wf-t { margin-top: 6px; }
+.agents-wf-code { font-family: var(--ff-mono); font-size: var(--fs-2xs); color: var(--muted-text); overflow-wrap: anywhere; }
+.agents-wf-code .agents-wf-ko { text-decoration: line-through; }
+.agents-wf-bulle .agents-wf-ko { color: var(--red-text); }
+@media (max-width: 640px) {
+  .agents-wf-bulle { position: fixed; left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; }
+}

@@ -10,10 +10,13 @@
 let agentFiltreSessions = 0;
 let knowledgeAgent = null;
 let knowledgeVersion = null;
+// Quelle lecture de la version est ouverte : le document, ou ses workflows. Gardée d'une version à l'autre.
+let knowledgeVue = 'doc';
 
 async function ouvrirDomainModal() {
   await loadRepoOptions();
   $('#domainSubject').value = '';
+  $('#domainWorkflows').checked = true;
   /* Une branche par dépôt, en combo à recherche ; vide = branche par défaut. Hors du `<label>` :
      un clic dans le combo ne doit pas cocher le dépôt. */
   $('#domainRepos').innerHTML = repoOptions.map((r) => `<div class="agent-repo-row" data-row data-repo="${r.id}" data-cherche="${esc(r.project.toLowerCase())}">
@@ -35,7 +38,7 @@ onEl($('#domainForm'), 'submit', async (e) => {
     repo_id: Number(c.value), branch: c.closest('.agent-repo-row').querySelector('.dom-branch').value,
   }));
   try {
-    await busy($('#domainStart'), () => api('/agents/domain', { method: 'POST', body: { subject, repos } }));
+    await busy($('#domainStart'), () => api('/agents/domain', { method: 'POST', body: { subject, repos, workflows: $('#domainWorkflows').checked } }));
     $('#domainModal').hidden = true;
     toast(tr('agents.domain.started'));
     // La cartographie est une session comme une autre : on va la regarder tourner.
@@ -57,6 +60,7 @@ async function ouvrirConnaissance(a, { pending = false } = {}) {
       <span class="muted">${esc(fmtDate(v.created_at))}</span>
       ${v.tokens ? `<span class="muted knowledge-tok">${esc(tr('agents.card.tokens', { n: fmtMilliers(v.tokens) }))}</span>` : ''}
       ${v.unverified ? `<span class="badge k-warn">${esc(tr('agents.card.unverified', { n: v.unverified, count: v.unverified }))}</span>` : ''}
+      ${v.workflows ? `<span class="badge">${esc(tr('agents.wf.badge', { n: v.workflows.workflows, count: v.workflows.workflows }))}</span>` : ''}
     </button>`).join('') || `<div class="muted">${esc(tr('agents.knowledge.none'))}</div>`;
   const choisie = pending ? (vs.find((v) => v.status === 'pending') || vs[0]) : (vs.find((v) => v.status === 'active') || vs[0]);
   $('#knowledgeModal').hidden = false;
@@ -68,7 +72,12 @@ async function montrerVersion(n) {
   $$('#knowledgeVersions .knowledge-version').forEach((b) => b.classList.toggle('active', Number(b.dataset.id) === Number(n)));
   const v = await api(`/agents/${knowledgeAgent.id}/knowledge/${n}`);
   $('#knowledgeBody').innerHTML = mdToHtml(v.content || '', IA);
-  $('#knowledgeBody').hidden = false;
+  afficherCarteWorkflows(v.carte);
+  const nWf = v.carte ? (v.carte.workflows || []).length : 0;
+  $('#knowledgeWfN').textContent = String(nWf);
+  $('#knowledgeWfN').hidden = !nWf;
+  $('#knowledgeDrawWf').hidden = !!nWf;
+  choisirVueConnaissance(knowledgeVue);
   $('#knowledgeEdit').hidden = true;
   $('#knowledgeEdit').value = v.content || '';
   $('#knowledgeSave').hidden = true;
@@ -81,6 +90,27 @@ async function montrerVersion(n) {
     box.innerHTML = `<p class="muted">${esc(v.diff_summary || '')}</p>${diffLignesHtml(avant, v.content || '')}`;
   }
 }
+
+function choisirVueConnaissance(vue) {
+  knowledgeVue = vue === 'wf' ? 'wf' : 'doc';
+  $$('#knowledgeVue button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.vue === knowledgeVue)));
+  $('#knowledgeBody').hidden = knowledgeVue !== 'doc';
+  $('#knowledgeWf').hidden = knowledgeVue !== 'wf';
+}
+onEl($('#knowledgeVue'), 'click', (e) => {
+  const b = e.target.closest('button[data-vue]');
+  if (b) choisirVueConnaissance(b.dataset.vue);
+});
+/* « Dessiner les workflows » : une mise à jour de la connaissance qui DEMANDE la carte. Elle
+   arrive comme toute mise à jour, en version « à valider » — la version en service ne bouge pas. */
+onEl($('#knowledgeDrawWf'), 'click', (e) => busy(e.currentTarget, async () => {
+  try {
+    await api(`/agents/${knowledgeAgent.id}/knowledge/refresh`, { method: 'POST', body: { workflows: true } });
+    toast(tr('agents.wf.started'));
+    $('#knowledgeModal').hidden = true;
+    await loadAgentList();
+  } catch (err) { toast(explainError(err.message), true); }
+}));
 
 /* Un diff de LIGNES, calculé ici : la plus longue sous-séquence commune, puis ce qui reste de
    part et d'autre. Une carte fait deux pages — pas la peine de charger une bibliothèque. */
@@ -115,6 +145,7 @@ onEl($('#knowledgeVersions'), 'click', (e) => {
   if (b) montrerVersion(Number(b.dataset.id));
 });
 onEl($('#knowledgeEditBtn'), 'click', () => {
+  choisirVueConnaissance('doc');
   $('#knowledgeBody').hidden = true;
   $('#knowledgeEdit').hidden = false;
   $('#knowledgeSave').hidden = false;

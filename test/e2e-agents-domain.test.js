@@ -85,6 +85,50 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     assert.ok(a.knowledge_prompt.includes('notifications'), a.knowledge_prompt);
   });
 
+  /* LA CARTE DES WORKFLOWS, demandée par la case cochée d'office de la modale : le décor de démo
+     la rend dans un vrai bloc `<<<WORKFLOWS>>>`, au nonce du cartographe. Ses preuves citent un
+     fichier présent dans les dépôts de test (`src/app.js`) et d'autres absents : le contrôle doit
+     retrouver les unes et pas les autres. */
+  test('la cartographie range une carte des workflows, preuves rouvertes dans le code', async () => {
+    const a = (await app.api('GET', '/api/agents')).body.find((x) => x.is_domain);
+    const t = (await app.api('GET', '/api/tasks')).body.find((x) => /notification/i.test(x.prompt));
+    assert.match(t.prompt, /<<<WORKFLOWS /, 'la case cochée a demandé la carte au cartographe');
+    const v = (await app.api('GET', `/api/agents/${a.id}/knowledge/1`)).body;
+    assert.ok(v.carte, 'aucune carte rangée');
+    assert.deepEqual(v.carte.workflows.map((w) => w.id), ['emettre-notification', 'afficher-toast']);
+    const s = v.carte.stats;
+    assert.ok(s.preuves_ok > 0 && s.preuves_ok < s.preuves, `retrouvées ${s.preuves_ok} sur ${s.preuves}`);
+    assert.ok(!/"etapes"/.test(v.content), 'le JSON de la carte ne pollue pas le document');
+  });
+
+  test('« Workflows » dessine le diagramme d’état ; un clic sur un état ouvre sa bulle', async () => {
+    await allerAgents();
+    await carteDomaine().locator('.btn-agent-knowledge').click();
+    await page.waitForSelector('#knowledgeModal:not([hidden])');
+    await page.waitForFunction(() => document.querySelector('#knowledgeWfN') && !document.querySelector('#knowledgeWfN').hidden);
+    assert.ok(await page.locator('#knowledgeDrawWf').isHidden(), 'une version qui a sa carte ne propose pas de la dessiner');
+    await page.locator('#knowledgeVue button[data-vue="wf"]').click();
+    await page.waitForSelector('#knowledgeWf:not([hidden]) .agents-wf-etat');
+    assert.ok(await page.locator('#knowledgeBody').isHidden());
+    // Une étape par état, et une fin atteinte d'un seul endroit n'est pas dupliquée.
+    assert.equal(await page.locator('#knowledgeWf .agents-wf-etat').count(), 7);
+    assert.equal(await page.locator('#knowledgeWf .agents-wf-async').count() >= 1, true, 'le passage par la file est tracé');
+    await page.locator('#knowledgeWf .agents-wf-etat[data-e="e2"]').click();
+    await page.waitForSelector('#knowledgeWf .agents-wf-bulle');
+    const bulle = await page.locator('#knowledgeWf .agents-wf-bulle').innerText();
+    assert.match(bulle, /Posée sur le bus/);
+    assert.match(bulle, /src\/notify\.js:12/);
+    assert.equal(await page.locator('#knowledgeWf .agents-wf-bulle .agents-wf-code .agents-wf-ko').count(), 1, 'la preuve absente est barrée');
+    // L'autre workflow, et sa boucle « rien de neuf » tracée en retour.
+    await page.locator('#knowledgeWf .agents-wf-choix button[data-w="afficher-toast"]').click();
+    await page.waitForSelector('#knowledgeWf .agents-wf-retour');
+    assert.equal(await page.locator('#knowledgeWf .agents-wf-bulle').count(), 0, 'changer de workflow ferme la bulle');
+    await page.locator('#knowledgeVue button[data-vue="doc"]').click();
+    await page.waitForSelector('#knowledgeBody:not([hidden])');
+    await page.locator('#knowledgeClose').click();
+    await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
+  });
+
   test('un chemin qui n’existe pas est compté et marqué « non vérifié »', async () => {
     // Un chemin plausible fait perdre plus de temps qu'une carte absente : on le dit.
     const a = (await app.api('GET', '/api/agents')).body.find((x) => x.is_domain);
@@ -136,6 +180,9 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     // La mise à jour est une session portée par l'agent de DOMAINE, pas par le cartographe.
     const runs = (await app.api('GET', `/api/tasks?agent_id=${a.id}`)).body;
     assert.ok(runs.length >= 2, 'la mise à jour apparaît sur la carte de l’agent');
+    // Une carte demandée une fois ne disparaît pas à la mise à jour suivante.
+    const v = (await app.api('GET', `/api/agents/${a.id}/knowledge/${a.knowledge.pending_version}`)).body;
+    assert.equal((v.carte || { workflows: [] }).workflows.length, 2, 'la version en attente a perdu sa carte');
   });
 
   test('« Relire et valider » : le diff s’affiche, et le bouton bascule la version', async () => {

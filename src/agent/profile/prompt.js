@@ -14,6 +14,7 @@ const { t } = i18n;
 const knowledge = require('../knowledge');
 const { OUTILS_DEFAUT, jsonOu, repos } = require('./modele');
 const { nonceAgentRun } = require('../protocol');
+const workflowsCarte = require('../workflows');
 /* Le backend qui recevra ce prompt : celui du profil de CLI courant s'il y en a un, sinon celui
    du binaire des réglages. Requis à l'appel : `copilot` lit la configuration à son chargement. */
 function backendCourant() {
@@ -81,7 +82,7 @@ function systemPromptFor(task, agent) {
 }
 /* ---------- La demande (§8.6) ---------- */
 
-function composer(agent, { question, targets, kind, entrees, backend = backendCourant() }) {
+function composer(agent, { question, targets, kind, entrees, backend = backendCourant(), workflows = false }) {
   const cfg = getConfig();
   const morceaux = [];
 
@@ -136,6 +137,8 @@ function composer(agent, { question, targets, kind, entrees, backend = backendCo
   const nonce = nonceAgentRun(agent.id);
   if (agent.builtin_key === 'investigator') prompt += PROTO_REPO(nonce);
   if (agent.builtin_key === 'cartographer') prompt += PROTO_AGENT(nonce);
+  // La carte des workflows se DEMANDE : elle allonge le run, on ne la paie que si on la veut.
+  if (agent.builtin_key === 'cartographer' && workflows) prompt += PROTO_WORKFLOWS(nonce);
   if (agent.knowledge_prompt) prompt += PROTO_STALE(nonce);
   if (agent.output_kind === 'note_page') prompt += PROTO_PAGES(nonce);
   return { prompt, kind: kind || agent.kind };
@@ -145,6 +148,9 @@ function composer(agent, { question, targets, kind, entrees, backend = backendCo
    savoir — le bouton « Corriger sur X » disparaîtrait sans un mot. */
 const PROTO_REPO = (nonce) => `\n\n---\n${t('agents.proto.repo')}\n\n<<<REPO ${nonce}\n<projet> | <chemin> | <ligne>\nREPO ${nonce}>>>\n`;
 const PROTO_AGENT = (nonce) => `\n\n---\n${t('agents.proto.agent')}\n\n<<<AGENT ${nonce}\nname: <nom>\nrepo: <projet> | <rôle>\npath: <projet> | <chemin>\nAGENT ${nonce}>>>\n`;
+/* La carte des workflows : la consigne dit COMMENT la construire (inventaire, fiches lues dans le
+   code, contre-vérification), le gabarit dit sous quelle forme la rendre. */
+const PROTO_WORKFLOWS = (nonce) => `\n\n---\n${t('agents.proto.workflows')}\n\n<<<WORKFLOWS ${nonce}\n${workflowsCarte.GABARIT}\nWORKFLOWS ${nonce}>>>\n`;
 const PROTO_STALE = (nonce) => `\n\n---\n${t('agents.proto.stale')}\n\n<<<STALE ${nonce}\n<projet> | <chemin> | <ce qui ne colle plus>\nSTALE ${nonce}>>>\n`;
 /* La sortie « page de notes » peut se DÉCOUPER. Le texte hors bloc devient la page racine,
    chaque bloc une sous-page. Combien et comment, c'est l'agent qui en juge : lui seul sait
@@ -178,11 +184,11 @@ function ciblesDe(agent, { repoIds, branches = null }) {
   const gardes = vises ? perimetre.filter((r) => vises.includes(r.repo_id)) : perimetre;
   return gardes.map((r) => ({ repo_id: r.repo_id, branch: brancheDe(r.repo_id, r.branch), base_branch: null }));
 }
-function materialize(agent, { mode = 'ask', question = '', repoIds = null, branches = null } = {}) {
+function materialize(agent, { mode = 'ask', question = '', repoIds = null, branches = null, workflows = false } = {}) {
   const defauts = jsonOu(agent.defaults_json, {});
   const targets = ciblesDe(agent, { repoIds, branches });
   const kind = mode === 'code' ? 'code' : 'explore';
-  const { prompt } = composer(agent, { question, targets, kind });
+  const { prompt } = composer(agent, { question, targets, kind, workflows });
   return {
     kind,
     targets,
@@ -210,5 +216,5 @@ function previewFor(agent, backend) {
 }
 
 module.exports = {
-  cheminsLecture, optionsFor, systemPromptFor, composer, PROTO_REPO, PROTO_AGENT, PROTO_STALE, PROTO_PAGES, ciblesDe, materialize, previewFor,
+  cheminsLecture, optionsFor, systemPromptFor, composer, PROTO_REPO, PROTO_AGENT, PROTO_STALE, PROTO_PAGES, PROTO_WORKFLOWS, ciblesDe, materialize, previewFor,
 };

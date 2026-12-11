@@ -25,6 +25,7 @@ const git = require('../git/git');
 const notes = require('../notes/notes');
 const protocol = require('./protocol');
 const glob = require('../core/glob');   // B7 : un chemin de carte peut porter une étoile
+const workflows = require('./workflows');
 const { getConfig } = require('../data/config');
 const { agentsDir } = require('../core/paths');
 const i18n = require('../core/i18n');
@@ -58,13 +59,14 @@ function versions(agentId) {
       gaps: jsonOu(v.gaps_json, []).length,
       tokens: tokensDe(v),
       repos: jsonOu(v.repos_json, []),
+      workflows: (jsonOu(v.workflows_json, null) || { stats: null }).stats,
     }));
 }
 
 function versionDe(agentId, numero) {
   const v = db.prepare('SELECT * FROM agent_knowledge WHERE agent_id = ? AND version = ?').get(agentId, Number(numero));
   if (!v) return null;
-  return { ...versions(agentId).find((x) => x.version === v.version), content: lireFichier(v) };
+  return { ...versions(agentId).find((x) => x.version === v.version), content: lireFichier(v), carte: workflows.relire(v.workflows_json) };
 }
 
 /* ---------- L'en-tête <<<AGENT>>> ---------- */
@@ -162,7 +164,7 @@ function conserverNotes(nouveau, ancien) {
 
 /* ---------- Écrire une version ---------- */
 
-function ecrireVersion(agentId, { contenu, reposJson, taskId, diffSummary, gapsJson, status }) {
+function ecrireVersion(agentId, { contenu, reposJson, taskId, diffSummary, gapsJson, status, workflowsJson = null }) {
   const dernier = db.prepare('SELECT MAX(version) v FROM agent_knowledge WHERE agent_id = ?').get(agentId);
   const n = ((dernier && dernier.v) || 0) + 1;
   const mdPath = path.join(agentsDir(agentId), `knowledge-v${n}.md`);
@@ -178,10 +180,10 @@ function ecrireVersion(agentId, { contenu, reposJson, taskId, diffSummary, gapsJ
     if (status === 'active') {
       db.prepare("UPDATE agent_knowledge SET status = 'superseded' WHERE agent_id = ? AND status = 'active'").run(agentId);
     }
-    const id = db.prepare(`INSERT INTO agent_knowledge (agent_id, version, md_path, repos_json, task_id, diff_summary, gaps_json, status, created_at, activated_at, tokens)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(agentId, n, mdPath, JSON.stringify(reposJson || []), taskId || null,
+    const id = db.prepare(`INSERT INTO agent_knowledge (agent_id, version, md_path, repos_json, task_id, diff_summary, gaps_json, status, created_at, activated_at, tokens, workflows_json)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(agentId, n, mdPath, JSON.stringify(reposJson || []), taskId || null,
       diffSummary || null, JSON.stringify(gapsJson || []), status, now, status === 'active' ? now : null,
-      copilot.countTokens(contenu)).lastInsertRowid;
+      copilot.countTokens(contenu), workflowsJson).lastInsertRowid;
     for (const r of remplacees) store.rafraichir('agent_knowledge', r.id);
     return id;
   });
@@ -218,7 +220,11 @@ async function reposJsonDe(cfg, repos, verified, unverified) {
    n'entre jamais en service sans un clic (décision 6). */
 async function ingest(task, agentCarto, texte, onLog = () => {}) {
   const cfg = getConfig();
-  const tete = parseHeader(texte, protocol.nonceAgentRun(agentCarto.id));
+  const nonce = protocol.nonceAgentRun(agentCarto.id);
+  /* La carte des workflows d'abord : son bloc sort du texte avant tout le reste, sinon son
+     JSON finirait dans le document de connaissance — et dans le prompt de chaque run. */
+  const blocWf = protocol.extraire(texte, 'WORKFLOWS', nonce);
+  const tete = parseHeader(blocWf.rest, nonce);
   if (!tete || !tete.name) {
     onLog(t('agents.err.no-agent-header'));
     return null;
@@ -240,6 +246,8 @@ async function ingest(task, agentCarto, texte, onLog = () => {}) {
   const { verified, unverified } = verifierChemins(cfg, tete.paths.filter((p) => connus.some((r) => r.project === p.project)));
   let contenu = marquerNonVerifies(tete.rest, unverified);
   const reposJson = await reposJsonDe(cfg, connus, verified, unverified);
+  const carte = blocWf.block ? carteDe(cfg, blocWf.block, connus, onLog) : null;
+  const workflowsJson = carte ? JSON.stringify(carte) : null;
 
   if (majDe) {
     const ancien = contenuActif(majDe);
@@ -248,9 +256,11 @@ async function ingest(task, agentCarto, texte, onLog = () => {}) {
       contenu,
       reposJson,
       taskId: task.id,
-      diffSummary: diffSummary(ancien, contenu, reposJson, jsonOu((versionActive(majDe.id) || {}).repos_json, [])),
+      diffSummary: [diffSummary(ancien, contenu, reposJson, jsonOu((versionActive(majDe.id) || {}).repos_json, [])),
+        carte ? t('agents.diff.workflows', { n: carte.stats.workflows, count: carte.stats.workflows }) : ''].filter(Boolean).join('\n'),
       gapsJson: [],
       status: 'pending',
+      workflowsJson,
     });
     onLog(t('agents.log.knowledge-pending', { name: majDe.name, version: v.version }));
     return { agent_id: majDe.id, version: v.version, status: 'pending' };
@@ -274,9 +284,24 @@ async function ingest(task, agentCarto, texte, onLog = () => {}) {
       branch: (db.prepare('SELECT branch FROM task_target WHERE task_id = ? AND repo_id = ?').get(task.id, r.repo_id) || {}).branch || '',
     })),
   });
-  const v = ecrireVersion(cree.id, { contenu, reposJson, taskId: task.id, gapsJson: [], status: 'active' });
+  const v = ecrireVersion(cree.id, { contenu, reposJson, taskId: task.id, gapsJson: [], status: 'active', workflowsJson });
   onLog(t('agents.log.agent-created', { name: cree.name, version: v.version }));
   return { agent_id: cree.id, version: v.version, status: 'active' };
+}
+
+/* Le bloc `<<<WORKFLOWS>>>`, rendu à la forme qu'on range : chaque preuve rouverte sous le
+   clone de son projet (les clones viennent d'être rafraîchis plus haut). Illisible = journalisé
+   et ignoré : la connaissance, elle, est bonne, et ne doit pas se perdre avec la carte. */
+function carteDe(cfg, bloc, connus, onLog) {
+  const dirs = new Map();
+  for (const r of connus) {
+    const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(r.repo_id);
+    try { const d = repo ? git.cloneDirFor(cfg, repo) : null; if (d && fs.existsSync(d)) dirs.set(r.project, d); } catch { /* non cloné */ }
+  }
+  const carte = workflows.construire(bloc, dirs);
+  if (!carte || !carte.workflows.length) { onLog(t('agents.log.workflows-invalid')); return null; }
+  onLog(t('agents.log.workflows', { n: carte.stats.workflows, count: carte.stats.workflows, ok: carte.stats.preuves_ok, total: carte.stats.preuves }));
+  return carte;
 }
 
 function nomLibre(base) {
@@ -341,6 +366,8 @@ function editer(agent, contenu) {
     taskId: null,
     gapsJson: jsonOu((active || {}).gaps_json, []),
     status: 'active',
+    // Corriger le texte à la main ne redessine pas les workflows : ceux de la version en service suivent.
+    workflowsJson: (active || {}).workflows_json || null,
   });
   return { version: v.version };
 }

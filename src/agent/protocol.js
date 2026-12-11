@@ -9,6 +9,7 @@
  *   <<<AGENT>>>  le cartographe décrit l'agent à créer → une ligne `agent` + son périmètre
  *   <<<STALE>>>  un agent de domaine signale ce qu'il a vu de faux dans sa connaissance
  *   <<<PAGE>>>   un agent à sortie « page de notes » découpe sa doc en sous-pages (répétable)
+ *   <<<WORKFLOWS>>> le cartographe décrit les parcours du sujet en JSON (`workflows.js`)
  *
  * RÈGLE : un bloc mal formé n'est JAMAIS une erreur de run. L'agent a travaillé, son rapport
  * est lisible ; c'est le protocole qui a raté, et le run vaut mieux que son protocole. On
@@ -76,7 +77,7 @@ function extraireTous(text, nom, nonce) {
    quand il est réutilisé : `taskrunner.redigerTranscription`, `partage.js`). */
 // DIAGNOSTIC : la cause d'une branche qui casse un vérificateur de la chaîne de validation (`jobs/chaine-verif.js`).
 // COUVERT : à l'étape tests de la chaîne, les tests existants que la session cite au lieu d'en écrire.
-const NOMS = ['REPO', 'AGENT', 'STALE', 'PAGE', 'SPEC', 'DIAGNOSTIC', 'COUVERT'];
+const NOMS = ['REPO', 'AGENT', 'STALE', 'PAGE', 'SPEC', 'DIAGNOSTIC', 'COUVERT', 'WORKFLOWS'];
 function nettoyer(text) {
   let s = String(text || '');
   for (const n of NOMS) {

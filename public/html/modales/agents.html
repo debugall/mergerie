@@ -144,6 +144,10 @@
                 <input id="domainRepoFilter" class="search" type="search" placeholder="Filtrer les dépôts…" data-i18n-placeholder="agents.f.repo-filter-ph" data-i18n-aria="agents.f.repo-filter-aria" aria-label="Filtrer les dépôts" />
                 <div id="domainRepos" class="check-list"></div>
             </div>
+            <div class="agents-wf-option">
+                <label class="inline-check"><input type="checkbox" id="domainWorkflows" checked /><span data-i18n="agents.domain.workflows">Dessiner aussi ses workflows en diagrammes d'état</span></label>
+                <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.domain.workflows-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+            </div>
             <div class="modal-actions">
                 <button type="button" id="domainCancel" class="btn" data-i18n="task.btn.annuler">Annuler</button>
                 <button type="submit" id="domainStart" class="btn btn-primary"><svg class="ico"><use href="#i-search"/></svg><span data-i18n="agents.domain.start">Cartographier</span></button>
@@ -159,7 +163,13 @@
         <div class="knowledge-split">
             <div id="knowledgeVersions" class="knowledge-versions"></div>
             <div class="knowledge-main">
+                <!-- Deux lectures d'une même version : le document, et ses workflows en diagrammes d'état. -->
+                <div id="knowledgeVue" class="agents-wf-vues" role="group">
+                    <button type="button" class="btn btn-sm" data-vue="doc" aria-pressed="true" data-i18n="agents.wf.tab-doc">Document</button>
+                    <button type="button" class="btn btn-sm" data-vue="wf" aria-pressed="false"><span data-i18n="agents.wf.tab-map">Workflows</span> <span id="knowledgeWfN" class="badge" hidden></span></button>
+                </div>
                 <div id="knowledgeBody" class="md-body"></div>
+                <div id="knowledgeWf" class="agents-wf" hidden></div>
                 <textarea id="knowledgeEdit" rows="18" hidden spellcheck="false"></textarea>
                 <div id="knowledgeDiff" class="diff-body" hidden></div>
             </div>
@@ -167,6 +177,7 @@
         <div class="modal-actions">
             <button type="button" id="knowledgeClose" class="btn" data-i18n="ui.close">Fermer</button>
             <button type="button" id="knowledgePublish" class="btn"><svg class="ico"><use href="#i-clip"/></svg><span data-i18n="agents.btn.publish">Publier dans les notes</span></button>
+            <button type="button" id="knowledgeDrawWf" class="btn" hidden data-i18n-title="agents.wf.draw-title" title="Relance le cartographe sur ce sujet en lui demandant aussi la carte des workflows : une nouvelle version, à valider."><svg class="ico"><use href="#i-search"/></svg><span data-i18n="agents.wf.draw">Dessiner les workflows</span></button>
             <button type="button" id="knowledgeEditBtn" class="btn"><svg class="ico"><use href="#i-edit"/></svg><span data-i18n="ui.edit">Modifier</span></button>
             <button type="button" id="knowledgeSave" class="btn btn-primary" hidden><svg class="ico"><use href="#i-save"/></svg><span data-i18n="settings.btn.enregistrer">Enregistrer</span></button>
             <button type="button" id="knowledgeValidate" class="btn btn-primary" hidden><svg class="ico"><use href="#i-check"/></svg><span data-i18n="agents.btn.validate">Valider cette version</span></button>
