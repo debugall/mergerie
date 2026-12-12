@@ -110,6 +110,12 @@ describe('Live — direct et veille, zone par zone', () => {
     const beta = v.depots.find((d) => d.project === 'grp/beta');
     assert.equal(beta.merges, 0);
     assert.equal(beta.dernier_merge.mr, '!5', 'neuf jours : hors de la semaine, mais c’est bien le dernier');
+    // Les MR ouvertes en conflit d'un dépôt : le requin de l'aquarium.
+    assert.equal(beta.conflits, 0);
+    db.prepare("UPDATE mr SET has_conflicts = 1 WHERE repo_id = ? AND merged_at IS NULL").run(ids['grp/beta']);
+    const frais = (await app.api('GET', '/api/live/veille?fresh=1')).body;
+    assert.equal(frais.depots.find((d) => d.project === 'grp/beta').conflits, 1);
+    db.prepare('UPDATE mr SET has_conflicts = 0 WHERE repo_id = ?').run(ids['grp/beta']);
     const fiche = (cle) => v.affiche.find((a) => a.cle === cle);
     assert.equal(fiche('reconcilier').tickets[0].key, 'LIVE-7');
     assert.deepEqual(fiche('livres').keys, ['LIVE-3']);
@@ -349,8 +355,8 @@ describe('Live — direct et veille, zone par zone', () => {
 
     test('au survol, une bulle dit ce que montre l’élément — et l’écran attend qu’on l’ait lue', async () => {
       const bulle = page.locator('#liveInfo');
-      // Le rond d'un dépôt : le détail de son activité, et comment lire la carte.
-      await page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"] .live-bulle').hover();
+      // Le poisson d'un dépôt (survolé par son nom : lui nage) : le détail de son activité.
+      await page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"] .live-etiquette').hover();
       await bulle.waitFor({ state: 'visible' });
       assert.equal(await bulle.locator('.live-info-titre').textContent(), 'grp/alpha');
       const lignes = await bulle.locator('dt').allTextContents();
@@ -360,7 +366,21 @@ describe('Live — direct et veille, zone par zone', () => {
       assert.equal(ligne('Activité sur 7 jours'), '3', 'un merge compte triple');
       // Les deux verdicts semés ont la même date : l'un ou l'autre, mais jamais « aucune ».
       assert.match(ligne('Dernière vérification'), /^(verte|rouge)$/);
-      assert.match(await bulle.locator('.live-info-note').textContent(), /^Taille du rond : activité de la semaine/);
+      assert.match(await bulle.locator('.live-info-note').textContent(), /^Taille du poisson : activité de la semaine/);
+      // Le « i » de l'aquarium : la légende de tout ce qu'il montre.
+      await page.locator('#liveCarte .live-aqua-i').hover();
+      await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'Lire l’aquarium');
+      assert.deepEqual(await bulle.locator('dt').allTextContents(),
+        ['Taille du poisson', 'Nage', 'Couleur', 'Petit banc qui le suit', 'Bulles qui montent', 'Requin qui tourne autour', 'Nom sous le poisson']);
+      assert.match(await bulle.locator('dd').nth(5).textContent(), /en conflit/);
+      assert.match(await bulle.getAttribute('class'), /is-large/);
+      await page.mouse.move(2, 2);
+      await bulle.waitFor({ state: 'hidden' });
+      // Au clavier aussi : le « i » prend le focus et montre la légende.
+      await page.locator('#liveCarte .live-aqua-i').focus();
+      await bulle.waitFor({ state: 'visible' });
+      await page.locator('#liveCarte .live-aqua-i').blur();
+      await bulle.waitFor({ state: 'hidden' });
       // Une tuile : la semaine jour par jour, et la semaine d'avant.
       await page.locator('#liveAffiche .live-tuile', { hasText: 'Merges' }).hover();
       await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'Merges');
@@ -381,9 +401,76 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.mouse.move(2, 2);
     });
 
-    test('la carte : anneau, chiffres qui défilent, projecteur sur un dépôt avec sa fiche', async () => {
+    test('l’aquarium : chaque détail d’un poisson est une donnée du dépôt', async () => {
+      const d = await page.evaluate(() => liveEtat.veille.depots.find((x) => x.project === 'grp/alpha'));
+      const poisson = (nom) => page.evaluate((n) => {
+        const p = liveAquaEtat.poissons.get(n);
+        return p && { ...p.spec, enBanc: p.banc.length, requin: !!p.requin && !p.requin.part };
+      }, nom);
+      const alpha = await poisson('grp/alpha');
+      assert.equal(alpha.bulles, d.merges, 'une bulle par merge');
+      assert.equal(alpha.enBanc, Math.min(d.mrs_ouvertes, 6), 'un petit poisson par MR ouverte');
+      assert.equal(alpha.requin, false, 'aucun conflit : aucun requin');
+      assert.equal(alpha.sante, d.sante, 'la couleur dit la vérification');
+      assert.equal(alpha.nage, 'vif', 'a bougé dans les 24 h : il nage vite');
+      // Le plus actif est le plus gros, et le nom se pose sur son poisson (sa zone de survol a sa taille).
+      const beta0 = await poisson('grp/beta');
+      const actifs = await page.evaluate(() => Object.fromEntries(liveEtat.veille.depots.map((x) => [x.project, x.activite])));
+      assert.ok(actifs['grp/alpha'] === actifs['grp/beta'] ? alpha.longueur === beta0.longueur
+        : (actifs['grp/alpha'] > actifs['grp/beta']) === (alpha.longueur > beta0.longueur), `${alpha.longueur} / ${beta0.longueur}`);
+      assert.equal(await page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"] .live-bassin').evaluate((e) => e.offsetWidth), alpha.longueur);
+      // Sa forme et son motif viennent de son nom : les mêmes d'une relecture à l'autre.
+      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots));
+      const encore = await poisson('grp/alpha');
+      assert.deepEqual([encore.forme, encore.motif], [alpha.forme, alpha.motif]);
+      // Une MR en conflit, des MR à foison, un dépôt endormi et cassé : le requin, un banc plafonné, une nage lente.
+      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots.map((x) => (x.project === 'grp/beta'
+        ? { ...x, conflits: 1, mrs_ouvertes: 9, sante: 'ko', actif: false, dernier_at: '2020-01-01T00:00:00Z' } : x))));
+      const beta = await poisson('grp/beta');
+      assert.deepEqual([beta.requin, beta.enBanc, beta.sante, beta.nage], [true, 6, 'ko', 'calme']);
+      assert.match(await page.locator('#liveCarte .live-noeud[data-projet="grp/beta"]').getAttribute('data-info'), /MR en conflit/);
+      // Le conflit résolu : plus de requin (en mouvement, il quitte l'aquarium par le bord ; ici, sans mouvement, il n'est plus là).
+      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots.map((x) => ({ ...x, conflits: 0 }))));
+      assert.equal(await page.evaluate(() => liveAquaEtat.poissons.get('grp/beta').requin), null);
+      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots));
+      // Sous `reducedMotion`, rien ne tourne : une image, chaque poisson chez lui, son nom dessus.
+      assert.equal(await page.evaluate(() => liveAquaEtat.raf), 0);
+      const pose = await page.evaluate(() => {
+        const p = liveAquaEtat.poissons.get('grp/alpha'); const c = liveAquaChezLui(p);
+        const n = document.querySelector('#liveCarte .live-noeud[data-projet="grp/alpha"] .live-bassin').getBoundingClientRect();
+        const k = liveAquaEtat.canvas.getBoundingClientRect();
+        return { dx: Math.abs(p.x - c.x), dy: Math.abs(p.y - c.y), nx: Math.abs(n.left + n.width / 2 - k.left - p.x) };
+      });
+      assert.ok(pose.dx < 1 && pose.dy < 1, JSON.stringify(pose));
+      assert.ok(pose.nx < 3, `le nom est sur son poisson : ${JSON.stringify(pose)}`);
+    });
+
+    test('en direct, l’aquarium reste en fond, atténué et sans texte, sous les tuiles des agents', async () => {
+      const zone = '#liveVue .live-zone[data-zone="agents"]';
+      const lire = () => page.evaluate((z) => {
+        const st = (sel) => getComputedStyle(document.querySelector(`${z} ${sel}`));
+        return {
+          fond: Number(st('.live-face[data-face="veille"]').opacity),
+          nom: st('#liveCarte .live-etiquette').visibility,
+          i: st('#liveCarte .live-aqua-i').visibility,
+          dessus: st('.live-face[data-face="direct"]').zIndex,
+        };
+      }, zone);
+      // L'état est forcé ici : sous `reducedMotion`, aucune transition, le style se lit tout de suite.
+      const e = await page.evaluate((z) => { const el = document.querySelector(z); const avant = el.dataset.etat; el.dataset.etat = 'direct'; return avant; }, zone);
+      const direct = await lire();
+      await page.evaluate(([z, v]) => { document.querySelector(z).dataset.etat = v; }, [zone, e]);
+      assert.ok(direct.fond > 0 && direct.fond < 0.5, `atténué : ${direct.fond}`);
+      assert.deepEqual([direct.nom, direct.i, direct.dessus], ['hidden', 'hidden', '1']);
+      // Les autres zones n'ont pas d'aquarium : leur face de veille disparaît toujours en direct.
+      assert.equal(await page.evaluate(() => {
+        const el = document.querySelector('#liveVue .live-zone[data-zone="mrs"]'); const avant = el.dataset.etat; el.dataset.etat = 'direct';
+        const o = getComputedStyle(el.querySelector('.live-face[data-face="veille"]')).opacity; el.dataset.etat = avant; return o;
+      }), '0');
+    });
+
+    test('la carte : chiffres qui défilent, projecteur sur un dépôt avec sa fiche', async () => {
       const alpha = page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"]');
-      assert.equal(await alpha.locator('.live-anneau-depot').count(), 1, 'un merge : l’anneau dit sa part');
       assert.deepEqual(await alpha.locator('.live-stat').allTextContents(), ['1 merge'], 'un seul chiffre : il reste');
       /* Sous le nom, les chiffres de la semaine — un à la fois, et le suivant vient tout seul. Les
          dépôts semés n'en ont qu'un chacun : grp/beta en reçoit un second, côté écran seulement. */
@@ -404,7 +491,7 @@ describe('Live — direct et veille, zone par zone', () => {
       assert.match(await page.locator('#liveCarte .live-carte-fiche').textContent(), /Dernier merge\s*!12 Merge de la veille/);
     });
 
-    test('la carte bouge avec le replay, et un dépôt qui change de rang glisse vers sa place', async () => {
+    test('l’aquarium nage et réagit au replay ; un dépôt qui change de rang nage vers sa place, et tout s’arrête Live fermé', async () => {
       // Sans `reducedMotion` : c'est précisément le mouvement qu'on prouve ici.
       const ctx = await navigateur.newContext({ viewport: { width: 1440, height: 900 } });
       const p = await ctx.newPage();
@@ -420,11 +507,36 @@ describe('Live — direct et veille, zone par zone', () => {
         const n = document.querySelector('#liveCarte .live-noeud[data-projet="grp/alpha"]');
         return n && n.dataset.impulsions === '2';
       }, null, { timeout: 20000 });
-      // grp/beta n'a rien eu hier : pas d'onde.
+      // grp/beta n'a rien eu hier : aucune réaction.
       assert.equal(await p.locator('#liveCarte .live-noeud[data-projet="grp/beta"]').getAttribute('data-impulsions'), null);
-      // Un nouveau classement : les deux dépôts échangent leur alvéole en glissant.
+      // Le merge d'hier a fait bondir grp/alpha et lâcher des bulles de merge.
+      assert.ok(await p.evaluate(() => liveAquaEtat.bulles.some((b) => b.merge)), 'des bulles de merge montent');
+      // Ça nage : la position change d'une image à l'autre, et le nom suit.
+      const ou = () => p.evaluate(() => {
+        const q = liveAquaEtat.poissons.get('grp/alpha');
+        return { x: q.x, y: q.y, nom: document.querySelector('#liveCarte .live-noeud[data-projet="grp/alpha"]').style.transform };
+      });
+      const a0 = await ou();
+      await p.waitForFunction((x) => Math.abs(liveAquaEtat.poissons.get('grp/alpha').x - x) > 2, a0.x);
+      assert.notEqual((await ou()).nom, a0.nom, 'le nom suit son poisson');
+      // Un nouveau classement : chacun garde SON poisson (pas de saut), et nage vers sa nouvelle alvéole.
+      const avant = await p.evaluate(() => Object.fromEntries([...liveAquaEtat.poissons].map(([k, q]) => [k, { x: q.x, y: q.y, rang: q.rang }])));
       await p.evaluate(() => liveRendreCarte([...liveEtat.veille.depots].reverse()));
-      assert.equal(await p.locator('#liveCarte .live-noeud.is-glisse').count(), 2);
+      const apres = await p.evaluate(() => Object.fromEntries([...liveAquaEtat.poissons].map(([k, q]) => [k, { x: q.x, y: q.y, rang: q.rang }])));
+      for (const k of Object.keys(avant)) {
+        assert.notEqual(apres[k].rang, avant[k].rang, k);
+        assert.ok(Math.hypot(apres[k].x - avant[k].x, apres[k].y - avant[k].y) < 20, `${k} ne saute pas`);
+      }
+      const vers = (k) => p.evaluate((n) => { const q = liveAquaEtat.poissons.get(n); const c = liveAquaChezLui(q); return Math.hypot(q.x - c.x, q.y - c.y); }, k);
+      const loin = await vers('grp/alpha');
+      await p.waitForFunction(([n, d]) => { const q = liveAquaEtat.poissons.get(n); const c = liveAquaChezLui(q); return Math.hypot(q.x - c.x, q.y - c.y) < d / 2; }, ['grp/alpha', loin], { timeout: 20000 });
+      // Un poisson dont on lit la bulle s'arrête : son nom ne file pas sous la souris.
+      await p.evaluate(() => liveInfoMontrer(document.querySelector('#liveCarte .live-noeud[data-projet="grp/beta"]')));
+      await p.waitForFunction(() => { const q = liveAquaEtat.poissons.get('grp/beta'); return Math.hypot(q.vx, q.vy) < 1; }, null, { timeout: 20000 });
+      await p.evaluate(() => liveInfoCacher());
+      // Live fermé : la boucle s'arrête d'elle-même.
+      await p.locator('#liveFermer').click();
+      await p.waitForFunction(() => liveAquaEtat.raf === 0);
       assert.deepEqual(errs, []);
       await ctx.close();
     });

@@ -440,7 +440,7 @@ function depots(maintenant) {
   const jour = iso(maintenant - JOUR_MS);
   const parNom = new Map();
   for (const r of db.prepare('SELECT id, project FROM repo WHERE enabled = 1').all()) {
-    parNom.set(r.project, { project: r.project, mrs_ouvertes: 0, merges: 0, reviews: 0, sessions: 0, notes: [], dernier_at: null, sante: null, dernier_merge: null });
+    parNom.set(r.project, { project: r.project, mrs_ouvertes: 0, conflits: 0, merges: 0, reviews: 0, sessions: 0, notes: [], dernier_at: null, sante: null, dernier_merge: null });
   }
   const touche = (nom, at) => {
     const d = parNom.get(nom);
@@ -450,6 +450,11 @@ function depots(maintenant) {
   for (const r of db.prepare(`SELECT repo.project, COUNT(*) n FROM mr JOIN repo ON repo.id = mr.repo_id
     WHERE mr.status IN ('to_review', 'reviewed') AND mr.merged_at IS NULL AND mr.closed_at IS NULL GROUP BY repo.project`).all()) {
     const d = parNom.get(r.project); if (d) d.mrs_ouvertes = r.n;
+  }
+  // Les MR ouvertes en conflit : le requin qui rôde autour du poisson de l'aquarium.
+  for (const r of db.prepare(`SELECT repo.project, COUNT(*) n FROM mr JOIN repo ON repo.id = mr.repo_id
+    WHERE mr.has_conflicts = 1 AND mr.merged_at IS NULL AND mr.closed_at IS NULL AND mr.status IN ('to_review', 'reviewed') GROUP BY repo.project`).all()) {
+    const d = parNom.get(r.project); if (d) d.conflits = r.n;
   }
   for (const f of db.prepare("SELECT project, at FROM feed WHERE type = 'mr_merged' AND at >= ?").all(semaine)) {
     const d = touche(f.project, f.at); if (d) d.merges += 1;

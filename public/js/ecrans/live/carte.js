@@ -1,32 +1,32 @@
 'use strict';
-/* Live, face « veille » : la carte des dépôts de la semaine. */
-/* Des alvéoles fixes : le dépôt le plus actif au centre, six autour, quatre dans les coins pour
-   les plus calmes — onze au plus, les autres sont comptés. Des places fixes plutôt qu'un calcul
-   de forces : les étiquettes ne se chevauchent jamais. La taille d'un nœud suit l'activité de la
-   semaine, l'anneau autour la répartit (merges, reviews, sessions IA, MR ouvertes), la couleur
-   dit le dernier verdict de vérification, un halo pulse sur ceux qui ont bougé dans les
-   dernières vingt-quatre heures.
+/* Live, face « veille » : les dépôts de la semaine, en AQUARIUM — un poisson par dépôt, simulé et dessiné dans un
+   canvas par `aquarium.js` et `aquarium-dessin.js`. La carte, elle, garde en éléments de page ce qui se lit et se
+   survole : un nœud par dépôt (nom, chiffres, bulle d'information), posé à chaque image sur son poisson.
+   Des alvéoles fixes : le dépôt le plus actif au centre, six autour, quatre dans les coins pour
+   les plus calmes — onze au plus, les autres sont comptés. Chaque poisson nage autour de la sienne, assez loin
+   des autres pour que les étiquettes ne se chevauchent pas.
 
-   LA CARTE BOUGE AVEC CE QUI EST ARRIVÉ, JAMAIS AU HASARD :
-   — le replay du bandeau la pilote : chaque événement que la tête de lecture traverse fait
-     onduler la bulle de son dépôt, monter un « +1 », filer une particule le long du lien ;
+   LA CARTE BOUGE AVEC CE QUI EST ARRIVÉ :
+   — le replay du bandeau la pilote : chaque événement que la tête de lecture traverse fait réagir le poisson de
+     son dépôt (`liveAquaReaction`) et monter un « +1 » au-dessus de son nom ;
    — sous chaque nom, les chiffres de la semaine défilent, quatre secondes chacun, décalés d'une
      bulle à l'autre ;
    — un projecteur passe d'un dépôt à l'autre toutes les huit secondes : la bulle grossit, les
      autres s'effacent, une fiche dit le dernier merge, la note, la vérification ;
-   — à la relecture (toutes les trois minutes), un dépôt qui change de rang GLISSE vers sa
-     nouvelle alvéole et sa bulle change de taille en douceur, au lieu d'être redessiné.
-   Sous `prefers-reduced-motion`, ni onde ni glissement : les chiffres et le projecteur tournent
+   — à la relecture (toutes les trois minutes), un dépôt qui change de rang NAGE vers sa nouvelle alvéole : il
+     garde son poisson, donc sa position.
+   Sous `prefers-reduced-motion`, rien ne nage ni ne réagit : les chiffres et le projecteur tournent
    encore (c'est du contenu), sans transition. */
+// Le fond (le sable) garde ses vingt derniers pour cent : les poissons nagent au-dessus.
 const LIVE_ALVEOLES = [
-  { x: 50, y: 46 },
-  { x: 50, y: 13, lien: 0 }, { x: 80, y: 30, lien: 0 }, { x: 80, y: 64, lien: 0 },
-  { x: 50, y: 82, lien: 0 }, { x: 20, y: 64, lien: 0 }, { x: 20, y: 30, lien: 0 },
-  { x: 86, y: 8, lien: 2 }, { x: 86, y: 92, lien: 3 }, { x: 14, y: 92, lien: 5 }, { x: 14, y: 8, lien: 6 },
+  { x: 50, y: 45 },
+  { x: 50, y: 17 }, { x: 80, y: 31 }, { x: 80, y: 61 },
+  { x: 50, y: 76 }, { x: 20, y: 61 }, { x: 20, y: 31 },
+  { x: 87, y: 13 }, { x: 88, y: 85 }, { x: 12, y: 85 }, { x: 13, y: 13 },
 ];
 const LIVE_STAT_S = 4;          // un chiffre sous le nom reste quatre secondes
 const LIVE_PROJECTEUR_S = 8;    // le projecteur change de dépôt toutes les huit secondes
-const LIVE_IMPULSION_MS = 1800; // la durée d'une onde, d'un « +1 », d'une particule
+const LIVE_IMPULSION_MS = 1800; // la durée d'un « +1 »
 const LIVE_IMPULSIONS_MAX = 6;  // au plus par seconde : une rafale ne noie pas la carte
 const liveCarteEtat = { depots: [], projecteur: -1, replay: null, vu: -1 };
 
@@ -44,24 +44,12 @@ const liveStatDepot = (d) => liveStatsDepot(d)[0];
 // Le nom du dépôt sans son groupe : c'est lui qu'on reconnaît de loin ; le chemin complet est au survol.
 const liveNomCourt = (projet) => String(projet).split('/').pop();
 
-/* L'anneau : la part de chaque geste dans l'activité, avec les poids qui font la taille du rond. */
-function liveAnneauDepot(d) {
-  if (!d.activite) return '';
-  const parts = [d.merges * 3, d.reviews * 2, d.sessions, d.mrs_ouvertes];
-  let cumul = 0;
-  const bornes = parts.map((p) => { cumul += p; return ((cumul / d.activite) * 100).toFixed(1); });
-  return `<span class="live-anneau-depot" style="--p1:${bornes[0]}%;--p2:${bornes[1]}%;--p3:${bornes[2]}%"></span>`;
-}
-
 function liveCarteHtml(tous) {
   if (!tous || !tous.length) return `<p class="live-vide">${esc(tr('live.map.empty'))}</p>`;
   const depots = tous.slice(0, LIVE_ALVEOLES.length);
   const max = Math.max(1, ...depots.map((d) => d.activite));
-  const liens = depots.map((_, i) => LIVE_ALVEOLES[i]).filter((p) => p.lien != null)
-    .map((p) => `<line x1="${LIVE_ALVEOLES[p.lien].x}" y1="${LIVE_ALVEOLES[p.lien].y}" x2="${p.x}" y2="${p.y}"/>`).join('');
   const noeuds = depots.map((d, i) => {
-    const p = LIVE_ALVEOLES[i];
-    const taille = Math.round(14 + 34 * Math.sqrt(d.activite / max));
+    const largeur = Math.round(34 + 62 * Math.sqrt(d.activite / max));   // = `liveAquaSpec(…).longueur`
     const couleur = d.sante === 'ok' ? 'var(--green)' : (d.sante === 'ko' ? 'var(--red)' : 'var(--accent)');
     const info = {
       t: d.project,
@@ -69,6 +57,7 @@ function liveCarteHtml(tous) {
         [tr('live.tip.activity'), String(d.activite)],
         [tr('live.tip.merges'), String(d.merges)], [tr('live.tip.reviews'), String(d.reviews)],
         [tr('live.tip.sessions'), String(d.sessions)], [tr('live.tip.open'), String(d.mrs_ouvertes)],
+        ...(d.conflits ? [[tr('live.tip.conflicts'), String(d.conflits)]] : []),
         ...(d.note != null ? [[tr('live.tip.avg'), liveNote(d.note)]] : []),
         [tr('live.tip.verif'), liveVerifTexte(d)],
         [tr('live.tip.day24'), tr(d.actif ? 'live.tip.day24-yes' : 'live.tip.day24-no')],
@@ -76,54 +65,33 @@ function liveCarteHtml(tous) {
       n: tr('live.tip.map'),
     };
     const stats = liveStatsDepot(d).map((s, k) => `<span class="live-stat${k === 0 ? ' is-vu' : ''}">${esc(s)}</span>`).join('');
-    return `<div class="live-noeud" data-projet="${esc(d.project)}" data-i="${i}" style="left:${p.x}%;top:${p.y}%;--c:${couleur}"${liveInfoAttr(info)}>
-      <div class="live-flotte" style="animation-delay:${(-i * 1.3).toFixed(1)}s">
-        <span class="live-bulle" style="width:${taille}px;height:${taille}px">${liveAnneauDepot(d)}${d.actif ? '<span class="live-halo"></span>' : ''}</span>
+    // Le nœud suit son poisson : posé au départ sur son alvéole, puis à chaque image par `liveAquaPlacerNoms`.
+    const a = LIVE_ALVEOLES[i];
+    return `<div class="live-noeud" data-projet="${esc(d.project)}" data-i="${i}" style="left:${a.x}%;top:${a.y}%;--c:${couleur}"${liveInfoAttr(info)}>
+      <div class="live-flotte">
+        <span class="live-bassin" style="width:${largeur}px;height:${Math.round(largeur * 0.6)}px"></span>
         <span class="live-etiquette"><b>${esc(liveNomCourt(d.project))}</b><span class="live-stats">${stats}</span></span>
       </div>
     </div>`;
   }).join('');
   const reste = tous.length - depots.length;
   return `<div class="live-carte" role="img" aria-label="${esc(tous.map((d) => `${d.project} : ${liveStatsDepot(d).join(', ')}`).join(' ; '))}">
-    <svg class="live-liens" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${liens}</svg>${noeuds}
+    <canvas class="live-aqua-canvas" aria-hidden="true"></canvas>${noeuds}${liveAquaLegendeHtml()}
     ${reste > 0 ? `<span class="live-carte-reste">${esc(tr('live.map.more', { n: reste }))}</span>` : ''}
   </div>`;
 }
 const liveVerifTexte = (d) => tr(d.sante === 'ok' ? 'live.tip.verif-ok' : (d.sante === 'ko' ? 'live.tip.verif-ko' : 'live.tip.verif-none'));
 
-/* LE RENDU, AVEC GLISSEMENT. Avant de réécrire la carte, on note où était chaque bulle et sa
-   taille ; après, une bulle qui a bougé part de son ancienne place (propriété `translate`,
-   distincte du `transform` qui la centre) et y revient en douceur. Un dépôt nouveau surgit. */
+/* LE RENDU. Les nœuds sont réécrits ; les poissons, eux, survivent dans `liveAquaEtat` : un dépôt qui change de
+   rang nage vers sa nouvelle alvéole au lieu de sauter. */
 function liveRendreCarte(depots) {
   const box = $('#liveCarte');
-  const avant = new Map();
-  box.querySelectorAll('.live-noeud').forEach((n) => {
-    const b = n.querySelector('.live-bulle');
-    const r = b.getBoundingClientRect();
-    avant.set(n.dataset.projet, { x: r.left + r.width / 2, y: r.top + r.height / 2, t: b.offsetWidth });
-  });
   liveCarteEtat.depots = (depots || []).slice(0, LIVE_ALVEOLES.length);
   box.innerHTML = liveCarteHtml(depots);
   if (liveCarteEtat.projecteur >= liveCarteEtat.depots.length) liveCarteEtat.projecteur = -1;
   liveCarteProjeter();
   liveCarteStats(liveEtat.tic);
-  if (!avant.size || liveCalme()) return;
-  box.querySelectorAll('.live-noeud').forEach((n) => {
-    const a = avant.get(n.dataset.projet);
-    if (!a) { n.classList.add('is-nouveau'); return; }
-    const b = n.querySelector('.live-bulle');
-    const r = b.getBoundingClientRect();
-    const dx = a.x - (r.left + r.width / 2); const dy = a.y - (r.top + r.height / 2);
-    const taille = b.offsetWidth;
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && a.t === taille) return;
-    n.style.translate = `${dx.toFixed(1)}px ${dy.toFixed(1)}px`;
-    b.style.width = `${a.t}px`; b.style.height = `${a.t}px`;
-    void n.offsetWidth;
-    n.classList.add('is-glisse');
-    n.style.translate = '0px 0px';
-    b.style.width = `${taille}px`; b.style.height = `${taille}px`;
-    setTimeout(() => { n.classList.remove('is-glisse'); n.style.translate = ''; }, 1000);
-  });
+  liveAquaAttacher(liveCarteEtat.depots);
 }
 
 /* Les chiffres sous les noms : chaque bulle passe au suivant toutes les quatre secondes, décalée
@@ -174,9 +142,9 @@ function liveCarteReplay(r, dernier) {
   if (dernier < liveCarteEtat.vu) liveCarteEtat.vu = -1;
   const nouveaux = r.evenements.slice(liveCarteEtat.vu + 1, dernier + 1).slice(-LIVE_IMPULSIONS_MAX);
   liveCarteEtat.vu = dernier;
-  nouveaux.forEach((e) => { if (e.project) liveCarteImpulsion(e.project, liveEvenement(e).ton); });
+  nouveaux.forEach((e) => { if (e.project) liveCarteImpulsion(e.project, liveEvenement(e).ton, e.type); });
 }
-function liveCarteImpulsion(projet, ton) {
+function liveCarteImpulsion(projet, ton, type) {
   const i = liveCarteEtat.depots.findIndex((d) => d.project === projet);
   const n = i < 0 ? null : $(`#liveCarte .live-noeud[data-i="${i}"]`);
   if (!n) return;
@@ -186,17 +154,14 @@ function liveCarteImpulsion(projet, ton) {
     const el = parent.lastElementChild;
     setTimeout(() => el.remove(), LIVE_IMPULSION_MS);
   };
-  ephemere(n.querySelector('.live-bulle'), `<span class="live-onde ton-${ton}" aria-hidden="true"></span>`);
   ephemere(n.querySelector('.live-flotte'), `<span class="live-plus ton-${ton}" aria-hidden="true">+1</span>`);
-  const p = LIVE_ALVEOLES[i];
-  if (p.lien == null) return;
-  const o = LIVE_ALVEOLES[p.lien];
-  ephemere($('#liveCarte .live-carte'), `<span class="live-particule ton-${ton}" aria-hidden="true" style="--x0:${o.x}%;--y0:${o.y}%;--x1:${p.x}%;--y1:${p.y}%"></span>`);
+  liveAquaReaction(projet, type, ton);
 }
 
 // La seconde de la carte. Tant qu'on lit une bulle, le projecteur ne bouge pas.
 function liveCarteSeconde(tic, survol) {
   liveCarteStats(tic);
+  liveAquaDemarrer();   // la boucle s'arrête quand le Live est fermé ou la page cachée : la seconde la relance
   if (survol || tic % LIVE_PROJECTEUR_S !== 0 || !liveCarteEtat.depots.length) return;
   liveCarteEtat.projecteur = (liveCarteEtat.projecteur + 1) % liveCarteEtat.depots.length;
   liveCarteProjeter();

@@ -6,7 +6,8 @@
    bulle ne disparaît pas sous la souris avant qu'on l'ait lue.
 
    Un élément porte sa bulle dans `data-info` (JSON : `t` titre, `l` lignes `[libellé, valeur]`,
-   `n` note, `at` date d'un rendez-vous — son compte à rebours est calculé à l'ouverture). La
+   `n` note, `at` date d'un rendez-vous — son compte à rebours est calculé à l'ouverture, `large` pour une légende
+   dont les valeurs sont des phrases). La
    bulle est un nœud texte de bout en bout : un titre de merge request n'y devient jamais du HTML. */
 const liveInfoEtat = { el: null };
 
@@ -19,6 +20,7 @@ function liveInfoMontrer(el) {
   const box = $('#liveInfo');
   liveInfoEtat.el = el;
   box.textContent = '';
+  box.classList.toggle('is-large', !!info.large);
   const ligne = (tag, cls, texte) => { const n = document.createElement(tag); n.className = cls; n.textContent = texte; box.appendChild(n); return n; };
   if (info.t) ligne('p', 'live-info-titre', info.t);
   const lignes = [...(info.l || [])];
@@ -56,6 +58,15 @@ document.addEventListener('mouseover', (e) => {
   if (!liveActif()) return;
   const el = e.target.closest && e.target.closest('#liveVue [data-info]');
   if (el && el !== liveInfoEtat.el) liveInfoMontrer(el);
+});
+// Au clavier aussi : un élément focalisable (le « i » de l'aquarium) montre sa bulle tant qu'il a le focus.
+document.addEventListener('focusin', (e) => {
+  if (!liveActif()) return;
+  const el = e.target.closest && e.target.closest('#liveVue [data-info]');
+  if (el) liveInfoMontrer(el);
+});
+document.addEventListener('focusout', (e) => {
+  if (liveInfoEtat.el && e.target === liveInfoEtat.el) liveInfoCacher();
 });
 document.addEventListener('mouseout', (e) => {
   if (!liveInfoEtat.el) return;

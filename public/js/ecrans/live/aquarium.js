@@ -1,0 +1,316 @@
+'use strict';
+/* Live, face « veille » : l'AQUARIUM DES DÉPÔTS — un moteur dans un canvas, sous les noms que `carte.js` garde en
+   éléments de page (survol, projecteur, lecteurs d'écran). Chaque dépôt est un poisson, et tout ce qui le distingue
+   se lit — c'est `liveAquaSpec` qui le décide, rien d'autre :
+   — sa taille suit l'activité de la semaine ;
+   — sa nage, la fraîcheur de sa dernière activité : vive et ample s'il a bougé dans les 24 h, tranquille dans la
+     semaine, presque sur place sinon ;
+   — sa couleur, la santé de sa branche principale (dernière vérification) : verte si elle passe, pâle aux nageoires
+     rouges si elle casse (il nage alors un peu plus bas), bleue sans vérification ;
+   — le petit banc qui le suit, ses MR ouvertes (un poisson par MR, six au plus) ;
+   — les bulles qui montent, ses merges de la semaine (une par merge, six au plus, en continu) ;
+   — un requin qui tourne autour de lui, une MR en conflit ; le conflit résolu, le requin s'en va par le bord.
+   Le replay du bandeau le fait réagir (`liveAquaReaction`) : un merge, un bond et un chapelet de bulles ; une MR
+   ouverte, un petit poisson arrive du bord ; une vérification ou un job en échec, un frisson rouge et il coule un
+   peu ; le reste, un coup de nageoire. Sa forme et son motif viennent de son nom : il est le même d'un jour à l'autre.
+   Le décor — lumière qui suit l'heure, rayons, reflets sur le sable, algues, corail, anémone, méduse, crabe,
+   poissons lointains, particules, une tortue ou une raie de temps en temps — ne veut rien dire.
+
+   Un dépôt garde son poisson d'une relecture à l'autre (`liveAquaEtat.poissons`, par projet) : changer de rang,
+   c'est nager vers sa nouvelle place. ~30 images par seconde, en pause quand le Live est fermé ou la page cachée ;
+   sous `prefers-reduced-motion`, une seule image, chaque poisson chez lui. Le dessin est dans `aquarium-dessin.js`. */
+const LIVE_AQUA_MAX = 6;           // au plus six poissons de banc, six bulles par dépôt
+const LIVE_AQUA_IMAGE_MS = 1000 / 30;
+const LIVE_AQUA_NAGES = {          // vitesse (px/s), étendue de la nage (part de l'alvéole), battement de queue
+  vif: { v: 58, r: 1, bat: 9 },
+  tranquille: { v: 30, r: 0.7, bat: 6 },
+  calme: { v: 9, r: 0.28, bat: 3 },
+};
+const liveAquaEtat = {
+  poissons: new Map(), canvas: null, ctx: null, w: 0, h: 0, dpr: 1, decor: null, bulles: [], visiteur: null,
+  couleurs: null, theme: null, raf: 0, dernier: 0, t: 0, premier: true, obs: null,
+};
+
+// Un nombre stable tiré d'un nom : la forme et le motif d'un dépôt ne changent pas d'un jour à l'autre.
+function liveAquaGraine(s) {
+  let h = 2166136261;
+  for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+const liveAquaHasard = (a, b) => a + Math.random() * (b - a);
+
+// CE QUE MONTRE UN POISSON, d'après son dépôt : la seule traduction des données en dessin.
+function liveAquaSpec(d, max, maintenant = Date.now()) {
+  const age = d.dernier_at ? maintenant - Date.parse(d.dernier_at) : Infinity;
+  const graine = liveAquaGraine(d.project);
+  return {
+    projet: d.project,
+    longueur: Math.round(34 + 62 * Math.sqrt((d.activite || 0) / Math.max(1, max))),
+    nage: d.actif ? 'vif' : (age <= 7 * 24 * 3600 * 1000 ? 'tranquille' : 'calme'),
+    sante: d.sante === 'ok' || d.sante === 'ko' ? d.sante : 'neutre',
+    banc: Math.min(d.mrs_ouvertes || 0, LIVE_AQUA_MAX),
+    bulles: Math.min(d.merges || 0, LIVE_AQUA_MAX),
+    requin: (d.conflits || 0) > 0,
+    forme: graine % 4,
+    motif: (graine >> 3) % 3,
+  };
+}
+
+// La place d'un poisson, en pixels : son alvéole, un peu plus bas s'il est malade.
+function liveAquaChezLui(p) {
+  const a = LIVE_ALVEOLES[p.rang] || LIVE_ALVEOLES[0];
+  return { x: (a.x / 100) * liveAquaEtat.w, y: (Math.min(80, a.y + (p.spec.sante === 'ko' ? 3 : 0)) / 100) * liveAquaEtat.h };
+}
+
+/* LA RELECTURE : chaque dépôt retrouve son poisson (et sa position) ; un nouveau entre par le bord, sauf au tout
+   premier rendu où chacun est déjà chez lui ; un disparu s'efface. */
+function liveAquaSynchroniser(depots) {
+  const E = liveAquaEtat;
+  const max = Math.max(1, ...depots.map((d) => d.activite || 0));
+  const vus = new Set();
+  depots.forEach((d, rang) => {
+    vus.add(d.project);
+    const spec = liveAquaSpec(d, max);
+    let p = E.poissons.get(d.project);
+    if (!p) {
+      p = { projet: d.project, x: 0, y: 0, vx: 0, vy: 0, cible: null, prochain: 0, phase: Math.random() * 6, sens: 1, tour: 1,
+        banc: [], requin: null, bulleT: Math.random() * 3, reaction: null, couleur: null, neuf: !E.premier };
+      E.poissons.set(d.project, p);
+    }
+    p.rang = rang;
+    p.spec = spec;
+    liveAquaBanc(p);
+    if (spec.requin && (!p.requin || p.requin.part)) p.requin = { x: p.x + 80, y: p.y - 40, vx: 0, vy: 0, theta: Math.random() * 6, phase: 0, part: false };
+    if (!spec.requin && p.requin) { if (liveCalme()) p.requin = null; else p.requin.part = true; }
+  });
+  for (const nom of [...E.poissons.keys()]) if (!vus.has(nom)) E.poissons.delete(nom);
+}
+
+// Le banc suit le nombre de MR ouvertes : un arrivant vient du bord le plus proche, un partant s'en va.
+function liveAquaBanc(p) {
+  while (p.banc.length < p.spec.banc) {
+    const gauche = p.x < liveAquaEtat.w / 2;
+    p.banc.push({ x: gauche ? -20 : liveAquaEtat.w + 20, y: liveAquaHasard(0.15, 0.75) * liveAquaEtat.h, vx: 0, vy: 0, phase: Math.random() * 6, sens: 1 });
+  }
+  p.banc.length = Math.min(p.banc.length, p.spec.banc);
+}
+
+// À la première image (ou quand la taille change), un poisson sans position est posé chez lui, son banc derrière.
+function liveAquaPoser(p, force) {
+  if (!force && (p.x || p.y)) return;
+  const c = liveAquaChezLui(p);
+  if (p.neuf && !force) { p.x = c.x < liveAquaEtat.w / 2 ? -60 : liveAquaEtat.w + 60; p.y = c.y; p.neuf = false; } else { p.x = c.x; p.y = c.y; }
+  p.banc.forEach((b, k) => { b.x = p.x - (p.spec.longueur * 0.6 + 12 + k * 11); b.y = p.y + ((k % 3) - 1) * 12; });
+  if (p.requin) { p.requin.x = p.x + p.spec.longueur; p.requin.y = p.y - 30; }
+}
+
+/* Le replay : le geste qui dit l'événement. `type` est celui du flux (`mr_merged`, `mr_opened`, `verification`,
+   `job`…), `ton` celui de `liveEvenement`. */
+function liveAquaReaction(projet, type, ton) {
+  const p = liveAquaEtat.poissons.get(projet);
+  if (!p) return;
+  const t = liveAquaEtat.t;
+  if (type === 'mr_merged') {
+    p.reaction = { genre: 'bond', t0: t };
+    p.vy -= 70; p.vx += 40 * p.sens;
+    for (let k = 0; k < 7; k++) liveAquaBulle(p, 1 + k * 0.08);
+  } else if (type === 'mr_opened') {
+    const gauche = p.x < liveAquaEtat.w / 2;
+    p.visiteurs = [...(p.visiteurs || []), { x: gauche ? -20 : liveAquaEtat.w + 20, y: p.y + liveAquaHasard(-40, 40), vx: 0, vy: 0, phase: 0, sens: 1, t0: t }];
+  } else if (ton === 'err') {
+    p.reaction = { genre: 'frisson', t0: t };
+    p.vy += 35;
+  } else {
+    p.reaction = { genre: 'elan', t0: t };
+    p.vx += 55 * p.sens;
+  }
+}
+
+function liveAquaBulle(p, taille = 1) {
+  const E = liveAquaEtat;
+  if (E.bulles.length > 90) return;
+  const L = p.spec.longueur;
+  E.bulles.push({ x: p.x + p.sens * L * 0.48, y: p.y - L * 0.08, r: liveAquaHasard(2.5, 4.5) * taille, vy: liveAquaHasard(-46, -30), phase: Math.random() * 6, eclat: 0, merge: true });
+}
+
+/* ---------- La simulation ---------- */
+
+// Un ressort amorti vers une cible : la façon de nager de tout ce qui suit quelqu'un (banc, requin, visiteurs).
+function liveAquaSuivre(o, cx, cy, raideur, amorti, dt) {
+  o.vx += ((cx - o.x) * raideur - o.vx * amorti) * dt;
+  o.vy += ((cy - o.y) * raideur - o.vy * amorti) * dt;
+  o.x += o.vx * dt; o.y += o.vy * dt;
+  if (Math.abs(o.vx) > 6) o.sens = o.vx > 0 ? 1 : -1;
+  o.phase += dt * (5 + Math.hypot(o.vx, o.vy) / 10);
+}
+
+function liveAquaAvancer(p, dt) {
+  const E = liveAquaEtat;
+  const n = LIVE_AQUA_NAGES[p.spec.nage];
+  const chez = liveAquaChezLui(p);
+  // Une nouvelle destination de temps en temps, dans l'ellipse autour de chez lui : plus loin et plus souvent s'il est vif.
+  if (!p.cible || E.t > p.prochain || Math.hypot(p.cible.x - p.x, p.cible.y - p.y) < 12) {
+    const a = Math.random() * Math.PI * 2; const r = Math.sqrt(Math.random());
+    p.cible = {
+      x: Math.max(30, Math.min(E.w - 30, chez.x + Math.cos(a) * r * E.w * 0.12 * n.r)),
+      y: Math.max(24, Math.min(E.h * 0.8, chez.y + Math.sin(a) * r * E.h * 0.06 * n.r)),
+    };
+    p.prochain = E.t + liveAquaHasard(2.5, 6) / (0.6 + n.r * 0.6);
+  }
+  const dx = p.cible.x - p.x; const dy = p.cible.y - p.y; const dist = Math.hypot(dx, dy) || 1;
+  let vmax = n.v * Math.min(1, 0.3 + dist / 80) * (1 + 0.15 * Math.sin(E.t * 0.7 + p.phase * 0.1));
+  // Loin de chez lui (nouveau rang, entrée par le bord) : il y va franchement, quelle que soit sa nage.
+  const loin = Math.hypot(chez.x - p.x, chez.y - p.y);
+  if (loin > E.w * 0.2) vmax = Math.max(vmax, 70);
+  // Survolé (sa bulle d'information est ouverte) : il s'arrête, pour qu'on puisse le lire.
+  const lu = liveInfoEtat.el && liveInfoEtat.el.dataset && liveInfoEtat.el.dataset.projet === p.projet;
+  if (lu) vmax = 0;
+  const virage = Math.min(1, dt * 1.6);
+  p.vx += ((dx / dist) * vmax - p.vx) * virage;
+  p.vy += ((dy / dist) * vmax * 0.6 - p.vy) * virage;
+  if (p.reaction && E.t - p.reaction.t0 > 1.6) p.reaction = null;
+  p.x += p.vx * dt; p.y += p.vy * dt;
+  if (Math.abs(p.vx) > 4) p.sens = p.vx > 0 ? 1 : -1;
+  p.tour += (p.sens - p.tour) * Math.min(1, dt * 4);
+  // L'assiette : le nez suit la pente de la nage, sans jamais piquer plus de 17°, et sans à-coup.
+  const pente = Math.max(-0.3, Math.min(0.3, Math.atan2(p.vy, Math.abs(p.vx) + 8) * 0.5));
+  p.assiette = (p.assiette || 0) + (pente - (p.assiette || 0)) * Math.min(1, dt * 3);   // le demi-tour se voit : le corps s'amincit, puis se retourne
+  p.phase += dt * (n.bat + Math.hypot(p.vx, p.vy) / 12);
+  // Le banc : chacun vise sa place derrière la queue, s'écarte du requin s'il passe trop près.
+  const L = p.spec.longueur;
+  p.banc.forEach((b, k) => {
+    let cx = p.x - p.sens * (L * 0.6 + 14 + k * 11) + Math.sin(E.t * 1.3 + k) * 4;
+    let cy = p.y + ((k % 3) - 1) * 13 + Math.cos(E.t * 1.1 + k * 2) * 4;
+    if (p.requin) {
+      const rx = b.x - p.requin.x; const ry = b.y - p.requin.y; const rd = Math.hypot(rx, ry);
+      if (rd < 55) { cx += (rx / rd) * 50; cy += (ry / rd) * 50; }
+    }
+    liveAquaSuivre(b, cx, cy, 7, 4.6, dt);
+  });
+  // Les nouveaux venus du replay rejoignent le banc, puis se fondent dedans après quelques secondes.
+  if (p.visiteurs) {
+    p.visiteurs.forEach((b) => liveAquaSuivre(b, p.x - p.sens * (L * 0.7 + 10), p.y + 16, 3, 3, dt));
+    p.visiteurs = p.visiteurs.filter((b) => E.t - b.t0 < 7);
+  }
+  // Le requin tourne autour, avec du retard ; parti, il file vers le bord le plus proche et disparaît.
+  if (p.requin) {
+    const q = p.requin;
+    if (q.part) {
+      liveAquaSuivre(q, q.x < E.w / 2 ? -200 : E.w + 200, q.y - 40, 1.2, 1.4, dt);
+      if (q.x < -120 || q.x > E.w + 120) p.requin = null;
+    } else {
+      q.theta += dt * 0.45;
+      const R = L * 0.9 + 34;
+      liveAquaSuivre(q, p.x + Math.cos(q.theta) * R, p.y + Math.sin(q.theta) * R * 0.55, 1.8, 2, dt);
+    }
+  }
+  // Les bulles des merges, en continu : autant par cycle de quatre secondes que de merges.
+  if (p.spec.bulles) {
+    p.bulleT -= dt;
+    if (p.bulleT <= 0) { liveAquaBulle(p); p.bulleT = 4 / p.spec.bulles + liveAquaHasard(-0.3, 0.3); }
+  }
+}
+
+function liveAquaPas(dt) {
+  const E = liveAquaEtat;
+  E.t += dt;
+  E.poissons.forEach((p) => { liveAquaPoser(p); liveAquaAvancer(p, dt); });
+  E.bulles.forEach((b) => {
+    if (b.eclat) { b.eclat += dt; return; }
+    b.y += b.vy * dt; b.x += Math.sin(E.t * 3 + b.phase) * 12 * dt;
+    if (b.y < 10) b.eclat = 0.001;
+  });
+  E.bulles = E.bulles.filter((b) => b.eclat < 0.35);
+  liveAquaDecorPas(dt);
+}
+
+/* ---------- La boucle ---------- */
+
+function liveAquaAttacher(depots) {
+  const E = liveAquaEtat;
+  const canvas = $('#liveCarte .live-aqua-canvas');
+  liveAquaSynchroniser(depots || []);
+  E.noeuds = new Map([...$$('#liveCarte .live-noeud')].map((n) => [n.dataset.projet, n]));
+  if (!canvas) return;
+  if (E.canvas !== canvas) {
+    E.canvas = canvas;
+    E.ctx = canvas.getContext('2d');
+    if (E.obs) E.obs.disconnect();
+    if (window.ResizeObserver) { E.obs = new ResizeObserver(() => liveAquaTaille()); E.obs.observe(canvas); }
+  }
+  liveAquaTaille();
+  E.premier = false;
+  liveAquaDemarrer();
+}
+
+function liveAquaTaille() {
+  const E = liveAquaEtat;
+  if (!E.canvas) return;
+  const w = E.canvas.clientWidth; const h = E.canvas.clientHeight;
+  if (!w || !h) return;
+  if (w !== E.w || h !== E.h) {
+    const reposer = E.w > 0;
+    E.w = w; E.h = h; E.dpr = Math.min(2, window.devicePixelRatio || 1);
+    E.canvas.width = Math.round(w * E.dpr); E.canvas.height = Math.round(h * E.dpr);
+    E.decor = liveAquaDecor(w, h);
+    E.poissons.forEach((p) => { p.cible = null; if (reposer) liveAquaPoser(p, true); });
+  }
+  liveAquaImage();
+}
+
+// Une image : le pas de simulation (sauf mouvement réduit), le dessin, puis les noms posés sur leurs poissons.
+function liveAquaImage(dt = 0) {
+  const E = liveAquaEtat;
+  if (!E.ctx || !E.w) return;
+  const theme = document.documentElement.dataset.theme || '';
+  if (!E.couleurs || E.theme !== theme) { E.couleurs = liveAquaCouleurs(E.canvas); E.theme = theme; }
+  if (liveCalme()) E.poissons.forEach((p) => liveAquaPoser(p, true));
+  else { E.poissons.forEach((p) => liveAquaPoser(p)); if (dt) liveAquaPas(dt); }
+  liveAquaDessiner();
+  liveAquaPlacerNoms();
+}
+
+function liveAquaPlacerNoms() {
+  const E = liveAquaEtat;
+  if (!E.noeuds) return;
+  E.poissons.forEach((p) => {
+    const n = E.noeuds.get(p.projet);
+    if (!n || !n.isConnected) return;
+    if (!n._taille) {
+      const b = n.querySelector('.live-bassin');
+      n._taille = { w: n.offsetWidth, h: b ? b.offsetHeight : 0, H: n.offsetHeight };
+      n.style.left = '0'; n.style.top = '0';   // désormais posé en pixels, sur son poisson
+    }
+    // Le nom suit son poisson sans jamais sortir de l'aquarium.
+    const x = Math.max(2, Math.min(E.w - n._taille.w - 2, p.x - n._taille.w / 2));
+    const y = Math.max(2, Math.min(E.h - n._taille.H - 2, p.y - n._taille.h / 2));
+    n.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  });
+}
+
+function liveAquaDemarrer() {
+  const E = liveAquaEtat;
+  if (E.raf || !E.canvas || liveCalme()) return;
+  E.dernier = performance.now();
+  const tour = (now) => {
+    E.raf = 0;
+    if (!E.canvas || !E.canvas.isConnected || !liveActif() || document.hidden) return;   // relancé par la seconde du Live
+    E.raf = requestAnimationFrame(tour);
+    if (now - E.dernier < LIVE_AQUA_IMAGE_MS - 2) return;
+    const dt = Math.min(0.1, (now - E.dernier) / 1000);
+    E.dernier = now;
+    liveAquaImage(dt);
+  };
+  E.raf = requestAnimationFrame(tour);
+}
+
+// Le « i » de l'aquarium : la légende, dans la bulle d'information commune (`bulle.js`).
+function liveAquaLegendeHtml() {
+  const info = {
+    t: tr('live.aqua.legend.title'),
+    l: ['size', 'swim', 'colour', 'school', 'bubbles', 'shark', 'name'].map((k) => [tr(`live.aqua.legend.${k}`), tr(`live.aqua.legend.${k}-means`)]),
+    n: tr('live.aqua.legend.note'),
+    large: true,
+  };
+  return `<span class="live-aqua-i" role="note" tabindex="0" aria-label="${esc(tr('live.aqua.legend.title'))}"${liveInfoAttr(info)}>i</span>`;
+}

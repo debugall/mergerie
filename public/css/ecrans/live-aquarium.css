@@ -1,0 +1,41 @@
+/* Live, l'aquarium des dépôts : le canvas de `js/ecrans/live/aquarium.js` dessine tout ; ces propriétés lui donnent
+   ses couleurs (lues une fois par thème par `liveAquaCouleurs`), tirées des jetons du socle. Une mer profonde en
+   thème sombre, un lagon en thème clair. Ici, seulement ce qui reste en page : noms, « i », légende, fond du direct. */
+.live-carte {
+  --mer-haut: color-mix(in srgb, var(--accent) 28%, var(--bg)); --mer-bas: color-mix(in srgb, var(--bg) 65%, #000);
+  --sable: color-mix(in srgb, var(--amber) 14%, var(--bg)); --caillou: color-mix(in srgb, var(--muted) 30%, var(--bg));
+  --algue: color-mix(in srgb, var(--green) 50%, var(--bg));
+  --creature: color-mix(in srgb, var(--purple) 40%, transparent);
+  border-radius: inherit; overflow: hidden;
+}
+:root[data-theme="light"] .live-carte {
+  --mer-haut: color-mix(in srgb, var(--accent) 12%, #fff); --mer-bas: color-mix(in srgb, var(--accent) 40%, #fff);
+  --sable: color-mix(in srgb, var(--amber) 32%, #fff); --caillou: color-mix(in srgb, var(--amber) 30%, var(--muted));
+  --algue: color-mix(in srgb, var(--green) 80%, #fff);
+  --creature: color-mix(in srgb, var(--purple) 30%, transparent);
+}
+#liveCarte { position: relative; }
+.live-aqua-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Les nœuds sont posés en pixels sur leur poisson, image par image : ni centrage ni flottement CSS. */
+.live-carte .live-noeud { transform: none; will-change: transform; }
+.live-carte .live-bassin { display: block; }
+/* Le nom du dépôt garde sa pastille lisible au-dessus de l'eau. */
+.live-carte .live-etiquette { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(2px); position: relative; z-index: 1; }
+/* Le « i » : la légende de l'aquarium. */
+.live-aqua-i {
+  position: absolute; top: var(--s-2); right: var(--s-2); z-index: 3; width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; font: italic var(--fw-bold) var(--fs-sm) / 1 Georgia, serif;
+  background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--text); border: 1px solid var(--line);
+}
+.live-aqua-i:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.live-info.is-large { max-width: 440px; }
+.live-info.is-large .live-info-lignes { grid-template-columns: auto minmax(0, 1fr); }
+.live-info.is-large .live-info-lignes dd { text-align: left; font-weight: normal; }
+
+
+/* EN DIRECT, L'AQUARIUM RESTE EN FOND de la zone des agents : atténué, sans aucun texte (noms, chiffres, fiche du
+   projecteur, « i »), sous la face du direct — dont les tuiles gardent leur fond opaque, donc leur lisibilité. */
+.live-zone[data-zone="agents"] .live-face[data-face="direct"] { position: relative; z-index: 1; }
+.live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] { opacity: .32; transform: none; filter: saturate(.7); }
+:root[data-theme="light"] .live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] { opacity: .45; }
+.live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] :is(.live-titre, .live-etiquette, .live-aqua-i, .live-carte-fiche, .live-plus, .live-carte-reste) { visibility: hidden; }
