@@ -235,6 +235,10 @@ function liveAquaAttacher(depots) {
   if (E.canvas !== canvas) {
     E.canvas = canvas;
     E.ctx = canvas.getContext('2d');
+    /* Une toile neuve (la carte se redessine à chaque relève) naît en 300 × 150 : sans ce zéro, la taille CSS
+       inchangée ne la redimensionnerait pas, et l'on verrait son coin agrandi — poissons hors champ, bulles
+       énormes, noms seuls. Les poissons gardent leur place (`reposer` vaut faux). */
+    E.w = 0; E.h = 0;
     if (E.obs) E.obs.disconnect();
     if (window.ResizeObserver) { E.obs = new ResizeObserver(() => liveAquaTaille()); E.obs.observe(canvas); }
   }

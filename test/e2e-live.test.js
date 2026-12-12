@@ -553,6 +553,15 @@ describe('Live — direct et veille, zone par zone', () => {
         const n = document.querySelector('#liveCarte .live-noeud[data-projet="grp/alpha"]');
         return n && n.dataset.impulsions === '2';
       }, null, { timeout: 20000 });
+      // La carte redessinée (chaque relève) : la toile neuve prend la taille de l'aquarium, les poissons leur place.
+      const places = await p.evaluate(() => [...liveAquaEtat.poissons.values()].map((f) => Math.round(f.x)));
+      await p.evaluate(() => liveRendreCarte(liveCarteEtat.depots));
+      const toile = await p.evaluate(() => {
+        const c = document.querySelector('#liveCarte .live-aqua-canvas');
+        return { w: c.width, attendu: Math.round(c.clientWidth * liveAquaEtat.dpr), x: [...liveAquaEtat.poissons.values()].map((f) => Math.round(f.x)) };
+      });
+      assert.equal(toile.w, toile.attendu, 'pas une toile de 300 px agrandie');
+      assert.ok(toile.x.every((x, k) => Math.abs(x - places[k]) < 60), 'chacun reste où il nageait');
       // grp/beta n'a rien eu hier : aucune réaction.
       assert.equal(await p.locator('#liveCarte .live-noeud[data-projet="grp/beta"]').getAttribute('data-impulsions'), null);
       // Le merge d'hier a fait bondir grp/alpha et lâcher des bulles de merge.
