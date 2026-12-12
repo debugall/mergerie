@@ -102,11 +102,16 @@ function questionsEtape(cartes, rnd) {
   return melanger(out, rnd).slice(0, PAR_FAMILLE);
 }
 
-/* Un symbole qui apprend quelque chose : « const a » ou « x » ne désigne aucun fichier. */
-const GENERIQUES = /^(module\.exports|exports|export default|default|main|index|init|run|constructor|return|import|require|const|function)$/i;
+/* Un symbole qui apprend quelque chose : « const a » ou « x » ne désigne aucun fichier, « pending » ou « status »
+   non plus — un mot du vocabulaire courant se trouve partout. Un mot seul, tout en minuscules, doit donc être long
+   (huit lettres : « encaisser » oui, « pending » non) et absent de la liste des termes passe-partout ; un nom composé
+   (`validerPanier`, `calculer_remise`, `Stock.reserver`) ou une signature passe dès quatre caractères. */
+const GENERIQUES = /^(module\.exports|exports|export default|default|main|index|init|run|constructor|return|import|require|const|function|pending|status|state|value|values|data|result|results|config|options|params|handler|callback|error|errors|items|item|name|type|title|label|message|response|request|payload|context|props|events|event|update|create|delete|remove|render|process|execute|handle|validate|loading|success|failure)$/i;
 const parlant = (s) => {
   const nu = String(s || '').replace(/^(export\s+)?(const|let|var|function|class|def|async|public|private)\s+/, '').trim();
-  return nu.length >= 4 && !GENERIQUES.test(nu);
+  if (nu.length < 4 || GENERIQUES.test(nu)) return false;
+  const motSeul = /^[a-z]+$/.test(nu);
+  return !motSeul || nu.length >= 8;
 };
 
 /* « Où vit ce code ? » : un symbole d'une preuve retrouvée, et quatre fichiers. L'extrait (cinq
@@ -319,4 +324,4 @@ function dedoublonner(appels) {
   return appels.filter((x) => { const k = `${x.de}\u0000${x.vers}`; if (vus.has(k)) return false; vus.add(k); return true; });
 }
 
-module.exports = { construire, chemin, appelsDe, melanger, PAR_FAMILLE };
+module.exports = { construire, chemin, appelsDe, melanger, parlant, PAR_FAMILLE };

@@ -234,6 +234,7 @@ function liveRendreAVenir() {
   const box = $('#liveAVenir');
   if (!items.length) {
     box.innerHTML = `${liveFriseHtml([])}<p class="live-vide">${esc(tr('live.next.empty'))}</p>`;
+    liveAjusterActivite();
     return;
   }
   const [premier, ...suite] = items;
@@ -246,7 +247,36 @@ function liveRendreAVenir() {
     </div>
     ${liveFriseHtml(items)}
     ${suite.length ? `<ol class="live-a-venir">${suite.slice(0, 4).map(liveRdvHtml).join('')}</ol>` : ''}`;
+  liveAjusterActivite();
 }
+/* LA ZONE D'ACTIVITÉ TIENT DANS SA HAUTEUR, quelle que soit la taille de l'écran. « Ce qui arrive » et « À traiter »
+   se partagent la colonne : tant que « Ce qui arrive » déborde, on retire d'abord ses rendez-vous suivants (la
+   vedette et la frise les montrent déjà), puis la frise, et seulement ensuite les MR les plus récentes d'« À
+   traiter » — la liste qu'on lit pour agir (deux restent toujours ; le « + N autres » les compte). Rejoué à chaque
+   rendu des deux blocs et quand la fenêtre change. */
+function liveAjusterActivite() {
+  const corps = $('#liveAVenir'); const at = $('#liveATraiter');
+  if (!corps || !at) return;
+  const rdv = [...corps.querySelectorAll('.live-rdv')];
+  const lignes = [...at.querySelectorAll('.live-at:not(.is-sortie)')];
+  const frises = [...corps.querySelectorAll('.live-frise-avenir')];
+  [...rdv, ...lignes, ...frises].forEach((el) => { el.hidden = false; });
+  const deborde = () => corps.clientHeight > 0 && corps.scrollHeight > corps.clientHeight + 1;
+  while (deborde() && rdv.length) rdv.pop().hidden = true;
+  if (deborde()) frises.forEach((f) => { f.hidden = true; });
+  while (deborde() && lignes.length > 2) lignes.pop().hidden = true;
+  const reste = at.querySelector('.live-at-reste');
+  if (!reste) return;
+  const n = Number(reste.dataset.n || 0) + at.querySelectorAll('.live-at[hidden]:not(.is-sortie)').length;
+  reste.hidden = n <= 0;
+  reste.textContent = n > 0 ? tr('live.queue.more', { n }) : '';
+}
+let liveAjusterPrevu = 0;
+window.addEventListener('resize', () => {
+  if (liveAjusterPrevu || !liveActif()) return;
+  liveAjusterPrevu = requestAnimationFrame(() => { liveAjusterPrevu = 0; liveAjusterActivite(); });
+});
+
 function liveAVenirSeconde() {
   $$('#liveAVenir .live-compte').forEach((c) => { c.textContent = liveCompte(Date.parse(c.dataset.at)); });
   const r = $('#liveRebours');

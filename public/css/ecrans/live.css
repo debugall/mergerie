@@ -32,19 +32,22 @@ html.live-ouvert body { overflow: hidden; }
 .live-horloge { font-family: var(--ff-mono); font-size: var(--fs-lg); color: var(--text); font-variant-numeric: tabular-nums; }
 
 /* ---------- Zones et faces ---------- */
-.live-grille { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .9fr); grid-template-rows: minmax(0, 1fr); gap: var(--s-4); flex: 1; min-height: 460px; }
+/* La grille prend toute la hauteur qui reste, et rien de plus : un écran de 800 px de haut ne défile pas. */
+.live-grille { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .9fr); grid-template-rows: minmax(0, 1fr); gap: var(--s-4); flex: 1; min-height: 0; }
 .live-zone { display: grid; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; position: relative; min-height: 0; }
 .live-face { grid-area: 1 / 1; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); min-height: 0; min-width: 0; transition: opacity .6s ease, transform .6s ease; }
 .live-zone[data-etat="direct"] .live-face[data-face="veille"],
 .live-zone[data-etat="veille"] .live-face[data-face="direct"] { opacity: 0; transform: scale(.985); pointer-events: none; }
 .live-zone[data-etat="direct"] { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); }
+/* Le passage en direct se voit de loin : la bordure pulse deux fois, le titre s'éclaire. */
+.live-zone.is-allume { animation: live-allume 1.3s ease-out 2; }
+.live-zone.is-allume .live-face[data-face="direct"] .live-titre { color: var(--ok-text); transition: color .3s ease; }
 .live-titre { margin: 0; font-size: var(--fs-xs); font-weight: var(--fw-sem); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 .live-zone[data-etat="direct"] .live-face[data-face="direct"] .live-titre::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: var(--s-2); border-radius: 50%; background: var(--green); vertical-align: middle; animation: live-respire 1s ease-in-out infinite; }
 .live-corps { flex: 1; min-height: 0; position: relative; }
 .live-vide { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 
 /* ---------- Bandeau du haut : vérifications / replay ---------- */
-.live-zone-bandeau { min-height: 150px; }
 .live-verifs { display: flex; gap: var(--s-3); flex-wrap: wrap; }
 .live-verif { display: grid; gap: calc(var(--s-2) / 2); min-width: 180px; padding: var(--s-3); border-radius: var(--r-md); background: var(--panel2); border-left: 3px solid var(--accent); position: relative; overflow: hidden; }
 .live-verif.is-ok { border-left-color: var(--green); }
@@ -64,8 +67,8 @@ html.live-ouvert body { overflow: hidden; }
 .live-verif.is-ok .live-verif-etat { color: var(--ok-text); }
 .live-verif.is-err .live-verif-etat { color: var(--danger-text); }
 
-.live-replay { display: flex; flex-direction: column; gap: var(--s-3); height: 100%; }
-.live-frise { position: relative; height: 56px; margin: var(--s-3) var(--s-3) 0; border-bottom: 1px solid var(--line); }
+.live-replay { display: flex; flex-direction: column; justify-content: center; gap: var(--s-3); height: 100%; }
+.live-frise { position: relative; flex: none; height: 78px; margin: var(--s-3) var(--s-3) 0; border-bottom: 1px solid var(--line); }
 .live-grad { position: absolute; bottom: calc(-1 * var(--s-5)); transform: translateX(-50%); font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; }
 .live-grad.is-fin { transform: translateX(-100%); }
 .live-point-ev { position: absolute; bottom: 10px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--line); transition: background .3s ease, transform .3s ease, box-shadow .3s ease; }
@@ -74,13 +77,18 @@ html.live-ouvert body { overflow: hidden; }
 .live-point-ev.ton-err { --c: var(--red); }
 .live-point-ev.ton-warn { --c: var(--amber); }
 .live-point-ev.ton-muted { --c: var(--muted); }
-.live-point-ev:nth-child(2n) { bottom: 28px; }
+/* Trois rangs : deux événements voisins ne se recouvrent plus. */
+.live-point-ev:nth-child(3n + 2) { bottom: 30px; }
+.live-point-ev:nth-child(3n) { bottom: 50px; }
 .live-tete-lecture { position: absolute; top: 0; bottom: -1px; width: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent); transition: left 1s linear; }
-.live-replay-bas { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-5); flex-wrap: wrap; }
-.live-legende { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* La légende a sa ligne à elle : les chiffres de la journée passent dessous au lieu de la tronquer. */
+.live-replay-bas { display: flex; align-items: center; gap: var(--s-2) var(--s-4); margin-top: var(--s-5); flex-wrap: wrap; flex: none; }
+.live-legende { margin: 0; flex: 1 1 100%; min-width: 0; font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-puces { display: flex; gap: var(--s-2); flex-wrap: wrap; }
 /* Les scènes de statistiques du bandeau : faites pour être vues de loin. */
-.live-zone-bandeau { min-height: 250px; }
+/* Le bandeau suit la hauteur de l'écran sur la hauteur de l'écran : sa moitié replay n'a pas de vide à
+   remplir, et la grille du dessous garde de quoi respirer (270 px sur 800, 360 px au plus). */
+.live-zone-bandeau { flex: none; height: clamp(270px, 34vh, 360px); min-height: 0; }
 .live-zone-bandeau .live-corps { display: flex; flex-direction: column; }
 .live-scenes-pts { justify-content: center; margin-top: auto; padding-top: var(--s-2); }
 .live-scene { flex: 1; display: flex; flex-direction: column; justify-content: center; }
@@ -251,6 +259,9 @@ html.live-ouvert body { overflow: hidden; }
 .live-at-note.is-ok { color: var(--green-text); }
 .live-at-note.is-warn { color: var(--amber); }
 .live-at-age { flex: none; min-width: 5.5em; text-align: right; color: var(--amber); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+/* L'âge dit l'urgence : neutre sous deux jours, ambre jusqu'à cinq, rouge au-delà. */
+.live-at-age.is-frais { color: var(--muted); }
+.live-at-age.is-vieux { color: var(--red-text); font-weight: var(--fw-sem); }
 .live-at.is-new { animation: live-at-entre 1.6s ease-out; }
 .live-at.is-sortie { animation: live-at-sort .9s ease-in forwards; }
 .live-at-reste { margin: 0; color: var(--muted); font-size: var(--fs-2xs); }
@@ -317,11 +328,19 @@ html.live-ouvert body { overflow: hidden; }
 .live-tendance { margin-left: auto; padding: 2px var(--s-2); border-radius: var(--r-full); font-size: var(--fs-xs); font-weight: var(--fw-sem); white-space: nowrap; color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
 .live-tendance.is-up { color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); }
 .live-tendance.is-down { color: var(--red); background: color-mix(in srgb, var(--red) 16%, transparent); }
-.live-tuile-sous { margin: 0; font-size: var(--fs-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.live-tuile-sous { margin: 0; font-size: var(--fs-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
+.live-tuile-titre, .live-tuile-tete, .live-tuile-detail, .live-tuile-pastilles { flex: none; }
+/* Une tuile basse (écran de 800 px) garde l'essentiel : le titre, le chiffre, sa tendance, la courbe. */
+.live-mosaique > .live-tuile { container-type: size; }
+@container (max-height: 150px) {
+  .live-tuile-sous, .live-tuile-detail { display: none; }
+  .live-tuile-grand { font-size: var(--fs-3xl); }
+}
 .live-tuile-detail { margin: 0; color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-tuile-pastilles { margin: 0; display: flex; flex-wrap: wrap; gap: calc(var(--s-2) / 2); }
 .live-tuile-pastilles span { padding: 1px var(--s-2); border-radius: var(--r-full); font-size: var(--fs-2xs); font-family: var(--ff-mono); background: color-mix(in srgb, var(--c) 18%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
-.live-spark { width: 100%; height: 34px; margin-top: auto; flex: none; animation: live-apparait 1.2s ease-out both; }
+/* La courbe prend la place libre de la tuile (entre 18 et 90 px) au lieu de laisser un trou sous le chiffre. */
+.live-spark { width: 100%; flex: 1 1 34px; min-height: 18px; max-height: 90px; height: auto; margin-top: auto; animation: live-apparait 1.2s ease-out both; }
 .live-spark polygon { fill: color-mix(in srgb, var(--c) 22%, transparent); }
 .live-spark polyline { fill: none; stroke: var(--c); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--c) 60%, transparent)); }
 .live-pts { display: flex; justify-content: center; gap: calc(var(--s-2) / 2); }
@@ -421,7 +440,10 @@ html.live-ouvert body { overflow: hidden; }
 .live-circ-lien.is-vide { opacity: .4; }
 
 /* ---------- Ce qui arrive : la vedette, la frise des sept jours, les suivants ---------- */
-#liveAVenir { display: flex; flex-direction: column; gap: var(--s-4); }
+#liveAVenir { display: flex; flex-direction: column; gap: var(--s-4); overflow: hidden; }
+/* Ni la vedette ni la frise ne se tassent : c'est `liveAjusterActivite` qui retire ce qui ne tient pas. */
+#liveAVenir > .live-vedette, #liveAVenir > .live-frise-avenir { flex: none; }
+:is(.live-rdv, .live-at, .live-frise-avenir)[hidden] { display: none; }
 .live-vedette {
   display: flex; flex-direction: column; gap: calc(var(--s-2) / 2); padding: var(--s-4); border-radius: var(--r-lg); --c: var(--accent);
   background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--c) 22%, transparent), transparent 60%), var(--panel2);
@@ -436,7 +458,7 @@ html.live-ouvert body { overflow: hidden; }
 .live-vedette-barre { height: 6px; border-radius: var(--r-full); background: color-mix(in srgb, var(--c) 15%, transparent); overflow: hidden; }
 .live-vedette-barre span { display: block; height: 100%; border-radius: var(--r-full); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 40%, transparent), var(--c)); box-shadow: 0 0 10px var(--c); transition: width 1s linear; }
 
-.live-frise-avenir { position: relative; height: 60px; margin: 0 var(--s-2); border-bottom: 1px solid var(--line); }
+.live-frise-avenir { position: relative; height: 60px; margin: var(--s-2) var(--s-2) 0; border-bottom: 1px solid var(--line); }
 .live-frise-maintenant { position: absolute; left: 0; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); animation: live-pouls-point 2s ease-out infinite; }
 .live-frise-jour { position: absolute; bottom: 4px; transform: translateX(-50%); font-size: var(--fs-2xs); color: var(--muted); text-transform: capitalize; }
 .live-frise-jour::after { content: ''; position: absolute; left: 50%; bottom: -5px; height: 5px; border-left: 1px solid var(--line); }
@@ -484,6 +506,7 @@ html.live-ouvert body { overflow: hidden; }
 @keyframes live-monte { 0% { transform: scale(1.4); } 100% { transform: scale(1); } }
 @keyframes live-pouls-point { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @keyframes live-apparait { from { opacity: 0; } to { opacity: 1; } }
+@keyframes live-allume { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 70%, transparent); } 100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--green) 0%, transparent); } }
 @keyframes live-surgit { from { transform: scale(0); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes live-remplit { from { stroke-dasharray: 0 100; } }
 @keyframes live-etire { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -534,10 +557,35 @@ html.live-ouvert body { overflow: hidden; }
 /* ---------- Le mini-jeu (jeux.js) ----------
    La moitié droite du bandeau du haut, en veille comme en direct : les faces (replay, scènes,
    vérifications) gardent leur case de grille à gauche, le quiz prend la seconde colonne. */
-.live-zone-bandeau.a-jeu { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); min-height: 360px; }
+.live-zone-bandeau.a-jeu { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 .live-jeu-bandeau { grid-area: 1 / 2; display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; min-height: 0;
-  padding: var(--s-4); border-left: 1px solid var(--line); overflow: auto; }
+  padding: var(--s-3) var(--s-4); border-left: 1px solid var(--line); overflow: auto; }
 .live-jeu-bandeau[hidden] { display: none; }
+/* Un bandeau bas : le quiz se resserre au lieu d'être rogné — d'abord la réponse (sous 340 px), puis tout (sous
+   300 px, écran de 800 px de haut). */
+.live-jeu-bandeau { container-type: size; }
+@container (max-height: 340px) {
+  .live-jeu-bandeau .live-jeu { gap: var(--s-2); }
+  /* Révélé, la réponse se lit dans le corps et l'option gagnante : la question et l'auteur de la preuve s'effacent. */
+  .live-jeu-bandeau .live-jeu[data-phase="reponse"] :is(.live-jeu-question, .live-jeu-par) { display: none; }
+  .live-jeu-bandeau .live-jeu-texte { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .live-jeu-bandeau .live-jeu-reponse { padding: var(--s-2) var(--s-3); }
+  .live-jeu-bandeau .live-jeu-extrait { max-height: 5.5em; }
+}
+@container (max-height: 300px) {
+  /* La famille de la question (« Où vit ce code ? ») dit déjà ce qu'est le bloc : le titre général s'efface. */
+  #liveJeuTitre { display: none; }
+  .live-jeu-bandeau .live-jeu-question { font-size: var(--fs-sm); }
+  .live-jeu-bandeau .live-jeu-symbole { font-size: var(--fs-md); }
+  .live-jeu-bandeau .live-jeu-option { padding-block: calc(var(--s-2) / 2); font-size: var(--fs-xs); }
+  /* Révélées, l'étape manquante et l'ordre se lisent dans le corps : les options n'ajoutent rien. */
+  .live-jeu-bandeau .live-jeu[data-phase="reponse"]:is([data-type="etape"], [data-type="ordre"]) .live-jeu-options { display: none; }
+  .live-jeu-bandeau .live-jeu[data-type="ordre"] .live-jeu-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .live-jeu-bandeau .live-jeu-tete .live-jeu-chrono { width: 28px; height: 28px; }
+  .live-jeu-bandeau .live-jeu-cartes li, .live-jeu-bandeau .live-jeu-etape { padding-block: calc(var(--s-2) / 2); font-size: var(--fs-xs); }
+  .live-jeu-bandeau .live-jeu-chemin, .live-jeu-bandeau .live-jeu-cartes { row-gap: calc(var(--s-2) / 2); }
+  .live-jeu-bandeau .live-jeu-regle { font-size: var(--fs-sm); }
+}
 .live-jeu { display: flex; flex-direction: column; gap: var(--s-3); animation: live-apparait .4s ease-out; }
 .live-jeu-tete { display: flex; align-items: center; gap: var(--s-2); }
 .live-jeu-famille { font-size: var(--fs-xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }

@@ -240,7 +240,10 @@ function liveDirectSeconde() {
   $$('#liveVue .live-eta').forEach((el) => { el.textContent = liveEtaTexte(el); });
   $$('#liveVue .live-barre.is-temps').forEach(liveTempsMaj);
   liveSuiteSeconde();
-  $$('#liveATraiter .live-at-age').forEach((el) => { el.textContent = liveAge(el.dataset.at); });
+  $$('#liveATraiter .live-at-age').forEach((el) => {
+    el.textContent = liveAge(el.dataset.at);
+    el.className = `live-at-age${liveAgeTon(el.dataset.at)}`;
+  });
   $$('#liveMrs .live-mr-depuis').forEach((el) => { el.textContent = tr('live.mr.since', { t: liveDureeS(liveEcoule(el.dataset.at, null)) }); });
 }
 
@@ -258,6 +261,15 @@ function liveAge(iso) {
   const h = Math.floor(s / 3600);
   if (h < 48) return tr('live.queue.age-h', { h, m: String(Math.floor((s % 3600) / 60)).padStart(2, '0') });
   return tr('live.queue.age-d', { j: Math.floor(h / 24), h: h % 24 });
+}
+/* L'URGENCE D'UNE MR EN ATTENTE, par son âge : neutre sous deux jours, ambre de deux à cinq, rouge au-delà.
+   La file se lit alors d'un coup d'œil — quinze MR dont une de six jours, ce n'est pas quinze MR d'hier. */
+const LIVE_AGE_AMBRE_J = 2;
+const LIVE_AGE_ROUGE_J = 5;
+function liveAgeTon(depuis) {
+  const j = (Date.now() - Date.parse(depuis)) / 86400000;
+  if (!(j >= LIVE_AGE_AMBRE_J)) return ' is-frais';
+  return j >= LIVE_AGE_ROUGE_J ? ' is-vieux' : '';
 }
 function liveATraiterLigne(m, { sortie = false } = {}) {
   const info = {
@@ -277,7 +289,7 @@ function liveATraiterLigne(m, { sortie = false } = {}) {
     <span class="live-at-mr">${esc(m.mr)}</span>
     <span class="live-at-texte"><b>${esc(m.titre)}</b><span>${esc(liveNomCourt(m.project))}</span></span>
     ${marques}
-    ${m.depuis ? `<span class="live-at-age" data-at="${esc(m.depuis)}">${esc(liveAge(m.depuis))}</span>` : ''}
+    ${m.depuis ? `<span class="live-at-age${liveAgeTon(m.depuis)}" data-at="${esc(m.depuis)}">${esc(liveAge(m.depuis))}</span>` : ''}
   </li>`;
 }
 function liveRendreATraiter(q) {
@@ -295,7 +307,8 @@ function liveRendreATraiter(q) {
   box.innerHTML = `<p class="live-at-tete"><span class="live-titre">${esc(tr('live.queue.title'))}</span>
       <b class="live-at-total">${esc(tr('live.queue.total', { n: q.total }))}</b></p>
     ${q.total || lignes.length ? `<ol class="live-at-liste">${lignes.join('')}</ol>` : `<p class="live-vide">${esc(tr('live.queue.empty'))}</p>`}
-    ${reste > 0 ? `<p class="live-at-reste">${esc(tr('live.queue.more', { n: reste }))}</p>` : ''}`;
+    <p class="live-at-reste" data-n="${reste}"${reste > 0 ? '' : ' hidden'}>${reste > 0 ? esc(tr('live.queue.more', { n: reste })) : ''}</p>`;
+  liveAjusterActivite();
   // Une sortie a fini de s'effacer : elle quitte la liste.
-  box.querySelectorAll('.live-at.is-sortie').forEach((li) => setTimeout(() => li.replaceWith(), 900));
+  box.querySelectorAll('.live-at.is-sortie').forEach((li) => setTimeout(() => { li.replaceWith(); liveAjusterActivite(); }, 900));
 }

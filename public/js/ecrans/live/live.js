@@ -86,12 +86,20 @@ async function liveTour() {
 /* LA BASCULE. `data-etat` sur la zone choisit la face visible (fondu en CSS) ; la face cachée
    sort de l'arbre d'accessibilité. La pastille de l'en-tête dit « en direct » dès qu'UNE zone
    l'est. */
+const LIVE_ALLUME_MS = 2600;
 function liveBasculer() {
   const vivant = (liveEtat.direct && liveEtat.direct.vivant) || {};
   for (const z of LIVE_ZONES) {
     const zone = $(`#liveVue .live-zone[data-zone="${z}"]`);
     if (!zone) continue;
     const etat = vivant[z] ? 'direct' : 'veille';
+    /* Une zone qui PASSE en direct s'allume une fois (bordure qui pulse, titre éclairé) : le fondu seul ne se voit
+       pas de l'autre bout de la pièce. Pas au premier rendu : c'est l'écran qui s'ouvre, rien ne vient de démarrer. */
+    if (etat === 'direct' && zone.dataset.etat === 'veille' && liveEtat.bascule) {
+      zone.classList.remove('is-allume'); void zone.offsetWidth; zone.classList.add('is-allume');
+      clearTimeout(zone._allume);
+      zone._allume = setTimeout(() => zone.classList.remove('is-allume'), LIVE_ALLUME_MS);
+    }
     zone.dataset.etat = etat;
     zone.querySelectorAll('.live-face').forEach((f) => {
       const visible = f.dataset.face === etat;
@@ -99,6 +107,7 @@ function liveBasculer() {
       f.inert = !visible;
     });
   }
+  liveEtat.bascule = true;
   const direct = LIVE_ZONES.some((z) => vivant[z]);
   $('#live').dataset.etat = direct ? 'direct' : 'veille';
   $('#livePastilleTxt').textContent = tr(direct ? 'live.on-air' : 'live.standby');

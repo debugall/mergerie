@@ -469,6 +469,52 @@ describe('Live — direct et veille, zone par zone', () => {
       }), '0');
     });
 
+    test('l’écran tient dans 1280 × 800 : rien ne défile, aucun bloc ne déborde, À traiter cède des lignes et les compte', async () => {
+      const ctx = await navigateur.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+      const p = await ctx.newPage();
+      await afficherMenusOptionnels(p);
+      await p.goto(`${app.base}/#/live`);
+      await p.waitForSelector('#liveCarte .live-noeud');
+      await p.locator('#liveAVenir .live-vedette').waitFor();
+      // Une file longue, comme un vrai lundi : cinq MR montrées sur quinze.
+      await p.evaluate(() => {
+        const il = (j) => new Date(Date.now() - j * 86400000).toISOString();
+        liveRendreATraiter({ total: 15, mrs: [1, 2, 3, 4, 5].map((k) => ({ project: 'grp/alpha', mr: `!${k}`, titre: `MR ${k}`, depuis: il(6.5 - k), note: null })) });
+      });
+      const etat = await p.evaluate(() => ({
+        defile: document.querySelector('#liveVue').scrollHeight > innerHeight,
+        debordent: [...document.querySelectorAll('#liveVue .live-corps')].filter((c) => c.scrollHeight > c.clientHeight + 1).map((c) => c.id),
+        visibles: document.querySelectorAll('#liveATraiter .live-at:not([hidden]):not(.is-sortie)').length,
+        reste: document.querySelector('#liveATraiter .live-at-reste').textContent,
+      }));
+      assert.equal(etat.defile, false, 'la page ne défile pas');
+      assert.deepEqual(etat.debordent, []);
+      assert.ok(etat.visibles >= 2, `au moins deux MR restent : ${etat.visibles}`);
+      assert.equal(etat.reste, `+ ${15 - etat.visibles} autres, plus récentes`, 'le « + N autres » compte celles qui ont cédé leur place');
+      // Plus de place (fenêtre agrandie) : les lignes reviennent.
+      await p.setViewportSize({ width: 1600, height: 1100 });
+      await p.waitForFunction((n) => document.querySelectorAll('#liveATraiter .live-at:not([hidden]):not(.is-sortie)').length > n, etat.visibles);
+      // L'âge dit l'urgence : neutre sous deux jours, ambre de deux à cinq, rouge au-delà.
+      const tons = await p.evaluate(() => [...document.querySelectorAll('#liveATraiter .live-at:not(.is-sortie) .live-at-age')].map((a) => a.className.replace('live-at-age', '').trim()));
+      assert.deepEqual(tons, ['is-vieux', '', '', '', 'is-frais'], tons.join(','));   // 5,5 · 4,5 · 3,5 · 2,5 · 1,5 jours
+      await ctx.close();
+    });
+
+    test('une zone qui passe en direct s’allume une fois — pas à l’ouverture de l’écran', async () => {
+      const zone = page.locator('#liveVue .live-zone[data-zone="mrs"]');
+      assert.equal(await page.locator('#liveVue .live-zone.is-allume').count(), 0, 'rien à l’ouverture');
+      await page.evaluate(() => {
+        liveEtat.direct = { ...liveEtat.direct, vivant: { ...(liveEtat.direct.vivant || {}), mrs: true } };
+        liveBasculer();
+      });
+      assert.match(await zone.getAttribute('class'), /is-allume/);
+      assert.equal(await zone.getAttribute('data-etat'), 'direct');
+      // Déjà en direct : rien ne se rallume au tour suivant.
+      await page.evaluate(() => { document.querySelector('#liveVue .live-zone[data-zone="mrs"]').classList.remove('is-allume'); liveBasculer(); });
+      assert.doesNotMatch(await zone.getAttribute('class'), /is-allume/);
+      await page.evaluate(() => { liveEtat.direct = { ...liveEtat.direct, vivant: {} }; liveBasculer(); });
+    });
+
     test('la carte : chiffres qui défilent, projecteur sur un dépôt avec sa fiche', async () => {
       const alpha = page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"]');
       assert.deepEqual(await alpha.locator('.live-stat').allTextContents(), ['1 merge'], 'un seul chiffre : il reste');

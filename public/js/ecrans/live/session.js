@@ -88,6 +88,7 @@ function liveRendreSuite(d) {
   const html = liveSuiteHtml(d);
   box.hidden = !html;
   box.innerHTML = html;
+  liveAjusterActivite();
 }
 // Les comptes à rebours de « Ensuite », à la seconde.
 function liveSuiteSeconde() {

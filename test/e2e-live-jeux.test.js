@@ -205,6 +205,10 @@ describe('Live — le mini-jeu des dépôts', () => {
       { de: 'grp/alpha', vers: 'PostgreSQL', moyen: '' },
       { de: 'grp/gamma', vers: 'grp/beta', moyen: 'webhook' },
     ]);
+    // Un mot du vocabulaire courant ne désigne aucun fichier ; un nom composé ou un mot long, si.
+    assert.deepEqual(['pending', 'status', 'handler', 'data', 'items'].filter(gen.parlant), []);
+    assert.deepEqual(['encaisser', 'validerPanier', 'calculer_remise', 'Stock.reserver', 'createPool'].filter(gen.parlant),
+      ['encaisser', 'validerPanier', 'calculer_remise', 'Stock.reserver', 'createPool']);
     // Un symbole creux ne fait pas une question « où vit ce code ».
     const creux = [{ agent: 'A', workflows: [{ nom: 'W', etapes: [{ id: 'e1', titre: 'T', regles: [], preuves: [{ projet: 'p', fichier: 'f.js', ligne: 1, symbole: 'module.exports', ok: true }] }], transitions: [] }] }];
     assert.equal(gen.construire({ cartes: creux, fichiers: [{ projet: 'p', path: 'g.js', mrs: 1 }], rnd }).filter((q) => q.type === 'code').length, 0);
@@ -214,7 +218,8 @@ describe('Live — le mini-jeu des dépôts', () => {
     let navigateur; let page;
     before(async () => {
       navigateur = await lancerNavigateur();
-      page = await navigateur.newPage({ viewport: { width: 1500, height: 950 }, reducedMotion: 'reduce' });
+      // 1000 px de haut : le bandeau garde ses tailles de texte (le format compact a son propre test, plus bas).
+      page = await navigateur.newPage({ viewport: { width: 1500, height: 1000 }, reducedMotion: 'reduce' });
       await page.goto(`${app.base}/#/live`);
       await page.waitForFunction(() => typeof liveJeu !== 'undefined' && liveJeu.questions.length > 0);
       await page.evaluate(() => localStorage.removeItem(LIVE_JEU_SERIE));
@@ -277,6 +282,30 @@ describe('Live — le mini-jeu des dépôts', () => {
       await page.waitForFunction(() => document.querySelector('#liveVue .live-zone-bandeau').dataset.etat === 'direct', null, { timeout: 20000 });
       assert.ok(await page.locator('#liveVerifs').isVisible());
       assert.ok(await page.locator('#liveJeuCorps .live-jeu').isVisible());
+    });
+
+    test('sur un écran de 800 px de haut, chaque question tient dans le bandeau, posée comme révélée', async () => {
+      const p = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+      await p.goto(`${app.base}/#/live`);
+      await p.waitForFunction(() => typeof liveJeu !== 'undefined' && liveJeu.questions.length > 0);
+      const deborde = await p.evaluate(async () => {
+        const out = [];
+        for (const q of liveJeu.questions) {
+          for (const phase of ['question', 'reponse']) {
+            liveJeuLancer(liveEtat.tic, q);
+            if (phase === 'reponse') liveJeuReveler();
+            await new Promise((ok) => requestAnimationFrame(() => ok()));
+            const box = document.querySelector('.live-jeu-bandeau');
+            if (box.scrollHeight > box.clientHeight + 1) out.push(`${q.type}/${phase} ${box.scrollHeight} > ${box.clientHeight}`);
+          }
+        }
+        return { n: liveJeu.questions.length, out };
+      });
+      assert.ok(deborde.n >= 5, `des questions de plusieurs familles : ${deborde.n}`);
+      assert.deepEqual(deborde.out, []);
+      // Le format compact : le titre général s'efface, la famille de la question le remplace.
+      assert.ok(!(await p.locator('#liveJeuTitre').isVisible()));
+      await p.close();
     });
   });
 });
