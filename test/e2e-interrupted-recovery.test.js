@@ -56,6 +56,18 @@ describe('Reprise après un arrêt du serveur', () => {
     assert.deepEqual(cibles(id).map((c) => c.status), ['error']);
   });
 
+  test('une question libre et le dossier d’une tâche hors dépôt figés « en cours » redeviennent relançables', () => {
+    const now = new Date().toISOString();
+    const q = app.db.prepare("INSERT INTO question (prompt, status, created_at, updated_at) VALUES ('connais-tu ?', 'running', ?, ?)").run(now, now).lastInsertRowid;
+    const lt = app.db.prepare("INSERT INTO local_task (prompt, status, created_at, updated_at) VALUES ('ranger', 'running', ?, ?)").run(now, now).lastInsertRowid;
+    const dirs = ['running', 'done'].map((st) => app.db.prepare('INSERT INTO local_task_dir (task_id, path, status) VALUES (?, ?, ?)').run(lt, `/tmp/${st}`, st).lastInsertRowid);
+    const repris = app.db.reconcilierTravauxCoupes('serveur arrêté');
+    assert.ok(repris.questions >= 1, 'la reprise compte la question');
+    assert.deepEqual({ ...app.db.prepare('SELECT status, last_error FROM question WHERE id = ?').get(q) }, { status: 'error', last_error: 'serveur arrêté' });
+    assert.deepEqual(dirs.map((id) => app.db.prepare('SELECT status FROM local_task_dir WHERE id = ?').get(id).status), ['error', 'done'],
+      'le dossier qui tournait repart, celui qui avait fini garde son travail');
+  });
+
   test('le travail DÉJÀ abouti n’est pas effacé au passage', () => {
     // Un projet poussé avant la coupure reste poussé : sa merge request existe, elle.
     const id = sessionCoupee(['running', 'pushed', 'committed']);
@@ -106,6 +118,49 @@ describe('Reprise après un arrêt du serveur', () => {
     const { body } = await app.api('GET', `/api/jobs/${j.lastInsertRowid}/log`);
     assert.equal(body.can_retry, true,
       'le seul job qu’on n’a PAS choisi d’arrêter ne peut pas être le seul irrécupérable');
+  });
+
+  /* UN SUIVI COUPÉ : envoyer un suivi vide le brouillon, le texte part avec le job. Coupé par l'arrêt, il n'était plus
+     nulle part — et « Relancer » sur la carte reposait la question de départ. Il revient dans son brouillon (question
+     libre, exploration, dossier visé d'une session hors dépôt), et le job se rejoue depuis le journal. */
+  test('un suivi coupé par l’arrêt revient dans son brouillon, et se rejoue depuis le journal', async () => {
+    const db = app.db;
+    const now = new Date().toISOString();
+    const job = (fn, taskId, opts, quand = db.DEMARRAGE, kind = fn) => Number(db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at, retry)
+      VALUES (?, 'interrupted', 1, 0, '', ?, ?, ?)`).run(kind, now, quand, JSON.stringify({ fn, taskId, ...(fn === 'task' ? { action: 'followup' } : {}), opts })).lastInsertRowid);
+    const question = (brouillon = null) => Number(db.prepare(`INSERT INTO question (prompt, status, followup_draft, created_at, updated_at)
+      VALUES ('connais-tu mergerie ?', 'running', ?, ?, ?)`).run(brouillon, now, now).lastInsertRowid);
+    const q = question(); const jq = job('ask', q, { instruction: 'pourquoi le site n’est pas référencé ?' });
+    const deja = question('mon nouveau texte'); job('ask', deja, { instruction: 'l’ancien suivi' });
+    const vieille = question(); job('ask', vieille, { instruction: 'coupé hier' }, '2026-01-01T00:00:00.000Z');
+    const explo = Number(db.prepare(`INSERT INTO task (repo_id, kind, prompt, branch, status, created_at, updated_at)
+      VALUES (?, 'explore', 'où est le cache ?', '', 'running', ?, ?)`).run(repoId, now, now).lastInsertRowid);
+    job('task', explo, { instruction: 'et son invalidation ?' });
+    const lt = Number(db.prepare("INSERT INTO local_task (prompt, status, created_at, updated_at) VALUES ('ranger', 'running', ?, ?)").run(now, now).lastInsertRowid);
+    const [d1, d2] = ['/tmp/a', '/tmp/b'].map((d) => Number(db.prepare("INSERT INTO local_task_dir (task_id, path, status) VALUES (?, ?, 'running')").run(lt, d).lastInsertRowid));
+    job('local', lt, { instruction: 'renomme aussi les tests', dirIds: [d2] });
+
+    db.reconcilierTravauxCoupes('serveur arrêté');
+    const brouillon = (table, id) => db.prepare(`SELECT followup_draft FROM ${table} WHERE id = ?`).get(id).followup_draft;
+    assert.equal(brouillon('question', q), 'pourquoi le site n’est pas référencé ?', 'le suivi coupé est prêt à renvoyer');
+    assert.equal(brouillon('question', deja), 'mon nouveau texte', 'un brouillon écrit depuis n’est pas écrasé');
+    assert.equal(brouillon('question', vieille), null, 'un suivi coupé par un AUTRE démarrage ne ressuscite pas');
+    assert.equal(brouillon('task', explo), 'et son invalidation ?', 'l’exploration aussi');
+    assert.equal(task(explo).status, 'error');
+    assert.deepEqual([brouillon('local_task_dir', d1), brouillon('local_task_dir', d2), brouillon('local_task', lt)], [null, 'renomme aussi les tests', null],
+      'un suivi qui visait un dossier revient sur CE dossier');
+
+    // Le job de la question libre se rejoue depuis le journal ; le rejouer solde le brouillon (pas d'envoi en double).
+    assert.equal((await app.api('GET', `/api/jobs/${jq}/log`)).body.can_retry, true);
+    const r = await app.api('POST', `/api/jobs/${jq}/retry`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(brouillon('question', q), null);
+    const rejoue = r.body.job.id;
+    assert.equal(JSON.parse(db.prepare('SELECT retry FROM job WHERE id = ?').get(rejoue).retry).opts.instruction, 'pourquoi le site n’est pas référencé ?',
+      'c’est le SUIVI qui repart, pas la question de départ');
+    for (let i = 0; i < 200 && db.prepare('SELECT status FROM job WHERE id = ?').get(rejoue).status.match(/^(queued|running)$/); i++) {
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
   });
 
   test('un job coupé sans intention connue reste non rejouable — on n’invente pas', async () => {

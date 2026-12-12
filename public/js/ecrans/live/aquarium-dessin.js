@@ -6,13 +6,14 @@
 
 /* ---------- Couleurs ---------- */
 const LIVE_AQUA_TEINTES = ['mer-haut', 'mer-bas', 'sable', 'caillou', 'algue', 'creature', 'accent', 'green', 'red', 'amber', 'purple', 'muted', 'bg'];
-function liveAquaCouleurs(canvas) {
+// Les teintes nommées, résolues sous `canvas` : l'open space du bandeau (`openspace.js`) s'en sert avec les siennes.
+function liveAquaCouleurs(canvas, teintes = LIVE_AQUA_TEINTES) {
   const sonde = document.createElement('span');
   sonde.style.display = 'none';
   (canvas.closest('.live-carte') || canvas.parentElement).appendChild(sonde);
   const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   const out = {};
-  for (const nom of LIVE_AQUA_TEINTES) {
+  for (const nom of teintes) {
     sonde.style.color = `var(--${nom})`;
     pixel.clearRect(0, 0, 1, 1);
     pixel.fillStyle = '#000';

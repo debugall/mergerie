@@ -2572,6 +2572,13 @@ function semerLive() {
   feed.run('mr_merged', 188, 'groupe/api-core', 'sofia', 'Cache des tarifs', hier(14, 32));
   feed.run('mr_opened', 207, 'groupe/webapp-front', 'noah', 'Tableau de bord client', hier(16, 5));
   feed.run('mr_merged', 191, 'groupe/webapp-front', 'lina', 'Correctif du formulaire de connexion', hier(17, 48));
+  /* L'open space des agents montre ce qui a répondu depuis hier : une exploration et une question libre RAJEUNIES
+     (leur réponse existe déjà), pour qu'on y voie l'ampoule allumée. */
+  const ilYaH = (h) => new Date(Date.now() - h * 3600 * 1000).toISOString();
+  const explo = db.prepare("SELECT id FROM task WHERE kind = 'explore' AND status = 'done' ORDER BY id LIMIT 1").get();
+  if (explo) db.prepare('UPDATE task SET updated_at = ? WHERE id = ?').run(ilYaH(2), explo.id);
+  const repondue = db.prepare("SELECT id FROM question WHERE status = 'done' ORDER BY id LIMIT 1").get();
+  if (repondue) db.prepare('UPDATE question SET updated_at = ? WHERE id = ?').run(ilYaH(1), repondue.id);
   /* Des reviews récentes, pour le replay, la meilleure note et la tendance : on RAJEUNIT la dernière
      version existante de quelques merge requests plutôt que d'en créer une sans rapport — l'écran
      Reviews ouvre toujours la dernière version, elle doit avoir son fichier. */

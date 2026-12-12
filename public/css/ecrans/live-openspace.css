@@ -1,0 +1,83 @@
+/* Live, l'open space des agents (`js/ecrans/live/openspace.js`) : la moitié basse de la zone des merge requests, sous
+   « À l'affiche ». Le canvas dessine tout ; ces propriétés lui donnent ses couleurs (lues une fois par thème), tirées
+   des jetons du socle. Ici, seulement ce qui reste en page : la scène, les noms des bureaux (avec leur bulle), le
+   résumé — et la moitié haute de la zone, qui passe d'« À l'affiche » aux merge requests qui bougent. */
+.live-os-scene {
+  --os-mur: color-mix(in srgb, var(--accent) 10%, var(--panel)); --os-sol: color-mix(in srgb, var(--amber) 12%, var(--bg));
+  --os-bureau: color-mix(in srgb, var(--amber) 35%, var(--panel2)); --os-tete: color-mix(in srgb, var(--muted) 70%, var(--text));
+  --os-chaise: color-mix(in srgb, var(--bg) 70%, #000); --os-ecran: color-mix(in srgb, var(--bg) 85%, #000);
+}
+:root[data-theme="light"] .live-os-scene {
+  --os-mur: color-mix(in srgb, var(--accent) 8%, #fff); --os-sol: color-mix(in srgb, var(--amber) 22%, #fff);
+  --os-bureau: color-mix(in srgb, var(--amber) 45%, #fff); --os-tete: color-mix(in srgb, var(--muted) 80%, #000);
+  --os-chaise: color-mix(in srgb, var(--text) 75%, #fff); --os-ecran: color-mix(in srgb, var(--text) 90%, #000);
+}
+
+/* Le partage : « À l'affiche » en haut (une rangée de deux fiches), l'open space en bas, à parts égales. */
+.live-zone[data-zone="mrs"] .live-face[data-face="veille"] > :is(#liveAffiche, #liveMrs) { flex: 1 1 0; min-height: 0; }
+/* La moitié haute : « À l'affiche » au repos, les merge requests qui bougent quand il y en a — titre compris. */
+.live-zone[data-zone="mrs"]:not([data-mrs="oui"]) :is(#liveMrs, .live-titre-mrs),
+.live-zone[data-zone="mrs"][data-mrs="oui"] :is(#liveAffiche, .live-titre-affiche) { display: none; }
+#liveMrs { overflow: hidden; container-type: size; }
+/* L'étape en une pastille dans l'en-tête : montrée seulement quand la rangée des étapes n'a pas la place (ci-dessous). */
+.live-mr-etape { display: none; flex: none; padding: 0 var(--s-2); border-radius: var(--r-full); font-size: var(--fs-2xs); color: var(--on-accent); background: var(--accent-btn); }
+/* Une demi-zone basse (écran de 800 px) : une ligne par merge request, l'étape en pastille — trois ou quatre tiennent. */
+@container (max-height: 220px) {
+  #liveMrs .live-etapes { display: none; }
+  #liveMrs .live-mr-etape { display: inline-block; }
+  #liveMrs .live-mr { padding-block: calc(var(--s-2) / 2); }
+  #liveMrs .live-mrs { gap: calc(var(--s-2) / 2); }
+  #liveMrs .live-mr-courbe { display: none; }
+}
+
+/* Une merge request qui bouge, en carte compacte : une ligne d'en-tête (numéro, dépôt, agent, titre, courbe, note), ses
+   étapes en dessous. */
+.live-mrs { display: flex; flex-direction: column; gap: var(--s-2); }
+.live-mr { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--panel2); display: grid; gap: calc(var(--s-2) / 2); }
+.live-mr[hidden] { display: none; }
+.live-mr.is-agent { box-shadow: inset 3px 0 0 var(--accent); }
+.live-mr-tete { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.live-mr-projet { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.live-mr-agent { display: inline-flex; align-items: center; gap: 3px; padding: 0 var(--s-2); border-radius: var(--r-full); font-size: var(--fs-2xs);
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); white-space: nowrap; }
+.live-mr-agent .ico { width: 12px; height: 12px; }
+.live-mr-titre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.live-mr-courbe { --c: var(--accent); width: 56px; height: 18px; display: inline-flex; flex: none; }
+.live-mr-courbe .live-spark { width: 100%; height: 100%; }
+.live-etapes { display: flex; gap: calc(var(--s-2) / 2); }
+.live-etape { flex: 1; text-align: center; padding: 1px var(--s-2); border-radius: var(--r-full); font-size: var(--fs-2xs); color: var(--muted); background: var(--bg); }
+.live-etape.is-fait { color: var(--ok-text); background: color-mix(in srgb, var(--green) 12%, transparent); }
+.live-etape.is-ici { color: var(--on-accent); background: var(--accent-btn); animation: live-respire 1.8s ease-in-out infinite; }
+.live-mrs-reste { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.live-os-bloc { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.live-os-scene { position: relative; flex: 1; min-height: 0; border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--line); }
+.live-os-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* Les noms : un par bureau, sous sa chaise. */
+.live-os-noms { position: absolute; inset: 0; pointer-events: none; }
+.live-os-nom { pointer-events: auto; cursor: help; }
+.live-os-nom {
+  position: absolute; transform: translateX(-50%); width: max-content; display: grid; justify-items: center; padding: 1px var(--s-2);
+  border-radius: var(--r-sm); background: color-mix(in srgb, var(--bg) 78%, transparent); font-size: var(--fs-xs); line-height: 1.25; white-space: nowrap;
+}
+.live-os-nom :is(b, i) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.live-os-nom b { font-weight: var(--fw-sem); color: var(--text); }
+.live-os-nom b .ico { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; color: var(--muted); }
+.live-os-nom i { font-style: normal; color: var(--muted); }
+.live-os-nom:is(.is-code, .is-relit, .is-ouverte, .is-explore, .is-reflechit) i { color: var(--accent); }
+.live-os-nom.is-repondu i { color: var(--ok-text); }
+/* Ce qui bouge en ce moment : un liseré, comme la lumière au sol du dessin. */
+.live-os-nom.is-bouge { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+.live-os-nom.is-question i { color: var(--amber-text); }
+.live-os-nom.is-merge i, .live-os-nom.is-note i { color: var(--ok-text); }
+.live-os-nom.is-erreur i { color: var(--red-text); }
+.live-os-nom.is-note.is-bas i { color: var(--amber-text); }   /* sous le seuil de 7, comme sur l'écran */
+
+/* Le résumé, en bas de la scène : ce que montre le dessin, en mots. */
+.live-os-resume { position: absolute; left: var(--s-2); bottom: var(--s-2); margin: 0; max-width: calc(100% - 2 * var(--s-2));
+  padding: 1px var(--s-2); border-radius: var(--r-sm); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--text); }
+
+/* Une session désignée par un survol : sa ligne dans « Agents au travail » et son nom dans l'open space s'encadrent. */
+.live-agent.is-lie { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.live-os-nom.is-lie { box-shadow: 0 0 0 2px var(--accent); }

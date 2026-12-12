@@ -18,7 +18,9 @@
    le navigateur ne l'accorde qu'à un geste, donc pas à une adresse chargée — le bouton reste là. */
 const LIVE_DIRECT_MS = 4000;
 const LIVE_VEILLE_MS = 3 * 60 * 1000;
-const LIVE_ZONES = ['verifs', 'agents', 'mrs', 'activite'];
+/* La zone des merge requests n'a qu'une face : sa moitié haute passe d'« À l'affiche » aux merge requests qui bougent
+   (`liveRendreMrs`), sa moitié basse est l'open space des agents. `vivant.mrs` allume la pastille « en direct ». */
+const LIVE_ZONES = ['verifs', 'agents', 'activite'];
 const liveEtat = { direct: null, veille: null, stats: null, derniereVeille: 0, enCours: false, minuterie: null, seconde: null, tic: 0 };
 
 const liveActif = () => { const v = $('#liveVue'); return !!v && !v.hidden; };
@@ -108,7 +110,7 @@ function liveBasculer() {
     });
   }
   liveEtat.bascule = true;
-  const direct = LIVE_ZONES.some((z) => vivant[z]);
+  const direct = Object.values(vivant).some(Boolean);
   $('#live').dataset.etat = direct ? 'direct' : 'veille';
   $('#livePastilleTxt').textContent = tr(direct ? 'live.on-air' : 'live.standby');
 }
@@ -123,6 +125,7 @@ function liveSeconde() {
   liveDirectSeconde();
   liveVeilleSeconde(liveEtat.tic);
   liveJeuSeconde(liveEtat.tic);
+  liveOsSeconde();
 }
 
 /* LE BATTEMENT DES FORGES : la prochaine découverte des merge requests, à la seconde. */

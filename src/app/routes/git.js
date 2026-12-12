@@ -296,13 +296,13 @@ i18n.setLang(getConfig().language);
    restées « en cours » à jamais — sans bouton pour repartir ni pour arrêter. On le fait ici,
    après `setLang`, pour que la raison inscrite sur la carte sorte dans la bonne langue. */
 {
-  const repris = db.reconcilierTravauxCoupes(t('err.interrompu-par-arret'));
+  const repris = db.reconcilierTravauxCoupes(t('err.interrompu-par-arret'), t('err.interrompu-par-arret-question'));
   // L'étape tests d'une chaîne coupée en route : le clone de l'utilisateur revient sur son origine s'il est propre.
   try { require('../../jobs/chaine-verif').reprendreApresRedemarrage(); } catch (e) { console.warn(`[chaine] ${e.message}`); }
-  const total = repris.sessions + repris.horsDepot + repris.verifications;
+  const total = repris.sessions + repris.horsDepot + repris.questions + repris.verifications;
   if (total) {
     console.log(t('log.start.reconciled', {
-      sessions: repris.sessions, horsDepot: repris.horsDepot, verifications: repris.verifications,
+      sessions: repris.sessions, horsDepot: repris.horsDepot, questions: repris.questions, verifications: repris.verifications,
     }));
   }
 }

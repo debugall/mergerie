@@ -317,6 +317,9 @@ function direct({ maintenant = Date.now() } = {}) {
     const ouvert = suivi && suivi.depots.find((d) => d.etat === 'en_cours');
     return {
       job_id: j.id, kind: j.kind, statut: tourne ? 'running' : j.status,
+      // Son bureau dans l'open space (même clé que `bureaux()`), quand ce job fait tourner une session : les deux se
+      // désignent l'un l'autre au survol.
+      bureau: PREFIXE_BUREAU[j.target_kind] && j.target_id ? `${PREFIXE_BUREAU[j.target_kind]}${j.target_id}` : null,
       started_at: j.started_at, finished_at: j.finished_at || null,
       total: j.total || 0, fait: j.done_count || 0,
       // Plusieurs dépôts : la durée habituelle d'UN dépôt, fois ceux que ce job traite.
@@ -377,6 +380,7 @@ function direct({ maintenant = Date.now() } = {}) {
     const lignes = notesMr.all(m.project, Number(String(m.mr).replace('!', '')));
     return {
       ...m,
+      session: sessionDeLaMr(m.project, m.mr),
       notes: lignes.filter((l) => l.note_value != null).slice(-8).map((l) => sur10(l.note_value)),
       ouverte_at: (lignes[0] && lignes[0].gitlab_created_at) || null,
     };
@@ -390,12 +394,89 @@ function direct({ maintenant = Date.now() } = {}) {
     en_file: queuedJobs().slice(0, 4).map((j) => ({ job_id: j.id, kind: j.kind, ...objetDuJob(j) })),
     agents,
     verifs,
-    mrs: listeMrs,
+    mrs: listeMrs.map(({ session, ...m }) => ({ ...m, agent: !!session })),
     pouls: pouls(maintenant),
     a_traiter: aTraiter(),
+    open_space: bureaux(maintenant, listeMrs),
     activite: activite.slice(0, 14),
     maintien_ms: MAINTIEN_MS,
   };
+}
+
+/* L'OPEN SPACE DES AGENTS : la moitié basse de la zone des merge requests. Un bureau par session d'agent, dans un dépôt
+   ou hors dépôt — et rien d'autre : la merge request d'un collègue a sa carte (la moitié haute, quand elle bouge), pas
+   de bureau. Lu avec le direct (toutes les 4 s). Ce que fait le personnage EST un état :
+   — de sa session : il écrit (`code`), lève la main parce qu'il attend une réponse ou la validation de son plan
+     (`question`), boit un café pendant que son travail attend (`pause`), fête un merge (`merge`), a une lampe rouge
+     (`erreur`) ; une session finie laisse une chaise vide (`parti`) ;
+   — de SA merge request quand elle bouge (même dépôt, même numéro, d'après les cibles `task_target`) : elle vient
+     d'être ouverte (`ouverte`), est relue (`relit`), a sa note (`note`), est mergée (`merge`) ou fermée (`fermee`) —
+     sauf s'il écrit encore. Sa carte, en haut, porte alors la marque d'un agent (`agent` sur la MR).
+   Une exploration (`task.kind = 'explore'`) ne modifie rien : elle explore (`explore`) puis a répondu (`repondu`) ; une
+   question libre (table `question`, ni dépôt ni dossier) réfléchit (`reflechit`) puis a répondu. `saveur` dit laquelle :
+   `code`, `explore`, `local` (hors dépôt) ou `ask` (question libre).
+   Une session hors dépôt est nommée par ses DOSSIERS (`dossiers`) : le nom de chacun (`dir_label`, sinon le dernier
+   segment du chemin) — jamais le chemin entier, qui porte souvent le nom de la personne (`/Users/…`), ni le libellé
+   de la session, texte libre.
+   Ce qui bouge (session qui écrit, sa MR qui bouge) passe d'abord, puis ce qui attend quelqu'un. Aucun texte de
+   consigne, aucun nom de personne. Les sessions en cours ou qui attendent restent quel que soit leur âge ; les autres,
+   vingt-quatre heures — sauf celle dont la MR bouge, montrée quel que soit son âge. */
+const BUREAUX_MAX = 6;
+const PREFIXE_BUREAU = { task: 't', local: 'l', ask: 'q' };   // la clé d'un bureau, d'après la cible de son job   // au-delà, des personnages trop petits pour être lus de loin : le résumé compte tout
+const ORDRE_BUREAU = { code: 0, explore: 0, reflechit: 0, relit: 0, ouverte: 0, note: 0, question: 1, erreur: 2, merge: 3, fermee: 4, pause: 4, repondu: 5, parti: 6 };
+const ETAT_DE_L_ETAPE = { opened: 'ouverte', reviewing: 'relit', reviewed: 'note', merged: 'merge', closed: 'fermee' };
+const LIT_SEULEMENT = { explore: 'explore', ask: 'reflechit' };   // ce qui répond sans rien modifier
+function etatBureau(t) {
+  if (t.status === 'running') return LIT_SEULEMENT[t.saveur] || 'code';
+  if (t.status === 'needs_input' || t.status === 'planned') return 'question';
+  if (t.status === 'error') return 'erreur';
+  if (LIT_SEULEMENT[t.saveur]) return t.status === 'done' ? 'repondu' : 'parti';
+  if (t.mr_merged === 1) return 'merge';
+  if (t.status === 'pushed' || t.status === 'committed') return 'pause';
+  return 'parti';
+}
+// Mergée : la merge request d'une de ses cibles (`task_target`) ou, pour les plus anciennes, celle de la session.
+const SQL_SESSION = `SELECT task.id, task.status, COALESCE(task.kind, 'code') saveur, MAX(COALESCE(task.mr_merged, 0),
+    COALESCE((SELECT MAX(tt.mr_merged) FROM task_target tt WHERE tt.task_id = task.id), 0)) mr_merged, task.updated_at, repo.project FROM task
+  JOIN repo ON repo.id = task.repo_id`;
+// La session d'agent qui a ouvert une merge request : une de ses cibles, ou la session elle-même pour les plus anciennes.
+function sessionDeLaMr(project, mr) {
+  const iid = Number(String(mr).replace('!', ''));
+  if (!project || !iid) return null;
+  const t = db.prepare(`SELECT task.id FROM task JOIN repo ON repo.id = task.repo_id
+    WHERE COALESCE(task.hidden, 0) = 0 AND ((repo.project = ? AND task.mr_iid = ?) OR task.id IN (SELECT tt.task_id FROM task_target tt
+      JOIN repo r ON r.id = tt.repo_id WHERE r.project = ? AND tt.mr_iid = ?)) ORDER BY task.id DESC LIMIT 1`).get(project, iid, project, iid);
+  return t ? t.id : null;
+}
+function bureaux(maintenant, mrs = []) {
+  const jour = iso(maintenant - JOUR_MS);
+  const attente = "status IN ('running', 'needs_input', 'planned')";
+  const depot = db.prepare(`${SQL_SESSION} WHERE COALESCE(task.hidden, 0) = 0 AND (task.${attente} OR task.updated_at >= ?)
+    ORDER BY task.updated_at DESC LIMIT 40`).all(jour);
+  const hors = db.prepare(`SELECT id, status, 'local' saveur, NULL mr_merged, updated_at, NULL project FROM local_task
+    WHERE COALESCE(hidden, 0) = 0 AND (${attente} OR updated_at >= ?) ORDER BY updated_at DESC LIMIT 40`).all(jour);
+  const questions = db.prepare(`SELECT id, status, 'ask' saveur, NULL mr_merged, updated_at, NULL project FROM question
+    WHERE COALESCE(hidden, 0) = 0 AND (${attente} OR updated_at >= ?) ORDER BY updated_at DESC LIMIT 40`).all(jour);
+  const session = (t, cle) => ({ cle, saveur: t.saveur, etat: etatBureau(t), projet: t.project, depuis: t.updated_at || null, mr: null, bouge: t.status === 'running' });
+  const dossiersDe = db.prepare('SELECT dir_label, path FROM local_task_dir WHERE task_id = ? ORDER BY id');
+  const nomDossier = (d) => String(d.dir_label || String(d.path || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '').trim();
+  const horsDepot = (t) => ({ ...session(t, `l${t.id}`), dossiers: dossiersDe.all(t.id).map(nomDossier).filter(Boolean) });
+  const parCle = new Map([...depot.map((t) => session(t, `t${t.id}`)), ...hors.map(horsDepot), ...questions.map((q) => session(q, `q${q.id}`))].map((b) => [b.cle, b]));
+  const uneSession = db.prepare(`${SQL_SESSION} WHERE task.id = ?`);
+  for (const m of mrs) {
+    const etat = ETAT_DE_L_ETAPE[m.etape];
+    if (!etat || !m.session) continue;   // la MR d'un collègue : sa carte seulement
+    const cle = `t${m.session}`;
+    const b = parCle.get(cle) || session(uneSession.get(m.session), cle);
+    const mr = { numero: m.mr, titre: m.titre, note: m.note ?? null, notes: m.notes || [], etape: m.etape, at: m.at || null };
+    // Une session qui écrit encore garde son geste : sa MR se lit dans sa bulle.
+    parCle.set(cle, { ...b, etat: b.etat === 'code' ? 'code' : etat, mr, bouge: true, depuis: m.at || b.depuis });
+  }
+  const tous = [...parCle.values()];
+  tous.sort((a, b) => (b.bouge - a.bouge) || ORDRE_BUREAU[a.etat] - ORDRE_BUREAU[b.etat] || String(b.depuis).localeCompare(String(a.depuis)));
+  const etats = {};
+  tous.forEach((t) => { etats[t.etat] = (etats[t.etat] || 0) + 1; });
+  return { total: tous.length, etats, bureaux: tous.slice(0, BUREAUX_MAX) };
 }
 
 /* ---------- La veille ---------- */

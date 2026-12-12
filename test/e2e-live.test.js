@@ -330,9 +330,9 @@ describe('Live — direct et veille, zone par zone', () => {
       assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Replay d’hier');
       assert.equal(await page.locator('#liveReplay .live-point-ev').count(), 2);
       await page.waitForFunction(() => /!12 mergée — Merge de la veille/.test(document.querySelector('#liveReplayLegende').textContent));
-      /* À l'affiche : une mosaïque de quatre tuiles. La première page ouvre sur la semaine — les
+      /* À l'affiche : une rangée de deux tuiles. La première page ouvre sur la semaine — les
          merges avec leur tendance face à la semaine d'avant et la courbe des sept jours. */
-      assert.equal(await page.locator('#liveAffiche .live-tuile').count(), 4);
+      assert.equal(await page.locator('#liveAffiche .live-tuile').count(), 2, 'une rangée : l’open space des agents occupe la moitié basse');
       const merges = page.locator('#liveAffiche .live-tuile', { hasText: 'Merges' });
       assert.equal(await merges.locator('.live-tuile-grand').textContent(), '1');
       assert.equal(await merges.locator('.live-tendance').textContent(), '▼ 1 vs sem. préc.');
@@ -412,7 +412,11 @@ describe('Live — direct et veille, zone par zone', () => {
       assert.equal(alpha.enBanc, Math.min(d.mrs_ouvertes, 6), 'un petit poisson par MR ouverte');
       assert.equal(alpha.requin, false, 'aucun conflit : aucun requin');
       assert.equal(alpha.sante, d.sante, 'la couleur dit la vérification');
-      assert.equal(alpha.nage, 'vif', 'a bougé dans les 24 h : il nage vite');
+      /* Sa nage dit la fraîcheur de sa dernière activité. Le merge d'hier 15 h a moins de 24 h le matin, plus l'après-midi :
+         le test lit laquelle des deux s'applique au lieu de supposer l'heure. */
+      const frais = Date.now() - Date.parse(d.dernier_at) < 24 * 3600 * S;
+      assert.equal(d.actif, frais);
+      assert.equal(alpha.nage, frais ? 'vif' : 'tranquille', frais ? 'a bougé dans les 24 h : il nage vite' : 'a bougé cette semaine : il nage tranquillement');
       // Le plus actif est le plus gros, et le nom se pose sur son poisson (sa zone de survol a sa taille).
       const beta0 = await poisson('grp/beta');
       const actifs = await page.evaluate(() => Object.fromEntries(liveEtat.veille.depots.map((x) => [x.project, x.activite])));
@@ -462,9 +466,9 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.evaluate(([z, v]) => { document.querySelector(z).dataset.etat = v; }, [zone, e]);
       assert.ok(direct.fond > 0 && direct.fond < 0.5, `atténué : ${direct.fond}`);
       assert.deepEqual([direct.nom, direct.i, direct.dessus], ['hidden', 'hidden', '1']);
-      // Les autres zones n'ont pas d'aquarium : leur face de veille disparaît toujours en direct.
+      // L'activité n'a ni aquarium ni open space : sa face de veille disparaît toujours en direct.
       assert.equal(await page.evaluate(() => {
-        const el = document.querySelector('#liveVue .live-zone[data-zone="mrs"]'); const avant = el.dataset.etat; el.dataset.etat = 'direct';
+        const el = document.querySelector('#liveVue .live-zone[data-zone="activite"]'); const avant = el.dataset.etat; el.dataset.etat = 'direct';
         const o = getComputedStyle(el.querySelector('.live-face[data-face="veille"]')).opacity; el.dataset.etat = avant; return o;
       }), '0');
     });
@@ -501,16 +505,16 @@ describe('Live — direct et veille, zone par zone', () => {
     });
 
     test('une zone qui passe en direct s’allume une fois — pas à l’ouverture de l’écran', async () => {
-      const zone = page.locator('#liveVue .live-zone[data-zone="mrs"]');
+      const zone = page.locator('#liveVue .live-zone[data-zone="activite"]');
       assert.equal(await page.locator('#liveVue .live-zone.is-allume').count(), 0, 'rien à l’ouverture');
       await page.evaluate(() => {
-        liveEtat.direct = { ...liveEtat.direct, vivant: { ...(liveEtat.direct.vivant || {}), mrs: true } };
+        liveEtat.direct = { ...liveEtat.direct, vivant: { ...(liveEtat.direct.vivant || {}), activite: true } };
         liveBasculer();
       });
       assert.match(await zone.getAttribute('class'), /is-allume/);
       assert.equal(await zone.getAttribute('data-etat'), 'direct');
       // Déjà en direct : rien ne se rallume au tour suivant.
-      await page.evaluate(() => { document.querySelector('#liveVue .live-zone[data-zone="mrs"]').classList.remove('is-allume'); liveBasculer(); });
+      await page.evaluate(() => { document.querySelector('#liveVue .live-zone[data-zone="activite"]').classList.remove('is-allume'); liveBasculer(); });
       assert.doesNotMatch(await zone.getAttribute('class'), /is-allume/);
       await page.evaluate(() => { liveEtat.direct = { ...liveEtat.direct, vivant: {} }; liveBasculer(); });
     });
@@ -810,6 +814,9 @@ describe('Live — direct et veille, zone par zone', () => {
       const m = r.body.mrs.find((x) => x.mr === '!40');
       assert.deepEqual(m.notes, [6.2, 8.1]);
       assert.ok(m.ouverte_at);
+      // Aucune session ne l'a ouverte : une carte, pas de bureau dans l'open space des agents.
+      assert.equal(m.agent, false);
+      assert.ok(!r.body.open_space.bureaux.some((b) => b.mr && b.mr.numero === '!40'));
       assert.equal(r.body.pouls.minutes.length, 10);
       assert.ok(r.body.pouls.minutes[9] + r.body.pouls.minutes[8] >= 2, 'les événements de l’instant tombent dans les dernières minutes');
       assert.ok(r.body.pouls.jour.merges >= 1);
@@ -824,9 +831,15 @@ describe('Live — direct et veille, zone par zone', () => {
       assert.equal(await carteVerif.locator('.live-histo i').count(), 4, 'trois passes et celle en cours');
       assert.equal(await carteVerif.locator('.live-histo i.is-actuelle.is-cours').count(), 1);
       await page.waitForFunction(() => [...document.querySelectorAll('#liveVerifs .live-eta')].some((e) => /^Fin estimée dans \d+:\d\d$/.test(e.textContent)));
-      const carteMr = page.locator('#liveMrs .live-mr', { hasText: '!40' });
-      await carteMr.locator('.live-mr-courbe svg').waitFor();
-      await page.waitForFunction(() => /^À cette étape depuis \d+:\d\d$/.test(document.querySelector('#liveMrs .live-mr-depuis')?.textContent || ''));
+      // La merge request qui bouge : sa carte prend la moitié haute de la zone, à la place d'« À l'affiche » ; l'open
+      // space des agents garde la moitié basse.
+      const bureauMr = page.locator('#liveMrs .live-mr', { hasText: '!40' });
+      await bureauMr.waitFor();
+      await bureauMr.locator('.live-mr-courbe svg').waitFor({ state: 'attached' });
+      assert.equal(await page.locator('#liveVue .live-zone[data-zone="mrs"]').getAttribute('data-mrs'), 'oui');
+      assert.ok(!(await page.locator('#liveAffiche').isVisible()), 'À l’affiche cède sa place');
+      assert.ok(await page.locator('#liveOs').isVisible(), 'l’open space reste');
+      assert.equal(await bureauMr.locator('.live-mr-agent').count(), 0, 'pas la marque d’un agent');
       assert.equal(await page.locator('#liveActivite .live-pouls-b').count(), 10);
 
       // Le compteur du jour monte quand un merge tombe.
@@ -845,7 +858,7 @@ describe('Live — direct et veille, zone par zone', () => {
       const dts = await bulle.locator('dt').allTextContents();
       assert.equal((await bulle.locator('dd').allTextContents())[dts.indexOf('Passes précédentes')], '2 vertes sur 3');
       // Celle d'une merge request tient pendant que le direct est relu.
-      await carteMr.hover();
+      await bureauMr.hover();
       await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre')?.textContent === '!40 Refonte du panier');
       assert.equal((await bulle.locator('dd').allTextContents())[(await bulle.locator('dt').allTextContents()).indexOf('Notes de review')], '6,2 → 8,1');
       await page.evaluate(() => { window.__lecture = liveEtat.direct; });

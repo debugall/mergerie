@@ -5,7 +5,7 @@
    seconde sans relire le serveur. */
 const LIVE_REPLAY_S = 60;    // une journée rejouée en une minute, une fois par tour de scènes (scenes.js)
 const LIVE_FICHE_S = 10;     // une page de quatre tuiles « à l'affiche » toutes les dix secondes
-const LIVE_TUILES = 4;
+const LIVE_TUILES = 2;   // une rangée : l'open space des agents occupe la moitié basse de la zone
 const liveVeilleEtat = { fiches: [], fiche: 0, debutPage: 0 };   // `fiche` = la page affichée, `debutPage` = sa première seconde
 
 function liveRendreVeille() {
@@ -274,7 +274,7 @@ function liveAjusterActivite() {
 let liveAjusterPrevu = 0;
 window.addEventListener('resize', () => {
   if (liveAjusterPrevu || !liveActif()) return;
-  liveAjusterPrevu = requestAnimationFrame(() => { liveAjusterPrevu = 0; liveAjusterActivite(); });
+  liveAjusterPrevu = requestAnimationFrame(() => { liveAjusterPrevu = 0; liveAjusterActivite(); liveAjusterMrs(); });
 });
 
 function liveAVenirSeconde() {

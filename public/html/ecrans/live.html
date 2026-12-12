@@ -43,14 +43,22 @@
                         <div class="live-corps" id="liveCarte"></div>
                     </div>
                 </section>
-                <section class="live-zone" data-zone="mrs" data-etat="veille">
-                    <div class="live-face" data-face="direct">
-                        <h3 class="live-titre" data-i18n="live.zone.mrs">Merge requests qui bougent</h3>
-                        <div class="live-corps" id="liveMrs"></div>
-                    </div>
+                <section class="live-zone" data-zone="mrs" data-etat="veille" data-mrs="non">
                     <div class="live-face" data-face="veille">
-                        <h3 class="live-titre" data-i18n="live.zone.featured">À l’affiche</h3>
+                        <!-- La moitié haute : « À l'affiche » au repos, les merge requests qui bougent quand il y en a
+                             (`data-mrs` sur la zone, posé par direct.js). -->
+                        <h3 class="live-titre"><span class="live-titre-affiche" data-i18n="live.zone.featured">À l’affiche</span><span class="live-titre-mrs" data-i18n="live.zone.mrs">Merge requests qui bougent</span></h3>
                         <div class="live-corps" id="liveAffiche"></div>
+                        <div class="live-corps" id="liveMrs"></div>
+                        <!-- L'open space des agents (openspace.js) : la moitié basse de la zone, toujours là. -->
+                        <div class="live-os-bloc" id="liveOs">
+                            <h3 class="live-titre" data-i18n="live.scene.office">L’open space des agents</h3>
+                            <div class="live-os-scene">
+                                <canvas class="live-os-canvas" id="liveOsCanvas" aria-hidden="true"></canvas>
+                                <div class="live-os-noms" id="liveOsNoms" aria-hidden="true"></div>
+                                <p class="live-os-resume" id="liveOsResume"></p>
+                            </div>
+                        </div>
                     </div>
                 </section>
                 <section class="live-zone" data-zone="activite" data-etat="veille">

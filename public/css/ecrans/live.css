@@ -186,20 +186,7 @@ html.live-ouvert body { overflow: hidden; }
 .live-attente { margin: var(--s-3) 0 0; color: var(--muted); font-size: var(--fs-sm); }
 
 /* ---------- Merge requests qui bougent ---------- */
-.live-mrs { display: flex; flex-direction: column; gap: var(--s-3); }
-.live-mr { padding: var(--s-3); border-radius: var(--r-md); background: var(--panel2); display: grid; gap: calc(var(--s-2) / 2); }
-.live-mr-tete { display: flex; align-items: baseline; gap: var(--s-2); }
-.live-mr-projet { color: var(--muted); font-size: var(--fs-xs); }
 .live-note { margin-left: auto; font-weight: var(--fw-sem); }
-.live-mr-titre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.live-mr-courbe { --c: var(--accent); margin-left: auto; width: 64px; height: 20px; display: inline-flex; }
-.live-mr-courbe .live-spark { width: 100%; height: 100%; }
-.live-mr-courbe + .live-note { margin-left: 0; }
-.live-mr-depuis { font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; }
-.live-etapes { display: flex; gap: calc(var(--s-2) / 2); margin-top: calc(var(--s-2) / 2); }
-.live-etape { flex: 1; text-align: center; padding: 2px var(--s-2); border-radius: var(--r-full); font-size: var(--fs-2xs); color: var(--muted); background: var(--bg); }
-.live-etape.is-fait { color: var(--ok-text); background: color-mix(in srgb, var(--green) 12%, transparent); }
-.live-etape.is-ici { color: var(--on-accent); background: var(--accent-btn); animation: live-respire 1.8s ease-in-out infinite; }
 
 /* ---------- Fil d'activité ---------- */
 .live-fil { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
@@ -305,7 +292,7 @@ html.live-ouvert body { overflow: hidden; }
 
 /* ---------- À l'affiche : une mosaïque de quatre tuiles ---------- */
 #liveAffiche { display: flex; flex-direction: column; gap: var(--s-3); }
-.live-mosaique { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--s-3); }
+.live-mosaique { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--s-3); }
 .live-tuile {
   position: relative; overflow: hidden; display: flex; flex-direction: column; gap: calc(var(--s-2) / 2); min-width: 0;
   padding: var(--s-3) var(--s-3) var(--s-2); border-radius: var(--r-lg); --c: var(--accent);

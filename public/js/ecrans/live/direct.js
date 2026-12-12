@@ -28,7 +28,7 @@ function liveRendreDirect() {
   livePoser('#liveAgents', () => liveAgentsHtml(d.agents, d.file));
   liveTaper($('#liveAgents'));
   livePoser('#liveVerifs', () => liveVerifsHtml(d.verifs));
-  livePoser('#liveMrs', () => liveMrsHtml(d.mrs));
+  liveRendreMrs(d);
   livePoser('#liveActivite', () => liveActiviteHtml(d.activite, d.pouls));
   liveRendreATraiter(d.a_traiter);
   liveRendreSuite(d);
@@ -97,7 +97,8 @@ function liveAgentsHtml(agents, file) {
       ? `<div class="live-barre" role="progressbar" aria-valuemin="0" aria-valuemax="${a.total}" aria-valuenow="${a.fait}"><span style="width:${Math.round((a.fait / a.total) * 100)}%"></span></div>`
       : (a.habituel_s && a.started_at ? `<div class="live-barre is-temps" ${liveTempsAttrs(a)} aria-hidden="true"><span></span></div>` : '');
     const eta = a.habituel_s && a.started_at ? `<div class="live-eta" ${liveTempsAttrs(a)}></div>` : '';
-    return `<article class="live-agent${a.statut === 'running' ? ' is-running' : ''}${liveNouveau(`agent:${a.job_id}`)}" data-job="${a.job_id}"${liveInfoAttr(liveInfoAgent(a))}>
+    const lie = a.bureau && a.bureau === liveOsEtat.lien ? ' is-lie' : '';
+    return `<article class="live-agent${a.statut === 'running' ? ' is-running' : ''}${lie}${liveNouveau(`agent:${a.job_id}`)}" data-job="${a.job_id}"${a.bureau ? ` data-bureau="${esc(a.bureau)}"` : ''}${liveInfoAttr(liveInfoAgent(a))}>
       <header class="live-agent-tete">
         <span class="live-agent-kind"><svg class="ico"><use href="#i-bot"/></svg>${esc(jobKindLabel(a.kind))}</span>
         ${a.jira_key ? `<span class="live-cle">${esc(a.jira_key)}</span>` : ''}
@@ -150,30 +151,64 @@ function liveVerifsHtml(verifs) {
   }).join('')}</div>`;
 }
 
-// Les étapes d'une merge request, dans l'ordre : on allume jusqu'à celle où elle en est.
-const LIVE_ETAPES_MR = ['opened', 'reviewing', 'reviewed', 'merged'];
 const liveFmtNote = (n) => String(n).replace('.', I18Nrt.currentLocale().startsWith('fr') ? ',' : '.');
+// La bulle d'une merge request qui bouge — sur son bureau de l'open space (`openspace.js`).
 function liveInfoMr(m) {
   const l = [[tr('live.tip.repo'), m.project]];
   if (m.ouverte_at) l.push([tr('live.tip.opened'), fmtDateHour(m.ouverte_at)]);
   if (m.notes.length) l.push([tr('live.tip.notes'), m.notes.map(liveFmtNote).join(' → ')]);
   l.push([tr('live.tip.step'), tr(`live.step.${m.etape}`)]);
   if (m.at) l.push([tr('live.tip.since'), fmtHour(m.at)]);
-  return { t: `${m.mr} ${m.titre}`, l, n: m.notes.length > 1 ? tr('live.tip.mr-live') : '' };
+  const n = [m.agent ? tr('live.office.by-agent') : '', m.notes.length > 1 ? tr('live.tip.mr-live') : ''].filter(Boolean).join(' ');
+  return { t: `${m.mr} ${m.titre}`, l, n };
 }
+
+/* LES MERGE REQUESTS QUI BOUGENT : la moitié haute de leur zone, à la place d'« À l'affiche » le temps qu'elles bougent ;
+   l'open space des agents garde la moitié basse. Une carte compacte, lisible de loin : numéro, dépôt, la marque d'un
+   agent si une session l'a ouverte (son bureau, en bas, joue la même étape), sa courbe de notes, sa note ; son titre ;
+   ses étapes. Autant que la demi-zone en tient (`liveAjusterMrs`), les autres comptées. */
+const LIVE_ETAPES_MR = ['opened', 'reviewing', 'reviewed', 'merged'];
 function liveMrsHtml(mrs) {
   if (!mrs.length) return '';
   return `<div class="live-mrs">${mrs.map((m) => {
     const rang = m.etape === 'closed' ? -1 : LIVE_ETAPES_MR.indexOf(m.etape);
     const etapes = LIVE_ETAPES_MR.map((e, i) => `<span class="live-etape${i < rang ? ' is-fait' : ''}${i === rang ? ' is-ici' : ''}">${esc(tr(`live.step.${e}`))}</span>`).join('');
     const courbe = m.notes.length > 1 ? `<span class="live-mr-courbe">${liveSparkHtml(m.notes, { zero: false })}</span>` : '';
-    return `<article class="live-mr${liveNouveau(`mr:${m.project}${m.mr}:${m.etape}`)}"${liveInfoAttr(liveInfoMr(m))}>
-      <div class="live-mr-tete"><b>${esc(m.mr)}</b><span class="live-mr-projet">${esc(m.project)}</span>${courbe}${m.note != null ? `<span class="live-note">${esc(liveNote(m.note))}</span>` : ''}</div>
-      <div class="live-mr-titre">${esc(m.titre)}</div>
+    const agent = m.agent ? `<span class="live-mr-agent" title="${esc(tr('live.office.by-agent'))}"><svg class="ico"><use href="#i-bot"/></svg>${esc(tr('live.mr.agent'))}</span>` : '';
+    return `<article class="live-mr${m.agent ? ' is-agent' : ''}${liveNouveau(`mr:${m.project}${m.mr}:${m.etape}`)}"${liveInfoAttr(liveInfoMr(m))}>
+      <div class="live-mr-tete"><b>${esc(m.mr)}</b><span class="live-mr-projet">${esc(liveNomCourt(m.project))}</span>${agent}<span class="live-mr-titre">${esc(m.titre)}</span>${courbe}${m.note != null ? `<span class="live-note">${esc(liveNote(m.note))}</span>` : ''}<span class="live-mr-etape">${esc(tr(`live.step.${m.etape}`))}</span></div>
       <div class="live-etapes">${m.etape === 'closed' ? `<span class="live-etape is-ici">${esc(tr('live.step.closed'))}</span>` : etapes}</div>
-      ${m.at ? `<div class="live-mr-depuis" data-at="${esc(m.at)}"></div>` : ''}
     </article>`;
-  }).join('')}</div>`;
+  }).join('')}<p class="live-mrs-reste" hidden></p></div>`;
+}
+// Autant de cartes que la demi-zone en tient (une au moins) ; les autres comptées en dessous.
+function liveAjusterMrs() {
+  const box = $('#liveMrs');
+  const liste = box && box.querySelector('.live-mrs');
+  if (!liste) return;
+  const cartes = [...liste.querySelectorAll('.live-mr')];
+  const reste = liste.querySelector('.live-mrs-reste');
+  cartes.forEach((c) => { c.hidden = false; });
+  reste.hidden = true;
+  let caches = 0;
+  for (let k = cartes.length - 1; k > 0 && box.scrollHeight > box.clientHeight + 1; k -= 1) {
+    cartes[k].hidden = true; caches += 1;
+    reste.hidden = false; reste.textContent = tr('live.mr.more', { n: caches, count: caches });
+  }
+}
+// La moitié haute bascule : les MR qui bougent prennent la place d'« À l'affiche », et la zone s'allume en les recevant.
+function liveRendreMrs(d) {
+  const zone = $('#liveVue .live-zone[data-zone="mrs"]');
+  if (!zone) return;
+  livePoser('#liveMrs', () => liveMrsHtml(d.mrs || []));
+  const avant = zone.dataset.mrs;
+  zone.dataset.mrs = (d.mrs || []).length ? 'oui' : 'non';
+  if (zone.dataset.mrs === 'oui' && avant === 'non' && liveEtat.bascule) {
+    zone.classList.remove('is-allume'); void zone.offsetWidth; zone.classList.add('is-allume');
+    clearTimeout(zone._allume);
+    zone._allume = setTimeout(() => zone.classList.remove('is-allume'), LIVE_ALLUME_MS);
+  }
+  liveAjusterMrs();
 }
 
 function liveInfoEvenement(e, texte) {
@@ -244,7 +279,6 @@ function liveDirectSeconde() {
     el.textContent = liveAge(el.dataset.at);
     el.className = `live-at-age${liveAgeTon(el.dataset.at)}`;
   });
-  $$('#liveMrs .live-mr-depuis').forEach((el) => { el.textContent = tr('live.mr.since', { t: liveDureeS(liveEcoule(el.dataset.at, null)) }); });
 }
 
 /* ---------- À traiter : la file des merge requests qui attendent ----------
