@@ -109,7 +109,7 @@ async function passeLocaleCommune(task, tous, mode, h) {
         r = await agentsession.runInSession({ key, prompt: promptRepli, cwd: dossier, resume: false, onLog, saveur, addDirs });
       }
       copilot.recordUsage('task', promptText, r.text || '', null, { kind: 'local', id: taskId });
-      h.setDir(porteuse.id, { session_key: r.handle, session_backend: r.backend, session_cwd: dossier });
+      h.setDir(porteuse.id, { session_key: r.handle, session_backend: r.backend, session_cwd: dossier, contexte: r.contexte || null });
       texte = r.text || '';
     } else {
       texte = await copilot.runPrompt(promptRepli, dossier, { kind: 'task', addDirs: tous.map((d) => d.path) }, onLog);

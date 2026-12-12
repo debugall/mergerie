@@ -151,7 +151,7 @@ function targetLine(t, tg, frise = '') {
     ${historiqueMrHtml(tg)}
     <span class="spacer"></span>
     ${boutonReprise(t, tg)}
-    ${t.commune ? '' : resumeCmdBtn(tg.resume_cmd)}
+    ${t.commune ? '' : `${jaugeContexteHtml(tg)}${resumeCmdBtn(tg.resume_cmd)}`}
     ${/* LE PLAN APPROUVÉ se relit à tout moment, sans chercher son itération parmi les suivis. */''}
     ${tg.plan_n && tg.status !== 'planned' ? `<button class="btn btn-sm" data-tgplan="${tg.id}" data-task="${t.id}" data-n="${tg.plan_n}" title="${esc(tr('task.title.approved-plan'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.approved-plan')}</button>` : ''}
     ${tg.has_output ? `<button class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : ''}
@@ -199,7 +199,7 @@ function communeCarteHtml(t) {
   const questions = porteuse.status === 'needs_input' && porteuse.questions && porteuse.questions.length
     ? (sessionEtrangere(t, porteuse) ? questionsLecture(t, porteuse) : questionsForm(t, porteuse, `/tasks/${t.id}/targets/${porteuse.id}/answer`)) : '';
   const plan = porteuse.status === 'planned' ? planForm(t, porteuse) : '';
-  return `${bandeau}${resume ? `<div class="sp-commune-reprise">${resumeCmdBtn(resume)}</div>` : ''}${questions}${plan}`;
+  return `${bandeau}${resume ? `<div class="sp-commune-reprise">${jaugeContexteHtml(porteuse)}${resumeCmdBtn(resume)}</div>` : ''}${questions}${plan}`;
 }
 
 /* LA QUESTION D'UN COLLÈGUE SE LIT, ELLE NE SE RÉPOND PAS D'ICI : son agent attend sur son poste, et un

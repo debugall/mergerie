@@ -647,6 +647,11 @@ db.prepare('UPDATE task_target SET mr_history = ? WHERE task_id = ?').run(JSON.s
   iid: 247, url: 'https://gitlab.demo/groupe/api-core/-/merge_requests/247', branch: 'ai/metrics', target: 'main', merged_at: at(6),
 }]), t1.lastInsertRowid);
 db.prepare('UPDATE task SET jira_key = ? WHERE id = ?').run('PROJ-1421', t1.lastInsertRowid);
+/* LA JAUGE DU CONTEXTE de sa session d'agent : 142k sur 200k, déjà orange — de quoi montrer quand compacter. Posée
+   avec le handle dans `local_session` (le drain du handle, au premier démarrage, ne remplace pas une ligne présente). */
+db.prepare(`INSERT INTO local_session (scope, ref, session_key, session_backend, session_cwd, context_tokens, context_limit, context_model, context_at, updated_at)
+  SELECT 'task_target', uid, '6ba7b810-9dad-11d1-80b4-00c04fd430c8', 'claude', '/home/moi/clones/groupe-api-core', 142300, 200000, 'claude-sonnet-5-5', ?, ?
+  FROM task_target WHERE task_id = ?`).run(at(4), at(4), t1.lastInsertRowid);
 /* LES ITÉRATIONS DE CETTE SESSION, avec le diff de CHACUNE. C'est ce qui rend démontrable la
    relecture d'un seul suivi : le lancement pose l'endpoint, le premier suivi ajoute un label
    par route, le second n'écrit qu'un paragraphe de README. Sans diffs séparés, relire ce

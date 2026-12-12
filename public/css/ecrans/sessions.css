@@ -199,3 +199,11 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .apres-merge-cibles { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
 .apres-merge-base, .apres-merge-neuve { flex: 1 1 100%; margin: 0; font-size: var(--fs-sm); }
 .mr-precedente { text-decoration: none; opacity: .8; }
+
+/* La jauge du contexte de l'agent (`contexte.js`) : la part remplie en fond, orange à 70 %, rouge à 90 %. */
+.jauge-contexte { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.jauge-contexte-barre { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: color-mix(in srgb, var(--accent) 18%, transparent); pointer-events: none; }
+.jauge-contexte.is-haut .jauge-contexte-barre { background: color-mix(in srgb, var(--amber) 25%, transparent); }
+.jauge-contexte.is-haut { border-color: var(--amber); }
+.jauge-contexte.is-plein .jauge-contexte-barre { background: color-mix(in srgb, var(--red) 25%, transparent); }
+.jauge-contexte.is-plein { border-color: var(--red); }

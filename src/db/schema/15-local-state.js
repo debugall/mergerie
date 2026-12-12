@@ -63,6 +63,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS local_session (
   updated_at TEXT,
   PRIMARY KEY (scope, ref)
 )`);
+// La taille du contexte de la session au dernier tour, et sa limite (`data/localsession.js`).
+for (const col of ['context_tokens INTEGER', 'context_limit INTEGER', 'context_model TEXT', 'context_at TEXT']) {
+  try { db.exec(`ALTER TABLE local_session ADD COLUMN ${col}`); } catch { /* déjà présente */ }
+}
 
 db.exec(`CREATE TABLE IF NOT EXISTS local_pref (
   kind TEXT NOT NULL,

@@ -46,7 +46,7 @@ function saveAgentOutput(taskId, dirId, text, meta = {}) {
 /* Comme `setTarget` côté dépôt : les trois champs de session sont DÉTOURNÉS vers
    `local_session`. Un handle d'agent ne vaut que dans le `~/.claude` de la machine qui l'a
    créé, alors que la session, elle, se partage. */
-const CHAMPS_SESSION = ['session_key', 'session_backend', 'session_cwd'];
+const CHAMPS_SESSION = ['session_key', 'session_backend', 'session_cwd', 'contexte'];
 
 function setDir(id, patch) {
   const session = {};
@@ -228,7 +228,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
         r = await agentsession.runInSession({ key, prompt: repli(d, promptText, m), cwd: d.path, resume: false, onLog, saveur: 'plan' });
       }
       copilot.recordUsage('task', promptText, r.text || '', null, { kind: 'local', id: taskId });
-      setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path });
+      setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path, contexte: r.contexte || null });
       texte = r.text || '';
     } else {
       texte = await copilot.runPrompt(repli(d, promptText, m), d.path, { kind: 'task' }, onLog);
@@ -347,7 +347,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
         copilot.recordUsage('task', promptText, r.text || '', null, { kind: 'local', id: taskId });
         passeN = saveAgentOutput(taskId, d.id, r.text, { kind: kindIci, prompt: promptText });
         // À chaque passe : une reprise peut rendre un identifiant nouveau (cf. agentsession).
-        setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path });
+        setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path, contexte: r.contexte || null });
         if (attendQuestions(task, taskId, d, r.text, onLog)) { await mesurer(); continue; }
       } else {
         // Backend non reprenable → appel one-shot (pas de commande de reprise possible).

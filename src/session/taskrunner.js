@@ -77,7 +77,7 @@ function targetsOf(taskId) {
 /* LES TROIS CHAMPS DE SESSION SONT DÉTOURNÉS VERS `local_session`. On les accepte ici plutôt que
    d'obliger chaque appelant à savoir où ils vivent : `setTarget` est appelé à huit endroits, et
    la règle « le handle ne voyage pas » doit tenir même si l'un d'eux est ajouté demain. */
-const CHAMPS_SESSION = ['session_key', 'session_backend', 'session_cwd'];
+const CHAMPS_SESSION = ['session_key', 'session_backend', 'session_cwd', 'contexte'];
 
 function setTarget(id, fields) {
   const session = {};
@@ -808,7 +808,7 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
        suivis d'affilée sur le même projet s'ignoraient. La note, elle, n'accompagne que le
        repli, et s'efface dès qu'une reprise réussit. */
     setTarget(tg.id, {
-      session_key: r.handle, session_backend: r.backend, session_cwd: cwd,
+      session_key: r.handle, session_backend: r.backend, session_cwd: cwd, contexte: r.contexte || null,
       ...(created ? { session_note: note } : (tg.session_note ? { session_note: null } : {})),
     });
   } else {

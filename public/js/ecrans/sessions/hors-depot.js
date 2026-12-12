@@ -96,7 +96,7 @@ function localDirLine(d, t, frise = '') {
     + `${d.has_diff && t && d.status !== 'running' ? `<button class="btn btn-sm" data-lddiff="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}`
     + `${rejouer ? `<button class="btn btn-sm" data-ldreplay="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.replay-followup', { instruction: d.followup_failed }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('local.btn.replay-followup')}</button>` : ''}`
     + `${suiviDossier ? `<button class="btn btn-sm" data-ldfollow="${d.id}" title="${esc(tr('local.title.request-fix-dir', { dir: d.dir_label || d.path || '' }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr(enCoursIci ? 'task.btn.draft-followup' : 'task.btn.request-fix')}</button>` : ''}`
-    + `${t && t.commune ? '' : resumeCmdBtn(d.resume_cmd)}${frise}</div>`
+    + `${t && t.commune ? '' : `${jaugeContexteHtml(d)}${resumeCmdBtn(d.resume_cmd)}`}${frise}</div>`
     + `${suiviDossier ? `<div class="mr-create followup followup-target" data-lfollowform="d${d.id}" hidden>
         <textarea class="followup-text" placeholder="${esc(tr('local.followup.ph-dir', { dir: d.dir_label || d.path || '' }))}">${esc(d.followup_draft || (d.status === 'error' ? d.followup_failed || '' : ''))}</textarea>
         ${suiviCapturesHtml()}
@@ -122,7 +122,7 @@ function communeLocaleHtml(t) {
   const bandeau = dirs.some((x) => x.status === 'running') ? `<div class="sp-commune-bandeau" role="status">${svgIco('bot')} ${esc(tr('local.commune.running', { n: dirs.length }))}</div>` : '';
   const questions = porteuse.status === 'needs_input' && porteuse.questions && porteuse.questions.length
     ? questionsForm(t, porteuse, `/local-tasks/${t.id}/dirs/${porteuse.id}/answer`) : '';
-  return `${bandeau}${resume ? `<div class="sp-commune-reprise">${resumeCmdBtn(resume)}</div>` : ''}${questions}${porteuse.status === 'planned' ? localPlanForm(t, porteuse) : ''}`;
+  return `${bandeau}${resume ? `<div class="sp-commune-reprise">${jaugeContexteHtml(porteuse)}${resumeCmdBtn(resume)}</div>` : ''}${questions}${porteuse.status === 'planned' ? localPlanForm(t, porteuse) : ''}`;
 }
 
 /* LE PLAN À APPROUVER d'un dossier (« Planifier d'abord ») — le pendant de `planForm` sur dépôt : lire le

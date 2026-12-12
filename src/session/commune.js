@@ -146,7 +146,7 @@ async function passeCommune(task, opts, h) {
       agentText = r.text || '';
       coutUsd = r.costUsd;
       copilot.recordUsage('task', envoye + imgBlock, agentText, null, { kind: 'task', id: task.id }, r.costUsd);
-      h.setTarget(porteuse.id, { session_key: r.handle, session_backend: r.backend, session_cwd: dossier });
+      h.setTarget(porteuse.id, { session_key: r.handle, session_backend: r.backend, session_cwd: dossier, contexte: r.contexte || null });
     } else {
       agentText = (await copilot.runPrompt(promptText + imgBlock, dossier, { kind: 'task', addDirs: unites.map((u) => u.cwd) }, onLog)) || '';
     }
