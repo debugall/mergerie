@@ -427,6 +427,17 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots));
       const encore = await poisson('grp/alpha');
       assert.deepEqual([encore.forme, encore.motif], [alpha.forme, alpha.motif]);
+      // Et jamais celui d'un autre dépôt : douze dépôts dont les noms tombent tous sur des dessins pris, douze poissons distincts.
+      const dessins = await page.evaluate(() => {
+        const noms = Array.from({ length: 12 }, (_, k) => `grp/d${k}`);
+        const specs = liveAquaDistinguer(noms.map((n) => ({ projet: n, forme: 0, motif: 0 })));
+        const reel = [...liveAquaEtat.poissons.values()].map((p) => `${p.spec.forme}/${p.spec.motif}`);
+        return { forces: new Set(specs.map((s) => `${s.forme}/${s.motif}`)).size, reel: new Set(reel).size, n: reel.length };
+      });
+      assert.equal(dessins.forces, 12, 'douze dépôts au même dessin tiré : douze dessins');
+      assert.equal(dessins.reel, dessins.n, 'à l’écran, autant de dessins que de poissons');
+      assert.ok(await page.evaluate(() => [...liveAquaEtat.poissons.values()].every((p) => p.spec.forme >= 0 && p.spec.forme < 4 && p.spec.motif >= 0 && p.spec.motif < 3)),
+        'une forme et un motif qui existent');
       // Une MR en conflit, des MR à foison, un dépôt endormi et cassé : le requin, un banc plafonné, une nage lente.
       await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots.map((x) => (x.project === 'grp/beta'
         ? { ...x, conflits: 1, mrs_ouvertes: 9, sante: 'ko', actif: false, dernier_at: '2020-01-01T00:00:00Z' } : x))));

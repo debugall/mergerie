@@ -51,7 +51,7 @@ function liveOsSynchroniser() {
     const deja = avant.get(b.cle);
     return {
       ...b,
-      teinte: g % 4, coiffure: (g >> 4) % 3, phase: deja ? deja.phase : (g % 100) / 10,
+      teinte: g % 4, coiffure: (g >>> 4) % 3, phase: deja ? deja.phase : (g % 100) / 10,
       // Un changement d'état se voit : le personnage réagit pendant une seconde et demie.
       depuisT: deja && deja.etat === b.etat ? deja.depuisT : E.t,
     };

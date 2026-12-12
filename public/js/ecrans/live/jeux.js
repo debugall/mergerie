@@ -10,7 +10,7 @@
    direct) — toujours visible, une manche après l'autre, sans rien couper d'autre. Les questions
    viennent du serveur (`/api/live/jeux`) avec la veille : aucune n'est inventée ici, l'écran ne
    fait que les mettre en scène. Sans question, la moitié se rend et le bandeau reprend sa largeur. */
-const LIVE_JEU_QUESTION_S = 15;
+const LIVE_JEU_QUESTION_S = 30;
 const LIVE_JEU_REPONSE_S = 9;
 const LIVE_JEU_SERIE = 'mergerie.live.serie';
 const LIVE_JEU_LETTRES = ['A', 'B', 'C', 'D'];

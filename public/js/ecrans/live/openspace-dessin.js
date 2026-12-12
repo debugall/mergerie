@@ -217,7 +217,7 @@ function liveOsEcran(ctx, x, y, w, h, s, etat, C, t, ph, b) {
       const retrait = (k === 0 ? 0 : 1 + g % 3) * 5 * s; const dossier = g % 3 === 0 || k === 0;
       ctx.fillStyle = liveAquaRgb(dossier ? C.amber : C.muted, 0.85); ctx.fillRect(x + 3 * s + retrait, y + 3.5 * s + k * pas, 3 * s, 3 * s);
       ctx.fillStyle = liveAquaRgb(k === ici ? BLANC : C.text, k === ici ? 0.9 : 0.5);
-      ctx.fillRect(x + 8 * s + retrait, y + 4 * s + k * pas, Math.min((10 + (g >> 3) % 22) * s, w - 11 * s - retrait), 2 * s);
+      ctx.fillRect(x + 8 * s + retrait, y + 4 * s + k * pas, Math.min((10 + (g >>> 3) % 22) * s, w - 11 * s - retrait), 2 * s);
     }
     return;
   }
@@ -231,7 +231,7 @@ function liveOsEcran(ctx, x, y, w, h, s, etat, C, t, ph, b) {
   for (let k = -1; k < h / pas + 1; k++) {
     const ligne = k + Math.floor(t * vitesse * s / pas) + Math.round(ph * 10);
     const g = liveAquaGraine(`l${ligne}`);
-    const retrait = (g % 4) * 4 * s; const long = (10 + (g >> 3) % 36) * s;
+    const retrait = (g % 4) * 4 * s; const long = (10 + (g >>> 3) % 36) * s;
     let ton = tons[g % tons.length];
     if (diff && g % 3 === 0) ton = g % 2 ? C.green : C.red;   // une merge request : du diff
     ctx.fillStyle = liveAquaRgb(ton, etat === 'question' ? 0.45 : 0.8);

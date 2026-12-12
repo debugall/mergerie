@@ -12,7 +12,8 @@
    — un requin qui tourne autour de lui, une MR en conflit ; le conflit résolu, le requin s'en va par le bord.
    Le replay du bandeau le fait réagir (`liveAquaReaction`) : un merge, un bond et un chapelet de bulles ; une MR
    ouverte, un petit poisson arrive du bord ; une vérification ou un job en échec, un frisson rouge et il coule un
-   peu ; le reste, un coup de nageoire. Sa forme et son motif viennent de son nom : il est le même d'un jour à l'autre.
+   peu ; le reste, un coup de nageoire. Sa forme et son motif viennent de son nom : il est le même d'un jour à l'autre,
+   et jamais celui d'un autre dépôt à l'écran (`liveAquaDistinguer`).
    Le décor — lumière qui suit l'heure, rayons, reflets sur le sable, algues, corail, anémone, méduse, crabe,
    poissons lointains, particules, une tortue ou une raie de temps en temps — ne veut rien dire.
 
@@ -52,8 +53,23 @@ function liveAquaSpec(d, max, maintenant = Date.now()) {
     bulles: Math.min(d.merges || 0, LIVE_AQUA_MAX),
     requin: (d.conflits || 0) > 0,
     forme: graine % 4,
-    motif: (graine >> 3) % 3,
+    motif: (graine >>> 3) % 3,   // `>>>` : un décalage signé rendait un motif négatif, jamais dessiné
   };
+}
+
+/* DEUX DÉPÔTS, DEUX POISSONS. Quatre formes et trois motifs font douze dessins : tirés du nom, deux dépôts tombent
+   souvent sur le même (trois chances sur quatre parmi six). Chacun garde le sien ; en cas de collision, le second
+   dans l'ordre des noms prend le prochain dessin libre — le même tant que les dépôts montrés ne changent pas. */
+const LIVE_AQUA_DESSINS = 12;
+function liveAquaDistinguer(specs) {
+  const pris = new Set();
+  [...specs].sort((a, b) => a.projet.localeCompare(b.projet)).forEach((s) => {
+    let k = ((s.forme * 3 + s.motif) % LIVE_AQUA_DESSINS + LIVE_AQUA_DESSINS) % LIVE_AQUA_DESSINS;
+    for (let n = 0; n < LIVE_AQUA_DESSINS && pris.has(k); n++) k = (k + 1) % LIVE_AQUA_DESSINS;
+    pris.add(k);
+    s.forme = Math.floor(k / 3); s.motif = k % 3;
+  });
+  return specs;
 }
 
 // La place d'un poisson, en pixels : son alvéole, un peu plus bas s'il est malade.
@@ -68,9 +84,10 @@ function liveAquaSynchroniser(depots) {
   const E = liveAquaEtat;
   const max = Math.max(1, ...depots.map((d) => d.activite || 0));
   const vus = new Set();
+  const specs = liveAquaDistinguer(depots.map((d) => liveAquaSpec(d, max)));
   depots.forEach((d, rang) => {
     vus.add(d.project);
-    const spec = liveAquaSpec(d, max);
+    const spec = specs[rang];
     let p = E.poissons.get(d.project);
     if (!p) {
       p = { projet: d.project, x: 0, y: 0, vx: 0, vy: 0, cible: null, prochain: 0, phase: Math.random() * 6, sens: 1, tour: 1,
