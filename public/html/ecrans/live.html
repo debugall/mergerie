@@ -44,9 +44,13 @@
                         <div class="live-corps" id="liveMrs"></div>
                     </div>
                     <div class="live-face" data-face="veille">
-                        <h3 class="live-titre" data-i18n="live.zone.featured">À l’affiche</h3>
+                        <h3 class="live-titre" id="liveAfficheTitre" data-i18n="live.zone.featured">À l’affiche</h3>
                         <div class="live-corps" id="liveAffiche"></div>
+                        <!-- Le mini-jeu prend la place d'« À l'affiche » le temps d'une question (jeux.js). -->
+                        <div class="live-corps live-jeu-hote" id="liveJeuVeille" hidden></div>
                     </div>
+                    <!-- Le mini-jeu en direct : une carte posée au pied de cette zone, quand « À l'affiche » laisse sa place au direct. -->
+                    <aside class="live-jeu-coin" id="liveJeuCoin" aria-live="off" hidden></aside>
                 </section>
                 <section class="live-zone" data-zone="activite" data-etat="veille">
                     <div class="live-face" data-face="direct">

@@ -283,4 +283,33 @@ function workflowsDemo(p0, p1) {
   };
 }
 
-module.exports = { isDemo, scan, age, rapport, workflowsDemo };
+/* La carte de démonstration du second agent de domaine, « Accès base de données ». */
+function workflowsBddDemo(p0, p1) {
+  return {
+    workflows: [
+      {
+        id: 'jouer-migrations', nom: 'Jouer les migrations',
+        but: 'Amener le schéma de la base à la version attendue par le code, au démarrage.',
+        declencheur: 'Le démarrage du service.', resultat: 'Une base à jour, ou un démarrage refusé.',
+        etapes: [
+          { id: 'e1', titre: 'Le service démarre', type: 'action', explication: 'Le point d’entrée ouvre le pool avant d’écouter.', regles: ['Un seul pool par processus.'], preuves: [{ projet: p0, fichier: 'src/db.js', ligne: 3, symbole: 'createPool' }] },
+          { id: 'e2', titre: 'Verrou de migration', type: 'donnees', explication: 'Une ligne verrou empêche deux instances de migrer en même temps.', regles: ['Le verrou expire au bout de 5 minutes.'], preuves: [{ projet: p1, fichier: 'db/migrate.js', ligne: 12, symbole: 'acquireLock' }] },
+          { id: 'e3', titre: 'Migrations en attente ?', type: 'decision', explication: 'On compare les fichiers du dossier avec la table des migrations jouées.', regles: ['Les fichiers sont joués par ordre de nom.'], preuves: [{ projet: p1, fichier: 'db/migrate.js', ligne: 20, symbole: 'pending' }] },
+          { id: 'e4', titre: 'Jouer dans une transaction', type: 'donnees', explication: 'Chaque migration passe dans sa propre transaction.', regles: ['Une migration qui échoue annule seulement elle-même.'], preuves: [{ projet: p1, fichier: 'db/migrate.js', ligne: 31, symbole: 'BEGIN' }] },
+          { id: 'e5', titre: 'Base à jour', type: 'fin', explication: 'Le service se met à écouter.', preuves: [] },
+          { id: 'e6', titre: 'Démarrage refusé', type: 'fin', explication: 'Une migration a échoué : le service s’arrête plutôt que de tourner sur un schéma faux.', preuves: [] },
+        ],
+        transitions: [
+          { de: 'e1', vers: 'e2', libelle: '' }, { de: 'e2', vers: 'e3', libelle: 'verrou pris' },
+          { de: 'e3', vers: 'e4', libelle: 'oui' }, { de: 'e3', vers: 'e5', libelle: 'rien à jouer' },
+          { de: 'e4', vers: 'e5', libelle: 'toutes passées' }, { de: 'e4', vers: 'e6', libelle: 'une échoue' },
+        ],
+        issues: [{ etape: 'e5', nature: 'succes' }, { etape: 'e6', nature: 'echec' }],
+        attention: ['Une migration longue retarde tout le démarrage.'],
+        liens: [],
+      },
+    ],
+  };
+}
+
+module.exports = { isDemo, scan, age, rapport, workflowsDemo, workflowsBddDemo };

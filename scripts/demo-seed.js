@@ -2011,6 +2011,17 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
       { repo_id: repoIds['groupe/batch-jobs'], project: 'groupe/batch-jobs', role: 'migrations', sha: 'd4e5f60718293a4b5c6d7e8f9012345678901234', paths: ['db/migrations'], unverified: [] },
     ]), null, null, '[]', 'active', at(12), at(12));
 
+  /* Une seconde carte des workflows, pour « Accès base de données » : deux agents cartographiés,
+     c'est ce qui donne au mini-jeu du Live des leurres venus d'un autre sujet. */
+  {
+    const wf = require('../src/agent/workflows');
+    const { workflowsBddDemo } = require('../src/demo/agents');
+    const liste = wf.normaliser(workflowsBddDemo('groupe/api-core', 'groupe/batch-jobs'));
+    for (const w of liste) for (const e of w.etapes) for (const pr of e.preuves) pr.ok = true;
+    db.prepare('UPDATE agent_knowledge SET workflows_json = ? WHERE agent_id = ? AND version = 1')
+      .run(JSON.stringify({ workflows: liste, stats: wf.stats(liste) }), bdd);
+  }
+
   /* Une page de notes écrite par le documentaliste, et le run planifié D'HIER qui l'a
      produite : c'est ce que le brief du matin annonce, et l'état qu'aucun clic ne fabrique. */
   const pageCarte = db.prepare(`INSERT INTO note_page (title, content, pinned, created_at, updated_at)
@@ -2018,7 +2029,16 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
     ['> Écrit par l’agent « Documentaliste ».', '', '# Carte des services', '',
       '## groupe/api-core', '- **Rôle** : l’API métier.', '- **Expose** : HTTP + événements.',
       '', '## groupe/webapp-front', '- **Rôle** : l’interface web.', '',
-      '## Qui appelle qui', '- groupe/webapp-front → groupe/api-core (HTTP)'].join('\n'),
+      '## Qui appelle qui', '- groupe/webapp-front → groupe/api-core (HTTP)', '',
+      /* Le diagramme que le prompt du documentaliste demande : c'est aussi la source du jeu
+         « Qui appelle qui ? » du Live, qui lit ses flèches. */
+      '```mermaid', 'flowchart LR',
+      '  webapp[groupe/webapp-front] -->|REST| api[groupe/api-core]',
+      '  api -->|REST| tarif[groupe/tarification]',
+      '  api -->|événement| notif[groupe/notif-service]',
+      '  orders[groupe/orders-service] -->|REST| tarif',
+      '  batch[groupe/batch-jobs] -->|job| orders',
+      '  api --> pg[(PostgreSQL)]', '```'].join('\n'),
     at(1), at(1)).lastInsertRowid;
   db.prepare('UPDATE agent SET output_ref = ?, schedule = ? WHERE id = ?').run(String(pageCarte), 'weekly mon 07:00', doc.id);
 

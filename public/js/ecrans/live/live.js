@@ -61,14 +61,17 @@ async function liveTour() {
   try {
     const veilleDue = !liveEtat.veille || Date.now() - liveEtat.derniereVeille > LIVE_VEILLE_MS;
     const rien = Promise.resolve(null);
-    const [d, v, qualite, flux] = await Promise.all([
+    const [d, v, qualite, flux, jeux] = await Promise.all([
       api('/live'),
       veilleDue ? api('/live/veille') : rien,
       // Les statistiques VARIENT le carrousel : leur absence ne doit rien casser.
       /* Soixante jours : les scènes du bandeau tracent des semaines, une seule n'y suffirait pas. */
       veilleDue ? api('/stats?days=60&section=qualite').catch(() => null) : rien,
       veilleDue ? api('/stats?days=60&section=flux').catch(() => null) : rien,
+      // Le mini-jeu : une nouvelle donne avec chaque veille ; sans elle, l'écran reste celui d'avant.
+      veilleDue ? api('/live/jeux').catch(() => null) : rien,
     ]);
+    if (jeux) liveJeuDonnees(jeux);
     if (v) {
       liveEtat.veille = v; liveEtat.stats = { qualite, flux }; liveEtat.derniereVeille = Date.now();
       liveRendreVeille();
@@ -110,6 +113,7 @@ function liveSeconde() {
   livePouls();
   liveDirectSeconde();
   liveVeilleSeconde(liveEtat.tic);
+  liveJeuSeconde(liveEtat.tic);
 }
 
 /* LE BATTEMENT DES FORGES : la prochaine découverte des merge requests, à la seconde. */
