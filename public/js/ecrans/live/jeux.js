@@ -6,28 +6,22 @@
    cartographié, la carte des services). Cliquer une option est permis, jamais attendu : la série
    de bonnes réponses vit dans ce navigateur, et nulle part ailleurs.
 
-   DEUX PLACES. En veille, la question prend la place d'« À l'affiche » le temps d'une manche,
-   puis lui rend l'écran ; quand cette zone passe en direct, le jeu continue dans une carte de
-   coin. Les questions viennent du serveur (`/api/live/jeux`) avec la veille : aucune n'est
-   inventée ici, l'écran ne fait que les mettre en scène. */
+   SA PLACE : la moitié droite du bandeau du haut, à côté du replay (ou des vérifications en
+   direct) — toujours visible, une manche après l'autre, sans rien couper d'autre. Les questions
+   viennent du serveur (`/api/live/jeux`) avec la veille : aucune n'est inventée ici, l'écran ne
+   fait que les mettre en scène. Sans question, la moitié se rend et le bandeau reprend sa largeur. */
 const LIVE_JEU_QUESTION_S = 15;
 const LIVE_JEU_REPONSE_S = 9;
-const LIVE_JEU_ENTRE_S = 45;          // en veille, « À l'affiche » garde l'écran entre deux manches
 const LIVE_JEU_SERIE = 'mergerie.live.serie';
 const LIVE_JEU_LETTRES = ['A', 'B', 'C', 'D'];
 // `q` : la question en cours, gardée telle quelle quand une nouvelle donne arrive en pleine manche.
-const liveJeu = { questions: [], tour: 0, q: null, phase: 'repos', debut: 0, prochain: 0, choix: null, hote: null };
+const liveJeu = { questions: [], tour: 0, q: null, phase: 'repos', debut: 0, choix: null };
 
 function liveJeuDonnees(d) {
   liveJeu.questions = (d && Array.isArray(d.questions)) ? d.questions : [];
   liveJeu.tour = 0;
-  if (!liveJeu.prochain) liveJeu.prochain = liveEtat.tic + LIVE_JEU_ENTRE_S;
 }
 
-const liveJeuEnCoin = () => {
-  const z = $('#liveVue .live-zone[data-zone="mrs"]');
-  return !!z && z.dataset.etat === 'direct';
-};
 function liveJeuSerie(n) {
   try {
     if (n == null) return Number(localStorage.getItem(LIVE_JEU_SERIE)) || 0;
@@ -36,16 +30,14 @@ function liveJeuSerie(n) {
   return n || 0;
 }
 
-/* Où le jeu s'affiche — `null` le range. En veille, il cache « À l'affiche » et prend son titre. */
-function liveJeuMontrer(hote) {
-  const veille = $('#liveJeuVeille'); const coin = $('#liveJeuCoin'); const affiche = $('#liveAffiche'); const titre = $('#liveAfficheTitre');
-  if (!veille || !coin) return;
-  veille.hidden = hote !== 'veille';
-  coin.hidden = hote !== 'coin';
-  affiche.hidden = hote === 'veille';
-  titre.textContent = tr(hote === 'veille' ? 'live.game.title' : 'live.zone.featured');
+// La moitié du bandeau s'ouvre quand il y a de quoi jouer, et se referme sinon.
+function liveJeuMontrer(visible) {
+  const boite = $('#liveJeu');
+  if (!boite) return;
+  boite.hidden = !visible;
+  $('#liveVue .live-zone-bandeau').classList.toggle('a-jeu', visible);
 }
-const liveJeuBoite = () => (liveJeu.hote === 'coin' ? $('#liveJeuCoin') : $('#liveJeuVeille'));
+const liveJeuBoite = () => $('#liveJeuCorps');
 
 function liveJeuLancer(tic, q = null) {
   const liste = liveJeu.questions;
@@ -55,7 +47,7 @@ function liveJeuLancer(tic, q = null) {
     liveJeu.tour += 1;
   }
   Object.assign(liveJeu, { q, phase: 'question', debut: tic, choix: null });
-  liveJeuMontrer(liveJeu.hote);
+  liveJeuMontrer(true);
   liveJeuRendre();
   return true;
 }
@@ -64,28 +56,18 @@ function liveJeuReveler() {
   if (liveJeu.choix != null) liveJeuSerie(liveJeu.choix === liveJeu.q.bonne ? liveJeuSerie() + 1 : 0);
   liveJeuRendre();
 }
-function liveJeuRanger(tic) {
-  Object.assign(liveJeu, { q: null, phase: 'repos', prochain: tic + LIVE_JEU_ENTRE_S, choix: null });
-  liveJeuMontrer(null);
-}
 
-/* La seconde du jeu : où il se montre, quand une manche commence, se révèle, finit. */
+/* La seconde du jeu : une manche commence, se révèle, laisse la place à la suivante. */
 function liveJeuSeconde(tic) {
-  const hote = liveJeuEnCoin() ? 'coin' : 'veille';
-  if (hote !== liveJeu.hote) {
-    liveJeu.hote = hote;
-    if (liveJeu.q) { liveJeuMontrer(hote); liveJeuRendre(); } else liveJeuMontrer(null);
-  }
   if (liveJeu.phase === 'repos') {
-    // En coin, on enchaîne ; en veille, « À l'affiche » a son tour d'abord.
-    if (hote === 'coin' || tic >= liveJeu.prochain) liveJeuLancer(tic);
+    if (!liveJeuLancer(tic)) liveJeuMontrer(false);
     return;
   }
   const t = tic - liveJeu.debut;
   if (liveJeu.phase === 'question' && t >= LIVE_JEU_QUESTION_S) liveJeuReveler();
   else if (liveJeu.phase === 'reponse' && t >= LIVE_JEU_QUESTION_S + LIVE_JEU_REPONSE_S) {
-    liveJeuRanger(tic);
-    if (hote === 'coin') liveJeuLancer(tic);
+    Object.assign(liveJeu, { q: null, phase: 'repos', choix: null });
+    if (!liveJeuLancer(tic)) liveJeuMontrer(false);
   } else liveJeuChrono(t);
 }
 function liveJeuChrono(t) {

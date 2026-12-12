@@ -9,9 +9,9 @@
  *     une « fausse » n'y est pas — une page de notes écrite à la main n'est jamais lue ;
  *   — par le générateur, sur cent donnes : jamais une étape sans preuve comme réponse, jamais
  *     deux bonnes réponses (égalité en tête du fichier brûlant), jamais un symbole creux ;
- *   — à l'écran : en veille, une manche prend la place d'« À l'affiche », compte à rebours,
- *     se révèle toute seule, puis rend l'écran ; un clic répond tout de suite et tient la série ;
- *     quand la zone passe en direct, le jeu continue dans une carte au pied de la zone.
+ *   — à l'écran : le quiz occupe la moitié droite du bandeau du haut, à côté du replay, sans
+ *     couper « À l'affiche » ; compte à rebours, réponse révélée toute seule, question suivante ;
+ *     un clic répond tout de suite et tient la série ; le bandeau en direct (vérifications) le garde.
  *
  * Les données sont posées en base : une cartographie réelle prendrait des minutes d'agent. */
 
@@ -221,64 +221,62 @@ describe('Live — le mini-jeu des dépôts', () => {
     });
     after(async () => { if (navigateur) await navigateur.close(); });
 
-    test("en veille, une manche prend la place d'« À l'affiche », se révèle seule, puis rend l'écran", async () => {
-      assert.ok(await page.locator('#liveJeuVeille').isHidden(), 'À l’affiche d’abord');
-      // L'heure de la manche est venue (sans attendre ses quarante-cinq secondes).
-      await page.evaluate(() => { liveJeu.prochain = liveEtat.tic; });
-      await page.locator('#liveJeuVeille .live-jeu[data-phase="question"]').waitFor();
-      assert.ok(await page.locator('#liveAffiche').isHidden());
-      assert.equal(await page.locator('#liveAfficheTitre').textContent(), 'Le quiz des dépôts');
-      assert.match(await page.locator('#liveJeuVeille .live-jeu-chrono b').textContent(), /^\d+$/);
-      // Personne ne clique : le temps écoulé, la réponse se montre d'elle-même.
+    test("le quiz occupe la moitié droite du bandeau, se révèle seul et enchaîne", async () => {
+      // Dès l'ouverture, sans attendre : la moitié droite du bandeau, à côté du replay.
+      await page.locator('#liveJeuCorps .live-jeu[data-phase="question"]').waitFor();
+      assert.ok(await page.locator('#liveVue .live-zone-bandeau.a-jeu').isVisible());
+      assert.ok(await page.locator('#liveReplay').isVisible(), 'le replay reste là');
+      assert.ok(await page.locator('#liveAffiche').isVisible(), 'À l’affiche n’est pas coupée');
+      const replay = await page.locator('#liveReplay').boundingBox();
+      const jeu = await page.locator('#liveJeu').boundingBox();
+      assert.ok(jeu.x >= replay.x + replay.width - 1, 'le quiz à droite du replay');
+      assert.match(await page.locator('#liveJeuCorps .live-jeu-chrono b').textContent(), /^\d+$/);
+      // Personne ne clique : le temps écoulé, la réponse se montre d'elle-même, seule avec sa preuve.
+      const tour = await page.evaluate(() => liveJeu.tour);
       await page.evaluate(() => { liveJeu.debut -= LIVE_JEU_QUESTION_S; });
-      await page.locator('#liveJeuVeille .live-jeu[data-phase="reponse"]').waitFor();
-      assert.equal(await page.locator('#liveJeuVeille .live-jeu-option.is-bonne').count(), 1);
-      assert.equal(await page.locator('#liveJeuVeille .live-jeu-verdict').textContent(), 'La réponse');
-      // Puis l'écran revient à « À l'affiche ».
+      await page.locator('#liveJeuCorps .live-jeu[data-phase="reponse"]').waitFor();
+      assert.equal(await page.locator('#liveJeuCorps .live-jeu-option.is-bonne').count(), 1);
+      assert.equal(await page.locator('#liveJeuCorps .live-jeu-option:visible').count(), 1, 'les autres options s’effacent');
+      assert.equal(await page.locator('#liveJeuCorps .live-jeu-verdict').textContent(), 'La réponse');
+      // Puis la question suivante, sans pause.
       await page.evaluate(() => { liveJeu.debut -= LIVE_JEU_REPONSE_S; });
-      await page.locator('#liveAffiche').waitFor({ state: 'visible' });
-      assert.ok(await page.locator('#liveJeuVeille').isHidden());
-      assert.equal(await page.locator('#liveAfficheTitre').textContent(), 'À l’affiche');
+      await page.waitForFunction((n) => liveJeu.tour > n && liveJeu.phase === 'question', tour);
+      await page.locator('#liveJeuCorps .live-jeu[data-phase="question"]').waitFor();
     });
 
     test('un clic répond tout de suite, la série se tient dans ce navigateur', async () => {
       const lancer = (type) => page.evaluate((t) => liveJeuLancer(liveEtat.tic, liveJeu.questions.find((q) => q.type === t && (t !== 'code' || q.extrait))), type);
       await lancer('brulant');
       const bonne = await page.evaluate(() => liveJeu.q.bonne);
-      await page.locator(`#liveJeuVeille [data-jeu-option="${bonne}"]`).click();
-      await page.locator('#liveJeuVeille .live-jeu-reponse.is-right').waitFor();
-      assert.match(await page.locator('#liveJeuVeille .live-jeu-option.is-bonne').textContent(), /src\/stock\.js — 3 MR/);
-      assert.equal(await page.locator('#liveJeuVeille .live-jeu-serie').textContent(), 'Série : 1');
+      await page.locator(`#liveJeuCorps [data-jeu-option="${bonne}"]`).click();
+      await page.locator('#liveJeuCorps .live-jeu-reponse.is-right').waitFor();
+      assert.match(await page.locator('#liveJeuCorps .live-jeu-option.is-bonne').textContent(), /src\/stock\.js — 3 MR/);
+      assert.equal(await page.locator('#liveJeuCorps .live-jeu-serie').textContent(), 'Série : 1');
 
       // L'étape manquante, ratée exprès : la bonne case se remplit, la série retombe.
       await lancer('etape');
       const q = await page.evaluate(() => liveJeu.q);
-      assert.equal(await page.locator('#liveJeuVeille .live-jeu-etape.is-trou').textContent(), '?');
-      await page.locator(`#liveJeuVeille [data-jeu-option="${(q.bonne + 1) % q.options.length}"]`).click();
-      await page.locator('#liveJeuVeille .live-jeu-reponse.is-wrong').waitFor();
-      assert.equal(await page.locator('#liveJeuVeille .live-jeu-etape.is-revele').textContent(), q.options[q.bonne]);
-      assert.match(await page.locator('#liveJeuVeille .live-jeu-source').textContent(), /grp\/alpha · src\/\w+\.js:\d+/);
-      assert.equal(await page.locator('#liveJeuVeille .live-jeu-serie').count(), 0);
+      assert.equal(await page.locator('#liveJeuCorps .live-jeu-etape.is-trou').textContent(), '?');
+      await page.locator(`#liveJeuCorps [data-jeu-option="${(q.bonne + 1) % q.options.length}"]`).click();
+      await page.locator('#liveJeuCorps .live-jeu-reponse.is-wrong').waitFor();
+      assert.equal(await page.locator('#liveJeuCorps .live-jeu-etape.is-revele').textContent(), q.options[q.bonne]);
+      assert.match(await page.locator('#liveJeuCorps .live-jeu-source').textContent(), /grp\/alpha · src\/\w+\.js:\d+/);
+      assert.equal(await page.locator('#liveJeuCorps .live-jeu-serie').count(), 0);
 
       // Où vit ce code : l'extrait du clone, la ligne citée surlignée à la révélation.
       await lancer('code');
-      assert.ok(await page.locator('#liveJeuVeille .live-jeu-extrait').isVisible());
+      assert.ok(await page.locator('#liveJeuCorps .live-jeu-extrait').isVisible());
       await page.evaluate(() => { liveJeu.debut -= LIVE_JEU_QUESTION_S; });
-      await page.locator('#liveJeuVeille .live-jeu-extrait .is-cible').waitFor();
+      await page.locator('#liveJeuCorps .live-jeu-extrait .is-cible').waitFor();
     });
 
-    test('quand la zone passe en direct, le jeu continue dans une carte à son pied', async () => {
-      // Une merge request ouverte à l'instant : la zone des merge requests passe en direct.
-      db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)')
-        .run('mr_opened', 100, 'grp/alpha', 'x', 'Ouverte à l’instant', new Date().toISOString());
-      await page.waitForFunction(() => document.querySelector('#liveVue .live-zone[data-zone="mrs"]').dataset.etat === 'direct', null, { timeout: 20000 });
-      await page.locator('#liveJeuCoin .live-jeu').waitFor();
-      assert.ok(await page.locator('#liveJeuVeille').isHidden());
-      // En coin, les manches s'enchaînent : la suivante commence dès la fin de la précédente.
-      const avant = await page.evaluate(() => liveJeu.tour);
-      await page.evaluate(() => { liveJeu.debut -= LIVE_JEU_QUESTION_S + LIVE_JEU_REPONSE_S; });
-      await page.waitForFunction((n) => liveJeu.tour > n && liveJeu.phase === 'question', avant);
-      assert.ok(await page.locator('#liveJeuCoin .live-jeu[data-phase="question"]').isVisible());
+    test('quand le bandeau passe en direct, le quiz garde sa moitié', async () => {
+      // Une vérification qui tourne : le bandeau montre « Vérifications en cours ».
+      db.prepare(`INSERT INTO verification (verifier_name, status, targets_json, started_at, created_at)
+        VALUES ('integ', 'running', ?, ?, ?)`).run(JSON.stringify([{ repo_id: ids['grp/alpha'], mr_id: null }]), new Date().toISOString(), new Date().toISOString());
+      await page.waitForFunction(() => document.querySelector('#liveVue .live-zone-bandeau').dataset.etat === 'direct', null, { timeout: 20000 });
+      assert.ok(await page.locator('#liveVerifs').isVisible());
+      assert.ok(await page.locator('#liveJeuCorps .live-jeu').isVisible());
     });
   });
 });
