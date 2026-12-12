@@ -215,37 +215,32 @@ describe('Reviews · l’écran suit ce que la collègue a fait, après une sync
     });
   });
 
-  test('Claire classe une MR « traitée » : elle quitte « Reviewées » et « Traitées » compte +1', async () => {
+  /* « TRAITÉE » EST PERSONNEL : ce que Claire classe ou rouvre de son côté ne touche pas ma file, et ce que je
+     classe ici ne bouge pas quand elle rouvre chez elle. */
+  test('Claire classe une MR « traitée » : chez moi, elle reste dans « Reviewées »', async () => {
     await recharger('reviewed');
     await page.waitForSelector(`#reportList .card[data-id="${id[3]}"]`);
     await claireFait(3, 'done');
     await claire.synchroniser();
     await synchroniserDepuisLePied(page);
-    assert.equal(await statutIci(3), 'done');
-    await exigerQueLEcranSuive(page, {
-      predicat: (mid) => !document.querySelector(`#reportList .card[data-id="${mid}"]`)
-        && document.querySelector('#segCountDone').textContent.trim() === '1'
-        && document.querySelector('#segCountReviewed').textContent.trim() === '2',
-      arg: id[3],
-      temoin: () => recharger('reviewed'),
-      bug: 'la MR classée par Claire reste affichée dans « Reviewées », « Traitées » reste à 0',
-    });
+    assert.equal(await statutIci(3), 'reviewed', 'sa décision ne voyage pas');
+    await recharger('reviewed');
+    await page.waitForSelector(`#reportList .card[data-id="${id[3]}"]`);
+    await page.waitForFunction(() => document.querySelector('#segCountDone').textContent.trim() === '0'
+      && document.querySelector('#segCountReviewed').textContent.trim() === '3');
   });
 
-  test('Claire la rouvre : « Traitées » ouvert, elle en ressort', async () => {
-    await recharger('done');
-    await page.waitForSelector(`#reportList .card[data-id="${id[3]}"]`);
+  test('je la classe « traitée » ici : Claire la rouvre chez elle, elle reste dans mes « Traitées »', async () => {
+    assert.equal((await app.api('POST', `/api/mrs/${id[3]}/done`)).status, 200);
     await claireFait(3, 'reopen');
     await claire.synchroniser();
     await synchroniserDepuisLePied(page);
-    assert.equal(await statutIci(3), 'reviewed');
-    await exigerQueLEcranSuive(page, {
-      predicat: (mid) => !document.querySelector(`#reportList .card[data-id="${mid}"]`)
-        && document.querySelector('#segCountDone').textContent.trim() === '0',
-      arg: id[3],
-      temoin: () => recharger('done'),
-      bug: 'la MR rouverte par Claire reste dans « Traitées »',
-    });
+    assert.equal(await statutIci(3), 'done');
+    await recharger('done');
+    await page.waitForSelector(`#reportList .card[data-id="${id[3]}"]`);
+    await page.waitForFunction(() => document.querySelector('#segCountDone').textContent.trim() === '1');
+    // Rendue à « Reviewées » pour la suite.
+    assert.equal((await app.api('POST', `/api/mrs/${id[3]}/reopen`)).status, 200);
   });
 
   test('Claire SUPPRIME le rapport que j’ai ouvert : sa carte quitte « Reviewées », le compteur suit', async () => {
