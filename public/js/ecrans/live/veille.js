@@ -23,7 +23,9 @@ function liveRendreVeille() {
 
 /* ---------- Le replay ----------
    La dernière journée active, de 8 h à 20 h au moins, rejouée en une minute : une tête de lecture
-   traverse la frise, chaque événement s'allume à son passage et la légende le raconte. */
+   traverse la frise, chaque événement s'allume à son passage et la légende le raconte. La frise est
+   dessinée en « ligne du jour » (`ligne.js`) : un train traverse le paysage, les points restent en
+   page, transparents, pour les bulles et l'état `is-passe`. */
 function liveHeureDe(iso) { const d = new Date(iso); return d.getHours() + d.getMinutes() / 60; }
 function liveRendreReplay(r, pointsScenes = '') {
   const box = $('#liveReplay');
@@ -51,9 +53,10 @@ function liveRendreReplay(r, pointsScenes = '') {
     [compte(['verification']), 'live.replay.verifs'], [compte(['job']), 'live.replay.sessions'], [compte(['mr_opened']), 'live.replay.opened'],
   ].filter(([n]) => n).map(([n, k]) => `<span class="live-puce">${esc(tr(k, { n }))}</span>`).join('');
   box.innerHTML = `<div class="live-replay">
-    <div class="live-frise">${graduations.join('')}${points}<span class="live-tete-lecture" id="liveReplayTete"></span></div>
+    <div class="live-frise live-ligne"><canvas class="live-ligne-canvas" id="liveLigne" aria-hidden="true"></canvas>${graduations.join('')}${points}<span class="live-tete-lecture" id="liveReplayTete"></span></div>
     <div class="live-replay-bas"><p class="live-legende" id="liveReplayLegende" aria-live="off"></p><div class="live-puces">${resume}</div></div>
   </div>${pointsScenes}`;
+  liveLigneMonter(r, debut, fin, heures.map(ou));
   liveReplaySeconde(liveEtat.tic);
 }
 function liveReplaySeconde(tic) {
@@ -62,6 +65,7 @@ function liveReplaySeconde(tic) {
   if (!r || !r.evenements.length || !tete) return;
   const pos = liveReplayPosition(tic);
   tete.style.left = `${pos}%`;
+  liveLigneSeconde(pos);
   let dernier = -1;
   $$('#liveReplay .live-point-ev').forEach((p) => {
     const passe = Number(p.dataset.pos) <= pos;

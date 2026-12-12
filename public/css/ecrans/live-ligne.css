@@ -1,0 +1,30 @@
+/* Live, la ligne du jour : le replay d'hier dessiné par `js/ecrans/live/ligne.js` sur une toile. Ces propriétés lui
+   donnent ses couleurs (lues par `liveAquaCouleurs`), tirées des jetons du socle ; ici, seulement ce qui reste en
+   page : la toile, les heures, et les points de la frise devenus des zones de survol transparentes. */
+.live-ligne {
+  --ciel-jour: color-mix(in srgb, var(--accent) 58%, var(--bg)); --ciel-nuit: color-mix(in srgb, var(--bg) 55%, #000);
+  --colline: color-mix(in srgb, var(--green) 32%, var(--bg)); --colline-loin: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  --ballast: color-mix(in srgb, var(--muted) 22%, var(--bg));
+  flex: 1 1 auto; height: auto; min-height: 104px; max-height: 190px;
+  border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden;
+}
+:root[data-theme="light"] .live-ligne {
+  --ciel-jour: color-mix(in srgb, var(--accent) 22%, #fff); --ciel-nuit: color-mix(in srgb, var(--accent) 35%, var(--text));
+  --colline: color-mix(in srgb, var(--green) 45%, #fff); --colline-loin: color-mix(in srgb, var(--accent) 25%, #fff);
+  --ballast: color-mix(in srgb, var(--amber) 18%, #fff);
+}
+.live-ligne-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.live-ligne .live-grad { bottom: 3px; z-index: 1; color: var(--text); opacity: .75; }
+.live-ligne .live-grad:first-of-type { transform: none; }
+/* Les points : invisibles, mais toujours là pour la bulle au survol, sur l'objet qu'ils désignent. */
+.live-ligne .live-point-ev, .live-ligne .live-point-ev.is-passe {
+  bottom: 26%; width: 26px; height: 40px; margin-left: -13px; border-radius: var(--r-xs);
+  background: transparent; box-shadow: none; transform: none; z-index: 1;
+}
+.live-ligne .live-point-ev:nth-child(n) { bottom: 26%; }
+.live-ligne .live-tete-lecture { opacity: 0; }
+.live-ligne ~ .live-replay-bas { margin-top: 0; }
+/* Les voies des vérifications en cours : une toile sous chaque carte ; ses feux remplacent les pastilles d'historique
+   (gardées en page, masquées : la carte se lit sur la voie). */
+.live-verif-voie { display: block; width: 100%; height: 40px; margin-top: calc(var(--s-2) / 2); }
+.live-verif:has(.live-verif-voie) .live-histo { display: none; }

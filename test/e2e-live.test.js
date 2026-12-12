@@ -329,6 +329,14 @@ describe('Live — direct et veille, zone par zone', () => {
       // Le replay rejoue hier ; sans mouvement, la tête est au bout et la légende dit le dernier événement.
       assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Replay d’hier');
       assert.equal(await page.locator('#liveReplay .live-point-ev').count(), 2);
+      /* Dessiné en ligne du jour : une toile à sa vraie taille ; sans mouvement, le train est au bout de la
+         journée, les deux événements derrière lui — sans feu d'artifice, rien n'a été « traversé » sous nos yeux. */
+      const ligne = await page.evaluate(() => {
+        const c = document.querySelector('#liveReplay #liveLigne');
+        return { w: c.width, attendu: Math.round(c.clientWidth * liveLigneEtat.dpr), evs: liveLigneEtat.evs.length, passes: liveLigneEtat.passes.size, feux: liveLigneEtat.feux };
+      });
+      assert.ok(ligne.w > 0 && ligne.w === ligne.attendu, 'pas une toile de 300 px agrandie');
+      assert.deepEqual([ligne.evs, ligne.passes, ligne.feux], [2, 2, 0]);
       await page.waitForFunction(() => /!12 mergée — Merge de la veille/.test(document.querySelector('#liveReplayLegende').textContent));
       /* À l'affiche : une rangée de deux tuiles. La première page ouvre sur la semaine — les
          merges avec leur tendance face à la semaine d'avant et la courbe des sept jours. */
@@ -580,8 +588,13 @@ describe('Live — direct et veille, zone par zone', () => {
       await p.goto(`${app.base}/#/live`);
       await p.waitForSelector('#liveCarte .live-noeud');
       await p.waitForFunction(() => liveCarteEtat.replay !== null);
+      // La ligne du jour : le train repart du matin, rien n'est encore derrière lui.
+      await p.evaluate(() => { liveScenes.debut = liveEtat.tic; liveRendreReplay(liveEtat.veille.replay); });
+      assert.equal(await p.evaluate(() => liveLigneEtat.passes.size), 0);
       // La tête de lecture saute au bout de la journée : les deux événements de grp/alpha sont traversés.
       await p.evaluate(() => { liveScenes.debut = liveEtat.tic - LIVE_REPLAY_S; });
+      // Le train les dépasse : le colis de la MR ouverte devient un wagon, la gare du merge tire son feu d'artifice.
+      await p.waitForFunction(() => liveLigneEtat.passes.size === 2 && liveLigneEtat.feux === 1, null, { timeout: 20000 });
       await p.waitForFunction(() => {
         const n = document.querySelector('#liveCarte .live-noeud[data-projet="grp/alpha"]');
         return n && n.dataset.impulsions === '2';
@@ -859,6 +872,18 @@ describe('Live — direct et veille, zone par zone', () => {
       const carteVerif = page.locator('#liveVerifs .live-verif', { hasText: 'e2e nuit' });
       assert.equal(await carteVerif.locator('.live-histo i').count(), 4, 'trois passes et celle en cours');
       assert.equal(await carteVerif.locator('.live-histo i.is-actuelle.is-cours').count(), 1);
+      // Sa voie : le train en route, un feu par passe précédente, dessinée à sa vraie taille (même sans mouvement).
+      const voie = carteVerif.locator('canvas.live-verif-voie');
+      assert.equal(await voie.getAttribute('data-statut'), 'running');
+      assert.equal((await voie.getAttribute('data-histo')).split(',').length, 3);
+      await page.waitForFunction(() => {
+        const c = [...document.querySelectorAll('#liveVerifs .live-verif')].find((v) => v.textContent.includes('e2e nuit'))?.querySelector('canvas');
+        return c && c.width > 0 && c.width === Math.round(c.clientWidth * Math.min(2, window.devicePixelRatio || 1));
+      });
+      assert.equal(await page.evaluate(() => liveVoieAvance({ statut: 'running', depuis: new Date(Date.now() - 60000).toISOString(), habituel: '120' }, 0).k.toFixed(2)), '0.43',
+        'à mi-chemin de l’habituel, à mi-chemin de la gare');
+      assert.equal(await page.evaluate(() => liveVoieAvance({ statut: 'running', depuis: new Date(Date.now() - 200000).toISOString(), habituel: '120' }, 0).attend), true,
+        'au-delà de l’habituel, il attend devant la gare');
       await page.waitForFunction(() => [...document.querySelectorAll('#liveVerifs .live-eta')].some((e) => /^Fin estimée dans \d+:\d\d$/.test(e.textContent)));
       // La merge request qui bouge : sa carte prend la moitié haute de la zone, à la place d'« À l'affiche » ; l'open
       // space des agents garde la moitié basse.
