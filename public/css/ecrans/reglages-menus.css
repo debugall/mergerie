@@ -10,7 +10,14 @@
 .nav-prefs-row.dragging { opacity: .5; }
 /* Le libellé pousse les flèches vers le bord : alignées sous le nom, elles bougeraient d'une
    ligne à l'autre selon la longueur du mot, et l'œil les chercherait à chaque fois. */
-.nav-prefs-row .inline-check { margin: 0; flex: 1; min-width: 0; }
+.nav-prefs-row .inline-check { margin: 0; flex: none; }
+/* Le nom du menu se renomme sur place : vide, il montre le nom d'origine en filigrane. */
+.nav-prefs-row .nav-nom { flex: 1; min-width: 0; max-width: 260px; padding: 3px 6px; font-size: var(--fs-sm);
+  background: transparent; border: 1px solid transparent; border-radius: var(--r-xs); color: var(--text); }
+.nav-prefs-row .nav-nom:hover { border-color: var(--line); }
+.nav-prefs-row .nav-nom:focus { border-color: var(--accent); background: var(--bg); outline: none; }
+.nav-prefs-row .nav-nom::placeholder { color: var(--text); opacity: 1; }
+.nav-prefs-row .nav-nom:not(:placeholder-shown) { font-weight: var(--fw-sem); }
 .nav-grip { color: var(--muted); cursor: grab; line-height: 0; }
 .nav-prefs-row [disabled] { opacity: .35; cursor: default; }
 

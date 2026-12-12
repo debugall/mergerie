@@ -3227,7 +3227,8 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   jours — Reviews, Dev IA, Agents, Notes, Jira, Stats, Réglages — et laisse **repliés Git, Docker,
   Jenkins et Liens**, qu'une case rend. On **remonte** ensuite ce qu'on ouvre dix fois par
   jour et on **masque** ce dont on ne se sert pas : glisser-déposer ou flèches, appliqué tout de
-  suite. « Rétablir les menus d'origine » revient à ce point de départ, replis compris. Un menu masqué quitte aussi la **palette** et les **raccourcis chiffrés** — `3` ouvre le
+  suite. Un menu se **renomme** aussi : clic sur son nom, Entrée — le nom choisi ne se traduit pas
+  quand on change de langue, et vide, le menu reprend le sien. « Rétablir les menus d'origine » revient à ce point de départ, replis compris. Un menu masqué quitte aussi la **palette** et les **raccourcis chiffrés** — `3` ouvre le
   troisième menu *affiché*, pas le troisième d'origine ; proposer un écran dont l'entrée de menu a
   disparu serait offrir un aller sans retour. La **fonctionnalité, elle, reste** : rien n'est
   désactivé, seulement rangé. ⚠ **Réglages ne se masque pas** (c'est le chemin du retour), et

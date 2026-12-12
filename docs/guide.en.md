@@ -3060,7 +3060,9 @@ data**: a skeleton while it loads, never a “0” that would read as “nothing
 - **The menu bar can be arranged** (Settings → General). It carries the everyday work by default —
   Reviews, AI Dev, Agents, Notes, Jira, Stats, Settings — and leaves **Git, Docker, Jenkins and
   Links folded away**, one tick from coming back. Then move **up** what you open ten times a day,
-  **hide** what you never use: drag and drop or arrows, applied at once. “Restore the original
+  **hide** what you never use: drag and drop or arrows, applied at once. A menu can also be **renamed**:
+  click its name, Enter — a chosen name is not translated when you switch language, and emptied, the menu
+  takes back its own. “Restore the original
   menus” returns to that starting point, folds included. A hidden menu also leaves
   the **palette** and the **number shortcuts** — `3` opens the third *shown* menu, not the third
   original one; offering a screen whose menu entry has gone would be a one-way ticket. The

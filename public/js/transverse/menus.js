@@ -97,7 +97,11 @@ const PASTILLES = [
 
    L'ordre est appliqué en DÉPLAÇANT les boutons existants, jamais en les reconstruisant : ils
    portent leurs écouteurs, leurs pastilles et leurs infobulles. Les raccourcis chiffrés lisent
-   la barre, donc ils suivent tout seuls. */
+   la barre, donc ils suivent tout seuls.
+
+   LES NOMS PERSONNALISÉS (`noms`, onglet → libellé) suivent la même règle : un menu sans nom à
+   lui garde le libellé traduit, qui suit la langue. Un nom choisi ne se traduit pas — c'est le
+   sien —, donc son `<span>` perd `data-i18n` (gardé dans `data-i18n-nom` pour le rendre). */
 const NAV_KEY = 'mergerie_nav';
 // Réglages : toujours visible. C'est le chemin du retour — le masquer enfermerait dehors.
 const NAV_TOUJOURS = 'admin';
@@ -116,13 +120,37 @@ const NAV_MASQUES_DEFAUT = ['git', ...pluginsOngletsReplies()];
 function lireNav() {
   try {
     const brut = localStorage.getItem(NAV_KEY);
-    if (brut == null) return { ordre: [], masques: [...NAV_MASQUES_DEFAUT] };
+    if (brut == null) return { ordre: [], masques: [...NAV_MASQUES_DEFAUT], noms: {} };
     const v = JSON.parse(brut) || {};
-    return { ordre: Array.isArray(v.ordre) ? v.ordre : [], masques: Array.isArray(v.masques) ? v.masques : [] };
-  } catch { return { ordre: [], masques: [...NAV_MASQUES_DEFAUT] }; }
+    const noms = v.noms && typeof v.noms === 'object' && !Array.isArray(v.noms) ? v.noms : {};
+    return { ordre: Array.isArray(v.ordre) ? v.ordre : [], masques: Array.isArray(v.masques) ? v.masques : [], noms };
+  } catch { return { ordre: [], masques: [...NAV_MASQUES_DEFAUT], noms: {} }; }
 }
+// Les noms personnalisés voyagent avec chaque écriture : ranger ou masquer un menu ne les efface pas.
 function ecrireNav(v) {
-  try { localStorage.setItem(NAV_KEY, JSON.stringify(v)); } catch { /* stockage indisponible */ }
+  try { localStorage.setItem(NAV_KEY, JSON.stringify({ noms: lireNav().noms, ...v })); } catch { /* stockage indisponible */ }
+}
+const NAV_NOM_MAX = 40;
+// Le `<span>` du libellé d'un bouton de la barre, et sa clé de traduction d'origine.
+const libelleNav = (b) => b && (b.querySelector('span[data-i18n-nom]') || b.querySelector('span[data-i18n]'));
+const cleNav = (span) => span && (span.dataset.i18nNom || span.dataset.i18n);
+// Le libellé d'origine, dans la langue courante — ce que la barre affiche sans nom personnalisé.
+function libelleOrigineNav(tab) {
+  const span = libelleNav($(`nav button[data-tab="${tab}"]`));
+  if (!span) return tab;
+  const cle = cleNav(span);
+  return cle ? tr(cle) : span.textContent;
+}
+function appliquerNomsNav() {
+  const { noms } = lireNav();
+  for (const b of boutonsNav()) {
+    const span = libelleNav(b);
+    const cle = cleNav(span);
+    if (!span || !cle) continue;
+    span.dataset.i18nNom = cle;
+    const nom = typeof noms[b.dataset.tab] === 'string' ? noms[b.dataset.tab].trim() : '';
+    if (nom) { delete span.dataset.i18n; span.textContent = nom; } else { span.dataset.i18n = cle; span.textContent = tr(cle); }
+  }
 }
 const boutonsNav = () => $$('nav button[data-tab]');
 
@@ -139,6 +167,7 @@ const navMasque = (tab) => tab !== NAV_TOUJOURS && lireNav().masques.includes(ta
 function appliquerNav() {
   const barre = $('nav');
   if (!barre) return;
+  appliquerNomsNav();
   const par = new Map(boutonsNav().map((b) => [b.dataset.tab, b]));
   /* On insère AVANT le premier élément qui n'est pas un onglet (le bouton de repli vit dans la
      barre sans `data-tab`) : sans ce repère, réordonner l'enverrait en tête. */
@@ -166,17 +195,18 @@ function renderNavPrefs() {
   const box = $('#navPrefs');
   if (!box) return;
   const tabs = ordreNav();
+  const { noms } = lireNav();
   box.innerHTML = tabs.map((tab, i) => {
-    const b = $(`nav button[data-tab="${tab}"]`);
-    const libelle = b ? (b.querySelector('span[data-i18n]') || {}).textContent || tab : tab;
+    const origine = libelleOrigineNav(tab);
     const fige = tab === NAV_TOUJOURS;
     return `<div class="nav-prefs-row" data-navtab="${esc(tab)}" draggable="true">
       <span class="nav-grip" aria-hidden="true" title="${esc(tr('settings.nav.drag'))}">${svgIco('grip')}</span>
       <label class="inline-check">
         <input type="checkbox" class="nav-show" ${navMasque(tab) ? '' : 'checked'} ${fige ? 'disabled' : ''}
-          title="${esc(tr(fige ? 'settings.nav.always' : 'settings.nav.show'))}" />
-        <span>${esc(libelle)}</span>
+          title="${esc(tr(fige ? 'settings.nav.always' : 'settings.nav.show'))}" aria-label="${esc(origine)}" />
       </label>
+      <input type="text" class="nav-nom" maxlength="${NAV_NOM_MAX}" value="${esc(noms[tab] || '')}" placeholder="${esc(origine)}"
+        title="${esc(tr('settings.nav.rename'))}" aria-label="${esc(tr('settings.nav.rename-of', { menu: origine }))}" />
       <span class="spacer"></span>
       <button type="button" class="btn btn-sm btn-ghost" data-navup="${esc(tab)}" ${i === 0 ? 'disabled' : ''}
         title="${esc(tr('settings.nav.up'))}" aria-label="${esc(tr('settings.nav.up'))}">${svgIco('up')}</button>
@@ -222,8 +252,32 @@ $('#navPrefs') && $('#navPrefs').addEventListener('click', (e) => {
   enregistrerNav(ordre, masquesAffiches());
 });
 $('#navPrefs') && $('#navPrefs').addEventListener('change', (e) => {
+  if (e.target.classList.contains('nav-nom')) { renommerMenu(e.target.closest('.nav-prefs-row').dataset.navtab, e.target.value); return; }
   if (!e.target.classList.contains('nav-show')) return;
   enregistrerNav(ordreAffiche(), masquesAffiches());
+});
+/* RENOMMER : enregistré à la validation (Entrée, ou en quittant le champ). Vide, ou le nom d'origine, rend le
+   libellé traduit. Échap rend ce qui était enregistré. */
+function renommerMenu(tab, valeur) {
+  const nav = lireNav();
+  const nom = String(valeur || '').trim().slice(0, NAV_NOM_MAX);
+  const noms = { ...nav.noms };
+  if (!nom || nom === libelleOrigineNav(tab)) delete noms[tab]; else noms[tab] = nom;
+  ecrireNav({ ordre: nav.ordre, masques: nav.masques, noms });
+  appliquerNav();
+  renderNavPrefs();
+}
+$('#navPrefs') && $('#navPrefs').addEventListener('keydown', (e) => {
+  if (!e.target.classList.contains('nav-nom')) return;
+  if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+  if (e.key === 'Escape') { e.stopPropagation(); e.target.value = lireNav().noms[e.target.closest('.nav-prefs-row').dataset.navtab] || ''; e.target.blur(); }
+});
+/* Une ligne qu'on peut glisser vole la sélection du texte au champ : on la fige le temps de l'écrire. */
+$('#navPrefs') && $('#navPrefs').addEventListener('focusin', (e) => {
+  if (e.target.classList.contains('nav-nom')) e.target.closest('.nav-prefs-row').draggable = false;
+});
+$('#navPrefs') && $('#navPrefs').addEventListener('focusout', (e) => {
+  if (e.target.classList.contains('nav-nom')) { const r = e.target.closest('.nav-prefs-row'); if (r) r.draggable = true; }
 });
 $('#navPrefsReset') && $('#navPrefsReset').addEventListener('click', () => {
   /* ON EFFACE LA PRÉFÉRENCE, on n'en écrit pas une vide : « rétablir » doit rendre l'état du
