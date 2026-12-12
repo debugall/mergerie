@@ -640,6 +640,13 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
 // le front consomme `/metrics` que cette session ajoute, d'où le besoin de son contexte.
 db.prepare('INSERT INTO task_context_repo (task_id, repo_id, branch) VALUES (?,?,?)')
   .run(t1.lastInsertRowid, repoIds['groupe/webapp-front'], 'main');
+/* REPRISE APRÈS MERGE : cette session a déjà été reprise une fois — la MR !247 mergée reste sur la ligne en « MR
+   précédente », et !250, mergée à son tour, propose de nouveau « Reprendre après merge ». Elle est née d'un ticket :
+   ses suivis proposent les commentaires de PROJ-1421. */
+db.prepare('UPDATE task_target SET mr_history = ? WHERE task_id = ?').run(JSON.stringify([{
+  iid: 247, url: 'https://gitlab.demo/groupe/api-core/-/merge_requests/247', branch: 'ai/metrics', target: 'main', merged_at: at(6),
+}]), t1.lastInsertRowid);
+db.prepare('UPDATE task SET jira_key = ? WHERE id = ?').run('PROJ-1421', t1.lastInsertRowid);
 /* LES ITÉRATIONS DE CETTE SESSION, avec le diff de CHACUNE. C'est ce qui rend démontrable la
    relecture d'un seul suivi : le lancement pose l'endpoint, le premier suivi ajoute un label
    par route, le second n'écrit qu'un paragraphe de README. Sans diffs séparés, relire ce

@@ -148,6 +148,7 @@ function targetLine(t, tg, frise = '') {
     ${mrIid && jiraConfigured && tg.ticket_key
     ? `<button class="btn btn-sm" data-tgjira="${tg.id}" data-task="${t.id}" data-iid="${mrIid}" data-key="${esc(tg.ticket_key)}" title="${esc(tr('task.title.notify-jira'))}"><svg class="ico ico-sm"><use href="#i-tag"/></svg>${esc(tr('task.btn.notify-jira'))}</button>` : ''}
     ${tg.mr_merged ? `<span class="tag merged" title="${tr('task.tag.merged-title', { forge: forgeLabel(tg.forge) })}">${tr('task.tag.merged')}</span>` : ''}
+    ${historiqueMrHtml(tg)}
     <span class="spacer"></span>
     ${boutonReprise(t, tg)}
     ${t.commune ? '' : resumeCmdBtn(tg.resume_cmd)}
@@ -172,6 +173,7 @@ function targetLine(t, tg, frise = '') {
   </div>${lignesReprises(t, tg)}${followTarget ? `
   <div class="mr-create followup followup-target" data-followform="tg${tg.id}" hidden>
     <textarea class="followup-text" placeholder="${esc(tr('task.followup.ph-target', { project: tg.project }))}">${esc(tg.followup_draft || '')}</textarea>
+    ${suiviJiraHtml(t)}
     ${suiviCapturesHtml()}
     ${tg.has_review ? boutonSuiviReview(t.id, tg.id) : ''}
     ${tg.has_verify_fail ? boutonSuiviVerif(t.id, tg.id) : ''}
@@ -666,6 +668,7 @@ function wireTaskActions() {
         },
       }));
       suiviImages.delete(cle);   // parties avec la demande : elles n'ont plus à traîner
+      suiviJiraEtat.delete(cle);
       // La demande est partie : on referme et on vide. Sans ça le formulaire reste ouvert
       // avec son texte, et `captureTaskForms` le ROUVRE au rendu suivant — on croirait
       // que l'envoi a échoué.

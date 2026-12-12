@@ -459,6 +459,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
   if (cleJiraDeLaSession) {
     const pieces = await piecesJiraCochees();
     if (pieces.length) body.files = [...(body.files || []), ...pieces];
+    body.jira_key = cleJiraDeLaSession;   // ses commentaires se reproposeront dans les suivis
   }
   if (piecesNoteProposees.length) {
     const pieces = await piecesNoteCochees();

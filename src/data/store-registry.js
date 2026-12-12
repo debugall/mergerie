@@ -1219,6 +1219,8 @@ const REGISTRE = [
         mr_merged: tg.mr_merged ? 1 : 0,
         mr_conflicts: tg.mr_conflicts ? 1 : 0,
         force_push: tg.force_push ? 1 : 0,
+        // Les MR mergées avant une « reprise après merge » : la trace voyage avec la session.
+        mr_history: (() => { try { const h = JSON.parse(tg.mr_history || 'null'); return Array.isArray(h) && h.length ? h : null; } catch { return null; } })(),
         last_error: ctx.masquer(tg.last_error) || null,
         questions_json: tg.questions_json || null,
         updated_at: tg.updated_at,
@@ -1297,6 +1299,7 @@ const REGISTRE = [
           mr_iid: item.mr_iid == null ? null : item.mr_iid, mr_url: item.mr_url || null,
           mr_target: item.mr_target || null, mr_merged: item.mr_merged ? 1 : 0,
           mr_conflicts: item.mr_conflicts ? 1 : 0, force_push: item.force_push ? 1 : 0,
+          mr_history: Array.isArray(item.mr_history) && item.mr_history.length ? JSON.stringify(item.mr_history) : null,
           last_error: item.last_error || null, questions_json: item.questions_json || null,
           updated_at: item.updated_at,
         };

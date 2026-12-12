@@ -26,6 +26,7 @@ const protocol = require('../agent/protocol');
 const { etat } = require('../data/localstate');
 const { optionsFor } = require('../agent/profile/prompt');
 const reprise = require('./reprise');
+const apresMergeSession = require('./apres-merge');
 const apres = require('../agent/profile/apres');
 const demoAgents = require('../demo/agents');
 const pieces = require('../agent/pieces');
@@ -1284,7 +1285,7 @@ async function runTask(task, onLog = () => {}, opts = {}) {
 /* Deux options pour une session PORTEUSE de pipeline (la branche d'un autre, sans Codage en amont) :
    `sansSession` — l'étape tests ne lance que les passes des dépôts de tests séparés, les branches de la session
    ne sont pas touchées ; `lectureSeule` — la passe répond sans rien commiter (`execOnTarget`). */
-async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds, imageIds, passKind = 'followup', message: msg = null, testsPasses = [], sansSession = false, lectureSeule = false } = {}) {
+async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds, imageIds, passKind = 'followup', message: msg = null, testsPasses = [], sansSession = false, lectureSeule = false, apresMerge = null } = {}) {
   const instr = String(instruction || '').trim();
   if (!instr) throw new Error(t('err.demande-de-suivi-vide'));
 
@@ -1292,14 +1293,20 @@ async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds,
     const previous = task.md_path && fs.existsSync(task.md_path) ? fs.readFileSync(task.md_path, 'utf8') : '';
     return runExploration(task, { question: instr, previous, onLog, imageIds });
   }
+  /* REPRISE APRÈS MERGE : les projets mergés passent sur leur nouvelle branche AVANT la passe — `preparerCible` la
+     crée depuis la branche où l'on a mergé (`recreate_branch`), et l'agent reprend sa session, ici restreinte à eux. */
+  if (apresMerge) targetIds = await apresMergeSession.basculer(task.id, targetIds, apresMerge.branch, onLog);
   const message = commitMessageFor(task, msg || instr.split('\n')[0].slice(0, 72));
-  const promptText = avecConsignes(
-    (commune.estCommune(task)
+  const promptText = avecConsignes(apresMerge
+    ? 'Ton travail précédent sur ce projet a été mergé. Tu repars d\'une NOUVELLE branche, créée depuis la branche cible à '
+      + 'jour, qui contient ce merge : rien de ce qui a été mergé n\'est à refaire. Applique la demande ci-dessous en '
+      + `modifiant directement les fichiers.\n\nDemande de suivi : ${instr}`
+    : (commune.estCommune(task)
       ? 'Tu travailles dans les dépôts de l\'espace de travail décrit plus bas, chacun sur sa branche existante ; le travail '
       : 'Tu travailles sur une branche existante de ce projet ; le travail ')
-    + 'précédent est déjà '
-    + `committé. Applique la demande de suivi ci-dessous en modifiant directement les fichiers.\n\n`
-    + `Demande de suivi : ${instr}`, consignesSession(task));
+      + 'précédent est déjà '
+      + `committé. Applique la demande de suivi ci-dessous en modifiant directement les fichiers.\n\n`
+      + `Demande de suivi : ${instr}`, consignesSession(task));
   let r = null;
   if (passKind === 'scenario' && sansSession && testsPasses.length) {
     onLog(t('log.task.tests-only'));

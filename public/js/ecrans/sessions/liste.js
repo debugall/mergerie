@@ -108,7 +108,7 @@ async function annulerProgrammation(b, route) {
    se re-rend toutes les secondes et demie : sans ça, un suivi qu'on est en train d'écrire
    disparaît sous les doigts. La liste hors dépôt y a droit autant que les autres — c'est
    justement pendant que ça tourne qu'on écrit un suivi. */
-const CLES_FORM = ['mrform', 'followform', 'lfollowform', 'qfollowform'];
+const CLES_FORM = ['mrform', 'followform', 'lfollowform', 'qfollowform', 'mergeform'];
 function captureTaskForms(racine = '#taskList') {
   const state = {};
   $$(`${racine} .mr-create`).forEach((f) => {
@@ -117,7 +117,10 @@ function captureTaskForms(racine = '#taskList') {
     const field = f.querySelector('textarea, input');
     const auto = f.querySelector('.followup-auto');
     const at = f.querySelector('.followup-at');
-    state[`${cle}:${f.dataset[cle]}`] = { v: field ? field.value : '', auto: auto ? auto.checked : null, at: at ? at.value : null };
+    // `data-garde` : les autres champs d'un formulaire (nom de branche, projets cochés de « Reprendre après merge »).
+    const garde = {};
+    $$('[data-garde]', f).forEach((el) => { garde[el.dataset.garde] = el.type === 'checkbox' ? el.checked : el.value; });
+    state[`${cle}:${f.dataset[cle]}`] = { v: field ? field.value : '', auto: auto ? auto.checked : null, at: at ? at.value : null, garde };
   });
   /* LES RÉPONSES AUX QUESTIONS DE L'AGENT AUSSI. Le formulaire n'a pas de brouillon côté
      serveur, et la liste se re-rend sans prévenir — fin d'un autre job, synchro des données
@@ -156,7 +159,13 @@ function restoreTaskForms(state, racine = '#taskList') {
     if (auto && value.auto !== null) auto.checked = value.auto;
     const at = f.querySelector('.followup-at');
     if (at && value.at !== null) at.value = value.at;
+    $$('[data-garde]', f).forEach((el) => {
+      const g = value.garde && value.garde[el.dataset.garde];
+      if (g === undefined) return;
+      if (el.type === 'checkbox') el.checked = g; else el.value = g;
+    });
     renderSuiviPreviews(f);      // les captures collées survivent au re-rendu, comme le texte
+    restaurerSuiviJira(f);       // et le panneau des commentaires du ticket
   }
 }
 function restaurerReponses(key, { reponses, focus }, racine) {

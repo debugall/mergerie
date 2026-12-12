@@ -17,6 +17,7 @@ const { wrap } = require('../http');
 const { prevenirJira } = require('../lib/jira');
 const { mergeOptsFor, rememberMergeOpts } = require('../lib/merge');
 const mrsDeSession = require('../../session/mrs');
+const apresMerge = require('../../session/apres-merge');
 const { savePiecesEtImages } = require('../lib/pieces');
 const { effectiveMr, envoyerSuivi, envoyerSuiviCible, normalizeTargetIds, poserSuivi, poserSuiviUnite, targetById, taskById, taskTargets } = require('../lib/sessions');
 
@@ -41,6 +42,22 @@ app.post('/api/tasks/:id/followup', wrap((req, res) => {
   const lancer = () => jobs.startTaskJob(tache.id, 'followup',
     { instruction, ...(targetIds ? { targetIds } : {}), ...(imageIds.length ? { imageIds } : {}) });
   res.json(targetIds && (req.body.instruction || '').trim() ? envoyerSuiviCible('task_target', targetIds, lancer) : envoyerSuivi('task', tache, lancer));
+}));
+/* REPRENDRE APRÈS MERGE (`session/apres-merge`) : les projets mergés choisis repartent, dans la même session
+   d'agent, d'une nouvelle branche créée depuis celle où l'on a mergé. Ce qui se vérifie sans réseau est refusé
+   ici ; le dépôt distant est regardé par le job, avant toute écriture. */
+app.post('/api/tasks/:id/apres-merge', wrap((req, res) => {
+  const tache = taskById(Number(req.params.id));
+  if (!tache) throw new Error(t('err.session-introuvable'));
+  if (tache.kind !== 'code') throw new Error(t('err.apres-merge.code-only'));
+  const instruction = String((req.body && req.body.instruction) || '').trim();
+  if (!instruction) throw new Error(t('err.demande-de-suivi-requise'));
+  const voulues = normalizeTargetIds(tache.id, req.body && req.body.targets);
+  const { nom, cibles } = apresMerge.ciblesAReprendre(tache.id, voulues, req.body && req.body.branch);
+  const imageIds = savePiecesEtImages('task', tache.id, req.body || {}, { followup: 1 });
+  res.json(jobs.startTaskJob(tache.id, 'followup', {
+    instruction, targetIds: cibles.map((tg) => tg.id), apresMerge: { branch: nom }, ...(imageIds.length ? { imageIds } : {}),
+  }));
 }));
 /* REJOUER LE SUIVI QUI A ÉCHOUÉ sur ces projets (`targets`, tous ceux en échec sans), tel qu'il était parti. */
 app.post('/api/tasks/:id/followup/replay', wrap((req, res) => {

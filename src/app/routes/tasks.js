@@ -18,6 +18,7 @@ const chaineScen = require('../../jobs/chaine-scenario');
 const git = require('../../git/git');
 const demoDiff = require('../../demo/diff');
 const tasks = require('../../agent/tasks');
+const jira = require('../../integrations/jira');
 const { gardeConfigAgent, parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { basculerPartage, exigerProprietaire, passesPayload } = require('../lib/partage');
 const { savePiecesEtImages } = require('../lib/pieces');
@@ -37,6 +38,10 @@ app.post('/api/tasks', wrap((req, res) => {
   }
   // « …puis converger » : codage seulement, retenu pour le premier lancement.
   if (champs.kind === 'code') db.prepare('UPDATE task SET converge_after = ? WHERE id = ?').run((req.body || {}).converge_after ? 1 : 0, taskId);
+  /* LE TICKET D'OÙ VIENT LA SESSION : ses commentaires se reproposent dans chaque suivi (`suivi-jira.js`). Une clé
+     mal formée est ignorée — elle ne désignerait aucun ticket. */
+  const cleTicket = String((req.body || {}).jira_key || '').trim().toUpperCase();
+  if (champs.kind === 'code' && jira.cleValide(cleTicket)) db.prepare('UPDATE task SET jira_key = ? WHERE id = ?').run(cleTicket, taskId);
   savePiecesEtImages('task', taskId, req.body || {});
   res.json({ ...taskById(taskId), targets: taskTargets(taskId), context_repos: taskContextRepos(taskId) });
 }));

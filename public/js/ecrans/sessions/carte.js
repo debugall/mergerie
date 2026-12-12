@@ -227,6 +227,7 @@ function codeCard(t) {
       ${suiviBlock(t, '')}
       <div class="mr-create followup" data-followform="${t.id}" hidden>
         <textarea class="followup-text" placeholder="${esc(tr('task.followup.ph'))}">${esc(t.followup_draft || '')}</textarea>
+        ${suiviJiraHtml(t)}
         ${suiviCapturesHtml()}
         ${autoSuiviCase(t)}
         ${aUnRapport(cibles) ? boutonSuiviReview(t.id) : ''}
@@ -237,6 +238,7 @@ function codeCard(t) {
     ? `<button class="btn btn-primary" data-followstopresume="${t.id}" title="${esc(tr('task.title.stop-resume'))}"><svg class="ico"><use href="#i-stop"/></svg>${tr('task.btn.stop-resume')}</button>`
     : `<button class="btn btn-primary" data-followsubmit="${t.id}">${tr('task.btn.run-iteration')}</button>`}
       </div>
+      ${apresMergeForm(t)}
     </div>
     ${taskActions([
     /* LE CHEMIN NORMAL EST LE BOUTON FORT. « Lancer » était en secondaire gris juste au-dessus
@@ -246,6 +248,7 @@ function codeCard(t) {
     canRun ? `<button class="btn btn-primary" data-trun="${t.id}" title="${t.status === 'new' ? tr('task.title.run-all') : tr('task.title.rerun-all')}"><svg class="ico"><use href="#i-play"/></svg>${t.status === 'new' ? tr('local.run-short') : tr('task.btn.rerun')}</button>` : '',
     canRun ? `<button class="btn" data-tconverge="${t.id}" data-label="${esc(tr('task.projects', { n: (t.targets || []).length, count: (t.targets || []).length }))}" title="${tr('task.title.converge')}"><svg class="ico"><use href="#i-zap"/></svg>${tr('report.btn.converge')}</button>` : '',
     canFollow ? followBtn(t, 'tfollow', 'task.title.request-fix') : '',
+    apresMergeBouton(t),
     // Les suivis enregistrés sur les projets, tous d'un geste : un job par projet, en file.
     (() => {
       const n = cibles.filter((x) => x.followup_draft).length;
