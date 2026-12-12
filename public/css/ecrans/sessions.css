@@ -207,3 +207,4 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .jauge-contexte.is-haut { border-color: var(--amber); }
 .jauge-contexte.is-plein .jauge-contexte-barre { background: color-mix(in srgb, var(--red) 25%, transparent); }
 .jauge-contexte.is-plein { border-color: var(--red); }
+.followup-jira-cle { width: 190px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 4px 9px; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-sm); text-transform: uppercase; }

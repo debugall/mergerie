@@ -243,5 +243,52 @@ describe('Session de codage — reprendre après merge', () => {
       assert.equal(await page.locator(`${carte} [data-tapresmerge]`).count(), 0, 'plus rien de mergé à reprendre');
       assert.deepEqual(erreurs, []);
     });
+
+    test('« Reprendre après merge » : les commentaires du ticket se choisissent et s’ajustent dans la saisie', async () => {
+      const { t } = await sessionMergee({ jira: 'PROJ-9' });
+      await ouvrirSessions();
+      const carte = `#taskList .task-row[data-task="${t.id}"]`;
+      await page.locator(`${carte} [data-tapresmerge="${t.id}"]`).click();
+      const form = page.locator(`${carte} .followup[data-mergeform="${t.id}"]`);
+      await form.locator('.followup-text').fill('Retour de recette :');
+      await form.locator('[data-followjira]').click();
+      await form.locator('.task-jira-com-item', { hasText: 'Recette' }).locator('input').click();
+      await page.waitForFunction((id) => /arrondi faux/.test(document.querySelector(`.followup[data-mergeform="${id}"] .followup-text`).value), t.id);
+      // Le bloc est du texte : on l'ajuste à la main avant d'envoyer.
+      const champ = form.locator('.followup-text');
+      await champ.fill((await champ.inputValue()).replace('arrondi faux sur 0,005', 'arrondi faux sur 0,005 et 0,015'));
+      const [req] = await Promise.all([
+        page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === `/api/tasks/${t.id}/apres-merge`),
+        form.locator(`[data-mergesubmit="${t.id}"]`).click(),
+      ]);
+      const body = JSON.parse(req.postData());
+      assert.match(body.instruction, /^Retour de recette :\n\n## Commentaires retenus du ticket PROJ-9[\s\S]*arrondi faux sur 0,005 et 0,015/);
+      assert.equal(body.branch, 'ai/tva-2');
+      await waitForJobs(app.api, { timeout: 120000 });
+    });
+
+    test('ticket inconnu : un champ pour saisir sa clé, retenue ensuite sur la session', async () => {
+      const { t } = await sessionMergee();
+      assert.equal(app.db.prepare('SELECT jira_key FROM task WHERE id = ?').get(t.id).jira_key, null);
+      await ouvrirSessions();
+      const carte = `#taskList .task-row[data-task="${t.id}"]`;
+      await page.locator(`${carte} [data-tfollow="${t.id}"]`).click();
+      const form = page.locator(`${carte} .followup[data-followform="${t.id}"]`);
+      const saisie = form.locator('.followup-jira-cle');
+      await saisie.fill('pas une clé');
+      await form.locator('[data-followjira]').click();
+      assert.ok(await form.locator('.followup-jira-panel').isHidden(), 'une clé mal formée n’ouvre rien');
+      await saisie.fill('proj-9');
+      await saisie.press('Enter');
+      await form.locator('.task-jira-com-item', { hasText: 'Recette' }).locator('input').click();
+      await page.waitForFunction((id) => /Commentaires retenus du ticket PROJ-9[\s\S]*arrondi faux/.test(document.querySelector(`.followup[data-followform="${id}"] .followup-text`).value), t.id);
+      await attendreServeur(() => app.db.prepare('SELECT jira_key FROM task WHERE id = ?').get(t.id).jira_key === 'PROJ-9', 'la clé est retenue sur la session');
+      // Au rendu suivant, le formulaire ouvert garde sa saisie, et le bouton nomme désormais le ticket.
+      await page.evaluate(() => loadTasks());
+      await page.waitForFunction((id) => /PROJ-9/.test(document.querySelector(`.followup[data-followform="${id}"] [data-followjira]`).textContent), t.id);
+      assert.equal(await form.locator('.followup-jira-cle').count(), 0);
+      assert.match(await form.locator('.followup-text').inputValue(), /arrondi faux/);
+      assert.equal((await app.api('PUT', `/api/tasks/${t.id}/jira-key`, { key: 'n’importe' })).status, 400);
+    });
   });
 });

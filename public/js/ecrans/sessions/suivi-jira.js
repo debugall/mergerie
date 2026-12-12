@@ -14,9 +14,19 @@ const suiviJiraEtat = new Map();      // formulaire (cleFormSuivi) → { cle, ou
 
 const cleTicketSession = (t) => t.jira_key || ((t.targets || []).find((tg) => tg.ticket_key) || {}).ticket_key || '';
 
+/* Ticket inconnu (session d'avant, branche sans clé) : un petit champ pour le dire. La clé lue avec succès est
+   retenue sur la session (`PUT /tasks/:id/jira-key`) — au rendu suivant, le bouton nomme le ticket. */
+const CLE_JIRA = /^[A-Z][A-Z0-9]{0,20}-[1-9][0-9]{0,9}$/;   // la règle du serveur (`jira.cleValide`)
 function suiviJiraHtml(t) {
   const cle = cleTicketSession(t);
-  if (!cle) return '';
+  if (!cle) {
+    return `<div class="followup-jira" data-ticket="" data-task="${t.id}">
+    <input type="text" class="followup-jira-cle" data-garde="ticket" placeholder="${esc(tr('task.followup.jira.key-ph'))}" aria-label="${esc(tr('task.followup.jira.key-ph'))}" autocomplete="off" spellcheck="false" />
+    <button type="button" class="btn btn-sm" data-followjira aria-expanded="false"><svg class="ico ico-sm"><use href="#i-tag"/></svg>${esc(tr('task.followup.jira.btn-free'))}</button>
+    <span class="muted followup-jira-sel"></span>
+    <div class="followup-jira-panel" hidden></div>
+  </div>`;
+  }
   return `<div class="followup-jira" data-ticket="${esc(cle)}">
     <button type="button" class="btn btn-sm" data-followjira aria-expanded="false"><svg class="ico ico-sm"><use href="#i-tag"/></svg>${esc(tr('task.followup.jira.btn', { key: cle }))}</button>
     <span class="muted followup-jira-sel"></span>
@@ -26,8 +36,11 @@ function suiviJiraHtml(t) {
 
 function etatSuiviJira(form) {
   const cle = cleFormSuivi(form);
-  const ticket = form.querySelector('.followup-jira').dataset.ticket;
+  const box = form.querySelector('.followup-jira');
   let e = suiviJiraEtat.get(cle);
+  // Un formulaire redessiné a perdu la clé saisie de son `data-ticket` : l'état la garde.
+  if (!box.dataset.ticket && e && e.cle) box.dataset.ticket = e.cle;
+  const ticket = box.dataset.ticket;
   if (!e || e.cle !== ticket) {
     e = { cle: ticket, ouvert: false, coches: new Set(), bloc: '', images: new Set() };
     suiviJiraEtat.set(cle, e);
@@ -105,6 +118,8 @@ function restaurerSuiviJira(form) {
   if (!form.querySelector('.followup-jira')) return;
   const e = suiviJiraEtat.get(cleFormSuivi(form));
   if (!e || !suiviJiraTickets.has(e.cle)) return;
+  const box = form.querySelector('.followup-jira');
+  if (!box.dataset.ticket) box.dataset.ticket = e.cle;
   suiviJiraTickets.get(e.cle).then((comments) => rendreSuiviJira(form, comments), () => {});
 }
 
@@ -112,14 +127,27 @@ document.addEventListener('click', async (ev) => {
   const b = ev.target.closest && ev.target.closest('[data-followjira]');
   if (!b) return;
   const form = b.closest('.followup');
+  const box = form.querySelector('.followup-jira');
+  const saisie = box.querySelector('.followup-jira-cle');
+  if (saisie) {
+    const cle = saisie.value.trim().toUpperCase();
+    if (!CLE_JIRA.test(cle)) { toast(tr('err.task.jira-key-invalid', { key: cle }), true); saisie.focus(); return; }
+    if (cle !== box.dataset.ticket) {   // une autre clé : un autre ticket, panneau rouvert sur lui
+      box.dataset.ticket = cle;
+      const prec = suiviJiraEtat.get(cleFormSuivi(form));
+      if (prec) prec.ouvert = false;
+    }
+  }
   const e = etatSuiviJira(form);
   e.ouvert = !e.ouvert;
   rendreSuiviJira(form, null);
   if (!e.ouvert) return;
   const panel = form.querySelector('.followup-jira-panel');
   panel.innerHTML = `<p class="muted">${esc(tr('ui.loading'))}</p>`;
-  try { rendreSuiviJira(form, await commentairesDuTicket(e.cle)); }
-  catch (err) { panel.innerHTML = `<p class="t-err">${esc(explainError(err.message))}</p>`; }
+  try {
+    rendreSuiviJira(form, await commentairesDuTicket(e.cle));
+    if (saisie && box.dataset.task) api(`/tasks/${box.dataset.task}/jira-key`, { method: 'PUT', body: { key: e.cle } }).catch(() => {});
+  } catch (err) { panel.innerHTML = `<p class="t-err">${esc(explainError(err.message))}</p>`; }
 });
 document.addEventListener('change', async (ev) => {
   const cb = ev.target.closest && ev.target.closest('[data-fjcom]');
@@ -132,6 +160,11 @@ document.addEventListener('change', async (ev) => {
   rendreSuiviJira(form, comments);
   const c = comments.find((x) => x.id === cb.dataset.fjcom);
   if (cb.checked && c) joindreCapturesJira(form, c);
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Enter' || !ev.target.classList || !ev.target.classList.contains('followup-jira-cle')) return;
+  ev.preventDefault();
+  ev.target.closest('.followup-jira').querySelector('[data-followjira]').click();
 });
 document.addEventListener('input', (ev) => {
   if (!ev.target.classList || !ev.target.classList.contains('followup-jira-filtre')) return;

@@ -45,6 +45,16 @@ app.post('/api/tasks', wrap((req, res) => {
   savePiecesEtImages('task', taskId, req.body || {});
   res.json({ ...taskById(taskId), targets: taskTargets(taskId), context_repos: taskContextRepos(taskId) });
 }));
+/* LA CLÉ DU TICKET, SAISIE APRÈS COUP depuis un suivi (`suivi-jira.js`) : une session créée sans ticket connu le
+   retient, et ses suivis suivants proposent ses commentaires d'office. */
+app.put('/api/tasks/:id/jira-key', wrap((req, res) => {
+  const tache = taskById(Number(req.params.id));
+  if (!tache) throw new Error(t('err.session-introuvable'));
+  const cle = String((req.body && req.body.key) || '').trim().toUpperCase();
+  if (!jira.cleValide(cle)) throw new Error(t('err.task.jira-key-invalid', { key: cle }));
+  db.prepare('UPDATE task SET jira_key = ? WHERE id = ?').run(cle, tache.id);
+  res.json({ ok: true, jira_key: cle });
+}));
 app.put('/api/tasks/:id', wrap((req, res) => {
   const tache = taskById(Number(req.params.id));
   if (!tache) throw new Error(t('err.session-introuvable'));
