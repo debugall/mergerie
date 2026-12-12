@@ -67,6 +67,9 @@ whose due date has passed asks just as much, and lateness is exactly what gets f
 ### Reviews
 The three stages of one merge request, behind a segmented filter — **To review · Reviewed · Done** — with a
 shared search (title, author, project, ticket, number: "!260").
+**"Done" is personal**: marking a merge request done only takes it out of YOUR queue. With a shared data
+repository, the review, its score and a re-review request travel; "done" stays on your workstation, and anyone
+puts it back "to review" whenever they like.
 **A card reads in three lines.** The **state** first — the only filled chip (*to review*, *reviewed*, *done*),
 the verification verdict and the buttons that act; then the **alerts**, in red only (failed CI, conflict,
 stale report, risk), absent when all is well; then the rest as **grey text** — reviewers, ticket, batch,

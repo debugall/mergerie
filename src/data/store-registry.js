@@ -142,6 +142,9 @@ function refEntrante(kind, ref, ctx) {
 }
 
 const numOuNull = (v) => (v ? String(v) : null);
+/* L'état d'équipe d'une merge request : « traitée » (`done`) est une décision personnelle qui ne voyage pas ; elle
+   recouvre « reviewée » quand la merge request a un SHA reviewé, « à traiter » sinon. */
+const statutPartage = (r) => (r.status === 'done' ? (r.reviewed_sha ? 'reviewed' : 'to_review') : r.status);
 
 /* CE QU'UNE LISTE FILLE NE SAIT PAS RATTACHER, PARCE QU'ELLE DÉSIGNE UN DÉPÔT QUE CE POSTE NE
  * SUIT PAS, N'EST PAS FAUX — IL EST HORS DE PORTÉE D'ICI. `verifier_repo`, `agent_repo` et
@@ -237,6 +240,11 @@ const REGISTRE = [
     note: 'la forge fait foi du reste : titre, branches, SHA, auteur, fichiers changés, Jira ; '
       + 'l’adresse et la date d’ouverture voyagent parce qu’elles ne changent jamais',
     commitMessage: (r, ctx) => `mr ${ctx ? ctx.mrRef(r.id) || r.iid : r.iid}`,
+    /* « TRAITÉE » EST PERSONNEL. Chacun décide pour lui qu'une merge request est traitée, et la remet à traiter quand il
+       veut : la marquer ici ne la fait plus disparaître de la file des autres. Le fichier ne porte donc jamais `done` —
+       il porte l'état d'équipe que la traitée recouvre (`statutPartage` : reviewée si elle a un SHA reviewé, sinon à
+       traiter) —, et un `done` qui arrive (un poste d'avant ce choix) est lu de même. Une merge request traitée ICI le
+       reste quoi qu'il arrive d'ailleurs (`fusionner`). */
     /* LE FICHIER NE PORTE QUE LE TRAVAIL DU RELECTEUR. Titre, branches, SHA, auteur, fichiers
        changés : la forge fait foi, chaque poste les relit lui-même, et les écrire ici ferait
        voyager du périmé. Ce qui se partage, c'est ce qu'un humain a décidé — l'état de
@@ -249,7 +257,7 @@ const REGISTRE = [
         iid: r.iid,
         forge: m.forge,
         project: m.project,
-        status: r.status,
+        status: statutPartage(r),
         status_at: r.status_at || null,
         web_url: r.web_url || null,
         gitlab_created_at: r.gitlab_created_at || null,
@@ -326,7 +334,7 @@ const REGISTRE = [
       uid: doc.uid,
       repo_id: ctx.repoId(doc.repo),
       iid: doc.iid,
-      status: doc.status || 'to_review',
+      status: statutPartage({ status: doc.status || 'to_review', reviewed_sha: doc.reviewed_sha }),
       status_at: doc.status_at || null,
       web_url: doc.web_url || null,
       gitlab_created_at: doc.gitlab_created_at || null,
@@ -361,6 +369,8 @@ const REGISTRE = [
     fusionner: (row, db2) => {
       if (row.repo_id == null) return row;
       const locale = db2.prepare('SELECT status, status_at, reviewed_sha FROM mr WHERE repo_id = ? AND iid = ?').get(row.repo_id, row.iid);
+      // Traitée ici : elle le reste. Le reste du fichier passe (titre, review, SHA reviewé), pas l'état.
+      if (locale && locale.status === 'done') { const { status, status_at, ...reste } = row; return reste; }
       if (!locale || !locale.status_at) return row;
       if (row.status_at && row.status_at >= locale.status_at) return row;
       const { status, status_at, reviewed_sha, ...reste } = row;

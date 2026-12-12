@@ -79,6 +79,9 @@ une todo normale dont l'échéance est dépassée réclame autant, et c'est just
 ### Reviews
 Les trois stades d'une même merge request, réunis derrière un filtre segmenté —
 **À traiter · Reviewées · Traitées** — avec une recherche commune (titre, auteur, projet, ticket, numéro : « !260 »).
+**« Traitée » est personnel** : la marquer ne la fait disparaître que de TA file. Avec un dépôt de données partagé,
+la review, sa note et une demande de relecture voyagent ; « traitée » reste sur ton poste, et chacun la remet
+« à traiter » quand il veut.
 **Une carte se lit en trois lignes.** L'**état** d'abord — la seule puce pleine (*à traiter*, *reviewée*,
 *traitée*), le verdict de vérification et les boutons qui agissent ; puis les **alertes**, en rouge seulement
 (CI en échec, conflit, rapport périmé, risque), absentes quand tout va bien ; enfin le reste en **texte gris**

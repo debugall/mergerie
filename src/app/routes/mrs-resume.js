@@ -149,18 +149,21 @@ app.post('/api/mrs/:id/clear-error', wrap((req, res) => {
   db.prepare('UPDATE mr SET last_error = NULL WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 }));
+/* « TRAITÉE » EST PERSONNEL : la marquer (ou la remettre à traiter) ne touche que ce poste — le dépôt de données ne
+   porte jamais `done` (`statutPartage`, `src/data/store-registry.js`). `status_at` date les décisions d'ÉQUIPE
+   (une review, une demande de relecture) : on n'y touche pas ici. */
 app.post('/api/mrs/:id/done', wrap((req, res) => {
   const mr = mrById(Number(req.params.id));
   if (!mr) throw new Error(t('err.mr-introuvable'));
-  db.prepare(`UPDATE mr SET status = 'done', updated_at = ?, status_at = ? WHERE id = ?`).run(new Date().toISOString(), new Date().toISOString(), mr.id);
+  db.prepare(`UPDATE mr SET status = 'done', updated_at = ? WHERE id = ?`).run(new Date().toISOString(), mr.id);
   res.json({ ok: true });
 }));
 app.post('/api/mrs/:id/reopen', wrap((req, res) => {
   const mr = mrById(Number(req.params.id));
   if (!mr) throw new Error(t('err.mr-introuvable'));
   const rev = db.prepare('SELECT 1 FROM review WHERE mr_id = ?').get(mr.id);
-  db.prepare(`UPDATE mr SET status = ?, updated_at = ?, status_at = ? WHERE id = ?`)
-    .run(rev ? 'reviewed' : 'to_review', new Date().toISOString(), new Date().toISOString(), mr.id);
+  db.prepare('UPDATE mr SET status = ?, updated_at = ? WHERE id = ?')
+    .run(rev ? 'reviewed' : 'to_review', new Date().toISOString(), mr.id);
   res.json({ ok: true });
 }));
 // Supprime le rapport d'une MR (fichiers + ligne en base) et la remet « à reviewer ».
