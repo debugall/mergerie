@@ -272,23 +272,10 @@ html.live-ouvert body { overflow: hidden; }
 .live-plus.ton-err { --o: var(--red); }
 .live-plus.ton-warn { --o: var(--amber); }
 .live-plus.ton-muted { --o: var(--muted); }
-/* Le projecteur : la bulle grossit et s'éclaire, les autres s'effacent, la fiche se pose à côté. */
+/* Le projecteur suit la souris : le dépôt survolé s'éclaire, les autres s'effacent. */
 .live-carte.has-projecteur .live-noeud:not(.is-projecteur) { opacity: .4; }
 .live-noeud.is-projecteur { z-index: 2; }
 .live-noeud.is-projecteur .live-bassin { scale: 1.18; filter: drop-shadow(0 0 14px color-mix(in srgb, var(--c) 70%, transparent)); }
-.live-carte-fiche {
-  position: absolute; z-index: 3; width: max-content; max-width: 280px; padding: var(--s-2) var(--s-3);
-  border-radius: var(--r-md); background: var(--panel); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--text) 18%, transparent); font-size: var(--fs-xs); pointer-events: none;
-  animation: live-arrive .4s ease-out both;
-}
-.live-carte-fiche.is-droite { translate: 44px -50%; }
-.live-carte-fiche.is-gauche { translate: calc(-100% - 44px) -50%; }
-.live-carte-fiche-titre { margin: 0 0 calc(var(--s-2) / 2); font-weight: var(--fw-sem); color: var(--text); overflow-wrap: anywhere; }
-.live-carte-fiche dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--s-3); margin: 0; }
-.live-carte-fiche dt { color: var(--muted); }
-.live-carte-fiche dd { margin: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.live-carte-fiche dd span { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- À l'affiche : une mosaïque de quatre tuiles ---------- */
 #liveAffiche { display: flex; flex-direction: column; gap: var(--s-3); }
@@ -636,3 +623,8 @@ html.live-ouvert body { overflow: hidden; }
 .live-jeu-texte { font-size: var(--fs-sm); }
 .live-jeu-source { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); color: var(--muted); }
 .live-jeu-par { font-size: var(--fs-2xs); color: var(--muted); }
+
+/* Un dépôt en conflit (une MR, son requin) : le nom en rouge, une pastille qui le dit — visible de loin. */
+.live-noeud.is-conflit .live-etiquette { border-color: color-mix(in srgb, var(--red) 70%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--red) 45%, transparent); }
+.live-noeud.is-conflit .live-etiquette b { color: var(--red-text); }
+.live-noeud.is-conflit .live-stat { color: var(--on-accent); background: var(--red); padding: 0 var(--s-2); border-radius: var(--r-full); font-weight: var(--fw-sem); }

@@ -444,6 +444,19 @@ describe('Live — direct et veille, zone par zone', () => {
       const beta = await poisson('grp/beta');
       assert.deepEqual([beta.requin, beta.enBanc, beta.sante, beta.nage], [true, 6, 'ko', 'calme']);
       assert.match(await page.locator('#liveCarte .live-noeud[data-projet="grp/beta"]').getAttribute('data-info'), /MR en conflit/);
+      // Le conflit se lit aussi de loin, sur le dépôt : son nom en rouge, une seule pastille à la place de ses chiffres.
+      const noeudBeta = page.locator('#liveCarte .live-noeud[data-projet="grp/beta"]');
+      assert.match(await noeudBeta.getAttribute('class'), /is-conflit/);
+      assert.deepEqual(await noeudBeta.locator('.live-stat').allTextContents(), ['⚠ 1 MR en conflit']);
+      // Et le requin fonce sur lui de temps en temps : au contact, le poisson sursaute (frisson) et s'écarte.
+      const charge = await page.evaluate(() => {
+        const p = liveAquaEtat.poissons.get('grp/beta');
+        p.requin.prochaine = 0; p.reaction = null;
+        let chargee = false;
+        for (let k = 0; k < 120 && !(p.reaction && p.reaction.genre === 'frisson'); k++) { liveAquaPas(1 / 30); chargee = chargee || !!p.requin.charge; }
+        return { chargee, frisson: !!(p.reaction && p.reaction.genre === 'frisson'), suivante: p.requin.prochaine > liveAquaEtat.t };
+      });
+      assert.deepEqual(charge, { chargee: true, frisson: true, suivante: true });
       // Le conflit résolu : plus de requin (en mouvement, il quitte l'aquarium par le bord ; ici, sans mouvement, il n'est plus là).
       await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots.map((x) => ({ ...x, conflits: 0 }))));
       assert.equal(await page.evaluate(() => liveAquaEtat.poissons.get('grp/beta').requin), null);
@@ -530,12 +543,14 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.evaluate(() => { liveEtat.direct = { ...liveEtat.direct, vivant: {} }; liveBasculer(); });
     });
 
-    test('la carte : chiffres qui défilent, projecteur sur un dépôt avec sa fiche', async () => {
+    test('la carte : chiffres qui défilent ; rien ne s’ouvre tout seul, le survol éclaire un dépôt et ouvre sa bulle', async () => {
       const alpha = page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"]');
       assert.deepEqual(await alpha.locator('.live-stat').allTextContents(), ['1 merge'], 'un seul chiffre : il reste');
       /* Sous le nom, les chiffres de la semaine — un à la fois, et le suivant vient tout seul. Les
          dépôts semés n'en ont qu'un chacun : grp/beta en reçoit un second, côté écran seulement. */
-      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots.map((d) => (d.project === 'grp/beta' ? { ...d, sessions: 2 } : d))));
+      /* Sans conflit (le cache de la veille peut garder celui que le test d'API a posé un instant) : un dépôt en conflit
+         n'affiche plus que sa pastille. */
+      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots.map((d) => (d.project === 'grp/beta' ? { ...d, sessions: 2, conflits: 0 } : d))));
       const beta = page.locator('#liveCarte .live-noeud[data-projet="grp/beta"]');
       const stats = await beta.locator('.live-stat').allTextContents();
       assert.ok(stats.length >= 2, stats.join(' | '));
@@ -543,13 +558,16 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.waitForFunction((t) => document.querySelector('#liveCarte .live-noeud[data-projet="grp/beta"] .live-stat.is-vu').textContent !== t, premier, { timeout: 20000 });
       assert.equal(await beta.locator('.live-stat.is-vu').count(), 1);
       await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots));
-      // Le projecteur passe de dépôt en dépôt ; sur grp/alpha, sa fiche dit le dernier merge.
-      await page.waitForFunction(() => {
-        const f = document.querySelector('#liveCarte .live-carte-fiche-titre');
-        return f && f.textContent === 'grp/alpha';
-      }, null, { timeout: 30000 });
-      assert.equal(await page.locator('#liveCarte .live-noeud.is-projecteur').getAttribute('data-projet'), 'grp/alpha');
-      assert.match(await page.locator('#liveCarte .live-carte-fiche').textContent(), /Dernier merge\s*!12 Merge de la veille/);
+      // Aucun dépôt ne s'éclaire tout seul, aucune fiche ne s'ouvre : seulement au survol.
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => { for (let k = 0; k < 20; k++) liveCarteSeconde(liveEtat.tic + k); });
+      assert.equal(await page.locator('#liveCarte .live-noeud.is-projecteur').count(), 0);
+      assert.equal(await page.locator('#liveCarte .live-carte.has-projecteur').count(), 0);
+      await alpha.hover();
+      await page.waitForFunction(() => document.querySelector('#liveCarte .live-noeud.is-projecteur')?.dataset.projet === 'grp/alpha');
+      await page.waitForFunction(() => /Dernier merge\s*!12 Merge de la veille/.test(document.querySelector('#liveInfo')?.textContent || ''));
+      await page.mouse.move(0, 0);
+      await page.waitForFunction(() => !document.querySelector('#liveCarte .live-noeud.is-projecteur'));
     });
 
     test('l’aquarium nage et réagit au replay ; un dépôt qui change de rang nage vers sa place, et tout s’arrête Live fermé', async () => {

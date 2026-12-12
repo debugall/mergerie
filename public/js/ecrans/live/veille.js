@@ -305,7 +305,7 @@ function liveVeilleSeconde(tic) {
   const survol = liveSurvol();
   if (survol) { liveScenes.debut += 1; liveVeilleEtat.debutPage += 1; }
   liveScenesSeconde(tic);
-  liveCarteSeconde(tic, survol);
+  liveCarteSeconde(tic);
   liveAVenirSeconde();
   if (!survol && tic - liveVeilleEtat.debutPage >= LIVE_FICHE_S && liveNbPages() > 1) {
     liveVeilleEtat.fiche = (liveVeilleEtat.fiche + 1) % liveNbPages();

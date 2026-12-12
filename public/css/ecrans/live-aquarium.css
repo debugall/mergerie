@@ -34,8 +34,8 @@
 
 
 /* EN DIRECT, L'AQUARIUM RESTE EN FOND de la zone des agents : atténué, sans aucun texte (noms, chiffres, fiche du
-   projecteur, « i »), sous la face du direct — dont les tuiles gardent leur fond opaque, donc leur lisibilité. */
+   « i »), sous la face du direct — dont les tuiles gardent leur fond opaque, donc leur lisibilité. */
 .live-zone[data-zone="agents"] .live-face[data-face="direct"] { position: relative; z-index: 1; }
 .live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] { opacity: .32; transform: none; filter: saturate(.7); }
 :root[data-theme="light"] .live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] { opacity: .45; }
-.live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] :is(.live-titre, .live-etiquette, .live-aqua-i, .live-carte-fiche, .live-plus, .live-carte-reste) { visibility: hidden; }
+.live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] :is(.live-titre, .live-etiquette, .live-aqua-i, .live-plus, .live-carte-reste) { visibility: hidden; }

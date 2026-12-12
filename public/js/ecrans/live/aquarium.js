@@ -9,7 +9,9 @@
      rouges si elle casse (il nage alors un peu plus bas), bleue sans vérification ;
    — le petit banc qui le suit, ses MR ouvertes (un poisson par MR, six au plus) ;
    — les bulles qui montent, ses merges de la semaine (une par merge, six au plus, en continu) ;
-   — un requin qui tourne autour de lui, une MR en conflit ; le conflit résolu, le requin s'en va par le bord.
+   — un requin qui tourne autour de lui, une MR en conflit — et qui fonce sur lui toutes les dix secondes environ, le
+     poisson sursaute et s'écarte ; le poisson porte alors un halo rouge et son nom dit le conflit ; le conflit résolu,
+     le requin s'en va par le bord.
    Le replay du bandeau le fait réagir (`liveAquaReaction`) : un merge, un bond et un chapelet de bulles ; une MR
    ouverte, un petit poisson arrive du bord ; une vérification ou un job en échec, un frisson rouge et il coule un
    peu ; le reste, un coup de nageoire. Sa forme et son motif viennent de son nom : il est le même d'un jour à l'autre,
@@ -22,6 +24,7 @@
    sous `prefers-reduced-motion`, une seule image, chaque poisson chez lui. Le dessin est dans `aquarium-dessin.js`. */
 const LIVE_AQUA_MAX = 6;           // au plus six poissons de banc, six bulles par dépôt
 const LIVE_AQUA_IMAGE_MS = 1000 / 30;
+const LIVE_AQUA_CHARGE = { tous: [8, 12], duree: 1.1 };   // le requin fonce toutes les 8 à 12 s, pendant 1,1 s au plus
 const LIVE_AQUA_NAGES = {          // vitesse (px/s), étendue de la nage (part de l'alvéole), battement de queue
   vif: { v: 58, r: 1, bat: 9 },
   tranquille: { v: 30, r: 0.7, bat: 6 },
@@ -97,7 +100,7 @@ function liveAquaSynchroniser(depots) {
     p.rang = rang;
     p.spec = spec;
     liveAquaBanc(p);
-    if (spec.requin && (!p.requin || p.requin.part)) p.requin = { x: p.x + 80, y: p.y - 40, vx: 0, vy: 0, theta: Math.random() * 6, phase: 0, part: false };
+    if (spec.requin && (!p.requin || p.requin.part)) p.requin = { x: p.x + 80, y: p.y - 40, vx: 0, vy: 0, theta: Math.random() * 6, phase: 0, part: false, charge: null, prochaine: liveAquaEtat.t + liveAquaHasard(3, 6) };
     if (!spec.requin && p.requin) { if (liveCalme()) p.requin = null; else p.requin.part = true; }
   });
   for (const nom of [...E.poissons.keys()]) if (!vus.has(nom)) E.poissons.delete(nom);
@@ -215,10 +218,24 @@ function liveAquaAvancer(p, dt) {
     if (q.part) {
       liveAquaSuivre(q, q.x < E.w / 2 ? -200 : E.w + 200, q.y - 40, 1.2, 1.4, dt);
       if (q.x < -120 || q.x > E.w + 120) p.requin = null;
+    } else if (q.charge) {
+      // La charge : droit sur le poisson ; au contact (ou à bout de souffle), le poisson sursaute et s'écarte.
+      liveAquaSuivre(q, p.x, p.y, 9, 3, dt);
+      const contact = Math.hypot(q.x - p.x, q.y - p.y) < L * 0.55;
+      if (contact || E.t - q.charge > LIVE_AQUA_CHARGE.duree) {
+        if (contact) {
+          const d = Math.hypot(p.x - q.x, p.y - q.y) || 1;
+          p.vx += ((p.x - q.x) / d) * 140; p.vy += ((p.y - q.y) / d) * 90;
+          p.reaction = { genre: 'frisson', t0: E.t };
+        }
+        q.charge = null; q.prochaine = E.t + liveAquaHasard(...LIVE_AQUA_CHARGE.tous);
+        q.theta = Math.atan2((q.y - p.y) / 0.55, q.x - p.x);   // il reprend sa ronde d'où il est
+      }
     } else {
       q.theta += dt * 0.45;
       const R = L * 0.9 + 34;
       liveAquaSuivre(q, p.x + Math.cos(q.theta) * R, p.y + Math.sin(q.theta) * R * 0.55, 1.8, 2, dt);
+      if (E.t > q.prochaine && !lu) q.charge = E.t;   // un poisson qu'on lit n'est pas attaqué
     }
   }
   // Les bulles des merges, en continu : autant par cycle de quatre secondes que de merges.

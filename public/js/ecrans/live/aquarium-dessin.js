@@ -127,7 +127,7 @@ function liveAquaDessiner() {
   liveAquaSol(ctx, D, C, bas, t, w, h);
   D.algues.filter((a) => !a.fond).forEach((a) => liveAquaAlgue(ctx, a, liveAquaMix(C.algue, a.teinte < 0.5 ? C.green : C.amber, a.teinte * 0.25), t));
   if (E.visiteur) liveAquaVisiteur(ctx, E.visiteur, C, bas);
-  // Les poissons : le projecteur en éclaire un, les autres s'effacent un peu.
+  // Les poissons : le dépôt survolé s'éclaire, les autres s'effacent un peu.
   const proj = liveCarteEtat.depots[liveCarteEtat.projecteur];
   const vedette = proj ? proj.project : null;
   const ordre = [...E.poissons.values()].sort((a, b) => (a.projet === vedette) - (b.projet === vedette) || a.spec.longueur - b.spec.longueur);
@@ -136,11 +136,7 @@ function liveAquaDessiner() {
     const banc = liveAquaRgb(liveAquaMix(C.amber, haut, 0.12));
     [...p.banc, ...(p.visiteurs || [])].forEach((b) => liveAquaPetit(ctx, b.x, b.y, 13, b.sens, b.phase, banc));
     liveAquaPoissonDe(ctx, p, C, bas, p.projet === vedette, t);
-    if (p.requin) {
-      const q = p.requin;
-      liveAquaCorps(ctx, q.x, q.y, Math.max(52, p.spec.longueur * 0.95), q.vx >= 0 ? 1 : -1, Math.max(-0.3, Math.min(0.3, Math.atan2(q.vy, Math.abs(q.vx) + 1) * 0.5)),
-        q.phase, 'requin', 0, { corps: liveAquaMix(C.muted, bas, 0.25), nageoire: liveAquaMix(C.muted, bas, 0.45) }, 0);
-    }
+    if (p.requin) liveAquaRequin(ctx, p, C);
   }
   ctx.globalAlpha = 1;
   // Les bulles : celles des merges plus nettes que celles du fond ; elles éclatent en surface.
@@ -153,6 +149,19 @@ function liveAquaDessiner() {
   liveAquaCrabe(ctx, D.crabe, C, D.sol, t);
 }
 
+/* LE REQUIN d'une MR en conflit : il doit se voir de loin, sur une eau sombre comme claire. Dos ardoise, ventre clair,
+   aileron haut, œil rouge, 1,3 fois le poisson qu'il menace, et un liseré clair (une ombre portée blanche) qui le
+   détache du fond. */
+function liveAquaRequin(ctx, p, C) {
+  const q = p.requin;
+  const corps = liveAquaMix(C.muted, NOIR, 0.45);
+  ctx.save();
+  ctx.shadowColor = liveAquaRgb(BLANC, 0.55); ctx.shadowBlur = 5;
+  liveAquaCorps(ctx, q.x, q.y, Math.max(70, p.spec.longueur * 1.3), q.vx >= 0 ? 1 : -1, Math.max(-0.3, Math.min(0.3, Math.atan2(q.vy, Math.abs(q.vx) + 1) * 0.5)),
+    q.phase, 'requin', 0, { corps, nageoire: liveAquaMix(corps, NOIR, 0.25), oeil: C.red }, 0);
+  ctx.restore();
+}
+
 // Le poisson d'un dépôt, avec ses couleurs (qui glissent vers la nouvelle quand la santé change) et ses réactions.
 function liveAquaPoissonDe(ctx, p, C, eauBas, vedette, t) {
   const s = p.spec;
@@ -163,6 +172,14 @@ function liveAquaPoissonDe(ctx, p, C, eauBas, vedette, t) {
   if (r && r.genre === 'frisson') { const k = 1 - (t - r.t0) / 1.6; corps = liveAquaMix(corps, C.red, Math.max(0, k) * 0.7); dx = Math.sin(t * 60) * 3 * Math.max(0, k); }
   const nageoire = s.sante === 'ko' ? C.red : liveAquaMix(p.couleur, NOIR, 0.25);
   const tour = Math.sign(p.tour || 1) * Math.max(0.12, Math.abs(p.tour));
+  // Menacé par un requin (une MR en conflit) : un halo rouge qui pulse sous lui — fixe sous `prefers-reduced-motion`.
+  if (s.requin) {
+    const a = liveCalme() ? 0.4 : 0.32 + 0.16 * Math.sin(t * 2.4);
+    const R = s.longueur * 0.9;
+    const g = ctx.createRadialGradient(p.x, p.y, R * 0.15, p.x, p.y, R);
+    g.addColorStop(0, liveAquaRgb(C.red, a)); g.addColorStop(1, liveAquaRgb(C.red, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(p.x, p.y, R, R * 0.62, 0, 0, 7); ctx.fill();
+  }
   ctx.save();
   if (vedette) { ctx.shadowColor = liveAquaRgb(base, 0.9); ctx.shadowBlur = 22; }
   liveAquaCorps(ctx, p.x + dx, p.y, s.longueur * (vedette ? 1.15 : 1), tour, p.assiette || 0, p.phase, s.forme, s.motif,
@@ -261,7 +278,8 @@ function liveAquaCorps(ctx, x, y, L, tour, assiette, phase, forme, motif, teinte
   const oe = pts[Math.round(N * 0.88)];
   const r = Math.max(1.4, L * (forme === 'requin' ? 0.022 : 0.045));
   if (forme !== 'requin') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(oe.x, oe.y - oe.e * 0.14, r, 0, 7); ctx.fill(); }
-  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(oe.x + r * 0.2, oe.y - oe.e * 0.14, r * 0.55, 0, 7); ctx.fill();
+  ctx.fillStyle = teintes.oeil ? liveAquaRgb(teintes.oeil) : '#000';
+  ctx.beginPath(); ctx.arc(oe.x + r * 0.2, oe.y - oe.e * 0.14, r * (teintes.oeil ? 0.9 : 0.55), 0, 7); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(oe.x + r * 0.05, oe.y - oe.e * 0.14 - r * 0.3, r * 0.2, 0, 7); ctx.fill();
   ctx.restore();
 }
