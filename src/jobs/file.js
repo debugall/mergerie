@@ -252,7 +252,7 @@ function conflictsWithRunning(entry) {
    Les opérations git en sont EXCLUES : rejouer « supprimer ces douze branches » depuis un
    bouton de bandeau, sans repasser par l'aperçu, est précisément ce qu'il ne faut pas
    permettre. Leur écran est à un clic. */
-const RETRYABLE = new Set(['review', 'rereview', 'modify', 'ask-review', 'explain', 'task', 'local', 'converge', 'converge-session']);
+const RETRYABLE = new Set(['review', 'rereview', 'modify', 'ask-review', 'explain', 'task', 'local', 'ask', 'converge', 'converge-session']);
 function rememberRetry(jobId, spec) {
   try { db.prepare('UPDATE job SET retry = ? WHERE id = ?').run(JSON.stringify(spec), jobId); }
   catch { /* colonne absente sur une base très ancienne : la relance sera juste indisponible */ }

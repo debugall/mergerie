@@ -79,6 +79,9 @@ une todo normale dont l'échéance est dépassée réclame autant, et c'est just
 ### Reviews
 Les trois stades d'une même merge request, réunis derrière un filtre segmenté —
 **À traiter · Reviewées · Traitées** — avec une recherche commune (titre, auteur, projet, ticket, numéro : « !260 »).
+**« Traitée » est personnel** : la marquer ne la fait disparaître que de TA file. Avec un dépôt de données partagé,
+la review, sa note et une demande de relecture voyagent ; « traitée » reste sur ton poste, et chacun la remet
+« à traiter » quand il veut.
 **Une carte se lit en trois lignes.** L'**état** d'abord — la seule puce pleine (*à traiter*, *reviewée*,
 *traitée*), le verdict de vérification et les boutons qui agissent ; puis les **alertes**, en rouge seulement
 (CI en échec, conflit, rapport périmé, risque), absentes quand tout va bien ; enfin le reste en **texte gris**
@@ -437,6 +440,15 @@ Mergerie la lit, il ne la remplace pas.
   cassé. Quand le pipeline **déclare une couverture de tests** (`coverage:` dans `.gitlab-ci.yml`), le
   pourcentage s'affiche à côté — celui de toute la suite, pas de ce diff, et le survol le dit ; GitHub n'en
   publie pas. Ce n'est pas le verdict de Mergerie, qui reste un autre badge, d'un autre mot.
+- **Le 👍 de la forge, depuis le rapport.** Plus léger qu'une approbation : un « pour moi c'est bon ».
+  Dans l'en-tête du rapport, à gauche du lien vers la forge, le bouton **👍** dit combien la merge
+  request en porte sur la forge, et s'allume quand le tien y est ; le survol nomme qui l'a mis. Un clic
+  pose le tien (award emoji `thumbsup` sur GitLab, réaction `+1` sur l'issue de la pull request GitHub),
+  un second le retire. Le bouton bascule tout de suite, mais ce qu'il affiche ensuite est l'état relu sur
+  la forge ; si elle refuse (jeton sans le droit, forge injoignable), il revient comme il était et un
+  message dit pourquoi. Le compte de la carte vient de la découverte, sans appel de plus ; « le tien y
+  est-il ? » n'est demandé qu'à l'ouverture du rapport — un appel, jamais un par carte. En mode démo, les
+  👍 vivent en mémoire.
 - **Publier le LIEN du rapport, plutôt que le rapport** — seulement quand l'équipe partage un
   **dépôt de données**. Six cents lignes recopiées en commentaire, personne ne les lit, et la passe
   suivante en repose six cents. Le rapport est déjà dans le dépôt de l'équipe, en Markdown rendu par
@@ -643,6 +655,15 @@ Mergerie la lit, il ne la remplace pas.
   la file entière quels que soient la recherche et les filtres : on cherchait « paiement », on
   cliquait, et trente-sept reviews sans rapport partaient avec. Le libellé dit ce qui va partir.
 - Une MR qui n'est plus ouverte sur la forge porte le badge **mergée** ; le bouton Merger disparaît.
+- **Mergée, et sortie ?** À côté du badge **mergée**, `dans v4.1.0` nomme le **premier tag qui contient la
+  merge request** (sa date de création au survol), et `pas encore tagué` dit qu'elle est dans sa branche
+  cible sans qu'aucun tag la contienne encore. C'est un fait de git, lu dans le clone à chaque découverte :
+  le commit de squash, sinon le commit de merge, sinon la tête de la MR (avance rapide), cherché dans les
+  tags du plus ancien au plus récent. Aucun appel à la forge ; les tags sont relus au plus une fois par
+  heure, et seulement dans un clone qui existe déjà (Mergerie n'en crée pas pour ça). Quand on ne sait pas
+  — pas de clone, commit réécrit par un rebase, MR hors de sa cible —, rien ne s'affiche plutôt qu'un
+  « pas encore tagué » faux. Un cherry-pick sur une branche de release n'est pas reconnu (son SHA change).
+  Un tag dit que le code est **publié**, pas qu'il est **déployé**.
 - **Filtrer par couleur de note.** Sous *Reviewées* et *Traitées*, quatre cases au-dessus de la liste —
   vert (≥ 7/10), orange (4 à 6,9), rouge (< 4) et **`— sans note`** — **se cumulent** : « montre-moi les rouges et les
   oranges » tient en deux clics, et chacune porte le nombre de merge requests qu'elle fera apparaître.
@@ -743,6 +764,26 @@ exécuter*. Tant qu'un job tourne sur la session, la liste des projets ne se cha
 **« afficher les sessions masquées »** (dont l'état est mémorisé) les fait revenir, et un compteur
 rappelle combien sont filtrées. Vaut pour le codage, le codage sur dépôt local et l'exploration. Dans la
 liste, un prompt long est **replié sur trois lignes** avec un **« Voir plus »** qui le déroule entier.
+
+**« Un seul agent pour tous les dépôts » : la migration qui traverse plusieurs dépôts.** Une session à
+plusieurs dépôts lance d'ordinaire une passe par dépôt, chacune isolée : l'agent du projet ne voit pas la
+librairie interne qu'il installe, et ne peut pas la corriger quand l'installation échoue. Cochée dans la modale
+(visible à partir de deux lignes, codage sur dépôt et hors dépôt), la case lance **un seul agent** dans un
+espace où chaque dépôt a son sous-dossier, sous son nom court (`app/`, `lib-a/` — le chemin complet aplati
+seulement quand deux noms se ressemblent, et figé une fois donné). L'agent lit et modifie tous les dépôts, va
+d'une librairie au projet et revient, autant de fois qu'il faut ; il ne commite rien. À la fin, chaque dépôt
+modifié a son commit (le message de la session), son push et sa merge request ; un dépôt qu'il n'a pas eu à
+toucher passe **inchangé** — sans erreur, sauté sur sa frise, sans MR. Aucun dépôt touché : la session échoue
+et le dit. Il n'y a pas de dépôt principal : si l'un l'est, la demande le dit. La carte porte le badge **Agent
+commun** et, pendant la passe, **un seul bandeau** (aucune ligne mise en avant) ; plus de **Lancer** par ligne.
+La frise s'ouvre sur une phase **Agent commun** (plan et codage), puis chaque dépôt garde son commit — sauté,
+« inchangé », quand l'agent n'y a pas touché —, son push et sa convergence. **Reprendre au terminal**, le plan à
+approuver et les questions de l'agent sont au niveau de la carte, au-dessus des lignes : il n'y en a qu'un.
+Plan, questions, suivis et reprise sont ceux de la session : un seul plan, un seul formulaire de questions,
+une passe commune par suivi — envoyé depuis la ligne d'un dépôt, il commence par « Ce suivi porte d'abord sur
+`lib-a/` ». **Converger** code en une passe commune, puis fait converger chaque MR ; la correction d'une MR
+repasse par l'agent commun, centrée sur son dépôt. Hors dépôt, même chose avec des dossiers (un dossier qui
+n'est pas sur ce poste bloque la passe).
 
 **« Planifier d'abord » : lire, approuver, puis coder.** Cochée dans la modale de session (codage sur
 dépôt et codage hors dépôt), la première passe ne touche à rien : l'agent lit le dépôt et rend un **plan** —
@@ -1032,11 +1073,26 @@ sur la **base** de la session, puis — vert — sur sa **branche** :
   dépôt de tests tourne sur son dépôt (sa branche par défaut), et les dépôts de la session qu'il ne
   couvre pas sont mis sur la base ou la branche, selon le côté, dans ton **clone local** (Réglages →
   Dépôts → répertoires locaux) le temps du run, puis remis.
+- **Tes dossiers sont contrôlés tous ensemble, avant le premier lancement.** Chaque dossier que la chaîne
+  devra mettre sur une autre ref — ceux des vérificateurs *in place* et tes clones locaux mis en position,
+  pour **tous** les vérificateurs de la chaîne — est inspecté d'abord. Des modifications non commitées
+  (ou un checkout non autorisé, un clone introuvable) dans plusieurs d'entre eux : **un seul refus, qui
+  les liste tous** (« 3 dépôts ne peuvent pas être préparés — corrige-les tous, puis relance », puis un
+  dépôt par ligne), sans rien lancer ni toucher. Tu nettoies tout, `Relancer` une fois.
 - **Un même vérificateur ne tourne jamais deux fois en même temps** : lancé ailleurs (autre session,
   préparation, merge request), il attend son tour dans la file.
 
 La carte de session montre la chaîne vérificateur par vérificateur — `base ✓ · branche ✗`, l'essai en
 cours —, chaque côté ouvrant son rapport.
+
+**Ajouter une validation après coup.** Une session dont le code est poussé et qui n'a pas de chaîne —
+après une convergence, typiquement — affiche **`Ajouter une validation`** sur sa carte. La fenêtre de la
+session s'ouvre sur la chaîne : coche les vérificateurs, et si tu veux, **`Écrire les tests à la fin de la
+chaîne`** avec son **`Scénario attendu`**. **`Enregistrer`** garde la chaîne **sans la démarrer** : la
+frise de la carte s'allonge (Validation, Tests, Validée) et **`Continuer`** la lancera quand tu veux.
+**`Enregistrer et démarrer la chaîne`** l'enregistre et la lance tout de suite ; la session continue alors
+sur les étapes suivantes, comme si la chaîne avait été choisie dès le départ. Ce second bouton n'apparaît
+qu'à l'édition d'une session poussée dont la chaîne n'est jamais partie.
 
 **Le diagnostic par la session qui a écrit le code.** Rouge deux fois sur la **branche**, un vérificateur
 ne s'arrête plus tout de suite sur « À toi » : la **session de codage est reprise** — elle sait ce
@@ -1053,6 +1109,44 @@ skill, une consigne intégrée lui fait lire directement le dépôt de tests. El
 **Deux tours au plus** par vérificateur ; au-delà, c'est à toi. `Relancer` après une correction à la
 main redonne ses tours au diagnostic. La chaîne attend la fin d'un diagnostic avant de lancer quoi que
 ce soit d'autre.
+
+**Corriger avec l'agent.** Branche rouge, chaîne arrêtée : la carte et la frise (Dev IA, Supervision) proposent
+**`Corriger avec l'agent`**. La session qui a écrit le code reprend l'échec avec la consigne de **corriger** sa
+branche — même au-delà des deux tours de diagnostic, c'est toi qui le demandes ; la frise nomme ce tour
+« Correction ». Elle pousse : les commits changent et la chaîne rejoue la branche. Elle ne pousse rien (elle a
+relancé les tests et ils passent, ou la cause était hors du code) : la branche est **rejouée une fois sur les
+mêmes commits**, et la chaîne avance si c'est vert. Quand rien n'a changé depuis l'échec et que le diagnostic n'a
+conclu ni à l'environnement ni à un scénario instable, `Corriger avec l'agent` passe devant et `Relancer` devient
+**`Rejouer sans changement`** : les mêmes commits redonneront sans doute le même rouge — utile seulement si tu as
+réparé quelque chose hors du code.
+
+Le bouton ouvre d'abord **le prompt qui partira** : relis-le, ajoute tes directives où tu veux (« commence par les
+logs du conteneur », « ne touche pas au schéma »), puis **`Lancer la correction`**. `Revenir au prompt d'origine`
+annule tes changements. Garde le bloc `DIAGNOSTIC` de la fin : c'est par lui que la chaîne lit la conclusion — effacé,
+il est remis.
+
+**Mettre à jour avec la base et relancer.** Base verte, branche rouge : souvent, la branche est simplement **en
+retard** — le correctif qui fait passer la base est arrivé après son départ. Quand la chaîne s'arrête, Mergerie
+mesure ce retard sans rien toucher (puis toutes les dix minutes tant qu'elle attend) ; en retard, la carte et la
+frise proposent **`Mettre à jour avec main (3 commits) et relancer`**, devant les autres gestes. Merge propre :
+Mergerie merge la base dans la branche et pousse, **sans IA et sans forçage**. En conflit : la session qui a écrit
+le code reçoit le merge à faire et les fichiers en conflit, les résout et termine le merge ; Mergerie pousse après
+sa passe. Dans les deux cas, les commits changent et la chaîne rejoue la branche ; la carte dit le commit poussé, ou
+ce qu'a fait l'agent. Un merge, jamais un rebase : la branche d'une merge request n'est pas réécrite.
+
+Ce que l'agent reçoit, à chaque tour (diagnostic ou correction) : **les commandes du vérificateur dans l'ordre**,
+chacune avec son code de sortie, et la sortie de celle qui a échoué ; les tests en échec avec leurs messages ; la
+fin du journal. Chaque tour fini dit dans la frise et sur la carte s'il a **poussé un commit** (son SHA court) ou
+**aucun commit**.
+
+**La chaîne sur la carte** se lit de haut en bas. En tête, le statut, **une phrase** — ce qui tourne (« unitaires
+sur branche · essai 2 », « La session diagnostique… ») ou ce qui t'attend (« unitaires est rouge sur la base : à
+toi… ») — et les gestes, un seul en bleu. Puis **une ligne par vérificateur** (base, branche, avec les tests), le
+diagnostic dessous seulement s'il explique un rouge présent. Puis les tests : **`À faire`** regroupe ce qui demande
+ton regard (relire le commit de tests, un test existant modifié, du code touché à l'étape tests), chacun avec son
+diff ; `Demandé / Écrit` liste chaque fichier avec *nouveau*, *modifié* ou *supprimé*. Enfin **`Historique`**, replié :
+les diagnostics, corrections et mises à jour avec la base déjà conclus, datés. Une branche redevenue verte ne laisse
+plus l'étape Validation de la frise en orange à cause d'un ancien diagnostic.
 
 **Les tests, puis « validée ».** Sous la chaîne, **`Écrire les tests à la fin de la chaîne`** ajoute une
 dernière étape quand tout est vert. Cochée, la case ouvre une zone **`Scénario attendu`** : ce qu'il faut
@@ -1161,12 +1255,18 @@ qu'il couvre (un vérificateur qui n'en couvre aucun, celui d'un dépôt de test
 scénario et « Validée » dans toutes. Sur la **carte** d'une session (Codage, Codage sur dépôt local), la frise
 de chaque dépôt ou dossier est **dans sa ligne**, sous « Replier les projets » (« Replier les dossiers » hors
 dépôt) ; lignes repliées, la carte montre un **aperçu** d'une ligne par dépôt — ses phases en points sur un
-rail, celle où il en est et son statut —, et `Continuer`.
+rail, celle où il en est et son statut, puis celles qui restent à venir en toutes lettres (« puis Convergence →
+Validée ») — avec le nom **complet** de chaque dépôt (la colonne prend la largeur du plus long), et
+`Continuer`. Dépliée, chaque ligne est un **bloc** qu'on distingue (barre d'accent à gauche, nom en
+titre) et qui tient ce qui lui appartient : un suivi enregistré pour ce dépôt, ses questions, son plan.
+Le dépôt sur lequel l'agent travaille ressort : teinté, cerclé, sa barre plus large et qui pulse.
 Une boucle de convergence coupée par un arrêt du serveur est arrêtée au redémarrage, l'étape où elle en
 était marquée en échec.
 
 **`Continuer`.** Quand le déroulé s'arrête sur une étape, un bouton **`Continuer`** à côté de l'étape en
-cours le fait repartir de là : codage en échec → le codage repart sur les projets qui n'ont pas abouti ;
+cours le fait repartir de là : codage en échec → le codage repart sur les projets qui n'ont pas abouti —
+sauf si c'est un **suivi** qui a échoué : le bouton devient **`Rejouer le suivi`** et relance ce suivi-là, sur
+ces projets seuls, pas la demande initiale (la ligne du projet propose le même bouton, la consigne au survol) ;
 push refusé → ce qui est commité est poussé ; convergence coupée ou en erreur → la convergence reprend
 (le code déjà fait n'est pas refait, la MR ouverte est reprise), puis la chaîne part d'elle-même ;
 vérificateur, diagnostic ou scénario arrêté → la chaîne repart de ce qui n'est pas vert (comme
@@ -1178,7 +1278,7 @@ la convergence. Rien ne s'affiche tant qu'un job tourne.
 Sur une session **hors dépôt**, la frise suit chaque dossier : **Plan** si la case est cochée, **Codage**, puis — avec une branche —
 **Commit**, **Push**, **Merge request** (sautée, avec la raison, quand le remote du dossier n'est pas un
 dépôt connu) et la boucle de convergence ; plusieurs dossiers, une frise par dossier. `Continuer` y
-recode les seuls dossiers en échec, et reprend par « Converger » un commit, un push, une MR ou une
+recode les seuls dossiers en échec (ou y rejoue le suivi qui a échoué), et reprend par « Converger » un commit, un push, une MR ou une
 convergence arrêtés quand la session devait converger.
 
 **« Lancer ma journée ».** Tape des clés de tickets, ou coche-les dans **`Mes tickets`** (tes tickets non
@@ -1224,6 +1324,15 @@ sont récupérés via l'API Jira et **ajoutés en tête du prompt** comme bloc d
 **éditable** avant de lancer. Le numéro est **pré-rempli** si la branche de travail contient déjà une
 clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'exploration.
 
+**Choisir les commentaires du ticket.** Jusque-là, seuls le titre, la description et le commentaire
+`#tech` atteignaient l'agent. Une session ouverte depuis un ticket (*Récupérer*, *Faire coder l'IA* ou
+codage sur dépôt local) montre **`Ajouter des commentaires`** avec leur nombre : la liste les donne en
+entier, avec auteur et date — un long se replie et se déplie, une capture s'affiche en vignette —,
+filtrable, et ceux qu'on coche s'écrivent dans la demande, dans un bloc juste après le contenu du
+ticket ; décocher les retire. Cocher un commentaire coche aussi les captures qu'il montre, jointes à la
+session. Le `#tech` reste inclus, affiché coché et grisé (« déjà dans le contexte »). Aucun appel Jira
+de plus : les commentaires viennent avec le ticket.
+
 - **Codage** — l'IA modifie le code. Pour chaque projet : branche de travail, et **branche de départ**
   facultative (liste déroulante avec recherche ; vide = branche par défaut du dépôt). **Changer la branche de
   départ d'un projet qui a déjà tourné** recrée sa branche de travail depuis la nouvelle au lancement suivant,
@@ -1252,7 +1361,7 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   écrite dans la modale passe devant. Les lignes **`&&? …`** écrivent de même le **scénario attendu** des
   tests (même règle : le `#tech` l'emporte, lignes consécutives jointes) : elles remplissent la zone
   `Scénario attendu` sous la chaîne, jamais la demande, et quittent tout contexte envoyé à un agent — celui
-  de la session, d'une review, d'une convergence, du script exporté. Ticket typique :
+  de la session, d'une review, d'une convergence. Ticket typique :
   `&&api-core:feature/PROJ-12<develop` puis `&&> Ajouter l'endpoint /installments/quote` et
   `&&? Un devis à 3 échéances renvoie 3 montants dont la somme vaut le total` — il ne reste qu'à relire et lancer. Vaut aussi pour le codage hors dépôt ouvert depuis un ticket.
   Un même dépôt cité deux fois garde la dernière branche écrite : la demande se lit description, puis
@@ -1296,6 +1405,27 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   bouton devient **`Préparer un suivi`** : on l'écrit, on l'enregistre, il partira après. Un suivi envoyé sur un
   projet avec son propre texte laisse intact le suivi préparé de la carte. Une **exploration** répond d'un seul tenant : elle ne se restreint pas
   à un dépôt.
+  **Les commentaires du ticket, dans un suivi.** Une session de codage ouverte depuis un ticket Jira (ou
+  dont la branche ou la MR porte une clé) propose dans ses formulaires de suivi **`Commentaires du ticket
+  PROJ-123`** : le commentaire coché s'écrit dans le suivi comme du texte à retoucher ou compléter avant
+  l'envoi, et ses captures sont jointes au suivi. Le ticket n'est lu qu'une fois, au premier clic. Une
+  session qui ne connaît aucun ticket (une ancienne, une branche sans clé) offre un petit champ pour la
+  clé, que la session retient pour les suivis suivants.
+  **Combien le contexte de l'agent est plein.** Chaque ligne de projet (et chaque dossier d'une session
+  hors dépôt) affiche la taille du contexte de sa session d'agent au dernier tour, face à la limite du
+  modèle — `contexte 142k / 200k` —, ambre au-delà de 70 %, rouge au-delà de 90 % : on sait quand une
+  longue session vaut d'être compactée (la bulle donne le modèle et l'heure de la mesure). Avec Claude,
+  le chiffre vient du flux de l'agent ; avec Copilot, de son journal de session ; sans limite connue, le
+  chiffre seul ; quand l'agent ne dit rien, aucune jauge plutôt qu'une estimation. La mesure reste sur ce
+  poste, avec sa session.
+  **Reprendre après merge.** Une MR mergée qui demande une autre passe — retour de recette, oubli — :
+  **`Reprendre après merge`** sur la carte poursuit la **même** session d'agent, qui se souvient de ce
+  qu'elle a écrit, sur une **nouvelle branche de travail** créée depuis la branche où la MR a été mergée,
+  à jour. On choisit le nom (`ai/x-2` est proposé) et, sur une session multi-dépôts, quels projets mergés
+  reprendre ; puis on pousse et on ouvre la nouvelle MR comme d'habitude. La MR mergée reste sur la ligne
+  du projet en **`MR précédente !214`**. Un nom de branche déjà pris sur le remote est refusé avant que
+  rien ne change ; et quand ce poste n'a pas de session d'agent à reprendre, le formulaire le dit : une
+  session neuve démarre avec la transcription des passes.
   À la fin du codage, **`Retour de l'IA`** affiche ce que l'agent dit avoir fait (comme la réponse d'une
   exploration) — utile pour comprendre son travail, ou **quand rien n'a changé** : si le prompt était
   incomplet et que l'IA a **répondu au lieu de coder** (ex. « donne-moi le nom du fichier »), sa réponse
@@ -1455,8 +1585,9 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   un banc d'essai dans *Réglages → AI sessions*.
 - **⚡ Converger depuis une session — *du prompt à la MR convergée*.** La case
   `…puis converger jusqu’à 8/10 (3 passes max)` de la **modale de nouvelle session** — **retenue sur la
-  session** : elle se relit et se modifie à l'édition tant que la session n'a pas été lancée, et son premier
-  **`Lancer`** (la carte, la Supervision, « Lancer ma journée ») converge ; une relance ensuite reste une relance — et le bouton
+  session** : elle se relit et se modifie à l'édition, même après un lancement, et le **`Lancer`** complet (la carte, la
+  Supervision, « Lancer ma journée ») converge tant que la session n'a pas encore convergé — cochée sur une session déjà
+  lancée, c'est son prochain lancement qui converge ; une fois convergée, une relance reste une relance — et le bouton
   `Converger` d’une **session existante** — enchaînent **tout le chemin** sans
   intervention : l'IA **code** la tâche → **commit** → **push** → **crée la MR** (cible = la branche de
   départ) → puis lance la **boucle de convergence** (review → correction → re-review) jusqu'au seuil.
@@ -1481,8 +1612,8 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   **`Rejouer le suivi`** (la consigne au survol), qui le relance dans ce dossier seul, et garde **`Envoyer un suivi`**,
   prérempli de cette consigne pour la corriger avant de la renvoyer. Comme sur dépôt, pendant qu'un dossier
   travaille, les autres gardent leur suivi — en file, ou enregistré sous leur ligne avec sa case « à la fin du
-  travail en cours » — et la carte propose `Envoyer les suivis enregistrés (N)`. `Continuer` et `Relancer les projets en échec`,
-  eux, refont la tâche d'origine. Chaque dossier traité a aussi son **`Voir le diff`** :
+  travail en cours » — et la carte propose `Envoyer les suivis enregistrés (N)`. `Continuer` rejoue lui aussi le suivi
+  en échec ; `Relancer les projets en échec`, lui, refait la tâche d'origine. Chaque dossier traité a aussi son **`Voir le diff`** :
   tout ce que la session y a changé, de la première passe à la dernière (ce que tu y as modifié toi-même entre deux
   passes compris, comme un commit à la main dans une branche), dans la même vue que le diff d'un projet de codage —
   lu dans le dépôt de suivi de Mergerie, rien n'est posé dans ton dossier. Comme pour le codage sur dépôt, chaque dossier expose
@@ -1512,96 +1643,6 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   ou que l'étape tests écrit part sur la branche distante, depuis le clone de Mergerie : un `git pull` dans ton dossier
   le rapporte. La session de validation ne se relance pas elle-même (sa chaîne, si) ; elle part avec la session hors
   dépôt quand on supprime celle-ci.
-  **Exporter en script** (icône de téléchargement sur la carte, qui ouvre une modale à trois cases : **avec convergence**,
-  **script vierge** et **mode yolo** — cochée par défaut si le poste est en yolo ; décochée, le script porte les options du
-  mode sécurisé, l'agent modifie les fichiers du dossier de travail sans rien demander mais sans `--dangerously-skip-permissions`,
-  et le prompt ne lui dit plus qu'il peut écrire à côté. Le réglage du poste n'est pas modifié) : un script bash autonome, `<libellé>.sh`, qui
-  refait la session sans l'outil — dans chaque dossier, la branche (celle de la session, sinon `ai/<libellé>`),
-  l'agent de la session avec ses options et **le même prompt** (consignes permanentes comprises), puis commit,
-  push et merge request vers la branche de départ (GitLab ou GitHub, déduit du remote `origin`). En tête du
-  fichier, à modifier librement : les **dossiers**, un par ligne, écrits à partir de leur dossier parent commun
-  `WORKSPACE_DIR` (par leur nom, `'optim'`) ; un dossier peut porter **ses propres branches**, avec la syntaxe
-  des jetons d'une session — `'optim:feature/x<develop'` (branche de travail et de départ), `'optim:feature/x'`
-  ou `'optim<develop'` —, qui passent devant `BRANCH` et `BASE_BRANCH`, valables pour les autres dossiers ; de
-  même avec `-d 'optim:feature/x<develop'`, et le récapitulatif affiche la branche de chacun — aucun chemin de la machine qui exporte n'y est figé, le dossier
-  temporaire du bac à sable de l'agent compris (celui de `TMPDIR` au lancement), ni le chemin absolu d'une
-  commande de vérificateur approuvée (`/Users/…/bin/npm ci` devient `npm ci`, résolu par le `PATH`) ; avec Claude ou Copilot, l'agent reçoit aussi `--add-dir @WORKSPACE@`, remplacé par `WORKSPACE_DIR` au lancement, pour lire et modifier les dossiers voisins (retiré si `WORKSPACE_DIR` est vide) ; la **commande de l'agent et ses arguments** (`AGENT_BIN`,
-  `AGENT_ARGS`, `AGENT_PROMPT_FORM` — Copilot, Claude ou autre), puis la **demande**, puis **branche de départ** (`BASE_BRANCH` : la branche part d'elle et la MR la vise ; préremplie avec celle
-  qu'a relevée une exécution, vide = la branche courante de chaque dossier), branche à créer, message de commit,
-  **titre de la merge request** (`MR_TITLE`, vide = le message de commit), push et MR (1/0), l'agent (`AGENT_BIN=…` dans l'environnement l'emporte) — chaque variable a son commentaire. **Un fichier `.env` à côté
-  du script** (ou `ENV_FILE=…`) est lu au démarrage, une ligne `NOM=valeur` par variable : `WORKSPACE_DIR`,
-  `AGENT_BIN`, `TMPDIR`, les URL Jira et de forge, les jetons ; l'environnement l'emporte sur le `.env`, qui
-  l'emporte sur la valeur écrite dans le script. Ces valeurs restent au script : l'agent ne les reçoit pas (sauf
-  `TMPDIR`), un jeton du `.env` ne lui est jamais transmis. **Derrière un proxy d'entreprise**, le script convertit au
-  démarrage les entrées `*.domaine` de `no_proxy` / `NO_PROXY` — que curl ignore — en `.domaine`, sans toucher
-  aux autres ; `NO_PROXY_GITLAB=1` y ajoute l'hôte de `GITLAB_URL`, pour un GitLab interne que l'entreprise n'a
-  pas listé (jamais pour gitlab.com, qui doit passer par le proxy).
-
-  **Le script au quotidien.** L'en-tête sépare ce qui change d'une exécution à l'autre (**À renseigner** :
-  dossiers, agent, demande, convergence, git, ticket) des **réglages avancés** (arguments de l'agent, Jira, forge,
-  journal), et commence par un mode d'emploi. **Des options l'emportent sur les variables**, sans éditer le
-  fichier : `-f demande.md` (ou `-f -` pour l'entrée standard, ou `PROMPT_FILE`), `-p`, `-b`, `--base`, `-m`, `-t`,
-  `-j`, `-d dossier` (répétable), `-w`, `-a`, `--no-commit`, `--no-push`, `--no-mr`, `--no-restore`, et avec la
-  convergence `--threshold`, `--max-passes`, `--verify`, `--reports-dir`, `--no-converge` ; `--help` les liste avec
-  les valeurs actuelles, `--env-example > .env` écrit un `.env` prêt à remplir. Avant tout travail, le script
-  **récapitule** ce qui va se passer (dossiers, demande, branches, commit, MR, agent et mode, ticket, convergence)
-  puis **vérifie** : agent, git et curl présents, aucun dossier avec des modifications en cours, branche de
-  départ et remote joignable (avertissements), jeton de forge essayé sur l'API (refusé = arrêt avant l'agent).
-  `--dry-run` s'arrête là ; au terminal, il demande confirmation (`--yes` pour s'en passer). Le déroulé est en
-  étapes (`[1/2] optim`, durée de l'agent et de chaque relecture), en couleur au terminal seulement
-  (`NO_COLOR`, `--no-color`), et toute la sortie part aussi dans un **journal** daté (`LOG_DIR`, par défaut un
-  dossier `<script>-logs` du dossier temporaire ; `--no-log`). À la fin, un **bilan** par dossier : statut,
-  branche, commits, lien de la MR, note finale, dossier des rapports, durée, et le chemin du journal. **Ctrl-C**
-  remet le dossier en cours sur sa branche quand rien de l'agent ne le suivrait (sinon il le laisse et dit
-  comment revenir), affiche le bilan et sort en 130. Rien de secret n'y est écrit : les
-  jetons viennent de `GITLAB_TOKEN` / `GITHUB_TOKEN` ou sont demandés au lancement, masqués, avant le travail de
-  l'agent ; un push HTTPS demande ses identifiants par git. Le script ne nomme pas l'outil et ne reprend ni ses
-  règles de protection de données ni les variables d'agent réglées à l'écran. Un dossier en échec n'arrête pas
-  les autres. **Un dossier avec des modifications en cours** (un fichier suivi modifié ou indexé — un fichier jamais commité ne compte pas,
-  ni ce que `.gitignore` nomme, même un fichier commité par le passé : ils restent en place, hors du commit) **arrête le script d'emblée**, avant toute branche ou agent, en listant les fichiers. À la fin, réussite ou échec,
-  chaque dossier revient sur la branche où il était avant le script (`RESTORE_BRANCH=0` le laisse sur la
-  branche de travail). `COMMIT=0` se contente des modifications : elles restent non commitées sur la branche de
-  travail, sans push, merge request ni convergence. Le message de commit est toujours `COMMIT_MESSAGE` : si l'agent commite
-  lui-même, ses commits sont repliés en un seul sous ce message. Un dossier sans aucun commit de travail par rapport à la
-  branche de départ n'est ni poussé ni proposé en merge request. Chaque variable dit en commentaire ce qu'implique 1 ou 0. Bash 3.2 (macOS) suffit ; il faut `git` et `curl`.
-  **Script vierge**, avec ou sans convergence : les mêmes scripts en modèle, la
-  demande, `BASE_BRANCH`, `BRANCH`, `COMMIT_MESSAGE` et `MR_TITLE` laissés vides (dossiers, agent et consignes gardés) ;
-  tant que la demande, le message de commit ou le titre de MR est vide, le script s'arrête d'emblée en les nommant, avant
-  toute branche ou agent. Les deux branches peuvent rester vides : elles gardent leur sens habituel.
-  **Avec convergence** : le même script, suivi de la **boucle de convergence**
-  dans chaque dossier — l'agent relit **en lecture seule** le diff complet depuis la branche de départ et le note sur
-  10 (« Note globale : X/10 », la ligne que lit l'outil) ; sous le seuil, une passe de correction applique le
-  rapport, commit, push (la MR se met à jour), puis nouvelle relecture, le rapport précédent en contexte. Arrêt au
-  seuil, sur une note qui baisse ou stagne, au plafond de corrections, sur un rapport sans note ou une correction
-  qui ne change rien. En tête, en plus : `THRESHOLD` et `MAX_PASSES` (ceux des réglages à l'export),
-  `VERIFY_CMDS` (des commandes lancées après chaque correction, pour information, jamais une condition d'arrêt), et
-  les consignes de relecture et de correction (tes gabarits des réglages). Dans les deux scripts, facultatif : **un ticket Jira**
-  (`JIRA_TICKET`, avec `JIRA_URL`, `JIRA_EMAIL` — vide pour un jeton d'accès personnel Data Center — et
-  `JIRA_TECH_MARKER`, `#tech` par défaut) ; le jeton est demandé au lancement (ou `JIRA_TOKEN`), et le titre, la
-  description et le premier commentaire qui commence par le marqueur passent devant la demande dans le prompt de
-  codage (comme une session ouverte depuis le ticket) et s'ajoutent au contexte de chaque relecture. Un ticket
-  illisible (jeton refusé, introuvable, Jira injoignable, pas de jeton) ne bloque rien : le script continue sans lui. La consigne de relecture
-  (`REVIEW_PROMPT`) et celle de correction (`FIX_PROMPT`) suivent directement la demande, modifiables. Chaque passe
-  laisse son rapport (`review-0.md`, `review-1.md`…) dans un dossier propre à l'exécution,
-  `.git/converge/<branche>-<date>/` du dossier — ou `REPORTS_DIR/<dossier>/<branche>-<date>/` si `REPORTS_DIR` est
-  renseigné ; une nouvelle exécution n'écrase rien. Le chemin de chaque rapport s'affiche à sa sortie, et la fin
-  récapitule les rapports avec leur note. Pas de questions de l'IA : chaque appel repart à neuf.
-  **Chaque exécution des deux scripts est historisée et reprenable** : un dossier par run sous `RUNS_DIR`
-  (`.runs` à côté du script par défaut, créé en 700, un simple avertissement s'il tombe dans un dépôt, jamais commité)
-  avec `state.json` (statut `en_cours` / `termine` / `echec` / `interrompu`, et par dépôt son remote, sa branche, son
-  étape, son itération, sa MR, ses notes et les ID de session de l'agent, réécrit d'un bloc après chaque étape),
-  `journal.jsonl` (chaque demande envoyée à l'agent et chaque réponse finale, une ligne JSON par événement), `raw/`
-  (la sortie complète de chaque appel, transcript de la session compris), `prompt.md`, les rapports par itération et
-  `handoff.md`, la note de passation que le script écrit lui-même à partir de ce que le run a déjà (commits, fichiers,
-  dernière réponse de l'agent, dernier rapport, étape d'arrêt) — aucun appel d'agent en plus. Aucun chemin du poste
-  n'y figure (un dépôt est son remote, un dossier son nom sous `WORKSPACE_DIR`) et les secrets sont masqués avant toute
-  écriture (jetons, en-têtes `Authorization`, mots de passe, variables sensibles du `.env` ; motifs dans
-  `MASK_PATTERNS`) : le dossier peut être poussé dans un dépôt partagé. `--list` liste les runs, `--show <run>`
-  affiche le journal, `--resume <run>` reprend à l'étape en cours sans refaire ce qui est fait (branche, agent, commit,
-  push, MR, itérations de la convergence) — la session de l'agent est reprise si elle existe sur le poste (Claude et
-  Copilot, par l'ID que le script lui a donné), sinon une session neuve reçoit la note, les derniers échanges et le
-  chemin du journal ; un run terminé ne refait rien. Ces trois options lisent les fichiers avec `jq` ;
-  `--runs-readme` décrit le tout.
   **`Retour de l'IA`** — ce que l'agent dit avoir fait, utile quand le dossier n'a pas bougé (prompt
   incomplet, l'IA a répondu au lieu de coder) —, et la session propose **`Envoyer un suivi`** :
   une nouvelle passe sur les mêmes dossiers qui **reprend la session de chacun**, donc l'IA garde tout
@@ -1721,6 +1762,30 @@ les écarts constatés et la liste des commits : « regarde d'abord là ». Le r
 *Relire et valider*. C'est la seule sortie d'agent qui attend une validation. La section « Notes de
 l'équipe » est recopiée d'une version à l'autre **par le code**, pas seulement par le prompt : ce que
 l'équipe a écrit à la main ne se perd pas. *Publier dans les notes* en fait une page consultable.
+
+**Les workflows, et leur vue d'ensemble.** Case cochée à la création (ou *Dessiner les workflows* sur une
+version qui n'en a pas), le cartographe décrit aussi les **workflows** du sujet : un diagramme d'état par
+parcours (déclencheur, étapes, décisions, fins), chaque étape rattachée à une ligne de code que Mergerie
+rouvre. En tête de l'onglet *Workflows*, une **vue d'ensemble** façon schéma d'architecture : chaque
+composant du sujet (écran, route, job, table, service tiers) dessiné **une seule fois**, dans le couloir de
+sa couche — *Écrans*, *API*, *Asynchrone*, *Données*, *Externe* — chacun avec sa propre preuve dans le
+code. Le workflow choisi y trace son **chemin**, étapes numérotées dans leur ordre réel, en tirets là où il
+passe par une file ; les autres workflows restent en trait pâle. Un numéro ouvre la même bulle que dans le
+diagramme d'état (explication, règles, preuves) ; un composant dit son rôle, sa preuve et **les workflows
+qui le traversent**, chacun cliquable. Une étape qui ne nomme pas son composant — ou une carte dessinée
+avant cette vue — est rattachée à un composant **déduit** du chemin du fichier qu'elle cite (bordure en
+tirets) : la vue d'ensemble montre quelque chose même sur une ancienne version.
+
+Le cartographe travaille en **trois temps** — inventaire, lecture du code réel de chaque parcours, puis
+contre-vérification de chaque preuve — et cite la ligne derrière chaque étape ; Mergerie rouvre ensuite
+chaque ligne citée dans le clone, et une étape qu'aucune preuve ne tient est **cernée** : on la lit avec
+prudence. Sous la vue d'ensemble, les diagrammes d'état : titres seuls dans les cases, conditions courtes
+sur les flèches, un clic sur une case pour son explication, ses règles et ses lignes de code. La carte
+appartient à sa **version** de connaissance : une mise à jour la redessine et attend ta validation comme
+le reste, une retouche à la main la garde, et le dépôt de données partagé de l'équipe la transporte.
+**`Exporter en HTML`** télécharge les workflows en **une seule page**, à transmettre : elle s'ouvre dans
+n'importe quel navigateur, sans Mergerie ni réseau, garde ton thème et ta langue, ne nomme Mergerie nulle
+part et reste navigable — mêmes boutons de workflow, vue d'ensemble, diagrammes et bulles au clic.
 
 **Et la carte rejoint les reviews.** La carte cite des chemins, une merge request porte les siens : le
 croisement se fait tout seul, sans IA et sans réseau — comme le badge « risque ». Une merge request qui
@@ -2187,7 +2252,9 @@ bougé sur la fenêtre, dans les projets du filtre s'il y en a, comptes désacti
 - **Section `Dans Mergerie`.** Ce que l'outil sait déjà de ce ticket, sans aller le chercher : les **merge
   requests qui portent sa clé** (avec leur note et leur verdict de vérification) et les **sessions de
   codage parties de lui**. La liste des tickets porte le même marqueur en une ligne, de sorte qu'on voit
-  d'un coup d'œil lequel est déjà engagé dans Mergerie et lequel n'a encore rien.
+  d'un coup d'œil lequel est déjà engagé dans Mergerie et lequel n'a encore rien. Une merge request mergée y
+  porte aussi `dans v4.1.0` ou `pas encore tagué`, et une ligne sous la liste répond à « le ticket est-il
+  sorti ? » : « 2 MR mergées, toutes dans un tag : v4.1.0 » ou « 1 MR mergée sur 2 pas encore taguée ».
 - **`Faire coder l'IA` depuis le ticket.** Le bouton en tête du détail ouvre la **modale de session de
   codage déjà remplie** : le contenu du ticket (titre + description) est mis en tête du prompt, le message
   de commit et le **nom de branche** (`feature/PROJ-1421-…`) sont proposés d'après la clé et le résumé, et
@@ -2362,9 +2429,7 @@ et le propose en commentaire.
   garde ensuite sa précision propre : suivi, édition, post, ticket par ticket.
 - **Dans la liste**, chaque ticket porte une pastille *spec proposée / postée / à revoir / attend tes
   réponses*. **Dans Dev IA**, la session d'analyse porte l'étiquette *Spec PROJ-123* (qui ramène au
-  ticket), et une pastille *avec / sans / seulement les analyses de tickets* masque ces sessions d'un
-  geste — mémorisée par poste, sans rien ranger ; une analyse qui attend une réponse reste visible quel
-  que soit le filtre.
+  ticket).
 - **Réglages → Jira** : adresse et jeton d'un Confluence Server / Data Center, la ligne repère du
   commentaire, et des **consignes d'équipe** ajoutées à chaque analyse (« nos endpoints suivent
   `/v2/<ressource>` », « jamais de migration destructive ») — de la consigne, pas du protocole : le format
@@ -2551,7 +2616,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   suivant). Les modifications en cours suivent sur la nouvelle branche, comme avec `git switch` ; git refuse
   si l'une d'elles serait écrasée, et rien ne bouge. L'en-tête porte aussi **Merger…** (une autre branche
   dans la courante, choisie dans une liste avec recherche ; le travail en cours doit être commité ou mis de
-  côté), **Tirer** (avance rapide seulement), **Pousser** (crée la branche distante au premier push) et ⟳. **Au survol, chaque bouton dit ce qu'il fait et la commande git exacte
+  côté), **Actualiser depuis origin** (voir la Chronologie plus bas ; il vaut pour tous les onglets), **Tirer** (avance rapide seulement), **Pousser** (crée la branche distante au premier push) et ⟳. **Au survol, chaque bouton dit ce qu'il fait et la commande git exacte
   qu'il lancera** — avec les fichiers cochés, le SHA, la branche ou le message tapé. Le bouton **plein écran**, au bout de l'en-tête, étend la zone (en-tête, onglets, colonnes)
   à toute la fenêtre ; Échap ou le même bouton en sort. Quatre volets, la liste
   à gauche et le détail à droite :
@@ -2561,7 +2626,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     fichiers (un filtre masque des lignes sans rien décocher) pour **Indexer**, **Désindexer**, **Mettre de
     côté** (stash de la sélection) ou **Annuler les modifications** : après confirmation, un fichier suivi
     revient à sa version du dernier commit et un fichier jamais suivi est supprimé. Sous la liste, le
-    **message du commit** et **Commiter** (Ctrl+Entrée), qui commite ce qui est indexé.
+    **message du commit** et **Commiter** (Ctrl+Entrée), qui commite **exactement les fichiers cochés**, tels qu'ils
+    sont sur le disque (inutile de les indexer d'abord) ; ce qui est indexé sans être coché reste indexé, hors du commit.
     Le bouton **Historique** du détail d'un fichier ouvre l'historique de ce fichier (voir plus bas).
   - **Conflits** — un fichier en conflit porte trois gestes, comme la fenêtre *Conflicts* d'IntelliJ :
     **La mienne** et **La leur** gardent une version entière (après confirmation : l'autre côté est écarté), **Résoudre…** (ou un clic sur le fichier)
@@ -2616,7 +2682,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     courante par défaut, ou la branche cliquée par **Créer un tag sur la pointe**), un message facultatif (le
     tag est alors annoté) et **Pousser vers origin**, coché par défaut. Un clic sur un tag le **supprime**,
     sur origin aussi si la case de la confirmation reste cochée : une forge qui protège le tag refuse, et il
-    reste ici aussi. **Actualiser depuis origin** lance `git fetch --prune --prune-tags --force origin` : les
+    reste ici aussi. **Actualiser depuis origin**, dans l'en-tête du dépôt (grisé sans remote `origin`), lance `git fetch --prune --prune-tags --force origin` : les
     branches et les tags disparus d'origin disparaissent d'ici — tes branches locales ne bougent pas, et les
     tags locaux jamais poussés qui partiraient sont nommés dans la confirmation avant.
     La popup d'une branche a aussi les gestes de l'explorateur, ici dans le dossier. **Récupérer les
@@ -2626,16 +2692,23 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     **Supprimer la branche** la supprime ici et, case cochée, sur origin d'abord : la confirmation dit combien
     de ses commits ne sont sur aucune autre branche et donne la commande qui la recrée. Ni la branche
     courante ni celle par défaut.
-  - **Historique** — les commits de la branche (50 par page, « non poussé » marqué), une recherche dans le
-    message ou l'auteur, et pour un commit son message et son diff (un merge contre son
+  - **Historique** — les commits de la branche (50 par page), chacun marqué **poussé** (une branche distante le
+    contient, d'après le dernier fetch) ou **non poussé** — rien quand le dépôt n'a aucun distant — et **les branches et les tags qui le contiennent** (trois de chaque sur la ligne, le reste dans « +N », les listes entières dans le détail ; la branche courante en tête, celle dont c'est la pointe en gras), une recherche dans le
+    message ou l'auteur, et pour un commit son SHA complet (un clic le copie), son message et son diff (un merge contre son
     premier parent). Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
     sont modifiés ; un bandeau ramène sur la branche), **Créer une branche ici**, **Revert** (un commit
     d'inversion ; un conflit défait tout) et **Ramener la branche ici** (reset : les changements restent
     indexés, ou, case cochée puis seconde confirmation, sont jetés avec le travail en cours).
     **L'historique d'un fichier** : en choisissant « un fichier (son historique) » à côté de la recherche,
-    on choisit l'un des fichiers suivis du dépôt, et la liste devient celle des commits qui l'ont touché,
-    **en suivant ses renommages** (`git log --follow` ; le nom qu'il portait alors est indiqué). Pour un
-    commit, trois vues : **ce que ce commit a changé** dans le fichier, **le fichier à ce commit** (entier,
+    on choisit l'un des fichiers suivis du dépôt, et la liste devient celle des commits qui l'ont touché
+    **sur toutes les branches** — locales, distantes et tags, pas seulement la branche courante ; un commit
+    qui n'est pas sur celle-ci porte « hors de main » —, **en suivant ses renommages** (`git log --follow` ;
+    le nom qu'il portait alors est indiqué). Un champ **cherche parmi ses commits** — sujet, auteur ou début
+    du SHA, sans tenir compte de la casse ni des accents en majuscule. Comme dans
+    l'historique de la branche, chaque commit dit **où se trouve cette version** : les branches (locales, et distantes sans copie locale) et
+    les tags qui le contiennent — trois de chaque sur la ligne, le reste dans « +N » dont la bulle les
+    nomme, les listes entières dans le détail ; ces noms arrivent juste après la liste, calculés commit
+    par commit (`git for-each-ref --contains`). Pour un commit, trois vues : **ce que ce commit a changé** dans le fichier, **le fichier à ce commit** (entier,
     numéroté), **comparer avec ma version** de travail ; **Voir le commit entier** ouvre le commit dans
     l'historique de la branche, et **Récupérer cette version** remplace la version de travail par celle-là,
     indexée — sauvegardée d'abord, rétablissable par le toast et le bandeau.
@@ -2662,7 +2735,9 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   premiers parents) passe par son commit : la branche par défaut pour un tag de release posé sur elle, la
   branche `release/2.4` pour un tag posé sur elle, même une fois mergée ; sur la branche par défaut si sa
   ligne n'est pas affichée —, prolongé d'un trait pointillé sur toute la hauteur pour voir quelle branche
-  vivait à quelle version ; les autres suivent par dernier commit, la plus récente d'abord. On choisit la
+  vivait à quelle version. Deux tags très proches ne se couvrent pas : leurs losanges s'écartent, leurs
+  noms se rangent sur deux étages, le plus récent d'abord, et celui qui n'a plus la place passe au survol ;
+  les autres suivent par dernier commit, la plus récente d'abord. On choisit la
   période — **1, 3, 6 ou 12 mois** (6 par défaut, retenue d'une analyse à l'autre) —, le survol d'une barre
   donne ses dates, son auteur et sa merge request. Une branche qui **vit et se merge régulièrement**
   (`develop` dans `main`) garde son vrai début, va jusqu'à son dernier commit et porte une encoche verte
@@ -2755,7 +2830,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   **autres dépôts de la préparation** sont mis sur leur ref **dans ton clone local** (trouvé dans les
   répertoires locaux déclarés, Réglages → Dépôts, par son remote `origin`) le temps de son run, puis remis où
   ils étaient — mêmes garde-fous que le mode *in place* : un clone avec des modifications suivies, ou
-  introuvable, arrête le run en le disant. Le dernier lancement est sur la carte, les précédents dans
+  introuvable, arrête le run en le disant. La carte tient en **un tableau, une ligne par vérificateur** : son rang, son nom, le verdict de son dernier lancement (qui ouvre le rapport) et une seule action à droite — **`Lancer`** / **`Relancer`** pour une étape à reprendre, sinon **`Lancer seul`**, hors séquence. Le dernier lancement est donc sur la carte, les précédents dans
   l'historique dépliable. Les préparations sont **personnelles** : elles ne partent pas dans le dépôt de
   données partagé (les rapports de vérification, eux, oui).
 
@@ -2934,6 +3009,122 @@ la raison au survol.
 Chaque graphe affiche **la question à laquelle il répond**. Le total de tokens est un **minorant** (le
 travail interne de l'agent n'est pas compté).
 
+### Live
+Un écran à laisser ouvert — sur un second écran, une télé de l'équipe — pour voir Mergerie
+travailler. Ce n'est pas un onglet mais un **mode d'affichage** : le bouton **Live** de l'en-tête
+(l'antenne, à côté de l'indicateur d'activité) l'ouvre par-dessus l'application, en plein écran ;
+**Échap** ou **Fermer** rend l'onglet où l'on était. La palette l'ouvre aussi (« Ouvrir le Live »),
+et l'adresse **`#/live`** l'ouvre directement — c'est celle à mettre en favori sur l'écran de l'équipe
+(le navigateur n'accorde le plein écran qu'à un clic : le bouton **Plein écran** est là pour ça).
+Le point du bouton est un **voyant** : il s'allume en vert dès qu'un job tourne ou attend, depuis
+n'importe quel onglet.
+
+Il ne se règle pas : **il passe tout seul, zone par zone, du direct à la veille**. Un
+mode « direct » choisi à la main serait vide dès que rien ne tourne ; ici, chaque zone montre ce qui
+se passe s'il se passe quelque chose, et sinon autre chose de vrai. La pastille de l'en-tête dit
+**En direct** dès qu'une zone l'est, **En veille** sinon.
+
+| Zone | En direct | En veille |
+|---|---|---|
+| Bandeau du haut | les **vérifications** qui tournent, puis leur verdict ; chacune avec les pastilles des cinq passes précédentes du même vérificateur, et une barre qui avance vers sa durée habituelle (« fin estimée dans 1:10 », ambre au-delà) | des **scènes** à tour de rôle : le **replay** de la dernière journée active (une tête de lecture traverse la journée en une minute ; chaque point porte l'icône de son type — MR ouverte, mergée ou fermée, review, vérification, session d'agent —, gris jusqu'au passage de la tête, puis dans sa couleur, et la légende le raconte), joué une fois, puis **La semaine, heure par heure** (une grille de points), **Le circuit de la semaine** (MR ouvertes → reviews → vérifications → merges, des étincelles qui filent plus vite là où il en est passé davantage) et les graphiques de l'onglet Stats, animés — colonnes en dégradé des reviews par semaine avec leur moyenne, courbe de la note moyenne qui se dessine au-dessus du seuil, entonnoir des merge requests, anneaux du taux de vert par dépôt, répartition des notes, barres du délai de cycle et de la note par dépôt — quinze secondes chacun ; une scène sans donnée est sautée |
+| Grande zone | les **agents au travail** : une tuile par job, son ticket, son chrono, son étape (3/7), les dernières lignes de son journal, et une **fin estimée** d'après la durée habituelle du même type de job — médiane des trente dernières exécutions réussies, à partir de trois ; « plus long que d'habitude » une fois dépassée. L'aquarium reste au fond de la zone, assombri et sans texte, sous les tuiles | l'**aquarium des dépôts** (*Les dépôts, cette semaine*) : un poisson par dépôt suivi, nommé en clair, qui nage vraiment — voir plus bas. Il **suit le replay** : chaque événement que la tête de lecture traverse fait réagir le poisson de son dépôt, avec un « +1 » sur son nom. Sous chaque nom, les chiffres de la semaine **défilent** (MR ouvertes, merges, reviews, sessions IA, note moyenne). Rien ne s'ouvre tout seul : le survol d'un dépôt l'éclaire — son poisson luit, les autres s'effacent — et ouvre sa bulle (dernier merge, note, vérification). À la relecture, un dépôt qui change de rang nage vers sa nouvelle place |
+| Centre | moitié haute : les **merge requests qui bougent**, l'étape où elles en sont (ouverte, en review, reviewée, mergée) et depuis quand, avec une petite courbe de leurs notes de review successives — trois ou quatre cartes compactes même sur un écran de 800 pixels de haut, les autres comptées ; ce qui bouge d'abord, puis ce qui attend quelqu'un. Moitié basse : l'**open space des agents** (plus bas) | moitié haute : **À l'affiche**, une rangée de deux tuiles, qui change de page toutes les dix secondes — merges, reviews et sessions IA de la semaine, chacun avec sa tendance face à la semaine d'avant (▲ ▼) et sa courbe des sept jours ; la meilleure note et la merge request à reprendre avec leur anneau ; les tickets livrés et un ticket clos dont la merge request est encore ouverte, en pastilles ; et des chiffres de l'onglet Stats (constat qui revient, temps de cycle, tendance des notes). Moitié basse : l'**open space des agents** |
+| Colonne de droite | le **fil** des dix dernières minutes, sous son **pouls** — une barre par minute — et les compteurs du jour (merges, reviews, vérifications depuis minuit) qui montent quand un événement tombe | **Ce qui arrive** : le prochain rendez-vous en vedette (compte à rebours à la seconde sous vingt-quatre heures, barre qui se remplit à l'approche), une frise des sept prochains jours, puis les suivants — sessions récurrentes et programmées, pipelines planifiés, todos à échéance (le titre d'une todo partagée, la priorité seulement d'une todo personnelle), prochaine découverte des merge requests |
+
+Une **session sur plusieurs dépôts** (ou plusieurs dossiers, hors dépôt) les traite l'un après
+l'autre : sa tuile donne **une ligne par dépôt** — son nom, ses phases en points, et où il en est :
+la phase en cours et depuis quand (avec la note atteinte face à la note visée pendant une
+convergence), *fait* coché, *en échec*, ou *en attente · 2e · vers 14:32* pour ceux qui attendent
+leur tour. L'heure vient de la durée habituelle d'**un** dépôt dans les sessions passées ; sans
+historique, le rang seul. Les étapes de l'ensemble (passe commune, vérifications, *validée*) suivent
+sous *Ensemble*, et la fin estimée de la tuile compte les dépôts du job. Une session commune (un seul
+agent pour tous les dépôts) n'a pas de tour : ses dépôts avancent ensemble. L'anneau de convergence
+suit le dépôt en cours et dit son nom.
+
+Sous la colonne de droite, sur ses deux faces, le bloc **Ensuite** annonce ce qui va partir : les
+dépôts qui attendent leur tour dans les sessions en cours (*dépôt suivant · 1er · après beta*, avec un
+compte à rebours quand l'heure est connue), puis les jobs encore dans la file, dans l'ordre où ils
+partiront. Rien à annoncer : il disparaît.
+
+Dessous, toujours sur les deux faces, le bloc **À traiter** : combien de merge requests
+ouvertes attendent encore d'être traitées, et les cinq qui attendent depuis le plus longtemps — leur
+numéro, leur titre, leur dépôt, *brouillon* ou *conflits* s'il y a lieu, leur dernière note si une
+review a déjà eu lieu, et leur âge qui avance à la seconde. C'est un stock, pas un événement : il
+reste affiché que la zone soit en direct ou en veille. Une MR qui arrive dans la file s'allume ; une
+MR traitée s'efface à sa place. Toujours sans auteur ni relecteur.
+L'âge dit l'urgence : gris sous deux jours, ambre de deux à cinq, rouge au-delà.
+
+Le bandeau du haut garde sa moitié droite pour **Le quiz des dépôts**, à côté du replay (ou des
+vérifications en direct), une question après l'autre. Six sortes : l'étape manquante d'un workflow,
+où vit ce code (dans quel fichier, ou dans quel dépôt vit un fichier), à quel workflow appartient une
+règle, remettre quatre étapes dans l'ordre, le fichier brûlant (touché par le plus de merge requests
+ces trente derniers jours) et qui appelle qui (vrai ou faux). Chaque question compte trente secondes,
+puis montre sa réponse d'elle-même, avec ce qui la prouve — la ligne de code, l'agent de domaine qui
+l'a cartographiée, la carte des services du bibliothécaire : un écran que personne ne touche apprend
+quand même quelque chose. Cliquer une réponse est permis ; la série de bonnes réponses reste dans ce
+navigateur. Rien n'est inventé : chaque réponse est un fait que Mergerie détient déjà, chaque mauvaise
+option une vraie étape, un vrai fichier, un vrai workflow. Aucun appel à l'IA ni à Jira, aucun nom de
+personne. Sans question à poser, le replay reprend toute la largeur.
+
+**L'aquarium des dépôts.** Chaque détail d'un poisson est un chiffre : sa **taille**, l'activité de la
+semaine ; sa **nage**, vive et ample s'il a bougé dans les 24 h, presque sur place sinon ; sa
+**couleur**, la santé de la branche principale (vert si la dernière vérification passe ; pâle,
+nageoires rouges et un peu plus bas si elle casse) ; un **petit banc** qui le suit, ses MR ouvertes ;
+des **bulles** qui montent plus ou moins souvent, ses merges de la semaine ; et un **requin** qui
+tourne autour, une MR en conflit — sombre, l'œil rouge, il fonce sur lui toutes les dix secondes
+environ ; le poisson menacé luit en rouge, son nom aussi, avec un seul badge *⚠ MR en conflit*, et le
+requin s'en va quand le conflit est résolu. Forme et motif viennent du nom du dépôt : c'est le même
+poisson chaque jour, et deux dépôts n'ont jamais le même. Le replay le fait réagir — un bond et des
+bulles pour un merge, un petit poisson qui arrive du bord pour une MR ouverte, un frisson rouge pour un
+échec. Le reste — lumière qui suit l'heure, algues, corail, méduse, crabe, tortue, raie — n'est que du
+décor. Le **i** dans le coin explique comment le lire (survol ou focus clavier). Grand fond en thème
+sombre, lagon en thème clair.
+
+**L'open space des agents.** La moitié basse de la zone centrale montre un bureau par session
+d'agent, vue de dos devant son écran, nommée d'après son dépôt — ou, hors dépôt, d'après son dossier
+(son nom seul, jamais son chemin), avec une icône de dossier. Ce que fait chacun est l'état de sa
+session, rien d'autre : il **écrit** pendant que le code défile ; il **lève la main** quand il attend
+une réponse ou la validation de son plan ; il prend un **café** une fois son travail poussé, en
+attendant la review ; il lève les deux bras sous des **confettis** quand sa merge request est mergée ;
+la tête dans les mains sous une **lampe rouge** qui clignote quand il échoue ; une **chaise vide**
+quand sa session est finie. Une exploration lit une arborescence avec une pile de feuilles à côté, une
+question libre réfléchit la main sous le menton sous une bulle de pensée (nommée *question*, jamais son
+texte) ; les deux allument une ampoule une fois qu'elles ont répondu. Une merge request ouverte par une
+session d'agent porte la marque *agent* sur sa carte, et le bureau de cette session s'éclaire au sol
+et joue la même étape : il s'installe devant le diff, relit sous une loupe pendant la review, affiche
+sa note en grand (verte dès 7, ambre en dessous), confettis au merge. La MR d'un collègue a sa carte,
+jamais de bureau. Survoler une session dans *Agents au travail* encadre son bureau, survoler un bureau
+encadre sa ligne. Une ligne sous l'open space compte toutes les sessions, même quand la pièce n'a de
+place que pour quatre ou six bureaux. Rien depuis hier : le bureau est éteint, de nuit.
+
+Une zone qui **passe en direct** fait pulser deux fois sa bordure et allume son titre, pour que le
+changement se voie de l'autre bout de la pièce — pas à l'ouverture de l'écran.
+
+En pied, un **ruban** fait défiler les derniers merges ; dans l'en-tête, un tracé bat au rythme de la
+relève des forges et annonce la prochaine.
+
+Une zone reste en direct **une minute** après la fin de son activité — on voit le verdict avant le
+retour en veille, et un job de trois secondes ne fait pas clignoter l'écran. Le direct est relu toutes
+les quatre secondes, la veille toutes les trois minutes ; rien n'est lu quand le Live est fermé ou
+la page cachée.
+
+Ce que l'écran **ne montre pas**, parce qu'il se voit de loin : aucun nom de personne, aucun coût.
+Et **aucun appel à Jira** : les tickets affichés sont ceux que Mergerie connaît déjà, par une merge
+request ou une session. Le mouvement est un décor : *réduire les animations* dans le système le coupe,
+le contenu reste ; l'animation s'arrête aussi quand le Live est fermé ou caché.
+
+L'écran ne porte **aucune légende** (hors le **i** de l'aquarium) : de près, **la souris donne le
+détail**. Survolez le nom d'un poisson de l'aquarium (son activité décomposée — merges, reviews,
+sessions IA, MR ouvertes, conflits —, sa note moyenne, sa dernière vérification, son dernier merge),
+un bureau de l'open space (sa session, ou sa merge request), un point du
+replay, une colonne, un anneau ou une barre des graphiques, une tuile (la semaine jour par jour et
+la semaine d'avant, d'où vient le chiffre), un rendez-vous (sa date exacte) ou un merge du ruban.
+Le direct aussi : une tuile d'agent (type, ticket, dépôts, heure de départ, étape, durée habituelle),
+une vérification (cibles, écoulé, durée habituelle, « 2 vertes sur 3 »), une merge request (date
+d'ouverture, notes successives « 6,2 → 8,1 », étape et depuis quand), une ligne du fil, une barre du
+pouls. Pendant qu'une bulle est ouverte, l'écran **attend** : la scène et la page de tuiles ne
+tournent pas, et la zone survolée n'est pas redessinée avant qu'on ait fini de lire.
+
 ### Réglages
 
 Les sous-onglets forment une **colonne à gauche**, en familles qui suivent le parcours : *Connexion* (Git),
@@ -2948,7 +3139,7 @@ Vingt micro-services d'une même équipe partagent les mêmes règles de review,
 vérification, le même gabarit. Un fichier de configuration dans chaque dépôt les dupliquerait vingt
 fois ; un **groupe** les porte une fois. Réglages → Dépôts → *Groupes de dépôts* : un nom, ses
 membres (cochés derrière un filtre qui masque sans décocher), et, repliés, ses **gabarits** (review,
-correction, modification) et ses **consignes permanentes** — vides, ce sont les réglages globaux qui
+correction) et ses **consignes permanentes** — vides, ce sont les réglages globaux qui
 valent. La résolution est *global → groupe(s) → dépôt* : un dépôt peut être dans plusieurs groupes,
 le plus ancien qui porte une valeur gagne, et la fiche du dépôt dit d'où vient chaque valeur.
 
@@ -3020,7 +3211,7 @@ paquets ajoutés par vos merge requests, et seulement leur nom), *Récent : publ
 résolution que les motifs de manifestes) et, **de ce poste** et jamais partagées, les **URL par registre**
 (une ligne `écosystème=url` par registre à surcharger — un miroir, un proxy d'entreprise ; vide après le `=`,
 l'écosystème n'est pas contrôlé) —,
-templates de prompt — le gabarit livré demande un **rapport structuré** : constats classés 🔴 bloquant /
+templates de prompt (review, explication, correction : chacun liste **ses** variables sous son champ ; un champ **vide** veut dire le texte livré, dans la langue de l'interface, affiché en gris dans le champ ; **Rétablir le défaut**, sous chaque gabarit, recopie ce texte dans le champ pour partir de là) — le gabarit livré demande un **rapport structuré** : constats classés 🔴 bloquant /
 🟠 important / 🟡 mineur, note calibrée sur des repères nommés (une note ≥ 7 exclut tout bloquant restant),
 une section « ce qui est bien » et une checklist de merge ; un prompt personnalisé n'est pas touché, et une
 installation restée sur l'ancien défaut passe au nouveau d'elle-même, dans sa langue ; il n'invoque
@@ -3045,7 +3236,7 @@ chaque commande de test : les commandes tournent **sur l'hôte**, c'est dans la 
 dans un conteneur. Chaque suggestion est une **ligne exacte**, celle qui sera approuvée telle quelle — à
 ajouter d'un clic) ·
 **Notifications** (sous-onglet dédié, voir ci-dessous) ·
-**Général** (thème clair/sombre/auto, langue, densité, **arrangement des menus**, brief du matin,
+**Général** (thème sombre par défaut, clair ou auto, langue, densité, **arrangement des menus**, brief du matin,
 conservation des données, sauvegarde, et une **zone dangereuse** pour la remise à zéro) ·
 **Données partagées** (le dépôt git où l'équipe partage son travail accumulé, voir *Partager avec une
 équipe* plus bas) ·
@@ -3187,7 +3378,8 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   jours — Reviews, Dev IA, Agents, Notes, Jira, Stats, Réglages — et laisse **repliés Git, Docker,
   Jenkins et Liens**, qu'une case rend. On **remonte** ensuite ce qu'on ouvre dix fois par
   jour et on **masque** ce dont on ne se sert pas : glisser-déposer ou flèches, appliqué tout de
-  suite. « Rétablir les menus d'origine » revient à ce point de départ, replis compris. Un menu masqué quitte aussi la **palette** et les **raccourcis chiffrés** — `3` ouvre le
+  suite. Un menu se **renomme** aussi : clic sur son nom, Entrée — le nom choisi ne se traduit pas
+  quand on change de langue, et vide, le menu reprend le sien. « Rétablir les menus d'origine » revient à ce point de départ, replis compris. Un menu masqué quitte aussi la **palette** et les **raccourcis chiffrés** — `3` ouvre le
   troisième menu *affiché*, pas le troisième d'origine ; proposer un écran dont l'entrée de menu a
   disparu serait offrir un aller sans retour. La **fonctionnalité, elle, reste** : rien n'est
   désactivé, seulement rangé. ⚠ **Réglages ne se masque pas** (c'est le chemin du retour), et
@@ -3280,6 +3472,17 @@ partie de la vérification, c'est une erreur avec son nom, pas un dossier devin�
 marquent la ligne et le dépôt où elle a tourné, la carte porte un badge `1×`, et l'endroit où elle tourne
 fait partie de ce qu'on **approuve** (voir plus bas) — la ligne voyage avec le vérificateur partagé.
 
+**Ne pas rejouer ce qui a déjà réussi.** Chaque ligne porte une case **« Ne pas rejouer »**, décochée par défaut.
+Le rapport d'une vérification rouge ou en erreur propose alors **« Relancer »** et **« Tout relancer »** :
+« Relancer » ne relance pas une ligne cochée qui avait fini en 0 au run précédent — son résultat est repris,
+marqué `reprise #N` dans le rapport et le journal, et cité sous les commits testés dans le commentaire publié.
+Seulement **sur les mêmes commits**, dépôt par dépôt (base et branche) : la relance relit les merge requests et
+les branches à leur commit du moment, et un commit de plus fait tout rejouer. Ce qui avait réussi avant un délai
+dépassé ou un arrêt compte aussi. Attention : le dossier de travail est **neuf à chaque run** — ne coche pas une
+commande qui prépare la suite (`npm ci`, un build) : sautée, elle laisse les suivantes sans ses fichiers. Elle va
+bien à une commande indépendante (un lint) ou dont l'effet vit hors du dossier (`docker compose up -d`, une
+migration). Sans aucune ligne cochée, le rapport n'a qu'un bouton « Relancer », qui rejoue tout.
+
 Un tel vérificateur peut **couvrir plusieurs dépôts**. Attention à ce que « couvrir » veut dire : déclarer
 un dépôt annonce seulement que ce vérificateur **sait le tester**. À l'exécution, la liste ne tourne que
 dans les dépôts **réellement visés par la vérification** — lancée sur une seule merge request, elle ne
@@ -3363,7 +3566,8 @@ doit pas passer inaperçu.
   se recrée pas (base de données locale, containers déjà chauds, `node_modules` installés). Trois
   garde-fous, dans cet ordre : **consentement explicite** à cocher, **identité du dépôt** vérifiée
   (le `origin` du répertoire doit être celui du dépôt), et **refus net si des fichiers SUIVIS ont été
-  modifiés** — jamais de `stash` automatique. Des fichiers **non suivis** ne bloquent pas : ils ne sont
+  modifiés** — jamais de `stash` automatique. Tous les répertoires du run sont contrôlés avant d'en préparer
+  un seul : plusieurs refusés, un seul refus qui les nomme tous. Des fichiers **non suivis** ne bloquent pas : ils ne sont
   dans aucun commit, le checkout détaché ne les touche pas et la restauration les laisse où ils sont —
   exiger le contraire interdisait le mode *in place* à tout répertoire portant un `.env.local` ou un
   dossier d'artefacts, c'est-à-dire à presque tous. Ils sont comptés et **notés au journal du run** :

@@ -23,8 +23,8 @@ function applyKindToModal(kind) {
      ne s'en sert pas ferait croire que la réponse portera dessus. */
   const isAsk = kind === 'ask';
   $('#codeOnlyFields').hidden = kind !== 'code';
-  /* « puis converger » : sessions de CODAGE, à la création — et à l'édition tant qu'elle n'a pas été lancée
-     (`openTaskEdit` la remontre) ; sur une session déjà écrite, la convergence se lance depuis sa carte. */
+  /* « puis converger » : sessions de CODAGE, à la création — et à l'édition, où `openTaskEdit` la remontre (lancée,
+     la session convergera à son prochain lancement complet). */
   const cv = $('#taskConvergeRow'); if (cv) cv.hidden = kind !== 'code' || !!editingTaskId;
   /* La review d'une MR n'a de sens que pour une session de CODAGE. Contrairement à la
      convergence, elle reste offerte à l'édition : la merge request n'est souvent pas encore
@@ -46,6 +46,7 @@ function applyKindToModal(kind) {
   const aq = $('#taskAskQuestionsRow'); if (aq) aq.hidden = isAsk;
   // « Planifier d'abord » : les deux saveurs qui codent — sur dépôt, et hors dépôt (câblée dans son propre envoi).
   const pf = $('#taskPlanFirstRow'); if (pf) pf.hidden = kind !== 'code' && !isLocal;
+  majCaseCommune();
   // Le binaire : les trois saveurs à cible — une question libre part toujours sur le défaut.
   const cr = $('#taskCliRow'); if (cr && isAsk) cr.hidden = true;
   // Codage hors dépôt : dossiers locaux à la place des projets, Jira & avertissement.
@@ -350,6 +351,7 @@ function showTaskModal() {
   if (hint && !hint.dataset.keep) { hint.textContent = ''; hint.hidden = true; }
   if (hint) delete hint.dataset.keep;
   majVisibiliteRepetition();   // l'édition d'une session ordinaire n'a pas de « Répéter »
+  majBoutonChaine();           // « Enregistrer et démarrer la chaîne » : l'édition qui le permet, aucune autre ouverture
   $('#taskModal').hidden = false;
   majCroisementsSession();   // ce que les dépôts cochés portent comme MR ouvertes
 }

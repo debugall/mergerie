@@ -28,6 +28,7 @@ function freshState() {
     protectedTags: {},       // project -> [name]
     discussions: {},         // `${project}!${iid}` -> [discussion]
     approvals: {},           // `${project}!${iid}` -> [username] (qui a approuvé)
+    awards: {},              // `${project}!${iid}` -> [{ id, name, user:{ username } }] (award emoji : 👍 = `thumbsup`)
     pipelines: {},           // `${project}!${iid}` -> [{ id, status, web_url }] (le plus récent d'abord)
     changes: {},             // `${project}!${iid}` -> [{ new_path }]
     mrCommits: {},           // `${project}!${iid}` -> [{ id }] rendus par /merge_requests/:iid/commits (le plus récent d'abord)
@@ -100,7 +101,9 @@ function handleGitlab(req, res, pathname, query, body) {
   if (rest === '/merge_requests' && req.method === 'GET') {
     const wanted = query.get('state');
     const all = mrsOf().filter((x) => !wanted || wanted === 'all' || x.state === wanted);
-    return json(res, 200, paged(all));
+    // Comme GitLab, `upvotes` compte aussi les 👍 posés par award emoji.
+    const pouces = (x) => (state.awards[`${project}!${x.iid}`] || []).filter((a) => a.name === 'thumbsup').length;
+    return json(res, 200, paged(all.map((x) => (pouces(x) ? { ...x, upvotes: (Number(x.upvotes) || 0) + pouces(x) } : x))));
   }
   if (rest === '/merge_requests' && req.method === 'POST') {
     // GitLab refuse une 2e MR ouverte sur la même branche source (409). Le mock doit
@@ -166,6 +169,26 @@ function handleGitlab(req, res, pathname, query, body) {
     if (sub === '/approvals' && req.method === 'GET') {
       const l = state.approvals[key] || [];
       return json(res, 200, { approvals_required: 1, approvals_left: l.length ? 0 : 1, approved_by: l.map((u) => ({ user: { username: u } })) });
+    }
+    /* Award emoji : le 👍 posé sur la merge request. GitLab refuse un doublon (404 « already
+       awarded » en vrai) — le mock aussi, pour qu'un double POST ne passe pas inaperçu ici. */
+    if (sub.startsWith('/award_emoji')) {
+      const l = (state.awards[key] = state.awards[key] || []);
+      if (sub === '/award_emoji' && req.method === 'GET') return json(res, 200, paged(l));
+      if (sub === '/award_emoji' && req.method === 'POST') {
+        if (l.some((a) => a.name === body.name && a.user.username === 'testeur')) return json(res, 404, { message: '404 Award Emoji Name has already been taken' });
+        const a = { id: state.nextNoteId++, name: body.name, user: { username: 'testeur', name: 'Testeur' } };
+        l.push(a);
+        return json(res, 201, a);
+      }
+      const ma = /^\/award_emoji\/(\d+)$/.exec(sub);
+      if (ma && req.method === 'DELETE') {
+        const i = l.findIndex((a) => a.id === Number(ma[1]));
+        if (i < 0) return json(res, 404, { message: '404 Not found' });
+        if (l[i].user.username !== 'testeur') return json(res, 403, { message: '403 Forbidden' });
+        l.splice(i, 1);
+        return json(res, 204, null);
+      }
     }
     if (sub === '/pipelines' && req.method === 'GET') return json(res, 200, state.pipelines[key] || []);
     m = /^\/discussions\/([^/]+)$/.exec(sub);

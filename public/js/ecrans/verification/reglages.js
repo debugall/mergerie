@@ -191,8 +191,8 @@ $('#btnCommentTemplateDefaut') && $('#btnCommentTemplateDefaut').addEventListene
    fois. Une ligne globale dit AUSSI dans quel dépôt elle tourne, par un combo à recherche ; vide,
    c'est le premier dépôt de la vérification. Une ligne est un objet `{ command, scope, repo_id }` ;
    une chaîne (suggestion, ancien formulaire) vaut « dans chaque dépôt ». */
-const ligneCommande = (c) => (typeof c === 'string' ? { command: c, scope: 'repo', repo_id: null }
-  : { command: (c && c.command) || '', scope: c && c.scope === 'global' ? 'global' : 'repo', repo_id: (c && c.repo_id) || null });
+const ligneCommande = (c) => (typeof c === 'string' ? { command: c, scope: 'repo', repo_id: null, skip_if_passed: 0 }
+  : { command: (c && c.command) || '', scope: c && c.scope === 'global' ? 'global' : 'repo', repo_id: (c && c.repo_id) || null, skip_if_passed: c && c.skip_if_passed ? 1 : 0 });
 function renderCommandList(commands) {
   const el = $('#verifierCommandList');
   if (!el) return;
@@ -205,6 +205,8 @@ function renderCommandList(commands) {
       <option value="global"${c.scope === 'global' ? ' selected' : ''}>${esc(tr('settings.verifier.scope.global'))}</option>
     </select>
     <span class="vc-ou"${c.scope === 'global' ? '' : ' hidden'}><span class="muted">${esc(tr('settings.verifier.scope.in'))}</span> ${repoComboHtml(c.repo_id, { idClass: 'vc-repo', defaultFirst: false })}</span>
+    ${/* Ne pas la rejouer à une relance « reprise » si elle a réussi au run précédent, sur les mêmes commits. */''}
+    <label class="vc-skip" title="${esc(tr('settings.verifier.skip.title'))}"><input type="checkbox" class="vc-skip-box"${c.skip_if_passed ? ' checked' : ''} /> ${esc(tr('settings.verifier.skip'))}</label>
     <button type="button" class="btn vc-move" data-dir="-1" ${i === 0 ? 'disabled' : ''} title="${esc(tr('settings.verifier.btn.move-up'))}">${svgIco('up')}</button>
     <button type="button" class="btn vc-move" data-dir="1" ${i === liste.length - 1 ? 'disabled' : ''} title="${esc(tr('settings.verifier.btn.move-down'))}">${svgIco('down')}</button>
     ${/* La corbeille n'apparaît qu'à partir de deux lignes : sur une commande unique, elle
@@ -222,6 +224,7 @@ function lireLignesCommandes() {
     command: $('.vc-cmd', row).value,
     scope: $('.vc-scope', row).value === 'global' ? 'global' : 'repo',
     repo_id: Number($('.vc-repo', row).value) || null,
+    skip_if_passed: $('.vc-skip-box', row).checked ? 1 : 0,
   }));
 }
 $('#verifierCommandList') && $('#verifierCommandList').addEventListener('change', (e) => {
@@ -371,7 +374,7 @@ function renderVerifierList() {
   }) : ''}
       <div class="meta">${herite
     ? `<code>${esc(v.command || '')}</code>`
-    : (v.commands || []).map((c) => `<button type="button" class="code-copy" data-copy-txt="${esc(c.command)}" title="${esc(tr('verify.copy-command'))}"><code>${esc(c.command)}</code></button>${c.scope === 'global' ? ` <span class="tag vc-global-tag" title="${esc(tr('verify.cmd.global-title', { repo: c.project || tr('verify.cmd.global-first') }))}">${esc(tr('verify.cmd.global'))}</span>` : ''}`).join(' <span class="muted">→</span> ')}</div>
+    : (v.commands || []).map((c) => `<button type="button" class="code-copy" data-copy-txt="${esc(c.command)}" title="${esc(tr('verify.copy-command'))}"><code>${esc(c.command)}</code></button>${c.scope === 'global' ? ` <span class="tag vc-global-tag" title="${esc(tr('verify.cmd.global-title', { repo: c.project || tr('verify.cmd.global-first') }))}">${esc(tr('verify.cmd.global'))}</span>` : ''}${c.skip_if_passed ? ` <span class="tag vc-reprise-tag" title="${esc(tr('settings.verifier.skip.title'))}">${esc(tr('verify.cmd.skip'))}</span>` : ''}`).join(' <span class="muted">→</span> ')}</div>
       <div class="meta">${(v.groups || []).map((g) => `<span class="groupe-tag">${esc(g.name)}</span>`).join(' ')}${(v.groups || []).length && (v.repos || []).length ? ' · ' : ''}${(v.repos || []).map((r) => {
     const p = (repoOptions.find((x) => x.id === r.repo_id) || {}).project || `#${r.repo_id}`;
     return `<span class="tag">${esc(p)} · ${esc(r.mode === 'in_place' ? tr('verify.mode.in-place-short') : tr('verify.mode.worktree-short'))}</span>`;

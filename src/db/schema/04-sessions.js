@@ -212,6 +212,19 @@ try { db.exec('ALTER TABLE local_task_dir ADD COLUMN followup_failed TEXT'); } c
 try { db.exec('ALTER TABLE task_target ADD COLUMN recreate_branch INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 // …et sa merge request, déjà ouverte vers l'ancienne, change de cible après le push qui suit (`session/mrs.recibleMr`).
 try { db.exec('ALTER TABLE task_target ADD COLUMN retarget_mr INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+/* LE SUIVI QUI A ÉCHOUÉ sur ce projet, comme `local_task_dir.followup_failed` : « Continuer » et « Rejouer le
+   suivi » le relancent tel quel — sans lui, ils recodaient la demande initiale de la session. */
+try { db.exec('ALTER TABLE task_target ADD COLUMN followup_failed TEXT'); } catch { /* déjà présente */ }
+/* LES MERGE REQUESTS D'AVANT. « Reprendre après merge » repart d'une nouvelle branche dans la même session d'agent :
+   la MR mergée quitte `mr_iid`/`mr_url` pour cette liste (JSON, la plus ancienne d'abord), et la ligne en garde la trace. */
+try { db.exec('ALTER TABLE task_target ADD COLUMN mr_history TEXT'); } catch { /* déjà présente */ }
+/* SESSION COMMUNE (« Un seul agent pour tous les dépôts ») : un agent travaille dans tous les dépôts de la session à
+   la fois, depuis un espace où chacun a un lien sous un nom court (`session/espace.js`), figé à la première passe.
+   Même chose hors dépôt, dossier par dossier. */
+try { db.exec('ALTER TABLE task ADD COLUMN commune INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE task_target ADD COLUMN espace_nom TEXT'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE local_task ADD COLUMN commune INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE local_task_dir ADD COLUMN espace_nom TEXT'); } catch { /* déjà présente */ }
 for (const table of ['local_task_dir', 'task_target']) {
   for (const col of ['followup_draft TEXT', 'followup_auto INTEGER DEFAULT 0']) {
     try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`); } catch { /* déjà présente */ }

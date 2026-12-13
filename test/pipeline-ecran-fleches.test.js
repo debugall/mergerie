@@ -10,11 +10,12 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
 const { R, N, F, doc, DEPART, ecran, lireDessin, manquementsRoutage } = require('./helpers/pipeline-editeur');
+const DICO = require('../public/i18n/pipelines.js');
 
 const { dispo } = navigateurDispo();
 
 describe('Pipelines — les flèches à l’écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
-  let app; let navigateur; let page; let e; let exemple;
+  let app; let navigateur; let page; let e; let exemple; let catalogue;
   const erreurs = [];
   /* Départ → A → B → C, plus une boucle B.echec → A (×2) et X posé à part. */
   const base = () => doc([DEPART(), N('a', 'codage', 1, 0, { nom: 'A', params: { prompt: 'x' } }), N('b', 'agent', 2, 0, { nom: 'B' }), N('c', 'sortie', 3, 0, { nom: 'C' }), N('x', 'approbation', 3, 1, { nom: 'X' })],
@@ -24,6 +25,7 @@ describe('Pipelines — les flèches à l’écran', { skip: dispo ? false : MSG
   before(async () => {
     app = await startApp();
     exemple = (await app.api('GET', '/api/pipeline-models')).body.modeles.find((m) => m.cle === 'ticket-mr').definition;
+    catalogue = (await app.api('GET', '/api/pipeline-node-types')).body;
     navigateur = await lancerNavigateur();
     page = await navigateur.newPage({ viewport: { width: 1500, height: 950 } });
     page.on('pageerror', (x) => erreurs.push(x.message));
@@ -254,6 +256,105 @@ describe('Pipelines — les flèches à l’écran', { skip: dispo ? false : MSG
     assert.ok(d.derivations >= 1, 'un point plein marque la dérivation');
     assert.equal(new Set(memes.map((t) => t.points[t.points.length - 1].join(','))).size, 3, 'chacune arrive à son nœud');
     assert.deepEqual(manquementsRoutage(d), []);
+  });
+
+  /* ---------- le panneau d'une flèche : libellé, « Insérer un nœud », et le menu « choisir un type » au clavier ---------- */
+  const menu = (p) => p.locator(`${R} .pl-menu`);
+  const focus = () => page.evaluate(() => (document.activeElement && document.activeElement.dataset.choix) || null);
+  /* Ouvrir le menu par le bouton « Insérer un nœud » du panneau de la flèche f2 (A → B). */
+  async function menuInserer() {
+    await e.cliquerFleche('f2');
+    await e.panneau.locator('[data-pan="inserer"]').click();
+    await menu(page).waitFor();
+    await page.waitForFunction(() => document.activeElement && document.activeElement.classList.contains('pl-menu-cherche'));
+  }
+  /* Le nœud neuf posé sur f2 : A → neuf → B. */
+  async function insereSurF2(type) {
+    await page.waitForFunction(() => PL_FEN.editeur.definition().noeuds.length === 6);
+    const d = await e.definition();
+    const neuf = d.noeuds.find((n) => !['depart', 'a', 'b', 'c', 'x'].includes(n.cle));
+    assert.equal(neuf.type, type);
+    const issue = catalogue.types.find((t) => t.type === type).issues[0].cle;
+    assert.deepEqual(d.fleches.find((f) => f.id === 'f2'), { id: 'f2', de: 'a', issue: 'fait', vers: neuf.cle }, 'la flèche mène au nœud inséré');
+    assert.ok(d.fleches.some((f) => f.de === neuf.cle && f.issue === issue && f.vers === 'b'), 'et le nœud inséré mène à l’ancienne arrivée');
+    await page.locator(`${R} .pl-noeud[data-cle="${neuf.cle}"][data-sel]`).waitFor();
+    assert.equal(await e.panneau.getAttribute('data-sel'), 'noeud', 'le nœud inséré est sélectionné');
+    return neuf;
+  }
+
+  test('P15 — « Insérer un nœud » depuis le panneau d’une flèche : A → neuf → B, relu par l’API', async () => {
+    await e.ouvrir(base());
+    await menuInserer();
+    assert.equal(await menu(page).getAttribute('aria-label'), 'Insérer un nœud');
+    await e.choisirType('approbation');
+    const neuf = await insereSurF2('approbation');
+    const p = await e.enregistrer(`Insérer ${Date.now()}`);
+    assert.equal(p.definition.noeuds.find((n) => n.cle === neuf.cle).type, 'approbation');
+    assert.equal(p.definition.fleches.find((f) => f.id === 'f2').vers, neuf.cle);
+  });
+
+  test('P16 — le libellé d’une flèche : écrit dans le document et sur son étiquette ; vidé, la clé disparaît', async () => {
+    // A et B à trois colonnes l'un de l'autre : le tronçon est assez long pour que l'étiquette y tienne.
+    await e.ouvrir(doc([DEPART(), N('a', 'codage', 1, 0, { nom: 'A', params: { prompt: 'x' } }), N('b', 'agent', 4, 0, { nom: 'B' })], [F('f1', 'depart', 'fait', 'a'), F('f2', 'a', 'fait', 'b')]));
+    await e.cliquerFleche('f2');
+    const champ = e.panneau.locator('[data-fl="libelle"]');
+    assert.equal(await champ.getAttribute('placeholder'), DICO.fr['pl.issue.fait'], 'le nom de l’issue en filigrane');
+    await champ.fill('on avance');
+    await page.waitForFunction(() => PL_FEN.editeur.definition().fleches.find((f) => f.id === 'f2').libelle === 'on avance');
+    const etiquette = page.locator(`${R} .pl-etiq[data-etiq="f2"]`);
+    await etiquette.waitFor();
+    assert.equal(await etiquette.locator('text').textContent(), 'on avance', 'visible sur l’étiquette de la flèche');
+    assert.match(await e.fl('f2').locator('title').textContent(), /on avance$/, 'et dans l’info-bulle de la flèche');
+    await champ.fill('');
+    await page.waitForFunction(() => !('libelle' in PL_FEN.editeur.definition().fleches.find((f) => f.id === 'f2')));
+    await etiquette.waitFor({ state: 'detached' });
+    await champ.fill('à relire');
+    const p = await e.enregistrer(`Libellé ${Date.now()}`);
+    assert.equal(p.definition.fleches.find((f) => f.id === 'f2').libelle, 'à relire');
+  });
+
+  test('P22 — le menu « choisir un type » au clavier : ↑↓ parcourent, Échap ne pose rien ; « appro » + Entrée pose une Approbation', async () => {
+    await e.ouvrir(base());
+    const avant = JSON.stringify(await e.definition());
+    await menuInserer();
+    const visibles = () => menu(page).locator('[data-choix]:visible').evaluateAll((bs) => bs.map((b) => b.dataset.choix));
+    const tous = await visibles();
+    assert.ok(tous.length > 3);
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await focus(), tous[0], '↓ depuis la recherche : le premier');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await focus(), tous[1]);
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await focus(), tous[0]);
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await focus(), tous[tous.length - 1], '↑ depuis le premier : le dernier (on boucle)');
+    await page.keyboard.press('Escape');
+    await menu(page).waitFor({ state: 'detached' });
+    assert.equal(JSON.stringify(await e.definition()), avant, 'Échap : rien n’est posé');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.pan), 'inserer', 'le focus revient au bouton');
+    assert.equal(await e.editeur.getAttribute('data-modifie'), '0');
+    // le filtre, puis Entrée dans la recherche
+    await e.panneau.locator('[data-pan="inserer"]').click();
+    await menu(page).waitFor();
+    await page.keyboard.type('appro');
+    await page.waitForFunction(() => { const b = document.querySelector('.pl-menu [data-choix="approbation"]'); return b && !b.hidden && [...document.querySelectorAll('.pl-menu [data-choix]')].some((x) => x.hidden); });
+    assert.ok((await visibles()).includes('approbation'));
+    await page.keyboard.press('Enter');
+    await menu(page).waitFor({ state: 'detached' });
+    await insereSurF2('approbation');
+  });
+
+  test('P22 — ↓ jusqu’à un type, puis Entrée sur lui : c’est celui-là qui est posé', async () => {
+    await e.ouvrir(base());
+    await menuInserer();
+    await page.keyboard.type('sortie');
+    await page.waitForFunction(() => [...document.querySelectorAll('.pl-menu [data-choix]')].some((x) => x.hidden));
+    await page.keyboard.press('ArrowDown');
+    const vise = await focus();
+    assert.ok(vise, 'un type a le focus');
+    await page.keyboard.press('Enter');
+    await menu(page).waitFor({ state: 'detached' });
+    await insereSurF2(vise);
   });
 
   test('aucune erreur JavaScript pendant ces parcours', () => { assert.deepEqual(erreurs, []); });

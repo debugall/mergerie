@@ -1,10 +1,15 @@
 'use strict';
+// @expose ouvrirCorrectionChaine, majBaseChaine
 /* LA CHAÎNE DE VALIDATION D'UNE SESSION DE CODAGE : le choix dans la fenêtre de session (des
    vérificateurs dans l'ordre où ils tourneront) et son état sur la carte — vérificateur par vérificateur,
    la base puis la branche, l'essai en cours, et « Relancer » quand elle attend l'utilisateur. */
 
 let chaineOrdre = [];          // les vérificateurs cochés, dans l'ordre de passage
 let chaineVerifiers = [];
+/* Édition d'une session au code poussé dont la chaîne n'a jamais démarré : « Enregistrer et démarrer la chaîne »
+   s'offre (posé par `openTaskEdit`). `chaineADemarrer` : ce bouton-là a soumis le formulaire. */
+let chaineDemarrable = false;
+let chaineADemarrer = false;
 let chaineSkillVoulu = '';     // `<repo_id>:<nom>` du skill de diagnostic, gardé pendant que la liste se recharge
 let chaineAttenduSource = null; // d'où vient le scénario attendu : 'jira' (le ticket) ou 'saisi' (tapé ici)
 
@@ -120,7 +125,20 @@ function majChaineVerif() {
   if (actif && sel && sel.value) sel.value = '';
   if (actif && f && f.auto_push && !f.auto_push.checked) f.auto_push.checked = true;
   if (taskKind === 'local') majGitLocal('local');   // hors dépôt : la chaîne verrouille l'auto-push
+  majBoutonChaine();
 }
+// Visible en édition d'une session dont la chaîne peut démarrer ; actif dès qu'un vérificateur est coché.
+function majBoutonChaine() {
+  const b = $('#taskSubmitChaine');
+  if (!b) return;
+  b.hidden = !(editingTaskId && chaineDemarrable && taskKind === 'code');
+  b.disabled = !chaineOrdre.length;
+}
+$('#taskSubmitChaine') && $('#taskSubmitChaine').addEventListener('click', () => {
+  if (!chaineOrdre.length) return;
+  chaineADemarrer = true;
+  $('#taskForm').requestSubmit();
+});
 const chaineVerifValeur = () => [...chaineOrdre];
 $('#taskChaineSkill') && $('#taskChaineSkill').addEventListener('change', (e) => { chaineSkillVoulu = e.target.value; });
 
@@ -144,20 +162,6 @@ document.addEventListener('change', (e) => {
 /* ---------- Sur la carte ---------- */
 
 const CHAINE_ICONE = { pass: '✓', broken: '✗', running: '⟳', queued: '…', todo: '·', waiting: '·' };
-function coteChaineHtml(quoi, c) {
-  const essai = (c.etat === 'running' || c.etat === 'queued' || c.etat === 'todo') && c.essai > 1 ? ` ${tr('task.chaine.attempt', { n: c.essai })}` : '';
-  const titre = tr(`task.chaine.state.${c.etat}`);
-  const lien = c.verification_id ? ` data-chaine-verif="${c.verification_id}"` : '';
-  return `<span class="task-chaine-cote is-${esc(c.etat)}" title="${esc(titre)}"${lien}>${esc(tr(`task.chaine.${quoi}`))} ${CHAINE_ICONE[c.etat] || '·'}${esc(essai)}</span>`;
-}
-/* Le diagnostic de la branche : en cours, ou ce qu'il a conclu — la preuve au survol et dessous. */
-function diagChaineHtml(d) {
-  if (!d) return '';
-  if (d.en_cours) return `<span class="tag to_review task-chaine-diag" title="${esc(tr('task.chaine.diag.title'))}">${esc(tr('task.chaine.diag.running', { n: d.rounds, max: d.max }))}</span>`;
-  if (!d.cause) return '';
-  return `<span class="tag task-chaine-diag is-${esc(d.cause)}" title="${esc(d.preuve || '')}">${esc(tr(`task.chaine.diag.cause.${d.cause}`))}</span>`
-    + (d.preuve && d.cause !== 'branche' ? `<span class="task-chaine-preuve">${esc(d.preuve)}</span>` : '');
-}
 /* L'ÉTAPE TESTS SUR LA CARTE : ce qui a été écrit, où, par quel vérificateur c'est prouvé, et la merge request
    d'un dépôt de tests (brouillon jusqu'au vert, puis prête). Un bloc par dépôt touché ; « Demandé / Écrit » quand l'utilisateur a donné un scénario
    attendu ; ambre pour ce qui demande un regard (un test existant modifié, du code touché à cette étape). Un
@@ -166,43 +170,59 @@ function diagChaineHtml(d) {
 const comptesFichiers = (d) => [['ajoutes', 'added'], ['modifies', 'modified'], ['supprimes', 'deleted']]
   .filter(([k]) => d[k].length).map(([k, cle]) => tr(`task.chaine.tests.${cle}`, { n: d[k].length, count: d[k].length })).join(', ');
 function depotTestsHtml(taskId, d) {
-  const touchesTests = [...d.modifies, ...d.supprimes].filter((f) => d.tests.includes(f));
   const ou = d.zone === 'tests'
     ? `<code>${esc(d.branche)}</code>${d.mr_url ? ` · <a href="${esc(safeUrl(d.mr_url))}" target="_blank" rel="noopener">!${esc(String(d.mr_iid))}</a>
       <span class="tag task-tests-mr is-${d.mr_pret ? 'prete' : 'brouillon'}">${esc(tr(d.mr_pret ? 'task.chaine.tests.mr-ready' : 'task.chaine.tests.mr-draft'))}</span>` : ''}${d.mr_erreur
       ? ` <span class="tag stale" title="${esc(d.mr_erreur)}">${esc(tr('task.chaine.tests.mr-error'))}</span>` : ''}`
-    : `${d.mr_url ? `<a href="${esc(safeUrl(d.mr_url))}" target="_blank" rel="noopener">!${esc(String(d.mr_iid))}</a>` : ''}${d.relu === false ? ` <span class="tag stale">${esc(tr('task.chaine.tests.unreviewed'))}</span>` : ''}`;
+    : `${d.mr_url ? `<a href="${esc(safeUrl(d.mr_url))}" target="_blank" rel="noopener">!${esc(String(d.mr_iid))}</a>` : ''}`;
   return `<div class="task-tests-depot" data-tests-depot="${d.repo_id}">
     <span class="task-tests-zone is-${esc(d.zone)}">${esc(tr(`task.chaine.tests.zone.${d.zone}`))}</span>
     <strong>${esc(d.project)}</strong> <span class="muted">${esc(comptesFichiers(d) || tr('task.chaine.tests.nothing'))}</span> ${ou}
     ${d.sha_final ? `<button type="button" class="btn btn-sm" data-tests-diff="${taskId}" data-repo="${d.repo_id}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${esc(tr('mr.btn.diff'))}</button>` : ''}
-    ${touchesTests.map((f) => `<button type="button" class="tag task-tests-alerte" data-tests-diff="${taskId}" data-repo="${d.repo_id}" data-path="${esc(f)}" title="${esc(f)}">${esc(tr('task.chaine.tests.existing-changed'))} · ${esc(f.split('/').pop())}</button>`).join('')}
   </div>`;
+}
+/* « À FAIRE » : ce qui demande ton regard dans les tests, chaque entrée avec son geste — un commit de tests à relire,
+   un test existant modifié (son diff), du code touché à l'étape tests. Rien à faire : pas de bloc. */
+function aFaireTestsHtml(taskId, sc) {
+  const items = [];
+  for (const d of sc.depots) {
+    if (d.relu === false) {
+      items.push(`<li><span>${esc(tr('task.chaine.todo.review', { repo: d.project }))}</span>${d.sha_final ? ` <button type="button" class="btn btn-sm" data-tests-diff="${taskId}" data-repo="${d.repo_id}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${esc(tr('mr.btn.diff'))}</button>` : ''}</li>`);
+    }
+    for (const f of [...d.modifies, ...d.supprimes].filter((x) => d.tests.includes(x))) {
+      items.push(`<li><button type="button" class="tag task-tests-alerte" data-tests-diff="${taskId}" data-repo="${d.repo_id}" data-path="${esc(f)}" title="${esc(f)}">${esc(tr('task.chaine.tests.existing-changed'))} · ${esc(f.split('/').pop())}</button></li>`);
+    }
+  }
+  for (const c of sc.code_modifie) {
+    items.push(`<li><span class="tag task-tests-alerte" title="${esc(c.fichiers.join('\n'))}">${esc(tr('task.chaine.tests.code-changed', { sha: String(c.sha || '').slice(0, 8), repo: c.project || '' }))}</span></li>`);
+  }
+  return items.length ? `<div class="task-chaine-afaire"><span class="task-chaine-afaire-titre">${esc(tr('task.chaine.todo.title'))}</span><ul>${items.join('')}</ul></div>` : '';
 }
 function scenarioChaineHtml(taskId, sc) {
   if (!sc) return '';
+  // L'en-tête dit l'issue ; ce qui est en cours (écriture, correction, rejeu) est dans la phrase du haut.
   let statut = '';
-  if (sc.en_cours === 'ecrire') statut = `<span class="tag to_review">${esc(tr('task.chaine.tests.writing'))}</span>`;
-  else if (sc.en_cours === 'corriger') statut = `<span class="tag to_review">${esc(tr('task.chaine.tests.fixing', { n: sc.corrections, max: sc.max }))}</span>`;
-  else if (sc.final === 'couvert') statut = `<span class="tag task-chaine-diag is-branche">${esc(tr('task.chaine.tests.covered'))}</span>`;
+  if (sc.final === 'couvert') statut = `<span class="tag task-chaine-diag is-branche">${esc(tr('task.chaine.tests.covered'))}</span>`;
   else if (sc.final === 'vert') statut = `<span class="tag task-chaine-diag is-branche">${esc(tr('task.chaine.tests.green'))}</span>`;
-  else if (sc.rejeu.some((r) => r.etat === 'running' || r.etat === 'queued')) statut = `<span class="tag to_review">${esc(tr('task.chaine.tests.replaying'))}</span>`;
   const couvert = sc.couvert ? `<div class="task-tests-couvert">${sc.couvert.par.map((p) => `<span class="tag">${esc(tr('task.chaine.tests.covered-by', { repo: p.project, path: p.chemin }))}</span>`).join(' ')}
     ${sc.couvert.raison ? `<span class="task-chaine-preuve">${esc(sc.couvert.raison)}</span>` : ''}</div>` : '';
-  const code = sc.code_modifie.map((c) => `<span class="tag task-tests-alerte" title="${esc(c.fichiers.join('\n'))}">${esc(tr('task.chaine.tests.code-changed', { sha: String(c.sha || '').slice(0, 8), repo: c.project || '' }))}</span>`).join(' ');
-  const ecrits = sc.depots.flatMap((d) => [...d.ajoutes, ...d.modifies].map((f) => `${d.project}:${f}`));
+  // Une seule liste des fichiers écrits, chacun avec ce qui lui est arrivé.
+  const marque = (cle) => `<span class="task-tests-marque is-${cle}">${esc(tr(`task.chaine.tests.mark.${cle}`))}</span>`;
+  const ecrits = sc.depots.flatMap((d) => [...d.ajoutes.map((f) => [d, f, 'new']), ...d.modifies.map((f) => [d, f, 'modified']), ...d.supprimes.map((f) => [d, f, 'deleted'])]);
   const ouvert = demandeEcritOuvert.has(taskId);
   const demande = sc.attendu ? `<details class="task-tests-demande" data-tests-demande="${taskId}"${ouvert ? ' open' : ''}>
       <summary>${esc(tr('task.chaine.tests.asked-written'))}</summary>
       <div class="task-tests-colonnes"><div><h5>${esc(tr('task.chaine.tests.asked'))}</h5><pre>${esc(sc.attendu)}</pre></div>
       <div><h5>${esc(tr('task.chaine.tests.written'))}</h5>${ecrits.length || sc.couvert
-        ? `<ul>${(ecrits.length ? ecrits : sc.couvert.par.map((p) => `${p.project}:${p.chemin}`)).map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul>`
+        ? `<ul>${ecrits.length
+          ? ecrits.map(([d, f, cle]) => `<li><code>${esc(`${d.project}:${f}`)}</code> ${marque(cle)}</li>`).join('')
+          : sc.couvert.par.map((p) => `<li><code>${esc(`${p.project}:${p.chemin}`)}</code></li>`).join('')}</ul>`
         : `<p class="muted">${esc(tr('task.chaine.tests.nothing-yet'))}</p>`}</div></div>
     </details>` : '';
   return `<div class="task-chaine-scenario">
-    <div class="task-tests-tete"><span class="task-chaine-nom">${esc(tr('task.chaine.tests.label'))}</span> ${statut} ${code}</div>
+    <div class="task-tests-tete"><span class="task-chaine-nom">${esc(tr('task.chaine.tests.label'))}</span> ${statut}</div>
     ${sc.erreur ? `<span class="task-chaine-erreur">${esc(sc.erreur)}</span>` : ''}
-    ${couvert}${sc.depots.map((d) => depotTestsHtml(taskId, d)).join('')}${demande}
+    ${aFaireTestsHtml(taskId, sc)}${couvert}${sc.depots.map((d) => depotTestsHtml(taskId, d)).join('')}${demande}
   </div>`;
 }
 /* La cellule « avec les tests » d'un vérificateur : son rejeu après l'écriture, ouvert sur son rapport. */
@@ -210,27 +230,110 @@ function rejeuChaineHtml(sc, verifierId) {
   const r = sc && sc.rejeu && sc.rejeu.find((x) => x.verifier_id === verifierId);
   return r ? coteChaineHtml('tests', r) : '';
 }
+/* LA CHAÎNE SUR LA CARTE, en quatre étages, du plus urgent au plus ancien :
+   1. une phrase — ce qui se passe maintenant, ou ce qui t'attend — et les gestes ;
+   2. la grille des vérificateurs (base, branche, avec les tests), une ligne chacun ;
+   3. les tests : « À faire » d'abord (ce qui demande ton regard, chaque entrée avec son action), puis où ils sont ;
+   4. l'historique, replié : les diagnostics, corrections et mises à jour avec la base déjà conclus.
+   Un fait passé ne se montre plus à côté de l'état présent : « diagnostic : la base » sous une branche verte
+   faisait croire à un rouge. */
+const CHAINE_COTE_LIBELLE = { base: 'task.chaine.base', head: 'task.chaine.head', tests: 'task.chaine.tests' };
+const ACTIF_CHAINE = new Set(['running', 'queued']);
+function maintenantChaine(c) {
+  const sc = c.scenario;
+  if (c.maj && c.maj.en_cours) return tr('task.chaine.maj-running', { base: c.maj.base });
+  const d = c.steps.find((s) => s.diag && s.diag.en_cours);
+  if (d) return tr(d.diag.corriger ? 'task.chaine.now.fixing' : 'task.chaine.now.diag', { name: d.verifier_name || '?', n: d.diag.rounds, max: d.diag.max });
+  if (sc && sc.en_cours === 'ecrire') return tr('task.chaine.tests.writing');
+  if (sc && sc.en_cours === 'corriger') return tr('task.chaine.tests.fixing', { n: sc.corrections, max: sc.max });
+  for (const s of c.steps) {
+    const rejeu = sc && sc.rejeu ? sc.rejeu.find((x) => x.verifier_id === s.verifier_id) : null;
+    for (const [quoi, cote] of [['base', s.base], ['head', s.head], ['tests', rejeu]]) {
+      if (!cote || !ACTIF_CHAINE.has(cote.etat)) continue;
+      const essai = cote.essai > 1 ? ` · ${tr('task.chaine.attempt', { n: cote.essai })}` : '';
+      return `${tr(cote.etat === 'queued' ? 'task.chaine.now.queued' : 'task.chaine.now.running', { name: s.verifier_name || '?', cote: tr(CHAINE_COTE_LIBELLE[quoi]) })}${essai}`;
+    }
+  }
+  if (c.status !== 'attention') return '';
+  const base = c.steps.find((s) => s.base.etat === 'broken');
+  if (base) return tr('task.chaine.now.base-broken', { name: base.verifier_name || '?' });
+  const head = c.steps.find((s) => s.head.etat === 'broken');
+  if (head) return tr('task.chaine.now.head-broken', { name: head.verifier_name || '?' });
+  if (sc && sc.erreur) return tr('task.chaine.now.tests-error');
+  return c.steps.some((s) => s.erreur) ? tr('task.chaine.now.error') : '';
+}
+function coteChaineHtml(quoi, c) {
+  const essai = (c.etat === 'running' || c.etat === 'queued' || c.etat === 'todo') && c.essai > 1 ? ` ${tr('task.chaine.attempt', { n: c.essai })}` : '';
+  const titre = tr(`task.chaine.state.${c.etat}`);
+  const lien = c.verification_id ? ` data-chaine-verif="${c.verification_id}" role="button" tabindex="0"` : '';
+  return `<span class="task-chaine-cote is-${esc(c.etat)}" title="${esc(`${tr(CHAINE_COTE_LIBELLE[quoi])} : ${titre}`)}"${lien}>${esc(tr(CHAINE_COTE_LIBELLE[quoi]))} ${CHAINE_ICONE[c.etat] || '·'}${esc(essai)}</span>`;
+}
+/* Le diagnostic qui EXPLIQUE un rouge présent : sa cause, et sa preuve dessous (deux lignes, le reste au survol). */
+function diagPresentHtml(d) {
+  if (!d || d.en_cours || !d.cause || d.cause === 'branche') return '';
+  return `<span class="tag task-chaine-diag is-${esc(d.cause)}">${esc(tr(`task.chaine.diag.cause.${d.cause}`))}</span>`
+    + (d.preuve ? `<span class="task-chaine-preuve" title="${esc(d.preuve)}">${esc(d.preuve)}</span>` : '');
+}
+// « commit poussé <sha> » / « aucun commit » : ce qu'un tour fini a laissé sur la branche.
+const pousseHtml = (d) => (d.pousse == null ? '' : `<span class="tag ${d.pousse ? 'verify ok' : 'muted'} task-chaine-pousse">${esc(d.pousse ? tr('cockpit.wf.diag.pushed', { sha: d.sha || '' }) : tr('cockpit.wf.diag.no-commit'))}</span>`);
+/* La dernière mise à jour avec la base, conclue : le commit poussé — par Mergerie (merge propre) ou par l'agent. */
+function majChaineHtml(m) {
+  if (!m || !m.base || m.en_cours) return '';
+  if (m.conflits && m.agent_pousse != null) {
+    return `<span class="tag ${m.agent_pousse ? 'verify ok' : 'muted'} task-chaine-maj">${esc(tr(m.agent_pousse ? 'task.chaine.maj-agent-pushed' : 'task.chaine.maj-agent-none', { base: m.base }))}</span>`;
+  }
+  return m.sha ? `<span class="tag verify ok task-chaine-maj">${esc(tr('task.chaine.maj-pushed', { base: m.base, sha: m.sha }))}</span>` : '';
+}
+/* L'historique : ce qui est conclu, le plus récent d'abord. Un diagnostic qui explique un rouge présent reste
+   dans la grille, pas ici. */
+function historiqueChaine(c) {
+  const entrees = [];
+  c.steps.forEach((s) => {
+    const d = s.diag;
+    if (!d || d.en_cours || (!d.cause && d.pousse == null)) return;
+    if (s.head.etat === 'broken' && d.cause && d.cause !== 'branche') return;
+    const quoi = tr(d.corriger ? 'task.chaine.histo.fix' : 'task.chaine.histo.diag');
+    const cause = d.cause ? ` <span class="tag task-chaine-diag is-${esc(d.cause)}">${esc(tr(`task.chaine.diag.cause.${d.cause}`))}</span>` : '';
+    entrees.push({ at: d.at, html: `<span class="task-chaine-histo-quoi">${esc(s.verifier_name || '?')} · ${esc(quoi)}</span>${cause} ${pousseHtml(d)}${d.preuve ? `<span class="task-chaine-preuve">${esc(d.preuve)}</span>` : ''}` });
+  });
+  const m = majChaineHtml(c.maj);
+  if (m) entrees.push({ at: c.maj.at, html: `<span class="task-chaine-histo-quoi">${esc(tr('task.chaine.histo.maj'))}</span> ${m}` });
+  return entrees.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+}
 function chaineHtml(t) {
   const c = t && t.chaine;
   if (!c || !c.steps || !c.steps.length) return '';
+  const sc = c.scenario;
+  const avecTests = !!(sc && sc.rejeu && sc.rejeu.length);
   const etapes = c.steps.map((s) => `<li class="task-chaine-etape">
       <span class="task-chaine-nom">${esc(s.verifier_name || '?')}</span>
-      ${coteChaineHtml('base', s.base)} ${coteChaineHtml('head', s.head)} ${rejeuChaineHtml(c.scenario, s.verifier_id)}
+      ${coteChaineHtml('base', s.base)} ${coteChaineHtml('head', s.head)} ${avecTests ? rejeuChaineHtml(sc, s.verifier_id) || '<span></span>' : ''}
+      ${s.head.etat === 'broken' ? diagPresentHtml(s.diag) : ''}
       ${s.erreur ? `<span class="task-chaine-erreur">${esc(s.erreur)}</span>` : ''}
-      ${s.base.etat === 'broken' ? `<span class="tag stale">${esc(tr('task.chaine.base-broken'))}</span>` : ''}
-      ${s.head.etat === 'broken' && !(s.diag && (s.diag.en_cours || s.diag.cause === 'branche')) ? `<span class="tag stale">${esc(tr('task.chaine.head-broken'))}</span>` : ''}
-      ${diagChaineHtml(s.diag)}
     </li>`).join('');
+  /* Les gestes, un seul primaire : mettre à jour avec la base (branche en retard), sinon corriger (rien n'a changé
+     depuis le rouge), sinon relancer. */
+  const aCorriger = c.status === 'attention' ? c.steps.findIndex((s) => s.corrigeable) : -1;
+  const r = c.status === 'attention' ? c.retard : null;
+  const maj = r
+    ? `<button type="button" class="btn btn-sm btn-primary" data-chaine-maj="${t.id}" title="${esc(tr('task.chaine.maj-title', { base: r.base }))}">${svgIco('merge')}${esc(tr('task.chaine.maj-n', { base: r.base, n: r.commits, count: r.commits }))}</button>${r.conflits ? ` <span class="tag muted task-chaine-maj-conflits">${esc(tr('task.chaine.maj-conflicts'))}</span>` : ''}` : '';
+  const corriger = aCorriger >= 0
+    ? `<button type="button" class="btn btn-sm${c.rejeu_sans_changement && !r ? ' btn-primary' : ''}" data-chaine-corriger="${t.id}" data-index="${aCorriger}" title="${esc(tr('task.chaine.fix-title'))}">${svgIco('bot')}${esc(tr('task.chaine.fix'))}</button>` : '';
   const relancer = c.status === 'attention'
-    ? `<button type="button" class="btn btn-sm" data-chaine-relancer="${t.id}">${esc(tr('task.chaine.relaunch'))}</button>` : '';
-  /* La frise de la carte dit déjà où en est chaque vérificateur : le détail (côtés, essais, preuves du
-     diagnostic) reste replié, ouvert au clic, et le reste malgré le rafraîchissement. Les tests écrits, eux,
-     restent sous les yeux : c'est là que se lit ce qui reste à faire à la main. */
-  const ouvert = chaineDepliees.has(t.id);
+    ? `<button type="button" class="btn btn-sm" data-chaine-relancer="${t.id}"${c.rejeu_sans_changement ? ` title="${esc(tr('task.chaine.relaunch-same-title'))}"` : ''}>${esc(tr(c.rejeu_sans_changement ? 'task.chaine.relaunch-same' : 'task.chaine.relaunch'))}</button>` : '';
+  const maintenant = maintenantChaine(c);
+  const histo = historiqueChaine(c);
+  const histoOuvert = chaineDepliees.has(t.id);
+  const historique = histo.length ? `<details class="task-chaine-histo" data-chaine-histo="${t.id}"${histoOuvert ? ' open' : ''}>
+      <summary>${esc(tr('task.chaine.histo.title', { n: histo.length }))}</summary>
+      <ol>${histo.map((e) => `<li>${e.at ? `<span class="muted task-chaine-histo-quand">${esc(depuis(e.at))}</span>` : ''}${e.html}</li>`).join('')}</ol>
+    </details>` : '';
   return `<div class="task-chaine is-${esc(c.status)}" data-chaine-task="${t.id}">
-    <span class="task-chaine-titre">${esc(tr(`task.chaine.status.${c.status}`))}</span> ${relancer}
-    <button type="button" class="btn btn-sm btn-ghost task-chaine-bascule" data-chaine-bascule="${t.id}" aria-expanded="${ouvert}">${esc(tr(ouvert ? 'task.chaine.fold' : 'task.chaine.unfold'))}</button>
-    <div class="task-chaine-corps"${ouvert ? '' : ' hidden'}><ol class="task-chaine-etapes">${etapes}</ol></div>${scenarioChaineHtml(t.id, c.scenario)}</div>`;
+    <div class="task-chaine-tete"><span class="task-chaine-titre">${esc(tr(`task.chaine.status.${c.status}`))}</span>
+      ${maintenant ? `<span class="task-chaine-maintenant">${c.status === 'running' ? '<span class="task-chaine-pulse"></span>' : ''}${esc(maintenant)}</span>` : ''}
+      <span class="task-chaine-gestes">${maj} ${corriger} ${relancer}</span></div>
+    <ol class="task-chaine-etapes${avecTests ? ' avec-tests' : ''}">${etapes}</ol>
+    ${scenarioChaineHtml(t.id, sc)}${historique}</div>`;
 }
 // « Demandé / Écrit » ouvert : le choix tient au rafraîchissement de la liste.
 const demandeEcritOuvert = new Set();
@@ -247,20 +350,21 @@ document.addEventListener('click', async (e) => {
   await openSessionDiff(`/tasks/${b.dataset.testsDiff}/chaine/tests/${b.dataset.repo}`);
   if (b.dataset.path && typeof selectFile === 'function') selectFile(b.dataset.path);
 });
+// L'historique ouvert le reste au rafraîchissement de la liste.
 const chaineDepliees = new Set();
-document.addEventListener('click', (e) => {
-  const b = e.target.closest && e.target.closest('[data-chaine-bascule]');
-  if (!b) return;
-  const id = Number(b.dataset.chaineBascule);
-  const ouvrir = !chaineDepliees.has(id);
-  if (ouvrir) chaineDepliees.add(id); else chaineDepliees.delete(id);
-  b.setAttribute('aria-expanded', String(ouvrir));
-  b.textContent = tr(ouvrir ? 'task.chaine.fold' : 'task.chaine.unfold');
-  b.closest('.task-chaine').querySelector('.task-chaine-corps').hidden = !ouvrir;
-});
+document.addEventListener('toggle', (e) => {
+  const d = e.target && e.target.closest && e.target.closest('[data-chaine-histo]');
+  if (!d) return;
+  const id = Number(d.dataset.chaineHisto);
+  if (d.open) chaineDepliees.add(id); else chaineDepliees.delete(id);
+}, true);
 document.addEventListener('click', async (e) => {
   const v = e.target.closest && e.target.closest('[data-chaine-verif]');
   if (v) { openVerifyReport(Number(v.dataset.chaineVerif)); return; }
+  const m = e.target.closest && e.target.closest('[data-chaine-maj]');
+  if (m) { majBaseChaine(Number(m.dataset.chaineMaj), m); return; }
+  const f = e.target.closest && e.target.closest('[data-chaine-corriger]');
+  if (f) { ouvrirCorrectionChaine(Number(f.dataset.chaineCorriger), Number(f.dataset.index), f); return; }
   const b = e.target.closest && e.target.closest('[data-chaine-relancer]');
   if (!b) return;
   try {
@@ -269,3 +373,44 @@ document.addEventListener('click', async (e) => {
   } catch (err) { toast(explainError(err.message), true); }
   loadTasks();
 });
+
+/* « CORRIGER AVEC L'AGENT » : le prompt qui partira, relu et ajusté avant le lancement. La carte et la frise (Dev IA,
+   Supervision) ouvrent la même fenêtre. `bouton` : celui qui l'a ouverte, en attente pendant la lecture. */
+const correctionChaine = { taskId: null, index: 0, origine: '' };
+async function ouvrirCorrectionChaine(taskId, index, bouton = null) {
+  let d;
+  try { d = await busy(bouton, () => api(`/tasks/${taskId}/chaine/corriger?index=${Number(index) || 0}`)); }
+  catch (err) { toast(explainError(err.message), true); return; }
+  Object.assign(correctionChaine, { taskId, index: Number(index) || 0, origine: d.consigne || '' });
+  $('#chaineCorrigerTitre').textContent = d.verifier_name ? tr('task.chaine.fix.modal-title-of', { name: d.verifier_name }) : tr('task.chaine.fix.modal-title');
+  $('#chaineCorrigerConsigne').value = correctionChaine.origine;
+  $('#chaineCorrigerModal').hidden = false;
+  $('#chaineCorrigerConsigne').focus();
+  $('#chaineCorrigerConsigne').setSelectionRange(0, 0);
+  $('#chaineCorrigerConsigne').scrollTop = 0;
+}
+const fermerCorrectionChaine = () => { $('#chaineCorrigerModal').hidden = true; };
+$('#chaineCorrigerAnnuler').addEventListener('click', fermerCorrectionChaine);
+$('#chaineCorrigerReset').addEventListener('click', () => { $('#chaineCorrigerConsigne').value = correctionChaine.origine; });
+$('#chaineCorrigerGo').addEventListener('click', async (e) => {
+  const { taskId, index } = correctionChaine;
+  try {
+    await busy(e.currentTarget, () => api(`/tasks/${taskId}/chaine/corriger`, { method: 'POST', body: { index, consigne: $('#chaineCorrigerConsigne').value } }));
+    fermerCorrectionChaine();
+    toast(tr('task.chaine.fixing'));
+  } catch (err) { toast(explainError(err.message), true); return; }
+  if ($('#tab-task.active.vue-cockpit')) loadCockpit(); else loadTasks();
+  refreshStatus();
+});
+
+/* « METTRE À JOUR AVEC LA BASE ET RELANCER » : la carte et la frise. Le merge propre part sans IA ; en conflit, la
+   session les résout. Dans les deux cas, la chaîne rejoue la branche ensuite. */
+async function majBaseChaine(taskId, bouton = null) {
+  try {
+    const r = await busy(bouton, () => api(`/tasks/${taskId}/chaine/maj-base`, { method: 'POST' }));
+    const base = (r.maj_resultat && r.maj_resultat.base) || '';
+    toast(tr(r.maj_resultat && r.maj_resultat.conflits ? 'task.chaine.maj-agent' : 'task.chaine.maj-done', { base }));
+  } catch (err) { toast(explainError(err.message), true); }
+  if ($('#tab-task.active.vue-cockpit')) loadCockpit(); else loadTasks();
+  refreshStatus();
+}

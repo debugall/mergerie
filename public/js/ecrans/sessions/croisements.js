@@ -12,7 +12,7 @@ async function majCroisementsSession() {
   if (!wrap || wrap.hidden) { el.hidden = true; return; }
   const targets = readTargetRows();
   const text = ($('#taskPrompt') || {}).value || '';
-  if (!targets.length) { el.hidden = true; return; }
+  if (!targets.length) { seqCroiseSession += 1; el.hidden = true; return; }
   const mon = ++seqCroiseSession;
   let d;
   try { d = await api('/croisements/session', { method: 'POST', body: { targets, text } }); } catch { return; }
@@ -40,6 +40,9 @@ async function majCroisementsSession() {
   el.hidden = !lignes.length;
 }
 const majCroisementsSessionBientot = debounce(majCroisementsSession, 400);
+/* Retirer, ajouter ou vider des lignes réécrit la liste sans « change » : sans cet observateur, la ligne
+   « N MR ouvertes sur ce dépôt » survivait au dépôt qu'on venait d'ôter. */
+new MutationObserver(majCroisementsSessionBientot).observe($('#targetRows'), { childList: true });
 $('#targetRows').addEventListener('change', majCroisementsSessionBientot);
 $('#targetRows').addEventListener('input', (e) => { if (e.target.matches && e.target.matches('.t-branch')) majCroisementsSessionBientot(); });
 $('#taskPrompt').addEventListener('input', majCroisementsSessionBientot);

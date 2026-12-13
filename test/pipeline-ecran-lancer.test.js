@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const { SAUT, monter, relire, noeud, fleches, attendreServeur } = require('./helpers/pipeline-ecran');
 
 describe('Pipelines — la fenêtre « Lancer… »', { skip: SAUT }, () => {
-  let e; let page; let depotA; let formulaire; let passe;
+  let e; let page; let depotA; let depotB; let formulaire; let passe;
   const approb = (cle, col, extra) => noeud(cle, 'approbation', col, { texte: `Continuer après ${cle} ?` }, extra);
   const deux = (prefixe) => [[approb(`${prefixe}a`, 1), approb(`${prefixe}b`, 2)], fleches(['depart', 'fait', `${prefixe}a`], [`${prefixe}a`, 'continuer', `${prefixe}b`])];
 
@@ -20,9 +20,14 @@ describe('Pipelines — la fenêtre « Lancer… »', { skip: SAUT }, () => {
     e = await monter({ ouvrir: false });
     ({ page } = e);
     depotA = await e.depot('grp/pl-lancer');
-    await e.depot('grp/autre-depot');
+    depotB = await e.depot('grp/autre-depot');
     e.app.state.branches['grp/pl-lancer'] = ['main', 'develop', 'feature/existante'].map((name) => ({ name, default: name === 'main', protected: false, merged: false, commit: { id: depotA.mainSha } }));
-    await e.app.configure();
+    // Un faux Jira (le même faux serveur que la forge) : « Récupérer » d'un champ Ticket va le lire.
+    await e.app.configure({ jira_url: e.app.gitlabUrl, jira_email: 'moi@example.com', jira_token: 'jt', jira_watch_minutes: '0' });
+    e.app.state.jiraIssues['PROJ-91'] = {
+      key: 'PROJ-91',
+      fields: { summary: 'Relances clients automatiques', status: { name: 'À faire', statusCategory: { key: 'new' } }, issuetype: { name: 'Story' }, comment: { comments: [] } },
+    };
     formulaire = await e.creer('Avec formulaire', ...deux('f'), [
       { cle: 'ticket', type: 'ticket', libelle: 'Ticket', obligatoire: true },
       { cle: 'depots', type: 'perimetre', libelle: 'Dépôts et branches', obligatoire: false },
@@ -40,9 +45,15 @@ describe('Pipelines — la fenêtre « Lancer… »', { skip: SAUT }, () => {
   const go = (mode = 'non') => fen(`[data-action="pl-lan-go"][data-enregistrer="${mode}"]`);
   const lancements = async (uid) => (await e.app.api('GET', `/api/pipeline-runs?uid=${uid}`)).body;
   const definition = async (uid) => (await e.app.api('GET', `/api/pipelines/${uid}`)).body.definition;
+  const versLaListe = () => page.locator('#plLancement [data-action="pl-retour-liste"]').click();
   async function ouvrir(uid) {
     // Un test précédent en échec peut avoir laissé la fenêtre ouverte : on repart d'un écran net.
     await page.evaluate(() => { if (!document.querySelector('#plLancerModal').hidden) plFermerLancer(); });
+    // …et de la liste : un test précédent peut être resté sur l'écran d'un lancement.
+    if (await page.locator('#plLancement').isVisible()) {
+      await versLaListe();
+      await page.locator('#plLancement').waitFor({ state: 'hidden' });
+    }
     await relire(page);
     await page.locator(`#plListe .pl-pl[data-uid="${uid}"] [data-action="pl-lancer"]`).click();
     await page.locator('#plLancerModal:not([hidden])').waitFor();
@@ -53,7 +64,8 @@ describe('Pipelines — la fenêtre « Lancer… »', { skip: SAUT }, () => {
   async function desactiver(cle) {
     await boite(cle).click();
     await page.waitForFunction((c) => { const b = document.querySelector(`#plLancerCanevas .pl-noeud[data-cle="${c}"]`); return b && b.dataset.sel === '1' && !!document.querySelector('#plLancerCanevas [data-commun="inactif"]'); }, cle);
-    await fen('#plLancerCanevas [data-commun="inactif"]').check();
+    // `click()` et non `check()` : la case est redessinée avec le panneau, l'ancienne ne se relit plus.
+    await fen('#plLancerCanevas [data-commun="inactif"]').click();
     await fen(`#plLancerAjustements .pl-ajustement[data-cle="${cle}"]`).waitFor();
   }
   /* Choisir dans un combo à recherche : taper, puis prendre l'option. */
@@ -292,6 +304,209 @@ describe('Pipelines — la fenêtre « Lancer… »', { skip: SAUT }, () => {
     assert.equal(v.fleches.f3.max, 3, 'le compteur du lancement est sur le nouveau nombre');
     assert.equal((await definition(p.uid)).fleches.find((f) => f.id === 'f3').max, 2, 'le pipeline garde le sien');
     await e.arreter(run);
+  });
+
+  /* Les lignes « Dépôts et branches » du formulaire, et le choix dans un combo d'UNE ligne. */
+  const lignes = () => fen('#plLancerForm [data-champ="depots"] [data-row]');
+  async function choisirDans(i, combo, texte, valeur) {
+    const champ = lignes().nth(i).locator(`[data-combo="${combo}"]`);
+    await champ.fill('');
+    await champ.click();
+    await champ.pressSequentially(texte);
+    const option = fen(`#plLancerForm .combo-options:not([hidden]) .combo-opt[data-v="${valeur}"]`).first();
+    await option.waitFor();
+    await option.dispatchEvent('mousedown');
+    await page.waitForFunction(([n, c, v]) => { const r = document.querySelectorAll('#plLancerForm [data-champ="depots"] [data-row]')[n]; return r && r.querySelector(`.${c}`).value === v; }, [i, combo, String(valeur)]);
+  }
+  /* « Lancer », puis l'id du lancement NOUVEAU que l'écran ouvre (pas celui qu'il montrait avant). */
+  async function lancerPuisLire(uid) {
+    const avant = await page.evaluate(() => document.querySelector('#plLancement').dataset.run || '');
+    await go('non').click();
+    await page.waitForFunction(([u, a]) => { const r = document.querySelector('#plLancement'); return !r.hidden && r.dataset.uid === u && r.dataset.run && r.dataset.run !== a; }, [uid, avant]);
+    const run = Number(await page.locator('#plLancement').getAttribute('data-run'));
+    return { run, vue: await e.lire(run) };
+  }
+
+  test('W20 un pipeline sans formulaire : la fenêtre le dit au lieu d’un formulaire vide', async () => {
+    const p = await e.creer('Sans champ du tout', ...deux('w'));
+    await ouvrir(p.uid);
+    await fen('#plLancerForm p.muted').waitFor();
+    assert.equal(await fen('#plLancerForm [data-champ]').count(), 0);
+    assert.match(await fen('#plLancerForm p.muted').innerText(), /\S/);
+    await fermer();
+  });
+
+  test('W18 Échap, puis un clic sur le fond : chacun ferme « Lancer… »', async () => {
+    await ouvrir(formulaire.uid);
+    await page.keyboard.press('Escape');
+    await page.locator('#plLancerModal').waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => document.querySelector('#plLancerForm').children.length), 0, 'le formulaire est défait');
+    await ouvrir(formulaire.uid);
+    // Le fond de la fenêtre, hors de sa boîte : le coin haut gauche de l'écran.
+    await page.mouse.click(4, 4);
+    await page.locator('#plLancerModal').waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => PL_LAN.uid), null);
+  });
+
+  test('W4 changer de dépôt remet à zéro ses deux branches ; le lancement part sur le nouveau dépôt seul', async () => {
+    await ouvrir(formulaire.uid);
+    await choisirDans(0, 'pl-f-depot', 'pl-lancer', depotA.id);
+    await choisirDans(0, 'pl-f-base', 'dev', 'develop');
+    await choisirDans(0, 'pl-f-head', 'feature/w4', 'feature/w4');
+    await choisirDans(0, 'pl-f-depot', 'autre', depotB.id);
+    await page.waitForFunction(() => { const r = document.querySelector('#plLancerForm [data-champ="depots"] [data-row]'); return r.querySelector('.pl-f-base').value === '' && r.querySelector('.pl-f-head').value === ''; });
+    assert.equal(await lignes().first().locator('[data-combo="pl-f-base"]').inputValue(), '', 'le champ visible de la base est vidé');
+    assert.equal(await lignes().first().locator('[data-combo="pl-f-head"]').inputValue(), '', 'celui de la branche de travail aussi');
+    await fen('#plLancerForm .pl-f-ticket').fill('PROJ-404W');
+    const { run, vue } = await lancerPuisLire(formulaire.uid);
+    assert.deepEqual(vue.entrees.depots.map((d) => [d.repo_id, d.base, d.head]), [[depotB.id, null, null]], 'ni develop ni feature/w4 ne suivent le changement de dépôt');
+    await e.arreter(run);
+    await versLaListe();
+  });
+
+  test('W5 « + Ajouter un dépôt » et × : deux lignes, une retirée ; tout retirer laisse une ligne vide', async () => {
+    await ouvrir(formulaire.uid);
+    assert.equal(await lignes().count(), 1);
+    await fen('#plLancerForm [data-action="pl-lan-depot-ajouter"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('#plLancerForm [data-champ="depots"] [data-row]').length === 2);
+    await choisirDans(0, 'pl-f-depot', 'pl-lancer', depotA.id);
+    await choisirDans(1, 'pl-f-depot', 'autre', depotB.id);
+    await choisirDans(1, 'pl-f-head', 'feature/w5', 'feature/w5');
+    // Retirer la première : la seconde reste, avec ses valeurs.
+    await lignes().first().locator('[data-action="pl-lan-depot-retirer"]').click();
+    await page.waitForFunction((b) => { const r = document.querySelectorAll('#plLancerForm [data-champ="depots"] [data-row]'); return r.length === 1 && r[0].querySelector('.pl-f-depot').value === String(b); }, depotB.id);
+    await fen('#plLancerForm .pl-f-ticket').fill('PROJ-405W');
+    const { run, vue } = await lancerPuisLire(formulaire.uid);
+    assert.deepEqual(vue.entrees.depots.map((d) => [d.repo_id, d.head]), [[depotB.id, 'feature/w5']]);
+    await e.arreter(run);
+    await versLaListe();
+    // Tout retirer : il reste une ligne, vide, prête à saisir.
+    await ouvrir(formulaire.uid);
+    await choisirDans(0, 'pl-f-depot', 'pl-lancer', depotA.id);
+    await lignes().first().locator('[data-action="pl-lan-depot-retirer"]').click();
+    await page.waitForFunction(() => { const r = document.querySelectorAll('#plLancerForm [data-champ="depots"] [data-row]'); return r.length === 1 && r[0].querySelector('.pl-f-depot').value === ''; });
+    assert.equal(await lignes().first().locator('[data-combo="pl-f-depot"]').inputValue(), '');
+    assert.equal(await page.evaluate(() => plLanEntrees().depots), undefined, 'aucun dépôt ne partirait');
+    await fermer();
+  });
+
+  test('W6 Ticket « Récupérer » : un ticket inconnu désigne le champ ; un ticket connu affiche son résumé, qui part avec le lancement', async () => {
+    await ouvrir(formulaire.uid);
+    const saisie = fen('#plLancerForm .pl-f-ticket');
+    await saisie.fill('PROJ-999');
+    await fen('#plLancerForm [data-action="pl-lan-ticket"]').click();
+    await fen('#plLancerForm .pl-f-ticket.is-invalid[aria-invalid="true"]').waitFor();
+    assert.equal(await fen('#plLancerForm [data-resume]').innerText(), '', 'pas de résumé pour un ticket inconnu');
+    await saisie.fill('proj-91');
+    await fen('#plLancerForm [data-action="pl-lan-ticket"]').click();
+    await page.waitForFunction(() => document.querySelector('#plLancerForm [data-resume]').textContent === 'Relances clients automatiques');
+    assert.equal(await saisie.inputValue(), 'PROJ-91', 'la clé est celle du ticket');
+    assert.equal(await fen('#plLancerForm .pl-f-ticket.is-invalid').count(), 0, 'le signalement est levé');
+    const { run, vue } = await lancerPuisLire(formulaire.uid);
+    assert.equal(vue.entrees.ticket.key, 'PROJ-91');
+    assert.equal(vue.entrees.ticket.summary, 'Relances clients automatiques');
+    await e.arreter(run);
+    await versLaListe();
+  });
+
+  test('W7 champ « tickets » : virgules, points-virgules et espaces séparent les clés', async () => {
+    const p = await e.creer('Plusieurs tickets', ...deux('t'), [{ cle: 'tickets', type: 'tickets', libelle: 'Tickets', obligatoire: true }]);
+    await ouvrir(p.uid);
+    await fen('#plLancerForm .pl-f-tickets').fill('A-1, A-2;A-3');
+    const { run, vue } = await lancerPuisLire(p.uid);
+    assert.deepEqual(vue.entrees.tickets.map((t) => t.key), ['A-1', 'A-2', 'A-3']);
+    await e.arreter(run);
+    await versLaListe();
+  });
+
+  test('W8 champ « merge request » : choisie dans son combo, elle part comme périmètre de CETTE merge request', async () => {
+    const mrId = Number(e.app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, web_url, status, updated_at)
+      VALUES (?, 4242, 'Export CSV des relances', 'feature/existante', 'main', 'https://forge.test/mr/4242', 'to_review', ?)`).run(depotA.id, new Date().toISOString()).lastInsertRowid);
+    const p = await e.creer('Sur une merge request', ...deux('m'), [{ cle: 'mr', type: 'mr', libelle: 'Merge request', obligatoire: true }]);
+    await ouvrir(p.uid);
+    const option = await choisir('pl-f-mr', 'Export CSV', String(mrId));
+    await option.first().dispatchEvent('mousedown');
+    await page.waitForFunction((id) => document.querySelector('#plLancerForm .pl-f-mr').value === String(id), mrId);
+    const { run, vue } = await lancerPuisLire(p.uid);
+    assert.deepEqual(vue.entrees.mr.map((x) => [x.mr_id, x.repo_id, x.base, x.head]), [[mrId, depotA.id, 'main', 'feature/existante']]);
+    await e.arreter(run);
+    await versLaListe();
+    // Une merge request apparue depuis : la fenêtre rouverte la propose, sans recharger la page.
+    const neuve = Number(e.app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, web_url, status, updated_at)
+      VALUES (?, 4243, 'Relances par SMS', 'feature/sms', 'main', 'https://forge.test/mr/4243', 'to_review', ?)`).run(depotA.id, new Date().toISOString()).lastInsertRowid);
+    await ouvrir(p.uid);
+    assert.equal(await (await choisir('pl-f-mr', 'Relances par SMS', String(neuve))).count(), 1);
+    // Échap ferme d'abord la liste du combo, puis la fenêtre.
+    await page.keyboard.press('Escape');
+    await fen('#plLancerForm .combo-options:not([hidden])').waitFor({ state: 'detached' }).catch(() => {});
+    if (await page.evaluate(() => Boolean(PL_LAN.uid))) await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !PL_LAN.uid);
+  });
+
+  test('W16 refus du serveur : le champ qu’il désigne est marqué, son message est dans la fenêtre, rien ne part', async () => {
+    const p = await e.creer('Refus du serveur', ...deux('r'), [
+      { cle: 'ticket', type: 'ticket', libelle: 'Ticket', obligatoire: false },
+      { cle: 'consigne', type: 'texte', libelle: 'Consigne', obligatoire: false },
+    ]);
+    await ouvrir(p.uid);
+    // Pendant que la fenêtre est ouverte, le pipeline rend son ticket obligatoire : l'écran ne le sait pas, le serveur si.
+    const def = await definition(p.uid);
+    def.formulaire[0].obligatoire = true;
+    const maj = await e.app.api('PUT', `/api/pipelines/${p.uid}`, { definition: def });
+    assert.equal(maj.status, 200, JSON.stringify(maj.body));
+    await fen('#plLancerForm [data-champ="consigne"] .pl-f-texte').fill('Sans ticket');
+    await go('non').click();
+    await fen('#plLancerForm .pl-lchamp-refuse[data-champ="ticket"]').waitFor();
+    await page.waitForFunction(() => /ticket/i.test(document.querySelector('#plLancerRefus').textContent));
+    assert.equal(await fen('#plLancerForm .pl-lchamp-refuse[data-champ="consigne"]').count(), 0, 'seul le champ désigné par le serveur');
+    assert.equal(await page.locator('#plLancerModal').isVisible(), true, 'la fenêtre reste ouverte');
+    assert.equal((await lancements(p.uid)).total, 0, 'rien n’est parti');
+    await fermer();
+  });
+
+  test('W17 même pipeline, mêmes entrées, déjà en cours : la confirmation ouvre le lancement existant, aucun second ne part', async () => {
+    const p = await e.creer('Déjà en cours', ...deux('k'));
+    const existant = await e.lancer(p.uid, {});
+    await ouvrir(p.uid);
+    await go('non').click();
+    await page.locator('#confirmModal:not([hidden])').waitFor();
+    await page.locator('#confirmOk').click();
+    await page.locator(`#plLancement[data-run="${existant.id}"]`).waitFor();
+    await page.locator('#plLancerModal').waitFor({ state: 'hidden' });
+    assert.equal((await lancements(p.uid)).total, 1, 'pas de second lancement');
+    await e.arreter(existant.id);
+    await versLaListe();
+  });
+
+  test('P21 ajustements : « Tout rétablir » efface deux nœuds ajustés ; « Rétablir » d’un seul nœud, puis d’une seule flèche', async () => {
+    const p = await e.creer('Rétablir', ...deux('p'));
+    await ouvrir(p.uid);
+    await desactiver('pa');
+    await desactiver('pb');
+    assert.equal(await fen('#plLancerAjustements .pl-ajustement').count(), 2);
+    // Un clic sur le fond du canevas vide la sélection : le panneau montre les ajustements et « Tout rétablir ».
+    const zone = await fen('#plLancerCanevas .pl-zone').boundingBox();
+    await page.mouse.click(zone.x + zone.width - 12, zone.y + zone.height - 12);
+    await fen('#plLancerCanevas [data-retablir-tout]').click();
+    await page.locator('#plLancerAjustements').waitFor({ state: 'hidden' });
+    assert.equal(await fen('#plLancerCanevas .pl-noeud[data-ajuste], #plLancerCanevas .pl-noeud[data-inactif]').count(), 0);
+    assert.equal(await fen('#plLancerCompte').isHidden(), true);
+    // Un seul nœud : cocher « désactivé » fait paraître son « Rétablir » sur-le-champ, sans resélectionner le nœud,
+    // et la case garde le focus.
+    await desactiver('pa');
+    await fen('#plLancerCanevas [data-retablir-noeud="pa"]').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.dataset.commun), 'inactif');
+    await fen('#plLancerCanevas [data-retablir-noeud="pa"]').click();
+    await page.locator('#plLancerAjustements').waitFor({ state: 'hidden' });
+    await fen('#plLancerCanevas .pl-noeud[data-cle="pa"]:not([data-ajuste]):not([data-inactif])').waitFor();
+    // Une seule flèche : « pa → pb » mise en pause pour ce lancement, puis rétablie depuis son panneau.
+    await fen('#plLancerCanevas [data-aller-fleche="f2"]').click();
+    await fen('#plLancerCanevas [data-fl="pause"]').selectOption('confirmer');
+    await fen('#plLancerAjustements .pl-ajustement[data-genre="fleche"]').waitFor();
+    await fen('#plLancerCanevas [data-retablir-fleche="f2"]').click();
+    await page.locator('#plLancerAjustements').waitFor({ state: 'hidden' });
+    assert.deepEqual(await page.evaluate(() => PL_LAN.editeur.ajustements()), []);
+    await fermer();
   });
 
   test('aucune erreur de page pendant le parcours', () => { assert.deepEqual(e.erreurs, []); });

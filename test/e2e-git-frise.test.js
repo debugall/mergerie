@@ -387,6 +387,35 @@ describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? fal
     assert.equal(await page.locator('.git-frise-ligne[data-frise-branche="feat/recente"].a-tags').count(), 1, 'la ligne s’élargit pour le nom');
   });
 
+  /* Trois tags posés le même jour : leurs losanges s'écartent, leurs noms se rangent sur deux étages sans se
+     couvrir, le troisième passe au survol (mesuré en pixels, pas en pourcentage de la période). */
+  test('des tags très proches ne se superposent pas : losanges écartés, noms sur deux étages, le reste au survol', async () => {
+    const tag = (name, heures) => ({ name, target: shas.main, message: '', commit: { id: shas.main, committed_date: new Date(Date.now() - heures * 3600 * 1000).toISOString(), author_name: 'Alice' } });
+    app.state.tags['grp/frise'] = [tag('v2.0.0', 20), tag('v2.0.0-rc.2', 22), tag('v2.0.0-rc.1', 24)];
+    await page.locator('#gitExploreGo').click();
+    await page.locator('[data-frise-tag="v2.0.0-rc.1"]').waitFor({ state: 'attached' });
+    const mesure = () => page.$$eval('.git-frise-ligne[data-frise-branche="main"] .git-frise-tag', (els) => els.map((el) => {
+      const n = el.querySelector('.git-frise-tag-nom');
+      const r = n.getBoundingClientRect();
+      return { nom: el.dataset.friseTag, x: el.getBoundingClientRect().left, g: r.left, d: r.right, haut: r.top, vu: getComputedStyle(n).display !== 'none' };
+    }));
+    // Le rangement suit le rendu : on attend qu'il soit posé (un losange en pixels), puis on le lit.
+    await page.waitForFunction(() => /px$/.test(document.querySelector('[data-frise-tag="v2.0.0"]').style.left));
+    const tags = await mesure();
+    const xs = tags.map((t) => t.x).sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i += 1) assert.ok(xs[i] - xs[i - 1] >= 12, `losanges écartés : ${xs.join(', ')}`);
+    const vus = tags.filter((t) => t.vu);
+    assert.ok(vus.some((t) => t.nom === 'v2.0.0'), 'le plus récent est nommé');
+    for (const a of vus) {
+      for (const b of vus) {
+        if (a !== b && Math.abs(a.haut - b.haut) < 4) assert.ok(a.d <= b.g || b.d <= a.g, `${a.nom} et ${b.nom} se couvrent`);
+      }
+    }
+    assert.ok(new Set(vus.map((t) => Math.round(t.haut))).size === 2, 'deux étages de noms');
+    assert.ok(tags.some((t) => !t.vu), 'le troisième nom passe au survol');
+    assert.match(await page.locator('[data-frise-tag="v2.0.0-rc.1"]').getAttribute('title'), /^v2\.0\.0-rc\.1 · /);
+  });
+
   test('aucune erreur de page', () => {
     assert.deepEqual(erreurs, []);
   });

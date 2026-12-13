@@ -87,7 +87,8 @@ function skillsDe(racine, meta) {
     const f = path.join(racine, 'skills', e.name, 'SKILL.md');
     if (!fs.existsSync(f)) continue;
     const x = lireUn(f, { ...meta, nomDefaut: e.name, kind: 'skill', cheminAffiche: `${meta.prefixe}/.claude/skills/${e.name}/SKILL.md` });
-    if (x) out.push(x);
+    // Le dossier, pas le `name:` du frontmatter : c'est lui qui retrouve le fichier pour en recopier le texte.
+    if (x) out.push({ ...x, dossier: e.name });
   }
   return out;
 }
@@ -145,26 +146,52 @@ function invalidate() { cache = null; }
 // Un clone qui bouge peut apporter un skill : on s'abonne, git ne nous connaît pas.
 git.surClone(invalidate);
 
-/* La ligne de skills qui ouvre la demande (spec agents §8.6, point 1).
+/* La tête de la demande : les skills cochés (spec agents §8.6, point 1).
  *
  * Le client envoie ce qu'il a coché ; on le RÉSOUT contre le disque plutôt que de recopier
  * son texte — c'est la seule façon de savoir si un skill accepte le `/nom` (`user-invocable`),
  * et ça évite qu'un corps de requête fabriqué injecte n'importe quoi en tête du prompt.
- * Un skill qui n'accepte pas le `/nom` est NOMMÉ en toutes lettres : l'agent le choisira ou
- * non, mais il saura qu'il existe. */
-function ligneSkills(choisis, { repos, cfg }) {
+ *
+ * `/nom` ne marche que là où le CLI CHARGE le skill : Claude Code (`backend === 'claude'`), et
+ * seulement s'il le trouve — le home de l'utilisateur, ou le dépôt où l'agent travaille
+ * (`natifs` : les dépôts dont l'agent a la copie de travail pour dossier). Une session à deux
+ * dépôts lançait le `/nom` d'un skill de A chez l'agent de B, et Copilot, Codex ou Gemini ne
+ * lisent pas `.claude/skills` : la demande commençait par une commande qui ne menait à rien.
+ * Hors de ces cas, le skill est RECOPIÉ dans la demande, borné — c'est ce que fait déjà le
+ * diagnostic de la chaîne, et ça vaut pour n'importe quel CLI et n'importe quel dossier.
+ * Un skill qui refuse le `/nom` est nommé en toutes lettres quand il est chargé. */
+function texteDuSkill(s, { repos, cfg }) {
+  let base = null;
+  if (s.source === 'user') base = homeDir();
+  else {
+    const repo = (repos || []).find((r) => r.id === s.repo_id);
+    try { base = repo ? git.cloneDirFor(cfg, repo) : null; } catch { base = null; }
+  }
+  if (!base || !s.dossier) return null;
+  try {
+    return lireFrontmatter(fs.readFileSync(path.join(base, '.claude', 'skills', s.dossier, 'SKILL.md'), 'utf8')).corps.trim();
+  } catch { return null; }
+}
+
+function ligneSkills(choisis, { repos, cfg, backend = null, natifs = [] }) {
   if (!Array.isArray(choisis) || !choisis.length) return '';
   const { items } = scan({ repos, cfg });
-  const morceaux = [];
+  const charges = [];
+  const recopies = [];
   for (const c of choisis) {
     const s = items.find((x) => x.name === (c && c.name)
       && x.source === (c && c.source)
       && (x.repo_id || null) === ((c && c.repo_id) || null)
       && x.kind === 'skill');
     if (!s) continue;
-    morceaux.push(s.userInvocable ? `/${s.name}` : t('agents.prompt.use-skill', { name: s.name }));
+    const natif = backend === 'claude' && (s.source === 'user' || (natifs || []).includes(s.repo_id));
+    if (natif) { charges.push(s.userInvocable ? `/${s.name}` : t('agents.prompt.use-skill', { name: s.name })); continue; }
+    const corps = texteDuSkill(s, { repos, cfg });
+    recopies.push(corps
+      ? [t('agents.prompt.skill-inline', { name: s.name, path: s.path }), '<<<', corps, '>>>'].join('\n')
+      : t('agents.prompt.use-skill', { name: s.name }));
   }
-  return morceaux.join(' ');
+  return [charges.join(' '), ...recopies].filter(Boolean).join('\n\n');
 }
 
 /* Les skills d'UN dossier (un clone, une copie de travail) : nom, description, chemin du SKILL.md. L'étape

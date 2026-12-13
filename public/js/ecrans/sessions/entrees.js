@@ -192,6 +192,7 @@ async function openLocalTaskForJira(key) {
   $('#taskJiraKey').value = key;
   cleJiraDeLaSession = key;
   await proposerPiecesJira(issue);   // les captures du ticket, à cocher
+  proposerCommentairesJira(issue);   // et ses commentaires
   const blocs = [];
   if (issue) blocs.push(`${tr('task.jira.context-header', { key })}\n\n${(issue.context || '').trim()}`);
   if (md) blocs.push(`${tr('task.jira.spec-header', { key })}\n\n${md}`);
@@ -250,6 +251,7 @@ async function openTaskForJira(key) {
      en cases à cocher, cochées d'office s'il y en a trois ou moins (au-delà, choisir est le
      geste utile). Le téléchargement passe par le proxy existant. */
   await proposerPiecesJira(issue);
+  proposerCommentairesJira(issue);   // ses commentaires, à cocher : les cochés rejoignent la demande
   await majVerificateursSession('');   // §0 — idem depuis un ticket
   await appliquerDefautsSession(f);    // A20 — et les cases par défaut, comme partout ailleurs
   if (issue) poserAttenduJira(issue.attendu);   // `&&? …` du ticket : le scénario attendu, jamais la demande
@@ -292,9 +294,10 @@ async function openTaskForSpec(pre) {
   try { f.prompt.setSelectionRange(end, end); } catch { /* champ non focusable */ }
 }
 
-async function openTaskEdit(id) {
+async function openTaskEdit(id, { chaine = false } = {}) {
   const f = $('#taskForm');
   f.reset(); resetTaskFiles();
+  chaineADemarrer = false;
   try {
     const d = await api(`/tasks/${id}`);
     const t = d.task;
@@ -313,8 +316,10 @@ async function openTaskEdit(id) {
   if (f.notify_jira) f.notify_jira.checked = !!t.notify_jira;
   if (f.review_after) f.review_after.checked = !!t.review_after;
   if (f.plan_first) f.plan_first.checked = !!t.plan_first;
-  // « …puis converger » se relit, et se modifie, tant que la session n'a pas été lancée.
-  if (taskKind === 'code' && t.status === 'new' && $('#taskConvergeRow')) {
+  if (f.commune) f.commune.checked = !!t.commune;
+  /* « …puis converger » se relit et se modifie, même après un lancement : le prochain lancement complet converge
+     (tant que la session n'a pas déjà convergé — ensuite, « Converger » sur la carte). */
+  if (taskKind === 'code' && $('#taskConvergeRow')) {
     $('#taskConvergeRow').hidden = false;
     if (f.converge_after) f.converge_after.checked = !!t.converge_after;
   }
@@ -325,11 +330,20 @@ async function openTaskEdit(id) {
       chaineVerrouille: !!t.tests_demarres });
     if (f.session_id) f.session_id.value = sharedSessionKey(t.targets);
     deplierAvanceSiRempli(f);
+    // La chaîne peut démarrer d'ici : code poussé, rien qui tourne, et aucune chaîne déjà partie (la carte le sait).
+    const carte = (allTasks || []).find((x) => x.id === Number(id));
+    chaineDemarrable = taskKind === 'code' && !!carte && !carte.chaine && carte.status !== 'running'
+      && ((carte.workflow && carte.workflow.etapes) || []).some((e) => e.cle === 'push' && e.etat === 'fait');
     $('#taskModalTitle').textContent = tr(taskKind === 'code' ? 'task.edit.code-title' : 'task.edit.explore-title');
     setTaskPieces('task', d.images);      // les pièces, pas leur compte : on veut les VOIR
     $('#taskSubmit').innerHTML = `<svg class="ico"><use href="#i-save"/></svg>${tr('ui.save')}`;
     $('#taskSubmitOnly').hidden = true;
     showTaskModal();
+    // « Ajouter une validation » : la fenêtre s'ouvre sur la chaîne.
+    if (chaine && $('#taskChaineBox')) {
+      $('#taskChaineBox').scrollIntoView({ block: 'center' });
+      const filtre = $('#taskChaineFiltre'); if (filtre) filtre.focus({ preventScroll: true });
+    }
     /* L'agent qui a porté la session, replacé dans le combo. Supprimé depuis, il garde son
        NOM sur la session : on l'affiche quand même, et le combo reste inerte — sinon la
        relecture d'une session ancienne perdrait l'information sans rien dire. */
@@ -391,6 +405,7 @@ async function dupliquerTask(id) {
   if (f.notify_jira) f.notify_jira.checked = !!t.notify_jira;
   if (f.review_after) f.review_after.checked = !!t.review_after;
   if (f.plan_first) f.plan_first.checked = !!t.plan_first;
+  if (f.commune) f.commune.checked = !!t.commune;
   cliPreselection = t.cli_id || '';    // le binaire fait partie de ce qu'on copie
   /* « AUCUN » SE COPIE AUSSI. La duplication reprend le vérificateur de l'original — son
      commentaire le dit — donc un « aucun » délibéré ne doit pas se faire remplacer par le

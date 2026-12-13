@@ -51,6 +51,7 @@ async function dupliquerLocalTask(id) {
   if (f.label) f.label.value = t.label || '';
   if (f.ask_questions) f.ask_questions.checked = !!t.ask_questions;
   if (f.plan_first) f.plan_first.checked = !!t.plan_first;
+  if (f.commune) f.commune.checked = !!t.commune;
   if (f.notify_jira) f.notify_jira.checked = !!t.notify_jira;
   if (f.review_after) f.review_after.checked = !!t.review_after;
   cliPreselection = t.cli_id || '';    // le binaire fait partie de ce qu'on copie
@@ -97,6 +98,7 @@ async function openLocalTaskEdit(id) {
   if (f.label) f.label.value = t.label || '';
   if (f.ask_questions) f.ask_questions.checked = !!t.ask_questions;
   if (f.plan_first) f.plan_first.checked = !!t.plan_first;
+  if (f.commune) f.commune.checked = !!t.commune;
   if (f.notify_jira) f.notify_jira.checked = !!t.notify_jira;
   if (f.review_after) f.review_after.checked = !!t.review_after;
   cliPreselection = t.cli_id || '';    // le binaire choisi, relu par showTaskModal
@@ -161,6 +163,7 @@ function setupTaskJira(branch) {
   // Les captures proposées appartiennent à l'ouverture précédente.
   piecesJiraProposees = [];
   const pieces = $('#taskJiraPieces'); if (pieces) { pieces.hidden = true; pieces.innerHTML = ''; }
+  oublierCommentairesJira();   // ceux du ticket d'avant
 }
 /* MES TICKETS, SOUS LE CHAMP. La plupart des sessions de codage partent d'un ticket : le champ
    propose ceux qui me sont affectés dès qu'on y entre, filtrés à la frappe (clé ou titre) ; en
@@ -232,6 +235,7 @@ $('#taskJiraFetch') && $('#taskJiraFetch').addEventListener('click', async () =>
     cleJiraDeLaSession = d.key;
     poserAttenduJira(d.attendu);   // `&&? …` : le scénario attendu de l'étape tests, à part de la demande
     await proposerPiecesJira(d);   // ses captures, à cocher, comme depuis « Faire coder l'IA »
+    proposerCommentairesJira(d);   // et ses commentaires, à cocher pour la demande
     $('#taskJiraStatus').textContent = tr('task.jira.added', { key: d.key });
     synchroniserJetonsDepots();   // les dépôts que le ticket nomme (`&&dépôt:branche`) rejoignent les lignes
     f.prompt.focus();
@@ -279,6 +283,9 @@ fermerAuFond('#taskModal', closeTaskModal);
 $('#taskForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
+  // Lu tout de suite : un envoi qui s'arrête en chemin ne doit pas laisser le prochain démarrer la chaîne.
+  const demarrerChaine = chaineADemarrer && !!editingTaskId;
+  chaineADemarrer = false;
   /* LANCER PLUS TARD : lue une fois pour les trois saveurs. `false` = date passée, déjà signalée
      sous le champ — on s'arrête là plutôt que de créer une session qui ne partirait jamais. */
   const programmeA = lireDateProgrammee(f);
@@ -317,6 +324,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
           session_id: f.session_id ? f.session_id.value : '',
           ask_questions: f.ask_questions ? f.ask_questions.checked : false,
           plan_first: f.plan_first ? f.plan_first.checked : false,
+          commune: f.commune && !$('#taskCommuneRow').hidden ? f.commune.checked : false,
           cli_id: f.cli_id ? f.cli_id.value : '',
           ...corpsGitLocal(f),
         } }));
@@ -330,10 +338,12 @@ $('#taskForm').addEventListener('submit', async (e) => {
         prompt: f.prompt.value, dirs, files: fichiers, session_id: f.session_id ? f.session_id.value : '',
         ask_questions: f.ask_questions ? f.ask_questions.checked : false,
         plan_first: f.plan_first ? f.plan_first.checked : false,   // « Planifier d'abord » : câblée ici aussi
+        commune: f.commune && !$('#taskCommuneRow').hidden ? f.commune.checked : false,   // « Un seul agent » : idem
         /* La modale est commune aux trois saveurs, mais CHAQUE SAVEUR A SON ENVOI : la case
            « partager » doit donc être câblée trois fois, sans quoi elle ne ferait rien ici. */
         shared: f.shared ? f.shared.checked : false,
         cli_id: f.cli_id ? f.cli_id.value : '',   // le binaire : câblé ici aussi, même raison
+        skills: skillsChoisis(),                  // les skills cochés : idem, la liste s'affiche aussi hors dépôt
         ...corpsGitLocal(f),                      // branche, message, push, MR, convergence : idem
       } }));
       if (programmeA) {
@@ -411,6 +421,8 @@ $('#taskForm').addEventListener('submit', async (e) => {
     review_after: f.review_after ? f.review_after.checked : false,
     // « Planifier d'abord » : lu à la création ET à l'édition — la même route PUT accepte le champ.
     plan_first: f.plan_first ? f.plan_first.checked : false,
+    // « Un seul agent pour tous les dépôts » : codage à deux lignes ou plus — sinon la case est masquée et vaut non.
+    commune: taskKind === 'code' && f.commune && !$('#taskCommuneRow').hidden ? f.commune.checked : false,
     // « …puis converger » : retenu sur la session — son premier « Lancer » converge (la carte, le cockpit).
     ...(taskKind === 'code' && f.converge_after && !$('#taskConvergeRow').hidden ? { converge_after: f.converge_after.checked } : {}),
     // Le binaire de cette session : vide = le défaut. Création et édition, la route PUT l'accepte.
@@ -447,6 +459,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
   if (cleJiraDeLaSession) {
     const pieces = await piecesJiraCochees();
     if (pieces.length) body.files = [...(body.files || []), ...pieces];
+    body.jira_key = cleJiraDeLaSession;   // ses commentaires se reproposeront dans les suivis
   }
   if (piecesNoteProposees.length) {
     const pieces = await piecesNoteCochees();
@@ -469,6 +482,11 @@ $('#taskForm').addEventListener('submit', async (e) => {
       if (editingTaskId) {
         await api(`/tasks/${editingTaskId}`, { method: 'PUT', body });
         await majProgrammationEdition(f, `/tasks/${editingTaskId}/schedule`, programmeA);
+        if (demarrerChaine) {
+          await api(`/tasks/${editingTaskId}/chaine/relancer`, { method: 'POST' });
+          toast(tr('task.chaine.saved-started'));
+          return;
+        }
         toast(tr('toast.session-mise-a-jour'));
         return;
       }

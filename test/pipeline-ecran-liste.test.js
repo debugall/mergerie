@@ -186,5 +186,304 @@ describe('Pipelines — la liste, à l’écran', { skip: SAUT }, () => {
     assert.deepEqual(plein.definition.noeuds.map((n) => n.cle), ['depart', 'l10a']);
   });
 
+  /* ---------- Ce qui suit : les gestes de la liste qui n'avaient pas encore leur test d'écran ---------- */
+
+  const R = '#plEditeurCorps';
+  const lancement = (id) => page.locator(`#plLancement[data-run="${id}"]:not([hidden])`);
+  const finie = (run) => page.locator(`#plListe [data-sec="finis"] .pl-fini[data-run="${run}"]`);
+  async function retourListe() {
+    await page.locator('#plLancement [data-action="pl-retour-liste"]').click();
+    await page.locator('#plListe:not([hidden])').waitFor();
+    await page.locator('#plLancement').waitFor({ state: 'hidden' });
+  }
+  /* Fermer l'éditeur, changements compris (la confirmation, si elle vient, est acceptée). */
+  async function fermerEditeur() {
+    if (await page.locator('#plEditeurModal').isHidden()) return;
+    await page.locator('#plEditeurModal [data-action="pl-ed-fermer"]').click();
+    await page.waitForFunction(() => document.querySelector('#plEditeurModal').hidden || !document.querySelector('#confirmModal').hidden);
+    if (await page.locator('#confirmModal').isVisible()) await page.locator('#confirmOk').click();
+    await page.locator('#plEditeurModal').waitFor({ state: 'hidden' });
+  }
+  async function fermerLancer() {
+    await page.locator('#plLancerModal .pl-fen-pied [data-action="pl-lan-fermer"]').click();
+    await page.locator('#plLancerModal').waitFor({ state: 'hidden' });
+  }
+  /* Ouvrir un pipeline par son « Modifier », et retoucher le DESSIN (pas un champ) : un nœud sélectionné puis
+     supprimé au clavier. Aucun `input` n'est émis : la fenêtre n'est pas « saisie », seul le dessin est modifié. */
+  async function ouvrirEtRetoucher(uid, cle) {
+    await ligne(uid).locator('[data-action="pl-modifier"]').click();
+    await page.locator(`${R}.pl-editeur .pl-zone`).waitFor();
+    await page.waitForFunction((u) => PL_FEN.uid === u, uid);
+    await page.locator(`${R} [data-outil="tout"]`).click();
+    await page.locator(`${R} .pl-noeud[data-cle="${cle}"] .pl-noeud-nom`).click();
+    await page.locator(`${R} .pl-noeud[data-cle="${cle}"][data-sel]`).waitFor();
+    await page.locator(`${R} .pl-zone`).focus();
+    await page.keyboard.press('Delete');
+    await page.locator(`${R} .pl-noeud[data-cle="${cle}"]`).waitFor({ state: 'detached' });
+    await page.waitForFunction((sel) => document.querySelector(sel).dataset.modifie === '1', R);
+  }
+  /* Un pipeline à déclencheur automatique (un événement que personne n'émet) : la bascule « armé » paraît. */
+  async function automatique(nom, type = 'test.etape') {
+    const definition = {
+      format: 1, formulaire: [],
+      noeuds: [{ cle: 'depart', type: 'declencheur.evenement', nom: 'Événement', col: 0, lig: 0, params: { evenement: 'test.liste' } }, { cle: 'a', type, nom: 'a', col: 1, lig: 0, params: {} }],
+      fleches: [{ id: 'f1', de: 'depart', issue: 'fait', vers: 'a' }],
+    };
+    const r = await e.app.api('POST', '/api/pipelines', { name: nom, definition });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.draft, false, JSON.stringify(r.body.validation));
+    return r.body.uid;
+  }
+  const arme = async (uid) => (await e.pipelines()).find((x) => x.uid === uid).enabled;
+
+  test('E-LST-02 L4 recherche sans résultat : « aucun pipeline » paraît, et s’efface avec la recherche', async () => {
+    const p = outil.creer([['l4r']], [['depart', 'fait', 'l4r']], { nom: 'Gamma recherche' });
+    await relire(page);
+    await ligne(p.uid).waitFor();
+    await page.locator('#plRecherche').fill('zzz-introuvable');
+    await page.locator('#plListe [data-no-match]').waitFor({ state: 'visible' });
+    assert.equal(await ligne(p.uid).isHidden(), true);
+    await page.locator('#plRecherche').fill('');
+    await page.locator('#plListe [data-no-match]').waitFor({ state: 'hidden' });
+    await ligne(p.uid).waitFor({ state: 'visible' });
+  });
+
+  test('E-LST-10 L12 L13 « Importer » ouvre le choix du fichier ; un dépôt inconnu ici est listé, et « Ouvrir » mène à l’éditeur', async () => {
+    const doc = {
+      mergerie_pipeline: 1, name: 'Venu d’un autre poste',
+      definition: {
+        format: 1, formulaire: [],
+        noeuds: [{ cle: 'depart', type: 'declencheur.evenement', nom: 'Événement', col: 0, lig: 0, params: { evenement: 'test.liste', depots: [{ depot: 'gitlab:autre/poste' }] } },
+          { cle: 'i1', type: 'test.etape', nom: 'i1', col: 1, lig: 0, params: {} }],
+        fleches: [{ id: 'f1', de: 'depart', issue: 'fait', vers: 'i1' }],
+      },
+    };
+    const fichier = fichierTemporaire('ailleurs.json');
+    fs.writeFileSync(fichier, JSON.stringify(doc));
+    const [choix] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#plListe [data-action="pl-importer"]').click()]);
+    assert.equal(choix.isMultiple(), false);
+    await choix.setFiles(fichier);
+    await page.locator('#confirmModal:not([hidden]) #confirmBody .pl-rechoisir li').first().waitFor();
+    const lignes = await page.$$eval('#confirmBody .pl-rechoisir li', (ls) => ls.map((l) => l.textContent));
+    assert.equal(lignes.length, 1);
+    assert.match(lignes[0], /gitlab:autre\/poste/);
+    let importe;
+    await attendreServeur(async () => { importe = (await e.pipelines()).find((x) => x.name === 'Venu d’un autre poste'); return !!importe; }, 'le pipeline importé existe');
+    assert.equal(importe.draft, true, 'un dépôt à re-choisir : brouillon');
+    await page.locator('#confirmOk').click();
+    await page.locator('#plEditeurModal:not([hidden])').waitFor();
+    await page.waitForFunction((u) => PL_FEN.uid === u && document.querySelector('#plEditeurNom').value === 'Venu d’un autre poste', importe.uid);
+    await fermerEditeur();
+  });
+
+  test('E-LST-10 L14 importer un fichier illisible : un toast d’erreur, aucun pipeline créé', async () => {
+    const avant = (await e.pipelines()).length;
+    const fichier = fichierTemporaire('illisible.json');
+    fs.writeFileSync(fichier, 'pas du json {');
+    await page.locator('#plImportFichier').setInputFiles(fichier);
+    await page.locator('.toast.err', { hasText: 'pas un export de pipeline lisible' }).waitFor();
+    // Refusé avant tout appel : le compte est déjà définitif quand le toast paraît.
+    assert.equal((await e.pipelines()).length, avant);
+  });
+
+  test('E-LST-07 L16 suppression refusée (un lancement tourne) : « Ouvrir le lancement » ouvre CE lancement', async () => {
+    const p = outil.creer([['l16a']], [['depart', 'fait', 'l16a']], { nom: 'Refus puis ouvrir' });
+    outil.poser('l16a', { etat: 'en_cours' });
+    const run = await outil.lancer(p.uid);
+    await relire(page);
+    await ligne(p.uid).locator('[data-action="pl-supprimer"]').click();
+    await page.locator('#confirmModal:not([hidden])').waitFor();
+    await page.locator('#confirmOk').click();
+    await page.waitForFunction(() => !document.querySelector('#confirmModal').hidden && /refus/i.test(document.querySelector('#confirmTitle').textContent));
+    await page.locator('#confirmOk').click();
+    await lancement(run).waitFor();
+    assert.equal(await page.locator('#plListe').isHidden(), true);
+    assert.ok((await e.pipelines()).some((x) => x.uid === p.uid), 'toujours là');
+    await e.arreter(run);
+    await retourListe();
+  });
+
+  test('E-LST L17 armer puis désarmer le déclencheur automatique : l’API suit, et `aria-pressed` aussi', async () => {
+    const uid = await automatique('Armable');
+    await relire(page);
+    const bascule = (on) => ligne(uid).locator(`[data-action="pl-armer"][aria-pressed="${on}"]`);
+    await bascule('false').waitFor();
+    await bascule('false').click();
+    await attendreServeur(async () => (await arme(uid)) === true, 'le déclencheur est armé');
+    await bascule('true').waitFor();
+    await bascule('true').click();
+    await attendreServeur(async () => (await arme(uid)) === false, 'le déclencheur est désarmé');
+    await bascule('false').waitFor();
+  });
+
+  test('E-LST L18 armer un dessin qui écrit dehors : le refus l’explique, « Modifier » ouvre l’éditeur, rien n’est armé', async () => {
+    const uid = await automatique('Écrit dehors', 'test.ecrit');
+    await relire(page);
+    await ligne(uid).locator('[data-action="pl-armer"][aria-pressed="false"]').click();
+    await page.waitForFunction(() => !document.querySelector('#confirmModal').hidden && /armé|armed/i.test(document.querySelector('#confirmTitle').textContent));
+    await page.locator('#confirmOk').click();
+    await page.locator('#plEditeurModal:not([hidden])').waitFor();
+    await page.waitForFunction((u) => PL_FEN.uid === u, uid);
+    assert.equal(await arme(uid), false);
+    await fermerEditeur();
+    await ligne(uid).locator('[data-action="pl-armer"][aria-pressed="false"]').waitFor();
+  });
+
+  test('E-LST-09 L23 « Dupliquer » un modèle livré : un pipeline neuf, l’éditeur ouvert sur la copie', async () => {
+    const avant = new Set((await e.pipelines()).map((x) => x.uid));
+    const modele = page.locator('#plListe .pl-modele').first();
+    const cle = await modele.getAttribute('data-modele');
+    await modele.locator('[data-action="pl-modele-dupliquer"]').click();
+    let copie;
+    await attendreServeur(async () => { copie = (await e.pipelines()).find((x) => !avant.has(x.uid)); return !!copie; }, 'la copie du modèle existe');
+    assert.equal(copie.builtin, false, `copie de ${cle} : modifiable`);
+    await page.locator('#plEditeurModal:not([hidden])').waitFor();
+    await page.waitForFunction((u) => PL_FEN.uid === u && PL_FEN.mode === 'pipeline', copie.uid);
+    await ligne(copie.uid).waitFor();
+    await fermerEditeur();
+  });
+
+  test('E-LST L25 L26 « Arrêter » depuis « en cours » : arrêté, la ligne passe aux finis ; « Reprendre » le fait repartir', async () => {
+    const p = outil.creer([['l25a']], [['depart', 'fait', 'l25a']], { nom: 'Arrêter et reprendre' });
+    outil.poser('l25a', { etat: 'en_cours' });
+    const run = await outil.lancer(p.uid);
+    await relire(page);
+    const enCours = page.locator(`#plListe [data-sec="en_cours"] .pl-run[data-run="${run}"]`);
+    await enCours.locator('[data-action="pl-arreter"]').click();
+    await e.attendreRun(run, (v) => v.etat === 'arrete', 'le lancement est arrêté');
+    await enCours.waitFor({ state: 'detached' });
+    await finie(run).locator('[data-action="pl-reprendre"]').click();
+    const v = await e.attendreRun(run, (x) => x.etat !== 'arrete', 'le lancement est repris');
+    assert.equal(v.etat, 'en_cours');
+    await page.locator(`#plListe [data-sec="en_cours"] .pl-run[data-run="${run}"]`).waitFor();
+    await e.arreter(run);
+  });
+
+  test('E-LST L27 « Relancer » une ligne finie : la fenêtre « Lancer » préremplie des entrées de CE lancement', async () => {
+    const p = outil.creer([['l27a']], [['depart', 'fait', 'l27a']], { nom: 'Relancer depuis la liste', formulaire: [{ cle: 'note', type: 'texte', libelle: 'Note' }] });
+    outil.programmer('l27a', { issue: 'fait' });
+    const run = await outil.lancer(p.uid, { note: 'Bonjour la liste' });
+    assert.equal((await e.lire(run)).etat, 'termine');
+    await relire(page);
+    await finie(run).locator('[data-action="pl-relancer"]').click();
+    await page.locator('#plLancerModal:not([hidden])').waitFor();
+    await page.waitForFunction(() => { const t = document.querySelector('#plLancerForm [data-champ="note"] .pl-f-texte'); return t && t.value === 'Bonjour la liste'; });
+    assert.match(await page.locator('#plLancerTitre').innerText(), new RegExp(`#${run}\\b`));
+    await fermerLancer();
+  });
+
+  test('E-LST L28 L29 le titre d’une ligne finie, puis le « #id » du dernier lancement d’un pipeline, ouvrent ce lancement', async () => {
+    const p = outil.creer([['l28a']], [['depart', 'fait', 'l28a']], { nom: 'Ouvrir par le titre' });
+    outil.programmer('l28a', { issue: 'fait' });
+    const run = await outil.lancer(p.uid);
+    await relire(page);
+    await finie(run).locator('.pl-lien-titre').click();
+    await lancement(run).waitFor();
+    await retourListe();
+    const dernier = ligne(p.uid).locator('.pl-dernier [data-action="pl-ouvrir-lancement"]');
+    assert.equal((await dernier.innerText()).trim(), `#${run}`);
+    await dernier.click();
+    await lancement(run).waitFor();
+    await retourListe();
+  });
+
+  test('E-LST-08 L39 l’historique par pages de cinquante : « Afficher la suite » charge le reste, puis disparaît', async () => {
+    const p = outil.creer([['l39a']], [['depart', 'fait', 'l39a']], { nom: 'Cinquante et un' });
+    outil.programmer('l39a', { issue: 'fait' });
+    // 51 lancements par le moteur en processus (instantanés) : le moyen le moins cher qui soit un vrai lancement.
+    for (let i = 0; i < 51; i += 1) await outil.lancer(p.uid);
+    assert.equal((await e.app.api('GET', `/api/pipeline-runs?uid=${p.uid}`)).body.total, 51);
+    await relire(page);
+    await page.locator('#plListe [data-action="pl-tout-voir"]').click();
+    await page.locator('#plHistoModal:not([hidden])').waitFor();
+    await page.locator('#plHistoRecherche').fill('Cinquante et un');
+    // Le total dit 51 : c'est la réponse de LA recherche (sans elle, il en compte bien plus).
+    await page.waitForFunction((uid) => {
+      const rs = [...document.querySelectorAll('#plHistoListe .pl-rang')];
+      return /\b51\b/.test(document.querySelector('#plHistoTotal').textContent) && rs.length === 50 && rs.every((r) => r.dataset.uid === uid);
+    }, p.uid);
+    await page.locator('#plHistoPlus').waitFor({ state: 'visible' });
+    await page.locator('#plHistoPlus').click();
+    await page.waitForFunction(() => document.querySelectorAll('#plHistoListe .pl-rang').length === 51);
+    await page.locator('#plHistoPlus').waitFor({ state: 'hidden' });
+    const ids = await page.$$eval('#plHistoListe .pl-rang', (rs) => rs.map((r) => Number(r.dataset.run)));
+    assert.equal(new Set(ids).size, 51, 'aucun lancement en double');
+    await page.locator('#plHistoModal [data-action="pl-histo-fermer"]').click();
+    await page.locator('#plHistoModal').waitFor({ state: 'hidden' });
+  });
+
+  test('E-LST-08 L40 l’historique : « Ouvrir » et « Relancer » ferment la fenêtre et mènent au bon lancement', async () => {
+    const p = outil.creer([['l40a']], [['depart', 'fait', 'l40a']], { nom: 'Historique ouvrir' });
+    outil.programmer('l40a', { issue: 'fait' });
+    const premier = await outil.lancer(p.uid);
+    const second = await outil.lancer(p.uid);
+    const ouvrirHisto = async () => {
+      await page.locator('#plListe [data-action="pl-tout-voir"]').click();
+      await page.locator('#plHistoModal:not([hidden])').waitFor();
+      await page.locator('#plHistoRecherche').fill('Historique ouvrir');
+      await page.waitForFunction((uid) => {
+        const rs = [...document.querySelectorAll('#plHistoListe .pl-rang')];
+        return rs.length === 2 && rs.every((r) => r.dataset.uid === uid);
+      }, p.uid);
+    };
+    await relire(page);
+    await ouvrirHisto();
+    // Le plus ancien, pas le premier de la liste : c'est bien CELUI-LÀ qui s'ouvre.
+    await page.locator(`#plHistoListe .pl-rang[data-run="${premier}"] .pl-actions [data-action="pl-ouvrir-lancement"]`).click();
+    await lancement(premier).waitFor();
+    await page.locator('#plHistoModal').waitFor({ state: 'hidden' });
+    await retourListe();
+
+    await ouvrirHisto();
+    await page.locator(`#plHistoListe .pl-rang[data-run="${second}"] [data-action="pl-relancer"]`).click();
+    await page.locator('#plLancerModal:not([hidden])').waitFor();
+    await page.locator('#plHistoModal').waitFor({ state: 'hidden' });
+    await page.waitForFunction((id) => PL_LAN.source === id, second);
+    assert.match(await page.locator('#plLancerTitre').innerText(), new RegExp(`#${second}\\b`));
+    await fermerLancer();
+  });
+
+  test('E-LST F12 un clic au fond de l’éditeur, dessin modifié : la confirmation ; « Annuler » garde la fenêtre et le dessin', async () => {
+    const p = outil.creer([['f12a'], ['f12b']], [['depart', 'fait', 'f12a'], ['f12a', 'fait', 'f12b']], { nom: 'Clic au fond' });
+    await relire(page);
+    await ouvrirEtRetoucher(p.uid, 'f12b');
+    await page.locator('#plEditeurModal').click({ position: { x: 4, y: 4 } });
+    await page.locator('#confirmModal:not([hidden])').waitFor();
+    await page.locator('#confirmCancel').click();
+    await page.locator('#confirmModal').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#plEditeurModal').isVisible(), true, 'la fenêtre reste ouverte');
+    assert.equal(await page.locator(R).getAttribute('data-modifie'), '1', 'le dessin modifié est toujours là');
+    assert.equal(await page.locator(`${R} .pl-noeud[data-cle="f12b"]`).count(), 0);
+    await fermerEditeur();
+  });
+
+  test('E-LST F14 ouvrir un autre pipeline, dessin modifié : « remplacer ? » — « Annuler » le garde, « OK » charge l’autre', async () => {
+    const a = outil.creer([['f14a'], ['f14b']], [['depart', 'fait', 'f14a'], ['f14a', 'fait', 'f14b']], { nom: 'Remplacer A' });
+    const b = outil.creer([['f14c']], [['depart', 'fait', 'f14c']], { nom: 'Remplacer B' });
+    await relire(page);
+    await ouvrirEtRetoucher(a.uid, 'f14b');
+    // La fenêtre couvre la liste : on la réduit au dock (le dessin reste), puis on ouvre l'autre depuis la liste.
+    const reduireEtOuvrirB = async () => {
+      await page.locator('#plEditeurModal .modal-reduire').click();
+      await page.locator('#plEditeurModal').waitFor({ state: 'hidden' });
+      await ligne(b.uid).locator('[data-action="pl-modifier"]').click();
+      await page.waitForFunction(() => !document.querySelector('#confirmModal').hidden && !document.querySelector('#plEditeurModal').hidden);
+      assert.match(await page.locator('#confirmText').innerText(), /non enregistrés|unsaved/);
+    };
+    await reduireEtOuvrirB();
+    await page.locator('#confirmCancel').click();
+    await page.locator('#confirmModal').waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => PL_FEN.uid), a.uid, 'Annuler : toujours A');
+    assert.equal(await page.locator(R).getAttribute('data-modifie'), '1');
+    assert.equal(await page.locator('#plEditeurNom').inputValue(), 'Remplacer A');
+
+    await reduireEtOuvrirB();
+    await page.locator('#confirmOk').click();
+    await page.waitForFunction((u) => PL_FEN.uid === u && document.querySelector('#plEditeurNom').value === 'Remplacer B', b.uid);
+    await page.locator(`${R} .pl-noeud[data-cle="f14c"]`).waitFor();
+    await page.waitForFunction((sel) => document.querySelector(sel).dataset.modifie === '0', R);
+    await fermerEditeur();
+  });
+
   test('aucune erreur de page pendant le parcours', () => { assert.deepEqual(e.erreurs, []); });
 });

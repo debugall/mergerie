@@ -104,6 +104,7 @@ function taskHead(t) {
   return `<div class="title">
       <span class="tag ${st.cls}">${st.label}</span>
       <span class="task-projects">${tr('task.projects', { n: nb, count: nb })}</span>
+      ${t.commune && nb > 1 ? `<span class="tag sp-tag-commune" title="${esc(tr('task.badge.commune-tip'))}">${svgIco('bot')} ${esc(tr('task.badge.commune'))}</span>` : ''}
       ${t.agent_name ? `<span class="tag tag-agent" title="${esc(tr('agents.card.ran-by'))}">${svgIco('zap')} ${esc(t.agent_name)}</span>` : ''}
       ${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}
       ${t.spec_key ? `<button type="button" class="tag task-spec" data-spec-open="${esc(t.spec_key)}" title="${esc(tr('task.card.spec-title', { key: t.spec_key }))}">${svgIco('tag')} ${esc(tr('task.card.spec', { key: t.spec_key }))}</button>` : ''}
@@ -218,12 +219,15 @@ function codeCard(t) {
     <div style="min-width:0;flex:1">
       ${taskHead(t)}
       ${toggleProjetsHtml('code', t.id, cibles.length)}
+      ${/* Session commune : UN bandeau pendant la passe — un seul agent travaille, aucune ligne n'est « la » courante. */''}
+      ${communeCarteHtml(t)}
       <div class="targets"${ouvert ? '' : ' hidden'}>
         ${cibles.map((tg) => targetLine(t, tg, cibles.length > 1 ? friseHtml({ id: t.id, kind: 'code', workflow: t.workflow }, { cible: tg.id }) : '')).join('')}
       </div>
       ${suiviBlock(t, '')}
       <div class="mr-create followup" data-followform="${t.id}" hidden>
         <textarea class="followup-text" placeholder="${esc(tr('task.followup.ph'))}">${esc(t.followup_draft || '')}</textarea>
+        ${suiviJiraHtml(t)}
         ${suiviCapturesHtml()}
         ${autoSuiviCase(t)}
         ${aUnRapport(cibles) ? boutonSuiviReview(t.id) : ''}
@@ -234,6 +238,7 @@ function codeCard(t) {
     ? `<button class="btn btn-primary" data-followstopresume="${t.id}" title="${esc(tr('task.title.stop-resume'))}"><svg class="ico"><use href="#i-stop"/></svg>${tr('task.btn.stop-resume')}</button>`
     : `<button class="btn btn-primary" data-followsubmit="${t.id}">${tr('task.btn.run-iteration')}</button>`}
       </div>
+      ${apresMergeForm(t)}
     </div>
     ${taskActions([
     /* LE CHEMIN NORMAL EST LE BOUTON FORT. « Lancer » était en secondaire gris juste au-dessus
@@ -243,6 +248,7 @@ function codeCard(t) {
     canRun ? `<button class="btn btn-primary" data-trun="${t.id}" title="${t.status === 'new' ? tr('task.title.run-all') : tr('task.title.rerun-all')}"><svg class="ico"><use href="#i-play"/></svg>${t.status === 'new' ? tr('local.run-short') : tr('task.btn.rerun')}</button>` : '',
     canRun ? `<button class="btn" data-tconverge="${t.id}" data-label="${esc(tr('task.projects', { n: (t.targets || []).length, count: (t.targets || []).length }))}" title="${tr('task.title.converge')}"><svg class="ico"><use href="#i-zap"/></svg>${tr('report.btn.converge')}</button>` : '',
     canFollow ? followBtn(t, 'tfollow', 'task.title.request-fix') : '',
+    apresMergeBouton(t),
     // Les suivis enregistrés sur les projets, tous d'un geste : un job par projet, en file.
     (() => {
       const n = cibles.filter((x) => x.followup_draft).length;
@@ -261,6 +267,10 @@ function codeCard(t) {
        un sens, et rien ne se range tout seul. */
     (!t.hidden && (t.targets || []).length && (t.targets || []).every((tg) => tg.mr_merged))
       ? `<button class="btn" data-hide="${t.id}" data-scope="task" data-on="0" title="${esc(tr('task.title.archive-merged'))}"><svg class="ico"><use href="#i-archive"/></svg>${esc(tr('task.btn.archive-merged'))}</button>` : '',
+    /* LE CODE EST POUSSÉ, SANS CHAÎNE : une validation peut encore s'ajouter — après une convergence, typiquement.
+       La fenêtre de la session s'ouvre sur la chaîne ; « Enregistrer » la garde, « Enregistrer et démarrer » la lance. */
+    t.kind === 'code' && !enCours && !t.verify_chain && ((t.workflow && t.workflow.etapes) || []).some((e) => e.cle === 'push' && e.etat === 'fait')
+      ? `<button class="btn" data-tchaine-ajout="${t.id}" title="${esc(tr('task.title.add-chain'))}"><svg class="ico"><use href="#i-check"/></svg>${esc(tr('task.btn.add-chain'))}</button>` : '',
     (t.targets || []).some((tg) => tg.status === 'error')
       ? `<button class="btn" data-treconcile="${t.id}" title="${esc(tr('task.title.reconcile'))}"><svg class="ico"><use href="#i-branch"/></svg>${tr('task.btn.reconcile')}</button>` : '',
   ], [

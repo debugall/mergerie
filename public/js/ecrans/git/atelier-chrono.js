@@ -1,8 +1,7 @@
 'use strict';
 /* Git · Dépôt local → Chronologie : la frise de l'explorateur, lue dans le dossier (branches locales et d'origin
    réunies, tags sur la branche où ils ont été posés), et les tags qu'on y crée ou supprime — poussés sur origin
-   par défaut. « Actualiser depuis origin » fait `fetch --prune --prune-tags` : ce qui a disparu d'origin
-   disparaît d'ici, et un tag local jamais poussé est nommé avant de partir. */
+   par défaut. « Actualiser depuis origin » est dans l'en-tête du dépôt (`atlActualiser`) : il ne concerne pas que cet onglet. */
 const ATL_CHRONO = { d: null, formOuvert: false, cible: '', jeton: 0 };
 
 function atlChronoReinit() { ATL_CHRONO.d = null; ATL_CHRONO.formOuvert = false; ATL_CHRONO.cible = ''; }
@@ -19,7 +18,6 @@ function atlChronoCmdTag() {
   return [msg ? `git tag -a ${atlQ(nom)} -m ${atlQ(msg)} ${atlQ(cible)}` : `git tag ${atlQ(nom)} ${atlQ(cible)}`,
     pousser ? `git push origin refs/tags/${atlQ(nom)}` : ''].filter(Boolean);
 }
-const ATL_CMD_ACTUALISER = 'git fetch --prune --prune-tags --force origin';
 
 function atlChronoFormHtml(d) {
   const cible = ATL_CHRONO.cible || d.courante || d.default || '';
@@ -51,7 +49,6 @@ function atlChronoDessiner() {
   const q = (($('#atlChronoFiltre') || {}).value || '');
   box.innerHTML = `<div class="atl-chrono-barre">
       <button type="button" class="btn btn-sm" id="atlTagNouveau" aria-expanded="${ATL_CHRONO.formOuvert}">${svgIco('plus')}<span>${esc(tr('git.atelier.chrono.new-tag'))}</span></button>
-      <button type="button" class="btn btn-sm" id="atlActualiser"${d.remote ? '' : ' disabled'}${atlBulle('chrono-refresh', ATL_CMD_ACTUALISER)}>${svgIco('refresh')}<span>${esc(tr('git.atelier.chrono.refresh'))}</span></button>
       <input type="search" id="atlChronoFiltre" class="search atl-chrono-filtre" value="${esc(q)}" placeholder="${esc(tr('git.atelier.chrono.filter'))}" aria-label="${esc(tr('git.atelier.chrono.filter'))}" />
       <span class="muted atl-chrono-compte">${esc(tr('git.atelier.chrono.count', { b: d.branches.length, t: d.tags.length }))}</span>
     </div>
@@ -224,29 +221,11 @@ async function atlChronoSupprimer(nom, btn) {
   atlChronoRendre();
 }
 
-async function atlChronoActualiser(btn) {
-  let apercu;
-  try { apercu = await busy(btn, () => atlGet('actualiser')); } catch (e) { toast(explainError(e.message), true); return; }
-  const perdus = apercu.tags_locaux_seuls || [];
-  if (perdus.length) {
-    const ok = await confirmDialog({
-      title: tr('git.atelier.chrono.refresh'), text: tr('git.atelier.chrono.confirm-prune', { n: perdus.length, count: perdus.length }),
-      detail: perdus.slice(0, 20).join(', ') + (perdus.length > 20 ? '…' : ''), confirmLabel: tr('git.atelier.chrono.refresh'),
-    });
-    if (!ok) return;
-  }
-  try { await busy(btn, () => atlPost('actualiser')); } catch (e) { toast(explainError(e.message), true); return; }
-  toast(tr('git.atelier.chrono.refreshed'));
-  atlChronoRendre();
-  atlCharger({ silencieux: true });
-}
-
 $('#atlCorps') && $('#atlCorps').addEventListener('click', (e) => {
   if (!e.target.closest || !e.target.closest('#atlChrono')) return;
   const b = e.target.closest('button');
   if (b && b.id === 'atlTagNouveau') { ATL_CHRONO.formOuvert = !ATL_CHRONO.formOuvert; atlChronoDessiner(); if (ATL_CHRONO.formOuvert) $('#atlTagNom').focus(); return; }
   if (b && b.id === 'atlTagCreer') { atlChronoCreer(b); return; }
-  if (b && b.id === 'atlActualiser') { atlChronoActualiser(b); return; }
   const mois = e.target.closest('[data-frise-mois]');
   if (mois) {
     const m = Number(mois.dataset.friseMois);

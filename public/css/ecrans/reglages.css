@@ -103,3 +103,5 @@
 .datasync-poste { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; font-size: var(--fs-sm); }
 .datasync-poste-nom { font-weight: 600; min-width: 120px; }
 .datasync-poste.quiet .datasync-poste-nom { color: var(--muted); }
+/* « Rétablir le défaut », sous un gabarit de prompt : à gauche, pas étiré sur la largeur du label. */
+.prompt-defaut { align-self: flex-start; margin-top: var(--s-2); }

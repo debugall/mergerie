@@ -67,6 +67,9 @@ whose due date has passed asks just as much, and lateness is exactly what gets f
 ### Reviews
 The three stages of one merge request, behind a segmented filter — **To review · Reviewed · Done** — with a
 shared search (title, author, project, ticket, number: "!260").
+**"Done" is personal**: marking a merge request done only takes it out of YOUR queue. With a shared data
+repository, the review, its score and a re-review request travel; "done" stays on your workstation, and anyone
+puts it back "to review" whenever they like.
 **A card reads in three lines.** The **state** first — the only filled chip (*to review*, *reviewed*, *done*),
 the verification verdict and the buttons that act; then the **alerts**, in red only (failed CI, conflict,
 stale report, risk), absent when all is well; then the rest as **grey text** — reviewers, ticket, batch,
@@ -414,6 +417,14 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   (`coverage:` in `.gitlab-ci.yml`), the percentage shows next to it — the whole suite's, not this
   diff's, and the hover says so; GitHub publishes none. It is not Mergerie's verdict, which stays a
   separate badge with a separate word.
+- **The forge's 👍, from the report.** Lighter than an approval: a “looks good to me”. In the report
+  header, left of the link to the forge, the **👍** button shows how many the merge request holds on
+  the forge, and lights up when yours is among them; hovering names who gave one. One click gives yours
+  (GitLab `thumbsup` award emoji, `+1` reaction on the GitHub pull request's issue), a second takes it
+  back. The button flips at once, but what it then shows is the state read back from the forge; if the
+  forge refuses (a token without the right, a forge out of reach), it goes back to what it was and a
+  message says why. The card's count comes from discovery, at no extra call; “is yours in it?” is only
+  asked when the report opens — one call, never one per card. In demo mode, the 👍 live in memory.
 - **Publish the report LINK rather than the report** — only when the team shares a **data
   repository**. Six hundred lines copied into a comment, nobody reads them, and the next pass posts
   six hundred more. The report is already in the team's repository, in Markdown rendered by the
@@ -614,6 +625,14 @@ overridden at launch**. A
   the whole queue whatever the search and the filters: you searched “payment”, clicked, and
   thirty-seven unrelated reviews went with it. The label says what is about to go.
 - An MR that is no longer open on the forge carries the **merged** badge; the Merge button disappears.
+- **Merged, and released?** Next to the **merged** badge, `in v4.1.0` names the **first tag containing the
+  merge request** (its creation date on hover), and `not tagged yet` says it is in its target branch but no
+  tag contains it yet. It is a git fact, read in the clone at each discovery: the squash commit, else the
+  merge commit, else the MR's head (fast-forward), looked up in the tags from oldest to newest. No call to
+  the forge; tags are re-read at most once an hour, and only in a clone that already exists (Mergerie does
+  not create one for this). When it cannot tell — no clone, a commit rewritten by a rebase, an MR outside
+  its target — nothing shows, rather than a wrong `not tagged yet`. A cherry-pick onto a release branch is
+  not recognised (its SHA changes). A tag says the code is **released**, not that it is **deployed**.
 - **Filter by score colour.** Under *Reviewed* and *Done*, four checkboxes above the list — green
   (≥ 7/10), amber (4 to 6.9), red (< 4) and **`— no score`** — **combine**: “show me the red and the amber ones” is two clicks,
   and each carries the number of merge requests it will bring up. The choice is remembered between visits;
@@ -711,6 +730,25 @@ added one is *to run*. While a job runs on the session, the list of projects can
 **“Show hidden sessions”** checkbox (whose state is remembered) brings them back, and a counter reminds you
 how many are filtered out. This applies to coding, local repo coding and exploration alike. In the list, a
 long prompt is **folded to three lines** with a **“Show more”** that unrolls it.
+
+**“One agent for every repository”: the migration that spans several repositories.** A session over several
+repositories normally runs one pass per repository, each isolated: the project's agent cannot see the internal
+library it installs, nor fix it when the install fails. Ticked in the modal (shown from two lines on, repository
+coding and local coding), the box starts **a single agent** in a workspace where each repository has its own
+subfolder, under its short name (`app/`, `lib-a/` — the full path flattened only when two names clash, and
+frozen once given). The agent reads and changes every repository, goes from a library to the project and back as
+often as needed; it commits nothing. At the end, each changed repository gets its commit (the session's message),
+its push and its merge request; a repository it did not need to touch becomes **unchanged** — no error, skipped on
+its pipeline, no MR. No repository touched: the session fails and says so. There is no main repository: if one
+is, the request says so. The card carries the **Shared agent** badge and, during the pass, **a single banner** (no
+line highlighted); there is no per-line **Start** any more. The pipeline opens on a **Shared agent** phase (plan and
+coding), then each repository keeps its commit — skipped, “unchanged”, when the agent did not touch it —, its push
+and its convergence. **Resume in terminal**, the plan to approve and the agent's questions sit at card level, above
+the lines: there is only one of each. Plan, questions, follow-ups and resume belong to the
+session: one plan, one question form, one shared pass per follow-up — sent from a repository's line, it starts
+with “This follow-up is first about `lib-a/`”. **Converge** codes in one shared pass, then converges each MR; fixing
+an MR goes back through the shared agent, focused on its repository. Out of repository, the same with folders (a
+folder that is not on this machine blocks the pass).
 
 **“Plan first”: read, approve, then code.** Ticked in the session modal (repository coding and local repo
 coding), the first pass touches nothing: the agent reads the repository and returns a **plan** — files, steps,
@@ -993,11 +1031,25 @@ without unticking). Chosen, it **replaces** `Verify afterwards` and ticks auto-p
   repository's verifier runs on its own repository (its default branch), and the session's
   repositories it does not cover are put on the base or the branch, depending on the side, in your
   **local clone** (Settings → Repositories → local directories) for the run, then put back.
+- **Your directories are checked all together, before the first launch.** Every directory the chain will
+  have to put on another ref — those of *in place* verifiers and your local clones put in position, for
+  **every** verifier of the chain — is inspected first. Uncommitted changes (or a checkout not allowed, a
+  clone not found) in several of them: **one refusal listing them all** (“3 repositories cannot be
+  prepared — fix them all, then run again”, then one repository per line), with nothing launched or
+  touched. You clean everything up and `Run again` once.
 - **The same verifier never runs twice at once**: started elsewhere (another session, a preparation,
   a merge request), it waits for its turn in the queue.
 
 The session card shows the chain verifier by verifier — `base ✓ · branch ✗`, the current attempt —,
 each side opening its report.
+
+**Adding a validation afterwards.** A session whose code is pushed and that has no chain — after a
+convergence, typically — shows **`Add a validation`** on its card. The session window opens on the chain:
+tick the verifiers and, if you want, **`Write the tests at the end of the chain`** with its **`Expected
+scenario`**. **`Save`** keeps the chain **without starting it**: the card's strip grows (Validation, Tests,
+Validated) and **`Continue`** will start it when you want. **`Save and start the chain`** saves it and
+starts it right away; the session then carries on through the next steps, as if the chain had been chosen
+from the start. That second button only shows when editing a pushed session whose chain never started.
 
 **The diagnosis by the session that wrote the code.** Red twice on the **branch**, a verifier no longer
 stops on “your turn” right away: the **coding session is resumed** — it knows what it changed and why
@@ -1013,6 +1065,41 @@ instruction has it read the test repository directly. It ends with a cause:
 
 **Two rounds at most** per verifier; beyond that, it is your turn. `Run again` after a fix by hand gives
 the diagnosis its rounds back. The chain waits for a diagnosis to finish before starting anything else.
+
+**Fix with the agent.** Red branch, chain stopped: the card and the timeline (AI Dev, Supervision) offer **`Fix with
+the agent`**. The session that wrote the code takes the failure with the instruction to **fix** its branch — even
+past the two diagnosis rounds, since you ask for it; the timeline calls that round “Fix”. It pushes: the commits
+change and the chain reruns the branch. It pushes nothing (it ran the tests and they pass, or the cause was outside
+the code): the branch is **rerun once on the same commits**, and the chain moves on if it is green. When nothing
+changed since the failure and the diagnosis concluded neither environment nor flaky scenario, `Fix with the agent`
+comes first and `Run again` becomes **`Rerun unchanged`**: the same commits will most likely give the same red —
+only useful if you repaired something outside the code.
+
+The button first opens **the prompt about to be sent**: read it, add your guidance wherever you like (“start with
+the container logs”, “don't touch the schema”), then **`Start the fix`**. `Back to the original prompt` undoes your
+changes. Keep the `DIAGNOSTIC` block at the end: the chain reads the conclusion from it — removed, it is put back.
+
+**Update with the base and rerun.** Green base, red branch: often the branch is simply **behind** — the fix that
+makes the base pass landed after it started. When the chain stops, Mergerie measures that lag without touching
+anything (then every ten minutes while it waits); when behind, the card and the timeline offer **`Update with main
+(3 commits) and rerun`**, ahead of the other actions. Clean merge: Mergerie merges the base into the branch and
+pushes, **no AI and no force**. Conflicts: the session that wrote the code gets the merge to do and the conflicting
+files, resolves them and finishes the merge; Mergerie pushes after its pass. Either way the commits change and the
+chain reruns the branch; the card shows the pushed commit, or what the agent did. A merge, never a rebase: a merge
+request's branch is not rewritten.
+
+What the agent gets, on every round (diagnosis or fix): **the verifier's commands in order**, each with its exit
+code, and the output of the failing one; the failing tests with their messages; the end of the log. Each finished
+round says on the timeline and the card whether it **pushed a commit** (its short SHA) or **no commit**.
+
+**The chain on the card** reads top to bottom. First the status, **one sentence** — what is running (“unitaires on
+branch · attempt 2”, “The session is diagnosing…”) or what is waiting for you (“unitaires is red on the base: repair
+it…”) — and the actions, only one in blue. Then **one line per verifier** (base, branch, with the tests), the
+diagnosis below it only when it explains a current red. Then the tests: **`To do`** gathers what needs your eyes
+(review the tests commit, an existing test changed, code touched at the tests step), each with its diff; `Asked /
+Written` lists each file as *new*, *modified* or *deleted*. Last, **`History`**, folded: the diagnoses, fixes and
+updates with the base already concluded, dated. A branch that turned green again no longer leaves the timeline's
+Validation step orange because of an old diagnosis.
 
 **The tests, then “validated”.** Below the chain, **`Write the tests at the end of the chain`** adds a last
 step once everything is green. Ticked, it opens an **`Expected scenario`** box: what to add as tests — the
@@ -1111,11 +1198,17 @@ repositories it covers (one that covers none, say a test repository's, goes to a
 “Validated” to all of them. On a session **card** (Coding, Local repo coding), each repository's or folder's
 strip sits **in its own line**, under “Collapse projects” (“Collapse folders” for local sessions); with the
 lines folded, the card shows an **overview**, one line per repository — its phases as dots on a rail, the one
-it is at and its status —, and `Continue`.
+it is at and its status, then the ones still to come spelled out (“then Convergence → Validated”) — with each repository's **full** name (the column takes the width of
+the longest one), and `Continue`. Unfolded, each line is a **block** you can tell apart (accent bar on its
+left, the name as its title) that holds what belongs to it: a follow-up saved for that repository, its
+questions, its plan. The repository the agent is working on stands out: tinted, ringed, its side bar
+wider and pulsing.
 A convergence loop cut by a server stop is stopped at restart, the step it was at marked failed.
 
 **`Continue`.** When the workflow stops on a step, a **`Continue`** button next to the current step starts it
-again from there: failed coding → coding runs again on the projects that did not finish; refused push →
+again from there: failed coding → coding runs again on the projects that did not finish — unless a
+**follow-up** is what failed: the button becomes **`Replay the follow-up`** and runs that follow-up again, on
+those projects only, not the initial request (the project's line offers the same button, instruction on hover); refused push →
 what is committed is pushed; convergence cut or failed → convergence resumes (code already done is not
 redone, the open MR is reused), then the chain starts by itself; stopped verifier, diagnosis or scenario →
 the chain runs again from what is not green (like `Run again`); a chain that never started although the
@@ -1126,7 +1219,7 @@ brings `Continue` back, which resumes convergence. Nothing shows while a job run
 On a **local repo** session, the strip follows each folder: **Plan** when the box is ticked, **Coding**, then — with a branch — **Commit**,
 **Push**, **Merge request** (skipped, with the reason, when the folder's remote is not a known repository)
 and the convergence loop; with several folders, one strip per folder. `Continue` there codes again only
-the failed folders, and resumes a stopped commit, push, MR or convergence through “Converge” when the
+the failed folders (or replays the follow-up that failed there), and resumes a stopped commit, push, MR or convergence through “Converge” when the
 session was meant to converge.
 
 **“Start my day”.** Type ticket keys, or tick them in **`My tickets`** (your unfinished tickets — one Jira
@@ -1171,6 +1264,15 @@ Jira API and **added at the top of the prompt** as a context block — visible a
 launch. The number is **pre-filled** if the working branch already contains a key (e.g.
 `feature/PROJ-1234-…`). Available for coding **and** exploration.
 
+**Pick the ticket's comments.** Until now only the title, the description and the `#tech` comment
+reached the agent. A session opened from a ticket (*Fetch*, *Have the AI code* or local repo coding)
+shows **`Add comments`** with their count: the list gives them in full, with author and date — a long
+one folds and unfolds, a screenshot shows as a thumbnail —, filterable, and the ones you tick are
+written into the request, in a block right after the ticket's content; unticking removes them. Ticking
+a comment also ticks the screenshots it shows, attached to the session. The `#tech` comment stays
+included, shown ticked and greyed (“already in the context”). No extra Jira call: the comments come
+with the ticket.
+
 - **Coding** — the AI modifies the code. For each project: a working branch, and an optional **starting
   branch** (a dropdown with search; empty = the repository's default branch). **Changing the starting branch of a
   project that already ran** recreates its working branch from the new one at the next run, then force-pushes it
@@ -1197,7 +1299,7 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   a request already written in the dialog wins. Lines starting with **`&&? …`** write the tests' **expected
   scenario** the same way (same rule: `#tech` wins, consecutive lines joined): they fill the `Expected scenario`
   box under the chain, never the request, and leave every context sent to an agent — the session's, a review's,
-  a convergence's, the exported script's. A typical ticket: `&&api-core:feature/PROJ-12<develop` then
+  a convergence's. A typical ticket: `&&api-core:feature/PROJ-12<develop` then
   `&&> Add the /installments/quote endpoint` and `&&? A 3-installment quote returns 3 amounts summing to the total`
   — all that is left is to read it over and launch. Local repo
   coding opened from a ticket gets it too. A repository named twice keeps the last branch
@@ -1242,6 +1344,26 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   is still alive — an AI that pauses to ask “should I continue?” in plain text has committed nothing, and that
   button is the one that answers it. Its label carries the **count of follow-ups already sent** — “Send a
   follow-up (2)” — on every session, question and local repo card.
+  **The ticket's comments in a follow-up.** A coding session opened from a Jira ticket (or whose branch or
+  MR carries a key) offers **`Comments of ticket PROJ-123`** in its follow-up forms: the ticked comment is
+  written into the follow-up as text you can edit or add to before sending, and its screenshots are
+  attached to the follow-up. The ticket is read once, on the first click. When the session knows no
+  ticket (an older one, a branch without a key), a small field takes the key, and the session remembers
+  it for the next follow-ups.
+  **How full the agent's context is.** Each project line (and each folder of an out-of-repository
+  session) shows the size of its agent session's context at the last turn, against the model's limit —
+  `context 142k / 200k` —, amber past 70 %, red past 90 %, so you know when a long-running session is
+  worth compacting (the bubble gives the model and when it was measured). With Claude the figure comes
+  from the agent's own stream; with Copilot, from its session log; with no known limit, the figure
+  alone; when the agent does not tell, no gauge rather than a guess. The measure stays on this machine,
+  with its session.
+  **Resume after merge.** A merged MR that needs another pass — QA feedback, something missed: **`Resume
+  after merge`** on the card continues the **same** agent session, which remembers what it wrote, on a
+  **new working branch** created from the branch the MR was merged into, up to date. You pick the name
+  (`ai/x-2` is suggested) and, on a multi-repository session, which merged projects to resume; then push
+  and open the new MR as usual. The merged MR stays on the project line as **`Previous MR !214`**. A
+  branch name already taken on the remote is refused before anything changes, and when this machine has
+  no agent session to resume, the form says so: a fresh one starts with the transcript of the passes.
   When coding ends, **`AI output`** shows what the agent says it did (like an exploration's answer) — useful
   to understand its work, or **when nothing changed**: if the prompt was incomplete and the AI **answered
   instead of coding** (e.g. “give me the file name”), its answer is **surfaced directly** in the project's
@@ -1386,8 +1508,9 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   existing session. Resuming was first validated by a test bench in *Settings → AI sessions*.
 - **⚡ Converge from a session — *from prompt to converged MR*.** The
   `…then converge up to 8/10 (3 passes max)` checkbox of the **new session dialog** — **kept on the session**:
-  it is read back and can be changed when editing as long as the session has not been started, and its first
-  **`Start`** (the card, Supervision, “Start my day”) converges; a later re-run stays a re-run — and the
+  it is read back and can be changed when editing, even after a run, and the full **`Start`** (the card, Supervision,
+  “Start my day”) converges as long as the session has not converged yet — ticked on a session already run, its next
+  start converges; once converged, a re-run stays a re-run — and the
   `Converge` button of an **existing session** — chain **the whole path** without intervention: the AI **codes**
   the task → **commit** → **push** → **creates the MR** (target = the starting branch) → then starts the
   **convergence loop** (review → fix → re-review) until the threshold. You write an intention, you come
@@ -1410,8 +1533,8 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   (the instruction on hover), which runs it again in that folder only, and keeps **`Send a follow-up`**, prefilled with
   that instruction so you can fix it before sending it again. As with repositories, while one folder works the
   others keep their follow-up — queued, or saved under their line with its “when the work in progress finishes”
-  box — and the card offers `Send saved follow-ups (N)`. `Continue` and `Re-run failed projects` redo the original
-  task instead. Each processed folder also has its **`View diff`**:
+  box — and the card offers `Send saved follow-ups (N)`. `Continue` replays the failed
+  follow-up too; `Re-run failed projects` redoes the original task instead. Each processed folder also has its **`View diff`**:
   everything the session changed there, from the first pass to the last (including what you changed yourself between
   two passes, like a manual commit on a branch), in the same view as a coding project's diff — read from Mergerie's
   tracking repository, nothing is written to your folder. As with repository
@@ -1441,97 +1564,7 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   or the tests step writes goes to the remote branch, from Mergerie's clone: a `git pull` in your folder brings it
   back. The validation session is not run again by itself (its chain is); it goes away with the local repo session
   when that one is deleted.
-  **Export as script** (download icon on the card, which opens a modal with three boxes: **with convergence**,
-  **blank script** and **yolo mode** — ticked by default when the machine runs in yolo; unticked, the script carries the
-  secure mode's options, the agent edits the working folder's files without asking but without `--dangerously-skip-permissions`,
-  and the prompt no longer tells it it may write elsewhere. The machine's setting is left unchanged): a standalone bash script, `<label>.sh`, that replays the
-  session without the tool — in each folder, the branch (the session's, otherwise `ai/<label>`), the session's
-  agent with its options and **the same prompt** (standing instructions included), then commit, push and merge
-  request towards the starting branch (GitLab or GitHub, from the `origin` remote). At the top of the file, to
-  edit freely: the **folders**, one per line, written from their common parent folder `WORKSPACE_DIR`
-  (by name, `'optim'`); a folder can carry **its own branches**, with a session's token syntax —
-  `'optim:feature/x<develop'` (working and starting branch), `'optim:feature/x'` or `'optim<develop'` —, which win
-  over `BRANCH` and `BASE_BRANCH`, valid for the other folders; likewise with `-d 'optim:feature/x<develop'`, and
-  the recap shows each folder's branch — no path of the exporting machine is baked in, the agent sandbox's temporary
-  folder included (the launching machine's `TMPDIR`), nor an approved check command's absolute path
-  (`/Users/…/bin/npm ci` becomes `npm ci`, found through the `PATH`); with Claude or Copilot the agent also gets `--add-dir @WORKSPACE@`, replaced by `WORKSPACE_DIR` at launch, to read and change the neighbouring folders (dropped when `WORKSPACE_DIR` is empty); the **agent command and its arguments** (`AGENT_BIN`,
-  `AGENT_ARGS`, `AGENT_PROMPT_FORM` — Copilot, Claude or another), then the **request**, then the **starting branch** (`BASE_BRANCH`: the branch starts from it and the MR targets it; prefilled with
-  the one a run recorded, empty = each folder's current branch), the branch to create, commit message, the **merge request title** (`MR_TITLE`, empty = the commit message), push and MR (1/0), the
-  agent (`AGENT_BIN=…` in the environment wins) — each variable carries its comment. **A `.env` file next to the
-  script** (or `ENV_FILE=…`) is read at start, one `NAME=value` line per variable: `WORKSPACE_DIR`, `AGENT_BIN`,
-  `TMPDIR`, the Jira and forge URLs, the tokens; the environment wins over the `.env`, which wins over the value
-  written in the script. These values stay with the script: the agent does not get them (`TMPDIR` aside), a
-  token from the `.env` is never passed to it. **Behind a corporate proxy**, the script turns at start the
-  `*.domain` entries of `no_proxy` / `NO_PROXY` — which curl ignores — into `.domain`, leaving the others alone;
-  `NO_PROXY_GITLAB=1` adds the `GITLAB_URL` host, for an internal GitLab the company did not list (never for
-  gitlab.com, which must go through the proxy).
-
-  **The script day to day.** The header separates what changes from one run to the next (**To fill in**:
-  folders, agent, request, convergence, git, ticket) from the **advanced settings** (agent arguments, Jira,
-  forge, log), and opens with usage notes. **Options win over the variables**, without editing the file:
-  `-f request.md` (or `-f -` for standard input, or `PROMPT_FILE`), `-p`, `-b`, `--base`, `-m`, `-t`, `-j`,
-  `-d folder` (repeatable), `-w`, `-a`, `--no-commit`, `--no-push`, `--no-mr`, `--no-restore`, and with
-  convergence `--threshold`, `--max-passes`, `--verify`, `--reports-dir`, `--no-converge`; `--help` lists them
-  with the current values, `--env-example > .env` writes a `.env` ready to fill. Before any work, the script
-  **recaps** what is about to happen (folders, request, branches, commit, MR, agent and mode, ticket,
-  convergence) then **checks**: agent, git and curl present, no folder with changes in progress, starting branch
-  and reachable remote (warnings), forge token tried on the API (refused = stop before the agent). `--dry-run`
-  stops there; at a terminal, it asks for confirmation (`--yes` to skip it). The run reads as steps (`[1/2]
-  optim`, how long the agent and each review took), coloured at a terminal only (`NO_COLOR`, `--no-color`), and
-  all the output also goes to a dated **log** (`LOG_DIR`, by default a `<script>-logs` folder in the temporary
-  folder; `--no-log`). At the end, a **summary** per folder: status, branch, commits, MR link, final score,
-  reports folder, duration, and the log's path. **Ctrl-C** puts the folder in progress back on its branch when
-  nothing of the agent's would follow it there (otherwise it leaves it and says how to go back), prints the
-  summary and exits with 130. Nothing secret is written in it: tokens come from
-  `GITLAB_TOKEN` / `GITHUB_TOKEN` or are asked at start, hidden, before the agent works; an HTTPS push asks for
-  its credentials through git. The script does not name the tool and carries neither its data-protection rules
-  nor the agent variables set on screen. A failing folder does not stop the others. **A folder with changes in progress**
-  (a tracked file modified or staged — a file never committed does not count, nor what `.gitignore` names,
-  even a file committed in the past: they stay where they are, out of the commit) **stops the script at once**, before any
-  branch or agent, listing the files. At the end, success or failure, each folder goes back to the branch it was
-  on before the script (`RESTORE_BRANCH=0` leaves it on the working branch). `COMMIT=0` only makes the changes:
-  they stay uncommitted on the working branch, with no push, merge request or convergence. Each variable's comment
-  says what 1 or 0 implies. The commit message is always `COMMIT_MESSAGE`: when the agent commits by itself, its
-  commits are folded into one under that message. A folder with no working commit over the starting branch is
-  neither pushed nor offered as a merge request. Bash 3.2 (macOS) is enough; `git` and `curl` are needed.
-  **Blank script**, with or without convergence: the same scripts as templates, with the
-  request, `BASE_BRANCH`, `BRANCH`, `COMMIT_MESSAGE` and `MR_TITLE` left empty (folders, agent and instructions kept);
-  while the request, the commit message or the MR title is empty, the script stops at once naming them, before any
-  branch or agent. Both branches may stay empty: they keep their usual meaning.
-  **With convergence**: the same script, followed by the **convergence loop**
-  in each folder — the agent reviews **read-only** the full diff since the starting branch and scores it out of 10
-  (“Overall score: X/10”, the line the tool reads); below the threshold, a fixing pass applies the report, commit,
-  push (the MR updates itself), then a new review, the previous report as context. Stops at the threshold, on a
-  score that drops or stalls, at the fix cap, on a report without a score or a fix that changes nothing. At the
-  top, in addition: `THRESHOLD` and `MAX_PASSES` (the settings' values at export), `VERIFY_CMDS` (commands run after
-  each fix, for information, never a stop condition), and the review and fix instructions (your templates from the
-  settings). In both scripts, optional: **a Jira ticket**
-  (`JIRA_TICKET`, with `JIRA_URL`, `JIRA_EMAIL` — empty for a Data Center personal access token — and
-  `JIRA_TECH_MARKER`, `#tech` by default); the token is asked at start (or `JIRA_TOKEN`), and the title, description
-  and first comment opening with the marker go before the request in the coding prompt (as in a session opened from
-  the ticket) and are added to the context of every review. An unreadable ticket (token refused, not found, Jira
-  unreachable, no token) blocks nothing: the script goes on without it. The review instructions
-  (`REVIEW_PROMPT`) and the fix instructions (`FIX_PROMPT`) come right after the request, editable. Each pass leaves its
-  report (`review-0.md`, `review-1.md`…) in a folder of its own run, the folder's `.git/converge/<branch>-<date>/` —
-  or `REPORTS_DIR/<folder>/<branch>-<date>/` when `REPORTS_DIR` is set; a new run overwrites nothing. Each report's
-  path is printed as it comes out, and the end lists the reports with their scores. No AI questions: each call
-  starts fresh.
-  **Every run of both scripts is recorded and can be resumed**: one folder per run under `RUNS_DIR` (`.runs` next to
-  the script by default, created 700, a mere warning when it sits inside a repository, never committed) with
-  `state.json` (status `en_cours` / `termine` / `echec` / `interrompu`, and per repository its remote, branch, step,
-  iteration, MR, scores and the agent's session IDs, rewritten whole after every step), `journal.jsonl` (every request
-  sent to the agent and every final reply, one JSON line per event), `raw/` (each call's full output, session
-  transcript included), `prompt.md`, the reports per iteration and `handoff.md`, the handoff note the script writes
-  itself from what the run already has (commits, files, the agent's last reply, the last report, where it stopped) —
-  no extra agent call. No path of the machine is in it (a repository is its remote, a folder its name under
-  `WORKSPACE_DIR`) and secrets are masked before anything is written (tokens, `Authorization` headers, passwords,
-  sensitive `.env` variables; patterns in `MASK_PATTERNS`): the folder can be pushed to a shared repository. `--list`
-  lists the runs, `--show <run>` prints the journal, `--resume <run>` goes on from the current step without redoing
-  what is done (branch, agent, commit, push, MR, convergence iterations) — the agent's session is resumed when it
-  exists on this machine (Claude and Copilot, by the ID the script gave it), otherwise a new session gets the note, the
-  last exchanges and the journal's path; a finished run does nothing. These three options read the files with `jq`;
-  `--runs-readme` describes it all.
-  coding, each folder exposes **`AI output`** — what the agent says it did, useful when the folder has not
+  After coding, each folder exposes **`AI output`** — what the agent says it did, useful when the folder has not
   moved (incomplete prompt, the AI answered instead of coding) — and the session offers
   **`Send a follow-up`**: a fresh pass over the same folders that **resumes each one's session**, so the AI
   keeps all the context of what it has just produced. A local repo session is **editable** afterwards
@@ -1646,6 +1679,30 @@ reported gaps and the list of commits: “look here first”. The result is a **
 agent output that waits for a validation. The “Team notes” section is copied from one version to the next
 **by the code**, not only by the prompt: what the team wrote by hand is not lost. *Publish to notes*
 turns it into a readable page.
+
+**Workflows, and their overview.** With the box ticked at creation (or *Draw the workflows* on a version
+that has none), the cartographer also describes the subject's **workflows**: one state diagram per
+journey (trigger, steps, decisions, ends), each step tied to a code line that Mergerie reopens. At the top
+of the *Workflows* tab, an **overview** drawn like a system-architecture diagram: every component of the
+subject (screen, route, job, table, third-party service) drawn **once**, in the lane of its layer —
+*Screens*, *API*, *Async*, *Data*, *External* — each with its own proof in the code. The selected workflow
+draws its **path** across them, steps numbered in their real order, dashed where it goes through a queue;
+the other workflows stay as faint lines. A number opens the same bubble as in the state diagram
+(explanation, rules, proofs); a component tells its role, its proof and **the workflows that go through
+it**, each one clickable. A step that does not name its component — or a map drawn before this view — is
+tied to a component **derived** from the path of the file it cites (dashed border): the overview shows
+something even on an older version.
+
+The cartographer works in **three passes** — inventory, reading the actual code of each flow, then
+reopening every proof to correct itself — and quotes the code line behind each step; Mergerie then
+reopens every quoted line under the clone, and a step no proof holds is **outlined**, to be read with
+caution. Below the overview come the state diagrams: only titles on the boxes, short conditions on the
+arrows, a click on a box for its explanation, rules and code lines. The map belongs to its knowledge
+**version**: an update draws it again and waits for your validation like the rest, a hand edit keeps
+it, and the team's shared data repository carries it. **`Export as HTML`** downloads the workflows as
+**a single page** to hand to someone else: it opens in any browser without Mergerie or a network, keeps
+your theme and language, does not name Mergerie anywhere and stays navigable — the same workflow
+buttons, overview, diagrams and bubbles on click.
 
 **And the map joins the reviews.** The map quotes paths, a merge request carries its own: the crossing
 happens on its own, with no AI and no network — like the “risk” badge. A merge request that touches those
@@ -2092,7 +2149,9 @@ projects if any, deactivated accounts and applications excluded; **you ticked by
 - **An `In Mergerie` section.** What the tool already knows about this ticket, without going to fetch it:
   the **merge requests carrying its key** (with their score and verification verdict) and the **coding
   sessions started from it**. The ticket list carries the same marker in one line, so you see at a glance
-  which ticket is already under way in Mergerie and which one has nothing yet.
+  which ticket is already under way in Mergerie and which one has nothing yet. A merged merge request there
+  also carries `in v4.1.0` or `not tagged yet`, and a line under the list answers “is the ticket
+  released?”: “2 merged MRs, all in a tag: v4.1.0” or “1 of 2 merged MRs not tagged yet”.
 - **`Let the AI code it` from the ticket.** The button at the head of the detail opens the **coding session
   dialog already filled in**: the ticket's content (title + description) is placed at the top of the prompt,
   the commit message and the **branch name** (`feature/PROJ-1421-…`) are proposed from the key and the
@@ -2266,9 +2325,7 @@ comment.
   background, the list chips follow. Each ticket then keeps its own
   brief: follow-up, edit, post, ticket by ticket.
 - **In the list**, every ticket carries a *brief proposed / posted / to review / waiting for your answers*
-  chip. **In AI Dev**, the analysis session carries the *Brief PROJ-123* tag (which opens the ticket), and
-  a *with / without / only ticket briefs* chip hides those sessions in one gesture — remembered per
-  machine, nothing archived; an analysis waiting for an answer stays visible whatever the filter.
+  chip. **In AI Dev**, the analysis session carries the *Brief PROJ-123* tag (which opens the ticket).
 - **Settings → Jira**: address and token of a Confluence Server / Data Center, the comment's marker line,
   and **team guidelines** added to every analysis ("our endpoints follow `/v2/<resource>`", "never a
   destructive migration") — guidance, not protocol: the proposal's format itself is not editable.
@@ -2443,7 +2500,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   Uncommitted changes come along to the new branch, as with `git switch`; git refuses if one of them would be
   overwritten, and nothing moves. The header also holds **Merge…** (another branch into the current one,
   picked from a searchable list; work in progress must be committed or stashed first), **Pull**
-  (fast-forward only), **Push** (creates the remote branch on the first push) and ⟳. **Hovering any button says what it does and the exact git command it
+  (fast-forward only), **Push** (creates the remote branch on the first push), **Update from origin** (see the Timeline below; it applies to every tab) and ⟳. **Hovering any button says what it does and the exact git command it
   will run** — with the ticked files, the SHA, the branch or the typed message. The **full screen** button, at the end of the header, spreads the area (header, tabs,
   columns) over the whole window; Esc or the same button leaves it. Four panes, the list on the
   left and the detail on the right:
@@ -2452,8 +2509,9 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     shows the file's **diff** (a new file in full). Tick one or more files (a filter hides rows without
     unticking anything) to **Stage**, **Unstage**, **Stash** (stash the selection) or **Discard changes**:
     once confirmed, a tracked file goes back to its version in the last commit and a never-tracked file is
-    deleted. Under the list, the **commit message** and **Commit** (Ctrl+Enter), which commits what is
-    staged. The **History** button in a file's detail opens that file's history (see below).
+    deleted. Under the list, the **commit message** and **Commit** (Ctrl+Enter), which commits **exactly the
+    ticked files**, as they are on disk (no need to stage them first); what is staged but not ticked stays staged,
+    out of the commit. The **History** button in a file's detail opens that file's history (see below).
   - **Conflicts** — a file in conflict carries three actions, like IntelliJ's *Conflicts* window: **Mine**
     and **Theirs** keep one whole version (once confirmed: the other side is dropped), **Resolve…** (or a click on the file) opens the **three-pane
     resolution tool**, full screen: your version on the left, theirs on the right (each title says which
@@ -2502,7 +2560,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     (branch or commit, searchable list; the current branch by default, or the clicked branch through
     **Create a tag on the tip**), an optional message (the tag is then annotated) and **Push to origin**,
     ticked by default. A click on a tag **deletes** it, on origin too while the confirmation's box stays
-    ticked: a forge protecting the tag refuses, and it stays here too. **Update from origin** runs
+    ticked: a forge protecting the tag refuses, and it stays here too. **Update from origin**, in the repository header (greyed out without an `origin` remote), runs
     `git fetch --prune --prune-tags --force origin`: branches and tags gone from origin go from here — your
     local branches do not move, and the never-pushed local tags that would go are named in the confirmation
     first. A branch's popup also has the explorer's gestures, here in the folder. **Bring in changes from a
@@ -2512,15 +2570,21 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     branch** deletes it here and, box ticked, on origin first: the confirmation says how many of its commits
     are on no other branch and gives the command that recreates it. Neither the current branch nor the
     default one.
-  - **History** — the branch's commits (50 per page, “not pushed” marked), a search in the message or the
-    author, and for a commit its message and its diff (a merge against its first parent).
+  - **History** — the branch's commits (50 per page), each marked **pushed** (a remote branch contains it, as of
+    the last fetch) or **not pushed** — nothing when the repository has no remote — and **the branches and tags that contain it** (three of each on the line, the rest in “+N”, the full lists in the detail; the current branch first, the one whose tip it is in bold), a search in the message or the
+    author, and for a commit its full SHA (one click copies it), its message and its diff (a merge against its first parent).
     Four actions: **Check out** (detached HEAD, refused while tracked files are modified; a banner takes you
     back to the branch), **Branch from here**, **Revert** (a reverting commit; a conflict undoes it all) and
     **Reset the branch here** (the changes stay staged, or, box ticked then a second confirmation, are
     thrown away along with the work in progress).
     **A file's history**: picking “one file (its history)” next to the search lets you choose one of the
-    repository's tracked files, and the list becomes the commits that touched it, **following its renames**
-    (`git log --follow`; the name it had then is shown). For a commit, three views: **what this commit
+    repository's tracked files, and the list becomes the commits that touched it **on every branch** — local,
+    remote and tags, not only the current branch; a commit that is not on it carries “not on main” —,
+    **following its renames** (`git log --follow`; the name it had then is shown). A field **searches its
+    commits** — subject, author or start of the SHA, case-insensitive. As in the branch history, each commit says **where this version is**: the
+    branches (local, and remote ones with no local copy) and the tags that contain it — three of each on
+    the line, the rest in “+N” whose bubble names them, the full lists in the detail; the names arrive
+    just after the list, computed commit by commit (`git for-each-ref --contains`). For a commit, three views: **what this commit
     changed** in the file, **the file at this commit** (whole, numbered), **compare with my version**;
     **See the whole commit** opens the commit in the branch history, and **Get this version back** replaces
     the working version with that one, staged — backed up first, restorable from the toast and the banner.
@@ -2544,7 +2608,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   branch comes first. Each **tag** (◆) sits on the row of the branch it was created on — the one whose own
   lineage (its first parents) goes through its commit: the default branch for a release tag set on it,
   `release/2.4` for a tag set there, even once merged; on the default branch when that row is not shown —,
-  extended by a dotted line across the whole height to see which branch was alive at which version; the others follow by last commit, most recent first. Pick the
+  extended by a dotted line across the whole height to see which branch was alive at which version. Two tags very close together do not cover each other: their diamonds move apart, their names stack on two levels, most recent first, and one that has no room left shows on hover; the others follow by last commit, most recent first. Pick the
   period — **1, 3, 6 or 12 months** (6 by default, kept from one analysis to the next) —; hovering a bar
   gives its dates, author and merge request. A branch that **lives on and is merged regularly** (`develop`
   into `main`) keeps its real start, runs to its last commit and carries a green notch at its last merge.
@@ -2632,7 +2696,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   covers**; the **preparation's other repositories** are put on their ref **in your local clone** (found in
   the declared local directories, Settings → Repositories, by its `origin` remote) for its run, then put back
   where they were — the same guard rails as *in place* mode: a clone with tracked changes, or none found,
-  stops the run and says so. The last run is on the card, the previous ones in a collapsible history.
+  stops the run and says so. The card is **one table, a row per verifier**: its rank, its name, its last run's verdict (which opens the report) and a single action on the right — **`Run`** / **`Run again`** for a step to pick up, otherwise **`Run alone`**, outside the sequence. So the last run is on the card, the previous ones in a collapsible history.
   Preparations are **personal**: they do not go to the shared data repository (verification reports do).
 
 > ⚠️ **A branch's origin is an inference, not a fact.** Git records nowhere which branch a branch was
@@ -2810,6 +2874,117 @@ letting you believe in a complete count. An unreachable repository keeps its bar
 Every chart displays **the question it answers**. The token total is a **lower bound** (the agent's internal
 work is not counted).
 
+### Live
+A screen to leave open — on a second monitor, a team TV — to watch Mergerie at work. It is not a tab
+but a **display mode**: the **Live** button in the header (the antenna, next to the activity indicator)
+opens it over the application, in full screen; **Esc** or **Close** brings back the tab you were on.
+The palette opens it too (“Open Live”), and the address **`#/live`** opens it directly — the one to
+bookmark on the team screen (browsers only grant full screen to a click: the **Full screen** button is
+there for that). The button's dot is a **light**: it turns green as soon as a job runs or waits, from
+any tab.
+
+It has no setting: **it switches on its own, zone by zone, between live and standby**. A “live” mode picked by
+hand would be empty whenever nothing runs; here each zone shows what is happening when something is,
+and something else that is true otherwise. The header badge reads **On air** as soon as one zone is,
+**Standby** otherwise.
+
+| Zone | Live | Standby |
+|---|---|---|
+| Top band | the **verifications** running, then their verdict; each with dots for the same verifier's five previous runs, and a bar moving towards its usual duration (“estimated end in 1:10”, amber past it) | **scenes** in turn: the **replay** of the last active day (a playhead crosses the day in one minute; each dot carries the icon of its kind — opened, merged or closed merge request, review, verification, agent session — grey until the playhead reaches it, then in its colour, and the caption tells it), played once, then **The week, hour by hour** (a grid of dots), **The week's circuit** (opened MRs → reviews → verifications → merges, with sparks flowing faster where more went through) and animated charts from the Stats tab — gradient columns of reviews per week with their average, the average-score curve drawing itself above the threshold, the merge request funnel, green-rate rings per repository, the spread of scores, bars of cycle time and score per repository — fifteen seconds each; a scene with no data is skipped |
+| Large zone | the **agents at work**: one tile per job, its ticket, its timer, its step (3/7), the last lines of its log, and an **estimated end** from the usual duration of the same kind of job — median of the last thirty successful runs, from three on; “longer than usual” once past it. The aquarium stays in the background of the zone, dimmed and without text, under the tiles | the **repository aquarium** (*Repositories this week*): one fish per followed repository, named in full, that really swims — see below. It **follows the replay**: each event the playhead passes makes its repository's fish react, with a “+1” on its name. Under each name, the week's figures **take turns** (open MRs, merges, reviews, AI sessions, average score). Nothing opens by itself: hovering a repository lights it up — its fish glows, the others dim — and opens its bubble (last merge, score, verification). On reload, a repository that changes rank swims to its new place |
+| Centre | top half: the **merge requests on the move**, the step they are at (opened, reviewing, reviewed, merged) and for how long, with a small curve of their successive review scores — three or four compact cards even on an 800-pixel-high screen, the others counted; what moves first, then what waits for someone. Bottom half: the **agents' open space** (below) | top half: **Featured**, one row of two tiles, turning a page every ten seconds — the week's merges, reviews and AI sessions, each with its trend against the week before (▲ ▼) and its seven-day curve; the best score and the merge request to rework with their ring; tickets delivered and a closed ticket whose merge request is still open, as chips; and figures from the Stats tab (recurring finding, cycle time, score trend). Bottom half: the **agents' open space** |
+| Right column | the **feed** of the last ten minutes, under its **pulse** — one bar per minute — and today's counters (merges, reviews, checks since midnight) that tick up when an event lands | **Coming up**: the next appointment in the spotlight (a to-the-second countdown under twenty-four hours, a bar filling as it nears), a timeline of the next seven days, then the following ones — recurring and scheduled sessions, scheduled pipelines, todos falling due (a shared todo's title, only the priority of a personal one), the next merge request discovery |
+
+A **session over several repositories** (or several folders, out of repository) goes through them
+one after the other: its tile gives **one line per repository** — its name, its phases as dots, and
+where it stands: the current phase and for how long (with the score reached against the target during
+a convergence), *done* with a check mark, *failed*, or *waiting · #2 · around 14:32* for those waiting
+their turn. The time comes from the usual duration of **one** repository in past sessions; without
+history, only the rank. Steps for the whole session (shared pass, verifications, *validated*) follow
+under *Together*, and the tile's estimated end counts the job's repositories. A shared session (one
+agent for every repository) has no turns: its repositories move together. The convergence ring
+follows the current repository and names it.
+
+Under the right column, on both its faces, the **Up next** block announces what starts next: the
+repositories waiting their turn in running sessions (*next repository · 1st · after beta*, with a
+countdown when the time is known), then the jobs still in the queue, in the order they will start.
+Nothing to announce: it disappears.
+
+Below it, still on both faces, the **To handle** block: how many open merge requests
+are still waiting to be handled, and the five that have waited longest — their number, title,
+repository, *draft* or *conflicts* when relevant, their last score if a review already happened, and
+their age ticking by the second. It is a backlog, not an event: it stays on screen whether the zone
+is live or on standby. A merge request entering the queue lights up; one that is handled fades out
+in place. Still no author and no reviewer. The age tells the urgency: grey under two days, amber from
+two to five, red beyond.
+
+The top band keeps its right half for **The repository quiz**, next to the replay (or the live
+verifications), one question after another. Six kinds: the missing step of a workflow, where this code
+lives (which file, or which repository a file lives in), which workflow a rule belongs to, putting
+four steps back in order, the hot file (touched by the most merge requests in the last thirty days),
+and who calls whom (true or false). Each question counts down for thirty seconds, then shows its
+answer by itself, with what proves it — the code line, the domain agent that mapped it, the
+librarian's service map — so a screen nobody touches still teaches something. Clicking an answer is
+allowed; your streak stays in this browser. Nothing is made up: every answer is a fact Mergerie
+already holds, every wrong option a real step, file or workflow. No AI call, no call to Jira, no
+person's name. With no question to ask, the replay takes back the full width.
+
+**The repository aquarium.** Every detail of a fish is a figure: its **size**, the week's activity;
+its **swimming**, lively and wide if it moved in the last 24 h, nearly still otherwise; its
+**colour**, the health of the main branch (green when the last verification passes; pale, red fins
+and a little lower when it breaks); a **small school** following it, its open merge requests;
+**bubbles** rising more or less often, its merges of the week; and a **shark** circling it, a merge
+request in conflict — dark, red-eyed, charging at it every ten seconds or so; the threatened fish
+glows red, so does its name, with a single *⚠ MR in conflict* badge, and the shark swims off once the
+conflict is resolved. Shape and pattern come from the repository's name: it is the same fish every
+day, and no two repositories share one. The replay makes fish react — a leap and bubbles for a merge,
+a small fish arriving from the edge for an opened MR, a red shiver for a failure. The rest — light
+following the time of day, seaweed, coral, jellyfish, crab, turtle, ray — is scenery only. The **i**
+in the corner explains how to read it (hover or keyboard focus). Deep sea in the dark theme, lagoon in
+the light one.
+
+**The agents' open space.** The bottom half of the centre zone shows one desk per agent session, seen
+from behind its screen, named after its repository — or, outside a repository, after its folder (its
+name only, never its path), with a folder icon. What each one does is its session's state, nothing
+else: it **types** while code scrolls; it **raises its hand** while it waits for an answer or for its
+plan to be approved; it has a **coffee** once its work is pushed and waits for review; it raises both
+arms under **confetti** when its merge request is merged; it sits head in hands under a blinking **red
+lamp** when it fails; an **empty chair** once its session is over. An exploration reads through a
+file tree with a stack of papers beside it, a free question thinks with its chin in its hand under a
+thought bubble (named *question*, never its text); both light a bulb once they have answered. A merge
+request opened by an agent session carries an *agent* mark on its card, and that session's desk lights
+up from the floor and plays the same step: settling in front of the diff, reading under a magnifier
+during review, its score in large (green from 7, amber below), confetti when merged. A colleague's
+merge request has its card, never a desk. Hovering a session in *Agents at work* frames its desk,
+hovering a desk frames its line. A line under the open space counts every session, even when the room
+only has space for four or six desks. Nothing since yesterday: the office is dark, at night.
+
+A zone that **goes live** pulses its border twice and lights its title, so the change is seen from
+across the room — not when the screen opens.
+
+At the bottom a **ribbon** scrolls the latest merges; in the header a trace beats with the forge sync
+and announces the next one.
+
+A zone stays live **one minute** after its activity ends — you see the verdict before it goes back to
+standby, and a three-second job does not make the screen flicker. Live data is read every four seconds,
+standby data every three minutes; nothing is read while Live is closed or the page hidden.
+
+What the screen **does not show**, because it is seen from afar: no person's name, no cost. And **no
+call to Jira**: the tickets shown are the ones Mergerie already knows, through a merge request or a
+session. Motion is decoration: *reduce motion* in the system turns it off, the content stays; the animation
+also pauses while Live is closed or hidden.
+
+The screen carries **no legend** (apart from the aquarium's **i**): up close, **the mouse gives the
+detail**. Hover a fish's name in the aquarium (its activity broken down — merges, reviews, AI
+sessions, open MRs, conflicts —, its average score, its last verification, its last merge), a desk of
+the open space (its session, or its merge request), a replay point, a column, ring or bar
+of the charts, a tile (the week day by day and the week before, where the figure comes from), an
+appointment (its exact date) or a merge in the ribbon. The live side too: an agent tile (kind, ticket,
+repositories, start time, step, usual duration), a verification (targets, elapsed, usual duration,
+“2 green out of 3”), a merge request (opening date, successive scores “6.2 → 8.1”, step and since
+when), a feed line, a pulse bar. While a bubble is open the screen **waits**: the scene and the page
+of tiles do not turn, and the hovered zone is not redrawn until you are done reading.
+
 ### Settings
 
 The sub-tabs form a **column on the left**, in families that follow the path: *Connection* (Git), *Code and
@@ -2823,8 +2998,8 @@ field keeps the width of a number.
 Twenty micro-services of one team share the same review rules, the same verification commands,
 the same template. A configuration file in every repository would duplicate them twenty times; a
 **group** carries them once. Settings → Repositories → *Repository groups*: a name, its members
-(ticked behind a filter that hides without unticking) and, folded, its **templates** (review, fix,
-modification) and **standing instructions** — empty, the global settings apply. Resolution is
+(ticked behind a filter that hides without unticking) and, folded, its **templates** (review, fix)
+and **standing instructions** — empty, the global settings apply. Resolution is
 *global → group(s) → repository*: a repository can be in several groups, the oldest one carrying a
 value wins, and the repository's sheet says where each value comes from.
 
@@ -2877,7 +3052,7 @@ repository — verifiers, Jenkins jobs, review rules limited to it, grid service
 agents it belongs to. The row said what concerns IT; the sheet answers “what breaks if I remove it?” and
 “which verifier tests it, again?”. Every entry leads to the screen where the object is edited, and nothing
 is asked of the server until the panel is unfolded) ·
-**Merge Request** (automatic refresh, convergence, how many days of silence mark a merge request as **dormant**, and under **Discovery** the three **overlap** settings — *Fetch the files of open MRs* (checked; unchecked, no extra forge call and no badge), *At most N file lists fetched per discovery* (20; 0 = no limit) and *Also overlap MRs with different target branches* (unchecked), then *Fetch the commits of open MRs* (checked; it shares the files cap, an MR fetched for its files is fetched for its commits in the same round; unchecked, no extra call and no `contains !214` badge) —, then the four of the **follow-up fixes** — *Track follow-up fixes after merge* (checked; unchecked, nothing is computed and the commits of merged MRs are no longer kept beyond the usual purge), *Window in days* (30; 14 for a team that ships every two weeks, 7 for a team that ships daily), *Minimum rewritten lines* (3; 0 = every line counts; a revert is recognised whatever the count) and *At most N MRs analysed per round* (10; 0 = no limit) —, then those of the **tests touched** — *Show the tests touched* (checked; it depends on the file fetch, and says so), *Flag the absence of tests from N code files* (3; 0 = always), and the two **pattern** lists, test and neutral, one glob per line, with `Reset to defaults` and a preview "on the open MRs, these patterns classify 41 files as tests, 12 as neutral"; an invalid glob is refused on save with its line, a list of more than 100 lines too. The same two lists can be set on a **repository** (its unfolded row in *Repositories*) and on a **group** (its form): filled, they replace the level above; empty, the level above applies; then those of the **dependencies** — *Show the dependencies* (checked; unchecked, no manifest diff is kept and no badge shows) and the **manifest patterns**, one glob per line, with `Reset to defaults` and the preview "on the open MRs, these patterns designate 3 manifests", also settable on a repository and on a group, next to the test patterns —, then the **registry check** — *Check added dependencies against the public registries* (**unchecked** by default: it is Mergerie's first network call that goes neither to the forge nor to Jira, and the label names the hosts: registry.npmjs.org, repo.packagist.org, pypi.org, crates.io, rubygems.org, proxy.golang.org, search.maven.org, api.nuget.org — only for the packages your merge requests add, and only their name), *Recent: published less than N days ago* (30), *At most N calls per round* (30; 0 = no limit, independent of the file cap), the **private package patterns** (one name glob per line, empty; also on a repository and on a group, same resolution as the manifest patterns) and, **this workstation's** and never shared, the **URL per registry** (one `ecosystem=url` line per registry to override — a mirror, a company proxy; empty after the `=`, the ecosystem is not checked) —, prompt templates — the shipped template invokes **no skill**; write yours into it if you have one. Left empty, the review prompt asks for a **structured report**: findings ranked 🔴 blocking / 🟠 important / 🟡 minor, an overall score calibrated on named anchors — a score of 7 or more excludes any remaining blocker —, a “what's good” section and a merge checklist; a prompt you customised is untouched, and an installation still on the previous default picks the new one up by itself, in its language. The **overall score**, though, is asked for by the application whatever the template, because the list filters on it) ·
+**Merge Request** (automatic refresh, convergence, how many days of silence mark a merge request as **dormant**, and under **Discovery** the three **overlap** settings — *Fetch the files of open MRs* (checked; unchecked, no extra forge call and no badge), *At most N file lists fetched per discovery* (20; 0 = no limit) and *Also overlap MRs with different target branches* (unchecked), then *Fetch the commits of open MRs* (checked; it shares the files cap, an MR fetched for its files is fetched for its commits in the same round; unchecked, no extra call and no `contains !214` badge) —, then the four of the **follow-up fixes** — *Track follow-up fixes after merge* (checked; unchecked, nothing is computed and the commits of merged MRs are no longer kept beyond the usual purge), *Window in days* (30; 14 for a team that ships every two weeks, 7 for a team that ships daily), *Minimum rewritten lines* (3; 0 = every line counts; a revert is recognised whatever the count) and *At most N MRs analysed per round* (10; 0 = no limit) —, then those of the **tests touched** — *Show the tests touched* (checked; it depends on the file fetch, and says so), *Flag the absence of tests from N code files* (3; 0 = always), and the two **pattern** lists, test and neutral, one glob per line, with `Reset to defaults` and a preview "on the open MRs, these patterns classify 41 files as tests, 12 as neutral"; an invalid glob is refused on save with its line, a list of more than 100 lines too. The same two lists can be set on a **repository** (its unfolded row in *Repositories*) and on a **group** (its form): filled, they replace the level above; empty, the level above applies; then those of the **dependencies** — *Show the dependencies* (checked; unchecked, no manifest diff is kept and no badge shows) and the **manifest patterns**, one glob per line, with `Reset to defaults` and the preview "on the open MRs, these patterns designate 3 manifests", also settable on a repository and on a group, next to the test patterns —, then the **registry check** — *Check added dependencies against the public registries* (**unchecked** by default: it is Mergerie's first network call that goes neither to the forge nor to Jira, and the label names the hosts: registry.npmjs.org, repo.packagist.org, pypi.org, crates.io, rubygems.org, proxy.golang.org, search.maven.org, api.nuget.org — only for the packages your merge requests add, and only their name), *Recent: published less than N days ago* (30), *At most N calls per round* (30; 0 = no limit, independent of the file cap), the **private package patterns** (one name glob per line, empty; also on a repository and on a group, same resolution as the manifest patterns) and, **this workstation's** and never shared, the **URL per registry** (one `ecosystem=url` line per registry to override — a mirror, a company proxy; empty after the `=`, the ecosystem is not checked) —, prompt templates (review, explanation, fix: each lists **its own** variables under its field; an **empty** field means the shipped text, in the interface language, shown greyed out in the field; **Restore the default**, under each template, copies that text into the field to start from) — the shipped template invokes **no skill**; write yours into it if you have one. Left empty, the review prompt asks for a **structured report**: findings ranked 🔴 blocking / 🟠 important / 🟡 minor, an overall score calibrated on named anchors — a score of 7 or more excludes any remaining blocker —, a “what's good” section and a merge checklist; a prompt you customised is untouched, and an installation still on the previous default picks the new one up by itself, in its language. The **overall score**, though, is asked for by the application whatever the template, because the list filters on it) ·
 **Specific review rules** (a rule can be **limited to one repository** — without which you had to guess a
 `path_match` only that repository would satisfy; criteria added to the prompt when the branch name contains a given
 fragment **or when the diff touches a path** — a glob such as `**/migrations/**`, `*.sql`, which is more
@@ -2896,7 +3071,7 @@ on disk, **nothing is executed** — to add in one click; when a compose file is
 **on the host**, and it is in the line that you say to enter a container; every suggestion is an **exact line**,
 the one that will be approved as is) ·
 **General** (with its own **Save** button — the fields of every sub-tab belong to the same form,
-and this one had none: you ticked a box and nothing left; light/dark/auto theme, language, density,
+and this one had none: you ticked a box and nothing left; theme (dark by default, light or auto), language, density,
 **menu arrangement**, morning brief, data retention, backup, and a **danger zone** for a full
 reset) ·
 **Notifications** (a dedicated sub-tab, see below) ·
@@ -3030,7 +3205,9 @@ data**: a skeleton while it loads, never a “0” that would read as “nothing
 - **The menu bar can be arranged** (Settings → General). It carries the everyday work by default —
   Reviews, AI Dev, Agents, Notes, Jira, Stats, Settings — and leaves **Git, Docker, Jenkins and
   Links folded away**, one tick from coming back. Then move **up** what you open ten times a day,
-  **hide** what you never use: drag and drop or arrows, applied at once. “Restore the original
+  **hide** what you never use: drag and drop or arrows, applied at once. A menu can also be **renamed**:
+  click its name, Enter — a chosen name is not translated when you switch language, and emptied, the menu
+  takes back its own. “Restore the original
   menus” returns to that starting point, folds included. A hidden menu also leaves
   the **palette** and the **number shortcuts** — `3` opens the third *shown* menu, not the third
   original one; offering a screen whose menu entry has gone would be a one-way ticket. The
@@ -3127,6 +3304,17 @@ an error with its name, not a guessed folder. The report and the log mark the li
 in, the card shows a `1×` badge, and where it runs is part of what you **approve** (see below) — the line
 travels with the shared verifier.
 
+**Don't rerun what already passed.** Each line has a **“Don't rerun”** box, unticked by default. The report of a
+red or errored verification then offers **“Run again”** and **“Run everything again”**: “Run again” does not
+rerun a ticked line that exited 0 in the previous run — its result is taken over, marked `resumed #N` in the
+report and the log, and listed under the tested commits in the published comment. Only **on the same commits**,
+repository by repository (base and branch): the rerun reads merge requests and branches at their current
+commit, and one more commit reruns everything. What passed before a timeout or a stop counts too. Beware: the
+working folder is **fresh on every run** — don't tick a command that prepares the next ones (`npm ci`, a
+build): skipped, it leaves them without its files. It suits an independent command (a lint) or one whose effect
+lives outside the folder (`docker compose up -d`, a migration). With no ticked line, the report has a single
+“Run again”, which reruns everything.
+
 Such a verifier can **cover several repositories**. Be careful about what “cover” means: declaring a
 repository only announces that this verifier **knows how to test it**. At run time, the list only runs in
 the repositories **actually targeted by the verification** — launched on a single merge request, it only
@@ -3206,7 +3394,8 @@ modified): a green obtained thanks to a neighbour left on an old branch must not
   recreated (a local database, containers already warm, `node_modules` installed). Three guard rails, in
   this order: **explicit consent** to tick, the repository's **identity** checked (the directory's `origin`
   must be the repository's), and a **flat refusal if TRACKED files have been modified** — never an automatic
-  `stash`. **Untracked** files do not block: they are in no commit, the detached checkout does not touch
+  `stash`. Every directory of the run is checked before any is prepared: several refused, one refusal naming
+  them all. **Untracked** files do not block: they are in no commit, the detached checkout does not touch
   them and the restore leaves them where they are — requiring the opposite forbade *in place* mode to any
   directory carrying a `.env.local` or an artefacts folder, that is to say to almost all of them. They are
   counted and **noted in the run's log**: they stay there during the tests and may weigh on the result. (If

@@ -182,3 +182,29 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .task-recur-when { color: var(--text); }
 .task-recur-skip { color: var(--amber-text); display: flex; align-items: center; gap: 4px; }
 .task-recur-badge { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--accent); border-color: var(--accent); background: none; font: inherit; }
+
+/* Les commentaires du ticket dans un suivi (`suivi-jira.js`) : même liste qu'à la création. */
+.followup-jira { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.followup-jira-sel { font-size: var(--fs-xs); }
+.followup-jira-panel { flex: 0 0 100%; display: flex; flex-direction: column; gap: 6px; }
+.followup-jira-filtre { max-width: 320px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 5px 9px; font: inherit; font-size: var(--fs-sm); }
+.followup-jira-list .task-jira-com-corps img { max-height: 140px; width: auto; }
+.followup-jira-list { max-height: 40vh; }
+.followup-jira-list .task-jira-com-item { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.followup-jira-list .task-jira-com-item[hidden] { display: none; }
+
+/* Reprendre après merge (`apres-merge.js`) : la nouvelle branche, les projets repris, la MR d'avant sur la ligne. */
+.apres-merge-branche { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.apres-merge-nom { min-width: 260px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 6px 10px; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-sm); }
+.apres-merge-cibles { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.apres-merge-base, .apres-merge-neuve { flex: 1 1 100%; margin: 0; font-size: var(--fs-sm); }
+.mr-precedente { text-decoration: none; opacity: .8; }
+
+/* La jauge du contexte de l'agent (`contexte.js`) : la part remplie en fond, orange à 70 %, rouge à 90 %. */
+.jauge-contexte { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.jauge-contexte-barre { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: color-mix(in srgb, var(--accent) 18%, transparent); pointer-events: none; }
+.jauge-contexte.is-haut .jauge-contexte-barre { background: color-mix(in srgb, var(--amber) 25%, transparent); }
+.jauge-contexte.is-haut { border-color: var(--amber); }
+.jauge-contexte.is-plein .jauge-contexte-barre { background: color-mix(in srgb, var(--red) 25%, transparent); }
+.jauge-contexte.is-plein { border-color: var(--red); }
+.followup-jira-cle { width: 190px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 4px 9px; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-sm); text-transform: uppercase; }

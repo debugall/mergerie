@@ -177,7 +177,7 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await cocher('src/app.js', 'notes/idee.txt');
 
     await page.locator('#atlMessage').fill('mon "message"');
-    assert.equal((await bulle('#atlCommit')).cmd, 'git commit -q -m "mon \\"message\\""');
+    assert.equal((await bulle('#atlCommit')).cmd, 'git add -A -- <fichiers cochés>\ngit commit -q -m "mon \\"message\\"" --only -- <fichiers cochés>');
     await page.locator('#atlMessage').fill('');
     await page.mouse.move(0, 0);
   });
@@ -218,17 +218,25 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await page.waitForFunction(() => !document.querySelector('#atlCorps .atl-sauvegardes'));
   });
 
-  test('indexer, commiter, puis pousser : le dépôt distant reçoit le commit', async () => {
+  test('commiter les fichiers cochés, et eux seuls, puis pousser : le dépôt distant reçoit le commit', async () => {
     await page.waitForSelector('#atlGrille .atl-fichier[data-path="src/app.js"]');
-    await cocher('src/app.js');
-    await page.locator('#atlGrille [data-atl-sel="indexer"]').click();
-    await surDisque(() => g('diff', '--cached', '--name-only').includes('src/app.js'), 'src/app.js indexé');
+    // README.md supprimé ET indexé, mais pas coché : il doit rester indexé, hors du commit.
+    g('add', 'README.md');
+    await relire();
+    assert.ok(await page.locator('#atlCommit').isDisabled(), 'rien de coché : rien à commiter');
+    // src/app.js n'est PAS indexé : le cocher suffit.
+    await cocher('src/app.js', 'lib/nouveau.js');
     await page.waitForFunction(() => !document.querySelector('#atlCommit[disabled]'));
+    assert.match(await page.locator('#atlCommitCompte').textContent(), /2 fichiers cochés/);
+    assert.equal((await bulle('#atlCommit')).cmd.split('\n')[0], 'git add -A -- src/app.js lib/nouveau.js');
 
     await page.locator('#atlMessage').fill('app : la constante neuf');
     await page.locator('#atlCommit').click();
     await surDisque(() => g('log', '-1', '--format=%s').trim() === 'app : la constante neuf', 'le commit existe');
     assert.deepEqual(g('show', '--name-only', '--format=', 'HEAD').split('\n').filter(Boolean).sort(), ['lib/nouveau.js', 'src/app.js']);
+    assert.ok(statut().includes('D  README.md'), 'README.md toujours indexé, hors du commit');
+    assert.ok(statut().some((l) => l.startsWith('?? notes/')), 'le fichier neuf non coché n’a pas bougé');
+    g('reset', '-q', '--', 'README.md');          // les tests suivants l'attendent supprimé, non indexé
     await page.waitForFunction(() => document.querySelector('#atlMessage') && document.querySelector('#atlMessage').value === '');
     await page.waitForFunction(() => /↑ 1/.test(document.querySelector('#atlCorps .atl-tete').textContent));
 
@@ -285,14 +293,38 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
 
   test('historique : se placer sur un commit, puis revenir sur la branche', async () => {
     g('checkout', '--', 'README.md');            // l'arbre suivi doit être propre pour partir
+    // Deux tags sur « init », un léger et un annoté : tous deux montrés, à part des branches.
+    g('tag', 'v0.1', distant.mainSha); g('tag', '-a', 'v0.1-annote', '-m', 'annoté', distant.mainSha);
     await relire();
     await onglet('historique');
     await page.waitForSelector('#atlLogListe .atl-commit-ligne');
     const sujets = await page.locator('#atlLogListe .atl-commit-sujet').allTextContents();
     assert.deepEqual(sujets, ['app : autre version', 'app : la constante neuf', 'init']);
     assert.equal(await page.locator('#atlLogListe .atl-non-pousse').count(), 1, 'seul le dernier commit n’est pas poussé');
+    // Chaque ligne dit son état : les deux commits que origin/main contient sont marqués « poussé ».
+    const etats = await page.locator('#atlLogListe .atl-commit-ligne').evaluateAll((ls) => ls.map((l) =>
+      (l.querySelector('.atl-pousse') ? 'poussé' : (l.querySelector('.atl-non-pousse') ? 'non poussé' : '?'))));
+    assert.deepEqual(etats, ['non poussé', 'poussé', 'poussé']);
+    /* Chaque ligne dit où est le commit : les branches et tags qui le CONTIENNENT, arrivés juste
+       après la liste. Tous les commits sont sur main ; la pointe de main (HEAD) est marquée. */
+    await page.waitForFunction(() => [...document.querySelectorAll('#atlLogListe [data-contenant]')].every((el) => el.querySelector('.atl-branche')));
+    const branchesDe = (l) => l.locator('.atl-contenant .atl-branche').allTextContents().then((xs) => xs.map((x) => x.trim()));
+    for (const l of await page.locator('#atlLogListe .atl-commit-ligne').all()) assert.ok((await branchesDe(l)).includes('main'));
+    assert.equal(await page.locator('#atlLogListe .atl-commit-ligne').first().locator('.atl-branche.is-pointe', { hasText: /^main$/ }).count(), 1, 'main pointe sur le dernier commit');
+    const ligneInit = page.locator('#atlLogListe .atl-commit-ligne', { hasText: 'init' });
+    assert.deepEqual((await ligneInit.locator('.atl-tag').allTextContents()).map((x) => x.trim()).sort(), ['v0.1', 'v0.1-annote']);
+    assert.ok(!/tag:/.test(await ligneInit.textContent()), 'plus de « tag: » brut parmi les branches');
+    assert.equal(await page.locator('#atlLogListe .atl-tag').count(), 2, 'les commits d’après init ne sont pas dans ses tags');
 
     await ouvrirCommit('init');
+    // Le détail montre le SHA complet, à copier tel quel, et l'état poussé du commit.
+    assert.equal((await page.locator('#atlDetail .atl-sha-complet code').textContent()).trim(), distant.mainSha);
+    assert.equal(await page.locator('#atlDetail .atl-sha-complet').getAttribute('data-copy-txt'), distant.mainSha);
+    assert.equal(await page.locator('#atlDetail .atl-commit-tete .atl-pousse').count(), 1);
+    await page.locator('#atlContenantDetail .atl-tag').first().waitFor();
+    assert.deepEqual((await page.locator('#atlContenantDetail .atl-tag').allTextContents()).map((x) => x.trim()).sort(), ['v0.1', 'v0.1-annote']);
+    assert.ok((await page.locator('#atlContenantDetail .atl-branche').allTextContents()).map((x) => x.trim()).includes('main'));
+    g('tag', '-d', 'v0.1', 'v0.1-annote');       // les tests suivants comptent les tags du dépôt
     const court = distant.mainSha.slice(0, 7);
     assert.equal((await bulle('#atlDetail [data-atl-log="seplacer"]')).cmd, `git checkout -q --detach ${court}`);
     assert.match((await bulle('#atlDetail [data-atl-log="reset"]')).cmd, new RegExp(`^git reset -q --soft ${court}\\n.*git reset -q --hard ${court}$`));
@@ -486,6 +518,19 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
 
   test('l’historique d’un fichier : depuis une modification, ses vues, récupérer une version', async () => {
     fs.writeFileSync(path.join(dir, 'fusion.txt'), 'travail en cours\n');
+    /* Un tag posé sur « fusion : base pour theme » : ce commit est DANS ce tag, ses descendants non. */
+    const base = g('log', '--follow', '--format=%H %s', 'HEAD', '--', 'fusion.txt').split('\n').find((l) => l.endsWith(' fusion : base pour theme')).split(' ')[0];
+    g('tag', 'fich-v1', base);
+    /* Un commit qui touche le fichier sur une AUTRE branche seulement, posé dans un worktree à part
+       (la copie de travail ne change pas de branche) : l'historique du fichier le montre, marqué
+       « hors de main ». */
+    const wt = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fich-ailleurs-'));
+    fs.rmdirSync(wt);
+    g('worktree', 'add', '-q', '-b', 'fich-ailleurs', wt, 'HEAD');
+    fs.writeFileSync(path.join(wt, 'fusion.txt'), 'ailleurs\n');
+    git(wt, ['commit', '-q', '-am', 'fusion : sur une autre branche']);
+    g('worktree', 'remove', '--force', wt);
+    const contiennent = g('for-each-ref', '--contains', base, '--format=%(refname:short)', 'refs/heads').split('\n').filter(Boolean).sort();
     await relire();
     await onglet('modifs');
     await ligne('fusion.txt').locator('.atl-ouvrir').click();
@@ -497,8 +542,38 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     assert.ok(!sujets.includes('app : autre version'), 'seulement les commits du fichier');
     assert.equal(await page.locator('#atlCorps [data-combo="atl-fich-choix"]').inputValue(), 'fusion.txt');
 
-    await page.locator('#atlLogListe .atl-commit-ligne', { hasText: 'fusion : base pour theme' }).first().locator('.atl-ouvrir').click();
+    // Chaque ligne dit où se trouve cette version : branches et tags qui contiennent le commit.
+    // Le sujet EXACT : « fusion : base pour theme2 » existe aussi.
+    const ligneDe = (sujet) => page.locator('#atlLogListe .atl-commit-ligne').filter({ has: page.locator('.atl-commit-sujet', { hasText: new RegExp(`^${sujet}$`) }) }).first();
+    const ligneBase = ligneDe('fusion : base pour theme');
+    await ligneBase.locator('.atl-contenant .atl-tag', { hasText: 'fich-v1' }).waitFor();
+    assert.equal(await ligneBase.locator('.atl-contenant .atl-branche').first().textContent(), 'main', 'la branche courante en tête');
+    const ligneTheme = ligneDe('fusion : côté thème');
+    // Toutes branches confondues : le commit de fich-ailleurs est là, et dit qu'il n'est pas sur main.
+    const ligneAilleurs = ligneDe('fusion : sur une autre branche');
+    await ligneAilleurs.locator('.atl-contenant .atl-branche', { hasText: 'fich-ailleurs' }).waitFor();
+    assert.equal(await ligneAilleurs.locator('.atl-ailleurs').textContent(), 'hors de main');
+    assert.equal(await ligneBase.locator('.atl-ailleurs').count(), 0, 'un commit de main n’est pas marqué');
+
+    // La recherche parmi les commits du fichier (sujet, auteur, SHA), sans casse même accentuée.
+    const sujetsFich = () => page.locator('#atlLogListe .atl-commit-sujet').allTextContents();
+    const nbAvant = (await sujetsFich()).length;
+    await page.locator('#atlFichQ').fill('CÔTÉ THÈME');
+    await page.waitForFunction(() => { const s = [...document.querySelectorAll('#atlLogListe .atl-commit-sujet')].map((x) => x.textContent); return s.length && s.every((t) => t === 'fusion : côté thème'); });
+    await page.locator('#atlFichQ').fill('introuvable-xyz');
+    await page.waitForFunction(() => /Aucun commit de ce fichier ne correspond/.test(document.querySelector('#atlLogListe').textContent));
+    await page.locator('#atlFichQ').fill('');
+    await page.waitForFunction((n) => document.querySelectorAll('#atlLogListe .atl-commit-sujet').length === n, nbAvant);
+    await ligneTheme.locator('.atl-contenant .atl-branche').first().waitFor();
+    assert.equal(await ligneTheme.locator('.atl-contenant .atl-tag', { hasText: 'fich-v1' }).count(), 0, 'un descendant n’est pas dans le tag');
+
+    await ligneBase.locator('.atl-ouvrir').click();
     await page.waitForSelector('#atlFichVue .atl-diff');
+    // Le détail donne les listes entières.
+    const detail = page.locator('#atlContenantDetail');
+    await detail.locator('.atl-tag', { hasText: 'fich-v1' }).waitFor();
+    const noms = (await detail.locator('.atl-branche').allTextContents()).filter((n) => !n.includes('/'));
+    assert.deepEqual(noms.sort(), contiennent);
     await page.locator('#atlDetail [data-fich-vue="version"]').click();
     await page.waitForFunction((t) => (document.querySelector('#atlFichVue .atl-fich-code') || {}).textContent === t, FUS_BASE.replace(/\n$/, ''));
     await page.locator('#atlDetail [data-fich-vue="actuel"]').click();
@@ -511,6 +586,8 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await page.locator('#toasts .toast-btn').last().click();
     await surDisque(() => lire('fusion.txt') === 'travail en cours\n', 'rétablie par le toast');
     g('checkout', '-q', 'HEAD', '--', 'fusion.txt');
+    g('tag', '-d', 'fich-v1');
+    g('branch', '-D', 'fich-ailleurs');
   });
 
   test('l’onglet Fichiers : l’arbre et ses statuts, le contenu coloré, sur disque ou sur une branche, l’historique, la recherche', async () => {
@@ -547,6 +624,9 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     // Son historique, dans le même volet.
     await page.locator('#atlArbDetail [data-arb-vue="historique"]').click();
     await page.waitForFunction(() => document.querySelectorAll('#atlArbDetail #atlLogListe [data-fich-commit]').length >= 2);
+    // Sa recherche est là aussi, et la liste a de la hauteur.
+    assert.equal(await page.locator('#atlArbDetail #atlFichQ').count(), 1);
+    assert.equal(await page.locator('#atlArbDetail #atlLogListe').evaluate((el) => getComputedStyle(el).maxHeight), '440px');
     await page.locator('#atlArbDetail #atlLogListe .atl-ouvrir').first().click();
     await page.waitForSelector('#atlArbDetail #atlFichVue .atl-diff');
     assert.ok(await page.locator('#atlCorps [data-atab="fichiers"].active').count(), 'toujours dans l’onglet Fichiers');

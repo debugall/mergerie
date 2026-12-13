@@ -6,7 +6,7 @@
 // exactement le bug qu'ont connu jira_email / jira_token).
 const CONFIG_FIELDS = ['gitlab_url', 'jira_url', 'jira_email', 'jira_token', 'access_token',
   'github_url', 'github_token',
-  'clone_path', 'prompt_review', 'prompt_explain', 'prompt_modify', 'prompt_fix', 'ai_extra_instructions',
+  'clone_path', 'prompt_review', 'prompt_explain', 'prompt_fix', 'ai_extra_instructions',
   'converge_threshold', 'converge_max_passes', 'jira_watch_minutes', 'retention_days', 'mr_retention_days', 'clone_blobless',
   'verif_auto_max', 'verif_auto_authors', 'test_repo', 'review_auto_max', 'todo_close_on_merge', 'jira_test_key', 'agent_auto_max',
   'agent_max_turns', 'agent_daily_budget_usd',
@@ -67,6 +67,19 @@ function marquerConfig(sale) {
     else if (m.classList.contains('form-info-dirty')) { m.textContent = ''; m.classList.remove('form-info-dirty'); }
   }
 }
+/* « Rétablir le défaut » : recopie le texte livré (posé par `loadConfig`) dans le gabarit, comme
+   une saisie — le formulaire devient « non enregistré », rien ne part avant Enregistrer. */
+let defautsPrompts = {};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-prompt-defaut]');
+  if (!b) return;
+  const champ = $('#configForm')[b.dataset.promptDefaut];
+  const texte = defautsPrompts[b.dataset.promptDefaut];
+  if (!champ || !texte) return;
+  champ.value = texte;
+  champ.dispatchEvent(new Event('input', { bubbles: true }));
+  champ.focus();
+});
 /* `change` autant qu'`input` : une case à cocher et un <select> ne produisent que le premier. */
 for (const ev of ['input', 'change']) {
   document.addEventListener(ev, (e) => {

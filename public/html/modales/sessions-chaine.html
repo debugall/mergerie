@@ -1,0 +1,17 @@
+<!-- « Corriger avec l'agent » (chaîne de validation) : la consigne qui partira à la session, relue et ajustée avant
+     le lancement — on y ajoute ses directives. Le bloc DIAGNOSTIC de la fin est celui que la chaîne relit. -->
+<div id="chaineCorrigerModal" class="modal" hidden>
+    <div class="modal-box modal-wide">
+        <h3 id="chaineCorrigerTitre" data-i18n="task.chaine.fix.modal-title">Corriger avec l'agent</h3>
+        <p class="muted" data-i18n="task.chaine.fix.modal-intro">Le prompt envoyé à la session qui a écrit le code. Ajoute tes directives où tu veux ; garde le bloc DIAGNOSTIC de la fin : c'est par lui que la chaîne lit la conclusion (effacé, il est remis).</p>
+        <div class="modal-fields">
+            <textarea id="chaineCorrigerConsigne" class="chaine-corriger-consigne" rows="20" spellcheck="false" aria-label="Prompt" data-i18n-aria-label="task.chaine.fix.prompt"></textarea>
+        </div>
+        <div class="modal-actions">
+            <button id="chaineCorrigerReset" type="button" class="btn" data-i18n="task.chaine.fix.reset">Revenir au prompt d'origine</button>
+            <span class="spacer"></span>
+            <button id="chaineCorrigerAnnuler" type="button" class="btn" data-i18n="ui.cancel">Annuler</button>
+            <button id="chaineCorrigerGo" type="button" class="btn btn-primary"><svg class="ico"><use href="#i-bot"/></svg><span data-i18n="task.chaine.fix.go">Lancer la correction</span></button>
+        </div>
+    </div>
+</div>

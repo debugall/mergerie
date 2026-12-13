@@ -640,6 +640,18 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
 // le front consomme `/metrics` que cette session ajoute, d'où le besoin de son contexte.
 db.prepare('INSERT INTO task_context_repo (task_id, repo_id, branch) VALUES (?,?,?)')
   .run(t1.lastInsertRowid, repoIds['groupe/webapp-front'], 'main');
+/* REPRISE APRÈS MERGE : cette session a déjà été reprise une fois — la MR !247 mergée reste sur la ligne en « MR
+   précédente », et !250, mergée à son tour, propose de nouveau « Reprendre après merge ». Elle est née d'un ticket :
+   ses suivis proposent les commentaires de PROJ-1421. */
+db.prepare('UPDATE task_target SET mr_history = ? WHERE task_id = ?').run(JSON.stringify([{
+  iid: 247, url: 'https://gitlab.demo/groupe/api-core/-/merge_requests/247', branch: 'ai/metrics', target: 'main', merged_at: at(6),
+}]), t1.lastInsertRowid);
+db.prepare('UPDATE task SET jira_key = ? WHERE id = ?').run('PROJ-1421', t1.lastInsertRowid);
+/* LA JAUGE DU CONTEXTE de sa session d'agent : 142k sur 200k, déjà orange — de quoi montrer quand compacter. Posée
+   avec le handle dans `local_session` (le drain du handle, au premier démarrage, ne remplace pas une ligne présente). */
+db.prepare(`INSERT INTO local_session (scope, ref, session_key, session_backend, session_cwd, context_tokens, context_limit, context_model, context_at, updated_at)
+  SELECT 'task_target', uid, '6ba7b810-9dad-11d1-80b4-00c04fd430c8', 'claude', '/home/moi/clones/groupe-api-core', 142300, 200000, 'claude-sonnet-5-5', ?, ?
+  FROM task_target WHERE task_id = ?`).run(at(4), at(4), t1.lastInsertRowid);
 /* LES ITÉRATIONS DE CETTE SESSION, avec le diff de CHACUNE. C'est ce qui rend démontrable la
    relecture d'un seul suivi : le lancement pose l'endpoint, le premier suivi ajoute un label
    par route, le second n'écrit qu'un paragraphe de README. Sans diffs séparés, relire ce
@@ -754,6 +766,39 @@ index 1122334..5566778 100644
   });
   db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?')
     .run(path.join(dossier, `output-v${PASSES_T1.length}.md`), tgt1);
+}
+/* « UN SEUL AGENT POUR TOUS LES DÉPÔTS » : une migration qui traverse l'application et ses librairies internes. Un
+   seul agent, une seule passe (sur la première ligne) ; trois dépôts modifiés, poussés, leur MR ouverte ; le
+   quatrième « inchangé » ; un suivi enregistré sur la carte. */
+{
+  const depots = ['groupe/portail-client', 'groupe/facturation', 'groupe/webhooks-php', 'groupe/back-office'];
+  const noms = ['portail-client', 'facturation', 'webhooks-php', 'back-office'];
+  const tc = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, commune, label, commit_message, created_at, updated_at, finished_at)
+    VALUES (?,?,?,?,?,?,1,?,?,?,?,?)`).run(repoIds[depots[0]],
+    'Passe portail-client en PHP 8.3. Ses librairies internes (facturation, webhooks-php, back-office) doivent suivre : si composer refuse une version, corrige la librairie puis reviens au portail.',
+    'ai/php-8.3', 'main', 'pushed', 'code', 'Migration PHP 8.3 — app et librairies', 'chore: migrate to PHP 8.3', at(0.4), at(0.3), at(0.3));
+  const insT = db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, espace_nom, mr_iid, mr_url, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  depots.forEach((p, i) => insT.run(tc.lastInsertRowid, repoIds[p], 'ai/php-8.3', 'main', i === 3 ? 'unchanged' : 'pushed',
+    i === 3 ? null : `c0ffee${i}a1b2c3d4e5f60718293a4b5c6d7e8f9`, noms[i],
+    i === 3 ? null : 271 + i, i === 3 ? null : `https://gitlab.demo/${p}/-/merge_requests/${271 + i}`, at(0.3)));
+  db.prepare('UPDATE task SET auto_push = 1, followup_draft = ? WHERE id = ?')
+    .run('Ajoute la CI PHP 8.3 dans les trois dépôts modifiés.', tc.lastInsertRowid);
+  const porteuse = db.prepare('SELECT id FROM task_target WHERE task_id = ? ORDER BY id LIMIT 1').get(tc.lastInsertRowid).id;
+  const dossier = ensureDir(path.join(TASKS_DIR, String(tc.lastInsertRowid), String(porteuse)));
+  const sortie = path.join(dossier, 'output-v1.md');
+  fs.writeFileSync(sortie, `## Bilan par dépôt
+
+- \`portail-client/\` : \`composer.json\` en \`php: ^8.3\`, propriétés typées dans \`src/Panier.php\`, \`utf8_encode\` retiré.
+- \`facturation/\` : composer refusait la contrainte \`php: ^7.4\` — passée en \`^8.1\`, \`each()\` remplacé dans \`src/Arrondi.php\`.
+- \`webhooks-php/\` : paramètre optionnel avant un obligatoire (déprécié en 8.0) corrigé dans \`src/Signature.php\`.
+- \`back-office/\` : rien — déjà compatible 8.3.
+
+J'ai relancé \`composer update\` dans \`portail-client/\` après chaque correction de librairie : il passe.
+`, 'utf8');
+  db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('task',?,?,1,'run',?,?,?)`)
+    .run(tc.lastInsertRowid, porteuse, 'Réalise la tâche de développement suivante dans les dépôts de l’espace de travail décrit plus bas. …\n\nESPACE DE TRAVAIL COMMUN — cette session porte sur 4 dépôts…', sortie, at(0.3));
+  db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?').run(sortie, porteuse);
 }
 /* Un suivi écrit PENDANT que la session travaillait, et toujours pas envoyé : c'est l'état
    qu'on veut montrer. Il attend un geste — la case « automatiquement » est décochée, donc rien
@@ -1377,9 +1422,10 @@ const verifierId = db.prepare(`INSERT INTO verifier
    sera couvert sans retoucher le vérificateur. */
 db.prepare('INSERT INTO verifier_group (verifier_id, group_id) VALUES (?, ?)').run(verifierId, groupeBackend);
 /* `docker compose up -d` est GLOBALE : une fois, dans api-core, une fois les deux dépôts
-   positionnés — pas dans chacun. C'est ce que la carte et le formulaire montrent. */
-[['npm ci', 'repo', null], ['docker compose up -d', 'global', repoIds['groupe/api-core'] || null], ['npm run test:integ', 'repo', null]].forEach(([c, scope, repoId], i) => {
-  db.prepare('INSERT INTO verifier_command (verifier_id, position, command, scope, repo_id) VALUES (?,?,?,?,?)').run(verifierId, i, c, scope, repoId);
+   positionnés — pas dans chacun. C'est ce que la carte et le formulaire montrent. Elle est aussi cochée « Ne pas
+   rejouer » : ses conteneurs restent montés, une relance n'a pas à les remonter s'ils l'avaient été. */
+[['npm ci', 'repo', null, 0], ['docker compose up -d', 'global', repoIds['groupe/api-core'] || null, 1], ['npm run test:integ', 'repo', null, 0]].forEach(([c, scope, repoId, sauter], i) => {
+  db.prepare('INSERT INTO verifier_command (verifier_id, position, command, scope, repo_id, skip_if_passed) VALUES (?,?,?,?,?,?)').run(verifierId, i, c, scope, repoId, sauter);
 });
 
 /* Celui-ci part TOUT SEUL sur les nouvelles merge requests (`auto_on_mr`). C'est la
@@ -1585,6 +1631,15 @@ mrsP3x.forEach((mr) => {
     mr.sha.slice(0, 7), mr.iid, mr.web_url
       || `https://gitlab.demo/${mr.project}/-/merge_requests/${mr.iid}`, at(0.5));
 });
+/* UN SUIVI ENREGISTRÉ SUR UN SEUL DÉPÔT : il s'affiche dans le bloc de ce dépôt, sous sa ligne — sur
+   une session à cinq dépôts, c'est là qu'on voit à qui il appartient. */
+{
+  const premier = mrsP3x[0];
+  if (premier) {
+    db.prepare('UPDATE task_target SET followup_draft = ? WHERE task_id = ? AND repo_id = ?')
+      .run('Renomme instalments en installments partout, y compris dans le contrat.', tP3x.lastInsertRowid, repoIds[premier.project]);
+  }
+}
 
 /* ---------- Git → Vérificateur : une préparation et son dernier lancement ----------
    Trois dépôts sur leur ref (deux branches, un tag livré), trois vérificateurs en séquence. Le
@@ -1654,6 +1709,10 @@ mrsP3x.forEach((mr) => {
         preuve: 'Le scénario échoue sur un délai de connexion au bac à sable de paiement ; la branche ne touche pas ce client.' } } },
   ];
   db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify(etapes), chaineId);
+  /* …et la branche est en retard de trois commits sur `main` (merge propre) : la carte et la frise proposent
+     « Mettre à jour avec main et relancer », devant. En démo, la mesure n'est pas refaite et le geste est décoratif. */
+  db.prepare('UPDATE verif_chaine SET rattrapage_json = ? WHERE id = ?').run(JSON.stringify({ retard: { sig: '', at: at(0.05), projets: [
+    { repo_id: repoIds['groupe/api-core'], project: 'groupe/api-core', base: 'main', branch: 'ai/metrics-endpoint', etat: 'propre', commits: 3, conflits: [] }] } }), chaineId);
 
   /* HORS DÉPÔT, LA CHAÎNE AUSSI : « Cache des tarifs », codée dans le dossier `api-core` de l'utilisateur, sa
      branche poussée — et sa SESSION DE VALIDATION sur le dépôt reconnu par le remote, où la chaîne est passée
@@ -1937,6 +1996,19 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
     'active', at(9), at(9));
   insK.run(notif, 3, ecrireK(notif, 3, corpsNotif(3)), reposNotif, null,
     'Dépôts ajoutés : aucun.\n2 chemins apparus.\nLe dossier des gabarits a été renommé.', '[]', 'pending', at(1), null);
+  /* La CARTE DES WORKFLOWS de « Notifications » : celle que rend le cartographe de démonstration,
+     sur les deux versions récentes. Les dépôts de démo ne sont pas clonés au seed : les preuves
+     sont marquées comme le contrôle les marquerait — celle qui cite un fichier absent du dépôt
+     reste non retrouvée, et l'écran le montre. */
+  {
+    const wf = require('../src/agent/workflows');
+    const { workflowsDemo } = require('../src/demo/agents');
+    const c = wf.assembler(workflowsDemo('groupe/api-core', 'groupe/webapp-front'));
+    for (const w of c.workflows) for (const e of w.etapes) for (const pr of e.preuves) pr.ok = pr.fichier !== 'src/notify.js';
+    for (const k of c.composants) k.preuve.ok = k.preuve.fichier !== 'src/notify.js';
+    const carte = JSON.stringify({ workflows: c.workflows, composants: c.composants, stats: wf.stats(c.workflows) });
+    db.prepare('UPDATE agent_knowledge SET workflows_json = ? WHERE agent_id = ? AND version IN (2, 3)').run(carte, notif);
+  }
 
   // « BDD » : une seule version, en service.
   const bdd = insAgent.run('Accès base de données', 'Comment on parle à la base : connexions, migrations, transactions.',
@@ -1957,6 +2029,18 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
       { repo_id: repoIds['groupe/batch-jobs'], project: 'groupe/batch-jobs', role: 'migrations', sha: 'd4e5f60718293a4b5c6d7e8f9012345678901234', paths: ['db/migrations'], unverified: [] },
     ]), null, null, '[]', 'active', at(12), at(12));
 
+  /* Une seconde carte des workflows, pour « Accès base de données » : deux agents cartographiés,
+     c'est ce qui donne au mini-jeu du Live des leurres venus d'un autre sujet. */
+  {
+    const wf = require('../src/agent/workflows');
+    const { workflowsBddDemo } = require('../src/demo/agents');
+    const c = wf.assembler(workflowsBddDemo('groupe/api-core', 'groupe/batch-jobs'));
+    for (const w of c.workflows) for (const e of w.etapes) for (const pr of e.preuves) pr.ok = true;
+    for (const k of c.composants) k.preuve.ok = true;
+    db.prepare('UPDATE agent_knowledge SET workflows_json = ? WHERE agent_id = ? AND version = 1')
+      .run(JSON.stringify({ workflows: c.workflows, composants: c.composants, stats: wf.stats(c.workflows) }), bdd);
+  }
+
   /* Une page de notes écrite par le documentaliste, et le run planifié D'HIER qui l'a
      produite : c'est ce que le brief du matin annonce, et l'état qu'aucun clic ne fabrique. */
   const pageCarte = db.prepare(`INSERT INTO note_page (title, content, pinned, created_at, updated_at)
@@ -1964,7 +2048,16 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
     ['> Écrit par l’agent « Documentaliste ».', '', '# Carte des services', '',
       '## groupe/api-core', '- **Rôle** : l’API métier.', '- **Expose** : HTTP + événements.',
       '', '## groupe/webapp-front', '- **Rôle** : l’interface web.', '',
-      '## Qui appelle qui', '- groupe/webapp-front → groupe/api-core (HTTP)'].join('\n'),
+      '## Qui appelle qui', '- groupe/webapp-front → groupe/api-core (HTTP)', '',
+      /* Le diagramme que le prompt du documentaliste demande : c'est aussi la source du jeu
+         « Qui appelle qui ? » du Live, qui lit ses flèches. */
+      '```mermaid', 'flowchart LR',
+      '  webapp[groupe/webapp-front] -->|REST| api[groupe/api-core]',
+      '  api -->|REST| tarif[groupe/tarification]',
+      '  api -->|événement| notif[groupe/notif-service]',
+      '  orders[groupe/orders-service] -->|REST| tarif',
+      '  batch[groupe/batch-jobs] -->|job| orders',
+      '  api --> pg[(PostgreSQL)]', '```'].join('\n'),
     at(1), at(1)).lastInsertRowid;
   db.prepare('UPDATE agent SET output_ref = ?, schedule = ? WHERE id = ?').run(String(pageCarte), 'weekly mon 07:00', doc.id);
 
@@ -2148,8 +2241,16 @@ const counts = {
     usageSession.run(se.kind === 'explore' ? 'explore' : se.kind, tok * 3, tok, tok, iso(i % 12), se.owner, se.id);
     const debut = new Date(Date.now() - (i + 1) * 3600 * 1000);
     const fin = new Date(debut.getTime() + (45 + (se.id * 23) % 400) * 1000);
-    jobSession.run(se.kind === 'explore' ? 'explain' : 'task', 'done',
-      debut.toISOString(), fin.toISOString(), se.owner, se.id);
+    const job = jobSession.run(se.kind === 'explore' ? 'explain' : 'task', 'done',
+      debut.toISOString(), fin.toISOString(), se.owner, se.id).lastInsertRowid;
+    /* Le journal ouvre chaque dépôt comme le vrai : le Live en tire la durée habituelle d'UN dépôt, qui date
+       le tour des dépôts en attente d'une session à plusieurs dépôts lancée en démo. */
+    if (se.owner === 'task') {
+      const cibles = db.prepare('SELECT r.project, tt.branch FROM task_target tt JOIN repo r ON r.id = tt.repo_id WHERE tt.task_id = ? ORDER BY tt.id').all(se.id);
+      const pas = (fin - debut) / Math.max(1, cibles.length);
+      cibles.forEach((c, k) => db.prepare('INSERT INTO job_log (job_id, mr_id, ts, text) VALUES (?, NULL, ?, ?)')
+        .run(job, new Date(debut.getTime() + k * pas).toISOString(), `──────── ${c.project} · ${c.branch} ────────`));
+    }
   });
 }
 
@@ -2463,6 +2564,67 @@ async function semerPlugins() {
   const pl = require('../src/jobs/pipeline/demo').semer(db, at);
   counts.pipelines = pl.pipelines;
   counts.pipeline_runs = pl.lancements;
+  semerLive();
+}
+
+/* LE MODE LIVE (onglet Live) : la veille lit la semaine — merges et ouvertures d'hier pour le replay,
+   reviews récentes pour la meilleure note et la tendance, tickets livrés et un ticket clos dont la
+   merge request est encore ouverte (Jira tel que la base le connaît, aucun appel). Le direct, lui,
+   s'allume dès qu'on lance quelque chose : rien à semer, il ne montre que ce qui tourne vraiment. */
+function semerLive() {
+  const hier = (h, m = 0) => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  const feed = db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)');
+  feed.run('mr_opened', 205, 'groupe/api-core', 'lina', 'Pagination des commandes', hier(9, 12));
+  feed.run('mr_merged', 186, 'groupe/batch-jobs', 'karim', 'Export CSV en flux', hier(11, 40));
+  feed.run('mr_merged', 188, 'groupe/api-core', 'sofia', 'Cache des tarifs', hier(14, 32));
+  feed.run('mr_opened', 207, 'groupe/webapp-front', 'noah', 'Tableau de bord client', hier(16, 5));
+  feed.run('mr_merged', 191, 'groupe/webapp-front', 'lina', 'Correctif du formulaire de connexion', hier(17, 48));
+  /* L'open space des agents montre ce qui a répondu depuis hier : une exploration et une question libre RAJEUNIES
+     (leur réponse existe déjà), pour qu'on y voie l'ampoule allumée. */
+  const ilYaH = (h) => new Date(Date.now() - h * 3600 * 1000).toISOString();
+  const explo = db.prepare("SELECT id FROM task WHERE kind = 'explore' AND status = 'done' ORDER BY id LIMIT 1").get();
+  if (explo) db.prepare('UPDATE task SET updated_at = ? WHERE id = ?').run(ilYaH(2), explo.id);
+  const repondue = db.prepare("SELECT id FROM question WHERE status = 'done' ORDER BY id LIMIT 1").get();
+  if (repondue) db.prepare('UPDATE question SET updated_at = ? WHERE id = ?').run(ilYaH(1), repondue.id);
+  /* Des reviews récentes, pour le replay, la meilleure note et la tendance : on RAJEUNIT la dernière
+     version existante de quelques merge requests plutôt que d'en créer une sans rapport — l'écran
+     Reviews ouvre toujours la dernière version, elle doit avoir son fichier. */
+  const dernieres = db.prepare(`SELECT rv.id FROM review_version rv
+    WHERE rv.note_value IS NOT NULL AND rv.version = (SELECT MAX(x.version) FROM review_version x WHERE x.mr_id = rv.mr_id)
+    ORDER BY rv.mr_id LIMIT 4`).all();
+  [hier(10, 20), hier(13, 5), hier(15, 50), at(3)].forEach((quand, i) => {
+    if (dernieres[i]) db.prepare('UPDATE review_version SET created_at = ? WHERE id = ?').run(quand, dernieres[i].id);
+  });
+  // Tickets livrés cette semaine (merge request mergée), et un ticket clos dont la merge request attend encore.
+  const mergees = db.prepare('SELECT id FROM mr WHERE merged_at IS NOT NULL ORDER BY merged_at DESC LIMIT 3').all();
+  ['PROJ-1377', 'PROJ-1384', 'PROJ-1391'].forEach((k, i) => {
+    if (mergees[i]) db.prepare("UPDATE mr SET ticket_jira_key = ?, ticket_jira_category = 'done', merged_at = ? WHERE id = ?").run(k, at(1 + i), mergees[i].id);
+  });
+  /* « Dans v2.4.0 » (`notes/livraison.js`) : en démo il n'y a pas de clone à lire. Les deux MR mergées les plus
+     récentes ne sont pas encore taguées, les suivantes sont dans un tag, la plus ancienne reste inconnue. */
+  const toutesMergees = db.prepare('SELECT id, merged_at FROM mr WHERE merged_at IS NOT NULL ORDER BY merged_at DESC, id DESC').all();
+  toutesMergees.forEach((m, i) => {
+    if (i === toutesMergees.length - 1 && i > 2) return;
+    // Un tag est toujours posé APRÈS les merges qu'il contient.
+    const recent = m.merged_at > at(30);
+    const tag = i < 2 ? '' : recent ? 'v2.4.0' : 'v2.3.1';
+    db.prepare('UPDATE mr SET tag_livraison = ?, tag_livraison_le = ? WHERE id = ?').run(tag, tag ? at(recent ? 2.5 : 20) : null, m.id);
+  });
+  const attend = db.prepare(`SELECT id FROM mr WHERE status = 'to_review' AND merged_at IS NULL AND ticket_jira_key IS NULL ORDER BY id DESC LIMIT 1`).get();
+  if (attend) db.prepare("UPDATE mr SET ticket_jira_key = 'PROJ-1402', ticket_jira_status = 'Terminé', ticket_jira_category = 'done' WHERE id = ?").run(attend.id);
+  /* « Ce qui arrive » : la todo d'équipe à échéance demain matin — partagée, donc son titre peut
+     s'afficher sur l'écran. Aucun pipeline n'est armé en démo (pipeline-demo.test.js) : les
+     pipelines planifiés n'y apparaissent donc pas. */
+  const demain = new Date(); demain.setDate(demain.getDate() + 1); demain.setHours(10, 0, 0, 0);
+  db.prepare('UPDATE todo SET due_at = ? WHERE shared = 1 AND auto_kind IS NULL AND done_at IS NULL').run(demain.toISOString());
+  /* Un historique de reviews terminées, pour que le direct estime la fin d'une review lancée en
+     démo (médiane des exécutions précédentes du même genre, trois au moins). */
+  const job = db.prepare("INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at) VALUES ('review', 'done', 1, 1, ?, ?, ?)");
+  [[2, 9, 150], [3, 14, 172], [4, 10, 138], [5, 16, 196], [6, 11, 160]].forEach(([j, h, s]) => {
+    const debut = new Date(); debut.setDate(debut.getDate() - j); debut.setHours(h, 0, 0, 0);
+    job.run('Review terminée', debut.toISOString(), new Date(debut.getTime() + s * 1000).toISOString());
+  });
+  counts.live = mergees.length + (attend ? 1 : 0);
 }
 
 semerDiffsLocaux().then(semerPlugins).then(() => {

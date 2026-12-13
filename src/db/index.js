@@ -46,14 +46,15 @@ const TRANCHES = [
   '31-pipelines',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
-const { DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN, DEFAULT_PROMPT_MODIFY } = require('./schema/10-config-git');
+const { DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN } = require('./schema/10-config-git');
 
 
 // Au démarrage : tout job resté "running" a été coupé -> interrupted.
 // Ce que ces jobs PORTAIENT (sessions, vérifications) est remis debout par
 // `reconcilierTravauxCoupes`, appelée par le serveur une fois la langue posée.
+const DEMARRAGE = new Date().toISOString();   // l'horodatage de CE démarrage : ce qu'il a coupé le porte
 db.prepare(`UPDATE job SET status = 'interrupted', finished_at = ?
-            WHERE status IN ('running', 'queued')`).run(new Date().toISOString());
+            WHERE status IN ('running', 'queued')`).run(DEMARRAGE);
 
 /* REMETTRE DEBOUT CE QUE L'ARRÊT A COUPÉ EN PLEIN VOL.
  *
@@ -71,9 +72,49 @@ db.prepare(`UPDATE job SET status = 'interrupted', finished_at = ?
  *
  * Appelée par le serveur APRÈS `i18n.setLang`, sinon le message sortirait toujours en français.
  * Renvoie ce qui a été repris, pour que le démarrage puisse le dire. */
-function reconcilierTravauxCoupes(raison) {
+/* UN SUIVI COUPÉ REVIENT DANS SON BROUILLON. Envoyer un suivi vide le brouillon (le texte part avec le job) : coupé
+   par l'arrêt, son texte n'était plus nulle part sur la carte, et « Relancer » y reposait la question de DÉPART. On le
+   remet en brouillon — question libre, session (codage ou exploration), hors dépôt —, prêt à renvoyer, sans écraser
+   un brouillon écrit depuis. Seuls les jobs coupés par CE démarrage : un vieux suivi coupé ne ressuscite pas. */
+const TABLE_DU_SUIVI = { ask: 'question', task: 'task', local: 'local_task' };
+/* Où vit le brouillon d'un suivi, d'après l'intention mémorisée de son job (`job.retry`) : la session, ou ses projets
+   / dossiers quand il les visait (`targetIds`, `dirIds` — comme `envoyerSuiviCible`). Rien pour ce qui n'est pas un
+   suivi. Sert aussi à `solderSuiviRejoue`, qu'appelle `retryJob`. */
+function brouillonsDuSuivi(sp) {
+  const table = sp && TABLE_DU_SUIVI[sp.fn];
+  const texte = table && sp.opts && String(sp.opts.instruction || '').trim();
+  if (!texte || sp.opts.apresMerge) return { texte: '', cibles: [] };
+  const sous = sp.fn === 'task' ? ['task_target', sp.opts.targetIds] : sp.fn === 'local' ? ['local_task_dir', sp.opts.dirIds] : [null, null];
+  const cibles = Array.isArray(sous[1]) && sous[1].length ? sous[1].map((id) => ({ table: sous[0], id })) : [{ table, id: sp.taskId }];
+  return { texte, cibles };
+}
+// Un suivi rejoué depuis le journal : le brouillon que l'arrêt lui avait rendu part avec lui (s'il n'a pas changé depuis).
+function solderSuiviRejoue(sp) {
+  const { texte, cibles } = brouillonsDuSuivi(sp);
+  for (const c of cibles) {
+    try { db.prepare(`UPDATE ${c.table} SET followup_draft = NULL, followup_auto = 0 WHERE id = ? AND followup_draft = ?`).run(c.id, texte); }
+    catch { /* colonne absente : rien à solder */ }
+  }
+}
+function rendreSuivisCoupes() {
+  let n = 0;
+  let coupes = [];
+  try { coupes = db.prepare("SELECT retry FROM job WHERE status = 'interrupted' AND finished_at = ? AND retry IS NOT NULL").all(DEMARRAGE); }
+  catch { return 0; }
+  for (const { retry } of coupes) {
+    let sp; try { sp = JSON.parse(retry); } catch { continue; }
+    const { texte, cibles } = brouillonsDuSuivi(sp);
+    for (const c of cibles) {
+      try {
+        n += db.prepare(`UPDATE ${c.table} SET followup_draft = ? WHERE id = ? AND COALESCE(followup_draft, '') = ''`).run(texte, c.id).changes;
+      } catch { /* table d'une très vieille base : rien à rendre */ }
+    }
+  }
+  return n;
+}
+function reconcilierTravauxCoupes(raison, raisonQuestion = raison) {
   const maintenant = new Date().toISOString();
-  const compte = { sessions: 0, projets: 0, horsDepot: 0, verifications: 0 };
+  const compte = { sessions: 0, projets: 0, horsDepot: 0, questions: 0, verifications: 0 };
   const maj = (sql, ...args) => { try { return db.prepare(sql).run(...args).changes; } catch { return 0; } };
   compte.sessions = maj(`UPDATE task SET status = 'error', last_error = ?, updated_at = ?
                          WHERE status = 'running'`, raison, maintenant);
@@ -81,6 +122,11 @@ function reconcilierTravauxCoupes(raison) {
                         WHERE status = 'running'`, raison, maintenant);
   compte.horsDepot = maj(`UPDATE local_task SET status = 'error', last_error = ?, updated_at = ?
                           WHERE status = 'running'`, raison, maintenant);
+  // Ses dossiers, comme les projets d'une session : celui qui tournait n'a pas fini.
+  maj(`UPDATE local_task_dir SET status = 'error', last_error = ?, updated_at = ? WHERE status = 'running'`, raison, maintenant);
+  // La question libre, oubliée jusqu'ici : coupée, elle restait « en cours… » pour toujours.
+  compte.questions = maj(`UPDATE question SET status = 'error', last_error = ?, updated_at = ?
+                          WHERE status = 'running'`, raisonQuestion, maintenant);
   /* Une vérification coupée n'a pas de verdict : `verify_error` est ce que pose déjà `jobs.js`
      quand son exécution échoue, et c'est lui qui rend la relance possible. */
   compte.verifications = maj(`UPDATE verification SET status = 'error', verdict = 'verify_error',
@@ -88,6 +134,7 @@ function reconcilierTravauxCoupes(raison) {
   /* Une boucle de convergence coupée resterait « en cours » pour toujours (le cockpit montrerait une review
      qui ne tourne plus) : arrêtée, sa phase gardée — on voit à quelle étape elle s'est arrêtée. */
   maj(`UPDATE convergence_run SET status = 'stopped', message = ?, finished_at = ? WHERE status = 'running'`, raison, maintenant);
+  compte.suivis = rendreSuivisCoupes();
   return compte;
 }
 
@@ -106,6 +153,8 @@ for (const [table, col] of [['mr', 'iid'], ['task_target', 'mr_iid'], ['task_tar
 
 module.exports = db;
 module.exports.reconcilierTravauxCoupes = reconcilierTravauxCoupes;
+module.exports.DEMARRAGE = DEMARRAGE;
+module.exports.solderSuiviRejoue = solderSuiviRejoue;
 module.exports.DEFAULTS = {
-  DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN, DEFAULT_PROMPT_MODIFY,
+  DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN,
 };

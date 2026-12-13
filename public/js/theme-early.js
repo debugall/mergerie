@@ -5,7 +5,7 @@
    exception qu'il faudrait lui ouvrir. Chargé en synchrone dans le <head>, il tourne toujours
    avant le premier rendu. */
 try {
-  var p = localStorage.getItem('aidevtools_theme') || 'auto';
+  var p = localStorage.getItem('aidevtools_theme') || 'dark';
   var r = p === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : p;
   document.documentElement.setAttribute('data-theme', r);
   document.documentElement.lang = localStorage.getItem('aidevtools_lang') || 'fr';

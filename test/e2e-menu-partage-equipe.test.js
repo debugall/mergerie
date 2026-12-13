@@ -203,7 +203,7 @@ describe('Partage — objets d’équipe et objets de poste', { skip: dispo ? fa
        avec le dépôt par sa clé naturelle — et elle revient telle quelle chez le collègue. */
     const v = await app.api('POST', '/api/verifiers', {
       name: 'tests-equipe', kind: 'commands',
-      commands: ['npm test', { command: 'docker compose down', scope: 'global', repo_id: repoId }],
+      commands: ['npm test', { command: 'docker compose down', scope: 'global', repo_id: repoId }, { command: 'npm run lint', skip_if_passed: 1 }],
       repos: [{ repo_id: repoId, mode: 'worktree' }],
     });
     assert.equal(v.status, 200, v.text);
@@ -213,6 +213,8 @@ describe('Partage — objets d’équipe et objets de poste', { skip: dispo ? fa
     const doc = JSON.parse(contenuDuDepot(nu, fichier));
     assert.equal(doc.commands[0], 'npm test', 'une ligne de dépôt reste une chaîne');
     assert.deepEqual(doc.commands[1], { command: 'docker compose down', global: true, repo: doc.repos[0].repo }, 'la globale porte son dépôt');
+    // « Ne pas rejouer si réussie » fait de la ligne un objet ; un poste plus ancien la lit encore comme une ligne de dépôt.
+    assert.deepEqual(doc.commands[2], { command: 'npm run lint', skip_if_passed: true });
 
     claire.publier('vérificateur de Claire', ({ ecrire }) => {
       ecrire(`verifiers/${uidDe('CLVERIF1')}.json`, { ...doc, uid: uidDe('CLVERIF1'), name: 'lint-de-claire' });
@@ -222,8 +224,9 @@ describe('Partage — objets d’équipe et objets de poste', { skip: dispo ? fa
       return (Array.isArray(b) ? b : (b.verifiers || [])).some((x) => x.name === 'lint-de-claire');
     }, 'le vérificateur de Claire est arrivé');
     const recu = (await app.api('GET', '/api/verifiers')).body.find((x) => x.name === 'lint-de-claire');
-    assert.deepEqual(recu.commands.map((c) => [c.command, c.scope, c.repo_id]),
-      [['npm test', 'repo', null], ['docker compose down', 'global', repoId]], 'la portée et le dépôt de la globale sont revenus');
+    assert.deepEqual(recu.commands.map((c) => [c.command, c.scope, c.repo_id, c.skip_if_passed]),
+      [['npm test', 'repo', null, 0], ['docker compose down', 'global', repoId, 0], ['npm run lint', 'repo', null, 1]],
+    'la portée et le dépôt de la globale sont revenus, et « ne pas rejouer » avec sa ligne');
 
     await ouvrirReglages('verifiers');
     await page.evaluate(() => loadVerifiers());

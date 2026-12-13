@@ -22,6 +22,9 @@ function retryJob(jobId) {
   const job = db.prepare('SELECT * FROM job WHERE id = ?').get(Number(jobId));
   if (!canRetry(job)) { const e = new Error(t('err.job-non-rejouable')); e.code = 'BUSY'; throw e; }
   const sp = JSON.parse(job.retry);
+  /* Un suivi rejoué d'ici : le brouillon que l'arrêt lui avait rendu (cf. `rendreSuivisCoupes`) part avec lui — sinon
+     la carte proposerait de l'envoyer une seconde fois. */
+  db.solderSuiviRejoue(sp);
   if (sp.fn === 'task') return startTaskJob(sp.taskId, sp.action, sp.opts);
   if (sp.fn === 'local') return startLocalJob(sp.taskId, sp.opts);
   if (sp.fn === 'ask') return startAskJob(sp.taskId, sp.opts);

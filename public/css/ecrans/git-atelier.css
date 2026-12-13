@@ -108,6 +108,12 @@
 .atl-commit-bas { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: var(--fs-xs); }
 .atl-head { color: var(--accent-text); }
 .atl-non-pousse { color: var(--amber-text); }
+.atl-pousse { display: inline-flex; align-items: center; gap: calc(var(--s-2) / 2); color: var(--green-text); }
+.atl-pousse .ico { width: 11px; height: 11px; flex-basis: 11px; }
+.atl-tag { display: inline-flex; align-items: center; gap: calc(var(--s-2) / 2); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.atl-tag .ico { width: 11px; height: 11px; flex-basis: 11px; }
+.atl-sha-complet { align-self: flex-start; max-width: 100%; }
+.atl-sha-complet code { word-break: break-all; user-select: all; }
 #atlLogPlus { margin-top: 8px; }
 .atl-commit-tete { align-items: flex-start; }
 .atl-commit-message { flex: 1 1 100%; }
@@ -135,6 +141,8 @@
 /* Historique d'un fichier : le choix du fichier, ses vues, son contenu à un commit. */
 .atl-fich-choix { flex: 1; min-width: 180px; }
 .atl-fich-choix .combo { width: 100%; }
+.atl-fich-q { flex: 1 1 100%; }
+.atl-arb-histo .atl-fich-q { flex: 1 1 auto; }
 .atl-fich-note { margin: 0 0 6px; font-size: var(--fs-xs); }
 .atl-fich-vues { margin-top: 6px; flex: 1 1 100%; }
 .atl-fich-texte { display: flex; overflow: auto; background: var(--code-bg); border-radius: var(--r-sm); }
@@ -155,7 +163,7 @@
 .atl-arb-note { margin: 4px 0; font-size: var(--fs-xs); }
 .atl-arb-ref { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted); }
 .atl-arb-ref .combo { min-width: 220px; }
-.atl-arb-histo #atlLogListe { max-height: 260px; overflow: auto; margin-bottom: 10px; }
+.atl-arb-histo #atlLogListe { max-height: 440px; overflow: auto; margin-bottom: 10px; }
 
 /* Plein écran : la zone entière par-dessus l'application (sous les modales) ; les deux colonnes
    prennent la hauteur qui reste sous l'en-tête et défilent chacune pour soi. */
@@ -202,3 +210,15 @@
 .atl-flou-dossier { color: var(--muted); font-size: var(--fs-xs); }
 .atl-flou-mark { background: none; color: var(--accent-text); font-weight: var(--fw-bold); }
 .tree-file.atl-arb-fichier.active .atl-flou-dossier, .tree-file.atl-arb-fichier.active .atl-flou-mark { color: inherit; }
+
+/* Historiques (principal et d'un fichier) : les branches et tags qui contiennent chaque commit. */
+.atl-contenant { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s-2) / 2); }
+.atl-contenant:empty { display: none; }
+.atl-commit-ligne .atl-contenant { margin-top: calc(var(--s-2) / 2); }
+.atl-branche { display: inline-flex; align-items: center; gap: calc(var(--s-2) / 2); color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
+.atl-branche .ico { width: 11px; height: 11px; flex-basis: 11px; }
+.atl-branche.is-pointe { font-weight: var(--fw-sem); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.atl-plus { color: var(--muted); }
+.atl-contenant-detail { flex-direction: column; align-items: flex-start; flex-basis: 100%; width: 100%; margin-top: calc(var(--s-2) / 2); }
+.atl-contenant-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s-2) / 2); font-size: var(--fs-sm); }
+.atl-ailleurs { color: var(--amber-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }

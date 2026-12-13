@@ -16,6 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const copilot = require('./copilot');
+const contexte = require('./contexte');
 const agentargs = require('./args');
 const agentpolicy = require('./policy');
 const { avecPreambule } = require('../core/nonfiable');
@@ -146,6 +147,7 @@ function runClaudeStream(args, cwd, onLog) {
     proc.setActive(child);                    // idem : c'est LE chemin par défaut (claude)
     let stderr = ''; let buf = ''; let result = null; let sessionId = null; let lastText = '';
     let costUsd = null; let denials = [];
+    const taille = contexte.suiviClaude();   // la taille du contexte au dernier tour (jauge de la ligne)
     // Au délai, le GROUPE entier : un serveur ou des tests lancés par l'agent lui survivraient sinon.
     const TIMEOUT_MS = timeoutMs();
     const timer = setTimeout(() => { proc.tuerGroupe(child, 'SIGKILL'); reject(new Error(t('err.cmd.timeout', { cmd: bin, ms: TIMEOUT_MS }))); }, TIMEOUT_MS);
@@ -155,6 +157,7 @@ function runClaudeStream(args, cwd, onLog) {
       let ev;
       try { ev = JSON.parse(s); } catch { onLog(s.slice(0, 300)); return; } // ligne non-JSON : brut
       if (ev.session_id) sessionId = ev.session_id;
+      taille.lire(ev);
       /* Un événement émis DANS un sous-agent porte `parent_tool_use_id`. On l'indente : sans
          ça, le journal d'un agent à sous-agents mélange à plat ce que dit le principal et ce que
          disent ses cinq chercheurs, et on ne sait plus qui parle. */
@@ -193,7 +196,7 @@ function runClaudeStream(args, cwd, onLog) {
         const d0 = denials[0] || {};
         onLog(t('agents.log.denied', { n: denials.length, count: denials.length, first: d0.tool_name || d0.tool || '?' }));
       }
-      if (code === 0) resolve({ text: (result != null ? result : lastText) || '', sessionId, costUsd, denials });
+      if (code === 0) resolve({ text: (result != null ? result : lastText) || '', sessionId, costUsd, denials, contexte: taille.valeur() });
       /* `stderr` est presque toujours vide ici : en mode stream-json, l'explication d'un échec
          arrive comme un événement `result` sur STDOUT (déjà capturé dans `result`/`lastText`),
          pas sur stderr — un flux que ce process n'utilise quasiment jamais. Sans ce repli
@@ -314,7 +317,7 @@ async function runInSession({ key, handle, prompt: promptRecu, cwd, resume = fal
        repartir la passe suivante de l'état d'AVANT — deux suivis d'affilée sur le même projet
        ne se voyaient donc pas l'un l'autre. On rend l'identifiant courant ; si le backend garde
        le même (création, ou reprise qui ne forke pas), rien ne change. */
-    return { text: out.text, sessionId: out.sessionId, handle: out.sessionId || id, backend, costUsd: out.costUsd, denials: out.denials || [] };
+    return { text: out.text, sessionId: out.sessionId, handle: out.sessionId || id, backend, costUsd: out.costUsd, denials: out.denials || [], contexte: out.contexte || null };
   }
 
   // copilot : home isolé par clé (persistant entre les passes d'une même session).
@@ -327,7 +330,7 @@ async function runInSession({ key, handle, prompt: promptRecu, cwd, resume = fal
   const args = resume ? [...EXTRA, ...extra.args, '--continue', '-p', prompt] : [...EXTRA, ...extra.args, '-p', prompt];
   try {
     const text = await spawnAgent({ args, cwd, env: { COPILOT_HOME: home } }, onLog);
-    return { text, sessionId: null, handle: home, backend, costUsd: null, denials: [] };
+    return { text, sessionId: null, handle: home, backend, costUsd: null, denials: [], contexte: contexte.contexteCopilot(home) };
   } catch (e) {
     throw enrichCopilotError(e, bootstrap, home);
   }

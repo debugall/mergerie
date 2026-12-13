@@ -12,7 +12,7 @@
    arrivent plus tard (la CI de la forge, les brouillons) dans une fente vide : un observateur
    reclasse la carte quand son contenu change. Le rangement ne déplace qu'un élément mal placé,
    si bien que ses propres mouvements ne relancent rien. */
-const RANG_ETAT = '.mr-etat, .verify:not(.ko), .new-for-me, .merged, .closed';
+const RANG_ETAT = '.mr-etat, .verify:not(.ko), .new-for-me, .merged, .livre, .non-tague, .closed';
 const RANG_ALERTE = '.stale, .conflit, .retard, .risk, .sev-blocker, .verify.ko, .conflict-info';
 
 function rangClasse(el) {

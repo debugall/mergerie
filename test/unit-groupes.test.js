@@ -30,14 +30,12 @@ describe('data/groupes — la résolution', () => {
   });
 
   test('global → groupe(s) → dépôt : le premier groupe qui porte une valeur gagne, champ par champ', () => {
-    const cfg = { prompt_review: 'REVIEW-GLOBAL', prompt_fix: 'FIX-GLOBAL', prompt_modify: 'MODIFY-GLOBAL', ai_extra_instructions: 'consignes globales' };
+    const cfg = { prompt_review: 'REVIEW-GLOBAL', prompt_fix: 'FIX-GLOBAL', ai_extra_instructions: 'consignes globales' };
     const api = groupes.configPourDepot(cfg, ids['acme/api']);
     assert.equal(api.config.prompt_review, 'REVIEW-BACKEND {source}', 'backend le porte');
     assert.equal(api.config.prompt_fix, 'FIX-PAIEMENT', 'backend ne le porte pas, paiement oui');
-    assert.equal(api.config.prompt_modify, 'MODIFY-GLOBAL', 'aucun groupe : le global');
     assert.equal(api.config.ai_extra_instructions, 'consignes backend', 'les deux le portent : le plus ancien (backend) gagne');
     assert.deepEqual(api.origines.prompt_review, { group_id: ids.backend, name: 'backend' });
-    assert.equal(api.origines.prompt_modify, undefined, 'pas d’origine = global');
     const legacy = groupes.configPourDepot(cfg, ids['acme/legacy']);
     assert.deepEqual(legacy.config, cfg, 'un dépôt sans groupe garde la configuration globale telle quelle');
     assert.equal(groupes.consignesPour(cfg, ids['acme/web']), 'consignes backend');

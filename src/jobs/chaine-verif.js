@@ -28,8 +28,11 @@ const { t } = require('../core/i18n');
 const { appliquerModes, creerVerification } = require('./verifications');
 const { cloneLocalDe } = require('./plan-verif');
 const diagnostic = require('./chaine-diagnostic');
+const majBase = require('./chaine-rattrapage');
 const scenarioMod = require('./chaine-scenario');
 const taskrunner = require('../session/taskrunner');
+const controleEnPlace = require('../verify/controle-en-place');
+const { inspecterWorkdir } = require('../verify/verifyrun');
 
 const ESSAIS = 2;
 const COTES = ['base', 'head'];
@@ -143,6 +146,32 @@ async function preparerCote(verifier, taskId, quoi, { tests = [] } = {}) {
   return { cibles: appliquerModes(verifier, cibles), positions };
 }
 
+/* LES DOSSIERS EN PLACE DE TOUTE LA CHAÎNE, contrôlés avant de lancer un côté : ceux de CHAQUE vérificateur
+   (cibles en place et positions), pas seulement de celui qui part. Un dossier sale chez le troisième vérificateur
+   se dit dès le premier, avec les autres — on corrige tout, on relance une fois. Un dossier qu'une vérification en
+   cours occupe (une autre chaîne, un autre lot) est laissé de côté : ses commandes peuvent l'avoir modifié, et ce
+   n'est pas du travail de l'utilisateur ; la vérification qui partira le contrôlera de nouveau, de toute façon. */
+async function controlerDossiersChaine(chaine) {
+  const occupes = controleEnPlace.dossiersOccupes();
+  const entrees = [];
+  for (const s of chaine.steps) {
+    const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(s.verifier_id);
+    if (!verifier) continue;
+    let cote;
+    try { cote = await preparerCote(verifier, chaine.task_id, 'head'); } catch { continue; }
+    for (const p of cote.positions) {
+      const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
+      if (repo) entrees.push({ repo, workdir: p.workdir || null, checkout_allowed: 1 });
+    }
+    for (const x of cote.cibles.filter((y) => y.mode === 'in_place')) {
+      const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(x.repo_id);
+      const ligne = repo && db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ? AND repo_id = ?').get(verifier.id, x.repo_id);
+      if (ligne) entrees.push({ repo, workdir: ligne.workdir, checkout_allowed: ligne.checkout_allowed });
+    }
+  }
+  await controleEnPlace.exigerPropres(entrees.filter((e) => !e.workdir || !occupes.has(e.workdir)), inspecterWorkdir);
+}
+
 const enCours = new Set();   // chaînes en train de lancer leur côté suivant (les attentes ci-dessus)
 const etapeEnCours = new Set();   // chaînes dont l'étape tests est en train d'avancer
 
@@ -153,6 +182,7 @@ async function lancerCote(chaine, index, quoi) {
   try {
     const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(step.verifier_id);
     if (!verifier) throw new Error(t('err.verify.verifier-gone'));
+    await controlerDossiersChaine(chaine);
     const { cibles, positions } = await preparerCote(verifier, chaine.task_id, quoi);
     // En file plutôt que refusé : le même dépôt ou le même vérificateur occupé ailleurs fait attendre.
     const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, positions });
@@ -187,6 +217,11 @@ async function avancer(taskId) {
     if (diagnostic.enRoute(chaine.task_id)) return null;
     conclureDiagnostics(chaine);
     chaine = chaineDe(taskId);
+  }
+  // Une mise à jour avec la base confiée à l'agent (conflits) : on attend sa passe, puis on la conclut.
+  if (majBase.enCours(chaine)) {
+    if (majBase.enRoute(chaine)) return null;
+    majBase.conclure(chaine, signature(chaine.task_id));
   }
   /* Même règle pour l'étape tests : la session écrit (ou corrige), on attend — sinon (arrêtée, en erreur),
      conclue sans rien constater. */
@@ -258,10 +293,21 @@ function lancerDiagnostic(chaine, index, verificationId, sig) {
   return null;
 }
 /* Ce que la session a rendu, écrit sur l'étape : la cause et sa preuve, pour la carte. */
+/* UNE CORRECTION DEMANDÉE QUI NE POUSSE RIEN — l'agent a relancé les tests et ils passent, ou la cause était hors du
+   code et a disparu : la branche oublie ses échecs et se rejoue sur les mêmes commits. Verte, la chaîne avance ;
+   rouge deux fois, elle revient sur « À toi ». Un diagnostic automatique, lui, ne relance rien sans commit. */
 function conclureDiagnostics(chaine) {
-  const steps = chaine.steps.map((s) => (s.diag && s.diag.en_cours
-    ? { ...s, diag: { ...s.diag, en_cours: null, dernier: diagnostic.conclure(chaine.task_id, s.diag) } }
-    : s));
+  const sig = sigEtape1(chaine);
+  const steps = chaine.steps.map((s) => {
+    if (!(s.diag && s.diag.en_cours)) return s;
+    const demandee = !!s.diag.en_cours.corriger;
+    /* A-T-ELLE POUSSÉ ? La frise et la carte le disent : un commit (son SHA court) ou rien. */
+    const pousse = s.diag.en_cours.sig !== sig;
+    const sha = pousse ? ((projets(chaine.task_id).find((p) => p.commit_sha) || {}).commit_sha || '').slice(0, 8) : '';
+    const n = { ...s, diag: { ...s.diag, en_cours: null, dernier: { ...diagnostic.conclure(chaine.task_id, s.diag), ...(demandee ? { corriger: true } : {}), pousse, ...(sha ? { sha } : {}) } } };
+    if (demandee && s.diag.en_cours.sig === sig) n.head = { ...(s.head || {}), depuis: ((s.head || {}).runs || []).length };
+    return n;
+  });
   ecrire(chaine.id, steps, null);
 }
 
@@ -394,6 +440,8 @@ function reprendreApresRedemarrage() {
 
 /* « À toi » : la notification d'une question, et une todo qui reste sous les yeux. */
 function signalerAttention(chaine) {
+  // La branche est peut-être en retard sur sa base : on le mesure tout de suite, pour proposer de la mettre à jour.
+  majBase.mesurer(chaine.id, projets(chaine.task_id), signature(chaine.task_id)).catch(() => {});
   const tache = db.prepare('SELECT label, prompt FROM task WHERE id = ?').get(chaine.task_id) || {};
   const quoi = (tache.label || tache.prompt || '').split('\n')[0].slice(0, 80);
   notify.push('needs_input', { task_id: chaine.task_id, chaine: 1 });
@@ -442,6 +490,8 @@ async function apresSession(taskId, onLog = () => {}) {
   }
   const avecScenario = chaineDe(task.id);
   if (avecScenario.scenario && avecScenario.scenario.en_cours) conclureScenario(avecScenario, { fini: true });
+  // La passe vient de finir : si c'était la mise à jour avec la base (conflits), elle a poussé, ou non.
+  majBase.conclure(avecScenario, signature(task.id), { force: true });
   return avancer(task.id);
 }
 
@@ -459,7 +509,7 @@ async function relancer(taskId) {
   const etats = etat(chaine);
   const scenActif = chaine.scenario && (chaine.scenario.en_cours || rejeuActif(chaine));
   if (etats.some((s) => ACTIVE.has(s.base.etat) || ACTIVE.has(s.head.etat))
-    || chaine.steps.some((s) => s.diag && s.diag.en_cours) || scenActif) throw new Error(t('err.chaine.running'));
+    || chaine.steps.some((s) => s.diag && s.diag.en_cours) || scenActif || majBase.enCours(chaine)) throw new Error(t('err.chaine.running'));
   const steps = chaine.steps.map((s, i) => {
     const n = { ...s, erreur: null };
     for (const quoi of COTES) {
@@ -482,6 +532,59 @@ async function relancer(taskId) {
   }
   notes.fermerTodoAuto('chaine_verif', chaine.task_id);
   await avancer(taskId);
+  return resume(taskId);
+}
+
+/* « CORRIGER AVEC L'AGENT » : la branche casse ce vérificateur (rouge deux fois, base verte) et la chaîne s'est
+   arrêtée — diagnostic épuisé, ou conclu ailleurs que sur la branche. Rejouer sur les mêmes commits redonnerait le
+   même rouge : la session qui a écrit le code est reprise avec l'échec, pour CORRIGER (même hors du plafond de
+   diagnostics — c'est demandé). Elle pousse : les commits changent, la chaîne rejoue la branche d'elle-même. Elle
+   ne pousse rien (cause hors de la branche, preuve à l'appui) : la chaîne revient sur « À toi », avec sa conclusion. */
+// Quelque chose tourne ou attend sa passe : un côté, un diagnostic, la mise à jour avec la base, la session.
+const occupee = (chaine, etats) => etats.some((s) => ACTIVE.has(s.base.etat) || ACTIVE.has(s.head.etat))
+  || chaine.steps.some((s) => s.diag && s.diag.en_cours) || majBase.enCours(chaine) || diagnostic.enRoute(chaine.task_id);
+
+/* « METTRE À JOUR AVEC LA BASE ET RELANCER » : la branche récupère sa base (sans IA si c'est propre, par l'agent en
+   conflit), le commit poussé change la signature, et la chaîne rejoue la branche. */
+async function rattraper(taskId) {
+  const chaine = chaineDe(taskId);
+  if (!chaine) throw new Error(t('err.chaine.not-found'));
+  if (occupee(chaine, etat(chaine))) throw new Error(t('err.chaine.running'));
+  const task = db.prepare('SELECT * FROM task WHERE id = ?').get(chaine.task_id);
+  const r = await majBase.lancer(chaine, task, projets(task.id), () => signature(task.id));
+  if (r.demo) return { ...resume(taskId), maj_resultat: { recuperes: r.recuperes, conflits: 0, base: r.base } };
+  const steps = chaineDe(taskId).steps.map((s) => ({ ...s, erreur: null }));
+  ecrire(chaine.id, steps, 'running');
+  notes.fermerTodoAuto('chaine_verif', chaine.task_id);
+  if (!r.job) await avancer(taskId);
+  return { ...resume(taskId), maj_resultat: { recuperes: r.recuperes, conflits: r.conflits, base: r.base } };
+}
+
+function etapeACorriger(taskId, index) {
+  const chaine = chaineDe(taskId);
+  if (!chaine) throw new Error(t('err.chaine.not-found'));
+  const etats = etat(chaine);
+  if (occupee(chaine, etats)) throw new Error(t('err.chaine.running'));
+  const i = Number(index);
+  if (!etats[i] || etats[i].head.etat !== 'broken') throw new Error(t('err.chaine.not-fixable'));
+  const task = db.prepare('SELECT * FROM task WHERE id = ?').get(chaine.task_id);
+  const step = chaine.steps[i];
+  return { chaine, i, task, step, verificationId: etats[i].head.verification_id,
+    contexte: { couverts: groupes.couvertureVerifier(step.verifier_id), projets: projets(task.id) } };
+}
+// La consigne qui partirait, à relire et ajuster dans la fenêtre « Corriger avec l'agent ».
+function apercuCorrection(taskId, index) {
+  const { task, step, verificationId, contexte } = etapeACorriger(taskId, index);
+  return { verifier_name: step.verifier_name, consigne: diagnostic.consigneCorrection(task, step, verificationId, contexte) };
+}
+/* `consigne` : ajustée dans la fenêtre — sinon celle de l'aperçu. */
+async function corriger(taskId, index, { consigne = null } = {}) {
+  const { chaine, i, task, step, verificationId, contexte } = etapeACorriger(taskId, index);
+  const diag = diagnostic.lancer(task, step, verificationId, sigEtape1(chaine),
+    { ...contexte, corriger: true, instruction: consigne && String(consigne).trim() ? String(consigne) : null });
+  chaine.steps[i] = { ...step, erreur: null, diag };
+  ecrire(chaine.id, chaine.steps, 'running');
+  notes.fermerTodoAuto('chaine_verif', chaine.task_id);
   return resume(taskId);
 }
 
@@ -556,20 +659,35 @@ function resume(taskId) {
   const chaine = chaineDe(taskId);
   if (!chaine) return null;
   const sc = chaine.scenario;
+  const etats = etat(chaine);
+  const prise = occupee(chaine, etats);
+  /* Corrigeable : la branche casse ce vérificateur et rien ne tourne. Rejouer « sans changement » : une étape
+     corrigeable dont le diagnostic n'a pas conclu à l'environnement ou à un scénario instable — les mêmes commits
+     redonneront le même rouge, « Corriger avec l'agent » passe devant. */
+  const corrigeable = (s) => !prise && s.head.etat === 'broken';
+  const horsCode = (i) => { const d = chaine.steps[i].diag; return !!(d && d.dernier && ['environnement', 'instable'].includes(d.dernier.cause)); };
   return {
     status: chaine.status,
+    // La branche en retard sur sa base (mesuré sur ces commits), et la dernière mise à jour avec elle.
+    retard: prise ? null : majBase.retard(chaine, projets(taskId), signature(taskId), { attention: chaine.status === 'attention' }),
+    maj: majBase.dernier(chaine),
+    rejeu_sans_changement: chaine.status === 'attention' && etats.some((s, i) => corrigeable(s) && !horsCode(i)),
     // L'étape tests : ce qui a été écrit, où, prouvé par quels vérificateurs, et la merge request des tests.
     scenario: sc ? resumeScenario(chaine) : null,
-    steps: etat(chaine).map((s, i) => {
+    steps: etats.map((s, i) => {
       const d = chaine.steps[i].diag || null;
       return {
         ...s,
+        corrigeable: corrigeable(s),
         erreur: chaine.steps[i].erreur || null,
         // Le diagnostic de la branche : en cours, ou sa dernière conclusion (cause, preuve), et les tours faits.
-        diag: d ? { en_cours: !!d.en_cours, rounds: d.rounds || 0, max: diagnostic.MAX_DIAG, cause: d.dernier ? d.dernier.cause : null, preuve: d.dernier ? d.dernier.preuve : '' } : null,
+        // `corriger` : le dernier tour était une correction demandée à la main (« Corriger avec l'agent »).
+        diag: d ? { en_cours: !!d.en_cours, corriger: !!((d.en_cours && d.en_cours.corriger) || (!d.en_cours && d.dernier && d.dernier.corriger)), rounds: d.rounds || 0,
+          // Le dernier tour fini a-t-il poussé un commit ? `null` tant qu'un tour tourne, ou d'avant cette trace.
+          pousse: !d.en_cours && d.dernier && d.dernier.pousse != null ? !!d.dernier.pousse : null, sha: (!d.en_cours && d.dernier && d.dernier.sha) || null, at: (!d.en_cours && d.dernier && d.dernier.at) || null, max: diagnostic.MAX_DIAG, cause: d.dernier ? d.dernier.cause : null, preuve: d.dernier ? d.dernier.preuve : '' } : null,
       };
     }),
   };
 }
 
-module.exports = { ESSAIS, idsChaine, normaliserChaine, apresSession, avancer, relancer, apresVerification, apresArret, resume, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };
+module.exports = { ESSAIS, idsChaine, normaliserChaine, apresSession, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };

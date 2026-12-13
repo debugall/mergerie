@@ -601,6 +601,12 @@ async function checkoutBranch(cwd, branch, onLog) {
 }
 
 // Ajoute tout et commite. Renvoie true si un commit a été créé, false si rien à committer.
+// Rien à commiter (ni modifié, ni nouveau, ni supprimé) : ce que la passe commune lit dépôt par dépôt.
+async function estPropre(cwd) {
+  const { stdout } = await run('git', ['status', '--porcelain'], { cwd });
+  return !stdout.trim();
+}
+
 async function commitAll(cwd, message, onLog) {
   await run('git', ['add', '-A'], { cwd, onLog });
   const { stdout } = await run('git', ['status', '--porcelain'], { cwd });
@@ -829,6 +835,7 @@ async function ensureCleanWorktree(cwd, onLog = () => {}) {
 }
 
 module.exports = {
+  estPropre,
   premiersParents, brancheDuTag,
   diffDeuxArbres,
   surClone,

@@ -204,7 +204,7 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     await page.evaluate(() => { ATL.projet = 'sans-origine'; atlChronoReinit(); return atlCharger(); });
     await page.locator('#atlCorps [data-atab="chrono"]').click();
     await page.locator('#atlChrono [data-frise-tag="v0.1"]').waitFor({ state: 'attached' });
-    assert.equal(await page.locator('#atlActualiser').isDisabled(), true);
+    assert.equal(await page.locator('#atlCorps .atl-tete #atlActualiser').isDisabled(), true, 'sans origin, rien à actualiser');
     await page.locator('#atlTagNouveau').click();
     assert.equal(await page.locator('#atlTagPousser').isDisabled(), true);
     await page.evaluate(() => { ATL.projet = 'proj'; atlChronoReinit(); return atlCharger(); });
@@ -308,7 +308,10 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
 
   test('actualiser depuis origin : les tags locaux qui partiraient sont nommés, puis branches et tags disparus d’origin retirés', async () => {
     git(distant.work, ['push', 'origin', '--delete', 'origin-seule', 'refs/tags/v0.9']);
-    await page.locator('#atlActualiser').click();
+    // Le bouton est dans l'en-tête du dépôt, pas dans la Chronologie : il sert depuis n'importe quel onglet.
+    assert.equal(await page.locator('#atlChrono #atlActualiser').count(), 0);
+    await page.locator('#atlCorps [data-atab="modifs"]').click();
+    await page.locator('#atlCorps .atl-tete #atlActualiser').click();
     await page.waitForSelector('#confirmModal:not([hidden])');
     const detail = await page.locator('#confirmDetail').textContent();
     for (const t of ['essai', 'v0.9', 'wip-locale']) assert.match(detail, new RegExp(t.replace('.', '\\.')));
@@ -317,7 +320,9 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     assert.deepEqual(tagsIci(), ['v-feat']);
     assert.ok(!g('branch', '-r').includes('origin-seule'), 'la branche d’origin disparue est retirée');
     assert.ok(g('branch', '--list', 'locale').includes('locale'), 'la branche locale reste');
-    await page.waitForFunction(() => !document.querySelector('#atlChrono [data-frise-branche="origin-seule"]'));
+    await page.locator('#atlCorps [data-atab="chrono"]').click();
+    await page.locator('#atlChrono .atl-chrono-frise').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.querySelector('#atlChrono .atl-chrono-frise') && !document.querySelector('#atlChrono [data-frise-branche="origin-seule"]'));
     assert.deepEqual(erreurs, []);
   });
 });

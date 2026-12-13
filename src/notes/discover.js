@@ -11,6 +11,7 @@ const git = require('../git/git');
 const mrref = require('../git/mrref');
 const croisements = require('../review/croisements');
 const retouches = require('../review/retouches');
+const livraison = require('./livraison');
 const fs = require('fs');
 const path = require('path');
 
@@ -280,6 +281,10 @@ async function discoverAll() {
      fois, sur le clone — `git blame` sur les lignes que son diff retire —, sous son propre plafond.
      Zéro appel de forge, zéro IA ; best-effort, le journal dit ce qui reste. */
   result.fix_links = await retouches.tour(cfg);
+
+  /* « DANS v4.1.0 » (`notes/livraison.js`) : le premier tag qui contient chaque MR mergée, lu dans le
+     clone existant. Zéro forge ; recalculé seulement quand les tags ou les branches ont bougé. */
+  try { result.livraison = await livraison.tour(cfg); } catch (e) { console.log(`[livraison] ${e.message}`); }
 
   // État réel des MR issues des Dev sessions : elles peuvent avoir été mergées
   // directement sur GitLab. Vérification CIBLÉE (uniquement les tâches dont la MR n'est

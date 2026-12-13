@@ -100,3 +100,8 @@ try { db.exec('ALTER TABLE task ADD COLUMN pipeline_run_id INTEGER'); } catch { 
 try { db.exec('ALTER TABLE verification ADD COLUMN pipeline_run_id INTEGER'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE convergence_run ADD COLUMN pipeline_run_id INTEGER'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE job ADD COLUMN pipeline_run_id INTEGER'); } catch { /* déjà présente */ }
+
+/* « DANS v4.1.0 » (`notes/livraison.js`) : le premier tag qui contient une MR mergée. NULL = inconnu,
+   '' = dans la branche cible mais pas encore tagué. */
+try { db.exec('ALTER TABLE mr ADD COLUMN tag_livraison TEXT'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE mr ADD COLUMN tag_livraison_le TEXT'); } catch { /* déjà présente */ }

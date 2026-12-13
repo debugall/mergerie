@@ -30,6 +30,18 @@
                      dossier Téléchargements pour chaque bug d'affichage. -->
                 <div id="taskJiraPieces" class="jira-pieces" hidden></div>
             </div>
+            <!-- Les commentaires du ticket, à cocher : les cochés s'écrivent dans la demande, juste
+                 après le contexte du ticket (le « #tech » y est déjà, coché et grisé). Hors du bloc
+                 « Enrichir » : ils suivent le ticket ouvert, pas le réglage Jira — la démo ouvre des
+                 tickets sans Jira configuré. -->
+            <div id="taskJiraCom" class="task-jira-com" hidden>
+                <button type="button" id="taskJiraComBtn" class="btn btn-sm" aria-expanded="false" aria-controls="taskJiraComPanel"><svg class="ico ico-sm"><use href="#i-plus"/></svg><span data-i18n="task.jira.com.btn">Ajouter des commentaires</span> <span id="taskJiraComN" class="badge"></span></button>
+                <span id="taskJiraComSel" class="muted"></span>
+                <div id="taskJiraComPanel" class="task-jira-com-panel" hidden>
+                    <input id="taskJiraCommentFilter" type="search" autocomplete="off" placeholder="Filtrer par auteur ou texte…" data-i18n-placeholder="task.jira.com.filter" />
+                    <div id="taskJiraComments" class="task-jira-com-list"></div>
+                </div>
+            </div>
             <!-- QUEL AGENT PORTE CETTE SESSION. Juste APRÈS ce qu'on vient dire, et juste
                  AVANT les dépôts : choisir un agent change les cibles, il faut donc l'avoir
                  lu avant de les regarder. Pas plus haut — la première chose qu'on lit reste
@@ -167,6 +179,8 @@
                  un réglage avancé — elle vit donc SOUS LES YEUX, pour les trois saveurs qui ont
                  une cible (une question libre n'hésite sur rien). -->
             <label id="taskAskQuestionsRow" class="inline-check"><input type="checkbox" name="ask_questions" /> <span data-i18n="task.lbl.ask-questions">L'IA peut me poser des questions quand elle hésite</span> <button type="button" class="hint" tabindex="-1" aria-label="Coché, si l'IA rencontre une décision structurante qu'elle ne peut pas trancher, elle s'arrête et pose la question au lieu de deviner. Tu réponds depuis la carte de session, puis elle reprend là où elle s'était arrêtée." data-tip="Coché, si l'IA rencontre une décision structurante qu'elle ne peut pas trancher, elle s'arrête et pose la question au lieu de deviner. Tu réponds depuis la carte de session, puis elle reprend là où elle s'était arrêtée." data-i18n-tip="task.tip.ask-questions"><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <!-- UN SEUL AGENT POUR TOUS LES DÉPÔTS : codage sur dépôt, à partir de deux lignes de projet. -->
+            <label id="taskCommuneRow" class="inline-check" hidden><input type="checkbox" name="commune" /> <span data-i18n="task.lbl.commune">Un seul agent pour tous les dépôts</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="task.tip.commune"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <label id="taskPlanFirstRow" class="inline-check"><input type="checkbox" name="plan_first" /> <span data-i18n="task.lbl.plan-first">Planifier d'abord : l'IA propose un plan, je l'approuve, puis elle code</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="task.tip.plan-first"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <!-- LE BINAIRE DE CETTE SESSION : n'apparaît que si d'autres binaires existent
                  (Réglages → Session IA). Vide = le défaut, exactement comme avant. -->
@@ -267,14 +281,10 @@
                      `/nom` part en tête du prompt. Les sous-agents de fichier cochés sont
                      seulement NOMMÉS à l'agent — le CLI les charge lui-même depuis le dépôt. -->
                 <div id="taskSkillsRow">
-                    <p class="form-group-title" data-i18n="agents.task.skills">Skills et sous-agents disponibles</p>
+                    <p class="form-group-title" data-i18n="agents.task.skills">Skills disponibles</p>
                     <div id="taskSkillsBox">
                         <input id="taskSkillFilter" class="search" type="search" placeholder="Filtrer les skills…" data-i18n-placeholder="agents.task.skill-filter-ph" data-i18n-aria="agents.task.skill-filter-aria" aria-label="Filtrer les skills" />
                         <div id="taskSkills" class="check-list"></div>
-                    </div>
-                    <div id="taskSubagentsBox">
-                        <input id="taskSubagentFilter" class="search" type="search" placeholder="Filtrer les sous-agents…" data-i18n-placeholder="agents.task.subagent-filter-ph" data-i18n-aria="agents.task.subagent-filter-aria" aria-label="Filtrer les sous-agents" />
-                        <div id="taskSubagents" class="check-list"></div>
                     </div>
                     <p class="muted" style="margin:4px 0 0" data-i18n="agents.task.skills-hint">Tape « / » dans la demande pour insérer un skill, « @ » pour nommer un sous-agent.</p>
                 </div>
@@ -282,6 +292,9 @@
             <div class="modal-actions">
                 <button type="button" id="taskCancel" class="btn" title="Fermer sans enregistrer" data-i18n-title="task.title.fermer-sans-enregistrer" data-i18n="task.btn.annuler">Annuler</button>
                 <button type="button" id="taskSubmitOnly" class="btn" hidden title="Créer la session sans l'exécuter — tu la lanceras quand tu veux depuis Dev IA" data-i18n-title="task.title.creer-la-session-sans-l"><svg class="ico"><use href="#i-save"/></svg><span data-i18n="task.btn.creer-sans-lancer">Créer sans lancer</span></button>
+                <!-- Édition d'une session poussée dont la chaîne n'a jamais démarré : « Enregistrer » garde la chaîne pour plus
+                     tard, ce bouton-ci l'enregistre et la démarre. -->
+                <button type="button" id="taskSubmitChaine" class="btn" hidden title="Enregistre la session puis démarre tout de suite sa chaîne de validation." data-i18n-title="task.title.save-start-chain"><svg class="ico"><use href="#i-play"/></svg><span data-i18n="task.btn.save-start-chain">Enregistrer et démarrer la chaîne</span></button>
                 <button class="btn btn-primary" type="submit" id="taskSubmit" title="Enregistrer la tâche (ou la créer et la lancer selon le contexte)" data-i18n-title="task.title.enregistrer-la-tache-ou-la"><svg class="ico"><use href="#i-save"/></svg><span data-i18n="settings.btn.enregistrer">Enregistrer</span></button>
             </div>
         </form>

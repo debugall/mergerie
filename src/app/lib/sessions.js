@@ -114,6 +114,8 @@ function taskTargets(taskId) {
     const ligne = localsession.resoudre('task_target', r, poignees);
     return {
       ...ligne, questions, has_verify_fail: echec ? 1 : 0,
+      // Les MR mergées avant une « reprise après merge », la plus ancienne d'abord.
+      mr_history: (() => { try { const h = JSON.parse(r.mr_history || '[]'); return Array.isArray(h) ? h : []; } catch { return []; } })(),
       // Le bouton « Retour de l'IA » se décide sur les PASSES, qui voyagent — pas sur un chemin local.
       has_output: (avecRetour.has(r.id) || !!r.output_path) ? 1 : 0,
       // Le plan approuvé, relisible après le codage (« Plan approuvé » sur la ligne).

@@ -72,7 +72,15 @@ function echecDe(verificationId) {
   const run = lire(v.head_run_json, {}) || {};
   const tests = (run.failed || []).slice(0, 20).map((f) => [`- ${f.test || '?'}`, f.message ? `  ${f.message}` : '',
     f.log_excerpt ? `  ${String(f.log_excerpt).split('\n').slice(0, 12).join('\n  ')}` : ''].filter(Boolean).join('\n'));
+  /* LES COMMANDES DU VÉRIFICATEUR, dans l'ordre, chacune avec son code de sortie — et la sortie de celle qui a
+     échoué. Le journal est tronqué par la fin : la commande en échec pouvait en sortir, et avec elle ce qu'il
+     faut rejouer pour reproduire. */
+  const commandes = (run.commands || []).map((c) => {
+    const ligne = `- [${c.code === 0 ? 'ok' : `${t('task.chaine.diag.exit')} ${c.code}`}] ${c.repo ? `${c.repo} › ` : ''}${c.command}`;
+    return c.code !== 0 && c.output_tail ? `${ligne}\n  ${String(c.output_tail).split('\n').slice(-40).join('\n  ')}` : ligne;
+  });
   return [
+    nonFiable(t('task.chaine.diag.data-commands'), commandes.join('\n')),
     nonFiable(t('task.chaine.diag.data-tests'), tests.join('\n')),
     nonFiable(t('task.chaine.diag.data-log'), String(v.log_excerpt || '').slice(-6000)),
   ].filter(Boolean).join('\n\n');
@@ -80,7 +88,7 @@ function echecDe(verificationId) {
 
 /* `skillChoisi` : le skill passé par l'appelant — la chaîne câblée ne le passe pas (`undefined`) et il est lu
    sur la session, comme avant ; un nœud Diagnostic de pipeline passe le sien, ou `null` pour la consigne intégrée. */
-function consigne(task, step, verificationId, depotsTests, skillChoisi, { lectureSeule = false } = {}) {
+function consigne(task, step, verificationId, depotsTests, skillChoisi, { lectureSeule = false, corriger = false } = {}) {
   const nonce = nonceDiag(task.id);
   const skill = texteSkill(skillChoisi === undefined ? lire(task.verify_chain_skill, null) : skillChoisi);
   const tests = depotsTests.map((r) => r.project).join(', ') || '—';
@@ -97,7 +105,8 @@ function consigne(task, step, verificationId, depotsTests, skillChoisi, { lectur
     '',
     echecDe(verificationId) || t('task.chaine.diag.no-detail'),
     '',
-    t(lectureSeule ? 'task.chaine.diag.steps-read-only' : 'task.chaine.diag.steps'),
+    // « Corriger avec l'agent » (demandé à la main) : corriger est la consigne, pas une option selon la cause.
+    t(lectureSeule ? 'task.chaine.diag.steps-read-only' : corriger ? 'task.chaine.diag.steps-fix' : 'task.chaine.diag.steps'),
     '',
     t('task.chaine.diag.block', { nonce }),
     `<<<DIAGNOSTIC ${nonce}`,
@@ -110,10 +119,34 @@ function consigne(task, step, verificationId, depotsTests, skillChoisi, { lectur
 /* `lectureSeule` (un nœud Diagnostic de pipeline sur la branche d'un autre) : la session constate, sans corriger.
    Lancer le diagnostic d'une étape : le dépôt de tests (les dépôts du vérificateur hors de la session)
    devient un projet lié en lecture seule, puis la session reçoit la consigne en suivi, sur ses projets
-   qui ont du code. Rend le `diag` à écrire sur l'étape. */
-function lancer(task, step, verificationId, sig, { couverts, projets, skill, lectureSeule = false }) {
+   qui ont du code. Rend le `diag` à écrire sur l'étape. `corriger` : demandé à la main (« Corriger avec l'agent »),
+   la session corrige sa branche — hors du plafond de tours, puisque c'est l'utilisateur qui le veut. */
+/* Les dépôts de tests (ceux du vérificateur hors de la session) et ceux que la consigne nomme. */
+function depotsDe(couverts, projets) {
   const depotsTests = [...couverts.keys()].filter((id) => !projets.some((p) => p.repo_id === id))
     .map((id) => db.prepare('SELECT id, project FROM repo WHERE id = ?').get(id)).filter(Boolean);
+  // Un vérificateur qui ne couvre que les dépôts de la session : ses scénarios sont là, on les nomme.
+  const nommes = depotsTests.length ? depotsTests
+    : [...couverts.keys()].map((id) => db.prepare('SELECT id, project FROM repo WHERE id = ?').get(id)).filter(Boolean);
+  return { depotsTests, nommes };
+}
+/* La consigne d'une correction demandée, sans rien lancer : la fenêtre « Corriger avec l'agent » la montre, à ajuster. */
+function consigneCorrection(task, step, verificationId, { couverts, projets }) {
+  return consigne(task, step, verificationId, depotsDe(couverts, projets).nommes, undefined, { corriger: true });
+}
+/* Une consigne AJUSTÉE à la main garde le bloc DIAGNOSTIC de ce run : c'est par lui que la chaîne lit la conclusion.
+   Effacé, il est remis à la fin, avec sa ligne d'explication. */
+function garantirBloc(task, texte) {
+  const nonce = nonceDiag(task.id);
+  const brut = String(texte || '').slice(0, 100000).trim();
+  if (brut.includes(`<<<DIAGNOSTIC ${nonce}`)) return brut;
+  return [brut, '', t('task.chaine.diag.block', { nonce }), `<<<DIAGNOSTIC ${nonce}`, 'cause: branche | base | environnement | instable',
+    `preuve: ${t('task.chaine.diag.proof-ph')}`, `DIAGNOSTIC ${nonce}>>>`].join('\n');
+}
+
+/* `instruction` : une consigne ajustée à la main (« Corriger avec l'agent ») — prise telle quelle, bloc garanti. */
+function lancer(task, step, verificationId, sig, { couverts, projets, skill, lectureSeule = false, corriger = false, instruction = null }) {
+  const { depotsTests, nommes } = depotsDe(couverts, projets);
   for (const r of depotsTests) {
     if (!db.prepare('SELECT 1 FROM task_context_repo WHERE task_id = ? AND repo_id = ?').get(task.id, r.id)) {
       db.prepare('INSERT INTO task_context_repo (task_id, repo_id, branch) VALUES (?, ?, NULL)').run(task.id, r.id);
@@ -121,12 +154,10 @@ function lancer(task, step, verificationId, sig, { couverts, projets, skill, lec
   }
   const cibles = db.prepare('SELECT id FROM task_target WHERE task_id = ? AND commit_sha IS NOT NULL').all(task.id).map((x) => x.id);
   const at = new Date().toISOString();
-  // Un vérificateur qui ne couvre que les dépôts de la session : ses scénarios sont là, on les nomme.
-  const nommes = depotsTests.length ? depotsTests
-    : [...couverts.keys()].map((id) => db.prepare('SELECT id, project FROM repo WHERE id = ?').get(id)).filter(Boolean);
-  const job = startTaskJob(task.id, 'followup', { instruction: consigne(task, step, verificationId, nommes, skill, { lectureSeule }), targetIds: cibles, ...(lectureSeule ? { lectureSeule: true } : {}) });
+  const texte = instruction ? garantirBloc(task, instruction) : consigne(task, step, verificationId, nommes, skill, { lectureSeule, corriger });
+  const job = startTaskJob(task.id, 'followup', { instruction: texte, targetIds: cibles, ...(lectureSeule ? { lectureSeule: true } : {}) });
   const d = step.diag || {};
-  return { ...d, rounds: (d.rounds || 0) + 1, en_cours: { sig, at, verification_id: verificationId, job_id: job && job.id } };
+  return { ...d, rounds: (d.rounds || 0) + 1, en_cours: { sig, at, verification_id: verificationId, job_id: job && job.id, ...(corriger ? { corriger: true } : {}) } };
 }
 
 /* Le diagnostic est-il encore en route ? La session tourne ou attend son tour. */
@@ -151,4 +182,4 @@ function conclure(taskId, diag) {
   return { cause: 'inconnu', preuve: '', sig: diag.en_cours.sig, at: new Date().toISOString() };
 }
 
-module.exports = { MAX_DIAG, CAUSES, normaliserSkill, peutDiagnostiquer, lancer, enRoute, conclure, nonceDiag, consigne };
+module.exports = { MAX_DIAG, CAUSES, normaliserSkill, peutDiagnostiquer, lancer, enRoute, conclure, nonceDiag, consigne, consigneCorrection, garantirBloc };

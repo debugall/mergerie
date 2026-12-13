@@ -172,6 +172,7 @@ async function etat(rootId, name) {
   await compterLignes(dir, st);
   st.stashs = await nbStashs(dir);
   st.remote = await aUnRemote(dir);
+  st.origin = await aOrigin(dir);
   Object.assign(st, await brancheS(dir));
   /* HEAD détachée (après « Se placer sur ce commit ») : l'écran propose d'en sortir, vers la
      branche d'où l'on venait d'abord. */
@@ -269,6 +270,12 @@ async function operation(dir, st) {
   if (!op && conflits) op = { type: 'inconnue', ours: ici, theirs: null };
   if (op) op.conflits = conflits;
   return op;
+}
+
+// « Actualiser depuis origin » ne parle qu'à `origin`, pas au premier remote venu.
+async function aOrigin(dir) {
+  try { return (await g(dir, ['remote'])).stdout.split('\n').map((s) => s.trim()).includes('origin'); }
+  catch { return false; }
 }
 
 async function aUnRemote(dir) {
@@ -473,15 +480,23 @@ async function indexer(rootId, name, paths, { retirer = false } = {}) {
   });
 }
 
-async function commiter(rootId, name, message) {
+/* `paths` (l'écran l'envoie toujours) : le commit porte EXACTEMENT ces fichiers, dans leur état sur le disque —
+   indexés au passage (`add -A`, suppressions et fichiers neufs compris), puis `commit --only`. Ce qui était
+   indexé sans être choisi reste indexé, hors du commit. Sans `paths` (un client d'API) : ce qui est indexé. */
+async function commiter(rootId, name, message, paths) {
   const dir = dossier(rootId, name);
   const msg = String(message || '').trim();
   if (!msg) throw erreur('err.atelier.message-required');
   return verrou(dir, async () => {
     const st = await lireStatut(dir);
     if (st.files.some((f) => f.nature === 'conflit')) throw erreur('err.atelier.conflicts');
-    if (!st.files.some((f) => f.indexe)) throw erreur('err.atelier.nothing-staged');
-    try { await g(dir, ['commit', '-q', '-m', msg]); }
+    let args = ['commit', '-q', '-m', msg];
+    if (paths !== undefined) {
+      const chemins = choisir(st, paths).flatMap((f) => (f.orig ? [f.path, f.orig] : [f.path]));
+      await g(dir, ['add', '-A', '--', ...chemins]);
+      args = [...args, '--only', '--', ...chemins];
+    } else if (!st.files.some((f) => f.indexe)) throw erreur('err.atelier.nothing-staged');
+    try { await g(dir, args); }
     catch (e) { throw new Error(t('err.atelier.commit-failed', { raison: raison(e) })); }
     const { stdout } = await g(dir, ['log', '-1', '--format=%H%x1f%s']);
     const [sha, sujet] = stdout.trim().split('\x1f');

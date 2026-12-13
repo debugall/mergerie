@@ -9,6 +9,7 @@ const configModule = require('../../data/config');
 const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { wrap } = require('../http');
+const prompts = require('../../core/prompts');
 const { oublierAssignes, oublierCatalogue, oublierChampSprint, restartJiraWatch, statutsParProjet } = require('../lib/jira');
 const { restartAutoRefresh } = require('../planification');
 
@@ -195,7 +196,11 @@ app.get('/api/config', wrap((req, res) => {
     before: approbation.configApprouveeAvant(),
     signature: approbation.signature(approbation.empreinteConfig(c)),
   };
-  res.json({ ...sansSecrets(c), scopes, auto_approval: autoApproval });
+  /* LE TEXTE QUI PART QUAND UN GABARIT EST VIDE : celui de la langue configurée, montré en grisé
+     dans le champ et recopié par « Rétablir le défaut ». */
+  const promptDefaults = {};
+  for (const champ of prompts.FIELDS) promptDefaults[champ] = prompts.gabarit(champ, { language: c.language });
+  res.json({ ...sansSecrets(c), scopes, auto_approval: autoApproval, prompt_defaults: promptDefaults });
 }));
 /* Ce que l'écran des réglages relit à l'ouverture. */
 app.get('/api/conn-tests', wrap((req, res) => {

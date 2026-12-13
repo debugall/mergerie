@@ -142,6 +142,9 @@ function refEntrante(kind, ref, ctx) {
 }
 
 const numOuNull = (v) => (v ? String(v) : null);
+/* L'état d'équipe d'une merge request : « traitée » (`done`) est une décision personnelle qui ne voyage pas ; elle
+   recouvre « reviewée » quand la merge request a un SHA reviewé, « à traiter » sinon. */
+const statutPartage = (r) => (r.status === 'done' ? (r.reviewed_sha ? 'reviewed' : 'to_review') : r.status);
 
 /* CE QU'UNE LISTE FILLE NE SAIT PAS RATTACHER, PARCE QU'ELLE DÉSIGNE UN DÉPÔT QUE CE POSTE NE
  * SUIT PAS, N'EST PAS FAUX — IL EST HORS DE PORTÉE D'ICI. `verifier_repo`, `agent_repo` et
@@ -237,6 +240,11 @@ const REGISTRE = [
     note: 'la forge fait foi du reste : titre, branches, SHA, auteur, fichiers changés, Jira ; '
       + 'l’adresse et la date d’ouverture voyagent parce qu’elles ne changent jamais',
     commitMessage: (r, ctx) => `mr ${ctx ? ctx.mrRef(r.id) || r.iid : r.iid}`,
+    /* « TRAITÉE » EST PERSONNEL. Chacun décide pour lui qu'une merge request est traitée, et la remet à traiter quand il
+       veut : la marquer ici ne la fait plus disparaître de la file des autres. Le fichier ne porte donc jamais `done` —
+       il porte l'état d'équipe que la traitée recouvre (`statutPartage` : reviewée si elle a un SHA reviewé, sinon à
+       traiter) —, et un `done` qui arrive (un poste d'avant ce choix) est lu de même. Une merge request traitée ICI le
+       reste quoi qu'il arrive d'ailleurs (`fusionner`). */
     /* LE FICHIER NE PORTE QUE LE TRAVAIL DU RELECTEUR. Titre, branches, SHA, auteur, fichiers
        changés : la forge fait foi, chaque poste les relit lui-même, et les écrire ici ferait
        voyager du périmé. Ce qui se partage, c'est ce qu'un humain a décidé — l'état de
@@ -249,7 +257,7 @@ const REGISTRE = [
         iid: r.iid,
         forge: m.forge,
         project: m.project,
-        status: r.status,
+        status: statutPartage(r),
         status_at: r.status_at || null,
         web_url: r.web_url || null,
         gitlab_created_at: r.gitlab_created_at || null,
@@ -326,7 +334,7 @@ const REGISTRE = [
       uid: doc.uid,
       repo_id: ctx.repoId(doc.repo),
       iid: doc.iid,
-      status: doc.status || 'to_review',
+      status: statutPartage({ status: doc.status || 'to_review', reviewed_sha: doc.reviewed_sha }),
       status_at: doc.status_at || null,
       web_url: doc.web_url || null,
       gitlab_created_at: doc.gitlab_created_at || null,
@@ -361,6 +369,8 @@ const REGISTRE = [
     fusionner: (row, db2) => {
       if (row.repo_id == null) return row;
       const locale = db2.prepare('SELECT status, status_at, reviewed_sha FROM mr WHERE repo_id = ? AND iid = ?').get(row.repo_id, row.iid);
+      // Traitée ici : elle le reste. Le reste du fichier passe (titre, review, SHA reviewé), pas l'état.
+      if (locale && locale.status === 'done') { const { status, status_at, ...reste } = row; return reste; }
       if (!locale || !locale.status_at) return row;
       if (row.status_at && row.status_at >= locale.status_at) return row;
       const { status, status_at, reviewed_sha, ...reste } = row;
@@ -652,7 +662,6 @@ const REGISTRE = [
       name: r.name,
       description: r.description || null,
       prompt_review: r.prompt_review || null,
-      prompt_modify: r.prompt_modify || null,
       prompt_fix: r.prompt_fix || null,
       ai_extra_instructions: r.ai_extra_instructions || null,
       // Les motifs de test et neutres du groupe (tests touchés) : d'équipe, comme ses gabarits.
@@ -672,7 +681,6 @@ const REGISTRE = [
       name: doc.name,
       description: doc.description || '',
       prompt_review: doc.prompt_review || '',
-      prompt_modify: doc.prompt_modify || '',
       prompt_fix: doc.prompt_fix || '',
       ai_extra_instructions: doc.ai_extra_instructions || '',
       test_patterns: doc.test_patterns || '',
@@ -785,9 +793,11 @@ const REGISTRE = [
          objet `{ command, global: true, repo }`, le dépôt par sa clé naturelle. */
       commands: ctx.enfants('verifier_command', 'verifier_id', r.id)
         .sort((a, b) => a.position - b.position)
+        /* « Ne pas rejouer si réussie » (`skip_if_passed`) fait d'une ligne de dépôt un objet `{ command, skip_if_passed }` :
+           un poste plus ancien la lit encore comme une ligne de dépôt, sans l'option. */
         .map((c) => (c.scope === 'global'
-          ? { command: c.command, global: true, repo: c.repo_id ? (ctx.repoRef(c.repo_id) || null) : null }
-          : c.command)),
+          ? { command: c.command, global: true, repo: c.repo_id ? (ctx.repoRef(c.repo_id) || null) : null, ...(c.skip_if_passed ? { skip_if_passed: true } : {}) }
+          : (c.skip_if_passed ? { command: c.command, skip_if_passed: true } : c.command))),
       /* La couverture : quels dépôts ce script sait tester, par clé naturelle. Un dépôt inconnu
          ici est SIGNALÉ et sa ligne sautée — déclarer une couverture sur un dépôt qu'on n'a pas
          ferait échouer la vérification au lancement, bien plus tard. */
@@ -842,9 +852,10 @@ const REGISTRE = [
            est donc remplacée en bloc — voir `remplacerListe` dans le store. */
         remplace: (db2, parent, items, ctx, signaler) => {
           db2.prepare('DELETE FROM verifier_command WHERE verifier_id = ?').run(parent.id);
-          const ins = db2.prepare('INSERT INTO verifier_command (verifier_id, position, command, scope, repo_id) VALUES (?,?,?,?,?)');
+          const ins = db2.prepare('INSERT INTO verifier_command (verifier_id, position, command, scope, repo_id, skip_if_passed) VALUES (?,?,?,?,?,?)');
           items.forEach((item, i) => {
-            if (typeof item === 'string' || !item) { ins.run(parent.id, i, String(item || ''), 'repo', null); return; }
+            if (typeof item === 'string' || !item) { ins.run(parent.id, i, String(item || ''), 'repo', null, 0); return; }
+            const sauter = item.skip_if_passed === true ? 1 : 0;
             const globale = item.global === true || item.scope === 'global';
             let repoId = null;
             if (globale && item.repo) {
@@ -853,7 +864,7 @@ const REGISTRE = [
                  c'est dit, pour que le run qui tournerait au mauvais endroit se relise avec ça. */
               if (!repoId) signaler(`commande globale « ${String(item.command || '').slice(0, 60)} » : dépôt « ${item.repo} » inconnu sur ce poste, elle tournera dans le premier dépôt préparé`);
             }
-            ins.run(parent.id, i, String(item.command || ''), globale ? 'global' : 'repo', repoId);
+            ins.run(parent.id, i, String(item.command || ''), globale ? 'global' : 'repo', repoId, sauter);
           });
         },
       },
@@ -1087,7 +1098,7 @@ const REGISTRE = [
   {
     table: 'agent_knowledge', famille: 'P', uidPropre: true, cle: 'uid', chemin: 'agents/{agent}/knowledge-{uid}.md',
     fusion: 'append-only', locales: ['md_path', 'version'],
-    fichiers: ['agents/{agent}/knowledge-{uid}.json (repos, gaps, statut)'],
+    fichiers: ['agents/{agent}/knowledge-{uid}.json (repos, gaps, statut, workflows)'],
     note: 'la carte du code d’un agent de domaine : le document coûte des heures d’agent à '
       + 'produire, et c’est exactement ce qu’une équipe a intérêt à écrire une seule fois. '
       + '`version` est DÉRIVÉE — l’hydratation renumérote dans l’ordre des uid.',
@@ -1107,6 +1118,8 @@ const REGISTRE = [
          les sessions ne sont pas partagées sur ce dépôt. */
       task: r.task_id ? ctx.uid('task', r.task_id) : null,
       tokens: r.tokens,
+      // La carte des workflows voyage avec sa version : elle aussi coûte un run à produire.
+      workflows_json: r.workflows_json || null,
       created_at: r.created_at,
       activated_at: r.activated_at || null,
     }),
@@ -1121,6 +1134,7 @@ const REGISTRE = [
       status: doc.status || 'pending',
       task_id: doc.task ? ctx.id('task', doc.task) : null,
       tokens: doc.tokens || null,
+      workflows_json: doc.workflows_json || null,
       created_at: doc.created_at,
       activated_at: doc.activated_at || null,
     }),
@@ -1173,6 +1187,7 @@ const REGISTRE = [
       commit_message: r.commit_message || null,
       ask_questions: r.ask_questions ? 1 : 0,
       plan_first: r.plan_first ? 1 : 0,
+      commune: r.commune ? 1 : 0,
       notify_jira: r.notify_jira ? 1 : 0,
       review_after: r.review_after ? 1 : 0,
       status: r.status,
@@ -1217,6 +1232,8 @@ const REGISTRE = [
         mr_merged: tg.mr_merged ? 1 : 0,
         mr_conflicts: tg.mr_conflicts ? 1 : 0,
         force_push: tg.force_push ? 1 : 0,
+        // Les MR mergées avant une « reprise après merge » : la trace voyage avec la session.
+        mr_history: (() => { try { const h = JSON.parse(tg.mr_history || 'null'); return Array.isArray(h) && h.length ? h : null; } catch { return null; } })(),
         last_error: ctx.masquer(tg.last_error) || null,
         questions_json: tg.questions_json || null,
         updated_at: tg.updated_at,
@@ -1253,6 +1270,7 @@ const REGISTRE = [
       auto_push: 0,
       ask_questions: doc.ask_questions ? 1 : 0,
       plan_first: doc.plan_first ? 1 : 0,
+      commune: doc.commune ? 1 : 0,
       notify_jira: doc.notify_jira ? 1 : 0,
       review_after: doc.review_after ? 1 : 0,
       status: doc.status || 'new',
@@ -1294,6 +1312,7 @@ const REGISTRE = [
           mr_iid: item.mr_iid == null ? null : item.mr_iid, mr_url: item.mr_url || null,
           mr_target: item.mr_target || null, mr_merged: item.mr_merged ? 1 : 0,
           mr_conflicts: item.mr_conflicts ? 1 : 0, force_push: item.force_push ? 1 : 0,
+          mr_history: Array.isArray(item.mr_history) && item.mr_history.length ? JSON.stringify(item.mr_history) : null,
           last_error: item.last_error || null, questions_json: item.questions_json || null,
           updated_at: item.updated_at,
         };
@@ -1315,7 +1334,7 @@ const REGISTRE = [
   },
   {
     table: 'task_target', famille: 'P', uidPropre: true, parent: 'task', liste: 'targets', fusion: 'parent',
-    locales: ['session_key', 'session_backend', 'session_cwd', 'diff_path', 'output_path', 'followup_draft', 'followup_auto', 'recreate_branch', 'retarget_mr'],
+    locales: ['session_key', 'session_backend', 'session_cwd', 'diff_path', 'output_path', 'followup_draft', 'followup_auto', 'followup_failed', 'recreate_branch', 'retarget_mr', 'espace_nom'],
     note: '`session_*` a déménagé dans `local_session` ; `diff_path` et `output_path` désignent '
       + 'des fichiers du clone local, que chaque poste refait lui-même',
   },
@@ -1370,6 +1389,7 @@ const REGISTRE = [
       status: r.status,
       ask_questions: r.ask_questions ? 1 : 0,
       plan_first: r.plan_first ? 1 : 0,
+      commune: r.commune ? 1 : 0,
       branch: r.branch || null,
       commit_message: r.commit_message || null,
       auto_push: r.auto_push ? 1 : 0,
@@ -1398,6 +1418,7 @@ const REGISTRE = [
       status: doc.status || 'new',
       ask_questions: doc.ask_questions ? 1 : 0,
       plan_first: doc.plan_first ? 1 : 0,
+      commune: doc.commune ? 1 : 0,
       branch: doc.branch || null,
       commit_message: doc.commit_message || null,
       auto_push: doc.auto_push ? 1 : 0,
@@ -1425,7 +1446,7 @@ const REGISTRE = [
   {
     table: 'local_task_dir', famille: 'P', uidPropre: true, parent: 'local_task', liste: 'dirs', fusion: 'parent',
     locales: ['path', 'session_key', 'session_backend', 'session_cwd', 'output_path',
-      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto'],
+      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto', 'espace_nom'],
     note: '`path` est vidé et gelé : le chemin vit dans `local_dir_map`, sur le poste qui le '
       + 'connaît. La ligne porte `dir_hash`, `dir_label` et `owner`, qui eux voyagent — chez le '
       + 'voisin la session se relit avec son libellé, et « Relancer » est refusé plutôt que de '
@@ -1931,7 +1952,9 @@ const REGISTRE = [
       'spec_marker', 'spec_team_instructions',
       // Ce qu'on demande à l'IA. D'équipe, et c'est le point : deux reviews de la même MR
       // faites avec des consignes différentes ne sont pas comparables.
-      'prompt_review', 'prompt_explain', 'prompt_modify', 'prompt_fix', 'review_skill',
+      'prompt_review', 'prompt_explain', 'prompt_fix', 'review_skill',
+      // Colonne inerte (le gabarit de modification n'était lu nulle part, retiré des réglages) : classée pour la règle « toute colonne a une famille ».
+      'prompt_modify',
       'ai_extra_instructions',
       // Politiques : ce qui part tout seul, à quelle cadence, jusqu'où, et ce qu'on garde.
       'auto_review_new', 'auto_rereview_stale', 'auto_post_review', 'auto_post_blocking_only',

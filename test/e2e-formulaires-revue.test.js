@@ -328,6 +328,48 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     });
   });
 
+  test('chaque template de prompt liste SES variables sous son champ, celles que le serveur remplit', async () => {
+    await ouvrirReglages('mr');
+    await page.locator('#sub-mr details.prompt-templates > summary').click();
+    const attendues = {
+      prompt_review: ['{source}', '{target}', '{project}', '{title}', '{description}', '{diff_file}', '{lines_file}', '{out_file}'],
+      prompt_explain: ['{source}', '{target}', '{diff_file}', '{out_file}'],
+      prompt_fix: ['{source}', '{target}', '{report}'],
+    };
+    for (const [champ, vars] of Object.entries(attendues)) {
+      const ligne = page.locator(`#sub-mr textarea[name="${champ}"] ~ .template-vars`);
+      await ligne.waitFor({ state: 'visible' });
+      const texte = await ligne.innerText();
+      for (const v of vars) assert.ok(texte.includes(v), `${champ} : ${v} figure sous le champ : ${texte}`);
+    }
+    // Les variables d'un autre gabarit ne s'y glissent pas : {report} n'est rempli que pour la correction.
+    assert.ok(!(await page.locator('#sub-mr textarea[name="prompt_review"] ~ .template-vars').innerText()).includes('{report}'));
+    assert.equal(await page.locator('#sub-mr textarea[name="prompt_modify"]').count(), 0, 'le gabarit de modification, lu nulle part, a disparu');
+
+    /* CE QUI PART QUAND LE CHAMP EST VIDE : le texte livré, montré en grisé — le même que le serveur emploie. */
+    const defauts = (await app.api('GET', '/api/config')).body.prompt_defaults;
+    await app.api('PUT', '/api/config', { prompt_fix: '' });
+    await page.reload();
+    await ouvrirReglages('mr');
+    await page.locator('#sub-mr details.prompt-templates > summary').click();
+    const fix = page.locator('#sub-mr textarea[name="prompt_fix"]');
+    await page.waitForFunction((d) => {
+      const t = document.querySelector('#sub-mr textarea[name="prompt_fix"]');
+      return t && t.placeholder === d;
+    }, defauts.prompt_fix, { timeout: ATTENTE });
+    assert.equal(await fix.inputValue(), '', 'le champ reste vide : le défaut est montré, pas écrit');
+    assert.match(defauts.prompt_fix, /\{report\}/);
+
+    /* « Rétablir le défaut » recopie le texte, comme une saisie : non enregistré tant qu'on n'enregistre pas. */
+    await page.locator('#sub-mr [data-prompt-defaut="prompt_fix"]').click();
+    assert.equal(await fix.inputValue(), defauts.prompt_fix);
+    await page.waitForFunction(() => /non enregistr|unsaved/i.test(document.querySelector('#configInfoMr').textContent), null, { timeout: ATTENTE });
+    await page.locator('#sub-mr button[type="submit"][form="configForm"]').first().click();
+    await attendreServeur(async () => (await app.api('GET', '/api/config')).body.prompt_fix === defauts.prompt_fix,
+      'le défaut rétabli arrive en base', ATTENTE);
+    await page.locator('#sub-mr details.prompt-templates > summary').click();
+  });
+
   test('le plafond des reviews auto est indenté sous sa case, et éteint avec elle', async () => {
     await ouvrirReglages('mr');
     const lire = () => page.locator('#reviewAutoMaxRow').evaluate((e) => ({

@@ -86,3 +86,15 @@
    une bande sans libellé — et surtout plutôt que de promouvoir une ligne de données. */
 .md-table-nohead thead { display: none; }
 
+
+/* ---------- Le 👍 de la forge, dans l'en-tête du rapport ----------
+   Un bouton-pastille : le compte de la forge, et l'accent quand le mien y est. `aria-pressed`
+   porte l'état, la couleur suit — mêmes jetons dans les deux thèmes. */
+.reviews-pouce { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: var(--r-full);
+  border: 1px solid var(--line); background: transparent; color: var(--muted-text, var(--muted)); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.reviews-pouce:hover { border-color: var(--accent); color: var(--text); }
+.reviews-pouce[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text, var(--accent));
+  background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.reviews-pouce[aria-busy="true"] { opacity: .6; cursor: progress; }
+.reviews-pouce[data-unknown="1"] { border-style: dashed; }
+.reviews-pouce .ico { width: 14px; height: 14px; }

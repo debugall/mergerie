@@ -1,5 +1,5 @@
 'use strict';
-/* CE QUE LA MODALE DE SESSION EMPORTE : skills, sous-agents, et l'agent qui la porte.
+/* CE QUE LA MODALE DE SESSION EMPORTE : skills, sous-agents (`@nom`), et l'agent qui la porte.
  *
  * Retrouver le nom exact d'un skill se faisait au `ls` dans `~/.claude/skills/`, et deviner
  * ensuite si l'agent l'avait vraiment utilisé. La modale les liste, les fait cocher, et la
@@ -26,7 +26,7 @@ const { dispo } = navigateurDispo();
 const ecrire = (p, texte) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, texte, 'utf8'); };
 
 describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
-  let app; let navigateur; let page; let repoId;
+  let app; let navigateur; let page; let repoId; let repoLibId; let racine;
   const erreurs = [];
 
   before(async () => {
@@ -40,13 +40,20 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     const cfg = (await app.api('GET', '/api/config')).body;
     const clone = path.join(cfg.clone_path, 'grp__app');
     ecrire(path.join(clone, '.claude/skills/revue-de-code/SKILL.md'),
-      '---\nname: revue-de-code\ndescription: Relit un diff avec les conventions du dépôt.\n---\n');
+      '---\nname: revue-de-code\ndescription: Relit un diff avec les conventions du dépôt.\n---\n\nRelis selon CONVENTIONS-MAISON.\n');
     ecrire(path.join(clone, '.claude/skills/reserve/SKILL.md'),
       '---\nname: reserve\ndescription: Reserve au modele.\nuser-invocable: false\n---\n');
     ecrire(path.join(clone, '.claude/agents/chercheur.md'),
       '---\nname: chercheur\ndescription: Cherche dans UN depot.\n---\n');
     ecrire(path.join(faussHome, '.claude/skills/perso/SKILL.md'),
       '---\nname: perso\ndescription: Le mien.\n---\n');
+    // Un second dépôt, sans skill : une session à deux dépôts n'y trouve pas ceux du premier.
+    repoLibId = (await app.api('POST', '/api/repos', { url: 'https://gitlab.test/grp/lib', project: 'grp/lib' })).body.id;
+    fs.mkdirSync(path.join(cfg.clone_path, 'grp__lib'), { recursive: true });
+    // Une racine locale et un dossier : la saveur hors dépôt.
+    racine = fs.mkdtempSync(path.join(os.tmpdir(), 'skills-racine-'));
+    fs.mkdirSync(path.join(racine, 'atelier'));
+    assert.equal((await app.api('POST', '/api/local-roots', { path: racine, label: 'racine' })).status, 200);
     await app.api('POST', '/api/skills/rescan');
 
     navigateur = await lancerNavigateur();
@@ -58,6 +65,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     if (navigateur) await navigateur.close();
     if (app) await app.stop();
     try { fs.rmSync(faussHome, { recursive: true, force: true }); } catch { /* ignore */ }
+    try { fs.rmSync(racine, { recursive: true, force: true }); } catch { /* ignore */ }
   });
 
   const ouvrirCodage = async () => {
@@ -98,14 +106,15 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     await page.locator('#skillFilter').fill('');
   });
 
-  test('la modale de session liste skills et sous-agents, séparément', async () => {
+  /* Cocher un sous-agent ne le transmettait pas : la case est partie, le `@nom` tapé dans la demande
+     reste la seule façon de le désigner. */
+  test('la modale liste les skills, sans case de sous-agent', async () => {
     await ouvrirCodage();
     const skills = await page.$$eval('#taskSkills [data-skill]', (els) => els.map((e) => e.dataset.skill));
-    const sous = await page.$$eval('#taskSubagents [data-skill]', (els) => els.map((e) => e.dataset.skill));
     assert.ok(skills.some((s) => s.endsWith('|revue-de-code')), skills.join(','));
     assert.ok(skills.some((s) => s.endsWith('|perso')), skills.join(','));
-    assert.ok(sous.some((s) => s.endsWith('|chercheur')), sous.join(','));
     assert.ok(!skills.some((s) => s.endsWith('|chercheur')), 'un sous-agent ne doit pas être dans les skills');
+    assert.equal(await page.locator('#taskSubagents').count(), 0);
   });
 
   test('le filtre MASQUE les lignes sans jamais décocher', async () => {
@@ -200,6 +209,8 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
   });
 
   test('les skills cochés ouvrent le prompt de la session créée', async () => {
+    // Le binaire du poste peut être Claude Code (`.env`) : on fixe un CLI qui ne charge pas `.claude/skills`.
+    await app.configure({ agent_backend: 'copilot' });
     const champ = page.locator('#taskPrompt');
     await champ.fill('Ajoute un endpoint /health');
     await page.locator('#taskSkills [data-skill$="|revue-de-code"]').check();
@@ -213,8 +224,64 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     const { body } = await app.api('GET', '/api/tasks');
     const t = (Array.isArray(body) ? body : body.tasks).find((x) => /health/.test(x.prompt));
     assert.ok(t, 'session introuvable');
-    assert.match(t.prompt, /^\/revue-de-code/, t.prompt);
+    // Copilot ne charge pas `.claude/skills` : le skill est RECOPIÉ en tête, un `/revue-de-code` ne lui dirait rien.
+    assert.match(t.prompt, /^Applique le skill « revue-de-code »/, t.prompt);
+    assert.match(t.prompt, /CONVENTIONS-MAISON/);
     assert.match(t.prompt, /Ajoute un endpoint \/health/);
+    await app.configure({ agent_backend: 'auto' });
+  });
+
+  /* Le `/nom` n'est écrit que là où le CLI le CHARGE : Claude Code, dans le dépôt qui porte le skill. */
+  test('avec Claude Code : `/nom` sur le dépôt du skill, le texte recopié sur deux dépôts', async () => {
+    await app.configure({ agent_backend: 'claude' });
+    try {
+      const skills = [{ name: 'revue-de-code', source: 'repo', repo_id: repoId }, { name: 'perso', source: 'user', repo_id: null }];
+      const seul = await app.api('POST', '/api/tasks', {
+        kind: 'code', prompt: 'Seul', targets: [{ repo_id: repoId, branch: 'feature/seul' }], skills,
+      });
+      assert.equal(seul.status, 200, seul.text);
+      assert.match(seul.body.prompt, /^\/revue-de-code \/perso\n\nSeul/, seul.body.prompt);
+
+      const deux = await app.api('POST', '/api/tasks', {
+        kind: 'code', prompt: 'Deux',
+        targets: [{ repo_id: repoId, branch: 'feature/deux' }, { repo_id: repoLibId, branch: 'feature/deux' }], skills,
+      });
+      assert.equal(deux.status, 200, deux.text);
+      // L'agent de grp/lib ne trouverait pas `revue-de-code` ; celui du home, Claude le charge partout.
+      assert.match(deux.body.prompt, /^\/perso\n\nApplique le skill « revue-de-code »/, deux.body.prompt);
+      assert.match(deux.body.prompt, /CONVENTIONS-MAISON/);
+    } finally {
+      await app.configure({ agent_backend: 'auto' });
+    }
+  });
+
+  /* La saveur hors dépôt a son propre envoi : les skills cochés y partaient à la poubelle. */
+  test('hors dépôt, les skills cochés dans le formulaire ouvrent la demande', async () => {
+    await app.configure({ agent_backend: 'copilot' });
+    await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
+    await page.locator('nav button[data-tab="task"]').click();
+    await page.locator('#tab-task .subnav [data-kind="local"]').click();
+    await page.waitForSelector('#btnNewTask:not([hidden])');
+    await page.locator('#btnNewTask').click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    await page.waitForSelector('#taskLocalDirRows .cb-search');
+    await page.locator('#taskLocalDirRows .cb-search').first().click();
+    const choix = page.locator('.combo-options:not([hidden]) .combo-opt[data-v$="atelier"]');
+    await choix.click();
+    await page.waitForFunction(() => /atelier$/.test(document.querySelector('#taskLocalDirRows .cb-search').value));
+    if (!await page.locator('#taskAdvanced').evaluate((e) => e.open)) await page.locator('#taskAdvanced > summary').click();
+    await page.waitForSelector('#taskSkills [data-skill$="|revue-de-code"]');
+    await page.locator('#taskSkills [data-skill$="|revue-de-code"]').check();
+    await page.locator('#taskPrompt').fill('Range le dossier atelier');
+    await page.locator('#taskSubmitOnly').click();
+    await page.waitForSelector('#taskModal', { state: 'hidden' });
+    const { body } = await app.api('GET', '/api/local-tasks');
+    const lt = (Array.isArray(body) ? body : body.tasks || body.items || []).find((x) => /atelier/.test(x.prompt || ''));
+    assert.ok(lt, JSON.stringify(body).slice(0, 300));
+    assert.match(lt.prompt, /^Applique le skill « revue-de-code »/, lt.prompt);
+    assert.match(lt.prompt, /CONVENTIONS-MAISON/);
+    assert.match(lt.prompt, /Range le dossier atelier$/);
+    await app.configure({ agent_backend: 'auto' });
   });
 
   test('un skill non invocable est NOMMÉ dans le prompt, jamais préfixé d’un /', async () => {

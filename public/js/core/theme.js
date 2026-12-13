@@ -1,13 +1,13 @@
 'use strict';
 /* Thème clair / sombre, densité. */
 /* ---------- Thème clair / sombre ----------
-   Préférence locale au navigateur : 'auto' (suit le système), 'dark' ou 'light'.
+   Préférence locale au navigateur : 'dark' (le défaut), 'light' ou 'auto' (suit le système).
    Le thème résolu est posé sur <html data-theme>, le CSS fait le reste.
    (Une première application a déjà lieu dans <head> pour éviter le flash.) */
 (function theme() {
   const KEY = 'aidevtools_theme';
   const mq = window.matchMedia('(prefers-color-scheme: light)');
-  const read = () => { try { return localStorage.getItem(KEY) || 'auto'; } catch { return 'auto'; } };
+  const read = () => { try { return localStorage.getItem(KEY) || 'dark'; } catch { return 'dark'; } };
   const apply = (pref) => {
     const resolved = pref === 'auto' ? (mq.matches ? 'light' : 'dark') : pref;
     document.documentElement.setAttribute('data-theme', resolved);

@@ -54,7 +54,6 @@ function groupes(app) {
       ['converge_max_passes', '4'],
       ['prompt_review', 'Relis {source} vers {target} ({diff_file}).'],
       ['prompt_explain', 'Explique {source} simplement.'],
-      ['prompt_modify', 'Applique : {instruction}'],
       ['prompt_fix', 'Corrige d’après {previous}.'],
     ] },
     { sub: 'verifiers', champs: [

@@ -131,6 +131,15 @@ describe('Menu Réglages — apparence, langue, notifications, sauvegarde, tests
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+
+    /* SANS CHOIX ENREGISTRÉ, C'EST SOMBRE — même sur un système en clair : le défaut n'est plus « auto ». */
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.evaluate(() => localStorage.removeItem('aidevtools_theme'));
+    await recharger();
+    assert.equal(await racine('data-theme'), 'dark', 'premier lancement : thème sombre');
+    await ouvrir('config');
+    assert.equal(await page.locator('#themeSelect').inputValue(), 'dark', 'et le sélecteur dit Sombre');
+    await page.emulateMedia({ colorScheme: null });
   });
 
   test('Densité : compact resserre tout de suite, et survit au rechargement', async () => {

@@ -11,17 +11,17 @@
  * dry-run pour l'objet qu'on ouvre et le journal d'un job. */
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { SAUT, monter, relire, noeud, fleches } = require('./helpers/pipeline-ecran');
+const { SAUT, monter, relire, allerPipelines, noeud, fleches } = require('./helpers/pipeline-ecran');
 
 describe('Pipelines — l’écran d’un lancement', { skip: SAUT }, () => {
-  let e; let page; let outil; let codage;
+  let e; let page; let outil; let codage; let repo;
   const approb = (cle, col) => noeud(cle, 'approbation', col, { texte: `Continuer après ${cle} ?` });
 
   before(async () => {
     e = await monter();
     ({ page, outil } = e);
     // Un vrai Codage (agent en dry-run, vrai dépôt) : sa session et son job servent à E-RUN-04 et E-RUN-05.
-    const repo = await e.depot('grp/pl-run');
+    repo = await e.depot('grp/pl-run');
     const p = await e.creer('Vrai codage', [noeud('codage', 'codage', 1, { mode: 'nouvelle', prompt: 'Ajoute un endpoint /health', push: true, mr: 'non' })],
       fleches(['depart', 'fait', 'codage']), [{ cle: 'depots', type: 'perimetre', libelle: 'Dépôts', obligatoire: true }]);
     const run = await e.lancer(p.uid, { depots: [{ repo_id: repo.id, base: 'main', head: 'ai/pl-ecran-run' }] });
@@ -333,6 +333,304 @@ describe('Pipelines — l’écran d’un lancement', { skip: SAUT }, () => {
     outil.finir('r15n11'); await outil.avancer(run); await relire(page);
     await page.locator('#plRunCanevas .pl-noeud[data-cle="r15n12"][data-etat="en_cours"]').waitFor();
     assert.equal(await page.locator('#plRunCanevas .pl-plan').evaluate((el) => el.style.transform), avant);
+    await e.arreter(run);
+  });
+
+  /* ---------- Les cartes « à toi » de la liste, et les gestes du détail d'un nœud ---------- */
+
+  /* La liste, relue tout de suite : les cartes d'un lancement créé derrière l'écran. */
+  async function liste() {
+    await page.evaluate(() => plAfficherListe());
+    await relire(page);
+    await page.locator('#plListe:not([hidden])').waitFor();
+  }
+  const carte = (run, cle) => page.locator(`#plListe [data-sec="a_toi"] .pl-atoi[data-run="${run}"]${cle ? `[data-cle="${cle}"]` : ''}`);
+  const passagesDe = (v, cle) => v.passages.filter((q) => q.cle === cle);
+  const reponsesA = (cle) => outil.appels.repondre.filter((r) => r.cle === cle);
+
+  test('E-RUN-16 « Refuser » sur une carte « à toi » : la carte part, le passage sort sur « refuser »', async () => {
+    const p = await e.creer('Refuser', [approb('r16a', 1), approb('r16b', 2)], fleches(['depart', 'fait', 'r16a'], ['r16a', 'continuer', 'r16b']));
+    const run = (await e.lancer(p.uid)).id;
+    await liste();
+    await carte(run, 'r16a').locator('[data-action="pl-refuser"]').click();
+    await carte(run, 'r16a').waitFor({ state: 'detached' });
+    const v = await e.attendreRun(run, (x) => passagesDe(x, 'r16a')[0].issue === 'refuser', 'le refus est enregistré');
+    assert.equal(passagesDe(v, 'r16b').length, 0, 'la flèche « continuer » n’est pas prise');
+    await e.arreter(run);
+  });
+
+  test('E-RUN-17 « Répondre » en texte libre : vide, le champ est signalé et rien ne part ; rempli, la carte part et la réponse arrive au nœud', async () => {
+    const p = outil.creer([['r17a'], ['r17b']], [['depart', 'fait', 'r17a'], ['r17a', 'fait', 'r17b']], { nom: 'Réponse libre' });
+    outil.poser('r17a', { etat: 'a_toi', raison: 'Quel format pour l’export ?' });
+    outil.poser('r17b', { etat: 'en_cours' });
+    const run = await outil.lancer(p.uid);
+    await liste();
+    const c = carte(run, 'r17a');
+    await c.locator('[data-action="pl-repondre"]').click();
+    await c.locator('textarea[data-texte][aria-invalid="true"]').waitFor();
+    assert.equal(reponsesA('r17a').length, 0, 'rien n’est parti');
+    assert.equal((await e.lire(run)).etat, 'a_toi');
+    await c.locator('textarea[data-texte]').fill('CSV, séparateur point-virgule');
+    await c.locator('[data-action="pl-repondre"]').click();
+    await c.waitFor({ state: 'detached' });
+    const v = await e.attendreRun(run, (x) => passagesDe(x, 'r17b').length === 1, 'le nœud suivant démarre');
+    assert.equal(passagesDe(v, 'r17a')[0].sorties.valeur, 'CSV, séparateur point-virgule');
+    assert.equal(reponsesA('r17a').length, 1);
+    await e.arreter(run);
+  });
+
+  test('E-RUN-18 une question d’agent : une zone par question, toutes exigées ; un plan s’approuve sans texte', async () => {
+    const p = outil.creer([['r18a']], [['depart', 'fait', 'r18a']], { nom: 'Questions d’agent' });
+    outil.poser('r18a', { etat: 'a_toi', code: 'question', raison: 'L’agent demande', question: { genre: 'questions', cibles: [{ target_id: 41, project: 'grp/pl-run',
+      questions: [{ id: 'q1', question: 'Quel format ?' }, { id: 'q2', question: 'Quel séparateur ?' }] }] } });
+    const run = await outil.lancer(p.uid);
+    await liste();
+    const c = carte(run, 'r18a');
+    await c.locator('textarea[data-q="q1"]').fill('CSV');
+    await c.locator('[data-action="pl-repondre"]').click();
+    await c.locator('textarea[data-q="q2"][aria-invalid="true"]').waitFor();
+    assert.equal(reponsesA('r18a').length, 0, 'une question sans réponse bloque l’envoi');
+    await c.locator('textarea[data-q="q2"]').fill('point-virgule');
+    await c.locator('[data-action="pl-repondre"]').click();
+    await c.waitFor({ state: 'detached' });
+    await e.attendreRun(run, (x) => x.etat === 'termine', 'le lancement se termine');
+    assert.deepEqual(reponsesA('r18a')[0].reponse, { reponses: { 41: { q1: 'CSV', q2: 'point-virgule' } } });
+
+    // Un plan : le bouton dit « Approuver », et un plan approuvé sans un mot est accepté.
+    const q = outil.creer([['r18p']], [['depart', 'fait', 'r18p']], { nom: 'Plan à approuver' });
+    outil.poser('r18p', { etat: 'a_toi', code: 'plan', raison: 'Le plan de l’agent', actions: ['repondre'], question: { genre: 'plan' } });
+    const run2 = await outil.lancer(q.uid);
+    await liste();
+    const plan = carte(run2, 'r18p');
+    assert.equal((await plan.locator('[data-action="pl-repondre"]').innerText()).trim(), 'Approuver');
+    await plan.locator('[data-action="pl-repondre"]').click();
+    await plan.waitFor({ state: 'detached' });
+    await e.attendreRun(run2, (x) => x.etat === 'termine', 'le plan approuvé, le lancement se termine');
+    assert.deepEqual(reponsesA('r18p')[0].reponse, { texte: '' });
+  });
+
+  test('E-RUN-19 un nœud en échec : « Rejouer » sur sa carte donne un nouveau passage, « Passer » le saute et le lancement avance', async () => {
+    const p = outil.creer([['r19a'], ['r19b']], [['depart', 'fait', 'r19a'], ['r19a', 'fait', 'r19b']], { nom: 'Échec à reprendre' });
+    outil.programmer('r19a', { issue: 'echec' });
+    outil.poser('r19b', { etat: 'en_cours' });
+    const run = await outil.lancer(p.uid);
+    await liste();
+    assert.equal(await carte(run, 'r19a').getAttribute('data-code'), 'echec');
+    await carte(run, 'r19a').locator('[data-action="pl-rejouer"]').click();
+    await e.attendreRun(run, (x) => passagesDe(x, 'r19a').length === 2 && x.a_toi.some((a) => a.cle === 'r19a' && a.code === 'echec'), 'un second passage, de nouveau en échec');
+    await relire(page);
+    await carte(run, 'r19a').locator('[data-action="pl-passer"]').click();
+    await carte(run, 'r19a').waitFor({ state: 'detached' });
+    const v = await e.attendreRun(run, (x) => passagesDe(x, 'r19b').length === 1, 'le lancement avance');
+    assert.equal(passagesDe(v, 'r19a')[1].etat, 'saute');
+    assert.equal(v.noeuds.r19a.etat, 'saute');
+    await e.arreter(run);
+  });
+
+  test('E-RUN-20 une flèche « demander confirmation » : la carte « confirmer », puis le nœud suivant part', async () => {
+    const p = outil.creer([['r20a'], ['r20b']], [['depart', 'fait', 'r20a'], ['r20a', 'fait', 'r20b', { pause: { confirmer: true } }]], { nom: 'Confirmer' });
+    outil.programmer('r20a', { issue: 'fait' });
+    outil.poser('r20b', { etat: 'en_cours' });
+    const run = await outil.lancer(p.uid);
+    assert.equal((await e.lire(run)).fleches.f2.en_pause, true);
+    await liste();
+    const c = page.locator(`#plListe [data-sec="a_toi"] .pl-atoi[data-run="${run}"][data-code="confirmer"]`);
+    await c.locator('[data-action="pl-confirmer"]').click();
+    await c.waitFor({ state: 'detached' });
+    const v = await e.attendreRun(run, (x) => passagesDe(x, 'r20b').length === 1, 'le nœud suivant démarre');
+    assert.equal(v.fleches.f2.en_pause, undefined);
+    await e.arreter(run);
+  });
+
+  test('E-RUN-21 « Ouvrir le lancement » sur une carte montre d’emblée le nœud de la carte', async () => {
+    const p = outil.creer([['r21a'], ['r21b']], [['depart', 'fait', 'r21a'], ['depart', 'fait', 'r21b']], { nom: 'Deux à toi' });
+    outil.poser('r21a', { etat: 'a_toi', raison: 'Premier' });
+    outil.poser('r21b', { etat: 'a_toi', raison: 'Second' });
+    const run = await outil.lancer(p.uid);
+    const v = await e.lire(run);
+    assert.deepEqual(v.a_toi.map((a) => a.cle).sort(), ['r21a', 'r21b']);
+    // Sans `data-cle`, l'écran montrerait le premier « à toi » : on ouvre par la carte de l'AUTRE.
+    const autre = v.a_toi[1].cle;
+    await liste();
+    await carte(run, autre).locator(`[data-action="pl-ouvrir-lancement"][data-cle="${autre}"]`).click();
+    await page.locator(`#plLancement[data-run="${run}"] .pl-run-noeud[data-cle="${autre}"]`).waitFor();
+    await e.arreter(run);
+  });
+
+  test('E-RUN-22 « Ouvrir » l’objet d’un nœud depuis sa carte : MR, vérification, fusion, page, todo — chacun dans son écran', async () => {
+    const pageNote = (await e.app.api('POST', '/api/notes', { title: 'Note du pipeline', content: 'Contenu' })).body;
+    const liens = { r22mr: { genre: 'mr', id: 9101 }, r22ve: { genre: 'verification', id: 9102 }, r22me: { genre: 'merge', id: 1 }, r22pa: { genre: 'page', id: pageNote.id }, r22to: { genre: 'todo', id: 1 } };
+    const cles = Object.keys(liens);
+    const p = outil.creer(cles.map((c) => [c]), cles.map((c) => ['depart', 'fait', c]), { nom: 'Des objets' });
+    for (const c of cles) outil.poser(c, { etat: 'a_toi', raison: `Voir ${c}`, actions: ['passer'], lien: liens[c] });
+    const run = await outil.lancer(p.uid);
+    const ouvrirObjet = async (cle) => {
+      await liste();
+      await carte(run, cle).locator(`[data-action="pl-ouvrir-lien"][data-genre="${liens[cle].genre}"]`).click();
+    };
+    await ouvrirObjet('r22mr');
+    await page.waitForFunction((id) => selectedMr === id && !!document.querySelector('#tab-review.active'), liens.r22mr.id);
+    await allerPipelines(page);
+    await ouvrirObjet('r22ve');
+    await page.locator('#verifyModal:not([hidden])').waitFor();
+    assert.equal(await page.evaluate(() => verifyReportId), liens.r22ve.id);
+    await page.keyboard.press('Escape');
+    await page.locator('#verifyModal').waitFor({ state: 'hidden' });
+    await allerPipelines(page);
+    await ouvrirObjet('r22me');
+    await page.locator('#tab-git.active #gsub-merge.active').waitFor();
+    await allerPipelines(page);
+    await ouvrirObjet('r22pa');
+    await page.locator('#tab-notes.active #notesSubPages:not([hidden])').waitFor();
+    await page.waitForFunction((id) => NOTES.pageId === id && window.location.hash === `#/notes/${id}`, pageNote.id);
+    await allerPipelines(page);
+    await ouvrirObjet('r22to');
+    await page.locator('#tab-notes.active #notesSubTodos:not([hidden])').waitFor();
+    await allerPipelines(page);
+    await e.arreter(run);
+  });
+
+  test('E-RUN-23 « Passer ce nœud » dans le détail d’un nœud en échec : sauté, le lancement avance', async () => {
+    const p = outil.creer([['r23a'], ['r23b']], [['depart', 'fait', 'r23a'], ['r23a', 'fait', 'r23b']], { nom: 'Passer depuis le détail' });
+    outil.programmer('r23a', { issue: 'echec' });
+    outil.poser('r23b', { etat: 'en_cours' });
+    const run = await outil.lancer(p.uid);
+    await ouvrir(run);
+    await boite('r23a').click();
+    await page.locator('#plLancement .pl-run-noeud[data-cle="r23a"] [data-action="pl-passer"]').click();
+    const v = await e.attendreRun(run, (x) => passagesDe(x, 'r23b').length === 1, 'le lancement avance');
+    assert.equal(v.noeuds.r23a.etat, 'saute');
+    await page.locator('#plRunCanevas .pl-noeud[data-cle="r23a"][data-etat="saute"]').waitFor();
+    await e.arreter(run);
+  });
+
+  test('E-RUN-24 « repris de #n » et « parent #n » ramènent au lancement d’origine', async () => {
+    // Repris : « Relancer » un lancement fini en crée un autre, qui dit d'où il vient.
+    const p = outil.creer([['r24a']], [['depart', 'fait', 'r24a']], { nom: 'Repris' });
+    outil.programmer('r24a', { issue: 'fait' });
+    const source = await outil.lancer(p.uid);
+    assert.equal((await e.lire(source)).etat, 'termine');
+    const repris = (await e.app.api('POST', `/api/pipeline-runs/${source}/rerun`, {})).body;
+    assert.equal(repris.source_run_id, source);
+    await ouvrir(repris.id);
+    await page.locator(`#plLancement .pl-run-tete [data-action="pl-ouvrir-lancement"][data-run="${source}"]`).click();
+    await ecran(source).waitFor();
+
+    // Parent : un « Pour chaque » lance un sous-lancement par dépôt ; son « à toi » remonte au parent, avec le
+    // lien vers le sous-lancement, qui porte la puce de son parent.
+    const q = await e.creer('Pour chaque dépôt', [noeud('r24c', 'pour_chaque', 1, { liste: 'depots' }), approb('r24x', 2)],
+      fleches(['depart', 'fait', 'r24c'], ['r24c', 'chaque', 'r24x']), [{ cle: 'depots', type: 'perimetre', libelle: 'Dépôts', obligatoire: true }]);
+    const parent = (await e.lancer(q.uid, { depots: [{ repo_id: repo.id, base: 'main', head: 'ai/pl-chacun' }] })).id;
+    const v = await e.attendreRun(parent, (x) => x.a_toi.some((a) => a.lien && a.lien.genre === 'lancement'), 'le « à toi » du sous-lancement remonte');
+    const enfant = v.a_toi.find((a) => a.lien && a.lien.genre === 'lancement').lien.id;
+    await liste();
+    await carte(parent, 'r24c').locator(`[data-action="pl-ouvrir-lien"][data-genre="lancement"][data-id="${enfant}"]`).click();
+    await ecran(enfant).waitFor();
+    await page.locator(`#plLancement .pl-run-tete [data-action="pl-ouvrir-lancement"][data-run="${parent}"]`).click();
+    await ecran(parent).waitFor();
+    await e.arreter(parent);
+  });
+
+  test('E-RUN-25 « Modifier la suite » puis « Enregistrer » sans reprendre : la suite est réécrite, le lancement n’a pas bougé', async () => {
+    const p = await e.creer('Suite sans reprendre', [approb('r25a', 1), approb('r25b', 2)], fleches(['depart', 'fait', 'r25a'], ['r25a', 'continuer', 'r25b']));
+    const run = (await e.lancer(p.uid)).id;
+    const avant = await e.lire(run);
+    await ouvrir(run);
+    await page.locator('#plLancement .pl-run-tete [data-action="pl-suite"]').click();
+    await page.locator('#plEditeurModal:not([hidden])').waitFor();
+    await page.locator('#plEditeurCorps .pl-noeud[data-cle="r25b"]').click();
+    await page.waitForFunction(() => { const c = document.querySelector('#plEditeurCorps [data-commun="inactif"]'); return c && !c.disabled; });
+    await page.locator('#plEditeurCorps [data-commun="inactif"]').check();
+    await page.locator('#plEditeurModal [data-action="pl-ed-enregistrer"]').click();
+    await page.locator('#plEditeurModal').waitFor({ state: 'hidden' });
+    const v = await e.attendreRun(run, (x) => x.definition.noeuds.find((n) => n.cle === 'r25b').inactif === true, 'la suite est réécrite');
+    assert.equal(v.etat, 'a_toi');
+    assert.equal(v.stopped_at, null);
+    assert.equal(v.passages.length, avant.passages.length, 'aucun passage de plus');
+    assert.equal(v.adjusted, true);
+    await e.arreter(run);
+  });
+
+  test('E-RUN-26 « Modifier la suite » d’un lancement arrêté, puis « Reprendre » : il repart', async () => {
+    const p = await e.creer('Suite d’un arrêté', [approb('r26a', 1), approb('r26b', 2)], fleches(['depart', 'fait', 'r26a'], ['r26a', 'continuer', 'r26b']));
+    const run = (await e.lancer(p.uid)).id;
+    await e.arreter(run);
+    assert.ok((await e.lire(run)).stopped_at);
+    await ouvrir(run);
+    await ecran(run, 'arrete').waitFor();
+    await page.locator('#plLancement .pl-run-tete [data-action="pl-suite"]').click();
+    await page.locator('#plEditeurModal:not([hidden])').waitFor();
+    await page.locator('#plEditeurCorps .pl-noeud[data-cle="r26b"]').click();
+    await page.waitForFunction(() => { const c = document.querySelector('#plEditeurCorps [data-commun="inactif"]'); return c && !c.disabled; });
+    await page.locator('#plEditeurCorps [data-commun="inactif"]').check();
+    await page.locator('#plEditeurModal [data-action="pl-ed-reprendre"]').click();
+    await page.locator('#plEditeurModal').waitFor({ state: 'hidden' });
+    const v = await e.attendreRun(run, (x) => x.stopped_at === null, 'le lancement est repris');
+    assert.equal(v.definition.noeuds.find((n) => n.cle === 'r26b').inactif, true);
+    await page.waitForFunction((id) => { const r = document.querySelector('#plLancement'); return r.dataset.run === String(id) && r.dataset.etat !== 'arrete'; }, run);
+    await e.arreter(run);
+  });
+
+  test('E-RUN-27 « Modifier la suite » refusée — le nœud retouché est parti entre-temps : alerte rouge, la fenêtre reste ouverte', async () => {
+    const p = await e.creer('Suite refusée', [approb('r27a', 1), approb('r27b', 2)], fleches(['depart', 'fait', 'r27a'], ['r27a', 'continuer', 'r27b']));
+    const run = (await e.lancer(p.uid)).id;
+    await ouvrir(run);
+    await page.locator('#plLancement .pl-run-tete [data-action="pl-suite"]').click();
+    await page.locator('#plEditeurModal:not([hidden])').waitFor();
+    await page.locator('#plEditeurCorps .pl-noeud[data-cle="r27b"]').click();
+    await page.waitForFunction(() => { const c = document.querySelector('#plEditeurCorps [data-commun="inactif"]'); return c && !c.disabled; });
+    await page.locator('#plEditeurCorps [data-commun="inactif"]').check();
+    // Pendant qu'on retouche r27b, quelqu'un donne l'accord ailleurs : r27b part.
+    await e.repondre(run, 'r27a', 'continuer');
+    await e.attendreRun(run, (x) => passagesDe(x, 'r27b').length === 1, 'r27b est parti');
+    await page.locator('#plEditeurModal [data-action="pl-ed-enregistrer"]').click();
+    await page.locator('#plEditeurAlerte .pl-rouge').waitFor();
+    assert.match(await page.locator('#plEditeurAlerte').innerText(), /r27b/);
+    assert.equal(await page.locator('#plEditeurModal').isHidden(), false, 'la fenêtre reste ouverte');
+    assert.equal((await e.lire(run)).definition.noeuds.find((n) => n.cle === 'r27b').inactif, undefined, 'rien n’est réécrit');
+    // On renonce : la fermeture demande confirmation, la retouche n'étant pas enregistrée.
+    await page.locator('#plEditeurModal [data-action="pl-ed-fermer"]').click();
+    await page.locator('#confirmModal:not([hidden]) #confirmOk').click();
+    await page.locator('#plEditeurModal').waitFor({ state: 'hidden' });
+    await e.arreter(run);
+  });
+
+  test('E-RUN-28 « Ouvrir le journal du job » : le panneau des journaux montre les lignes du job du nœud', async () => {
+    const p = outil.creer([['r28a']], [['depart', 'fait', 'r28a']], { nom: 'Journal du job' });
+    outil.poser('r28a', { etat: 'en_cours', progression: { job_id: codage.job } });
+    const run = await outil.lancer(p.uid);
+    await ouvrir(run);
+    await boite('r28a').click();
+    await page.locator('#plLancement .pl-run-noeud[data-cle="r28a"] [data-action="pl-run-job"]').click();
+    await page.locator('#logPanel:not([hidden])').waitFor();
+    const volet = page.locator(`#logBox .logpane[data-job="${codage.job}"]`);
+    await volet.waitFor();
+    const attendu = e.app.db.prepare('SELECT text FROM job_log WHERE job_id = ? ORDER BY id LIMIT 1').get(codage.job).text;
+    await page.waitForFunction(([id, t]) => { const v = document.querySelector(`#logBox .logpane[data-job="${id}"]`); return v && !v.hidden && v.textContent.includes(t); }, [codage.job, attendu.trim().slice(0, 30)]);
+    await e.arreter(run);
+  });
+
+  /* Le dessin n'a pas pu se charger (script bloqué, erreur réseau) : l'écran d'un lancement se rabat sur la liste
+     des nœuds, cliquable. Une page à part, où `canevas.js` n'arrive jamais. */
+  test('E-RUN-29 sans le composant de dessin : la liste de secours des nœuds, cliquable', async () => {
+    const p = outil.creer([['r29a'], ['r29b']], [['depart', 'fait', 'r29a'], ['r29a', 'fait', 'r29b']], { nom: 'Sans dessin' });
+    outil.programmer('r29a', { issue: 'fait', sorties: { valeur: 'secours' } });
+    outil.poser('r29b', { etat: 'en_cours' });
+    const run = await outil.lancer(p.uid);
+    const ctx = await e.navigateur.newContext({ viewport: { width: 1500, height: 950 } });
+    try {
+      const autre = await ctx.newPage();
+      await autre.route('**/js/ecrans/pipelines/canevas.js', (r) => r.abort());
+      await autre.goto(e.app.base);
+      await allerPipelines(autre);
+      assert.equal(await autre.evaluate(() => typeof plEditeurMonter), 'undefined');
+      await autre.evaluate((x) => plOuvrirLancement(x), run);
+      await autre.locator(`#plLancement[data-run="${run}"] #plRunCanevas .pl-secours`).waitFor();
+      assert.equal(await autre.locator('#plRunCanevas .pl-secours [data-action="pl-run-noeud"][data-cle="r29b"]').getAttribute('data-etat'), 'en_cours');
+      await autre.locator('#plRunCanevas .pl-secours [data-action="pl-run-noeud"][data-cle="r29a"]').click();
+      await autre.locator('#plLancement .pl-run-noeud[data-cle="r29a"][data-etat="fait"]').waitFor();
+      assert.match(await autre.locator('#plLancement .pl-run-noeud .pl-valeurs').first().innerText(), /secours/);
+    } finally { await ctx.close(); }
     await e.arreter(run);
   });
 

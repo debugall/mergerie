@@ -17,7 +17,7 @@ function nomType(type) {
 }
 
 const TYPES_CHAMP = ['texte', 'texte_long', 'prompt', 'nombre', 'case', 'choix', 'depots', 'branche', 'verificateurs',
-  'profil', 'noeud', 'conditions', 'formulaire', 'horaire', 'evenement', 'skill', 'liste'];
+  'profil', 'noeud', 'conditions', 'formulaire', 'horaire', 'evenement', 'skill'];
 const TYPES_FORMULAIRE = ['ticket', 'perimetre', 'texte', 'mr', 'tickets'];
 const FAMILLES = ['declencheur', 'operation', 'controle'];
 // Les sorties que tout nœud expose en plus des siennes.

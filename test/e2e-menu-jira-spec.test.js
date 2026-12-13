@@ -157,27 +157,16 @@ describe('Menu Jira — précision technique d’un ticket', { skip: dispo ? fal
     }
   });
 
-  test('Dev IA : la session porte la clé du ticket, et une pastille la masque — mémorisée', async () => {
+  test('Dev IA : la session porte la clé du ticket, qui ramène au ticket', async () => {
     await page.locator('nav button[data-tab="task"]').click();
     await page.locator('#tab-task .subnav [data-kind="explore"]').click();
     const carte = page.locator('#taskList .card .task-spec');
     await carte.first().waitFor({ state: 'visible' });
     assert.match(await carte.first().innerText(), /PROJ-20/);
-    const chips = page.locator('#taskSpecFiltre');
-    await chips.waitFor({ state: 'visible' });
-    await chips.locator('[data-task-spec="sans"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('#taskList .card .task-spec').length === 0);
-    await chips.locator('[data-task-spec="seulement"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('#taskList .card .task-spec').length >= 1);
-    assert.equal(await page.locator('#taskList .card').count(), await page.locator('#taskList .card .task-spec').count(), 'seulement les analyses');
-    await page.reload();
-    await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="explore"]').click();
-    await page.waitForSelector('#taskSpecFiltre [data-task-spec="seulement"].active');
+    assert.equal(await page.locator('#taskSpecFiltre').count(), 0, 'plus de filtre des analyses de tickets');
     // La pastille de la carte ramène au ticket.
     await page.locator('#taskList .card .task-spec').first().click();
     await page.waitForFunction(() => document.querySelector('#jiraDetail .jira-key-copy')?.textContent === 'PROJ-20');
-    await page.evaluate(() => localStorage.removeItem('mergerie_task_spec'));
   });
 
   test('une epic : les tickets cochables, un lot lancé', async () => {

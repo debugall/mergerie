@@ -27,6 +27,7 @@ const demoVerify = require('../demo/verify');
 const { DATA_DIR, ensureDir } = require('../core/paths');
 const { stripAnsi } = require('../../public/runtime/ansi-runtime.js');
 const { t } = require('../core/i18n');
+const controleEnPlace = require('./controle-en-place');
 
 const WORKTREES_DIR = path.join(DATA_DIR, 'worktrees');
 // Copie de secours des fichiers suivis-mais-ignorés mis de côté le temps d'un run in place.
@@ -190,9 +191,35 @@ function detailDesTests(verifier, dir, resultats, onLog, prefixe = null, depuis 
  * dépôt. Un dépôt désigné qui ne fait pas partie de cette vérification est une erreur, dite
  * avec son nom — pas un dossier deviné.
  */
+/* LA REPRISE D'UNE COMMANDE RÉUSSIE. Une relance « reprise » ne relance pas une commande cochée « ne pas rejouer si
+   réussie » qui a fini en 0 au run précédent — à une condition : les MÊMES commits, dépôt par dépôt, pour ce rôle
+   (base ou head). Un commit de plus, et un vert obtenu sur l'ancien code ne prouve plus rien : tout est rejoué. */
+const shasDe = (repos) => Object.fromEntries(repos.map((r) => [r.name, r.sha || '']));
+function memesCommits(avant, repos) {
+  const ici = shasDe(repos);
+  const cles = Object.keys(ici);
+  return !!avant && cles.length === Object.keys(avant).length && cles.every((k) => ici[k] && avant[k] === ici[k]);
+}
+function commandeReprise(reprise, ligne, repo, globale) {
+  if (!reprise || !ligne.skip_if_passed) return null;
+  return (reprise.commandes || []).find((c) => c.command === ligne.command && (c.repo || null) === repo
+    && !!c.global === !!globale && c.code === 0) || null;
+}
+
 /** @param {any} verifier @param {(string|{command:string,scope?:string,repo_id?:number|null})[]} commandes
- * @param {any[]} repos @param {(ligne: string) => void} [onLog] @param {{ home?: string|null }} [options] */
-async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { home } = {}) {
+ * @param {any[]} repos @param {(ligne: string) => void} [onLog]
+ * @param {{ home?: string|null, reprise?: { id: number, shas: Record<string,string>, commandes: any[] }|null }} [options] */
+async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { home, reprise = null } = {}) {
+  /* CE QUI A TOURNÉ, rendu même quand le run s'arrête en erreur (délai, arrêt) : une relance « reprise » y retrouve
+     les commandes qui avaient réussi. */
+  const tous = [];
+  const sur = reprise && memesCommits(reprise.shas, repos) ? reprise : null;
+  if (reprise && !sur) onLog(t('log.verify.reprise-moved', { id: reprise.id }));
+  const r = await lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise: sur }, tous);
+  return { ...r, faits: tous, shas: shasDe(repos) };
+}
+/** @returns {Promise<{ erreur?: string, run?: any }>} */
+async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise }, tous) {
   if (!repos.length) return { erreur: 'aucun dépôt préparé' };
   const lignes = (commandes || []).map((c) => verify.normaliserCommande(c)).filter((c) => c && c.command);
   if (!lignes.length) return { erreur: 'aucune commande déclarée' };
@@ -203,7 +230,6 @@ async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { h
   env.MERGERIE_SCENARIO = '';
   const fin = Date.now() + Math.max(1, verifier.timeout_s) * 1000;   // budget GLOBAL
   const multi = repos.length > 1;
-  const tous = [];
   // Par dépôt : l'instant d'avant sa première commande (le rapport lu doit être le nôtre), ses
   // résultats, et s'il a déjà échoué (ses commandes suivantes ne tournent plus).
   const etat = new Map(repos.map((r) => [r.name, { debut: Date.now(), resultats: [], echoue: false }]));
@@ -211,6 +237,16 @@ async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { h
 
   const executer = async (ligne, r, { globale }) => {
     const brut = ligne.command;
+    const reprise1 = commandeReprise(reprise, ligne, r.name, globale);
+    if (reprise1) {
+      const source = reprise1.reprise_de || reprise.id;
+      const resultat = { command: brut, repo: r.name, code: 0, duration_ms: reprise1.duration_ms || 0, output: reprise1.output_tail || '',
+        reprise_de: source, ...(globale ? { global: true } : {}) };
+      etat.get(r.name).resultats.push(resultat);
+      tous.push(resultat);
+      onLog(t('log.verify.cmd-reused', { cmd: brut, id: source }));
+      return {};
+    }
     const d = verify.decouperCommande(brut);
     if (!d.ok) return { erreur: `commande « ${brut} » : ${d.erreur}` };
     const reste = fin - Date.now();
@@ -616,7 +652,7 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
     throw e;
   }
   const cibles = JSON.parse(v.targets_json || '[]');
-  const commandes = db.prepare('SELECT command, scope, repo_id FROM verifier_command WHERE verifier_id = ? ORDER BY position')
+  const commandes = db.prepare('SELECT command, scope, repo_id, skip_if_passed FROM verifier_command WHERE verifier_id = ? ORDER BY position')
     .all(verifier.id).map((c) => verify.normaliserCommande(c));
   db.prepare("UPDATE verification SET status = 'running', started_at = ? WHERE id = ?")
     .run(nowIso(), verificationId);
@@ -626,6 +662,15 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
   let homeIsole = null;   // HOME jetable d'un run automatique, effacé en fin de run
   let logs = '';
   const noter = (l) => { logs = `${logs}${l}\n`.slice(-verify.MAX_LOG); onLog(l); };
+  /* La reprise : ce qu'avait fait la vérification relancée, rôle par rôle. `traces` : ce que fait celle-ci, gardé
+     pour la suivante. */
+  let reprise = null;
+  if (v.reprise_de) {
+    const avant = db.prepare('SELECT commands_json FROM verification WHERE id = ? AND verifier_id = ?').get(v.reprise_de, v.verifier_id);
+    try { reprise = avant && avant.commands_json ? JSON.parse(avant.commands_json) : null; } catch { reprise = null; }
+    noter(t(reprise ? 'log.verify.reprise' : 'log.verify.reprise-none', { id: v.reprise_de }));
+  }
+  const traces = {};
 
   /* Mode démo : aucun dépôt cloné, aucun script — on rejoue un verdict au lieu de spawner
      quoi que ce soit. Le court-circuit est ICI, avant la moindre commande git, pour qu'aucun
@@ -643,12 +688,12 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
 
   const finir = (champs) => {
     db.prepare(`UPDATE verification SET status = ?, verdict = ?, base_run_json = ?, head_run_json = ?,
-      imputable_json = ?, log_excerpt = ?, finished_at = ? WHERE id = ?`).run(
+      imputable_json = ?, log_excerpt = ?, finished_at = ?, commands_json = ? WHERE id = ?`).run(
       champs.status, champs.verdict || null,
       champs.base ? JSON.stringify(champs.base) : null,
       champs.head ? JSON.stringify(champs.head) : null,
       champs.imputable ? JSON.stringify(champs.imputable) : null,
-      verify.tronquer(logs, verify.MAX_LOG), nowIso(), verificationId);
+      verify.tronquer(logs, verify.MAX_LOG), nowIso(), Object.keys(traces).length ? JSON.stringify(traces) : null, verificationId);
     /* A26 — on note ce que ce run a trouvé rouge, sur CE code. Best-effort : une trace
        d'instabilité ne doit jamais faire échouer une vérification qui a, elle, abouti. */
     try { noterTestsDuRun(verificationId, champs.head); } catch { /* trace non bloquante */ }
@@ -689,6 +734,19 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
     const preparer = async (champ) => {
       const repos = [];
       if (!ciblesResolues) {
+        /* TOUS LES DOSSIERS EN PLACE D'ABORD (cibles en place et positions) : un dossier sale, sans checkout permis
+           ou sans clone refuse le run avec les AUTRES, en une liste — pas un refus par relance (controle-en-place.js). */
+        const enPlace = [];
+        for (const p of JSON.parse(v.positions_json || '[]')) {
+          const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
+          if (repo) enPlace.push({ repo, workdir: p.workdir || null, checkout_allowed: 1 });
+        }
+        for (const c of cibles.filter((x) => x.mode === 'in_place')) {
+          const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
+          const ligne = repo && db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ? AND repo_id = ?').get(verifier.id, c.repo_id);
+          if (ligne) enPlace.push({ repo, workdir: ligne.workdir, checkout_allowed: ligne.checkout_allowed });
+        }
+        await controleEnPlace.exigerPropres(enPlace, inspecterWorkdir);
         ciblesResolues = [];
         for (const c of cibles) {
           const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
@@ -769,7 +827,19 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
       // Un run à la main voit le vrai HOME — dit ici, pour qu'un verdict surprenant se relise avec ça.
       noter(t('log.verify.home-real'));
     }
-    const lancer = (role, reposPrets) => lancerCommandes(verifier, commandes, reposPrets, noter, { home: homeIsole });
+    const lancer = async (role, reposPrets) => {
+      const avant = reprise && reprise[role] ? { ...reprise[role], id: v.reprise_de } : null;
+      const r = await lancerCommandes(verifier, commandes, reposPrets, noter, { home: homeIsole, reprise: avant });
+      traces[role] = {
+        shas: r.shas,
+        commandes: r.faits.map((f) => ({
+          command: f.command, repo: f.repo || null, code: f.code, duration_ms: f.duration_ms || 0,
+          output_tail: verify.tronquer(verify.queue(f.output, 40), 4096),
+          ...(f.global ? { global: true } : {}), ...(f.reprise_de ? { reprise_de: f.reprise_de } : {}),
+        })),
+      };
+      return r;
+    };
 
     /* Run BASE : il répond à « était-ce déjà rouge avant ? ». Sans lui, un test cassé par
        quelqu'un d'autre serait imputé à cette branche.
@@ -941,6 +1011,11 @@ function blocsCommentaire(v, verifier) {
     const repo = db.prepare('SELECT project FROM repo WHERE id = ?').get(c.repo_id);
     commits.push(`- ${(repo && repo.project) || c.repo_id} · ${c.tag ? 'tag ' : ''}\`${c.branch || ''}\` @ \`${String(c.head_sha || '').slice(0, 8)}\``);
   }
+  /* CE QUI N'A PAS TOURNÉ CETTE FOIS-CI : une relance « reprise » a repris le vert d'un run précédent, sur ces mêmes
+     commits. Qui relit le commentaire doit le savoir — sous les commits testés, que tout gabarit garde. */
+  const reprises = ['base', 'head'].flatMap((role) => ((lire(v[`${role}_run_json`]) || {}).commands || [])
+    .filter((c) => c.reprise_de).map((c) => `- ${plusieurs && c.repo ? `${c.repo} › ` : ''}\`${c.command}\` — reprise de la vérification #${c.reprise_de}${role === 'base' ? ' (base)' : ''}`));
+  if (reprises.length) commits.push('', 'Non relancées (réussies au run précédent, mêmes commits) :', ...reprises);
   /* LES MENTIONS NE PARTENT QUE SI QUELQUE CHOSE CASSE. Écrire `@amady` sur chaque merge
      request vérifiée, y compris pour dire que tout va bien, envoie un mail à quelqu'un pour
      rien — et c'est exactement comme ça qu'un signal utile finit dans un filtre. Vert, donc

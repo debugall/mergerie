@@ -222,7 +222,8 @@ function engagementsSurTicket(cle) {
   const k = String(cle || '').toUpperCase();
   if (!/^[A-Z][A-Z0-9]+-\d+$/.test(k)) return { mrs: [], tasks: [] };
   const motif = `%${k}%`;
-  const mrs = db.prepare(`SELECT mr.id, mr.iid, mr.title, mr.status, mr.closed_seen, mr.web_url, repo.project
+  const mrs = db.prepare(`SELECT mr.id, mr.iid, mr.title, mr.status, mr.closed_seen, mr.web_url, mr.merged_at,
+      mr.tag_livraison, repo.project
     FROM mr JOIN repo ON repo.id = mr.repo_id
     WHERE UPPER(COALESCE(mr.ticket_jira_key, '')) = ?
        OR UPPER(mr.source_branch) LIKE ? OR UPPER(COALESCE(mr.title, '')) LIKE ?

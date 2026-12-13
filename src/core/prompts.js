@@ -125,9 +125,6 @@ le rapport.`,
       'du fichier {diff_file} (branche {source} vers {target}). Objectif : que je comprenne ' +
       "et que je progresse techniquement. En Markdown (français) : résumé de l'intention, " +
       'mécanismes/patterns utilisés, points à retenir, et ce que je pourrais approfondir.',
-    prompt_modify:
-      'Voici un rapport de revue existant :\n\n{previous}\n\n' +
-      'Applique la demande suivante et renvoie le rapport complet mis à jour en Markdown (français) :\n{instruction}',
     prompt_fix:
       'Voici une revue de code de la branche {source}. Applique directement dans les fichiers ' +
       'les corrections et suggestions PERTINENTES de cette revue (concentre-toi sur les vrais problèmes : ' +
@@ -236,9 +233,6 @@ problems to pad out the report.`,
       'in file {diff_file} does (branch {source} into {target}). Goal: that I understand it ' +
       'and improve technically. In Markdown (English): summary of the intent, ' +
       'mechanisms/patterns used, key takeaways, and what I could dig into next.',
-    prompt_modify:
-      'Here is an existing review report:\n\n{previous}\n\n' +
-      'Apply the following request and return the complete updated report in Markdown (English):\n{instruction}',
     prompt_fix:
       'Here is a code review of branch {source}. Apply, directly in the files, ' +
       'the RELEVANT fixes and suggestions from this review (focus on real problems: ' +
@@ -339,7 +333,7 @@ const ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER = {
    vivait en dur, en français, recopiée à l'identique dans `server.js` (« Faire corriger par
    l'IA ») et dans `converge.js` (chaque passe de la boucle) — donc ni traduite, ni éditable,
    et sûre de diverger le jour où l'une des deux serait retouchée. */
-const FIELDS = ['prompt_review', 'prompt_explain', 'prompt_modify', 'prompt_fix'];
+const FIELDS = ['prompt_review', 'prompt_explain', 'prompt_fix'];
 
 // Un gabarit est « au défaut » s'il correspond au défaut de N'IMPORTE quelle langue
 // (sinon, basculer fr → en → fr figerait les prompts après le premier aller-retour).

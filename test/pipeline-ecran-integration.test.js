@@ -251,6 +251,74 @@ describe('Pipelines — avec le reste de l’application, thèmes et langues', {
     await e.arreter(v.id);
   });
 
+  test('E-INT-11 Jira avec PLUSIEURS pipelines à déclencheur Ticket : on choisit dans le champ à recherche ; un ticket déjà en cours est refusé, et l’écran le dit', async () => {
+    const second = await e.app.api('POST', '/api/pipelines', { name: 'Ticket → second accord', definition: { format: 1, formulaire: [],
+      noeuds: [{ cle: 'depart', type: 'declencheur.ticket', nom: 'Ticket', col: 0, lig: 0, params: {} }, approb('i11a', 1)],
+      fleches: fleches(['depart', 'fait', 'i11a']) } });
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    const uid = second.body.uid;
+    const nbRuns = async (u) => (await e.app.api('GET', `/api/pipeline-runs?uid=${u}`)).body.total;
+    const premier = (await e.pipelines()).find((p) => p.name === 'Ticket → accord');
+    const avantPremier = await nbRuns(premier.uid);
+    await page.evaluate(() => plCharger({ force: true }));
+    const lancerSurLeSecond = async () => {
+      await page.locator('nav button[data-tab="review"]').click();
+      await page.evaluate(() => ouvrirTicketJira('PROJ-90'));
+      await page.locator('#tab-jira [data-action="pl-ticket-lancer"][data-key="PROJ-90"]').click();
+      const champ = page.locator('#confirmModal:not([hidden]) #confirmBody [data-combo="pl-ticket-pipeline"]');
+      await champ.click();
+      await champ.fill('second');
+      await page.locator(`#confirmBody .combo-opt[data-v="${uid}"]`).click();
+      await page.waitForFunction((u) => document.querySelector('#confirmBody .pl-ticket-pipeline').value === u, uid);
+      await page.locator('#confirmOk').click();
+    };
+    await lancerSurLeSecond();
+    await attendreServeur(async () => (await nbRuns(uid)) === 1, 'un lancement est parti sur le pipeline choisi');
+    assert.equal(await nbRuns(premier.uid), avantPremier, 'rien sur l’autre pipeline');
+    await page.locator('#tab-task.active.vue-pipelines').waitFor();
+
+    // Le même ticket, sur le même pipeline, alors que son lancement attend : refusé, et dit.
+    await lancerSurLeSecond();
+    await page.locator('#toasts .toast.err .toast-msg', { hasText: /déjà en cours/ }).first().waitFor();
+    assert.equal(await nbRuns(uid), 1, 'aucun second lancement');
+    const run = (await e.app.api('GET', `/api/pipeline-runs?uid=${uid}`)).body.runs[0].id;
+    await e.arreter(run);
+  });
+
+  test('E-INT-12 cliquer la notification d’un lancement l’ouvre, depuis un autre onglet', async () => {
+    const p = await e.creer('Notifié', [approb('i12a', 1)], fleches(['depart', 'fait', 'i12a']));
+    const run = (await e.lancer(p.uid)).id;
+    await page.locator('nav button[data-tab="review"]').click();
+    const vue = await page.evaluate((id) => {
+      window.notifVue = null;
+      const pris = plNotifier({ type: 'pipeline_a_toi', run_id: id, pipeline: 'Notifié', noeud: 'i12a', raison: 'accord demandé' }, { pipeline_a_toi: true },
+        (titre, corps, clic) => { window.notifVue = { titre, corps }; window.notifClic = clic; });
+      const autre = plNotifier({ type: 'job_done' }, {}, () => {});
+      return { pris, autre, ...window.notifVue };
+    }, run);
+    assert.equal(vue.pris, true);
+    assert.equal(vue.autre, false, 'une notification d’un autre genre n’est pas la sienne');
+    assert.match(vue.titre, /Notifié/);
+    assert.equal(vue.corps, 'i12a : accord demandé');
+    await page.evaluate(() => window.notifClic());
+    await page.locator(`#tab-task.active.vue-pipelines #plLancement[data-run="${run}"]:not([hidden])`).waitFor();
+    await e.arreter(run);
+  });
+
+  test('E-INT-13 « Ouvrir » le ticket d’un nœud depuis sa carte « à toi » : son détail dans Jira', async () => {
+    const p = outil.creer([['i13a']], [['depart', 'fait', 'i13a']], { nom: 'Vers le ticket' });
+    outil.poser('i13a', { etat: 'a_toi', raison: 'Relire le ticket', actions: ['passer'], lien: { genre: 'ticket', id: 'PROJ-90' } });
+    const run = await outil.lancer(p.uid);
+    await sousOnglet('pipelines');
+    await page.evaluate(() => plAfficherListe());
+    await relire(page);
+    await page.locator(`#plListe [data-sec="a_toi"] .pl-atoi[data-run="${run}"][data-cle="i13a"] [data-action="pl-ouvrir-lien"][data-genre="ticket"]`).click();
+    await page.locator('#tab-jira.active [data-jiracode="PROJ-90"]').waitFor();
+    await e.arreter(run);
+    // Les tests de thème rechargent la page : elle doit revenir sur Pipelines, où on l'avait trouvée.
+    await sousOnglet('pipelines');
+  });
+
   /* ---------- Thèmes, langues, accessibilité ---------- */
 
   /* Le décor des écrans mesurés : un « à toi », un lancement en cours avec une boucle empruntée, des finis. */

@@ -20,6 +20,7 @@ const demoReview = require('../demo/review');
 const agentpass = require('../agent/pass');
 const integrite = require('../git/integrite');
 const groupes = require('../data/groupes');
+const prompts = require('../core/prompts');
 const agentknowledge = require('../agent/knowledge');   // B7 : la carte du domaine touché
 const demoDiff = require('../demo/diff');
 const demoComments = require('../demo/comments');
@@ -680,7 +681,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       onLog(t('log.review.a-posteriori'));
     }
     onLog(t('log.review.run', { mode: copilot.isDryRun() ? 'dry-run' : 'copilot', incremental: incremental ? t('log.review.run-inc') : '' }));
-    const rawReview = await generate(groupes.configPourDepot(cfg, mr.repo_id).config.prompt_review, 'ai-dev-tools-internal/review.md', 'review', extra);
+    const rawReview = await generate(prompts.gabarit('prompt_review', groupes.configPourDepot(cfg, mr.repo_id).config), 'ai-dev-tools-internal/review.md', 'review', extra);
     // On retire le bloc de constats du rapport affiché : il ne doit pas polluer la
     // lecture. Ce qui est enregistré et montré est le Markdown SANS le bloc.
     const { markdown: reviewContent, block } = resolution.splitFindings(rawReview, nonceFindings);
@@ -689,7 +690,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     let explainContent = null;
     if (explain) {
       onLog(t('log.review.explain'));
-      explainContent = await generate(cfg.prompt_explain, 'ai-dev-tools-internal/explanation.md', 'explain');
+      explainContent = await generate(prompts.gabarit('prompt_explain', cfg), 'ai-dev-tools-internal/explanation.md', 'explain');
     } else {
       onLog(t('log.review.explain-skip'));
     }
@@ -839,7 +840,7 @@ async function modifyReview(repo, mr, instruction, onLog = () => {}) {
       `Produis le rapport de revue MIS À JOUR (même style et exigences qu'une revue complète).`;
 
     onLog(`modification IA (${copilot.isDryRun() ? 'dry-run' : 'copilot'})`);
-    const content = await generate(groupes.configPourDepot(cfg, mr.repo_id).config.prompt_review, 'ai-dev-tools-internal/review.md', 'review', extra);
+    const content = await generate(prompts.gabarit('prompt_review', groupes.configPourDepot(cfg, mr.repo_id).config), 'ai-dev-tools-internal/review.md', 'review', extra);
 
     /* Même garde que `reviewMr` : ce run produit une version COURANTE du rapport. */
     const detail = await derive(empreinteAvant);
@@ -925,7 +926,7 @@ async function explainMr(repo, mr, onLog = () => {}) {
 
   try {
     onLog(`explication IA (${copilot.isDryRun() ? 'dry-run' : 'copilot'})`);
-    const explainContent = await generate(cfg.prompt_explain, 'ai-dev-tools-internal/explanation.md', 'explain');
+    const explainContent = await generate(prompts.gabarit('prompt_explain', cfg), 'ai-dev-tools-internal/explanation.md', 'explain');
 
     // On rattache l'explication à la version courante, sans créer de nouvelle version.
     const last = db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(mr.id);

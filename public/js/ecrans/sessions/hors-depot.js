@@ -39,6 +39,7 @@ function renderLocalDirRows() {
     if (!localPicks.length) localPicks = [''];
     renderLocalDirRows();
   }));
+  majCaseCommune();
 }
 $('#taskLocalAddDir') && $('#taskLocalAddDir').addEventListener('click', () => {
   localPicks.push(''); renderLocalDirRows();
@@ -72,10 +73,13 @@ function localDirLine(d, t, frise = '') {
   /* Pendant qu'un AUTRE dossier travaille aussi : le suivi part en file derrière lui, ou s'enregistre pour plus
      tard. Sur un dossier qui travaille lui-même, il se prépare seulement. */
   const enCoursIci = d.status === 'running';
+  // Session commune : le bandeau de la carte suffit, aucune ligne n'est mise en avant.
+  const misEnAvant = enCoursIci && !(t && t.commune);
   const suiviDossier = t && (t.dirs || []).length > 1 && (dejaTraite(d) || enCoursIci);
   // Le suivi qui a échoué ici, rejouable d'un clic — même sur une session à un seul dossier.
   const rejouer = t && d.status === 'error' && d.followup_failed;
-  return `<div class="target-line"><span class="tag ${st.cls}">${st.label}</span>`
+  // Un bloc par dossier : sa ligne et ce qui s'y rattache (suivi, questions, plan), comme un projet de codage.
+  return `<div class="target-bloc${misEnAvant ? ' is-running' : ''}"><div class="target-line"><span class="tag ${st.cls}">${st.label}</span>`
     + `<code class="local-dir-path">${esc(d.path)}</code>`
     + localGitTags(d)
     + `${d.last_error ? `<span class="muted" title="${esc(d.last_error)}">${svgIco('alert')}</span>` : ''}`
@@ -83,7 +87,7 @@ function localDirLine(d, t, frise = '') {
     /* RELANCER CE DOSSIER-LÀ. Les dossiers d'une session sont indépendants : refaire les
        quatre qui ont réussi pour rattraper le cinquième coûte quatre passes d'agent. Pas
        proposé pendant que ça tourne, ni sur un dossier qui attend une réponse. */
-    + `${['new', 'done', 'error'].includes(d.status) && t
+    + `${['new', 'done', 'error'].includes(d.status) && t && !t.commune
       ? `<button class="btn btn-sm" data-ldrun="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.run-dir'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${tr('task.btn.run-target')}</button>` : ''}`
     // Retour de l'agent : la seule fenêtre sur son travail quand le dossier n'a pas bougé.
     + `${d.plan_n && d.status !== 'planned' ? `<button class="btn btn-sm" data-ldplan="${d.id}" data-ltask="${d.task_id}" data-n="${d.plan_n}" title="${esc(tr('task.title.approved-plan'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.approved-plan')}</button>` : ''}`
@@ -92,7 +96,7 @@ function localDirLine(d, t, frise = '') {
     + `${d.has_diff && t && d.status !== 'running' ? `<button class="btn btn-sm" data-lddiff="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}`
     + `${rejouer ? `<button class="btn btn-sm" data-ldreplay="${d.id}" data-ltask="${t.id}" title="${esc(tr('local.title.replay-followup', { instruction: d.followup_failed }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('local.btn.replay-followup')}</button>` : ''}`
     + `${suiviDossier ? `<button class="btn btn-sm" data-ldfollow="${d.id}" title="${esc(tr('local.title.request-fix-dir', { dir: d.dir_label || d.path || '' }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr(enCoursIci ? 'task.btn.draft-followup' : 'task.btn.request-fix')}</button>` : ''}`
-    + `${resumeCmdBtn(d.resume_cmd)}${frise}</div>`
+    + `${t && t.commune ? '' : `${jaugeContexteHtml(d)}${resumeCmdBtn(d.resume_cmd)}`}${frise}</div>`
     + `${suiviDossier ? `<div class="mr-create followup followup-target" data-lfollowform="d${d.id}" hidden>
         <textarea class="followup-text" placeholder="${esc(tr('local.followup.ph-dir', { dir: d.dir_label || d.path || '' }))}">${esc(d.followup_draft || (d.status === 'error' ? d.followup_failed || '' : ''))}</textarea>
         ${suiviCapturesHtml()}
@@ -104,9 +108,21 @@ function localDirLine(d, t, frise = '') {
     + `${t ? suiviUniteBlock(d, 'ld', 'ltask', t.id) : ''}`
     /* Hors dépôt, CHAQUE DOSSIER a sa session d'agent : ses questions sont les siennes, et
        la réponse ne repart que dans celui-là. Un formulaire par dossier, donc. */
-    + `${d.status === 'needs_input' && d.questions && d.questions.length && t
+    + `${d.status === 'needs_input' && d.questions && d.questions.length && t && !t.commune
       ? questionsForm(t, d, `/local-tasks/${t.id}/dirs/${d.id}/answer`) : ''}`
-    + `${d.status === 'planned' && t ? localPlanForm(t, d) : ''}`;
+    + `${d.status === 'planned' && t && !t.commune ? localPlanForm(t, d) : ''}</div>`;
+}
+
+/* SESSION COMMUNE hors dépôt, au niveau de la carte : un bandeau, une commande de reprise, un plan, un formulaire. */
+function communeLocaleHtml(t) {
+  const dirs = t.dirs || [];
+  if (!t.commune || dirs.length < 2) return '';
+  const porteuse = dirs[0];
+  const resume = dirs.map((x) => x.resume_cmd).find(Boolean) || '';
+  const bandeau = dirs.some((x) => x.status === 'running') ? `<div class="sp-commune-bandeau" role="status">${svgIco('bot')} ${esc(tr('local.commune.running', { n: dirs.length }))}</div>` : '';
+  const questions = porteuse.status === 'needs_input' && porteuse.questions && porteuse.questions.length
+    ? questionsForm(t, porteuse, `/local-tasks/${t.id}/dirs/${porteuse.id}/answer`) : '';
+  return `${bandeau}${resume ? `<div class="sp-commune-reprise">${jaugeContexteHtml(porteuse)}${resumeCmdBtn(resume)}</div>` : ''}${questions}${porteuse.status === 'planned' ? localPlanForm(t, porteuse) : ''}`;
 }
 
 /* LE PLAN À APPROUVER d'un dossier (« Planifier d'abord ») — le pendant de `planForm` sur dépôt : lire le
@@ -148,7 +164,7 @@ function localCard(t) {
     <div style="min-width:0;flex:1">
       <div class="title">
         <span class="tag ${st.cls}">${st.label}</span>
-        <span class="task-projects">${tr('local.dirs-count', { n, count: n })}</span>${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}${badgeProgrammation(t, 'l')}${shareMark(t)}
+        <span class="task-projects">${tr('local.dirs-count', { n, count: n })}</span>${t.commune && n > 1 ? `<span class="tag sp-tag-commune" title="${esc(tr('local.badge.commune-tip'))}">${svgIco('bot')} ${esc(tr('task.badge.commune'))}</span>` : ''}${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}${badgeProgrammation(t, 'l')}${shareMark(t)}
         <span class="task-date" title="${tr('task.created-at')}" data-when="${esc(t.created_at || '')}">${esc(fmtDateTime(t.created_at))}</span>
       </div>
       ${libelleBlock(t, 'local')}
@@ -159,6 +175,7 @@ function localCard(t) {
       ${friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { commun: n > 1 })}
       ${chaineLocaleHtml(t)}
       ${toggleProjetsHtml('local', t.id, n)}
+      ${communeLocaleHtml(t)}
       <div class="targets"${projetsVisibles('local', t.id, n) ? '' : ' hidden'}>${(t.dirs || []).map((d) => localDirLine(d, t, n > 1 ? friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { cible: d.id }) : '')).join('')}</div>
       ${suiviBlock(t, 'l')}
       <div class="mr-create followup" data-lfollowform="${t.id}" hidden>
@@ -193,8 +210,6 @@ function localCard(t) {
   ], [
     `<button class="btn btn-icon btn-sm" data-ledit="${t.id}" title="${esc(tr('local.edit-title'))}"><svg class="ico"><use href="#i-edit"/></svg></button>`,
     `<button class="btn btn-icon btn-sm" data-lcopy="${t.id}" title="${esc(tr('local.title.duplicate'))}"><svg class="ico"><use href="#i-copy"/></svg></button>`,
-    /* Une seule icône : la modale choisit convergence, modèle vierge et mode yolo. */
-    `<button class="btn btn-icon btn-sm" data-lscript="${t.id}" title="${esc(tr('local.title.export-script-menu'))}" aria-label="${esc(tr('local.title.export-script-menu'))}" aria-haspopup="dialog"><svg class="ico"><use href="#i-download"/></svg></button>`,
     shareBtn('local', t),
     hideBtn('local', t),
     estAMoi(t) ? `<button class="btn btn-icon btn-sm btn-danger" data-ldel="${t.id}" title="${esc(tr('local.remove'))}"><svg class="ico"><use href="#i-close"/></svg></button>` : '',
@@ -276,9 +291,6 @@ function renderLocalTasks() {
   }));
   $$('#localList [data-lconverge]').forEach((b) => b.addEventListener('click',
     () => openConvergeModal({ type: 'local', id: Number(b.dataset.lconverge), branch: b.dataset.branch || '' })));
-  /* Le script en téléchargement : `fetch` direct (le corps est du texte, pas du JSON) et la langue
-     de l'écran avec, pour que ses commentaires parlent celle qu'on lit. */
-  $$('#localList [data-lscript]').forEach((b) => b.addEventListener('click', () => ouvrirExportScript(Number(b.dataset.lscript))));
   $$('#localList [data-lrunfailed]').forEach((b) => b.addEventListener('click', async () => {
     const t2 = localTasks.find((x) => String(x.id) === b.dataset.lrunfailed);
     const dirs = ((t2 && t2.dirs) || []).filter((d) => d.status === 'error').map((d) => d.id);
@@ -354,33 +366,3 @@ function renderLocalTasks() {
     catch (e) { toast(explainError(e.message), true); }
   }));
 }
-
-/* EXPORTER EN SCRIPT : trois choix indépendants, une seule requête. La case yolo part du réglage du
-   poste (Réglages → Session IA) ; décochée, le script porte les options du mode sécurisé — l'agent
-   écrit dans son dossier sans rien demander, sans le mode large. Le corps est du texte, pas du JSON :
-   `fetch` direct, avec la langue de l'écran pour que les commentaires parlent celle qu'on lit. */
-let exportScriptId = null;
-async function ouvrirExportScript(id) {
-  exportScriptId = id;
-  $('#scriptExpConverge').checked = false;
-  $('#scriptExpBlank').checked = false;
-  $('#scriptExpGo').disabled = false;
-  let yolo = true;
-  try { yolo = (await api('/config')).agent_mode !== 'secure'; } catch { /* réglage illisible : le défaut du poste */ }
-  $('#scriptExpYolo').checked = yolo;
-  $('#scriptExportModal').hidden = false;
-}
-function fermerExportScript() { $('#scriptExportModal').hidden = true; exportScriptId = null; }
-$('#scriptExpCancel') && $('#scriptExpCancel').addEventListener('click', fermerExportScript);
-fermerAuFond('#scriptExportModal', fermerExportScript);
-$('#scriptExpGo') && $('#scriptExpGo').addEventListener('click', () => {
-  const id = exportScriptId; if (!id) return;
-  const q = ['converge', 'blank', 'yolo'].map((k) => `${k}=${$(`#scriptExp${k[0].toUpperCase()}${k.slice(1)}`).checked ? 1 : 0}`).join('&');
-  busy($('#scriptExpGo'), async () => {
-    const res = await fetch(`/api/local-tasks/${id}/script?${q}`, { cache: 'no-store', headers: { 'X-Mergerie-Lang': readLang() } });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
-    const nom = (/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '') || [])[1] || `session-${id}.sh`;
-    telecharger(await res.blob(), nom);
-    fermerExportScript();
-  }).catch((e) => toast(explainError(e.message), true));
-});

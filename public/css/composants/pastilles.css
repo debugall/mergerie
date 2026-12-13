@@ -201,6 +201,9 @@ button.tag:hover, button.tag:focus-visible { background: var(--hover); text-deco
 .tag.conflict-info { color: var(--red-text); border-color: var(--red); }
 .tag.merged { color: var(--purple); border-color: var(--purple); } /* mergée sur la forge */
 .tag.closed { color: var(--muted); border-color: var(--line); text-decoration: line-through; } /* fermée sans merge : abandonnée */
+/* « dans v4.1.0 » : le premier tag qui contient la MR mergée ; « pas encore tagué » en pointillé. */
+.tag.livre { color: var(--green-text); border-color: var(--green); }
+.tag.non-tague { color: var(--muted); border-color: var(--line); border-style: dashed; }
 .tag.new-for-me { color: var(--accent); border-color: var(--accent); } /* rapport d'un collègue, jamais ouvert ici */
 /* Qui porte la merge request d'après la forge (reviewers, assignés) et ses 👍 : des informations,
    dans la couleur neutre des pastilles — le vert est réservé à ce qui est vérifié. */

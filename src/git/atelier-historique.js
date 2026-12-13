@@ -12,6 +12,7 @@ const { t } = require('../core/i18n');
 const A = require('./atelier');
 
 const PAGE = 50;
+const NON_POUSSES_MAX = 2000;
 const SHA_RE = /^[0-9a-f]{7,40}$/;
 const BRANCHE_RE = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock$)(?!.*\/$)[A-Za-z0-9._/-]{1,200}$/;
 
@@ -26,20 +27,32 @@ async function log(rootId, name, { skip = 0, q = '', dans = 'message' } = {}) {
   args.push('HEAD');
   if (texte && dans === 'fichier') args.push('--', texte);
   const { stdout } = await A.g(dir, args);
-  /* Les commits pas encore poussés : ceux qu'un reset ferait vraiment disparaître (les autres
-     restent sur le serveur), et ceux qu'on reconnaît d'un coup d'œil avant de pousser. */
-  let nonPousses = new Set();
-  if (st.upstream) {
-    const r = await A.g(dir, ['rev-list', '--max-count=500', '@{u}..HEAD']).catch(() => null);
-    if (r) nonPousses = new Set(r.stdout.split('\n').filter(Boolean));
+  /* Poussé ou pas, commit par commit : un commit est poussé dès qu'une branche distante connue le
+     contient (`HEAD --not --remotes`), même sans suivi configuré. Les non poussés sont ceux qu'un
+     reset ferait vraiment disparaître. Pas de distant, ou plus de NON_POUSSES_MAX commits jamais
+     poussés : au-delà de la liste on ne sait pas, et l'écran ne dit rien (`pousse: null`). */
+  let nonPousses = null;
+  const distants = await A.g(dir, ['for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes']).catch(() => null);
+  if (distants && distants.stdout.trim()) {
+    const r = await A.g(dir, ['rev-list', `--max-count=${NON_POUSSES_MAX}`, 'HEAD', '--not', '--remotes']).catch(() => null);
+    if (r) { const l = r.stdout.split('\n').filter(Boolean); nonPousses = { shas: new Set(l), complet: l.length < NON_POUSSES_MAX }; }
   }
+  const statutPush = (sha) => {
+    if (!nonPousses) return null;
+    if (nonPousses.shas.has(sha)) return false;
+    return nonPousses.complet ? true : null;
+  };
   const commits = stdout.split('\x1e').map((l) => l.trim()).filter(Boolean).map((l) => {
     const [sha, court, auteur, date, sujet, parents, refs] = l.split('\x1f');
+    // `%D` mêle branches et tags (« tag: v1.2 ») : les tags sortent à part, l'écran les montre comme tels.
+    const deco = String(refs || '').split(', ').map((r) => r.replace(/^HEAD -> /, '')).filter((r) => r && r !== 'HEAD');
     return {
       sha, court, auteur, date, sujet,
       parents: String(parents || '').split(' ').filter(Boolean).length,
-      refs: String(refs || '').split(', ').map((r) => r.replace(/^HEAD -> /, '')).filter((r) => r && r !== 'HEAD'),
-      nonPousse: nonPousses.has(sha),
+      refs: deco.filter((r) => !r.startsWith('tag: ')),
+      tags: deco.filter((r) => r.startsWith('tag: ')).map((r) => r.slice(5)),
+      pousse: statutPush(sha),
+      nonPousse: statutPush(sha) === false,
     };
   });
   return { commits: commits.slice(0, PAGE), suite: commits.length > PAGE, head: st.sha };
@@ -62,7 +75,9 @@ async function commit(rootId, name, sha) {
   const { stdout: diff } = nbParents > 1
     ? await A.g(dir, ['diff', '-M', `${complet}^1`, complet])
     : await A.g(dir, ['show', '--format=', '-p', '-M', complet]);
-  return { sha: complet, auteur, email, date, parents: nbParents, message: corps.join('\x1f').trim(), ...A.bornerDiff(diff) };
+  const { stdout: tagsTexte } = await A.g(dir, ['tag', '--points-at', complet]).catch(() => ({ stdout: '' }));
+  const tags = tagsTexte.split('\n').map((x) => x.trim()).filter(Boolean);
+  return { sha: complet, auteur, email, date, parents: nbParents, tags, message: corps.join('\x1f').trim(), ...A.bornerDiff(diff) };
 }
 
 const traces = (st) => st.files.filter((f) => f.nature !== 'nouveau');
@@ -149,7 +164,9 @@ async function reset(rootId, name, sha, mode) {
 }
 
 /* ---------- L'historique d'UN fichier ----------
-   Les fichiers suivis (pour le choisir), ses commits en suivant ses renommages (`--follow`), et à
+   Les fichiers suivis (pour le choisir), ses commits en suivant ses renommages (`--follow`) SUR
+   TOUTES LES BRANCHES — locales, distantes, tags, et HEAD s'il est détaché ; pas `--all`, qui
+   ramènerait les commits internes des stashs —, et à
    chaque commit : son diff, son contenu, l'écart avec la version de travail, et le geste de le
    récupérer tel qu'il était. */
 const MAX_SUIVIS = 20000;
@@ -168,21 +185,55 @@ function cheminSur(p) {
   return c;
 }
 
-async function logFichier(rootId, name, { path: p, skip = 0 } = {}) {
+const RECHERCHE_MAX = 5000;
+async function logFichier(rootId, name, { path: p, skip = 0, q = '' } = {}) {
   const dir = A.dossier(rootId, name);
   const chemin = cheminSur(p);
   const st = await A.lireStatut(dir);
   if (!st.sha) return { commits: [], suite: false };
+  /* LA RECHERCHE porte sur le sujet, l'auteur OU le début du SHA. git ne sait pas faire ce « ou »
+     (`--grep` et `--author` ensemble se cumulent) ni plier « É » en « é » : on lit les commits du
+     fichier (RECHERCHE_MAX au plus) et l'on filtre ici, puis on pagine le résultat. */
+  const texte = String(q || '').trim().slice(0, 200).toLocaleLowerCase();
+  const debut = Math.max(0, Number(skip) || 0);
   const { stdout } = await A.g(dir, ['log', '--follow', '-M', '--name-status', '--format=%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s',
-    `-n${PAGE + 1}`, `--skip=${Math.max(0, Number(skip) || 0)}`, 'HEAD', '--', chemin]);
-  const commits = stdout.split('\x1e').filter((b) => b.trim()).map((bloc) => {
+    ...(texte ? [`-n${RECHERCHE_MAX}`] : [`-n${PAGE + 1}`, `--skip=${debut}`]), '--branches', '--remotes', '--tags', 'HEAD', '--', chemin]);
+  let commits = stdout.split('\x1e').filter((b) => b.trim()).map((bloc) => {
     const [tete, ...reste] = bloc.split('\n');
     const [sha, court, auteur, date, sujet] = tete.split('\x1f');
     const ns = reste.map((l) => l.split('\t')).find((c) => c.length >= 2) || [];
     const statut = String(ns[0] || 'M')[0];
     return { sha, court, auteur, date, sujet, statut, chemin: ns[ns.length - 1] || chemin, ancien: statut === 'R' ? ns[1] : null };
   });
+  if (texte) {
+    commits = commits.filter((c) => c.sujet.toLocaleLowerCase().includes(texte) || c.auteur.toLocaleLowerCase().includes(texte) || c.sha.startsWith(texte))
+      .slice(debut, debut + PAGE + 1);
+  }
   return { commits: commits.slice(0, PAGE), suite: commits.length > PAGE };
+}
+
+/* OÙ SE TROUVE CETTE VERSION : les branches (locales et distantes) et les tags qui CONTIENNENT
+   chaque commit — « cette modification est-elle dans v1.4, dans develop ? ». Un `--contains` par
+   commit, quatre à la fois : demandé à part, après la liste, pour que celle-ci s'affiche sans
+   attendre sur un dépôt aux centaines de branches. Tags du plus récent au plus ancien. */
+const CONTENANT_MAX = PAGE;
+async function contenant(rootId, name, shas) {
+  const dir = A.dossier(rootId, name);
+  const liste = [...new Set(String(shas || '').split(',').map((s) => s.trim()).filter((s) => SHA_RE.test(s)))].slice(0, CONTENANT_MAX);
+  const out = {};
+  const un = async (sha) => {
+    const r = await A.g(dir, ['for-each-ref', '--contains', sha, '--sort=-creatordate', '--format=%(refname)',
+      'refs/heads', 'refs/remotes', 'refs/tags']).catch(() => null);
+    const refs = r ? r.stdout.split('\n').filter(Boolean) : [];
+    const sous = (p) => refs.filter((x) => x.startsWith(p)).map((x) => x.slice(p.length));
+    out[sha] = {
+      branches: sous('refs/heads/').sort(),
+      distantes: sous('refs/remotes/').filter((x) => !x.endsWith('/HEAD')).sort(),
+      tags: sous('refs/tags/'),
+    };
+  };
+  for (let i = 0; i < liste.length; i += 4) await Promise.all(liste.slice(i, i + 4).map(un));
+  return { contenant: out };
 }
 
 // À un commit : le diff du fichier par ce commit, ou (actuel) l'écart entre ce commit et la copie de travail.
@@ -262,4 +313,4 @@ async function recuperer(rootId, name, { sha, path: p } = {}) {
   });
 }
 
-module.exports = { log, commit, seplacer, brancheIci, revert, reset, BRANCHE_RE, fichiers, logFichier, diffFichierAu, versionAu, recuperer, arbre, contenu };
+module.exports = { log, commit, seplacer, brancheIci, revert, reset, BRANCHE_RE, fichiers, logFichier, contenant, diffFichierAu, versionAu, recuperer, arbre, contenu };

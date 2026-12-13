@@ -226,4 +226,47 @@ describe('Réglages · ordre et visibilité des menus', { skip: navigateurDispo(
     await page.waitForSelector('nav button[data-tab]');
     assert.deepEqual(await barre(), origine, 'et ça tient au rechargement');
   });
+
+  /* RENOMMER UN MENU : son nom à lui, dans la barre, qui tient au rechargement, au rangement et au changement de
+     langue (un nom choisi ne se traduit pas ; les autres, si). Vide, il reprend son nom d'origine. */
+  test('renommer un menu : la barre le dit, ça tient, et vide il reprend son nom', async () => {
+    const libelle = (tab) => page.locator(`nav button[data-tab="${tab}"] > span`).first().textContent();
+    await remettreAZero();
+    await ouvrirReglages();
+    const champ = page.locator('.nav-prefs-row[data-navtab="notes"] .nav-nom');
+    assert.equal(await champ.inputValue(), '');
+    assert.equal(await champ.getAttribute('placeholder'), 'Notes', 'vide, il montre le nom d’origine');
+    await champ.fill('  Carnet  ');
+    await champ.press('Enter');
+    await page.waitForFunction(() => document.querySelector('nav button[data-tab="notes"] > span').textContent === 'Carnet');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('mergerie_nav')).noms.notes), 'Carnet', 'sans les espaces');
+
+    // Ranger un menu ne l'efface pas.
+    await page.locator('[data-navup="notes"]').click();
+    await page.waitForFunction(() => document.querySelector('.nav-prefs-row[data-navtab="notes"]').previousElementSibling === null
+      || document.querySelector('.nav-prefs-row[data-navtab="notes"] .nav-nom').value === 'Carnet');
+    assert.equal(await page.locator('.nav-prefs-row[data-navtab="notes"] .nav-nom').inputValue(), 'Carnet');
+    assert.equal(await libelle('notes'), 'Carnet');
+
+    // Changer de langue : le nom choisi reste, les autres se traduisent.
+    await page.evaluate(() => localStorage.setItem('aidevtools_lang', 'en'));
+    await page.reload();
+    await page.waitForSelector('nav button[data-tab]');
+    try {
+      assert.equal(await libelle('notes'), 'Carnet');
+      assert.equal(await libelle('task'), 'AI Dev');
+    } finally {
+      await page.evaluate(() => localStorage.setItem('aidevtools_lang', 'fr'));
+      await page.reload();
+      await page.waitForSelector('nav button[data-tab]');
+    }
+    assert.equal(await libelle('notes'), 'Carnet', 'et au rechargement');
+
+    // Vide : le nom d'origine revient, et la préférence oublie le nom.
+    await ouvrirReglages();
+    await champ.fill('');
+    await champ.press('Enter');
+    await page.waitForFunction(() => document.querySelector('nav button[data-tab="notes"] > span').textContent === 'Notes');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('mergerie_nav')).noms.notes), undefined);
+  });
 });

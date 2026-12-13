@@ -93,7 +93,8 @@ function targetLine(t, tg, frise = '') {
   /* Lancer UN projet d'une session multi-dépôts. Absent quand le projet est déjà en cours ou en
      attente de réponses : relancer par-dessus perdrait la question posée. Le bouton ne s'affiche
      que sur une session à plusieurs projets — sur un seul, il ferait doublon avec « Relancer ». */
-  const runTarget = (t.targets || []).length > 1 && !['running', 'needs_input', 'planned'].includes(tg.status);
+  // Session commune : une seule passe pour tous les dépôts — pas de « Lancer » par ligne.
+  const runTarget = !t.commune && (t.targets || []).length > 1 && !['running', 'needs_input', 'planned'].includes(tg.status);
   /* Corriger CE projet. Une remarque porte presque toujours sur un dépôt précis : l'envoyer à
      toute la session coûtait un appel IA par dépôt et faisait repasser l'agent sur du code
      qu'on ne voulait plus voir toucher. Comme « Lancer », le bouton n'apparaît qu'à partir de
@@ -101,12 +102,16 @@ function targetLine(t, tg, frise = '') {
   /* … y compris pendant qu'un autre projet travaille (le suivi part en file, ou s'enregistre pour plus tard) ;
      sur un projet qui travaille lui-même, il se prépare seulement. */
   const enCoursIci = tg.status === 'running';
+  // Session commune : le bandeau de la carte dit qu'un agent travaille partout — aucune ligne n'est mise en avant.
+  const misEnAvant = enCoursIci && !t.commune;
   const followTarget = (t.targets || []).length > 1 && (['committed', 'pushed'].includes(tg.status) || enCoursIci);
   const sessionTourne = t.status === 'running' || (t.targets || []).some((x) => x.status === 'running');
   const defaultMrTitle = t.commit_message || `${tg.branch}: ${(t.prompt || '').split('\n')[0].slice(0, 72)}`;
-  return `<div class="target-line">
+  /* UN BLOC PAR PROJET : sa ligne, son suivi enregistré, ses questions, son plan. Frères dans
+     .targets, le suivi d'un dépôt se lisait comme un bloc à part — à quel dépôt était-il ? */
+  return `<div class="target-bloc${misEnAvant ? ' is-running' : ''}"><div class="target-line">
     <span class="tag ${st.cls}">${st.label}</span>
-    ${tg.status === 'error' ? '' : targetStepper(tg)}
+    ${['error', 'unchanged'].includes(tg.status) ? '' : targetStepper(tg)}
     ${badgeTestsCible(tg)}
     ${badgeDepsCible(tg)}
     <span class="t-name">${esc(tg.project)}</span>
@@ -143,14 +148,16 @@ function targetLine(t, tg, frise = '') {
     ${mrIid && jiraConfigured && tg.ticket_key
     ? `<button class="btn btn-sm" data-tgjira="${tg.id}" data-task="${t.id}" data-iid="${mrIid}" data-key="${esc(tg.ticket_key)}" title="${esc(tr('task.title.notify-jira'))}"><svg class="ico ico-sm"><use href="#i-tag"/></svg>${esc(tr('task.btn.notify-jira'))}</button>` : ''}
     ${tg.mr_merged ? `<span class="tag merged" title="${tr('task.tag.merged-title', { forge: forgeLabel(tg.forge) })}">${tr('task.tag.merged')}</span>` : ''}
+    ${historiqueMrHtml(tg)}
     <span class="spacer"></span>
     ${boutonReprise(t, tg)}
-    ${resumeCmdBtn(tg.resume_cmd)}
+    ${t.commune ? '' : `${jaugeContexteHtml(tg)}${resumeCmdBtn(tg.resume_cmd)}`}
     ${/* LE PLAN APPROUVÉ se relit à tout moment, sans chercher son itération parmi les suivis. */''}
     ${tg.plan_n && tg.status !== 'planned' ? `<button class="btn btn-sm" data-tgplan="${tg.id}" data-task="${t.id}" data-n="${tg.plan_n}" title="${esc(tr('task.title.approved-plan'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.approved-plan')}</button>` : ''}
     ${tg.has_output ? `<button class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : ''}
     ${showDiff ? `<button class="btn btn-sm" data-tgdiff="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}
     ${runTarget ? `<button class="btn btn-sm" data-tgrun="${tg.id}" data-task="${t.id}" title="${esc(tg.status === 'new' ? tr('task.title.run-target') : tr('task.title.rerun-target'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${tr('task.btn.run-target')}</button>` : ''}
+    ${tg.status === 'error' && tg.followup_failed ? `<button class="btn btn-sm" data-tgreplay="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.replay-followup', { instruction: tg.followup_failed }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('local.btn.replay-followup')}</button>` : ''}
     ${followTarget ? `<button class="btn btn-sm" data-tgfollow="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.request-fix-target', { project: tg.project }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr(enCoursIci ? 'task.btn.draft-followup' : 'task.btn.request-fix')}</button>` : ''}
     ${peutRattraper ? (() => {
       /* RATTRAPER LA BRANCHE DE DÉPART. Le cas : la merge request existe, la branche de départ
@@ -166,6 +173,7 @@ function targetLine(t, tg, frise = '') {
   </div>${lignesReprises(t, tg)}${followTarget ? `
   <div class="mr-create followup followup-target" data-followform="tg${tg.id}" hidden>
     <textarea class="followup-text" placeholder="${esc(tr('task.followup.ph-target', { project: tg.project }))}">${esc(tg.followup_draft || '')}</textarea>
+    ${suiviJiraHtml(t)}
     ${suiviCapturesHtml()}
     ${tg.has_review ? boutonSuiviReview(t.id, tg.id) : ''}
     ${tg.has_verify_fail ? boutonSuiviVerif(t.id, tg.id) : ''}
@@ -174,8 +182,24 @@ function targetLine(t, tg, frise = '') {
     <button class="btn" data-followcancel="tg${tg.id}">${tr('ui.cancel')}</button>
     <button class="btn" data-tgfollowsave="${tg.id}" data-task="${t.id}">${tr('task.btn.save-followup')}</button>
     ${enCoursIci ? '' : `<button class="btn btn-primary" data-followsubmit="${t.id}" data-followtarget="${tg.id}">${tr('task.btn.run-iteration')}</button>`}
-  </div>` : ''}${suiviUniteBlock(tg, 'tg', 'task', t.id)}${tg.status === 'needs_input' && tg.questions && tg.questions.length
-    ? (sessionEtrangere(t, tg) ? questionsLecture(t, tg) : questionsForm(t, tg, `/tasks/${t.id}/targets/${tg.id}/answer`)) : ''}${tg.status === 'planned' ? planForm(t, tg) : ''}`;
+  </div>` : ''}${suiviUniteBlock(tg, 'tg', 'task', t.id)}${!t.commune && tg.status === 'needs_input' && tg.questions && tg.questions.length
+    ? (sessionEtrangere(t, tg) ? questionsLecture(t, tg) : questionsForm(t, tg, `/tasks/${t.id}/targets/${tg.id}/answer`)) : ''}${!t.commune && tg.status === 'planned' ? planForm(t, tg) : ''}</div>`;
+}
+
+/* SESSION COMMUNE, AU NIVEAU DE LA CARTE : un agent pour tous les dépôts, donc UN bandeau pendant la passe, UNE
+   commande « Reprendre au terminal » (son répertoire est l'espace), UN plan à approuver et UN formulaire de
+   questions — portés par la première ligne, qui range la session d'agent, mais affichés au-dessus des lignes. */
+function communeCarteHtml(t) {
+  const cibles = t.targets || [];
+  if (!t.commune || cibles.length < 2) return '';
+  const porteuse = cibles[0];
+  const tourne = cibles.some((x) => x.status === 'running');
+  const resume = cibles.map((x) => x.resume_cmd).find(Boolean) || '';
+  const bandeau = tourne ? `<div class="sp-commune-bandeau" role="status">${svgIco('bot')} ${esc(tr('task.commune.running', { n: cibles.length }))}</div>` : '';
+  const questions = porteuse.status === 'needs_input' && porteuse.questions && porteuse.questions.length
+    ? (sessionEtrangere(t, porteuse) ? questionsLecture(t, porteuse) : questionsForm(t, porteuse, `/tasks/${t.id}/targets/${porteuse.id}/answer`)) : '';
+  const plan = porteuse.status === 'planned' ? planForm(t, porteuse) : '';
+  return `${bandeau}${resume ? `<div class="sp-commune-reprise">${jaugeContexteHtml(porteuse)}${resumeCmdBtn(resume)}</div>` : ''}${questions}${plan}`;
 }
 
 /* LA QUESTION D'UN COLLÈGUE SE LIT, ELLE NE SE RÉPOND PAS D'ICI : son agent attend sur son poste, et un
@@ -384,6 +408,12 @@ function wireTaskActions() {
     });
   });
 
+  // Le suivi qui a échoué sur ce projet, rejoué tel quel — « Lancer » recoderait la demande initiale.
+  on('[data-tgreplay]', (b) => {
+    busy(b, () => api(`/tasks/${b.dataset.task}/followup/replay`, { method: 'POST', body: { targets: [Number(b.dataset.tgreplay)] } }))
+      .then(() => { toast(tr('toast.projet-lance')); loadTasks(); refreshStatus(); })
+      .catch((e) => toast(explainError(e.message), true));
+  });
   on('[data-tgrun]', async (b) => {
     const t2 = allTasks.find((x) => x.id === Number(b.dataset.task));
     const tg = ((t2 && t2.targets) || []).find((x) => x.id === Number(b.dataset.tgrun));
@@ -423,6 +453,7 @@ function wireTaskActions() {
     });
   });
   on('[data-tedit]', (b) => openTaskEdit(Number(b.dataset.tedit)).catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true)));
+  on('[data-tchaine-ajout]', (b) => openTaskEdit(Number(b.dataset.tchaineAjout), { chaine: true }).catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true)));
   on('[data-tcopy]', (b) => dupliquerTask(Number(b.dataset.tcopy)).catch((e) => toast(explainError(e.message), true)));
   on('[data-tmd]', (b) => openTaskMd(Number(b.dataset.tmd)));
   on('[data-tcode]', (b) => coderDepuisExploration(Number(b.dataset.tcode)));
@@ -637,6 +668,7 @@ function wireTaskActions() {
         },
       }));
       suiviImages.delete(cle);   // parties avec la demande : elles n'ont plus à traîner
+      suiviJiraEtat.delete(cle);
       // La demande est partie : on referme et on vide. Sans ça le formulaire reste ouvert
       // avec son texte, et `captureTaskForms` le ROUVRE au rendu suivant — on croirait
       // que l'envoi a échoué.

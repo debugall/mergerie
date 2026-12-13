@@ -101,7 +101,8 @@ describe('Git → Dépôt local : plusieurs dépôts, et la fenêtre', { skip: d
     // La pastille de l'en-tête : les fichiers en cours de tous les dépôts ouverts.
     assert.equal(await page.locator('#atlFenetreN').innerText(), '2');
     await page.locator('#atlFenetreBtn').click();
-    await page.waitForSelector('#atlFenetre:not([hidden]) #atlZone #atlGrille .atl-fichier');
+    // L'ouverture relit l'état et redessine la zone : écrire avant la fin, c'est écrire dans le champ qu'elle remplace.
+    await page.waitForSelector('#atlFenetre:not([hidden]) #atlZone #atlCorps:not([aria-busy]) #atlGrille .atl-fichier');
     assert.equal(await page.locator('#tab-notes.active').count(), 1, 'l’écran courant ne change pas');
     assert.equal(await page.locator('#atlFenetre #atlMessage').inputValue(), 'commencé dans l’onglet', 'la même zone, pas une copie');
     await page.locator('#atlFenetre #atlMessage').fill('fini dans la fenêtre');

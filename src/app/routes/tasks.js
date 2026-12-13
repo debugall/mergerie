@@ -11,12 +11,14 @@ const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const jobs = require('../../jobs');
+const workflow = require('../../jobs/workflow');
 const chaineVerif = require('../../jobs/chaine-verif');
 const chaineDiag = require('../../jobs/chaine-diagnostic');
 const chaineScen = require('../../jobs/chaine-scenario');
 const git = require('../../git/git');
 const demoDiff = require('../../demo/diff');
 const tasks = require('../../agent/tasks');
+const jira = require('../../integrations/jira');
 const { gardeConfigAgent, parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { basculerPartage, exigerProprietaire, passesPayload } = require('../lib/partage');
 const { savePiecesEtImages } = require('../lib/pieces');
@@ -36,8 +38,22 @@ app.post('/api/tasks', wrap((req, res) => {
   }
   // « …puis converger » : codage seulement, retenu pour le premier lancement.
   if (champs.kind === 'code') db.prepare('UPDATE task SET converge_after = ? WHERE id = ?').run((req.body || {}).converge_after ? 1 : 0, taskId);
+  /* LE TICKET D'OÙ VIENT LA SESSION : ses commentaires se reproposent dans chaque suivi (`suivi-jira.js`). Une clé
+     mal formée est ignorée — elle ne désignerait aucun ticket. */
+  const cleTicket = String((req.body || {}).jira_key || '').trim().toUpperCase();
+  if (champs.kind === 'code' && jira.cleValide(cleTicket)) db.prepare('UPDATE task SET jira_key = ? WHERE id = ?').run(cleTicket, taskId);
   savePiecesEtImages('task', taskId, req.body || {});
   res.json({ ...taskById(taskId), targets: taskTargets(taskId), context_repos: taskContextRepos(taskId) });
+}));
+/* LA CLÉ DU TICKET, SAISIE APRÈS COUP depuis un suivi (`suivi-jira.js`) : une session créée sans ticket connu le
+   retient, et ses suivis suivants proposent ses commentaires d'office. */
+app.put('/api/tasks/:id/jira-key', wrap((req, res) => {
+  const tache = taskById(Number(req.params.id));
+  if (!tache) throw new Error(t('err.session-introuvable'));
+  const cle = String((req.body && req.body.key) || '').trim().toUpperCase();
+  if (!jira.cleValide(cle)) throw new Error(t('err.task.jira-key-invalid', { key: cle }));
+  db.prepare('UPDATE task SET jira_key = ? WHERE id = ?').run(cle, tache.id);
+  res.json({ ok: true, jira_key: cle });
 }));
 app.put('/api/tasks/:id', wrap((req, res) => {
   const tache = taskById(Number(req.params.id));
@@ -115,7 +131,7 @@ app.put('/api/tasks/:id', wrap((req, res) => {
       insertContextRepos(tache.id, list2);
     }
   })();
-  db.prepare('UPDATE task SET prompt = ?, commit_message = ?, auto_push = ?, ask_questions = ?, verifier_id = ?, label = ?, notify_jira = ?, review_after = ?, plan_first = ?, cli_id = ?, cli_name = ?, updated_at = ? WHERE id = ?').run(
+  db.prepare('UPDATE task SET prompt = ?, commit_message = ?, auto_push = ?, ask_questions = ?, verifier_id = ?, label = ?, notify_jira = ?, review_after = ?, plan_first = ?, commune = ?, cli_id = ?, cli_name = ?, updated_at = ? WHERE id = ?').run(
     prompt != null ? String(prompt).trim() : tache.prompt,
     commit_message != null ? (String(commit_message).trim() || null) : tache.commit_message,
     auto_push == null ? tache.auto_push : (auto_push ? 1 : 0),
@@ -131,6 +147,7 @@ app.put('/api/tasks/:id', wrap((req, res) => {
     (req.body && req.body.notify_jira) === undefined ? tache.notify_jira : (req.body.notify_jira ? 1 : 0),
     (req.body && req.body.review_after) === undefined ? tache.review_after : (req.body.review_after ? 1 : 0),
     (req.body && req.body.plan_first) === undefined ? tache.plan_first : (req.body.plan_first && tache.kind === 'code' ? 1 : 0),
+    (req.body && req.body.commune) === undefined ? (tache.commune || 0) : (req.body.commune && tache.kind === 'code' ? 1 : 0),
     cliEdit.cliId || null, cliEdit.cliName || null,
     new Date().toISOString(), tache.id,
   );
@@ -146,8 +163,9 @@ app.put('/api/tasks/:id', wrap((req, res) => {
     chaine ? (skillEnvoye === undefined ? tache.verify_chain_skill || null : chaineDiag.normaliserSkill(skillEnvoye)) : null,
     chaine ? (scenEnvoye === undefined ? tache.verify_chain_scenario || null : chaineScen.normaliserScenario(scenEnvoye)) : null,
     tache.id);
-  // « …puis converger » : modifiable tant que la session n'a pas été lancée — ensuite, « Converger » sur la carte.
-  if (tache.kind === 'code' && tache.status === 'new' && (req.body || {}).converge_after !== undefined) {
+  /* « …puis converger » : modifiable à tout moment. Sur une session déjà lancée, c'est le prochain lancement complet
+     qui converge — tant qu'elle n'a pas déjà convergé (`workflow.aConverge`). */
+  if (tache.kind === 'code' && (req.body || {}).converge_after !== undefined) {
     db.prepare('UPDATE task SET converge_after = ? WHERE id = ?').run(req.body.converge_after ? 1 : 0, tache.id);
   }
   savePiecesEtImages('task', tache.id, req.body || {});
@@ -164,6 +182,21 @@ app.get('/api/tasks/:id/chaine', wrap((req, res) => {
 app.post('/api/tasks/:id/chaine/relancer', wrap(async (req, res) => {
   if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
   res.json(await chaineVerif.relancer(Number(req.params.id)));
+}));
+// « Corriger avec l'agent » : la session reprend l'échec de l'étape `index` (branche rouge) et corrige.
+// La consigne qui partirait, à relire et ajuster avant de lancer ; `consigne` dans le corps : la version ajustée.
+app.get('/api/tasks/:id/chaine/corriger', wrap((req, res) => {
+  if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
+  res.json(chaineVerif.apercuCorrection(Number(req.params.id), Number(req.query.index)));
+}));
+// « Mettre à jour avec la base et relancer » : sans IA si le merge est propre, par la session en conflit.
+app.post('/api/tasks/:id/chaine/maj-base', wrap(async (req, res) => {
+  if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
+  res.json(await chaineVerif.rattraper(Number(req.params.id)));
+}));
+app.post('/api/tasks/:id/chaine/corriger', wrap(async (req, res) => {
+  if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
+  res.json(await chaineVerif.corriger(Number(req.params.id), Number(req.body && req.body.index), { consigne: req.body && req.body.consigne }));
 }));
 app.delete('/api/tasks/:id', wrap((req, res) => {
   /* LA SESSION D'UN COLLÈGUE NE SE SUPPRIME PAS : la supprimer ici retirerait son fichier du
@@ -309,9 +342,10 @@ app.post('/api/tasks/:id/run', wrap(async (req, res) => {
   }
   // Lancer à la main annule le lancement programmé : la session ne doit pas partir deux fois.
   jobs.programmation.programmer('task', tache.uid, 'run', null);
-  /* Le PREMIER lancement d'une session « …puis converger » converge : coder, pousser, ouvrir la MR, boucler.
-     Une relance ensuite reste une relance — la convergence se redemande depuis la carte. */
-  if (tache.kind === 'code' && tache.converge_after && tache.status === 'new' && !targetIds) {
+  /* Le lancement complet d'une session « …puis converger » converge : coder, pousser, ouvrir la MR, boucler. La case
+     peut avoir été cochée après un premier lancement (à l'édition). Une fois la session convergée, une relance reste
+     une relance — la convergence se redemande depuis la carte. */
+  if (tache.kind === 'code' && tache.converge_after && !targetIds && (tache.status === 'new' || !workflow.aConverge(tache))) {
     return res.json(jobs.startConvergeSessionJob(tache.id, parseConvergeOpts({})));
   }
   res.json(jobs.startTaskJob(tache.id, 'run', targetIds ? { targetIds } : {}));

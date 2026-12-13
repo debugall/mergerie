@@ -41,5 +41,3 @@
 
 
 /* Modale « Exporter en script » : chaque case avec son titre et, dessous, ce qu'elle implique. */
-.script-export-fields .inline-check > span { display: flex; flex-direction: column; gap: 2px; }
-.script-export-fields .inline-check .muted { font-size: var(--fs-sm); }

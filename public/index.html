@@ -83,6 +83,9 @@
 <link rel="stylesheet" href="/css/ecrans/git-frise.css" />
 <link rel="stylesheet" href="/css/ecrans/git-atelier.css" />
 <link rel="stylesheet" href="/css/ecrans/git-atelier-fusion.css" />
+<link rel="stylesheet" href="/css/ecrans/live.css" />
+<link rel="stylesheet" href="/css/ecrans/live-aquarium.css" />
+<link rel="stylesheet" href="/css/ecrans/live-openspace.css" />
     <!-- LES PLUGINS ACTIFS posent ici leurs feuilles de style (src/plugins/pageplugins.js). -->
     <!--@plugins:styles-->
     <!-- Le thème avant le premier rendu. Un FICHIER et non un script en ligne : la politique
@@ -123,6 +126,8 @@
 
     <!--@include html/ecrans/dashboard.html-->
 
+    <!--@include html/ecrans/live.html-->
+
     <!--@include html/ecrans/git.html-->
 
 
@@ -145,8 +150,8 @@
 <!--@include html/modales/agents.html-->
 
 <!--@include html/modales/sessions-converger.html-->
+<!--@include html/modales/sessions-chaine.html-->
 
-<!--@include html/modales/sessions-export.html-->
 
 <!--@include html/modales/transverse-palette.html-->
 
@@ -202,6 +207,7 @@
 <script src="/i18n/pipelines.js"></script>
 <script src="/i18n/pipelines-ecran.js"></script>
 <script src="/i18n/pipelines-editeur.js"></script>
+<script src="/i18n/live.js"></script>
 <!-- Les dictionnaires des plugins actifs, AVANT le moteur qui les lit ; puis leurs déclarations d'écran, en JSON (pas un script : du texte que js/transverse/plugins.js lit). -->
 <!--@plugins:i18n-->
 <!--@plugins:meta-->
@@ -263,6 +269,7 @@
 <script src="/js/ecrans/reviews/empilees.js"></script>
 <script src="/js/ecrans/reviews/retouches.js"></script>
 <script src="/js/ecrans/reviews/rangement.js"></script>
+<script src="/js/ecrans/reviews/pouce.js"></script>
 <script src="/js/ecrans/dashboard/dashboard.js"></script>
 <script src="/js/ecrans/dashboard/activite.js"></script>
 <script src="/js/ecrans/dashboard/apercu.js"></script>
@@ -312,6 +319,10 @@
 <script src="/js/ecrans/sessions/jetons-depots.js"></script>
 <script src="/js/ecrans/sessions/recurrences.js"></script>
 <script src="/js/ecrans/sessions/chaine-verif.js"></script>
+<script src="/js/ecrans/sessions/commentaires-jira.js"></script>
+<script src="/js/ecrans/sessions/suivi-jira.js"></script>
+<script src="/js/ecrans/sessions/apres-merge.js"></script>
+<script src="/js/ecrans/sessions/contexte.js"></script>
 <script src="/js/ecrans/git/actions.js"></script>
 <script src="/js/ecrans/git/explorateur.js"></script>
 <script src="/js/ecrans/git/navigation.js"></script>
@@ -345,6 +356,9 @@
 <script src="/js/ecrans/agents/editeur.js"></script>
 <script src="/js/ecrans/agents/lancer.js"></script>
 <script src="/js/ecrans/agents/domaine.js"></script>
+<script src="/js/ecrans/agents/workflows.js"></script>
+<script src="/js/ecrans/agents/workflows-export.js"></script>
+<script src="/js/ecrans/agents/workflows-vue.js"></script>
 <script src="/js/ecrans/notes/onglet.js"></script>
 <script src="/js/ecrans/notes/mermaid.js"></script>
 <script src="/js/ecrans/notes/brief.js"></script>
@@ -380,6 +394,19 @@
 <script src="/js/ecrans/pipelines/fenetre.js"></script>
 <script src="/js/ecrans/pipelines/lancer.js"></script>
 <script src="/js/ecrans/pipelines/lancement.js"></script>
+<script src="/js/ecrans/live/live.js"></script>
+<script src="/js/ecrans/live/direct.js"></script>
+<script src="/js/ecrans/live/veille.js"></script>
+<script src="/js/ecrans/live/scenes.js"></script>
+<script src="/js/ecrans/live/bulle.js"></script>
+<script src="/js/ecrans/live/carte.js"></script>
+<script src="/js/ecrans/live/animations.js"></script>
+<script src="/js/ecrans/live/session.js"></script>
+<script src="/js/ecrans/live/jeux.js"></script>
+<script src="/js/ecrans/live/aquarium.js"></script>
+<script src="/js/ecrans/live/aquarium-dessin.js"></script>
+<script src="/js/ecrans/live/openspace.js"></script>
+<script src="/js/ecrans/live/openspace-dessin.js"></script>
 <!-- Le bundle de chaque plugin actif (/plugins/<nom>/bundle.js) : après tous les écrans, avant le câblage. -->
 <!--@plugins:scripts-->
 <script src="/js/demarrage.js"></script>

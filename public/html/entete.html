@@ -11,7 +11,7 @@
         <!-- Deux phrases — ce que fait l'IA, puis ce que tu fais — sur UNE ligne sous le nom du
              produit (sur deux, elle fixait la hauteur de l'en-tête). Faute de place, la
              coupure tombe entre les deux phrases, jamais au milieu (en-tete.css). -->
-        <span class="baseline"><span data-i18n="ui.baseline.1">L'IA prépare tes MR — review, corrections, convergence.</span><span data-i18n="ui.baseline.2">C'est toi qui merges.</span></span>
+        <span class="baseline"><span data-i18n="ui.baseline.1">Du ticket à la MR vérifiée — plan, code, review, tests.</span><span data-i18n="ui.baseline.2">C'est toi qui merges.</span></span>
         </div>
     </div>
     <!-- La navigation est partie à gauche : l'en-tête avait un grand vide au milieu. Il
@@ -31,6 +31,13 @@
              petit : l'icône tourne et compte les sessions en cours, son panneau les liste avec leur étape
              et ouvre leur carte. Elle a pris la place du chrono de session de travail, un minuteur
              personnel qui ne disait rien de l'application. -->
+        <!-- LE LIVE : l'écran « salle de contrôle », par-dessus l'application. Le point est un voyant :
+             il s'allume quand un job tourne ou attend, depuis n'importe quel onglet. -->
+        <button type="button" id="liveBtn" class="activite-btn live-btn" aria-haspopup="dialog"
+            title="Ouvrir le Live — l’écran « salle de contrôle »" data-i18n-title="live.open-tip" data-i18n-aria="live.open-aria" aria-label="Ouvrir le Live">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-live"/></svg>
+            <span class="live-btn-point" aria-hidden="true"></span>
+        </button>
         <div class="activite">
             <button type="button" id="activiteBtn" class="activite-btn" aria-haspopup="true" aria-expanded="false"
                 title="Ce qui tourne" data-i18n-title="cockpit.activite.title">

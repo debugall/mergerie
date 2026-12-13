@@ -214,7 +214,7 @@ describe('store-registry — la classification des tables', () => {
       assert.ok(locales.has(secret), `config.${secret} doit rester sur le poste`);
     }
     // Et l'inverse : les gabarits de prompt sont d'équipe (décision § 13 de la spec).
-    for (const equipe of ['prompt_review', 'prompt_explain', 'prompt_modify', 'prompt_fix',
+    for (const equipe of ['prompt_review', 'prompt_explain', 'prompt_fix',
       'review_skill', 'ai_extra_instructions']) {
       assert.ok(!locales.has(equipe), `config.${equipe} est d’équipe : deux reviews avec des consignes différentes ne sont pas comparables`);
     }

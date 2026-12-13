@@ -71,6 +71,9 @@ async function loadConfig() {
       url: 'https://…/reviews/…/rapport.md', v: 2, note: '8,4',
     });
   }
+  /* LES GABARITS DE PROMPT VIDES partent avec le texte livré : le champ le montre en grisé. */
+  defautsPrompts = c.prompt_defaults || {};
+  for (const [champ, texte] of Object.entries(defautsPrompts)) { if (f[champ]) f[champ].placeholder = texte; }
   // Le message de Jira qui partira si l'on ne touche à rien : montré tel quel, pas deviné.
   if (f.jira_notify_template) f.jira_notify_template.placeholder = tr('jira.notify.body', { iid: 214, project: 'groupe/projet', url: 'https://…/merge_requests/214' });
   if (f.jira_merge_template) f.jira_merge_template.placeholder = tr('jira.merged.body', { iid: 214, project: 'groupe/projet', url: 'https://…/merge_requests/214' });

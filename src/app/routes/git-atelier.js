@@ -35,7 +35,7 @@ app.post('/api/git/atelier/indexer', wrap(async (req, res) => {
   res.json(await atelier.indexer(...projet(corps(req)), corps(req).paths, { retirer: !!corps(req).retirer }));
 }));
 app.post('/api/git/atelier/commit', wrap(async (req, res) => {
-  res.json(await atelier.commiter(...projet(corps(req)), corps(req).message));
+  res.json(await atelier.commiter(...projet(corps(req)), corps(req).message, corps(req).paths));
 }));
 app.post('/api/git/atelier/pousser', wrap(async (req, res) => {
   res.json(await atelier.pousser(...projet(corps(req))));
@@ -85,7 +85,10 @@ app.get('/api/git/atelier/fichiers', wrap(async (req, res) => {
   res.json(await historique.fichiers(...projet(req.query)));
 }));
 app.get('/api/git/atelier/log-fichier', wrap(async (req, res) => {
-  res.json(await historique.logFichier(...projet(req.query), { path: req.query.path, skip: req.query.skip }));
+  res.json(await historique.logFichier(...projet(req.query), { path: req.query.path, skip: req.query.skip, q: req.query.q ? String(req.query.q) : '' }));
+}));
+app.get('/api/git/atelier/contenant', wrap(async (req, res) => {
+  res.json(await historique.contenant(...projet(req.query), req.query.shas));
 }));
 app.get('/api/git/atelier/diff-au', wrap(async (req, res) => {
   const q = req.query;

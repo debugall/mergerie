@@ -19,6 +19,7 @@ const proc = require('../core/proc');
 const agentpass = require('../agent/pass');
 const localsnapshot = require('./localsnapshot');
 const localgit = require('./localgit');
+const communeLocale = require('./commune-locale');
 const { commitMessageFor, promptRevisionPlan } = require('./taskrunner');
 const { getConfig } = require('../data/config');
 const { avecConsignes, blocPerimetre } = require('../core/prompts');
@@ -45,7 +46,7 @@ function saveAgentOutput(taskId, dirId, text, meta = {}) {
 /* Comme `setTarget` côté dépôt : les trois champs de session sont DÉTOURNÉS vers
    `local_session`. Un handle d'agent ne vaut que dans le `~/.claude` de la machine qui l'a
    créé, alors que la session, elle, se partage. */
-const CHAMPS_SESSION = ['session_key', 'session_backend', 'session_cwd'];
+const CHAMPS_SESSION = ['session_key', 'session_backend', 'session_cwd', 'contexte'];
 
 function setDir(id, patch) {
   const session = {};
@@ -70,7 +71,8 @@ const lireQuestions = (d) => {
 };
 
 function syncStatus(taskId) {
-  const dirs = db.prepare('SELECT status FROM local_task_dir WHERE task_id = ?').all(taskId);
+  // « Inchangé » (session commune : un dossier que l'agent n'a pas eu à toucher) ne pèse pas.
+  const dirs = db.prepare('SELECT status FROM local_task_dir WHERE task_id = ?').all(taskId).filter((d) => d.status !== 'unchanged');
   let status = 'done';
   if (dirs.some((d) => d.status === 'running')) status = 'running';
   /* UN DOSSIER QUI ATTEND UNE RÉPONSE tient toute la session en attente : afficher « terminée »
@@ -226,7 +228,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
         r = await agentsession.runInSession({ key, prompt: repli(d, promptText, m), cwd: d.path, resume: false, onLog, saveur: 'plan' });
       }
       copilot.recordUsage('task', promptText, r.text || '', null, { kind: 'local', id: taskId });
-      setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path });
+      setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path, contexte: r.contexte || null });
       texte = r.text || '';
     } else {
       texte = await copilot.runPrompt(repli(d, promptText, m), d.path, { kind: 'task' }, onLog);
@@ -234,6 +236,29 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
     saveAgentOutput(taskId, d.id, texte, { kind: 'plan', prompt: promptText });
     setDir(d.id, { status: 'planned', last_error: null, questions_json: null });
     onLog(t('log.task.planned'));
+  }
+
+  /* SESSION COMMUNE (« Un seul agent pour tous les dossiers ») : une passe pour tous, dans un espace à liens
+     (`session/commune-locale`). Un suivi ou des réponses visent d'abord un dossier, mais la passe est commune. */
+  if (communeLocale.estCommuneLocale(task, tous)) {
+    const porteuse = tous[0];
+    const m = { planifier, approuver };
+    if (approuver) agentpass.approuverPlan('local', taskId, porteuse.id);
+    const promptText = promptDe('', m);
+    try {
+      const ok = await communeLocale.passeLocaleCommune(task, tous, {
+        onLog, planifier, approuver, reviser, passKind, followup: followup || null, reponses, nonceQuestions, pousser: !!opts.pousser,
+        promptText, promptRepli: repli(porteuse, promptText, m),
+        focus: followup && voulus ? [...voulus] : null,
+        statutsAvant: new Map(tous.map((d) => [d.id, d.status])),
+      }, { setDir, saveAgentOutput, commitMessageFor });
+      syncStatus(taskId);
+      onLog(t('log.local.done', { ok, total: tous.length }));
+    } catch (e) {
+      syncStatus(taskId);
+      throw e;
+    }
+    return;
   }
 
   let ok = 0;
@@ -322,7 +347,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
         copilot.recordUsage('task', promptText, r.text || '', null, { kind: 'local', id: taskId });
         passeN = saveAgentOutput(taskId, d.id, r.text, { kind: kindIci, prompt: promptText });
         // À chaque passe : une reprise peut rendre un identifiant nouveau (cf. agentsession).
-        setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path });
+        setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path, contexte: r.contexte || null });
         if (attendQuestions(task, taskId, d, r.text, onLog)) { await mesurer(); continue; }
       } else {
         // Backend non reprenable → appel one-shot (pas de commande de reprise possible).

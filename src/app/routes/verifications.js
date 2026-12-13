@@ -348,6 +348,26 @@ app.post('/api/lots/:id/verify', wrap((req, res) => {
   const verifier = verifierPour(cibles, req.body && req.body.verifier_id);
   res.json(creerVerification({ verifier, cibles: appliquerModes(verifier, cibles), lotId: lot.id, homeJetable: req.body && req.body.isolated_home != null ? !!req.body.isolated_home : null }));
 }));
+/* RELANCER UNE VÉRIFICATION : le même vérificateur, les mêmes dépôts — les merge requests et les branches relues à
+   leur commit DU MOMENT (on relance souvent après avoir poussé une correction). `reprise: true` : les commandes cochées
+   « ne pas rejouer si réussie » qui avaient réussi ne sont pas relancées, si les commits n'ont pas bougé (décidé au
+   run, `lancerCommandes`) ; sinon tout est rejoué. */
+app.post('/api/verifications/:id/relaunch', wrap((req, res) => {
+  const v = db.prepare('SELECT * FROM verification WHERE id = ?').get(Number(req.params.id));
+  if (!v) throw new Error(t('err.verify.not-found'));
+  if (!v.verifier_id) throw new Error(t('err.verify.verifier-gone'));
+  if (v.status === 'queued' || v.status === 'running') throw new Error(t('err.verify.already-running'));
+  const avant = JSON.parse(v.targets_json || '[]');
+  const mrIds = [...new Set(avant.map((c) => c.mr_id).filter(Boolean))];
+  const cibles = mrIds.length ? ciblesDepuisMrs(mrIds)
+    : ciblesDepuisBranches(avant.map((c) => (c.tag ? { repo_id: c.repo_id, tag: c.tag } : { repo_id: c.repo_id, branch: c.branch })));
+  const verifier = verifierPour(cibles, v.verifier_id);
+  let positions = null;
+  try { positions = v.positions_json ? JSON.parse(v.positions_json) : null; } catch { positions = null; }
+  const reprise = !!(req.body && req.body.reprise);
+  res.json(creerVerification({ verifier, cibles: appliquerModes(verifier, cibles), lotId: v.lot_id || null,
+    homeJetable: !!v.isolated_home, positions, repriseDe: reprise ? v.id : null }));
+}));
 app.post('/api/verifications/:id/fix', wrap((req, res) => {
   const v = db.prepare('SELECT * FROM verification WHERE id = ?').get(Number(req.params.id));
   if (!v) throw new Error(t('err.verify.not-found'));

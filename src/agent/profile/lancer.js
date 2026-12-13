@@ -10,12 +10,12 @@ const jobs = require('../../jobs');
 const { exigerApprobation, lire, parCle, repos } = require('./modele');
 const { materialize } = require('./prompt');
 
-function lancer(agent, { mode = 'ask', question = '', repoIds = null, branches = null, triggeredBy = 'manual', agentIdSur = null } = {}) {
+function lancer(agent, { mode = 'ask', question = '', repoIds = null, branches = null, triggeredBy = 'manual', agentIdSur = null, workflows = false } = {}) {
   /* DES PERMISSIONS OU UN HORAIRE VENUS D'AILLEURS NE TOURNENT PAS AVANT D'AVOIR ÉTÉ VUS ICI.
      Une porte pour le lancement manuel, la planification et la mise à jour d'un agent de
      domaine — tous passent par ici. */
   exigerApprobation(agent);
-  const m = materialize(agent, { mode, question, repoIds, branches });
+  const m = materialize(agent, { mode, question, repoIds, branches, workflows });
   if (!m.targets.length) throw new Error(t('agents.err.no-repo'));
   const porteur = agentIdSur ? lire(agentIdSur) : agent;
   const taskId = tasks.creerTask({
@@ -50,7 +50,9 @@ function lancer(agent, { mode = 'ask', question = '', repoIds = null, branches =
    de l'agent (`agentIdSur`), après que `knowledge` a préparé le contexte de la mise à jour — ce
    qu'on savait, ce qu'on a vu de faux, les commits qui ont touché les chemins cités. Vivait dans
    knowledge.js, qui devait pour cela importer le profil qui l'importe : ici, le sens est unique. */
-async function refreshKnowledge(agent, triggeredBy = 'manual') {
+/* `workflows` absent : on redessine les workflows si la version en service en a — une carte qu'on
+   a demandée une fois ne doit pas disparaître à la mise à jour suivante. */
+async function refreshKnowledge(agent, triggeredBy = 'manual', { workflows = null } = {}) {
   const carto = parCle('cartographer');
   if (!carto) throw new Error(t('agents.err.no-cartographer'));
   await knowledge.preparerRefresh(agent);
@@ -66,6 +68,7 @@ async function refreshKnowledge(agent, triggeredBy = 'manual') {
     triggeredBy,
     // La `task` porte l'agent de DOMAINE : c'est sur sa carte que la mise à jour doit apparaître.
     agentIdSur: agent.id,
+    workflows: workflows == null ? !!(knowledge.versionActive(agent.id) || {}).workflows_json : !!workflows,
   });
 }
 

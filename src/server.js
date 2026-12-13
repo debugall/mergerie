@@ -114,6 +114,7 @@ require('./app/routes/tests-touches');
 require('./app/routes/dependances');
 require('./app/routes/empilees');
 require('./app/routes/cockpit');
+require('./app/routes/live');
 require('./app/routes/data-sync');
 require('./app/routes/git');
 require('./app/routes/git-compare');

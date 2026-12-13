@@ -58,8 +58,9 @@ const FAMILLES = {
   pl: 'pipelines.js',
   plui: 'pipelines-ecran.js',
   pled: 'pipelines-editeur.js',
+  live: 'live.js',
 };
-const FICHIERS = ['transverse.js', 'erreurs.js', 'sessions.js', 'reviews.js', 'reglages.js', 'verification.js', 'agents.js', 'git.js', 'notes.js', 'jira.js', 'stats.js', 'jobs.js', 'plugins.js', 'cockpit.js', 'pipelines.js', 'pipelines-ecran.js', 'pipelines-editeur.js'];
+const FICHIERS = ['transverse.js', 'erreurs.js', 'sessions.js', 'reviews.js', 'reglages.js', 'verification.js', 'agents.js', 'git.js', 'notes.js', 'jira.js', 'stats.js', 'jobs.js', 'plugins.js', 'cockpit.js', 'pipelines.js', 'pipelines-ecran.js', 'pipelines-editeur.js', 'live.js'];
 const I18N = { fr: {}, en: {} };
 for (const f of FICHIERS) {
   const d = require(`./${f}`);

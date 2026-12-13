@@ -237,7 +237,10 @@ function plEdPanneauCabler(ed) {
     const n = noeud(), f = fleche();
     if (n && c.dataset.commun === 'inactif') {
       const cle = n.cle;
-      ed.changer(() => { const x = plEdNoeud(ed, cle); if (c.checked) x.inactif = true; else delete x.inactif; }, { panneau: false });
+      // Le panneau est redessiné (en ajustement, le bouton « Rétablir » de ce nœud en dépend) ; la case garde le focus.
+      ed.changer(() => { const x = plEdNoeud(ed, cle); if (c.checked) x.inactif = true; else delete x.inactif; });
+      const caseInactif = pan.querySelector('[data-commun="inactif"]');
+      if (caseInactif) caseInactif.focus();
     } else if (n && c.dataset.entree) {
       const cle = n.cle, entree = c.dataset.entree, [de, sortie] = c.value.split('|');
       ed.changer(() => {

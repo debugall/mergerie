@@ -71,6 +71,12 @@ db.exec("CREATE UNIQUE INDEX IF NOT EXISTS agent_knowledge_active ON agent_knowl
    les versions écrites avant cette colonne : elles sont comptées à la première relecture.
    Migration APRÈS le `CREATE TABLE agent_knowledge` ci-dessus. */
 try { db.exec('ALTER TABLE agent_knowledge ADD COLUMN tokens INTEGER'); } catch { /* déjà présente */ }
+/* LA CARTE DES WORKFLOWS d'une version : les parcours fonctionnels du sujet en diagrammes d'état,
+   rédigés par le cartographe et dont chaque preuve `fichier:ligne` a été rouverte par le code
+   (`agent/workflows.js`). NULL quand la cartographie ne l'a pas demandée. Un JSON, comme
+   `repos_json` : il voyage avec la version, dépôt partagé compris.
+   Migration APRÈS le `CREATE TABLE agent_knowledge` ci-dessus. */
+try { db.exec('ALTER TABLE agent_knowledge ADD COLUMN workflows_json TEXT'); } catch { /* déjà présente */ }
 
 /* Un run d'agent EST une session. Trois colonnes suffisent : quel profil, son nom au moment du
    run (la session reste lisible même après suppression du profil), et qui a appuyé — la main

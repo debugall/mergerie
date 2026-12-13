@@ -11,6 +11,7 @@ function friseLibelle(e, { sansProjet = false } = {}) {
   let libelle;
   if (e.cle === 'verif') libelle = tr(e.cote ? `cockpit.wf.verif-${e.cote}` : 'cockpit.wf.verif', v);
   else if (e.cle === 'review' && !e.n) libelle = tr('cockpit.wf.review-0', v);
+  else if (e.cle === 'diag' && e.corriger) libelle = tr('cockpit.wf.diag-fix', v);   // « Corriger avec l'agent »
   else libelle = tr(`cockpit.wf.${e.cle}`, v);
   // Plusieurs projets (ou dossiers) : chacun a ses étapes, la frise dit lequel.
   return e.projet && !sansProjet && !e.cle.startsWith('scen-') ? `${e.projet} · ${libelle}` : libelle;
@@ -20,8 +21,14 @@ function friseDetail(e) {
   if (e.note != null) out.push(tr('cockpit.wf.note', { note: String(e.note).replace('.', ',') }));
   if (e.essai > 1) out.push(tr('task.chaine.attempt', { n: e.essai }));
   if (e.cle === 'converge-fin' && e.detail) out.push(tr(`cockpit.wf.fin.${e.detail}`));
-  else if (e.cle === 'diag' && e.detail) out.push(tr(`task.chaine.diag.cause.${e.detail}`));
+  else if (e.cle === 'diag' && (e.detail || e.pousse != null)) {
+    if (e.detail) out.push(tr(`task.chaine.diag.cause.${e.detail}`));
+    // A-t-elle poussé un correctif ? Son SHA court, ou « aucun commit ».
+    if (e.pousse != null) out.push(e.pousse ? tr('cockpit.wf.diag.pushed', { sha: e.sha || '' }) : tr('cockpit.wf.diag.no-commit'));
+  }
   else if (e.cle === 'mr' && e.etat === 'saute' && e.detail) out.push(tr(`cockpit.wf.mr.${e.detail}`));
+  // Session commune : un dépôt que l'agent n'a pas eu à toucher — la raison de l'étape sautée.
+  else if (e.cle === 'commit' && e.etat === 'saute') out.push(tr('cockpit.wf.commit.unchanged'));
   else if (e.cle === 'scen-ecrire' && e.couvert) out.push(e.couvert.map((p) => `${p.project}:${p.chemin}`).join(', '));
   else if (e.cle === 'scen-ecrire' && e.compte) out.push(texteEcrits(e), ...(e.mr ? [tr(e.mr.pret ? 'cockpit.wf.scen.mr-ready' : 'cockpit.wf.scen.mr-draft', { iid: e.mr.iid })] : []));
   else if (e.detail && (e.etat === 'echec' || e.etat === 'a_toi')) out.push(e.detail);
@@ -181,7 +188,8 @@ function corpsPhase(ph, tous = []) {
     if (nom && nom !== titrePhase(cle, items)) out.push(friseMeta(nom));
     out.push(statutHtml(a));
     const raison = (a.etat === 'echec' || a.etat === 'a_toi') && a.detail && a.cle !== 'diag' ? friseDetail(a) : '';
-    if (raison) out.push(friseMeta(raison, ' frise-raison'));
+    // Une raison sur plusieurs lignes (les dossiers à nettoyer avant une chaîne) se lit en liste, pas tronquée.
+    if (raison) out.push(friseMeta(raison, raison.includes('\n') ? ' frise-raison is-liste' : ' frise-raison'));
   };
   if (cle === 'code') {
     out.push(lienMr(items));
@@ -265,9 +273,19 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
   };
   // Arrêtée sur une étape : « Continuer » fait repartir le déroulé (une question, elle, ouvre la session).
   const k = wf.continuer;
-  const continuer = k ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="${esc(s.kind || 'code')}" data-action="${esc(k.action)}"
+  /* La branche casse un vérificateur sans que rien ait bougé : « Corriger avec l'agent » passe devant, et rejouer
+     reste là, annoncé « sans changement ». */
+  /* La branche en retard sur sa base : « Mettre à jour avec <base> » passe devant tout le reste. */
+  const majBtn = k && k.maj ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="code" data-action="chaine-maj"
+      title="${esc(tr('cockpit.wf.chaine-maj-title', { base: k.maj.base }))}">${svgIco('merge')}${esc(tr('cockpit.wf.chaine-maj', { base: k.maj.base }))}</button>` : '';
+  const continuerSeul = k && k.action === 'chaine-corriger' ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="code" data-action="chaine-corriger"
+      data-etape="${Number(k.etape) || 0}" title="${esc(tr('cockpit.wf.continue.chaine-corriger'))}">${svgIco('bot')}${esc(tr('task.chaine.fix'))}</button>
+    <button type="button" class="btn btn-sm frise-continuer" data-frise-continuer="${s.id}" data-kind="code" data-action="chaine"
+      title="${esc(tr('task.chaine.relaunch-same-title'))}">${svgIco('refresh')}${esc(tr('task.chaine.relaunch-same'))}</button>` : k ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="${esc(s.kind || 'code')}" data-action="${esc(k.action)}"
       data-targets="${esc((k.targets || []).join(','))}" title="${esc(tr(`cockpit.wf.continue.${k.action}`))}">
-      <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : 'play'}"/></svg>${esc(tr(k.plan ? 'cockpit.wf.read-plan' : k.action === 'repondre' ? 'cockpit.wf.answer' : 'cockpit.wf.continue'))}</button>` : '';
+      <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : k.action === 'suivi' ? 'repeat' : 'play'}"/></svg>${esc(tr(k.plan ? 'cockpit.wf.read-plan' : k.action === 'repondre' ? 'cockpit.wf.answer' : k.action === 'suivi' ? 'local.btn.replay-followup' : 'cockpit.wf.continue'))}</button>` : '';
+  // Avec la mise à jour devant, les autres boutons ne sont plus primaires.
+  const continuer = majBtn ? `${majBtn} ${continuerSeul.replaceAll('btn btn-sm btn-primary frise-continuer', 'btn btn-sm frise-continuer')}` : continuerSeul;
   let continuerPose = false;
   /* Une bande : le rail des phases, puis le détail de la phase ouverte. `ref` distingue les bandes d'une même
      frise ; la première qui porte l'étape arrêtée reçoit « Continuer », sous cette phase. */
@@ -307,7 +325,12 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
       ${bande(items, true, ref)}
     </div>`;
   // Rendu à la demande : une bande rendue pose « Continuer », une bande calculée pour rien le volerait.
-  const communesHtml = () => (communes.length ? groupeHtml(tr('cockpit.wf.group.common'), '', communes, 'commun') : '');
+  /* Session commune : le plan et le codage de l'agent commun ouvrent la frise, sous leur propre titre — « Validation
+     (tous les dépôts) » ne vaut que pour la chaîne. */
+  const agentCommun = communes.filter(([e]) => e.commune);
+  const validation = communes.filter((x) => !agentCommun.includes(x));
+  const communesHtml = () => (agentCommun.length ? groupeHtml(tr('cockpit.wf.group.shared-agent'), 'agent-commun', agentCommun, 'agent') : '')
+    + (validation.length ? groupeHtml(tr('cockpit.wf.group.common'), '', validation, 'commun') : '');
   let corps;
   if (commun) corps = (groupes.length > 1 ? apercuHtml(groupes) : '') + communesHtml();
   else if (groupes.length > 1) corps = groupes.map((g) => groupeHtml(g.nom, g.nom, g.items, `g${g.cible}`)).join('') + communesHtml();
@@ -319,17 +342,19 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
 }
 
 /* L'APERÇU d'une carte à plusieurs dépôts, lignes repliées : une ligne par dépôt — son nom, ses phases en
-   points sur un rail, la phase où il en est. Les lignes dépliées portent la frise entière : l'aperçu
-   s'efface (CSS, `:has`). */
+   points sur un rail, la phase où il en est, puis celles qui restent À VENIR en toutes lettres : un point gris
+   seul ne disait pas qu'une convergence ou une validation était prévue. Les lignes dépliées portent la frise
+   entière : l'aperçu s'efface (CSS, `:has`). */
 function apercuHtml(groupes) {
   return `<div class="frise-apercu">${groupes.map((g) => {
     const phases = phasesDe(g.items);
     const ici = phases.find((ph) => GRAVITE.includes(ph.etat)) || phases.find((ph) => ph.etat !== 'fait') || phases[phases.length - 1];
     const actif = ici.items.find(([e]) => GRAVITE.includes(e.etat));
+    const suite = phases.slice(phases.indexOf(ici) + 1).filter((ph) => ph.etat === 'a_venir').map((ph) => titrePhase(ph.cle, ph.items));
     const points = phases.map((ph) => `<span class="frise-mini-p is-${esc(ph.etat)}${ph === ici ? ' is-ici' : ''}" title="${esc(`${titrePhase(ph.cle, ph.items)} — ${tr(`cockpit.wf.etat.${ph.etat}`)}`)}"></span>`).join('');
     return `<div class="frise-apercu-l"><span class="frise-apercu-nom" title="${esc(g.nom)}">${esc(g.nom)}</span>
       <span class="frise-mini" aria-hidden="true">${points}</span>
-      <span class="frise-apercu-ici"><span class="frise-apercu-phase">${esc(titrePhase(ici.cle, ici.items))}</span>${actif ? statutHtml(actif[0]) : (ici.etat === 'fait' ? '' : `<span class="frise-meta">${esc(tr(`cockpit.wf.etat.${ici.etat}`))}</span>`)}</span>
+      <span class="frise-apercu-ici"><span class="frise-apercu-phase">${esc(titrePhase(ici.cle, ici.items))}</span>${actif ? statutHtml(actif[0]) : (ici.etat === 'fait' ? '' : `<span class="frise-meta">${esc(tr(`cockpit.wf.etat.${ici.etat}`))}</span>`)}${suite.length ? `<span class="frise-apercu-suite">${esc(tr('cockpit.wf.then', { phases: suite.join(' → ') }))}</span>` : ''}</span>
     </div>`;
   }).join('')}</div>`;
 }
@@ -344,10 +369,12 @@ const FRISE_ROUTES = {
     push: (id) => [`/tasks/${id}/push-all`, {}],
     converge: (id) => [`/tasks/${id}/converge`, {}],
     chaine: (id) => [`/tasks/${id}/chaine/relancer`, {}],
+    suivi: (id, b) => [`/tasks/${id}/followup/replay`, { targets: friseCibles(b) }],
   },
   local: {
     code: (id, b) => [`/local-tasks/${id}/run`, { dirs: friseCibles(b) }],
     converge: (id) => [`/local-tasks/${id}/converge`, {}],
+    suivi: (id, b) => [`/local-tasks/${id}/followup/replay`, { dirs: friseCibles(b) }],
   },
 };
 const friseCibles = (b) => (b.dataset.targets || '').split(',').filter(Boolean).map(Number);
@@ -356,6 +383,9 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const id = Number(b.dataset.friseContinuer);
   const kind = b.dataset.kind === 'local' ? 'local' : 'code';
+  // « Corriger avec l'agent » : d'abord le prompt, relu et ajusté dans sa fenêtre.
+  if (b.dataset.action === 'chaine-maj') { majBaseChaine(id, b); return; }
+  if (b.dataset.action === 'chaine-corriger') { ouvrirCorrectionChaine(id, Number(b.dataset.etape) || 0, b); return; }
   if (b.dataset.action === 'repondre') {
     await ouvrirSession(id, kind);
     /* Plusieurs projets ou dossiers : ce qui attend (un plan, des questions) vit sur LEURS lignes, repliées par

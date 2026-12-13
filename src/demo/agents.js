@@ -86,6 +86,7 @@ function rapport(agent, mode, question, promptComplet) {
   const noncePage = nonceDuBloc('PAGE');
   const nonceAgent = nonceDuBloc('AGENT');
   const nonceStale = nonceDuBloc('STALE');
+  const nonceWf = nonceDuBloc('WORKFLOWS');
   if (role === 'investigator') {
     return [
       '# Où est ce code',
@@ -215,6 +216,7 @@ function rapport(agent, mode, question, promptComplet) {
       `- \`src/notify-inexistant.js\` : cité par un commentaire, absent du dépôt.`,
       '## Notes de l’équipe',
       '',
+      ...(veut('WORKFLOWS') ? ['', `<<<WORKFLOWS ${nonceWf}`, JSON.stringify(workflowsDemo(p0, p1)), `WORKFLOWS ${nonceWf}>>>`] : []),
     ].join('\n');
   }
   // Un agent de DOMAINE : il répond, et signale au passage ce qu'il a vu de faux.
@@ -231,4 +233,99 @@ function rapport(agent, mode, question, promptComplet) {
   ].join('\n');
 }
 
-module.exports = { isDemo, scan, age, rapport };
+/* LA CARTE DES WORKFLOWS du décor : deux parcours, une décision, une boucle, trois fins — et
+   des preuves dont certaines tiennent (`src/app.js`, présent dans les dépôts de test) et une non
+   (`src/notify.js`, absent) : l'écran doit montrer les deux. */
+function workflowsDemo(p0, p1) {
+  return {
+    workflows: [
+      {
+        id: 'emettre-notification', nom: 'Émettre une notification',
+        but: 'Prévenir l’utilisateur qu’un traitement s’est terminé, par le canal qu’il a choisi.',
+        declencheur: 'La fin d’un traitement (file d’attente, review, session).', resultat: 'Une notification reçue, ou ignorée si le canal est coupé.',
+        etapes: [
+          { id: 'e1', titre: 'Un traitement se termine', type: 'action', composant: 'fin-traitement', explication: 'Le traitement appelle la fonction d’émission avec son type et sa charge utile.', regles: ['Quatre types : queue_done, review_done, job_failed, session_done.'], preuves: [{ projet: p0, fichier: 'src/app.js', ligne: 2, symbole: 'module.exports' }] },
+          { id: 'e2', titre: 'Posée sur le bus', type: 'donnees', composant: 'bus', explication: 'L’événement part sur un bus interne ; un worker le reprend plus tard.', regles: [], preuves: [{ projet: p0, fichier: 'src/notify.js', ligne: 12, symbole: 'push' }] },
+          { id: 'e3', titre: 'Canal actif ?', type: 'decision', composant: 'reglages-canaux', explication: 'Le worker lit les canaux actifs dans la configuration.', regles: ['Le canal Slack est désactivé par défaut.'], preuves: [{ projet: p0, fichier: 'src/app.js', ligne: 1, symbole: 'const a' }] },
+          { id: 'e4', titre: 'Envoi par le canal', type: 'notification', composant: 'canal', explication: 'Le message part par le canal choisi.', regles: [], preuves: [{ projet: p0, fichier: 'src/app.js', ligne: 2, symbole: 'module.exports' }] },
+          { id: 'e5', titre: 'Notification reçue', type: 'fin', explication: 'L’utilisateur est prévenu.', preuves: [] },
+          { id: 'e6', titre: 'Ignorée, canal coupé', type: 'fin', explication: 'Aucun canal actif : rien ne part, rien n’est journalisé.', preuves: [] },
+          { id: 'e7', titre: 'Erreur de canal avalée', type: 'fin', explication: 'Le worker avale l’erreur : un canal cassé ne se voit nulle part.', preuves: [] },
+        ],
+        transitions: [
+          { de: 'e1', vers: 'e2', libelle: 'push(kind, payload)' }, { de: 'e2', vers: 'e3', libelle: 'le worker la reprend', async: true },
+          { de: 'e3', vers: 'e4', libelle: 'canal actif' }, { de: 'e3', vers: 'e6', libelle: 'aucun canal actif' },
+          { de: 'e4', vers: 'e5', libelle: 'envoyée' }, { de: 'e4', vers: 'e7', libelle: 'le canal répond en erreur' },
+        ],
+        issues: [{ etape: 'e5', nature: 'succes' }, { etape: 'e6', nature: 'annulation' }, { etape: 'e7', nature: 'echec' }],
+        attention: ['Une erreur de canal est avalée sans trace : une panne passe inaperçue.'],
+        liens: [{ vers: 'afficher-toast', libelle: 'alimente' }],
+      },
+      {
+        id: 'afficher-toast', nom: 'Afficher un toast',
+        but: 'Montrer à l’écran ce qui vient d’arriver, sans recharger la page.',
+        declencheur: 'Le front interroge le serveur toutes les 30 secondes.', resultat: 'Un toast affiché, puis marqué lu.',
+        etapes: [
+          { id: 'e1', titre: 'Interroger le serveur', type: 'action', composant: 'sondage', explication: 'Le front demande les notifications non lues.', regles: ['Toutes les 30 secondes.'], preuves: [{ projet: p1, fichier: 'src/app.js', ligne: 1, symbole: 'const a' }] },
+          { id: 'e2', titre: 'Nouvelle notification ?', type: 'decision', composant: 'api-non-lues', explication: 'Le serveur renvoie les notifications arrivées depuis la dernière vue.', preuves: [{ projet: p1, fichier: 'src/app.js', ligne: 2, symbole: 'module.exports' }] },
+          { id: 'e3', titre: 'Toast affiché', type: 'action', composant: 'toast', explication: 'Le toast s’affiche cinq secondes.', preuves: [{ projet: p1, fichier: 'src/components/Toast.jsx', ligne: 8, symbole: 'Toast' }] },
+          { id: 'e4', titre: 'Lue par l’utilisateur', type: 'fin', explication: 'La notification est marquée lue.', preuves: [] },
+        ],
+        transitions: [
+          { de: 'e1', vers: 'e2', libelle: '' }, { de: 'e2', vers: 'e3', libelle: 'oui' },
+          { de: 'e2', vers: 'e1', libelle: 'rien de neuf, nouvel essai' }, { de: 'e3', vers: 'e4', libelle: 'clic ou délai' },
+        ],
+        issues: [{ etape: 'e4', nature: 'succes' }],
+        attention: [],
+        liens: [],
+      },
+    ],
+    /* Les composants de la vue d'ensemble : chacun une fois, dans le couloir de sa couche. Le bus
+       cite `src/notify.js`, absent des dépôts de test : sa preuve reste non retrouvée. */
+    composants: [
+      { id: 'sondage', nom: 'Sondage du front', couche: 'ecran', role: 'Demande les notifications non lues toutes les 30 secondes.', preuve: { projet: p1, fichier: 'src/app.js', ligne: 1, symbole: 'const a' } },
+      { id: 'toast', nom: 'Toast', couche: 'ecran', role: 'Affiche une notification cinq secondes.', preuve: { projet: p1, fichier: 'src/components/Toast.jsx', ligne: 8, symbole: 'Toast' } },
+      { id: 'api-non-lues', nom: 'Route des non-lues', couche: 'api', role: 'Rend les notifications arrivées depuis la dernière vue.', preuve: { projet: p0, fichier: 'src/app.js', ligne: 2, symbole: 'module.exports' } },
+      { id: 'fin-traitement', nom: 'Fin de traitement', couche: 'async', role: 'File d’attente, review ou session qui se termine et émet.', preuve: { projet: p0, fichier: 'src/app.js', ligne: 2, symbole: 'module.exports' } },
+      { id: 'bus', nom: 'Bus de notifications', couche: 'async', role: 'Garde l’événement jusqu’à ce que le worker le reprenne.', preuve: { projet: p0, fichier: 'src/notify.js', ligne: 12, symbole: 'push' } },
+      { id: 'reglages-canaux', nom: 'Réglages des canaux', couche: 'donnees', role: 'Dit quels canaux sont actifs ; Slack est coupé par défaut.', preuve: { projet: p0, fichier: 'src/app.js', ligne: 1, symbole: 'const a' } },
+      { id: 'canal', nom: 'Canal Slack ou e-mail', couche: 'externe', role: 'Le service tiers qui porte le message jusqu’à l’utilisateur.', preuve: { projet: p0, fichier: 'src/app.js', ligne: 2, symbole: 'module.exports' } },
+    ],
+  };
+}
+
+/* La carte de démonstration du second agent de domaine, « Accès base de données ». */
+function workflowsBddDemo(p0, p1) {
+  return {
+    workflows: [
+      {
+        id: 'jouer-migrations', nom: 'Jouer les migrations',
+        but: 'Amener le schéma de la base à la version attendue par le code, au démarrage.',
+        declencheur: 'Le démarrage du service.', resultat: 'Une base à jour, ou un démarrage refusé.',
+        etapes: [
+          { id: 'e1', titre: 'Le service démarre', type: 'action', composant: 'pool', explication: 'Le point d’entrée ouvre le pool avant d’écouter.', regles: ['Un seul pool par processus.'], preuves: [{ projet: p0, fichier: 'src/db.js', ligne: 3, symbole: 'createPool' }] },
+          { id: 'e2', titre: 'Verrou de migration', type: 'donnees', composant: 'migrateur', explication: 'Une ligne verrou empêche deux instances de migrer en même temps.', regles: ['Le verrou expire au bout de 5 minutes.'], preuves: [{ projet: p1, fichier: 'db/migrate.js', ligne: 12, symbole: 'acquireLock' }] },
+          { id: 'e3', titre: 'Migrations en attente ?', type: 'decision', composant: 'table-migrations', explication: 'On compare les fichiers du dossier avec la table des migrations jouées.', regles: ['Les fichiers sont joués par ordre de nom.'], preuves: [{ projet: p1, fichier: 'db/migrate.js', ligne: 20, symbole: 'pending' }] },
+          { id: 'e4', titre: 'Jouer dans une transaction', type: 'donnees', composant: 'migrateur', explication: 'Chaque migration passe dans sa propre transaction.', regles: ['Une migration qui échoue annule seulement elle-même.'], preuves: [{ projet: p1, fichier: 'db/migrate.js', ligne: 31, symbole: 'BEGIN' }] },
+          { id: 'e5', titre: 'Base à jour', type: 'fin', explication: 'Le service se met à écouter.', preuves: [] },
+          { id: 'e6', titre: 'Démarrage refusé', type: 'fin', explication: 'Une migration a échoué : le service s’arrête plutôt que de tourner sur un schéma faux.', preuves: [] },
+        ],
+        transitions: [
+          { de: 'e1', vers: 'e2', libelle: '' }, { de: 'e2', vers: 'e3', libelle: 'verrou pris' },
+          { de: 'e3', vers: 'e4', libelle: 'oui' }, { de: 'e3', vers: 'e5', libelle: 'rien à jouer' },
+          { de: 'e4', vers: 'e5', libelle: 'toutes passées' }, { de: 'e4', vers: 'e6', libelle: 'une échoue' },
+        ],
+        issues: [{ etape: 'e5', nature: 'succes' }, { etape: 'e6', nature: 'echec' }],
+        attention: ['Une migration longue retarde tout le démarrage.'],
+        liens: [],
+      },
+    ],
+    composants: [
+      { id: 'pool', nom: 'Pool de connexions', couche: 'donnees', role: 'Un seul pool par processus, ouvert avant d’écouter.', preuve: { projet: p0, fichier: 'src/db.js', ligne: 3, symbole: 'createPool' } },
+      { id: 'migrateur', nom: 'Migrateur', couche: 'async', role: 'Joue les migrations au démarrage, sous verrou.', preuve: { projet: p1, fichier: 'db/migrate.js', ligne: 12, symbole: 'acquireLock' } },
+      { id: 'table-migrations', nom: 'Table des migrations', couche: 'donnees', role: 'Retient les migrations déjà jouées.', preuve: { projet: p1, fichier: 'db/migrate.js', ligne: 20, symbole: 'pending' } },
+    ],
+  };
+}
+
+module.exports = { isDemo, scan, age, rapport, workflowsDemo, workflowsBddDemo };

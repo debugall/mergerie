@@ -40,7 +40,7 @@
 .git-frise-axe-defaut { position: absolute; left: 0; right: 0; top: 24px; height: 2px; background: var(--muted); border-radius: var(--r-xs); }
 .git-frise-tag { position: absolute; top: 17px; transform: translateX(-50%); color: var(--amber-text); font-size: var(--fs-xs); line-height: 16px; cursor: default; z-index: 1; }
 .git-frise-tag-nom {
-  position: absolute; left: 50%; bottom: 15px; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 15px; transform: translateX(calc(-50% + var(--decale, 0px)));
   padding: 0 4px; border-radius: var(--r-xs); background: var(--panel2);
   font-size: var(--fs-2xs); line-height: 15px; font-weight: 500; color: var(--text); white-space: nowrap;
 }
@@ -51,6 +51,11 @@
 .git-frise-ligne.a-tags .git-frise-barre { top: 18px; }
 .git-frise-ligne.a-tags .git-frise-tag { top: 15px; z-index: 2; }
 .git-frise-ligne.a-tags .git-frise-fin, .git-frise-ligne.a-tags .git-frise-encoche { top: 15px; }
+/* Des noms de tags trop proches : le second étage, et la ligne qui s'élargit pour lui ; faute de place, le nom
+   passe au survol. */
+.git-frise-tag-nom.is-haut { bottom: 31px; }
+.git-frise-tag-nom.is-cache { display: none; }
+.git-frise-ligne.a-tags-2 .git-frise-piste { margin-top: 16px; }
 
 .git-frise-barre {
   position: absolute; top: 6px; height: 10px; min-width: 6px; padding: 0; border: 0; border-radius: var(--r-xs);

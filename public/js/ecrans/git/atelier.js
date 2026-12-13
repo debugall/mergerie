@@ -56,10 +56,18 @@ function atlCmdsAnnuler(chemins) {
   if (nouveaux.length) out.push(`rm ${atlListe(nouveaux)}`);
   return out;
 }
+// Le commit porte les fichiers cochés : indexés au passage, puis `--only` (le reste de l'index n'y entre pas).
 function atlCmdCommit() {
   const m = String(ATL.message || '').trim();
   const court = m.split('\n')[0].slice(0, 60) + (m.length > 60 || m.includes('\n') ? '…' : '');
-  return `git commit -q -m "${(court || tr('git.atelier.tip.message-ph')).replace(/"/g, '\\"')}"`;
+  const ch = [...ATL.choisis];
+  const liste = ch.length ? atlListe(atlAvecOrigines(ch)) : tr('git.atelier.tip.files-ph');
+  return `git add -A -- ${liste}\ngit commit -q -m "${(court || tr('git.atelier.tip.message-ph')).replace(/"/g, '\\"')}" --only -- ${liste}`;
+}
+// Un fichier renommé emporte son ancien nom : sans lui, la suppression de l'ancien resterait hors du commit.
+function atlAvecOrigines(chemins) {
+  const orig = (ATL.etat ? ATL.etat.files : []).filter((f) => chemins.includes(f.path) && f.orig).map((f) => f.orig);
+  return [...chemins, ...orig];
 }
 // Les boutons de la sélection : la commande suit les cases cochées.
 function atlBullesSelection() {
@@ -86,10 +94,13 @@ async function atlCharger({ silencieux = false } = {}) {
   const corps = $('#atlCorps'); if (!corps || !ATL.projet) return;
   const jeton = ++ATL.jeton;
   if (!silencieux && !ATL.etat) corps.innerHTML = skeleton(4);
+  corps.setAttribute('aria-busy', 'true');
+  const fini = () => { if (jeton === ATL.jeton) corps.removeAttribute('aria-busy'); };
   let d;
   try { d = await atlGet('etat'); }
-  catch (e) { if (jeton === ATL.jeton) corps.innerHTML = errorBox(explainError(e.message)); return; }
+  catch (e) { if (jeton === ATL.jeton) corps.innerHTML = errorBox(explainError(e.message)); fini(); return; }
   if (jeton !== ATL.jeton) return;
+  fini();
   ATL.etat = d;
   atlDepotsMajCourant(d);           // la pastille de son onglet suit ce qu'on vient de lire
   const presents = new Set(d.files.map((f) => f.path));
@@ -98,6 +109,8 @@ async function atlCharger({ silencieux = false } = {}) {
   ATL.logCharge = false;          // un commit fait ailleurs (terminal, éditeur) doit apparaître
   atlRendre();
 }
+
+const ATL_CMD_ACTUALISER = 'git fetch --prune --prune-tags --force origin';
 
 function atlTeteHtml(d) {
   const pos = d.detached
@@ -112,6 +125,7 @@ function atlTeteHtml(d) {
     <button type="button" class="git-cmd-copy atl-chemin" data-copy-txt="${esc(d.path)}" title="${esc(tr('ui.copy'))}"><code>${esc(d.path)}</code></button>
     <span class="atl-tete-actions">
       ${d.detached ? '' : `<button type="button" class="btn btn-sm" id="atlMergerOuvrir" aria-expanded="${ATL.mergerOuvert ? 'true' : 'false'}"${atlBulle('merge-open', 'git merge --no-edit <branche>', { branch: d.branch || '' })}>${svgIco('merge')}<span>${esc(tr('git.atelier.merge-open'))}</span></button>`}
+      <button type="button" class="btn btn-sm" id="atlActualiser"${d.origin ? '' : ' disabled'}${atlBulle('refresh-origin', ATL_CMD_ACTUALISER)}>${svgIco('repeat')}<span>${esc(tr('git.atelier.refresh-origin'))}</span></button>
       <button type="button" class="btn btn-sm" id="atlTirer"${d.upstream && d.behind ? '' : ' disabled'}${atlBulle('pull', 'git pull --ff-only --no-rebase', { upstream: d.upstream || '' })}>${svgIco('download')}<span>${esc(tr('git.atelier.pull'))}</span></button>
       <button type="button" class="btn btn-sm" id="atlPousser"${!d.detached && d.remote && (d.ahead || !d.upstream) ? '' : ' disabled'}${d.upstream
     ? atlBulle('push', 'git push', { upstream: d.upstream })
@@ -179,6 +193,10 @@ function atlSauvegardesHtml(d) {
 
 function atlRendre() {
   const d = ATL.etat; const corps = $('#atlCorps'); if (!d || !corps) return;
+  // Une relecture silencieuse (retour au sous-onglet, ouverture de la fenêtre) redessine tout : qui écrivait
+  // son message de commit garde la main et son curseur.
+  const ecrit = document.activeElement && document.activeElement.id === 'atlMessage' ? document.activeElement : null;
+  const curseur = ecrit ? [ecrit.selectionStart, ecrit.selectionEnd] : null;
   const onglet = (cle, libelle, n) => `<button type="button" role="tab" data-atab="${cle}" class="${ATL.onglet === cle ? 'active' : ''}">${esc(libelle)}${n != null ? ` <span class="seg-count">${n}</span>` : ''}</button>`;
   corps.innerHTML = atlTeteHtml(d) + atlMergerHtml(d) + atlOperationHtml(d) + atlDetacheeHtml(d) + atlSauvegardesHtml(d)
     + `<div class="segmented atl-onglets" role="tablist">
@@ -194,6 +212,8 @@ function atlRendre() {
   else wireCombo(corps, 'atl-branche-choix', atlBranchesOptions);
   if (ATL.mergerOuvert && !d.detached) wireCombo(corps, 'atl-merger-src', () => atlBranchesOptions().filter((o) => o.value !== `L:${d.branch}`));
   atlRendreOnglet();
+  const champ = curseur && $('#atlMessage');
+  if (champ) { champ.focus(); champ.setSelectionRange(...curseur); }
 }
 
 function atlRendreOnglet() {
@@ -237,7 +257,6 @@ function atlModifsRendre() {
     return;
   }
   const groupes = ATL_NATURES.map((n) => [n, d.files.filter((f) => f.nature === n)]).filter(([, l]) => l.length);
-  const indexes = d.files.filter((f) => f.indexe).length;
   grille.innerHTML = `<div class="atl-liste">
       <div class="atl-barre">
         <label class="atl-tout"><input type="checkbox" id="atlTout" /> <span id="atlCompte"></span></label>
@@ -257,8 +276,8 @@ function atlModifsRendre() {
         <label><span>${esc(tr('git.atelier.commit-message'))}</span>
           <textarea id="atlMessage" rows="3" placeholder="${esc(tr('git.atelier.commit-ph'))}">${esc(ATL.message)}</textarea></label>
         <div class="atl-commit-pied">
-          <span class="muted">${esc(tr('git.atelier.staged-n', { n: indexes, count: indexes }))}</span>
-          <button type="button" class="btn btn-primary" id="atlCommit"${indexes ? '' : ' disabled'}${atlBulle('commit', atlCmdCommit())}>${svgIco('check')}<span>${esc(tr('git.atelier.commit'))}</span></button>
+          <span class="muted" id="atlCommitCompte"></span>
+          <button type="button" class="btn btn-primary" id="atlCommit" disabled${atlBulle('commit', atlCmdCommit())}>${svgIco('check')}<span>${esc(tr('git.atelier.commit'))}</span></button>
         </div>
         <p class="muted atl-note">${esc(tr('git.atelier.hooks-note'))}</p>
       </div>
@@ -293,6 +312,11 @@ function atlMajSelection() {
     tout.indeterminate = cochees > 0 && cochees < visibles.length;
   }
   for (const b of $$('#atlGrille [data-atl-sel]')) b.disabled = !n;
+  // Commiter = les fichiers cochés : le bouton et son compte suivent les cases.
+  const commit = $('#atlCommit');
+  if (commit) { commit.disabled = !n; majTip(commit, commit.dataset.tip, atlCmdCommit()); }
+  const pied = $('#atlCommitCompte');
+  if (pied) pied.textContent = n ? tr('git.atelier.commit-n', { n, count: n }) : tr('git.atelier.commit-none');
   atlBullesSelection();
 }
 
@@ -316,7 +340,7 @@ async function atlOuvrirFichier(chemin) {
       <span class="atl-detail-actions">
         ${f.nonIndexe ? `<button type="button" class="btn btn-sm" data-atl-un="indexer"${atlBulle('stage', `git add -A -- ${atlListe(f.orig ? [f.path, f.orig] : [f.path])}`)}>${esc(tr('git.atelier.stage'))}</button>` : ''}
         ${f.indexe ? `<button type="button" class="btn btn-sm" data-atl-un="desindexer"${atlBulle('unstage', `git reset -q -- ${atlListe(f.orig ? [f.path, f.orig] : [f.path])}`)}>${esc(tr('git.atelier.unstage'))}</button>` : ''}
-        ${f.nature !== 'nouveau' && f.nature !== 'ajoute' ? `<button type="button" class="btn btn-sm" data-atl-histo="${esc(f.orig || f.path)}"${atlBulle('file-history', `git log --follow -- ${atlQuote(f.orig || f.path)}`)}>${svgIco('clock')}<span>${esc(tr('git.atelier.file-history'))}</span></button>` : ''}
+        ${f.nature !== 'nouveau' && f.nature !== 'ajoute' ? `<button type="button" class="btn btn-sm" data-atl-histo="${esc(f.orig || f.path)}"${atlBulle('file-history', `git log --follow --branches --remotes --tags HEAD -- ${atlQuote(f.orig || f.path)}`)}>${svgIco('clock')}<span>${esc(tr('git.atelier.file-history'))}</span></button>` : ''}
         <button type="button" class="btn btn-sm btn-danger" data-atl-un="annuler"${atlBulle('discard', atlCmdsAnnuler([f.path]))}>${svgIco('reset')}<span>${esc(tr('git.atelier.discard-file'))}</span></button>
       </span>
     </div>
@@ -369,8 +393,11 @@ async function atlIndexer(chemins, retirer, btn) {
 async function atlCommiter(btn) {
   const message = ($('#atlMessage') || {}).value || '';
   if (!message.trim()) { toast(tr('err.atelier.message-required'), true); $('#atlMessage').focus(); return; }
-  const r = await atlGeste(btn, () => atlPost('commit', { message }));
+  const paths = atlCheminsChoisis();
+  if (!paths.length) { toast(tr('err.atelier.no-file'), true); return; }
+  const r = await atlGeste(btn, () => atlPost('commit', { message, paths }));
   if (!r) return;
+  for (const p of paths) ATL.choisis.delete(p);
   ATL.message = '';
   ATL.logCharge = false;
   toast(tr('git.atelier.committed', { sha: r.sha.slice(0, 7), sujet: r.sujet }));
@@ -391,6 +418,25 @@ async function atlTirer(btn) {
   toast(tr('git.atelier.pulled'));
   ATL.logCharge = false;
   atlCharger({ silencieux: true });
+}
+
+/* « Actualiser depuis origin » : `fetch --prune --prune-tags` — ce qui a disparu d'origin (branches, tags) disparaît
+   d'ici, pour tous les onglets ; un tag local jamais poussé partirait avec, l'aperçu les nomme d'abord. */
+async function atlActualiser(btn) {
+  let apercu;
+  try { apercu = await busy(btn, () => atlGet('actualiser')); } catch (e) { toast(explainError(e.message), true); return; }
+  const perdus = apercu.tags_locaux_seuls || [];
+  if (perdus.length) {
+    const ok = await confirmDialog({
+      title: tr('git.atelier.refresh-origin'), text: tr('git.atelier.refresh-confirm-prune', { n: perdus.length, count: perdus.length }),
+      detail: perdus.slice(0, 20).join(', ') + (perdus.length > 20 ? '…' : ''), confirmLabel: tr('git.atelier.refresh-origin'),
+    });
+    if (!ok) return;
+  }
+  try { await busy(btn, () => atlPost('actualiser')); } catch (e) { toast(explainError(e.message), true); return; }
+  toast(tr('git.atelier.refreshed-origin'));
+  ATL.logCharge = false;
+  atlCharger({ silencieux: true });   // l'en-tête (↑ ↓) et l'onglet ouvert se relisent
 }
 
 async function atlRetour(btn) {
@@ -499,6 +545,7 @@ $('#atlCorps') && $('#atlCorps').addEventListener('click', (e) => {
   if (cible.id === 'atlPleinEcran') { atlPleinEcran(!ATL.pleinEcran); return; }
   if (cible.id === 'atlPousser') { atlPousser(cible); return; }
   if (cible.id === 'atlTirer') { atlTirer(cible); return; }
+  if (cible.id === 'atlActualiser') { atlActualiser(cible); return; }
   if (cible.id === 'atlRetour') { atlRetour(cible); return; }
   if (cible.id === 'atlMergerOuvrir') { ATL.mergerOuvert = !ATL.mergerOuvert; atlRendre(); if (ATL.mergerOuvert) $('#atlCorps [data-combo="atl-merger-src"]').focus(); return; }
   if (cible.id === 'atlMerger') { atlMerger(cible); return; }
