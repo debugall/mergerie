@@ -1256,7 +1256,10 @@ scénario et « Validée » dans toutes. Sur la **carte** d'une session (Codage,
 de chaque dépôt ou dossier est **dans sa ligne**, sous « Replier les projets » (« Replier les dossiers » hors
 dépôt) ; lignes repliées, la carte montre un **aperçu** d'une ligne par dépôt — ses phases en points sur un
 rail, celle où il en est et son statut, puis celles qui restent à venir en toutes lettres (« puis Convergence →
-Validée ») —, et `Continuer`.
+Validée ») — avec le nom **complet** de chaque dépôt (la colonne prend la largeur du plus long), et
+`Continuer`. Dépliée, chaque ligne est un **bloc** qu'on distingue (barre d'accent à gauche, nom en
+titre) et qui tient ce qui lui appartient : un suivi enregistré pour ce dépôt, ses questions, son plan.
+Le dépôt sur lequel l'agent travaille ressort : teinté, cerclé, sa barre plus large et qui pulse.
 Une boucle de convergence coupée par un arrêt du serveur est arrêtée au redémarrage, l'étape où elle en
 était marquée en échec.
 
@@ -1320,6 +1323,15 @@ récupère le ticket — ou une clé tapée à la main suivie de **Récupérer**
 sont récupérés via l'API Jira et **ajoutés en tête du prompt** comme bloc de contexte — visible et
 **éditable** avant de lancer. Le numéro est **pré-rempli** si la branche de travail contient déjà une
 clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'exploration.
+
+**Choisir les commentaires du ticket.** Jusque-là, seuls le titre, la description et le commentaire
+`#tech` atteignaient l'agent. Une session ouverte depuis un ticket (*Récupérer*, *Faire coder l'IA* ou
+codage sur dépôt local) montre **`Ajouter des commentaires`** avec leur nombre : la liste les donne en
+entier, avec auteur et date — un long se replie et se déplie, une capture s'affiche en vignette —,
+filtrable, et ceux qu'on coche s'écrivent dans la demande, dans un bloc juste après le contenu du
+ticket ; décocher les retire. Cocher un commentaire coche aussi les captures qu'il montre, jointes à la
+session. Le `#tech` reste inclus, affiché coché et grisé (« déjà dans le contexte »). Aucun appel Jira
+de plus : les commentaires viennent avec le ticket.
 
 - **Codage** — l'IA modifie le code. Pour chaque projet : branche de travail, et **branche de départ**
   facultative (liste déroulante avec recherche ; vide = branche par défaut du dépôt). **Changer la branche de
@@ -1393,6 +1405,27 @@ clé (ex. `feature/PROJ-1234-…`). Disponible pour le codage **et** l'explorati
   bouton devient **`Préparer un suivi`** : on l'écrit, on l'enregistre, il partira après. Un suivi envoyé sur un
   projet avec son propre texte laisse intact le suivi préparé de la carte. Une **exploration** répond d'un seul tenant : elle ne se restreint pas
   à un dépôt.
+  **Les commentaires du ticket, dans un suivi.** Une session de codage ouverte depuis un ticket Jira (ou
+  dont la branche ou la MR porte une clé) propose dans ses formulaires de suivi **`Commentaires du ticket
+  PROJ-123`** : le commentaire coché s'écrit dans le suivi comme du texte à retoucher ou compléter avant
+  l'envoi, et ses captures sont jointes au suivi. Le ticket n'est lu qu'une fois, au premier clic. Une
+  session qui ne connaît aucun ticket (une ancienne, une branche sans clé) offre un petit champ pour la
+  clé, que la session retient pour les suivis suivants.
+  **Combien le contexte de l'agent est plein.** Chaque ligne de projet (et chaque dossier d'une session
+  hors dépôt) affiche la taille du contexte de sa session d'agent au dernier tour, face à la limite du
+  modèle — `contexte 142k / 200k` —, ambre au-delà de 70 %, rouge au-delà de 90 % : on sait quand une
+  longue session vaut d'être compactée (la bulle donne le modèle et l'heure de la mesure). Avec Claude,
+  le chiffre vient du flux de l'agent ; avec Copilot, de son journal de session ; sans limite connue, le
+  chiffre seul ; quand l'agent ne dit rien, aucune jauge plutôt qu'une estimation. La mesure reste sur ce
+  poste, avec sa session.
+  **Reprendre après merge.** Une MR mergée qui demande une autre passe — retour de recette, oubli — :
+  **`Reprendre après merge`** sur la carte poursuit la **même** session d'agent, qui se souvient de ce
+  qu'elle a écrit, sur une **nouvelle branche de travail** créée depuis la branche où la MR a été mergée,
+  à jour. On choisit le nom (`ai/x-2` est proposé) et, sur une session multi-dépôts, quels projets mergés
+  reprendre ; puis on pousse et on ouvre la nouvelle MR comme d'habitude. La MR mergée reste sur la ligne
+  du projet en **`MR précédente !214`**. Un nom de branche déjà pris sur le remote est refusé avant que
+  rien ne change ; et quand ce poste n'a pas de session d'agent à reprendre, le formulaire le dit : une
+  session neuve démarre avec la transcription des passes.
   À la fin du codage, **`Retour de l'IA`** affiche ce que l'agent dit avoir fait (comme la réponse d'une
   exploration) — utile pour comprendre son travail, ou **quand rien n'a changé** : si le prompt était
   incomplet et que l'IA a **répondu au lieu de coder** (ex. « donne-moi le nom du fichier »), sa réponse
@@ -1741,7 +1774,18 @@ passe par une file ; les autres workflows restent en trait pâle. Un numéro ouv
 diagramme d'état (explication, règles, preuves) ; un composant dit son rôle, sa preuve et **les workflows
 qui le traversent**, chacun cliquable. Une étape qui ne nomme pas son composant — ou une carte dessinée
 avant cette vue — est rattachée à un composant **déduit** du chemin du fichier qu'elle cite (bordure en
-tirets) : la vue d'ensemble montre quelque chose même sur une ancienne version. L'export HTML l'embarque.
+tirets) : la vue d'ensemble montre quelque chose même sur une ancienne version.
+
+Le cartographe travaille en **trois temps** — inventaire, lecture du code réel de chaque parcours, puis
+contre-vérification de chaque preuve — et cite la ligne derrière chaque étape ; Mergerie rouvre ensuite
+chaque ligne citée dans le clone, et une étape qu'aucune preuve ne tient est **cernée** : on la lit avec
+prudence. Sous la vue d'ensemble, les diagrammes d'état : titres seuls dans les cases, conditions courtes
+sur les flèches, un clic sur une case pour son explication, ses règles et ses lignes de code. La carte
+appartient à sa **version** de connaissance : une mise à jour la redessine et attend ta validation comme
+le reste, une retouche à la main la garde, et le dépôt de données partagé de l'équipe la transporte.
+**`Exporter en HTML`** télécharge les workflows en **une seule page**, à transmettre : elle s'ouvre dans
+n'importe quel navigateur, sans Mergerie ni réseau, garde ton thème et ta langue, ne nomme Mergerie nulle
+part et reste navigable — mêmes boutons de workflow, vue d'ensemble, diagrammes et bulles au clic.
 
 **Et la carte rejoint les reviews.** La carte cite des chemins, une merge request porte les siens : le
 croisement se fait tout seul, sans IA et sans réseau — comme le badge « risque ». Une merge request qui
@@ -2982,9 +3026,9 @@ se passe s'il se passe quelque chose, et sinon autre chose de vrai. La pastille 
 
 | Zone | En direct | En veille |
 |---|---|---|
-| Bandeau du haut | les **vérifications** qui tournent, puis leur verdict ; chacune avec les pastilles des cinq passes précédentes du même vérificateur, et une barre qui avance vers sa durée habituelle (« fin estimée dans 1:10 », ambre au-delà) | des **scènes** à tour de rôle : le **replay** de la dernière journée active (une tête de lecture traverse la journée en une minute, chaque événement s'allume à son passage et la légende le raconte), joué une fois, puis les graphiques de l'onglet Stats, animés — colonnes en dégradé des reviews par semaine avec leur moyenne, courbe de la note moyenne qui se dessine au-dessus du seuil, entonnoir des merge requests, anneaux du taux de vert par dépôt, répartition des notes, barres du délai de cycle et de la note par dépôt — quinze secondes chacun ; une scène sans donnée est sautée |
-| Grande zone | les **agents au travail** : une tuile par job, son ticket, son chrono, son étape (3/7), les dernières lignes de son journal, et une **fin estimée** d'après la durée habituelle du même type de job — médiane des trente dernières exécutions réussies, à partir de trois ; « plus long que d'habitude » une fois dépassée | la **carte des dépôts** : les dépôts suivis, nommés en clair, leur taille selon l'activité de la semaine, leur couleur selon le dernier verdict de vérification, un halo sur ceux qui ont bougé dans les 24 h, un **anneau** qui répartit leur activité (merges en vert, reviews en bleu, sessions IA en violet, MR ouvertes en ambre). La carte **suit le replay** : chaque événement que la tête de lecture traverse fait onduler la bulle de son dépôt, avec un « +1 » et une étincelle le long du lien. Sous chaque nom, les chiffres de la semaine **défilent** ; un **projecteur** passe d'un dépôt à l'autre toutes les huit secondes, avec une fiche : dernier merge, note, vérification, MR ouvertes, sessions. À la relecture, un dépôt qui change de rang glisse vers sa nouvelle place |
-| Centre | les **merge requests qui bougent**, l'étape où elles en sont (ouverte, en review, reviewée, mergée) et depuis quand, avec une petite courbe de leurs notes de review successives | **À l'affiche** : une mosaïque de quatre tuiles, qui change de page toutes les dix secondes — merges, reviews et sessions IA de la semaine, chacun avec sa tendance face à la semaine d'avant (▲ ▼) et sa courbe des sept jours ; la meilleure note et la merge request à reprendre avec leur anneau ; les tickets livrés et un ticket clos dont la merge request est encore ouverte, en pastilles ; et des chiffres de l'onglet Stats (constat qui revient, temps de cycle, tendance des notes) |
+| Bandeau du haut | les **vérifications** qui tournent, puis leur verdict ; chacune avec les pastilles des cinq passes précédentes du même vérificateur, et une barre qui avance vers sa durée habituelle (« fin estimée dans 1:10 », ambre au-delà) | des **scènes** à tour de rôle : le **replay** de la dernière journée active (une tête de lecture traverse la journée en une minute ; chaque point porte l'icône de son type — MR ouverte, mergée ou fermée, review, vérification, session d'agent —, gris jusqu'au passage de la tête, puis dans sa couleur, et la légende le raconte), joué une fois, puis **La semaine, heure par heure** (une grille de points), **Le circuit de la semaine** (MR ouvertes → reviews → vérifications → merges, des étincelles qui filent plus vite là où il en est passé davantage) et les graphiques de l'onglet Stats, animés — colonnes en dégradé des reviews par semaine avec leur moyenne, courbe de la note moyenne qui se dessine au-dessus du seuil, entonnoir des merge requests, anneaux du taux de vert par dépôt, répartition des notes, barres du délai de cycle et de la note par dépôt — quinze secondes chacun ; une scène sans donnée est sautée |
+| Grande zone | les **agents au travail** : une tuile par job, son ticket, son chrono, son étape (3/7), les dernières lignes de son journal, et une **fin estimée** d'après la durée habituelle du même type de job — médiane des trente dernières exécutions réussies, à partir de trois ; « plus long que d'habitude » une fois dépassée. L'aquarium reste au fond de la zone, assombri et sans texte, sous les tuiles | l'**aquarium des dépôts** (*Les dépôts, cette semaine*) : un poisson par dépôt suivi, nommé en clair, qui nage vraiment — voir plus bas. Il **suit le replay** : chaque événement que la tête de lecture traverse fait réagir le poisson de son dépôt, avec un « +1 » sur son nom. Sous chaque nom, les chiffres de la semaine **défilent** (MR ouvertes, merges, reviews, sessions IA, note moyenne). Rien ne s'ouvre tout seul : le survol d'un dépôt l'éclaire — son poisson luit, les autres s'effacent — et ouvre sa bulle (dernier merge, note, vérification). À la relecture, un dépôt qui change de rang nage vers sa nouvelle place |
+| Centre | moitié haute : les **merge requests qui bougent**, l'étape où elles en sont (ouverte, en review, reviewée, mergée) et depuis quand, avec une petite courbe de leurs notes de review successives — trois ou quatre cartes compactes même sur un écran de 800 pixels de haut, les autres comptées ; ce qui bouge d'abord, puis ce qui attend quelqu'un. Moitié basse : l'**open space des agents** (plus bas) | moitié haute : **À l'affiche**, une rangée de deux tuiles, qui change de page toutes les dix secondes — merges, reviews et sessions IA de la semaine, chacun avec sa tendance face à la semaine d'avant (▲ ▼) et sa courbe des sept jours ; la meilleure note et la merge request à reprendre avec leur anneau ; les tickets livrés et un ticket clos dont la merge request est encore ouverte, en pastilles ; et des chiffres de l'onglet Stats (constat qui revient, temps de cycle, tendance des notes). Moitié basse : l'**open space des agents** |
 | Colonne de droite | le **fil** des dix dernières minutes, sous son **pouls** — une barre par minute — et les compteurs du jour (merges, reviews, vérifications depuis minuit) qui montent quand un événement tombe | **Ce qui arrive** : le prochain rendez-vous en vedette (compte à rebours à la seconde sous vingt-quatre heures, barre qui se remplit à l'approche), une frise des sept prochains jours, puis les suivants — sessions récurrentes et programmées, pipelines planifiés, todos à échéance (le titre d'une todo partagée, la priorité seulement d'une todo personnelle), prochaine découverte des merge requests |
 
 Une **session sur plusieurs dépôts** (ou plusieurs dossiers, hors dépôt) les traite l'un après
@@ -3008,6 +3052,53 @@ numéro, leur titre, leur dépôt, *brouillon* ou *conflits* s'il y a lieu, leur
 review a déjà eu lieu, et leur âge qui avance à la seconde. C'est un stock, pas un événement : il
 reste affiché que la zone soit en direct ou en veille. Une MR qui arrive dans la file s'allume ; une
 MR traitée s'efface à sa place. Toujours sans auteur ni relecteur.
+L'âge dit l'urgence : gris sous deux jours, ambre de deux à cinq, rouge au-delà.
+
+Le bandeau du haut garde sa moitié droite pour **Le quiz des dépôts**, à côté du replay (ou des
+vérifications en direct), une question après l'autre. Six sortes : l'étape manquante d'un workflow,
+où vit ce code (dans quel fichier, ou dans quel dépôt vit un fichier), à quel workflow appartient une
+règle, remettre quatre étapes dans l'ordre, le fichier brûlant (touché par le plus de merge requests
+ces trente derniers jours) et qui appelle qui (vrai ou faux). Chaque question compte trente secondes,
+puis montre sa réponse d'elle-même, avec ce qui la prouve — la ligne de code, l'agent de domaine qui
+l'a cartographiée, la carte des services du bibliothécaire : un écran que personne ne touche apprend
+quand même quelque chose. Cliquer une réponse est permis ; la série de bonnes réponses reste dans ce
+navigateur. Rien n'est inventé : chaque réponse est un fait que Mergerie détient déjà, chaque mauvaise
+option une vraie étape, un vrai fichier, un vrai workflow. Aucun appel à l'IA ni à Jira, aucun nom de
+personne. Sans question à poser, le replay reprend toute la largeur.
+
+**L'aquarium des dépôts.** Chaque détail d'un poisson est un chiffre : sa **taille**, l'activité de la
+semaine ; sa **nage**, vive et ample s'il a bougé dans les 24 h, presque sur place sinon ; sa
+**couleur**, la santé de la branche principale (vert si la dernière vérification passe ; pâle,
+nageoires rouges et un peu plus bas si elle casse) ; un **petit banc** qui le suit, ses MR ouvertes ;
+des **bulles** qui montent plus ou moins souvent, ses merges de la semaine ; et un **requin** qui
+tourne autour, une MR en conflit — sombre, l'œil rouge, il fonce sur lui toutes les dix secondes
+environ ; le poisson menacé luit en rouge, son nom aussi, avec un seul badge *⚠ MR en conflit*, et le
+requin s'en va quand le conflit est résolu. Forme et motif viennent du nom du dépôt : c'est le même
+poisson chaque jour, et deux dépôts n'ont jamais le même. Le replay le fait réagir — un bond et des
+bulles pour un merge, un petit poisson qui arrive du bord pour une MR ouverte, un frisson rouge pour un
+échec. Le reste — lumière qui suit l'heure, algues, corail, méduse, crabe, tortue, raie — n'est que du
+décor. Le **i** dans le coin explique comment le lire (survol ou focus clavier). Grand fond en thème
+sombre, lagon en thème clair.
+
+**L'open space des agents.** La moitié basse de la zone centrale montre un bureau par session
+d'agent, vue de dos devant son écran, nommée d'après son dépôt — ou, hors dépôt, d'après son dossier
+(son nom seul, jamais son chemin), avec une icône de dossier. Ce que fait chacun est l'état de sa
+session, rien d'autre : il **écrit** pendant que le code défile ; il **lève la main** quand il attend
+une réponse ou la validation de son plan ; il prend un **café** une fois son travail poussé, en
+attendant la review ; il lève les deux bras sous des **confettis** quand sa merge request est mergée ;
+la tête dans les mains sous une **lampe rouge** qui clignote quand il échoue ; une **chaise vide**
+quand sa session est finie. Une exploration lit une arborescence avec une pile de feuilles à côté, une
+question libre réfléchit la main sous le menton sous une bulle de pensée (nommée *question*, jamais son
+texte) ; les deux allument une ampoule une fois qu'elles ont répondu. Une merge request ouverte par une
+session d'agent porte la marque *agent* sur sa carte, et le bureau de cette session s'éclaire au sol
+et joue la même étape : il s'installe devant le diff, relit sous une loupe pendant la review, affiche
+sa note en grand (verte dès 7, ambre en dessous), confettis au merge. La MR d'un collègue a sa carte,
+jamais de bureau. Survoler une session dans *Agents au travail* encadre son bureau, survoler un bureau
+encadre sa ligne. Une ligne sous l'open space compte toutes les sessions, même quand la pièce n'a de
+place que pour quatre ou six bureaux. Rien depuis hier : le bureau est éteint, de nuit.
+
+Une zone qui **passe en direct** fait pulser deux fois sa bordure et allume son titre, pour que le
+changement se voie de l'autre bout de la pièce — pas à l'ouverture de l'écran.
 
 En pied, un **ruban** fait défiler les derniers merges ; dans l'en-tête, un tracé bat au rythme de la
 relève des forges et annonce la prochaine.
@@ -3020,12 +3111,12 @@ la page cachée.
 Ce que l'écran **ne montre pas**, parce qu'il se voit de loin : aucun nom de personne, aucun coût.
 Et **aucun appel à Jira** : les tickets affichés sont ceux que Mergerie connaît déjà, par une merge
 request ou une session. Le mouvement est un décor : *réduire les animations* dans le système le coupe,
-le contenu reste.
+le contenu reste ; l'animation s'arrête aussi quand le Live est fermé ou caché.
 
-L'écran ne porte **aucune légende** : de près, **la souris donne le détail**. Survolez un rond de la
-carte (son activité décomposée — merges, reviews, sessions IA, MR ouvertes —, sa note moyenne, sa
-dernière vérification, et comment lire la carte : taille = activité de la semaine, merge ×3 et
-review ×2 ; couleur = dernière vérification ; halo = a bougé dans les dernières 24 h), un point du
+L'écran ne porte **aucune légende** (hors le **i** de l'aquarium) : de près, **la souris donne le
+détail**. Survolez le nom d'un poisson de l'aquarium (son activité décomposée — merges, reviews,
+sessions IA, MR ouvertes, conflits —, sa note moyenne, sa dernière vérification, son dernier merge),
+un bureau de l'open space (sa session, ou sa merge request), un point du
 replay, une colonne, un anneau ou une barre des graphiques, une tuile (la semaine jour par jour et
 la semaine d'avant, d'où vient le chiffre), un rendez-vous (sa date exacte) ou un merge du ruban.
 Le direct aussi : une tuile d'agent (type, ticket, dépôts, heure de départ, étape, durée habituelle),
@@ -3048,7 +3139,7 @@ Vingt micro-services d'une même équipe partagent les mêmes règles de review,
 vérification, le même gabarit. Un fichier de configuration dans chaque dépôt les dupliquerait vingt
 fois ; un **groupe** les porte une fois. Réglages → Dépôts → *Groupes de dépôts* : un nom, ses
 membres (cochés derrière un filtre qui masque sans décocher), et, repliés, ses **gabarits** (review,
-correction, modification) et ses **consignes permanentes** — vides, ce sont les réglages globaux qui
+correction) et ses **consignes permanentes** — vides, ce sont les réglages globaux qui
 valent. La résolution est *global → groupe(s) → dépôt* : un dépôt peut être dans plusieurs groupes,
 le plus ancien qui porte une valeur gagne, et la fiche du dépôt dit d'où vient chaque valeur.
 
@@ -3120,7 +3211,7 @@ paquets ajoutés par vos merge requests, et seulement leur nom), *Récent : publ
 résolution que les motifs de manifestes) et, **de ce poste** et jamais partagées, les **URL par registre**
 (une ligne `écosystème=url` par registre à surcharger — un miroir, un proxy d'entreprise ; vide après le `=`,
 l'écosystème n'est pas contrôlé) —,
-templates de prompt — le gabarit livré demande un **rapport structuré** : constats classés 🔴 bloquant /
+templates de prompt (review, explication, correction : chacun liste **ses** variables sous son champ ; un champ **vide** veut dire le texte livré, dans la langue de l'interface, affiché en gris dans le champ ; **Rétablir le défaut**, sous chaque gabarit, recopie ce texte dans le champ pour partir de là) — le gabarit livré demande un **rapport structuré** : constats classés 🔴 bloquant /
 🟠 important / 🟡 mineur, note calibrée sur des repères nommés (une note ≥ 7 exclut tout bloquant restant),
 une section « ce qui est bien » et une checklist de merge ; un prompt personnalisé n'est pas touché, et une
 installation restée sur l'ancien défaut passe au nouveau d'elle-même, dans sa langue ; il n'invoque

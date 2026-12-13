@@ -1198,8 +1198,11 @@ repositories it covers (one that covers none, say a test repository's, goes to a
 “Validated” to all of them. On a session **card** (Coding, Local repo coding), each repository's or folder's
 strip sits **in its own line**, under “Collapse projects” (“Collapse folders” for local sessions); with the
 lines folded, the card shows an **overview**, one line per repository — its phases as dots on a rail, the one
-it is at and its status, then the ones still to come spelled out (“then Convergence → Validated”) —, and
-`Continue`.
+it is at and its status, then the ones still to come spelled out (“then Convergence → Validated”) — with each repository's **full** name (the column takes the width of
+the longest one), and `Continue`. Unfolded, each line is a **block** you can tell apart (accent bar on its
+left, the name as its title) that holds what belongs to it: a follow-up saved for that repository, its
+questions, its plan. The repository the agent is working on stands out: tinted, ringed, its side bar
+wider and pulsing.
 A convergence loop cut by a server stop is stopped at restart, the step it was at marked failed.
 
 **`Continue`.** When the workflow stops on a step, a **`Continue`** button next to the current step starts it
@@ -1260,6 +1263,15 @@ one fills the key and fetches the ticket — with a **Fetch** button: the ticket
 Jira API and **added at the top of the prompt** as a context block — visible and **editable** before you
 launch. The number is **pre-filled** if the working branch already contains a key (e.g.
 `feature/PROJ-1234-…`). Available for coding **and** exploration.
+
+**Pick the ticket's comments.** Until now only the title, the description and the `#tech` comment
+reached the agent. A session opened from a ticket (*Fetch*, *Have the AI code* or local repo coding)
+shows **`Add comments`** with their count: the list gives them in full, with author and date — a long
+one folds and unfolds, a screenshot shows as a thumbnail —, filterable, and the ones you tick are
+written into the request, in a block right after the ticket's content; unticking removes them. Ticking
+a comment also ticks the screenshots it shows, attached to the session. The `#tech` comment stays
+included, shown ticked and greyed (“already in the context”). No extra Jira call: the comments come
+with the ticket.
 
 - **Coding** — the AI modifies the code. For each project: a working branch, and an optional **starting
   branch** (a dropdown with search; empty = the repository's default branch). **Changing the starting branch of a
@@ -1332,6 +1344,26 @@ launch. The number is **pre-filled** if the working branch already contains a ke
   is still alive — an AI that pauses to ask “should I continue?” in plain text has committed nothing, and that
   button is the one that answers it. Its label carries the **count of follow-ups already sent** — “Send a
   follow-up (2)” — on every session, question and local repo card.
+  **The ticket's comments in a follow-up.** A coding session opened from a Jira ticket (or whose branch or
+  MR carries a key) offers **`Comments of ticket PROJ-123`** in its follow-up forms: the ticked comment is
+  written into the follow-up as text you can edit or add to before sending, and its screenshots are
+  attached to the follow-up. The ticket is read once, on the first click. When the session knows no
+  ticket (an older one, a branch without a key), a small field takes the key, and the session remembers
+  it for the next follow-ups.
+  **How full the agent's context is.** Each project line (and each folder of an out-of-repository
+  session) shows the size of its agent session's context at the last turn, against the model's limit —
+  `context 142k / 200k` —, amber past 70 %, red past 90 %, so you know when a long-running session is
+  worth compacting (the bubble gives the model and when it was measured). With Claude the figure comes
+  from the agent's own stream; with Copilot, from its session log; with no known limit, the figure
+  alone; when the agent does not tell, no gauge rather than a guess. The measure stays on this machine,
+  with its session.
+  **Resume after merge.** A merged MR that needs another pass — QA feedback, something missed: **`Resume
+  after merge`** on the card continues the **same** agent session, which remembers what it wrote, on a
+  **new working branch** created from the branch the MR was merged into, up to date. You pick the name
+  (`ai/x-2` is suggested) and, on a multi-repository session, which merged projects to resume; then push
+  and open the new MR as usual. The merged MR stays on the project line as **`Previous MR !214`**. A
+  branch name already taken on the remote is refused before anything changes, and when this machine has
+  no agent session to resume, the form says so: a fresh one starts with the transcript of the passes.
   When coding ends, **`AI output`** shows what the agent says it did (like an exploration's answer) — useful
   to understand its work, or **when nothing changed**: if the prompt was incomplete and the AI **answered
   instead of coding** (e.g. “give me the file name”), its answer is **surfaced directly** in the project's
@@ -1659,7 +1691,18 @@ the other workflows stay as faint lines. A number opens the same bubble as in th
 (explanation, rules, proofs); a component tells its role, its proof and **the workflows that go through
 it**, each one clickable. A step that does not name its component — or a map drawn before this view — is
 tied to a component **derived** from the path of the file it cites (dashed border): the overview shows
-something even on an older version. The HTML export carries it.
+something even on an older version.
+
+The cartographer works in **three passes** — inventory, reading the actual code of each flow, then
+reopening every proof to correct itself — and quotes the code line behind each step; Mergerie then
+reopens every quoted line under the clone, and a step no proof holds is **outlined**, to be read with
+caution. Below the overview come the state diagrams: only titles on the boxes, short conditions on the
+arrows, a click on a box for its explanation, rules and code lines. The map belongs to its knowledge
+**version**: an update draws it again and waits for your validation like the rest, a hand edit keeps
+it, and the team's shared data repository carries it. **`Export as HTML`** downloads the workflows as
+**a single page** to hand to someone else: it opens in any browser without Mergerie or a network, keeps
+your theme and language, does not name Mergerie anywhere and stays navigable — the same workflow
+buttons, overview, diagrams and bubbles on click.
 
 **And the map joins the reviews.** The map quotes paths, a merge request carries its own: the crossing
 happens on its own, with no AI and no network — like the “risk” badge. A merge request that touches those
@@ -2847,9 +2890,9 @@ and something else that is true otherwise. The header badge reads **On air** as 
 
 | Zone | Live | Standby |
 |---|---|---|
-| Top band | the **verifications** running, then their verdict; each with dots for the same verifier's five previous runs, and a bar moving towards its usual duration (“estimated end in 1:10”, amber past it) | **scenes** in turn: the **replay** of the last active day (a playhead crosses the day in one minute, each event lights up as it passes and the caption tells it), played once, then animated charts from the Stats tab — gradient columns of reviews per week with their average, the average-score curve drawing itself above the threshold, the merge request funnel, green-rate rings per repository, the spread of scores, bars of cycle time and score per repository — fifteen seconds each; a scene with no data is skipped |
-| Large zone | the **agents at work**: one tile per job, its ticket, its timer, its step (3/7), the last lines of its log, and an **estimated end** from the usual duration of the same kind of job — median of the last thirty successful runs, from three on; “longer than usual” once past it | the **repository map**: the followed repositories, named in full, sized by this week's activity, coloured by their last verification verdict, with a halo on those that moved in the last 24 h and a **ring** splitting their activity (merges in green, reviews in blue, AI sessions in purple, open MRs in amber). The map **follows the replay**: each event the playhead passes makes its repository's circle ripple, with a “+1” and a spark along its link. Under each name, the week's figures **take turns**; a **spotlight** moves from one repository to the next every eight seconds, with a card: last merge, score, verification, open MRs, sessions. On reload, a repository that changes rank glides to its new place |
-| Centre | the **merge requests on the move**, the step they are at (opened, reviewing, reviewed, merged) and for how long, with a small curve of their successive review scores | **Featured**: a mosaic of four tiles, turning a page every ten seconds — the week's merges, reviews and AI sessions, each with its trend against the week before (▲ ▼) and its seven-day curve; the best score and the merge request to rework with their ring; tickets delivered and a closed ticket whose merge request is still open, as chips; and figures from the Stats tab (recurring finding, cycle time, score trend) |
+| Top band | the **verifications** running, then their verdict; each with dots for the same verifier's five previous runs, and a bar moving towards its usual duration (“estimated end in 1:10”, amber past it) | **scenes** in turn: the **replay** of the last active day (a playhead crosses the day in one minute; each dot carries the icon of its kind — opened, merged or closed merge request, review, verification, agent session — grey until the playhead reaches it, then in its colour, and the caption tells it), played once, then **The week, hour by hour** (a grid of dots), **The week's circuit** (opened MRs → reviews → verifications → merges, with sparks flowing faster where more went through) and animated charts from the Stats tab — gradient columns of reviews per week with their average, the average-score curve drawing itself above the threshold, the merge request funnel, green-rate rings per repository, the spread of scores, bars of cycle time and score per repository — fifteen seconds each; a scene with no data is skipped |
+| Large zone | the **agents at work**: one tile per job, its ticket, its timer, its step (3/7), the last lines of its log, and an **estimated end** from the usual duration of the same kind of job — median of the last thirty successful runs, from three on; “longer than usual” once past it. The aquarium stays in the background of the zone, dimmed and without text, under the tiles | the **repository aquarium** (*Repositories this week*): one fish per followed repository, named in full, that really swims — see below. It **follows the replay**: each event the playhead passes makes its repository's fish react, with a “+1” on its name. Under each name, the week's figures **take turns** (open MRs, merges, reviews, AI sessions, average score). Nothing opens by itself: hovering a repository lights it up — its fish glows, the others dim — and opens its bubble (last merge, score, verification). On reload, a repository that changes rank swims to its new place |
+| Centre | top half: the **merge requests on the move**, the step they are at (opened, reviewing, reviewed, merged) and for how long, with a small curve of their successive review scores — three or four compact cards even on an 800-pixel-high screen, the others counted; what moves first, then what waits for someone. Bottom half: the **agents' open space** (below) | top half: **Featured**, one row of two tiles, turning a page every ten seconds — the week's merges, reviews and AI sessions, each with its trend against the week before (▲ ▼) and its seven-day curve; the best score and the merge request to rework with their ring; tickets delivered and a closed ticket whose merge request is still open, as chips; and figures from the Stats tab (recurring finding, cycle time, score trend). Bottom half: the **agents' open space** |
 | Right column | the **feed** of the last ten minutes, under its **pulse** — one bar per minute — and today's counters (merges, reviews, checks since midnight) that tick up when an event lands | **Coming up**: the next appointment in the spotlight (a to-the-second countdown under twenty-four hours, a bar filling as it nears), a timeline of the next seven days, then the following ones — recurring and scheduled sessions, scheduled pipelines, todos falling due (a shared todo's title, only the priority of a personal one), the next merge request discovery |
 
 A **session over several repositories** (or several folders, out of repository) goes through them
@@ -2872,7 +2915,52 @@ are still waiting to be handled, and the five that have waited longest — their
 repository, *draft* or *conflicts* when relevant, their last score if a review already happened, and
 their age ticking by the second. It is a backlog, not an event: it stays on screen whether the zone
 is live or on standby. A merge request entering the queue lights up; one that is handled fades out
-in place. Still no author and no reviewer.
+in place. Still no author and no reviewer. The age tells the urgency: grey under two days, amber from
+two to five, red beyond.
+
+The top band keeps its right half for **The repository quiz**, next to the replay (or the live
+verifications), one question after another. Six kinds: the missing step of a workflow, where this code
+lives (which file, or which repository a file lives in), which workflow a rule belongs to, putting
+four steps back in order, the hot file (touched by the most merge requests in the last thirty days),
+and who calls whom (true or false). Each question counts down for thirty seconds, then shows its
+answer by itself, with what proves it — the code line, the domain agent that mapped it, the
+librarian's service map — so a screen nobody touches still teaches something. Clicking an answer is
+allowed; your streak stays in this browser. Nothing is made up: every answer is a fact Mergerie
+already holds, every wrong option a real step, file or workflow. No AI call, no call to Jira, no
+person's name. With no question to ask, the replay takes back the full width.
+
+**The repository aquarium.** Every detail of a fish is a figure: its **size**, the week's activity;
+its **swimming**, lively and wide if it moved in the last 24 h, nearly still otherwise; its
+**colour**, the health of the main branch (green when the last verification passes; pale, red fins
+and a little lower when it breaks); a **small school** following it, its open merge requests;
+**bubbles** rising more or less often, its merges of the week; and a **shark** circling it, a merge
+request in conflict — dark, red-eyed, charging at it every ten seconds or so; the threatened fish
+glows red, so does its name, with a single *⚠ MR in conflict* badge, and the shark swims off once the
+conflict is resolved. Shape and pattern come from the repository's name: it is the same fish every
+day, and no two repositories share one. The replay makes fish react — a leap and bubbles for a merge,
+a small fish arriving from the edge for an opened MR, a red shiver for a failure. The rest — light
+following the time of day, seaweed, coral, jellyfish, crab, turtle, ray — is scenery only. The **i**
+in the corner explains how to read it (hover or keyboard focus). Deep sea in the dark theme, lagoon in
+the light one.
+
+**The agents' open space.** The bottom half of the centre zone shows one desk per agent session, seen
+from behind its screen, named after its repository — or, outside a repository, after its folder (its
+name only, never its path), with a folder icon. What each one does is its session's state, nothing
+else: it **types** while code scrolls; it **raises its hand** while it waits for an answer or for its
+plan to be approved; it has a **coffee** once its work is pushed and waits for review; it raises both
+arms under **confetti** when its merge request is merged; it sits head in hands under a blinking **red
+lamp** when it fails; an **empty chair** once its session is over. An exploration reads through a
+file tree with a stack of papers beside it, a free question thinks with its chin in its hand under a
+thought bubble (named *question*, never its text); both light a bulb once they have answered. A merge
+request opened by an agent session carries an *agent* mark on its card, and that session's desk lights
+up from the floor and plays the same step: settling in front of the diff, reading under a magnifier
+during review, its score in large (green from 7, amber below), confetti when merged. A colleague's
+merge request has its card, never a desk. Hovering a session in *Agents at work* frames its desk,
+hovering a desk frames its line. A line under the open space counts every session, even when the room
+only has space for four or six desks. Nothing since yesterday: the office is dark, at night.
+
+A zone that **goes live** pulses its border twice and lights its title, so the change is seen from
+across the room — not when the screen opens.
 
 At the bottom a **ribbon** scrolls the latest merges; in the header a trace beats with the forge sync
 and announces the next one.
@@ -2883,12 +2971,13 @@ standby data every three minutes; nothing is read while Live is closed or the pa
 
 What the screen **does not show**, because it is seen from afar: no person's name, no cost. And **no
 call to Jira**: the tickets shown are the ones Mergerie already knows, through a merge request or a
-session. Motion is decoration: *reduce motion* in the system turns it off, the content stays.
+session. Motion is decoration: *reduce motion* in the system turns it off, the content stays; the animation
+also pauses while Live is closed or hidden.
 
-The screen carries **no legend**: up close, **the mouse gives the detail**. Hover a circle of the
-map (its activity broken down — merges, reviews, AI sessions, open MRs —, its average score, its
-last verification, and how to read the map: size = the week's activity, merge ×3 and review ×2;
-colour = last verification; halo = moved in the last 24 h), a replay point, a column, ring or bar
+The screen carries **no legend** (apart from the aquarium's **i**): up close, **the mouse gives the
+detail**. Hover a fish's name in the aquarium (its activity broken down — merges, reviews, AI
+sessions, open MRs, conflicts —, its average score, its last verification, its last merge), a desk of
+the open space (its session, or its merge request), a replay point, a column, ring or bar
 of the charts, a tile (the week day by day and the week before, where the figure comes from), an
 appointment (its exact date) or a merge in the ribbon. The live side too: an agent tile (kind, ticket,
 repositories, start time, step, usual duration), a verification (targets, elapsed, usual duration,
@@ -2909,8 +2998,8 @@ field keeps the width of a number.
 Twenty micro-services of one team share the same review rules, the same verification commands,
 the same template. A configuration file in every repository would duplicate them twenty times; a
 **group** carries them once. Settings → Repositories → *Repository groups*: a name, its members
-(ticked behind a filter that hides without unticking) and, folded, its **templates** (review, fix,
-modification) and **standing instructions** — empty, the global settings apply. Resolution is
+(ticked behind a filter that hides without unticking) and, folded, its **templates** (review, fix)
+and **standing instructions** — empty, the global settings apply. Resolution is
 *global → group(s) → repository*: a repository can be in several groups, the oldest one carrying a
 value wins, and the repository's sheet says where each value comes from.
 
@@ -2963,7 +3052,7 @@ repository — verifiers, Jenkins jobs, review rules limited to it, grid service
 agents it belongs to. The row said what concerns IT; the sheet answers “what breaks if I remove it?” and
 “which verifier tests it, again?”. Every entry leads to the screen where the object is edited, and nothing
 is asked of the server until the panel is unfolded) ·
-**Merge Request** (automatic refresh, convergence, how many days of silence mark a merge request as **dormant**, and under **Discovery** the three **overlap** settings — *Fetch the files of open MRs* (checked; unchecked, no extra forge call and no badge), *At most N file lists fetched per discovery* (20; 0 = no limit) and *Also overlap MRs with different target branches* (unchecked), then *Fetch the commits of open MRs* (checked; it shares the files cap, an MR fetched for its files is fetched for its commits in the same round; unchecked, no extra call and no `contains !214` badge) —, then the four of the **follow-up fixes** — *Track follow-up fixes after merge* (checked; unchecked, nothing is computed and the commits of merged MRs are no longer kept beyond the usual purge), *Window in days* (30; 14 for a team that ships every two weeks, 7 for a team that ships daily), *Minimum rewritten lines* (3; 0 = every line counts; a revert is recognised whatever the count) and *At most N MRs analysed per round* (10; 0 = no limit) —, then those of the **tests touched** — *Show the tests touched* (checked; it depends on the file fetch, and says so), *Flag the absence of tests from N code files* (3; 0 = always), and the two **pattern** lists, test and neutral, one glob per line, with `Reset to defaults` and a preview "on the open MRs, these patterns classify 41 files as tests, 12 as neutral"; an invalid glob is refused on save with its line, a list of more than 100 lines too. The same two lists can be set on a **repository** (its unfolded row in *Repositories*) and on a **group** (its form): filled, they replace the level above; empty, the level above applies; then those of the **dependencies** — *Show the dependencies* (checked; unchecked, no manifest diff is kept and no badge shows) and the **manifest patterns**, one glob per line, with `Reset to defaults` and the preview "on the open MRs, these patterns designate 3 manifests", also settable on a repository and on a group, next to the test patterns —, then the **registry check** — *Check added dependencies against the public registries* (**unchecked** by default: it is Mergerie's first network call that goes neither to the forge nor to Jira, and the label names the hosts: registry.npmjs.org, repo.packagist.org, pypi.org, crates.io, rubygems.org, proxy.golang.org, search.maven.org, api.nuget.org — only for the packages your merge requests add, and only their name), *Recent: published less than N days ago* (30), *At most N calls per round* (30; 0 = no limit, independent of the file cap), the **private package patterns** (one name glob per line, empty; also on a repository and on a group, same resolution as the manifest patterns) and, **this workstation's** and never shared, the **URL per registry** (one `ecosystem=url` line per registry to override — a mirror, a company proxy; empty after the `=`, the ecosystem is not checked) —, prompt templates — the shipped template invokes **no skill**; write yours into it if you have one. Left empty, the review prompt asks for a **structured report**: findings ranked 🔴 blocking / 🟠 important / 🟡 minor, an overall score calibrated on named anchors — a score of 7 or more excludes any remaining blocker —, a “what's good” section and a merge checklist; a prompt you customised is untouched, and an installation still on the previous default picks the new one up by itself, in its language. The **overall score**, though, is asked for by the application whatever the template, because the list filters on it) ·
+**Merge Request** (automatic refresh, convergence, how many days of silence mark a merge request as **dormant**, and under **Discovery** the three **overlap** settings — *Fetch the files of open MRs* (checked; unchecked, no extra forge call and no badge), *At most N file lists fetched per discovery* (20; 0 = no limit) and *Also overlap MRs with different target branches* (unchecked), then *Fetch the commits of open MRs* (checked; it shares the files cap, an MR fetched for its files is fetched for its commits in the same round; unchecked, no extra call and no `contains !214` badge) —, then the four of the **follow-up fixes** — *Track follow-up fixes after merge* (checked; unchecked, nothing is computed and the commits of merged MRs are no longer kept beyond the usual purge), *Window in days* (30; 14 for a team that ships every two weeks, 7 for a team that ships daily), *Minimum rewritten lines* (3; 0 = every line counts; a revert is recognised whatever the count) and *At most N MRs analysed per round* (10; 0 = no limit) —, then those of the **tests touched** — *Show the tests touched* (checked; it depends on the file fetch, and says so), *Flag the absence of tests from N code files* (3; 0 = always), and the two **pattern** lists, test and neutral, one glob per line, with `Reset to defaults` and a preview "on the open MRs, these patterns classify 41 files as tests, 12 as neutral"; an invalid glob is refused on save with its line, a list of more than 100 lines too. The same two lists can be set on a **repository** (its unfolded row in *Repositories*) and on a **group** (its form): filled, they replace the level above; empty, the level above applies; then those of the **dependencies** — *Show the dependencies* (checked; unchecked, no manifest diff is kept and no badge shows) and the **manifest patterns**, one glob per line, with `Reset to defaults` and the preview "on the open MRs, these patterns designate 3 manifests", also settable on a repository and on a group, next to the test patterns —, then the **registry check** — *Check added dependencies against the public registries* (**unchecked** by default: it is Mergerie's first network call that goes neither to the forge nor to Jira, and the label names the hosts: registry.npmjs.org, repo.packagist.org, pypi.org, crates.io, rubygems.org, proxy.golang.org, search.maven.org, api.nuget.org — only for the packages your merge requests add, and only their name), *Recent: published less than N days ago* (30), *At most N calls per round* (30; 0 = no limit, independent of the file cap), the **private package patterns** (one name glob per line, empty; also on a repository and on a group, same resolution as the manifest patterns) and, **this workstation's** and never shared, the **URL per registry** (one `ecosystem=url` line per registry to override — a mirror, a company proxy; empty after the `=`, the ecosystem is not checked) —, prompt templates (review, explanation, fix: each lists **its own** variables under its field; an **empty** field means the shipped text, in the interface language, shown greyed out in the field; **Restore the default**, under each template, copies that text into the field to start from) — the shipped template invokes **no skill**; write yours into it if you have one. Left empty, the review prompt asks for a **structured report**: findings ranked 🔴 blocking / 🟠 important / 🟡 minor, an overall score calibrated on named anchors — a score of 7 or more excludes any remaining blocker —, a “what's good” section and a merge checklist; a prompt you customised is untouched, and an installation still on the previous default picks the new one up by itself, in its language. The **overall score**, though, is asked for by the application whatever the template, because the list filters on it) ·
 **Specific review rules** (a rule can be **limited to one repository** — without which you had to guess a
 `path_match` only that repository would satisfy; criteria added to the prompt when the branch name contains a given
 fragment **or when the diff touches a path** — a glob such as `**/migrations/**`, `*.sql`, which is more

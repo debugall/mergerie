@@ -11,6 +11,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-13
+
 ### Added
 - **Validation chain: fix with the agent when the branch stays red.** When a verifier is red on the branch and the chain stops, the session card and its timeline offer *Fix with the agent*: the session that wrote the code takes the failure and fixes its branch, even past the two diagnosis rounds, and the chain reruns the branch once the fix is pushed. If the agent pushes nothing — the tests pass on its side, or the cause was outside the code — the branch is rerun once on the same commits and the chain moves on when it is green. When nothing changed since the failure, *Run again* now says *Rerun unchanged* and *Fix with the agent* comes first. The agent now gets the verifier's commands in order with their exit codes and the failing one's output, and each diagnosis or fix round shows on the timeline and the card whether it pushed a commit. *Fix with the agent* first shows the prompt it will send, so you can read it and add your own guidance before starting.
 - **Validation chain: update a branch that is behind its base, then rerun.** When the base passes and the branch does not, the fix is often already on the base. When the chain stops, Mergerie checks whether the branch is behind; if so, the card and the timeline offer *Update with main (N commits) and rerun*. A clean merge is pushed by Mergerie without AI and without force; on conflicts, the session that wrote the code resolves them and Mergerie pushes. The chain then reruns the branch, and the card shows the pushed commit.
@@ -4418,7 +4420,8 @@ well; a few things now ask for a click or a setting, and those are listed first.
 
 First public release — see the [README](./README.md) for what the tool does.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v4.1.0...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/debugall/mergerie/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/debugall/mergerie/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/debugall/mergerie/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/debugall/mergerie/compare/v3.1.0...v3.2.0
