@@ -43,7 +43,7 @@ function liveRendreReplay(r, pointsScenes = '') {
   for (let h = debut; h <= fin; h += 2) graduations.push(`<span class="live-grad${h === fin ? ' is-fin' : ''}" style="left:${ou(h)}%">${h} h</span>`);
   const points = r.evenements.map((e, i) => {
     const v = liveEvenement(e);
-    return `<span class="live-point-ev ton-${v.ton}" data-i="${i}" data-pos="${ou(heures[i]).toFixed(2)}" style="left:${ou(heures[i]).toFixed(2)}%"${liveInfoAttr({ t: v.texte, l: [[tr('live.tip.time'), fmtHour(e.at)], ...(e.project ? [[tr('live.tip.repo'), e.project]] : [])] })}></span>`;
+    return `<span class="live-point-ev ton-${v.ton}" data-type="${esc(e.type)}" data-i="${i}" data-pos="${ou(heures[i]).toFixed(2)}" style="left:${ou(heures[i]).toFixed(2)}%"${liveInfoAttr({ t: v.texte, l: [[tr('live.tip.time'), fmtHour(e.at)], ...(e.project ? [[tr('live.tip.repo'), e.project]] : [])] })}><svg class="ico"><use href="#${v.ico}"/></svg></span>`;
   }).join('');
   const compte = (types) => r.evenements.filter((e) => types.includes(e.type)).length;
   const resume = [

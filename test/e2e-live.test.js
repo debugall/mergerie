@@ -329,6 +329,8 @@ describe('Live — direct et veille, zone par zone', () => {
       // Le replay rejoue hier ; sans mouvement, la tête est au bout et la légende dit le dernier événement.
       assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Replay d’hier');
       assert.equal(await page.locator('#liveReplay .live-point-ev').count(), 2);
+      // Une icône par type d'événement : la MR mergée porte celle du merge.
+      assert.equal(await page.locator('#liveReplay .live-point-ev[data-type="mr_merged"] use').getAttribute('href'), '#i-merge');
       await page.waitForFunction(() => /!12 mergée — Merge de la veille/.test(document.querySelector('#liveReplayLegende').textContent));
       /* À l'affiche : une rangée de deux tuiles. La première page ouvre sur la semaine — les
          merges avec leur tendance face à la semaine d'avant et la courbe des sept jours. */

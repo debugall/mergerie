@@ -71,14 +71,16 @@ html.live-ouvert body { overflow: hidden; }
 .live-frise { position: relative; flex: none; height: 78px; margin: var(--s-3) var(--s-3) 0; border-bottom: 1px solid var(--line); }
 .live-grad { position: absolute; bottom: calc(-1 * var(--s-5)); transform: translateX(-50%); font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; }
 .live-grad.is-fin { transform: translateX(-100%); }
-.live-point-ev { position: absolute; bottom: 10px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--line); transition: background .3s ease, transform .3s ease, box-shadow .3s ease; }
-.live-point-ev.is-passe { background: var(--c, var(--accent)); transform: scale(1.25); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c, var(--accent)) 22%, transparent); }
+/* Une pastille par événement, son icône dit le type : grise avant la tête de lecture, à sa couleur après. */
+.live-point-ev { position: absolute; bottom: 6px; display: grid; place-items: center; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: color-mix(in srgb, var(--line) 70%, var(--bg)); color: var(--muted); transition: background .3s ease, color .3s ease, transform .3s ease, box-shadow .3s ease; }
+.live-point-ev .ico { width: 12px; height: 12px; }
+.live-point-ev.is-passe { background: var(--c, var(--accent)); color: var(--bg); transform: scale(1.15); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c, var(--accent)) 22%, transparent); }
 .live-point-ev.ton-ok { --c: var(--green); }
 .live-point-ev.ton-err { --c: var(--red); }
 .live-point-ev.ton-warn { --c: var(--amber); }
 .live-point-ev.ton-muted { --c: var(--muted); }
 /* Trois rangs : deux événements voisins ne se recouvrent plus. */
-.live-point-ev:nth-child(3n + 2) { bottom: 30px; }
+.live-point-ev:nth-child(3n + 2) { bottom: 28px; }
 .live-point-ev:nth-child(3n) { bottom: 50px; }
 .live-tete-lecture { position: absolute; top: 0; bottom: -1px; width: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent); transition: left 1s linear; }
 /* La légende a sa ligne à elle : les chiffres de la journée passent dessous au lieu de la tronquer. */
