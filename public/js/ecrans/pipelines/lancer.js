@@ -269,7 +269,7 @@ async function plOuvrirLancer(uid, { source = null } = {}) {
     if (!run && p.draft) { toast(tr('plui.pl.brouillon-titre'), true); return; }
     if (PL_LAN.editeur) { try { PL_LAN.editeur.detruire(); } catch { /* déjà défait */ } }
     const definition = run ? run.definition : p.definition;
-    Object.assign(PL_LAN, { uid, source, pipeline: p || false, nom: p ? p.name : run.pipeline_name, definition, editeur: null, ajustements: [], saisie: run ? plLanSaisieDepuis(definition, run.entrees) : {} });
+    Object.assign(PL_LAN, { mrs: null, uid, source, pipeline: p || false, nom: p ? p.name : run.pipeline_name, definition, editeur: null, ajustements: [], saisie: run ? plLanSaisieDepuis(definition, run.entrees) : {} });
     $('#plLancerTitre').textContent = run ? tr('plui.lancer.titre-relance', { nom: PL_LAN.nom, id: run.id }) : tr('plui.lancer.titre', { nom: PL_LAN.nom });
     $('#plLancerRefus').textContent = '';
     $('#plLancerVa').innerHTML = '';

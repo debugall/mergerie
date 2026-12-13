@@ -270,8 +270,7 @@ PL_ACTIONS['ticket-lancer'] = async (b) => {
   const uid = ($('#confirmBody .pl-ticket-pipeline') || {}).value || choix[0].uid;
   const d = await busy(b, () => plPoster(`/pipelines/${uid}/tickets`, { tickets: [{ key: b.dataset.key, summary: b.dataset.summary || '' }] }));
   const n = (d.runs || []).length;
-  toast(tr('plui.ticket.lance', { n, count: n }));
-  if ((d.refuses || []).length) toast(tr('plui.ticket.refuses', { tickets: d.refuses.map((r) => `${r.key} (${r.erreur})`).join(' ; ') }), true);
+  toast(tr('plui.ticket.lance', { n, count: n }));   // un seul ticket : refusé, le serveur répond 409 et `plPoster` l'affiche
   plOuvrirPipelines();
   refreshStatus();
 };

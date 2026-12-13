@@ -11,6 +11,7 @@ const path = require('node:path');
 const { startApp, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
 const { R, N, F, doc, DEPART, ecran } = require('./helpers/pipeline-editeur');
 const DICO = require('../public/i18n/pipelines.js');
+const DICO_ED = require('../public/i18n/pipelines-editeur.js');
 
 const { dispo } = navigateurDispo();
 const sansAccent = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -31,6 +32,15 @@ describe('Pipelines — l’aide de la palette à l’écran', { skip: dispo ? f
     const repo = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'app-')));
     const depot = (await app.api('POST', '/api/repos', { url: repo.url, project: 'grp/paiement' })).body.id;
     await app.api('POST', '/api/verifiers', { name: 'lint', kind: 'commands', commands: ['true'], timeout_s: 60, run_base: 0, repos: [{ repo_id: depot, mode: 'worktree' }] });
+    // Pour les champs du panneau : un second dépôt et un second vérificateur (une liste à ordonner), un profil
+    // d'agent, et un skill « de dépôt » posé là où le scan va chercher le clone de grp/paiement.
+    await app.api('POST', '/api/repos', { url: 'https://gitlab.test/grp/compta', project: 'grp/compta' });
+    await app.api('POST', '/api/verifiers', { name: 'unit', kind: 'commands', commands: ['true'], timeout_s: 60, run_base: 0, repos: [{ repo_id: depot, mode: 'worktree' }] });
+    assert.ok((await app.api('POST', '/api/agents', { name: 'Relecteur', kind: 'explore' })).status < 400, 'le profil d’agent est créé');
+    const clone = path.join((await app.api('GET', '/api/config')).body.clone_path, 'grp__paiement', '.claude/skills/revue-maison');
+    fs.mkdirSync(clone, { recursive: true });
+    fs.writeFileSync(path.join(clone, 'SKILL.md'), '---\nname: revue-maison\ndescription: Relit selon les règles du dépôt.\n---\n\nRelis.\n');
+    await app.api('POST', '/api/skills/rescan');
     catalogue = (await app.api('GET', '/api/pipeline-node-types')).body;
     navigateur = await lancerNavigateur();
     page = await navigateur.newPage({ viewport: { width: 1500, height: 950 } });
@@ -275,6 +285,263 @@ describe('Pipelines — l’aide de la palette à l’écran', { skip: dispo ? f
       const bancales = v.erreurs.filter((m) => !A_REGLER.includes(m.code) || !neufs.some((n) => n.cle === m.cle));
       assert.deepEqual(bancales, [], `${t.type} : le montage inséré est valide`);
     });
+  });
+
+  /* ---------- LES TYPES DE CHAMPS DU PANNEAU D'UN NŒUD (champs.js, champs-listes.js) ----------
+     Chaque champ est rempli par le vrai geste ; l'effet se lit dans le document de l'écran (`definition()`),
+     puis par l'API une fois enregistré quand le champ part au serveur. */
+  const champ = (cle) => e.panneau.locator(`[data-champ="${cle}"]`);
+  /* Attendre qu'un paramètre du nœud vaille `voulu` dans le document de l'écran (undefined : clé absente). */
+  const attendreParam = (cle, nom, voulu) => page.waitForFunction(([c, k, v]) => {
+    const n = PL_FEN.editeur.definition().noeuds.find((x) => x.cle === c);
+    return n && JSON.stringify((n.params || {})[k]) === v;
+  }, [cle, nom, voulu === undefined ? undefined : JSON.stringify(voulu)]);
+  /* Choisir dans un combo à recherche du panneau : taper (facultatif), puis cliquer l'option (sa valeur, ou un
+     filtre Playwright comme `{ hasText }`). */
+  async function choisirCombo(racine, combo, texte, option) {
+    const saisie = racine.locator(`[data-combo="${combo}"]`);
+    await saisie.click();
+    if (texte) await saisie.pressSequentially(texte);
+    const opts = racine.locator('.combo-options:not([hidden]) .combo-opt[data-v]');
+    const opt = typeof option === 'string' ? opts.and(page.locator(`[data-v=${JSON.stringify(option)}]`)) : opts.filter(option);
+    await opt.first().waitFor();
+    await opt.first().click();
+  }
+
+  test('Ch-horaire / Ch-depots / nombre — l’horaire, les dépôts (base, retirer une ligne) et « − » d’un déclencheur horaire, relus par l’API', async () => {
+    await e.ouvrir(doc([N('depart', 'declencheur.horaire', 0, 0, { nom: 'Chaque matin' }), N('ok', 'approbation', 1, 0, { nom: 'OK', params: { texte: 'On continue ?' } })], [F('f1', 'depart', 'fait', 'ok')]));
+    await e.selectionner('depart');
+    // l'horaire : un texte libre, avec sa note
+    assert.equal(await champ('horaire').getAttribute('data-type-champ'), 'horaire');
+    assert.equal(await champ('horaire').locator('.pl-champ-note').isVisible(), true, 'la note de syntaxe');
+    await champ('horaire').locator('[data-v]').fill('weekly mon,thu 07:00');
+    await attendreParam('depart', 'horaire', 'weekly mon,thu 07:00');
+    await champ('horaire').locator('[data-v]').fill('');
+    await attendreParam('depart', 'horaire', undefined);
+    await champ('horaire').locator('[data-v]').fill('daily 06:30');
+    await attendreParam('depart', 'horaire', 'daily 06:30');
+    // les dépôts : deux lignes, une base choisie sur la seconde, puis la première retirée
+    const ligne = (k) => champ('depots').locator(`.pl-depot[data-rang="${k}"]`);
+    await champ('depots').locator('[data-ajouter-depot]').click();
+    await choisirCombo(ligne(0), 'pl-depot-id', 'paie', 'gitlab:grp/paiement');
+    await attendreParam('depart', 'depots', [{ depot: 'gitlab:grp/paiement' }]);
+    await champ('depots').locator('[data-ajouter-depot]').click();
+    await choisirCombo(ligne(1), 'pl-depot-id', 'compta', 'gitlab:grp/compta');
+    await attendreParam('depart', 'depots', [{ depot: 'gitlab:grp/paiement' }, { depot: 'gitlab:grp/compta' }]);
+    // la forge n'est pas joignable ici : la branche tapée reste proposée (saisie libre)
+    await choisirCombo(ligne(1), 'pl-depot-base', 'develop', 'develop');
+    await attendreParam('depart', 'depots', [{ depot: 'gitlab:grp/paiement' }, { depot: 'gitlab:grp/compta', base: 'develop' }]);
+    await ligne(0).locator('[data-retirer]').click();
+    await attendreParam('depart', 'depots', [{ depot: 'gitlab:grp/compta', base: 'develop' }]);
+    assert.equal(await champ('depots').locator('.pl-depot').count(), 1, 'une seule ligne reste à l’écran');
+    assert.equal(await ligne(0).locator('[data-combo="pl-depot-base"]').inputValue(), 'develop');
+    // « − » d'un nombre : part du défaut (20), et s'arrête au minimum (1)
+    await champ('max_par_jour').locator('[data-pas="-1"]').click();
+    await attendreParam('depart', 'max_par_jour', 19);
+    assert.equal(await champ('max_par_jour').locator('[data-v]').inputValue(), '19');
+    await champ('simultanes').locator('[data-pas="-1"]').click();
+    await attendreParam('depart', 'simultanes', 1);
+    const p = await e.enregistrer(`Horaire ${Date.now()}`);
+    const d = p.definition.noeuds.find((n) => n.cle === 'depart').params;
+    assert.equal(d.horaire, 'daily 06:30');
+    assert.deepEqual(d.depots, [{ depot: 'gitlab:grp/compta', base: 'develop' }]);
+    assert.equal(d.max_par_jour, 19);
+    assert.equal(d.simultanes, 1);
+  });
+
+  test('Ch-evenement — l’événement d’un déclencheur : la liste proposée est celle du catalogue', async () => {
+    await e.ouvrir(doc([N('depart', 'declencheur.evenement', 0, 0, { nom: 'Sur événement' }), N('ok', 'approbation', 1, 0, { nom: 'OK', params: { texte: 'On continue ?' } })], [F('f1', 'depart', 'fait', 'ok')]));
+    await e.selectionner('depart');
+    const saisie = champ('evenement').locator('[data-v]');
+    const liste = await saisie.getAttribute('list');
+    assert.deepEqual(await page.locator(`${R} datalist[id="${liste}"] option`).evaluateAll((os) => os.map((o) => o.value)), catalogue.evenements, 'les événements du catalogue');
+    assert.equal(await champ('evenement').locator('.pl-champ-note').isVisible(), true);
+    await saisie.fill(catalogue.evenements[0]);
+    await attendreParam('depart', 'evenement', catalogue.evenements[0]);
+    await saisie.fill('');
+    await attendreParam('depart', 'evenement', undefined);
+  });
+
+  test('Ch-noeud — choisir un nœud amont du bon type, revenir à « le plus proche » ; sans candidat, la note le dit', async () => {
+    const s = socle();
+    s.noeuds.push(N('diag', 'diagnostic', 4, 0, { nom: 'Diagnostic' }));
+    s.fleches.push(F('f4', 'verif', 'echec', 'diag'));
+    await e.ouvrir(s);
+    await e.selectionner('diag');
+    const options = (cle) => champ(cle).locator('option').evaluateAll((os) => os.map((o) => o.value));
+    assert.deepEqual(await options('verification'), ['', 'verif'], 'seules les Vérifications en amont');
+    assert.deepEqual(await options('session'), ['', 'codage'], 'seuls les Codages en amont');
+    assert.equal(await champ('verification').locator('.pl-champ-note').count(), 0);
+    await champ('verification').locator('[data-v]').selectOption('verif');
+    await attendreParam('diag', 'verification', 'verif');
+    await champ('session').locator('[data-v]').selectOption('codage');
+    await attendreParam('diag', 'session', 'codage');
+    await champ('verification').locator('[data-v]').selectOption('');
+    await attendreParam('diag', 'verification', undefined);
+    // sans aucun nœud du type en amont : seule l'option vide, et la note nomme le type attendu
+    await e.ouvrir(doc([DEPART(), N('diag', 'diagnostic', 1, 0, { nom: 'Diagnostic' })], [F('f1', 'depart', 'fait', 'diag')]));
+    await e.selectionner('diag');
+    assert.deepEqual(await options('verification'), ['']);
+    assert.equal(await champ('verification').locator('.pl-champ-note').textContent(), DICO_ED.fr['pled.noeud.aucun'].replace('{types}', DICO.fr['pl.noeud.verification.nom']));
+  });
+
+  test('Ch-profil — le profil d’agent d’un Codage : choisi dans la liste, puis « Aucun profil » retire la clé', async () => {
+    await e.ouvrir(socle());
+    await e.selectionner('codage');
+    await choisirCombo(champ('profil'), 'pl-profil', 'Relec', 'Relecteur');
+    await attendreParam('codage', 'profil', 'Relecteur');
+    assert.equal(await champ('profil').locator('[data-combo="pl-profil"]').inputValue(), 'Relecteur');
+    await choisirCombo(champ('profil'), 'pl-profil', '', '');
+    await attendreParam('codage', 'profil', undefined);
+    await page.waitForFunction((sel) => document.querySelector(sel).value === '', `${R} [data-champ="profil"] [data-combo="pl-profil"]`);
+  });
+
+  test('Ch-skill — « méthode : skill » fait paraître le champ ; le skill choisi garde son nom et son dépôt', async () => {
+    const s = socle();
+    s.noeuds.push(N('diag', 'diagnostic', 4, 0, { nom: 'Diagnostic' }));
+    s.fleches.push(F('f4', 'verif', 'echec', 'diag'));
+    await e.ouvrir(s);
+    await e.selectionner('diag');
+    assert.equal(await champ('skill').count(), 0, 'masqué tant que la méthode est « intégrée »');
+    await champ('methode').locator('[data-v]').selectOption('skill');
+    await champ('skill').waitFor();
+    await choisirCombo(champ('skill'), 'pl-skill', 'revue', { hasText: 'revue-maison' });
+    await attendreParam('diag', 'skill', { name: 'revue-maison', depot: 'gitlab:grp/paiement' });
+    assert.equal(await champ('skill').locator('[data-combo="pl-skill"]').inputValue(), 'revue-maison — grp/paiement');
+  });
+
+  test('Ch-formulaire — le formulaire de lancement : ajouter, retirer, type, libellé, obligatoire ; « Lancer… » marque l’obligatoire d’un *', async () => {
+    await e.ouvrir(doc([DEPART(), N('ok', 'approbation', 1, 0, { nom: 'OK', params: { texte: 'On continue ?' } })], [F('f1', 'depart', 'fait', 'ok')]));
+    await e.selectionner('depart');
+    const form = champ('formulaire');
+    const ligne = (k) => form.locator(`.pl-form-ligne[data-rang="${k}"]`);
+    const formulaire = async () => (await e.definition()).formulaire;
+    const attendreForm = (pred) => page.waitForFunction(pred);
+    assert.equal(await form.locator('.pl-champ-note').textContent(), DICO_ED.fr['pled.form.vide']);
+    const types = catalogue.types_formulaire;
+    for (let k = 0; k < 3; k += 1) {
+      await form.locator('[data-ajouter-champ]').click();
+      await ligne(k).waitFor();
+    }
+    let f = await formulaire();
+    assert.deepEqual(f.map((c) => c.type), types.slice(0, 3), 'chaque ajout prend un type pas encore pris');
+    assert.deepEqual(f.map((c) => c.libelle), types.slice(0, 3).map((t) => DICO.fr[`pl.typeform.${t}`]));
+    assert.ok(f.every((c) => c.obligatoire === false));
+    // retirer celui du milieu
+    await ligne(1).locator('[data-retirer]').click();
+    await attendreForm(() => PL_FEN.editeur.definition().formulaire.length === 2);
+    assert.equal(await form.locator('.pl-form-ligne').count(), 2);
+    // le premier : un libellé et obligatoire ; le dernier change de type
+    await ligne(0).locator('[data-libelle]').fill('Ticket Jira');
+    await ligne(0).locator('[data-obligatoire]').click();
+    const autre = types.find((t) => t !== types[2] && t !== types[0]);
+    await ligne(1).locator('[data-type]').selectOption(autre);
+    await attendreForm(() => { const x = PL_FEN.editeur.definition().formulaire; return x[0].libelle === 'Ticket Jira' && x[0].obligatoire === true; });
+    f = await formulaire();
+    assert.deepEqual(f.map((c) => [c.type, c.libelle, c.obligatoire]), [[types[0], 'Ticket Jira', true], [autre, DICO.fr[`pl.typeform.${types[2]}`], false]]);
+    const p = await e.enregistrer(`Formulaire ${Date.now()}`);
+    assert.deepEqual(p.definition.formulaire, f, 'relu par l’API');
+    assert.equal(p.draft, false, 'un pipeline valide, donc lançable');
+    // « Lancer… » : le champ obligatoire porte son *, l'autre se dit facultatif
+    await e.fermer();
+    await page.evaluate(() => plCharger({ force: true }));
+    await page.locator(`#plListe [data-action="pl-lancer"][data-uid="${p.uid}"]`).click();
+    await page.locator('#plLancerModal:not([hidden])').waitFor();
+    const lchamp = (cle) => page.locator(`#plLancerForm [data-champ="${cle}"]`);
+    await lchamp(f[0].cle).waitFor();
+    assert.match(await lchamp(f[0].cle).locator('.pl-lchamp-nom').textContent(), /^Ticket Jira\s*\*$/);
+    assert.equal(await lchamp(f[1].cle).locator('.pl-lrequis').count(), 0);
+    await page.locator('#plLancerModal .pl-fen-pied [data-action="pl-lan-fermer"]').click();
+    await page.locator('#plLancerModal').waitFor({ state: 'hidden' });
+  });
+
+  test('Ch-var — « Insérer une variable » (en ligne) pose {{nœud.sortie}} au curseur, et la variable se montre par le nom du nœud', async () => {
+    const s = socle();
+    s.noeuds.push(N('ok', 'approbation', 4, 0, { nom: 'Feu vert' }));
+    s.fleches.push(F('f4', 'verif', 'fait', 'ok'));
+    await e.ouvrir(s);
+    await e.selectionner('ok');
+    const zone = champ('texte').locator('[data-v]');
+    await zone.fill('AB');
+    await attendreParam('ok', 'texte', 'AB');
+    // le curseur entre A et B, au clavier
+    await zone.press('End');
+    await zone.press('ArrowLeft');
+    await champ('texte').locator('[data-var]').click();
+    const menu = page.locator(`${R} .pl-menu`);
+    await menu.waitFor();
+    await menu.locator('[data-cherche$=" verif.verdict"]').click();
+    await menu.waitFor({ state: 'detached' });
+    await attendreParam('ok', 'texte', 'A{{verif.verdict}}B');
+    assert.equal(await zone.inputValue(), 'A{{verif.verdict}}B');
+    const pastille = champ('texte').locator('.pl-var');
+    assert.equal(await pastille.count(), 1);
+    assert.equal(await pastille.getAttribute('data-connue'), '1');
+    assert.equal(await pastille.textContent(), 'Vérification.verdict', 'montrée par le NOM du nœud');
+    assert.equal(await page.locator(`${R} .pl-plein`).count(), 0, 'sans passer par le plein écran');
+  });
+
+  test('Ch-conditions — ajouter et retirer une ligne de règle, « toutes » / « au moins une », relu par l’API', async () => {
+    const s = socle();
+    s.noeuds.push(N('cond', 'condition', 4, 0, { nom: 'Condition' }));
+    s.fleches.push(F('f4', 'verif', 'fait', 'cond'));
+    await e.ouvrir(s);
+    await e.selectionner('cond');
+    const regle = champ('regle');
+    const ligne = (k) => regle.locator(`.pl-cond-ligne[data-rang="${k}"]`);
+    assert.equal(await regle.locator('.pl-cond-ligne').count(), 1, 'une ligne vide pour commencer');
+    assert.equal(await regle.locator('[data-mode]').count(), 0, 'pas de mode à une seule ligne');
+    // 1re ligne : un texte « contient » …
+    await ligne(0).locator('[data-gauche]').selectOption('review.rapport');
+    await page.waitForFunction((sel) => document.querySelector(sel).value === 'contient', `${R} [data-champ="regle"] .pl-cond-ligne[data-rang="0"] [data-op]`);
+    await ligne(0).locator('[data-droite]').fill('RAS');
+    await attendreParam('cond', 'regle', { tous: [{ gauche: 'review.rapport', op: 'contient', droite: 'RAS' }] });
+    // … 2e ligne : un nombre, le champ de droite devient numérique
+    await regle.locator('[data-ajouter-ligne]').click();
+    await ligne(1).locator('[data-gauche]').selectOption('review.note');
+    await page.waitForFunction((sel) => { const x = document.querySelector(sel); return x && x.type === 'number'; }, `${R} [data-champ="regle"] .pl-cond-ligne[data-rang="1"] [data-droite]`);
+    await ligne(1).locator('[data-op]').selectOption('>=');
+    await ligne(1).locator('[data-droite]').fill('8');
+    const deux = [{ gauche: 'review.rapport', op: 'contient', droite: 'RAS' }, { gauche: 'review.note', op: '>=', droite: 8 }];
+    await attendreParam('cond', 'regle', { tous: deux });
+    // à deux lignes, le mode paraît : « au moins une »
+    await regle.locator('[data-mode]').selectOption('un');
+    await attendreParam('cond', 'regle', { un: deux });
+    // retirer la 1re : il reste la seconde, et le mode disparaît
+    await ligne(0).locator('[data-retirer]').click();
+    await attendreParam('cond', 'regle', { un: [deux[1]] });
+    assert.equal(await regle.locator('.pl-cond-ligne').count(), 1);
+    assert.equal(await regle.locator('[data-mode]').count(), 0);
+    const p = await e.enregistrer(`Condition ${Date.now()}`);
+    assert.deepEqual(p.definition.noeuds.find((n) => n.cle === 'cond').params.regle, { un: [deux[1]] });
+  });
+
+  test('vérificateurs et nombre — cocher, descendre, décocher ; « − » s’arrête au minimum ; relu par l’API', async () => {
+    await e.ouvrir(socle());
+    await e.selectionner('verif');
+    const liste = champ('verificateurs');
+    await liste.locator('.pl-verif[data-nom="unit"]').waitFor();
+    assert.equal(await liste.locator('.pl-verif[data-nom="lint"][data-coche]').count(), 1);
+    // cocher « unit » : il passe en second ; puis descendre « lint » : l'ordre s'inverse
+    await liste.locator('[data-verif="unit"]').click();
+    await attendreParam('verif', 'verificateurs', ['lint', 'unit']);
+    await liste.locator('[data-descendre="lint"]').click();
+    await attendreParam('verif', 'verificateurs', ['unit', 'lint']);
+    assert.deepEqual(await liste.locator('.pl-verif[data-coche]').evaluateAll((els) => els.map((x) => x.dataset.nom)), ['unit', 'lint'], 'l’ordre se voit');
+    assert.equal(await liste.locator('[data-descendre="lint"]').isDisabled(), true, 'le dernier ne descend plus');
+    // décocher « unit » : la ligne reste, décochée
+    await liste.locator('[data-verif="unit"]').click();
+    await attendreParam('verif', 'verificateurs', ['lint']);
+    await liste.locator('.pl-verif[data-nom="unit"]:not([data-coche])').waitFor();
+    // « − » sur les essais : 2 (défaut) → 1, puis reste à 1
+    await champ('essais').locator('[data-pas="-1"]').click();
+    await attendreParam('verif', 'essais', 1);
+    await champ('essais').locator('[data-pas="-1"]').click();
+    assert.equal(await champ('essais').locator('[data-v]').inputValue(), '1');
+    const p = await e.enregistrer(`Vérifs ${Date.now()}`);
+    const v = p.definition.noeuds.find((n) => n.cle === 'verif').params;
+    assert.deepEqual(v.verificateurs, ['lint']);
+    assert.equal(v.essais, 1);
   });
 
   test('aucune erreur JavaScript pendant ces parcours', () => { assert.deepEqual(erreurs, []); });

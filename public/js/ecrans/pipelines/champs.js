@@ -148,13 +148,6 @@ PLED_CHAMPS.evenement = {
     <datalist id="${x.id}-liste">${(x.ed.cat.evenements || []).map((e) => `<option value="${esc(e)}"></option>`).join('')}</datalist><p class="pl-champ-note">${esc(tr('pled.evenement.note'))}</p>`,
   cabler: plEdChampTexteCabler,
 };
-PLED_CHAMPS.liste = {
-  html: (x) => `<textarea class="pl-saisie" id="${x.id}" data-v rows="3" ${x.off}>${esc(Array.isArray(x.v) ? x.v.join('\n') : '')}</textarea><p class="pl-champ-note">${esc(tr('pled.liste.note'))}</p>`,
-  cabler: (x, el) => {
-    const champ = el.querySelector('[data-v]');
-    champ.addEventListener('input', () => plEdChampPoser(x.ed, x.cle, x.c, champ.value.split('\n').map((s) => s.trim()).filter(Boolean), false));
-  },
-};
 function plEdChampLongHtml(x, lignes, plein) {
   return `<textarea class="pl-saisie" id="${x.id}" data-v rows="${lignes}" spellcheck="false" ${x.off}>${esc(x.v != null ? x.v : '')}</textarea>
     <div class="pl-champ-outils"><button type="button" class="btn btn-sm btn-ghost" data-var ${x.off}>${esc(tr('pled.vars.inserer'))}</button>

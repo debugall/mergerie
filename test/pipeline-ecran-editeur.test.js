@@ -589,5 +589,379 @@ describe('Pipelines — l’éditeur à l’écran', { skip: dispo ? false : MSG
     assert.equal(await e.editeur.getAttribute('data-modifie'), '0', 'le consulter ne le modifie pas');
   });
 
+  /* ---------- la fenêtre autour du dessin : enregistrer, conflit, quitter, dupliquer, exporter, tiroirs ---------- */
+
+  const BTN = (action) => page.locator(`#plEditeurModal [data-action="pl-ed-${action}"]`);
+  const T = '#plEditeurTiroir';
+  const tiroir = { locator: (sel) => page.locator(`${T} ${sel}`), waitFor: (o) => page.locator(T).waitFor(o) };
+  const nomsAffiches = () => page.locator(`${R} .pl-noeud`).evaluateAll((els) => Object.fromEntries(els.map((b) => [b.dataset.cle, b.querySelector('.pl-noeud-nom').textContent])));
+  const lirePipeline = async (uid) => (await app.api('GET', `/api/pipelines/${uid}`)).body;
+  const parNom = async (nom) => ((await app.api('GET', '/api/pipelines')).body.pipelines || []).find((x) => x.name === nom);
+  const renommer = async (cle, nom) => {
+    await e.selectionner(cle);
+    await e.panneau.locator('[data-commun="nom"]').fill(nom);
+    await page.waitForFunction(({ c, n }) => PL_FEN.editeur.definition().noeuds.find((x) => x.cle === c).nom === n, { c: cle, n: nom });
+    await page.waitForFunction((sel) => document.querySelector(sel).dataset.modifie === '1', R);
+  };
+  /* Un enregistrement d'un autre onglet, par l'API : la version que la fenêtre a lue est périmée. */
+  async function enregistrerAilleurs(uid) {
+    const p = await lirePipeline(uid);
+    const definition = JSON.parse(JSON.stringify(p.definition));
+    definition.noeuds.find((n) => n.cle === 'a').nom = 'Depuis ailleurs';
+    const r = await app.api('PUT', `/api/pipelines/${uid}`, { name: p.name, definition, version: p.version });
+    assert.ok(r.status < 400, `enregistrement concurrent refusé : ${JSON.stringify(r.body)}`);
+  }
+
+  test('F4 — enregistrer sans nom : le champ est signalé, rien n’est envoyé au serveur', async () => {
+    await e.nouveau();
+    await e.palette('agent').locator('[data-ajouter]').click();
+    await e.boite('agent').waitFor();
+    assert.equal(await page.locator('#plEditeurNom').inputValue(), '');
+    const avant = ((await app.api('GET', '/api/pipelines')).body.pipelines || []).map((p) => p.uid).sort();
+    const envois = [];
+    const ecoute = (r) => { if (r.method() !== 'GET' && /\/api\/pipelines\/?$/.test(new URL(r.url()).pathname)) envois.push(r.method()); };
+    page.on('request', ecoute);
+    try {
+      await BTN('enregistrer').click();
+      await page.locator('#plEditeurNom[aria-invalid="true"]').waitFor();
+      assert.equal(await page.locator('#plEditeurNom').evaluate((x) => x.classList.contains('is-invalid')), true);
+      assert.ok(await page.locator(`#${await page.locator('#plEditeurNom').getAttribute('aria-describedby')}`).textContent(), 'un message sous le champ');
+    } finally { page.off('request', ecoute); }
+    assert.deepEqual(envois, [], 'aucun POST');
+    assert.deepEqual(((await app.api('GET', '/api/pipelines')).body.pipelines || []).map((p) => p.uid).sort(), avant, 'la liste des pipelines n’a pas bougé');
+    assert.equal(await page.locator('#plEditeurModal').isVisible(), true, 'la fenêtre reste ouverte, le dessin avec');
+  });
+
+  test('F7 — « modifié ailleurs » → « Recharger » : l’écran montre la version du serveur, plus rien de modifié', async () => {
+    const uid = await e.ouvrir(chaine());
+    await enregistrerAilleurs(uid);
+    await renommer('b', 'Depuis ici');
+    await BTN('enregistrer').click();
+    await page.locator('#plEditeurAlerte [data-action="pl-ed-recharger"]').click();
+    await page.waitForFunction((sel) => { const b = document.querySelector(`${sel} .pl-noeud[data-cle="a"] .pl-noeud-nom`); return b && b.textContent === 'Depuis ailleurs'; }, R);
+    const p = await lirePipeline(uid);
+    assert.deepEqual(await nomsAffiches(), Object.fromEntries(p.definition.noeuds.map((n) => [n.cle, n.nom])), 'les noms à l’écran sont ceux de l’API');
+    assert.deepEqual(await e.definition(), p.definition);
+    assert.equal(await e.editeur.getAttribute('data-modifie'), '0');
+    assert.equal(await page.locator('#plEditeurAlerte').isHidden(), true, 'l’alerte est partie');
+    // la version relue est la bonne : enregistrer maintenant passe
+    await renommer('c', 'Après rechargement');
+    const apres = await e.enregistrer();
+    assert.equal(apres.definition.noeuds.find((n) => n.cle === 'a').nom, 'Depuis ailleurs');
+  });
+
+  test('F8 — « modifié ailleurs » → « Enregistrer comme copie » : une copie porte la retouche locale, l’original est intact', async () => {
+    const uid = await e.ouvrir(chaine());
+    const nom = await page.locator('#plEditeurNom').inputValue();
+    await enregistrerAilleurs(uid);
+    await renommer('b', 'Retouche locale');
+    await BTN('enregistrer').click();
+    await page.locator('#plEditeurAlerte [data-action="pl-ed-copie"]').click();
+    let copie = null;
+    await attendreServeur(async () => !!(copie = await parNom(`${nom} (copie)`)), 'la copie, en base');
+    const lue = await lirePipeline(copie.uid);
+    assert.notEqual(lue.uid, uid);
+    assert.equal(lue.definition.noeuds.find((n) => n.cle === 'b').nom, 'Retouche locale', 'la retouche non enregistrée est dans la copie');
+    const original = await lirePipeline(uid);
+    assert.equal(original.definition.noeuds.find((n) => n.cle === 'b').nom, 'B', 'l’original n’a pas reçu la retouche');
+    assert.equal(original.definition.noeuds.find((n) => n.cle === 'a').nom, 'Depuis ailleurs', 'ni perdu ce qui venait d’ailleurs');
+    await page.waitForFunction((n) => document.querySelector('#plEditeurNom').value === n, `${nom} (copie)`);
+    await page.waitForFunction((sel) => document.querySelector(sel).dataset.modifie === '0', R);
+  });
+
+  test('F11 — Échap sur un dessin modifié demande confirmation au lieu de fermer', async () => {
+    await e.ouvrir(chaine());
+    await renommer('a', 'Pas encore enregistré');
+    await e.touche('Escape');                                    // le premier Échap vide la sélection…
+    await page.locator(`${R} .pl-noeud[data-sel]`).first().waitFor({ state: 'detached' });
+    await page.keyboard.press('Escape');                         // …le second veut fermer la fenêtre
+    await page.locator('#confirmModal').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#plEditeurModal').isVisible(), true, 'pas fermée sans le dire');
+    await page.locator('#confirmCancel').click();
+    await page.locator('#confirmModal').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#plEditeurModal').isVisible(), true);
+    assert.equal((await e.noeud('a')).nom, 'Pas encore enregistré', 'le dessin est intact');
+    assert.equal(await e.editeur.getAttribute('data-modifie'), '1');
+  });
+
+  test('F15 — « Dupliquer » un dessin modifié : la copie contient la retouche non enregistrée', async () => {
+    const uid = await e.ouvrir(chaine());
+    const nom = await page.locator('#plEditeurNom').inputValue();
+    await renommer('b', 'Retouche à copier');
+    await BTN('dupliquer').click();
+    let copie = null;
+    await attendreServeur(async () => !!(copie = await parNom(`${nom} (copie)`)), 'la copie, en base');
+    assert.equal((await lirePipeline(copie.uid)).definition.noeuds.find((n) => n.cle === 'b').nom, 'Retouche à copier');
+    assert.equal((await lirePipeline(uid)).definition.noeuds.find((n) => n.cle === 'b').nom, 'B', 'l’original n’est pas touché');
+    // la fenêtre montre maintenant la copie, enregistrée
+    await page.waitForFunction((n) => document.querySelector('#plEditeurNom').value === n, `${nom} (copie)`);
+    await page.waitForFunction((sel) => document.querySelector(sel).dataset.modifie === '0', R);
+    assert.equal((await e.noeud('b')).nom, 'Retouche à copier');
+  });
+
+  test('F16 — « Exporter » un dessin modifié : confirmation d’abord, puis le fichier se télécharge', async () => {
+    const uid = await e.ouvrir(chaine());
+    await renommer('a', 'Non exporté');
+    await BTN('exporter').click();
+    await page.locator('#confirmModal').waitFor({ state: 'visible' });
+    const [fichier] = await Promise.all([page.waitForEvent('download'), page.locator('#confirmOk').click()]);
+    const lu = JSON.parse(fs.readFileSync(await fichier.path(), 'utf8'));
+    assert.equal(lu.name, (await lirePipeline(uid)).name);
+    assert.equal(lu.definition.noeuds.find((n) => n.cle === 'a').nom, 'A', 'c’est la version enregistrée qui part, comme la confirmation l’annonce');
+    assert.equal(await e.editeur.getAttribute('data-modifie'), '1', 'exporter ne jette pas la retouche');
+  });
+
+  test('F18 — tiroir des versions : ouvrir / refermer, voir puis « Revenir », fermer par ×, restaurer depuis la liste', async () => {
+    const uid = await e.ouvrir(chaine());
+    await e.selectionner('b');
+    await page.keyboard.press('Delete');
+    await e.boite('b').waitFor({ state: 'detached' });
+    await e.enregistrer();
+    const courante = (await lirePipeline(uid)).definition;
+    let avec = null;
+    for (const v of (await app.api('GET', `/api/pipelines/${uid}/versions`)).body.versions) {
+      if ((await app.api('GET', `/api/pipelines/${uid}/versions/${v.n}`)).body.definition.noeuds.some((n) => n.cle === 'b')) avec = v.n;
+    }
+    assert.ok(avec != null);
+    const voir = tiroir.locator(`[data-action="pl-ed-version-voir"][data-n="${avec}"]`);
+    // le bouton ouvre, le même bouton referme
+    await BTN('historique').click();
+    await voir.waitFor();
+    await BTN('historique').click();
+    await tiroir.waitFor({ state: 'hidden' });
+    // voir une ancienne version, puis « Revenir » : la version courante, rien d'écrit
+    await BTN('historique').click();
+    await voir.click();
+    await e.boite('b').waitFor();
+    await page.locator('#plEditeurAlerte [data-action="pl-ed-recharger"]').click();
+    await e.boite('b').waitFor({ state: 'detached' });
+    assert.deepEqual(await e.definition(), courante, 'le canevas montre la version courante');
+    assert.deepEqual((await lirePipeline(uid)).definition, courante, 'l’API n’a pas bougé');
+    assert.equal(await e.editeur.getAttribute('data-modifie'), '0');
+    // la croix ferme le tiroir
+    await BTN('historique').click();
+    await voir.waitFor();
+    await tiroir.locator('[data-action="pl-ed-tiroir-fermer"]').click();
+    await tiroir.waitFor({ state: 'hidden' });
+    // restaurer directement depuis la liste
+    await BTN('historique').click();
+    await tiroir.locator(`[data-action="pl-ed-version-restaurer"][data-n="${avec}"]`).click();
+    await attendreServeur(async () => (await lirePipeline(uid)).definition.noeuds.some((n) => n.cle === 'b'), 'la version restaurée, en base');
+    await e.boite('b').waitFor();
+    await page.waitForFunction((sel) => document.querySelector(sel).dataset.modifie === '0', R);
+  });
+
+  test('F19 — « Journal du déclencheur » d’un pipeline automatique : ses lignes, ou « rien encore »', async () => {
+    const uid = await e.ouvrir(doc([N('depart', 'declencheur.evenement', 0, 0, { nom: 'À chaque MR', params: { evenement: 'mr.created' } }), N('fin', 'sortie', 1, 0, { nom: 'Fin', params: { variante: 'notifier', texte: 'x' } })],
+      [F('f1', 'depart', 'fait', 'fin')]));
+    await BTN('journal-decl').waitFor({ state: 'visible' });
+    await BTN('journal-decl').click();
+    await page.locator(`${T} .pl-journal-decl, ${T} .pl-vide`).first().waitFor();
+    const lignes = (await app.api('GET', `/api/pipelines/${uid}/trigger-log`)).body.lignes;
+    assert.equal(await tiroir.locator('.pl-journal-decl .pl-log-l').count(), lignes.length, 'une ligne par entrée du journal');
+    assert.equal(await tiroir.locator('.pl-vide').count(), lignes.length ? 0 : 1);
+    await BTN('journal-decl').click();
+    await tiroir.waitFor({ state: 'hidden' });
+    // un pipeline manuel n'a pas ce bouton
+    await e.ouvrir(chaine());
+    assert.equal(await BTN('journal-decl').isHidden(), true);
+  });
+
+  test('F20 — « Simuler » : les étapes du tiroir sont celles de l’API, pour le dessin À L’ÉCRAN', async () => {
+    const uid = await e.ouvrir(chaine());
+    await e.selectionner('b');
+    await e.panneau.locator('[data-commun="inactif"]').click();     // une retouche non enregistrée : B sera sauté
+    await page.locator(`${R} .pl-noeud[data-cle="b"][data-inactif]`).waitFor();
+    await BTN('simuler').click();
+    await tiroir.locator('.pl-etape[data-cle]').first().waitFor();
+    const sim = (await app.api('POST', `/api/pipelines/${uid}/simulate`, { definition: await e.definition(), entrees: {} })).body;
+    assert.deepEqual(await tiroir.locator('.pl-etape[data-cle]').evaluateAll((els) => els.map((x) => x.dataset.cle)), sim.etapes.map((x) => x.cle));
+    assert.deepEqual(await tiroir.locator('.pl-etape-sautee').evaluateAll((els) => els.map((x) => x.dataset.cle)), ['b'], 'la retouche non enregistrée est simulée');
+    await BTN('simuler').click();
+    await tiroir.waitFor({ state: 'hidden' });
+  });
+
+  test('F21 — pastilles erreurs / avertissements : le tiroir des messages, un clic vise le nœud', async () => {
+    await e.ouvrir(doc([DEPART(), N('a', 'agent', 1, 0, { nom: 'A', params: { profil: 'x', demande: 'x' } }), N('b', 'sortie', 2, 0, { nom: 'B', params: { variante: 'notifier', texte: 'Vu : {{fantome.rapport}}' } }),
+      N('z', 'sortie', 1, 1, { nom: 'Seul', params: { variante: 'notifier', texte: 'x' } })],
+    [F('f1', 'depart', 'fait', 'a'), F('f2', 'a', 'fait', 'b')]));
+    const v = (await app.api('POST', '/api/pipelines/validate', { definition: await e.definition() })).body;
+    assert.ok(v.erreurs.some((m) => m.cle === 'b'), 'une erreur sur B');
+    assert.ok(v.avertissements.some((m) => m.cle === 'z'), 'un avertissement sur le nœud inatteignable');
+    const puceErr = page.locator('#plEditeurEtat [data-action="pl-ed-erreurs"][data-etat="brouillon"]');
+    const puceAv = page.locator('#plEditeurEtat [data-action="pl-ed-erreurs"]:not([data-etat])');
+    await puceErr.waitFor();
+    await puceAv.click();
+    await tiroir.locator('.pl-msg').first().waitFor();
+    assert.equal(await tiroir.locator('.pl-msg-err').count(), v.erreurs.length);
+    assert.equal(await tiroir.locator('.pl-msg-av').count(), v.avertissements.length);
+    await tiroir.locator('.pl-msg-av [data-cle="z"]').first().click();
+    await page.locator(`${R} .pl-noeud[data-cle="z"][data-sel]`).waitFor();
+    await tiroir.locator('.pl-msg-err [data-cle="b"]').first().click();
+    await page.locator(`${R} .pl-noeud[data-cle="b"][data-sel]`).waitFor();
+    assert.equal(await page.locator(`${R} .pl-noeud[data-cle="z"][data-sel]`).count(), 0, 'la sélection a suivi');
+    await puceErr.click();
+    await tiroir.waitFor({ state: 'hidden' });
+  });
+
+  /* ---------- le canevas : multi-sélection, zoom, annuler à la souris, tout sélectionner ---------- */
+
+  test('C8 — Maj+clic : deux nœuds sélectionnés, le panneau « plusieurs » ; Suppr retire la sélection', async () => {
+    await e.ouvrir(chaine());
+    await e.selectionner('a');
+    await e.nomDe('b').click({ modifiers: ['Shift'] });
+    await page.locator(`${R} .pl-noeud[data-cle="b"][data-sel]`).waitFor();
+    assert.equal(await page.locator(`${R} .pl-noeud[data-cle="a"][data-sel]`).count(), 1, 'A reste sélectionné');
+    await e.panneau.locator('[data-pan="copier"]').waitFor();
+    assert.equal(await e.panneau.locator('[data-commun="nom"]').count(), 0, 'pas le panneau d’un seul nœud');
+    assert.match(await e.panneau.locator('.pl-pan-tete h3').textContent(), /2/);
+    await e.touche('Delete');
+    await e.boite('a').waitFor({ state: 'detached' });
+    await e.boite('b').waitFor({ state: 'detached' });
+    assert.deepEqual((await e.definition()).noeuds.map((n) => n.cle), ['depart', 'c']);
+  });
+
+  test('C12 — Ctrl+molette zoome : `data-zoom` change, le pipeline n’est pas modifié', async () => {
+    await e.ouvrir(chaine());
+    const zoom = async () => Number(await e.editeur.getAttribute('data-zoom'));
+    const z0 = await zoom();
+    const fond = await e.zone.boundingBox();
+    await page.mouse.move(fond.x + 60, fond.y + fond.height - 140);
+    await page.keyboard.down('Control');
+    try { await page.mouse.wheel(0, 120); } finally { await page.keyboard.up('Control'); }
+    await page.waitForFunction(({ sel, z }) => Number(document.querySelector(sel).dataset.zoom) < z, { sel: R, z: z0 });
+    const z1 = await zoom();
+    await page.keyboard.down('Control');
+    try { await page.mouse.wheel(0, -120); } finally { await page.keyboard.up('Control'); }
+    await page.waitForFunction(({ sel, z }) => Number(document.querySelector(sel).dataset.zoom) > z, { sel: R, z: z1 });
+    assert.equal(await e.editeur.getAttribute('data-modifie'), '0', 'zoomer n’est pas modifier');
+  });
+
+  test('C15 — les boutons ↶ ↷ de la barre annulent et rétablissent', async () => {
+    await e.ouvrir(chaine());
+    const annuler = page.locator(`${R} [data-outil="annuler"]`), refaire = page.locator(`${R} [data-outil="refaire"]`);
+    assert.equal(await annuler.isDisabled(), true, 'rien à annuler à l’ouverture');
+    const avant = JSON.stringify(await e.definition());
+    await e.selectionner('b');
+    await e.panneau.locator('[data-pan="supprimer"]').click();
+    await e.boite('b').waitFor({ state: 'detached' });
+    const apres = JSON.stringify(await e.definition());
+    await annuler.click();
+    await page.waitForFunction((v) => JSON.stringify(PL_FEN.editeur.definition()) === v, avant);
+    await e.boite('b').waitFor();
+    await page.waitForFunction((sel) => !document.querySelector(`${sel} [data-outil="refaire"]`).disabled, R);
+    await refaire.click();
+    await page.waitForFunction((v) => JSON.stringify(PL_FEN.editeur.definition()) === v, apres);
+    await e.boite('b').waitFor({ state: 'detached' });
+  });
+
+  test('C19 — Ctrl+A sélectionne tous les nœuds', async () => {
+    await e.ouvrir(chaine());
+    await e.touche('Control+a');
+    await page.waitForFunction((sel) => document.querySelectorAll(`${sel} .pl-noeud[data-sel]`).length === 4, R);
+    assert.deepEqual(await page.locator(`${R} .pl-noeud[data-sel]`).evaluateAll((els) => els.map((x) => x.dataset.cle).sort()), ['a', 'b', 'c', 'depart']);
+    await e.panneau.locator('[data-pan="copier"]').waitFor();
+    assert.match(await e.panneau.locator('.pl-pan-tete h3').textContent(), /4/);
+  });
+
+  /* ---------- le panneau : champs communs, « Ensuite → », liens, changer de type, pied ---------- */
+
+  test('P4 — la « Note » d’un nœud : dans le document, puis en base après enregistrement', async () => {
+    await e.ouvrir(chaine());
+    await e.selectionner('a');
+    await e.panneau.locator('[data-commun="note"]').fill('À relire avant fusion');
+    await page.waitForFunction(() => PL_FEN.editeur.definition().noeuds.find((n) => n.cle === 'a').note === 'À relire avant fusion');
+    const p = await e.enregistrer();
+    assert.equal(p.definition.noeuds.find((n) => n.cle === 'a').note, 'À relire avant fusion');
+    await e.selectionner('a');
+    await e.panneau.locator('[data-commun="note"]').fill('');
+    await page.waitForFunction(() => !('note' in PL_FEN.editeur.definition().noeuds.find((n) => n.cle === 'a')));
+  });
+
+  test('P5 — « Délai (min) » : 0 devient 1, vide retire la clé (document, puis API)', async () => {
+    await e.ouvrir(chaine());
+    await e.selectionner('b');
+    const delai = e.panneau.locator('[data-commun="delai_min"]');
+    await delai.fill('0');
+    await page.waitForFunction(() => PL_FEN.editeur.definition().noeuds.find((n) => n.cle === 'b').delai_min === 1);
+    let p = await e.enregistrer();
+    assert.equal(p.definition.noeuds.find((n) => n.cle === 'b').delai_min, 1);
+    await e.selectionner('b');
+    await e.panneau.locator('[data-commun="delai_min"]').fill('');
+    await page.waitForFunction(() => !('delai_min' in PL_FEN.editeur.definition().noeuds.find((n) => n.cle === 'b')));
+    p = await e.enregistrer();
+    assert.equal('delai_min' in p.definition.noeuds.find((n) => n.cle === 'b'), false);
+  });
+
+  test('P7 — « Ensuite → » « nouveau nœud… » : on choisit un type, il est posé et relié', async () => {
+    await e.ouvrir(chaine());
+    await e.selectionner('c');
+    await e.panneau.locator('[data-ensuite="fait"] select').selectOption('__nouveau');
+    await e.choisirType('git');
+    await page.locator(`${R} .pl-noeud[data-type="git"]`).waitFor();
+    const d = await e.definition();
+    const neuf = d.noeuds.find((n) => n.type === 'git');
+    assert.ok(d.fleches.some((f) => f.de === 'c' && f.issue === 'fait' && f.vers === neuf.cle), 'relié depuis l’issue choisie');
+    await page.locator(`${R} .pl-fleche[data-de="c"][data-issue="fait"][data-vers="${neuf.cle}"]`).waitFor();
+    assert.equal(new Set(d.noeuds.map((n) => `${n.col}:${n.lig}`)).size, d.noeuds.length, 'dans une case libre');
+  });
+
+  test('P8 — le × d’une ligne « Ensuite » délie : la flèche disparaît du dessin et du document', async () => {
+    await e.ouvrir(chaine());
+    await e.selectionner('a');
+    await e.panneau.locator('[data-ensuite="fait"] [data-delier="f2"]').click();
+    await e.fl('f2').waitFor({ state: 'detached' });
+    assert.deepEqual((await e.definition()).fleches.map((f) => f.id), ['f1', 'f3']);
+    await e.panneau.locator('[data-ensuite="fait"] [data-delier]').first().waitFor({ state: 'detached' });
+    assert.equal(await e.boite('b').count(), 1, 'le nœud d’arrivée reste');
+  });
+
+  test('P9 — les liens du panneau : un message mène au nœud, une ligne « Ensuite » à sa flèche', async () => {
+    await e.ouvrir(doc([DEPART(), N('a', 'agent', 1, 0, { nom: 'A', params: { profil: 'x', demande: 'x' } }), N('b', 'sortie', 2, 0, { nom: 'B', params: { variante: 'notifier', texte: 'Vu : {{fantome.rapport}}' } })],
+      [F('f1', 'depart', 'fait', 'a'), F('f2', 'a', 'fait', 'b')]));
+    await e.valide();
+    await e.panneau.locator('[data-messages] [data-aller-noeud="b"]').first().click();
+    await page.locator(`${R} .pl-noeud[data-cle="b"][data-sel]`).waitFor();
+    assert.equal(await e.panneau.getAttribute('data-sel'), 'noeud');
+    await e.selectionner('a');
+    await e.panneau.locator('[data-ensuite="fait"] [data-aller-fleche="f2"]').click();
+    await page.locator(`${R} .pl-fleche[data-id="f2"][data-sel]`).waitFor();
+    assert.equal(await e.panneau.getAttribute('data-sel'), 'fleche');
+  });
+
+  test('P10 — changer de type, confirmation REFUSÉE : type et flèches inchangés', async () => {
+    await e.ouvrir(doc([DEPART(), N('v', 'verification', 1, 0, { nom: 'V' }), N('x', 'sortie', 2, 0, { nom: 'X' }), N('y', 'sortie', 2, 1, { nom: 'Y' })],
+      [F('f1', 'depart', 'fait', 'v'), F('f2', 'v', 'echec', 'x'), F('f3', 'v', 'branche_cassee', 'y')]));
+    const avant = JSON.stringify(await e.definition());
+    await e.selectionner('v');
+    await e.panneau.locator('[data-pan="type"]').click();
+    await e.choisirType('agent');
+    await page.locator('#confirmModal').waitFor({ state: 'visible' });
+    await page.locator('#confirmCancel').click();
+    await page.locator('#confirmModal').waitFor({ state: 'hidden' });
+    await e.selectionner('x');                                     // un geste de plus : le refus est passé avant lui
+    assert.equal(JSON.stringify(await e.definition()), avant, 'rien n’a changé');
+    assert.equal(await e.boite('v').getAttribute('data-type'), 'verification');
+    assert.equal(await e.fl('f3').count(), 1, 'la flèche « branche cassée » est toujours dessinée');
+    assert.equal(await e.editeur.getAttribute('data-modifie'), '0');
+  });
+
+  test('P11 — pied du panneau : « Dupliquer » ajoute un nœud du même type ; « Copier » puis Ctrl+V colle la sélection', async () => {
+    await e.ouvrir(chaine());
+    await e.selectionner('b');
+    await e.panneau.locator('[data-pan="dupliquer"]').click();
+    await page.waitForFunction(() => PL_FEN.editeur.definition().noeuds.length === 5);
+    assert.equal((await e.definition()).noeuds.filter((n) => n.type === 'agent').length, 2);
+    await e.selectionner('a');
+    await e.nomDe('c').click({ modifiers: ['Shift'] });
+    await page.locator(`${R} .pl-noeud[data-cle="c"][data-sel]`).waitFor();
+    await e.panneau.locator('[data-pan="copier"]').click();
+    await e.touche('Control+v');
+    await page.waitForFunction(() => PL_FEN.editeur.definition().noeuds.length === 7);
+    const types = (await e.definition()).noeuds.map((n) => n.type);
+    assert.equal(types.filter((t) => t === 'codage').length, 2);
+    assert.equal(types.filter((t) => t === 'sortie').length, 2);
+  });
+
   test('aucune erreur JavaScript pendant ces parcours', () => { assert.deepEqual(erreurs, []); });
 });
