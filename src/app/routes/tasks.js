@@ -183,6 +183,21 @@ app.post('/api/tasks/:id/chaine/relancer', wrap(async (req, res) => {
   if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
   res.json(await chaineVerif.relancer(Number(req.params.id)));
 }));
+// « Corriger avec l'agent » : la session reprend l'échec de l'étape `index` (branche rouge) et corrige.
+// La consigne qui partirait, à relire et ajuster avant de lancer ; `consigne` dans le corps : la version ajustée.
+app.get('/api/tasks/:id/chaine/corriger', wrap((req, res) => {
+  if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
+  res.json(chaineVerif.apercuCorrection(Number(req.params.id), Number(req.query.index)));
+}));
+// « Mettre à jour avec la base et relancer » : sans IA si le merge est propre, par la session en conflit.
+app.post('/api/tasks/:id/chaine/maj-base', wrap(async (req, res) => {
+  if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
+  res.json(await chaineVerif.rattraper(Number(req.params.id)));
+}));
+app.post('/api/tasks/:id/chaine/corriger', wrap(async (req, res) => {
+  if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
+  res.json(await chaineVerif.corriger(Number(req.params.id), Number(req.body && req.body.index), { consigne: req.body && req.body.consigne }));
+}));
 app.delete('/api/tasks/:id', wrap((req, res) => {
   /* LA SESSION D'UN COLLÈGUE NE SE SUPPRIME PAS : la supprimer ici retirerait son fichier du
      dépôt, et la ligne disparaîtrait chez son auteur au `pull` suivant. On la range. */

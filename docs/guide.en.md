@@ -1066,6 +1066,32 @@ instruction has it read the test repository directly. It ends with a cause:
 **Two rounds at most** per verifier; beyond that, it is your turn. `Run again` after a fix by hand gives
 the diagnosis its rounds back. The chain waits for a diagnosis to finish before starting anything else.
 
+**Fix with the agent.** Red branch, chain stopped: the card and the timeline (AI Dev, Supervision) offer **`Fix with
+the agent`**. The session that wrote the code takes the failure with the instruction to **fix** its branch — even
+past the two diagnosis rounds, since you ask for it; the timeline calls that round “Fix”. It pushes: the commits
+change and the chain reruns the branch. It pushes nothing (it ran the tests and they pass, or the cause was outside
+the code): the branch is **rerun once on the same commits**, and the chain moves on if it is green. When nothing
+changed since the failure and the diagnosis concluded neither environment nor flaky scenario, `Fix with the agent`
+comes first and `Run again` becomes **`Rerun unchanged`**: the same commits will most likely give the same red —
+only useful if you repaired something outside the code.
+
+The button first opens **the prompt about to be sent**: read it, add your guidance wherever you like (“start with
+the container logs”, “don't touch the schema”), then **`Start the fix`**. `Back to the original prompt` undoes your
+changes. Keep the `DIAGNOSTIC` block at the end: the chain reads the conclusion from it — removed, it is put back.
+
+**Update with the base and rerun.** Green base, red branch: often the branch is simply **behind** — the fix that
+makes the base pass landed after it started. When the chain stops, Mergerie measures that lag without touching
+anything (then every ten minutes while it waits); when behind, the card and the timeline offer **`Update with main
+(3 commits) and rerun`**, ahead of the other actions. Clean merge: Mergerie merges the base into the branch and
+pushes, **no AI and no force**. Conflicts: the session that wrote the code gets the merge to do and the conflicting
+files, resolves them and finishes the merge; Mergerie pushes after its pass. Either way the commits change and the
+chain reruns the branch; the card shows the pushed commit, or what the agent did. A merge, never a rebase: a merge
+request's branch is not rewritten.
+
+What the agent gets, on every round (diagnosis or fix): **the verifier's commands in order**, each with its exit
+code, and the output of the failing one; the failing tests with their messages; the end of the log. Each finished
+round says on the timeline and the card whether it **pushed a commit** (its short SHA) or **no commit**.
+
 **The tests, then “validated”.** Below the chain, **`Write the tests at the end of the chain`** adds a last
 step once everything is green. Ticked, it opens an **`Expected scenario`** box: what to add as tests — the
 journey, the data, the expected result. Optional (without it, the agent decides which tests to add), it is

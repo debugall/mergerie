@@ -175,7 +175,8 @@ function etapesChaine(task, chaine) {
         let etat = 'fait';
         if (s.diag.en_cours) etat = 'en_cours';
         else if (s.diag.cause && s.diag.cause !== 'branche') etat = 'a_toi';
-        out.push({ cle: 'diag', nom: s.verifier_name, verifier_id: s.verifier_id, etat, n: s.diag.rounds, detail: s.diag.cause || '' });
+        out.push({ cle: 'diag', nom: s.verifier_name, verifier_id: s.verifier_id, etat, n: s.diag.rounds, detail: s.diag.cause || '', ...(s.diag.corriger ? { corriger: true } : {}),
+          ...(s.diag.pousse != null ? { pousse: s.diag.pousse, sha: s.diag.sha || null } : {}) });
       }
     }
   } else {
@@ -374,7 +375,13 @@ function continuer(task, etapes, courante, cibles, chaine) {
     if (['review', 'fix', 'converge-fin'].includes(e.cle)) return { action: 'converge' };
   }
   if (e && (e.etat === 'echec' || e.etat === 'a_toi') && (e.cle === 'diag' || e.cle === 'verif' || e.cle.startsWith('scen-'))) {
-    return task.verify_chain ? { action: 'chaine' } : null;
+    if (!task.verify_chain) return null;
+    /* La branche casse un vérificateur et rien n'a bougé depuis : rejouer redonnerait le même rouge. On propose de
+       CORRIGER (la session reprend l'échec), et rejouer reste possible, annoncé « sans changement ». */
+    const i = chaine && chaine.rejeu_sans_changement ? (chaine.steps || []).findIndex((s) => s.corrigeable) : -1;
+    // La branche en retard sur sa base : la frise propose aussi de la mettre à jour, devant.
+    const maj = chaine && chaine.retard ? { maj: { base: chaine.retard.base, commits: chaine.retard.commits } } : {};
+    return i >= 0 ? { action: 'chaine-corriger', etape: i, ...maj } : { action: 'chaine', ...maj };
   }
   // Rien d'arrêté, mais la chaîne n'est jamais partie alors que le code est poussé : elle se démarre.
   const pousse = etapes.some((x) => x.cle === 'push' && x.etat === 'fait');

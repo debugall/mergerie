@@ -11,6 +11,7 @@ function friseLibelle(e, { sansProjet = false } = {}) {
   let libelle;
   if (e.cle === 'verif') libelle = tr(e.cote ? `cockpit.wf.verif-${e.cote}` : 'cockpit.wf.verif', v);
   else if (e.cle === 'review' && !e.n) libelle = tr('cockpit.wf.review-0', v);
+  else if (e.cle === 'diag' && e.corriger) libelle = tr('cockpit.wf.diag-fix', v);   // « Corriger avec l'agent »
   else libelle = tr(`cockpit.wf.${e.cle}`, v);
   // Plusieurs projets (ou dossiers) : chacun a ses étapes, la frise dit lequel.
   return e.projet && !sansProjet && !e.cle.startsWith('scen-') ? `${e.projet} · ${libelle}` : libelle;
@@ -20,7 +21,11 @@ function friseDetail(e) {
   if (e.note != null) out.push(tr('cockpit.wf.note', { note: String(e.note).replace('.', ',') }));
   if (e.essai > 1) out.push(tr('task.chaine.attempt', { n: e.essai }));
   if (e.cle === 'converge-fin' && e.detail) out.push(tr(`cockpit.wf.fin.${e.detail}`));
-  else if (e.cle === 'diag' && e.detail) out.push(tr(`task.chaine.diag.cause.${e.detail}`));
+  else if (e.cle === 'diag' && (e.detail || e.pousse != null)) {
+    if (e.detail) out.push(tr(`task.chaine.diag.cause.${e.detail}`));
+    // A-t-elle poussé un correctif ? Son SHA court, ou « aucun commit ».
+    if (e.pousse != null) out.push(e.pousse ? tr('cockpit.wf.diag.pushed', { sha: e.sha || '' }) : tr('cockpit.wf.diag.no-commit'));
+  }
   else if (e.cle === 'mr' && e.etat === 'saute' && e.detail) out.push(tr(`cockpit.wf.mr.${e.detail}`));
   // Session commune : un dépôt que l'agent n'a pas eu à toucher — la raison de l'étape sautée.
   else if (e.cle === 'commit' && e.etat === 'saute') out.push(tr('cockpit.wf.commit.unchanged'));
@@ -268,9 +273,19 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
   };
   // Arrêtée sur une étape : « Continuer » fait repartir le déroulé (une question, elle, ouvre la session).
   const k = wf.continuer;
-  const continuer = k ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="${esc(s.kind || 'code')}" data-action="${esc(k.action)}"
+  /* La branche casse un vérificateur sans que rien ait bougé : « Corriger avec l'agent » passe devant, et rejouer
+     reste là, annoncé « sans changement ». */
+  /* La branche en retard sur sa base : « Mettre à jour avec <base> » passe devant tout le reste. */
+  const majBtn = k && k.maj ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="code" data-action="chaine-maj"
+      title="${esc(tr('cockpit.wf.chaine-maj-title', { base: k.maj.base }))}">${svgIco('merge')}${esc(tr('cockpit.wf.chaine-maj', { base: k.maj.base }))}</button>` : '';
+  const continuerSeul = k && k.action === 'chaine-corriger' ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="code" data-action="chaine-corriger"
+      data-etape="${Number(k.etape) || 0}" title="${esc(tr('cockpit.wf.continue.chaine-corriger'))}">${svgIco('bot')}${esc(tr('task.chaine.fix'))}</button>
+    <button type="button" class="btn btn-sm frise-continuer" data-frise-continuer="${s.id}" data-kind="code" data-action="chaine"
+      title="${esc(tr('task.chaine.relaunch-same-title'))}">${svgIco('refresh')}${esc(tr('task.chaine.relaunch-same'))}</button>` : k ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="${esc(s.kind || 'code')}" data-action="${esc(k.action)}"
       data-targets="${esc((k.targets || []).join(','))}" title="${esc(tr(`cockpit.wf.continue.${k.action}`))}">
       <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : k.action === 'suivi' ? 'repeat' : 'play'}"/></svg>${esc(tr(k.plan ? 'cockpit.wf.read-plan' : k.action === 'repondre' ? 'cockpit.wf.answer' : k.action === 'suivi' ? 'local.btn.replay-followup' : 'cockpit.wf.continue'))}</button>` : '';
+  // Avec la mise à jour devant, les autres boutons ne sont plus primaires.
+  const continuer = majBtn ? `${majBtn} ${continuerSeul.replaceAll('btn btn-sm btn-primary frise-continuer', 'btn btn-sm frise-continuer')}` : continuerSeul;
   let continuerPose = false;
   /* Une bande : le rail des phases, puis le détail de la phase ouverte. `ref` distingue les bandes d'une même
      frise ; la première qui porte l'étape arrêtée reçoit « Continuer », sous cette phase. */
@@ -368,6 +383,9 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const id = Number(b.dataset.friseContinuer);
   const kind = b.dataset.kind === 'local' ? 'local' : 'code';
+  // « Corriger avec l'agent » : d'abord le prompt, relu et ajusté dans sa fenêtre.
+  if (b.dataset.action === 'chaine-maj') { majBaseChaine(id, b); return; }
+  if (b.dataset.action === 'chaine-corriger') { ouvrirCorrectionChaine(id, Number(b.dataset.etape) || 0, b); return; }
   if (b.dataset.action === 'repondre') {
     await ouvrirSession(id, kind);
     /* Plusieurs projets ou dossiers : ce qui attend (un plan, des questions) vit sur LEURS lignes, repliées par

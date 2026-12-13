@@ -1,4 +1,5 @@
 'use strict';
+// @expose ouvrirCorrectionChaine, majBaseChaine
 /* LA CHAÎNE DE VALIDATION D'UNE SESSION DE CODAGE : le choix dans la fenêtre de session (des
    vérificateurs dans l'ordre où ils tourneront) et son état sur la carte — vérificateur par vérificateur,
    la base puis la branche, l'essai en cours, et « Relancer » quand elle attend l'utilisateur. */
@@ -170,9 +171,11 @@ function coteChaineHtml(quoi, c) {
 /* Le diagnostic de la branche : en cours, ou ce qu'il a conclu — la preuve au survol et dessous. */
 function diagChaineHtml(d) {
   if (!d) return '';
-  if (d.en_cours) return `<span class="tag to_review task-chaine-diag" title="${esc(tr('task.chaine.diag.title'))}">${esc(tr('task.chaine.diag.running', { n: d.rounds, max: d.max }))}</span>`;
-  if (!d.cause) return '';
-  return `<span class="tag task-chaine-diag is-${esc(d.cause)}" title="${esc(d.preuve || '')}">${esc(tr(`task.chaine.diag.cause.${d.cause}`))}</span>`
+  if (d.en_cours) return `<span class="tag to_review task-chaine-diag" title="${esc(tr('task.chaine.diag.title'))}">${esc(d.corriger ? tr('task.chaine.diag.fixing') : tr('task.chaine.diag.running', { n: d.rounds, max: d.max }))}</span>`;
+  // Le tour fini a-t-il poussé ? Un commit (SHA court) ou rien : on le voit sans ouvrir la session.
+  const pousse = d.pousse == null ? '' : ` <span class="tag ${d.pousse ? 'verify ok' : 'muted'} task-chaine-pousse">${esc(d.pousse ? tr('cockpit.wf.diag.pushed', { sha: d.sha || '' }) : tr('cockpit.wf.diag.no-commit'))}</span>`;
+  if (!d.cause) return pousse;
+  return `<span class="tag task-chaine-diag is-${esc(d.cause)}" title="${esc(d.preuve || '')}">${esc(tr(`task.chaine.diag.cause.${d.cause}`))}</span>${pousse}`
     + (d.preuve && d.cause !== 'branche' ? `<span class="task-chaine-preuve">${esc(d.preuve)}</span>` : '');
 }
 /* L'ÉTAPE TESTS SUR LA CARTE : ce qui a été écrit, où, par quel vérificateur c'est prouvé, et la merge request
@@ -227,6 +230,16 @@ function rejeuChaineHtml(sc, verifierId) {
   const r = sc && sc.rejeu && sc.rejeu.find((x) => x.verifier_id === verifierId);
   return r ? coteChaineHtml('tests', r) : '';
 }
+/* La dernière mise à jour avec la base : l'agent résout encore les conflits, ou le commit poussé — par Mergerie
+   (merge propre) ou par l'agent. */
+function majChaineHtml(m) {
+  if (!m || !m.base) return '';
+  if (m.en_cours) return `<span class="tag task-chaine-maj">${svgIco('bot')}${esc(tr('task.chaine.maj-running', { base: m.base }))}</span>`;
+  if (m.conflits && m.agent_pousse != null) {
+    return `<span class="tag ${m.agent_pousse ? 'verify ok' : 'muted'} task-chaine-maj">${esc(tr(m.agent_pousse ? 'task.chaine.maj-agent-pushed' : 'task.chaine.maj-agent-none', { base: m.base }))}</span>`;
+  }
+  return m.sha ? `<span class="tag verify ok task-chaine-maj">${esc(tr('task.chaine.maj-pushed', { base: m.base, sha: m.sha }))}</span>` : '';
+}
 function chaineHtml(t) {
   const c = t && t.chaine;
   if (!c || !c.steps || !c.steps.length) return '';
@@ -238,14 +251,24 @@ function chaineHtml(t) {
       ${s.head.etat === 'broken' && !(s.diag && (s.diag.en_cours || s.diag.cause === 'branche')) ? `<span class="tag stale">${esc(tr('task.chaine.head-broken'))}</span>` : ''}
       ${diagChaineHtml(s.diag)}
     </li>`).join('');
+  /* Branche rouge, rien de changé depuis : « Corriger avec l'agent » d'abord ; « Relancer » devient « Rejouer sans
+     changement », qui ne vaut que si quelque chose a été réparé hors du code. */
+  const aCorriger = c.status === 'attention' ? c.steps.findIndex((s) => s.corrigeable) : -1;
+  /* La branche en retard sur sa base : la mettre à jour passe devant — le correctif qui fait passer la base n'y
+     est peut-être pas encore. */
+  const r = c.status === 'attention' ? c.retard : null;
+  const maj = r
+    ? `<button type="button" class="btn btn-sm btn-primary" data-chaine-maj="${t.id}" title="${esc(tr('task.chaine.maj-title', { base: r.base }))}">${svgIco('merge')}${esc(tr('task.chaine.maj-n', { base: r.base, n: r.commits, count: r.commits }))}</button>${r.conflits ? ` <span class="tag muted task-chaine-maj-conflits">${esc(tr('task.chaine.maj-conflicts'))}</span>` : ''}` : '';
+  const corriger = aCorriger >= 0
+    ? `<button type="button" class="btn btn-sm${c.rejeu_sans_changement && !r ? ' btn-primary' : ''}" data-chaine-corriger="${t.id}" data-index="${aCorriger}" title="${esc(tr('task.chaine.fix-title'))}">${svgIco('bot')}${esc(tr('task.chaine.fix'))}</button>` : '';
   const relancer = c.status === 'attention'
-    ? `<button type="button" class="btn btn-sm" data-chaine-relancer="${t.id}">${esc(tr('task.chaine.relaunch'))}</button>` : '';
+    ? `<button type="button" class="btn btn-sm" data-chaine-relancer="${t.id}"${c.rejeu_sans_changement ? ` title="${esc(tr('task.chaine.relaunch-same-title'))}"` : ''}>${esc(tr(c.rejeu_sans_changement ? 'task.chaine.relaunch-same' : 'task.chaine.relaunch'))}</button>` : '';
   /* La frise de la carte dit déjà où en est chaque vérificateur : le détail (côtés, essais, preuves du
      diagnostic) reste replié, ouvert au clic, et le reste malgré le rafraîchissement. Les tests écrits, eux,
      restent sous les yeux : c'est là que se lit ce qui reste à faire à la main. */
   const ouvert = chaineDepliees.has(t.id);
   return `<div class="task-chaine is-${esc(c.status)}" data-chaine-task="${t.id}">
-    <span class="task-chaine-titre">${esc(tr(`task.chaine.status.${c.status}`))}</span> ${relancer}
+    <span class="task-chaine-titre">${esc(tr(`task.chaine.status.${c.status}`))}</span> ${maj} ${corriger} ${relancer} ${majChaineHtml(c.maj)}
     <button type="button" class="btn btn-sm btn-ghost task-chaine-bascule" data-chaine-bascule="${t.id}" aria-expanded="${ouvert}">${esc(tr(ouvert ? 'task.chaine.fold' : 'task.chaine.unfold'))}</button>
     <div class="task-chaine-corps"${ouvert ? '' : ' hidden'}><ol class="task-chaine-etapes">${etapes}</ol></div>${scenarioChaineHtml(t.id, c.scenario)}</div>`;
 }
@@ -278,6 +301,10 @@ document.addEventListener('click', (e) => {
 document.addEventListener('click', async (e) => {
   const v = e.target.closest && e.target.closest('[data-chaine-verif]');
   if (v) { openVerifyReport(Number(v.dataset.chaineVerif)); return; }
+  const m = e.target.closest && e.target.closest('[data-chaine-maj]');
+  if (m) { majBaseChaine(Number(m.dataset.chaineMaj), m); return; }
+  const f = e.target.closest && e.target.closest('[data-chaine-corriger]');
+  if (f) { ouvrirCorrectionChaine(Number(f.dataset.chaineCorriger), Number(f.dataset.index), f); return; }
   const b = e.target.closest && e.target.closest('[data-chaine-relancer]');
   if (!b) return;
   try {
@@ -286,3 +313,44 @@ document.addEventListener('click', async (e) => {
   } catch (err) { toast(explainError(err.message), true); }
   loadTasks();
 });
+
+/* « CORRIGER AVEC L'AGENT » : le prompt qui partira, relu et ajusté avant le lancement. La carte et la frise (Dev IA,
+   Supervision) ouvrent la même fenêtre. `bouton` : celui qui l'a ouverte, en attente pendant la lecture. */
+const correctionChaine = { taskId: null, index: 0, origine: '' };
+async function ouvrirCorrectionChaine(taskId, index, bouton = null) {
+  let d;
+  try { d = await busy(bouton, () => api(`/tasks/${taskId}/chaine/corriger?index=${Number(index) || 0}`)); }
+  catch (err) { toast(explainError(err.message), true); return; }
+  Object.assign(correctionChaine, { taskId, index: Number(index) || 0, origine: d.consigne || '' });
+  $('#chaineCorrigerTitre').textContent = d.verifier_name ? tr('task.chaine.fix.modal-title-of', { name: d.verifier_name }) : tr('task.chaine.fix.modal-title');
+  $('#chaineCorrigerConsigne').value = correctionChaine.origine;
+  $('#chaineCorrigerModal').hidden = false;
+  $('#chaineCorrigerConsigne').focus();
+  $('#chaineCorrigerConsigne').setSelectionRange(0, 0);
+  $('#chaineCorrigerConsigne').scrollTop = 0;
+}
+const fermerCorrectionChaine = () => { $('#chaineCorrigerModal').hidden = true; };
+$('#chaineCorrigerAnnuler').addEventListener('click', fermerCorrectionChaine);
+$('#chaineCorrigerReset').addEventListener('click', () => { $('#chaineCorrigerConsigne').value = correctionChaine.origine; });
+$('#chaineCorrigerGo').addEventListener('click', async (e) => {
+  const { taskId, index } = correctionChaine;
+  try {
+    await busy(e.currentTarget, () => api(`/tasks/${taskId}/chaine/corriger`, { method: 'POST', body: { index, consigne: $('#chaineCorrigerConsigne').value } }));
+    fermerCorrectionChaine();
+    toast(tr('task.chaine.fixing'));
+  } catch (err) { toast(explainError(err.message), true); return; }
+  if ($('#tab-task.active.vue-cockpit')) loadCockpit(); else loadTasks();
+  refreshStatus();
+});
+
+/* « METTRE À JOUR AVEC LA BASE ET RELANCER » : la carte et la frise. Le merge propre part sans IA ; en conflit, la
+   session les résout. Dans les deux cas, la chaîne rejoue la branche ensuite. */
+async function majBaseChaine(taskId, bouton = null) {
+  try {
+    const r = await busy(bouton, () => api(`/tasks/${taskId}/chaine/maj-base`, { method: 'POST' }));
+    const base = (r.maj_resultat && r.maj_resultat.base) || '';
+    toast(tr(r.maj_resultat && r.maj_resultat.conflits ? 'task.chaine.maj-agent' : 'task.chaine.maj-done', { base }));
+  } catch (err) { toast(explainError(err.message), true); }
+  if ($('#tab-task.active.vue-cockpit')) loadCockpit(); else loadTasks();
+  refreshStatus();
+}

@@ -241,3 +241,5 @@ body.tab-cachee .sp-commune-bandeau { animation-play-state: paused; }
   -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
 .task-jira-com-plier { margin: 4px 0 0 24px; }
 .task-jira-com-list [data-no-match] { margin: 8px 10px; }
+/* « Corriger avec l'agent » : le prompt se relit et s'ajuste avant de partir — en police fixe, comme il sera lu. */
+.chaine-corriger-consigne { width: 100%; min-height: 360px; font-family: var(--ff-mono); font-size: var(--fs-sm); line-height: 1.45; resize: vertical; }

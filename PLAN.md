@@ -1031,6 +1031,34 @@ sans dépendre de la session câblée : `jobs/chaine-diagnostic.js` reçoit le *
 **vérificateurs** dont on déduit les dépôts de tests et l'**« attendu »** (`scen.verifier_ids`,
 `scen.attendu_cfg`), par défaut ceux de la session. La chaîne câblée ne passe rien et marche à l'identique.
 
+**« Corriger avec l'agent »** (`chaine-verif.corriger`, `POST /api/tasks/:id/chaine/corriger` `{ index }`) : une étape
+dont la branche est `broken` relance `chaine-diagnostic.lancer(…, { corriger: true })` hors du plafond `MAX_DIAG`
+(consigne `task.chaine.diag.steps-fix`, `en_cours.corriger`, recopié dans `dernier.corriger` ; la frise nomme le tour
+« Correction », `cockpit.wf.diag-fix`). Conclue sans nouveau commit (`en_cours.sig` = signature courante),
+`conclureDiagnostics` avance `head.depuis` : la branche se rejoue une fois sur les mêmes commits. `resume` expose
+`corrigeable` par étape et `rejeu_sans_changement` (attention + étape corrigeable dont le diagnostic n'a conclu ni
+`environnement` ni `instable`) ; `workflow.continuer` rend alors `{ action: 'chaine-corriger', etape }`, que
+`friseHtml` dessine en deux boutons (corriger, puis « Rejouer sans changement »). `echecDe` passe à l'agent les
+commandes du run head dans l'ordre (code de sortie, sortie de celle en échec), avant les tests et le journal ;
+`conclureDiagnostics` note `dernier.pousse` (signature changée) et `dernier.sha`, montrés par la frise
+(`cockpit.wf.diag.pushed` / `no-commit`) et la carte.
+
+**Le prompt de correction, relu et ajusté** : `GET /api/tasks/:id/chaine/corriger?index=` rend
+`chaine-verif.apercuCorrection` (`chaine-diagnostic.consigneCorrection`, sans effet) ; la fenêtre
+`#chaineCorrigerModal` (`html/modales/sessions-chaine.html`, `ouvrirCorrectionChaine`, port appelé par la frise)
+renvoie `{ index, consigne }` au POST. `lancer(…, { instruction })` la prend telle quelle via `garantirBloc` : le bloc
+`<<<DIAGNOSTIC nonce>>>` effacé est remis, sinon la conclusion ne se lirait plus.
+
+**« Mettre à jour avec la base et relancer »** (`jobs/chaine-rattrapage.js`, `chaine-verif.rattraper`,
+`POST /api/tasks/:id/chaine/maj-base`) : `signalerAttention` mesure le retard (`git/rattrapage.verifier`, merge-tree en
+mémoire) dans `verif_chaine.rattrapage_json.retard` (valable pour la signature mesurée ; `resume` le remesure en fond
+au-delà de dix minutes) ; `resume.retard` `{ base, commits, conflits }`, `resume.maj` (dernière mise à jour).
+Propre : `rattrapage.recuperer` (merge, commit, push sans forçage) et `task_target.commit_sha` ← le SHA poussé — la
+signature change, la branche se rejoue. En conflit : le merge ouvert est abandonné et la session reçoit un suivi
+(`consigneConflits` : `git merge origin/<base>`, fichiers, `git commit --no-edit`, pas de push) ; `dernier.en_cours`
+bloque la chaîne (`occupee`) jusqu'à `apresSession`, qui note `agent_pousse`. `workflow.continuer` ajoute
+`maj: { base, commits }`, que `friseHtml` dessine en premier (`data-action="chaine-maj"`, `majBaseChaine`).
+
 **Le front** (`public/js/ecrans/pipelines/`, sans bibliothèque ni build) :
 
 | Fichier | Rôle |

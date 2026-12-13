@@ -1709,6 +1709,10 @@ mrsP3x.forEach((mr) => {
         preuve: 'Le scénario échoue sur un délai de connexion au bac à sable de paiement ; la branche ne touche pas ce client.' } } },
   ];
   db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify(etapes), chaineId);
+  /* …et la branche est en retard de trois commits sur `main` (merge propre) : la carte et la frise proposent
+     « Mettre à jour avec main et relancer », devant. En démo, la mesure n'est pas refaite et le geste est décoratif. */
+  db.prepare('UPDATE verif_chaine SET rattrapage_json = ? WHERE id = ?').run(JSON.stringify({ retard: { sig: '', at: at(0.05), projets: [
+    { repo_id: repoIds['groupe/api-core'], project: 'groupe/api-core', base: 'main', branch: 'ai/metrics-endpoint', etat: 'propre', commits: 3, conflits: [] }] } }), chaineId);
 
   /* HORS DÉPÔT, LA CHAÎNE AUSSI : « Cache des tarifs », codée dans le dossier `api-core` de l'utilisateur, sa
      branche poussée — et sa SESSION DE VALIDATION sur le dépôt reconnu par le remote, où la chaîne est passée

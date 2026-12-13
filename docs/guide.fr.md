@@ -1110,6 +1110,35 @@ skill, une consigne intégrée lui fait lire directement le dépôt de tests. El
 main redonne ses tours au diagnostic. La chaîne attend la fin d'un diagnostic avant de lancer quoi que
 ce soit d'autre.
 
+**Corriger avec l'agent.** Branche rouge, chaîne arrêtée : la carte et la frise (Dev IA, Supervision) proposent
+**`Corriger avec l'agent`**. La session qui a écrit le code reprend l'échec avec la consigne de **corriger** sa
+branche — même au-delà des deux tours de diagnostic, c'est toi qui le demandes ; la frise nomme ce tour
+« Correction ». Elle pousse : les commits changent et la chaîne rejoue la branche. Elle ne pousse rien (elle a
+relancé les tests et ils passent, ou la cause était hors du code) : la branche est **rejouée une fois sur les
+mêmes commits**, et la chaîne avance si c'est vert. Quand rien n'a changé depuis l'échec et que le diagnostic n'a
+conclu ni à l'environnement ni à un scénario instable, `Corriger avec l'agent` passe devant et `Relancer` devient
+**`Rejouer sans changement`** : les mêmes commits redonneront sans doute le même rouge — utile seulement si tu as
+réparé quelque chose hors du code.
+
+Le bouton ouvre d'abord **le prompt qui partira** : relis-le, ajoute tes directives où tu veux (« commence par les
+logs du conteneur », « ne touche pas au schéma »), puis **`Lancer la correction`**. `Revenir au prompt d'origine`
+annule tes changements. Garde le bloc `DIAGNOSTIC` de la fin : c'est par lui que la chaîne lit la conclusion — effacé,
+il est remis.
+
+**Mettre à jour avec la base et relancer.** Base verte, branche rouge : souvent, la branche est simplement **en
+retard** — le correctif qui fait passer la base est arrivé après son départ. Quand la chaîne s'arrête, Mergerie
+mesure ce retard sans rien toucher (puis toutes les dix minutes tant qu'elle attend) ; en retard, la carte et la
+frise proposent **`Mettre à jour avec main (3 commits) et relancer`**, devant les autres gestes. Merge propre :
+Mergerie merge la base dans la branche et pousse, **sans IA et sans forçage**. En conflit : la session qui a écrit
+le code reçoit le merge à faire et les fichiers en conflit, les résout et termine le merge ; Mergerie pousse après
+sa passe. Dans les deux cas, les commits changent et la chaîne rejoue la branche ; la carte dit le commit poussé, ou
+ce qu'a fait l'agent. Un merge, jamais un rebase : la branche d'une merge request n'est pas réécrite.
+
+Ce que l'agent reçoit, à chaque tour (diagnostic ou correction) : **les commandes du vérificateur dans l'ordre**,
+chacune avec son code de sortie, et la sortie de celle qui a échoué ; les tests en échec avec leurs messages ; la
+fin du journal. Chaque tour fini dit dans la frise et sur la carte s'il a **poussé un commit** (son SHA court) ou
+**aucun commit**.
+
 **Les tests, puis « validée ».** Sous la chaîne, **`Écrire les tests à la fin de la chaîne`** ajoute une
 dernière étape quand tout est vert. Cochée, la case ouvre une zone **`Scénario attendu`** : ce qu'il faut
 ajouter comme tests — le parcours, les données, le résultat attendu. Facultative (sans elle, l'agent décide

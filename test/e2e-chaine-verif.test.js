@@ -193,6 +193,9 @@ exit 0
     assert.deepEqual(cotes('unitaires'), ['base', 'head', 'head'], 'pas de correctif : la branche ne repart pas');
     assert.equal(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length, 1, 'un seul diagnostic sur ces commits');
     assert.ok(app.db.prepare("SELECT 1 FROM todo WHERE auto_kind = 'chaine_verif' AND auto_ref = ? AND status = 'open'").get(String(id)));
+    // Cause hors du code : rejouer a du sens (l'environnement a pu être réparé) — pas annoncé « sans changement ».
+    assert.equal(c.rejeu_sans_changement, false);
+    assert.equal(c.steps[0].corrigeable, true, 'corriger reste possible : c’est l’utilisateur qui tranche');
   });
 
   test('deux tours de diagnostic au plus, puis « À toi »', async () => {
@@ -204,6 +207,75 @@ exit 0
     assert.equal(c.steps[0].diag.rounds, 2);
     assert.deepEqual(cotes('unitaires'), ['base', 'head', 'head', 'head', 'head', 'head', 'head'], 'deux rouges par commit, trois commits');
     assert.equal(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length, 2);
+  });
+
+  /* LA BRANCHE CASSE TOUJOURS, LES DIAGNOSTICS SONT ÉPUISÉS : « Relancer » rejouerait les mêmes commits pour le même
+     rouge. « Corriger avec l'agent » reprend la session avec l'échec, même au-delà du plafond ; elle pousse, et la
+     chaîne rejoue la branche d'elle-même. */
+  test('diagnostics épuisés : « Corriger avec l’agent » reprend la session, qui pousse, et la chaîne rejoue la branche', async () => {
+    vider();
+    echouer('unitaires', 'head', 6);
+    const id = await session('ai/chaine-corriger', [vApp]);
+    const c = await finie(id);
+    assert.equal(c.status, 'attention', JSON.stringify(c));
+    assert.equal(c.steps[0].diag.rounds, 2);
+    assert.equal(c.rejeu_sans_changement, true, 'mêmes commits, cause dans la branche : rejouer redonnerait le même rouge');
+    assert.equal(c.steps[0].corrigeable, true);
+    // La frise (carte de session, cockpit) propose le même geste.
+    const frise = (await app.api('GET', '/api/tasks')).body.find((x) => x.id === id);
+    assert.deepEqual(frise.workflow.continuer, { action: 'chaine-corriger', etape: 0 });
+
+    // Le prompt se relit avant de partir, et s'ajuste : une directive ajoutée, le bloc DIAGNOSTIC effacé par erreur.
+    const apercu = await app.api('GET', `/api/tasks/${id}/chaine/corriger?index=0`);
+    assert.equal(apercu.status, 200, JSON.stringify(apercu.body));
+    assert.equal(apercu.body.verifier_name, 'unitaires');
+    assert.match(apercu.body.consigne, /te demande de CORRIGER/);
+    const sansBloc = apercu.body.consigne.slice(0, apercu.body.consigne.indexOf('<<<DIAGNOSTIC'));
+    const r = await app.api('POST', `/api/tasks/${id}/chaine/corriger`, { index: 0, consigne: `${sansBloc}\nDIRECTIVE-MAISON : regarde d’abord le cache.` });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const apres = await finie(id);
+    assert.equal(apres.status, 'passed', JSON.stringify(apres));
+    assert.equal(apres.steps[0].diag.rounds, 3, 'au-delà du plafond : c’était demandé');
+    const envoyee = passes(id).filter((p) => /DIRECTIVE-MAISON/.test(p.prompt));
+    assert.equal(envoyee.length, 1, 'la consigne ajustée est celle qui part');
+    assert.match(envoyee[0].prompt, /<<<DIAGNOSTIC [0-9a-f]+/, 'le bloc effacé est remis : la chaîne lit la conclusion');
+    const consignes = passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt));
+    assert.equal(consignes.length, 3);
+    assert.match(consignes[consignes.length - 1].prompt, /te demande de CORRIGER/);
+    // La commande en échec est nommée, avec son code de sortie : de quoi reproduire, même si le journal a été tronqué.
+    assert.match(consignes[consignes.length - 1].prompt, /commandes du vérificateur, dans l’ordre/);
+    assert.match(consignes[consignes.length - 1].prompt, /\[code de sortie 1\] .*unitaires\.sh/);
+    // Elle a poussé : la carte et la frise le disent, avec le commit.
+    const sha = app.db.prepare('SELECT commit_sha FROM task_target WHERE task_id = ?').get(id).commit_sha;
+    assert.equal(apres.steps[0].diag.pousse, true);
+    assert.equal(apres.steps[0].diag.sha, sha.slice(0, 8));
+    // La frise nomme ce tour « Correction », pas « Diagnostic ».
+    const etape = (await app.api('GET', '/api/tasks')).body.find((x) => x.id === id).workflow.etapes.find((e) => e.cle === 'diag');
+    assert.equal(etape.corriger, true);
+    assert.equal(etape.pousse, true);
+    assert.equal(apres.steps[0].diag.corriger, true);
+    assert.ok(!app.db.prepare("SELECT 1 FROM todo WHERE auto_kind = 'chaine_verif' AND auto_ref = ? AND status = 'open'").get(String(id)), 'la todo « À toi » est fermée');
+    // Rien à corriger sur une étape verte.
+    const refus = await app.api('POST', `/api/tasks/${id}/chaine/corriger`, { index: 0 });
+    assert.equal(refus.status, 400);
+  });
+
+  test('« Corriger avec l’agent » sans rien pousser (les tests passent chez lui) : la branche est rejouée et la chaîne avance', async () => {
+    vider();
+    echouer('unitaires', 'head', 2);
+    fs.writeFileSync(path.join(bin, 'cause'), 'DRYRUN_CAUSE=environnement');   // le diagnostic, puis la correction, ne touchent à rien
+    const id = await session('ai/chaine-corriger-rien', [vApp]);
+    const c = await finie(id);
+    assert.equal(c.status, 'attention', JSON.stringify(c));
+    const sha = app.db.prepare('SELECT commit_sha FROM task_target WHERE task_id = ?').get(id).commit_sha;
+    const r = await app.api('POST', `/api/tasks/${id}/chaine/corriger`, { index: 0 });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const apres = await finie(id);
+    fs.unlinkSync(path.join(bin, 'cause'));
+    assert.equal(app.db.prepare('SELECT commit_sha FROM task_target WHERE task_id = ?').get(id).commit_sha, sha, 'aucun commit poussé');
+    assert.equal(apres.status, 'passed', JSON.stringify(apres));
+    assert.deepEqual(cotes('unitaires'), ['base', 'head', 'head', 'head'], 'la branche rejouée une fois, sur les mêmes commits');
+    assert.equal(apres.steps[0].diag.pousse, false, 'la frise et la carte disent « aucun commit »');
   });
 
   test('le skill de diagnostic du dépôt de tests est suivi : son texte est dans la consigne', async () => {
@@ -340,6 +412,87 @@ exit 0
     const avec = (await app.api('POST', '/api/tasks', { kind: 'code', prompt: 'p', auto_push: true, verify_chain: [vApp, 99999], targets: [{ repo_id: repoId, branch: 'ai/y' }] })).body;
     assert.equal(avec.verify_chain, JSON.stringify([vApp]), 'un vérificateur inconnu est ignoré');
     assert.equal((await app.api('PUT', `/api/tasks/${avec.id}`, { auto_push: false })).body.verify_chain, null, 'retirer l’auto-push retire la chaîne');
+  });
+
+  /* ---------------- la branche en retard sur sa base : « Mettre à jour avec la base et relancer » ---------------- */
+
+  /* Un dépôt à part : `main` porte le correctif (fix.txt) arrivé APRÈS le départ des branches, et une modification
+     de src/app.js ; `ai/propre` ne touche pas ce fichier (merge propre), `ai/conflit` si (merge en conflit). */
+  let retard = null;
+  async function depotEnRetard() {
+    if (retard) return retard;
+    const r = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'retard-')));
+    const g = (args) => execFileSync('git', args, { cwd: r.work, stdio: 'pipe' }).toString().trim();
+    for (const [branche, fichier, texte] of [['ai/propre', 'propre.txt', 'propre\n'], ['ai/ecran', 'ecran.txt', 'ecran\n'], ['ai/conflit', 'src/app.js', 'const a = 42;\nmodule.exports = { a };\n']]) {
+      g(['checkout', '-q', '-b', branche, r.mainSha]);
+      fs.writeFileSync(path.join(r.work, fichier), texte);
+      g(['add', '-A']); g(['commit', '-qm', `travail ${branche}`]); g(['push', '-q', '-u', 'origin', branche]);
+    }
+    g(['checkout', '-q', 'main']);
+    fs.writeFileSync(path.join(r.work, 'fix.txt'), 'le correctif\n');
+    fs.writeFileSync(path.join(r.work, 'src/app.js'), 'const a = 7;\nmodule.exports = { a };\n');
+    g(['add', '-A']); g(['commit', '-qm', 'fix: le correctif de la base']); g(['push', '-q', 'origin', 'main']);
+    const id = (await app.api('POST', '/api/repos', { url: r.url, project: 'grp/retard' })).body.id;
+    // Vert seulement avec le correctif ; rouge sans lui, un échec « environnement » pour que le diagnostic ne touche à rien.
+    const sh = path.join(bin, 'retard.sh');
+    fs.writeFileSync(sh, '#!/bin/sh\nif [ -f fix.txt ]; then exit 0; fi\necho DRYRUN_CAUSE=environnement\nexit 1\n', { mode: 0o755 });
+    const v = await app.api('POST', '/api/verifiers', { name: 'retard', kind: 'commands', commands: [sh], timeout_s: 60, run_base: 0, repos: [{ repo_id: id, mode: 'worktree' }] });
+    assert.equal(v.status, 200, JSON.stringify(v.body));
+    retard = { id, verifier: v.body.id, r };
+    return retard;
+  }
+  async function sessionEnRetard(branche) {
+    const { id: rid, verifier } = await depotEnRetard();
+    const t = await app.api('POST', '/api/tasks', { kind: 'code', prompt: `retard ${branche}`, auto_push: true, verify_chain: [verifier], targets: [{ repo_id: rid, branch: branche }] });
+    assert.equal(t.status, 200, JSON.stringify(t.body));
+    await app.api('POST', `/api/tasks/${t.body.id}/run`);
+    const c = await finie(t.body.id);
+    assert.equal(c.status, 'attention', JSON.stringify(c));
+    assert.deepEqual([c.steps[0].base.etat, c.steps[0].head.etat], ['pass', 'broken'], 'base verte, branche rouge');
+    // Le retard se mesure quand la chaîne s'arrête : la carte le reçoit.
+    await attendreServeur(async () => !!(await chaine(t.body.id)).retard, 'le retard sur la base est mesuré', 60000);
+    return t.body.id;
+  }
+
+  test('branche en retard, merge propre : Mergerie la met à jour sans IA, pousse, et la chaîne la rejoue jusqu’au vert', async () => {
+    const id = await sessionEnRetard('ai/propre');
+    const avant = await chaine(id);
+    assert.deepEqual([avant.retard.base, avant.retard.commits, avant.retard.conflits], ['main', 1, false]);
+    const passesAvant = passes(id).length;
+    const r = await app.api('POST', `/api/tasks/${id}/chaine/maj-base`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.maj_resultat, { recuperes: 1, conflits: 0, base: 'main' });
+    const c = await finie(id);
+    assert.equal(c.status, 'passed', JSON.stringify(c));
+    assert.equal(passes(id).length, passesAvant, 'aucune passe d’agent : le merge propre se fait sans IA');
+    assert.match(c.maj.sha, /^[0-9a-f]{8}$/);
+    assert.equal(c.retard, null);
+    // Le merge est sur la forge, sans forçage : le correctif de la base est dans la branche.
+    const { r: depot } = await depotEnRetard();
+    execFileSync('git', ['fetch', '-q', 'origin'], { cwd: depot.work });
+    assert.equal(execFileSync('git', ['show', 'origin/ai/propre:fix.txt'], { cwd: depot.work }).toString(), 'le correctif\n');
+    // À jour : un second clic le dit.
+    const encore = await app.api('POST', `/api/tasks/${id}/chaine/maj-base`);
+    assert.notEqual(encore.status, 200);
+    assert.match(JSON.stringify(encore.body), /déjà sa base/);
+  });
+
+  test('branche en retard, merge en conflit : la session reçoit le merge et les fichiers en conflit, pousse, et la chaîne rejoue', async () => {
+    const id = await sessionEnRetard('ai/conflit');
+    assert.equal((await chaine(id)).retard.conflits, true);
+    const r = await app.api('POST', `/api/tasks/${id}/chaine/maj-base`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.maj_resultat, { recuperes: 0, conflits: 1, base: 'main' });
+    await waitForJobs(app.api);
+    const c = await finie(id);
+    const consigne = passes(id).map((p) => p.prompt).find((p) => /git merge origin\/main/.test(p));
+    assert.ok(consigne, 'la consigne de merge est partie à la session');
+    assert.match(consigne, /src\/app\.js/, 'avec les fichiers en conflit');
+    assert.match(consigne, /git commit --no-edit/);
+    assert.equal(c.maj.conflits, 1);
+    assert.equal(c.maj.agent_pousse, true, 'la passe a poussé : la branche est rejouée');
+    // Rien d'ouvert dans Git → Merge : le merge de la vérification a été abandonné, l'agent le refait chez lui.
+    assert.equal(app.db.prepare("SELECT COUNT(*) n FROM git_merge WHERE status = 'conflict'").get().n, 0);
   });
 
   describe('à l’écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
@@ -485,6 +638,73 @@ exit 0
       assert.match(await derniere.getAttribute('class'), /is-fait/);
       assert.ok(await frise.locator('.frise-etape', { hasText: 'Écriture des tests' }).count() > 0, 'l’étape tests fait partie du déroulé');
       assert.equal(await frise.locator('[data-frise-continuer]').count(), 0);
+    });
+
+    test('branche rouge sans rien de changé : la carte et la frise proposent « Corriger avec l’agent », et « Rejouer sans changement »', async () => {
+      vider();
+      echouer('unitaires', 'head', 6);
+      const id = await session('ai/chaine-carte-corriger', [vApp]);
+      await finie(id);
+      const carte = page.locator(`.task-chaine[data-chaine-task="${id}"]`);
+      await attendreServeur(async () => {
+        await page.evaluate(() => loadTasks());
+        return (await page.locator(`.task-chaine[data-chaine-task="${id}"] [data-chaine-corriger]`).count()) > 0;
+      }, 'la carte propose de corriger');
+      assert.match(await carte.locator('[data-chaine-corriger]').getAttribute('class'), /btn-primary/, 'corriger passe devant');
+      assert.equal((await carte.locator(`[data-chaine-relancer="${id}"]`).textContent()).trim(), 'Rejouer sans changement');
+      // La frise de la session : les deux gestes, corriger en premier.
+      const ligne = page.locator(`#taskList .task-row[data-task="${id}"]`);
+      assert.deepEqual(await ligne.locator('.frise-continuer').evaluateAll((bs) => bs.map((b) => b.dataset.action)), ['chaine-corriger', 'chaine']);
+      // Celui de la frise ouvre la même fenêtre ; « Annuler » ne lance rien.
+      await ligne.locator('.frise-continuer[data-action="chaine-corriger"]').dispatchEvent('click');
+      await page.waitForSelector('#chaineCorrigerModal:not([hidden])');
+      await page.locator('#chaineCorrigerAnnuler').click();
+      await page.waitForSelector('#chaineCorrigerModal', { state: 'hidden' });
+      assert.equal((await chaine(id)).status, 'attention', 'rien n’est parti');
+      // Le bouton ouvre le prompt : relu, complété d'une directive, puis lancé.
+      await carte.locator('[data-chaine-corriger]').dispatchEvent('click');
+      await page.waitForSelector('#chaineCorrigerModal:not([hidden])');
+      assert.equal(await page.locator('#chaineCorrigerTitre').textContent(), 'Corriger avec l’agent — unitaires');
+      const consigne = page.locator('#chaineCorrigerConsigne');
+      assert.match(await consigne.inputValue(), /\[code de sortie 1\] .*unitaires\.sh/, 'la commande en échec est dans le prompt');
+      await consigne.fill(`DIRECTIVE-ECRAN : commence par les logs.\n${await consigne.inputValue()}`);
+      await page.locator('#chaineCorrigerGo').click();
+      await page.waitForSelector('#chaineCorrigerModal', { state: 'hidden' });
+      const c = await finie(id);
+      assert.ok(passes(id).some((p) => /DIRECTIVE-ECRAN : commence par les logs\./.test(p.prompt)), 'la directive est partie avec le prompt');
+      assert.equal(c.status, 'passed', JSON.stringify(c));
+      await attendreServeur(async () => {
+        await page.evaluate(() => loadTasks());
+        return (await page.locator(`.task-chaine.is-passed[data-chaine-task="${id}"]`).count()) > 0;
+      }, 'la carte dit la chaîne validée');
+      // La correction a poussé : la carte le dit, avec le commit.
+      await carte.locator('[data-chaine-bascule]').click();
+      assert.match(await carte.locator('.task-chaine-pousse').textContent(), /^commit poussé [0-9a-f]{8}$/);
+      assert.deepEqual(erreurs, []);
+    });
+
+    test('branche en retard sur sa base : la carte et la frise proposent « Mettre à jour avec main », devant ; la carte dit le commit poussé', async () => {
+      const id = await sessionEnRetard('ai/ecran');
+      const carte = page.locator(`.task-chaine[data-chaine-task="${id}"]`);
+      await attendreServeur(async () => {
+        await page.evaluate(() => loadTasks());
+        return (await page.locator(`.task-chaine[data-chaine-task="${id}"] [data-chaine-maj]`).count()) > 0;
+      }, 'la carte propose la mise à jour');
+      const bouton = carte.locator('[data-chaine-maj]');
+      assert.equal((await bouton.textContent()).trim(), 'Mettre à jour avec main (1 commit) et relancer');
+      assert.match(await bouton.getAttribute('class'), /btn-primary/, 'la mise à jour passe devant');
+      const ligne = page.locator(`#taskList .task-row[data-task="${id}"]`);
+      assert.equal(await ligne.locator('.frise-continuer').first().getAttribute('data-action'), 'chaine-maj', 'la frise aussi, en premier');
+      assert.equal(await ligne.locator('.frise-continuer.btn-primary').count(), 1, 'un seul geste primaire');
+      await bouton.click();
+      await finie(id);
+      await attendreServeur(async () => {
+        await page.evaluate(() => loadTasks());
+        return (await page.locator(`.task-chaine.is-passed[data-chaine-task="${id}"] .task-chaine-maj`).count()) > 0;
+      }, 'la chaîne validée dit la mise à jour');
+      assert.match(await carte.locator('.task-chaine-maj').textContent(), /^mise à jour avec main : [0-9a-f]{8}$/);
+      assert.equal(await carte.locator('[data-chaine-maj]').count(), 0, 'plus rien à récupérer');
+      assert.deepEqual(erreurs, []);
     });
 
     test('la carte dit ce que le diagnostic a conclu, avec sa preuve', async () => {
