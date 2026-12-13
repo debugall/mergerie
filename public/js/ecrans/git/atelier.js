@@ -94,10 +94,13 @@ async function atlCharger({ silencieux = false } = {}) {
   const corps = $('#atlCorps'); if (!corps || !ATL.projet) return;
   const jeton = ++ATL.jeton;
   if (!silencieux && !ATL.etat) corps.innerHTML = skeleton(4);
+  corps.setAttribute('aria-busy', 'true');
+  const fini = () => { if (jeton === ATL.jeton) corps.removeAttribute('aria-busy'); };
   let d;
   try { d = await atlGet('etat'); }
-  catch (e) { if (jeton === ATL.jeton) corps.innerHTML = errorBox(explainError(e.message)); return; }
+  catch (e) { if (jeton === ATL.jeton) corps.innerHTML = errorBox(explainError(e.message)); fini(); return; }
   if (jeton !== ATL.jeton) return;
+  fini();
   ATL.etat = d;
   atlDepotsMajCourant(d);           // la pastille de son onglet suit ce qu'on vient de lire
   const presents = new Set(d.files.map((f) => f.path));
@@ -190,6 +193,10 @@ function atlSauvegardesHtml(d) {
 
 function atlRendre() {
   const d = ATL.etat; const corps = $('#atlCorps'); if (!d || !corps) return;
+  // Une relecture silencieuse (retour au sous-onglet, ouverture de la fenêtre) redessine tout : qui écrivait
+  // son message de commit garde la main et son curseur.
+  const ecrit = document.activeElement && document.activeElement.id === 'atlMessage' ? document.activeElement : null;
+  const curseur = ecrit ? [ecrit.selectionStart, ecrit.selectionEnd] : null;
   const onglet = (cle, libelle, n) => `<button type="button" role="tab" data-atab="${cle}" class="${ATL.onglet === cle ? 'active' : ''}">${esc(libelle)}${n != null ? ` <span class="seg-count">${n}</span>` : ''}</button>`;
   corps.innerHTML = atlTeteHtml(d) + atlMergerHtml(d) + atlOperationHtml(d) + atlDetacheeHtml(d) + atlSauvegardesHtml(d)
     + `<div class="segmented atl-onglets" role="tablist">
@@ -205,6 +212,8 @@ function atlRendre() {
   else wireCombo(corps, 'atl-branche-choix', atlBranchesOptions);
   if (ATL.mergerOuvert && !d.detached) wireCombo(corps, 'atl-merger-src', () => atlBranchesOptions().filter((o) => o.value !== `L:${d.branch}`));
   atlRendreOnglet();
+  const champ = curseur && $('#atlMessage');
+  if (champ) { champ.focus(); champ.setSelectionRange(...curseur); }
 }
 
 function atlRendreOnglet() {
