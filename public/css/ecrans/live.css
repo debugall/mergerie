@@ -52,6 +52,7 @@ html.live-ouvert body { overflow: hidden; }
 .live-verif { display: grid; gap: calc(var(--s-2) / 2); min-width: 180px; padding: var(--s-3); border-radius: var(--r-md); background: var(--panel2); border-left: 3px solid var(--accent); position: relative; overflow: hidden; }
 .live-verif.is-ok { border-left-color: var(--green); }
 .live-verif.is-err { border-left-color: var(--red); }
+.live-verif.is-running:not(.a-duree)::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 40%; background: var(--accent); animation: live-balaye 1.6s ease-in-out infinite; }
 .live-verif-nom { font-weight: var(--fw-sem); }
 .live-verif-cible { color: var(--muted); font-size: var(--fs-xs); }
 .live-verif-etat { font-size: var(--fs-xs); font-weight: var(--fw-sem); }
@@ -62,6 +63,7 @@ html.live-ouvert body { overflow: hidden; }
 .live-histo i.is-ko { background: var(--red); opacity: 1; }
 .live-histo i.is-actuelle { box-shadow: 0 0 0 2px var(--panel2), 0 0 0 3px var(--text); }
 .live-histo i.is-cours { background: var(--accent); opacity: 1; animation: live-respire 1.8s ease-in-out infinite; }
+.live-verif-temps { margin-top: calc(var(--s-2) / 2); }
 .live-verif.is-ok .live-verif-etat { color: var(--ok-text); }
 .live-verif.is-err .live-verif-etat { color: var(--danger-text); }
 
@@ -467,6 +469,7 @@ html.live-ouvert body { overflow: hidden; }
 
 @keyframes live-respire { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 @keyframes live-ecg { to { stroke-dashoffset: -160; } }
+@keyframes live-balaye { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
 @keyframes live-curseur { 50% { opacity: 0; } }
 @keyframes live-trace { from { stroke-dashoffset: 400; } to { stroke-dashoffset: 0; } }
 @keyframes live-defile { to { transform: translateX(-50%); } }

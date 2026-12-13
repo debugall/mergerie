@@ -142,12 +142,11 @@ function liveVerifsHtml(verifs) {
     const etat = !fini ? tr('live.status.running') : tr(v.verdict === 'verified_pass' ? 'live.verif.pass' : 'live.verif.fail');
     // Une durée habituelle connue remplace le balayage indéfini par une vraie progression.
     const temps = v.habituel_s && v.started_at;
-    return `<div class="live-verif ${ton}${liveNouveau(`verif:${v.id}:${v.statut}`)}"${liveInfoAttr(liveInfoVerif(v, fini))}>
+    return `<div class="live-verif ${ton}${temps ? ' a-duree' : ''}${liveNouveau(`verif:${v.id}:${v.statut}`)}"${liveInfoAttr(liveInfoVerif(v, fini))}>
       <span class="live-verif-nom">${esc(v.nom)}</span>
       <span class="live-verif-cible">${esc(v.projets.join(', '))}</span>
       <span class="live-verif-pied"><span class="live-verif-etat">${fini && v.verdict === 'verified_pass' ? LIVE_COCHE : ''}${esc(etat)}</span>${liveHistoriqueHtml(v, fini)}</span>
-      ${temps ? `<div class="live-eta" ${liveTempsAttrs(v)}></div>` : ''}
-      <canvas class="live-verif-voie" aria-hidden="true" data-statut="${esc(v.statut || '')}" data-verdict="${esc(v.verdict || '')}" data-histo="${esc(v.historique.join(','))}" ${liveTempsAttrs(v)}></canvas>
+      ${temps ? `<div class="live-eta" ${liveTempsAttrs(v)}></div><div class="live-barre is-temps live-verif-temps" ${liveTempsAttrs(v)} aria-hidden="true"><span></span></div>` : ''}
     </div>`;
   }).join('')}</div>`;
 }
@@ -275,7 +274,6 @@ function liveDirectSeconde() {
   });
   $$('#liveVue .live-eta').forEach((el) => { el.textContent = liveEtaTexte(el); });
   $$('#liveVue .live-barre.is-temps').forEach(liveTempsMaj);
-  liveVoiesSeconde();   // les trains des vérifications (ligne.js)
   liveSuiteSeconde();
   $$('#liveATraiter .live-at-age').forEach((el) => {
     el.textContent = liveAge(el.dataset.at);
