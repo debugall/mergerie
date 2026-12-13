@@ -197,7 +197,9 @@ demandent de traverser des dossiers.
   de dépôts différents qui ne tiennent qu'ensemble se **vérifient ensemble**, et un clic ouvre une session de
   correction qui les couvre toutes. Un vérificateur peut aussi **partir tout seul sur chaque nouvelle merge
   request** des dépôts qu'il couvre : le verdict attend alors sur la carte, et « Voir le résultat des
-  vérificateurs » ouvre ce qui a tourné, sur quels commits, et ce que les commandes ont répondu.
+  vérificateurs » ouvre ce qui a tourné, sur quels commits, et ce que les commandes ont répondu. Un rouge ou une
+  erreur se **relance depuis son rapport** ; une commande cochée **« Ne pas rejouer »** qui avait réussi n'est alors
+  pas relancée si les commits n'ont pas bougé (« Tout relancer » rejoue tout).
   Les commandes tournent **sur l'hôte** : qui veut un conteneur écrit `docker compose run --rm app npm test`
   dans la ligne elle-même, et le formulaire **propose des lignes exactes** d'après ce que le clone déclare —
   scripts npm, pnpm ou yarn, composer, cibles du Makefile, pytest et tox, `go test ./...`, `cargo test`,

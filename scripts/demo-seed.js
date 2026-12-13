@@ -1422,9 +1422,10 @@ const verifierId = db.prepare(`INSERT INTO verifier
    sera couvert sans retoucher le vérificateur. */
 db.prepare('INSERT INTO verifier_group (verifier_id, group_id) VALUES (?, ?)').run(verifierId, groupeBackend);
 /* `docker compose up -d` est GLOBALE : une fois, dans api-core, une fois les deux dépôts
-   positionnés — pas dans chacun. C'est ce que la carte et le formulaire montrent. */
-[['npm ci', 'repo', null], ['docker compose up -d', 'global', repoIds['groupe/api-core'] || null], ['npm run test:integ', 'repo', null]].forEach(([c, scope, repoId], i) => {
-  db.prepare('INSERT INTO verifier_command (verifier_id, position, command, scope, repo_id) VALUES (?,?,?,?,?)').run(verifierId, i, c, scope, repoId);
+   positionnés — pas dans chacun. C'est ce que la carte et le formulaire montrent. Elle est aussi cochée « Ne pas
+   rejouer » : ses conteneurs restent montés, une relance n'a pas à les remonter s'ils l'avaient été. */
+[['npm ci', 'repo', null, 0], ['docker compose up -d', 'global', repoIds['groupe/api-core'] || null, 1], ['npm run test:integ', 'repo', null, 0]].forEach(([c, scope, repoId, sauter], i) => {
+  db.prepare('INSERT INTO verifier_command (verifier_id, position, command, scope, repo_id, skip_if_passed) VALUES (?,?,?,?,?,?)').run(verifierId, i, c, scope, repoId, sauter);
 });
 
 /* Celui-ci part TOUT SEUL sur les nouvelles merge requests (`auto_on_mr`). C'est la

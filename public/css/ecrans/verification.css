@@ -60,6 +60,7 @@ button.tag { font: inherit; font-size: var(--fs-2xs); line-height: 1.5; backgrou
   padding: 8px 10px; margin: 4px 0; font-size: var(--fs-xs); max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 /* Restauration ratée : le répertoire de l'utilisateur est resté sur un commit détaché.
    Ça ne se noie pas dans un journal — ça se voit. */
+.verify-relance { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-3); }
 .verify-restore { color: var(--red-text, var(--red)); border: 1px solid var(--red); border-radius: var(--r-md); padding: 8px 10px; }
 .verify-pick-opt { width: 100%; justify-content: flex-start; }
 

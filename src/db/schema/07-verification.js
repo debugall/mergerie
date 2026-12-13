@@ -85,6 +85,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS verifier_command (
    `repo_id` : le dépôt dans le répertoire duquel elle tourne — NULL = le premier dépôt préparé. */
 try { db.exec("ALTER TABLE verifier_command ADD COLUMN scope TEXT NOT NULL DEFAULT 'repo'"); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE verifier_command ADD COLUMN repo_id INTEGER'); } catch { /* déjà présente */ }
+/* « NE PAS REJOUER À UNE RELANCE SI ELLE A RÉUSSI » : une relance « reprise » reprend le résultat vert du run
+   précédent pour cette commande, sur les mêmes commits, au lieu de la relancer. Défaut 0 : tout est rejoué. Le
+   worktree est neuf à chaque run, donc c'est à qui coche de savoir que la commande ne prépare rien pour la suite. */
+try { db.exec('ALTER TABLE verifier_command ADD COLUMN skip_if_passed INTEGER NOT NULL DEFAULT 0'); } catch { /* déjà présente */ }
 
 /* Couverture DÉCLARATIVE : quels dépôts ce vérificateur sait tester, et comment. Déclarer
    n'est pas exécuter — un dépôt couvert hors du lot ne sert qu'à consigner le contexte. */
@@ -145,6 +149,11 @@ try { db.exec('ALTER TABLE verification ADD COLUMN isolated_home INTEGER DEFAULT
    rien n'était et on poste deux fois le même verdict sur la merge request de quelqu'un. */
 try { db.exec('ALTER TABLE verification ADD COLUMN comment_posted_at TEXT'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE verification ADD COLUMN comment_targets TEXT'); } catch { /* déjà présente */ }
+/* LA REPRISE. `reprise_de` : la vérification dont celle-ci reprend les commandes réussies (relance « reprise »).
+   `commands_json` : ce qui a VRAIMENT tourné, par rôle — `{ base|head: { shas: {dépôt: sha}, commandes: [...] } }` —,
+   écrit aussi quand le run s'arrête en erreur (délai, arrêt) : c'est là qu'une relance retrouve ce qui avait réussi. */
+try { db.exec('ALTER TABLE verification ADD COLUMN reprise_de INTEGER'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE verification ADD COLUMN commands_json TEXT'); } catch { /* déjà présente */ }
 
 /* Bases créées avant que le rapport ne devienne une archive : la table portait des clés
    étrangères bloquantes vers `verifier` et `lot`. SQLite ne sait pas modifier une contrainte,

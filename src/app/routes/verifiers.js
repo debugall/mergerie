@@ -31,10 +31,10 @@ const verifierGroupes = (id) => db.prepare(`SELECT g.id, g.name FROM verifier_gr
 const groupes = require('../../data/groupes');
 /* Les commandes, SOUS LEUR FORME PLEINE : `{ command, scope, repo_id, project }`. `scope`
    'global' = une fois, dans le répertoire du dépôt `repo_id` (null : le premier dépôt préparé). */
-const verifierCommandes = (id) => db.prepare(`SELECT vc.command, vc.scope, vc.repo_id, r.project
+const verifierCommandes = (id) => db.prepare(`SELECT vc.command, vc.scope, vc.repo_id, vc.skip_if_passed, r.project
   FROM verifier_command vc LEFT JOIN repo r ON r.id = vc.repo_id
   WHERE vc.verifier_id = ? ORDER BY vc.position`).all(id)
-  .map((c) => ({ command: c.command, scope: c.scope === 'global' ? 'global' : 'repo', repo_id: c.scope === 'global' ? (c.repo_id || null) : null, project: c.scope === 'global' ? (c.project || null) : null }));
+  .map((c) => ({ command: c.command, scope: c.scope === 'global' ? 'global' : 'repo', repo_id: c.scope === 'global' ? (c.repo_id || null) : null, project: c.scope === 'global' ? (c.project || null) : null, skip_if_passed: c.skip_if_passed ? 1 : 0 }));
 // « CLE=valeur », une par ligne : les noms d'équipe, les valeurs de ce poste.
 const envTexte = (v) => {
   const valeurs = verifierenv.valeurs(v);
@@ -181,8 +181,8 @@ function lireVerifier(body, courant) {
 function ecrireCommandes(verifierId, commands) {
   if (commands == null) return;   // absent du corps = liste inchangée
   db.prepare('DELETE FROM verifier_command WHERE verifier_id = ?').run(verifierId);
-  const ins = db.prepare('INSERT INTO verifier_command (verifier_id, position, command, scope, repo_id) VALUES (?,?,?,?,?)');
-  commands.forEach((c, i) => ins.run(verifierId, i, c.command, c.scope, c.repo_id));
+  const ins = db.prepare('INSERT INTO verifier_command (verifier_id, position, command, scope, repo_id, skip_if_passed) VALUES (?,?,?,?,?,?)');
+  commands.forEach((c, i) => ins.run(verifierId, i, c.command, c.scope, c.repo_id, c.skip_if_passed ? 1 : 0));
 }
 function ecrireGroupes(verifierId, groupIds) {
   if (groupIds == null) return;

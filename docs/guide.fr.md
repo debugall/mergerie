@@ -3343,6 +3343,17 @@ partie de la vérification, c'est une erreur avec son nom, pas un dossier devin�
 marquent la ligne et le dépôt où elle a tourné, la carte porte un badge `1×`, et l'endroit où elle tourne
 fait partie de ce qu'on **approuve** (voir plus bas) — la ligne voyage avec le vérificateur partagé.
 
+**Ne pas rejouer ce qui a déjà réussi.** Chaque ligne porte une case **« Ne pas rejouer »**, décochée par défaut.
+Le rapport d'une vérification rouge ou en erreur propose alors **« Relancer »** et **« Tout relancer »** :
+« Relancer » ne relance pas une ligne cochée qui avait fini en 0 au run précédent — son résultat est repris,
+marqué `reprise #N` dans le rapport et le journal, et cité sous les commits testés dans le commentaire publié.
+Seulement **sur les mêmes commits**, dépôt par dépôt (base et branche) : la relance relit les merge requests et
+les branches à leur commit du moment, et un commit de plus fait tout rejouer. Ce qui avait réussi avant un délai
+dépassé ou un arrêt compte aussi. Attention : le dossier de travail est **neuf à chaque run** — ne coche pas une
+commande qui prépare la suite (`npm ci`, un build) : sautée, elle laisse les suivantes sans ses fichiers. Elle va
+bien à une commande indépendante (un lint) ou dont l'effet vit hors du dossier (`docker compose up -d`, une
+migration). Sans aucune ligne cochée, le rapport n'a qu'un bouton « Relancer », qui rejoue tout.
+
 Un tel vérificateur peut **couvrir plusieurs dépôts**. Attention à ce que « couvrir » veut dire : déclarer
 un dépôt annonce seulement que ce vérificateur **sait le tester**. À l'exécution, la liste ne tourne que
 dans les dépôts **réellement visés par la vérification** — lancée sur une seule merge request, elle ne

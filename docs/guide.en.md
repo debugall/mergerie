@@ -3180,6 +3180,17 @@ an error with its name, not a guessed folder. The report and the log mark the li
 in, the card shows a `1×` badge, and where it runs is part of what you **approve** (see below) — the line
 travels with the shared verifier.
 
+**Don't rerun what already passed.** Each line has a **“Don't rerun”** box, unticked by default. The report of a
+red or errored verification then offers **“Run again”** and **“Run everything again”**: “Run again” does not
+rerun a ticked line that exited 0 in the previous run — its result is taken over, marked `resumed #N` in the
+report and the log, and listed under the tested commits in the published comment. Only **on the same commits**,
+repository by repository (base and branch): the rerun reads merge requests and branches at their current
+commit, and one more commit reruns everything. What passed before a timeout or a stop counts too. Beware: the
+working folder is **fresh on every run** — don't tick a command that prepares the next ones (`npm ci`, a
+build): skipped, it leaves them without its files. It suits an independent command (a lint) or one whose effect
+lives outside the folder (`docker compose up -d`, a migration). With no ticked line, the report has a single
+“Run again”, which reruns everything.
+
 Such a verifier can **cover several repositories**. Be careful about what “cover” means: declaring a
 repository only announces that this verifier **knows how to test it**. At run time, the list only runs in
 the repositories **actually targeted by the verification** — launched on a single merge request, it only

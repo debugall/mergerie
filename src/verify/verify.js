@@ -426,6 +426,8 @@ function composerRunCommandes(resultats, detail) {
       output_tail: tronquer(queue(r.output, 40), MAX_EXTRAIT),
       // Une commande GLOBALE (une fois, dans ce dépôt) se distingue dans le rapport.
       ...(r.global ? { global: true } : {}),
+      // Reprise du run d'une vérification précédente (relance « reprise ») : elle n'a pas tourné cette fois-ci.
+      ...(r.reprise_de ? { reprise_de: r.reprise_de } : {}),
     })),
     detail_source: source,
     // A25 — les cinq plus lents, quand la sortie donne des durées. Une donnée de CONFORT :
@@ -628,11 +630,13 @@ function composerCommentaire(donnees, gabarit, maintenant = new Date()) {
    est admis comme synonyme de `scope: 'global'` (c'est la forme du fichier partagé). */
 function normaliserCommande(x) {
   if (x == null) return null;
-  if (typeof x === 'string') return { command: x.trim(), scope: 'repo', repo_id: null };
+  if (typeof x === 'string') return { command: x.trim(), scope: 'repo', repo_id: null, skip_if_passed: 0 };
   const command = String(x.command || '').trim();
   const global = x.scope === 'global' || x.global === true;
   const repo = Number(x.repo_id);
-  return { command, scope: global ? 'global' : 'repo', repo_id: global && repo ? repo : null };
+  // Ne pas la rejouer à une relance « reprise » si elle a réussi au run précédent, sur les mêmes commits.
+  const sauter = x.skip_if_passed === true || Number(x.skip_if_passed) === 1 ? 1 : 0;
+  return { command, scope: global ? 'global' : 'repo', repo_id: global && repo ? repo : null, skip_if_passed: sauter };
 }
 
 module.exports = {

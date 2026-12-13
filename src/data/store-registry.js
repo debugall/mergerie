@@ -793,9 +793,11 @@ const REGISTRE = [
          objet `{ command, global: true, repo }`, le dépôt par sa clé naturelle. */
       commands: ctx.enfants('verifier_command', 'verifier_id', r.id)
         .sort((a, b) => a.position - b.position)
+        /* « Ne pas rejouer si réussie » (`skip_if_passed`) fait d'une ligne de dépôt un objet `{ command, skip_if_passed }` :
+           un poste plus ancien la lit encore comme une ligne de dépôt, sans l'option. */
         .map((c) => (c.scope === 'global'
-          ? { command: c.command, global: true, repo: c.repo_id ? (ctx.repoRef(c.repo_id) || null) : null }
-          : c.command)),
+          ? { command: c.command, global: true, repo: c.repo_id ? (ctx.repoRef(c.repo_id) || null) : null, ...(c.skip_if_passed ? { skip_if_passed: true } : {}) }
+          : (c.skip_if_passed ? { command: c.command, skip_if_passed: true } : c.command))),
       /* La couverture : quels dépôts ce script sait tester, par clé naturelle. Un dépôt inconnu
          ici est SIGNALÉ et sa ligne sautée — déclarer une couverture sur un dépôt qu'on n'a pas
          ferait échouer la vérification au lancement, bien plus tard. */
@@ -850,9 +852,10 @@ const REGISTRE = [
            est donc remplacée en bloc — voir `remplacerListe` dans le store. */
         remplace: (db2, parent, items, ctx, signaler) => {
           db2.prepare('DELETE FROM verifier_command WHERE verifier_id = ?').run(parent.id);
-          const ins = db2.prepare('INSERT INTO verifier_command (verifier_id, position, command, scope, repo_id) VALUES (?,?,?,?,?)');
+          const ins = db2.prepare('INSERT INTO verifier_command (verifier_id, position, command, scope, repo_id, skip_if_passed) VALUES (?,?,?,?,?,?)');
           items.forEach((item, i) => {
-            if (typeof item === 'string' || !item) { ins.run(parent.id, i, String(item || ''), 'repo', null); return; }
+            if (typeof item === 'string' || !item) { ins.run(parent.id, i, String(item || ''), 'repo', null, 0); return; }
+            const sauter = item.skip_if_passed === true ? 1 : 0;
             const globale = item.global === true || item.scope === 'global';
             let repoId = null;
             if (globale && item.repo) {
@@ -861,7 +864,7 @@ const REGISTRE = [
                  c'est dit, pour que le run qui tournerait au mauvais endroit se relise avec ça. */
               if (!repoId) signaler(`commande globale « ${String(item.command || '').slice(0, 60)} » : dépôt « ${item.repo} » inconnu sur ce poste, elle tournera dans le premier dépôt préparé`);
             }
-            ins.run(parent.id, i, String(item.command || ''), globale ? 'global' : 'repo', repoId);
+            ins.run(parent.id, i, String(item.command || ''), globale ? 'global' : 'repo', repoId, sauter);
           });
         },
       },

@@ -68,9 +68,13 @@ function detailVerification(v) {
     };
   });
   const lire = (j) => { try { return j ? JSON.parse(j) : null; } catch { return null; } };
+  const { commands_json: _traces, ...ligne } = v;   // la trace de reprise ne sert qu'au serveur
   return {
-    ...v,
+    ...ligne,
     targets: cibles,
+    /* « Relancer (reprise) » n'est proposé que si le vérificateur a au moins une commande cochée « ne pas rejouer si
+       réussie » : sans elle, la reprise rejouerait tout, comme « Tout relancer ». */
+    reprise_possible: !!(v.verifier_id && db.prepare('SELECT 1 FROM verifier_command WHERE verifier_id = ? AND skip_if_passed = 1 LIMIT 1').get(v.verifier_id)),
     base_run: lire(v.base_run_json),
     head_run: lire(v.head_run_json),
     imputable: lire(v.imputable_json) || [],

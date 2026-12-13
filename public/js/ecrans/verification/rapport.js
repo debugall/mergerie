@@ -166,7 +166,7 @@ function commandesHtml(run) {
     <ul class="verify-list">${run.commands.map((c) => `<li>
       <span class="tag ${c.code === 0 ? 'verify ok' : 'verify ko'}">${c.code === 0 ? '✓' : `✗ ${c.code}`}</span>
       ${/* Le dépôt n'est affiché que s'il y en a plusieurs : sinon il se répète pour rien. */''}
-      ${plusieursDepots(run) && c.repo ? `<strong>${esc(c.repo)}</strong> · ` : ''}<code>${esc(c.command)}</code>${c.global ? ` <span class="tag vc-global-tag" title="${esc(tr('verify.cmd.global-title', { repo: c.repo || '' }))}">${esc(tr('verify.cmd.global'))}</span>` : ''} <span class="muted">${fmtSecondes(c.duration_ms)}</span>
+      ${plusieursDepots(run) && c.repo ? `<strong>${esc(c.repo)}</strong> · ` : ''}<code>${esc(c.command)}</code>${c.global ? ` <span class="tag vc-global-tag" title="${esc(tr('verify.cmd.global-title', { repo: c.repo || '' }))}">${esc(tr('verify.cmd.global'))}</span>` : ''}${c.reprise_de ? ` <span class="tag vc-reprise-tag" title="${esc(tr('verify.report.reused-title', { id: c.reprise_de }))}">${esc(tr('verify.report.reused', { id: c.reprise_de }))}</span>` : ''} <span class="muted">${fmtSecondes(c.duration_ms)}</span>
       ${c.output_tail ? `<pre class="verify-log">${esc(c.output_tail)}</pre>` : ''}
     </li>`).join('')}</ul>
     ${src ? `<p class="muted">${esc(src)}</p>` : ''}
@@ -258,8 +258,31 @@ function verifyReportHtml(d) {
     ${baseRouge}
     ${commandesHtml(d.head_run)}
     ${nouveautesHtml(d.head_run)}
-    ${d.log_excerpt ? `<h4>${esc(tr('verify.report.log'))}</h4><pre class="verify-log">${esc(d.log_excerpt)}</pre>` : ''}`;
+    ${d.log_excerpt ? `<h4>${esc(tr('verify.report.log'))}</h4><pre class="verify-log">${esc(d.log_excerpt)}</pre>` : ''}
+    ${relanceHtml(d)}`;
 }
+
+/* RELANCER UN ROUGE OU UNE ERREUR. « Relancer » reprend les commandes cochées « ne pas rejouer si réussie » qui
+   avaient réussi (mêmes commits seulement : le serveur rejoue tout sinon) ; « Tout relancer » rejoue tout. Sans
+   commande cochée, un seul bouton : les deux feraient la même chose. */
+function relanceHtml(d) {
+  if (!d.verifier_id || !['done', 'error'].includes(d.status) || d.verdict === 'verified_pass') return '';
+  const btn = (reprise, cle, primaire) => `<button type="button" class="btn btn-sm${primaire ? ' btn-primary' : ''}" data-vrelance="${d.id}" data-reprise="${reprise ? 1 : 0}"
+    title="${esc(tr(`${cle}-title`))}">${svgIco('refresh')} ${esc(tr(cle))}</button>`;
+  return `<p class="verify-relance">${d.reprise_possible
+    ? `${btn(true, 'verify.btn.relaunch-resume', true)} ${btn(false, 'verify.btn.relaunch-all', false)}`
+    : btn(false, 'verify.btn.relaunch', false)}</p>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-vrelance]');
+  if (!b) return;
+  try {
+    await busy(b, () => api(`/verifications/${b.dataset.vrelance}/relaunch`, { method: 'POST', body: { reprise: b.dataset.reprise === '1' } }));
+    $('#verifyModal').hidden = true;
+    toast(tr('verify.toast.started'));
+    refreshStatus();
+  } catch (err) { toast(explainError(err.message), true); }
+});
 
 /* TOUS les résultats d'une merge request, un bloc par vérificateur. Le badge, lui, n'ouvre
    que le dernier verdict rendu : il répond à « ça passe ou non », pas à « qu'est-ce qui a

@@ -49,7 +49,7 @@ function appliquerModes(verifier, cibles) {
 /* `planRunId` et `positions` : posés par un enchaînement de vérificateurs (`plan-verif.js`) — le lancement
    auquel la vérification appartient, et les dépôts du plan que CE vérificateur ne couvre pas, à mettre sur
    leur ref dans le clone local le temps du run. */
-function creerVerification({ verifier, cibles, lotId = null, enFile = false, automatique = false, homeJetable = null, planRunId = null, positions = null }) {
+function creerVerification({ verifier, cibles, lotId = null, enFile = false, automatique = false, homeJetable = null, planRunId = null, positions = null, repriseDe = null }) {
   /* UN VÉRIFICATEUR HÉRITÉ DE LA FAMILLE « SCRIPT » NE TOURNE PLUS. Sa ligne est conservée
      — on ne supprime pas la configuration de quelqu'un sans le lui demander — mais le lancer
      n'aurait aucun sens : plus rien ne sait exécuter son contrat. On refuse ici, une fois pour
@@ -84,10 +84,10 @@ function creerVerification({ verifier, cibles, lotId = null, enFile = false, aut
     store.ecrire('verifier', () => { db.prepare('UPDATE verifier SET isolated_home = ? WHERE id = ?').run(jetable, verifier.id); return verifier.id; });
   }
   const info = db.prepare(`INSERT INTO verification
-    (verifier_id, verifier_name, lot_id, lot_name, status, targets_json, created_at, automatic, isolated_home, plan_run_id, positions_json)
-    VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`).run(verifier.id, verifier.name, lotId,
+    (verifier_id, verifier_name, lot_id, lot_name, status, targets_json, created_at, automatic, isolated_home, plan_run_id, positions_json, reprise_de)
+    VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`).run(verifier.id, verifier.name, lotId,
     lot ? lot.name : null, JSON.stringify(cibles), new Date().toISOString(), automatique ? 1 : 0, jetable,
-    planRunId, positions && positions.length ? JSON.stringify(positions) : null);
+    planRunId, positions && positions.length ? JSON.stringify(positions) : null, repriseDe);
   const id = info.lastInsertRowid;
   const job = startVerifyJob(id);
   return { verification: db.prepare('SELECT * FROM verification WHERE id = ?').get(id), job };
