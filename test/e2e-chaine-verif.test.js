@@ -276,6 +276,10 @@ exit 0
     assert.equal(apres.status, 'passed', JSON.stringify(apres));
     assert.deepEqual(cotes('unitaires'), ['base', 'head', 'head', 'head'], 'la branche rejouée une fois, sur les mêmes commits');
     assert.equal(apres.steps[0].diag.pousse, false, 'la frise et la carte disent « aucun commit »');
+    // La branche est verte : le diagnostic « environnement » d'avant n'attend plus personne — la frise n'est pas orange.
+    const ligne = (await app.api('GET', '/api/tasks')).body.find((x) => x.id === id);
+    assert.equal(ligne.workflow.etapes.find((e) => e.cle === 'diag').etat, 'fait');
+    assert.equal(ligne.workflow.continuer, null, 'pas de « Continuer » sur une chaîne passée');
   });
 
   test('le skill de diagnostic du dépôt de tests est suivi : son texte est dans la consigne', async () => {
@@ -567,15 +571,9 @@ exit 0
       }, `la carte montre ${sel}`);
       await voir(`.task-chaine[data-chaine-task="${id}"] .task-chaine-cote.is-broken`);
       assert.match(await carte.textContent(), /unitaires/);
-      // La frise dit déjà où en est chaque vérificateur : le détail de la chaîne est replié, « Détails » l'ouvre,
-      // et il le reste au rafraîchissement suivant.
-      assert.equal(await carte.locator('.task-chaine-corps').isHidden(), true);
-      await carte.locator('[data-chaine-bascule]').click();
-      await carte.locator('.task-chaine-corps').waitFor();
-      await page.evaluate(() => loadTasks());
-      await page.waitForFunction((i) => { const c = document.querySelector(`.task-chaine[data-chaine-task="${i}"] .task-chaine-corps`); return c && !c.hidden; }, id);
-      await carte.locator('[data-chaine-bascule]').click();
-      await carte.locator('.task-chaine-corps').waitFor({ state: 'hidden' });
+      // L'en-tête dit en une phrase ce qui t'attend ; aucun historique tant que rien n'est conclu.
+      assert.equal(await carte.locator('.task-chaine-maintenant').textContent(), 'unitaires est rouge sur la base : à toi de la réparer, puis Relancer');
+      assert.equal(await carte.locator('[data-chaine-histo]').count(), 0);
       vider();
       // La liste se redessine pendant les jobs (l'animation d'entrée rend le bouton « instable ») : clic direct.
       await carte.locator(`[data-chaine-relancer="${id}"]`).dispatchEvent('click');
@@ -677,8 +675,12 @@ exit 0
         await page.evaluate(() => loadTasks());
         return (await page.locator(`.task-chaine.is-passed[data-chaine-task="${id}"]`).count()) > 0;
       }, 'la carte dit la chaîne validée');
-      // La correction a poussé : la carte le dit, avec le commit.
-      await carte.locator('[data-chaine-bascule]').click();
+      // La correction a poussé : l'historique, replié, le dit avec le commit — et reste ouvert au rafraîchissement.
+      assert.equal(await carte.locator('[data-chaine-histo]').getAttribute('open'), null);
+      await carte.locator('[data-chaine-histo] summary').click();
+      await page.evaluate(() => loadTasks());
+      await page.waitForFunction((i) => { const d = document.querySelector(`.task-chaine[data-chaine-task="${i}"] [data-chaine-histo]`); return d && d.open; }, id);
+      assert.match(await carte.locator('[data-chaine-histo] li').first().textContent(), /unitaires · correction/);
       assert.match(await carte.locator('.task-chaine-pousse').textContent(), /^commit poussé [0-9a-f]{8}$/);
       assert.deepEqual(erreurs, []);
     });
@@ -718,7 +720,9 @@ exit 0
         await page.evaluate(() => loadTasks());
         return (await page.locator(`.task-chaine[data-chaine-task="${id}"] .task-chaine-diag.is-instable`).count()) > 0;
       }, 'la carte montre le diagnostic');
-      assert.match(await page.locator(`.task-chaine[data-chaine-task="${id}"] .task-chaine-preuve`).textContent(), /simulé/);
+      // Elle explique le rouge présent : dans la grille, pas dans l'historique.
+      assert.match(await page.locator(`.task-chaine[data-chaine-task="${id}"] .task-chaine-etape .task-chaine-preuve`).textContent(), /simulé/);
+      assert.match(await page.locator(`.task-chaine[data-chaine-task="${id}"] .task-chaine-maintenant`).textContent(), /unitaires est rouge sur la branche/);
       assert.deepEqual(erreurs, []);
     });
 

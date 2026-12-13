@@ -684,7 +684,7 @@ function resume(taskId) {
         // `corriger` : le dernier tour était une correction demandée à la main (« Corriger avec l'agent »).
         diag: d ? { en_cours: !!d.en_cours, corriger: !!((d.en_cours && d.en_cours.corriger) || (!d.en_cours && d.dernier && d.dernier.corriger)), rounds: d.rounds || 0,
           // Le dernier tour fini a-t-il poussé un commit ? `null` tant qu'un tour tourne, ou d'avant cette trace.
-          pousse: !d.en_cours && d.dernier && d.dernier.pousse != null ? !!d.dernier.pousse : null, sha: (!d.en_cours && d.dernier && d.dernier.sha) || null, max: diagnostic.MAX_DIAG, cause: d.dernier ? d.dernier.cause : null, preuve: d.dernier ? d.dernier.preuve : '' } : null,
+          pousse: !d.en_cours && d.dernier && d.dernier.pousse != null ? !!d.dernier.pousse : null, sha: (!d.en_cours && d.dernier && d.dernier.sha) || null, at: (!d.en_cours && d.dernier && d.dernier.at) || null, max: diagnostic.MAX_DIAG, cause: d.dernier ? d.dernier.cause : null, preuve: d.dernier ? d.dernier.preuve : '' } : null,
       };
     }),
   };

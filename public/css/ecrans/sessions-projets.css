@@ -118,13 +118,39 @@
 .task-chaine-row:hover { background: var(--panel); }
 .task-chaine-box > .inline-check, .task-chaine-box > label { margin: 0; }
 .task-chaine-rang { min-width: 1.5em; font-weight: 600; color: var(--accent); }
-.task-chaine { margin: 6px 0 2px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.task-chaine { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+/* L'en-tête : le statut, la phrase de ce qui se passe, les gestes à droite. */
+.task-chaine-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.task-chaine-maintenant { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.task-chaine.is-attention .task-chaine-maintenant { color: var(--amber-text, var(--amber)); }
+.task-chaine-pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: running-pulse 1.4s ease-in-out infinite; }
+.task-chaine-gestes { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.task-chaine-gestes:empty { display: none; }
+/* « À faire » : un seul endroit pour ce qui t'attend dans les tests. */
+.task-chaine-afaire { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 6px 8px; border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--amber) 8%, transparent); border-left: 3px solid var(--amber); }
+.task-chaine-afaire-titre { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--amber-text, var(--amber)); }
+.task-chaine-afaire ul { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.task-chaine-afaire li { display: inline-flex; align-items: center; gap: 6px; }
+.task-tests-marque { font-size: var(--fs-2xs); color: var(--muted); }
+.task-tests-marque.is-new { color: var(--green-text); }
+.task-tests-marque.is-modified { color: var(--amber-text, var(--amber)); }
+/* L'historique, replié : ce qui est conclu. */
+.task-chaine-histo summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); }
+.task-chaine-histo ol { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0; padding-left: 0; list-style: none; }
+.task-chaine-histo li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: var(--fs-xs); }
+.task-chaine-histo-quand { min-width: 7em; }
+.task-chaine-histo .task-chaine-preuve { padding-left: 7.4em; -webkit-line-clamp: unset; display: block; }
 .task-chaine.is-attention { border-color: var(--amber); }
 .task-chaine.is-passed { border-color: var(--green); }
 .task-chaine-titre { font-weight: 600; }
-.task-chaine-etapes { margin: 4px 0 0; padding-left: 18px; }
-.task-chaine-etape { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 1px 0; }
-.task-chaine-nom { min-width: 8em; }
+/* Une grille : les colonnes base / branche / avec les tests s'alignent d'un vérificateur à l'autre. */
+.task-chaine-etapes { display: grid; grid-template-columns: max-content repeat(2, max-content) 1fr; gap: 4px 6px; margin: 0; padding-left: 0; list-style: none; }
+.task-chaine-etapes.avec-tests { grid-template-columns: max-content repeat(3, max-content) 1fr; }
+.task-chaine-etape { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.task-chaine-etape > .task-chaine-diag { justify-self: start; }
+.task-chaine-etape > .task-chaine-preuve, .task-chaine-etape > .task-chaine-erreur { grid-column: 2 / -1; padding-left: 0; }
+.task-chaine-nom { min-width: 8em; padding-right: 6px; }
 .task-chaine-cote { font-size: var(--fs-xs); padding: 0 6px; border-radius: var(--r-xs); border: 1px solid var(--line); color: var(--muted); }
 .task-chaine-cote[data-chaine-verif] { cursor: pointer; }
 .task-chaine-cote.is-pass { color: var(--green-text); border-color: var(--green); }
@@ -132,7 +158,8 @@
 .task-chaine-cote.is-running, .task-chaine-cote.is-queued { color: var(--accent); border-color: var(--accent); }
 .task-chaine-erreur { font-size: var(--fs-xs); color: var(--red-text); white-space: pre-line; }
 .task-chaine-diag.is-branche { color: var(--green-text); border-color: var(--green); }
-.task-chaine-preuve { flex-basis: 100%; font-size: var(--fs-xs); color: var(--muted); padding-left: 8.5em; }
+.task-chaine-preuve { flex-basis: 100%; font-size: var(--fs-xs); color: var(--muted); padding-left: 8.5em;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .task-chaine-scen { display: flex; flex-direction: column; gap: 4px; padding-left: 22px; }
 .task-chaine-scen textarea { width: 100%; }
 .task-chaine-scen-aide, .task-chaine-scen-info { margin: 0; font-size: var(--fs-xs); }
@@ -153,7 +180,7 @@
 .task-tests-colonnes h5 { margin: 0 0 4px; font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .task-tests-colonnes pre { margin: 0; white-space: pre-wrap; font: inherit; font-size: var(--fs-sm); }
 .task-tests-colonnes ul { margin: 0; padding-left: 18px; font-size: var(--fs-xs); }
-.task-chaine-scenario { margin: 4px 0 0 18px; }
+.task-chaine-scenario { margin: 0; padding-top: 6px; border-top: 1px solid var(--line); }
 .task-chaine-fichiers { font-size: var(--fs-xs); }
 .task-chaine.is-validated { border-color: var(--green); }
 /* Sur un écran étroit, une puce longue (« MR !214 · 7,5/10 · vérifiée ») passe à la ligne dans

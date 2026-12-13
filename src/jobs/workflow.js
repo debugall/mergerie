@@ -174,7 +174,9 @@ function etapesChaine(task, chaine) {
       if (s.diag) {
         let etat = 'fait';
         if (s.diag.en_cours) etat = 'en_cours';
-        else if (s.diag.cause && s.diag.cause !== 'branche') etat = 'a_toi';
+        /* Une cause hors de la branche ne t'attend que tant que la branche est rouge : redevenue verte (rejouée,
+           corrigée, mise à jour), le diagnostic est de l'histoire — la frise ne reste pas orange sur une chaîne validée. */
+        else if (s.diag.cause && s.diag.cause !== 'branche' && s.head && s.head.etat === 'broken') etat = 'a_toi';
         out.push({ cle: 'diag', nom: s.verifier_name, verifier_id: s.verifier_id, etat, n: s.diag.rounds, detail: s.diag.cause || '', ...(s.diag.corriger ? { corriger: true } : {}),
           ...(s.diag.pousse != null ? { pousse: s.diag.pousse, sha: s.diag.sha || null } : {}) });
       }

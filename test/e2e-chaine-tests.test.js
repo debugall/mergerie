@@ -736,8 +736,11 @@ exit 0
       assert.match(await bloc.textContent(), /tests écrits et verts/);
       await bloc.locator('summary').click();
       assert.match(await bloc.locator('.task-tests-demande').textContent(), /Demandé[\s\S]*DRYRUN_TESTS=modifie-existant[\s\S]*Écrit[\s\S]*grp\/tests:tests\/existant\.test\.sh/);
-      // « test existant modifié » ouvre le diff de ce fichier.
-      await depot.locator('.task-tests-alerte').click();
+      // Le fichier écrit porte ce qui lui est arrivé.
+      assert.match(await bloc.locator('.task-tests-demande').textContent(), /existant\.test\.sh\s*modifié/);
+      // « À faire » : le test existant modifié, qui ouvre le diff de ce fichier — et la ligne du dépôt ne le répète pas.
+      assert.equal(await depot.locator('.task-tests-alerte').count(), 0);
+      await bloc.locator('.task-chaine-afaire .task-tests-alerte').click();
       await page.locator('#splitView:not([hidden])').waitFor();
       await page.waitForFunction(() => /existant\.test\.sh/.test(document.querySelector('#fileName').textContent));
       await page.evaluate(() => { document.querySelector('#splitView').hidden = true; });

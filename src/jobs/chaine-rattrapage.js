@@ -139,7 +139,7 @@ function dernier(chaine) {
   if (!d) return null;
   const conflits = d.resultats.filter((r) => r.etat === 'conflit');
   const pousse = d.resultats.find((r) => r.sha);
-  return { en_cours: !!d.en_cours, base: (d.resultats[0] || {}).base || null, conflits: conflits.length,
+  return { at: d.at || null, en_cours: !!d.en_cours, base: (d.resultats[0] || {}).base || null, conflits: conflits.length,
     sha: pousse ? pousse.sha : null, agent_pousse: d.agent_pousse == null ? null : !!d.agent_pousse };
 }
 

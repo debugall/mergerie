@@ -1139,6 +1139,15 @@ chacune avec son code de sortie, et la sortie de celle qui a échoué ; les test
 fin du journal. Chaque tour fini dit dans la frise et sur la carte s'il a **poussé un commit** (son SHA court) ou
 **aucun commit**.
 
+**La chaîne sur la carte** se lit de haut en bas. En tête, le statut, **une phrase** — ce qui tourne (« unitaires
+sur branche · essai 2 », « La session diagnostique… ») ou ce qui t'attend (« unitaires est rouge sur la base : à
+toi… ») — et les gestes, un seul en bleu. Puis **une ligne par vérificateur** (base, branche, avec les tests), le
+diagnostic dessous seulement s'il explique un rouge présent. Puis les tests : **`À faire`** regroupe ce qui demande
+ton regard (relire le commit de tests, un test existant modifié, du code touché à l'étape tests), chacun avec son
+diff ; `Demandé / Écrit` liste chaque fichier avec *nouveau*, *modifié* ou *supprimé*. Enfin **`Historique`**, replié :
+les diagnostics, corrections et mises à jour avec la base déjà conclus, datés. Une branche redevenue verte ne laisse
+plus l'étape Validation de la frise en orange à cause d'un ancien diagnostic.
+
 **Les tests, puis « validée ».** Sous la chaîne, **`Écrire les tests à la fin de la chaîne`** ajoute une
 dernière étape quand tout est vert. Cochée, la case ouvre une zone **`Scénario attendu`** : ce qu'il faut
 ajouter comme tests — le parcours, les données, le résultat attendu. Facultative (sans elle, l'agent décide

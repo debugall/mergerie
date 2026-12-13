@@ -1092,6 +1092,15 @@ What the agent gets, on every round (diagnosis or fix): **the verifier's command
 code, and the output of the failing one; the failing tests with their messages; the end of the log. Each finished
 round says on the timeline and the card whether it **pushed a commit** (its short SHA) or **no commit**.
 
+**The chain on the card** reads top to bottom. First the status, **one sentence** — what is running (“unitaires on
+branch · attempt 2”, “The session is diagnosing…”) or what is waiting for you (“unitaires is red on the base: repair
+it…”) — and the actions, only one in blue. Then **one line per verifier** (base, branch, with the tests), the
+diagnosis below it only when it explains a current red. Then the tests: **`To do`** gathers what needs your eyes
+(review the tests commit, an existing test changed, code touched at the tests step), each with its diff; `Asked /
+Written` lists each file as *new*, *modified* or *deleted*. Last, **`History`**, folded: the diagnoses, fixes and
+updates with the base already concluded, dated. A branch that turned green again no longer leaves the timeline's
+Validation step orange because of an old diagnosis.
+
 **The tests, then “validated”.** Below the chain, **`Write the tests at the end of the chain`** adds a last
 step once everything is green. Ticked, it opens an **`Expected scenario`** box: what to add as tests — the
 journey, the data, the expected result. Optional (without it, the agent decides which tests to add), it is
