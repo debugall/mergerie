@@ -1,13 +1,13 @@
 'use strict';
 /* EXPORTER la carte des workflows en UNE page HTML autonome, à donner à quelqu'un qui n'a pas
    Mergerie : mêmes boutons, mêmes diagrammes, mêmes bulles, sans serveur ni réseau.
-   La page n'a pas son propre dessin : elle embarque le source de `workflows.js` tel que servi,
-   donc l'export ne diverge jamais de l'écran. Autour : les règles `.agents-wf*` des feuilles
+   La page n'a pas son propre dessin : elle embarque le source de `workflows.js` et de
+   `workflows-vue.js` (la vue d'ensemble) tels que servis, donc l'export ne diverge jamais de l'écran. Autour : les règles `.agents-wf*` des feuilles
    chargées, les variables de thème RÉSOLUES (l'export garde le thème actif), et les seuls
    libellés `agents.wf.*` de la langue en cours, avec la même règle de pluriel que le runtime.
    Le fichier ne nomme pas l'application : ni texte, ni titre, ni commentaire du source embarqué. */
 
-const WF_EXPORT_SOURCE = '/js/ecrans/agents/workflows.js';
+const WF_EXPORT_SOURCES = ['/js/ecrans/agents/workflows.js', '/js/ecrans/agents/workflows-vue.js'];
 
 /* Une règle CSS de la carte, avec ses @media : la bulle devient un tiroir en bas sur mobile. */
 function wfExportRegles() {
@@ -60,9 +60,12 @@ function wfExportLibelles() {
 const wfExportJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 
 async function exporterCarteWorkflows(carte, { agent, version }) {
-  const r = await fetch(WF_EXPORT_SOURCE, { credentials: 'same-origin' });
-  if (!r.ok) throw new Error(`${WF_EXPORT_SOURCE} : ${r.status}`);
-  const source = (await r.text()).replace(/<\/(script)/gi, '<\\/$1');
+  const textes = await Promise.all(WF_EXPORT_SOURCES.map(async (u) => {
+    const r = await fetch(u, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error(`${u} : ${r.status}`);
+    return r.text();
+  }));
+  const source = textes.join('\n').replace(/<\/(script)/gi, '<\\/$1');
   const regles = `${WF_EXPORT_BASE}\n${wfExportRegles()}`;
   const css = `${wfExportVariables(regles)}\nbody { font: ${getComputedStyle(document.body).font}; }\n${regles}`;
   const { lang, dict } = wfExportLibelles();

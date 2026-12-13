@@ -1998,9 +1998,10 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
   {
     const wf = require('../src/agent/workflows');
     const { workflowsDemo } = require('../src/demo/agents');
-    const liste = wf.normaliser(workflowsDemo('groupe/api-core', 'groupe/webapp-front'));
-    for (const w of liste) for (const e of w.etapes) for (const pr of e.preuves) pr.ok = pr.fichier !== 'src/notify.js';
-    const carte = JSON.stringify({ workflows: liste, stats: wf.stats(liste) });
+    const c = wf.assembler(workflowsDemo('groupe/api-core', 'groupe/webapp-front'));
+    for (const w of c.workflows) for (const e of w.etapes) for (const pr of e.preuves) pr.ok = pr.fichier !== 'src/notify.js';
+    for (const k of c.composants) k.preuve.ok = k.preuve.fichier !== 'src/notify.js';
+    const carte = JSON.stringify({ workflows: c.workflows, composants: c.composants, stats: wf.stats(c.workflows) });
     db.prepare('UPDATE agent_knowledge SET workflows_json = ? WHERE agent_id = ? AND version IN (2, 3)').run(carte, notif);
   }
 
@@ -2028,10 +2029,11 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
   {
     const wf = require('../src/agent/workflows');
     const { workflowsBddDemo } = require('../src/demo/agents');
-    const liste = wf.normaliser(workflowsBddDemo('groupe/api-core', 'groupe/batch-jobs'));
-    for (const w of liste) for (const e of w.etapes) for (const pr of e.preuves) pr.ok = true;
+    const c = wf.assembler(workflowsBddDemo('groupe/api-core', 'groupe/batch-jobs'));
+    for (const w of c.workflows) for (const e of w.etapes) for (const pr of e.preuves) pr.ok = true;
+    for (const k of c.composants) k.preuve.ok = true;
     db.prepare('UPDATE agent_knowledge SET workflows_json = ? WHERE agent_id = ? AND version = 1')
-      .run(JSON.stringify({ workflows: liste, stats: wf.stats(liste) }), bdd);
+      .run(JSON.stringify({ workflows: c.workflows, composants: c.composants, stats: wf.stats(c.workflows) }), bdd);
   }
 
   /* Une page de notes écrite par le documentaliste, et le run planifié D'HIER qui l'a

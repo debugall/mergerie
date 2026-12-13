@@ -1692,6 +1692,19 @@ les écarts constatés et la liste des commits : « regarde d'abord là ». Le r
 l'équipe » est recopiée d'une version à l'autre **par le code**, pas seulement par le prompt : ce que
 l'équipe a écrit à la main ne se perd pas. *Publier dans les notes* en fait une page consultable.
 
+**Les workflows, et leur vue d'ensemble.** Case cochée à la création (ou *Dessiner les workflows* sur une
+version qui n'en a pas), le cartographe décrit aussi les **workflows** du sujet : un diagramme d'état par
+parcours (déclencheur, étapes, décisions, fins), chaque étape rattachée à une ligne de code que Mergerie
+rouvre. En tête de l'onglet *Workflows*, une **vue d'ensemble** façon schéma d'architecture : chaque
+composant du sujet (écran, route, job, table, service tiers) dessiné **une seule fois**, dans le couloir de
+sa couche — *Écrans*, *API*, *Asynchrone*, *Données*, *Externe* — chacun avec sa propre preuve dans le
+code. Le workflow choisi y trace son **chemin**, étapes numérotées dans leur ordre réel, en tirets là où il
+passe par une file ; les autres workflows restent en trait pâle. Un numéro ouvre la même bulle que dans le
+diagramme d'état (explication, règles, preuves) ; un composant dit son rôle, sa preuve et **les workflows
+qui le traversent**, chacun cliquable. Une étape qui ne nomme pas son composant — ou une carte dessinée
+avant cette vue — est rattachée à un composant **déduit** du chemin du fichier qu'elle cite (bordure en
+tirets) : la vue d'ensemble montre quelque chose même sur une ancienne version. L'export HTML l'embarque.
+
 **Et la carte rejoint les reviews.** La carte cite des chemins, une merge request porte les siens : le
 croisement se fait tout seul, sans IA et sans réseau — comme le badge « risque ». Une merge request qui
 touche ces chemins affiche donc un badge **« ⚡ *Notifications* »** sur sa carte et dans l'en-tête de son

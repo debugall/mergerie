@@ -173,24 +173,16 @@ const wfListe = (titre, a) => (a && a.length ? `<div class="agents-wf-t">${esc(t
 function wfFermerBulle() {
   if (wfBulle) wfBulle.remove();
   wfBulle = null;
-  $$('#knowledgeWf .agents-wf-etat.sel').forEach((n) => n.classList.remove('sel'));
+  $$('#knowledgeWf .agents-wf-etat.sel, #knowledgeWf .agents-wfv-pas.sel, #knowledgeWf .agents-wfv-comp.sel').forEach((n) => n.classList.remove('sel'));
 }
-function wfOuvrirBulle(g) {
-  const w = wfCarte.workflows.find((x) => x.id === wfChoisi);
-  const e = w && w.etapes.find((x) => x.id === g.dataset.e);
-  if (!e) return;
+/* Pose une bulle à côté de `g`, dans la figure qui le contient. Pour la vue d'ensemble, c'est sa
+   section et non sa figure qui défile : la bulle peut alors déborder sur ce qui suit. */
+function wfPoserBulle(g, html) {
   wfFermerBulle();
-  const iss = (w.issues || []).find((i) => i.etape === e.id);
-  const preuves = e.preuves || [];
-  const fig = $('#knowledgeWf .agents-wf-fig');
+  const fig = g.closest('.agents-wf-fig, .agents-wfv');
   wfBulle = document.createElement('div');
   wfBulle.className = 'agents-wf-bulle';
-  wfBulle.innerHTML = `<button type="button" class="agents-wf-x" aria-label="${esc(tr('ui.close'))}">×</button>
-    <span class="agents-wf-k">${esc(tr(`agents.wf.type.${wfType(e.type)}`))}${iss && WF_NATURES.includes(iss.nature) ? ` · ${esc(tr(`agents.wf.nature.${iss.nature}`))}` : ''}</span>
-    <h4>${esc(e.titre)}</h4>${e.explication ? `<p>${esc(e.explication)}</p>` : ''}
-    ${wfListe(tr('agents.wf.rules'), e.regles)}
-    ${preuves.length ? `<div class="agents-wf-t">${esc(tr('agents.wf.code'))}</div><p class="agents-wf-code">${preuves.map((p) => `<span class="${p.ok ? '' : 'agents-wf-ko'}"${p.ok ? '' : ` title="${esc(tr('agents.wf.proof-ko'))}"`}>${esc(p.projet ? `${p.projet} — ` : '')}${esc(p.fichier)}:${esc(p.ligne)}</span>`).join('<br>')}</p>` : ''}
-    ${preuves.some((p) => p.ok) || (!preuves.length && e.type === 'fin') ? '' : `<p class="agents-wf-ko">${esc(tr('agents.wf.no-proof'))}</p>`}`;
+  wfBulle.innerHTML = `<button type="button" class="agents-wf-x" aria-label="${esc(tr('ui.close'))}">×</button>${html}`;
   fig.appendChild(wfBulle);
   const fr = fig.getBoundingClientRect(); const r = g.getBoundingClientRect();
   let x = r.right - fr.left + fig.scrollLeft + 12;
@@ -202,6 +194,19 @@ function wfOuvrirBulle(g) {
   wfBulle.style.top = `${r.top - fr.top + fig.scrollTop}px`;
   wfBulle.querySelector('.agents-wf-x').addEventListener('click', wfFermerBulle);
   g.classList.add('sel');
+}
+const wfPreuvesHtml = (preuves) => preuves.map((p) => `<span class="${p.ok ? '' : 'agents-wf-ko'}"${p.ok ? '' : ` title="${esc(tr('agents.wf.proof-ko'))}"`}>${esc(p.projet ? `${p.projet} — ` : '')}${esc(p.fichier)}:${esc(p.ligne)}</span>`).join('<br>');
+function wfOuvrirBulle(g) {
+  const w = wfCarte.workflows.find((x) => x.id === wfChoisi);
+  const e = w && w.etapes.find((x) => x.id === g.dataset.e);
+  if (!e) return;
+  const iss = (w.issues || []).find((i) => i.etape === e.id);
+  const preuves = e.preuves || [];
+  wfPoserBulle(g, `<span class="agents-wf-k">${esc(tr(`agents.wf.type.${wfType(e.type)}`))}${iss && WF_NATURES.includes(iss.nature) ? ` · ${esc(tr(`agents.wf.nature.${iss.nature}`))}` : ''}</span>
+    <h4>${esc(e.titre)}</h4>${e.explication ? `<p>${esc(e.explication)}</p>` : ''}
+    ${wfListe(tr('agents.wf.rules'), e.regles)}
+    ${preuves.length ? `<div class="agents-wf-t">${esc(tr('agents.wf.code'))}</div><p class="agents-wf-code">${wfPreuvesHtml(preuves)}</p>` : ''}
+    ${preuves.some((p) => p.ok) || (!preuves.length && e.type === 'fin') ? '' : `<p class="agents-wf-ko">${esc(tr('agents.wf.no-proof'))}</p>`}`);
 }
 
 function wfMontrer(id) {
@@ -216,6 +221,7 @@ function wfMontrer(id) {
     ${(w.attention || []).length ? `<div class="agents-wf-attention"><b>${esc(tr('agents.wf.attention'))}</b><ul>${w.attention.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
     ${liens.length ? `<div class="agents-wf-liens"><b>${esc(tr('agents.wf.linked'))}</b> ${liens.map((l) => `<button type="button" class="agents-wf-lien" data-w="${esc(l.vers)}" title="${esc(l.libelle)}">${esc(wfCarte.workflows.find((x) => x.id === l.vers).nom)}</button>`).join(' · ')}</div>` : ''}`;
   box.querySelector('.agents-wf-fig').innerHTML = wfSvg(w);
+  wfvDessiner(); // la vue d'ensemble surligne le chemin du workflow choisi (`workflows-vue.js`)
 }
 
 /* Rend la carte d'une version dans `#knowledgeWf`. `carte` nulle : le message qui dit comment
@@ -226,8 +232,9 @@ function afficherCarteWorkflows(carte) {
   wfFermerBulle();
   if (!wfCarte) { box.innerHTML = `<p class="muted">${esc(tr('agents.wf.none'))}</p>`; return; }
   const s = wfCarte.stats || {};
-  box.innerHTML = `<div class="agents-wf-choix">${wfCarte.workflows.map((w) => `<button type="button" class="btn btn-sm" data-w="${esc(w.id)}" aria-pressed="false">${esc(w.nom)}</button>`).join('')}</div>
+  box.innerHTML = `<div class="agents-wf-choix" role="group" aria-label="${esc(tr('agents.wf.ov.choose'))}">${wfCarte.workflows.map((w) => `<button type="button" class="btn btn-sm" data-w="${esc(w.id)}" aria-pressed="false">${esc(w.nom)}</button>`).join('')}</div>
     <p class="muted agents-wf-stats">${esc(tr('agents.wf.stats', { ok: s.preuves_ok || 0, total: s.preuves || 0, sans: s.sans_preuve || 0, n: s.sans_preuve || 0 }))}</p>
+    <section class="agents-wfv"></section>
     <div class="agents-wf-fiche"></div><div class="agents-wf-fig"></div>${wfLegende()}`;
   wfMontrer(wfCarte.workflows[0].id);
 }
@@ -235,12 +242,17 @@ function afficherCarteWorkflows(carte) {
 onEl($('#knowledgeWf'), 'click', (e) => {
   const lien = e.target.closest('button[data-w]');
   if (lien) { wfMontrer(lien.dataset.w); return; }
-  const g = e.target.closest('.agents-wf-etat');
+  const g = e.target.closest('.agents-wf-etat, .agents-wfv-pas');
   if (g) { wfOuvrirBulle(g); return; }
+  const c = e.target.closest('.agents-wfv-comp');
+  if (c) { wfvOuvrirComposant(c); return; }
   if (wfBulle && !wfBulle.contains(e.target)) wfFermerBulle();
 });
 onEl($('#knowledgeWf'), 'keydown', (e) => {
   if (e.key === 'Escape' && wfBulle) { e.stopPropagation(); wfFermerBulle(); return; }
-  const g = e.target.closest && e.target.closest('.agents-wf-etat');
-  if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); wfOuvrirBulle(g); }
+  const g = e.target.closest && e.target.closest('.agents-wf-etat, .agents-wfv-pas, .agents-wfv-comp');
+  if (g && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    if (g.classList.contains('agents-wfv-comp')) wfvOuvrirComposant(g); else wfOuvrirBulle(g);
+  }
 });

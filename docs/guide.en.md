@@ -1613,6 +1613,19 @@ agent output that waits for a validation. The “Team notes” section is copied
 **by the code**, not only by the prompt: what the team wrote by hand is not lost. *Publish to notes*
 turns it into a readable page.
 
+**Workflows, and their overview.** With the box ticked at creation (or *Draw the workflows* on a version
+that has none), the cartographer also describes the subject's **workflows**: one state diagram per
+journey (trigger, steps, decisions, ends), each step tied to a code line that Mergerie reopens. At the top
+of the *Workflows* tab, an **overview** drawn like a system-architecture diagram: every component of the
+subject (screen, route, job, table, third-party service) drawn **once**, in the lane of its layer —
+*Screens*, *API*, *Async*, *Data*, *External* — each with its own proof in the code. The selected workflow
+draws its **path** across them, steps numbered in their real order, dashed where it goes through a queue;
+the other workflows stay as faint lines. A number opens the same bubble as in the state diagram
+(explanation, rules, proofs); a component tells its role, its proof and **the workflows that go through
+it**, each one clickable. A step that does not name its component — or a map drawn before this view — is
+tied to a component **derived** from the path of the file it cites (dashed border): the overview shows
+something even on an older version. The HTML export carries it.
+
 **And the map joins the reviews.** The map quotes paths, a merge request carries its own: the crossing
 happens on its own, with no AI and no network — like the “risk” badge. A merge request that touches those
 paths therefore shows a **“⚡ *Notifications*”** badge on its card and in its report header; the badge

@@ -241,3 +241,104 @@ describe('workflows : la carte voyage avec la version de connaissance', () => {
     assert.equal(retour.workflows_json, ligne.workflows_json);
   });
 });
+
+/* LA VUE D'ENSEMBLE : les composants que le cartographe nomme, chacun avec sa preuve, et ce
+   qu'on déduit du chemin des fichiers quand il n'en nomme pas — y compris pour une carte rangée
+   d'avant les composants, qui doit montrer quelque chose quand même. */
+describe('workflows : les composants de la vue d’ensemble', () => {
+  const COMP = (extra = {}) => ({
+    workflows: [{
+      id: 'emettre', nom: 'Émettre',
+      etapes: [
+        { id: 'e1', titre: 'Pousser', composant: 'emetteur', preuves: [preuve('src/notify.js', 2, 'push')] },
+        { id: 'e2', titre: 'Router', composant: 'fantome', preuves: [preuve('src/jobs/route.js', 4, 'route')] },
+        { id: 'e3', titre: 'Reçue', type: 'fin', preuves: [] },
+      ],
+      transitions: [{ de: 'e1', vers: 'e2', async: true }, { de: 'e2', vers: 'e3' }],
+    }],
+    composants: [
+      { id: 'emetteur', nom: 'Émetteur', couche: 'async', role: 'Pousse.', preuve: preuve('src/notify.js', 3, 'bus.emit') },
+      { id: 'bizarre', nom: 'Couche inconnue', couche: 'nuage', preuve: 'src/notify.js:5' },
+      { id: 'sans-preuve', nom: 'Sans preuve', couche: 'api' },
+      { id: 'invente', nom: 'Inventé', couche: 'donnees', preuve: preuve('src/notify.js', 2, 'symboleInventeIci') },
+      { id: 'auto-x', nom: 'Rangé déduit', couche: 'autre', derive: true, preuve: preuve('a.js', 1, '') },
+    ],
+    ...extra,
+  });
+
+  test('bornés et validés : couche inconnue → externe, sans preuve → absent, citation `chemin:ligne` lue, déduit rangé ignoré', () => {
+    const wfs = workflows.normaliser(COMP());
+    const cs = workflows.normaliserComposants(COMP(), wfs);
+    assert.deepEqual(cs.map((c) => c.id), ['emetteur', 'bizarre', 'invente']);
+    assert.equal(cs[1].couche, 'externe');
+    assert.deepEqual([cs[1].preuve.fichier, cs[1].preuve.ligne], ['src/notify.js', 5]);
+    assert.equal(wfs[0].etapes[0].composant, 'emetteur');
+    assert.equal(wfs[0].etapes[1].composant, undefined, 'un composant inconnu est retiré de l’étape');
+    const beaucoup = { workflows: [], composants: Array.from({ length: 60 }, (_, i) => ({ id: `c${i}`, couche: 'api', preuve: 'a.js:1' })) };
+    assert.equal(workflows.normaliserComposants(beaucoup, []).length, workflows.MAX.composants);
+  });
+
+  test('la preuve d’un composant est rouverte comme celle d’une étape', () => {
+    const c = workflows.construire(JSON.stringify(COMP()), new Map([['grp/api', cloneDir]]));
+    const par = Object.fromEntries(c.composants.map((x) => [x.id, x]));
+    assert.equal(par.emetteur.preuve.ok, true, 'bus.emit, ligne 3');
+    assert.equal(par.invente.preuve.ok, false, 'un symbole inventé ne passe pas');
+    assert.equal(par.bizarre.preuve.ok, true, 'ligne 5 existe, sans symbole à chercher');
+  });
+
+  test('la couche d’un fichier, par son chemin', () => {
+    const cas = {
+      'public/js/ecrans/jobs/liste.js': 'ecran', 'src/components/Toast.jsx': 'ecran', 'bin/cli.js': 'ecran',
+      'src/app/routes/agents.js': 'api', 'src/controllers/user.ts': 'api',
+      'src/jobs/live.js': 'async', 'app/workers/mail.rb': 'async', 'src/queue/x.js': 'async',
+      'src/db/schema/12.js': 'donnees', 'db/migrations/001.sql': 'donnees', 'src/models/user.py': 'donnees',
+      'src/forge/gitlab.js': 'externe', 'src/integrations/jira.js': 'externe',
+      'src/notify.js': 'autre', 'README.md': 'autre',
+    };
+    for (const [f, k] of Object.entries(cas)) assert.equal(workflows.coucheDuChemin(f), k, f);
+  });
+
+  test('une étape sans composant connu en reçoit un déduit de son fichier ; une fin sans fichier hérite de celle d’avant', () => {
+    const c = workflows.relire(JSON.stringify(COMP()));
+    const [e1, e2, e3] = c.workflows[0].etapes;
+    assert.equal(e1.composant, 'emetteur');
+    const d = c.composants.find((x) => x.id === e2.composant);
+    assert.ok(d && d.derive, 'composant déduit');
+    assert.equal(d.couche, 'async', 'src/jobs → asynchrone');
+    assert.equal(d.nom, 'src/jobs');
+    assert.equal(e3.composant, e2.composant, 'la fin se passe où se passait l’étape d’où elle vient');
+    assert.ok(!c.composants.some((x) => x.id === 'auto-x'), 'un déduit rangé n’est pas repris');
+  });
+
+  test('relire une carte rangée redonne les mêmes composants, sans doublon', () => {
+    const une = workflows.relire(JSON.stringify(COMP()));
+    const deux = workflows.relire(JSON.stringify(une));
+    assert.deepEqual(deux.composants.map((x) => x.id), une.composants.map((x) => x.id));
+    assert.deepEqual(deux.workflows[0].etapes.map((e) => e.composant), une.workflows[0].etapes.map((e) => e.composant));
+  });
+
+  test('une carte d’avant les composants a quand même une vue d’ensemble, toute déduite', () => {
+    const c = workflows.relire(JSON.stringify(CARTE));
+    assert.ok(c.composants.length >= 1);
+    assert.ok(c.composants.every((x) => x.derive));
+    for (const w of c.workflows) for (const e of w.etapes) assert.ok(c.composants.some((x) => x.id === e.composant), `${w.id}/${e.id}`);
+    assert.deepEqual(c.stats, workflows.stats(c.workflows), 'les statistiques ne changent pas');
+  });
+
+  test('la consigne demande les composants, leur couche et leur preuve', () => {
+    const carto = agentprofile.parCle('cartographer');
+    const avec = agentprofile.materialize(carto, { question: 'x', repoIds: [repoId], workflows: true }).prompt;
+    assert.match(avec, /COMPOSANTS|COMPONENTS/);
+    assert.ok(avec.includes('"composants"') && avec.includes('ecran|api|async|donnees|externe') && avec.includes('"composant"'));
+  });
+
+  test('l’ingestion range les composants avec la carte', async () => {
+    const carto = agentprofile.parCle('cartographer');
+    const r = await agentknowledge.ingest(poserTask(carto, 'les composants'), carto, sortie(protocol.nonceAgentRun(carto.id), COMP()), () => {});
+    const v = agentknowledge.versionDe(r.agent_id, r.version);
+    assert.ok(v.carte.composants.some((x) => x.id === 'emetteur' && x.preuve.ok));
+    assert.ok(v.carte.composants.some((x) => x.derive));
+    const brut = JSON.parse(db.prepare('SELECT workflows_json FROM agent_knowledge WHERE agent_id = ? AND version = ?').get(r.agent_id, r.version).workflows_json);
+    assert.ok(Array.isArray(brut.composants), 'rangés dans workflows_json');
+  });
+});

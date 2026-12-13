@@ -258,6 +258,37 @@
 .agents-wf-code { font-family: var(--ff-mono); font-size: var(--fs-2xs); color: var(--muted-text); overflow-wrap: anywhere; }
 .agents-wf-code .agents-wf-ko { text-decoration: line-through; }
 .agents-wf-bulle .agents-wf-ko { color: var(--red-text); }
+/* La vue d'ensemble : un couloir par couche, chaque composant une fois, le chemin du workflow
+   choisi à l'accent, ses étapes numérotées. Le reste s'efface sans disparaître. */
+.agents-wfv { position: relative; margin-top: 12px; }
+.agents-wfv h4 { margin: 0 0 2px; font-size: var(--fs-md); text-transform: none; letter-spacing: normal; }
+.agents-wfv-aide { margin: 0 0 6px; font-size: var(--fs-xs); max-width: 90ch; }
+.agents-wfv-fig { position: relative; overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); }
+.agents-wfv-fig svg { display: block; }
+.agents-wfv-couloir { fill: color-mix(in srgb, var(--text) 4%, transparent); stroke: color-mix(in srgb, var(--text) 10%, transparent); }
+.agents-wfv-tete { font-size: var(--fs-xs); font-weight: var(--fw-sem); fill: var(--muted-text); text-transform: uppercase; letter-spacing: .04em; }
+.agents-wfv-boite { fill: var(--panel2); stroke: var(--text); stroke-width: 1.2; }
+.agents-wfv-nom { font-size: var(--fs-sm); fill: var(--text); pointer-events: none; }
+.agents-wfv-comp { cursor: pointer; outline: none; }
+.agents-wfv-comp:hover .agents-wfv-boite { stroke-width: 2.2; }
+.agents-wfv-comp:focus-visible .agents-wfv-boite, .agents-wfv-comp.sel .agents-wfv-boite { stroke-width: 2.8; }
+.agents-wfv-on .agents-wfv-boite { stroke: var(--accent); stroke-width: 2; fill: color-mix(in srgb, var(--accent) 10%, var(--panel2)); }
+.agents-wfv-pale { opacity: .5; }
+.agents-wfv-pale:hover, .agents-wfv-pale:focus-visible { opacity: 1; }
+.agents-wfv-derive .agents-wfv-boite, .agents-wfv-derive-leg { stroke-dasharray: 4 3; }
+.agents-wfv-sans .agents-wfv-boite { stroke: var(--amber); }
+.agents-wfv-lien { fill: none; stroke: color-mix(in srgb, var(--text) 22%, transparent); stroke-width: 1.2; }
+.agents-wfv-chemin { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; }
+.agents-wfv-async { stroke-dasharray: 7 5; }
+.agents-wfv-pointe { fill: var(--accent); }
+.agents-wfv-pas { cursor: pointer; outline: none; }
+.agents-wfv-pas circle { fill: var(--accent-btn); stroke: var(--panel); stroke-width: 2; }
+.agents-wfv-pas text { font-size: var(--fs-2xs); font-weight: var(--fw-sem); fill: var(--on-accent); pointer-events: none; }
+.agents-wfv-pas:hover circle, .agents-wfv-pas:focus-visible circle, .agents-wfv-pas.sel circle { stroke: var(--text); }
+.agents-wfv-passent { list-style: none; padding-left: 0 !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .agents-wfv-comp { transition: opacity .2s ease; }
+}
 @media (max-width: 640px) {
   .agents-wf-bulle { position: fixed; left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; }
 }
