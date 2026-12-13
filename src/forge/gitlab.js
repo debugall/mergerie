@@ -441,6 +441,33 @@ async function resolveDiscussion(cfg, project, iid, discussionId, resolved) {
   });
   return { ok: true, resolved: !!resolved };
 }
+/* ---------- Le 👍 sur la merge request : award emoji `thumbsup` ----------
+   Même forme sur les deux forges : `{ count, byMe, myId, by: [usernames] }`. `myId` est l'id de
+   MON award (celui qu'on supprime pour retirer le pouce), `null` si je n'en ai pas posé. */
+function normaliserPouces(awards, me) {
+  const pouces = (Array.isArray(awards) ? awards : []).filter((a) => a && a.name === 'thumbsup');
+  const mien = me ? pouces.find((a) => a.user && a.user.username === me) : null;
+  return {
+    count: pouces.length,
+    byMe: !!mien,
+    myId: mien ? String(mien.id) : null,
+    by: pouces.map((a) => (a.user && a.user.username) || '').filter(Boolean),
+  };
+}
+async function mrThumbs(cfg, project, iid, me) {
+  const awards = await fetchAllPages(cfg, `/projects/${encodeProject(project)}/merge_requests/${iid}/award_emoji`);
+  return normaliserPouces(awards, me);
+}
+async function addMrThumb(cfg, project, iid) {
+  await gitlabFetch(cfg, `/projects/${encodeProject(project)}/merge_requests/${iid}/award_emoji`, {
+    method: 'POST', body: JSON.stringify({ name: 'thumbsup' }),
+  });
+  return { ok: true };
+}
+async function removeMrThumb(cfg, project, iid, id) {
+  await gitlabFetch(cfg, `/projects/${encodeProject(project)}/merge_requests/${iid}/award_emoji/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return { ok: true };
+}
 /* Le dernier pipeline de la merge request, normalisé : `success` / `failed` / `running` /
    `pending` / `canceled` / `none`, avec l'adresse du pipeline. Un seul appel, une seule page. */
 function normaliserPipeline(status) {
@@ -682,6 +709,6 @@ async function listAllMRs(cfg, project, { updatedAfter = null } = {}) {
     }));
 }
 
-module.exports = { approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
+module.exports = { approveMergeRequest, unapproveMergeRequest, approvalState, mrThumbs, addMrThumb, removeMrThumb, normaliserPouces, resolveDiscussion, pipelineStatus, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
   listBranchesFull, listTags, listProtectedBranches, listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits,
   createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents };

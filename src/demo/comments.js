@@ -92,4 +92,21 @@ function approvals(mrId) {
   const s = approbations.get(mrId) || new Set(['lina']);
   return { approvedBy: [...s], byMe: s.has(ME), required: 1, left: s.size ? 0 : 1 };
 }
-module.exports = { ME, list, reply, post, update, resolve, approve, approvals };
+/* Les 👍 : semés depuis le compte que porte la ligne `mr` (la démo en sème déjà), attribués à
+   des collègues fictifs — le mien n'y est pas au départ, pour que le geste ait un effet visible. */
+const COLLEGUES = ['lina', 'karim', 'sofia', 'theo', 'ines'];
+const pouces = new Map();   // mrId -> Set(usernames)
+function pouceSet(mrId, initial) {
+  if (!pouces.has(mrId)) pouces.set(mrId, new Set(COLLEGUES.slice(0, Math.max(0, Number(initial) || 0))));
+  return pouces.get(mrId);
+}
+function thumbs(mrId, initial) {
+  const s = pouceSet(mrId, initial);
+  return { count: s.size, byMe: s.has(ME), myId: s.has(ME) ? `demo-${mrId}` : null, by: [...s] };
+}
+function thumb(mrId, initial, on) {
+  const s = pouceSet(mrId, initial);
+  if (on) s.add(ME); else s.delete(ME);
+  return thumbs(mrId, initial);
+}
+module.exports = { ME, list, reply, post, update, resolve, approve, approvals, thumbs, thumb };

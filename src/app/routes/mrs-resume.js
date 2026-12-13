@@ -11,6 +11,7 @@ const { t } = i18n;
 const notes = require('../../notes/notes');
 const jobs = require('../../jobs');
 const reviewer = require('../../review/reviewer');
+const pouce = require('../../review/pouce');
 const forge = require('../../forge');
 const demoMode = require('../../demo/mode');
 const demoComments = require('../../demo/comments');
@@ -375,6 +376,27 @@ app.get('/api/mrs/:id/approvals', wrap(async (req, res) => {
   if (demoMode.isDemo()) return res.json(demoComments.approvals(mr.id));
   const me = await forgeUsername(mr);
   res.json(await forge.clientFor(mr).approvalState(getConfig(), mr.project, mr.iid, me));
+}));
+/* LE 👍 SUR LA FORGE. Lu À L'OUVERTURE DU DÉTAIL seulement (un appel, plus le compte du jeton,
+   mis en cache) : le compte de la carte vient déjà de la découverte (`mr.upvotes`), et savoir si
+   le mien y est pour chaque carte coûterait un appel par merge request à chaque rendu. Le POST
+   prend l'état voulu (`on`) et rend l'état relu sur la forge (src/review/pouce.js). */
+app.get('/api/mrs/:id/thumbs', wrap(async (req, res) => {
+  const mr = mrById(Number(req.params.id));
+  if (!mr) throw new Error(t('err.mr-introuvable'));
+  if (demoMode.isDemo()) return res.json(demoComments.thumbs(mr.id, mr.upvotes));
+  res.json(await pouce.etatPouce(getConfig(), mr, await forgeUsername(mr)));
+}));
+app.post('/api/mrs/:id/thumbs', wrap(async (req, res) => {
+  const mr = mrById(Number(req.params.id));
+  if (!mr) throw new Error(t('err.mr-introuvable'));
+  const on = !(req.body && (req.body.on === false || req.body.on === 0 || req.body.on === '0'));
+  if (demoMode.isDemo()) {
+    const etat = demoComments.thumb(mr.id, mr.upvotes, on);
+    pouce.memoriserCompte(mr, etat);
+    return res.json(etat);
+  }
+  res.json(await pouce.poserPouce(getConfig(), mr, await forgeUsername(mr), on));
 }));
 /* L'ÉTAT DE LA CI SUR LA CARTE, lu sur la forge (pipelines GitLab, check-runs GitHub) pour un
    lot de merge requests — la liste en affiche onze, un appel par carte ferait onze

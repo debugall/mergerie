@@ -440,6 +440,15 @@ Mergerie la lit, il ne la remplace pas.
   cassé. Quand le pipeline **déclare une couverture de tests** (`coverage:` dans `.gitlab-ci.yml`), le
   pourcentage s'affiche à côté — celui de toute la suite, pas de ce diff, et le survol le dit ; GitHub n'en
   publie pas. Ce n'est pas le verdict de Mergerie, qui reste un autre badge, d'un autre mot.
+- **Le 👍 de la forge, depuis le rapport.** Plus léger qu'une approbation : un « pour moi c'est bon ».
+  Dans l'en-tête du rapport, à gauche du lien vers la forge, le bouton **👍** dit combien la merge
+  request en porte sur la forge, et s'allume quand le tien y est ; le survol nomme qui l'a mis. Un clic
+  pose le tien (award emoji `thumbsup` sur GitLab, réaction `+1` sur l'issue de la pull request GitHub),
+  un second le retire. Le bouton bascule tout de suite, mais ce qu'il affiche ensuite est l'état relu sur
+  la forge ; si elle refuse (jeton sans le droit, forge injoignable), il revient comme il était et un
+  message dit pourquoi. Le compte de la carte vient de la découverte, sans appel de plus ; « le tien y
+  est-il ? » n'est demandé qu'à l'ouverture du rapport — un appel, jamais un par carte. En mode démo, les
+  👍 vivent en mémoire.
 - **Publier le LIEN du rapport, plutôt que le rapport** — seulement quand l'équipe partage un
   **dépôt de données**. Six cents lignes recopiées en commentaire, personne ne les lit, et la passe
   suivante en repose six cents. Le rapport est déjà dans le dépôt de l'équipe, en Markdown rendu par

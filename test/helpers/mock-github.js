@@ -27,6 +27,7 @@ function freshState() {
     statuses: {},            // sha -> [{ state, target_url }]
     issueComments: {},       // `${project}#${n}` -> [comment]
     reactions: {},           // `${project}#${n}` -> { '+1': n } rendus par /issues (liste)
+    issueReactions: {},      // `${project}#${n}` -> [{ id, content, user:{ login } }] (/issues/:n/reactions)
     rulesets: {},            // project -> [ruleset]
     calls: [],               // journal { method, path, body }
     fail: {},                // fragment de chemin -> { status, body }
@@ -241,9 +242,37 @@ function handle(req, res, pathname, query, body) {
     const wanted = query.get('state') || 'open';
     const all = pullsOf().filter((p) => wanted === 'all' || prState(p) === wanted).map((p) => ({
       number: p.number, title: p.title, state: p.state, pull_request: { url: `pulls/${p.number}` },
-      reactions: { '+1': 0, '-1': 0, ...(state.reactions[`${project}#${p.number}`] || {}) },
+      reactions: (() => {
+        const r = { '+1': 0, '-1': 0, ...(state.reactions[`${project}#${p.number}`] || {}) };
+        r['+1'] += (state.issueReactions[`${project}#${p.number}`] || []).filter((x) => x.content === '+1').length;
+        return r;
+      })(),
     }));
     return paged(res, req, query, all);
+  }
+
+  // --- Réactions d'une issue (le 👍 d'une PR est une réaction `+1` sur son issue) ---
+  mm = /^\/issues\/(\d+)\/reactions(?:\/(\d+))?$/.exec(rest);
+  if (mm) {
+    const key = `${project}#${Number(mm[1])}`;
+    const l = (state.issueReactions[key] = state.issueReactions[key] || []);
+    if (!mm[2] && req.method === 'GET') {
+      const content = query.get('content');
+      return paged(res, req, query, l.filter((r) => !content || r.content === content));
+    }
+    if (!mm[2] && req.method === 'POST') {
+      const deja = l.find((r) => r.content === body.content && r.user.login === 'testeur');
+      if (deja) return json(res, 200, deja);   // GitHub : 200 quand la réaction existe déjà
+      const r = { id: state.nextId++, content: body.content, user: { login: 'testeur' } };
+      l.push(r);
+      return json(res, 201, r);
+    }
+    if (mm[2] && req.method === 'DELETE') {
+      const i = l.findIndex((r) => r.id === Number(mm[2]));
+      if (i < 0) return json(res, 404, { message: 'Not Found' });
+      l.splice(i, 1);
+      return json(res, 204, null);
+    }
   }
 
   // --- Issue comments (commentaires généraux d'une PR) ---

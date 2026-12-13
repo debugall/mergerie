@@ -417,6 +417,14 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   (`coverage:` in `.gitlab-ci.yml`), the percentage shows next to it — the whole suite's, not this
   diff's, and the hover says so; GitHub publishes none. It is not Mergerie's verdict, which stays a
   separate badge with a separate word.
+- **The forge's 👍, from the report.** Lighter than an approval: a “looks good to me”. In the report
+  header, left of the link to the forge, the **👍** button shows how many the merge request holds on
+  the forge, and lights up when yours is among them; hovering names who gave one. One click gives yours
+  (GitLab `thumbsup` award emoji, `+1` reaction on the GitHub pull request's issue), a second takes it
+  back. The button flips at once, but what it then shows is the state read back from the forge; if the
+  forge refuses (a token without the right, a forge out of reach), it goes back to what it was and a
+  message says why. The card's count comes from discovery, at no extra call; “is yours in it?” is only
+  asked when the report opens — one call, never one per card. In demo mode, the 👍 live in memory.
 - **Publish the report LINK rather than the report** — only when the team shares a **data
   repository**. Six hundred lines copied into a comment, nobody reads them, and the next pass posts
   six hundred more. The report is already in the team's repository, in Markdown rendered by the

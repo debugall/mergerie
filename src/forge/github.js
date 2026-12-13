@@ -471,6 +471,33 @@ async function approvalState(cfg, project, iid, me) {
   const approvedBy = [...derniere.entries()].filter(([, st]) => st === 'APPROVED').map(([login]) => login);
   return { approvedBy, byMe: !!(me && approvedBy.includes(me)), required: 0, left: 0 };
 }
+/* Le 👍 : une réaction `+1` sur l'« issue » de la pull request (c'est là que GitHub les porte,
+   pas sur `/pulls`). Même forme que GitLab : `{ count, byMe, myId, by }`. */
+function normaliserPouces(reactions, me) {
+  const pouces = (Array.isArray(reactions) ? reactions : []).filter((r) => r && r.content === '+1');
+  const mien = me ? pouces.find((r) => r.user && r.user.login === me) : null;
+  return {
+    count: pouces.length,
+    byMe: !!mien,
+    myId: mien ? String(mien.id) : null,
+    by: pouces.map((r) => (r.user && r.user.login) || '').filter(Boolean),
+  };
+}
+async function mrThumbs(cfg, project, iid, me) {
+  const reactions = await fetchAllPages(cfg, `/repos/${encodeProject(project)}/issues/${iid}/reactions?content=%2B1`);
+  return normaliserPouces(reactions, me);
+}
+async function addMrThumb(cfg, project, iid) {
+  // 201 si créée, 200 si elle existait déjà : les deux veulent dire « mon pouce y est ».
+  await githubFetch(cfg, `/repos/${encodeProject(project)}/issues/${iid}/reactions`, {
+    method: 'POST', body: JSON.stringify({ content: '+1' }),
+  });
+  return { ok: true };
+}
+async function removeMrThumb(cfg, project, iid, id) {
+  await githubFetch(cfg, `/repos/${encodeProject(project)}/issues/${iid}/reactions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return { ok: true };
+}
 /* L'état de la CI sur la tête de la PR : check-runs (Actions, apps) ET le statut combiné (les
    « statuses » historiques), agrégés en un seul mot. */
 async function pipelineStatus(cfg, project, iid, sha) {
@@ -879,6 +906,7 @@ module.exports = {
   latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion,
   listMrDiscussions, replyToDiscussion, listBranchesFull, listTags, listProtectedBranches,
   approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus,
+  mrThumbs, addMrThumb, removeMrThumb, normaliserPouces,
   listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits, createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents,
   // propres à GitHub
   isConfigured, testConnection, apiBase, webBase, refWebUrl,

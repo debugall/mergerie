@@ -118,6 +118,7 @@ async function openReport(id, opts = {}) {
       </div>
       <div class="spacer"></div>
       ${mrFermetureTag(m)}
+      ${boutonPouce(m)}
       ${m.web_url ? `<a href="${esc(safeUrl(m.web_url))}" target="_blank" rel="noopener noreferrer">${forgeLabel(m.forge)} ↗</a>` : ''}
     </div>
 
@@ -389,6 +390,7 @@ async function openReport(id, opts = {}) {
   /* APPROUVER. Le bouton dit d'abord l'état (« Approuvé ✓ » quand c'est déjà moi), puis la
      confirmation dit ce sur quoi on s'engage : la note face au seuil, le verdict de vérification —
      sans rien interdire. C'est l'utilisateur qui approuve, sous son nom. */
+  brancherPouce(m, id);
   const aApprove = $('#aApprove');
   const peindreApprobation = (a) => {
     if (!aApprove || !a) return;
