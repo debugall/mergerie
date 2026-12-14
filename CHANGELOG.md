@@ -15,6 +15,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **Verifiers: the checkout consent of an "in place" repository is ticked by default.** *I allow checking out into this directory* starts ticked when you add a repository or switch it to *in place*; untick it to refuse. A line already saved in place without the consent stays unticked.
 
 ### Fixed
+- **Git timeline: picking the branch to take changes from no longer closes the popup.** Clicking a branch in the list of *Take changes from a branch…* closed the whole popup when the list hung over the timeline.
 - **Coding on a local repository: the validation chain shows in the frieze.** With a chain chosen, the card's frieze now lists its steps (each verifier on the base then the branch, its diagnosis, the tests step, *validated*), "to come" until something is pushed. With several folders, a verifier's steps go in the frieze of the folders whose repository it covers.
 - **A verification no longer stays "running" when nothing runs it any more.** Removing the validation chain from a session (or a verifier from it) stops what it had started and the chain launches nothing more — for a local repository session too, whose validation session follows at once. A verification cancelled while queued is concluded instead of staying queued forever, a restart concludes queued ones as well, and the Live no longer shows as running a verification whose job is over.
 

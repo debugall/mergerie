@@ -268,6 +268,22 @@ describe('Git · Explorateur : la chronologie des branches', { skip: dispo ? fal
     const pop = page.locator('.git-frise-pop');
     await pop.locator('[data-frise-recup-ouvrir]').click();
     assert.equal(await pop.locator('.git-frise-src').inputValue(), 'main', 'proposée d’office : son origine');
+    /* Choisie à la souris dans la liste : la liste se ferme au `mousedown`, le `mouseup` tombe sur ce qu'elle
+       couvrait, et le `click` part de hors de la popup. Ce n'est pas un clic ailleurs : la popup reste. */
+    await pop.locator('[data-combo="git-frise-src"]').click();
+    const opt = pop.locator('.combo-opt[data-v="main"]');
+    await opt.waitFor();
+    const b = await opt.boundingBox();
+    const sous = await page.evaluate(({ x, y }) => {
+      const o = document.querySelector('.git-frise-pop .combo-options'); o.hidden = true;
+      const el = document.elementFromPoint(x, y); o.hidden = false;
+      return !!(el && el.closest('.git-frise-pop'));
+    }, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+    assert.equal(sous, false, 'le cas du bug : sous l’option, autre chose que la popup');
+    await opt.click();
+    await pop.locator('.combo-options').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('.git-frise-pop').count(), 1, 'la popup reste ouverte');
+    assert.equal(await pop.locator('.git-frise-src').inputValue(), 'main');
     await pop.locator('[data-frise-recup-verif]').click();
     await pop.locator('[data-frise-recup-go]').waitFor();
     assert.match(await pop.locator('.git-frise-recup-ok').textContent(), /main/);

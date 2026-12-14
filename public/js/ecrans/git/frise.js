@@ -246,9 +246,15 @@ function gitFriseFiltrer(box, q) {
 
 /* LA POPUP D'UNE BARRE OU D'UN TAG : ce qu'on en sait, et les gestes — voir la ligne du tableau,
    supprimer. Une seule ouverte à la fois ; un clic ailleurs ou Échap la ferme. */
+const GIT_FRISE_DEDANS = '.git-frise-pop, .git-frise-barre, .git-frise-tag, .modal, .combo-options';
+/* Où le geste a COMMENCÉ. Choisir une branche dans le combo de la popup ferme sa liste dès le `mousedown` : le
+   `mouseup` tombe alors sur la frise dessous, et le `click` part de leur ancêtre commun, hors de la popup — qui
+   se fermait au moment même où l'on choisissait. Un clic commencé dedans n'est pas un clic ailleurs. */
+let gitFriseClicDedans = false;
+document.addEventListener('mousedown', (e) => { gitFriseClicDedans = !!(e.target.closest && e.target.closest(GIT_FRISE_DEDANS)); }, true);
 document.addEventListener('click', (e) => {
   // Une modale ouverte DEPUIS la popup (la confirmation) ne la ferme pas : la réponse s'y affiche.
-  if (e.target.closest && e.target.closest('.git-frise-pop, .git-frise-barre, .git-frise-tag, .modal, .combo-options')) return;
+  if (gitFriseClicDedans || (e.target.closest && e.target.closest(GIT_FRISE_DEDANS))) return;
   $$('.git-frise-pop').forEach((p) => p.remove());
 });
 document.addEventListener('keydown', (e) => {
