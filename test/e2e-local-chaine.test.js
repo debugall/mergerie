@@ -163,6 +163,13 @@ describe('Hors dépôt : la chaîne de validation', () => {
     });
   });
 
+  test('retirer la chaîne de la session hors dépôt la retire aussi de sa session de validation', async () => {
+    const r = await app.api('PUT', `/api/local-tasks/${ltId}`, { verify_chain: [] });
+    assert.equal(r.status, 200, r.text);
+    assert.equal((await app.api('GET', `/api/tasks/${valId}`)).body.task.verify_chain, null, 'tout de suite, pas à la prochaine passe');
+    assert.ok(!(await local(ltId)).workflow.etapes.some((e) => e.cle === 'verif'), 'la frise ne la montre plus');
+  });
+
   test('supprimer la session hors dépôt emporte sa session de validation', async () => {
     await app.api('DELETE', `/api/local-tasks/${ltId}`);
     assert.equal((await app.api('GET', `/api/tasks/${valId}`)).status, 400);

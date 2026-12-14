@@ -204,6 +204,9 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
       g.branch, g.commit_message, g.auto_push, g.create_mr, g.converge_after,
       ch.verify_chain, ch.verify_chain_skill, ch.verify_chain_scenario,
       new Date().toISOString(), lt.id);
+  /* La chaîne changée : sa session de validation la suit tout de suite — pas à la prochaine passe —, et ce qu'un
+     vérificateur retiré avait lancé s'arrête. */
+  if ((ch.verify_chain || null) !== (lt.verify_chain || null)) chaineLocale.apresEdition(lt.id);
   savePiecesEtImages('local', lt.id, req.body || {});
   applySessionId('local_task_dir', 'task_id', lt.id, sessionId, localDirsFor(lt.id));
   res.json(localTaskById(lt.id));

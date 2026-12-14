@@ -351,6 +351,13 @@ function startConvergeSessionJob(taskId, opts = {}) {
    Stop AVEC un id : n'arrêter que ce job, en laissant l'autre voie travailler. Il fallait
    les deux : avec deux jobs en cours, un Stop global qui tue le voisin serait une surprise
    désagréable, et un Stop qui n'arrête qu'un job laisserait la file repartir. */
+/* Une vérification retirée de la file avant d'avoir tourné : sa ligne passerait sinon « en file » pour toujours
+   (le Live, la carte la montreraient en cours). Même conclusion qu'une vérification coupée par un arrêt. */
+function conclureVerifAnnulee(e, now) {
+  if (e.kind !== 'verify' || !e.verificationId) return;
+  db.prepare(`UPDATE verification SET status = 'error', verdict = 'verify_error', finished_at = ?
+    WHERE id = ? AND status IN ('queued', 'running')`).run(now, e.verificationId);
+}
 function stopJob(jobId) {
   const now = new Date().toISOString();
   if (jobId != null) {
@@ -358,7 +365,8 @@ function stopJob(jobId) {
     if (!a) {
       const i = queue.findIndex((e) => e.jobId === Number(jobId));
       if (i === -1) { const err = new Error(t('err.job-introuvable')); err.code = 'BUSY'; throw err; }
-      queue.splice(i, 1);
+      const [retire] = queue.splice(i, 1);
+      conclureVerifAnnulee(retire, now);
       setJob(Number(jobId), { status: 'stopped', finished_at: now, message: t('job.msg.cancelled-queued') });
       notifierFinDeJob(jobId);
       return { ok: true, cancelledQueue: 1 };
@@ -368,6 +376,7 @@ function stopJob(jobId) {
   }
   const pending = queue.splice(0); // retire les jobs en attente
   for (const p of pending) {
+    conclureVerifAnnulee(p, now);
     setJob(p.jobId, { status: 'stopped', finished_at: now, message: t('job.msg.cancelled-queued') });
     notifierFinDeJob(p.jobId);
   }

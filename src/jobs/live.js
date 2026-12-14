@@ -334,8 +334,11 @@ function direct({ maintenant = Date.now() } = {}) {
     };
   });
 
-  const verifs = db.prepare(`SELECT id, verifier_name, status, verdict, targets_json, started_at, finished_at FROM verification
-    WHERE status IN ('queued', 'running') OR finished_at >= ? ORDER BY id DESC LIMIT 8`).all(ilYa(MAINTIEN_MS))
+  /* En cours : pas celles dont le job est fini. Une ligne restée « en file » alors que son job a été arrêté (annulée,
+     chaîne retirée, base d'avant ce garde-fou) ne tourne pas : le direct ne la montre pas tourner. */
+  const verifs = db.prepare(`SELECT id, verifier_name, status, verdict, targets_json, started_at, finished_at FROM verification v
+    WHERE (status IN ('queued', 'running') AND NOT EXISTS (SELECT 1 FROM job j WHERE j.target_kind = 'verification'
+      AND j.target_id = v.id AND j.status NOT IN ('queued', 'running'))) OR finished_at >= ? ORDER BY id DESC LIMIT 8`).all(ilYa(MAINTIEN_MS))
     .map((v) => {
       /* Le même vérificateur, ses dernières passes avant celle-ci : sa durée habituelle et ses
          cinq derniers verdicts, du plus ancien au plus récent. */

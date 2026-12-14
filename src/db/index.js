@@ -127,10 +127,10 @@ function reconcilierTravauxCoupes(raison, raisonQuestion = raison) {
   // La question libre, oubliée jusqu'ici : coupée, elle restait « en cours… » pour toujours.
   compte.questions = maj(`UPDATE question SET status = 'error', last_error = ?, updated_at = ?
                           WHERE status = 'running'`, raisonQuestion, maintenant);
-  /* Une vérification coupée n'a pas de verdict : `verify_error` est ce que pose déjà `jobs.js`
+  /* Une vérification coupée — ou restée en file : la file ne survit pas à l'arrêt — n'a pas de verdict : `verify_error` est ce que pose déjà `jobs.js`
      quand son exécution échoue, et c'est lui qui rend la relance possible. */
   compte.verifications = maj(`UPDATE verification SET status = 'error', verdict = 'verify_error',
-                              finished_at = ? WHERE status = 'running'`, maintenant);
+                              finished_at = ? WHERE status IN ('queued', 'running')`, maintenant);
   /* Une boucle de convergence coupée resterait « en cours » pour toujours (le cockpit montrerait une review
      qui ne tourne plus) : arrêtée, sa phase gardée — on voit à quelle étape elle s'est arrêtée. */
   maj(`UPDATE convergence_run SET status = 'stopped', message = ?, finished_at = ? WHERE status = 'running'`, raison, maintenant);

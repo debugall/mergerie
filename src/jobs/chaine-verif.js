@@ -211,6 +211,8 @@ async function lancerCote(chaine, index, quoi) {
 async function avancer(taskId) {
   let chaine = chaineDe(taskId);
   if (!chaine || enCours.has(chaine.id)) return null;
+  // La chaîne retirée de la session entre-temps (édition) : plus rien ne part.
+  if (!idsChaine(db.prepare('SELECT verify_chain FROM task WHERE id = ?').get(chaine.task_id)).length) return null;
   /* UN DIAGNOSTIC EN ROUTE : la session va pousser (ou non) un correctif, rien ne part avant. Fini sans
      être passé par `apresSession` (session en erreur, arrêtée) : on le conclut ici. */
   if (chaine.steps.some((s) => s.diag && s.diag.en_cours)) {
@@ -495,6 +497,32 @@ async function apresSession(taskId, onLog = () => {}) {
   return avancer(task.id);
 }
 
+/* LA SESSION A ÉTÉ MODIFIÉE : sa chaîne a pu perdre des vérificateurs, ou disparaître. Ce qu'un vérificateur retiré
+   avait lancé (en file ou en cours) s'arrête — sinon il tournerait pour rien, et une ligne restée « en file »
+   s'afficherait en cours pour toujours. Les étapes se refont sur la nouvelle liste ; sans chaîne, il n'en reste
+   aucune. */
+function apresEdition(taskId) {
+  const chaine = chaineDe(taskId);
+  if (!chaine) return { arretees: 0 };
+  const task = db.prepare('SELECT * FROM task WHERE id = ?').get(Number(taskId));
+  const gardes = new Set(idsChaine(task));
+  const { stopJob } = require('./ordonnanceur');
+  let arretees = 0;
+  const vivantes = db.prepare(`SELECT v.id, v.verifier_id, j.id job_id FROM verification v
+    LEFT JOIN job j ON j.target_kind = 'verification' AND j.target_id = v.id AND j.status IN ('queued', 'running')
+    WHERE v.chaine_id = ? AND v.status IN ('queued', 'running')`).all(chaine.id);
+  for (const v of vivantes) {
+    if (gardes.has(v.verifier_id)) continue;
+    if (v.job_id) { try { stopJob(v.job_id); } catch { /* déjà fini entre-temps */ } }
+    // Sans job (ou annulé en file) : la ligne est conclue ici ; un job en cours la conclut en s'arrêtant.
+    db.prepare(`UPDATE verification SET status = 'error', verdict = 'verify_error', finished_at = ?
+      WHERE id = ? AND status = 'queued'`).run(maintenant(), v.id);
+    arretees += 1;
+  }
+  ecrire(chaine.id, etapesPour(task, chaine.steps), null);
+  return { arretees };
+}
+
 /* « Relancer » : les côtés cassés oublient leurs échecs (la base corrigée à la main, l'environnement
    réparé), les erreurs de lancement s'effacent, et la chaîne repart de ce qui n'est pas vert. */
 async function relancer(taskId) {
@@ -690,4 +718,4 @@ function resume(taskId) {
   };
 }
 
-module.exports = { ESSAIS, idsChaine, normaliserChaine, apresSession, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };
+module.exports = { ESSAIS, idsChaine, normaliserChaine, apresSession, apresEdition, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };

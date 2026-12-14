@@ -95,10 +95,20 @@ function resume(localId) {
   return { task_id: s.id, status: c ? c.status : null };
 }
 
+/* La chaîne de la session hors dépôt a changé à l'édition : sa session de validation prend la nouvelle liste (vide :
+   plus de chaîne), et ce qu'un vérificateur retiré avait lancé s'arrête. */
+function apresEdition(localId) {
+  const s = sessionDeValidation(localId);
+  if (!s) return { arretees: 0 };
+  const lt = db.prepare('SELECT verify_chain FROM local_task WHERE id = ?').get(Number(localId)) || {};
+  db.prepare('UPDATE task SET verify_chain = ?, updated_at = ? WHERE id = ?').run(lt.verify_chain || null, maintenant(), s.id);
+  return chaineVerif.apresEdition(s.id);
+}
+
 /* La session hors dépôt est supprimée : sa session de validation part avec elle (elle n'a pas de sens seule). */
 function supprimer(localId) {
   const s = sessionDeValidation(localId);
   if (s) tasks.supprimerTask(s.id);
 }
 
-module.exports = { synchroniser, resume, supprimer, sessionDeValidation };
+module.exports = { synchroniser, resume, apresEdition, supprimer, sessionDeValidation };
