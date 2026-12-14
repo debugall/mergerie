@@ -3392,7 +3392,8 @@ modified): a green obtained thanks to a neighbour left on an old branch must not
   it after the run, and collects the orphans at startup. Nothing you have on your machine is touched.
 - **in place** — the run happens in **your** working directory. Useful when the test environment cannot be
   recreated (a local database, containers already warm, `node_modules` installed). Three guard rails, in
-  this order: **explicit consent** to tick, the repository's **identity** checked (the directory's `origin`
+  this order: **explicit consent** (*I allow checking out into this directory*, ticked by default, untick it to
+  refuse the line), the repository's **identity** checked (the directory's `origin`
   must be the repository's), and a **flat refusal if TRACKED files have been modified** — never an automatic
   `stash`. Every directory of the run is checked before any is prepared: several refused, one refusal naming
   them all. **Untracked** files do not block: they are in no commit, the detached checkout does not touch

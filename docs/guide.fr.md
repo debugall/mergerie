@@ -3564,7 +3564,8 @@ doit pas passer inaperçu.
   après le run, et ramasse les orphelins au démarrage. Rien de ce que tu as sur ta machine n'est touché.
 - **in place** — le run a lieu dans **ton** répertoire de travail. Utile quand l'environnement de test ne
   se recrée pas (base de données locale, containers déjà chauds, `node_modules` installés). Trois
-  garde-fous, dans cet ordre : **consentement explicite** à cocher, **identité du dépôt** vérifiée
+  garde-fous, dans cet ordre : **consentement explicite** (« j'autorise le checkout dans ce répertoire », coché
+  d'office, à décocher pour refuser la ligne), **identité du dépôt** vérifiée
   (le `origin` du répertoire doit être celui du dépôt), et **refus net si des fichiers SUIVIS ont été
   modifiés** — jamais de `stash` automatique. Tous les répertoires du run sont contrôlés avant d'en préparer
   un seul : plusieurs refusés, un seul refus qui les nomme tous. Des fichiers **non suivis** ne bloquent pas : ils ne sont

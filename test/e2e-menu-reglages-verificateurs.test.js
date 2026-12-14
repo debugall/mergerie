@@ -166,7 +166,7 @@ describe('Menu Réglages → Vérificateurs : chaque champ du formulaire', { ski
     await ligneDepot(ids.back).locator('.vr-test').click();
     await page.waitForFunction((id) => document.querySelector(`#verifierRepoBox .vr-row[data-repo="${id}"] .vr-test-info`).classList.contains('ok'), ids.back);
     assert.match(await ligneDepot(ids.back).locator('.vr-test-info').textContent(), /main/, 'le test dit la branche du répertoire');
-    await ligneDepot(ids.back).locator('.vr-allow').click();
+    assert.equal(await ligneDepot(ids.back).locator('.vr-allow').isChecked(), true, 'l’autorisation de checkout est cochée d’office');
 
     await form('[name="timeout_s"]').fill('120');
     await form('[name="auto_on_mr"]').click();

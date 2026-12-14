@@ -11,6 +11,9 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ## [Unreleased]
 
+### Changed
+- **Verifiers: the checkout consent of an "in place" repository is ticked by default.** *I allow checking out into this directory* starts ticked when you add a repository or switch it to *in place*; untick it to refuse. A line already saved in place without the consent stays unticked.
+
 ## [4.2.0] - 2026-12-13
 
 ### Added
