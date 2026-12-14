@@ -16,6 +16,7 @@ const db = require('../db');
 const { getConfig } = require('../data/config');
 const groupes = require('../data/groupes');
 const scenarioMod = require('./chaine-scenario');
+const chaineVerif = require('./chaine-verif');
 const { convergeDefaults } = require('../review/converge');
 
 const lire = (j, defaut) => { try { return JSON.parse(j); } catch { return defaut; } };
@@ -452,6 +453,23 @@ function friseLocale(lt, { job = null } = {}) {
     const mrRow = d.mr_iid && d.repo_id ? db.prepare('SELECT id FROM mr WHERE repo_id = ? AND iid = ?').get(d.repo_id, d.mr_iid) : null;
     const run = mrRow ? db.prepare('SELECT * FROM convergence_run WHERE mr_id = ? AND started_at >= ? ORDER BY id DESC LIMIT 1').get(mrRow.id, lt.created_at || '') : null;
     if (run || converger) etapes.push(...etapesConvergence(run, projet, maxDefaut));
+  }
+  /* LA CHAÎNE DE VALIDATION : elle tourne sur la session de validation (`chaine-locale.js`), mais ses étapes sont
+     celles de CETTE session — la frise les montre après les dossiers, « à venir » tant que rien n'est poussé.
+     Plusieurs dossiers : une étape de vérificateur va dans la frise des dossiers dont il couvre le dépôt (connu
+     une fois la MR ouverte), sinon dans toutes. La chaîne se relance depuis sa session de validation. */
+  const avantChaine = etapes.length;
+  if (lt.verify_chain && lt.branch) {
+    const val = db.prepare('SELECT * FROM task WHERE local_task_id = ? ORDER BY id DESC LIMIT 1').get(lt.id);
+    etapes.push(...etapesChaine(val || lt, val ? chaineVerif.resume(val.id) : null));
+  }
+  if (plusieurs) {
+    const toutes = dirs.map((d) => d.id);
+    for (const e of etapes.slice(avantChaine)) {
+      const cov = e.verifier_id ? groupes.couvertureVerifier(e.verifier_id) : null;
+      const siens = cov ? dirs.filter((d) => d.repo_id && cov.has(d.repo_id)).map((d) => d.id) : [];
+      e.cibles = siens.length ? siens : toutes;
+    }
   }
   if (!etapes.some((e) => ACTIVES.has(e.etat)) && !job && lt.status === 'error' && etapes.length) {
     etapes[0].etat = 'echec';

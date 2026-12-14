@@ -30,6 +30,8 @@ function projetsDe(lt, onLog) {
   for (const d of dossiers) {
     const { repo, code } = depotDuDossier(d.dir_hash);
     if (!repo) { onLog(t(`log.chaine.local.skipped-${code}`, { label: d.dir_label || '?' })); continue; }
+    // Le dépôt reconnu, retenu sur le dossier : la frise y range les vérificateurs qui le couvrent.
+    if (d.repo_id !== repo.id) db.prepare('UPDATE local_task_dir SET repo_id = ? WHERE id = ?').run(repo.id, d.id);
     out.push({ repo_id: repo.id, branch: d.branch || lt.branch, base_branch: d.base_branch || null,
       commit_sha: d.commit_sha, mr_iid: d.mr_iid || null, mr_url: d.mr_url || null });
   }

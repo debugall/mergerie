@@ -14,6 +14,9 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ### Changed
 - **Verifiers: the checkout consent of an "in place" repository is ticked by default.** *I allow checking out into this directory* starts ticked when you add a repository or switch it to *in place*; untick it to refuse. A line already saved in place without the consent stays unticked.
 
+### Fixed
+- **Coding on a local repository: the validation chain shows in the frieze.** With a chain chosen, the card's frieze now lists its steps (each verifier on the base then the branch, its diagnosis, the tests step, *validated*), "to come" until something is pushed. With several folders, a verifier's steps go in the frieze of the folders whose repository it covers.
+
 ## [4.2.0] - 2026-12-13
 
 ### Added

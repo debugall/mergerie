@@ -72,6 +72,18 @@ describe('Hors dépôt : la chaîne de validation', () => {
     await attendreServeur(async () => ['passed', 'validated'].includes(((await app.api('GET', `/api/tasks/${valId}/chaine`)).body || {}).status), 'la chaîne va au vert', 60000);
     await attendreServeur(async () => ['passed', 'validated'].includes(((await local(ltId)).validation || {}).status), 'la carte hors dépôt le voit');
 
+    /* LA FRISE de la session hors dépôt porte les étapes de la chaîne : le vérificateur sur la base puis la
+       branche, et « validée ». Il ne couvre que le dépôt reconnu : ses étapes vont dans la frise de ce dossier,
+       « validée » dans les deux. */
+    const wf = (await local(ltId)).workflow;
+    const [dConnu, dInconnu] = (await local(ltId)).dirs;
+    const verifs = wf.etapes.filter((e) => e.cle === 'verif');
+    assert.deepEqual(verifs.map((e) => [e.cote, e.etat]), [['base', 'fait'], ['head', 'fait']]);
+    for (const e of verifs) assert.deepEqual(e.cibles, [dConnu.id], 'le vérificateur va dans la frise du dossier qu’il couvre');
+    const validee = wf.etapes.find((e) => e.cle === 'validee');
+    assert.equal(validee.etat, 'fait');
+    assert.deepEqual(validee.cibles, [dConnu.id, dInconnu.id]);
+
     // Relancer la session de validation elle-même est refusé : c'est la session hors dépôt qui code.
     const refus = await app.api('POST', `/api/tasks/${valId}/run`, {});
     assert.equal(refus.status, 409);
@@ -137,6 +149,9 @@ describe('Hors dépôt : la chaîne de validation', () => {
       await page.locator('#tab-task .subnav [data-kind="local"]').click();
       const ligne = page.locator(`#localList [data-chaine-locale="${ltId}"]`);
       await ligne.waitFor();
+      // La frise de la carte montre la validation, dans le dossier que le vérificateur couvre.
+      const dConnu = (await local(ltId)).dirs[0];
+      await page.locator(`#localList [data-local="${ltId}"] [data-frise-cible="${dConnu.id}"] .frise-phase.ph-validation`).waitFor({ state: 'attached' });
       assert.match(await ligne.textContent(), /Chaîne de validation/);
       await ligne.locator('[data-lchaine-open]').click();
       const carte = page.locator(`#taskList .task-row[data-task="${valId}"]`);
