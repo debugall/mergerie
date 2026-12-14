@@ -1069,10 +1069,17 @@ sur la **base** de la session, puis — vert — sur sa **branche** :
   **`Relancer`** sur la carte : seuls les côtés cassés repartent, un vert reste vert.
 - **Un correctif poussé** (un suivi, un push) rejoue la **branche** de chaque vérificateur — un vert ne
   vaut que pour les commits qu'il a vus —, pas la base.
-- **Tous les vérificateurs sont proposés**, qu'ils couvrent les dépôts de la session ou non : celui du
-  dépôt de tests tourne sur son dépôt (sa branche par défaut), et les dépôts de la session qu'il ne
-  couvre pas sont mis sur la base ou la branche, selon le côté, dans ton **clone local** (Réglages →
-  Dépôts → répertoires locaux) le temps du run, puis remis.
+- **Tous les vérificateurs sont proposés**, qu'ils couvrent les dépôts de la session ou non : les dépôts de
+  la session qu'il ne couvre pas sont mis sur la base ou la branche, selon le côté, dans ton **clone local**
+  (Réglages → Dépôts → répertoires locaux) le temps du run, puis remis.
+- **Un dépôt hors de la session qu'un vérificateur couvre** (celui des tests, une bibliothèque voisine) est
+  pris **tel quel** : ni fetch, ni checkout, ni remise en place — la même chose pour la base et la branche.
+  *In place*, dans le dossier déclaré au vérificateur, sur sa branche et son commit du moment, modifications
+  non commitées comprises (un dossier modifié n'est pas refusé : rien n'est déplacé). *Worktree*, dans ton
+  clone local s'il y en a un sous tes répertoires locaux, tel quel aussi ; sinon dans le clone de Mergerie,
+  au commit où il se trouve, sans fetch. Le journal dit ce qui a été vu (« pris tel quel dans …, branche @
+  sha », « avec des modifications non commitées »), et le rapport le marque *tel quel*. Seule exception : un
+  dépôt de tests où l'étape tests a écrit est pris sur la branche de la session.
 - **Tes dossiers sont contrôlés tous ensemble, avant le premier lancement.** Chaque dossier que la chaîne
   devra mettre sur une autre ref — ceux des vérificateurs *in place* et tes clones locaux mis en position,
   pour **tous** les vérificateurs de la chaîne — est inspecté d'abord. Des modifications non commitées

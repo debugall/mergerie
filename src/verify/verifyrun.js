@@ -320,8 +320,9 @@ const cheminWorktree = (repo, sha) =>
 
 /* Un worktree détaché par SHA : aucune branche locale créée, rien à nettoyer côté refs, et
    deux runs sur des SHAs différents cohabitent sans se gêner. */
-async function ajouterWorktree(cfg, repo, sha, onLog) {
-  const clone = await git.ensureRepo(cfg, repo, onLog);
+async function ajouterWorktree(cfg, repo, sha, onLog, { sansFetch = false } = {}) {
+  // `sansFetch` : un dépôt pris tel quel dans le clone de Mergerie — on ne le rapatrie pas, on lit ce qu'il a.
+  const clone = sansFetch ? git.cloneDirFor(cfg, repo) : await git.ensureRepo(cfg, repo, onLog);
   /* Le GC au boot supprime les répertoires sans passer par git : le clone garde alors un
      worktree « enregistré mais absent » qui ferait échouer le prochain `worktree add` au
      même chemin. Le prune détache ces fantômes. */
@@ -730,6 +731,25 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
       return sha;
     };
     let ciblesResolues = null;
+    /* UN DÉPÔT PRIS TEL QUEL (un voisin hors de la session, dans la chaîne de validation) : lu où il est, sur la
+       branche et le commit où il est, modifications non commitées comprises — ni fetch, ni checkout, ni
+       restauration. Le journal dit ce qui a été vu : le verdict porte aussi sur lui. Sans dossier (ni en place, ni
+       clone local), le clone de Mergerie au commit où il se trouve — cloné s'il n'existe pas encore. */
+    const telQuel = async (repo, c) => {
+      if (c.workdir) {
+        const etat = await inspecterWorkdir(repo, c.workdir);
+        if (!etat.ok) throw new Error(etat.raison);
+        noter(t(etat.dirty ? 'log.verify.as-is-dirty' : 'log.verify.as-is', { project: repo.project, workdir: c.workdir,
+          ref: etat.branche && etat.branche !== 'HEAD' ? etat.branche : t('log.verify.as-is-detached'), sha: String(etat.sha).slice(0, 12) }));
+        return { ...c, head_sha: etat.sha, branch: etat.branche, dirty: !!etat.dirty };
+      }
+      const clone = git.cloneDirFor(cfg, repo);
+      if (!fs.existsSync(path.join(clone, '.git'))) await git.ensureRepo(cfg, repo, noter);
+      const sha = await gitTexte(clone, ['rev-parse', 'HEAD']);
+      const branche = await gitTexte(clone, ['rev-parse', '--abbrev-ref', 'HEAD']);
+      noter(t('log.verify.as-is-clone', { project: repo.project, ref: branche && branche !== 'HEAD' ? branche : t('log.verify.as-is-detached'), sha: sha.slice(0, 12) }));
+      return { ...c, head_sha: sha, branch: branche, workdir: null };
+    };
 
     const preparer = async (champ) => {
       const repos = [];
@@ -741,7 +761,8 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
           const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
           if (repo) enPlace.push({ repo, workdir: p.workdir || null, checkout_allowed: 1 });
         }
-        for (const c of cibles.filter((x) => x.mode === 'in_place')) {
+        // Un dépôt pris tel quel n'est pas déplacé : ni propreté ni consentement au checkout à exiger.
+        for (const c of cibles.filter((x) => x.mode === 'in_place' && !x.tel_quel)) {
           const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
           const ligne = repo && db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ? AND repo_id = ?').get(verifier.id, c.repo_id);
           if (ligne) enPlace.push({ repo, workdir: ligne.workdir, checkout_allowed: ligne.checkout_allowed });
@@ -751,6 +772,7 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
         for (const c of cibles) {
           const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
           if (!repo) throw new Error(t('err.verify.repo-gone', { id: c.repo_id }));
+          if (c.tel_quel) { ciblesResolues.push(await telQuel(repo, c)); continue; }
           /* `base_sha` est NUL sur une vérification de branche : il n'y a pas de base à
              comparer. Le résoudre quand même donnerait `git rev-parse null`, c'est-à-dire une
              vérification en erreur là où il n'y a rien à faire. */
@@ -786,6 +808,17 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
       }
       for (const c of ciblesResolues) {
         const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
+        // Tel quel : le même état pour la base et la tête — il ne bouge pas entre les deux.
+        if (c.tel_quel && c.workdir) {
+          repos.push({ repo_id: repo.id, name: repo.project, dir: c.workdir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true });
+          continue;
+        }
+        if (c.tel_quel) {
+          const dir = await ajouterWorktree(cfg, repo, c.head_sha, noter, { sansFetch: true });
+          aNettoyer.push({ clone: git.cloneDirFor(cfg, repo), dir });
+          repos.push({ repo_id: repo.id, name: repo.project, dir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true });
+          continue;
+        }
         if (c.mode === 'in_place') {
           const ligne = db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ? AND repo_id = ?')
             .get(verifier.id, c.repo_id);

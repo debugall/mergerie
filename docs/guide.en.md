@@ -1027,10 +1027,17 @@ without unticking). Chosen, it **replaces** `Verify afterwards` and ticks auto-p
   again`** on the card: only the broken sides run again, a green stays green.
 - **A pushed fix** (a follow-up, a push) replays every verifier's **branch** — a green only holds for
   the commits it saw —, not the base.
-- **Every verifier is offered**, whether it covers the session's repositories or not: the test
-  repository's verifier runs on its own repository (its default branch), and the session's
+- **Every verifier is offered**, whether it covers the session's repositories or not: the session's
   repositories it does not cover are put on the base or the branch, depending on the side, in your
   **local clone** (Settings → Repositories → local directories) for the run, then put back.
+- **A repository outside the session that a verifier covers** (the test repository, a neighbouring library)
+  is taken **as is**: no fetch, no checkout, nothing put back — the same for the base and the branch. *In
+  place*, in the directory declared to the verifier, on its current branch and commit, uncommitted changes
+  included (a modified directory is not refused: nothing is moved). *Worktree*, in your local clone if one
+  sits under your local directories, as is too; otherwise in Mergerie's clone, at the commit it is on,
+  without fetching. The log says what was seen (“taken as is in …, branch @ sha”, “with uncommitted
+  changes”), and the report marks it *as is*. One exception: a test repository the tests step wrote into
+  is taken on the session's branch.
 - **Your directories are checked all together, before the first launch.** Every directory the chain will
   have to put on another ref — those of *in place* verifiers and your local clones put in position, for
   **every** verifier of the chain — is inspected first. Uncommitted changes (or a checkout not allowed, a

@@ -133,17 +133,25 @@ async function preparerCote(verifier, taskId, quoi, { tests = [] } = {}) {
     // Un dépôt de tests où l'étape tests a écrit : la branche de la session, poussée, à son commit.
     const d = tests.find((x) => x.repo_id === repoId);
     if (d) { cibles.push({ repo_id: repoId, mr_id: null, head_sha: d.sha_final || d.sha_depart, base_sha: null, branch: d.branche, tag: null, mode: 'worktree' }); continue; }
-    // Un dépôt hors session : sa branche par défaut.
-    cibles.push({ repo_id: repoId, mr_id: null, head_sha: 'origin/HEAD', base_sha: null, branch: 'HEAD', tag: null, mode: 'worktree' });
+    /* UN DÉPÔT HORS SESSION : pris TEL QUEL — ni fetch, ni checkout, ni restauration. La chaîne vérifie la session ;
+       un voisin qu'elle ne touche pas est lu dans l'état où il est (`verifyrun`, `tel_quel`), base et branche. */
+    cibles.push({ repo_id: repoId, mr_id: null, head_sha: null, base_sha: null, branch: null, tag: null, mode: 'worktree', tel_quel: true });
   }
   if (!cibles.length) throw new Error(t('err.plan.verifier-covers-none', { name: verifier.name }));
+  /* Où le lire : en place, le dossier déclaré au vérificateur ; sinon le clone local de l'utilisateur, sous une racine
+     déclarée ; à défaut, le clone de Mergerie au commit où il se trouve (`workdir` nul). */
+  const avecModes = appliquerModes(verifier, cibles);
+  for (const c of avecModes.filter((x) => x.tel_quel && x.mode !== 'in_place')) {
+    const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
+    c.workdir = repo ? await cloneLocalDe(repo) : null;
+  }
   const positions = [];
   for (const p of siens.filter((x) => !couverts.has(x.repo_id))) {
     const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
     if (!repo) continue;
     positions.push({ repo_id: repo.id, project: repo.project, branch: refDe(p), tag: null, workdir: await cloneLocalDe(repo) });
   }
-  return { cibles: appliquerModes(verifier, cibles), positions };
+  return { cibles: avecModes, positions };
 }
 
 /* LES DOSSIERS EN PLACE DE TOUTE LA CHAÎNE, contrôlés avant de lancer un côté : ceux de CHAQUE vérificateur
@@ -163,7 +171,8 @@ async function controlerDossiersChaine(chaine) {
       const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
       if (repo) entrees.push({ repo, workdir: p.workdir || null, checkout_allowed: 1 });
     }
-    for (const x of cote.cibles.filter((y) => y.mode === 'in_place')) {
+    // Un dépôt pris tel quel ne bouge pas : sale ou non, il n'a rien à refuser.
+    for (const x of cote.cibles.filter((y) => y.mode === 'in_place' && !y.tel_quel)) {
       const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(x.repo_id);
       const ligne = repo && db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ? AND repo_id = ?').get(verifier.id, x.repo_id);
       if (ligne) entrees.push({ repo, workdir: ligne.workdir, checkout_allowed: ligne.checkout_allowed });

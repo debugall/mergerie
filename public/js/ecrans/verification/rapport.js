@@ -199,7 +199,7 @@ function verifyReportHtml(d) {
      la retrouver à la main dans la liste. */
   const cible = (c) => `<li>${esc(c.project || `#${c.repo_id}`)}${c.iid ? (c.mr_id
     ? ` <button type="button" class="lien-mr" data-vmr="${c.mr_id}" title="${esc(tr('verify.report.open-mr', { iid: c.iid }))}">!${esc(c.iid)}</button>`
-    : ` !${esc(c.iid)}`) : ''} · ${c.tag ? `<span class="tag">${esc(tr('verify.target.tag'))}</span> ` : ''}<code>${esc(c.branch || '')}</code> @ <code>${esc(shaCourt(c.head_sha))}</code>${c.mode === 'in_place' ? ` <span class="tag warn" title="${esc(c.workdir || '')}">${esc(tr('verify.mode.in-place-short'))}</span>${c.workdir ? ` <code class="muted">${esc(c.workdir)}</code>` : ''}` : ''}</li>`;
+    : ` !${esc(c.iid)}`) : ''} · ${c.tag ? `<span class="tag">${esc(tr('verify.target.tag'))}</span> ` : ''}<code>${esc(c.branch || '')}</code> @ <code>${esc(shaCourt(c.head_sha))}</code>${c.tel_quel ? ` <span class="tag" title="${esc(tr('verify.target.as-is-tip'))}">${esc(tr('verify.target.as-is'))}</span>${c.workdir ? ` <code class="muted">${esc(c.workdir)}</code>` : ''}` : c.mode === 'in_place' ? ` <span class="tag warn" title="${esc(c.workdir || '')}">${esc(tr('verify.mode.in-place-short'))}</span>${c.workdir ? ` <code class="muted">${esc(c.workdir)}</code>` : ''}` : ''}</li>`;
   const duree = d.started_at && d.finished_at
     ? tr('verify.report.duration', { s: fmtSecondes(new Date(d.finished_at) - new Date(d.started_at)).replace(' s', '') }) : '';
   /* A23 — LE RAPPORT DIT CE QU'IL SAIT DÉJÀ. Stockés dans le run et jamais rendus : le NOMBRE
