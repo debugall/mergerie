@@ -103,14 +103,17 @@ function liveCarteHtml(tous) {
     ${reste > 0 ? `<button type="button" class="live-carte-reste" aria-controls="liveAquaChoix" title="${esc(tr('live.aqua.pick.tip'))}">${esc(tr('live.map.more', { n: reste }))}</button>` : ''}
   </div>`;
 }
-/* « 4 (2 vertes, 1 orange, 1 sans note) » : le banc détaillé, dans la bulle du dépôt. Les MR au-delà des six du banc
+/* « 4 (2 vertes, 1 orange, 1 sans note, 1 prête à merger, 2 ouvertes depuis plus de 5 j) » : le banc détaillé, dans la bulle du dépôt. Les MR au-delà des six du banc
    ne sont que comptées. */
 function liveBancTexte(d) {
   const n = d.mrs_ouvertes || 0;
-  const tons = (d.banc_notes || []).map(liveAquaTonNote);
-  if (!n || !tons.length) return String(n);
-  const parts = ['green', 'amber', 'red', 'neutre'].map((ton) => [ton, tons.filter((x) => x === ton).length]).filter(([, k]) => k)
+  const mrs = (d.banc_mrs || []).map((m) => liveAquaMrDuBanc(m, d.sante));
+  if (!n || !mrs.length) return String(n);
+  const parts = ['green', 'amber', 'red', 'neutre'].map((ton) => [ton, mrs.filter((x) => x.ton === ton).length]).filter(([, k]) => k)
     .map(([ton, k]) => tr(`live.tip.open-${ton}`, { n: k, count: k }));
+  const pretes = mrs.filter((x) => x.prete).length; const vieilles = mrs.filter((x) => x.vieille).length;
+  if (pretes) parts.push(tr('live.tip.open-ready', { n: pretes, count: pretes }));
+  if (vieilles) parts.push(tr('live.tip.open-old', { n: vieilles, count: vieilles }));
   return `${n} (${parts.join(', ')})`;
 }
 const liveVerifTexte = (d) => tr(d.sante === 'ok' ? 'live.tip.verif-ok' : (d.sante === 'ko' ? 'live.tip.verif-ko' : 'live.tip.verif-none'));

@@ -136,10 +136,15 @@ function liveAquaDessiner() {
     /* Le banc : la couleur de la note de chaque MR, rejointe en fondu quand une review la change ; un arrivant (MR tout
        juste ouverte) est neutre. */
     [...p.banc, ...(p.visiteurs || [])].forEach((b) => {
-      const cible = liveAquaTonBanc(b.ton || 'neutre', C, haut);
+      // Une MR qui pourrit : sa couleur ternie, tirée vers le gris du fond.
+      let cible = liveAquaTonBanc(b.ton || 'neutre', C, haut);
+      if (b.vieille) cible = liveAquaMix(cible, liveAquaMix(C.caillou, bas, 0.3), 0.5);
       b.c = b.c && !liveCalme() ? liveAquaMix(b.c, cible, 0.08) : cible;
+      if (b.prete) liveAquaReflet(ctx, b, C, t);
       liveAquaPetit(ctx, b.x, b.y, 13, b.sens, b.phase, liveAquaRgb(b.c));
+      if (b.vieille) liveAquaAlguesSur(ctx, b, C, t);
     });
+    if (p.plongeur) liveAquaPlongeur(ctx, p.plongeur, C, t);
     liveAquaPoissonDe(ctx, p, C, bas, p.projet === vedette, t);
     if (p.requin) liveAquaRequin(ctx, p, C);
   }
@@ -293,6 +298,60 @@ function liveAquaCorps(ctx, x, y, L, tour, assiette, phase, forme, motif, teinte
 function liveAquaTonBanc(ton, C, haut) {
   if (ton === 'neutre') return liveAquaMix(liveAquaMix(C.muted, BLANC, 0.25), haut, 0.3);
   return liveAquaMix(C[ton], haut, 0.12);
+}
+
+/* Prête à merger : un reflet doré qui respire autour du petit poisson (fixe sous `prefers-reduced-motion`). */
+function liveAquaReflet(ctx, b, C, t) {
+  const or = liveAquaMix(C.amber, BLANC, 0.35);
+  const pouls = liveCalme() ? 0.5 : 0.5 + 0.5 * Math.sin(t * 2.4 + b.phase);
+  const r = 13 + 3 * pouls;
+  const g = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, r);
+  g.addColorStop(0, liveAquaRgb(or, 0.55 + 0.25 * pouls));
+  g.addColorStop(1, liveAquaRgb(or, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, 7); ctx.fill();
+}
+
+// Ouverte depuis trop longtemps : deux brins d'algue accrochés au dos, qui ondulent avec l'eau.
+function liveAquaAlguesSur(ctx, b, C, t) {
+  ctx.save();
+  ctx.translate(b.x, b.y); ctx.scale(b.sens || 1, 1);
+  ctx.strokeStyle = liveAquaRgb(liveAquaMix(C.algue, C.green, 0.3), 0.9);
+  ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+  [-2, 2].forEach((dx, k) => {
+    const o = liveCalme() ? 0 : Math.sin(t * 2 + b.phase + k) * 2.5;
+    ctx.beginPath(); ctx.moveTo(dx, -2);
+    ctx.quadraticCurveTo(dx - 3 + o, -7, dx - 5 + o * 1.4, -11 - k * 2);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+/* Le plongeur d'une session de codage : couché, palmes qui battent, bouteille jaune sur le dos, masque clair. Ni nom
+   ni visage : il dit qu'un agent travaille sur ce dépôt, pas lequel. */
+function liveAquaPlongeur(ctx, q, C, t) {
+  const combi = liveAquaMix(C.purple, NOIR, 0.35);
+  const palme = Math.sin(liveCalme() ? 0 : t * 5 + q.phase) * 5;
+  ctx.save();
+  ctx.translate(q.x, q.y); ctx.scale(q.sens || 1, 1);
+  ctx.fillStyle = liveAquaRgb(combi);
+  // Jambes et palmes, derrière.
+  ctx.beginPath(); ctx.ellipse(-14, 1, 7, 3, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = liveAquaRgb(liveAquaMix(C.accent, NOIR, 0.2));
+  ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-29, -4 + palme); ctx.lineTo(-29, 4 + palme); ctx.closePath(); ctx.fill();
+  // Le corps, puis la bouteille sur le dos.
+  ctx.fillStyle = liveAquaRgb(combi);
+  ctx.beginPath(); ctx.ellipse(-2, 0, 11, 4.5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = liveAquaRgb(liveAquaMix(C.amber, BLANC, 0.2));
+  ctx.beginPath(); ctx.ellipse(-3, -5.5, 8, 2.6, 0, 0, 7); ctx.fill();
+  // Le bras tendu devant, la tête et son masque.
+  ctx.strokeStyle = liveAquaRgb(combi); ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(6, 1); ctx.lineTo(14, 3 + palme * 0.2); ctx.stroke();
+  ctx.fillStyle = liveAquaRgb(combi);
+  ctx.beginPath(); ctx.arc(11, -1, 4, 0, 7); ctx.fill();
+  ctx.fillStyle = liveAquaRgb(liveAquaMix(BLANC, C.accent, 0.35), 0.9);
+  ctx.beginPath(); ctx.ellipse(13.5, -1.5, 2, 1.6, 0, 0, 7); ctx.fill();
+  ctx.restore();
 }
 
 // Un petit poisson (banc, lointain) : un fuseau et une queue qui frétille.

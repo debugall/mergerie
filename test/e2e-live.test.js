@@ -373,7 +373,7 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.locator('#liveCarte .live-aqua-i').hover();
       await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'Lire l’aquarium');
       assert.deepEqual(await bulle.locator('dt').allTextContents(),
-        ['Taille du poisson', 'Nage', 'Couleur', 'Petit banc qui le suit', 'Bulles qui montent', 'Requin qui tourne autour', 'Nom sous le poisson']);
+        ['Taille du poisson', 'Nage', 'Couleur', 'Petit banc qui le suit', 'Bulles qui montent', 'Requin qui tourne autour', 'Plongeur qui l’accompagne', 'Nom sous le poisson']);
       assert.match(await bulle.locator('dd').nth(5).textContent(), /en conflit/);
       assert.match(await bulle.getAttribute('class'), /is-large/);
       await page.mouse.move(2, 2);
@@ -501,18 +501,26 @@ describe('Live — direct et veille, zone par zone', () => {
 
     /* LE BANC A LA COULEUR DES NOTES : un petit poisson par MR ouverte, vert / orange / rouge selon la note de sa
        dernière review (les seuils des pastilles des Reviews), neutre sans note ; la plus mauvaise d'abord. */
-    test('l’aquarium : chaque petit poisson du banc a la couleur de la note de sa MR', async () => {
+    test('l’aquarium : le banc dit la note, l’âge et la MR prête ; un plongeur, une session de codage en cours', async () => {
       // Le serveur : la note de chaque MR ouverte, la plus mauvaise d'abord, les non notées à la fin.
       const v = (await app.api('GET', '/api/live/veille?fresh=1')).body;
       for (const d of v.depots) {
-        assert.equal(d.banc_notes.length, Math.min(d.mrs_ouvertes, 6), d.project);
-        const notees = d.banc_notes.filter((x) => x != null);
-        assert.deepEqual(d.banc_notes, [...notees].sort((a, b) => a - b).concat(d.banc_notes.filter((x) => x == null)));
+        assert.equal(d.banc_mrs.length, Math.min(d.mrs_ouvertes, 6), d.project);
+        const notes = d.banc_mrs.map((m) => m.note);
+        const notees = notes.filter((x) => x != null);
+        assert.deepEqual(notes, [...notees].sort((a, b) => a - b).concat(notes.filter((x) => x == null)));
+        for (const m of d.banc_mrs) assert.deepEqual(Object.keys(m).sort(), ['brouillon', 'conflit', 'depuis', 'note']);
       }
-      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots.map((d) => (d.project === 'grp/alpha'
-        ? { ...d, mrs_ouvertes: 5, banc_notes: [0.2, 0.55, 0.7, 0.9, null], conflits: 0 } : d))));
-      const tons = await page.evaluate(() => liveAquaEtat.poissons.get('grp/alpha').banc.map((b) => b.ton));
-      assert.deepEqual(tons, ['red', 'amber', 'green', 'green', 'neutre']);
+      /* Cinq MR : une mauvaise vieille de dix jours, une moyenne, une bonne en conflit, une bonne prête, une sans note. */
+      await page.evaluate(() => {
+        const il = (j) => new Date(Date.now() - j * 86400000).toISOString();
+        const mr = (note, j, plus = {}) => ({ note, depuis: il(j), conflit: false, brouillon: false, ...plus });
+        liveRendreCarte(liveEtat.veille.depots.map((d) => (d.project === 'grp/alpha'
+          ? { ...d, sante: 'ok', mrs_ouvertes: 5, conflits: 0, banc_mrs: [mr(0.2, 10), mr(0.55, 1), mr(0.7, 1, { conflit: true }), mr(0.9, 1), mr(null, 1)] } : d)));
+      });
+      const banc = await page.evaluate(() => liveAquaEtat.poissons.get('grp/alpha').banc.map((b) => [b.ton, b.vieille, b.prete]));
+      assert.deepEqual(banc, [['red', true, false], ['amber', false, false], ['green', false, false], ['green', false, true], ['neutre', false, false]],
+        'la couleur de la note ; vieille passé 5 jours ; prête = verte, sans conflit ni brouillon, branche principale saine');
       // Dessinés de leur couleur : la teinte du premier est celle du rouge du thème, un peu baignée par l'eau.
       await page.waitForFunction(() => {
         const b = liveAquaEtat.poissons.get('grp/alpha').banc[0];
@@ -524,9 +532,25 @@ describe('Live — direct et veille, zone par zone', () => {
       await bulle.waitFor();
       await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'grp/alpha');
       const lignes = await bulle.locator('dd').allTextContents();
-      assert.ok(lignes.includes('5 (2 vertes, 1 orange, 1 rouge, 1 sans note)'), lignes.join(' | '));
+      assert.ok(lignes.includes('5 (2 vertes, 1 orange, 1 rouge, 1 sans note, 1 prête à merger, 1 ouverte depuis plus de 5 j)'), lignes.join(' | '));
       await page.mouse.move(2, 2);
       await bulle.waitFor({ state: 'hidden' });
+      /* Le plongeur : une session de codage qui tourne sur grp/beta (les agents du direct) ; une review qui tourne sur
+         grp/alpha n'en est pas une. La session finie, il repart. */
+      // Posé et lu dans le même tour : la relecture du direct (toutes les 4 s) ne peut pas passer entre les deux.
+      const plongeurs = (agents) => page.evaluate((ag) => {
+        liveEtat.direct = { ...(liveEtat.direct || {}), agents: ag };
+        liveAquaImage();   // ce que fait chaque relecture du direct
+        const etat = (n) => { const q = liveAquaEtat.poissons.get(n).plongeur; return q ? (q.part ? 'part' : 'la') : 'absent'; };
+        return { alpha: etat('grp/alpha'), beta: etat('grp/beta') };
+      }, agents);
+      assert.deepEqual(await plongeurs([
+        { statut: 'running', bureau: 't1', projets: ['grp/beta'] },
+        { statut: 'running', bureau: null, projets: ['grp/alpha'] },
+      ]), { alpha: 'absent', beta: 'la' });
+      const fini = await plongeurs([]);
+      assert.equal(fini.alpha, 'absent');
+      assert.ok(['part', 'absent'].includes(fini.beta), fini.beta);
       await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots));
     });
 

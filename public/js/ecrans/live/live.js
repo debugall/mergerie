@@ -82,6 +82,7 @@ async function liveTour() {
     liveEtat.direct = d;
     liveRendreDirect();
     liveBasculer();
+    liveAquaImage();   // les plongeurs suivent les agents — sous `prefers-reduced-motion` aussi, où rien d'autre ne redessine
   } catch { /* un raté réseau garde l'écran tel quel : il ne se vide pas pour si peu */ }
   finally { liveEtat.enCours = false; }
 }

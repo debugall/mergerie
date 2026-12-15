@@ -524,7 +524,7 @@ function depots(maintenant) {
   const jour = iso(maintenant - JOUR_MS);
   const parNom = new Map();
   for (const r of db.prepare('SELECT id, project FROM repo WHERE enabled = 1').all()) {
-    parNom.set(r.project, { project: r.project, mrs_ouvertes: 0, banc_notes: [], conflits: 0, merges: 0, reviews: 0, sessions: 0, notes: [], dernier_at: null, sante: null, dernier_merge: null });
+    parNom.set(r.project, { project: r.project, mrs_ouvertes: 0, banc_mrs: [], conflits: 0, merges: 0, reviews: 0, sessions: 0, notes: [], dernier_at: null, sante: null, dernier_merge: null });
   }
   const touche = (nom, at) => {
     const d = parNom.get(nom);
@@ -535,16 +535,18 @@ function depots(maintenant) {
     WHERE mr.status IN ('to_review', 'reviewed') AND mr.merged_at IS NULL AND mr.closed_at IS NULL GROUP BY repo.project`).all()) {
     const d = parNom.get(r.project); if (d) d.mrs_ouvertes = r.n;
   }
-  /* LE BANC DE L'AQUARIUM : la note de chaque MR ouverte (dernière review, 0 à 1 ; `null` sans review), la plus
-     mauvaise d'abord, les non notées ensuite — six au plus, comme le banc. Le front colore chaque petit poisson. */
-  for (const r of db.prepare(`SELECT repo.project,
+  /* LE BANC DE L'AQUARIUM, une MR ouverte par petit poisson : sa note (dernière review, 0 à 1 ; `null` sans review),
+     depuis quand elle est ouverte, son conflit, son brouillon. La plus mauvaise note d'abord, les non notées ensuite —
+     six au plus, comme le banc. Le front en tire la couleur, la MR qui traîne et celle qui est prête. */
+  for (const r of db.prepare(`SELECT repo.project, mr.has_conflicts, mr.is_draft, COALESCE(mr.gitlab_created_at, mr.updated_at) depuis,
       (SELECT rv.note_value FROM review_version rv WHERE rv.mr_id = mr.id ORDER BY rv.created_at DESC LIMIT 1) note
     FROM mr JOIN repo ON repo.id = mr.repo_id
     WHERE mr.status IN ('to_review', 'reviewed') AND mr.merged_at IS NULL AND mr.closed_at IS NULL`).all()) {
-    const d = parNom.get(r.project); if (d) d.banc_notes.push(r.note == null ? null : r.note);
+    const d = parNom.get(r.project);
+    if (d) d.banc_mrs.push({ note: r.note == null ? null : r.note, depuis: r.depuis || null, conflit: r.has_conflicts === 1, brouillon: !!r.is_draft });
   }
   for (const d of parNom.values()) {
-    d.banc_notes = d.banc_notes.sort((a, b) => (a == null) - (b == null) || a - b).slice(0, 6);
+    d.banc_mrs = d.banc_mrs.sort((a, b) => (a.note == null) - (b.note == null) || a.note - b.note).slice(0, 6);
   }
   // Les MR ouvertes en conflit : le requin qui rôde autour du poisson de l'aquarium.
   for (const r of db.prepare(`SELECT repo.project, COUNT(*) n FROM mr JOIN repo ON repo.id = mr.repo_id
