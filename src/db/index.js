@@ -48,6 +48,7 @@ const TRANCHES = [
   '33-branche-session',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
+require('./memoire-requetes').memoriserRequetes(db);
 const { DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN } = require('./schema/10-config-git');
 
 

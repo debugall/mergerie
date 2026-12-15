@@ -60,6 +60,7 @@ Le schéma SQLite : la connexion, la réparation, dix-sept tranches chronologiqu
 | Fichier | Rôle |
 |---|---|
 | `db/connexion.js` | ouvre la base, pose les PRAGMA et la fonction SQL `mergerie_ulid()` ; rien d’autre |
+| `db/memoire-requetes.js` | garde les requêtes préparées (`db.prepare` rend la même requête compilée pour un même SQL, modes remis à zéro, bornée à 1 000) ; posé par `db/index.js` après les migrations |
 | `db/index.js` | schéma SQLite + migrations ; reset des jobs `running` au boot ; `local_config` (drain des réglages de poste, **assertion de colonnes gelées**) ; déclencheurs `uid` et reprise des `slug` |
 | `db/index.js` | la table des matières : la réparation, puis les tranches de `schema/` dans l’ordre, puis les jobs coupés et `reconcilierTravauxCoupes` ; exporte la base prête |
 | `db/reparation.js` | ce qui se répare avant la moindre écriture (déclencheurs orphelins) |

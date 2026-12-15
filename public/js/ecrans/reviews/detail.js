@@ -43,6 +43,8 @@ async function openReport(id, opts = {}) {
   // B8 : ne pas re-rendre toute la liste au clic dedans (flash + perte de scroll) —
   // on met simplement à jour la sélection.
   $$('#reportList .card').forEach((c) => c.classList.toggle('active', Number(c.dataset.id) === id));
+  // Ouvert de loin (lien, notification) au-delà de la tranche affichée : la liste s'étend jusqu'à lui.
+  if (!$(`#reportList .card[data-id="${id}"]`) && reportRows.some((m) => m.id === id)) renderReports();
   const adresse = window.location.hash;
   const d = await api(`/mrs/${id}`);
   /* Le rapport est ouvert ICI : la pastille « nouveau pour toi » tombe (état de ce poste). Sans

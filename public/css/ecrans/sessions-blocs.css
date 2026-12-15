@@ -18,3 +18,5 @@
    Rendue en frère de la carte, elle flottait entre deux sessions sans dire de laquelle. */
 .card > .errbox { flex: 1 1 100%; margin-top: 10px; }
 
+/* « Afficher plus » au pied de la liste des sessions, centré. */
+.task-plus { display: flex; justify-content: center; padding: var(--s-3) 0; }

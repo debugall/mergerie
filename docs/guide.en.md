@@ -78,6 +78,9 @@ pipeline, coverage —, where what leads somewhere stays clickable.
 **smallest first**, **oldest first**, **lowest score**. The size and the age are written on every card;
 what was missing was being able to use them. The choice is remembered, and it sits on the same row as the
 author chips: who, and in which order, are two ways of narrowing the same queue.
+**Long queues open at once**: fifty cards, then **Show more**. Search, filters and sorting still cover the
+whole queue, and **Review** launches everything the filters keep, not only the cards on screen; a report
+opened from a link or a notification is shown even beyond.
 
 **What asks for nothing more is counted in the morning brief**: a score above the convergence
 threshold, a green verdict that is not stale, and no ticket standing in the way — three columns already
@@ -715,6 +718,8 @@ the folder it sits in. The tree starts from the default rule again on the next d
 A **search** at the top of the list (prompt, project, branch, folder) filters the sessions of the current
 sub-tab — useful as soon as they pile up. It resets when you switch sub-tab, so as not to contradict the
 counters, which show totals.
+The list shows **forty cards**, then **Show more**; search covers them all, and a session opened from a
+link, a notification or the palette is shown even beyond.
 
 The lists put **what just finished running at the top** — and above everything, what is running right now.
 It is the **execution** end date that decides, not the last modification: fixing a prompt, pushing a branch

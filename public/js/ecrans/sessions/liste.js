@@ -52,6 +52,7 @@ $$('nav button[data-tab="task"]').forEach((b) => b.addEventListener('click', () 
 /* ---- Sous-onglets Codage / Exploration ---- */
 $$('#tab-task .subnav [data-kind]').forEach((b) => b.addEventListener('click', () => {
   changerVueTask('liste');
+  repartirTrancheTasks();
   taskKind = b.dataset.kind;
   try { localStorage.setItem('aidevtools_task_kind', taskKind); } catch { /* ignore */ }
   // La recherche est remise à zéro en changeant de sous-onglet : les compteurs des onglets
@@ -232,10 +233,19 @@ const taskVisible = (t) => (showHiddenTasks || !t.hidden) && duProprio(t);
    elle n'est pas rendue et le clic ne menait nulle part. On lève ce qui la cache — la case des
    sessions rangées, le filtre d'auteur — puis on redessine. Rend vrai si la
    session est connue de la liste. */
+/* LA LISTE PAR TRANCHES. Deux cents cartes, c'était 7 Mo de HTML et 400 ms d'écran figé à chaque rendu — et la liste se
+   redessine toutes les 3 s tant qu'une session tourne. On en montre `TASK_TRANCHE`, puis « Afficher plus » ; la recherche
+   porte toujours sur toutes. Une session qu'on vient chercher (lien, palette, reprise) est montrée même au-delà :
+   `taskEpinglee` étend la tranche jusqu'à elle. Changer de sous-onglet ou de recherche repart d'une tranche. */
+const TASK_TRANCHE = 40;
+let taskLimite = TASK_TRANCHE;
+let taskEpinglee = 0;
+function repartirTrancheTasks() { taskLimite = TASK_TRANCHE; taskEpinglee = 0; }
 function revelerSession(id) {
   const t = allTasks.find((x) => x.id === Number(id));
   if (!t) return false;
-  if (taskVisible(t)) return true;
+  taskEpinglee = t.id;
+  if (taskVisible(t)) { renderTasks(); return true; }
   if (t.hidden && !showHiddenTasks) {
     showHiddenTasks = true;
     const cb = $('#taskShowHidden'); if (cb) cb.checked = true;
@@ -334,10 +344,20 @@ function renderTasks() {
   }
 
   friseHorloge();
-  el.innerHTML = rows.map((t) => (t.kind === 'explore' ? exploreCard(t) : codeCard(t))).join('');
+  const rangEpingle = taskEpinglee ? rows.findIndex((t) => t.id === taskEpinglee) : -1;
+  if (rangEpingle >= taskLimite) taskLimite = Math.ceil((rangEpingle + 1) / TASK_TRANCHE) * TASK_TRANCHE;
+  const montres = rows.slice(0, taskLimite);
+  const reste = rows.length - montres.length;
+  el.innerHTML = montres.map((t) => (t.kind === 'explore' ? exploreCard(t) : codeCard(t))).join('')
+    + (reste ? `<div class="task-plus"><button type="button" class="btn btn-sm" data-task-plus>${esc(tr('task.more', { n: Math.min(reste, TASK_TRANCHE), reste }))}</button></div>` : '');
   stagger('#taskList .card');
   wirePromptToggles('#taskList');
   wireTaskActions();
   restoreTaskForms(openForms);
 }
 
+document.addEventListener('click', (e) => {
+  if (!e.target.closest || !e.target.closest('#taskList [data-task-plus]')) return;
+  taskLimite += TASK_TRANCHE;
+  renderTasks();
+});

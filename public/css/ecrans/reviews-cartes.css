@@ -60,3 +60,6 @@
 .ct-ligne.ct-infos button.tag:hover, .ct-ligne.ct-infos button.tag:focus-visible { color: var(--text); background: none; text-decoration: none; }
 .ct-infos .tag .ico { width: 12px; height: 12px; flex-basis: 12px; }
 .ct-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+/* « Afficher plus » au pied des listes de Reviews, centré. */
+.mr-plus { display: flex; justify-content: center; padding: var(--s-3) 0; }

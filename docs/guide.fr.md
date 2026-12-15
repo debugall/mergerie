@@ -90,6 +90,9 @@ la review, sa note et une demande de relecture voyagent ; « traitée » reste s
 passe devant), **petites d'abord**, **plus anciennes**, **note la plus basse**. La taille et l'âge sont
 écrits sur chaque carte ; il manquait de pouvoir s'en servir. Le choix est mémorisé, et il se lit sur la
 même ligne que les pastilles d'auteur : qui, et dans quel ordre, sont deux façons de réduire la même file.
+**Les longues files s'ouvrent d'un coup** : cinquante cartes, puis **Afficher plus**. La recherche, les filtres
+et le tri portent toujours sur toute la file, et **Reviewer** lance tout ce que les filtres retiennent, pas
+seulement les cartes affichées ; un rapport ouvert depuis un lien ou une notification s'affiche même au-delà.
 
 **Ce qui ne demande plus rien se compte dans le brief** : note au-dessus du seuil de convergence,
 verdict vert non périmé, aucun ticket qui s'y oppose — trois colonnes déjà en base. L'outil ne merge
@@ -750,6 +753,8 @@ referme plus le dossier qui le contient. L'arbre repart de la règle par défaut
 Une **recherche** en tête de liste (prompt, projet, branche, dossier) filtre les sessions du sous-onglet
 courant — utile dès qu'elles s'accumulent. Elle se remet à zéro quand on change de sous-onglet, pour ne pas
 contredire les compteurs qui affichent des totaux.
+La liste montre **quarante cartes**, puis **Afficher plus** ; la recherche porte sur toutes, et une session
+ouverte depuis un lien, une notification ou la palette s'affiche même au-delà.
 
 Les listes montrent **en tête ce qui vient de finir de s'exécuter** — et au-dessus de tout, ce qui tourne
 en ce moment. C'est la date de fin d'**exécution** qui décide, pas la dernière modification : corriger un
