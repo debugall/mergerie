@@ -236,6 +236,10 @@ body.tab-cachee .target-bloc.is-running { animation-play-state: paused; }
 
 /* SESSION COMMUNE (« Un seul agent pour tous les dépôts ») : le badge de la carte, et UN bandeau pendant la passe —
    les lignes ne sont pas mises en avant une à une, l'agent travaille dans toutes. */
+.sp-branche-depot { display: inline-flex; align-items: center; gap: 4px; }
+.sp-branche-fleche { color: var(--muted); }
+/* La branche de travail pas encore créée : annoncée, pas acquise. */
+.sp-branche-dst.is-a-creer { font-style: italic; opacity: .75; }
 .sp-tag-commune { display: inline-flex; align-items: center; gap: 4px; color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .sp-commune-bandeau {

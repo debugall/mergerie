@@ -103,6 +103,24 @@ function currentBranch(dir) {
   } catch { return null; }
 }
 
+/* La branche du dépôt qui CONTIENT un dossier de session (le dossier peut en être un sous-dossier) :
+   on remonte jusqu'au `.git`. En démo, les dossiers fictifs prennent la branche de leur projet.
+   `null` hors de tout dépôt git — le cas d'usage du codage hors dépôt. */
+function brancheDuDossier(dir) {
+  if (!dir) return null;
+  if (isDemo()) {
+    const p = DEMO_PROJECTS.find((x) => path.posix.join(DEMO_ROOT_PATH, x.name) === String(dir) || String(dir).startsWith(`${DEMO_ROOT_PATH}/${x.name}/`));
+    return p ? p.branch : null;
+  }
+  let d = path.resolve(String(dir));
+  for (;;) {
+    if (isGitRepo(d)) return currentBranch(d);
+    const haut = path.dirname(d);
+    if (haut === d) return null;
+    d = haut;
+  }
+}
+
 function projects(rootId) {
   if (isDemo()) return DEMO_PROJECTS.map((p) => ({ ...p, path: `${DEMO_ROOT_PATH}/${p.name}` }));
   const root = rootById(rootId);
@@ -433,6 +451,6 @@ async function runCommand(targets, command) {
 module.exports = {
   runGitAt,
   roots, rootById, addRoot, removeRoot,
-  projects, projectDir, currentBranch, isGitRepo,
+  projects, projectDir, currentBranch, brancheDuDossier, isGitRepo,
   branches, checkout, positionner, parseGitArgs, assertSafeGitArgs, runCommand,
 };

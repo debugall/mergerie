@@ -3,7 +3,8 @@
    canvas par `aquarium.js` et `aquarium-dessin.js`. La carte, elle, garde en éléments de page ce qui se lit et se
    survole : un nœud par dépôt (nom, chiffres, bulle d'information), posé à chaque image sur son poisson.
    Des alvéoles fixes : le dépôt le plus actif au centre, six autour, quatre dans les coins pour
-   les plus calmes — onze au plus, les autres sont comptés. Chaque poisson nage autour de la sienne, assez loin
+   les plus calmes — onze au plus, les autres sont comptés. Lesquels : les plus actifs, ou ceux qu'on a choisis
+   parmi tous les dépôts suivis (`aquarium-choix.js`, le temps de la page). Chaque poisson nage autour de la sienne, assez loin
    des autres pour que les étiquettes ne se chevauchent pas.
 
    LA CARTE BOUGE AVEC CE QUI EST ARRIVÉ :
@@ -24,10 +25,23 @@ const LIVE_ALVEOLES = [
   { x: 50, y: 76 }, { x: 20, y: 61 }, { x: 20, y: 31 },
   { x: 87, y: 13 }, { x: 88, y: 85 }, { x: 12, y: 85 }, { x: 13, y: 13 },
 ];
+/* EN PLEIN ÉCRAN, PLUS DE PLACES : une grille de 6 × 4 légèrement décalée d'une rangée à l'autre, rangée du centre
+   vers les bords — le plus actif au milieu, comme dans l'aquarium de la zone. */
+const LIVE_ALVEOLES_PLEIN = (() => {
+  const cols = 6; const rangs = 4; const out = [];
+  for (let r = 0; r < rangs; r++) {
+    for (let c = 0; c < cols; c++) {
+      out.push({ x: Math.round((8 + (c + (r % 2 ? 0.75 : 0.25)) * (84 / cols)) * 10) / 10, y: Math.round((12 + r * (66 / (rangs - 1))) * 10) / 10 });
+    }
+  }
+  return out.sort((a, b) => Math.hypot(a.x - 50, (a.y - 45) * 1.6) - Math.hypot(b.x - 50, (b.y - 45) * 1.6));
+})();
+// Les places de l'aquarium, selon qu'il est en plein écran (`liveAquaPlein`) ou dans sa zone.
+const liveAlveoles = () => (liveCarteEtat.plein ? LIVE_ALVEOLES_PLEIN : LIVE_ALVEOLES);
 const LIVE_STAT_S = 4;          // un chiffre sous le nom reste quatre secondes
 const LIVE_IMPULSION_MS = 1800; // la durée d'un « +1 »
 const LIVE_IMPULSIONS_MAX = 6;  // au plus par seconde : une rafale ne noie pas la carte
-const liveCarteEtat = { depots: [], projecteur: -1, replay: null, vu: -1 };
+const liveCarteEtat = { plein: false, tous: [], depots: [], projecteur: -1, replay: null, vu: -1 };   // `tous` : chaque dépôt suivi ; `depots` : ceux de l'aquarium
 
 // Les chiffres de la semaine d'un dépôt, dans l'ordre où ils défilent ; « calme » s'il n'a rien.
 function liveStatsDepot(d) {
@@ -47,7 +61,7 @@ const liveNomCourt = (projet) => String(projet).split('/').pop();
 
 function liveCarteHtml(tous) {
   if (!tous || !tous.length) return `<p class="live-vide">${esc(tr('live.map.empty'))}</p>`;
-  const depots = tous.slice(0, LIVE_ALVEOLES.length);
+  const depots = liveAquaMontres(tous);   // les plus actifs, ou ceux qu'on a choisis (`aquarium-choix.js`)
   const max = Math.max(1, ...depots.map((d) => d.activite));
   const noeuds = depots.map((d, i) => {
     const largeur = Math.round(34 + 62 * Math.sqrt(d.activite / max));   // = `liveAquaSpec(…).longueur`
@@ -69,7 +83,7 @@ function liveCarteHtml(tous) {
     };
     const stats = liveStatsDepot(d).map((s, k) => `<span class="live-stat${k === 0 ? ' is-vu' : ''}">${esc(s)}</span>`).join('');
     // Le nœud suit son poisson : posé au départ sur son alvéole, puis à chaque image par `liveAquaPlacerNoms`.
-    const a = LIVE_ALVEOLES[i];
+    const a = liveAlveoles()[i];
     return `<div class="live-noeud${d.conflits ? ' is-conflit' : ''}" data-projet="${esc(d.project)}" data-i="${i}" style="left:${a.x}%;top:${a.y}%;--c:${couleur}"${liveInfoAttr(info)}>
       <div class="live-flotte">
         <span class="live-bassin" style="width:${largeur}px;height:${Math.round(largeur * 0.6)}px"></span>
@@ -78,9 +92,15 @@ function liveCarteHtml(tous) {
     </div>`;
   }).join('');
   const reste = tous.length - depots.length;
-  return `<div class="live-carte" role="img" aria-label="${esc(tous.map((d) => `${d.project} : ${liveStatsDepot(d).join(', ')}`).join(' ; '))}">
-    <canvas class="live-aqua-canvas" aria-hidden="true"></canvas>${noeuds}${liveAquaLegendeHtml()}
-    ${reste > 0 ? `<span class="live-carte-reste">${esc(tr('live.map.more', { n: reste }))}</span>` : ''}
+  const ouvert = !!$('#liveAquaChoix') && !$('#liveAquaChoix').hidden;
+  return `<div class="live-carte" role="img" aria-label="${esc(depots.map((d) => `${d.project} : ${liveStatsDepot(d).join(', ')}`).join(' ; '))}">
+    <canvas class="live-aqua-canvas" aria-hidden="true"></canvas>${noeuds}
+    ${depots.length ? '' : `<p class="live-vide live-aqua-aucun">${esc(tr('live.aqua.pick.none'))}</p>`}
+    <div class="live-aqua-outils">
+      <button type="button" class="live-aqua-bouton live-aqua-plein" aria-pressed="${liveCarteEtat.plein}" title="${esc(tr(liveCarteEtat.plein ? 'live.aqua.full.exit' : 'live.aqua.full.enter', { n: LIVE_ALVEOLES_PLEIN.length }))}">${svgIco(liveCarteEtat.plein ? 'minimize' : 'expand')} ${esc(tr(liveCarteEtat.plein ? 'live.aqua.full.exit-btn' : 'live.aqua.full.btn'))}</button>
+      <button type="button" class="live-aqua-bouton live-aqua-choisir" aria-haspopup="dialog" aria-controls="liveAquaChoix" aria-expanded="${ouvert}" title="${esc(tr('live.aqua.pick.tip'))}">${svgIco('eye')} ${esc(tr('live.aqua.pick.btn'))}</button>${liveAquaLegendeHtml()}
+    </div>
+    ${reste > 0 ? `<button type="button" class="live-carte-reste" aria-controls="liveAquaChoix" title="${esc(tr('live.aqua.pick.tip'))}">${esc(tr('live.map.more', { n: reste }))}</button>` : ''}
   </div>`;
 }
 const liveVerifTexte = (d) => tr(d.sante === 'ok' ? 'live.tip.verif-ok' : (d.sante === 'ko' ? 'live.tip.verif-ko' : 'live.tip.verif-none'));
@@ -89,8 +109,10 @@ const liveVerifTexte = (d) => tr(d.sante === 'ok' ? 'live.tip.verif-ok' : (d.san
    rang nage vers sa nouvelle alvéole au lieu de sauter. */
 function liveRendreCarte(depots) {
   const box = $('#liveCarte');
-  liveCarteEtat.depots = (depots || []).slice(0, LIVE_ALVEOLES.length);
+  liveCarteEtat.tous = depots || [];
+  liveCarteEtat.depots = liveAquaMontres(liveCarteEtat.tous);
   box.innerHTML = liveCarteHtml(depots);
+  liveAquaChoixRendre();
   if (liveCarteEtat.projecteur >= liveCarteEtat.depots.length) liveCarteEtat.projecteur = -1;
   liveCarteProjeter();
   liveCarteStats(liveEtat.tic);

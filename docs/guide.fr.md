@@ -1302,6 +1302,12 @@ dépôt connu) et la boucle de convergence ; plusieurs dossiers, une frise par d
 recode les seuls dossiers en échec (ou y rejoue le suivi qui a échoué), et reprend par « Converger » un commit, un push, une MR ou une
 convergence arrêtés quand la session devait converger.
 
+Chaque ligne de dossier porte **sa branche**, sous la forme **départ → travail** : `main → feature/x`.
+Sans branche de travail, seule la branche du dépôt s'affiche. Elle est **notée au lancement** de chaque
+passe : un changement de branche fait ensuite dans le dossier ne modifie pas ce qu'affiche une session
+passée. Pas encore lancée, la ligne montre la branche où se trouve le dossier et, en italique, la branche
+de travail qui sera créée (ou reprise) à partir d'elle. **Un clic sur un nom de branche le copie**, ⇧-clic la commande de récupération — comme dans Codage.
+
 **« Lancer ma journée ».** Tape des clés de tickets, ou coche-les dans **`Mes tickets`** (tes tickets non
 terminés — un appel Jira), choisis la session dont la **chaîne de validation** et la case **`…puis converger`** seront reprises (la
 plus récente qui en a une est proposée ; la liste dit « puis converger » quand le modèle converge), et **`Préparer`** : chaque ticket est lu (**un appel Jira par ticket**,
@@ -3100,6 +3106,19 @@ bulles pour un merge, un petit poisson qui arrive du bord pour une MR ouverte, u
 échec. Le reste — lumière qui suit l'heure, algues, corail, méduse, crabe, tortue, raie — n'est que du
 décor. Le **i** dans le coin explique comment le lire (survol ou focus clavier). Grand fond en thème
 sombre, lagon en thème clair.
+
+**Quels dépôts y nagent.** Onze au plus : par défaut, les plus actifs de la semaine. Le bouton
+**Dépôts** (en haut à droite de l'aquarium, à côté du **i** — ou « + N autres dépôts » en bas) ouvre la
+liste de **tous les dépôts suivis**, avec une recherche qui masque des lignes sans rien décocher : on
+coche pour montrer, on décoche pour masquer ; aquarium plein, il faut en masquer un pour en montrer un
+autre. **Par défaut** revient aux plus actifs. Le choix n'est **enregistré nulle part** : il dure le
+temps de la page, un rechargement rend l'affichage par défaut. Pendant que des agents travaillent,
+l'aquarium passe au fond sans texte : le bouton revient avec la veille.
+
+**En plein écran.** Le bouton **Plein écran**, à côté de **Dépôts**, étend l'aquarium à tout le Live et lui
+donne **vingt-quatre places** au lieu de onze — les plus actifs, ou votre choix. Il y reste visible même
+quand des agents se mettent au travail. **Échap** (ou **Réduire**) le rend à sa zone, où les onze premiers
+restent ; un premier Échap ferme d'abord le panneau **Dépôts** s'il est ouvert.
 
 **L'open space des agents.** La moitié basse de la zone centrale montre un bureau par session
 d'agent, vue de dos devant son écran, nommée d'après son dépôt — ou, hors dépôt, d'après son dossier

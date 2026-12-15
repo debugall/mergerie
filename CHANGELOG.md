@@ -12,9 +12,11 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
+- **Live: choose the aquarium's repositories.** A *Repositories* button opens every tracked repository, with a search: tick to show one, untick to hide it (eleven at most), *Default* brings back the most active. Nothing is saved — reloading the page brings back the default. A *Full screen* button spreads the aquarium over the whole Live screen with room for twenty-four repositories; Esc brings it back.
 - **Review: the entity map (sem).** An option of this machine, off by default (*Settings → Merge Request*): with [sem](https://github.com/Ataraxy-Labs/sem) installed, each review first lists the functions the merge request changes, who calls them outside the diff and which tests reach them. The AI gets the map with the diff, and the report shows it in a new **Entities** tab, each cited file opening the viewer at its line. Local static analysis, no network; if sem fails, the review goes on without it.
 
 ### Changed
+- **Local repository sessions show their branches.** Each folder line shows start → working branch (`main → feature/x`), recorded when the session runs there — switching branches in the folder afterwards does not change what a past session shows. Before it runs, the line shows the folder's current branch and, in italics, the working branch to be created. Click a branch name to copy it.
 - **Verifiers: the checkout consent of an "in place" repository is ticked by default.** *I allow checking out into this directory* starts ticked when you add a repository or switch it to *in place*; untick it to refuse. A line already saved in place without the consent stays unticked.
 - **Validation chain: a repository outside the session is taken as is.** A repository that a verifier of the chain covers but that is not part of the session (a test repository, a neighbouring library) is no longer put on its default branch: it is read where it is — in the *in place* directory, or your local clone, on its current branch and commit, uncommitted changes included, or else in Mergerie's clone at its current commit — with no fetch, no checkout and nothing put back. The log and the report say what was seen. The session's repositories are still verified on the base then the branch.
 

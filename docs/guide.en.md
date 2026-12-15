@@ -1242,6 +1242,12 @@ and the convergence loop; with several folders, one strip per folder. `Continue`
 the failed folders (or replays the follow-up that failed there), and resumes a stopped commit, push, MR or convergence through “Converge” when the
 session was meant to converge.
 
+Each folder line carries **its branch**, as **start → working**: `main → feature/x`. Without a working
+branch, only the repository's branch shows. It is **recorded when each pass starts**: switching branches
+in the folder afterwards does not change what a past session shows. Not run yet, the line shows the
+branch the folder is on and, in italics, the working branch that will be created (or reused) from it.
+**Clicking a branch name copies it**, ⇧-click the checkout command — as in Coding.
+
 **“Start my day”.** Type ticket keys, or tick them in **`My tickets`** (your unfinished tickets — one Jira
 call), choose the session whose **validation chain** and **`…then converge`** box are reused (the most recent
 one that has them is offered; the list says “then converge” when the model converges), and **`Prepare`**: each ticket is read (**one Jira call per ticket**, announced before the click) and
@@ -2962,6 +2968,19 @@ a small fish arriving from the edge for an opened MR, a red shiver for a failure
 following the time of day, seaweed, coral, jellyfish, crab, turtle, ray — is scenery only. The **i**
 in the corner explains how to read it (hover or keyboard focus). Deep sea in the dark theme, lagoon in
 the light one.
+
+**Which repositories swim there.** Eleven at most: by default, the week's most active. The
+**Repositories** button (top right of the aquarium, next to the **i** — or “+ N more repositories” at the
+bottom) opens the list of **every tracked repository**, with a search that hides rows without unticking
+anything: tick to show, untick to hide; with the aquarium full, hide one to show another. **Default**
+brings back the most active. The choice is **saved nowhere**: it lasts as long as the page, and reloading
+brings back the default. While agents are at work the aquarium goes to the background without text:
+the button comes back with standby.
+
+**Full screen.** The **Full screen** button, next to **Repositories**, spreads the aquarium over the whole
+Live screen and gives it **twenty-four places** instead of eleven — the most active, or your choice. It stays
+in view even when agents start working. **Esc** (or **Shrink**) puts it back in its zone, where the first
+eleven remain; a first Esc closes the **Repositories** panel if it is open.
 
 **The agents' open space.** The bottom half of the centre zone shows one desk per agent session, seen
 from behind its screen, named after its repository — or, outside a repository, after its folder (its

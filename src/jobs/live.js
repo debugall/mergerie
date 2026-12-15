@@ -571,7 +571,7 @@ function depots(maintenant) {
     activite: d.merges * 3 + d.reviews * 2 + d.sessions + d.mrs_ouvertes,
     note: notes.length ? Math.round((notes.reduce((a, b) => a + b, 0) / notes.length) * 100) / 10 : null,
     actif: !!(d.dernier_at && d.dernier_at >= jour),
-  })).sort((a, b) => b.activite - a.activite || a.project.localeCompare(b.project)).slice(0, 12);
+  })).sort((a, b) => b.activite - a.activite || a.project.localeCompare(b.project));   // TOUS : l'aquarium en montre onze, au choix
 }
 
 /* « À L'AFFICHE » : des fiches tirées de ce que Mergerie sait déjà. Le front y ajoute celles de

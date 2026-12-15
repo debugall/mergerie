@@ -77,7 +77,8 @@ function liveAquaDistinguer(specs) {
 
 // La place d'un poisson, en pixels : son alvéole, un peu plus bas s'il est malade.
 function liveAquaChezLui(p) {
-  const a = LIVE_ALVEOLES[p.rang] || LIVE_ALVEOLES[0];
+  const alv = liveAlveoles();
+  const a = alv[p.rang] || alv[0];
   return { x: (a.x / 100) * liveAquaEtat.w, y: (Math.min(80, a.y + (p.spec.sante === 'ko' ? 3 : 0)) / 100) * liveAquaEtat.h };
 }
 

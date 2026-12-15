@@ -3,6 +3,7 @@
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
 const db = require('../../db');
 const localdirs = require('../../data/localdirs');
+const localrepos = require('../../git/localrepos');
 const localsession = require('../../data/localsession');
 const garde = require('../../core/garde');
 const i18n = require('../../core/i18n');
@@ -349,6 +350,11 @@ function localDirsFor(taskId) {
       plan_n: plans.get(d.id) || null,
       has_diff: localsnapshot.aUnSuivi(taskId, d.id) ? 1 : 0,
       path: carteDirs.get(d.dir_hash) || null,
+      /* La branche du dépôt POUR CETTE SESSION : celle notée au lancement de la dernière passe
+         (`branche_session`). Tant que rien n'a tourné ici, celle où il se trouve maintenant — là où
+         la session tournera —, lue sur ce poste sans lancer git ; `branche_figee` dit laquelle. */
+      branche_depot: d.branche_session || localrepos.brancheDuDossier(carteDirs.get(d.dir_hash)),
+      branche_figee: d.branche_session ? 1 : 0,
       // Sur la ligne RECOLLÉE à `local_session` : la ligne brute n'a plus la poignée.
       resume_cmd: cli.avec(profilCli, () => agentsession.resumeCommand(d.session_backend, d.session_key, d.session_cwd)),
       // Les questions posées par l'agent, prêtes à afficher. Illisibles → aucune, plutôt qu'un plantage.

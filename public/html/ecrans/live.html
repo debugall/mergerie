@@ -41,6 +41,19 @@
                     <div class="live-face" data-face="veille">
                         <h3 class="live-titre" data-i18n="live.zone.map">Les dépôts, cette semaine</h3>
                         <div class="live-corps" id="liveCarte"></div>
+                        <!-- Les dépôts de l'aquarium, à montrer ou masquer (`aquarium-choix.js`) : rien d'enregistré. -->
+                        <div class="live-aqua-choix" id="liveAquaChoix" role="dialog" aria-labelledby="liveAquaChoixTitre" hidden>
+                            <div class="live-aqua-choix-tete">
+                                <b id="liveAquaChoixTitre" data-i18n="live.aqua.pick.title">Dépôts dans l’aquarium</b>
+                                <button type="button" class="btn btn-sm" id="liveAquaDefaut" data-i18n="live.aqua.pick.default">Par défaut</button>
+                                <button type="button" class="btn btn-sm" id="liveAquaFermer" data-i18n-aria="ui.close" aria-label="Fermer">×</button>
+                            </div>
+                            <div class="repo-multi">
+                                <input type="search" id="liveAquaDepotsFilter" class="repo-multi-search" placeholder="Filtrer les dépôts…" data-i18n-placeholder="live.aqua.pick.filter" data-i18n-aria="live.aqua.pick.filter" aria-label="Filtrer les dépôts" />
+                                <div id="liveAquaDepots" class="repo-multi-list"></div>
+                            </div>
+                            <p class="muted live-aqua-choix-note" id="liveAquaChoixNote"></p>
+                        </div>
                     </div>
                 </section>
                 <section class="live-zone" data-zone="mrs" data-etat="veille" data-mrs="non">

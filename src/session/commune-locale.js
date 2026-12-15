@@ -19,6 +19,7 @@ const agentpass = require('../agent/pass');
 const questions = require('../agent/questions');
 const localsnapshot = require('./localsnapshot');
 const localgit = require('./localgit');
+const localrepos = require('../git/localrepos');
 const espace = require('./espace');
 const { TASKS_DIR } = require('../core/paths');
 const { t } = require('../core/i18n');
@@ -75,6 +76,7 @@ async function passeLocaleCommune(task, tous, mode, h) {
           h.setDir(d.id, { branch: task.branch, base_branch: g.base || d.base_branch || null });
           sales = g.sales;
         }
+        h.setDir(d.id, { branche_session: localrepos.brancheDuDossier(d.path) });   // figée pour cette passe
         etat.set(d.id, { sales, avant: await localsnapshot.avant(taskId, d.id, d.path, onLog) });
       }
     }

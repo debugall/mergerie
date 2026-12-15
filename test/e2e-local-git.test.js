@@ -10,7 +10,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { startApp, waitForJobs, makeRemoteRepo } = require('./helpers/app');
+const {
+  startApp, waitForJobs, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
+} = require('./helpers/app');
 
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
@@ -282,5 +284,74 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
     const vide = await app.api('PUT', `/api/local-tasks/${lt.id}`, { branch: '' });
     assert.equal(vide.body.branch, null);
     assert.equal(vide.body.create_mr, 0, 'plus de branche, plus de MR');
+  });
+
+  /* PLUSIEURS DÉPÔTS : la carte dit sur quelle branche la session a eu lieu dans chacun — lue au
+     lancement et FIGÉE (un checkout fait ensuite dans le dossier n'y change rien) ; avant toute passe,
+     celle où elle tournera. Elle nomme aussi la branche de travail demandée. */
+  test('la branche de chaque dépôt au moment de la session, et la branche de travail demandée', async (t) => {
+    retourSurMain(connu);
+    git(inconnu.work, ['checkout', '-B', 'release/2.1']);
+    const sousDossier = path.join(inconnu.work, 'src');
+    fs.mkdirSync(sousDossier, { recursive: true });
+    const lt = await creer({ dirs: [connu.work, sousDossier] });
+    const avant = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task;
+    assert.deepEqual(avant.dirs.map((d) => [d.branche_depot, d.branche_figee]), [['main', 0], ['release/2.1', 0]],
+      'avant toute passe : la branche du dépôt, sous-dossier compris');
+    const fin = await lancer(lt.id);
+    assert.equal(fin.status, 'done');
+    // Après la session, l'utilisateur change de branche dans les deux dossiers.
+    git(connu.work, ['checkout', '-q', '-B', 'autre-chose']);
+    git(inconnu.work, ['checkout', '-q', '-B', 'encore-autre']);
+    const apres = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task;
+    assert.deepEqual(apres.dirs.map((d) => [d.branche_depot, d.branche_figee]), [['main', 1], ['release/2.1', 1]],
+      'la branche de la session, pas celle d’aujourd’hui');
+    const demandee = await creer({ dirs: [connu.work, sousDossier], branch: 'feature/affichage' });
+    const seul = await creer({ dirs: [connu.work], branch: 'feature/seul' });
+    // Une session lancée AVEC une branche de travail : partie de `autre-chose`, elle travaille sur la sienne.
+    const lancee = await lancer((await creer({ dirs: [connu.work], branch: 'feature/lancee' })).id);
+    assert.equal(lancee.status, 'done');
+    if (!navigateurDispo().dispo) { t.skip(MSG_NAVIGATEUR); return; }
+    const nav = await lancerNavigateur();
+    const page = await nav.newPage({ viewport: { width: 1400, height: 950 } });
+    const erreurs = [];
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    try {
+      await page.goto(app.base);
+      await page.locator('nav button[data-tab="task"]').click();
+      await page.locator('#tab-task .subnav [data-kind="local"]').click();
+      /* Les branches d'une carte, dossier par dossier : [départ, travail, à créer ?]. */
+      const branches = async (id) => {
+        const carte = page.locator(`#localList [data-local="${id}"]`);
+        await carte.waitFor();
+        if (await carte.locator('.targets').isHidden()) await carte.locator('.targets-toggle').click();
+        await carte.locator('.targets .sp-branche-depot').first().waitFor();
+        assert.equal(await carte.locator('.title [class*="sp-branche"]').count(), 0, 'rien dans le titre : tout est sur la ligne du dossier');
+        return carte.locator('.targets .sp-branche-depot').evaluateAll((els) => els.map((e) => {
+          const dst = e.querySelector('.sp-branche-dst');
+          return [(e.querySelector('.sp-branche-src') || {}).textContent || null, dst ? dst.textContent : null, !!(dst && dst.classList.contains('is-a-creer'))];
+        }));
+      };
+      assert.deepEqual(await branches(lt.id), [['main', null, false], ['release/2.1', null, false]], 'sans branche de travail : la branche de la session, figée');
+      /* Pas encore lancées : le départ est la branche où le dossier se trouve MAINTENANT — `feature/lancee`,
+         que la session lancée vient d'y poser. */
+      assert.deepEqual(await branches(demandee.id), [['feature/lancee', 'feature/affichage', true], ['encore-autre', 'feature/affichage', true]],
+        'pas encore lancée : départ → branche à créer');
+      assert.deepEqual(await branches(seul.id), [['feature/lancee', 'feature/seul', true]], 'un seul dossier aussi');
+      assert.deepEqual(await branches(lancee.id), [['autre-chose', 'feature/lancee', false]], 'lancée : départ → branche de la session');
+      // Un clic sur un nom le copie, comme dans l'onglet Codage (même chip) ; ⇧-clic, la commande de récupération.
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.base });
+      const chip = page.locator(`#localList [data-local="${lancee.id}"] .sp-branche-dst .branch-chip`);
+      await chip.click();
+      await page.waitForFunction(() => navigator.clipboard.readText().then((x) => x === 'feature/lancee'));
+      await chip.click({ modifiers: ['Shift'] });
+      await page.waitForFunction(() => navigator.clipboard.readText().then((x) => x === 'git fetch origin && git checkout feature/lancee'));
+      assert.deepEqual(erreurs, []);
+    } finally {
+      await nav.close();
+      for (const w of [connu.work, inconnu.work]) {
+        git(w, ['checkout', '-q', '--', '.']); git(w, ['clean', '-fdq']); git(w, ['checkout', '-q', 'main']);
+      }
+    }
   });
 });

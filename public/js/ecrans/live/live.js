@@ -42,6 +42,7 @@ function ouvrirLive({ pleinEcran = false } = {}) {
   liveTour();
 }
 function fermerLive() {
+  if (liveCarteEtat.plein) liveAquaPlein(false);
   const vue = $('#liveVue');
   if (vue.hidden) return;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -94,7 +95,8 @@ function liveBasculer() {
   for (const z of LIVE_ZONES) {
     const zone = $(`#liveVue .live-zone[data-zone="${z}"]`);
     if (!zone) continue;
-    const etat = vivant[z] ? 'direct' : 'veille';
+    // L'aquarium en plein écran garde sa zone en veille : c'est lui qu'on a voulu voir.
+    const etat = vivant[z] && !(z === 'agents' && liveCarteEtat.plein) ? 'direct' : 'veille';
     /* Une zone qui PASSE en direct s'allume une fois (bordure qui pulse, titre éclairé) : le fondu seul ne se voit
        pas de l'autre bout de la pièce. Pas au premier rendu : c'est l'écran qui s'ouvre, rien ne vient de démarrer. */
     if (etat === 'direct' && zone.dataset.etat === 'veille' && liveEtat.bascule) {
