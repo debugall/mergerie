@@ -3,7 +3,9 @@
    — ce que la MR change fonction par fonction, qui l'appelle hors du diff, quels tests l'atteignent.
    Un fichier cité s'ouvre dans la visionneuse, à sa ligne. */
 function entitesHtml(carte, mrId) {
-  if (!carte || !(carte.entities || []).length) return `<p class="muted">${esc(tr('report.entities.no-callers'))}</p>`;
+  /* Carte VIDE ≠ « aucun appelant » : sem n'a trouvé aucune fonction de code modifiée (MR de tests,
+     de doc ou de config). Le dire tel quel, sans laisser croire que l'impact a été mesuré. */
+  if (!carte || !(carte.entities || []).length) return `<p class="muted">${esc(tr('report.entities.empty'))}</p>`;
   const s = carte.summary || {};
   const lien = (file, line, texte) => `<button type="button" class="rev-ent-lien" data-ent-file="${esc(file)}" data-ent-line="${Number(line) || 0}">${esc(texte)}</button>`;
   const ent = (e) => {
@@ -38,6 +40,7 @@ function entitesHtml(carte, mrId) {
 
 /* Le texte copié par « Copier » sur cet onglet : une ligne par entité, ses appelants hors diff. */
 function entitesTexte(carte) {
+  if (!carte || !(carte.entities || []).length) return tr('report.entities.empty');
   return ((carte && carte.entities) || []).map((e) => `${e.type} ${e.name} — ${e.file}${e.lines && e.lines[0] ? `:${e.lines[0]}` : ''}`
     + e.callers_outside.map((c) => `\n  ← ${c.name} — ${c.file}${c.line ? `:${c.line}` : ''}`).join('')).join('\n');
 }

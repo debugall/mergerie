@@ -60,8 +60,25 @@ exit 2
 require('fs').writeFileSync(${JSON.stringify(prompt)}, process.argv.slice(2).join('\\n'));
 process.stdout.write('# Revue\\n\\nRien à signaler.\\n\\nNote : 8/10\\n');
 `);
-    for (const f of [sem, gnu, ko, lent, agent]) fs.chmodSync(f, 0o755);
-    return { sem, gnu, ko, lent, agent, prompt };
+    /* Un sem qui ne rend jamais la main, et lance lui-même un enfant : le Stop doit tuer les deux. */
+    const bloque = path.join(dir, 'sem-bloque');
+    const pids = path.join(dir, 'pids.txt');
+    fs.writeFileSync(bloque, `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "sem 0.30.1"; exit 0; fi
+sleep 120 &
+echo "$$ $!" > "${pids}"
+wait
+`);
+    /* Une MR qui ne touche que la doc : sem répond, mais sans aucune fonction de code. */
+    const doc = path.join(dir, 'sem-doc');
+    const docJson = JSON.stringify({ summary: { total: 1 }, changes: [{ entityId: 'README.md::heading::Projet', changeType: 'modified', entityType: 'heading', entityName: 'Projet', startLine: 1, endLine: 1, filePath: 'README.md', structuralChange: true }], binaryChanges: [] });
+    fs.writeFileSync(doc, `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "sem 0.30.1"; exit 0; fi
+if [ "$1" = "diff" ]; then echo '${docJson}'; exit 0; fi
+exit 2
+`);
+    for (const f of [sem, gnu, ko, lent, agent, bloque, doc]) fs.chmodSync(f, 0o755);
+    return { sem, gnu, ko, lent, agent, prompt, bloque, pids, doc };
   }
   const appels = () => (fs.existsSync(trace) ? fs.readFileSync(trace, 'utf8').trim().split('\n').filter(Boolean) : []);
   const journal = async () => ((await app.api('GET', '/api/jobs/current/log')).body.lines || []).map((l) => l.text).join('\n');
@@ -187,5 +204,59 @@ process.stdout.write('# Revue\\n\\nRien à signaler.\\n\\nNote : 8/10\\n');
     assert.match(await journal(), /sem n’a pas répondu en 1\.5 s/);
     // La version qui en avait une la garde.
     assert.ok((await app.api('GET', `/api/mrs/${mrId}/versions/${vCarte}`)).body.entities);
+  });
+
+  const vivant = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+  test('« Stop » pendant sem : sem et ce qu’il a lancé sont tués, le worktree est rangé', async () => {
+    process.env.MERGERIE_SEM_TIMEOUT_MS = '60000';
+    try {
+      await app.api('PUT', '/api/config', { sem_bin: bins.bloque });
+      fs.rmSync(bins.pids, { force: true });
+      const r = await app.api('POST', `/api/mrs/${mrId}/review`, {});
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      for (let i = 0; i < 300 && !(fs.existsSync(bins.pids) && fs.readFileSync(bins.pids, 'utf8').trim()); i++) await new Promise((ok) => { setTimeout(ok, 50); });
+      const [pidSem, pidEnfant] = fs.readFileSync(bins.pids, 'utf8').trim().split(/\s+/).map(Number);
+      assert.ok(vivant(pidSem) && vivant(pidEnfant), 'sem tourne au moment du Stop');
+      const stop = await app.api('POST', '/api/jobs/stop', {});
+      assert.ok([200, 409].includes(stop.status), JSON.stringify(stop.body));
+      await waitForJobs(app.api);
+      for (let i = 0; i < 100 && (vivant(pidSem) || vivant(pidEnfant)); i++) await new Promise((ok) => { setTimeout(ok, 50); });
+      assert.equal(vivant(pidSem), false, 'sem tué');
+      assert.equal(vivant(pidEnfant), false, 'son enfant aussi : c’est le groupe qui est tué');
+      const md = fs.readdirSync(path.join(app.dataDir, 'clones'), { recursive: true }).map(String).find((p) => p.endsWith(path.join('ai-dev-tools-internal', 'entites.md')));
+      const wt = git(path.dirname(path.dirname(path.join(app.dataDir, 'clones', md))), ['worktree', 'list']).trim().split('\n');
+      assert.equal(wt.length, 1, `le ménage s’est fait malgré le Stop : ${wt.join(' / ')}`);
+    } finally { process.env.MERGERIE_SEM_TIMEOUT_MS = '1500'; }
+  });
+
+  test('git.run borne une commande ET ses enfants quand on lui donne un délai', async () => {
+    // eslint-disable-next-line global-require
+    const gitMod = require('../src/git/git');
+    const debut = Date.now();
+    await assert.rejects(gitMod.run('sh', ['-c', 'sleep 30 & wait'], { timeoutMs: 300 }), (e) => e.code === 'ETIMEDOUT');
+    assert.ok(Date.now() - debut < 10000, `rendu en ${Date.now() - debut} ms`);
+  });
+
+  test('une MR sans fonction de code : la carte vide le dit, sans parler d’appelants', async (t) => {
+    await app.api('PUT', '/api/config', { sem_bin: bins.doc });
+    const v = await reviewer();
+    const carte = (await app.api('GET', `/api/mrs/${mrId}/versions/${v}`)).body.entities;
+    assert.ok(carte, 'la carte est rangée même vide');
+    assert.equal(carte.entities.length, 0);
+    if (!navigateurDispo().dispo) { t.skip(MSG_NAVIGATEUR); return; }
+    const nav = await lancerNavigateur();
+    const page = await nav.newPage({ viewport: { width: 1400, height: 950 } });
+    try {
+      await page.goto(app.base);
+      await page.locator('nav button[data-tab="review"]').click();
+      await page.locator('[data-seg="reviewed"]').click();
+      await page.locator(`#reportList .card[data-id="${mrId}"] .title`).click();
+      const onglet = page.locator('#reportDetail .tabbar button[data-view="entities"]');
+      await onglet.waitFor({ state: 'visible' });
+      await onglet.click();
+      await page.waitForFunction(() => /Aucune fonction de code modifiée/.test(document.querySelector('#mdView').textContent));
+      assert.doesNotMatch(await page.locator('#mdView').textContent(), /appelant/i);
+    } finally { await nav.close(); }
   });
 });

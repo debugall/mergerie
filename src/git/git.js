@@ -134,17 +134,23 @@ function run(cmd, args, opts = {}) {
     const options = estGit ? { ...opts, env: envGit(opts.env) } : { ...opts };
     const child = spawn(cmd, argv, proc.options(options));
     proc.setActive(child);
+    /* `opts.timeoutMs` : borne la commande ET ce qu'elle lance (un `worktree add` sur un clone
+       partiel va chercher ses blobs en réseau) — c'est le groupe entier qui est tué. */
+    let horsDelai = false;
+    const minuteur = opts.timeoutMs ? setTimeout(() => { horsDelai = true; proc.tuerGroupe(child, 'SIGKILL'); }, opts.timeoutMs) : null;
     let stdout = '';
     let stderr = '';
     let obuf = '';
     let ebuf = '';
     child.stdout.on('data', (d) => { stdout += d; if (onLog) obuf = emitLines(obuf + d, onLog); });
     child.stderr.on('data', (d) => { stderr += d; if (onLog) ebuf = emitLines(ebuf + d, onLog); });
-    child.on('error', (e) => { proc.clearActive(child); reject(e); });
+    child.on('error', (e) => { clearTimeout(minuteur); proc.clearActive(child); reject(e); });
     child.on('close', (code) => {
+      clearTimeout(minuteur);
       proc.clearActive(child);
       if (onLog) { if (obuf) onLog(obuf); if (ebuf) onLog(ebuf); }
       if (proc.isCancelled()) return reject(new Error(t('err.job.stopped')));
+      if (horsDelai) return reject(Object.assign(new Error(t('err.cmd.timeout', { cmd: `${cmd} ${redact(args, secrets).join(' ')}`, ms: opts.timeoutMs })), { code: 'ETIMEDOUT' }));
       // `okCodes` : une commande qui RÉPOND par son code (`merge-tree` : 1 = conflits) n'échoue pas.
       if (code === 0 || (opts.okCodes || []).includes(code)) resolve({ stdout, stderr, code });
       else reject(new Error(t('err.cmd.failed', { cmd: `${cmd} ${redact(args, secrets).join(' ')}`, code, sortie: stderr || stdout })));
