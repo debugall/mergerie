@@ -45,7 +45,11 @@ function atlBulle(cle, cmds, vars = {}) {
 }
 // Les commandes d'une annulation, selon la nature de chaque fichier (comme `annuler` côté serveur).
 function atlCmdsAnnuler(chemins) {
-  const fichiers = (ATL.etat ? ATL.etat.files : []).filter((f) => chemins.includes(f.path));
+  const tous = (ATL.etat ? ATL.etat.files : []).filter((f) => chemins.includes(f.path));
+  // Un sous-module modifié : son travail part dans SON stash, puis il revient au commit enregistré.
+  const estSm = (f) => f.sousModule && f.nature === 'modifie';
+  const sms = tous.filter(estSm);
+  const fichiers = tous.filter((f) => !estSm(f));
   const retires = fichiers.filter((f) => f.nature === 'ajoute' || f.x === 'R').map((f) => f.path);
   const nouveaux = fichiers.filter((f) => f.nature === 'nouveau').map((f) => f.path);
   const depuisHead = fichiers.filter((f) => f.nature !== 'nouveau' && f.nature !== 'ajoute' && f.x !== 'R').map((f) => f.path)
@@ -54,6 +58,10 @@ function atlCmdsAnnuler(chemins) {
   if (retires.length) out.push(`git rm -q --cached -f -- ${atlListe(retires)}`, `rm ${atlListe(retires)}`);
   if (depuisHead.length) out.push(`git checkout -q HEAD -- ${atlListe(depuisHead)}`);
   if (nouveaux.length) out.push(`rm ${atlListe(nouveaux)}`);
+  for (const f of sms) {
+    if (f.sousModule.modifie || f.sousModule.nonSuivi) out.push(`git -C ${f.path} stash push --include-untracked`);
+    out.push(`git checkout -q HEAD -- ${f.path}`, `git submodule update --no-fetch --force -- ${f.path}`);
+  }
   return out;
 }
 // Le commit porte les fichiers cochés : indexés au passage, puis `--only` (le reste de l'index n'y entre pas).
@@ -363,10 +371,12 @@ async function atlGeste(btn, fn) {
 async function atlAnnuler(chemins, btn) {
   if (!chemins.length) return;
   const nouveaux = (ATL.etat.files || []).filter((f) => chemins.includes(f.path) && f.nature === 'nouveau').length;
+  const sms = (ATL.etat.files || []).filter((f) => chemins.includes(f.path) && f.sousModule && f.nature === 'modifie').length;
   const ok = await confirmDialog({
     title: tr('git.atelier.discard-title', { n: chemins.length, count: chemins.length }),
     text: tr(nouveaux ? 'git.atelier.discard-text-new' : 'git.atelier.discard-text', { n: nouveaux, count: nouveaux }),
-    html: `<ul class="atl-confirm-liste">${chemins.slice(0, 30).map((p) => `<li><code>${esc(p)}</code></li>`).join('')}${chemins.length > 30 ? '<li>…</li>' : ''}</ul>`,
+    html: `<ul class="atl-confirm-liste">${chemins.slice(0, 30).map((p) => `<li><code>${esc(p)}</code></li>`).join('')}${chemins.length > 30 ? '<li>…</li>' : ''}</ul>`
+      + (sms ? `<p class="muted">${esc(tr('git.atelier.discard-sub', { n: sms, count: sms }))}</p>` : ''),
     confirmLabel: tr('git.atelier.discard'),
   });
   if (!ok) return;

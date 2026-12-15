@@ -18,6 +18,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const git = require('./git');
 const localrepos = require('./localrepos');
+const sousModules = require('./atelier-sousmodules');
 const { DATA_DIR } = require('../core/paths');
 const { t } = require('../core/i18n');
 
@@ -107,6 +108,8 @@ async function lireStatut(dir) {
     else if (l[0] === 'u') f = { path: p.slice(10).join(' '), x: p[1][0], y: p[1][1], nature: 'conflit' };
     else if (l[0] === '?') f = { path: l.slice(2), x: '?', y: '?', nature: 'nouveau' };
     if (!f) continue;
+    // Un sous-module : le champ `S<c><m><u>` dit ce qui a changé dedans (`atelier-sousmodules.js`).
+    if (l[0] === '1' || l[0] === '2') { const sm = sousModules.lireChamp(p[2]); if (sm) f.sousModule = sm; }
     if (out.files.length >= MAX_FICHIERS) { out.tronque = true; continue; }
     f.nature = f.nature || nature(f.x, f.y);
     f.indexe = f.nature !== 'nouveau' && f.nature !== 'conflit' && f.x !== '.';
@@ -371,6 +374,14 @@ function noterApres(dir, id) {
   fs.writeFileSync(f, JSON.stringify(m, null, 2));
 }
 
+// Ce qu'il faut pour rétablir les sous-modules annulés, au manifeste de la sauvegarde.
+function noterSousModules(id, sms) {
+  const f = path.join(SAUVEGARDES(), id, 'manifeste.json');
+  const m = JSON.parse(fs.readFileSync(f, 'utf8'));
+  m.sousModules = sms;
+  fs.writeFileSync(f, JSON.stringify(m, null, 2));
+}
+
 function lireManifestes() {
   let ids = [];
   try { ids = fs.readdirSync(SAUVEGARDES()); } catch { return []; }
@@ -404,12 +415,14 @@ async function retablir(rootId, name, id) {
        on refuse, en nommant les fichiers. */
     const touches = new Set(st.files.map((f) => f.path));
     const intact = (f) => m.apres && m.apres[f.path] !== undefined && m.apres[f.path] === empreinte(dansLeDepot(dir, f.path));
-    const pris = m.fichiers.filter((f) => touches.has(f.path) && !intact(f)).map((f) => f.path);
+    const pris = m.fichiers.filter((f) => touches.has(f.path) && !intact(f)).map((f) => f.path)
+      .concat((m.sousModules || []).filter((x) => touches.has(x.path)).map((x) => x.path));   // retravaillé depuis
     if (pris.length) throw erreur('err.atelier.backup-conflict', { files: pris.slice(0, 5).join(', ') }, 409);
     if (m.head) {
       if (m.mode === 'hard' && st.files.some((f) => f.nature !== 'nouveau')) throw erreur('err.atelier.dirty');
       await g(dir, ['reset', '-q', m.mode === 'soft' ? '--soft' : '--hard', m.head]);
     }
+    for (const sm of m.sousModules || []) await sousModules.retablir(g, dir, sm);
     for (const f of m.fichiers) {
       const abs = dansLeDepot(dir, f.path);
       if (f.existait) {
@@ -423,7 +436,7 @@ async function retablir(rootId, name, id) {
     if (m.apres && st.sha) await g(dir, ['reset', '-q', '--', ...m.fichiers.map((f) => f.path)]).catch(() => {});
     m.retabli = new Date().toISOString();
     fs.writeFileSync(path.join(SAUVEGARDES(), m.id, 'manifeste.json'), JSON.stringify(m, null, 2));
-    return { ok: true, n: m.fichiers.length };
+    return { ok: true, n: m.fichiers.length + (m.sousModules || []).length };
   });
 }
 
@@ -443,9 +456,16 @@ async function annuler(rootId, name, paths) {
   return verrou(dir, async () => {
     const st = await lireStatut(dir);
     const choisis = choisir(st, paths);
-    const sauvegarde = sauvegarder(dir, choisis.flatMap((f) => (f.orig ? [f.path, f.orig] : [f.path])), { raison: 'annuler' });
+    /* Un sous-module MODIFIÉ ne se recopie pas comme un fichier : son travail part dans son propre
+       stash, noté au manifeste pour rétablir. Ajouté ou retiré, c'est un pointeur comme un autre. */
+    const estSm = (f) => f.sousModule && f.nature === 'modifie';
+    const fichiers = choisis.filter((f) => !estSm(f));
+    const sauvegarde = sauvegarder(dir, fichiers.flatMap((f) => (f.orig ? [f.path, f.orig] : [f.path])), { raison: 'annuler' });
+    const sms = [];
+    for (const f of choisis.filter(estSm)) sms.push(await sousModules.annuler(g, dir, f.path, f.sousModule));
+    if (sms.length) noterSousModules(sauvegarde.id, sms);
     const depuisHead = [];
-    for (const f of choisis) {
+    for (const f of fichiers) {
       if (f.nature === 'nouveau') {
         const abs = dansLeDepot(dir, f.path);
         fs.rmSync(abs, { force: true });
