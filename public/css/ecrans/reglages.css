@@ -110,3 +110,4 @@
 .reglages-sem-ligne { display: flex; gap: 6px; align-items: center; }
 .reglages-sem-ligne input { flex: 1; min-width: 0; }
 .reglages-sem-ko { color: var(--red-text); }
+.reglages-sem-avert { color: var(--amber-text); }

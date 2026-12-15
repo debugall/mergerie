@@ -143,6 +143,7 @@ async function loadConfig() {
   // La carte des entités (sem) : DÉCOCHÉE d'office, le chemin du binaire de ce poste.
   if (f.sem_enabled) f.sem_enabled.checked = String(c.sem_enabled) === '1';
   if (f.sem_bin) f.sem_bin.value = c.sem_bin || '';
+  majAvertSem();
   majMotifsTests();
   syncReviewAutoMax();
   syncAutoPostBlocking();

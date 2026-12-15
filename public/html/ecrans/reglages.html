@@ -676,6 +676,9 @@
                 <span class="reglages-sem-ligne"><input form="configForm" name="sem_bin" type="text" spellcheck="false" placeholder="/usr/local/bin/sem" />
                 <button type="button" class="btn btn-sm" id="semTest" data-i18n="settings.sem.test">Tester</button></span>
                 <span class="field-note" id="semTestResult" hidden></span></label>
+            <!-- sem lit les fichiers : un clone partiel (« Cloner sans les blobs », Données) n'en a pas.
+                 Affiché seulement quand les DEUX cases sont cochées, suivi en direct. -->
+            <p class="field-note reglages-sem-avert" id="semBlobless" hidden data-i18n="settings.sem.blobless">⚠ Les clones partiels (sans les blobs) n'ont pas les fichiers que sem doit lire : la carte ne sera pas calculée pour eux. Décochez « Cloner sans les blobs » pour en profiter sur les prochains clones.</p>
             <!-- ÉCRIRE CHEZ LES AUTRES SE DÉCIDE : décoché par défaut, contrairement à
                  l'explication ci-dessus. Le rapport reste publiable au coup par coup depuis
                  le bouton du rapport, ce que dit l'info-bulle. -->

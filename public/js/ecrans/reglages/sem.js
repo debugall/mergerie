@@ -17,3 +17,14 @@ document.addEventListener('click', async (e) => {
     out.classList.add('reglages-sem-ko');
   }
 });
+
+/* Clone partiel + sem : la carte ne sera pas calculée. Dit dès que les deux cases sont cochées. */
+function majAvertSem() {
+  const avert = $('#semBlobless');
+  if (!avert) return;
+  const coche = (n) => { const el = document.querySelector(`input[form="configForm"][name="${n}"]`); return !!(el && el.checked); };
+  avert.hidden = !(coche('sem_enabled') && coche('clone_blobless'));
+}
+document.addEventListener('change', (e) => {
+  if (e.target && ['sem_enabled', 'clone_blobless'].includes(e.target.name)) majAvertSem();
+});

@@ -274,4 +274,36 @@ exit 2
       assert.equal((await app.api('GET', `/api/mrs/${mrId}/versions/${v}`)).body.entities, null);
     } finally { git(clone, ['config', '--unset', 'extensions.partialclone']); }
   });
+
+  test('Réglages : sem et clone partiel cochés ensemble → un avertissement, qui suit les cases', async (t) => {
+    if (!navigateurDispo().dispo) { t.skip(MSG_NAVIGATEUR); return; }
+    await app.api('PUT', '/api/config', { sem_enabled: '1', clone_blobless: '1' });
+    const nav = await lancerNavigateur();
+    const page = await nav.newPage({ viewport: { width: 1400, height: 950 } });
+    const ouvrir = async (sub) => {
+      await page.click(`button[data-sub="${sub}"]`);
+      await page.waitForFunction((s) => document.querySelector(`#sub-${s}`).classList.contains('active'), sub);
+    };
+    try {
+      await page.goto(app.base);
+      await page.click('nav button[data-tab="admin"]');
+      await ouvrir('mr');
+      await page.locator('#semBlobless').waitFor({ state: 'visible' });
+      // Décocher le clone partiel (onglet Git) : l'avertissement s'en va, sans enregistrer.
+      await ouvrir('gitcfg');
+      await page.locator('input[form="configForm"][name="clone_blobless"]').click();
+      await ouvrir('mr');
+      await page.locator('#semBlobless').waitFor({ state: 'hidden' });
+      // Le recocher le ramène ; décocher sem le retire.
+      await ouvrir('gitcfg');
+      await page.locator('input[form="configForm"][name="clone_blobless"]').click();
+      await ouvrir('mr');
+      await page.locator('#semBlobless').waitFor({ state: 'visible' });
+      await page.locator('input[form="configForm"][name="sem_enabled"]').click();
+      await page.locator('#semBlobless').waitFor({ state: 'hidden' });
+    } finally {
+      await nav.close();
+      await app.api('PUT', '/api/config', { clone_blobless: '0' });
+    }
+  });
 });
