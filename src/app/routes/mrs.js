@@ -24,6 +24,7 @@ const testsTouches = require('../../review/tests-touches');
 const dependances = require('../../review/dependances');
 const empilees = require('../../review/empilees');
 const retouches = require('../../review/retouches');
+const entitesRevue = require('../../review/entites');
 const git = require('../../git/git');
 const demoDiff = require('../../demo/diff');
 const agentsession = require('../../agent/session');
@@ -368,6 +369,8 @@ app.get('/api/mrs/:id', wrap((req, res) => {
     review: rev ? {
       md: readFileSafe(rev.md_path),
       explanation: readFileSafe(rev.explanation_path),
+      // La carte des entités (sem) de cette passe, si elle a été calculée.
+      entities: entitesRevue.lire(rev.md_path),
       updated_at: rev.updated_at,
       // Ce qui est DÉJÀ parti sur la merge request : le bouton « Publier » le dit, pour
       // qu'on ne poste pas deux fois le même rapport en croyant au premier échec.

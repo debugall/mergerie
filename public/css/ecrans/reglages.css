@@ -105,3 +105,8 @@
 .datasync-poste.quiet .datasync-poste-nom { color: var(--muted); }
 /* « Rétablir le défaut », sous un gabarit de prompt : à gauche, pas étiré sur la largeur du label. */
 .prompt-defaut { align-self: flex-start; margin-top: var(--s-2); }
+
+/* La carte des entités (sem) : le chemin et « Tester » sur une ligne, le verdict en dessous. */
+.reglages-sem-ligne { display: flex; gap: 6px; align-items: center; }
+.reglages-sem-ligne input { flex: 1; min-width: 0; }
+.reglages-sem-ko { color: var(--red-text); }

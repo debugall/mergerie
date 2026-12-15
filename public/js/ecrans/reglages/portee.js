@@ -140,6 +140,9 @@ async function loadConfig() {
   if (f.registry_max) f.registry_max.value = c.registry_max == null || c.registry_max === '' ? 30 : Number(c.registry_max);
   if (f.private_patterns) f.private_patterns.value = c.private_patterns || '';
   if (f.registry_urls) f.registry_urls.value = c.registry_urls || '';
+  // La carte des entités (sem) : DÉCOCHÉE d'office, le chemin du binaire de ce poste.
+  if (f.sem_enabled) f.sem_enabled.checked = String(c.sem_enabled) === '1';
+  if (f.sem_bin) f.sem_bin.value = c.sem_bin || '';
   majMotifsTests();
   syncReviewAutoMax();
   syncAutoPostBlocking();

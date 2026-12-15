@@ -224,6 +224,7 @@ async function openReport(id, opts = {}) {
     <div class="tabbar">
       <button class="active" data-view="review" title="${tr('report.tab.review-title')}">${tr('report.tab.review')}</button>
       <button data-view="explanation" title="${tr('report.tab.explain-title')}">${tr('report.tab.explain')}</button>
+      <button data-view="entities" title="${tr('report.tab.entities-title')}"${rev && rev.entities ? '' : ' hidden'}>${tr('report.tab.entities')}</button>
       <span class="spacer"></span>
       <select id="mdVersion" class="md-version" title="${tr('report.version.title')}" hidden></select>
       <button id="mdCopy" class="btn btn-sm btn-ghost md-copy" title="${tr('report.btn.copy-title')}"><svg class="ico"><use href="#i-copy"/></svg>${tr('report.btn.copy')}</button>
@@ -263,10 +264,11 @@ async function openReport(id, opts = {}) {
   loadMrComments(id);
   // bascule rapport / explication
   // Historique des reviews : chaque passe est conservée, on peut relire les précédentes.
-  let shown = { md: rev && rev.md, explanation: rev && rev.explanation };
+  let shown = { md: rev && rev.md, explanation: rev && rev.explanation, entities: rev && rev.entities };
   // Rendu d'un onglet. Cas particulier : explication absente (review lancée « seule »)
   // → on propose de la générer à la demande (1 appel IA), sans relancer la review.
   const renderView = (view) => {
+    if (view === 'entities') { $('#mdView').innerHTML = entitesHtml(shown.entities, id); return; }
     if (view === 'explanation' && !(shown.explanation && shown.explanation.trim())) {
       $('#mdView').innerHTML = `<div class="empty-explain">
           <p class="muted">${tr('report.explain.absent')}</p>
@@ -311,8 +313,12 @@ async function openReport(id, opts = {}) {
       const v = Number(sel.value);
       try {
         const data = await api(`/mrs/${id}/versions/${v}`);
-        shown = { md: data.md, explanation: data.explanation };
-        const active = $('#reportDetail .tabbar button[data-view].active');
+        shown = { md: data.md, explanation: data.explanation, entities: data.entities };
+        /* Une version sans carte (calculée avant sem, ou sem désactivé) n'a pas d'onglet Entités. */
+        const bEnt = $('#reportDetail .tabbar button[data-view="entities"]');
+        if (bEnt) bEnt.hidden = !data.entities;
+        let active = $('#reportDetail .tabbar button[data-view].active');
+        if (active && active.hidden) { active.classList.remove('active'); active = $('#reportDetail .tabbar button[data-view="review"]'); active.classList.add('active'); }
         const view = active ? active.dataset.view : 'review';
         renderView(view);
         const older = v !== latest;
@@ -351,7 +357,7 @@ async function openReport(id, opts = {}) {
   $('#mdCopy').addEventListener('click', () => {
     const active = $('#reportDetail .tabbar button[data-view].active');
     const view = active ? active.dataset.view : 'review';
-    copyText((view === 'review' ? shown.md : shown.explanation) || '', $('#mdCopy'));
+    copyText((view === 'entities' ? entitesTexte(shown.entities) : view === 'review' ? shown.md : shown.explanation) || '', $('#mdCopy'));
   });
 
   $('#aSplit').addEventListener('click', () => openSplit(id, m));

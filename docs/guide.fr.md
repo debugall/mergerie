@@ -301,6 +301,20 @@ Mergerie la lit, il ne la remplace pas.
   permet de **surcharger ponctuellement** une MR (`Review + explication` / `Review sans explication`).
   Si l'explication manque, un bouton **`Générer l'explication`** sur le rapport la produit à la demande
   (un seul appel IA, sans relancer la review ni créer de nouvelle version).
+- **La carte des entités (sem).** Option de **ce poste**, décochée d'office : **Réglages → Merge Request →
+  « Joindre la carte des entités (sem) à la review »**, avec le chemin du binaire
+  [sem](https://github.com/Ataraxy-Labs/sem) (`npm i -g @ataraxy-labs/sem`, `brew install sem-cli` ou
+  `cargo install sem-cli`) ; **`Tester`** vérifie que c'est bien lui — GNU Parallel installe aussi une commande
+  `sem`. Avant chaque review (et chaque modification du rapport), sem liste, sur la même plage que le diff
+  donné à l'IA, les **fonctions modifiées**, leurs **appelants en dehors du diff** et les **tests qui les
+  atteignent** : une analyse statique locale, sans réseau ni IA, de quelques secondes, dans un worktree
+  temporaire supprimé aussitôt. La carte part dans le prompt (`ai-dev-tools-internal/entites.md`, variable
+  `{entities_file}` pour un gabarit personnalisé) et s'affiche dans l'onglet **Entités** du rapport ; un fichier
+  cité ouvre la visionneuse à sa ligne. Les titres Markdown, les changements cosmétiques et les fichiers de test
+  ou neutres sont écartés ; un appelant « possible » (non résolu par le graphe, fréquent avec un `require`
+  déstructuré) est compté, jamais présenté comme prouvé. Si sem échoue ou dépasse une minute, le journal le dit
+  et la review continue sans carte. La carte reste sur ce poste : elle ne part pas dans le dépôt de données
+  partagé.
 - **Emporter le reviewer.** **Réglages → Merge Request**, section **« Emporter le reviewer »** sous le formulaire : **« Exporter le reviewer en skill »** télécharge un
   skill Claude Code **autonome** — un seul fichier `branch-review/SKILL.md`, sans script et sans référence à
   Mergerie — qui refait **la même review** sur la branche courante d'un dépôt cloné : le gabarit de review de

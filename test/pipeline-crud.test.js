@@ -229,7 +229,8 @@ describe('Pipelines — CRUD par l’API et données', () => {
     test('U-DB-03 la tranche vient après les `CREATE TABLE` qu’elle patche', () => {
       const index = fs.readFileSync(path.join(__dirname, '..', 'src', 'db', 'index.js'), 'utf8');
       const tranches = [...index.matchAll(/^\s+'(\d\d[a-z]?-[a-z-]+)',$/gm)].map((m) => m[1]);
-      assert.equal(tranches[tranches.length - 1], '31-pipelines', 'la dernière tranche : `task`, `verification`, `convergence_run` et `job` existent déjà');
+      // Pas forcément la dernière (32-sem suit) : ce qui compte, c'est qu'elle vienne après les tables qu'elle patche.
+      assert.ok(tranches.includes('31-pipelines'), 'la tranche est listée');
       for (const t of ['04-sessions', '07-verification', '01-noyau']) assert.ok(tranches.indexOf(t) < tranches.indexOf('31-pipelines'));
     });
 

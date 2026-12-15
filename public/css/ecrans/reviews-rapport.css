@@ -98,3 +98,18 @@
 .reviews-pouce[aria-busy="true"] { opacity: .6; cursor: progress; }
 .reviews-pouce[data-unknown="1"] { border-style: dashed; }
 .reviews-pouce .ico { width: 14px; height: 14px; }
+
+/* L'onglet « Entités » : une carte par entité modifiée, celles qu'on appelle hors du diff marquées
+   d'un filet, les fichiers cités ouvrant la visionneuse. */
+.rev-entites { display: flex; flex-direction: column; gap: 10px; }
+.rev-ent-resume { font-weight: 600; margin: 0; }
+.rev-ent-plage { margin: -6px 0 0; font-size: var(--fs-xs); }
+.rev-ent { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; background: var(--panel2); }
+.rev-ent.rev-ent-appelee { border-left: 3px solid var(--amber); }
+.rev-ent-tete { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.rev-ent-bloc { margin-top: 6px; }
+.rev-ent-bloc ul { margin: 4px 0 0; padding-left: 18px; }
+.rev-ent-etiq { font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.rev-ent-sans-test { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--amber-text); }
+.rev-ent-lien { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-family: var(--ff-mono); font-size: var(--fs-xs); text-align: left; }
+.rev-ent-lien:hover { text-decoration: underline; }

@@ -22,6 +22,7 @@ const integrite = require('../git/integrite');
 const groupes = require('../data/groupes');
 const prompts = require('../core/prompts');
 const agentknowledge = require('../agent/knowledge');   // B7 : la carte du domaine touché
+const entitesMod = require('./entites');   // la carte des entités (sem)
 const demoDiff = require('../demo/diff');
 const demoComments = require('../demo/comments');
 const forge = require('../forge');
@@ -79,6 +80,8 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   // le diff complet pour ne jamais bloquer la review).
   let diff = null;
   let usedIncremental = false;
+  /* LES BORNES DU DIFF DONNÉ À L'IA, pour la carte des entités : la même plage, ou rien. */
+  let bornes = null;
   const canIncrement = opts.incremental && mr.reviewed_sha && mr.current_sha && mr.reviewed_sha !== mr.current_sha;
   /* LE DELTA NE VA QUE VERS L'AVANT. `reviewed_sha` peut venir d'un collègue (dépôt de données
      partagé) qui a relu une tête que ce poste n'avait pas encore découverte, ou survivre à un
@@ -92,6 +95,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     try {
       diff = await git.diffRange(cwd, mr.reviewed_sha, mr.current_sha, onLog);
       usedIncremental = true;
+      bornes = { base: mr.reviewed_sha, head: mr.current_sha };
     } catch (e) {
       onLog(t('log.review.diff-fallback', { raison: String(e.message).split('\n')[0] }));
       diff = null;
@@ -108,6 +112,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     if (refMergee && refMergee.mode === 'merged') {
       onLog(t('log.review.merged-diff', { base: String(refMergee.base).slice(0, 8), head: String(refMergee.headSha || refMergee.head).slice(0, 8) }));
       diff = await mrref.diffARelire(cwd, refMergee, onLog);
+      bornes = { base: refMergee.base, head: refMergee.headSha || refMergee.head };
     } else refMergee = null;
   }
   if (diff == null) {
@@ -115,6 +120,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     try {
       diff = enDemo ? demoDiff.diffPour(mr)
         : await git.targetedDiff(cwd, mr.source_branch, mr.target_branch, onLog);
+      if (!enDemo) bornes = { cible: `origin/${mr.target_branch}`, source: `origin/${mr.source_branch}` };
     } catch (e) {
       /* AUCUNE BASE COMMUNE entre la cible et la source : la forge, elle, affiche un diff — celui
          de ses `diff_refs`. On relit la MR pareil, et on garde ces SHA sur la ligne pour que
@@ -128,6 +134,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
         db.prepare('UPDATE mr SET base_sha = COALESCE(base_sha, ?), head_sha = COALESCE(head_sha, ?) WHERE id = ?').run(r.base, r.head, mr.id);
       }
       diff = r.diff;
+      if (r.base && r.head) bornes = { base: r.base, head: r.head };
     }
   }
 
@@ -175,6 +182,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
        profiter aussi. C'est la même règle que les constats et les numéros de ligne. */
     title: nonFiable('titre de la MR', mr.title),
     description: nonFiable('description de la MR', mr.description),
+    entities_file: '',   // posé plus bas si la carte des entités existe
   };
 
   // Contexte du ticket. DEUX sources distinctes réunies ici :
@@ -316,6 +324,33 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
         + `des projets liés — ils sont fournis en lecture seule.`;
     }
   }
+  /* LA CARTE DES ENTITÉS (sem, `entites.js`) : ce que le diff change fonction par fonction, et qui
+     l'appelle EN DEHORS du diff — l'oubli qu'une review lit le moins. Pour la review et la
+     modification seulement (`opts.entites`), sur la MÊME plage que le diff donné à l'IA, AVANT que
+     l'agent ne tourne : le worktree de calcul est déjà parti quand la garde d'intégrité relève. */
+  let entitesBlock = '';
+  let entites = null;
+  if (opts.entites && (enDemo || entitesMod.actif(cfg))) {
+    if (enDemo) entites = demoReview.entites(mr, diff);
+    else {
+      let b = bornes;
+      if (b && b.cible) {
+        try {
+          const base = (await git.run('git', ['merge-base', b.cible, b.source], { cwd })).stdout.trim();
+          const head = (await git.run('git', ['rev-parse', b.source], { cwd })).stdout.trim();
+          b = { base, head };
+        } catch { b = null; }
+      }
+      entites = await entitesMod.calculer(cfg, { cwd, base: b && b.base, head: b && b.head, repoId: mr.repo_id, onLog });
+    }
+    if (entites && entites.entities.length) {
+      const nom = `${workRel}/entites.md`;
+      fs.writeFileSync(path.join(cwd, nom), entitesMod.markdown(entites), 'utf8');
+      entitesBlock = `\n\n${t('review.entities-context', { file: nom })}`;
+      baseVars.entities_file = nom;
+    }
+  }
+
   // Remet à zéro les worktrees des projets liés (garantie lecture seule) et retire les liens.
   async function cleanupLinked() {
     for (const d of linkedDirs) { try { await git.resetWorktree(d.cwd, () => {}); } catch { /* best-effort */ } }
@@ -361,11 +396,12 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     const lb = (kind === 'review') ? linkedBlock : ''; // analyse d'impact = review uniquement
     const cb = (kind === 'review') ? carteBlock : ''; // contexte de domaine = review uniquement
     const sb = (kind === 'review') ? empileBlock : ''; // MR empilées = review uniquement
+    const eb = (kind === 'review') ? entitesBlock : ''; // carte des entités = review (et modification) uniquement
     /* `intentionBlock` n'accompagne que la REVIEW et la modification : une explication
        pédagogique reçoit déjà le diff et n'a pas à juger l'intention, une question porte sur le
        rapport. */
     const ib = (kind === 'review' || kind === 'modify') ? intentionBlock : '';
-    const prompt = fillTemplate(promptTemplate, { ...baseVars, out_file: outRel }) + ib + ticketBlock + rb + cb + sb + lb + extra + li + ni + fi + instruction;
+    const prompt = fillTemplate(promptTemplate, { ...baseVars, out_file: outRel }) + ib + ticketBlock + rb + cb + sb + eb + lb + extra + li + ni + fi + instruction;
     // extraInput : le diff n'est PAS dans le prompt (on ne passe que son chemin),
     // mais l'agent le lit — il doit donc compter dans la consommation.
     // Continuité : la review/modif tourne dans une session reprenable par MR (« Relancer la
@@ -430,7 +466,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     }
     return diffs.length ? diffs.join(' ; ') : null;
   };
-  return { refMergee, cwd, outDir, diffStorePath, generate, cleanupLinked, incremental: usedIncremental, nonceFindings, releve, derive };
+  return { refMergee, cwd, outDir, diffStorePath, generate, cleanupLinked, incremental: usedIncremental, nonceFindings, releve, derive, entites };
 }
 
 // Enregistre une NOUVELLE version de la review au lieu d'écraser la précédente.
@@ -441,13 +477,15 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
    COURANTE (`review`) : la table que l'écran, le dashboard et la publication automatique lisent
    continue de pointer la dernière version DIGNE DE CONFIANCE, comme si celle-ci n'avait jamais eu
    lieu. */
-function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail }) {
+function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites }) {
   const now = new Date().toISOString();
   const last = db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(mr.id);
   const version = (last && last.v ? last.v : 0) + 1;
 
   const mdPath = path.join(outDir, `review-v${version}.md`);
   fs.writeFileSync(mdPath, reviewContent, 'utf8');
+  // La carte des entités de CETTE passe, rangée à côté de son rapport (`entites-vN.json`).
+  if (entites) entitesMod.ecrire(mdPath, entites);
   let explPath = null;
   if (explainContent != null) {
     explPath = path.join(outDir, `explanation-v${version}.md`);
@@ -651,7 +689,7 @@ async function publierLienRapport(mr, cfg, { onLog = () => {} } = {}) {
 async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
   const cfg = getConfig();
   const explain = opts.explain != null ? !!opts.explain : cfg.review_explain !== '0';
-  const { cwd, outDir, diffStorePath, generate, cleanupLinked, incremental, nonceFindings, releve, derive, refMergee } = await prepareContext(cfg, repo, mr, onLog, { incremental: opts.incremental });
+  const { cwd, outDir, diffStorePath, generate, cleanupLinked, incremental, nonceFindings, releve, derive, refMergee, entites } = await prepareContext(cfg, repo, mr, onLog, { incremental: opts.incremental, entites: true });
   /* LECTURE SEULE, PROUVÉE APRÈS COUP (plan_secure.md, lot A, point 5) : `--restricted` et
      `Write`/`Edit` interdits sont des FLAGS — ils ne prouvent rien sur Copilot, ni sur un bug du
      CLI, ni sur un outil qu'on aurait oublié d'interdire. Le relevé d'AVANT sert à comparer
@@ -706,14 +744,14 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       // une erreur de MR (last_error, journal, notification), le même chemin qu'un dépôt injoignable.
       saveReviewVersion(mr, outDir, {
         reviewContent, explainContent, diffStorePath, kind: 'review', noExplain: !explain,
-        compromised: true, compromisedDetail: detail,
+        compromised: true, compromisedDetail: detail, entites,
       });
       onLog(t('log.review.compromised', { detail }));
       throw new Error(t('err.review-compromised', { detail }));
     }
 
     const { version, mdPath, explPath, now, noteValue } = saveReviewVersion(mr, outDir, {
-      reviewContent, explainContent, diffStorePath, kind: 'review', noExplain: !explain,
+      reviewContent, explainContent, diffStorePath, kind: 'review', noExplain: !explain, entites,
     });
     onLog(t('log.review.saved', { version }));
     /* Aucune note extraite : le rapport existe, mais la liste ne saura ni le colorer ni le
@@ -830,7 +868,7 @@ async function modifyReview(repo, mr, instruction, onLog = () => {}) {
   const previous = (rev && rev.md_path && fs.existsSync(rev.md_path))
     ? fs.readFileSync(rev.md_path, 'utf8') : '';
 
-  const { outDir, diffStorePath, generate, cleanupLinked, releve, derive } = await prepareContext(cfg, repo, mr, onLog);
+  const { outDir, diffStorePath, generate, cleanupLinked, releve, derive, entites } = await prepareContext(cfg, repo, mr, onLog, { entites: true });
   const empreinteAvant = await releve();
 
   try {
@@ -847,7 +885,7 @@ async function modifyReview(repo, mr, instruction, onLog = () => {}) {
     if (detail) {
       saveReviewVersion(mr, outDir, {
         reviewContent: content, explainContent: null, diffStorePath, kind: 'modify', instruction,
-        compromised: true, compromisedDetail: detail,
+        compromised: true, compromisedDetail: detail, entites,
       });
       onLog(t('log.review.compromised', { detail }));
       throw new Error(t('err.review-compromised', { detail }));
@@ -855,7 +893,7 @@ async function modifyReview(repo, mr, instruction, onLog = () => {}) {
 
     // une régénération est une nouvelle version : l'ancienne reste consultable
     const { version, mdPath } = saveReviewVersion(mr, outDir, {
-      reviewContent: content, explainContent: null, diffStorePath, kind: 'modify', instruction,
+      reviewContent: content, explainContent: null, diffStorePath, kind: 'modify', instruction, entites,
     });
     onLog(t('log.review.saved', { version }));
     return { mdPath, version };
