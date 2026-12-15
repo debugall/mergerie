@@ -145,6 +145,8 @@ function liveAquaDessiner() {
       if (b.vieille) liveAquaAlguesSur(ctx, b, C, t);
     });
     if (p.plongeur) liveAquaPlongeur(ctx, p.plongeur, C, t);
+    if (p.sonar) liveAquaSonar(ctx, p, C, t);
+    if (p.eclair) liveAquaEclair(ctx, p, C);
     liveAquaPoissonDe(ctx, p, C, bas, p.projet === vedette, t);
     if (p.requin) liveAquaRequin(ctx, p, C);
   }
@@ -298,6 +300,44 @@ function liveAquaCorps(ctx, x, y, L, tour, assiette, phase, forme, motif, teinte
 function liveAquaTonBanc(ton, C, haut) {
   if (ton === 'neutre') return liveAquaMix(liveAquaMix(C.muted, BLANC, 0.25), haut, 0.3);
   return liveAquaMix(C[ton], haut, 0.12);
+}
+
+/* LE SONAR d'une vérification en cours : trois anneaux qui partent du poisson et s'effacent en s'élargissant, un toutes
+   les 0,8 s. Sous `prefers-reduced-motion`, un seul anneau, fixe. */
+function liveAquaSonar(ctx, p, C, t) {
+  const L = p.spec.longueur;
+  const teinte = liveAquaMix(C.accent, BLANC, 0.35);
+  const portee = L * 0.9 + 46;
+  ctx.lineWidth = 2;
+  if (liveCalme()) {
+    ctx.strokeStyle = liveAquaRgb(teinte, 0.6);
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, L * 0.75, L * 0.42, 0, 0, 7); ctx.stroke();
+    return;
+  }
+  for (let k = 0; k < 3; k++) {
+    const f = (((t - p.sonar.t0) / 2.4) + k / 3) % 1;   // 0 → 1 : de la peau du poisson à la portée
+    const r = L * 0.45 + f * portee;
+    ctx.strokeStyle = liveAquaRgb(teinte, 0.7 * (1 - f));
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.55, 0, 0, 7); ctx.stroke();
+  }
+}
+
+/* LE VERDICT : un éclair vert ou rouge qui s'ouvre et s'éteint en 1,2 s. Fini, il s'efface de l'état. Sous
+   `prefers-reduced-motion`, un halo fixe, jusqu'à l'image suivante (la relecture du direct, quatre secondes plus tard). */
+function liveAquaEclair(ctx, p, C) {
+  const ecoule = (Date.now() - p.eclair.at) / 1200;
+  if (ecoule >= 1 && !(liveCalme() && !p.eclair.montre)) { p.eclair = null; return; }
+  p.eclair.montre = true;
+  const d = liveCalme() ? 0.5 : Math.min(ecoule, 0.99);
+  const L = p.spec.longueur;
+  const r = L * (0.5 + d * 0.9);
+  const g = ctx.createRadialGradient(p.x, p.y, L * 0.2, p.x, p.y, r);
+  const c = p.eclair.ok ? C.green : C.red;
+  g.addColorStop(0, liveAquaRgb(c, 0));
+  g.addColorStop(0.7, liveAquaRgb(c, 0.55 * (1 - d)));
+  g.addColorStop(1, liveAquaRgb(c, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.6, 0, 0, 7); ctx.fill();
 }
 
 /* Prête à merger : un reflet doré qui respire autour du petit poisson (fixe sous `prefers-reduced-motion`). */

@@ -3101,7 +3101,9 @@ poisson de la couleur de la note de sa MR (vert à 7/10 et plus, orange de 4 à 
 pâle tant qu'aucune review ne l'a notée ; les plus mauvaises au plus près, le détail au survol), **terni,
 des algues sur le dos et à la traîne** si sa MR est ouverte depuis plus de 5 jours, **un reflet doré** si elle
 est prête à merger (bien notée, sans conflit, pas en brouillon, branche principale qui ne casse pas) ; un
-**plongeur** qui l'accompagne tant qu'une session de codage tourne sur le dépôt ;
+**plongeur** qui l'accompagne tant qu'une session de codage tourne sur le dépôt ; des **anneaux de sonar**
+tant qu'une vérification tourne — le poisson garde sa couleur pendant l'examen —, puis un **éclair** vert ou
+rouge au verdict, et le poisson prend aussitôt la santé qu'elle a dite ;
 des **bulles** qui montent plus ou moins souvent, ses merges de la semaine ; et un **requin** qui
 tourne autour, une MR en conflit — sombre, l'œil rouge, il fonce sur lui toutes les dix secondes
 environ ; le poisson menacé luit en rouge, son nom aussi, avec un seul badge *⚠ MR en conflit*, et le

@@ -2963,7 +2963,8 @@ the colour of its merge request's score (green from 7/10, orange from 4 to 7, re
 review has scored it; the worst closest, the breakdown on hover), **dull, carrying algae and lagging** when
 its merge request has been open for over 5 days, with **a golden glow** when it is ready to merge (well
 scored, no conflict, not a draft, main branch not broken); a **diver** alongside it while a coding session
-runs on the repository;
+runs on the repository; **sonar rings** while a verification runs — the fish keeps its colour meanwhile —,
+then a green or red **flash** at the verdict, and the fish takes the reported health at once;
 **bubbles** rising more or less often, its merges of the week; and a **shark** circling it, a merge
 request in conflict — dark, red-eyed, charging at it every ten seconds or so; the threatened fish
 glows red, so does its name, with a single *⚠ MR in conflict* badge, and the shark swims off once the

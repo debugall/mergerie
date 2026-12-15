@@ -373,7 +373,7 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.locator('#liveCarte .live-aqua-i').hover();
       await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'Lire l’aquarium');
       assert.deepEqual(await bulle.locator('dt').allTextContents(),
-        ['Taille du poisson', 'Nage', 'Couleur', 'Petit banc qui le suit', 'Bulles qui montent', 'Requin qui tourne autour', 'Plongeur qui l’accompagne', 'Nom sous le poisson']);
+        ['Taille du poisson', 'Nage', 'Couleur', 'Petit banc qui le suit', 'Bulles qui montent', 'Requin qui tourne autour', 'Plongeur qui l’accompagne', 'Anneaux de sonar', 'Nom sous le poisson']);
       assert.match(await bulle.locator('dd').nth(5).textContent(), /en conflit/);
       assert.match(await bulle.getAttribute('class'), /is-large/);
       await page.mouse.move(2, 2);
@@ -551,6 +551,23 @@ describe('Live — direct et veille, zone par zone', () => {
       const fini = await plongeurs([]);
       assert.equal(fini.alpha, 'absent');
       assert.ok(['part', 'absent'].includes(fini.beta), fini.beta);
+      /* Le sonar : une vérification qui tourne sur grp/beta ; le poisson garde sa couleur. Finie et cassée : un éclair
+         rouge, la santé « ko » tout de suite — et toujours après que la carte a été redessinée avec l'ancienne. */
+      const sonar = (verifs, redessiner = false) => page.evaluate(({ vs, rd }) => {
+        liveEtat.direct = { ...(liveEtat.direct || {}), verifs: vs };
+        if (rd) liveRendreCarte(liveEtat.veille.depots.map((d) => (d.project === 'grp/beta' ? { ...d, sante: 'ok' } : d)));
+        liveAquaImage();
+        const f = liveAquaEtat.poissons.get('grp/beta');
+        return { sonar: !!f.sonar, eclair: f.eclair ? (f.eclair.ok ? 'vert' : 'rouge') : null, sante: f.spec.sante, alpha: !!liveAquaEtat.poissons.get('grp/alpha').sonar };
+      }, { vs: verifs, rd: redessiner });
+      const avant = await sonar([{ id: 901, statut: 'running', verdict: null, projets: ['grp/beta'], finished_at: null }]);
+      assert.deepEqual({ ...avant, sante: undefined }, { sonar: true, eclair: null, sante: undefined, alpha: false });
+      const santeAvant = avant.sante;
+      const fin = await sonar([{ id: 901, statut: 'done', verdict: 'verified_fail', projets: ['grp/beta'], finished_at: new Date().toISOString() }]);
+      assert.deepEqual(fin, { sonar: false, eclair: 'rouge', sante: 'ko', alpha: false });
+      assert.notEqual(santeAvant, undefined);
+      const apres = await sonar([], true);
+      assert.equal(apres.sante, 'ko', 'la carte redessinée avec une veille en retard garde le verdict');
       await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots));
     });
 

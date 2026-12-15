@@ -11,6 +11,8 @@
      MR — vert, orange, rouge, comme les pastilles des Reviews — ou neutre sans note ; ternie, des algues sur le dos et à
      la traîne si elle est ouverte depuis plus de cinq jours ; un reflet doré si elle est prête à merger ;
    — un plongeur qui l'accompagne, une session de codage en cours sur le dépôt (les agents du direct) ;
+   — un sonar, des anneaux qui partent de lui, une vérification en cours sur le dépôt ; à son verdict, un éclair vert
+     ou rouge, et le poisson prend tout de suite la santé qu'elle vient de dire (rouge : il frissonne) ;
    — les bulles qui montent, ses merges de la semaine (une par merge, six au plus, en continu) ;
    — un requin qui tourne autour de lui, une MR en conflit — et qui fonce sur lui toutes les dix secondes environ, le
      poisson sursaute et s'écarte ; le poisson porte alors un halo rouge et son nom dit le conflit ; le conflit résolu,
@@ -104,6 +106,7 @@ function liveAquaSynchroniser(depots) {
     }
     p.rang = rang;
     p.spec = spec;
+    if (p.santeVue && Date.now() < p.santeVue.fin) spec.sante = p.santeVue.sante;   // un verdict tout juste rendu (`liveAquaVerifs`)
     liveAquaBanc(p);
     if (spec.requin && (!p.requin || p.requin.part)) p.requin = { x: p.x + 80, y: p.y - 40, vx: 0, vy: 0, theta: Math.random() * 6, phase: 0, part: false, charge: null, prochaine: liveAquaEtat.t + liveAquaHasard(3, 6) };
     if (!spec.requin && p.requin) { if (liveCalme()) p.requin = null; else p.requin.part = true; }
@@ -299,6 +302,35 @@ function liveAquaPlongeurs() {
     }
   });
 }
+/* LE SONAR : une vérification tourne sur le dépôt (les vérifications du direct, relues toutes les 4 s). Le poisson garde
+   sa couleur pendant l'examen — rien n'annonce un verdict qui n'existe pas encore. Une vérification finie depuis moins
+   d'une minute (le maintien du direct) donne son verdict une fois (`p.verdictVu`) : un éclair, la santé mise à jour
+   sans attendre la relecture des dépôts, un frisson si elle casse. */
+function liveAquaVerifs() {
+  const E = liveAquaEtat;
+  const verifs = (liveEtat.direct && liveEtat.direct.verifs) || [];
+  const enCours = new Set(verifs.filter((v) => v.statut === 'running').flatMap((v) => v.projets || []));
+  const finies = new Map();   // la plus récente par dépôt (le direct les rend de la plus récente à la plus ancienne)
+  verifs.filter((v) => v.finished_at && v.verdict).forEach((v) => (v.projets || []).forEach((n) => { if (!finies.has(n)) finies.set(n, v); }));
+  E.poissons.forEach((p) => {
+    if (enCours.has(p.projet)) { if (!p.sonar) p.sonar = { t0: E.t }; } else p.sonar = null;
+    const v = finies.get(p.projet);
+    if (!v || p.verdictVu === v.id) return;
+    const premiere = p.verdictVu === undefined && !p.sonarVu;
+    p.verdictVu = v.id;
+    const ok = v.verdict === 'verified_pass';
+    /* La relecture des dépôts peut avoir jusqu'à cinq minutes de retard (cache de la veille, relue toutes les trois) :
+       la santé dite par ce verdict tient jusque-là, sans quoi la carte redessinée rendrait l'ancienne couleur. */
+    p.santeVue = { sante: ok ? 'ok' : 'ko', fin: Date.now() + 6 * 60000 };
+    p.spec.sante = p.santeVue.sante;
+    // À l'ouverture du Live, une vérification déjà finie ne rejoue pas son éclair : il dit ce qui ARRIVE.
+    if (premiere && E.premier) return;
+    p.eclair = { at: Date.now(), ok };   // à l'horloge : sous mouvement réduit, `E.t` n'avance pas
+    if (!ok) p.reaction = { genre: 'frisson', t0: E.t };
+  });
+  E.poissons.forEach((p) => { if (p.sonar) p.sonarVu = true; });
+}
+
 // Au-dessus et un peu derrière son poisson ; sous `prefers-reduced-motion`, posé là, sans nager.
 function liveAquaPlaceDuPlongeur(p) {
   const L = p.spec.longueur;
@@ -380,6 +412,7 @@ function liveAquaImage(dt = 0) {
   const theme = document.documentElement.dataset.theme || '';
   if (!E.couleurs || E.theme !== theme) { E.couleurs = liveAquaCouleurs(E.canvas); E.theme = theme; }
   liveAquaPlongeurs();
+  liveAquaVerifs();
   if (liveCalme()) {
     E.poissons.forEach((p) => {
       liveAquaPoser(p, true);
@@ -428,7 +461,7 @@ function liveAquaDemarrer() {
 function liveAquaLegendeHtml() {
   const info = {
     t: tr('live.aqua.legend.title'),
-    l: ['size', 'swim', 'colour', 'school', 'bubbles', 'shark', 'diver', 'name'].map((k) => [tr(`live.aqua.legend.${k}`), tr(`live.aqua.legend.${k}-means`)]),
+    l: ['size', 'swim', 'colour', 'school', 'bubbles', 'shark', 'diver', 'sonar', 'name'].map((k) => [tr(`live.aqua.legend.${k}`), tr(`live.aqua.legend.${k}-means`)]),
     n: tr('live.aqua.legend.note'),
     large: true,
   };

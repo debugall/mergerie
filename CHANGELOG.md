@@ -12,6 +12,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
+- **Live: a verification running on a repository shows in the aquarium.** Sonar rings spread from its fish while it runs; at the verdict a green or red flash, and the fish takes the new health straight away instead of at the next refresh.
 - **Live: the aquarium shows stale and ready merge requests, and agents at work.** A small fish whose merge request has been open for over 5 days is dull, carries algae and lags behind; one that is ready to merge (well scored, no conflict, not a draft, main branch not broken) glows gold. A diver swims alongside a repository's fish while a coding session runs on it.
 - **Live: the aquarium's small fish show their merge request's score.** Each fish in a repository's school is green, orange or red according to its merge request's last review score (the same thresholds as the score badges), pale grey until it has been reviewed; the worst swim closest, and hovering the repository gives the breakdown.
 - **Live: choose the aquarium's repositories.** A *Repositories* button opens every tracked repository, with a search: tick to show one, untick to hide it (eleven at most), *Default* brings back the most active. Nothing is saved — reloading the page brings back the default. A *Full screen* button spreads the aquarium over the whole Live screen with room for twenty-four repositories; Esc brings it back.
