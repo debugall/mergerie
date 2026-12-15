@@ -2958,7 +2958,9 @@ person's name. With no question to ask, the replay takes back the full width.
 **The repository aquarium.** Every detail of a fish is a figure: its **size**, the week's activity;
 its **swimming**, lively and wide if it moved in the last 24 h, nearly still otherwise; its
 **colour**, the health of the main branch (green when the last verification passes; pale, red fins
-and a little lower when it breaks); a **small school** following it, its open merge requests;
+and a little lower when it breaks); a **small school** following it, its open merge requests — each small fish in
+the colour of its merge request's score (green from 7/10, orange from 4 to 7, red below, pale grey until a
+review has scored it; the worst closest, the breakdown on hover);
 **bubbles** rising more or less often, its merges of the week; and a **shark** circling it, a merge
 request in conflict — dark, red-eyed, charging at it every ten seconds or so; the threatened fish
 glows red, so does its name, with a single *⚠ MR in conflict* badge, and the shark swims off once the

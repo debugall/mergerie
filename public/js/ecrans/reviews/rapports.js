@@ -1,6 +1,6 @@
 'use strict';
 /* Rapports : filtre couleur, sélecteur de version, B7, B2, B3, conflit, TOP 1, « périmé ». */
-// @expose badgeTicket, loadReports, passeFiltreNote, reinitFiltreNote, reportRows, selectedMr, seuilPret
+// @expose badgeTicket, loadReports, noteClass, passeFiltreNote, reinitFiltreNote, reportRows, selectedMr, seuilPret
 /* ---------- Rapports ---------- */
 let selectedMr = null;
 let reportRows = [];

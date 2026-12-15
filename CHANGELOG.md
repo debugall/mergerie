@@ -12,6 +12,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
+- **Live: the aquarium's small fish show their merge request's score.** Each fish in a repository's school is green, orange or red according to its merge request's last review score (the same thresholds as the score badges), pale grey until it has been reviewed; the worst swim closest, and hovering the repository gives the breakdown.
 - **Live: choose the aquarium's repositories.** A *Repositories* button opens every tracked repository, with a search: tick to show one, untick to hide it (eleven at most), *Default* brings back the most active. Nothing is saved — reloading the page brings back the default. A *Full screen* button spreads the aquarium over the whole Live screen with room for twenty-four repositories; Esc brings it back.
 - **Review: the entity map (sem).** An option of this machine, off by default (*Settings → Merge Request*): with [sem](https://github.com/Ataraxy-Labs/sem) installed, each review first lists the functions the merge request changes, who calls them outside the diff and which tests reach them. The AI gets the map with the diff, and the report shows it in a new **Entities** tab, each cited file opening the viewer at its line. Local static analysis, no network; if sem fails, the review goes on without it.
 

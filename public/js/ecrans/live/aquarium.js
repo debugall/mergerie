@@ -7,7 +7,8 @@
      semaine, presque sur place sinon ;
    — sa couleur, la santé de sa branche principale (dernière vérification) : verte si elle passe, pâle aux nageoires
      rouges si elle casse (il nage alors un peu plus bas), bleue sans vérification ;
-   — le petit banc qui le suit, ses MR ouvertes (un poisson par MR, six au plus) ;
+   — le petit banc qui le suit, ses MR ouvertes (un poisson par MR, six au plus), chacun de la couleur de la note de sa
+     MR — vert, orange, rouge, comme les pastilles des Reviews — ou neutre sans note ;
    — les bulles qui montent, ses merges de la semaine (une par merge, six au plus, en continu) ;
    — un requin qui tourne autour de lui, une MR en conflit — et qui fonce sur lui toutes les dix secondes environ, le
      poisson sursaute et s'écarte ; le poisson porte alors un halo rouge et son nom dit le conflit ; le conflit résolu,
@@ -53,6 +54,7 @@ function liveAquaSpec(d, max, maintenant = Date.now()) {
     nage: d.actif ? 'vif' : (age <= 7 * 24 * 3600 * 1000 ? 'tranquille' : 'calme'),
     sante: d.sante === 'ok' || d.sante === 'ko' ? d.sante : 'neutre',
     banc: Math.min(d.mrs_ouvertes || 0, LIVE_AQUA_MAX),
+    bancNotes: (d.banc_notes || []).slice(0, LIVE_AQUA_MAX),   // la note de chaque MR (0 à 1, `null` sans review)
     bulles: Math.min(d.merges || 0, LIVE_AQUA_MAX),
     requin: (d.conflits || 0) > 0,
     forme: graine % 4,
@@ -114,6 +116,15 @@ function liveAquaBanc(p) {
     p.banc.push({ x: gauche ? -20 : liveAquaEtat.w + 20, y: liveAquaHasard(0.15, 0.75) * liveAquaEtat.h, vx: 0, vy: 0, phase: Math.random() * 6, sens: 1 });
   }
   p.banc.length = Math.min(p.banc.length, p.spec.banc);
+  // Chaque petit poisson porte la note de SA MR : la plus mauvaise nage au plus près, les non notées ferment la marche.
+  p.banc.forEach((b, k) => { b.ton = liveAquaTonNote(p.spec.bancNotes[k]); });
+}
+
+/* La couleur d'une MR du banc : les seuils des pastilles de note (`noteClass`, onglet Reviews) — vert, orange, rouge —,
+   neutre tant qu'aucune review ne l'a notée. */
+function liveAquaTonNote(note) {
+  if (note == null) return 'neutre';
+  return { good: 'green', mid: 'amber', bad: 'red' }[noteClass({ value: note })] || 'neutre';
 }
 
 // À la première image (ou quand la taille change), un poisson sans position est posé chez lui, son banc derrière.

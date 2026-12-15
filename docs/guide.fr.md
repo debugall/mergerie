@@ -3096,7 +3096,9 @@ personne. Sans question à poser, le replay reprend toute la largeur.
 **L'aquarium des dépôts.** Chaque détail d'un poisson est un chiffre : sa **taille**, l'activité de la
 semaine ; sa **nage**, vive et ample s'il a bougé dans les 24 h, presque sur place sinon ; sa
 **couleur**, la santé de la branche principale (vert si la dernière vérification passe ; pâle,
-nageoires rouges et un peu plus bas si elle casse) ; un **petit banc** qui le suit, ses MR ouvertes ;
+nageoires rouges et un peu plus bas si elle casse) ; un **petit banc** qui le suit, ses MR ouvertes — chaque petit
+poisson de la couleur de la note de sa MR (vert à 7/10 et plus, orange de 4 à 7, rouge en dessous, gris
+pâle tant qu'aucune review ne l'a notée ; les plus mauvaises au plus près, le détail au survol) ;
 des **bulles** qui montent plus ou moins souvent, ses merges de la semaine ; et un **requin** qui
 tourne autour, une MR en conflit — sombre, l'œil rouge, il fonce sur lui toutes les dix secondes
 environ ; le poisson menacé luit en rouge, son nom aussi, avec un seul badge *⚠ MR en conflit*, et le

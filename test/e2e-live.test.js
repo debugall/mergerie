@@ -499,6 +499,37 @@ describe('Live — direct et veille, zone par zone', () => {
       }), '0');
     });
 
+    /* LE BANC A LA COULEUR DES NOTES : un petit poisson par MR ouverte, vert / orange / rouge selon la note de sa
+       dernière review (les seuils des pastilles des Reviews), neutre sans note ; la plus mauvaise d'abord. */
+    test('l’aquarium : chaque petit poisson du banc a la couleur de la note de sa MR', async () => {
+      // Le serveur : la note de chaque MR ouverte, la plus mauvaise d'abord, les non notées à la fin.
+      const v = (await app.api('GET', '/api/live/veille?fresh=1')).body;
+      for (const d of v.depots) {
+        assert.equal(d.banc_notes.length, Math.min(d.mrs_ouvertes, 6), d.project);
+        const notees = d.banc_notes.filter((x) => x != null);
+        assert.deepEqual(d.banc_notes, [...notees].sort((a, b) => a - b).concat(d.banc_notes.filter((x) => x == null)));
+      }
+      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots.map((d) => (d.project === 'grp/alpha'
+        ? { ...d, mrs_ouvertes: 5, banc_notes: [0.2, 0.55, 0.7, 0.9, null], conflits: 0 } : d))));
+      const tons = await page.evaluate(() => liveAquaEtat.poissons.get('grp/alpha').banc.map((b) => b.ton));
+      assert.deepEqual(tons, ['red', 'amber', 'green', 'green', 'neutre']);
+      // Dessinés de leur couleur : la teinte du premier est celle du rouge du thème, un peu baignée par l'eau.
+      await page.waitForFunction(() => {
+        const b = liveAquaEtat.poissons.get('grp/alpha').banc[0];
+        return b.c && b.c[0] > b.c[1] + 40;
+      });
+      // La bulle du dépôt détaille le banc.
+      await page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"] .live-etiquette').hover();
+      const bulle = page.locator('#liveInfo');
+      await bulle.waitFor();
+      await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'grp/alpha');
+      const lignes = await bulle.locator('dd').allTextContents();
+      assert.ok(lignes.includes('5 (2 vertes, 1 orange, 1 rouge, 1 sans note)'), lignes.join(' | '));
+      await page.mouse.move(2, 2);
+      await bulle.waitFor({ state: 'hidden' });
+      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots));
+    });
+
     /* LES DÉPÔTS DE L'AQUARIUM, AU CHOIX : par défaut les onze plus actifs ; « Dépôts » ouvre la liste de tous les dépôts
        suivis, sa recherche masque des lignes sans rien décocher, onze au plus, « Par défaut » revient aux plus actifs —
        et rien n'est enregistré : un rechargement rend l'affichage par défaut. */

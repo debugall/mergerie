@@ -71,7 +71,7 @@ function liveCarteHtml(tous) {
       l: [
         [tr('live.tip.activity'), String(d.activite)],
         [tr('live.tip.merges'), String(d.merges)], [tr('live.tip.reviews'), String(d.reviews)],
-        [tr('live.tip.sessions'), String(d.sessions)], [tr('live.tip.open'), String(d.mrs_ouvertes)],
+        [tr('live.tip.sessions'), String(d.sessions)], [tr('live.tip.open'), liveBancTexte(d)],
         ...(d.conflits ? [[tr('live.tip.conflicts'), String(d.conflits)]] : []),
         ...(d.note != null ? [[tr('live.tip.avg'), liveNote(d.note)]] : []),
         [tr('live.tip.verif'), liveVerifTexte(d)],
@@ -102,6 +102,16 @@ function liveCarteHtml(tous) {
     </div>
     ${reste > 0 ? `<button type="button" class="live-carte-reste" aria-controls="liveAquaChoix" title="${esc(tr('live.aqua.pick.tip'))}">${esc(tr('live.map.more', { n: reste }))}</button>` : ''}
   </div>`;
+}
+/* « 4 (2 vertes, 1 orange, 1 sans note) » : le banc détaillé, dans la bulle du dépôt. Les MR au-delà des six du banc
+   ne sont que comptées. */
+function liveBancTexte(d) {
+  const n = d.mrs_ouvertes || 0;
+  const tons = (d.banc_notes || []).map(liveAquaTonNote);
+  if (!n || !tons.length) return String(n);
+  const parts = ['green', 'amber', 'red', 'neutre'].map((ton) => [ton, tons.filter((x) => x === ton).length]).filter(([, k]) => k)
+    .map(([ton, k]) => tr(`live.tip.open-${ton}`, { n: k, count: k }));
+  return `${n} (${parts.join(', ')})`;
 }
 const liveVerifTexte = (d) => tr(d.sante === 'ok' ? 'live.tip.verif-ok' : (d.sante === 'ko' ? 'live.tip.verif-ko' : 'live.tip.verif-none'));
 

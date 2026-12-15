@@ -133,8 +133,13 @@ function liveAquaDessiner() {
   const ordre = [...E.poissons.values()].sort((a, b) => (a.projet === vedette) - (b.projet === vedette) || a.spec.longueur - b.spec.longueur);
   for (const p of ordre) {
     ctx.globalAlpha = vedette && p.projet !== vedette ? 0.45 : 1;
-    const banc = liveAquaRgb(liveAquaMix(C.amber, haut, 0.12));
-    [...p.banc, ...(p.visiteurs || [])].forEach((b) => liveAquaPetit(ctx, b.x, b.y, 13, b.sens, b.phase, banc));
+    /* Le banc : la couleur de la note de chaque MR, rejointe en fondu quand une review la change ; un arrivant (MR tout
+       juste ouverte) est neutre. */
+    [...p.banc, ...(p.visiteurs || [])].forEach((b) => {
+      const cible = liveAquaTonBanc(b.ton || 'neutre', C, haut);
+      b.c = b.c && !liveCalme() ? liveAquaMix(b.c, cible, 0.08) : cible;
+      liveAquaPetit(ctx, b.x, b.y, 13, b.sens, b.phase, liveAquaRgb(b.c));
+    });
     liveAquaPoissonDe(ctx, p, C, bas, p.projet === vedette, t);
     if (p.requin) liveAquaRequin(ctx, p, C);
   }
@@ -282,6 +287,12 @@ function liveAquaCorps(ctx, x, y, L, tour, assiette, phase, forme, motif, teinte
   ctx.beginPath(); ctx.arc(oe.x + r * 0.2, oe.y - oe.e * 0.14, r * (teintes.oeil ? 0.9 : 0.55), 0, 7); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(oe.x + r * 0.05, oe.y - oe.e * 0.14 - r * 0.3, r * 0.2, 0, 7); ctx.fill();
   ctx.restore();
+}
+
+// La teinte d'un petit poisson du banc : la couleur de la note, un peu baignée par l'eau ; neutre = gris-bleu pâle.
+function liveAquaTonBanc(ton, C, haut) {
+  if (ton === 'neutre') return liveAquaMix(liveAquaMix(C.muted, BLANC, 0.25), haut, 0.3);
+  return liveAquaMix(C[ton], haut, 0.12);
 }
 
 // Un petit poisson (banc, lointain) : un fuseau et une queue qui frétille.
