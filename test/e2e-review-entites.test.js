@@ -255,8 +255,23 @@ exit 2
       const onglet = page.locator('#reportDetail .tabbar button[data-view="entities"]');
       await onglet.waitFor({ state: 'visible' });
       await onglet.click();
-      await page.waitForFunction(() => /Aucune fonction de code modifiée/.test(document.querySelector('#mdView').textContent));
-      assert.doesNotMatch(await page.locator('#mdView').textContent(), /appelant/i);
+      await page.waitForFunction(() => /aucune fonction de code modifiée/.test(document.querySelector('#mdView').textContent));
+      assert.doesNotMatch(await page.locator('#mdView').textContent(), /appelant hors diff/i);
     } finally { await nav.close(); }
+  });
+
+  test('un clone partiel (blobless) : sem n’est pas lancé, le journal dit pourquoi', async () => {
+    await app.api('PUT', '/api/config', { sem_bin: bins.sem });
+    const md = fs.readdirSync(path.join(app.dataDir, 'clones'), { recursive: true }).map(String).find((p) => p.endsWith(path.join('ai-dev-tools-internal', 'entites.md')));
+    const clone = path.dirname(path.dirname(path.join(app.dataDir, 'clones', md)));
+    git(clone, ['config', 'extensions.partialclone', 'origin']);
+    try {
+      const avant = appels().length;
+      const v = await reviewer();
+      assert.ok(v, 'la review aboutit');
+      assert.equal(appels().length, avant, 'sem n’est pas appelé');
+      assert.match(await journal(), /clone partiel \(blobless\)/);
+      assert.equal((await app.api('GET', `/api/mrs/${mrId}/versions/${v}`)).body.entities, null);
+    } finally { git(clone, ['config', '--unset', 'extensions.partialclone']); }
   });
 });

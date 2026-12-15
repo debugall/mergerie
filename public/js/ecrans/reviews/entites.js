@@ -3,8 +3,8 @@
    — ce que la MR change fonction par fonction, qui l'appelle hors du diff, quels tests l'atteignent.
    Un fichier cité s'ouvre dans la visionneuse, à sa ligne. */
 function entitesHtml(carte, mrId) {
-  /* Carte VIDE ≠ « aucun appelant » : sem n'a trouvé aucune fonction de code modifiée (MR de tests,
-     de doc ou de config). Le dire tel quel, sans laisser croire que l'impact a été mesuré. */
+  /* Carte VIDE ≠ « aucun appelant » : sem n'a trouvé aucune fonction de code modifiée — tests, doc,
+     config, OU un langage qu'il ne lit pas. On ne choisit pas entre les causes, on n'en affirme aucune. */
   if (!carte || !(carte.entities || []).length) return `<p class="muted">${esc(tr('report.entities.empty'))}</p>`;
   const s = carte.summary || {};
   const lien = (file, line, texte) => `<button type="button" class="rev-ent-lien" data-ent-file="${esc(file)}" data-ent-line="${Number(line) || 0}">${esc(texte)}</button>`;

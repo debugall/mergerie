@@ -142,6 +142,11 @@ function construire(diffJson, impacts, motifs) {
 /* Calcule la carte de `base..head` dans le clone `cwd`. `null` si rien n'a pu être établi. */
 async function calculer(cfg, { cwd, base, head, repoId, onLog = () => {} }) {
   if (!base || !head) { onLog(t('log.review.entities-no-range')); return null; }
+  /* UN CLONE PARTIEL (blobless) n'a pas les fichiers : le worktree irait les chercher en réseau à
+     chaque review, jusqu'au délai, pour repartir sans carte. On le dit et on s'en passe — c'est le
+     clone qui compte, pas le réglage du jour : un clone créé partiel le reste. */
+  const partiel = await git.run('git', ['config', '--get', 'extensions.partialclone'], { cwd, okCodes: [1] }).catch(() => null);
+  if (partiel && partiel.code === 0 && partiel.stdout.trim()) { onLog(t('log.review.entities-blobless')); return null; }
   const bin = String(cfg.sem_bin || '').trim();
   const dir = fs.mkdtempSync(path.join(ensureDir(TMP_DIR), 'sem-'));
   const debut = Date.now();
