@@ -277,6 +277,19 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   (`Review + explanation` / `Review without explanation`). If the explanation is missing, a
   **`Generate the explanation`** button on the report produces it on demand (a single AI call, without
   re-running the review or creating a new version).
+- **The entity map (sem).** A **this machine** option, unticked by default: **Settings → Merge Request →
+  “Attach the entity map (sem) to the review”**, with the path to the [sem](https://github.com/Ataraxy-Labs/sem)
+  binary (`npm i -g @ataraxy-labs/sem`, `brew install sem-cli` or `cargo install sem-cli`); **`Test`** checks it
+  is the right one — GNU Parallel also installs a `sem` command. Before each review (and each report
+  modification), sem lists, over the same range as the diff given to the AI, the **changed functions**, their
+  **callers outside the diff** and the **tests that reach them**: a local static analysis, no network and no
+  AI, taking a few seconds, in a temporary worktree removed right after. The map goes into the prompt
+  (`ai-dev-tools-internal/entites.md`, `{entities_file}` variable for a custom template) and shows in the
+  report's **Entities** tab; a cited file opens the viewer at its line. Markdown headings, cosmetic changes and
+  test or neutral files are left out; a “possible” caller (not resolved by the graph, frequent with a
+  destructured `require`) is counted, never shown as proven. If sem fails or takes over a minute, the log says
+  so and the review goes on without the map. The map stays on this machine: it does not go to the shared data
+  repository.
 - **Take the reviewer with you.** **Settings → Merge Request**, **“Take the reviewer with you”** section under the form: **“Export the reviewer as a skill”** downloads a
   **self-contained** Claude Code skill — a single `branch-review/SKILL.md`, no script and no reference to
   Mergerie — that does **the same review** on the current branch of a cloned repository: the team's review

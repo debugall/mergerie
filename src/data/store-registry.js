@@ -1944,7 +1944,9 @@ const REGISTRE = [
       // L'agent de CE poste : un chemin de binaire n'a de sens que sur la machine qui le porte.
       'agent_bin', 'agent_args', 'agent_timeout_ms', 'agent_backend', 'agent_mode', 'agent_env', 'agent_name', 'clone_blobless',
       // Les URL des registres publics (contrôle au registre) : un miroir ou un proxy d'entreprise ne se partage pas.
-      'registry_urls'],
+      'registry_urls',
+      // La carte des entités : le binaire sem est installé (ou non) sur CETTE machine.
+      'sem_enabled', 'sem_bin'],
     partagees: [
       // Où est la forge, Jira : une équipe en a UNE. Le jeton, lui, reste de poste.
       'gitlab_url', 'github_url', 'jira_url', 'confluence_url',

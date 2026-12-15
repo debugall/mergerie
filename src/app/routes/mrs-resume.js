@@ -23,6 +23,7 @@ const { forgeIdentite, forgeUsername } = require('../lib/forge-identite');
 const { passesPayload } = require('../lib/partage');
 const { targetById } = require('../lib/sessions');
 const { dernieresVerificationsParMr } = require('../lib/verifications');
+const entitesRevue = require('../../review/entites');
 
 // Historique des reviews d'une MR : chaque passe est conservée.
 /* DE COMBIEN UNE REVIEW EST-ELLE PÉRIMÉE ? Le badge disait « périmé » sans dire l'ampleur :
@@ -111,6 +112,7 @@ app.get('/api/mrs/:id/versions/:v', wrap((req, res) => {
     version: v.version,
     md: readFileSafe(v.md_path),
     explanation: readFileSafe(v.explanation_path),
+    entities: entitesRevue.lire(v.md_path),
     note10: v.note_value == null ? null : Math.round(v.note_value * 100) / 10,
     created_at: v.created_at,
   });

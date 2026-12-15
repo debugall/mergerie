@@ -62,6 +62,7 @@ const ALLOWED = [
   'fix_links_enabled', 'fix_window_days', 'fix_min_lines', 'fix_links_max',
   'registry_enabled', 'registry_recent_days', 'registry_max', 'private_patterns', 'registry_urls',
   'team_quiet_days',
+  'sem_enabled', 'sem_bin',
 ];
 
 /* `NOM=valeur`, une par ligne, lignes vides et `#` ignorés — la règle des variables d'un agent,
@@ -183,6 +184,9 @@ function updateConfig(patch) {
     const rm = parseInt(patch.registry_max, 10);
     next.registry_max = Number.isFinite(rm) && rm >= 0 ? Math.min(1000, rm) : 30;
   }
+  // La carte des entités : décochée d'office, le chemin du binaire tel quel (de ce poste).
+  next.sem_enabled = String(next.sem_enabled) === '1' ? '1' : '0';
+  next.sem_bin = String(next.sem_bin || '').trim();
   if ('registry_urls' in patch) next.registry_urls = require('../core/registres').normaliserUrls(patch.registry_urls);
   // La page Équipe : un poste silencieux après N jours ouvrés (2).
   if ('team_quiet_days' in patch) {
@@ -427,6 +431,8 @@ function updateConfig(patch) {
       data_sync_seconds = @data_sync_seconds,
       usage_share = @usage_share,
       registry_urls = @registry_urls,
+      sem_enabled = @sem_enabled,
+      sem_bin = @sem_bin,
       /* Des habitudes, pas des politiques : le brief au lancement, les cadences de CE poste,
          la fermeture des todos (devenues personnelles) et les cases d'office d'une session. */
       brief_on_open = @brief_on_open,

@@ -202,6 +202,12 @@ app.get('/api/config', wrap((req, res) => {
   for (const champ of prompts.FIELDS) promptDefaults[champ] = prompts.gabarit(champ, { language: c.language });
   res.json({ ...sansSecrets(c), scopes, auto_approval: autoApproval, prompt_defaults: promptDefaults });
 }));
+/* « Tester » le binaire sem de la carte des entités : il répond, et c'est bien celui d'Ataraxy Labs
+   (GNU Parallel installe aussi un `sem`). Le chemin tapé, pas encore enregistré : même confiance que
+   l'enregistrer, derrière les mêmes gardes de l'API. */
+app.post('/api/config/sem-test', wrap(async (req, res) => {
+  res.json(await require('../../review/entites').tester(String((req.body && req.body.bin) || '')));
+}));
 /* Ce que l'écran des réglages relit à l'ouverture. */
 app.get('/api/conn-tests', wrap((req, res) => {
   const out = {};
