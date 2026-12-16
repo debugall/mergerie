@@ -209,6 +209,29 @@ exit 0
     assert.equal(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length, 2);
   });
 
+  /* DEUX VÉRIFICATEURS QUI CASSENT TOUJOURS SUR LA BRANCHE, VERTS SUR LA BASE : chacun a ses deux tours, mais la
+     chaîne n'en enchaîne que trois en tout — sans quoi N vérificateurs qui se recassent l'un l'autre feraient 2 × N
+     passes d'agent. « Relancer » rend ses tours à la chaîne. */
+  test('trois tours de diagnostic au plus pour toute la chaîne, même avec plusieurs vérificateurs rouges', async () => {
+    vider();
+    echouer('scenarios', 'head', 99);
+    echouer('unitaires', 'head', 99);
+    const id = await session('ai/chaine-cap-chaine', [vTests, vApp]);
+    const c = await finie(id);
+    assert.equal(c.status, 'attention', JSON.stringify(c));
+    assert.equal(c.steps[0].diag.rounds, 2, 'le premier a eu ses deux tours');
+    assert.equal(c.steps[1].diag.rounds, 1, 'le second n’a eu que le tour qui restait à la chaîne');
+    assert.equal(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length, 3);
+    assert.equal(c.steps[1].head.etat, 'broken');
+
+    // « Relancer » : la chaîne retrouve ses tours, le second vérificateur repart en diagnostic.
+    assert.equal((await app.api('POST', `/api/tasks/${id}/chaine/relancer`)).status, 200);
+    const apres = await finie(id);
+    assert.equal(apres.status, 'attention');
+    assert.ok(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length > 3, 'de nouveaux tours après « Relancer »');
+    assert.ok(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length <= 6, 'et encore trois au plus');
+  });
+
   /* LA BRANCHE CASSE TOUJOURS, LES DIAGNOSTICS SONT ÉPUISÉS : « Relancer » rejouerait les mêmes commits pour le même
      rouge. « Corriger avec l'agent » reprend la session avec l'échec, même au-delà du plafond ; elle pousse, et la
      chaîne rejoue la branche d'elle-même. */

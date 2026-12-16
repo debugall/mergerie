@@ -1132,8 +1132,10 @@ skill, une consigne intégrée lui fait lire directement le dépôt de tests. El
 - **`base`**, **`environnement`**, **`instable`** — elle ne touche à rien : la chaîne s'arrête sur
   « À toi », la carte affiche la cause et sa preuve.
 
-**Deux tours au plus** par vérificateur ; au-delà, c'est à toi. `Relancer` après une correction à la
-main redonne ses tours au diagnostic. La chaîne attend la fin d'un diagnostic avant de lancer quoi que
+**Deux tours au plus** par vérificateur, et **trois pour toute la chaîne** : le correctif d'un vérificateur
+peut en casser un autre, qui recasse le premier en se corrigeant — sans plafond commun, plusieurs vérificateurs
+enchaîneraient les passes d'agent. Au-delà, c'est à toi. `Relancer` après une correction à la main redonne ses
+tours au diagnostic, et à la chaîne. La chaîne attend la fin d'un diagnostic avant de lancer quoi que
 ce soit d'autre.
 
 **Corriger avec l'agent.** Branche rouge, chaîne arrêtée : la carte et la frise (Dev IA, Supervision) proposent

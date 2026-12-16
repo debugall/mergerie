@@ -253,7 +253,7 @@ async function avancer(taskId) {
       try { return await lancerCote(chaine, i, quoi); } finally { enCours.delete(chaine.id); }
     }
     // La branche casse ce vérificateur : la session qui l'a écrite cherche pourquoi (étape 2).
-    if (etats[i].head.etat === 'broken' && diagnostic.peutDiagnostiquer(chaine.steps[i], sig)) {
+    if (etats[i].head.etat === 'broken' && diagnostic.peutDiagnostiquer(chaine.steps[i], sig, chaine.steps)) {
       return lancerDiagnostic(chaine, i, etats[i].head.verification_id, sig);
     }
   }
@@ -552,8 +552,9 @@ async function relancer(taskId) {
     for (const quoi of COTES) {
       if (etats[i][quoi].etat === 'broken') n[quoi] = { ...n[quoi], depuis: (n[quoi].runs || []).length };
     }
-    // Relancer après une correction à la main : le diagnostic a de nouveau ses tours.
+    // Relancer après une correction à la main : le diagnostic a de nouveau ses tours — ceux de la chaîne aussi.
     if (etats[i].head.etat === 'broken' && n.diag && !n.diag.en_cours) n.diag = null;
+    else if (n.diag && !n.diag.en_cours) n.diag = { ...n.diag, auto: 0 };
     return n;
   });
   ecrire(chaine.id, steps, 'running');

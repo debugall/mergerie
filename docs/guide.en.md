@@ -1088,8 +1088,9 @@ instruction has it read the test repository directly. It ends with a cause:
 - **`base`**, **`environnement`**, **`instable`** — it changes nothing: the chain stops on “your
   turn”, the card shows the cause and its proof.
 
-**Two rounds at most** per verifier; beyond that, it is your turn. `Run again` after a fix by hand gives
-the diagnosis its rounds back. The chain waits for a diagnosis to finish before starting anything else.
+**Two rounds at most** per verifier, and **three for the whole chain**: one verifier's fix can break another,
+whose own fix breaks the first again — without a shared cap, several verifiers would chain agent passes. Beyond
+that, it is your turn. `Run again` after a fix by hand gives the diagnosis, and the chain, their rounds back. The chain waits for a diagnosis to finish before starting anything else.
 
 **Fix with the agent.** Red branch, chain stopped: the card and the timeline (AI Dev, Supervision) offer **`Fix with
 the agent`**. The session that wrote the code takes the failure with the instruction to **fix** its branch — even

@@ -13,7 +13,10 @@
      la branche de chaque vérificateur (`chaine-verif.js`).
    — autre chose, ou pas de bloc : elle ne touche à rien, et la chaîne s'arrête sur « À toi » avec le
      diagnostic à lire sur la carte.
-   Au plus MAX_DIAG tours par vérificateur : au-delà, c'est à l'utilisateur. */
+   Au plus MAX_DIAG tours par vérificateur, et MAX_DIAG_CHAINE pour toute la chaîne : le correctif d'un vérificateur
+   peut en casser un autre, dont le correctif recasse le premier — sans plafond commun, chaque vérificateur rouvrirait
+   ses tours et la chaîne en enchaînerait 2 × N. Au-delà, c'est à l'utilisateur. Une correction demandée à la main
+   (« Corriger avec l'agent ») ne compte pas dans le plafond de la chaîne : c'est l'utilisateur qui la veut. */
 const fs = require('node:fs');
 const path = require('node:path');
 const db = require('../db');
@@ -27,6 +30,7 @@ const { t } = require('../core/i18n');
 const { startTaskJob, jobEnCoursPour } = require('./ordonnanceur');
 
 const MAX_DIAG = 2;
+const MAX_DIAG_CHAINE = 3;
 const CAUSES = ['branche', 'base', 'environnement', 'instable'];
 const lire = (j, defaut) => { try { return JSON.parse(j); } catch { return defaut; } };
 
@@ -45,11 +49,15 @@ function normaliserSkill(valeur) {
 }
 
 /* Un tour de plus est permis : sous le plafond, et pas déjà fait sur CES commits (une cause « base »
-   ou « environnement » ne change pas en redemandant). */
-function peutDiagnostiquer(step, sig) {
+   ou « environnement » ne change pas en redemandant), ni la chaîne au plafond. */
+// Les tours automatiques d'une étape : `auto`, ou `rounds` sur une étape d'avant ce compteur.
+const toursAuto = (step) => { const d = (step && step.diag) || {}; return d.auto != null ? d.auto : (d.rounds || 0); };
+const toursChaine = (steps) => (steps || []).reduce((n, s) => n + toursAuto(s), 0);
+function peutDiagnostiquer(step, sig, steps = []) {
   const d = step.diag || {};
   if (d.en_cours) return false;
   if ((d.rounds || 0) >= MAX_DIAG) return false;
+  if (toursChaine(steps) >= MAX_DIAG_CHAINE) return false;
   return !(d.dernier && d.dernier.sig === sig);
 }
 
@@ -157,7 +165,7 @@ function lancer(task, step, verificationId, sig, { couverts, projets, skill, lec
   const texte = instruction ? garantirBloc(task, instruction) : consigne(task, step, verificationId, nommes, skill, { lectureSeule, corriger });
   const job = startTaskJob(task.id, 'followup', { instruction: texte, targetIds: cibles, ...(lectureSeule ? { lectureSeule: true } : {}) });
   const d = step.diag || {};
-  return { ...d, rounds: (d.rounds || 0) + 1, en_cours: { sig, at, verification_id: verificationId, job_id: job && job.id, ...(corriger ? { corriger: true } : {}) } };
+  return { ...d, rounds: (d.rounds || 0) + 1, auto: toursAuto(step) + (corriger ? 0 : 1), en_cours: { sig, at, verification_id: verificationId, job_id: job && job.id, ...(corriger ? { corriger: true } : {}) } };
 }
 
 /* Le diagnostic est-il encore en route ? La session tourne ou attend son tour. */
@@ -182,4 +190,4 @@ function conclure(taskId, diag) {
   return { cause: 'inconnu', preuve: '', sig: diag.en_cours.sig, at: new Date().toISOString() };
 }
 
-module.exports = { MAX_DIAG, CAUSES, normaliserSkill, peutDiagnostiquer, lancer, enRoute, conclure, nonceDiag, consigne, consigneCorrection, garantirBloc };
+module.exports = { MAX_DIAG, MAX_DIAG_CHAINE, CAUSES, normaliserSkill, peutDiagnostiquer, lancer, enRoute, conclure, nonceDiag, consigne, consigneCorrection, garantirBloc };
