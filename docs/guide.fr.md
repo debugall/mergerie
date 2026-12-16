@@ -3638,8 +3638,9 @@ doit pas passer inaperçu.
   d'écraser ton fichier.) Un **sous-module** dont seul le commit a bougé — tu l'as avancé sans commiter
   le pointeur — ne bloque pas non plus : rien ne se perd à le remettre, son commit reste dans son dépôt.
   Le run le **repointe sur le commit enregistré**, le note au journal, puis le remet où il était (sa
-  branche, ou son commit). Un fichier modifié *dans* le sous-module, ou un pointeur déjà indexé, fait
-  toujours refuser le run. Un fichier **commité puis ajouté au `.gitignore`** reste suivi par git, mais
+  branche, ou son commit). Même chose pour un pointeur **déjà indexé** (un `git add`, un pull
+  arrêté en route) : il sort de l'index le temps du run et y revient ensuite, au même commit. Un
+  fichier modifié *dans* le sous-module fait toujours refuser le run. Un fichier **commité puis ajouté au `.gitignore`** reste suivi par git, mais
   sa version locale est une conf de poste, pas du travail en cours : il ne bloque pas. Le run le met de
   côté (copie dans le dossier de données), passe sur la ref, y **repose ta version locale** pendant les
   tests, puis la remet après la restauration. Pendant le run, ton répertoire est sur un **commit détaché** : ne

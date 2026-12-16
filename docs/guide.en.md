@@ -3461,8 +3461,9 @@ modified): a green obtained thanks to a neighbour left on an old branch must not
   verification fails instead of overwriting your file.) A **submodule** whose commit alone has moved — you
   moved it forward without committing the pointer — does not block either: nothing is lost by putting it
   back, its commit stays in its repository. The run **repoints it to the recorded commit**, notes it in the
-  log, then returns it to where it was (its branch, or its commit). A file modified *inside* the submodule,
-  or a pointer already staged, still gets the run refused. A file **committed then added to `.gitignore`**
+  log, then returns it to where it was (its branch, or its commit). The same goes for a pointer **already
+  staged** (a `git add`, a pull stopped halfway): it leaves the index for the run and goes back to it
+  afterwards, at the same commit. A file modified *inside* the submodule still gets the run refused. A file **committed then added to `.gitignore`**
   is still tracked by git, but its local version is a machine setting, not work in progress: it does not
   block. The run sets it aside (a copy in the data folder), moves to the ref, **puts your local version
   back** for the tests, then again after the restore. During the run, your directory is on a **detached
