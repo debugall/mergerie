@@ -107,12 +107,12 @@ describe('local_config — ce qui reste sur ce poste', () => {
      pas — silencieusement, sans message. */
   /* CHANGER DE BINAIRE INVALIDE LA PREUVE DE SANDBOX : « Tester le sandbox » a constaté ce qu'UN
      programme faisait ; un autre chemin est un autre programme. */
-  /* LE DÉFAUT D'UNE INSTALLATION EST YOLO : une base neuve où personne n'a rien touché tourne sans
-     restriction de l'agent ; le sécurisé se choisit. Posé aux deux endroits (schéma et config). */
-  test('sur une base neuve, agent_mode vaut yolo — et le harnais des tests le repasse en sécurisé', () => {
-    assert.equal(db.prepare('SELECT agent_mode m FROM local_config WHERE id = 1').get().m, 'yolo', 'le défaut de la colonne');
-    assert.equal(config.getConfig().agent_mode, 'yolo');
-    assert.equal(config.updateConfig({ gitlab_url: 'https://gl.example.com' }).agent_mode, 'yolo', 'une mise à jour sans rapport le garde');
+  /* LE DÉFAUT D'UNE INSTALLATION EST SÉCURISÉ : une base neuve où personne n'a rien touché restreint
+     l'agent ; yolo se choisit. Posé aux deux endroits (schéma et config). */
+  test('sur une base neuve, agent_mode vaut sécurisé, et yolo se choisit', () => {
+    assert.equal(db.prepare('SELECT agent_mode m FROM local_config WHERE id = 1').get().m, 'secure', 'le défaut de la colonne');
+    assert.equal(config.getConfig().agent_mode, 'secure');
+    assert.equal(config.updateConfig({ gitlab_url: 'https://gl.example.com' }).agent_mode, 'secure', 'une mise à jour sans rapport le garde');
     assert.equal(config.updateConfig({ agent_mode: 'secure' }).agent_mode, 'secure');
     assert.equal(config.updateConfig({ agent_mode: 'yolo' }).agent_mode, 'yolo');
   });

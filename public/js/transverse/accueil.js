@@ -25,7 +25,7 @@ async function checkSetup() {
       /* L'AGENT : trouvé, ou simulé EXPRÈS (COPILOT_DRY_RUN=1 — démo, tests). Introuvable sans
          l'avoir voulu, l'étape reste ouverte, et la bannière en haut le dit aussi. */
       agent: { bin: statut.copilotBin || '', ok: !!statut.copilotAvailable, force: !!statut.dryRunForced },
-      agentMode: statut.agentMode === 'secure' ? 'secure' : 'yolo',
+      agentMode: statut.agentMode === 'yolo' ? 'yolo' : 'secure',
       /* LA FORGE, L'UNE OU L'AUTRE. L'étape ne se cochait qu'avec GitLab : un utilisateur GitHub
          seul la gardait ouverte à vie. */
       configured: !!((cfg.gitlab_url && cfg.access_token) || cfg.github_token),
@@ -69,8 +69,8 @@ function onboardingHtml() {
         ${pluginsOnboarding().map((o) => `<label class="inline-check"><input type="checkbox" data-outil="${esc(o.tab)}" /> <span>${esc(o.label)}</span></label>`).join('')}
         <label class="onboard-mode"><span>${esc(tr('onboard.s3.mode'))}</span>
           <select data-agent-mode>
-            <option value="yolo" ${s.agentMode === 'secure' ? '' : 'selected'}>${esc(tr('onboard.s3.mode-yolo'))}</option>
-            <option value="secure" ${s.agentMode === 'secure' ? 'selected' : ''}>${esc(tr('onboard.s3.mode-secure'))}</option>
+            <option value="secure" ${s.agentMode === 'yolo' ? '' : 'selected'}>${esc(tr('onboard.s3.mode-secure'))}</option>
+            <option value="yolo" ${s.agentMode === 'yolo' ? 'selected' : ''}>${esc(tr('onboard.s3.mode-yolo'))}</option>
           </select></label>
         ${btn('outils-ok', tr('onboard.s3.btn'), prochaine === 3)}
       </span>`;
@@ -102,7 +102,7 @@ function validerOutils(racine) {
   /* « Sécurisé ou yolo ? » — posée ici, une fois, sans imposer : le choix part au serveur comme
      depuis Réglages → Session IA, et l'étape se coche dans les deux cas. */
   const sel = racine && racine.querySelector('[data-agent-mode]');
-  const mode = sel && sel.value === 'secure' ? 'secure' : 'yolo';
+  const mode = sel && sel.value === 'yolo' ? 'yolo' : 'secure';
   if (sel && mode !== setupState.agentMode) {
     api('/config', { method: 'PUT', body: { agent_mode: mode } }).then(() => { setupState.agentMode = mode; if (typeof refreshStatus === 'function') refreshStatus(); }).catch(() => {});
   }

@@ -311,8 +311,8 @@ d'un agent, reviews automatiques — **attend ton approbation sur ce poste**, et
 avec le même git durci qu'un clone de code. Les droits de l'agent IA tiennent en **un interrupteur, par
 poste** : en mode **sécurisé**, une review ou une exploration tourne **en lecture seule**, un codage
 tourne sous un **sandbox du CLI vérifié par un vrai appel de test** — jamais une case cochée — ou à
-défaut une liste blanche de commandes ; en mode **yolo**, le défaut d'une installation qui n'a rien
-touché, l'agent tourne sans restriction du lanceur. Dans les deux cas son environnement est filtré et le
+défaut une liste blanche de commandes ; c'est le défaut d'une installation neuve. En mode **yolo**, à choisir
+exprès, l'agent tourne sans restriction du lanceur. Dans les deux cas son environnement est filtré et le
 jeton de la forge n'est plus dans le clone. Le texte venu
 d'ailleurs (description de MR, ticket) lui est présenté **comme une donnée**, et chaque bloc que l'agent
 émet (constats, questions, dépôt trouvé, agent proposé) porte le nonce de son propre run. Les **secrets**

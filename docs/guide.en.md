@@ -4804,8 +4804,8 @@ as a code clone (no hooks, no `fsmonitor`, allowlisted environment) — a weaker
 slips in unnoticed. A verifier's local folder and the permission to work “in place” do not travel. Each
 review rule shows who set it.
 
-**Secured or yolo — one switch, per machine** (Settings → AI session). In **yolo**, the default of an
-installation that touched nothing, the agent runs **with no restriction from the launcher**, every
+**Secured or yolo — one switch, per machine** (Settings → AI session). **Secured** is the
+default of a new installation (an existing one keeps its setting). In **yolo**, the agent runs **with no restriction from the launcher**, every
 flavour and every backend alike: `AGENT_ARGS` intact (wide-open mode included), no `--disallowedTools`,
 no sandbox, no allowlist, no after-the-fact integrity check — the old behaviour, as it was; every run's
 journal opens with it. One single thing is **added**: the CLI's own wide-open mode

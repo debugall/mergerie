@@ -21,7 +21,7 @@ const pol = require('../src/agent/policy');
 const { updateConfig } = require('../src/data/config');
 const db = require('../src/db');
 const approbation = require('../src/data/approbation');
-updateConfig({ agent_mode: 'secure' });   // ce que ce fichier éprouve n'existe qu'en mode sécurisé (le défaut est yolo)
+updateConfig({ agent_mode: 'secure' });   // ce que ce fichier éprouve n'existe qu'en mode sécurisé (c'est aussi le défaut)
 
 const fauxAide = (nom, aide) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), `faux-${nom}-`));
@@ -351,7 +351,7 @@ describe('agentpolicy : copilot', () => {
    l'argv est rendu tel quel, toutes saveurs et tous backends : le mode large de AGENT_ARGS
    passe, aucun `--disallowedTools`, aucune sandbox, aucune liste blanche. L'environnement, lui,
    reste en liste blanche : c'est une limite du serveur, pas de l'agent. */
-describe('agentpolicy : le mode yolo rend tout, le mode sécurisé retire — et yolo est le défaut', { skip: process.platform === 'win32' ? 'faux binaire sh' : false }, () => {
+describe('agentpolicy : le mode yolo rend tout, le mode sécurisé retire', { skip: process.platform === 'win32' ? 'faux binaire sh' : false }, () => {
   beforeEach(() => pol.oublierCapacites());
   test('yolo, copilot : --allow-all-tools ne lève pas la clôture des chemins — --allow-all-paths et --allow-all-urls suivent quand le CLI les connaît', () => {
     updateConfig({ agent_mode: 'yolo' });
@@ -429,8 +429,8 @@ describe('agentpolicy : le mode yolo rend tout, le mode sécurisé retire — et
     assert.equal([...r.extra, ...r.args].includes('--dangerously-skip-permissions'), false);
     assert.equal(pol.modeSecurise(), true);
   });
-  test('une valeur illisible retombe sur yolo — c’est le sens du réglage', () => {
-    assert.equal(updateConfig({ agent_mode: 'plop' }).agent_mode, 'yolo');
+  test('une valeur illisible retombe sur sécurisé — c’est le sens du réglage', () => {
+    assert.equal(updateConfig({ agent_mode: 'plop' }).agent_mode, 'secure');
     updateConfig({ agent_mode: 'secure' });
   });
 });

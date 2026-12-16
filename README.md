@@ -190,7 +190,7 @@ you with the tab closed.
   on this machine; tokens optionally encrypted in a vault by a master password, with two-factor
   authentication (Settings → Security), plugin secrets included, a plugin setting named like a secret but not declared one being flagged; one switch per machine for the agent itself — **secured** (reviews and explorations
   run it read-only, coding runs it under a CLI sandbox verified by a real test call, or a command
-  allowlist) or **yolo** (no restriction of the agent, the default) — with, either way, a filtered
+  allowlist; the default) or **yolo** (no restriction of the agent) — with, either way, a filtered
   environment, the forge token out of the clone, and every agent output block tied to the nonce of its
   own run.
 - 🤝 **[Contributing](./CONTRIBUTING.md)** — how to report a bug or an idea, how to run it in dev, and why

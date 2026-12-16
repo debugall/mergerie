@@ -291,11 +291,11 @@ function updateConfig(patch) {
   next.agent_env = normaliserEnvAgent(next.agent_env);
   // Le backend explicite : un identifiant du registre, `generic`, ou `auto` (la détection).
   if (!BACKENDS_AGENT.includes(String(next.agent_backend || ''))) next.agent_backend = 'auto';
-  /* SÉCURISÉ OU YOLO. Le défaut est yolo, et une valeur illisible y retombe : c'est le sens du
-     réglage — « sans restriction, sauf si j'ai dit sécurisé ». Posé aux DEUX endroits (ici et dans
+  /* SÉCURISÉ OU YOLO. Le défaut est sécurisé, et une valeur illisible y retombe : c'est le sens du
+     réglage — « restreint, sauf si j'ai dit yolo ». Posé aux DEUX endroits (ici et dans
      la tranche de schéma), jamais dans un seul : un défaut lu à un endroit et écrit à un autre
      finit par diverger. */
-  next.agent_mode = next.agent_mode === 'secure' ? 'secure' : 'yolo';
+  next.agent_mode = next.agent_mode === 'yolo' ? 'yolo' : 'secure';
   next.agent_write_allow = String(next.agent_write_allow || '').trim();
   next.agent_sandbox_network_domains = String(next.agent_sandbox_network_domains || '').trim();
   /* COLONNE INTEGER, PAS TEXT COMME SES VOISINES (revue de add-secure-layer-2) : relue depuis

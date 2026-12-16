@@ -33,7 +33,7 @@ const { spawnSync } = require('node:child_process');
 const { sansModeLarge } = require('./modelarge');
 
 /* SÉCURISÉ OU YOLO (ameliorations_proposal.md, §5). Un seul interrupteur, de poste
-   (`agent_mode`, Réglages → Session IA). En YOLO — le défaut — l'agent tourne SANS RESTRICTION du
+   (`agent_mode`, Réglages → Session IA). En YOLO — choisi exprès, le défaut est sécurisé — l'agent tourne SANS RESTRICTION du
    lanceur, toutes saveurs et tous backends confondus : `AGENT_ARGS` intact, pas de
    `--disallowedTools`, pas de sandbox, pas de liste blanche, pas de contrôle d'intégrité après
    coup. En SÉCURISÉ, tout ce qui suit dans ce fichier s'applique. Ce que yolo ne lève jamais :
@@ -41,7 +41,7 @@ const { sansModeLarge } = require('./modelarge');
    `envAgent` ne dépend pas du mode). Requis à l'appel : `config` ouvre la base. */
 function modeSecurise() {
   if (modeForce) return modeForce === 'secure';
-  try { const { getConfig } = require('../data/config'); return getConfig().agent_mode === 'secure'; } catch { return true; }
+  try { const { getConfig } = require('../data/config'); return getConfig().agent_mode !== 'yolo'; } catch { return true; }
 }
 
 /* LE MODE IMPOSÉ LE TEMPS D'UN APPEL SYNCHRONE — l'export d'un script choisit yolo ou sécurisé pour
@@ -160,7 +160,7 @@ function configLancement() {
 function niveauDe(bin) {
   let cfg = {};
   try { cfg = configLancement(); } catch { /* base absente : niveau lu sans réglage */ }
-  if (cfg.agent_mode !== 'secure') return 'yolo';
+  if (cfg.agent_mode === 'yolo') return 'yolo';
   return require('./backends').niveau(backendDe(bin), capacites(bin), cfg);
 }
 
