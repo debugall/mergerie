@@ -1669,13 +1669,20 @@ de plus : les commentaires viennent avec le ticket.
   changent pas : un `Relancer` ultérieur ne convergera pas de lui-même.
   **La chaîne de validation**, avec une branche : la même liste que sur dépôt (vérificateurs dans l'ordre, skill de
   diagnostic, tests à écrire), qui force l'auto-push — elle vérifie la branche **poussée**. Elle ne tourne pas dans
-  ton dossier : à la fin de la passe, une **session de validation** sur dépôt est créée dans **Codage** (« Validation ·
+  ton dossier : à la fin de la passe, une **session de validation** sur dépôt est créée (« Validation ·
   <libellé> »), avec pour projets les dépôts reconnus des dossiers poussés (par leur remote `origin`), à leur SHA ; la
   chaîne ordinaire y tourne — base, branche, diagnostic, tests écrits, MR prête. Un dossier sans remote reconnu n'y entre
   pas, le journal dit pourquoi ; chaque passe suivante y fait suivre le nouveau SHA. La carte hors dépôt dit l'état de la
-  chaîne et ouvre sa session de validation, dont la carte ramène à la session hors dépôt. Ce que le diagnostic corrige
-  ou que l'étape tests écrit part sur la branche distante, depuis le clone de Mergerie : un `git pull` dans ton dossier
-  le rapporte. La session de validation ne se relance pas elle-même (sa chaîne, si) ; elle part avec la session hors
+  chaîne et ouvre sa session de validation, dont la carte ramène à la session hors dépôt. Cette session de validation
+  n'a pas de ligne à elle : la liste **Codage** ne la montre (ni ne la compte) que quand on y vient par ce lien, et
+  **Supervision** lit sa chaîne sur la ligne de la session hors dépôt (« à toi » quand elle s'arrête, avec un bouton
+  vers elle). Sa carte le dit, et ne propose ni `Lancer`, ni suivi, ni convergence : on y suit les vérifications, les
+  diagnostics et les corrections, et sa chaîne s'y relance. Ce que le diagnostic corrige ou que l'étape tests écrit
+  part sur la branche distante, depuis le clone de Mergerie, puis **redescend seul dans ton dossier** en avance rapide
+  (`git merge --ff-only`) — seulement s'il n'y a pas de passe en cours, que le dossier est sur la branche de la session,
+  sans fichier suivi modifié ni commit local que la branche distante n'a pas. Sinon rien ne bouge, et la carte hors
+  dépôt dit qu'une correction est **à récupérer** : `Récupérer` la ramène une fois le dossier prêt, ou dit pourquoi il
+  ne l'est pas. La session de validation ne se relance pas elle-même (sa chaîne, si) ; elle part avec la session hors
   dépôt quand on supprime celle-ci.
   **`Retour de l'IA`** — ce que l'agent dit avoir fait, utile quand le dossier n'a pas bougé (prompt
   incomplet, l'IA a répondu au lieu de coder) —, et la session propose **`Envoyer un suivi`** :

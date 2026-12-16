@@ -166,10 +166,17 @@ function chaineLocaleHtml(t) {
   if (!t.verify_chain) return '';
   const v = t.validation;
   const etat = v && v.status ? tr(`task.chaine.status.${v.status}`) : tr('local.chaine.pending');
+  /* Ce que la chaîne a corrigé et poussé, que le dossier n'a pas encore : récupéré seul en avance rapide quand le
+     dossier le permet, sinon ici, d'un clic — la raison du refus revient en toast. */
+  const retard = (v && v.a_recuperer) || [];
+  const recuperer = retard.length ? `<div class="task-chaine-pull">
+      <span>${svgIco('alert')} ${esc(tr('local.chaine.pull.pending', { n: retard.length, count: retard.length, dirs: retard.map((x) => x.label).join(', ') }))}</span>
+      <button type="button" class="btn btn-sm btn-primary" data-lchaine-pull="${t.id}" title="${esc(tr('local.chaine.pull.title'))}">${svgIco('download')} ${esc(tr('local.chaine.pull.btn'))}</button>
+    </div>` : '';
   return `<div class="task-chaine-local${v && v.status ? ` is-${esc(v.status)}` : ''}" data-chaine-locale="${t.id}">
     <span>${esc(etat)}</span>
     ${v ? `<button type="button" class="btn btn-sm" data-lchaine-open="${v.task_id}">${svgIco('external')} ${esc(tr('local.chaine.open'))}</button>` : ''}
-  </div>`;
+  </div>${recuperer}`;
 }
 
 function localCard(t) {
@@ -264,6 +271,16 @@ function renderLocalTasks() {
      le repli doit donc être câblé ici aussi. */
   $$('#localList [data-tfold]').forEach((b) => b.addEventListener('click', () => basculerProjets(b.dataset.tfold)));
   $$('#localList [data-lchaine-open]').forEach((b) => b.addEventListener('click', () => ouvrirSession(Number(b.dataset.lchaineOpen), 'code')));
+  $$('#localList [data-lchaine-pull]').forEach((b) => b.addEventListener('click', () => {
+    busy(b, () => api(`/local-tasks/${b.dataset.lchainePull}/chaine/recuperer`, { method: 'POST' }))
+      .then((r) => {
+        const refus = (r.dossiers || []).filter((d) => !d.ok);
+        if (!refus.length) toast(tr('local.chaine.pull.done'));
+        else toast(refus.map((d) => `${d.label} : ${tr(`local.chaine.pull.why.${d.raison}`)}`).join(' · '), true);
+        loadTasks();
+      })
+      .catch((e) => toast(explainError(e.message), true));
+  }));
   $$('#localList [data-lrun]').forEach((b) => b.addEventListener('click', async () => {
     const t2 = localTasks.find((x) => String(x.id) === b.dataset.lrun);
     if (!await confirmerRelance(t2 && t2.status !== 'new')) return;

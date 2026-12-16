@@ -295,7 +295,7 @@ function renderTasks() {
   if (rech) rech.placeholder = tr(isAsk ? 'ask.search.ph' : 'task.search.ph');
 
   const counts = { code: 0, explore: 0 };
-  allTasks.forEach((t) => { counts[t.kind === 'explore' ? 'explore' : 'code'] += 1; });
+  allTasks.forEach((t) => { if (!t.local_task_id) counts[t.kind === 'explore' ? 'explore' : 'code'] += 1; });
   $('#kindCountAsk').textContent = questions.length;
   $('#kindCountCode').textContent = counts.code;
   $('#kindCountExplore').textContent = counts.explore;
@@ -323,6 +323,9 @@ function renderTasks() {
   const q = taskQuery();
   const all = allTasks
     .filter((t) => (t.kind === 'explore' ? 'explore' : 'code') === taskKind)
+    /* La session de validation d'une session hors dépôt vit sous elle (« Ouvrir sa session de validation ») : la liste ne
+       la montre que quand on y vient par ce lien. */
+    .filter((t) => !t.local_task_id || t.id === taskEpinglee)
     // Les runs d'UN agent : c'est ce que « Ses sessions » ouvre depuis sa carte.
     .filter((t) => !agentFiltreSessions || Number(t.agent_id) === Number(agentFiltreSessions));
   const visible = all.filter(taskVisible);

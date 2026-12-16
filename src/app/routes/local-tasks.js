@@ -430,6 +430,13 @@ app.get('/api/local-tasks/:id/dirs/:did/output', wrap((req, res) => {
   if (!d) throw new Error(t('err.local-dir-introuvable'));
   res.json({ output: d.output_path ? readFileSafe(d.output_path) : null, path: d.path });
 }));
+/* Récupérer dans les dossiers les corrections que la chaîne a poussées — en avance rapide, sous les mêmes gardes que
+   le rapatriement automatique. Rend, dossier par dossier, ce qui a avancé et pourquoi le reste n'a pas pu. */
+app.post('/api/local-tasks/:id/chaine/recuperer', wrap(async (req, res) => {
+  const lt = localTaskById(Number(req.params.id));
+  if (!lt) throw new Error(t('err.session-introuvable'));
+  res.json({ dossiers: await chaineLocale.rapatrier(lt.id) });
+}));
 app.delete('/api/local-tasks/:id', wrap((req, res) => {
   const id = Number(req.params.id);
   const aSupprimer = localTaskById(id);

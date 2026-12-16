@@ -195,6 +195,11 @@
 .task-chaine-local.is-attention { color: var(--amber-text); }
 .task-chaine-local.is-validated, .task-chaine-local.is-passed { color: var(--ok-text); }
 .task-validation-locale { cursor: pointer; }
+/* La session de validation : une note dit ce qu'elle est, et la carte se lit en retrait — elle ne se lance pas. */
+.task-validation-note { display: flex; align-items: center; gap: 6px; margin: 6px 0; font-size: var(--fs-sm); color: var(--muted); }
+.card.is-validation-locale { border-style: dashed; }
+/* Les corrections de la chaîne pas encore descendues dans le dossier. */
+.task-chaine-pull { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 6px; font-size: var(--fs-sm); color: var(--amber-text); }
 
 /* Le bloc d'un projet : sa ligne, puis ce qui lui appartient (suivi enregistré, questions, plan). */
 .target-bloc { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

@@ -18,7 +18,9 @@ function cockpitActions(l, { pret = false } = {}) {
   /* Hors dépôt : lancer et éditer comme sa carte ; la suppression reste sur la carte (elle distingue
      « supprimer » de « ranger » selon l'auteur, ce que le cockpit ne sait pas). */
   if (l.kind === 'local') {
-    return `<span class="cockpit-actions">${pret ? `<button type="button" class="btn btn-sm btn-primary" data-cockpit-lrun="${l.local_id}"><svg class="ico"><use href="#i-play"/></svg>${esc(tr('cockpit.journee.go'))}</button>
+    // Sa chaîne tourne sur sa session de validation : c'est là qu'on la relance ou qu'on la fait corriger.
+    const val = l.validation_task_id ? `<button type="button" class="btn btn-sm" data-cockpit-open="${l.validation_task_id}" data-kind="code">${svgIco('external')} ${esc(tr('local.chaine.open'))}</button>` : '';
+    return `<span class="cockpit-actions">${val}${pret ? `<button type="button" class="btn btn-sm btn-primary" data-cockpit-lrun="${l.local_id}"><svg class="ico"><use href="#i-play"/></svg>${esc(tr('cockpit.journee.go'))}</button>
     <button type="button" class="btn btn-sm" data-cockpit-ledit="${l.local_id}"><svg class="ico"><use href="#i-edit"/></svg>${esc(tr('cockpit.journee.edit'))}</button>` : ''}</span>`;
   }
   return `<span class="cockpit-actions">

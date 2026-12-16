@@ -119,6 +119,8 @@ function taskHead(t) {
       <span class="task-date" title="${tr('task.created-at')}" data-when="${esc(t.created_at || '')}">${esc(fmtDateTime(t.created_at))}</span>
     </div>
     ${libelleBlock(t)}
+    ${/* La session de validation d'une session hors dépôt dit d'abord ce qu'elle est. */''}
+    ${t.local_task_id ? `<p class="task-validation-note">${svgIco('check')} ${esc(tr('task.chaine.local-note', { id: t.local_task_id }))}</p>` : ''}
     ${ligneOrigine(t)}
     ${promptBlock(t.prompt)}
     ${chapeauCarte(t)}
@@ -205,17 +207,20 @@ function codeCard(t) {
      cible finit en erreur, SANS bouton pour répondre. `resume_cmd` dit si une session d'agent
      existe encore pour ce projet : si oui, envoyer un suivi la reprend telle quelle — c'est
      exactement le geste qui manquait pour répondre « continue ». */
-  const canFollow = enCours || cibles.some((x) => ['committed', 'pushed'].includes(x.status)
-    || (x.status === 'error' && x.resume_cmd));
+  /* LA SESSION DE VALIDATION D'UNE SESSION HORS DÉPÔT (`local_task_id`) ne code pas : elle porte la chaîne. Ni
+     « Lancer », ni suivi, ni convergence, ni édition — on la lit, et sa chaîne se relance ici. */
+  const validation = !!t.local_task_id;
+  const canFollow = !validation && (enCours || cibles.some((x) => ['committed', 'pushed'].includes(x.status)
+    || (x.status === 'error' && x.resume_cmd)));
   // « planned » se relance aussi : relancer replanifie, si le plan ne convient pas.
-  const canRun = ['new', 'error', 'committed', 'pushed', 'planned'].includes(t.status);
+  const canRun = !validation && ['new', 'error', 'committed', 'pushed', 'planned'].includes(t.status);
   /* Repli de la liste de projets. Au-delà de quelques dépôts, une session occupe tout l'écran et
      on ne voit plus les autres. L'état est PERSISTÉ : sans ça, il se rouvrirait à chaque
      rafraîchissement automatique, c'est-à-dire toutes les secondes et demie pendant un job. */
   const ouvert = projetsVisibles('code', t.id, cibles.length);
   const aPousser = cibles.filter((x) => x.status === 'committed').length;
   const aOuvrir = cibles.filter((x) => x.status === 'pushed' && !(x.mr_iid || x.existing_mr_iid)).length;
-  return `<div class="card task-row${t.hidden ? ' is-hidden' : ''}" data-task="${t.id}">
+  return `<div class="card task-row${t.hidden ? ' is-hidden' : ''}${validation ? ' is-validation-locale' : ''}" data-task="${t.id}">
     <div style="min-width:0;flex:1">
       ${taskHead(t)}
       ${toggleProjetsHtml('code', t.id, cibles.length)}
@@ -240,7 +245,7 @@ function codeCard(t) {
       </div>
       ${apresMergeForm(t)}
     </div>
-    ${taskActions([
+    ${validation ? taskActions([], [hideBtn('task', t)]) : taskActions([
     /* LE CHEMIN NORMAL EST LE BOUTON FORT. « Lancer » était en secondaire gris juste au-dessus
        d'un « Converger » violet plein : le chemin avancé pesait plus lourd que celui qu'on
        prend neuf fois sur dix, et le violet était une TROISIÈME couleur d'action dans un

@@ -12,11 +12,16 @@
      chaîne ; le journal dit lequel et pourquoi.
    — Chaque fin de passe resynchronise : un nouveau SHA poussé rend la branche à revérifier, un dossier poussé
      depuis entre dans la chaîne. */
+const fs = require('node:fs');
 const db = require('../db');
+const git = require('../git/git');
+const localdirs = require('../data/localdirs');
+const localgit = require('../session/localgit');
 const { t } = require('../core/i18n');
 const tasks = require('../agent/tasks');
 const chaineVerif = require('./chaine-verif');
 const { depotDuDossier } = require('./apres-local');
+const { jobLocalEnCoursPour } = require('./ordonnanceur');
 
 const maintenant = () => new Date().toISOString();
 
@@ -87,12 +92,68 @@ async function synchroniser(localId, onLog = () => {}) {
   return id;
 }
 
-/* Pour la carte hors dépôt : la session de validation et l'état de sa chaîne. */
+/* LES CORRECTIONS À RÉCUPÉRER. Ce que la chaîne corrige (diagnostic, correction demandée, tests écrits) part du clone
+   de Mergerie sur la branche distante : le projet de la session de validation avance, le dossier de l'utilisateur non.
+   Un dossier est en retard quand le SHA de son projet n'est plus celui qu'il a poussé. */
+function aRecuperer(lt, val) {
+  const out = [];
+  const dossiers = db.prepare(`SELECT * FROM local_task_dir WHERE task_id = ? AND git_status = 'pushed' AND repo_id IS NOT NULL
+    ORDER BY id`).all(lt.id);
+  for (const d of dossiers) {
+    const tg = db.prepare('SELECT * FROM task_target WHERE task_id = ? AND repo_id = ? AND branch = ? ORDER BY id DESC LIMIT 1')
+      .get(val.id, d.repo_id, d.branch || lt.branch);
+    if (tg && tg.commit_sha && tg.commit_sha !== d.commit_sha) out.push({ d, tg });
+  }
+  return out;
+}
+
+/* AVANCER UN DOSSIER JUSQU'À LA CORRECTION — en avance rapide seulement, et seulement quand rien ne peut s'y perdre :
+   aucune passe hors dépôt en cours, le dossier sur la branche de la session, aucune modification de fichier suivi,
+   aucun commit local que la branche distante n'a pas (sinon ce n'est plus une avance rapide). Les fichiers non
+   suivis restent : git refuse de lui-même d'en écraser un. Rend `{ ok }` ou `{ ok: false, raison }`. */
+async function avancerDossier(lt, d, tg, onLog) {
+  if (jobLocalEnCoursPour(lt.id)) return { ok: false, raison: 'busy' };
+  const cwd = localdirs.cheminDe(d.dir_hash);
+  if (!cwd || !fs.existsSync(cwd)) return { ok: false, raison: 'missing' };
+  const branche = d.branch || lt.branch;
+  if ((await localgit.brancheCourante(cwd)) !== branche) return { ok: false, raison: 'branch' };
+  const sale = (await git.run('git', ['status', '--porcelain', '--untracked-files=no'], { cwd })).stdout.trim();
+  if (sale) return { ok: false, raison: 'dirty' };
+  try {
+    await git.run('git', ['fetch', '--quiet', 'origin', `+refs/heads/${branche}:refs/remotes/origin/${branche}`], { cwd });
+    await git.run('git', ['cat-file', '-e', `${tg.commit_sha}^{commit}`], { cwd });
+  } catch { return { ok: false, raison: 'fetch' }; }
+  try { await git.run('git', ['merge-base', '--is-ancestor', 'HEAD', tg.commit_sha], { cwd }); } catch { return { ok: false, raison: 'ahead' }; }
+  try { await git.run('git', ['merge', '--ff-only', '--quiet', tg.commit_sha], { cwd }); } catch { return { ok: false, raison: 'merge' }; }
+  db.prepare('UPDATE local_task_dir SET commit_sha = ?, updated_at = ? WHERE id = ?').run(tg.commit_sha, maintenant(), d.id);
+  onLog(t('log.chaine.local.pulled', { label: d.dir_label || '?', sha: tg.commit_sha.slice(0, 8) }));
+  return { ok: true };
+}
+
+/* Récupérer dans les dossiers ce que la chaîne a poussé : après chaque passe de la session de validation, et sur
+   demande depuis la carte. Ce qui ne peut pas avancer reste « à récupérer », avec sa raison. */
+async function rapatrier(localId, onLog = () => {}) {
+  const lt = db.prepare('SELECT * FROM local_task WHERE id = ?').get(Number(localId));
+  const val = lt ? sessionDeValidation(lt.id) : null;
+  if (!lt || !val) return [];
+  const res = [];
+  for (const { d, tg } of aRecuperer(lt, val)) {
+    let r;
+    try { r = await avancerDossier(lt, d, tg, onLog); } catch { r = { ok: false, raison: 'merge' }; }
+    if (!r.ok) onLog(t('log.chaine.local.pull-skipped', { label: d.dir_label || '?', raison: t(`local.chaine.pull.why.${r.raison}`) }));
+    res.push({ dir_id: d.id, label: d.dir_label || '?', sha: tg.commit_sha, ...r });
+  }
+  return res;
+}
+
+/* Pour la carte hors dépôt : la session de validation, l'état de sa chaîne, et les dossiers en retard sur elle. */
 function resume(localId) {
   const s = sessionDeValidation(localId);
   if (!s) return null;
   const c = chaineVerif.resume(s.id);
-  return { task_id: s.id, status: c ? c.status : null };
+  const lt = db.prepare('SELECT * FROM local_task WHERE id = ?').get(Number(localId));
+  const retard = lt ? aRecuperer(lt, s).map(({ d, tg }) => ({ dir_id: d.id, label: d.dir_label || '?', sha: tg.commit_sha })) : [];
+  return { task_id: s.id, status: c ? c.status : null, a_recuperer: retard };
 }
 
 /* La chaîne de la session hors dépôt a changé à l'édition : sa session de validation prend la nouvelle liste (vide :
@@ -111,4 +172,4 @@ function supprimer(localId) {
   if (s) tasks.supprimerTask(s.id);
 }
 
-module.exports = { synchroniser, resume, apresEdition, supprimer, sessionDeValidation };
+module.exports = { synchroniser, resume, apresEdition, supprimer, sessionDeValidation, rapatrier };

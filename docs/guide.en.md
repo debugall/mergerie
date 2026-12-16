@@ -1588,14 +1588,20 @@ with the ticket.
   later `Run again` will not converge on its own.
   **The validation chain**, with a branch: the same list as on a repository (verifiers in order, diagnosis skill,
   tests to write), which forces auto-push — it verifies the **pushed** branch. It does not run in your folder: at the
-  end of the pass, a repository **validation session** is created in **Coding** (“Validation · <label>”), whose
+  end of the pass, a repository **validation session** is created (“Validation · <label>”), whose
   projects are the recognised repositories of the pushed folders (through their `origin` remote), at their SHA; the
   ordinary chain runs there — base, branch, diagnosis, tests written, MR ready. A folder without a recognised remote
   stays out, and the log says why; each later pass makes it follow the new SHA. The local repo card shows the chain's
-  state and opens its validation session, whose card leads back to the local repo session. What the diagnosis fixes
-  or the tests step writes goes to the remote branch, from Mergerie's clone: a `git pull` in your folder brings it
-  back. The validation session is not run again by itself (its chain is); it goes away with the local repo session
-  when that one is deleted.
+  state and opens its validation session, whose card leads back to the local repo session. That validation session has
+  no line of its own: the **Coding** list shows (and counts) it only when you reach it through that link, and
+  **Supervision** reads its chain on the local repo session's line (“your turn” when it stops, with a button to it).
+  Its card says so and offers neither `Run`, nor follow-up, nor convergence: you follow its checks, diagnoses and fixes
+  there, and run its chain again. What the diagnosis fixes or the tests step writes goes to the remote branch, from
+  Mergerie's clone, then **comes down into your folder by itself** as a fast-forward (`git merge --ff-only`) — only
+  when no pass is running, the folder is on the session's branch, with no modified tracked file and no local commit
+  the remote branch lacks. Otherwise nothing moves, and the local repo card says a fix is **to get**: `Get them`
+  brings it once the folder is ready, or says why it is not. The validation session is not run again by itself (its
+  chain is); it goes away with the local repo session when that one is deleted.
   After coding, each folder exposes **`AI output`** — what the agent says it did, useful when the folder has not
   moved (incomplete prompt, the AI answered instead of coding) — and the session offers
   **`Send a follow-up`**: a fresh pass over the same folders that **resumes each one's session**, so the AI

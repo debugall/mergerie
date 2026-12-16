@@ -8,7 +8,11 @@
  *   — à la fin de la passe, la session de validation porte le dépôt reconnu au SHA poussé, et sa chaîne va
  *     au vert ; un dossier au remote inconnu n'y entre pas ; un nouveau SHA poussé est suivi ;
  *   — la carte hors dépôt dit l'état de la chaîne et ouvre la session de validation, qui ramène à elle et ne se
- *     relance pas ; supprimer la session hors dépôt emporte sa session de validation.
+ *     relance pas ; supprimer la session hors dépôt emporte sa session de validation ;
+ *   — la session de validation n'a pas de ligne à elle : ni dans la liste Codage (sauf venue par son lien), ni dans
+ *     Supervision, où sa chaîne se lit sur la ligne de la session hors dépôt ; sa carte ne propose ni Lancer ni suivi ;
+ *   — ce que la chaîne pousse (une correction) redescend dans le dossier en avance rapide quand il est propre et sur
+ *     sa branche ; sinon la carte dit « à récupérer », et « Récupérer » le fait une fois le dossier prêt.
  * Agent en dry-run, git réel, faux GitLab. */
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -101,6 +105,57 @@ describe('Hors dépôt : la chaîne de validation', () => {
     await attendreServeur(async () => ['passed', 'validated'].includes(((await app.api('GET', `/api/tasks/${valId}/chaine`)).body || {}).status), 'revérifiée', 60000);
   });
 
+  /* UNE CORRECTION DE LA CHAÎNE : un suivi de la session de validation, comme le diagnostic en envoie un — il commite
+     et pousse depuis le clone de Mergerie. Le dossier de l'utilisateur, propre et sur sa branche, la reçoit seul. */
+  const distante = () => git(connu.bare, ['rev-parse', 'refs/heads/feature/chaine-locale']);
+  const corrigerParLaChaine = async (instruction) => {
+    const r = await app.api('POST', `/api/tasks/${valId}/followup`, { instruction });
+    assert.equal(r.status, 200, r.text);
+    await waitForJobs(app.api);
+  };
+
+  test('une correction poussée par la chaîne redescend seule dans le dossier propre, en avance rapide', async () => {
+    assert.equal(git(connu.work, ['rev-parse', '--abbrev-ref', 'HEAD']), 'feature/chaine-locale');
+    const avant = git(connu.work, ['rev-parse', 'HEAD']);
+    await corrigerParLaChaine('Corrige le test rouge');
+    assert.notEqual(distante(), avant, 'la chaîne a poussé un commit');
+    assert.equal(git(connu.work, ['rev-parse', 'HEAD']), distante(), 'le dossier est au commit de la chaîne');
+    const lt = await local(ltId);
+    assert.deepEqual(lt.validation.a_recuperer, [], 'plus rien à récupérer');
+    assert.equal(app.db.prepare('SELECT commit_sha FROM local_task_dir WHERE task_id = ? AND repo_id = ?').get(ltId, repoId).commit_sha, distante());
+  });
+
+  test('dossier modifié : la correction attend, la carte le dit, « Récupérer » refuse puis avance une fois le dossier propre', async () => {
+    const fichier = fs.readdirSync(connu.work).find((f) => fs.statSync(path.join(connu.work, f)).isFile() && f !== '.git');
+    const original = fs.readFileSync(path.join(connu.work, fichier), 'utf8');
+    fs.writeFileSync(path.join(connu.work, fichier), `${original}\n// en cours\n`);
+    const avant = git(connu.work, ['rev-parse', 'HEAD']);
+    await corrigerParLaChaine('Corrige encore');
+    assert.equal(git(connu.work, ['rev-parse', 'HEAD']), avant, 'un dossier modifié ne bouge pas');
+    const retard = (await local(ltId)).validation.a_recuperer;
+    assert.equal(retard.length, 1);
+    assert.equal(retard[0].sha, distante());
+    const refus = await app.api('POST', `/api/local-tasks/${ltId}/chaine/recuperer`);
+    assert.equal(refus.status, 200, refus.text);
+    assert.deepEqual(refus.body.dossiers.map((d) => [d.ok, d.raison]), [[false, 'dirty']]);
+    fs.writeFileSync(path.join(connu.work, fichier), original);
+    const ok = await app.api('POST', `/api/local-tasks/${ltId}/chaine/recuperer`);
+    assert.deepEqual(ok.body.dossiers.map((d) => d.ok), [true]);
+    assert.equal(git(connu.work, ['rev-parse', 'HEAD']), distante());
+    assert.deepEqual((await local(ltId)).validation.a_recuperer, []);
+  });
+
+  test('Supervision : pas de ligne pour la session de validation, sa chaîne se lit sur la session hors dépôt', async () => {
+    await waitForJobs(app.api);
+    const c = (await app.api('GET', '/api/cockpit')).body;
+    const lignes = [...c.a_toi, ...c.pret, ...c.en_cours, ...c.termine];
+    assert.ok(!lignes.some((l) => l.task_id === valId), 'la session de validation n’a pas de ligne');
+    const sienne = lignes.find((l) => l.kind === 'local' && l.local_id === ltId);
+    assert.ok(sienne, 'la session hors dépôt en a une');
+    assert.equal(sienne.validation_task_id, valId);
+    assert.ok(sienne.chaine, 'avec l’état de la chaîne');
+  });
+
   describe('à l’écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     let nav; let page; const erreurs = [];
     before(async () => {
@@ -153,12 +208,37 @@ describe('Hors dépôt : la chaîne de validation', () => {
       const dConnu = (await local(ltId)).dirs[0];
       await page.locator(`#localList [data-local="${ltId}"] [data-frise-cible="${dConnu.id}"] .frise-phase.ph-validation`).waitFor({ state: 'attached' });
       assert.match(await ligne.textContent(), /Chaîne de validation/);
+      // La liste Codage ne la montre pas d'elle-même, et ne la compte pas.
+      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await page.locator('#taskList').waitFor();
+      assert.equal(await page.locator(`#taskList .task-row[data-task="${valId}"]`).count(), 0, 'pas dans la liste Codage');
+      const n = (await app.api('GET', '/api/tasks')).body.filter((x) => x.kind !== 'explore' && !x.local_task_id).length;
+      assert.equal(await page.locator('#kindCountCode').textContent(), String(n));
+      await page.locator('#tab-task .subnav [data-kind="local"]').click();
       await ligne.locator('[data-lchaine-open]').click();
       const carte = page.locator(`#taskList .task-row[data-task="${valId}"]`);
       await carte.waitFor();
       assert.match(await carte.locator('.task-validation-locale').textContent(), new RegExp(`#${ltId}`));
+      // Elle dit ce qu'elle est, et ne se lance ni ne se suit.
+      assert.match(await carte.locator('.task-validation-note').textContent(), new RegExp(`#${ltId}`));
+      assert.equal(await carte.locator('[data-trun], [data-tfollow], [data-tconverge], [data-tedit], [data-trunone]').count(), 0);
       await carte.locator('.task-validation-locale').click();
       await page.locator(`#localList [data-local="${ltId}"]`).waitFor();
+      assert.deepEqual(erreurs, []);
+    });
+
+    test('une correction en attente : la carte le dit, « Récupérer » l’amène dans le dossier', async () => {
+      const fichier = fs.readdirSync(connu.work).find((f) => fs.statSync(path.join(connu.work, f)).isFile() && f !== '.git');
+      const original = fs.readFileSync(path.join(connu.work, fichier), 'utf8');
+      fs.writeFileSync(path.join(connu.work, fichier), `${original}\n// en cours\n`);
+      await corrigerParLaChaine('Corrige depuis l’écran');
+      fs.writeFileSync(path.join(connu.work, fichier), original);
+      await page.evaluate(() => loadTasks());
+      const attente = page.locator(`#localList [data-local="${ltId}"] .task-chaine-pull`);
+      await attente.waitFor();
+      await attente.locator('[data-lchaine-pull]').click();
+      await attente.waitFor({ state: 'detached' });
+      assert.equal(git(connu.work, ['rev-parse', 'HEAD']), distante());
       assert.deepEqual(erreurs, []);
     });
   });
