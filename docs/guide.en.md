@@ -3824,8 +3824,9 @@ Three things to know before drawing:
   usual `Stop` applies.
 - **A pipeline stops on “Your turn”, never silently**: an agent question, a broken base, a merge
   conflict, an approval asked for. You answer in place, it carries on.
-- **Pipelines belong to this workstation.** They do not go into the team data repository: a pipeline is
-  handed over with `Export` / `Import`.
+- **A pipeline belongs to this workstation unless you share it.** `Share with the team`, in the editor's
+  bar, puts its drawing in the team data repository; unticked, it leaves it. Without a shared repository,
+  a pipeline is handed over with `Export` / `Import`.
 
 What does not exist (yet): nodes declared by a plugin, out-of-repo coding (the Coding node only works on
 tracked repositories), reviewing a branch that has no merge request.
@@ -3905,7 +3906,7 @@ Clicking a box opens its panel. It is generated from the node's type, always in 
 - what every node has: **Name**, **Note**, **Disabled** (the node is skipped), **Max time** in minutes
   (once exceeded, the node is stopped and the run goes to “Your turn”);
 - the settings of its type — the repository, branch, verifier and agent profile pickers all have their
-  search field; a prompt opens in `Full screen` and offers `Insert a variable`;
+  search field; a prompt (and any long text) opens in `Full screen` and offers `Insert a variable`;
 - its **Inputs**: for each, *where it comes from* — “default” (the node the arrow comes from), or the
   output of an **upstream** node, picked in a list filtered by type. Arrows say the **order**; data is
   picked here. In the common case, wiring is enough;
@@ -4049,7 +4050,13 @@ Nothing fires in demo mode.
   complete with your repositories and verifiers — it stays a draft while any are missing.
 - **`Duplicate`**: a full copy named “&lt;name&gt; (copy)”. It is born with its trigger **disarmed** —
   two identical pipelines must not answer the same event — and with no runs.
-- **`Export` / `Import`** (JSON): the way to hand a pipeline to a colleague. Repositories and verifiers
+- **`Share with the team`** (a box in the editor's bar, on a saved pipeline): its drawing goes to the shared
+  data repository, and the whole team sees and **edits** it — a save made elsewhere in the meantime is
+  flagged as usual (`Reload` or `Save as a copy`). Only the drawing travels: runs stay on the workstation
+  that makes them, and an automatic trigger arrives **disarmed** on the others' — each arms it at home. A
+  received pipeline whose name is already taken here gets the suffix “(équipe)”; a repository you do not
+  follow is flagged in the editor. A built-in template is not shared. The list says “shared with the team”.
+- **`Export` / `Import`** (JSON): the other way to hand a pipeline to a colleague. Repositories and verifiers
   are written in it by name; on import, those not found on this workstation (repositories, verifiers,
   agent profiles) are listed, to pick again.
 - **`History`**, in the editor: the last 20 saved versions. A version is shown on the canvas without

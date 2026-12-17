@@ -143,7 +143,7 @@ function plCompterAToi() { return plAToiDe(PL.ouverts).length; }
 
 function plLignePipeline(p) {
   const d = p.dernier;
-  const sous = [tr('plui.pl.noeuds', { n: p.noeuds, count: p.noeuds }), p.draft ? tr('plui.pl.brouillon') : '', p.builtin ? tr('plui.pl.livre') : ''].filter(Boolean).join(' · ');
+  const sous = [tr('plui.pl.noeuds', { n: p.noeuds, count: p.noeuds }), p.draft ? tr('plui.pl.brouillon') : '', p.builtin ? tr('plui.pl.livre') : '', p.shared ? tr('plui.pl.partage') : ''].filter(Boolean).join(' · ');
   const decl = plNomType(p.declencheur);
   const armer = p.automatique ? `<button type="button" class="pl-tag pl-bascule${p.enabled ? ' pl-vert' : ''}" data-action="pl-armer" data-uid="${esc(p.uid)}" data-on="${p.enabled ? 1 : 0}" aria-pressed="${p.enabled ? 'true' : 'false'}" title="${esc(tr(p.enabled ? 'plui.decl.desarmer-titre' : 'plui.decl.armer-titre'))}">${esc(tr(p.enabled ? 'plui.decl.arme' : 'plui.decl.desarme'))}</button>` : '';
   const dernier = d

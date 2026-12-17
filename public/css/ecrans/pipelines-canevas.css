@@ -206,7 +206,7 @@ textarea.pl-saisie { resize: vertical; min-height: 44px; line-height: 1.4; }
 .pl-aide-pied { display: flex; align-items: center; gap: 8px; padding: 10px 16px 12px; }
 
 /* ---- panneau ---- */
-.pl-panneau { flex: 0 0 330px; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-left: 1px solid var(--line); background: var(--panel); box-sizing: border-box; }
+.pl-panneau { flex: 0 0 var(--pl-panneau-l, 460px); min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-left: 1px solid var(--line); background: var(--panel); box-sizing: border-box; }
 /* Le panneau défile : ses blocs gardent leur hauteur, ils ne se tassent pas pour tenir. */
 .pl-panneau > *, .pl-pan-bloc > * { flex-shrink: 0; }
 .pl-pan-tete { display: flex; align-items: center; gap: 8px; }
@@ -274,16 +274,20 @@ textarea.pl-saisie { resize: vertical; min-height: 44px; line-height: 1.4; }
 
 /* ---- le prompt en plein écran ---- */
 .pl-plein { position: fixed; inset: 0; z-index: var(--z-plein); display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(2px); }
-.pl-plein-boite { width: min(980px, 94vw); height: min(720px, 90vh); display: flex; flex-direction: column; gap: 9px; padding: 14px 16px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--sh-3); }
+.pl-plein-boite { width: min(1400px, 96vw); height: min(1000px, 94vh); display: flex; flex-direction: column; gap: 9px; padding: 14px 16px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--sh-3); }
 .pl-plein-boite header { display: flex; align-items: baseline; gap: 10px; font-size: var(--fs-md); }
 .pl-plein-zone { flex: 1; resize: none; font-family: var(--ff-mono); font-size: var(--fs-sm); line-height: 1.5; }
 .pl-plein-boite footer { display: flex; align-items: center; gap: 8px; }
 
 @media (max-width: 1100px) {
   .pl-palette { flex-basis: 160px; }
-  .pl-panneau { flex-basis: 280px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .pl-fl-trait { transition: stroke-width var(--t-fast); }
   .pl-fl, .pl-etiq { transition: opacity var(--t-fast); }
 }
+
+/* La poignée qui règle la largeur du panneau d'un nœud (canevas.js, `plEdPoigneeCabler`). */
+.pl-panneau-poignee { flex: 0 0 6px; margin-right: -6px; position: relative; z-index: 1; cursor: col-resize; background: transparent; transition: background var(--t-fast); }
+.pl-panneau-poignee:hover, .pl-panneau-poignee:focus-visible, .pl-redim .pl-panneau-poignee { background: color-mix(in srgb, var(--accent) 45%, transparent); outline: none; }
+.pl-redim, .pl-redim * { cursor: col-resize !important; user-select: none; }

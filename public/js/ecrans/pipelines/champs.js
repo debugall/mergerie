@@ -161,8 +161,8 @@ function plEdChampLongCabler(x, el) {
   const plein = el.querySelector('[data-plein]');
   if (plein) plein.addEventListener('click', () => plEdPleinEcran(x.ed, x.cle, x.c, champ));
 }
-PLED_CHAMPS.texte_long = { html: (x) => plEdChampLongHtml(x, 3, false), cabler: plEdChampLongCabler };
-PLED_CHAMPS.prompt = { html: (x) => plEdChampLongHtml(x, 6, true), cabler: plEdChampLongCabler };
+PLED_CHAMPS.texte_long = { html: (x) => plEdChampLongHtml(x, 4, true), cabler: plEdChampLongCabler };
+PLED_CHAMPS.prompt = { html: (x) => plEdChampLongHtml(x, 10, true), cabler: plEdChampLongCabler };
 
 PLED_CHAMPS.nombre = {
   enLigne: true,

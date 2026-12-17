@@ -63,6 +63,7 @@ for (const t of ['store_sale_ancien', 'store_menage_ancien']) {
 db.exec('CREATE TABLE IF NOT EXISTS store_sale (tbl TEXT NOT NULL, rid INTEGER NOT NULL)');
 db.exec('CREATE TABLE IF NOT EXISTS store_menage (tbl TEXT NOT NULL)');
 
+let poserDeclencheurs = () => {};
 {
   const registre = require('../../data/store-registry');
   const aFichier = registre.REGISTRE.filter((e) => e.chemin && e.toFile
@@ -91,7 +92,12 @@ db.exec('CREATE TABLE IF NOT EXISTS store_menage (tbl TEXT NOT NULL)');
      échouait sur « no such table ». Les recréer à chaque démarrage coûte quelques
      millisecondes et supprime toute la classe de problèmes. */
   const recreer = (nom, corps) => { db.exec(`DROP TRIGGER IF EXISTS ${nom}`); db.exec(corps); };
-  for (const e of aFichier) {
+  /* UNE TABLE CRÉÉE PAR UNE TRANCHE PLUS TARDIVE (les pipelines, tranche 31) n'existe pas encore
+     ici : un déclencheur sur une table absente lève. On la saute, et `poserDeclencheursTardifs`
+     (appelée après la dernière tranche, `src/db/index.js`) repose ceux qui manquaient. */
+  const existeTable = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+  poserDeclencheurs = () => { for (const e of aFichier) {
+    if (!existeTable(e.table)) continue;
     for (const evenement of ['INSERT', 'UPDATE']) {
       const nom = `trg_${e.table}_sale_${evenement.toLowerCase()}`;
       recreer(nom, `CREATE TRIGGER ${nom}
@@ -101,7 +107,8 @@ db.exec('CREATE TABLE IF NOT EXISTS store_menage (tbl TEXT NOT NULL)');
     recreer(`trg_${e.table}_menage`, `CREATE TRIGGER trg_${e.table}_menage
              AFTER DELETE ON ${e.table}
              BEGIN INSERT INTO store_menage (tbl) VALUES ('${e.table}'); END`);
-  }
+  } };
+  poserDeclencheurs();
 
   /* LE JOUR OÙ LA COLONNE APPARAÎT, LES PAGES DÉJÀ ÉCRITES DEVIENNENT PRIVÉES — et celles qui
      étaient déjà dans le dépôt doivent en SORTIR. Sans ce balayage, leurs fichiers resteraient
@@ -187,3 +194,6 @@ db.exec('CREATE TABLE IF NOT EXISTS store_menage (tbl TEXT NOT NULL)');
     }
   }
 }
+
+/** Repose les déclencheurs une fois TOUTES les tranches passées : ceux des tables créées après celle-ci. */
+module.exports = { poserDeclencheursTardifs: () => poserDeclencheurs() };

@@ -92,6 +92,11 @@ button.pl-tag.pl-bascule:hover, button.pl-tag.pl-bascule:focus-visible { border-
 
 /* ---- Les fenêtres (éditeur, « Lancer… ») : toute la place, le dessin au centre ---- */
 .modal-box.pl-fenetre { position: relative; width: min(1600px, 97vw); max-width: none; height: min(940px, 93vh); max-height: none; padding: 0; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+/* Plein écran : la fenêtre prend tout l'écran, sans marge ni plafond (fenetre.js, `plPleinEcranPoser`). */
+.modal-box.pl-fenetre.pl-plein-ecran { position: fixed; inset: 0; width: auto; height: auto; border-radius: 0; }
+.modal:has(> .pl-plein-ecran) { padding: 0; overflow: hidden; }
+.pl-partage { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted-text); white-space: nowrap; cursor: pointer; }
+.pl-partage input { margin: 0; }
 .pl-fenetre > .modal-outils { position: absolute; top: 15px; right: 16px; height: auto; }
 .pl-fenetre > h3 { grid-column: 1; grid-row: 1; margin: 0; padding: 14px 4px 12px 16px; font-size: var(--fs-lg); align-self: center; max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--line); height: 100%; display: flex; align-items: center; }
 .pl-fenetre > h3:first-of-type { padding-right: 4px; }

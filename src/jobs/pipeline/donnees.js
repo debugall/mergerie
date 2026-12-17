@@ -1,7 +1,8 @@
 'use strict';
 /* LES PIPELINES ENREGISTRÉS : créer, lire, enregistrer (une version à chaque fois, les 20 dernières
-   gardées), dupliquer, exporter, importer, supprimer. De poste : rien ne part dans le dépôt de données
-   partagé. Un pipeline dont le document a des erreurs s'enregistre en BROUILLON, non lançable. */
+   gardées), dupliquer, exporter, importer, partager, supprimer. De poste par défaut ; coché « partager »,
+   le dessin part dans le dépôt de données (`data/store-registry.js`, table `pipeline`) et tout le monde
+   le modifie. Un pipeline dont le document a des erreurs s'enregistre en BROUILLON, non lançable. */
 const db = require('../../db');
 const { ulid } = require('../../core/ulid');
 const { t } = require('../../core/i18n');
@@ -17,7 +18,7 @@ const refus = (message, status = 400, extra = {}) => Object.assign(new Error(mes
 
 function decoder(p) {
   if (!p) return null;
-  return { ...p, definition: lire(p.definition_json, {}), trigger: lire(p.trigger_json, {}) || {}, enabled: !!p.enabled, draft: !!p.draft, builtin: !!p.builtin };
+  return { ...p, definition: lire(p.definition_json, {}), trigger: lire(p.trigger_json, {}) || {}, enabled: !!p.enabled, draft: !!p.draft, builtin: !!p.builtin, shared: !!p.shared };
 }
 const parUid = (uid) => decoder(db.prepare('SELECT * FROM pipeline WHERE uid = ?').get(String(uid)));
 const tous = () => db.prepare('SELECT * FROM pipeline ORDER BY name COLLATE NOCASE').all().map(decoder);
@@ -141,7 +142,20 @@ function supprimer(uid, { nonTermines }) {
   return { ok: true, lancements: n };
 }
 
-const versions = (uid) => db.prepare('SELECT n, saved_at FROM pipeline_version WHERE pipeline_uid = ? ORDER BY n DESC').all(uid);
+/* UN DESSIN REÇU DU DÉPÔT n'est pas passé par `enregistrer` : l'historique de CE poste ne le connaît pas
+   encore. Il y entre à la première lecture de l'historique, sous son numéro — de quoi revenir plus tard à la
+   version qu'un collègue avait posée avant la sienne. */
+function rattraperVersion(uid) {
+  const p = parUid(uid);
+  if (!p) return;
+  const der = db.prepare('SELECT n, definition_json FROM pipeline_version WHERE pipeline_uid = ? ORDER BY n DESC LIMIT 1').get(uid);
+  if (der && (der.n >= p.version || der.definition_json === JSON.stringify(p.definition))) return;
+  ajouterVersion(uid, p.version, p.definition);
+}
+const versions = (uid) => {
+  rattraperVersion(uid);
+  return db.prepare('SELECT n, saved_at FROM pipeline_version WHERE pipeline_uid = ? ORDER BY n DESC').all(uid);
+};
 function version(uid, n) {
   const v = db.prepare('SELECT n, saved_at, definition_json FROM pipeline_version WHERE pipeline_uid = ? AND n = ?').get(uid, Number(n));
   if (!v) throw refus(t('pl.err.version-introuvable'), 404);
@@ -171,6 +185,16 @@ function importer(doc) {
   return { ...cree, a_rechoisir: referencesManquantes(migre) };
 }
 
+/* PARTAGER AVEC L'ÉQUIPE, ou cesser. L'écriture de la ligne suffit : le déclencheur de la table met le fichier
+   dans la file, et l'écoulement le pose dans le dépôt — ou l'en retire. Un pipeline livré ne se partage pas. */
+function partager(uid, shared) {
+  const p = parUid(uid);
+  if (!p) throw refus(t('pl.err.introuvable'), 404);
+  if (p.builtin && shared) throw refus(t('pl.err.livre'), 409);
+  db.prepare('UPDATE pipeline SET shared = ? WHERE uid = ?').run(shared ? 1 : 0, uid);
+  return parUid(uid);
+}
+
 /* Armer ou désarmer le déclencheur automatique. Refusé sur un brouillon. */
 function activer(uid, enabled, { controle } = {}) {
   const p = parUid(uid);
@@ -185,5 +209,5 @@ const ecrireTrigger = (uid, trigger) => db.prepare('UPDATE pipeline SET trigger_
 
 module.exports = {
   VERSIONS_GARDEES, refus,
-  parUid, tous, valider, referencesManquantes, creer, enregistrer, dupliquer, supprimer, versions, version, restaurer, exporter, importer, activer, ecrireTrigger, nomCopie,
+  parUid, tous, valider, referencesManquantes, creer, enregistrer, dupliquer, supprimer, versions, version, restaurer, exporter, importer, partager, activer, ecrireTrigger, nomCopie,
 };

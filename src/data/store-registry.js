@@ -1916,8 +1916,58 @@ const REGISTRE = [
   { table: 'verif_plan', famille: 'L', note: 'les préparations de vérification (Git → Vérificateur) : personnelles, elles restent sur CE poste' },
   { table: 'verif_plan_run', famille: 'L', note: 'les lancements d’une préparation de CE poste ; les rapports de vérification, eux, voyagent' },
   { table: 'verif_chaine', famille: 'L', note: 'l’avancement de la chaîne de validation d’une session sur CE poste — c’est lui qui lance ses vérifications' },
-  { table: 'pipeline', famille: 'L', note: 'les pipelines dessinés sur CE poste : on se les passe par export / import, pas par le dépôt d’équipe' },
-  { table: 'pipeline_version', famille: 'L', note: 'les 20 derniers enregistrements d’un pipeline de CE poste' },
+  {
+    table: 'pipeline', famille: 'P', cle: 'uid', chemin: 'pipelines/{uid}.json', fusion: 'last-writer',
+    /* PIPELINE PAR PIPELINE, comme une page de notes : on dessine d'abord pour soi, la case « Partager avec
+       l'équipe » de l'éditeur décide. Partagé, tout le monde le modifie ; « modifié ailleurs » protège
+       l'enregistrement, et chacun garde son historique de versions.
+       LE DESSIN SEUL VOYAGE. Le document est déjà portable : un dépôt s'y écrit `forge:projet`, un
+       vérificateur et un profil par leur nom (`jobs/pipeline/depots.js`). Ne partent pas :
+       `enabled` — un déclencheur armé partagé partirait sur chaque poste de l'équipe, il arrive donc
+       DÉSARMÉ et chacun l'arme chez lui —, `trigger_json` (l'état du déclencheur sur CE poste : depuis
+       quand, quelles têtes déjà vues) et `shared` (un fichier présent EST partagé). Un pipeline livré
+       ne part jamais : chaque poste a le sien. */
+    locales: ['enabled', 'trigger_json', 'shared'],
+    note: 'le dessin d’un pipeline coché « partager » ; ses lancements restent sur le poste qui les fait',
+    partageable: (r) => Boolean(r.shared) && !r.builtin,
+    commitMessage: (r) => `pipeline "${String(r.name || '').slice(0, 50)}"`,
+    toFile: (r) => {
+      let definition = {};
+      try { definition = JSON.parse(r.definition_json || '{}'); } catch { definition = {}; }
+      return {
+        uid: r.uid,
+        name: r.name,
+        definition,
+        version: r.version,
+        draft: r.draft ? 1 : 0,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+      };
+    },
+    fromFile: (doc, ctx) => {
+      if (!doc || !doc.uid || !doc.definition) return null;
+      /* `pipeline.name` est UNIQUE : un pipeline de ce poste porte peut-être déjà ce nom. Le reçu prend
+         alors le suffixe « (équipe) » plutôt que de faire échouer toute l'hydratation. */
+      let name = String(doc.name || doc.uid);
+      if (ctx.nomPris('pipeline', 'name', name, doc.uid)) {
+        const base = `${name} (équipe)`;
+        name = base;
+        for (let i = 2; ctx.nomPris('pipeline', 'name', name, doc.uid); i += 1) name = `${base} ${i}`;
+      }
+      return {
+        uid: doc.uid,
+        name,
+        definition_json: JSON.stringify(doc.definition),
+        version: Number(doc.version) || 1,
+        draft: doc.draft ? 1 : 0,
+        // DANS LE DÉPÔT, DONC PARTAGÉ — sinon le poste qui reçoit retirerait le fichier au premier écoulement.
+        shared: 1,
+        created_at: doc.created_at,
+        updated_at: doc.updated_at,
+      };
+    },
+  },
+  { table: 'pipeline_version', famille: 'L', note: 'les 20 derniers enregistrements d’un pipeline SUR CE POSTE ; un dessin reçu du dépôt y entre à la première lecture de l’historique (`donnees.versions`)' },
   { table: 'pipeline_run', famille: 'L', note: 'les lancements d’un pipeline : c’est CE poste qui les fait avancer' },
   { table: 'pipeline_run_node', famille: 'L', note: 'les passages d’un lancement sur CE poste ; les sessions, rapports et vérifications qu’ils créent, eux, suivent leur propre règle' },
   { table: 'pipeline_run_log', famille: 'L', note: 'le journal de pipeline d’un lancement, et celui d’un déclencheur, sur CE poste' },
@@ -2123,6 +2173,7 @@ function cleNaturelle(table) {
    est un « UNIQUE constraint failed » qui attend son équipe. */
 const UNIQUES_SANS_CLE = {
   'agent.name': 'le slug est dérivé du nom : même nom, même slug, donc déjà rapproché',
+  'pipeline.name': 'deux pipelines de même nom sur deux postes sont deux dessins : le reçu prend le suffixe « (équipe) » (`fromFile`, `ctx.nomPris`)',
   'verifier_command.verifier_id+position': 'liste fille remplacée en bloc avec son vérificateur',
   'verifier_repo.verifier_id+repo_id': 'liste fille remplacée en bloc avec son vérificateur',
   'verifier_group.verifier_id+group_id': 'liste fille remplacée en bloc avec son vérificateur',

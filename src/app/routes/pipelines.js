@@ -16,7 +16,7 @@ function vuePipeline(p, { derniers = null, complet = true } = {}) {
   const d = declencheurs.declencheurDe(p);
   const v = complet ? donnees.valider(p.definition, { nom: p.name }) : null;
   return {
-    uid: p.uid, name: p.name, enabled: p.enabled, draft: p.draft, builtin: p.builtin, version: p.version,
+    uid: p.uid, name: p.name, enabled: p.enabled, draft: p.draft, builtin: p.builtin, shared: p.shared, version: p.version,
     created_at: p.created_at, updated_at: p.updated_at,
     declencheur: d ? d.type : null, automatique: !!(d && d.type !== 'declencheur.manuel'),
     noeuds: (p.definition.noeuds || []).length,
@@ -83,6 +83,10 @@ app.delete('/api/pipelines/:uid', wrap((req, res) => {
   const p = exiger(req.params.uid);
   const ouverts = stock.nonTermines(p.uid).filter((id) => { const r = stock.lireRun(id); return r && !r.stopped_at; });
   res.json(donnees.supprimer(p.uid, { nonTermines: ouverts }));
+}));
+/* « Partager avec l'équipe » : le dessin part dans le dépôt de données (ou en sort), sans toucher au reste. */
+app.post('/api/pipelines/:uid/share', wrap((req, res) => {
+  res.json(vuePipeline(donnees.partager(exiger(req.params.uid).uid, !!(req.body && req.body.shared))));
 }));
 app.post('/api/pipelines/:uid/duplicate', wrap((req, res) => res.json(vuePipeline(donnees.dupliquer(exiger(req.params.uid).uid)))));
 app.get('/api/pipelines/:uid/versions', wrap((req, res) => res.json({ versions: donnees.versions(exiger(req.params.uid).uid) })));

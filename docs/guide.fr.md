@@ -4016,8 +4016,9 @@ Trois choses à savoir avant de dessiner :
   s'applique.
 - **Un pipeline s'arrête sur « À toi », jamais en silence** : question d'agent, base cassée, conflit de
   merge, approbation demandée. Tu réponds sur place, il reprend.
-- **Les pipelines sont de ce poste.** Ils ne partent pas dans le dépôt de données d'équipe : on se passe
-  un pipeline par `Exporter` / `Importer`.
+- **Un pipeline est de ce poste, sauf si tu le partages.** `Partager avec l'équipe`, dans la barre de
+  l'éditeur, pose son dessin dans le dépôt de données d'équipe ; décoché, il en sort. Sans dépôt partagé,
+  on se passe un pipeline par `Exporter` / `Importer`.
 
 Ce qui n'existe pas (encore) : des nœuds déclarés par un plugin, le codage hors dépôt (le nœud Codage ne
 travaille que sur des dépôts suivis), la review d'une branche sans merge request.
@@ -4096,13 +4097,17 @@ pas exister.
 
 #### Le panneau d'un nœud, le panneau d'une flèche
 
-Cliquer une boîte ouvre son panneau. Il est généré depuis le type du nœud, toujours dans le même ordre :
+Cliquer une boîte ouvre son panneau. Il est large de 460 px ; la poignée sur son bord gauche l'élargit ou
+le rétrécit (flèches du clavier aussi, double-clic pour revenir à la largeur par défaut), et la largeur est
+retenue. Le bouton à côté de `Fermer`, dans la barre de l'éditeur comme dans `Lancer…`, passe la fenêtre en
+**plein écran** ; Échap ou un second clic en sort, et le choix est retenu.
+Le panneau est généré depuis le type du nœud, toujours dans le même ordre :
 
 - ce qui est commun à tous : **Nom**, **Note**, **Désactivé** (le nœud est sauté), **Délai max** en minutes
   (dépassé, le nœud est arrêté et le lancement passe sur « À toi ») ;
 - les réglages propres au type — les sélecteurs de dépôts, de branches, de vérificateurs et de profils
-  d'agent ont tous leur champ de recherche ; un prompt s'ouvre en `Plein écran` et propose
-  `Insérer une variable` ;
+  d'agent ont tous leur champ de recherche ; un prompt (et tout texte long) s'ouvre en `Plein écran` et
+  propose `Insérer une variable` ;
 - ses **Entrées** : pour chacune, *d'où elle vient* — « par défaut » (le nœud d'où vient la flèche), ou la
   sortie d'un nœud **en amont**, choisie dans une liste filtrée par type. Les flèches disent l'**ordre** ;
   les données se choisissent ici. Dans le cas courant, relier suffit ;
@@ -4251,7 +4256,14 @@ Rien ne se déclenche en mode démo.
   copie, à compléter avec ses dépôts et ses vérificateurs — elle reste en brouillon tant qu'il en manque.
 - **`Dupliquer`** : une copie complète nommée « &lt;nom&gt; (copie) ». Elle naît avec son déclencheur
   **désarmé** — deux pipelines identiques ne doivent pas répondre au même événement — et sans lancements.
-- **`Exporter` / `Importer`** (JSON) : la façon de passer un pipeline à un collègue. Dépôts et
+- **`Partager avec l'équipe`** (case de la barre de l'éditeur, sur un pipeline enregistré) : son dessin
+  part dans le dépôt de données partagé, et toute l'équipe le voit et le **modifie** — un enregistrement
+  fait ailleurs entre-temps est signalé comme d'habitude (`Recharger` ou `Enregistrer comme copie`).
+  Seul le dessin voyage : les lancements restent sur le poste qui les fait, et un déclencheur automatique
+  arrive **désarmé** chez les autres — chacun l'arme chez lui. Un pipeline reçu dont le nom est déjà pris
+  sur ce poste prend le suffixe « (équipe) » ; un dépôt qu'on ne suit pas est signalé dans l'éditeur. Un
+  modèle livré ne se partage pas. La liste dit « partagé avec l'équipe ».
+- **`Exporter` / `Importer`** (JSON) : l'autre façon de passer un pipeline à un collègue. Dépôts et
   vérificateurs y sont écrits par leur nom ; à l'import, ceux qui sont introuvables sur ce poste (dépôts,
   vérificateurs, profils d'agent) sont listés, à re-choisir.
 - **`Historique`**, dans l'éditeur : les 20 dernières versions enregistrées. Une version s'affiche sur le

@@ -26,6 +26,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS pipeline (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 )`);
+/* PARTAGÉ AVEC L'ÉQUIPE, pipeline par pipeline (case de l'éditeur) : le dessin part alors dans le dépôt de
+   données (`pipelines/<uid>.json`). Non partagé par défaut — un pipeline se dessine d'abord pour soi. */
+try { db.exec('ALTER TABLE pipeline ADD COLUMN shared INTEGER NOT NULL DEFAULT 0'); } catch { /* déjà là */ }
 db.exec(`CREATE TABLE IF NOT EXISTS pipeline_version (
   id INTEGER PRIMARY KEY,
   pipeline_uid TEXT NOT NULL,

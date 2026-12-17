@@ -252,6 +252,12 @@ function contexte() {
         () => db.prepare(`SELECT slug FROM ${table} WHERE id = ?`).get(Number(id)));
       return r ? r.slug : null;
     },
+    /** Un nom unique PAR UN AUTRE uid sur ce poste ? Un pipeline reçu dont le nom est déjà pris ici
+        (`pipeline.name` est UNIQUE) se renomme au lieu de faire échouer l'hydratation. */
+    nomPris(table, colonne, valeur, uid) {
+      const r = db.prepare(`SELECT uid FROM ${table} WHERE ${colonne} = ? COLLATE NOCASE`).get(String(valeur));
+      return !!(r && r.uid !== uid);
+    },
     idParSlug(table, slug) {
       if (!slug) return null;
       const r = memoise(`is:${table}:${slug}`,
