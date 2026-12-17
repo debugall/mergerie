@@ -391,6 +391,48 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
   });
 
+  /* LA CARTE D'UN AGENT DE DOMAINE N'EST PAS UNE RANGÉE DE BADGES : version et taille sont une
+     ligne de repères en texte discret ; aucune pastille pleine dans le bloc connaissance. */
+  test('version et tokens tiennent en une ligne discrète, sans badge', async () => {
+    await allerAgents();
+    const bloc = carteDomaine().locator('.agent-knowledge');
+    await bloc.waitFor();
+    assert.equal(await bloc.locator('.badge').count(), 0, 'plus de badge dans la ligne connaissance');
+    const metas = await bloc.locator('.agent-k-meta').allInnerTexts();
+    assert.match(metas[0], /^v\d+$/, 'la version d’abord');
+    assert.ok(metas.some((m) => /token/i.test(m)), `la taille en tokens : ${metas.join(' | ')}`);
+  });
+
+  /* LA CRÉATION : un libellé qui nomme l'agent, et les dépôts cochés qui remontent en tête. */
+  test('à la création, le libellé nomme l’agent et les dépôts cochés passent en tête', async () => {
+    await allerAgents();
+    await page.locator('#btnNewDomainAgent').click();
+    await page.waitForSelector('#domainModal:not([hidden])');
+    const ordre = () => page.locator('#domainRepos .agent-repo-row').evaluateAll((ls) => ls.map((l) => l.querySelector('span').textContent));
+    // Un troisième dépôt est ajouté plus haut dans ce fichier : on compare à l'ordre d'origine.
+    const origine = await ordre();
+    assert.equal(origine[0], 'groupe/api-core');
+    const dernier = origine[origine.length - 1];
+    assert.notEqual(dernier, 'groupe/api-core');
+    await page.locator('#domainRepos .agent-repo-row', { hasText: dernier }).locator('.dom-repo').click();
+    assert.deepEqual(await ordre(), [dernier, ...origine.filter((x) => x !== dernier)], 'le dépôt coché remonte');
+    await page.locator('#domainRepos .agent-repo-row', { hasText: dernier }).locator('.dom-repo').click();
+    assert.deepEqual(await ordre(), origine, 'décoché, il reprend sa place');
+
+    await page.locator('#domainName').fill('Facturation maison');
+    await page.locator('#domainSubject').fill('la facturation : calcul, remises, export comptable');
+    await page.locator('#domainStart').click();
+    await page.waitForSelector('#domainModal', { state: 'hidden' });
+    await attendreServeur(async () => (await app.api('GET', '/api/tasks')).body.some((x) => /facturation/i.test(x.prompt)),
+      'la cartographie est partie');
+    await waitForJobs(app.api, { timeout: 120000 });
+    const parNom = async () => (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Facturation maison');
+    await attendreServeur(async () => !!(await parNom()), 'l’agent porte le libellé saisi');
+    const a = await parNom();
+    assert.ok(a.is_domain);
+    assert.match(a.knowledge_prompt, /facturation/, 'le sujet reste le sujet');
+  });
+
   test('aucune erreur JavaScript pendant tout ce parcours', () => {
     assert.deepEqual(erreurs, []);
   });

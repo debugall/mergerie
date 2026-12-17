@@ -1707,7 +1707,11 @@ It asks one `chercheur` per repository whether it is involved, then writes a doc
 structure — scope, repositories, entry points, mechanisms, types, configuration, tests, pitfalls, not
 found, team notes. **Every quoted path is opened inside the clone**; a path that does not exist is marked
 *(unverified)* and counted on the card. The agent is created directly: it has no effect until you launch
-it, and its knowledge can be edited.
+it, and its knowledge can be edited. An optional **label** names it; left empty, the cartographer suggests
+a name from the subject (a number is added if it is taken). In *Where to look*, a ticked repository
+**moves to the top of the list** and returns to its place once unticked. On the agent's card, version,
+size in tokens and age fit on **one discreet line**; only the signals that call for action (unverified
+paths, gaps, a version to validate) are in colour.
 
 **Trying before saving.** The editor's *Try* button opens a session carried by the profile **as it
 stands in the form** — its model, its tools, its subagents, its system prompt — without creating an

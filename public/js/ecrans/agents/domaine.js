@@ -17,6 +17,7 @@ let knowledgeCarte = null; // la carte de la version affichée, pour l'export
 async function ouvrirDomainModal() {
   await loadRepoOptions();
   $('#domainSubject').value = '';
+  $('#domainName').value = '';
   $('#domainWorkflows').checked = true;
   /* Une branche par dépôt, en combo à recherche ; vide = branche par défaut. Hors du `<label>` :
      un clic dans le combo ne doit pas cocher le dépôt. */
@@ -26,10 +27,22 @@ async function ouvrirDomainModal() {
     + `<div class="muted" data-no-match hidden>${esc(tr('agents.skills.no-match'))}</div>`;
   wireCombo($('#domainRepos'), 'dom-branch', chargerBranchesAgent);
   $('#domainModal').hidden = false;
-  $('#domainSubject').focus();
+  $('#domainName').focus();
 }
 
 onEl($('#btnNewDomainAgent'), 'click', ouvrirDomainModal);
+/* LES DÉPÔTS COCHÉS EN TÊTE : sur une liste de cent dépôts filtrée puis défiltrée, on ne retrouvait
+   plus ce qu'on avait choisi. Cocher remonte le dépôt, décocher le rend à sa place alphabétique. */
+onEl($('#domainRepos'), 'change', (e) => {
+  if (!e.target.classList.contains('dom-repo')) return;
+  const box = $('#domainRepos');
+  const rang = new Map(repoOptions.map((r, i) => [String(r.id), i]));
+  const lignes = [...box.querySelectorAll('.agent-repo-row')];
+  lignes.sort((a, b) => (Number(b.querySelector('.dom-repo').checked) - Number(a.querySelector('.dom-repo').checked))
+    || (rang.get(a.dataset.repo) - rang.get(b.dataset.repo)));
+  const fin = box.querySelector('[data-no-match]');
+  for (const l of lignes) box.insertBefore(l, fin);
+});
 onEl($('#domainCancel'), 'click', () => { $('#domainModal').hidden = true; });
 onEl($('#domainForm'), 'submit', async (e) => {
   e.preventDefault();
@@ -39,7 +52,7 @@ onEl($('#domainForm'), 'submit', async (e) => {
     repo_id: Number(c.value), branch: c.closest('.agent-repo-row').querySelector('.dom-branch').value,
   }));
   try {
-    await busy($('#domainStart'), () => api('/agents/domain', { method: 'POST', body: { subject, repos, workflows: $('#domainWorkflows').checked } }));
+    await busy($('#domainStart'), () => api('/agents/domain', { method: 'POST', body: { subject, name: $('#domainName').value.trim(), repos, workflows: $('#domainWorkflows').checked } }));
     $('#domainModal').hidden = true;
     toast(tr('agents.domain.started'));
     // La cartographie est une session comme une autre : on va la regarder tourner.

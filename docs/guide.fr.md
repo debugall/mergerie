@@ -1793,7 +1793,11 @@ demande à un `chercheur` par dépôt si celui-ci est concerné, puis écrit un 
 imposée — périmètre, dépôts, points d'entrée, mécanismes, types, configuration, tests, pièges, non
 trouvé, notes de l'équipe. **Chaque chemin cité est ouvert sous le clone** ; un chemin qui n'existe pas
 est marqué *(non vérifié)* et compté sur la carte. L'agent est créé directement : il n'a aucun effet
-tant qu'on ne le lance pas, et sa connaissance se modifie.
+tant qu'on ne le lance pas, et sa connaissance se modifie. Un **libellé** facultatif le nomme ; laissé
+vide, c'est le cartographe qui propose un nom d'après le sujet (un numéro s'ajoute s'il est déjà pris).
+Dans *Où chercher*, un dépôt coché **remonte en tête de la liste** et reprend sa place une fois décoché.
+Sur la carte de l'agent, version, taille en tokens et âge tiennent en **une ligne discrète** ; seuls
+les signaux qui demandent un geste (chemins non vérifiés, trous, version à valider) sont en couleur.
 
 **Essayer avant d'enregistrer.** Le bouton *Essai* de l'éditeur ouvre une session portée par le profil
 **tel qu'il est dans le formulaire** — son modèle, ses outils, ses sous-agents, son prompt système —

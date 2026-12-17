@@ -42,7 +42,10 @@
 .agent-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .agent-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .agent-desc { font-size: var(--fs-sm); }
-.agent-knowledge { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.agent-knowledge { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--muted); }
+.agent-k-meta { color: var(--muted); }
+.agent-k-sep { color: var(--line); }
+.agent-k-signal { color: var(--amber-text, var(--amber)); font-weight: 600; }
 .agent-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 /* L'âge est un BOUTON : il ouvre les commits qui ont vieilli la carte. Il n'a ni cadre ni
    fond — un badge cliquable, pas un bouton de plus dans une ligne qui en compte déjà dix —

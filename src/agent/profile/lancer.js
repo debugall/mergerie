@@ -10,7 +10,7 @@ const jobs = require('../../jobs');
 const { exigerApprobation, lire, parCle, repos } = require('./modele');
 const { materialize } = require('./prompt');
 
-function lancer(agent, { mode = 'ask', question = '', repoIds = null, branches = null, triggeredBy = 'manual', agentIdSur = null, workflows = false } = {}) {
+function lancer(agent, { mode = 'ask', question = '', repoIds = null, branches = null, triggeredBy = 'manual', agentIdSur = null, workflows = false, nomDomaine = null } = {}) {
   /* DES PERMISSIONS OU UN HORAIRE VENUS D'AILLEURS NE TOURNENT PAS AVANT D'AVOIR ÉTÉ VUS ICI.
      Une porte pour le lancement manuel, la planification et la mise à jour d'un agent de
      domaine — tous passent par ici. */
@@ -40,6 +40,7 @@ function lancer(agent, { mode = 'ask', question = '', repoIds = null, branches =
     // La demande TELLE QU'ELLE A ÉTÉ TAPÉE : c'est elle qui titre le rapport, nomme la carte
     // et devient le sujet d'un agent de domaine — jamais le prompt composé.
     agentQuestion: String(question || '').trim() || null,
+    agentDomainName: nomDomaine,
   });
   const task = db.prepare('SELECT * FROM task WHERE id = ?').get(taskId);
   const job = jobs.startTaskJob(taskId, 'run');

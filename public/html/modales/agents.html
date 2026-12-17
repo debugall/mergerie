@@ -136,6 +136,9 @@
         <h3 data-i18n="agents.domain.title">Nouvel agent de domaine</h3>
         <p class="muted" style="max-width:700px" data-i18n="agents.domain.intro">Donne un sujet. Le cartographe fouille les dépôts, écrit la carte du sujet — chemins, mécanismes, configuration, tests — et en fait un agent qu'on pourra interroger ou faire coder.</p>
         <form id="domainForm" class="form">
+            <label><span data-i18n="agents.domain.name">Libellé de l'agent (facultatif)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.domain.name-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <input id="domainName" type="text" maxlength="120" autocomplete="off" placeholder="ex. Notifications" data-i18n-placeholder="agents.domain.name-ph" />
+            </label>
             <label><span data-i18n="agents.domain.subject">Sujet à cartographier</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.domain.subject-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
                 <textarea id="domainSubject" rows="4" required placeholder="ex. les notifications : où elles sont émises, par quel mécanisme, quels types existent, où est la config, comment on les teste" data-i18n-placeholder="agents.domain.subject-ph"></textarea>
             </label>

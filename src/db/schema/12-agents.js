@@ -90,6 +90,9 @@ try { db.exec("ALTER TABLE task ADD COLUMN triggered_by TEXT NOT NULL DEFAULT 'm
    libellé de la carte viennent tous de la question d'origine ; sans cette colonne, ils
    recopiaient la première ligne du gabarit (« Sujet à cartographier : »). */
 try { db.exec('ALTER TABLE task ADD COLUMN agent_question TEXT'); } catch { /* déjà présente */ }
+/* LE LIBELLÉ VOULU pour l'agent de domaine qu'une cartographie créera : saisi à la création, il
+   l'emporte sur le nom que propose le cartographe. Nul = le nom du cartographe, comme avant. */
+try { db.exec('ALTER TABLE task ADD COLUMN agent_domain_name TEXT'); } catch { /* déjà présente */ }
 db.exec('CREATE INDEX IF NOT EXISTS idx_task_agent ON task(agent_id)');
 // Plafond de runs déclenchés par un horaire, par jour. 0 = illimité.
 try { db.exec('ALTER TABLE config ADD COLUMN agent_auto_max INTEGER NOT NULL DEFAULT 10'); } catch { /* déjà présente */ }

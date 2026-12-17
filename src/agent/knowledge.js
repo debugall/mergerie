@@ -266,7 +266,7 @@ async function ingest(task, agentCarto, texte, onLog = () => {}) {
     return { agent_id: majDe.id, version: v.version, status: 'pending' };
   }
 
-  const nom = nomLibre(tete.name.trim());
+  const nom = nomLibre(String(task.agent_domain_name || tete.name).trim());
   const cree = modele.creer({
     name: nom,
     description: t('agents.knowledge.created-desc', { subject: task.prompt ? '' : '' }).trim() || '',

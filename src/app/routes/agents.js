@@ -151,6 +151,8 @@ app.post('/api/agents/domain', wrap((req, res) => {
   const branches = Object.fromEntries(choisis.filter((r) => r.branch).map((r) => [Number(r.repo_id), String(r.branch)]));
   res.json(agentprofile.lancer(carto, {
     mode: 'ask', question: subject, repoIds, branches, triggeredBy: 'manual', workflows: !!corps.workflows,
+    // Le libellé saisi : il nommera l'agent créé (sinon, le nom que propose le cartographe).
+    nomDomaine: String(corps.name || '').trim() || null,
   }));
 }));
 /* Déclencher un tick d'horaire à la main. Attendre la minute dans un test serait un pari sur
