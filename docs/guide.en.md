@@ -78,6 +78,9 @@ pipeline, coverage —, where what leads somewhere stays clickable.
 **smallest first**, **oldest first**, **lowest score**. The size and the age are written on every card;
 what was missing was being able to use them. The choice is remembered, and it sits on the same row as the
 author chips: who, and in which order, are two ways of narrowing the same queue.
+**Long queues open at once**: fifty cards, then **Show more**. Search, filters and sorting still cover the
+whole queue, and **Review** launches everything the filters keep, not only the cards on screen; a report
+opened from a link or a notification is shown even beyond.
 
 **What asks for nothing more is counted in the morning brief**: a score above the convergence
 threshold, a green verdict that is not stale, and no ticket standing in the way — three columns already
@@ -277,6 +280,19 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   (`Review + explanation` / `Review without explanation`). If the explanation is missing, a
   **`Generate the explanation`** button on the report produces it on demand (a single AI call, without
   re-running the review or creating a new version).
+- **The entity map (sem).** A **this machine** option, unticked by default: **Settings → Merge Request →
+  “Attach the entity map (sem) to the review”**, with the path to the [sem](https://github.com/Ataraxy-Labs/sem)
+  binary (`npm i -g @ataraxy-labs/sem`, `brew install sem-cli` or `cargo install sem-cli`); **`Test`** checks it
+  is the right one — GNU Parallel also installs a `sem` command. Before each review (and each report
+  modification), sem lists, over the same range as the diff given to the AI, the **changed functions**, their
+  **callers outside the diff** and the **tests that reach them**: a local static analysis, no network and no
+  AI, taking a few seconds, in a temporary worktree removed right after. The map goes into the prompt
+  (`ai-dev-tools-internal/entites.md`, `{entities_file}` variable for a custom template) and shows in the
+  report's **Entities** tab; a cited file opens the viewer at its line. Markdown headings, cosmetic changes and
+  test or neutral files are left out; a “possible” caller (not resolved by the graph, frequent with a
+  destructured `require`) is counted, never shown as proven. If sem fails or takes over a minute, the log says
+  so and the review goes on without the map. The map stays on this machine: it does not go to the shared data
+  repository.
 - **Take the reviewer with you.** **Settings → Merge Request**, **“Take the reviewer with you”** section under the form: **“Export the reviewer as a skill”** downloads a
   **self-contained** Claude Code skill — a single `branch-review/SKILL.md`, no script and no reference to
   Mergerie — that does **the same review** on the current branch of a cloned repository: the team's review
@@ -591,6 +607,21 @@ overridden at launch**. A
   previous one: a **version selector** appears in the report from the second pass on
   (`v2 — current · 20/07 14:30 · 7.8/10`) and lets you **re-read an earlier review**, with a banner
   reminding you it is read-only.
+- **Every finding is checked before scoring** (Settings → Merge Request, *Check every finding before
+  scoring*, ticked by default). The report the review returns is only a **draft**: a finding that cites a
+  file missing from the reviewed commit, or a line past its end, is refuted outright; the others go to a
+  **second agent, read-only and outside the review session**, which assumes each finding is wrong and
+  returns *confirmed*, *refuted* or *uncertain*, with its reason. The review then resumes its session and
+  **rewrites its report** — same template, same score anchors — dropping the refuted findings and redoing
+  the score on what remains: that report is the one saved, posted, and read by convergence. A **🔎 Findings
+  check** section at the end of the report says what was dropped and why, and flags a refuted finding the
+  review kept, or a score of 7 or more despite a confirmed blocker; the report carries the *Findings
+  checked* badge. If the check cannot finish, the draft is kept, badge *Not verified*. Cost: two more AI
+  calls per review.
+- **The agent reads the merge request's code.** The review works in a **detached worktree at the reviewed
+  commit**, its own per merge request, removed at the end of the run (after a `Stop` too): the files the
+  agent opens for context are those of the diff, whatever branch the shared clone is on, and a coding
+  session or a convergence working there at the same time is left alone.
 - **Resolution tracking** between two passes: from the second review on, a banner shows the findings
   **resolved · persistent · new** and how the score moved (`score 6.4 → 7.8`). A finding is only called
   “resolved” if the line concerned **actually changed** between the two versions of the code (checked
@@ -702,6 +733,8 @@ the folder it sits in. The tree starts from the default rule again on the next d
 A **search** at the top of the list (prompt, project, branch, folder) filters the sessions of the current
 sub-tab — useful as soon as they pile up. It resets when you switch sub-tab, so as not to contradict the
 counters, which show totals.
+The list shows **forty cards**, then **Show more**; search covers them all, and a session opened from a
+link, a notification or the palette is shown even beyond.
 
 The lists put **what just finished running at the top** — and above everything, what is running right now.
 It is the **execution** end date that decides, not the last modification: fixing a prompt, pushing a branch
@@ -1027,10 +1060,17 @@ without unticking). Chosen, it **replaces** `Verify afterwards` and ticks auto-p
   again`** on the card: only the broken sides run again, a green stays green.
 - **A pushed fix** (a follow-up, a push) replays every verifier's **branch** — a green only holds for
   the commits it saw —, not the base.
-- **Every verifier is offered**, whether it covers the session's repositories or not: the test
-  repository's verifier runs on its own repository (its default branch), and the session's
+- **Every verifier is offered**, whether it covers the session's repositories or not: the session's
   repositories it does not cover are put on the base or the branch, depending on the side, in your
   **local clone** (Settings → Repositories → local directories) for the run, then put back.
+- **A repository outside the session that a verifier covers** (the test repository, a neighbouring library)
+  is taken **as is**: no fetch, no checkout, nothing put back — the same for the base and the branch. *In
+  place*, in the directory declared to the verifier, on its current branch and commit, uncommitted changes
+  included (a modified directory is not refused: nothing is moved). *Worktree*, in your local clone if one
+  sits under your local directories, as is too; otherwise in Mergerie's clone, at the commit it is on,
+  without fetching. The log says what was seen (“taken as is in …, branch @ sha”, “with uncommitted
+  changes”), and the report marks it *as is*. One exception: a test repository the tests step wrote into
+  is taken on the session's branch.
 - **Your directories are checked all together, before the first launch.** Every directory the chain will
   have to put on another ref — those of *in place* verifiers and your local clones put in position, for
   **every** verifier of the chain — is inspected first. Uncommitted changes (or a checkout not allowed, a
@@ -1063,8 +1103,9 @@ instruction has it read the test repository directly. It ends with a cause:
 - **`base`**, **`environnement`**, **`instable`** — it changes nothing: the chain stops on “your
   turn”, the card shows the cause and its proof.
 
-**Two rounds at most** per verifier; beyond that, it is your turn. `Run again` after a fix by hand gives
-the diagnosis its rounds back. The chain waits for a diagnosis to finish before starting anything else.
+**Two rounds at most** per verifier, and **three for the whole chain**: one verifier's fix can break another,
+whose own fix breaks the first again — without a shared cap, several verifiers would chain agent passes. Beyond
+that, it is your turn. `Run again` after a fix by hand gives the diagnosis, and the chain, their rounds back. The chain waits for a diagnosis to finish before starting anything else.
 
 **Fix with the agent.** Red branch, chain stopped: the card and the timeline (AI Dev, Supervision) offer **`Fix with
 the agent`**. The session that wrote the code takes the failure with the instruction to **fix** its branch — even
@@ -1221,6 +1262,12 @@ On a **local repo** session, the strip follows each folder: **Plan** when the bo
 and the convergence loop; with several folders, one strip per folder. `Continue` there codes again only
 the failed folders (or replays the follow-up that failed there), and resumes a stopped commit, push, MR or convergence through “Converge” when the
 session was meant to converge.
+
+Each folder line carries **its branch**, as **start → working**: `main → feature/x`. Without a working
+branch, only the repository's branch shows. It is **recorded when each pass starts**: switching branches
+in the folder afterwards does not change what a past session shows. Not run yet, the line shows the
+branch the folder is on and, in italics, the working branch that will be created (or reused) from it.
+**Clicking a branch name copies it**, ⇧-click the checkout command — as in Coding.
 
 **“Start my day”.** Type ticket keys, or tick them in **`My tickets`** (your unfinished tickets — one Jira
 call), choose the session whose **validation chain** and **`…then converge`** box are reused (the most recent
@@ -1556,14 +1603,20 @@ with the ticket.
   later `Run again` will not converge on its own.
   **The validation chain**, with a branch: the same list as on a repository (verifiers in order, diagnosis skill,
   tests to write), which forces auto-push — it verifies the **pushed** branch. It does not run in your folder: at the
-  end of the pass, a repository **validation session** is created in **Coding** (“Validation · <label>”), whose
+  end of the pass, a repository **validation session** is created (“Validation · <label>”), whose
   projects are the recognised repositories of the pushed folders (through their `origin` remote), at their SHA; the
   ordinary chain runs there — base, branch, diagnosis, tests written, MR ready. A folder without a recognised remote
   stays out, and the log says why; each later pass makes it follow the new SHA. The local repo card shows the chain's
-  state and opens its validation session, whose card leads back to the local repo session. What the diagnosis fixes
-  or the tests step writes goes to the remote branch, from Mergerie's clone: a `git pull` in your folder brings it
-  back. The validation session is not run again by itself (its chain is); it goes away with the local repo session
-  when that one is deleted.
+  state and opens its validation session, whose card leads back to the local repo session. That validation session has
+  no line of its own: the **Coding** list shows (and counts) it only when you reach it through that link, and
+  **Supervision** reads its chain on the local repo session's line (“your turn” when it stops, with a button to it).
+  Its card says so and offers neither `Run`, nor follow-up, nor convergence: you follow its checks, diagnoses and fixes
+  there, and run its chain again. What the diagnosis fixes or the tests step writes goes to the remote branch, from
+  Mergerie's clone, then **comes down into your folder by itself** as a fast-forward (`git merge --ff-only`) — only
+  when no pass is running, the folder is on the session's branch, with no modified tracked file and no local commit
+  the remote branch lacks. Otherwise nothing moves, and the local repo card says a fix is **to get**: `Get them`
+  brings it once the folder is ready, or says why it is not. The validation session is not run again by itself (its
+  chain is); it goes away with the local repo session when that one is deleted.
   After coding, each folder exposes **`AI output`** — what the agent says it did, useful when the folder has not
   moved (incomplete prompt, the AI answered instead of coding) — and the session offers
   **`Send a follow-up`**: a fresh pass over the same folders that **resumes each one's session**, so the AI
@@ -2805,6 +2858,29 @@ unavoidable cost. Both columns had been written since forever and read by nobody
 **Verifications: green rate per repository**, least green first — “which repository breaks the most?” had
 no answer.
 
+**Findings check** — “does the review make things up?”. Counts the findings of the **draft** of every
+checked review (see *Every finding is checked before scoring*), before the review drops the refuted ones:
+what the agent would have claimed without the check. Each measure carries its explanation on screen:
+- **Rejection rate** — the share of findings the code contradicted: the false-positive rate you would
+  have had without the check. The lower, the more reliable the review as it comes out;
+- **of which hallucinations** — the share that cited a file missing from the reviewed commit or a line
+  past the end of the file, refuted without AI; included in the rejection rate;
+- **Uncertain** — neither confirmed nor refuted by reading the code (unknown expected behaviour,
+  external dependency): the review requalifies them or turns them into questions. A high rate means vague
+  findings;
+- **Confirmed** — seen in the code; rejected + uncertain + confirmed = 100 %;
+- **Refuted but kept** — kept by the review despite the refutation, quoting code; they stay in the
+  report with a warning. If it rises, the review and the checker disagree;
+- **Unfinished checks** — reviews whose check could not finish: their report is the draft, “Not
+  verified”, and their findings are not counted.
+
+Then three tables: **by severity** (a made-up blocker holds a merge back for nothing; a higher rejection on
+minor findings is expected, they are more subjective), **by agent** (the name given to the binary, else its
+type: the fairest comparison between agents, since it is made on your repositories — with comparable
+numbers) and **by project** (a repository where the review is often wrong lacks context: review rules, a
+domain card). Under 20 findings, the card warns that the rates are fragile. Only reviews run with the check
+on count; the detail travels with the report in the team repository.
+
 **The most expensive sessions.** Five sessions, most to least expensive in **estimated tokens**. A prompt
 that makes the AI re-read three repositories for nothing shows up straight away. Token usage is now
 attached to **the session that spent it**, which is also what makes this ranking possible.
@@ -2932,7 +3008,13 @@ person's name. With no question to ask, the replay takes back the full width.
 **The repository aquarium.** Every detail of a fish is a figure: its **size**, the week's activity;
 its **swimming**, lively and wide if it moved in the last 24 h, nearly still otherwise; its
 **colour**, the health of the main branch (green when the last verification passes; pale, red fins
-and a little lower when it breaks); a **small school** following it, its open merge requests;
+and a little lower when it breaks); a **small school** following it, its open merge requests — each small fish in
+the colour of its merge request's score (green from 7/10, orange from 4 to 7, red below, pale grey until a
+review has scored it; the worst closest, the breakdown on hover), **dull, carrying algae and lagging** when
+its merge request has been open for over 5 days, with **a golden glow** when it is ready to merge (well
+scored, no conflict, not a draft, main branch not broken); a **diver** alongside it while a coding session
+runs on the repository; **sonar rings** while a verification runs — the fish keeps its colour meanwhile —,
+then a green or red **flash** at the verdict, and the fish takes the reported health at once;
 **bubbles** rising more or less often, its merges of the week; and a **shark** circling it, a merge
 request in conflict — dark, red-eyed, charging at it every ten seconds or so; the threatened fish
 glows red, so does its name, with a single *⚠ MR in conflict* badge, and the shark swims off once the
@@ -2942,6 +3024,19 @@ a small fish arriving from the edge for an opened MR, a red shiver for a failure
 following the time of day, seaweed, coral, jellyfish, crab, turtle, ray — is scenery only. The **i**
 in the corner explains how to read it (hover or keyboard focus). Deep sea in the dark theme, lagoon in
 the light one.
+
+**Which repositories swim there.** Eleven at most: by default, the week's most active. The
+**Repositories** button (top right of the aquarium, next to the **i** — or “+ N more repositories” at the
+bottom) opens the list of **every tracked repository**, with a search that hides rows without unticking
+anything: tick to show, untick to hide; with the aquarium full, hide one to show another. **Default**
+brings back the most active. The choice is **saved nowhere**: it lasts as long as the page, and reloading
+brings back the default. While agents are at work the aquarium goes to the background without text:
+the button comes back with standby.
+
+**Full screen.** The **Full screen** button, next to **Repositories**, spreads the aquarium over the whole
+Live screen and gives it **twenty-four places** instead of eleven — the most active, or your choice. It stays
+in view even when agents start working. **Esc** (or **Shrink**) puts it back in its zone, where the first
+eleven remain; a first Esc closes the **Repositories** panel if it is open.
 
 **The agents' open space.** The bottom half of the centre zone shows one desk per agent session, seen
 from behind its screen, named after its repository — or, outside a repository, after its folder (its
@@ -3392,7 +3487,8 @@ modified): a green obtained thanks to a neighbour left on an old branch must not
   it after the run, and collects the orphans at startup. Nothing you have on your machine is touched.
 - **in place** — the run happens in **your** working directory. Useful when the test environment cannot be
   recreated (a local database, containers already warm, `node_modules` installed). Three guard rails, in
-  this order: **explicit consent** to tick, the repository's **identity** checked (the directory's `origin`
+  this order: **explicit consent** (*I allow checking out into this directory*, ticked by default, untick it to
+  refuse the line), the repository's **identity** checked (the directory's `origin`
   must be the repository's), and a **flat refusal if TRACKED files have been modified** — never an automatic
   `stash`. Every directory of the run is checked before any is prepared: several refused, one refusal naming
   them all. **Untracked** files do not block: they are in no commit, the detached checkout does not touch
@@ -3403,8 +3499,9 @@ modified): a green obtained thanks to a neighbour left on an old branch must not
   verification fails instead of overwriting your file.) A **submodule** whose commit alone has moved — you
   moved it forward without committing the pointer — does not block either: nothing is lost by putting it
   back, its commit stays in its repository. The run **repoints it to the recorded commit**, notes it in the
-  log, then returns it to where it was (its branch, or its commit). A file modified *inside* the submodule,
-  or a pointer already staged, still gets the run refused. A file **committed then added to `.gitignore`**
+  log, then returns it to where it was (its branch, or its commit). The same goes for a pointer **already
+  staged** (a `git add`, a pull stopped halfway): it leaves the index for the run and goes back to it
+  afterwards, at the same commit. A file modified *inside* the submodule still gets the run refused. A file **committed then added to `.gitignore`**
   is still tracked by git, but its local version is a machine setting, not work in progress: it does not
   block. The run sets it aside (a copy in the data folder), moves to the ref, **puts your local version
   back** for the tests, then again after the restore. During the run, your directory is on a **detached
@@ -4745,8 +4842,8 @@ as a code clone (no hooks, no `fsmonitor`, allowlisted environment) — a weaker
 slips in unnoticed. A verifier's local folder and the permission to work “in place” do not travel. Each
 review rule shows who set it.
 
-**Secured or yolo — one switch, per machine** (Settings → AI session). In **yolo**, the default of an
-installation that touched nothing, the agent runs **with no restriction from the launcher**, every
+**Secured or yolo — one switch, per machine** (Settings → AI session). **Secured** is the
+default of a new installation (an existing one keeps its setting). In **yolo**, the agent runs **with no restriction from the launcher**, every
 flavour and every backend alike: `AGENT_ARGS` intact (wide-open mode included), no `--disallowedTools`,
 no sandbox, no allowlist, no after-the-fact integrity check — the old behaviour, as it was; every run's
 journal opens with it. One single thing is **added**: the CLI's own wide-open mode

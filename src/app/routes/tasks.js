@@ -163,6 +163,8 @@ app.put('/api/tasks/:id', wrap((req, res) => {
     chaine ? (skillEnvoye === undefined ? tache.verify_chain_skill || null : chaineDiag.normaliserSkill(skillEnvoye)) : null,
     chaine ? (scenEnvoye === undefined ? tache.verify_chain_scenario || null : chaineScen.normaliserScenario(scenEnvoye)) : null,
     tache.id);
+  // Un vérificateur retiré de la chaîne (ou la chaîne entière) : ce qu'il avait lancé s'arrête.
+  if (chaine !== (tache.verify_chain || null)) chaineVerif.apresEdition(tache.id);
   /* « …puis converger » : modifiable à tout moment. Sur une session déjà lancée, c'est le prochain lancement complet
      qui converge — tant qu'elle n'a pas déjà convergé (`workflow.aConverge`). */
   if (tache.kind === 'code' && (req.body || {}).converge_after !== undefined) {

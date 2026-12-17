@@ -209,6 +209,29 @@ exit 0
     assert.equal(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length, 2);
   });
 
+  /* DEUX VÉRIFICATEURS QUI CASSENT TOUJOURS SUR LA BRANCHE, VERTS SUR LA BASE : chacun a ses deux tours, mais la
+     chaîne n'en enchaîne que trois en tout — sans quoi N vérificateurs qui se recassent l'un l'autre feraient 2 × N
+     passes d'agent. « Relancer » rend ses tours à la chaîne. */
+  test('trois tours de diagnostic au plus pour toute la chaîne, même avec plusieurs vérificateurs rouges', async () => {
+    vider();
+    echouer('scenarios', 'head', 99);
+    echouer('unitaires', 'head', 99);
+    const id = await session('ai/chaine-cap-chaine', [vTests, vApp]);
+    const c = await finie(id);
+    assert.equal(c.status, 'attention', JSON.stringify(c));
+    assert.equal(c.steps[0].diag.rounds, 2, 'le premier a eu ses deux tours');
+    assert.equal(c.steps[1].diag.rounds, 1, 'le second n’a eu que le tour qui restait à la chaîne');
+    assert.equal(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length, 3);
+    assert.equal(c.steps[1].head.etat, 'broken');
+
+    // « Relancer » : la chaîne retrouve ses tours, le second vérificateur repart en diagnostic.
+    assert.equal((await app.api('POST', `/api/tasks/${id}/chaine/relancer`)).status, 200);
+    const apres = await finie(id);
+    assert.equal(apres.status, 'attention');
+    assert.ok(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length > 3, 'de nouveaux tours après « Relancer »');
+    assert.ok(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length <= 6, 'et encore trois au plus');
+  });
+
   /* LA BRANCHE CASSE TOUJOURS, LES DIAGNOSTICS SONT ÉPUISÉS : « Relancer » rejouerait les mêmes commits pour le même
      rouge. « Corriger avec l'agent » reprend la session avec l'échec, même au-delà du plafond ; elle pousse, et la
      chaîne rejoue la branche d'elle-même. */
@@ -370,10 +393,11 @@ exit 0
     assert.equal(file.keysClash(a, autre), false, 'un autre vérificateur sur un autre dépôt tourne en même temps');
   });
 
-  /* DES DOSSIERS SALES CHEZ PLUSIEURS VÉRIFICATEURS : la chaîne les nomme tous dès son premier lancement, sans
-     rien lancer ni toucher. Ici le clone local de l'application (que deux vérificateurs mettent en position) et le
-     clone du dépôt de tests (en place pour le deuxième) : un refus, deux dossiers — on nettoie, on relance une fois. */
-  test('des dossiers en place modifiés chez plusieurs vérificateurs : la chaîne les liste tous au premier refus', async () => {
+  /* DES DOSSIERS SALES CHEZ PLUSIEURS VÉRIFICATEURS : seul celui d'un dépôt DE LA SESSION refuse. Le clone local de
+     l'application (que deux vérificateurs mettent en position) doit passer sur la base puis la branche : modifié, la
+     chaîne le nomme sans rien lancer ni toucher. Le clone du dépôt de tests (en place pour le deuxième) est HORS de la
+     session : pris tel quel, modifications comprises — il n'est pas nommé, et il n'a pas bougé après la passe. */
+  test('des dossiers en place modifiés : seul celui d’un dépôt de la session refuse, le dépôt hors session est pris tel quel', async () => {
     vider();
     const cloneTests = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'chaine-tests-wd-')), 'tests');
     execFileSync('git', ['clone', '-q', tests.url, cloneTests], { stdio: 'pipe' });
@@ -390,18 +414,18 @@ exit 0
       let c = await finie(id);
       assert.equal(c.status, 'attention');
       const erreur = c.steps[0].erreur || '';
-      assert.match(erreur, /^2 dépôts ne peuvent pas être préparés/, erreur);
-      assert.ok(erreur.includes(`grp/app (${cloneApp}) : modifications non commitées`), erreur);
-      assert.ok(erreur.includes(`grp/tests (${cloneTests}) : modifications non commitées`), erreur);
+      assert.equal(erreur, `${cloneApp} a des modifications non commitées — vérification refusée`, erreur);
       assert.equal(app.db.prepare('SELECT COUNT(*) n FROM verification').get().n, avant, 'rien n’est lancé');
       assert.equal(fs.readFileSync(path.join(cloneApp, 'README.md'), 'utf8'), 'en cours\n', 'le travail est intact');
 
-      // Tout nettoyé d'un coup : une relance, et la chaîne va au bout.
+      // Le clone de l'application nettoyé, celui des tests toujours modifié : une relance, et la chaîne va au bout.
       execFileSync('git', ['checkout', '--', 'README.md'], { cwd: cloneApp });
-      execFileSync('git', ['checkout', '--', 'README.md'], { cwd: cloneTests });
+      const brancheTests = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: cloneTests, encoding: 'utf8' }).trim();
       assert.equal((await app.api('POST', `/api/tasks/${id}/chaine/relancer`)).status, 200);
       c = await finie(id);
       assert.equal(c.status, 'passed', JSON.stringify(c.steps.map((s) => [s.verifier_name, s.base, s.head])));
+      assert.equal(fs.readFileSync(path.join(cloneTests, 'README.md'), 'utf8'), 'en cours aussi\n', 'hors session : intact');
+      assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: cloneTests, encoding: 'utf8' }).trim(), brancheTests, 'et pas déplacé');
     } finally {
       for (const d of [cloneApp, cloneTests]) { try { execFileSync('git', ['checkout', '--', 'README.md'], { cwd: d }); } catch { /* déjà propre */ } }
       await app.api('DELETE', `/api/verifiers/${integ.body.id}`);

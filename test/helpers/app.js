@@ -72,10 +72,9 @@ async function startApp({ plugins = [] } = {}) {
   for (const nom of plugins) { if (lesPlugins.fiche(nom)) await lesPlugins.activer(nom); }
   const base = `http://127.0.0.1:${server.server.address().port}`;
   const localToken = fs.readFileSync(path.join(dataDir, 'local-token'), 'utf8').trim();
-  /* LE MODE SÉCURISÉ, D'OFFICE DANS LES TESTS. Le défaut d'une installation est yolo (aucune
-     restriction de l'agent) ; ce que la suite éprouve — lecture seule, sandbox, liste blanche,
-     contrôle d'intégrité — n'existe qu'en sécurisé. Un test qui veut le défaut le repasse à
-     `yolo` via `PUT /api/config` ; le défaut lui-même est prouvé dans unit-local-config. */
+  /* LE MODE SÉCURISÉ, D'OFFICE DANS LES TESTS — c'est aussi le défaut d'une base neuve, posé ici
+     quand même pour ne pas dépendre de lui. Un test qui veut yolo le passe via `PUT /api/config` ;
+     le défaut lui-même est prouvé dans unit-local-config. */
 
   async function api(method, p, body) {
     const res = await fetch(base + p, {

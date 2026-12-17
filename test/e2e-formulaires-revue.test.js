@@ -223,7 +223,10 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     const ordre = await page.$$eval('#sub-mr > .form > *',
       (els) => els.map((e) => (e.tagName === 'H3' ? `# ${e.textContent}` : ((e.querySelector('input, select, textarea') || {}).name || e.tagName))));
     assert.deepEqual(ordre, [
-      '# Review', 'review_explain', 'auto_post_review', 'auto_post_blocking_only', 'auto_post_review_link',
+      '# Review', 'review_explain', 'review_check_findings',
+      // La carte des entités (sem) : l'interrupteur, puis le chemin du binaire et son bouton Tester, puis
+      // l'avertissement « clone partiel » (P, caché tant que les deux cases ne sont pas cochées).
+      'sem_enabled', 'sem_bin', 'P', 'auto_post_review', 'auto_post_blocking_only', 'auto_post_review_link',
       'review_link_template',
       /* L'EXÉCUTANT FERME LE GROUPE : il dit QUI fait tourner les deux automatismes juste
          au-dessus, et le `P` qui suit est l'avertissement affiché quand ils sont cochés sans

@@ -90,6 +90,9 @@ la review, sa note et une demande de relecture voyagent ; « traitée » reste s
 passe devant), **petites d'abord**, **plus anciennes**, **note la plus basse**. La taille et l'âge sont
 écrits sur chaque carte ; il manquait de pouvoir s'en servir. Le choix est mémorisé, et il se lit sur la
 même ligne que les pastilles d'auteur : qui, et dans quel ordre, sont deux façons de réduire la même file.
+**Les longues files s'ouvrent d'un coup** : cinquante cartes, puis **Afficher plus**. La recherche, les filtres
+et le tri portent toujours sur toute la file, et **Reviewer** lance tout ce que les filtres retiennent, pas
+seulement les cartes affichées ; un rapport ouvert depuis un lien ou une notification s'affiche même au-delà.
 
 **Ce qui ne demande plus rien se compte dans le brief** : note au-dessus du seuil de convergence,
 verdict vert non périmé, aucun ticket qui s'y oppose — trois colonnes déjà en base. L'outil ne merge
@@ -301,6 +304,20 @@ Mergerie la lit, il ne la remplace pas.
   permet de **surcharger ponctuellement** une MR (`Review + explication` / `Review sans explication`).
   Si l'explication manque, un bouton **`Générer l'explication`** sur le rapport la produit à la demande
   (un seul appel IA, sans relancer la review ni créer de nouvelle version).
+- **La carte des entités (sem).** Option de **ce poste**, décochée d'office : **Réglages → Merge Request →
+  « Joindre la carte des entités (sem) à la review »**, avec le chemin du binaire
+  [sem](https://github.com/Ataraxy-Labs/sem) (`npm i -g @ataraxy-labs/sem`, `brew install sem-cli` ou
+  `cargo install sem-cli`) ; **`Tester`** vérifie que c'est bien lui — GNU Parallel installe aussi une commande
+  `sem`. Avant chaque review (et chaque modification du rapport), sem liste, sur la même plage que le diff
+  donné à l'IA, les **fonctions modifiées**, leurs **appelants en dehors du diff** et les **tests qui les
+  atteignent** : une analyse statique locale, sans réseau ni IA, de quelques secondes, dans un worktree
+  temporaire supprimé aussitôt. La carte part dans le prompt (`ai-dev-tools-internal/entites.md`, variable
+  `{entities_file}` pour un gabarit personnalisé) et s'affiche dans l'onglet **Entités** du rapport ; un fichier
+  cité ouvre la visionneuse à sa ligne. Les titres Markdown, les changements cosmétiques et les fichiers de test
+  ou neutres sont écartés ; un appelant « possible » (non résolu par le graphe, fréquent avec un `require`
+  déstructuré) est compté, jamais présenté comme prouvé. Si sem échoue ou dépasse une minute, le journal le dit
+  et la review continue sans carte. La carte reste sur ce poste : elle ne part pas dans le dépôt de données
+  partagé.
 - **Emporter le reviewer.** **Réglages → Merge Request**, section **« Emporter le reviewer »** sous le formulaire : **« Exporter le reviewer en skill »** télécharge un
   skill Claude Code **autonome** — un seul fichier `branch-review/SKILL.md`, sans script et sans référence à
   Mergerie — qui refait **la même review** sur la branche courante d'un dépôt cloné : le gabarit de review de
@@ -618,6 +635,22 @@ Mergerie la lit, il ne la remplace pas.
   le précédent : un **sélecteur de version** apparaît dans le rapport dès la deuxième passe
   (`v2 — actuelle · 20/07 14:30 · 7,8/10`) et permet de **relire une review antérieure**, avec un
   bandeau rappelant qu'elle est en lecture seule.
+- **Chaque constat est contrôlé avant la note** (Réglages → Merge Request, *Contrôler chaque constat
+  avant de noter*, coché d'office). Le rapport que rend la review n'est qu'un **brouillon** : un constat
+  qui cite un fichier absent du commit relu, ou une ligne au-delà de sa fin, est réfuté d'office ; les
+  autres passent à un **second agent, en lecture seule et hors de la session de review**, qui part du
+  principe que chaque constat est faux et rend *confirmé*, *réfuté* ou *incertain*, avec sa raison. La
+  review reprend ensuite sa session et **réécrit son rapport** — même gabarit, mêmes ancres de note — en
+  retirant les réfutés et en refaisant la note sur ce qui reste : c'est ce rapport-là qui est enregistré,
+  publié, et lu par la convergence. Une section **🔎 Contrôle des constats** en fin de rapport dit ce qui
+  a été retiré et pourquoi, et signale un constat réfuté que la review aurait gardé, ou une note d'au
+  moins 7 malgré un bloquant confirmé ; le rapport porte le badge *Constats contrôlés*. Si le contrôle
+  ne va pas au bout, le brouillon est gardé, badge *Non vérifié*. Coût : deux appels IA de plus par
+  review.
+- **L'agent lit le code de la merge request.** La review travaille dans un **worktree détaché au commit
+  relu**, propre à la merge request, retiré à la fin du run (y compris après un `Stop`) : les fichiers
+  que l'agent ouvre pour le contexte sont ceux du diff, quelle que soit la branche où se trouve le clone
+  partagé, et une session de codage ou une convergence qui y travaille au même moment n'est pas dérangée.
 - **Suivi de résolution** entre deux passes : dès la 2e review, un bandeau indique les constats
   **résolus · persistants · nouveaux** et l'évolution de la note (`note 6,4 → 7,8`). Un constat n'est
   dit « résolu » que si la ligne concernée a **réellement changé** entre les deux versions du code
@@ -736,6 +769,8 @@ referme plus le dossier qui le contient. L'arbre repart de la règle par défaut
 Une **recherche** en tête de liste (prompt, projet, branche, dossier) filtre les sessions du sous-onglet
 courant — utile dès qu'elles s'accumulent. Elle se remet à zéro quand on change de sous-onglet, pour ne pas
 contredire les compteurs qui affichent des totaux.
+La liste montre **quarante cartes**, puis **Afficher plus** ; la recherche porte sur toutes, et une session
+ouverte depuis un lien, une notification ou la palette s'affiche même au-delà.
 
 Les listes montrent **en tête ce qui vient de finir de s'exécuter** — et au-dessus de tout, ce qui tourne
 en ce moment. C'est la date de fin d'**exécution** qui décide, pas la dernière modification : corriger un
@@ -1069,10 +1104,17 @@ sur la **base** de la session, puis — vert — sur sa **branche** :
   **`Relancer`** sur la carte : seuls les côtés cassés repartent, un vert reste vert.
 - **Un correctif poussé** (un suivi, un push) rejoue la **branche** de chaque vérificateur — un vert ne
   vaut que pour les commits qu'il a vus —, pas la base.
-- **Tous les vérificateurs sont proposés**, qu'ils couvrent les dépôts de la session ou non : celui du
-  dépôt de tests tourne sur son dépôt (sa branche par défaut), et les dépôts de la session qu'il ne
-  couvre pas sont mis sur la base ou la branche, selon le côté, dans ton **clone local** (Réglages →
-  Dépôts → répertoires locaux) le temps du run, puis remis.
+- **Tous les vérificateurs sont proposés**, qu'ils couvrent les dépôts de la session ou non : les dépôts de
+  la session qu'il ne couvre pas sont mis sur la base ou la branche, selon le côté, dans ton **clone local**
+  (Réglages → Dépôts → répertoires locaux) le temps du run, puis remis.
+- **Un dépôt hors de la session qu'un vérificateur couvre** (celui des tests, une bibliothèque voisine) est
+  pris **tel quel** : ni fetch, ni checkout, ni remise en place — la même chose pour la base et la branche.
+  *In place*, dans le dossier déclaré au vérificateur, sur sa branche et son commit du moment, modifications
+  non commitées comprises (un dossier modifié n'est pas refusé : rien n'est déplacé). *Worktree*, dans ton
+  clone local s'il y en a un sous tes répertoires locaux, tel quel aussi ; sinon dans le clone de Mergerie,
+  au commit où il se trouve, sans fetch. Le journal dit ce qui a été vu (« pris tel quel dans …, branche @
+  sha », « avec des modifications non commitées »), et le rapport le marque *tel quel*. Seule exception : un
+  dépôt de tests où l'étape tests a écrit est pris sur la branche de la session.
 - **Tes dossiers sont contrôlés tous ensemble, avant le premier lancement.** Chaque dossier que la chaîne
   devra mettre sur une autre ref — ceux des vérificateurs *in place* et tes clones locaux mis en position,
   pour **tous** les vérificateurs de la chaîne — est inspecté d'abord. Des modifications non commitées
@@ -1106,8 +1148,10 @@ skill, une consigne intégrée lui fait lire directement le dépôt de tests. El
 - **`base`**, **`environnement`**, **`instable`** — elle ne touche à rien : la chaîne s'arrête sur
   « À toi », la carte affiche la cause et sa preuve.
 
-**Deux tours au plus** par vérificateur ; au-delà, c'est à toi. `Relancer` après une correction à la
-main redonne ses tours au diagnostic. La chaîne attend la fin d'un diagnostic avant de lancer quoi que
+**Deux tours au plus** par vérificateur, et **trois pour toute la chaîne** : le correctif d'un vérificateur
+peut en casser un autre, qui recasse le premier en se corrigeant — sans plafond commun, plusieurs vérificateurs
+enchaîneraient les passes d'agent. Au-delà, c'est à toi. `Relancer` après une correction à la main redonne ses
+tours au diagnostic, et à la chaîne. La chaîne attend la fin d'un diagnostic avant de lancer quoi que
 ce soit d'autre.
 
 **Corriger avec l'agent.** Branche rouge, chaîne arrêtée : la carte et la frise (Dev IA, Supervision) proposent
@@ -1280,6 +1324,12 @@ Sur une session **hors dépôt**, la frise suit chaque dossier : **Plan** si la 
 dépôt connu) et la boucle de convergence ; plusieurs dossiers, une frise par dossier. `Continuer` y
 recode les seuls dossiers en échec (ou y rejoue le suivi qui a échoué), et reprend par « Converger » un commit, un push, une MR ou une
 convergence arrêtés quand la session devait converger.
+
+Chaque ligne de dossier porte **sa branche**, sous la forme **départ → travail** : `main → feature/x`.
+Sans branche de travail, seule la branche du dépôt s'affiche. Elle est **notée au lancement** de chaque
+passe : un changement de branche fait ensuite dans le dossier ne modifie pas ce qu'affiche une session
+passée. Pas encore lancée, la ligne montre la branche où se trouve le dossier et, en italique, la branche
+de travail qui sera créée (ou reprise) à partir d'elle. **Un clic sur un nom de branche le copie**, ⇧-clic la commande de récupération — comme dans Codage.
 
 **« Lancer ma journée ».** Tape des clés de tickets, ou coche-les dans **`Mes tickets`** (tes tickets non
 terminés — un appel Jira), choisis la session dont la **chaîne de validation** et la case **`…puis converger`** seront reprises (la
@@ -1635,13 +1685,20 @@ de plus : les commentaires viennent avec le ticket.
   changent pas : un `Relancer` ultérieur ne convergera pas de lui-même.
   **La chaîne de validation**, avec une branche : la même liste que sur dépôt (vérificateurs dans l'ordre, skill de
   diagnostic, tests à écrire), qui force l'auto-push — elle vérifie la branche **poussée**. Elle ne tourne pas dans
-  ton dossier : à la fin de la passe, une **session de validation** sur dépôt est créée dans **Codage** (« Validation ·
+  ton dossier : à la fin de la passe, une **session de validation** sur dépôt est créée (« Validation ·
   <libellé> »), avec pour projets les dépôts reconnus des dossiers poussés (par leur remote `origin`), à leur SHA ; la
   chaîne ordinaire y tourne — base, branche, diagnostic, tests écrits, MR prête. Un dossier sans remote reconnu n'y entre
   pas, le journal dit pourquoi ; chaque passe suivante y fait suivre le nouveau SHA. La carte hors dépôt dit l'état de la
-  chaîne et ouvre sa session de validation, dont la carte ramène à la session hors dépôt. Ce que le diagnostic corrige
-  ou que l'étape tests écrit part sur la branche distante, depuis le clone de Mergerie : un `git pull` dans ton dossier
-  le rapporte. La session de validation ne se relance pas elle-même (sa chaîne, si) ; elle part avec la session hors
+  chaîne et ouvre sa session de validation, dont la carte ramène à la session hors dépôt. Cette session de validation
+  n'a pas de ligne à elle : la liste **Codage** ne la montre (ni ne la compte) que quand on y vient par ce lien, et
+  **Supervision** lit sa chaîne sur la ligne de la session hors dépôt (« à toi » quand elle s'arrête, avec un bouton
+  vers elle). Sa carte le dit, et ne propose ni `Lancer`, ni suivi, ni convergence : on y suit les vérifications, les
+  diagnostics et les corrections, et sa chaîne s'y relance. Ce que le diagnostic corrige ou que l'étape tests écrit
+  part sur la branche distante, depuis le clone de Mergerie, puis **redescend seul dans ton dossier** en avance rapide
+  (`git merge --ff-only`) — seulement s'il n'y a pas de passe en cours, que le dossier est sur la branche de la session,
+  sans fichier suivi modifié ni commit local que la branche distante n'a pas. Sinon rien ne bouge, et la carte hors
+  dépôt dit qu'une correction est **à récupérer** : `Récupérer` la ramène une fois le dossier prêt, ou dit pourquoi il
+  ne l'est pas. La session de validation ne se relance pas elle-même (sa chaîne, si) ; elle part avec la session hors
   dépôt quand on supprime celle-ci.
   **`Retour de l'IA`** — ce que l'agent dit avoir fait, utile quand le dossier n'a pas bougé (prompt
   incomplet, l'IA a répondu au lieu de coder) —, et la session propose **`Envoyer un suivi`** :
@@ -2920,6 +2977,30 @@ pas une dépense inévitable. Les deux colonnes étaient écrites depuis toujour
 **Vérifications : taux de vert par dépôt**, les moins verts en tête — « quel dépôt casse le plus ? »
 n'avait pas de réponse.
 
+**Contrôle des constats** — « la review invente-t-elle ? ». Compte les constats du **brouillon** de
+chaque review contrôlée (voir *Chaque constat est contrôlé avant la note*), avant que la review ne
+retire les réfutés : ce que l'agent aurait affirmé sans contrôle. Chaque mesure porte son explication à
+l'écran :
+- **Taux de rejet** — la part des constats que le code a démentis : le taux de faux positifs qu'on
+  aurait eu sans contrôle. Plus il est bas, plus la review est fiable telle qu'elle sort ;
+- **dont hallucinations** — la part qui citait un fichier absent du commit relu ou une ligne au-delà
+  de la fin du fichier, réfutée sans IA ; comprise dans le rejet ;
+- **Incertains** — ni confirmés ni démentis en lisant le code (comportement attendu inconnu,
+  dépendance externe) : la review les requalifie ou les pose en question. Un taux élevé dit des
+  constats vagues ;
+- **Confirmés** — vus dans le code ; rejet + incertains + confirmés = 100 % ;
+- **Réfutés repris** — gardés par la review malgré la réfutation, en citant du code ; ils restent dans
+  le rapport avec un avertissement. S'il monte, review et contrôleur ne sont pas d'accord ;
+- **Contrôles inaboutis** — reviews dont le contrôle n'a pas pu aller au bout : leur rapport est le
+  brouillon, « Non vérifié », et leurs constats ne comptent pas.
+
+Puis trois tableaux : **par sévérité** (un bloquant inventé retient un merge pour rien ; un rejet plus
+fort sur les mineurs est attendu, ils sont plus subjectifs), **par agent** (le nom donné au binaire, sinon
+son type : la comparaison la plus juste entre agents, puisqu'elle porte sur vos dépôts — à nombres
+comparables) et **par projet** (un dépôt où la review se trompe souvent manque de contexte : règles de
+review, carte de domaine). Sous 20 constats, la carte prévient que les taux sont fragiles. Seules les
+reviews faites avec le contrôle actif comptent ; le détail voyage avec le rapport dans le dépôt d'équipe.
+
 **Retouches** — la réponse, avec un chiffre, à « combien de défauts passent malgré un rapport au vert ».
 Sous les filtres de l'écran (période, dépôt), une phrase d'en-tête lisible par un non-dev : `Sur 61 MR
 mergées depuis le 1er octobre, 7 ont été retouchées dans les 30 jours (11 %), dont 4 qualifiées bug (7 %)`,
@@ -3069,7 +3150,14 @@ personne. Sans question à poser, le replay reprend toute la largeur.
 **L'aquarium des dépôts.** Chaque détail d'un poisson est un chiffre : sa **taille**, l'activité de la
 semaine ; sa **nage**, vive et ample s'il a bougé dans les 24 h, presque sur place sinon ; sa
 **couleur**, la santé de la branche principale (vert si la dernière vérification passe ; pâle,
-nageoires rouges et un peu plus bas si elle casse) ; un **petit banc** qui le suit, ses MR ouvertes ;
+nageoires rouges et un peu plus bas si elle casse) ; un **petit banc** qui le suit, ses MR ouvertes — chaque petit
+poisson de la couleur de la note de sa MR (vert à 7/10 et plus, orange de 4 à 7, rouge en dessous, gris
+pâle tant qu'aucune review ne l'a notée ; les plus mauvaises au plus près, le détail au survol), **terni,
+des algues sur le dos et à la traîne** si sa MR est ouverte depuis plus de 5 jours, **un reflet doré** si elle
+est prête à merger (bien notée, sans conflit, pas en brouillon, branche principale qui ne casse pas) ; un
+**plongeur** qui l'accompagne tant qu'une session de codage tourne sur le dépôt ; des **anneaux de sonar**
+tant qu'une vérification tourne — le poisson garde sa couleur pendant l'examen —, puis un **éclair** vert ou
+rouge au verdict, et le poisson prend aussitôt la santé qu'elle a dite ;
 des **bulles** qui montent plus ou moins souvent, ses merges de la semaine ; et un **requin** qui
 tourne autour, une MR en conflit — sombre, l'œil rouge, il fonce sur lui toutes les dix secondes
 environ ; le poisson menacé luit en rouge, son nom aussi, avec un seul badge *⚠ MR en conflit*, et le
@@ -3079,6 +3167,19 @@ bulles pour un merge, un petit poisson qui arrive du bord pour une MR ouverte, u
 échec. Le reste — lumière qui suit l'heure, algues, corail, méduse, crabe, tortue, raie — n'est que du
 décor. Le **i** dans le coin explique comment le lire (survol ou focus clavier). Grand fond en thème
 sombre, lagon en thème clair.
+
+**Quels dépôts y nagent.** Onze au plus : par défaut, les plus actifs de la semaine. Le bouton
+**Dépôts** (en haut à droite de l'aquarium, à côté du **i** — ou « + N autres dépôts » en bas) ouvre la
+liste de **tous les dépôts suivis**, avec une recherche qui masque des lignes sans rien décocher : on
+coche pour montrer, on décoche pour masquer ; aquarium plein, il faut en masquer un pour en montrer un
+autre. **Par défaut** revient aux plus actifs. Le choix n'est **enregistré nulle part** : il dure le
+temps de la page, un rechargement rend l'affichage par défaut. Pendant que des agents travaillent,
+l'aquarium passe au fond sans texte : le bouton revient avec la veille.
+
+**En plein écran.** Le bouton **Plein écran**, à côté de **Dépôts**, étend l'aquarium à tout le Live et lui
+donne **vingt-quatre places** au lieu de onze — les plus actifs, ou votre choix. Il y reste visible même
+quand des agents se mettent au travail. **Échap** (ou **Réduire**) le rend à sa zone, où les onze premiers
+restent ; un premier Échap ferme d'abord le panneau **Dépôts** s'il est ouvert.
 
 **L'open space des agents.** La moitié basse de la zone centrale montre un bureau par session
 d'agent, vue de dos devant son écran, nommée d'après son dépôt — ou, hors dépôt, d'après son dossier
@@ -3564,7 +3665,8 @@ doit pas passer inaperçu.
   après le run, et ramasse les orphelins au démarrage. Rien de ce que tu as sur ta machine n'est touché.
 - **in place** — le run a lieu dans **ton** répertoire de travail. Utile quand l'environnement de test ne
   se recrée pas (base de données locale, containers déjà chauds, `node_modules` installés). Trois
-  garde-fous, dans cet ordre : **consentement explicite** à cocher, **identité du dépôt** vérifiée
+  garde-fous, dans cet ordre : **consentement explicite** (« j'autorise le checkout dans ce répertoire », coché
+  d'office, à décocher pour refuser la ligne), **identité du dépôt** vérifiée
   (le `origin` du répertoire doit être celui du dépôt), et **refus net si des fichiers SUIVIS ont été
   modifiés** — jamais de `stash` automatique. Tous les répertoires du run sont contrôlés avant d'en préparer
   un seul : plusieurs refusés, un seul refus qui les nomme tous. Des fichiers **non suivis** ne bloquent pas : ils ne sont
@@ -3576,8 +3678,9 @@ doit pas passer inaperçu.
   d'écraser ton fichier.) Un **sous-module** dont seul le commit a bougé — tu l'as avancé sans commiter
   le pointeur — ne bloque pas non plus : rien ne se perd à le remettre, son commit reste dans son dépôt.
   Le run le **repointe sur le commit enregistré**, le note au journal, puis le remet où il était (sa
-  branche, ou son commit). Un fichier modifié *dans* le sous-module, ou un pointeur déjà indexé, fait
-  toujours refuser le run. Un fichier **commité puis ajouté au `.gitignore`** reste suivi par git, mais
+  branche, ou son commit). Même chose pour un pointeur **déjà indexé** (un `git add`, un pull
+  arrêté en route) : il sort de l'index le temps du run et y revient ensuite, au même commit. Un
+  fichier modifié *dans* le sous-module fait toujours refuser le run. Un fichier **commité puis ajouté au `.gitignore`** reste suivi par git, mais
   sa version locale est une conf de poste, pas du travail en cours : il ne bloque pas. Le run le met de
   côté (copie dans le dossier de données), passe sur la ref, y **repose ta version locale** pendant les
   tests, puis la remet après la restauration. Pendant le run, ton répertoire est sur un **commit détaché** : ne
@@ -4971,8 +5074,8 @@ durcissement git** qu'un clone de code (sans hooks, sans `fsmonitor`, environnem
 version ad hoc, plus faible, ne s'y glisse plus en silence. Le dossier local d'un vérificateur et
 l'autorisation d'y travailler « in place » ne voyagent pas. Chaque règle de review affiche qui l'a posée.
 
-**Sécurisé ou yolo — un seul interrupteur, de poste** (Réglages → Session IA). En **yolo**, le défaut
-d'une installation qui n'a rien touché, l'agent tourne **sans restriction du lanceur**, toutes saveurs
+**Sécurisé ou yolo — un seul interrupteur, de poste** (Réglages → Session IA). Le **sécurisé** est le
+défaut d'une installation neuve (une installation existante garde son réglage). En **yolo**, l'agent tourne **sans restriction du lanceur**, toutes saveurs
 et tous backends confondus : `AGENT_ARGS` intact (mode large compris), ni `--disallowedTools`, ni sandbox,
 ni liste blanche, ni contrôle d'intégrité après coup — l'ancien comportement, tel quel ; le journal de
 chaque run l'écrit en première ligne. Une seule chose est **ajoutée** : le mode large du CLI lui-même

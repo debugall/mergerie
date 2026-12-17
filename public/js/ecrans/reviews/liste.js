@@ -40,7 +40,7 @@ function majBoutonReview() {
   const lbl = $('#btnReviewLabel'); const btn = $('#btnReview');
   if (!lbl || !btn) return;
   const n = aReviewerTotal;
-  const affichees = $$('#toReviewList .card[data-id]').length;
+  const affichees = toReviewFiltrees.length;
   const vise = mrSelection.size || affichees || n;
   lbl.textContent = n
     ? tr(mrSelection.size ? 'review.btn.review-selection' : 'review.btn.review-all', { n: vise, count: vise })
@@ -62,6 +62,7 @@ let currentSeg = (() => {
   catch { return 'to_review'; }
 })();
 function loadSegment(seg = currentSeg) {
+  if (seg !== currentSeg) repartirTrancheMrs();
   currentSeg = seg;
   try { localStorage.setItem('aidevtools_seg', seg); } catch { /* stockage indisponible */ }
   $$('.segmented [data-seg]').forEach((b) => b.classList.toggle('active', b.dataset.seg === seg));
@@ -86,6 +87,31 @@ function matchMr(m, q) {
 
 /* ---------- À reviewer ---------- */
 let toReviewRows = [];
+/* LES LISTES PAR TRANCHES. Mille merge requests à traiter, c'était 5 Mo de HTML et 600 ms d'écran figé à chaque rendu. On en
+   montre `MR_TRANCHE`, puis « Afficher plus » ; la recherche, les filtres et le tri portent toujours sur toute la file, et
+   « Reviewer » vise toute la liste filtrée (`toReviewFiltrees`), pas seulement les cartes affichées. Une merge request qu'on
+   vient chercher (`mrMontree` : croisement, rapport ouvert) est montrée même au-delà. Changer de stade ou de recherche repart
+   d'une tranche. */
+const MR_TRANCHE = 50;
+const mrLimite = { file: MR_TRANCHE, rapports: MR_TRANCHE };
+let mrMontree = 0;
+let toReviewFiltrees = [];
+function repartirTrancheMrs() { mrLimite.file = MR_TRANCHE; mrLimite.rapports = MR_TRANCHE; mrMontree = 0; }
+function trancheMrs(rows, cle, epingle = mrMontree) {
+  const rang = epingle ? rows.findIndex((m) => m.id === epingle) : -1;
+  if (rang >= mrLimite[cle]) mrLimite[cle] = Math.ceil((rang + 1) / MR_TRANCHE) * MR_TRANCHE;
+  const montres = rows.slice(0, mrLimite[cle]);
+  const reste = rows.length - montres.length;
+  const pied = reste ? `<div class="mr-plus"><button type="button" class="btn btn-sm" data-mr-plus="${cle}">${esc(tr('review.more', { n: Math.min(reste, MR_TRANCHE), reste }))}</button></div>` : '';
+  return { montres, reste, pied };
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-mr-plus]');
+  if (!b) return;
+  const cle = b.dataset.mrPlus;
+  mrLimite[cle] += MR_TRANCHE;
+  if (cle === 'file') renderToReview(); else renderReports();
+});
 async function loadToReview() {
   /* SQUELETTE AU PREMIER AFFICHAGE SEULEMENT. Sans lui, sous latence, l'écran reste vide et
      dit « aucune merge request » alors que la requête est encore en vol. Aux rafraîchissements
@@ -262,6 +288,7 @@ function renderToReview() {
      remplaçait le squelette par « aucune merge request » — un état vide affirmé sur une
      liste qu'on n'avait pas encore reçue. */
   if (fileJamaisChargee) return;
+  toReviewFiltrees = [];
   if (!toReviewRows.length) {
     // pas encore configuré → onboarding ; configuré et vide → file à jour
     el.innerHTML = demarrageIncomplet()
@@ -277,7 +304,9 @@ function renderToReview() {
       });
     return;
   }
-  const rows = ordonnerFile(filtrerAuteur(q ? toReviewRows.filter((m) => matchMr(m, q)) : toReviewRows));
+  const filtrees = ordonnerFile(filtrerAuteur(q ? toReviewRows.filter((m) => matchMr(m, q)) : toReviewRows));
+  toReviewFiltrees = filtrees.map((m) => m.id);
+  const { montres: rows, reste, pied } = trancheMrs(filtrees, 'file');
   assurerCIForge(rows);            // l'état de la CI de la forge, pour les cartes affichées
   if (!rows.length) {
     /* Filtrer sur « les autres » quand tout est à soi donne une liste vide qui n'est pas une
@@ -314,8 +343,8 @@ function renderToReview() {
     m.verifiable, mrSelection.has(m.id), m.jira_merge_notified_at,
     // Les badges de croisement et de tests touchés font partie de ce que la carte affiche.
     sigCroise(m), sigTests(m), sigDeps(m), sigStack(m), sigRetouches(m),
-    m.origin_task && [m.origin_task.id, m.origin_task.status].join(',')].join('\u0001')).join('\u0002');
-  if (!renderIfChanged(el, sig, rows.map(mrCard).join(''))) { majBoutonReview(); return; }
+    m.origin_task && [m.origin_task.id, m.origin_task.status].join(',')].join('\u0001')).join('\u0002') + `\u0003${reste}`;
+  if (!renderIfChanged(el, sig, rows.map(mrCard).join('') + pied)) { majBoutonReview(); return; }
   stagger('#toReviewList .card');
   majBoutonReview();       // la recherche et les filtres viennent peut-être de changer la liste
   $$('#toReviewList .mr-pick').forEach((c) => c.addEventListener('change', () => {
@@ -407,7 +436,7 @@ function renderToReview() {
 /* Debouncé : chaque frappe reconstruisait la liste entière. `debounce` existait déjà et
    servait pour les autres recherches — celle-ci avait été oubliée. */
 $('#searchReview').addEventListener('input', debounce(() => (currentSeg === 'to_review' ? renderToReview() : renderReports())));
-$('#searchReview').addEventListener('input', () => epinglerMrs([]));
+$('#searchReview').addEventListener('input', () => { epinglerMrs([]); repartirTrancheMrs(); });
 
 /* Merge d'une MR depuis la file (sans passer par une review) — pour une MR
    triviale. Confirmation obligatoire (action irréversible et visible par l'équipe).
@@ -655,8 +684,7 @@ $('#btnDiscover').addEventListener('click', async () => {
    cartes est déjà la façon de désigner un sous-ensemble ici. */
 function mrsAReviewer() {
   if (mrSelection.size) return [...mrSelection];
-  const affichees = $$('#toReviewList .card[data-id]').map((c) => Number(c.dataset.id)).filter(Boolean);
-  return affichees.length ? affichees : toReviewRows.map((m) => m.id);
+  return toReviewFiltrees.length ? toReviewFiltrees.slice() : toReviewRows.map((m) => m.id);
 }
 
 $('#btnReview').addEventListener('click', async () => {

@@ -206,4 +206,57 @@ function reponseQuestion(mr, diff, question) {
   ].join('\n');
 }
 
-module.exports = { isDemo, dossierTravail, rapport, explication, reponseQuestion };
+/* LA CARTE DES ENTITÉS, SIMULÉE. Sans binaire `sem` ni dépôt git, on lit les fonctions que le
+   diff fictif ajoute ou modifie (`function nom(` sur une ligne `+`), et on leur donne un appelant
+   et des tests PRIS DANS L'ARBRE du projet de démo : tout ce que la carte nomme existe dans le
+   viewer. La forme est exactement celle de `review/entites.construire`. */
+function entites(mr, diff) {
+  const demoDiff = require('./diff');
+  const arbre = demoDiff.arbrePour(mr);
+  const touches = [...String(diff || "").matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1]);
+  const estTest = (p) => /(^|\/)test\/|\.test\./.test(p);
+  const code = (p) => /\.(js|ts|php|py|go|java)$/.test(p) && !estTest(p);
+  const appelant = arbre.find((p) => code(p) && !touches.includes(p)) || null;
+  const out = [];
+  let fichier = null;
+  let ligne = 0;
+  let courante = null;   // la fonction dont on lit le corps : déclarée sur une ligne de contexte ou ajoutée
+  const marquer = () => {
+    if (!courante || !fichier || !code(fichier) || out.some((e) => e.file === fichier && e.name === courante.name)) return;
+    const stem = path.basename(fichier).replace(/\.\w+$/, '');
+    const tests = arbre.filter((p) => estTest(p) && p.includes(stem)).map((p) => ({ name: stem, file: p }));
+    const premier = out.length === 0 && appelant;
+    out.push({
+      name: courante.name, type: 'function', change: 'modified', file: fichier, lines: [courante.line, courante.line + 8],
+      old_name: null, old_file: null, analysed: true,
+      callers_outside: premier ? [{ name: 'main', type: 'function', file: appelant, line: 12 }] : [],
+      callers_outside_total: premier ? 1 : 0,
+      possible_callers: 0, callers_complete: true,
+      tests, tests_total: tests.length,
+    });
+  };
+  for (const l of String(diff || '').split('\n')) {
+    const f = /^\+\+\+ b\/(.+)$/.exec(l);
+    if (f) { fichier = f[1]; courante = null; continue; }
+    if (l.startsWith('---') || l.startsWith('diff ') || l.startsWith('index ')) continue;
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(l);
+    if (h) { ligne = Number(h[1]) - 1; courante = null; continue; }
+    const supprimee = l.startsWith('-');
+    if (!supprimee) ligne += 1;
+    const m = /^[+ ]\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)/.exec(l);
+    if (m) courante = { name: m[1], line: ligne };
+    if (l.startsWith('+') || supprimee) marquer();
+  }
+  return {
+    version: 1, base: 'demo', head: 'demo', generated_at: new Date().toISOString(), demo: true,
+    entities: out, truncated: 0,
+    summary: {
+      entities: out.length,
+      with_outside_callers: out.filter((e) => e.callers_outside_total).length,
+      outside_callers: out.reduce((n, e) => n + e.callers_outside_total, 0),
+      untested: out.filter((e) => !e.tests_total).length,
+    },
+  };
+}
+
+module.exports = { isDemo, dossierTravail, rapport, explication, reponseQuestion, entites };

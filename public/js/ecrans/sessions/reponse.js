@@ -73,7 +73,9 @@ function targetLine(t, tg, frise = '') {
      voyage — et la route refait le diff depuis le clone quand le fichier manque. Se fier au
      fichier faisait disparaître le bouton sur toute session reçue du dépôt d'équipe. */
   const showDiff = !!tg.has_diff && ['committed', 'pushed'].includes(tg.status);
-  const showPush = tg.status === 'committed';
+  // La session de validation d'une session hors dépôt ne pousse, ne relance ni n'ouvre rien par ses lignes.
+  const validation = !!t.local_task_id;
+  const showPush = !validation && tg.status === 'committed';
   /* Le rattrapage s'offre dans deux cas — un bouton qui réécrit une branche n'a pas à être
      proposé en permanence, donc ni l'un ni l'autre par défaut :
      - la merge request est réellement en conflit, la forge le dit (`mr_conflicts`, relevé par
@@ -83,18 +85,18 @@ function targetLine(t, tg, frise = '') {
        la branche distante a juste avancé, sans que la forge ait besoin de flaguer quoi que ce
        soit sur la MR. Même remède (rejouer nos commits par-dessus), sinon le bouton « Rattraper
        la base » de l'errbox promet un geste que cette carte ne propose pas encore. */
-  const peutRattraper = !!tg.branch && ['committed', 'pushed', 'error'].includes(tg.status)
+  const peutRattraper = !validation && !!tg.branch && ['committed', 'pushed', 'error'].includes(tg.status)
     && (tg.mr_conflicts === 1 || pushDivergent(tg.last_error));
   // une MR peut préexister sur la branche (session lancée depuis une MR) :
   // dans ce cas il ne faut pas proposer d'en créer une seconde.
   const mrIid = tg.mr_iid || tg.existing_mr_iid;
   const mrUrl = tg.mr_url || tg.existing_mr_url;
-  const canMr = tg.status === 'pushed' && !mrIid;
+  const canMr = !validation && tg.status === 'pushed' && !mrIid;
   /* Lancer UN projet d'une session multi-dépôts. Absent quand le projet est déjà en cours ou en
      attente de réponses : relancer par-dessus perdrait la question posée. Le bouton ne s'affiche
      que sur une session à plusieurs projets — sur un seul, il ferait doublon avec « Relancer ». */
   // Session commune : une seule passe pour tous les dépôts — pas de « Lancer » par ligne.
-  const runTarget = !t.commune && (t.targets || []).length > 1 && !['running', 'needs_input', 'planned'].includes(tg.status);
+  const runTarget = !validation && !t.commune && (t.targets || []).length > 1 && !['running', 'needs_input', 'planned'].includes(tg.status);
   /* Corriger CE projet. Une remarque porte presque toujours sur un dépôt précis : l'envoyer à
      toute la session coûtait un appel IA par dépôt et faisait repasser l'agent sur du code
      qu'on ne voulait plus voir toucher. Comme « Lancer », le bouton n'apparaît qu'à partir de
@@ -104,7 +106,7 @@ function targetLine(t, tg, frise = '') {
   const enCoursIci = tg.status === 'running';
   // Session commune : le bandeau de la carte dit qu'un agent travaille partout — aucune ligne n'est mise en avant.
   const misEnAvant = enCoursIci && !t.commune;
-  const followTarget = (t.targets || []).length > 1 && (['committed', 'pushed'].includes(tg.status) || enCoursIci);
+  const followTarget = !validation && (t.targets || []).length > 1 && (['committed', 'pushed'].includes(tg.status) || enCoursIci);
   const sessionTourne = t.status === 'running' || (t.targets || []).some((x) => x.status === 'running');
   const defaultMrTitle = t.commit_message || `${tg.branch}: ${(t.prompt || '').split('\n')[0].slice(0, 72)}`;
   /* UN BLOC PAR PROJET : sa ligne, son suivi enregistré, ses questions, son plan. Frères dans

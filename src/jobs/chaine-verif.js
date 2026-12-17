@@ -133,17 +133,25 @@ async function preparerCote(verifier, taskId, quoi, { tests = [] } = {}) {
     // Un dépôt de tests où l'étape tests a écrit : la branche de la session, poussée, à son commit.
     const d = tests.find((x) => x.repo_id === repoId);
     if (d) { cibles.push({ repo_id: repoId, mr_id: null, head_sha: d.sha_final || d.sha_depart, base_sha: null, branch: d.branche, tag: null, mode: 'worktree' }); continue; }
-    // Un dépôt hors session : sa branche par défaut.
-    cibles.push({ repo_id: repoId, mr_id: null, head_sha: 'origin/HEAD', base_sha: null, branch: 'HEAD', tag: null, mode: 'worktree' });
+    /* UN DÉPÔT HORS SESSION : pris TEL QUEL — ni fetch, ni checkout, ni restauration. La chaîne vérifie la session ;
+       un voisin qu'elle ne touche pas est lu dans l'état où il est (`verifyrun`, `tel_quel`), base et branche. */
+    cibles.push({ repo_id: repoId, mr_id: null, head_sha: null, base_sha: null, branch: null, tag: null, mode: 'worktree', tel_quel: true });
   }
   if (!cibles.length) throw new Error(t('err.plan.verifier-covers-none', { name: verifier.name }));
+  /* Où le lire : en place, le dossier déclaré au vérificateur ; sinon le clone local de l'utilisateur, sous une racine
+     déclarée ; à défaut, le clone de Mergerie au commit où il se trouve (`workdir` nul). */
+  const avecModes = appliquerModes(verifier, cibles);
+  for (const c of avecModes.filter((x) => x.tel_quel && x.mode !== 'in_place')) {
+    const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
+    c.workdir = repo ? await cloneLocalDe(repo) : null;
+  }
   const positions = [];
   for (const p of siens.filter((x) => !couverts.has(x.repo_id))) {
     const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
     if (!repo) continue;
     positions.push({ repo_id: repo.id, project: repo.project, branch: refDe(p), tag: null, workdir: await cloneLocalDe(repo) });
   }
-  return { cibles: appliquerModes(verifier, cibles), positions };
+  return { cibles: avecModes, positions };
 }
 
 /* LES DOSSIERS EN PLACE DE TOUTE LA CHAÎNE, contrôlés avant de lancer un côté : ceux de CHAQUE vérificateur
@@ -163,7 +171,8 @@ async function controlerDossiersChaine(chaine) {
       const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
       if (repo) entrees.push({ repo, workdir: p.workdir || null, checkout_allowed: 1 });
     }
-    for (const x of cote.cibles.filter((y) => y.mode === 'in_place')) {
+    // Un dépôt pris tel quel ne bouge pas : sale ou non, il n'a rien à refuser.
+    for (const x of cote.cibles.filter((y) => y.mode === 'in_place' && !y.tel_quel)) {
       const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(x.repo_id);
       const ligne = repo && db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ? AND repo_id = ?').get(verifier.id, x.repo_id);
       if (ligne) entrees.push({ repo, workdir: ligne.workdir, checkout_allowed: ligne.checkout_allowed });
@@ -211,6 +220,8 @@ async function lancerCote(chaine, index, quoi) {
 async function avancer(taskId) {
   let chaine = chaineDe(taskId);
   if (!chaine || enCours.has(chaine.id)) return null;
+  // La chaîne retirée de la session entre-temps (édition) : plus rien ne part.
+  if (!idsChaine(db.prepare('SELECT verify_chain FROM task WHERE id = ?').get(chaine.task_id)).length) return null;
   /* UN DIAGNOSTIC EN ROUTE : la session va pousser (ou non) un correctif, rien ne part avant. Fini sans
      être passé par `apresSession` (session en erreur, arrêtée) : on le conclut ici. */
   if (chaine.steps.some((s) => s.diag && s.diag.en_cours)) {
@@ -242,7 +253,7 @@ async function avancer(taskId) {
       try { return await lancerCote(chaine, i, quoi); } finally { enCours.delete(chaine.id); }
     }
     // La branche casse ce vérificateur : la session qui l'a écrite cherche pourquoi (étape 2).
-    if (etats[i].head.etat === 'broken' && diagnostic.peutDiagnostiquer(chaine.steps[i], sig)) {
+    if (etats[i].head.etat === 'broken' && diagnostic.peutDiagnostiquer(chaine.steps[i], sig, chaine.steps)) {
       return lancerDiagnostic(chaine, i, etats[i].head.verification_id, sig);
     }
   }
@@ -495,6 +506,32 @@ async function apresSession(taskId, onLog = () => {}) {
   return avancer(task.id);
 }
 
+/* LA SESSION A ÉTÉ MODIFIÉE : sa chaîne a pu perdre des vérificateurs, ou disparaître. Ce qu'un vérificateur retiré
+   avait lancé (en file ou en cours) s'arrête — sinon il tournerait pour rien, et une ligne restée « en file »
+   s'afficherait en cours pour toujours. Les étapes se refont sur la nouvelle liste ; sans chaîne, il n'en reste
+   aucune. */
+function apresEdition(taskId) {
+  const chaine = chaineDe(taskId);
+  if (!chaine) return { arretees: 0 };
+  const task = db.prepare('SELECT * FROM task WHERE id = ?').get(Number(taskId));
+  const gardes = new Set(idsChaine(task));
+  const { stopJob } = require('./ordonnanceur');
+  let arretees = 0;
+  const vivantes = db.prepare(`SELECT v.id, v.verifier_id, j.id job_id FROM verification v
+    LEFT JOIN job j ON j.target_kind = 'verification' AND j.target_id = v.id AND j.status IN ('queued', 'running')
+    WHERE v.chaine_id = ? AND v.status IN ('queued', 'running')`).all(chaine.id);
+  for (const v of vivantes) {
+    if (gardes.has(v.verifier_id)) continue;
+    if (v.job_id) { try { stopJob(v.job_id); } catch { /* déjà fini entre-temps */ } }
+    // Sans job (ou annulé en file) : la ligne est conclue ici ; un job en cours la conclut en s'arrêtant.
+    db.prepare(`UPDATE verification SET status = 'error', verdict = 'verify_error', finished_at = ?
+      WHERE id = ? AND status = 'queued'`).run(maintenant(), v.id);
+    arretees += 1;
+  }
+  ecrire(chaine.id, etapesPour(task, chaine.steps), null);
+  return { arretees };
+}
+
 /* « Relancer » : les côtés cassés oublient leurs échecs (la base corrigée à la main, l'environnement
    réparé), les erreurs de lancement s'effacent, et la chaîne repart de ce qui n'est pas vert. */
 async function relancer(taskId) {
@@ -515,8 +552,9 @@ async function relancer(taskId) {
     for (const quoi of COTES) {
       if (etats[i][quoi].etat === 'broken') n[quoi] = { ...n[quoi], depuis: (n[quoi].runs || []).length };
     }
-    // Relancer après une correction à la main : le diagnostic a de nouveau ses tours.
+    // Relancer après une correction à la main : le diagnostic a de nouveau ses tours — ceux de la chaîne aussi.
     if (etats[i].head.etat === 'broken' && n.diag && !n.diag.en_cours) n.diag = null;
+    else if (n.diag && !n.diag.en_cours) n.diag = { ...n.diag, auto: 0 };
     return n;
   });
   ecrire(chaine.id, steps, 'running');
@@ -690,4 +728,4 @@ function resume(taskId) {
   };
 }
 
-module.exports = { ESSAIS, idsChaine, normaliserChaine, apresSession, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };
+module.exports = { ESSAIS, idsChaine, normaliserChaine, apresSession, apresEdition, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };

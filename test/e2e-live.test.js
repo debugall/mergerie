@@ -373,7 +373,7 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.locator('#liveCarte .live-aqua-i').hover();
       await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'Lire l’aquarium');
       assert.deepEqual(await bulle.locator('dt').allTextContents(),
-        ['Taille du poisson', 'Nage', 'Couleur', 'Petit banc qui le suit', 'Bulles qui montent', 'Requin qui tourne autour', 'Nom sous le poisson']);
+        ['Taille du poisson', 'Nage', 'Couleur', 'Petit banc qui le suit', 'Bulles qui montent', 'Requin qui tourne autour', 'Plongeur qui l’accompagne', 'Anneaux de sonar', 'Nom sous le poisson']);
       assert.match(await bulle.locator('dd').nth(5).textContent(), /en conflit/);
       assert.match(await bulle.getAttribute('class'), /is-large/);
       await page.mouse.move(2, 2);
@@ -497,6 +497,192 @@ describe('Live — direct et veille, zone par zone', () => {
         const el = document.querySelector('#liveVue .live-zone[data-zone="activite"]'); const avant = el.dataset.etat; el.dataset.etat = 'direct';
         const o = getComputedStyle(el.querySelector('.live-face[data-face="veille"]')).opacity; el.dataset.etat = avant; return o;
       }), '0');
+    });
+
+    /* LE BANC A LA COULEUR DES NOTES : un petit poisson par MR ouverte, vert / orange / rouge selon la note de sa
+       dernière review (les seuils des pastilles des Reviews), neutre sans note ; la plus mauvaise d'abord. */
+    test('l’aquarium : le banc dit la note, l’âge et la MR prête ; un plongeur, une session de codage en cours', async () => {
+      // Le serveur : la note de chaque MR ouverte, la plus mauvaise d'abord, les non notées à la fin.
+      const v = (await app.api('GET', '/api/live/veille?fresh=1')).body;
+      for (const d of v.depots) {
+        assert.equal(d.banc_mrs.length, Math.min(d.mrs_ouvertes, 6), d.project);
+        const notes = d.banc_mrs.map((m) => m.note);
+        const notees = notes.filter((x) => x != null);
+        assert.deepEqual(notes, [...notees].sort((a, b) => a - b).concat(notes.filter((x) => x == null)));
+        for (const m of d.banc_mrs) assert.deepEqual(Object.keys(m).sort(), ['brouillon', 'conflit', 'depuis', 'note']);
+      }
+      /* Cinq MR : une mauvaise vieille de dix jours, une moyenne, une bonne en conflit, une bonne prête, une sans note. */
+      await page.evaluate(() => {
+        const il = (j) => new Date(Date.now() - j * 86400000).toISOString();
+        const mr = (note, j, plus = {}) => ({ note, depuis: il(j), conflit: false, brouillon: false, ...plus });
+        liveRendreCarte(liveEtat.veille.depots.map((d) => (d.project === 'grp/alpha'
+          ? { ...d, sante: 'ok', mrs_ouvertes: 5, conflits: 0, banc_mrs: [mr(0.2, 10), mr(0.55, 1), mr(0.7, 1, { conflit: true }), mr(0.9, 1), mr(null, 1)] } : d)));
+      });
+      const banc = await page.evaluate(() => liveAquaEtat.poissons.get('grp/alpha').banc.map((b) => [b.ton, b.vieille, b.prete]));
+      assert.deepEqual(banc, [['red', true, false], ['amber', false, false], ['green', false, false], ['green', false, true], ['neutre', false, false]],
+        'la couleur de la note ; vieille passé 5 jours ; prête = verte, sans conflit ni brouillon, branche principale saine');
+      // Dessinés de leur couleur : la teinte du premier est celle du rouge du thème, un peu baignée par l'eau.
+      await page.waitForFunction(() => {
+        const b = liveAquaEtat.poissons.get('grp/alpha').banc[0];
+        return b.c && b.c[0] > b.c[1] + 40;
+      });
+      // La bulle du dépôt détaille le banc.
+      await page.locator('#liveCarte .live-noeud[data-projet="grp/alpha"] .live-etiquette').hover();
+      const bulle = page.locator('#liveInfo');
+      await bulle.waitFor();
+      await page.waitForFunction(() => document.querySelector('#liveInfo .live-info-titre').textContent === 'grp/alpha');
+      const lignes = await bulle.locator('dd').allTextContents();
+      assert.ok(lignes.includes('5 (2 vertes, 1 orange, 1 rouge, 1 sans note, 1 prête à merger, 1 ouverte depuis plus de 5 j)'), lignes.join(' | '));
+      await page.mouse.move(2, 2);
+      await bulle.waitFor({ state: 'hidden' });
+      /* Le plongeur : une session de codage qui tourne sur grp/beta (les agents du direct) ; une review qui tourne sur
+         grp/alpha n'en est pas une. La session finie, il repart. */
+      // Posé et lu dans le même tour : la relecture du direct (toutes les 4 s) ne peut pas passer entre les deux.
+      const plongeurs = (agents) => page.evaluate((ag) => {
+        liveEtat.direct = { ...(liveEtat.direct || {}), agents: ag };
+        liveAquaImage();   // ce que fait chaque relecture du direct
+        const etat = (n) => { const q = liveAquaEtat.poissons.get(n).plongeur; return q ? (q.part ? 'part' : 'la') : 'absent'; };
+        return { alpha: etat('grp/alpha'), beta: etat('grp/beta') };
+      }, agents);
+      assert.deepEqual(await plongeurs([
+        { statut: 'running', bureau: 't1', projets: ['grp/beta'] },
+        { statut: 'running', bureau: null, projets: ['grp/alpha'] },
+      ]), { alpha: 'absent', beta: 'la' });
+      const fini = await plongeurs([]);
+      assert.equal(fini.alpha, 'absent');
+      assert.ok(['part', 'absent'].includes(fini.beta), fini.beta);
+      /* Le sonar : une vérification qui tourne sur grp/beta ; le poisson garde sa couleur. Finie et cassée : un éclair
+         rouge, la santé « ko » tout de suite — et toujours après que la carte a été redessinée avec l'ancienne. */
+      const sonar = (verifs, redessiner = false) => page.evaluate(({ vs, rd }) => {
+        liveEtat.direct = { ...(liveEtat.direct || {}), verifs: vs };
+        if (rd) liveRendreCarte(liveEtat.veille.depots.map((d) => (d.project === 'grp/beta' ? { ...d, sante: 'ok' } : d)));
+        liveAquaImage();
+        const f = liveAquaEtat.poissons.get('grp/beta');
+        return { sonar: !!f.sonar, eclair: f.eclair ? (f.eclair.ok ? 'vert' : 'rouge') : null, sante: f.spec.sante, alpha: !!liveAquaEtat.poissons.get('grp/alpha').sonar };
+      }, { vs: verifs, rd: redessiner });
+      const avant = await sonar([{ id: 901, statut: 'running', verdict: null, projets: ['grp/beta'], finished_at: null }]);
+      assert.deepEqual({ ...avant, sante: undefined }, { sonar: true, eclair: null, sante: undefined, alpha: false });
+      const santeAvant = avant.sante;
+      const fin = await sonar([{ id: 901, statut: 'done', verdict: 'verified_fail', projets: ['grp/beta'], finished_at: new Date().toISOString() }]);
+      assert.deepEqual(fin, { sonar: false, eclair: 'rouge', sante: 'ko', alpha: false });
+      assert.notEqual(santeAvant, undefined);
+      const apres = await sonar([], true);
+      assert.equal(apres.sante, 'ko', 'la carte redessinée avec une veille en retard garde le verdict');
+      await page.evaluate(() => liveRendreCarte(liveEtat.veille.depots));
+    });
+
+    /* LES DÉPÔTS DE L'AQUARIUM, AU CHOIX : par défaut les onze plus actifs ; « Dépôts » ouvre la liste de tous les dépôts
+       suivis, sa recherche masque des lignes sans rien décocher, onze au plus, « Par défaut » revient aux plus actifs —
+       et rien n'est enregistré : un rechargement rend l'affichage par défaut. */
+    test('l’aquarium : montrer ou masquer des dépôts parmi tous, sans rien enregistrer', async () => {
+      const ctx = await navigateur.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const p = await ctx.newPage();
+      const errs = [];
+      p.on('pageerror', (e) => errs.push(e.message));
+      await afficherMenusOptionnels(p);
+      await p.goto(`${app.base}/#/live`);
+      await p.waitForSelector('#liveCarte .live-noeud');
+      const noeuds = () => p.locator('#liveCarte .live-noeud').evaluateAll((els) => els.map((e) => e.dataset.projet));
+      // Le serveur rend TOUS les dépôts suivis, plus seulement les douze premiers.
+      const suivis = (await app.api('GET', '/api/live/veille?fresh=1')).body.depots.map((d) => d.project).sort();
+      assert.deepEqual(suivis, ['grp/alpha', 'grp/beta']);
+      // Treize dépôts : onze plus actifs que alpha et beta, qui restent dehors par défaut.
+      await p.evaluate(() => {
+        const vrais = liveEtat.veille.depots.map((d) => ({ ...d, activite: 1 }));
+        const faux = Array.from({ length: 11 }, (_, k) => ({ ...vrais[0], project: `grp/f${String(k + 1).padStart(2, '0')}`, activite: 100 - k, conflits: 0 }));
+        liveRendreCarte([...faux, ...vrais]);
+      });
+      assert.equal((await noeuds()).length, 11);
+      assert.ok(!(await noeuds()).includes('grp/alpha'));
+      await p.locator('#liveCarte .live-carte-reste').click();   // « + 2 autres dépôts » ouvre aussi le panneau
+      const panneau = p.locator('#liveAquaChoix');
+      await panneau.waitFor();
+      const ligne = (nom) => p.locator(`#liveAquaDepots .repo-multi-item:has(input[value="${nom}"])`);
+      const caseDe = (nom) => p.locator(`#liveAquaDepots input[value="${nom}"]`);
+      assert.equal(await p.locator('#liveAquaDepots input').count(), 13);
+      assert.equal(await p.locator('#liveAquaDepots input:checked').count(), 11);
+      assert.ok(await caseDe('grp/alpha').isDisabled(), 'aquarium plein : il faut en masquer un d’abord');
+      // Masquer f01 : son poisson part, une place se libère.
+      await caseDe('grp/f01').click();
+      await p.waitForFunction(() => !document.querySelector('#liveCarte .live-noeud[data-projet="grp/f01"]'));
+      await p.waitForFunction(() => !document.querySelector('#liveAquaDepots input[value="grp/alpha"]').disabled);
+      // La recherche masque des lignes sans rien décocher.
+      await p.locator('#liveAquaDepotsFilter').fill('alpha');
+      await ligne('grp/f02').waitFor({ state: 'hidden' });
+      assert.ok(await caseDe('grp/f02').isChecked());
+      await caseDe('grp/alpha').click();
+      await p.locator('#liveCarte .live-noeud[data-projet="grp/alpha"]').waitFor();
+      await p.locator('#liveAquaDepotsFilter').fill('');
+      await ligne('grp/f02').waitFor();
+      assert.equal((await noeuds()).length, 11);
+      assert.ok((await noeuds()).includes('grp/f02'), 'la recherche n’a rien décoché');
+      // Une relecture du Live garde le choix, le panneau ouvert.
+      await p.evaluate(() => liveRendreCarte(liveCarteEtat.tous));
+      assert.ok((await noeuds()).includes('grp/alpha'));
+      assert.ok(await panneau.isVisible());
+      // « Par défaut » : les onze plus actifs reviennent.
+      await p.locator('#liveAquaDefaut').click();
+      await p.waitForFunction(() => document.querySelector('#liveCarte .live-noeud[data-projet="grp/f01"]')
+        && !document.querySelector('#liveCarte .live-noeud[data-projet="grp/alpha"]'));
+      // Échap referme le panneau — et lui seul : le Live reste ouvert.
+      await p.keyboard.press('Escape');
+      await panneau.waitFor({ state: 'hidden' });
+      assert.ok(await p.locator('#liveVue').isVisible());
+      // Avec les vrais dépôts : masquer alpha, recharger — il revient, rien n'était enregistré.
+      await p.evaluate(() => liveRendreCarte(liveEtat.veille.depots));
+      await p.locator('#liveCarte .live-aqua-choisir').click();
+      await panneau.waitFor();
+      await caseDe('grp/alpha').click();
+      await p.waitForFunction(() => !document.querySelector('#liveCarte .live-noeud[data-projet="grp/alpha"]'));
+      await p.reload();
+      await p.locator('#liveCarte .live-noeud[data-projet="grp/alpha"]').waitFor();
+      assert.deepEqual(errs, []);
+      await ctx.close();
+    });
+
+    /* L'AQUARIUM EN PLEIN ÉCRAN : il couvre le Live, passe à vingt-quatre places, reste visible même quand des agents
+       travaillent ; Échap le rend à sa zone (onze places) sans fermer le Live. */
+    test('l’aquarium en plein écran : tout le Live, vingt-quatre dépôts, Échap pour revenir', async () => {
+      const ctx = await navigateur.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const p = await ctx.newPage();
+      const errs = [];
+      p.on('pageerror', (e) => errs.push(e.message));
+      await afficherMenusOptionnels(p);
+      await p.goto(`${app.base}/#/live`);
+      await p.waitForSelector('#liveCarte .live-noeud');
+      const nbNoeuds = () => p.locator('#liveCarte .live-noeud').count();
+      // Trente dépôts : onze dans la zone.
+      await p.evaluate(() => {
+        const modele = liveEtat.veille.depots[0];
+        liveRendreCarte(Array.from({ length: 30 }, (_, k) => ({ ...modele, project: `grp/p${String(k + 1).padStart(2, '0')}`, activite: 100 - k, conflits: 0 })));
+      });
+      assert.equal(await nbNoeuds(), 11);
+      await p.locator('#liveCarte .live-aqua-plein').click();
+      const zone = p.locator('.live-zone[data-zone="agents"]');
+      await p.waitForFunction(() => document.querySelectorAll('#liveCarte .live-noeud').length === 24);
+      assert.equal(await p.locator('#liveCarte .live-carte-reste').textContent(), '+ 6 autres dépôts');
+      // Il couvre la fenêtre.
+      const boite = await zone.boundingBox();
+      assert.deepEqual([boite.x, boite.y, boite.width, boite.height], [0, 0, 1440, 900]);
+      // Des agents qui se mettent au travail ne le font pas passer au fond.
+      await p.evaluate(() => { liveEtat.direct = { ...(liveEtat.direct || {}), vivant: { ...((liveEtat.direct || {}).vivant || {}), agents: true } }; liveBasculer(); });
+      assert.equal(await zone.getAttribute('data-etat'), 'veille');
+      // Les noms ne se chevauchent pas : vingt-quatre places distinctes.
+      const places = await p.evaluate(() => new Set([...liveAquaEtat.poissons.values()].map((f) => `${Math.round(f.x / 40)}:${Math.round(f.y / 40)}`)).size);
+      assert.equal(places, 24);
+      // Le panneau de choix compte vingt-quatre places.
+      await p.locator('#liveCarte .live-aqua-choisir').click();
+      await p.waitForFunction(() => /24/.test(document.querySelector('#liveAquaChoixNote').textContent));
+      // Échap : d'abord le panneau, puis le plein écran — le Live, lui, reste ouvert.
+      await p.keyboard.press('Escape');
+      await p.locator('#liveAquaChoix').waitFor({ state: 'hidden' });
+      assert.equal(await nbNoeuds(), 24);
+      await p.keyboard.press('Escape');
+      await p.waitForFunction(() => document.querySelectorAll('#liveCarte .live-noeud').length === 11);
+      assert.equal(await zone.evaluate((z) => z.classList.contains('is-aqua-plein')), false);
+      assert.ok(await p.locator('#liveVue').isVisible());
+      assert.deepEqual(errs, []);
+      await ctx.close();
     });
 
     test('l’écran tient dans 1280 × 800 : rien ne défile, aucun bloc ne déborde, À traiter cède des lignes et les compte', async () => {

@@ -38,7 +38,7 @@ const ALLOWED = [
   'gitlab_url', 'access_token', 'clone_path', 'jira_url',
   'github_url', 'github_token',
   'prompt_review', 'prompt_explain', 'prompt_fix', 'language', 'ai_extra_instructions',
-  'jira_email', 'jira_token', 'review_explain', 'converge_threshold', 'converge_max_passes',
+  'jira_email', 'jira_token', 'review_explain', 'review_check_findings', 'converge_threshold', 'converge_max_passes',
   'brief_on_open', 'auto_post_review', 'auto_post_blocking_only', 'auto_post_review_link',
   'review_link_template', 'jira_notify_template', 'jira_notify_merge', 'jira_merge_template',
   'auto_review_new', 'review_auto_max', 'auto_rereview_stale',
@@ -62,6 +62,7 @@ const ALLOWED = [
   'fix_links_enabled', 'fix_window_days', 'fix_min_lines', 'fix_links_max',
   'registry_enabled', 'registry_recent_days', 'registry_max', 'private_patterns', 'registry_urls',
   'team_quiet_days',
+  'sem_enabled', 'sem_bin',
 ];
 
 /* `NOM=valeur`, une par ligne, lignes vides et `#` ignorés — la règle des variables d'un agent,
@@ -183,6 +184,9 @@ function updateConfig(patch) {
     const rm = parseInt(patch.registry_max, 10);
     next.registry_max = Number.isFinite(rm) && rm >= 0 ? Math.min(1000, rm) : 30;
   }
+  // La carte des entités : décochée d'office, le chemin du binaire tel quel (de ce poste).
+  next.sem_enabled = String(next.sem_enabled) === '1' ? '1' : '0';
+  next.sem_bin = String(next.sem_bin || '').trim();
   if ('registry_urls' in patch) next.registry_urls = require('../core/registres').normaliserUrls(patch.registry_urls);
   // La page Équipe : un poste silencieux après N jours ouvrés (2).
   if ('team_quiet_days' in patch) {
@@ -212,6 +216,7 @@ function updateConfig(patch) {
   if (!['fr', 'en'].includes(next.language)) next.language = 'fr';
   // Explication : booléen stocké en texte, normalisé à '0'/'1' (défaut '1').
   next.review_explain = next.review_explain === '0' ? '0' : '1';
+  next.review_check_findings = next.review_check_findings === '0' ? '0' : '1';
   /* Publication automatique du rapport sur la merge request : même stockage, DÉFAUT INVERSE.
      Le doute profite au silence — un réglage illisible ne doit pas se mettre à écrire chez
      les collègues à la prochaine review. */
@@ -287,11 +292,11 @@ function updateConfig(patch) {
   next.agent_env = normaliserEnvAgent(next.agent_env);
   // Le backend explicite : un identifiant du registre, `generic`, ou `auto` (la détection).
   if (!BACKENDS_AGENT.includes(String(next.agent_backend || ''))) next.agent_backend = 'auto';
-  /* SÉCURISÉ OU YOLO. Le défaut est yolo, et une valeur illisible y retombe : c'est le sens du
-     réglage — « sans restriction, sauf si j'ai dit sécurisé ». Posé aux DEUX endroits (ici et dans
+  /* SÉCURISÉ OU YOLO. Le défaut est sécurisé, et une valeur illisible y retombe : c'est le sens du
+     réglage — « restreint, sauf si j'ai dit yolo ». Posé aux DEUX endroits (ici et dans
      la tranche de schéma), jamais dans un seul : un défaut lu à un endroit et écrit à un autre
      finit par diverger. */
-  next.agent_mode = next.agent_mode === 'secure' ? 'secure' : 'yolo';
+  next.agent_mode = next.agent_mode === 'yolo' ? 'yolo' : 'secure';
   next.agent_write_allow = String(next.agent_write_allow || '').trim();
   next.agent_sandbox_network_domains = String(next.agent_sandbox_network_domains || '').trim();
   /* COLONNE INTEGER, PAS TEXT COMME SES VOISINES (revue de add-secure-layer-2) : relue depuis
@@ -357,6 +362,7 @@ function updateConfig(patch) {
       spec_marker = @spec_marker,
       spec_team_instructions = @spec_team_instructions,
       review_explain = @review_explain,
+      review_check_findings = @review_check_findings,
       auto_post_review = @auto_post_review,
       auto_post_blocking_only = @auto_post_blocking_only,
       auto_post_review_link = @auto_post_review_link,
@@ -427,6 +433,8 @@ function updateConfig(patch) {
       data_sync_seconds = @data_sync_seconds,
       usage_share = @usage_share,
       registry_urls = @registry_urls,
+      sem_enabled = @sem_enabled,
+      sem_bin = @sem_bin,
       /* Des habitudes, pas des politiques : le brief au lancement, les cadences de CE poste,
          la fermeture des todos (devenues personnelles) et les cases d'office d'une session. */
       brief_on_open = @brief_on_open,

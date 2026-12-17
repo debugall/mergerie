@@ -106,6 +106,8 @@ async function allerALaMr(id, status) {
   if (status !== 'to_review') { navMrReport(id); return; }
   navTab('review');
   await loadSegment('to_review');
+  mrMontree = id;               // au-delà de la tranche affichée, la file s'étend jusqu'à elle
+  renderToReview();
   const carte = $(`#toReviewList .card[data-id="${id}"]`);
   if (!carte) return;
   carte.scrollIntoView({ block: 'center', behavior: 'smooth' });

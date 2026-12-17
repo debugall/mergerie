@@ -466,6 +466,27 @@ describe('Vérification objective — mode in place', () => {
       await app.api('DELETE', `/api/verifiers/${v.id}`);
     });
 
+    test('un pointeur déjà indexé : repointé pendant le run, puis remis dans l’index', async () => {
+      git(supWd, 'add', 'lib');
+      assert.match(git(supWd, 'status', '--porcelain'), /^M {2}lib$/m);
+      const t = await app.api('POST', '/api/verifiers/test-workdir', { repo_id: supId, workdir: supWd });
+      assert.equal(t.body.dirty, false, 'un pointeur indexé seul ne bloque pas');
+
+      fs.rmSync(trace, { force: true });
+      const v = await poser('ip-sm-indexe');
+      const d = await attendre((await app.api('POST', `/api/mrs/${supMrId}/verify`, { verifier_id: v.id })).body.verification.id);
+      assert.equal(d.verdict, 'verified_pass', d.log_excerpt || '');
+      assert.equal(fs.readFileSync(trace, 'utf8').trim(), c1, 'le run a lu le commit enregistré');
+      assert.match(d.log_excerpt || '', /pointeur indexé .* retiré de l'index/);
+      assert.equal(d.restore_error, null);
+      assert.equal(git(supWd, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+      assert.equal(git(lib, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+      assert.equal(git(lib, 'rev-parse', 'HEAD'), c2);
+      assert.match(git(supWd, 'ls-files', '-s', 'lib'), new RegExp(`^160000 ${c2} 0\\tlib$`), 'le pointeur indexé est revenu');
+      git(supWd, 'reset', '-q', '--', 'lib');
+      await app.api('DELETE', `/api/verifiers/${v.id}`);
+    });
+
     test('un fichier modifié DANS le sous-module fait toujours refuser, sans rien toucher', async () => {
       fs.writeFileSync(path.join(lib, 'l.txt'), 'travail\n');
       fs.rmSync(trace, { force: true });

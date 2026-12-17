@@ -359,8 +359,12 @@ app.post('/api/verifications/:id/relaunch', wrap((req, res) => {
   if (v.status === 'queued' || v.status === 'running') throw new Error(t('err.verify.already-running'));
   const avant = JSON.parse(v.targets_json || '[]');
   const mrIds = [...new Set(avant.map((c) => c.mr_id).filter(Boolean))];
+  // Un dépôt pris tel quel (chaîne de validation, hors session) le reste à la relance : relu là où il est, pas rapatrié.
+  const telsQuels = avant.filter((c) => c.tel_quel).map((c) => ({ repo_id: c.repo_id, mr_id: null, head_sha: null, base_sha: null,
+    branch: null, tag: null, mode: 'worktree', tel_quel: true, workdir: c.workdir || null }));
+  const autres = avant.filter((c) => !c.tel_quel);
   const cibles = mrIds.length ? ciblesDepuisMrs(mrIds)
-    : ciblesDepuisBranches(avant.map((c) => (c.tag ? { repo_id: c.repo_id, tag: c.tag } : { repo_id: c.repo_id, branch: c.branch })));
+    : [...(autres.length ? ciblesDepuisBranches(autres.map((c) => (c.tag ? { repo_id: c.repo_id, tag: c.tag } : { repo_id: c.repo_id, branch: c.branch }))) : []), ...telsQuels];
   const verifier = verifierPour(cibles, v.verifier_id);
   let positions = null;
   try { positions = v.positions_json ? JSON.parse(v.positions_json) : null; } catch { positions = null; }

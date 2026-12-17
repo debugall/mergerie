@@ -115,6 +115,8 @@ function jobKeys(entry) {
       if (ver && ver.verifier_id) keys.add(`verifier:${ver.verifier_id}`);
       // Les dépôts mis sur leur ref dans le clone local de l'utilisateur : ce dossier est pris le temps du run.
       for (const p of JSON.parse((ver && ver.positions_json) || '[]')) if (p && p.workdir) keys.add(`dir:${p.workdir}`);
+      // Un dépôt pris tel quel dans le clone local de l'utilisateur : les commandes y tournent, le dossier est pris aussi.
+      for (const c of cibles) if (c && c.tel_quel && c.workdir) keys.add(`dir:${c.workdir}`);
       /* EN MODE « IN PLACE », LE RUN NE TRAVAILLE PAS DANS LE CLONE mais dans le répertoire de
          l'utilisateur — celui-là même qu'une session hors dépôt réserve sous `dir:<chemin>`.
          Réserver le dépôt ne protégeait donc rien : l'agent d'une session locale pouvait écrire

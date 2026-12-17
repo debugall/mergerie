@@ -10,6 +10,7 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { startApp, makeRemoteRepo, pushChange, waitForJobs } = require('./helpers/app');
 
 describe('Review de bout en bout', () => {
@@ -128,6 +129,15 @@ describe('Review de bout en bout', () => {
     assert.equal(versions.body[0].version, 1);
     assert.equal(versions.body[0].kind, 'review');
     assert.equal(versions.body[0].resolution, null, 'pas de delta à la 1re passe');
+    // Le contrôle des constats est actif par défaut : chaque constat est contrôlé avant la note.
+    assert.equal(versions.body[0].findings_check, 'verified');
+    // Le détail du contrôle nourrit Statistiques → Qualité : deux constats confirmés, agent dry-run.
+    const fc = (await app.api('GET', '/api/stats?section=qualite')).body.findingsCheck;
+    assert.deepEqual([fc.total, fc.confirmed, fc.refuted, fc.passes], [2, 2, 0, 1]);
+    assert.equal(fc.byAgent[0].agent, 'dry-run');
+    assert.match(detail.body.review.md, /Contrôle des constats/);
+    const log = (await app.api('GET', '/api/jobs/current/log')).body;
+    assert.ok(log.lines.some((l) => /contrôle des constats : 2 confirmé/.test(l.text)), 'le journal dit les verdicts');
 
     const findings = await app.api('GET', `/api/mrs/${mrId}/findings`);
     assert.equal(findings.body.version, 1);
@@ -137,35 +147,6 @@ describe('Review de bout en bout', () => {
     const contenu = await app.api('GET', `/api/mrs/${mrId}/versions/1`);
     assert.match(contenu.body.md, /Rapport de revue/);
     assert.equal((await app.api('GET', `/api/mrs/${mrId}/versions/99`)).status, 400);
-  });
-
-  /* LES NUMÉROS DE LIGNE QUE CITE LE RAPPORT. L'IA ne reçoit qu'un patch, où les numéros ne
-     vivent que dans les en-têtes `@@` : les recompter à la main marche souvent et rate parfois,
-     et le lecteur qui suit un numéro faux jusqu'au code affiché à droite doute ensuite du
-     rapport entier. On lui pose donc, à côté du diff, le même diff NUMÉROTÉ. */
-  test('la review reçoit le diff numéroté, à côté du patch', async () => {
-    const interne = path.join(app.dataDir, 'clones');
-    const trouver = (nom) => {
-      const pile = [interne];
-      while (pile.length) {
-        const d = pile.pop();
-        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-          const p2 = path.join(d, e.name);
-          if (e.isDirectory()) { if (e.name !== '.git') pile.push(p2); } else if (e.name === nom) return p2;
-        }
-      }
-      return null;
-    };
-    const patch = trouver('diff.patch');
-    const numerote = trouver('diff-lignes.txt');
-    assert.ok(patch, 'le patch est bien déposé dans le clone');
-    assert.ok(numerote, 'le diff numéroté l’accompagne — sinon l’IA n’a que les en-têtes @@');
-
-    const vue = fs.readFileSync(numerote, 'utf8');
-    assert.match(vue, /^=== .+ ===$/m, 'chaque fichier est annoncé');
-    // Une ligne ajoutée porte SON numéro dans la version finale.
-    const ajout = vue.split('\n').find((l) => /^\s*\d+ \+/.test(l));
-    assert.ok(ajout, `au moins une ligne ajoutée numérotée : ${vue.slice(0, 200)}`);
   });
 
   test('le log du job est consultable après coup, avec ses horodatages', async () => {
@@ -416,8 +397,8 @@ describe('Review de bout en bout', () => {
       assert.equal(versions.compromised, 1, 'la passe est marquée compromise');
       assert.match(versions.compromised_detail, /statut/, `le champ qui a changé est nommé : ${versions.compromised_detail}`);
 
-      const fs3 = require('node:fs');
-      assert.ok(fs3.existsSync(path.join(cwdVu, 'preuve-ecriture.txt')), 'le fichier écrit existe bien : ce n’est pas un faux positif');
+      // L'écriture a eu lieu dans le worktree de la review, retiré depuis : le clone partagé n'en garde rien.
+      assert.ok(!fs.existsSync(path.join(app.dataDir, 'clones', 'grp__app', 'preuve-ecriture.txt')), 'le clone partagé n’a rien reçu');
     } finally {
       copilot.runPrompt = ancien;
     }
@@ -456,5 +437,66 @@ describe('Review de bout en bout', () => {
     await app.api('POST', `/api/mrs/${mrId}/clear-error`);
     assert.equal((await app.api('GET', '/api/mrs')).body[0].last_error, null);
     await app.api('PUT', `/api/repos/${repoId}`, { url: repo.url, project: 'grp/app' });
+  });
+
+  test('contrôle des constats décoché : le rapport est enregistré tel quel, sans section ni badge', async () => {
+    await app.api('PUT', '/api/config', { review_check_findings: '0' });
+    try {
+      await app.api('POST', `/api/mrs/${mrId}/review`, { explain: false });
+      await waitForJobs(app.api);
+      const latest = (await app.api('GET', `/api/mrs/${mrId}/versions`)).body[0];
+      assert.equal(latest.findings_check, null);
+      const detail = await app.api('GET', `/api/mrs/${mrId}`);
+      assert.doesNotMatch(detail.body.review.md, /Contrôle des constats/);
+    } finally {
+      await app.api('PUT', '/api/config', { review_check_findings: '1' });
+    }
+  });
+
+  /* LES NUMÉROS DE LIGNE QUE CITE LE RAPPORT. L'IA ne reçoit qu'un patch, où les numéros ne
+     vivent que dans les en-têtes `@@` : les recompter à la main marche souvent et rate parfois,
+     et le lecteur qui suit un numéro faux jusqu'au code affiché à droite doute ensuite du
+     rapport entier. On lui pose donc, à côté du diff, le même diff NUMÉROTÉ. */
+  /* ET L'AGENT LIT LE CODE DE LA MERGE REQUEST. Le diff se calcule par refs : le clone partagé n'a
+     pas à être sorti sur la branche, et ne l'est pas. L'agent travaille donc dans un worktree
+     détaché au commit relu — retiré à la fin du run, le clone partagé jamais déplacé. */
+  test('la review reçoit le diff numéroté, à côté du patch, dans le code de la merge request', async () => {
+    const copilot = require('../src/agent/copilot');
+    const ancien = copilot.runPrompt;
+    let vu = null;
+    copilot.runPrompt = async (prompt, cwd, meta, onLog) => {
+      if (!vu && meta && meta.kind === 'review') {
+        const lire = (rel) => (fs.existsSync(path.join(cwd, rel)) ? fs.readFileSync(path.join(cwd, rel), 'utf8') : null);
+        vu = {
+          cwd, patch: lire('ai-dev-tools-internal/diff.patch'), numerote: lire('ai-dev-tools-internal/diff-lignes.txt'),
+          tete: execFileSync('git', ['rev-parse', 'HEAD'], { cwd }).toString().trim(),
+          app: lire('src/app.js'),
+        };
+      }
+      return ancien(prompt, cwd, meta, onLog);
+    };
+    const clone = path.join(app.dataDir, 'clones', 'grp__app');
+    const brancheClone = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: clone }).toString().trim();
+    try {
+      await app.api('POST', `/api/mrs/${mrId}/review`);
+      await waitForJobs(app.api);
+    } finally { copilot.runPrompt = ancien; }
+    assert.ok(vu, 'l’agent a été appelé');
+    // La branche a avancé aux passes précédentes : la tête relue est celle que la forge annonce.
+    const tete = app.state.mrs['grp/app'][0].sha;
+    assert.equal(vu.tete, tete, 'l’agent lit le commit de la merge request');
+    assert.equal(vu.app, execFileSync('git', ['show', `${tete}:src/app.js`], { cwd: clone }).toString(),
+      'et ses fichiers sont ceux de ce commit');
+    assert.notEqual(path.resolve(vu.cwd), path.resolve(clone), 'pas dans le clone partagé');
+    assert.equal(fs.existsSync(vu.cwd), false, 'le worktree est retiré à la fin du run');
+    assert.equal(execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: clone }).toString().trim(), brancheClone, 'le clone partagé n’a pas bougé');
+    assert.ok(vu.patch, 'le patch est bien déposé là où l’agent travaille');
+    assert.ok(vu.numerote, 'le diff numéroté l’accompagne — sinon l’IA n’a que les en-têtes @@');
+
+    const vue = vu.numerote;
+    assert.match(vue, /^=== .+ ===$/m, 'chaque fichier est annoncé');
+    // Une ligne ajoutée porte SON numéro dans la version finale.
+    const ajout = vue.split('\n').find((l) => /^\s*\d+ \+/.test(l));
+    assert.ok(ajout, `au moins une ligne ajoutée numérotée : ${vue.slice(0, 200)}`);
   });
 });

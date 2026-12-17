@@ -334,8 +334,11 @@ function direct({ maintenant = Date.now() } = {}) {
     };
   });
 
-  const verifs = db.prepare(`SELECT id, verifier_name, status, verdict, targets_json, started_at, finished_at FROM verification
-    WHERE status IN ('queued', 'running') OR finished_at >= ? ORDER BY id DESC LIMIT 8`).all(ilYa(MAINTIEN_MS))
+  /* En cours : pas celles dont le job est fini. Une ligne restée « en file » alors que son job a été arrêté (annulée,
+     chaîne retirée, base d'avant ce garde-fou) ne tourne pas : le direct ne la montre pas tourner. */
+  const verifs = db.prepare(`SELECT id, verifier_name, status, verdict, targets_json, started_at, finished_at FROM verification v
+    WHERE (status IN ('queued', 'running') AND NOT EXISTS (SELECT 1 FROM job j WHERE j.target_kind = 'verification'
+      AND j.target_id = v.id AND j.status NOT IN ('queued', 'running'))) OR finished_at >= ? ORDER BY id DESC LIMIT 8`).all(ilYa(MAINTIEN_MS))
     .map((v) => {
       /* Le même vérificateur, ses dernières passes avant celle-ci : sa durée habituelle et ses
          cinq derniers verdicts, du plus ancien au plus récent. */
@@ -521,7 +524,7 @@ function depots(maintenant) {
   const jour = iso(maintenant - JOUR_MS);
   const parNom = new Map();
   for (const r of db.prepare('SELECT id, project FROM repo WHERE enabled = 1').all()) {
-    parNom.set(r.project, { project: r.project, mrs_ouvertes: 0, conflits: 0, merges: 0, reviews: 0, sessions: 0, notes: [], dernier_at: null, sante: null, dernier_merge: null });
+    parNom.set(r.project, { project: r.project, mrs_ouvertes: 0, banc_mrs: [], conflits: 0, merges: 0, reviews: 0, sessions: 0, notes: [], dernier_at: null, sante: null, dernier_merge: null });
   }
   const touche = (nom, at) => {
     const d = parNom.get(nom);
@@ -531,6 +534,19 @@ function depots(maintenant) {
   for (const r of db.prepare(`SELECT repo.project, COUNT(*) n FROM mr JOIN repo ON repo.id = mr.repo_id
     WHERE mr.status IN ('to_review', 'reviewed') AND mr.merged_at IS NULL AND mr.closed_at IS NULL GROUP BY repo.project`).all()) {
     const d = parNom.get(r.project); if (d) d.mrs_ouvertes = r.n;
+  }
+  /* LE BANC DE L'AQUARIUM, une MR ouverte par petit poisson : sa note (dernière review, 0 à 1 ; `null` sans review),
+     depuis quand elle est ouverte, son conflit, son brouillon. La plus mauvaise note d'abord, les non notées ensuite —
+     six au plus, comme le banc. Le front en tire la couleur, la MR qui traîne et celle qui est prête. */
+  for (const r of db.prepare(`SELECT repo.project, mr.has_conflicts, mr.is_draft, COALESCE(mr.gitlab_created_at, mr.updated_at) depuis,
+      (SELECT rv.note_value FROM review_version rv WHERE rv.mr_id = mr.id ORDER BY rv.created_at DESC LIMIT 1) note
+    FROM mr JOIN repo ON repo.id = mr.repo_id
+    WHERE mr.status IN ('to_review', 'reviewed') AND mr.merged_at IS NULL AND mr.closed_at IS NULL`).all()) {
+    const d = parNom.get(r.project);
+    if (d) d.banc_mrs.push({ note: r.note == null ? null : r.note, depuis: r.depuis || null, conflit: r.has_conflicts === 1, brouillon: !!r.is_draft });
+  }
+  for (const d of parNom.values()) {
+    d.banc_mrs = d.banc_mrs.sort((a, b) => (a.note == null) - (b.note == null) || a.note - b.note).slice(0, 6);
   }
   // Les MR ouvertes en conflit : le requin qui rôde autour du poisson de l'aquarium.
   for (const r of db.prepare(`SELECT repo.project, COUNT(*) n FROM mr JOIN repo ON repo.id = mr.repo_id
@@ -568,7 +584,7 @@ function depots(maintenant) {
     activite: d.merges * 3 + d.reviews * 2 + d.sessions + d.mrs_ouvertes,
     note: notes.length ? Math.round((notes.reduce((a, b) => a + b, 0) / notes.length) * 100) / 10 : null,
     actif: !!(d.dernier_at && d.dernier_at >= jour),
-  })).sort((a, b) => b.activite - a.activite || a.project.localeCompare(b.project)).slice(0, 12);
+  })).sort((a, b) => b.activite - a.activite || a.project.localeCompare(b.project));   // TOUS : l'aquarium en montre onze, au choix
 }
 
 /* « À L'AFFICHE » : des fiches tirées de ce que Mergerie sait déjà. Le front y ajoute celles de

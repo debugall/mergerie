@@ -1,6 +1,6 @@
 'use strict';
 /* Rapports : filtre couleur, sélecteur de version, B7, B2, B3, conflit, TOP 1, « périmé ». */
-// @expose badgeTicket, loadReports, passeFiltreNote, reinitFiltreNote, reportRows, selectedMr, seuilPret
+// @expose badgeTicket, loadReports, noteClass, passeFiltreNote, reinitFiltreNote, reportRows, selectedMr, seuilPret
 /* ---------- Rapports ---------- */
 let selectedMr = null;
 let reportRows = [];
@@ -86,10 +86,10 @@ function renderReports() {
     }));
     return;
   }
-  const rows = cherchees.filter(passeFiltreNote);
+  const filtrees = cherchees.filter(passeFiltreNote);
   /* Tout masqué par les couleurs : le dire, et proposer la sortie. Une liste vide sans
      explication au-dessus de trois cases décochées se lit comme « il n'y a rien ». */
-  if (!rows.length) {
+  if (!filtrees.length) {
     rendreVide(el, emptyState({
       icon: 'search',
       title: tr('review.filter.empty.title'),
@@ -98,7 +98,8 @@ function renderReports() {
     }));
     return;
   }
-  const sig = [selectedMr, ...rows.map((m) => [m.id, m.status, m.iid, m.title, m.project, m.author,
+  const { montres: rows, reste, pied } = trancheMrs(filtrees, 'rapports', selectedMr || mrMontree);
+  const sig = [selectedMr, reste, ...rows.map((m) => [m.id, m.status, m.iid, m.title, m.project, m.author,
     m.reviewers, m.assignees, m.upvotes, m.is_draft,
     m.gitlab_created_at, m.ticket_key, m.ticket_url, m.forge, m.note && m.note.raw, m.closed_seen,
     m.note_detail && [m.note_detail.version, m.note_detail.n_resolved, m.note_detail.n_persistent, m.note_detail.n_new].join(','),
@@ -146,7 +147,7 @@ function renderReports() {
           ${m.stale ? `<span class="tag stale" data-stale-mr="${m.id}">${tr('mr.tag.stale')}</span>` : ''}
         </div>
       </div>
-    </div>`).join('');
+    </div>`).join('') + pied;
   if (!renderIfChanged(el, sig, html)) return;
   stagger('#reportList .card');
   $$('#reportList .card').forEach((c) => c.addEventListener('click', () => openReport(Number(c.dataset.id))));

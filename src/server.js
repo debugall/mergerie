@@ -74,6 +74,7 @@ const { t } = i18n;
 const git = require('./git/git');
 const demoMode = require('./demo/mode');
 const verifyrun = require('./verify/verifyrun');
+const worktreeRevue = require('./review/worktree-revue');
 const copilot = require('./agent/copilot');
 const agentprofile = require('./agent/profile');
 const agentschedule = require('./agent/schedule');
@@ -209,8 +210,8 @@ const server = app.listen(PORT, HOST, () => {
     const LARGES_ENV = /--dangerously-skip-permissions|--allow-dangerously-skip-permissions|--yolo|--allow-all-tools/;
     let cfg = {};
     try { cfg = getConfig(); } catch { /* base pas encore prête */ }
-    console.log(`  mode    : ${cfg.agent_mode === 'secure' ? 'sécurisé (restrictions de l’agent actives)' : 'yolo (aucune restriction de l’agent — Réglages → Session IA pour passer en sécurisé)'}`);
-    if (cfg.agent_mode === 'secure' && LARGES_ENV.test(copilot.argsActuels().join(' '))) {
+    console.log(`  mode    : ${cfg.agent_mode !== 'yolo' ? 'sécurisé (restrictions de l’agent actives)' : 'yolo (aucune restriction de l’agent — Réglages → Session IA pour passer en sécurisé)'}`);
+    if (cfg.agent_mode !== 'yolo' && LARGES_ENV.test(copilot.argsActuels().join(' '))) {
       const mode = cfg.agent_write_mode || 'sandbox';
       console.warn(`  ⚠ les arguments de l'agent portent un mode large — ignoré sauf agent_write_mode=large (Réglages → Session IA) ; réglage actuel : ${mode}.`);
     }
@@ -255,6 +256,7 @@ const server = app.listen(PORT, HOST, () => {
     }
   } catch (e) { console.log(`[store] rattrapage de format : ${e.message}`); }
   verifyrun.gcWorktrees((m) => console.log(`[verify] ${m}`));
+  worktreeRevue.gc();   // les worktrees de review laissés par un arrêt brutal
   // Ménage de l'historique : au démarrage, puis une fois par jour.
   retentionTimer = retention.demarrer(
     () => getConfig().retention_days,

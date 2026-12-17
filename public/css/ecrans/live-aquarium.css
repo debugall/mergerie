@@ -21,13 +21,41 @@
 .live-carte .live-bassin { display: block; }
 /* Le nom du dépôt garde sa pastille lisible au-dessus de l'eau. */
 .live-carte .live-etiquette { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(2px); position: relative; z-index: 1; }
+/* En haut à droite : plein écran, « Dépôts », puis le « i » de la légende. */
+.live-aqua-outils { position: absolute; top: var(--s-2); right: var(--s-2); z-index: 3; display: flex; align-items: center; gap: var(--s-2); }
 /* Le « i » : la légende de l'aquarium. */
 .live-aqua-i {
-  position: absolute; top: var(--s-2); right: var(--s-2); z-index: 3; width: 22px; height: 22px; border-radius: 50%;
+  width: 22px; height: 22px; border-radius: 50%;
   display: grid; place-items: center; font: italic var(--fw-bold) var(--fs-sm) / 1 Georgia, serif;
   background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--text); border: 1px solid var(--line);
 }
 .live-aqua-i:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* « Dépôts » : à gauche du « i », le panneau qui choisit les dépôts de l'aquarium (`aquarium-choix.js`). */
+.live-aqua-bouton {
+  height: 22px; padding: 0 var(--s-2);
+  display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-full); font: inherit; font-size: var(--fs-xs);
+  background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--text); border: 1px solid var(--line); cursor: pointer;
+}
+.live-aqua-bouton:hover { border-color: var(--accent); }
+.live-aqua-bouton[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.live-aqua-bouton:focus-visible, .live-carte .live-carte-reste:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.live-carte .live-carte-reste { background: none; border: 0; padding: 0 var(--s-1); font: inherit; font-size: var(--fs-xs); color: var(--muted); cursor: pointer; z-index: 3; }
+.live-carte .live-carte-reste:hover { color: var(--text); text-decoration: underline; }
+.live-aqua-aucun { position: absolute; inset: 0; display: grid; place-items: center; z-index: 2; pointer-events: none; }
+.live-aqua-choix {
+  position: absolute; top: calc(var(--s-4) + 40px); right: var(--s-4); z-index: 6; width: min(420px, calc(100% - 2 * var(--s-4)));
+  display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 8px 24px color-mix(in srgb, #000 30%, transparent);
+}
+.live-aqua-choix[hidden] { display: none; }
+.live-aqua-choix-tete { display: flex; align-items: center; gap: var(--s-2); }
+.live-aqua-choix-tete b { flex: 1; }
+.live-aqua-choix .repo-multi { max-width: none; display: flex; flex-direction: column; gap: var(--s-2); }
+.live-aqua-choix .repo-multi-list { max-height: 260px; }
+.live-aqua-choix-nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-aqua-choix-act { font-size: var(--fs-xs); white-space: nowrap; }
+.live-aqua-choix .repo-multi-item:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+.live-aqua-choix-note { margin: 0; font-size: var(--fs-xs); }
 .live-info.is-large { max-width: 440px; }
 .live-info.is-large .live-info-lignes { grid-template-columns: auto minmax(0, 1fr); }
 .live-info.is-large .live-info-lignes dd { text-align: left; font-weight: normal; }
@@ -38,4 +66,10 @@
 .live-zone[data-zone="agents"] .live-face[data-face="direct"] { position: relative; z-index: 1; }
 .live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] { opacity: .32; transform: none; filter: saturate(.7); }
 :root[data-theme="light"] .live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] { opacity: .45; }
-.live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] :is(.live-titre, .live-etiquette, .live-aqua-i, .live-plus, .live-carte-reste) { visibility: hidden; }
+.live-zone[data-zone="agents"][data-etat="direct"] .live-face[data-face="veille"] :is(.live-titre, .live-etiquette, .live-aqua-outils, .live-aqua-choix, .live-aqua-aucun, .live-plus, .live-carte-reste) { visibility: hidden; }
+
+/* L'AQUARIUM EN PLEIN ÉCRAN : sa zone couvre tout le Live (au-dessus de l'en-tête et des autres zones), la face de
+   veille seule — `liveBasculer` la garde en veille. Échap ou le même bouton le rend à sa place. */
+.live-zone.is-aqua-plein { position: fixed; inset: 0; z-index: calc(var(--z-plein) + 1); border-radius: 0; border: 0; }
+.live-zone.is-aqua-plein .live-face[data-face="direct"] { display: none; }
+.live-zone.is-aqua-plein .live-face[data-face="veille"] { padding: var(--s-4) var(--s-5); }

@@ -19,6 +19,7 @@ const proc = require('../core/proc');
 const agentpass = require('../agent/pass');
 const localsnapshot = require('./localsnapshot');
 const localgit = require('./localgit');
+const localrepos = require('../git/localrepos');
 const communeLocale = require('./commune-locale');
 const { commitMessageFor, promptRevisionPlan } = require('./taskrunner');
 const { getConfig } = require('../data/config');
@@ -304,6 +305,8 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
         setDir(d.id, { branch: task.branch, base_branch: g.base || d.base_branch || null });
         saleAvant = g.sales;
       }
+      // La branche de CETTE passe, figée : un changement de branche fait plus tard dans le dossier ne la réécrit pas.
+      setDir(d.id, { branche_session: localrepos.brancheDuDossier(d.path) });
       const avant = await localsnapshot.avant(taskId, d.id, d.path, onLog);
       let passeN = null;
       /* …et la borne d'arrivée, posée dès que l'agent a rendu la main — y compris quand il

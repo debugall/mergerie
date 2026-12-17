@@ -109,6 +109,35 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
     assert.match(await c.locator('.dash-help').textContent(), /répartissent les notes/);
   });
 
+  /* LE CONTRÔLE DES CONSTATS : chaque mesure avec sa valeur ET sa phrase d'explication, puis les
+     tableaux par sévérité, par agent et par projet — chiffres posés par `stats-seed`. */
+  test('le contrôle des constats donne le taux de rejet, chaque mesure expliquée, par sévérité, agent et projet', async () => {
+    await ouvrirSousOnglet(page, 'qualite');
+    const c = page.locator('#dashControle');
+    await c.waitFor();
+    const mesure = async (cle) => c.locator(`[data-check-mesure="${cle}"]`).evaluate((tr) => [...tr.children].map((x) => x.textContent.trim()));
+    const [nomRejet, rejet, aideRejet] = await mesure('rejected');
+    assert.equal(nomRejet, 'Taux de rejet');
+    assert.equal(sansEspaces(rejet), '42,9%');
+    assert.match(aideRejet, /^3 constats sur 7 — la part des constats que le code a démentis/);
+    assert.equal(sansEspaces((await mesure('mechanical'))[1]), '14,3%');
+    assert.match((await mesure('mechanical'))[2], /fichier absent du commit relu/);
+    assert.equal(sansEspaces((await mesure('uncertain'))[1]), '14,3%');
+    assert.equal(sansEspaces((await mesure('confirmed'))[1]), '42,9%');
+    assert.deepEqual((await mesure('kept')).slice(0, 2), ['Réfutés repris', '1']);
+    assert.equal((await mesure('unverified'))[1], '1');
+    assert.match((await mesure('unverified'))[2], /sur 2 reviews contrôlées/);
+    for (const cle of ['rejected', 'mechanical', 'uncertain', 'confirmed', 'kept', 'unverified']) {
+      assert.ok((await mesure(cle))[2].length > 60, `la mesure ${cle} porte son explication`);
+    }
+    assert.equal(await c.locator('[data-check-fragile]').count(), 1, 'sept constats : la carte prévient que le chiffre est fragile');
+    const lignes = async (titre) => c.locator(`h4:has-text("${titre}") + p + .md-tablewrap tbody tr`).evaluateAll((trs) => trs.map((tr) => [...tr.children].map((x) => x.textContent.trim().replace(/\s/g, ''))));
+    assert.deepEqual(await lignes('Par sévérité'), [['bloquant', '1', '1', '100%'], ['majeur', '2', '0', '0%'], ['mineur', '4', '2', '50%']]);
+    assert.deepEqual(await lignes('Par agent'), [['claude', '4', '2', '50%', '25%'], ['copilot', '3', '1', '33,3%', '0%']]);
+    assert.deepEqual(await lignes('Par projet'), [['grp/alpha', '4', '2', '50%'], ['grp/beta', '3', '1', '33,3%']]);
+    assert.match(await c.locator('h4:has-text("Par agent") + p').textContent(), /comparaison la plus juste/);
+  });
+
   test('les reviews par semaine : huit semaines, chaque passe comptée une fois', async () => {
     await ouvrirSousOnglet(page, 'flux');
     const c = carte('Reviews par semaine');
@@ -343,8 +372,8 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
     // Chaque carte vit dans UN sous-onglet, et chacun porte la question à laquelle il répond.
     const toutes = Object.values(vues).flat();
     assert.equal(new Set(toutes).size, toutes.length, `une carte dans deux sous-onglets : ${toutes.join(' | ')}`);
-    // Dix-sept cartes à légende (« Coût par agent », exclue plus haut, est la dix-huitième).
-    assert.equal(toutes.length, 17, toutes.join(' | '));
+    // Dix-huit cartes à légende (« Coût par agent », exclue plus haut, est la dix-neuvième).
+    assert.equal(toutes.length, 18, toutes.join(' | '));
     const questions = await page.$$eval('#dashboard [data-stats-sub]', (bs) => bs.map((b) => b.title));
     assert.ok(questions.every((q) => /\?/.test(q)), JSON.stringify(questions));
   });

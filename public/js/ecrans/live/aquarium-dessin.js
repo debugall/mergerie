@@ -133,8 +133,20 @@ function liveAquaDessiner() {
   const ordre = [...E.poissons.values()].sort((a, b) => (a.projet === vedette) - (b.projet === vedette) || a.spec.longueur - b.spec.longueur);
   for (const p of ordre) {
     ctx.globalAlpha = vedette && p.projet !== vedette ? 0.45 : 1;
-    const banc = liveAquaRgb(liveAquaMix(C.amber, haut, 0.12));
-    [...p.banc, ...(p.visiteurs || [])].forEach((b) => liveAquaPetit(ctx, b.x, b.y, 13, b.sens, b.phase, banc));
+    /* Le banc : la couleur de la note de chaque MR, rejointe en fondu quand une review la change ; un arrivant (MR tout
+       juste ouverte) est neutre. */
+    [...p.banc, ...(p.visiteurs || [])].forEach((b) => {
+      // Une MR qui pourrit : sa couleur ternie, tirée vers le gris du fond.
+      let cible = liveAquaTonBanc(b.ton || 'neutre', C, haut);
+      if (b.vieille) cible = liveAquaMix(cible, liveAquaMix(C.caillou, bas, 0.3), 0.5);
+      b.c = b.c && !liveCalme() ? liveAquaMix(b.c, cible, 0.08) : cible;
+      if (b.prete) liveAquaReflet(ctx, b, C, t);
+      liveAquaPetit(ctx, b.x, b.y, 13, b.sens, b.phase, liveAquaRgb(b.c));
+      if (b.vieille) liveAquaAlguesSur(ctx, b, C, t);
+    });
+    if (p.plongeur) liveAquaPlongeur(ctx, p.plongeur, C, t);
+    if (p.sonar) liveAquaSonar(ctx, p, C, t);
+    if (p.eclair) liveAquaEclair(ctx, p, C);
     liveAquaPoissonDe(ctx, p, C, bas, p.projet === vedette, t);
     if (p.requin) liveAquaRequin(ctx, p, C);
   }
@@ -281,6 +293,104 @@ function liveAquaCorps(ctx, x, y, L, tour, assiette, phase, forme, motif, teinte
   ctx.fillStyle = teintes.oeil ? liveAquaRgb(teintes.oeil) : '#000';
   ctx.beginPath(); ctx.arc(oe.x + r * 0.2, oe.y - oe.e * 0.14, r * (teintes.oeil ? 0.9 : 0.55), 0, 7); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(oe.x + r * 0.05, oe.y - oe.e * 0.14 - r * 0.3, r * 0.2, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
+// La teinte d'un petit poisson du banc : la couleur de la note, un peu baignée par l'eau ; neutre = gris-bleu pâle.
+function liveAquaTonBanc(ton, C, haut) {
+  if (ton === 'neutre') return liveAquaMix(liveAquaMix(C.muted, BLANC, 0.25), haut, 0.3);
+  return liveAquaMix(C[ton], haut, 0.12);
+}
+
+/* LE SONAR d'une vérification en cours : trois anneaux qui partent du poisson et s'effacent en s'élargissant, un toutes
+   les 0,8 s. Sous `prefers-reduced-motion`, un seul anneau, fixe. */
+function liveAquaSonar(ctx, p, C, t) {
+  const L = p.spec.longueur;
+  const teinte = liveAquaMix(C.accent, BLANC, 0.35);
+  const portee = L * 0.9 + 46;
+  ctx.lineWidth = 2;
+  if (liveCalme()) {
+    ctx.strokeStyle = liveAquaRgb(teinte, 0.6);
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, L * 0.75, L * 0.42, 0, 0, 7); ctx.stroke();
+    return;
+  }
+  for (let k = 0; k < 3; k++) {
+    const f = (((t - p.sonar.t0) / 2.4) + k / 3) % 1;   // 0 → 1 : de la peau du poisson à la portée
+    const r = L * 0.45 + f * portee;
+    ctx.strokeStyle = liveAquaRgb(teinte, 0.7 * (1 - f));
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.55, 0, 0, 7); ctx.stroke();
+  }
+}
+
+/* LE VERDICT : un éclair vert ou rouge qui s'ouvre et s'éteint en 1,2 s. Fini, il s'efface de l'état. Sous
+   `prefers-reduced-motion`, un halo fixe, jusqu'à l'image suivante (la relecture du direct, quatre secondes plus tard). */
+function liveAquaEclair(ctx, p, C) {
+  const ecoule = (Date.now() - p.eclair.at) / 1200;
+  if (ecoule >= 1 && !(liveCalme() && !p.eclair.montre)) { p.eclair = null; return; }
+  p.eclair.montre = true;
+  const d = liveCalme() ? 0.5 : Math.min(ecoule, 0.99);
+  const L = p.spec.longueur;
+  const r = L * (0.5 + d * 0.9);
+  const g = ctx.createRadialGradient(p.x, p.y, L * 0.2, p.x, p.y, r);
+  const c = p.eclair.ok ? C.green : C.red;
+  g.addColorStop(0, liveAquaRgb(c, 0));
+  g.addColorStop(0.7, liveAquaRgb(c, 0.55 * (1 - d)));
+  g.addColorStop(1, liveAquaRgb(c, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.6, 0, 0, 7); ctx.fill();
+}
+
+/* Prête à merger : un reflet doré qui respire autour du petit poisson (fixe sous `prefers-reduced-motion`). */
+function liveAquaReflet(ctx, b, C, t) {
+  const or = liveAquaMix(C.amber, BLANC, 0.35);
+  const pouls = liveCalme() ? 0.5 : 0.5 + 0.5 * Math.sin(t * 2.4 + b.phase);
+  const r = 13 + 3 * pouls;
+  const g = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, r);
+  g.addColorStop(0, liveAquaRgb(or, 0.55 + 0.25 * pouls));
+  g.addColorStop(1, liveAquaRgb(or, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, 7); ctx.fill();
+}
+
+// Ouverte depuis trop longtemps : deux brins d'algue accrochés au dos, qui ondulent avec l'eau.
+function liveAquaAlguesSur(ctx, b, C, t) {
+  ctx.save();
+  ctx.translate(b.x, b.y); ctx.scale(b.sens || 1, 1);
+  ctx.strokeStyle = liveAquaRgb(liveAquaMix(C.algue, C.green, 0.3), 0.9);
+  ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+  [-2, 2].forEach((dx, k) => {
+    const o = liveCalme() ? 0 : Math.sin(t * 2 + b.phase + k) * 2.5;
+    ctx.beginPath(); ctx.moveTo(dx, -2);
+    ctx.quadraticCurveTo(dx - 3 + o, -7, dx - 5 + o * 1.4, -11 - k * 2);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+/* Le plongeur d'une session de codage : couché, palmes qui battent, bouteille jaune sur le dos, masque clair. Ni nom
+   ni visage : il dit qu'un agent travaille sur ce dépôt, pas lequel. */
+function liveAquaPlongeur(ctx, q, C, t) {
+  const combi = liveAquaMix(C.purple, NOIR, 0.35);
+  const palme = Math.sin(liveCalme() ? 0 : t * 5 + q.phase) * 5;
+  ctx.save();
+  ctx.translate(q.x, q.y); ctx.scale(q.sens || 1, 1);
+  ctx.fillStyle = liveAquaRgb(combi);
+  // Jambes et palmes, derrière.
+  ctx.beginPath(); ctx.ellipse(-14, 1, 7, 3, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = liveAquaRgb(liveAquaMix(C.accent, NOIR, 0.2));
+  ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-29, -4 + palme); ctx.lineTo(-29, 4 + palme); ctx.closePath(); ctx.fill();
+  // Le corps, puis la bouteille sur le dos.
+  ctx.fillStyle = liveAquaRgb(combi);
+  ctx.beginPath(); ctx.ellipse(-2, 0, 11, 4.5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = liveAquaRgb(liveAquaMix(C.amber, BLANC, 0.2));
+  ctx.beginPath(); ctx.ellipse(-3, -5.5, 8, 2.6, 0, 0, 7); ctx.fill();
+  // Le bras tendu devant, la tête et son masque.
+  ctx.strokeStyle = liveAquaRgb(combi); ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(6, 1); ctx.lineTo(14, 3 + palme * 0.2); ctx.stroke();
+  ctx.fillStyle = liveAquaRgb(combi);
+  ctx.beginPath(); ctx.arc(11, -1, 4, 0, 7); ctx.fill();
+  ctx.fillStyle = liveAquaRgb(liveAquaMix(BLANC, C.accent, 0.35), 0.9);
+  ctx.beginPath(); ctx.ellipse(13.5, -1.5, 2, 1.6, 0, 0, 7); ctx.fill();
   ctx.restore();
 }
 

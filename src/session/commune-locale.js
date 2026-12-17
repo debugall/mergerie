@@ -19,6 +19,7 @@ const agentpass = require('../agent/pass');
 const questions = require('../agent/questions');
 const localsnapshot = require('./localsnapshot');
 const localgit = require('./localgit');
+const localrepos = require('../git/localrepos');
 const espace = require('./espace');
 const { TASKS_DIR } = require('../core/paths');
 const { t } = require('../core/i18n');
@@ -75,6 +76,7 @@ async function passeLocaleCommune(task, tous, mode, h) {
           h.setDir(d.id, { branch: task.branch, base_branch: g.base || d.base_branch || null });
           sales = g.sales;
         }
+        h.setDir(d.id, { branche_session: localrepos.brancheDuDossier(d.path) });   // figée pour cette passe
         etat.set(d.id, { sales, avant: await localsnapshot.avant(taskId, d.id, d.path, onLog) });
       }
     }
@@ -147,6 +149,9 @@ async function passeLocaleCommune(task, tous, mode, h) {
           // Pas touché : il garde « fait » s'il l'était déjà, sinon il passe « inchangé ».
           const avantPasse = (mode.statutsAvant && mode.statutsAvant.get(d.id)) || 'new';
           h.setDir(d.id, { status: avantPasse === 'done' ? 'done' : 'unchanged', last_error: null });
+          /* Rien de neuf à commiter, comme une passe séparée sans effet (`localgit.enregistrer`) : sans ça, un dossier
+             déjà poussé resterait « pushed » et `publier` reconvergerait sa MR pour une simple question. */
+          if (task.branch && d.git_status) h.setDir(d.id, { git_status: 'unchanged', git_note: null });
           onLog(t('log.commune.unchanged', { project: d.path }));
           resultats.push('inchange');
         }
@@ -161,7 +166,9 @@ async function passeLocaleCommune(task, tous, mode, h) {
       onLog(t('log.task.questions', { n: qs.length, count: qs.length }));
       return 0;
     }
-    if (resultats.every((r) => r === 'inchange')) {
+    /* AUCUN DOSSIER MODIFIÉ : un échec pour la PREMIÈRE passe (la demande n'a pas été faite), pas pour un suivi — un
+       suivi peut n'être qu'une question, et la réponse de l'agent est alors tout son travail. */
+    if (resultats.every((r) => r === 'inchange') && !mode.followup) {
       const said = String(texte || '').trim();
       const rien = new Error(said ? t('err.commune.local-nothing-agent-said', { said: said.slice(0, 500) }) : t('err.commune.local-nothing'));
       rien.rien = true;

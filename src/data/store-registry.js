@@ -526,6 +526,8 @@ const REGISTRE = [
         reviewed_sha: r.reviewed_sha || null,
         kind: r.kind,
         instruction: r.instruction || null,
+        findings_check: r.findings_check || null,
+        findings_check_detail: (() => { try { return r.findings_check_detail ? JSON.parse(r.findings_check_detail) : null; } catch { return null; } })(),
         n_new: r.n_new, n_persistent: r.n_persistent, n_resolved: r.n_resolved, n_disappeared: r.n_disappeared,
         created_at: r.created_at,
         /* LES CONSTATS vivent dans le fichier de LEUR passe : ils la décrivent, ne changent
@@ -555,6 +557,15 @@ const REGISTRE = [
       reviewed_sha: doc.reviewed_sha || null,
       kind: doc.kind || 'review',
       instruction: doc.instruction || null,
+      findings_check: doc.findings_check || null,
+      /* Un objet venu d'ailleurs : rangé tel quel en JSON, LU avec méfiance (`controle.statistiques`
+         ne garde que les verdicts, sources et sévérités de ses listes). */
+      findings_check_detail: (() => {
+        const d = doc.findings_check_detail;
+        if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+        const j = JSON.stringify(d);
+        return j.length <= 200000 ? j : null;
+      })(),
       n_new: doc.n_new == null ? null : doc.n_new,
       n_persistent: doc.n_persistent == null ? null : doc.n_persistent,
       n_resolved: doc.n_resolved == null ? null : doc.n_resolved,
@@ -1446,7 +1457,8 @@ const REGISTRE = [
   {
     table: 'local_task_dir', famille: 'P', uidPropre: true, parent: 'local_task', liste: 'dirs', fusion: 'parent',
     locales: ['path', 'session_key', 'session_backend', 'session_cwd', 'output_path',
-      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto', 'espace_nom'],
+      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto', 'espace_nom',
+      'branche_session'],
     note: '`path` est vidé et gelé : le chemin vit dans `local_dir_map`, sur le poste qui le '
       + 'connaît. La ligne porte `dir_hash`, `dir_label` et `owner`, qui eux voyagent — chez le '
       + 'voisin la session se relit avec son libellé, et « Relancer » est refusé plutôt que de '
@@ -1944,7 +1956,9 @@ const REGISTRE = [
       // L'agent de CE poste : un chemin de binaire n'a de sens que sur la machine qui le porte.
       'agent_bin', 'agent_args', 'agent_timeout_ms', 'agent_backend', 'agent_mode', 'agent_env', 'agent_name', 'clone_blobless',
       // Les URL des registres publics (contrôle au registre) : un miroir ou un proxy d'entreprise ne se partage pas.
-      'registry_urls'],
+      'registry_urls',
+      // La carte des entités : le binaire sem est installé (ou non) sur CETTE machine.
+      'sem_enabled', 'sem_bin'],
     partagees: [
       // Où est la forge, Jira : une équipe en a UNE. Le jeton, lui, reste de poste.
       'gitlab_url', 'github_url', 'jira_url', 'confluence_url',
@@ -1974,7 +1988,7 @@ const REGISTRE = [
       /* `retention_days` RESTE D'ÉQUIPE, et c'est délibéré : une purge passe par le store, donc
          elle retire les fichiers du dépôt POUR TOUT LE MONDE. Une seule valeur évite qu'un poste
          réglé à sept jours efface l'historique des autres. */
-      'retention_days', 'mr_retention_days', 'review_explain', 'verify_jira_comment',
+      'retention_days', 'mr_retention_days', 'review_explain', 'review_check_findings', 'verify_jira_comment',
       'converge_threshold', 'converge_max_passes', 'stale_mr_days', 'jira_test_key',
       // Ce qu'on appelle « entré sans relecture » : la branche par défaut, et les protégées ou non.
       'periode_watch_protected',

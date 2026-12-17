@@ -476,7 +476,7 @@ describe('Cockpit et « Lancer ma journée »', () => {
         const a = [...document.querySelectorAll('#taskList .frise-apercu')].find((x) => x.textContent.includes('grp/catalogue'));
         if (!a) return null;
         const noms = a.querySelectorAll('.frise-apercu-nom');
-        noms[0].textContent = 'grp/projetseres/sf-laposte/lin-verifconnexion-bundle-avec-un-nom-tres-long';
+        noms[0].textContent = 'grp/equipe-plateforme/sous-groupe/service-verification-avec-un-nom-tres-long';
         const css = getComputedStyle(noms[0]);
         return { coupe: css.textOverflow === 'ellipsis' || noms[0].scrollWidth > noms[0].clientWidth,
           x: [...a.querySelectorAll('.frise-apercu-ici')].map((e) => Math.round(e.getBoundingClientRect().x)) };

@@ -63,6 +63,15 @@ try { db.exec('ALTER TABLE review_version ADD COLUMN instruction TEXT'); } catch
    (`head`, `statut`, `config`, `hooks`), pour le journal et l'écran. */
 try { db.exec('ALTER TABLE review_version ADD COLUMN compromised INTEGER NOT NULL DEFAULT 0'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE review_version ADD COLUMN compromised_detail TEXT'); } catch { /* déjà présente */ }
+/* LE CONTRÔLE DES CONSTATS (`review/controle-constats.js`) : `verified` si chaque constat a été
+   contrôlé avant la note, `unverified` si le contrôle n'a pas pu aller au bout (le rapport est
+   alors le brouillon), NULL quand il n'a pas tourné (réglage décoché, passe d'avant). */
+try { db.exec('ALTER TABLE review_version ADD COLUMN findings_check TEXT'); } catch { /* déjà présente */ }
+/* LE DÉTAIL DU CONTRÔLE, pour Statistiques → Qualité : JSON `{ agent, items: [{ fingerprint, file,
+   line, severity, title, verdict, source, raison, repris }] }` — chaque constat du BROUILLON avec son
+   verdict, l'agent qui a écrit la review. Les réfutés ne sont pas dans `finding` (qui garde le
+   rapport final) : sans ce détail, le taux de rejet ne se calculerait pas. */
+try { db.exec('ALTER TABLE review_version ADD COLUMN findings_check_detail TEXT'); } catch { /* déjà présente */ }
 db.exec('CREATE INDEX IF NOT EXISTS idx_review_version_mr ON review_version(mr_id, version)');
 
 /* Suivi de résolution entre deux passes de review (ideas.md « Suivi de résolution »).

@@ -320,8 +320,9 @@ const cheminWorktree = (repo, sha) =>
 
 /* Un worktree détaché par SHA : aucune branche locale créée, rien à nettoyer côté refs, et
    deux runs sur des SHAs différents cohabitent sans se gêner. */
-async function ajouterWorktree(cfg, repo, sha, onLog) {
-  const clone = await git.ensureRepo(cfg, repo, onLog);
+async function ajouterWorktree(cfg, repo, sha, onLog, { sansFetch = false } = {}) {
+  // `sansFetch` : un dépôt pris tel quel dans le clone de Mergerie — on ne le rapatrie pas, on lit ce qu'il a.
+  const clone = sansFetch ? git.cloneDirFor(cfg, repo) : await git.ensureRepo(cfg, repo, onLog);
   /* Le GC au boot supprime les répertoires sans passer par git : le clone garde alors un
      worktree « enregistré mais absent » qui ferait échouer le prochain `worktree add` au
      même chemin. Le prune détache ces fantômes. */
@@ -386,7 +387,7 @@ async function inspecterWorkdir(repo, workdir) {
      une note de travail — c'est-à-dire à presque tous.
      (Si un non-suivi porte le nom d'un fichier de la ref visée, git refuse le checkout de
      lui-même, avec sa propre explication : on n'écrase rien en douce.) */
-  const { suivis, untracked, sousModules, modifies } = lireStatut(await gitTexteBrut(workdir, ['status', '--porcelain=v2', '-z']));
+  const { suivis, untracked, sousModules, indexes, modifies } = lireStatut(await gitTexteBrut(workdir, ['status', '--porcelain=v2', '-z']));
   /* Un fichier commité AVANT d'entrer dans le `.gitignore` reste suivi : sa version locale
      (une conf de poste, typiquement) est voulue, pas du travail en cours. Il ne bloque pas :
      il est mis de côté et reposé (`preparerInPlace`). Seulement une modification non indexée
@@ -399,7 +400,7 @@ async function inspecterWorkdir(repo, workdir) {
   const dirty = suivis > sousModules.length + ignores.length;
   const branche = await gitTexte(workdir, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const sha = await gitTexte(workdir, ['rev-parse', 'HEAD']);
-  return { ok: true, remote, dirty, untracked, sousModules, ignores, branche, sha };
+  return { ok: true, remote, dirty, untracked, sousModules, indexes, ignores, branche, sha };
 }
 
 // Sans `trim` : en `-z`, un chemin peut finir par une espace.
@@ -410,12 +411,13 @@ const gitTexteBrut = async (cwd, args) => {
 
 /* `status --porcelain=v2 -z`. Un sous-module dont SEUL le commit a bougé (`.M SC..`, ou `SC.U`
    avec des non-suivis dedans) ne porte aucun travail perdable : le commit vers lequel il
-   pointait reste dans son dépôt. On le compte à part, pour le repointer au lieu de refuser. Le
-   moindre fichier suivi modifié DANS le sous-module (`m`), ou un pointeur déjà indexé, reste un
-   refus. */
+   pointait reste dans son dépôt. On le compte à part, pour le repointer au lieu de refuser. Un
+   pointeur déjà INDEXÉ (`M. S...`, `MM SC..` — un `git add`, un pull qui s'est arrêté) non plus :
+   on note le commit indexé (`hI`) pour le remettre dans l'index à la restauration (`indexes`).
+   Le moindre fichier suivi modifié DANS le sous-module (`m`) reste un refus. */
 function lireStatut(sortie) {
   const champs = sortie.split('\0');
-  let suivis = 0; let untracked = 0; const sousModules = []; const modifies = [];
+  let suivis = 0; let untracked = 0; const sousModules = []; const indexes = {}; const modifies = [];
   for (let i = 0; i < champs.length; i += 1) {
     const l = champs[i];
     if (!l) continue;
@@ -423,13 +425,17 @@ function lireStatut(sortie) {
     if (l.startsWith('! ') || l.startsWith('# ')) continue;
     suivis += 1;
     if (l.startsWith('2 ')) { i += 1; continue; }   // renommage : le chemin d'origine suit
-    const m = /^1 \.M SC\.[.U] (?:\S+ ){5}(.+)$/.exec(l);
-    if (m) { sousModules.push(m[1]); continue; }
+    const m = /^1 (\.M|M\.|MM) S[C.]\.[.U] 160000 160000 160000 \S+ (\S+) (.+)$/.exec(l);
+    if (m) {
+      sousModules.push(m[3]);
+      if (m[1][0] === 'M') indexes[m[3]] = m[2];
+      continue;
+    }
     // Modifié ou supprimé dans l'arbre, rien d'indexé, pas un sous-module.
     const f = /^1 \.[MD] N\.\.\. (?:\S+ ){5}(.+)$/.exec(l);
     if (f) modifies.push(f[1]);
   }
-  return { suivis, untracked, sousModules, modifies };
+  return { suivis, untracked, sousModules, indexes, modifies };
 }
 
 function fichierOuAbsent(p) {
@@ -474,14 +480,21 @@ async function oterIgnores(workdir, cote) {
 
 /* Remet chaque sous-module sur le commit que le dépôt enregistre, et rend de quoi le remettre
    où on l'a trouvé — sa branche s'il en suivait une, sinon le commit détaché. `--checkout` :
-   un `submodule.<nom>.update = rebase|merge` configuré ne s'applique pas ici. */
-async function repointerSousModules(workdir, chemins, noter) {
+   un `submodule.<nom>.update = rebase|merge` configuré ne s'applique pas ici. Un pointeur indexé
+   (`indexes[chemin]`) est d'abord retiré de l'index — sinon le checkout l'emporterait ou buterait
+   dessus — et `indexe` dit lequel y reposer. */
+async function repointerSousModules(workdir, chemins, noter, indexes = {}) {
   const origines = [];
   for (const chemin of chemins) {
     const dir = path.join(workdir, chemin);
     const branche = await gitTexte(dir, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const sha = await gitTexte(dir, ['rev-parse', 'HEAD']);
-    origines.push({ dir, chemin, ref: branche && branche !== 'HEAD' ? branche : sha });
+    const indexe = indexes[chemin] || null;
+    origines.push({ dir, chemin, ref: branche && branche !== 'HEAD' ? branche : sha, indexe });
+    if (indexe) {
+      await git.run('git', ['reset', '-q', '--', chemin], { cwd: workdir });
+      noter(`  sous-module ${chemin} : pointeur indexé (${indexe.slice(0, 8)}) retiré de l'index le temps du run`);
+    }
     await git.run('git', ['submodule', 'update', '--checkout', '--', chemin], { cwd: workdir });
     const enregistre = await gitTexte(dir, ['rev-parse', 'HEAD']);
     noter(`  sous-module ${chemin} repointé : ${sha.slice(0, 8)} → ${enregistre.slice(0, 8)} (commit enregistré)`);
@@ -497,7 +510,7 @@ async function preparerInPlace(repo, ligne, sha, noter) {
   const etat = await inspecterWorkdir(repo, ligne.workdir);
   if (!etat.ok) throw new Error(etat.raison);
   if (etat.dirty) throw new Error(t('err.verify.dirty', { workdir: ligne.workdir }));
-  const sousModules = await repointerSousModules(ligne.workdir, etat.sousModules, noter);
+  const sousModules = await repointerSousModules(ligne.workdir, etat.sousModules, noter, etat.indexes);
   const ignores = await mettreDeCoteIgnores(ligne.workdir, etat.ignores, noter);
 
   // La ref d'origine : une branche si on est dessus, sinon le SHA détaché.
@@ -544,7 +557,7 @@ async function preparerBrancheEnPlace(repo, ligne, { branche, base, reprendre },
   if ((locale || distante) && !reprendre) {
     throw Object.assign(new Error(t('task.chaine.scen.branch-foreign', { branch: branche, repo: repo.project })), { cause: 'branche' });
   }
-  const sousModules = await repointerSousModules(cwd, etat.sousModules, noter);
+  const sousModules = await repointerSousModules(cwd, etat.sousModules, noter, etat.indexes);
   const ignores = await mettreDeCoteIgnores(cwd, etat.ignores, noter);
   const refOrigine = etat.branche && etat.branche !== 'HEAD' ? etat.branche : etat.sha;
   noter(`in place ${cwd} : ${refOrigine} → ${branche}`);
@@ -617,6 +630,13 @@ async function restaurerInPlace(etat, noter) {
       noter(`  sous-module ${sm.chemin} remis sur ${sm.ref}`);
     } catch (e) {
       return `Restauration manuelle requise sur ${sm.dir} (attendu : ${sm.ref}) — ${e.message}`;
+    }
+    if (!sm.indexe) continue;
+    try {
+      await git.run('git', ['update-index', '--cacheinfo', `160000,${sm.indexe},${sm.chemin}`], { cwd: etat.workdir });
+      noter(`  sous-module ${sm.chemin} : pointeur ${sm.indexe.slice(0, 8)} remis dans l'index`);
+    } catch (e) {
+      return `Restauration manuelle requise sur ${etat.workdir} (pointeur ${sm.chemin} à réindexer : ${sm.indexe}) — ${e.message}`;
     }
   }
   return null;
@@ -730,6 +750,25 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
       return sha;
     };
     let ciblesResolues = null;
+    /* UN DÉPÔT PRIS TEL QUEL (un voisin hors de la session, dans la chaîne de validation) : lu où il est, sur la
+       branche et le commit où il est, modifications non commitées comprises — ni fetch, ni checkout, ni
+       restauration. Le journal dit ce qui a été vu : le verdict porte aussi sur lui. Sans dossier (ni en place, ni
+       clone local), le clone de Mergerie au commit où il se trouve — cloné s'il n'existe pas encore. */
+    const telQuel = async (repo, c) => {
+      if (c.workdir) {
+        const etat = await inspecterWorkdir(repo, c.workdir);
+        if (!etat.ok) throw new Error(etat.raison);
+        noter(t(etat.dirty ? 'log.verify.as-is-dirty' : 'log.verify.as-is', { project: repo.project, workdir: c.workdir,
+          ref: etat.branche && etat.branche !== 'HEAD' ? etat.branche : t('log.verify.as-is-detached'), sha: String(etat.sha).slice(0, 12) }));
+        return { ...c, head_sha: etat.sha, branch: etat.branche, dirty: !!etat.dirty };
+      }
+      const clone = git.cloneDirFor(cfg, repo);
+      if (!fs.existsSync(path.join(clone, '.git'))) await git.ensureRepo(cfg, repo, noter);
+      const sha = await gitTexte(clone, ['rev-parse', 'HEAD']);
+      const branche = await gitTexte(clone, ['rev-parse', '--abbrev-ref', 'HEAD']);
+      noter(t('log.verify.as-is-clone', { project: repo.project, ref: branche && branche !== 'HEAD' ? branche : t('log.verify.as-is-detached'), sha: sha.slice(0, 12) }));
+      return { ...c, head_sha: sha, branch: branche, workdir: null };
+    };
 
     const preparer = async (champ) => {
       const repos = [];
@@ -741,7 +780,8 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
           const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(p.repo_id);
           if (repo) enPlace.push({ repo, workdir: p.workdir || null, checkout_allowed: 1 });
         }
-        for (const c of cibles.filter((x) => x.mode === 'in_place')) {
+        // Un dépôt pris tel quel n'est pas déplacé : ni propreté ni consentement au checkout à exiger.
+        for (const c of cibles.filter((x) => x.mode === 'in_place' && !x.tel_quel)) {
           const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
           const ligne = repo && db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ? AND repo_id = ?').get(verifier.id, c.repo_id);
           if (ligne) enPlace.push({ repo, workdir: ligne.workdir, checkout_allowed: ligne.checkout_allowed });
@@ -751,6 +791,7 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
         for (const c of cibles) {
           const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
           if (!repo) throw new Error(t('err.verify.repo-gone', { id: c.repo_id }));
+          if (c.tel_quel) { ciblesResolues.push(await telQuel(repo, c)); continue; }
           /* `base_sha` est NUL sur une vérification de branche : il n'y a pas de base à
              comparer. Le résoudre quand même donnerait `git rev-parse null`, c'est-à-dire une
              vérification en erreur là où il n'y a rien à faire. */
@@ -786,6 +827,17 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
       }
       for (const c of ciblesResolues) {
         const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
+        // Tel quel : le même état pour la base et la tête — il ne bouge pas entre les deux.
+        if (c.tel_quel && c.workdir) {
+          repos.push({ repo_id: repo.id, name: repo.project, dir: c.workdir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true });
+          continue;
+        }
+        if (c.tel_quel) {
+          const dir = await ajouterWorktree(cfg, repo, c.head_sha, noter, { sansFetch: true });
+          aNettoyer.push({ clone: git.cloneDirFor(cfg, repo), dir });
+          repos.push({ repo_id: repo.id, name: repo.project, dir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true });
+          continue;
+        }
         if (c.mode === 'in_place') {
           const ligne = db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ? AND repo_id = ?')
             .get(verifier.id, c.repo_id);

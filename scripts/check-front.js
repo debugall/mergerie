@@ -177,7 +177,7 @@ const declared = new Set(
 );
 // Champs libres du formulaire : on exclut ceux traités à part (cases à cocher,
 // nombres) car ils ont leur propre ligne dans le chargement/enregistrement.
-const HANDLED_APART = new Set(['auto_refresh_minutes', 'review_explain', 'brief_on_open', 'auto_post_review', 'auto_post_blocking_only', 'auto_review_new', 'auto_rereview_stale']);
+const HANDLED_APART = new Set(['auto_refresh_minutes', 'review_explain', 'review_check_findings', 'brief_on_open', 'auto_post_review', 'auto_post_blocking_only', 'auto_review_new', 'auto_rereview_stale']);
 const orphanFields = [];
 for (const m of html.matchAll(/<input[^>]*\bform="configForm"[^>]*>/g)) {
   const tag = m[0];
@@ -289,7 +289,7 @@ fondKo.length
    FRÈRE de la liste (même parent) et son id se terminer par `Filter` — c'est la convention
    que suit `filtrerLignes()`, qui reçoit le couple. Une liste rendue sans lui redevient un
    mur de cases où l'on cherche à l'œil. */
-const LISTES_A_FILTRER = ['skillList', 'taskSkills', 'agentSkills', 'agentRepos', 'domainRepos', 'groupRepoList', 'taskJiraComments'];
+const LISTES_A_FILTRER = ['skillList', 'taskSkills', 'agentSkills', 'agentRepos', 'domainRepos', 'groupRepoList', 'taskJiraComments', 'liveAquaDepots'];
 const sansFiltre = [];
 for (const id of LISTES_A_FILTRER) {
   const re = new RegExp(`<[^>]*\\bid="${id}"[^>]*>`);

@@ -14,6 +14,7 @@ const { t } = require('../../core/i18n');
 const { suiviAutomatique, todoQuestion, verifierApresSession } = require('../apres-session');
 const { suivisUnitesAuto } = require('../suivis-unites');
 const chaineVerif = require('../chaine-verif');
+const chaineLocale = require('../chaine-locale');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
 const cli = require('../../agent/cli');
 
@@ -101,6 +102,11 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
          la branche à revérifier (la base, déjà verte, ne bouge pas). Sans chaîne, ou sans commit
          nouveau : rien ne repart. */
       await chaineVerif.apresSession(task.id, onLog);
+    }
+    /* LA SESSION DE VALIDATION D'UNE SESSION HORS DÉPÔT : ce qu'elle vient de pousser (une correction de la chaîne)
+       redescend dans les dossiers de l'utilisateur, en avance rapide, quand rien ne peut s'y perdre. */
+    if (task.local_task_id) {
+      try { await chaineLocale.rapatrier(task.local_task_id, onLog); } catch (e) { onLog(t('log.chaine.local.error', { message: e.message })); }
     }
     // Les suivis armés des projets, un job chacun : ils partent derrière celui-ci.
     if (estSession) suivisUnitesAuto('task', task.id, onLog);

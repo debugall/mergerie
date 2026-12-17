@@ -31,7 +31,8 @@ function appliquerModes(verifier, cibles) {
   const par = groupes.couvertureVerifier(verifier.id);   // une ligne directe l'emporte, un groupe = worktree
   return cibles.map((c) => {
     const l = par.get(c.repo_id);
-    return { ...c, mode: (l && l.mode) || 'worktree', workdir: (l && l.workdir) || null };
+    // Un dépôt pris tel quel garde le dossier où il a été trouvé (son clone local) quand le vérificateur n'en déclare pas.
+    return { ...c, mode: (l && l.mode) || 'worktree', workdir: (l && l.workdir) || (c.tel_quel ? c.workdir || null : null) };
   });
 }
 /* `enFile` : accepter la mise en attente au lieu de refuser. Réservé au déclenchement

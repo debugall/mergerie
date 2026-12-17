@@ -18,7 +18,7 @@ async function afficherEtatSandbox() {
   const box = $('#sandboxTestResult');
   if (!box) return;
   const c = await api('/config');
-  replierSandbox(c.agent_mode === 'secure' ? 'secure' : 'yolo');
+  replierSandbox(c.agent_mode === 'yolo' ? 'yolo' : 'secure');
   box.innerHTML = sandboxEtatHtml(c);
 }
 function sandboxEtatHtml(c) {

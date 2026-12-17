@@ -219,6 +219,15 @@ function mockReport(prompt, cwd, meta = {}) {
      complète (job → parsing → écran) s'exerce sans backend — le choix retenu (« garder la
      source ») est arbitraire, seul compte que le format soit celui attendu, sur PLUSIEURS
      fichiers à la fois comme le fait le vrai appel groupé. */
+  /* CONTRÔLE DES CONSTATS (dry-run) : un verdict par constat numéroté du prompt, dans le bloc à
+     nonce demandé — tous confirmés : la révision (le mock de review) les reprend tous, et la suite
+     garde ses comptes. Les réfutations s'éprouvent sur `controlerEtReviser` directement. */
+  if (kind === 'check') {
+    const nonce = (String(prompt || '').match(/<<<VERDICTS (\S+)/) || [])[1] || 'dry-run';
+    const n = (String(prompt || '').match(/^\d+\. \[/gm) || []).length;
+    const lignes = Array.from({ length: n }, (_, i) => `${i + 1} | confirmed | dry-run`);
+    return [`<<<VERDICTS ${nonce}`, ...lignes, `VERDICTS ${nonce}>>>`].join('\n');
+  }
   if (kind === 'merge-ai') {
     const { decouper } = require('../git/conflits');
     const nonce = (String(prompt || '').match(/<<<F\d+H\d+ (\S+)/) || [])[1] || 'dry-run';

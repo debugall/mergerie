@@ -27,6 +27,8 @@ try { db.exec('ALTER TABLE jira_watch ADD COLUMN note TEXT'); } catch { /* déj�
    seulement de relire. Sert à montrer d'abord ce qui vient de finir de tourner. */
 try { db.exec('ALTER TABLE task ADD COLUMN finished_at TEXT'); } catch { /* déjà présente */ }
 try { db.exec("ALTER TABLE config ADD COLUMN review_explain TEXT DEFAULT '1'"); } catch { /* déjà présente */ }
+// Contrôle des constats avant la note (`review/controle-constats.js`) : activé par défaut.
+try { db.exec("ALTER TABLE config ADD COLUMN review_check_findings TEXT DEFAULT '1'"); } catch { /* déjà présente */ }
 // Consommation de tokens de l'agent IA (estimée) — alimente le footer télémétrie.
 db.exec(`CREATE TABLE IF NOT EXISTS usage (
   id INTEGER PRIMARY KEY,

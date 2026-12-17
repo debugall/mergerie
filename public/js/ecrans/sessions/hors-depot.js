@@ -47,13 +47,33 @@ $('#taskLocalAddDir') && $('#taskLocalAddDir').addEventListener('click', () => {
 
 /* Ce que le git d'un dossier a donné : sa branche, où en est le commit, la MR ouverte, et pourquoi pas
    de MR quand Mergerie n'a pas pu la faire. Rien du tout sans branche demandée. */
+/* LA BRANCHE D'UN DOSSIER, en une étiquette : « départ → travail ».
+   - Lancé avec une branche de travail : d'où il est parti (`base_branch`) → la branche de la session.
+   - Pas encore lancé, branche demandée : la branche où il est → celle qui sera créée (ou reprise), en pointillé.
+   - Sans branche de travail : la seule branche du dépôt — figée au lancement, sinon celle où il est.
+   Un dossier hors de tout dépôt git n'a rien à dire. */
+function brancheDossierTag(d, t) {
+  const travail = d.branch || (t && t.branch) || '';
+  const aCreer = !d.branch && !!travail;
+  const depart = d.branch ? (d.base_branch || '') : (d.branche_depot || '');
+  if (!travail && !depart) return '';
+  const cle = d.branch ? 'local.git.branch-tag-ran'
+    : aCreer ? 'local.git.start-branch-tag'
+      : d.branche_figee ? 'local.git.session-branch-tag' : 'local.git.current-branch-tag';
+  /* Chaque nom est le chip de branche commun (`chipBranche`, `core/format.js`) : clic = copier le nom,
+     ⇧-clic = la commande de récupération — exactement comme sur une ligne de l'onglet Codage. */
+  const nom = (b, cls) => `<span class="${cls}">${chipBranche(b)}</span>`;
+  const src = depart && depart !== travail ? nom(depart, 'sp-branche-src') : '';
+  const dst = travail ? nom(travail, `sp-branche-dst${aCreer ? ' is-a-creer' : ''}`) : '';
+  return `<span class="tag sp-branche-depot" title="${esc(tr(cle, { branch: travail, from: depart }))}">${svgIco('branch')} ${src}${src && dst ? '<span class="sp-branche-fleche" aria-hidden="true">→</span>' : ''}${dst}</span>`;
+}
+
 function localGitTags(d) {
   if (!d.branch) return '';
   const note = d.git_note || '';
   const noteTxt = note.startsWith('mr-error') ? tr('local.git.note.mr-error', { detail: note.replace(/^mr-error:\s*/, '') })
     : (note ? tr(`local.git.note.${note}`) : '');
-  return `<span class="tag" title="${esc(tr('local.git.branch-tag'))}">${svgIco('branch')} ${esc(d.branch)}</span>`
-    + `${d.git_status ? `<span class="tag">${esc(tr(`local.git.status.${d.git_status}`))}</span>` : ''}`
+  return `${d.git_status ? `<span class="tag">${esc(tr(`local.git.status.${d.git_status}`))}</span>` : ''}`
     + `${d.mr_iid ? (d.mr_url ? `<a class="tag" href="${esc(safeUrl(d.mr_url))}" target="_blank" rel="noopener noreferrer">MR !${d.mr_iid} ↗</a>` : `<span class="tag">MR !${d.mr_iid}</span>`) : ''}`
     + `${noteTxt ? `<span class="muted" title="${esc(noteTxt)}">${svgIco('alert')} ${esc(noteTxt)}</span>` : ''}`;
 }
@@ -81,6 +101,7 @@ function localDirLine(d, t, frise = '') {
   // Un bloc par dossier : sa ligne et ce qui s'y rattache (suivi, questions, plan), comme un projet de codage.
   return `<div class="target-bloc${misEnAvant ? ' is-running' : ''}"><div class="target-line"><span class="tag ${st.cls}">${st.label}</span>`
     + `<code class="local-dir-path">${esc(d.path)}</code>`
+    + brancheDossierTag(d, t)
     + localGitTags(d)
     + `${d.last_error ? `<span class="muted" title="${esc(d.last_error)}">${svgIco('alert')}</span>` : ''}`
     + `<span class="spacer"></span>`
@@ -145,10 +166,17 @@ function chaineLocaleHtml(t) {
   if (!t.verify_chain) return '';
   const v = t.validation;
   const etat = v && v.status ? tr(`task.chaine.status.${v.status}`) : tr('local.chaine.pending');
+  /* Ce que la chaîne a corrigé et poussé, que le dossier n'a pas encore : récupéré seul en avance rapide quand le
+     dossier le permet, sinon ici, d'un clic — la raison du refus revient en toast. */
+  const retard = (v && v.a_recuperer) || [];
+  const recuperer = retard.length ? `<div class="task-chaine-pull">
+      <span>${svgIco('alert')} ${esc(tr('local.chaine.pull.pending', { n: retard.length, count: retard.length, dirs: retard.map((x) => x.label).join(', ') }))}</span>
+      <button type="button" class="btn btn-sm btn-primary" data-lchaine-pull="${t.id}" title="${esc(tr('local.chaine.pull.title'))}">${svgIco('download')} ${esc(tr('local.chaine.pull.btn'))}</button>
+    </div>` : '';
   return `<div class="task-chaine-local${v && v.status ? ` is-${esc(v.status)}` : ''}" data-chaine-locale="${t.id}">
     <span>${esc(etat)}</span>
     ${v ? `<button type="button" class="btn btn-sm" data-lchaine-open="${v.task_id}">${svgIco('external')} ${esc(tr('local.chaine.open'))}</button>` : ''}
-  </div>`;
+  </div>${recuperer}`;
 }
 
 function localCard(t) {
@@ -243,6 +271,16 @@ function renderLocalTasks() {
      le repli doit donc être câblé ici aussi. */
   $$('#localList [data-tfold]').forEach((b) => b.addEventListener('click', () => basculerProjets(b.dataset.tfold)));
   $$('#localList [data-lchaine-open]').forEach((b) => b.addEventListener('click', () => ouvrirSession(Number(b.dataset.lchaineOpen), 'code')));
+  $$('#localList [data-lchaine-pull]').forEach((b) => b.addEventListener('click', () => {
+    busy(b, () => api(`/local-tasks/${b.dataset.lchainePull}/chaine/recuperer`, { method: 'POST' }))
+      .then((r) => {
+        const refus = (r.dossiers || []).filter((d) => !d.ok);
+        if (!refus.length) toast(tr('local.chaine.pull.done'));
+        else toast(refus.map((d) => `${d.label} : ${tr(`local.chaine.pull.why.${d.raison}`)}`).join(' · '), true);
+        loadTasks();
+      })
+      .catch((e) => toast(explainError(e.message), true));
+  }));
   $$('#localList [data-lrun]').forEach((b) => b.addEventListener('click', async () => {
     const t2 = localTasks.find((x) => String(x.id) === b.dataset.lrun);
     if (!await confirmerRelance(t2 && t2.status !== 'new')) return;

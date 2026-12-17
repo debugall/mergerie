@@ -472,11 +472,25 @@ for (const m of REVIEWED) {
   for (const f of v1f) db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 1, fp(f.file, f.title), f.file, f.line, f.severity, f.title, 'new', iso(5));
   // v2 (il y a 2 j, note 8.1) : 1 persiste, 2 résolus
   const v2f = [{ file: 'src/upload/handler.js', line: 40, severity: 'major', title: 'limiter la taille du fichier' }];
-  const v2md = path.join(dir, 'review-v2.md'); fs.writeFileSync(v2md, reviewMd(mr, 8.1, v2f), 'utf8');
+  /* La v2 est passée par le CONTRÔLE DES CONSTATS : un constat du brouillon a été réfuté dans le
+     code avant la note — sa section en fin de rapport, et le badge « Constats contrôlés ». */
+  const sectionControle = require('../src/review/controle-constats').section({
+    verdicts: [
+      { verdict: 'confirmed', file: 'src/upload/handler.js', line: 40, title: 'limiter la taille du fichier', raison: '' },
+      { verdict: 'refuted', file: 'src/upload/scan.js', line: 31, title: 'scan antivirus contourné sur les archives', raison: 'scan.js:12 décompresse et scanne chaque entrée avant l’écriture' },
+    ],
+    garde: { reintroduits: [], noteBloquant: false }, statut: 'verified',
+  });
+  const v2md = path.join(dir, 'review-v2.md'); fs.writeFileSync(v2md, reviewMd(mr, 8.1, v2f) + sectionControle, 'utf8');
   const explPath = path.join(dir, 'explanation-v1.md'); fs.writeFileSync(explPath, explainMd(mr), 'utf8');
   const diffPath = path.join(dir, 'diff.patch'); fs.writeFileSync(diffPath, diffPour(mr), 'utf8');
-  db.prepare('INSERT INTO review_version (mr_id, version, md_path, explanation_path, note_value, reviewed_sha, kind, created_at, n_new, n_persistent, n_resolved, n_disappeared) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(mr.id, 2, v2md, explPath, 0.81, 'sha_v2', 'review', iso(2), 0, 1, 2, 0);
+  /* Son détail nourrit Statistiques → Qualité → Contrôle des constats. */
+  const detailControle = { agent: 'claude', items: [
+    { fingerprint: fp('src/upload/handler.js', 'limiter la taille du fichier'), file: 'src/upload/handler.js', line: 40, severity: 'major', title: 'limiter la taille du fichier', verdict: 'confirmed', source: 'ia', raison: '', repris: false },
+    { fingerprint: fp('src/upload/scan.js', 'scan antivirus contourné sur les archives'), file: 'src/upload/scan.js', line: 31, severity: 'blocker', title: 'scan antivirus contourné sur les archives', verdict: 'refuted', source: 'ia', raison: 'scan.js:12 décompresse et scanne chaque entrée avant l’écriture', repris: false },
+  ] };
+  db.prepare('INSERT INTO review_version (mr_id, version, md_path, explanation_path, note_value, reviewed_sha, kind, created_at, n_new, n_persistent, n_resolved, n_disappeared, findings_check, findings_check_detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(mr.id, 2, v2md, explPath, 0.81, 'sha_v2', 'review', iso(2), 0, 1, 2, 0, 'verified', JSON.stringify(detailControle));
   db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/handler.js', 'limiter la taille du fichier'), 'src/upload/handler.js', 40, 'major', 'limiter la taille du fichier', 'persistent', iso(2));
   db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/handler.js', 'valider le type MIME réel'), 'src/upload/handler.js', 22, 'blocker', 'valider le type MIME réel', 'resolved', iso(2));
   db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/scan.js', 'journaliser le résultat du scan'), 'src/upload/scan.js', 8, 'minor', 'journaliser le résultat du scan', 'resolved', iso(2));
@@ -1722,19 +1736,20 @@ mrsP3x.forEach((mr) => {
     const demande = 'Mets en cache la grille tarifaire (5 min) et invalide-la à chaque import.';
     const lt = db.prepare(`INSERT INTO local_task (prompt, label, status, branch, auto_push, verify_chain, created_at, updated_at, finished_at)
       VALUES (?,?,?,?,1,?,?,?,?)`).run(demande, 'Cache des tarifs', 'done', branche, JSON.stringify([verifierId]), at(0.9), at(0.9), at(0.9)).lastInsertRowid;
-    db.prepare(`INSERT INTO local_task_dir (task_id, path, status, branch, base_branch, git_status, commit_sha, updated_at)
-      VALUES (?,?,?,?,?,?,?,?)`).run(lt, '/home/moi/dev/api-core', 'done', branche, 'main', 'pushed', 'c4ce7a1', at(0.9));
+    // Le dossier est resté au SHA qu'il a poussé ; la chaîne a poussé une correction depuis : la carte dit « à récupérer ».
+    db.prepare(`INSERT INTO local_task_dir (task_id, path, status, branch, base_branch, git_status, commit_sha, repo_id, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?)`).run(lt, '/home/moi/dev/api-core', 'done', branche, 'main', 'pushed', 'c4ce7a1', repoIds['groupe/api-core'], at(0.9));
     const val = db.prepare(`INSERT INTO task (repo_id, prompt, label, branch, base_branch, status, kind, verify_chain, auto_push, local_task_id, created_at, updated_at)
       VALUES (?,?,?,?,?,'pushed','code',?,1,?,?,?)`).run(repoIds['groupe/api-core'], demande, 'Validation · Cache des tarifs', branche, 'main',
       JSON.stringify([verifierId]), lt, at(0.89), at(0.89)).lastInsertRowid;
     db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at)
-      VALUES (?,?,?,?,'pushed',?,?)`).run(val, repoIds['groupe/api-core'], branche, 'main', 'c4ce7a1', at(0.89));
+      VALUES (?,?,?,?,'pushed',?,?)`).run(val, repoIds['groupe/api-core'], branche, 'main', 'd9e1b07', at(0.89));
     const cid = db.prepare('INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?,?,?,?,?)')
       .run(val, '[]', 'passed', at(0.88), at(0.85)).lastInsertRowid;
     const run = (ref, quand) => {
       const id = verif(null, verifierId, 'integ (démo)', 'verified_pass', [{ ...api, branch: ref }], quand);
       db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(cid, id);
-      return { verification_id: id, sig: '', at: quand };
+      return { verification_id: id, sig: `${repoIds['groupe/api-core']}:d9e1b07`, at: quand };
     };
     db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify([{ verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null,
       base: { depuis: 0, runs: [run('main', at(0.87))] }, head: { depuis: 0, runs: [run(branche, at(0.86))] } }]), cid);
@@ -2510,7 +2525,14 @@ async function semerPlugins() {
         const mdPath = path.join(dir, 'review-v1.md');
         fs.writeFileSync(mdPath, reviewMd(mr, note, (changed || []).slice(0, 2).map((file, i) => ({ file, line: 12 * (i + 1), severity: 'minor', title: ['documenter le contrat', 'ajouter un test'][i] }))), 'utf8');
         db.prepare('INSERT INTO review (mr_id, md_path, note_value, created_at, updated_at) VALUES (?,?,?,?,?)').run(mr.id, mdPath, note / 10, at(jours + 1), at(jours + 1));
-        db.prepare('INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at) VALUES (?,?,?,?,?,?,?)').run(mr.id, 1, mdPath, note / 10, mr.sha, 'review', at(jours + 1));
+        /* Contrôle des constats de ces passes, pour que Statistiques → Qualité ait de quoi comparer deux
+           agents : les deux constats du rapport confirmés, et une passe sur trois un constat du brouillon
+           réfuté (un fichier inventé, ou un mineur que le code dément). */
+        const items = (changed || []).slice(0, 2).map((file, i) => ({ fingerprint: `${iid}-${i}`, file, line: 12 * (i + 1), severity: 'minor', title: ['documenter le contrat', 'ajouter un test'][i], verdict: 'confirmed', source: 'ia', raison: '', repris: false }));
+        if (iid % 3 === 0) items.push({ fingerprint: `${iid}-x`, file: 'src/remise/legacy.js', line: 4, severity: 'major', title: 'appel à un module supprimé', verdict: 'refuted', source: 'mecanique', raison: 'fichier absent du commit relu', repris: false });
+        if (iid % 3 === 1) items.push({ fingerprint: `${iid}-y`, file: (changed || [])[0], line: 3, severity: 'minor', title: 'arrondi non géré', verdict: iid % 2 ? 'uncertain' : 'refuted', source: 'ia', raison: 'Math.round appliqué ligne 3', repris: false });
+        db.prepare('INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, findings_check, findings_check_detail) VALUES (?,?,?,?,?,?,?,?,?)')
+          .run(mr.id, 1, mdPath, note / 10, mr.sha, 'review', at(jours + 1), 'verified', JSON.stringify({ agent: iid % 2 ? 'copilot' : 'claude', items }));
       }
       return mr;
     };

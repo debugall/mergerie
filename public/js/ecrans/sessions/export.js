@@ -129,7 +129,7 @@ $('#taskMdExportMenu') && $('#taskMdExportMenu').addEventListener('click', (e) =
 
 const taskSearchEl = $('#taskSearch');
 // Filtrage local (aucun appel serveur), regroupé : renderTasks reconstruit toute la liste.
-if (taskSearchEl) taskSearchEl.addEventListener('input', debounce(renderTasks));
+if (taskSearchEl) taskSearchEl.addEventListener('input', debounce(() => { repartirTrancheTasks(); renderTasks(); }));
 
 /* La case « afficher les sessions masquées » vaut pour les trois sous-onglets et survit au
    rechargement : c'est une préférence de vue, pas un filtre de passage. Même stockage que

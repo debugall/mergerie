@@ -200,10 +200,19 @@ async function renderResolution(id, versions) {
     r.new ? `<span class="res-chip new">${tr('resolution.new', { n: r.new, count: r.new })}</span>` : '',
     r.disappeared ? `<span class="res-chip muted" title="${tr('resolution.disappeared-hint')}">${tr('resolution.disappeared', { n: r.disappeared, count: r.disappeared })}</span>` : '',
   ].filter(Boolean).join('');
+  /* LE CONTRÔLE DES CONSTATS de cette passe : contrôlés avant la note, ou brouillon non vérifié.
+     Rien pour une passe d'avant la fonctionnalité, ou faite réglage décoché. */
+  const fc = latest.findings_check;
+  const chipControle = fc === 'verified'
+    ? `<span class="res-chip ok" data-findings-check="verified" title="${esc(tr('review.check.badge-tip'))}">🔎 ${esc(tr('review.check.badge'))}</span>`
+    : fc === 'unverified'
+      ? `<span class="res-chip warn" data-findings-check="unverified" title="${esc(tr('review.check.badge-unverified-tip'))}">⚠ ${esc(tr('review.check.badge-unverified'))}</span>`
+      : '';
   const banniere = r ? `<div class="resolution-banner">
       <span class="res-title">${tr('resolution.title', { v: latest.version })}</span>${bits}<span class="res-note">${noteBit}</span>
     </div>` : '';
-  box.innerHTML = `${banniere}<div id="findingsChips" class="findings-chips" hidden></div><div id="findingsList" class="findings-list"></div>`;
+  const controleBox = chipControle ? `<div class="reviews-findings-check">${chipControle}</div>` : '';
+  box.innerHTML = `${banniere}${controleBox}<div id="findingsChips" class="findings-chips" hidden></div><div id="findingsList" class="findings-list"></div>`;
   box.hidden = false;
   /* Le compte des constats résolus se JOUE, une seule fois par (MR, version). C'est la seule
      micro-récompense de l'app entièrement dérivée d'un fait : l'IA avait trouvé huit choses,

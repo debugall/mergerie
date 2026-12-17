@@ -51,6 +51,7 @@ function renderVerifierRepoBox(lignes = []) {
   const box = $('#verifierRepoBox');
   if (!box) return;
   const par = new Map(lignes.map((l) => [l.repo_id, l]));
+  // L'autorisation de checkout est cochée d'office : seule une ligne déjà enregistrée « in place » SANS elle la garde décochée.
   const items = repoOptions.map((r) => {
     const l = par.get(r.id);
     return `<div class="vr-row" data-repo="${r.id}">
@@ -69,7 +70,7 @@ function renderVerifierRepoBox(lignes = []) {
     : `<span class="muted">${esc(tr('verify.no-local-root'))}</span>`}
           <input class="vr-workdir" type="text" aria-label="${esc(tr('verify.ph.workdir'))}" placeholder="${esc(tr('verify.ph.workdir'))}" value="${esc((l && l.workdir) || '')}" />
           <button type="button" class="btn vr-test">${esc(tr('verify.btn.test-workdir'))}</button>
-          <label class="inline-check"><input type="checkbox" class="vr-allow" ${l && l.checkout_allowed ? 'checked' : ''} /> <span>${esc(tr('verify.lbl.checkout-allowed'))}</span></label>
+          <label class="inline-check"><input type="checkbox" class="vr-allow" ${l && l.mode === 'in_place' && !l.checkout_allowed ? '' : 'checked'} /> <span>${esc(tr('verify.lbl.checkout-allowed'))}</span></label>
           <span class="vr-test-info muted"></span>
         </span>
       </div>

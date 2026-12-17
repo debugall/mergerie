@@ -1,0 +1,180 @@
+'use strict';
+/* LE CONTRÔLE DES CONSTATS AVANT LA NOTE (`review/controle-constats.js`, orchestré par
+   `controlerEtReviser` dans `review/reviewer.js`). La review rend un brouillon ; chaque constat
+   est contrôlé — mécaniquement puis par un agent en lecture seule — ; la review réécrit son rapport.
+   Ici, sans agent : un faux contexte joue le contrôleur et la révision, pour éprouver chaque issue —
+   réfutation mécanique, verdicts de l'IA, constat réfuté repris, note incohérente, échec. */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+process.env.MERGERIE_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'controle-constats-'));
+
+const { test, describe, before } = require('node:test');
+const assert = require('node:assert/strict');
+
+describe('contrôle des constats', () => {
+  let controle; let resolution; let reviewer; let racine;
+  const NONCE = 'n42';
+  const rapport = (lignes, note = '8') => [
+    '# Revue', '', 'Texte du rapport.', '', `Note globale : ${note}/10`, '',
+    `<<<FINDINGS ${NONCE}`, ...lignes, `FINDINGS ${NONCE}>>>`,
+  ].join('\n');
+
+  before(() => {
+    controle = require('../src/review/controle-constats');
+    resolution = require('../src/git/resolution');
+    reviewer = require('../src/review/reviewer');
+    racine = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-depot-'));
+    fs.mkdirSync(path.join(racine, 'src'));
+    fs.writeFileSync(path.join(racine, 'src/a.js'), 'un\ndeux\ntrois\n');
+  });
+
+  const lireDisque = async (f) => { try { return fs.readFileSync(path.join(racine, f), 'utf8'); } catch { return null; } };
+
+  test('le contrôle mécanique réfute un fichier absent et une ligne au-delà de la fin, rien d’autre', async () => {
+    const f = resolution.parseFindings([
+      'major | src/a.js | 2 | Vrai problème',
+      'major | src/fantome.js | 1 | Fichier inventé',
+      'minor | src/a.js | 40 | Ligne inventée',
+      'info | src/a.js |  | Sans ligne',
+      'minor | ../hors.js | 1 | Hors dépôt',
+    ].join('\n'));
+    const m = await controle.controleMecanique(f, lireDisque);
+    const par = (titre) => m.get(f.find((x) => x.title === titre)?.fingerprint);
+    assert.equal(par('Vrai problème'), undefined);
+    assert.equal(par('Fichier inventé').verdict, 'refuted');
+    assert.equal(par('Ligne inventée').verdict, 'refuted');
+    assert.match(par('Ligne inventée').raison, /40/);
+    assert.equal(par('Sans ligne'), undefined);
+    // Commit introuvable : on ne conclut rien. Un fichier d'un projet lié (monté en lecture) existe.
+    assert.equal((await controle.controleMecanique(f, async () => undefined)).size, 0);
+    const lie = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-lie-'));
+    fs.mkdirSync(path.join(lie, 'src')); fs.writeFileSync(path.join(lie, 'src/fantome.js'), 'x\n');
+    const m2 = await controle.controleMecanique(f, lireDisque, [lie]);
+    assert.equal(m2.get(f.find((x) => x.title === 'Fichier inventé').fingerprint), undefined);
+  });
+
+  test('les verdicts ne se lisent que dans le bloc à nonce, numéro par numéro', () => {
+    const txt = `bla\n<<<VERDICTS autre\n1 | refuted | faux\nVERDICTS autre>>>\n<<<VERDICTS ${NONCE}\n1 | confirmed | vu ligne 2\n1 | refuted | doublon ignoré\n2 | peut-être | hors liste\n9 | refuted | hors bornes\nVERDICTS ${NONCE}>>>`;
+    const v = controle.lireVerdicts(txt, NONCE, 2);
+    assert.deepEqual([...v.keys()], [1]);
+    assert.equal(v.get(1).verdict, 'confirmed');
+    assert.equal(controle.lireVerdicts('rien', NONCE, 2), null);
+  });
+
+  test('la section ajoutée au rapport ne contient aucune fraction (la note se lit en fraction)', () => {
+    const s = controle.section({
+      verdicts: [{ verdict: 'confirmed', file: 'a', line: 1, title: 'x', raison: 'r' }, { verdict: 'refuted', file: 'b', line: 2, title: 'y', raison: 'z' }],
+      garde: { reintroduits: [], noteBloquant: true }, statut: 'verified',
+    });
+    assert.doesNotMatch(s, /\d\s*\/\s*\d/);
+    const { extractNote } = require('../src/review/note');
+    assert.equal(extractNote(`Note globale : 6/10\n${s}`).value, 0.6, 'la note reste celle du rapport');
+  });
+
+  const ctxFaux = ({ verdicts, final }) => {
+    const appels = { controle: null, revision: null };
+    return {
+      appels,
+      ctx: {
+        racines: [],
+        lireTete: lireDisque,
+        poserBrouillon: () => 'ai-dev-tools-internal/brouillon-review.md',
+        controler: async (aControler) => {
+          appels.controle = aControler.map((f) => f.title);
+          return { nonce: 'v1', texte: verdicts == null ? 'pas de bloc' : `<<<VERDICTS v1\n${verdicts}\nVERDICTS v1>>>` };
+        },
+        generate: async (prompt, _out, kind, _extra, opts) => { appels.revision = { prompt, kind, opts }; return final; },
+      },
+    };
+  };
+
+  test('réfuté par l’IA ou mécaniquement : retiré par la révision, la note est celle du rapport révisé', async () => {
+    const brouillon = rapport(['major | src/a.js | 2 | Vrai problème', 'blocker | src/a.js | 3 | Faux bloquant', 'minor | src/fantome.js | 1 | Inventé'], '4');
+    const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);
+    const { ctx, appels } = ctxFaux({
+      verdicts: '1 | confirmed | ligne 2 le montre\n2 | refuted | la ligne 3 gère ce cas',
+      final: rapport(['major | src/a.js | 2 | Vrai problème'], '7'),
+    });
+    const r = await reviewer.controlerEtReviser({ ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: () => {} });
+    assert.equal(r.statut, 'verified');
+    assert.deepEqual(appels.controle, ['Vrai problème', 'Faux bloquant'], 'le constat réfuté mécaniquement n’est pas soumis au contrôleur');
+    assert.equal(appels.revision.kind, 'review');
+    assert.equal(appels.revision.opts.revision, true);
+    assert.match(appels.revision.prompt, /la ligne 3 gère ce cas/, 'la révision reçoit les verdicts et leurs raisons');
+    assert.deepEqual(r.findings.map((f) => f.title), ['Vrai problème']);
+    assert.match(r.markdown, /Note globale : 7\/10/);
+    assert.match(r.markdown, /Contrôle des constats/);
+    assert.match(r.markdown, /Faux bloquant/, 'les réfutés restent lisibles, avec leur raison');
+    assert.ok(!r.markdown.includes('<<<FINDINGS'), 'le bloc de constats ne pollue pas le rapport lu');
+  });
+
+  test('un réfuté repris et une note ≥ 7 avec un bloquant confirmé sont signalés, pas crus', async () => {
+    const brouillon = rapport(['blocker | src/a.js | 2 | Vrai bloquant', 'minor | src/a.js | 1 | Faux mineur']);
+    const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);
+    const { ctx } = ctxFaux({ verdicts: '1 | confirmed | oui\n2 | refuted | non', final: rapport(['blocker | src/a.js | 2 | Vrai bloquant', 'minor | src/a.js | 1 | Faux mineur'], '8') });
+    const logs = [];
+    const r = await reviewer.controlerEtReviser({ ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: (l) => logs.push(l) });
+    assert.equal(r.statut, 'verified');
+    assert.match(r.markdown, /malgré un verdict/);
+    assert.match(r.markdown, /au moins 7/);
+    assert.ok(logs.some((l) => /repris/.test(l)) && logs.some((l) => /bloquant confirmé/.test(l)));
+  });
+
+  test('contrôleur muet ou révision sans forme : le brouillon est gardé, non vérifié', async () => {
+    const brouillon = rapport(['major | src/a.js | 2 | Vrai problème']);
+    const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);
+    const muet = ctxFaux({ verdicts: null, final: brouillon });
+    assert.deepEqual(await reviewer.controlerEtReviser({ ctx: muet.ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: () => {} }), { statut: 'unverified' });
+    assert.equal(muet.appels.revision, null, 'pas de révision sans verdicts');
+    const casse = ctxFaux({ verdicts: '1 | confirmed | oui', final: '# Revue sans note ni bloc' });
+    assert.deepEqual(await reviewer.controlerEtReviser({ ctx: casse.ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: () => {} }), { statut: 'unverified' });
+  });
+
+  test('tout réfuté : un bloc vide reste un rapport valide', async () => {
+    const brouillon = rapport(['major | src/a.js | 2 | Faux']);
+    const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);
+    const { ctx } = ctxFaux({ verdicts: '1 | refuted | non', final: rapport([], '9') });
+    const r = await reviewer.controlerEtReviser({ ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: () => {} });
+    assert.equal(r.statut, 'verified');
+    assert.deepEqual(r.findings, []);
+  });
+
+  test('aucun constat : rien à contrôler, aucun appel', async () => {
+    const { ctx, appels } = ctxFaux({ verdicts: '', final: '' });
+    assert.equal(await reviewer.controlerEtReviser({ ctx, rawReview: rapport([]), findings: [], nonceFindings: NONCE, onLog: () => {} }), null);
+    assert.equal(appels.controle, null);
+  });
+
+  test('statistiques : taux sur les constats du brouillon, par sévérité, agent et projet — et rien d’inventé', () => {
+    const it = (severity, verdict, source = 'ia', repris = false) => ({ severity, verdict, source, repris, title: 't' });
+    const ligne = (project, agent, items) => ({ project, findings_check: 'verified', findings_check_detail: JSON.stringify({ agent, items }) });
+    const s = controle.statistiques([
+      ligne('p1', 'claude', [it('blocker', 'refuted', 'mecanique'), it('major', 'confirmed'), it('minor', 'uncertain')]),
+      ligne('p2', 'codex', [it('minor', 'refuted', 'ia', true)]),
+      { project: 'p1', findings_check: 'unverified', findings_check_detail: null },
+      // Venu d'un autre poste, abîmé ou hostile : ignoré, jamais compté de travers.
+      { project: 'p3', findings_check: 'verified', findings_check_detail: '{pas du json' },
+      ligne('p3', 'x', [{ verdict: 'pwned' }, null, 'texte']),
+    ]);
+    assert.equal(s.total, 4);
+    assert.equal(s.passes, 3, 'la passe hostile compte comme passe, sans constat');
+    assert.equal(s.unverified, 1);
+    assert.deepEqual([s.refuted, s.refutedMech, s.refutedIa, s.uncertain, s.confirmed, s.kept], [2, 1, 1, 1, 1, 1]);
+    assert.deepEqual(s.rate, { rejected: 50, mechanical: 25, uncertain: 25, confirmed: 25 });
+    assert.deepEqual(s.bySeverity.map((x) => [x.severity, x.total, x.refuted]), [['blocker', 1, 1], ['major', 1, 0], ['minor', 2, 1]]);
+    assert.deepEqual(s.byAgent.map((x) => [x.agent, x.total, x.rate]), [['claude', 3, 33.3], ['codex', 1, 100]]);
+    assert.deepEqual(s.byProject.map((x) => [x.project, x.rate]), [['p2', 100], ['p1', 33.3]]);
+    const vide = controle.statistiques([]);
+    assert.equal(vide.rate.rejected, null, 'sans constat, pas de 0 % qui ferait croire à une mesure');
+  });
+
+  test('une review contrôlée enregistre le détail de chaque constat du brouillon, et l’agent', async () => {
+    const brouillon = rapport(['major | src/a.js | 2 | Vrai', 'minor | src/a.js | 99 | Ligne inventée']);
+    const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);
+    const { ctx } = ctxFaux({ verdicts: '1 | confirmed | oui', final: rapport(['major | src/a.js | 2 | Vrai']) });
+    const r = await reviewer.controlerEtReviser({ ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: () => {} });
+    assert.ok(r.detail.agent);
+    assert.deepEqual(r.detail.items.map((x) => [x.title, x.verdict, x.source]), [['Vrai', 'confirmed', 'ia'], ['Ligne inventée', 'refuted', 'mecanique']]);
+  });
+});
