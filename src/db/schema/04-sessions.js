@@ -114,9 +114,10 @@ try { db.exec('ALTER TABLE config ADD COLUMN jira_test_key TEXT'); } catch { /* 
    de la modale, y compris chez quelqu'un qui les coche toutes, tous les jours. Ce ne sont pas
    des habitudes de dépôt (celles-là sont mémorisées par dépôt) mais des habitudes de TRAVAIL :
    elles se règlent une fois. Décochées par défaut, comme aujourd'hui — poser ces réglages ne
-   change rien tant qu'on n'y a pas touché. */
+   change rien tant qu'on n'y a pas touché. Sauf « l'IA peut poser des questions », cochée d'office
+   sur une base neuve : s'arrêter pour demander vaut mieux que deviner. Une base existante garde sa valeur. */
 try { db.exec('ALTER TABLE config ADD COLUMN task_default_auto_push INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
-try { db.exec('ALTER TABLE config ADD COLUMN task_default_ask_questions INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE config ADD COLUMN task_default_ask_questions INTEGER DEFAULT 1'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE config ADD COLUMN task_default_notify_jira INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE config ADD COLUMN task_default_converge INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 

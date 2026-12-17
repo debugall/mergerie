@@ -934,7 +934,8 @@ intertitres discrets séparent les trois derniers groupes ; une **question libre
 elle n'a que la demande.
 
 **Un libellé, facultatif.** Un titre court à la création d'une session — codage, sur dépôt local ou
-exploration. Une liste se lit sinon par son prompt, trois lignes repliées dont les premiers mots se
+exploration. Il ouvre le formulaire, avec juste dessous le *Message de commit* (codage seulement),
+au-dessus du prompt. Une liste se lit sinon par son prompt, trois lignes repliées dont les premiers mots se
 ressemblent d'une session à l'autre ; le libellé dit **de quoi il s'agit** quand le prompt dit **ce
 qu'il faut faire**. Il s'affiche en tête de carte, entre dans la recherche, et se modifie après coup.
 Laissé vide, la carte est exactement ce qu'elle était.
@@ -1022,7 +1023,7 @@ le `Relancer` d'un projet en particulier.
 **La case est en vue, « Avancé » est replié.** « L'IA peut me poser des questions » a quitté
 l'accordéon Avancé : c'est une décision prise pour chaque session, pas un réglage à aller chercher — elle
 est au-dessus de « Lancer plus tard », dans les formulaires de codage, d'exploration et sur dépôt local. Le **message de commit** est
-sorti lui aussi : il suit « Auto-push », avec les décisions git de la session. L'accordéon
+sorti lui aussi : il ouvre le formulaire, juste sous le libellé. La case est cochée d'office sur une installation neuve. L'accordéon
 (session d'agent à reprendre, skills) s'ouvre replié pour que le formulaire tienne à
 l'écran ; un clic le déplie, et l'édition d'une session le déplie d'elle-même quand un de ses champs
 porte une valeur.
@@ -3426,7 +3427,7 @@ d'un nouveau plugin depuis un dossier local ou une **adresse git** — Jenkins, 
 autres, s'installent ainsi) ·
 **AI sessions** (les **binaires de l'agent** — le défaut et les autres, voir *Configuration* —, les
 **consignes permanentes**, voir ci-dessous, les bornes du jour, le mode sécurisé ou yolo, les **trois
-cases cochées d'office** d'une nouvelle session — auto-push, questions de l'IA, converger après (venues
+cases cochées d'office** d'une nouvelle session — auto-push, questions de l'IA (cochée sur une installation neuve), converger après (venues
 de Général) — et un test technique : deux passes
 dans la même session d'agent — mémorise un marqueur
 puis le rappelle en reprise — pour vérifier que la **reprise de session** fonctionne avec ton CLI ;

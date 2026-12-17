@@ -91,14 +91,13 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     await page.waitForFunction(() => document.querySelector('#taskModal').hidden, null, { timeout: ATTENTE });
   }
 
-  test('ce qu’on vient dire se lit en premier, et le curseur y est déjà', async () => {
+  test('le nom et le commit ouvrent le formulaire, le curseur est déjà sur la demande', async () => {
     await ouvrirSession('code');
     /* Le pied de la modale (`.modal-actions`) vit dans le formulaire : on regarde les CHAMPS. */
     const ordre = await page.$$eval('#taskForm > *:not(.modal-actions)', (els) => els.filter((e) => !e.hidden)
       .map((e) => e.id || ((e.querySelector('textarea, input, select') || {}).name) || e.tagName));
-    assert.equal(ordre[0], 'prompt', 'la tâche à réaliser ouvre le formulaire');
-    assert.ok(ordre.indexOf('taskReposWrap') > 0, 'le bloc des projets vient APRÈS le prompt');
-    assert.ok(ordre.indexOf('label') > ordre.indexOf('taskReposWrap'), 'le libellé suit les projets');
+    assert.deepEqual(ordre.slice(0, 3), ['label', 'taskCommitRow', 'prompt'], 'le libellé et le message de commit ouvrent le formulaire');
+    assert.ok(ordre.indexOf('taskReposWrap') > ordre.indexOf('prompt'), 'le bloc des projets vient APRÈS le prompt');
     assert.ok(ordre.indexOf('taskImages') > ordre.indexOf('codeOnlyFields'),
       'les pièces jointes passent après les décisions qui changent le résultat');
     assert.equal(ordre[ordre.length - 1], 'taskAdvanced', 'l’avancé ferme le formulaire');

@@ -3,7 +3,16 @@
     <div class="modal-box">
         <h3 id="taskModalTitle" data-i18n="task.head.nouvelle-tache-de-developpement">Nouvelle tâche de développement</h3>
         <form id="taskForm" class="form">
-            <!-- CE QU'ON VIENT DIRE EST LA PREMIÈRE CHOSE QU'ON LIT. Le bloc gris des projets
+            <!-- LE NOM ET LE MESSAGE DE COMMIT OUVRENT LE FORMULAIRE : deux lignes courtes, facultatives,
+                 qu'on remplit avant d'écrire la demande — le libellé nomme la carte, le message nomme le commit
+                 (vide, la première ligne du prompt). Le curseur se pose quand même sur le prompt. -->
+            <label><span data-i18n="task.lbl.label">Libellé (optionnel)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="task.tip.label" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <input name="label" maxlength="120" placeholder="ex. Migration TypeORM des entités" data-i18n-placeholder="task.ph.label" />
+            </label>
+            <label id="taskCommitRow"><span data-i18n="task.lbl.message-de-commit-optionnel">Message de commit (optionnel)</span> <button type="button" class="hint" tabindex="-1" aria-label="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-tip="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-i18n-tip="task.tip.message-du-commit-cree-par"><svg class="ico"><use href="#i-info"/></svg></button>
+                <input name="commit_message" placeholder="défaut : 1ère ligne du prompt" data-i18n-placeholder="task.ph.defaut-1ere-ligne-du-prompt" />
+            </label>
+            <!-- CE QU'ON VIENT DIRE PASSE AVANT LES DÉPÔTS. Le bloc gris des projets
                  ouvrait la modale : on choisissait des dépôts avant d'avoir formulé la tâche,
                  et l'autofocus tombait dans un formulaire qu'il fallait redescendre. -->
             <label><span data-i18n="task.lbl.tache-a-realiser-prompt">Tâche à réaliser (prompt)</span> <button type="button" class="hint" tabindex="-1" aria-label="En codage : ce que l'IA doit implémenter, appliqué à chaque projet sélectionné. En exploration : la question posée sur le code, sans aucune modification." data-tip="En codage : ce que l'IA doit implémenter, appliqué à chaque projet sélectionné. En exploration : la question posée sur le code, sans aucune modification." data-i18n-tip="task.tip.en-codage-ce-que-l"><svg class="ico"><use href="#i-info"/></svg></button>
@@ -87,12 +96,6 @@
             <!-- L'avertissement suit le choix qu'il qualifie : lu en bas du formulaire, il
                  arrivait après la décision, une fois le prompt déjà écrit. -->
             <p id="taskLocalWarn" class="converge-note" hidden><svg class="ico ico-sm"><use href="#i-alert"/></svg> <span data-i18n-html="local.warn">L'IA modifie les fichiers <strong>en place</strong>, sans commit — sauf si tu donnes une branche plus bas. Si le dossier est un <strong>dépôt git</strong>, tu peux relire et annuler toi-même (git diff / git checkout) ; sinon, <strong>aucune annulation</strong> n'est possible.</span></p>
-            <!-- UN TITRE COURT, FACULTATIF. Une liste de sessions se lit par son prompt — trois
-                 lignes repliées dont les premiers mots se ressemblent d'une session à l'autre.
-                 Vide, la carte retombe sur le prompt : rien ne se perd. -->
-            <label><span data-i18n="task.lbl.label">Libellé (optionnel)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="task.tip.label" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
-                <input name="label" maxlength="120" placeholder="ex. Migration TypeORM des entités" data-i18n-placeholder="task.ph.label" />
-            </label>
             <!-- UNE BRANCHE, FACULTATIVE. Vide, l'agent écrit en place et rien n'est commité (comme avant) ; donnée,
                  elle est créée dans le dossier, commitée, et les cases « Une fois le code écrit » prennent leur sens. -->
             <div id="taskLocalBranchRow" hidden>
@@ -157,11 +160,6 @@
                 <!-- HORS DÉPÔT SEULEMENT : sur dépôt, la MR se crée depuis la carte ou par la convergence. Ici la
                      forge se retrouve par le remote du dossier ; sans remote connu, la branche est poussée et c'est tout. -->
                 <label id="taskCreateMrRow" class="inline-check" hidden><input type="checkbox" name="create_mr" /> <span data-i18n="local.git.create-mr">Créer la merge request (implique le push)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="local.git.create-mr-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
-                <!-- LE MESSAGE DE COMMIT, à côté du push qu'il précède : il se décide avec la session, il n'est
-                     pas un réglage qu'on cherche dans « Avancé ». -->
-                <label id="taskCommitRow"><span data-i18n="task.lbl.message-de-commit-optionnel">Message de commit (optionnel)</span> <button type="button" class="hint" tabindex="-1" aria-label="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-tip="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-i18n-tip="task.tip.message-du-commit-cree-par"><svg class="ico"><use href="#i-info"/></svg></button>
-                    <input name="commit_message" placeholder="défaut : 1ère ligne du prompt" data-i18n-placeholder="task.ph.defaut-1ere-ligne-du-prompt" />
-                </label>
             </div>
             <!-- UNE LIGNE, PAS UNE BOÎTE POINTILLÉE DE 80 PIXELS VIDE : joindre un fichier est
                  une possibilité, pas une étape. -->

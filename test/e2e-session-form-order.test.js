@@ -4,11 +4,12 @@
  * Le formulaire est unique et se réarrange par saveur : codage, hors dépôt, exploration,
  * question libre. Il raconte cinq choses, et l'ordre EST le propos —
  *
- *   1. QUOI          le prompt, d'abord : c'est ce que l'utilisateur vient dire, et c'est là
- *                    que se pose le curseur. Le ticket Jira, qui le REMPLIT, se lit juste après ;
- *   2. OÙ            projets et branches, ou répertoire et dossiers (et l'avertissement
+ *   1. LE NOM        le libellé de la session et le message de commit — deux lignes courtes,
+ *                    facultatives, qui ouvrent le formulaire (le commit en codage seulement) ;
+ *   2. QUOI          le prompt : c'est ce que l'utilisateur vient dire, et c'est là que se pose
+ *                    le curseur. Le ticket Jira, qui le REMPLIT, se lit juste après ;
+ *   3. OÙ            projets et branches, ou répertoire et dossiers (et l'avertissement
  *                    « en place », qui qualifie ce choix-là) ;
- *   3. LE NOM        le libellé — facultatif, et il nomme la carte : après ce qu'il résume ;
  *   4. APRÈS         ce qui change le RÉSULTAT une fois le code écrit : le vérificateur, la
  *                    convergence, l'auto-push. Puis les pièces jointes, qui sont une possibilité ;
  *   5. COMMENT       l'IA peut-elle poser une question ? Une décision qu'on prend à chaque
@@ -16,7 +17,7 @@
  *   6. QUAND         la date d'un lancement différé — vide neuf fois sur dix, mais elle change
  *                    le BOUTON qui suit (« Créer et programmer ») : elle ferme donc le parcours
  *                    principal, juste au-dessus des actions, et hors de l'accordéon ;
- *   7. AVANCÉ        message de commit, reprise d'une session d'agent, skills — ce qu'on ne
+ *   7. AVANCÉ        reprise d'une session d'agent, skills — ce qu'on ne
  *                    touche pas une fois sur dix. Regroupés et REPLIÉS par défaut : ils ne
  *                    coupent plus le parcours principal, ils le ferment, et le formulaire tient.
  *
@@ -92,16 +93,17 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
     return vu;
   };
 
-  test('codage : quoi → où → le nom → ce qui change le résultat → avancé', async () => {
+  test('codage : le nom → quoi → où → ce qui change le résultat → avancé', async () => {
     assert.deepEqual(await ordreAffiche('code'), [
-      'prompt',                        // QUOI : ce qu'on vient dire ouvre le formulaire
+      'label',                         // LE NOM de la session…
+      'taskCommitRow',                 // …et celui du commit : ils ouvrent le formulaire
+      'prompt',                        // QUOI : ce qu'on vient dire
       'taskJiraRow',                   // le ticket le remplit : il se lit contre lui
       /* QUI la porte. Après la demande — la première chose qu'on lit reste ce qu'on vient
          dire —, mais AVANT les dépôts : choisir un agent change les cibles, il faut donc
          l'avoir lu avant de les regarder. */
       'taskAgentRow',
       'taskReposWrap',                 // OÙ
-      'label',                         // LE NOM : facultatif, après ce qu'il résume
       'groupe:task.group.after',       // APRÈS : les décisions qui changent le résultat
       'verifier_id',
       /* La liste des vérificateurs est vide ici (aucun ne couvre le dépôt) : elle DIT pourquoi,
@@ -117,7 +119,6 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'taskReviewAfterRow',
       'taskConvergeRow',
       'taskAutoPushRow',
-      'taskCommitRow',                 // le message du commit, avec les décisions git — plus caché sous « Avancé »
       'taskImages',                    // une possibilité, pas une étape
       'taskAskQuestionsRow',           // COMMENT : l'IA peut demander, hors de l'accordéon
       'taskPlanFirstRow',              // …et planifier d'abord : même famille, les saveurs qui codent
@@ -134,11 +135,11 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
   test('hors dépôt : l’avertissement suit le choix des dossiers', async () => {
     const ordre = await ordreAffiche('local');
     assert.deepEqual(ordre, [
+      'label',                         // le message de commit attend une branche : masqué ici
       'prompt',
       'taskJiraRow',                   // le ticket remplit le prompt, hors dépôt aussi
       'taskLocalWrap',
       'taskLocalWarn',
-      'label',
       'taskLocalBranchRow',            // la branche, facultative : les cases git la proposent si elle manque
       'groupe:task.group.after',
       'taskConvergeRow',
@@ -158,11 +159,11 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
   test('exploration : rien de ce qui suppose un commit', async () => {
     const ordre = await ordreAffiche('explore');
     assert.deepEqual(ordre, [
+      'label',
       'prompt',
       'taskJiraRow',
       'taskAgentRow',
       'taskReposWrap',
-      'label',
       'taskImages',
       'taskAskQuestionsRow',
       'taskScheduleRow',
@@ -179,7 +180,7 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
     /* L'accordéon « Avancé » disparaît lui aussi : ses trois champs supposent une cible sur
        laquelle l'agent hésite ou travaille. Un accordéon vide serait pire que rien. */
     // Ni date : une question ne se programme pas, on programme un travail sur des fichiers.
-    assert.deepEqual(await ordreAffiche('ask'), ['prompt', 'label', 'taskImages']);
+    assert.deepEqual(await ordreAffiche('ask'), ['label', 'prompt', 'taskImages']);
     assert.deepEqual(erreurs, []);
   });
 });

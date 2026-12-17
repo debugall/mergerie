@@ -200,7 +200,7 @@ async function defautsSession() {
       notify_jira: vrai(c.task_default_notify_jira),
       converge_after: vrai(c.task_default_converge),
     };
-  } catch { taskDefauts = { auto_push: false, ask_questions: false, notify_jira: false, converge_after: false }; }
+  } catch { taskDefauts = { auto_push: false, ask_questions: true, notify_jira: false, converge_after: false }; }
   return taskDefauts;
 }
 /* Posés APRÈS `f.reset()` et seulement sur une session NEUVE : rouvrir une session existante

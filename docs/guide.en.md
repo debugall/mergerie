@@ -899,7 +899,8 @@ accordion (agent session to resume, skills, read-only linked projects) opens **f
 form fits the screen; one click unfolds it, and editing a session unfolds it by itself when one of its fields
 holds a value.
 
-**A label, optional.** A short title when creating a session — coding, local repo or exploration.
+**A label, optional.** A short title when creating a session — coding, local repo or exploration. It opens the form, with the
+*Commit message* (coding only) right under it, above the prompt.
 A list is otherwise read through its prompt, three folded lines whose first words look alike from one
 session to the next; the label says **what it is about** where the prompt says **what to do**. It
 shows at the top of the card, takes part in the search, and can be changed later. Left empty, the
@@ -1546,7 +1547,7 @@ with the ticket.
   all its context, where the app left it.
 - **🙋 The AI can ask you a question.** A **per-session** checkbox — “The AI may ask me questions when unsure”,
   in plain sight above “Launch later, on”, never inside *Advanced*; ticked by default on a new session, a habit
-  set once in Settings → General: if the AI hits a
+  set once in Settings → General (ticked on a fresh install): if the AI hits a
   structural decision it cannot settle (an architecture choice, an ambiguity, a clash of conventions), it
   **stops and asks you** instead of guessing. The session goes **into waiting** (the queue frees up, a
   notification warns you); you answer from the card — **offered choices or free text** — and the AI

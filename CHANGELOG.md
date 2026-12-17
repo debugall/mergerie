@@ -24,6 +24,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ### Changed
 - **Pipelines: a wider node panel.** The panel of a node is 460 px wide instead of 330, a handle on its left edge widens or narrows it (and remembers the width), the prompt field is taller, and every long text field gets the *Full screen* button the prompt had.
+- **New session: name and commit message first.** The session label and the commit message (coding only) now open the form, above the prompt.
+- **New session: “The AI may ask me questions” is ticked by default** on a fresh install. An existing install keeps its choice — tick it once in *Settings → AI sessions*.
 - **Domain agents: ticked repositories come first.** In *Where to look*, a repository you tick moves to the top of the list, and returns to its place when unticked — no more scrolling a long list to find what you chose.
 - **Domain agents: a quieter card.** Version, size in tokens and age are now one discreet line instead of a row of filled badges; only what calls for action (unverified paths, gaps, a version to validate) stays in colour.
 

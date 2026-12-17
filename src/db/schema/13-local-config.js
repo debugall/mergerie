@@ -63,7 +63,7 @@ const COLONNES_LOCALES = [
   ['periode_banner_days', 'INTEGER DEFAULT 3'],
   ["periode_hide_bots", "TEXT DEFAULT '1'"],
   ['task_default_auto_push', 'INTEGER DEFAULT 0'],
-  ['task_default_ask_questions', 'INTEGER DEFAULT 0'],
+  ['task_default_ask_questions', 'INTEGER DEFAULT 1'],
   ['task_default_notify_jira', 'INTEGER DEFAULT 0'],
   ['task_default_converge', 'INTEGER DEFAULT 0'],
   /* CLONE SANS LES BLOBS (`--filter=blob:none`) : un dépôt de dix ans se clone en secondes, git va

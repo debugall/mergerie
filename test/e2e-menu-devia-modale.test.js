@@ -431,6 +431,9 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     // UN seul vérificateur couvre le seul dépôt : il se choisit d'office, l'auto-push avec lui.
     await page.waitForFunction((v) => document.querySelector('#taskVerifier').value === String(v), verif.id);
     assert.equal(await page.locator('#taskForm [name="auto_push"]').isChecked(), true);
+    /* « L'IA peut poser des questions » part cochée d'office, et le dry-run pose alors sa question au premier
+       passage : on la décoche, ce test juge le codage, pas la file des questions. */
+    await page.locator('#taskForm [name="ask_questions"]').setChecked(false);
     await page.locator('#taskSubmit').click();
     await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
     await attendreServeur(async () => jobs() > avantJobs, 'un job est mis en file');
@@ -580,6 +583,9 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
       { fn: () => document.querySelector('#taskLocalDirRows .cb-search').value === 'docs' },
     );
     await page.locator('#taskPrompt').fill('Écrire la doc');
+    /* « L'IA peut poser des questions » part cochée d'office, et le dry-run pose alors sa question au premier
+       passage : on la décoche, ce test juge le codage, pas la file des questions. */
+    await page.locator('#taskForm [name="ask_questions"]').setChecked(false);
     await page.locator('#taskSubmit').click();
     await attendreServeur(async () => compte('local_task') === avant + 1, 'la session hors dépôt est créée');
     const id = derniere('local_task').id;

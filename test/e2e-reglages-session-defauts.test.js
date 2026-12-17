@@ -38,6 +38,31 @@ describe('Réglages — cases d’une nouvelle session et gabarit Jira : afficha
   const enregistrer = async (sub) => { await page.locator(`#sub-${sub} button[type="submit"][form="configForm"]`).first().click(); };
   const coche = (sub, nom) => page.locator(`#sub-${sub} [name="${nom}"]`);
 
+  /* L'EFFET : ce qu'on règle ici, la fenêtre « Nouvelle session » le coche d'office. */
+  const ouvrirNouvelleSession = async (kind = 'code') => {
+    await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
+    await page.locator('nav button[data-tab="task"]').click();
+    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await page.locator('#btnNewTask').click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    const etat = {};
+    for (const [reglage, nom] of Object.entries(MODALE)) etat[reglage] = await page.locator(`#taskForm [name="${nom}"]`).evaluate((e) => e.checked);
+    const jiraVisible = await page.locator('#taskNotifyJiraRow').isVisible();
+    await page.locator('#taskCancel').click();
+    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
+    return { etat, jiraVisible };
+  };
+
+  /* UNE BASE NEUVE, avant qu'on touche aux réglages : seule « l'IA peut poser des questions » part cochée.
+     S'arrêter pour demander vaut mieux que deviner ; pousser ou converger se décide. */
+  test('base neuve : seule « l’IA peut poser des questions » est cochée d’office', async () => {
+    assert.equal(String((await config()).task_default_ask_questions), '1', 'le réglage vaut 1 sur une base neuve');
+    await page.reload();
+    await page.waitForSelector('nav button[data-tab="task"]');
+    const { etat } = await ouvrirNouvelleSession();
+    assert.deepEqual(etat, { task_default_auto_push: false, task_default_ask_questions: true, task_default_converge: false, task_default_notify_jira: false });
+  });
+
   test('affichage (français) : le titre, trois cases libellées, chacune avec son « i » rempli', async () => {
     await ouvrir('aisession');
     assert.match(await page.locator('#sub-aisession h2[data-i18n="settings.task-defaults.title"]').innerText(), /cases cochées d’office|cases cochées d'office/);
@@ -130,21 +155,6 @@ describe('Réglages — cases d’une nouvelle session et gabarit Jira : afficha
     await attendreServeur(async () => (await config()).jira_notify_template === 'Autre : {url}', 'gabarit changé');
     assert.equal(String((await config()).task_default_auto_push), '1', 'la case de Sessions IA est intacte');
   });
-
-  /* L'EFFET : ce qu'on règle ici, la fenêtre « Nouvelle session » le coche d'office. */
-  const ouvrirNouvelleSession = async (kind = 'code') => {
-    await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
-    await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
-    await page.locator('#btnNewTask').click();
-    await page.waitForSelector('#taskModal:not([hidden])');
-    const etat = {};
-    for (const [reglage, nom] of Object.entries(MODALE)) etat[reglage] = await page.locator(`#taskForm [name="${nom}"]`).evaluate((e) => e.checked);
-    const jiraVisible = await page.locator('#taskNotifyJiraRow').isVisible();
-    await page.locator('#taskCancel').click();
-    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
-    return { etat, jiraVisible };
-  };
 
   test('effet : cases cochées dans les réglages → cochées d’office dans la fenêtre de nouvelle session (Jira compris, Jira étant configuré)', async () => {
     assert.equal((await app.api('PUT', '/api/config', { task_default_auto_push: 1, task_default_ask_questions: 1, task_default_converge: 1, task_default_notify_jira: 1 })).status, 200);
