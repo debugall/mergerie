@@ -281,10 +281,16 @@ async function findRefSearch(e) {
   $('#findRefInfo').textContent = tr('git.findref.count', { found: found.length, total: d.repos.length, name: d.name });
 
   const typeBadge = (k) => `<span class="tag">${esc(k === 'tag' ? tr('git.findref.tag') : tr('git.findref.branch'))}</span>`;
+  /* « Merger dans » et « Supprimer la branche » n'existent que s'il y a des branches : voir trouver-ref.js. */
+  const nbBranches = found.reduce((n, r) => n + r.matches.filter((m) => m.kind === 'branch').length, 0);
   let html = found.length
-    ? '<div class="md-tablewrap"><table class="md-table"><thead><tr>'
-      + `<th>${esc(tr('stats.col.project'))}</th><th>${esc(tr('git.findref.col.type'))}</th><th>${esc(tr('git.findref.col.commit'))}</th><th>${esc(tr('git.findref.col.tagdate'))}</th><th>${esc(tr('git.findref.col.branchdate'))}</th><th>${esc(tr('git.tags.col.author'))}</th><th>${esc(tr('git.tags.fetch-author'))}</th></tr></thead><tbody>`
-      + found.map((r) => r.matches.map((m) => `<tr><td>${esc(r.project)}</td>`
+    ? (nbBranches ? findRefBarreHtml(d.name, nbBranches) : '')
+      + '<div class="md-tablewrap"><table class="md-table"><thead><tr>'
+      + `<th>${esc(tr('stats.col.project'))}</th><th>${esc(tr('git.findref.col.type'))}</th><th>${esc(tr('git.findref.col.commit'))}</th><th>${esc(tr('git.findref.col.tagdate'))}</th><th>${esc(tr('git.findref.col.branchdate'))}</th><th>${esc(tr('git.tags.col.author'))}</th><th>${esc(tr('git.tags.fetch-author'))}</th>`
+      + (nbBranches ? `<th>${esc(tr('git.findref.col.merge'))}</th>` : '') + '</tr></thead><tbody>'
+      + found.map((r) => r.matches.map((m) => (m.kind === 'branch'
+        ? `<tr data-row data-findref-branch data-repo="${r.repo_id}" data-project="${esc(r.project)}">`
+        : '<tr>') + `<td>${esc(r.project)}</td>`
         + `<td>${typeBadge(m.kind)}</td>`
         + `<td>${m.url ? `<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener noreferrer"><code>${esc(m.sha || d.name)}</code> ↗</a>` : ''}`
         + `${m.sha ? ` <button type="button" class="muted git-sha git-sha-copy" data-copy-txt="${esc(m.sha)}" title="${esc(tr('git.copy-sha'))}">${esc(m.url ? tr('ui.copy') : m.sha)}</button>` : ''}</td>`
@@ -293,7 +299,9 @@ async function findRefSearch(e) {
         + `<td class="muted">${esc(m.author || '—')}</td>`
         + `<td class="git-tag-author">${m.kind === 'tag'
           ? `<button type="button" class="btn btn-sm btn-ghost" data-findref-author="${esc(d.name)}" data-repo="${r.repo_id}" title="${esc(tr('git.tags.fetch-author-title'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('git.tags.fetch-author'))}</button>`
-          : '<span class="muted">—</span>'}</td></tr>`).join('')).join('')
+          : '<span class="muted">—</span>'}</td>`
+        + (nbBranches ? `<td class="findref-merge-cell">${m.kind === 'branch' ? findRefMergeCell() : '<span class="muted">—</span>'}</td>` : '')
+        + '</tr>').join('')).join('')
       + '</tbody></table></div>'
     : emptyState({ icon: 'search', title: tr('git.findref.none.title', { name: esc(d.name) }), text: tr('git.findref.none.text') });
   /* A/Git 3 — « POSITIONNER MES PROJETS DESSUS ». Trouver une ref répond à « qui l'a ? » ;
@@ -308,7 +316,8 @@ async function findRefSearch(e) {
   if (errored.length) {
     html += `<p class="muted" style="margin-top:8px">${svgIco('alert')} ${tr('git.findref.errors', { n: errored.length, count: errored.length })} : ${errored.map((r) => esc(r.project)).join(', ')}</p>`;
   }
-  $('#findRefBox').innerHTML = html;
+  $('#findRefBox').innerHTML = `<div class="findref-res">${html}</div>`;
+  findRefBrancherActions($('#findRefBox .findref-res'), d.name);
   const versNav = $('#findRefToNav');
   if (versNav) {
     versNav.addEventListener('click', () => {

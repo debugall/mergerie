@@ -186,3 +186,17 @@
 .git-famille .segmented { flex-wrap: nowrap; }
 .git-famille .segmented button { padding: 5px 8px; gap: 5px; min-height: calc(2.3em + 10px); }
 .git-famille .segmented button > span { white-space: pre-line; line-height: 1.15; text-align: left; }
+
+/* Trouver une ref : agir sur les dépôts trouvés (trouver-ref.js). */
+.findref-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; }
+.findref-bar-sum { font-size: var(--fs-sm); }
+.findref-bar-del { margin-left: auto; }
+.findref-merge-cell { min-width: 300px; }
+.findref-merge { display: flex; align-items: center; gap: 6px; }
+.findref-merge-combo { flex: 1; min-width: 150px; }
+.findref-merge-res { margin-top: 4px; font-size: var(--fs-sm); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.findref-merge-res:empty { display: none; }
+.findref-ok { color: var(--ok-text); display: inline-flex; align-items: center; gap: 4px; }
+.findref-ko { color: var(--amber-text); display: inline-flex; align-items: center; gap: 4px; }
+.findref-merge-files { margin: 2px 0 0; padding-left: 18px; flex-basis: 100%; }
+.findref-del-list { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; }

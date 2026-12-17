@@ -2878,6 +2878,18 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   lien vers la forge, date,
   branche(s) portant le tag, auteur — avec le même bouton `Auteur du tag`. Un dépôt injoignable est
   signalé à part, jamais confondu avec « absente ».
+  Quand on a trouvé une **branche**, le tableau permet d'agir sur les dépôts qui la portent :
+  - **`Supprimer la branche`** la supprime sur tous les dépôts du tableau. Un aperçu liste d'abord chaque dépôt avec ce
+    qui l'attend (MR encore ouverte, déjà mergée, branche protégée ou par défaut — celles-là restent), puis il faut
+    confirmer. Chaque suppression est notée dans *Historique*, d'où elle se restaure ;
+  - la colonne **Merger dans** propose, par dépôt, une liste de ses branches avec recherche, la branche par défaut
+    déjà choisie. **`Vérifier conflit`** rejoue le merge sans rien toucher : *Sans conflit (N commits)*, *déjà à jour*, ou la
+    liste des fichiers en conflit avec un lien vers *Git → Merge* pour les résoudre. Seule une vérification sans conflit
+    fait apparaître **`Merger dans <branche>`** : c'est ce second clic qui merge et pousse (sans forçage ; le merge
+    est revérifié juste avant). Changer de branche cible efface la vérification ;
+  - **`Vérifier tout`** vérifie toutes les lignes et résume (*sans conflit · en conflit · déjà à jour · en erreur*) sans
+    rien merger ; **`Merger les N lignes sans conflit`** liste ensuite les dépôts et leurs cibles, et ne merge qu'après
+    confirmation.
 - **Tags** — « qu'a-t-on livré ces deux semaines ? ». Deux dates (raccourcis *7* et *30
   derniers jours* ; les 30 derniers sont posés à l'ouverture) et l'outil liste **tous les tags créés entre
   ces deux jours, bornes incluses, dans tous les dépôts actifs** : dépôt, tag (lien vers la forge), date **et heure**

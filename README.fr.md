@@ -232,7 +232,7 @@ demandent de traverser des dossiers.
   conflit de chaque fichier en un seul job, avec sa raison, que tu valides une par une ; une vue **plein
   écran** met les versions côte à côte et saute de conflit en conflit ; puis commit et push, chacun derrière
   sa confirmation),
-  explorateur de branches avec une **chronologie** des branches et des tags sur 1, 3, 6 ou 12 mois (un clic sur une branche y récupère `main` s'il n'y a pas de conflit, ou la supprime), recherche de refs, **tags par période** (tous les tags posés entre deux dates,
+  explorateur de branches avec une **chronologie** des branches et des tags sur 1, 3, 6 ou 12 mois (un clic sur une branche y récupère `main` s'il n'y a pas de conflit, ou la supprime), recherche de refs (et, sur les dépôts trouvés : supprimer la branche partout, ou vérifier les conflits de chacun vers une branche cible puis merger ceux qui passent), **tags par période** (tous les tags posés entre deux dates,
   tous dépôts confondus, copiés en tableau prêt pour Teams, ou transformés en préparation de vérification), **préparations de vérification** (des dépôts sur
   une branche ou un tag, des vérificateurs lancés l'un après l'autre en arrière-plan, arrêt au premier rouge,
   chaque verdict sur la carte, et « Se positionner » qui met tes clones locaux sur ces refs) et **comparaison de deux dépôts** (sans histoire

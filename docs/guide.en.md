@@ -2741,6 +2741,17 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   repository** (GitLab and GitHub alike), which ones have it: type, commit + link to the forge, date, the
   branch(es) carrying the tag, the author — with the same `Tag author` button. An unreachable repository is
   reported separately, never confused with “absent”.
+  When a **branch** is found, the table acts on the repositories that carry it:
+  - **`Delete the branch`** deletes it on every repository of the table. A preview first lists each repository with what
+    awaits it (MR still open, already merged, protected or default branch — those stay), then you confirm. Every
+    deletion is recorded in *History*, where it can be restored;
+  - the **Merge into** column offers, per repository, a searchable list of its branches, the default branch already
+    chosen. **`Check conflicts`** replays the merge without touching anything: *No conflict (N commits)*, *up to date*, or
+    the conflicting files with a link to *Git → Merge* to resolve them. Only a clean check shows **`Merge into
+    <branch>`**: that second click merges and pushes (no force; the merge is checked again just before). Changing the
+    target branch clears the check;
+  - **`Check all`** checks every row and sums up (*clean · conflicting · up to date · failed*) without merging anything;
+    **`Merge the N clean rows`** then lists the repositories and their targets, and merges only once confirmed.
 - **Tags** — “what did we ship these two weeks?”. Two dates (shortcuts *Last 7* and *Last 30
   days*; the last 30 are set when the sub-tab opens) and the tool lists **every tag created between those
   two days, both included, across all active repositories**: repository, tag (link to the forge), date **and time**
