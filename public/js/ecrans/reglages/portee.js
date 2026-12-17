@@ -60,6 +60,7 @@ async function loadConfig() {
   if (f.retention_days) f.retention_days.value = Number(c.retention_days) || 0;
   if (f.mr_retention_days) f.mr_retention_days.value = Number(c.mr_retention_days) || 0;
   if (f.review_explain) f.review_explain.checked = c.review_explain !== '0'; // défaut : activé
+  if (f.review_check_findings) f.review_check_findings.checked = c.review_check_findings !== '0'; // défaut : activé
   // Publication automatique : défaut DÉSACTIVÉ — le test est donc `=== '1'`, pas `!== '0'`.
   if (f.auto_post_review) f.auto_post_review.checked = c.auto_post_review === '1';
   if (f.auto_post_blocking_only) f.auto_post_blocking_only.checked = c.auto_post_blocking_only === '1';

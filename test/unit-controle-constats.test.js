@@ -145,4 +145,36 @@ describe('contrôle des constats', () => {
     assert.equal(await reviewer.controlerEtReviser({ ctx, rawReview: rapport([]), findings: [], nonceFindings: NONCE, onLog: () => {} }), null);
     assert.equal(appels.controle, null);
   });
+
+  test('statistiques : taux sur les constats du brouillon, par sévérité, agent et projet — et rien d’inventé', () => {
+    const it = (severity, verdict, source = 'ia', repris = false) => ({ severity, verdict, source, repris, title: 't' });
+    const ligne = (project, agent, items) => ({ project, findings_check: 'verified', findings_check_detail: JSON.stringify({ agent, items }) });
+    const s = controle.statistiques([
+      ligne('p1', 'claude', [it('blocker', 'refuted', 'mecanique'), it('major', 'confirmed'), it('minor', 'uncertain')]),
+      ligne('p2', 'codex', [it('minor', 'refuted', 'ia', true)]),
+      { project: 'p1', findings_check: 'unverified', findings_check_detail: null },
+      // Venu d'un autre poste, abîmé ou hostile : ignoré, jamais compté de travers.
+      { project: 'p3', findings_check: 'verified', findings_check_detail: '{pas du json' },
+      ligne('p3', 'x', [{ verdict: 'pwned' }, null, 'texte']),
+    ]);
+    assert.equal(s.total, 4);
+    assert.equal(s.passes, 3, 'la passe hostile compte comme passe, sans constat');
+    assert.equal(s.unverified, 1);
+    assert.deepEqual([s.refuted, s.refutedMech, s.refutedIa, s.uncertain, s.confirmed, s.kept], [2, 1, 1, 1, 1, 1]);
+    assert.deepEqual(s.rate, { rejected: 50, mechanical: 25, uncertain: 25, confirmed: 25 });
+    assert.deepEqual(s.bySeverity.map((x) => [x.severity, x.total, x.refuted]), [['blocker', 1, 1], ['major', 1, 0], ['minor', 2, 1]]);
+    assert.deepEqual(s.byAgent.map((x) => [x.agent, x.total, x.rate]), [['claude', 3, 33.3], ['codex', 1, 100]]);
+    assert.deepEqual(s.byProject.map((x) => [x.project, x.rate]), [['p2', 100], ['p1', 33.3]]);
+    const vide = controle.statistiques([]);
+    assert.equal(vide.rate.rejected, null, 'sans constat, pas de 0 % qui ferait croire à une mesure');
+  });
+
+  test('une review contrôlée enregistre le détail de chaque constat du brouillon, et l’agent', async () => {
+    const brouillon = rapport(['major | src/a.js | 2 | Vrai', 'minor | src/a.js | 99 | Ligne inventée']);
+    const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);
+    const { ctx } = ctxFaux({ verdicts: '1 | confirmed | oui', final: rapport(['major | src/a.js | 2 | Vrai']) });
+    const r = await reviewer.controlerEtReviser({ ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: () => {} });
+    assert.ok(r.detail.agent);
+    assert.deepEqual(r.detail.items.map((x) => [x.title, x.verdict, x.source]), [['Vrai', 'confirmed', 'ia'], ['Ligne inventée', 'refuted', 'mecanique']]);
+  });
 });

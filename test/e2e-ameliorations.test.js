@@ -167,6 +167,9 @@ describe('Améliorations — croisements et raccourcis', { skip: dispo ? false :
       'la boîte s’ouvre pour la liste seule');
     assert.equal(await page.locator('#resolutionBox .resolution-banner').count(), 0,
       'sans bandeau : il n’y a rien à comparer à une passe précédente');
+    // Le contrôle des constats (actif par défaut) se lit dès la première passe, à côté de la liste.
+    assert.equal(await page.locator('#resolutionBox [data-findings-check="verified"]').count(), 1,
+      'la passe dit que ses constats ont été contrôlés avant la note');
     const gravites = await page.locator('#findingsList .finding .f-sev').count();
     assert.ok(gravites > 0, 'chaque constat porte sa gravité — bloquant, majeur, mineur, info');
     if (await page.locator('#findingsList .finding').count() >= 2) {
@@ -204,9 +207,11 @@ describe('Améliorations — croisements et raccourcis', { skip: dispo ? false :
        atteindre — d'où un test rouge une fois sur trois, qui accusait la fonctionnalité.
        Ce qui ne doit JAMAIS arriver, c'est qu'il ne se passe rien : on l'éprouve. */
     const editeur = page.locator('#fileContent .cmt-editor textarea');
+    const raison = page.locator('#toasts .toast', { hasText: /\S+\.\w+/ }).first();
     const issue = await Promise.race([
       editeur.waitFor({ state: 'visible', timeout: ATTENTE }).then(() => 'editeur'),
-      page.locator('#toasts .toast').first().waitFor({ state: 'visible', timeout: ATTENTE }).then(() => 'toast'),
+      // Le toast QUI NOMME UN FICHIER : celui de fin de re-review (« Review terminée ») peut arriver en même temps.
+      raison.waitFor({ state: 'visible', timeout: ATTENTE }).then(() => 'toast'),
     ]).catch(() => 'rien');
     assert.notEqual(issue, 'rien', 'cliquer un constat fait quelque chose : l’éditeur, ou la raison');
 
@@ -216,7 +221,7 @@ describe('Améliorations — croisements et raccourcis', { skip: dispo ? false :
       await page.click('#fileContent .cmt-editor .cmt-cancel');
     } else {
       // Le toast NOMME le fichier absent : une raison sans le nom ne servirait à rien.
-      const t = await page.locator('#toasts .toast').first().textContent();
+      const t = await raison.textContent();
       assert.match(String(t), /\S+\.\w+/, 'la raison nomme le fichier introuvable');
     }
     await page.click('#splitClose').catch(() => {});

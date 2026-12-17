@@ -141,4 +141,59 @@ function section({ verdicts, garde, statut }) {
   return out.join('\n');
 }
 
-module.exports = { VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section };
+/* LES CHIFFRES DE Statistiques → Qualité, sur les passes contrôlées (`review_version` : projet, état,
+   détail JSON). Fonction pure : la route lit les lignes, ceci compte. Le détail peut venir d'un autre
+   poste par le dépôt d'équipe : on ne garde que ce qui est dans les listes (verdict, source,
+   sévérité), le reste est ignoré plutôt que compté de travers.
+   Les taux sont en %, à une décimale, et `null` sans constat — jamais un 0 % qui ferait croire à
+   une mesure. */
+const SEVERITES = ['blocker', 'major', 'minor', 'info'];
+const SOURCES = ['mecanique', 'ia'];
+const taux = (n, total) => (total ? Math.round((n / total) * 1000) / 10 : null);
+function statistiques(lignes) {
+  const out = {
+    passes: 0, unverified: 0, total: 0, confirmed: 0, refuted: 0, refutedMech: 0, refutedIa: 0, uncertain: 0, kept: 0,
+  };
+  const parSev = new Map(SEVERITES.map((x) => [x, { severity: x, total: 0, refuted: 0 }]));
+  const parAgent = new Map();
+  const parProjet = new Map();
+  for (const l of lignes) {
+    if (l.findings_check === 'unverified') { out.unverified += 1; continue; }
+    if (l.findings_check !== 'verified' || !l.findings_check_detail) continue;
+    let d;
+    try { d = JSON.parse(l.findings_check_detail); } catch { continue; }
+    const items = d && Array.isArray(d.items) ? d.items : null;
+    if (!items) continue;
+    out.passes += 1;
+    const agent = String((d && d.agent) || '?').slice(0, 60);
+    const a = parAgent.get(agent) || { agent, total: 0, refuted: 0, uncertain: 0 };
+    const p = parProjet.get(l.project) || { project: l.project, total: 0, refuted: 0 };
+    for (const it of items) {
+      if (!it || !VERDICTS.includes(it.verdict)) continue;
+      out.total += 1; a.total += 1; p.total += 1;
+      const sev = parSev.get(SEVERITES.includes(it.severity) ? it.severity : 'minor');
+      sev.total += 1;
+      if (it.verdict === 'confirmed') out.confirmed += 1;
+      if (it.verdict === 'uncertain') { out.uncertain += 1; a.uncertain += 1; }
+      if (it.verdict === 'refuted') {
+        out.refuted += 1; a.refuted += 1; p.refuted += 1; sev.refuted += 1;
+        if (it.source === 'mecanique') out.refutedMech += 1;
+        else if (SOURCES.includes(it.source)) out.refutedIa += 1;
+        if (it.repris === true) out.kept += 1;
+      }
+    }
+    parAgent.set(agent, a);
+    parProjet.set(l.project, p);
+  }
+  return {
+    ...out,
+    rate: { rejected: taux(out.refuted, out.total), mechanical: taux(out.refutedMech, out.total), uncertain: taux(out.uncertain, out.total), confirmed: taux(out.confirmed, out.total) },
+    bySeverity: [...parSev.values()].filter((x) => x.total).map((x) => ({ ...x, rate: taux(x.refuted, x.total) })),
+    byAgent: [...parAgent.values()].filter((x) => x.total).map((x) => ({ ...x, rate: taux(x.refuted, x.total), uncertainRate: taux(x.uncertain, x.total) }))
+      .sort((x, y) => y.total - x.total),
+    byProject: [...parProjet.values()].filter((x) => x.total).map((x) => ({ ...x, rate: taux(x.refuted, x.total) }))
+      .sort((x, y) => (y.rate - x.rate) || (y.total - x.total)),
+  };
+}
+
+module.exports = { statistiques, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section };

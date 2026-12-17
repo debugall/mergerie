@@ -635,6 +635,18 @@ Mergerie la lit, il ne la remplace pas.
   le précédent : un **sélecteur de version** apparaît dans le rapport dès la deuxième passe
   (`v2 — actuelle · 20/07 14:30 · 7,8/10`) et permet de **relire une review antérieure**, avec un
   bandeau rappelant qu'elle est en lecture seule.
+- **Chaque constat est contrôlé avant la note** (Réglages → Merge Request, *Contrôler chaque constat
+  avant de noter*, coché d'office). Le rapport que rend la review n'est qu'un **brouillon** : un constat
+  qui cite un fichier absent du commit relu, ou une ligne au-delà de sa fin, est réfuté d'office ; les
+  autres passent à un **second agent, en lecture seule et hors de la session de review**, qui part du
+  principe que chaque constat est faux et rend *confirmé*, *réfuté* ou *incertain*, avec sa raison. La
+  review reprend ensuite sa session et **réécrit son rapport** — même gabarit, mêmes ancres de note — en
+  retirant les réfutés et en refaisant la note sur ce qui reste : c'est ce rapport-là qui est enregistré,
+  publié, et lu par la convergence. Une section **🔎 Contrôle des constats** en fin de rapport dit ce qui
+  a été retiré et pourquoi, et signale un constat réfuté que la review aurait gardé, ou une note d'au
+  moins 7 malgré un bloquant confirmé ; le rapport porte le badge *Constats contrôlés*. Si le contrôle
+  ne va pas au bout, le brouillon est gardé, badge *Non vérifié*. Coût : deux appels IA de plus par
+  review.
 - **Suivi de résolution** entre deux passes : dès la 2e review, un bandeau indique les constats
   **résolus · persistants · nouveaux** et l'évolution de la note (`note 6,4 → 7,8`). Un constat n'est
   dit « résolu » que si la ligne concernée a **réellement changé** entre les deux versions du code
@@ -2960,6 +2972,30 @@ pas une dépense inévitable. Les deux colonnes étaient écrites depuis toujour
 
 **Vérifications : taux de vert par dépôt**, les moins verts en tête — « quel dépôt casse le plus ? »
 n'avait pas de réponse.
+
+**Contrôle des constats** — « la review invente-t-elle ? ». Compte les constats du **brouillon** de
+chaque review contrôlée (voir *Chaque constat est contrôlé avant la note*), avant que la review ne
+retire les réfutés : ce que l'agent aurait affirmé sans contrôle. Chaque mesure porte son explication à
+l'écran :
+- **Taux de rejet** — la part des constats que le code a démentis : le taux de faux positifs qu'on
+  aurait eu sans contrôle. Plus il est bas, plus la review est fiable telle qu'elle sort ;
+- **dont hallucinations** — la part qui citait un fichier absent du commit relu ou une ligne au-delà
+  de la fin du fichier, réfutée sans IA ; comprise dans le rejet ;
+- **Incertains** — ni confirmés ni démentis en lisant le code (comportement attendu inconnu,
+  dépendance externe) : la review les requalifie ou les pose en question. Un taux élevé dit des
+  constats vagues ;
+- **Confirmés** — vus dans le code ; rejet + incertains + confirmés = 100 % ;
+- **Réfutés repris** — gardés par la review malgré la réfutation, en citant du code ; ils restent dans
+  le rapport avec un avertissement. S'il monte, review et contrôleur ne sont pas d'accord ;
+- **Contrôles inaboutis** — reviews dont le contrôle n'a pas pu aller au bout : leur rapport est le
+  brouillon, « Non vérifié », et leurs constats ne comptent pas.
+
+Puis trois tableaux : **par sévérité** (un bloquant inventé retient un merge pour rien ; un rejet plus
+fort sur les mineurs est attendu, ils sont plus subjectifs), **par agent** (le nom donné au binaire, sinon
+son type : la comparaison la plus juste entre agents, puisqu'elle porte sur vos dépôts — à nombres
+comparables) et **par projet** (un dépôt où la review se trompe souvent manque de contexte : règles de
+review, carte de domaine). Sous 20 constats, la carte prévient que les taux sont fragiles. Seules les
+reviews faites avec le contrôle actif comptent ; le détail voyage avec le rapport dans le dépôt d'équipe.
 
 **Retouches** — la réponse, avec un chiffre, à « combien de défauts passent malgré un rapport au vert ».
 Sous les filtres de l'écran (période, dépôt), une phrase d'en-tête lisible par un non-dev : `Sur 61 MR

@@ -97,6 +97,42 @@ function dashQualiteHtml(s) {
       </tr>`).join('')}</tbody></table></div>`
     : `<p class="muted">${esc(tr('stats.recurring-cross.empty'))}</p>`}</div>`;
 
-  return `<div class="dash-grid">${notesHtml}${trendHtml}</div>` + fixHtml
+  return `<div class="dash-grid">${notesHtml}${trendHtml}</div>` + fixHtml + dashControleHtml(s.findingsCheck)
     + `<div class="dash-grid">${vpdHtml}${recHtml}${recCrossHtml}</div>`;
+}
+
+/* LE CONTRÔLE DES CONSTATS — « la review invente-t-elle ? ». Chaque mesure porte sa phrase
+   d'explication À CÔTÉ de sa valeur : un taux qu'on ne sait pas lire ne sert à rien, et celui-ci
+   se lit facilement de travers (un taux de rejet élevé dit que le contrôle a travaillé, pas qu'il
+   est mauvais). Sous 20 constats, la carte prévient que le chiffre est fragile. */
+function dashControleHtml(fc) {
+  if (!fc) return '';
+  const pct = (v) => (v == null ? '—' : `${Number(v).toLocaleString(I18Nrt.currentLocale(), { maximumFractionDigits: 1 })} %`);
+  const ligne = (cle, valeur, detail) => `<tr data-check-mesure="${cle}"><th scope="row">${esc(tr(`stats.check.m.${cle}`))}</th>
+      <td class="stats-top-tok">${esc(valeur)}</td>
+      <td class="muted">${esc(detail ? `${detail} — ` : '')}${esc(tr(`stats.check.m.${cle}.help`))}</td></tr>`;
+  if (!fc.total) {
+    return `<div class="dash-card" id="dashControle"><h3>${esc(tr('stats.check.title'))}</h3>${dashCap('stats.check.help')}
+      <p class="muted">${esc(tr(fc.unverified ? 'stats.check.empty-unverified' : 'stats.check.empty', { n: fc.unverified, count: fc.unverified }))}</p></div>`;
+  }
+  const nb = (n) => tr('stats.check.of', { n, total: fc.total, count: n });
+  const mesures = `<div class="md-tablewrap"><table class="md-table stats-check-table"><tbody>
+      ${ligne('rejected', pct(fc.rate.rejected), nb(fc.refuted))}
+      ${ligne('mechanical', pct(fc.rate.mechanical), nb(fc.refutedMech))}
+      ${ligne('uncertain', pct(fc.rate.uncertain), nb(fc.uncertain))}
+      ${ligne('confirmed', pct(fc.rate.confirmed), nb(fc.confirmed))}
+      ${ligne('kept', String(fc.kept), '')}
+      ${ligne('unverified', String(fc.unverified), tr('stats.check.passes', { n: fc.passes, count: fc.passes }))}
+    </tbody></table></div>`;
+  const tableau = (titre, aide, entetes, lignes) => (lignes.length ? `<h4>${esc(tr(titre))}</h4><p class="muted dash-floor">${esc(tr(aide))}</p>
+    <div class="md-tablewrap"><table class="md-table"><thead><tr>${entetes.map((e) => `<th>${esc(tr(e))}</th>`).join('')}</tr></thead><tbody>${lignes.join('')}</tbody></table></div>` : '');
+  const sev = tableau('stats.check.sev.title', 'stats.check.sev.help', ['stats.check.col.severity', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate'],
+    fc.bySeverity.map((r) => `<tr><td>${esc(tr(`sev.${r.severity}`))}</td><td>${r.total}</td><td>${r.refuted}</td><td>${pct(r.rate)}</td></tr>`));
+  const agents = tableau('stats.check.agent.title', 'stats.check.agent.help', ['stats.check.col.agent', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate', 'stats.check.col.uncertain'],
+    fc.byAgent.map((r) => `<tr><td><code>${esc(r.agent)}</code></td><td>${r.total}</td><td>${r.refuted}</td><td>${pct(r.rate)}</td><td>${pct(r.uncertainRate)}</td></tr>`));
+  const projets = tableau('stats.check.project.title', 'stats.check.project.help', ['stats.check.col.project', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate'],
+    fc.byProject.map((r) => `<tr><td>${esc(r.project)}</td><td>${r.total}</td><td>${r.refuted}</td><td>${pct(r.rate)}</td></tr>`));
+  return `<div class="dash-card" id="dashControle"><h3>${esc(tr('stats.check.title'))}</h3>${dashCap('stats.check.help')}
+    ${fc.total < 20 ? `<p class="muted dash-floor" data-check-fragile>${esc(tr('stats.check.fragile', { n: fc.total, count: fc.total }))}</p>` : ''}
+    ${mesures}${sev}${agents}${projets}</div>`;
 }

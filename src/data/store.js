@@ -1088,6 +1088,7 @@ const ENUMS = {
   verifier: { kind: ['commands', 'script'] },
   agent: { kind: ['explore', 'code'], permission_mode: ['acceptEdits', 'plan', 'dontAsk', 'default', null, ''] },
   mr: { status: ['to_review', 'reviewed', 'done'] },
+  review_version: { findings_check: ['verified', 'unverified', null] },
 };
 const MODES_DEPOT = ['worktree', 'in_place'];
 

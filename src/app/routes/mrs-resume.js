@@ -62,7 +62,7 @@ app.get('/api/mrs/:id/stale-commits', wrap(async (req, res) => {
   } catch { res.json({ known: false, count: 0, commits: [] }); }
 }));
 app.get('/api/mrs/:id/versions', wrap((req, res) => {
-  const rows = db.prepare(`SELECT version, note_value, reviewed_sha, kind, created_at, instruction,
+  const rows = db.prepare(`SELECT version, note_value, reviewed_sha, kind, created_at, instruction, findings_check,
     n_new, n_persistent, n_resolved, n_disappeared
     FROM review_version WHERE mr_id = ? ORDER BY version DESC`).all(Number(req.params.id));
   res.json(rows.map((v) => ({
@@ -72,6 +72,7 @@ app.get('/api/mrs/:id/versions', wrap((req, res) => {
     kind: v.kind,
     created_at: v.created_at,
     instruction: v.instruction || null,   // demande à l'origine d'une régénération
+    findings_check: v.findings_check || null,   // constats contrôlés avant la note, ou brouillon non vérifié
     // Delta de résolution (renseigné dès la 2e passe) pour le bandeau du rapport.
     resolution: v.n_resolved == null ? null
       : { resolved: v.n_resolved, persistent: v.n_persistent, new: v.n_new, disappeared: v.n_disappeared },

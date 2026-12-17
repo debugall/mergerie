@@ -4,6 +4,7 @@
 const { app } = require('../app');
 const db = require('../../db');
 const { extractNote } = require('../../review/note');
+const controleConstats = require('../../review/controle-constats');
 const store = require('../../data/store');
 const identite = require('../../core/identite');
 const configModule = require('../../data/config');
@@ -142,7 +143,7 @@ function delaiDeCycle(projet, depuis) {
 const STATS_SECTIONS = {
   apercu: ['notes', 'tokens', 'fixLinks'],
   flux: ['projects', 'weekly', 'tasks', 'resolution', 'gitOps', 'cycle', 'commentsPosted'],
-  qualite: ['notes', 'scoreTrend', 'verifsParDepot', 'recurrents', 'recurrentsCross', 'fixLinks'],
+  qualite: ['notes', 'scoreTrend', 'verifsParDepot', 'recurrents', 'recurrentsCross', 'fixLinks', 'findingsCheck'],
   cout: ['tokens', 'topTasks', 'topReviews', 'ratio', 'agentCosts'],
 };
 app.get('/api/stats', wrap((req, res) => {
@@ -253,6 +254,13 @@ app.get('/api/stats', wrap((req, res) => {
     p.trend = { delta, dir: delta > 0.2 ? 'up' : delta < -0.2 ? 'down' : 'flat' };
   }
   const resolution = gPrior ? { resolved: gRes, prior: gPrior, rate: Math.round((gRes / gPrior) * 100) } : null;
+
+  /* LE CONTRÔLE DES CONSTATS (Qualité) : sur les passes contrôlées de la période et du projet, la part
+     des constats du brouillon que le code a démentis. Le calcul vit dans `controle-constats.js`. */
+  const findingsCheck = !veut('findingsCheck') ? null : controleConstats.statistiques(db.prepare(`SELECT rv.findings_check, rv.findings_check_detail,
+      rv.created_at, repo.project project
+    FROM review_version rv JOIN mr ON mr.id = rv.mr_id JOIN repo ON repo.id = mr.repo_id
+    WHERE rv.findings_check IS NOT NULL AND rv.compromised = 0`).all().filter((r) => duProjet(r.project) && dansPeriode(r.created_at)));
 
   /* Activité hebdo (8 dernières semaines), LUE SUR LES MÊMES LIGNES QUE LA TENDANCE DE LA NOTE.
      Elle comptait la table `review`, qui garde UNE ligne par merge request, écrasée à chaque
@@ -500,7 +508,7 @@ app.get('/api/stats', wrap((req, res) => {
 
   const tout = {
     funnel, notes, projects, weekly, scoreTrend, tokens, tasks, resolution,
-    topTasks, topReviews, ratio, verifsParDepot, recurrents, recurrentsCross, gitOps,
+    topTasks, topReviews, ratio, verifsParDepot, recurrents, recurrentsCross, gitOps, findingsCheck,
     cycle: veut('cycle') ? delaiDeCycle(projet, depuis) : null,
     /* RETOUCHES : la table « note contre retouche », par tranche puis par dépôt, sur la période et le
        dépôt de l'écran — en SQL et en mémoire à l'affichage, zéro forge. */

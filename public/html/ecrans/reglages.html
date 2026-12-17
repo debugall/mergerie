@@ -667,6 +667,8 @@
             <h3 data-i18n="settings.mr.group.review">Review</h3>
             <label class="inline-check"><input form="configForm" name="review_explain" type="checkbox" /> <span data-i18n="settings.lbl.review-explain">Générer l'explication pédagogique lors d'une review</span>
                 <button type="button" class="hint" tabindex="-1" aria-label="Un 2e appel IA après la review, qui alimente l'onglet Explication du rapport. Décoché : review seule (plus rapide, moins de tokens) — l'explication reste générable à la demande depuis le rapport." data-tip="Un 2e appel IA après la review, qui alimente l'onglet Explication du rapport. Décoché : review seule (plus rapide, moins de tokens) — l'explication reste générable à la demande depuis le rapport." data-i18n-tip="settings.tip.review-explain"><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <label class="inline-check"><input form="configForm" name="review_check_findings" type="checkbox" /> <span data-i18n="settings.lbl.review-check">Contrôler chaque constat avant de noter</span>
+                <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-check"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <!-- LA CARTE DES ENTITÉS (sem) : un binaire externe, de CE poste, décoché d'office. « Tester »
                  refuse le `sem` de GNU Parallel, qui porte le même nom. -->
             <label class="inline-check"><input form="configForm" name="sem_enabled" type="checkbox" /> <span data-i18n="settings.lbl.sem-enabled">Joindre la carte des entités (sem) à la review</span>

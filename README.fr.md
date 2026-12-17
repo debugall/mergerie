@@ -150,7 +150,8 @@ demandent de traverser des dossiers.
 **Git démarre replié**, et un onglet Jenkins, Docker ou Liens installé fait de même : ce sont des commodités, et la barre porte d'abord le travail de tous les jours — une case dans Réglages → Général → Menus les ramène pour de bon, et **une porte contextuelle aussi** : « Résoudre dans Git → Merge » sur une merge request en conflit, « Voir les logs » depuis le brief, « ce dépôt a un compose : afficher Docker » sur la ligne d'un dépôt (une fois le plugin Docker installé) — le menu ainsi ouvert reste dans la barre.
 
 - **Reviews** — les trois stades d'une MR (à traiter · reviewées · traitées), review IA notée et versionnée,
-  re-review incrémentale et **boucle de convergence autonome** (review → correction → re-review jusqu'au seuil).
+  chaque constat **contrôlé dans le code par un second agent en lecture seule avant la note** (la review
+  réécrit ensuite son rapport sans les réfutés), re-review incrémentale et **boucle de convergence autonome** (review → correction → re-review jusqu'au seuil).
   La convergence travaille sur la *review* ; la **vérification objective** vient après, sur la merge request
   elle-même — voir le guide.
   Les listes se filtrent par **couleur de note**. On peut **poser une question sur un rapport** —

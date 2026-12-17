@@ -74,6 +74,7 @@ const { t } = i18n;
 const git = require('./git/git');
 const demoMode = require('./demo/mode');
 const verifyrun = require('./verify/verifyrun');
+const worktreeRevue = require('./review/worktree-revue');
 const copilot = require('./agent/copilot');
 const agentprofile = require('./agent/profile');
 const agentschedule = require('./agent/schedule');
@@ -255,6 +256,7 @@ const server = app.listen(PORT, HOST, () => {
     }
   } catch (e) { console.log(`[store] rattrapage de format : ${e.message}`); }
   verifyrun.gcWorktrees((m) => console.log(`[verify] ${m}`));
+  worktreeRevue.gc();   // les worktrees de review laissés par un arrêt brutal
   // Ménage de l'historique : au démarrage, puis une fois par jour.
   retentionTimer = retention.demarrer(
     () => getConfig().retention_days,

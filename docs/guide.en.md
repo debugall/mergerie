@@ -607,6 +607,17 @@ overridden at launch**. A
   previous one: a **version selector** appears in the report from the second pass on
   (`v2 — current · 20/07 14:30 · 7.8/10`) and lets you **re-read an earlier review**, with a banner
   reminding you it is read-only.
+- **Every finding is checked before scoring** (Settings → Merge Request, *Check every finding before
+  scoring*, ticked by default). The report the review returns is only a **draft**: a finding that cites a
+  file missing from the reviewed commit, or a line past its end, is refuted outright; the others go to a
+  **second agent, read-only and outside the review session**, which assumes each finding is wrong and
+  returns *confirmed*, *refuted* or *uncertain*, with its reason. The review then resumes its session and
+  **rewrites its report** — same template, same score anchors — dropping the refuted findings and redoing
+  the score on what remains: that report is the one saved, posted, and read by convergence. A **🔎 Findings
+  check** section at the end of the report says what was dropped and why, and flags a refuted finding the
+  review kept, or a score of 7 or more despite a confirmed blocker; the report carries the *Findings
+  checked* badge. If the check cannot finish, the draft is kept, badge *Not verified*. Cost: two more AI
+  calls per review.
 - **Resolution tracking** between two passes: from the second review on, a banner shows the findings
   **resolved · persistent · new** and how the score moved (`score 6.4 → 7.8`). A finding is only called
   “resolved” if the line concerned **actually changed** between the two versions of the code (checked
@@ -2842,6 +2853,29 @@ unavoidable cost. Both columns had been written since forever and read by nobody
 
 **Verifications: green rate per repository**, least green first — “which repository breaks the most?” had
 no answer.
+
+**Findings check** — “does the review make things up?”. Counts the findings of the **draft** of every
+checked review (see *Every finding is checked before scoring*), before the review drops the refuted ones:
+what the agent would have claimed without the check. Each measure carries its explanation on screen:
+- **Rejection rate** — the share of findings the code contradicted: the false-positive rate you would
+  have had without the check. The lower, the more reliable the review as it comes out;
+- **of which hallucinations** — the share that cited a file missing from the reviewed commit or a line
+  past the end of the file, refuted without AI; included in the rejection rate;
+- **Uncertain** — neither confirmed nor refuted by reading the code (unknown expected behaviour,
+  external dependency): the review requalifies them or turns them into questions. A high rate means vague
+  findings;
+- **Confirmed** — seen in the code; rejected + uncertain + confirmed = 100 %;
+- **Refuted but kept** — kept by the review despite the refutation, quoting code; they stay in the
+  report with a warning. If it rises, the review and the checker disagree;
+- **Unfinished checks** — reviews whose check could not finish: their report is the draft, “Not
+  verified”, and their findings are not counted.
+
+Then three tables: **by severity** (a made-up blocker holds a merge back for nothing; a higher rejection on
+minor findings is expected, they are more subjective), **by agent** (the name given to the binary, else its
+type: the fairest comparison between agents, since it is made on your repositories — with comparable
+numbers) and **by project** (a repository where the review is often wrong lacks context: review rules, a
+domain card). Under 20 findings, the card warns that the rates are fragile. Only reviews run with the check
+on count; the detail travels with the report in the team repository.
 
 **The most expensive sessions.** Five sessions, most to least expensive in **estimated tokens**. A prompt
 that makes the AI re-read three repositories for nothing shows up straight away. Token usage is now

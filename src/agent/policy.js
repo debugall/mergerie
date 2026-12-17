@@ -53,7 +53,7 @@ function avecMode(mode, fn) {
   try { return fn(); } finally { modeForce = avant; }
 }
 
-const LECTURE = new Set(['review', 'explain', 'question', 'modify', 'explore', 'ask', 'test']);
+const LECTURE = new Set(['review', 'explain', 'question', 'modify', 'explore', 'ask', 'test', 'check']);
 const ECRITURE = new Set(['code', 'fix', 'converge', 'local', 'task', 'rebase']);
 
 const OUTILS_LECTURE = ['Read', 'Glob', 'Grep', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git diff:*)', 'Bash(git blame:*)'];

@@ -53,10 +53,18 @@ function insererReview(db, dir, mrId, note) {
     .run(mrId, md, ilYa(J), ilYa(J), note);
 }
 
-function insererPasse(db, mrId, version, { note, quand, resolus = null, persistants = null, disparus = null }) {
-  db.prepare(`INSERT INTO review_version (mr_id, version, note_value, kind, created_at, n_resolved, n_persistent, n_disappeared)
-    VALUES (?,?,?,?,?,?,?,?)`).run(mrId, version, note, 'review', quand, resolus, persistants, disparus);
+function insererPasse(db, mrId, version, { note, quand, resolus = null, persistants = null, disparus = null, controle = null, detail = null }) {
+  db.prepare(`INSERT INTO review_version (mr_id, version, note_value, kind, created_at, n_resolved, n_persistent, n_disappeared, findings_check, findings_check_detail)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`).run(mrId, version, note, 'review', quand, resolus, persistants, disparus, controle, detail ? JSON.stringify(detail) : null);
 }
+
+/* LE CONTRÔLE DES CONSTATS, chiffrable de tête : alpha (claude) 4 constats — 1 bloquant réfuté
+   mécaniquement, 1 mineur réfuté par l'IA, 1 majeur incertain, 1 majeur confirmé ; beta (copilot)
+   3 constats — 2 mineurs confirmés, 1 mineur réfuté puis REPRIS ; une passe d'alpha non vérifiée.
+   Total 7 : 3 réfutés (42,9 %), dont 1 mécanique (14,3 %), 1 incertain (14,3 %), 3 confirmés. */
+const constat = (severity, verdict, source = 'ia', repris = false) => ({ fingerprint: `${severity}-${verdict}-${Math.random()}`, file: 'src/x.js', line: 1, severity, title: `${severity} ${verdict}`, verdict, source, raison: 'r', repris });
+const CONTROLE_ALPHA = { agent: 'claude', items: [constat('blocker', 'refuted', 'mecanique'), constat('minor', 'refuted'), constat('major', 'uncertain'), constat('major', 'confirmed')] };
+const CONTROLE_BETA = { agent: 'copilot', items: [constat('minor', 'confirmed'), constat('minor', 'confirmed'), constat('minor', 'refuted', 'ia', true)] };
 
 function insererUsage(db, { kind, tokens, entree = 100, sortie = 10, owner = null, quand = ilYa(H) }) {
   db.prepare(`INSERT INTO usage (kind, prompt_chars, output_chars, tokens_est, created_at, owner_kind, owner_id)
@@ -125,9 +133,9 @@ async function semerTout(app, { agent } = {}) {
 
   // Les passes : alpha !2 passe de 9 (il y a 40 j) à 3,5 (il y a 2 j), 3 constats résolus sur 4.
   insererPasse(db, mr.a2, 1, { note: 0.9, quand: ilYa(40 * J) });
-  insererPasse(db, mr.a2, 2, { note: 0.35, quand: ilYa(2 * J), resolus: 3, persistants: 1, disparus: 0 });
-  insererPasse(db, mr.a3, 1, { note: 0.75, quand: ilYa(4 * J) });
-  insererPasse(db, mr.b1, 1, { note: 0.9, quand: ilYa(36 * H) });
+  insererPasse(db, mr.a2, 2, { note: 0.35, quand: ilYa(2 * J), resolus: 3, persistants: 1, disparus: 0, controle: 'verified', detail: CONTROLE_ALPHA });
+  insererPasse(db, mr.a3, 1, { note: 0.75, quand: ilYa(4 * J), controle: 'unverified' });
+  insererPasse(db, mr.b1, 1, { note: 0.9, quand: ilYa(36 * H), controle: 'verified', detail: CONTROLE_BETA });
 
   // Les sessions, dont deux runs d'un agent.
   const t = {
