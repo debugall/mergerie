@@ -1,0 +1,144 @@
+'use strict';
+/* LE CONTRÔLE DES CONSTATS — une review qui se relit avant de noter.
+ *
+ * La review écrit son rapport, ses constats et sa note d'un seul jet : rien ne vérifiait qu'un
+ * constat existe avant qu'il ne pèse sur la note, la publication automatique ou l'arrêt de la
+ * convergence. On garde la review telle quelle — gabarit, ancres de note, format — et on la fait
+ * passer par trois temps (`reviewer.js` les enchaîne) :
+ *   1. le rapport rendu est un BROUILLON ;
+ *   2. chaque constat est contrôlé : d'abord mécaniquement (le fichier existe-t-il, la ligne
+ *      aussi ?), puis par un agent en lecture seule, séparé de la session de review, qui part du
+ *      principe que le constat est FAUX et doit le prouver vrai dans le code ;
+ *   3. la session de review reprend avec les verdicts et réécrit son rapport — c'est lui qui est
+ *      enregistré.
+ * Ce module ne lance rien : il construit les prompts, lit les réponses, applique les garde-fous et
+ * écrit la section « Contrôle des constats » ajoutée au rapport final. */
+
+const fs = require('fs');
+const path = require('path');
+const { t } = require('../core/i18n');
+
+const VERDICTS = ['confirmed', 'refuted', 'uncertain'];
+const START = (nonce) => `<<<VERDICTS ${nonce}`;
+const END = (nonce) => `VERDICTS ${nonce}>>>`;
+
+/* LE CONTRÔLE MÉCANIQUE : ce qu'on sait sans IA. Un constat qui cite un fichier absent, ou une
+   ligne au-delà de sa fin, parle d'un code qui n'existe pas — la forme la plus nette
+   d'hallucination. Il est réfuté d'office et n'est pas soumis au contrôleur. Un constat sans
+   fichier (remarque générale) ou sans ligne passe au contrôleur tel quel.
+   `lire(fichier)` rend le texte du fichier AU COMMIT RELU (le clone n'est pas forcément sorti sur
+   la tête de la MR : le diff se calcule par refs), `null` s'il n'y existe pas, `undefined` si on ne
+   sait pas le dire — le constat passe alors au contrôleur. `racines` : les projets liés, montés
+   en lecture sur leur branche — un constat peut citer un de leurs fichiers. */
+async function controleMecanique(findings, lire, racines = []) {
+  const out = new Map();
+  for (const f of findings) {
+    // Un chemin qui sort du dépôt (`..`, absolu) ne se contrôle pas ici : le contrôleur en jugera.
+    if (!f.file || path.isAbsolute(f.file) || f.file.split(/[\\/]/).includes('..')) continue;
+    let txt = await lire(f.file);
+    if (txt === undefined) continue;
+    if (txt === null) {
+      const lie = racines.map((r) => path.join(r, f.file)).find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
+      if (!lie) { out.set(f.fingerprint, { verdict: 'refuted', raison: t('review.check.mech.missing-file'), source: 'mecanique' }); continue; }
+      try { txt = fs.readFileSync(lie, 'utf8'); } catch { continue; }
+    }
+    if (!f.line) continue;
+    const n = txt.length ? txt.split('\n').length - (txt.endsWith('\n') ? 1 : 0) : 0;
+    if (f.line > n) out.set(f.fingerprint, { verdict: 'refuted', raison: t('review.check.mech.line-out', { line: f.line, n }), source: 'mecanique' });
+  }
+  return out;
+}
+
+/* LE PROMPT DU CONTRÔLEUR. Il reçoit les constats numérotés et le brouillon comme une donnée — le
+   titre seul ne suffirait pas toujours à savoir de quoi il s'agit —, mais la consigne le met en
+   position d'avocat de la défense : chaque constat est une hypothèse à réfuter, et seul ce qu'il
+   voit dans le code compte. Il répond directement, sans écrire de fichier (il est en lecture
+   seule), dans un bloc à nonce. */
+function promptControle({ nonce, aControler, brouillonRel, diffRel, linesRel }) {
+  const liste = aControler.map((f, i) => `${i + 1}. [${f.severity}] ${f.file || '—'}${f.line ? `:${f.line}` : ''} — ${f.title}`).join('\n');
+  return t('review.check.prompt', {
+    list: liste, draft: brouillonRel, diff: diffRel, lines: linesRel,
+    start: START(nonce), end: END(nonce), n: aControler.length,
+  });
+}
+
+/* Les verdicts du contrôleur : `numéro | verdict | raison`, dans SON bloc. Un numéro absent, en
+   double ou hors liste est ignoré ; un constat sans verdict lisible reste « incertain ». */
+function lireVerdicts(texte, nonce, n) {
+  const s = String(texte || '');
+  const debut = s.lastIndexOf(START(nonce));
+  if (debut === -1) return null;
+  const fin = s.indexOf(END(nonce), debut);
+  if (fin === -1) return null;
+  const bloc = s.slice(debut + START(nonce).length, fin);
+  const out = new Map();
+  for (const brut of bloc.split('\n')) {
+    const parts = brut.split('|').map((x) => x.trim());
+    if (parts.length < 2) continue;
+    const i = parseInt(parts[0].replace(/^#/, ''), 10);
+    const v = String(parts[1] || '').toLowerCase();
+    if (!(i >= 1 && i <= n) || out.has(i) || !VERDICTS.includes(v)) continue;
+    out.set(i, { verdict: v, raison: parts.slice(2).join(' | ').slice(0, 400) });
+  }
+  return out;
+}
+
+/* Fusionne : mécanique d'abord, puis le contrôleur, puis « incertain » pour ce qui reste. */
+function assembler(findings, mecanique, aControler, verdictsIA) {
+  return findings.map((f) => {
+    const m = mecanique.get(f.fingerprint);
+    if (m) return { ...f, ...m };
+    const i = aControler.indexOf(f);
+    const v = i !== -1 && verdictsIA ? verdictsIA.get(i + 1) : null;
+    return v ? { ...f, ...v, source: 'ia' } : { ...f, verdict: 'uncertain', raison: t('review.check.no-verdict'), source: 'ia' };
+  });
+}
+
+/* LE PROMPT DE RÉVISION. La session de review reprend (ou, sans reprise, relit son brouillon
+   joint) : elle garde son rapport, son format, ses ancres de note — elle les applique aux
+   constats contrôlés. Elle peut contester un « réfuté », à condition de citer le code : le
+   garde-fou le marquera quand même à l'écran. */
+function promptRevision({ verdicts, brouillonRel }) {
+  const lignes = verdicts.map((v) => `- [${t(`review.check.v.${v.verdict}`)}] ${v.file || '—'}${v.line ? `:${v.line}` : ''} — ${v.title} : ${v.raison}`).join('\n');
+  return t('review.check.revision', { verdicts: lignes, draft: brouillonRel });
+}
+
+/* LES GARDE-FOUS sur le rapport final. Un constat réfuté qui revient (même empreinte) n'est pas
+   cru sur parole ; une note ≥ 7 avec un bloquant confirmé contredit les ancres du gabarit. */
+function gardeFous(finaux, verdicts, note10) {
+  const refutes = new Set(verdicts.filter((v) => v.verdict === 'refuted').map((v) => v.fingerprint));
+  const reintroduits = finaux.filter((f) => refutes.has(f.fingerprint));
+  const bloquantConfirme = verdicts.some((v) => v.verdict === 'confirmed' && v.severity === 'blocker'
+    && finaux.some((f) => f.fingerprint === v.fingerprint));
+  return { reintroduits, noteBloquant: note10 != null && note10 >= 7 && bloquantConfirme };
+}
+
+/* LA SECTION AJOUTÉE AU RAPPORT FINAL — écrite par l'application, pas par l'IA. Jamais de
+   fraction dedans (« 3/4 ») : `extractNote` en lirait une comme une note. */
+function section({ verdicts, garde, statut }) {
+  const n = (v) => verdicts.filter((x) => x.verdict === v).length;
+  const out = ['', '---', '', `#### ${t('review.check.section.title')}`, ''];
+  if (statut === 'unverified') {
+    out.push(t('review.check.section.unverified'));
+    return out.join('\n');
+  }
+  out.push(t('review.check.section.counts', { confirmed: n('confirmed'), refuted: n('refuted'), uncertain: n('uncertain') }));
+  const retires = verdicts.filter((v) => v.verdict === 'refuted');
+  if (retires.length) {
+    out.push('', `**${t('review.check.section.refuted')}**`, '');
+    for (const v of retires) out.push(`- ${v.file ? `\`${v.file}${v.line ? `:${v.line}` : ''}\` — ` : ''}${v.title} — _${v.raison}_`);
+  }
+  const incertains = verdicts.filter((v) => v.verdict === 'uncertain');
+  if (incertains.length) {
+    out.push('', `**${t('review.check.section.uncertain')}**`, '');
+    for (const v of incertains) out.push(`- ${v.file ? `\`${v.file}${v.line ? `:${v.line}` : ''}\` — ` : ''}${v.title} — _${v.raison}_`);
+  }
+  if (garde.reintroduits.length) {
+    out.push('', `⚠ **${t('review.check.section.reintroduced')}**`, '');
+    for (const f of garde.reintroduits) out.push(`- ${f.file ? `\`${f.file}\` — ` : ''}${f.title}`);
+  }
+  if (garde.noteBloquant) out.push('', `⚠ ${t('review.check.section.note-blocker')}`);
+  return out.join('\n');
+}
+
+module.exports = { VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section };
