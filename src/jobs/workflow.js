@@ -368,6 +368,10 @@ function continuer(task, etapes, courante, cibles, chaine) {
       // Un SUIVI a échoué : on le rejoue, lui — recoder rejouerait la demande initiale de la session.
       const suivis = cibles.filter((c) => c.status === 'error' && c.followup_failed).map((c) => c.id);
       if (suivis.length) return { action: 'suivi', targets: suivis };
+      /* « …PUIS CONVERGER » PAS ENCORE FAIT : recoder seulement (`/run` avec des cibles) s'arrêtait au commit — ni push,
+         ni MR, ni boucle. La convergence reprend tout : elle recode ce qui n'a pas de commit, garde le reste, pousse,
+         ouvre la MR et boucle. */
+      if (task.converge_after && !aConverge(task)) return { action: 'converge' };
       // Ceux en échec ; sinon ceux qui n'ont rien commité. Jamais tous d'office : ceux qui ont réussi n'ont rien à refaire.
       const enEchec = cibles.filter((c) => c.status === 'error').map((c) => c.id);
       const ids = enEchec.length ? enEchec
