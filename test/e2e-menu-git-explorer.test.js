@@ -571,7 +571,35 @@ describe('Menu Git : Explorateur de branches et Trouver une ref', { skip: dispo 
       assert.equal(sha(beta, 'main'), git(beta.work, ['rev-parse', 'main']).trim(), 'beta, en conflit, n’a pas bougé');
     });
 
+    test('la corbeille d’une ligne ne supprime la branche que sur CE dépôt', async () => {
+      const JETABLE = 'tmp/a-jeter';
+      for (const [p, d] of [['grp/alpha', alpha], ['grp/beta', beta]]) {
+        app.state.branches[p].push({ name: JETABLE, default: false, protected: false, merged: false,
+          commit: { id: d.mainSha, committed_date: '2026-08-01T10:00:00Z', author_name: 'Alice' } });
+      }
+      await page.evaluate(() => { document.querySelector('#findRefBox').innerHTML = ''; });
+      await page.locator('#findRefName').fill(JETABLE);
+      await page.locator('#findRefGo').click();
+      await ligne(idBeta).locator('[data-findref-delete-row]').waitFor();
+      await ligne(idBeta).locator('[data-findref-delete-row]').click();
+      await page.locator('#confirmModal:not([hidden])').waitFor();
+      assert.match(await page.locator('#confirmText').innerText(), /sur 1 dépôt/);
+      assert.match(await page.locator('#confirmBody').innerText(), /grp\/beta/);
+      assert.doesNotMatch(await page.locator('#confirmBody').innerText(), /grp\/alpha/);
+      await page.locator('#confirmOk').click();
+      // La recherche relancée en fin de job ne trouve plus que grp/alpha.
+      await page.waitForFunction(() => document.querySelectorAll('#findRefBox tr[data-findref-branch]').length === 1
+        && !document.querySelector('#findRefBox [data-findref-delete][disabled]'), null, { timeout: 60000 });
+      assert.equal(await ligne(idAlpha).count(), 1);
+      assert.ok(!app.state.branches['grp/beta'].some((b) => b.name === JETABLE), 'supprimée sur grp/beta');
+      assert.ok(app.state.branches['grp/alpha'].some((b) => b.name === JETABLE), 'gardée sur grp/alpha');
+    });
+
     test('« Supprimer la branche » : aperçu par dépôt, confirmation, puis supprimée partout', async () => {
+      await page.evaluate(() => { document.querySelector('#findRefBox').innerHTML = ''; });
+      await page.locator('#findRefName').fill(BRANCHE);
+      await page.locator('#findRefGo').click();
+      await page.locator('#findRefBox [data-findref-delete]').waitFor();
       await page.locator('#findRefBox [data-findref-delete]').click();
       await page.locator('#confirmModal:not([hidden])').waitFor();
       const corps = await page.locator('#confirmBody').innerText();

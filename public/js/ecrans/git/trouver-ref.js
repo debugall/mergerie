@@ -22,6 +22,7 @@ function findRefMergeCell() {
   return '<div class="findref-merge">'
     + comboHtml('findref-target', { ph: tr('git.findref.merge.ph'), wrapClass: 'findref-merge-combo' })
     + `<button type="button" class="btn btn-sm" data-findref-check>${svgIco('search')}${esc(tr('git.findref.merge.check'))}</button>`
+    + `<button type="button" class="btn btn-sm btn-ghost btn-danger findref-row-del" data-findref-delete-row title="${esc(tr('git.findref.delete.row'))}" aria-label="${esc(tr('git.findref.delete.row'))}">${svgIco('trash')}</button>`
     + '</div><div class="findref-merge-res" aria-live="polite"></div>';
 }
 
@@ -124,8 +125,8 @@ async function findRefPoserCibles(box, source) {
   }));
 }
 
-async function findRefSupprimer(box, source, btn) {
-  const lignes = findRefLignes(box);
+/** Supprime `source` sur les dépôts de `lignes` : toutes celles du tableau, ou une seule. */
+async function findRefSupprimer(box, source, btn, lignes = findRefLignes(box)) {
   const targets = lignes.map((l) => ({ repo_id: Number(l.dataset.repo), refs: [source] }));
   if (!targets.length) return;
   const body = { action: 'delete_branch', targets };
@@ -248,6 +249,8 @@ function findRefBrancherActions(box, source) {
       findRefRecap(box);
       return;
     }
+    const delLigne = e.target.closest('[data-findref-delete-row]');
+    if (delLigne && ligne) { findRefSupprimer(box, source, delLigne, [ligne]); return; }
     const del = e.target.closest('[data-findref-delete]');
     if (del) findRefSupprimer(box, source, del);
   });

@@ -2881,7 +2881,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   Quand on a trouvé une **branche**, le tableau permet d'agir sur les dépôts qui la portent :
   - **`Supprimer la branche`** la supprime sur tous les dépôts du tableau. Un aperçu liste d'abord chaque dépôt avec ce
     qui l'attend (MR encore ouverte, déjà mergée, branche protégée ou par défaut — celles-là restent), puis il faut
-    confirmer. Chaque suppression est notée dans *Historique*, d'où elle se restaure ;
+    confirmer. Chaque suppression est notée dans *Historique*, d'où elle se restaure. La corbeille au bout d'une ligne fait de même
+    sur ce seul dépôt ;
   - la colonne **Merger dans** propose, par dépôt, une liste de ses branches avec recherche, la branche par défaut
     déjà choisie. **`Vérifier conflit`** rejoue le merge sans rien toucher : *Sans conflit (N commits)*, *déjà à jour*, ou la
     liste des fichiers en conflit avec un lien vers *Git → Merge* pour les résoudre. Seule une vérification sans conflit

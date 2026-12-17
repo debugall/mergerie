@@ -2744,7 +2744,8 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   When a **branch** is found, the table acts on the repositories that carry it:
   - **`Delete the branch`** deletes it on every repository of the table. A preview first lists each repository with what
     awaits it (MR still open, already merged, protected or default branch — those stay), then you confirm. Every
-    deletion is recorded in *History*, where it can be restored;
+    deletion is recorded in *History*, where it can be restored. The bin at the end of a row does the same on that
+    repository only;
   - the **Merge into** column offers, per repository, a searchable list of its branches, the default branch already
     chosen. **`Check conflicts`** replays the merge without touching anything: *No conflict (N commits)*, *up to date*, or
     the conflicting files with a link to *Git → Merge* to resolve them. Only a clean check shows **`Merge into
