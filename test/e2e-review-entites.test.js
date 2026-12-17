@@ -129,6 +129,14 @@ exit 2
     assert.equal((await app.api('POST', '/api/config/sem-test', { bin: '' })).body.ok, false);
   });
 
+  // Le clone partagé de la MR : le seul dossier de `clones/` qui porte un `.git`.
+  const cloneDir = () => {
+    const d = fs.readdirSync(path.join(app.dataDir, 'clones'), { recursive: true }).map(String)
+      .find((p) => path.basename(p) === '.git' && fs.statSync(path.join(app.dataDir, 'clones', p)).isDirectory());
+    assert.ok(d, 'un clone existe');
+    return path.dirname(path.join(app.dataDir, 'clones', d));
+  };
+
   let vCarte;
   test('cochée : la carte suit la plage du diff, dans un worktree sur la tête, et part dans le prompt', async () => {
     await app.api('PUT', '/api/config', { sem_enabled: '1', sem_bin: bins.sem, agent_bin: bins.agent, agent_backend: 'generic' });
@@ -143,11 +151,10 @@ exit 2
     }
     assert.match(a[0], new RegExp(`--from ${repo.mainSha} --to ${repo.branchSha}`), 'diff sur merge-base..tête');
     assert.match(a[1], new RegExp(`--diff ${repo.mainSha}\\.\\.${repo.branchSha}`), 'impact sur la même plage');
-    const clone = fs.readdirSync(path.join(app.dataDir, 'clones'), { recursive: true }).map(String).find((p) => p.endsWith(path.join('ai-dev-tools-internal', 'entites.md')));
-    assert.ok(clone, 'entites.md est déposé dans le clone, à côté du diff');
-    const md = fs.readFileSync(path.join(app.dataDir, 'clones', clone), 'utf8');
-    assert.match(md, /`facturer` — `src\/facture\.js:12`/);
-    const wt = git(path.dirname(path.dirname(path.join(app.dataDir, 'clones', clone))), ['worktree', 'list']).trim().split('\n');
+    /* entites.md est déposé dans le WORKTREE DE LA REVIEW (le dossier de l'agent), rangé avec lui :
+       le clone partagé n'en reçoit rien. Son contenu est vérifié par la carte rangée, au test suivant. */
+    assert.ok(!fs.readdirSync(cloneDir(), { recursive: true }).map(String).some((p) => p.endsWith('entites.md')), 'rien de déposé dans le clone partagé');
+    const wt = git(cloneDir(), ['worktree', 'list']).trim().split('\n');
     assert.equal(wt.length, 1, `plus aucun worktree de calcul : ${wt.join(' / ')}`);
 
     assert.match(await journal(), /carte des entités : 1 entité, 1 appelant/);
@@ -224,8 +231,7 @@ exit 2
       for (let i = 0; i < 100 && (vivant(pidSem) || vivant(pidEnfant)); i++) await new Promise((ok) => { setTimeout(ok, 50); });
       assert.equal(vivant(pidSem), false, 'sem tué');
       assert.equal(vivant(pidEnfant), false, 'son enfant aussi : c’est le groupe qui est tué');
-      const md = fs.readdirSync(path.join(app.dataDir, 'clones'), { recursive: true }).map(String).find((p) => p.endsWith(path.join('ai-dev-tools-internal', 'entites.md')));
-      const wt = git(path.dirname(path.dirname(path.join(app.dataDir, 'clones', md))), ['worktree', 'list']).trim().split('\n');
+      const wt = git(cloneDir(), ['worktree', 'list']).trim().split('\n');
       assert.equal(wt.length, 1, `le ménage s’est fait malgré le Stop : ${wt.join(' / ')}`);
     } finally { process.env.MERGERIE_SEM_TIMEOUT_MS = '1500'; }
   });
@@ -262,8 +268,7 @@ exit 2
 
   test('un clone partiel (blobless) : sem n’est pas lancé, le journal dit pourquoi', async () => {
     await app.api('PUT', '/api/config', { sem_bin: bins.sem });
-    const md = fs.readdirSync(path.join(app.dataDir, 'clones'), { recursive: true }).map(String).find((p) => p.endsWith(path.join('ai-dev-tools-internal', 'entites.md')));
-    const clone = path.dirname(path.dirname(path.join(app.dataDir, 'clones', md)));
+    const clone = cloneDir();
     git(clone, ['config', 'extensions.partialclone', 'origin']);
     try {
       const avant = appels().length;

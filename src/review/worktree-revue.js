@@ -14,6 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync: execFile } = require('child_process');
 const git = require('../git/git');
 const { DATA_DIR, ensureDir, slugify } = require('../core/paths');
 const { t } = require('../core/i18n');
@@ -22,10 +23,16 @@ const RACINE = path.join(DATA_DIR, 'review-worktrees');
 
 const cheminPour = (repo, mr) => path.join(RACINE, `${slugify(repo.project)}__${mr.iid}`);
 
+/* LE MÉNAGE PASSE AUSSI APRÈS UN « STOP » : `git.run` refuse toute commande une fois le job arrêté,
+   et le clone garderait alors l'enregistrement d'un worktree disparu. On appelle donc git en direct,
+   borné. */
+function gitDirect(clone, args) {
+  execFile('git', args, { cwd: clone, timeout: 30000, stdio: 'ignore' });
+}
 async function retirer(clone, dir) {
-  try { await git.run('git', ['worktree', 'remove', '--force', dir], { cwd: clone }); } catch { /* on insiste ci-dessous */ }
+  try { gitDirect(clone, ['worktree', 'remove', '--force', dir]); } catch { /* on insiste ci-dessous */ }
   try { if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true }); } catch { /* le ménage n'échoue jamais un run */ }
-  try { await git.run('git', ['worktree', 'prune'], { cwd: clone }); } catch { /* idem */ }
+  try { gitDirect(clone, ['worktree', 'prune']); } catch { /* idem */ }
 }
 
 /* Le commit relu : le premier `ref` qui se résout en commit dans le clone. */
