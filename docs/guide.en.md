@@ -618,6 +618,10 @@ overridden at launch**. A
   review kept, or a score of 7 or more despite a confirmed blocker; the report carries the *Findings
   checked* badge. If the check cannot finish, the draft is kept, badge *Not verified*. Cost: two more AI
   calls per review.
+- **The agent reads the merge request's code.** The review works in a **detached worktree at the reviewed
+  commit**, its own per merge request, removed at the end of the run (after a `Stop` too): the files the
+  agent opens for context are those of the diff, whatever branch the shared clone is on, and a coding
+  session or a convergence working there at the same time is left alone.
 - **Resolution tracking** between two passes: from the second review on, a banner shows the findings
   **resolved · persistent · new** and how the score moved (`score 6.4 → 7.8`). A finding is only called
   “resolved” if the line concerned **actually changed** between the two versions of the code (checked

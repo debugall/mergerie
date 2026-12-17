@@ -647,6 +647,10 @@ Mergerie la lit, il ne la remplace pas.
   moins 7 malgré un bloquant confirmé ; le rapport porte le badge *Constats contrôlés*. Si le contrôle
   ne va pas au bout, le brouillon est gardé, badge *Non vérifié*. Coût : deux appels IA de plus par
   review.
+- **L'agent lit le code de la merge request.** La review travaille dans un **worktree détaché au commit
+  relu**, propre à la merge request, retiré à la fin du run (y compris après un `Stop`) : les fichiers
+  que l'agent ouvre pour le contexte sont ceux du diff, quelle que soit la branche où se trouve le clone
+  partagé, et une session de codage ou une convergence qui y travaille au même moment n'est pas dérangée.
 - **Suivi de résolution** entre deux passes : dès la 2e review, un bandeau indique les constats
   **résolus · persistants · nouveaux** et l'évolution de la note (`note 6,4 → 7,8`). Un constat n'est
   dit « résolu » que si la ligne concernée a **réellement changé** entre les deux versions du code

@@ -11,6 +11,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-12-17
+
 ### Added
 - **Review: every finding is checked before the score.** The review's report becomes a draft: a finding that cites a missing file or a line past the end of the file is dropped outright, the others are checked in the code by a second, read-only agent that tries to prove them wrong. The review then rewrites its report and score in the light of the verdicts — same template, same score anchors. A *Findings check* section at the end of the report says what was dropped and why, and the report shows *Findings checked*, or *Not verified* when the check could not finish. Two more AI calls per review; untick it in *Settings → Merge Request*.
 - **Statistics → Quality: the findings check, measured.** A new card answers “does the review make things up?”: the rejection rate (findings the code contradicted), of which hallucinations (a file or a line that does not exist), uncertain and confirmed findings, refuted findings the review kept anyway, and checks that could not finish — each figure with a sentence saying what it measures. Then the rejection rate by severity, by agent (the fairest comparison between Claude, Copilot or Codex, made on your own repositories) and by project. It counts reviews run with the check on, and follows the period and repository filters.
@@ -28,8 +30,6 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **Verifiers: the checkout consent of an "in place" repository is ticked by default.** *I allow checking out into this directory* starts ticked when you add a repository or switch it to *in place*; untick it to refuse. A line already saved in place without the consent stays unticked.
 - **Verifiers "in place": a submodule pointer already staged no longer blocks the run.** Like an unstaged one, the submodule is put on the recorded commit for the run, then back where it was — and the staged pointer goes back into the index.
 - **Validation chain: a repository outside the session is taken as is.** A repository that a verifier of the chain covers but that is not part of the session (a test repository, a neighbouring library) is no longer put on its default branch: it is read where it is — in the *in place* directory, or your local clone, on its current branch and commit, uncommitted changes included, or else in Mergerie's clone at its current commit — with no fetch, no checkout and nothing put back. The log and the report say what was seen. The session's repositories are still verified on the base then the branch.
-
-### Changed
 - **Local repository sessions: the chain's fixes come down into your folder.** What the validation chain fixes is pushed from Mergerie's clone, then fast-forwarded into your folder when it is safe — no pass running, the folder on the session's branch, no modified tracked file, no local commit. Otherwise the card says a fix is waiting, and *Get them* brings it once the folder is ready, or says why not. No more `git pull` by hand.
 - **Local repository sessions: the validation session no longer looks like a coding session of its own.** It is left out of the *Coding* list and its count unless you open it from its local session, Supervision shows its chain on the local session's line, and its card says what it is, without *Run*, follow-up or convergence.
 
@@ -4451,7 +4451,8 @@ well; a few things now ask for a click or a setting, and those are listed first.
 
 First public release — see the [README](./README.md) for what the tool does.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v4.2.0...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.3.0...HEAD
+[4.3.0]: https://github.com/debugall/mergerie/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/debugall/mergerie/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/debugall/mergerie/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/debugall/mergerie/compare/v3.2.0...v4.0.0
