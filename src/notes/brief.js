@@ -23,10 +23,19 @@ const { getConfig } = require('../data/config');
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
 
-/* Les sections dont une ligne peut être ÉCARTÉE, et sous quelle clé. Une todo n'y est pas :
-   elle a déjà ses gestes propres (cocher, reporter), et un troisième verbe pour la faire
-   disparaître d'un seul écran sèmerait la confusion sur ce qu'on vient de faire d'elle. */
-const ECARTABLES = ['verification', 'session', 'mr', 'sess', 'croisement', 'sanstest', 'dependance'];
+/* TOUTE ligne du brief peut être ÉCARTÉE, pour toujours, et sous quelle clé. Écarter ne touche
+   pas à l'objet : une todo écartée reste à faire dans sa liste, un brouillon reste un brouillon —
+   elle quitte seulement le brief (et la pastille de l'en-tête). « Tout réafficher » les rend.
+   `section` écarte une section d'une seule ligne ou rendue hors du cœur : `ready`, `activity`,
+   `cleanup`, `plugin:<id>` — les deux premières filtrées ici, les autres par l'écran
+   (`hidden_sections`). */
+const ECARTABLES = ['verification', 'session', 'mr', 'sess', 'croisement', 'sanstest', 'dependance',
+  'todo', 'brouillon', 'suivi', 'git', 'agent', 'section'];
+
+// La clé d'écart de chaque genre de ligne : la même pour le filtre ici et la croix de l'écran.
+const cleSuivi = (f) => `${f.kind}:${f.id}`;
+const cleGit = (g) => `${g.kind}:${g.merge_id || g.batch_id}`;
+const cleAgent = (a) => `${a.kind}:${a.agent_id}:${a.task_id || a.version || a.page_id || ''}`;
 
 function ecartes() {
   const par = {};
@@ -442,10 +451,15 @@ function construireSections({ maintenant, staleDays, seuilPret, moi, leger }) {
   // On demande MAX + ce qui est écarté : juste de quoi refaire le plein, jamais toute la table.
   const budget = (kind) => MAX_PAR_SECTION + hors[kind].size;
   const garder = (liste, kind, cle) => liste.filter((x) => !hors[kind].has(String(cle(x)))).slice(0, MAX_PAR_SECTION);
+  /* Écarte, et pose sur chaque ligne gardée sa clé d'écart (`hide`) : l'écran la renvoie telle
+     quelle, sans recalculer une règle qui finirait par diverger de celle-ci. */
+  const sans = (liste, kind, cle) => (liste || []).filter((x) => !hors[kind].has(String(cle(x))))
+    .map((x) => Object.assign(x, { hide: String(cle(x)) }));
+  const act2 = hors.section.has('activity') ? null : act;
   return {
     date: maintenant.toISOString(),
-    reminders: rappels(maintenant),
-    todos: todosDuJour(),
+    reminders: sans(rappels(maintenant), 'todo', (t) => t.id),
+    todos: sans(todosDuJour(), 'todo', (t) => t.id),
     sessions: garder(sessionsEnAttente(budget('session')), 'session', (s) => s.task_id),
     verifications: garder(verificationsEnEchec(budget('verification')), 'verification', (v) => v.verification_id),
     /* Écartable comme le reste : quelqu'un qui laisse volontiers des sessions non lancées ne
@@ -457,21 +471,22 @@ function construireSections({ maintenant, staleDays, seuilPret, moi, leger }) {
     hidden_count: db.prepare('SELECT COUNT(*) c FROM brief_hidden').get().c,
     stale_days: Number(staleDays) > 0 ? Number(staleDays) : 5,
     // Une activité toute à zéro est un vide : la section se masque comme les autres.
-    activity: (act.merged || act.opened || act.verified) ? act : null,
-    ready_to_merge: pretesAMerger(seuilPret),
+    activity: act2 && (act2.merged || act2.opened || act2.verified) ? act2 : null,
+    ready_to_merge: hors.section.has('ready') ? 0 : pretesAMerger(seuilPret),
+    hidden_sections: [...hors.section],
     ready_threshold: Number(seuilPret) > 0 ? Number(seuilPret) : 8,
-    agents: agentsRecents(maintenant),
+    agents: sans(agentsRecents(maintenant), 'agent', cleAgent),
     /* TOP 1 — LES REMARQUES ÉCRITES ET JAMAIS ENVOYÉES. C'est la perte de travail la plus
        silencieuse de l'outil : trois commentaires inline rédigés dans le viewer, la fenêtre
        refermée, et la merge request qui se merge sans eux. Le brief est le bon endroit pour
        les rattraper — c'est l'écran qui dit ce qui attend un geste. */
-    drafts: brouillonsEnAttente(),
+    drafts: sans(brouillonsEnAttente(), 'brouillon', (b) => b.mr_id),
     /* TOP 20 — ET LES SUIVIS ÉCRITS, JAMAIS ENVOYÉS. Même famille : on rédige une correction
        pendant que la session tourne, on passe à autre chose, et elle attend pour toujours si
        la case « automatiquement » n'était pas cochée. */
-    followups: suivisEnAttente(),
+    followups: sans(suivisEnAttente(), 'suivi', cleSuivi),
     /* B14 — les merges à finir et les opérations git en échec. */
-    git: gitEnSuspens(maintenant),
+    git: sans(gitEnSuspens(maintenant), 'git', cleGit),
     /* LES MR QUI SE CROISENT : une ligne par paire, les plus anciennes d'abord — c'est l'âge qui
        dit laquelle attend l'autre. On écarte une paire, pas un dépôt : une paire nouvelle reparaît.
        Lu de la base (`review/croisements.js`), zéro réseau, zéro IA. */

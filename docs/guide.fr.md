@@ -1994,7 +1994,11 @@ Un **double-clic** sur une ligne qui parle d'une merge request ouvre son rapport
 **Écarter une ligne qui revient tous les matins.** Le brief recalcule tout à chaque ouverture : un fait
 qui reste vrai reparaît indéfiniment, même traité ailleurs — une vérification rouge dont on a déjà fait le
 tour finit par apprendre à ne plus lire la section. Une **croix** au survol de la ligne l'écarte : elle
-disparaît du brief et n'y revient plus. Vaut pour les vérifications, les sessions en attente et les MR.
+disparaît du brief — et de la pastille de l'en-tête — et n'y revient plus. Vaut pour **toutes** les lignes,
+y compris celles d'« À faire maintenant » : todos et rappels, remarques jamais envoyées, suivis, merges et
+opérations Git en suspens, agents, sessions, vérifications, MR, « prêtes à merger », le nettoyage des
+branches, l'activité d'hier et les lignes des sections de plugins (une section de plugin se ferme aussi entière, par la croix de son titre). Écarter
+n'est pas faire : une todo écartée reste à faire dans *Notes → Todos*, un brouillon reste un brouillon.
 
 ⚠ **On écarte un constat, pas un sujet.** La croix retient l'objet vu — *ce verdict-ci*, *cette MR-là* :
 une **nouvelle** vérification du même lot porte un autre identifiant et reparaîtra. C'est voulu — sinon une

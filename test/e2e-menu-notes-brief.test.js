@@ -342,6 +342,48 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     assert.equal(await page.locator('#briefRestore').count(), 0);
   });
 
+  test('toute ligne a sa croix : todo, remarques, suivi, git, agent, prêtes à merger — écartées sans être touchées', async () => {
+    const todo = (await app.api('POST', '/api/todos', { title: 'Écrire la note de version', priority: 'high' })).body.id;
+    await allerBrief();
+    const cles = [`[data-brief-hide="todo:${todo}"]`, '[data-brief-hide^="brouillon:"]', '[data-brief-hide^="suivi:"]',
+      '[data-brief-hide^="git:"]', '[data-brief-hide^="agent:"]', '[data-brief-hide="section:ready"]'];
+    for (const sel of cles) {
+      const avant = await page.locator(`#briefBox ${sel}`).count();
+      assert.ok(avant > 0, `une croix ${sel}`);
+      await page.locator(`#briefBox ${sel}`).first().click();
+      await page.waitForFunction(([q, n]) => document.querySelectorAll(`#briefBox ${q}`).length < n, [sel, avant]);
+    }
+    const b = await brief();
+    assert.equal(b.hidden_count, cles.length);
+    assert.ok(![...b.todos, ...b.reminders].some((x) => x.id === todo), 'la todo quitte le brief');
+    assert.equal(b.ready_to_merge, 0);
+    assert.deepEqual(b.hidden_sections, ['ready']);
+    // Écarter n'est pas faire : la todo reste à faire dans sa liste.
+    assert.ok((await app.api('GET', '/api/todos?status=open')).body.todos.some((x) => x.id === todo));
+
+    await page.locator('#briefRestore').click();
+    await attendreServeur(async () => (await brief()).hidden_count === 0, 'plus rien d’écarté');
+    await page.waitForSelector(`#briefBox [data-brief-hide="todo:${todo}"]`);
+    await app.api('PUT', `/api/todos/${todo}`, { status: 'done' });
+  });
+
+  test('une ligne de section de plugin reçoit sa croix, clé = son titre ; écartée, elle n’est plus rendue', async () => {
+    const r = await page.evaluate(() => {
+      const corps = '<div class="brief-item"><div class="brief-item-title">web-1</div><span>il y a 5 s</span></div>'
+        + '<div class="brief-item"><div class="brief-item-title">db-1</div></div>';
+      const tout = pluginsBriefLignes('tombes', corps, new Set());
+      const sansWeb = pluginsBriefLignes('tombes', corps, new Set(['plugin:tombes:web-1']));
+      const rien = pluginsBriefLignes('tombes', corps, new Set(['plugin:tombes:web-1', 'plugin:tombes:db-1']));
+      const libre = pluginsBriefLignes('tombes', '<p>Un texte sans ligne</p>', new Set());
+      const cles = (h) => [...new DOMParser().parseFromString(h, 'text/html').querySelectorAll('[data-brief-hide]')].map((b) => b.dataset.briefHide);
+      return { tout: cles(tout), sansWeb: cles(sansWeb), rien, libre };
+    });
+    assert.deepEqual(r.tout, ['section:plugin:tombes:web-1', 'section:plugin:tombes:db-1']);
+    assert.deepEqual(r.sansWeb, ['section:plugin:tombes:db-1']);
+    assert.equal(r.rien, '', 'toutes écartées : la section disparaît');
+    assert.match(r.libre, /Un texte sans ligne/, 'un corps sans ligne reste tel quel');
+  });
+
   test('« Répondre » mène à la session arrêtée sur sa question', async () => {
     await allerBrief();
     await page.locator(`#briefBox [data-brief-session="${s.question}"]`).click();

@@ -236,3 +236,6 @@
 .brief-item > .btn:not(.brief-hide) { order: 2; }
 .notes-periode-banner > .brief-hide { order: 1; }
 .notes-periode-banner > .btn:not(.brief-hide) { order: 2; }
+/* La croix d'une section de plugin, dans son titre : visible au survol de la section. */
+.brief-sec h3 > .spacer { flex: 1; }
+.brief-sec:hover > h3 > .brief-hide { opacity: .8; }

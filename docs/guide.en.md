@@ -1904,8 +1904,11 @@ A **double-click** on a line that talks about a merge request opens its report.
 **Dismissing a line that comes back every morning.** The brief recomputes everything each time it opens:
 a fact that stays true reappears indefinitely, even once handled elsewhere — a red verification you have
 already been through eventually teaches you to stop reading the section. A **cross** on hover dismisses the
-line: it leaves the brief and does not come back. Applies to verifications, waiting sessions and merge
-requests.
+line: it leaves the brief — and the header badge — and does not come back. Applies to **every** line,
+those of “To do now” included: todos and reminders, remarks never sent, follow-ups, pending merges and Git
+operations, agents, sessions, verifications, merge requests, “ready to merge”, the branch clean-up and
+yesterday's activity and the lines of plugin sections (a plugin's section also closes as a whole, from the cross in its title). Dismissing is not
+doing: a dismissed todo is still to do in *Notes → Todos*, a draft stays a draft.
 
 ⚠ **You dismiss a finding, not a subject.** The cross remembers the object you saw — *this verdict*, *that
 merge request*: a **new** verification of the same set carries another identifier and will reappear. That
