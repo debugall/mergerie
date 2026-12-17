@@ -28,6 +28,22 @@ async function forgeUsername(mr) {
   return (await forgeIdentite(forge.forgeOf(mr))).username;
 }
 
+/* Mon compte sur chaque forge configurée — `{ gitlab: { username, name }, github: … }`. Une
+   forge injoignable ou sans jeton est simplement absente. */
+async function mesIdentites() {
+  const cfg = getConfig();
+  const out = {};
+  if (cfg.gitlab_url && cfg.access_token) out.gitlab = await forgeIdentite('gitlab');
+  if (cfg.github_token) out.github = await forgeIdentite('github');
+  for (const k of Object.keys(out)) delete out[k].at;
+  return out;
+}
+/* Les mêmes, en une liste de noms : ce que le brief compare aux auteurs, relecteurs, assignés. */
+async function mesNoms() {
+  const ids = await mesIdentites();
+  return [...new Set(Object.values(ids).flatMap((i) => [i && i.username, i && i.name]).filter(Boolean))];
+}
+
 module.exports = {
-  meCache, ME_TTL_MS, forgeIdentite, forgeUsername,
+  meCache, ME_TTL_MS, forgeIdentite, forgeUsername, mesIdentites, mesNoms,
 };

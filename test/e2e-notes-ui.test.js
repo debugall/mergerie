@@ -15,6 +15,7 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { startApp, afficherMenusOptionnels } = require('./helpers/app');
+const { briefToutDeplie } = require('./helpers/brief');
 
 let chromium = null;
 let dispo = false;
@@ -75,6 +76,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
      atterrir sur Notes → Aujourd'hui, même si le dernier onglet consulté était un autre. */
   test('à la première ouverture du jour, l’application s’ouvre sur le brief', async () => {
     await page.goto(app.base);
+    await briefToutDeplie(page);
     await page.evaluate(() => {
       localStorage.setItem('aidevtools_tab', 'git');
       localStorage.removeItem('mergerie_brief_seen');   // le premier chargement l'a déjà posée

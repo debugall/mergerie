@@ -14,6 +14,10 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ### Added
 - **Domain agents: choose the agent's label at creation.** *New domain agent* has an optional *Label* field; it names the agent created by the mapping. Left empty, the cartographer suggests a name, as before.
 
+- **Notes → Today: “To do now” first.** The brief opens on five lines at most — what needs a move, ordered by what forgetting it costs: a session stuck on a question, remarks never sent, a half-done merge, a red verification, an overdue reminder… Each line keeps its button. The other sections become a row of counters (`Dormant MRs 4`); a click unfolds one, and the brief remembers which.
+- **Notes → Today: Mine or the whole team.** When your forge account is known, the brief shows by default only the merge requests you authored, were asked to review or are assigned to — fresh, overlapping, without tests or adding dependencies. *Whole team* brings everything back, and the choice is remembered.
+- **A “To do now” badge in the header.** From any screen, a ✓ badge counts what needs a move; its panel shows the first five lines with their buttons, and opens the full brief.
+
 ### Changed
 - **Domain agents: ticked repositories come first.** In *Where to look*, a repository you tick moves to the top of the list, and returns to its place when unticked — no more scrolling a long list to find what you chose.
 - **Domain agents: a quieter card.** Version, size in tokens and age are now one discreet line instead of a row of filled badges; only what calls for action (unverified paths, gaps, a version to validate) stays in colour.

@@ -1906,7 +1906,33 @@ une forge sans un geste explicite : le brief, les todos et les pages vivent dans
 tu lances une review.
 
 #### Aujourd'hui — le brief du matin
-Des sections **ordonnées « action d'abord »** : ce qui réclame un geste avant ce qui informe. Chacune
+**À faire maintenant, d'abord.** En tête du brief, **cinq lignes au plus** : ce qui réclame un geste,
+rangé par ce que **coûte l'oubli** — une session arrêtée sur une question (elle n'avance plus du tout),
+des remarques rédigées jamais envoyées (elles se perdent au merge), un merge Git laissé à moitié, une
+vérification rouge, un rappel échu, un suivi jamais envoyé, une connaissance d'agent à valider, une session
+à pousser ou à transformer en merge request, une todo haute, ce qui est prêt à merger, puis les merge
+requests fraîches **qui te concernent**. Chaque ligne porte son geste, comme dans sa section. S'il y en a
+plus de cinq, le bloc dit combien attendent dans le reste ; s'il n'y en a aucune, une ligne le dit.
+
+**Le reste, en compteurs.** Sous ce bloc, une rangée de compteurs — `Rappels 2`, `MR dormantes 4`,
+`MR qui se croisent 2`… —, un par section non vide, celles des plugins comprises. Les sections sont
+**repliées** : un clic sur un compteur déplie la sienne, un second la replie, et le brief **s'en souvient**
+d'un jour à l'autre (celui qui lit toujours *MR dormantes* la retrouve ouverte). Une ligne reprise dans
+*À faire maintenant* n'est jamais répétée dans sa section.
+
+**Les miennes ou toute l'équipe.** Quand ton compte est connu sur la forge (le jeton GitLab ou GitHub
+le donne), deux puces sous la date : **Les miennes** (le défaut) ne garde, pour les MR fraîches, celles
+qui se croisent, sans test ou qui ajoutent des dépendances, que celles dont tu es **l'auteur, le relecteur
+demandé ou l'assigné** ; **Toute l'équipe** montre tout, comme avant. Le choix se retient. Les MR
+dormantes ne sont pas filtrées : reviewées depuis ce poste, elles attendent ta décision quel qu'en soit
+l'auteur.
+
+**Depuis n'importe quel écran.** Une pastille ✓ en haut à droite compte ce qu'il y a dans *À faire
+maintenant* ; son panneau en montre les cinq premières lignes, avec leurs gestes — répondre, relire,
+corriger — sans quitter l'écran où l'on est, et *Ouvrir le brief complet* mène ici. Elle se recale
+toutes les minutes, et chaque fois que le brief se charge.
+
+Les sections, une fois dépliées, sont **ordonnées « action d'abord »** : ce qui réclame un geste avant ce qui informe. Chacune
 est **masquée quand elle est vide** — un écran qui affiche sept titres dont six sous-titrés « rien »
 apprend qu'il ne s'est rien passé, ce qui n'était pas la question. Chaque ligne mène à son objet en un clic.
 
@@ -1977,8 +2003,9 @@ vraie régression resterait invisible pour toujours. Rien n'est supprimé (le ve
 d'un bouton. Une ligne écartée fait **remonter la suivante** : les sections plafonnent à huit, et une
 section qui rétrécit à chaque geste finirait par mentir sur ce qu'il reste à faire.
 
-Tout est calculé **en SQL, sans IA et sans réseau** : le brief s'affiche instantanément, avant le premier
-café, et ne coûte rien. Un résumé rédigé par un agent était tentant ; il aurait fait payer un appel chaque
+Tout est calculé **en SQL, sans IA** : le brief s'affiche instantanément, avant le premier café, et ne
+coûte rien. Le seul appel réseau est celui qui demande ton compte à la forge pour *Les miennes*, gardé
+trente minutes en mémoire. Un résumé rédigé par un agent était tentant ; il aurait fait payer un appel chaque
 matin pour reformuler des faits qui se lisent déjà.
 
 **Atterrissage.** À la **première ouverture de la journée**, l'application s'ouvre ici plutôt que sur le

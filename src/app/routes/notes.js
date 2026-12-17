@@ -22,6 +22,7 @@ const { wrap } = require('../http');
 const { auteurDeLigne, auteurs, exigerProprietaire } = require('../lib/partage');
 const { decodeDataUrlImage } = require('../lib/pieces');
 const { dernieresVerificationsParMr } = require('../lib/verifications');
+const { mesNoms } = require('../lib/forge-identite');
 
 /* ---------- Notes, todos, rappels et brief (plan_add_notes.md) --------------
    Tout est local : rien ne part vers l'agent ni vers une forge. Les messages d'erreur
@@ -282,18 +283,34 @@ app.post('/api/todos/:id/reminded', wrap((req, res) => {
 app.get('/api/notes-index', wrap((req, res) => {
   res.json({ mrs: notes.indexAutolink(), jira: demoMode.isDemo() || jira.isConfigured(getConfig()) });
 }));
-app.get('/api/brief', wrap((req, res) => {
+/* `?moi=1` : seulement MES merge requests (« les miennes », le défaut de l'écran) ; sans lui,
+   toute l'équipe, comme avant. `?leger=1` : seulement ce que lit la pastille « À faire » de
+   l'en-tête. L'identité vient des forges, mise en cache 30 min ; en démo, c'est l'un des auteurs
+   du jeu de données, pour que le filtre se voie. */
+const DEMO_MOI = ['amady'];
+app.get('/api/brief', wrap(async (req, res) => {
   const cfgB = getConfig();
+  const noms = demoMode.isDemo() ? DEMO_MOI : await mesNoms().catch(() => []);
   const d = brief.construire({
     staleDays: cfgB.stale_mr_days,
     seuilPret: cfgB.converge_threshold,
+    moi: req.query.moi === '1' ? noms : null,
+    leger: req.query.leger === '1',
   });
+  /* Le filtre ne se propose que si l'identité est connue : sans elle, « les miennes » serait une
+     liste toujours vide. */
+  d.mine_available = noms.length > 0;
   /* Les lignes de todo du brief sont les MÊMES que celles de la liste : elles portent donc le
      même état de merge request. Enrichi ici et pas dans `brief.js`, qui compose le brief et
      n'a pas à connaître les rapports de review. */
   const etats = etatMrDesTodos([...(d.reminders || []), ...(d.todos || [])]);
   const poser = (x) => ({ ...x, mr: x.link_kind === 'mr' ? (etats[Number(x.link_ref)] || null) : null });
-  res.json({ ...d, reminders: (d.reminders || []).map(poser), todos: (d.todos || []).map(poser) });
+  res.json({
+    ...d,
+    reminders: (d.reminders || []).map(poser),
+    todos: (d.todos || []).map(poser),
+    now: (d.now || []).map((x) => (x.type === 'reminder' || x.type === 'todo' ? { ...x, item: poser(x.item) } : x)),
+  });
 }));
 /* Écarter une ligne du brief. On garde l'objet ÉCARTÉ, pas le sujet : cette vérification-ci,
    cette MR-là. Le `kind` est validé contre la liste du brief — une clé inventée resterait

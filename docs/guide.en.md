@@ -1817,7 +1817,31 @@ without an explicit gesture: the brief, todos and pages live in the local databa
 all**; Period queries the forge and the clones, and spends AI only if you start a review.
 
 #### Today — the morning brief
-Sections **ordered action-first**: what calls for a gesture before what merely informs. Each is
+**To do now, first.** At the top of the brief, **five lines at most**: what calls for a gesture, ordered by
+what **forgetting it costs** — a session stopped on a question (it no longer moves at all), drafted remarks
+never sent (they are lost at merge), a Git merge left half-done, a red verification, an overdue reminder, a
+follow-up never sent, an agent's knowledge to validate, a session to push or to turn into a merge request, a
+high todo, what is ready to merge, then the fresh merge requests **that concern you**. Each line carries its
+gesture, as in its section. When there are more than five, the block says how many wait in the rest; when
+there are none, one line says so.
+
+**The rest, as counters.** Below that block, a row of counters — `Reminders 2`, `Dormant MRs 4`,
+`Overlapping MRs 2`… —, one per non-empty section, plugin sections included. Sections are **folded**: a
+click on a counter unfolds its section, a second folds it, and the brief **remembers** from one day to the
+next (whoever always reads *Dormant MRs* finds it open). A line shown in *To do now* is never repeated in
+its section.
+
+**Mine or the whole team.** When your account is known on the forge (the GitLab or GitHub token gives it),
+two chips under the date: **Mine** (the default) keeps, for fresh merge requests and those that overlap,
+have no tests or add dependencies, only the ones you **authored, were asked to review or are assigned to**;
+**Whole team** shows everything, as before. The choice is remembered. Dormant merge requests are not
+filtered: reviewed from this machine, they wait for your decision whoever wrote them.
+
+**From any screen.** A ✓ badge at the top right counts what is in *To do now*; its panel shows the first
+five lines with their gestures — answer, review, fix — without leaving the screen you are on, and *Open the
+full brief* leads here. It refreshes every minute, and whenever the brief loads.
+
+Once unfolded, sections are **ordered action-first**: what calls for a gesture before what merely informs. Each is
 **hidden when empty** — a screen showing seven headings, six of them subtitled “nothing”, teaches you that
 nothing happened, which was not the question. Every line reaches its object in one click.
 
@@ -1890,8 +1914,9 @@ keeps its page in *Reviews*), the brief shows at the bottom **how many** lines i
 them again`** brings them all back in one click. A dismissed line makes the **next one move up**: sections
 cap at eight, and a section that shrinks with every gesture would end up lying about what is left to do.
 
-Everything is computed **in SQL, with no AI and no network**: the brief appears instantly, before the first
-coffee, and costs nothing. A summary written by an agent was tempting; it would have charged one call every
+Everything is computed **in SQL, with no AI**: the brief appears instantly, before the first coffee, and
+costs nothing. The only network call asks the forge for your account, for *Mine*, kept thirty minutes in
+memory. A summary written by an agent was tempting; it would have charged one call every
 morning to rephrase facts that already read fine.
 
 **Landing.** On the **first opening of the day**, the app opens here rather than on the tab you left. Once

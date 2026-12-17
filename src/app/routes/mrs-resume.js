@@ -19,7 +19,7 @@ const agentpass = require('../../agent/pass');
 const path = require('path');
 const fs = require('fs');
 const { mrById, readFileSafe, wrap } = require('../http');
-const { forgeIdentite, forgeUsername } = require('../lib/forge-identite');
+const { forgeUsername, mesIdentites } = require('../lib/forge-identite');
 const { passesPayload } = require('../lib/partage');
 const { targetById } = require('../lib/sessions');
 const { dernieresVerificationsParMr } = require('../lib/verifications');
@@ -283,12 +283,7 @@ app.post('/api/mrs/:id/publish-review-link', wrap(async (req, res) => {
    démarrage — jamais depuis `/status`, qui est sondé toutes les deux secondes. Un échec n'est
    pas une erreur : la réponse est vide, et le filtre ne s'affiche simplement pas. */
 app.get('/api/me', wrap(async (req, res) => {
-  const cfg = getConfig();
-  const out = {};
-  if (cfg.gitlab_url && cfg.access_token) out.gitlab = await forgeIdentite('gitlab');
-  if (cfg.github_token) out.github = await forgeIdentite('github');
-  for (const k of Object.keys(out)) delete out[k].at;
-  res.json(out);
+  res.json(await mesIdentites());
 }));
 // Liste les discussions (commentaires) de la MR : inline (avec position) + générales.
 app.get('/api/mrs/:id/discussions', wrap(async (req, res) => {
