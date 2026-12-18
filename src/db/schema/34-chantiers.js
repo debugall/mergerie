@@ -50,6 +50,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS workspace_decision (
   updated_at TEXT NOT NULL
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_workspace_decision ON workspace_decision(workspace_uid, status)');
+/* Une base qui a vu la tranche avant l'épinglage, « Toujours valable » et la portée d'un constat : le
+   `CREATE TABLE IF NOT EXISTS` ne touche pas une table déjà là. */
+for (const col of ['pinned INTEGER NOT NULL DEFAULT 0', 'confirmed_at TEXT', 'scope_fingerprint TEXT', 'scope_file TEXT']) {
+  try { db.exec(`ALTER TABLE workspace_decision ADD COLUMN ${col}`); } catch { /* déjà là */ }
+}
 db.exec(`CREATE TABLE IF NOT EXISTS workspace_ticket (
   workspace_uid TEXT NOT NULL,
   ticket_key TEXT NOT NULL,
