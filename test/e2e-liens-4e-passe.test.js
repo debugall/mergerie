@@ -85,8 +85,9 @@ describe('Les liens manquants · 4ᵉ passe', () => {
   });
 
   /* B12 — UN VERDICT ROUGE SURVIT À SA NOTIFICATION. Une par merge request, pas une par
-     vérification : relancer trois fois ne doit pas empiler trois lignes. Et un vert referme. */
-  test('une vérification rouge laisse une todo, un vert la referme', async () => {
+     vérification : relancer trois fois ne doit pas empiler trois lignes. Et un vert referme.
+     Seulement pour un run parti sans toi : lancé à la main, tu es devant le verdict. */
+  test('une vérification rouge automatique laisse une todo, un vert la referme', async () => {
     const d = app.db;
     /* eslint-disable global-require */
     const verifyrun = require('../src/verify/verifyrun');
@@ -94,8 +95,8 @@ describe('Les liens manquants · 4ᵉ passe', () => {
     const mrId = d.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, updated_at)
       VALUES (?, 400, 'Rouge', 'f/400', 'main', 'reviewed', datetime('now'))`).run(repoId).lastInsertRowid;
     const cibles = JSON.stringify([{ repo_id: repoId, mr_id: mrId, head_sha: 'sha1' }]);
-    const verifId = d.prepare(`INSERT INTO verification (verifier_name, status, verdict, targets_json, created_at)
-      VALUES ('V', 'done', 'verified_fail', ?, datetime('now'))`).run(cibles).lastInsertRowid;
+    const verifId = d.prepare(`INSERT INTO verification (verifier_name, status, verdict, targets_json, created_at, automatic)
+      VALUES ('V', 'done', 'verified_fail', ?, datetime('now'), 1)`).run(cibles).lastInsertRowid;
 
     verifyrun.todosDuVerdict(verifId, 'verified_fail');
     verifyrun.todosDuVerdict(verifId, 'verified_fail');   // deuxième passage : même ligne
@@ -107,6 +108,29 @@ describe('Les liens manquants · 4ᵉ passe', () => {
     assert.equal(ouvertes().length, 0, 'le vert la coche');
     assert.equal(d.prepare("SELECT COUNT(*) c FROM todo WHERE auto_kind = 'verify_fail' AND status = 'done'").get().c, 1,
       'cochée, jamais supprimée');
+  });
+
+  test('une vérification rouge lancée à la main, ou par la chaîne d’une session, ne pose pas de todo ; ouvrir le rapport coche celle d’un run automatique', async () => {
+    const d = app.db;
+    const verifyrun = require('../src/verify/verifyrun');   // eslint-disable-line global-require
+    const mrId = d.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, updated_at)
+      VALUES (?, 410, 'Vue', 'f/410', 'main', 'reviewed', datetime('now'))`).run(repoId).lastInsertRowid;
+    const cibles = JSON.stringify([{ repo_id: repoId, mr_id: mrId, head_sha: 'sha1' }]);
+    const verif = (cols, vals) => d.prepare(`INSERT INTO verification (verifier_name, status, verdict, targets_json, created_at${cols})
+      VALUES ('V', 'done', 'verified_fail', ?, datetime('now')${vals})`).run(cibles).lastInsertRowid;
+    const ouvertes = () => d.prepare("SELECT * FROM todo WHERE auto_kind = 'verify_fail' AND auto_ref = ? AND status = 'open'").all(`mr:${mrId}`);
+
+    verifyrun.todosDuVerdict(verif('', ''), 'verified_fail');
+    assert.equal(ouvertes().length, 0, 'lancée à la main : tu es devant le verdict');
+    verifyrun.todosDuVerdict(verif(', automatic, chaine_id', ', 1, 99'), 'verified_fail');
+    assert.equal(ouvertes().length, 0, 'la chaîne d’une session pose déjà sa propre todo');
+
+    const auto = verif(', automatic', ', 1');
+    verifyrun.todosDuVerdict(auto, 'verified_fail');
+    assert.equal(ouvertes().length, 1, 'partie sans toi : une todo');
+    const vue = await app.api('POST', `/api/verifications/${auto}/seen`);
+    assert.equal(vue.status, 200);
+    assert.equal(ouvertes().length, 0, 'rapport ouvert : la todo est cochée');
   });
 
   /* B10 — LE VERDICT REMONTE VERS JIRA, mais seulement si on l'a demandé. Décoché = rien,

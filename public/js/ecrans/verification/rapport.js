@@ -30,6 +30,8 @@ async function openVerifyReport(id) {
     const d = await api(`/verifications/${id}`);
     verifyReportVu = d;
     $('#verifyReport').innerHTML = verifyReportHtml(d);
+    // Un échec qu'on a sous les yeux : la todo qui le rappelait se coche (sans bloquer l'affichage).
+    if (d.verdict === 'verified_fail') api(`/verifications/${id}/seen`, { method: 'POST' }).catch(() => {});
     // « Corriger » n'a de sens que si l'échec est imputable aux branches testées — et un tag
     // ne bouge pas : il n'y a pas de branche où poser une correction.
     $('#verifyFix').hidden = d.verdict !== 'verified_fail' || (d.targets || []).some((c) => c.tag);

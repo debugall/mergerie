@@ -896,7 +896,9 @@ quelque chose, une **todo de priorité haute** est créée automatiquement — �
 session #12 », avec les projets concernés en note. La file est libre, plus rien ne repartira, et
 la notification est fermée depuis longtemps : la todo, elle, reste sous les yeux dans *Notes* et
 dans le brief du matin. **Répondre la referme** (cochée, pas supprimée : ce qu'on a fait de sa
-journée se relit dans « Faites »).
+journée se relit dans « Faites »). Elle suit l'**état** de la session, pas le bouton : à la fin de chaque
+passe, si plus aucun projet n'attend de réponse ni d'approbation de plan, elle se coche — même quand la
+session a avancé par « Continuer », une relance ou un suivi. Une session supprimée coche la sienne.
 
 ⚠ Sur une session **multi-dépôts**, elle ne se referme que lorsque **plus aucun** projet n'attend :
 répondre au premier ne solde pas le travail, et une todo cochée trop tôt fait oublier les quatre
@@ -3861,7 +3863,9 @@ relâché et le tour de découverte suivant réessaie.
 *Reviews*. Entre les deux, rien ne portait « il y a un test cassé sur !218 » jusqu'au lendemain matin.
 Une todo est donc posée **par merge request** (relancer trois fois la même vérification met à jour la même
 ligne, elle n'en empile pas trois), et un **vert la referme** — cochée, jamais supprimée : ce qui a été
-réparé aujourd'hui se relit dans les faites.
+réparé aujourd'hui se relit dans les faites. Elle n'est posée que pour un run **parti sans toi** (découverte,
+pipeline) : une vérification lancée à la main, tu as son verdict sous les yeux, et celle de la chaîne d'une
+session pose déjà la sienne sur la session. **Ouvrir le rapport** d'un rouge coche aussi sa todo : l'échec est vu.
 
 **Ce que le rapport dit d'autre.** Quand la sortie des tests porte des durées (`# time=` de vitest,
 `duration_ms` de node, l'attribut `time` de JUnit — jusque-là jetées avec le reste du commentaire), le

@@ -1160,7 +1160,11 @@ function todosDuVerdict(verificationId, verdict) {
       JOIN repo ON repo.id = mr.repo_id WHERE mr.id = ?`).get(c.mr_id);
     if (!mr) continue;
     const cle = `mr:${c.mr_id}`;
-    if (verdict === 'verified_fail') {
+    /* Lancée À LA MAIN (écran Vérification, préparation de Git → Vérificateur, Reviews) : tu es devant
+       le verdict, une todo ne ferait que le répéter. Seul un run parti sans toi (découverte, pipeline)
+       en pose une — sauf la chaîne d'une session, qui pose déjà la sienne sur la session
+       (`chaine_verif`). Un verdict vert referme toujours, d'où qu'il vienne. */
+    if (verdict === 'verified_fail' && (v.automatic || v.pipeline_run_id) && !v.chaine_id) {
       notes.todoAuto('verify_fail', cle,
         t('todo.verify-fail.title', { iid: mr.iid, verifier: v.verifier_name || '' }),
         t('todo.verify-fail.note', { project: mr.project, title: String(mr.title || '').slice(0, 80) }));
@@ -1170,6 +1174,17 @@ function todosDuVerdict(verificationId, verdict) {
     }
   }
   return n;
+}
+
+/* LE RAPPORT A ÉTÉ OUVERT : l'échec est vu, la todo qui le rappelait n'a plus d'objet. Cochée, pas
+   supprimée — elle reste dans « Faites ». Seulement sur un verdict rouge : c'est le seul qui en pose. */
+function todosVues(verificationId) {
+  const v = db.prepare('SELECT verdict, targets_json FROM verification WHERE id = ?').get(verificationId);
+  if (!v || v.verdict !== 'verified_fail') return 0;
+  const notes = require('../notes/notes');
+  let cibles = [];
+  try { cibles = JSON.parse(v.targets_json || '[]'); } catch { cibles = []; }
+  return cibles.filter((c) => c.mr_id).reduce((n, c) => n + notes.fermerTodoAuto('verify_fail', `mr:${c.mr_id}`), 0);
 }
 
 /* B10 — ET LE VERDICT REMONTE VERS JIRA. Le commentaire sur la merge request s'adresse à qui
@@ -1220,7 +1235,7 @@ async function commenterSurJira(verificationId, cfg, onLog) {
 }
 
 module.exports = {
-  WORKTREES_DIR, cheminWorktree, executerVerification, commenterSurForge, commenterSurJira, todosDuVerdict, noterTestsDuRun, testsInstables,
+  WORKTREES_DIR, cheminWorktree, executerVerification, commenterSurForge, commenterSurJira, todosDuVerdict, todosVues, noterTestsDuRun, testsInstables,
   corpsCommentaire, publierCommentaire, blocsCommentaire,
   lancerCommandes, detailDesTests, envVerifier, ajouterWorktree, retirerWorktree, gcWorktrees,
   inspecterWorkdir, preparerInPlace, preparerBrancheEnPlace, restaurerInPlace, lireContexte,

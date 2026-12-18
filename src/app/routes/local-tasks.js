@@ -452,6 +452,8 @@ app.delete('/api/local-tasks/:id', wrap((req, res) => {
   pieces.removeOwner('local', id);
   chaineLocale.supprimer(id);                            // sa session de validation n'a pas de sens seule
   db.prepare('DELETE FROM local_task WHERE id = ?').run(id); // cascade sur dirs + images
+  // Supprimée, elle n'attend plus rien de toi : sa todo se coche (elle reste dans « Faites »).
+  try { notes.fermerTodoAuto('local_question', id); } catch { /* best-effort */ }
   try { fs.rmSync(path.join(TASKS_DIR, 'local', String(id)), { recursive: true, force: true }); } catch { /* rien */ }
   res.json({ ok: true });
 }));

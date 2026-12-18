@@ -7,7 +7,7 @@ const notify = require('../../core/notify');
 const events = require('../../core/events');
 const localcoder = require('../../session/localcoder');
 const { t } = require('../../core/i18n');
-const { suiviAutomatique, todoQuestionLocal } = require('../apres-session');
+const { suiviAutomatique, todoQuestionLocal, reconcilierTodoLocale } = require('../apres-session');
 const { suivisUnitesAuto } = require('../suivis-unites');
 const apresLocal = require('../apres-local');
 const chaineLocale = require('../chaine-locale');
@@ -84,6 +84,7 @@ async function runLocalJob(jobId, taskId, opts = {}) {
     notify.push('job_failed', { local_task_id: taskId, message: String(e.message).slice(0, 200) });
   } finally {
     marquerFinExecution('local_task', taskId);
+    reconcilierTodoLocale(taskId);
     events.emit('session.finished', { kind: 'local', id: taskId, action: 'run', status: fin }).catch(() => {});
   }
 }

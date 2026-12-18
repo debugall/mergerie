@@ -237,5 +237,29 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.ok(fs.existsSync(path.join(d1, 'PROJ_LOCAL_DRYRUN.md')), 'le dossier est codé');
   });
 
+  /* LA TODO SUIT L'ÉTAT DE LA SESSION, pas le bouton qui l'a fait avancer : restée ouverte alors que plus rien
+     n'attend (ici posée à la main pour simuler un chemin qui ne la refermait pas), elle se coche à la fin du
+     job suivant ; tant qu'un plan attend, elle reste ; la session supprimée, elle se coche. */
+  test('la todo « répondre à l’IA » se referme dès que plus rien n’attend, quel que soit le chemin', async () => {
+    const notes = require('../src/notes/notes');   // eslint-disable-line global-require
+    const todo = (id) => app.db.prepare("SELECT status FROM todo WHERE auto_kind = 'local_question' AND auto_ref = ?").get(String(id));
+
+    const a = fs.mkdtempSync(path.join(path.dirname(dossier), 'ltodo-a-'));
+    const fini = (await app.api('POST', '/api/local-tasks', { prompt: 'Range le README', dirs: [a] })).body;
+    notes.todoAuto('local_question', fini.id, 'Répondre à l’IA', 'restée ouverte');
+    await app.api('POST', `/api/local-tasks/${fini.id}/run`);
+    await waitForJobs(app.api);
+    assert.equal((await lire(fini.id)).status, 'done');
+    assert.equal(todo(fini.id).status, 'done', 'plus rien n’attend : la todo est cochée');
+
+    const b = fs.mkdtempSync(path.join(path.dirname(dossier), 'ltodo-b-'));
+    const plan = (await app.api('POST', '/api/local-tasks', { prompt: 'Un plan à lire', dirs: [b], plan_first: true })).body;
+    await app.api('POST', `/api/local-tasks/${plan.id}/run`);
+    await waitForJobs(app.api);
+    assert.equal(todo(plan.id).status, 'open', 'un plan attend : la todo reste');
+    assert.equal((await app.api('DELETE', `/api/local-tasks/${plan.id}`)).status, 200);
+    assert.equal(todo(plan.id).status, 'done', 'session supprimée : la todo est cochée, pas effacée');
+  });
+
   test('aucune erreur de page', () => { assert.deepEqual(erreurs, []); });
 });

@@ -857,7 +857,9 @@ something, a **high-priority todo** is created automatically — "Reply to the A
 with the projects concerned in its note. The queue is free, nothing will restart, and the
 notification was dismissed long ago: the todo stays in sight, in *Notes* and in the morning
 brief. **Answering closes it** (ticked, not deleted: what you did with your day is re-read in
-"Done").
+"Done"). It follows the session's **state**, not the button: at the end of every pass, once no project is
+waiting for an answer or a plan approval, it is ticked — even when the session moved on through “Continue”,
+a relaunch or a follow-up. Deleting a session ticks its todo.
 
 ⚠ On a **multi-repository** session it only closes when **no** project is waiting any more:
 answering the first does not settle the work, and a todo ticked too early makes you forget the
@@ -3673,7 +3675,10 @@ already knows. When Jira refuses, the marker is released and the next discovery 
 reopen *Reviews*. Between the two, nothing carried “there is a broken test on !218” through to the next
 morning. A todo is therefore created **per merge request** (running the same verification three times
 updates the same row rather than stacking three), and a **green run closes it** — ticked, never deleted:
-what got fixed today is read back under the done ones.
+what got fixed today is read back under the done ones. It is only created for a run **started without you**
+(discovery, pipeline): a verification you launched yourself has its verdict right in front of you, and one run
+by a session's chain already raises its own todo on the session. **Opening the report** of a red run ticks its
+todo too: the failure has been seen.
 
 **What else the report says.** When the test output carries durations (vitest's `# time=`, node's
 `duration_ms`, JUnit's `time` attribute — until now thrown away with the rest of the comment), the

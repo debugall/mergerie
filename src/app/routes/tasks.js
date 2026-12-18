@@ -207,6 +207,10 @@ app.delete('/api/tasks/:id', wrap((req, res) => {
   if (aSupprimer) exigerProprietaire('task', aSupprimer);
   tasks.supprimerTask(req.params.id);
   chaineScen.nettoyerSession(Number(req.params.id));   // ses worktrees de tests
+  // Une session supprimée n'attend plus rien de toi : ses todos se cochent (elles restent dans « Faites »).
+  for (const kind of ['session_question', 'chaine_verif']) {
+    try { require('../../notes/notes').fermerTodoAuto(kind, Number(req.params.id)); } catch { /* best-effort */ }
+  }
   res.json({ ok: true });
 }));
 /* Ranger / ressortir une session. Volontairement séparé de PUT /tasks/:id : c'est un geste
