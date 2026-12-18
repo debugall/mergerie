@@ -1,0 +1,215 @@
+'use strict';
+/* Chantiers : la page d'un chantier — avancement, blocages, contenu (avec la raison de chaque ligne),
+   tickets, et le journal des décisions. */
+let chantierPage = null;
+
+function chantierRaisonHtml(r) {
+  if (!r) return '';
+  const v = r.critere === 'mr' || r.critere === 'lot' ? '' : (r.valeur || '');
+  return `<span class="chantier-raison">${esc(tr(`chantier.raison.${r.critere}`, { valeur: v }))}</span>`;
+}
+
+const chantierLienMr = (m) => `#/reviews/${m.id}`;
+
+function chantierLigne({ href = '', titre, raison, extra = '', kind, id }) {
+  const t = href ? `<a href="${esc(safeUrl(href))}">${esc(titre)}</a>` : esc(titre);
+  const exclure = kind ? `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chexclure="${esc(kind)}:${esc(String(id))}" title="${esc(tr('chantier.ui.exclure'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>` : '';
+  return `<div class="chantier-ligne"><span class="titre">${t}</span>${extra}${chantierRaisonHtml(raison)}${exclure}</div>`;
+}
+
+function chantierSectionHtml(titre, lignes) {
+  if (!lignes.length) return '';
+  return `<div class="chantier-bloc"><h3>${esc(titre)} <span class="muted">${lignes.length}</span></h3>${lignes.join('')}</div>`;
+}
+
+function chantierBlocagesHtml(p) {
+  if (!p.blocages.length) return `<div class="chantier-bloc"><h3>${esc(tr('chantier.ui.blocages'))}</h3><div class="chantier-vide">${esc(tr('chantier.ui.aucun-blocage'))}</div></div>`;
+  const lien = (b) => (b.kind === 'mr' ? `#/reviews/${b.id}` : b.kind === 'task' ? `#/sessions/code/${b.id}` : b.kind === 'local_task' ? `#/sessions/local/${b.id}` : '');
+  return chantierSectionHtml(tr('chantier.ui.blocages'), p.blocages.map((b) => chantierLigne({
+    href: lien(b), titre: b.titre,
+    extra: `<span class="chantier-blocage-type">${esc(tr(`chantier.blocage.${b.type}`, { n: b.n || 0, note: b.note || 0, jours: b.jours || 0 }))}</span>`,
+  })));
+}
+
+function chantierDecisionHtml(d) {
+  const meta = [
+    tr(`chantier.source.${d.source}`), d.author || '', fmtDate(d.created_at),
+    d.scope_repos && d.scope_repos.length ? tr('chantier.ui.portee', { repos: d.scope_repos.join(', ') }) : '',
+    d.scope_file ? tr('chantier.ui.portee-constat', { file: d.scope_file }) : '',
+    d.status === 'active' && d.confirmed_at ? tr('chantier.ui.confirmee', { at: fmtDate(d.confirmed_at) }) : '',
+    d.status !== 'active' && d.status !== 'proposee' ? tr(`chantier.decision.statut.${d.status}`) : '',
+  ].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
+  const actions = d.status === 'proposee'
+    ? `<button type="button" class="btn btn-sm btn-primary" data-chdec="accept" data-uid="${esc(d.uid)}">${esc(tr('chantier.ui.accepter'))}</button>
+       <button type="button" class="btn btn-sm" data-chdec="refuse" data-uid="${esc(d.uid)}">${esc(tr('chantier.ui.refuser'))}</button>`
+    : d.status === 'active'
+      ? `<button type="button" class="btn btn-sm btn-ghost" data-chdec="confirm" data-uid="${esc(d.uid)}" title="${esc(tr('chantier.ui.toujours-valable-titre'))}"><svg class="ico ico-sm"><use href="#i-check"/></svg>${esc(tr('chantier.ui.toujours-valable'))}</button>
+         <button type="button" class="btn btn-sm btn-ghost${d.pinned ? ' active' : ''}" data-chdec="pin" data-pinned="${d.pinned ? '0' : '1'}" data-uid="${esc(d.uid)}" aria-pressed="${d.pinned ? 'true' : 'false'}" title="${esc(tr(d.pinned ? 'chantier.ui.desepingler-titre' : 'chantier.ui.epingler-titre'))}"><svg class="ico ico-sm"><use href="#i-pin"/></svg>${esc(tr(d.pinned ? 'chantier.ui.desepingler' : 'chantier.ui.epingler'))}</button>
+         <button type="button" class="btn btn-sm btn-ghost" data-chdec="replace" data-uid="${esc(d.uid)}">${esc(tr('chantier.ui.remplacer'))}</button>
+         <button type="button" class="btn btn-sm btn-ghost" data-chdec="abandon" data-uid="${esc(d.uid)}">${esc(tr('chantier.ui.abandonner'))}</button>`
+      : '';
+  return `<div class="chantier-decision ${esc(d.status)}" data-decision="${esc(d.uid)}">
+    <div class="chantier-decision-titre">${d.pinned && d.status === 'active' ? `<svg class="ico ico-sm" aria-label="${esc(tr('chantier.ui.epinglee'))}"><use href="#i-pin"/></svg>` : ''}${d.status === 'proposee' ? `<span class="chantier-statut">${esc(tr('chantier.decision.statut.proposee'))}</span>` : ''}${esc(d.title)}</div>
+    ${d.body ? `<div class="chantier-decision-corps">${esc(d.body)}</div>` : ''}
+    <div class="chantier-decision-meta">${meta}<span class="spacer"></span>${actions}</div>
+  </div>`;
+}
+
+function chantierDecisionsHtml(p) {
+  const ds = p.decisions || [];
+  return `<div class="chantier-bloc" id="chantierDecisions"><h3>${esc(tr('chantier.ui.decisions'))} <span class="muted">${ds.filter((d) => d.status === 'active').length}</span></h3>
+    ${ds.length ? ds.map(chantierDecisionHtml).join('') : `<div class="chantier-vide">${esc(tr('chantier.ui.aucune-decision'))}</div>`}
+    <form class="chantier-decision-form" id="chantierDecisionForm">
+      <input name="title" maxlength="300" placeholder="${esc(tr('chantier.ui.decision-titre'))}" aria-label="${esc(tr('chantier.ui.decision-titre'))}" required />
+      <textarea name="body" rows="2" maxlength="4000" placeholder="${esc(tr('chantier.ui.decision-pourquoi'))}" aria-label="${esc(tr('chantier.ui.decision-pourquoi'))}"></textarea>
+      <input type="hidden" name="replace" value="" />
+      <div class="chantier-form-actions"><button type="submit" class="btn btn-primary btn-sm">${esc(tr('chantier.ui.decision-ajouter'))}</button></div>
+    </form></div>`;
+}
+
+function renderChantierPage() {
+  const box = $('#chantierPage'); if (!box) return;
+  const p = chantierPage;
+  if (!p) { box.innerHTML = ''; return; }
+  const av = p.avancement;
+  const c = p.criteria;
+  const puces = [...c.epics.map((k) => `epic ${k}`), ...c.tickets, ...c.branches.map((b) => `${b}*`), ...c.repos, ...c.groups]
+    .map((x) => `<span class="chantier-puce">${esc(x)}</span>`).join('');
+  const ct = p.contenu;
+  const fetched = av.tickets.fetched_at ? tr('chantier.ui.tickets-lus', { at: fmtDate(av.tickets.fetched_at) }) : tr('chantier.ui.tickets-jamais');
+  box.innerHTML = `
+    <div class="chantier-bloc">
+      <div class="chantier-entete">
+        <div><h2>${esc(p.name)} <span class="chantier-statut chantier-statut-${esc(p.status)}">${esc(tr(`chantier.statut.${p.status}`))}</span>${p.shared ? ` <span class="chantier-partage" title="${esc(tr('chantier.ui.partage-titre'))}"><svg class="ico"><use href="#i-users"/></svg>${esc(tr('chantier.ui.partage'))}</span>` : ''}</h2>
+          ${p.goal ? `<p class="chantier-but">${esc(p.goal)}</p>` : ''}
+          <div class="chantier-criteres">${puces}</div></div>
+        <span class="spacer"></span>
+        ${c.epics.length || c.tickets.length ? `<button type="button" class="btn btn-sm" id="chantierRafraichir" title="${esc(tr('chantier.ui.rafraichir-titre', { n: p.appels_rafraichir, count: p.appels_rafraichir }))}"><svg class="ico"><use href="#i-refresh"/></svg>${esc(tr('chantier.ui.rafraichir'))}</button>` : ''}
+        ${p.status === 'actif' ? `<button type="button" class="btn btn-sm btn-primary" id="chantierNouvelleSession"><svg class="ico"><use href="#i-bot"/></svg>${esc(tr('chantier.ui.nouvelle-session'))}</button>` : ''}
+        <button type="button" class="btn btn-sm" id="chantierPartager" data-shared="${p.shared ? '1' : '0'}" title="${esc(tr(p.shared ? 'chantier.ui.departager-titre' : 'chantier.ui.partager-titre'))}"><svg class="ico"><use href="#i-users"/></svg>${esc(tr(p.shared ? 'chantier.ui.departager' : 'chantier.ui.partager'))}</button>
+        <button type="button" class="btn btn-sm" id="chantierModifier"><svg class="ico"><use href="#i-edit"/></svg>${esc(tr('chantier.ui.modifier'))}</button>
+        ${p.status === 'actif'
+    ? `<button type="button" class="btn btn-sm" data-chstatut="termine">${esc(tr('chantier.ui.terminer'))}</button>`
+    : `<button type="button" class="btn btn-sm" data-chstatut="actif">${esc(tr('chantier.ui.rouvrir'))}</button>`}
+        ${p.status !== 'archive' ? `<button type="button" class="btn btn-sm btn-ghost" data-chstatut="archive"><svg class="ico"><use href="#i-archive"/></svg>${esc(tr('chantier.ui.archiver'))}</button>`
+    : `<button type="button" class="btn btn-sm btn-danger" id="chantierSupprimer"><svg class="ico"><use href="#i-trash"/></svg>${esc(tr('chantier.ui.supprimer'))}</button>`}
+      </div>
+    </div>
+    ${av.fin_proposee ? `<div class="chantier-bloc chantier-fin"><h3>${esc(tr('chantier.ui.fin-titre'))}</h3><p>${esc(tr('chantier.ui.fin-texte'))}</p>
+      <button type="button" class="btn btn-primary btn-sm" data-chstatut="termine">${esc(tr('chantier.ui.terminer'))}</button></div>` : ''}
+    <div class="chantier-bloc"><h3>${esc(tr('chantier.ui.avancement'))}</h3>
+      ${chantierBarreHtml(av)}
+      <div class="chantier-chiffres">
+        ${av.tickets.total ? `<span><b>${av.tickets.done}/${av.tickets.total}</b> ${esc(tr('chantier.ui.tickets-termines'))}</span>` : ''}
+        <span><b>${av.mrs.merged}</b> ${esc(tr('chantier.ui.mrs-mergees'))}</span>
+        <span><b>${av.mrs.ouvertes}</b> ${esc(tr('chantier.ui.mrs-ouvertes'))}</span>
+        <span><b>${av.sessions_en_cours}</b> ${esc(tr('chantier.ui.sessions-en-cours'))}</span>
+        <span class="muted">${esc(tr('chantier.ui.derniere-activite', { at: fmtDate(p.derniere_activite) }))}</span>
+      </div>
+      ${c.epics.length || c.tickets.length ? `<div class="muted">${esc(fetched)}</div>` : ''}
+    </div>
+    ${chantierBlocagesHtml(p)}
+    ${chantierDecisionsHtml(p)}
+    ${chantierSectionHtml(tr('chantier.ui.mrs'), ct.mrs.map((m) => chantierLigne({ href: chantierLienMr(m), titre: `${m.project} !${m.iid} — ${m.title || ''}`, raison: m.raison, kind: 'mr', id: m.id, extra: m.merged_at ? `<span class="chantier-raison">${esc(tr('chantier.ui.mergee'))}</span>` : '' })))}
+    ${chantierSectionHtml(tr('chantier.ui.sessions'), [
+    ...ct.sessions.map((s) => chantierLigne({ href: `#/sessions/${s.kind === 'explore' ? 'explore' : 'code'}/${s.id}`, titre: s.label || s.prompt, raison: s.raison, kind: 'task', id: s.id })),
+    ...ct.local_sessions.map((s) => chantierLigne({ href: `#/sessions/local/${s.id}`, titre: s.label || s.prompt, raison: s.raison, kind: 'local_task', id: s.id })),
+  ])}
+    ${chantierSectionHtml(tr('chantier.ui.verifications'), ct.verifications.map((v) => chantierLigne({ titre: `${v.verifier_name || '#' + v.id} · ${v.verdict || v.status}`, raison: v.raison })))}
+    ${chantierSectionHtml(tr('chantier.ui.tickets'), (p.tickets || []).map((tk) => chantierLigne({ titre: `${tk.ticket_key} — ${tk.summary || ''}`, extra: `<span class="chantier-raison">${esc(tk.status || '')}${tk.assignee ? ` · ${esc(tk.assignee)}` : ''}</span>` })))}
+    ${chantierSectionHtml(tr('chantier.ui.autres'), [
+    ...ct.lots.map((l) => chantierLigne({ titre: l.name, raison: l.raison })),
+    ...ct.specs.map((s) => chantierLigne({ titre: tr('chantier.ui.spec', { key: s.ticket_key }), raison: s.raison })),
+    ...ct.plans.map((pl) => chantierLigne({ titre: pl.label || pl.epic_key || '', raison: pl.raison })),
+    ...ct.questions.map((q) => chantierLigne({ titre: q.label || q.prompt, raison: q.raison, kind: 'question', id: q.id })),
+    ...ct.notes.map((n) => chantierLigne({ href: `#/notes/${n.id}`, titre: n.title, raison: n.raison, kind: 'note', id: n.id })),
+    ...ct.todos.map((x) => chantierLigne({ titre: x.title, raison: x.raison, kind: 'todo', id: x.id })),
+  ])}
+    ${(p.links || []).filter((l) => l.mode === 'exclude').length ? `<div class="chantier-bloc"><h3>${esc(tr('chantier.ui.exclus'))}</h3>${p.links.filter((l) => l.mode === 'exclude').map((l) => `<div class="chantier-ligne"><span class="titre">${esc(l.kind)} · ${esc(l.ref)}</span></div>`).join('')}</div>` : ''}`;
+}
+
+/* Deux chargements peuvent se croiser (l'onglet ouvre le premier chantier, on clique aussitôt sur un autre) :
+   seule la réponse du chantier OUVERT s'affiche, quel que soit l'ordre d'arrivée. */
+async function chargerPageChantier(uid) {
+  let p = null;
+  try { p = await api(`/workspaces/${uid}`); } catch (e) { if (uid === CHANTIERS.ouvert) toast(e.message, true); }
+  if (uid !== CHANTIERS.ouvert) return;
+  chantierPage = p;
+  renderChantierPage();
+}
+
+async function chantierStatut(statut) {
+  await api(`/workspaces/${chantierPage.uid}`, { method: 'PUT', body: { status: statut } });
+  await loadChantiers();
+}
+
+$('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => {
+  const p = chantierPage; if (!p) return;
+  const st = e.target.closest('[data-chstatut]');
+  if (st) { await busy(st, () => chantierStatut(st.dataset.chstatut)); return; }
+  if (e.target.closest('#chantierModifier')) { ouvrirFormChantier(p); return; }
+  const pt = e.target.closest('#chantierPartager');
+  if (pt) {
+    const partager = pt.dataset.shared !== '1';
+    if (!partager && !(await confirmDialog({ title: tr('chantier.ui.departager-confirmer', { name: p.name }), text: tr('chantier.ui.departager-titre'), confirmLabel: tr('chantier.ui.departager') }))) return;
+    await busy(pt, async () => {
+      try {
+        await api(`/workspaces/${p.uid}/share`, { method: 'POST', body: { shared: partager } });
+        toast(tr(partager ? 'chantier.ui.partage-fait' : 'chantier.ui.departage-fait'));
+      } catch (err) { toast(err.message, true); }
+      await loadChantiers();
+    });
+    return;
+  }
+  if (e.target.closest('#chantierNouvelleSession')) { nouvelleSessionDansChantier(p.uid, p.name); return; }
+  if (e.target.closest('#chantierRafraichir')) {
+    await busy(e.target.closest('#chantierRafraichir'), async () => {
+      try { const r = await api(`/workspaces/${p.uid}/refresh-tickets`, { method: 'POST' }); toast(tr('chantier.ui.tickets-relus', { n: r.tickets, count: r.tickets })); } catch (err) { toast(err.message, true); }
+      await loadChantiers();
+    });
+    return;
+  }
+  if (e.target.closest('#chantierSupprimer')) {
+    if (!(await confirmDialog({ title: tr('chantier.ui.supprimer-titre', { name: p.name }), text: tr('chantier.ui.supprimer-texte'), confirmLabel: tr('chantier.ui.supprimer') }))) return;
+    await api(`/workspaces/${p.uid}`, { method: 'DELETE' });
+    CHANTIERS.ouvert = null;
+    await loadChantiers();
+    return;
+  }
+  const ex = e.target.closest('[data-chexclure]');
+  if (ex) {
+    const [kind, id] = ex.dataset.chexclure.split(':');
+    await api(`/workspaces/${p.uid}/links`, { method: 'POST', body: { kind, id: Number(id), mode: 'exclude' } });
+    await chargerPageChantier(p.uid);
+    return;
+  }
+  const dec = e.target.closest('[data-chdec]');
+  if (!dec) return;
+  const uid = dec.dataset.uid;
+  if (dec.dataset.chdec === 'replace') {
+    const f = $('#chantierDecisionForm');
+    const d = (p.decisions || []).find((x) => x.uid === uid);
+    f.elements.replace.value = uid;
+    f.elements.title.value = d ? d.title : '';
+    f.elements.body.value = d ? d.body : '';
+    f.querySelector('[type=submit]').textContent = tr('chantier.ui.remplacer');
+    f.elements.title.focus();
+    return;
+  }
+  const corps = dec.dataset.chdec === 'pin' ? { pinned: dec.dataset.pinned === '1' } : {};
+  try { await api(`/workspace-decisions/${uid}/${dec.dataset.chdec}`, { method: 'POST', body: corps }); } catch (err) { toast(err.message, true); return; }
+  await chargerPageChantier(p.uid);
+});
+
+$('#chantierPage') && $('#chantierPage').addEventListener('submit', async (e) => {
+  if (e.target.id !== 'chantierDecisionForm') return;
+  e.preventDefault();
+  const f = e.target;
+  const corps = { title: f.elements.title.value, body: f.elements.body.value };
+  const remplace = f.elements.replace.value;
+  try {
+    if (remplace) await api(`/workspace-decisions/${remplace}/replace`, { method: 'POST', body: corps });
+    else await api(`/workspaces/${chantierPage.uid}/decisions`, { method: 'POST', body: corps });
+  } catch (err) { toast(err.message, true); return; }
+  await chargerPageChantier(chantierPage.uid);
+});

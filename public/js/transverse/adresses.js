@@ -43,6 +43,9 @@ async function ouvrirDepuisAdresse() {
   const h = String(window.location.hash || '');
   // Le Live : une adresse à mettre en favori sur l'écran de l'équipe.
   if (h === '#/live') { ouvrirLive(); return true; }
+  // Un chantier : un lien à coller dans un message d'équipe.
+  const ch = /^#\/chantiers\/([A-Za-z0-9]+)$/.exec(h);
+  if (ch) { await ouvrirChantier(ch[1]); return true; }
   const m = /^#\/(reviews|sessions|notes)\/(.+)$/.exec(h);
   if (!m) return false;
   const [, quoi, reste] = m;

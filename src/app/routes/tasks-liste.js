@@ -15,6 +15,7 @@ const chaineVerif = require('../../jobs/chaine-verif');
 const workflow = require('../../jobs/workflow');
 const { jobEnCoursPour, approbationsEnFile } = require('../../jobs');
 const identite = require('../../core/identite');
+const chantiers = require('../../notes/chantiers');
 
 /* LA REPRISE D'UNE SESSION DE COLLÈGUE, sur la liste : d'où vient une reprise (`resumed_from`), qui a
    repris celle-ci (`resumed_by`, calculé — la session d'origine n'est jamais modifiée), et par cible
@@ -98,8 +99,10 @@ app.get('/api/tasks', wrap((req, res) => {
      ces sessions-là d'un geste — leur vrai écran est Jira. */
   const specParTache = new Map(db.prepare('SELECT task_id, ticket_key FROM ticket_spec WHERE task_id IS NOT NULL').all().map((r) => [r.task_id, r.ticket_key]));
   const lignee = filiation(rows, parQui);
+  const ch = chantiers.indexActifsListes();
   res.json(rows.map((tache) => ({
     author: parQui.get(tache.id) || null,
+    chantiers: ch.de('task', tache.id),
     spec_key: specParTache.get(tache.id) || null,
     ...avecRangement('task', tache, range, prog),
     image_count: db.prepare('SELECT COUNT(*) c FROM piece_jointe WHERE scope = ? AND owner_id = ?').get('task', tache.id).c,

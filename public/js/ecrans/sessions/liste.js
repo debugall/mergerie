@@ -264,6 +264,7 @@ function reportHiddenCount(n) {
   el.textContent = n ? tr('task.hidden.count', { n, count: n }) : '';
 }
 
+$('#taskChantier') && $('#taskChantier').addEventListener('change', () => renderTasks());
 function renderTasks() {
   suivreFrises();
   renderFiltreProprio();
@@ -328,8 +329,9 @@ function renderTasks() {
     .filter((t) => !t.local_task_id || t.id === taskEpinglee)
     // Les runs d'UN agent : c'est ce que « Ses sessions » ouvre depuis sa carte.
     .filter((t) => !agentFiltreSessions || Number(t.agent_id) === Number(agentFiltreSessions));
-  const visible = all.filter(taskVisible);
-  reportHiddenCount(all.length - visible.length);
+  majFiltreChantier($('#taskChantier'), $('#taskChantierBox'), all);
+  const visible = all.filter(taskVisible).filter((t) => chantierFiltreAccepte($('#taskChantier').value, t.chantiers));
+  reportHiddenCount(all.length - all.filter(taskVisible).length);
   const rows = visible.filter((t) => taskMatches(t, q, (t.targets || []).flatMap((x) => [x.project, x.branch])));
   if (!rows.length && q) {
     el.innerHTML = `<p class="muted">${tr('task.search.no-match', { q: esc(q) })}</p>`;

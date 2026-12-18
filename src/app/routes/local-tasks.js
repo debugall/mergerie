@@ -12,6 +12,8 @@ const identite = require('../../core/identite');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const notes = require('../../notes/notes');
+const chantiers = require('../../notes/chantiers');
+const decisionsChantier = require('../../notes/chantiers-decisions');
 const jobs = require('../../jobs');
 const chaineVerif = require('../../jobs/chaine-verif');
 const chaineDiag = require('../../jobs/chaine-diagnostic');
@@ -82,8 +84,10 @@ app.get('/api/local-tasks', wrap((req, res) => {
   /* « PAR QUI » — lu de git, sans colonne. C'est ce qui décide si la carte propose « supprimer »
      ou seulement « ranger » : la session d'un collègue ne se retire pas du dépôt. */
   const parQui = auteurs('local_task', list);
+  const ch = chantiers.indexActifsListes();
   for (const lt of list) {
     lt.author = parQui.get(lt.id) || null;
+    lt.chantiers = ch.de('local_task', lt.id);
     lt.hidden = range.get(lt.uid) === '1' ? 1 : 0;
     lt.scheduled_at = prog.run.get(lt.uid) || null;
     lt.followup_at = prog.followup.get(lt.uid) || null;
@@ -149,6 +153,7 @@ app.post('/api/local-tasks', wrap((req, res) => {
     }
   }
   savePiecesEtImages('local', id, req.body || {}); // captures et documents (facultatif)
+  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'local_task', id);   // le champ « Chantier »
   res.json(localTaskById(id));
 }));
 // Détail d'une session hors dépôt (édition) — pendant de GET /api/tasks/:id.
@@ -212,6 +217,7 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
   if ((ch.verify_chain || null) !== (lt.verify_chain || null)) chaineLocale.apresEdition(lt.id);
   savePiecesEtImages('local', lt.id, req.body || {});
   applySessionId('local_task_dir', 'task_id', lt.id, sessionId, localDirsFor(lt.id));
+  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'local_task', lt.id);
   res.json(localTaskById(lt.id));
 }));
 app.post('/api/local-tasks/:id/run', wrap((req, res) => {
@@ -295,6 +301,7 @@ app.post('/api/local-tasks/:id/dirs/:did/answer', wrap((req, res) => {
     return q;
   });
   if (!filled) throw new Error(t('err.reponses-manquantes'));
+  decisionsChantier.depuisReponses('local_task', lt.id, qs, req.body && req.body.keep, lt.uid || String(lt.id));
   // On quitte `needs_input` DÈS l'envoi : sinon un rechargement ré-affiche un formulaire déjà rempli.
   db.prepare("UPDATE local_task_dir SET questions_json = ?, status = 'running', last_error = NULL, updated_at = ? WHERE id = ?")
     .run(JSON.stringify(qs), new Date().toISOString(), d.id);

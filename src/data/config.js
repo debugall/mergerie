@@ -44,7 +44,7 @@ const ALLOWED = [
   'auto_review_new', 'review_auto_max', 'auto_rereview_stale',
   'auto_runner',
   'verif_auto_max', 'verif_auto_authors', 'test_repo', 'todo_close_on_merge', 'jira_test_key', 'agent_auto_max',
-  'agent_max_turns', 'agent_daily_budget_usd',
+  'agent_max_turns', 'agent_daily_budget_usd', 'workspace_prompt_budget',
   'agent_write_mode', 'agent_write_allow', 'agent_sandbox_network_domains', 'agent_read_unrestricted',
   'agent_bin', 'agent_args', 'agent_timeout_ms', 'agent_backend', 'agent_mode', 'agent_env', 'agent_name', 'clone_blobless',
   'mr_retention_days',
@@ -275,6 +275,11 @@ function updateConfig(patch) {
     const mt = parseInt(patch.agent_max_turns, 10);
     next.agent_max_turns = Number.isFinite(mt) && mt >= 0 ? Math.min(10000, mt) : 200;
   }
+  // Le budget COMMUN des décisions de chantier dans un prompt, en caractères (200 au moins, 20 000 au plus).
+  if ('workspace_prompt_budget' in patch) {
+    const wb = parseInt(patch.workspace_prompt_budget, 10);
+    next.workspace_prompt_budget = Number.isFinite(wb) ? Math.max(200, Math.min(20000, wb)) : 2000;
+  }
   if ('agent_daily_budget_usd' in patch) {
     const b = parseFloat(String(patch.agent_daily_budget_usd).replace(',', '.'));
     next.agent_daily_budget_usd = Number.isFinite(b) && b >= 0 ? Math.min(100000, Math.round(b * 100) / 100) : 0;
@@ -360,6 +365,7 @@ function updateConfig(patch) {
       verify_jira_comment = @verify_jira_comment,
       confluence_url = @confluence_url,
       spec_marker = @spec_marker,
+      workspace_prompt_budget = @workspace_prompt_budget,
       spec_team_instructions = @spec_team_instructions,
       review_explain = @review_explain,
       review_check_findings = @review_check_findings,

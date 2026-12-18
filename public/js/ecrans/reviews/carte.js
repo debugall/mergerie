@@ -211,7 +211,13 @@ async function renderResolution(id, versions) {
   const banniere = r ? `<div class="resolution-banner">
       <span class="res-title">${tr('resolution.title', { v: latest.version })}</span>${bits}<span class="res-note">${noteBit}</span>
     </div>` : '';
-  const controleBox = chipControle ? `<div class="reviews-findings-check">${chipControle}</div>` : '';
+  /* LES CONSTATS QU'UNE DÉCISION DU CHANTIER A ÉCARTÉS à cette passe : on le dit, et on mène au chantier
+     — c'est là qu'on relit pourquoi, et qu'on revient sur la décision si elle ne tient plus. */
+  const ec = latest.ecartes_chantier || [];
+  const chipEcartes = ec.length
+    ? `<a class="res-chip muted" href="#/chantiers/${esc(ec[0].workspace)}" data-chantier-ecartes title="${esc(ec.map((x) => `${x.file ? `${x.file} — ` : ''}${x.title}`).join('\n'))}">◆ ${esc(tr('review.chantier.ecartes', { n: ec.length, count: ec.length }))}</a>`
+    : '';
+  const controleBox = chipControle || chipEcartes ? `<div class="reviews-findings-check">${chipControle}${chipEcartes}</div>` : '';
   box.innerHTML = `${banniere}${controleBox}<div id="findingsChips" class="findings-chips" hidden></div><div id="findingsList" class="findings-list"></div>`;
   box.hidden = false;
   /* Le compte des constats résolus se JOUE, une seule fois par (MR, version). C'est la seule
@@ -254,6 +260,7 @@ async function renderResolution(id, versions) {
                 souvent n'en garder qu'un ou deux. Pas de bouton sans ligne ni sur un constat
                 résolu : il n'y a rien où l'accrocher. */''}
           ${f.file && f.line && f.status !== 'resolved' ? `<button type="button" class="btn btn-sm btn-ghost f-draft" data-f-draft="${esc(f.fingerprint || '')}" title="${esc(tr('report.finding.draft-title'))}">${svgIco('doc')}</button>` : ''}
+          ${(data.chantiers || []).length && f.status !== 'resolved' ? `<button type="button" class="btn btn-sm btn-ghost f-desaccord" data-f-desaccord="${esc(f.fingerprint || '')}" data-f-file="${esc(f.file || '')}" data-f-title="${esc(f.title || '')}" title="${esc(tr('review.chantier.desaccord-titre'))}">${esc(tr('review.chantier.desaccord'))}</button>` : ''}
           <button type="button" class="btn btn-sm btn-ghost f-fix" data-f-fix="${esc(f.title || '')}" data-f-file="${esc(f.file || '')}" data-f-line="${f.line || ''}" data-f-sev="${esc(f.severity || '')}" title="${esc(tr('report.finding.fix-title'))}">${svgIco('bot')}</button>
         </span>
         ${/* DEPUIS QUAND. « Persistant » dit « déjà là à la passe d'avant » ; il ne dit pas
@@ -305,6 +312,35 @@ async function renderResolution(id, versions) {
   appliquerFiltreConstats();
   list.hidden = false;
 }
+
+/* « PAS D'ACCORD — RETENIR POURQUOI » sur un constat d'une MR de chantier : la raison devient une décision,
+   portée par l'empreinte du constat et son fichier. Les reviews suivantes la reçoivent et le constat,
+   s'il revient, est écarté. Un petit formulaire sous le constat, pas une modale : on écrit une phrase. */
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-f-desaccord]');
+  const envoi = e.target.closest && e.target.closest('[data-f-desaccord-envoi]');
+  if (b && selectedMr) {
+    const ligne = b.closest('.finding');
+    const deja = ligne.nextElementSibling && ligne.nextElementSibling.classList.contains('f-desaccord-form');
+    if (deja) { ligne.nextElementSibling.remove(); return; }
+    ligne.insertAdjacentHTML('afterend', `<div class="f-desaccord-form">
+      <textarea rows="2" maxlength="4000" placeholder="${esc(tr('review.chantier.desaccord-ph'))}" aria-label="${esc(tr('review.chantier.desaccord-ph'))}"></textarea>
+      <button type="button" class="btn btn-sm btn-primary" data-f-desaccord-envoi="${esc(b.dataset.fDesaccord)}" data-f-file="${esc(b.dataset.fFile)}" data-f-title="${esc(b.dataset.fTitle)}">${esc(tr('review.chantier.desaccord-retenir'))}</button>
+    </div>`);
+    ligne.nextElementSibling.querySelector('textarea').focus();
+    return;
+  }
+  if (!envoi || !selectedMr) return;
+  const form = envoi.closest('.f-desaccord-form');
+  try {
+    await busy(envoi, () => api('/workspaces/disagree-finding', { method: 'POST', body: {
+      mr_id: selectedMr, fingerprint: envoi.dataset.fDesaccordEnvoi, file: envoi.dataset.fFile,
+      title: envoi.dataset.fTitle, reason: form.querySelector('textarea').value,
+    } }));
+    form.remove();
+    toast(tr('review.chantier.desaccord-fait'));
+  } catch (err) { toast(explainError(err.message), true); }
+});
 
 /* Un constat ou tout le rapport en brouillons : même route, même suite. `dire` fait la phrase du
    toast à partir de la réponse — le lot compte, le constat seul explique. */

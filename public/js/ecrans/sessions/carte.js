@@ -109,7 +109,7 @@ function taskHead(t) {
       ${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}
       ${t.spec_key ? `<button type="button" class="tag task-spec" data-spec-open="${esc(t.spec_key)}" title="${esc(tr('task.card.spec-title', { key: t.spec_key }))}">${svgIco('tag')} ${esc(tr('task.card.spec', { key: t.spec_key }))}</button>` : ''}
       ${t.triggered_by === 'schedule' ? `<span class="tag" title="${esc(tr('agents.card.by-schedule'))}">${svgIco('clock')}</span>` : ''}
-      ${badgeProgrammation(t, '')}${badgeRecurrence(t)}${plBadgeSession(t)}
+      ${badgeProgrammation(t, '')}${badgeRecurrence(t)}${plBadgeSession(t)}${chantierPastillesHtml(t.chantiers)}${t.workspace_decisions_sent ? `<span class="tag" title="${esc(tr('chantier.ui.transmises-titre'))}">${esc(tr('chantier.ui.transmises', { n: t.workspace_decisions_sent, count: t.workspace_decisions_sent }))}</span>` : ''}
       ${/* La session de validation d'une session hors dépôt : la porte retour vers elle. */''}
       ${t.local_task_id ? `<button type="button" class="tag task-validation-locale" data-local-origine="${t.local_task_id}" title="${esc(tr('task.chaine.local-open'))}">${svgIco('doc')} ${esc(tr('task.chaine.local-of', { id: t.local_task_id }))}</button>` : ''}
       ${/* Chez tout le monde, ou à soi : la question se pose d'un coup d'œil, comme pour une

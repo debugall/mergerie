@@ -39,6 +39,10 @@
         <div class="task-filters">
             <input id="taskSearch" class="search" type="search" placeholder="Rechercher (prompt, projet, branche, dossier)…" data-i18n-placeholder="task.search.ph" aria-label="Rechercher une session" data-i18n-aria="task.search.aria" />
             <div id="taskAgentFilterBox"></div>
+            <!-- LE FILTRE « CHANTIER » : ses options viennent des pastilles des sessions listées. -->
+            <label class="task-chantier-filtre" id="taskChantierBox" hidden><span data-i18n="chantier.filtre.label">Chantier</span>
+                <select id="taskChantier"></select>
+            </label>
             <!-- LES MIENNES OU CELLES DE L'ÉQUIPE. Dès qu'on partage, la liste mêle son propre
                  travail et celui des autres : deux boutons, pas une liste à choix, et rien du
                  tout en mono-poste — il n'y aurait qu'un seul cas. -->

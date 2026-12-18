@@ -255,6 +255,15 @@ function avecConsignes(prompt, consignes) {
   return c ? `${prompt}\n\nConsignes permanentes, valables pour toutes les sessions :\n${c}` : prompt;
 }
 
+/* LES DÉCISIONS DE CHANTIER d'une passe (`notes/chantiers-decisions.js` construit le bloc). Une seule
+   fonction, appelée sur tous les chemins qui appellent déjà `avecConsignes` — codage, plan, approbation,
+   suivi, réponses, hors dépôt — et sur l'exploration et la review : aucun chemin ne doit l'oublier. Après
+   les consignes, avant le bloc <<<QUESTIONS>>>, qui doit rester le dernier mot. */
+function avecChantier(prompt, bloc) {
+  const b = String(bloc == null ? '' : bloc).trim();
+  return b ? `${prompt}\n\n${b}` : prompt;
+}
+
 /* LE PÉRIMÈTRE D'UNE PASSE, quand la session porte sur plusieurs dossiers ou dépôts. Chaque cible a sa
    propre passe et sa propre session d'agent, mais toutes reçoivent la même demande, qui décrit souvent le
    travail de toutes : sans ce bloc, l'agent d'une cible planifiait — et codait — la part des autres.
@@ -367,5 +376,5 @@ function gabarit(field, cfg = {}) {
 }
 
 module.exports = {
-  PROMPTS, ANCIENS_PROMPTS, ANCIEN_PROMPT_REVIEW_COURT, ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER, FIELDS, isDefault, promptsFor, avecConsignes, blocPerimetre, gabarit,
+  PROMPTS, ANCIENS_PROMPTS, ANCIEN_PROMPT_REVIEW_COURT, ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER, FIELDS, isDefault, promptsFor, avecConsignes, avecChantier, blocPerimetre, gabarit,
 };

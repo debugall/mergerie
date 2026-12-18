@@ -9,7 +9,7 @@ const CONFIG_FIELDS = ['gitlab_url', 'jira_url', 'jira_email', 'jira_token', 'ac
   'clone_path', 'prompt_review', 'prompt_explain', 'prompt_fix', 'ai_extra_instructions',
   'converge_threshold', 'converge_max_passes', 'jira_watch_minutes', 'retention_days', 'mr_retention_days', 'clone_blobless',
   'verif_auto_max', 'verif_auto_authors', 'test_repo', 'review_auto_max', 'todo_close_on_merge', 'jira_test_key', 'agent_auto_max',
-  'agent_max_turns', 'agent_daily_budget_usd',
+  'agent_max_turns', 'agent_daily_budget_usd', 'workspace_prompt_budget',
   'agent_write_mode', 'agent_write_allow', 'agent_sandbox_network_domains',
   'agent_mode',
   'task_default_auto_push', 'task_default_ask_questions',

@@ -85,6 +85,7 @@ async function openLocalTaskEdit(id) {
   const d = await api(`/local-tasks/${id}`);
   const t = d.task;
   editingTaskId = id; launchAfterCreate = false;
+  preselectionnerChantierDe((localTasks || []).find((x) => x.id === Number(id)));
   taskKind = 'local';
   await loadLocalRoots();
   const paths = (t.dirs || []).map((x) => x.path);
@@ -329,6 +330,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
           plan_first: f.plan_first ? f.plan_first.checked : false,
           commune: f.commune && !$('#taskCommuneRow').hidden ? f.commune.checked : false,
           cli_id: f.cli_id ? f.cli_id.value : '',
+          workspace_uid: chantierChoisi(),   // le champ « Chantier » : câblé dans les trois envois
           ...corpsGitLocal(f),
         } }));
         await majProgrammationEdition(f, `/local-tasks/${editingTaskId}/schedule`, programmeA);
@@ -347,6 +349,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
         shared: f.shared ? f.shared.checked : false,
         cli_id: f.cli_id ? f.cli_id.value : '',   // le binaire : câblé ici aussi, même raison
         skills: skillsChoisis(),                  // les skills cochés : idem, la liste s'affiche aussi hors dépôt
+        workspace_uid: chantierChoisi(),          // le chantier : idem
         ...corpsGitLocal(f),                      // branche, message, push, MR, convergence : idem
       } }));
       if (programmeA) {
@@ -452,6 +455,8 @@ $('#taskForm').addEventListener('submit', async (e) => {
     shared: f.shared ? f.shared.checked : false,
     files: taskNewImages,
     targets,
+    // Le chantier : un rattachement manuel, à la création comme à l'édition.
+    workspace_uid: chantierChoisi(),
     // Projets liés en lecture seule : codage seulement — une exploration n'en a pas l'usage.
     context_repos: taskKind === 'code' ? readCtxRepoRows() : undefined,
   };

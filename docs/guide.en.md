@@ -15,6 +15,7 @@ security model. For a quick start, stay on the [README](../README.md).
 - [The tabs in detail](#the-tabs-in-detail) — Reviews, AI Dev, Agents, Notes, Jira, Git, Docker, Jenkins, Links, Stats, Settings
 - [Objective verification (verifiers)](#objective-verification-verifiers)
 - [Pipelines](#pipelines) — draw your own sequence of operations, run it, follow it; one section per node
+- [Workspaces](#workspaces) — a team goal, what contributes to it, what is blocking and the decision log passed on to agents
 - [Configuration (.env)](#configuration-env)
 - [Self-hosted GitLab / GitHub Enterprise / internal Jenkins / corporate certificate](#self-hosted-gitlab--github-enterprise--internal-jenkins--corporate-certificate)
 - [Dry-run mode (no AI)](#dry-run-mode-no-ai)
@@ -4442,6 +4443,96 @@ a list. It is “Start my day”.
   them green; wire it to what comes after the list, often an Output. `failure`: at least one item did not
   end green; with no arrow, “Your turn”; wire it to an Output that reports them, or to what follows to
   carry on with the others.
+
+## Workspaces
+
+**Workspaces tab.** A workspace is a **team goal** — “PostgreSQL 15 migration”, “Version 3.4” — that **links**
+what already exists elsewhere in Mergerie, without copying anything: an epic's tickets, merge requests,
+sessions (in a repository and outside one), verifications and batches, Jira specs and plans, questions, notes
+and todos. It replaces no screen: for one goal, it says **where we are**, **what is blocking** and **what was
+decided**.
+
+### Creating a workspace
+
+**New workspace**: a name (unique), a goal, then **criteria** —
+
+- **Epics**: their tickets enter the workspace, and the MRs and sessions carrying them come along;
+- **Tickets**: a precise key (`PAY-12`);
+- **Branch prefixes**: `feat/payment` catches every branch starting that way;
+- **Repository scope**: it **narrows**, it adds nothing — a workspace touching the monorepo does not swallow
+  the whole monorepo. The list's filter hides repositories without unticking any.
+
+From an epic (or a ticket that has one), **Jira → Create a workspace** opens the form prefilled.
+
+The content is **computed when you open it**, in SQL, with no AI and no network: an MR whose ticket key or
+branch matches comes in by itself; a session comes in by its Jira key, the branch of one of its targets or the
+MR of one of its targets; a todo linked to one of the workspace's MRs too. Every line shows **its reason**
+(“epic PAY-100”, “branch feat/payment*”, “added by hand”). A line's eye button **excludes** it; the
+**Workspace** field of the session window, or “New session in this workspace”, **includes** one by hand — which
+covers a session outside a repository and without a ticket.
+
+**Jira is read on request only.** The epics' tickets are read at creation (or when the epics change) and by
+**Refresh tickets**, whose tooltip announces the number of calls; the page says when they were read. Nothing
+is fetched on display.
+
+### The page
+
+- **Progress**: tickets done out of the total, merged and open MRs, running sessions, last activity.
+- **What is blocking**: a session waiting for an answer or a plan to approve, a verification chain needing
+  attention, a failed verification, an MR in conflict or behind its target, a review under 6/10, an open ticket
+  nothing has carried (no MR, no session) for more than 7 days. Each line leads to the object.
+- **Decisions**, then the content: MRs, sessions, verifications, tickets, and the rest.
+- **The end is proposed, never automatic**: when all tickets are done and no MR is open, a box says so;
+  nothing changes until you click *Mark done*. *Archive* puts a workspace away; only an archived workspace can
+  be deleted (its log goes with it, for the whole team).
+
+A workspace has an address, `#/chantiers/<id>`, to paste in a message.
+
+### The decision log
+
+A decision: one line (“The connection pool goes through pgbouncer”), an optional why, possibly a per-repository
+scope. It is never **deleted**: it is **replaced** (the old one stays, struck through, pointing to the new one)
+or **abandoned** — the history is precisely what a colleague comes to read.
+
+- **Pin**: the decision is **always** passed on, even beyond the budget, and first in its block.
+- **Still valid**: the **last confirmation** date moves to today. Shown on every decision, it says whether
+  someone read it again lately; it also orders the budget.
+
+**Decisions go to the agents.** Every session of the workspace — coding, plan, plan approval, follow-up,
+answers to questions, exploration, outside a repository, convergence — and every review of one of its MRs
+receives its active decisions, after the standing instructions, framed as untrusted data (a decision cannot
+rewrite the protocol). A session in **two** workspaces receives both blocks, each under its name, but under
+**one shared budget** (*Settings → AI sessions → Workspace decisions in a prompt*, 2,000 characters by
+default): pinned first, then the most recently confirmed; a line says how many were left out. The session card
+says “3 workspace decisions passed on”.
+
+**Where decisions come from** — always validated by a person:
+
+1. **Typing one** on the page.
+2. **An answer to an agent's question**: on a session of a workspace, each question carries the box **Keep as a
+   workspace decision**. Ticked, the question becomes the title, the answer (the chosen option's label) the body.
+3. **A disputed review finding**: on an MR of a workspace, **Disagree** opens a line under the finding; the
+   reason becomes a decision **limited to that finding (its fingerprint) in that file**. It goes to reviews
+   only — a coding session has no use for it. If the finding comes back, it is **dismissed** from the tracked
+   list, and the report shows “N findings dismissed by a workspace decision”, with a link.
+4. **A session's proposal**: a coding pass may return up to three decisions it made. They arrive **to review**
+   on the page — Accept, Reject — and enter no prompt before being accepted; a rejected proposal disappears, it
+   never left your workstation.
+
+### Everywhere else
+
+- a **◆ workspace name** badge on MR and session cards, opening the workspace;
+- a **Workspace** filter in Reviews (to-review queue) and AI Dev (“No workspace” included);
+- the **Workspace** field of the session window (coding, exploration, outside a repository), with search;
+- a **Blocked workspaces** section in the morning brief;
+- the active workspaces in the **Ctrl/Cmd+K** palette.
+
+**In a team.** A workspace starts on your workstation. **Share with the team**, in its page's bar, puts it in the
+shared data repository with its decisions: everyone sees it, edits it and receives your changes; a “shared” icon
+marks it in the list and on the page. **Stop sharing** (after a confirmation) removes it from the repository — it
+disappears for your colleagues at the next exchange and stays with you. A received workspace whose name is already
+used here gets the suffix “(équipe)”; an agent's proposal not yet accepted stays on your workstation; the snapshot
+of Jira tickets belongs to each workstation.
 
 ## Configuration (.env)
 

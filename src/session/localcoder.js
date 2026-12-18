@@ -23,7 +23,8 @@ const localrepos = require('../git/localrepos');
 const communeLocale = require('./commune-locale');
 const { commitMessageFor, promptRevisionPlan } = require('./taskrunner');
 const { getConfig } = require('../data/config');
-const { avecConsignes, blocPerimetre } = require('../core/prompts');
+const { avecConsignes, avecChantier, blocPerimetre } = require('../core/prompts');
+const decisionsChantier = require('../notes/chantiers-decisions');
 const { nonceRun } = require('../core/nonfiable');
 const questions = require('../agent/questions');
 const pieces = require('../agent/pieces');
@@ -178,15 +179,26 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
   const repondu = reponses
     ? questions.buildAnswerInstruction(lireQuestions(dirs[0]))
     : null;
+  /* Les décisions des chantiers de la session, sous un budget commun (`workspace.md` § 8) ; une passe qui
+     code peut en proposer. '' hors chantier — et jamais au prix de la passe. */
+  let chantierLu = '';
+  try {
+    const b = decisionsChantier.blocPour('local_task', task.id);
+    decisionsChantier.noterTransmises('local_task', task.id, b.chantiers.length ? b.n : null);
+    chantierLu = b.chantiers.length ? b.texte : '';
+  } catch { chantierLu = ''; }
+  const nonceDecisions = chantierLu ? nonceRun() : null;
+  const chantierCodage = chantierLu ? `${chantierLu}\n\n${decisionsChantier.instruction(nonceDecisions)}` : '';
   // Le prompt d'UN dossier : la même demande partout, le périmètre propre à chacun.
   /* `m` : le mode de la passe d'UN dossier — celui du job, sauf pour un dossier dont le plan approuvé a
      échoué au codage, recodé avec ce plan (`apresPlan`, plus bas). */
-  const promptDe = (perim, { planifier, approuver }) => (planifier ? (reviser ? avecPerimetre(promptRevisionPlan(reviser), perim) : promptPlan(`${task.prompt}${imgBlock}`, perim))
-    : approuver ? promptApprobation(String(approuver.remarque || '').trim(), perim)
+  const promptDe = (perim, { planifier, approuver }) => (planifier ? (reviser ? avecPerimetre(promptRevisionPlan(reviser), perim) : avecChantier(promptPlan(`${task.prompt}${imgBlock}`, perim), chantierLu))
+    : approuver ? avecChantier(promptApprobation(String(approuver.remarque || '').trim(), perim), chantierCodage)
     : cadrer(repondu || (followup
     ? 'Tu as déjà travaillé dans ce dossier lors d’une passe précédente. Applique la demande '
       + `de suivi ci-dessous en modifiant directement les fichiers.\n\nDemande de suivi : ${followup}${imgBlock}`
     : introPremierePasse(`${task.prompt}${imgBlock}`)), perim)
+    + (chantierCodage ? `\n\n${chantierCodage}` : '')
     /* Option « l'IA peut poser des questions » : hors dépôt aussi. C'est même là qu'elle
        compte le plus — l'agent travaille EN PLACE, sans branche ni commit à relire : mieux
        vaut une question qu'un fichier réécrit selon une hypothèse qu'on n'a pas validée. */
@@ -200,6 +212,10 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
      et garde ses questions ; la file se libère. Rendre `true` fait sauter la fin du tour :
      marquer « fait » un dossier où rien n'a été décidé serait le pire des deux. */
   function attendQuestions(tache, id, dossier, texte, log) {
+    // Les décisions que la passe PROPOSE au chantier, lues ici : c'est le seul endroit où la sortie passe.
+    if (nonceDecisions) {
+      try { decisionsChantier.enregistrerProposees('local_task', tache.id, texte, nonceDecisions, tache.uid || String(tache.id)); } catch { /* jamais au prix de la passe */ }
+    }
     if (!tache.ask_questions) return false;
     const qs = questions.parseQuestions(texte, nonceQuestions);
     if (!qs || !qs.length) return false;

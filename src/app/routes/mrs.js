@@ -9,6 +9,7 @@ const localsession = require('../../data/localsession');
 const datasync = require('../../data/datasync');
 const { nonFiable } = require('../../core/nonfiable');
 const configModule = require('../../data/config');
+const chantiers = require('../../notes/chantiers');
 const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { t } = i18n;
@@ -175,6 +176,7 @@ app.get('/api/mrs', wrap((req, res) => {
     ...db.prepare('SELECT DISTINCT m.repo_id FROM verifier_group vg JOIN repo_group_member m ON m.group_id = vg.group_id').all().map((r) => r.repo_id),
   ]);
   const testsPousses = require('../../jobs/chaine-verif').commitsDeTestsParMr();
+  const ch = chantiers.indexActifsListes();   // la pastille « chantier » de chaque carte
   res.json(rows.map((r) => {
     /* LA CLÉ NE COMPTE QUE SI ELLE N'A PAS DÉJÀ ÉCHOUÉ. `ticket_jira_key` est posé au discover
        aussi bien sur succès QUE sur échec (404, accès refusé…) — c'est `ticket_jira_error` qui
@@ -187,6 +189,7 @@ app.get('/api/mrs', wrap((req, res) => {
       : jira.ticketKey(r.title, r.source_branch);
     return {
       ...r,
+      chantiers: ch.de('mr', r.id),
       verification: verifs.has(r.id) ? resumeVerification(detailVerification(verifs.get(r.id))) : null,
       verifiable: couverts.has(r.repo_id),
       // Un commit de tests poussé par l'étape tests de la chaîne, qu'aucune review ne couvre encore.

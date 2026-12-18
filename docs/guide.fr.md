@@ -17,6 +17,7 @@ données & sauvegarde et le modèle de sécurité. Pour une prise en main rapide
 - [Les onglets en détail](#les-onglets-en-détail) — Reviews, Dev IA, Agents, Notes, Jira, Git, Stats, Réglages, et trois plugins tiers (Docker, Jenkins, Liens)
 - [Vérification objective (vérificateurs)](#vérification-objective-vérificateurs)
 - [Pipelines](#pipelines) — dessiner son propre enchaînement d'opérations, le lancer, le suivre ; une section par nœud
+- [Chantiers](#chantiers) — un objectif d'équipe, ce qui y contribue, ce qui bloque et le journal des décisions transmis aux agents
 - [Configuration (.env)](#configuration-env)
 - [GitLab self-hosted / GitHub Enterprise / Jenkins interne / certificat d'entreprise](#gitlab-self-hosted--github-enterprise--jenkins-interne--certificat-dentreprise)
 - [Mode dry-run (sans IA)](#mode-dry-run-sans-ia)
@@ -4669,6 +4670,97 @@ ticket d'une liste. C'est « Lancer ma journée ».
   sous-lancements ont fini, et tous au vert ; on la relie à ce qui vient après la liste, souvent une
   Sortie. `échec` : au moins un élément n'a pas fini au vert ; sans flèche, « À toi » ; relie-la à une
   Sortie qui les signale, ou à la suite pour continuer avec les autres.
+
+## Chantiers
+
+**Onglet Chantiers.** Un chantier est un **objectif d'équipe** — « Migration PostgreSQL 15 », « Version 3.4 » —
+qui **relie** ce qui existe déjà ailleurs dans Mergerie, sans rien copier : les tickets d'une epic, les merge
+requests, les sessions (sur dépôt et hors dépôt), les vérifications et lots, les précisions et les plans Jira,
+les questions, les notes et les todos. Il ne remplace aucun écran : il dit, pour un objectif, **où on en est**,
+**ce qui bloque** et **ce qui a été décidé**.
+
+### Créer un chantier
+
+**Nouveau chantier** : un nom (unique), un but, puis des **critères** —
+
+- **Epics** : leurs tickets entrent dans le chantier, et les MR et sessions qui les portent avec eux ;
+- **Tickets** : une clé précise (`PAY-12`) ;
+- **Préfixes de branche** : `feat/paiement` attrape toutes les branches qui commencent ainsi ;
+- **Périmètre de dépôts** : il **restreint**, il n'ajoute rien — un chantier qui touche le monorepo n'aspire
+  pas tout le monorepo. Le filtre de la liste cache des dépôts sans rien décocher.
+
+Depuis une epic (ou un ticket qui en a une), **Jira → Créer un chantier** ouvre le formulaire prérempli.
+
+La composition se **calcule à l'ouverture**, en SQL, sans IA ni réseau : une MR dont la clé de ticket ou la
+branche correspond entre seule ; une session y entre par sa clé Jira, la branche d'une de ses cibles ou la
+MR d'une de ses cibles ; une todo liée à une MR du chantier aussi. Chaque ligne affiche **sa raison**
+(« epic PAY-100 », « branche feat/paiement* », « ajouté à la main »). Le bouton œil d'une ligne l'**exclut** ;
+le champ **Chantier** de la fenêtre de session, ou « Nouvelle session dans ce chantier », l'**inclut** à la
+main — c'est ce qui couvre une session hors dépôt sans ticket.
+
+**Jira ne se lit que sur demande.** Les tickets des epics sont lus à la création (ou quand les epics
+changent) et par **Rafraîchir les tickets**, dont l'infobulle annonce le nombre d'appels ; la page dit
+quand ils ont été lus. Rien ne part à l'affichage.
+
+### La page
+
+- **Avancement** : tickets terminés sur le total, MR mergées et ouvertes, sessions en cours, dernière activité.
+- **Ce qui bloque** : une session qui attend une réponse ou un plan à approuver, une chaîne de vérification
+  en attention, une vérification en échec, une MR en conflit ou en retard sur sa cible, une review sous 6/10,
+  un ticket ouvert que rien ne porte (ni MR ni session) depuis plus de 7 jours. Chaque ligne mène à l'objet.
+- **Décisions**, puis le contenu : MR, sessions, vérifications, tickets, et le reste.
+- **La fin est proposée, jamais automatique** : quand tous les tickets sont terminés et qu'aucune MR n'est
+  ouverte, un encadré le dit ; rien ne change tant que tu ne cliques pas *Marquer terminé*. *Archiver* range
+  un chantier ; seul un chantier archivé se supprime (son journal avec lui, chez toute l'équipe).
+
+Un chantier a une adresse, `#/chantiers/<id>`, à coller dans un message.
+
+### Le journal des décisions
+
+Une décision : une ligne (« Le pool de connexions passe par pgbouncer »), un pourquoi facultatif, éventuellement
+une portée par dépôt. On ne la **supprime** pas : on la **remplace** (l'ancienne reste, barrée, pointant vers
+la nouvelle) ou on l'**abandonne** — l'historique est précisément ce qu'un collègue vient lire.
+
+- **Épingler** : la décision est **toujours** transmise, même au-delà du budget, et en tête de son bloc.
+- **Toujours valable** : la date de **dernière confirmation** passe à aujourd'hui. Affichée sur chaque
+  décision, elle dit si quelqu'un l'a relue récemment ; c'est aussi elle qui ordonne le budget.
+
+**Les décisions vont aux agents.** Toute session du chantier — codage, plan, approbation du plan, suivi,
+réponses aux questions, exploration, hors dépôt, convergence — et toute review d'une de ses MR reçoit ses
+décisions actives, après les consignes permanentes, encadrées comme une donnée non fiable (une décision ne
+peut pas réécrire le protocole). Une session dans **deux** chantiers reçoit les deux blocs, chacun sous son
+nom, mais sous **un seul budget commun** (*Réglages → Sessions IA → Décisions de chantier dans un prompt*,
+2 000 caractères par défaut) : les épinglées d'abord, puis les plus récemment confirmées ; une ligne dit
+combien sont restées de côté. La carte de session dit « 3 décisions du chantier transmises ».
+
+**D'où viennent les décisions** — toujours validées par un humain :
+
+1. **La saisie directe**, sur la page.
+2. **Une réponse à une question d'agent** : sur une session d'un chantier, chaque question porte la case
+   **Garder comme décision du chantier**. Cochée, la question devient le titre, la réponse (le libellé de
+   l'option choisie) le corps.
+3. **Un constat de review contesté** : sur une MR d'un chantier, **Pas d'accord** ouvre une ligne sous le
+   constat ; la raison devient une décision **limitée à ce constat (son empreinte) dans ce fichier**. Elle ne
+   va qu'aux reviews — une session de codage n'en a que faire. Si le constat revient, il est **écarté** de
+   la liste suivie, et le rapport affiche « N constats écartés par une décision du chantier », avec un lien.
+4. **Une proposition de session** : une passe qui code peut rendre jusqu'à trois décisions qu'elle a prises.
+   Elles arrivent **à relire** sur la page — Accepter, Refuser — et n'entrent dans aucun prompt avant d'avoir
+   été acceptées ; une proposition refusée disparaît, elle n'a jamais quitté ton poste.
+
+### Partout ailleurs
+
+- une pastille **◆ nom du chantier** sur les cartes de MR et de session, qui ouvre le chantier ;
+- un filtre **Chantier** dans Reviews (file à traiter) et Dev IA (« Hors chantier » compris) ;
+- le champ **Chantier** de la fenêtre de session (codage, exploration, hors dépôt), avec recherche ;
+- une section **Chantiers bloqués** dans le brief du matin ;
+- les chantiers actifs dans la palette **Ctrl/Cmd+K**.
+
+**En équipe.** Un chantier se monte d'abord sur ton poste. **Partager avec l'équipe**, dans la barre de sa
+page, le pose dans le dépôt de données partagé avec ses décisions : tout le monde le voit, le modifie et
+reçoit tes changements ; une icône « partagé » le signale dans la liste et sur la page. **Ne plus partager**
+(après confirmation) le retire du dépôt — il disparaît chez les collègues au prochain échange et reste chez
+toi. Un chantier reçu dont le nom est déjà pris ici prend le suffixe « (équipe) » ; une proposition d'agent
+non acceptée reste sur ton poste ; la photo des tickets Jira est propre à chaque poste.
 
 ## Configuration (.env)
 

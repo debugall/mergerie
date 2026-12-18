@@ -303,6 +303,7 @@ async function openTaskEdit(id, { chaine = false } = {}) {
     const t = d.task;
     editingTaskId = id; launchAfterCreate = false;
     taskKind = t.kind || 'code';
+    preselectionnerChantierDe((allTasks || []).find((x) => x.id === Number(id)));
     await loadRepoOptions();
     applyKindToModal(taskKind);
     renderTargetRows((t.targets || []).map((x) => ({ repo_id: x.repo_id, branch: x.branch, base_branch: x.base_branch })));

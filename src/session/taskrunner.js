@@ -20,7 +20,8 @@ const specTicket = require('./spec');
 const planJira = require('./plan');
 const jiraplan = require('../integrations/jiraplan');
 const jiraspec = require('../integrations/jiraspec');
-const { avecConsignes, blocPerimetre } = require('../core/prompts');
+const { avecConsignes, avecChantier, blocPerimetre } = require('../core/prompts');
+const decisionsChantier = require('../notes/chantiers-decisions');
 const agentpass = require('../agent/pass');
 const protocol = require('../agent/protocol');
 const { etat } = require('../data/localstate');
@@ -221,13 +222,28 @@ async function reappliquerMessage(cwd, branch, message, onLog = () => {}) {
    un simple hachage de l'id, sans secret, se précalcule pour tous les ids plausibles depuis un
    fichier que l'agent lirait ; l'HMAC ferme ce calcul derrière le secret de ce poste. */
 const nonceQuestionsTache = (task) => protocolesecret.hmac(`questions-${task && task.id}`, 12);
+const nonceDecisionsTache = (task) => protocolesecret.hmac(`decisions-${task && task.id}`, 12);
+/* LES DÉCISIONS DES CHANTIERS de la session (`workspace.md` § 8), sous un budget COMMUN à tous ses
+   chantiers ; '' hors chantier. Le nombre transmis est retenu sur la session — sa carte le dit. Une passe
+   qui code peut en PROPOSER (`proposer`) : elles reviennent « proposées », jamais actives d'office. Une
+   erreur ici ne coûte jamais la passe : le prompt part sans le bloc. */
+function chantierTache(task, { proposer = false } = {}) {
+  if (!task || !task.id) return '';
+  try {
+    const repoIds = db.prepare('SELECT repo_id FROM task_target WHERE task_id = ?').all(task.id).map((r) => r.repo_id);
+    const b = decisionsChantier.blocPour('task', task.id, { repoIds });
+    decisionsChantier.noterTransmises('task', task.id, b.chantiers.length ? b.n : null);
+    if (!b.chantiers.length) return '';
+    return proposer ? `${b.texte}\n\n${decisionsChantier.instruction(nonceDecisionsTache(task))}` : b.texte;
+  } catch { return ''; }
+}
 
 /* Prompt de dev et message de commit d'une session : UNE seule définition, partagée
    par la session « normale » (runTask) et la session « convergée » (converge.js).
    Le jour où on affine ce prompt — c'est le cœur produit — les deux chemins suivent. */
 function buildCodePrompt(task) {
-  const base = avecConsignes(`Réalise la tâche de développement suivante ${ICI(task)}. `
-    + `Modifie directement les fichiers nécessaires.\n\n${task.prompt}`, consignesSession(task));
+  const base = avecChantier(avecConsignes(`Réalise la tâche de développement suivante ${ICI(task)}. `
+    + `Modifie directement les fichiers nécessaires.\n\n${task.prompt}`, consignesSession(task)), chantierTache(task, { proposer: true }));
   // Option « l'IA peut poser des questions » : on ajoute la consigne du bloc <<<QUESTIONS>>>.
   return task && task.ask_questions ? base + questions.questionsInstruction(nonceQuestionsTache(task)) : base;
 }
@@ -237,12 +253,12 @@ function buildCodePrompt(task) {
    déjà lu le dépôt et sait ce qu'elle a proposé. Pas de bloc de questions ici : le plan est
    l'endroit où l'agent pose ses questions ouvertes, et la remarque d'approbation y répond. */
 function buildPlanPrompt(task) {
-  return avecConsignes(`Tu prépares une tâche de développement ${ICI(task)}. NE MODIFIE AUCUN FICHIER `
+  return avecChantier(avecConsignes(`Tu prépares une tâche de développement ${ICI(task)}. NE MODIFIE AUCUN FICHIER `
     + 'et ne lance aucune commande qui écrit : cette passe est une lecture. Étudie le code concerné et '
     + 'rédige un PLAN d\'implémentation en Markdown : les fichiers à toucher et pourquoi, les étapes dans '
     + 'l\'ordre, les risques ou effets de bord, les questions que tu te poses. Réponds par le plan seul — '
     + 'il sera relu et approuvé par un humain avant que tu ne codes, dans cette même session.\n\n'
-    + `Tâche : ${task.prompt}`, consignesSession(task));
+    + `Tâche : ${task.prompt}`, consignesSession(task)), chantierTache(task));
 }
 /* RÉVISER LE PLAN : les retours du relecteur, sans approbation. La même session relit son plan, les
    intègre et rend le PLAN COMPLET réécrit — toujours sans toucher aux fichiers. On approuve ensuite,
@@ -252,10 +268,10 @@ const promptRevisionPlan = (retours) => 'Voici mes retours sur le plan que tu as
   + 'même format que le précédent (fichiers à toucher, étapes dans l\'ordre, risques, questions) — pas seulement '
   + 'les différences. Il sera relu et approuvé par un humain avant que tu ne codes, dans cette même session.\n\n'
   + `Retours : ${retours}`;
-const promptApprobationPlan = (task, remarque) => avecConsignes('Le plan que tu as proposé est approuvé. '
+const promptApprobationPlan = (task, remarque) => avecChantier(avecConsignes('Le plan que tu as proposé est approuvé. '
   + `Réalise-le maintenant ${ICI(task)} : modifie directement les fichiers nécessaires, dans l'ordre que tu `
   + 'as prévu. Si un point du plan s\'avère impossible, fais au plus proche et dis-le dans ta réponse.'
-  + (remarque ? `\n\nRemarque avant de coder : ${remarque}` : ''), consignesSession(task));
+  + (remarque ? `\n\nRemarque avant de coder : ${remarque}` : ''), consignesSession(task)), chantierTache(task, { proposer: true }));
 
 /* REPRENDRE UNE CONVERSATION QUI S'EST TENUE AILLEURS.
  *
@@ -850,6 +866,9 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
     return { lectureSeule: true };
   }
 
+  // Les décisions que la passe PROPOSE au chantier : posées « proposées », relues par un humain avant tout prompt.
+  try { decisionsChantier.enregistrerProposees('task', task.id, agentText, nonceDecisionsTache(task), task.uid || String(task.id)); } catch { /* jamais au prix de la passe */ }
+
   // L'agent a-t-il posé des questions ? Si oui → session en ATTENTE, sans commit (il s'est
   // arrêté avant d'implémenter). Un bloc malformé/absent est ignoré (parseQuestions → null).
   if (task.ask_questions) {
@@ -1048,6 +1067,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
      intégralement RENVOYÉ à chaque passe — suivi compris —, la consigne des questions avec lui ;
      rien ne dépend donc de ce que l'agent aurait gardé en mémoire d'un tour précédent. */
   const nonceExplore = task.ask_questions ? nonceRun() : null;
+  const blocChantier = chantierTache(task);
 
   const prompt =
     `Tu explores ${dirs.length} dépôt(s) de code, chacun dans un sous-dossier du répertoire courant :\n${listing}\n\n`
@@ -1059,6 +1079,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
       // Yolo : rien n'est bloqué, y compris l'écriture hors du répertoire de travail — la consigne ne doit pas le re-bloquer.
       : `Tu as le droit d'écrire où il le faut, dans ces dépôts comme dans d'autres dossiers, si la demande l'exige.`)
     + `${prev}${imgBlock}\n\n`
+    + (blocChantier ? `${blocChantier}\n\n` : '')
     + `Rédige UNE SEULE réponse de synthèse, transversale aux dépôts, en Markdown (français), `
     + (agentpolicy.sortieSurStdout('explore', copilot.COPILOT_BIN)
       // Lecture seule tenue par le lanceur : aucun fichier ne peut être écrit, la réponse finale en tient lieu.
@@ -1297,7 +1318,7 @@ async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds,
      crée depuis la branche où l'on a mergé (`recreate_branch`), et l'agent reprend sa session, ici restreinte à eux. */
   if (apresMerge) targetIds = await apresMergeSession.basculer(task.id, targetIds, apresMerge.branch, onLog);
   const message = commitMessageFor(task, msg || instr.split('\n')[0].slice(0, 72));
-  const promptText = avecConsignes(apresMerge
+  const promptText = avecChantier(avecConsignes(apresMerge
     ? 'Ton travail précédent sur ce projet a été mergé. Tu repars d\'une NOUVELLE branche, créée depuis la branche cible à '
       + 'jour, qui contient ce merge : rien de ce qui a été mergé n\'est à refaire. Applique la demande ci-dessous en '
       + `modifiant directement les fichiers.\n\nDemande de suivi : ${instr}`
@@ -1306,7 +1327,7 @@ async function runTaskFollowup(task, instruction, onLog = () => {}, { targetIds,
       : 'Tu travailles sur une branche existante de ce projet ; le travail ')
       + 'précédent est déjà '
       + `committé. Applique la demande de suivi ci-dessous en modifiant directement les fichiers.\n\n`
-      + `Demande de suivi : ${instr}`, consignesSession(task));
+      + `Demande de suivi : ${instr}`, consignesSession(task)), chantierTache(task, { proposer: true }));
   let r = null;
   if (passKind === 'scenario' && sansSession && testsPasses.length) {
     onLog(t('log.task.tests-only'));
@@ -1505,7 +1526,7 @@ async function runTaskAnswer(task, targetId, onLog = () => {}) {
   }
   onLog(`──────── ${tg.project} · ${tg.branch} (${t('log.task.after-answers')}) ────────`);
   setTarget(tg.id, { status: 'running', last_error: null });
-  const promptText = avecConsignes(questions.buildAnswerInstruction(qs), commune.estCommune(task) ? consignesSession(task) : consignesPermanentes(tg.repo_id));
+  const promptText = avecChantier(avecConsignes(questions.buildAnswerInstruction(qs), commune.estCommune(task) ? consignesSession(task) : consignesPermanentes(tg.repo_id)), chantierTache(task, { proposer: true }));
   try {
     const res = await execOnTarget(task, tg, {
       promptText, message: commitMessageFor(task, t('log.task.answers-commit')),

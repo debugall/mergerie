@@ -1,6 +1,7 @@
 'use strict';
 /* Ce qu’on fait d’une session finie : un suivi, une réponse, pousser, ouvrir la MR, la merger.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
+const decisionsChantier = require('../../notes/chantiers-decisions');
 const { app } = require('../app');
 const db = require('../../db');
 const localsession = require('../../data/localsession');
@@ -210,6 +211,8 @@ app.post('/api/tasks/:id/targets/:tid/answer', wrap((req, res) => {
   // le moindre rechargement ré-affiche le formulaire (déjà répondu). Passage direct en running.
   db.prepare("UPDATE task_target SET questions_json = ?, status = 'running', last_error = NULL, updated_at = ? WHERE id = ?")
     .run(JSON.stringify(qs), new Date().toISOString(), tg.id);
+  // Les réponses cochées « Garder comme décision du chantier » — la passe qui reprend les reçoit déjà.
+  decisionsChantier.depuisReponses('task', Number(req.params.id), qs, req.body && req.body.keep, (tache && tache.uid) || req.params.id);
   /* La todo posée par l'outil se referme ici — mais SEULEMENT si plus aucun projet de la
      session n'attend : sur une session multi-dépôts, répondre au premier ne solde pas le
      travail, et une todo cochée trop tôt fait oublier les quatre autres. */

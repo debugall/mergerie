@@ -10,6 +10,12 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   return {
     fr: {
+      "review.chantier.ecartes": {"one": "{n} constat écarté par une décision du chantier", "other": "{n} constats écartés par une décision du chantier"},
+      "review.chantier.desaccord": "Pas d’accord",
+      "review.chantier.desaccord-titre": "Pas d’accord — retenir pourquoi : la raison devient une décision du chantier, limitée à ce constat dans ce fichier. Les reviews suivantes la reçoivent.",
+      "review.chantier.desaccord-ph": "Pourquoi ce constat ne tient pas ici",
+      "review.chantier.desaccord-retenir": "Retenir comme décision",
+      "review.chantier.desaccord-fait": "Décision ajoutée au chantier : les prochaines reviews la recevront.",
       "cmt.inline.line-title": "Commenter cette ligne",
       "report.btn.converge": "Converger",
       "report.btn.converge-title": "Boucle autonome : review → correction IA → re-review du delta, jusqu’au seuil de note ou au plafond de passes. Aucune fusion.",
@@ -586,6 +592,12 @@
       "mr.ci-forge.coverage-short": "couv. {pct} %",
     },
     en: {
+      "review.chantier.ecartes": {"one": "{n} finding dismissed by a workspace decision", "other": "{n} findings dismissed by a workspace decision"},
+      "review.chantier.desaccord": "Disagree",
+      "review.chantier.desaccord-titre": "Disagree — keep why: the reason becomes a workspace decision, limited to this finding in this file. Later reviews receive it.",
+      "review.chantier.desaccord-ph": "Why this finding does not hold here",
+      "review.chantier.desaccord-retenir": "Keep as a decision",
+      "review.chantier.desaccord-fait": "Decision added to the workspace: the next reviews will receive it.",
       "cmt.inline.line-title": "Comment on this line",
       "report.btn.converge": "Converge",
       "report.btn.converge-title": "Autonomous loop: review → AI fix → delta re-review, until the score threshold or the pass cap. Never merges.",

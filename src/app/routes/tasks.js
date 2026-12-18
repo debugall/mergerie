@@ -1,6 +1,7 @@
 'use strict';
 /* Une session de codage : la créer, la modifier, la partager, la ranger, la lancer, la faire converger, voir le diff de chaque cible.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
+const chantiers = require('../../notes/chantiers');
 const { app } = require('../app');
 const db = require('../../db');
 const { REVIEWS_DIR, TICKETS_DIR, TASKS_DIR, NOTES_DIR, TMP_DIR, ensureDir } = require('../../core/paths');
@@ -43,6 +44,7 @@ app.post('/api/tasks', wrap((req, res) => {
   const cleTicket = String((req.body || {}).jira_key || '').trim().toUpperCase();
   if (champs.kind === 'code' && jira.cleValide(cleTicket)) db.prepare('UPDATE task SET jira_key = ? WHERE id = ?').run(cleTicket, taskId);
   savePiecesEtImages('task', taskId, req.body || {});
+  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'task', taskId);   // le champ « Chantier »
   res.json({ ...taskById(taskId), targets: taskTargets(taskId), context_repos: taskContextRepos(taskId) });
 }));
 /* LA CLÉ DU TICKET, SAISIE APRÈS COUP depuis un suivi (`suivi-jira.js`) : une session créée sans ticket connu le
@@ -173,6 +175,7 @@ app.put('/api/tasks/:id', wrap((req, res) => {
   savePiecesEtImages('task', tache.id, req.body || {});
   // Après une éventuelle recréation des cibles : celles-ci repartent sans handle.
   applySessionId('task_target', 'task_id', tache.id, sessionId, taskTargets(tache.id));
+  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'task', tache.id);
   res.json({ ...taskById(tache.id), targets: taskTargets(tache.id), context_repos: taskContextRepos(tache.id) });
 }));
 /* LA CHAÎNE DE VALIDATION : son état (la carte le lit aussi dans la liste), et « Relancer » — les côtés

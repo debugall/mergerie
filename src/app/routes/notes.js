@@ -1,6 +1,7 @@
 'use strict';
 /* Les notes, les todos, les rappels et le brief du matin.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
+const chantiers = require('../../notes/chantiers');
 const { app } = require('../app');
 const db = require('../../db');
 const { REVIEWS_DIR, TICKETS_DIR, TASKS_DIR, NOTES_DIR, TMP_DIR, ensureDir } = require('../../core/paths');
@@ -300,6 +301,10 @@ app.get('/api/brief', wrap(async (req, res) => {
   /* Le filtre ne se propose que si l'identité est connue : sans elle, « les miennes » serait une
      liste toujours vide. */
   d.mine_available = noms.length > 0;
+  /* LES CHANTIERS ACTIFS OÙ QUELQUE CHOSE BLOQUE : une ligne chacun, qui mène au chantier. Pas pour la
+     pastille de l'en-tête (`leger`), qui ne lit que ses compteurs. */
+  d.chantiers = req.query.leger === '1' ? [] : chantiers.resume({ staleDays: 7, seuilNote: 6 })
+    .filter((w) => w.status === 'actif' && w.blocages > 0).map((w) => ({ uid: w.uid, name: w.name, blocages: w.blocages }));
   /* Les lignes de todo du brief sont les MÊMES que celles de la liste : elles portent donc le
      même état de merge request. Enrichi ici et pas dans `brief.js`, qui compose le brief et
      n'a pas à connaître les rapports de review. */

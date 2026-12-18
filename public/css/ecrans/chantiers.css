@@ -1,0 +1,59 @@
+/* ===== Onglet Chantiers : la liste, la page d'un chantier (avancement, blocages, contenu, décisions) ===== */
+.chantier-layout { display: flex; gap: 18px; align-items: flex-start; margin-top: 12px; }
+.chantier-liste { flex: 0 0 300px; width: 300px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.chantier-page { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.chantier-carte { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; cursor: pointer; color: var(--text); display: flex; flex-direction: column; gap: 6px; transition: border-color var(--t-fast); }
+.chantier-carte:hover { border-color: var(--accent); }
+.chantier-carte.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.chantier-carte-nom { font-weight: 600; display: flex; gap: 6px; align-items: center; }
+.chantier-carte-pied { font-size: var(--fs-xs); color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+.chantier-statut { font-size: var(--fs-2xs); border-radius: var(--r-full); padding: 1px 8px; border: 1px solid var(--line); color: var(--muted); }
+.chantier-statut-actif { color: var(--ok-text); border-color: var(--ok); }
+.chantier-barre { height: 6px; border-radius: var(--r-full); background: var(--panel2); overflow: hidden; display: flex; }
+.chantier-barre > span { display: block; height: 100%; }
+.chantier-barre .fait { background: var(--ok); }
+.chantier-barre .encours { background: var(--accent); }
+.chantier-bloque { color: var(--amber-text); font-weight: 600; }
+.chantier-bloc { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; }
+.chantier-bloc h3 { margin: 0 0 8px; font-size: var(--fs-sm); display: flex; gap: 8px; align-items: center; }
+.chantier-entete { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.chantier-entete h2 { margin: 0; }
+.chantier-entete .spacer { flex: 1; }
+.chantier-but { color: var(--muted); margin: 4px 0 0; white-space: pre-wrap; }
+.chantier-criteres { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chantier-puce { font-size: var(--fs-xs); font-family: var(--ff-mono); background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-full); padding: 1px 8px; }
+.chantier-chiffres { display: flex; gap: 18px; flex-wrap: wrap; font-size: var(--fs-sm); }
+.chantier-chiffres b { font-size: 1.2em; }
+.chantier-fin { border-color: var(--ok); }
+.chantier-ligne { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); min-width: 0; }
+.chantier-ligne:first-of-type { border-top: 0; }
+.chantier-ligne .titre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chantier-ligne a { color: var(--text); }
+.chantier-raison { font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; }
+.chantier-blocage-type { font-size: var(--fs-2xs); color: var(--amber-text); white-space: nowrap; font-weight: 600; }
+.chantier-decision { border-top: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.chantier-decision:first-of-type { border-top: 0; }
+.chantier-decision-titre { font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.chantier-decision-corps { white-space: pre-wrap; font-size: var(--fs-sm); }
+.chantier-decision-meta { font-size: var(--fs-xs); color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.chantier-decision.remplacee .chantier-decision-titre,
+.chantier-decision.abandonnee .chantier-decision-titre { text-decoration: line-through; color: var(--muted); font-weight: 400; }
+.chantier-decision.proposee { background: var(--panel2); border-radius: var(--r-md); padding: 8px 10px; border-top: 0; margin-bottom: 6px; }
+.chantier-decision-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.chantier-form { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; margin-top: 12px; display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+.chantier-form h3 { margin: 0; }
+.chantier-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.chantier-form-criteres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.chantier-form-repos { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; }
+.chantier-form-repos .search { width: auto; margin: 0 0 6px; }
+.chantier-repos { max-height: 180px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.chantier-repos label { flex-direction: row; align-items: center; gap: 6px; }
+.chantier-form-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.chantier-pastille { font-size: var(--fs-2xs); border-radius: var(--r-full); padding: 0 7px; background: var(--panel2); border: 1px solid var(--line); color: var(--accent-text); white-space: nowrap; cursor: pointer; }
+.chantier-vide { color: var(--muted); font-size: var(--fs-sm); }
+@media (max-width: 900px) { .chantier-layout { flex-direction: column; } .chantier-liste { width: 100%; flex-basis: auto; } .chantier-form-criteres { grid-template-columns: 1fr; } }
+.chantier-recherche { width: auto; flex: 0 1 340px; margin: 0; }
+.chantier-form input, .chantier-form textarea,
+.chantier-decision-form input, .chantier-decision-form textarea { font: inherit; padding: 6px 8px; }
+.chantier-partage { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: var(--fw-med); color: var(--muted); vertical-align: middle; }
+.chantier-partage .ico, .chantier-carte-partage { width: 14px; height: 14px; color: var(--muted); vertical-align: middle; }

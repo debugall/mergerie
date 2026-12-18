@@ -1177,7 +1177,7 @@ const REGISTRE = [
        ESSAIE — l'endroit même où l'on tente un prompt sans engager l'équipe. */
     /* `auto_push` NE VOYAGE PAS (plan_secure.md, lot C, S5) : une session reçue du dépôt
        partagé avec `auto_push: 1` poussait, lue brute à l'exécution. */
-    fusion: 'last-writer', locales: ['md_path', 'diff_path', 'hidden', 'shared', 'followup_draft', 'agent_draft_json', 'auto_push', 'cli_id', 'recurrence_uid', 'jira_key', 'converge_after'],
+    fusion: 'last-writer', locales: ['md_path', 'diff_path', 'hidden', 'shared', 'followup_draft', 'agent_draft_json', 'auto_push', 'cli_id', 'recurrence_uid', 'jira_key', 'converge_after', 'workspace_decisions_sent'],
     /* LE FICHIER EST NOMMÉ PAR SON UID, PAS PAR SON DÉPÔT : comme `fromFile` ci-dessous, le
        balayage lit le dépôt de la PREMIÈRE cible — c'est elle qui décide si cette session
        s'hydrate ici. Une session sans cible connue n'a rien à juger. */
@@ -1389,7 +1389,7 @@ const REGISTRE = [
   },
   {
     table: 'local_task', famille: 'P', uidPropre: true, cle: 'uid', chemin: 'sessions/{uid}/local.json',
-    fusion: 'last-writer', locales: ['hidden', 'shared', 'followup_draft', 'cli_id'],
+    fusion: 'last-writer', locales: ['hidden', 'shared', 'followup_draft', 'cli_id', 'workspace_decisions_sent'],
     note: 'du codage hors dépôt : le dossier ne voyage pas, et la session ne part que si on l’a '
       + 'cochée — hors dépôt, c’est souvent un projet personnel',
     partageable: (r) => Boolean(r.shared),
@@ -1967,6 +1967,81 @@ const REGISTRE = [
       };
     },
   },
+  /* ── Les chantiers (`workspace.md`) ────────────────────────────────────────────────────────
+     CHANTIER PAR CHANTIER, comme un pipeline : on le monte d'abord pour soi, « Partager avec l'équipe »
+     le pose dans le dépôt ; « Ne plus partager » l'en retire, décisions comprises. Critères et
+     rattachements voyagent DANS le document, déjà par clé naturelle (`forge/projet`, `forge/projet!iid`,
+     uid) : rien à traduire à l'aller ni au retour. `shared` ne sort pas : un fichier présent EST partagé. */
+  {
+    table: 'workspace', famille: 'P', cle: 'uid', chemin: 'workspaces/{uid}.json', fusion: 'last-writer',
+    locales: ['shared'],
+    partageable: (r) => Boolean(r.shared),
+    note: 'un chantier coché « partager » : un objectif d’équipe, ses critères et ses rattachements ; sa composition se calcule à la lecture',
+    commitMessage: (r) => `chantier "${String(r.name || '').slice(0, 50)}"`,
+    toFile: (r) => {
+      const lire = (j, d) => { try { return JSON.parse(j || ''); } catch { return d; } };
+      return {
+        uid: r.uid, name: r.name, goal: r.goal || '', status: r.status, owner: r.owner || null,
+        criteria: lire(r.criteria_json, {}), links: lire(r.links_json, []),
+        created_at: r.created_at, updated_at: r.updated_at, closed_at: r.closed_at || null,
+      };
+    },
+    fromFile: (doc, ctx) => {
+      if (!doc || !doc.uid) return null;
+      /* `workspace.name` est UNIQUE : un chantier de ce poste porte peut-être déjà ce nom. Le reçu prend le
+         suffixe « (équipe) », comme un pipeline, plutôt que de faire échouer toute l'hydratation. */
+      let name = String(doc.name || doc.uid);
+      if (ctx.nomPris('workspace', 'name', name, doc.uid)) {
+        const base = `${name} (équipe)`;
+        name = base;
+        for (let i = 2; ctx.nomPris('workspace', 'name', name, doc.uid); i += 1) name = `${base} ${i}`;
+      }
+      return {
+        uid: doc.uid, name, goal: doc.goal || '',
+        status: ['actif', 'termine', 'archive'].includes(doc.status) ? doc.status : 'actif',
+        owner: doc.owner || null,
+        criteria_json: JSON.stringify(doc.criteria && typeof doc.criteria === 'object' ? doc.criteria : {}),
+        links_json: JSON.stringify(Array.isArray(doc.links) ? doc.links : []),
+        created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at, closed_at: doc.closed_at || null,
+        // DANS LE DÉPÔT, DONC PARTAGÉ — sinon le poste qui reçoit retirerait le fichier au premier écoulement.
+        shared: 1,
+      };
+    },
+  },
+  {
+    table: 'workspace_decision', famille: 'P', cle: 'uid', chemin: 'workspace-decisions/{uid}.json', fusion: 'last-writer',
+    /* Une décision suit son chantier ; PROPOSÉE par une session, elle n'a pas encore été lue par un humain :
+       elle ne part pas. */
+    partageable: (r, ctx) => r.status !== 'proposee' && ctx.chantierPartage(r.workspace_uid),
+    note: 'le journal des décisions d’un chantier partagé, décision par décision ; une proposition d’agent pas encore acceptée reste sur le poste',
+    commitMessage: (r) => `décision "${String(r.title || '').slice(0, 50)}"`,
+    toFile: (r) => {
+      let scope = null;
+      try { scope = r.scope_repos_json ? JSON.parse(r.scope_repos_json) : null; } catch { scope = null; }
+      return {
+        uid: r.uid, workspace: r.workspace_uid, title: r.title, body: r.body || '', status: r.status,
+        replaced_by: r.replaced_by || null, scope_repos: scope, source: r.source, source_ref: r.source_ref || null,
+        pinned: !!r.pinned, confirmed_at: r.confirmed_at || null,
+        scope_fingerprint: r.scope_fingerprint || null, scope_file: r.scope_file || null,
+        author: r.author || null, created_at: r.created_at, updated_at: r.updated_at,
+      };
+    },
+    fromFile: (doc) => {
+      if (!doc || !doc.uid || !doc.workspace || !doc.title) return null;
+      return {
+        uid: doc.uid, workspace_uid: doc.workspace, title: String(doc.title), body: doc.body || '',
+        status: ['active', 'remplacee', 'abandonnee'].includes(doc.status) ? doc.status : 'active',
+        replaced_by: doc.replaced_by || null,
+        scope_repos_json: Array.isArray(doc.scope_repos) && doc.scope_repos.length ? JSON.stringify(doc.scope_repos) : null,
+        source: ['manuelle', 'question', 'review', 'session'].includes(doc.source) ? doc.source : 'manuelle',
+        source_ref: doc.source_ref || null, author: doc.author || null,
+        pinned: doc.pinned ? 1 : 0, confirmed_at: doc.confirmed_at || null,
+        scope_fingerprint: doc.scope_fingerprint || null, scope_file: doc.scope_file || null,
+        created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at,
+      };
+    },
+  },
+  { table: 'workspace_ticket', famille: 'L', note: 'la photo des tickets d’epic d’un chantier, lue par CE poste — Jira se relit sur demande, jamais à l’affichage' },
   { table: 'pipeline_version', famille: 'L', note: 'les 20 derniers enregistrements d’un pipeline SUR CE POSTE ; un dessin reçu du dépôt y entre à la première lecture de l’historique (`donnees.versions`)' },
   { table: 'pipeline_run', famille: 'L', note: 'les lancements d’un pipeline : c’est CE poste qui les fait avancer' },
   { table: 'pipeline_run_node', famille: 'L', note: 'les passages d’un lancement sur CE poste ; les sessions, rapports et vérifications qu’ils créent, eux, suivent leur propre règle' },
@@ -2016,6 +2091,8 @@ const REGISTRE = [
       'gitlab_url', 'github_url', 'jira_url', 'confluence_url',
       // La précision technique d'un ticket : la ligne repère et les consignes se décident à plusieurs.
       'spec_marker', 'spec_team_instructions',
+      // La place des décisions de chantier dans un prompt : les chantiers sont d'équipe, ce qu'en reçoivent les agents aussi.
+      'workspace_prompt_budget',
       // Ce qu'on demande à l'IA. D'équipe, et c'est le point : deux reviews de la même MR
       // faites avec des consignes différentes ne sont pas comparables.
       'prompt_review', 'prompt_explain', 'prompt_fix', 'review_skill',
@@ -2173,6 +2250,7 @@ function cleNaturelle(table) {
    est un « UNIQUE constraint failed » qui attend son équipe. */
 const UNIQUES_SANS_CLE = {
   'agent.name': 'le slug est dérivé du nom : même nom, même slug, donc déjà rapproché',
+  'workspace.name': 'deux chantiers de même nom sur deux postes sont deux objectifs : le reçu prend le suffixe « (équipe) » (`fromFile`, `ctx.nomPris`)',
   'pipeline.name': 'deux pipelines de même nom sur deux postes sont deux dessins : le reçu prend le suffixe « (équipe) » (`fromFile`, `ctx.nomPris`)',
   'verifier_command.verifier_id+position': 'liste fille remplacée en bloc avec son vérificateur',
   'verifier_repo.verifier_id+repo_id': 'liste fille remplacée en bloc avec son vérificateur',

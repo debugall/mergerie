@@ -208,3 +208,8 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .jauge-contexte.is-plein .jauge-contexte-barre { background: color-mix(in srgb, var(--red) 25%, transparent); }
 .jauge-contexte.is-plein { border-color: var(--red); }
 .followup-jira-cle { width: 190px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 4px 9px; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-sm); text-transform: uppercase; }
+/* Le filtre « Chantier » de Dev IA, à côté de la recherche. */
+.task-chantier-filtre { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); color: var(--muted); }
+/* Le champ « Chantier » de la modale de session. */
+.task-chantier-row { display: flex; gap: 8px; align-items: center; }
+.task-chantier-row .combo { flex: 1; min-width: 0; max-width: 420px; }

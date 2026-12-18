@@ -19,6 +19,10 @@
              une rangée de sept pastilles se lisait comme sept filtres cumulables. -->
         <div class="mr-filtres">
             <div id="mrAuteurFiltre" class="chips" role="group" hidden></div>
+            <!-- LE FILTRE « CHANTIER » : ses options viennent des pastilles des MR de la file ; caché sans chantier. -->
+            <label class="mr-chantier" id="mrChantierBox" hidden><span data-i18n="chantier.filtre.label">Chantier</span>
+                <select id="mrChantier"></select>
+            </label>
             <label class="mr-tri"><span data-i18n="review.tri.label">Trier</span>
                 <select id="mrTri">
                     <option value="defaut" data-i18n="review.tri.defaut">Ordre habituel</option>

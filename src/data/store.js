@@ -375,6 +375,13 @@ function contexte() {
         () => db.prepare(`SELECT shared FROM ${table} WHERE id = ?`).get(Number(id)));
       return Boolean(r && r.shared);
     },
+    /* CE CHANTIER SE PARTAGE-T-IL ? Ses décisions n'ont pas de case à elles : elles suivent leur
+       chantier, comme une passe suit sa session. */
+    chantierPartage(uid) {
+      if (!uid) return false;
+      const r = memoise(`cp:${uid}`, () => db.prepare('SELECT shared FROM workspace WHERE uid = ?').get(String(uid)));
+      return Boolean(r && r.shared);
+    },
     /** La désignation d'une merge request : `gitlab/acme/web!218`. */
     mrRef(id) {
       if (!id) return null;

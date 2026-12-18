@@ -9,6 +9,7 @@ const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const notes = require('../../notes/notes');
+const chantiers = require('../../notes/chantiers');
 const jobs = require('../../jobs');
 const reviewer = require('../../review/reviewer');
 const pouce = require('../../review/pouce');
@@ -62,7 +63,7 @@ app.get('/api/mrs/:id/stale-commits', wrap(async (req, res) => {
   } catch { res.json({ known: false, count: 0, commits: [] }); }
 }));
 app.get('/api/mrs/:id/versions', wrap((req, res) => {
-  const rows = db.prepare(`SELECT version, note_value, reviewed_sha, kind, created_at, instruction, findings_check,
+  const rows = db.prepare(`SELECT version, note_value, reviewed_sha, kind, created_at, instruction, findings_check, workspace_dismissed_json,
     n_new, n_persistent, n_resolved, n_disappeared
     FROM review_version WHERE mr_id = ? ORDER BY version DESC`).all(Number(req.params.id));
   res.json(rows.map((v) => ({
@@ -73,6 +74,8 @@ app.get('/api/mrs/:id/versions', wrap((req, res) => {
     created_at: v.created_at,
     instruction: v.instruction || null,   // demande à l'origine d'une régénération
     findings_check: v.findings_check || null,   // constats contrôlés avant la note, ou brouillon non vérifié
+    // Les constats écartés par une décision de chantier à cette passe : le rapport les compte et mène au chantier.
+    ecartes_chantier: (() => { try { return JSON.parse(v.workspace_dismissed_json || '[]'); } catch { return []; } })(),
     // Delta de résolution (renseigné dès la 2e passe) pour le bandeau du rapport.
     resolution: v.n_resolved == null ? null
       : { resolved: v.n_resolved, persistent: v.n_persistent, new: v.n_new, disappeared: v.n_disappeared },
@@ -85,7 +88,9 @@ app.get('/api/mrs/:id/findings', wrap((req, res) => {
   const version = req.query.v
     ? Number(req.query.v)
     : (db.prepare('SELECT MAX(version) v FROM finding WHERE mr_id = ?').get(id) || {}).v;
-  if (!version) return res.json({ version: null, findings: [] });
+  // Les chantiers actifs de la MR : un constat y porte « Pas d'accord — retenir pourquoi ».
+  const ch = chantiers.indexActifsListes().de('mr', id);
+  if (!version) return res.json({ version: null, findings: [], chantiers: ch });
   const rows = db.prepare(`SELECT fingerprint, file, line, severity, title, status
     FROM finding WHERE mr_id = ? AND version = ?
     ORDER BY CASE status WHEN 'new' THEN 0 WHEN 'persistent' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,
@@ -102,6 +107,7 @@ app.get('/api/mrs/:id/findings', wrap((req, res) => {
   res.json({
     version,
     findings: rows.map((r) => ({ ...r, since: depuis[r.fingerprint] || version })),
+    chantiers: ch,
   });
 }));
 // Contenu d'une version précise (pour relire une review antérieure).

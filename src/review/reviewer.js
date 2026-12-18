@@ -21,6 +21,7 @@ const agentpass = require('../agent/pass');
 const integrite = require('../git/integrite');
 const groupes = require('../data/groupes');
 const prompts = require('../core/prompts');
+const decisionsChantier = require('../notes/chantiers-decisions');
 const agentknowledge = require('../agent/knowledge');   // B7 : la carte du domaine touché
 const entitesMod = require('./entites');   // la carte des entités (sem)
 const controle = require('./controle-constats');   // le contrôle des constats avant la note
@@ -606,7 +607,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
    COURANTE (`review`) : la table que l'écran, le dashboard et la publication automatique lisent
    continue de pointer la dernière version DIGNE DE CONFIANCE, comme si celle-ci n'avait jamais eu
    lieu. */
-function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites, findingsCheck, findingsCheckDetail }) {
+function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites, findingsCheck, findingsCheckDetail, ecartesChantier = [] }) {
   const now = new Date().toISOString();
   const last = db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(mr.id);
   const version = (last && last.v ? last.v : 0) + 1;
@@ -630,11 +631,12 @@ function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStor
   const noteValue = note ? note.value : null;
 
   const versionId = db.prepare(`INSERT INTO review_version
-    (mr_id, version, md_path, explanation_path, note_value, reviewed_sha, kind, created_at, instruction, compromised, compromised_detail, findings_check, findings_check_detail)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    (mr_id, version, md_path, explanation_path, note_value, reviewed_sha, kind, created_at, instruction, compromised, compromised_detail, findings_check, findings_check_detail, workspace_dismissed_json)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(mr.id, version, mdPath, explPath, noteValue, mr.current_sha || null, kind || 'review', now,
       instruction ? String(instruction) : null, compromised ? 1 : 0, compromisedDetail || null, findingsCheck || null,
-      findingsCheckDetail ? JSON.stringify(findingsCheckDetail) : null).lastInsertRowid;
+      findingsCheckDetail ? JSON.stringify(findingsCheckDetail) : null,
+      ecartesChantier.length ? JSON.stringify(ecartesChantier) : null).lastInsertRowid;
   // L'uid est posé par le déclencheur d'identité : c'est lui qui rattache le diff local à SA version.
   const versionUid = (db.prepare('SELECT uid FROM review_version WHERE id = ?').get(versionId) || {}).uid || null;
 
@@ -860,6 +862,12 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       extra += `\n\n${t('review.merged-prefix', { target: mr.target_branch || '', merged_at: mr.merged_at || '' })}`;
       onLog(t('log.review.a-posteriori'));
     }
+    /* LES DÉCISIONS DU CHANTIER de la MR (`workspace.md` § 8), portée limitée : la review ne les juge pas,
+       elle ne signale pas comme défaut ce qu'une décision a tranché — elle peut dire qu'un changement la contredit. */
+    try {
+      const b = decisionsChantier.blocPour('mr', mr.id, { repoIds: [mr.repo_id] });
+      if (b.n) extra += `\n\n${t('chantier.prompt.review')}\n\n${b.texte}`;
+    } catch { /* jamais au prix de la review */ }
     onLog(t('log.review.run', { mode: copilot.isDryRun() ? 'dry-run' : 'copilot', incremental: incremental ? t('log.review.run-inc') : '' }));
     let rawReview = await generate(prompts.gabarit('prompt_review', groupes.configPourDepot(cfg, mr.repo_id).config), 'ai-dev-tools-internal/review.md', 'review', extra);
     // On retire le bloc de constats du rapport affiché : il ne doit pas polluer la
@@ -878,6 +886,19 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       else if (c) reviewContent += controle.section({ verdicts: [], garde: { reintroduits: [] }, statut: 'unverified' });
       findingsCheck = c ? c.statut : null;
     }
+
+    /* LES CONSTATS QU'UNE DÉCISION DU CHANTIER A ÉCARTÉS (« Pas d'accord — retenir pourquoi ») : même
+       empreinte, même fichier. Ils sortent de la liste suivie — ils ne reviennent pas « persistants »
+       à chaque passe — et la version garde leur trace : le rapport dit combien, et mène au chantier. */
+    let ecartesChantier = [];
+    try {
+      ecartesChantier = decisionsChantier.ecartes(mr.id, findings);
+      if (ecartesChantier.length) {
+        const ex = new Set(ecartesChantier.map((e) => e.fingerprint));
+        findings = findings.filter((f) => !ex.has(f.fingerprint));
+        onLog(t('log.review.chantier-ecartes', { n: ecartesChantier.length, count: ecartesChantier.length }));
+      }
+    } catch { ecartesChantier = []; }
 
     let explainContent = null;
     if (explain) {
@@ -907,7 +928,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     // Régénération : `noExplain` faux et pas d'explication produite → l'explication précédente est gardée.
     const { version, mdPath, explPath, now, noteValue } = saveReviewVersion(mr, outDir, {
       reviewContent, explainContent, diffStorePath, kind: demande ? 'modify' : 'review', noExplain: demande ? false : !explain,
-      instruction: demande || null, entites, findingsCheck, findingsCheckDetail,
+      instruction: demande || null, entites, findingsCheck, findingsCheckDetail, ecartesChantier,
     });
     onLog(t('log.review.saved', { version }));
     if (demande) {

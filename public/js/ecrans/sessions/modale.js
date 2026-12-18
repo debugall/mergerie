@@ -352,6 +352,7 @@ function showTaskModal() {
   if (hint) delete hint.dataset.keep;
   majVisibiliteRepetition();   // l'édition d'une session ordinaire n'a pas de « Répéter »
   majBoutonChaine();           // « Enregistrer et démarrer la chaîne » : l'édition qui le permet, aucune autre ouverture
+  majChampChantier();          // le champ « Chantier » : la préselection de l'appelant, ou vide
   $('#taskModal').hidden = false;
   majCroisementsSession();   // ce que les dépôts cochés portent comme MR ouvertes
 }

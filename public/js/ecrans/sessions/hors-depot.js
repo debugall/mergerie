@@ -196,7 +196,7 @@ function localCard(t) {
     <div style="min-width:0;flex:1">
       <div class="title">
         <span class="tag ${st.cls}">${st.label}</span>
-        <span class="task-projects">${tr('local.dirs-count', { n, count: n })}</span>${t.commune && n > 1 ? `<span class="tag sp-tag-commune" title="${esc(tr('local.badge.commune-tip'))}">${svgIco('bot')} ${esc(tr('task.badge.commune'))}</span>` : ''}${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}${badgeProgrammation(t, 'l')}${shareMark(t)}
+        <span class="task-projects">${tr('local.dirs-count', { n, count: n })}</span>${t.commune && n > 1 ? `<span class="tag sp-tag-commune" title="${esc(tr('local.badge.commune-tip'))}">${svgIco('bot')} ${esc(tr('task.badge.commune'))}</span>` : ''}${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}${badgeProgrammation(t, 'l')}${chantierPastillesHtml(t.chantiers)}${t.workspace_decisions_sent ? `<span class="tag" title="${esc(tr('chantier.ui.transmises-titre'))}">${esc(tr('chantier.ui.transmises', { n: t.workspace_decisions_sent, count: t.workspace_decisions_sent }))}</span>` : ''}${shareMark(t)}
         <span class="task-date" title="${tr('task.created-at')}" data-when="${esc(t.created_at || '')}">${esc(fmtDateTime(t.created_at))}</span>
       </div>
       ${libelleBlock(t, 'local')}
@@ -254,8 +254,9 @@ function renderLocalTasks() {
   const el = $('#localList');
   const ouverts = captureTaskForms('#localList');
   const q = taskQuery();
-  const visible = localTasks.filter(taskVisible);
-  reportHiddenCount(localTasks.length - visible.length);
+  majFiltreChantier($('#taskChantier'), $('#taskChantierBox'), localTasks);
+  const visible = localTasks.filter(taskVisible).filter((t) => chantierFiltreAccepte($('#taskChantier').value, t.chantiers));
+  reportHiddenCount(localTasks.length - localTasks.filter(taskVisible).length);
   const shown = visible.filter((t) => taskMatches(t, q, (t.dirs || []).map((d) => d.path)));
   if (!shown.length && q) {
     el.innerHTML = `<p class="muted">${tr('task.search.no-match', { q: esc(q) })}</p>`;

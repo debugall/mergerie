@@ -161,6 +161,8 @@ function renderJiraDetail(it, box = $('#jiraDetail')) {
           <button type="button" class="btn btn-sm btn-primary" data-jiracode="${esc(it.key)}" title="${esc(tr('jira.code-title'))}"><svg class="ico ico-sm"><use href="#i-bot"/></svg>${esc(tr('jira.code'))}</button>
           ${plBoutonTicket(it)}
           <button type="button" class="btn btn-sm" data-jiralocal="${esc(it.key)}" title="${esc(tr('jira.local-title'))}"><svg class="ico ico-sm"><use href="#i-bot"/></svg>${esc(tr('jira.local'))}</button>
+          ${/* UN CHANTIER DEPUIS UNE EPIC : l'epic elle-même, ou celle du ticket. Le formulaire s'ouvre pré-rempli. */''}
+          ${/epic/i.test(it.type || '') || it.epic ? `<button type="button" class="btn btn-sm" data-jirachantier="${esc(/epic/i.test(it.type || '') ? it.key : it.epic.key)}" data-jirachantierresume="${esc(/epic/i.test(it.type || '') ? it.summary || '' : it.epic.summary || '')}" title="${esc(tr('chantier.ui.depuis-epic-titre'))}"><svg class="ico ico-sm"><use href="#i-grid"/></svg>${esc(tr('chantier.ui.depuis-epic'))}</button>` : ''}
           <a href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener noreferrer" class="jira-open">${esc(tr('jira.open'))} ↗</a>
         </div>
         <h2 class="jira-title">${esc(it.summary)}</h2>

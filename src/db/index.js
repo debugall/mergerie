@@ -46,6 +46,7 @@ const TRANCHES = [
   '31-pipelines',
   '32-sem',
   '33-branche-session',
+  '34-chantiers',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
 require('./schema/17-store').poserDeclencheursTardifs();

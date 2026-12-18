@@ -2586,7 +2586,55 @@ async function semerPlugins() {
   const pl = require('../src/jobs/pipeline/demo').semer(db, at);
   counts.pipelines = pl.pipelines;
   counts.pipeline_runs = pl.lancements;
+  semerChantiers();
   semerLive();
+}
+
+/* LES CHANTIERS (onglet Chantiers, `workspace.md`) : « Migration PostgreSQL 15 », avancé, avec des blocages et
+   cinq décisions dont une remplacée ; « Version 3.4 », au début, qui attrape une session en attente de réponse
+   et le tunnel de paiement — avec un constat écarté par une décision de review. Reliés à ce qui est déjà semé :
+   rien n'est créé pour eux, c'est le principe. */
+function semerChantiers() {
+  const { ulid } = require('../src/core/ulid');
+  const ins = db.prepare(`INSERT INTO workspace (uid, name, goal, status, owner, criteria_json, links_json, created_at, updated_at)
+    VALUES (?, ?, ?, 'actif', ?, ?, '[]', ?, ?)`);
+  const pg = ulid();
+  ins.run(pg, 'Migration PostgreSQL 15', 'Toutes les bases en 15, l’ancien driver retiré.', 'Claire',
+    JSON.stringify({ epics: ['PROJ-800'], tickets: [], branches: ['feat/PROJ-833', 'feat/PROJ-655', 'feat/PROJ-500'], repos: [], groups: [] }), at(20), at(1));
+  // Le premier est partagé avec l'équipe ; le second, monté hier, pas encore.
+  db.prepare('UPDATE workspace SET shared = 1 WHERE uid = ?').run(pg);
+  const v34 = ulid();
+  ins.run(v34, 'Version 3.4', 'Livrer la 3.4 : paiement revu, remises par paliers, alertes Slack.', 'amady',
+    JSON.stringify({ epics: [], tickets: ['PROJ-845'], branches: ['feat/PROJ-720-checkout', 'feature/remise-paliers'], repos: [], groups: [] }), at(3), at(0.2));
+  // La photo des tickets de l'epic, telle qu'un « Rafraîchir les tickets » l'aurait posée.
+  const tk = db.prepare(`INSERT INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, assignee, epic_key, fetched_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'PROJ-800', ?)`);
+  [['PROJ-833', 'Index sur orders(created_at) en 15', 'En cours', 'indeterminate', 'Lina'],
+    ['PROJ-655', 'Cache catalogue compatible 15', 'Terminé', 'done', 'Karim'],
+    ['PROJ-500', 'Reprise d’export sur la nouvelle base', 'Terminé', 'done', 'Claire'],
+    ['PROJ-879', 'Retirer l’ancien driver pg', 'À faire', 'new', null]].forEach(([k, sum, st, cat, who]) => tk.run(pg, k, sum, st, cat, who, at(0.5)));
+  const dec = db.prepare(`INSERT INTO workspace_decision (uid, workspace_uid, title, body, status, replaced_by, source, source_ref, author,
+    pinned, confirmed_at, scope_fingerprint, scope_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const remplacante = ulid();
+  dec.run(ulid(), pg, 'Le pool de connexions passe en direct', 'Plus simple pour commencer.', 'remplacee', remplacante, 'manuelle', null, 'Claire', 0, at(18), null, null, at(18), at(9));
+  dec.run(remplacante, pg, 'Le pool de connexions passe par pgbouncer, jamais en direct', 'Le direct a saturé la base de recette le 9.', 'active', null, 'manuelle', null, 'Claire', 1, at(9), null, null, at(9), at(9));
+  dec.run(ulid(), pg, 'Les migrations sont réversibles', 'Chaque migration a son `down`, testé en CI.', 'active', null, 'manuelle', null, 'Karim', 0, at(2), null, null, at(16), at(2));
+  dec.run(ulid(), pg, 'Pas de colonne JSONB nouvelle avant la bascule', 'On garde le schéma identique des deux côtés tant que la 12 tourne.', 'active', null, 'question', 'demo#q1', 'Lina', 0, at(12), null, null, at(12), at(12));
+  dec.run(ulid(), pg, 'Les index se créent CONCURRENTLY', 'Jamais de verrou de table en production.', 'active', null, 'manuelle', null, 'amady', 0, at(6), null, null, at(6), at(6));
+  // Une proposition d'agent, en attente de relecture : elle ne part dans aucun prompt.
+  dec.run(ulid(), pg, 'Garder le driver actuel pour le batch jusqu’à la fin', 'Le batch tourne la nuit, on le bascule en dernier.', 'proposee', null, 'session', 'demo', null, 0, null, null, null, at(0.3), at(0.3));
+  dec.run(ulid(), v34, 'Le total se recalcule côté serveur, jamais depuis le panier', 'Le front affiche, le serveur décide.', 'active', null, 'manuelle', null, 'amady', 0, at(2), null, null, at(2), at(2));
+  // « Pas d'accord — retenir pourquoi » sur un constat du tunnel de paiement : la devise est déjà validée par le PSP.
+  const fpDevise = fp('src/checkout/total.js', 'valider la devise');
+  dec.run(ulid(), v34, 'Constat écarté : valider la devise', 'Le PSP refuse toute devise hors EUR : valider ici doublonne.', 'active', null, 'review',
+    'gitlab/groupe/webapp-front!' + ((db.prepare("SELECT iid FROM mr WHERE source_branch = 'feat/PROJ-720-checkout'").get() || {}).iid || 0) + '#' + fpDevise,
+    'amady', 0, at(1), fpDevise, 'src/checkout/total.js', at(1), at(1));
+  const checkout = db.prepare("SELECT id FROM mr WHERE source_branch = 'feat/PROJ-720-checkout' LIMIT 1").get();
+  if (checkout) {
+    db.prepare(`UPDATE review_version SET workspace_dismissed_json = ? WHERE mr_id = ? AND version = (SELECT MAX(version) FROM review_version WHERE mr_id = ?)`)
+      .run(JSON.stringify([{ fingerprint: fpDevise, file: 'src/checkout/total.js', title: 'valider la devise', decision: null, workspace: v34, workspace_name: 'Version 3.4' }]), checkout.id, checkout.id);
+  }
+  counts.chantiers = 2;
 }
 
 /* LE MODE LIVE (onglet Live) : la veille lit la semaine — merges et ouvertures d'hier pour le replay,

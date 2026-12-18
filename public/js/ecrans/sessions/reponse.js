@@ -265,6 +265,8 @@ function questionsForm(t, tg, route) {
         <div class="q-question">${esc(q.question)}</div>
         ${q.context ? `<div class="q-context muted">${esc(q.context)}</div>` : ''}
         ${field}
+        ${/* UNE RÉPONSE QUI VAUT POUR LA SUITE : elle devient une décision du chantier, transmise aux sessions suivantes. */''}
+        ${(t.chantiers || []).length ? `<label class="inline-check q-garder"><input type="checkbox" class="q-garder-box" /> <span>${esc(tr('chantier.ui.garder-decision'))}</span></label>` : ''}
       </div>`;
   }).join('');
   return `<div class="questions-box" data-qtask="${t.id}" data-qtarget="${tg.id}" data-qroute="${esc(route)}">
@@ -734,8 +736,9 @@ document.addEventListener('click', async (e) => {
     if (!answers[qid]) missing = true;
   });
   if (missing) { toast(tr('task.questions.fill-all'), true); return; }
+  const keep = $$('.q-item', box).filter((item) => item.querySelector('.q-garder-box:checked')).map((item) => item.dataset.qid);
   try {
-    await busy(b, () => api(box.dataset.qroute, { method: 'POST', body: { answers } }));
+    await busy(b, () => api(box.dataset.qroute, { method: 'POST', body: { answers, keep } }));
     // Feedback immédiat : on remplace le formulaire par un état « reprise en cours »
     // sans attendre le prochain rechargement (le projet est déjà passé en running côté serveur).
     box.classList.add('resuming');

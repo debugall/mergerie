@@ -70,6 +70,11 @@ const briefHideBtn = (kind, ref) => `<button type="button" class="btn btn-icon b
    ligne paraît : dans « À faire maintenant », dans sa section, dans le panneau de l'en-tête. */
 const joursDepuisBrief = (iso) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400000));
 const BRIEF_LIGNES = {
+  // Un chantier où quelque chose bloque : la pastille l'ouvre, sa page dit quoi.
+  chantier: (w) => `<div class="brief-item">
+      <div class="brief-item-main"><div class="brief-item-title">${chantierPastillesHtml([w])}</div>
+        <div class="muted">${esc(tr('chantier.ui.blocages-n', { n: w.blocages, count: w.blocages }))}</div></div>
+    </div>`,
   reminder: (t) => briefTodoRow(t, true),
   todo: (t) => briefTodoRow(t, false),
   session: (s) => `<div class="brief-item">
@@ -270,6 +275,7 @@ function renderBrief(d) {
     briefSection(tr('notes.brief.sec.reminders'), liste(d.reminders, BRIEF_LIGNES.reminder), { icon: 'clock', key: 'reminders', n: n(d.reminders) }),
     briefSection(tr('notes.brief.sec.todos'), liste(d.todos, BRIEF_LIGNES.todo), { icon: 'check', key: 'todos', n: n(d.todos) }),
     briefSection(tr('notes.brief.sec.sessions'), liste(d.sessions, BRIEF_LIGNES.session), { icon: 'bot', key: 'sessions', n: n(d.sessions) }),
+    briefSection(tr('chantier.brief.titre'), liste(d.chantiers, BRIEF_LIGNES.chantier), { icon: 'grid', hint: tr('chantier.brief.hint'), key: 'chantiers', n: n(d.chantiers) }),
     briefSection(tr('notes.brief.sec.verifications'), liste(d.verifications, BRIEF_LIGNES.verification), { icon: 'alert', key: 'verifications', n: n(d.verifications) }),
     briefSection(tr('notes.brief.sec.drafts'), liste(d.drafts, BRIEF_LIGNES.draft), { icon: 'doc', hint: tr('notes.brief.drafts.hint'), key: 'drafts', n: n(d.drafts) }),
     briefSection(tr('notes.brief.sec.followups'), liste(d.followups, BRIEF_LIGNES.followup), { icon: 'repeat', hint: tr('notes.brief.followups.hint'), key: 'followups', n: n(d.followups) }),

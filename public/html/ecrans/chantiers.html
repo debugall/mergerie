@@ -1,0 +1,33 @@
+    <!-- Chantiers (`workspace.md`) : un objectif d'équipe qui RELIE ce qui existe déjà — epics, MR,
+         sessions, vérifications — et garde la mémoire de ses décisions. La liste à gauche, la page à
+         droite ; la page se calcule à l'ouverture, rien n'est copié. -->
+    <section id="tab-chantiers" class="tab">
+        <div class="toolbar">
+            <button id="chantierNouveau" type="button" class="btn btn-primary"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="chantier.ui.nouveau">Nouveau chantier</span></button>
+            <input id="chantierRecherche" type="search" class="search chantier-recherche" placeholder="Rechercher un chantier…" data-i18n-placeholder="chantier.ui.recherche" data-i18n-aria="chantier.ui.recherche" aria-label="Rechercher un chantier…" />
+            <label class="inline-check"><input type="checkbox" id="chantierVoirFermes" /> <span data-i18n="chantier.ui.voir-fermes">Voir terminés et archivés</span></label>
+        </div>
+        <form id="chantierForm" class="chantier-form" hidden>
+            <h3 id="chantierFormTitre" data-i18n="chantier.ui.nouveau">Nouveau chantier</h3>
+            <label><span data-i18n="chantier.ui.nom">Nom</span><input name="name" required maxlength="120" /></label>
+            <label><span data-i18n="chantier.ui.but">But</span><textarea name="goal" rows="2" maxlength="2000"></textarea></label>
+            <div class="chantier-form-criteres">
+                <label><span data-i18n="chantier.ui.epics">Epics</span><input name="epics" placeholder="PAY-100" /></label>
+                <label><span data-i18n="chantier.ui.tickets">Tickets</span><input name="tickets" placeholder="PAY-12, PAY-13" /></label>
+                <label><span data-i18n="chantier.ui.branches">Préfixes de branche</span><input name="branches" placeholder="feat/paiement" /></label>
+            </div>
+            <fieldset class="chantier-form-repos">
+                <legend data-i18n="chantier.ui.perimetre">Périmètre de dépôts (restreint, n'ajoute rien)</legend>
+                <input type="search" class="search" id="chantierReposFiltre" placeholder="Filtrer les dépôts…" data-i18n-placeholder="chantier.ui.filtrer-depots" data-i18n-aria="chantier.ui.filtrer-depots" aria-label="Filtrer les dépôts…" />
+                <div id="chantierRepos" class="chantier-repos"></div>
+            </fieldset>
+            <div class="chantier-form-actions">
+                <button type="button" class="btn" id="chantierAnnuler" data-i18n="ui.cancel">Annuler</button>
+                <button type="submit" class="btn btn-primary" data-i18n="chantier.ui.enregistrer">Enregistrer</button>
+            </div>
+        </form>
+        <div class="chantier-layout">
+            <div id="chantierListe" class="chantier-liste"></div>
+            <div id="chantierPage" class="chantier-page"></div>
+        </div>
+    </section>

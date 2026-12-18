@@ -86,6 +86,7 @@
 <link rel="stylesheet" href="/css/ecrans/live.css" />
 <link rel="stylesheet" href="/css/ecrans/live-aquarium.css" />
 <link rel="stylesheet" href="/css/ecrans/live-openspace.css" />
+<link rel="stylesheet" href="/css/ecrans/chantiers.css" />
     <!-- LES PLUGINS ACTIFS posent ici leurs feuilles de style (src/plugins/pageplugins.js). -->
     <!--@plugins:styles-->
     <!-- Le thème avant le premier rendu. Un FICHIER et non un script en ligne : la politique
@@ -134,6 +135,8 @@
     <!--@include html/ecrans/jira.html-->
 
     <!--@include html/ecrans/notes.html-->
+
+    <!--@include html/ecrans/chantiers.html-->
 
 
     <!--@include html/ecrans/reglages.html-->
@@ -208,6 +211,7 @@
 <script src="/i18n/pipelines-ecran.js"></script>
 <script src="/i18n/pipelines-editeur.js"></script>
 <script src="/i18n/live.js"></script>
+<script src="/i18n/chantiers.js"></script>
 <!-- Les dictionnaires des plugins actifs, AVANT le moteur qui les lit ; puis leurs déclarations d'écran, en JSON (pas un script : du texte que js/transverse/plugins.js lit). -->
 <!--@plugins:i18n-->
 <!--@plugins:meta-->
@@ -253,6 +257,7 @@
 <script src="/js/transverse/presence.js"></script>
 <script src="/js/transverse/frise.js"></script>
 <script src="/js/transverse/activite-entete.js"></script>
+<script src="/js/transverse/chantiers.js"></script>
 <script src="/js/ecrans/reviews/liste.js"></script>
 <script src="/js/ecrans/reviews/merge.js"></script>
 <script src="/js/ecrans/reviews/rapports.js"></script>
@@ -324,6 +329,7 @@
 <script src="/js/ecrans/sessions/suivi-jira.js"></script>
 <script src="/js/ecrans/sessions/apres-merge.js"></script>
 <script src="/js/ecrans/sessions/contexte.js"></script>
+<script src="/js/ecrans/sessions/chantier-champ.js"></script>
 <script src="/js/ecrans/git/actions.js"></script>
 <script src="/js/ecrans/git/explorateur.js"></script>
 <script src="/js/ecrans/git/navigation.js"></script>
@@ -412,6 +418,8 @@
 <script src="/js/ecrans/live/openspace.js"></script>
 <script src="/js/ecrans/live/openspace-dessin.js"></script>
 <script src="/js/ecrans/live/aquarium-choix.js"></script>
+<script src="/js/ecrans/chantiers/liste.js"></script>
+<script src="/js/ecrans/chantiers/page.js"></script>
 <!-- Le bundle de chaque plugin actif (/plugins/<nom>/bundle.js) : après tous les écrans, avant le câblage. -->
 <!--@plugins:scripts-->
 <script src="/js/demarrage.js"></script>
