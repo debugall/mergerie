@@ -4753,11 +4753,15 @@ décisions actives, après les consignes permanentes, encadrées comme une donn�
 peut pas réécrire le protocole). Une session dans **deux** chantiers reçoit les deux blocs, chacun sous son
 nom, mais sous **un seul budget commun** (*Réglages → Sessions IA → Décisions de chantier dans un prompt*,
 2 000 caractères par défaut) : les épinglées d'abord, puis les plus récemment confirmées ; une ligne dit
-combien sont restées de côté. La carte de session dit « 3 décisions du chantier transmises ».
+combien sont restées de côté. La carte de session dit « 3 décisions du chantier transmises ». **Sans décision
+à transmettre** — le chantier n'en a aucune, ou aucune ne vaut pour les dépôts de la session —, **rien**
+n'entre dans le prompt : ni consigne, ni nom, ni but du chantier.
 
 **D'où viennent les décisions** — toujours validées par un humain :
 
-1. **La saisie directe**, sur la page.
+1. **La saisie directe**, sur la page. Le champ facultatif **Dépôts concernés** limite la décision à certains
+   dépôts du chantier (ceux de son périmètre, de ses MR et de ses sessions ; un filtre masque sans décocher) :
+   une session ou une review sur un autre dépôt ne la reçoit pas. Rien de coché : elle vaut partout.
 2. **Une réponse à une question d'agent** : sur une session d'un chantier, chaque question porte la case
    **Garder comme décision du chantier**. Cochée, la question devient le titre, la réponse (le libellé de
    l'option choisie) le corps.

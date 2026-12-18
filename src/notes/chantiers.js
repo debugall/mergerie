@@ -550,6 +550,24 @@ function contenu(res) {
 }
 
 /** La page complète d'un chantier. `opts` : seuils des blocages. */
+/* LES DÉPÔTS DU CHANTIER : ceux de son périmètre (dépôts et groupes), puis ceux de ses MR et de ses sessions —
+   ce parmi quoi une décision peut limiter sa portée. Une référence `forge/projet`, comme la portée elle-même. */
+function depotsDe(w, res) {
+  const ids = new Set();
+  const ctx = contexte(w);
+  if (ctx.perimetre) for (const id of ctx.perimetre) ids.add(id);
+  const mids = [...res.mr.keys()];
+  if (mids.length) for (const r of db.prepare(`SELECT DISTINCT repo_id FROM mr WHERE id IN (${mids.map(() => '?').join(',')})`).all(...mids)) ids.add(r.repo_id);
+  const tids = [...res.task.keys()];
+  if (tids.length) for (const r of db.prepare(`SELECT DISTINCT repo_id FROM task_target WHERE task_id IN (${tids.map(() => '?').join(',')})`).all(...tids)) ids.add(r.repo_id);
+  const out = [];
+  for (const id of ids) {
+    const r = db.prepare('SELECT forge, project FROM repo WHERE id = ?').get(id);
+    if (r) out.push({ ref: `${r.forge || 'gitlab'}/${r.project}`, project: r.project });
+  }
+  return out.sort((a, b) => a.project.localeCompare(b.project));
+}
+
 function page(uid, opts = {}) {
   const w = exiger(uid);
   const res = resoudre(w);
@@ -564,6 +582,7 @@ function page(uid, opts = {}) {
     avancement: avancement(w, res),
     blocages: blocages(w, res, opts),
     blocages_acceptes: blocagesAcceptes(w, res, opts),
+    depots: depotsDe(w, res),
     contenu: contenu(res),
     tickets: ticketsDe(w.uid),
     appels_rafraichir: appelsRafraichir(w),

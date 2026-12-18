@@ -43,6 +43,17 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await ligne.waitFor();
     assert.match(await ligne.textContent(), /feat\/sepa\*/, 'la raison : le préfixe de branche');
 
+    // Ajouter une décision limitée à un dépôt du chantier (le filtre masque sans décocher).
+    await page.fill('#chantierDecisionForm [data-chdepots-filtre]', 'zzz');
+    await page.locator('#chantierDecisionForm [data-chdepot="grp/pay"]').waitFor({ state: 'hidden' });
+    await page.fill('#chantierDecisionForm [data-chdepots-filtre]', '');
+    await page.click('#chantierDecisionForm [name="scope_repos"][value="gitlab/grp/pay"]');
+    await page.fill('#chantierDecisionForm [name="title"]', 'Idempotence côté pay');
+    await page.click('#chantierDecisionForm [type=submit]');
+    await page.locator('#chantierDecisions .chantier-decision', { hasText: 'Idempotence côté pay' }).waitFor();
+    const lues = await app.api('GET', `/api/workspaces/${ws.uid}`).then((r) => r.body.decisions);
+    assert.deepEqual(lues.find((x) => x.title === 'Idempotence côté pay').scope_repos, ['gitlab/grp/pay']);
+
     // Ajouter une décision.
     await page.fill('#chantierDecisionForm [name="title"]', 'Pas de retry côté front');
     await page.click('#chantierDecisionForm [type=submit]');

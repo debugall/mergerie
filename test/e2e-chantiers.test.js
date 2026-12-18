@@ -130,6 +130,33 @@ describe('Chantiers', () => {
     assert.doesNotMatch(decisions.blocPour('mr', mrBranche, { repoIds: [repoA] }).texte, /Front seulement/);
   });
 
+  test('la page liste les dépôts du chantier, parmi lesquels une décision limite sa portée', async () => {
+    const ws = (await app.api('GET', '/api/workspaces')).body.find((w) => w.name === 'Paiement');
+    const p = (await app.api('GET', `/api/workspaces/${ws.uid}`)).body;
+    assert.ok(p.depots.some((x) => x.ref === 'gitlab/grp/api' && x.project === 'grp/api'), 'le dépôt de ses MR');
+    const d = (await app.api('POST', `/api/workspaces/${ws.uid}/decisions`, { title: 'API seulement', scope_repos: ['gitlab/grp/api'] })).body;
+    assert.deepEqual(d.scope_repos, ['gitlab/grp/api']);
+    assert.match(decisions.blocPour('mr', mrBranche, { repoIds: [repoA] }).texte, /API seulement/);
+  });
+
+  test('un chantier SANS décision n’ajoute rien au prompt : ni consigne, ni nom, ni but', async () => {
+    const d = app.db;
+    const ws = (await app.api('POST', '/api/workspaces', { name: 'Vide', goal: 'Un but', criteria: { branches: ['feat/vide'] } })).body;
+    const taskId = d.prepare(`INSERT INTO task (uid, repo_id, branch, kind, prompt, status, created_at, updated_at)
+      VALUES ('t-vide', ?, 'feat/vide-1', 'code', 'Coder', 'new', datetime('now'), datetime('now'))`).run(repoA).lastInsertRowid;
+    d.prepare("INSERT INTO task_target (task_id, repo_id, branch, status) VALUES (?, ?, 'feat/vide-1', 'new')").run(taskId, repoA);
+    assert.equal(decisions.apercu(ws.uid).texte, '');
+    const prompt = require('../src/session/taskrunner').buildCodePrompt(d.prepare('SELECT * FROM task WHERE id = ?').get(taskId));
+    assert.doesNotMatch(prompt, /DÉCISIONS DE CHANTIER|Vide|Un but|<<<DECISIONS/);
+    // Une décision limitée à un AUTRE dépôt : rien non plus pour cette session.
+    await app.api('POST', `/api/workspaces/${ws.uid}/decisions`, { title: 'Ailleurs', scope_repos: ['gitlab/grp/web'] });
+    assert.equal(decisions.apercu(ws.uid, { repoIds: [repoA] }).texte, '');
+    assert.doesNotMatch(require('../src/session/taskrunner').buildCodePrompt(d.prepare('SELECT * FROM task WHERE id = ?').get(taskId)), /DÉCISIONS DE CHANTIER/);
+    d.prepare('DELETE FROM task_target WHERE task_id = ?').run(taskId);
+    d.prepare('DELETE FROM task WHERE id = ?').run(taskId);
+    await app.api('DELETE', `/api/workspaces/${ws.uid}`);
+  });
+
   test('propositions d’agent : lues dans la sortie, jamais partagées ni transmises avant acceptation', async () => {
     const ws = (await app.api('GET', '/api/workspaces')).body.find((w) => w.name === 'Paiement');
     const sortie = `travail fait\n${decisions.DEBUT('n0nce')}\n- Montants en centimes | évite les flottants\n- Montants en centimes | doublon\n${decisions.FIN('n0nce')}`;

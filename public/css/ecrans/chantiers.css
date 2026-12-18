@@ -77,3 +77,10 @@
 .chantier-acceptes { margin-top: 6px; }
 .chantier-acceptes summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); }
 .chantier-acceptes .chantier-ligne { opacity: .75; }
+/* La portée d'une décision : les dépôts du chantier, cochables, filtrables. */
+.chantier-decision-depots { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px 8px; margin: 0; }
+.chantier-decision-depots legend { font-size: var(--fs-xs); color: var(--muted); padding: 0 4px; }
+.chantier-depots-filtre { width: 100%; max-width: 280px; margin-bottom: 6px; }
+.chantier-depots-liste { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 120px; overflow: auto; }
+.chantier-depot { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
+.chantier-depot[hidden] { display: none; }

@@ -4525,11 +4525,15 @@ receives its active decisions, after the standing instructions, framed as untrus
 rewrite the protocol). A session in **two** workspaces receives both blocks, each under its name, but under
 **one shared budget** (*Settings → AI sessions → Workspace decisions in a prompt*, 2,000 characters by
 default): pinned first, then the most recently confirmed; a line says how many were left out. The session card
-says “3 workspace decisions passed on”.
+says “3 workspace decisions passed on”. **With no decision to pass on** — the workspace has none, or none
+applies to the session's repositories — **nothing** goes into the prompt: no instruction, no workspace name or
+goal.
 
 **Where decisions come from** — always validated by a person:
 
-1. **Typing one** on the page.
+1. **Typing one** on the page. The optional **Repositories concerned** field limits the decision to some of
+   the workspace's repositories (those of its scope, its MRs and its sessions; a filter hides without
+   unticking): a session or a review on another repository does not receive it. None ticked: it applies everywhere.
 2. **An answer to an agent's question**: on a session of a workspace, each question carries the box **Keep as a
    workspace decision**. Ticked, the question becomes the title, the answer (the chosen option's label) the body.
 3. **A disputed review finding**: on an MR of a workspace, **Disagree** opens a line under the finding; the

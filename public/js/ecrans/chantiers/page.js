@@ -99,6 +99,18 @@ function chantierDecisionHtml(d) {
   </div>`;
 }
 
+/* LA PORTÉE d'une décision : facultative, parmi les dépôts du chantier (ceux d'une portée déjà posée en plus,
+   pour qu'un « Remplacer » ne la perde pas). Rien de coché = tous les dépôts. Un filtre MASQUE sans décocher. */
+function chantierDepotsDecisionHtml(p) {
+  const refs = new Map((p.depots || []).map((d) => [d.ref, d.project]));
+  for (const d of p.decisions || []) for (const r of d.scope_repos || []) if (!refs.has(r)) refs.set(r, r.replace(/^[^/]+\//, ''));
+  if (!refs.size) return '';
+  const lignes = [...refs].map(([ref, projet]) => `<label class="chantier-depot" data-chdepot="${esc(projet.toLowerCase())}"><input type="checkbox" name="scope_repos" value="${esc(ref)}" /> <span>${esc(projet)}</span></label>`).join('');
+  return `<fieldset class="chantier-decision-depots"><legend>${esc(tr('chantier.ui.decision-depots'))}</legend>
+    <input type="search" class="chantier-depots-filtre" data-chdepots-filtre placeholder="${esc(tr('chantier.ui.filtrer-depots'))}" aria-label="${esc(tr('chantier.ui.filtrer-depots'))}" />
+    <div class="chantier-depots-liste">${lignes}</div></fieldset>`;
+}
+
 function chantierDecisionsHtml(p) {
   const ds = p.decisions || [];
   return `<div class="chantier-bloc" id="chantierDecisions"><h3>${esc(tr('chantier.ui.decisions'))} <span class="muted">${ds.filter((d) => d.status === 'active').length}</span></h3>
@@ -106,6 +118,7 @@ function chantierDecisionsHtml(p) {
     <form class="chantier-decision-form" id="chantierDecisionForm">
       <input name="title" maxlength="300" placeholder="${esc(tr('chantier.ui.decision-titre'))}" aria-label="${esc(tr('chantier.ui.decision-titre'))}" required />
       <textarea name="body" rows="2" maxlength="4000" placeholder="${esc(tr('chantier.ui.decision-pourquoi'))}" aria-label="${esc(tr('chantier.ui.decision-pourquoi'))}"></textarea>
+      ${chantierDepotsDecisionHtml(p)}
       <input type="hidden" name="replace" value="" />
       <div class="chantier-form-actions"><button type="submit" class="btn btn-primary btn-sm">${esc(tr('chantier.ui.decision-ajouter'))}</button></div>
     </form></div>`;
@@ -249,6 +262,7 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
     const f = $('#chantierDecisionForm');
     const d = (p.decisions || []).find((x) => x.uid === uid);
     f.elements.replace.value = uid;
+    for (const c of f.querySelectorAll('[name="scope_repos"]')) c.checked = !!(d && (d.scope_repos || []).includes(c.value));
     f.elements.title.value = d ? d.title : '';
     f.elements.body.value = d ? d.body : '';
     f.querySelector('[type=submit]').textContent = tr('chantier.ui.remplacer');
@@ -264,11 +278,21 @@ $('#chantierPage') && $('#chantierPage').addEventListener('submit', async (e) =>
   if (e.target.id !== 'chantierDecisionForm') return;
   e.preventDefault();
   const f = e.target;
-  const corps = { title: f.elements.title.value, body: f.elements.body.value };
+  const corps = {
+    title: f.elements.title.value, body: f.elements.body.value,
+    scope_repos: [...f.querySelectorAll('[name="scope_repos"]:checked')].map((c) => c.value),
+  };
   const remplace = f.elements.replace.value;
   try {
     if (remplace) await api(`/workspace-decisions/${remplace}/replace`, { method: 'POST', body: corps });
     else await api(`/workspaces/${chantierPage.uid}/decisions`, { method: 'POST', body: corps });
   } catch (err) { toast(err.message, true); return; }
   await chargerPageChantier(chantierPage.uid);
+});
+
+// Le filtre des dépôts d'une décision : masque les lignes, ne décoche rien.
+document.addEventListener('input', (e) => {
+  if (!e.target.matches || !e.target.matches('[data-chdepots-filtre]')) return;
+  const q = e.target.value.trim().toLowerCase();
+  for (const l of e.target.closest('fieldset').querySelectorAll('[data-chdepot]')) l.hidden = Boolean(q) && !l.dataset.chdepot.includes(q);
 });

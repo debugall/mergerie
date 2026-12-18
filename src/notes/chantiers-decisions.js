@@ -195,6 +195,10 @@ function blocDe(ws, genre, repoIds = []) {
     retenues.push(x);
     taille += l.length;
   }
+  /* AUCUNE DÉCISION À TRANSMETTRE (le chantier n'en a pas, ou aucune ne vaut pour ces dépôts) : RIEN n'entre
+     dans le prompt — ni la consigne, ni le nom et le but du chantier. Un en-tête sans décision ne disait rien
+     d'utile à l'agent et lui coûtait du contexte. */
+  if (!retenues.length) return { texte: '', n: 0, epinglees: 0, omises: 0, chantiers: ws };
   const parChantier = ws.map((w) => {
     const complet = chantiers.parUid(w.uid);
     const lignes = retenues.filter((x) => x.w.uid === w.uid).map(ligneDe);

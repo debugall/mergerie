@@ -233,7 +233,7 @@ function chantierTache(task, { proposer = false } = {}) {
     const repoIds = db.prepare('SELECT repo_id FROM task_target WHERE task_id = ?').all(task.id).map((r) => r.repo_id);
     const b = decisionsChantier.blocPour('task', task.id, { repoIds });
     decisionsChantier.noterTransmises('task', task.id, b.chantiers.length ? b.n : null);
-    if (!b.chantiers.length) return '';
+    if (!b.texte) return '';   // hors chantier, ou aucune décision à transmettre : rien dans le prompt
     return proposer ? `${b.texte}\n\n${decisionsChantier.instruction(nonceDecisionsTache(task))}` : b.texte;
   } catch { return ''; }
 }

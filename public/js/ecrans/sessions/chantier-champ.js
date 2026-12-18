@@ -49,6 +49,7 @@ async function majApercuChantier() {
       ? tr('chantier.apercu.titre', { n: r.n, count: r.n })
       : tr('chantier.apercu.aucune');
     box.querySelector('.task-chantier-apercu-texte').textContent = r.texte || '';
+    box.querySelector('.task-chantier-apercu-texte').hidden = !r.texte;   // rien à montrer : le prompt n'est pas touché
     box.hidden = false;
   } catch { if (seq === apercuSeq) box.hidden = true; }
 }
