@@ -67,23 +67,49 @@ const planVerifRunHtml = (run, titre) => `<div class="pv-run"><div class="pv-run
     classe: 'pv-step', attrs: ` data-etat="${esc(s.etat)}"`,
   })).join('')}</ol></div>`;
 
+/* LA DERNIÈRE EXÉCUTION DE CHAQUE VÉRIFICATEUR, tous lancements confondus. « Lancer seul » ouvre un
+   lancement où les autres sont « non lancés » : lire le seul dernier lancement les montrait jamais
+   lancés alors qu'ils avaient tourné la veille. On prend, pour la n-ième occurrence d'un vérificateur
+   dans la préparation, l'étape partie le plus récemment (`lance_at`) parmi les n-ièmes occurrences
+   de chaque lancement. */
+function planVerifDernieres(p) {
+  const occ = new Map();
+  return p.verifiers.map((v) => {
+    const n = occ.get(v.id) || 0; occ.set(v.id, n + 1);
+    let mieux = null;
+    for (const run of p.runs) {
+      let vu = 0;
+      const k = run.steps.findIndex((s) => s.verifier_id === v.id && vu++ === n);
+      const s = k >= 0 ? run.steps[k] : null;
+      if (!s || !s.lance_at) continue;
+      if (!mieux || s.lance_at > mieux.s.lance_at) mieux = { run, s, k };
+    }
+    return mieux;
+  });
+}
+
+const planVerifDateHtml = (s) => (s && s.lance_at
+  ? `<span class="muted pv-date" title="${esc(tr('git.verif.launched-at-title'))}">${esc(fmtDateHour(s.lance_at))}</span>` : '');
+
 function planVerifTableHtml(p, dernier) {
   const pris = new Set();
+  const dernieres = planVerifDernieres(p);
   const lignes = p.verifiers.map((v, i) => {
-    const k = dernier ? dernier.steps.findIndex((s, j) => !pris.has(j) && s.verifier_id === v.id) : -1;
-    if (k >= 0) pris.add(k);
-    const s = k >= 0 ? dernier.steps[k] : null;
-    const etat = s ? planVerifEtatHtml(s)
-      : `<span class="muted pv-jamais">${esc(tr(dernier ? 'git.verif.not-in-run' : 'git.verif.state.not_run'))}</span>`;
+    const m = dernieres[i];
+    if (m && m.run === dernier) pris.add(m.k);
+    const s = m ? m.s : null;
+    const etat = s ? `${planVerifEtatHtml(s)} ${planVerifDateHtml(s)}`
+      : `<span class="muted pv-jamais">${esc(tr('git.verif.never-run-one'))}</span>`;
     // Une étape à reprendre se relance dans son lancement ; sinon, le vérificateur part seul, hors séquence.
-    const action = (s && planVerifBoutonEtape(dernier, s, k))
+    const action = (s && planVerifBoutonEtape(m.run, s, m.k))
       || `<button type="button" class="btn btn-sm btn-ghost" data-pvone="${p.id}:${i}" title="${esc(tr('git.verif.run-one-title'))}"${p.running || !v.name ? ' disabled' : ''}>${svgIco('play')} ${esc(tr('git.verif.run-alone'))}</button>`;
     return planVerifLigneHtml({ rang: `${i + 1}`, nom: v.name || tr('git.verif.verifier-gone'), etat, action,
       classe: s ? 'pv-step' : '', attrs: s ? ` data-etat="${esc(s.etat)}"` : '' });
   });
   // Une étape du dernier lancement dont le vérificateur a quitté la préparation : montrée, grisée.
+  const presents = new Set(p.verifiers.map((v) => v.id));
   if (dernier) dernier.steps.forEach((s, j) => {
-    if (pris.has(j)) return;
+    if (pris.has(j) || presents.has(s.verifier_id)) return;
     lignes.push(planVerifLigneHtml({ rang: '–', nom: s.verifier_name || '?', etat: planVerifEtatHtml(s),
       action: planVerifBoutonEtape(dernier, s, j), classe: 'pv-step pv-hors', attrs: ` data-etat="${esc(s.etat)}"` }));
   });

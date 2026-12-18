@@ -175,6 +175,50 @@ describe('Git → Vérificateur', () => {
     assert.equal((await app.api('POST', `/api/verif-plans/${plan.id}/run`, { index: 3 })).status, 400, 'hors de la liste');
   });
 
+  /* LA DERNIÈRE EXÉCUTION DE CHAQUE VÉRIFICATEUR, pas le seul dernier lancement : « Lancer seul » ouvre un
+     lancement où les autres sont « non lancés », et la carte les disait jamais lancés. Chacun montre son
+     dernier statut et sa date de lancement ; un vérificateur qui n'a jamais tourné le dit. */
+  test('chaque vérificateur montre son dernier statut et sa date, tous lancements confondus', async (t) => {
+    if (!navigateurDispo().dispo) { t.skip(MSG_NAVIGATEUR); return; }
+    const un = await verificateur('pv-der-un', 'exit 0', [aId]);
+    const deux = await verificateur('pv-der-deux', 'exit 1', [aId]);
+    const trois = await verificateur('pv-der-trois', 'exit 0', [aId]);
+    const plan = (await app.api('POST', '/api/verif-plans', {
+      name: 'Dernières exécutions', targets: [{ repo_id: aId, branch: 'develop' }], verifier_ids: [un.id, deux.id, trois.id],
+    })).body;
+    assert.equal((await app.api('POST', `/api/verif-plans/${plan.id}/run`, { index: 0 })).status, 200);
+    await attendreFin(plan.id);
+    assert.equal((await app.api('POST', `/api/verif-plans/${plan.id}/run`, { index: 1 })).status, 200);
+    const fin = await attendreFin(plan.id);
+    assert.equal(fin.runs.length, 2);
+    assert.deepEqual(fin.runs[0].steps.map((s) => s.etat), ['not_run', 'done', 'not_run'], 'le dernier lancement ne porte que le deuxième');
+    assert.ok(fin.runs[1].steps[0].lance_at, 'une étape partie a sa date de lancement');
+    assert.equal(fin.runs[0].steps[0].lance_at, null, 'une étape non lancée n’en a pas');
+
+    const nav = await lancerNavigateur();
+    const page = await nav.newPage({ viewport: { width: 1400, height: 950 } });
+    const erreurs = [];
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    try {
+      await afficherMenusOptionnels(page);
+      await page.goto(app.base);
+      await page.locator('nav button[data-tab="git"]').click();
+      await page.locator('#tab-git .subnav [data-gsub="verif"]').click();
+      const lignes = page.locator(`#planVerifList .pv-card[data-plan="${plan.id}"] .pv-courant .pv-row`);
+      await lignes.first().waitFor();
+      assert.equal(await lignes.count(), 3, 'une ligne par vérificateur, rien de plus');
+      // Le premier a tourné dans le lancement d'AVANT : vert, avec sa date — plus « non lancé ».
+      await lignes.nth(0).locator('.tag.verify.ok').waitFor();
+      assert.equal(await lignes.nth(0).locator('.pv-date').count(), 1, 'la date du premier');
+      assert.equal(await lignes.nth(1).locator('.pv-date').count(), 1, 'la date du deuxième');
+      assert.equal(await lignes.nth(1).locator('.tag.verify.ok').count(), 0, 'le deuxième est rouge');
+      // Le troisième n'a jamais tourné : il le dit, sans date.
+      assert.equal(await lignes.nth(2).locator('.pv-jamais').count(), 1);
+      assert.equal(await lignes.nth(2).locator('.pv-date').count(), 0);
+      assert.deepEqual(erreurs, []);
+    } finally { await nav.close(); }
+  });
+
   test('une préparation se refuse sans dépôt, sans vérificateur, ou avec un vérificateur qui n’en couvre aucun', async () => {
     const seulB = await verificateur('pv-seul-b', 'exit 0', [bId]);
     const tente = (corps) => app.api('POST', '/api/verif-plans', { name: 'refusée', ...corps });
@@ -189,16 +233,17 @@ describe('Git → Vérificateur', () => {
     assert.equal((await tente({ targets: [{ repo_id: aId, branch: '--upload-pack=x' }], verifier_ids: [seulB.id] })).status, 400, 'une ref qui serait une option');
   });
 
-  test('le nom se change, et la liste est rangée par nom', async () => {
+  test('le nom se change, et la liste est rangée par date de création, la plus récente d’abord', async () => {
     const v = await verificateur('pv-nom', 'exit 0', [aId]);
     const corps = { targets: [{ repo_id: aId, branch: 'develop' }], verifier_ids: [v.id] };
     const p = (await app.api('POST', '/api/verif-plans', { ...corps, name: 'zz provisoire' })).body;
-    const renomme = await app.api('PUT', `/api/verif-plans/${p.id}`, { ...corps, name: 'Aaa nocturne' });
+    const renomme = await app.api('PUT', `/api/verif-plans/${p.id}`, { ...corps, name: 'Zzz nocturne' });
     assert.equal(renomme.status, 200, JSON.stringify(renomme.body));
-    assert.equal(renomme.body.name, 'Aaa nocturne');
-    const noms = (await app.api('GET', '/api/verif-plans')).body.map((x) => x.name);
-    assert.deepEqual(noms, [...noms].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
-    assert.equal(noms[0], 'Aaa nocturne');
+    assert.equal(renomme.body.name, 'Zzz nocturne');
+    const liste = (await app.api('GET', '/api/verif-plans')).body;
+    assert.equal(liste[0].id, p.id, 'la dernière créée ouvre la liste, quel que soit son nom');
+    const dates = liste.map((x) => x.created_at);
+    assert.deepEqual(dates, [...dates].sort().reverse(), 'rangées par date de création décroissante');
   });
 
   test('un dépôt non couvert sans clone local arrête le run en le disant', async () => {

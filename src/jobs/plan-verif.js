@@ -90,7 +90,8 @@ function supprimerPlan(id) {
 }
 function plans() {
   // Par nom : on vient y chercher « la recette du vendredi », pas la dernière créée.
-  return db.prepare('SELECT id FROM verif_plan ORDER BY name COLLATE NOCASE, id DESC').all().map((p) => planParId(p.id));
+  // La plus récente d'abord : c'est celle qu'on vient de préparer, et celle qu'on relance le plus.
+  return db.prepare('SELECT id FROM verif_plan ORDER BY created_at DESC, id DESC').all().map((p) => planParId(p.id));
 }
 function lancementsDe(planId) {
   return db.prepare('SELECT id FROM verif_plan_run WHERE plan_id = ? ORDER BY id DESC').all(Number(planId)).map((r) => runParId(r.id));

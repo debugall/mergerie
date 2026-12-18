@@ -17,8 +17,12 @@ function vueRun(run) {
     id: run.id, created_at: run.created_at,
     steps: planVerif.etatEtapes(run).map((s) => {
       const v = s.verification_id ? db.prepare('SELECT * FROM verification WHERE id = ?').get(s.verification_id) : null;
+      /* QUAND l'étape est partie : sa vérification, ou le lancement pour une étape refusée ou en attente.
+         Une étape non lancée n'a pas de date — c'est ce qui la distingue d'une exécution. */
+      const lanceAt = v ? (v.started_at || v.created_at) : (s.etat === 'not_run' ? null : run.created_at);
       return {
         verifier_id: s.verifier_id, verifier_name: s.verifier_name, etat: s.etat, erreur: s.erreur || null,
+        lance_at: lanceAt,
         verification: v ? resumeVerification(detailVerification(v)) : null,
       };
     }),

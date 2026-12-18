@@ -2777,7 +2777,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   the local clone. A tag the tool cannot date is **counted separately**, never placed at random; an
   unreachable repository is named.
 - **Verifier** — **verification preparations** you run again whenever you want. **`Prepare a verification`**:
-  give it a **name** (“Friday acceptance” — that is how you find it again, the list is sorted by name), tick repositories (filterable list), each on a **branch or a tag** (search selector, default branch
+  give it a **name** (“Friday acceptance” — that is how you find it again; the list shows the most recently created first), tick repositories (filterable list), each on a **branch or a tag** (search selector, default branch
   proposed), then one or more **verifiers** — the order you tick them in is the order they run in; a
   verifier that covers no ticked repository is greyed out, and the row says how many it covers.
   **`Create`**: the preparation joins the list. On the card, each verifier has its own **`Run`** button to
@@ -2794,7 +2794,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   covers**; the **preparation's other repositories** are put on their ref **in your local clone** (found in
   the declared local directories, Settings → Repositories, by its `origin` remote) for its run, then put back
   where they were — the same guard rails as *in place* mode: a clone with tracked changes, or none found,
-  stops the run and says so. The card is **one table, a row per verifier**: its rank, its name, its last run's verdict (which opens the report) and a single action on the right — **`Run`** / **`Run again`** for a step to pick up, otherwise **`Run alone`**, outside the sequence. So the last run is on the card, the previous ones in a collapsible history.
+  stops the run and says so. The card is **one table, a row per verifier**: its rank, its name, the verdict of **its own last run** — whichever run it was in, so a verifier run alone does not turn the others into *not run* — with **when it started**, or *never run*, and a single action on the right — **`Run`** / **`Run again`** for a step to pick up, otherwise **`Run alone`**, outside the sequence. So the last run is on the card, the previous ones in a collapsible history.
   Preparations are **personal**: they do not go to the shared data repository (verification reports do).
 
 > ⚠️ **A branch's origin is an inference, not a fact.** Git records nowhere which branch a branch was
