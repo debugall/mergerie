@@ -411,7 +411,8 @@ async function rafraichirTickets(uid, cfg, source = null) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const i of lus) ins.run(w.uid, i.key, i.summary || '', i.status || '', i.statusCategory || '', assigne(i.assignee), i.epic || null, now);
   })();
-  return { tickets: ticketsDe(w.uid).length, appels: appelsRafraichir(w) };
+  // L'epic elle-même n'est pas un ticket du décompte (l'avancement ne la compte pas non plus).
+  return { tickets: ticketsDe(w.uid).filter((x) => !w.criteria.epics.includes(x.ticket_key)).length, appels: appelsRafraichir(w) };
 }
 
 /** Une clé de ticket du chantier passe ailleurs dans Mergerie avec son statut : la photo suit, sans appel. */

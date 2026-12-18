@@ -327,10 +327,19 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
   });
 
   test('tickets : « Sortir » range le ticket sous « sortis », « Remettre » le ramène', async () => {
-    app.db.prepare(`INSERT INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, epic_key, fetched_at)
-      VALUES (?, 'SEPA-9', 'Pas pour nous', 'À faire', 'new', 'SEPA-1', datetime('now'))`).run(ws.uid);
+    // L'epic en critère, PUIS la photo (changer les epics relit Jira et remplace la photo).
+    const avant = (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.criteria;
+    await app.api('PUT', `/api/workspaces/${ws.uid}`, { criteria: { ...avant, epics: ['SEPA-1'] } });
+    const tk = app.db.prepare(`INSERT OR REPLACE INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, epic_key, fetched_at)
+      VALUES (?, ?, ?, 'À faire', 'new', 'SEPA-1', datetime('now'))`);
+    tk.run(ws.uid, 'SEPA-1', 'L’epic');
+    tk.run(ws.uid, 'SEPA-9', 'Pas pour nous');
     await page.locator('nav button[data-tab="chantiers"]').click();
     await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    // L'epic est listée, mais ni comptée ni « sortable ».
+    await page.locator('#chantierTickets .chantier-ligne', { hasText: 'SEPA-1' }).waitFor();
+    assert.equal((await page.locator('#chantierTickets h3 .muted').textContent()).trim(), '1');
+    assert.equal(await page.locator('#chantierTickets [data-chticket-sortir="SEPA-1"]').count(), 0);
     await page.locator('#chantierTickets [data-chticket-sortir="SEPA-9"]').click();
     const sortis = async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.tickets_sortis.map((x) => x.ticket_key);
     await attendreServeur(async () => (await sortis()).includes('SEPA-9'), 'le ticket sorti');

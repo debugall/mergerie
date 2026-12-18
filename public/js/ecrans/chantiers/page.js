@@ -88,7 +88,8 @@ function chantierTicketsHtml(p) {
   const sortir = (tk) => (p.criteria.epics.includes(tk.ticket_key) ? ''
     : `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chticket-sortir="${esc(tk.ticket_key)}" title="${esc(tr('chantier.tickets.sortir'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>`);
   const lignes = (p.tickets || []).map((tk) => chantierLigne({
-    href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, extra: chantierTicketExtra(tk) + sortir(tk), pioche: `ticket|${tk.ticket_key}`,
+    href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, pioche: `ticket|${tk.ticket_key}`,
+    extra: (p.criteria.epics.includes(tk.ticket_key) ? `<span class="chantier-raison">${esc(tr('chantier.tickets.epic'))}</span>` : '') + chantierTicketExtra(tk) + sortir(tk),
   }));
   const sortis = p.tickets_sortis || [];
   if (!lignes.length && !sortis.length) return '';
@@ -96,7 +97,9 @@ function chantierTicketsHtml(p) {
     href: tk.url || '', externe: true, titre: `${tk.ticket_key}${tk.summary ? ` — ${tk.summary}` : ''}`,
     extra: `<span class="chantier-raison">${esc(tr('chantier.tickets.sorti-par', { who: tk.sorti_par || '—', at: fmtDate(tk.sorti_le) }))}</span><button type="button" class="btn btn-sm" data-chticket-remettre="${esc(tk.ticket_key)}">${esc(tr('chantier.tickets.remettre'))}</button>`,
   })).join('')}</details>` : '';
-  return `<div class="chantier-bloc" id="chantierTickets"><h3>${esc(tr('chantier.ui.tickets'))} <span class="muted">${lignes.length}</span></h3>${lignes.join('')}${replie}</div>`;
+  // Le décompte ne retient pas l'epic elle-même : elle est listée (son statut se lit), pas comptée — comme l'avancement.
+  const n = (p.tickets || []).filter((tk) => !p.criteria.epics.includes(tk.ticket_key)).length;
+  return `<div class="chantier-bloc" id="chantierTickets"><h3>${esc(tr('chantier.ui.tickets'))} <span class="muted">${n}</span></h3>${lignes.join('')}${replie}</div>`;
 }
 
 /* Les pages Confluence du chantier : une liste d'adresses, lues seulement quand une question les joint. */
