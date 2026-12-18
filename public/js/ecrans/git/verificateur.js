@@ -63,7 +63,7 @@ const planVerifLigneHtml = ({ rang, nom, etat, action, classe = '', attrs = '' }
 // Un lancement de l'historique : ses étapes, dans le même gabarit de ligne.
 const planVerifRunHtml = (run, titre) => `<div class="pv-run"><div class="pv-run-head">${esc(titre)}</div>
   <ol class="pv-table">${run.steps.map((s, i) => planVerifLigneHtml({
-    rang: `${i + 1}`, nom: s.verifier_name || '?', etat: planVerifEtatHtml(s), action: planVerifBoutonEtape(run, s, i),
+    rang: `${i + 1}`, nom: s.verifier_name || '?', etat: `${planVerifEtatHtml(s)} ${planVerifDureeHtml(s)}`, action: planVerifBoutonEtape(run, s, i),
     classe: 'pv-step', attrs: ` data-etat="${esc(s.etat)}"`,
   })).join('')}</ol></div>`;
 
@@ -88,8 +88,27 @@ function planVerifDernieres(p) {
   });
 }
 
+/* « 42 s », « 3 min 12 s », « 1 h 05 min » : une durée d'exécution se lit d'un coup d'œil. */
+function planVerifDuree(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ${String(s % 60).padStart(2, '0')} s`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}
+/* Finie : du départ à la fin de sa vérification. En cours : depuis son départ (la carte se relit toutes les
+   deux secondes). Refusée ou en attente : pas de durée — rien n'a tourné. */
+function planVerifDureeHtml(s) {
+  if (!s || !s.lance_at || !s.verification) return '';
+  const fin = s.termine_at ? new Date(s.termine_at) : (s.etat === 'running' ? new Date() : null);
+  if (!fin) return '';
+  const ms = fin - new Date(s.lance_at);
+  if (!(ms >= 0)) return '';
+  const cle = s.termine_at ? 'git.verif.duration' : 'git.verif.duration-running';
+  return `<span class="muted pv-duree" title="${esc(tr('git.verif.duration-title'))}">${esc(tr(cle, { d: planVerifDuree(ms) }))}</span>`;
+}
 const planVerifDateHtml = (s) => (s && s.lance_at
-  ? `<span class="muted pv-date" title="${esc(tr('git.verif.launched-at-title'))}">${esc(fmtDateHour(s.lance_at))}</span>` : '');
+  ? `<span class="muted pv-date" title="${esc(tr('git.verif.launched-at-title'))}">${esc(fmtDateHour(s.lance_at))}</span>${planVerifDureeHtml(s)}` : '');
 
 function planVerifTableHtml(p, dernier) {
   const pris = new Set();
@@ -121,13 +140,14 @@ function planVerifTableHtml(p, dernier) {
 
 function planVerifCarteHtml(p, ouverts) {
   const [dernier, ...hist] = p.runs;
-  return `<div class="card pv-card${p.running ? ' is-running' : ''}" data-plan="${p.id}">
+  return `<div class="card pv-card${p.running ? ' is-running' : ''}${p.hidden ? ' pv-masquee' : ''}" data-plan="${p.id}">
     <div class="pv-head">
-      <div class="pv-titre"><h4 class="pv-name">${esc(p.name || tr('git.verif.unnamed'))}</h4>
+      <div class="pv-titre"><h4 class="pv-name">${esc(p.name || tr('git.verif.unnamed'))}${p.hidden ? ` <span class="tag pv-tag-masquee">${esc(tr('git.verif.hidden-tag'))}</span>` : ''}</h4>
         <div class="pv-refs">${p.targets.map(planVerifRefHtml).join('')}</div></div>
       <div class="pv-actions">
         <button type="button" class="btn btn-primary btn-sm" data-pvrun="${p.id}"${p.running ? ' disabled' : ''}>${svgIco('play')} ${esc(tr(p.running ? 'git.verif.running' : 'git.verif.run'))}</button>
         <button type="button" class="btn btn-sm" data-pvpos="${p.id}" title="${esc(tr('git.verif.position-title'))}"${p.running ? ' disabled' : ''}>${svgIco('repeat')} ${esc(tr('git.verif.position'))}</button>
+        <button type="button" class="btn btn-icon btn-sm" data-pvhide="${p.id}" data-masquer="${p.hidden ? '0' : '1'}" title="${esc(tr(p.hidden ? 'git.verif.unhide' : 'git.verif.hide'))}" aria-label="${esc(tr(p.hidden ? 'git.verif.unhide' : 'git.verif.hide'))}">${svgIco(p.hidden ? 'eye' : 'eye-off')}</button>
         <button type="button" class="btn btn-icon btn-sm" data-pvedit="${p.id}" title="${esc(tr('git.verif.edit'))}" aria-label="${esc(tr('git.verif.edit'))}">${svgIco('edit')}</button>
         <button type="button" class="btn btn-icon btn-sm btn-danger" data-pvdel="${p.id}" title="${esc(tr('git.verif.delete'))}" aria-label="${esc(tr('git.verif.delete'))}">${svgIco('trash')}</button>
       </div>
@@ -139,15 +159,34 @@ function planVerifCarteHtml(p, ouverts) {
   </div>`;
 }
 
+/* Afficher les masquées : une préférence de ce navigateur, comme l'ordre des onglets. */
+const PV_MASQUEES_CLE = 'mergerie_pv_masquees';
+const planVerifVoirMasquees = () => { try { return localStorage.getItem(PV_MASQUEES_CLE) === '1'; } catch { return false; } };
+
+/* Ce que la recherche lit d'une préparation : son nom, ses dépôts et leurs refs, ses vérificateurs. */
+const planVerifTexte = (p) => [p.name, ...p.targets.flatMap((c) => [c.project, c.branch, c.tag]),
+  ...p.verifiers.map((v) => v.name)].filter(Boolean).join(' ').toLowerCase();
+
 function planVerifRendre() {
   const box = $('#planVerifList');
+  const nMasquees = planVerifPlans.filter((p) => p.hidden).length;
+  const ligne = $('#planVerifMasqueesRow');
+  if (ligne) { ligne.hidden = nMasquees === 0; $('#planVerifMasqueesN').textContent = nMasquees ? String(nMasquees) : ''; $('#planVerifMasquees').checked = planVerifVoirMasquees(); }
   if (!planVerifPlans.length) {
     box.innerHTML = emptyState({ icon: 'check', title: esc(tr('git.verif.empty')), text: esc(tr('git.verif.empty-text')) });
     return;
   }
+  const q = (($('#planVerifFiltre') || {}).value || '').trim().toLowerCase();
+  const voir = planVerifVoirMasquees();
+  const montres = planVerifPlans.filter((p) => (voir || !p.hidden) && (!q || planVerifTexte(p).includes(q)));
+  if (!montres.length) {
+    box.innerHTML = emptyState({ icon: 'search', title: esc(tr(q ? 'git.verif.no-match' : 'git.verif.all-hidden')),
+      text: esc(tr(q ? 'git.verif.no-match-text' : 'git.verif.all-hidden-text', { n: nMasquees, count: nMasquees })) });
+    return;
+  }
   // L'historique déplié le reste : la relecture toutes les deux secondes ne doit pas le refermer.
   const ouverts = new Set($$('.pv-card', box).filter((c) => { const d = $('.pv-hist', c); return d && d.open; }).map((c) => Number(c.dataset.plan)));
-  box.innerHTML = planVerifPlans.map((p) => planVerifCarteHtml(p, ouverts)).join('');
+  box.innerHTML = montres.map((p) => planVerifCarteHtml(p, ouverts)).join('');
 }
 
 /* ---------- La modale : dépôts et refs, puis vérificateurs ---------- */
@@ -305,8 +344,13 @@ $('#planVerifSave') && $('#planVerifSave').addEventListener('click', async (e) =
 /* ---------- La liste ---------- */
 
 $('#planVerifNew') && $('#planVerifNew').addEventListener('click', () => planVerifOuvrir());
+$('#planVerifFiltre') && $('#planVerifFiltre').addEventListener('input', () => planVerifRendre());
+$('#planVerifMasquees') && $('#planVerifMasquees').addEventListener('change', (e) => {
+  try { localStorage.setItem(PV_MASQUEES_CLE, e.target.checked ? '1' : '0'); } catch { /* navigation privée : le choix ne survit pas */ }
+  planVerifRendre();
+});
 $('#planVerifList') && $('#planVerifList').addEventListener('click', async (e) => {
-  const b = e.target.closest && e.target.closest('[data-pvrun],[data-pvone],[data-pvstep],[data-pvedit],[data-pvdel],[data-pvpos],[data-pvposclose]');
+  const b = e.target.closest && e.target.closest('[data-pvrun],[data-pvone],[data-pvstep],[data-pvedit],[data-pvdel],[data-pvpos],[data-pvposclose],[data-pvhide]');
   if (!b) return;
   if (b.dataset.pvposclose) { planVerifBilans.delete(Number(b.dataset.pvposclose)); planVerifRendre(); return; }
   try {
@@ -318,6 +362,13 @@ $('#planVerifList') && $('#planVerifList').addEventListener('click', async (e) =
       localProjectsCache.clear();
       navBranchCache.clear();
       planVerifRendre();
+      return;
+    }
+    if (b.dataset.pvhide) {
+      const masquer = b.dataset.masquer === '1';
+      await busy(b, () => api(`/verif-plans/${b.dataset.pvhide}/hidden`, { method: 'POST', body: { hidden: masquer } }));
+      toast(tr(masquer ? 'git.verif.hidden-toast' : 'git.verif.unhidden-toast'));
+      planVerifCharger();
       return;
     }
     if (b.dataset.pvedit) { planVerifOuvrir(planVerifPlans.find((p) => p.id === Number(b.dataset.pvedit))); return; }

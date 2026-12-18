@@ -88,8 +88,12 @@ function modifierPlan(id, body) {
 function supprimerPlan(id) {
   db.prepare('DELETE FROM verif_plan WHERE id = ?').run(Number(id));
 }
+function masquerPlan(id, masque) {
+  if (!planParId(id)) throw new Error(t('err.plan.not-found'));
+  db.prepare('UPDATE verif_plan SET hidden = ? WHERE id = ?').run(masque ? 1 : 0, Number(id));
+  return planParId(id);
+}
 function plans() {
-  // Par nom : on vient y chercher « la recette du vendredi », pas la dernière créée.
   // La plus récente d'abord : c'est celle qu'on vient de préparer, et celle qu'on relance le plus.
   return db.prepare('SELECT id FROM verif_plan ORDER BY created_at DESC, id DESC').all().map((p) => planParId(p.id));
 }
@@ -251,6 +255,6 @@ async function positionnerPlan(planId) {
 }
 
 module.exports = {
-  plans, planParId, creerPlan, modifierPlan, supprimerPlan, lancementsDe, runParId, etatEtapes, runActif,
+  plans, planParId, creerPlan, modifierPlan, supprimerPlan, masquerPlan, lancementsDe, runParId, etatEtapes, runActif,
   lancerPlan, lancerEtapeSeule, apresVerification, cloneLocalDe, positionnerPlan,
 };

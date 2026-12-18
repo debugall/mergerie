@@ -25,6 +25,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ### Changed
 - **Pipelines: a wider node panel.** The panel of a node is 460 px wide instead of 330, a handle on its left edge widens or narrows it (and remembers the width), the prompt field is taller, and every long text field gets the *Full screen* button the prompt had.
 - **Git → Verifier: newest preparations first, and each verifier's own last result.** The list is sorted by creation date, most recent first. On a card, every verifier shows the status of its own last run and when it started — running one verifier alone no longer shows the others as *not run*.
+- **Git → Verifier: search, hide, and run time.** A search field filters preparations by name, repository, branch or tag and verifier; a preparation can be hidden and shown again (“Show hidden”); each verifier shows how long its run took, or how long it has been running.
 - **New session: name and commit message first.** The session label and the commit message (coding only) now open the form, above the prompt.
 - **New session: “The AI may ask me questions” is ticked by default** on a fresh install. An existing install keeps its choice — tick it once in *Settings → AI sessions*.
 - **Domain agents: ticked repositories come first.** In *Where to look*, a repository you tick moves to the top of the list, and returns to its place when unticked — no more scrolling a long list to find what you chose.

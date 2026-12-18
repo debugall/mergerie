@@ -4,6 +4,12 @@
    dernier résultat et une seule action, alignée à droite. `.card` centre ses enfants : on les étire. */
 .pv-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-3); }
 .pv-card.is-running { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.pv-card.pv-masquee { opacity: .65; }
+.pv-tag-masquee { font-size: var(--fs-xs, .75rem); vertical-align: middle; }
+.pv-filtre { flex: 1 1 18rem; max-width: 26rem; }
+.pv-voir-masquees { white-space: nowrap; }
+.pv-row .pv-duree { font-variant-numeric: tabular-nums; }
+.pv-row .pv-date + .pv-duree::before { content: '·'; margin-right: var(--s-2); }
 .pv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
 .pv-titre { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; flex: 1 1 320px; }
 .pv-name { margin: 0; font-size: var(--fs-lg); font-weight: 600; text-transform: none; letter-spacing: normal; color: var(--text); overflow-wrap: anywhere; }

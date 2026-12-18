@@ -23,6 +23,9 @@ function vueRun(run) {
       return {
         verifier_id: s.verifier_id, verifier_name: s.verifier_name, etat: s.etat, erreur: s.erreur || null,
         lance_at: lanceAt,
+        /* LA DURÉE D'EXÉCUTION : du départ à la fin de sa vérification. En cours, `termine_at` est nul et
+           l'écran compte depuis `lance_at`. */
+        termine_at: v ? v.finished_at || null : null,
         verification: v ? resumeVerification(detailVerification(v)) : null,
       };
     }),
@@ -32,7 +35,7 @@ function vueRun(run) {
 function vuePlan(p) {
   const runs = planVerif.lancementsDe(p.id).slice(0, HISTORIQUE);
   return {
-    id: p.id, name: p.name, created_at: p.created_at, updated_at: p.updated_at,
+    id: p.id, name: p.name, created_at: p.created_at, updated_at: p.updated_at, hidden: !!p.hidden,
     targets: p.targets.map((c) => ({ ...c, project: (db.prepare('SELECT project FROM repo WHERE id = ?').get(c.repo_id) || {}).project || `#${c.repo_id}` })),
     verifiers: p.verifier_ids.map((id) => ({ id, name: (db.prepare('SELECT name FROM verifier WHERE id = ?').get(id) || {}).name || null })),
     running: !!runs[0] && planVerif.runActif(runs[0]),
@@ -45,6 +48,9 @@ app.get('/api/verif-plans', wrap((req, res) => {
 }));
 app.post('/api/verif-plans', wrap((req, res) => {
   res.json(vuePlan(planVerif.creerPlan(req.body)));
+}));
+app.post('/api/verif-plans/:id/hidden', wrap((req, res) => {
+  res.json(vuePlan(planVerif.masquerPlan(req.params.id, !!(req.body && req.body.hidden))));
 }));
 app.put('/api/verif-plans/:id', wrap((req, res) => {
   res.json(vuePlan(planVerif.modifierPlan(req.params.id, req.body)));

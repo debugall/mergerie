@@ -29,6 +29,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS verif_plan_run (
 db.exec('CREATE INDEX IF NOT EXISTS idx_verif_plan_run_plan ON verif_plan_run(plan_id, id)');
 // Son nom : une préparation se relance, et c'est par lui qu'on la retrouve dans la liste.
 try { db.exec("ALTER TABLE verif_plan ADD COLUMN name TEXT NOT NULL DEFAULT ''"); } catch { /* déjà présente */ }
+/* MASQUÉE : une préparation qu'on garde sans vouloir la voir tous les jours. Elle sort de la liste,
+   « Afficher les masquées » la rend. Rien d'autre ne change : elle se lance et se modifie pareil. */
+try { db.exec('ALTER TABLE verif_plan ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE verification ADD COLUMN plan_run_id INTEGER'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE verification ADD COLUMN positions_json TEXT'); } catch { /* déjà présente */ }
 

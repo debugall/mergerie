@@ -194,6 +194,8 @@ describe('Git → Vérificateur', () => {
     assert.deepEqual(fin.runs[0].steps.map((s) => s.etat), ['not_run', 'done', 'not_run'], 'le dernier lancement ne porte que le deuxième');
     assert.ok(fin.runs[1].steps[0].lance_at, 'une étape partie a sa date de lancement');
     assert.equal(fin.runs[0].steps[0].lance_at, null, 'une étape non lancée n’en a pas');
+    const finie = fin.runs[1].steps[0];
+    assert.ok(finie.termine_at && new Date(finie.termine_at) >= new Date(finie.lance_at), 'une étape finie a sa fin : sa durée se calcule');
 
     const nav = await lancerNavigateur();
     const page = await nav.newPage({ viewport: { width: 1400, height: 950 } });
@@ -211,10 +213,68 @@ describe('Git → Vérificateur', () => {
       await lignes.nth(0).locator('.tag.verify.ok').waitFor();
       assert.equal(await lignes.nth(0).locator('.pv-date').count(), 1, 'la date du premier');
       assert.equal(await lignes.nth(1).locator('.pv-date').count(), 1, 'la date du deuxième');
+      // Et la durée d'exécution de chacun, à côté de sa date.
+      assert.match(await lignes.nth(0).locator('.pv-duree').innerText(), /\d+ s/);
+      assert.match(await lignes.nth(1).locator('.pv-duree').innerText(), /\d+ s/);
+      assert.equal(await lignes.nth(2).locator('.pv-duree').count(), 0, 'pas de durée sans exécution');
       assert.equal(await lignes.nth(1).locator('.tag.verify.ok').count(), 0, 'le deuxième est rouge');
       // Le troisième n'a jamais tourné : il le dit, sans date.
       assert.equal(await lignes.nth(2).locator('.pv-jamais').count(), 1);
       assert.equal(await lignes.nth(2).locator('.pv-date').count(), 0);
+      assert.deepEqual(erreurs, []);
+    } finally { await nav.close(); }
+  });
+
+  /* MASQUER, CHERCHER. Une préparation masquée sort de la liste et revient par « Afficher les masquées » ;
+     la recherche porte sur le nom, les dépôts, les refs et les vérificateurs, et masque sans rien retirer. */
+  test('masquer et afficher une préparation, et la retrouver par la recherche', async (t) => {
+    if (!navigateurDispo().dispo) { t.skip(MSG_NAVIGATEUR); return; }
+    const v = await verificateur('pv-cherche-zebre', 'exit 0', [aId]);
+    const p = (await app.api('POST', '/api/verif-plans', { name: 'Recette du mardi', targets: [{ repo_id: aId, branch: 'develop' }], verifier_ids: [v.id] })).body;
+    assert.equal(p.hidden, false, 'affichée à la création');
+    assert.equal((await app.api('POST', '/api/verif-plans/99999/hidden', { hidden: true })).status, 400);
+
+    const nav = await lancerNavigateur();
+    const page = await nav.newPage({ viewport: { width: 1400, height: 950 } });
+    const erreurs = [];
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    try {
+      await afficherMenusOptionnels(page);
+      await page.goto(app.base);
+      await page.evaluate(() => localStorage.removeItem('mergerie_pv_masquees'));
+      await page.locator('nav button[data-tab="git"]').click();
+      await page.locator('#tab-git .subnav [data-gsub="verif"]').click();
+      const carte = page.locator(`#planVerifList .pv-card[data-plan="${p.id}"]`);
+      await carte.waitFor();
+      assert.equal(await page.locator('#planVerifMasqueesRow').isHidden(), true, 'rien de masqué : pas de case');
+
+      // La recherche, par le nom d'un vérificateur : seule cette préparation reste.
+      await page.locator('#planVerifFiltre').fill('ZEBRE');
+      await page.waitForFunction((id) => [...document.querySelectorAll('#planVerifList .pv-card')].every((c) => c.dataset.plan === String(id)), p.id);
+      await page.locator('#planVerifFiltre').fill('aucune-preparation-ne-porte-ce-nom');
+      await page.locator('#planVerifList .empty').waitFor();
+      await page.locator('#planVerifFiltre').fill('');
+      await carte.waitFor();
+
+      // Masquer : la carte sort de la liste, et le serveur le garde.
+      await carte.locator('[data-pvhide]').click();
+      await carte.waitFor({ state: 'detached' });
+      assert.equal((await app.api('GET', '/api/verif-plans')).body.find((x) => x.id === p.id).hidden, true);
+      assert.equal(await page.locator('#planVerifMasqueesN').innerText(), '1');
+
+      // « Afficher les masquées » la rend, marquée ; le choix survit au rechargement.
+      await page.locator('#planVerifMasquees').click();
+      await carte.locator('.pv-tag-masquee').waitFor();
+      await page.reload();
+      await page.locator('nav button[data-tab="git"]').click();
+      await page.locator('#tab-git .subnav [data-gsub="verif"]').click();
+      await carte.locator('.pv-tag-masquee').waitFor();
+
+      // Et le bouton de la carte l'affiche de nouveau pour de bon.
+      await carte.locator('[data-pvhide]').click();
+      await page.waitForFunction((id) => !document.querySelector(`#planVerifList .pv-card[data-plan="${id}"] .pv-tag-masquee`), p.id);
+      assert.equal((await app.api('GET', '/api/verif-plans')).body.find((x) => x.id === p.id).hidden, false);
+      assert.equal(await page.locator('#planVerifMasqueesRow').isHidden(), true);
       assert.deepEqual(erreurs, []);
     } finally { await nav.close(); }
   });

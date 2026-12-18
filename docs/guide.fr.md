@@ -2917,7 +2917,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   hasard ; un dépôt injoignable est nommé.
 - **Vérificateur** — des **préparations de vérification** qu'on relance quand on veut.
   **`Préparer une vérification`** : on lui donne un **nom** (« Recette du vendredi » — c'est par lui
-  qu'on la retrouve ; la liste montre les plus récemment créées d'abord), on coche des dépôts (liste filtrable), chacun sur une **branche ou un
+  qu'on la retrouve ; la liste montre les plus récemment créées d'abord) — une **recherche** au-dessus la filtre par nom, dépôt, branche ou tag et vérificateur, et l'œil d'une carte la **masque** (« Afficher les masquées » la rend, marquée), on coche des dépôts (liste filtrable), chacun sur une **branche ou un
   tag** (sélecteur à recherche, branche par défaut proposée), puis un ou plusieurs **vérificateurs** — l'ordre
   où on les coche est l'ordre où ils tourneront ; un vérificateur qui ne couvre aucun dépôt coché est grisé,
   et la ligne dit combien il en couvre. **`Créer`** : la préparation rejoint la liste. Sur la carte, chaque
@@ -2936,7 +2936,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   **autres dépôts de la préparation** sont mis sur leur ref **dans ton clone local** (trouvé dans les
   répertoires locaux déclarés, Réglages → Dépôts, par son remote `origin`) le temps de son run, puis remis où
   ils étaient — mêmes garde-fous que le mode *in place* : un clone avec des modifications suivies, ou
-  introuvable, arrête le run en le disant. La carte tient en **un tableau, une ligne par vérificateur** : son rang, son nom, le verdict de **sa propre dernière exécution** — quel que soit le lancement où il a tourné : un vérificateur lancé seul ne fait plus passer les autres pour *non lancés* — avec **sa date de lancement**, ou *jamais lancé*, et une seule action à droite — **`Lancer`** / **`Relancer`** pour une étape à reprendre, sinon **`Lancer seul`**, hors séquence. Le dernier lancement est donc sur la carte, les précédents dans
+  introuvable, arrête le run en le disant. La carte tient en **un tableau, une ligne par vérificateur** : son rang, son nom, le verdict de **sa propre dernière exécution** — quel que soit le lancement où il a tourné : un vérificateur lancé seul ne fait plus passer les autres pour *non lancés* — avec **sa date de lancement** et **sa durée d'exécution** (« en cours depuis… » tant qu'il tourne), ou *jamais lancé*, et une seule action à droite — **`Lancer`** / **`Relancer`** pour une étape à reprendre, sinon **`Lancer seul`**, hors séquence. Le dernier lancement est donc sur la carte, les précédents dans
   l'historique dépliable. Les préparations sont **personnelles** : elles ne partent pas dans le dépôt de
   données partagé (les rapports de vérification, eux, oui).
 
