@@ -88,6 +88,9 @@ app.get('/api/local-tasks', wrap((req, res) => {
     lt.scheduled_at = prog.run.get(lt.uid) || null;
     lt.followup_at = prog.followup.get(lt.uid) || null;
     lt.dirs = localDirsFor(lt.id);
+    // Un plan déjà approuvé qui attend son tour n'est plus « à approuver » : la carte retire le bouton.
+    const approuves = jobs.approbationsEnFile('local', lt.id);
+    for (const d of lt.dirs || []) d.approbation_en_file = d.status === 'planned' && approuves.has(d.id);
     /* Hors dépôt, la réponse vit PAR DOSSIER : on prend celle du premier qui en a une — la
        carte porte un chapeau, pas un rapport, et l'ouvrir donne toujours le détail complet. */
     const avecReponse = (lt.dirs || []).find((d) => d.output_path);
@@ -224,8 +227,12 @@ app.post('/api/local-tasks/:id/run', wrap((req, res) => {
    plan » renvoie les retours (requis) et le dossier rend un plan réécrit, toujours à approuver. */
 function dossiersPlanifies(lt, body) {
   const voulus = normalizeDirIds(lt.id, body && body.dirs);
-  const ids = (lt.dirs || []).filter((d) => d.status === 'planned' && (!voulus || voulus.includes(d.id))).map((d) => d.id);
-  if (!ids.length) { const e = new Error(t('err.plan-rien-a-approuver')); e.code = 'BUSY'; throw e; }
+  const planifies = (lt.dirs || []).filter((d) => d.status === 'planned' && (!voulus || voulus.includes(d.id))).map((d) => d.id);
+  if (!planifies.length) { const e = new Error(t('err.plan-rien-a-approuver')); e.code = 'BUSY'; throw e; }
+  // Déjà approuvé, en attente de son tour : un second clic ne le remet pas en file.
+  const enFile = jobs.approbationsEnFile('local', lt.id);
+  const ids = planifies.filter((id) => !enFile.has(id));
+  if (!ids.length) { const e = new Error(t('err.plan-deja-en-file')); e.code = 'BUSY'; throw e; }
   return ids;
 }
 app.post('/api/local-tasks/:id/approve-plan', wrap((req, res) => {

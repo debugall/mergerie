@@ -173,6 +173,32 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
 
   /* UN PLAN APPROUVÉ QUI A ÉCHOUÉ AU CODAGE (l'état est posé tel que l'approbation le laisse) : relancer ce dépôt
      le recode avec son plan, sans repasser par « plan à approuver ». */
+  /* APPROUVÉ, EN ATTENTE DE SON TOUR : le job « approve-plan » d'un dépôt est en file (simulé, un dry-run
+     finirait avant qu'on regarde) ; sa ligne n'est plus « à approuver » et un second clic est refusé. */
+  test('un plan approuvé qui attend son tour : la ligne le dit, et un second clic est refusé', async () => {
+    const c = await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Un cache partagé', plan_first: true, label: 'Cache en file',
+      targets: [{ repo_id: repoId, branch: 'feat/file-plan' }],
+    });
+    const id = c.body.id;
+    await app.api('POST', `/api/tasks/${id}/run`);
+    await waitForJobs(app.api);
+    const carteApi = async () => (await app.api('GET', '/api/tasks')).body.find((x) => x.id === id);
+    const [tg] = (await carteApi()).targets;
+    assert.equal(tg.status, 'planned');
+    assert.equal(tg.approbation_en_file, false);
+    const { active } = require('../src/jobs/file');
+    active.set(-424243, { ctx: null, lane: 'extra', entry: { jobId: -424243, kind: 'task', action: 'approve-plan', taskId: id, opts: { targetIds: [tg.id] } } });
+    try {
+      assert.equal((await carteApi()).targets[0].approbation_en_file, true);
+      assert.equal((await app.api('POST', `/api/tasks/${id}/approve-plan`, {})).status, 409, 'déjà approuvé : pas remis en file');
+    } finally {
+      active.delete(-424243);
+    }
+    assert.equal((await app.api('POST', `/api/tasks/${id}/approve-plan`, {})).status, 200);
+    await waitForJobs(app.api);
+  });
+
   test('relancer un dépôt dont le plan approuvé a échoué au codage : recodé avec ce plan, sans replanifier', async () => {
     const id = (await app.api('POST', '/api/tasks', {
       kind: 'code', prompt: 'Passe en PHP 8.4', plan_first: true, targets: [{ repo_id: repoId, branch: 'feat/recode' }],

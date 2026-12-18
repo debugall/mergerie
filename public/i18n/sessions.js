@@ -93,6 +93,7 @@
       "task.status.planned": "plan à approuver",
       "task.btn.read-plan": "Lire le plan",
       "task.btn.approve-plan": "Approuver et coder",
+      "task.plan.approved-queued": "Plan approuvé — le codage attend son tour, après ce qui tourne déjà sur cette session.",
       "task.title.approve-plan": "L’IA reprend sa session et réalise le plan qu’elle a proposé — avec ta remarque, s’il y en a une.",
       "task.plan.remark-ph": "Tes retours sur le plan, ou une remarque avant de coder : « garde l’API telle quelle », « pas de migration »…",
 
@@ -903,6 +904,7 @@
       "task.status.planned": "plan to approve",
       "task.btn.read-plan": "Read the plan",
       "task.btn.approve-plan": "Approve and code",
+      "task.plan.approved-queued": "Plan approved — coding waits its turn, after what is already running on this session.",
       "task.title.approve-plan": "The AI resumes its session and carries out the plan it proposed — with your remark, if any.",
       "task.plan.remark-ph": "Your feedback on the plan, or a remark before coding: “keep the API as is”, “no migration”…",
 

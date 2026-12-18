@@ -152,6 +152,8 @@ function communeLocaleHtml(t) {
    plan, écrire des retours, puis « Régénérer le plan » (les retours repartent dans la session du dossier)
    ou « Approuver et coder » (avec la remarque, s'il y en a une). */
 function localPlanForm(t, d) {
+  // Déjà approuvé, en attente de son tour : plus de bouton — un second clic remettrait le travail en file.
+  if (d.approbation_en_file) return planApprouveEnFileHtml();
   return `<div class="mr-create followup plan-approve" data-lplanform="${d.id}">
     <button type="button" class="btn btn-sm" data-ldout="${d.id}" data-ltask="${t.id}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('task.btn.read-plan'))}</button>
     <textarea class="plan-remark" placeholder="${esc(tr('task.plan.remark-ph'))}"></textarea>

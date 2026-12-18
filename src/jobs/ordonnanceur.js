@@ -165,6 +165,23 @@ function jobLocalEnCoursPour(taskId) {
   const q = queue.find(porte);
   return q ? { jobId: q.jobId, entry: q, enFile: true } : null;
 }
+/* LES UNITÉS DONT LE PLAN EST DÉJÀ APPROUVÉ, en attente de leur tour. « Approuver et coder » met un job
+   en file ; l'unité reste « plan à approuver » jusqu'à ce que ce job l'atteigne — sur une session à
+   plusieurs dossiers ou dépôts, chacun attend que le précédent ait fini. Sans ceci la carte gardait le
+   bouton, et un second clic remettait le même travail en file. Lu dans la file et chez les jobs actifs :
+   rien d'écrit, rien à nettoyer après un redémarrage (la file, elle, n'y survit pas). `kind` : 'local'
+   (dossiers, `opts.approuver`) ou 'task' (cibles, action `approve-plan`). */
+function approbationsEnFile(kind, taskId) {
+  const id = Number(taskId);
+  const out = new Set();
+  const entrees = [...[...active.values()].map((a) => a.entry), ...queue];
+  for (const e of entrees) {
+    if (!e || Number(e.taskId) !== id || !e.opts) continue;
+    if (kind === 'local' && e.kind === 'local' && e.opts.approuver) for (const x of e.opts.dirIds || []) out.add(Number(x));
+    if (kind === 'task' && e.kind === 'task' && e.action === 'approve-plan') for (const x of e.opts.targetIds || []) out.add(Number(x));
+  }
+  return out;
+}
 /* Sort un job PRÉCIS de la file et le lance à côté de celui qui tourne. Refuse plutôt que
    d'avertir quand les deux touchent le même dépôt : un clone abîmé en cours de review ne
    se rattrape pas d'un clic, alors qu'attendre son tour, si. */
@@ -394,5 +411,5 @@ function isRunning() {
 }
 
 module.exports = {
-  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
+  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
 };

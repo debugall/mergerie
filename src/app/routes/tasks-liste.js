@@ -13,7 +13,7 @@ const { chapeauReponse, coutParSession, dureeParSession, taskById, taskContextRe
 const reprise = require('../../session/reprise');
 const chaineVerif = require('../../jobs/chaine-verif');
 const workflow = require('../../jobs/workflow');
-const { jobEnCoursPour } = require('../../jobs');
+const { jobEnCoursPour, approbationsEnFile } = require('../../jobs');
 const identite = require('../../core/identite');
 
 /* LA REPRISE D'UNE SESSION DE COLLÈGUE, sur la liste : d'où vient une reprise (`resumed_from`), qui a
@@ -25,6 +25,8 @@ function filiation(rows, parQui) {
   const parUid = new Map(rows.map((r) => [r.uid, r]));
   return (tache, cibles) => {
     const auteur = parQui.get(tache.id) || null;
+    // Un plan déjà approuvé qui attend son tour n'est plus « à approuver » : la carte retire le bouton.
+    const approuves = approbationsEnFile('task', tache.id);
     const parMoi = reprises.get(tache.uid) || [];
     const origine = reprise.origineDe(tache);
     if (origine && origine.id == null && parUid.has(tache.resumed_from_uid)) origine.id = parUid.get(tache.resumed_from_uid).id;
@@ -34,6 +36,7 @@ function filiation(rows, parQui) {
       resumed_by: parMoi.map((r) => ({ ...r, author: parQui.get(r.id) || moi })),
       targets: (cibles || []).map((tg) => ({
         ...tg,
+        approbation_en_file: tg.status === 'planned' && approuves.has(tg.id),
         reprise: reprise.eligibilite(tache, tg, { auteur, moi }),
         resumed_by: parMoi.filter((r) => r.target_uid && r.target_uid === tg.uid).map((r) => ({ id: r.id, author: parQui.get(r.id) || moi, created_at: r.created_at })),
       })),

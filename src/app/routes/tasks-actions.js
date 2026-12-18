@@ -93,9 +93,13 @@ app.post('/api/tasks/:id/approve-plan', wrap((req, res) => {
   const tache = taskById(Number(req.params.id));
   if (!tache) throw new Error(t('err.session-introuvable'));
   const voulues = normalizeTargetIds(tache.id, req.body && req.body.targets);
-  const planifiees = db.prepare("SELECT id FROM task_target WHERE task_id = ? AND status = 'planned'").all(tache.id)
+  const aApprouver = db.prepare("SELECT id FROM task_target WHERE task_id = ? AND status = 'planned'").all(tache.id)
     .map((x) => x.id).filter((id) => !voulues || voulues.includes(id));
-  if (!planifiees.length) { const e = new Error(t('err.plan-rien-a-approuver')); e.code = 'BUSY'; throw e; }
+  if (!aApprouver.length) { const e = new Error(t('err.plan-rien-a-approuver')); e.code = 'BUSY'; throw e; }
+  // Déjà approuvé, en attente de son tour : un second clic ne le remet pas en file.
+  const enFile = jobs.approbationsEnFile('task', tache.id);
+  const planifiees = aApprouver.filter((id) => !enFile.has(id));
+  if (!planifiees.length) { const e = new Error(t('err.plan-deja-en-file')); e.code = 'BUSY'; throw e; }
   const instruction = String((req.body && req.body.instruction) || '').trim();
   const encore = db.prepare(`SELECT COUNT(*) c FROM task_target WHERE task_id = ? AND status = 'planned' AND id NOT IN (${planifiees.map(() => '?').join(',')})`).get(tache.id, ...planifiees).c;
   if (!encore) notes.fermerTodoAuto('session_question', tache.id);

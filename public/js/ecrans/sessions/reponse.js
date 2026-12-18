@@ -227,7 +227,11 @@ function questionsLecture(t, tg) {
    écrit des retours, et DEUX gestes : « Régénérer le plan » les renvoie à la même session, qui
    rend un plan réécrit et attend encore ; « Approuver et coder » la fait coder — avec la remarque,
    s'il y en a une. Autant de tours de retours qu'il faut avant d'approuver. */
+/* Le plan d'une unité déjà approuvé, qui attend que le job précédent de la session ait fini : on le
+   dit, à la place des boutons (dossiers hors dépôt comme dépôts). */
+const planApprouveEnFileHtml = () => `<p class="field-note plan-en-file" role="status">${svgIco('clock')} ${esc(tr('task.plan.approved-queued'))}</p>`;
 function planForm(t, tg) {
+  if (tg.approbation_en_file) return planApprouveEnFileHtml();
   return `<div class="mr-create followup plan-approve" data-planform="${tg.id}">
     <button type="button" class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('task.btn.read-plan'))}</button>
     <textarea class="plan-remark" placeholder="${esc(tr('task.plan.remark-ph'))}"></textarea>

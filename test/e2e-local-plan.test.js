@@ -51,6 +51,8 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.equal(await casePlan.isVisible(), true, 'proposée en hors dépôt');
     await page.locator('#taskForm [name="prompt"]').fill('Ajoute un cache au panier');
     await casePlan.check();
+    // Cochée par défaut : en dry-run, l'agent poserait une question au lieu de rendre son plan.
+    await page.locator('#taskForm [name="ask_questions"]').uncheck();
     await page.locator('#taskLocalDirRows .cb-search').first().fill(path.basename(dossier));
     await page.waitForSelector('.combo-options:not([hidden]) .combo-opt[data-v]');
     await page.locator('.combo-options:not([hidden]) .combo-opt[data-v]').first().click();
@@ -169,6 +171,42 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.deepEqual(lt.dirs.map((d) => d.status), ['done', 'done']);
     assert.equal(lt.status, 'done');
     assert.deepEqual(bandes(lt.workflow), ['a:plan:fait', 'a:code:fait', 'b:plan:fait', 'b:code:fait']);
+  });
+
+  /* APPROUVÉ, EN ATTENTE DE SON TOUR. Sur une session à plusieurs dossiers, « Approuver et coder » met un job
+     en file ; le dossier reste « plan à approuver » jusqu'à ce que ce job l'atteigne. La carte gardait le
+     bouton, et un second clic remettait le même codage en file. Le job qui tourne est simulé par une entrée
+     de la file des actifs : un vrai job, en dry-run, finirait avant qu'on ait pu regarder la carte. */
+  test('un plan approuvé qui attend son tour : plus de bouton sur la carte, et un second clic est refusé', async () => {
+    const a = fs.mkdtempSync(path.join(path.dirname(dossier), 'lfile-a-'));
+    const b = fs.mkdtempSync(path.join(path.dirname(dossier), 'lfile-b-'));
+    const lt = (await app.api('POST', '/api/local-tasks', { prompt: 'Un en-tête commun', dirs: [a, b], plan_first: true })).body;
+    await app.api('POST', `/api/local-tasks/${lt.id}/run`);
+    await waitForJobs(app.api);
+    const [d1, d2] = (await lire(lt.id)).dirs;
+    assert.deepEqual([d1.status, d2.status], ['planned', 'planned']);
+
+    const { active } = require('../src/jobs/file');
+    active.set(-424242, { ctx: null, lane: 'extra', entry: { jobId: -424242, kind: 'local', taskId: lt.id, opts: { dirIds: [d1.id], approuver: { remarque: '' } } } });
+    try {
+      const l = await lire(lt.id);
+      assert.deepEqual(l.dirs.map((d) => d.approbation_en_file), [true, false], 'seul le dossier approuvé attend son tour');
+      const refus = await app.api('POST', `/api/local-tasks/${lt.id}/approve-plan`, { dirs: [d1.id] });
+      assert.equal(refus.status, 409, 'déjà approuvé : pas remis en file');
+
+      await page.reload();
+      await page.locator('[data-tab="task"]').click();
+      await page.locator('#tab-task .subnav [data-kind="local"]').click();
+      const carte = `#localList [data-local="${lt.id}"]`;
+      await page.waitForSelector(`${carte} [data-ldplanok="${d2.id}"]`, { state: 'attached' }); // dossiers repliés sur une carte à plusieurs
+      assert.equal(await page.locator(`${carte} [data-ldplanok="${d1.id}"]`).count(), 0, 'plus de bouton sur le dossier approuvé');
+      assert.equal(await page.locator(`${carte} .plan-en-file`).count(), 1, 'la carte dit qu’il attend son tour');
+    } finally {
+      active.delete(-424242);
+    }
+    assert.equal((await app.api('POST', `/api/local-tasks/${lt.id}/approve-plan`, {})).status, 200);
+    await waitForJobs(app.api);
+    assert.deepEqual((await lire(lt.id)).dirs.map((d) => d.status), ['done', 'done']);
   });
 
   /* UN PLAN APPROUVÉ QUI ÉCHOUE AU CODAGE : relancer ce dossier le recode avec son plan, sans repasser par
