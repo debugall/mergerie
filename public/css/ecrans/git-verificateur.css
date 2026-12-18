@@ -6,7 +6,7 @@
 .pv-card.is-running { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .pv-card.pv-masquee { opacity: .65; }
 .pv-tag-masquee { font-size: var(--fs-xs, .75rem); vertical-align: middle; }
-.pv-filtre { flex: 1 1 18rem; max-width: 26rem; }
+.pv-filtre { flex: 1 1 18rem; max-width: 26rem; width: auto; margin: 0; }
 .pv-voir-masquees { white-space: nowrap; }
 .pv-row .pv-duree { font-variant-numeric: tabular-nums; }
 .pv-row .pv-date + .pv-duree::before { content: '·'; margin-right: var(--s-2); }

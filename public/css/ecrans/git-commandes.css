@@ -1,7 +1,7 @@
 /* ===== Git · Commandes multi-projets ===== */
 .cmd-projects { border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 12px; }
 .cmd-picker-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
-.cmd-search { flex: 1; min-width: 180px; }
+.cmd-search { flex: 1; min-width: 180px; width: auto; margin: 0; }
 .cmd-selall { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
 .cmd-plist { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; }
 .cmd-pitem { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: var(--r-md); font-size: var(--fs-sm); cursor: pointer; }
