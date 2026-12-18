@@ -4,6 +4,60 @@
 const CHANTIERS = { rows: [], ouvert: null, edition: null };
 
 const chantierCles = (v) => String(v || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+// La même forme que le serveur (`notes/chantiers.js`, CLE_TICKET) : il ÉCARTE en silence une clé mal formée.
+const CHANTIER_CLE = /^[A-Z][A-Z0-9]+-\d+$/;
+
+/* ---------- Le champ à étiquettes : plusieurs epics, plusieurs tickets ----------
+   Une étiquette par clé, retirée par sa croix ; la saisie en cours reste dans le champ. Entrée, virgule, espace
+   ou un collage posent les clés ; une clé mal formée RESTE dans le champ, marquée — le serveur l'aurait
+   écartée sans un mot. */
+function chantierClesZone(nom) { return $(`#chantierForm [data-cles="${nom}"]`); }
+function chantierClesPoser(nom, liste) {
+  const zone = chantierClesZone(nom); if (!zone) return;
+  zone.querySelectorAll('.chantier-cle').forEach((c) => c.remove());
+  const champ = zone.querySelector('input');
+  for (const k of [...new Set(liste || [])]) {
+    champ.insertAdjacentHTML('beforebegin', `<span class="chantier-cle" data-cle="${esc(k)}">${esc(k)}<button type="button" class="chantier-cle-retirer" data-cle-retirer aria-label="${esc(tr('chantier.ui.cle-retirer', { cle: k }))}">×</button></span>`);
+  }
+  champ.value = '';
+  champ.classList.remove('is-invalid');
+  champ.removeAttribute('title');
+}
+const chantierClesValeurs = (nom) => $$(`#chantierForm [data-cles="${nom}"] .chantier-cle`).map((c) => c.dataset.cle);
+/* Pose ce qui est saisi ; rend false s'il reste une clé mal formée dans le champ. */
+function chantierClesValider(nom) {
+  const zone = chantierClesZone(nom); if (!zone) return true;
+  const champ = zone.querySelector('input');
+  const saisies = chantierCles(champ.value.toUpperCase());
+  const bonnes = saisies.filter((k) => CHANTIER_CLE.test(k));
+  const mauvaises = saisies.filter((k) => !CHANTIER_CLE.test(k));
+  if (bonnes.length) chantierClesPoser(nom, [...chantierClesValeurs(nom), ...bonnes]);
+  champ.value = mauvaises.join(' ');
+  champ.classList.toggle('is-invalid', mauvaises.length > 0);
+  if (mauvaises.length) champ.title = tr('chantier.ui.cle-invalide', { cles: mauvaises.join(', ') }); else champ.removeAttribute('title');
+  return !mauvaises.length;
+}
+$$('#chantierForm [data-cles]').forEach((zone) => {
+  const nom = zone.dataset.cles;
+  const champ = zone.querySelector('input');
+  champ.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ',' || e.key === ';' || e.key === ' ') && champ.value.trim()) {
+      e.preventDefault();
+      chantierClesValider(nom);
+    } else if (e.key === 'Backspace' && !champ.value) {
+      const der = zone.querySelectorAll('.chantier-cle');
+      if (der.length) { der[der.length - 1].remove(); }
+    }
+  });
+  // Un collage « PAY-1, PAY-2 PAY-3 » se pose d'un coup.
+  champ.addEventListener('input', () => { if (/[\s,;]/.test(champ.value)) chantierClesValider(nom); });
+  champ.addEventListener('blur', () => { if (champ.value.trim()) chantierClesValider(nom); });
+  zone.addEventListener('click', (e) => {
+    const x = e.target.closest('[data-cle-retirer]');
+    if (x) { e.preventDefault(); x.closest('.chantier-cle').remove(); champ.focus(); return; }
+    if (e.target === zone) champ.focus();
+  });
+});
 const chantierRepoRef = (r) => `${r.forge || 'gitlab'}/${r.project}`;
 
 function chantierBarreHtml(av) {
@@ -73,8 +127,8 @@ async function ouvrirFormChantier(w = null, preRempli = {}) {
   const c = (w && w.criteria) || { epics: [], tickets: [], branches: [], repos: [] };
   f.elements.name.value = w ? w.name : (preRempli.name || '');
   f.elements.goal.value = w ? w.goal : (preRempli.goal || '');
-  f.elements.epics.value = (preRempli.epics || c.epics || []).join(', ');
-  f.elements.tickets.value = (c.tickets || []).join(', ');
+  chantierClesPoser('epics', preRempli.epics || c.epics || []);
+  chantierClesPoser('tickets', c.tickets || []);
   f.elements.branches.value = (c.branches || []).join(', ');
   if (!repoOptions || !repoOptions.length) await loadRepoOptions();
   $('#chantierReposFiltre').value = '';
@@ -104,10 +158,17 @@ $('#chantierReposFiltre') && $('#chantierReposFiltre').addEventListener('input',
 $('#chantierForm') && $('#chantierForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.currentTarget;
+  const epicsOk = chantierClesValider('epics');
+  const ticketsOk = chantierClesValider('tickets');
+  if (!epicsOk || !ticketsOk) {
+    toast(tr('chantier.ui.cles-a-corriger'), true);
+    (epicsOk ? f.elements.tickets : f.elements.epics).focus();
+    return;
+  }
   const corps = {
     name: f.elements.name.value, goal: f.elements.goal.value,
     criteria: {
-      epics: chantierCles(f.elements.epics.value), tickets: chantierCles(f.elements.tickets.value),
+      epics: chantierClesValeurs('epics'), tickets: chantierClesValeurs('tickets'),
       branches: chantierCles(f.elements.branches.value),
       repos: $$('#chantierRepos input:checked').map((i) => i.value),
     },

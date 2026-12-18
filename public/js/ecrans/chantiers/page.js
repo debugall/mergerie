@@ -11,8 +11,32 @@ function chantierRaisonHtml(r) {
 
 const chantierLienMr = (m) => `#/reviews/${m.id}`;
 
-function chantierLigne({ href = '', titre, raison, extra = '', kind, id }) {
-  const t = href ? `<a href="${esc(safeUrl(href))}">${esc(titre)}</a>` : esc(titre);
+/* Une ligne de MR : la note de sa dernière review (couleur des cartes de Reviews), son état, le lien forge. */
+function chantierNoteHtml(v) {
+  if (v == null) return `<span class="note none chantier-note" title="${esc(tr('chantier.ui.sans-review'))}">—</span>`;
+  const cls = v >= 0.7 ? 'good' : v >= 0.4 ? 'mid' : 'bad';
+  return `<span class="note ${cls} chantier-note" title="${esc(tr('review.note.title'))}">${esc(fmtNote10(v * 10))}</span>`;
+}
+function chantierLienExterneHtml(url, titre) {
+  if (!url) return '';
+  return `<a class="btn btn-icon btn-sm btn-ghost" href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer" title="${esc(titre)}" aria-label="${esc(titre)}"><svg class="ico ico-sm"><use href="#i-external"/></svg></a>`;
+}
+function chantierMrExtra(m) {
+  const etat = m.merged_at ? tr('chantier.ui.mergee') : (m.closed_at || m.closed_seen) ? tr('chantier.ui.fermee') : '';
+  return `${etat ? `<span class="chantier-raison">${esc(etat)}</span>` : ''}${chantierNoteHtml(m.note_value)}`
+    + chantierLienExterneHtml(m.web_url, tr('mr.link.forge-title', { forge: forgeLabel(m.forge) }));
+}
+/* Une ligne de ticket : le titre mène à Jira, le statut est coloré par sa catégorie (à faire / en cours / terminé). */
+function chantierTicketExtra(tk) {
+  const cat = ['new', 'indeterminate', 'done'].includes(tk.status_category) ? tk.status_category : 'new';
+  return `<span class="chantier-ticket-statut chantier-ticket-${cat}">${esc(tk.status || tr(`chantier.ui.categorie-${cat}`))}</span>`
+    + `${tk.assignee ? `<span class="chantier-raison">${esc(tk.assignee)}</span>` : ''}`;
+}
+
+/* `externe` : un lien hors de l'application (forge, Jira), ouvert dans un nouvel onglet. */
+function chantierLigne({ href = '', externe = false, titre, raison, extra = '', kind, id }) {
+  const cible = externe ? ' target="_blank" rel="noopener noreferrer"' : '';
+  const t = href ? `<a href="${esc(safeUrl(href))}"${cible}>${esc(titre)}</a>` : esc(titre);
   const exclure = kind ? `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chexclure="${esc(kind)}:${esc(String(id))}" title="${esc(tr('chantier.ui.exclure'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>` : '';
   return `<div class="chantier-ligne"><span class="titre">${t}</span>${extra}${chantierRaisonHtml(raison)}${exclure}</div>`;
 }
@@ -110,13 +134,13 @@ function renderChantierPage() {
     </div>
     ${chantierBlocagesHtml(p)}
     ${chantierDecisionsHtml(p)}
-    ${chantierSectionHtml(tr('chantier.ui.mrs'), ct.mrs.map((m) => chantierLigne({ href: chantierLienMr(m), titre: `${m.project} !${m.iid} — ${m.title || ''}`, raison: m.raison, kind: 'mr', id: m.id, extra: m.merged_at ? `<span class="chantier-raison">${esc(tr('chantier.ui.mergee'))}</span>` : '' })))}
+    ${chantierSectionHtml(tr('chantier.ui.mrs'), ct.mrs.map((m) => chantierLigne({ href: chantierLienMr(m), titre: `${m.project} !${m.iid} — ${m.title || ''}`, raison: m.raison, kind: 'mr', id: m.id, extra: chantierMrExtra(m) })))}
     ${chantierSectionHtml(tr('chantier.ui.sessions'), [
     ...ct.sessions.map((s) => chantierLigne({ href: `#/sessions/${s.kind === 'explore' ? 'explore' : 'code'}/${s.id}`, titre: s.label || s.prompt, raison: s.raison, kind: 'task', id: s.id })),
     ...ct.local_sessions.map((s) => chantierLigne({ href: `#/sessions/local/${s.id}`, titre: s.label || s.prompt, raison: s.raison, kind: 'local_task', id: s.id })),
   ])}
     ${chantierSectionHtml(tr('chantier.ui.verifications'), ct.verifications.map((v) => chantierLigne({ titre: `${v.verifier_name || '#' + v.id} · ${v.verdict || v.status}`, raison: v.raison })))}
-    ${chantierSectionHtml(tr('chantier.ui.tickets'), (p.tickets || []).map((tk) => chantierLigne({ titre: `${tk.ticket_key} — ${tk.summary || ''}`, extra: `<span class="chantier-raison">${esc(tk.status || '')}${tk.assignee ? ` · ${esc(tk.assignee)}` : ''}</span>` })))}
+    ${chantierSectionHtml(tr('chantier.ui.tickets'), (p.tickets || []).map((tk) => chantierLigne({ href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, extra: chantierTicketExtra(tk) })))}
     ${chantierSectionHtml(tr('chantier.ui.autres'), [
     ...ct.lots.map((l) => chantierLigne({ titre: l.name, raison: l.raison })),
     ...ct.specs.map((s) => chantierLigne({ titre: tr('chantier.ui.spec', { key: s.ticket_key }), raison: s.raison })),

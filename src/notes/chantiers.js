@@ -385,7 +385,10 @@ function noterStatutTicket(cle, { status, statusCategory }) {
 
 /* ---------- La page : avancement, blocages, contenu ---------- */
 
-const ouverte = (m) => !m.merged_at && !m.closed_at && m.status !== 'merged' && m.status !== 'closed';
+/* OUVERTE = encore parmi les MR ouvertes de la forge. `closed_seen` est le marqueur fiable : la découverte le pose
+   dès qu'une MR n'est plus listée ouverte (fermée sans merge comprise) ; `closed_at` n'est rempli que dans certains
+   cas. Sans lui, une MR fermée restait « en conflit » dans « Ce qui bloque » et comptait parmi les ouvertes. */
+const ouverte = (m) => !m.merged_at && !m.closed_at && !m.closed_seen;
 
 function blocages(w, res, { staleDays = 7, seuilNote = 6 } = {}) {
   const out = [];
@@ -448,10 +451,10 @@ function avancement(w, res) {
   const parCat = { new: 0, indeterminate: 0, done: 0 };
   for (const tk of tickets) parCat[tk.status_category in parCat ? tk.status_category : 'new'] += 1;
   const mids = [...res.mr.keys()];
-  const mrs = mids.length ? db.prepare(`SELECT merged_at, closed_at, status FROM mr WHERE id IN (${mids.map(() => '?').join(',')})`).all(...mids) : [];
+  const mrs = mids.length ? db.prepare(`SELECT merged_at, closed_at, closed_seen, status FROM mr WHERE id IN (${mids.map(() => '?').join(',')})`).all(...mids) : [];
   const tids = [...res.task.keys()];
   const enCours = tids.length ? db.prepare(`SELECT COUNT(*) c FROM task WHERE status = 'running' AND id IN (${tids.map(() => '?').join(',')})`).get(...tids).c : 0;
-  const merged = mrs.filter((m) => m.merged_at || m.status === 'merged').length;
+  const merged = mrs.filter((m) => m.merged_at).length;
   const ouvertes = mrs.filter(ouverte).length;
   const fetched = tickets.reduce((a, tk) => (tk.fetched_at > a ? tk.fetched_at : a), '');
   return {
@@ -470,7 +473,7 @@ function contenu(res) {
   const raison = (m, id) => m.get(id) || null;
   const q = (sql, arr) => (arr.length ? db.prepare(sql.replace('$IN', enIn(arr))).all(...arr) : []);
   return {
-    mrs: q(`SELECT mr.id, mr.iid, mr.title, mr.status, mr.merged_at, mr.closed_at, mr.source_branch, repo.project, rv.note_value
+    mrs: q(`SELECT mr.id, mr.iid, mr.title, mr.status, mr.merged_at, mr.closed_at, mr.closed_seen, mr.source_branch, mr.web_url, repo.project, repo.forge, rv.note_value
       FROM mr JOIN repo ON repo.id = mr.repo_id LEFT JOIN review rv ON rv.mr_id = mr.id WHERE mr.id IN ($IN) ORDER BY mr.id DESC`, ids(res.mr))
       .map((m) => ({ ...m, ref: refDe('mr', m.id), raison: raison(res.mr, m.id) })),
     sessions: q("SELECT id, uid, kind, status, label, prompt, created_at FROM task WHERE id IN ($IN) ORDER BY id DESC", ids(res.task))

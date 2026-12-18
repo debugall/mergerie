@@ -86,6 +86,41 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.waitForSelector('#chantierModal', { state: 'hidden' });
   });
 
+  test('plusieurs epics : Entrée et collage posent des étiquettes, × en retire, une clé mal formée bloque', async () => {
+    await page.click('#chantierNouveau');
+    await page.waitForSelector('#chantierModal:not([hidden]) #chantierForm [name="name"]');
+    await page.fill('#chantierForm [name="name"]', 'Plusieurs epics');
+    const epics = '#chantierForm [data-cles="epics"]';
+    await page.fill(`${epics} input`, 'pay-1');
+    await page.press(`${epics} input`, 'Enter');
+    await page.fill(`${epics} input`, 'PAY-2, PAY-3 PAY-4');   // un collage
+    await page.waitForFunction((z) => document.querySelectorAll(`${z} .chantier-cle`).length === 4, epics);
+    await page.click(`${epics} .chantier-cle[data-cle="PAY-3"] [data-cle-retirer]`);
+    await page.waitForFunction((z) => !document.querySelector(`${z} .chantier-cle[data-cle="PAY-3"]`), epics);
+
+    // Une clé mal formée reste dans le champ et empêche d'enregistrer.
+    await page.fill(`${epics} input`, 'PAY');
+    await page.press(`${epics} input`, 'Enter');
+    await page.waitForSelector(`${epics} input.is-invalid`);
+    await page.click('#chantierForm [type=submit]');
+    assert.equal(await page.locator('#chantierModal').isHidden(), false, 'la popup reste ouverte');
+    assert.equal((await app.api('GET', '/api/workspaces')).body.some((w) => w.name === 'Plusieurs epics'), false);
+
+    await page.fill(`${epics} input`, '');
+    await page.click('#chantierForm [type=submit]');
+    await page.waitForSelector('#chantierModal', { state: 'hidden' });
+    const cree = async () => (await app.api('GET', '/api/workspaces')).body.find((w) => w.name === 'Plusieurs epics');
+    await attendreServeur(cree);
+    assert.deepEqual((await cree()).criteria.epics, ['PAY-1', 'PAY-2', 'PAY-4']);
+
+    // « Modifier » rouvre avec les trois étiquettes.
+    await page.waitForSelector(`#chantierListe [data-chantier="${(await cree()).uid}"].active`);
+    await page.click('#chantierModifier');
+    await page.waitForFunction((z) => document.querySelectorAll(`${z} .chantier-cle`).length === 3, epics);
+    await page.click('#chantierAnnuler');
+    await page.waitForSelector('#chantierModal', { state: 'hidden' });
+  });
+
   test('« Partager avec l’équipe » : le chantier part, le bouton devient « Ne plus partager »', async () => {
     const lu = () => app.api('GET', `/api/workspaces/${ws.uid}`).then((r) => r.body.shared);
     assert.equal(await lu(), false);
@@ -95,6 +130,26 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await attendreServeur(lu);
     await page.waitForSelector('#chantierPartager[data-shared="1"]');
     await page.waitForSelector('#chantierPage .chantier-partage');
+  });
+
+  test('MR et tickets : lien forge, note, lien Jira et statut du ticket', async () => {
+    app.db.prepare("UPDATE mr SET web_url = 'https://gitlab.test/grp/pay/-/merge_requests/77' WHERE id = ?").run(mrId);
+    app.db.prepare("INSERT OR REPLACE INTO review (mr_id, note_value, created_at, updated_at) VALUES (?, 0.55, datetime('now'), datetime('now'))").run(mrId);
+    app.db.prepare(`INSERT OR REPLACE INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, fetched_at)
+      VALUES (?, 'PAY-7', 'Virement instantané', 'En revue', 'indeterminate', datetime('now'))`).run(ws.uid);
+    await app.api('PUT', '/api/config', { jira_url: 'https://jira.test' });
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    const mr = page.locator('#chantierPage .chantier-ligne', { hasText: '!77' }).filter({ has: page.locator('[data-chexclure]') });
+    await mr.locator('a[target=_blank]').waitFor();
+    assert.equal(await mr.locator('a[target=_blank]').getAttribute('href'), 'https://gitlab.test/grp/pay/-/merge_requests/77');
+    assert.match(await mr.locator('.chantier-note').textContent(), /5[,.]5\/10/);
+    const tk = page.locator('#chantierPage .chantier-ligne', { hasText: 'PAY-7' });
+    await tk.waitFor();
+    assert.equal(await tk.locator('a').getAttribute('href'), 'https://jira.test/browse/PAY-7');
+    assert.equal(await tk.locator('a').getAttribute('target'), '_blank');
+    assert.equal((await tk.locator('.chantier-ticket-statut').textContent()).trim(), 'En revue');
+    assert.ok(await tk.locator('.chantier-ticket-indeterminate').count());
   });
 
   test('la pastille d’une carte de MR ouvre le chantier', async () => {

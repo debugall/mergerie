@@ -7,10 +7,13 @@
         <label><span data-i18n="chantier.ui.nom">Nom</span><input name="name" required maxlength="120" /></label>
         <label><span data-i18n="chantier.ui.but">But</span><textarea name="goal" rows="2" maxlength="2000"></textarea></label>
         <div class="chantier-form-criteres">
-            <label><span data-i18n="chantier.ui.epics">Epics</span><input name="epics" placeholder="PAY-100" /></label>
-            <label><span data-i18n="chantier.ui.tickets">Tickets</span><input name="tickets" placeholder="PAY-12, PAY-13" /></label>
+            <label><span data-i18n="chantier.ui.epics">Epics</span>
+                <span class="chantier-cles" data-cles="epics"><input name="epics" autocomplete="off" placeholder="PAY-100, PAY-200" /></span></label>
+            <label><span data-i18n="chantier.ui.tickets">Tickets</span>
+                <span class="chantier-cles" data-cles="tickets"><input name="tickets" autocomplete="off" placeholder="PAY-12, PAY-13" /></span></label>
             <label><span data-i18n="chantier.ui.branches">Préfixes de branche</span><input name="branches" placeholder="feat/paiement" /></label>
         </div>
+        <p class="field-note chantier-cles-aide" data-i18n="chantier.ui.cles-aide">Plusieurs epics ou tickets : Entrée, virgule ou espace après chaque clé, ou colle une liste. Chaque epic est relue dans Jira (un appel par epic).</p>
         <fieldset class="chantier-form-repos">
             <legend data-i18n="chantier.ui.perimetre">Périmètre de dépôts (restreint, n'ajoute rien)</legend>
             <input type="search" class="search" id="chantierReposFiltre" placeholder="Filtrer les dépôts…" data-i18n-placeholder="chantier.ui.filtrer-depots" data-i18n-aria="chantier.ui.filtrer-depots" aria-label="Filtrer les dépôts…" />

@@ -57,3 +57,19 @@
 .chantier-decision-form input, .chantier-decision-form textarea { font: inherit; padding: 6px 8px; }
 .chantier-partage { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: var(--fw-med); color: var(--muted); vertical-align: middle; }
 .chantier-partage .ico, .chantier-carte-partage { width: 14px; height: 14px; color: var(--muted); vertical-align: middle; }
+/* Le champ à étiquettes (epics, tickets) : il a l'air d'un champ, l'input sans bordure prend la place restante. */
+.chantier-cles { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 38px; padding: 4px 6px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); cursor: text; }
+.chantier-cles:focus-within { border-color: var(--accent); }
+.modal-box .chantier-cles input { flex: 1 1 8ch; min-width: 8ch; width: auto; border: 0; background: transparent; padding: 3px 2px; }
+.modal-box .chantier-cles input:focus { outline: none; }
+.modal-box .chantier-cles input.is-invalid { color: var(--danger-text); text-decoration: underline wavy var(--danger); }
+.chantier-cle { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 8px; border-radius: var(--r-full); background: var(--panel); border: 1px solid var(--line); font-family: var(--ff-mono); font-size: var(--fs-xs); white-space: nowrap; }
+.chantier-cle-retirer { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 3px; font-size: var(--fs-sm); line-height: 1; }
+.chantier-cle-retirer:hover { color: var(--danger-text); }
+.chantier-cles-aide { margin: -4px 0 0; }
+.chantier-cle ~ input::placeholder { color: transparent; }
+/* Le statut d'un ticket, coloré par sa catégorie Jira — à faire, en cours, terminé. */
+.chantier-ticket-statut { font-size: var(--fs-2xs); white-space: nowrap; border-radius: var(--r-full); padding: 0 7px; border: 1px solid var(--line); color: var(--muted); }
+.chantier-ticket-indeterminate { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.chantier-ticket-done { color: var(--green-text); border-color: color-mix(in srgb, var(--green) 45%, var(--line)); }
+.chantier-note { font-size: var(--fs-2xs); }

@@ -291,6 +291,23 @@ describe('Chantiers', () => {
     assert.ok(Array.isArray(doc.links));
   });
 
+  test('une MR fermée sans merge ne bloque plus et ne compte plus parmi les ouvertes', async () => {
+    const ws = (await app.api('POST', '/api/workspaces', { name: 'Fermées', criteria: { branches: ['feat/fermee'] } })).body;
+    const id = app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, has_conflicts, updated_at)
+      VALUES (?, 901, 'Abandonnée', 'feat/fermee-x', 'main', 'to_review', 1, datetime('now'))`).run(repoA).lastInsertRowid;
+    const page = async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body;
+    let p = await page();
+    assert.ok(p.blocages.some((b) => b.kind === 'mr' && b.id === id && b.type === 'conflit'), 'ouverte et en conflit : elle bloque');
+    assert.equal(p.avancement.mrs.ouvertes, 1);
+    // La découverte ne la voit plus parmi les ouvertes : fermée sans merge (ni `merged_at`, ni `closed_at`).
+    app.db.prepare('UPDATE mr SET closed_seen = 1 WHERE id = ?').run(id);
+    p = await page();
+    assert.equal(p.blocages.some((b) => b.kind === 'mr' && b.id === id), false, 'fermée : elle ne bloque plus');
+    assert.equal(p.avancement.mrs.ouvertes, 0);
+    assert.equal(p.avancement.mrs.total, 1, 'elle reste dans le contenu du chantier');
+    await app.api('DELETE', `/api/workspaces/${ws.uid}`);
+  });
+
   test('fin proposée, jamais automatique ; archiver puis supprimer', async () => {
     const ws = (await app.api('GET', '/api/workspaces')).body.find((w) => w.name === 'Refonte UI');
     app.db.prepare(`INSERT INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, fetched_at)

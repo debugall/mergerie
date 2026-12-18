@@ -9,7 +9,7 @@ const demoMode = require('../../demo/mode');
 const demoJira = require('../../demo/jira');
 const chantiers = require('../../notes/chantiers');
 const decisions = require('../../notes/chantiers-decisions');
-const { wrap } = require('../http');
+const { wrap, ticketUrl } = require('../http');
 
 // Un ticket sans rien depuis 7 jours, une review sous 6/10 : les seuils des blocages d'un chantier.
 const seuils = () => ({ staleDays: 7, seuilNote: 6 });
@@ -42,7 +42,10 @@ app.get('/api/workspaces/actifs', wrap((req, res) => {
 }));
 app.get('/api/workspaces/:uid', wrap((req, res) => {
   const p = chantiers.page(req.params.uid, seuils());
-  res.json({ ...p, decisions: decisions.lister(p.uid) });
+  // Le lien de chaque ticket vers Jira (la démo a son faux Jira) ; aucun appel, l'URL se compose.
+  const cfg = getConfig();
+  const lien = (cle) => (demoMode.isDemo() ? `https://jira.demo/browse/${encodeURIComponent(cle)}` : ticketUrl(cfg, cle));
+  res.json({ ...p, tickets: p.tickets.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })), decisions: decisions.lister(p.uid) });
 }));
 
 /* Créer : depuis zéro ou depuis une epic (le corps porte alors `criteria.epics`). Les tickets d'epic sont
