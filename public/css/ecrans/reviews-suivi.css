@@ -14,7 +14,7 @@
 .res-chip.new { color: var(--accent); border-color: var(--accent); }
 .res-note { color: var(--muted); }
 /* Le contrôle des constats de la passe affichée : contrôlés avant la note, ou brouillon non vérifié. */
-.reviews-findings-check { display: flex; gap: 8px; margin: 8px 0 0; font-size: var(--fs-sm); }
+.reviews-findings-check { display: flex; gap: 8px; margin: 8px 0 0; font-size: var(--fs-sm); align-items: flex-start; flex-wrap: wrap; }
 
 .findings-list { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 4px; }
 .finding { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: var(--r-xs); font-size: var(--fs-sm); }

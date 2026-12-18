@@ -10,6 +10,8 @@ const i18n = require('../../core/i18n');
 const { t } = i18n;
 const notes = require('../../notes/notes');
 const chantiers = require('../../notes/chantiers');
+const decisionsChantier = require('../../notes/chantiers-decisions');
+const rejets = require('../../review/rejets');
 const jobs = require('../../jobs');
 const reviewer = require('../../review/reviewer');
 const pouce = require('../../review/pouce');
@@ -90,7 +92,9 @@ app.get('/api/mrs/:id/findings', wrap((req, res) => {
     : (db.prepare('SELECT MAX(version) v FROM finding WHERE mr_id = ?').get(id) || {}).v;
   // Les chantiers actifs de la MR : un constat y porte « Pas d'accord — retenir pourquoi ».
   const ch = chantiers.indexActifsListes().de('mr', id);
-  if (!version) return res.json({ version: null, findings: [], chantiers: ch });
+  // Les rejets en cours : un constat rejeté porte « Rejeté — Annuler » au lieu de « Rejeter ».
+  const rj = rejets.lister(id).map((r) => ({ uid: r.uid, fingerprint: r.fingerprint, file: r.file, title: r.title, reason: r.reason, author: r.author, created_at: r.created_at }));
+  if (!version) return res.json({ version: null, findings: [], chantiers: ch, rejets: rj });
   const rows = db.prepare(`SELECT fingerprint, file, line, severity, title, status
     FROM finding WHERE mr_id = ? AND version = ?
     ORDER BY CASE status WHEN 'new' THEN 0 WHEN 'persistent' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,
@@ -108,7 +112,21 @@ app.get('/api/mrs/:id/findings', wrap((req, res) => {
     version,
     findings: rows.map((r) => ({ ...r, since: depuis[r.fingerprint] || version })),
     chantiers: ch,
+    rejets: rj,
   });
+}));
+/* REJETER UN CONSTAT, sur toute merge request : la raison est obligatoire. `chantier` (facultatif, décoché par
+   défaut à l'écran) le garde AUSSI comme décision des chantiers de la MR — elle vaut alors pour leurs autres MR. */
+app.post('/api/mrs/:id/findings/reject', wrap((req, res) => {
+  const id = Number(req.params.id);
+  const b = req.body || {};
+  const r = rejets.rejeter(id, b);
+  const decisions = b.chantier ? decisionsChantier.depuisConstat(id, { ...b, reason: r.reason }) : [];
+  res.json({ ok: true, rejet: r, decisions });
+}));
+app.delete('/api/mrs/:id/findings/reject/:uid', wrap((req, res) => {
+  rejets.annuler(Number(req.params.id), req.params.uid);
+  res.json({ ok: true });
 }));
 // Contenu d'une version précise (pour relire une review antérieure).
 app.get('/api/mrs/:id/versions/:v', wrap((req, res) => {

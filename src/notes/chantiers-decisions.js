@@ -228,6 +228,25 @@ function ecartes(mrId, findings, { index = null } = {}) {
 }
 
 /**
+ * « PAS D'ACCORD » SUR UN CONSTAT, gardé comme décision de chacun des chantiers actifs de la MR : la raison
+ * devient le corps, la portée est CE constat (son empreinte) dans CE fichier — rien d'autre ne l'hérite.
+ */
+function depuisConstat(mrId, { fingerprint, file, title, reason }) {
+  const ws = chantiers.indexActifs().de('mr', mrId);
+  if (!ws.length) { const e = new Error(t('err.chantier.sans-chantier')); e.status = 400; throw e; }
+  const ref = chantiers.refDe('mr', mrId);
+  return ws.map((w) => ajouter(w.uid, {
+    title: t('chantier.decision.desaccord-titre', { title: String(title || '').trim().slice(0, 200) }),
+    body: String(reason || '').trim(),
+    source: 'review',
+    source_ref: `${ref || mrId}#${String(fingerprint || '').slice(0, 80)}`,
+    scope_fingerprint: fingerprint || null,
+    scope_file: file || null,
+    scope_repos: [String(ref || '').split('!')[0]].filter(Boolean),
+  }));
+}
+
+/**
  * « GARDER COMME DÉCISION DU CHANTIER » sur une réponse à une question d'agent : la question devient le
  * titre, la réponse le corps, la source `question`. Une décision par chantier actif de la session. `garder` :
  * les ids des questions cochées. Une option choisie se lit par son libellé, pas par sa valeur technique.
@@ -296,6 +315,6 @@ function enregistrerProposees(genre, id, texte, nonce, sourceRef) {
 }
 
 module.exports = {
-  SOURCES, BUDGET_DEFAUT, lister, parUid, ajouter, modifier, remplacer, abandonner, accepter, refuser, epingler, confirmer, ecartes, depuisReponses,
+  SOURCES, BUDGET_DEFAUT, lister, parUid, ajouter, modifier, remplacer, abandonner, accepter, refuser, epingler, confirmer, ecartes, depuisConstat, depuisReponses,
   blocPour, apercu, noterTransmises, instruction, lireProposees, enregistrerProposees, DEBUT, FIN,
 };

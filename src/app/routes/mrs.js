@@ -18,6 +18,7 @@ const glob = require('../../core/glob');
 const notes = require('../../notes/notes');
 const jobs = require('../../jobs');
 const reviewer = require('../../review/reviewer');
+const rejets = require('../../review/rejets');
 const prompts = require('../../core/prompts');
 const converge = require('../../review/converge');
 const croisements = require('../../review/croisements');
@@ -556,9 +557,12 @@ app.post('/api/mrs/:id/converge', wrap(async (req, res) => {
 function promptCorrection(mr, reviewMd) {
   // Le gabarit du GROUPE du dépôt s'il en porte un, sinon le global (`data/groupes.js`).
   const cfgDepot = require('../../data/groupes').configPourDepot(getConfig(), mr.repo_id).config;
-  return reviewer.fillTemplate(prompts.gabarit('prompt_fix', cfgDepot), {
+  const consigne = reviewer.fillTemplate(prompts.gabarit('prompt_fix', cfgDepot), {
     source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
   });
+  // Les constats rejetés à la main : le rapport est complet, la consigne dit de ne pas les traiter.
+  const blocRejets = rejets.blocPrompt(mr.id);
+  return blocRejets ? `${consigne}\n\n${blocRejets}` : consigne;
 }
 app.post('/api/mrs/:id/fix-review', wrap(async (req, res) => {
   const mr = mrById(Number(req.params.id));

@@ -64,6 +64,7 @@ db.exec('CREATE TABLE IF NOT EXISTS store_sale (tbl TEXT NOT NULL, rid INTEGER N
 db.exec('CREATE TABLE IF NOT EXISTS store_menage (tbl TEXT NOT NULL)');
 
 let poserDeclencheurs = () => {};
+let poserFilles = () => {};
 {
   const registre = require('../../data/store-registry');
   const aFichier = registre.REGISTRE.filter((e) => e.chemin && e.toFile
@@ -183,7 +184,10 @@ let poserDeclencheurs = () => {};
   /* Les lignes FILLES marquent leur parent : elles n'ont pas de fichier à elles. Une suppression
      de ligne fille ne demande aucun balayage — le fichier du parent, réécrit, ne la mentionnera
      simplement plus. */
-  for (const [fille, { parent, colonne }] of parents) {
+  /* Même règle que plus haut : une fille créée par une tranche tardive (les rejets de constats, tranche 35)
+     n'existe pas encore ici — elle est sautée, et `poserDeclencheursTardifs` la rattrape. */
+  poserFilles = () => { for (const [fille, { parent, colonne }] of parents) {
+    if (!existeTable(fille)) continue;
     for (const evenement of ['INSERT', 'UPDATE', 'DELETE']) {
       const ref = evenement === 'DELETE' ? 'OLD' : 'NEW';
       const nom = `trg_${fille}_sale_${evenement.toLowerCase()}`;
@@ -192,8 +196,9 @@ let poserDeclencheurs = () => {};
                BEGIN INSERT INTO store_sale (tbl, rid)
                  SELECT '${parent}', rowid FROM ${parent} WHERE id = ${ref}.${colonne}; END`);
     }
-  }
+  } };
+  poserFilles();
 }
 
 /** Repose les déclencheurs une fois TOUTES les tranches passées : ceux des tables créées après celle-ci. */
-module.exports = { poserDeclencheursTardifs: () => poserDeclencheurs() };
+module.exports = { poserDeclencheursTardifs: () => { poserDeclencheurs(); poserFilles(); } };

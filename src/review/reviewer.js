@@ -22,6 +22,7 @@ const integrite = require('../git/integrite');
 const groupes = require('../data/groupes');
 const prompts = require('../core/prompts');
 const decisionsChantier = require('../notes/chantiers-decisions');
+const rejets = require('./rejets');
 const agentknowledge = require('../agent/knowledge');   // B7 : la carte du domaine touché
 const entitesMod = require('./entites');   // la carte des entités (sem)
 const controle = require('./controle-constats');   // le contrôle des constats avant la note
@@ -607,6 +608,14 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
    COURANTE (`review`) : la table que l'écran, le dashboard et la publication automatique lisent
    continue de pointer la dernière version DIGNE DE CONFIANCE, comme si celle-ci n'avait jamais eu
    lieu. */
+/* Retire d'une liste les constats écartés — par (empreinte, fichier) : la même empreinte dans un autre
+   fichier est un autre constat, il reste. */
+const cleConstat = (f) => `${f.fingerprint}\u0000${f.file || ''}`;
+function sansEcartes(findings, ecartes) {
+  const ex = new Set(ecartes.map(cleConstat));
+  return findings.filter((f) => !ex.has(cleConstat(f)));
+}
+
 function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites, findingsCheck, findingsCheckDetail, ecartesChantier = [] }) {
   const now = new Date().toISOString();
   const last = db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(mr.id);
@@ -871,6 +880,9 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
         onLog(t('log.chantier.transmises', { n: b.n, count: b.n, chantiers: b.chantiers.map((w) => w.name).join(', ') }));
       }
     } catch { /* jamais au prix de la review */ }
+    // LES CONSTATS REJETÉS À LA MAIN sur cette MR, et pourquoi : ne pas les ressortir (`review/rejets.js`).
+    const blocRejets = rejets.blocPrompt(mr.id);
+    if (blocRejets) extra += `\n\n${blocRejets}`;
     onLog(t('log.review.run', { mode: copilot.isDryRun() ? 'dry-run' : 'copilot', incremental: incremental ? t('log.review.run-inc') : '' }));
     let rawReview = await generate(prompts.gabarit('prompt_review', groupes.configPourDepot(cfg, mr.repo_id).config), 'ai-dev-tools-internal/review.md', 'review', extra);
     // On retire le bloc de constats du rapport affiché : il ne doit pas polluer la
@@ -897,11 +909,18 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     try {
       ecartesChantier = decisionsChantier.ecartes(mr.id, findings);
       if (ecartesChantier.length) {
-        const ex = new Set(ecartesChantier.map((e) => e.fingerprint));
-        findings = findings.filter((f) => !ex.has(f.fingerprint));
+        findings = sansEcartes(findings, ecartesChantier);
         onLog(t('log.review.chantier-ecartes', { n: ecartesChantier.length, count: ecartesChantier.length }));
       }
     } catch { ecartesChantier = []; }
+    // …et ceux qu'un humain a rejetés sur CETTE MR : même sortie, même trace dans la version.
+    let ecartesRejet = [];
+    try { ecartesRejet = rejets.ecartes(mr.id, findings); } catch { /* jamais au prix de la review */ }
+    if (ecartesRejet.length) {
+      findings = sansEcartes(findings, ecartesRejet);
+      onLog(t('log.review.rejets-ecartes', { n: ecartesRejet.length, count: ecartesRejet.length }));
+      ecartesChantier = [...ecartesChantier, ...ecartesRejet];
+    }
 
     let explainContent = null;
     if (explain) {
@@ -1018,9 +1037,14 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog }) {
        une ligne déjà corrigée — ne le retrouvait dans aucune plage changée : il retombait donc
        en « disparu, non vérifié », pour toujours, à chaque passe suivante. Un constat « disparu »,
        lui, reste dans la boucle : c'est justement ce qu'on n'a pas encore pu vérifier. */
-    const previous = prevV
+    let previous = prevV
       ? db.prepare("SELECT fingerprint, file, line, severity, title FROM finding WHERE mr_id = ? AND version = ? AND status != 'resolved'").all(mr.id, prevV.version)
       : [];
+    /* UN CONSTAT ÉCARTÉ (rejeté à la main, ou par une décision du chantier) n'est pas « résolu » : il sort
+       de la comparaison, sinon le bandeau le compterait corrigé alors que personne n'a touché au code. */
+    try {
+      previous = sansEcartes(previous, [...rejets.ecartes(mr.id, previous), ...decisionsChantier.ecartes(mr.id, previous)]);
+    } catch { /* jamais au prix du suivi */ }
 
     const { rows, counts } = await resolution.diffFindings({
       cwd, current: findings, previous,

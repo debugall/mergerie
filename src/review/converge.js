@@ -32,6 +32,7 @@ const verifyrun = require('../verify/verifyrun');
 const approbation = require('../data/approbation');
 const groupes = require('../data/groupes');
 const decisionsChantier = require('../notes/chantiers-decisions');
+const rejets = require('./rejets');
 
 /* LA CONSIGNE DE CORRECTION d'une passe de convergence : le gabarit `prompt_fix` (celui de « Faire corriger par
    l'IA »), puis les DÉCISIONS DU CHANTIER de la MR. Sans elles, un correcteur qui ne reprend pas la session de dev —
@@ -49,7 +50,9 @@ function promptCorrection(cfg, mr, reviewMd, onLog = () => {}) {
       onLog(t('log.chantier.transmises', { n: b.n, count: b.n, chantiers: b.chantiers.map((w) => w.name).join(', ') }));
     }
   } catch { /* jamais au prix de la correction */ }
-  return prompts.avecChantier(consigne, bloc);
+  // Le rapport passé est COMPLET : sans cette consigne, un constat rejeté à la main serait corrigé quand même.
+  const blocRejets = rejets.blocPrompt(mr.id);
+  return prompts.avecChantier(blocRejets ? `${consigne}\n\n${blocRejets}` : consigne, bloc);
 }
 
 function latestVersion(mrId) {

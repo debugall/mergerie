@@ -636,6 +636,17 @@ overridden at launch**. A
   come from a structured block the AI emits alongside the report (invisible when reading); **your review
   prompt template is not modified**, the instruction is added on the fly. The Stats tab turns this into
   a **resolution rate per project**.
+- **Reject a finding.** A false positive the findings check did not refute used to come back at every
+  pass, enter *Fix* and keep Converge busy on code that had no reason to change. Every unresolved finding
+  has **Reject**: a line opens under it for the **reason, required** (the button stays greyed while it is
+  empty). From then on, the finding with the same fingerprint **in the same file** leaves the next passes'
+  tracked list — without being counted “resolved” — and the re-review, *Fix* and every Converge pass
+  receive the list of rejected findings with their reasons, with the instruction not to raise or handle
+  them (the fingerprint is the normalised title: the instruction is what catches a rephrased one). The
+  banner says “N findings dismissed”; unfolded, it shows who rejected each one and why, and **Undo** brings
+  it back at the next review. A rejection travels with the merge request in the shared data repository.
+  On an MR of a workspace, the box **Also as a workspace decision**, unticked by default, additionally
+  keeps the reason as a decision of the workspace, which then applies to its other MRs.
 - **Findings become remarks in one gesture.** Eight findings meant eight trips through the viewer:
   find the file, scroll to the line, click “+”, retype the finding. Two buttons above the list —
   **`Turn into drafts`** and **`The N blocking ones`** — turn them into inline comments **as drafts**,
@@ -4586,7 +4597,8 @@ goal.
 3. **A disputed review finding**: on an MR of a workspace, **Disagree** opens a line under the finding; the
    reason becomes a decision **limited to that finding (its fingerprint) in that file**. It goes to reviews
    only — a coding session has no use for it. If the finding comes back, it is **dismissed** from the tracked
-   list, and the report shows “N findings dismissed by a workspace decision”, with a link.
+   list, and the report shows “N findings dismissed”, leading to the workspace. **Reject**, on any MR, does
+   the same for that MR alone; its box **Also as a workspace decision** (unticked) makes it a decision too.
 4. **A session's proposal**: a coding pass may return up to three decisions it made. They arrive **to review**
    on the page — Accept, Reject — and enter no prompt before being accepted; a rejected proposal disappears, it
    never left your workstation.

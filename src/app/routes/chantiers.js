@@ -162,19 +162,5 @@ app.post('/api/workspaces/disagree-finding', wrap((req, res) => {
   const b = req.body || {};
   const raison = String(b.reason || '').trim();
   if (!raison) throw new Error(t('err.chantier.raison-requise'));
-  const mrId = Number(b.mr_id);
-  const ws = chantiers.indexActifs().de('mr', mrId);
-  if (!ws.length) throw new Error(t('err.chantier.sans-chantier'));
-  const titre = String(b.title || '').trim();
-  const out = ws.map((w) => decisions.ajouter(w.uid, {
-    title: t('chantier.decision.desaccord-titre', { title: titre.slice(0, 200) }),
-    body: raison,
-    source: 'review',
-    source_ref: `${chantiers.refDe('mr', mrId) || mrId}#${String(b.fingerprint || '').slice(0, 80)}`,
-    // La portée : CE constat (son empreinte) dans CE fichier — rien d'autre ne l'hérite.
-    scope_fingerprint: b.fingerprint || null,
-    scope_file: b.file || null,
-    scope_repos: [String(chantiers.refDe('mr', mrId) || '').split('!')[0]].filter(Boolean),
-  }));
-  res.json({ ok: true, decisions: out });
+  res.json({ ok: true, decisions: decisions.depuisConstat(Number(b.mr_id), { ...b, reason: raison }) });
 }));

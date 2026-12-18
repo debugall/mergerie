@@ -665,6 +665,18 @@ Mergerie la lit, il ne la remplace pas.
   Les constats viennent d'un bloc structuré que l'IA émet en plus du rapport (invisible à la lecture) ;
   **ton template de prompt de review n'est pas modifié**, l'instruction est ajoutée à la volée.
   L'onglet Stats en tire un **taux de résolution par projet**.
+- **Rejeter un constat.** Un faux positif que le contrôle des constats n'avait pas réfuté revenait à
+  chaque passe, entrait dans « Corriger » et faisait tourner Converger sur du code qui n'avait pas à
+  changer. Chaque constat non résolu porte **Rejeter** : une ligne s'ouvre dessous pour la **raison,
+  obligatoire** (le bouton reste grisé tant qu'elle est vide). Dès lors, le constat de même empreinte
+  **dans le même fichier** sort de la liste suivie des passes suivantes — sans être compté « résolu » —,
+  et la re-review, « Corriger » et chaque passe de Converger reçoivent la liste des constats rejetés avec
+  leurs raisons, et la consigne de ne pas les ressortir ni les traiter (l'empreinte est le titre
+  normalisé : c'est la consigne qui rattrape un constat reformulé). Le bandeau dit « N constats
+  écartés » ; déplié, il montre qui a rejeté chacun et pourquoi, et **Annuler le rejet** le fait revenir
+  à la review suivante. Le rejet voyage avec la MR dans le dépôt de données partagé. Sur une MR de
+  chantier, la case **Aussi comme décision du chantier**, décochée par défaut, garde en plus la raison
+  comme décision du chantier, qui vaut alors pour ses autres MR.
 - **Les constats deviennent des remarques d'un geste.** Huit constats, c'était huit ouvertures du
   viewer : chercher le fichier, descendre à la ligne, cliquer « + », recopier le constat. Deux boutons
   au-dessus de la liste — **`Mettre en brouillons`** et **`Les N bloquants`** — en font des commentaires
@@ -4815,7 +4827,9 @@ n'entre dans le prompt : ni consigne, ni nom, ni but du chantier.
 3. **Un constat de review contesté** : sur une MR d'un chantier, **Pas d'accord** ouvre une ligne sous le
    constat ; la raison devient une décision **limitée à ce constat (son empreinte) dans ce fichier**. Elle ne
    va qu'aux reviews — une session de codage n'en a que faire. Si le constat revient, il est **écarté** de
-   la liste suivie, et le rapport affiche « N constats écartés par une décision du chantier », avec un lien.
+   la liste suivie, et le rapport affiche « N constats écartés », qui mène au chantier. **Rejeter**, sur
+   toute MR, fait la même chose pour cette MR seule ; sa case **Aussi comme décision du chantier** (décochée)
+   en fait en plus une décision.
 4. **Une proposition de session** : une passe qui code peut rendre jusqu'à trois décisions qu'elle a prises.
    Elles arrivent **à relire** sur la page — Accepter, Refuser — et n'entrent dans aucun prompt avant d'avoir
    été acceptées ; une proposition refusée disparaît, elle n'a jamais quitté ton poste.

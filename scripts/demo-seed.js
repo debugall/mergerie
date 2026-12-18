@@ -465,10 +465,11 @@ for (const m of REVIEWED) {
     { file: 'src/upload/handler.js', line: 22, severity: 'blocker', title: 'valider le type MIME réel' },
     { file: 'src/upload/handler.js', line: 40, severity: 'major', title: 'limiter la taille du fichier' },
     { file: 'src/upload/scan.js', line: 8, severity: 'minor', title: 'journaliser le résultat du scan' },
+    { file: 'src/upload/handler.js', line: 12, severity: 'minor', title: 'sortir la taille maximale en configuration' },
   ];
   const v1md = path.join(dir, 'review-v1.md'); fs.writeFileSync(v1md, reviewMd(mr, 6.4, v1f), 'utf8');
   db.prepare('INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, n_new, n_persistent, n_resolved, n_disappeared) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-    .run(mr.id, 1, v1md, 0.64, 'sha_v1', 'review', iso(5), 3, 0, 0, 0);
+    .run(mr.id, 1, v1md, 0.64, 'sha_v1', 'review', iso(5), 4, 0, 0, 0);
   for (const f of v1f) db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 1, fp(f.file, f.title), f.file, f.line, f.severity, f.title, 'new', iso(5));
   // v2 (il y a 2 j, note 8.1) : 1 persiste, 2 résolus
   const v2f = [{ file: 'src/upload/handler.js', line: 40, severity: 'major', title: 'limiter la taille du fichier' }];
@@ -495,6 +496,16 @@ for (const m of REVIEWED) {
   db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/handler.js', 'valider le type MIME réel'), 'src/upload/handler.js', 22, 'blocker', 'valider le type MIME réel', 'resolved', iso(2));
   db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/scan.js', 'journaliser le résultat du scan'), 'src/upload/scan.js', 8, 'minor', 'journaliser le résultat du scan', 'resolved', iso(2));
   db.prepare('INSERT INTO review (mr_id, md_path, explanation_path, diff_path, note_value, created_at, updated_at) VALUES (?,?,?,?,?,?,?)').run(mr.id, v2md, explPath, diffPath, 0.81, iso(2), iso(2));
+  /* UN CONSTAT REJETÉ À LA MAIN entre v1 et v2 (« Rejeter », raison obligatoire) : absent de v2, compté
+     dans « 1 constat écarté » du bandeau, avec qui, pourquoi et « Annuler le rejet ». */
+  {
+    const rej = { fingerprint: fp('src/upload/handler.js', 'sortir la taille maximale en configuration'), file: 'src/upload/handler.js', title: 'sortir la taille maximale en configuration', reason: 'La limite est fixée par le contrat du prestataire de stockage : une configuration laisserait croire qu’on peut la changer.', author: 'Karim Belkacem' };
+    const uidRej = require('../src/core/ulid').ulid();
+    db.prepare('INSERT INTO finding_rejection (uid, mr_id, fingerprint, file, title, reason, author, created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .run(uidRej, mr.id, rej.fingerprint, rej.file, rej.title, rej.reason, rej.author, iso(3));
+    db.prepare('UPDATE review_version SET workspace_dismissed_json = ? WHERE mr_id = ? AND version = 2')
+      .run(JSON.stringify([{ source: 'rejet', uid: uidRej, ...rej }]), mr.id);
+  }
 
   /* DEUX QUESTIONS POSÉES SUR CETTE REVUE. Elles ne figurent dans AUCUNE version : c'est
      exactement ce que la fonctionnalité promet, et sans exemple semé personne ne verrait la

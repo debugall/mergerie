@@ -310,6 +310,12 @@ const REGISTRE = [
         comment_log: ctx.enfants('comment_log', 'mr_id', r.id).map((c) => ({
           uid: c.uid, body: c.body, note_id: c.gitlab_note_id || null, sent_at: c.sent_at,
         })),
+        /* LES CONSTATS REJETÉS À LA MAIN (« Rejeter », raison obligatoire) : un rejet vaut pour toute
+           l'équipe — le faux positif écarté ici ne doit pas revenir dans la review du voisin. */
+        finding_rejections: ctx.enfants('finding_rejection', 'mr_id', r.id).map((x) => ({
+          uid: x.uid, fingerprint: x.fingerprint, file: x.file || '', title: x.title || '', reason: x.reason,
+          author: x.author || null, created_at: x.created_at,
+        })),
         /* LES RETOUCHES REQUALIFIÉES À LA MAIN — et elles seules. Le lien lui-même (lignes, délai,
            plages) se recalcule sur chaque poste depuis son clone ; ce qui ne se recalcule pas, c'est
            « Claire a dit : pas un correctif ». La MR qui retouche est désignée par son numéro, un
@@ -400,6 +406,15 @@ const REGISTRE = [
         },
       },
       {
+        table: 'finding_rejection',
+        liste: 'finding_rejections',
+        colonneParent: 'mr_id',
+        fromItem: (item, ctx, mr) => (item && item.uid && item.fingerprint && item.reason ? {
+          uid: item.uid, mr_id: mr.id, fingerprint: item.fingerprint, file: item.file || '', title: item.title || '',
+          reason: item.reason, author: item.author || null, created_at: item.created_at || new Date().toISOString(),
+        } : null),
+      },
+      {
         table: 'comment_log',
         liste: 'comment_log',
         colonneParent: 'mr_id',
@@ -452,6 +467,7 @@ const REGISTRE = [
      les commentaires POSTÉS : ils vivent dans `comment_log` et sur la forge. */
   { table: 'mr_comment_draft', famille: 'L', uidPropre: true, note: 'des remarques pas encore envoyées : elles restent à celui qui les écrit' },
   { table: 'comment_log', famille: 'P', uidPropre: true, parent: 'mr', liste: 'comment_log', fusion: 'parent' },
+  { table: 'finding_rejection', famille: 'P', uidPropre: false /* tranche tardive (35) : son uid est posé à l'insertion par `review/rejets.js`, pas par la tranche 14 */, parent: 'mr', liste: 'finding_rejections', fusion: 'parent' },
   {
     /* UNE SEULE REVIEW COURANTE PAR MERGE REQUEST (`UNIQUE(mr_id)`) : c'est elle, l'identité.
        Deux postes qui reviewent la même MR en créent chacun une — c'est le même objet. */
