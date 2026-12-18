@@ -19,7 +19,7 @@ const sourceDemo = (uid) => {
   const tous = demoJira.tickets([], true).issues;
   /* Une epic semée pour un chantier de démo n'existe pas dans le faux Jira : on relit sa photo plutôt que
      de la vider au premier « Rafraîchir les tickets ». */
-  const photo = (cle) => chantiers.ticketsDe(uid).filter((r) => r.epic_key === cle)
+  const photo = (cle) => chantiers.ticketsDe(uid, { tous: true }).filter((r) => r.epic_key === cle)
     .map((r) => ({ key: r.ticket_key, summary: r.summary, status: r.status, statusCategory: r.status_category, assignee: r.assignee }));
   return {
     epicChildren: async (cle) => {
@@ -47,10 +47,15 @@ app.get('/api/workspaces/:uid', wrap((req, res) => {
   const lien = (cle) => (demoMode.isDemo() ? `https://jira.demo/browse/${encodeURIComponent(cle)}` : ticketUrl(cfg, cle));
   const ap = decisions.apercu(p.uid);
   res.json({
-    ...p, tickets: p.tickets.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })), decisions: decisions.lister(p.uid),
+    ...p, tickets: p.tickets.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })),
+    tickets_sortis: p.tickets_sortis.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })), decisions: decisions.lister(p.uid),
     apercu_session: { n: ap.n, epinglees: ap.epinglees, omises: ap.omises },   // l'infobulle de « Nouvelle session »
   });
 }));
+
+/* Sortir un ticket du chantier (un ticket d'epic qui ne le concerne pas), ou le remettre. Aucun appel à Jira. */
+app.post('/api/workspaces/:uid/tickets/exclude', wrap((req, res) => res.json(chantiers.sortirTicket(req.params.uid, (req.body || {}).key))));
+app.post('/api/workspaces/:uid/tickets/restore', wrap((req, res) => res.json(chantiers.remettreTicket(req.params.uid, (req.body || {}).key))));
 
 /* Les pages Confluence du chantier : ajoutées par adresse (aucune lecture), retirées. La démo n'a pas de
    Confluence : toute adresse y est acceptée, comme pour un plan. */

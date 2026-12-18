@@ -82,6 +82,23 @@ function majPiocheBarre() {
   if (b) b.outerHTML = chantierPiocheBarreHtml();
 }
 
+/* LES TICKETS : chacun peut être SORTI du chantier (un ticket de l'epic qui ne le concerne pas) — il ne compte plus,
+   ses MR et sessions sortent avec lui. Les tickets sortis restent repliés sous la liste, et « Remettre » les ramène. */
+function chantierTicketsHtml(p) {
+  const sortir = (tk) => (p.criteria.epics.includes(tk.ticket_key) ? ''
+    : `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chticket-sortir="${esc(tk.ticket_key)}" title="${esc(tr('chantier.tickets.sortir'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>`);
+  const lignes = (p.tickets || []).map((tk) => chantierLigne({
+    href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, extra: chantierTicketExtra(tk) + sortir(tk), pioche: `ticket|${tk.ticket_key}`,
+  }));
+  const sortis = p.tickets_sortis || [];
+  if (!lignes.length && !sortis.length) return '';
+  const replie = sortis.length ? `<details class="chantier-acceptes" id="chantierTicketsSortis"><summary>${esc(tr('chantier.tickets.sortis', { n: sortis.length, count: sortis.length }))}</summary>${sortis.map((tk) => chantierLigne({
+    href: tk.url || '', externe: true, titre: `${tk.ticket_key}${tk.summary ? ` — ${tk.summary}` : ''}`,
+    extra: `<span class="chantier-raison">${esc(tr('chantier.tickets.sorti-par', { who: tk.sorti_par || '—', at: fmtDate(tk.sorti_le) }))}</span><button type="button" class="btn btn-sm" data-chticket-remettre="${esc(tk.ticket_key)}">${esc(tr('chantier.tickets.remettre'))}</button>`,
+  })).join('')}</details>` : '';
+  return `<div class="chantier-bloc" id="chantierTickets"><h3>${esc(tr('chantier.ui.tickets'))} <span class="muted">${lignes.length}</span></h3>${lignes.join('')}${replie}</div>`;
+}
+
 /* Les pages Confluence du chantier : une liste d'adresses, lues seulement quand une question les joint. */
 function chantierPagesHtml(p) {
   const pages = p.confluence || [];
@@ -223,7 +240,7 @@ function renderChantierPage() {
     ...ct.local_sessions.map((s) => chantierLigne({ href: `#/sessions/local/${s.id}`, titre: s.label || s.prompt, raison: s.raison, kind: 'local_task', id: s.id })),
   ])}
     ${chantierSectionHtml(tr('chantier.ui.verifications'), ct.verifications.map((v) => chantierLigne({ titre: `${v.verifier_name || '#' + v.id} · ${v.verdict || v.status}`, raison: v.raison })))}
-    ${chantierSectionHtml(tr('chantier.ui.tickets'), (p.tickets || []).map((tk) => chantierLigne({ href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, extra: chantierTicketExtra(tk), pioche: `ticket|${tk.ticket_key}` })))}
+    ${chantierTicketsHtml(p)}
     ${chantierPagesHtml(p)}
     ${chantierSectionHtml(tr('chantier.ui.echanges'), ct.questions.map((q) => chantierLigne({
     href: `#/sessions/ask/${q.id}`, titre: q.label || q.prompt, raison: q.raison, kind: 'question', id: q.id,
@@ -236,7 +253,7 @@ function renderChantierPage() {
     ...ct.notes.map((n) => chantierLigne({ href: `#/notes/${n.id}`, titre: n.title, raison: n.raison, kind: 'note', id: n.id })),
     ...ct.todos.map((x) => chantierLigne({ titre: x.title, raison: x.raison, kind: 'todo', id: x.id })),
   ])}
-    ${(p.links || []).filter((l) => l.mode === 'exclude').length ? `<div class="chantier-bloc"><h3>${esc(tr('chantier.ui.exclus'))}</h3>${p.links.filter((l) => l.mode === 'exclude').map((l) => `<div class="chantier-ligne"><span class="titre">${esc(l.kind)} · ${esc(l.ref)}</span></div>`).join('')}</div>` : ''}`;
+    ${(p.links || []).filter((l) => l.mode === 'exclude' && l.kind !== 'ticket').length ? `<div class="chantier-bloc"><h3>${esc(tr('chantier.ui.exclus'))}</h3>${p.links.filter((l) => l.mode === 'exclude' && l.kind !== 'ticket').map((l) => `<div class="chantier-ligne"><span class="titre">${esc(l.kind)} · ${esc(l.ref)}</span></div>`).join('')}</div>` : ''}`;
 }
 
 /* Deux chargements peuvent se croiser (l'onglet ouvre le premier chantier, on clique aussitôt sur un autre) :
@@ -293,6 +310,16 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
     const s = chantierPiocheDe(p.uid);
     const selection = { workspace_uid: p.uid, mrs: [...s.mr].map(Number), tickets: [...s.ticket], pages: [...s.page] };
     nouvelleSessionDansChantier(p.uid, p.name, 'ask', chantierPiocheTaille() ? selection : null);
+    return;
+  }
+  const ts = e.target.closest('[data-chticket-sortir], [data-chticket-remettre]');
+  if (ts) {
+    const sortir = ts.hasAttribute('data-chticket-sortir');
+    const key = sortir ? ts.dataset.chticketSortir : ts.dataset.chticketRemettre;
+    try { await busy(ts, () => api(`/workspaces/${p.uid}/tickets/${sortir ? 'exclude' : 'restore'}`, { method: 'POST', body: { key } })); } catch (err) { toast(explainError(err.message), true); return; }
+    if (sortir) chantierPioche.ticket.delete(key);
+    toast(tr(sortir ? 'chantier.tickets.sorti-fait' : 'chantier.tickets.remis-fait', { key }));
+    await loadChantiers();   // la liste aussi : l'avancement et les blocages changent
     return;
   }
   const rp = e.target.closest('[data-chpage-retirer]');

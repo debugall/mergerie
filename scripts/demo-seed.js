@@ -2644,7 +2644,11 @@ function semerChantiers() {
     ['PROJ-655', 'Cache catalogue compatible 15', 'Terminé', 'done', 'Karim'],
     ['PROJ-500', 'Reprise d’export sur la nouvelle base', 'Terminé', 'done', 'Claire'],
     ['PROJ-879', 'Retirer l’ancien driver pg', 'À faire', 'new', null],
-    ['PROJ-880', 'Documenter la procédure de bascule', 'À faire', 'new', null]].forEach(([k, sum, st, cat, who]) => tk.run(pg, k, sum, st, cat, who, at(0.5)));
+    ['PROJ-880', 'Documenter la procédure de bascule', 'À faire', 'new', null],
+    ['PROJ-890', 'Migrer les rapports BI (équipe Data)', 'À faire', 'new', null]].forEach(([k, sum, st, cat, who]) => tk.run(pg, k, sum, st, cat, who, at(0.5)));
+  // PROJ-890 est dans l'epic mais pas dans l'objectif : Karim l'a SORTI du chantier (« Remettre » le ramène).
+  db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?')
+    .run(JSON.stringify([{ kind: 'ticket', ref: 'PROJ-890', mode: 'exclude', added_by: 'Karim', added_at: at(4) }]), pg);
   // PROJ-880 ne bloque pas : l'équipe l'a ACCEPTÉ (« Ce qui bloque » → Accepter), la doc s'écrira après la bascule.
   db.prepare('UPDATE workspace SET accepted_json = ? WHERE uid = ?')
     .run(JSON.stringify([{ cle: 'ticket:ticket:PROJ-880', etat: null, by: 'Claire', at: at(2) }]), pg);

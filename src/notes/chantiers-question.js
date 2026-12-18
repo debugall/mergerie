@@ -49,7 +49,8 @@ function normaliser(sel) {
   if (!sel || typeof sel !== 'object' || !sel.workspace_uid) return null;
   const w = chantiers.exiger(sel.workspace_uid);
   const res = chantiers.resoudre(w);
-  const cles = new Set([...w.criteria.epics, ...w.criteria.tickets, ...chantiers.ticketsDe(w.uid).map((x) => x.ticket_key)]);
+  const sortis = new Set(chantiers.ticketsSortisDe(w).map((x) => x.ticket_key));
+  const cles = new Set([...w.criteria.epics, ...w.criteria.tickets, ...chantiers.ticketsDe(w.uid).map((x) => x.ticket_key)].filter((k) => !sortis.has(k)));
   const urls = new Set((w.confluence || []).map((p) => p.url));
   const uniq = (a) => [...new Set(Array.isArray(a) ? a : [])];
   const mrs = uniq(sel.mrs).map(Number).filter((id) => res.mr.has(id));

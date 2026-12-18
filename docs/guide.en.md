@@ -4513,6 +4513,11 @@ ticket, merged MRs among its MRs; with neither, no figure.
   workspace when it is shared.
 - **Decisions**, then the content: MRs, sessions, verifications, tickets, **Confluence pages**, **conversations
   with the AI** (the workspace's free questions), and the rest.
+- **Tickets**: each with its status and Jira link. An epic's ticket that does not concern the workspace can be
+  **taken out** (crossed-eye icon): it no longer counts in progress or blockers, and its MRs and sessions leave
+  with it. Tickets taken out stay folded under the list, with who and when; **Put back** brings one back, without
+  a Jira call. *Refresh tickets* does not bring them back. An epic of the criteria cannot be taken out: remove it
+  from the criteria.
 - **Confluence pages**: the specification, the sequence diagram, the workshop notes — added by their address
   (on the configured Jira or Confluence: credentials go nowhere else), with an optional label, twenty at most.
   **Nothing is read when adding**: a page costs one call only when a question attaches it. They follow the

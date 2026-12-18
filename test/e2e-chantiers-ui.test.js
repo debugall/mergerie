@@ -313,10 +313,31 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     const carte = page.locator(`#askList .card[data-ask="${q.id}"]`);
     await carte.locator('.questions-box').waitFor();
     assert.match(await carte.textContent(), /1 MR · 1 page/);
-    await carte.locator('.q-item').first().locator('input[type=radio]').first().click();
-    await carte.locator('.q-free').fill('Non');
-    await carte.locator('[data-qsubmit]').click();
+    /* La carte se redessine toutes les 1,5 s : un rendu entre le choix et l'envoi peut effacer le choix. On
+       recommence tant que le SERVEUR n'a pas quitté l'attente — l'effet, pas l'écran. */
+    for (let essai = 0; essai < 5 && lireQ().status === 'needs_input'; essai += 1) {
+      try {
+        await carte.locator('.q-item').first().locator('input[type=radio]').first().click({ timeout: 3000 });
+        await carte.locator('.q-free').fill('Non', { timeout: 3000 });
+        await carte.locator('[data-qsubmit]').click({ timeout: 3000 });
+        await attendreServeur(async () => lireQ().status !== 'needs_input', 'réponses reçues', 3000);
+      } catch { /* re-rendu pendant la saisie : on recommence */ }
+    }
     await attendreServeur(async () => lireQ().status === 'done', 'la réponse arrive après les précisions');
+  });
+
+  test('tickets : « Sortir » range le ticket sous « sortis », « Remettre » le ramène', async () => {
+    app.db.prepare(`INSERT INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, epic_key, fetched_at)
+      VALUES (?, 'SEPA-9', 'Pas pour nous', 'À faire', 'new', 'SEPA-1', datetime('now'))`).run(ws.uid);
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await page.locator('#chantierTickets [data-chticket-sortir="SEPA-9"]').click();
+    const sortis = async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.tickets_sortis.map((x) => x.ticket_key);
+    await attendreServeur(async () => (await sortis()).includes('SEPA-9'), 'le ticket sorti');
+    await page.locator('#chantierTicketsSortis summary').click();
+    await page.locator('#chantierTicketsSortis [data-chticket-remettre="SEPA-9"]').click();
+    await attendreServeur(async () => !(await sortis()).includes('SEPA-9'), 'le ticket remis');
+    await page.locator('#chantierTickets [data-chticket-sortir="SEPA-9"]').waitFor();
   });
 
   test('aucune erreur de page', () => {

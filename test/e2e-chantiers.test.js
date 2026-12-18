@@ -375,6 +375,38 @@ describe('Chantiers', () => {
     await app.api('DELETE', `/api/workspaces/${ws.uid}`);
   });
 
+  test('sortir un ticket de l’epic : il ne compte plus, ses MR sortent avec lui ; le remettre les ramène', async () => {
+    const ws = (await app.api('POST', '/api/workspaces', { name: 'Tri epic', criteria: { epics: ['SRT-1'] } })).body;
+    const tk = app.db.prepare(`INSERT INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, epic_key, fetched_at)
+      VALUES (?, ?, ?, 'À faire', 'new', 'SRT-1', datetime('now'))`);
+    tk.run(ws.uid, 'SRT-2', 'Garder');
+    tk.run(ws.uid, 'SRT-3', 'Hors sujet');
+    const mr = app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, ticket_jira_key, updated_at)
+      VALUES (?, 950, 'Hors sujet', 'fix/srt-3', 'main', 'to_review', 'SRT-3', datetime('now'))`).run(repoA).lastInsertRowid;
+    const page = async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body;
+    let p = await page();
+    assert.equal(p.avancement.tickets.total, 2);
+    assert.ok(p.contenu.mrs.some((m) => m.id === mr), 'la MR entre par la clé de son ticket');
+
+    assert.equal((await app.api('POST', `/api/workspaces/${ws.uid}/tickets/exclude`, { key: 'srt-3' })).status, 200);
+    p = await page();
+    assert.deepEqual(p.tickets.map((x) => x.ticket_key), ['SRT-2'], 'le ticket sort de la liste');
+    assert.equal(p.avancement.tickets.total, 1, 'ni dans l’avancement');
+    assert.equal(p.contenu.mrs.some((m) => m.id === mr), false, 'sa MR sort avec lui');
+    assert.equal(p.tickets_sortis[0].ticket_key, 'SRT-3');
+    assert.equal(p.tickets_sortis[0].summary, 'Hors sujet', 'la photo le garde : rien à relire pour le remettre');
+    assert.equal(app.db.prepare('SELECT COUNT(*) c FROM workspace_ticket WHERE workspace_uid = ?').get(ws.uid).c, 2);
+    // Une epic des critères ne se sort pas : on la retire des critères.
+    assert.equal((await app.api('POST', `/api/workspaces/${ws.uid}/tickets/exclude`, { key: 'SRT-1' })).status, 400);
+
+    assert.equal((await app.api('POST', `/api/workspaces/${ws.uid}/tickets/restore`, { key: 'SRT-3' })).status, 200);
+    p = await page();
+    assert.equal(p.avancement.tickets.total, 2);
+    assert.ok(p.contenu.mrs.some((m) => m.id === mr), 'remis : sa MR revient');
+    assert.deepEqual(p.tickets_sortis, []);
+    await app.api('DELETE', `/api/workspaces/${ws.uid}`);
+  });
+
   test('fin proposée, jamais automatique ; archiver puis supprimer', async () => {
     const ws = (await app.api('GET', '/api/workspaces')).body.find((w) => w.name === 'Refonte UI');
     app.db.prepare(`INSERT INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, fetched_at)

@@ -4741,6 +4741,11 @@ ou, sans ticket, les MR mergées parmi ses MR ; ni ticket ni MR, aucun chiffre.
   suivent le chantier quand il est partagé.
 - **Décisions**, puis le contenu : MR, sessions, vérifications, tickets, **pages Confluence**, **échanges avec
   l'IA** (les questions libres du chantier), et le reste.
+- **Tickets** : chacun avec son statut et son lien Jira. Un ticket de l'epic qui ne concerne pas le chantier se
+  **sort** (icône œil barré) : il ne compte plus dans l'avancement ni dans les blocages, et ses MR et sessions
+  sortent avec lui. Les tickets sortis restent repliés sous la liste, avec qui et quand ; **Remettre** les
+  ramène, sans appel à Jira. « Rafraîchir les tickets » ne les fait pas revenir. Une epic des critères ne se sort
+  pas : on la retire des critères.
 - **Pages Confluence** : la spécification, le diagramme de séquence, le compte rendu d'atelier — ajoutées par
   leur adresse (sur le Jira ou le Confluence configurés : les identifiants ne partent nulle part ailleurs),
   avec un libellé facultatif, vingt au plus. **Rien n'est lu à l'ajout** : une page coûte un appel seulement

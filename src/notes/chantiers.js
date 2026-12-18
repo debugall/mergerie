@@ -207,6 +207,8 @@ function contexte(w) {
   for (const k of c.epics) T.set(k, { critere: 'epic', valeur: k });
   for (const r of photo) if (!T.has(r.ticket_key)) T.set(r.ticket_key, { critere: 'epic', valeur: r.epic_key || r.ticket_key });
   for (const k of c.tickets) if (!T.has(k)) T.set(k, { critere: 'ticket', valeur: k });
+  // Un ticket SORTI à la main n'est plus une clé du chantier : ses MR, sessions et précisions sortent avec lui.
+  for (const k of ticketsSortis(w)) T.delete(k);
   let perimetre = null;
   if (c.repos.length || c.groups.length) {
     perimetre = new Set();
@@ -354,8 +356,38 @@ function indexActifsListes() {
 
 /* ---------- Les tickets (Jira, sur demande) ---------- */
 
-function ticketsDe(uid) {
-  return db.prepare('SELECT * FROM workspace_ticket WHERE workspace_uid = ? ORDER BY ticket_key').all(uid);
+/* LES TICKETS SORTIS À LA MAIN : un lien `{ kind: 'ticket', ref: <clé>, mode: 'exclude' }`. La photo les garde
+   (un « Rafraîchir » ne les fait pas revenir, « Remettre » les ramène sans appel à Jira) ; tout le reste les ignore. */
+const ticketsSortis = (w) => new Set((w.links || []).filter((l) => l.kind === 'ticket' && l.mode === 'exclude').map((l) => l.ref));
+/** Les tickets du chantier ; `{ tous: true }` : la photo entière, tickets sortis compris. */
+function ticketsDe(uid, { tous = false } = {}) {
+  const lignes = db.prepare('SELECT * FROM workspace_ticket WHERE workspace_uid = ? ORDER BY ticket_key').all(uid);
+  if (tous) return lignes;
+  const w = parUid(uid);
+  const sortis = w ? ticketsSortis(w) : new Set();
+  return sortis.size ? lignes.filter((r) => !sortis.has(r.ticket_key)) : lignes;
+}
+/** Les tickets sortis, avec ce que la photo en sait (une clé sortie que la photo n'a plus reste listée). */
+function ticketsSortisDe(w) {
+  const photo = new Map(ticketsDe(w.uid, { tous: true }).map((r) => [r.ticket_key, r]));
+  return (w.links || []).filter((l) => l.kind === 'ticket' && l.mode === 'exclude')
+    .map((l) => ({ ...(photo.get(l.ref) || { ticket_key: l.ref }), sorti_par: l.added_by || null, sorti_le: l.added_at || null }));
+}
+function sortirTicket(uid, cle) {
+  const w = exiger(uid);
+  const k = String(cle || '').trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(k)) throw erreur('err.chantier.ticket-invalide');
+  if (w.criteria.epics.includes(k)) throw erreur('err.chantier.ticket-epic');
+  const liens = (w.links || []).filter((l) => !(l.kind === 'ticket' && l.ref === k));
+  liens.push({ kind: 'ticket', ref: k, mode: 'exclude', added_by: identite.nom() || null, added_at: maintenant() });
+  ecrireLiens(w.uid, liens);
+  return parUid(w.uid);
+}
+function remettreTicket(uid, cle) {
+  const w = exiger(uid);
+  const k = String(cle || '').trim().toUpperCase();
+  ecrireLiens(w.uid, (w.links || []).filter((l) => !(l.kind === 'ticket' && l.ref === k)));
+  return parUid(w.uid);
 }
 /** Le nombre d'appels qu'un rafraîchissement coûtera — annoncé AVANT de partir. */
 const appelsRafraichir = (w) => w.criteria.epics.length + (w.criteria.tickets.length ? Math.ceil(w.criteria.tickets.length / 100) : 0);
@@ -615,6 +647,7 @@ function page(uid, opts = {}) {
     depots: depotsDe(w, res),
     contenu: contenu(res),
     tickets: ticketsDe(w.uid),
+    tickets_sortis: ticketsSortisDe(w),
     appels_rafraichir: appelsRafraichir(w),
   };
 }
@@ -629,6 +662,6 @@ function resume(opts = {}) {
 
 module.exports = {
   STATUTS, GENRES_LIEN, normaliserCriteres, lister, parUid, exiger, creer, modifier, supprimer, rattacher, detacher,
-  refDe, idDe, rattacherDepuisFormulaire, partager, resoudre, indexActifs, indexActifsListes, rafraichirTickets, noterStatutTicket, ticketsDe, ajouterPage, retirerPage, blocages, blocagesAcceptes, accepterBlocage, retablirBlocage, avancement, page, resume,
+  refDe, idDe, rattacherDepuisFormulaire, partager, resoudre, indexActifs, indexActifsListes, rafraichirTickets, noterStatutTicket, ticketsDe, ticketsSortisDe, sortirTicket, remettreTicket, ajouterPage, retirerPage, blocages, blocagesAcceptes, accepterBlocage, retablirBlocage, avancement, page, resume,
   appelsRafraichir,
 };
