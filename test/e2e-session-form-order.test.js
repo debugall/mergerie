@@ -177,10 +177,11 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
   /* La question libre n'a ni cible, ni passe sur un dépôt : il ne reste que la demande. Un
      intertitre « comment l'IA travaille » qui surmonterait le vide serait pire que rien. */
   test('question libre : la demande, et rien d’autre', async () => {
-    /* L'accordéon « Avancé » disparaît lui aussi : ses trois champs supposent une cible sur
-       laquelle l'agent hésite ou travaille. Un accordéon vide serait pire que rien. */
+    /* L'accordéon « Avancé » disparaît lui aussi : ses champs supposent une cible sur laquelle l'agent
+       travaille. Un accordéon vide serait pire que rien. Seule la case « l'IA peut me poser des
+       questions » reste : une question aussi peut manquer d'une précision avant de répondre. */
     // Ni date : une question ne se programme pas, on programme un travail sur des fichiers.
-    assert.deepEqual(await ordreAffiche('ask'), ['label', 'prompt', 'taskImages']);
+    assert.deepEqual(await ordreAffiche('ask'), ['label', 'prompt', 'taskImages', 'taskAskQuestionsRow']);
     assert.deepEqual(erreurs, []);
   });
 });
