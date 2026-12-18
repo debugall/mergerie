@@ -347,10 +347,15 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     await allerBrief();
     const cles = [`[data-brief-hide="todo:${todo}"]`, '[data-brief-hide^="brouillon:"]', '[data-brief-hide^="suivi:"]',
       '[data-brief-hide^="git:"]', '[data-brief-hide^="agent:"]', '[data-brief-hide="section:ready"]'];
-    for (const sel of cles) {
+    /* Chaque écart recharge le brief : entre le clic et le nouveau rendu, la boîte peut être vide un
+       instant. On attend donc que le serveur ait compté l'écart, puis que la croix SUIVANTE soit là —
+       compter tout de suite lisait 0 sur un runner lent, au milieu du rendu. */
+    for (const [i, sel] of cles.entries()) {
+      await page.locator(`#briefBox ${sel}`).first().waitFor({ state: 'attached' }).catch(() => {});
       const avant = await page.locator(`#briefBox ${sel}`).count();
       assert.ok(avant > 0, `une croix ${sel}`);
       await page.locator(`#briefBox ${sel}`).first().click();
+      await attendreServeur(async () => (await brief()).hidden_count === i + 1, `écartée : ${sel}`);
       await page.waitForFunction(([q, n]) => document.querySelectorAll(`#briefBox ${q}`).length < n, [sel, avant]);
     }
     const b = await brief();

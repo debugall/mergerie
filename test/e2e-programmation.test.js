@@ -68,6 +68,9 @@ describe('Lancer plus tard : sessions et suivis programmés', { skip: dispo ? fa
     app.state.branches['grp/app'] = [{ name: 'main', default: true, protected: false, merged: false, commit: { id: r1.mainSha } }];
     app.state.projects = [{ id: 1, path_with_namespace: 'grp/app', http_url_to_repo: r1.url }];
     await app.configure();
+    // Sans questions : cochée (le défaut d'une installation neuve), l'agent factice en poserait une et la
+    // session resterait en attente au lieu de finir.
+    await app.api('PUT', '/api/config', { task_default_ask_questions: '0' });
     repoApp = (await app.api('POST', '/api/repos', { url: r1.url, project: 'grp/app' })).body.id;
     const racine = fs.mkdtempSync(path.join(app.dataDir, 'racine-'));
     dossier = path.join(racine, 'outils');
