@@ -44,12 +44,60 @@ function chantierTicketExtra(tk) {
 
 /* `externe` : un lien hors de l'application (forge, Jira), ouvert dans un nouvel onglet. */
 /* `plan` : l'id d'un plan Jira, ouvert dans Jira → Plans (il n'a pas d'adresse à lui). */
-function chantierLigne({ href = '', externe = false, plan = null, titre, raison, extra = '', kind, id }) {
+/* `pioche` : « mr|12 », « ticket|PROJ-1 », « page|<url> » — une case pour joindre la ligne à une question à l'IA. */
+function chantierLigne({ href = '', externe = false, plan = null, titre, raison, extra = '', kind, id, pioche = '' }) {
   const cible = externe ? ' target="_blank" rel="noopener noreferrer"' : '';
   const t = plan != null ? `<a href="#" data-chplan="${esc(String(plan))}">${esc(titre)}</a>`
     : href ? `<a href="${esc(safeUrl(href))}"${cible}>${esc(titre)}</a>` : esc(titre);
   const exclure = kind ? `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chexclure="${esc(kind)}:${esc(String(id))}" title="${esc(tr('chantier.ui.exclure'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>` : '';
-  return `<div class="chantier-ligne"><span class="titre">${t}</span>${extra}${chantierRaisonHtml(raison)}${exclure}</div>`;
+  const caseP = pioche ? `<input type="checkbox" class="chantier-pioche" data-chpioche="${esc(pioche)}"${chantierPiocheCochee(pioche) ? ' checked' : ''} aria-label="${esc(tr('chantier.pioche.case'))}" />` : '';
+  return `<div class="chantier-ligne">${caseP}<span class="titre">${t}</span>${extra}${chantierRaisonHtml(raison)}${exclure}</div>`;
+}
+
+/* LA PIOCHE : ce qu'on coche sur la page pour le joindre à une question à l'IA. Elle survit aux rechargements
+   de la page (un rafraîchissement ne décoche rien) et se vide quand on change de chantier. */
+let chantierPioche = { uid: null, mr: new Set(), ticket: new Set(), page: new Set() };
+function chantierPiocheDe(uid) {
+  if (chantierPioche.uid !== uid) chantierPioche = { uid, mr: new Set(), ticket: new Set(), page: new Set() };
+  return chantierPioche;
+}
+function chantierPiocheCochee(cle) {
+  const i = cle.indexOf('|');
+  const s = chantierPioche[cle.slice(0, i)];
+  return !!(s && s.has(cle.slice(i + 1)));
+}
+const chantierPiocheTaille = () => chantierPioche.mr.size + chantierPioche.ticket.size + chantierPioche.page.size;
+// La barre « Demander à l'IA » : son libellé suit la sélection sans redessiner la page.
+function chantierPiocheBarreHtml() {
+  const n = chantierPiocheTaille();
+  return `<div class="chantier-bloc chantier-pioche-barre" id="chantierPiocheBarre">
+    <span class="muted">${esc(tr(n ? 'chantier.pioche.n' : 'chantier.pioche.aide', { n, count: n }))}</span>
+    <span class="spacer"></span>
+    ${n ? `<button type="button" class="btn btn-sm" id="chantierPiocheVider">${esc(tr('chantier.pioche.vider'))}</button>` : ''}
+    <button type="button" class="btn btn-sm btn-primary" id="chantierDemander" title="${esc(tr('chantier.pioche.demander-titre'))}">${svgIco('bulle')}${esc(tr(n ? 'chantier.pioche.demander-n' : 'chantier.pioche.demander', { n, count: n }))}</button>
+  </div>`;
+}
+function majPiocheBarre() {
+  const b = $('#chantierPiocheBarre');
+  if (b) b.outerHTML = chantierPiocheBarreHtml();
+}
+
+/* Les pages Confluence du chantier : une liste d'adresses, lues seulement quand une question les joint. */
+function chantierPagesHtml(p) {
+  const pages = p.confluence || [];
+  const lignes = pages.map((pg) => chantierLigne({
+    href: pg.url, externe: true, titre: pg.title || pg.url, pioche: `page|${pg.url}`,
+    extra: `${pg.added_by ? `<span class="chantier-raison">${esc(pg.added_by)}</span>` : ''}<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chpage-retirer="${esc(pg.url)}" title="${esc(tr('chantier.pages.retirer'))}"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>`,
+  })).join('');
+  return `<div class="chantier-bloc" id="chantierPages"><h3>${esc(tr('chantier.pages.titre'))} <span class="muted">${pages.length}</span></h3>
+    ${lignes || `<p class="muted">${esc(tr('chantier.pages.vide'))}</p>`}
+    <form id="chantierPageForm" class="chantier-page-form">
+      <input name="url" type="url" required placeholder="${esc(tr('chantier.pages.url-ph'))}" />
+      <input name="title" placeholder="${esc(tr('chantier.pages.titre-ph'))}" />
+      <button type="submit" class="btn btn-sm">${svgIco('plus')}${esc(tr('chantier.pages.ajouter'))}</button>
+    </form>
+    <p class="muted chantier-pages-note">${esc(tr('chantier.pages.note'))}</p>
+  </div>`;
 }
 
 function chantierSectionHtml(titre, lignes) {
@@ -128,6 +176,7 @@ function renderChantierPage() {
   const box = $('#chantierPage'); if (!box) return;
   const p = chantierPage;
   if (!p) { box.innerHTML = ''; return; }
+  chantierPiocheDe(p.uid);
   const av = p.avancement;
   const c = p.criteria;
   const puces = [...c.epics.map((k) => `epic ${k}`), ...c.tickets, ...c.branches.map((b) => `${b}*`), ...c.repos, ...c.groups]
@@ -167,18 +216,23 @@ function renderChantierPage() {
     </div>
     ${chantierBlocagesHtml(p)}
     ${chantierDecisionsHtml(p)}
-    ${chantierSectionHtml(tr('chantier.ui.mrs'), ct.mrs.map((m) => chantierLigne({ href: chantierLienMr(m), titre: `${m.project} !${m.iid} — ${m.title || ''}`, raison: m.raison, kind: 'mr', id: m.id, extra: chantierMrExtra(m) })))}
+    ${chantierPiocheBarreHtml()}
+    ${chantierSectionHtml(tr('chantier.ui.mrs'), ct.mrs.map((m) => chantierLigne({ href: chantierLienMr(m), titre: `${m.project} !${m.iid} — ${m.title || ''}`, raison: m.raison, kind: 'mr', id: m.id, extra: chantierMrExtra(m), pioche: `mr|${m.id}` })))}
     ${chantierSectionHtml(tr('chantier.ui.sessions'), [
     ...ct.sessions.map((s) => chantierLigne({ href: `#/sessions/${s.kind === 'explore' ? 'explore' : 'code'}/${s.id}`, titre: s.label || s.prompt, raison: s.raison, kind: 'task', id: s.id })),
     ...ct.local_sessions.map((s) => chantierLigne({ href: `#/sessions/local/${s.id}`, titre: s.label || s.prompt, raison: s.raison, kind: 'local_task', id: s.id })),
   ])}
     ${chantierSectionHtml(tr('chantier.ui.verifications'), ct.verifications.map((v) => chantierLigne({ titre: `${v.verifier_name || '#' + v.id} · ${v.verdict || v.status}`, raison: v.raison })))}
-    ${chantierSectionHtml(tr('chantier.ui.tickets'), (p.tickets || []).map((tk) => chantierLigne({ href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, extra: chantierTicketExtra(tk) })))}
+    ${chantierSectionHtml(tr('chantier.ui.tickets'), (p.tickets || []).map((tk) => chantierLigne({ href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, extra: chantierTicketExtra(tk), pioche: `ticket|${tk.ticket_key}` })))}
+    ${chantierPagesHtml(p)}
+    ${chantierSectionHtml(tr('chantier.ui.echanges'), ct.questions.map((q) => chantierLigne({
+    href: `#/sessions/ask/${q.id}`, titre: q.label || q.prompt, raison: q.raison, kind: 'question', id: q.id,
+    extra: q.status ? `<span class="chantier-raison">${esc((TASK_STATUS[q.status] || { label: q.status }).label)}</span>` : '',
+  })))}
     ${chantierSectionHtml(tr('chantier.ui.autres'), [
     ...ct.lots.map((l) => chantierLigne({ titre: l.name, raison: l.raison })),
     ...ct.specs.map((s) => chantierLigne({ titre: tr('chantier.ui.spec', { key: s.ticket_key }), raison: s.raison })),
     ...ct.plans.map((pl) => chantierLigne({ plan: pl.id, titre: tr('chantier.ui.plan', { label: pl.label || pl.epic_key || '' }), raison: pl.raison, kind: 'plan', id: pl.id, extra: pl.status ? `<span class="chantier-raison">${esc(tr(`jira.plan.status.${pl.status}`))}</span>` : '' })),
-    ...ct.questions.map((q) => chantierLigne({ titre: q.label || q.prompt, raison: q.raison, kind: 'question', id: q.id })),
     ...ct.notes.map((n) => chantierLigne({ href: `#/notes/${n.id}`, titre: n.title, raison: n.raison, kind: 'note', id: n.id })),
     ...ct.todos.map((x) => chantierLigne({ titre: x.title, raison: x.raison, kind: 'todo', id: x.id })),
   ])}
@@ -234,6 +288,20 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
     return;
   }
   if (e.target.closest('#chantierNouvelleSession')) { nouvelleSessionDansChantier(p.uid, p.name); return; }
+  if (e.target.closest('#chantierPiocheVider')) { chantierPiocheDe(null); chantierPiocheDe(p.uid); renderChantierPage(); return; }
+  if (e.target.closest('#chantierDemander')) {
+    const s = chantierPiocheDe(p.uid);
+    const selection = { workspace_uid: p.uid, mrs: [...s.mr].map(Number), tickets: [...s.ticket], pages: [...s.page] };
+    nouvelleSessionDansChantier(p.uid, p.name, 'ask', chantierPiocheTaille() ? selection : null);
+    return;
+  }
+  const rp = e.target.closest('[data-chpage-retirer]');
+  if (rp) {
+    try { await api(`/workspaces/${p.uid}/pages`, { method: 'DELETE', body: { url: rp.dataset.chpageRetirer } }); } catch (err) { toast(err.message, true); return; }
+    chantierPioche.page.delete(rp.dataset.chpageRetirer);
+    await chargerPageChantier(p.uid);
+    return;
+  }
   if (e.target.closest('#chantierRafraichir')) {
     await busy(e.target.closest('#chantierRafraichir'), async () => {
       try { const r = await api(`/workspaces/${p.uid}/refresh-tickets`, { method: 'POST' }); toast(tr('chantier.ui.tickets-relus', { n: r.tickets, count: r.tickets })); } catch (err) { toast(err.message, true); }
@@ -274,7 +342,26 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
   await chargerPageChantier(p.uid);
 });
 
+$('#chantierPage') && $('#chantierPage').addEventListener('change', (e) => {
+  const c = e.target.closest && e.target.closest('[data-chpioche]');
+  if (!c || !chantierPage) return;
+  const cle = c.dataset.chpioche;
+  const i = cle.indexOf('|');
+  const s = chantierPiocheDe(chantierPage.uid)[cle.slice(0, i)];
+  if (c.checked) s.add(cle.slice(i + 1)); else s.delete(cle.slice(i + 1));
+  majPiocheBarre();
+});
+
 $('#chantierPage') && $('#chantierPage').addEventListener('submit', async (e) => {
+  if (e.target.id === 'chantierPageForm') {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await busy(f.querySelector('[type=submit]'), () => api(`/workspaces/${chantierPage.uid}/pages`, { method: 'POST', body: { url: f.elements.url.value, title: f.elements.title.value } }));
+    } catch (err) { toast(explainError(err.message), true); return; }
+    await chargerPageChantier(chantierPage.uid);
+    return;
+  }
   if (e.target.id !== 'chantierDecisionForm') return;
   e.preventDefault();
   const f = e.target;

@@ -1355,7 +1355,8 @@ const REGISTRE = [
   {
     table: 'question', famille: 'P', uidPropre: true, cle: 'uid', chemin: 'sessions/{uid}/question.json',
     fusion: 'last-writer',
-    locales: ['md_path', 'session_key', 'session_backend', 'session_cwd', 'hidden', 'shared', 'followup_draft'],
+    locales: ['md_path', 'session_key', 'session_backend', 'session_cwd', 'hidden', 'shared', 'followup_draft',
+      'ask_questions', 'questions_json', 'chantier_selection_json'],
     note: 'une question libre et sa réponse — ni dépôt, ni dossier : rien à résoudre chez le voisin. '
       + 'PRIVÉE par défaut : « explique-moi ce code que je ne comprends pas » ne se publie pas.',
     partageable: (r) => Boolean(r.shared),
@@ -1983,6 +1984,7 @@ const REGISTRE = [
       return {
         uid: r.uid, name: r.name, goal: r.goal || '', status: r.status, owner: r.owner || null,
         criteria: lire(r.criteria_json, {}), links: lire(r.links_json, []), accepted: lire(r.accepted_json, []),
+        confluence: lire(r.confluence_json, []),
         created_at: r.created_at, updated_at: r.updated_at, closed_at: r.closed_at || null,
       };
     },
@@ -2003,6 +2005,7 @@ const REGISTRE = [
         criteria_json: JSON.stringify(doc.criteria && typeof doc.criteria === 'object' ? doc.criteria : {}),
         links_json: JSON.stringify(Array.isArray(doc.links) ? doc.links : []),
         accepted_json: JSON.stringify(Array.isArray(doc.accepted) ? doc.accepted : []),
+        confluence_json: JSON.stringify(Array.isArray(doc.confluence) ? doc.confluence : []),
         created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at, closed_at: doc.closed_at || null,
         // DANS LE DÉPÔT, DONC PARTAGÉ — sinon le poste qui reçoit retirerait le fichier au premier écoulement.
         shared: 1,

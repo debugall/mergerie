@@ -30,6 +30,16 @@ db.exec(`CREATE TABLE IF NOT EXISTS workspace (
 try { db.exec('ALTER TABLE workspace ADD COLUMN shared INTEGER NOT NULL DEFAULT 0'); } catch { /* déjà là */ }
 // Les blocages acceptés à la main (« Accepter » dans « Ce qui bloque ») : [{ cle, etat, by, at }].
 try { db.exec("ALTER TABLE workspace ADD COLUMN accepted_json TEXT NOT NULL DEFAULT '[]'"); } catch { /* déjà là */ }
+// Les pages Confluence du chantier : [{ url, title, added_by, added_at }]. Lues seulement quand une question les joint.
+try { db.exec("ALTER TABLE workspace ADD COLUMN confluence_json TEXT NOT NULL DEFAULT '[]'"); } catch { /* déjà là */ }
+/* LA QUESTION LIBRE posée depuis un chantier (la table `question` vit plus haut, tranche 04) :
+   - `ask_questions` : l'IA peut s'arrêter pour demander une précision, comme une exploration ;
+   - `questions_json` : ses questions en attente, puis les réponses ;
+   - `chantier_selection_json` : ce qu'on a pioché dans le chantier ({ workspace_uid, mrs, tickets, pages }),
+     lu et figé dans `contexte-chantier.md` à la première passe. */
+try { db.exec('ALTER TABLE question ADD COLUMN ask_questions INTEGER NOT NULL DEFAULT 0'); } catch { /* déjà là */ }
+try { db.exec('ALTER TABLE question ADD COLUMN questions_json TEXT'); } catch { /* déjà là */ }
+try { db.exec('ALTER TABLE question ADD COLUMN chantier_selection_json TEXT'); } catch { /* déjà là */ }
 db.exec(`CREATE TABLE IF NOT EXISTS workspace_decision (
   uid TEXT PRIMARY KEY,
   workspace_uid TEXT NOT NULL,

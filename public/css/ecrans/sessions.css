@@ -217,3 +217,8 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .task-chantier-apercu { font-size: var(--fs-xs); color: var(--muted); }
 .task-chantier-apercu summary { cursor: pointer; }
 .task-chantier-apercu-texte { white-space: pre-wrap; max-height: 220px; overflow: auto; margin: 6px 0 0; padding: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); font-family: var(--ff-mono); color: var(--text); }
+/* Les éléments d'un chantier joints à une question libre, et ce que coûte leur lecture. */
+.task-chantier-selection { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-sm); padding: 6px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); }
+.task-chantier-selection .ico { width: 14px; height: 14px; color: var(--muted); }
+.task-chantier-selection .muted { font-size: var(--fs-xs); }
+.ask-selection { font-size: var(--fs-xs); }

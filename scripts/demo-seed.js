@@ -2612,6 +2612,31 @@ function semerChantiers() {
     db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?')
       .run(JSON.stringify([{ kind: 'plan', ref: planPanier.uid, mode: 'include', added_by: 'amady', added_at: at(1) }]), v34);
   }
+  /* Ses pages Confluence (la démo ne lit pas Confluence : une page jointe y rend un texte de démonstration) et une
+     question posée « sur la sélection » — la MR du tunnel, le ticket et la page de séquence — où l'IA attend une
+     précision avant de répondre : on y voit la pioche, la question rattachée, et le formulaire de réponse. */
+  const pageSeq = 'https://confluence.demo/wiki/spaces/PAY/pages/731001/Sequence+paiement';
+  db.prepare('UPDATE workspace SET confluence_json = ? WHERE uid = ?').run(JSON.stringify([
+    { url: pageSeq, title: 'Diagramme de séquence — paiement', added_by: 'amady', added_at: at(2) },
+    { url: 'https://confluence.demo/wiki/spaces/PAY/pages/731044/Remises+par+paliers', title: 'Règles des remises par paliers', added_by: 'Claire', added_at: at(1.5) },
+  ]), v34);
+  const mrTunnel = db.prepare("SELECT id FROM mr WHERE source_branch = 'feat/PROJ-720-checkout' LIMIT 1").get();
+  {
+    const prompt = 'Le diagramme de séquence du paiement est-il entièrement couvert par ce qui a été implémenté ?';
+    const sel = { workspace_uid: v34, mrs: mrTunnel ? [mrTunnel.id] : [], tickets: ['PROJ-845'], pages: [pageSeq] };
+    const qs = [
+      { id: 'q1', question: 'L’étape « 3-D Secure » du diagramme est-elle à couvrir dans cette version ?', context: 'Le diagramme la montre, mais aucune MR du chantier n’y touche et le ticket n’en parle pas.', options: [{ value: 'oui', label: 'Oui, elle fait partie de la 3.4' }, { value: 'non', label: 'Non, elle viendra plus tard' }], answer: null },
+      { id: 'q2', question: 'Le remboursement partiel (dernière flèche) est-il géré par le PSP ou par notre service ?', context: 'Les deux lectures sont possibles d’après la page.', options: null, answer: null },
+    ];
+    const qid = db.prepare(`INSERT INTO question (prompt, label, status, ask_questions, questions_json, chantier_selection_json, created_at, updated_at)
+      VALUES (?, 'Couverture du paiement', 'needs_input', 1, ?, ?, ?, ?)`).run(prompt, JSON.stringify(qs), JSON.stringify(sel), at(0.1), at(0.1)).lastInsertRowid;
+    const dir = ensureDir(path.join(TASKS_DIR, 'ask', String(qid)));
+    fs.writeFileSync(path.join(dir, 'contexte-chantier.md'), 'ÉLÉMENTS DU CHANTIER « Version 3.4 » (contexte de démonstration, figé à la première passe).', 'utf8');
+    const quid = db.prepare('SELECT uid FROM question WHERE id = ?').get(qid).uid;
+    const liens = JSON.parse(db.prepare('SELECT links_json FROM workspace WHERE uid = ?').get(v34).links_json || '[]');
+    liens.push({ kind: 'question', ref: quid, mode: 'include', added_by: 'amady', added_at: at(0.1) });
+    db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?').run(JSON.stringify(liens), v34);
+  }
   // La photo des tickets de l'epic, telle qu'un « Rafraîchir les tickets » l'aurait posée.
   const tk = db.prepare(`INSERT INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, assignee, epic_key, fetched_at)
     VALUES (?, ?, ?, ?, ?, ?, 'PROJ-800', ?)`);

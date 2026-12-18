@@ -1747,6 +1747,12 @@ de plus : les commentaires viennent avec le ticket.
   **« Reprendre au terminal »** rend la main pour continuer l'échange soi-même. La réponse s'exporte
   (HTML, Word, PDF) comme celle d'une exploration. Une question libre ne réserve aucun dépôt : elle ne
   bloque jamais une review ni une session de codage, et rien ne la bloque.
+  Comme les autres saveurs, la case **« L'IA peut me poser des questions quand elle hésite »** lui permet de
+  s'arrêter quand il lui **manque une information** pour bien répondre : la carte affiche alors ses questions
+  (choix proposés ou réponse libre), une todo le rappelle, et **Répondre et reprendre** relance la réponse avec
+  tes précisions (« J'ai répondu au terminal » solde l'attente sans relancer). Une question libre peut aussi
+  appartenir à un **[chantier](#chantiers)** (champ *Chantier*) : elle reçoit alors ses décisions, et peut
+  emporter des éléments piochés sur sa page (voir *Demander à l'IA sur la sélection*).
   (Sous-onglet dédié, après *Exploration*.)
 
 ### Agents
@@ -4730,7 +4736,40 @@ quand ils ont été lus. Rien ne part à l'affichage.
   l'objet. Les blocages acceptés restent repliés sous la section, avec qui et quand, et **Rétablir** les ramène.
   Une note acceptée vaut pour cette note : une review plus basse fait revenir le blocage. Les acceptations
   suivent le chantier quand il est partagé.
-- **Décisions**, puis le contenu : MR, sessions, vérifications, tickets, et le reste.
+- **Décisions**, puis le contenu : MR, sessions, vérifications, tickets, **pages Confluence**, **échanges avec
+  l'IA** (les questions libres du chantier), et le reste.
+- **Pages Confluence** : la spécification, le diagramme de séquence, le compte rendu d'atelier — ajoutées par
+  leur adresse (sur le Jira ou le Confluence configurés : les identifiants ne partent nulle part ailleurs),
+  avec un libellé facultatif, vingt au plus. **Rien n'est lu à l'ajout** : une page coûte un appel seulement
+  quand une question la joint. Elles suivent le chantier quand il est partagé.
+
+### Demander à l'IA sur la sélection
+
+Chaque MR, ticket et page Confluence de la page porte une **case**. On coche ce qui compte pour la question,
+puis **Demander à l'IA sur N éléments** ouvre la fenêtre d'une **question libre** rattachée au chantier, qui
+annonce ce qui part et ce que coûtera sa lecture (« 1 MR · 1 page Confluence — lus une fois au lancement :
+1 appel »). Sans rien cocher, le bouton pose une question « sur le chantier » : elle ne reçoit que ses
+décisions. Exemple : « Le diagramme de séquence de la page est-il entièrement couvert par ce qui a été
+implémenté ? », avec la page et les MR du flux cochées.
+
+Ce que l'IA reçoit, chaque élément daté et encadré comme une donnée non fiable :
+
+- **une MR** : titre, branches, état, note, et le **rapport et le diff de sa dernière review** — déjà en base,
+  aucun appel à la forge ; une MR jamais reviewée le dit ;
+- **les tickets** : statut et **description**, lus dans Jira (un appel par tranche de cent) ;
+- **les pages** : leur texte (un appel par page, cinq au plus, tronquées comme pour un plan) ;
+- **les décisions** du chantier, comme pour une session.
+
+Le serveur ne lit que ce qui appartient au chantier (une MR, un ticket ou une page d'ailleurs est écarté). Le
+tout est lu **une fois**, à la première passe, et figé avec la question : un suivi, une reprise ou la réponse à
+une question de l'IA ne relisent rien. La carte de la question dit ce qu'elle emporte (« 1 MR · 1 ticket ·
+1 page Confluence »), et la question apparaît sous **Échanges avec l'IA** — elle ne compte ni dans
+l'avancement ni dans les blocages.
+
+**Les diagrammes** : d'une page Confluence, l'IA ne reçoit que le texte. Un diagramme **PlantUML** ou
+**Mermaid** arrive par son code source, et se lit donc ; une **image** ou un diagramme **draw.io** n'arrive
+pas — l'IA est prévenue, et doit le dire plutôt que de le supposer. Pour interroger un diagramme draw.io,
+colle son export texte dans la question ou joins une capture.
 - **La fin est proposée, jamais automatique** : quand tous les tickets sont terminés et qu'aucune MR n'est
   ouverte, un encadré le dit ; rien ne change tant que tu ne cliques pas *Marquer terminé*. *Archiver* range
   un chantier ; seul un chantier archivé se supprime (son journal avec lui, chez toute l'équipe).

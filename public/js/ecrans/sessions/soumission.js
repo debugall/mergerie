@@ -127,6 +127,8 @@ async function openQuestionEdit(id) {
   applyKindToModal('ask');
   f.prompt.value = q.prompt || '';
   if (f.label) f.label.value = q.label || '';
+  if (f.ask_questions) f.ask_questions.checked = !!q.ask_questions;
+  preselectionnerChantierDe(q);
   $('#taskModalTitle').textContent = tr('ask.edit-title');
   $('#taskExistingImgs').textContent = '';
   setTaskPieces('ask', d.images);       // le codage libre joint des fichiers lui aussi
@@ -375,7 +377,10 @@ $('#taskForm').addEventListener('submit', async (e) => {
     const body = {
       prompt: f.prompt.value, label: f.label ? f.label.value : '', files: taskNewImages,
       shared: f.shared ? f.shared.checked : false,
+      ask_questions: f.ask_questions ? f.ask_questions.checked : false,
+      workspace_uid: chantierChoisi(),
     };
+    if (!editingTaskId && chantierSelectionActive) body.chantier_selection = chantierSelectionActive;
     try {
       if (editingTaskId) {
         await busy(btn, () => api(`/questions/${editingTaskId}`, { method: 'PUT', body }));

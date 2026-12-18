@@ -52,6 +52,16 @@ app.get('/api/workspaces/:uid', wrap((req, res) => {
   });
 }));
 
+/* Les pages Confluence du chantier : ajoutées par adresse (aucune lecture), retirées. La démo n'a pas de
+   Confluence : toute adresse y est acceptée, comme pour un plan. */
+app.post('/api/workspaces/:uid/pages', wrap((req, res) => {
+  const b = req.body || {};
+  res.json(chantiers.ajouterPage(req.params.uid, { url: b.url, title: b.title }, { verifierOrigine: !demoMode.isDemo() }));
+}));
+app.delete('/api/workspaces/:uid/pages', wrap((req, res) => {
+  res.json(chantiers.retirerPage(req.params.uid, (req.body || {}).url || req.query.url));
+}));
+
 /* « Ce qui bloque » : accepter un blocage (il ne compte plus), ou le rétablir. */
 app.post('/api/workspaces/:uid/blocages/accept', wrap((req, res) => {
   const { type, kind, id } = req.body || {};

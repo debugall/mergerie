@@ -269,6 +269,54 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await attendreServeur(async () => !(await pageWs()).contenu.plans.some((x) => x.id === planUi.id), 'le plan exclu');
   });
 
+  test('pages Confluence et « Demander à l’IA » : la sélection part dans une question rattachée, l’IA demande, on répond', async () => {
+    app.state.confluencePages['4242'] = { title: 'Séquence', storage: '<p>Client → Banque : virement</p>' };
+    // Confluence partage l'origine de Jira : sans Jira configuré, l'adresse serait refusée (rejouable seul).
+    await app.configure({ jira_url: app.gitlabUrl, jira_email: 'moi@example.com', jira_token: 'jetonjira', jira_watch_minutes: '0' });
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await page.waitForSelector('#chantierPageForm');
+    await page.fill('#chantierPageForm [name="url"]', `${app.gitlabUrl}/wiki/spaces/DEV/pages/4242/Sequence`);
+    await page.fill('#chantierPageForm [name="title"]', 'Séquence virement');
+    await page.click('#chantierPageForm [type=submit]');
+    const lignePage = page.locator('#chantierPages .chantier-ligne', { hasText: 'Séquence virement' });
+    await lignePage.waitFor();
+
+    // Cocher la MR et la page : la barre suit la sélection.
+    await page.locator('#chantierPage .chantier-ligne', { hasText: '!77' }).locator('[data-chpioche]').click();
+    await page.locator('#chantierPages .chantier-ligne', { hasText: 'Séquence virement' }).locator('[data-chpioche]').click();
+    await page.locator('#chantierDemander', { hasText: '2' }).waitFor();
+    await page.click('#chantierDemander');
+
+    // La fenêtre de question : chantier posé, éléments annoncés avec leur coût, case des questions visible.
+    await page.locator('#taskChantierSelection:not([hidden])').waitFor();
+    const annonce = await page.locator('#taskChantierSelection').textContent();
+    assert.match(annonce, /1 MR/);
+    assert.match(annonce, /1 page/);
+    assert.match(annonce, /1 appel|1 call/, 'une page = un appel ; la MR est déjà en base');
+    assert.ok(await page.locator('#taskAskQuestionsRow').isVisible(), 'une question libre peut aussi laisser l’IA demander');
+    assert.equal(await page.locator('#taskChantierCombo .task-chantier-uid').inputValue(), ws.uid);
+    await page.locator('#taskAskQuestionsRow input').setChecked(true);
+    await page.fill('#taskForm [name="prompt"]', 'La séquence est-elle couverte par la MR ?');
+    await page.click('#taskSubmit');
+
+    const lireQ = () => app.db.prepare("SELECT * FROM question WHERE prompt = 'La séquence est-elle couverte par la MR ?'").get();
+    await attendreServeur(async () => { const q = lireQ(); return q && q.status === 'needs_input'; }, 'la question attend une précision');
+    const q = lireQ();
+    assert.deepEqual(JSON.parse(q.chantier_selection_json), { workspace_uid: ws.uid, mrs: [mrId], tickets: [], pages: [`${app.gitlabUrl}/wiki/spaces/DEV/pages/4242/Sequence`] });
+    assert.ok((await app.api('GET', `/api/workspaces/${ws.uid}`)).body.contenu.questions.some((x) => x.id === q.id), 'rattachée au chantier');
+
+    // La carte de la question montre le formulaire de réponse ; on répond.
+    await page.goto(`${app.base}/#/sessions/ask/${q.id}`);
+    const carte = page.locator(`#askList .card[data-ask="${q.id}"]`);
+    await carte.locator('.questions-box').waitFor();
+    assert.match(await carte.textContent(), /1 MR · 1 page/);
+    await carte.locator('.q-item').first().locator('input[type=radio]').first().click();
+    await carte.locator('.q-free').fill('Non');
+    await carte.locator('[data-qsubmit]').click();
+    await attendreServeur(async () => lireQ().status === 'done', 'la réponse arrive après les précisions');
+  });
+
   test('aucune erreur de page', () => {
     assert.deepEqual(erreurs, []);
     assert.ok(mrId > 0);

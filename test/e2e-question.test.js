@@ -156,12 +156,14 @@ describe('Question libre', () => {
          ferait croire que la réponse portera dessus. */
       assert.equal(await page.locator('#taskReposWrap').isVisible(), false, 'pas de dépôts à choisir');
       assert.equal(await page.locator('#taskLocalWrap').isVisible(), false, 'pas de dossiers à choisir');
-      assert.equal(await page.locator('#taskAskQuestionsRow').isVisible(), false,
-        'la case « l’IA peut me poser des questions » n’a pas de cible sur laquelle hésiter');
+      assert.equal(await page.locator('#taskAskQuestionsRow').isVisible(), true,
+        'la case « l’IA peut me poser des questions » : une question aussi peut manquer d’une précision');
 
       const avant = app.db.prepare('SELECT COUNT(*) c FROM question').get().c;
       await page.locator('#taskForm [name="prompt"]').fill('Posée depuis l’écran');
       await page.locator('#taskForm [name="label"]').fill('UI');
+      // Coché par défaut (réglage commun aux saveurs) : en dry-run l'IA demanderait d'abord une précision.
+      await page.locator('#taskAskQuestionsRow input').setChecked(false);
       await page.locator('#taskSubmit').click();
       await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
 

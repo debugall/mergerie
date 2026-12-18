@@ -6,6 +6,7 @@ const proc = require('../../core/proc');
 const notify = require('../../core/notify');
 const events = require('../../core/events');
 const asker = require('../../session/asker');
+const notes = require('../../notes/notes');
 const { t } = require('../../core/i18n');
 const { suiviAutomatique } = require('../apres-session');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
@@ -17,7 +18,7 @@ async function runAskJob(jobId, questionId, opts = {}) {
   events.emit('session.started', { kind: 'ask', id: questionId, action: 'run' }).catch(() => {});
   let fin = 'done';
   try {
-    await asker.runQuestion(questionId, onLog, opts);
+    const r = await asker.runQuestion(questionId, onLog, opts);
     if (proc.isCancelled()) {
       db.prepare("UPDATE question SET status = 'new', updated_at = ? WHERE id = ?").run(new Date().toISOString(), questionId);
       logLine(jobId, null, t('log.job.stopped'));
@@ -27,6 +28,19 @@ async function runAskJob(jobId, questionId, opts = {}) {
     }
     setJob(jobId, { status: 'done', done_count: 1, finished_at: new Date().toISOString(), message: '' });
     logLine(jobId, null, t('log.job.ask-end', { id: jobId }));
+    /* L'IA A DEMANDÉ UNE PRÉCISION : la question attend, sa todo est posée, et aucun suivi automatique ne part
+       — il répondrait à côté. La todo se referme quand on répond (route `answer`). */
+    if (r && r.needsInput) {
+      notify.push('needs_input', { question_id: questionId });
+      const q = db.prepare('SELECT label, prompt FROM question WHERE id = ?').get(questionId) || {};
+      const quoi = (q.label || q.prompt || '').split('\n')[0].slice(0, 80);
+      try {
+        notes.todoAuto('ask_question', questionId, `Répondre à l'IA — question #${questionId}${quoi ? ` : ${quoi}` : ''}`,
+          'L’IA attend une précision avant de répondre.');
+      } catch { /* une todo qu'on n'a pas pu poser ne fait pas échouer la question */ }
+      return;
+    }
+    try { notes.fermerTodoAuto('ask_question', questionId); } catch { /* best-effort */ }
     if (!suiviAutomatique('ask', questionId, onLog)) notify.push('session_done', { question_id: questionId });
   } catch (e) {
     if (proc.isCancelled()) {

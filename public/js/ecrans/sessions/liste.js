@@ -1,6 +1,6 @@
 'use strict';
 /* Dev IA : l'état des sessions, les sous-onglets codage / exploration, miennes / équipe / toutes. */
-// @expose allTasks, fmtDateTime, questions, renderTasks, revelerSession, taskKind
+// @expose allTasks, fmtDateTime, questions, renderTasks, revelerSession, taskKind, TASK_STATUS
 /* ---------- Dev IA : sessions de codage et d'exploration ----------
    Une session porte sur UN OU PLUSIEURS projets, chacun avec sa branche.
    - Codage    : l'IA modifie le code de chaque projet → commit / push / MR PAR PROJET.

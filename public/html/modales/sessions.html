@@ -183,6 +183,8 @@
             <div id="taskChantierRow" class="task-chantier-row" hidden><span data-i18n="chantier.champ.label">Chantier</span><div id="taskChantierCombo"></div></div>
             <!-- CE QUE LE CHANTIER AJOUTE : le texte exact transmis à l'agent, recalculé quand le chantier ou les dépôts changent. -->
             <details id="taskChantierApercu" class="task-chantier-apercu" hidden><summary></summary><pre class="task-chantier-apercu-texte"></pre></details>
+            <!-- LES ÉLÉMENTS PIOCHÉS dans un chantier pour une question libre, et le coût de leur lecture. -->
+            <div id="taskChantierSelection" class="task-chantier-selection" hidden></div>
             <!-- UN SEUL AGENT POUR TOUS LES DÉPÔTS : codage sur dépôt, à partir de deux lignes de projet. -->
             <label id="taskCommuneRow" class="inline-check" hidden><input type="checkbox" name="commune" /> <span data-i18n="task.lbl.commune">Un seul agent pour tous les dépôts</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="task.tip.commune"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <label id="taskPlanFirstRow" class="inline-check"><input type="checkbox" name="plan_first" /> <span data-i18n="task.lbl.plan-first">Planifier d'abord : l'IA propose un plan, je l'approuve, puis elle code</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="task.tip.plan-first"><svg class="ico"><use href="#i-info"/></svg></button></label>

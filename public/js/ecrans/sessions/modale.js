@@ -40,10 +40,11 @@ function applyKindToModal(kind) {
   const sr = $('#taskScheduleRow'); if (sr) sr.hidden = isAsk;
   majVisibiliteRepetition();   // Répéter : codage et exploration, à la création
   /* L'accordéon « Avancé » ne s'affiche que s'il lui reste quelque chose : une question libre
-     n'a ni session d'agent, ni message de commit, ni question à poser. */
+     n'a ni session d'agent ni message de commit. */
   const av = $('#taskAdvanced'); if (av) { av.hidden = isAsk; av.open = false; }   // replié à chaque ouverture
-  // La case « l'IA peut poser une question » vit hors de l'accordéon, pour les trois saveurs à cible.
-  const aq = $('#taskAskQuestionsRow'); if (aq) aq.hidden = isAsk;
+  // La case « l'IA peut poser une question » vit hors de l'accordéon, pour les quatre saveurs : une question
+  // libre aussi peut manquer d'une précision avant de répondre.
+  const aq = $('#taskAskQuestionsRow'); if (aq) aq.hidden = false;
   // « Planifier d'abord » : les deux saveurs qui codent — sur dépôt, et hors dépôt (câblée dans son propre envoi).
   const pf = $('#taskPlanFirstRow'); if (pf) pf.hidden = kind !== 'code' && !isLocal;
   majCaseCommune();

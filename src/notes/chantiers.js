@@ -16,6 +16,8 @@ const { ulid } = require('../core/ulid');
 const { t } = require('../core/i18n');
 const identite = require('../core/identite');
 const jira = require('../integrations/jira');
+const confluence = require('../integrations/confluence');
+const { getConfig } = require('../data/config');
 
 const STATUTS = ['actif', 'termine', 'archive'];
 const GENRES_LIEN = ['task', 'local_task', 'question', 'note', 'todo', 'mr', 'plan'];
@@ -54,7 +56,7 @@ function versObjet(r) {
     uid: r.uid, name: r.name, goal: r.goal || '', status: r.status, owner: r.owner || null,
     criteria: normaliserCriteres(lireJson(r.criteria_json, {})), links: lireJson(r.links_json, []),
     created_at: r.created_at, updated_at: r.updated_at, closed_at: r.closed_at || null, shared: !!r.shared,
-    accepted: lireJson(r.accepted_json, []),
+    accepted: lireJson(r.accepted_json, []), confluence: lireJson(r.confluence_json, []),
   };
 }
 
@@ -394,6 +396,34 @@ function noterStatutTicket(cle, { status, statusCategory }) {
    cas. Sans lui, une MR fermée restait « en conflit » dans « Ce qui bloque » et comptait parmi les ouvertes. */
 const ouverte = (m) => !m.merged_at && !m.closed_at && !m.closed_seen;
 
+/* ---------- Les pages Confluence du chantier ----------
+   Une liste d'adresses, partagée avec le chantier, et RIEN de lu à l'ajout : une page ne coûte un appel que
+   quand une question à l'IA la joint. Le titre vient du libellé tapé, sinon du bout lisible de l'adresse. */
+const MAX_PAGES_CHANTIER = 20;
+function titreDeUrl(url) {
+  const m = /\/pages\/\d+\/([^/?#]+)/.exec(url);
+  if (!m) return '';
+  try { return decodeURIComponent(m[1]).replace(/\+/g, ' ').replace(/-/g, ' ').trim(); } catch { return ''; }
+}
+function ajouterPage(uid, { url, title } = {}, { verifierOrigine = true } = {}) {
+  const w = exiger(uid);
+  const u = String(url || '').trim();
+  if (!/^https?:\/\//i.test(u)) throw erreur('err.chantier.page-url');
+  if (verifierOrigine && !confluence.urlAdmise(getConfig(), u)) throw erreur('err.spec.page-host', { url: u });
+  if (!confluence.pageIdDe(u)) throw erreur('err.chantier.page-url');
+  const pages = (w.confluence || []).filter((p) => p.url !== u);
+  if (pages.length >= MAX_PAGES_CHANTIER) throw erreur('err.chantier.pages-max', { n: MAX_PAGES_CHANTIER });
+  pages.push({ url: u, title: String(title || '').trim().slice(0, 200) || titreDeUrl(u) || u, added_by: identite.nom() || null, added_at: maintenant() });
+  db.prepare('UPDATE workspace SET confluence_json = ?, updated_at = ? WHERE uid = ?').run(JSON.stringify(pages), maintenant(), w.uid);
+  return parUid(w.uid);
+}
+function retirerPage(uid, url) {
+  const w = exiger(uid);
+  const pages = (w.confluence || []).filter((p) => p.url !== String(url || ''));
+  db.prepare('UPDATE workspace SET confluence_json = ?, updated_at = ? WHERE uid = ?').run(JSON.stringify(pages), maintenant(), w.uid);
+  return parUid(w.uid);
+}
+
 /* ---------- Les blocages ACCEPTÉS ----------
    « Ce qui bloque » applique des seuils (une review sous 6/10, un ticket sans rien depuis 7 jours…) ; l'équipe
    peut décider qu'un cas précis ne bloque pas. L'acceptation vise CE blocage, par clé naturelle (le chantier
@@ -599,6 +629,6 @@ function resume(opts = {}) {
 
 module.exports = {
   STATUTS, GENRES_LIEN, normaliserCriteres, lister, parUid, exiger, creer, modifier, supprimer, rattacher, detacher,
-  refDe, idDe, rattacherDepuisFormulaire, partager, resoudre, indexActifs, indexActifsListes, rafraichirTickets, noterStatutTicket, ticketsDe, blocages, blocagesAcceptes, accepterBlocage, retablirBlocage, avancement, page, resume,
+  refDe, idDe, rattacherDepuisFormulaire, partager, resoudre, indexActifs, indexActifsListes, rafraichirTickets, noterStatutTicket, ticketsDe, ajouterPage, retirerPage, blocages, blocagesAcceptes, accepterBlocage, retablirBlocage, avancement, page, resume,
   appelsRafraichir,
 };

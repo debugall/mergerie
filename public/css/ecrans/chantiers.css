@@ -84,3 +84,12 @@
 .chantier-depots-liste { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 120px; overflow: auto; }
 .chantier-depot { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
 .chantier-depot[hidden] { display: none; }
+/* La pioche : une case en tête de ligne, et la barre « Demander à l'IA » qui suit la sélection. */
+.chantier-pioche { flex: none; margin: 0 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.chantier-pioche-barre { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+/* Les pages Confluence : la liste, puis l'ajout sur une ligne. */
+.chantier-page-form { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.chantier-page-form input { font: inherit; padding: 5px 8px; }
+.chantier-page-form input[name="url"] { flex: 2 1 280px; }
+.chantier-page-form input[name="title"] { flex: 1 1 160px; }
+.chantier-pages-note { font-size: var(--fs-xs); margin: 6px 0 0; }

@@ -1662,6 +1662,12 @@ with the ticket.
   **“Resume in terminal”** hands the thread back so you can continue it yourself. The answer exports
   (HTML, Word, PDF) like an exploration's. A free question reserves no repository: it never blocks a
   review or a coding session, and nothing blocks it.
+  As with the other flavours, the box **“The AI may ask me questions when unsure”** lets it stop when it
+  **lacks information** to answer well: the card then shows its questions (proposed choices or a free answer),
+  a todo reminds you, and **Answer and resume** runs the answer again with your details (“I answered in the
+  terminal” closes the wait without running). A free question can also belong to a
+  **[workspace](#workspaces)** (*Workspace* field): it then receives its decisions, and can carry items picked
+  on its page (see *Ask the AI about the selection*).
   (Dedicated sub-tab, after *Exploration*.)
 
 ### Agents
@@ -4502,7 +4508,40 @@ is fetched on display.
   object. Accepted blockers stay folded under the section, with who and when, and **Restore** brings one back.
   An accepted score holds for that score: a lower review brings the blocker back. Acceptances follow the
   workspace when it is shared.
-- **Decisions**, then the content: MRs, sessions, verifications, tickets, and the rest.
+- **Decisions**, then the content: MRs, sessions, verifications, tickets, **Confluence pages**, **conversations
+  with the AI** (the workspace's free questions), and the rest.
+- **Confluence pages**: the specification, the sequence diagram, the workshop notes — added by their address
+  (on the configured Jira or Confluence: credentials go nowhere else), with an optional label, twenty at most.
+  **Nothing is read when adding**: a page costs one call only when a question attaches it. They follow the
+  workspace when it is shared.
+
+### Ask the AI about the selection
+
+Every MR, ticket and Confluence page on the page has a **checkbox**. Tick what matters for the question, then
+**Ask the AI about N items** opens the window of a **free question** attached to the workspace, which states
+what goes and what reading it will cost (“1 MR · 1 Confluence page — read once at launch: 1 call”). With
+nothing ticked, the button asks a question “about the workspace”: it receives only its decisions. Example:
+“Is the page's sequence diagram fully covered by what has been implemented?”, with the page and the flow's
+MRs ticked.
+
+What the AI receives, each item dated and framed as untrusted data:
+
+- **an MR**: title, branches, state, score, and the **report and diff of its last review** — already stored, no
+  forge call; an MR never reviewed says so;
+- **tickets**: status and **description**, read from Jira (one call per hundred);
+- **pages**: their text (one call per page, five at most, truncated as for a plan);
+- the workspace's **decisions**, as for a session.
+
+The server only reads what belongs to the workspace (an MR, ticket or page from elsewhere is dropped). It is all
+read **once**, on the first pass, and frozen with the question: a follow-up, a resume or the answer to one of
+the AI's questions reads nothing again. The question's card says what it carries (“1 MR · 1 ticket ·
+1 Confluence page”), and the question appears under **Conversations with the AI** — it counts neither in the
+progress nor in the blockers.
+
+**Diagrams**: from a Confluence page, the AI only receives text. A **PlantUML** or **Mermaid** diagram arrives
+as its source code, and can therefore be read; an **image** or a **draw.io** diagram does not arrive — the AI is
+told so, and must say it rather than assume. To ask about a draw.io diagram, paste its text export into the
+question or attach a screenshot.
 - **The end is proposed, never automatic**: when all tickets are done and no MR is open, a box says so;
   nothing changes until you click *Mark done*. *Archive* puts a workspace away; only an archived workspace can
   be deleted (its log goes with it, for the whole team).

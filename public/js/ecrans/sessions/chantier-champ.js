@@ -4,7 +4,10 @@
    couvre les sessions hors dépôt et sans ticket. Câblé dans les trois envois (codage, exploration, hors
    dépôt) : c'est `chantierChoisi()` que chacun lit. */
 // @expose nouvelleSessionDansChantier
-let chantierPreselection = null;   // { uid, name } posé par l'appelant avant `showTaskModal`
+let chantierPreselection = null;   // { uid, name, selection? } posé par l'appelant avant `showTaskModal`
+/* Les éléments piochés sur la page d'un chantier pour une question libre ({ workspace_uid, mrs, tickets,
+   pages }) : la modale les annonce, l'envoi de la question les emporte. Vidés à chaque ouverture. */
+let chantierSelectionActive = null;
 let chantiersActifsCache = null;
 
 async function chantiersActifs() {
@@ -13,14 +16,16 @@ async function chantiersActifs() {
 }
 
 /* Rendu à chaque ouverture : la liste des chantiers actifs change, et la ligne reste cachée tant qu'il n'y en
-   a aucun ou pour une question libre (rien à rattacher qui serve un objectif). */
+   a aucun. Une question libre s'y rattache aussi : elle reçoit les décisions et apparaît dans le chantier. */
 async function majChampChantier() {
   const row = $('#taskChantierRow');
   if (!row) return;
   const pre = chantierPreselection;
   chantierPreselection = null;
+  chantierSelectionActive = pre && pre.selection && taskKind === 'ask' && !editingTaskId ? pre.selection : null;
+  majSelectionChantier();
   const liste = await chantiersActifs();
-  row.hidden = taskKind === 'ask' || !liste.length;
+  row.hidden = !liste.length;
   $('#taskChantierCombo').innerHTML = comboHtml('task-chantier-uid', {
     value: pre ? pre.uid : '', label: pre ? pre.name : '', ph: tr('chantier.champ.ph'),
   });
@@ -69,9 +74,28 @@ function preselectionnerChantierDe(t) {
   chantierPreselection = w ? { uid: w.uid, name: w.name } : null;
 }
 
-/* « Nouvelle session dans ce chantier », depuis sa page : la modale habituelle, le champ posé. */
-async function nouvelleSessionDansChantier(uid, name, kind = 'code') {
+/* « Nouvelle session dans ce chantier », depuis sa page : la modale habituelle, le champ posé. Avec une
+   `selection`, c'est « Demander à l'IA sur la sélection » : une question libre qui emporte ces éléments. */
+async function nouvelleSessionDansChantier(uid, name, kind = 'code', selection = null) {
   navTab('task');
-  chantierPreselection = { uid, name };
+  chantierPreselection = { uid, name, selection };
   await openTaskModal(kind);
+}
+
+/* La ligne « Éléments du chantier joints » : ce qui part, et ce que coûtera sa lecture (Jira par tranche de
+   cent tickets, Confluence par page ; une MR ne coûte rien, son rapport et son diff sont déjà en base). */
+function majSelectionChantier() {
+  const el = $('#taskChantierSelection');
+  if (!el) return;
+  const s = chantierSelectionActive;
+  if (!s) { el.hidden = true; el.textContent = ''; return; }
+  const bouts = [
+    s.mrs.length ? tr('ask.selection.mrs', { n: s.mrs.length, count: s.mrs.length }) : '',
+    s.tickets.length ? tr('ask.selection.tickets', { n: s.tickets.length, count: s.tickets.length }) : '',
+    s.pages.length ? tr('ask.selection.pages', { n: s.pages.length, count: s.pages.length }) : '',
+  ].filter(Boolean).join(' · ');
+  const appels = (s.tickets.length ? Math.ceil(s.tickets.length / 100) : 0) + s.pages.length;
+  el.innerHTML = `${svgIco('clip')}<span><strong>${esc(tr('ask.selection.titre'))}</strong> ${esc(bouts)}</span>
+    <span class="muted">${esc(appels ? tr('ask.selection.cout', { n: appels, count: appels }) : tr('ask.selection.gratuit'))}</span>`;
+  el.hidden = false;
 }
