@@ -61,9 +61,36 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await attendreServeur(async () => (await decs()).find((x) => x.uid === montants.uid).confirmed_at > '2026');
   });
 
+  test('créer et modifier dans une popup : Échap la ferme, Enregistrer crée et ouvre le chantier', async () => {
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click('#chantierNouveau');
+    await page.waitForSelector('#chantierModal:not([hidden]) #chantierForm [name="name"]');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#chantierModal', { state: 'hidden' });
+
+    await page.click('#chantierNouveau');
+    await page.fill('#chantierForm [name="name"]', 'Popup créée');
+    await page.fill('#chantierForm [name="branches"]', 'feat/popup');
+    await page.click('#chantierForm [type=submit]');
+    await page.waitForSelector('#chantierModal', { state: 'hidden' });
+    const cree = async () => (await app.api('GET', '/api/workspaces')).body.find((w) => w.name === 'Popup créée');
+    await attendreServeur(cree);
+    assert.deepEqual((await cree()).criteria.branches, ['feat/popup']);
+    await page.waitForSelector(`#chantierListe [data-chantier="${(await cree()).uid}"].active`);
+
+    // « Modifier » rouvre la popup, pré-remplie.
+    await page.click('#chantierModifier');
+    await page.waitForFunction(() => !document.querySelector('#chantierModal').hidden
+      && document.querySelector('#chantierForm [name="name"]').value === 'Popup créée');
+    await page.click('#chantierAnnuler');
+    await page.waitForSelector('#chantierModal', { state: 'hidden' });
+  });
+
   test('« Partager avec l’équipe » : le chantier part, le bouton devient « Ne plus partager »', async () => {
     const lu = () => app.api('GET', `/api/workspaces/${ws.uid}`).then((r) => r.body.shared);
     assert.equal(await lu(), false);
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await page.waitForFunction((nom) => (document.querySelector('#chantierPage .chantier-entete h2') || {}).textContent?.includes(nom), ws.name);
     await page.click('#chantierPartager[data-shared="0"]');
     await attendreServeur(lu);
     await page.waitForSelector('#chantierPartager[data-shared="1"]');

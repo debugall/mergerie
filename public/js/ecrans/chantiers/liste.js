@@ -69,7 +69,7 @@ function renderChantierRepos(choisis) {
 async function ouvrirFormChantier(w = null, preRempli = {}) {
   const f = $('#chantierForm');
   CHANTIERS.edition = w ? w.uid : null;
-  $('#chantierFormTitre').textContent = tr(w ? 'chantier.ui.modifier' : 'chantier.ui.nouveau');
+  $('#chantierFormTitre').textContent = tr(w ? 'chantier.ui.modifier-titre' : 'chantier.ui.nouveau');
   const c = (w && w.criteria) || { epics: [], tickets: [], branches: [], repos: [] };
   f.elements.name.value = w ? w.name : (preRempli.name || '');
   f.elements.goal.value = w ? w.goal : (preRempli.goal || '');
@@ -79,7 +79,7 @@ async function ouvrirFormChantier(w = null, preRempli = {}) {
   if (!repoOptions || !repoOptions.length) await loadRepoOptions();
   $('#chantierReposFiltre').value = '';
   renderChantierRepos(c.repos);
-  f.hidden = false;
+  $('#chantierModal').hidden = false;
   f.elements.name.focus();
 }
 
@@ -90,7 +90,10 @@ async function nouveauChantierDepuisEpic(cle, resume = '') {
 }
 
 $('#chantierNouveau') && $('#chantierNouveau').addEventListener('click', () => ouvrirFormChantier());
-$('#chantierAnnuler') && $('#chantierAnnuler').addEventListener('click', () => { $('#chantierForm').hidden = true; });
+const fermerFormChantier = () => { $('#chantierModal').hidden = true; };
+$('#chantierAnnuler') && $('#chantierAnnuler').addEventListener('click', fermerFormChantier);
+// Un clic sur le fond ferme, comme Échap (`demarrage.js`) ; un clic DANS le formulaire, non.
+$('#chantierModal') && $('#chantierModal').addEventListener('mousedown', (e) => { if (e.target === e.currentTarget) fermerFormChantier(); });
 $('#chantierRecherche') && $('#chantierRecherche').addEventListener('input', renderChantiers);
 $('#chantierVoirFermes') && $('#chantierVoirFermes').addEventListener('change', renderChantiers);
 // Le filtre CACHE des dépôts, il ne décoche rien.
@@ -116,7 +119,7 @@ $('#chantierForm') && $('#chantierForm').addEventListener('submit', async (e) =>
         ? await api(`/workspaces/${CHANTIERS.edition}`, { method: 'PUT', body: corps })
         : await api('/workspaces', { method: 'POST', body: corps });
     } catch (err) { toast(err.message, true); return; }
-    f.hidden = true;
+    fermerFormChantier();
     if (w.lecture && w.lecture.erreur) toast(tr('chantier.ui.jira-echec', { detail: w.lecture.erreur }), true);
     CHANTIERS.ouvert = w.uid;
     await loadChantiers();

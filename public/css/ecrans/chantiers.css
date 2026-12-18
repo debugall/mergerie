@@ -40,15 +40,15 @@
 .chantier-decision.abandonnee .chantier-decision-titre { text-decoration: line-through; color: var(--muted); font-weight: 400; }
 .chantier-decision.proposee { background: var(--panel2); border-radius: var(--r-md); padding: 8px 10px; border-top: 0; margin-bottom: 6px; }
 .chantier-decision-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.chantier-form { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; margin-top: 12px; display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+.chantier-form.modal-box { width: min(760px, 95vw); display: flex; flex-direction: column; gap: 10px; }
 .chantier-form h3 { margin: 0; }
-.chantier-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+/* Plus précis que `.modal-box > label` (libellé et champ sur une ligne, centrés) : ici le libellé au-dessus, à gauche. */
+.chantier-form.modal-box label { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 4px; font-size: var(--fs-sm); }
 .chantier-form-criteres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .chantier-form-repos { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; }
 .chantier-form-repos .search { width: auto; margin: 0 0 6px; }
 .chantier-repos { max-height: 180px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
-.chantier-repos label { flex-direction: row; align-items: center; gap: 6px; }
-.chantier-form-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.chantier-form .chantier-repos label { flex-direction: row; align-items: center; gap: 6px; }
 .chantier-pastille { font-size: var(--fs-2xs); border-radius: var(--r-full); padding: 0 7px; background: var(--panel2); border: 1px solid var(--line); color: var(--accent-text); white-space: nowrap; cursor: pointer; }
 .chantier-vide { color: var(--muted); font-size: var(--fs-sm); }
 @media (max-width: 900px) { .chantier-layout { flex-direction: column; } .chantier-liste { width: 100%; flex-basis: auto; } .chantier-form-criteres { grid-template-columns: 1fr; } }

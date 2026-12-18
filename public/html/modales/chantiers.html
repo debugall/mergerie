@@ -1,0 +1,24 @@
+<!-- Chantiers : créer ou modifier un chantier — nom, but, critères (epics, tickets, préfixes de branche) et
+     périmètre de dépôts (un filtre qui CACHE sans décocher). Ouverte par « Nouveau chantier », « Modifier » sur
+     la page et « Créer un chantier » dans le détail Jira. -->
+<div id="chantierModal" class="modal" hidden>
+    <form id="chantierForm" class="modal-box chantier-form" role="dialog" aria-modal="true" aria-labelledby="chantierFormTitre">
+        <h3 id="chantierFormTitre" data-i18n="chantier.ui.nouveau">Nouveau chantier</h3>
+        <label><span data-i18n="chantier.ui.nom">Nom</span><input name="name" required maxlength="120" /></label>
+        <label><span data-i18n="chantier.ui.but">But</span><textarea name="goal" rows="2" maxlength="2000"></textarea></label>
+        <div class="chantier-form-criteres">
+            <label><span data-i18n="chantier.ui.epics">Epics</span><input name="epics" placeholder="PAY-100" /></label>
+            <label><span data-i18n="chantier.ui.tickets">Tickets</span><input name="tickets" placeholder="PAY-12, PAY-13" /></label>
+            <label><span data-i18n="chantier.ui.branches">Préfixes de branche</span><input name="branches" placeholder="feat/paiement" /></label>
+        </div>
+        <fieldset class="chantier-form-repos">
+            <legend data-i18n="chantier.ui.perimetre">Périmètre de dépôts (restreint, n'ajoute rien)</legend>
+            <input type="search" class="search" id="chantierReposFiltre" placeholder="Filtrer les dépôts…" data-i18n-placeholder="chantier.ui.filtrer-depots" data-i18n-aria="chantier.ui.filtrer-depots" aria-label="Filtrer les dépôts…" />
+            <div id="chantierRepos" class="chantier-repos"></div>
+        </fieldset>
+        <div class="modal-actions">
+            <button type="button" class="btn" id="chantierAnnuler" data-i18n="ui.cancel">Annuler</button>
+            <button type="submit" class="btn btn-primary" data-i18n="chantier.ui.enregistrer">Enregistrer</button>
+        </div>
+    </form>
+</div>
