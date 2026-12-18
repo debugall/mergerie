@@ -165,8 +165,13 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
   });
 
   test('publier : le texte exact, publié tel quel ; republier met à jour le même commentaire', async () => {
+    // Le complément dit l'état Jira du ticket, comme l'ordre de réalisation.
+    assert.equal((await page.locator('#jiraPlanResult [data-plan-compl="PROJ-20"] .jira-plan-state').textContent()).trim(), 'En cours');
+    // « Publier » ne publie rien : il ouvre la confirmation, avec le texte exact.
+    const avant = appels(/\/rest\/api\/3\/issue\/PROJ-20\/comment$/, 'POST').length;
     await page.locator('#jiraPlanResult [data-plan-post="PROJ-20"]').click();
     await page.waitForSelector('#jiraPlanPostModal:not([hidden])');
+    assert.equal(appels(/\/rest\/api\/3\/issue\/PROJ-20\/comment$/, 'POST').length, avant, 'rien ne part avant la confirmation');
     const texte = await page.locator('#jiraPlanPostText').textContent();
     assert.match(texte, /Complément de plan — Mergerie — Facturation T4 · v1 · plan [0-9a-z]{6}/, 'la ligne repère');
     assert.match(texte, /À préciser pour PROJ-20/);

@@ -72,7 +72,7 @@ function complementsHtml(v, r, ancienne) {
     const tk = parCle.get(k);
     return `<div class="jira-card jira-plan-compl" data-plan-compl="${esc(k)}">
         <div class="jira-plan-compl-head">
-          <strong>${esc(k)}</strong> <span>${esc(tk ? tk.summary : '')}</span>
+          <strong>${esc(k)}</strong> <span>${esc(tk ? tk.summary : '')}</span>${etatJira(tk)}
           <span class="spacer"></span>
           ${ancienne ? '' : `${badge}
           <button type="button" class="btn btn-sm${post ? '' : ' btn-primary'}" data-plan-post="${esc(k)}"><svg class="ico ico-sm"><use href="#i-upload"/></svg>${esc(tr(post ? 'jira.plan.btn.post-update' : 'jira.plan.btn.post'))}</button>`}
