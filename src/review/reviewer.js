@@ -80,7 +80,7 @@ function sansConstats(md, empreintes) {
    bloc de constats compris), ses constats, et l'état à enregistrer : `verified`, ou `unverified`
    quand une étape a échoué — le brouillon est alors gardé tel quel. Jamais d'exception : la review
    est acquise, le contrôle ne peut que l'améliorer. */
-async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog }) {
+async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog, demande = '' }) {
   const { generate, controler, poserBrouillon, lireTete, racines } = ctx;
   if (!findings.length) { onLog(t('log.review.check.skip')); return null; }
   try {
@@ -98,7 +98,7 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
     const n = (v) => verdicts.filter((x) => x.verdict === v).length;
     onLog(t('log.review.check.verdicts', { confirmed: n('confirmed'), refuted: n('refuted'), uncertain: n('uncertain') }));
     const refutes = verdicts.filter((v) => v.verdict === 'refuted').map((v) => v.fingerprint);
-    const rawFinal = await generate(controle.promptRevision({ verdicts, brouillonRel }),
+    const rawFinal = await generate(controle.promptRevision({ verdicts, brouillonRel, demande }),
       'ai-dev-tools-internal/review.md', 'review', '', { revision: true, brouillon: rawReview, refutes });
     /* UN RAPPORT FINAL QUI A PERDU SA FORME ne remplace pas le brouillon : bloc de constats absent
        (il peut être vide, si tout a été réfuté), ou note stricte perdue alors que le brouillon l'avait. */
@@ -816,10 +816,16 @@ async function publierLienRapport(mr, cfg, { onLog = () => {} } = {}) {
 // `review_explain`. En review seule, l'explication reste disponible à la demande (explainMr).
 // `opts.incremental` : ne diffuser que le delta depuis le dernier SHA reviewé et fournir
 // le rapport précédent en contexte, pour un rapport COMPLET mis à jour à moindre coût.
+/* `opts.demande` : « RÉGÉNÉRER LE RAPPORT » avec la demande du relecteur. Le même parcours qu'une review
+   — bloc de constats, lignes, note, puis contrôle des constats et réécriture —, sur le diff complet, avec
+   l'ancien rapport en donnée et la demande en consigne PRIORITAIRE, rappelée à la réécriture. Ce n'est
+   pas une nouvelle review pour autant : l'explication précédente est gardée, la MR ne change pas d'état,
+   et rien n'est publié ni annoncé tout seul — c'est un geste qu'on vient de faire, devant l'écran. */
 async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
   const cfg = getConfig();
-  const explain = opts.explain != null ? !!opts.explain : cfg.review_explain !== '0';
-  const ctx = await prepareContext(cfg, repo, mr, onLog, { incremental: opts.incremental, entites: true });
+  const demande = String(opts.demande || '').trim();
+  const explain = demande ? false : (opts.explain != null ? !!opts.explain : cfg.review_explain !== '0');
+  const ctx = await prepareContext(cfg, repo, mr, onLog, { incremental: demande ? false : opts.incremental, entites: true });
   const { cwd, outDir, diffStorePath, generate, cleanupLinked, incremental, nonceFindings, releve, derive, refMergee, entites } = ctx;
   /* LECTURE SEULE, PROUVÉE APRÈS COUP (plan_secure.md, lot A, point 5) : `--restricted` et
      `Write`/`Edit` interdits sont des FLAGS — ils ne prouvent rien sur Copilot, ni sur un bug du
@@ -831,7 +837,12 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     // En incrémental, l'IA ne voit QUE le delta : on lui donne le rapport précédent en
     // contexte et on lui demande un rapport complet à jour (mêmes exigences et format).
     let extra = '';
-    if (incremental) {
+    if (demande) {
+      const prev = db.prepare('SELECT md_path FROM review WHERE mr_id = ?').get(mr.id);
+      const previous = (prev && prev.md_path && fs.existsSync(prev.md_path)) ? controle.sansSection(fs.readFileSync(prev.md_path, 'utf8')) : '';
+      extra = `\n\n${t('review.modify.prompt', { previous: nonFiable('rapport précédent', previous) || '(aucun)', demande })}`;
+      onLog(t('log.review.modify'));
+    } else if (incremental) {
       const prev = db.prepare('SELECT md_path FROM review WHERE mr_id = ?').get(mr.id);
       const previous = (prev && prev.md_path && fs.existsSync(prev.md_path)) ? fs.readFileSync(prev.md_path, 'utf8') : '';
       extra = `\n\nRE-REVIEW INCRÉMENTALE. Un rapport de revue existe déjà pour cette MR :\n${nonFiable('rapport précédent', previous) || '(aucun)'}\n`
@@ -862,7 +873,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     let findingsCheck = null;
     let findingsCheckDetail = null;
     if (cfg.review_check_findings !== '0') {
-      const c = await controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog });
+      const c = await controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog, demande });
       if (c && c.statut === 'verified') ({ rawReview, markdown: reviewContent, findings, detail: findingsCheckDetail } = c);
       else if (c) reviewContent += controle.section({ verdicts: [], garde: { reintroduits: [] }, statut: 'unverified' });
       findingsCheck = c ? c.statut : null;
@@ -886,17 +897,24 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       // saveReviewVersion) — puis on lève : le job appelant (processList) sait déjà consigner
       // une erreur de MR (last_error, journal, notification), le même chemin qu'un dépôt injoignable.
       saveReviewVersion(mr, outDir, {
-        reviewContent, explainContent, diffStorePath, kind: 'review', noExplain: !explain,
-        compromised: true, compromisedDetail: detail, entites,
+        reviewContent, explainContent, diffStorePath, kind: demande ? 'modify' : 'review', noExplain: demande ? false : !explain,
+        instruction: demande || null, compromised: true, compromisedDetail: detail, entites,
       });
       onLog(t('log.review.compromised', { detail }));
       throw new Error(t('err.review-compromised', { detail }));
     }
 
+    // Régénération : `noExplain` faux et pas d'explication produite → l'explication précédente est gardée.
     const { version, mdPath, explPath, now, noteValue } = saveReviewVersion(mr, outDir, {
-      reviewContent, explainContent, diffStorePath, kind: 'review', noExplain: !explain, entites, findingsCheck, findingsCheckDetail,
+      reviewContent, explainContent, diffStorePath, kind: demande ? 'modify' : 'review', noExplain: demande ? false : !explain,
+      instruction: demande || null, entites, findingsCheck, findingsCheckDetail,
     });
     onLog(t('log.review.saved', { version }));
+    if (demande) {
+      if (noteValue == null) onLog(t('log.review.note-missing'));
+      await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog });
+      return { mdPath, explPath, version };
+    }
     /* Aucune note extraite : le rapport existe, mais la liste ne saura ni le colorer ni le
        classer. Le dire ICI, dans le journal du job, plutôt que de laisser découvrir un « — »
        trois jours plus tard en se demandant si la review a échoué. */
@@ -1003,46 +1021,13 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog }) {
   }
 }
 
-// Modification : MÊME pipeline que la review (skill + diff + contexte, sortie fichier),
-// en ajoutant l'ancien rapport + la demande du relecteur. Écrase review.md.
+/* « RÉGÉNÉRER LE RAPPORT » : le parcours complet de la review (`reviewMr`), demande du relecteur en tête —
+   contrôle des constats compris. Écrire le rapport sans ce contrôle donnait une version courante, notée
+   et publiable, dont aucun constat n'avait été vérifié. */
 async function modifyReview(repo, mr, instruction, onLog = () => {}) {
-  const cfg = getConfig();
-  const rev = db.prepare('SELECT * FROM review WHERE mr_id = ?').get(mr.id);
-  const previous = (rev && rev.md_path && fs.existsSync(rev.md_path))
-    ? fs.readFileSync(rev.md_path, 'utf8') : '';
-
-  const { outDir, diffStorePath, generate, cleanupLinked, releve, derive, entites } = await prepareContext(cfg, repo, mr, onLog, { entites: true });
-  const empreinteAvant = await releve();
-
-  try {
-    const extra =
-      `\n\nUn rapport de revue existe déjà pour cette MR :\n${nonFiable('rapport précédent', previous) || '(aucun)'}\n` +
-      `Demande de modification du relecteur, à appliquer : ${instruction}\n` +
-      `Produis le rapport de revue MIS À JOUR (même style et exigences qu'une revue complète).`;
-
-    onLog(`modification IA (${copilot.isDryRun() ? 'dry-run' : 'copilot'})`);
-    const content = await generate(prompts.gabarit('prompt_review', groupes.configPourDepot(cfg, mr.repo_id).config), 'ai-dev-tools-internal/review.md', 'review', extra);
-
-    /* Même garde que `reviewMr` : ce run produit une version COURANTE du rapport. */
-    const detail = await derive(empreinteAvant);
-    if (detail) {
-      saveReviewVersion(mr, outDir, {
-        reviewContent: content, explainContent: null, diffStorePath, kind: 'modify', instruction,
-        compromised: true, compromisedDetail: detail, entites,
-      });
-      onLog(t('log.review.compromised', { detail }));
-      throw new Error(t('err.review-compromised', { detail }));
-    }
-
-    // une régénération est une nouvelle version : l'ancienne reste consultable
-    const { version, mdPath } = saveReviewVersion(mr, outDir, {
-      reviewContent: content, explainContent: null, diffStorePath, kind: 'modify', instruction, entites,
-    });
-    onLog(t('log.review.saved', { version }));
-    return { mdPath, version };
-  } finally {
-    await cleanupLinked();
-  }
+  const demande = String(instruction || '').trim();
+  if (!demande) throw new Error(t('err.instruction-requise'));
+  return reviewMr(repo, mr, onLog, { demande });
 }
 
 /* POSER UNE QUESTION SUR UNE REVUE, sans y toucher.

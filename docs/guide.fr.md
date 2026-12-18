@@ -611,6 +611,12 @@ Mergerie la lit, il ne la remplace pas.
   les demandes déjà faites sur ce rapport, **avec leur date**, et un bouton ouvre **le rapport que chacune
   a produit** (la version correspondante). On retrouve ainsi ce qui avait été demandé pour arriver à un
   rapport donné, au lieu de le reconstituer de mémoire.
+- **Régénérer, c'est une review complète, ta demande en tête.** « Régénérer le rapport » suit le même
+  parcours qu'une review : diff complet, constats structurés, note — puis le **contrôle des constats** et la
+  réécriture. Ta demande est la consigne **prioritaire**, rappelée à la réécriture pour qu'elle n'y soit pas
+  défaite ; seul un constat **réfuté** par le contrôleur ne revient pas comme établi (si ta demande y tient,
+  il reste signalé comme contesté). L'ancien rapport est donné sans sa section de contrôle, l'explication
+  précédente est gardée, et rien n'est publié tout seul.
 - **Poser une question sur la revue, sans la réécrire.** `Demander une modification à l'IA`
   **régénère** le rapport et en fait une version de plus : demander pourquoi un constat est
   bloquant coûtait donc le rapport qu'on était en train de lire, et la note pouvait bouger au

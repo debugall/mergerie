@@ -98,9 +98,27 @@ function assembler(findings, mecanique, aControler, verdictsIA) {
    joint) : elle garde son rapport, son format, ses ancres de note — elle les applique aux
    constats contrôlés. Elle peut contester un « réfuté », à condition de citer le code : le
    garde-fou le marquera quand même à l'écran. */
-function promptRevision({ verdicts, brouillonRel }) {
+/* `demande` : la demande du relecteur, quand ce contrôle suit « Régénérer le rapport ». Elle est
+   RAPPELÉE ici : la réécriture après contrôle ne doit pas la défaire — c'est elle qui a motivé le run. */
+function promptRevision({ verdicts, brouillonRel, demande = '' }) {
   const lignes = verdicts.map((v) => `- [${t(`review.check.v.${v.verdict}`)}] ${v.file || '—'}${v.line ? `:${v.line}` : ''} — ${v.title} : ${v.raison}`).join('\n');
-  return t('review.check.revision', { verdicts: lignes, draft: brouillonRel });
+  const base = t('review.check.revision', { verdicts: lignes, draft: brouillonRel });
+  return demande ? `${base}\n\n${t('review.modify.revision-reminder', { demande })}` : base;
+}
+
+/* L'ANCIEN RAPPORT SANS SA SECTION DE CONTRÔLE. Elle est écrite par l'application, pour CETTE
+   version : donnée telle quelle à l'agent qui régénère, il pourrait la recopier, et la nouvelle
+   version afficherait un contrôle qui n'est pas le sien. Toujours en fin de rapport. */
+function sansSection(md) {
+  // Le titre dans TOUTES les langues : le rapport a pu être écrit avant un changement de langue.
+  const { dict } = require('../core/i18n');
+  const titres = Object.values(dict || {}).map((d) => d && d['review.check.section.title']).filter(Boolean);
+  let out = String(md || '');
+  for (const titre of new Set(titres)) {
+    const i = out.lastIndexOf(`\n---\n\n#### ${titre}`);
+    if (i !== -1) out = out.slice(0, i);
+  }
+  return out.trimEnd();
 }
 
 /* LES GARDE-FOUS sur le rapport final. Un constat réfuté qui revient (même empreinte) n'est pas
@@ -196,4 +214,4 @@ function statistiques(lignes) {
   };
 }
 
-module.exports = { statistiques, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section };
+module.exports = { statistiques, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };
