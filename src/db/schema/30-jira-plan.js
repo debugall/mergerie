@@ -42,6 +42,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS jira_plan (
 db.exec('CREATE INDEX IF NOT EXISTS idx_jira_plan_task ON jira_plan(task_id)');
 // L'origine de la version qu'une passe en cours rangera : `followup` (une demande), `jira` (une relecture de Jira).
 try { db.exec('ALTER TABLE jira_plan ADD COLUMN pending_origin TEXT'); } catch { /* déjà présente */ }
+// Plusieurs epics par plan ; `epic_key` garde la première, pour ce qui ne lit qu'elle.
+try { db.exec("ALTER TABLE jira_plan ADD COLUMN epic_keys_json TEXT NOT NULL DEFAULT '[]'"); } catch { /* déjà présente */ }
 
 db.exec(`CREATE TABLE IF NOT EXISTS jira_plan_version (
   id INTEGER PRIMARY KEY,

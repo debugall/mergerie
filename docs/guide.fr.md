@@ -2552,8 +2552,9 @@ un seul visible à la fois : ouvrir un plan déjà analysé montre directement s
 mène au prompt, `Lancer l'analyse` au résultat. L'onglet du résultat porte l'état de l'analyse (en cours,
 questions, prêt, erreur), celui du prompt une pastille quand Jira a changé depuis.
 
-1. **Les entrées.** Un nom ; les tickets — **`Charger ses tickets`** depuis la clé d'une epic (les enfants arrivent
-   cochés, un filtre masque sans décocher) et/ou des clés tapées à la main ; des **pages Confluence** ; les
+1. **Les entrées.** Un nom ; les tickets — **`Charger leurs tickets`** depuis une ou plusieurs epics, séparées par
+   une virgule ou une espace (un appel Jira par epic ; les enfants arrivent cochés, un filtre masque sans décocher)
+   et/ou des clés tapées à la main ; le **chantier** du plan (facultatif, liste avec recherche) ; des **pages Confluence** ; les
    **dépôts** à lire, chacun sur **sa branche** (liste avec recherche, les cochés en tête, vide = la branche par défaut) ; un
    **complément documentaire** ; des **pièces jointes** (gardées sur le plan, recopiées dans chaque analyse) ; la case
    **`Inclure les commentaires des tickets`**, **décochée** par défaut ; **`L'IA peut poser des questions`**. Le
@@ -4700,10 +4701,13 @@ Depuis une epic (ou un ticket qui en a une), **Jira → Créer un chantier** ouv
 
 La composition se **calcule à l'ouverture**, en SQL, sans IA ni réseau : une MR dont la clé de ticket ou la
 branche correspond entre seule ; une session y entre par sa clé Jira, la branche d'une de ses cibles ou la
-MR d'une de ses cibles ; une todo liée à une MR du chantier aussi. Chaque ligne affiche **sa raison**
+MR d'une de ses cibles ; une todo liée à une MR du chantier aussi ; un plan Jira par l'une de ses epics ou l'un
+de ses tickets. Chaque ligne affiche **sa raison**
 (« epic PAY-100 », « branche feat/paiement* », « ajouté à la main »). Le bouton œil d'une ligne l'**exclut** ;
-le champ **Chantier** de la fenêtre de session, ou « Nouvelle session dans ce chantier », l'**inclut** à la
-main — c'est ce qui couvre une session hors dépôt sans ticket.
+le champ **Chantier** de la fenêtre de session ou d'un plan Jira, ou « Nouvelle session dans ce chantier »,
+l'**inclut** à la main — c'est ce qui couvre une session hors dépôt sans ticket. La ligne d'un plan ouvre
+**Jira → Plans** sur ce plan ; une MR montre sa note et un lien vers la forge, un ticket son statut et un lien
+vers Jira.
 
 **Jira ne se lit que sur demande.** Les tickets des epics sont lus à la création (ou quand les epics
 changent) et par **Rafraîchir les tickets**, dont l'infobulle annonce le nombre d'appels ; la page dit

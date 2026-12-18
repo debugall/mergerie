@@ -1061,7 +1061,7 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
   const demoJiraSeed = require('../src/demo/jira');
   const cles = ['PROJ-1421', 'PROJ-1408', 'PROJ-1402', 'PROJ-1375'];
   const p = planDemo.creer({
-    label: 'Paiement et panier', epic_key: 'PROJ-1100', ticket_keys: cles,
+    label: 'Paiement et panier', epic_keys: ['PROJ-1100', 'PROJ-1050'], ticket_keys: cles,
     repo_ids: [repoIds['groupe/api-core'], repoIds['groupe/webapp-front']], repo_branches: { [repoIds['groupe/api-core']]: 'main' },
     complement: 'Le paiement en 3× doit sortir avant la fin du sprint ; l’équipe front est réduite de moitié cette semaine.',
     include_comments: false, ask_questions: true,
@@ -2606,6 +2606,12 @@ function semerChantiers() {
   const v34 = ulid();
   ins.run(v34, 'Version 3.4', 'Livrer la 3.4 : paiement revu, remises par paliers, alertes Slack.', 'amady',
     JSON.stringify({ epics: [], tickets: ['PROJ-845'], branches: ['feat/PROJ-720-checkout', 'feature/remise-paliers'], repos: [], groups: [] }), at(3), at(0.2));
+  // Le plan « Paiement et panier », rattaché à la main par le champ « Chantier » de Jira → Plans.
+  const planPanier = db.prepare("SELECT uid FROM jira_plan WHERE label = 'Paiement et panier'").get();
+  if (planPanier) {
+    db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?')
+      .run(JSON.stringify([{ kind: 'plan', ref: planPanier.uid, mode: 'include', added_by: 'amady', added_at: at(1) }]), v34);
+  }
   // La photo des tickets de l'epic, telle qu'un « Rafraîchir les tickets » l'aurait posée.
   const tk = db.prepare(`INSERT INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, assignee, epic_key, fetched_at)
     VALUES (?, ?, ?, ?, ?, ?, 'PROJ-800', ?)`);

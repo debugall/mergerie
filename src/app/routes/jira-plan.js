@@ -10,6 +10,7 @@ const jira = require('../../integrations/jira');
 const jiraplan = require('../../integrations/jiraplan');
 const confluence = require('../../integrations/confluence');
 const plan = require('../../session/plan');
+const chantiers = require('../../notes/chantiers');
 const jobs = require('../../jobs');
 const demoMode = require('../../demo/mode');
 const demoJira = require('../../demo/jira');
@@ -24,6 +25,7 @@ const planOu404 = (id) => {
 const marker = () => t('jira.plan.marker');
 const vueComplete = (p) => ({
   ...plan.vue(p), pieces: piecesExposees('plan', p.id),
+  chantiers: chantiers.indexActifs().de('plan', p.id),   // frais : le champ « Chantier » vient d'en poser un
   confluence_configured: demoMode.isDemo() || confluence.isConfigured(getConfig()),
 });
 const opts = () => ({ verifierOrigine: !demoMode.isDemo() });
@@ -49,6 +51,7 @@ app.get('/api/jira/plans', wrap((req, res) => {
 app.post('/api/jira/plans', wrap((req, res) => {
   const p = plan.creer(req.body || {}, opts());
   savePiecesEtImages('plan', p.id, req.body || {});
+  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'plan', p.id);   // le champ « Chantier »
   res.json(vueComplete(p));
 }));
 app.get('/api/jira/plans/:id', wrap((req, res) => {
@@ -57,6 +60,7 @@ app.get('/api/jira/plans/:id', wrap((req, res) => {
 app.put('/api/jira/plans/:id', wrap((req, res) => {
   const p = plan.modifier(planOu404(req.params.id).id, req.body || {}, opts());
   savePiecesEtImages('plan', p.id, req.body || {});
+  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'plan', p.id);
   res.json(vueComplete(plan.planById(p.id)));
 }));
 app.delete('/api/jira/plans/:id', wrap((req, res) => {

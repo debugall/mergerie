@@ -18,7 +18,7 @@ const identite = require('../core/identite');
 const jira = require('../integrations/jira');
 
 const STATUTS = ['actif', 'termine', 'archive'];
-const GENRES_LIEN = ['task', 'local_task', 'question', 'note', 'todo', 'mr'];
+const GENRES_LIEN = ['task', 'local_task', 'question', 'note', 'todo', 'mr', 'plan'];
 const CLE_TICKET = /^[A-Z][A-Z0-9]+-\d+$/;
 const JOUR_MS = 24 * 3600 * 1000;
 const maintenant = () => new Date().toISOString();
@@ -140,12 +140,13 @@ function supprimer(uid) {
 /* ---------- Les rattachements ----------
    Une référence par clé NATURELLE, jamais un id entier : le chantier est partagé, et l'id 12 désigne autre
    chose chez le voisin. Une MR s'écrit `forge/projet!iid`, le reste par son uid. */
+const TABLES_LIEN = { task: 'task', local_task: 'local_task', question: 'question', note: 'note_page', todo: 'todo', plan: 'jira_plan' };
 function refDe(kind, id) {
   if (kind === 'mr') {
     const r = db.prepare('SELECT repo.forge, repo.project, mr.iid FROM mr JOIN repo ON repo.id = mr.repo_id WHERE mr.id = ?').get(Number(id));
     return r ? `${r.forge || 'gitlab'}/${r.project}!${r.iid}` : null;
   }
-  const table = { task: 'task', local_task: 'local_task', question: 'question', note: 'note_page', todo: 'todo' }[kind];
+  const table = TABLES_LIEN[kind];
   if (!table) return null;
   const r = db.prepare(`SELECT uid FROM ${table} WHERE id = ?`).get(Number(id));
   return r ? r.uid : null;
@@ -157,7 +158,7 @@ function idDe(kind, ref) {
     const r = db.prepare('SELECT mr.id FROM mr JOIN repo ON repo.id = mr.repo_id WHERE repo.forge = ? AND repo.project = ? AND mr.iid = ?').get(m[1], m[2], Number(m[3]));
     return r ? r.id : null;
   }
-  const table = { task: 'task', local_task: 'local_task', question: 'question', note: 'note_page', todo: 'todo' }[kind];
+  const table = TABLES_LIEN[kind];
   if (!table) return null;
   const r = db.prepare(`SELECT id FROM ${table} WHERE uid = ?`).get(String(ref || ''));
   return r ? r.id : null;
@@ -247,7 +248,7 @@ function mrsCorrespondantes(ctx) {
  */
 function resoudre(w) {
   const ctx = contexte(w);
-  const res = { mr: mrsCorrespondantes(ctx), task: new Map(), local_task: new Map(), question: new Map(), note: new Map(), todo: new Map() };
+  const res = { mr: mrsCorrespondantes(ctx), task: new Map(), local_task: new Map(), question: new Map(), note: new Map(), todo: new Map(), plan: new Map() };
   // Les inclusions d'abord : une MR rattachée à la main fait entrer ses sessions comme une MR de critère.
   const exclusions = new Map(GENRES_LIEN.map((k) => [k, new Set()]));
   for (const l of w.links || []) {
@@ -292,6 +293,13 @@ function resoudre(w) {
     if (td.link_kind === 'mr' && res.mr.has(Number(td.link_ref))) res.todo.set(td.id, { critere: 'mr', valeur: Number(td.link_ref) });
     else if (td.link_kind === 'ticket') { const r = raisonCle(ctx, td.link_ref); if (r) res.todo.set(td.id, r); }
   }
+  // Un plan : l'une de ses epics, ou l'un de ses tickets, dans le chantier.
+  for (const p of db.prepare('SELECT id, epic_key, epic_keys_json, ticket_keys_json FROM jira_plan').all()) {
+    if (res.plan.has(p.id)) continue;
+    const cles = [...lireJson(p.epic_keys_json, []), p.epic_key, ...lireJson(p.ticket_keys_json, [])];
+    const r = cles.map((k) => raisonCle(ctx, k)).find(Boolean);
+    if (r) res.plan.set(p.id, r);
+  }
   for (const [k, ids] of exclusions) for (const id of ids) if (res[k]) res[k].delete(id);
 
   // Le reste découle des MR et des sessions retenues.
@@ -312,11 +320,6 @@ function resoudre(w) {
   for (const s of db.prepare('SELECT id, ticket_key FROM ticket_spec').all()) {
     const r = raisonCle(ctx, s.ticket_key);
     if (r) res.spec.set(s.id, r);
-  }
-  res.plan = new Map();
-  for (const p of db.prepare('SELECT id, epic_key, ticket_keys_json FROM jira_plan').all()) {
-    const r = raisonCle(ctx, p.epic_key) || lireJson(p.ticket_keys_json, []).map((k) => raisonCle(ctx, k)).find(Boolean);
-    if (r) res.plan.set(p.id, r);
   }
   return res;
 }

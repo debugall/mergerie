@@ -34,9 +34,11 @@ function chantierTicketExtra(tk) {
 }
 
 /* `externe` : un lien hors de l'application (forge, Jira), ouvert dans un nouvel onglet. */
-function chantierLigne({ href = '', externe = false, titre, raison, extra = '', kind, id }) {
+/* `plan` : l'id d'un plan Jira, ouvert dans Jira → Plans (il n'a pas d'adresse à lui). */
+function chantierLigne({ href = '', externe = false, plan = null, titre, raison, extra = '', kind, id }) {
   const cible = externe ? ' target="_blank" rel="noopener noreferrer"' : '';
-  const t = href ? `<a href="${esc(safeUrl(href))}"${cible}>${esc(titre)}</a>` : esc(titre);
+  const t = plan != null ? `<a href="#" data-chplan="${esc(String(plan))}">${esc(titre)}</a>`
+    : href ? `<a href="${esc(safeUrl(href))}"${cible}>${esc(titre)}</a>` : esc(titre);
   const exclure = kind ? `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chexclure="${esc(kind)}:${esc(String(id))}" title="${esc(tr('chantier.ui.exclure'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>` : '';
   return `<div class="chantier-ligne"><span class="titre">${t}</span>${extra}${chantierRaisonHtml(raison)}${exclure}</div>`;
 }
@@ -144,7 +146,7 @@ function renderChantierPage() {
     ${chantierSectionHtml(tr('chantier.ui.autres'), [
     ...ct.lots.map((l) => chantierLigne({ titre: l.name, raison: l.raison })),
     ...ct.specs.map((s) => chantierLigne({ titre: tr('chantier.ui.spec', { key: s.ticket_key }), raison: s.raison })),
-    ...ct.plans.map((pl) => chantierLigne({ titre: pl.label || pl.epic_key || '', raison: pl.raison })),
+    ...ct.plans.map((pl) => chantierLigne({ plan: pl.id, titre: tr('chantier.ui.plan', { label: pl.label || pl.epic_key || '' }), raison: pl.raison, kind: 'plan', id: pl.id, extra: pl.status ? `<span class="chantier-raison">${esc(tr(`jira.plan.status.${pl.status}`))}</span>` : '' })),
     ...ct.questions.map((q) => chantierLigne({ titre: q.label || q.prompt, raison: q.raison, kind: 'question', id: q.id })),
     ...ct.notes.map((n) => chantierLigne({ href: `#/notes/${n.id}`, titre: n.title, raison: n.raison, kind: 'note', id: n.id })),
     ...ct.todos.map((x) => chantierLigne({ titre: x.title, raison: x.raison, kind: 'todo', id: x.id })),
@@ -169,6 +171,8 @@ async function chantierStatut(statut) {
 
 $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => {
   const p = chantierPage; if (!p) return;
+  const pl = e.target.closest('[data-chplan]');
+  if (pl) { e.preventDefault(); await ouvrirPlanDepuisChantier(Number(pl.dataset.chplan)); return; }
   const st = e.target.closest('[data-chstatut]');
   if (st) { await busy(st, () => chantierStatut(st.dataset.chstatut)); return; }
   if (e.target.closest('#chantierModifier')) { ouvrirFormChantier(p); return; }

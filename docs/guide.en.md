@@ -2438,8 +2438,9 @@ visible at a time: opening a plan already analysed shows its result straight awa
 the prompt, `Run the analysis` to the result. The result tab carries the analysis state (running, questions,
 ready, error), the prompt tab a dot when Jira changed since.
 
-1. **Inputs.** A name; the tickets — **`Load its tickets`** from an epic key (the children arrive ticked, a filter
-   hides without unticking) and/or keys typed by hand; **Confluence pages**; the **repositories** to read, each on
+1. **Inputs.** A name; the tickets — **`Load their tickets`** from one or more epics, separated by a comma or a
+   space (one Jira call per epic; the children arrive ticked, a filter hides without unticking) and/or keys typed
+   by hand; the plan's **workspace** (optional, searchable list); **Confluence pages**; the **repositories** to read, each on
    **its branch** (searchable list, ticked ones first, empty = the default branch); a **documentation complement**; **attachments**
    (kept on the plan, copied into each analysis); the **`Include the tickets’ comments`** box, **unticked** by
    default; **`The AI may ask questions`**. The cost of preparing is shown first: *1 Jira call per hundred
@@ -4473,10 +4474,12 @@ From an epic (or a ticket that has one), **Jira → Create a workspace** opens t
 
 The content is **computed when you open it**, in SQL, with no AI and no network: an MR whose ticket key or
 branch matches comes in by itself; a session comes in by its Jira key, the branch of one of its targets or the
-MR of one of its targets; a todo linked to one of the workspace's MRs too. Every line shows **its reason**
+MR of one of its targets; a todo linked to one of the workspace's MRs too; a Jira plan by one of its epics or
+tickets. Every line shows **its reason**
 (“epic PAY-100”, “branch feat/payment*”, “added by hand”). A line's eye button **excludes** it; the
-**Workspace** field of the session window, or “New session in this workspace”, **includes** one by hand — which
-covers a session outside a repository and without a ticket.
+**Workspace** field of the session window or of a Jira plan, or “New session in this workspace”, **includes** one
+by hand — which covers a session outside a repository and without a ticket. A plan's line opens **Jira → Plans**
+on that plan; an MR shows its score and a link to the forge, a ticket its status and a link to Jira.
 
 **Jira is read on request only.** The epics' tickets are read at creation (or when the epics change) and by
 **Refresh tickets**, whose tooltip announces the number of calls; the page says when they were read. Nothing

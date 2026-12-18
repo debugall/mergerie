@@ -61,10 +61,13 @@ function lireEntrees(e, { verifierOrigine = true } = {}) {
   const urls = [...new Set((e.confluence_urls || []).map((u) => String(u || '').trim()).filter((u) => /^https?:\/\//i.test(u)))].slice(0, confluence.MAX_PAGES);
   const hors = verifierOrigine ? urls.filter((u) => !confluence.urlAdmise(getConfig(), u)) : [];
   if (hors.length) throw erreur('err.spec.page-host', { url: hors[0] });
-  const epic = String(e.epic_key || '').trim().toUpperCase();
+  // Les epics : une liste (`epic_keys`) ou l'ancienne clé seule (`epic_key`), en tableau ou en texte séparé.
+  const brut = [...(Array.isArray(e.epic_keys) ? e.epic_keys : String(e.epic_keys || '').split(/[\s,;]+/)), e.epic_key];
+  const epics = [...new Set(brut.map((k) => String(k || '').trim().toUpperCase()).filter((k) => jiraplan.CLE.test(k)))].slice(0, 20);
   return {
-    label: String(e.label || '').trim().slice(0, 120) || (epic || cles[0] || t('jira.plan.untitled')),
-    epic_key: jiraplan.CLE.test(epic) ? epic : null,
+    label: String(e.label || '').trim().slice(0, 120) || (epics.join(', ') || cles[0] || t('jira.plan.untitled')),
+    epic_key: epics[0] || null,
+    epic_keys_json: JSON.stringify(epics),
     ticket_keys_json: JSON.stringify(cles),
     confluence_json: JSON.stringify(urls),
     repo_ids_json: JSON.stringify(repos),
@@ -78,9 +81,9 @@ function lireEntrees(e, { verifierOrigine = true } = {}) {
 function creer(entrees, opts) {
   const c = lireEntrees(entrees, opts);
   const d = now();
-  const info = db.prepare(`INSERT INTO jira_plan (uid, label, epic_key, ticket_keys_json, confluence_json, repo_ids_json, branches_json,
+  const info = db.prepare(`INSERT INTO jira_plan (uid, label, epic_key, epic_keys_json, ticket_keys_json, confluence_json, repo_ids_json, branches_json,
       complement, include_comments, ask_questions, status, inputs_at, created_at, updated_at)
-    VALUES (@uid, @label, @epic_key, @ticket_keys_json, @confluence_json, @repo_ids_json, @branches_json,
+    VALUES (@uid, @label, @epic_key, @epic_keys_json, @ticket_keys_json, @confluence_json, @repo_ids_json, @branches_json,
       @complement, @include_comments, @ask_questions, 'draft', @d, @d, @d)`).run({ ...c, uid: ulid(), d });
   return planById(info.lastInsertRowid);
 }
@@ -91,7 +94,7 @@ function modifier(id, entrees, opts) {
   const p = planById(id);
   if (!p) throw erreur('err.plan.not-found', {}, { status: 404 });
   const c = lireEntrees(entrees, opts);
-  const change = ['ticket_keys_json', 'confluence_json', 'repo_ids_json', 'branches_json', 'complement', 'include_comments', 'ask_questions', 'epic_key']
+  const change = ['ticket_keys_json', 'confluence_json', 'repo_ids_json', 'branches_json', 'complement', 'include_comments', 'ask_questions', 'epic_keys_json']
     .some((k) => String(c[k] == null ? '' : c[k]) !== String(p[k] == null ? '' : p[k]));
   poser(p.id, { ...c, ...(change ? { inputs_at: now() } : {}), ...(change && !p.prompt_edited ? { prompt: null, prompt_at: null } : {}) });
   return planById(p.id);
@@ -295,6 +298,12 @@ function questionsEnAttente(taskId) {
   return Array.isArray(qs) && qs.length ? { task_id: taskId, target_id: tg.id, questions: qs } : null;
 }
 
+/** Les epics d'un plan ; un plan d'avant la colonne n'a que `epic_key`. */
+function epicsDe(p) {
+  const l = jsonOu(p.epic_keys_json, []);
+  return l.length ? l : (p.epic_key ? [p.epic_key] : []);
+}
+
 /** Ce que l'écran montre d'un plan : les entrées, le prompt, l'état, le résultat courant, les versions, les publications. */
 function vue(p, { complet = true } = {}) {
   if (!p) return null;
@@ -303,7 +312,7 @@ function vue(p, { complet = true } = {}) {
   const tache = p.task_id ? db.prepare('SELECT id, status, last_error FROM task WHERE id = ?').get(p.task_id) : null;
   const cles = jsonOu(p.ticket_keys_json, []);
   const base = {
-    id: p.id, uid: p.uid, label: p.label, epic_key: p.epic_key, ticket_keys: cles,
+    id: p.id, uid: p.uid, label: p.label, epic_key: p.epic_key, epic_keys: epicsDe(p), ticket_keys: cles,
     /* Répondu aux questions, la session repart : le plan TOURNE de nouveau, même si son état ne
        sera réécrit qu'à la fin de la passe (`apresRun`). */
     status: p.status === 'needs_input' && tache && tache.status === 'running' ? 'running' : p.status,
@@ -359,5 +368,5 @@ const lister = () => db.prepare('SELECT * FROM jira_plan ORDER BY updated_at DES
 
 module.exports = {
   planById, planDeTache, versions, versionCourante, poser, creer, modifier, preparer, modifierPrompt, creerSession, instructionSuivi, relireJira,
-  ajouterVersion, apresRun, marquerErreur, texteAPublier, postDe, noterPost, supprimer, vue, vueVersion, lister, lireMd, clesAOrdonner,
+  epicsDe, ajouterVersion, apresRun, marquerErreur, texteAPublier, postDe, noterPost, supprimer, vue, vueVersion, lister, lireMd, clesAOrdonner,
 };
