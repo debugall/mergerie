@@ -294,6 +294,9 @@ $('#taskForm').addEventListener('submit', async (e) => {
   // ET lancé. Le serveur continue de recevoir des CHEMINS absolus : c'est la saisie
   // qui a changé, pas le contrat — les sessions déjà enregistrées restent lisibles.
   if (taskKind === 'local') {
+    // Les jetons `&&projet` ont posé les dossiers : l'agent ne les lit pas, comme en codage.
+    const promptLocal = retirerJetonsDepots(f.prompt.value);
+    if (!promptLocal) { signalerChamp(f.prompt, tr('task.jeton.prompt-vide')); return; }
     const picks = [...new Set(localPicks.map((p) => String(p || '').trim()).filter(Boolean))];
     let dirs = [];
     try {
@@ -320,7 +323,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
       if (editingTaskId) {
         await busy(btn, () => api(`/local-tasks/${editingTaskId}`, { method: 'PUT', body: {
           label: f.label ? f.label.value : '',
-          prompt: f.prompt.value, dirs, files: fichiers,
+          prompt: promptLocal, dirs, files: fichiers,
           session_id: f.session_id ? f.session_id.value : '',
           ask_questions: f.ask_questions ? f.ask_questions.checked : false,
           plan_first: f.plan_first ? f.plan_first.checked : false,
@@ -335,7 +338,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
       }
       const created = await busy(btn, () => api('/local-tasks', { method: 'POST', body: {
         label: f.label ? f.label.value : '',
-        prompt: f.prompt.value, dirs, files: fichiers, session_id: f.session_id ? f.session_id.value : '',
+        prompt: promptLocal, dirs, files: fichiers, session_id: f.session_id ? f.session_id.value : '',
         ask_questions: f.ask_questions ? f.ask_questions.checked : false,
         plan_first: f.plan_first ? f.plan_first.checked : false,   // « Planifier d'abord » : câblée ici aussi
         commune: f.commune && !$('#taskCommuneRow').hidden ? f.commune.checked : false,   // « Un seul agent » : idem

@@ -1337,7 +1337,7 @@ with the ticket.
   listed, those added afterwards —, a branch named in a repository's own token taking precedence; deleting
   it gives the rows their proposal back. `&&*:feature/x<develop` adds the same start everywhere, `&&*<develop`
   the start alone (a token's own start wins; deleted, the field goes back to its proposal). The ⓘ bubble of
-  “Projects and branches” recalls the whole syntax. Same convention in exploration, without a starting branch. **From a Jira ticket** (“Have the
+  “Projects and branches” recalls the whole syntax. Same convention in exploration, without a starting branch — and **outside a repository**, where `&&tool` sets the folder “tool” of the chosen local directory and `&&tool:feature/x` (or `&&*:feature/x`) fills the **branch to create**, single for the session, unless you typed it yourself. **From a Jira ticket** (“Have the
   AI code”, or “Fetch” in the dialog), the tokens in its description and its `#tech` comment set the
   repositories the same way — the session is prepared without picking anything, on the ticket's branch
   (`feature/PROJ-1234-…`) unless the token names one. The ticket can also **write the request**: each line

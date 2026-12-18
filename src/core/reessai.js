@@ -70,6 +70,7 @@ const CODES_RESEAU = new Set(['ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'ECONNA
 const STATUTS_PASSAGERS = new Set([429, 502, 503, 504]);
 
 /* Pour un appel HTTP : `{ err }` (pas de réponse) ou `{ status }` (réponse reçue). */
+/** @param {{ err?: any, status?: number }} quoi */
 function httpPassager({ err, status }) {
   if (err) return CODES_RESEAU.has(err.code) || /socket hang up/i.test(String(err.message || ''));
   return STATUTS_PASSAGERS.has(Number(status));
@@ -81,7 +82,13 @@ const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
    arrêté pendant l'attente n'est pas relancé. `surRelance({ essai, total, attenteMs, erreur })`
    est appelé avant chaque attente — pour le dire dans le journal. `avantRelance()` remet en état
    ce qu'un essai raté a laissé (un clone à moitié écrit). */
-async function avecReessais(fn, { passager, surRelance = () => {}, avantRelance = () => {} } = {}) {
+/** @template T
+   @param {(essai: number) => Promise<T>} fn
+   @param {{ passager: (e: any) => boolean,
+     surRelance?: (r: { essai: number, total: number, attenteMs: number, erreur: any }) => void,
+     avantRelance?: () => (void | Promise<void>) }} options
+   @returns {Promise<T>} */
+async function avecReessais(fn, { passager, surRelance = () => {}, avantRelance = () => {} }) {
   const attentes = delais();
   const total = attentes.length + 1;
   for (let essai = 1; ; essai += 1) {

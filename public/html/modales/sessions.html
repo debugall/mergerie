@@ -91,6 +91,8 @@
                     <button type="button" id="taskLocalAddDir" class="btn btn-sm" data-i18n-title="local.add-dir-title"><svg class="ico ico-sm"><use href="#i-plus"/></svg><span data-i18n="local.add-dir">Ajouter un projet</span></button>
                 </div>
                 <div id="taskLocalDirRows"></div>
+                <!-- Les jetons &&projet de la demande qui ne posent aucun dossier : inconnus, ambigus, trop courts. -->
+                <p class="field-note task-jetons-note" id="taskLocalJetonsNote" hidden></p>
                 <p class="muted" style="margin:6px 0 0" data-i18n="local.dirs-hint">Les projets du répertoire choisi. Le même prompt est appliqué à chacun, l'un après l'autre.</p>
             </div>
             <!-- L'avertissement suit le choix qu'il qualifie : lu en bas du formulaire, il

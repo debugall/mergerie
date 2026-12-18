@@ -1401,7 +1401,9 @@ de plus : les commentaires viennent avec le ticket.
   dépôt passant devant ; l'effacer rend aux lignes leur proposition. `&&*:feature/x<develop` y ajoute le même
   départ partout, `&&*<develop` le départ seul (un départ de jeton passe devant ; effacé, le champ revient à
   sa proposition). La bulle ⓘ de « Projets et branches » rappelle toute la syntaxe. Même convention en
-  exploration, sans branche de départ.
+  exploration, sans branche de départ — et **hors dépôt**, où `&&outil` pose le dossier « outil » du répertoire local
+  choisi et `&&outil:feature/x` (ou `&&*:feature/x`) remplit la **branche à créer**, unique pour la session, sauf si
+  tu l'y as écrite toi-même.
   **Depuis un ticket Jira** (« Faire coder l'IA », ou « Récupérer » dans la modale), les jetons de sa
   description et de son commentaire `#tech` posent les dépôts de la même façon — la session se prépare
   sans rien choisir, sur la branche du ticket (`feature/PROJ-1234-…`) sauf branche nommée dans le jeton.

@@ -69,7 +69,8 @@ function acMaj(el) {
   /* « &&dépôt » (sessions/jetons-depots.js) : le menu ne s'ouvre que si le nom hésite entre
      PLUSIEURS dépôts — un seul, la ligne se pose toute seule ; moins de quatre lettres, rien. */
   if (j.signe === '&&') {
-    const depots = el.id === 'taskPrompt' ? depotsPourJeton(j.q) : [];
+    // Hors dépôt, les noms sont ceux des projets du répertoire local choisi.
+    const depots = el.id !== 'taskPrompt' ? [] : (taskKind === 'local' ? projetsLocauxPourJeton(j.q) : depotsPourJeton(j.q));
     if (depots.length < 2) return acFermer();
     acOptions = depots.slice(0, 20).map((r) => ({ label: `&&${r.project}`, hint: '', insert: `&&${r.project} ` }));
     acCible = el; acDebut = j.debut; acIndex = 0;

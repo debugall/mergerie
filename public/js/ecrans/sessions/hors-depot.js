@@ -16,6 +16,8 @@ function renderLocalRootPicker() {
     // Les projets sélectionnés appartenaient à l'autre répertoire : on repart à vide.
     localRootId = e.target.value; localPicks = [''];
     renderLocalDirRows();
+    jetonsLocauxPoses = new Map();
+    synchroniserJetonsDepots();   // les jetons de la demande désignent maintenant les projets de CE répertoire
   });
 }
 

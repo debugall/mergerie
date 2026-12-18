@@ -27,8 +27,8 @@ const retirerJetonsDepots = (texte) => JETONSRT.retirerJetonsDepots(texte);
    d'un ticket Jira (sa description, son commentaire « #tech ») n'a jamais été tapé : ambigu ou
    inconnu, il était ignoré sans un mot, et la session partait sur un dépôt de moins. Le jeton
    sous le curseur n'est pas jugé — on est en train de l'écrire, le menu s'en charge. */
-function noterJetonsDepots(r) {
-  const note = $('#taskJetonsNote');
+function noterJetonsDepots(r, cible = '#taskJetonsNote') {
+  const note = $(cible);
   if (!note) return;
   const lignes = [
     ...r.inconnus.map((nom) => tr('task.jeton.inconnu', { nom })),
@@ -47,8 +47,66 @@ let jetonsPoses = new Map();
    retenu pour ce dépôt) ; un départ réécrit à la main ne bouge pas. */
 let departsPoses = new Map();
 function oublierJetonsDepots() {
-  jetonsPoses = new Map(); departsPoses = new Map();
-  const note = $('#taskJetonsNote'); if (note) { note.hidden = true; note.textContent = ''; }
+  jetonsPoses = new Map(); departsPoses = new Map(); jetonsLocauxPoses = new Map(); brancheLocalePosee = '';
+  for (const sel of ['#taskJetonsNote', '#taskLocalJetonsNote']) { const note = $(sel); if (note) { note.hidden = true; note.textContent = ''; } }
+}
+
+/* ---------- Hors dépôt : les jetons désignent les PROJETS DU RÉPERTOIRE LOCAL choisi ----------
+   Même convention, autre liste : `&&outil` pose le dossier « outil » du répertoire courant. Une session
+   hors dépôt n'a qu'UNE branche, pour tous ses dossiers : `&&outil:feature/x` ou `&&*:feature/x` la pose
+   dans « Branche à créer » — sauf si on l'y a écrite soi-même. Le départ (`<develop`) n'a pas de champ
+   ici : la branche part de là où chaque dossier se trouve. */
+let jetonsLocauxPoses = new Map();   // nom du projet → nom du jeton
+let brancheLocalePosee = '';          // la branche qu'un jeton a écrite dans le champ, pour la reprendre
+/* La liste des projets du répertoire courant, si elle est déjà lue — l'autocomplétion est synchrone. */
+function projetsLocauxConnus() {
+  const l = localProjectsCache.get(String(localRootId));
+  return Array.isArray(l) ? l.map((p) => ({ id: p.name, project: p.name })) : [];
+}
+const projetsLocauxPourJeton = (nom) => JETONSRT.depotsPourJeton(nom, projetsLocauxConnus());
+
+async function synchroniserJetonsLocaux(f) {
+  if (!localRoots.length || localRootId == null) return;
+  let projets;
+  try { projets = (await localProjectsOf(localRootId)).map((p) => ({ id: p.name, project: p.name })); } catch { return; }
+  if (taskKind !== 'local' || $('#taskModal').hidden) return;
+  const enCours = document.activeElement === f.prompt ? f.prompt.selectionStart : -1;
+  noterJetonsDepots(JETONSRT.resoudreJetonsDepots(f.prompt.value, projets, (j) => j.fin === enCours), '#taskLocalJetonsNote');
+  const tous = JETONSRT.resoudreJetonsDepots(f.prompt.value, projets);
+  let aRendre = false;
+  // Les dossiers qu'un jeton disparu avait posés partent — la dernière ligne reste, vidée.
+  for (const [nom] of jetonsLocauxPoses) {
+    if (tous.voulus.has(nom)) continue;
+    jetonsLocauxPoses.delete(nom);
+    const i = localPicks.indexOf(nom);
+    if (i >= 0) { localPicks.splice(i, 1); aRendre = true; }
+  }
+  if (!localPicks.length) localPicks = [''];
+  // Les jetons nouveaux : la première ligne vide d'abord, sinon une ligne de plus.
+  const nouveaux = [];
+  for (const [nom, j] of tous.voulus) {
+    jetonsLocauxPoses.set(nom, j.nom);
+    if (localPicks.includes(nom)) continue;
+    const vide = localPicks.indexOf('');
+    if (vide >= 0) localPicks[vide] = nom; else localPicks.push(nom);
+    nouveaux.push(nom); aRendre = true;
+  }
+  // LA branche de la session : celle d'un jeton de dossier, sinon la globale ; jamais par-dessus une saisie.
+  const voulue = [...tous.voulus.values()].map((j) => j.branche).filter(Boolean).pop() || tous.globale || '';
+  const champ = f.branch;
+  if (champ && (champ.value.trim() === '' || champ.value.trim() === brancheLocalePosee) && champ.value.trim() !== voulue) {
+    if (voulue || brancheLocalePosee) {
+      champ.value = voulue; brancheLocalePosee = voulue;
+      champ.dispatchEvent(new Event('input', { bubbles: true }));   // les décisions git suivent la branche
+    }
+  }
+  if (!aRendre) return;
+  renderLocalDirRows();
+  for (const row of $$('#taskLocalDirRows .local-dir-row')) {
+    if (!nouveaux.includes(localPicks[Number(row.dataset.row)])) continue;
+    row.classList.add('t-row-jeton');
+    setTimeout(() => row.classList.remove('t-row-jeton'), 1500);
+  }
 }
 const synchroniserJetonsDepotsDebounce = debounce(() => synchroniserJetonsDepots(), 300);
 
@@ -56,6 +114,7 @@ function synchroniserJetonsDepots() {
   const f = $('#taskForm');
   const modale = $('#taskModal');
   if (!f || !f.prompt || !modale || modale.hidden) return;
+  if (taskKind === 'local') { synchroniserJetonsLocaux(f); return; }
   if (taskKind !== 'code' && taskKind !== 'explore') return;
   if (!repoOptions.length) return;
   // repo_id → { nom, branche } ; un jeton ambigu reste au menu, pas à une devinette.

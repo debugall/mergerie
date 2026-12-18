@@ -49,8 +49,13 @@ describe('Dev IA — les jetons &&dépôt de la demande', { skip: dispo ? false 
     return (await app.api('GET', `/api/tasks/${t.id}`)).body.task;
   };
 
+  let racineLocale;
   before(async () => {
     app = await startApp();
+    // Un répertoire local et ses projets, pour la saveur hors dépôt : deux noms qui hésitent, un net.
+    racineLocale = fs.mkdtempSync(path.join(app.dataDir, 'racine-jetons-'));
+    for (const d of ['outil-alpha', 'outil-beta', 'docs-site']) fs.mkdirSync(path.join(racineLocale, d));
+    assert.equal((await app.api('POST', '/api/local-roots', { path: racineLocale })).status, 200);
     for (const p of PROJETS) {
       const r = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, `${p.split('/')[1]}-`)));
       ids[p] = (await app.api('POST', '/api/repos', { url: r.url, project: p })).body.id;
@@ -256,6 +261,54 @@ describe('Dev IA — les jetons &&dépôt de la demande', { skip: dispo ? false 
     assert.equal(await page.locator('#taskModal').isHidden(), false);
     assert.equal(compte(), avant);
     await fermer();
+  });
+
+  /* HORS DÉPÔT : les jetons désignent les projets du répertoire local choisi. `&&docs-site:feature/doc`
+     pose le dossier et LA branche de la session ; un nom qui hésite se dit sous la liste ; la demande
+     part sans ses jetons ; effacer le jeton retire le dossier et la branche qu'il avait posés. */
+  test('hors dépôt : &&projet pose le dossier du répertoire local, et sa branche', async () => {
+    const avant = app.db.prepare('SELECT COUNT(*) c FROM local_task').get().c;
+    await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
+    await page.locator('nav button[data-tab="task"]').click();
+    await page.locator('#tab-task .subnav [data-kind="local"]').click();
+    await page.waitForFunction(() => document.querySelector('#tab-task .subnav [data-kind="local"]').classList.contains('active'));
+    await page.locator('#btnNewTask').click();
+    await page.waitForSelector('#taskModal:not([hidden]) #taskLocalDirRows .cb-search');
+    const dossiers = () => page.$$eval('#taskLocalDirRows .local-dir-row .cb-search', (l) => l.map((i) => i.value));
+
+    await page.locator('#taskPrompt').fill('Refaire la doc &&docs-site:feature/doc et &&outil fin');
+    await page.waitForFunction(() => [...document.querySelectorAll('#taskLocalDirRows .cb-search')].some((i) => i.value === 'docs-site'));
+    assert.deepEqual(await dossiers(), ['docs-site'], 'le dossier nommé, à la place de la ligne vide');
+    await page.waitForFunction(() => document.querySelector('#taskLocalBranch').value === 'feature/doc');
+    assert.equal(await page.locator('#taskCommitRow').isVisible(), true, 'la branche ouvre les décisions git');
+    // `&&outil` hésite entre deux projets : rien n'est ajouté, et la note le dit.
+    await page.locator('#taskLocalJetonsNote').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#taskLocalJetonsNote').innerText(), /outil-alpha/);
+
+    // Le menu de l'autocomplétion propose les projets du répertoire, pas les dépôts.
+    await page.locator('#taskPrompt').press('End');
+    await page.locator('#taskPrompt').type(' &&outil-');
+    await page.locator('.ac-menu:not([hidden]) .combo-opt', { hasText: 'outil-beta' }).waitFor();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => [...document.querySelectorAll('#taskLocalDirRows .cb-search')].some((i) => i.value === 'outil-beta'));
+    assert.deepEqual(await dossiers(), ['docs-site', 'outil-beta']);
+
+    // Effacer le jeton : le dossier et la branche qu'il avait posés repartent.
+    await page.locator('#taskPrompt').fill('Refaire la doc &&outil-beta');
+    await page.waitForFunction(() => ![...document.querySelectorAll('#taskLocalDirRows .cb-search')].some((i) => i.value === 'docs-site'));
+    await page.waitForFunction(() => document.querySelector('#taskLocalBranch').value === '');
+    assert.deepEqual(await dossiers(), ['outil-beta']);
+
+    // La demande part sans ses jetons, avec le dossier qu'ils ont posé.
+    await page.locator('#taskPrompt').fill('Refaire la doc &&outil-beta &&docs-site');
+    await page.waitForFunction(() => [...document.querySelectorAll('#taskLocalDirRows .cb-search')].some((i) => i.value === 'docs-site'));
+    await page.locator('#taskSubmitOnly').click();
+    await attendreServeur(async () => app.db.prepare('SELECT COUNT(*) c FROM local_task').get().c === avant + 1, 'la session hors dépôt est créée');
+    const t = app.db.prepare('SELECT id, prompt FROM local_task ORDER BY id DESC LIMIT 1').get();
+    assert.equal(t.prompt, 'Refaire la doc', 'les jetons ne partent pas à l’agent');
+    const chemins = app.db.prepare('SELECT dir_label FROM local_task_dir WHERE task_id = ? ORDER BY id').all(t.id).map((d) => d.dir_label);
+    assert.deepEqual(chemins.sort(), ['docs-site', 'outil-beta']);
   });
 
   test('exploration : même convention, même retrait, la branche à lire posée par le jeton', async () => {
