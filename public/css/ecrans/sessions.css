@@ -213,3 +213,7 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 /* Le champ « Chantier » de la modale de session. */
 .task-chantier-row { display: flex; gap: 8px; align-items: center; }
 .task-chantier-row .combo { flex: 1; min-width: 0; max-width: 420px; }
+/* L'aperçu de ce que le chantier ajoute au prompt : replié, le texte exact une fois ouvert. */
+.task-chantier-apercu { font-size: var(--fs-xs); color: var(--muted); }
+.task-chantier-apercu summary { cursor: pointer; }
+.task-chantier-apercu-texte { white-space: pre-wrap; max-height: 220px; overflow: auto; margin: 6px 0 0; padding: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); font-family: var(--ff-mono); color: var(--text); }

@@ -11,6 +11,15 @@ function chantierRaisonHtml(r) {
 
 const chantierLienMr = (m) => `#/reviews/${m.id}`;
 
+/* L'infobulle de « Nouvelle session dans ce chantier » : un résumé de ce que le chantier transmettra. */
+function chantierTitreNouvelleSession(ap) {
+  const a = ap || { n: 0, epinglees: 0, omises: 0 };
+  if (!a.n) return tr('chantier.ui.ns-aucune');
+  return tr('chantier.ui.ns-titre', { n: a.n, count: a.n })
+    + (a.epinglees ? tr('chantier.ui.ns-epinglees', { n: a.epinglees, count: a.epinglees }) : '')
+    + (a.omises ? tr('chantier.ui.ns-omises', { n: a.omises, count: a.omises }) : '');
+}
+
 /* Une ligne de MR : la note de sa dernière review (couleur des cartes de Reviews), son état, le lien forge. */
 function chantierNoteHtml(v) {
   if (v == null) return `<span class="note none chantier-note" title="${esc(tr('chantier.ui.sans-review'))}">—</span>`;
@@ -111,7 +120,7 @@ function renderChantierPage() {
           <div class="chantier-criteres">${puces}</div></div>
         <span class="spacer"></span>
         ${c.epics.length || c.tickets.length ? `<button type="button" class="btn btn-sm" id="chantierRafraichir" title="${esc(tr('chantier.ui.rafraichir-titre', { n: p.appels_rafraichir, count: p.appels_rafraichir }))}"><svg class="ico"><use href="#i-refresh"/></svg>${esc(tr('chantier.ui.rafraichir'))}</button>` : ''}
-        ${p.status === 'actif' ? `<button type="button" class="btn btn-sm btn-primary" id="chantierNouvelleSession"><svg class="ico"><use href="#i-bot"/></svg>${esc(tr('chantier.ui.nouvelle-session'))}</button>` : ''}
+        ${p.status === 'actif' ? `<button type="button" class="btn btn-sm btn-primary" id="chantierNouvelleSession" title="${esc(chantierTitreNouvelleSession(p.apercu_session))}"><svg class="ico"><use href="#i-bot"/></svg>${esc(tr('chantier.ui.nouvelle-session'))}</button>` : ''}
         <button type="button" class="btn btn-sm" id="chantierPartager" data-shared="${p.shared ? '1' : '0'}" title="${esc(tr(p.shared ? 'chantier.ui.departager-titre' : 'chantier.ui.partager-titre'))}"><svg class="ico"><use href="#i-users"/></svg>${esc(tr(p.shared ? 'chantier.ui.departager' : 'chantier.ui.partager'))}</button>
         <button type="button" class="btn btn-sm" id="chantierModifier"><svg class="ico"><use href="#i-edit"/></svg>${esc(tr('chantier.ui.modifier'))}</button>
         ${p.status === 'actif'

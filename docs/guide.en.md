@@ -4481,6 +4481,12 @@ tickets. Every line shows **its reason**
 by hand — which covers a session outside a repository and without a ticket. A plan's line opens **Jira → Plans**
 on that plan; an MR shows its score and a link to the forge, a ticket its status and a link to Jira.
 
+**What the workspace adds to a session shows before you start it.** The tooltip of “New session in this
+workspace” sums it up (“The session will receive 4 decisions from this workspace, 1 of them pinned”), and the
+session window, once a workspace is picked, shows under the field a folded preview **“What the workspace adds
+to the prompt”**: the exact text passed to the agent, recomputed when the workspace or the repositories change
+(a decision can be limited to some repositories).
+
 **Jira is read on request only.** The epics' tickets are read at creation (or when the epics change) and by
 **Refresh tickets**, whose tooltip announces the number of calls; the page says when they were read. Nothing
 is fetched on display.

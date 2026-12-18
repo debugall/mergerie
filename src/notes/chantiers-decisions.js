@@ -154,8 +154,22 @@ const repoRef = (id) => {
  * chantiers actifs déjà calculé (sinon calculé ici).
  */
 function blocPour(genre, id, { repoIds = [], index = null } = {}) {
-  const ws = (index || chantiers.indexActifs()).de(genre, id);
-  if (!ws.length) return { texte: '', n: 0, chantiers: [] };
+  return blocDe((index || chantiers.indexActifs()).de(genre, id), genre, repoIds);
+}
+
+/**
+ * Ce que recevra une session QUI N'EXISTE PAS ENCORE dans ce chantier : le même bloc, calculé sur le seul
+ * chantier choisi — l'infobulle de « Nouvelle session dans ce chantier » et l'aperçu de la fenêtre de session.
+ */
+function apercu(uid, { repoIds = [] } = {}) {
+  const w = chantiers.parUid(String(uid || ''));
+  if (!w || w.status !== 'actif') return { texte: '', n: 0, epinglees: 0, omises: 0, chantiers: [] };
+  return blocDe([{ uid: w.uid, name: w.name }], 'task', repoIds);
+}
+
+/* `ws` : les chantiers (`{ uid, name }`) dont l'objet relève ; `genre` décide si les décisions de review valent. */
+function blocDe(ws, genre, repoIds = []) {
+  if (!ws.length) return { texte: '', n: 0, epinglees: 0, omises: 0, chantiers: [] };
   const refs = new Set(repoIds.map(repoRef).filter(Boolean));
   /* Une décision issue d'un constat de review ne vaut QUE pour la review : sa portée est l'empreinte
      du constat et son fichier, une session de codage n'a rien à en faire. */
@@ -189,7 +203,7 @@ function blocPour(genre, id, { repoIds = [], index = null } = {}) {
   });
   const omises = toutes.length - retenues.length;
   const texte = [t('chantier.prompt.consigne'), ...parChantier, omises ? t('chantier.prompt.omises', { n: omises }) : ''].filter(Boolean).join('\n\n');
-  return { texte, n: retenues.length, chantiers: ws };
+  return { texte, n: retenues.length, epinglees: retenues.filter((x) => x.d.pinned).length, omises, chantiers: ws };
 }
 
 /**
@@ -279,5 +293,5 @@ function enregistrerProposees(genre, id, texte, nonce, sourceRef) {
 
 module.exports = {
   SOURCES, BUDGET_DEFAUT, lister, parUid, ajouter, modifier, remplacer, abandonner, accepter, refuser, epingler, confirmer, ecartes, depuisReponses,
-  blocPour, noterTransmises, instruction, lireProposees, enregistrerProposees, DEBUT, FIN,
+  blocPour, apercu, noterTransmises, instruction, lireProposees, enregistrerProposees, DEBUT, FIN,
 };

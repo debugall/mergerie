@@ -351,8 +351,10 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
        instant. On attend donc que le serveur ait compté l'écart, puis que la croix SUIVANTE soit là —
        compter tout de suite lisait 0 sur un runner lent, au milieu du rendu. */
     for (const [i, sel] of cles.entries()) {
-      await page.locator(`#briefBox ${sel}`).first().waitFor({ state: 'attached' }).catch(() => {});
-      const avant = await page.locator(`#briefBox ${sel}`).count();
+      /* Compter DANS la page, au même instant que l'attente : un `waitFor` puis un `count()` séparés
+         laissaient un rendu du brief (la boîte vidée puis réécrite) passer entre les deux, et lire 0. */
+      const avant = await page.waitForFunction((q) => document.querySelectorAll(`#briefBox ${q}`).length || false, sel, { timeout: 30000 })
+        .then((h) => h.jsonValue()).catch(() => 0);
       assert.ok(avant > 0, `une croix ${sel}`);
       await page.locator(`#briefBox ${sel}`).first().click();
       await attendreServeur(async () => (await brief()).hidden_count === i + 1, `écartée : ${sel}`);

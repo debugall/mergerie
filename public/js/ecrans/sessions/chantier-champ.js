@@ -28,7 +28,34 @@ async function majChampChantier() {
     { value: '', label: tr('chantier.champ.aucun') },
     ...(await chantiersActifs()).map((w) => ({ value: w.uid, label: w.name })),
   ]);
+  majApercuChantier();
 }
+
+/* L'APERÇU « Ce que le chantier ajoute » : le bloc de décisions tel que l'agent le recevra, pour le chantier
+   choisi et les dépôts des lignes de projet (une décision peut être limitée à certains dépôts). Un numéro
+   de demande écarte une réponse arrivée après une plus récente. */
+let apercuSeq = 0;
+async function majApercuChantier() {
+  const box = $('#taskChantierApercu');
+  if (!box) return;
+  const uid = chantierChoisi();
+  const seq = ++apercuSeq;
+  if (!uid) { box.hidden = true; return; }
+  const repos = taskKind === 'code' || taskKind === 'explore' ? readTargetRows().map((x) => x.repo_id) : [];
+  try {
+    const r = await api(`/workspaces/${encodeURIComponent(uid)}/apercu-session?repos=${repos.join(',')}`);
+    if (seq !== apercuSeq) return;
+    box.querySelector('summary').textContent = r.n
+      ? tr('chantier.apercu.titre', { n: r.n, count: r.n })
+      : tr('chantier.apercu.aucune');
+    box.querySelector('.task-chantier-apercu-texte').textContent = r.texte || '';
+    box.hidden = false;
+  } catch { if (seq === apercuSeq) box.hidden = true; }
+}
+// Le chantier choisi, ou un dépôt ajouté / changé dans les lignes de projet : l'aperçu se recalcule.
+document.addEventListener('change', (e) => {
+  if (e.target.closest && e.target.closest('#taskChantierCombo, #targetRows')) majApercuChantier();
+});
 
 const chantierChoisi = () => {
   const h = $('#taskChantierCombo .task-chantier-uid');

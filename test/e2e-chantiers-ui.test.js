@@ -161,7 +161,11 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.waitForSelector(`#chantierListe [data-chantier="${ws.uid}"].active`);
   });
 
-  test('« Nouvelle session dans ce chantier » pose le champ Chantier, et la session y entre', async () => {
+  test('« Nouvelle session dans ce chantier » : l’infobulle résume ce qui partira, la fenêtre en montre le texte', async () => {
+    // Le compte attendu, lu du serveur : les décisions actives du chantier (une épinglée par le premier test).
+    const decs = (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.decisions.filter((d) => d.status === 'active');
+    const titre = await page.locator('#chantierNouvelleSession').getAttribute('title');
+    assert.match(titre, new RegExp(`La session recevra ${decs.length} décisions de ce chantier, dont 1 épinglée`));
     await page.click('#chantierNouvelleSession');
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction((uid) => {
@@ -169,6 +173,18 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
       return h && h.value === uid && !document.querySelector('#taskChantierRow').hidden;
     }, ws.uid);
     assert.equal(await page.inputValue('#taskChantierCombo .cb-search'), 'Paiement SEPA');
+    // L'aperçu : replié, son titre compte les décisions ; ouvert, le texte exact, décisions comprises.
+    const ap = page.locator('#taskChantierApercu');
+    await ap.locator('summary', { hasText: `${decs.length} décisions` }).waitFor();
+    await ap.locator('summary').click();
+    const texte = await ap.locator('.task-chantier-apercu-texte').textContent();
+    assert.match(texte, /Paiement SEPA/);
+    for (const d of decs) assert.ok(texte.includes(d.title), `la décision « ${d.title} » est dans l’aperçu`);
+    // « Aucun » chantier : l'aperçu disparaît.
+    await page.locator('#taskChantierCombo .cb-search').click();
+    await page.locator('.combo-options:not([hidden]) .combo-opt[data-v=""]').click();
+    await ap.waitFor({ state: 'hidden' });
+    await page.keyboard.press('Escape');
   });
 
   test('plan Jira : plusieurs epics, le champ Chantier le rattache, sa ligne ouvre le plan, on peut l’exclure', async () => {

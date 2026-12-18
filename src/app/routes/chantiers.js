@@ -45,7 +45,18 @@ app.get('/api/workspaces/:uid', wrap((req, res) => {
   // Le lien de chaque ticket vers Jira (la démo a son faux Jira) ; aucun appel, l'URL se compose.
   const cfg = getConfig();
   const lien = (cle) => (demoMode.isDemo() ? `https://jira.demo/browse/${encodeURIComponent(cle)}` : ticketUrl(cfg, cle));
-  res.json({ ...p, tickets: p.tickets.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })), decisions: decisions.lister(p.uid) });
+  const ap = decisions.apercu(p.uid);
+  res.json({
+    ...p, tickets: p.tickets.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })), decisions: decisions.lister(p.uid),
+    apercu_session: { n: ap.n, epinglees: ap.epinglees, omises: ap.omises },   // l'infobulle de « Nouvelle session »
+  });
+}));
+
+/* L'aperçu de la fenêtre de session : le texte exact que le chantier ajoutera, pour les dépôts choisis. */
+app.get('/api/workspaces/:uid/apercu-session', wrap((req, res) => {
+  const repoIds = String(req.query.repos || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const ap = decisions.apercu(req.params.uid, { repoIds });
+  res.json({ texte: ap.texte, n: ap.n, epinglees: ap.epinglees, omises: ap.omises });
 }));
 
 /* Créer : depuis zéro ou depuis une epic (le corps porte alors `criteria.epics`). Les tickets d'epic sont

@@ -4709,6 +4709,12 @@ l'**inclut** à la main — c'est ce qui couvre une session hors dépôt sans ti
 **Jira → Plans** sur ce plan ; une MR montre sa note et un lien vers la forge, un ticket son statut et un lien
 vers Jira.
 
+**Ce que le chantier ajoute à une session se voit avant de la lancer.** L'infobulle de « Nouvelle session dans ce
+chantier » le résume (« La session recevra 4 décisions de ce chantier, dont 1 épinglée »), et la fenêtre de
+session, dès qu'un chantier est choisi, montre sous le champ un aperçu replié **« Ce que le chantier ajoute au
+prompt »** : le texte exact transmis à l'agent, recalculé quand on change de chantier ou de dépôts (une décision
+peut être limitée à certains dépôts).
+
 **Jira ne se lit que sur demande.** Les tickets des epics sont lus à la création (ou quand les epics
 changent) et par **Rafraîchir les tickets**, dont l'infobulle annonce le nombre d'appels ; la page dit
 quand ils ont été lus. Rien ne part à l'affichage.

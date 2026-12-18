@@ -345,8 +345,15 @@ describe('Menu Dev IA — les gestes d’une session de codage', { skip: dispo ?
     await recharger();
     const [a, b] = (await session(ids.multi)).targets.map((x) => passes(x.id));
     await page.locator(`${carte(ids.multi)} [data-treconcile]`).click();
-    await attendreServeur(async () => (await session(ids.multi)).targets.every((x) => ['committed', 'pushed'].includes(x.status)),
-      'les projets sont rétablis', 60000);
+    // En cas d'échec, dire OÙ en sont les projets et le dernier job : un délai nu n'apprend rien depuis la CI.
+    try {
+      await attendreServeur(async () => (await session(ids.multi)).targets.every((x) => ['committed', 'pushed'].includes(x.status)),
+        'les projets sont rétablis', 60000);
+    } catch (e) {
+      const etat = (await session(ids.multi)).targets.map((x) => `${x.status}${x.last_error ? ` (${x.last_error})` : ''}`).join(' · ');
+      const job = app.db.prepare("SELECT status, message FROM job WHERE kind = 'reconcile' ORDER BY id DESC LIMIT 1").get();
+      throw new Error(`${e.message} — projets : ${etat} — réconciliation : ${job ? `${job.status}, ${job.message}` : 'aucun job'}`);
+    }
     await waitForJobs(app.api, { timeout: 60000 });
     assert.deepEqual((await session(ids.multi)).targets.map((x) => passes(x.id)), [a, b], 'aucune passe d’agent de plus');
   });
@@ -404,6 +411,10 @@ describe('Menu Dev IA — les gestes d’une session de codage', { skip: dispo ?
     await waitForJobs(app.api, { timeout: 120000 });
     await recharger();
     const l = ligne(ids.solo, 'grp/app');
+    await l.locator('[data-tgpush]').waitFor({ timeout: 30000 }).catch(async () => {
+      const c = await cible(ids.solo, repoApp);
+      throw new Error(`pas de bouton « Pousser » — projet : ${c.status}${c.last_error ? ` (${c.last_error})` : ''}`);
+    });
     await l.locator('[data-tgpush]').click();
     await page.waitForSelector('#confirmModal:not([hidden])');
     assert.equal(await page.locator('#confirmCheck').isChecked(), false, 'le forçage est une décision, jamais coché d’office');
