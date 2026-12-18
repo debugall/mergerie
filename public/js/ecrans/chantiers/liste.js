@@ -68,6 +68,17 @@ function chantierBarreHtml(av) {
     <span class="fait" style="width:${pc(tk.done)}%"></span><span class="encours" style="width:${pc(tk.indeterminate)}%"></span></div>`;
 }
 
+/* LE POURCENTAGE D'AVANCEMENT : les tickets terminés quand le chantier en a, sinon les MR mergées parmi ses MR
+   (mergées + ouvertes). Ni l'un ni l'autre : rien — un 0 % sur un chantier vide ferait croire à un retard. */
+function chantierPourcentage(av) {
+  const tk = av && av.tickets;
+  if (tk && tk.total) return { pc: Math.round((tk.done / tk.total) * 100), titre: tr('chantier.ui.pc-tickets', { done: tk.done, total: tk.total }) };
+  const m = (av && av.mrs) || {};
+  const total = (m.merged || 0) + (m.ouvertes || 0);
+  if (total) return { pc: Math.round(((m.merged || 0) / total) * 100), titre: tr('chantier.ui.pc-mrs', { done: m.merged || 0, total }) };
+  return null;
+}
+
 function renderChantiers() {
   const box = $('#chantierListe'); if (!box) return;
   const q = String(($('#chantierRecherche') || {}).value || '').trim().toLowerCase();
@@ -82,7 +93,12 @@ function renderChantiers() {
     const av = w.avancement || { tickets: {}, mrs: {} };
     return `<button type="button" class="chantier-carte${w.uid === CHANTIERS.ouvert ? ' active' : ''}" data-chantier="${esc(w.uid)}">
       <span class="chantier-carte-nom">${esc(w.name)} <span class="chantier-statut chantier-statut-${esc(w.status)}">${esc(tr(`chantier.statut.${w.status}`))}</span>${w.shared ? ` <svg class="ico chantier-carte-partage" aria-label="${esc(tr('chantier.ui.partage'))}"><title>${esc(tr('chantier.ui.partage'))}</title><use href="#i-users"/></svg>` : ''}</span>
-      ${chantierBarreHtml(av)}
+      ${(() => {
+    const p = chantierPourcentage(av);
+    // Sans ticket, la barre suit les MR mergées : même forme, une seule couleur.
+    const barre = chantierBarreHtml(av) || (p ? `<div class="chantier-barre" title="${esc(p.titre)}"><span class="fait" style="width:${p.pc}%"></span></div>` : '');
+    return p ? `<span class="chantier-carte-avance">${barre}<span class="chantier-carte-pc" title="${esc(p.titre)}">${esc(tr('chantier.ui.pc', { pc: p.pc }))}</span></span>` : '';
+  })()}
       <span class="chantier-carte-pied">
         ${av.tickets && av.tickets.total ? `<span>${esc(tr('chantier.ui.tickets-n', { done: av.tickets.done, total: av.tickets.total }))}</span>` : ''}
         <span>${esc(tr('chantier.ui.mrs-n', { n: av.mrs.ouvertes || 0, count: av.mrs.ouvertes || 0 }))}</span>

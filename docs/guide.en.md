@@ -4499,6 +4499,9 @@ is fetched on display.
 
 ### The page
 
+In the **list**, each workspace shows its **progress percentage**: tickets done out of the total, or, with no
+ticket, merged MRs among its MRs; with neither, no figure.
+
 - **Progress**: tickets done out of the total, merged and open MRs, running sessions, last activity.
 - **What is blocking**: a session waiting for an answer or a plan to approve, a verification chain needing
   attention, a failed verification, an MR in conflict or behind its target, a review under 6/10, an open ticket

@@ -60,7 +60,7 @@
 /* Le champ à étiquettes (epics, tickets) : il a l'air d'un champ, l'input sans bordure prend la place restante. */
 .chantier-cles { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 38px; padding: 4px 6px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); cursor: text; }
 .chantier-cles:focus-within { border-color: var(--accent); }
-.modal-box .chantier-cles input { flex: 1 1 8ch; min-width: 8ch; width: auto; border: 0; background: transparent; padding: 3px 2px; }
+.modal-box .chantier-cles input { flex: 1 1 8ch; min-width: 8ch; width: auto; min-height: 30px; border: 0; background: transparent; padding: 3px 2px; }
 .modal-box .chantier-cles input:focus { outline: none; }
 .modal-box .chantier-cles input.is-invalid { color: var(--danger-text); text-decoration: underline wavy var(--danger); }
 .chantier-cle { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 8px; border-radius: var(--r-full); background: var(--panel); border: 1px solid var(--line); font-family: var(--ff-mono); font-size: var(--fs-xs); white-space: nowrap; }
@@ -93,3 +93,7 @@
 .chantier-page-form input[name="url"] { flex: 2 1 280px; }
 .chantier-page-form input[name="title"] { flex: 1 1 160px; }
 .chantier-pages-note { font-size: var(--fs-xs); margin: 6px 0 0; }
+/* Le pourcentage d'avancement d'une carte : la barre prend la place, le chiffre reste lisible à droite. */
+.chantier-carte-avance { display: flex; align-items: center; gap: 8px; }
+.chantier-carte-avance .chantier-barre { flex: 1; }
+.chantier-carte-pc { font-size: var(--fs-xs); font-weight: var(--fw-med); color: var(--text); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }

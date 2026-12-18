@@ -4727,6 +4727,9 @@ quand ils ont été lus. Rien ne part à l'affichage.
 
 ### La page
 
+Dans la **liste**, chaque chantier montre son **pourcentage d'avancement** : les tickets terminés sur le total,
+ou, sans ticket, les MR mergées parmi ses MR ; ni ticket ni MR, aucun chiffre.
+
 - **Avancement** : tickets terminés sur le total, MR mergées et ouvertes, sessions en cours, dernière activité.
 - **Ce qui bloque** : une session qui attend une réponse ou un plan à approuver, une chaîne de vérification
   en attention, une vérification en échec, une MR en conflit ou en retard sur sa cible, une review sous 6/10,

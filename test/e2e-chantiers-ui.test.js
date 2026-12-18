@@ -42,6 +42,8 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     const ligne = page.locator('#chantierPage .chantier-ligne', { hasText: '!77' });
     await ligne.waitFor();
     assert.match(await ligne.textContent(), /feat\/sepa\*/, 'la raison : le préfixe de branche');
+    // La liste dit l'avancement en pourcentage : sans ticket, les MR mergées parmi les MR (ici une, ouverte).
+    assert.equal((await page.locator(`#chantierListe [data-chantier="${ws.uid}"] .chantier-carte-pc`).textContent()).trim(), '0 %');
 
     // Ajouter une décision limitée à un dépôt du chantier (le filtre masque sans décocher).
     await page.fill('#chantierDecisionForm [data-chdepots-filtre]', 'zzz');
