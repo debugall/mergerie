@@ -54,6 +54,7 @@ function versObjet(r) {
     uid: r.uid, name: r.name, goal: r.goal || '', status: r.status, owner: r.owner || null,
     criteria: normaliserCriteres(lireJson(r.criteria_json, {})), links: lireJson(r.links_json, []),
     created_at: r.created_at, updated_at: r.updated_at, closed_at: r.closed_at || null, shared: !!r.shared,
+    accepted: lireJson(r.accepted_json, []),
   };
 }
 
@@ -393,7 +394,60 @@ function noterStatutTicket(cle, { status, statusCategory }) {
    cas. Sans lui, une MR fermée restait « en conflit » dans « Ce qui bloque » et comptait parmi les ouvertes. */
 const ouverte = (m) => !m.merged_at && !m.closed_at && !m.closed_seen;
 
-function blocages(w, res, { staleDays = 7, seuilNote = 6 } = {}) {
+/* ---------- Les blocages ACCEPTÉS ----------
+   « Ce qui bloque » applique des seuils (une review sous 6/10, un ticket sans rien depuis 7 jours…) ; l'équipe
+   peut décider qu'un cas précis ne bloque pas. L'acceptation vise CE blocage, par clé naturelle (le chantier
+   est partagé : un id local ne dirait rien au voisin) : `type:genre:référence`. Pour une note, elle retient la
+   note acceptée — une review PLUS BASSE ensuite fait revenir le blocage : on a accepté 5,5, pas n'importe quoi. */
+function cleBlocage(b) {
+  const ref = b.kind === 'ticket' ? b.id : refDe(b.kind, b.id);
+  return ref ? `${b.type}:${b.kind}:${ref}` : null;
+}
+const etatBlocage = (b) => (b.type === 'note' ? b.note : null);
+function acceptationDe(w, b) {
+  const cle = cleBlocage(b);
+  const a = cle && (w.accepted || []).find((x) => x.cle === cle);
+  if (!a) return null;
+  if (b.type === 'note' && a.etat != null && Number(b.note) < Number(a.etat)) return null;   // la situation s'est aggravée
+  return a;
+}
+function ecrireAcceptes(uid, liste) {
+  db.prepare('UPDATE workspace SET accepted_json = ?, updated_at = ? WHERE uid = ?').run(JSON.stringify(liste), maintenant(), uid);
+}
+/** Accepter un blocage présent : il ne compte plus (page, liste, brief), sans rien toucher à l'objet. */
+function accepterBlocage(uid, { type, kind, id }, opts = {}) {
+  const w = exiger(uid);
+  const b = blocagesBruts(w, resoudre(w), opts).find((x) => x.type === type && x.kind === kind && String(x.id) === String(id));
+  if (!b) throw erreur('err.chantier.blocage-introuvable', {}, 404);
+  const cle = cleBlocage(b);
+  if (!cle) throw erreur('err.chantier.objet-introuvable', {}, 404);
+  const liste = (w.accepted || []).filter((x) => x.cle !== cle);
+  liste.push({ cle, etat: etatBlocage(b), by: identite.nom() || null, at: maintenant() });
+  ecrireAcceptes(w.uid, liste);
+  return parUid(w.uid);
+}
+/** Rétablir : le blocage compte de nouveau s'il est toujours là. */
+function retablirBlocage(uid, cle) {
+  const w = exiger(uid);
+  ecrireAcceptes(w.uid, (w.accepted || []).filter((x) => x.cle !== String(cle || '')));
+  return parUid(w.uid);
+}
+
+/** Ce qui bloque, sans les blocages acceptés — ce que voient la page, la liste et le brief. */
+function blocages(w, res, opts = {}) {
+  return blocagesBruts(w, res, opts).filter((b) => !acceptationDe(w, b));
+}
+/** Les blocages acceptés ET toujours présents, avec qui et quand, pour les rétablir. */
+function blocagesAcceptes(w, res, opts = {}) {
+  const out = [];
+  for (const b of blocagesBruts(w, res, opts)) {
+    const a = acceptationDe(w, b);
+    if (a) out.push({ ...b, cle: a.cle, accepte_par: a.by, accepte_le: a.at });
+  }
+  return out;
+}
+
+function blocagesBruts(w, res, { staleDays = 7, seuilNote = 6 } = {}) {
   const out = [];
   const ids = (m) => [...m.keys()];
   const enIn = (arr) => arr.map(() => '?').join(',');
@@ -509,6 +563,7 @@ function page(uid, opts = {}) {
     derniere_activite: derniere.filter(Boolean).sort().pop() || w.updated_at,
     avancement: avancement(w, res),
     blocages: blocages(w, res, opts),
+    blocages_acceptes: blocagesAcceptes(w, res, opts),
     contenu: contenu(res),
     tickets: ticketsDe(w.uid),
     appels_rafraichir: appelsRafraichir(w),
@@ -525,6 +580,6 @@ function resume(opts = {}) {
 
 module.exports = {
   STATUTS, GENRES_LIEN, normaliserCriteres, lister, parUid, exiger, creer, modifier, supprimer, rattacher, detacher,
-  refDe, idDe, rattacherDepuisFormulaire, partager, resoudre, indexActifs, indexActifsListes, rafraichirTickets, noterStatutTicket, ticketsDe, blocages, avancement, page, resume,
+  refDe, idDe, rattacherDepuisFormulaire, partager, resoudre, indexActifs, indexActifsListes, rafraichirTickets, noterStatutTicket, ticketsDe, blocages, blocagesAcceptes, accepterBlocage, retablirBlocage, avancement, page, resume,
   appelsRafraichir,
 };

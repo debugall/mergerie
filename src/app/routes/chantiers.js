@@ -52,6 +52,17 @@ app.get('/api/workspaces/:uid', wrap((req, res) => {
   });
 }));
 
+/* « Ce qui bloque » : accepter un blocage (il ne compte plus), ou le rétablir. */
+app.post('/api/workspaces/:uid/blocages/accept', wrap((req, res) => {
+  const { type, kind, id } = req.body || {};
+  chantiers.accepterBlocage(req.params.uid, { type, kind, id }, seuils());
+  res.json(chantiers.page(req.params.uid, seuils()));
+}));
+app.post('/api/workspaces/:uid/blocages/restore', wrap((req, res) => {
+  chantiers.retablirBlocage(req.params.uid, (req.body || {}).cle);
+  res.json({ ok: true });
+}));
+
 /* L'aperçu de la fenêtre de session : le texte exact que le chantier ajoutera, pour les dépôts choisis. */
 app.get('/api/workspaces/:uid/apercu-session', wrap((req, res) => {
   const repoIds = String(req.query.repos || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);

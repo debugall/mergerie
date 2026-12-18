@@ -152,6 +152,21 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     assert.ok(await tk.locator('.chantier-ticket-indeterminate').count());
   });
 
+  test('« Ce qui bloque » : « Accepter » range le blocage sous « acceptés », « Rétablir » le ramène', async () => {
+    // Le test précédent a posé 5,5/10 sur la MR !77 : sous le seuil, elle bloque.
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    const bloc = page.locator('#chantierBlocages');
+    await bloc.locator('[data-chaccept^="note|mr|"]').click();
+    await bloc.locator('.chantier-acceptes summary', { hasText: '1 blocage accepté' }).waitFor();
+    const lirePage = async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body;
+    assert.equal((await lirePage()).blocages.some((b) => b.type === 'note'), false);
+    await bloc.locator('.chantier-acceptes summary').click();
+    await bloc.locator('[data-chrestore]').click();
+    await bloc.locator('[data-chaccept^="note|mr|"]').waitFor();
+    assert.equal((await lirePage()).blocages_acceptes.length, 0);
+  });
+
   test('la pastille d’une carte de MR ouvre le chantier', async () => {
     await page.locator('nav button[data-tab="review"]').click();
     const pastille = page.locator(`#toReviewList [data-chantier-ouvrir="${ws.uid}"]`).first();

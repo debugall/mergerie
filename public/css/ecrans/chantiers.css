@@ -73,3 +73,7 @@
 .chantier-ticket-indeterminate { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .chantier-ticket-done { color: var(--green-text); border-color: color-mix(in srgb, var(--green) 45%, var(--line)); }
 .chantier-note { font-size: var(--fs-2xs); }
+/* Les blocages acceptés à la main : repliés sous « Ce qui bloque », rétablissables. */
+.chantier-acceptes { margin-top: 6px; }
+.chantier-acceptes summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); }
+.chantier-acceptes .chantier-ligne { opacity: .75; }

@@ -4725,6 +4725,11 @@ quand ils ont été lus. Rien ne part à l'affichage.
 - **Ce qui bloque** : une session qui attend une réponse ou un plan à approuver, une chaîne de vérification
   en attention, une vérification en échec, une MR en conflit ou en retard sur sa cible, une review sous 6/10,
   un ticket ouvert que rien ne porte (ni MR ni session) depuis plus de 7 jours. Chaque ligne mène à l'objet.
+  **Accepter** un blocage dit qu'il ne bloque pas ce chantier — une review à 5,5/10 jugée suffisante, un ticket qui
+  attendra : il ne compte plus (ni sur la page, ni dans la liste, ni dans le brief), sans que rien ne change sur
+  l'objet. Les blocages acceptés restent repliés sous la section, avec qui et quand, et **Rétablir** les ramène.
+  Une note acceptée vaut pour cette note : une review plus basse fait revenir le blocage. Les acceptations
+  suivent le chantier quand il est partagé.
 - **Décisions**, puis le contenu : MR, sessions, vérifications, tickets, et le reste.
 - **La fin est proposée, jamais automatique** : quand tous les tickets sont terminés et qu'aucune MR n'est
   ouverte, un encadré le dit ; rien ne change tant que tu ne cliques pas *Marquer terminé*. *Archiver* range

@@ -57,13 +57,22 @@ function chantierSectionHtml(titre, lignes) {
   return `<div class="chantier-bloc"><h3>${esc(titre)} <span class="muted">${lignes.length}</span></h3>${lignes.join('')}</div>`;
 }
 
+/* « Ce qui bloque » : chaque blocage peut être ACCEPTÉ à la main (il ne compte plus, l'objet n'est pas
+   touché) ; les acceptés restent listés, repliés, avec qui et quand, et se rétablissent d'un clic. */
 function chantierBlocagesHtml(p) {
-  if (!p.blocages.length) return `<div class="chantier-bloc"><h3>${esc(tr('chantier.ui.blocages'))}</h3><div class="chantier-vide">${esc(tr('chantier.ui.aucun-blocage'))}</div></div>`;
   const lien = (b) => (b.kind === 'mr' ? `#/reviews/${b.id}` : b.kind === 'task' ? `#/sessions/code/${b.id}` : b.kind === 'local_task' ? `#/sessions/local/${b.id}` : '');
-  return chantierSectionHtml(tr('chantier.ui.blocages'), p.blocages.map((b) => chantierLigne({
+  const type = (b) => `<span class="chantier-blocage-type">${esc(tr(`chantier.blocage.${b.type}`, { n: b.n || 0, note: b.note || 0, jours: b.jours || 0 }))}</span>`;
+  const accepter = (b) => `<button type="button" class="btn btn-sm" data-chaccept="${esc(b.type)}|${esc(b.kind)}|${esc(String(b.id))}" title="${esc(tr('chantier.ui.accepter-titre'))}">${esc(tr('chantier.ui.accepter'))}</button>`;
+  const acceptes = p.blocages_acceptes || [];
+  const replie = acceptes.length ? `<details class="chantier-acceptes"><summary>${esc(tr('chantier.ui.acceptes', { n: acceptes.length, count: acceptes.length }))}</summary>${acceptes.map((b) => chantierLigne({
     href: lien(b), titre: b.titre,
-    extra: `<span class="chantier-blocage-type">${esc(tr(`chantier.blocage.${b.type}`, { n: b.n || 0, note: b.note || 0, jours: b.jours || 0 }))}</span>`,
-  })));
+    extra: `${type(b)}<span class="chantier-raison">${esc(tr('chantier.ui.accepte-par', { by: b.accepte_par || '—', at: fmtDate(b.accepte_le) }))}</span>`
+      + `<button type="button" class="btn btn-sm" data-chrestore="${esc(b.cle)}">${esc(tr('chantier.ui.retablir'))}</button>`,
+  })).join('')}</details>` : '';
+  const lignes = p.blocages.length
+    ? p.blocages.map((b) => chantierLigne({ href: lien(b), titre: b.titre, extra: type(b) + accepter(b) })).join('')
+    : `<div class="chantier-vide">${esc(tr('chantier.ui.aucun-blocage'))}</div>`;
+  return `<div class="chantier-bloc" id="chantierBlocages"><h3>${esc(tr('chantier.ui.blocages'))}${p.blocages.length ? ` <span class="muted">${p.blocages.length}</span>` : ''}</h3>${lignes}${replie}</div>`;
 }
 
 function chantierDecisionHtml(d) {
@@ -180,6 +189,19 @@ async function chantierStatut(statut) {
 
 $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => {
   const p = chantierPage; if (!p) return;
+  const acc = e.target.closest('[data-chaccept]');
+  if (acc) {
+    const [type, kind, id] = acc.dataset.chaccept.split('|');
+    try { await busy(acc, () => api(`/workspaces/${p.uid}/blocages/accept`, { method: 'POST', body: { type, kind, id } })); } catch (err) { toast(err.message, true); }
+    await chargerPageChantier(p.uid);
+    return;
+  }
+  const rs = e.target.closest('[data-chrestore]');
+  if (rs) {
+    try { await api(`/workspaces/${p.uid}/blocages/restore`, { method: 'POST', body: { cle: rs.dataset.chrestore } }); } catch (err) { toast(err.message, true); }
+    await chargerPageChantier(p.uid);
+    return;
+  }
   const pl = e.target.closest('[data-chplan]');
   if (pl) { e.preventDefault(); await ouvrirPlanDepuisChantier(Number(pl.dataset.chplan)); return; }
   const st = e.target.closest('[data-chstatut]');

@@ -28,6 +28,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS workspace (
 )`);
 // Une base qui a vu la tranche avant la case « Partager avec l'équipe ».
 try { db.exec('ALTER TABLE workspace ADD COLUMN shared INTEGER NOT NULL DEFAULT 0'); } catch { /* déjà là */ }
+// Les blocages acceptés à la main (« Accepter » dans « Ce qui bloque ») : [{ cle, etat, by, at }].
+try { db.exec("ALTER TABLE workspace ADD COLUMN accepted_json TEXT NOT NULL DEFAULT '[]'"); } catch { /* déjà là */ }
 db.exec(`CREATE TABLE IF NOT EXISTS workspace_decision (
   uid TEXT PRIMARY KEY,
   workspace_uid TEXT NOT NULL,

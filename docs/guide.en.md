@@ -4497,6 +4497,11 @@ is fetched on display.
 - **What is blocking**: a session waiting for an answer or a plan to approve, a verification chain needing
   attention, a failed verification, an MR in conflict or behind its target, a review under 6/10, an open ticket
   nothing has carried (no MR, no session) for more than 7 days. Each line leads to the object.
+  **Accept** a blocker to say it does not block this workspace — a review at 5.5/10 deemed good enough, a ticket
+  that will wait: it no longer counts (on the page, in the list, in the brief), and nothing changes on the
+  object. Accepted blockers stay folded under the section, with who and when, and **Restore** brings one back.
+  An accepted score holds for that score: a lower review brings the blocker back. Acceptances follow the
+  workspace when it is shared.
 - **Decisions**, then the content: MRs, sessions, verifications, tickets, and the rest.
 - **The end is proposed, never automatic**: when all tickets are done and no MR is open, a box says so;
   nothing changes until you click *Mark done*. *Archive* puts a workspace away; only an archived workspace can

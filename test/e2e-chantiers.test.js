@@ -291,6 +291,46 @@ describe('Chantiers', () => {
     assert.ok(Array.isArray(doc.links));
   });
 
+  test('un blocage accepté à la main ne compte plus ; une note plus basse le fait revenir ; rétablir l’annule', async () => {
+    const ws = (await app.api('POST', '/api/workspaces', { name: 'Seuils', criteria: { branches: ['feat/seuil'] } })).body;
+    const id = app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, updated_at)
+      VALUES (?, 902, 'Note basse', 'feat/seuil-x', 'main', 'to_review', datetime('now'))`).run(repoA).lastInsertRowid;
+    app.db.prepare("INSERT INTO review (mr_id, note_value, created_at, updated_at) VALUES (?, 0.55, datetime('now'), datetime('now'))").run(id);
+    const page = async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body;
+    const bloque = (p) => p.blocages.some((b) => b.type === 'note' && b.id === id);
+    const compte = async () => (await app.api('GET', '/api/workspaces')).body.find((w) => w.uid === ws.uid).blocages;
+    assert.ok(bloque(await page()), '5,5/10 sous le seuil de 6 : ça bloque');
+    assert.equal(await compte(), 1);
+
+    const r = await app.api('POST', `/api/workspaces/${ws.uid}/blocages/accept`, { type: 'note', kind: 'mr', id });
+    assert.equal(r.status, 200);
+    let p = await page();
+    assert.equal(bloque(p), false, 'accepté : il ne bloque plus');
+    assert.equal(await compte(), 0, 'la liste des chantiers ne le compte plus');
+    assert.equal(p.blocages_acceptes.length, 1);
+    assert.match(p.blocages_acceptes[0].cle, /^note:mr:gitlab\/grp\/api!902$/, 'une clé naturelle, pas un id local');
+    // Partagé avec le chantier : l'acceptation part dans le fichier et revient d'un fichier reçu.
+    const reg = require('../src/data/store-registry').REGISTRE.find((e) => e.table === 'workspace');
+    const doc = reg.toFile(app.db.prepare('SELECT * FROM workspace WHERE uid = ?').get(ws.uid));
+    assert.equal(doc.accepted.length, 1);
+    assert.deepEqual(JSON.parse(reg.fromFile({ ...doc, uid: 'R2', name: 'Reçu seuils' }, { nomPris: () => false }).accepted_json), doc.accepted);
+
+    // Une review plus basse : ce n'est plus ce qu'on a accepté, le blocage revient.
+    app.db.prepare('UPDATE review SET note_value = 0.4 WHERE mr_id = ?').run(id);
+    assert.ok(bloque(await page()), '4/10 : pire que les 5,5 acceptés, ça bloque de nouveau');
+    app.db.prepare('UPDATE review SET note_value = 0.55 WHERE mr_id = ?').run(id);
+    assert.equal(bloque(await page()), false);
+
+    // Accepter un blocage qui n'existe pas : refusé.
+    assert.equal((await app.api('POST', `/api/workspaces/${ws.uid}/blocages/accept`, { type: 'conflit', kind: 'mr', id })).status, 404);
+    // Rétablir.
+    await app.api('POST', `/api/workspaces/${ws.uid}/blocages/restore`, { cle: p.blocages_acceptes[0].cle });
+    p = await page();
+    assert.ok(bloque(p), 'rétabli : il bloque de nouveau');
+    assert.equal(p.blocages_acceptes.length, 0);
+    await app.api('DELETE', `/api/workspaces/${ws.uid}`);
+  });
+
   test('une MR fermée sans merge ne bloque plus et ne compte plus parmi les ouvertes', async () => {
     const ws = (await app.api('POST', '/api/workspaces', { name: 'Fermées', criteria: { branches: ['feat/fermee'] } })).body;
     const id = app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, has_conflicts, updated_at)

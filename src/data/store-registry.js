@@ -1982,7 +1982,7 @@ const REGISTRE = [
       const lire = (j, d) => { try { return JSON.parse(j || ''); } catch { return d; } };
       return {
         uid: r.uid, name: r.name, goal: r.goal || '', status: r.status, owner: r.owner || null,
-        criteria: lire(r.criteria_json, {}), links: lire(r.links_json, []),
+        criteria: lire(r.criteria_json, {}), links: lire(r.links_json, []), accepted: lire(r.accepted_json, []),
         created_at: r.created_at, updated_at: r.updated_at, closed_at: r.closed_at || null,
       };
     },
@@ -2002,6 +2002,7 @@ const REGISTRE = [
         owner: doc.owner || null,
         criteria_json: JSON.stringify(doc.criteria && typeof doc.criteria === 'object' ? doc.criteria : {}),
         links_json: JSON.stringify(Array.isArray(doc.links) ? doc.links : []),
+        accepted_json: JSON.stringify(Array.isArray(doc.accepted) ? doc.accepted : []),
         created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at, closed_at: doc.closed_at || null,
         // DANS LE DÉPÔT, DONC PARTAGÉ — sinon le poste qui reçoit retirerait le fichier au premier écoulement.
         shared: 1,

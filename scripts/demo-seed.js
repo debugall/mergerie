@@ -2618,7 +2618,11 @@ function semerChantiers() {
   [['PROJ-833', 'Index sur orders(created_at) en 15', 'En cours', 'indeterminate', 'Lina'],
     ['PROJ-655', 'Cache catalogue compatible 15', 'Terminé', 'done', 'Karim'],
     ['PROJ-500', 'Reprise d’export sur la nouvelle base', 'Terminé', 'done', 'Claire'],
-    ['PROJ-879', 'Retirer l’ancien driver pg', 'À faire', 'new', null]].forEach(([k, sum, st, cat, who]) => tk.run(pg, k, sum, st, cat, who, at(0.5)));
+    ['PROJ-879', 'Retirer l’ancien driver pg', 'À faire', 'new', null],
+    ['PROJ-880', 'Documenter la procédure de bascule', 'À faire', 'new', null]].forEach(([k, sum, st, cat, who]) => tk.run(pg, k, sum, st, cat, who, at(0.5)));
+  // PROJ-880 ne bloque pas : l'équipe l'a ACCEPTÉ (« Ce qui bloque » → Accepter), la doc s'écrira après la bascule.
+  db.prepare('UPDATE workspace SET accepted_json = ? WHERE uid = ?')
+    .run(JSON.stringify([{ cle: 'ticket:ticket:PROJ-880', etat: null, by: 'Claire', at: at(2) }]), pg);
   const dec = db.prepare(`INSERT INTO workspace_decision (uid, workspace_uid, title, body, status, replaced_by, source, source_ref, author,
     pinned, confirmed_at, scope_fingerprint, scope_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const remplacante = ulid();
