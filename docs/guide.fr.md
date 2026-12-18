@@ -4679,6 +4679,13 @@ requests, les sessions (sur dépôt et hors dépôt), les vérifications et lots
 les questions, les notes et les todos. Il ne remplace aucun écran : il dit, pour un objectif, **où on en est**,
 **ce qui bloque** et **ce qui a été décidé**.
 
+**Groupe, lot ou chantier ?** Un [groupe de dépôts](#groupes-de-dépôts) dit **comment** on travaille sur des
+dépôts — règles, vérificateurs, consignes —, durablement, sans rien savoir du travail en cours. Un **lot**
+([vérification](#vérification-objective-vérificateurs)) réunit des MR ou des sessions qui ne valent **qu'ensemble**,
+le temps de les vérifier ensemble. Un chantier dit **pourquoi** : un objectif, tout ce qui y contribue — dépôts,
+tickets, MR, sessions, lots compris — et ce que l'équipe a décidé en route ; il se termine quand l'objectif est
+atteint.
+
 ### Créer un chantier
 
 **Nouveau chantier** : un nom (unique), un but, puis des **critères** —

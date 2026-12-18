@@ -4452,6 +4452,13 @@ sessions (in a repository and outside one), verifications and batches, Jira spec
 and todos. It replaces no screen: for one goal, it says **where we are**, **what is blocking** and **what was
 decided**.
 
+**Group, batch or workspace?** A [repository group](#repository-groups) says **how** you work on repositories —
+rules, verifiers, instructions —, for good, knowing nothing of the work in progress. A **batch**
+([verification](#objective-verification-verifiers)) gathers MRs or sessions that are only valid **together**, for
+the time it takes to verify them together. A workspace says **why**: a goal, everything that contributes to it —
+repositories, tickets, MRs, sessions, batches included — and what the team decided along the way; it ends when
+the goal is reached.
+
 ### Creating a workspace
 
 **New workspace**: a name (unique), a goal, then **criteria** —

@@ -31,6 +31,26 @@ const { t } = require('../core/i18n');
 const verifyrun = require('../verify/verifyrun');
 const approbation = require('../data/approbation');
 const groupes = require('../data/groupes');
+const decisionsChantier = require('../notes/chantiers-decisions');
+
+/* LA CONSIGNE DE CORRECTION d'une passe de convergence : le gabarit `prompt_fix` (celui de « Faire corriger par
+   l'IA »), puis les DÉCISIONS DU CHANTIER de la MR. Sans elles, un correcteur qui ne reprend pas la session de dev —
+   reprise impossible, MR qui ne vient d'aucune session — défaisait ce que l'équipe avait tranché, et la review
+   suivante signalait l'écart. Un seul constructeur pour les deux chemins (session commune ou non). */
+function promptCorrection(cfg, mr, reviewMd, onLog = () => {}) {
+  const consigne = fillTemplate(prompts.gabarit('prompt_fix', groupes.configPourDepot(cfg, mr.repo_id).config), {
+    source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
+  });
+  let bloc = '';
+  try {
+    const b = decisionsChantier.blocPour('mr', mr.id, { repoIds: [mr.repo_id] });
+    if (b.n) {
+      bloc = b.texte;
+      onLog(t('log.chantier.transmises', { n: b.n, count: b.n, chantiers: b.chantiers.map((w) => w.name).join(', ') }));
+    }
+  } catch { /* jamais au prix de la correction */ }
+  return prompts.avecChantier(consigne, bloc);
+}
 
 function latestVersion(mrId) {
   return db.prepare('SELECT * FROM review_version WHERE mr_id = ? ORDER BY version DESC LIMIT 1').get(mrId);
@@ -80,9 +100,7 @@ async function applyFixAndPush(repo, mr, reviewMd, message, onLog, ctx = {}) {
   if (ctx.task && ctx.targetId && require('../session/commune').estCommune(ctx.task)) {
     const tg = reloadTarget(ctx.targetId);
     const avant = tg.commit_sha;
-    const consigne = fillTemplate(prompts.gabarit('prompt_fix', require('../data/groupes').configPourDepot(cfg, mr.repo_id).config), {
-      source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
-    });
+    const consigne = promptCorrection(cfg, mr, reviewMd, onLog);
     const r = await taskrunner.execOnTarget(ctx.task, tg, {
       promptText: consigne, message, allowCreate: false, onLog, forcePush: true, resume: true, passKind: 'converge-fix',
       focus: [tg.id], rienOk: true,
@@ -96,15 +114,15 @@ async function applyFixAndPush(repo, mr, reviewMd, message, onLog, ctx = {}) {
   /* LE MÊME GABARIT QUE « FAIRE CORRIGER PAR L'IA ». Ce texte était recopié ici en français,
      hors des réglages : ni traduit, ni éditable, et deux copies qui auraient divergé dès la
      première retouche de l'une d'elles. */
-  let prompt = fillTemplate(prompts.gabarit('prompt_fix', require('../data/groupes').configPourDepot(cfg, mr.repo_id).config), {
-    source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
-  });
+  let prompt = promptCorrection(cfg, mr, reviewMd, onLog);
   if (ask) prompt += questions.questionsInstruction(nonceQuestions);
 
   onLog(`correction IA (${copilot.isDryRun() ? 'dry-run' : 'copilot'})`);
   let agentText = '';
   if (copilot.isDryRun()) {
-    // dry-run : on produit un vrai changement pour que le commit ait de la matière.
+    // dry-run : on produit un vrai changement pour que le commit ait de la matière — et on montre, comme
+    // `copilot.runPrompt`, ce qui serait parti à l'agent.
+    onLog(`$ ${copilot.binActuel()} -p ${JSON.stringify(prompt)}  (DRY-RUN — copilot indisponible)`);
     fs.appendFileSync(path.join(cwd, 'PROJ_CONVERGE_DRYRUN.md'), `\n## ${message}\n`, 'utf8');
   } else if (ctx.targetId && agentsession.backendName() !== 'unknown') {
     // Continuité : reprend la MÊME session que le dev (clé task-…-target-…).
@@ -466,4 +484,4 @@ async function convergeSession(taskId, opts, onLog = () => {}) {
   return results;
 }
 
-module.exports = { convergeRun, convergeSession, latestRun, convergeDefaults };
+module.exports = { convergeRun, convergeSession, latestRun, convergeDefaults, promptCorrection };

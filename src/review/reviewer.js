@@ -866,7 +866,10 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
        elle ne signale pas comme défaut ce qu'une décision a tranché — elle peut dire qu'un changement la contredit. */
     try {
       const b = decisionsChantier.blocPour('mr', mr.id, { repoIds: [mr.repo_id] });
-      if (b.n) extra += `\n\n${t('chantier.prompt.review')}\n\n${b.texte}`;
+      if (b.n) {
+        extra += `\n\n${t('chantier.prompt.review')}\n\n${b.texte}`;
+        onLog(t('log.chantier.transmises', { n: b.n, count: b.n, chantiers: b.chantiers.map((w) => w.name).join(', ') }));
+      }
     } catch { /* jamais au prix de la review */ }
     onLog(t('log.review.run', { mode: copilot.isDryRun() ? 'dry-run' : 'copilot', incremental: incremental ? t('log.review.run-inc') : '' }));
     let rawReview = await generate(prompts.gabarit('prompt_review', groupes.configPourDepot(cfg, mr.repo_id).config), 'ai-dev-tools-internal/review.md', 'review', extra);
