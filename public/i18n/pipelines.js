@@ -139,6 +139,7 @@
       "pl.decl.creneau-manque": "Créneau du {creneau} manqué (Mergerie ne tournait pas) : pas de rattrapage.",
       // « À toi »
       "pl.atoi.question": "L’IA a posé une question.",
+      "pl.atoi.couvert": "Couvert selon l’IA, à confirmer : {files}",
       "pl.atoi.plan": "Un plan attend ton approbation.",
       "pl.atoi.approbation": "Une approbation attend ta réponse.",
       "pl.atoi.confirmer": "Cette flèche attend ta confirmation avant de passer.",
@@ -742,6 +743,7 @@
       "pl.decl.creneau-manque": "Slot of {creneau} missed (Mergerie was not running): no catch-up.",
       // « À toi »
       "pl.atoi.question": "The AI asked a question.",
+      "pl.atoi.couvert": "Covered according to the AI, to confirm: {files}",
       "pl.atoi.plan": "A plan waits for your approval.",
       "pl.atoi.approbation": "An approval waits for your answer.",
       "pl.atoi.confirmer": "This arrow waits for your confirmation before moving on.",

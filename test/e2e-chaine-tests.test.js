@@ -370,19 +370,47 @@ exit 0
     assert.equal(lancementsDepuis(id, debutEtape(id)).length, 1, 'un seul rejeu, après la correction');
   });
 
-  test('« déjà couvert » : le test cité est trouvé sur disque, rien ne change, pas de rejeu ni de MR — validée', async () => {
+  test('« déjà couvert » : le test cité est trouvé sur disque, mais la chaîne attend un humain ; Confirmer la valide', async () => {
     vider();
     const id = await session('ai/ct-couvert', 'DRYRUN_COUVERT');
-    const c = await finie(id);
+    let c = await finie(id);
+    // La parole de l'agent ne valide pas : « À toi », couvert à confirmer.
+    assert.equal(c.status, 'attention', JSON.stringify(c.scenario));
+    assert.equal(c.scenario.a_confirmer, true);
+    assert.equal(c.scenario.final, null);
+    assert.deepEqual(c.scenario.couvert.par, [{ project: 'grp/tests', repo_id: testsId, chemin: 'tests/existant.test.sh', inchange: true }]);
+    assert.equal(c.scenario.couvert.base_verte, true);
+    assert.match(c.scenario.couvert.raison, /déjà couvert/);
+    assert.equal((await etapesCockpit(id)).find((x) => x.cle === 'scen-ecrire').etat, 'a_toi');
+    // Rien à décider d'autre que confirmer / rejeter ; rejeter demande une raison.
+    assert.equal((await app.api('POST', `/api/tasks/${id}/chaine/couvert`, { decision: 'peut-etre' })).status, 400);
+    assert.equal((await app.api('POST', `/api/tasks/${id}/chaine/couvert`, { decision: 'rejeter', raison: ' ' })).status, 400);
+    const r = await app.api('POST', `/api/tasks/${id}/chaine/couvert`, { decision: 'confirmer' });
+    assert.equal(r.status, 200, r.text);
+    c = await chaine(id);
     assert.equal(c.status, 'validated', JSON.stringify(c.scenario));
     assert.equal(c.scenario.final, 'couvert');
-    assert.deepEqual(c.scenario.couvert.par, [{ project: 'grp/tests', chemin: 'tests/existant.test.sh' }]);
-    assert.match(c.scenario.couvert.raison, /déjà couvert/);
+    assert.ok(c.scenario.couvert.confirme_at, 'qui et quand');
+    assert.equal((await app.api('POST', `/api/tasks/${id}/chaine/couvert`, { decision: 'confirmer' })).status, 409, 'plus rien à confirmer');
     assert.equal(lancementsDepuis(id, debutEtape(id)).length, 0, 'aucun rejeu');
     assert.equal(distante('ai/ct-couvert'), '', 'rien poussé');
     assert.equal(mrDe('ai/ct-couvert'), undefined, 'aucune MR');
     const e = await etapesCockpit(id);
     assert.deepEqual(e.filter((x) => x.cle === 'scen-rejouer').map((x) => x.etat), ['saute', 'saute', 'saute']);
+  });
+
+  test('« déjà couvert » rejeté avec une raison : l’écriture reprend avec elle, sans consommer la dernière correction', async () => {
+    vider();
+    const id = await session('ai/ct-couvert-rejet', 'DRYRUN_COUVERT');
+    let c = await finie(id);
+    assert.equal(c.scenario.a_confirmer, true);
+    const r = await app.api('POST', `/api/tasks/${id}/chaine/couvert`, { decision: 'rejeter', raison: 'ce test ne touche pas au calcul des échéances' });
+    assert.equal(r.status, 200, r.text);
+    // L'agent dry-run redit COUVERT : on revient à confirmer — mais la reprise a reçu la raison.
+    c = await finie(id);
+    assert.match(passes(id, /fix: tests rouges/)[0] || '', /ne touche pas au calcul des échéances/);
+    assert.equal(c.status, 'attention');
+    assert.equal(c.scenario.a_confirmer, true, JSON.stringify(c.scenario));
   });
 
   test('« déjà couvert » d’un test absent : reprise une fois, puis « À toi » ; un chemin qui sort du dépôt est refusé', async () => {
@@ -717,6 +745,27 @@ exit 0
       assert.equal(await page.locator('#taskChaineScenVerrou').isHidden(), false);
       await page.locator('#taskCancel').click();
       await page.waitForSelector('#taskModal', { state: 'hidden' });
+      assert.deepEqual(erreurs, []);
+    });
+
+    test('« couvert selon l’IA » sur la carte : fichiers cités, fait, Rejeter grisé sans raison, Confirmer valide', async () => {
+      vider();
+      const id = await session('ai/ct-couvert-ecran', 'DRYRUN_COUVERT');
+      assert.equal((await finie(id)).status, 'attention');
+      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      const bloc = page.locator(`.task-chaine[data-chaine-task="${id}"] .task-tests-a-confirmer`);
+      await attendreServeur(async () => { await page.evaluate(() => loadTasks()); return (await bloc.count()) > 0; }, 'la carte demande la confirmation');
+      assert.match(await bloc.textContent(), /grp\/tests:tests\/existant\.test\.sh[\s\S]*passait déjà sur la base[\s\S]*déjà couvert/);
+      const rejeter = bloc.locator('[data-couvert-decision="rejeter"]');
+      assert.equal(await rejeter.isDisabled(), true, 'grisé sans raison');
+      await bloc.locator('[data-couvert-raison]').fill('pas le bon module');
+      await page.waitForFunction((t) => !document.querySelector(`[data-couvert-task="${t}"] [data-couvert-decision="rejeter"]`).disabled, id);
+      // Le texte tapé survit au re-rendu de la liste.
+      await page.evaluate(() => loadTasks());
+      await page.waitForFunction((t) => (document.querySelector(`[data-couvert-task="${t}"] [data-couvert-raison]`) || {}).value === 'pas le bon module', id);
+      await bloc.locator('[data-couvert-raison]').fill('');
+      await bloc.locator('[data-couvert-decision="confirmer"]').click();
+      await attendreServeur(async () => (await chaine(id)).status === 'validated', 'confirmée : validée');
       assert.deepEqual(erreurs, []);
     });
 

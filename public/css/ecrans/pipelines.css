@@ -79,6 +79,7 @@ button.pl-tag.pl-bascule:hover, button.pl-tag.pl-bascule:focus-visible { border-
 .pl-quoi { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pl-raison { color: var(--muted-text); overflow-wrap: anywhere; }
 .pl-reponse { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.pl-couvert-agent { font-size: var(--fs-sm); color: var(--muted); }
 .pl-reponse textarea { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 7px 9px; font: inherit; resize: vertical; }
 .pl-atoi-question { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
 .pl-atoi.pl-bandeau { margin: 0; border-radius: 0; border-width: 0 0 1px; background: color-mix(in srgb, var(--amber) 13%, var(--panel)); border-color: color-mix(in srgb, var(--amber) 45%, var(--line)); align-items: center; }

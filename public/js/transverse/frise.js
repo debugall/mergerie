@@ -211,7 +211,7 @@ function corpsPhase(ph, tous = []) {
   } else if (cle === 'scenario') {
     /* Les tests : ce qui a été écrit, où ; ou les tests existants cités. */
     const ecrire = items.filter(([e]) => e.cle === 'scen-ecrire').map(([e]) => e);
-    if (ecrire.some((e) => e.couvert)) out.push(friseMeta(tr('cockpit.wf.phase.covered')));
+    if (ecrire.some((e) => e.couvert)) out.push(friseMeta(tr(ecrire.some((e) => e.a_confirmer) ? 'cockpit.wf.phase.covered-confirm' : 'cockpit.wf.phase.covered')));
     else for (const e of ecrire.filter((x) => x.compte)) out.push(friseMeta(friseDetail(e)));
     if (a) etapeActive(friseLibelle(a, { sansProjet: true }));
   } else if (cle === 'fin') {

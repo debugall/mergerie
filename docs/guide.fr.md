@@ -1258,9 +1258,16 @@ les dépôts de la session ».
    refusé, comptent dans ces deux), puis « À toi » ; la MR de tests reste en brouillon. **Vert : la merge
    request de tests passe de brouillon à prête.**
 4. L'agent peut aussi **ne rien écrire et citer des tests existants** (`par: <dépôt>:<chemin>`, et la
-   raison) : chaque chemin est contrôlé sur disque — il prouve que le test cité existe, rien de plus ; le
-   juger revient à toi, en relisant. Rien n'a bougé : pas de rejeu, pas de merge request, la tâche est
-   **« couverte par un test existant »**.
+   raison) : chaque chemin est contrôlé sur disque — ce qui prouve que le test cité existe, rien de plus. La
+   chaîne **ne se valide donc pas sur sa parole** : elle s'arrête sur « À toi », **couvert selon l'IA — à
+   confirmer** (todo et notification comme pour tout « À toi »). La carte montre les fichiers cités (chacun
+   s'ouvre avec **Voir le fichier**), la raison de l'agent, et un fait relevé sans IA : **« passait déjà sur la
+   base »** quand le fichier est identique sur la base et sur la branche — les vérificateurs l'ont vu passer
+   sans le changement ; normal pour un refactor, suspect pour un correctif ou une fonctionnalité. Deux gestes :
+   **Confirmer** valide la chaîne (« couverte par un test existant », confirmé par qui et quand) ; **Rejeter et
+   faire écrire les tests**, avec ta raison — obligatoire, le bouton reste grisé tant qu'elle est vide —, fait
+   reprendre l'étape tests avec cette raison dans la consigne (une reprise demandée ne consomme pas la dernière
+   correction). Rien n'a bougé tant que tu n'as pas décidé : pas de rejeu, pas de merge request.
 
 La carte de la session montre un bloc **Tests** par dépôt touché — sa zone, « 2 ajoutés, 1 modifié », `Voir le
 diff` (avec le retour de l'agent du dépôt de tests), la branche et le lien de la MR de tests avec son état
@@ -4513,8 +4520,10 @@ renseigné, les tests sont commités et poussés dans les branches reçues.
 - **Issues.** `écrits` : des fichiers de tests ont été ajoutés ou modifiés, ils restent à jouer ; on la
   relie à une Vérification qui reçoit aussi `{{tests.perimetre_tests}}` ; sans flèche, les tests sont
   écrits mais jamais joués. `couvert` : rien à écrire — l'agent cite des tests existants qui couvrent déjà
-  le changement, et chaque chemin cité a été contrôlé sur disque ; on la relie à la suite (Merge request
-  « prête »). `rien` : ni test écrit, ni couverture démontrée ; sans flèche, « À toi » ; relie-la à une
+  le changement, chaque chemin cité a été contrôlé sur disque, **et une personne l'a confirmé** : jusque-là le
+  nœud attend sur « À toi » (« couvert à confirmer »), avec *Confirmer : c'est couvert* et *Rejeter et faire
+  écrire les tests* — la raison, obligatoire, part dans la passe suivante de l'agent ; on la relie à la suite
+  (Merge request « prête »). `rien` : ni test écrit, ni couverture démontrée ; sans flèche, « À toi » ; relie-la à une
   Approbation si tu acceptes de continuer sans tests. `échec` : le nœud n'a pas pu travailler (pas de
   clone local d'un dépôt de tests, forge non configurée, branche du même nom venue d'ailleurs, push
   refusé) — la cause est donnée ; sans flèche, « À toi ».

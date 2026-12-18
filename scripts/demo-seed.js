@@ -1847,6 +1847,40 @@ mrsP3x.forEach((mr) => {
   db.prepare('UPDATE verif_chaine SET steps_json = ?, scenario_json = ? WHERE id = ?').run(JSON.stringify(etapes), JSON.stringify(scenario), chaineId);
 }
 
+/* ---------- « Couvert selon l'IA — à confirmer » ----------
+   Une session du jour dont l'agent, à l'étape tests, n'a rien écrit et cite un test existant : la chaîne, verte
+   sur la base et sur la branche, ne se valide pas sur sa parole. La carte montre le fichier cité, la raison de
+   l'agent, « passait déjà sur la base », et attend Confirmer ou Rejeter (raison obligatoire). */
+{
+  const api = repoIds['groupe/api-core'];
+  const BR = 'fix/PROJ-1437-arrondi-tva';
+  const sha = require('crypto').randomBytes(20).toString('hex');
+  const tId = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, verify_chain, verify_chain_scenario, auto_push, created_at, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`).run(api, 'Corrige l’arrondi de la TVA sur les lignes à quantité décimale.', BR, 'main', 'pushed', 'code',
+    'PROJ-1437 Arrondi de la TVA', 'PROJ-1437', JSON.stringify([verifierId]),
+    JSON.stringify({ actif: true, attendu: 'Une ligne de 2,5 × 3,99 € donne une TVA de 1,99 €, pas 2,00 €.', attendu_source: 'saisi' }),
+    at(0.04), at(0.015)).lastInsertRowid;
+  db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at) VALUES (?,?,?,?,?,?,?)')
+    .run(tId, api, BR, 'main', 'pushed', sha, at(0.03));
+  const chaineId = db.prepare('INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?,?,?,?,?)')
+    .run(tId, '[]', 'attention', at(0.03), at(0.015)).lastInsertRowid;
+  const run = (ref, quand, sig) => {
+    const id = db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, started_at, finished_at, created_at, chaine_id)
+      VALUES (?,?, 'done', 'verified_pass', ?, ?, ?, ?, ?)`).run(verifierId, 'integ (démo)', JSON.stringify([{ repo_id: api, mr_id: null, head_sha: ref, base_sha: null, branch: BR, mode: 'worktree' }]),
+      quand, quand, quand, chaineId).lastInsertRowid;
+    return { runs: [{ verification_id: id, sig, at: quand }], depuis: 0 };
+  };
+  const sig = `${api}:${sha}`;
+  const etapes = [{ verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null, base: run('main', at(0.028), ''), head: run(sha, at(0.025), sig) }];
+  const scenario = {
+    prepare: false, ecrit: true, a_rejouer: false, final: null, a_confirmer: true, corrections: 0, code_modifie: [], depots: [],
+    sig_chaine: sig, sigs_etape: [sig],
+    couvert: { par: [{ project: 'groupe/api-core', repo_id: api, chemin: 'tests/facturation/tva.test.js', inchange: true }],
+      raison: 'tva.test.js vérifie déjà l’arrondi au centime de chaque ligne (« arrondit au centime le plus proche »).' },
+  };
+  db.prepare('UPDATE verif_chaine SET steps_json = ?, scenario_json = ? WHERE id = ?').run(JSON.stringify(etapes), JSON.stringify(scenario), chaineId);
+}
+
 /* ---------- Notes, todos et rappels (plan_add_notes.md §10) ----------
    La démo doit montrer l'onglet VIVANT, brief compris : une page avec des références
    autolinkées vers de vraies MR et un vrai ticket, des todos de toutes les formes (haute

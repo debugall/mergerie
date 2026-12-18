@@ -615,7 +615,10 @@ exit 0
         targets: [{ repo_id: repoId, branch: 'ai/carte-validee' }],
       })).body;
       await app.api('POST', `/api/tasks/${t.id}/run`);
-      assert.equal((await finie(t.id)).status, 'validated');
+      // Couvert selon l'IA : rien ne se valide avant qu'un humain confirme.
+      assert.equal((await finie(t.id)).status, 'attention');
+      assert.equal((await app.api('POST', `/api/tasks/${t.id}/chaine/couvert`, { decision: 'confirmer' })).status, 200);
+      assert.equal((await app.api('GET', `/api/tasks/${t.id}/chaine`)).body.status, 'validated');
       await attendreServeur(async () => {
         await page.evaluate(() => loadTasks());
         return (await page.locator(`.task-chaine.is-validated[data-chaine-task="${t.id}"] .task-chaine-scenario`).count()) > 0;
@@ -625,6 +628,7 @@ exit 0
       assert.match(bloc, /couvert par grp\/app:[^\s]+/);
       assert.match(bloc, /déjà couvert \(dry-run\)/);
       assert.doesNotMatch(bloc, /prouvé/);
+      assert.match(bloc, /confirmé par/);
       assert.deepEqual(erreurs, []);
     });
 

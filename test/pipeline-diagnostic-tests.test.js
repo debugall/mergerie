@@ -237,12 +237,26 @@ exit 0
     assert.deepEqual(surMain(cloneApp), ['main', '']);
   });
 
-  test('A-TST-02 A-TST-03 Tests `couvert` : chemins contrôlés, aucune MR de tests ; `rien`, non relié : « à toi »', async () => {
+  test('A-TST-02 A-TST-03 Tests `couvert` : chemins contrôlés, attend un humain (rejeter avec raison, confirmer), aucune MR de tests', async () => {
     vider();
     const p = await avecTests('DRYRUN_COUVERT');
     const head = branche();
     const run = await lancer(p, entrees(head));
-    const v = await repos(run, 400000);
+    // La parole de l'agent ne fait pas sortir le nœud : « à toi », couvert à confirmer.
+    let v = await repos(run, 400000);
+    const attente = () => (v.a_toi || []).find((a) => a.cle === 'tests' && a.code === 'couvert');
+    assert.equal(v.etat, 'a_toi', JSON.stringify(v.a_toi));
+    assert.ok(attente(), JSON.stringify(v.a_toi));
+    assert.deepEqual(attente().actions, ['continuer', 'refuser']);
+    const repondre = (corps) => app.api('POST', `/api/pipeline-runs/${run}/nodes/tests/answer`, corps);
+    assert.equal((await repondre({ reponse: 'refuser', commentaire: '  ' })).status, 400, 'rejeter sans raison : refusé');
+    // Rejeter avec une raison : l'écriture reprend avec elle (l'agent dry-run redit COUVERT, donc on revient ici).
+    const t = session(run);
+    assert.equal((await repondre({ reponse: 'refuser', commentaire: 'ce test ne passe pas par le calcul des échéances' })).status, 200);
+    await attendreServeur(async () => passes(t.id, /ne passe pas par le calcul des échéances/).length > 0, 'la reprise reçoit la raison', 400000);
+    await attendreServeur(async () => { v = await lire(run); return v.etat === 'a_toi' && !!attente(); }, 'de nouveau à confirmer', 400000);
+    assert.equal((await repondre({ reponse: 'continuer' })).status, 200);
+    v = await repos(run, 400000);
     const tests = de(v, 'tests')[0];
     assert.equal(tests.issue, 'couvert', JSON.stringify([tests.raison, v.a_toi]));
     assert.ok(tests.sorties.couvert_par.length > 0, 'les tests existants cités sont rendus');

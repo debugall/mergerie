@@ -23,6 +23,7 @@
 const db = require('../db');
 const notify = require('../core/notify');
 const notes = require('../notes/notes');
+const identite = require('../core/identite');
 const groupes = require('../data/groupes');
 const { t } = require('../core/i18n');
 const { appliquerModes, creerVerification } = require('./verifications');
@@ -346,6 +347,8 @@ async function phaseScenario(chaine, task) {
   // Conclue par le constat (couvert, ou une erreur) : on sort par la porte.
   if (scen.final) return scen.prepare ? sortirScenario(chaine, task, scen, 'validated') : 'validated';
   if (scen.erreur) return scen.prepare ? sortirScenario(chaine, task, scen, 'attention') : 'attention';
+  // « Couvert selon l'IA » : rien ne se valide avant qu'un humain confirme ou rejette (`deciderCouvert`).
+  if (scen.a_confirmer) return scen.prepare ? sortirScenario(chaine, task, scen, 'attention') : 'attention';
   if (scen.en_cours) return 'lance';   // la passe de l'agent tourne : sa fin relancera
   if (!scen.prepare) {
     const r = await scenarioMod.preparer(task, scen);
@@ -362,7 +365,7 @@ async function phaseScenario(chaine, task) {
     }
     return lancerPasse(chaine, task, scen, { quoi: 'corriger', raison: scen.reprise.raison });
   }
-  if (scen.final === 'couvert' || (scen.couvert && !scen.a_rejouer)) return sortirScenario(chaine, task, { ...scen, final: 'couvert' }, 'validated');
+  if (scen.final === 'couvert') return sortirScenario(chaine, task, { ...scen, final: 'couvert' }, 'validated');
   if (!scen.a_rejouer) return 'attention';
   /* LE REJEU : tous les vérificateurs de la chaîne, dans l'ordre, côté branche seulement, commandes
      inchangées. Un vérificateur rouge deux fois n'arrête pas les suivants : ils tournent tous, puis on conclut. */
@@ -643,6 +646,19 @@ async function apresVerification(verificationId) {
 }
 
 /* L'étape tests, pour la carte et la frise. */
+/* « COUVERT SELON L'IA » : Confirmer (validée, avec qui et quand) ou Rejeter avec une raison (l'étape tests reprend
+   avec elle). La todo « À toi » se ferme : la chaîne repart d'elle-même. */
+async function deciderCouvert(taskId, { decision, raison } = {}) {
+  const chaine = chaineDe(taskId);
+  if (!chaine || !chaine.scenario) throw Object.assign(new Error(t('err.chaine.couvert-rien')), { status: 409 });
+  const scen = scenarioMod.decider(chaine.scenario, { decision, raison, par: identite.nom() || null });
+  ecrireScenario(chaine.id, scen);
+  ecrire(chaine.id, chaine.steps, 'running');
+  notes.fermerTodoAuto('chaine_verif', chaine.task_id);
+  await avancer(taskId);
+  return resume(taskId);
+}
+
 function resumeScenario(chaine) {
   const sc = chaine.scenario;
   const task = db.prepare('SELECT verify_chain_scenario FROM task WHERE id = ?').get(chaine.task_id) || {};
@@ -662,7 +678,8 @@ function resumeScenario(chaine) {
   return {
     en_cours: sc.en_cours ? sc.en_cours.quoi : null, final: sc.final || null,
     erreur: sc.erreur || null, cause: sc.cause || null, corrections: sc.corrections || 0, max: scenarioMod.MAX_CORRECTIONS,
-    couvert: sc.couvert || null, depots, code_modifie: sc.code_modifie || [],
+    // `a_confirmer` : couvert selon l'IA, en attente d'un humain. La chaîne n'arrive à l'étape tests que base verte.
+    couvert: sc.couvert ? { ...sc.couvert, base_verte: true } : null, a_confirmer: !!sc.a_confirmer, depots, code_modifie: sc.code_modifie || [],
     attendu: cfg.attendu || null, attendu_source: cfg.attendu_source || null, demarre: !!(sc.prepare || sc.ecrit || sc.en_cours),
     rejeu: sc.a_rejouer ? etatsRejeu(chaine) : [],
   };
@@ -685,7 +702,14 @@ function commitsDeTestsParMr() {
    clone local de l'utilisateur (zone Tests, lu par ses commits) ou le clone de Mergerie (zone Session). */
 function contexteDiffTests(taskId, repoId) {
   const chaine = chaineDe(taskId);
-  const d = chaine && chaine.scenario && (chaine.scenario.depots || []).find((x) => x.repo_id === Number(repoId) && x.sha_final);
+  let d = chaine && chaine.scenario && (chaine.scenario.depots || []).find((x) => x.repo_id === Number(repoId) && x.sha_final);
+  /* Un test COUVERT cité dans un dépôt de la session que l'étape n'a pas touché : on le lit à la tête de la branche
+     (« voir le fichier » de « couvert selon l'IA »). */
+  if (!d && chaine && chaine.scenario && chaine.scenario.couvert) {
+    const p = projets(taskId).find((x) => x.repo_id === Number(repoId));
+    const r = p && db.prepare('SELECT project FROM repo WHERE id = ?').get(p.repo_id);
+    if (p && r) d = { zone: 'session', repo_id: p.repo_id, project: r.project, branche: p.branch, sha_depart: p.commit_sha, sha_final: p.commit_sha };
+  }
   if (!d) return null;
   const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(d.repo_id);
   const cwd = d.zone === 'tests' ? d.chemin : (repo ? require('../git/git').cloneDirFor(require('../data/config').getConfig(), repo) : null);
@@ -728,4 +752,4 @@ function resume(taskId) {
   };
 }
 
-module.exports = { ESSAIS, idsChaine, normaliserChaine, apresSession, apresEdition, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };
+module.exports = { ESSAIS, idsChaine, normaliserChaine, apresSession, apresEdition, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, deciderCouvert, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };

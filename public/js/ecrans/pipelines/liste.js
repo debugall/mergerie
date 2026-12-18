@@ -103,7 +103,7 @@ function plLigneFini(r) {
 
 /* ---------- « À toi » : la carte, et sa réponse sur place ---------- */
 
-const PL_CODES = new Set(['approbation', 'question', 'plan', 'echec', 'issue', 'epuisee', 'plafond', 'confirmer', 'arrete', 'erreur', 'conflit', 'pas_pousse']);
+const PL_CODES = new Set(['couvert', 'approbation', 'question', 'plan', 'echec', 'issue', 'epuisee', 'plafond', 'confirmer', 'arrete', 'erreur', 'conflit', 'pas_pousse']);
 /* Le formulaire d'une réponse : une zone par question de l'agent, ou une seule (plan, réponse libre). */
 function plReponseHtml(a) {
   const q = a.question || {};
@@ -113,9 +113,22 @@ function plReponseHtml(a) {
   }
   return `<div class="pl-reponse"><textarea rows="2" data-texte placeholder="${esc(tr(q.genre === 'plan' ? 'plui.atoi.plan-ph' : 'plui.atoi.reponse-ph'))}"></textarea></div>`;
 }
+/* « COUVERT SELON L'IA » : la raison de l'agent, puis la raison d'un rejet (obligatoire — « Rejeter » reste grisé
+   tant qu'elle est vide). */
+function plCouvertHtml(a) {
+  const q = a.question || {};
+  return `<div class="pl-reponse">${q.raison ? `<span class="pl-couvert-agent">${esc(tr('plui.couvert.agent', { raison: q.raison }))}</span>` : ''}
+    <textarea rows="2" data-couvert-raison placeholder="${esc(tr('plui.couvert.rejet-ph'))}" aria-label="${esc(tr('plui.couvert.rejet-ph'))}"></textarea></div>`;
+}
 function plBoutonsAToi(run, a, { ouvrirLancement = true } = {}) {
   const cible = `data-run="${run.id}"${a.cle ? ` data-cle="${esc(a.cle)}"` : ''}${a.fleche ? ` data-fleche="${esc(a.fleche)}"` : ''}`;
-  const b = (action, primaire) => `<button type="button" class="btn btn-sm${primaire ? ' btn-primary' : ''}" data-action="pl-${action}" ${cible}>${esc(tr(action === 'repondre' && (a.question || {}).genre === 'plan' ? 'plui.act.approuver' : `plui.act.${action}`))}</button>`;
+  const couvert = a.code === 'couvert';
+  const libelle = (action) => {
+    if (action === 'repondre' && (a.question || {}).genre === 'plan') return 'plui.act.approuver';
+    if (couvert && (action === 'continuer' || action === 'refuser')) return `plui.couvert.${action}`;
+    return `plui.act.${action}`;
+  };
+  const b = (action, primaire) => `<button type="button" class="btn btn-sm${primaire ? ' btn-primary' : ''}" data-action="pl-${action}" ${cible}${couvert && action === 'refuser' ? ' disabled data-couvert-rejeter' : ''}>${esc(tr(libelle(action)))}</button>`;
   const out = [];
   const actions = a.actions || [];
   for (const x of ['continuer', 'repondre', 'accorder', 'confirmer']) if (actions.includes(x)) out.push(b(x, true));
@@ -132,7 +145,7 @@ function plAToiHtml(run, a, { bandeau = false } = {}) {
   const raison = bandeau ? (a.raison || '') : [a.nom, a.raison].filter(Boolean).join(' : ');
   return `<div class="pl-atoi${bandeau ? ' pl-bandeau' : ''}" ${plAttrsRun(run)} data-code="${esc(a.code || '')}"${a.cle ? ` data-cle="${esc(a.cle)}"` : ''}>
     <span class="pl-tag pl-ambre">${esc(tr(`plui.atoi.code.${code}`))}</span>
-    <div class="pl-quoi">${titre ? `<b>${esc(titre)}</b>` : ''}<span class="pl-raison">${esc(raison)}</span>${(a.actions || []).includes('repondre') ? plReponseHtml(a) : ''}</div>
+    <div class="pl-quoi">${titre ? `<b>${esc(titre)}</b>` : ''}<span class="pl-raison">${esc(raison)}</span>${(a.actions || []).includes('repondre') ? plReponseHtml(a) : ''}${a.code === 'couvert' ? plCouvertHtml(a) : ''}</div>
     <div class="pl-actions">${plBoutonsAToi(run, a, { ouvrirLancement: !bandeau })}</div>
   </div>`;
 }

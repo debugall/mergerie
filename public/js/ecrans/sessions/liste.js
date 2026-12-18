@@ -145,11 +145,25 @@ function captureTaskForms(racine = '#taskList') {
     });
     if (Object.keys(reponses).length || focus) state[`questions:${box.dataset.qtask}:${box.dataset.qtarget}`] = { reponses, focus };
   });
+  /* UN CHAMP LIBRE D'UNE CARTE (`data-garde-texte="<clé>"`, la raison d'un rejet de « couvert selon l'IA ») : son
+     texte, et le curseur s'il avait le focus. */
+  $$(`${racine} [data-garde-texte]`).forEach((el) => {
+    const actif = document.activeElement === el;
+    if (el.value || actif) state[`texte:${el.dataset.gardeTexte}`] = { v: el.value, focus: actif, debut: el.selectionStart, fin: el.selectionEnd };
+  });
   return state;
 }
 function restoreTaskForms(state, racine = '#taskList') {
   for (const [key, value] of Object.entries(state)) {
     if (key.startsWith('questions:')) { restaurerReponses(key, value, racine); continue; }
+    if (key.startsWith('texte:')) {
+      const el = $(`${racine} [data-garde-texte="${key.slice(6)}"]`);
+      if (!el) continue;
+      el.value = value.v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));   // l'état du bouton qui en dépend
+      if (value.focus) { el.focus(); try { el.setSelectionRange(value.debut, value.fin); } catch { /* champ sans sélection */ } }
+      continue;
+    }
     const i = key.indexOf(':');   // l'identifiant peut contenir un préfixe (« tg12 »)
     const f = $(`${racine} .mr-create[data-${key.slice(0, i)}="${key.slice(i + 1)}"]`);
     if (!f) continue;

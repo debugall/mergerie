@@ -36,7 +36,17 @@ const plFleche = (b) => `/pipeline-runs/${b.dataset.run}/arrows/${encodeURICompo
 /* ---------- Répondre à un « à toi » ---------- */
 
 PL_ACTIONS.continuer = (b) => plAgir(b, () => plPoster(`${plNoeud(b)}/answer`, { reponse: 'continuer' }), tr('plui.toast.repondu'));
-PL_ACTIONS.refuser = (b) => plAgir(b, () => plPoster(`${plNoeud(b)}/answer`, { reponse: 'refuser' }), tr('plui.toast.repondu'));
+PL_ACTIONS.refuser = (b) => {
+  // « Couvert selon l'IA » : rejeter demande une raison, qui part dans la consigne de la reprise.
+  const zone = b.closest('.pl-atoi') && b.closest('.pl-atoi').querySelector('textarea[data-couvert-raison]');
+  if (zone && !zone.value.trim()) { signalerChamp(zone, tr('plui.couvert.rejet-requis')); return null; }
+  return plAgir(b, () => plPoster(`${plNoeud(b)}/answer`, { reponse: 'refuser', ...(zone ? { commentaire: zone.value.trim() } : {}) }), tr('plui.toast.repondu'));
+};
+document.addEventListener('input', (e) => {
+  const zone = e.target.closest && e.target.closest('.pl-atoi textarea[data-couvert-raison]');
+  const btn = zone && zone.closest('.pl-atoi').querySelector('[data-couvert-rejeter]');
+  if (btn) btn.disabled = !zone.value.trim();
+});
 PL_ACTIONS.rejouer = (b) => plAgir(b, () => plPoster(`${plNoeud(b)}/replay`), tr('plui.toast.rejoue'));
 PL_ACTIONS.passer = (b) => plAgir(b, () => plPoster(`${plNoeud(b)}/skip`), tr('plui.toast.passe'));
 PL_ACTIONS.accorder = (b) => plAgir(b, () => plPoster(`${plFleche(b)}/grant`), tr('plui.toast.accorde'));

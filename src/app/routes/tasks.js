@@ -194,6 +194,12 @@ app.get('/api/tasks/:id/chaine/corriger', wrap((req, res) => {
   if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
   res.json(chaineVerif.apercuCorrection(Number(req.params.id), Number(req.query.index)));
 }));
+// « Couvert selon l'IA » : `decision` = confirmer | rejeter (avec `raison`, obligatoire).
+app.post('/api/tasks/:id/chaine/couvert', wrap(async (req, res) => {
+  if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
+  const b = req.body || {};
+  res.json(await chaineVerif.deciderCouvert(Number(req.params.id), { decision: b.decision, raison: b.raison }));
+}));
 // « Mettre à jour avec la base et relancer » : sans IA si le merge est propre, par la session en conflit.
 app.post('/api/tasks/:id/chaine/maj-base', wrap(async (req, res) => {
   if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));

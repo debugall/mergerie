@@ -1203,8 +1203,15 @@ repository: the tests will go into the session's repositories”.
    count in those two), then *your turn*; the test merge request stays a draft. **Green: the test merge request
    goes from draft to ready.**
 4. The agent can also **write nothing and cite existing tests** (`par: <repository>:<path>`, and the reason):
-   each path is checked on disk — it proves the cited test exists, nothing more; judging it is yours, when you
-   review. Nothing moved: no rerun, no merge request, the task is **“covered by an existing test”**.
+   each path is checked on disk — which proves the cited test exists, nothing more. The chain is therefore **not
+   validated on its word**: it stops on *your turn*, **covered according to the AI — to confirm** (todo and
+   notification as for any *your turn*). The card shows the cited files (each opens with **View the file**), the
+   agent's reason, and a fact read without AI: **“already passed on the base”** when the file is identical on the
+   base and on the branch — the verifiers saw it pass without the change; normal for a refactoring, suspicious for
+   a fix or a feature. Two actions: **Confirm** validates the chain (“covered by an existing test”, confirmed by
+   whom and when); **Reject and have the tests written**, with your reason — required, the button stays greyed
+   while it is empty —, resumes the tests step with that reason in its instruction (a requested resumption does
+   not use up the last fix). Nothing moves until you decide: no rerun, no merge request.
 
 The session card shows a **Tests** block per touched repository — its zone, “2 added, 1 modified”, `View diff` (with
 the test repository agent's answer), the branch and the link of the test MR with its state (**draft** / **ready**; “MR
@@ -4299,7 +4306,9 @@ tests are committed and pushed to the received branches.
 - **Outcomes.** `written`: test files were added or modified, they still have to be run; wire it to a
   Verification that also receives `{{tests.perimetre_tests}}`; with no arrow, the tests are written but
   never run. `covered`: nothing to write — the agent names existing tests that already cover the change,
-  and each path named was checked on disk; wire it to what follows (Merge request “ready”). `nothing`:
+  each path named was checked on disk, **and a person confirmed it**: until then the node waits on *your turn*
+  (“covered, to confirm”), with *Confirm: it is covered* and *Reject and have the tests written* — the reason,
+  required, goes into the agent's next pass; wire it to what follows (Merge request “ready”). `nothing`:
   no test written, no coverage shown; with no arrow, “Your turn”; wire it to an Approval if you accept
   carrying on without tests. `failure`: the node could not work (no local clone of a test repository,
   forge not configured, a branch of the same name from elsewhere, push refused) — the cause is given;

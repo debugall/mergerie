@@ -175,6 +175,13 @@
 .task-chaine-chemin { font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .task-tests-alerte { color: var(--amber-text, var(--amber)); border-color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, transparent); cursor: pointer; }
 .task-tests-couvert { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+/* « Couvert selon l'IA — à confirmer » : les fichiers cités, la raison de l'agent, la raison d'un rejet, les deux gestes. */
+.task-tests-a-confirmer { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--amber) 8%, transparent); border-left: 3px solid var(--amber); }
+.task-tests-a-confirmer ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.task-tests-a-confirmer li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.task-tests-a-confirmer textarea { width: 100%; min-width: 0; }
+.task-tests-a-confirmer-gestes { display: flex; gap: 8px; flex-wrap: wrap; }
 .task-tests-demande summary { cursor: pointer; font-size: var(--fs-sm); }
 .task-tests-colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 6px; }
 .task-tests-colonnes h5 { margin: 0 0 4px; font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }

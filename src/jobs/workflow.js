@@ -204,7 +204,8 @@ function etapesChaine(task, chaine) {
     if (mrs.length) mrTests = mrs.every((d) => d.mr_pret) ? 'prete' : 'brouillon';
     const erreurEcrire = sc && sc.erreur && sc.cause !== 'rouge' ? (attention ? 'a_toi' : 'echec') : null;
     if (sc && sc.couvert && !touches.length) {
-      out.push({ cle: 'scen-ecrire', etat: 'fait', couvert: sc.couvert.par, detail: sc.couvert.raison || '' });
+      // Couvert selon l'IA, pas encore confirmé : c'est à toi, pas fait.
+      out.push({ cle: 'scen-ecrire', etat: sc.a_confirmer ? 'a_toi' : 'fait', couvert: sc.couvert.par, a_confirmer: !!sc.a_confirmer, detail: sc.couvert.raison || '' });
       for (const v of noms) out.push({ cle: 'scen-rejouer', nom: v.nom, verifier_id: v.id, etat: 'saute' });
     } else {
       if (!touches.length) {
