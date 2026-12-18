@@ -15,6 +15,7 @@
 
 const { t } = require('../core/i18n');
 const httpreq = require('../core/httpreq');
+const { lectureRejouee } = require('../core/reessai');
 
 // Agent TLS dédié (GitHub Enterprise à CA interne), scopé à ce client comme pour GitLab.
 const githubAgent = httpreq.makeAgentFactory('GITHUB_CA_CERT', 'GITHUB_INSECURE_TLS');
@@ -65,7 +66,7 @@ async function githubFetchRaw(cfg, pathAndQuery, opts = {}) {
   const url = /^https?:\/\//.test(pathAndQuery) ? pathAndQuery : `${apiBase(cfg)}${pathAndQuery}`;
   let res;
   try {
-    res = await request(url, {
+    res = await lectureRejouee(opts.method, () => request(url, {
       method: opts.method || 'GET',
       headers: {
         Authorization: `Bearer ${cfg.github_token}`,
@@ -77,7 +78,7 @@ async function githubFetchRaw(cfg, pathAndQuery, opts = {}) {
         ...(opts.headers || {}),
       },
       body: opts.body,
-    });
+    }));
   } catch (e) {
     const code = (e && e.code) || '';
     const detail = (e && e.message) || String(e);

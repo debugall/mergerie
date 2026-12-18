@@ -31,6 +31,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **Domain agents: a quieter card.** Version, size in tokens and age are now one discreet line instead of a row of filled badges; only what calls for action (unverified paths, gaps, a version to validate) stays in colour.
 
 ### Fixed
+- **A git exchange that fails in passing is retried before failing.** A `git fetch`, `clone`, `pull`, `push` or `ls-remote` that times out, loses its connection or meets a gateway 502/503/504 — during a review, a verifier, a session or anywhere else — is replayed twice (after 2 s, then 5 s), and the job log says so; GitLab and GitHub API reads get the same. A refusal (token, missing repository, rejected push) still fails at once. `MERGERIE_RETRY_DELAYS_MS` sets the waits.
 - **A coding session set to “…then converge” no longer ends without its merge request after a failure.** When coding failed, *Continue* only recoded the failed repositories and stopped there — nothing pushed, no merge request, no review, no loop — leaving a *Create the MR* button on each repository. It now resumes the convergence: code that was already committed is kept, the rest is recoded, then everything is pushed, the merge requests are opened, reviewed and converged.
 
 ## [4.3.0] - 2026-12-17

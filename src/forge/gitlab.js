@@ -6,6 +6,7 @@
 
 const { t } = require('../core/i18n');
 const httpreq = require('../core/httpreq');
+const { lectureRejouee } = require('../core/reessai');
 
 // Agent TLS dédié aux requêtes GitLab (calculé une fois), scopé à ce client.
 const gitlabAgent = httpreq.makeAgentFactory('GITLAB_CA_CERT', 'GITLAB_INSECURE_TLS');
@@ -44,7 +45,7 @@ async function gitlabFetch(cfg, pathAndQuery, opts = {}) {
   const url = `${apiBase(cfg)}${pathAndQuery}`;
   let res;
   try {
-    res = await request(url, {
+    res = await lectureRejouee(opts.method, () => request(url, {
       method: opts.method || 'GET',
       headers: {
         'PRIVATE-TOKEN': cfg.access_token,
@@ -52,7 +53,7 @@ async function gitlabFetch(cfg, pathAndQuery, opts = {}) {
         ...(opts.headers || {}),
       },
       body: opts.body,
-    });
+    }));
   } catch (e) {
     // Erreur réseau/TLS -> surface la vraie cause plutôt qu'un "fetch failed".
     const code = e && e.code ? e.code : '';

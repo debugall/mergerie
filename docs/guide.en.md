@@ -4486,6 +4486,7 @@ with `npx mergerie`) — the local override. What the shell exports wins over bo
 | `JENKINS_INSECURE_TLS` | 0 | `1` = skip the TLS check **for Jenkins only** (troubleshooting) |
 | `GIT_CLONE_SSH` | 0 | `1` = clone over SSH (your key) instead of HTTPS+token |
 | `MERGERIE_DATA_DIR` | `data/` | isolated data folder (useful for tests) |
+| `MERGERIE_RETRY_DELAYS_MS` | `2000,5000` | waits before replaying a transient network failure (`git fetch`, `clone`, `pull`, `push`, `ls-remote`, and GitLab/GitHub API reads): one wait per new attempt, so three attempts by default. `0` turns retrying off |
 
 **The variables the CLI reads and Mergerie does not know** — an Ollama behind Claude Code
 (`ANTHROPIC_BASE_URL=http://localhost:11434`, `ANTHROPIC_AUTH_TOKEN=ollama`), a proxy, a key — can also be

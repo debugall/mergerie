@@ -6,6 +6,7 @@ const { DEFAULT_CLONE_DIR, DATA_DIR, ensureDir, slugify } = require('../core/pat
 const forge = require('../forge');
 const proc = require('../core/proc');
 const { t } = require('../core/i18n');
+const { avecReessais, gitPassager } = require('../core/reessai');
 
 /* QUI VEUT SAVOIR QU'UN CLONE A BOUGÉ. `skillscan` s'y inscrit pour vider son cache : ce module
    n'a pas à le connaître — un abonné, pas un import, et donc pas de cycle. */
@@ -122,7 +123,28 @@ function argsDurcis(args) {
   return out;
 }
 
+/* LES SOUS-COMMANDES QUI PARLENT AU SERVEUR : elles seules sont rejouées sur un échec réseau passager
+   (`core/reessai.js`). Une commande locale qui échoue échouerait pareil la seconde fois. */
+const RESEAU = new Set(['fetch', 'clone', 'pull', 'push', 'ls-remote']);
+
 function run(cmd, args, opts = {}) {
+  const i = cmd === 'git' ? indexSousCommande(args) : -1;
+  const sous = i === -1 ? null : String(args[i]);
+  if (!sous || !RESEAU.has(sous)) return lancer(cmd, args, opts);
+  /* Un clone raté laisse un dossier à moitié écrit, que le suivant refuserait (« already exists ») :
+     on l'efface avant de rejouer — seulement s'il n'existait pas avant le premier essai. */
+  const cible = sous === 'clone' ? path.resolve(opts.cwd || process.cwd(), String(args[args.length - 1])) : null;
+  const cibleExistait = cible ? fs.existsSync(cible) : true;
+  return avecReessais(() => lancer(cmd, args, opts), {
+    passager: gitPassager,
+    surRelance: ({ essai, total, attenteMs, erreur }) => {
+      if (opts.onLog) opts.onLog(t('git.retry.log', { cmd: `git ${sous}`, essai, total, s: Math.round(attenteMs / 1000), cause: String(erreur.message || erreur).split('\n').filter(Boolean).pop() || '' }));
+    },
+    avantRelance: () => { if (cible && !cibleExistait) fs.rmSync(cible, { recursive: true, force: true }); },
+  });
+}
+
+function lancer(cmd, args, opts = {}) {
   const onLog = opts.onLog;
   const secrets = opts.redactSecrets || [];
   return new Promise((resolve, reject) => {

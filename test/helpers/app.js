@@ -39,6 +39,7 @@ function prepareEnv() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'proj-e2e-'));
   process.env.MERGERIE_DATA_DIR = dataDir;
   process.env.COPILOT_DRY_RUN = '1';
+  process.env.MERGERIE_RETRY_DELAYS_MS = '0,0';  // un échec réseau simulé se rejoue sans attendre
   process.env.PORT = '0';             // port libre attribué par l'OS
   delete process.env.HOST;            // écoute 127.0.0.1 : les tests s'y connectent en dur
   delete process.env.GIT_CLONE_SSH;

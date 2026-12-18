@@ -51,6 +51,7 @@ Les briques sans métier : chemins, processus, HTTP, identité git, notification
 | `core/notify.js` | **ring buffer en mémoire** des événements (notifications bureau) : `push`/`since`/`latestId` |
 | `core/paths.js` | chemins des données ; `MERGERIE_DATA_DIR` pour isoler `data/` |
 | `core/proc.js` | suivi du process enfant courant + annulation (Stop) ; enfants lancés en groupe (`detached`), « Stop » tue le groupe entier (`tuerGroupe`), `tuerTout` à l'arrêt du serveur |
+| `core/reessai.js` | **la relance d'un échange réseau passager** : `avecReessais(fn, { passager, surRelance, avantRelance })`, `gitPassager` (délai, connexion coupée, DNS, 429/5xx de passerelle — jamais un refus : jeton, introuvable, `[rejected]`), `httpPassager`, `lectureRejouee` (GET seulement : rejouer un POST perdu créerait une seconde MR). Utilisé par `git/git.js` `run` pour `fetch`/`clone`/`pull`/`push`/`ls-remote` (un clone raté est effacé avant le suivant) et par les deux clients de forge. Attentes : `MERGERIE_RETRY_DELAYS_MS` (2 s puis 5 s ; les tests posent `0,0`) |
 | `core/ulid.js` | l'identité qui survit au partage : ULID triable par date (monotone dans la milliseconde), `slugifier` / `slugLibre` pour les noms de fichiers. Aucune dépendance |
 
 ### `db/`

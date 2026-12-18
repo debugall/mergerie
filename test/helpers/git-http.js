@@ -4,18 +4,22 @@
 
    `git http-backend` fait tout le protocole « smart HTTP » ; ce serveur ne fait que vérifier
    l'en-tête `Authorization` et relayer la requête en CGI. Il retient les en-têtes reçus : un test
-   peut ainsi vérifier ce que git a réellement envoyé, et pas seulement que ça a marché. */
+   peut ainsi vérifier ce que git a réellement envoyé, et pas seulement que ça a marché.
+   `pannes` : les N premières requêtes reçoivent un 503 (une passerelle en difficulté) —
+   `Infinity` pour une panne qui dure. `etat.pannes` se modifie en cours de test. */
 const http = require('node:http');
 const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 
-function serveurGitHttp({ racine, utilisateur, jeton }) {
+function serveurGitHttp({ racine, utilisateur, jeton, pannes = 0 }) {
+  const etat = { pannes };
   const attendu = `Basic ${Buffer.from(`${utilisateur}:${jeton}`).toString('base64')}`;
   const recus = [];
   const backend = path.join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), 'git-http-backend');
 
   const server = http.createServer((req, res) => {
     recus.push(req.headers.authorization || null);
+    if (etat.pannes > 0) { etat.pannes -= 1; res.writeHead(503); res.end(); return; }
     if (req.headers.authorization !== attendu) {
       res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="test"' });
       res.end();
@@ -67,6 +71,7 @@ function serveurGitHttp({ racine, utilisateur, jeton }) {
     server.listen(0, '127.0.0.1', () => ok({
       url: `http://127.0.0.1:${server.address().port}`,
       recus,
+      etat,
       close: () => new Promise((r) => server.close(r)),
     }));
   });

@@ -4713,6 +4713,7 @@ deux. Les anciens noms `COPILOT_BIN`, `COPILOT_ARGS`, `COPILOT_TIMEOUT_MS` reste
 | `JENKINS_INSECURE_TLS` | 0 | `1` = ignore la vérif TLS **pour Jenkins uniquement** (dépannage) |
 | `GIT_CLONE_SSH` | 0 | `1` = clone via SSH (ta clé) au lieu de HTTPS+token |
 | `MERGERIE_DATA_DIR` | `data/` | dossier de données isolé (utile pour les tests) |
+| `MERGERIE_RETRY_DELAYS_MS` | `2000,5000` | les attentes avant de rejouer un échange réseau passager (`git fetch`, `clone`, `pull`, `push`, `ls-remote`, et les lectures de l'API GitLab/GitHub) : une attente par nouvel essai, donc trois essais par défaut. `0` coupe la relance |
 
 **Les variables que le CLI lit et que Mergerie ne connaît pas** — un Ollama derrière Claude Code
 (`ANTHROPIC_BASE_URL=http://localhost:11434`, `ANTHROPIC_AUTH_TOKEN=ollama`), un proxy, une clé — se posent
