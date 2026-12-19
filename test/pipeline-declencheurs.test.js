@@ -301,6 +301,45 @@ describe('Pipelines — déclencheurs automatiques et garde-fous', () => {
     assert.ok(app.db.prepare('SELECT merged_at FROM mr WHERE id = ?').get(vieux).merged_at, 'la date, elle, est posée');
   });
 
+  /* « TAG CRÉÉ » (`tag.created`), dans la même idée : vu au rafraîchissement (`notes/tags.js`), lu sur la forge
+     SEULEMENT tant que quelqu'un écoute — les pipelines ne s'abonnent que si un déclencheur armé le cite. La première
+     lecture d'un dépôt pose la référence sans rien lancer ; un tag annoté de plus de 24 h ne part pas. */
+  test('Tag créé : la première lecture ne lance rien, un nouveau tag lance une fois au commit tagué ; personne à l’écoute, aucun appel', async () => {
+    instantane();
+    const tags = require('../src/notes/tags');
+    const { getConfig } = require('../src/data/config');
+    const repo = app.db.prepare('SELECT * FROM repo WHERE id = ?').get(repoId);
+    const lire = async () => { const r = await tags.depot(getConfig(), repo); await r.emis; await moteur.repos(); return r.partis.map((x) => x.name); };
+    declencheurs.rafraichirAbonnements();
+    assert.equal(tags.ecoute(), false, 'aucun pipeline ne cite tag.created : personne n’écoute');
+    assert.equal((await tags.tour(getConfig())).depots, 0, 'et la découverte ne lit pas les tags');
+
+    const uid = await creer('declencheur.evenement', { evenement: 'tag.created', depots: depotsDecl(), simultanes: 5 });
+    declencheurs.rafraichirAbonnements();
+    assert.equal(tags.ecoute(), true);
+    const sha = 'b1c2d3e4f5a60718293a4b5c6d7e8f9012345678';
+    const tag = (name, extra = {}) => ({ name, target: `tagobj-${name}`, message: '', commit: { id: sha, committed_date: new Date().toISOString() }, ...extra });
+    app.state.tags[projet] = [tag('v1.0.0')];
+    assert.deepEqual(await lire(), [], 'première lecture : la référence, rien ne part');
+    assert.equal(runs(uid).length, 0);
+
+    app.state.tags[projet].push(tag('v1.1.0'));
+    assert.deepEqual(await lire(), ['v1.1.0']);
+    assert.equal(runs(uid).length, 1);
+    assert.deepEqual(stock.passages(runs(uid)[0].id)[0].sorties.perimetre,
+      [{ repo_id: repoId, base: null, head: 'v1.1.0', head_sha: sha, tag: 'v1.1.0' }]);
+    assert.equal(stock.passages(runs(uid)[0].id)[0].sorties.titre, 'v1.1.0');
+    assert.deepEqual(await lire(), [], 'déjà vu : rien');
+
+    app.state.tags[projet].push(tag('v0.9.0-ancien', { message: 'vieux', created_at: new Date(Date.now() - 30 * 3600 * 1000).toISOString() }));
+    assert.deepEqual(await lire(), [], 'un tag annoté de 30 h : rien');
+    assert.equal(runs(uid).length, 1);
+
+    assert.equal((await app.api('PUT', `/api/pipelines/${uid}`, { enabled: false })).status, 200);
+    declencheurs.rafraichirAbonnements();
+    assert.equal(tags.ecoute(), false, 'le pipeline désarmé : on se désabonne, le cœur arrête de guetter');
+  });
+
   test('U-DEC-12 U-DEC-13 Ticket : passage dans le statut visé → un lancement, autre statut → rien ; trois tickets cochés → trois lancements', async () => {
     instantane();
     const uid = await creer('declencheur.ticket', { statut: 'En cours', depots: depotsDecl(), simultanes: 5 },

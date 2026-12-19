@@ -4119,7 +4119,7 @@ first node to play; with no arrow, the run ends at once.
   `weekly mon,thu 07:00` or `monthly 15 07:00`. Optional: skip the slot if no branch moved since the last
   run. It returns `perimetre`.
 - **Event** — starts the pipeline when something happens in Mergerie: a merge request **opened**
-  (`mr.created`) or **merged** (`mr.merged`), a review finished (`review.completed`), a verification finished (`verify.finished`), a
+  (`mr.created`) or **merged** (`mr.merged`), a **tag created** (`tag.created`), a review finished (`review.completed`), a verification finished (`verify.finished`), a
   convergence finished (`converge.finished`), a session finished (`session.finished`) — or a plugin
   event, typed by name. Optional, to filter: repositories, a target branch, “only on failure”. The scope
   is derived from the event when it carries an MR, a verification or a session; if what follows needs a
@@ -4133,6 +4133,11 @@ first node to play; with no arrow, the run ends at once.
   (Mergerie off for days, a repository just added): no burst over history. Its scope is the **target branch
   at the merge commit** — the source branch is often deleted with the merge —, what you then verify, tag or
   deploy.
+  **Tag created**, in the same spirit: a tag appearing on a followed repository fires at the next refresh. Mergerie
+  reads tags from the forge only while an enabled pipeline listens to this event (otherwise, no call). The first
+  read of a repository fires nothing (it records the existing tags), a tag deleted then recreated fires again, and
+  an annotated tag older than 24 h does not fire. The scope is the repository **at the tagged commit** (the tag name
+  stands for the branch); the “target branch” filter does not apply, `titre` returns the tag name.
 - **Ticket** — starts the pipeline for a Jira ticket, one run per ticket: when a watched ticket (Jira →
   Watched) moves into the given status. Optional: that status, and the repositories and branches of the
   scope — the branch name accepts `{{depart.ticket.key}}`. It returns `ticket` (key, summary, context)

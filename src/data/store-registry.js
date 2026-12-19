@@ -460,6 +460,7 @@ const REGISTRE = [
      chaque poste relit sur son clone. `status`, `status_by`, `status_at` : ce qu'un humain a décidé,
      porté par le fichier de la merge request d'origine. */
   { table: 'mr_fix_link', famille: 'P', uidPropre: false /* pas de clé primaire propre : (origine, retouche, signal) la décrit entièrement */, parent: 'mr', liste: 'fix_links', fusion: 'parent' },
+  { table: 'tag_vu', famille: 'L', note: 'les tags que CE poste a déjà vus sur ses dépôts, pour dire qu’un tag vient d’apparaître (`tag.created`)' },
   { table: 'mr_fix_scan', famille: 'L', note: 'ce que CE poste a déjà analysé pour les retouches : une MR mergée par son SHA, une branche par sa pointe' },
   { table: 'mr_link', famille: 'P', uidPropre: true, parent: 'mr', liste: 'links', fusion: 'parent' },
   /* UN BROUILLON NE PART JAMAIS. Ces remarques-là ne sont pas encore des commentaires : elles

@@ -442,6 +442,10 @@ le front comme du texte passe par `test/helpers/front.js` (`lireFront()`, `lireF
   forge dit mergée) et les deux « Merger » (`mrs-commentaires`, `tasks-actions`, qui posent `closed_seen` et que la
   découverte ne reverra pas) y passent tous ; rien au-delà de 24 h. Périmètre : branche cible, au
   `merge_commit_sha`.
+- **`tag.created`** : `notes/tags.js`, appelé par la découverte, ne lit les tags (forge, `listTags`) que si
+  `events.listeners('tag.created')` n'est pas vide ; les pipelines ne s'y abonnent que quand un déclencheur armé le
+  cite (`EVENEMENTS_SUR_DEMANDE`, désabonnement au tick sinon). Référence par dépôt dans `tag_vu` (tranche
+  `40-tags-vus`), première lecture muette (`local_state` `tags_reference`), rien pour un tag daté de plus de 24 h.
 - **Les pipelines sont expérimentaux** : réglage de poste `pipelines_enabled` (`local_config`, décoché ; la migration
   `39-pipelines-experimental` le coche sur une base qui a déjà un pipeline ou un lancement). `jobs/pipeline/actif.js`
   le lit : coupés, `declencheurs.recevoir` / `ticketChange` / `tick` ne lancent rien, `attentes` et le Live les

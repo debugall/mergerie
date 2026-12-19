@@ -11,7 +11,7 @@ const formulaireDonneMr = (definition) => (definition.formulaire || []).some((c)
 
 // Les événements du cœur qui portent une merge request : leur payload se traduit en périmètre avec MR.
 const EVENEMENTS_MR = ['mr.created', 'review.completed', 'converge.finished'];
-const EVENEMENTS = ['mr.created', 'mr.merged', 'review.completed', 'verify.finished', 'converge.finished', 'session.finished'];
+const EVENEMENTS = ['mr.created', 'mr.merged', 'tag.created', 'review.completed', 'verify.finished', 'converge.finished', 'session.finished'];
 
 const commun = {
   famille: 'declencheur',
@@ -77,4 +77,7 @@ const ticket = {
   aide: { montage: ['declencheur.ticket', 'codage'], avant: [], guide: 'declencheurs' },
 };
 
-module.exports = { manuel, horaire, evenement, ticket, EVENEMENTS, EVENEMENTS_MR };
+/* Écoutés SEULEMENT quand un pipeline armé les cite : les écouter fait travailler le cœur (`tag.created` : la
+   découverte ne lit les tags sur la forge que si quelqu'un écoute). */
+const EVENEMENTS_SUR_DEMANDE = ['tag.created'];
+module.exports = { manuel, horaire, evenement, ticket, EVENEMENTS, EVENEMENTS_MR, EVENEMENTS_SUR_DEMANDE };

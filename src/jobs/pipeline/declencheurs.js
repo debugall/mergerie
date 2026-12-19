@@ -23,7 +23,7 @@ const stock = require('./stock');
 const donnees = require('./donnees');
 const actions = require('./actions');
 const depots = require('./depots');
-const { EVENEMENTS } = require('./noeuds/declencheurs');
+const { EVENEMENTS, EVENEMENTS_SUR_DEMANDE } = require('./noeuds/declencheurs');
 
 const TOLERANCE_CRENEAU_MS = 10 * 60000;
 const lire = (j, d) => { try { return JSON.parse(j); } catch { return d; } };
@@ -128,6 +128,11 @@ function perimetreDe(nom, payload) {
       return [{ ...p, head: p.base, head_sha: sha }];
     }
     if (payload.mr_id) return depots.perimetreDeMr(payload.mr_id);
+    /* UN TAG : le dépôt, au commit tagué ; `head` est le nom du tag (une branche cible ne s'y applique pas). */
+    if (nom === 'tag.created' && payload.repo_id) {
+      const sha = /^[0-9a-f]{7,40}$/i.test(String(payload.sha || '')) ? payload.sha : null;
+      return [{ repo_id: Number(payload.repo_id), base: null, head: String(payload.tag || ''), head_sha: sha, tag: String(payload.tag || '') }];
+    }
     if (nom === 'verify.finished') {
       const v = db.prepare('SELECT targets_json FROM verification WHERE id = ?').get(payload.verification_id);
       return (lire(v && v.targets_json, []) || []).map((c) => ({ repo_id: c.repo_id, base: null, head: c.branch || null, head_sha: /^[0-9a-f]{7,40}$/.test(String(c.head_sha || '')) ? c.head_sha : null }));
@@ -172,8 +177,10 @@ function recevoir(nom, payload = {}) {
 /* Les abonnements au bus : les événements du cœur, et ceux — de plugin — que citent les pipelines armés. */
 const abonnes = new Map();
 function rafraichirAbonnements() {
-  const voulus = new Set(EVENEMENTS);
-  for (const { d } of armes('declencheur.evenement')) if (d.params.evenement) voulus.add(String(d.params.evenement));
+  const voulus = new Set(EVENEMENTS.filter((e) => !EVENEMENTS_SUR_DEMANDE.includes(e)));
+  if (actif()) for (const { d } of armes('declencheur.evenement')) if (d.params.evenement) voulus.add(String(d.params.evenement));
+  // Un événement « sur demande » que plus aucun pipeline armé ne cite : on se désabonne, le cœur arrête de le guetter.
+  for (const nom of EVENEMENTS_SUR_DEMANDE) if (!voulus.has(nom) && abonnes.has(nom)) { try { abonnes.get(nom)(); } catch { /* rien */ } abonnes.delete(nom); }
   for (const nom of voulus) {
     if (abonnes.has(nom)) continue;
     const handler = (payload) => { try { recevoir(nom, payload || {}); } catch (e) { console.error(`[pipelines] événement ${nom} : ${e.message}`); } };

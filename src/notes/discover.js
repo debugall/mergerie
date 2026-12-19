@@ -13,6 +13,7 @@ const mrref = require('../git/mrref');
 const croisements = require('../review/croisements');
 const retouches = require('../review/retouches');
 const livraison = require('./livraison');
+const tagsVus = require('./tags');
 const fs = require('fs');
 const path = require('path');
 
@@ -285,6 +286,10 @@ async function discoverAll() {
   /* « DANS v4.1.0 » (`notes/livraison.js`) : le premier tag qui contient chaque MR mergée, lu dans le
      clone existant. Zéro forge ; recalculé seulement quand les tags ou les branches ont bougé. */
   try { result.livraison = await livraison.tour(cfg); } catch (e) { console.log(`[livraison] ${e.message}`); }
+
+  /* LES TAGS QUI VIENNENT D'APPARAÎTRE (`notes/tags.js`, événement `tag.created`) : lus sur la forge seulement si
+     quelqu'un écoute — un pipeline armé, un plugin. Personne : zéro appel. */
+  try { result.tags = await tagsVus.tour(cfg); } catch (e) { console.log(`[tags] ${e.message}`); }
 
   // État réel des MR issues des Dev sessions : elles peuvent avoir été mergées
   // directement sur GitLab. Vérification CIBLÉE (uniquement les tâches dont la MR n'est

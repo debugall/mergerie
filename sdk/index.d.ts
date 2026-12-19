@@ -4,7 +4,7 @@
 export type ApiVersion = '1';
 export type Permission = 'events' | 'settings' | 'secrets' | 'db' | 'http' | 'sse' | 'schedule' | 'exec' | 'net' | 'repos' | 'ui.tab' | 'ui.actions' | 'ui.palette' | 'notify' | 'demo' | 'env' | 'services' | 'jobs' | 'agent' | 'storage';
 export type Target = 'mr' | 'mr-badge' | 'session-target' | 'session-target-badge' | 'branch' | 'branch-badge' | 'verification' | 'repo-sheet' | 'repo-row' | 'verify-launch' | 'mr-detail' | 'jira-ticket';
-export type EventName = 'app.ready' | 'app.shutdown' | 'repo.deleted' | 'session.started' | 'session.finished' | 'mr.created' | 'mr.merged' | 'review.completed' | 'converge.finished' | 'verify.finished' | 'jenkins.job.started' | 'jenkins.job.finished' | (string & {});
+export type EventName = 'app.ready' | 'app.shutdown' | 'repo.deleted' | 'session.started' | 'session.finished' | 'mr.created' | 'mr.merged' | 'tag.created' | 'review.completed' | 'converge.finished' | 'verify.finished' | 'jenkins.job.started' | 'jenkins.job.finished' | (string & {});
 
 /** le serveur écoute et les plugins sont activés (cœur) */
 export interface AppReadyPayload {
@@ -72,6 +72,18 @@ export interface MrMergedPayload {
   merge_commit_sha: string | null;
 }
 
+/** un tag vient d’apparaître sur un dépôt suivi — vu au rafraîchissement, lu sur la forge seulement tant que quelqu’un écoute cet événement ; jamais à la première lecture d’un dépôt, ni pour un tag daté de plus de 24 h (cœur) */
+export interface TagCreatedPayload {
+  /** la version de l'événement dans le contrat */
+  version: number;
+  repo_id: number;
+  project: string;
+  tag: string;
+  sha: string | null;
+  title: string;
+  message: string;
+}
+
 /** un rapport de review est enregistré (cœur) */
 export interface ReviewCompletedPayload {
   /** la version de l'événement dans le contrat */
@@ -135,6 +147,7 @@ export interface EventPayloads {
   'session.finished': SessionFinishedPayload;
   'mr.created': MrCreatedPayload;
   'mr.merged': MrMergedPayload;
+  'tag.created': TagCreatedPayload;
   'review.completed': ReviewCompletedPayload;
   'converge.finished': ConvergeFinishedPayload;
   'verify.finished': VerifyFinishedPayload;

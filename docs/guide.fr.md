@@ -4326,7 +4326,7 @@ nœud à jouer ; sans flèche, le lancement se termine aussitôt.
   `weekly mon,thu 07:00` ou `monthly 15 07:00`. Facultatif : sauter le créneau si aucune branche n'a bougé
   depuis le dernier lancement. Il rend `perimetre`.
 - **Événement** — lance le pipeline quand quelque chose se produit dans Mergerie : une merge request
-  **ouverte** (`mr.created`) ou **mergée** (`mr.merged`), une review finie (`review.completed`), une vérification finie
+  **ouverte** (`mr.created`) ou **mergée** (`mr.merged`), un **tag créé** (`tag.created`), une review finie (`review.completed`), une vérification finie
   (`verify.finished`), une convergence finie (`converge.finished`), une session finie
   (`session.finished`) — ou un événement de plugin, saisi par son nom. Facultatif, pour filtrer : des
   dépôts, une branche cible, « seulement quand c'est un échec ». Le périmètre est déduit de l'événement
@@ -4341,6 +4341,11 @@ nœud à jouer ; sans flèche, le lancement se termine aussitôt.
   par MR, et jamais pour un merge de plus de 24 h (Mergerie éteint plusieurs jours, dépôt qu'on vient
   d'ajouter) : pas de rafale sur l'histoire. Son périmètre est la **branche cible au commit de merge** — la
   branche source est souvent supprimée avec le merge —, ce qu'on vérifie, tague ou déploie ensuite.
+  **Tag créé**, dans la même idée : un tag qui apparaît sur un dépôt suivi déclenche au rafraîchissement suivant.
+  Mergerie ne lit les tags sur la forge que tant qu'un pipeline armé écoute cet événement (sinon, aucun appel). La
+  première lecture d'un dépôt ne déclenche rien (elle note les tags existants), un tag supprimé puis recréé
+  redéclenche, et un tag annoté de plus de 24 h ne part pas. Le périmètre est le dépôt **au commit tagué** (le nom
+  du tag tient lieu de branche) ; le filtre « branche cible » ne s'y applique pas, `titre` rend le nom du tag.
 - **Ticket** — lance le pipeline pour un ticket Jira, un lancement par ticket : quand un ticket surveillé
   (Jira → Surveillés) passe dans le statut indiqué. Facultatifs : ce statut, et les dépôts et branches du
   périmètre — le nom de branche accepte `{{depart.ticket.key}}`. Il rend `ticket` (clé, résumé, contexte)
