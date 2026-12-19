@@ -16,7 +16,7 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startApp, makeRemoteRepo, waitForJobs } = require('./helpers/app');
+const { startApp, makeRemoteRepo, waitForJobs, attendreServeur } = require('./helpers/app');
 
 let chromium = null;
 let dispo = false;
@@ -160,6 +160,9 @@ describe('Rejeter un constat de review', () => {
   describe('à l’écran', { skip: dispo ? false : 'chromium absent — npx playwright install chromium' }, () => {
     let navigateur; let page;
     before(async () => {
+      /* Le chantier créé au test précédent : l'index des chantiers d'une liste est gardé 2 s. Sans cette attente, le
+         rapport s'ouvre sur un index d'avant le chantier, et la case « Aussi comme décision du chantier » n'est pas là. */
+      await attendreServeur(async () => ((await constats()).chantiers || []).length > 0, 'le chantier de la MR');
       navigateur = await chromium.launch();
       page = await navigateur.newPage({ viewport: { width: 1400, height: 900 } });
       await page.goto(app.base);
