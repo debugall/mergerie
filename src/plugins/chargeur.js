@@ -205,8 +205,28 @@ async function desactiver(nom, { persister = true, raison = '' } = {}) {
   return f;
 }
 
+/* LE DÉMARRAGE EN COURS, que la page attend (`pret`). Le serveur écoute AVANT que ses plugins soient activés : une page
+   servie dans cet intervalle n'a ni leurs onglets ni leurs scripts — c'est ce qu'on voyait au premier rechargement après la
+   mise à jour d'un plugin sous `npm run dev` (`--watch` redémarre le serveur quand les fichiers du plugin changent), et il
+   fallait recharger une seconde fois. */
+let demarrage = null;
+function demarrer(opts) {
+  const p = demarrerPlugins(opts);
+  demarrage = p;
+  p.then(() => { if (demarrage === p) demarrage = null; }, () => { if (demarrage === p) demarrage = null; });
+  return p;
+}
+/** Rend la main quand le démarrage des plugins est fini (tout de suite s'il n'y en a pas en cours), au plus tard après `ms`. */
+function pret(ms = 10_000) {
+  if (!demarrage) return Promise.resolve();
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    demarrage.then(() => { clearTimeout(t); resolve(); }, () => { clearTimeout(t); resolve(); });
+  });
+}
+
 /** Au démarrage : découverte, puis activation de ce qui est activé — dans l'ordre des dépendances. */
-async function demarrer({ log } = {}) {
+async function demarrerPlugins({ log } = {}) {
   if (log) journal = log;
   decouvrir();
   const aActiver = [...fiches.values()].filter((f) => f.enabled);
@@ -435,7 +455,7 @@ function ecrireReglages(nom, patch) {
 function reset() { fiches.clear(); dossierUtilisateur = null; }
 
 module.exports = {
-  decouvrir, activer, desactiver, demarrer, arreter, installerDepuisDossier, installerDepuisGit, mettreAJour, desinstaller,
+  decouvrir, activer, desactiver, demarrer, pret, arreter, installerDepuisDossier, installerDepuisGit, mettreAJour, desinstaller,
   fiche, liste, actifsPourPage, routesDe, semerDemo, reglagesPourEcran, lireSecretPourCopie, ecrireReglages, dossierUser, reset,
   EMBARQUES, pageplugins,
 };

@@ -63,6 +63,21 @@ describe('Plugins — mettre à jour depuis la source d’installation', () => {
     assert.equal(JSON.parse(fs.readFileSync(path.join(app.dataDir, 'plugins', 'hello-fixture', 'plugin.json'), 'utf8')).version, '1.0.1', 'le dossier installé est la nouvelle version');
   });
 
+  /* LE PREMIER RECHARGEMENT APRÈS UN REDÉMARRAGE (sous `npm run dev`, la mise à jour réécrit les fichiers du plugin et
+     relance le serveur) : le serveur écoute avant d'avoir réactivé ses plugins. Une page demandée pendant ce temps
+     attend la fin de leur activation, au lieu de partir sans leurs onglets. */
+  test('une page demandée pendant le démarrage des plugins attend leur activation', async () => {
+    const plugins = require('../src/plugins');   // après startApp : MERGERIE_DATA_DIR est posé
+    await plugins.desactiver('hello-fixture', { persister: false });
+    const sans = await fetch(`${app.base}/`).then((r) => r.text());
+    assert.doesNotMatch(sans, /data-plugin-tab="hello-fixture"/, 'inactif : pas d’onglet');
+    const demarrage = plugins.demarrer();          // pas attendu : la page est demandée pendant l'activation
+    const html = await fetch(`${app.base}/`).then((r) => r.text());
+    await demarrage;
+    assert.match(html, /data-plugin-tab="hello-fixture"/, 'la page a attendu le plugin');
+    assert.equal((await de('hello-fixture')).state, 'active');
+  });
+
   test('un plugin désactivé le reste après la mise à jour', async () => {
     await app.api('POST', '/api/plugins/hello-fixture/disable');
     publier(depot, '1.0.2');

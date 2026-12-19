@@ -19,10 +19,16 @@ app.use(express.json({ limit: '20mb' })); // marge pour les captures de ticket (
    posée AVANT `express.static`, qui passe en `index: false` pour ne plus servir le gabarit brut.
    Mêmes en-têtes qu'un fichier statique (`no-cache`, la CSP posée par `entetes.js` avant), et
    un morceau modifié est servi sans redémarrage. */
-app.get(['/', '/index.html'], (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache');
-  // Les plugins ACTIFS apportent leurs morceaux : relus à chaque requête, une bascule se voit au rechargement.
-  res.type('html').send(assemblerPage(INDEX, { fragments: require('../../plugins').fragmentsDePage() }));
+app.get(['/', '/index.html'], async (req, res, next) => {
+  try {
+    res.setHeader('Cache-Control', 'no-cache');
+    const plugins = require('../../plugins');
+    /* Juste après un (re)démarrage, les plugins s'activent encore : on attend la fin (10 s au plus) plutôt que de servir une
+       page sans leurs onglets, qu'il fallait recharger une seconde fois pour voir. */
+    await plugins.pret();
+    // Les plugins ACTIFS apportent leurs morceaux : relus à chaque requête, une bascule se voit au rechargement.
+    res.type('html').send(assemblerPage(INDEX, { fragments: plugins.fragmentsDePage() }));
+  } catch (e) { next(e); }
 });
 app.use(express.static(PUBLIC, {
   index: false,
