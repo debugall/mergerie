@@ -314,6 +314,7 @@ document.addEventListener('click', (e) => {
 
 async function openTaskModal(kind = taskKind) {
   editingTaskId = null; launchAfterCreate = false; cleJiraDeLaSession = null; forcePushCreation = false;
+  oublierRejeu();
   /* A18 — un essai n'est valable que pour LA session qu'on ouvre : sans cet oubli, la suivante
      repartirait avec un profil que personne n'a redemandé (le piège des skills cochés, §5.6). */
   essaiAgent = null;

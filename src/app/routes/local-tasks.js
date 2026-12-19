@@ -123,6 +123,16 @@ app.post('/api/local-tasks', wrap((req, res) => {
   const now = new Date().toISOString();
   const g = lireGit(req.body);
   const ch = lireChaine(req.body, g);
+  /* UN REJEU : `replays` = { chemin: SHA } — le commit d'où chaque dossier repartira, sur une branche neuve. Sans
+     branche, le dossier coderait là où il est : le rejeu n'aurait rien de commun avec l'original. */
+  const replays = new Map();
+  for (const [p, sha] of Object.entries((req.body && req.body.replays) || {})) {
+    const v = String(sha || '').trim();
+    if (!v) continue;
+    if (!/^[0-9a-f]{7,40}$/i.test(v)) throw new Error(t('err.task.replay-sha-invalid'));
+    replays.set(String(p).trim(), v.toLowerCase());
+  }
+  if (replays.size && !g.branch) throw new Error(t('err.local.replay-needs-branch'));
   // Les skills cochés ouvrent la demande, comme sur dépôt — à la création seulement, comme sur dépôt.
   const enTete = enTeteSkillsLocale(req.body.skills, cliChoisi.cliId);
   const id = db.prepare(`INSERT INTO local_task (prompt, label, ask_questions, plan_first, commune, shared, cli_id, cli_name, status,
@@ -136,12 +146,12 @@ app.post('/api/local-tasks', wrap((req, res) => {
   // si la première passe l'avait créée, `localcoder` la reprend alors sans rien savoir.
   /* `path` reste à la chaîne vide : la colonne est `NOT NULL` depuis l'origine, et elle est
      GELÉE — le chemin vit désormais dans `local_dir_map`, sur le poste qui le connaît. */
-  const ins = db.prepare(`INSERT INTO local_task_dir (task_id, path, dir_hash, dir_label, owner, status, updated_at)
-    VALUES (?, '', ?, ?, ?, 'new', ?)`);
+  const ins = db.prepare(`INSERT INTO local_task_dir (task_id, path, dir_hash, dir_label, owner, status, updated_at, replay_sha)
+    VALUES (?, '', ?, ?, ?, 'new', ?, ?)`);
   const moi = identite.nom() || null;
   for (const p of [...new Set(list)]) {
     const { dir_hash: h, dir_label: lbl } = localdirs.declarer(p);
-    const rowid = ins.run(id, h, lbl, moi, now).lastInsertRowid;
+    const rowid = ins.run(id, h, lbl, moi, now, replays.get(p) || null).lastInsertRowid;
     /* Le handle fourni à la création est rangé comme si la première passe l'avait produit :
        `localcoder` le reprend alors sans rien savoir. Il vit dans `local_session` — il ne vaut
        que sur cette machine. */

@@ -32,12 +32,14 @@ function corpsGitLocal(f) {
    stockés en chemins absolus et la modale se pilote en « répertoire + noms de projets » —
    c'est la relecture d'`openLocalTaskEdit`, sans l'identifiant. Aucune branche ici : rien à
    décaler, les dossiers sont ceux qu'on veut retraiter. */
-async function dupliquerLocalTask(id) {
+async function dupliquerLocalTask(id, { rejeu = false } = {}) {
   const f = $('#taskForm');
   f.reset(); resetTaskFiles();
   const d = await api(`/local-tasks/${id}`);
   const t = d.task;
   editingTaskId = null; launchAfterCreate = false;
+  // Un rejeu (`rejeu.js`) : chaque dossier git repart, sur une branche neuve, du commit où l'original était.
+  rejeuEnCours = rejeu ? { kind: 'local', shas: new Map((t.dirs || []).filter((x) => x.start_sha).map((x) => [x.path, x.start_sha])) } : null;
   taskKind = 'local';
   await loadLocalRoots();
   const paths = (t.dirs || []).map((x) => x.path);
@@ -57,8 +59,15 @@ async function dupliquerLocalTask(id) {
   cliPreselection = t.cli_id || '';    // le binaire fait partie de ce qu'on copie
   if (f.session_id) f.session_id.value = '';
   await relireGitLocal(f, t);
-  $('#taskModalTitle').textContent = tr('task.duplicate.title-local');
-  infoDuplication(false, (d.images && d.images.length) || 0);
+  if (rejeu) {
+    // Sans branche, le dossier coderait là où il est : le rejeu en pose une, toujours.
+    if (f.branch) f.branch.value = brancheRejeu(null, t.branch || `replay-${t.id}`);
+    majGitLocal('local');
+    await recopierPiecesInitiales('local', d.images);
+  }
+  $('#taskModalTitle').textContent = tr(rejeu ? 'task.replay.title-local' : 'task.duplicate.title-local');
+  if (rejeu) infoRejeu(t.dirs, taskNewImages.length);
+  else infoDuplication(false, (d.images && d.images.length) || 0);
   boutonsCreation();
   showTaskModal();
   f.prompt.focus();
@@ -143,6 +152,7 @@ function closeTaskModal() {
   // sinon le submit suivant (session non lancée, modale de convergence à la place).
   editingTaskId = null; launchAfterCreate = false;
   oublierJetonsDepots();   // les lignes posées par les jetons de CETTE demande ne concernent pas la suivante
+  oublierRejeu();          // le commit de départ d'un rejeu ne vaut que pour SA fenêtre
   $('#taskModal').hidden = true;
   $('#taskSubmitOnly').hidden = true;
   $('#taskSubmit').innerHTML = `<svg class="ico"><use href="#i-save"/></svg>${tr('ui.save')}`;
@@ -353,6 +363,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
         skills: skillsChoisis(),                  // les skills cochés : idem, la liste s'affiche aussi hors dépôt
         workspace_uid: chantierChoisi(),          // le chantier : idem
         ...corpsGitLocal(f),                      // branche, message, push, MR, convergence : idem
+        replays: replaysLocaux(dirs),             // un rejeu : le commit d'où chaque dossier repart
       } }));
       if (programmeA) {
         await api(`/local-tasks/${created.id}/schedule`, { method: 'PUT', body: { at: programmeA } });
@@ -401,7 +412,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
      demande qui n'en contient que des jetons n'a rien à lui dire — on le signale sous le champ. */
   const promptEnvoye = retirerJetonsDepots(f.prompt.value);
   if (!promptEnvoye) { signalerChamp(f.prompt, tr('task.jeton.prompt-vide')); return; }
-  const targets = readTargetRows();
+  const targets = ciblesAvecRejeu(readTargetRows());   // un rejeu : chaque cible emporte son commit de départ
   if (!targets.length) { toast(tr('toast.selectionne-au-moins-un-projet'), true); return; }
   /* LA BRANCHE DE TRAVAIL EST OBLIGATOIRE EN CODAGE, et on le dit SOUS le champ concerné.
      Le serveur la refusait vide, le client envoyait quand même, et un toast rouge annonçait

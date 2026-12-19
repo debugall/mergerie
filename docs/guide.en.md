@@ -898,6 +898,22 @@ branch, options, verifier — except the following, stated under the prompt:
   is copied as is, shifting it would point at a branch that does not exist;
 - the **images** attached to the original are not copied; their number is stated.
 
+**Replay a session** with another agent or model, on **the same code**. A coding session's first pass
+records the commit it started from (on a repository: the head of `origin/<base>`, or of the branch it
+resumed; on a local repository: the commit the folder was on, when it is a git repository). A follow-up
+does not overwrite it. The card's **Replay** button (next to *Duplicate*) opens the form pre-filled like
+a duplicate, with three differences:
+- the new branch (`feature/x-replay`, then `-replay-2`…) starts from **that commit**, not from today's
+  base branch, which has moved since — otherwise you would compare two models on two codebases;
+- only the **initial prompt** is replayed, with its attachments, which are copied; follow-ups are not,
+  they answered the other model's code;
+- the agent, binary or model are picked in the window — that is what you came to compare.
+
+The starting commit is stated under the prompt. A commit that cannot be found (deleted branch, rewritten
+history) stops the run with a message instead of coding somewhere else. On a local repository, a replay
+needs a branch: it switches the folder to a new branch created from that commit. The button only shows on
+sessions where a pass ran since Mergerie records that starting point.
+
 The buttons are those of a creation — `Create and run` alongside `Create without running`, as
 everywhere else: a button that changed meaning depending on whether you create or copy would be a
 trap. Everything stays editable before saving: it is a

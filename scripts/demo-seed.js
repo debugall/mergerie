@@ -2779,6 +2779,14 @@ function semerLive() {
     job.run('Review terminée', debut.toISOString(), new Date(debut.getTime() + s * 1000).toISOString());
   });
   counts.live = mergees.length + (attend ? 1 : 0);
+  /* « Rejouer » (`rejeu.js`) : chaque session de codage qui a tourné porte son commit de départ, comme le note la
+     première passe — la carte propose alors de la rejouer avec un autre agent. Un SHA stable par cible. */
+  const crypto = require('node:crypto');
+  for (const tg of db.prepare(`SELECT tt.id, tt.base_branch FROM task_target tt JOIN task t ON t.id = tt.task_id
+      WHERE t.kind = 'code' AND tt.status <> 'new'`).all()) {
+    db.prepare('UPDATE task_target SET start_sha = ?, start_ref = ? WHERE id = ?')
+      .run(crypto.createHash('sha1').update(`demo-depart-${tg.id}`).digest('hex'), `origin/${tg.base_branch || 'main'}`, tg.id);
+  }
 }
 
 semerDiffsLocaux().then(semerPlugins).then(() => {

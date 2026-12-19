@@ -281,6 +281,9 @@ function codeCard(t) {
   ], [
     `<button class="btn btn-icon btn-sm" data-tedit="${t.id}" title="${tr('task.title.edit')}"><svg class="ico"><use href="#i-edit"/></svg></button>`,
     `<button class="btn btn-icon btn-sm" data-tcopy="${t.id}" title="${esc(tr('task.title.duplicate'))}"><svg class="ico"><use href="#i-copy"/></svg></button>`,
+    // Rejouer (`rejeu.js`) : le même prompt initial, sur le commit de départ, avec un autre agent ou modèle.
+    t.kind === 'code' && rejouable(t.targets)
+      ? `<button class="btn btn-icon btn-sm" data-treplay="${t.id}" title="${esc(tr('task.title.replay'))}"><svg class="ico"><use href="#i-refresh"/></svg></button>` : '',
     `<button class="btn btn-icon btn-sm" data-trecur="${t.id}" title="${esc(tr('recur.title.make'))}"><svg class="ico"><use href="#i-repeat"/></svg></button>`,
     shareBtn('task', t),
     hideBtn('task', t),

@@ -317,10 +317,12 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
          commit qui suit tombent dessus. Un dossier sale passe : ce qui y traîne est relevé, le commit le laissera. */
       let saleAvant = null;
       if (task.branch) {
-        const g = await localgit.preparer(d.path, task.branch, onLog);
+        const g = await localgit.preparer(d.path, task.branch, onLog, { depart: d.replay_sha });
         setDir(d.id, { branch: task.branch, base_branch: g.base || d.base_branch || null });
         saleAvant = g.sales;
       }
+      // Le point de départ, à la première passe : le commit du dossier (s'il est un dépôt git), ce qu'un rejeu reprendra.
+      if (!d.start_sha) setDir(d.id, { start_sha: await localgit.headSiGit(d.path) });
       // La branche de CETTE passe, figée : un changement de branche fait plus tard dans le dossier ne la réécrit pas.
       setDir(d.id, { branche_session: localrepos.brancheDuDossier(d.path) });
       const avant = await localsnapshot.avant(taskId, d.id, d.path, onLog);

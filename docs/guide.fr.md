@@ -938,6 +938,22 @@ dossiers, branche de départ, options, vérificateur — sauf ce qui suit, dit s
   qu'on **lit** : elle se recopie telle quelle, la décaler pointerait vers une branche inexistante ;
 - les **images** attachées à l'originale ne sont pas copiées ; leur nombre est rappelé.
 
+**Rejouer une session** avec un autre agent ou un autre modèle, sur **le même code**. La première passe
+d'une session de codage note le commit d'où elle est partie (sur dépôt : la tête de `origin/<base>`,
+ou de la branche reprise ; sur dépôt local : le commit où se trouvait le dossier, s'il est un dépôt git).
+Un suivi ne le réécrit pas. Le bouton **Rejouer** de la carte (à côté de *Dupliquer*) ouvre le formulaire
+pré-rempli comme une duplication, avec trois différences :
+- la nouvelle branche (`feature/x-replay`, puis `-replay-2`…) part de **ce commit**, pas de la branche
+  de départ d'aujourd'hui, qui a bougé depuis — sinon on comparerait deux modèles sur deux codes ;
+- seul le **prompt initial** est rejoué, avec ses pièces jointes, recopiées ; les suivis ne le sont pas,
+  ils répondaient au code de l'autre modèle ;
+- l'agent, le binaire ou le modèle se choisissent dans la fenêtre — c'est ce qu'on vient comparer.
+
+Le commit de départ est rappelé sous le prompt. Un commit introuvable (branche supprimée, historique
+réécrit) arrête le lancement avec un message, plutôt que de coder ailleurs. Sur dépôt local, le rejeu
+demande une branche : il bascule le dossier sur une branche neuve créée depuis ce commit. Le bouton
+n'apparaît que sur les sessions dont une passe a tourné depuis que Mergerie note ce point de départ.
+
 Les boutons sont ceux d'une création — `Créer et lancer` accompagné de `Créer sans lancer`,
 comme partout ailleurs : un bouton qui changerait de sens selon qu'on crée ou qu'on copie serait un
 piège. Tout reste modifiable avant d'enregistrer : c'est une

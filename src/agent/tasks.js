@@ -42,10 +42,15 @@ function normalizeTargets(targets, kind) {
     if (kind === 'code' && !raw) throw new Error(t('err.nom-de-branche-requis-pour'));
     // branche de départ facultative : vide = branche par défaut du dépôt
     const base = (cible.base_branch || '').trim();
+    /* UN REJEU : le commit d'où créer la branche, au lieu de `origin/<base>`. Un SHA, rien d'autre — il finit en
+       argument de `git checkout`. Codage seulement : une exploration lit une branche, elle n'en crée pas. */
+    const rejeu = kind === 'code' ? String(cible.replay_sha || '').trim() : '';
+    if (rejeu && !/^[0-9a-f]{7,40}$/i.test(rejeu)) throw new Error(t('err.task.replay-sha-invalid'));
     return {
       repo_id: repoId,
       branch: raw ? assertValidBranch(raw) : null,
       base_branch: base ? assertValidBranch(base) : null,
+      replay_sha: rejeu ? rejeu.toLowerCase() : null,
     };
   });
 }
@@ -83,11 +88,11 @@ function insertTargets(taskId, list, sessionId, forcePush = false) {
      existant repart sur une session neuve avec le contexte réinjecté. */
   /* `forcePush` : la session va réécrire l'historique de sa branche (mise à jour d'une merge
      request en conflit) — « Pousser » forcera avec `--force-with-lease`, comme après un rattrapage. */
-  const ins = db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, updated_at, force_push)
-    VALUES (?, ?, ?, ?, 'new', ?, ?)`);
+  const ins = db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, updated_at, force_push, replay_sha)
+    VALUES (?, ?, ?, ?, 'new', ?, ?, ?)`);
   const now = new Date().toISOString();
   for (const cible of list) {
-    const rowid = ins.run(taskId, cible.repo_id, cible.branch, cible.base_branch || null, now, forcePush ? 1 : 0).lastInsertRowid;
+    const rowid = ins.run(taskId, cible.repo_id, cible.branch, cible.base_branch || null, now, forcePush ? 1 : 0, cible.replay_sha || null).lastInsertRowid;
     /* Le handle vit dans `local_session` : il ne vaut que sur cette machine, alors que le
        projet de session, lui, se partage. */
     if (sessionId) {

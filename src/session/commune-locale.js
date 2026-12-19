@@ -72,10 +72,11 @@ async function passeLocaleCommune(task, tous, mode, h) {
       for (const d of tous) {
         let sales = null;
         if (task.branch) {
-          const g = await localgit.preparer(d.path, task.branch, onLog);
+          const g = await localgit.preparer(d.path, task.branch, onLog, { depart: d.replay_sha });
           h.setDir(d.id, { branch: task.branch, base_branch: g.base || d.base_branch || null });
           sales = g.sales;
         }
+        if (!d.start_sha) h.setDir(d.id, { start_sha: await localgit.headSiGit(d.path) });   // le point de départ, une fois
         h.setDir(d.id, { branche_session: localrepos.brancheDuDossier(d.path) });   // figée pour cette passe
         etat.set(d.id, { sales, avant: await localsnapshot.avant(taskId, d.id, d.path, onLog) });
       }

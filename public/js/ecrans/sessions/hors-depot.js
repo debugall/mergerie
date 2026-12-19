@@ -242,6 +242,9 @@ function localCard(t) {
   ], [
     `<button class="btn btn-icon btn-sm" data-ledit="${t.id}" title="${esc(tr('local.edit-title'))}"><svg class="ico"><use href="#i-edit"/></svg></button>`,
     `<button class="btn btn-icon btn-sm" data-lcopy="${t.id}" title="${esc(tr('local.title.duplicate'))}"><svg class="ico"><use href="#i-copy"/></svg></button>`,
+    // Rejouer (`rejeu.js`) : seulement quand un dossier est un dépôt git dont on connaît le commit de départ.
+    rejouable(t.dirs)
+      ? `<button class="btn btn-icon btn-sm" data-lreplay="${t.id}" title="${esc(tr('local.title.replay'))}"><svg class="ico"><use href="#i-refresh"/></svg></button>` : '',
     shareBtn('local', t),
     hideBtn('local', t),
     estAMoi(t) ? `<button class="btn btn-icon btn-sm btn-danger" data-ldel="${t.id}" title="${esc(tr('local.remove'))}"><svg class="ico"><use href="#i-close"/></svg></button>` : '',
@@ -403,6 +406,8 @@ function renderLocalTasks() {
     () => openLocalTaskEdit(Number(b.dataset.ledit)).catch((e) => toast(explainError(e.message), true))));
   $$('#localList [data-lcopy]').forEach((b) => b.addEventListener('click',
     () => dupliquerLocalTask(Number(b.dataset.lcopy)).catch((e) => toast(explainError(e.message), true))));
+  $$('#localList [data-lreplay]').forEach((b) => b.addEventListener('click',
+    () => rejouerLocalTask(Number(b.dataset.lreplay)).catch((e) => toast(explainError(e.message), true))));
   $$('#localList [data-ldel]').forEach((b) => b.addEventListener('click', async () => {
     if (!await confirmDialog({ text: tr('local.confirm-delete'), confirmLabel: tr('ui.delete') })) return;
     try { await api(`/local-tasks/${b.dataset.ldel}`, { method: 'DELETE' }); toast(tr('local.deleted')); loadTasks(); }

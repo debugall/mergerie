@@ -472,6 +472,15 @@ function perimetreCible(task, tg) {
 /* PLACER LA BRANCHE D'UNE CIBLE dans son clone, avant que l'agent n'y touche : clone à jour, worktree propre,
    branche reprise, créée ou recréée — et le commit de départ de la passe. Commun à la passe par cible
    (`execOnTarget`) et à la passe commune (`session/commune`), qui prépare ainsi chacun de ses dépôts. */
+/* Le commit d'un rejeu doit être dans le clone. Il y est presque toujours (il était sur `origin/<base>` ou sur
+   la branche reprise) ; sinon on le demande au remote, et un commit introuvable le dit plutôt que de coder ailleurs. */
+async function assurerCommit(cwd, sha, onLog) {
+  const present = async () => git.run('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd }).then(() => true, () => false);
+  if (await present()) return;
+  try { await git.run('git', ['fetch', 'origin', sha], { cwd, onLog }); } catch { /* vérifié juste après */ }
+  if (!(await present())) throw new Error(t('err.task.replay-sha-missing', { sha: String(sha).slice(0, 10) }));
+}
+
 async function preparerCible(task, tg, { allowCreate, doResume, onLog }) {
   const cfg = getConfig();
   const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id);
@@ -494,6 +503,7 @@ async function preparerCible(task, tg, { allowCreate, doResume, onLog }) {
      local. Le push refusera en fast-forward — un échec qui se voit et se répare —, là où
      l'écrasement, lui, ne se voit jamais. `reconcileTargets` applique déjà cette règle. */
   const nonPousses = hasLocal && hasRemote ? await git.nonPousses(cwd, tg.branch) : 0;
+  let refDepart = `origin/${base}`;   // ce qui désigne le point de départ, gardé avec son SHA à la première passe
   if (tg.recreate_branch) {
     /* LA BRANCHE DE DÉPART A CHANGÉ : la branche de travail repart de la nouvelle. Déjà poussée, elle le sera en
        force (`--force-with-lease`) ; le drapeau tombe ici, le local porte désormais la bonne base. */
@@ -505,7 +515,9 @@ async function preparerCible(task, tg, { allowCreate, doResume, onLog }) {
       ? t('log.task.branch-keep', { branch: tg.branch, n: nonPousses, count: nonPousses })
       : t('log.task.branch-local', { branch: tg.branch }));
     await git.checkoutBranch(cwd, tg.branch, onLog);
+    refDepart = tg.branch;
   } else if (hasRemote) {
+    refDepart = `origin/${tg.branch}`;
     onLog(t('log.task.branch-remote', { branch: tg.branch }));
     await git.createBranchFrom(cwd, tg.branch, `origin/${tg.branch}`, onLog);
     /* Une branche déjà poussée — celle d'une MR à corriger, souvent celle d'un collègue — peut
@@ -518,6 +530,13 @@ async function preparerCible(task, tg, { allowCreate, doResume, onLog }) {
         throw configagent.erreur(t('err.agent-config.touched', { branch: tg.branch, files: examen.fichiers.join(', ') }), examen);
       }
     }
+  } else if (allowCreate && tg.replay_sha) {
+    /* UN REJEU : la branche part du commit d'où l'originale était partie, pas de `origin/<base>` d'aujourd'hui —
+       sinon on comparerait deux modèles sur deux codes différents. */
+    await assurerCommit(cwd, tg.replay_sha, onLog);
+    onLog(t('log.task.branch-replay', { branch: tg.branch, sha: String(tg.replay_sha).slice(0, 10) }));
+    await git.createBranchFrom(cwd, tg.branch, tg.replay_sha, onLog);
+    refDepart = tg.replay_sha;
   } else if (allowCreate) {
     onLog(t('log.task.branch-create', { branch: tg.branch, base }));
     await git.createBranchFrom(cwd, tg.branch, `origin/${base}`, onLog);
@@ -532,6 +551,12 @@ async function preparerCible(task, tg, { allowCreate, doResume, onLog }) {
      rien ici ne vaut de faire échouer un codage. */
   let shaDepart = null;
   try { shaDepart = await git.headSha(cwd); } catch { shaDepart = null; }
+  /* …et LE POINT DE DÉPART DE LA SESSION, à la première passe seulement : ce qu'un rejeu reprendra. Jamais
+     réécrit ensuite (les bornes des passes, elles, ne gardent que la dernière). */
+  if (shaDepart && !tg.start_sha) {
+    setTarget(tg.id, { start_sha: shaDepart, start_ref: refDepart });
+    tg.start_sha = shaDepart;
+  }
   return { cfg, repo, cwd, base, shaDepart };
 }
 

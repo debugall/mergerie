@@ -1253,6 +1253,10 @@ const REGISTRE = [
         base_branch: tg.base_branch || null,
         status: tg.status,
         commit_sha: tg.commit_sha || null,
+        // Le point de départ (un commit du remote) : partagé, un collègue peut rejouer la session.
+        start_sha: tg.start_sha || null,
+        start_ref: tg.start_ref || null,
+        replay_sha: tg.replay_sha || null,
         push_command: tg.push_command || null,
         mr_iid: tg.mr_iid == null ? null : tg.mr_iid,
         mr_url: tg.mr_url || null,
@@ -1338,6 +1342,7 @@ const REGISTRE = [
           output_path: item.output ? ctx.ecrireDisque(`tasks/${task.uid}`, `target-${item.uid}.md`, item.output) : null,
           base_branch: item.base_branch || null, status: item.status || 'new',
           commit_sha: item.commit_sha || null, push_command: item.push_command || null,
+          start_sha: item.start_sha || null, start_ref: item.start_ref || null, replay_sha: item.replay_sha || null,
           mr_iid: item.mr_iid == null ? null : item.mr_iid, mr_url: item.mr_url || null,
           mr_target: item.mr_target || null, mr_merged: item.mr_merged ? 1 : 0,
           mr_conflicts: item.mr_conflicts ? 1 : 0, force_push: item.force_push ? 1 : 0,
@@ -1477,7 +1482,7 @@ const REGISTRE = [
     table: 'local_task_dir', famille: 'P', uidPropre: true, parent: 'local_task', liste: 'dirs', fusion: 'parent',
     locales: ['path', 'session_key', 'session_backend', 'session_cwd', 'output_path',
       'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto', 'espace_nom',
-      'branche_session'],
+      'branche_session', 'start_sha', 'replay_sha'],
     note: '`path` est vidé et gelé : le chemin vit dans `local_dir_map`, sur le poste qui le '
       + 'connaît. La ligne porte `dir_hash`, `dir_label` et `owner`, qui eux voyagent — chez le '
       + 'voisin la session se relit avec son libellé, et « Relancer » est refusé plutôt que de '
