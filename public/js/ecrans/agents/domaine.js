@@ -77,6 +77,7 @@ async function ouvrirConnaissance(a, { pending = false } = {}) {
       ${v.workflows ? `<span class="badge">${esc(tr('agents.wf.badge', { n: v.workflows.workflows, count: v.workflows.workflows }))}</span>` : ''}
     </button>`).join('') || `<div class="muted">${esc(tr('agents.knowledge.none'))}</div>`;
   const choisie = pending ? (vs.find((v) => v.status === 'pending') || vs[0]) : (vs.find((v) => v.status === 'active') || vs[0]);
+  connaissancePleinEcran(false);   // chaque ouverture repart à la taille normale
   $('#knowledgeModal').hidden = false;
   if (choisie) await montrerVersion(choisie.version);
 }
@@ -164,6 +165,30 @@ function diffLignesHtml(avant, apres) {
 }
 
 onEl($('#knowledgeClose'), 'click', () => { $('#knowledgeModal').hidden = true; });
+
+/* PLEIN ÉCRAN de la connaissance : la fenêtre perd sa marge et ses plafonds de hauteur, le document (ou les
+   workflows, ou le diff) prend toute la place. Échap en sort AVANT de fermer la fenêtre. */
+const connaissanceEnPlein = () => !!$('#knowledgeModal > .modal-box.knowledge-plein');
+function connaissancePleinEcran(plein) {
+  const boite = $('#knowledgeModal > .modal-box');
+  const b = $('#knowledgeFullscreen');
+  if (!boite || !b) return;
+  boite.classList.toggle('knowledge-plein', plein);
+  const lib = tr(plein ? 'agents.knowledge.fullscreen-exit' : 'agents.knowledge.fullscreen');
+  b.title = lib;
+  b.setAttribute('aria-label', lib);
+  b.setAttribute('aria-pressed', plein ? 'true' : 'false');
+  b.innerHTML = `<svg class="ico ico-sm"><use href="#i-${plein ? 'shrink' : 'expand'}"/></svg>`;
+  window.dispatchEvent(new Event('resize'));   // les diagrammes de workflows se recadrent
+}
+onEl($('#knowledgeFullscreen'), 'click', () => connaissancePleinEcran(!connaissanceEnPlein()));
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || $('#knowledgeModal').hidden || !connaissanceEnPlein()) return;
+  if ($$('.modal').filter((m) => !m.hidden).pop() !== $('#knowledgeModal')) return;   // une fenêtre par-dessus : c'est elle qu'Échap ferme
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  connaissancePleinEcran(false);
+});
 onEl($('#knowledgeVersions'), 'click', (e) => {
   const b = e.target.closest('.knowledge-version');
   if (b) montrerVersion(Number(b.dataset.id));

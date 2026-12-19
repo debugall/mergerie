@@ -1900,6 +1900,9 @@ le reste, une retouche à la main la garde, et le dépôt de données partagé d
 **`Exporter en HTML`** télécharge les workflows en **une seule page**, à transmettre : elle s'ouvre dans
 n'importe quel navigateur, sans Mergerie ni réseau, garde ton thème et ta langue, ne nomme Mergerie nulle
 part et reste navigable — mêmes boutons de workflow, vue d'ensemble, diagrammes et bulles au clic.
+Le bouton **plein écran**, en haut à droite de la fenêtre *Connaissance*, lui donne tout l'écran — document,
+workflows, diff ou édition ; il revient à la taille normale d'un nouveau clic ou avec Échap, sans fermer la
+fenêtre, et chaque ouverture repart à la taille normale.
 
 **Et la carte rejoint les reviews.** La carte cite des chemins, une merge request porte les siens : le
 croisement se fait tout seul, sans IA et sans réseau — comme le badge « risque ». Une merge request qui

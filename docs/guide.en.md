@@ -1810,6 +1810,9 @@ it, and the team's shared data repository carries it. **`Export as HTML`** downl
 **a single page** to hand to someone else: it opens in any browser without Mergerie or a network, keeps
 your theme and language, does not name Mergerie anywhere and stays navigable — the same workflow
 buttons, overview, diagrams and bubbles on click.
+The **full screen** button, at the top right of the *Knowledge* window, gives it the whole screen — document,
+workflows, diff or editing; another click or Esc brings it back to its normal size without closing the
+window, and every opening starts at the normal size.
 
 **And the map joins the reviews.** The map quotes paths, a merge request carries its own: the crossing
 happens on its own, with no AI and no network — like the “risk” badge. A merge request that touches those

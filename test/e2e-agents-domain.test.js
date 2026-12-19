@@ -129,6 +129,36 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
   });
 
+  /* LE PLEIN ÉCRAN de la connaissance : la boîte prend la fenêtre, Échap en sort sans fermer, et une nouvelle
+     ouverture repart à la taille normale. */
+  test('« Plein écran » agrandit la connaissance ; Échap en sort sans fermer la fenêtre', async () => {
+    await allerAgents();
+    await carteDomaine().locator('.btn-agent-knowledge').click();
+    await page.waitForSelector('#knowledgeModal:not([hidden])');
+    const boite = page.locator('#knowledgeModal > .modal-box');
+    const largeurAvant = (await boite.boundingBox()).width;
+    await page.locator('#knowledgeFullscreen').click();
+    await page.waitForSelector('#knowledgeFullscreen[aria-pressed="true"]');
+    await page.waitForFunction(() => {
+      const r = document.querySelector('#knowledgeModal > .modal-box').getBoundingClientRect();
+      // `scrollbar-gutter: stable` (une fenêtre ouverte) réserve la gouttière : la boîte s'arrête juste avant.
+      return r.width >= window.innerWidth - 20 && r.top <= 0.5 && r.left <= 0.5;
+    });
+    assert.ok((await boite.boundingBox()).width > largeurAvant, 'plus large qu’avant');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#knowledgeFullscreen[aria-pressed="false"]');
+    assert.equal(await page.locator('#knowledgeModal').isVisible(), true, 'Échap sort du plein écran, la fenêtre reste');
+    await page.locator('#knowledgeFullscreen').click();
+    await page.waitForSelector('#knowledgeFullscreen[aria-pressed="true"]');
+    await page.locator('#knowledgeClose').click();
+    await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
+    await carteDomaine().locator('.btn-agent-knowledge').click();
+    await page.waitForSelector('#knowledgeModal:not([hidden])');
+    await page.waitForSelector('#knowledgeFullscreen[aria-pressed="false"]');
+    await page.locator('#knowledgeClose').click();
+    await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
+  });
+
   /* L'EXPORT : une page à donner à quelqu'un qui n'a pas Mergerie. Elle est ouverte ici depuis le
      disque, dans un contexte HORS LIGNE : si elle demandait quoi que ce soit au serveur, elle
      ne marcherait pas chez son destinataire. */
