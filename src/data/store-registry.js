@@ -2116,7 +2116,9 @@ const REGISTRE = [
       // Les URL des registres publics (contrôle au registre) : un miroir ou un proxy d'entreprise ne se partage pas.
       'registry_urls',
       // La carte des entités : le binaire sem est installé (ou non) sur CETTE machine.
-      'sem_enabled', 'sem_bin'],
+      'sem_enabled', 'sem_bin',
+      // Les pipelines, fonction expérimentale : chacun les essaie sur SON poste.
+      'pipelines_enabled'],
     partagees: [
       // Où est la forge, Jira : une équipe en a UNE. Le jeton, lui, reste de poste.
       'gitlab_url', 'github_url', 'jira_url', 'confluence_url',

@@ -21,6 +21,7 @@ describe('Pipelines — Diagnostic et Tests de bout en bout', () => {
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     await app.configure({ review_explain: '0' });
     appR = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'dt-app-')));
     testsR = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'dt-tests-')));

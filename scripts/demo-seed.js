@@ -293,6 +293,8 @@ db.prepare(`UPDATE config SET gitlab_url = ?, access_token = '', jira_url = ?, a
   .run('https://gitlab.demo', 'https://jira.demo',
     // Des consignes permanentes remplies : un champ vide ne montrerait pas à quoi il sert.
     'Commente en français.\nLance `npm run check` avant de committer.\nN’ajoute aucune dépendance sans le demander.');
+// Les pipelines sont expérimentaux (décochés d'office) : la démo les montre, cochés dans Réglages → Général.
+db.prepare("UPDATE local_config SET pipelines_enabled = '1' WHERE id = 1").run();
 
 // Un autre binaire que le défaut : la modale de session montre alors son sélecteur « Binaire ».
 const cliOllama = db.prepare(`INSERT INTO agent_cli (name, bin, args, env, timeout_ms, backend, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 'claude', ?, ?)`)

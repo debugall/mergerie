@@ -10,6 +10,7 @@
    — Horaire : pas de rattrapage — un créneau manqué (serveur arrêté) est perdu ; le créneau est marqué
      AVANT de lancer. */
 const db = require('../../db');
+const { actif } = require('./actif');
 const events = require('../../core/events');
 const { t } = require('../../core/i18n');
 const { getConfig } = require('../../data/config');
@@ -148,7 +149,7 @@ function filtre(d, nom, payload, perimetre) {
 }
 
 function recevoir(nom, payload = {}) {
-  if (demoMode.isDemo()) return [];
+  if (demoMode.isDemo() || !actif()) return [];
   const partis = [];
   for (const { p, d } of armes('declencheur.evenement')) {
     if (d.params.evenement !== nom) continue;
@@ -227,7 +228,7 @@ async function tickHoraires(now = stock.horloge.maintenant()) {
 /* Un ticket passe dans le statut visé (surveillance Jira), ou des tickets sont cochés dans « Mes tickets » :
    un lancement par ticket. `ticket` : { key, summary, context, status? }. */
 function ticketChange(ticket, { statut = null, coche = false } = {}) {
-  if (demoMode.isDemo()) return [];
+  if (demoMode.isDemo() || !actif()) return [];
   const partis = [];
   const normal = (s) => String(s || '').trim().toLowerCase();
   for (const { p, d } of armes('declencheur.ticket')) {
@@ -320,6 +321,7 @@ function budgetJira(definition) {
 
 async function tick(now = stock.horloge.maintenant()) {
   rafraichirAbonnements();
+  if (!actif()) return [];   // coupés : pas d'horaire, rien qui attende son tour ne part
   const a = viderAttente(now);
   const b = await tickHoraires(now);
   return [...a, ...b];

@@ -35,6 +35,8 @@ describe('Live — direct et veille, zone par zone', () => {
 
   before(async () => {
     app = await startApp();
+    // Les pipelines sont expérimentaux : activés, pour que l'horaire armé (« Release du soir ») arrive dans « Ce qui arrive ».
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });
     await app.configure();
     ({ db } = app);
     ids = await seed.creerDepots(app, ['grp/alpha', 'grp/beta']);

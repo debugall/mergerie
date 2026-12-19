@@ -17,6 +17,7 @@ describe('Pipelines — déclencheurs automatiques et garde-fous', () => {
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     await app.configure();
     n = installer();
     pipeline = n.pipeline;
@@ -183,6 +184,26 @@ describe('Pipelines — déclencheurs automatiques et garde-fous', () => {
     await emettre('jenkins.job.finished', { source: 'jenkins', path: 'equipe/build', number: 13, result: 'FAILURE', ok: false, url: 'https://ci.test/13' });
     assert.equal(runs(uid).length, 1);
     assert.equal(n.passages(runs(uid)[0].id, 'a')[0].params.texte, 'Console rouge : equipe/build → FAILURE (https://ci.test/13)');
+  });
+
+  /* FONCTION EXPÉRIMENTALE : décochée dans Réglages, un déclencheur pourtant armé ne lance rien — ni sur un
+     événement, ni sur un ticket. Recochée, le même événement le fait partir. */
+  test('pipelines coupés dans Réglages : un déclencheur armé ne part pas ; rallumés, il repart', async () => {
+    instantane();
+    const uid = await creer('declencheur.evenement', { evenement: 'test.coupe', simultanes: 5 });
+    const ticket = await creer('declencheur.ticket', { statut: 'Coupé', depots: depotsDecl(), simultanes: 5 });
+    await app.api('PUT', '/api/config', { pipelines_enabled: '0' });
+    try {
+      await emettre('test.coupe', { n: 1 });
+      assert.equal(runs(uid).length, 0, 'coupés : l’événement ne lance rien');
+      assert.deepEqual(declencheurs.ticketChange({ key: 'PROJ-9', summary: 'x' }, { statut: 'Coupé' }), []);
+      assert.equal(runs(ticket).length, 0, 'ni un ticket');
+    } finally {
+      await app.api('PUT', '/api/config', { pipelines_enabled: '1' });
+    }
+    await emettre('test.coupe', { n: 2 });
+    assert.equal(runs(uid).length, 1, 'rallumés : il part');
+    assert.equal(declencheurs.ticketChange({ key: 'PROJ-9', summary: 'x' }, { statut: 'Coupé' }).length, 1, 'le ticket aussi');
   });
 
   test('U-DEC-08 U-DEC-09 A-DEC-04 plafond par jour → refus écrit dans le journal ; simultanés : « mettre en attente » (un seul, le dernier) / « ignorer »', async () => {

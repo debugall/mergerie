@@ -287,6 +287,7 @@ PL_ACTIONS['ticket-lancer'] = async (b) => {
 
 /* LA PALETTE (Ctrl+K) : « Pipelines », et le nom de chaque pipeline. */
 function plPaletteActions() {
+  if (!PL.actif) return [];
   return [
     { label: tr('plui.palette.aller'), tab: 'task', run: () => plOuvrirPipelines() },
     ...PL.pipelines.map((p) => ({ label: tr('plui.palette.pipeline', { nom: p.name }), tab: 'task', run: () => plAllerAuPipeline(p.uid) })),

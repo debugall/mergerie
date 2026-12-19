@@ -437,6 +437,11 @@ le front comme du texte passe par `test/helpers/front.js` (`lireFront()`, `lireF
   modale porte `#taskSourceSwitch` (création seulement, `majSourceModale` dans `showTaskModal`), qui rouvre l'autre
   saveur en gardant libellé et demande. Stockage, routes (`/api/local-tasks`) et moteur (`localcoder`) restent ceux du
   hors dépôt : leur fusion est l'étape suivante. Tests : `test/helpers/devia.js` (`ongletSessions`).
+- **Les pipelines sont expérimentaux** : réglage de poste `pipelines_enabled` (`local_config`, décoché ; la migration
+  `39-pipelines-experimental` le coche sur une base qui a déjà un pipeline ou un lancement). `jobs/pipeline/actif.js`
+  le lit : coupés, `declencheurs.recevoir` / `ticketChange` / `tick` ne lancent rien, `attentes` et le Live les
+  ignorent ; `/api/status` porte `pipelinesActifs`, que le front suit (`poserPipelinesActifs` cache le sous-onglet,
+  `plActiver` arrête les relectures, vide palette et cockpit). L'API reste servie.
 - **« Ce qui m'attend » : une liste, quatre affichages** (point 1 de `doublons.md`). `jobs/attentes.js` — `lister()`
   rend `{ total, items }`, un item `{ genre, source, id, titre, depuis, urgence, lien, detail }` (genres question,
   plan, chaine, erreur, pipeline ; sources code, local, explore, ask, pipeline ; urgence 3/2/1), trié urgence puis

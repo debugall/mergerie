@@ -33,6 +33,7 @@ async function relire(page) {
 
 async function monter({ viewport = { width: 1500, height: 950 }, ouvrir = true } = {}) {
   const app = await helpers.startApp();
+  await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
   // eslint-disable-next-line global-require
   const outil = require('./pipeline-noeuds').installer();
   const navigateur = await helpers.lancerNavigateur();

@@ -14,6 +14,7 @@ describe('Pipelines — CRUD par l’API et données', () => {
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     await app.configure();
     const repo = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'crud-')));
     repoId = (await app.api('POST', '/api/repos', { url: repo.url, project: projet })).body.id;

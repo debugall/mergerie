@@ -19,6 +19,7 @@ describe('Pipelines — partage par le dépôt de données', () => {
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     // Après `startApp()` : ce module charge `src/`.
     // eslint-disable-next-line global-require
     store = require('../src/data/store');

@@ -426,6 +426,14 @@
             </div>
         </div>
 
+        <!-- LES FONCTIONS EXPÉRIMENTALES : ce qui évolue encore, à activer sur CE poste. Décoché, l'écran n'existe
+             pas et rien ne part tout seul. -->
+        <div class="form">
+            <h3 data-i18n="settings.experimental.titre">Fonctions expérimentales</h3>
+            <label class="inline-check"><input form="configForm" name="pipelines_enabled" type="checkbox" /> <span data-i18n="settings.lbl.pipelines-enabled">Pipelines : dessiner, lancer et suivre des enchaînements d'opérations</span>
+                <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.pipelines-enabled" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+        </div>
+
         <!-- ENREGISTRER, DEPUIS GÉNÉRAL AUSSI. Ce sous-onglet porte huit réglages de base (brief
              du matin, rétention, MR dormante, les quatre cases d'une nouvelle session…) et
              n'avait AUCUN bouton d'enregistrement : les champs appartiennent au formulaire

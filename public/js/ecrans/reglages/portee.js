@@ -144,6 +144,8 @@ async function loadConfig() {
   // La carte des entités (sem) : DÉCOCHÉE d'office, le chemin du binaire de ce poste.
   if (f.sem_enabled) f.sem_enabled.checked = String(c.sem_enabled) === '1';
   if (f.sem_bin) f.sem_bin.value = c.sem_bin || '';
+  // Les pipelines (expérimental) : décochés d'office, de ce poste.
+  if (f.pipelines_enabled) f.pipelines_enabled.checked = String(c.pipelines_enabled) === '1';
   majAvertSem();
   majMotifsTests();
   syncReviewAutoMax();

@@ -3820,6 +3820,11 @@ In both cases the refusal is immediate and says which of the two reasons applies
 
 ## Pipelines
 
+> **An experimental feature, to switch on.** Pipelines are still evolving: they only appear once ticked in
+> **Settings → General → Experimental features** (a setting of this machine). Unticked, the sub-tab disappears and no
+> automatic trigger (schedule, event, ticket) fires — nothing is deleted: saved pipelines stay, and a run already
+> started finishes. A machine that had already drawn or run a pipeline before this setting keeps it ticked.
+
 **AI Dev → Pipelines.** A pipeline is a sequence of operations you **draw**: **nodes** placed on a canvas,
 linked by arrows, run on an input — a ticket, repositories and their branches, a merge request. Each node
 is an operation Mergerie already knows, and the object it produces is the usual one: a session in AI Dev, a

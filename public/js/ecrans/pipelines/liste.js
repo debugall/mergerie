@@ -7,12 +7,21 @@
    RELU, PAS RÉÉCRIT. Toutes les trois secondes tant qu'un lancement est ouvert et que l'écran est affiché, toutes
    les quinze sinon (un déclencheur automatique peut partir seul). Chaque section compare son HTML à celui d'avant :
    rien n'a changé, rien ne bouge — ni le champ de recherche, ni une réponse en cours de frappe. */
-// @expose plAfficherListe, plCharger
+// @expose plActiver, plAfficherListe, plCharger
 
 const PL = {
   pipelines: [], ouverts: [], finis: [], totalFinis: 0, modeles: null, origines: {}, catalogue: null,
   charge: false, seq: 0, tic: 0, html: {}, nAToi: -1,
+  actif: false,   // fonction expérimentale : suit `pipelinesActifs` de /api/status
 };
+/* ACTIVÉS OU NON (Réglages → Général). Coupés : plus aucune relecture, rien dans le cockpit, la palette ni le bouton
+   d'un ticket — l'écran d'avant les pipelines. Rallumés : on relit tout de suite ce qui est ouvert. */
+function plActiver(on) {
+  const avant = PL.actif;
+  PL.actif = !!on;
+  if (!PL.actif) { PL.pipelines = []; PL.ouverts = []; }
+  if (PL.actif && !avant) plChargerOuverts();
+}
 /* Les gestes de l'écran, par nom : `data-action="pl-…"` sur un bouton mène ici (voir `gestes.js`). */
 const PL_ACTIONS = {};
 
@@ -294,7 +303,7 @@ function plAfficherListe() {
 }
 
 setInterval(() => {
-  if (document.hidden) return;
+  if (document.hidden || !PL.actif) return;
   PL.tic += 1;
   const lent = PL.tic % 5 === 0;
   if (plSurLancement()) { plRafraichirLancement(); if (lent) plChargerOuverts(); return; }

@@ -669,7 +669,7 @@ function aVenir(maintenant) {
     if (s) out.push({ type: p.quoi === 'run' ? 'programmation' : 'relance', at: p.at, titre: court(s.label || s.prompt) });
   }
   // Les pipelines armés sur un horaire : leur prochain créneau.
-  for (const p of pipelines.tous()) {
+  for (const p of (require('./pipeline/actif').actif() ? pipelines.tous() : [])) {
     if (!p.enabled || p.draft) continue;
     const d = declencheurDe(p);
     if (!d || d.type !== 'declencheur.horaire') continue;

@@ -16,6 +16,7 @@ describe('Pipelines — un lancement de bout en bout', () => {
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     await app.configure({ review_explain: '0' });
     repo = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'pl-app-')));
     app.state.mrs[projet] = app.state.mrs[projet] || [];

@@ -24,6 +24,7 @@ describe('Pipelines — les flèches à l’écran', { skip: dispo ? false : MSG
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     exemple = (await app.api('GET', '/api/pipeline-models')).body.modeles.find((m) => m.cle === 'ticket-mr').definition;
     catalogue = (await app.api('GET', '/api/pipeline-node-types')).body;
     navigateur = await lancerNavigateur();

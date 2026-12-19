@@ -221,6 +221,7 @@ async function refreshStatus() {
     jiraConfigured = !!s.jiraConfigured;
     setupAutoRefreshPolling(s.autoRefreshMinutes); // (re)configure le polling front si besoin
     $('#dryBadge').hidden = !s.dryRun;
+    poserPipelinesActifs(!!s.pipelinesActifs);   // fonction expérimentale : le sous-onglet suit le réglage
     /* La pastille ORANGE de Dev IA : ce que le cockpit range « à toi ». Le badge bleu, lui, compte les
        sessions jamais lancées — l'un dit ce qui reste à faire, l'autre ce qui t'attend maintenant. */
     const aToi = $('#navATOiTask');

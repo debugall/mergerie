@@ -1,6 +1,6 @@
 'use strict';
 /* Dev IA : l'état des sessions, les sous-onglets codage / exploration, miennes / équipe / toutes. */
-// @expose allTasks, fmtDateTime, questions, renderTasks, revelerSession, revelerSessionLocale, taskKind, TASK_STATUS
+// @expose allTasks, fmtDateTime, poserPipelinesActifs, questions, renderTasks, revelerSession, revelerSessionLocale, taskKind, TASK_STATUS
 /* ---------- Dev IA : sessions de codage et d'exploration ----------
    Une session porte sur UN OU PLUSIEURS projets, chacun avec sa branche.
    - Codage    : l'IA modifie le code de chaque projet → commit / push / MR PAR PROJET.
@@ -46,6 +46,15 @@ function changerVueTask(vue) {
 poserVueTask();
 $$('#tab-task .subnav [data-vue="cockpit"]').forEach((b) => b.addEventListener('click', () => { changerVueTask('cockpit'); loadCockpit(); }));
 $$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => b.addEventListener('click', () => { changerVueTask('pipelines'); plAfficherListe(); }));
+/* LES PIPELINES SONT EXPÉRIMENTAUX (Réglages → Général) : leur sous-onglet n'apparaît qu'activés. Coupés pendant qu'on
+   les regarde, on revient à la liste des sessions. Appelé à chaque relecture de /api/status. */
+function poserPipelinesActifs(on) {
+  $$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => { b.hidden = !on; });
+  plActiver(on);
+  if (!on && taskVue === 'pipelines') changerVueTask('liste');
+}
+// Cachés jusqu'à la première réponse du serveur — sans toucher à la vue retenue, que cette réponse tranchera.
+$$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => { b.hidden = true; });
 // La pastille orange du menu (« à toi ») mène au cockpit : son clic remonte ensuite au bouton de Dev IA.
 const pastilleAToi = $('#navATOiTask');
 if (pastilleAToi) pastilleAToi.addEventListener('click', () => changerVueTask('cockpit'));

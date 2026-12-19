@@ -4009,6 +4009,12 @@ configurée. En **mode démo**, en revanche, aucune commande n'est lancée : le 
 
 ## Pipelines
 
+> **Fonction expérimentale, à activer.** Les pipelines évoluent encore : ils n'apparaissent qu'une fois cochés dans
+> **Réglages → Général → Fonctions expérimentales** (réglage de ce poste). Décochés, le sous-onglet disparaît et aucun
+> déclencheur automatique (horaire, événement, ticket) ne part — rien n'est supprimé : les pipelines enregistrés
+> restent, et un lancement déjà parti va au bout. Un poste qui avait déjà dessiné ou lancé un pipeline avant ce
+> réglage le garde coché.
+
 **Dev IA → Pipelines.** Un pipeline est un enchaînement d'opérations que tu **dessines** : des **nœuds**
 posés sur un canevas, reliés par des flèches, lancé sur une entrée — un ticket, des dépôts et leurs
 branches, une merge request. Chaque nœud est une opération que Mergerie sait déjà faire, et l'objet qu'il
