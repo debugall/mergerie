@@ -11,6 +11,7 @@ const i18n = require('../../core/i18n');
 const { t } = i18n;
 const jira = require('../../integrations/jira');
 const notify = require('../../core/notify');
+const { noterMerge } = require('../../data/mr-merge');
 const notes = require('../../notes/notes');
 const jobs = require('../../jobs');
 const forge = require('../../forge');
@@ -337,6 +338,8 @@ app.post('/api/tasks/:id/targets/:tid/merge', wrap(async (req, res) => {
     const linked = db.prepare('SELECT * FROM mr WHERE repo_id = ? AND iid = ?').get(tg.repo_id, eff.iid);
     if (linked) {
       db.prepare('UPDATE mr SET closed_seen = 1 WHERE id = ?').run(linked.id);
+      if (merged.merge_commit_sha) db.prepare('UPDATE mr SET merge_commit_sha = COALESCE(merge_commit_sha, ?) WHERE id = ?').run(merged.merge_commit_sha, linked.id);
+      noterMerge(linked.id, merged.merged_at || now);   // la date, et l'événement `mr.merged` (déclencheurs de pipeline)
       db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)')
         .run('mr_merged', linked.iid, tg.project, linked.author || '', linked.title || '', now);
       notify.push('mr_merged', { mr_id: linked.id, iid: linked.iid, project: tg.project, title: linked.title || '', mine: true });

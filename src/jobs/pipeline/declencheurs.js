@@ -120,6 +120,13 @@ function produitPar(uid, nom, payload) {
 /* Le payload, traduit en périmètre quand il porte une MR, une vérification ou une session. */
 function perimetreDe(nom, payload) {
   try {
+    /* UNE MR MERGÉE : sa branche source est souvent supprimée avec le merge — le périmètre est la BRANCHE CIBLE, au
+       commit de merge. C'est ce qu'on vérifie, tague ou déploie après un merge. */
+    if (nom === 'mr.merged' && payload.mr_id) {
+      const [p] = depots.perimetreDeMr(payload.mr_id);
+      const sha = /^[0-9a-f]{7,40}$/i.test(String(payload.merge_commit_sha || '')) ? payload.merge_commit_sha : null;
+      return [{ ...p, head: p.base, head_sha: sha }];
+    }
     if (payload.mr_id) return depots.perimetreDeMr(payload.mr_id);
     if (nom === 'verify.finished') {
       const v = db.prepare('SELECT targets_json FROM verification WHERE id = ?').get(payload.verification_id);

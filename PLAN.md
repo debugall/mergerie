@@ -437,6 +437,11 @@ le front comme du texte passe par `test/helpers/front.js` (`lireFront()`, `lireF
   modale porte `#taskSourceSwitch` (création seulement, `majSourceModale` dans `showTaskModal`), qui rouvre l'autre
   saveur en gardant libellé et demande. Stockage, routes (`/api/local-tasks`) et moteur (`localcoder`) restent ceux du
   hors dépôt : leur fusion est l'étape suivante. Tests : `test/helpers/devia.js` (`ongletSessions`).
+- **`mr.merged`** (événement du contrat, déclencheur Événement des pipelines) : émis par `data/mr-merge.js`
+  (`noterMerge`) à la transition `merged_at` NULL → date — la découverte (`notes/discover.js`, MR disparue que la
+  forge dit mergée) et les deux « Merger » (`mrs-commentaires`, `tasks-actions`, qui posent `closed_seen` et que la
+  découverte ne reverra pas) y passent tous ; rien au-delà de 24 h. Périmètre : branche cible, au
+  `merge_commit_sha`.
 - **Les pipelines sont expérimentaux** : réglage de poste `pipelines_enabled` (`local_config`, décoché ; la migration
   `39-pipelines-experimental` le coche sur une base qui a déjà un pipeline ou un lancement). `jobs/pipeline/actif.js`
   le lit : coupés, `declencheurs.recevoir` / `ticketChange` / `tick` ne lancent rien, `attentes` et le Live les

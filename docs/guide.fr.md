@@ -4326,13 +4326,21 @@ nœud à jouer ; sans flèche, le lancement se termine aussitôt.
   `weekly mon,thu 07:00` ou `monthly 15 07:00`. Facultatif : sauter le créneau si aucune branche n'a bougé
   depuis le dernier lancement. Il rend `perimetre`.
 - **Événement** — lance le pipeline quand quelque chose se produit dans Mergerie : une merge request
-  découverte (`mr.created`), une review finie (`review.completed`), une vérification finie
+  **ouverte** (`mr.created`) ou **mergée** (`mr.merged`), une review finie (`review.completed`), une vérification finie
   (`verify.finished`), une convergence finie (`converge.finished`), une session finie
   (`session.finished`) — ou un événement de plugin, saisi par son nom. Facultatif, pour filtrer : des
   dépôts, une branche cible, « seulement quand c'est un échec ». Le périmètre est déduit de l'événement
   quand il porte une MR, une vérification ou une session ; si la suite a besoin d'une merge request
-  (Review, Convergence), choisis un événement qui en porte une : MR créée, review finie, convergence
+  (Review, Convergence), choisis un événement qui en porte une : MR ouverte, review finie, convergence
   finie. Il rend `perimetre`, `evenement`, `titre`, `note`, `verdict`, `resultat`, `url`, `chemin`.
+  La liste des événements les nomme en clair (« MR ouverte », « MR mergée »…) ; c'est leur nom technique
+  qui s'enregistre.
+  **MR ouverte / MR mergée : quand ça part.** Mergerie lit la forge à la cadence du rafraîchissement : une
+  MR ouverte ou mergée sur la forge déclenche au tour suivant, pas à la seconde. Une MR mergée **depuis
+  Mergerie** (« Merger » d'un rapport ou d'une session) déclenche tout de suite. « MR mergée » part une fois
+  par MR, et jamais pour un merge de plus de 24 h (Mergerie éteint plusieurs jours, dépôt qu'on vient
+  d'ajouter) : pas de rafale sur l'histoire. Son périmètre est la **branche cible au commit de merge** — la
+  branche source est souvent supprimée avec le merge —, ce qu'on vérifie, tague ou déploie ensuite.
 - **Ticket** — lance le pipeline pour un ticket Jira, un lancement par ticket : quand un ticket surveillé
   (Jira → Surveillés) passe dans le statut indiqué. Facultatifs : ce statut, et les dépôts et branches du
   périmètre — le nom de branche accepte `{{depart.ticket.key}}`. Il rend `ticket` (clé, résumé, contexte)

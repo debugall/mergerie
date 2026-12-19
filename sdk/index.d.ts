@@ -4,7 +4,7 @@
 export type ApiVersion = '1';
 export type Permission = 'events' | 'settings' | 'secrets' | 'db' | 'http' | 'sse' | 'schedule' | 'exec' | 'net' | 'repos' | 'ui.tab' | 'ui.actions' | 'ui.palette' | 'notify' | 'demo' | 'env' | 'services' | 'jobs' | 'agent' | 'storage';
 export type Target = 'mr' | 'mr-badge' | 'session-target' | 'session-target-badge' | 'branch' | 'branch-badge' | 'verification' | 'repo-sheet' | 'repo-row' | 'verify-launch' | 'mr-detail' | 'jira-ticket';
-export type EventName = 'app.ready' | 'app.shutdown' | 'repo.deleted' | 'session.started' | 'session.finished' | 'mr.created' | 'review.completed' | 'converge.finished' | 'verify.finished' | 'jenkins.job.started' | 'jenkins.job.finished' | (string & {});
+export type EventName = 'app.ready' | 'app.shutdown' | 'repo.deleted' | 'session.started' | 'session.finished' | 'mr.created' | 'mr.merged' | 'review.completed' | 'converge.finished' | 'verify.finished' | 'jenkins.job.started' | 'jenkins.job.finished' | (string & {});
 
 /** le serveur écoute et les plugins sont activés (cœur) */
 export interface AppReadyPayload {
@@ -57,6 +57,19 @@ export interface MrCreatedPayload {
   iid: number;
   project: string;
   title: string;
+}
+
+/** une merge request vient d’être mergée — vue au rafraîchissement ou mergée depuis Mergerie ; une fois par MR, jamais pour un merge de plus de 24 h (cœur) */
+export interface MrMergedPayload {
+  /** la version de l'événement dans le contrat */
+  version: number;
+  mr_id: number;
+  iid: number;
+  project: string;
+  title: string;
+  target_branch: string;
+  source_branch: string;
+  merge_commit_sha: string | null;
 }
 
 /** un rapport de review est enregistré (cœur) */
@@ -121,6 +134,7 @@ export interface EventPayloads {
   'session.started': SessionStartedPayload;
   'session.finished': SessionFinishedPayload;
   'mr.created': MrCreatedPayload;
+  'mr.merged': MrMergedPayload;
   'review.completed': ReviewCompletedPayload;
   'converge.finished': ConvergeFinishedPayload;
   'verify.finished': VerifyFinishedPayload;

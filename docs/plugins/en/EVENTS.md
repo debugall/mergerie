@@ -12,6 +12,7 @@ An event is a name (`domain.action`) and a **serialisable** payload that always 
 | [`session.started`](#sessionstarted) | 1 | cœur | une session (codage, exploration, hors dépôt, question) commence à tourner |
 | [`session.finished`](#sessionfinished) | 1 | cœur | une session a fini de tourner (succès, erreur, arrêt, question posée) |
 | [`mr.created`](#mrcreated) | 1 | cœur | une merge request devient connue de Mergerie (découverte sur la forge) |
+| [`mr.merged`](#mrmerged) | 1 | cœur | une merge request vient d’être mergée — vue au rafraîchissement ou mergée depuis Mergerie ; une fois par MR, jamais pour un merge de plus de 24 h |
 | [`review.completed`](#reviewcompleted) | 1 | cœur | un rapport de review est enregistré |
 | [`converge.finished`](#convergefinished) | 1 | cœur | une boucle de convergence s’arrête |
 | [`verify.finished`](#verifyfinished) | 1 | cœur | une vérification objective a rendu son verdict (ou échoué) |
@@ -124,6 +125,33 @@ _(aucun champ en dehors de `version`)_
   "iid": 42,
   "project": "project-example",
   "title": "title-example"
+}
+```
+
+## `mr.merged`
+
+**When** : une merge request vient d’être mergée — vue au rafraîchissement ou mergée depuis Mergerie ; une fois par MR, jamais pour un merge de plus de 24 h. **Source** : cœur. **Version** : 1.
+
+| Champ | Type |
+|---|---|
+| `mr_id` | `number` |
+| `iid` | `number` |
+| `project` | `string` |
+| `title` | `string` |
+| `target_branch` | `string` |
+| `source_branch` | `string` |
+| `merge_commit_sha` | `string | null` |
+
+```json
+{
+  "version": 1,
+  "mr_id": 42,
+  "iid": 42,
+  "project": "project-example",
+  "title": "title-example",
+  "target_branch": "target_branch-example",
+  "source_branch": "source_branch-example",
+  "merge_commit_sha": "merge_commit_sha-example"
 }
 ```
 

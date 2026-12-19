@@ -4118,14 +4118,21 @@ first node to play; with no arrow, the run ends at once.
   nightly release, a check of the main branch every morning. The schedule is written `daily 07:00`,
   `weekly mon,thu 07:00` or `monthly 15 07:00`. Optional: skip the slot if no branch moved since the last
   run. It returns `perimetre`.
-- **Event** — starts the pipeline when something happens in Mergerie: a merge request discovered
-  (`mr.created`), a review finished (`review.completed`), a verification finished (`verify.finished`), a
+- **Event** — starts the pipeline when something happens in Mergerie: a merge request **opened**
+  (`mr.created`) or **merged** (`mr.merged`), a review finished (`review.completed`), a verification finished (`verify.finished`), a
   convergence finished (`converge.finished`), a session finished (`session.finished`) — or a plugin
   event, typed by name. Optional, to filter: repositories, a target branch, “only on failure”. The scope
   is derived from the event when it carries an MR, a verification or a session; if what follows needs a
-  merge request (Review, Convergence), pick an event that carries one: MR created, review finished,
+  merge request (Review, Convergence), pick an event that carries one: MR opened, review finished,
   convergence finished. It returns `perimetre`, `evenement`, `titre`, `note`, `verdict`, `resultat`,
-  `url`, `chemin`.
+  `url`, `chemin`. The event list names them plainly (“MR opened”, “MR merged”…); their technical name is
+  what gets saved.
+  **MR opened / MR merged: when it fires.** Mergerie reads the forge at the refresh pace: an MR opened or
+  merged on the forge fires at the next round, not to the second. An MR merged **from Mergerie** (*Merge* on a
+  report or a session) fires at once. “MR merged” fires once per MR, and never for a merge older than 24 h
+  (Mergerie off for days, a repository just added): no burst over history. Its scope is the **target branch
+  at the merge commit** — the source branch is often deleted with the merge —, what you then verify, tag or
+  deploy.
 - **Ticket** — starts the pipeline for a Jira ticket, one run per ticket: when a watched ticket (Jira →
   Watched) moves into the given status. Optional: that status, and the repositories and branches of the
   scope — the branch name accepts `{{depart.ticket.key}}`. It returns `ticket` (key, summary, context)

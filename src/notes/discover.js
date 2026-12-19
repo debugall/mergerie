@@ -6,6 +6,7 @@ const jira = require('../integrations/jira');
 const notify = require('../core/notify');
 const notes = require('./notes');
 const { etat } = require('../data/localstate');
+const { noterMerge } = require('../data/mr-merge');
 const { t } = require('../core/i18n');
 const git = require('../git/git');
 const mrref = require('../git/mrref');
@@ -104,7 +105,6 @@ async function discoverAll() {
     WHERE id = @id`);
   const insertFeed = db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)');
   const markClosed = db.prepare('UPDATE mr SET closed_seen = 1 WHERE id = ?');
-  const poserMerge = db.prepare('UPDATE mr SET merged_at = ? WHERE id = ? AND merged_at IS NULL');
   const poserFermeture = db.prepare('UPDATE mr SET closed_at = ? WHERE id = ? AND closed_at IS NULL');
   // On ne signale « mergée » que si la MR a été vue ouverte récemment (évite un burst
   // d'événements pour de vieilles MR fantômes au 1er passage). Fenêtre : 7 jours.
@@ -189,9 +189,9 @@ async function discoverAll() {
         let etat = null;
         try {
           const detail = await forge.clientFor(repo).getMergeRequest(cfg, repo.project, g.iid);
-          if (detail && detail.merged_at) { poserMerge.run(detail.merged_at, g.id); etat = 'merged'; }
+          if (detail) poserShas(g.id, detail); // ce qu'il faut pour relire son diff plus tard — et le commit de merge de l'événement
+          if (detail && detail.merged_at) { noterMerge(g.id, detail.merged_at); etat = 'merged'; }   // date + `mr.merged` si frais
           else if (detail && (detail.state === 'closed' || detail.closed_at)) { poserFermeture.run(detail.closed_at || now, g.id); etat = 'closed'; }
-          if (detail) poserShas(g.id, detail); // ce qu'il faut pour relire son diff plus tard
         } catch { /* la forge n'a pas répondu : le rattrapage ci-dessous s'en chargera */ }
         const mergee = etat === 'merged';
         const recent = g.updated_at && (Date.parse(now) - Date.parse(g.updated_at)) < FRESH_MS;

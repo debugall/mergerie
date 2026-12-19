@@ -11,7 +11,7 @@ const formulaireDonneMr = (definition) => (definition.formulaire || []).some((c)
 
 // Les événements du cœur qui portent une merge request : leur payload se traduit en périmètre avec MR.
 const EVENEMENTS_MR = ['mr.created', 'review.completed', 'converge.finished'];
-const EVENEMENTS = ['mr.created', 'review.completed', 'verify.finished', 'converge.finished', 'session.finished'];
+const EVENEMENTS = ['mr.created', 'mr.merged', 'review.completed', 'verify.finished', 'converge.finished', 'session.finished'];
 
 const commun = {
   famille: 'declencheur',

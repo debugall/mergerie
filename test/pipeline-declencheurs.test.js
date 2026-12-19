@@ -268,6 +268,39 @@ describe('Pipelines — déclencheurs automatiques et garde-fous', () => {
     assert.equal((await app.api('PUT', `/api/pipelines/${manuel}`, { enabled: true })).status, 400);
   });
 
+  /* « MR MERGÉE » (`mr.merged`) : émis une fois, à la transition de la date de merge (`data/mr-merge.js`), par le
+     rafraîchissement comme par les boutons « Merger ». Le périmètre est la BRANCHE CIBLE au commit de merge — la
+     source est souvent supprimée. Un merge de plus de 24 h ne déclenche rien. */
+  test('MR mergée : un lancement sur la branche cible au commit de merge, une seule fois ; un vieux merge ne déclenche rien', async () => {
+    instantane();
+    const uid = await creer('declencheur.evenement', { evenement: 'mr.merged', branche_cible: 'develop', simultanes: 5 });
+    const { noterMerge } = require('../src/data/mr-merge');
+    const now = new Date().toISOString();
+    const sha = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+    const mr = (iid, cible) => Number(app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, web_url, current_sha, merge_commit_sha, status, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'abc123', ?, 'to_review', ?)`).run(repoId, iid, `MR ${iid}`, `feature/m-${iid}`, cible, `https://forge.test/mr/${iid}`, sha, now).lastInsertRowid);
+
+    // `noterMerge` rend la promesse de l'émission : on attend que les abonnés aient été servis, pas une durée.
+    const merge = async (id, quand) => { const e = noterMerge(id, quand); if (e) await e; await moteur.repos(); return !!e; };
+    const m1 = mr(301, 'develop');
+    assert.equal(await merge(m1, now), true);
+    assert.equal(runs(uid).length, 1);
+    // Le passage du départ porte ce que le déclencheur a transmis (le nœud suivant joue ensuite, à son rythme).
+    assert.deepEqual(stock.passages(runs(uid)[0].id)[0].sorties.perimetre,
+      [{ repo_id: repoId, base: 'develop', head: 'develop', head_sha: sha, mr_iid: 301, mr_url: 'https://forge.test/mr/301', mr_id: m1 }]);
+
+    assert.equal(await merge(m1, now), false, 'une seconde fois : la date est déjà là, rien ne part');
+    assert.equal(runs(uid).length, 1);
+
+    assert.equal(await merge(mr(302, 'main'), now), true, 'l’événement part…');
+    assert.equal(runs(uid).length, 1, '…mais la branche cible filtrée n’est pas la bonne');
+
+    const vieux = mr(303, 'develop');
+    assert.equal(await merge(vieux, new Date(Date.now() - 30 * 3600 * 1000).toISOString()), false, 'un merge de 30 h : pas d’événement');
+    assert.equal(runs(uid).length, 1);
+    assert.ok(app.db.prepare('SELECT merged_at FROM mr WHERE id = ?').get(vieux).merged_at, 'la date, elle, est posée');
+  });
+
   test('U-DEC-12 U-DEC-13 Ticket : passage dans le statut visé → un lancement, autre statut → rien ; trois tickets cochés → trois lancements', async () => {
     instantane();
     const uid = await creer('declencheur.ticket', { statut: 'En cours', depots: depotsDecl(), simultanes: 5 },

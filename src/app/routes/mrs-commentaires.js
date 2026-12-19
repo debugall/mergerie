@@ -8,6 +8,7 @@ const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const notify = require('../../core/notify');
+const { noterMerge } = require('../../data/mr-merge');
 const notes = require('../../notes/notes');
 const discover = require('../../notes/discover');
 const forge = require('../../forge');
@@ -207,7 +208,9 @@ app.post('/api/mrs/:id/merge', wrap(async (req, res) => {
     // événement frais pour le footer + flag pour que discover ne re-signale pas
     db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)')
       .run('mr_merged', mr.iid, mr.project, mr.author || '', mr.title || '', now);
-    db.prepare('UPDATE mr SET closed_seen = 1, merged_at = COALESCE(merged_at, ?) WHERE id = ?').run(merged.merged_at || now, mr.id);
+    db.prepare('UPDATE mr SET closed_seen = 1 WHERE id = ?').run(mr.id);
+    if (merged.merge_commit_sha) db.prepare('UPDATE mr SET merge_commit_sha = COALESCE(merge_commit_sha, ?) WHERE id = ?').run(merged.merge_commit_sha, mr.id);
+    noterMerge(mr.id, merged.merged_at || now);   // la date, et l'événement `mr.merged` (déclencheurs de pipeline)
     // si cette MR vient d'une Dev session, la tâche doit aussi passer « mergée »
     db.prepare('UPDATE task_target SET mr_merged = 1, updated_at = ? WHERE repo_id = ? AND mr_iid = ?')
       .run(now, mr.repo_id, mr.iid);
