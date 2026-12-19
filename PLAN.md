@@ -447,7 +447,9 @@ le front comme du texte passe par `test/helpers/front.js` (`lireFront()`, `lireF
   ajoute plus `plCompterAToi`), le brief (`/api/brief` passe `extrait(5)` à `notes/brief.construire({ attentes })`,
   `notes/` ne lisant pas `jobs/` ; `sessions` garde la forme d'avant plus `genre`/`detail`/`lien`, `attentes_total`
   en plus, plus d'écart possible) et le Live (`direct().attentes`, ni titre ni détail). Ajouter un genre = ce module
-  et son rendu. `cockpit.compterAToi` a disparu. Test : `e2e-attentes`.
+  et son rendu. `cockpit.compterAToi` a disparu. Relue toutes les quelques secondes : ses candidats se trouvent par index
+  (`37-attentes` : statut et date de `task`, `task_target`, `local_task`, en `UNION`), et les lancements de pipeline ne
+  se calculent que s'il en existe un ouvert. Test : `e2e-attentes`.
 - **Un plan Jira appartient à un chantier, et vit dans sa page** (point 3 de `doublons.md`). Plus de sous-onglet
   Jira → Plans : `public/js/ecrans/chantiers/plan.js` et `plan-resultat.js` (ex-`jira/`), `css/ecrans/chantiers-plan.css`,
   la modale de publication dans `html/modales/chantiers.html`. La vue `#chantierPlan` remplace `#chantierPage` dans la

@@ -103,6 +103,16 @@ describe('Chantier → Ordonnancer : un plan Jira prérempli, rattaché, avec le
     assert.equal(w.name, 'Relances (2)', 'le nom est pris : un suffixe, pas une erreur');
     assert.deepEqual(chantiers.chantiersDuPlan(id).map((x) => x.uid), [w.uid]);
     assert.equal(chantiers.rattacherPlansOrphelins(), 0, 'rejouable');
+
+    /* Deux orphelins sur la même epic : le chantier créé pour le premier capte le second par ses critères — le
+       rattrapage résout chaque chantier une fois et tient compte de ceux qu'il crée, il n'en fait pas deux. */
+    const orphelin = (uid) => app.db.prepare(`INSERT INTO jira_plan (uid, label, epic_key, epic_keys_json, ticket_keys_json, confluence_json, repo_ids_json, branches_json,
+        complement, include_comments, ask_questions, status, inputs_at, created_at, updated_at)
+      VALUES (?, 'Facturation', 'PROJ-950', '["PROJ-950"]', '[]', '[]', '[]', '{}', '', 0, 1, 'draft', ?, ?, ?)`).run(uid, d, d, d).lastInsertRowid;
+    const a = orphelin('orphelin-a'); const b = orphelin('orphelin-b');
+    assert.equal(chantiers.rattacherPlansOrphelins(), 1, 'un seul chantier pour les deux');
+    const [wa] = chantiers.chantiersDuPlan(a);
+    assert.deepEqual(chantiers.chantiersDuPlan(b).map((x) => x.uid), [wa.uid]);
     await attendreServeur(async () => (await app.api('GET', `/api/jira/plans/${id}`)).body.chantiers.length === 1, 'le plan s’ouvre avec son chantier');
   });
 });

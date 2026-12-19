@@ -56,10 +56,15 @@ function sessionsSurDepot(depuis) {
       CASE WHEN t.verify_chain IS NOT NULL THEN (SELECT v.status FROM verif_chaine v WHERE v.task_id = t.id LIMIT 1) END chaine,
       EXISTS (SELECT 1 FROM task_target tt WHERE tt.task_id = t.id AND tt.status = 'needs_input') cible_question
     FROM task t WHERE t.kind = 'code' AND t.local_task_id IS NULL
+      /* Les candidats par des index (statut, cible, date) — un OR sur toute la table la parcourait à chaque
+         relecture de la pastille ; le tri fin se fait en JS, par les mêmes règles que Supervision. */
+      AND t.id IN (SELECT id FROM task WHERE status IN ('needs_input', 'planned')
+        UNION SELECT task_id FROM task_target WHERE status = 'needs_input'
+        UNION SELECT id FROM task WHERE updated_at >= ?)
       AND (t.status IN ('needs_input', 'planned')
         OR EXISTS (SELECT 1 FROM task_target tt WHERE tt.task_id = t.id AND tt.status = 'needs_input')
         OR (t.updated_at >= ? AND (t.status = 'error' OR (t.verify_chain IS NOT NULL
-          AND EXISTS (SELECT 1 FROM verif_chaine v WHERE v.task_id = t.id AND v.status = 'attention')))))`).all(depuis);
+          AND EXISTS (SELECT 1 FROM verif_chaine v WHERE v.task_id = t.id AND v.status = 'attention')))))`).all(depuis, depuis);
   const out = [];
   for (const t of lignes) {
     const g = genreTache(t, { job: jobEnCoursPour(t.id), chaine: t.chaine, cibleQuestion: !!t.cible_question });
@@ -73,11 +78,13 @@ function sessionsHorsDepot(depuis) {
       EXISTS (SELECT 1 FROM local_task_dir d WHERE d.task_id = lt.id AND d.status = 'error') dossier_erreur,
       (SELECT v.id FROM task v WHERE v.local_task_id = lt.id ORDER BY v.id DESC LIMIT 1) val,
       CASE WHEN lt.verify_chain IS NOT NULL THEN (SELECT c.status FROM task v JOIN verif_chaine c ON c.task_id = v.id WHERE v.local_task_id = lt.id ORDER BY v.id DESC LIMIT 1) END chaine
-    FROM local_task lt WHERE lt.status IN ('needs_input', 'planned')
+    FROM local_task lt WHERE lt.id IN (SELECT id FROM local_task WHERE status IN ('needs_input', 'planned')
+        UNION SELECT id FROM local_task WHERE updated_at >= ?)
+      AND (lt.status IN ('needs_input', 'planned')
       OR (lt.updated_at >= ? AND (lt.status = 'error'
         OR EXISTS (SELECT 1 FROM local_task_dir d WHERE d.task_id = lt.id AND d.status = 'error')
         OR (lt.verify_chain IS NOT NULL AND EXISTS (SELECT 1 FROM task v JOIN verif_chaine c ON c.task_id = v.id
-          WHERE v.local_task_id = lt.id AND c.status = 'attention'))))`).all(depuis);
+          WHERE v.local_task_id = lt.id AND c.status = 'attention')))))`).all(depuis, depuis);
   const out = [];
   for (const lt of lignes) {
     const g = genreLocale(lt, {
@@ -103,6 +110,11 @@ function lecturesSeules() {
 
 /* Les lancements de pipeline arrêtés sur quelqu'un : un item par point d'arrêt, comme Supervision les montre. */
 function pipelines() {
+  /* Le calcul d'un lancement (`vue`) relit ses nœuds : on ne le paie que s'il y a un lancement ouvert — le cas
+     courant, aucun, coûte une requête sur un index. */
+  try {
+    if (!db.prepare('SELECT 1 FROM pipeline_run WHERE parent_run_id IS NULL AND finished_at IS NULL AND stopped_at IS NULL LIMIT 1').get()) return [];
+  } catch { return []; }
   let runs = [];
   // eslint-disable-next-line global-require
   try { runs = require('./pipeline/actions').lister({ etat: 'a_toi', limite: 200 }).runs; } catch { return []; }

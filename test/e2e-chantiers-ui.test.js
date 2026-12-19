@@ -324,9 +324,12 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     app.state.confluencePages['4242'] = { title: 'Séquence', storage: '<p>Client → Banque : virement</p>' };
     // Confluence partage l'origine de Jira : sans Jira configuré, l'adresse serait refusée (rejouable seul).
     await app.configure({ jira_url: app.gitlabUrl, jira_email: 'moi@example.com', jira_token: 'jetonjira', jira_watch_minutes: '0' });
+    /* Le chantier est déjà ouvert par le test d'avant : son formulaire est là AVANT que le clic ne recharge la page.
+       Rempli trop tôt, il partait avec le rendu suivant. On marque l'ancien, on attend un formulaire neuf. */
+    await page.evaluate(() => document.querySelectorAll('#chantierPageForm').forEach((f) => { f.dataset.ancien = '1'; }));
     await page.locator('nav button[data-tab="chantiers"]').click();
     await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
-    await page.waitForSelector('#chantierPageForm');
+    await page.waitForSelector('#chantierPageForm:not([data-ancien])');
     await page.fill('#chantierPageForm [name="url"]', `${app.gitlabUrl}/wiki/spaces/DEV/pages/4242/Sequence`);
     await page.fill('#chantierPageForm [name="title"]', 'Séquence virement');
     await page.click('#chantierPageForm [type=submit]');
@@ -373,6 +376,26 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
       } catch { /* re-rendu pendant la saisie : on recommence */ }
     }
     await attendreServeur(async () => lireQ().status === 'done', 'la réponse arrive après les précisions');
+  });
+
+  /* Deux chargements de la page se croisent (l'onglet, puis le clic sur le chantier) : le second rendu effaçait ce
+     qu'on était en train de taper. La saisie survit à un rendu du même chantier ; envoyée, elle ne revient pas. */
+  test('une saisie en cours survit à un nouveau rendu de la page ; une décision envoyée vide le formulaire', async () => {
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await page.waitForSelector('#chantierDecisionForm');
+    await page.fill('#chantierDecisionForm [name="title"]', 'Idempotence des webhooks');
+    await page.fill('#chantierDecisionForm [name="body"]', 'Un même événement arrive deux fois');
+    // Un rendu neuf, comme celui d'un chargement qui arrive en retard : on marque l'ancien formulaire pour le voir partir.
+    await page.evaluate(() => { document.querySelector('#chantierDecisionForm').dataset.ancien = '1'; renderChantierPage(); });
+    await page.waitForSelector('#chantierDecisionForm:not([data-ancien])');
+    assert.equal(await page.inputValue('#chantierDecisionForm [name="title"]'), 'Idempotence des webhooks');
+    assert.equal(await page.inputValue('#chantierDecisionForm [name="body"]'), 'Un même événement arrive deux fois');
+
+    await page.click('#chantierDecisionForm [type=submit]');
+    await attendreServeur(async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.decisions.some((x) => x.title === 'Idempotence des webhooks'), 'la décision enregistrée');
+    await page.locator('#chantierDecisions .chantier-decision', { hasText: 'Idempotence des webhooks' }).waitFor();
+    await page.waitForFunction(() => document.querySelector('#chantierDecisionForm [name="title"]').value === '');
   });
 
   test('tickets : « Sortir » range le ticket sous « sortis », « Remettre » le ramène', async () => {

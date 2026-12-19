@@ -251,6 +251,33 @@ function mrsCorrespondantes(ctx) {
  * l'objet est là — `{ critere: 'epic'|'ticket'|'branche'|'lien'|'mr', valeur }` — et l'écran l'affiche.
  * Fonction pure sur la base : rien n'est écrit.
  */
+/* Un plan : l'une de ses epics, ou l'un de ses tickets, dans le chantier. Ajoute à `out` (Map id → raison). */
+function plansParCriteres(ctx, out, plans = db.prepare('SELECT id, epic_key, epic_keys_json, ticket_keys_json FROM jira_plan').all()) {
+  for (const p of plans) {
+    if (out.has(p.id)) continue;
+    const cles = [...lireJson(p.epic_keys_json, []), p.epic_key, ...lireJson(p.ticket_keys_json, [])];
+    const r = cles.map((k) => raisonCle(ctx, k)).find(Boolean);
+    if (r) out.set(p.id, r);
+  }
+  return out;
+}
+/* LES PLANS SEULS d'un chantier — la même règle que `resoudre(w).plan`, sans lire les MR, les sessions ni les
+   cibles : ce qu'il faut pour savoir à qui appartient un plan, au démarrage et à la création d'un plan. */
+function plansDe(w, plans) {
+  const out = new Map();
+  const exclus = new Set();
+  for (const l of w.links || []) {
+    if (l.kind !== 'plan') continue;
+    const id = idDe('plan', l.ref);
+    if (!id) continue;
+    if (l.mode === 'exclude') exclus.add(id);
+    else if (!out.has(id)) out.set(id, { critere: 'lien', valeur: l.added_by || '' });
+  }
+  plansParCriteres(contexte(w), out, plans);
+  for (const id of exclus) out.delete(id);
+  return out;
+}
+
 function resoudre(w) {
   const ctx = contexte(w);
   const res = { mr: mrsCorrespondantes(ctx), task: new Map(), local_task: new Map(), question: new Map(), note: new Map(), todo: new Map(), plan: new Map() };
@@ -298,13 +325,7 @@ function resoudre(w) {
     if (td.link_kind === 'mr' && res.mr.has(Number(td.link_ref))) res.todo.set(td.id, { critere: 'mr', valeur: Number(td.link_ref) });
     else if (td.link_kind === 'ticket') { const r = raisonCle(ctx, td.link_ref); if (r) res.todo.set(td.id, r); }
   }
-  // Un plan : l'une de ses epics, ou l'un de ses tickets, dans le chantier.
-  for (const p of db.prepare('SELECT id, epic_key, epic_keys_json, ticket_keys_json FROM jira_plan').all()) {
-    if (res.plan.has(p.id)) continue;
-    const cles = [...lireJson(p.epic_keys_json, []), p.epic_key, ...lireJson(p.ticket_keys_json, [])];
-    const r = cles.map((k) => raisonCle(ctx, k)).find(Boolean);
-    if (r) res.plan.set(p.id, r);
-  }
+  plansParCriteres(ctx, res.plan);
   for (const [k, ids] of exclusions) for (const id of ids) if (res[k]) res[k].delete(id);
 
   // Le reste découle des MR et des sessions retenues.
@@ -668,11 +689,14 @@ function resume(opts = {}) {
    qu'il y reste même sans clé. Un plan déjà retenu par un chantier, quel que soit son état (un chantier clos compte :
    on n'en recrée pas un à côté), n'est pas touché. */
 function chantiersDuPlan(planId) {
-  return lister().filter((w) => resoudre(w).plan.has(Number(planId)));
+  return lister().filter((w) => plansDe(w).has(Number(planId)));
 }
 function assurerChantierDuPlan(planId) {
   const p = db.prepare('SELECT id, label, epic_key, epic_keys_json, ticket_keys_json FROM jira_plan WHERE id = ?').get(Number(planId));
   if (!p || chantiersDuPlan(p.id).length) return null;
+  return creerChantierDuPlan(p);
+}
+function creerChantierDuPlan(p) {
   const epics = [...new Set([...lireJson(p.epic_keys_json, []), p.epic_key].filter(Boolean))];
   const tickets = epics.length ? [] : lireJson(p.ticket_keys_json, []);
   const base = String(p.label || '').trim().slice(0, 110) || epics.join(', ') || t('jira.plan.untitled');
@@ -681,10 +705,21 @@ function assurerChantierDuPlan(planId) {
   const w = creer({ name: nom, criteria: { epics, tickets } });
   return rattacher(w.uid, { kind: 'plan', id: p.id });
 }
-/** Au démarrage : les plans d'avant cette règle reçoivent leur chantier. Rend le nombre de chantiers créés. */
+/** Au démarrage : les plans d'avant cette règle reçoivent leur chantier. Rend le nombre de chantiers créés.
+ *  Chaque chantier est résolu UNE fois (plans seuls), puis chaque chantier créé ajoute ce qu'il retient — ses
+ *  critères d'epics peuvent capter d'autres orphelins, qui n'en reçoivent alors pas un second. */
 function rattacherPlansOrphelins() {
+  const plans = db.prepare('SELECT id, label, epic_key, epic_keys_json, ticket_keys_json FROM jira_plan ORDER BY id').all();
+  if (!plans.length) return 0;
+  const retenus = new Set();
+  for (const w of lister()) for (const id of plansDe(w, plans).keys()) retenus.add(id);
   let n = 0;
-  for (const { id } of db.prepare('SELECT id FROM jira_plan ORDER BY id').all()) if (assurerChantierDuPlan(id)) n += 1;
+  for (const p of plans) {
+    if (retenus.has(p.id)) continue;
+    const w = creerChantierDuPlan(p);
+    n += 1;
+    for (const id of plansDe(w, plans).keys()) retenus.add(id);
+  }
   return n;
 }
 
