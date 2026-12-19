@@ -400,7 +400,14 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await relire();
     const choix = '#atlCorps [data-combo="atl-branche-choix"]';
     assert.equal(await page.locator(choix).inputValue(), 'main');
-    assert.equal((await bulle('#atlCorps .atl-branche-box')).cmd, 'git switch <branche>');
+    assert.equal((await bulle('#atlCorps .atl-branche-box > svg')).cmd, 'git switch <branche>');
+    // La liste dépliée n'a pas la bulle par-dessus : ni au focus du champ, ni au survol des options.
+    await page.locator(choix).click();
+    const opt = page.locator('#atlCorps .atl-branche-box .combo-opt').first();
+    await opt.waitFor();
+    await opt.hover();
+    await page.waitForFunction(() => !document.querySelector('#tip.on'));
+    await page.keyboard.press('Escape');
     const choisir = async (filtre, valeur) => {
       await page.locator(choix).click();
       await page.locator(choix).fill(filtre);

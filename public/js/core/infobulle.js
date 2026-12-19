@@ -49,9 +49,18 @@ function majTip(el, texte, cmd) {
    Le sélecteur vise TOUT porteur de `data-tip` et pas seulement les icônes `.hint` :
    des éléments non cliquables (badges de santé du menu) ont aussi besoin d'expliquer
    ce qu'ils affichent. */
+/* UNE BULLE POSÉE AUTOUR D'UN COMBO (Git → Dépôt local : « changer de branche » enveloppe l'icône ET le champ) ne s'ouvre
+   pas depuis ce combo : sa liste est rendue dans l'enveloppe, et la bulle se posait par-dessus les options qu'on venait
+   déplier. Elle reste sur le reste de l'enveloppe (l'icône). Un porteur DANS le combo garde la sienne. */
+const porteurBulle = (cible) => {
+  const h = cible.closest && cible.closest('[data-tip], [data-when]');
+  if (!h) return null;
+  const combo = cible.closest('.combo');
+  return combo && h.contains(combo) && h !== combo ? false : h;
+};
 document.addEventListener('mouseover', (e) => {
-  const h = e.target.closest && e.target.closest('[data-tip], [data-when]');
-  if (h) showTip(h);
+  const h = porteurBulle(e.target);
+  if (h) showTip(h); else if (h === false) hideTip();
 });
 document.addEventListener('mouseout', (e) => {
   if (e.target.closest && e.target.closest('[data-tip], [data-when]')) hideTip();
@@ -62,7 +71,7 @@ document.addEventListener('mouseout', (e) => {
    masquant ce qu'on allait y écrire. Une explication qu'on n'a pas demandée et qui cache la
    saisie coûte plus qu'elle n'apporte. */
 document.addEventListener('focusin', (e) => {
-  const h = e.target.closest && e.target.closest('[data-tip], [data-when]');
+  const h = porteurBulle(e.target);
   if (h) showTip(h); else hideTip();
 });
 document.addEventListener('focusout', hideTip);
