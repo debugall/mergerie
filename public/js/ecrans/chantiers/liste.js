@@ -86,7 +86,7 @@ function renderChantiers() {
   const rows = CHANTIERS.rows.filter((w) => (fermes || w.status === 'actif')
     && (!q || `${w.name} ${w.goal}`.toLowerCase().includes(q)));
   if (!rows.length) {
-    box.innerHTML = emptyState({ icon: 'grid', title: tr('chantier.ui.vide-titre'), text: tr('chantier.ui.vide-texte') });
+    box.innerHTML = emptyState({ icon: 'target', title: tr('chantier.ui.vide-titre'), text: tr('chantier.ui.vide-texte') });
     return;
   }
   box.innerHTML = rows.map((w) => {
