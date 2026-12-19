@@ -107,8 +107,16 @@ ctx.pipelines.registerNode({
   été arrêté entre-temps.
 - **Ce qui est écrit dehors.** Un nœud qui n'écrit rien hors de Mergerie le déclare
   (`writesOutside: false`).
+- **Les champs dynamiques.** Ce que le nœud ne connaît qu'une fois un autre champ rempli (les
+  paramètres d'un job) se déclare `{ key, type: 'form', dependsOn: ['job'] }` (sa valeur est un objet
+  `{ nom: valeur }`) ou `{ key, type: 'choice', dynamicChoices: true, dependsOn: ['job'] }`.
+  `registerNode` prend alors un 3e argument, `describe(params)`, que l'éditeur appelle à chaque
+  changement de ces champs. Il rend `{ forms: { <key>: [{ name, type, default?, choices?, description? }] },
+  choices: { <key>: [valeur] }, error? }`. Le moteur ne vérifie pas les valeurs contre la description :
+  relisez ce que vous recevez.
 - **Les tests.** Ils jouent le nœud sans Mergerie :
-  `t.pipelines.start('annoncer', { params })`, puis `t.pipelines.finished(token)`.
+  `t.pipelines.start('annoncer', { params })`, puis `t.pipelines.finished(token)` ; `t.pipelines.describe(id, params)`
+  rend ce que l'éditeur recevrait.
 
 Ensuite : [UI.md](./UI.md) pour l'écran, [DATA.md](./DATA.md) pour les tables,
 [PUBLISHING.md](./PUBLISHING.md) pour partager.

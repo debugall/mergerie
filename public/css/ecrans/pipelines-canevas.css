@@ -292,3 +292,14 @@ textarea.pl-saisie { resize: vertical; min-height: 44px; line-height: 1.4; }
 .pl-panneau-poignee { flex: 0 0 6px; margin-right: -6px; position: relative; z-index: 1; cursor: col-resize; background: transparent; transition: background var(--t-fast); }
 .pl-panneau-poignee:hover, .pl-panneau-poignee:focus-visible, .pl-redim .pl-panneau-poignee { background: color-mix(in srgb, var(--accent) 45%, transparent); outline: none; }
 .pl-redim, .pl-redim * { cursor: col-resize !important; user-select: none; }
+
+/* Les champs dynamiques d'un nœud de plugin (les paramètres d'un job Jenkins). */
+.pl-dyn { display: flex; flex-direction: column; gap: 6px; }
+.pl-dyn-lignes { display: flex; flex-direction: column; gap: 6px; }
+.pl-dyn-ligne { display: flex; flex-direction: column; gap: 2px; }
+.pl-dyn-lib { font-family: var(--ff-mono); font-size: var(--fs-xs); color: var(--text); }
+.pl-dyn-saisie { display: flex; gap: 4px; align-items: flex-start; }
+.pl-dyn-saisie > .pl-saisie { flex: 1; min-width: 0; }
+.pl-dyn-absent { color: var(--amber-text); }
+.pl-dyn-ajout { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.pl-dyn-ajout .pl-saisie { flex: 1; min-width: 120px; }

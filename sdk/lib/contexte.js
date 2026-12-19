@@ -292,7 +292,7 @@ function creerContexte(manifeste, f) {
 
   if (permissions.has('pipelines')) {
     ctx.pipelines = {
-      registerNode: (spec, start) => f.registre.registerNode(nom, spec, start),
+      registerNode: (spec, start, describe) => f.registre.registerNode(nom, spec, start, describe),
       finish: (token, result) => {
         if (!f.pipelines || typeof f.pipelines.finish !== 'function') throw new Error(`${nom} : pipelines.finish — pas de moteur de pipelines`);
         return f.pipelines.finish(nom, String(token || ''), result);

@@ -293,6 +293,10 @@ function valider(definition, { nom } = {}) {
         else for (const x of v) for (const k of ['base', 'head']) for (const vv of valeurs.variablesDe(x[k])) verifierVariable(n, vv, c.cle);
       } else if (c.type === 'verificateurs') {
         if (!Array.isArray(v)) err('champ-liste', ou, { champ: c.cle });
+      } else if (c.type === 'valeurs') {
+        // Le formulaire d'un nœud de plugin : sa forme seulement — ses sous-champs vivent chez le plugin, qui relit.
+        if (!v || typeof v !== 'object' || Array.isArray(v) || Object.entries(v).some(([k, x]) => !k || !['string', 'number', 'boolean'].includes(typeof x))) err('champ-valeurs', ou, { champ: c.cle });
+        else for (const x of Object.values(v)) if (typeof x === 'string') for (const vv of valeurs.variablesDe(x)) verifierVariable(n, vv, c.cle);
       } else if (c.type === 'horaire') {
         // eslint-disable-next-line global-require
         if (!require('../../agent/horaire').parse(v)) err('champ-horaire', ou, { champ: c.cle });
@@ -313,7 +317,7 @@ function valider(definition, { nom } = {}) {
           if (source.inactif && s.cle !== 'perimetre') err('lit-un-noeud-desactive', ou, { noeud: source.nom || source.cle });
         }
       }
-      if (['texte', 'texte_long', 'prompt', 'branche'].includes(c.type) && typeof v === 'string') {
+      if (['texte', 'texte_long', 'prompt', 'branche', 'choix_dynamique'].includes(c.type) && typeof v === 'string') {
         for (const vv of valeurs.variablesDe(v)) verifierVariable(n, vv, c.cle);
       }
     }

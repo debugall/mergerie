@@ -243,17 +243,21 @@ describe('Hors dépôt : la chaîne de validation', () => {
       await attente.waitFor();
       /* SUR LE RUNNER (2 cœurs), le clic tombait sur un refus qu'on ne voyait pas — la carte restait, et le test
          échouait par délai, muet. On lit la réponse du clic : « busy » (un job de la session tourne encore) est un
-         état qu'on a le droit de quitter, on attend les jobs et on reclique ; tout autre refus échoue en le nommant. */
-      let dossiers = [];
-      for (let essai = 0; essai < 5; essai++) {
+         état qu'on a le droit de quitter, on attend les jobs et on reclique ; tout autre refus échoue en le nommant.
+         Et le clic peut ne RIEN envoyer : la liste se redessine toutes les 1,5 s, le bouton (son écouteur est posé au
+         rendu) est remplacé sous le curseur. Pas de requête en 5 s : on reclique, le nouveau bouton a le sien. */
+      let dossiers = null;
+      for (let essai = 0; essai < 8; essai++) {
         await waitForJobs(app.api);
         const [rep] = await Promise.all([
-          page.waitForResponse((r) => r.url().includes(`/api/local-tasks/${ltId}/chaine/recuperer`) && r.request().method() === 'POST'),
+          page.waitForResponse((r) => r.url().includes(`/api/local-tasks/${ltId}/chaine/recuperer`) && r.request().method() === 'POST', { timeout: 5000 }).catch(() => null),
           page.locator(`#taskList [data-local="${ltId}"] [data-lchaine-pull]`).click(),
         ]);
+        if (!rep) continue;
         dossiers = (await rep.json()).dossiers || [];
         if (!dossiers.some((d) => !d.ok && d.raison === 'busy')) break;
       }
+      assert.ok(dossiers, 'aucun clic sur « Récupérer » n’a envoyé de requête');
       assert.deepEqual(dossiers.filter((d) => !d.ok).map((d) => d.raison), [], 'la récupération refusée');
       assert.equal(git(connu.work, ['rev-parse', 'HEAD']), distante());
       await attente.waitFor({ state: 'detached' });

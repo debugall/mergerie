@@ -4718,8 +4718,17 @@ du plugin, traduits par lui. Ils se relient comme les autres : `fait` quand le p
 - **Build Jenkins** (plugin *jenkins*). Il lance un job Jenkins, puis attend la fin du build : `fait` sur
   SUCCESS, `échec` sinon. Il rend `number`, `result` et `url`.
   - Le job est celui que tu saisis. Champ vide, c'est le job rattaché au premier dépôt du périmètre.
-  - Le paramètre de branche d'un job rattaché reçoit la tête du périmètre.
-  - Les autres paramètres s'écrivent `NOM=valeur`, un par ligne.
+  - **Les paramètres sont ceux du job.** Une fois le job saisi, le panneau les lit chez Jenkins et les
+    montre comme des champs : liste de choix, case, texte, avec leur valeur par défaut et leur
+    description. Chaque job a donc les siens.
+    - Un paramètre laissé vide garde son défaut. Les valeurs acceptent les variables du pipeline
+      (`Insérer une variable`).
+    - Un mot de passe n'est jamais proposé : il serait écrit en clair dans le dessin.
+    - Jenkins injoignable : le panneau le dit, et `Ajouter` pose un paramètre à la main. Une valeur
+      que le job ne connaît plus reste visible, marquée, avec ✕ pour la retirer.
+  - **Paramètre de branche** choisit, parmi les paramètres du job, celui qui reçoit la branche d'entrée :
+    la cible d'une MR mergée, un tag, la branche d'une session. Sans lui, c'est le paramètre de branche
+    du job rattaché au dépôt. Une valeur saisie dans ce paramètre l'emporte.
   - L'attente survit à un redémarrage de Mergerie. Si aucun build n'apparaît en six heures, le nœud
     sort par `échec`.
 

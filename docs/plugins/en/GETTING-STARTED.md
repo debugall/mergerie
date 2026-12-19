@@ -105,7 +105,13 @@ ctx.pipelines.registerNode({
 - **Ending a wait.** `finish` works once per token. It returns `false` when the run was stopped in the
   meantime.
 - **Writing outside.** A node that writes nothing outside Mergerie says so (`writesOutside: false`).
+- **Dynamic fields.** What the node only knows once another field is filled in (a job's parameters)
+  is declared `{ key, type: 'form', dependsOn: ['job'] }` (its value is an object `{ name: value }`) or
+  `{ key, type: 'choice', dynamicChoices: true, dependsOn: ['job'] }`. `registerNode` then takes a 3rd
+  argument, `describe(params)`, which the editor calls whenever those fields change. It returns
+  `{ forms: { <key>: [{ name, type, default?, choices?, description? }] }, choices: { <key>: [value] },
+  error? }`. The engine does not check values against the description: re-read what you receive.
 - **Tests.** They play the node without Mergerie: `t.pipelines.start('announce', { params })`, then
-  `t.pipelines.finished(token)`.
+  `t.pipelines.finished(token)`; `t.pipelines.describe(id, params)` returns what the editor would receive.
 
 Next: [UI.md](./UI.md) for the screen, [DATA.md](./DATA.md) for tables, [PUBLISHING.md](./PUBLISHING.md) to share.

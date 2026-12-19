@@ -330,6 +330,28 @@ describe('SDK — ctx.pipelines', () => {
     await assert.rejects(t.pipelines.start('faux'), /done ou failed/);
   });
 
+  test('champs dynamiques : form et dynamicChoices exigent describe, dependsOn nomme un champ simple ; describe est nettoyé', async () => {
+    const t = monter();
+    const fn = () => ({ issue: 'done' });
+    const spec = { id: 'dyn', fields: [{ key: 'job', type: 'text' }, { key: 'p', type: 'form', dependsOn: ['job'] }, { key: 'b', type: 'choice', dynamicChoices: true, dependsOn: ['job'] }] };
+    assert.throws(() => t.ctx.pipelines.registerNode(spec, fn), /describe/);
+    assert.throws(() => t.ctx.pipelines.registerNode({ id: 'x', fields: [{ key: 'j', type: 'text', dependsOn: ['k'] }] }, fn, () => ({})), /form ou dynamicChoices/);
+    assert.throws(() => t.ctx.pipelines.registerNode({ id: 'y', fields: [{ key: 'p', type: 'form', dependsOn: ['nulle'] }] }, fn, () => ({})), /n’est pas un champ simple/);
+    t.ctx.pipelines.registerNode(spec, fn, (params) => ({
+      forms: { p: [{ name: 'ENV', type: 'choice', choices: ['a', 1], default: 'a' }, { name: 'X', type: 'checkbox', default: true }], ignore: [{ name: 'Z' }] },
+      choices: { b: ['ENV', 'X', 'ENV', ''] }, error: params.job ? null : 'pas de job',
+    }));
+    assert.deepEqual(t.pipelines.nodes()[0].fields.map((c) => [c.cle, c.type, c.dependDe || null]), [['job', 'texte', null], ['p', 'valeurs', ['job']], ['b', 'choix_dynamique', ['job']]]);
+    assert.deepEqual(await t.pipelines.describe('dyn', { job: 'j' }), {
+      forms: { p: [{ name: 'ENV', type: 'choice', choices: ['a', '1'], default: 'a' }, { name: 'X', type: 'checkbox', default: true }] },
+      choices: { b: ['ENV', 'X'] }, error: null,
+    });
+    assert.equal((await t.pipelines.describe('dyn', {})).error, 'pas de job');
+    const t2 = monter();
+    t2.ctx.pipelines.registerNode({ id: 'mal', fields: [{ key: 'p', type: 'form' }] }, fn, () => ({ forms: { p: [{ name: 'A', type: 'date' }] } }));
+    await assert.rejects(t2.pipelines.describe('mal'), /type parmi/);
+  });
+
   test('les libellés : les clés du cœur pointent vers celles du plugin', () => {
     const noeuds = require('../sdk/lib/noeuds');
     const n = noeuds.valider('nds', { id: 'a', fields: [{ key: 'ton', type: 'choice', choices: ['vif'] }], outputs: [{ key: 'm' }] });

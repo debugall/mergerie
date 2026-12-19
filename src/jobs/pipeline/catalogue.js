@@ -20,7 +20,9 @@ function nomType(type) {
 }
 
 const TYPES_CHAMP = ['texte', 'texte_long', 'prompt', 'nombre', 'case', 'choix', 'depots', 'branche', 'verificateurs',
-  'profil', 'noeud', 'conditions', 'formulaire', 'horaire', 'evenement', 'skill'];
+  'profil', 'noeud', 'conditions', 'formulaire', 'horaire', 'evenement', 'skill',
+  // Les champs dynamiques d'un nœud de plugin : un formulaire { nom: valeur } et une liste, décrits par le plugin.
+  'valeurs', 'choix_dynamique'];
 const TYPES_FORMULAIRE = ['ticket', 'perimetre', 'texte', 'mr', 'tickets'];
 const FAMILLES = ['declencheur', 'operation', 'controle'];
 // Les sorties que tout nœud expose en plus des siennes.

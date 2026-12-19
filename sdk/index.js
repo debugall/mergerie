@@ -172,6 +172,13 @@ function creerPipelines(plugin, registre) {
         return { token, issue: r.issue === 'fait' ? 'done' : 'failed', outputs: r.sorties, reason: r.raison };
       },
       finished: (token) => { const a = attentes.get(token); return a ? a.fini : null; },
+      /** Ce que l'éditeur recevrait pour ces valeurs de champs : `describe(params)`, nettoyé comme le cœur le nettoie. */
+      async describe(id, params = {}) {
+        const n = registre.nodes().find((x) => x.plugin === plugin && x.decl.id === id);
+        if (!n) throw new Error(`${plugin} : nœud de pipeline « ${id} » non déclaré`);
+        if (!n.describe) throw new Error(`${plugin} : nœud de pipeline « ${id} » sans describe`);
+        return noeudsPipeline.description(plugin, n.decl, await n.describe(params));
+      },
     },
   };
 }

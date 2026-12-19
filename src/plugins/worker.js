@@ -165,9 +165,10 @@ if (permissions.has('storage')) ctx.dataDir = dataDir;
 if (permissions.has('env')) ctx.env = { get: (n) => rpc('env.get', [n]) };
 if (permissions.has('pipelines')) {
   ctx.pipelines = {
-    registerNode: (spec, start) => {
+    registerNode: (spec, start, describe) => {
       if (typeof start !== 'function') throw new Error('pipelines.registerNode(spec, start) — start est une fonction');
-      const id = ++seq; handlers.noeuds.set(id, start); rpc('pipelines.registerNode', [id, spec]);
+      const id = ++seq; handlers.noeuds.set(id, { start, describe: typeof describe === 'function' ? describe : null });
+      rpc('pipelines.registerNode', [id, spec, typeof describe === 'function']);
     },
     finish: (token, result) => rpc('pipelines.finish', [token, result]),
   };
@@ -231,9 +232,11 @@ parentPort.on('message', async (m) => {
         try { repondre(m.rid, fn ? await fn(m.payload) : null); } catch (e) { repondre(m.rid, null, e.message); }
         break;
       }
-      case 'pipelineStart': {
-        const fn = handlers.noeuds.get(m.id);
-        try { repondre(m.rid, fn ? await fn(m.call) : null); } catch (e) { repondre(m.rid, null, (e && e.message) || String(e)); }
+      case 'pipelineStart':
+      case 'pipelineDescribe': {
+        const h = handlers.noeuds.get(m.id);
+        const fn = h && (m.t === 'pipelineStart' ? h.start : h.describe);
+        try { repondre(m.rid, fn ? await fn(m.t === 'pipelineStart' ? m.call : m.params) : null); } catch (e) { repondre(m.rid, null, (e && e.message) || String(e)); }
         break;
       }
       case 'palette': {

@@ -99,12 +99,13 @@ function creer() {
   const hasService = (nom) => services.has(String(nom));
 
   /* Un nœud de pipeline : la déclaration validée, et la fonction qui le démarre (un mandataire, pour un worker). */
-  function registerNode(plugin, spec, start) {
+  function registerNode(plugin, spec, start, describe) {
     exiger(typeof start === 'function', `${plugin} : pipelines.registerNode(spec, start) — start est une fonction`);
     const decl = noeudsPipeline.valider(plugin, spec);
+    exiger(!decl.dynamique || typeof describe === 'function', `${plugin} : pipelines.registerNode(${decl.id}) — un champ dynamique demande describe, le 3e argument`);
     const type = `${plugin}.${decl.id}`;
     exiger(!noeuds.has(type), `${plugin} : nœud de pipeline « ${decl.id} » déjà déclaré`);
-    noeuds.set(type, { plugin, type, decl, start });
+    noeuds.set(type, { plugin, type, decl, start, describe: typeof describe === 'function' ? describe : null });
   }
   const nodes = () => [...noeuds.values()];
 

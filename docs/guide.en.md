@@ -4493,8 +4493,17 @@ which translates them. They are wired like any other node: `done` when the plugi
   on SUCCESS, `failure` otherwise. It returns `number`, `result` and `url`.
   - The job is the one you type. With the field empty, it is the job linked to the scope's first
     repository.
-  - A linked job's branch parameter receives the scope's head.
-  - Other parameters are written `NAME=value`, one per line.
+  - **The parameters are the job's own.** Once the job is typed, the panel reads them from Jenkins and
+    shows them as fields: choice list, checkbox, text, with their default value and description. Each
+    job therefore has its own.
+    - A parameter left empty keeps its default. Values take the pipeline's variables (`Insert a
+      variable`).
+    - A password is never offered: it would be written in clear in the drawing.
+    - Jenkins unreachable: the panel says so, and `Add` sets a parameter by hand. A value the job no
+      longer knows stays visible, flagged, with ✕ to remove it.
+  - **Branch parameter** picks, among the job's parameters, the one that receives the incoming branch:
+    a merged MR's target, a tag, a session's branch. Without it, it is the branch parameter of the job
+    linked to the repository. A value typed in that parameter wins.
   - The wait survives a Mergerie restart. If no build appears within six hours, the node leaves through
     `failure`.
 

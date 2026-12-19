@@ -454,6 +454,12 @@ le front comme du texte passe par `test/helpers/front.js` (`lireFront()`, `lireF
     `catalogue.declaration` / `tous`. L'API publie `plugin`, `libelles` (clé du cœur → clé du plugin) et
     `textes` (les libellés résolus par langue dans le dictionnaire du serveur, recopiés par le front via
     `plAliasPlugins`).
+  - **Champs dynamiques.** Types `valeurs` (objet `{ nom: valeur }`) et `choix_dynamique`, avec `dependDe`. L'éditeur
+    (`public/js/ecrans/pipelines/champs-plugin.js`) appelle `POST /api/pipeline-node-types/:type/describe`, qui passe
+    par `noeuds-plugins.decrire` puis par le `describe` du plugin (RPC `pipelineDescribe` pour un worker). La
+    réponse est nettoyée par `sdk/lib/noeuds.js` (`description`). Il ne redemande que si la valeur des champs
+    `dependDe` a changé. La validation ne vérifie que la forme et les variables ; le moteur remplit les variables
+    de chaque valeur texte.
   - **Démarrage.** `demarrer` appelle le plugin avec un jeton `p<passage>-<hex>`. Une attente est un
     passage `ref_kind = 'plugin'`.
   - **Fin d'attente.** `finish` passe par le fournisseur du ctx (`plugins/contexte.js`), puis par

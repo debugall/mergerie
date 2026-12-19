@@ -217,13 +217,14 @@ class HoteWorker {
         return true;
       }
       case 'pipelines.registerNode': {
-        const [id, spec] = args;
-        ctx.pipelines.registerNode(spec, (call) => {
+        const [id, spec, aDescribe] = args;
+        const appeler = (t, cle, valeur) => {
           if (!this.worker) return Promise.reject(new Error(`plugin ${nom} arrêté`));
           const rid = ++this.seq;
-          this.worker.postMessage({ t: 'pipelineStart', id, rid, call });
+          this.worker.postMessage({ t, id, rid, [cle]: valeur });
           return this.attendre(`reply:${rid}`, 30_000, `nœud de pipeline ${spec && spec.id} sans réponse`);
-        });
+        };
+        ctx.pipelines.registerNode(spec, (call) => appeler('pipelineStart', 'call', call), aDescribe ? (params) => appeler('pipelineDescribe', 'params', params) : undefined);
         return true;
       }
       case 'settings.onChange': {

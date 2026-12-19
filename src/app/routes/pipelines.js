@@ -35,6 +35,11 @@ app.get('/api/pipeline-node-types', wrap((req, res) => {
     evenements: require('../../jobs/pipeline/noeuds/declencheurs').EVENEMENTS, format: pipeline.modele.FORMAT, demo: demoMode.isDemo(),
   });
 }));
+/* Les champs dynamiques d'un nœud de plugin (les paramètres du job Jenkins choisi) : demandés par l'éditeur quand un champ
+   dont ils dépendent change. Une panne du plugin n'est pas une erreur HTTP : `erreur` le dit, l'éditeur reste utilisable. */
+app.post('/api/pipeline-node-types/:type/describe', wrap(async (req, res) => {
+  res.json(await pipeline.noeudsPlugins.decrire(String(req.params.type), (req.body && req.body.params) || {}));
+}));
 app.get('/api/pipeline-models', wrap((req, res) => {
   res.json({ modeles: modeles.lister().map((m) => ({ ...m, validation: donnees.valider(m.definition, { nom: m.nom }) })) });
 }));

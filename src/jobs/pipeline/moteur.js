@@ -225,8 +225,10 @@ function resoudre(run, g, noeud, arrivees) {
   };
   for (const c of d.champs) {
     const v = params[c.cle];
-    if (typeof v === 'string' && ['texte', 'texte_long', 'prompt', 'branche'].includes(c.type)) {
+    if (typeof v === 'string' && ['texte', 'texte_long', 'prompt', 'branche', 'choix_dynamique'].includes(c.type)) {
       params[c.cle] = remplir(v, c.type === 'prompt' ? 'prompt' : (c.type === 'branche' ? 'branche' : 'texte'));
+    } else if (c.type === 'valeurs' && v && typeof v === 'object' && !Array.isArray(v)) {
+      params[c.cle] = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' ? remplir(x, 'texte') : x]));
     } else if (c.type === 'depots' && Array.isArray(v)) {
       params[c.cle] = v.map((x) => ({ ...x, base: x.base ? remplir(x.base, 'branche') : x.base, head: x.head ? remplir(x.head, 'branche') : x.head }));
     }

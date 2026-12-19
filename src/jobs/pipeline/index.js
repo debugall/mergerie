@@ -21,6 +21,7 @@ const actions = require('./actions');
 const declencheurs = require('./declencheurs');
 const modeles = require('./modeles');
 const sousLancements = require('./sous-lancements');
+const noeudsPlugins = require('./noeuds-plugins');
 
 moteur.brancher({ sousLancements });
 /* `ctx.pipelines.finish` d'un plugin arrive ici, par `plugins/noeuds-pipeline.js` (le plugin n'importe pas le moteur). */
@@ -84,6 +85,6 @@ function originesDesSessions() {
 }
 
 module.exports = {
-  catalogue, modele, valeurs, donnees, stock, moteur, actions, declencheurs, modeles,
+  catalogue, modele, valeurs, donnees, stock, moteur, actions, declencheurs, modeles, noeudsPlugins,
   demarrer, arreter, tick, purgerJournaux, origine, originesDesSessions,
 };

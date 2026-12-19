@@ -168,6 +168,7 @@
       "pl.atoi.variable-sans-valeur": "Sans valeur au moment de démarrer : {variables}",
       // Refus
       "pl.err.introuvable": "Pipeline introuvable.",
+      "pl.err.type-inconnu": "Type de nœud inconnu : {type}.",
       "pl.err.modele-introuvable": "Modèle de pipeline introuvable.",
       "pl.err.lancement-introuvable": "Lancement introuvable.",
       "pl.err.version-introuvable": "Version introuvable.",
@@ -256,6 +257,7 @@
       "pl.val.champ-obligatoire": "Champ obligatoire : {champ}",
       "pl.val.champ-nombre": "{champ} : un nombre entre {min} et {max}.",
       "pl.val.champ-choix": "{champ} : « {valeur} » n’est pas un choix possible.",
+      "pl.val.champ-valeurs": "{champ} : des paires nom → valeur (texte, nombre ou case) sont attendues.",
       "pl.val.champ-case": "{champ} : une case, cochée ou non.",
       "pl.val.champ-noeud": "{champ} : le nœud cité n’existe pas.",
       "pl.val.champ-noeud-type": "{champ} : le nœud cité n’est pas du bon type.",
@@ -775,6 +777,7 @@
       "pl.atoi.variable-sans-valeur": "No value at start time: {variables}",
       // Refus
       "pl.err.introuvable": "Pipeline not found.",
+      "pl.err.type-inconnu": "Unknown node type: {type}.",
       "pl.err.modele-introuvable": "Pipeline template not found.",
       "pl.err.lancement-introuvable": "Run not found.",
       "pl.err.version-introuvable": "Version not found.",
@@ -863,6 +866,7 @@
       "pl.val.champ-obligatoire": "Required field: {champ}",
       "pl.val.champ-nombre": "{champ}: a number between {min} and {max}.",
       "pl.val.champ-choix": "{champ}: “{valeur}” is not a possible choice.",
+      "pl.val.champ-valeurs": "{champ}: name → value pairs (text, number or checkbox) are expected.",
       "pl.val.champ-case": "{champ}: a checkbox, ticked or not.",
       "pl.val.champ-noeud": "{champ}: the node referred to does not exist.",
       "pl.val.champ-noeud-type": "{champ}: the node referred to is not of the right type.",

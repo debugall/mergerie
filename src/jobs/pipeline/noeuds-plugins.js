@@ -83,6 +83,27 @@ function tous() {
   return out;
 }
 
+/* LES CHAMPS DYNAMIQUES : ce que l'éditeur demande quand un champ dont ils dépendent change (le job d'un build
+   Jenkins). Les valeurs telles que saisies, variables comprises — le plugin dit ce qu'il en fait. La réponse, dans les
+   mots du cœur : { formulaires: { cle: [{ nom, type, obligatoire, defaut, choix, aide }] }, choix: { cle: [valeur] }, erreur }. */
+const SOUS = { text: 'texte', long_text: 'texte_long', number: 'nombre', checkbox: 'case', choice: 'choix' };
+async function decrire(type, params) {
+  const n = registre.nodes().find((x) => x.type === type);
+  if (!n) throw Object.assign(new Error(t('pl.err.type-inconnu', { type })), { status: 404 });
+  if (!n.describe) return { formulaires: {}, choix: {}, erreur: null };
+  const p = params && typeof params === 'object' && !Array.isArray(params) ? params : {};
+  let d;
+  try { d = noeudsSdk.description(n.plugin, n.decl, await n.describe(p)); } catch (e) { return { formulaires: {}, choix: {}, erreur: String((e && e.message) || e).slice(0, 300) }; }
+  const formulaires = {};
+  for (const [cle, liste] of Object.entries(d.forms)) {
+    formulaires[cle] = liste.map((s) => ({
+      nom: s.name, type: SOUS[s.type], obligatoire: !!s.required,
+      ...(s.default !== undefined ? { defaut: s.default } : {}), ...(s.choices ? { choix: s.choices } : {}), ...(s.description ? { aide: s.description } : {}),
+    }));
+  }
+  return { formulaires, choix: d.choices, erreur: d.error };
+}
+
 /* `ctx.pipelines.finish` : le jeton → son passage, s'il attend encore, pour CE plugin ; le résultat est posé dans son
    état, et le lancement avance (lu par `etat`, figé par le moteur). */
 let planifier = () => {};
@@ -105,4 +126,4 @@ function brancher(moteur) {
   require('../../plugins/noeuds-pipeline').brancher(finir);
 }
 
-module.exports = { tous, finir, brancher, portee };
+module.exports = { tous, finir, brancher, portee, decrire };

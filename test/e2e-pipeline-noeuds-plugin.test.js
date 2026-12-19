@@ -107,6 +107,43 @@ describe('Pipelines — nœuds déclarés par un plugin', () => {
     assert.equal((await app.api('POST', '/api/plugins/noeuds-pipeline/finir', { token, result: { issue: 'done' } })).body.ok, false);
   });
 
+  /* LES CHAMPS DYNAMIQUES (`form`, `dynamicChoices`) : décrits par le plugin selon le job saisi, enregistrés tels quels,
+     variables remplies au lancement. */
+  const decrire = (params, type = 'noeuds-pipeline.deployer') => app.api('POST', `/api/pipeline-node-types/${type}/describe`, { params });
+
+  test('champs dynamiques : le catalogue les annonce, `describe` rend les sous-champs du job — et dit une panne sans échouer', async () => {
+    const cat = (await app.api('GET', '/api/pipeline-node-types')).body;
+    const d = cat.types.find((t) => t.type === 'noeuds-pipeline.deployer');
+    assert.deepEqual(d.champs.map((c) => [c.cle, c.type, c.dependDe || null]), [['job', 'texte', null], ['parametres', 'valeurs', ['job']], ['branche_param', 'choix_dynamique', ['job']]]);
+    const r = await decrire({ job: 'app' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.formulaires.parametres[0], { nom: 'ENV', type: 'choix', obligatoire: false, defaut: 'dev', choix: ['dev', 'prod'], aide: 'Environnement cible' });
+    assert.deepEqual(r.body.formulaires.parametres.map((s) => s.type), ['choix', 'texte', 'case', 'texte']);
+    assert.deepEqual(r.body.choix.branche_param, ['ENV', 'NOTE', 'DRY', 'BRANCH']);
+    assert.equal(r.body.erreur, null);
+    assert.equal((await decrire({ job: 'casse' })).body.erreur, 'Jenkins injoignable', 'une panne du plugin se dit, sans erreur HTTP');
+    assert.equal((await decrire({ job: 'zzz' })).body.erreur, 'job inconnu : zzz');
+    assert.deepEqual((await decrire({}, 'noeuds-pipeline.annoncer')).body, { formulaires: {}, choix: {}, erreur: null }, 'un nœud sans champ dynamique : rien');
+    assert.equal((await decrire({}, 'noeuds-pipeline.inconnu')).status, 404);
+  });
+
+  test('champs dynamiques : les valeurs partent au plugin variables remplies ; une valeur qui n’est pas { nom: valeur } est refusée', async () => {
+    const mauvais = await creer([n('d', 'noeuds-pipeline.deployer', 1, { job: 'app', parametres: ['ENV=prod'] })], fl(['depart', 'fait', 'd']));
+    assert.equal(mauvais.draft, true);
+    assert.ok(mauvais.validation.erreurs.some((e) => e.code === 'champ-valeurs'), JSON.stringify(mauvais.validation.erreurs));
+    const inconnue = await creer([n('d', 'noeuds-pipeline.deployer', 1, { job: 'app', parametres: { NOTE: '{{nulle.part}}' } })], fl(['depart', 'fait', 'd']));
+    assert.ok(inconnue.validation.erreurs.some((e) => e.code === 'variable-noeud'), 'une variable d’un sous-champ est vérifiée comme les autres');
+
+    const p = await creer([n('d', 'noeuds-pipeline.deployer', 1, { job: 'app', parametres: { ENV: 'prod', NOTE: 'par {{pipeline.nom}}', DRY: true }, branche_param: 'BRANCH' })], fl(['depart', 'fait', 'd']));
+    assert.equal(p.draft, false, JSON.stringify(p.validation));
+    const run = await lancer(p);
+    await fini(run, 'd');
+    const recu = (await appels()).filter((a) => a.type === 'noeuds-pipeline.deployer').at(-1);
+    assert.deepEqual(recu.params.parametres, { ENV: 'prod', NOTE: `par ${p.name}`, DRY: true });
+    assert.equal(recu.params.branche_param, 'BRANCH');
+    assert.equal(passage(run, 'd').issue, 'fait');
+  });
+
   /* L'ÉDITEUR : le nœud du plugin dans la palette, sous le libellé que le plugin a traduit (repris sous le nom du cœur),
      marqué comme venant d'un plugin ; son panneau nomme ses champs par les libellés du plugin. */
   describe('à l’écran', { skip: navigateurDispo().dispo ? false : MSG_NAVIGATEUR }, () => {
@@ -132,6 +169,43 @@ describe('Pipelines — nœuds déclarés par un plugin', () => {
       assert.equal(await el.locator('.pl-palette-nom').getAttribute('title'), 'Proposé par le plugin noeuds-pipeline');
       await page.locator('#plEditeurCorps [data-cle="a"]').first().click();
       await page.waitForFunction(() => /Texte/.test(document.querySelector('#plEditeurCorps').textContent));
+      assert.deepEqual(erreurs, []);
+    });
+
+    test('les champs dynamiques : saisir le job fait paraître SES paramètres ; ce qu’on remplit est enregistré { nom: valeur }', async () => {
+      const p = await creer([n('d', 'noeuds-pipeline.deployer', 1, { job: 'zzz', parametres: { ANCIEN: 'x' } })], fl(['depart', 'fait', 'd']));
+      // Repartir d'une page neuve : l'éditeur du test précédent est encore ouvert.
+      await page.goto(app.base);
+      await page.locator('nav button[data-tab="task"]').click();
+      await page.locator('#tab-task .subnav [data-vue="pipelines"]').click();
+      await page.waitForFunction(() => PL.charge && !!document.querySelector('#plListe [data-sec="pipelines"]'));
+      await page.evaluate(async () => { await plCharger({ force: true }); });
+      await page.locator(`#plListe .pl-pl[data-uid="${p.uid}"] [data-action="pl-modifier"]`).click();
+      await page.locator('#plEditeurCorps [data-cle="d"]').first().click();
+      const champ = (cle) => page.locator(`#plEditeurCorps [data-champ="${cle}"]`);
+      // Un job inconnu du plugin : la raison se dit, la valeur enregistrée reste visible, marquée « absente ».
+      await champ('parametres').locator('[data-dyn-etat]', { hasText: 'job inconnu : zzz' }).waitFor();
+      await champ('parametres').locator('[data-dyn-nom="ANCIEN"] .pl-dyn-absent').waitFor();
+      // Le bon job : ses paramètres paraissent, avec leur défaut et leur aide.
+      await champ('job').locator('[data-v]').fill('app');
+      await champ('job').locator('[data-v]').dispatchEvent('change');
+      await champ('parametres').locator('[data-dyn-nom="ENV"] select').waitFor();
+      assert.equal(await champ('parametres').locator('[data-dyn-etat]').isHidden(), true);
+      assert.equal(await champ('parametres').locator('[data-dyn-nom="BRANCH"] input').getAttribute('placeholder'), 'défaut : main');
+      assert.match(await champ('parametres').locator('[data-dyn-nom="ENV"]').textContent(), /Environnement cible/);
+      await champ('parametres').locator('[data-dyn-nom="ENV"] select').selectOption('prod');
+      await champ('parametres').locator('[data-dyn-nom="NOTE"] input').fill('à 18 h');
+      await champ('parametres').locator('[data-dyn-nom="DRY"] input').click();
+      await champ('parametres').locator('[data-dyn-nom="ANCIEN"] [data-dyn-retirer]').click();
+      // La liste « paramètre de branche » propose les paramètres du job.
+      await page.waitForFunction(() => document.querySelectorAll('#plEditeurCorps [data-champ="branche_param"] datalist option').length === 4);
+      await champ('branche_param').locator('[data-v]').fill('BRANCH');
+      await page.waitForFunction(() => {
+        const d = PL_FEN.editeur.definition().noeuds.find((x) => x.cle === 'd');
+        return d && d.params.branche_param === 'BRANCH' && d.params.parametres && d.params.parametres.NOTE === 'à 18 h';
+      });
+      const d = (await page.evaluate(() => PL_FEN.editeur.definition())).noeuds.find((x) => x.cle === 'd');
+      assert.deepEqual(d.params, { job: 'app', parametres: { ENV: 'prod', NOTE: 'à 18 h', DRY: true }, branche_param: 'BRANCH' });
       assert.deepEqual(erreurs, []);
     });
   });
