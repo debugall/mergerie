@@ -11,7 +11,7 @@ let activiteHtml = '';   // relu toutes les 3 s : rien ne change, rien ne se ré
 /* Appelée à chaque état de l'application (`statut.js`). */
 function majActivite(s) {
   const n = Number(s.tasksEnCours) || 0;
-  activiteATOi = (Number(s.tasksAToi) || 0) + plCompterAToi();
+  activiteATOi = Number(s.tasksAToi) || 0;   // lancements de pipeline arrêtés compris (`jobs/attentes.js`)
   // Le voyant du Live : un job qui tourne ou qui attend, quel que soit l'onglet.
   const live = $('#liveBtn');
   if (live) live.classList.toggle('running', !!s.running || Number(s.queued) > 0 || n > 0);

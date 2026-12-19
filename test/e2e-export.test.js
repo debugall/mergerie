@@ -17,6 +17,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { startApp, waitForJobs } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 const { markdownToDocx } = require('../src/integrations/docx');
 
 let chromium = null;
@@ -120,8 +121,8 @@ describe('Export d’une réponse — le bouton', { skip: dispo ? false : 'chrom
     page = await navigateur.newPage({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
     await page.goto(app.base);
     await page.locator('[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    await page.waitForSelector('#localList .card');
+    await ongletSessions(page, 'local');
+    await page.waitForSelector('#taskList .card');
   });
 
   after(async () => {
@@ -131,7 +132,7 @@ describe('Export d’une réponse — le bouton', { skip: dispo ? false : 'chrom
 
   async function ouvrirReponse() {
     if (await page.locator('#taskMdView').isVisible()) await page.locator('#taskMdClose').click();
-    await page.locator('#localList [data-lout], #localList [data-ldirout]').first().click();
+    await page.locator('#taskList [data-lout], #taskList [data-ldirout]').first().click();
     await page.waitForSelector('#taskMdView:not([hidden])');
     await page.locator('#taskMdExport').click();
     await page.waitForSelector('#taskMdExportMenu:not([hidden])');

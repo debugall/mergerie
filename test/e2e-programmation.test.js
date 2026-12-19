@@ -17,6 +17,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -38,7 +39,7 @@ describe('Lancer plus tard : sessions et suivis programmés', { skip: dispo ? fa
   };
 
   const carte = (id) => `#taskList .card[data-task="${id}"]`;
-  const carteLocale = (id) => `#localList .card[data-local="${id}"]`;
+  const carteLocale = (id) => `#taskList .card[data-local="${id}"]`;
   const tr = (cle, p) => page.evaluate(([k, x]) => tr(k, x), [cle, p || {}]);
   const jobs = () => app.db.prepare('SELECT COUNT(*) c FROM job').get().c;
   const dernierJob = () => app.db.prepare('SELECT * FROM job ORDER BY id DESC LIMIT 1').get();
@@ -50,9 +51,9 @@ describe('Lancer plus tard : sessions et suivis programmés', { skip: dispo ? fa
   const aller = async (kind) => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`)
-      .classList.contains('active'), kind);
+      .classList.contains('active'), ongletDe(kind));
   };
   const ouvrir = async (kind) => {
     await aller(kind);

@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -37,7 +38,7 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     page.on('pageerror', (e) => erreurs.push(e.message));
     await page.goto(app.base);
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
   });
   after(async () => {
     if (nav) await nav.close();
@@ -148,7 +149,7 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     // Sur la carte : un formulaire de plan par ligne de dépôt ; on n'approuve que le premier.
     await page.reload();
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     const carte = `#taskList [data-task="${id}"]`;
     // Les lignes des dépôts sont repliées : « Lire le plan », sous la frise, les déplie.
     await page.locator(`${carte} [data-frise-continuer]`).first().click();

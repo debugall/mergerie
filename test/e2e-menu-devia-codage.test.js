@@ -19,6 +19,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -34,7 +35,7 @@ describe('Menu Dev IA — les gestes d’une session de codage', { skip: dispo ?
   const carte = (id) => `#taskList .card[data-task="${id}"]`;
   const aller = async () => {
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.waitForFunction(() => document.querySelector('#tab-task .subnav [data-kind="code"]').classList.contains('active'));
   };
   const recharger = () => page.evaluate(() => loadTasks());

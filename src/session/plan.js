@@ -20,6 +20,7 @@ const { getConfig } = require('../data/config');
 const jiraplan = require('../integrations/jiraplan');
 const confluence = require('../integrations/confluence');
 const tasks = require('../agent/tasks');
+const decisionsChantier = require('../notes/chantiers-decisions');
 
 const now = () => new Date().toISOString();
 const jsonOu = (s, def) => { try { const v = JSON.parse(s); return v == null ? def : v; } catch { return def; } };
@@ -113,7 +114,11 @@ async function preparer(p, { cfg = getConfig(), force = false, lire = null } = {
     : await jiraplan.assembler(cfg, { keys, confluenceUrls: urls, includeComments: !!p.include_comments });
   if (!ctx.tickets.length) throw erreur('err.plan.no-ticket-read', { keys: keys.join(', ') });
   const nonce = jiraplan.nonceRun();
-  const prompt = jiraplan.composerPrompt({ tickets: ctx.tickets, manquants: ctx.manquants, pages: ctx.pages, complement: p.complement, nonce });
+  /* LES DÉCISIONS DU CHANTIER du plan, sous le même budget que pour une session : un plan ordonnance le travail que ces
+     décisions encadrent. Hors chantier, ou sans décision, rien n'entre. */
+  let decisions = '';
+  try { decisions = decisionsChantier.blocPour('plan', p.id, { repoIds: jsonOu(p.repo_ids_json, []) }).texte; } catch { decisions = ''; }
+  const prompt = jiraplan.composerPrompt({ tickets: ctx.tickets, manquants: ctx.manquants, pages: ctx.pages, complement: p.complement, decisions, nonce });
   poser(p.id, {
     prompt, prompt_edited: 0, prompt_at: now(), nonce,
     tickets_json: JSON.stringify(ctx.tickets.map(jiraplan.photoTicket)),

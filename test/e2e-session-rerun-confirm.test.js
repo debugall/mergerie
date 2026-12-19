@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 let chromium = null;
 let dispo = false;
@@ -28,7 +29,7 @@ describe('Relancer une session — confirmation', { skip: dispo ? false : 'chrom
   const ids = {};
 
   const aller = async (kind, liste) => {
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.waitForSelector(`${liste} .card`);
   };
   const relance = (liste) => page.locator(`${liste} [data-trun], ${liste} [data-lrun]`).first();
@@ -83,7 +84,7 @@ describe('Relancer une session — confirmation', { skip: dispo ? false : 'chrom
   for (const [kind, liste, statut] of [
     ['code', '#taskList', 'committed'],
     ['explore', '#taskList', 'done'],
-    ['local', '#localList', 'done'],
+    ['local', '#taskList', 'done'],
   ]) {
     test(`${kind} : une session déjà lancée demande confirmation`, async () => {
       const table = kind === 'local' ? 'local_task' : 'task';

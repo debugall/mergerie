@@ -21,6 +21,7 @@ const { execFileSync } = require('node:child_process');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -656,7 +657,7 @@ exit 0
 
     test('la carte d’une session de codage montre la frise de son déroulé, jusqu’à « Validée »', async () => {
       const { task_id: id } = app.db.prepare("SELECT task_id FROM verif_chaine WHERE status = 'validated' ORDER BY id LIMIT 1").get();
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       const frise = page.locator(`#taskList .task-row[data-task="${id}"] .frise`);
       await frise.waitFor();
       const derniere = frise.locator('.frise-etape').last();
@@ -787,7 +788,7 @@ exit 0
       await waitForJobs(app.api);
       await page.reload();
       await page.locator('nav button[data-tab="task"]').click();
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       const ajout = page.locator(`#taskList .task-row[data-task="${id}"] [data-tchaine-ajout="${id}"]`);
       await ajout.click();
       await page.waitForSelector('#taskModal:not([hidden])');

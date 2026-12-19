@@ -15,6 +15,7 @@ const assert = require('node:assert/strict');
 const {
   startApp, makeRemoteRepo, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -26,8 +27,8 @@ describe('Session — les commentaires du ticket, à cocher', { skip: dispo ? fa
   const ouvrir = async (kind) => {
     await fermerModales();
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
-    await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`).classList.contains('active'), kind);
+    await ongletSessions(page, kind);
+    await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`).classList.contains('active'), ongletDe(kind));
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
   };

@@ -61,9 +61,10 @@ app.get('/api/status', wrap((req, res) => {
        n'était jamais rempli — un compteur mort, invisible pour toujours. Une version en
        attente est exactement ce qu'on doit voir sans ouvrir l'onglet : l'agent continue de
        travailler sur l'ANCIENNE carte tant que personne ne relit la nouvelle. */
-    /* CE QUI T'ATTEND DANS DEV IA : les lignes « à toi » du cockpit (question, plan, chaîne arrêtée,
-       erreur) — la pastille orange du menu, visible depuis n'importe quel écran. */
-    tasksAToi: require('../../jobs/cockpit').compterAToi(),
+    /* CE QUI T'ATTEND : la liste de `jobs/attentes.js` (question, plan, chaîne arrêtée, erreur, lancement de
+       pipeline arrêté) — la pastille orange du menu, visible depuis n'importe quel écran. La même que Supervision,
+       le brief et le Live. */
+    tasksAToi: require('../../jobs/attentes').compter(),
     // …et ce qui tourne : l'indicateur d'activité de l'en-tête, qui remplace le chrono.
     tasksEnCours: require('../../jobs/cockpit').compterEnCours(),
     agentsPending: (db.prepare("SELECT COUNT(*) c FROM agent_knowledge WHERE status = 'pending'").get() || {}).c || 0,

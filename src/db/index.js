@@ -49,6 +49,7 @@ const TRANCHES = [
   '34-chantiers',
   '35-rejets-constats',
   '36-depart-sessions',
+  '37-attentes',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
 require('./schema/17-store').poserDeclencheursTardifs();

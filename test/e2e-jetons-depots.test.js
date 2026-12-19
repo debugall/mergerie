@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const {
   startApp, makeRemoteRepo, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -29,8 +30,8 @@ describe('Dev IA — les jetons &&dépôt de la demande', { skip: dispo ? false 
   const ouvrir = async (kind) => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
-    await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`).classList.contains('active'), kind);
+    await ongletSessions(page, kind);
+    await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`).classList.contains('active'), ongletDe(kind));
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForSelector('#targetRows .target-row .t-repo-search');
@@ -270,8 +271,8 @@ describe('Dev IA — les jetons &&dépôt de la demande', { skip: dispo ? false 
     const avant = app.db.prepare('SELECT COUNT(*) c FROM local_task').get().c;
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    await page.waitForFunction(() => document.querySelector('#tab-task .subnav [data-kind="local"]').classList.contains('active'));
+    await ongletSessions(page, 'local');
+    await page.waitForFunction(() => document.querySelector('#tab-task .subnav [data-kind="code"]').classList.contains('active'));
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden]) #taskLocalDirRows .cb-search');
     const dossiers = () => page.$$eval('#taskLocalDirRows .local-dir-row .cb-search', (l) => l.map((i) => i.value));

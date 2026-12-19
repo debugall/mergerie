@@ -29,6 +29,7 @@ const assert = require('node:assert/strict');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const ecrire = (p, texte) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, texte, 'utf8'); };
@@ -49,9 +50,9 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
   const aller = async (kind) => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`)
-      .classList.contains('active'), kind);
+      .classList.contains('active'), ongletDe(kind));
   };
   const ouvrir = async (kind) => {
     await aller(kind);
@@ -657,7 +658,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
 
     // L'édition relit tout, y compris les cases figées.
     await aller('local');
-    const carte = `#localList .card[data-local="${id}"]`;
+    const carte = `#taskList .card[data-local="${id}"]`;
     await page.waitForSelector(carte);
     await page.locator(`${carte} [data-ledit]`).click();
     await page.waitForSelector('#taskModal:not([hidden])');
@@ -690,13 +691,13 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
       .run({ ...patch, id: ligne });
     poser({ branch: 'feature/PROJ-9-rangement', git_status: 'pushed', mr_iid: 12, mr_url: 'https://gitlab.test/grp/x/-/merge_requests/12', git_note: null });
     await aller('local');
-    const ligneDossier = `#localList .card[data-local="${id}"] .target-line`;
+    const ligneDossier = `#taskList .card[data-local="${id}"] .target-line`;
     await page.waitForSelector(`${ligneDossier} a[href$="/merge_requests/12"]`);
     assert.match(await page.locator(ligneDossier).first().textContent(), /feature\/PROJ-9-rangement/);
     assert.match(await page.locator(`${ligneDossier} a`).first().textContent(), /MR !12/);
 
     poser({ mr_iid: null, mr_url: null, git_note: 'no-repo' });
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await aller('local');
     await page.waitForFunction(([sel, txt]) => document.querySelector(sel)
       && document.querySelector(sel).textContent.includes(txt), [ligneDossier, await tr('local.git.note.no-repo')]);
@@ -716,7 +717,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
       route.fulfill({ status: 200, contentType: 'application/json', body: '{"id":0,"status":"queued"}' });
     });
     await aller('local');
-    const carte = (id) => `#localList .card[data-local="${id}"]`;
+    const carte = (id) => `#taskList .card[data-local="${id}"]`;
     await page.waitForSelector(`${carte(avec.id)} [data-lconverge]`);
     await page.waitForSelector(carte(sans.id));
     assert.equal(await page.locator(`${carte(sans.id)} [data-lconverge]`).count(), 0, 'sans branche, pas de convergence');
@@ -849,7 +850,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
   test('hors dépôt : modifier relit le répertoire et les projets, et enregistre', async () => {
     const id = app.db.prepare("SELECT id FROM local_task WHERE label = 'Rangement'").get().id;
     await aller('local');
-    const carte = `#localList .card[data-local="${id}"]`;
+    const carte = `#taskList .card[data-local="${id}"]`;
     await page.waitForSelector(carte);
     await page.locator(`${carte} [data-ledit]`).click();
     await page.waitForSelector('#taskModal:not([hidden])');

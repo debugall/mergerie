@@ -81,6 +81,7 @@ async function preparer(cwd, branch, onLog = () => {}, { depart = null } = {}) {
   if (await git.refExists(cwd, `refs/heads/${branch}`)) await git.checkoutBranch(cwd, branch, onLog);
   else if (await git.refExists(cwd, `origin/${branch}`)) await git.createBranchFrom(cwd, branch, `origin/${branch}`, onLog);
   else if (depart) {
+    git.assertSha(depart);
     /* UN REJEU : la branche neuve part du commit d'où l'originale était partie. Un commit absent du dossier ne
        se remplace pas par HEAD en silence — on comparerait deux codes différents. */
     const present = await git.run('git', ['cat-file', '-e', `${depart}^{commit}`], { cwd }).then(() => true, () => false);

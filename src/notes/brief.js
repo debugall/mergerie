@@ -81,27 +81,15 @@ function todosDuJour() {
     ORDER BY id DESC LIMIT ?`).all(MAX_PAR_SECTION);
 }
 
-/* 3. SESSIONS EN ATTENTE DE RÉPONSE — l'agent s'est arrêté sur une question. Ce sont les
-   items les plus coûteux à oublier : la session est bloquée, la file est libre, et rien ne
-   repartira tant qu'on n'aura pas répondu. */
-function sessionsEnAttente(limite = MAX_PAR_SECTION) {
-  const out = db.prepare(`SELECT t.id, t.prompt, t.kind, COUNT(*) n
-    FROM task_target tt JOIN task t ON t.id = tt.task_id
-    WHERE tt.status = 'needs_input'
-    GROUP BY t.id ORDER BY t.id DESC LIMIT ?`).all(limite)
-    .map((r) => ({ task_id: r.id, prompt: r.prompt, kind: r.kind, targets: r.n }));
-  /* TOP 20 — ET LES SESSIONS HORS DÉPÔT, qui attendent exactement de la même façon. La requête
-     ne lisait que `task_target` : une session hors dépôt arrêtée sur une question n'a pas de
-     projet, elle n'apparaissait donc nulle part — alors que c'est la plus facile à oublier,
-     puisqu'elle ne laisse ni branche ni merge request pour la rappeler. Une question libre
-     bloquée compte pour la même raison. */
-  const autres = (table, kind) => {
-    try {
-      return db.prepare(`SELECT id, prompt FROM ${table} WHERE status = 'needs_input'
-        ORDER BY id DESC LIMIT ?`).all(limite).map((r) => ({ task_id: r.id, prompt: r.prompt, kind, targets: 0 }));
-    } catch { return []; }
-  };
-  return [...out, ...autres('local_task', 'local'), ...autres('question', 'ask')].slice(0, limite);
+/* 3. CE QUI T'ATTEND — un EXTRAIT de la liste commune (`jobs/attentes.js`, la même que Supervision, la pastille de
+   Dev IA et le Live), passé par la route : `notes/` ne lit pas la couche des jobs. Les plus urgentes seulement, et le
+   total — l'écran renvoie à Supervision pour le reste. Pas d'« écarter » ici : une attente qu'on masquerait dans le
+   brief compterait encore partout ailleurs ; elle s'en va quand on y répond. Chaque ligne garde la forme qu'avaient les
+   sessions en attente (`task_id`, `prompt`, `kind`), plus son `genre`, son `detail` et son `lien`. */
+function attentesDuBrief(attentes) {
+  return ((attentes && attentes.items) || []).map((x) => ({
+    task_id: x.id, prompt: x.titre, kind: x.source, targets: 0, genre: x.genre, detail: x.detail || '', lien: x.lien, depuis: x.depuis,
+  }));
 }
 
 /* 4. VÉRIFICATIONS EN ÉCHEC — le dernier verdict rouge par lot / MR, périmés exclus.
@@ -428,8 +416,8 @@ function aFaireMaintenant(d) {
    de filtre (« les miennes » n'est proposé que si l'identité est connue). `leger` : seulement
    ce qui alimente « À faire maintenant » — la pastille de l'en-tête le relit souvent, sans
    payer les croisements, les tests et les dépendances. */
-function construire({ maintenant = new Date(), staleDays = 5, seuilPret = 8, moi = null, leger = false } = {}) {
-  const d = construireSections({ maintenant, staleDays, seuilPret, moi, leger });
+function construire({ maintenant = new Date(), staleDays = 5, seuilPret = 8, moi = null, leger = false, attentes = null } = {}) {
+  const d = construireSections({ maintenant, staleDays, seuilPret, moi, leger, attentes });
   const now = aFaireMaintenant(d);
   /* Les sections restent ENTIÈRES — l'API garde son contrat, les plugins lisent les mêmes
      listes ; une ligne reprise en tête est seulement marquée, et l'écran ne la répète pas. */
@@ -439,7 +427,7 @@ function construire({ maintenant = new Date(), staleDays = 5, seuilPret = 8, moi
   return d;
 }
 
-function construireSections({ maintenant, staleDays, seuilPret, moi, leger }) {
+function construireSections({ maintenant, staleDays, seuilPret, moi, leger, attentes }) {
   const mienne = filtreMiennes(moi);
   const garderMiennes = (liste, id) => (mienne ? liste.filter((x) => id(x).some(mienne)) : liste);
   const act = activite(maintenant);
@@ -460,7 +448,8 @@ function construireSections({ maintenant, staleDays, seuilPret, moi, leger }) {
     date: maintenant.toISOString(),
     reminders: sans(rappels(maintenant), 'todo', (t) => t.id),
     todos: sans(todosDuJour(), 'todo', (t) => t.id),
-    sessions: garder(sessionsEnAttente(budget('session')), 'session', (s) => s.task_id),
+    sessions: attentesDuBrief(attentes),
+    attentes_total: attentes ? attentes.total : 0,
     verifications: garder(verificationsEnEchec(budget('verification')), 'verification', (v) => v.verification_id),
     /* Écartable comme le reste : quelqu'un qui laisse volontiers des sessions non lancées ne
        veut pas qu'on le lui rappelle tous les matins. */

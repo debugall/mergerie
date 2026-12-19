@@ -156,6 +156,8 @@ function closeTaskModal() {
   $('#taskModal').hidden = true;
   $('#taskSubmitOnly').hidden = true;
   $('#taskSubmit').innerHTML = `<svg class="ico"><use href="#i-save"/></svg>${tr('ui.save')}`;
+  // « local » n'est qu'une saveur de la fenêtre : la liste, elle, est celle du codage.
+  if (taskKind === 'local') taskKind = 'code';
   retourOngletRecurrence();
 }
 
@@ -254,7 +256,7 @@ $('#taskJiraFetch') && $('#taskJiraFetch').addEventListener('click', async () =>
     f.prompt.focus();
   } catch (e) { $('#taskJiraStatus').textContent = ''; toast(explainError(e.message), true); }
 });
-$('#btnNewTask').addEventListener('click', () => (taskKind === 'recur' ? nouvelleRecurrence('code') : openTaskModal(taskKind))
+$('#btnNewTask').addEventListener('click', () => (taskKind === 'recur' ? nouvelleRecurrence('code') : openTaskModal(saveurNouvelleSession()))
   .catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true)));
 /* Le champ « reprendre une session » : la mise en garde s'affiche dès qu'on saisit quelque
    chose. Elle vit sinon dans une info-bulle, qui ne s'ouvre pas toute seule — or c'est

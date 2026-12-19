@@ -30,6 +30,7 @@ const { execFileSync } = require('node:child_process');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, poserIdentiteGit, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
@@ -752,7 +753,7 @@ exit 0
       vider();
       const id = await session('ai/ct-couvert-ecran', 'DRYRUN_COUVERT');
       assert.equal((await finie(id)).status, 'attention');
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       const bloc = page.locator(`.task-chaine[data-chaine-task="${id}"] .task-tests-a-confirmer`);
       await attendreServeur(async () => { await page.evaluate(() => loadTasks()); return (await bloc.count()) > 0; }, 'la carte demande la confirmation');
       assert.match(await bloc.textContent(), /grp\/tests:tests\/existant\.test\.sh[\s\S]*passait déjà sur la base[\s\S]*déjà couvert/);
@@ -775,7 +776,7 @@ exit 0
       assert.equal((await finie(id)).status, 'validated');
       await attendreServeur(async () => depotTests(await chaine(id)).mr_pret === true, 'la MR passe prête');
       const mr = mrDe('ai/ct-carte');
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       const bloc = page.locator(`.task-chaine[data-chaine-task="${id}"] .task-chaine-scenario`);
       await attendreServeur(async () => { await page.evaluate(() => loadTasks()); return (await bloc.count()) > 0; }, 'la carte montre les tests');
       const depot = bloc.locator(`.task-tests-depot[data-tests-depot="${testsId}"]`);

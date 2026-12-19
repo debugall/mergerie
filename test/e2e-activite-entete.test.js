@@ -89,8 +89,8 @@ describe('L’indicateur d’activité de l’en-tête', () => {
       assert.match(await page.locator('#activitePanel').textContent(), /1 session t’attend/);
       await ligne.click();
       await page.locator('#activitePanel').waitFor({ state: 'hidden' });
-      await page.locator(`#localList [data-local="${tourne}"]`).waitFor();
-      assert.equal(await page.locator('#tab-task .subnav [data-kind="local"].active').count(), 1);
+      await page.locator(`#taskList [data-local="${tourne}"]`).waitFor();
+      assert.equal(await page.locator('#tab-task .subnav [data-kind="code"].active').count(), 1);
     });
 
     test('« Ouvrir la Supervision », Échap et un clic ailleurs ferment le panneau', async () => {

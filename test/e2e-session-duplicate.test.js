@@ -22,6 +22,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -206,7 +207,7 @@ describe('Dupliquer une session', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
       await page.locator('#taskCancel').click();
       await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
     }
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.waitForSelector(`${liste} .card`);
   };
 
@@ -244,9 +245,9 @@ describe('Dupliquer une session', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
   /* Le hors dépôt a SON envoi et SA route : le formulaire peut être rempli à l'écran et
      l'enregistrement perdre la moitié des champs sans que le codage n'en montre rien. */
   test('hors dépôt : les dossiers et les options se recopient, et « Créer sans lancer » crée', async () => {
-    await allerA('local', '#localList');
+    await allerA('local', '#taskList');
     const avant = (await app.api('GET', '/api/local-tasks')).body.length;
-    await page.locator(`#localList .card[data-local="${horsDepot.id}"] [data-lcopy]`).click();
+    await page.locator(`#taskList .card[data-local="${horsDepot.id}"] [data-lcopy]`).click();
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => document.querySelector('#taskForm [name="prompt"]').value !== '');
 

@@ -12,6 +12,7 @@
  * par le vrai nœud Approbation et par `test.etape`. */
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
+const { ongletSessions } = require('./helpers/devia');
 const { SAUT, monter, relire, noeud, fleches, attendreServeur } = require('./helpers/pipeline-ecran');
 const { sonde } = require('./helpers/contraste');
 const { lirePublic } = require('./helpers/front');
@@ -80,7 +81,7 @@ describe('Pipelines — avec le reste de l’application, thèmes et langues', {
     assert.equal(origines[classique], undefined);
     await page.evaluate(() => plChargerOrigines());
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     const carte = (id) => page.locator(`#taskList .task-row[data-task="${id}"]`);
     await carte(question.task).locator('.pl-badge-session').waitFor();
     assert.equal((await carte(question.task).locator('.pl-badge-session').innerText()).trim(), `pipeline · ${question.nom}`);

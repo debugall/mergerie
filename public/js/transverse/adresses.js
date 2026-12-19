@@ -46,6 +46,9 @@ async function ouvrirDepuisAdresse() {
   // Un chantier : un lien à coller dans un message d'équipe.
   const ch = /^#\/chantiers\/([A-Za-z0-9]+)$/.exec(h);
   if (ch) { await ouvrirChantier(ch[1]); return true; }
+  // Le plan Jira d'un chantier.
+  const pl = /^#\/chantiers\/([A-Za-z0-9]+)\/plans\/(\d+)$/.exec(h);
+  if (pl) { await ouvrirPlanDeChantier(pl[1], Number(pl[2])); return true; }
   const m = /^#\/(reviews|sessions|notes)\/(.+)$/.exec(h);
   if (!m) return false;
   const [, quoi, reste] = m;
@@ -260,7 +263,7 @@ function updateMuteBtn() {
    on défile dessus avec le même balayage unique que l'atterrissage d'un résultat.
    `kind` : 'code' | 'explore' | 'local' | 'ask'. */
 const SESSION_SELECTEUR = {
-  local: (id) => `#localList .card[data-local="${id}"]`,
+  local: (id) => `#taskList .card[data-local="${id}"]`,   // sous « Codage », avec les sessions sur dépôt
   ask: (id) => `#askList .card[data-ask="${id}"]`,
 };
 /* `depuis` : d'où l'on vient quand c'est une merge request ({ mr: '!12', project, branch }) — le
@@ -269,7 +272,8 @@ async function ouvrirSession(id, kind = 'code', { vivant = () => true, depuis = 
   const saveur = ['explore', 'local', 'ask'].includes(kind) ? kind : 'code';
   navTab('task');
   const adresse = window.location.hash;   // après navTab, qui l'efface hors routage
-  const sous = $(`#tab-task .subnav [data-kind="${saveur}"]`);
+  // Une session hors dépôt se range sous « Codage » : c'est ce sous-onglet qu'on ouvre.
+  const sous = $(`#tab-task .subnav [data-kind="${saveur === 'local' ? 'code' : saveur}"]`);
   if (sous && !sous.classList.contains('active')) sous.click();   // autre saveur, ou le cockpit
   await loadTasks();
   if (!vivant()) return;                 // l'utilisateur a repris la main pendant le chargement
@@ -278,6 +282,7 @@ async function ouvrirSession(id, kind = 'code', { vivant = () => true, depuis = 
   // Rangée, ou cachée par un filtre : on la révèle plutôt que de ne mener nulle part.
   let revelee = false;
   if (!carte && saveur !== 'local' && saveur !== 'ask' && revelerSession(Number(id))) { carte = $(sel); revelee = !!carte; }
+  if (!carte && saveur === 'local' && revelerSessionLocale(Number(id))) { carte = $(sel); revelee = !!carte; }
   if (!carte) return;
   // L'adresse est posée une fois qu'on a VRAIMENT atterri : une adresse vers une session
   // introuvable ne ramènerait nulle part au rechargement.

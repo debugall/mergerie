@@ -18,6 +18,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { startApp, poserIdentiteGit } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
 
@@ -164,7 +165,7 @@ describe('Combo — le menu ne se fait ni rogner ni détacher', { skip: dispo ? 
      cliquable, ce qui est pire qu'invisible. */
   test('dans une modale, le menu passe au-dessus et reste cliquable', async () => {
     await page.locator('[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
+    await ongletSessions(page, 'local');
     await page.waitForSelector('#btnNewTask:not([hidden])');
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');

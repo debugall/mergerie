@@ -21,6 +21,7 @@ process.env.MERGERIE_CLAUDE_HOME = faussHome;
 
 // eslint-disable-next-line import/order
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const ecrire = (p, texte) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, texte, 'utf8'); };
@@ -73,7 +74,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
        en ferait échouer quatre autres, et la vraie cause se perdrait dans la cascade. */
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
     // Les skills vivent dans l'accordéon « Avancé », replié par défaut : on le déplie.
@@ -260,7 +261,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     await app.configure({ agent_backend: 'copilot' });
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
+    await ongletSessions(page, 'local');
     await page.waitForSelector('#btnNewTask:not([hidden])');
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
@@ -307,7 +308,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     // Un profil parle de dépôts ; sans dépôt, le proposer promettrait quelque chose de faux.
     for (const kind of ['local', 'ask']) {
       await page.locator('nav button[data-tab="task"]').click();
-      await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+      await ongletSessions(page, kind);
       await page.locator('#btnNewTask').click();
       await page.waitForSelector('#taskModal:not([hidden])');
       assert.equal(await page.locator('#taskAgentRow').isVisible(), false, kind);

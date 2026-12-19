@@ -1240,10 +1240,15 @@ forge. A chain set up before this version keeps its box ticked: its scenario ver
 step now writes its tests itself then runs the whole chain again (`MERGERIE_SCENARIO` stays set, empty).
 
 **Supervision.** The **Supervision** sub-tab, last in **Dev AI**, is the view you leave open (the orange badge on the Dev AI menu counts, from any screen, what waits for you there, and leads there in one click) while the agents work: **Your turn** (a
-session asking a question or waiting for its plan's approval, a stopped chain with the reason — broken
-base, broken branch and its diagnosis, failing scenario —, a session in error), **Running** (what runs or
+session asking a question or waiting for its plan's approval — an exploration or a free question too —, a
+stopped chain with the reason — broken base, broken branch and its diagnosis, failing scenario —, a session in
+error, a pipeline run stopped on you), **Running** (what runs or
 waits for its turn, with the job's last line), **Done (24 h)** (chain validated or all green, or a session
 pushed without a chain). Re-read every three seconds while shown; each row opens its session in one click.
+An error or a stopped chain with no movement for three days leaves it; a question or a plan stays whatever its
+age — the session will not restart on its own. **“Your turn” is ONE list**: the orange badge counts it, the brief
+shows its most urgent items (“What is waiting for you”) and the Live makes it a queue (“Waiting for you”) — the
+same count everywhere, and answering removes it from all four.
 Sessions idle for three days are left out. **Local repo** sessions are there too, tagged *local repo*, with
 their strip folder by folder: a plan or a question waiting, a folder in error — named with its error, even
 while another folder waits for its plan —, saved and not yet started, running, finished; the row opens the
@@ -1609,7 +1614,13 @@ with the ticket.
   **Multi-project**: each project gives its MR, converged in turn, in series (one failure does not stop the
   others). **Idempotent**: a session already coded is not coded again, an MR already open is converged
   directly. Same guard rails as “Converge” on an MR — and **never an automatic merge**.
-- **Local repo coding** — the AI carries out the prompt **directly in local folders**, **in place** and
+- **Local repo coding** — *no separate sub-tab any more*: these sessions live under **Coding**, mixed with the
+  repository sessions in the same order (what is running, then the most recent). Three buttons above the list —
+  **All · Forge repositories · Local folders** — split the two sources, and the choice is remembered; under “Local
+  folders”, **New session** opens the local window directly. In the creation window, a **Forge repositories / Local
+  folders** switch changes the source without losing the label or the request already written (an edit keeps its
+  own). The *Coding* counter counts both.
+  The AI carries out the prompt **directly in local folders**, **in place** and
   **without git**: no branch, no commit, no push. Handy for folders that are not repositories of a forge
   (scripts, experiments, a local mono-repo…). The working folder is no longer **typed in**: you pick a
   **local directory** (declared in *Settings → Repositories*) then **the project or projects** it contains —
@@ -1903,8 +1914,10 @@ nothing happened, which was not the question. Every line reaches its object in o
 2. **Today's todos** — the **high priorities with no date** and the ones due today. High-without-a-date is
    there because “important but with no deadline” is exactly what gets lost: nothing ever surfaces it on
    its own. A todo already listed under *Reminders* does not appear twice.
-3. **Sessions waiting for an answer** — the sessions where the AI asked a question. They are the costliest
-   to forget: the session is blocked, the queue is free, and nothing restarts without you.
+3. **What is waiting for you** — the five most urgent items of Supervision's “Your turn” column (a question, a
+   plan to approve, a stopped chain, a session in error, a stopped pipeline run), what stopped it on each line,
+   and **See all in Supervision** when there are more. They are the costliest to forget: the session is blocked,
+   and nothing restarts without you. They cannot be hidden from the brief: they leave it when you answer.
 4 bis. **AI sessions waiting** — three numbers, one and the same oversight: the work is done,
    only a gesture is missing. A session **never run** will produce nothing; a project **committed
    but not pushed** exists for nobody; a branch **pushed without a merge request** will never be
@@ -2193,7 +2206,7 @@ branch (a team decision: it is the definition of “entered without review”). 
 watched branches specific to a repository, in its edit row.
 
 ### Jira
-Five sub-tabs: **My tickets**, **Watched**, **Analysed**, **Stats** and **Plans**. The menu carries a **badge** = the number of tickets
+Four sub-tabs: **My tickets**, **Watched**, **Analysed** and **Stats** (plans for a batch of tickets live in [workspaces](#schedule-the-workspaces-jira-plan)). The menu carries a **badge** = the number of tickets
 **in progress that are assigned to you** (status category *In Progress*, the only definition that survives
 across workflows, since state names are free from one project to the next). It is fed by a counter
 **cached server-side** and refreshed by the watcher: showing it does not cost a Jira call every time you
@@ -2468,55 +2481,6 @@ comment.
   and **team guidelines** added to every analysis ("our endpoints follow `/v2/<resource>`", "never a
   destructive migration") — guidance, not protocol: the proposal's format itself is not editable.
 
-
-#### Plans: ordering a batch of tickets
-
-The **Plans** tab takes a **batch of tickets** and returns four things: the **order** in which to deliver them,
-the batch's **functional specification**, what each one is **missing** to be deliverable without going back and
-forth, and the **tickets to create** nobody wrote (a technical prerequisite, a migration, tests). A plan belongs to **the workstation**: neither its inputs
-nor its prompt go to the shared data repository.
-
-The three steps are three **tabs** at the top of the plan — *1. Inputs*, *2. Final prompt*, *3. Result* —, one
-visible at a time: opening a plan already analysed shows its result straight away, `Prepare the prompt` leads to
-the prompt, `Run the analysis` to the result. The result tab carries the analysis state (running, questions,
-ready, error), the prompt tab a dot when Jira changed since.
-
-1. **Inputs.** A name; the tickets — **`Load their tickets`** from one or more epics, separated by a comma or a
-   space (one Jira call per epic; the children arrive ticked, a filter hides without unticking) and/or keys typed
-   by hand; the plan's **workspace** (optional, searchable list); **Confluence pages**; the **repositories** to read, each on
-   **its branch** (searchable list, ticked ones first, empty = the default branch); a **documentation complement**; **attachments**
-   (kept on the plan, copied into each analysis); the **`Include the tickets’ comments`** box, **unticked** by
-   default; **`The AI may ask questions`**. The cost of preparing is shown first: *1 Jira call per hundred
-   tickets* (one `key IN` search), *+ 1 per ticket* if comments are included, *1 per Confluence page*.
-2. **The final prompt.** **`Prepare the prompt`** saves the inputs, reads Jira and Confluence and shows the composed
-   text, **editable**: **this text is what goes**, as is — Mergerie only adds its exploration rules (repositories and
-   branches, read-only, answer file, questions). An edited prompt is marked *edited by hand*; preparing it again
-   asks for confirmation, and changing the inputs flags it as out of date.
-3. **The analysis** runs **in the background**, like an exploration (the journal follows it, `Open the session`
-   shows it in AI Dev). If the AI has **questions**, the answer form shows **on the plan**; it resumes once answered.
-4. **The result.** The **order of work** as a table — *#*, *ticket* (link), *summary*, *status* (both **come from
-   Jira**, not from the AI) and *why at this place* —, the tickets to create slotted in (*new*, *to create*), and any
-   ticket the AI left out flagged below. Under the order, the **functional specification**: what the product does,
-   for whom and under which rules, written from everything provided (tickets, pages, complement, attachments, code)
-   — goal and scope, actors, step-by-step journeys, numbered business rules (*RG-1*…) tied to their tickets, states
-   and transitions, data, edge cases, acceptance criteria per ticket, and open points; what the AI infers is marked
-   *assumption*. It goes with the export, and a follow-up rewrites it with the rest. **Progress counts**: a ticket **done** in Jira is given to the AI as
-   delivered — its dependencies are satisfied, it **leaves the order** and is listed below (*Already done, out of the
-   order*) —; a ticket **in progress** comes first unless blocked, and its complement covers only what remains. Then the **complements per ticket**: **`Publish as a comment`** opens the
-   **exact text** that will go (marker line included, read-only) and confirming publishes it **as is**; publishing
-   again **updates the same comment** (*published (v2)*) — never a second one. This comment is **separate** from the
-   ticket's technical brief, which is never touched. **Tickets to create** can be copied (title + description).
-   Finally the **summary** (critical path, risks, parallel work).
-5. **Edit and replay.** Inputs can be edited and the prompt prepared again; **`Run the analysis again`** produces a
-   **new version**, a **follow-up** (“put PROJ-14 before PROJ-9”) rewrites the plan in the same session. Tickets moved
-   or pages moved? **`Re-read Jira`** (**`Re-read Jira and Confluence`** when the plan has pages) re-reads the plan's
-   tickets and its Confluence pages (same budget as preparing) and compares them with what the plan had read: a
-   ticket's status, summary, description or comments; a page's text or title; a ticket or page no longer readable. Nothing
-   changed: the plan stays as it is, **with no AI call**. Otherwise the plan's session resumes with the changes and
-   the affected tickets and pages as they are now, and returns a new version (*Jira re-read*) listing what changed — earlier
-   follow-ups are not lost. The launch prompt is then flagged out of date: it only serves to **run again** from
-   scratch. **Versions** can be re-read (a past version cannot be published). **`Export`**: **Markdown**, **Word** or **PDF** (through the
-   print dialog).
 
 ### Git
 Operations across **several repositories at once**, and branch exploration.
@@ -3084,7 +3048,9 @@ repositories waiting their turn in running sessions (*next repository · 1st · 
 countdown when the time is known), then the jobs still in the queue, in the order they will start.
 Nothing to announce: it disappears.
 
-Below it, still on both faces, the **To handle** block: how many open merge requests
+Above it, when something waits for you, the **Waiting for you** block: the same list as Supervision's “Your turn”
+column, counted the same — what stopped (a question, a plan to approve, a stopped chain…) and since when, never
+its text. Below it, still on both faces, the **To handle** block: how many open merge requests
 are still waiting to be handled, and the five that have waited longest — their number, title,
 repository, *draft* or *conflicts* when relevant, their last score if a review already happened, and
 their age ticking by the second. It is a backlog, not an event: it stays on screen whether the zone
@@ -4525,8 +4491,11 @@ tickets. Every line shows **its reason**
 **Workspace** field of the session window or of a Jira plan, or “New session in this workspace”, **includes** one
 by hand — which covers a session outside a repository and without a ticket. Next to it, **Local repository
 coding** opens the window for coding on local folders with the workspace already set: the session receives its
-decisions and shows up in its content. A plan's line opens **Jira → Plans**
-on that plan; an MR shows its score and a link to the forge, a ticket its status and a link to Jira.
+decisions and shows up in its content. **Schedule** opens, in place of the page, a new plan already filled with what
+the workspace knows — its name, its epics, the tickets of its snapshot (no Jira call), its Confluence pages, the
+repositories of its scope — and attached to it; the workspace's decisions go into the plan's prompt as they go into
+a session's (see [Schedule](#schedule-the-workspaces-jira-plan)). It is the only place a plan is created. A plan's
+line reopens it in the same place; an MR shows its score and a link to the forge, a ticket its status and a link to Jira.
 
 **What the workspace adds to a session shows before you start it.** The tooltip of “New session in this
 workspace” sums it up (“The session will receive 4 decisions from this workspace, 1 of them pinned”), and the
@@ -4647,6 +4616,55 @@ marks it in the list and on the page. **Stop sharing** (after a confirmation) re
 disappears for your colleagues at the next exchange and stays with you. A received workspace whose name is already
 used here gets the suffix “(équipe)”; an agent's proposal not yet accepted stays on your workstation; the snapshot
 of Jira tickets belongs to each workstation.
+
+### Schedule: the workspace's Jira plan
+
+A **plan** is born in a workspace — **Schedule** on its page — and opens in place of it; **← Back to “workspace”** returns to it, and its address (`#/chantiers/<workspace>/plans/<n>`) reopens it directly. It takes a **batch of tickets** and returns four things: the **order** in which to deliver them,
+the batch's **functional specification**, what each one is **missing** to be deliverable without going back and
+forth, and the **tickets to create** nobody wrote (a technical prerequisite, a migration, tests). A plan belongs to **the workstation**: neither its inputs
+nor its prompt go to the shared data repository.
+
+The three steps are three **tabs** at the top of the plan — *1. Inputs*, *2. Final prompt*, *3. Result* —, one
+visible at a time: opening a plan already analysed shows its result straight away, `Prepare the prompt` leads to
+the prompt, `Run the analysis` to the result. The result tab carries the analysis state (running, questions,
+ready, error), the prompt tab a dot when Jira changed since.
+
+1. **Inputs.** A name; the tickets — **`Load their tickets`** from one or more epics, separated by a comma or a
+   space (one Jira call per epic; the children arrive ticked, a filter hides without unticking) and/or keys typed
+   by hand — Schedule already filled them from the workspace, as well as its pages and repositories; **Confluence pages**; the **repositories** to read, each on
+   **its branch** (searchable list, ticked ones first, empty = the default branch); a **documentation complement**; **attachments**
+   (kept on the plan, copied into each analysis); the **`Include the tickets’ comments`** box, **unticked** by
+   default; **`The AI may ask questions`**. The cost of preparing is shown first: *1 Jira call per hundred
+   tickets* (one `key IN` search), *+ 1 per ticket* if comments are included, *1 per Confluence page*.
+2. **The final prompt.** **`Prepare the prompt`** saves the inputs, reads Jira and Confluence and shows the composed
+   text, **editable**: **this text is what goes**, as is — Mergerie only adds its exploration rules (repositories and
+   branches, read-only, answer file, questions). An edited prompt is marked *edited by hand*; preparing it again
+   asks for confirmation, and changing the inputs flags it as out of date.
+3. **The analysis** runs **in the background**, like an exploration (the journal follows it, `Open the session`
+   shows it in AI Dev). If the AI has **questions**, the answer form shows **on the plan**; it resumes once answered.
+4. **The result.** The **order of work** as a table — *#*, *ticket* (link), *summary*, *status* (both **come from
+   Jira**, not from the AI) and *why at this place* —, the tickets to create slotted in (*new*, *to create*), and any
+   ticket the AI left out flagged below. Under the order, the **functional specification**: what the product does,
+   for whom and under which rules, written from everything provided (tickets, pages, complement, attachments, code)
+   — goal and scope, actors, step-by-step journeys, numbered business rules (*RG-1*…) tied to their tickets, states
+   and transitions, data, edge cases, acceptance criteria per ticket, and open points; what the AI infers is marked
+   *assumption*. It goes with the export, and a follow-up rewrites it with the rest. **Progress counts**: a ticket **done** in Jira is given to the AI as
+   delivered — its dependencies are satisfied, it **leaves the order** and is listed below (*Already done, out of the
+   order*) —; a ticket **in progress** comes first unless blocked, and its complement covers only what remains. Then the **complements per ticket**: **`Publish as a comment`** opens the
+   **exact text** that will go (marker line included, read-only) and confirming publishes it **as is**; publishing
+   again **updates the same comment** (*published (v2)*) — never a second one. This comment is **separate** from the
+   ticket's technical brief, which is never touched. **Tickets to create** can be copied (title + description).
+   Finally the **summary** (critical path, risks, parallel work).
+5. **Edit and replay.** Inputs can be edited and the prompt prepared again; **`Run the analysis again`** produces a
+   **new version**, a **follow-up** (“put PROJ-14 before PROJ-9”) rewrites the plan in the same session. Tickets moved
+   or pages moved? **`Re-read Jira`** (**`Re-read Jira and Confluence`** when the plan has pages) re-reads the plan's
+   tickets and its Confluence pages (same budget as preparing) and compares them with what the plan had read: a
+   ticket's status, summary, description or comments; a page's text or title; a ticket or page no longer readable. Nothing
+   changed: the plan stays as it is, **with no AI call**. Otherwise the plan's session resumes with the changes and
+   the affected tickets and pages as they are now, and returns a new version (*Jira re-read*) listing what changed — earlier
+   follow-ups are not lost. The launch prompt is then flagged out of date: it only serves to **run again** from
+   scratch. **Versions** can be re-read (a past version cannot be published). **`Export`**: **Markdown**, **Word** or **PDF** (through the
+   print dialog).
 
 ## Configuration (.env)
 

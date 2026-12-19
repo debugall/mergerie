@@ -13,6 +13,7 @@ const path = require('node:path');
 const {
   startApp, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -35,7 +36,7 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     page.on('pageerror', (e) => erreurs.push(e.message));
     await page.goto(app.base);
     await page.locator('[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
+    await ongletSessions(page, 'local');
   });
   after(async () => {
     if (nav) await nav.close();
@@ -62,7 +63,7 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.equal(cree.plan_first, 1, 'cochée à l’écran, retenue en base');
     ltId = cree.id;
 
-    await page.locator(`#localList [data-local="${ltId}"] [data-ledit="${ltId}"]`).click();
+    await page.locator(`#taskList [data-local="${ltId}"] [data-ledit="${ltId}"]`).click();
     await page.waitForSelector('#taskModal:not([hidden])');
     assert.equal(await page.locator('#taskForm [name="plan_first"]').isChecked(), true, 'relue à l’édition');
     await page.locator('#taskForm [name="plan_first"]').uncheck();
@@ -91,8 +92,8 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
   test('sur la carte : la frise montre la phase Plan ; réviser exige des retours, puis approuver fait coder avec la remarque', async () => {
     await page.reload();
     await page.locator('[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    const carte = `#localList [data-local="${ltId}"]`;
+    await ongletSessions(page, 'local');
+    const carte = `#taskList [data-local="${ltId}"]`;
     await page.waitForSelector(`${carte} [data-frise-phase^="plan|"]`);
     await page.waitForSelector(`${carte} [data-lplanform]`);
 
@@ -196,8 +197,8 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
 
       await page.reload();
       await page.locator('[data-tab="task"]').click();
-      await page.locator('#tab-task .subnav [data-kind="local"]').click();
-      const carte = `#localList [data-local="${lt.id}"]`;
+      await ongletSessions(page, 'local');
+      const carte = `#taskList [data-local="${lt.id}"]`;
       await page.waitForSelector(`${carte} [data-ldplanok="${d2.id}"]`, { state: 'attached' }); // dossiers repliés sur une carte à plusieurs
       assert.equal(await page.locator(`${carte} [data-ldplanok="${d1.id}"]`).count(), 0, 'plus de bouton sur le dossier approuvé');
       assert.equal(await page.locator(`${carte} .plan-en-file`).count(), 1, 'la carte dit qu’il attend son tour');

@@ -1,6 +1,6 @@
 'use strict';
 /* Chantiers : la liste, la création et la modification (critères, périmètre de dépôts). */
-// @expose loadChantiers, ouvrirChantier, nouveauChantierDepuisEpic
+// @expose loadChantiers, ouvrirChantier, nouveauChantierDepuisEpic, ouvrirPlanDeChantier
 const CHANTIERS = { rows: [], ouvert: null, edition: null };
 
 const chantierCles = (v) => String(v || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
@@ -123,9 +123,16 @@ async function loadChantiers() {
 
 async function ouvrirChantier(uid, { sansNav = false } = {}) {
   if (!sansNav) navTab('chantiers');
+  if (CHANTIERS.ouvert !== uid || !$('#chantierPlan').hidden) fermerVuePlan();   // un autre chantier : son plan ouvert se referme
   CHANTIERS.ouvert = uid;
   renderChantiers();
   await chargerPageChantier(uid);
+}
+
+/* Une adresse `#/chantiers/<uid>/plans/<id>` : le chantier, puis son plan à la place de sa page. */
+async function ouvrirPlanDeChantier(uid, id) {
+  await ouvrirChantier(uid);
+  if (chantierPage && chantierPage.uid === uid) await ouvrirPlanDepuisChantier(id, chantierPage);
 }
 
 /* ---------- Le formulaire : créer ou modifier ---------- */

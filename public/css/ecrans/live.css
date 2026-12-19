@@ -228,10 +228,15 @@ html.live-ouvert body { overflow: hidden; }
 .live-suite-l .live-compte { flex: none; color: var(--accent); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 
 /* ---------- À traiter : sous les deux faces de la zone d'activité ---------- */
-.live-zone[data-zone="activite"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
+.live-zone[data-zone="activite"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto; }
 .live-zone[data-zone="activite"] .live-face { overflow: hidden; mask-image: linear-gradient(to bottom, var(--text) calc(100% - var(--s-5)), transparent); }
-.live-a-traiter { grid-area: 3 / 1; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--amber) 4%, var(--panel)); }
+.live-a-traiter { grid-area: 4 / 1; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--amber) 4%, var(--panel)); }
 .live-a-traiter:empty { display: none; }
+/* Ce qui t'attend (`jobs/attentes.js`) : au-dessus de la file des MR, la même mise en page ; une question ou un plan en ambre. */
+.live-attentes { grid-area: 3 / 1; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--amber) 7%, var(--panel)); }
+.live-attentes:empty { display: none; }
+.live-attente.is-question b, .live-attente.is-plan b, .live-attente.is-pipeline b { color: var(--amber); }
+.live-attente.is-erreur b { color: var(--red-text); }
 .live-at-tete { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin: 0; }
 .live-at-tete .live-titre { margin: 0; }
 .live-at-total { color: var(--amber); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }

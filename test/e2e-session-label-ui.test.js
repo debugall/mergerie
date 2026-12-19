@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 let chromium = null;
 let dispo = false;
@@ -53,10 +54,10 @@ describe('Libellé de session — les trois formulaires', { skip: dispo ? false 
   for (const [kind, liste, titre] of [
     ['code', '#taskList', 'codage'],
     ['explore', '#taskList', 'exploration'],
-    ['local', '#localList', 'hors dépôt'],
+    ['local', '#taskList', 'hors dépôt'],
   ]) {
     test(`${titre} : le libellé s’enregistre et se relit`, async () => {
-      await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+      await ongletSessions(page, kind);
       await page.waitForSelector(`${liste} .card`);
       const attendu = `Libellé ${titre}`;
 

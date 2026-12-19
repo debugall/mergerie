@@ -375,7 +375,8 @@ document.addEventListener('click', async (e) => {
 });
 
 function wireTaskActions() {
-  const on = (sel, fn) => $$(`#taskList ${sel}`).forEach((b) => b.addEventListener('click', () => fn(b)));
+  /* Les cartes hors dépôt partagent la liste (`[data-local]`) et ont leurs propres gestes (`wireLocalTasks`). */
+  const on = (sel, fn) => $$(`#taskList ${sel}`).filter((b) => !b.closest('[data-local]')).forEach((b) => b.addEventListener('click', () => fn(b)));
 
   /* `loadTasks()` sans attendre le prochain sondage : le serveur a déjà soldé l'échec à la mise
      en file, la carte doit cesser d'afficher « erreur » dans la seconde où l'on clique. */
@@ -690,7 +691,7 @@ function wireTaskActions() {
 
 /* RÉPONDRE AUX QUESTIONS DE L'AGENT — délégué au document, et pas à une liste.
    Le même formulaire est rendu à TROIS endroits : la ligne d'un projet de codage et la carte
-   d'une exploration (dans `#taskList`), et la ligne d'un dossier hors dépôt (dans `#localList`).
+   d'une exploration, et la ligne d'un dossier hors dépôt — toutes dans `#taskList`.
    Câblé sur la première liste seulement, le bouton du hors dépôt ne faisait rien du tout : on
    répondait à tout, on cliquait, et il ne se passait rien — pas même un message d'erreur. La
    route voyage déjà dans `data-qroute`, il n'y avait donc rien à savoir de plus ici. */

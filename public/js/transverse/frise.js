@@ -390,7 +390,7 @@ document.addEventListener('click', async (e) => {
     await ouvrirSession(id, kind);
     /* Plusieurs projets ou dossiers : ce qui attend (un plan, des questions) vit sur LEURS lignes, repliées par
        défaut — arriver sur la carte sans les déplier laissait le formulaire caché derrière « Voir les N… ». */
-    const carte = kind === 'local' ? `#localList [data-local="${id}"]` : `#taskList .task-row[data-task="${id}"]`;
+    const carte = kind === 'local' ? `#taskList [data-local="${id}"]` : `#taskList .task-row[data-task="${id}"]`;
     const pli = $(`${carte} .targets-toggle[aria-expanded="false"]`);
     if (pli) pli.click();
     return;

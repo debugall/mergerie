@@ -46,12 +46,17 @@ function produireEnDemo(p, origin, instruction = null) {
 }
 
 app.get('/api/jira/plans', wrap((req, res) => {
-  res.json({ items: plan.lister() });
+  // Chaque plan avec son chantier : la liste se lit et se cherche par chantier (un index pour toute la liste).
+  const idx = chantiers.indexActifsListes();
+  res.json({ items: plan.lister().map((p) => ({ ...p, chantiers: idx.de('plan', p.id) })) });
 }));
+/* UN PLAN NAÎT D'UN CHANTIER (« Ordonnancer » sur sa page) : sans chantier existant, refusé avant d'écrire quoi que ce soit. */
 app.post('/api/jira/plans', wrap((req, res) => {
+  const uid = String((req.body || {}).workspace_uid || '').trim();
+  if (!uid || !chantiers.parUid(uid)) throw Object.assign(new Error(t('err.plan.chantier-requis')), { status: 400 });
   const p = plan.creer(req.body || {}, opts());
   savePiecesEtImages('plan', p.id, req.body || {});
-  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'plan', p.id);   // le champ « Chantier »
+  chantiers.rattacher(uid, { kind: 'plan', id: p.id });
   res.json(vueComplete(p));
 }));
 app.get('/api/jira/plans/:id', wrap((req, res) => {
@@ -60,7 +65,6 @@ app.get('/api/jira/plans/:id', wrap((req, res) => {
 app.put('/api/jira/plans/:id', wrap((req, res) => {
   const p = plan.modifier(planOu404(req.params.id).id, req.body || {}, opts());
   savePiecesEtImages('plan', p.id, req.body || {});
-  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'plan', p.id);
   res.json(vueComplete(plan.planById(p.id)));
 }));
 app.delete('/api/jira/plans/:id', wrap((req, res) => {

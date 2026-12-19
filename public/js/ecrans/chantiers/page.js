@@ -192,10 +192,40 @@ function chantierDecisionsHtml(p) {
     </form></div>`;
 }
 
+/* LA SAISIE EN COURS SURVIT À UN NOUVEAU RENDU du même chantier : l'onglet et le clic sur le chantier lancent
+   chacun un chargement, et le second arrivait pendant qu'on tapait l'adresse d'une page ou une décision. Une saisie
+   envoyée est vidée par son formulaire (`reset`) avant le rechargement, elle ne revient donc pas. */
+const CHANTIER_FORMS_SAISIE = ['#chantierPageForm', '#chantierDecisionForm'];
+function chantierSaisie(box) {
+  const out = [];
+  for (const sel of CHANTIER_FORMS_SAISIE) {
+    box.querySelectorAll(`${sel} input, ${sel} textarea`).forEach((el, i) => {
+      if (el.type === 'checkbox') { if (el.checked !== el.defaultChecked) out.push({ sel, i, checked: el.checked }); }
+      // Un champ caché n'a pas de « valeur par défaut » distincte (l'écrire réécrit l'attribut) : non vide, il compte.
+      else if (el.type === 'hidden' ? el.value !== '' : el.value !== el.defaultValue) out.push({ sel, i, value: el.value });
+    });
+  }
+  const actif = document.activeElement && box.contains(document.activeElement) ? document.activeElement : null;
+  const focus = actif ? CHANTIER_FORMS_SAISIE.map((sel) => [sel, [...box.querySelectorAll(`${sel} input, ${sel} textarea`)].indexOf(actif)]).find(([, i]) => i >= 0) : null;
+  return { out, focus };
+}
+function chantierRemettreSaisie(box, { out, focus }) {
+  for (const s of out) {
+    const el = box.querySelectorAll(`${s.sel} input, ${s.sel} textarea`)[s.i];
+    if (!el) continue;
+    if ('checked' in s) el.checked = s.checked; else el.value = s.value;
+  }
+  // « Remplacer » une décision : le bouton reprend son libellé avec le mode.
+  const f = box.querySelector('#chantierDecisionForm');
+  if (f && f.elements.replace.value) f.querySelector('[type=submit]').textContent = tr('chantier.ui.remplacer');
+  if (focus) { const el = box.querySelectorAll(`${focus[0]} input, ${focus[0]} textarea`)[focus[1]]; if (el) el.focus({ preventScroll: true }); }
+}
+
 function renderChantierPage() {
   const box = $('#chantierPage'); if (!box) return;
   const p = chantierPage;
-  if (!p) { box.innerHTML = ''; return; }
+  if (!p) { box.innerHTML = ''; delete box.dataset.uid; return; }
+  const saisie = box.dataset.uid === p.uid ? chantierSaisie(box) : null;
   chantierPiocheDe(p.uid);
   const av = p.avancement;
   const c = p.criteria;
@@ -212,6 +242,7 @@ function renderChantierPage() {
         <span class="spacer"></span>
         ${c.epics.length || c.tickets.length ? `<button type="button" class="btn btn-sm" id="chantierRafraichir" title="${esc(tr('chantier.ui.rafraichir-titre', { n: p.appels_rafraichir, count: p.appels_rafraichir }))}"><svg class="ico"><use href="#i-refresh"/></svg>${esc(tr('chantier.ui.rafraichir'))}</button>` : ''}
         ${p.status === 'actif' ? `<button type="button" class="btn btn-sm btn-primary" id="chantierNouvelleSession" title="${esc(chantierTitreNouvelleSession(p.apercu_session))}"><svg class="ico"><use href="#i-bot"/></svg>${esc(tr('chantier.ui.nouvelle-session'))}</button>
+          <button type="button" class="btn btn-sm" id="chantierOrdonnancer" title="${esc(tr('chantier.ui.ordonnancer-titre'))}"><svg class="ico"><use href="#i-grid"/></svg>${esc(tr('chantier.ui.ordonnancer'))}</button>
           <button type="button" class="btn btn-sm" id="chantierNouvelleLocale" title="${esc(`${tr('chantier.ui.nouvelle-locale-titre')} ${chantierTitreNouvelleSession(p.apercu_session)}`)}"><svg class="ico"><use href="#i-folder"/></svg>${esc(tr('chantier.ui.nouvelle-locale'))}</button>` : ''}
         <button type="button" class="btn btn-sm" id="chantierPartager" data-shared="${p.shared ? '1' : '0'}" title="${esc(tr(p.shared ? 'chantier.ui.departager-titre' : 'chantier.ui.partager-titre'))}"><svg class="ico"><use href="#i-users"/></svg>${esc(tr(p.shared ? 'chantier.ui.departager' : 'chantier.ui.partager'))}</button>
         <button type="button" class="btn btn-sm" id="chantierModifier"><svg class="ico"><use href="#i-edit"/></svg>${esc(tr('chantier.ui.modifier'))}</button>
@@ -258,6 +289,8 @@ function renderChantierPage() {
     ...ct.todos.map((x) => chantierLigne({ titre: x.title, raison: x.raison, kind: 'todo', id: x.id })),
   ])}
     ${(p.links || []).filter((l) => l.mode === 'exclude' && l.kind !== 'ticket').length ? `<div class="chantier-bloc"><h3>${esc(tr('chantier.ui.exclus'))}</h3>${p.links.filter((l) => l.mode === 'exclude' && l.kind !== 'ticket').map((l) => `<div class="chantier-ligne"><span class="titre">${esc(l.kind)} · ${esc(l.ref)}</span></div>`).join('')}</div>` : ''}`;
+  box.dataset.uid = p.uid;
+  if (saisie) chantierRemettreSaisie(box, saisie);
 }
 
 /* Deux chargements peuvent se croiser (l'onglet ouvre le premier chantier, on clique aussitôt sur un autre) :
@@ -309,6 +342,7 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
     return;
   }
   if (e.target.closest('#chantierNouvelleSession')) { nouvelleSessionDansChantier(p.uid, p.name); return; }
+  if (e.target.closest('#chantierOrdonnancer')) { nouveauPlanDepuisChantier(p); return; }
   if (e.target.closest('#chantierNouvelleLocale')) { nouvelleSessionDansChantier(p.uid, p.name, 'local'); return; }
   if (e.target.closest('#chantierPiocheVider')) { chantierPiocheDe(null); chantierPiocheDe(p.uid); renderChantierPage(); return; }
   if (e.target.closest('#chantierDemander')) {
@@ -391,6 +425,7 @@ $('#chantierPage') && $('#chantierPage').addEventListener('submit', async (e) =>
     try {
       await busy(f.querySelector('[type=submit]'), () => api(`/workspaces/${chantierPage.uid}/pages`, { method: 'POST', body: { url: f.elements.url.value, title: f.elements.title.value } }));
     } catch (err) { toast(explainError(err.message), true); return; }
+    f.reset();
     await chargerPageChantier(chantierPage.uid);
     return;
   }
@@ -406,6 +441,8 @@ $('#chantierPage') && $('#chantierPage').addEventListener('submit', async (e) =>
     if (remplace) await api(`/workspace-decisions/${remplace}/replace`, { method: 'POST', body: corps });
     else await api(`/workspaces/${chantierPage.uid}/decisions`, { method: 'POST', body: corps });
   } catch (err) { toast(err.message, true); return; }
+  f.reset();
+  f.elements.replace.value = '';
   await chargerPageChantier(chantierPage.uid);
 });
 

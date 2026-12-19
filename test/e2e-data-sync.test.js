@@ -23,6 +23,7 @@ const assert = require('node:assert/strict');
 const {
   startApp, lancerNavigateur, navigateurDispo, attendreServeur, makeRemoteRepo,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const ATTENTE = 20000;
@@ -331,11 +332,11 @@ describe('Données partagées · l’écran et le dépôt', { skip: dispo ? fals
     await page.click('nav button[data-tab="task"]');
     await page.waitForSelector('#btnNewTask', { timeout: ATTENTE });
     for (const kind of ['code', 'local', 'ask']) {
-      await page.click(`#tab-task .subnav [data-kind="${kind}"]`);
+      await ongletSessions(page, kind);
       await page.waitForFunction((k) => {
         const b = document.querySelector(`#tab-task .subnav [data-kind="${k}"]`);
         return b && b.classList.contains('active');
-      }, kind, { timeout: ATTENTE });
+      }, ongletDe(kind), { timeout: ATTENTE });
       await page.click('#btnNewTask');
       await page.waitForSelector('#taskShareRow:not([hidden])', { timeout: ATTENTE });
       assert.equal(await page.locator('#taskShareRow input[name="shared"]').isChecked(), false,

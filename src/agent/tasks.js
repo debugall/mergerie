@@ -15,6 +15,7 @@ const db = require('../db');
 const localsession = require('../data/localsession');
 const agentsession = require('./session');
 const { t } = require('../core/i18n');
+const git = require('../git/git');
 
 const repoById = (id) => db.prepare('SELECT * FROM repo WHERE id = ?').get(Number(id) || 0);
 
@@ -45,7 +46,7 @@ function normalizeTargets(targets, kind) {
     /* UN REJEU : le commit d'où créer la branche, au lieu de `origin/<base>`. Un SHA, rien d'autre — il finit en
        argument de `git checkout`. Codage seulement : une exploration lit une branche, elle n'en crée pas. */
     const rejeu = kind === 'code' ? String(cible.replay_sha || '').trim() : '';
-    if (rejeu && !/^[0-9a-f]{7,40}$/i.test(rejeu)) throw new Error(t('err.task.replay-sha-invalid'));
+    if (rejeu) git.assertSha(rejeu);
     return {
       repo_id: repoId,
       branch: raw ? assertValidBranch(raw) : null,

@@ -40,6 +40,8 @@
 
 /* Les tables de travail des migrations : elles sont créées, remplies, renommées et n'existent
    plus après le démarrage. Les classer n'aurait aucun sens. */
+// Un SHA de commit venu d'un autre poste : de l'hexadécimal ou rien (il finit en argument de git).
+const shaOuNull = (v) => (typeof v === 'string' && /^[0-9a-f]{7,40}$/i.test(v) ? v : null);
 const TRANSITOIRES = ['todo_v2', 'service_url_v2', 'verification_new'];
 
 /* Ce qu'un nom de colonne ne doit jamais porter dans un fichier du dépôt. Le test unitaire du
@@ -1342,7 +1344,9 @@ const REGISTRE = [
           output_path: item.output ? ctx.ecrireDisque(`tasks/${task.uid}`, `target-${item.uid}.md`, item.output) : null,
           base_branch: item.base_branch || null, status: item.status || 'new',
           commit_sha: item.commit_sha || null, push_command: item.push_command || null,
-          start_sha: item.start_sha || null, start_ref: item.start_ref || null, replay_sha: item.replay_sha || null,
+          /* Deux SHA écrits par un AUTRE poste, qui finiront en argument de git (« Rejouer ») : ce qui n'est
+             pas de l'hexadécimal reste dehors. */
+          start_sha: shaOuNull(item.start_sha), start_ref: item.start_ref || null, replay_sha: shaOuNull(item.replay_sha),
           mr_iid: item.mr_iid == null ? null : item.mr_iid, mr_url: item.mr_url || null,
           mr_target: item.mr_target || null, mr_merged: item.mr_merged ? 1 : 0,
           mr_conflicts: item.mr_conflicts ? 1 : 0, force_push: item.force_push ? 1 : 0,

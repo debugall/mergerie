@@ -144,5 +144,5 @@ if (showHiddenEl) {
   });
 }
 
-try { taskKind = localStorage.getItem('aidevtools_task_kind') || 'code'; } catch { /* ignore */ }
+try { taskKind = vueDeKind(localStorage.getItem('aidevtools_task_kind') || 'code'); } catch { /* ignore */ }   // l'ancien onglet « local » est sous Codage
 

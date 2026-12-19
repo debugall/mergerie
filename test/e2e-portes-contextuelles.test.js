@@ -19,6 +19,7 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'plugins', 'onglet-replie');
 const {
   startApp, makeRemoteRepo, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -88,7 +89,7 @@ describe('Portes contextuelles vers les menus repliés', { skip: dispo ? false :
 
   test('la modale de session propose mes tickets Jira, et en choisir un récupère le ticket', async () => {
     await nav$('task').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForSelector('#taskJiraRow:not([hidden])');

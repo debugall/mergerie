@@ -13,6 +13,7 @@
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, afficherMenusOptionnels, attendreServeur } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const ATTENTE = 20000;
@@ -82,7 +83,7 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
   async function ouvrirSession(kind = 'code') {
     await ecranPropre();
     await page.click('nav button[data-tab="task"]');
-    await page.click(`#tab-task .subnav [data-kind="${kind}"]`);
+    await ongletSessions(page, kind);
     await page.click('#btnNewTask');
     await page.waitForSelector('#taskModal:not([hidden])', { timeout: ATTENTE });
   }

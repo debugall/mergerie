@@ -30,6 +30,7 @@ function liveRendreDirect() {
   livePoser('#liveVerifs', () => liveVerifsHtml(d.verifs));
   liveRendreMrs(d);
   livePoser('#liveActivite', () => liveActiviteHtml(d.activite, d.pouls));
+  livePoser('#liveAttentes', () => liveAttentesHtml(d.attentes));
   liveRendreATraiter(d.a_traiter);
   liveRendreSuite(d);
   liveCompterPouls();
@@ -275,7 +276,7 @@ function liveDirectSeconde() {
   $$('#liveVue .live-eta').forEach((el) => { el.textContent = liveEtaTexte(el); });
   $$('#liveVue .live-barre.is-temps').forEach(liveTempsMaj);
   liveSuiteSeconde();
-  $$('#liveATraiter .live-at-age').forEach((el) => {
+  $$('#liveATraiter .live-at-age, #liveAttentes .live-at-age').forEach((el) => {
     el.textContent = liveAge(el.dataset.at);
     el.className = `live-at-age${liveAgeTon(el.dataset.at)}`;
   });
@@ -325,6 +326,20 @@ function liveATraiterLigne(m, { sortie = false } = {}) {
     ${marques}
     ${m.depuis ? `<span class="live-at-age${liveAgeTon(m.depuis)}" data-at="${esc(m.depuis)}">${esc(liveAge(m.depuis))}</span>` : ''}
   </li>`;
+}
+/* ---------- Ce qui t'attend : la liste commune (`jobs/attentes.js`) ----------
+   Au-dessus de la file des merge requests, la même liste que Supervision, la pastille de Dev IA et le brief : ce qui
+   s'est arrêté sur une personne. Sa nature et depuis quand, jamais son texte ; rien du tout quand rien n'attend. */
+function liveAttentesHtml(a) {
+  if (!a || !a.total) return '';
+  const reste = a.total - a.items.length;
+  return `<p class="live-at-tete"><span class="live-titre">${esc(tr('live.attentes.title'))}</span>
+      <b class="live-at-total">${esc(tr('live.attentes.total', { n: a.total, count: a.total }))}</b></p>
+    <ol class="live-at-liste">${a.items.map((x) => `<li class="live-at live-attente is-${esc(x.genre)}" data-attente="${esc(`${x.source}:${x.id}`)}">
+      <span class="live-at-texte"><b>${esc(tr(`live.attentes.genre.${x.genre}`))}</b><span>${esc(tr(`live.attentes.source.${x.source}`))}</span></span>
+      ${x.depuis ? `<span class="live-at-age${liveAgeTon(x.depuis)}" data-at="${esc(x.depuis)}">${esc(liveAge(x.depuis))}</span>` : ''}
+    </li>`).join('')}</ol>
+    ${reste > 0 ? `<p class="live-at-reste">${esc(tr('live.attentes.more', { n: reste, count: reste }))}</p>` : ''}`;
 }
 function liveRendreATraiter(q) {
   const box = $('#liveATraiter');

@@ -12,6 +12,7 @@ const path = require('node:path');
 const {
   startApp, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -171,8 +172,8 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
     async function ouvrirListe() {
       await page.goto(app.base);
       await page.locator('nav button[data-tab="task"]').click();
-      await page.locator('#tab-task .subnav [data-kind="local"]').click();
-      await page.waitForSelector('#localList .card');
+      await ongletSessions(page, 'local');
+      await page.waitForSelector('#taskList .card');
     }
     async function deplier(carte) {
       if (await carte.locator('.targets').isHidden()) await carte.locator('[data-tfold]').click();
@@ -187,7 +188,7 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
     test('« Demander une correction » sur la ligne d’un dossier ne relance que lui', async () => {
       const { lt, dirs } = await sessionDeux('Ajoute un en-tête');
       await ouvrirListe();
-      const carte = page.locator(`#localList .card[data-local="${lt.id}"]`);
+      const carte = page.locator(`#taskList .card[data-local="${lt.id}"]`);
       await deplier(carte);
       assert.equal(await carte.locator('[data-ldfollow]').count(), 2, 'un bouton par dossier traité');
 
@@ -213,7 +214,7 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
       app.db.prepare("UPDATE local_task_dir SET status = 'error', last_error = 'agent en échec' WHERE id = ?").run(dirs[1].id);
       app.db.prepare("UPDATE local_task SET status = 'error' WHERE id = ?").run(lt.id);
       await ouvrirListe();
-      const carte = page.locator(`#localList .card[data-local="${lt.id}"]`);
+      const carte = page.locator(`#taskList .card[data-local="${lt.id}"]`);
       // Repliée, la carte propose déjà « Continuer » ; les frises sont sur les lignes.
       await carte.locator('.frise-ou [data-frise-continuer]').waitFor();
       // Repliée : un aperçu, une ligne par dossier, la phase où il en est ; il s'efface quand les lignes se déplient.
@@ -238,7 +239,7 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
       assert.deepEqual(passes(lt.id, dirs[1].id).map((p) => p.kind), ['run', 'run'], 'le dossier en échec est recodé');
       assert.deepEqual(passes(lt.id, dirs[0].id).map((p) => p.kind), ['run'], 'l’autre n’a pas bougé');
       await page.waitForFunction((id) => {
-        const c = document.querySelector(`#localList .card[data-local="${id}"]`);
+        const c = document.querySelector(`#taskList .card[data-local="${id}"]`);
         return c && c.querySelectorAll('.frise-etape.is-fait').length === 2 && !c.querySelector('[data-frise-continuer]');
       }, lt.id);
       assert.deepEqual(erreurs, []);
@@ -247,7 +248,7 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
     test('« Voir le diff » sur la ligne d’un dossier ouvre la vue de diff de ce dossier', async () => {
       const { lt, dirs } = await sessionDeux('Ajoute un pied de page');
       await ouvrirListe();
-      const carte = page.locator(`#localList .card[data-local="${lt.id}"]`);
+      const carte = page.locator(`#taskList .card[data-local="${lt.id}"]`);
       await deplier(carte);
       assert.equal(await carte.locator('[data-lddiff]').count(), 2);
       await carte.locator(`[data-lddiff="${dirs[1].id}"]`).click();
@@ -261,7 +262,7 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
       const { lt, dirs } = await sessionDeux('Ajoute un bandeau');
       await suiviEchoue(lt, dirs[1], 'Mets le bandeau en haut');
       await ouvrirListe();
-      const carte = page.locator(`#localList .card[data-local="${lt.id}"]`);
+      const carte = page.locator(`#taskList .card[data-local="${lt.id}"]`);
       await deplier(carte);
       assert.equal(await carte.locator('[data-ldreplay]').count(), 1, 'seul le dossier en échec a un suivi à rejouer');
       // Le suivi reste proposé sur le dossier en échec, prérempli de la consigne qui a échoué.
@@ -280,7 +281,7 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
       assert.match(passes(lt.id, dirs[1].id)[1].prompt, /le bandeau en haut/);
       assert.deepEqual(passes(lt.id, dirs[0].id).map((p) => p.kind), ['run'], 'l’autre dossier n’a pas bougé');
       await page.waitForFunction((id) => {
-        const c = document.querySelector(`#localList .card[data-local="${id}"]`);
+        const c = document.querySelector(`#taskList .card[data-local="${id}"]`);
         return c && !c.querySelector('[data-ldreplay]');
       }, lt.id);
       assert.deepEqual(erreurs, []);
@@ -292,7 +293,7 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
       app.db.prepare("UPDATE local_task SET status = 'running' WHERE id = ?").run(lt.id);
       app.db.prepare("UPDATE local_task_dir SET status = 'running' WHERE id = ?").run(dirs[0].id);
       await ouvrirListe();
-      const carte = page.locator(`#localList .card[data-local="${lt.id}"]`);
+      const carte = page.locator(`#taskList .card[data-local="${lt.id}"]`);
       await deplier(carte);
       // Le dossier qui travaille : le suivi se prépare seulement.
       await carte.locator(`[data-ldfollow="${dirs[0].id}"]`).click();
@@ -338,7 +339,7 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
       await app.api('POST', `/api/local-tasks/${lt.id}/run`);
       await waitForJobs(app.api);
       await ouvrirListe();
-      const carte = page.locator(`#localList .card[data-local="${lt.id}"]`);
+      const carte = page.locator(`#taskList .card[data-local="${lt.id}"]`);
       await carte.locator('[data-lfollow]').waitFor();
       assert.equal(await carte.locator('[data-ldfollow]').count(), 0);
     });
@@ -346,7 +347,7 @@ describe('Hors dépôt — suivi d’un seul dossier', () => {
     test('depuis « Retour de l’IA » ouvert sur un dossier, le suivi ne part que dans ce dossier', async () => {
       const { lt, dirs } = await sessionDeux('Documente les fonctions');
       await ouvrirListe();
-      const carte = page.locator(`#localList .card[data-local="${lt.id}"]`);
+      const carte = page.locator(`#taskList .card[data-local="${lt.id}"]`);
       await deplier(carte);
       await carte.locator(`[data-ldout="${dirs[1].id}"]`).click();
       await page.waitForSelector('#taskMdView:not([hidden])');

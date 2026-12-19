@@ -23,6 +23,7 @@ const { execFileSync } = require('node:child_process');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const { dispo } = navigateurDispo();
@@ -164,7 +165,7 @@ describe('Hors dépôt : la chaîne de validation', () => {
       page.on('pageerror', (e) => erreurs.push(e.message));
       await page.goto(app.base);
       await page.locator('[data-tab="task"]').click();
-      await page.locator('#tab-task .subnav [data-kind="local"]').click();
+      await ongletSessions(page, 'local');
     });
     after(async () => { if (nav) await nav.close(); });
 
@@ -188,7 +189,7 @@ describe('Hors dépôt : la chaîne de validation', () => {
       await app.api('POST', '/api/local-roots', { path: path.dirname(connu.work) });
       const editee = (await app.api('POST', '/api/local-tasks', { prompt: 'À éditer', dirs: [connu.work], branch: 'feature/editee', verify_chain: [vId] })).body.id;
       await page.evaluate(() => loadTasks());
-      await page.locator(`#localList [data-local="${editee}"] [data-ledit="${editee}"]`).click();
+      await page.locator(`#taskList [data-local="${editee}"] [data-ledit="${editee}"]`).click();
       await page.waitForSelector('#taskModal:not([hidden])');
       await page.locator('#taskChaineBox').waitFor();
       assert.equal(await page.locator(`#taskChaineList .task-chaine-pick[value="${vId}"]`).isChecked(), true);
@@ -201,20 +202,24 @@ describe('Hors dépôt : la chaîne de validation', () => {
     });
 
     test('la carte dit l’état de la chaîne et ouvre la session de validation, qui ramène à elle', async () => {
-      await page.locator('#tab-task .subnav [data-kind="local"]').click();
-      const ligne = page.locator(`#localList [data-chaine-locale="${ltId}"]`);
+      await ongletSessions(page, 'local');
+      const ligne = page.locator(`#taskList [data-chaine-locale="${ltId}"]`);
       await ligne.waitFor();
       // La frise de la carte montre la validation, dans le dossier que le vérificateur couvre.
       const dConnu = (await local(ltId)).dirs[0];
-      await page.locator(`#localList [data-local="${ltId}"] [data-frise-cible="${dConnu.id}"] .frise-phase.ph-validation`).waitFor({ state: 'attached' });
+      await page.locator(`#taskList [data-local="${ltId}"] [data-frise-cible="${dConnu.id}"] .frise-phase.ph-validation`).waitFor({ state: 'attached' });
       assert.match(await ligne.textContent(), /Chaîne de validation/);
       // La liste Codage ne la montre pas d'elle-même, et ne la compte pas.
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       await page.locator('#taskList').waitFor();
       assert.equal(await page.locator(`#taskList .task-row[data-task="${valId}"]`).count(), 0, 'pas dans la liste Codage');
-      const n = (await app.api('GET', '/api/tasks')).body.filter((x) => x.kind !== 'explore' && !x.local_task_id).length;
-      assert.equal(await page.locator('#kindCountCode').textContent(), String(n));
-      await page.locator('#tab-task .subnav [data-kind="local"]').click();
+      // « Codage » compte les deux sources — sans la session de validation, qui vit sous sa session hors dépôt.
+      const n = (await app.api('GET', '/api/tasks')).body.filter((x) => x.kind !== 'explore' && !x.local_task_id).length
+        + (await app.api('GET', '/api/local-tasks')).body.length;
+      // La session hors dépôt supprimée juste avant via l'API : la liste la relit, puis on attend le compte.
+      await page.evaluate(() => loadTasks());
+      await page.waitForFunction((v) => document.querySelector('#kindCountCode').textContent === v, String(n));
+      await ongletSessions(page, 'local');
       await ligne.locator('[data-lchaine-open]').click();
       const carte = page.locator(`#taskList .task-row[data-task="${valId}"]`);
       await carte.waitFor();
@@ -223,7 +228,7 @@ describe('Hors dépôt : la chaîne de validation', () => {
       assert.match(await carte.locator('.task-validation-note').textContent(), new RegExp(`#${ltId}`));
       assert.equal(await carte.locator('[data-trun], [data-tfollow], [data-tconverge], [data-tedit], [data-trunone]').count(), 0);
       await carte.locator('.task-validation-locale').click();
-      await page.locator(`#localList [data-local="${ltId}"]`).waitFor();
+      await page.locator(`#taskList [data-local="${ltId}"]`).waitFor();
       assert.deepEqual(erreurs, []);
     });
 
@@ -234,7 +239,7 @@ describe('Hors dépôt : la chaîne de validation', () => {
       await corrigerParLaChaine('Corrige depuis l’écran');
       fs.writeFileSync(path.join(connu.work, fichier), original);
       await page.evaluate(() => loadTasks());
-      const attente = page.locator(`#localList [data-local="${ltId}"] .task-chaine-pull`);
+      const attente = page.locator(`#taskList [data-local="${ltId}"] .task-chaine-pull`);
       await attente.waitFor();
       await attente.locator('[data-lchaine-pull]').click();
       await attente.waitFor({ state: 'detached' });

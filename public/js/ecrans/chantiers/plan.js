@@ -1,6 +1,9 @@
 'use strict';
-// @expose ouvrirPlanDepuisChantier
-/* JIRA → PLANS : la liste des plans, leurs ENTRÉES et leur PROMPT.
+/* LE PLAN JIRA D'UN CHANTIER : ses ENTRÉES et son PROMPT.
+ *
+ * Un plan naît d'un chantier (« Ordonnancer ») et s'ouvre dans sa page, à la place du contenu ; « ← chantier » y
+ * ramène, et l'adresse `#/chantiers/<uid>/plans/<id>` y mène directement. Il n'y a plus de liste de plans à part :
+ * ceux d'un chantier sont des lignes de sa page.
  *
  * Un plan prend un lot de tickets (une epic, une liste), des pages Confluence, des dépôts lus chacun
  * sur sa branche, un complément et des pièces jointes. « Préparer le prompt » enregistre les entrées,
@@ -18,18 +21,18 @@
  * trois secondes. */
 
 const PLAN = {
-  liste: [],
   courant: null,      // vue complète du plan ouvert (serveur) ; null = un plan pas encore enregistré
   brouillon: null,    // l'état du formulaire, lu du DOM avant chaque geste
   timer: null,
   ouvert: false,      // le panneau principal montre-t-il un plan (neuf ou existant) ?
   etape: 'inputs',    // l'onglet visible : inputs | prompt | result
-  chantiers: [],      // les chantiers actifs, pour le champ « Chantier »
+  chantier: null,     // { uid, name } : le chantier dont la page porte le plan
+  repos: [],          // les dépôts proposés (`reposOptions`, partagé avec la précision technique de Jira)
 };
 
 const brouillonVide = () => ({
   label: '', epic: '', tickets: [], pages: [], repos: [], branches: {}, complement: '',
-  comments: false, ask: true, filtreTickets: '', filtreRepos: '', fichiers: [], chantier: null,
+  comments: false, ask: true, filtreTickets: '', filtreRepos: '', fichiers: [],
 });
 // Les clés d'epic tapées : plusieurs, séparées par une virgule, un point-virgule ou une espace.
 const PLAN_CLE = /^[A-Z][A-Z0-9]+-\d+$/;
@@ -39,35 +42,17 @@ function brouillonDe(v) {
   return {
     ...brouillonVide(),
     label: v.label, epic: (v.epic_keys && v.epic_keys.length ? v.epic_keys : (v.epic_key ? [v.epic_key] : [])).join(', '),
-    chantier: (v.chantiers || [])[0] || null,
     tickets: (v.ticket_keys || []).map((k) => ({ key: k, summary: (photo.get(k) || {}).summary || '', status: (photo.get(k) || {}).status || '', statusCategory: (photo.get(k) || {}).statusCategory || '', coche: true })),
     pages: (v.confluence_urls || []).slice(), repos: (v.repo_ids || []).slice(), branches: { ...(v.repo_branches || {}) },
     complement: v.complement || '', comments: !!v.include_comments, ask: !!v.ask_questions,
   };
 }
 
-/* ---------- La liste ---------- */
 const statutPlan = (s) => `<span class="jira-plan-status is-${esc(s)}">${esc(tr(`jira.plan.status.${s}`))}</span>`;
-function rendreListePlans() {
-  const box = $('#jiraPlanList');
-  if (!box) return;
-  const q = ($('#jiraPlanSearch').value || '').trim().toLowerCase();
-  const compte = $('#jiraPlanCount');
-  if (compte) { compte.textContent = String(PLAN.liste.length); compte.hidden = !PLAN.liste.length; }
-  if (!PLAN.liste.length) { box.innerHTML = `<p class="muted">${esc(tr('jira.plan.none'))}</p>`; return; }
-  box.innerHTML = PLAN.liste.map((p) => `<button type="button" class="jira-plan-item${PLAN.courant && PLAN.courant.id === p.id ? ' active' : ''}" data-plan-open="${p.id}"
-      ${q && !`${p.label} ${(p.ticket_keys || []).join(' ')}`.toLowerCase().includes(q) ? 'hidden' : ''}>
-      <span class="jira-plan-item-label">${esc(p.label)}</span>
-      <span class="jira-plan-item-meta">${statutPlan(p.status)} <span class="muted">${esc(tr('jira.plan.n-tickets', { n: (p.ticket_keys || []).length, count: (p.ticket_keys || []).length }))} · ${esc(fmtDateTime(p.updated_at))}</span></span>
-    </button>`).join('');
-}
-async function chargerPlans() {
-  try { PLAN.liste = (await api('/jira/plans')).items || []; } catch (e) { PLAN.liste = []; toast(explainError(e.message), true); }
-  rendreListePlans();
-  if (!PLAN.ouvert) rendrePlanVide();
-}
-function rendrePlanVide() {
-  $('#jiraPlanMain').innerHTML = emptyState({ icon: 'grid', title: tr('jira.plan.empty.title'), text: tr('jira.plan.empty.text') });
+
+/* La page du chantier se relit quand un plan change (enregistré, préparé, lancé, supprimé) : sa ligne y dit son état. */
+function apresChangementPlan() {
+  if (CHANTIERS.ouvert) chargerPageChantier(CHANTIERS.ouvert);
 }
 
 /* ---------- Le formulaire des entrées ---------- */
@@ -80,7 +65,7 @@ function ticketsHtml(b) {
 }
 function reposHtml(b) {
   const q = b.filtreRepos.trim().toLowerCase();
-  const repos = SPEC.repos || [];
+  const repos = PLAN.repos || [];
   if (!repos.length) return `<span class="muted">${esc(tr('jira.spec.repos-none'))}</span>`;
   /* Les dépôts cochés en tête (dans leur ordre d'origine), le reste après : sur une longue liste, ce qui
      est choisi se voit sans chercher. Le tri se fait au dessin, pas au clic — une ligne ne saute pas sous le curseur. */
@@ -132,10 +117,6 @@ function entreesHtml(b, v) {
       <label class="jira-spec-field"><span class="jira-spec-lbl">${esc(tr('jira.plan.lbl.complement'))}</span>
         <textarea id="jiraPlanComplement" rows="3" placeholder="${esc(tr('jira.plan.complement-ph'))}">${esc(b.complement)}</textarea></label>
       <div class="jira-spec-field"><span class="jira-spec-lbl">${esc(tr('jira.plan.lbl.pieces'))}</span>${piecesHtml(b, v)}</div>
-      <div class="jira-spec-field" id="jiraPlanChantierRow"${PLAN.chantiers.length ? '' : ' hidden'}>
-        <span class="jira-spec-lbl">${esc(tr('chantier.champ.label'))}</span>
-        <div id="jiraPlanChantierCombo">${comboHtml('plan-chantier-uid', { value: b.chantier ? b.chantier.uid : '', label: b.chantier ? b.chantier.name : '', ph: tr('chantier.champ.ph') })}</div>
-      </div>
       <div class="jira-spec-row">
         <label class="inline-check"><input type="checkbox" id="jiraPlanComments"${b.comments ? ' checked' : ''} /> <span>${esc(tr('jira.plan.lbl.comments'))}</span></label>
         <label class="inline-check"><input type="checkbox" id="jiraPlanAsk"${b.ask ? ' checked' : ''} /> <span>${esc(tr('jira.spec.lbl.ask'))}</span></label>
@@ -213,13 +194,6 @@ function rendrePlan() {
     <div data-plan-panel="prompt" id="jiraPlanPromptZone">${promptHtml(v)}</div>
     <div data-plan-panel="result" id="jiraPlanResult"></div>`;
   brancherCombosBranche($('#jiraPlanRepos'));
-  const combo = $('#jiraPlanChantierCombo');
-  if (combo) {
-    wireCombo(combo, 'plan-chantier-uid', async () => [
-      { value: '', label: tr('chantier.champ.aucun') },
-      ...PLAN.chantiers.map((w) => ({ value: w.uid, label: w.name })),
-    ]);
-  }
   rendreResultatPlan();
   montrerEtape(PLAN.etape);
   sonderPlan();
@@ -236,7 +210,7 @@ function sonderPlan() {
   const v = PLAN.courant;
   if (!v || !(v.status === 'running' || v.status === 'needs_input')) return;
   PLAN.timer = setTimeout(async () => {
-    if (!PLAN.courant || PLAN.courant.id !== v.id || $('#jiraSubPlan').hidden) return;
+    if (!PLAN.courant || PLAN.courant.id !== v.id || $('#chantierPlan').hidden) return;
     try {
       const d = await api(`/jira/plans/${v.id}`);
       const etait = PLAN.courant.status;
@@ -248,40 +222,76 @@ function sonderPlan() {
         montrerEtape(PLAN.etape);   // la pastille d'état de l'onglet « Résultat »
         // Le bouton « Lancer » se réactive quand l'analyse s'arrête ; le texte du prompt, lui, n'est pas touché.
         const run = $('[data-plan-run]'); if (run) run.disabled = d.status === 'running' || d.status === 'needs_input';
-        chargerPlans();
+        apresChangementPlan();
       }
     } catch { /* on réessaie au prochain tour */ }
     sonderPlan();
   }, 3000);
 }
 
-/* Le champ « Chantier » : les chantiers actifs, relus à chaque ouverture (la ligne reste cachée sans eux). */
-async function chantiersPourPlan() {
-  try { PLAN.chantiers = await api('/workspaces/actifs'); } catch { /* on garde la liste précédente */ }
+/* LA VUE DU PLAN prend la place de la page du chantier ; la quitter rend la page, à jour. */
+function montrerVuePlan(w) {
+  PLAN.chantier = { uid: w.uid, name: w.name };
+  $('#chantierPlanRetourLbl').textContent = tr('chantier.plan.retour', { name: w.name });
+  $('#chantierPage').hidden = true;
+  $('#chantierPlan').hidden = false;
+}
+/* La page du chantier était peut-être défilée jusqu'à la ligne du plan : le plan s'ouvre par son haut. APRÈS le dessin,
+   sinon l'ancrage de défilement du navigateur ramène où l'on était dès que le contenu change de hauteur. */
+function planEnHaut() {
+  window.scrollTo({ top: 0 });
+}
+function adresseDuPlan() {
+  if (PLAN.chantier && PLAN.courant) poserAdresse(`#/chantiers/${PLAN.chantier.uid}/plans/${PLAN.courant.id}`);
+}
+function fermerVuePlan() {
+  clearTimeout(PLAN.timer);
+  PLAN.courant = null; PLAN.brouillon = null; PLAN.ouvert = false;
+  const vue = $('#chantierPlan'); if (vue) vue.hidden = true;
+  const pageCh = $('#chantierPage'); if (pageCh) pageCh.hidden = false;
+  if (/^#\/chantiers\/[^/]+\/plans\//.test(window.location.hash)) oublierAdresse();
 }
 
-/* Depuis la page d'un chantier : l'onglet Jira, le sous-onglet Plans, ce plan ouvert. */
-async function ouvrirPlanDepuisChantier(id) {
-  navTab('jira');
-  showJiraSub('plan');
-  await ouvrirPlan(id);
-}
-
-async function ouvrirPlan(id) {
-  await reposOptions();
-  await chantiersPourPlan();
+/* La ligne d'un plan sur la page du chantier, ou son adresse. */
+async function ouvrirPlanDepuisChantier(id, w = chantierPage) {
+  if (!w) return;
+  PLAN.repos = await reposOptions();
   try {
     const v = await api(`/jira/plans/${id}`);
+    montrerVuePlan(w);
     PLAN.courant = v; PLAN.brouillon = brouillonDe(v); PLAN.ouvert = true; PLAN.etape = etapeDe(v);
-    rendreListePlans(); rendrePlan();
+    rendrePlan();
+    planEnHaut();
+    adresseDuPlan();
   } catch (e) { toast(explainError(e.message), true); }
 }
-async function nouveauPlan() {
-  await reposOptions();
-  await chantiersPourPlan();
+
+/* « ORDONNANCER » : un plan neuf, prérempli de ce que le chantier sait déjà — ses epics, ses tickets, ses pages
+   Confluence, les dépôts de son périmètre, son nom — et rattaché à lui. Rien n'est relu dans Jira ici :
+   « Charger les tickets » reste le geste qui coûte des appels, et il le dit. */
+async function nouveauPlanDepuisChantier(w) {
+  PLAN.repos = await reposOptions();
+  let depots = [];
+  try { depots = await api('/repos'); } catch { depots = []; }
+  montrerVuePlan(w);
   PLAN.courant = null; PLAN.brouillon = brouillonVide(); PLAN.ouvert = true; PLAN.etape = 'inputs';
-  rendreListePlans(); rendrePlan();
-  const champ = $('#jiraPlanLabel'); if (champ) champ.focus();
+  const refs = new Set((w.criteria && w.criteria.repos) || []);
+  const b = PLAN.brouillon;
+  b.label = w.name || '';
+  b.epic = ((w.criteria && w.criteria.epics) || []).join(', ');
+  /* Les tickets : la photo du chantier (ses epics dépliées, ses tickets nommés, moins les sortis), sans appel ; jamais
+     rafraîchi, ses clés nommées seules — « Charger les tickets » de l'epic fait le reste. */
+  const epics = new Set((w.criteria && w.criteria.epics) || []);
+  const photo = (w.tickets || []).filter((x) => !epics.has(x.ticket_key))
+    .map((x) => ({ key: x.ticket_key, summary: x.summary || '', status: x.status || '', statusCategory: x.status_category || '', coche: true }));
+  const nommes = ((w.criteria && w.criteria.tickets) || []).filter((k) => !photo.some((x) => x.key === k))
+    .map((k) => ({ key: k, summary: '', status: '', statusCategory: '', coche: true }));
+  b.tickets = [...photo, ...nommes];
+  b.pages = (w.confluence || []).map((x) => x.url).filter(Boolean);
+  b.repos = depots.filter((r) => refs.has(`${r.forge || 'gitlab'}/${r.project}`)).map((r) => r.id);
+  rendrePlan();
+  planEnHaut();
+  const champ = $('#jiraPlanLabel'); if (champ) champ.focus({ preventScroll: true });
 }
 
 /* Le DOM → le brouillon : ce qu'on a tapé fait foi avant chaque geste. */
@@ -290,8 +300,6 @@ function lireFormPlan() {
   if (!b || !$('#jiraPlanForm')) return b;
   b.label = $('#jiraPlanLabel').value;
   b.epic = epicsDuChamp($('#jiraPlanEpic').value).join(', ');
-  const ch = $('#jiraPlanChantierCombo .plan-chantier-uid');
-  if (ch && !$('#jiraPlanChantierRow').hidden) b.chantier = ch.value ? { uid: ch.value, name: ch.dataset.label || '' } : null;
   for (const c of $$('[data-plan-ticket]')) { const x = b.tickets.find((y) => y.key === c.dataset.planTicket); if (x) x.coche = c.checked; }
   b.repos = $$('[data-plan-repo]:checked').map((c) => Number(c.dataset.planRepo));
   b.branches = {};
@@ -305,7 +313,7 @@ function lireFormPlan() {
   return b;
 }
 const corpsPlan = (b) => ({
-  label: b.label, epic_keys: epicsDuChamp(b.epic), workspace_uid: b.chantier ? b.chantier.uid : '', ticket_keys: b.tickets.filter((x) => x.coche).map((x) => x.key),
+  label: b.label, epic_keys: epicsDuChamp(b.epic), workspace_uid: PLAN.chantier ? PLAN.chantier.uid : '', ticket_keys: b.tickets.filter((x) => x.coche).map((x) => x.key),
   confluence_urls: b.pages, repo_ids: b.repos, repo_branches: b.branches, complement: b.complement,
   include_comments: b.comments, ask_questions: b.ask, files: b.fichiers,
 });
@@ -318,6 +326,7 @@ async function enregistrerPlan() {
     : await api('/jira/plans', { method: 'POST', body: corpsPlan(b) });
   b.fichiers = [];
   PLAN.courant = d;
+  adresseDuPlan();
   return d;
 }
 
@@ -340,7 +349,7 @@ async function preparerPlan(btn) {
       PLAN.courant = d; PLAN.brouillon = { ...brouillonDe(d), filtreTickets: b.filtreTickets, filtreRepos: b.filtreRepos };
       toast(tr('jira.plan.prepared'));
       PLAN.etape = 'prompt';
-      rendrePlan(); chargerPlans();
+      rendrePlan(); apresChangementPlan();
     });
   } catch (e) { toast(explainError(e.message), true); }
 }
@@ -359,13 +368,13 @@ async function lancerPlan(btn) {
       if (d.job) refreshStatus();
       toast(tr(d.job ? 'jira.plan.launched' : 'jira.plan.done-demo'));
       PLAN.etape = 'result';
-      rendrePrompt(); rendreResultatPlan(); sonderPlan(); chargerPlans();
+      rendrePrompt(); rendreResultatPlan(); sonderPlan(); apresChangementPlan();
     });
   } catch (e) { toast(explainError(e.message), true); }
 }
 
 /* ---------- Les gestes ---------- */
-const dansPlan = (el) => el.closest && el.closest('#jiraSubPlan');
+const dansPlan = (el) => el.closest && (el.closest('#chantierPlan') || el.closest('#jiraPlanPostModal'));
 document.addEventListener('input', (e) => {
   if (!dansPlan(e.target) || !PLAN.brouillon) return;
   if (e.target.matches('[data-plan-filtre-tickets]')) {
@@ -411,8 +420,7 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const d = b.dataset;
   try {
-    if (b.id === 'jiraPlanNew') { await nouveauPlan(); return; }
-    if (d.planOpen) { await ouvrirPlan(Number(d.planOpen)); return; }
+    if (b.id === 'chantierPlanRetour') { fermerVuePlan(); apresChangementPlan(); return; }
     if (d.planStep) { lireFormPlan(); montrerEtape(d.planStep); return; }
     if (d.planEpicLoad !== undefined) {
       lireFormPlan();
@@ -465,15 +473,15 @@ document.addEventListener('click', async (e) => {
       await busy(b, () => enregistrerPlan());
       PLAN.brouillon = { ...brouillonDe(PLAN.courant), filtreTickets: PLAN.brouillon.filtreTickets, filtreRepos: PLAN.brouillon.filtreRepos };
       toast(tr('jira.plan.saved'));
-      rendrePlan(); chargerPlans();
+      rendrePlan(); apresChangementPlan();
       return;
     }
     if (d.planDelete) {
       if (!await confirmDialog({ text: tr('jira.plan.confirm-delete', { label: PLAN.courant.label }), confirmLabel: tr('ui.delete') })) return;
       await api(`/jira/plans/${d.planDelete}`, { method: 'DELETE' });
-      PLAN.courant = null; PLAN.ouvert = false;
       toast(tr('jira.plan.deleted'));
-      chargerPlans();
+      fermerVuePlan();
+      apresChangementPlan();
       return;
     }
     if (d.planRun !== undefined) { await lancerPlan(b); return; }
@@ -485,4 +493,3 @@ document.addEventListener('click', async (e) => {
     }
   } catch (err) { toast(explainError(err.message), true); }
 });
-$('#jiraPlanSearch') && $('#jiraPlanSearch').addEventListener('input', rendreListePlans);

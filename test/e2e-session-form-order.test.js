@@ -32,6 +32,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -65,7 +66,7 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
      son `id` ou le `name` de son champ — un libellé traduit changerait avec la langue, un
      intertitre est identifié par sa CLÉ de traduction pour la même raison. */
   const ordreAffiche = async (kind) => {
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
     const vu = await page.evaluate(() => {
@@ -103,7 +104,8 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
          dire —, mais AVANT les dépôts : choisir un agent change les cibles, il faut donc
          l'avoir lu avant de les regarder. */
       'taskAgentRow',
-      'taskReposWrap',                 // OÙ
+      'taskSourceSwitch',              // OÙ : la source (dépôts de la forge ou dossiers locaux)…
+      'taskReposWrap',                 // …puis les dépôts
       'groupe:task.group.after',       // APRÈS : les décisions qui changent le résultat
       'verifier_id',
       /* La liste des vérificateurs est vide ici (aucun ne couvre le dépôt) : elle DIT pourquoi,
@@ -138,6 +140,7 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'label',                         // le message de commit attend une branche : masqué ici
       'prompt',
       'taskJiraRow',                   // le ticket remplit le prompt, hors dépôt aussi
+      'taskSourceSwitch',              // la source, juste avant ce qu'elle décide
       'taskLocalWrap',
       'taskLocalWarn',
       'taskLocalBranchRow',            // la branche, facultative : les cases git la proposent si elle manque

@@ -266,7 +266,8 @@ describe('Brief « Aujourd’hui »', () => {
     const b = (await app.api('GET', '/api/brief')).body;
     const s = b.sessions.find((x) => x.task_id === task);
     assert.ok(s, 'une session qui attend une réponse est ce qu’il y a de plus coûteux à oublier');
-    assert.equal(s.targets, 1);
+    assert.equal(s.genre, 'question');
+    assert.equal(s.lien, `#/sessions/code/${task}`);
     assert.match(s.prompt, /ESM/);
 
     app.db.prepare('DELETE FROM task_target WHERE task_id = ?').run(task);
@@ -363,33 +364,31 @@ describe('Brief « Aujourd’hui »', () => {
     app.db.prepare('DELETE FROM verification WHERE id IN (?, ?)').run(id, neuf);
   });
 
-  /* Une section plafonne à huit lignes. Écarter la première doit faire remonter la NEUVIÈME,
-     sinon la section rétrécit à chaque geste et le travail caché derrière le plafond ne se
-     montre jamais — on écarterait huit fois pour voir un brief vide qui ment. */
-  test('écarter une ligne fait remonter la suivante', async () => {
+  /* « Ce qui t'attend » est un EXTRAIT de la liste commune (`jobs/attentes.js`) : les cinq plus urgentes et le
+     total, le reste dans Supervision. Elle ne s'écarte pas — masquée ici, une attente compterait encore dans la
+     pastille, Supervision et le Live ; elle s'en va quand on y répond. */
+  test('ce qui t’attend : les cinq plus urgentes et le total ; une attente ne s’écarte pas', async () => {
     const repo = app.db.prepare('SELECT id FROM repo LIMIT 1').get();
     const ids = [];
-    for (let i = 0; i < 9; i += 1) {
-      const t = (await app.api('POST', '/api/tasks', {
-        kind: 'code', prompt: `Question ${i}`, targets: [{ repo_id: repo.id, branch: `feat/q${i}` }],
-      })).body;
-      app.db.prepare("UPDATE task_target SET status = 'needs_input' WHERE task_id = ?").run(t.id);
-      ids.push(t.id);
+    try {
+      for (let i = 0; i < 9; i += 1) {
+        const t = (await app.api('POST', '/api/tasks', {
+          kind: 'code', prompt: `Question ${i}`, targets: [{ repo_id: repo.id, branch: `feat/q${i}` }],
+        })).body;
+        app.db.prepare("UPDATE task_target SET status = 'needs_input' WHERE task_id = ?").run(t.id);
+        ids.push(t.id);
+      }
+      const lire = () => app.api('GET', '/api/brief').then((r) => r.body);
+      const b = await lire();
+      assert.equal(b.sessions.length, 5, 'un extrait, pas la liste');
+      assert.equal(b.attentes_total, 9, 'le total, pour le lien vers Supervision');
+      const premiere = b.sessions[0].task_id;
+      await app.api('POST', '/api/brief/hidden', { kind: 'session', ref: String(premiere) });
+      assert.ok((await lire()).sessions.some((x) => x.task_id === premiere), 'toujours servie');
+    } finally {
+      await app.api('DELETE', '/api/brief/hidden');
+      for (const id of ids) await app.api('DELETE', `/api/tasks/${id}`);
     }
-    const sessions = () => app.api('GET', '/api/brief').then((r) => r.body.sessions.map((s) => s.task_id));
-    const avant = await sessions();
-    assert.equal(avant.length, 8, 'le brief se lit debout : huit lignes au plus');
-    const cachee = avant[0];
-    const absente = ids.find((id) => !avant.includes(id));
-
-    await app.api('POST', '/api/brief/hidden', { kind: 'session', ref: String(cachee) });
-    const apres = await sessions();
-    assert.ok(!apres.includes(cachee));
-    assert.equal(apres.length, 8, 'toujours huit : la place libérée est reprise');
-    assert.ok(apres.includes(absente), 'c’est la neuvième qui monte, pas un trou');
-
-    await app.api('DELETE', '/api/brief/hidden');
-    for (const id of ids) await app.api('DELETE', `/api/tasks/${id}`);
   });
 
   test('un type d’élément inventé est refusé', async () => {

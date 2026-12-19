@@ -338,6 +338,32 @@ async function openTaskModal(kind = taskKind) {
   f.prompt.focus();
 }
 
+/* LA SOURCE, DANS LA FENÊTRE : codage sur un dépôt de la forge ou dans un dossier de ce poste. Montrée à la création
+   d'une session de codage seulement — une édition garde sa source, l'exploration et la question n'en ont pas. */
+function majSourceModale(kind) {
+  const box = $('#taskSourceSwitch');
+  if (!box) return;
+  box.hidden = !!editingTaskId || !['code', 'local'].includes(kind) || repetitionActive();
+  $$('[data-task-source-modale]', box).forEach((b) => {
+    const actif = b.dataset.taskSourceModale === kind;
+    b.classList.toggle('active', actif);
+    b.setAttribute('aria-pressed', actif ? 'true' : 'false');
+  });
+}
+// Changer de source rouvre la fenêtre dans l'autre saveur, avec le titre et la demande déjà écrits.
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-task-source-modale]');
+  if (!b || b.classList.contains('active')) return;
+  const f = $('#taskForm');
+  const garde = { label: f.label.value, prompt: f.prompt.value };
+  try {
+    await openTaskModal(b.dataset.taskSourceModale);
+  } catch (err) { toast(explainError(err.message), true); return; }
+  f.label.value = garde.label;
+  f.prompt.value = garde.prompt;
+  f.prompt.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
 // Depuis une MR : session de codage sur la branche de la MR, créée ET lancée.
 /* Affiche la modale de session. Passe obligé de TOUS les points d'entrée (nouvelle session,
    depuis une MR, depuis un ticket, édition) : la mention sous le champ « identifiant de session »
@@ -355,6 +381,7 @@ function showTaskModal() {
   majVisibiliteRepetition();   // l'édition d'une session ordinaire n'a pas de « Répéter »
   majBoutonChaine();           // « Enregistrer et démarrer la chaîne » : l'édition qui le permet, aucune autre ouverture
   majChampChantier();          // le champ « Chantier » : la préselection de l'appelant, ou vide
+  majSourceModale(taskKind);   // la bascule dépôts / dossiers locaux : à la création d'une session de codage seulement
   $('#taskModal').hidden = false;
   majCroisementsSession();   // ce que les dépôts cochés portent comme MR ouvertes
 }

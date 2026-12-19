@@ -323,22 +323,26 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     await page.waitForFunction((tid) => !document.querySelector(`#briefBox .todo-row[data-todo="${tid}"]`), s.haute);
   });
 
-  test('écarter une session, une vérification et une attente, puis tout réafficher', async () => {
+  test('écarter une vérification et une attente, puis tout réafficher ; une session arrêtée ne s’écarte pas', async () => {
     await allerBrief();
-    for (const cle of [`session:${s.question}`, `verification:${s.verif}`, 'sess:to_run']) {
+    /* « Ce qui t'attend » est la liste commune (`jobs/attentes.js`) : masquée ici, elle compterait encore dans
+       Supervision, la pastille et le Live. Elle s'en va quand on y répond — pas de croix. */
+    await page.waitForSelector(`#briefBox [data-brief-session="${s.question}"]`);
+    assert.equal(await page.locator(`#briefBox [data-brief-hide="session:${s.question}"]`).count(), 0);
+    for (const cle of [`verification:${s.verif}`, 'sess:to_run']) {
       await page.locator(`#briefBox [data-brief-hide="${cle}"]`).click();
       await page.waitForFunction((c) => !document.querySelector(`#briefBox [data-brief-hide="${c}"]`), cle);
     }
     const b = await brief();
-    assert.equal(b.hidden_count, 3);
-    assert.ok(!b.sessions.some((x) => x.task_id === s.question), 'la session n’est plus servie');
+    assert.equal(b.hidden_count, 2);
+    assert.ok(b.sessions.some((x) => x.task_id === s.question), 'la session arrêtée reste servie');
     assert.ok(!b.verifications.some((x) => x.verification_id === s.verif));
     assert.equal(b.pending_sessions.to_run, 0);
-    await page.waitForFunction(() => /3 éléments écartés du brief/.test(document.querySelector('#briefBox').textContent));
+    await page.waitForFunction(() => /2 éléments écartés du brief/.test(document.querySelector('#briefBox').textContent));
 
     await page.locator('#briefRestore').click();
     await attendreServeur(async () => (await brief()).hidden_count === 0, 'plus rien d’écarté');
-    await page.waitForSelector(`#briefBox [data-brief-hide="session:${s.question}"]`);
+    await page.waitForSelector(`#briefBox [data-brief-hide="verification:${s.verif}"]`);
     assert.equal(await page.locator('#briefRestore').count(), 0);
   });
 

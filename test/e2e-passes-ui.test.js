@@ -23,6 +23,7 @@ const path = require('node:path');
 const {
   startApp, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -55,8 +56,8 @@ describe('Retour de l’IA · itérations', { skip: dispo ? false : MSG_NAVIGATE
     page.on('pageerror', (e) => erreurs.push(e.message));
     await page.goto(app.base);
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    await page.waitForSelector('#localList .card');
+    await ongletSessions(page, 'local');
+    await page.waitForSelector('#taskList .card');
   });
   after(async () => {
     if (navigateur) await navigateur.close();
@@ -67,7 +68,7 @@ describe('Retour de l’IA · itérations', { skip: dispo ? false : MSG_NAVIGATE
 
   async function ouvrirRetour(id) {
     if (await page.locator('#taskMdView').isVisible()) await page.locator('#taskMdClose').click();
-    await page.locator(`#localList .card[data-local="${id}"] [data-lout]`).click();
+    await page.locator(`#taskList .card[data-local="${id}"] [data-lout]`).click();
     await page.waitForSelector('#taskMdView:not([hidden])');
   }
 
@@ -121,7 +122,7 @@ describe('Retour de l’IA · itérations', { skip: dispo ? false : MSG_NAVIGATE
     if (await page.locator('#taskMdView').isVisible()) await page.locator('#taskMdClose').click();
     await page.evaluate(() => { document.body.style.minHeight = '4000px'; window.scrollTo(0, 300); });
     const avant = await page.evaluate(() => window.scrollY);
-    await page.locator(`#localList .card[data-local="${multi.id}"] [data-lout]`).click();
+    await page.locator(`#taskList .card[data-local="${multi.id}"] [data-lout]`).click();
     await page.waitForSelector('#taskMdView:not([hidden])');
     const ouvert = await page.evaluate(() => ({ ov: getComputedStyle(document.documentElement).overflow, y: window.scrollY }));
     assert.equal(ouvert.ov, 'hidden', 'la page ne défile plus tant que la vue est ouverte');
@@ -209,8 +210,8 @@ describe('Retour de l’IA · itérations', { skip: dispo ? false : MSG_NAVIGATE
 
     await page.reload();
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    await page.waitForSelector('#localList .card');
+    await ongletSessions(page, 'local');
+    await page.waitForSelector('#taskList .card');
     await ouvrirRetour(multi.id);
     assert.equal(await page.locator('#taskPassList .pass-item-name').first().textContent(), 'corrige le logger');
   });
@@ -241,8 +242,8 @@ describe('Retour de l’IA · itérations', { skip: dispo ? false : MSG_NAVIGATE
 
     await page.reload();
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    await page.waitForSelector('#localList .card');
+    await ongletSessions(page, 'local');
+    await page.waitForSelector('#taskList .card');
     await ouvrirRetour(multi.id);
     assert.equal(await items().first().getAttribute('data-pass'), numero, 'elle est toujours en tête');
 
@@ -322,10 +323,10 @@ describe('Retour de l’IA · itérations', { skip: dispo ? false : MSG_NAVIGATE
     if (await page.locator('#taskMdView').isVisible()) await page.locator('#taskMdClose').click();
     await page.reload();
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    await page.waitForSelector('#localList .card');
+    await ongletSessions(page, 'local');
+    await page.waitForSelector('#taskList .card');
 
-    const cout = await page.locator(`#localList .card[data-local="${multi.id}"] .task-cout`).innerText();
+    const cout = await page.locator(`#taskList .card[data-local="${multi.id}"] .task-cout`).innerText();
     assert.match(cout, /tokens?/i, `la carte porte ses tokens : « ${cout} »`);
     assert.ok(!/\$/.test(cout), `la carte ne montre aucun coût en dollars, même quand le backend en annonce un : « ${cout} »`);
   });
@@ -339,16 +340,16 @@ describe('Retour de l’IA · itérations', { skip: dispo ? false : MSG_NAVIGATE
     if (await page.locator('#taskMdView').isVisible()) await page.locator('#taskMdClose').click();
     await page.reload();
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    await page.waitForSelector('#localList .card');
+    await ongletSessions(page, 'local');
+    await page.waitForSelector('#taskList .card');
 
-    const cout = await page.locator(`#localList .card[data-local="${multi.id}"] .task-cout`).innerText();
+    const cout = await page.locator(`#taskList .card[data-local="${multi.id}"] .task-cout`).innerText();
     assert.match(cout, /\d{1,2}:\d{2}/, `une heure doit être visible : « ${cout} »`);
     assert.doesNotMatch(cout, /hier|aujourd.hui|maintenant|à l.instant/i,
       `plus de formule relative sur la carte : « ${cout} »`);
 
     // L'attribut qui nourrit la bulle au survol (relatif) est toujours là : rien n'est perdu.
-    const when = await page.locator(`#localList .card[data-local="${multi.id}"] .task-cout [data-when]`).getAttribute('data-when');
+    const when = await page.locator(`#taskList .card[data-local="${multi.id}"] .task-cout [data-when]`).getAttribute('data-when');
     assert.ok(when, 'la date exacte reste disponible pour le survol');
   });
 
@@ -357,7 +358,7 @@ describe('Retour de l’IA · itérations', { skip: dispo ? false : MSG_NAVIGATE
      pour le savoir. */
   test('le nombre d’itérations déjà faites apparaît dans le libellé du bouton de suivi', async () => {
     if (await page.locator('#taskMdView').isVisible()) await page.locator('#taskMdClose').click();
-    const carte = page.locator(`#localList .card[data-local="${multi.id}"]`);
+    const carte = page.locator(`#taskList .card[data-local="${multi.id}"]`);
     await carte.locator('[data-lfollow]').waitFor();
     assert.match(await carte.locator('[data-lfollow]').innerText(), /\(3\)/,
       'le bouton porte les trois itérations déjà faites');

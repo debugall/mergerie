@@ -32,6 +32,7 @@ const { execFileSync } = require('node:child_process');
 const {
   startApp, makeRemoteRepo, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -378,7 +379,7 @@ describe('Diff d’une itération de codage', () => {
       page.on('pageerror', (e) => erreurs.push(e.message));
       await page.goto(app.base);
       await page.locator('nav button[data-tab="task"]').click();
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       await page.waitForFunction(() => document.querySelectorAll('#taskList .task-row').length > 0);
     });
     after(async () => { if (navigateur) await navigateur.close(); });
@@ -425,9 +426,9 @@ describe('Diff d’une itération de codage', () => {
     test('hors dépôt aussi, l’itération ouvre son propre diff', async () => {
       // La vue des itérations du test précédent est encore là, et son voile prendrait le clic.
       if (await page.locator('#taskMdView').isVisible()) await page.locator('#taskMdClose').click();
-      await page.locator('#tab-task .subnav [data-kind="local"]').click();
-      await page.waitForFunction(() => document.querySelectorAll('#localList .card').length > 0);
-      await page.locator(`#localList .card[data-local="${localSession.id}"] [data-lout]`).click();
+      await ongletSessions(page, 'local');
+      await page.waitForFunction(() => document.querySelectorAll('#taskList .card').length > 0);
+      await page.locator(`#taskList .card[data-local="${localSession.id}"] [data-lout]`).click();
       await page.waitForSelector('#taskPassList .pass-item');
       await page.locator('#taskPassList .pass-item[data-pass="2"] .pass-open').click();
       await page.waitForFunction(() => {

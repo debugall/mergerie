@@ -10,5 +10,11 @@
         <div class="chantier-layout">
             <div id="chantierListe" class="chantier-liste"></div>
             <div id="chantierPage" class="chantier-page"></div>
+            <!-- Le plan Jira d'un chantier (« Ordonnancer », ou la ligne d'un plan) : ses entrées, son prompt, son
+                 résultat. Il prend la place de la page ; « ← chantier » y ramène. Adresse : #/chantiers/<uid>/plans/<id>. -->
+            <div id="chantierPlan" class="chantier-plan" hidden>
+                <button type="button" class="btn btn-sm btn-ghost chantier-plan-retour" id="chantierPlanRetour"><svg class="ico"><use href="#i-left"/></svg><span id="chantierPlanRetourLbl"></span></button>
+                <div id="jiraPlanMain" class="jira-plan-main"></div>
+            </div>
         </div>
     </section>
