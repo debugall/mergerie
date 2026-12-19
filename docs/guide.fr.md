@@ -1298,11 +1298,15 @@ scénarios sont ignorés, et l'étape écrit désormais ses tests elle-même pui
 (`MERGERIE_SCENARIO` reste posée, vide).
 
 **La supervision.** Le sous-onglet **Supervision**, le dernier de **Dev IA**, est la vue qu'on laisse ouverte (la pastille orange du menu Dev IA compte, depuis n'importe quel écran, ce qui t'y attend, et y mène d'un clic) pendant que les agents travaillent :
-**À toi** (une session qui pose une question ou attend l'approbation de son plan, une chaîne arrêtée avec
-la raison — base cassée, branche cassée et le diagnostic, scénario en échec —, une session en erreur),
+**À toi** (une session qui pose une question ou attend l'approbation de son plan — une exploration ou une question
+libre aussi —, une chaîne arrêtée avec la raison — base cassée, branche cassée et le diagnostic, scénario en
+échec —, une session en erreur, un lancement de pipeline arrêté sur toi),
 **En cours** (ce qui tourne ou attend son tour, avec la dernière ligne du job), **Terminé (24 h)** (chaîne
 validée ou toute verte, ou session poussée sans chaîne). Relu toutes les trois secondes tant qu'il est
-affiché ; chaque ligne ouvre sa session d'un clic. Les sessions sans mouvement depuis trois jours n'y sont pas.
+affiché ; chaque ligne ouvre sa session d'un clic. Une erreur ou une chaîne arrêtée sans mouvement depuis trois
+jours n'y est plus ; une question ou un plan y reste, quel que soit son âge — la session ne repartira pas seule.
+**« À toi » est UNE liste** : la pastille orange la compte, le brief en montre les plus urgentes (« Ce qui t'attend »)
+et le Live en fait une file (« T'attend ») — le même compte partout, et y répondre la retire des quatre.
 Les sessions **sur dépôt local** y sont aussi, marquées *dépôt local*, avec leur frise dossier par dossier : un
 plan ou une question qui attend, un dossier en erreur — nommé avec son erreur, même quand un autre dossier
 attend son plan —, enregistrée sans être lancée, en cours, terminée ; la ligne ouvre sa carte dans **Codage
@@ -2003,8 +2007,11 @@ apprend qu'il ne s'est rien passé, ce qui n'était pas la question. Chaque lign
 2. **Todos du jour** — les priorités **hautes sans date** et les échéances d'aujourd'hui. Les hautes sans
    date sont là parce que « important mais sans échéance » est exactement ce qui se perd : rien ne le
    remonte jamais tout seul. Une todo déjà listée en *Rappels* n'y réapparaît pas.
-3. **Sessions en attente de réponse** — les sessions où l'IA a posé une question. Ce sont les plus
-   coûteuses à oublier : la session est bloquée, la file est libre, et rien ne repartira sans toi.
+3. **Ce qui t'attend** — les cinq plus urgentes de la colonne « À toi » de Supervision (une question, un plan à
+   approuver, une chaîne arrêtée, une session en erreur, un lancement de pipeline arrêté), la nature de l'arrêt sur
+   chaque ligne, et **Tout voir dans Supervision** quand il y en a plus. Ce sont les plus coûteuses à oublier : la
+   session est bloquée, et rien ne repartira sans toi. Elles ne s'écartent pas du brief : elles en partent quand on
+   y répond.
 4 bis. **Sessions de dev en attente** — trois nombres, un seul oubli : le travail est fait, il ne
    manque qu'un geste. Une session **jamais lancée** ne produira rien ; un projet **commité mais
    pas poussé** n'existe pour personne ; une branche **poussée sans merge request** ne sera jamais
@@ -3185,7 +3192,9 @@ dépôts qui attendent leur tour dans les sessions en cours (*dépôt suivant ·
 compte à rebours quand l'heure est connue), puis les jobs encore dans la file, dans l'ordre où ils
 partiront. Rien à annoncer : il disparaît.
 
-Dessous, toujours sur les deux faces, le bloc **À traiter** : combien de merge requests
+Au-dessus, quand quelque chose t'attend, le bloc **T'attend** : la même liste que la colonne « À toi » de
+Supervision, comptée pareil — sa nature (une question, un plan à approuver, une chaîne arrêtée…) et depuis quand,
+jamais son texte. Dessous, toujours sur les deux faces, le bloc **À traiter** : combien de merge requests
 ouvertes attendent encore d'être traitées, et les cinq qui attendent depuis le plus longtemps — leur
 numéro, leur titre, leur dépôt, *brouillon* ou *conflits* s'il y a lieu, leur dernière note si une
 review a déjà eu lieu, et leur âge qui avance à la seconde. C'est un stock, pas un événement : il

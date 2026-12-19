@@ -15,6 +15,7 @@ const jira = require('../../integrations/jira');
 const notes = require('../../notes/notes');
 const plugins = require('../../plugins');
 const brief = require('../../notes/brief');
+const attentes = require('../../jobs/attentes');
 const demoMode = require('../../demo/mode');
 const path = require('path');
 const fs = require('fs');
@@ -289,6 +290,7 @@ app.get('/api/notes-index', wrap((req, res) => {
    l'en-tête. L'identité vient des forges, mise en cache 30 min ; en démo, c'est l'un des auteurs
    du jeu de données, pour que le filtre se voie. */
 const DEMO_MOI = ['amady'];
+const BRIEF_ATTENTES = 5;
 app.get('/api/brief', wrap(async (req, res) => {
   const cfgB = getConfig();
   const noms = demoMode.isDemo() ? DEMO_MOI : await mesNoms().catch(() => []);
@@ -297,6 +299,8 @@ app.get('/api/brief', wrap(async (req, res) => {
     seuilPret: cfgB.converge_threshold,
     moi: req.query.moi === '1' ? noms : null,
     leger: req.query.leger === '1',
+    // « Ce qui t'attend » : les plus urgentes de la liste commune (Supervision, pastille, Live), et le total.
+    attentes: attentes.extrait(BRIEF_ATTENTES),
   });
   /* Le filtre ne se propose que si l'identité est connue : sans elle, « les miennes » serait une
      liste toujours vide. */

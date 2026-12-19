@@ -77,17 +77,17 @@ const BRIEF_LIGNES = {
     </div>`,
   reminder: (t) => briefTodoRow(t, true),
   todo: (t) => briefTodoRow(t, false),
+  /* Une ligne de « ce qui t'attend » (`jobs/attentes.js`) : ce qui l'arrête, et le geste qui la débloque. Un lancement
+     de pipeline s'ouvre depuis Supervision ; le reste, sur sa carte. Pas d'« écarter » : elle compte partout tant
+     qu'on n'y a pas répondu. */
   session: (s) => `<div class="brief-item">
       <div class="brief-item-main">
         <div class="brief-item-title">${esc(String(s.prompt || '').slice(0, 120))}</div>
-        ${/* TOP 20 — une session HORS DÉPÔT n'a pas de projet : afficher « 0 projet » sous son
-              intitulé se lirait comme un défaut. On dit alors sa saveur, qui est l'information
-              utile — c'est elle qui dit dans quel sous-onglet on va atterrir. */''}
-        <div class="meta">${s.targets ? esc(tr('notes.brief.session.targets', { n: s.targets, count: s.targets }))
-    : esc(tr(`job.kind.${s.kind === 'ask' ? 'ask' : 'local'}`))}</div>
+        <div class="meta">${esc(tr(`notes.brief.attente.${s.genre || 'question'}`))}${s.kind && s.kind !== 'code' ? ` · ${esc(tr(`notes.brief.attente.source.${s.kind}`))}` : ''}${s.detail ? ` — ${esc(s.detail)}` : ''}</div>
       </div>
-      <button type="button" class="btn btn-primary" data-brief-session="${s.task_id}" data-brief-kind="${esc(s.kind === 'ask' ? 'ask' : (s.kind === 'local' ? 'local' : 'code'))}">${esc(tr('notes.brief.session.go'))}</button>
-      ${briefHideBtn('session', s.task_id)}
+      ${s.kind === 'pipeline'
+    ? `<button type="button" class="btn btn-primary" data-brief-supervision>${esc(tr('notes.brief.attente.open'))}</button>`
+    : `<button type="button" class="btn btn-primary" data-brief-session="${s.task_id}" data-brief-kind="${esc(s.kind || 'code')}">${esc(tr(s.genre === 'question' || s.genre === 'plan' ? 'notes.brief.session.go' : 'notes.brief.attente.open'))}</button>`}
     </div>`,
   verification: (v) => `<div class="brief-item">
       <div class="brief-item-main">
@@ -237,6 +237,17 @@ function briefBasculer(cle) {
 const BRIEF_TOUT_CLE = 'mergerie_brief_tout';
 function briefTout() { try { return localStorage.getItem(BRIEF_TOUT_CLE) === '1'; } catch { return false; } }
 
+/* L'extrait de « ce qui t'attend », et le lien vers la liste entière quand il en reste : Supervision. Une ligne déjà
+   reprise en tête du brief n'est pas répétée, mais le lien compte tout. */
+function briefAttentes(d, lignes) {
+  const total = Number(d.attentes_total) || 0;
+  const montrees = (d.sessions || []).length;
+  if (!lignes && !(total > montrees)) return lignes;
+  const tout = total > montrees ? `<div class="brief-item"><div class="brief-item-main muted">${esc(tr('notes.brief.attente.more', { n: total - montrees, count: total - montrees }))}</div>
+      <button type="button" class="btn" data-brief-supervision>${esc(tr('notes.brief.attente.all', { n: total }))}</button></div>` : '';
+  return lignes + tout;
+}
+
 function renderBrief(d) {
   const box = $('#briefBox');
   const jour = new Date(d.date).toLocaleDateString(I18Nrt.currentLocale(), {
@@ -274,7 +285,7 @@ function renderBrief(d) {
   const reste = [
     briefSection(tr('notes.brief.sec.reminders'), liste(d.reminders, BRIEF_LIGNES.reminder), { icon: 'clock', key: 'reminders', n: n(d.reminders) }),
     briefSection(tr('notes.brief.sec.todos'), liste(d.todos, BRIEF_LIGNES.todo), { icon: 'check', key: 'todos', n: n(d.todos) }),
-    briefSection(tr('notes.brief.sec.sessions'), liste(d.sessions, BRIEF_LIGNES.session), { icon: 'bot', key: 'sessions', n: n(d.sessions) }),
+    briefSection(tr('notes.brief.sec.sessions'), briefAttentes(d, liste(d.sessions, BRIEF_LIGNES.session)), { icon: 'bot', key: 'sessions', n: Math.max(0, (Number(d.attentes_total) || 0) - (d.sessions || []).filter((x) => x.in_now).length) }),
     briefSection(tr('chantier.brief.titre'), liste(d.chantiers, BRIEF_LIGNES.chantier), { icon: 'target', hint: tr('chantier.brief.hint'), key: 'chantiers', n: n(d.chantiers) }),
     briefSection(tr('notes.brief.sec.verifications'), liste(d.verifications, BRIEF_LIGNES.verification), { icon: 'alert', key: 'verifications', n: n(d.verifications) }),
     briefSection(tr('notes.brief.sec.drafts'), liste(d.drafts, BRIEF_LIGNES.draft), { icon: 'doc', hint: tr('notes.brief.drafts.hint'), key: 'drafts', n: n(d.drafts) }),
@@ -457,6 +468,12 @@ document.addEventListener('click', async (e) => {
      liste de douze cartes ferait recommencer la recherche qu'il vient d'épargner. */
   const s = e.target.closest && e.target.closest('[data-brief-session]');
   if (s) { ouvrirSession(s.dataset.briefSession, s.dataset.briefKind || 'code'); return; }
+  if (e.target.closest && e.target.closest('[data-brief-supervision]')) {
+    navTab('task');
+    const sup = $('#tab-task .subnav [data-vue="cockpit"]');
+    if (sup) sup.click();
+    return;
+  }
   /* TOP 1 — les remarques jamais envoyées : on ouvre le viewer, là où elles s'envoient. */
   const bd = e.target.closest && e.target.closest('[data-brief-drafts]');
   if (bd) {

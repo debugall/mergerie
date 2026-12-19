@@ -1240,10 +1240,15 @@ forge. A chain set up before this version keeps its box ticked: its scenario ver
 step now writes its tests itself then runs the whole chain again (`MERGERIE_SCENARIO` stays set, empty).
 
 **Supervision.** The **Supervision** sub-tab, last in **Dev AI**, is the view you leave open (the orange badge on the Dev AI menu counts, from any screen, what waits for you there, and leads there in one click) while the agents work: **Your turn** (a
-session asking a question or waiting for its plan's approval, a stopped chain with the reason — broken
-base, broken branch and its diagnosis, failing scenario —, a session in error), **Running** (what runs or
+session asking a question or waiting for its plan's approval — an exploration or a free question too —, a
+stopped chain with the reason — broken base, broken branch and its diagnosis, failing scenario —, a session in
+error, a pipeline run stopped on you), **Running** (what runs or
 waits for its turn, with the job's last line), **Done (24 h)** (chain validated or all green, or a session
 pushed without a chain). Re-read every three seconds while shown; each row opens its session in one click.
+An error or a stopped chain with no movement for three days leaves it; a question or a plan stays whatever its
+age — the session will not restart on its own. **“Your turn” is ONE list**: the orange badge counts it, the brief
+shows its most urgent items (“What is waiting for you”) and the Live makes it a queue (“Waiting for you”) — the
+same count everywhere, and answering removes it from all four.
 Sessions idle for three days are left out. **Local repo** sessions are there too, tagged *local repo*, with
 their strip folder by folder: a plan or a question waiting, a folder in error — named with its error, even
 while another folder waits for its plan —, saved and not yet started, running, finished; the row opens the
@@ -1909,8 +1914,10 @@ nothing happened, which was not the question. Every line reaches its object in o
 2. **Today's todos** — the **high priorities with no date** and the ones due today. High-without-a-date is
    there because “important but with no deadline” is exactly what gets lost: nothing ever surfaces it on
    its own. A todo already listed under *Reminders* does not appear twice.
-3. **Sessions waiting for an answer** — the sessions where the AI asked a question. They are the costliest
-   to forget: the session is blocked, the queue is free, and nothing restarts without you.
+3. **What is waiting for you** — the five most urgent items of Supervision's “Your turn” column (a question, a
+   plan to approve, a stopped chain, a session in error, a stopped pipeline run), what stopped it on each line,
+   and **See all in Supervision** when there are more. They are the costliest to forget: the session is blocked,
+   and nothing restarts without you. They cannot be hidden from the brief: they leave it when you answer.
 4 bis. **AI sessions waiting** — three numbers, one and the same oversight: the work is done,
    only a gesture is missing. A session **never run** will produce nothing; a project **committed
    but not pushed** exists for nobody; a branch **pushed without a merge request** will never be
@@ -3041,7 +3048,9 @@ repositories waiting their turn in running sessions (*next repository · 1st · 
 countdown when the time is known), then the jobs still in the queue, in the order they will start.
 Nothing to announce: it disappears.
 
-Below it, still on both faces, the **To handle** block: how many open merge requests
+Above it, when something waits for you, the **Waiting for you** block: the same list as Supervision's “Your turn”
+column, counted the same — what stopped (a question, a plan to approve, a stopped chain…) and since when, never
+its text. Below it, still on both faces, the **To handle** block: how many open merge requests
 are still waiting to be handled, and the five that have waited longest — their number, title,
 repository, *draft* or *conflicts* when relevant, their last score if a review already happened, and
 their age ticking by the second. It is a backlog, not an event: it stays on screen whether the zone

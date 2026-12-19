@@ -437,6 +437,17 @@ le front comme du texte passe par `test/helpers/front.js` (`lireFront()`, `lireF
   modale porte `#taskSourceSwitch` (création seulement, `majSourceModale` dans `showTaskModal`), qui rouvre l'autre
   saveur en gardant libellé et demande. Stockage, routes (`/api/local-tasks`) et moteur (`localcoder`) restent ceux du
   hors dépôt : leur fusion est l'étape suivante. Tests : `test/helpers/devia.js` (`ongletSessions`).
+- **« Ce qui m'attend » : une liste, quatre affichages** (point 1 de `doublons.md`). `jobs/attentes.js` — `lister()`
+  rend `{ total, items }`, un item `{ genre, source, id, titre, depuis, urgence, lien, detail }` (genres question,
+  plan, chaine, erreur, pipeline ; sources code, local, explore, ask, pipeline ; urgence 3/2/1), trié urgence puis
+  ancienneté. Règles : `genreTache` et `genreLocale`, partagées avec `cockpit.construire` qui range ses lignes par
+  elles ; question et plan sans limite d'âge, erreur et chaîne sous `FENETRE_JOURS` ; un job qui tourne retire la
+  ligne. Consommateurs : `cockpit.construire` (colonne « à toi », plus les explorations et questions libres via
+  `lecturesSeules`), `/api/status` `tasksAToi` (= `compter()`, lancements de pipeline compris — le front ne leur
+  ajoute plus `plCompterAToi`), le brief (`/api/brief` passe `extrait(5)` à `notes/brief.construire({ attentes })`,
+  `notes/` ne lisant pas `jobs/` ; `sessions` garde la forme d'avant plus `genre`/`detail`/`lien`, `attentes_total`
+  en plus, plus d'écart possible) et le Live (`direct().attentes`, ni titre ni détail). Ajouter un genre = ce module
+  et son rendu. `cockpit.compterAToi` a disparu. Test : `e2e-attentes`.
 - **Un plan Jira appartient à un chantier, et vit dans sa page** (point 3 de `doublons.md`). Plus de sous-onglet
   Jira → Plans : `public/js/ecrans/chantiers/plan.js` et `plan-resultat.js` (ex-`jira/`), `css/ecrans/chantiers-plan.css`,
   la modale de publication dans `html/modales/chantiers.html`. La vue `#chantierPlan` remplace `#chantierPage` dans la

@@ -7,7 +7,7 @@
    RELU, PAS RÉÉCRIT. Toutes les trois secondes tant qu'un lancement est ouvert et que l'écran est affiché, toutes
    les quinze sinon (un déclencheur automatique peut partir seul). Chaque section compare son HTML à celui d'avant :
    rien n'a changé, rien ne bouge — ni le champ de recherche, ni une réponse en cours de frappe. */
-// @expose plAfficherListe, plCharger, plCompterAToi
+// @expose plAfficherListe, plCharger
 
 const PL = {
   pipelines: [], ouverts: [], finis: [], totalFinis: 0, modeles: null, origines: {}, catalogue: null,
@@ -243,7 +243,7 @@ function plRendreListe({ force = false } = {}) {
   plPoser('modeles', modeles ? `<p class="muted pl-vide">${esc(tr('plui.modeles.intro'))}</p><div class="pl-carte">${modeles}</div>` : '', null, { cache: !modeles });
 }
 
-/* Le badge du sous-onglet ; la pastille du menu, elle, additionne les sessions et les lancements dans `refreshStatus`. */
+/* Le badge du sous-onglet ; la pastille du menu, elle, vient du serveur (`jobs/attentes.js`), relue ici quand le compte bouge. */
 function plMajBadges() {
   const n = plCompterAToi();
   const b = $('#plCompteAToi');
