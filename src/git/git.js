@@ -52,6 +52,16 @@ function redact(args, secrets = []) {
  * `.git/config` qu'on ne neutralise pas nommément (un alias, un filtre). La vraie réponse est de
  * ne pas laisser un agent de lecture écrire dans `.git/` — c'est le rôle des permissions par
  * saveur. */
+/* UN SHA DE COMMIT, RIEN D'AUTRE : de l'hexadécimal. Vérifié juste avant de le passer à git, pas seulement à la
+   saisie — un rejeu peut venir du registre partagé (la session d'un collègue), et une valeur commençant par `-`
+   y serait lue comme une option (`git fetch origin --upload-pack=<commande>` exécute la commande). */
+const SHA_RE = /^[0-9a-f]{7,40}$/i;
+const estSha = (v) => typeof v === 'string' && SHA_RE.test(v);
+function assertSha(v) {
+  if (!estSha(v)) throw new Error(t('err.task.replay-sha-invalid'));
+  return v;
+}
+
 const DOSSIER_SANS_HOOKS = path.join(DATA_DIR, 'git-sans-hooks');
 function durcissement() {
   try { fs.mkdirSync(DOSSIER_SANS_HOOKS, { recursive: true }); } catch { /* le -c suffit même absent */ }
@@ -863,6 +873,7 @@ async function ensureCleanWorktree(cwd, onLog = () => {}) {
 }
 
 module.exports = {
+  estSha, assertSha,
   estPropre,
   premiersParents, brancheDuTag,
   diffDeuxArbres,

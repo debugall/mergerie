@@ -129,7 +129,7 @@ app.post('/api/local-tasks', wrap((req, res) => {
   for (const [p, sha] of Object.entries((req.body && req.body.replays) || {})) {
     const v = String(sha || '').trim();
     if (!v) continue;
-    if (!/^[0-9a-f]{7,40}$/i.test(v)) throw new Error(t('err.task.replay-sha-invalid'));
+    git.assertSha(v);
     replays.set(String(p).trim(), v.toLowerCase());
   }
   if (replays.size && !g.branch) throw new Error(t('err.local.replay-needs-branch'));

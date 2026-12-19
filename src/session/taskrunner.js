@@ -475,6 +475,7 @@ function perimetreCible(task, tg) {
 /* Le commit d'un rejeu doit être dans le clone. Il y est presque toujours (il était sur `origin/<base>` ou sur
    la branche reprise) ; sinon on le demande au remote, et un commit introuvable le dit plutôt que de coder ailleurs. */
 async function assurerCommit(cwd, sha, onLog) {
+  git.assertSha(sha);
   const present = async () => git.run('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd }).then(() => true, () => false);
   if (await present()) return;
   try { await git.run('git', ['fetch', 'origin', sha], { cwd, onLog }); } catch { /* vérifié juste après */ }
@@ -533,7 +534,7 @@ async function preparerCible(task, tg, { allowCreate, doResume, onLog }) {
   } else if (allowCreate && tg.replay_sha) {
     /* UN REJEU : la branche part du commit d'où l'originale était partie, pas de `origin/<base>` d'aujourd'hui —
        sinon on comparerait deux modèles sur deux codes différents. */
-    await assurerCommit(cwd, tg.replay_sha, onLog);
+    await assurerCommit(cwd, git.assertSha(tg.replay_sha), onLog);
     onLog(t('log.task.branch-replay', { branch: tg.branch, sha: String(tg.replay_sha).slice(0, 10) }));
     await git.createBranchFrom(cwd, tg.branch, tg.replay_sha, onLog);
     refDepart = tg.replay_sha;

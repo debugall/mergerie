@@ -50,6 +50,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **Domain agents: a quieter card.** Version, size in tokens and age are now one discreet line instead of a row of filled badges; only what calls for action (unverified paths, gaps, a version to validate) stays in colour.
 
 ### Fixed
+- **Replaying a shared session can no longer run a command.** A session's starting commit received from a teammate through the shared registry is now checked to be a commit hash, both at import and right before git uses it; a crafted value was read by git as an option and could execute a command on your machine when the replay started.
 - **A dropdown list near the bottom of the screen is no longer hidden under the log panel.** Its lowest options could not be clicked while the log panel was open; an open list now sits above it and above the bottom banner.
 - **Git → Local repository: the branch list is no longer hidden by its tooltip.** Clicking the branch field to switch branches opened the “git switch” tooltip over the dropdown; the tooltip now shows only when hovering the branch icon.
 - **Plugins: their menus show on the first reload after an update.** When the server restarts (for instance under `npm run dev`, which restarts it when a plugin's files change), a page requested while the plugins were still starting came without their tabs, and you had to reload a second time. The page now waits for the plugins to be up (10 s at most), and Settings waits for the server to answer before reloading.

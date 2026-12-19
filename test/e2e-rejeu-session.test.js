@@ -82,6 +82,32 @@ describe('Rejouer une session de codage', () => {
     assert.match((await cible(absent.id)).last_error || '', /deadbeefde/);
   });
 
+  /* LE SHA EST VÉRIFIÉ AU MOMENT D'APPELER GIT, pas seulement à la saisie : une session partagée par un collègue
+     arrive par le registre, sans passer par le formulaire. Une valeur commençant par `-` serait lue comme une
+     option — `git fetch origin --upload-pack=<commande>` exécute la commande. On la pose donc directement en base. */
+  test('un SHA piégé arrivé en base est refusé au lancement, sans rien exécuter', async () => {
+    const temoin = path.join(app.dataDir, 'piege-touche');
+    const t = (await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'x', targets: [{ repo_id: repoId, branch: 'feature/piege', replay_sha: 'abcdef1' }],
+    })).body;
+    app.db.prepare('UPDATE task_target SET replay_sha = ? WHERE task_id = ?').run(`--upload-pack=touch ${temoin}`, t.id);
+    await app.api('POST', `/api/tasks/${t.id}/run`);
+    await waitForJobs(app.api);
+    assert.match((await cible(t.id)).last_error || '', /SHA hexadécimal|hexadecimal SHA/);
+    assert.equal(fs.existsSync(temoin), false, 'la commande glissée dans le SHA n’a pas tourné');
+  });
+
+  test('le registre partagé n’importe pas un SHA qui n’en est pas un', () => {
+    const { REGISTRE } = require('../src/data/store-registry');
+    const cibles = REGISTRE.find((e) => e.table === 'task').listes.find((l) => l.table === 'task_target');
+    const ctx = { repoId: () => 1, ecrireDisque: () => null };
+    const importer = (sha) => cibles.fromItem({ uid: 'u1', repo: 'grp/x', branch: 'b', start_sha: sha, replay_sha: sha }, ctx, { id: 1, uid: 't1' });
+    const piege = importer('--upload-pack=touch /tmp/x');
+    assert.equal(piege.replay_sha, null);
+    assert.equal(piege.start_sha, null);
+    assert.equal(importer('0123abcd').replay_sha, '0123abcd', 'un vrai SHA voyage');
+  });
+
   test('hors dépôt : le HEAD d’un dossier git est noté, un rejeu y crée sa branche depuis ce commit', async () => {
     const racine = fs.mkdtempSync(path.join(app.dataDir, 'rjl-'));
     const dossier = path.join(racine, 'outil');
@@ -110,6 +136,15 @@ describe('Rejouer une session de codage', () => {
     await waitForJobs(app.api);
     assert.ok(estAncetre(dossier, head, 'feat/range-replay'));
     assert.equal(estAncetre(dossier, mainApres, 'feat/range-replay'), false, 'la branche du rejeu ne porte pas le commit arrivé depuis');
+
+    // Le même garde-fou hors dépôt : un SHA piégé posé en base n'atteint pas `git checkout`.
+    const piege = (await app.api('POST', '/api/local-tasks', { prompt: 'Range', dirs: [dossier], branch: 'feat/range-piege', replays: { [dossier]: head } })).body;
+    app.db.prepare('UPDATE local_task_dir SET replay_sha = ? WHERE task_id = ?').run('--orphan', piege.id);
+    await app.api('POST', `/api/local-tasks/${piege.id}/run`);
+    await waitForJobs(app.api);
+    const dp = (await app.api('GET', `/api/local-tasks/${piege.id}`)).body.task;
+    assert.match(JSON.stringify(dp), /SHA hexadécimal|hexadecimal SHA/);
+    assert.equal(git(dossier, ['branch', '--list', 'feat/range-piege']).trim(), '', 'aucune branche créée');
   });
 
   describe('écran', { skip: dispo ? false : 'navigateur indisponible' }, () => {
