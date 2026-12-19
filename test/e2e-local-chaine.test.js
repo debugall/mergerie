@@ -241,9 +241,22 @@ describe('Hors dépôt : la chaîne de validation', () => {
       await page.evaluate(() => loadTasks());
       const attente = page.locator(`#taskList [data-local="${ltId}"] .task-chaine-pull`);
       await attente.waitFor();
-      await attente.locator('[data-lchaine-pull]').click();
-      await attente.waitFor({ state: 'detached' });
+      /* SUR LE RUNNER (2 cœurs), le clic tombait sur un refus qu'on ne voyait pas — la carte restait, et le test
+         échouait par délai, muet. On lit la réponse du clic : « busy » (un job de la session tourne encore) est un
+         état qu'on a le droit de quitter, on attend les jobs et on reclique ; tout autre refus échoue en le nommant. */
+      let dossiers = [];
+      for (let essai = 0; essai < 5; essai++) {
+        await waitForJobs(app.api);
+        const [rep] = await Promise.all([
+          page.waitForResponse((r) => r.url().includes(`/api/local-tasks/${ltId}/chaine/recuperer`) && r.request().method() === 'POST'),
+          page.locator(`#taskList [data-local="${ltId}"] [data-lchaine-pull]`).click(),
+        ]);
+        dossiers = (await rep.json()).dossiers || [];
+        if (!dossiers.some((d) => !d.ok && d.raison === 'busy')) break;
+      }
+      assert.deepEqual(dossiers.filter((d) => !d.ok).map((d) => d.raison), [], 'la récupération refusée');
       assert.equal(git(connu.work, ['rev-parse', 'HEAD']), distante());
+      await attente.waitFor({ state: 'detached' });
       assert.deepEqual(erreurs, []);
     });
   });
