@@ -346,7 +346,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
       (els) => els.map((e) => e.dataset.tab),
     );
     assert.equal(barre.length, 9);
-    assert.deepEqual(barre, ['review', 'task', 'agents', 'notes', 'chantiers', 'jira', 'git', 'dashboard', 'admin'],
+    assert.deepEqual(barre, ['review', 'task', 'agents', 'notes', 'jira', 'chantiers', 'git', 'dashboard', 'admin'],
       'le cœur · ce que j’ai à faire · ma machine et son intégration · le méta (Docker, Jenkins, Liens : des plugins, absents tant qu’on ne les installe pas)');
 
     /* Les neuf premiers sur leur chiffre ; le DERNIER sur « 0 », faute de touche « 10 » — et

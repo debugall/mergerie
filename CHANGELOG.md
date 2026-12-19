@@ -36,6 +36,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **A “To do now” badge in the header.** From any screen, a ✓ badge counts what needs a move; its panel shows the first five lines with their buttons, and opens the full brief.
 
 ### Changed
+- **Workspaces sit below Jira in the menu by default.** A menu you reordered yourself keeps your order.
 - **Workspaces have their own icon.** The Workspaces menu used the same grid icon as Jira's Plans tab; it now shows a target.
 - **Pipelines: a wider node panel.** The panel of a node is 460 px wide instead of 330, a handle on its left edge widens or narrows it (and remembers the width), the prompt field is taller, and every long text field gets the *Full screen* button the prompt had.
 - **Git → Verifier: newest preparations first, and each verifier's own last result.** The list is sorted by creation date, most recent first. On a card, every verifier shows the status of its own last run and when it started — running one verifier alone no longer shows the others as *not run*.
