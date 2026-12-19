@@ -22,6 +22,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -526,7 +527,7 @@ describe('La frise du déroulé, cas par cas', () => {
       const [c1] = cibles(t.id);
       app.db.prepare("UPDATE task SET status = 'running' WHERE id = ?").run(t.id);
       app.db.prepare("UPDATE task_target SET status = 'running' WHERE id = ?").run(c1);
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       await page.locator('nav button[data-tab="task"]').click();   // la liste relue une fois, avec la session qui tourne
       const code = page.locator(`#taskList [data-frise="code-${t.id}"] .ph-code`);
       await page.waitForFunction((id) => !!document.querySelector(`#taskList [data-frise="code-${id}"] .ph-code.is-en_cours`), t.id);

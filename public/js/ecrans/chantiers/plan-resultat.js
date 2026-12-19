@@ -211,7 +211,7 @@ document.addEventListener('click', async (e) => {
       // Le prompt devient périmé ; on ne le redessine que s'il n'a pas de retouche en cours de frappe.
       const champ = $('#jiraPlanPrompt');
       if (!champ || champ.value === avant) rendrePrompt();
-      rendreResultatPlan(); sonderPlan(); chargerPlans();
+      rendreResultatPlan(); sonderPlan(); apresChangementPlan();
       return;
     }
     if (d.planFollowup !== undefined) {
@@ -221,7 +221,7 @@ document.addEventListener('click', async (e) => {
       PLAN.courant = r; planVersionVue = null;
       if (r.job) refreshStatus();
       toast(tr('jira.plan.followup-sent'));
-      rendreResultatPlan(); sonderPlan(); chargerPlans();
+      rendreResultatPlan(); sonderPlan(); apresChangementPlan();
     }
   } catch (err) { toast(explainError(err.message), true); }
 });

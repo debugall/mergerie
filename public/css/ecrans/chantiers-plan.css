@@ -1,15 +1,5 @@
-/* ===== Onglet Jira → Plans : un lot de tickets → l'ordre de réalisation, les compléments, les tickets à créer ===== */
-.jira-plan-layout { display: flex; gap: 18px; align-items: flex-start; }
-.jira-plan-side { flex: 0 0 280px; width: 280px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+/* ===== Le plan Jira d'un chantier : un lot de tickets → l'ordre de réalisation, les compléments, les tickets à créer ===== */
 .jira-plan-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.jira-plan-list { display: flex; flex-direction: column; gap: 6px; }
-.jira-plan-item { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; width: 100%;
-  padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
-.jira-plan-item:hover { border-color: var(--accent); }
-.jira-plan-item.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
-.jira-plan-item[hidden] { display: none; }
-.jira-plan-item-label { font-weight: var(--fw-med); }
-.jira-plan-item-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-xs); }
 
 .jira-plan-status { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--r-full); font-size: var(--fs-2xs); font-weight: 600;
   border: 1px solid var(--line); color: var(--muted); background: var(--panel2); }
@@ -45,11 +35,6 @@
 .jira-plan-post-text { max-height: 55vh; overflow: auto; white-space: pre-wrap; word-break: break-word; background: var(--panel2); border: 1px solid var(--line);
   border-radius: var(--r-md); padding: 12px; font-size: var(--fs-sm); margin: 0; }
 
-@media (max-width: 900px) {
-  .jira-plan-layout { flex-direction: column; }
-  .jira-plan-side { width: 100%; flex-basis: auto; }
-}
-
 /* Les champs du formulaire : le dessin des champs de la précision technique (`.jira-spec-add input`),
    que le nom du plan et le complément n'avaient pas — ils ne vivent pas dans une ligne d'ajout. */
 .jira-plan-form input[type="text"], .jira-plan-form textarea, .jira-plan-prompt, .jira-plan-section textarea {
@@ -68,3 +53,8 @@
 .jira-plan-steps button:disabled { opacity: .45; cursor: default; }
 .jira-plan-step-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber-text); display: inline-block; }
 [data-plan-panel][hidden] { display: none; }
+
+/* Le plan dans la page d'un chantier : le retour au chantier au-dessus, le plan dessous. */
+.chantier-plan { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-width: 0; }
+.chantier-plan[hidden] { display: none; }
+.chantier-plan-retour { align-self: flex-start; }

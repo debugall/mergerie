@@ -138,7 +138,7 @@ function blocTicket(tk) {
 
 /** Le texte de la QUESTION posée à l'exploration — ce que l'écran montre et laisse modifier. Le
     lanceur y ajoute ses propres règles (dépôts listés, lecture seule, fichier de sortie, questions). */
-function composerPrompt({ tickets, manquants = [], pages = [], complement = '', nonce }) {
+function composerPrompt({ tickets, manquants = [], pages = [], complement = '', decisions = '', nonce }) {
   const morceaux = [t('jira.plan.prompt.role', { n: tickets.length, count: tickets.length })];
   morceaux.push(nonFiable(t('jira.plan.prompt.label-tickets'), tickets.map(blocTicket).join('\n\n')));
   const parAvancement = (a) => tickets.filter((x) => avancement(x) === a).map((x) => x.key).join(', ');
@@ -150,6 +150,8 @@ function composerPrompt({ tickets, manquants = [], pages = [], complement = '', 
     else morceaux.push(nonFiable(t('jira.spec.prompt.label-page', { title: p.title || p.url }), `${p.title ? `# ${p.title}\n\n` : ''}${p.markdown}`));
   }
   if (String(complement || '').trim()) morceaux.push(`${t('jira.plan.prompt.complement')}\n${String(complement).trim()}`);
+  // Les décisions du chantier du plan, comme pour une session ou une review : déjà composées (`chantiers-decisions`).
+  if (String(decisions || '').trim()) morceaux.push(String(decisions).trim());
   morceaux.push(t('jira.plan.prompt.task'));
   morceaux.push(t('jira.plan.prompt.format', { nonce }));
   return morceaux.join('\n\n');

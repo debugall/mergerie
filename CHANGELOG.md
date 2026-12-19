@@ -36,6 +36,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **A “To do now” badge in the header.** From any screen, a ✓ badge counts what needs a move; its panel shows the first five lines with their buttons, and opens the full brief.
 
 ### Changed
+- **Jira plans move into workspaces.** The Jira → Plans sub-tab is gone: a plan is created from a workspace's page with **Schedule**, which opens it in place of the page, already filled with the workspace's epics, tickets, Confluence pages and repositories, so nothing is typed twice. The workspace's decisions are passed on to the plan's analysis, its plans are lines of its page, and each plan has its own address (`#/chantiers/<workspace>/plans/<n>`). Existing plans that belonged to no workspace get one, named after them, when you upgrade.
+- **One Coding tab for both kinds of coding session.** Local repo coding no longer has its own sub-tab in AI Dev: its sessions sit under Coding, mixed with the repository sessions, with All · Forge repositories · Local folders buttons to split them. The creation window has a Forge repositories / Local folders switch that keeps the label and request you already typed.
 - **Workspaces sit below Jira in the menu by default.** A menu you reordered yourself keeps your order.
 - **Workspaces have their own icon.** The Workspaces menu used the same grid icon as Jira's Plans tab; it now shows a target.
 - **Pipelines: a wider node panel.** The panel of a node is 460 px wide instead of 330, a handle on its left edge widens or narrows it (and remembers the width), the prompt field is taller, and every long text field gets the *Full screen* button the prompt had.

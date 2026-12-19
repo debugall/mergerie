@@ -47,7 +47,7 @@
 
 /* Les listes que `j`/`k` parcourent, dans l'ordre de priorité. Un plugin y ajoute la sienne
    (`js/transverse/plugins.js`) : le tableau est le point d'extension, la fonction ne change pas. */
-const LISTES_CLAVIER = ['#toReviewList', '#reportList', '#taskList', '#localList', '#askList',
+const LISTES_CLAVIER = ['#toReviewList', '#reportList', '#taskList', '#askList',
   '#jiraList', '#jiraWatchList', '#todoList', '#lotList'];
 /* Liste actuellement visible : celle dans laquelle `j`/`k` se déplacent. */
 function listeCourante() {

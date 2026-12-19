@@ -253,33 +253,13 @@ function localCard(t) {
   </div>`;
 }
 
-function renderLocalTasks() {
-  const el = $('#localList');
-  const ouverts = captureTaskForms('#localList');
-  const q = taskQuery();
-  majFiltreChantier($('#taskChantier'), $('#taskChantierBox'), localTasks);
-  const visible = localTasks.filter(taskVisible).filter((t) => chantierFiltreAccepte($('#taskChantier').value, t.chantiers));
-  reportHiddenCount(localTasks.length - localTasks.filter(taskVisible).length);
-  const shown = visible.filter((t) => taskMatches(t, q, (t.dirs || []).map((d) => d.path)));
-  if (!shown.length && q) {
-    el.innerHTML = `<p class="muted">${tr('task.search.no-match', { q: esc(q) })}</p>`;
-    return;
-  }
-  if (!localTasks.length) {
-    el.innerHTML = emptyState({ icon: 'bot', title: tr('local.empty.title'), text: tr('local.empty.text'),
-      actions: [{ act: 'new-task', label: tr('task.kind.local.btn'), primary: true }] });
-    return;
-  }
-  friseHorloge();
-  el.innerHTML = shown.map(localCard).join('');
-  restoreTaskForms(ouverts, '#localList');
-  stagger('#localList .card');
-  wirePromptToggles('#localList');
-  /* Le codage hors dépôt a sa propre liste : `wireTaskActions` ne porte que sur `#taskList`,
-     le repli doit donc être câblé ici aussi. */
-  $$('#localList [data-tfold]').forEach((b) => b.addEventListener('click', () => basculerProjets(b.dataset.tfold)));
-  $$('#localList [data-lchaine-open]').forEach((b) => b.addEventListener('click', () => ouvrirSession(Number(b.dataset.lchaineOpen), 'code')));
-  $$('#localList [data-lchaine-pull]').forEach((b) => b.addEventListener('click', () => {
+/* LES CARTES HORS DÉPÔT VIVENT DANS LA LISTE DU CODAGE (`#taskList`), mêlées aux sessions sur dépôt : un seul
+   onglet « Codage », la source se lit sur la carte. `renderTasks` les rend ; on câble ici leurs gestes, sur ELLES seules
+   (`[data-local]`) — `wireTaskActions` laisse ces cartes de côté, sans quoi un repli serait basculé deux fois. */
+function wireLocalTasks() {
+  $$('#taskList [data-local] [data-tfold]').forEach((b) => b.addEventListener('click', () => basculerProjets(b.dataset.tfold)));
+  $$('#taskList [data-local] [data-lchaine-open]').forEach((b) => b.addEventListener('click', () => ouvrirSession(Number(b.dataset.lchaineOpen), 'code')));
+  $$('#taskList [data-local] [data-lchaine-pull]').forEach((b) => b.addEventListener('click', () => {
     busy(b, () => api(`/local-tasks/${b.dataset.lchainePull}/chaine/recuperer`, { method: 'POST' }))
       .then((r) => {
         const refus = (r.dossiers || []).filter((d) => !d.ok);
@@ -289,7 +269,7 @@ function renderLocalTasks() {
       })
       .catch((e) => toast(explainError(e.message), true));
   }));
-  $$('#localList [data-lrun]').forEach((b) => b.addEventListener('click', async () => {
+  $$('#taskList [data-local] [data-lrun]').forEach((b) => b.addEventListener('click', async () => {
     const t2 = localTasks.find((x) => String(x.id) === b.dataset.lrun);
     if (!await confirmerRelance(t2 && t2.status !== 'new')) return;
     busy(b, () => api(`/local-tasks/${b.dataset.lrun}/run`, { method: 'POST' }))
@@ -299,7 +279,7 @@ function renderLocalTasks() {
   /* RELANCE CIBLÉE. Les dossiers d'une session sont indépendants : refaire les quatre qui ont
      réussi pour rattraper le cinquième coûte quatre passes d'agent pour rien. Même
      confirmation que la relance complète — une relance est une relance. */
-  $$('#localList [data-ldrun]').forEach((b) => b.addEventListener('click', async () => {
+  $$('#taskList [data-local] [data-ldrun]').forEach((b) => b.addEventListener('click', async () => {
     const t2 = localTasks.find((x) => String(x.id) === b.dataset.ltask);
     const d = ((t2 && t2.dirs) || []).find((x) => String(x.id) === b.dataset.ldrun);
     if (!await confirmerRelance(d && d.status !== 'new')) return;
@@ -307,25 +287,25 @@ function renderLocalTasks() {
       .then(() => { toast(tr('local.started')); loadTasks(); refreshStatus(); })
       .catch((e) => toast(explainError(e.message), true));
   }));
-  $$('#localList [data-ldfollowsave]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-ldfollowsave]').forEach((b) => b.addEventListener('click',
     () => enregistrerSuivi(b, `/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldfollowsave}/followup-draft`)));
-  $$('#localList [data-ldfollowedit]').forEach((b) => b.addEventListener('click', () => {
-    const form = $(`#localList .followup[data-lfollowform="d${b.dataset.ldfollowedit}"]`);
+  $$('#taskList [data-local] [data-ldfollowedit]').forEach((b) => b.addEventListener('click', () => {
+    const form = $(`#taskList .followup[data-lfollowform="d${b.dataset.ldfollowedit}"]`);
     if (form) { form.hidden = false; form.querySelector('.followup-text').focus(); }
   }));
-  $$('#localList [data-ldfollowdrop]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-ldfollowdrop]').forEach((b) => b.addEventListener('click',
     () => supprimerSuivi(b, `/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldfollowdrop}/followup-draft`)));
-  $$('#localList [data-ldfollowsend]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-ldfollowsend]').forEach((b) => b.addEventListener('click',
     () => envoyerSuivisUnites(b, `/local-tasks/${b.dataset.ltask}/followup-drafts/send`, { dirs: [Number(b.dataset.ldfollowsend)] })));
-  $$('#localList [data-lunitsend]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-lunitsend]').forEach((b) => b.addEventListener('click',
     () => envoyerSuivisUnites(b, `/local-tasks/${b.dataset.lunitsend}/followup-drafts/send`)));
-  $$('#localList [data-ldreplay]').forEach((b) => b.addEventListener('click', () => {
+  $$('#taskList [data-local] [data-ldreplay]').forEach((b) => b.addEventListener('click', () => {
     busy(b, () => api(`/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldreplay}/followup/replay`, { method: 'POST' }))
       .then(() => { toast(tr('local.started')); loadTasks(); refreshStatus(); })
       .catch((e) => toast(explainError(e.message), true));
   }));
   // Le plan d'un dossier : approuvé (la remarque part avec), ou renvoyé avec des retours — requis.
-  $$('#localList [data-ldplanok], #localList [data-ldplanrevise]').forEach((b) => b.addEventListener('click', () => {
+  $$('#taskList [data-local] [data-ldplanok], #taskList [data-local] [data-ldplanrevise]').forEach((b) => b.addEventListener('click', () => {
     const reviser = !!b.dataset.ldplanrevise;
     const form = b.closest('[data-lplanform]');
     const instruction = form ? form.querySelector('.plan-remark').value.trim() : '';
@@ -335,9 +315,9 @@ function renderLocalTasks() {
       .then(() => { toast(tr(reviser ? 'toast.plan-revise' : 'toast.plan-approuve')); loadTasks(); refreshStatus(); })
       .catch((e) => toast(explainError(e.message), true));
   }));
-  $$('#localList [data-lconverge]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-lconverge]').forEach((b) => b.addEventListener('click',
     () => openConvergeModal({ type: 'local', id: Number(b.dataset.lconverge), branch: b.dataset.branch || '' })));
-  $$('#localList [data-lrunfailed]').forEach((b) => b.addEventListener('click', async () => {
+  $$('#taskList [data-local] [data-lrunfailed]').forEach((b) => b.addEventListener('click', async () => {
     const t2 = localTasks.find((x) => String(x.id) === b.dataset.lrunfailed);
     const dirs = ((t2 && t2.dirs) || []).filter((d) => d.status === 'error').map((d) => d.id);
     if (!dirs.length || !await confirmerRelance(true)) return;
@@ -345,32 +325,32 @@ function renderLocalTasks() {
       .then(() => { toast(tr('local.started')); loadTasks(); refreshStatus(); })
       .catch((e) => toast(explainError(e.message), true));
   }));
-  $$('#localList [data-lddiff]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-lddiff]').forEach((b) => b.addEventListener('click',
     () => openLocalDirDiff(b.dataset.ltask, b.dataset.lddiff)));
-  $$('#localList [data-ldout]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-ldout]').forEach((b) => b.addEventListener('click',
     () => openLocalDirOutput(b.dataset.ltask, b.dataset.ldout)));
-  $$('#localList [data-ldplan]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-ldplan]').forEach((b) => b.addEventListener('click',
     () => openPasses(`/local-tasks/${b.dataset.ltask}/dirs/${b.dataset.ldplan}`, b.dataset.n)));
   // Depuis la carte : on ouvre le premier dossier ayant un retour, les autres sont au sélecteur.
-  $$('#localList [data-lout]').forEach((b) => b.addEventListener('click', () => {
+  $$('#taskList [data-local] [data-lout]').forEach((b) => b.addEventListener('click', () => {
     const t = localTasks.find((x) => String(x.id) === b.dataset.lout);
     const premier = ((t && t.dirs) || []).find((d) => d.output_path);
     if (premier) openLocalDirOutput(b.dataset.lout, premier.id);
   }));
   // Itération sur la MÊME session : le formulaire se déplie sous les dossiers.
-  $$('#localList [data-lfollow]').forEach((b) => b.addEventListener('click', () => {
-    const form = $(`#localList .followup[data-lfollowform="${b.dataset.lfollow}"]`);
+  $$('#taskList [data-local] [data-lfollow]').forEach((b) => b.addEventListener('click', () => {
+    const form = $(`#taskList .followup[data-lfollowform="${b.dataset.lfollow}"]`);
     if (form) { form.hidden = false; form.querySelector('.followup-text').focus(); }
   }));
-  $$('#localList [data-ldfollow]').forEach((b) => b.addEventListener('click', () => {
-    const form = $(`#localList .followup[data-lfollowform="d${b.dataset.ldfollow}"]`);
+  $$('#taskList [data-local] [data-ldfollow]').forEach((b) => b.addEventListener('click', () => {
+    const form = $(`#taskList .followup[data-lfollowform="d${b.dataset.ldfollow}"]`);
     if (form) { form.hidden = false; form.querySelector('.followup-text').focus(); }
   }));
-  $$('#localList [data-lfollowcancel]').forEach((b) => b.addEventListener('click', () => {
-    const form = $(`#localList .followup[data-lfollowform="${b.dataset.lfollowcancel}"]`);
+  $$('#taskList [data-local] [data-lfollowcancel]').forEach((b) => b.addEventListener('click', () => {
+    const form = $(`#taskList .followup[data-lfollowform="${b.dataset.lfollowcancel}"]`);
     if (form) form.hidden = true;
   }));
-  $$('#localList [data-lfollowsubmit]').forEach((b) => b.addEventListener('click', async () => {
+  $$('#taskList [data-local] [data-lfollowsubmit]').forEach((b) => b.addEventListener('click', async () => {
     const form = b.closest('.followup');
     const field = form.querySelector('.followup-text');
     const instruction = field.value.trim();
@@ -390,25 +370,25 @@ function renderLocalTasks() {
     } catch (e) { toast(explainError(e.message), true); }
   }));
   // Suivi préparé pendant que la session tourne : enregistré ici, envoyé plus tard, par nous.
-  $$('#localList [data-lfollowsave]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-lfollowsave]').forEach((b) => b.addEventListener('click',
     () => enregistrerSuivi(b, `/local-tasks/${b.dataset.lfollowsave}/followup-draft`)));
-  $$('#localList [data-lunschedule]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-lunschedule]').forEach((b) => b.addEventListener('click',
     () => annulerProgrammation(b, `/local-tasks/${b.dataset.lunschedule}/schedule`)));
-  $$('#localList [data-lfollowedit]').forEach((b) => b.addEventListener('click', () => {
-    const form = $(`#localList .followup[data-lfollowform="${b.dataset.lfollowedit}"]`);
+  $$('#taskList [data-local] [data-lfollowedit]').forEach((b) => b.addEventListener('click', () => {
+    const form = $(`#taskList .followup[data-lfollowform="${b.dataset.lfollowedit}"]`);
     if (form) { form.hidden = false; form.querySelector('.followup-text').focus(); }
   }));
-  $$('#localList [data-lfollowdrop]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-lfollowdrop]').forEach((b) => b.addEventListener('click',
     () => supprimerSuivi(b, `/local-tasks/${b.dataset.lfollowdrop}/followup-draft`)));
-  $$('#localList [data-lfollowsend]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-lfollowsend]').forEach((b) => b.addEventListener('click',
     () => envoyerSuivi(b, `/local-tasks/${b.dataset.lfollowsend}/followup`)));
-  $$('#localList [data-ledit]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-ledit]').forEach((b) => b.addEventListener('click',
     () => openLocalTaskEdit(Number(b.dataset.ledit)).catch((e) => toast(explainError(e.message), true))));
-  $$('#localList [data-lcopy]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-lcopy]').forEach((b) => b.addEventListener('click',
     () => dupliquerLocalTask(Number(b.dataset.lcopy)).catch((e) => toast(explainError(e.message), true))));
-  $$('#localList [data-lreplay]').forEach((b) => b.addEventListener('click',
+  $$('#taskList [data-local] [data-lreplay]').forEach((b) => b.addEventListener('click',
     () => rejouerLocalTask(Number(b.dataset.lreplay)).catch((e) => toast(explainError(e.message), true))));
-  $$('#localList [data-ldel]').forEach((b) => b.addEventListener('click', async () => {
+  $$('#taskList [data-local] [data-ldel]').forEach((b) => b.addEventListener('click', async () => {
     if (!await confirmDialog({ text: tr('local.confirm-delete'), confirmLabel: tr('ui.delete') })) return;
     try { await api(`/local-tasks/${b.dataset.ldel}`, { method: 'DELETE' }); toast(tr('local.deleted')); loadTasks(); }
     catch (e) { toast(explainError(e.message), true); }

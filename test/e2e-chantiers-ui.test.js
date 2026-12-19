@@ -245,11 +245,11 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     assert.deepEqual(lt.dirs.map((d) => d.path), [path.join(racine, 'compta')]);
     await attendreServeur(async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.contenu.local_sessions.some((x) => x.id === lt.id));
     // Derrière la modale, la liste est celle du dépôt local : la session y apparaît.
-    await page.waitForSelector('#tab-task .subnav [data-kind="local"].active');
+    await page.waitForSelector('#tab-task .subnav [data-kind="code"].active');
     assert.deepEqual(erreurs, []);
   });
 
-  test('plan Jira : plusieurs epics, le champ Chantier le rattache, sa ligne ouvre le plan, on peut l’exclure', async () => {
+  test('plan Jira : « Ordonnancer » le crée dans le chantier, plusieurs epics, sa ligne le rouvre, on peut l’exclure', async () => {
     await app.configure({ jira_url: app.gitlabUrl, jira_email: 'moi@example.com', jira_token: 'jetonjira', jira_watch_minutes: '0' });
     const etat = (nom, cat) => ({ name: nom, statusCategory: { key: cat } });
     const commun = { project: { key: 'PLN', name: 'Plan' }, updated: '2026-09-10T10:00:00.000+0000', issuetype: { name: 'Story' } };
@@ -258,24 +258,30 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
       app.state.jiraIssues[epic] = { key: epic, fields: { ...commun, status: etat('À faire', 'new'), summary: `Epic ${epic}`, issuetype: { name: 'Epic', hierarchyLevel: 1 } } };
       app.state.jiraIssues[enfant] = { key: enfant, fields: { ...commun, status: etat('À faire', 'new'), summary: titre, parent }, comments: [] };
     }
-    await page.goto(app.base);   // l'onglet Jira n'apparaît qu'une fois Jira configuré
-    await page.locator('nav button[data-tab="jira"]:visible').click();
-    await page.locator('#tab-jira .subnav [data-jsub="plan"]').click();
-    await page.locator('#jiraPlanNew').click();
-    await page.waitForSelector('#jiraPlanForm');
+    await page.goto(app.base);
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    // Le chantier n'a qu'un préfixe de branche : « Ordonnancer » est là quand même, le plan prend son nom.
+    await page.locator('#chantierOrdonnancer').click();
+    await page.waitForSelector('#chantierPlan:not([hidden]) #jiraPlanForm');
+    assert.equal(await page.locator('#chantierPage').isVisible(), false, 'le plan prend la place de la page');
+    assert.match(await page.locator('#chantierPlanRetour').textContent(), /Paiement SEPA/);
+    assert.equal(await page.locator('#jiraPlanLabel').inputValue(), 'Paiement SEPA');
+    await page.locator('#jiraPlanLabel').fill('');
     // Deux epics dans le même champ : les enfants de chacune arrivent.
     await page.locator('#jiraPlanEpic').fill('pln-100, PLN-200');
     await page.locator('[data-plan-epic-load]').click();
     await page.waitForSelector('[data-plan-ticket="PLN-101"]');
     await page.waitForSelector('[data-plan-ticket="PLN-201"]');
     assert.equal(await page.locator('#jiraPlanLabel').inputValue(), 'PLN-100, PLN-200', 'sans nom, le plan prend ses epics');
-    // Le champ « Chantier » : un combo avec recherche.
-    await page.locator('#jiraPlanChantierCombo .cb-search').fill('SEPA');
-    /* Le menu ouvert passe au-dessus du journal flottant : près du bas de l'écran, son en-tête prenait le clic sur l'option. */
-    const z = await page.evaluate(() => [document.querySelector('#jiraPlanChantierCombo .combo-options'), document.querySelector('#logPanel')]
+    // La branche d'un dépôt : un combo avec recherche, dont le menu passe au-dessus du journal flottant (près du bas de
+    // l'écran, son en-tête prenait le clic sur l'option).
+    await page.locator('#jiraPlanRepos [data-plan-repo]').first().click();
+    await page.locator('#jiraPlanRepos .combo .cb-search').first().click();
+    const z = await page.evaluate(() => [document.querySelector('#jiraPlanRepos .combo-options'), document.querySelector('#logPanel')]
       .map((el) => Number(getComputedStyle(el).zIndex)));
     assert.ok(z[0] > z[1], `combo ${z[0]} au-dessus du journal ${z[1]}`);
-    await page.locator('.combo-options:not([hidden]) [data-v]', { hasText: 'Paiement SEPA' }).first().click();
+    await page.keyboard.press('Escape');
     await page.locator('[data-plan-save]').click();
     const lirePlan = () => app.db.prepare("SELECT * FROM jira_plan WHERE label = 'PLN-100, PLN-200'").get();
     await attendreServeur(async () => Boolean(lirePlan()), 'le plan enregistré');
@@ -293,18 +299,23 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     assert.deepEqual(r && r.raison, { critere: 'epic', valeur: 'PLN-200' });
     await app.api('DELETE', `/api/workspaces/${parEpic.uid}`);
 
-    // La ligne du plan, sur la page du chantier, ouvre Jira → Plans sur ce plan.
-    await page.locator('nav button[data-tab="chantiers"]').click();
-    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    // Retour au chantier : la ligne du plan y est, et le rouvre à la place de la page, avec son adresse.
+    await page.locator('#chantierPlanRetour').click();
+    await page.waitForSelector('#chantierPage', { state: 'visible' });
     const ligne = page.locator('#chantierPage .chantier-ligne', { hasText: 'PLN-100, PLN-200' });
     await ligne.locator('[data-chplan]').click();
-    await page.waitForSelector('#jiraSubPlan:not([hidden]) #jiraPlanForm');
+    await page.waitForSelector('#chantierPlan:not([hidden]) #jiraPlanForm');
     await page.waitForFunction(() => document.querySelector('#jiraPlanLabel').value === 'PLN-100, PLN-200');
     assert.equal(await page.locator('#jiraPlanEpic').inputValue(), 'PLN-100, PLN-200');
+    assert.equal(new URL(page.url()).hash, `#/chantiers/${ws.uid}/plans/${planUi.id}`);
+    // L'adresse rouvre le plan après un rechargement ; Jira n'a plus de sous-onglet Plans.
+    await page.reload();
+    await page.waitForSelector('#chantierPlan:not([hidden]) #jiraPlanForm');
+    await page.waitForFunction(() => document.querySelector('#jiraPlanLabel').value === 'PLN-100, PLN-200');
+    assert.equal(await page.locator('#tab-jira [data-jsub="plan"]').count(), 0);
 
     // Exclure : le plan sort du chantier.
-    await page.locator('nav button[data-tab="chantiers"]').click();
-    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await page.locator('#chantierPlanRetour').click();
     await page.locator('#chantierPage .chantier-ligne', { hasText: 'PLN-100, PLN-200' }).locator('[data-chexclure]').click();
     await attendreServeur(async () => !(await pageWs()).contenu.plans.some((x) => x.id === planUi.id), 'le plan exclu');
   });

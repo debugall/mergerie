@@ -13,6 +13,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, git, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -391,7 +392,7 @@ describe('Session commune — un seul agent pour tous les dépôts', () => {
     });
 
     test('la case n’apparaît qu’à partir de deux dépôts ; la carte porte le badge, sans « Lancer » par ligne', async () => {
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       await page.locator('#btnNewTask').click();
       const row = page.locator('#taskCommuneRow');
       await page.locator('#taskModal').waitFor();

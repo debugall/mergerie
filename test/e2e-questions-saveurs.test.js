@@ -19,6 +19,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 /* Attend qu'une condition côté SERVEUR devienne vraie : un délai fixe est un pari sur la
    vitesse de la machine. */
@@ -227,7 +228,7 @@ describe('Questions de l’agent : exploration et hors dépôt', () => {
 
       await page.locator('[data-tab="task"]').click();
       for (const kind of ['code', 'local', 'explore']) {
-        await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+        await ongletSessions(page, kind);
         await page.waitForSelector('#btnNewTask:not([hidden])');
         await page.locator('#btnNewTask').click();
         await page.waitForSelector('#taskModal:not([hidden])');
@@ -246,7 +247,7 @@ describe('Questions de l’agent : exploration et hors dépôt', () => {
 
       /* Le vrai piège : le hors dépôt a son PROPRE envoi. On coche, on enregistre, et on
          regarde ce que la BASE a retenu — pas ce que l'écran affiche. */
-      await page.locator('#tab-task .subnav [data-kind="local"]').click();
+      await ongletSessions(page, 'local');
       await page.waitForSelector('#btnNewTask:not([hidden])');
       await page.locator('#btnNewTask').click();
       await page.waitForSelector('#taskModal:not([hidden])');
@@ -269,7 +270,7 @@ describe('Questions de l’agent : exploration et hors dépôt', () => {
      reprise, pas même un message. Un test d'API ne pouvait pas le voir, puisque la route, elle,
      marchait très bien. */
   for (const [saveur, liste, creer] of [
-    ['hors dépôt', '#localList', 'local'],
+    ['hors dépôt', '#taskList', 'local'],
     ['codage', '#taskList', 'code'],
   ]) {
     test(`${saveur} : répondre depuis l’écran relance vraiment la session`, async (t) => {
@@ -295,7 +296,7 @@ describe('Questions de l’agent : exploration et hors dépôt', () => {
       try {
         await page.goto(app.base);
         await page.locator('nav button[data-tab="task"]').click();
-        await page.locator(`#tab-task .subnav [data-kind="${creer === 'local' ? 'local' : 'code'}"]`).click();
+        await ongletSessions(page, creer === 'local' ? 'local' : 'code');
         /* LA CARTE DE CETTE SESSION, pas la première venue. La liste en contient d'autres, et
            certaines attendent aussi des réponses : un sélecteur à l'échelle de la liste
            tombait sur la boîte du voisin dès que le rafraîchissement de fin de job la faisait

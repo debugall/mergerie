@@ -15,6 +15,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, makeRemoteRepo, waitForJobs, git, pushChange, attendreServeur, navigateurDispo, lancerNavigateur } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -123,7 +124,7 @@ describe('Rejouer une session de codage', () => {
 
     test('« Rejouer » ouvre la fenêtre pré-remplie et l’enregistrement emporte le commit de départ', async () => {
       await page.locator('nav button[data-tab="task"]').click();
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       const bouton = page.locator(`[data-treplay="${origine.id}"]`).first();
       await bouton.waitFor();
       await bouton.click();

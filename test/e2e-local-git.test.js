@@ -13,6 +13,7 @@ const { execFileSync } = require('node:child_process');
 const {
   startApp, waitForJobs, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
@@ -319,10 +320,10 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
     try {
       await page.goto(app.base);
       await page.locator('nav button[data-tab="task"]').click();
-      await page.locator('#tab-task .subnav [data-kind="local"]').click();
+      await ongletSessions(page, 'local');
       /* Les branches d'une carte, dossier par dossier : [départ, travail, à créer ?]. */
       const branches = async (id) => {
-        const carte = page.locator(`#localList [data-local="${id}"]`);
+        const carte = page.locator(`#taskList [data-local="${id}"]`);
         await carte.waitFor();
         if (await carte.locator('.targets').isHidden()) await carte.locator('.targets-toggle').click();
         await carte.locator('.targets .sp-branche-depot').first().waitFor();
@@ -341,7 +342,7 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
       assert.deepEqual(await branches(lancee.id), [['autre-chose', 'feature/lancee', false]], 'lancée : départ → branche de la session');
       // Un clic sur un nom le copie, comme dans l'onglet Codage (même chip) ; ⇧-clic, la commande de récupération.
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.base });
-      const chip = page.locator(`#localList [data-local="${lancee.id}"] .sp-branche-dst .branch-chip`);
+      const chip = page.locator(`#taskList [data-local="${lancee.id}"] .sp-branche-dst .branch-chip`);
       await chip.click();
       await page.waitForFunction(() => navigator.clipboard.readText().then((x) => x === 'feature/lancee'));
       await chip.click({ modifiers: ['Shift'] });

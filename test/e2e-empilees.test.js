@@ -18,6 +18,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, waitForJobs,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -221,7 +222,7 @@ describe('Merge requests empilées', () => {
 
     test('la modale de session : la branche de !1 → « La branche créée contiendra !1 »', async () => {
       await page.click('nav button[data-tab="task"]');
-      await page.click('#tab-task .subnav [data-kind="code"]');
+      await ongletSessions(page, 'code');
       await page.click('#btnNewTask');
       await page.waitForSelector('#taskModal:not([hidden])');
       await page.fill('#targetRows .target-row input.t-branch', 'feature/1');

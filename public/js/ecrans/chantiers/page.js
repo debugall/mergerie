@@ -212,6 +212,7 @@ function renderChantierPage() {
         <span class="spacer"></span>
         ${c.epics.length || c.tickets.length ? `<button type="button" class="btn btn-sm" id="chantierRafraichir" title="${esc(tr('chantier.ui.rafraichir-titre', { n: p.appels_rafraichir, count: p.appels_rafraichir }))}"><svg class="ico"><use href="#i-refresh"/></svg>${esc(tr('chantier.ui.rafraichir'))}</button>` : ''}
         ${p.status === 'actif' ? `<button type="button" class="btn btn-sm btn-primary" id="chantierNouvelleSession" title="${esc(chantierTitreNouvelleSession(p.apercu_session))}"><svg class="ico"><use href="#i-bot"/></svg>${esc(tr('chantier.ui.nouvelle-session'))}</button>
+          <button type="button" class="btn btn-sm" id="chantierOrdonnancer" title="${esc(tr('chantier.ui.ordonnancer-titre'))}"><svg class="ico"><use href="#i-grid"/></svg>${esc(tr('chantier.ui.ordonnancer'))}</button>
           <button type="button" class="btn btn-sm" id="chantierNouvelleLocale" title="${esc(`${tr('chantier.ui.nouvelle-locale-titre')} ${chantierTitreNouvelleSession(p.apercu_session)}`)}"><svg class="ico"><use href="#i-folder"/></svg>${esc(tr('chantier.ui.nouvelle-locale'))}</button>` : ''}
         <button type="button" class="btn btn-sm" id="chantierPartager" data-shared="${p.shared ? '1' : '0'}" title="${esc(tr(p.shared ? 'chantier.ui.departager-titre' : 'chantier.ui.partager-titre'))}"><svg class="ico"><use href="#i-users"/></svg>${esc(tr(p.shared ? 'chantier.ui.departager' : 'chantier.ui.partager'))}</button>
         <button type="button" class="btn btn-sm" id="chantierModifier"><svg class="ico"><use href="#i-edit"/></svg>${esc(tr('chantier.ui.modifier'))}</button>
@@ -309,6 +310,7 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
     return;
   }
   if (e.target.closest('#chantierNouvelleSession')) { nouvelleSessionDansChantier(p.uid, p.name); return; }
+  if (e.target.closest('#chantierOrdonnancer')) { nouveauPlanDepuisChantier(p); return; }
   if (e.target.closest('#chantierNouvelleLocale')) { nouvelleSessionDansChantier(p.uid, p.name, 'local'); return; }
   if (e.target.closest('#chantierPiocheVider')) { chantierPiocheDe(null); chantierPiocheDe(p.uid); renderChantierPage(); return; }
   if (e.target.closest('#chantierDemander')) {

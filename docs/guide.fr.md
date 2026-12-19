@@ -1693,7 +1693,13 @@ de plus : les commentaires viennent avec le ticket.
   série (un échec n'arrête pas les autres). **Idempotent** : une session déjà codée n'est pas recodée,
   une MR déjà ouverte est convergée directement. Mêmes garde-fous que « Converger » sur une MR — et
   **jamais de merge automatique**.
-- **Codage sur dépôt local** — l'IA réalise le prompt **directement dans des dossiers locaux**, **en place**
+- **Codage sur dépôt local** — *plus de sous-onglet à part* : ces sessions vivent sous **Codage**, mêlées aux sessions
+  sur dépôt dans le même tri (ce qui tourne, puis le plus récent). Trois boutons au-dessus de la liste —
+  **Toutes · Dépôts de la forge · Dossiers locaux** — séparent les deux sources, et le choix est retenu ; sous
+  « Dossiers locaux », **Nouvelle session** ouvre directement la fenêtre locale. Dans la fenêtre de création, une
+  bascule **Dépôts de la forge / Dossiers locaux** change de source sans perdre le libellé ni la demande déjà écrits
+  (une édition garde la sienne). Le compteur de *Codage* compte les deux.
+  L'IA réalise le prompt **directement dans des dossiers locaux**, **en place**
   et **sans git** : ni branche, ni commit, ni push. Pratique pour des dossiers qui ne sont pas des
   dépôts d'une forge (scripts, expériences, mono-repo local…). Le dossier de travail ne se **saisit** plus :
   on choisit un **répertoire local** (déclaré dans *Réglages → Dépôts*) puis **le ou les projets** qu'il
@@ -2296,7 +2302,7 @@ plus de la branche par défaut (une décision d'équipe : c'est la définition d
 *Dépôts* : une liste de branches surveillées propre à un dépôt, dans sa ligne d'édition.
 
 ### Jira
-Cinq sous-onglets : **Mes tickets**, **Surveillés**, **Analysés**, **Stats** et **Plans**. Le menu porte une **pastille** = le nombre de
+Quatre sous-onglets : **Mes tickets**, **Surveillés**, **Analysés** et **Stats** (les plans d'un lot de tickets vivent dans les [chantiers](#ordonnancer--le-plan-jira-du-chantier)). Le menu porte une **pastille** = le nombre de
 tickets **en cours qui te sont affectés** (catégorie de statut *In Progress*, la seule définition qui
 traverse les workflows, les noms d'états étant libres d'un projet à l'autre). Elle est alimentée par un
 compteur **mis en cache côté serveur** et rafraîchi par la surveillance : l'afficher ne coûte pas un appel
@@ -2583,59 +2589,6 @@ et le propose en commentaire.
   `/v2/<ressource>` », « jamais de migration destructive ») — de la consigne, pas du protocole : le format
   de la proposition, lui, n'est pas éditable.
 
-
-#### Plans : ordonnancer un lot de tickets
-
-L'onglet **Plans** prend un **lot de tickets** et rend quatre choses : l'**ordre** dans lequel les réaliser, la
-**spécification fonctionnelle** du lot, ce qui **manque** à chacun pour être réalisable sans aller-retour, et les
-**tickets à créer** que personne n'a écrits (un préalable technique, une migration, des tests). Un plan est **propre au poste** : ni ses entrées ni son prompt ne
-partent dans le dépôt partagé.
-
-Les trois étapes sont trois **onglets** en tête du plan — *1. Les entrées*, *2. Le prompt final*, *3. Le résultat* —,
-un seul visible à la fois : ouvrir un plan déjà analysé montre directement son résultat, `Préparer le prompt`
-mène au prompt, `Lancer l'analyse` au résultat. L'onglet du résultat porte l'état de l'analyse (en cours,
-questions, prêt, erreur), celui du prompt une pastille quand Jira a changé depuis.
-
-1. **Les entrées.** Un nom ; les tickets — **`Charger leurs tickets`** depuis une ou plusieurs epics, séparées par
-   une virgule ou une espace (un appel Jira par epic ; les enfants arrivent cochés, un filtre masque sans décocher)
-   et/ou des clés tapées à la main ; le **chantier** du plan (facultatif, liste avec recherche) ; des **pages Confluence** ; les
-   **dépôts** à lire, chacun sur **sa branche** (liste avec recherche, les cochés en tête, vide = la branche par défaut) ; un
-   **complément documentaire** ; des **pièces jointes** (gardées sur le plan, recopiées dans chaque analyse) ; la case
-   **`Inclure les commentaires des tickets`**, **décochée** par défaut ; **`L'IA peut poser des questions`**. Le
-   budget de la préparation est dit avant : *1 appel Jira par tranche de cent tickets* (une recherche `key IN`), *+ 1
-   par ticket* si les commentaires sont inclus, *1 par page* Confluence.
-2. **Le prompt final.** **`Préparer le prompt`** enregistre les entrées, lit Jira et Confluence et montre le texte
-   composé, **modifiable** : c'est **ce texte-là qui part**, tel quel — Mergerie n'y ajoute que ses règles
-   d'exploration (dépôts et branches, lecture seule, fichier de réponse, questions). Un prompt retouché est marqué
-   *modifié à la main* ; le repréparer demande confirmation, et changer les entrées le signale comme périmé.
-3. **L'analyse** tourne en **arrière-plan**, comme une exploration (le journal la suit, `Voir la session` l'ouvre dans
-   Dev IA). Si l'IA a des **questions**, le formulaire de réponse s'affiche **sur le plan** ; elle reprend dès qu'on a
-   répondu.
-4. **Le résultat.** L'**ordre de réalisation** en tableau — *#*, *ticket* (lien), *libellé*, *état* (les deux
-   **viennent de Jira**, pas de l'IA) et *pourquoi à cette place* —, les tickets à créer glissés à leur place (*nouveau*,
-   *à créer*), et les tickets que l'IA n'aurait pas placés signalés dessous. Sous l'ordre, la **spécification
-   fonctionnelle** : ce que fait le produit, pour qui et selon quelles règles, rédigée à partir de tout ce qui a été
-   fourni (tickets, pages, complément, pièces jointes, code) — objectif et périmètre, acteurs, parcours pas à pas,
-   règles de gestion numérotées (*RG-1*…) rattachées à leurs tickets, états et transitions, données, cas limites,
-   critères d'acceptation par ticket, et points ouverts ; ce que l'IA déduit y est marqué *hypothèse*. Elle part
-   avec l'export, et un suivi la réécrit avec le reste. L'**avancement compte** : un ticket
-   **terminé** dans Jira est dit à l'IA comme acquis — ses dépendances sont satisfaites, il **sort de l'ordre** et se
-   liste dessous (*Déjà terminés, hors de l'ordre*) — ; un ticket **en cours** passe en tête sauf blocage, et son
-   complément ne porte que sur ce qui reste. Puis les **compléments par ticket** :
-   **`Publier en commentaire`** ouvre le **texte exact** qui partira (ligne repère comprise, en lecture seule) et
-   valider le publie **tel quel** ; republier **met à jour le même commentaire** (*publié (v2)*) — jamais un second.
-   Ce commentaire est **distinct** de la précision technique du ticket, qui n'est jamais touchée. Les **tickets à
-   créer** se copient (titre + description). Enfin la **synthèse** (chemin critique, risques, parallélisme).
-5. **Modifier et rejouer.** Les entrées se modifient et le prompt se prépare à nouveau ; **`Relancer l'analyse`** produit une
-   **nouvelle version**, un **suivi** (« place PROJ-14 avant PROJ-9 ») réécrit le plan dans la même session. Les
-   tickets ou les pages ont bougé ? **`Relire Jira`** (**`Relire Jira et Confluence`** quand le plan a des pages)
-   relit les tickets du plan et ses pages Confluence (même budget qu'à la préparation) et les compare à ce que le
-   plan avait lu : état, libellé, description ou commentaires d'un ticket ; texte ou titre d'une page ; ticket ou
-   page devenu illisible. Rien n'a changé : le plan reste tel quel, **sans appel à l'IA**. Sinon, la session du plan reprend avec
-   les changements et les tickets et pages touchés tels qu'ils sont maintenant, et rend une nouvelle version (*relecture
-   Jira*) qui liste ce qui a changé — les suivis précédents ne sont pas perdus. Le prompt de lancement est alors dit
-   périmé : il ne sert qu'à **relancer** de zéro. Les **versions** se relisent (une version passée ne se publie pas). **`Exporter`** : **Markdown**, **Word** ou **PDF**
-   (par la boîte d'impression).
 
 ### Git
 Opérations sur **plusieurs dépôts à la fois** et exploration des branches.
@@ -4753,8 +4706,11 @@ de ses tickets. Chaque ligne affiche **sa raison**
 le champ **Chantier** de la fenêtre de session ou d'un plan Jira, ou « Nouvelle session dans ce chantier »,
 l'**inclut** à la main — c'est ce qui couvre une session hors dépôt sans ticket. À côté, **Codage sur dépôt
 local** ouvre la fenêtre du codage sur dossiers locaux avec le chantier déjà posé : la session reçoit ses
-décisions et apparaît dans son contenu. La ligne d'un plan ouvre
-**Jira → Plans** sur ce plan ; une MR montre sa note et un lien vers la forge, un ticket son statut et un lien
+décisions et apparaît dans son contenu. **Ordonnancer** ouvre, à la place de la page, un plan neuf déjà rempli de
+ce que le chantier sait — son nom, ses epics, les tickets de sa photo (sans appel Jira), ses pages Confluence, les
+dépôts de son périmètre — et rattaché à lui ; les décisions du chantier entrent dans le prompt du plan comme dans
+celui d'une session (voir [Ordonnancer](#ordonnancer--le-plan-jira-du-chantier)). C'est le seul endroit où un plan se
+crée. La ligne d'un plan le rouvre au même endroit ; une MR montre sa note et un lien vers la forge, un ticket son statut et un lien
 vers Jira.
 
 **Ce que le chantier ajoute à une session se voit avant de la lancer.** L'infobulle de « Nouvelle session dans ce
@@ -4878,6 +4834,59 @@ reçoit tes changements ; une icône « partagé » le signale dans la liste et 
 (après confirmation) le retire du dépôt — il disparaît chez les collègues au prochain échange et reste chez
 toi. Un chantier reçu dont le nom est déjà pris ici prend le suffixe « (équipe) » ; une proposition d'agent
 non acceptée reste sur ton poste ; la photo des tickets Jira est propre à chaque poste.
+
+### Ordonnancer : le plan Jira du chantier
+
+Un **plan** naît d'un chantier — **Ordonnancer** sur sa page — et s'ouvre à la place de celle-ci ; **← Retour à « chantier »** y ramène, et son adresse (`#/chantiers/<chantier>/plans/<n>`) le rouvre directement. Il prend un **lot de tickets** et rend quatre choses : l'**ordre** dans lequel les réaliser, la
+**spécification fonctionnelle** du lot, ce qui **manque** à chacun pour être réalisable sans aller-retour, et les
+**tickets à créer** que personne n'a écrits (un préalable technique, une migration, des tests). Un plan est **propre au poste** : ni ses entrées ni son prompt ne
+partent dans le dépôt partagé.
+
+Les trois étapes sont trois **onglets** en tête du plan — *1. Les entrées*, *2. Le prompt final*, *3. Le résultat* —,
+un seul visible à la fois : ouvrir un plan déjà analysé montre directement son résultat, `Préparer le prompt`
+mène au prompt, `Lancer l'analyse` au résultat. L'onglet du résultat porte l'état de l'analyse (en cours,
+questions, prêt, erreur), celui du prompt une pastille quand Jira a changé depuis.
+
+1. **Les entrées.** Un nom ; les tickets — **`Charger leurs tickets`** depuis une ou plusieurs epics, séparées par
+   une virgule ou une espace (un appel Jira par epic ; les enfants arrivent cochés, un filtre masque sans décocher)
+   et/ou des clés tapées à la main — Ordonnancer les a déjà remplis depuis le chantier, comme ses pages et ses dépôts ; des **pages Confluence** ; les
+   **dépôts** à lire, chacun sur **sa branche** (liste avec recherche, les cochés en tête, vide = la branche par défaut) ; un
+   **complément documentaire** ; des **pièces jointes** (gardées sur le plan, recopiées dans chaque analyse) ; la case
+   **`Inclure les commentaires des tickets`**, **décochée** par défaut ; **`L'IA peut poser des questions`**. Le
+   budget de la préparation est dit avant : *1 appel Jira par tranche de cent tickets* (une recherche `key IN`), *+ 1
+   par ticket* si les commentaires sont inclus, *1 par page* Confluence.
+2. **Le prompt final.** **`Préparer le prompt`** enregistre les entrées, lit Jira et Confluence et montre le texte
+   composé, **modifiable** : c'est **ce texte-là qui part**, tel quel — Mergerie n'y ajoute que ses règles
+   d'exploration (dépôts et branches, lecture seule, fichier de réponse, questions). Un prompt retouché est marqué
+   *modifié à la main* ; le repréparer demande confirmation, et changer les entrées le signale comme périmé.
+3. **L'analyse** tourne en **arrière-plan**, comme une exploration (le journal la suit, `Voir la session` l'ouvre dans
+   Dev IA). Si l'IA a des **questions**, le formulaire de réponse s'affiche **sur le plan** ; elle reprend dès qu'on a
+   répondu.
+4. **Le résultat.** L'**ordre de réalisation** en tableau — *#*, *ticket* (lien), *libellé*, *état* (les deux
+   **viennent de Jira**, pas de l'IA) et *pourquoi à cette place* —, les tickets à créer glissés à leur place (*nouveau*,
+   *à créer*), et les tickets que l'IA n'aurait pas placés signalés dessous. Sous l'ordre, la **spécification
+   fonctionnelle** : ce que fait le produit, pour qui et selon quelles règles, rédigée à partir de tout ce qui a été
+   fourni (tickets, pages, complément, pièces jointes, code) — objectif et périmètre, acteurs, parcours pas à pas,
+   règles de gestion numérotées (*RG-1*…) rattachées à leurs tickets, états et transitions, données, cas limites,
+   critères d'acceptation par ticket, et points ouverts ; ce que l'IA déduit y est marqué *hypothèse*. Elle part
+   avec l'export, et un suivi la réécrit avec le reste. L'**avancement compte** : un ticket
+   **terminé** dans Jira est dit à l'IA comme acquis — ses dépendances sont satisfaites, il **sort de l'ordre** et se
+   liste dessous (*Déjà terminés, hors de l'ordre*) — ; un ticket **en cours** passe en tête sauf blocage, et son
+   complément ne porte que sur ce qui reste. Puis les **compléments par ticket** :
+   **`Publier en commentaire`** ouvre le **texte exact** qui partira (ligne repère comprise, en lecture seule) et
+   valider le publie **tel quel** ; republier **met à jour le même commentaire** (*publié (v2)*) — jamais un second.
+   Ce commentaire est **distinct** de la précision technique du ticket, qui n'est jamais touchée. Les **tickets à
+   créer** se copient (titre + description). Enfin la **synthèse** (chemin critique, risques, parallélisme).
+5. **Modifier et rejouer.** Les entrées se modifient et le prompt se prépare à nouveau ; **`Relancer l'analyse`** produit une
+   **nouvelle version**, un **suivi** (« place PROJ-14 avant PROJ-9 ») réécrit le plan dans la même session. Les
+   tickets ou les pages ont bougé ? **`Relire Jira`** (**`Relire Jira et Confluence`** quand le plan a des pages)
+   relit les tickets du plan et ses pages Confluence (même budget qu'à la préparation) et les compare à ce que le
+   plan avait lu : état, libellé, description ou commentaires d'un ticket ; texte ou titre d'une page ; ticket ou
+   page devenu illisible. Rien n'a changé : le plan reste tel quel, **sans appel à l'IA**. Sinon, la session du plan reprend avec
+   les changements et les tickets et pages touchés tels qu'ils sont maintenant, et rend une nouvelle version (*relecture
+   Jira*) qui liste ce qui a changé — les suivis précédents ne sont pas perdus. Le prompt de lancement est alors dit
+   périmé : il ne sert qu'à **relancer** de zéro. Les **versions** se relisent (une version passée ne se publie pas). **`Exporter`** : **Markdown**, **Word** ou **PDF**
+   (par la boîte d'impression).
 
 ## Configuration (.env)
 

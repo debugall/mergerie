@@ -16,7 +16,7 @@ let carteVisee = null;   // { liste: id du conteneur, id: data-id }
       if (liste && !liste.querySelector('.card.focused')) { carteFocus(); return; }
     }
   });
-  for (const id of ['toReviewList', 'reportList', 'taskList', 'localList', 'askList', 'lotList']) {
+  for (const id of ['toReviewList', 'reportList', 'taskList', 'askList', 'lotList']) {
     const el = document.getElementById(id);
     if (el) obs.observe(el, { childList: true, subtree: true });
   }

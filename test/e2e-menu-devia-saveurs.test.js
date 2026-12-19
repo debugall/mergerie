@@ -22,6 +22,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -36,15 +37,15 @@ describe('Menu Dev IA — exploration, hors dépôt, question libre', { skip: di
 
   const CARTE = {
     explore: (id) => `#taskList .card[data-task="${id}"]`,
-    local: (id) => `#localList .card[data-local="${id}"]`,
+    local: (id) => `#taskList .card[data-local="${id}"]`,
     ask: (id) => `#askList .card[data-ask="${id}"]`,
   };
   const aller = async (kind) => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`)
-      .classList.contains('active'), kind);
+      .classList.contains('active'), ongletDe(kind));
   };
   const recharger = () => page.evaluate(() => loadTasks());
   const tr = (cle, p) => page.evaluate(([k, x]) => tr(k, x), [cle, p || {}]);
@@ -222,7 +223,7 @@ describe('Menu Dev IA — exploration, hors dépôt, question libre', { skip: di
   test('hors dépôt : le formulaire de suivi s’ouvre et « Annuler » le referme', async () => {
     await recharger();
     await page.locator(`${CARTE.local(ids.local)} [data-lfollow]`).click();
-    const form = page.locator(`#localList .followup[data-lfollowform="${ids.local}"]`);
+    const form = page.locator(`#taskList .followup[data-lfollowform="${ids.local}"]`);
     await form.waitFor({ state: 'visible' });
     await form.locator(`[data-lfollowcancel="${ids.local}"]`).click();
     await form.waitFor({ state: 'hidden' });

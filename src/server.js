@@ -220,6 +220,13 @@ const server = app.listen(PORT, HOST, () => {
   /* Les agents livrés, semés une fois. Jamais réécrits ensuite : le rôle a pu être affiné au
      fil des runs, et un semis qui écrase serait une perte silencieuse à chaque redémarrage. */
   try { agentprofile.seedBuiltins(); } catch (e) { console.log(`[agents] ${e.message}`); }
+  /* UN PLAN APPARTIENT À UN CHANTIER. Ceux d'avant la règle en reçoivent un, une fois : rejouable, un plan déjà retenu
+     par un chantier n'est plus touché. */
+  try {
+    // eslint-disable-next-line global-require
+    const n = require('./notes/chantiers').rattacherPlansOrphelins();
+    if (n) console.log(`  chantiers : ${n} créé(s) pour des plans Jira qui n’en avaient pas`);
+  } catch (e) { console.log(`[chantiers] ${e.message}`); }
   /* LA SYNCHRONISATION DU DÉPÔT DE DONNÉES. Sans URL configurée, `demarrer()` rend `false` et
      rien ne tourne : le mode mono-poste est exactement ce cas, et il ne coûte pas un timer. */
   /* EN DÉMO, LE DÉPÔT DE DONNÉES EXISTE VRAIMENT. Sans lui, la section « Données partagées »

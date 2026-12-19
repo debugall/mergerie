@@ -22,6 +22,7 @@ const { execFileSync } = require('node:child_process');
 const {
   startApp, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -39,9 +40,9 @@ describe('Menu Dev IA — en équipe (dépôt de données partagé)', { skip: di
   const aller = async (kind) => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`)
-      .classList.contains('active'), kind);
+      .classList.contains('active'), ongletDe(kind));
   };
   const recharger = () => page.evaluate(() => loadTasks());
   const compte = (table) => app.db.prepare(`SELECT COUNT(*) c FROM ${table}`).get().c;

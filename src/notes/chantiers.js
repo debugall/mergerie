@@ -661,7 +661,35 @@ function resume(opts = {}) {
   });
 }
 
+/* ---------- Un plan appartient toujours à un chantier ----------
+   Le plan ordonnance un lot de tickets ; le chantier tient ce lot, ses pages, ses dépôts et ses décisions. Un plan naît
+   d'un chantier (la route le refuse sans). Ceux d'AVANT cette règle, créés dans l'ancien Jira → Plans, en reçoivent un
+   au démarrage : léger, nommé d'après le plan, ses epics (ou ses tickets) pour critères, et lié explicitement pour
+   qu'il y reste même sans clé. Un plan déjà retenu par un chantier, quel que soit son état (un chantier clos compte :
+   on n'en recrée pas un à côté), n'est pas touché. */
+function chantiersDuPlan(planId) {
+  return lister().filter((w) => resoudre(w).plan.has(Number(planId)));
+}
+function assurerChantierDuPlan(planId) {
+  const p = db.prepare('SELECT id, label, epic_key, epic_keys_json, ticket_keys_json FROM jira_plan WHERE id = ?').get(Number(planId));
+  if (!p || chantiersDuPlan(p.id).length) return null;
+  const epics = [...new Set([...lireJson(p.epic_keys_json, []), p.epic_key].filter(Boolean))];
+  const tickets = epics.length ? [] : lireJson(p.ticket_keys_json, []);
+  const base = String(p.label || '').trim().slice(0, 110) || epics.join(', ') || t('jira.plan.untitled');
+  let nom = base;
+  for (let i = 2; !nomLibre(nom); i += 1) nom = `${base} (${i})`;
+  const w = creer({ name: nom, criteria: { epics, tickets } });
+  return rattacher(w.uid, { kind: 'plan', id: p.id });
+}
+/** Au démarrage : les plans d'avant cette règle reçoivent leur chantier. Rend le nombre de chantiers créés. */
+function rattacherPlansOrphelins() {
+  let n = 0;
+  for (const { id } of db.prepare('SELECT id FROM jira_plan ORDER BY id').all()) if (assurerChantierDuPlan(id)) n += 1;
+  return n;
+}
+
 module.exports = {
+  chantiersDuPlan, assurerChantierDuPlan, rattacherPlansOrphelins,
   STATUTS, GENRES_LIEN, normaliserCriteres, lister, parUid, exiger, creer, modifier, supprimer, rattacher, detacher,
   refDe, idDe, rattacherDepuisFormulaire, partager, resoudre, indexActifs, indexActifsListes, rafraichirTickets, noterStatutTicket, ticketsDe, ticketsSortisDe, sortirTicket, remettreTicket, ajouterPage, retirerPage, blocages, blocagesAcceptes, accepterBlocage, retablirBlocage, avancement, page, resume,
   appelsRafraichir,

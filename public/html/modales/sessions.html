@@ -64,6 +64,12 @@
             <label id="taskAgentRow"><span data-i18n="agents.task.agent">Agent (optionnel)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.task.agent-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
                 <div id="taskAgentBox"></div>
             </label>
+            <!-- OÙ L'IA CODE : un dépôt de la forge (clone, branche, push, MR) ou un dossier de ce poste (en place). Une
+                 seule fenêtre de codage ; le choix bascule la saveur sans perdre le titre ni la demande. À la création. -->
+            <div id="taskSourceSwitch" class="segmented task-source-switch" role="group" hidden>
+                <button type="button" data-task-source-modale="code" title="L'IA clone le dépôt, code sur une branche, pousse et ouvre la MR" data-i18n-title="task.source.forge-title"><svg class="ico ico-sm"><use href="#i-gitlab"/></svg><span data-i18n="task.source.forge">Dépôts de la forge</span></button>
+                <button type="button" data-task-source-modale="local" title="L'IA code en place dans des dossiers de ce poste, git facultatif" data-i18n-title="task.source.local-title"><svg class="ico ico-sm"><use href="#i-folder"/></svg><span data-i18n="task.source.local">Dossiers locaux</span></button>
+            </div>
             <div id="taskReposWrap" class="targets-editor">
                 <div class="targets-head">
                     <span id="targetsLabel" data-i18n="task.span.projets-et-branches">Projets et branches</span> <button type="button" class="hint hint-code" id="taskJetonsTip" tabindex="-1" data-i18n-tip="task.tip.jetons" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>

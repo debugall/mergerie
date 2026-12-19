@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFElEQVR42mP8z8BQz0AEYBxVSF+FAP5FDvcfRYWgAAAAAElFTkSuQmCC';
 const PDF = `data:application/pdf;base64,${Buffer.from('%PDF-1.4 devis').toString('base64')}`;
@@ -71,7 +72,7 @@ describe('Pièces jointes : ce que montre le formulaire d’édition', { skip: d
       await page.locator('#taskCancel').click();
       await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
     }
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.waitForSelector(`${liste} .card`);
   };
   // Le formulaire est prêt quand le prompt de la session relue est arrivé dedans.
@@ -147,8 +148,8 @@ describe('Pièces jointes : ce que montre le formulaire d’édition', { skip: d
   /* Le hors dépôt a SA relecture (`openLocalTaskEdit`) et SA route : le codage peut très bien
      afficher ses pièces pendant que celui-ci n'affiche rien. */
   test('hors dépôt : la pièce est là, servie par la route de sa saveur', async () => {
-    await allerA('local', '#localList');
-    await page.locator(`#localList .card[data-local="${horsDepot.id}"] [data-ledit]`).click();
+    await allerA('local', '#taskList');
+    await page.locator(`#taskList .card[data-local="${horsDepot.id}"] [data-ledit]`).click();
     await attendreFormulaire();
     await page.waitForSelector('#taskPieces .task-prev');
     assert.deepEqual(await page.locator('#taskPieces .task-prev-nom').allTextContents(), ['tableau.csv']);
@@ -180,7 +181,7 @@ describe('Pièces jointes : ce que montre le formulaire d’édition', { skip: d
     await page.locator('#taskCancel').click();
     await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
 
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
     assert.equal(await page.locator('#taskPieces .task-prev').count(), 0,

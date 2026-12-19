@@ -24,6 +24,7 @@ process.env.COPILOT_BIN = 'claude';
 
 // eslint-disable-next-line import/order
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, makeRemoteRepo, waitForJobs, attendreServeur } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const ecrire = (p, texte) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, texte, 'utf8'); };
@@ -248,7 +249,7 @@ describe('Menu Agents : la liste, les cartes et les skills', { skip: dispo ? fal
   test('« Sessions » d’un agent d’exploration, cliqué depuis la saveur Codage, montre ses runs', async () => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.waitForSelector('#tab-task .subnav [data-kind="code"].active');
     await allerListe();
     await carte('Coureur').locator('.btn-agent-runs').click();
