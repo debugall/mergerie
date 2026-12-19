@@ -8,6 +8,8 @@
  */
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { startApp, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
 
 const { dispo } = navigateurDispo();
@@ -213,6 +215,38 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.locator('.combo-options:not([hidden]) .combo-opt[data-v=""]').click();
     await ap.waitFor({ state: 'hidden' });
     await page.keyboard.press('Escape');
+  });
+
+  test('« Codage sur dépôt local » : la modale hors dépôt, le chantier posé, la session rattachée', async () => {
+    // Un répertoire local avec un projet : sans racine, la modale n'a rien à proposer.
+    const racine = fs.mkdtempSync(path.join(app.dataDir, 'chl-'));
+    fs.mkdirSync(path.join(racine, 'compta'));
+    assert.equal((await app.api('POST', '/api/local-roots', { path: racine })).status, 200);
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.waitForSelector(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await page.locator(`#chantierListe [data-chantier="${ws.uid}"]`).click();
+    await page.locator('#chantierNouvelleLocale').click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    await page.waitForSelector('#taskLocalDirRows .cb-search');   // la saveur hors dépôt, et elle seule
+    await page.waitForFunction((uid) => {
+      const h = document.querySelector('#taskChantierCombo .task-chantier-uid');
+      return h && h.value === uid && !document.querySelector('#taskChantierRow').hidden;
+    }, ws.uid);
+    await page.locator('#taskLocalDirRows .cb-search').first().click();
+    await page.locator('.combo-options:not([hidden]) .combo-opt[data-v="compta"]').click();
+    await page.fill('#taskForm [name="prompt"]', 'Arrondir les montants SEPA');
+    await page.click('#taskSubmit');
+    // L'effet, lu du serveur : la session hors dépôt existe, sur ce dossier, et le chantier la compte.
+    let lt = null;
+    await attendreServeur(async () => {
+      lt = (await app.api('GET', '/api/local-tasks')).body.find((x) => x.prompt === 'Arrondir les montants SEPA');
+      return !!lt;
+    });
+    assert.deepEqual(lt.dirs.map((d) => d.path), [path.join(racine, 'compta')]);
+    await attendreServeur(async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.contenu.local_sessions.some((x) => x.id === lt.id));
+    // Derrière la modale, la liste est celle du dépôt local : la session y apparaît.
+    await page.waitForSelector('#tab-task .subnav [data-kind="local"].active');
+    assert.deepEqual(erreurs, []);
   });
 
   test('plan Jira : plusieurs epics, le champ Chantier le rattache, sa ligne ouvre le plan, on peut l’exclure', async () => {

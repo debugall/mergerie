@@ -4504,7 +4504,9 @@ MR of one of its targets; a todo linked to one of the workspace's MRs too; a Jir
 tickets. Every line shows **its reason**
 (“epic PAY-100”, “branch feat/payment*”, “added by hand”). A line's eye button **excludes** it; the
 **Workspace** field of the session window or of a Jira plan, or “New session in this workspace”, **includes** one
-by hand — which covers a session outside a repository and without a ticket. A plan's line opens **Jira → Plans**
+by hand — which covers a session outside a repository and without a ticket. Next to it, **Local repository
+coding** opens the window for coding on local folders with the workspace already set: the session receives its
+decisions and shows up in its content. A plan's line opens **Jira → Plans**
 on that plan; an MR shows its score and a link to the forge, a ticket its status and a link to Jira.
 
 **What the workspace adds to a session shows before you start it.** The tooltip of “New session in this

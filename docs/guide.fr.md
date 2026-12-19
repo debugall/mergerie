@@ -4732,7 +4732,9 @@ MR d'une de ses cibles ; une todo liée à une MR du chantier aussi ; un plan Ji
 de ses tickets. Chaque ligne affiche **sa raison**
 (« epic PAY-100 », « branche feat/paiement* », « ajouté à la main »). Le bouton œil d'une ligne l'**exclut** ;
 le champ **Chantier** de la fenêtre de session ou d'un plan Jira, ou « Nouvelle session dans ce chantier »,
-l'**inclut** à la main — c'est ce qui couvre une session hors dépôt sans ticket. La ligne d'un plan ouvre
+l'**inclut** à la main — c'est ce qui couvre une session hors dépôt sans ticket. À côté, **Codage sur dépôt
+local** ouvre la fenêtre du codage sur dossiers locaux avec le chantier déjà posé : la session reçoit ses
+décisions et apparaît dans son contenu. La ligne d'un plan ouvre
 **Jira → Plans** sur ce plan ; une MR montre sa note et un lien vers la forge, un ticket son statut et un lien
 vers Jira.
 

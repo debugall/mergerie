@@ -74,12 +74,20 @@ function preselectionnerChantierDe(t) {
   chantierPreselection = w ? { uid: w.uid, name: w.name } : null;
 }
 
-/* « Nouvelle session dans ce chantier », depuis sa page : la modale habituelle, le champ posé. Avec une
+/* « Nouvelle session dans ce chantier », depuis sa page : la modale habituelle, le champ posé — en codage
+   sur dépôt, ou sur dépôt local avec `kind = 'local'` (« Codage sur dépôt local »). Avec une
    `selection`, c'est « Demander à l'IA sur la sélection » : une question libre qui emporte ces éléments. */
 async function nouvelleSessionDansChantier(uid, name, kind = 'code', selection = null) {
   navTab('task');
   chantierPreselection = { uid, name, selection };
   await openTaskModal(kind);
+  /* La liste derrière la modale suit la saveur ouverte : la session enregistrée apparaît sous son
+     sous-onglet (Codage, ou Codage sur dépôt local), pas sous celui qu'on avait laissé. */
+  if (kind !== 'ask') {
+    try { localStorage.setItem('aidevtools_task_kind', kind); } catch { /* ignore */ }
+    changerVueTask('liste');
+    renderTasks();
+  }
 }
 
 /* La ligne « Éléments du chantier joints » : ce qui part, et ce que coûtera sa lecture (Jira par tranche de
