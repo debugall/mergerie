@@ -65,7 +65,7 @@ app.get('/api/mrs/:id/stale-commits', wrap(async (req, res) => {
   } catch { res.json({ known: false, count: 0, commits: [] }); }
 }));
 app.get('/api/mrs/:id/versions', wrap((req, res) => {
-  const rows = db.prepare(`SELECT version, note_value, reviewed_sha, kind, created_at, instruction, findings_check, workspace_dismissed_json,
+  const rows = db.prepare(`SELECT version, note_value, reviewed_sha, kind, created_at, instruction, findings_check, workspace_dismissed_json, duration_ms,
     n_new, n_persistent, n_resolved, n_disappeared
     FROM review_version WHERE mr_id = ? ORDER BY version DESC`).all(Number(req.params.id));
   res.json(rows.map((v) => ({
@@ -74,6 +74,7 @@ app.get('/api/mrs/:id/versions', wrap((req, res) => {
     sha: v.reviewed_sha ? String(v.reviewed_sha).slice(0, 8) : null,
     kind: v.kind,
     created_at: v.created_at,
+    duration_ms: v.duration_ms == null ? null : v.duration_ms,
     instruction: v.instruction || null,   // demande à l'origine d'une régénération
     findings_check: v.findings_check || null,   // constats contrôlés avant la note, ou brouillon non vérifié
     // Les constats écartés par une décision de chantier à cette passe : le rapport les compte et mène au chantier.
@@ -140,6 +141,8 @@ app.get('/api/mrs/:id/versions/:v', wrap((req, res) => {
     entities: entitesRevue.lire(v.md_path),
     note10: v.note_value == null ? null : Math.round(v.note_value * 100) / 10,
     created_at: v.created_at,
+    duration_ms: v.duration_ms == null ? null : v.duration_ms,
+    sha: v.reviewed_sha ? String(v.reviewed_sha).slice(0, 8) : null,
   });
 }));
 app.post('/api/mrs/:id/modify', wrap((req, res) => {

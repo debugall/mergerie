@@ -12,6 +12,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
+- **The review's duration above its report.** Next to the reviewed commit and the cost, the report header now says how long the review took (“reviewed in 4 min 05 s”), from its start to the saved report. It follows the version picked in the selector and travels with reports shared with the team.
 - **Agents: read a domain agent's knowledge in full screen.** The *Knowledge* window has a full-screen button at its top right: the document, workflows, diff or editor take the whole screen; Esc or a second click goes back without closing the window.
 - **Replay a coding session with another agent or model, on the same code.** A coding session now records the commit its first pass started from (also for a local folder that is a git repository), and follow-ups do not overwrite it. *Replay* on the card opens the session window pre-filled with the initial prompt and its attachments, on a new `-replay` branch created from that commit rather than from today's base branch; pick the agent, binary or model to compare. Follow-ups are not replayed.
 - **Workspaces: start a local repository coding session from the workspace page.** Next to *New session in this workspace*, *Local repository coding* opens the local-folders session window with the workspace already set, so the session gets the workspace's decisions and appears on its page.

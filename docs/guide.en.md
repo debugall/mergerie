@@ -667,6 +667,9 @@ overridden at launch**. A
 - **The header says which commit the report covers** (`cf4fea90`), and the version selector repeats it
   for each one: two passes of the same afternoon differed only by the clock, while they describe two
   states of the code.
+- **…and how long the review took** (`reviewed in 4 min 05 s`): from its start, clone preparation included,
+  to the saved report. The duration follows the version chosen in the selector, travels with the shared report,
+  and is simply absent on a review from before this measure.
 - **The convergence banner names its best version** (“best: v3”) and takes you there in one click —
   after three passes, the report on screen is not necessarily the one holding the best score. When the
   loop stopped on a question, it says that too: it will not resume on its own.

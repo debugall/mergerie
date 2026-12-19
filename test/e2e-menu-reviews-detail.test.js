@@ -238,6 +238,29 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
     await page.waitForSelector('#mdVersionNote', { state: 'hidden' });
   });
 
+  /* LA DURÉE DE LA REVIEW, au-dessus du rapport : mesurée par la passe elle-même (un entier, servi par la version et
+     par le détail), puis posée à la main sur chaque version pour lire un affichage connu — et qui suit le sélecteur. */
+  test('la durée de la review s’affiche au-dessus du rapport et suit la version choisie', async () => {
+    const vs = await versions(21);
+    assert.ok(vs.every((v) => Number.isInteger(v.duration_ms) && v.duration_ms >= 0), `mesurée à chaque passe — vu : ${JSON.stringify(vs.map((v) => v.duration_ms))}`);
+    assert.equal((await detail(21)).review_duration_ms, vs[0].duration_ms, 'le détail sert celle de la dernière passe');
+
+    app.db.prepare('UPDATE review_version SET duration_ms = ? WHERE mr_id = ? AND version = 1').run(48000, id[21]);
+    app.db.prepare('UPDATE review_version SET duration_ms = ? WHERE mr_id = ? AND version = 2').run(245000, id[21]);
+    await ouvrir(21, () => /4 min 05 s/.test((document.querySelector('#reportDuree') || {}).textContent || ''));
+    assert.match(await page.locator('#reportDuree').textContent(), /review en 4 min 05 s/);
+    await page.waitForSelector('#mdVersion:not([hidden])');
+    await page.selectOption('#mdVersion', '1');
+    await page.waitForFunction(() => /48 s/.test((document.querySelector('#reportDuree') || {}).textContent || ''));
+    await page.selectOption('#mdVersion', '2');
+    await page.waitForFunction(() => /4 min 05 s/.test((document.querySelector('#reportDuree') || {}).textContent || ''));
+
+    // Une review d'avant la mesure n'a pas de durée : rien plutôt qu'un « 0 s » trompeur.
+    app.db.prepare('UPDATE review_version SET duration_ms = NULL WHERE mr_id = ?').run(id[21]);
+    await page.locator('#reportList .card[data-id="' + id[22] + '"] .title').click();
+    await ouvrir(21, () => !document.querySelector('#reportDuree') && !!document.querySelector('#reportDureeBox'));
+  });
+
   test('⋯ → « Relancer la review » ajoute une passe complète', async () => {
     await menu();
     await page.locator('#aRe').click();

@@ -2787,6 +2787,10 @@ function semerLive() {
     db.prepare('UPDATE task_target SET start_sha = ?, start_ref = ? WHERE id = ?')
       .run(crypto.createHash('sha1').update(`demo-depart-${tg.id}`).digest('hex'), `origin/${tg.base_branch || 'main'}`, tg.id);
   }
+  /* La durée de chaque review, affichée au-dessus du rapport : de 40 s à 8 min environ, stable d'un semis à l'autre. */
+  for (const v of db.prepare('SELECT id FROM review_version').all()) {
+    db.prepare('UPDATE review_version SET duration_ms = ? WHERE id = ?').run(40000 + ((v.id * 7919) % 440000), v.id);
+  }
 }
 
 semerDiffsLocaux().then(semerPlugins).then(() => {

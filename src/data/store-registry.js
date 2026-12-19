@@ -548,6 +548,7 @@ const REGISTRE = [
         findings_check_detail: (() => { try { return r.findings_check_detail ? JSON.parse(r.findings_check_detail) : null; } catch { return null; } })(),
         n_new: r.n_new, n_persistent: r.n_persistent, n_resolved: r.n_resolved, n_disappeared: r.n_disappeared,
         created_at: r.created_at,
+        duration_ms: r.duration_ms == null ? null : r.duration_ms,
         /* LES CONSTATS vivent dans le fichier de LEUR passe : ils la décrivent, ne changent
            jamais après elle, et un conflit sur eux serait un conflit sur la passe. */
         findings: ctx.enfants('finding', 'mr_id', r.mr_id)
@@ -576,6 +577,7 @@ const REGISTRE = [
       kind: doc.kind || 'review',
       instruction: doc.instruction || null,
       findings_check: doc.findings_check || null,
+      duration_ms: Number.isFinite(Number(doc.duration_ms)) && doc.duration_ms != null ? Math.max(0, Math.round(Number(doc.duration_ms))) : null,
       /* Un objet venu d'ailleurs : rangé tel quel en JSON, LU avec méfiance (`controle.statistiques`
          ne garde que les verdicts, sources et sévérités de ses listes). */
       findings_check_detail: (() => {

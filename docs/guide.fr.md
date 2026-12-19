@@ -700,6 +700,9 @@ Mergerie la lit, il ne la remplace pas.
 - **L'en-tête dit sur quel commit le rapport porte** (`cf4fea90`), et le sélecteur de versions le
   répète pour chacune : deux passes d'un même après-midi ne se distinguaient que par l'heure, alors
   qu'elles décrivent deux états du code.
+- **…et combien de temps la review a pris** (`review en 4 min 05 s`) : du lancement, préparation du clone
+  comprise, au rapport enregistré. La durée suit la version choisie dans le sélecteur, voyage avec le rapport
+  partagé, et manque simplement sur une review d'avant cette mesure.
 - **Le bandeau de convergence nomme sa meilleure version** (« meilleure : v3 ») et y mène en un clic —
   après trois passes, le rapport affiché n'est pas forcément celui qui porte la meilleure note. Quand la
   boucle s'est arrêtée sur une question, il le dit aussi : elle ne repartira pas toute seule.

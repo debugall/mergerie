@@ -10,6 +10,17 @@ let reportShown = { id: null, sig: null, stamp: null };
 
 // Empreinte de tout ce que le détail AFFICHE. En oublier une part figerait l'écran sur une
 // donnée périmée — c'est le risque exact de cette optimisation.
+/* LA DURÉE D'UNE REVIEW, lisible d'un coup d'œil : « 48 s », « 4 min 05 s », « 1 h 12 min ». */
+function reportDureeTexte(ms) {
+  const s = Math.max(0, Math.round(Number(ms) / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ${String(s % 60).padStart(2, '0')} s`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}
+const reportDureeHtml = (ms) => (ms == null ? ''
+  : ` · <span class="muted" id="reportDuree" title="${esc(tr('report.duration.title'))}">${esc(tr('report.duration', { d: reportDureeTexte(ms) }))}</span>`);
+
 function reportSig(d) {
   const m = d.mr; const r = d.review; const t2 = d.ticket || {};
   return [m.status, m.closed_seen, m.squash, m.remove_source_branch, r && r.updated_at, m.jira_merge_notified_at,
@@ -112,6 +123,8 @@ async function openReport(id, opts = {}) {
                 il ne dit pas ce qui a été relu. Le SHA relu, à côté, rend la comparaison
                 possible sans ouvrir la forge. */''}
           ${m.reviewed_sha ? ` · <span class="muted" title="${esc(tr('report.reviewed-sha.title'))}"><code>${esc(String(m.reviewed_sha).slice(0, 8))}</code></span>` : ''}
+          ${/* COMBIEN DE TEMPS ELLE A PRIS — suit la version choisie dans le sélecteur. */''}
+          <span id="reportDureeBox">${reportDureeHtml(d.review_duration_ms)}</span>
           ${d.stale ? `<button type="button" class="tag stale" id="aStaleRe" data-stale-mr="${m.id}" title="${esc(tr('report.tag.stale-go'))}">${tr('report.tag.stale')}</button>` : ''}
           ${origineHtml({ ...m, origin_task: d.origin_task })}
           ${/* CE QUE CETTE REVIEW A COÛTÉ. Les statistiques n'en donnaient qu'une moyenne :
@@ -323,6 +336,8 @@ async function openReport(id, opts = {}) {
         if (active && active.hidden) { active.classList.remove('active'); active = $('#reportDetail .tabbar button[data-view="review"]'); active.classList.add('active'); }
         const view = active ? active.dataset.view : 'review';
         renderView(view);
+        const boxDuree = $('#reportDureeBox');
+        if (boxDuree) boxDuree.innerHTML = reportDureeHtml(data.duration_ms);
         const older = v !== latest;
         note.hidden = !older;
         if (older) note.textContent = tr('report.version.note', { v, latest });

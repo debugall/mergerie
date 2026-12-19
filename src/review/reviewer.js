@@ -616,7 +616,7 @@ function sansEcartes(findings, ecartes) {
   return findings.filter((f) => !ex.has(cleConstat(f)));
 }
 
-function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites, findingsCheck, findingsCheckDetail, ecartesChantier = [] }) {
+function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites, findingsCheck, findingsCheckDetail, ecartesChantier = [], dureeMs = null }) {
   const now = new Date().toISOString();
   const last = db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(mr.id);
   const version = (last && last.v ? last.v : 0) + 1;
@@ -640,12 +640,13 @@ function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStor
   const noteValue = note ? note.value : null;
 
   const versionId = db.prepare(`INSERT INTO review_version
-    (mr_id, version, md_path, explanation_path, note_value, reviewed_sha, kind, created_at, instruction, compromised, compromised_detail, findings_check, findings_check_detail, workspace_dismissed_json)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    (mr_id, version, md_path, explanation_path, note_value, reviewed_sha, kind, created_at, instruction, compromised, compromised_detail, findings_check, findings_check_detail, workspace_dismissed_json, duration_ms)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(mr.id, version, mdPath, explPath, noteValue, mr.current_sha || null, kind || 'review', now,
       instruction ? String(instruction) : null, compromised ? 1 : 0, compromisedDetail || null, findingsCheck || null,
       findingsCheckDetail ? JSON.stringify(findingsCheckDetail) : null,
-      ecartesChantier.length ? JSON.stringify(ecartesChantier) : null).lastInsertRowid;
+      ecartesChantier.length ? JSON.stringify(ecartesChantier) : null,
+      dureeMs == null ? null : Math.max(0, Math.round(dureeMs))).lastInsertRowid;
   // L'uid est posé par le déclencheur d'identité : c'est lui qui rattache le diff local à SA version.
   const versionUid = (db.prepare('SELECT uid FROM review_version WHERE id = ?').get(versionId) || {}).uid || null;
 
@@ -833,6 +834,7 @@ async function publierLienRapport(mr, cfg, { onLog = () => {} } = {}) {
    pas une nouvelle review pour autant : l'explication précédente est gardée, la MR ne change pas d'état,
    et rien n'est publié ni annoncé tout seul — c'est un geste qu'on vient de faire, devant l'écran. */
 async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
+  const debut = Date.now();   // la durée affichée au-dessus du rapport : clone, agent et contrôles compris
   const cfg = getConfig();
   const demande = String(opts.demande || '').trim();
   const explain = demande ? false : (opts.explain != null ? !!opts.explain : cfg.review_explain !== '0');
@@ -941,7 +943,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       // une erreur de MR (last_error, journal, notification), le même chemin qu'un dépôt injoignable.
       saveReviewVersion(mr, outDir, {
         reviewContent, explainContent, diffStorePath, kind: demande ? 'modify' : 'review', noExplain: demande ? false : !explain,
-        instruction: demande || null, compromised: true, compromisedDetail: detail, entites,
+        instruction: demande || null, compromised: true, compromisedDetail: detail, entites, dureeMs: Date.now() - debut,
       });
       onLog(t('log.review.compromised', { detail }));
       throw new Error(t('err.review-compromised', { detail }));
@@ -950,7 +952,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     // Régénération : `noExplain` faux et pas d'explication produite → l'explication précédente est gardée.
     const { version, mdPath, explPath, now, noteValue } = saveReviewVersion(mr, outDir, {
       reviewContent, explainContent, diffStorePath, kind: demande ? 'modify' : 'review', noExplain: demande ? false : !explain,
-      instruction: demande || null, entites, findingsCheck, findingsCheckDetail, ecartesChantier,
+      instruction: demande || null, entites, findingsCheck, findingsCheckDetail, ecartesChantier, dureeMs: Date.now() - debut,
     });
     onLog(t('log.review.saved', { version }));
     if (demande) {
