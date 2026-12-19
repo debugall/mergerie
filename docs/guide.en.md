@@ -4476,6 +4476,38 @@ a list. It is “Start my day”.
   end green; with no arrow, “Your turn”; wire it to an Output that reports them, or to what follows to
   carry on with the others.
 
+<a id="pipelines-noeuds-de-plugin"></a>
+#### Nodes provided by a plugin: Teams, Outlook, Jenkins build
+
+An installed and enabled plugin can add its own nodes to the palette. They carry the `⧉` mark, and their
+tooltip names the plugin that provides them. Their `?` card, fields and outputs come from the plugin,
+which translates them. They are wired like any other node: `done` when the plugin says it is done,
+`failure` otherwise, with its reason. With no arrow, `failure` gives “Your turn”.
+
+- **Teams notification** (plugin *jenkins-teams-notify*). It posts a message to a Teams channel: the
+  channel from the plugin's settings, or the one you type. The message takes the pipeline's variables,
+  for example `Release {{pipeline.nom}}: {{review.statut}}`.
+- **Outlook e-mail** (same plugin). It sends an e-mail through the Outlook account set up in the plugin.
+  The recipients are the ones you type, or the ones from the settings. It returns `recipients`.
+- **Jenkins build** (plugin *jenkins*). It starts a Jenkins job, then waits for the build to end: `done`
+  on SUCCESS, `failure` otherwise. It returns `number`, `result` and `url`.
+  - The job is the one you type. With the field empty, it is the job linked to the scope's first
+    repository.
+  - A linked job's branch parameter receives the scope's head.
+  - Other parameters are written `NAME=value`, one per line.
+  - The wait survives a Mergerie restart. If no build appears within six hours, the node leaves through
+    `failure`.
+
+A plugin node writes outside Mergerie, unless the plugin says otherwise. The automatic triggers' guard
+rails therefore apply to it just as they do to a Merge request.
+
+In demo mode, it contacts no one and returns `done` with the reason “simulated”.
+
+If its plugin is disabled, the node stays on the drawing and the pipeline goes back to draft: it can no
+longer be started. A run already in progress stops on that node, in “Your turn”, naming the missing type.
+Re-enable the plugin and everything comes back. Stopping the run also cancels the wait: a result that
+arrives afterwards is ignored.
+
 ## Workspaces
 
 **Workspaces tab.** A workspace is a **team goal** — “PostgreSQL 15 migration”, “Version 3.4” — that **links**

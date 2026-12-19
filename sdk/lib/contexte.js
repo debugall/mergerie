@@ -290,6 +290,16 @@ function creerContexte(manifeste, f) {
     };
   }
 
+  if (permissions.has('pipelines')) {
+    ctx.pipelines = {
+      registerNode: (spec, start) => f.registre.registerNode(nom, spec, start),
+      finish: (token, result) => {
+        if (!f.pipelines || typeof f.pipelines.finish !== 'function') throw new Error(`${nom} : pipelines.finish — pas de moteur de pipelines`);
+        return f.pipelines.finish(nom, String(token || ''), result);
+      },
+    };
+  }
+
   if (permissions.has('services')) {
     ctx.services = {
       register: (n, fn2) => f.registre.registerService(nom, n, fn2),

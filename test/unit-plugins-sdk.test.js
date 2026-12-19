@@ -290,3 +290,53 @@ describe('SDK — jobs, flux de processus, répertoires locaux', () => {
     assert.deepEqual(secretsEnClair(null), []);
   });
 });
+
+/* LES NŒUDS DE PIPELINE (permission `pipelines`) : la déclaration validée par `sdk/lib/noeuds.js` — le même code pour le
+   serveur et pour le ctx de test —, le démarrage joué par `t.pipelines.start`, l'attente terminée par `ctx.pipelines.finish`. */
+describe('SDK — ctx.pipelines', () => {
+  const monter = () => sdk.createTestContext({ manifest: { name: 'nds', version: '1.0.0', apiVersion: '1', displayName: 'n', description: '', main: 'index.js', permissions: ['pipelines'] } });
+
+  test('sans la permission, pas de ctx.pipelines ; avec, registerNode et finish', () => {
+    assert.equal(sdk.createTestContext({ permissions: [] }).ctx.pipelines, undefined);
+    assert.deepEqual(Object.keys(monter().ctx.pipelines).sort(), ['finish', 'registerNode']);
+  });
+
+  test('une déclaration fautive est refusée en nommant le défaut', () => {
+    const { ctx } = monter();
+    const fn = () => ({ issue: 'done' });
+    assert.throws(() => ctx.pipelines.registerNode({ id: 'Mauvais' }, fn), /kebab-case/);
+    assert.throws(() => ctx.pipelines.registerNode({ id: 'a', fields: [{ key: 'x', type: 'date' }] }, fn), /type parmi/);
+    assert.throws(() => ctx.pipelines.registerNode({ id: 'a', fields: [{ key: 'x', type: 'choice' }] }, fn), /choices/);
+    assert.throws(() => ctx.pipelines.registerNode({ id: 'a', outputs: [{ key: 'statut' }] }, fn), /réservée/);
+    assert.throws(() => ctx.pipelines.registerNode({ id: 'a' }), /start est une fonction/);
+    ctx.pipelines.registerNode({ id: 'a' }, fn);
+    assert.throws(() => ctx.pipelines.registerNode({ id: 'a' }, fn), /déjà déclaré/);
+  });
+
+  test('démarrer : issue immédiate, ou attente terminée une fois par finish ; une issue inconnue est refusée', async () => {
+    const t = monter();
+    t.ctx.pipelines.registerNode({ id: 'vite', fields: [{ key: 'msg', type: 'text', required: true }], outputs: [{ key: 'echo' }] }, (c) => ({ issue: 'done', outputs: { echo: c.params.msg, statut: 'ignoré' } }));
+    t.ctx.pipelines.registerNode({ id: 'lent', writesOutside: false }, () => ({ wait: true }));
+    t.ctx.pipelines.registerNode({ id: 'faux' }, () => ({ issue: 'peut-etre' }));
+    assert.deepEqual(t.pipelines.nodes().map((n) => [n.type, n.writesOutside]), [['nds.vite', true], ['nds.lent', false], ['nds.faux', true]]);
+    assert.deepEqual(await t.pipelines.start('vite', { params: { msg: 'ok' } }), { token: 'test-1', issue: 'done', outputs: { echo: 'ok' }, reason: null }, 'une sortie réservée au moteur est écartée');
+    const r = await t.pipelines.start('lent');
+    assert.equal(r.wait, true);
+    assert.equal(t.pipelines.finished(r.token), null);
+    assert.throws(() => t.ctx.pipelines.finish(r.token, { wait: true }), /pas \{ wait \}/);
+    assert.equal(t.ctx.pipelines.finish(r.token, { issue: 'failed', reason: 'non' }), true);
+    assert.equal(t.ctx.pipelines.finish(r.token, { issue: 'done' }), false, 'une seule fois');
+    assert.deepEqual(t.pipelines.finished(r.token), { issue: 'failed', outputs: {}, reason: 'non' });
+    await assert.rejects(t.pipelines.start('faux'), /done ou failed/);
+  });
+
+  test('les libellés : les clés du cœur pointent vers celles du plugin', () => {
+    const noeuds = require('../sdk/lib/noeuds');
+    const n = noeuds.valider('nds', { id: 'a', fields: [{ key: 'ton', type: 'choice', choices: ['vif'] }], outputs: [{ key: 'm' }] });
+    assert.deepEqual(noeuds.libelles('nds', n), {
+      'pl.noeud.nds.a.nom': 'nds.node.a.name', 'pl.aide.nds.a.phrase': 'nds.node.a.phrase', 'pl.aide.nds.a.quand': 'nds.node.a.when',
+      'pl.aide.nds.a.quand_pas': 'nds.node.a.when_not', 'pl.aide.nds.a.il_faut': 'nds.node.a.needs',
+      'pl.champ.nds.a.ton': 'nds.node.a.field.ton', 'pl.choix.ton.vif': 'nds.node.a.choice.ton.vif', 'pl.sortie.m': 'nds.node.a.output.m',
+    });
+  });
+});

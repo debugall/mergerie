@@ -16,7 +16,7 @@ const permissions = new Set(Array.isArray(manifeste.permissions) ? manifeste.per
 require(path.join(racine, 'src', 'plugins', 'garde-require.js')).surveiller(dir);
 
 let seq = 0;
-const handlers = { events: new Map(), schedules: new Map(), routes: new Map(), services: new Map(), settings: [], repos: [], palette: [], seeds: [], jobs: new Map(), streams: new Map(), sses: new Map(), sse: new Map() };
+const handlers = { events: new Map(), schedules: new Map(), routes: new Map(), services: new Map(), noeuds: new Map(), settings: [], repos: [], palette: [], seeds: [], jobs: new Map(), streams: new Map(), sses: new Map(), sse: new Map() };
 const attentesAsync = new Map();
 
 /* ---------- Appels synchrones vers l'hôte ---------- */
@@ -163,6 +163,15 @@ if (permissions.has('notify')) ctx.notify = { registerKind: (k) => rpc('notify.r
 if (permissions.has('demo')) ctx.demo = { isDemo: () => rpc('demo.isDemo', []), seed: (fn) => { handlers.seeds.push(fn); rpc('demo.seed', []); } };
 if (permissions.has('storage')) ctx.dataDir = dataDir;
 if (permissions.has('env')) ctx.env = { get: (n) => rpc('env.get', [n]) };
+if (permissions.has('pipelines')) {
+  ctx.pipelines = {
+    registerNode: (spec, start) => {
+      if (typeof start !== 'function') throw new Error('pipelines.registerNode(spec, start) — start est une fonction');
+      const id = ++seq; handlers.noeuds.set(id, start); rpc('pipelines.registerNode', [id, spec]);
+    },
+    finish: (token, result) => rpc('pipelines.finish', [token, result]),
+  };
+}
 if (permissions.has('services')) {
   ctx.services = {
     register: (n, fn) => { const id = ++seq; handlers.services.set(id, fn); rpc('services.register', [id, n]); },
@@ -220,6 +229,11 @@ parentPort.on('message', async (m) => {
       case 'service': {
         const fn = handlers.services.get(m.id);
         try { repondre(m.rid, fn ? await fn(m.payload) : null); } catch (e) { repondre(m.rid, null, e.message); }
+        break;
+      }
+      case 'pipelineStart': {
+        const fn = handlers.noeuds.get(m.id);
+        try { repondre(m.rid, fn ? await fn(m.call) : null); } catch (e) { repondre(m.rid, null, (e && e.message) || String(e)); }
         break;
       }
       case 'palette': {

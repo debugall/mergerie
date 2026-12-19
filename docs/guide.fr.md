@@ -4702,6 +4702,37 @@ ticket d'une liste. C'est « Lancer ma journée ».
   Sortie. `échec` : au moins un élément n'a pas fini au vert ; sans flèche, « À toi » ; relie-la à une
   Sortie qui les signale, ou à la suite pour continuer avec les autres.
 
+<a id="pipelines-noeuds-de-plugin"></a>
+#### Nœuds proposés par un plugin : Teams, Outlook, Build Jenkins
+
+Un plugin installé et activé peut ajouter ses propres nœuds à la palette. Ils y portent la marque `⧉`, et
+leur info-bulle nomme le plugin qui les fournit. Leur fiche `?`, leurs champs et leurs sorties sont ceux
+du plugin, traduits par lui. Ils se relient comme les autres : `fait` quand le plugin dit que c'est fait,
+`échec` sinon, avec sa raison. Sans flèche, `échec` donne « À toi ».
+
+- **Notification Teams** (plugin *jenkins-teams-notify*). Elle poste un message dans un canal Teams : le
+  canal des réglages du plugin, ou celui que tu saisis. Le message accepte les variables du pipeline,
+  par exemple `Release {{pipeline.nom}} : {{review.statut}}`.
+- **E-mail Outlook** (même plugin). Il envoie un e-mail par le compte Outlook configuré dans le plugin.
+  Les destinataires sont ceux que tu saisis, ou ceux des réglages. Il rend `recipients`.
+- **Build Jenkins** (plugin *jenkins*). Il lance un job Jenkins, puis attend la fin du build : `fait` sur
+  SUCCESS, `échec` sinon. Il rend `number`, `result` et `url`.
+  - Le job est celui que tu saisis. Champ vide, c'est le job rattaché au premier dépôt du périmètre.
+  - Le paramètre de branche d'un job rattaché reçoit la tête du périmètre.
+  - Les autres paramètres s'écrivent `NOM=valeur`, un par ligne.
+  - L'attente survit à un redémarrage de Mergerie. Si aucun build n'apparaît en six heures, le nœud
+    sort par `échec`.
+
+Un nœud de plugin écrit hors de Mergerie, sauf si le plugin déclare le contraire. Les garde-fous des
+déclencheurs automatiques s'appliquent donc à lui comme à une Merge request.
+
+En démo, il ne contacte personne et rend `fait` avec la raison « simulé ».
+
+Si son plugin est désactivé, le nœud reste sur le dessin et le pipeline repasse en brouillon : il ne peut
+plus être lancé. Un lancement déjà en cours s'arrête sur ce nœud, en « À toi », avec le type manquant.
+Réactive le plugin et tout revient. Un arrêt du lancement annule aussi l'attente : un résultat qui arrive
+ensuite est ignoré.
+
 ## Chantiers
 
 **Onglet Chantiers.** Un chantier est un **objectif d'équipe** — « Migration PostgreSQL 15 », « Version 3.4 » —

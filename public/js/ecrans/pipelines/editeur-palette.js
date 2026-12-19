@@ -30,7 +30,7 @@ function plEdPaletteRendre(ed) {
     + g.types.map((t) => {
       const nom = plEdNomType(t.type);
       return `<div class="pl-palette-el" data-type="${esc(t.type)}" data-teinte="${plEdTeinte(ed, t.type)}" data-de-famille="${g.famille}" data-cherche="${esc(plEdChercheType(t.type))}">
-        <span class="pl-palette-nom">${esc(nom)}</span>
+        <span class="pl-palette-nom"${t.plugin ? ` title="${esc(tr('pled.palette.plugin', { nom: t.plugin }))}"` : ''}>${esc(nom)}${t.plugin ? ' <span class="pl-palette-plugin">⧉</span>' : ''}</span>
         ${ed.editable ? `<button type="button" class="pl-palette-plus" data-ajouter="${esc(t.type)}" title="${esc(tr('pled.palette.ajouter', { nom }))}" aria-label="${esc(tr('pled.palette.ajouter', { nom }))}">+</button>` : ''}
         <button type="button" class="pl-aide-bouton" data-aide="${esc(t.type)}" aria-expanded="false" title="${esc(tr('pled.aide.a-quoi', { nom }))}" aria-label="${esc(tr('pled.aide.a-quoi', { nom }))}">?</button>
       </div>`;

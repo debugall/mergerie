@@ -8,6 +8,7 @@
    déclare par RPC exactement comme un plugin en processus. Instanciable : le cœur en tient un,
    chaque contexte de test le sien. */
 const contrat = require('../contract');
+const noeudsPipeline = require('./noeuds');
 
 const exiger = (cond, message) => { if (!cond) throw new Error(message); };
 const ID = /^[a-z][a-z0-9-]*$/;
@@ -18,6 +19,7 @@ const GROUPES_PALETTE = new Set(['links']);
 function creer() {
   const parPlugin = new Map();
   const services = new Map();
+  const noeuds = new Map();   // type `<plugin>.<id>` → { plugin, type, decl, start }
   const vierge = () => ({ tabs: [], settingsTabs: [], badges: {}, actions: [], decorators: [], briefSections: [], linkKinds: [], paletteProviders: [], notifKinds: [] });
   const de = (plugin) => { if (!parPlugin.has(plugin)) parPlugin.set(plugin, vierge()); return parPlugin.get(plugin); };
 
@@ -96,9 +98,20 @@ function creer() {
   }
   const hasService = (nom) => services.has(String(nom));
 
+  /* Un nœud de pipeline : la déclaration validée, et la fonction qui le démarre (un mandataire, pour un worker). */
+  function registerNode(plugin, spec, start) {
+    exiger(typeof start === 'function', `${plugin} : pipelines.registerNode(spec, start) — start est une fonction`);
+    const decl = noeudsPipeline.valider(plugin, spec);
+    const type = `${plugin}.${decl.id}`;
+    exiger(!noeuds.has(type), `${plugin} : nœud de pipeline « ${decl.id} » déjà déclaré`);
+    noeuds.set(type, { plugin, type, decl, start });
+  }
+  const nodes = () => [...noeuds.values()];
+
   function oublier(plugin) {
     parPlugin.delete(plugin);
     for (const [nom, s] of [...services]) if (s.plugin === plugin) services.delete(nom);
+    for (const [type, n] of [...noeuds]) if (n.plugin === plugin) noeuds.delete(type);
   }
   function declarations(plugin) { return plugin ? (parPlugin.get(plugin) || vierge()) : Object.fromEntries(parPlugin); }
 
@@ -117,12 +130,12 @@ function creer() {
     }
     return out;
   }
-  function reset() { parPlugin.clear(); services.clear(); }
+  function reset() { parPlugin.clear(); services.clear(); noeuds.clear(); }
 
   return {
     registerTab, registerSettingsTab, setBadge, registerAction, registerDecorator, registerBriefSection, registerLinkKind,
     registerPaletteProvider, registerNotifKind, notifKindDeclare, registerService, callService, hasService,
-    oublier, declarations, palette, reset,
+    registerNode, nodes, oublier, declarations, palette, reset,
   };
 }
 

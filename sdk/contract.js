@@ -40,6 +40,7 @@ const PERMISSIONS = {
   services: 'exposer et appeler des services nommés entre plugins et cœur (ctx.services)',
   jobs: 'des jobs dans la file du cœur : journal en direct, progression, arrêt, écran des jobs (ctx.jobs)',
   agent: 'poser une question à l’agent IA réglé dans Mergerie, en lecture seule et hors de tout dépôt (ctx.agent)',
+  pipelines: 'des nœuds de pipeline : déclarer une opération que l’éditeur des pipelines propose, et rendre son issue (ctx.pipelines)',
   storage: 'un dossier privé où écrire des fichiers — un profil de navigateur, un cache — qui survit aux mises à jour du plugin (ctx.dataDir)',
 };
 
@@ -95,6 +96,8 @@ const CTX = {
   'env.get': { permission: 'env', signature: '(name: string) => string | undefined', description: 'une variable <NAME>_* de l’environnement du serveur' },
   'agent.ask': { permission: 'agent', signature: '(prompt: string, options?: { data?: { label: string, text: string }[] }) => Promise<{ text: string, simulated: boolean }>', description: 'une question à l’agent IA réglé (claude, copilot…), en lecture seule, dans un dossier vide ; `data` est balisé comme donnée NON FIABLE (des logs, un texte collé) ; `simulated` : pas d’agent sur ce poste, la réponse est factice ; compte dans le budget et la télémétrie ; peut durer des minutes — à lancer hors d’une requête HTTP' },
   'agent.available': { permission: 'agent', signature: '() => boolean', description: 'un vrai agent est-il réglé et trouvé sur ce poste ?' },
+  'pipelines.registerNode': { permission: 'pipelines', signature: '(node: PipelineNodeSpec, start: (call: PipelineNodeCall) => PipelineNodeResult | Promise<PipelineNodeResult>) => void', description: 'déclare un nœud `<plugin>.<id>` (famille Opération) ; `start` reçoit les champs remplis et le périmètre, rend `{ issue: "done" | "failed", outputs?, reason? }` ou `{ wait: true }` — puis `finish`. Libellés : `<plugin>.node.<id>.name`, `.phrase`, `.when`, `.when_not`, `.needs`, `.field.<key>`, `.choice.<key>.<valeur>`, `.output.<key>`. Retiré à la désactivation' },
+  'pipelines.finish': { permission: 'pipelines', signature: '(token: string, result: { issue: "done" | "failed", outputs?: Record<string, string | number>, reason?: string }) => boolean', description: 'termine un nœud qui avait répondu `{ wait: true }` ; `false` si le jeton est inconnu, d’un autre plugin, ou si son lancement est arrêté ou déjà terminé' },
   'services.register': { permission: 'services', signature: '(name: string, fn: (payload) => unknown) => void', description: 'expose un service nommé <plugin>.<nom>' },
   'services.call': { permission: 'services', signature: '(name: string, payload?) => Promise<unknown>', description: 'appelle un service du cœur ou d’un autre plugin' },
   'services.has': { permission: 'services', signature: '(name: string) => boolean', description: 'le service existe-t-il ?' },

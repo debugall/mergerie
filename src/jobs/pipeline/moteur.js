@@ -373,7 +373,8 @@ async function avancerUneFois(runId) {
       if (p.erreur) continue;
       const noeud = g.parCle.get(p.cle);
       const d = noeud && catalogue.declaration(noeud.type);
-      if (!noeud || !d) { stock.ecrirePassage(p.id, { erreur: t('pl.atoi.noeud-disparu') }); continue; }
+      // Un type disparu du catalogue : le plugin qui le déclarait est désactivé (ou désinstallé).
+      if (!noeud || !d) { stock.ecrirePassage(p.id, { erreur: noeud ? t('pl.atoi.type-absent', { type: String(noeud.type) }) : t('pl.atoi.noeud-disparu') }); continue; }
       if (!p.ref_kind) {
         // Écrit sans référence : le démarrage a été interrompu. On ne relance pas (une seconde session ?).
         stock.ecrirePassage(p.id, { erreur: t('pl.atoi.interrompu') });

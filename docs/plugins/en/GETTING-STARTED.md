@@ -80,4 +80,32 @@ A third-party plugin runs in a worker, disabled until you enable it. After chang
   schema, an undeclared emitted event → refused with a message naming the rule;
 - `activate()` that throws or does not answer within 10 s → the plugin is "in error", Mergerie starts anyway.
 
+## 6. Provide a pipeline node
+
+With the `pipelines` permission, a plugin adds its nodes to the pipelines palette (AI Dev →
+Pipelines). A node's type is `<plugin>.<id>`. A node has two outcomes, `done` and `failed`; the engine
+keeps the arrows, loops and guard rails.
+
+```js
+ctx.pipelines.registerNode({
+  id: 'announce',
+  fields: [{ key: 'text', type: 'long_text', required: true }],   // text, long_text, number, checkbox, choice
+  outputs: [{ key: 'message' }],                                  // readable as {{…}} further on
+}, async (call) => {
+  // call: { token, type, params (variables already resolved), scope, run: { id, pipeline, automatic } }
+  sendLater(call.params.text).then((r) => ctx.pipelines.finish(call.token, r.ok
+    ? { issue: 'done', outputs: { message: r.text } }
+    : { issue: 'failed', reason: r.error }));
+  return { wait: true };                         // or at once: { issue: 'done', outputs: {…} }
+});
+```
+
+- **Labels.** They live in your dictionary, under `<plugin>.node.<id>.name`, `.phrase`, `.when`,
+  `.when_not`, `.needs`, `.field.<key>`, `.choice.<key>.<value>` and `.output.<key>`.
+- **Ending a wait.** `finish` works once per token. It returns `false` when the run was stopped in the
+  meantime.
+- **Writing outside.** A node that writes nothing outside Mergerie says so (`writesOutside: false`).
+- **Tests.** They play the node without Mergerie: `t.pipelines.start('announce', { params })`, then
+  `t.pipelines.finished(token)`.
+
 Next: [UI.md](./UI.md) for the screen, [DATA.md](./DATA.md) for tables, [PUBLISHING.md](./PUBLISHING.md) to share.

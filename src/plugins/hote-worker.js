@@ -216,6 +216,16 @@ class HoteWorker {
         });
         return true;
       }
+      case 'pipelines.registerNode': {
+        const [id, spec] = args;
+        ctx.pipelines.registerNode(spec, (call) => {
+          if (!this.worker) return Promise.reject(new Error(`plugin ${nom} arrêté`));
+          const rid = ++this.seq;
+          this.worker.postMessage({ t: 'pipelineStart', id, rid, call });
+          return this.attendre(`reply:${rid}`, 30_000, `nœud de pipeline ${spec && spec.id} sans réponse`);
+        });
+        return true;
+      }
       case 'settings.onChange': {
         ctx.settings.onChange((s) => { if (this.worker) this.worker.postMessage({ t: 'settingsChanged', settings: s }); });
         return true;

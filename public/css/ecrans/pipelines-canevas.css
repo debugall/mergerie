@@ -44,6 +44,7 @@ textarea.pl-saisie { resize: vertical; min-height: 44px; line-height: 1.4; }
 .pl-editeur[data-modifiable="0"] .pl-palette-el { cursor: default; }
 .pl-palette-el::before, .pl-menu-el::before, .pl-palette-fantome::before { content: ""; width: 8px; height: 8px; border-radius: var(--r-xs); background: var(--pl-c, var(--accent)); flex: none; }
 .pl-palette-nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-palette-plugin { color: var(--muted); font-size: .85em; }
 .pl-palette-plus { flex: none; width: 19px; height: 19px; padding: 0; border-radius: var(--r-sm); border: 1px solid transparent; background: transparent; color: var(--muted); font: inherit; line-height: 1; cursor: pointer; }
 .pl-palette-plus:hover, .pl-palette-plus:focus-visible { border-color: var(--line); color: var(--accent-text); background: var(--panel); }
 .pl-palette-vide { margin: 6px 0; color: var(--muted); font-size: var(--fs-xs); }

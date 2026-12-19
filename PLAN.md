@@ -446,6 +446,25 @@ le front comme du texte passe par `test/helpers/front.js` (`lireFront()`, `lireF
   `events.listeners('tag.created')` n'est pas vide ; les pipelines ne s'y abonnent que quand un déclencheur armé le
   cite (`EVENEMENTS_SUR_DEMANDE`, désabonnement au tick sinon). Référence par dépôt dans `tag_vu` (tranche
   `40-tags-vus`), première lecture muette (`local_state` `tags_reference`), rien pour un tag daté de plus de 24 h.
+- **Les nœuds de plugin** (permission `pipelines`, `ctx.pipelines.registerNode` / `finish`) :
+  - **Validation.** La déclaration est validée par `sdk/lib/noeuds.js`, le même code pour le serveur et
+    pour le ctx de test. Le registre la tient (`registre.nodes()`) et l'oublie à la désactivation.
+  - **Adaptateurs.** `jobs/pipeline/noeuds-plugins.js` fait de chaque nœud un adaptateur du catalogue
+    (`<plugin>.<id>`, famille opération, issues `fait` / `echec`). Il est fusionné par
+    `catalogue.declaration` / `tous`. L'API publie `plugin`, `libelles` (clé du cœur → clé du plugin) et
+    `textes` (les libellés résolus par langue dans le dictionnaire du serveur, recopiés par le front via
+    `plAliasPlugins`).
+  - **Démarrage.** `demarrer` appelle le plugin avec un jeton `p<passage>-<hex>`. Une attente est un
+    passage `ref_kind = 'plugin'`.
+  - **Fin d'attente.** `finish` passe par le fournisseur du ctx (`plugins/contexte.js`), puis par
+    `plugins/noeuds-pipeline.js`. Ce crochet évite une dépendance plugins → jobs : le moteur le branche
+    au chargement. L'appel vérifie le jeton, le plugin, le passage encore actif et le lancement ni
+    arrêté ni fini, écrit `state.resultat`, puis `planifier`.
+  - **Plugin tiers.** Le worker garde la fonction ; l'hôte appelle `pipelineStart` par RPC, en 30 s au
+    plus.
+  - **Démo.** Rien n'est appelé : `fait`, raison « simulé ».
+  - **Type disparu.** Un plugin désactivé laisse un type inconnu : le dessin repasse en brouillon, et un
+    passage en cours tombe en « À toi » avec `pl.atoi.type-absent`.
 - **Les pipelines sont expérimentaux** : réglage de poste `pipelines_enabled` (`local_config`, décoché ; la migration
   `39-pipelines-experimental` le coche sur une base qui a déjà un pipeline ou un lancement). `jobs/pipeline/actif.js`
   le lit : coupés, `declencheurs.recevoir` / `ticketChange` / `tick` ne lancent rien, `attentes` et le Live les

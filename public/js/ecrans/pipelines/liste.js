@@ -27,8 +27,21 @@ const PL_ACTIONS = {};
 
 const plIci = () => !!$('#tab-task.active.vue-pipelines');
 const plSurLancement = () => plIci() && !$('#plLancement').hidden;
+/* LES NŒUDS DE PLUGIN : leurs libellés sont dans le dictionnaire du plugin (`<plugin>.node.<id>.name`…), l'éditeur
+   les lit sous les noms du cœur (`pl.noeud.<type>.nom`…). Le catalogue les sert déjà traduits (`textes`, lus côté
+   serveur) ; on les pose, langue par langue, sans jamais écraser un libellé du cœur (`pl.choix.*`, `pl.sortie.*` sont
+   partagés). */
+function plAliasPlugins(cat) {
+  for (const d of (cat && cat.types) || []) {
+    for (const [lang, textes] of Object.entries(d.textes || {})) {
+      const dict = I18Nrt.dict[lang];
+      if (!dict) continue;
+      for (const [cle, texte] of Object.entries(textes)) if (dict[cle] == null) dict[cle] = texte;
+    }
+  }
+}
 async function plCatalogue() {
-  if (!PL.catalogue) PL.catalogue = await api('/pipeline-node-types');
+  if (!PL.catalogue) { PL.catalogue = await api('/pipeline-node-types'); plAliasPlugins(PL.catalogue); }
   return PL.catalogue;
 }
 const plNomType = (type) => (type ? tr(`pl.noeud.${type}.nom`) : tr('plui.decl.aucun'));
