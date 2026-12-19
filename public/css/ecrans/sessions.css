@@ -25,7 +25,9 @@
 /* `position` et coordonnées sont posées en JS à l'ouverture (`placerMenu`) : le menu se pose en
    `fixed`, sinon le défilement d'un conteneur le rogne. L'absolu ci-dessous n'est que le repli
    si le menu s'affichait avant d'être placé. */
-.combo-options { position: absolute; z-index: var(--z-pop); left: 0; right: 0; top: 100%; margin-top: 2px; max-height: 240px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--sh-2); }
+/* Ouvert, le menu passe AU-DESSUS du journal flottant et du bandeau du bas : posé en `fixed` près du bas de l'écran, il glissait
+   dessous, et son option la plus basse ne se cliquait plus. */
+.combo-options { position: absolute; z-index: var(--z-dessus); left: 0; right: 0; top: 100%; margin-top: 2px; max-height: 240px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--sh-2); }
 .combo-opt { padding: 7px 10px; cursor: pointer; font-size: var(--fs-sm); }
 /* Mention accolée à une option de liste : « non exécutable en démo », le suffixe par défaut
    d'une branche. Discrète — elle qualifie l'option, elle ne la remplace pas. */

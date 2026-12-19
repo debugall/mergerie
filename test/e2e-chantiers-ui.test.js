@@ -271,6 +271,10 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     assert.equal(await page.locator('#jiraPlanLabel').inputValue(), 'PLN-100, PLN-200', 'sans nom, le plan prend ses epics');
     // Le champ « Chantier » : un combo avec recherche.
     await page.locator('#jiraPlanChantierCombo .cb-search').fill('SEPA');
+    /* Le menu ouvert passe au-dessus du journal flottant : près du bas de l'écran, son en-tête prenait le clic sur l'option. */
+    const z = await page.evaluate(() => [document.querySelector('#jiraPlanChantierCombo .combo-options'), document.querySelector('#logPanel')]
+      .map((el) => Number(getComputedStyle(el).zIndex)));
+    assert.ok(z[0] > z[1], `combo ${z[0]} au-dessus du journal ${z[1]}`);
     await page.locator('.combo-options:not([hidden]) [data-v]', { hasText: 'Paiement SEPA' }).first().click();
     await page.locator('[data-plan-save]').click();
     const lirePlan = () => app.db.prepare("SELECT * FROM jira_plan WHERE label = 'PLN-100, PLN-200'").get();

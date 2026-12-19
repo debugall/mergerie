@@ -67,10 +67,10 @@
      qui passe par-dessus le reste de l'écran prend un de ces plans — `npm run check` refuse
      un chiffre nu au-delà de 9. ---- */
   --z-entete: 10;    /* en-tête collant, barres collantes */
-  --z-pop: 20;       /* listes de combo, menus et bulles posés sur une carte */
+  --z-pop: 20;       /* menus et bulles posés sur une carte */
   --z-journal: 30;   /* le panneau du journal, flottant */
   --z-pied: 40;      /* le bandeau « live » du bas */
-  --z-dessus: 50;    /* une carte dont le menu est ouvert passe au-dessus du pied */
+  --z-dessus: 50;    /* une carte dont le menu est ouvert, une liste de combo : au-dessus du journal et du pied */
   --z-plein: 60;     /* écrans plein cadre (page de notes, canevas agrandi) */
   --z-menu: 70;      /* menus et fantômes de glisser au-dessus d'un plein cadre */
   --z-vue: 100;      /* la vue partagée (diff + rapport) */
