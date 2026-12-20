@@ -117,7 +117,9 @@ function jokerTropLarge(entree) {
   /* Chaque mot est lu deux fois : chemin retiré aux DEUX séparateurs (`C:\\Windows\\System32\\cmd.exe`), et
      contre-obliques retirées (l'échappement du shell : `s\\h` vaut `sh`) ; l'extension Windows tombe. */
   const nu = (m) => m.replace(/\.(exe|cmd|bat|com|ps1)$/i, '');
-  const nomsDe = (m) => [nu(m.replace(/^.*[\\/]/, '')), nu(m.replace(/\\/g, '').replace(/^.*\//, ''))];
+  /* Un joker COLLÉ au nom (`bash*`, `python3*`) : copilot lit `shell(bash*)` comme un préfixe — `bash` suivi de
+     n'importe quoi. Le nom est lu sans lui. */
+  const nomsDe = (m) => { const s = m.replace(/\*+$/, ''); return [nu(s.replace(/^.*[\\/]/, '')), nu(s.replace(/\\/g, '').replace(/^.*\//, ''))]; };
   const estInterprete = (m) => nomsDe(m).some((n) => INTERPRETES.test(n));
   const mots = dedans.replace(/["'`]/g, '').split(/(?:\s|:(?![\\/]))+/).filter(Boolean);
   const ks = mots.map((m, k) => (estInterprete(m) ? k : -1)).filter((k) => k >= 0);

@@ -54,11 +54,16 @@ function enAttente(max = LOT) {
 }
 
 /** Le retard d'expédition, pour l'état de conformité. */
-function retard() {
+function retard(maintenant = Date.now()) {
   const dest = politique.parametre('audit', 'destination');
   if (!audit.actif() || !dest) return { destination: dest || null, retard: 0, en_retard: false, ...etat };
-  const n = enAttente(0).total;
-  return { destination: dest, retard: n, en_retard: n > RETARD_ALERTE || etat.ecartes > 0, ...etat };
+  const { total: n, lignes } = enAttente(1);
+  /* R7 : `retard_max_minutes` — la plus ancienne ligne en attente a dépassé ce délai : le SIEM n'a rien reçu depuis. */
+  const max = politique.parametre('audit', 'retard_max_minutes');
+  let minutes = 0;
+  if (n && lignes.length) { try { minutes = Math.floor((maintenant - Date.parse(JSON.parse(lignes[0].texte).ts)) / 60000); } catch { minutes = 0; } }
+  const tropVieux = Number.isInteger(max) && minutes >= max;
+  return { destination: dest, retard: n, retard_minutes: minutes, en_retard: n > RETARD_ALERTE || etat.ecartes > 0 || tropVieux, ...etat };
 }
 
 /* Une trame syslog RFC 5424 : facilité 13 (audit), gravité 6 (info). */
@@ -141,10 +146,16 @@ async function tour() {
     etat.ecartes = 0;
     return { envoyes: lignes.length };
   } catch (e) {
+    const premiere = etat.erreur == null;
     etat.erreur = String((e && e.message) || e).slice(0, 200);
+    /* R7 : l'échec d'expédition, écrit dans le journal local à la BASCULE (pas à chaque nouvel essai) — il partira
+       avec le reste quand le SIEM répondra, et dira depuis quand il était muet. */
+    if (premiere) audit.ecrire('audit.echec', { destination: hoteDe(dest), erreur: etat.erreur, en_attente: lignes.length });
     return { envoyes: 0, erreur: etat.erreur };
   }
 }
+
+const hoteDe = (dest) => { try { return new URL(dest).host; } catch { return String(dest).slice(0, 80); } };
 
 function planifier(ms) {
   if (minuterie) clearTimeout(minuterie);
@@ -164,7 +175,8 @@ function planifier(ms) {
 function demarrer() {
   if (minuterie || !politique.parametre('audit', 'destination')) return;
   attente = BASE_MS;
-  planifier(1000);
+  // R7 : un premier essai d'expédition tout de suite au démarrage — un SIEM injoignable se voit dès la première minute.
+  planifier(0);
 }
 
 /** Arrête, après un dernier envoi BORNÉ (2 s par défaut) : ce qui n'est pas parti partira au démarrage suivant. */

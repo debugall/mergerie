@@ -342,7 +342,11 @@ async function runInSessionBrut({ key, handle, prompt: promptRecu, cwd, resume =
     try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* neuf */ }
     bootstrap = bootstrapCopilotHome(home);
   }
-  const args = resume ? [...EXTRA, ...extra.args, '--continue', '-p', prompt] : [...EXTRA, ...extra.args, '-p', prompt];
+  const avantPrompt = resume ? [...EXTRA, ...extra.args, '--continue'] : [...EXTRA, ...extra.args];
+  // R1 : sous politique, l'argv réellement transmis (profil et reprise compris) porte les restrictions attendues.
+  const effectif = agentpolicy.controlerArgvFinal({ backend, bin: copilot.COPILOT_BIN, lecture: pol.lecture, argv: avantPrompt });
+  if (effectif) onLog(t('agents.log.copilot-effectif', { refuses: effectif.refuses.join(', '), autorises: effectif.autorises }));
+  const args = [...avantPrompt, '-p', prompt];
   try {
     const text = await spawnAgent({ args, cwd, env: { COPILOT_HOME: home } }, onLog);
     return { text, sessionId: null, handle: home, backend, costUsd: null, denials: [], contexte: contexte.contexteCopilot(home) };

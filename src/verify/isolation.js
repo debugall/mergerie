@@ -12,6 +12,8 @@
  *     les caches, le dossier temporaire.
  *   — RÉSEAU : la boucle locale reste ouverte (bases, Redis, `docker compose` sur `localhost` — la fermer a fait
  *     retirer la première tentative) ; le reste passe par le proxy à jeton (`proxy-verif.js`), ou ne passe pas.
+ *     R3 : si la politique pose `ports_locaux`, SEULS ces ports (et le proxy du run) restent joignables sur la boucle
+ *     locale. Absente, rien ne change. L'API des moteurs de conteneurs reste fermée dans les deux cas.
  *   — DOCKER : le socket n'est joignable que si la politique le permet pour ce vérificateur — et alors l'isolation
  *     tombe (un conteneur monte ce qu'il veut) : le journal le dit.
  *
@@ -120,7 +122,7 @@ function gitDe(dir) {
 
 /**
  * Le contexte d'un run : ce qui se lit, s'écrit, et comment sortir.
- * @param {{ repos: { dir: string }[], home: string|null, verifier: any, cfg?: any, proxy?: { url: string }|null,
+ * @param {{ repos: { dir: string }[], home: string|null, verifier: any, cfg?: any, proxy?: { url: string, port?: number }|null,
  *   reseau?: { dir: string, carte: [number, string][], tmp?: string }|null }} o
  */
 function contexte({ repos, home, verifier, cfg = {}, proxy = null, reseau = null }) {
@@ -147,8 +149,10 @@ function contexte({ repos, home, verifier, cfg = {}, proxy = null, reseau = null
   const docker = dockerPermis(verifier);
   const moteurs = docker ? { sockets: [], ports: [] } : moteursConteneurs();
   if (reseau) lecture.add(reel(reseau.dir));
+  const liste = param('ports_locaux');
+  const portsLocaux = Array.isArray(liste) ? [...new Set([...liste, ...(proxy && proxy.port ? [proxy.port] : [])])].sort((a, b) => a - b) : null;
   return { ecriture: [...ecriture], lecture: [...lecture], gitLecture: [...gitLecture], interdits: [...interdits],
-    sockets: moteurs.sockets, portsMoteurs: moteurs.ports, docker, proxy, reseau };
+    sockets: moteurs.sockets, portsMoteurs: moteurs.ports, portsLocaux, docker, proxy, reseau };
 }
 
 function ancetres(ctx) {
@@ -187,7 +191,9 @@ function profilMac(ctx) {
     // APRÈS l'écriture du run : son Git reste en lecture seule.
     ctx.gitLecture.length ? `(deny file-write* ${ctx.gitLecture.map((p) => `(subpath ${sb(p)})`).join(' ')})` : '',
     '(deny network-outbound)',
-    '(allow network-outbound (remote ip "localhost:*") (remote unix-socket))',
+    ctx.portsLocaux
+      ? `(allow network-outbound (remote unix-socket)${ctx.portsLocaux.map((p) => ` (remote ip "localhost:${p}")`).join('')})`
+      : '(allow network-outbound (remote ip "localhost:*") (remote unix-socket))',
     // APRÈS la boucle locale : l'API des moteurs de conteneurs en TCP reste fermée.
     ctx.portsMoteurs.length ? `(deny network-outbound ${ctx.portsMoteurs.map((p) => `(remote ip "localhost:${p}")`).join(' ')})` : '',
     /* Les agents : une socket Unix ne passe pas par le réseau. L'agent SSH de launchd (`SSH_AUTH_SOCK`), celui de
@@ -235,14 +241,17 @@ function envelopper(programme, args, ctx) {
   if (process.platform === 'darwin') return { programme: '/usr/bin/sandbox-exec', args: ['-p', profilMac(ctx), programme, ...args] };
   // Linux : la commande part derrière le relais, qui rouvre la boucle locale de l'hôte dans l'espace réseau vide.
   const fermes = new Set(ctx.portsMoteurs || []);
-  const carte = ((ctx.reseau && ctx.reseau.carte) || []).filter(([port]) => !fermes.has(port));
+  const permis = ctx.portsLocaux ? new Set(ctx.portsLocaux) : null;
+  const carte = ((ctx.reseau && ctx.reseau.carte) || []).filter(([port]) => !fermes.has(port) && (!permis || permis.has(port)));
   return { programme: 'bwrap', args: [...argsBwrap(ctx), process.execPath, RELAIS, JSON.stringify(carte), '--', programme, ...args] };
 }
 
 const RELAIS = path.join(__dirname, 'relais-reseau.js');
 
-/* Les ports TCP en écoute sur la boucle locale de l'hôte (ou sur toutes ses adresses), lus dans `/proc/net`. */
+/* Les ports TCP en écoute sur la boucle locale de l'hôte (ou sur toutes ses adresses) : `/proc/net` sous Linux,
+   `lsof` sous macOS (R3, pour l'inventaire de l'état de conformité). */
 function portsEcoute() {
+  if (process.platform === 'darwin') return portsEcouteMac();
   const ports = new Set();
   const LOCALES = new Set(['0100007F', '00000000', '00000000000000000000000001000000', '00000000000000000000000000000000']);
   for (const f of ['/proc/net/tcp', '/proc/net/tcp6']) {
@@ -256,6 +265,38 @@ function portsEcoute() {
     }
   }
   return [...ports].sort((x, y) => x - y);
+}
+
+function portsEcouteMac() {
+  const r = spawnSync('/usr/sbin/lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fn'], { encoding: 'utf8', timeout: 5000 });
+  const ports = new Set();
+  for (const l of String(r.stdout || '').split('\n')) {
+    const m = /^n(\*|127\.\d+\.\d+\.\d+|\[::1?\]|localhost):(\d+)$/.exec(l);
+    if (m) ports.add(Number(m[2]));
+  }
+  return [...ports].sort((x, y) => x - y);
+}
+
+/* L'INVENTAIRE DE L'ÉTAT DE CONFORMITÉ (R3) : sous `isolation`, ce que la boucle locale offre au code d'un dépôt —
+   les ports en écoute, ceux que la liste blanche laisse passer, les moteurs de conteneurs fermés, et les exceptions
+   Docker. Relu au plus une fois par minute (`lsof` coûte). */
+let inventaireCache = null;
+function inventaire() {
+  if (!exigee()) return null;
+  if (inventaireCache && Date.now() - inventaireCache.t < 60000) return inventaireCache.v;
+  const ecoute = portsEcoute();
+  const liste = param('ports_locaux');
+  const moteurs = moteursConteneurs().ports;
+  const d = param('docker');
+  const v = {
+    ports_ecoute: ecoute,
+    ports_locaux: Array.isArray(liste) ? liste : null,
+    joignables: ecoute.filter((p) => !moteurs.includes(p) && (!Array.isArray(liste) || liste.includes(p))),
+    moteurs_fermes: moteurs,
+    docker: d === true ? 'tous' : Array.isArray(d) ? d : [],
+  };
+  inventaireCache = { t: Date.now(), v };
+  return v;
 }
 
 /**
@@ -310,4 +351,4 @@ function blocage() {
   return null;
 }
 
-module.exports = { blocage, exigee, disponible, oublier, contexte, envelopper, profilMac, argsBwrap, conseil, indice, dockerPermis, SECRETS, portsEcoute, ouvrirReseau };
+module.exports = { blocage, exigee, disponible, oublier, contexte, envelopper, profilMac, argsBwrap, conseil, indice, dockerPermis, SECRETS, portsEcoute, ouvrirReseau, inventaire };

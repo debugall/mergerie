@@ -155,8 +155,10 @@ const nomDeFichier = (t2) => String(t2 || '').trim()
   .trim()
   .replace(/^[.\s]+|[.\s]+$/g, '');
 app.post('/api/export/docx', wrap((req, res) => {
+  // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- rendu en .docx (binaire, en pièce jointe), jamais en HTML
   const markdown = String((req.body && req.body.markdown) || '');
   if (!markdown.trim()) throw new Error(t('err.export.vide'));
+  // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- titre réduit à un nom de fichier sûr (`nomDeFichier`)
   const titre = String((req.body && req.body.title) || '').slice(0, 200);
   const fichier = `${nomDeFichier(titre) || 'mergerie'}.docx`;
   const buf = docx.markdownToDocx(titre, markdown);

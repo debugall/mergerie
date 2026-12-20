@@ -715,8 +715,18 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
   // La liste blanche de la politique (P4), relue au démarrage comme l'approbation.
   const projetDe = (id) => (db.prepare('SELECT project FROM repo WHERE id = ?').get(Number(id)) || {}).project || null;
   politiqueVerif.exigerCommandes(verifier, commandes, [...new Set(cibles.map((c) => projetDe(c.repo_id)).filter(Boolean))], projetDe);
+  // R4 : variables sensibles, relues au départ du run (une exception retirée de la politique vaut aussitôt).
+  if (!demoVerify.isDemo()) politiqueVerif.exigerVariables(verifier, { automatique: !!v.automatic || (!!v.origine && v.origine !== 'manuel') });
   db.prepare("UPDATE verification SET status = 'running', started_at = ? WHERE id = ?")
     .run(nowIso(), verificationId);
+  /* R7 : le lancement du vérificateur, en plus de chacune de ses commandes (`commande.execution`) : qui, quoi, d'où
+     il part, avec quelles protections. Des noms et des drapeaux, jamais une valeur de variable. */
+  require('../core/events').emit('verificateur.lancement', {
+    verification_id: verificationId, verificateur: verifier.name, origine: v.origine || (v.automatic ? 'automatique' : 'manuel'),
+    depots: [...new Set(cibles.map((c) => projetDe(c.repo_id)).filter(Boolean))], commandes: commandes.length,
+    variables: require('./verifierenv').noms(verifier), isolation: isolation.exigee(), home_jetable: !!(v.automatic || v.isolated_home || politiqueVerif.homeImpose()),
+    docker: isolation.exigee() ? isolation.dockerPermis(verifier) : null,
+  }).catch(() => {});
 
   const aNettoyer = [];   // [{ clone, dir }]
   const aRestaurer = [];  // [{ workdir, refOrigine }] — mode in place

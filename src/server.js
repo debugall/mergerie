@@ -336,7 +336,6 @@ function annoncerPolitique() {
     require('./agent/conformite').preparer(bin, require('./agent/policy').backendDe(bin)).catch(() => {});
   } catch { /* base pas prête : le premier lancement relira */ }
   if (e.etat === 'appliquee') console.log(`  politique : ${e.version} appliquée (${e.origine}, expire le ${e.expire_le})`);
-  if (e.droits === 'dsi') console.log('  politique : sous Windows, la DSI doit s’assurer des droits du fichier (lecture seule pour les utilisateurs) — Mergerie ne peut pas les lire');
   if (e.etat === 'restreint') console.log(`  ⚠ politique : mode restreint (${e.raison}${e.detail && e.detail.length ? ` — ${e.detail.join(' ; ')}` : ''})`);
   let ecarts = [];
   try { ecarts = configModule.ecartsPolitique(); } catch { /* base pas prête */ }
@@ -426,6 +425,7 @@ function reevaluerFond() {
 coffre.surDeverrouillage(reevaluerFond);
 coffre.surVerrouillage(reevaluerFond);
 let pluginsCoupesAvant = politique.pluginsCoupes();
+let pipelinesCoupesAvant = politique.pipelinesCoupes();
 politique.surChangement(() => {
   /* Un contrôle de binaire fait sous l'ancienne politique ne vaut plus. */
   const policy = require('./agent/policy');
@@ -448,6 +448,9 @@ politique.surChangement(() => {
       .catch((e) => console.log(`[pipelines] ${e.message}`));
   }
   pluginsCoupesAvant = coupes;
+  // Pipelines rendus par la politique (R5) : les lancements gelés pendant la coupure reprennent.
+  if (pipelinesCoupesAvant && !politique.pipelinesCoupes() && fondDemarre) pipelines.moteur.demarrage().catch((e) => console.log(`[pipelines] ${e.message}`));
+  pipelinesCoupesAvant = politique.pipelinesCoupes();
   annoncerPolitique();
 });
 

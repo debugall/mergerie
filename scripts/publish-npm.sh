@@ -36,6 +36,9 @@ fi
 
 say "2/6  Contrôles du projet"
 npm run check
+# R10 : SBOM, vulnérabilités connues (élevée ou critique : arrêt), scripts d'installation, SHA-256 de l'archive,
+# commit — dans dist/chaine/<version>/, à joindre à la release.
+node scripts/chaine-approvisionnement.js
 
 say "3/6  Ce que l'archive contiendra"
 npm pack --dry-run --json 2>/dev/null | node -e '

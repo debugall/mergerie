@@ -6,6 +6,7 @@ const { t } = require('../../core/i18n');
 const pipeline = require('../../jobs/pipeline');
 const demoMode = require('../../demo/mode');
 const { wrap } = require('../http');
+const politique = require('../../core/politique');
 
 const { catalogue, donnees, actions, declencheurs, modeles, moteur, stock, valeurs } = pipeline;
 const introuvable = (cle) => Object.assign(new Error(t(cle)), { status: 404 });
@@ -29,6 +30,16 @@ function vuePipeline(p, { derniers = null, complet = true } = {}) {
     ...(complet ? { definition: p.definition, validation: v, budget_jira: declencheurs.budgetJira(p.definition), ecritures: pipeline.modele.ecrituresDehors(p.definition) } : {}),
   };
 }
+
+/* `pipelines.actifs: false` (R5) : la lecture reste servie (l'écran dit pourquoi), toute écriture est refusée — créer,
+   importer, modifier, lancer, rejouer, répondre, avancer — sauf ARRÊTER, qui ne fait que retirer. Hors politique, ou
+   sous une politique qui ne dit rien des pipelines, rien ne change. */
+const refuserSiCoupes = (req, res, next) => {
+  if (req.method === 'GET' || !politique.pipelinesCoupes() || /^\/api\/pipeline-runs\/[^/]+\/stop$/.test(req.path)) return next();
+  politique.signalerRefus('pipelines', { route: `${req.method} ${req.path}` });
+  return res.status(403).json({ error: t('err.politique.pipelines'), code: 'POLITIQUE_PIPELINES' });
+};
+app.use(['/api/pipelines', '/api/pipeline-runs', '/api/pipelines-tick'], (req, res, next) => refuserSiCoupes({ method: req.method, path: req.originalUrl.split('?')[0] }, res, next));
 
 /* ---------- Catalogue, modèles ---------- */
 

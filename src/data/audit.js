@@ -40,7 +40,8 @@ const version = (() => { try { return require('../../package.json').version; } c
 /** L'audit est-il demandé par la politique ? */
 function actif() {
   if (!politique.appliquee()) return false;
-  return !!(politique.parametre('audit', 'destination') || politique.parametre('audit', 'retention_jours') != null);
+  return !!(politique.parametre('audit', 'destination') || politique.parametre('audit', 'retention_jours') != null
+    || politique.parametre('audit', 'obligatoire') === true);
 }
 
 /* ---------- Expurgation ---------- */
@@ -223,7 +224,12 @@ const DU_BUS = {
   'jeton.rejete': 'jeton.rejete',
   'jeton.expiration_proche': 'jeton.expiration_proche',
   'poste.oubli': 'poste.oubli',
+  'agent.preuve': 'agent.preuve',
   'reseau.connexion': 'reseau.connexion',
+  // R7
+  'agent.binaire': 'agent.binaire',
+  'verificateur.lancement': 'verificateur.lancement',
+  'plugin.activation': 'plugin.activation',
 };
 let branche = false;
 function brancher() {

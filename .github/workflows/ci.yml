@@ -29,5 +29,20 @@ jobs:
       - run: npm run check
       - run: npm test
 
+  # La chaîne d'approvisionnement (R10) : SBOM des dépendances de production, leurs vulnérabilités connues (élevée ou
+  # critique : échec), celles qui exécutent un script à l'installation ; puis l'analyse statique (Semgrep, gravité
+  # ERROR). Le rapport est imprimé dans le journal du job.
+  chaine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: node scripts/chaine-approvisionnement.js --sans-archive
+      - run: cat dist/chaine/*/rapport.json
+      - name: SAST (Semgrep)
+        run: sh scripts/sast.sh
+
   # Pas de job pour les plugins : ils vivent dans leurs dépôts et n'ont pas de CI. Leurs tests se lancent à la main contre
   # ce Mergerie (`scripts/test-plugins.sh`, voir CONTRIBUTING.md), après chaque changement du SDK ou du ctx et avant une release.

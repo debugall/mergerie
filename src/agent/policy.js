@@ -446,9 +446,24 @@ function argvEcriture({ bin, extra, profil, addDirs, cwd }) {
 
 /* ---------------------------------------------------------------- copilot */
 
+/* LES RESTRICTIONS QU'UN COPILOT ADMINISTRÉ DOIT PORTER (retours RSSI, R1) : ce que `conformite.exigerArgvCopilot`
+   cherche dans l'argv FINAL. Les refus réseau d'une écriture ; `write` et `shell(*)` pour une lecture. */
+const DENY_ECRITURE_COPILOT = ['shell(git push*)', 'shell(curl*)', 'shell(wget*)', 'shell(nc*)', 'shell(ssh*)', 'shell(scp*)'];
+const DENY_LECTURE_COPILOT = ['write', 'shell(*)'];
+
 function argvCopilot({ extra, kind, bin }) {
   const lecture = saveurDe(kind) === 'lecture';
   const cap = capacites(bin || 'copilot');
+  /* SOUS POLITIQUE (R1) : aucun mécanisme dégradé. Une option large dans `COPILOT_ARGS` est REFUSÉE (pas retirée en
+     silence) ; une écriture exige `--deny-tool` ET `--allow-tool`, une lecture `--deny-tool` ; Mergerie n'ajoute
+     jamais `--allow-all-tools`. Hors politique : le comportement d'avant, dégradation dite au journal. */
+  if (politique.appliquee()) {
+    const conformite = require('./conformite');
+    const larges = (extra || []).map(String).filter((x) => conformite.LARGES_COPILOT.test(x));
+    if (larges.length) conformite.refuser('copilot-argv-large', larges.join(', '));
+    if (!cap.denyTool) conformite.refuser('copilot-allege', '--deny-tool');
+    if (!lecture && !cap.allowTool) conformite.refuser('copilot-ecriture-non-restreinte', '--allow-tool');
+  }
   /* `extra` (COPILOT_ARGS) PASSE PAR LE MÊME FILTRE QUE CLAUDE : `LARGES` connaît
      `--allow-all-tools`, l'équivalent Copilot du mode large, précisément pour ce backend — le
      laisser passer intact aurait rouvert par COPILOT_ARGS ce que policy.js ferme partout
@@ -463,9 +478,7 @@ function argvCopilot({ extra, kind, bin }) {
        écrire un fichier ni lancer git. La liste blanche quand le CLI la connaît ; sinon
        `--allow-all-tools`, dit au journal ; sans aucune des deux, le CLI est trop ancien pour
        qu'on y puisse quoi que ce soit — dit aussi. */
-    const args = cap.denyTool
-      ? ["--deny-tool", "shell(git push*)", "--deny-tool", "shell(curl*)", "--deny-tool", "shell(wget*)", "--deny-tool", "shell(nc*)", "--deny-tool", "shell(ssh*)", "--deny-tool", "shell(scp*)"]
-      : [];
+    const args = cap.denyTool ? DENY_ECRITURE_COPILOT.flatMap((d) => ['--deny-tool', d]) : [];
     if (cap.allowTool) {
       for (const o of allowToolsCopilot()) args.push('--allow-tool', o);
       return { extra: sansLarge, args, lecture, note: cap.denyTool ? null : 'copilot-ecriture-non-restreinte', mode: 'copilot' };
@@ -480,7 +493,7 @@ function argvCopilot({ extra, kind, bin }) {
     return { extra: sansLarge, args: [], lecture, note: 'copilot-lecture-non-restreinte', mode: 'allege' };
   }
   return {
-    extra: sansLarge, args: ["--deny-tool", "write", "--deny-tool", "shell(*)"],
+    extra: sansLarge, args: DENY_LECTURE_COPILOT.flatMap((d) => ['--deny-tool', d]),
     lecture, note: null, mode: 'copilot',
   };
 }
@@ -522,11 +535,29 @@ function argvPermissions(p) {
   const bi = info || conformite.infoBinaire(bin);
   require('../core/events').emit('agent.lancement', {
     backend, niveau: niveauDe(bin), mode: modeSecurise() ? 'securise' : 'libre', saveur: saveurDe(kind), depot: p.cwd || null,
+    // Le niveau EFFECTIF (R1) : le mode retenu par le lanceur et les restrictions qu'il pose, par nom.
+    restrictions: { mode: pol.mode, refuses: valeursDe(pol.args, '--deny-tool'), autorises: valeursDe(pol.args, '--allow-tool').length, larges: (pol.args || []).filter((x) => /^--(allow-all|yolo|dangerously)/.test(String(x))) },
     chemin: bi ? bi.reel : bin, version: bi ? bi.version : null, empreinte: bi ? bi.empreinte : null, identite: identite || null,
   }).catch(() => {});
   return pol;
 }
+/** R1 : l'argv FINAL d'un Copilot sous politique (prompt exclu), contrôlé juste avant `spawn`. Rend le résumé à
+    écrire au journal, ou `null` (autre backend, hors politique). */
+/* `sansPreuve` : la batterie de preuve contrôle son argv sans exiger la preuve qu'elle est en train de produire. */
+function controlerArgvFinal({ backend, bin, lecture, argv, sansPreuve = false }) {
+  if (backend !== 'copilot') return null;
+  const conformite = require('./conformite');
+  const r = conformite.exigerArgvCopilot(argv, {
+    ecriture: !lecture, cap: capacites(bin), attendus: lecture ? DENY_LECTURE_COPILOT : DENY_ECRITURE_COPILOT,
+  });
+  if (r && !sansPreuve) conformite.exigerPreuveRestrictions(bin, !lecture, r.restrictions);
+  return r;
+}
+const valeursDe = (args, opt) => (args || []).map(String).flatMap((x, i, a) => (x === opt ? [a[i + 1]] : x.startsWith(`${opt}=`) ? [x.slice(opt.length + 1)] : []));
 function argvSelonMode({ backend, bin, extra = [], kind, profil = false, addDirs = [], allowedToolsProfil = [], cwd }) {
+  /* Sous politique, Copilot passe TOUJOURS par ses restrictions (R1), même en yolo : le yolo de Copilot est
+     `--allow-all-tools`, interdit en mode administré. Hors politique : inchangé. */
+  if (backend === 'copilot' && politique.appliquee()) return argvCopilot({ extra, kind, bin });
   if (!modeSecurise()) return argvYolo({ extra, kind, addDirs, backend, bin });
   if (backend === 'copilot') return argvCopilot({ extra, kind, bin });
   if (backend !== 'claude') {
@@ -716,5 +747,5 @@ module.exports = {
   OUTILS_LECTURE, INTERDITS_LECTURE, INTERDITS_ECRITURE, interditsDonnees,
   // Pour `docs/admin/COPILOT.md`, généré depuis ce code (`scripts/doc-copilot.js`).
   NOMS_ENV: [...NOMS], PREFIXES_ENV: { communs: PREFIXES_COMMUNS, ...PREFIXES },
-  allowlistEcriture, sandboxSettings, BARE_KINDS,
+  allowlistEcriture, sandboxSettings, BARE_KINDS, controlerArgvFinal, DENY_ECRITURE_COPILOT, DENY_LECTURE_COPILOT,
 };

@@ -30,6 +30,17 @@ passe maître demandé à chaque lancement. `secrets.coffre_obligatoire: true` l
 dépôt de données partagé, ni dans la sauvegarde sous une politique, ni dans l'environnement d'un agent ou d'un
 vérificateur, ni dans un message d'erreur.
 
+## Les identifiants des vérificateurs
+
+Un vérificateur exécute le code d'une branche : tout ce qu'on lui donne, ce code peut le lire. Sous une politique,
+ses variables sensibles et les fichiers à secret de son HOME jetable sont refusés par défaut
+(`verificateurs.variables`, voir `POLITIQUE.md`). Quand un projet en a besoin (registre privé), la DSI déclare
+l'exception pour ce vérificateur, et l'identifiant doit être :
+- **dédié** aux vérificateurs — jamais le jeton d'un développeur ;
+- **minimal** — lecture seule du registre, aucun droit d'écriture ni de publication ;
+- **à expiration** courte, renouvelé, et révoqué au moindre doute (`COMPROMISSION.md`).
+Un run parti seul (automatique, pipeline, chaîne de validation) ne le reçoit jamais.
+
 ## Un jeton révoqué
 
 La forge répond 401. Sous une politique, Mergerie met ce jeton en pause (1 min, doublée jusqu'à 1 h) au lieu de le

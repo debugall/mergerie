@@ -126,7 +126,19 @@ function dependancesManquantes(f) {
   return req.filter((r) => { const d = fiches.get(r); return !d || !d.actif; });
 }
 
-async function activer(nom, { persister = true } = {}) {
+/* R7 : chaque tentative d'activation, réussie, refusée ou en erreur, va sur le bus (`plugin.activation`, audité sous
+   politique). */
+async function activer(nom, o = {}) {
+  let f;
+  try { f = await activerBrut(nom, o); } catch (e) {
+    events.emit('plugin.activation', { nom, resultat: 'refuse', erreur: String((e && e.message) || e).slice(0, 200) }).catch(() => {});
+    throw e;
+  }
+  events.emit('plugin.activation', { nom, version: f && f.manifeste ? f.manifeste.version : null, origine: f ? f.origin : null,
+    resultat: f && f.actif ? 'actif' : 'erreur', erreur: f && !f.actif ? f.error || null : null }).catch(() => {});
+  return f;
+}
+async function activerBrut(nom, { persister = true } = {}) {
   exigerPluginsPermis();
   const f = fiches.get(nom);
   if (!f) throw Object.assign(new Error(`plugin inconnu : ${nom}`), { status: 404 });

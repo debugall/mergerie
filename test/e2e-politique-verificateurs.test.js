@@ -243,6 +243,75 @@ describe('Politique — vérifications automatiques coupées', () => {
     relire(COUPE);
   });
 
+  /* RETOURS RSSI, R4 : aucun secret dans un vérificateur sans exception déclarée, jamais pour un run parti seul ;
+     sensible par le NOM ou par la VALEUR ; les fichiers du HOME jetable passés au scan. Sans politique : inchangé. */
+  test('R4 : variables sensibles (nom ou valeur) refusées sous politique, exception par vérificateur, jamais en automatique', async () => {
+    const JETON = ['ghp', 'R4r4R4r4R4r4R4r4R4r4R4r4R4r4R4r4R4r4'].join('_');
+    const r = await app.api('POST', '/api/verifiers', {
+      name: 'vars-pol', kind: 'commands', commands: ['true'], timeout_s: 60, run_base: false,
+      env: `NPM_TOKEN=abc\nCONFIG=${JETON}\nLIBRE=valeur-ordinaire`, repos: [{ repo_id: repoId, mode: 'worktree' }],
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const mrId = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 2).id;
+    const lancer = () => app.api('POST', `/api/mrs/${mrId}/verify`, { verifier_id: r.body.id });
+    const pv = require('../src/verify/politique-verif');   // eslint-disable-line global-require
+    const refus = [];
+    require('../src/core/events').on('politique.refus', (x) => { refus.push(x); });   // eslint-disable-line global-require
+
+    assert.equal(pv.sensible('NPM_TOKEN', 'x'), 'nom');
+    assert.equal(pv.sensible('DB_PASSWORD', 'x'), 'nom');
+    assert.equal(pv.sensible('CONFIG', JETON), 'valeur');
+    assert.equal(pv.sensible('DATABASE_URL', 'postgres://app:Sup3rS3cret@db.interne/app'), 'valeur');
+    assert.equal(pv.sensible('KEYBOARD_LAYOUT', 'fr'), null);
+    assert.equal(pv.sensible('NODE_ENV', 'test'), null);
+
+    relire(null);
+    let l = await lancer();
+    assert.equal(l.status, 200, `sans politique, rien ne change : ${JSON.stringify(l.body)}`);
+    await calme();
+
+    relire({ verificateurs: { automatiques: true } });
+    l = await lancer();
+    assert.equal(l.status, 403, JSON.stringify(l.body));
+    assert.match(l.body.error, /NPM_TOKEN/);
+    assert.match(l.body.error, /CONFIG/);
+    assert.ok(!l.body.error.includes(JETON) && !/LIBRE/.test(l.body.error), 'les noms sensibles, jamais les valeurs');
+    const ev = refus.filter((x) => x.motif === 'variable-sensible').at(-1);
+    assert.deepEqual(ev.noms.sort(), ['CONFIG', 'NPM_TOKEN']);
+    assert.ok(!JSON.stringify(refus).includes(JETON), 'aucune valeur dans l’audit');
+
+    relire({ verificateurs: { automatiques: true, variables: { sensibles_autorisees: { 'vars-pol': ['NPM_TOKEN', 'CONFIG'] } } } });
+    l = await lancer();
+    assert.equal(l.status, 200, `exception déclarée, lancé à la main : ${JSON.stringify(l.body)}`);
+    await calme();
+    const v = app.db.prepare('SELECT * FROM verifier WHERE id = ?').get(r.body.id);
+    assert.throws(() => pv.exigerVariables(v, { automatique: true }), (e) => e.status === 403 && /parti seul|starts on its own/.test(e.message), 'jamais en automatique');
+    assert.doesNotThrow(() => pv.exigerVariables(v, { automatique: false }));
+    const c = (await app.api('GET', '/api/conformite')).body;
+    assert.deepEqual(c.exceptions.variables, [{ verificateur: 'vars-pol', variables: ['NPM_TOKEN', 'CONFIG'] }]);
+    assert.equal(JSON.stringify(c).includes(JETON), false);
+
+    // `home_fichiers` : un `.npmrc` à jeton reste dehors, sauf déclaré.
+    const faux = fs.mkdtempSync(path.join(os.tmpdir(), 'pol-r4-home-'));
+    fs.writeFileSync(path.join(faux, '.npmrc'), '//registry.interne/:_authToken=npm_r4R4r4R4\n');
+    fs.writeFileSync(path.join(faux, '.pip.conf'), '[global]\nindex-url = https://pypi.interne/simple\n');
+    const vrai = process.env.HOME;
+    const remplir = () => { const h = fs.mkdtempSync(path.join(os.tmpdir(), 'pol-r4-jetable-')); const notes = []; pv.preparerHome(h, (x) => notes.push(x)); return { h, notes }; };
+    process.env.HOME = faux;
+    try {
+      relire({ verificateurs: { home_jetable: true, home_fichiers: ['.npmrc', '.pip.conf'] } });
+      let { h, notes } = remplir();
+      assert.ok(!fs.existsSync(path.join(h, '.npmrc')), 'le fichier à jeton ne passe pas');
+      assert.ok(fs.existsSync(path.join(h, '.pip.conf')), 'un fichier sans secret passe');
+      assert.ok(notes.some((x) => /\.npmrc/.test(x)) && !notes.join('').includes('npm_r4'), 'le journal le dit, sans le contenu');
+      relire({ verificateurs: { home_jetable: true, home_fichiers: ['.npmrc'], variables: { fichiers_sensibles: ['.npmrc'] } } });
+      ({ h } = remplir());
+      assert.ok(fs.existsSync(path.join(h, '.npmrc')), 'déclaré par la DSI : recopié');
+      assert.deepEqual((await app.api('GET', '/api/conformite')).body.exceptions.fichiers, ['.npmrc']);
+    } finally { process.env.HOME = vrai; }
+    relire(COUPE);
+  });
+
   test('au retrait de la politique, l’automatique repart', async () => {
     relire(null);
     app.state.mrs['grp/app'] = [mrApi(1), mrApi(2), mrApi(3)];

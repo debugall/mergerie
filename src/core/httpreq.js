@@ -91,6 +91,7 @@ function tunnel(proxy, cible, tlsOpts, timeoutMs) {
     const port = cible.port || 443;
     const headers = /** @type {Record<string, string>} */ ({ Host: `${cible.hostname}:${port}` });
     if (proxy.username) headers['Proxy-Authorization'] = `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password || '')}`).toString('base64')}`;
+    // nosemgrep: ajinabraham.njsscan.ssrf.ssrf_node.node_ssrf -- le proxy du poste (HTTPS_PROXY), la cible passe par core/sortie.js
     const req = lib.request({
       method: 'CONNECT', hostname: proxy.hostname, port: proxy.port || (proxy.protocol === 'https:' ? 443 : 80),
       path: `${cible.hostname}:${port}`, headers,

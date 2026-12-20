@@ -75,6 +75,55 @@ function exigerCommandes(verifier, commandes, projets, projetDe = () => null) {
   }
 }
 
+/* ---------------------------------------------------------------- R4 : les variables sensibles
+
+   SOUS TOUTE POLITIQUE APPLIQUÉE (hors politique : rien ne change), une variable du vérificateur est SENSIBLE par
+   son NOM (TOKEN, SECRET, PASSWORD, KEY, CREDENTIAL, AUTH…) ou par sa VALEUR (forme de jeton, clé privée, chaîne de
+   connexion avec mot de passe, longue chaîne aléatoire). Une sensible est refusée — le run ne part pas, le message
+   et l'audit donnent les NOMS, jamais les valeurs — sauf exception déclarée pour CE vérificateur
+   (`variables.sensibles_autorisees`), et JAMAIS pour un run parti seul (automatique, pipeline) : personne ne l'a
+   lancé en connaissance de cause sur ce code-là. */
+const NOM_SENSIBLE = /(^|_)(TOKEN|SECRET|SECRETS|PASSWORD|PASSWD|PASS|PWD|KEY|APIKEY|API_KEY|CREDENTIAL|CREDENTIALS|AUTH|PRIVATE|COOKIE|SESSION|CERT)(_|$)/i;
+function sensible(nom, valeur) {
+  if (NOM_SENSIBLE.test(String(nom))) return 'nom';
+  const scan = require('../core/secrets-scan');
+  const v = String(valeur == null ? '' : valeur);
+  if (scan.scanner(v).length || scan.entropiques(v).length) return 'valeur';
+  return null;
+}
+/** Les exceptions de la politique pour ce vérificateur (par nom). */
+function exceptionsDe(verifier) {
+  const v = param('variables') || {};
+  const l = (v.sensibles_autorisees || {})[verifier && verifier.name] || [];
+  return new Set(l);
+}
+/**
+ * Refuse le run si une variable sensible n'est pas permise. `automatique` : run parti seul (aucune exception).
+ * @param {any} verifier @param {{ automatique?: boolean }} [o]
+ */
+function exigerVariables(verifier, { automatique = false } = {}) {
+  if (!politique.appliquee()) return;
+  const exceptions = automatique ? new Set() : exceptionsDe(verifier);
+  const refus = [];
+  for (const [nom, valeur] of Object.entries(verifierenv.valeurs(verifier))) {
+    const pourquoi = sensible(nom, valeur);
+    if (pourquoi && !exceptions.has(nom)) refus.push({ nom, pourquoi });
+  }
+  if (!refus.length) return;
+  const noms = refus.map((r) => r.nom).join(', ');
+  politique.signalerRefus('verificateur', { motif: 'variable-sensible', verificateur: verifier.name, noms: refus.map((r) => r.nom), automatique });
+  throw Object.assign(new Error(t(automatique ? 'err.politique.verif-variable-auto' : 'err.politique.verif-variable', { noms, nom: verifier.name })),
+    { code: 'POLITIQUE', status: 403, variables: refus.map((r) => r.nom) });
+}
+/** Les exceptions en vigueur, pour l'état de conformité : `[{ verificateur, variables }]` et les fichiers. */
+function exceptionsSensibles() {
+  const v = (politique.appliquee() && param('variables')) || {};
+  return {
+    variables: Object.entries(v.sensibles_autorisees || {}).filter(([, l]) => l.length).map(([verificateur, variables]) => ({ verificateur, variables })),
+    fichiers: [...(v.fichiers_sensibles || [])],
+  };
+}
+
 /** HOME jetable imposé, même à la main ? */
 const homeImpose = () => param('home_jetable') === true || param('isolation') === true;
 
@@ -95,6 +144,19 @@ function preparerHome(home, noter = () => {}, projets = []) {
     let st;
     try { st = fs.statSync(src); } catch { continue; }
     if (!st.isFile()) continue;
+    /* R4 : un fichier qui porte un secret (un `.npmrc` à `_authToken`) n'est recopié que s'il est déclaré
+       (`variables.fichiers_sensibles`) ; sinon il reste dehors, et le journal le dit — sans le contenu. */
+    const declares = new Set(((param('variables') || {}).fichiers_sensibles) || []);
+    if (!declares.has(rel)) {
+      let contenu = '';
+      try { contenu = fs.readFileSync(src, 'utf8'); } catch { /* illisible : rien à recopier de toute façon */ }
+      const scan = require('../core/secrets-scan');
+      if (scan.scanner(contenu).length || /_authToken\s*=\s*\S|_auth\s*=\s*\S|_password\s*=\s*\S|^\s*password\s/m.test(contenu)) {
+        noter(t('log.verify.home-fichier-secret', { fichier: rel }));
+        politique.signalerRefus('verificateur', { motif: 'fichier-sensible', fichier: rel });
+        continue;
+      }
+    }
     const dst = path.join(home, rel);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
@@ -119,4 +181,7 @@ function preparerHome(home, noter = () => {}, projets = []) {
   return { fichiers: copies, caches };
 }
 
-module.exports = { empreinteCommande, cleCouvre, exigerCommandes, homeImpose, preparerHome, relatifSur, CACHES_DIR };
+module.exports = {
+  empreinteCommande, cleCouvre, exigerCommandes, homeImpose, preparerHome, relatifSur, CACHES_DIR,
+  sensible, exigerVariables, exceptionsSensibles, NOM_SENSIBLE,
+};

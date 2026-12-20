@@ -75,9 +75,16 @@ function etat({ port: portVu = null } = {}) {
   try { ecarts.push(...require('../data/jetons').ecarts()); } catch { /* base pas prête */ }
   if (expose && politique.parametre('reseau', 'exposition') === false) ecarts.push('exposition');
   if (a.en_retard) ecarts.push('audit-en-retard');
+  // R7 : un audit obligatoire sans destination n'arrive nulle part — un écart, jamais un blocage.
+  if (politique.appliquee() && politique.parametre('audit', 'obligatoire') === true && !politique.parametre('audit', 'destination')) ecarts.push('audit-sans-destination');
   if (audit.lecteur()) ecarts.push('audit-non-ecrit');
   const reseau = inventaireReseau(portVu);
   for (const h of reseau.hors_liste) ecarts.push(`hote-hors-liste:${h}`);
+  // R3 : Docker permis à un vérificateur isolé est un écart déclaré — l'isolation tombe pour lui.
+  if (politique.appliquee() && politique.parametre('verificateurs', 'isolation') === true) {
+    const d = politique.parametre('verificateurs', 'docker');
+    for (const n of d === true ? ['*'] : Array.isArray(d) ? d : []) ecarts.push(`docker-autorise:${n}`);
+  }
   return {
     mergerie: version,
     politique: { etat: p.etat, version: p.version, organisation: p.organisation, expire_le: p.expire_le, signee: p.etat === 'appliquee' },
@@ -90,11 +97,25 @@ function etat({ port: portVu = null } = {}) {
     audit: { actif: audit.actif(), destination: a.destination, retard: a.retard, en_retard: a.en_retard, erreur: a.erreur, derniere_expedition: a.derniere_expedition },
     conforme: p.etat === 'appliquee' && !ecarts.length,
     ecarts,
+    /* R4 : les EXCEPTIONS que la politique a déclarées (identifiants sensibles permis à un vérificateur lancé à la
+       main, fichiers à secret recopiés dans le HOME jetable). Voulues, donc pas des écarts — mais visibles du SIEM. */
+    exceptions: exceptionsPolitique(),
+    // R3 : la boucle locale vue par un vérificateur isolé (ports en écoute, joignables, moteurs fermés). Null sans `isolation`.
+    boucle_locale: (() => { try { return require('../verify/isolation').inventaire(); } catch { return null; } })(),
   };
 }
 
+function exceptionsPolitique() {
+  if (!politique.appliquee()) return { variables: [], fichiers: [], docker: [] };
+  const d = politique.parametre('verificateurs', 'docker');
+  // R3 : Docker permis = l'isolation tombe pour ces vérificateurs (un conteneur monte ce qu'il veut) — dit au SIEM.
+  return { ...require('../verify/politique-verif').exceptionsSensibles(), docker: d === true ? ['*'] : Array.isArray(d) ? d : [] };
+}
+
 /* L'empreinte de ce qui compte (pas de l'heure ni du retard exact) : un changement réel déclenche l'événement. */
-const signature = (e) => crypto.createHash('sha256').update(JSON.stringify({ ...e, audit: { ...e.audit, retard: undefined, derniere_expedition: undefined, erreur: undefined } })).digest('hex');
+const signature = (e) => crypto.createHash('sha256').update(JSON.stringify({ ...e, audit: { ...e.audit, retard: undefined, derniere_expedition: undefined, erreur: undefined },
+  // Les ports en écoute bougent sans cesse (un serveur de dev qui démarre) : seule la règle compte pour « un changement ».
+  boucle_locale: e.boucle_locale ? { ...e.boucle_locale, ports_ecoute: undefined, joignables: undefined } : null })).digest('hex');
 
 /** Émet `conformite.etat` si `force` ou si l'état a changé depuis la dernière émission. */
 function annoncer(force = false) {

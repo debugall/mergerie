@@ -1,0 +1,29 @@
+{
+  "version": "pilote-2027-01",
+  "organisation": "acme",
+  "emise_le": "2027-01-04",
+  "expire_le": "2027-04-04",
+
+  "agents": {
+    "mode": "secure",
+    "backends_autorises": ["copilot"],
+    "versions_min": { "copilot": "1.0.0" },
+    "copilot": { "identite": "cli", "exiger_prouve": true }
+  },
+  "plugins": { "actifs": false },
+  "verificateurs": {
+    "automatiques": false,
+    "home_jetable": true,
+    "isolation": true,
+    "docker": false,
+    "reseau_autorise": ["registry.npmjs.org", "repo.maven.apache.org"],
+    "limites": { "memoire_mo": 4096, "processus": 512, "fichier_mo": 2048, "sortie_mo": 200 }
+  },
+  "pipelines": { "actifs": false },
+  "partage": { "actif": false },
+  "reseau": { "exposition": false, "rotation_jeton_minutes": 60, "connexions": "refuser" },
+  "audit": { "obligatoire": true, "retard_max_minutes": 60, "destination": "https://siem.acme.example/mergerie", "entete": "Authorization: Bearer <jeton-d-ingestion>", "retention_jours": 90 },
+  "secrets": { "coffre_obligatoire": true, "expiration_obligatoire": true },
+  "mises_a_jour": { "autorisees": false },
+  "forges": { "hotes_autorises": ["gitlab.acme.example", "jira.acme.example"] }
+}

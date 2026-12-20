@@ -19,6 +19,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 const events = require('./events');
 const modelarge = require('./modelarge');
 
@@ -88,6 +89,13 @@ const T = {
   signature: (v) => estObjet(v) && Object.keys(v).every((k) => ['depuis', 'signataires'].includes(k))
     && /^[0-9a-f]{7,40}$/i.test(String(v.depuis || '')) && Array.isArray(v.signataires) && v.signataires.length > 0
     && v.signataires.every((x) => typeof x === 'string' && /^\S+\s+(ssh-|ecdsa-|sk-)/.test(x.trim())),
+  /* R4 : `{ sensibles_autorisees: { "<vérificateur>": ["NPM_TOKEN"] }, fichiers_sensibles: [".npmrc"] }`. */
+  variablesVerif: (v) => estObjet(v) && Object.entries(v).every(([k, x]) => ({
+    sensibles_autorisees: () => estObjet(x) && Object.values(x).every((l) => Array.isArray(l)
+      && l.every((n) => typeof n === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(n))),
+    fichiers_sensibles: () => Array.isArray(x) && x.every((f) => typeof f === 'string' && f.trim() !== ''
+      && !/^([\\/]|[A-Za-z]:)/.test(f) && !f.split(/[\\/]+/).includes('..')),
+  }[k] || (() => false))()),
   joursCategories: (v) => estObjet(v) && Object.values(v).every((x) => Number.isInteger(x) && x > 0),
 };
 const SCHEMA = {
@@ -105,6 +113,9 @@ const SCHEMA = {
     automatiques: T.bool, commandes_autorisees: T.commandes,
     home_jetable: T.bool, home_fichiers: T.cheminsHome, home_caches: T.cheminsHome,
     isolation: T.bool, lecture_interdite: T.cheminsLecture, reseau_autorise: T.hotes, docker: T.docker, limites: T.limites,
+    variables: T.variablesVerif,
+    // R3 : la liste blanche des ports de la boucle locale ; absente, la boucle reste ouverte (décision du 20 déc. 2026).
+    ports_locaux: (v) => Array.isArray(v) && v.every((x) => Number.isInteger(x) && x > 0 && x < 65536),
   },
   pipelines: { actifs: T.bool },
   partage: {
@@ -121,7 +132,10 @@ const SCHEMA = {
       && Number.isInteger(x) && x > 0),
     connexions: (v) => v === 'signaler' || v === 'refuser',
   },
-  audit: { destination: T.destination, retention_jours: T.entier, entete: (v) => typeof v === 'string' && /^[\w-]+:\s*\S/.test(v),
+  /* R7 : `obligatoire` — sans destination, ou SIEM muet au-delà de `retard_max_minutes`, le poste est en ÉCART de
+     conformité (décision du 20 déc. 2026 : jamais un blocage). */
+  audit: { obligatoire: T.bool, retard_max_minutes: (v) => Number.isInteger(v) && v >= 1,
+    destination: T.destination, retention_jours: T.entier, entete: (v) => typeof v === 'string' && /^[\w-]+:\s*\S/.test(v),
     ca: (v) => typeof v === 'string' && /-----BEGIN CERTIFICATE-----/.test(v) },
   retention: { historique_jours: T.entier, mr_jours: T.entier, categories: T.joursCategories },
   secrets: { coffre_obligatoire: T.bool, expiration_obligatoire: T.bool },
@@ -158,13 +172,100 @@ function proprietaireSur(stats) {
 
 const cleDe = (dossier) => path.join(dossier, 'mergerie-policy.pub');
 
+/* ---------------------------------------------------------------- R6 : les ACL
+
+   Le propriétaire root et les bits de mode ne disent pas tout : une ACL étendue peut donner l'écriture à un
+   utilisateur ordinaire sur un fichier `root 0644`. Sous Windows, `uid` vaut toujours 0 : seules les ACL NTFS
+   parlent. Chaque lecteur rend la liste des entrées qui laissent ÉCRIRE un compte qui n'est pas administrateur ;
+   un outil absent ou illisible vaut refus (fail-closed). Lus à chaque relecture, comme le reste. */
+const DROITS_ECRITURE_MAC = /\b(write|append|delete|add_file|add_subdirectory|delete_child|writeattr|writeextattr|writesecurity|chown)\b/;
+const ADMINS_MAC = new Set(['user:root', 'group:wheel', 'group:admin']);
+/** macOS, sortie de `ls -led` : les entrées `allow` qui donnent l'écriture à un autre que root, wheel ou admin. */
+function aclMac(sortie) {
+  const out = [];
+  for (const l of String(sortie || '').split('\n')) {
+    const m = /^\s*\d+:\s+(user|group):(\S+)\s+(?:inherited\s+)?(allow|deny)\s+(.+)$/.exec(l);
+    if (!m || m[3] !== 'allow') continue;
+    if (!ADMINS_MAC.has(`${m[1]}:${m[2]}`) && DROITS_ECRITURE_MAC.test(m[4])) out.push(`${m[1]}:${m[2]}`);
+  }
+  return out;
+}
+/** Linux, sortie de `getfacl -c` : les entrées NOMMÉES (utilisateur ou groupe) qui écrivent, masque compris. */
+function aclLinux(sortie) {
+  const lignes = String(sortie || '').split('\n').map((l) => l.replace(/#.*$/, '').trim()).filter(Boolean);
+  const masque = lignes.map((l) => /^mask::([rwx-]{3})/.exec(l)).find(Boolean);
+  if (masque && masque[1][1] !== 'w') return [];
+  const out = [];
+  for (const l of lignes) {
+    const m = /^(user|group):([^:]+):([rwx-]{3})/.exec(l);
+    if (m && m[3][1] === 'w' && m[2] !== 'root') out.push(`${m[1]}:${m[2]}`);
+  }
+  return out;
+}
+/* Windows : SYSTEM, Administrateurs, TrustedInstaller — par SID, jamais par nom (les noms sont traduits). */
+const ADMINS_WIN = new Set(['S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0']);
+// WriteData, AppendData, WriteEA, DeleteChild, WriteAttributes, Delete, WRITE_DAC, WRITE_OWNER, GENERIC_ALL, GENERIC_WRITE.
+const ECRITURE_WIN = 0x2 | 0x4 | 0x10 | 0x40 | 0x100 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x40000000;
+/** Windows, lignes `PROPRIETAIRE|<sid>` puis `<sid>|Allow|<droits>` : propriétaire non admin, ou un non-admin qui écrit. */
+function aclWindows(sortie) {
+  const out = [];
+  let proprietaire = null;
+  for (const l of String(sortie || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+    const p = l.split('|');
+    if (p[0] === 'PROPRIETAIRE') { proprietaire = p[1]; continue; }
+    if (p.length < 3 || p[1] !== 'Allow') continue;
+    if (!ADMINS_WIN.has(p[0]) && (Number(p[2]) & ECRITURE_WIN)) out.push(p[0]);
+  }
+  if (!proprietaire) return ['proprietaire-illisible'];
+  if (!ADMINS_WIN.has(proprietaire)) out.push(`proprietaire:${proprietaire}`);
+  return out;
+}
+/** Les comptes non administrateurs qui peuvent écrire `p` (vide : sûr). Fail-closed : un outil qui échoue rend un refus. */
+function ecrituresTierces(p) {
+  const lancer = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 15000, windowsHide: true });
+  if (process.platform === 'darwin') {
+    const r = lancer('/bin/ls', ['-led', p]);
+    return r.status === 0 ? aclMac(r.stdout) : ['acl-illisible'];
+  }
+  if (process.platform === 'win32') {
+    const lp = String(p).replace(/'/g, "''");
+    const script = `$a = Get-Acl -LiteralPath '${lp}'; 'PROPRIETAIRE|' + (New-Object Security.Principal.NTAccount($a.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value; `
+      + "$a.Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value + '|' + $_.AccessControlType + '|' + [int]$_.FileSystemRights }";
+    const r = lancer('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]);
+    return r.status === 0 ? aclWindows(r.stdout) : ['acl-illisible'];
+  }
+  // Linux : une ACL étendue se voit au `+` de `ls -ld` ; sans elle, les bits de mode suffisent (déjà contrôlés).
+  const l = lancer('ls', ['-ld', p]);
+  if (l.status !== 0) return ['acl-illisible'];
+  if (!/^\S{10}\+/.test(String(l.stdout))) return [];
+  const g = lancer('getfacl', ['-c', '--absolute-names', p]);
+  return g.status === 0 ? aclLinux(g.stdout) : ['acl-illisible'];
+}
+
+/* UN POSTE ADMINISTRÉ SE RECONNAÎT À SA CLÉ (retours RSSI, R5) : la DSI y a déposé `mergerie-policy.pub` dans le
+   dossier système. Si la politique en disparaît ensuite (retirée, renommée, perdue à une mise à jour), le poste ne
+   revient pas en silence au fonctionnement standard : mode restreint, raison `absente`. Un poste jamais administré
+   n'a pas ce dossier : inchangé. La variable `MERGERIE_SECURITY_POLICY` (que l'utilisateur contrôle) n'est plus la
+   seule à pouvoir l'exiger. */
+function administreParDossier(dossier) {
+  try { return fs.existsSync(cleDe(dossier)); } catch { return false; }
+}
+
 function lireFichier(fichier, { systeme }) {
   const dossier = path.dirname(fichier);
   const sig = `${fichier}.sig`;
   const cle = cleDe(dossier);
-  /* SOUS WINDOWS, `fs.stat().uid` vaut toujours 0 : le contrôle ne vérifierait rien, on ne le fait
-     donc pas. La politique s'applique (signature, schéma et expiration restent vérifiés), et c'est
-     à la DSI de s'assurer des droits du fichier au déploiement — dit dans l'état et à l'écran. */
+  /* SOUS WINDOWS, `fs.stat().uid` vaut toujours 0 : le propriétaire et les droits se lisent dans les ACL NTFS
+     (PowerShell `Get-Acl`, par SID). */
+  if (systeme && process.platform === 'win32') {
+    /* R6 : sous Windows, les ACL NTFS — propriétaire administrateur, et aucun compte ordinaire ne peut écrire le
+       fichier, la signature, la clé ou le dossier. Avant R6, rien n'était vérifié (à la charge de la DSI). */
+    for (const p of [fichier, sig, cle, dossier]) {
+      if (!fs.existsSync(p)) continue;
+      const tiers = ecrituresTierces(p);
+      if (tiers.length) return { erreur: 'proprietaire', detail: tiers.map((x) => `${path.basename(p)} : ${x}`) };
+    }
+  }
   if (systeme && process.platform !== 'win32') {
     /* FAIL-CLOSED : un fichier absent est refusé plus bas (signature, clé illisibles) ; tout autre échec
        de lecture des droits refuse la politique plutôt que de sauter le contrôle. */
@@ -173,6 +274,12 @@ function lireFichier(fichier, { systeme }) {
       try { stats.push(fs.statSync(p)); } catch (e) { if (e.code !== 'ENOENT') return { erreur: 'proprietaire' }; }
     }
     if (!proprietaireSur(stats)) return { erreur: 'proprietaire' };
+    // R6 : root et 0644 ne suffisent pas — une ACL étendue peut donner l'écriture à un utilisateur ordinaire.
+    for (const p of [fichier, sig, cle, dossier]) {
+      if (!fs.existsSync(p)) continue;
+      const tiers = ecrituresTierces(p);
+      if (tiers.length) return { erreur: 'proprietaire', detail: tiers.map((x) => `${path.basename(p)} : ${x}`) };
+    }
   }
   let brut;
   try { brut = fs.readFileSync(fichier); } catch { return { erreur: 'illisible' }; }
@@ -208,7 +315,7 @@ function calculer(maintenant = new Date()) {
   /* Le fichier désigné par la variable et absent vaut « pas de politique » : c'est ainsi qu'un
      test la retire. Seule l'exigence (`MERGERIE_SECURITY_POLICY=managed`) rend l'absence fatale. */
   if (!fichier || (!systeme && !fs.existsSync(fichier))) {
-    if (EXIGEE) return { ...base, etat: 'restreint', raison: 'absente', chemin: fichier };
+    if (EXIGEE || administreParDossier(DOSSIER_SYSTEME)) return { ...base, etat: 'restreint', raison: 'absente', chemin: fichier || FICHIER_SYSTEME };
     return { ...base, etat: 'absente', raison: null };
   }
   const origine = systeme ? 'systeme' : 'variable';
@@ -220,13 +327,10 @@ function calculer(maintenant = new Date()) {
   return { ...base, etat: 'appliquee', raison: null, doc: lu.doc, origine, chemin: fichier, empreinte: lu.empreinte };
 }
 
-/* Qui garantit que l'utilisateur ne peut pas modifier le fichier : Mergerie (propriétaire root
-   vérifié), la DSI (Windows : droits posés au déploiement, non lisibles ici), ou personne
-   (`MERGERIE_POLICY_FILE`, réservée aux tests). */
-const droitsDe = (origine, plateforme = process.platform) => {
-  if (origine === 'variable') return 'dispense';
-  return plateforme === 'win32' ? 'dsi' : 'verifies';
-};
+/* Qui garantit que l'utilisateur ne peut pas modifier le fichier : Mergerie (propriétaire et ACL vérifiés, sur les
+   trois systèmes depuis R6), ou personne (`MERGERIE_POLICY_FILE`, réservée aux tests). */
+// eslint-disable-next-line no-unused-vars
+const droitsDe = (origine, plateforme = process.platform) => (origine === 'variable' ? 'dispense' : 'verifies');
 
 const cle = (e) => `${e.etat}|${e.raison || ''}|${e.empreinte || ''}`;
 
@@ -289,6 +393,9 @@ const appliquee = () => courant.etat === 'appliquee';
 const pluginsCoupes = () => courant.etat !== 'absente'
   && !(courant.etat === 'appliquee' && courant.doc.plugins && courant.doc.plugins.actifs === true);
 const restreint = () => courant.etat === 'restreint';
+/* PIPELINES COUPÉS PAR LA POLITIQUE (R5) : `pipelines.actifs: false` ne coupe pas que les déclencheurs (le réglage
+   superposé) — aucun pipeline ne se crée, ne s'importe, ne se lance ni n'avance, même à la main ou par l'API. */
+const pipelinesCoupes = () => appliquee() && !!courant.doc.pipelines && courant.doc.pipelines.actifs === false;
 /* LE MODE SÉCURISÉ IMPOSÉ (P1) : tout ce qui suit sur l'agent ne joue que là. Sans politique, ou sous une
    politique qui ne dit rien de `agents.mode`, rien ne change. */
 /** La liste des options interdites en vigueur : celle de la politique, sinon le défaut sous mode sécurisé. */
@@ -454,9 +561,9 @@ courant = calculer();
 
 module.exports = {
   NOM, FICHIER_SYSTEME, FICHIER_VARIABLE, EXIGEE, RELECTURE_MS, JOURS_ALERTE,
-  relire, etat, appliquee, restreint, valide, pluginsCoupes, agentsSecurises, argsInterdits, agents, doc, parametre, surChangement, verifsAutoInterdites,
+  relire, etat, appliquee, restreint, valide, pluginsCoupes, pipelinesCoupes, agentsSecurises, argsInterdits, agents, doc, parametre, surChangement, verifsAutoInterdites,
   demarrerRelecture, arreterRelecture,
   imposes, superposer, contraindre, violation, ecarts, signalerRefus, normaliserUrl, hoteDe,
   // exposés pour les tests unitaires
-  valider, proprietaireSur, droitsDe, SCHEMA,
+  valider, proprietaireSur, droitsDe, SCHEMA, administreParDossier, aclMac, aclLinux, aclWindows, ecrituresTierces,
 };

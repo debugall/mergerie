@@ -192,7 +192,9 @@ you with the tab closed.
   environment, the forge token out of the clone, and every agent output block tied to the nonce of its
   own run. Organizations can enforce settings with a signed security policy
   ([managed mode](./docs/admin/POLITIQUE.md)), and ship a tamper-evident audit trail to their SIEM
-  ([audit](./docs/admin/AUDIT.md)). A lost workstation is handled in one gesture — *Forget this workstation*
+  ([audit](./docs/admin/AUDIT.md)); each policy key is mapped to the code that applies it and the test that
+  proves it ([compliance matrix](./docs/admin/CONFORMITE.md)), and each release ships with its SBOM and archive
+  checksum ([supply chain](./docs/admin/CHAINE-APPROVISIONNEMENT.md)). A lost workstation is handled in one gesture — *Forget this workstation*
   erases its tokens and lists those to revoke ([compromise guide](./docs/admin/COMPROMISSION.md)).
 - 🤝 **[Contributing](./CONTRIBUTING.md)** — how to report a bug or an idea, how to run it in dev, and why
   **pull requests are not accepted**: Mergerie is written by one maintainer, who stays its only rights holder.

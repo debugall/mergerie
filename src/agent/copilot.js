@@ -162,6 +162,9 @@ async function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
   agentpolicy.exigerBudget();                // le plafond du jour, avant de dépenser
   const flags = [...pol.extra, ...pol.args];
   flags.push(...agentpolicy.argsMaxTurns(backend, flags));
+  // R1 : sous politique, l'argv réellement transmis porte les restrictions attendues — ou rien ne part.
+  const effectif = agentpolicy.controlerArgvFinal({ backend, bin: COPILOT_BIN, lecture: pol.lecture, argv: flags });
+  if (effectif) onLog(t('agents.log.copilot-effectif', { refuses: effectif.refuses.join(', '), autorises: effectif.autorises }));
   prompt = require('../core/nonfiable').avecPreambule(prompt);   // ce qui est balisé comme donnée est dit tel
   return new Promise((resolve, reject) => {
     // flags additionnels placés AVANT le prompt ; la forme du prompt (`-p`, `exec`) est celle du backend

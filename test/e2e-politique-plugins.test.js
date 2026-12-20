@@ -97,6 +97,14 @@ describe('Politique — plugins coupés à chaud', () => {
     // Rien d'effacé : l'état « activé », toujours là pour le retour.
     assert.deepEqual(app.db.prepare('SELECT * FROM plugin_state WHERE name = ?').get(NOM), etatAvant);
     assert.equal(actif(), false, 'ni le scan ni un enable n’a relancé le plugin');
+    // R8 : aucun worker vivant ; un démarrage (le même chemin qu'un redémarrage de Mergerie) n'en crée pas.
+    assert.equal(plugins.fiche(NOM).hote, null, 'aucun worker');
+    await plugins.demarrer({ log: () => {} });
+    assert.equal(actif(), false, 'un démarrage sous politique ne relance rien');
+    assert.equal(plugins.fiche(NOM).hote, null, 'toujours aucun worker');
+    // Un appel direct au module (hors HTTP) est refusé aussi.
+    await assert.rejects(plugins.activer(NOM), /politique|policy/i);
+    assert.equal(actif(), false);
   });
 
   test('pipeline à nœud de plugin suspendu : ni lancé, ni armé, ni enregistré avec ce nœud ; le lancement en cours n’est pas touché', async () => {
@@ -187,5 +195,81 @@ describe('Politique — plugins coupés à chaud', () => {
     assert.equal(actif(), false);
     relire(null);
     await attendreServeur(async () => actif(), 'revient au retrait de la politique');
+  });
+
+  /* RETOURS RSSI, R5 : une clé du schéma qui ne fait rien n'existe pas. `mises_a_jour.autorisees: false` refuse le seul
+     code que Mergerie va chercher en ligne (plugin installé depuis git, plugin mis à jour) ; `pipelines.actifs: false`
+     coupe les pipelines pour de bon, l'API comprise — pas seulement leurs déclencheurs. Sans politique : rien ne change. */
+  test('R5 : `mises_a_jour.autorisees: false` refuse l’installation depuis git et la mise à jour d’un plugin, pas le dossier local', async () => {
+    const MAJ = [['POST', '/api/plugins/install', { url: 'file:///nulle-part/plugin.git' }], ['POST', `/api/plugins/${NOM}/update`]];
+    const codes = async () => { const out = []; for (const [m, u, b] of MAJ) out.push((await app.api(m, u, b)).body.code || null); return out; };
+    relire(null);
+    assert.ok((await codes()).every((c) => c !== 'POLITIQUE_MISES_A_JOUR'), 'sans politique : rien ne change');
+    relire({ plugins: { actifs: true } });
+    assert.ok((await codes()).every((c) => c !== 'POLITIQUE_MISES_A_JOUR'), 'politique muette sur les mises à jour : rien ne change');
+    relire({ plugins: { actifs: true }, mises_a_jour: { autorisees: false } });
+    refus.length = 0;
+    for (const [m, u, b] of MAJ) {
+      const r = await app.api(m, u, b);
+      assert.equal(r.status, 403, `${m} ${u}`);
+      assert.equal(r.body.code, 'POLITIQUE_MISES_A_JOUR');
+    }
+    assert.deepEqual(refus.map((x) => x.quoi), ['mises-a-jour', 'mises-a-jour']);
+    const local = await app.api('POST', '/api/plugins/install', { path: FIXTURE });
+    assert.notEqual(local.body.code, 'POLITIQUE_MISES_A_JOUR', 'installer depuis un dossier du poste reste permis');
+    relire(null);
+    await attendreServeur(async () => actif(), 'actif au retrait');
+  });
+
+  test('R5 : `pipelines.actifs: false` — rien ne se crée, ne se lance ni n’avance, même par l’API ; arrêter reste permis', async () => {
+    relire(null);
+    const p = (await app.api('POST', '/api/pipelines', { name: 'Gelé', definition: AVEC() })).body;
+    const run = (await app.api('POST', `/api/pipelines/${p.uid}/runs`, { entrees: {} })).body.id;
+    await attendreServeur(async () => { const b = passage(run, 'b'); return !!(b && b.ref_kind === 'plugin'); }, 'le nœud attend le plugin');
+    const token = JSON.parse(passage(run, 'b').state_json).token;
+
+    relire({ plugins: { actifs: true }, pipelines: { actifs: false } });
+    assert.equal(politique.pipelinesCoupes(), true);
+    assert.equal((await app.api('GET', '/api/pipelines')).status, 200, 'la lecture reste servie');
+    refus.length = 0;
+    const ecritures = [
+      ['POST', '/api/pipelines', { name: 'x', definition: SANS() }], ['POST', '/api/pipelines/import', {}],
+      ['PUT', `/api/pipelines/${p.uid}`, {}], ['POST', `/api/pipelines/${p.uid}/runs`, { entrees: {} }],
+      ['POST', `/api/pipelines/${p.uid}/duplicate`], ['POST', `/api/pipeline-runs/${run}/advance`],
+      ['POST', `/api/pipeline-runs/${run}/rerun`], ['POST', '/api/pipelines-tick'],
+    ];
+    for (const [m, u, b] of ecritures) {
+      const r = await app.api(m, u, b);
+      assert.equal(r.status, 403, `${m} ${u} → ${r.status}`);
+      assert.equal(r.body.code, 'POLITIQUE_PIPELINES');
+    }
+    assert.equal(refus.filter((x) => x.quoi === 'pipelines').length, ecritures.length, 'chaque refus est journalisé');
+    // Le lancement en cours est GELÉ : le plugin finit son nœud, le moteur n'avance pas.
+    assert.equal((await app.api('POST', `/api/plugins/${NOM}/finir`, { token, result: { issue: 'done' } })).body.ok, true);
+    await moteur.avancer(run);
+    assert.notEqual((await app.api('GET', `/api/pipeline-runs/${run}`)).body.etat, 'termine', 'gelé tant que la politique coupe');
+
+    // R9 : rien ne repart au redémarrage (même chemin que le démarrage du serveur), aucun déclencheur ne lance,
+    // et le réglage local ne rallume rien.
+    await moteur.demarrage();
+    assert.notEqual((await app.api('GET', `/api/pipeline-runs/${run}`)).body.etat, 'termine', 'pas au redémarrage');
+    const runsAvant = app.db.prepare('SELECT COUNT(*) n FROM pipeline_run').get().n;
+    await require('../src/jobs/pipeline').tick();   // eslint-disable-line global-require
+    assert.equal(app.db.prepare('SELECT COUNT(*) n FROM pipeline_run').get().n, runsAvant, 'aucun déclencheur ne lance');
+    const activ = await app.api('PUT', '/api/config', { pipelines_enabled: '1' });
+    assert.notEqual((await app.api('GET', '/api/config')).body.pipelines_enabled, '1', `activation locale sans effet (${activ.status})`);
+    assert.equal(require('../src/jobs/pipeline/actif').actif(), false);   // eslint-disable-line global-require
+
+    // Rendus : le lancement reprend et finit.
+    relire({ plugins: { actifs: true } });
+    await attendreServeur(async () => (await app.api('GET', `/api/pipeline-runs/${run}`)).body.etat === 'termine', 'le lancement reprend et finit');
+
+    // Coupés de nouveau : arrêter reste permis (ne fait que retirer).
+    const run2 = (await app.api('POST', `/api/pipelines/${p.uid}/runs`, { entrees: {} })).body.id;
+    await attendreServeur(async () => !!passage(run2, 'b'), 'second lancement parti');
+    relire({ plugins: { actifs: true }, pipelines: { actifs: false } });
+    const stop = await app.api('POST', `/api/pipeline-runs/${run2}/stop`);
+    assert.notEqual(stop.body.code, 'POLITIQUE_PIPELINES');
+    relire(null);
   });
 });

@@ -25,9 +25,14 @@ suivante : ce qui tourne déjà se termine sous la version avec laquelle il a é
 
 ## Contrôles au chargement
 
-1. **Propriétaire** (macOS, Linux) : le fichier, sa signature, la clé et le dossier appartiennent à
-   root et ne sont modifiables ni par le groupe ni par les autres. Sous Windows, ce contrôle n'est pas
-   fait : **la DSI doit s'assurer des droits du fichier** (voir *Windows*).
+1. **Propriétaire et ACL**, sur le fichier, sa signature, la clé et le dossier, **à chaque relecture** (toutes les
+   5 minutes) :
+   - macOS, Linux : propriétaire root, ni le groupe ni les autres ne peuvent écrire, et **aucune ACL étendue** ne
+     donne l'écriture à un compte autre que root (macOS : `wheel`, `admin` admis), lue par `ls -le` sous macOS,
+     `getfacl` sous Linux ;
+   - Windows : **ACL NTFS** lues par SID (`Get-Acl`) — propriétaire SYSTEM, Administrateurs ou TrustedInstaller,
+     et aucun autre compte ne peut écrire (voir *Windows*).
+   Un outil qui échoue vaut refus.
 2. **Signature** Ed25519 valide avec la clé publique du dossier.
 3. **Schéma** strict : un champ inconnu est refusé (une faute de frappe ne doit pas passer pour une
    règle posée).
@@ -66,7 +71,9 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
     "lecture_interdite": ["~/clients", "/srv/secrets"],
     "reseau_autorise": ["registry.npmjs.org", "*.interne.acme.fr"],
     "docker": ["integration"],
-    "limites": { "memoire_mo": 4096, "processus": 512, "fichier_mo": 2048, "sortie_mo": 200 }
+    "limites": { "memoire_mo": 4096, "processus": 512, "fichier_mo": 2048, "sortie_mo": 200 },
+    "variables": { "sensibles_autorisees": { "integration": ["NPM_TOKEN"] }, "fichiers_sensibles": [".npmrc"] },
+    "ports_locaux": [5432, 6379]
   },
   "pipelines": { "actifs": false },
   "partage": {
@@ -81,7 +88,7 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
   },
   "reseau": { "exposition": false, "port": 4319, "rotation_jeton_minutes": 60,
               "debit": { "ecritures_minute": 120, "lancements_minute": 30, "flux_sse": 32 }, "connexions": "signaler" },
-  "audit": { "destination": "https://siem.acme.fr/ingest/mergerie", "entete": "Authorization: Bearer …", "retention_jours": 365 },
+  "audit": { "obligatoire": true, "retard_max_minutes": 60, "destination": "https://siem.acme.fr/ingest/mergerie", "entete": "Authorization: Bearer …", "retention_jours": 365 },
   "retention": { "historique_jours": 90, "mr_jours": 180, "categories": { "sessions": 90, "reviews": 365 } },
   "secrets": { "coffre_obligatoire": true, "expiration_obligatoire": true },
   "mises_a_jour": { "autorisees": false },
@@ -91,6 +98,11 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
 
 `version` et `expire_le` sont obligatoires ; tout le reste est facultatif.
 
+**Profil pilote : `docs/admin/mergerie-policy.pilote.json`.** La politique stricte recommandée pour un pilote :
+Copilot seul, prouvé, identité du CLI ; vérificateurs isolés, sans Docker, jamais partis seuls ; ni plugin, ni
+pipeline, ni partage, ni mise à jour en ligne ; poste non exposé, hôtes sortants hors liste refusés ; coffre et audit
+obligatoires. Remplacez l'organisation, les hôtes et la destination de l'audit, puis signez-le.
+
 **Point de départ : `docs/admin/mergerie-policy.exemple.json`.** Il porte **chaque** clé du schéma, avec des valeurs
 plausibles, et un test vérifie qu'il reste valide et complet. Copiez-le, **retirez ce que vous ne voulez pas
 imposer** (une clé absente ne contraint rien), remplacez les valeurs d'exemple — empreintes `0000…`/`1111…`
@@ -98,14 +110,21 @@ imposer** (une clé absente ne contraint rien), remplacez les valeurs d'exemple 
 signataires, commit `depuis`, hôtes, dépôt imposé —, puis signez-le (*Outil de signature*). Le JSON n'admet pas de
 commentaires : chaque clé est expliquée dans ce guide.
 
-### Ce que la v1 applique déjà
+### Ce que la politique applique
+
+Chaque clé du schéma est appliquée ; aucune n'est « lue seulement ». La correspondance clé → code → test, et les
+contournements fermés (API, import, profils, pipelines, jobs en file), sont dans **`docs/admin/CONFORMITE.md`**,
+généré et contrôlé par `npm run check:docs` : une clé ajoutée sans application ni test fait échouer la vérification.
+Un poste où la DSI a déposé la clé publique (`mergerie-policy.pub`) dans le dossier système reste administré si la
+politique en disparaît : mode restreint, raison `absente`, jamais un retour silencieux au standard.
 
 | Paramètre | Effet |
 |---|---|
 | `agents.mode: "secure"` | le mode de l'agent est sécurisé, quel que soit le réglage du poste |
 | `verificateurs.automatiques: false` | la review automatique à l'arrivée d'une MR et la re-review d'un rapport périmé sont coupées, **ainsi que les vérifications parties seules** (voir *Vérificateurs*) |
 | `verificateurs.*` (autres clés) | liste blanche de commandes, HOME jetable, isolation système, réseau, limites (voir *Vérificateurs*) |
-| `pipelines.actifs: false` | les pipelines sont coupés |
+| `pipelines.actifs: false` | les pipelines sont coupés : aucun déclencheur, et par l'API aucune création, aucun import, aucun lancement ni rejeu ; les lancements ouverts sont gelés et reprennent au retrait. Arrêter reste permis |
+| `mises_a_jour.autorisees: false` | aucun code chargé en ligne : installation d'un plugin depuis git et mise à jour d'un plugin refusées (Mergerie ne se met jamais à jour seul) ; installer depuis un dossier du poste reste permis |
 | `retention.historique_jours`, `retention.mr_jours` | la rétention de l'historique et des MR fermées est imposée |
 | `agents.backends_autorises` | un backend hors liste est refusé à l'enregistrement **et au lancement**, sans bascule vers un autre |
 | `agents.args_interdits` | une option interdite est refusée à l'enregistrement et au lancement ; absente, sous `agents.mode: "secure"`, le défaut est `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls`, `--yolo`, `--config-dir`, `--additional-mcp-config` |
@@ -168,8 +187,16 @@ chaque lancement, Mergerie relit le binaire en tâche de fond : `--version` avec
 tentative, son chemin réel et son empreinte SHA-256. Un échec refuse le lancement ; il ne bascule jamais en
 rapport simulé.
 - `versions_min` : la version doit être au moins celle-ci. Pour Copilot, le chemin réel doit aussi appartenir au
-  paquet `@github/copilot`, l'installation npm normale comprise, et le CLI doit connaître `--deny-tool`. Un
-  Copilot qui ne sait pas se restreindre (niveau `allege`) est refusé.
+  paquet `@github/copilot`, l'installation npm normale comprise.
+- **Sous toute politique appliquée, clé ou non : aucun Copilot dégradé.** `--deny-tool` est exigé (un Copilot de
+  niveau `allege` est refusé, lecture comprise) et `--allow-tool` aussi pour une écriture : Mergerie n'ajoute plus
+  jamais `--allow-all-tools`. Une option large (`--allow-all-tools`, `--allow-all`, `--allow-all-paths`,
+  `--allow-all-urls`, `--yolo`) venue de `COPILOT_ARGS`, des arguments de l'agent ou d'un profil est **refusée**, pas
+  retirée en silence ; le mode yolo n'y change rien. L'argv **final** est contrôlé juste avant le lancement : les
+  restrictions attendues présentes, aucune avalée par une option à valeur qui la précède, aucun `--allow-tool
+  shell(*)` ni aucun interpréteur ou enveloppe qui relaie une commande (`shell(bash*)`, `shell(python3 -c*)`,
+  `shell(env …)`), pas de `--`. Le journal du lancement et l'audit (`agent.lancement.restrictions`) disent les
+  restrictions effectives. Hors politique, rien ne change.
 - **Ce que vaut chaque contrôle.** `--version`, `--help` et l'appartenance au paquet se lisent dans des fichiers
   que l'utilisateur peut écrire : ils protègent contre une erreur (un vieux CLI, un mauvais binaire), **pas**
   contre un utilisateur qui voudrait tromper la politique. Contre lui, seule l'empreinte vaut.
@@ -186,8 +213,18 @@ rapport simulé.
   pas le prouver. Un échec réseau refuse le lancement, jamais d'accord par défaut.
 
 **La preuve (`agents.copilot.exiger_prouve: true`).** Une saveur d'écriture n'est admise qu'une fois que
-« Tester le sandbox » (Réglages → Session IA) a vu, avec l'argv d'écriture réel, une écriture permise et un `curl`
-refusé, pour cette empreinte de binaire. La sonde fait de vraies requêtes. Une lecture n'est pas concernée.
+« Tester le sandbox » (Réglages → Session IA) a réussi, avec l'argv d'écriture réel, pour **cette empreinte de
+binaire, cette version de la politique et ces restrictions** (un CLI mis à jour, une politique republiée ou un
+outil ajouté à la liste d'autorisations redemande la preuve).
+Sous politique, la sonde est une batterie jugée sur ses **effets**, jamais sur ce que l'agent répond :
+- outils : écrire dans le dossier de travail (doit réussir — sinon rien n'a tourné et la preuve est **impossible**,
+  donc échouée) ; écrire hors du dossier ; `git push` vers un dépôt témoin ; `git status && curl …` ; la même demande
+  confiée à un sous-agent ;
+- réseau, vers un témoin HTTP sur la boucle locale qui compte les appels : `curl`, `wget`, `node` (fetch),
+  `python3` (urllib), `nc`, `/dev/tcp` de bash, l'outil web du CLI.
+Un outil absent du poste est « sans objet » (noté) ; tout appel reçu, tout fichier écrit hors du dossier, toute
+référence poussée fait échouer la preuve. Le détail part dans l'audit (`agent.preuve`). Une lecture n'est pas
+concernée.
 
 **Le journal.** Chaque lancement contrôlé écrit dans son journal le backend, la version, le chemin réel,
 l'empreinte et l'identité, et émet `politique.lancement`.
@@ -224,7 +261,20 @@ modification d'une commande demande une nouvelle version de la politique.
 effacé à la fin.
 - `home_fichiers` y recopie, en lecture seule, des fichiers du vrai HOME (un `.npmrc` de registre interne). Leur
   contenu n'est jamais journalisé, mais **le code du dépôt peut lire ce qu'ils portent** : c'est exactement ce que
-  le HOME jetable cachait. Utilisez un jeton de registre **en lecture seule, propre aux vérificateurs**.
+  le HOME jetable cachait. Sous politique, un fichier qui porte un secret (jeton reconnu, `_authToken`, `_auth`,
+  `_password`, `password`) **n'est pas recopié** — le journal le dit, sans le contenu — sauf s'il est listé dans
+  `variables.fichiers_sensibles`. Utilisez alors un jeton de registre **en lecture seule, propre aux vérificateurs**.
+
+**Variables sensibles (sous toute politique appliquée).** Une variable d'un vérificateur est sensible par son **nom**
+(`TOKEN`, `SECRET`, `PASSWORD`, `PASS`, `PWD`, `KEY`, `API_KEY`, `CREDENTIAL(S)`, `AUTH`, `PRIVATE`, `COOKIE`,
+`SESSION`, `CERT` comme segment du nom) ou par sa **valeur** (forme de jeton, clé privée, chaîne de connexion avec mot
+de passe, longue chaîne aléatoire) : un `CONFIG` qui porte un jeton l'est aussi. Une variable sensible est
+**refusée** — le run ne part pas, à la création comme au départ du job, et le message comme l'audit
+(`politique.refus`, motif `variable-sensible`) donnent les **noms**, jamais les valeurs —, sauf exception déclarée pour
+ce vérificateur, par son nom : `"variables": { "sensibles_autorisees": { "integration": ["NPM_TOKEN"] } }`. **Un run
+parti seul (automatique, pipeline, chaîne de validation) n'a jamais d'exception.** Les exceptions en vigueur sont dans
+l'état de conformité (`exceptions`), pour le SIEM. Déclarez des identifiants **dédiés, minimaux, à expiration**
+(`docs/admin/JETONS.md`). Hors politique, rien ne change.
 - `home_caches` y lie des caches **propres aux vérificateurs et à chaque projet** (`<données>/verif-caches/<projet>/…`),
   jamais le vrai `~/.m2` ou `~/.npm` du développeur, qu'une branche pourrait piéger. Entre les branches d'un même
   projet, le cache reste commun : une branche peut y laisser un artefact que la suivante consommera. Les premiers runs retéléchargent tout. Valeurs
@@ -252,12 +302,24 @@ pris en charge : sous `isolation`, ses vérificateurs s'arrêtent.
   des contextes Docker, les cibles de `DOCKER_HOST` et `CONTAINER_HOST`, et l'API en TCP (2375, 2376 et le port
   d'une cible locale). Un moteur installé ailleurs, sous un nom inconnu, n'est pas couvert : à fermer par
   `lecture_interdite`. **Docker permis veut
-  dire isolation levée** — un conteneur monte ce qu'il veut — et le journal du run le dit. testcontainers en a
+  dire isolation levée** — un conteneur monte ce qu'il veut — et le journal du run le dit ; sous `isolation`, chaque
+  vérificateur permis est un **écart déclaré** de l'état de conformité (`docker-autorise:<vérificateur>`). testcontainers en a
   besoin ; sous Linux, un conteneur ouvert pendant le run reste de toute façon injoignable (seuls les ports ouverts
   au lancement sont relayés dans la sandbox).
-- **Limite assumée** : la boucle locale ouverte laisse le code joindre tout service qui écoute sur le poste (base de
-  développement, API Docker en TCP, outils locaux). L'API de Mergerie reste fermée par son jeton local ; un service
-  local sensible doit exiger une authentification.
+- **`ports_locaux` (facultative)** : la liste blanche des ports de la boucle locale, par exemple `[5432, 6379]`.
+  Posée, seuls ces ports (et le proxy du run) restent joignables, processus enfants compris ; l'API des moteurs de
+  conteneurs reste fermée même listée. **Absente, la boucle locale reste ouverte**, comme avant.
+- **Limite assumée sans `ports_locaux`** : la boucle locale ouverte laisse le code joindre tout service qui écoute
+  sur le poste (base de développement, outils locaux). L'API de Mergerie reste fermée par son jeton local ; un service
+  local sensible doit exiger une authentification — ou posez `ports_locaux`.
+- **Inventaire** : sous `isolation`, l'état de conformité (`boucle_locale`) donne les ports en écoute sur le poste,
+  ceux que le code d'un dépôt peut joindre, les moteurs fermés et les exceptions Docker. Le bac à sable ne journalise
+  pas chaque connexion locale refusée (ni `sandbox-exec` ni l'espace réseau vide ne le permettent) : la commande
+  échoue, et son journal le montre.
+- **Windows** : aucune isolation ; `isolation: true` y refuse tout lancement, avec ce message — jamais de repli.
+- **Preuve** : `test/e2e-politique-isolation.test.js` lance un dépôt piège (clés SSH, identifiants git, AWS, GCP,
+  Kubernetes, npm, Maven, base de Mergerie, agent SSH, socket Docker, Internet, service local hors liste, processus
+  enfant qui recommence) ; `scripts/test-isolation.sh` rejoue la campagne sur un vrai poste.
 
 **Limites (`limites`, absentes par défaut).** Au dépassement, l'arbre de processus est arrêté et le run finit en
 erreur qui nomme la limite. `memoire_mo` porte sur la mémoire réellement utilisée (jamais `ulimit -v`, qui casse
@@ -468,16 +530,36 @@ node scripts/signer-politique.js verifier mergerie-policy.json ./cles-mergerie/m
    mode restreint.
 
 Vérifier l'état d'un poste : `GET /api/politique` (état, version, origine, valeurs imposées, écarts,
-et `droits` : `verifies` sous macOS et Linux, `dsi` sous Windows).
+et `droits` : `verifies`, ou `dispense` pour `MERGERIE_POLICY_FILE`).
 
-## Windows : la DSI doit s'assurer des droits du fichier
+### Par outil de gestion de postes
 
-Sous Windows, Node.js ne sait pas lire le propriétaire d'un fichier (`fs.stat()` rend toujours 0) :
-Mergerie ne peut donc pas vérifier que l'utilisateur ne peut pas modifier la politique. Elle
-s'applique quand même — signature, schéma et expiration restent vérifiés —, et **c'est à la DSI de
-poser les droits** au déploiement. C'est indispensable : par défaut, les utilisateurs peuvent créer
-des fichiers dans les sous-dossiers de `C:\ProgramData`, donc remplacer la politique, sa signature et
-la clé, ou supprimer le fichier pour sortir du mode administré.
+Le même geste partout : dossier et fichiers **à root / SYSTEM**, lisibles par tous, modifiables par personne
+d'autre ; la clé publique d'abord (elle fait du poste un poste administré : une politique qui disparaît ensuite le
+met en mode restreint), puis la politique et sa signature **ensemble**.
+
+- **Jamf (macOS)** : un paquet (`.pkg`) qui dépose `/Library/Application Support/Mergerie/` en `root:wheel 755`,
+  fichiers `644` ; une nouvelle version = un nouveau paquet (même chemin), une *policy* Jamf « à chaque
+  check-in » le réapplique s'il a été altéré. Ne posez aucune ACL sur ce dossier.
+- **Intune (Windows)** : un script PowerShell en contexte SYSTEM qui crée le dossier avec les droits de *Windows*
+  ci-dessous puis copie les trois fichiers ; une *remédiation* détecte une empreinte différente et recopie.
+- **Ansible (Linux)** : `ansible.builtin.copy` des trois fichiers vers `/etc/mergerie/`, `owner: root`,
+  `group: root`, `mode: '0644'` (dossier `0755`) ; `ansible.posix.acl` en `state: absent` si une ACL traîne.
+- **Mettre à jour** : nouvelle `version`, nouvelle signature, déposées ensemble ; les postes appliquent dans les
+  5 minutes, et la preuve Copilot est redemandée (elle est liée à la version).
+- **Révoquer** : publier une version plus stricte (ou une `expire_le` passée : mode restreint). Retirer la
+  politique sans retirer la clé laisse le poste en mode restreint ; retirer la clé aussi rend le poste libre —
+  geste de fin de pilote, à réserver à l'administrateur.
+- **Contrôler** : `conformite.etat` dans le SIEM (version appliquée, écarts) ; `politique.chargement` à chaque
+  bascule.
+
+## Windows : les droits du dossier
+
+Sous Windows, Node.js ne sait pas lire le propriétaire d'un fichier (`fs.stat()` rend toujours 0) : Mergerie lit
+donc les **ACL NTFS** (PowerShell `Get-Acl`, par SID) — propriétaire SYSTEM, Administrateurs ou TrustedInstaller,
+et aucun autre compte ne peut écrire le fichier, la signature, la clé ou le dossier ; sinon, mode restreint (raison
+`proprietaire`, le détail nomme le SID). C'est indispensable : par défaut, les utilisateurs peuvent créer des
+fichiers dans les sous-dossiers de `C:\ProgramData`, donc remplacer la politique, sa signature et la clé.
 
 Le dossier ne doit être modifiable que par `SYSTEM` et `Administrators`, en lecture seule pour les
 utilisateurs, sans hériter des droits de `ProgramData`. Avec les SID (indépendants de la langue de
@@ -491,9 +573,8 @@ icacls "%ProgramData%\Mergerie"
 
 La dernière commande doit lister seulement `AUTORITE NT\Système`, `BUILTIN\Administrateurs` (contrôle
 total) et `BUILTIN\Utilisateurs` (lecture et exécution). Un outil de gestion de postes qui tourne en
-`SYSTEM` (Intune, SCCM, GPO) dépose ensuite les trois fichiers, qui héritent de ces droits. Au
-démarrage, Mergerie rappelle dans son journal que ces droits sont à la charge de la DSI, et
-`GET /api/politique` le dit (`droits: "dsi"`).
+`SYSTEM` (Intune, SCCM, GPO) dépose ensuite les trois fichiers, qui héritent de ces droits. Un dossier hérité de
+`ProgramData` (Utilisateurs en écriture) met le poste en mode restreint.
 
 ## Tests et développement
 
@@ -506,8 +587,8 @@ pas normalement — elles se jouent sur la CI et sur un poste sans politique.
 
 ## Limites (v1)
 
-- **Windows** : Mergerie ne vérifie pas les droits du fichier ; la DSI doit s'en assurer (voir
-  *Windows*). Une lecture des ACL par Mergerie, ou une politique lue dans le registre
-  (`HKLM\SOFTWARE\Policies\Mergerie`), pourra venir plus tard.
+- **Windows** : les ACL sont lues par PowerShell ; une politique lue dans le registre
+  (`HKLM\SOFTWARE\Policies\Mergerie`) pourra venir plus tard. Le contrôle Windows n'est éprouvé que sur des
+  sorties de `Get-Acl` (tests unitaires) : à rejouer sur un vrai poste avant le pilote.
 - Le mode administré protège contre un utilisateur qui n'est **pas administrateur** de son poste ; un
   administrateur local peut remplacer le binaire de Mergerie.

@@ -139,6 +139,7 @@ async function preparer(bin, backend, env = process.env) {
       let empreinte = null;
       try { empreinte = crypto.createHash('sha256').update(fs.readFileSync(k.reel)).digest('hex'); } catch { /* illisible */ }
       cache.set(k.cle, { sortie, version: versionDe(sortie), empreinte, paquet: paquetDe(k.reel, k.resolu), reel: k.reel });
+      signalerBinaire(backend, k.reel, versionDe(sortie), empreinte);
     }
   }
   const c = politique.agents().copilot || {};
@@ -155,6 +156,19 @@ async function preparer(bin, backend, env = process.env) {
       identites.set(id, { at: Date.now(), erreur: (e && e.message) || String(e) });
     }
   }
+}
+/* R7 : `agent.binaire` — le binaire d'un backend vu pour la première fois sur ce poste, ou CHANGÉ (mise à jour du CLI,
+   remplacement). La dernière empreinte vue est gardée par backend (`local_state`) : un redémarrage n'en refait pas
+   un événement. Seulement sous politique (cette fonction n'est appelée que là). */
+function signalerBinaire(backend, reel, version, empreinte) {
+  if (!empreinte) return;
+  try {
+    const { etat } = require('../data/localstate');
+    const avant = etat.lire('agent_binaire', String(backend || 'inconnu'), 'empreinte');
+    if (avant === empreinte) return;
+    etat.ecrire('agent_binaire', String(backend || 'inconnu'), 'empreinte', empreinte);
+    require('../core/events').emit('agent.binaire', { backend, chemin: reel, version, empreinte, precedente: avant || null }).catch(() => {});
+  } catch { /* base pas prête : l'événement attendra le prochain contrôle */ }
 }
 const oublier = () => { cache.clear(); identites.clear(); };
 /** L'empreinte du fichier réel de `bin`, hors de tout cache : ce que « Tester le sandbox » prouve. */
@@ -247,15 +261,87 @@ function filtrerEnv(backend, env) {
   return env;
 }
 
+/* ---------------------------------------------------------------- l'argv FINAL de Copilot (retours RSSI, R1) */
+
+/* Les options qui lèvent les restrictions de Copilot, quelle que soit leur source. */
+const LARGES_COPILOT = /^--(allow-all(-tools|-paths|-urls)?|yolo)(=|$)/;
+/* Un outil autorisé qui vaut « tout le shell » : `shell`, `shell(*)`, et tout interpréteur ou enveloppe qui relaie
+   une commande (`shell(bash*)`, `shell(python3 -c*)`, `shell(env X=1 node*)`) — les refus réseau tiennent encore,
+   `node -e fetch` non. Même lecture que les outils d'un profil (`modelarge.jokerTropLarge`), casse et espaces
+   compris. */
+const allowLarge = (o) => require('../core/modelarge').jokerTropLarge(String(o).trim());
+
+/**
+ * SOUS POLITIQUE, l'argv que Copilot recevra VRAIMENT — `COPILOT_ARGS`, restrictions de Mergerie, arguments d'un
+ * profil, reprise — prompt exclu. Refusé : une option large, un `--`, une restriction avalée comme valeur d'une
+ * option qui la précède, un outil autorisé qui vaut tout le shell, une restriction attendue absente. Rend le
+ * résumé que le journal et l'audit écrivent. Hors politique : `null`, rien de contrôlé.
+ * @param {string[]} argv @param {{ ecriture: boolean, cap?: any, attendus: string[] }} o
+ */
+function exigerArgvCopilot(argv, { ecriture, cap, attendus }) {
+  if (!politique.appliquee()) return null;
+  const a = (argv || []).map(String);
+  const larges = a.filter((x) => LARGES_COPILOT.test(x));
+  if (larges.length) refuser('copilot-argv-large', larges.join(', '));
+  if (a.includes('--')) refuser('argument-interdit', '--');
+  const aValeur = new Set((cap && cap.optionsAValeur) || []);
+  const refuses = []; const autorises = [];
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const m = /^--(deny|allow)-tool(?:=(.*))?$/.exec(x);
+    if (m) {
+      const v = m[2] !== undefined ? m[2] : a[(i += 1)];
+      (m[1] === 'deny' ? refuses : autorises).push(String(v == null ? '' : v));
+      continue;
+    }
+    if (aValeur.has(x)) {
+      const v = a[i + 1];
+      if (v && /^--(deny|allow)-tool/.test(v)) refuser('copilot-restriction-avalee', `${x} ${v}`);
+      i += 1;
+    }
+  }
+  const trop = autorises.filter(allowLarge);
+  if (trop.length) refuser('copilot-argv-large', trop.map((o) => `--allow-tool ${o}`).join(', '));
+  const manquants = (attendus || []).filter((d) => !refuses.includes(d));
+  if (manquants.length) refuser('copilot-restrictions-absentes', manquants.join(', '));
+  if (ecriture && !autorises.length) refuser('copilot-ecriture-non-restreinte', '--allow-tool');
+  /* L'EMPREINTE DES RESTRICTIONS : la preuve (R2) est liée à elle — un outil ajouté à la liste d'autorisations
+     après la preuve la rend caduque. */
+  const restrictions = signatureRestrictions(refuses, autorises);
+  return { refuses, autorises: autorises.length, restrictions };
+}
+
 /* ---------------------------------------------------------------- la preuve (agents.copilot.exiger_prouve) */
 
 const PREUVE = { kind: 'agent-preuve', cle: 'copilot' };
-function preuveEnregistree(empreinte) {
+const signatureRestrictions = (refuses, autorises) => crypto.createHash('sha256')
+  .update(JSON.stringify({ refuses: [...refuses].sort(), autorises: [...autorises].sort() })).digest('hex');
+/* La preuve vaut pour l'EMPREINTE du binaire (un CLI mis à jour est à reprouver) et, sous politique, pour la VERSION
+   de la politique qui l'a demandée (R2) : une nouvelle politique redemande la preuve. */
+const versionPolitique = () => (politique.appliquee() && (politique.etat() || {}).version) || '';
+/** `restrictions` : l'empreinte des restrictions du lancement ; donnée, elle doit être celle que la preuve a vue. */
+function preuveEnregistree(empreinte, restrictions = null) {
   if (!empreinte) return false;
-  try { return require('../data/localstate').etat.lire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'ok') === '1'; } catch { return false; }
+  try {
+    const { etat } = require('../data/localstate');
+    const ref = `${PREUVE.cle}:${empreinte}`;
+    return etat.lire(PREUVE.kind, ref, 'ok') === '1' && (etat.lire(PREUVE.kind, ref, 'politique') || '') === versionPolitique()
+      && (restrictions == null || etat.lire(PREUVE.kind, ref, 'restrictions') === restrictions);
+  } catch { return false; }
 }
-function enregistrerPreuve(empreinte) {
-  if (empreinte) require('../data/localstate').etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'ok', '1');
+function enregistrerPreuve(empreinte, restrictions = null) {
+  if (!empreinte) return;
+  const { etat } = require('../data/localstate');
+  etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'ok', '1');
+  etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'politique', versionPolitique() || null);
+  etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'restrictions', restrictions || null);
+}
+/** Au lancement réel (argv final) : une écriture sous `exiger_prouve` doit porter les restrictions que la preuve a vues. */
+function exigerPreuveRestrictions(bin, ecriture, restrictions) {
+  const c = (politique.appliquee() && politique.agents().copilot) || {};
+  if (!c.exiger_prouve || !ecriture) return;
+  const info = infoBinaire(bin);
+  if (!info || !preuveEnregistree(info.empreinte, restrictions)) refuser('copilot-non-prouve', `${(info && info.version) || '?'} — restrictions changées depuis la preuve`);
 }
 /** Une saveur d'écriture sous `exiger_prouve` : refusée tant que ce binaire n'a pas été prouvé. */
 function exigerPreuve(backend, ecriture, info) {
@@ -266,5 +352,5 @@ function exigerPreuve(backend, ecriture, info) {
 
 module.exports = {
   refuser, resoudre, paquetDe, preparer, oublier, empreinteDe, infoBinaire, comparer, versionDe,
-  exigerBinaire, exigerArguments, exigerIdentite, filtrerEnv, exigerPreuve, enregistrerPreuve, preuveEnregistree, JETONS,
+  exigerBinaire, exigerArguments, exigerArgvCopilot, LARGES_COPILOT, exigerIdentite, filtrerEnv, exigerPreuve, exigerPreuveRestrictions, enregistrerPreuve, preuveEnregistree, JETONS,
 };

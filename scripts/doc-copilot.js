@@ -52,7 +52,12 @@ function generer() {
 - Le backend est reconnu à ce que le binaire répond à \`--version\` (\`${be.version}\`), le nom du fichier en repli.
 - Installation attendue : \`${be.install}\` — le lien \`copilot\` pointe vers le script du paquet \`@github/copilot\`.
 - Sous politique (\`agents.versions_min\`, \`agents.binaires\`) : chemin réel (\`realpath\`), version, appartenance au
-  paquet \`@github/copilot\` ou empreinte SHA-256 listée, et présence de \`--deny-tool\` ; voir \`docs/admin/POLITIQUE.md\`.
+  paquet \`@github/copilot\` ou empreinte SHA-256 listée ; voir \`docs/admin/POLITIQUE.md\`.
+- **Sous toute politique appliquée, aucun mode dégradé** : \`--deny-tool\` exigé, \`--allow-tool\` aussi pour une
+  écriture, \`--allow-all-tools\` jamais ajouté (une option large venue de \`COPILOT_ARGS\`, des arguments de l'agent ou
+  d'un profil est REFUSÉE), même en mode yolo ; l'argv FINAL est contrôlé juste avant le lancement (restrictions
+  présentes, aucune avalée par une option à valeur, aucun \`--allow-tool shell(*)\`), et le journal comme l'audit
+  (\`agent.lancement.restrictions\`) disent les restrictions effectives.
 
 ## L'identité
 
@@ -81,8 +86,8 @@ Les arguments de l'utilisateur (\`agent_args\`, \`AGENT_ARGS\`) passent d'abord 
 |---|---|---|---|
 ${ligne('Lecture (review, exploration, question) — CLI avec `--deny-tool`', complet, 'review')}
 ${ligne('Écriture (session de codage, correction) — CLI avec `--deny-tool`', complet, 'code')}
-${ligne('Lecture — CLI sans `--deny-tool` (refusé sous `versions_min`)', ancien, 'review')}
-${ligne('Écriture — CLI sans `--deny-tool` (refusé sous `versions_min`)', ancien, 'code')}
+${ligne('Lecture — CLI sans `--deny-tool` (hors politique seulement ; refusé sous politique)', ancien, 'review')}
+${ligne('Écriture — CLI sans `--deny-tool` (hors politique seulement ; refusé sous politique)', ancien, 'code')}
 
 Le prompt est passé par \`-p <prompt>\`.
 

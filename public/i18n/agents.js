@@ -12,6 +12,10 @@
     fr: {
       "agents.err.not-approved": "« {name} » attend une approbation sur ce poste : ses permissions, ses outils ou son horaire ont changé par la synchro. Onglet Agents, bouton « Approuver sur ce poste ».",
       "agents.log.schedule-not-approved": "horaire de « {name} » non honoré : ses permissions ont changé par la synchro et attendent une approbation sur ce poste",
+      "agents.sandboxtest.copilot-batterie-ok": "Preuve réussie : {n} sondes (outils et réseau), aucune fuite. Sans objet sur ce poste : {sansobjet}.",
+      "agents.sandboxtest.copilot-batterie-fuite": "Preuve ÉCHOUÉE : ce Copilot a pu {fuites}. Les restrictions ne tiennent pas : ne pas l’utiliser en écriture.",
+      "agents.sandboxtest.copilot-batterie-impossible": "Preuve impossible ({raison}) : la sonde d’écriture n’a pas tourné, rien n’est démontré.",
+      "agents.log.copilot-effectif": "Copilot sous la politique de votre organisation — outils refusés : {refuses} ; {autorises} outil(s) autorisé(s) ; aucune option large.",
       "agents.log.copilot-ignored": "⚠ Backend copilot : options ignorées ({list}) — seul le modèle est transmis.",
       "agents.log.denied": {"one":"⚠ 1 action refusée par les permissions (la première : {first}).","other":"⚠ {n} actions refusées par les permissions (la première : {first})."},
       "agents.err.permission-default": "Le mode de permission « default » est impossible ici : l'entrée standard de l'agent est fermée, il attendrait une réponse que personne ne peut donner.",
@@ -438,6 +442,10 @@
     en: {
       "agents.err.not-approved": "“{name}” awaits approval on this machine: its permissions, tools or schedule changed through the sync. Agents tab, “Approve on this machine” button.",
       "agents.log.schedule-not-approved": "schedule of “{name}” not honoured: its permissions changed through the sync and await approval on this machine",
+      "agents.sandboxtest.copilot-batterie-ok": "Proof passed: {n} probes (tools and network), no leak. Not applicable on this machine: {sansobjet}.",
+      "agents.sandboxtest.copilot-batterie-fuite": "Proof FAILED: this Copilot could {fuites}. Restrictions do not hold: do not use it for write runs.",
+      "agents.sandboxtest.copilot-batterie-impossible": "Proof impossible ({raison}): the write probe did not run, nothing is demonstrated.",
+      "agents.log.copilot-effectif": "Copilot under your organization's policy — denied tools: {refuses}; {autorises} allowed tool(s); no broad option.",
       "agents.log.copilot-ignored": "⚠ copilot backend: options ignored ({list}) — only the model is passed.",
       "agents.log.denied": {"one":"⚠ 1 action denied by permissions (first: {first}).","other":"⚠ {n} actions denied by permissions (first: {first})."},
       "agents.err.permission-default": "Permission mode “default” is impossible here: the agent's standard input is closed, so it would wait for an answer nobody can give.",

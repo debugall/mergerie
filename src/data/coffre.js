@@ -63,14 +63,15 @@ function deriver(mdp, sel, kdf) {
 }
 function chiffrer(k, objet) {
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', k, iv);
+  const c = crypto.createCipheriv('aes-256-gcm', k, iv, { authTagLength: 16 });
   const donnees = Buffer.concat([c.update(JSON.stringify(objet), 'utf8'), c.final()]);
   return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), donnees: donnees.toString('base64') };
 }
 /** Le contenu, ou null si la clé n'est pas la bonne (l'étiquette GCM ne passe pas). */
 function dechiffrer(k, l) {
   try {
-    const d = crypto.createDecipheriv('aes-256-gcm', k, Buffer.from(l.iv, 'base64'));
+    // L'étiquette fait 16 octets, exigé : une étiquette tronquée affaiblirait l'authentification (SAST, R10).
+    const d = crypto.createDecipheriv('aes-256-gcm', k, Buffer.from(l.iv, 'base64'), { authTagLength: 16 });
     d.setAuthTag(Buffer.from(l.tag, 'base64'));
     const brut = Buffer.concat([d.update(Buffer.from(l.donnees, 'base64')), d.final()]).toString('utf8');
     const o = JSON.parse(brut);

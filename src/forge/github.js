@@ -905,7 +905,14 @@ function refWebUrl(cfg, project, kind, name) {
    Server. Un 403/404 sur l'appartenance dit « non membre, ou jeton sans `read:org` » — jamais un accord. */
 async function appartenanceOrganisation({ hote, token, organisation }) {
   const cfg = { github_url: hote || '', github_token: token };
-  const moi = await githubFetch(cfg, '/user');
+  /* Un jeton REFUSÉ (401, ou mis en pause après un 401 — P8) n'est pas une panne : ce n'est pas le jeton d'un membre.
+     Le message d'erreur porte le statut (le code est perdu dans l'enveloppe de `githubFetchRaw`). */
+  const refuse = (e) => /\b401\b|JETON_REJETE/.test(String((e && e.message) || e));
+  let moi;
+  try { moi = await githubFetch(cfg, '/user'); } catch (e) {
+    if (refuse(e)) return { login: null, membre: false, raison: 'jeton-refuse' };
+    throw e;
+  }
   const login = moi && moi.login;
   let etat = null;
   try {
@@ -913,6 +920,9 @@ async function appartenanceOrganisation({ hote, token, organisation }) {
     etat = m && m.state;
   } catch (e) {
     if (/\b(403|404)\b/.test(String(e && e.message))) return { login, membre: false, raison: 'non-membre-ou-read-org' };
+    /* Un jeton que GitHub vient de refuser sur `/user` est mis en pause (P8) : le second appel lève `JETON_REJETE`.
+       C'est la même réponse — ce jeton n'est pas celui d'un membre —, pas une panne. */
+    if (refuse(e)) return { login, membre: false, raison: 'jeton-refuse' };
     throw e;
   }
   return { login, membre: etat === 'active', raison: etat === 'active' ? null : `etat-${etat || 'inconnu'}` };

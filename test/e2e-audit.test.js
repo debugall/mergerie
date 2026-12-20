@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
 const tls = require('node:tls');
+const https = require('node:https');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { preparerPolitique } = require('./helpers/politique');
 const { startApp, poserIdentiteGit, attendreServeur, ROOT } = require('./helpers/app');
@@ -149,6 +150,8 @@ describe('Audit (P6)', { skip: cle ? false : 'openssl absent' }, () => {
     assert.match(e.poste_id, /^[0-9a-f]{16}$/);
     assert.ok(e.utilisateur && typeof e.utilisateur.compte === 'string');
     assert.equal(e.politique, 'test-1');
+    // R7 : un premier essai d'expédition dès le démarrage de l'audit, sans attendre la minuterie.
+    await attendreServeur(async () => col.recus.some((x) => x.type === 'mergerie.demarrage'), 'le démarrage est expédié aussitôt', 30000);
     const c = await app.api('GET', '/api/conformite');
     assert.equal(c.body.politique.etat, 'appliquee');
     assert.equal(c.body.audit.actif, true);
@@ -225,6 +228,13 @@ describe('Audit (P6)', { skip: cle ? false : 'openssl absent' }, () => {
     assert.equal(c.donnees.commit, head);
     assert.equal(c.donnees.code, 0);
     assert.ok(c.utilisateur.compte);
+    // R7 : le lancement du vérificateur lui-même, en plus de ses commandes.
+    const l = evenements('verificateur.lancement').pop();
+    assert.ok(l, 'verificateur.lancement est audité');
+    assert.equal(l.donnees.verificateur, 'audit-v');
+    assert.deepEqual(l.donnees.depots, ['grp/audit']);
+    assert.equal(l.donnees.commandes, 1);
+    assert.equal(l.donnees.origine, 'manuel');
   });
 
   test('aucun secret dans tout l’audit : ni en clair, ni dans une erreur, ni dans un prompt', async () => {
@@ -251,15 +261,39 @@ describe('Audit (P6)', { skip: cle ? false : 'openssl absent' }, () => {
     audit.ecrire('test.coupure', { n: 2 });
     r = await envoi.tour();
     assert.ok(r.erreur, 'l’envoi échoue sans bloquer');
-    assert.equal(envoi.retard().retard, 2);
+    // Les deux lignes, plus l'échec d'expédition journalisé à la bascule (R7).
+    assert.equal(envoi.retard().retard, 3);
 
     col = collecteur(cle);
     await col.ecouter(port);
     r = await envoi.tour();
-    assert.equal(r.envoyes, 2);
-    await attendreServeur(async () => col.recus.length === 2, 'le collecteur a reçu la file', 30000);
-    assert.deepEqual(col.recus.map((e) => e.donnees.n), [1, 2]);
+    assert.equal(r.envoyes, 3);
+    await attendreServeur(async () => col.recus.length === 3, 'le collecteur a reçu la file', 30000);
+    assert.deepEqual(col.recus.filter((e) => e.type === 'test.coupure').map((e) => e.donnees.n), [1, 2]);
+    assert.equal(col.recus.filter((e) => e.type === 'audit.echec').length, 1);
     assert.equal(envoi.retard().retard, 0);
+  });
+
+  test('destination HTTPS : un POST d’un tableau JSON, avec l’en-tête `audit.entete`', async () => {
+    const recus = [];
+    const srv = https.createServer({ key: cle.key, cert: cle.cert }, (req, res) => {
+      let corps = '';
+      req.on('data', (d) => { corps += d; });
+      req.on('end', () => { recus.push({ auth: req.headers['x-siem-cle'], lignes: JSON.parse(corps) }); res.end('ok'); });
+    });
+    const p = await new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)));
+    try {
+      relire({ audit: { destination: `https://127.0.0.1:${p}/ingest`, ca: cle.cert, entete: 'X-Siem-Cle: cle-de-test', retention_jours: 30 } });
+      audit.ecrire('test.https', { n: 1 });
+      let r = await envoi.tour();
+      while (r.envoyes) r = await envoi.tour();
+      assert.ok(recus.length >= 1, JSON.stringify(r));
+      assert.ok(recus.every((x) => x.auth === 'cle-de-test'), 'l’en-tête de la politique accompagne chaque envoi');
+      assert.ok(recus.flatMap((x) => x.lignes).some((e) => e.type === 'test.https'));
+    } finally {
+      relire(AUDIT());
+      await new Promise((r) => srv.close(() => r()));
+    }
   });
 
   test('SIEM injoignable : un geste répond aussitôt, l’arrêt est borné, la file pleine écarte et le dit', async () => {
@@ -280,6 +314,69 @@ describe('Audit (P6)', { skip: cle ? false : 'openssl absent' }, () => {
     await envoi.arreter(2000);
     assert.ok(Date.now() - t1 < 3000, 'arrêt borné');
     envoi.plafond(50000);
+  });
+
+  test('R7 : audit obligatoire, retard en minutes, échec d’expédition, binaire changé, activation de plugin — sans secret', async () => {
+    // `obligatoire` sans destination : l'audit local tourne, et c'est un écart — jamais un blocage.
+    relire({ agents: { mode: 'secure' }, audit: { obligatoire: true } });
+    assert.equal(audit.actif(), true);
+    let c = (await app.api('GET', '/api/conformite')).body;
+    assert.ok(c.ecarts.includes('audit-sans-destination'), JSON.stringify(c.ecarts));
+    assert.equal((await app.api('PUT', '/api/config', { agent_name: 'obligatoire' })).status, 200, 'rien n’est bloqué');
+
+    // SIEM muet au-delà de `retard_max_minutes` : en retard (écart), d'après l'âge de la plus vieille ligne en attente.
+    relire({ agents: { mode: 'secure' }, audit: { ...AUDIT().audit, obligatoire: true, retard_max_minutes: 5 } });
+    col = collecteur(cle);
+    await col.ecouter(port);
+    let r = await envoi.tour();
+    while (r.envoyes) r = await envoi.tour();   // la file vidée (et ses écartés oubliés) avant l'épreuve
+    await col.fermer();
+    audit.ecrire('test.retard', {});
+    assert.equal(envoi.retard().en_retard, false, 'à l’instant : pas en retard');
+    assert.equal(envoi.retard(Date.now() + 6 * 60_000).en_retard, true, 'six minutes plus tard : en retard');
+
+    // L'échec d'expédition, journalisé une fois à la bascule, pas à chaque essai.
+    const avant = evenements('audit.echec').length;
+    assert.ok((await envoi.tour()).erreur);
+    assert.ok((await envoi.tour()).erreur);
+    await attendre('audit.echec', avant + 1);
+    assert.equal(evenements('audit.echec').length, avant + 1, 'une fois');
+    assert.equal(evenements('audit.echec').pop().donnees.destination, `127.0.0.1:${port}`);
+    col = collecteur(cle);
+    await col.ecouter(port);
+    r = await envoi.tour();
+    while (r.envoyes) r = await envoi.tour();
+
+    // Le binaire d'un agent vu pour la première fois, puis changé.
+    const conformite = require('../src/agent/conformite');   // eslint-disable-line global-require
+    const bin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'audit-bin-')), 'outil');
+    fs.writeFileSync(bin, '#!/bin/sh\necho "outil 1.0.0"\n', { mode: 0o755 });
+    conformite.oublier();
+    await conformite.preparer(bin, 'generic');
+    await attendreServeur(async () => evenements('agent.binaire').some((x) => x.donnees.chemin === fs.realpathSync(bin)), 'agent.binaire', 30000);
+    const n = evenements('agent.binaire').length;
+    conformite.oublier();
+    await conformite.preparer(bin, 'generic');
+    await new Promise((res) => setImmediate(res));
+    assert.equal(evenements('agent.binaire').length, n, 'même empreinte : pas de nouvel événement');
+    fs.writeFileSync(bin, '#!/bin/sh\necho "outil 1.0.1"\n', { mode: 0o755 });
+    conformite.oublier();
+    await conformite.preparer(bin, 'generic');
+    await attendre('agent.binaire', n + 1);
+    const b = evenements('agent.binaire').pop().donnees;
+    assert.match(b.precedente, /^[0-9a-f]{64}$/);
+    assert.notEqual(b.precedente, b.empreinte);
+
+    // Une tentative d'activation de plugin (refusée : la politique les coupe), sentinelle dans le nom.
+    const plugins = require('../src/plugins');   // eslint-disable-line global-require
+    await assert.rejects(plugins.activer(`piege-${JETON}`));
+    await attendreServeur(async () => evenements('plugin.activation').some((x) => x.donnees.resultat === 'refuse'), 'plugin.activation', 30000);
+
+    // SENTINELLE : aucun des secrets semés n'apparaît, dans aucun événement.
+    const tout = lignes().join('\n');
+    assert.equal(tout.includes(JETON), false);
+    assert.equal(tout.includes(JETON_GH), false);
+    relire({ agents: { mode: 'secure' }, ...AUDIT() });
   });
 
   test('chaîne : intacte, puis une ligne modifiée est détectée ; un second processus n’écrit pas', () => {

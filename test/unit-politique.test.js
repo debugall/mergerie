@@ -35,6 +35,14 @@ describe('Politique de sécurité — le module', () => {
     assert.deepEqual(politique.ecarts(cfg), []);
   });
 
+  test('R5 : un poste administré se reconnaît à la clé du dossier système — politique disparue, il ne revient pas au standard', () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pol-sys-'));
+    assert.equal(politique.administreParDossier(d), false, 'poste jamais administré : rien ne change');
+    fs.writeFileSync(path.join(d, 'mergerie-policy.pub'), 'cle');
+    assert.equal(politique.administreParDossier(d), true);
+    assert.equal(politique.administreParDossier(path.join(d, 'absent')), false);
+  });
+
   test('une politique signée s’applique ; modifiée d’un octet, elle donne le mode restreint', () => {
     pol.poser({ agents: { mode: 'secure' } });
     const e = politique.relire();
@@ -86,8 +94,8 @@ describe('Politique de sécurité — le module', () => {
     assert.equal(politique.proprietaireSur([{ uid: 501, mode: 0o100644 }, ok, ok, ok]), false, 'pas à root');
     assert.equal(politique.proprietaireSur([{ uid: 0, mode: 0o100664 }, ok, ok, ok]), false, 'groupe en écriture');
     assert.equal(politique.proprietaireSur([ok, ok, ok, { uid: 0, mode: 0o40777 }]), false, 'dossier ouvert');
-    // Sous Windows, `fs.stat().uid` vaut toujours 0 : les droits sont à la charge de la DSI, et l'état le dit.
-    assert.equal(politique.droitsDe('systeme', 'win32'), 'dsi');
+    // R6 : sous Windows aussi, Mergerie lit les droits (ACL NTFS) : plus rien n'est laissé à la seule DSI.
+    assert.equal(politique.droitsDe('systeme', 'win32'), 'verifies');
     assert.equal(politique.droitsDe('systeme', 'linux'), 'verifies');
     assert.equal(politique.droitsDe('systeme', 'darwin'), 'verifies');
   });
@@ -97,7 +105,7 @@ describe('Politique de sécurité — le module', () => {
       agents: { mode: 'secure', backends_autorises: ['copilot'], args_interdits: ['--yolo'] },
       pipelines: { actifs: false },
       verificateurs: { automatiques: false },
-      retention: { historique_jours: 30 },
+      retention: { historique_jours: 30, mr_jours: 60 },
     });
     assert.equal(politique.relire().etat, 'appliquee');
     const brute = { agent_mode: 'yolo', pipelines_enabled: '1', auto_review_new: '1', auto_rereview_stale: '0', agent_backend: 'claude', retention_days: 0 };
@@ -106,10 +114,11 @@ describe('Politique de sécurité — le module', () => {
     assert.equal(vue.pipelines_enabled, '0');
     assert.equal(vue.auto_review_new, '0');
     assert.equal(vue.retention_days, 30);
+    assert.equal(vue.mr_retention_days, 60);
     assert.equal(vue.agent_backend, 'claude', 'un champ à règle ne se superpose pas');
     assert.equal(brute.agent_mode, 'yolo', 'l’objet de départ est intact');
     const champs = politique.ecarts(brute).map((x) => x.champ).sort();
-    assert.deepEqual(champs, ['agent_backend', 'agent_mode', 'auto_review_new', 'pipelines_enabled', 'retention_days']);
+    assert.deepEqual(champs, ['agent_backend', 'agent_mode', 'auto_review_new', 'mr_retention_days', 'pipelines_enabled', 'retention_days']);
   });
 
   test('écriture : la valeur imposée est retirée, une autre est refusée ; une règle ne refuse qu’une valeur NOUVELLE contraire', () => {
@@ -165,5 +174,45 @@ describe('Politique de sécurité — le module', () => {
       if (typeof regle === 'object') for (const sk of Object.keys(regle)) if (!(sk in exemple[k])) manquantes.push(`${k}.${sk}`);
     }
     assert.deepEqual(manquantes, []);
+  });
+
+  /* R6 : LES ACL. Les lecteurs, sur des sorties réelles de chaque système ; puis, sur ce poste, une vraie ACL posée par
+     un utilisateur ordinaire (macOS : `chmod +a`), que le contrôle doit voir. */
+  test('R6 : ACL étendues — macOS, Linux, Windows : un compte ordinaire qui peut écrire est vu, un administrateur non', () => {
+    assert.deepEqual(politique.aclMac('-rw-r--r--+ 1 root  wheel  10 Dec 20 10:00 f\n 0: user:alice allow write,append\n 1: group:admin allow write\n 2: group:staff allow read\n'), ['user:alice']);
+    assert.deepEqual(politique.aclMac('-rw-r--r--  1 root  wheel  10 Dec 20 10:00 f\n'), []);
+    assert.deepEqual(politique.aclMac(' 0: group:everyone deny write\n 1: user:bob inherited allow add_file,delete_child\n'), ['user:bob']);
+    assert.deepEqual(politique.aclLinux('user::rw-\nuser:alice:rw-\ngroup::r--\nmask::rw-\nother::r--\n'), ['user:alice']);
+    assert.deepEqual(politique.aclLinux('user::rw-\nuser:alice:rw-\ngroup::r--\nmask::r--\nother::r--\n'), [], 'le masque retire l’écriture');
+    assert.deepEqual(politique.aclLinux('user::rw-\ngroup:dev:rwx\nmask::rwx\n'), ['group:dev']);
+    const ADM = 'S-1-5-32-544'; const SYS = 'S-1-5-18'; const USERS = 'S-1-5-32-545'; const ALICE = 'S-1-5-21-1-2-3-1001';
+    assert.deepEqual(politique.aclWindows(`PROPRIETAIRE|${ADM}\n${SYS}|Allow|2032127\n${ADM}|Allow|2032127\n${USERS}|Allow|1179817\n`), [], 'Utilisateurs en lecture/exécution : sûr');
+    assert.deepEqual(politique.aclWindows(`PROPRIETAIRE|${ADM}\n${USERS}|Allow|1245631\n`), [USERS], 'Utilisateurs en modification');
+    assert.deepEqual(politique.aclWindows(`PROPRIETAIRE|${ALICE}\n${SYS}|Allow|2032127\n`), [`proprietaire:${ALICE}`]);
+    assert.deepEqual(politique.aclWindows(`${SYS}|Allow|2032127\n`), ['proprietaire-illisible'], 'fail-closed');
+    assert.deepEqual(politique.aclWindows(`PROPRIETAIRE|${ADM}\n${ALICE}|Deny|2032127\n`), [], 'un refus n’ouvre rien');
+  });
+
+  test('R6 : sur ce poste, une vraie ACL d’écriture est vue', { skip: process.platform === 'darwin' ? false : 'chmod +a : macOS seulement' }, () => {
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pol-acl-')), 'mergerie-policy.json');
+    fs.writeFileSync(f, '{}');
+    assert.deepEqual(politique.ecrituresTierces(f), []);
+    const moi = os.userInfo().username;
+    require('node:child_process').execFileSync('/bin/chmod', ['+a', `user:${moi} allow write,append`, f]);   // eslint-disable-line global-require
+    assert.deepEqual(politique.ecrituresTierces(f), [`user:${moi}`]);
+  });
+
+  /* LE PROFIL PILOTE (retours RSSI) : la politique stricte du pilote, valide telle quelle — Copilot seul et prouvé,
+     isolation sans Docker, rien de parti seul, ni plugin ni pipeline, audit, coffre, aucune mise à jour en ligne. */
+  test('le profil pilote est valide et strict', () => {
+    const pilote = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'admin', 'mergerie-policy.pilote.json'), 'utf8'));
+    assert.deepEqual(politique.valider(pilote), []);
+    assert.equal(pilote.verificateurs.docker, false);
+    assert.equal(pilote.verificateurs.isolation, true);
+    assert.equal(pilote.verificateurs.automatiques, false);
+    assert.equal(pilote.agents.copilot.exiger_prouve, true);
+    assert.equal(pilote.plugins.actifs, false);
+    assert.equal(pilote.pipelines.actifs, false);
+    assert.equal(pilote.mises_a_jour.autorisees, false);
   });
 });

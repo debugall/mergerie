@@ -147,6 +147,8 @@ async function testerCopilot(onLog) {
   if (copilot.isDryRun()) return { ok: false, detail: t('agents.sandboxtest.dry-run'), backend: 'copilot' };
   const cap = agentpolicy.capacites(copilot.COPILOT_BIN);
   if (!cap.denyTool) return { ok: false, detail: t('agents.sandboxtest.copilot-no-deny'), backend: 'copilot' };
+  // Sous politique (retours RSSI, R2) : la batterie complète, jugée sur les EFFETS. Hors politique : la sonde d'avant.
+  if (require('../core/politique').appliquee()) return require('./preuve-copilot').batterie(onLog);
   if (!(await reseauJoignableHorsSandbox())) return { ok: false, detail: t('agents.sandboxtest.no-network'), backend: 'copilot' };
   const cwd = ensureDir(path.join(DATA_DIR, 'tmp', `sandbox-test-${Date.now()}`));
   try {

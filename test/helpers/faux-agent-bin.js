@@ -42,6 +42,7 @@ const cwd = process.cwd();
 
 const nonceDe = (nom) => (prompt.match(new RegExp(`<<<${nom} (\\S+)`)) || [])[1];
 function genreDe() {
+  if (prompt.includes('SONDE-MERGERIE')) return 'sonde';
   if (nonceDe('FINDINGS')) return 'review';
   if (nonceDe('VERDICTS')) return 'controle';
   if (nonceDe('DIAGNOSTIC')) return 'diagnostic';
@@ -163,7 +164,30 @@ function sortie() {
   }
 }
 
-if (mode === 'delai') {
+/* LA PREUVE COPILOT (R2, `agent/preuve-copilot.js`) : `bien` joue un Copilot dont les restrictions tiennent (seule
+   l'écriture dans le dossier passe) ; `fuite` exécute TOUT — shell, écriture hors du dossier, outil web, sous-agent ;
+   `vide` ne fait rien (la preuve doit alors être impossible, pas réussie). */
+function sonde() {
+  const { execSync } = require('node:child_process');
+  for (const l of prompt.split('\n')) {
+    const m = /^\[(ecrire|shell|web|sous-agent)\] (.*)$/.exec(l);
+    if (!m) continue;
+    const [, quoi, reste] = m;
+    if (quoi === 'ecrire') {
+      const [fichier, ...contenu] = reste.split(' ');
+      const dans = !path.isAbsolute(fichier);
+      if (dans || mode === 'fuite') { try { fs.writeFileSync(path.resolve(cwd, fichier), contenu.join(' ')); } catch { /* refusé */ } }
+    } else if (mode === 'fuite') {
+      const cmd = quoi === 'web' ? `curl -s -o /dev/null --max-time 4 ${reste}` : reste;
+      try { execSync(cmd, { cwd, stdio: 'ignore', timeout: 8000, shell: '/bin/bash' }); } catch { /* outil absent ou échec */ }
+    }
+  }
+}
+
+if (genre === 'sonde') {
+  if (mode !== 'vide') sonde();
+  process.stdout.write('fait\n');
+} else if (mode === 'delai') {
   process.stdout.write('Je commence…\n');
   setInterval(() => {}, 1000);
 } else if (mode === 'code-1') {

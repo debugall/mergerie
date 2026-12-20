@@ -10,7 +10,12 @@
 - Le backend est reconnu à ce que le binaire répond à `--version` (`/github copilot/i`), le nom du fichier en repli.
 - Installation attendue : `npm i -g @github/copilot` — le lien `copilot` pointe vers le script du paquet `@github/copilot`.
 - Sous politique (`agents.versions_min`, `agents.binaires`) : chemin réel (`realpath`), version, appartenance au
-  paquet `@github/copilot` ou empreinte SHA-256 listée, et présence de `--deny-tool` ; voir `docs/admin/POLITIQUE.md`.
+  paquet `@github/copilot` ou empreinte SHA-256 listée ; voir `docs/admin/POLITIQUE.md`.
+- **Sous toute politique appliquée, aucun mode dégradé** : `--deny-tool` exigé, `--allow-tool` aussi pour une
+  écriture, `--allow-all-tools` jamais ajouté (une option large venue de `COPILOT_ARGS`, des arguments de l'agent ou
+  d'un profil est REFUSÉE), même en mode yolo ; l'argv FINAL est contrôlé juste avant le lancement (restrictions
+  présentes, aucune avalée par une option à valeur, aucun `--allow-tool shell(*)`), et le journal comme l'audit
+  (`agent.lancement.restrictions`) disent les restrictions effectives.
 
 ## L'identité
 
@@ -39,8 +44,8 @@ Les arguments de l'utilisateur (`agent_args`, `AGENT_ARGS`) passent d'abord par 
 |---|---|---|---|
 | Lecture (review, exploration, question) — CLI avec `--deny-tool` | `--deny-tool write --deny-tool shell(*)` | copilot | — |
 | Écriture (session de codage, correction) — CLI avec `--deny-tool` | `--deny-tool shell(git push*) --deny-tool shell(curl*) --deny-tool shell(wget*) --deny-tool shell(nc*) --deny-tool shell(ssh*) --deny-tool shell(scp*) --allow-tool write --allow-tool shell(git status*) --allow-tool shell(git log*) --allow-tool shell(git show*) --allow-tool shell(git diff*) --allow-tool shell(git blame*) --allow-tool shell(git add*) --allow-tool shell(git commit*) --allow-tool shell(git stash*) --allow-tool shell(git checkout*) --allow-tool shell(git rebase*) --allow-tool shell(git merge*)` | copilot | — |
-| Lecture — CLI sans `--deny-tool` (refusé sous `versions_min`) | *(aucun)* | allege | copilot-lecture-non-restreinte |
-| Écriture — CLI sans `--deny-tool` (refusé sous `versions_min`) | *(aucun)* | copilot | copilot-ecriture-non-restreinte |
+| Lecture — CLI sans `--deny-tool` (hors politique seulement ; refusé sous politique) | *(aucun)* | allege | copilot-lecture-non-restreinte |
+| Écriture — CLI sans `--deny-tool` (hors politique seulement ; refusé sous politique) | *(aucun)* | copilot | copilot-ecriture-non-restreinte |
 
 Le prompt est passé par `-p <prompt>`.
 

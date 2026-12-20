@@ -242,7 +242,7 @@ app.post('/api/agent/sandbox-test', wrap(async (req, res) => {
   if (r.backend === 'copilot') {
     /* Copilot (P2) : la preuve est rattachée à l'empreinte du binaire ; le sandbox `--settings` de claude, lui,
        n'est ni prouvé ni démenti par cet essai. */
-    if (r.ok) require('../../agent/conformite').enregistrerPreuve(r.empreinte);
+    if (r.ok) require('../../agent/conformite').enregistrerPreuve(r.empreinte, r.restrictions || null);
     db.prepare('UPDATE local_config SET agent_sandbox_tested_at = ?, agent_sandbox_detail = ? WHERE id = 1')
       .run(new Date().toISOString(), String(r.detail || '').slice(0, 500));
     return res.json({ ...r, logs });

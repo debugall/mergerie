@@ -26,6 +26,8 @@ Dans la politique (`docs/admin/POLITIQUE.md`) :
 | `entete` | `Nom: valeur`, ajouté aux requêtes HTTPS (jeton d'ingestion). Masqué dans l'audit lui-même |
 | `ca` | l'autorité (PEM) du SIEM quand elle est interne, **ajoutée** aux autorités du système |
 | `retention_jours` | durée de conservation du journal **local** (365 jours par défaut). Seule, sans `destination`, elle active un journal local sans expédition |
+| `obligatoire` | `true` : l'audit est exigé. Sans `destination`, le journal local tourne et le poste est en **écart** `audit-sans-destination` — jamais bloqué |
+| `retard_max_minutes` | au-delà de ce délai sans que la plus ancienne ligne en attente soit reçue, le poste est « audit en retard » (écart `audit-en-retard`) — jamais bloqué |
 
 Sans aucune de ces clés, **rien** : ni fichier, ni connexion, ni minuterie.
 
@@ -59,7 +61,8 @@ Sans aucune de ces clés, **rien** : ni fichier, ni connexion, ni minuterie.
 | `politique.chargement` | politique lue ou changée | état, version, origine, écarts |
 | `politique.ecart` | la base contredit la politique | les écarts |
 | `securite.refus` | un geste refusé par la politique (réglage, lancement, plugin, vérificateur…) | quoi, motif, détail |
-| `agent.lancement` | chaque lancement d'agent | backend, niveau, mode, saveur, dossier, chemin, version et empreinte du binaire, identité Copilot |
+| `agent.lancement` | chaque lancement d'agent | backend, niveau, mode, saveur, dossier, chemin, version et empreinte du binaire, identité Copilot, **restrictions effectives** (mode du lanceur, outils refusés, nombre d'outils autorisés, options larges) |
+| `agent.preuve` | « Tester le sandbox » d'un Copilot sous politique | empreinte, version de la politique, réussite, résultat de chaque sonde (outils, réseau, sans objet) |
 | `agent.fin` | fin de chaque passe | backend, saveur, durée, coût, issue ; prompt et réponse en **empreinte + taille** |
 | `commande.execution` | chaque commande d'un vérificateur | vérificateur, commande, dépôt, commit, code de sortie, durée (jamais la sortie) |
 | `config.modification` | un réglage dont la valeur **change** | clé, ancienne et nouvelle valeur ; pour un secret : `secret: true`, sans valeur |
@@ -72,6 +75,10 @@ Sans aucune de ces clés, **rien** : ni fichier, ni connexion, ni minuterie.
 | `jeton.rejete` | un jeton refusé (401) mis en pause | hôte |
 | `jeton.expiration_proche` | un jeton de forge expire sous 14 jours (une fois par jour) | forge, date, jours restants |
 | `poste.oubli` | « Oublier ce poste » (écran ou `mergerie secrets purge`) | jetons à révoquer (leur nom, jamais leur valeur) |
+| `agent.binaire` | le binaire d'un agent vu pour la première fois sur ce poste, ou changé (mise à jour, remplacement) | backend, chemin réel, version, empreinte, empreinte précédente |
+| `verificateur.lancement` | chaque run de vérificateur, en plus de ses commandes | vérificateur, origine (`manuel`, `automatique`, `pipeline`, `chaine`), dépôts, nombre de commandes, **noms** des variables, isolation, HOME jetable, Docker |
+| `plugin.activation` | chaque tentative d'activation de plugin | nom, version, origine, résultat (`actif`, `erreur`, `refuse`), erreur |
+| `audit.echec` | l'expédition au SIEM échoue (une fois, à la bascule) | hôte du SIEM, erreur, lignes en attente |
 
 ## Ce qui n'y est jamais
 
@@ -83,12 +90,13 @@ Sans aucune de ces clés, **rien** : ni fichier, ni connexion, ni minuterie.
 
 ## Expédition
 
-Le journal local **est** la file : un curseur dit jusqu'où le SIEM a reçu. Un envoi toutes les 10 s, 500 lignes au
-plus ; en échec, les tentatives s'espacent jusqu'à 15 min.
+Le journal local **est** la file : un curseur dit jusqu'où le SIEM a reçu. Un premier envoi **dès le démarrage**,
+puis toutes les 10 s, 500 lignes au plus ; en échec, les tentatives s'espacent jusqu'à 15 min, et le premier échec
+est journalisé (`audit.echec`) pour partir avec le reste.
 
 - **Un SIEM injoignable ne bloque jamais Mergerie.** Aucun geste n'attend l'expédition, et l'arrêt l'attend 2 s au
   plus ; ce qui n'est pas parti part au démarrage suivant.
-- Au-delà de 1 000 lignes en attente, le poste est « audit en retard ». Au-delà de 50 000, les plus anciennes sont
+- Au-delà de 1 000 lignes en attente, ou de `retard_max_minutes` sans réception, le poste est « audit en retard ». Au-delà de 50 000, les plus anciennes sont
   écartées de l'**envoi** (elles restent dans le journal local), et un `audit.ecart` le dit.
 - **Proxy d'entreprise (Zscaler…).** Les postes filtrés laissent passer le navigateur, pas toujours Node : ouvrez
   l'hôte du SIEM à Node, ou passez par un collecteur local (`"destination": "syslog"`, relayé par l'agent de la DSI).
@@ -128,8 +136,12 @@ immédiate vers le SIEM.
 Jira, Confluence, dépôt partagé, SIEM, registres, dépôts) avec leur hôte et s'il est permis, hôtes contactés depuis le
 démarrage, hôtes hors liste.
 
+`exceptions` : ce que la politique a permis exprès — variables sensibles par vérificateur, fichiers à secret du HOME
+jetable, vérificateurs autorisés à Docker. `boucle_locale` (sous `isolation`) : ports en écoute sur le poste, liste
+blanche `ports_locaux`, ports joignables par le code d'un dépôt, moteurs de conteneurs fermés.
+
 `ecarts` : `politique-restreint`, `agent-<motif>`, `coffre-absent`, `coffre-verrouille`, `exposition`,
-`audit-en-retard`, `audit-non-ecrit`, `hote-hors-liste:<hôte>`, `jeton-rejete:<forge>`,
+`audit-en-retard`, `audit-sans-destination`, `audit-non-ecrit`, `hote-hors-liste:<hôte>`, `docker-autorise:<vérificateur>`, `jeton-rejete:<forge>`,
 `jeton-droits-excessifs:<forge>`, `jeton-expire-bientot:<forge>`, `jeton-sans-expiration:<forge>`.
 
 ## Règles d'alerte suggérées (côté SIEM)
@@ -142,6 +154,8 @@ démarrage, hôtes hors liste.
 | Écart à la politique | `type = politique.ecart` |
 | Coffre attaqué | plus de 5 `coffre.echec` d'un même poste en 15 min |
 | Audit perdu | `type = audit.ecart` |
+| SIEM injoignable | `type = audit.echec` (reçu en différé, au retour de la connexion) |
+| Binaire d'agent changé | `type = agent.binaire` et `donnees.precedente` non nul, hors fenêtre de mise à jour prévue |
 | Trou dans l'audit | pour un `poste_id`, `seq` reçu ≠ dernier `seq` + 1 (hors redémarrage à 1 après effacement du dossier — à examiner aussi) |
 
 ## Données personnelles

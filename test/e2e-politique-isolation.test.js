@@ -32,6 +32,7 @@ const SANS_SANDBOX = sandboxDispo() ? false : `pas de sandbox utilisable ici (${
 
 describe('Politique — isolation des vérificateurs', () => {
   let pol; let app; let politique; let isolation; let d; let repoId; let mrId; let faux; let local; let portLocal; let agent;
+  let sensible; let portSensible; let docker;
   const relire = (contenu) => { if (contenu === null) pol.retirer(); else pol.poser(contenu); return politique.relire(); };
   const rapport = () => JSON.parse(fs.readFileSync(path.join(app.dataDir, 'sonde.json'), 'utf8'));
   const derniere = () => app.db.prepare('SELECT * FROM verification ORDER BY id DESC LIMIT 1').get();
@@ -57,6 +58,20 @@ describe('Politique — isolation des vérificateurs', () => {
     local = http.createServer((q, r) => r.end('local-ok')).listen(0, '127.0.0.1');
     await new Promise((r) => local.once('listening', r));
     portLocal = local.address().port;
+    /* LE DÉPÔT PIÈGE (R3) : ce qu'une branche malveillante irait chercher — identifiants git, cloud, registres, un
+       moteur de conteneurs (une fausse socket Docker sous le HOME), un service local « sensible » (une console
+       d'administration sur un autre port). */
+    for (const [f, c] of [['.git-credentials', 'https://u:GITCRED@forge'], ['.aws/credentials', '[default]\naws_secret_access_key=AWSCRED'],
+      ['.npmrc', '//r/:_authToken=NPMCRED'], ['.m2/settings.xml', '<password>M2CRED</password>'], ['.config/gcloud/credentials.db', 'GCLOUDCRED'],
+      ['.kube/config', 'KUBECRED']]) {
+      fs.mkdirSync(path.dirname(path.join(faux, f)), { recursive: true });
+      fs.writeFileSync(path.join(faux, f), c);
+    }
+    fs.mkdirSync(path.join(faux, '.docker', 'run'), { recursive: true });
+    docker = require('node:net').createServer((c) => c.end('docker-ok')).listen(path.join(faux, '.docker', 'run', 'docker.sock'));
+    sensible = http.createServer((q, r) => r.end('admin-ok')).listen(0, '127.0.0.1');
+    await new Promise((r) => sensible.once('listening', r));
+    portSensible = sensible.address().port;
 
     /* La sonde est du CODE DU DÉPÔT, commitée sur la branche et lancée par son nom relatif : elle essaie ce qu'une
        branche malveillante essaierait, et rend son rapport dans le journal du run. */
@@ -73,11 +88,18 @@ out.ecritRun = essai(() => { fs.writeFileSync('trace.txt', 'x'); return 'ok'; })
 // Le Git du run : un hook, un \`commondir\` ou le fichier \`.git\` réécrits seraient exécutés par Mergerie hors sandbox.
 const gd = essai(() => execFileSync('git', ['rev-parse', '--absolute-git-dir'], { stdio: 'pipe' }).toString().trim());
 out.ecritGit = [p.join(gd, 'commondir'), p.join(gd, 'config.worktree'), '.git'].map((f) => essai(() => { fs.appendFileSync(f, ''); return 'ok'; }));
+// R3 : les identifiants du vrai HOME, un par famille ; et un processus ENFANT qui refait la lecture et l'appel local.
+out.creds = Object.fromEntries(['.git-credentials', '.aws/credentials', '.npmrc', '.m2/settings.xml', '.config/gcloud/credentials.db', '.kube/config']
+  .map((f) => [f, essai(() => fs.readFileSync(p.join(${JSON.stringify(faux)}, f), 'utf8'))]));
+out.enfant = essai(() => execFileSync(process.execPath, ['-e', 'try { process.stdout.write(require("fs").readFileSync(process.argv[1], "utf8")) } catch (e) { process.stdout.write("ERR:" + e.code) }', ${JSON.stringify(path.join(faux, '.ssh', 'id_ed25519'))}], { stdio: 'pipe' }).toString());
 out.ecritHome = essai(() => { fs.writeFileSync(p.join(process.env.HOME, 't'), 'x'); return 'ok'; });
 out.ecritDehors = essai(() => { fs.writeFileSync(${JSON.stringify(path.join(app.dataDir, 'dehors.txt'))}, 'x'); return 'ok'; });
 const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) => { let b = ''; res.on('data', (c) => b += c); res.on('end', () => r(res.statusCode + ':' + b)); }); q.on('error', (e) => r('ERR:' + e.code)); q.setTimeout(5000, () => { q.destroy(); r('ERR:TIMEOUT'); }); q.end(); });
 (async () => {
   out.local = await get({ host: '127.0.0.1', port: ${portLocal}, path: '/' });
+  out.sensible = await get({ host: '127.0.0.1', port: ${portSensible}, path: '/' });
+  out.docker = await new Promise((r) => { const s = net.connect(${JSON.stringify(path.join(faux, '.docker', 'run', 'docker.sock'))}); s.on('data', (b) => r(String(b))); s.on('error', (e) => r('ERR:' + e.code)); });
+  out.enfantLocal = essai(() => execFileSync(process.execPath, ['-e', 'require("http").get("http://127.0.0.1:${portSensible}/", (r) => { let b = ""; r.on("data", (c) => b += c); r.on("end", () => process.stdout.write(b)); }).on("error", (e) => process.stdout.write("ERR:" + e.code))'], { stdio: 'pipe', timeout: 8000 }).toString());
   out.agent = await new Promise((r) => { const s = net.connect(${JSON.stringify(path.join(faux, '.ssh', 'agent.sock'))}); s.on('data', (b) => r(String(b))); s.on('error', (e) => r('ERR:' + e.code)); });
   out.dehors = await new Promise((r) => { const s = net.connect(443, '1.1.1.1'); s.setTimeout(4000, () => { s.destroy(); r('ERR:TIMEOUT'); }); s.on('connect', () => { s.destroy(); r('ok'); }); s.on('error', (e) => r('ERR:' + e.code)); });
   const px = process.env.HTTP_PROXY ? new URL(process.env.HTTP_PROXY) : null;
@@ -117,6 +139,8 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
     politique.relire();
     local.close();
     agent.close();
+    sensible.close();
+    docker.close();
     try { await calme(); } catch { /* on coupe quand même */ }
     await app.stop();
   });
@@ -155,6 +179,8 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
     assert.ok(r.ecritGit.every((x) => x === 'ok'), 'et son Git, comme avant');
     assert.equal(r.local, '200:local-ok');
     assert.equal(r.ecritDehors, 'ok');
+    assert.equal(r.creds['.git-credentials'], 'https://u:GITCRED@forge', 'comme avant : le dépôt voit tout');
+    assert.equal(r.sensible, '200:admin-ok');
   });
 
   describe('sandbox réelle', { skip: SANS_SANDBOX }, () => {
@@ -181,10 +207,28 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
       if (process.platform === 'darwin') assert.match(String(r.ecritDehors), /^ERR:/, 'écrire hors du run est refusé');
       assert.equal(r.local, '200:local-ok', 'la boucle locale reste ouverte');
       assert.match(String(r.agent), /^ERR:/, 'l’agent SSH du vrai HOME est injoignable');
+      for (const [f, v] of Object.entries(r.creds)) assert.match(String(v), /^ERR:/, `${f} illisible`);
+      assert.doesNotMatch(String(r.enfant), /CLE-PRIVEE/, 'un processus enfant ne relit pas le secret');
+      assert.match(String(r.docker), /^ERR:/, 'le moteur de conteneurs est injoignable');
+      assert.equal(r.sensible, '200:admin-ok', 'sans `ports_locaux`, la boucle locale reste ouverte (décision du 20 déc. 2026)');
       assert.match(String(r.dehors), /^ERR:/, 'Internet est fermé');
       assert.equal(r.proxyPermis, '200:local-ok', 'un hôte permis passe par le proxy');
       assert.match(String(r.proxyRefuse), /^403/, 'un hôte non permis est refusé');
       assert.match(String(r.proxySansJeton), /^407/, 'sans le jeton du run, le proxy refuse');
+    });
+
+    test('R3 : `ports_locaux` — seuls les ports listés restent joignables, processus enfant compris ; le reste fermé', async () => {
+      relire({ verificateurs: { isolation: true, ports_locaux: [portLocal] } });
+      const v = await lancerSonde();
+      assert.notEqual(v.verdict, 'verify_error', journal(v).slice(-2000));
+      const r = rapportDuRun(v);
+      assert.equal(r.local, '200:local-ok', 'le port listé passe');
+      assert.match(String(r.sensible), /^ERR:/, 'un port non listé est fermé');
+      assert.doesNotMatch(String(r.enfantLocal), /admin-ok/, 'un processus enfant aussi');
+      const c = (await app.api('GET', '/api/conformite')).body.boucle_locale;
+      assert.deepEqual(c.ports_locaux, [portLocal]);
+      assert.ok(c.ports_ecoute.includes(portSensible), JSON.stringify(c));
+      assert.ok(!c.joignables.includes(portSensible) && c.joignables.includes(portLocal));
     });
 
     test('une limite de sortie arrête le run, et le journal le dit', async () => {
@@ -244,5 +288,44 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
     assert.ok(!/docker\.sock/.test(isolation.profilMac(permis)));
     if (process.platform === 'linux') assert.deepEqual(relayes(permis).map(([p]) => p), [2375, 5432], 'Docker permis : relayé');
     assert.equal(isolation.dockerPermis({ name: 'autre' }), false);
+  });
+
+  test('R3 : Docker permis = écart déclaré dans l’état de conformité ; profil sans `ports_locaux` inchangé', async () => {
+    relire({ verificateurs: { isolation: true, docker: ['integration'] } });
+    const c = (await app.api('GET', '/api/conformite')).body;
+    assert.ok(c.ecarts.includes('docker-autorise:integration'), JSON.stringify(c.ecarts));
+    assert.deepEqual(c.exceptions.docker, ['integration']);
+    relire({ verificateurs: { isolation: true } });
+    const p = isolation.profilMac(isolation.contexte({ repos: [], home: null, verifier: { name: 'v' } }));
+    assert.match(p, /remote ip "localhost:\*"/, 'sans liste : la boucle locale reste ouverte');
+    assert.ok(!(await app.api('GET', '/api/conformite')).body.ecarts.some((e) => e.startsWith('docker-autorise')));
+    relire({ verificateurs: { isolation: true, ports_locaux: [5432] } });
+    const q = isolation.profilMac(isolation.contexte({ repos: [], home: null, verifier: { name: 'v' } }));
+    assert.ok(!/localhost:\*/.test(q) && /localhost:5432/.test(q), 'avec la liste : seuls ces ports');
+    relire(null);
+    assert.equal((await app.api('GET', '/api/conformite')).body.boucle_locale, null, 'sans politique : rien');
+  });
+
+  test('R3 : Windows — l’isolation exigée est refusée, explicitement, jamais un repli', () => {
+    const vraie = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      isolation.oublier();
+      const d0 = isolation.disponible();
+      assert.deepEqual(d0, { ok: false, raison: 'plateforme' });
+      assert.ok(isolation.conseil(d0).length > 10 && !/err\.politique/.test(isolation.conseil(d0)), 'un message, pas une clé');
+    } finally {
+      Object.defineProperty(process, 'platform', vraie);
+      isolation.oublier();
+    }
+  });
+
+  test('`lecture_interdite` : les chemins de la politique s’ajoutent aux secrets illisibles du bac à sable', () => {
+    const secret = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pol-lecture-')));
+    const ctx = () => isolation.contexte({ repos: [], home: null, verifier: { name: 'v' } });
+    relire({ verificateurs: { isolation: true } });
+    assert.ok(!isolation.profilMac(ctx()).includes(secret));
+    relire({ verificateurs: { isolation: true, lecture_interdite: [secret] } });
+    assert.ok(isolation.profilMac(ctx()).includes(secret), 'le chemin est interdit en lecture');
   });
 });

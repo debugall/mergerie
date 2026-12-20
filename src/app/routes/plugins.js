@@ -36,6 +36,17 @@ const refuserSiCoupes = (req, res, next) => {
 };
 app.use('/api/plugins', refuserSiCoupes);
 app.use('/plugins', refuserSiCoupes);
+/* `mises_a_jour.autorisees: false` (R5) : le seul code que Mergerie va chercher en ligne, ce sont les plugins — leur
+   installation depuis git et leur mise à jour sont alors refusées (installer depuis un dossier du poste reste). Ne joue
+   que si les plugins sont permis (`plugins.actifs: true`) : sinon tout est déjà refusé plus haut. */
+const refuserSiMajInterdites = (req, res, next) => {
+  if (!politique.appliquee() || politique.parametre('mises_a_jour', 'autorisees') !== false) return next();
+  if (/\/install$/.test(req.path) && !(req.body && req.body.url)) return next();
+  politique.signalerRefus('mises-a-jour', { route: `${req.method} ${req.path}` });
+  return res.status(403).json({ error: t('err.politique.mises-a-jour'), code: 'POLITIQUE_MISES_A_JOUR' });
+};
+app.post('/api/plugins/install', refuserSiMajInterdites);
+app.post('/api/plugins/:name/update', refuserSiMajInterdites);
 app.post('/api/plugins/rescan', wrap((req, res) => { res.json({ plugins: plugins.decouvrir() }); }));
 app.post('/api/plugins/install', wrap(async (req, res) => {
   const b = req.body || {};

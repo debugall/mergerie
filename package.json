@@ -50,7 +50,7 @@
     "i18n:check": "node scripts/i18n-check.js",
     "check:front": "node scripts/check-front.js",
     "check:server": "node scripts/check-server.js",
-    "check:docs": "node scripts/check-docs.js && node scripts/doc-copilot.js --check",
+    "check:docs": "node scripts/check-docs.js && node scripts/doc-copilot.js --check && node scripts/conformite-politique.js --check",
     "check:deps": "node scripts/check-deps.js",
     "check:plugins": "node scripts/check-plugins.js",
     "check:pipelines": "node scripts/check-pipelines.js",

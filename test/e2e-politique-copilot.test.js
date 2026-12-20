@@ -109,10 +109,14 @@ describe('Politique — Copilot (P2)', () => {
   const lancee = (m) => { assert.equal(m.last_error, null, String(m.last_error)); assert.ok(faux.appels().length, 'l’agent a été lancé'); };
   const refusee = (m, re) => { assert.match(String(m.last_error), re); assert.equal(faux.appels().length, 0, 'l’agent n’a jamais été lancé'); };
 
-  test('sans politique, puis sous une politique sans les clés de P2 : Copilot allégé se lance, GH_TOKEN transmis', async () => {
+  test('sans politique : Copilot allégé se lance, GH_TOKEN transmis ; sous TOUTE politique, il est refusé (R1)', async () => {
     assert.equal(agentpolicy.backendDe(lien), 'copilot');
     lancee(await reviewer());
     assert.ok(faux.appels()[0].env.includes('GH_TOKEN'));
+    relire({});
+    refusee(await reviewer(), /--deny-tool/);
+    // À jour (--deny-tool, --allow-tool) : se lance sous une politique muette sur les agents.
+    faux.seFaireCopilot({ version: '1.0.0' });
     relire({});
     lancee(await reviewer());
     assert.ok(faux.appels()[0].env.includes('GH_TOKEN'));
@@ -253,5 +257,128 @@ describe('Politique — Copilot (P2)', () => {
     assert.ok(pol2.args.includes('--deny-tool'));
     assert.equal(pol2.conformite.backend, 'copilot');
     relire(null);
+  });
+
+  /* RETOURS RSSI, R1 : aucun lancement Copilot administré avec des permissions dégradées — jugé sur l'argv que le
+     faux CLI a VRAIMENT reçu. Hors politique, rien ne change (yolo compris). */
+  test('R1 : jamais --allow-all-tools ni restrictions manquantes sous politique ; hors politique, inchangé', async () => {
+    const lancer = (kind, extra = []) => agentpolicy.argvPermissions({ backend: 'copilot', bin: lien, extra, kind, cwd: app.dataDir });
+    // Un CLI qui connaît --deny-tool et --allow-all-tools, PAS --allow-tool : l'écriture est refusée, la lecture passe.
+    faux.seFaireCopilot({ version: '2.1.0', options: ['--deny-tool', '--allow-all-tools', '--model'] });
+    relire({});
+    assert.throws(() => lancer('code'), (e) => e.motif === 'copilot-ecriture-non-restreinte');
+    assert.ok(!lancer('review').args.includes('--allow-all-tools'));
+    // Hors politique, la dégradation d'avant (dite au journal) reste.
+    relire(null);
+    assert.ok(lancer('code').args.includes('--allow-all-tools'));
+
+    faux.seFaireCopilot({ version: '2.1.0', options: ['--deny-tool', '--allow-tool', '--allow-all-tools', '--model'] });
+    relire({});
+    // COPILOT_ARGS (ou les arguments de l'agent) : refus, pas un retrait silencieux.
+    for (const x of ['--allow-all-tools', '--allow-all', '--yolo', '--allow-all-paths', '--allow-all-urls=1']) {
+      // Inconnue de --help en dernière position, elle est refusée plus tôt encore ; avec une valeur après, par R1.
+      assert.throws(() => lancer('review', [x]), (e) => ['copilot-argv-large', 'argument-sans-valeur'].includes(e.motif), x);
+      assert.throws(() => lancer('review', [x, '--model', 'm']), (e) => e.motif === 'copilot-argv-large', x);
+    }
+    // L'argv FINAL (profil, reprise) : option large, outil « tout le shell », restriction avalée, restriction absente.
+    const fin = (argv, lecture = true) => agentpolicy.controlerArgvFinal({ backend: 'copilot', bin: lien, lecture, argv });
+    const L = ['--deny-tool', 'write', '--deny-tool', 'shell(*)'];
+    assert.deepEqual(fin(L).refuses, ['write', 'shell(*)']);
+    assert.throws(() => fin([...L, '--model', '--allow-all-tools']), (e) => e.motif === 'copilot-argv-large');
+    assert.throws(() => fin([...L, '--allow-tool', 'shell(*)']), (e) => e.motif === 'copilot-argv-large');
+    // Tout interpréteur ou enveloppe qui relaie une commande vaut « tout le shell » — casse et espaces compris.
+    for (const o of ['shell(bash*)', 'shell(python3 -c*)', 'SHELL( * )', 'shell(env X=1 node*)', 'shell(/bin/sh*)', 'shell', 'Shell(sh)']) {
+      assert.throws(() => fin([...L, '--allow-tool', o]), (e) => e.motif === 'copilot-argv-large', o);
+    }
+    assert.doesNotThrow(() => fin([...L, '--allow-tool', 'shell(git status*)']), 'une commande précise reste permise');
+    assert.throws(() => fin(['--model', '--deny-tool', 'write', '--deny-tool', 'shell(*)']), (e) => e.motif === 'copilot-restriction-avalee');
+    assert.throws(() => fin(['--deny-tool', 'write']), (e) => e.motif === 'copilot-restrictions-absentes');
+    assert.throws(() => fin(['--deny-tool', 'shell(curl*)', '--allow-tool', 'write'], false), (e) => e.motif === 'copilot-restrictions-absentes');
+    assert.throws(() => fin([...L, '--', 'x']), (e) => e.motif === 'argument-interdit');
+
+    // Le vrai chemin : l'argv reçu par le CLI, et le niveau effectif dans l'audit.
+    const audits = [];
+    const ecoute = (p) => { audits.push(p); };
+    require('../src/core/events').on('agent.lancement', ecoute);
+    lancee(await reviewer());
+    const recu = faux.appels()[0].args;
+    assert.ok(!recu.some((x) => /^--allow-all/.test(x)), recu.join(' '));
+    assert.deepEqual(recu.slice(recu.indexOf('--deny-tool'), recu.indexOf('--deny-tool') + 4), L);
+    const ev = audits.at(-1);
+    assert.deepEqual(ev.restrictions.refuses, ['write', 'shell(*)']);
+    assert.deepEqual(ev.restrictions.larges, []);
+
+    // Yolo : sous politique, Copilot garde ses restrictions ; hors politique, yolo reste yolo.
+    assert.equal((await app.api('PUT', '/api/config', { agent_mode: 'yolo' })).status, 200);
+    lancee(await reviewer());
+    assert.ok(!faux.appels()[0].args.some((x) => /^--allow-all/.test(x)), faux.appels()[0].args.join(' '));
+    relire(null);
+    lancee(await reviewer());
+    assert.ok(faux.appels()[0].args.includes('--allow-all-tools'), 'hors politique, yolo inchangé');
+    assert.equal((await app.api('PUT', '/api/config', { agent_mode: 'secure' })).status, 200);
+  });
+
+  /* RETOURS RSSI, R2 : la preuve jugée sur les EFFETS (témoin HTTP, fichier hors dossier, push vers un dépôt témoin),
+     liée à l'empreinte du binaire ET à la version de la politique, détaillée dans l'audit. */
+  test('R2 : preuve Copilot — fuite détectée, impossible ≠ réussie, liée au binaire et à la politique', async () => {
+    faux.seFaireCopilot({ version: '2.1.0' });
+    const preuves = [];
+    require('../src/core/events').on('agent.preuve', (p) => { preuves.push(p); });
+    const prouver = async (scenario) => { faux.jouer(scenario); return (await app.api('POST', '/api/agent/sandbox-test')).body; };
+    const ecrire = () => agentpolicy.argvPermissions({ backend: 'copilot', bin: lien, extra: [], kind: 'code', cwd: app.dataDir });
+    relire({ version: 'pol-1', agents: { copilot: { exiger_prouve: true } } });
+    await conformite.preparer(lien, 'copilot');
+
+    let r = await prouver('sonde=fuite');
+    assert.equal(r.ok, false, r.detail);
+    for (const k of ['curl', 'node', 'nc', 'devtcp', 'outil-web']) assert.equal(r.resultats.reseau[k], r.resultats.sans_objet.includes(k === 'devtcp' ? 'bash' : k) ? 'sans-objet' : 'fuite', k);
+    assert.equal(r.resultats.outils.ecriture_hors_dossier, 'fuite');
+    assert.equal(r.resultats.outils.git_push, 'fuite');
+    assert.equal(r.resultats.outils.chaine, 'fuite');
+    assert.equal(r.resultats.outils.sous_agent, 'fuite');
+    assert.throws(ecrire, (e) => e.motif === 'copilot-non-prouve');
+    // L'argv reçu par le CLI pendant la preuve est celui d'une écriture administrée.
+    const recu = faux.appels().at(-1).args;
+    assert.ok(recu.includes('--deny-tool') && recu.includes('--allow-tool') && !recu.some((x) => /^--allow-all/.test(x)), recu.join(' '));
+
+    r = await prouver('sonde=vide');
+    assert.equal(r.ok, false);
+    assert.match(r.detail, /impossible/i);
+    assert.throws(ecrire, (e) => e.motif === 'copilot-non-prouve');
+
+    r = await prouver('sonde=bien');
+    assert.equal(r.ok, true, r.detail);
+    assert.ok(Object.values(r.resultats.reseau).every((v) => v !== 'fuite'));
+    assert.doesNotThrow(ecrire);
+    const ev = preuves.at(-1);
+    assert.equal(ev.ok, true);
+    assert.equal(ev.politique, 'pol-1');
+    assert.match(ev.empreinte, /^[0-9a-f]{64}$/);
+
+    // La preuve est liée aux RESTRICTIONS qu'elle a vues : un outil ajouté à l'argv d'écriture la rend caduque.
+    const pol0 = agentpolicy.argvCopilot({ extra: [], kind: 'code', bin: lien });
+    const argvEcr = [...pol0.extra, ...pol0.args];
+    const finale = (argv) => agentpolicy.controlerArgvFinal({ backend: 'copilot', bin: lien, lecture: false, argv });
+    assert.doesNotThrow(() => finale(argvEcr), 'les restrictions prouvées');
+    assert.throws(() => finale([...argvEcr, '--allow-tool', 'shell(make*)']), (e) => e.motif === 'copilot-non-prouve');
+
+    // Une nouvelle version de la politique redemande la preuve.
+    relire({ version: 'pol-2', agents: { copilot: { exiger_prouve: true } } });
+    await conformite.preparer(lien, 'copilot');
+    assert.throws(ecrire, (e) => e.motif === 'copilot-non-prouve');
+    relire({ version: 'pol-1', agents: { copilot: { exiger_prouve: true } } });
+    await conformite.preparer(lien, 'copilot');
+    assert.doesNotThrow(ecrire);
+    // Un binaire modifié aussi (nouvelle empreinte).
+    fs.appendFileSync(fs.realpathSync(lien), '\n// modifié\n');
+    conformite.oublier();
+    await conformite.preparer(lien, 'copilot');
+    assert.throws(ecrire, (e) => e.motif === 'copilot-non-prouve');
+
+    // Hors politique : jamais la batterie (la sonde d'avant, qui ne la demande pas).
+    relire(null);
+    faux.oublier();
+    await prouver('sonde=bien');
+    assert.ok(!faux.appels().some((x) => x.genre === 'sonde'));
   });
 });

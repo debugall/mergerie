@@ -90,6 +90,9 @@ function creerVerification({ verifier, cibles, lotId = null, enFile = false, aut
   /* LA LISTE BLANCHE DE LA POLITIQUE (P4), avant la mise en file : refusé tout de suite, avec l'empreinte à
      publier. Rejouée au démarrage du job (`verifyrun`), où les commandes ont pu changer entre-temps. */
   exigerCommandesPolitique(verifier, cibles);
+  /* R4 : les variables sensibles, refusées tout de suite aussi ; rejouées au départ du job. Seul un run lancé par
+     quelqu'un (`manuel`) peut porter une exception : automatique, pipeline et chaîne de validation partent seuls. */
+  politiqueVerif.exigerVariables(verifier, { automatique: org !== 'manuel' });
   const lot = lotId ? db.prepare('SELECT name FROM lot WHERE id = ?').get(lotId) : null;
   /* On recopie les noms : le rapport doit rester lisible après suppression du vérificateur
      ou du lot, et sa suppression ne doit jamais être bloquée par un vieux verdict. */
