@@ -266,6 +266,10 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
   // résultats, et s'il a déjà échoué (ses commandes suivantes ne tournent plus).
   const etat = new Map(repos.map((r) => [r.name, { debut: Date.now(), resultats: [], echoue: false }]));
   let echec = false;
+  /* Revue RSSI du 20 déc. 2026 (P0.5) : une commande en cours n'est pas interrompue par une nouvelle politique, mais
+     AUCUNE COMMANDE DE PLUS ne part sous l'ancienne — ni quand l'audit s'est tu (`bloquer_si_retard`, P0.6). Sans
+     politique du début à la fin, rien ne change. */
+  const politiqueDepart = (politique.aJour(), politique.enVigueur());
 
   const executer = async (ligne, r, { globale }) => {
     const brut = ligne.command;
@@ -291,6 +295,12 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
        commande : avant pour ne pas en lancer une de plus, après parce que le code ≠ 0 qu'on
        vient de lire est la conséquence du kill, pas un résultat. */
     if (proc.isCancelled()) return { erreur: t('err.job.stopped') };
+    politique.aJour();
+    if (politique.enVigueur() !== politiqueDepart) {
+      politique.signalerRefus('verificateur', { motif: 'politique-changee', verificateur: verifier.name });
+      return { erreur: t('err.verify.politique-changee') };
+    }
+    try { require('../data/audit-envoi').exigerRemontee('verificateur'); } catch (e) { return { erreur: e.message }; }
 
     onLog(globale ? t('log.verify.cmd-global', { cmd: brut, repo: r.name }) : `$ ${brut}`);
     const res = await lancerUne(d.programme, d.args, { cwd: r.dir, env, resteMs: reste, onLog, bac: bac ? bac(repos) : null });

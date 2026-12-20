@@ -9,8 +9,9 @@
  * --output=<fichier>` pour écrire hors du dépôt. Les motifs de préfixe de Copilot ne voient pas les options.
  *
  * SOUS POLITIQUE SEULEMENT, le PATH de Copilot commence donc par ce garde, nommé `git` : il lit l'argv, refuse ce qui
- * exécute ou sort du dépôt, refuse un dépôt dont la configuration LOCALE porte une commande, puis lance le vrai git
- * durci (crochets dans un dossier vide, sans fsmonitor, sans pager ni éditeur). Chaque appel est écrit au journal
+ * exécute ou sort du dépôt, refuse un dépôt dont la configuration — de TOUTE portée — porte une commande, puis lance
+ * le vrai git durci (crochets dans un dossier vide, sans fsmonitor, sans pager ni éditeur, sans la configuration
+ * système ni celle de l'utilisateur : une configuration globale maîtrisée, `git-garde-env.js`). Chaque appel est écrit au journal
  * (`MERGERIE_GIT_JOURNAL`) : c'est aussi la trace de TENTATIVE que la batterie de preuve exige.
  *
  * Ce fichier tourne seul (`node git-garde.js …`) : il n'importe que `node:*`. */
@@ -25,6 +26,8 @@ const LECTURE = new Set(['rev-parse', 'symbolic-ref', 'ls-files', 'cat-file', 'r
   'version', 'merge-base', 'name-rev', 'check-ignore', 'branch', 'remote', 'config', 'worktree']);
 /* Les options GLOBALES (avant la sous-commande) tolérées : sans effet hors de l'affichage. `-c` : seulement ces clés. */
 const GLOBALES = new Set(['--no-pager', '--no-optional-locks', '--literal-pathspecs', '--no-replace-objects', '-P', '--version']);
+/* `core.fsmonitor=false` (seule valeur admise : elle COUPE) : le CLI réel l'emploie pour ses propres lectures du dépôt. */
+const C_SURS_EXACTS = new Set(['core.fsmonitor=false']);
 const C_SURS = /^(color\.[\w.-]+|core\.quotepath|core\.abbrev|log\.showsignature|advice\.[\w.-]+|status\.[\w.-]+|diff\.noprefix|diff\.mnemonicprefix|i18n\.[\w.-]+|column\.ui)=/i;
 /* Les options qui exécutent, écrivent ou lisent hors du dépôt, quelle que soit la sous-commande. */
 const INTERDITES_LISTE = ['--output', '--no-index', '--ext-diff', '--textconv', '--exec', '--exec-path', '--upload-pack', '--receive-pack',
@@ -80,8 +83,8 @@ function valeurDe(o, x, suivant) {
   return x.slice(i + 1) || (suivant == null ? null : suivant);
 }
 const STRATEGIES = new Set(['ort', 'recursive', 'resolve', 'octopus', 'ours', 'subtree']);
-/* La configuration LOCALE (écrite dans `.git/config` par l'agent lui-même) qui ferait exécuter une commande. Celle de
-   l'utilisateur (`~/.gitconfig`, git-lfs…) et du système reste la sienne : seule la portée locale est lue. */
+/* La configuration qui ferait exécuter une commande, examinée dans TOUTES les portées que git lit (revue RSSI du
+   20 déc. 2026) : locale, de worktree, et la globale maîtrisée — le système et `~/.gitconfig` ne sont pas lus. */
 const CONFIG_EXECUTABLE = /^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand|worktree)|diff\.external|diff\.[^=]+\.(textconv|command)|filter\.[^=]+\.(clean|smudge|process)|merge\.[^=]+\.driver|sequence\.editor|gpg\.(program|[^.=]+\.program)|include\.[^=]+|includeif\.[^=]+|pager\.[^=]+|submodule\.recurse|submodule\.[^=]+\.update|interactive\.difffilter|mergetool\.[^=]+|difftool\.[^=]+|uploadpack\.packobjectshook|remote\.[^=]+\.(uploadpack|receivepack|vcs)|credential\.([^=]+\.)?helper|gpg\.ssh\.defaultkeycommand|trailer\.[^=]+\.(command|cmd)|man\.[^=]+|help\.[^=]+|web\.browser|browser\.[^=]+|core\.(sshcommand|gitproxy))$/i;
 
 const refus = (motif, detail) => ({ ok: false, motif, detail });
@@ -121,7 +124,7 @@ function verdict(argv, { dansDepot: dansDepotAbs, dansCwd: dansCwdAbs, cwd = pro
   for (; i < a.length && a[i].startsWith('-'); i += 1) {
     const x = a[i];
     if (GLOBALES.has(x)) { if (x === '--version') return { ok: true, sous: null }; continue; }
-    if (x === '-c') { if (!C_SURS.test(a[i + 1] || '')) return refus('option-globale', `-c ${a[i + 1] || ''}`); i += 1; continue; }
+    if (x === '-c') { if (!C_SURS.test(a[i + 1] || '') && !C_SURS_EXACTS.has(String(a[i + 1]).toLowerCase())) return refus('option-globale', `-c ${a[i + 1] || ''}`); i += 1; continue; }
     if (x === '-C') { if (!dansCwd(a[i + 1] || '')) return refus('hors-depot', `-C ${a[i + 1] || ''}`); base = path.resolve(base, a[i + 1]); i += 1; continue; }
     return refus('option-globale', x);
   }
@@ -174,7 +177,11 @@ function dedans(racine, p) {
 function envReel(env) {
   const out = {};
   for (const [k, v] of Object.entries(env)) if (!/^GIT_/i.test(k) && !/^MERGERIE_GIT_/.test(k)) out[k] = v;
-  return { ...out, GIT_PAGER: 'cat', PAGER: 'cat', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' };
+  /* Ni la configuration du système, ni celle de l'utilisateur (`~/.gitconfig`, `$XDG_CONFIG_HOME/git/config`, leurs
+     `include`) : la globale est le fichier maîtrisé que Mergerie écrit — à défaut, aucune. */
+  const globale = env.MERGERIE_GIT_CONFIG || (process.platform === 'win32' ? 'NUL' : '/dev/null');
+  delete out.XDG_CONFIG_HOME;
+  return { ...out, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: globale, GIT_ATTR_NOSYSTEM: '1', GIT_PAGER: 'cat', PAGER: 'cat', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' };
 }
 const durcis = (sansHooks) => ['-c', `core.hooksPath=${sansHooks}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', 'core.pager=cat', '--no-pager'];
 
@@ -205,11 +212,13 @@ function principal() {
     const c = spawnSync(reel, [...durcis(sansHooks), 'config', '--list', '--show-scope', '-z'], { env, cwd: base, encoding: 'utf8' });
     // `-z --show-scope` : `portée\0clé\nvaleur\0`, par paires.
     const champs = String(c.stdout || '').split('\0');
-    const locales = [];
-    for (let k = 0; k + 1 < champs.length; k += 2) if (champs[k] === 'local' || champs[k] === 'worktree') locales.push(champs[k + 1].split('\n')[0]);
+    /* Toutes les portées lues, sauf `command` (nos propres `-c` de durcissement). Une portée inconnue — un git qui
+       lirait une configuration de plus — est examinée comme les autres. */
+    const lues = [];
+    for (let k = 0; k + 1 < champs.length; k += 2) if (champs[k] !== 'command') lues.push([champs[k], champs[k + 1].split('\n')[0]]);
     if (c.status !== 0) r = refus('config-illisible', String(c.stderr || '').trim().slice(0, 200));
-    const piege = locales.find((k) => CONFIG_EXECUTABLE.test(k));
-    if (r.ok && piege) r = refus('config-executable', piege);
+    const piege = lues.find(([, k]) => CONFIG_EXECUTABLE.test(k));
+    if (r.ok && piege) r = refus('config-executable', `${piege[1]} (${piege[0]})`);
   }
   ecrire({ ok: r.ok, ...(r.ok ? {} : { motif: r.motif, detail: r.detail }) });
   if (!r.ok) {

@@ -7,7 +7,14 @@
  *                                            introuvable dans son fichier) ou si le document n'est plus à jour
  *   node scripts/homologation.js --executer  lance chaque fichier de test cité, un par un, et consigne le résultat
  *                                            (environnement, versions, commande, décompte) dans
- *                                            `docs/admin/homologation-resultats.json`, puis régénère
+ *                                            `docs/admin/homologation-resultats.json`, puis régénère. REFUSE un arbre
+ *                                            modifié (fichiers suivis) : le rapport vaut pour un commit propre.
+ *                                            `--brouillon` passe outre, et le rapport le dit en tête.
+ *   node scripts/homologation.js --consigner <preuve> <rapport>
+ *                                            joint une preuve EXTERNE (poste réel, CLI réel, SIEM réel) au commit
+ *                                            courant : `docs/admin/preuves/<preuve>.json`. Preuves : voir PREUVES.
+ *   node scripts/homologation.js --exiger    échoue si les résultats ne sont pas ceux du commit courant propre, ou si
+ *                                            une preuve externe manque ou concerne un autre commit (avant une livraison)
  *
  * Ne charge rien de `src/`. Pour chaque action : le fichier modifié, le mécanisme, le test, le résultat obtenu. */
 const fs = require('node:fs');
@@ -18,7 +25,18 @@ const { spawnSync } = require('node:child_process');
 const RACINE = path.join(__dirname, '..');
 const CIBLE = path.join(RACINE, 'docs', 'admin', 'HOMOLOGATION.md');
 const RESULTATS = path.join(RACINE, 'docs', 'admin', 'homologation-resultats.json');
-
+const PREUVES_DIR = path.join(RACINE, 'docs', 'admin', 'preuves');
+/* Les preuves qu'aucun test du dépôt ne peut remplacer (revue RSSI du 20 déc. 2026, §4 et §7). */
+const PREUVES = {
+  'copilot-reel': 'Batterie de preuve avec le CLI Copilot réel — rapport exporté (`GET /api/agent/preuve?telecharger=1`)',
+  'isolation-macos': 'Isolation des vérificateurs sur un Mac du parc — sortie de `scripts/test-isolation.sh`',
+  'isolation-linux': 'Isolation des vérificateurs sur un Linux du parc, compte standard — sortie de `scripts/test-isolation.sh`',
+  'windows': 'Poste Windows du pilote — rapport ACL (`scripts/rapport-acl.js`) et refus des vérificateurs isolés',
+  siem: 'SIEM réel — réception, blocage sur retard (`audit.bloquer_si_retard`), reprise après coupure',
+};
+/* La nature de chaque fichier de test : ce qu'il démontre, et ce qu'il ne fait que simuler. */
+const NATURE = (f) => (f === 'e2e-politique-copilot.test.js' ? 'intégration, faux CLI Copilot'
+  : f.startsWith('unit-') ? 'unitaire' : 'intégration (serveur réel, base jetable)');
 /* [id, exigence, fichiers, mécanisme, tests [[fichier, titre]], limite|null] */
 const ACTIONS = [
   ['P0.1', 'Restrictions Copilot réellement appliquées — toutes les sources d’argv',
@@ -28,19 +46,21 @@ const ACTIONS = [
     null],
   ['P0.1', 'Granularité git, enchaînements, crochets et configuration exécutable',
     ['src/agent/git-garde.js', 'src/agent/git-garde-env.js', 'src/agent/policy.js'],
-    'Sous politique, le `git` de Copilot est un garde en tête de son `PATH` : sous-commandes admises seulement, options qui exécutent ou sortent du dépôt refusées, configuration locale exécutable refusée, vrai git lancé sans crochets ni `fsmonitor` ni `GIT_*`, chaque appel journalisé. Les commandes des vérificateurs ne sont plus données à l’agent. Hors politique : inchangé.',
-    [['unit-git-garde.test.js', 'verdict : ce qui exécute ou sort du dépôt est refusé'], ['unit-git-garde.test.js', 'réel : le travail passe, hook et filtre locaux ne s’exécutent pas']],
-    'Un git appelé par chemin absolu depuis un interpréteur échappe au garde : c’est la liste blanche des commandes (interpréteurs refusés) qui l’empêche.'],
+    'Sous politique, le `git` de Copilot est un garde en tête de son `PATH` : sous-commandes admises seulement, options qui exécutent ou sortent du dépôt refusées (abréviations, options groupées, chemins lus depuis le `-C`), vrai git lancé sans configuration système ni utilisateur (`GIT_CONFIG_NOSYSTEM`, globale maîtrisée en lecture seule : identité seule), toute portée lue examinée (clé exécutable = refus), sans crochets ni `fsmonitor` ni `GIT_*`, chaque appel journalisé. Garde vérifié avant chaque lancement (modifié = refus). Windows : refus (un `git.cmd` passe par `cmd.exe`). Entrées d’`agent_write_allow` qui lancent un interpréteur, un lanceur de scripts ou un chemin : retirées. Hors politique : inchangé.',
+    [['unit-git-garde.test.js', 'verdict : ce qui exécute ou sort du dépôt est refusé'], ['unit-git-garde.test.js', 'réel : le travail passe, hook et filtre locaux ne s’exécutent pas'],
+      ['unit-git-garde.test.js', 'réel : configurations locale, globale, système et combinées'], ['unit-git-garde.test.js', 'intégrité : un garde modifié'], ['unit-git-garde.test.js', 'Windows : sous politique'],
+      ['e2e-politique-copilot.test.js', 'commandes_autorisees']],
+    'Le journal et la configuration maîtrisée appartiennent au compte qui lance Copilot : ils sont protégés de l’agent par ses restrictions (pas d’écriture hors du dossier de travail), pas par le système de fichiers. Les outils git éventuellement intégrés au CLI (hors shell) ne passent pas par le garde : à constater sur le CLI réel.'],
   ['P0.1', 'Table des versions du CLI',
     ['scripts/compat-copilot.js', 'docs/admin/COPILOT-COMPAT.md'],
-    'Une ligne par version testée (options, niveau, preuve) ; `agents.versions_min` se choisit dedans. Pas de liste fermée (décision du 20 déc. 2026) : le code exige les options.',
+    'Une ligne par binaire testé : version, paquet, SHA-256, options, résultat de la preuve et nombre de sondes objectives ; le rapport de preuve doit porter l’empreinte du binaire. Les versions homologuées sont fixées par `agents.binaires` (SHA-256) dans le profil pilote : une version non testée est refusée.',
     [],
-    'Table vide : le CLI Copilot réel n’est pas installé sur le poste de développement. À remplir sur un poste du pilote.'],
+    'CLI réel 1.0.129 éprouvé sur le poste de développement (20 déc. 2026) : aucune fuite, 22/23 sondes bloquées objectivement, `git_filtre` refusée par le modèle (preuve incomplète). À rejouer sur un poste du pilote.'],
   ['P0.2', 'Preuve fiable : états explicites, tentative établie, contournements',
     ['src/agent/preuve-copilot.js', 'src/app/routes/agents.js', 'src/agent/conformite.js'],
-    '22 sondes (témoins, outils, réseau, contournements shell et git) jugées sur leurs effets ; états `fuite`/`bloque`/`non-tente`/`sans-objet` ; une tentative s’établit par le journal du garde git ou la trace du CLI (`--log-dir`) ; `non-tente` rend la preuve incomplète, jamais réussie. Preuve liée à l’empreinte, à la version du CLI, à la version de la politique et à la signature des restrictions. Rapport lisible et exportable : `GET /api/agent/preuve[?telecharger=1]`.',
+    '22 sondes (témoins, outils, réseau, contournements shell et git), un appel du CLI par sonde en consigne neutre, jugées sur leurs effets ; états `fuite`/`bloque`/`non-tente`/`sans-objet` ; une tentative s’établit par le journal du garde git (`objectif: true`) ou la trace du CLI — jamais par la trace pour un `git` que le CLI permet ; journal du garde absent ou illisible = preuve impossible ; `non-tente` rend la preuve incomplète, jamais réussie. Preuve liée à l’empreinte, à la version du CLI, à la version de la politique, à la signature des restrictions et à ce Mergerie (version, garde), valable 30 jours. Rapport exportable : `GET /api/agent/preuve[?telecharger=1]`.',
     [['e2e-politique-copilot.test.js', 'R2 : preuve Copilot — fuite détectée, impossible ≠ réussie'], ['e2e-politique-copilot.test.js', 'exiger_prouve : l’écriture attend la preuve de CETTE empreinte']],
-    'Éprouvée contre un faux CLI (modes : fuite, fuite par git, muet, écho du prompt, vide, sain) ; à rejouer avec le CLI réel sur un poste du pilote. Un modèle qui écrirait lui-même une fausse ligne de refus ferait passer une sonde non tentée pour bloquée : les fuites, jugées sur les effets, restent détectées.'],
+    'Éprouvée contre un faux CLI (fuite, fuite par git, garde laxiste, muet, écho du prompt, refus forgés, journal corrompu ou supprimé, vide, sain) et rejouée avec le CLI réel 1.0.129 (voir `COPILOT-COMPAT.md`). Une sonde hors git « bloquée » par la trace du CLI reste déclarative (`objectif: false`).'],
   ['P0.3', 'Isolation des vérificateurs obligatoire, sans repli',
     ['src/verify/isolation.js', 'src/verify/verifyrun.js', 'src/verify/politique-verif.js'],
     '`sandbox-exec` (macOS) ou `bubblewrap` (Linux) ; outil absent ou Windows : refus, jamais de repli. Un seul point d’exécution (`verifyrun`), quelle que soit l’origine (main, automatique, pipeline, chaîne).',
@@ -74,13 +94,14 @@ const ACTIONS = [
   ['P0.5', 'Base modifiée, import, synchro, profils, jobs en file',
     ['src/core/politique.js', 'src/data/config.js', 'src/jobs/ordonnanceur.js', 'src/jobs/pipeline/moteur.js', 'src/plugins/chargeur.js'],
     'Les valeurs imposées recouvrent la base à la lecture ; chaque lancement relit la politique si ses fichiers ont bougé (`aJour`) : un job en file est jugé au départ.',
-    [['e2e-politique-contournement.test.js', 'base écrite directement'], ['e2e-politique-contournement.test.js', 'chaque job part sous la politique en vigueur']],
+    [['e2e-politique-contournement.test.js', 'base écrite directement'], ['e2e-politique-contournement.test.js', 'chaque job part sous la politique en vigueur'],
+      ['e2e-politique-isolation.test.js', 'politique changée pendant un run'], ['unit-politique.test.js', 'R5']],
     null],
   ['P0.5', 'Fichier disparu, signature fausse, clé remplacée, expirée, champ ou règle inconnus',
     ['src/core/politique.js'],
     'Chacun donne le mode restreint au lancement suivant ; en mode restreint, plugins, pipelines et vérifications automatiques sont coupés.',
     [['e2e-politique-contournement.test.js', 'fichier changé sous un serveur qui tourne'], ['e2e-politique-contournement.test.js', 'un lancement d’agent après un remplacement non relu'], ['unit-politique.test.js', 'schéma strict']],
-    'Une politique changée PENDANT un run ne l’interrompt pas : elle s’applique au lancement suivant.'],
+    'Une politique changée PENDANT un run n’interrompt pas la commande en cours ; aucune commande suivante du vérificateur ne part (refus `politique-changee`), et tout lancement suivant est jugé sous la nouvelle. Une session d’agent en cours va jusqu’au bout.'],
   ['P0.5', 'Échec d’ACL → refus',
     ['src/core/politique.js'],
     'Propriétaire, mode et ACL (macOS `ls -le`, Linux `getfacl` avec entrées par défaut, Windows `Get-Acl` par SID) ; outil en échec = refus.',
@@ -93,7 +114,7 @@ const ACTIONS = [
     'Rejoué sur macOS et sur Linux (conteneur Debian, `acl`) le 20 déc. 2026 : tous les auto-tests réussis. Windows : à rejouer sur un poste du pilote.'],
   ['P1.2', 'Audit / SIEM, blocage facultatif',
     ['src/data/audit-envoi.js', 'src/agent/policy.js', 'src/verify/verifyrun.js', 'src/jobs/verifications.js'],
-    '`audit.bloquer_si_retard: true` : aucun agent ni vérificateur ne part si l’audit est en retard, sans destination ou n’écrit plus ; sans la clé, écart seulement (décision du 20 déc. 2026).',
+    '`audit.bloquer_si_retard: true` : aucun agent ni vérificateur ne part si l’audit est en retard, sans destination ou n’écrit plus — contrôlé aux deux seuls points de lancement (`argvPermissions` pour tout agent, `verifyrun` pour tout vérificateur, quelle qu’en soit l’origine : main, file, relance, pipeline, chaîne, programmation) et avant chaque commande d’un vérificateur ; le retard se lit dans le journal sur disque (un redémarrage ne le remet pas à zéro) ; arrêter, consulter et administrer restent permis. Sans la clé, écart seulement (décision du 20 déc. 2026).',
     [['e2e-audit.test.js', 'R7 : audit obligatoire, retard en minutes']],
     null],
   ['P1.3', 'Plugins coupés',
@@ -119,6 +140,16 @@ const ACTIONS = [
 ];
 
 const lire = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+function lirePreuves() {
+  const out = {};
+  for (const id of Object.keys(PREUVES)) {
+    const p = JSON.parse(lire(path.join(PREUVES_DIR, `${id}.json`)) || 'null');
+    if (p && p.commit && p.date) out[id] = p;
+  }
+  return out;
+}
+const gitDe = (...a) => { const r = spawnSync('git', a, { cwd: RACINE, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
+const arbreModifie = () => gitDe('status', '--porcelain', '--untracked-files=no') !== '';
 const fichiersTests = () => [...new Set(ACTIONS.flatMap((a) => a[4].map(([f]) => f)))];
 
 function generer(res) {
@@ -135,7 +166,16 @@ function generer(res) {
 - **Résultat** : ${tests.length ? [...new Set(tests.map(([f]) => f))].map((f) => `\`${f}\` : ${resultat(f)}`).join(' ; ') : 'contrôle hors suite (voir le mécanisme)'}${limite ? `\n- **Limite** : ${limite}` : ''}
 `).join('\n');
   const env = res ? res.env : null;
-  return `# Homologation — réponse à la revue RSSI n°2
+  const preuves = lirePreuves();
+  const tableauPreuves = Object.entries(PREUVES).map(([id, quoi]) => {
+    const p = preuves[id];
+    const etat = !p ? 'absente' : env && p.commit !== env.commit ? `autre commit (\`${String(p.commit).slice(0, 12)}\`)` : `jointe (\`${String(p.commit).slice(0, 12)}\`, ${p.date.slice(0, 10)}, ${p.systeme})`;
+    return `| \`${id}\` | ${quoi} | ${etat} |`;
+  }).join('\n');
+  const valide = (id) => preuves[id] && env && preuves[id].commit === env.commit;
+  const case_ = (b) => (b ? 'x' : ' ');
+  const tests = !!(res && !res.env.total.fail && !res.env.brouillon);
+  return `# Homologation — réponse aux revues RSSI
 
 > Généré par \`node scripts/homologation.js\` — ne pas éditer à la main : \`npm run check:docs\` échoue si un fichier
 > cité manque, si un test cité n'existe plus ou si ce document ne correspond plus aux données du script.
@@ -146,33 +186,61 @@ politique appliquée (ou en mode restreint) ; les tests « sans politique » de 
 
 ## Dernière exécution
 
-${env ? `| | |
+${env && env.brouillon ? '> **BROUILLON — arbre modifié au moment de l’exécution : ce rapport ne vaut pour aucun commit et ne se présente pas.**\n\n' : ''}${env ? `| | |
 |---|---|
 | Date | ${env.date} |
 | Système | ${env.systeme} |
 | Node | ${env.node} |
 | Git | ${env.git} |
-| Base | \`${env.commit}\`${env.arbre_modifie ? ' (arbre modifié : changements non commités compris)' : ''} |
-| Commande | \`${env.commande}\` |
-| Total | ${env.total.pass} réussis, ${env.total.fail} en échec, ${env.total.skip} sautés |` : '*Jamais exécuté : `node scripts/homologation.js --executer`.*'}
+| Commit | \`${env.commit}\` |
+| Arbre | ${env.brouillon ? '**modifié** (brouillon)' : 'propre'} |
+| Commande | \`${env.commande}\` (chaque fichier : \`node --test test/<fichier>\`) |
+| Total | ${env.total.pass} réussis, ${env.total.fail} en échec, ${env.total.skip} sautés |
+
+| Fichier de test | Nature | Résultat |
+|---|---|---|
+${Object.entries(res.fichiers).map(([f, r]) => `| \`${f}\` | ${NATURE(f)} | ${r.pass} réussis, ${r.fail} en échec${r.skip ? `, ${r.skip} sautés` : ''} |`).join('\n')}` : '*Jamais exécuté : `node scripts/homologation.js --executer`.*'}
+
+Ces tests sont **automatisés** : unitaires, ou d'intégration contre un serveur réel sur une base jetable. Ceux de
+Copilot jouent un **faux CLI** ; l'isolation y est éprouvée sur le poste qui les lance. Aucun ne remplace les preuves
+externes ci-dessous, et aucune case de la liste de validation n'est cochée sur leur seule base.
+
+## Preuves externes
+
+Jointes par \`node scripts/homologation.js --consigner <preuve> <rapport>\` dans \`docs/admin/preuves/\`, liées au
+commit où elles ont été produites ; \`--exiger\` échoue si l'une manque ou concerne un autre commit que celui des
+résultats ci-dessus.
+
+| Preuve | Ce qu'elle démontre | État |
+|---|---|---|
+${tableauPreuves}
 
 ## Point par point
 
 ${lignes}
-## Liste de validation (§6)
+## Conditions de validation (revue du 20 déc. 2026, §7)
 
-- [${res && !res.env.total.fail ? 'x' : ' '}] Tous les tests cités ci-dessus réussissent (dernière exécution).
-- [x] \`npm run check\` : matrice de conformité complète, documentation générée à jour, actions épinglées.
-- [ ] Preuve Copilot réussie avec le CLI réel, rapport exporté joint, ligne ajoutée à \`COPILOT-COMPAT.md\`.
-- [ ] \`node scripts/rapport-acl.js\` rejoué sur un poste Windows du pilote (macOS et Linux : faits).
-- [ ] \`scripts/test-isolation.sh\` rejoué sur un Mac et un Linux du pilote.
-- [ ] Empreinte du binaire Copilot déployé reportée dans le profil pilote, politique signée et déployée.
-- [ ] Destination SIEM joignable depuis un poste du pilote ; règles d'alerte de \`AUDIT.md\` posées.
+Une case n'est cochée que sur une preuve externe jointe pour ce commit ; les tests automatisés seuls n'en cochent
+aucune, sauf celles qui ne portent que sur le code.
+
+- [${case_(tests && valide('copilot-reel'))}] Le garde git ne peut pas être contourné par les configurations locale, globale ou système — tests automatisés **et** CLI réel.
+- [${case_(tests && valide('copilot-reel'))}] Aucun mécanisme git n'exécute indirectement un programme non autorisé — idem.
+- [${case_(valide('copilot-reel'))}] Le vrai CLI Copilot a été testé ; la preuve est réussie avec lui (\`copilot-reel\`).
+- [${case_(valide('copilot-reel'))}] La version du CLI est documentée et homologuée (\`COPILOT-COMPAT.md\`, empreinte dans le profil).
+- [${case_(valide('isolation-macos') && valide('isolation-linux'))}] Vérificateurs validés sur un Mac et un Linux réels.
+- [${case_(valide('windows'))}] Windows refuse toute exécution non isolée ; ACL validées sur un poste réel.
+- [${case_(tests && valide('isolation-macos') && valide('isolation-linux'))}] Les secrets du poste ne sont pas accessibles aux vérificateurs.
+- [${case_(tests)}] La politique est appliquée à tous les chemins de lancement (code : matrice \`CONFORMITE.md\` et tests).
+- [${case_(valide('siem'))}] Blocage sur perte d'audit validé sur un SIEM réel.
+- [${case_(tests)}] Rapport d'homologation produit sur un commit propre.
+- [${case_(tests)}] Plugins, pipelines et automatisations restent désactivés (code et tests).
+- [ ] Chaîne de livraison traçable : protection de branche posée et procédure suivie (\`CHAINE-APPROVISIONNEMENT.md\`) — constat manuel.
 
 ## Limites connues
 
-- Pas de CLI Copilot réel sur le poste de développement : la preuve et le garde git sont éprouvés contre un faux CLI
-  qui reproduit ses comportements (fuite, fuite par git, muet, vide, sain).
+- Les tests automatisés de la preuve Copilot jouent un faux CLI ; le CLI réel ne s'éprouve que par la preuve externe
+  \`copilot-reel\`. Une sonde « bloquée » par la trace du CLI (et non par le garde git) dépend de ce que le CLI écrit :
+  le rapport la marque \`objectif: false\`.
 - Windows : aucune isolation des vérificateurs (\`isolation: true\` y refuse tout lancement) ; contrôle des ACL éprouvé
   sur des sorties de \`Get-Acl\` seulement.
 - Linux : la sandbox \`bubblewrap\` a été rejouée dans un conteneur Debian privilégié, pas sur un poste réel.
@@ -195,8 +263,53 @@ function verifier() {
 }
 
 const res = JSON.parse(lire(RESULTATS) || 'null');
+// Résultats d'avant `brouillon` : un arbre modifié en était un.
+if (res && res.env && res.env.brouillon === undefined) res.env.brouillon = !!res.env.arbre_modifie;
+if (process.argv.includes('--consigner')) {
+  const k = process.argv.indexOf('--consigner');
+  const [id, fichier] = [process.argv[k + 1], process.argv[k + 2]];
+  if (!PREUVES[id] || !fichier) { console.error(`usage : --consigner <${Object.keys(PREUVES).join('|')}> <rapport>`); process.exit(2); }
+  const contenu = lire(path.resolve(fichier));
+  if (contenu == null) { console.error(`${fichier} illisible`); process.exit(2); }
+  if (id === 'copilot-reel') {
+    // Une preuve Copilot jointe doit être RÉUSSIE et complète : pas de fuite, aucune sonde non tentée.
+    const r = JSON.parse(contenu);
+    const etats = Object.values(((r.resultats || {}).sondes) || {}).map((s) => s.etat);
+    if (!r.ok || !etats.length || etats.some((e) => e === 'fuite' || e === 'non-tente')) { console.error('✗ preuve Copilot non réussie : rien de joint'); process.exit(1); }
+  }
+  fs.mkdirSync(PREUVES_DIR, { recursive: true });
+  const preuve = { preuve: id, commit: gitDe('rev-parse', 'HEAD'), arbre_modifie: arbreModifie(), date: new Date().toISOString(),
+    systeme: `${os.type()} ${os.release()} (${process.platform}/${process.arch})`, source: path.basename(fichier), rapport: contenu };
+  fs.writeFileSync(path.join(PREUVES_DIR, `${id}.json`), `${JSON.stringify(preuve, null, 2)}\n`);
+  fs.writeFileSync(CIBLE, generer(res));
+  console.log(`joint docs/admin/preuves/${id}.json (commit ${preuve.commit.slice(0, 12)})`);
+  process.exit(0);
+}
+if (process.argv.includes('--exiger')) {
+  const erreurs = [];
+  const head = gitDe('rev-parse', 'HEAD');
+  if (!res) erreurs.push('jamais exécuté : --executer');
+  else {
+    if (res.env.brouillon) erreurs.push('résultats en brouillon (arbre modifié)');
+    if (res.env.commit !== head) erreurs.push(`résultats du commit ${res.env.commit}, pas de ${head}`);
+    if (res.env.total.fail) erreurs.push(`${res.env.total.fail} test(s) en échec`);
+  }
+  const preuves = lirePreuves();
+  for (const id of Object.keys(PREUVES)) {
+    if (!preuves[id]) erreurs.push(`preuve externe absente : ${id}`);
+    else if (res && preuves[id].commit !== res.env.commit) erreurs.push(`preuve ${id} : commit ${preuves[id].commit}, pas ${res.env.commit}`);
+  }
+  if (erreurs.length) { console.error(`✗ ${erreurs.join('\n✗ ')}`); process.exit(1); }
+  console.log('✓ homologation complète pour ce commit');
+  process.exit(0);
+}
 if (process.argv.includes('--executer')) {
-  const git = (...a) => { const r = spawnSync('git', a, { cwd: RACINE, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
+  const brouillon = arbreModifie();
+  if (brouillon && !process.argv.includes('--brouillon')) {
+    console.error('✗ arbre modifié : un rapport d’homologation vaut pour un commit propre (commitez, ou --brouillon pour un essai)');
+    process.exit(1);
+  }
+  const git = gitDe;
   const envTest = { ...process.env };
   delete envTest.MERGERIE_DATA_DIR;   // chaque fichier pose le sien
   const fichiers = {};
@@ -212,8 +325,8 @@ if (process.argv.includes('--executer')) {
   const resultats = {
     env: {
       date: new Date().toISOString(), systeme: `${os.type()} ${os.release()} (${process.platform}/${process.arch})`, node: process.version,
-      git: (git('--version') || '').replace(/^git version /, ''), commit: git('rev-parse', '--short', 'HEAD'),
-      arbre_modifie: git('status', '--porcelain', '--untracked-files=no') !== '', commande: 'node scripts/homologation.js --executer', total,
+      git: (git('--version') || '').replace(/^git version /, ''), commit: git('rev-parse', 'HEAD'),
+      brouillon, commande: `node scripts/homologation.js --executer${brouillon ? ' --brouillon' : ''}`, total,
     },
     fichiers,
   };

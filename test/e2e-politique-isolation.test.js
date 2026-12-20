@@ -195,6 +195,30 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
     return JSON.parse(m[1]);
   };
 
+  /* Revue RSSI du 20 déc. 2026 (P0.5) : la commande en cours finit, mais aucune ne part sous l'ancienne politique. */
+  test('politique changée pendant un run : aucune commande de plus sous l’ancienne', async () => {
+    relire({ version: 'run-1' });
+    const un = path.join(app.dataDir, 'cmd-un');
+    const deux = path.join(app.dataDir, 'cmd-deux');
+    const script = path.join(app.dataDir, 'marque.js');
+    fs.writeFileSync(script, "require('fs').writeFileSync(process.argv[2], '1'); if (process.argv[3]) setTimeout(() => {}, 4000);\n");
+    const v = await app.api('POST', '/api/verifiers', {
+      name: 'change-politique', kind: 'commands', timeout_s: 120, run_base: false, repos: [{ repo_id: repoId, mode: 'worktree' }],
+      commands: [`node ${script} ${un} attendre`, `node ${script} ${deux}`],
+    });
+    assert.equal(v.status, 200, JSON.stringify(v.body));
+    const r = await app.api('POST', `/api/mrs/${mrId}/verify`, { verifier_id: v.body.id });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await attendreServeur(async () => fs.existsSync(un), 'la première commande tourne');
+    relire({ version: 'run-2' });
+    await calme();
+    const fin = derniere();
+    assert.ok(!fs.existsSync(deux), 'la deuxième commande n’est pas partie');
+    assert.equal(fin.verdict, 'verify_error');
+    assert.match(journal(fin), /politique de votre organisation a changé|policy changed/);
+    relire(null);
+  });
+
   test('sans la clé `isolation` : rien ne change, la sonde voit tout', async () => {
     try { fs.rmSync(path.join(app.dataDir, 'sonde.json')); } catch { /* premier passage */ }
     relire(null);

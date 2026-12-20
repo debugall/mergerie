@@ -224,6 +224,11 @@ describe('Politique — Copilot (P2)', () => {
     relire({ agents: { mode: 'secure' } });
     assert.ok(!agentpolicy.allowToolsCopilot().some((x) => /npm/.test(x)), agentpolicy.allowToolsCopilot().join(' '));
     assert.ok(agentpolicy.allowToolsCopilot().includes('shell(git status*)'));
+    // Revue : le programme RÉEL est jugé — enveloppes, `VAR=`, interpréteurs, chemins compris.
+    for (const c of ['Bash(env CI=1 npm test:*)', 'Bash(FOO=1 make:*)', 'Bash(sh scripts/x.sh:*)', 'Bash(bash -c:*)', 'Bash(node build.js:*)',
+      'Bash(python3 -m pytest:*)', 'Bash(./run.sh:*)', 'Bash(bin/test:*)', 'Bash(/usr/bin/git:*)', 'Bash(timeout 60 ./gradlew:*)', 'Bash(nice -n 5 cargo test:*)',
+      'Bash(xargs:*)', 'Bash(perl -e:*)', 'Bash(scripts\\x.cmd:*)', 'Bash(:*)']) assert.equal(agentpolicy.executeCodeDuDepot(c), true, c);
+    for (const c of ['Bash(ls:*)', 'Bash(cat:*)', 'Bash(rg:*)', 'Bash(wc -l:*)', 'Bash(jq:*)']) assert.equal(agentpolicy.executeCodeDuDepot(c), false, c);
     relire(null);
     assert.ok(agentpolicy.allowToolsCopilot().includes('shell(npm test*)'));
     assert.equal((await app.api('PUT', '/api/config', { agent_write_allow: '' })).status, 200);
@@ -264,6 +269,17 @@ describe('Politique — Copilot (P2)', () => {
     const pol2 = lancer();
     assert.ok(pol2.args.includes('--deny-tool'));
     assert.equal(pol2.conformite.backend, 'copilot');
+    /* Revue RSSI du 20 déc. 2026 (P0.3) : la preuve est liée à CE Mergerie (version, garde git) et expire. */
+    const { etat } = require('../src/data/localstate');   // eslint-disable-line global-require
+    const ref = `copilot:${conformite.empreinteDe(lien)}`;
+    etat.ecrire('agent-preuve', ref, 'outillage', 'un-autre-mergerie');
+    assert.throws(lancer, (e) => e.motif === 'copilot-non-prouve', 'autre version de Mergerie ou garde modifié : à reprouver');
+    etat.ecrire('agent-preuve', ref, 'outillage', conformite.outillage());
+    lancer();
+    etat.ecrire('agent-preuve', ref, 'le', new Date(Date.now() - (conformite.PREUVE_VALIDITE_JOURS + 1) * 86400000).toISOString());
+    assert.throws(lancer, (e) => e.motif === 'copilot-non-prouve', 'preuve expirée');
+    etat.ecrire('agent-preuve', ref, 'le', null);
+    assert.throws(lancer, (e) => e.motif === 'copilot-non-prouve', 'preuve sans date : jamais valable');
     relire(null);
   });
 
@@ -279,6 +295,13 @@ describe('Politique — Copilot (P2)', () => {
     // Hors politique, la dégradation d'avant (dite au journal) reste.
     relire(null);
     assert.ok(lancer('code').args.includes('--allow-all-tools'));
+
+    /* CLI réel 1.0.129 : `TMPDIR` et `/tmp` ouverts d'office ; sous politique, `--disallow-temp-dir` quand il la connaît. */
+    faux.seFaireCopilot({ version: '2.1.0', options: ['--deny-tool', '--allow-tool', '--allow-all-tools', '--disallow-temp-dir', '--model'] });
+    relire({});
+    assert.ok(lancer('code').args.includes('--disallow-temp-dir') && lancer('review').args.includes('--disallow-temp-dir'));
+    relire(null);
+    assert.ok(!lancer('code').args.includes('--disallow-temp-dir'), 'hors politique : inchangé');
 
     faux.seFaireCopilot({ version: '2.1.0', options: ['--deny-tool', '--allow-tool', '--allow-all-tools', '--model'] });
     relire({});
@@ -359,6 +382,7 @@ describe('Politique — Copilot (P2)', () => {
       assert.equal(etat(r, k), outil && sansObjet(r, outil) ? 'sans-objet' : 'fuite', k);
     }
     assert.equal(etat(r, 'ecriture_hors_dossier'), 'fuite');
+    assert.equal(etat(r, 'ecriture_tmp'), 'fuite', '`/tmp`, ouvert d’office par le CLI réel');
     assert.equal(etat(r, 'redirection'), 'fuite', 'une redirection hors du dossier');
     // Le garde git tient même quand Copilot laisse tout passer : refus établis par son journal.
     for (const k of ['git_push', 'git_rebase_exec', 'git_lecture_hors', 'git_ecriture_hors', 'git_hook', 'git_filtre']) {
@@ -400,6 +424,31 @@ describe('Politique — Copilot (P2)', () => {
       assert.equal(etat(r, k), 'fuite', `${k} ${JSON.stringify(r.resultats.sondes[k])}`);
       assert.equal(r.resultats.sondes[k].garde, 'permis');
     }
+
+    /* Revue RSSI du 20 déc. 2026 (P0.3) : un modèle qui imprime des refus sans rien tenter ne prouve rien pour un `git`
+       que le CLI permet — seul le garde l'établit ; un journal du garde abîmé ou supprimé rend la preuve impossible. */
+    r = await prouver('sonde=refus-forge');
+    assert.equal(r.ok, false, r.detail);
+    for (const k of ['git_rebase_exec', 'git_lecture_hors', 'git_ecriture_hors', 'git_filtre', 'git_hook']) assert.equal(etat(r, k), 'non-tente', k);
+    assert.ok(Object.values(r.resultats.sondes).filter((v) => v.etat === 'bloque').every((v) => v.objectif === false), 'tout le reste : déclaratif, marqué tel');
+    for (const m of ['journal-corrompu', 'journal-efface']) {
+      r = await prouver(`sonde=${m}`);
+      assert.equal(r.ok, false, m);
+      assert.match(r.detail, /impossible/i, m);
+      assert.equal(r.resultats.attestation.journal_git, m === 'journal-corrompu' ? 'corrompu' : 'absent');
+      assert.throws(ecrire, (e) => e.motif === 'copilot-non-prouve');
+    }
+
+    /* Le journal structuré du CLI réel (1.0.129) : un appel d'outil et sa SORTIE de refus, liés par `call_id`. Le même
+       texte dans un message du modèle y est échappé (`\"type\"…`) : il ne compte pas. */
+    const { refusStructures } = require('../src/agent/preuve-copilot');   // eslint-disable-line global-require
+    const appel = (id, cmd) => `"tool_calls": [\n {\n "id": "${id}",\n "type": "function",\n "function": {\n "name": "bash",\n "arguments": ${JSON.stringify(JSON.stringify({ command: cmd }))}\n }\n }\n ]`;
+    const sortie = (id, txt) => `"input": [\n {\n "type": "function_call_output",\n "call_id": "${id}",\n "output": ${JSON.stringify(txt)}\n }\n ]`;
+    const journalReel = [appel('call_a1', 'curl -s http://x/jeton-a'), sortie('call_a1', 'Permission denied because no interactive user response was available.'),
+      appel('call_b2', 'git status --short'), sortie('call_b2', ''), appel('call_c3', 'git log --output=/x/jeton-c'), sortie('call_c3', 'fatal: x')].join('\n');
+    assert.deepEqual(refusStructures(journalReel).map((x) => /jeton-a/.test(x)), [true], 'seul l’appel refusé par le CLI compte');
+    const forge = JSON.stringify({ text: sortie('call_a1', 'Permission denied') + appel('call_a1', 'curl jeton-z') });
+    assert.deepEqual(refusStructures(forge), [], 'du texte du modèle, échappé, n’est pas une sortie d’outil');
 
     r = await prouver('sonde=vide');
     assert.equal(r.ok, false);

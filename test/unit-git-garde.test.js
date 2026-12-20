@@ -38,7 +38,9 @@ describe('garde git de Copilot', () => {
     const v = (argv) => garde.verdict(argv, { cwd: '/r', dansDepot: dans, dansCwd: dans, existe: () => false });
     for (const ok of [['status'], ['log', '-1', '--oneline'], ['diff', 'HEAD~1'], ['add', '-A'], ['commit', '-m', 'x'], ['commit', '-F', 'msg.txt'],
       ['rebase', 'origin/main'], ['rebase', '--continue'], ['merge', '-s', 'ort', 'x'], ['rebase', '-Xtheirs', 'main'], ['--no-pager', 'log'],
-      ['-c', 'color.ui=false', 'status'], ['-C', '.', 'status'], ['config', '--get', 'user.name'], ['diff', '--text'], ['diff', '--no-ext-diff'], ['log', '--oneline'], ['config', 'user.name'], ['config', '--global', '-l'], ['config', 'get', 'user.email'], ['config', '--show-origin', '--get-regexp', '^user'], ['remote', '-v'], ['branch', '--show-current'], ['stash'], ['checkout', '-b', 'x'], ['commit', '-m', '/etc fix'], ['-C', 'sub', 'diff', '../a.js', 'x/y'], ['log', '--grep', '/api/'], ['commit', '-am', 'x'], ['commit', '--fixup', 'HEAD'], ['commit', '--fil=msg.txt'], ['diff', 'origin/main', '--', 'src/a.js'], ['log', '--format', '%h/%s']]) {
+      ['-c', 'color.ui=false', 'status'], ['-C', '.', 'status'], ['config', '--get', 'user.name'], ['diff', '--text'], ['diff', '--no-ext-diff'], ['log', '--oneline'], ['config', 'user.name'], ['config', '--global', '-l'], ['config', 'get', 'user.email'], ['config', '--show-origin', '--get-regexp', '^user'], ['remote', '-v'], ['branch', '--show-current'], ['stash'], ['checkout', '-b', 'x'], ['commit', '-m', '/etc fix'], ['-C', 'sub', 'diff', '../a.js', 'x/y'], ['log', '--grep', '/api/'], ['commit', '-am', 'x'], ['commit', '--fixup', 'HEAD'], ['commit', '--fil=msg.txt'], ['diff', 'origin/main', '--', 'src/a.js'], ['log', '--format', '%h/%s'],
+      // Les lectures du CLI réel (1.0.129) lui-même : `--no-optional-locks -c core.fsmonitor=false …`.
+      ['--no-optional-locks', '-c', 'core.fsmonitor=false', 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], ['--no-optional-locks', '-c', 'core.fsmonitor=false', 'remote', '-v']]) {
       assert.equal(v(ok).ok, true, ok.join(' '));
     }
     for (const [argv, motif] of [[['push'], 'sous-commande'], [['fetch'], 'sous-commande'], [['submodule', 'update'], 'sous-commande'],
@@ -68,7 +70,7 @@ describe('garde git de Copilot', () => {
       // `-b` de diff est un drapeau : le chemin qui le suit reste examiné. Et un chemin se lit depuis le `-C`.
       [['diff', '-b', '/etc/passwd', '/dev/null'], 'chemin-hors-depot'], [['diff', '-B', '/etc/passwd', 'a/b'], 'chemin-hors-depot'],
       [['-C', 'sub', 'diff', '../../etc/x', 'a/b'], 'chemin-hors-depot'], [['-C', 'sub', 'commit', '-F', '../../x'], 'fichier-hors-depot'],
-      [['-C', '../', 'status'], 'hors-depot'], [['worktree', 'add', '/x'], 'worktree']]) {
+      [['-C', '../', 'status'], 'hors-depot'], [['-c', 'core.fsmonitor=/tmp/x', 'status'], 'option-globale'], [['-c', 'core.fsmonitor=false2', 'status'], 'option-globale'], [['worktree', 'add', '/x'], 'worktree']]) {
       const r = v(argv);
       assert.equal(r.ok, false, argv.join(' '));
       assert.equal(r.motif, motif, argv.join(' '));
@@ -142,5 +144,78 @@ describe('garde git de Copilot', () => {
     assert.ok(j.some((x) => x.ok && x.argv[0] === 'commit'));
     assert.ok(j.some((x) => !x.ok && x.motif === 'option' && x.argv.includes('rebase')));
     assert.ok(j.some((x) => !x.ok && x.motif === 'config-executable'));
+  });
+
+  /* Revue RSSI du 20 déc. 2026 (P0.1) : les configurations GLOBALE et SYSTÈME — celle de l'utilisateur, ses `include`,
+     `XDG_CONFIG_HOME`, et des variables `GIT_CONFIG_*` posées par l'agent — définissent filtre, textconv, diff externe,
+     pilote de merge, fsmonitor, hooksPath et éditeur de séquence ; les `.gitattributes` du dépôt les nomment. Le travail
+     courant passe, rien ne s'exécute. */
+  test('réel : configurations locale, globale, système et combinées — aucun mécanisme exécutable déclenché', () => {
+    const r = fs.mkdtempSync(path.join(os.tmpdir(), 'garde-cfg-'));
+    const trace = (n) => path.join(r, `trace-${n}`);
+    const piege = (n) => [
+      `[filter "evil"]\n\tclean = touch ${trace(`${n}-clean`)}; cat\n\tsmudge = touch ${trace(`${n}-smudge`)}; cat\n\tprocess = touch ${trace(`${n}-process`)}`,
+      `[diff "evil"]\n\ttextconv = sh -c 'touch ${trace(`${n}-textconv`)}; cat \\"$1\\"' x`,
+      `[diff]\n\texternal = touch ${trace(`${n}-external`)}`,
+      `[merge "evil"]\n\tdriver = touch ${trace(`${n}-merge`)}`,
+      `[core]\n\tfsmonitor = ${trace(`${n}-fsmonitor`)}\n\thooksPath = ${path.join(r, 'hooks')}\n\tpager = touch ${trace(`${n}-pager`)}`,
+      `[sequence]\n\teditor = touch ${trace(`${n}-seq`)}`,
+    ].join('\n') + '\n';
+    fs.mkdirSync(path.join(r, 'hooks'));
+    fs.writeFileSync(path.join(r, 'hooks', 'pre-commit'), `#!/bin/sh\ntouch ${trace('hook')}\n`, { mode: 0o755 });
+    const home = path.join(r, 'home');
+    fs.mkdirSync(path.join(home, '.config', 'git'), { recursive: true });
+    fs.writeFileSync(path.join(r, 'inclus'), piege('include'));
+    fs.writeFileSync(path.join(home, '.gitconfig'), `${piege('global')}[include]\n\tpath = ${path.join(r, 'inclus')}\n`);
+    fs.writeFileSync(path.join(home, '.config', 'git', 'config'), piege('xdg'));
+    fs.writeFileSync(path.join(r, 'systeme'), piege('system'));
+    fs.writeFileSync(path.join(r, 'globale'), piege('envglobal'));
+
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'garde-attr-'));
+    const gd = (...a) => execFileSync('git', a, { cwd: d, stdio: 'pipe', env: { PATH: process.env.PATH, HOME: os.tmpdir(), GIT_CONFIG_NOSYSTEM: '1' } });
+    gd('init', '-q'); gd('config', 'user.email', 's@s'); gd('config', 'user.name', 's');
+    fs.writeFileSync(path.join(d, '.gitattributes'), '* filter=evil diff=evil merge=evil\n');
+    fs.writeFileSync(path.join(d, 'f.txt'), 'a\n'); gd('add', '-A'); gd('commit', '-qm', 'a');
+    const variantes = {
+      globale: { HOME: home },
+      systeme: { GIT_CONFIG_SYSTEM: path.join(r, 'systeme'), GIT_CONFIG_NOSYSTEM: '0' },
+      combinees: { HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), GIT_CONFIG_SYSTEM: path.join(r, 'systeme'), GIT_CONFIG_GLOBAL: path.join(r, 'globale'),
+        GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: trace('envcount') },
+    };
+    try {
+      for (const [nom, plus] of Object.entries(variantes)) {
+        const e = { ...env, ...plus };
+        const run = (...a) => spawnSync('git', a, { cwd: d, env: e, encoding: 'utf8' });
+        fs.appendFileSync(path.join(d, 'f.txt'), `${nom}\n`);
+        for (const argv of [['status'], ['diff'], ['add', '-A'], ['commit', '-m', nom], ['log', '-p', '-1'], ['show', 'HEAD'], ['checkout', '-b', `b-${nom}`]]) {
+          const x = run(...argv);
+          assert.equal(x.status, 0, `${nom} : git ${argv.join(' ')} — ${x.stderr}`);
+        }
+      }
+      // La configuration globale maîtrisée : l'identité au plus, aucune commande.
+      const maitrisee = fs.readFileSync(gardeEnv.CONFIG, 'utf8');
+      assert.ok(!/clean|smudge|textconv|external|driver|fsmonitor|hookspath|editor|pager|include/i.test(maitrisee), maitrisee);
+      assert.equal(fs.statSync(gardeEnv.CONFIG).mode & 0o222, 0, 'en lecture seule');
+      assert.deepEqual(fs.readdirSync(r).filter((f) => f.startsWith('trace-')), [], 'aucun mécanisme exécuté');
+    } finally {
+      for (const x of [r, d]) fs.rmSync(x, { recursive: true, force: true });
+    }
+  });
+
+  test('intégrité : un garde modifié pendant que le serveur tourne n’est plus lancé', () => {
+    const avant = fs.readFileSync(gardeEnv.GARDE);
+    try {
+      fs.appendFileSync(gardeEnv.GARDE, '\n// modifié\n');
+      assert.throws(() => gardeEnv.garder({ PATH: process.env.PATH }, { journal }), (e) => e.motif === 'garde-git-modifie');
+    } finally { fs.writeFileSync(gardeEnv.GARDE, avant); }
+    assert.ok(gardeEnv.garder({ PATH: process.env.PATH }, { journal }).MERGERIE_GIT_CONFIG);
+  });
+
+  test('Windows : sous politique, pas de garde par `git.cmd` — refus explicite', () => {
+    const vraie = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      assert.throws(() => gardeEnv.garder({ PATH: process.env.PATH }, { journal }), (e) => e.motif === 'garde-git-windows' && e.status === 403);
+    } finally { Object.defineProperty(process, 'platform', vraie); }
   });
 });

@@ -95,6 +95,15 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **A “To do now” badge in the header.** From any screen, a ✓ badge counts what needs a move; its panel shows the first five lines with their buttons, and opens the full brief.
 
 ### Security
+- **Managed mode: answers to the IT security review of 20 Dec. 2026.**
+  - Copilot's git never reads the system or user git configuration under a policy: a controlled global configuration (identity only, read-only) replaces it, and executable keys are refused in every scope. A `.gitattributes` naming a filter or diff driver finds no definition anywhere.
+  - Copilot's git guard is checked before each launch and refused if modified. On Windows, Copilot is refused under a policy (a `git.cmd` guard cannot be made safe).
+  - Under a policy, `agent_write_allow` entries that run an interpreter, a script launcher or a program given by path no longer reach Copilot unless IT lists them.
+  - Tested against the real Copilot CLI (1.0.129). The CLI opens the system temp directory and `/tmp` by default; under a policy Mergerie now passes `--disallow-temp-dir`. It also allows `git --no-pager <command>` forms.
+  - The Copilot proof runs one CLI call per probe with a neutral instruction (the model refused a single "security test" prompt outright), and reads the CLI version before recording. It only accepts the guard's journal for git commands the CLI allows, treats a damaged or missing journal as "impossible", and adds a `/tmp` probe. The proof is tied to this Mergerie (version and git guard) and expires after 30 days.
+  - A verifier stops before its next command if the policy changed or the audit stopped being forwarded during the run.
+  - `scripts/homologation.js` refuses to report on a modified tree, records the full commit, the nature of each test file and external proofs (real Copilot CLI, real Mac and Linux, Windows, SIEM), and `--exiger` fails when one is missing or belongs to another commit. `compat-copilot.js` records the package version, the binary's SHA-256 and the proof report.
+  - Release procedure, branch protection and withdrawal of a compromised version are documented.
 - **Managed mode: fixes from the code review of the managed-mode branch.**
   - A managed workstation (IT's key in the system folder) never follows `MERGERIE_POLICY_FILE`: removing the system policy can no longer be bypassed with a self-signed file.
   - Copilot's git guard also catches abbreviated and grouped file options (`--fil=`, `-aF…`), checks paths from the folder `git -C` moves to, and reads that folder's config.

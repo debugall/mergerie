@@ -417,6 +417,8 @@ function etat(maintenant = new Date()) {
 }
 
 const appliquee = () => courant.etat === 'appliquee';
+/** L'identité de la politique en vigueur (état, raison, empreinte du fichier) : deux valeurs égales = la même règle. */
+const enVigueur = () => cle(courant);
 /* LES PLUGINS SONT COUPÉS dès qu'une politique est présente ou exigée, QUEL QUE SOIT SON ÉTAT, sauf si elle dit
    explicitement `plugins.actifs: true`. En mode restreint, ce paramètre ne peut pas être lu : couper est la seule
    réponse sûre — un poste dont la signature est cassée n'exécute pas du code que la DSI a peut-être interdit. */
@@ -595,7 +597,7 @@ courant = calculer();
 
 module.exports = {
   NOM, FICHIER_SYSTEME, FICHIER_VARIABLE, EXIGEE, RELECTURE_MS, JOURS_ALERTE,
-  relire, aJour, etat, appliquee, restreint, valide, pluginsCoupes, pipelinesCoupes, agentsSecurises, argsInterdits, agents, doc, parametre, surChangement, verifsAutoInterdites,
+  relire, aJour, etat, appliquee, enVigueur, restreint, valide, pluginsCoupes, pipelinesCoupes, agentsSecurises, argsInterdits, agents, doc, parametre, surChangement, verifsAutoInterdites,
   demarrerRelecture, arreterRelecture,
   imposes, superposer, contraindre, violation, ecarts, signalerRefus, normaliserUrl, hoteDe,
   // exposés pour les tests unitaires

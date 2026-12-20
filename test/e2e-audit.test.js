@@ -339,6 +339,12 @@ describe('Audit (P6)', { skip: cle ? false : 'openssl absent' }, () => {
     audit.ecrire('test.retard', {});
     assert.equal(envoi.retard().en_retard, false, 'à l’instant : pas en retard');
     assert.equal(envoi.retard(Date.now() + 6 * 60_000).en_retard, true, 'six minutes plus tard : en retard');
+    // Revue RSSI du 20 déc. 2026 (P0.6) : un redémarrage ne remet pas le retard à zéro — il se lit dans le journal.
+    const cleEnvoi = require.resolve('../src/data/audit-envoi');
+    const ancien = require.cache[cleEnvoi];
+    delete require.cache[cleEnvoi];
+    try { assert.equal(require('../src/data/audit-envoi').retard(Date.now() + 6 * 60_000).en_retard, true, 'module rechargé : toujours en retard'); }   // eslint-disable-line global-require
+    finally { require.cache[cleEnvoi] = ancien; }
     // Revue n°2 (P1.2) : sans `bloquer_si_retard`, un écart seulement ; avec, aucun lancement tant que l'audit est muet.
     assert.doesNotThrow(() => envoi.exigerRemontee('agent', Date.now() + 6 * 60_000));
     relire({ agents: { mode: 'secure' }, audit: { ...AUDIT().audit, obligatoire: true, retard_max_minutes: 5, bloquer_si_retard: true } });

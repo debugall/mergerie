@@ -331,15 +331,28 @@ const signatureRestrictions = (refuses, autorises) => crypto.createHash('sha256'
 /* La preuve vaut pour l'EMPREINTE du binaire (un CLI mis à jour est à reprouver) et, sous politique, pour la VERSION
    de la politique qui l'a demandée (R2) : une nouvelle politique redemande la preuve. */
 const versionPolitique = () => (politique.appliquee() && (politique.etat() || {}).version) || '';
+/* Revue RSSI du 20 déc. 2026 (P0.3) : la preuve vaut aussi pour CE Mergerie — sa version et l'empreinte de son garde
+   git, qui fait partie de ce qui est prouvé — et pour une durée bornée : passé PREUVE_VALIDITE_JOURS, elle est à refaire. */
+const PREUVE_VALIDITE_JOURS = 30;
+function outillage() {
+  let v = '';
+  try { v = require('../../package.json').version; } catch { /* sans version */ }
+  let g = '';
+  try { g = crypto.createHash('sha256').update(fs.readFileSync(require('./git-garde-env').GARDE)).digest('hex'); } catch { /* sans garde */ }
+  return crypto.createHash('sha256').update(`${v}\0${g}`).digest('hex');
+}
 /** `restrictions` : l'empreinte des restrictions du lancement ; donnée, elle doit être celle que la preuve a vue. */
 function preuveEnregistree(empreinte, restrictions = null, version = null) {
   if (!empreinte) return false;
   try {
     const { etat } = require('../data/localstate');
     const ref = `${PREUVE.cle}:${empreinte}`;
+    const le = Date.parse(etat.lire(PREUVE.kind, ref, 'le') || '');
     return etat.lire(PREUVE.kind, ref, 'ok') === '1' && (etat.lire(PREUVE.kind, ref, 'politique') || '') === versionPolitique()
       && (restrictions == null || etat.lire(PREUVE.kind, ref, 'restrictions') === restrictions)
-      && (version == null || !etat.lire(PREUVE.kind, ref, 'version') || etat.lire(PREUVE.kind, ref, 'version') === version);
+      && (version == null || etat.lire(PREUVE.kind, ref, 'version') === version)
+      && etat.lire(PREUVE.kind, ref, 'outillage') === outillage()
+      && Number.isFinite(le) && Date.now() - le < PREUVE_VALIDITE_JOURS * 86400000;
   } catch { return false; }
 }
 function enregistrerPreuve(empreinte, restrictions = null, version = null) {
@@ -349,6 +362,8 @@ function enregistrerPreuve(empreinte, restrictions = null, version = null) {
   etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'ok', '1');
   etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'politique', versionPolitique() || null);
   etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'restrictions', restrictions || null);
+  etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'outillage', outillage());
+  etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'le', new Date().toISOString());
 }
 /** Au lancement réel (argv final) : une écriture sous `exiger_prouve` doit porter les restrictions que la preuve a vues. */
 function exigerPreuveRestrictions(bin, ecriture, restrictions) {
@@ -368,4 +383,5 @@ module.exports = {
   ELARGISSANTS_LISTE,
   refuser, resoudre, paquetDe, preparer, oublier, empreinteDe, infoBinaire, comparer, versionDe,
   exigerBinaire, exigerArguments, exigerArgvCopilot, LARGES_COPILOT, exigerIdentite, filtrerEnv, exigerPreuve, exigerPreuveRestrictions, enregistrerPreuve, preuveEnregistree, JETONS,
+  outillage, PREUVE_VALIDITE_JOURS,
 };

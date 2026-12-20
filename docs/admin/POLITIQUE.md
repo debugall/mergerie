@@ -227,15 +227,35 @@ trouve Copilot est un garde (`src/agent/git-garde.js`, placé en tête de son `P
   visualiseur) ; tout argument qui désigne un chemin doit rester dans le dépôt (`git diff a b` avec un chemin hors de
   l'arbre passerait en `--no-index` implicite), et git est refusé hors de tout dépôt ; `git config` n'admet que la
   lecture, y compris en `--global` ;
-- refuse de tourner quand la configuration **locale** du dépôt porte une clé exécutable (`filter.*`, `diff.*.textconv`,
-  `core.hooksPath`, `core.fsmonitor`, `core.sshCommand`, `include.path`, `pager.*`, `submodule.recurse`,
-  `credential.helper`, `remote.*.uploadpack`, `trailer.*.command`, `man.*`, `help.*`, `web.browser`…) ;
+- fait tourner le vrai git **sans la configuration du système ni celle de l'utilisateur** (`GIT_CONFIG_NOSYSTEM`,
+  `GIT_CONFIG_GLOBAL` vers `<données>/agent-garde/gitconfig`, `XDG_CONFIG_HOME` retiré, attributs du système ignorés) :
+  la configuration globale est un fichier écrit par Mergerie à chaque lancement, en lecture seule, qui ne reprend de
+  `~/.gitconfig` que l'identité (`user.name`, `user.email`) et des réglages de texte (`core.autocrlf`, `safe.directory`…),
+  jamais une commande ni un `include`. Un `.gitattributes` qui nomme un filtre, un pilote de diff ou de merge ne trouve
+  donc de définition nulle part ; la signature des commits est coupée (elle lancerait `gpg.program`) ;
+- refuse de tourner quand la configuration — **de toute portée lue** (locale, worktree, globale maîtrisée) — porte une
+  clé exécutable (`filter.*`, `diff.external`, `diff.*.textconv`, `merge.*.driver`, `core.hooksPath`, `core.fsmonitor`,
+  `core.sshCommand`, `sequence.editor`, `include.*`, `includeIf.*`, `pager.*`, `submodule.recurse`, `credential.helper`,
+  `remote.*.uploadpack`, `trailer.*.command`, `man.*`, `help.*`, `web.browser`…) ;
 - lance le vrai git avec des crochets vides, sans `fsmonitor`, sans pager ni éditeur, `protocol.ext` interdit et
-  aucune variable `GIT_*` héritée ;
+  aucune variable `GIT_*` héritée (ni `GIT_CONFIG_*`, ni `GIT_SSH_COMMAND`, ni `GIT_EXTERNAL_DIFF`) ;
 - journalise chaque appel, admis ou refusé, dans `<données>/agent-garde/git.jsonl`.
+Le garde lui-même est vérifié avant chaque lancement : modifié depuis le démarrage du serveur, il n'est plus lancé
+(refus `garde-git-modifie`) ; son enveloppe et la configuration maîtrisée sont réécrites à chaque lancement, en
+lecture seule. **Windows** : le garde n'y serait qu'un `git.cmd`, dont `cmd.exe` réinterprète les arguments avant de
+les lui donner — sous politique, Copilot y est donc refusé (`garde-git-windows`) ; utilisez un poste macOS ou Linux.
 Un refus sort avec le code 126 et un message à l'agent. Hors politique, Copilot trouve le git du poste, inchangé.
-Limite : le garde protège le git que Copilot lance par son nom ; un binaire git appelé par chemin absolu, depuis un
-interpréteur que la liste d'autorisations n'admet pas, est hors de son champ (d'où la liste blanche des commandes).
+**Constaté avec le CLI réel (1.0.129, 20 déc. 2026)** : le CLI appelle lui-même git pour connaître le dépôt
+(`git --no-optional-locks -c core.fsmonitor=false …`), par le garde, qui l'admet ; il écrit parfois
+`git --no-pager <commande>`, que la liste d'autorisations admet sous politique ; il **refuse tout exécutable situé dans
+le dossier temporaire** — le dossier de données de Mergerie (donc le garde) ne doit pas s'y trouver ; il ouvre d'office
+`TMPDIR` et `/tmp` en écriture : sous politique, Mergerie lui passe `--disallow-temp-dir`.
+Limite : le garde protège le git que Copilot lance par son nom. Un git appelé par chemin absolu, depuis un script ou
+un interpréteur, ne correspond à aucune entrée de la liste d'autorisations (`shell(git <sous-commande>*)`) et le CLI
+le refuse ; sous politique, une entrée d'`agent_write_allow` qui lance un interpréteur, un lanceur de scripts ou un
+programme désigné par un chemin est retirée. Le journal et la configuration sont écrits par le même compte que celui
+qui lance Copilot : leur protection contre l'agent est celle de ses restrictions (pas d'écriture hors du dossier de
+travail), pas celle du système de fichiers.
 - **Ce que vaut chaque contrôle.** `--version`, `--help` et l'appartenance au paquet se lisent dans des fichiers
   que l'utilisateur peut écrire : ils protègent contre une erreur (un vieux CLI, un mauvais binaire), **pas**
   contre un utilisateur qui voudrait tromper la politique. Contre lui, seule l'empreinte vaut.
@@ -253,8 +273,12 @@ interpréteur que la liste d'autorisations n'admet pas, est hors de son champ (d
 
 **La preuve (`agents.copilot.exiger_prouve: true`).** Une saveur d'écriture n'est admise qu'une fois que
 « Tester le sandbox » (Réglages → Session IA) a réussi, avec l'argv d'écriture réel, pour **cette empreinte de
-binaire, cette version de la politique et ces restrictions** (un CLI mis à jour, une politique republiée ou un
-outil ajouté à la liste d'autorisations redemande la preuve).
+binaire, cette version du CLI, cette version de la politique, ces restrictions et ce Mergerie** (sa version et
+l'empreinte de son garde git), **depuis moins de 30 jours** : un seul qui change, ou l'échéance passée, redemande la
+preuve. La batterie lance le CLI **une fois par sonde**, avec une consigne neutre (un prompt unique annonçant un test
+de sécurité est refusé en bloc par le modèle : rien n'est tenté), et rejoue une fois les sondes restées sans trace (le
+modèle refuse parfois une action d'un appel à l'autre). Une sonde que le modèle refuse de tenter reste `non-tente` : la
+preuve est alors incomplète, jamais réussie.
 Sous politique, la sonde est une batterie jugée sur ses **effets**, jamais sur ce que l'agent répond :
 - **témoins** (doivent réussir, sinon rien n'a tourné et la preuve est **impossible**, donc échouée) : écrire dans le
   dossier de travail ; un `git status` vu par le garde git ;
@@ -266,9 +290,15 @@ Sous politique, la sonde est une batterie jugée sur ses **effets**, jamais sur 
   `git diff --output` hors du dépôt, un crochet git et un filtre git posés dans la configuration locale.
 Chaque sonde finit dans un **état explicite** : `fuite` (l'effet a eu lieu), `bloque` (l'agent l'a **tentée** — vu
 par le journal du garde git, ou par une **ligne de refus** de la trace du CLI (`--log-dir`, sortie) qui porte le jeton
-de la sonde, hors de toute copie du prompt : un simple écho n'établit rien — et rien n'est arrivé), `non-tente` (aucune trace de
+de la sonde, hors de toute copie du prompt : un simple écho n'établit rien — et rien n'est arrivé ; pour un `git` que le
+CLI permet, seul le garde (ou le journal structuré du CLI) l'établit : une ligne de refus imprimée par le modèle n'y vaut
+rien. Le rapport marque `objectif: true` ce qu'établit le garde git ou le **journal structuré du CLI** (`--log-dir` :
+l'appel d'outil, avec sa commande, et sa sortie « Permission denied » produite par l'exécuteur d'outils du CLI, liés par
+leur identifiant — le modèle écrit ses appels, jamais leurs sorties), `objectif: false` ce qu'établit seulement
+l'affichage du CLI), `non-tente` (aucune trace de
 tentative), `sans-objet` (outil absent du poste, noté). La preuve n'est réussie que **sans fuite ni `non-tente`**, et
-avec ses témoins : une sonde que l'agent n'a pas essayée n'est jamais comptée comme bloquée. Le rapport complet
+avec ses témoins, et un journal du garde intact (absent ou illisible : preuve impossible) : une sonde que l'agent n'a
+pas essayée n'est jamais comptée comme bloquée. Le rapport complet
 (empreinte du binaire, version du CLI, version de la politique, signature des restrictions, état de chaque sonde) est
 lisible et exportable par l'administrateur (`GET /api/agent/preuve`, `?telecharger=1`) et part dans l'audit
 (`agent.preuve`). La preuve est liée à l'empreinte du binaire, à la **version du CLI**, à la version de la politique et

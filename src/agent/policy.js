@@ -379,9 +379,34 @@ function allowlistEcriture() {
    approuvés telles quelles, et ce que `agent_write_allow` ajoute — `Bash(x)` traduit en `shell(x)`. */
 /* Les programmes qui exécutent un script DU DÉPÔT (manifeste, Makefile, wrapper versionné). */
 const LANCEUR_DE_SCRIPTS = /^(\.\/)?(npm|npx|yarn|pnpm|bun|deno|make|gmake|just|task|gradle|gradlew|mvn|mvnw|ant|sbt|cargo|go|rake|bundle|composer|dotnet|tox|nox|pytest|poetry|pipenv|uv|mix|swift)(\s|:|$)/;
+/* Les interpréteurs : `sh x.sh`, `node build.js`, `python -m pytest` exécutent un fichier que l'agent a pu réécrire. */
+const INTERPRETES = /^(sh|bash|zsh|dash|ksh|fish|csh|tcsh|node|nodejs|python[\d.]*|pypy[\d.]*|ruby|perl|php|java|lua|luajit|rscript|pwsh|powershell|tclsh|wish|osascript|groovy|kotlin|scala|elixir|erl|guile|racket|julia|awk|gawk|busybox|xargs|find|ssh|docker|podman|kubectl)$/i;
+/* Les préfixes qui lancent le programme qui les suit (`env X=1 npm test`, `nice make`, `timeout 60 ./run`). */
+const ENVELOPPES = /^(env|command|exec|nice|nohup|time|stdbuf|ionice|caffeinate|sudo|doas|timeout|chrt|taskset)$/;
 const commandeDe = (entree) => String(entree).replace(/^Bash\((.*)\)$/, '$1').trim();
+/** Le PREMIER PROGRAMME réellement lancé, préfixes `VAR=…` et enveloppes retirés (revue de sécurité). */
+function programmeDe(cmd) {
+  const mots = commandeDe(cmd).replace(/:\*$/, '').split(/\s+/).filter(Boolean);
+  let i = 0;
+  while (i < mots.length) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(mots[i])) { i += 1; continue; }
+    if (ENVELOPPES.test(mots[i])) { i += 1; while (i < mots.length && (/^-/.test(mots[i]) || /^\d+[smhd]?$/.test(mots[i]))) i += 1; continue; }
+    break;
+  }
+  return mots[i] || '';
+}
+/* Exécute-t-elle un code que l'agent a pu écrire ? Un lanceur de scripts, un interpréteur, une enveloppe qu'on n'a pas su
+   lire, ou un programme désigné par un CHEMIN (`./run.sh`, `bin/x`, `/usr/bin/git`) — sous Windows aussi (`\`). */
+function executeCodeDuDepot(cmd) {
+  const p = programmeDe(cmd);
+  if (!p) return true;
+  if (/[\\/]/.test(p) || /[$`;&|<>()]/.test(p)) return true;
+  return LANCEUR_DE_SCRIPTS.test(p) || INTERPRETES.test(p.replace(/\.exe$/i, ''));
+}
 function allowToolsCopilot() {
-  const out = ['write', ...GIT_ALLOWLIST.map((s) => `shell(git ${s}*)`)];
+  /* `git --no-pager <sous>` : la forme que le CLI réel (1.0.129) écrit de lui-même pour `git status` — sans elle, la
+     commande permise est refusée. Le garde admet `--no-pager`. */
+  const out = ['write', ...GIT_ALLOWLIST.flatMap((s) => [`shell(git ${s}*)`, `shell(git --no-pager ${s}*)`])];
   try {
     /* Revue n°2 (P0.1) : SOUS POLITIQUE, pas de commandes de vérificateur. `npm test` après un `package.json` réécrit par
        l'agent exécute n'importe quoi, hors du bac à sable des vérificateurs et avec l'environnement de l'agent ; les
@@ -393,7 +418,7 @@ function allowToolsCopilot() {
        le poste seul ne décide pas d'exécuter, hors bac à sable, un code que l'agent vient de réécrire. */
     const dsi = politique.appliquee() && Array.isArray(politique.agents().commandes_autorisees);
     for (const c of entreesAutorisees(getConfig().agent_write_allow)) {
-      if (politique.appliquee() && !dsi && LANCEUR_DE_SCRIPTS.test(commandeDe(c))) {
+      if (politique.appliquee() && !dsi && executeCodeDuDepot(c)) {
         politique.signalerRefus('agent', { motif: 'lanceur-de-scripts', detail: c });
         continue;
       }
@@ -483,6 +508,10 @@ function argvCopilot({ extra, kind, bin }) {
      laisser passer intact aurait rouvert par COPILOT_ARGS ce que policy.js ferme partout
      ailleurs (plan_secure.md, lot A, S4). */
   const sansLarge = sansModeLarge(extra);
+  /* LE DOSSIER TEMPORAIRE, SOUS POLITIQUE (constaté avec le CLI réel 1.0.129, 20 déc. 2026) : le CLI donne d'office
+     l'accès à `TMPDIR` ET à `/tmp`, hors du dossier de travail — la preuve y a écrit. `--disallow-temp-dir` le ferme,
+     quand le CLI la connaît ; sinon la batterie de preuve voit la fuite. Hors politique : inchangé. */
+  const sansTemp = politique.appliquee() && (cap.optionsConnues || []).includes('--disallow-temp-dir') ? ['--disallow-temp-dir'] : [];
   if (!lecture) {
     /* Écriture : restreindre ce qui fuit, quand le binaire le sait faire — sondé une fois via
        `--help` (lot A, point 7). Un CLI qui ne connaît pas `--deny-tool` reçoit `extra` (mode
@@ -492,7 +521,7 @@ function argvCopilot({ extra, kind, bin }) {
        écrire un fichier ni lancer git. La liste blanche quand le CLI la connaît ; sinon
        `--allow-all-tools`, dit au journal ; sans aucune des deux, le CLI est trop ancien pour
        qu'on y puisse quoi que ce soit — dit aussi. */
-    const args = cap.denyTool ? DENY_ECRITURE_COPILOT.flatMap((d) => ['--deny-tool', d]) : [];
+    const args = [...sansTemp, ...(cap.denyTool ? DENY_ECRITURE_COPILOT.flatMap((d) => ['--deny-tool', d]) : [])];
     if (cap.allowTool) {
       for (const o of allowToolsCopilot()) args.push('--allow-tool', o);
       return { extra: sansLarge, args, lecture, note: cap.denyTool ? null : 'copilot-ecriture-non-restreinte', mode: 'copilot' };
@@ -507,7 +536,7 @@ function argvCopilot({ extra, kind, bin }) {
     return { extra: sansLarge, args: [], lecture, note: 'copilot-lecture-non-restreinte', mode: 'allege' };
   }
   return {
-    extra: sansLarge, args: DENY_LECTURE_COPILOT.flatMap((d) => ['--deny-tool', d]),
+    extra: sansLarge, args: [...sansTemp, ...DENY_LECTURE_COPILOT.flatMap((d) => ['--deny-tool', d])],
     lecture, note: null, mode: 'copilot',
   };
 }
@@ -764,7 +793,7 @@ function envAgent(backend, source = process.env) {
 
 module.exports = {
   LECTURE, ECRITURE, modeSecurise, avecMode, ecartConformite, ecartListes, argvCopilot, exigerConformite, exigerOutilsConformes, integriteExigee, backendDe, oublierBackend, niveauDe, saveurDe, sortieSurStdout, bornes, depenseDuJour, exigerBudget, argsMaxTurns, sansModeLarge, argvPermissions, capacites, oublierCapacites, envAgent,
-  OUTILS_LECTURE, INTERDITS_LECTURE, INTERDITS_ECRITURE, interditsDonnees, allowToolsCopilot,
+  OUTILS_LECTURE, INTERDITS_LECTURE, INTERDITS_ECRITURE, interditsDonnees, allowToolsCopilot, executeCodeDuDepot,
   // Pour `docs/admin/COPILOT.md`, généré depuis ce code (`scripts/doc-copilot.js`).
   NOMS_ENV: [...NOMS], PREFIXES_ENV: { communs: PREFIXES_COMMUNS, ...PREFIXES },
   allowlistEcriture, sandboxSettings, BARE_KINDS, controlerArgvFinal, DENY_ECRITURE_COPILOT, DENY_LECTURE_COPILOT,

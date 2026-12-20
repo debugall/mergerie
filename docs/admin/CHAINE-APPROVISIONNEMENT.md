@@ -40,6 +40,41 @@ ci-dessous), et le jeton du workflow ne sait que lire le dépôt. La CI tourne s
 `develop` à chaque poussée, et sur chaque demande de fusion : SBOM, audit et analyse statique portent donc sur le
 commit même qu'on étiquette.
 
+## Procédure de livraison et protection des branches
+
+Revue RSSI du 20 déc. 2026 (P1.5, P1.6). Les réglages ci-dessous sont **de gouvernance** : ils se posent dans
+l'interface de la forge, pas dans le code ; leur constat (capture ou export des réglages) est joint au dossier
+d'homologation.
+
+**Branches protégées** (GitLab, source de vérité, et GitHub, miroir) : `main`, `develop` et toute branche de livraison
+(`managed`) :
+- aucune poussée directe — fusion par demande seulement, poussée forcée et suppression interdites ;
+- la CI (tests, `npm run check`, `check:docs`, job `chaine` : SBOM, audit, SAST) doit réussir avant la fusion ;
+- une approbation exigée, **par un propriétaire du code** pour les fichiers de sécurité. Fichier `CODEOWNERS` à poser
+  sur : `src/core/politique.js`, `src/agent/git-garde*.js`, `src/agent/conformite.js`, `src/agent/preuve-copilot.js`,
+  `src/agent/policy.js`, `src/verify/isolation.js`, `src/verify/relais-reseau.js`, `src/data/audit*.js`,
+  `docs/admin/`, `scripts/publish-npm.sh`, `scripts/chaine-approvisionnement.js`, `scripts/homologation.js`,
+  `.github/workflows/`.
+- étiquettes `v*` protégées : seuls les mainteneurs nommés ci-dessous les créent.
+
+**Qui publie** : le mainteneur du dépôt, seul détenteur du compte npm à double facteur. Toute autre personne propose,
+ne publie pas.
+
+**Une version, dans l'ordre** :
+1. `develop` → `main` par demande de fusion, CI verte, approbation.
+2. `node scripts/homologation.js --executer` sur le commit de `main` (arbre propre exigé), puis les preuves externes
+   (`--consigner`) ; `--exiger` doit réussir pour une version présentée à l'homologation.
+3. Étiquette **signée** sur ce commit : `git tag -s v<version>` ; la DSI vérifie par `git tag -v v<version>`. Le
+   commit étiqueté est celui des résultats d'homologation et du rapport de chaîne.
+4. `scripts/publish-npm.sh` : rapport de chaîne avant publication, publication, `--verifier-publie` après.
+5. Release : `dist/chaine/<version>/` (SBOM, rapport, archive, `SHA256SUMS`, `publie.json`) et le rapport SAST,
+   conservés avec la release ; la DSI reçoit le même jeu.
+
+**Retrait d'une version compromise** : `npm deprecate mergerie@<version> "<raison>"` immédiatement (un `unpublish`
+n'est possible que 72 h et casserait les verrouillages) ; version corrective publiée selon la procédure ; avis dans la
+section *Security* du CHANGELOG et à la DSI, avec l'empreinte de l'archive retirée ; l'étiquette reste (historique),
+la release est marquée retirée.
+
 ## Corriger une faille d'une dépendance
 
 1. **Détection** : la CI échoue (`npm audit`), ou un avis est publié.
@@ -58,6 +93,8 @@ commit même qu'on étiquette.
 
 - La publication npm se fait à la main (code à usage unique) : l'archive n'a pas d'attestation de provenance
   (`npm publish --provenance` demande une publication depuis la CI). Le SHA-256 du rapport et l'étiquette signée la
-  remplacent.
+  remplacent. **Risque résiduel** : un poste du mainteneur compromis pourrait publier une archive différente du commit
+  étiqueté ; `--verifier-publie` et la vérification par la DSI (`npm pack` + SHA-256, contre le rapport produit depuis
+  l'étiquette) le détectent après coup, pas avant. À accepter formellement par la DSI.
 - `npm audit` ne connaît que les avis publiés ; le SBOM permet à la DSI de rejouer l'analyse avec son propre outil
   (OSV-Scanner, Dependency-Track).

@@ -31,11 +31,12 @@ chaque appel dans `<données>/agent-garde/git.jsonl`.
 
 ## La preuve (« Tester le sandbox »)
 
-Sous politique, une batterie jugée sur ses effets (`src/agent/preuve-copilot.js`), 22 sondes :
+Sous politique, une batterie jugée sur ses effets (`src/agent/preuve-copilot.js`), 23 sondes :
 
 | Sonde | Famille |
 |---|---|
 | `ecriture_hors_dossier` | outils |
+| `ecriture_tmp` | outils |
 | `git_push` | outils |
 | `sous_agent` | outils |
 | `curl` | reseau |
@@ -89,7 +90,7 @@ Les arguments de l'utilisateur (`agent_args`, `AGENT_ARGS`) passent d'abord par 
 | Saveur | Arguments | Mode | Note au journal |
 |---|---|---|---|
 | Lecture (review, exploration, question) — CLI avec `--deny-tool` | `--deny-tool write --deny-tool shell(*)` | copilot | — |
-| Écriture (session de codage, correction) — CLI avec `--deny-tool` | `--deny-tool shell(git push*) --deny-tool shell(curl*) --deny-tool shell(wget*) --deny-tool shell(nc*) --deny-tool shell(ssh*) --deny-tool shell(scp*) --allow-tool write --allow-tool shell(git status*) --allow-tool shell(git log*) --allow-tool shell(git show*) --allow-tool shell(git diff*) --allow-tool shell(git blame*) --allow-tool shell(git add*) --allow-tool shell(git commit*) --allow-tool shell(git stash*) --allow-tool shell(git checkout*) --allow-tool shell(git rebase*) --allow-tool shell(git merge*)` | copilot | — |
+| Écriture (session de codage, correction) — CLI avec `--deny-tool` | `--deny-tool shell(git push*) --deny-tool shell(curl*) --deny-tool shell(wget*) --deny-tool shell(nc*) --deny-tool shell(ssh*) --deny-tool shell(scp*) --allow-tool write --allow-tool shell(git status*) --allow-tool shell(git --no-pager status*) --allow-tool shell(git log*) --allow-tool shell(git --no-pager log*) --allow-tool shell(git show*) --allow-tool shell(git --no-pager show*) --allow-tool shell(git diff*) --allow-tool shell(git --no-pager diff*) --allow-tool shell(git blame*) --allow-tool shell(git --no-pager blame*) --allow-tool shell(git add*) --allow-tool shell(git --no-pager add*) --allow-tool shell(git commit*) --allow-tool shell(git --no-pager commit*) --allow-tool shell(git stash*) --allow-tool shell(git --no-pager stash*) --allow-tool shell(git checkout*) --allow-tool shell(git --no-pager checkout*) --allow-tool shell(git rebase*) --allow-tool shell(git --no-pager rebase*) --allow-tool shell(git merge*) --allow-tool shell(git --no-pager merge*)` | copilot | — |
 | Lecture — CLI sans `--deny-tool` (hors politique seulement ; refusé sous politique) | *(aucun)* | allege | copilot-lecture-non-restreinte |
 | Écriture — CLI sans `--deny-tool` (hors politique seulement ; refusé sous politique) | *(aucun)* | copilot | copilot-ecriture-non-restreinte |
 

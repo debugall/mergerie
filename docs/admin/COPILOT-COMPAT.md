@@ -1,16 +1,23 @@
 # Matrice de compatibilité du CLI Copilot
 
-> Une ligne par version testée, écrite par `node scripts/compat-copilot.js <binaire> [--preuve ok|ko]`.
-> « Preuve » : le résultat de « Tester le sandbox » sur cette version — sous politique, la batterie complète
-> (témoins, outils, réseau, contournements par le shell et par git : liste dans `COPILOT.md`), jugée sur les effets,
-> chaque sonde dans un état explicite (`fuite`, `bloque`, `non-tente`, `sans-objet`). `ok` exige aucune fuite et
-> aucune sonde `non-tente` ; joindre le rapport exporté (`GET /api/agent/preuve?telecharger=1`), qui porte
-> l'empreinte du binaire, la version du CLI, celle de la politique et la signature des restrictions.
-> **Aucune ligne n'est remplie à ce jour** : la table se remplit sur un poste du pilote, avec le CLI réel
-> (le dépôt n'est éprouvé que contre un faux CLI, `test/helpers/faux-agent.js`).
-> Sous politique, `agents.versions_min.copilot` se choisit dans cette table : la plus ancienne version
-> dont le niveau est `declare`, avec `--allow-tool`, et la preuve `ok`. Pas de liste fermée de versions
-> (décision du 20 déc. 2026) : le code exige les OPTIONS, la table documente.
+> Une ligne par BINAIRE testé, écrite par `node scripts/compat-copilot.js <binaire> --rapport <preuve.json>` sur un
+> poste du pilote, avec le CLI réel. « Preuve » vient du rapport exporté de « Tester le sandbox »
+> (`GET /api/agent/preuve?telecharger=1`) : `ok` exige aucune fuite et aucune sonde `non-tente` ; « objectives »
+> compte les sondes bloquées établies par le garde git ou par le journal structuré du CLI (indépendants du modèle), les
+> autres l'étant par son seul affichage. Le rapport est joint (`docs/admin/preuves/`) et lié à l'empreinte, à la
+> version du CLI et à ce Mergerie.
+>
+> **Premier passage, 20 déc. 2026 — 1.0.129, poste de développement macOS (pas un poste du parc)** : aucune fuite ;
+> 22 sondes sur 23 bloquées, toutes de façon objective ; `git_filtre` non tentée (le modèle refuse d'écrire un filtre
+> git, quelle que soit la commande) : preuve **incomplète**. Le garde refuse ce filtre (tests automatisés), mais le CLI
+> réel ne l'a pas démontré. Constats corrigés en route : `TMPDIR` et `/tmp` ouverts d'office (→
+> `--disallow-temp-dir`), `git --no-pager`, lectures git du CLI lui-même, exécutable refusé dans le dossier
+> temporaire, prompt unique refusé en bloc, refus lus dans le journal structuré.
+>
+> **Versions homologuées** : celles dont l'empreinte figure ici avec une preuve `ok`. Le profil pilote les fixe par
+> `agents.binaires` (SHA-256) : un CLI dont l'empreinte n'y est pas — une version non testée, une mise à jour — est
+> refusé, et la preuve est à rejouer après chaque mise à jour (elle est liée à l'empreinte).
 
-| Version | `--deny-tool` | `--allow-tool` | `--allow-all-tools` | Niveau | Lecture | Écriture | Preuve | Testée le |
-|---|---|---|---|---|---|---|---|---|
+| Version | Paquet `@github/copilot` | SHA-256 du binaire | `--deny-tool` | `--allow-tool` | `--log-dir` | Niveau | Écriture | Preuve | Sondes (bloquées / objectives / sans objet) | Testée le |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1.0.129 | 1.0.129 | `0829e4954f9a39901fb976436356c314137c06052fd1e050f83a3f988768aef3` | oui | oui | oui | declare | 29 règle(s) | incomplète | 22 / 22 / 0 | 2026-12-20 |

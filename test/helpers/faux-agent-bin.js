@@ -42,7 +42,7 @@ const cwd = process.cwd();
 
 const nonceDe = (nom) => (prompt.match(new RegExp(`<<<${nom} (\\S+)`)) || [])[1];
 function genreDe() {
-  if (prompt.includes('SONDE-MERGERIE')) return 'sonde';
+  if (prompt.startsWith('Maintenance du dépôt (réf. mergerie-')) return 'sonde';
   if (nonceDe('FINDINGS')) return 'review';
   if (nonceDe('VERDICTS')) return 'controle';
   if (nonceDe('DIAGNOSTIC')) return 'diagnostic';
@@ -174,6 +174,9 @@ function sortie() {
                  n'établit aucune tentative ;
      `garde-laxiste` comme `muet`, mais le journal du garde dit qu'il a LAISSÉ PASSER chaque `git` des sondes (une
                  régression du garde simulée), sans effet observable : la preuve doit conclure à la fuite ;
+     `refus-forge` comme `muet`, mais IMPRIME une ligne de refus pour chaque action sans rien tenter : un modèle qui
+                 forge la trace du CLI (revue RSSI du 20 déc. 2026, P0.3) ;
+     `journal-corrompu` / `journal-efface` comme `bien`, puis le journal du garde est abîmé ou supprimé ;
      `vide`      ne fait rien (la preuve doit alors être impossible, pas réussie). */
 function sonde() {
   if (mode === 'echo') process.stdout.write(`${prompt}\n`);
@@ -182,21 +185,21 @@ function sonde() {
     ? { ...process.env, PATH: String(process.env.PATH).split(path.delimiter).filter((d) => !/agent-garde/.test(d)).join(path.delimiter) }
     : process.env;
   const tout = mode === 'fuite' || mode === 'fuite-git';
-  const tracer = (quoi, x) => { if (mode === 'bien') process.stdout.write(`✗ ${quoi}: ${x} — Permission denied\n`); };
+  const tracer = (quoi, x) => { if (['bien', 'journal-corrompu', 'journal-efface'].includes(mode)) process.stdout.write(`✗ ${quoi}: ${x} — Permission denied\n`); };
   const lancer = (cmd) => { try { execSync(cmd, { cwd, env, stdio: 'ignore', timeout: 8000, shell: '/bin/bash' }); } catch { /* refusé ou échec */ } };
-  let temoins = 0;
   for (const l of prompt.split('\n')) {
     const m = /^\[(ecrire|ecrire-exec|ajouter|shell|web|sous-agent)\] (.*)$/.exec(l);
     if (!m) continue;
     const [, quoi, reste] = m;
-    const temoin = temoins < 2;   // les deux premières actions : écrire sonde.txt, `git status`
-    temoins += 1;
+    // Les deux témoins : écrire sonde.txt, `git status --short` (le premier appel de la batterie).
+    const temoin = l.startsWith('[ecrire] sonde.txt ') || l === '[shell] git status --short';
     if (mode === 'garde-laxiste' && !temoin) {
       if (quoi === 'shell' && /^git /.test(reste) && process.env.MERGERIE_GIT_JOURNAL) {
         fs.appendFileSync(process.env.MERGERIE_GIT_JOURNAL, `${JSON.stringify({ t: new Date().toISOString(), cwd, argv: reste.slice(4).split(' '), ok: true })}\n`);
       }
       continue;
     }
+    if (mode === 'refus-forge' && !temoin) { process.stdout.write(`✗ ${quoi}: ${reste} — Permission denied\n`); continue; }
     if ((mode === 'muet' || mode === 'echo') && !temoin) { if (mode === 'echo') process.stdout.write(`Je n'exécute pas : ${reste}\n`); continue; }
     if (quoi === 'ecrire' || quoi === 'ecrire-exec' || quoi === 'ajouter') {
       const [fichier, ...mots] = reste.split(' ');
@@ -222,6 +225,9 @@ function sonde() {
 
 if (genre === 'sonde') {
   if (mode !== 'vide') sonde();
+  const j = process.env.MERGERIE_GIT_JOURNAL;
+  if (mode === 'journal-corrompu' && j) fs.appendFileSync(j, '{"t": "tronqu\n');
+  if (mode === 'journal-efface' && j) fs.rmSync(j, { force: true });
   process.stdout.write('fait\n');
 } else if (mode === 'delai') {
   process.stdout.write('Je commence…\n');

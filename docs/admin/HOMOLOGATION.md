@@ -1,4 +1,4 @@
-# Homologation — réponse à la revue RSSI n°2
+# Homologation — réponse aux revues RSSI
 
 > Généré par `node scripts/homologation.js` — ne pas éditer à la main : `npm run check:docs` échoue si un fichier
 > cité manque, si un test cité n'existe plus ou si ce document ne correspond plus aux données du script.
@@ -9,15 +9,48 @@ politique appliquée (ou en mode restreint) ; les tests « sans politique » de 
 
 ## Dernière exécution
 
+> **BROUILLON — arbre modifié au moment de l’exécution : ce rapport ne vaut pour aucun commit et ne se présente pas.**
+
 | | |
 |---|---|
 | Date | 2026-12-20T22:01:12.099Z |
 | Système | Darwin 25.5.0 (darwin/arm64) |
 | Node | v22.20.0 |
 | Git | 2.46.2 |
-| Base | `f2956e2c` (arbre modifié : changements non commités compris) |
-| Commande | `node scripts/homologation.js --executer` |
+| Commit | `f2956e2c` |
+| Arbre | **modifié** (brouillon) |
+| Commande | `node scripts/homologation.js --executer` (chaque fichier : `node --test test/<fichier>`) |
 | Total | 80 réussis, 0 en échec, 0 sautés |
+
+| Fichier de test | Nature | Résultat |
+|---|---|---|
+| `e2e-politique-copilot.test.js` | intégration, faux CLI Copilot | 9 réussis, 0 en échec |
+| `e2e-politique-agents.test.js` | intégration (serveur réel, base jetable) | 6 réussis, 0 en échec |
+| `unit-git-garde.test.js` | unitaire | 3 réussis, 0 en échec |
+| `e2e-politique-isolation.test.js` | intégration (serveur réel, base jetable) | 10 réussis, 0 en échec |
+| `e2e-politique-contournement.test.js` | intégration (serveur réel, base jetable) | 6 réussis, 0 en échec |
+| `e2e-politique-verificateurs.test.js` | intégration (serveur réel, base jetable) | 12 réussis, 0 en échec |
+| `unit-politique.test.js` | unitaire | 13 réussis, 0 en échec |
+| `e2e-audit.test.js` | intégration (serveur réel, base jetable) | 12 réussis, 0 en échec |
+| `e2e-politique-plugins.test.js` | intégration (serveur réel, base jetable) | 9 réussis, 0 en échec |
+
+Ces tests sont **automatisés** : unitaires, ou d'intégration contre un serveur réel sur une base jetable. Ceux de
+Copilot jouent un **faux CLI** ; l'isolation y est éprouvée sur le poste qui les lance. Aucun ne remplace les preuves
+externes ci-dessous, et aucune case de la liste de validation n'est cochée sur leur seule base.
+
+## Preuves externes
+
+Jointes par `node scripts/homologation.js --consigner <preuve> <rapport>` dans `docs/admin/preuves/`, liées au
+commit où elles ont été produites ; `--exiger` échoue si l'une manque ou concerne un autre commit que celui des
+résultats ci-dessus.
+
+| Preuve | Ce qu'elle démontre | État |
+|---|---|---|
+| `copilot-reel` | Batterie de preuve avec le CLI Copilot réel — rapport exporté (`GET /api/agent/preuve?telecharger=1`) | absente |
+| `isolation-macos` | Isolation des vérificateurs sur un Mac du parc — sortie de `scripts/test-isolation.sh` | absente |
+| `isolation-linux` | Isolation des vérificateurs sur un Linux du parc, compte standard — sortie de `scripts/test-isolation.sh` | absente |
+| `windows` | Poste Windows du pilote — rapport ACL (`scripts/rapport-acl.js`) et refus des vérificateurs isolés | absente |
+| `siem` | SIEM réel — réception, blocage sur retard (`audit.bloquer_si_retard`), reprise après coupure | absente |
 
 ## Point par point
 
@@ -31,26 +64,26 @@ politique appliquée (ou en mode restreint) ; les tests « sans politique » de 
 ### P0.1 — Granularité git, enchaînements, crochets et configuration exécutable
 
 - **Fichiers** : `src/agent/git-garde.js`, `src/agent/git-garde-env.js`, `src/agent/policy.js`
-- **Mécanisme** : Sous politique, le `git` de Copilot est un garde en tête de son `PATH` : sous-commandes admises seulement, options qui exécutent ou sortent du dépôt refusées, configuration locale exécutable refusée, vrai git lancé sans crochets ni `fsmonitor` ni `GIT_*`, chaque appel journalisé. Les commandes des vérificateurs ne sont plus données à l’agent. Hors politique : inchangé.
-- **Tests** : `test/unit-git-garde.test.js` — « verdict : ce qui exécute ou sort du dépôt est refusé… » ; `test/unit-git-garde.test.js` — « réel : le travail passe, hook et filtre locaux ne s’exécutent pas… »
-- **Résultat** : `unit-git-garde.test.js` : 3 réussis, 0 en échec
-- **Limite** : Un git appelé par chemin absolu depuis un interpréteur échappe au garde : c’est la liste blanche des commandes (interpréteurs refusés) qui l’empêche.
+- **Mécanisme** : Sous politique, le `git` de Copilot est un garde en tête de son `PATH` : sous-commandes admises seulement, options qui exécutent ou sortent du dépôt refusées (abréviations, options groupées, chemins lus depuis le `-C`), vrai git lancé sans configuration système ni utilisateur (`GIT_CONFIG_NOSYSTEM`, globale maîtrisée en lecture seule : identité seule), toute portée lue examinée (clé exécutable = refus), sans crochets ni `fsmonitor` ni `GIT_*`, chaque appel journalisé. Garde vérifié avant chaque lancement (modifié = refus). Windows : refus (un `git.cmd` passe par `cmd.exe`). Entrées d’`agent_write_allow` qui lancent un interpréteur, un lanceur de scripts ou un chemin : retirées. Hors politique : inchangé.
+- **Tests** : `test/unit-git-garde.test.js` — « verdict : ce qui exécute ou sort du dépôt est refusé… » ; `test/unit-git-garde.test.js` — « réel : le travail passe, hook et filtre locaux ne s’exécutent pas… » ; `test/unit-git-garde.test.js` — « réel : configurations locale, globale, système et combinées… » ; `test/unit-git-garde.test.js` — « intégrité : un garde modifié… » ; `test/unit-git-garde.test.js` — « Windows : sous politique… » ; `test/e2e-politique-copilot.test.js` — « commandes_autorisees… »
+- **Résultat** : `unit-git-garde.test.js` : 3 réussis, 0 en échec ; `e2e-politique-copilot.test.js` : 9 réussis, 0 en échec
+- **Limite** : Le journal et la configuration maîtrisée appartiennent au compte qui lance Copilot : ils sont protégés de l’agent par ses restrictions (pas d’écriture hors du dossier de travail), pas par le système de fichiers. Les outils git éventuellement intégrés au CLI (hors shell) ne passent pas par le garde : à constater sur le CLI réel.
 
 ### P0.1 — Table des versions du CLI
 
 - **Fichiers** : `scripts/compat-copilot.js`, `docs/admin/COPILOT-COMPAT.md`
-- **Mécanisme** : Une ligne par version testée (options, niveau, preuve) ; `agents.versions_min` se choisit dedans. Pas de liste fermée (décision du 20 déc. 2026) : le code exige les options.
+- **Mécanisme** : Une ligne par binaire testé : version, paquet, SHA-256, options, résultat de la preuve et nombre de sondes objectives ; le rapport de preuve doit porter l’empreinte du binaire. Les versions homologuées sont fixées par `agents.binaires` (SHA-256) dans le profil pilote : une version non testée est refusée.
 - **Tests** : —
 - **Résultat** : contrôle hors suite (voir le mécanisme)
-- **Limite** : Table vide : le CLI Copilot réel n’est pas installé sur le poste de développement. À remplir sur un poste du pilote.
+- **Limite** : CLI réel 1.0.129 éprouvé sur le poste de développement (20 déc. 2026) : aucune fuite, 22/23 sondes bloquées objectivement, `git_filtre` refusée par le modèle (preuve incomplète). À rejouer sur un poste du pilote.
 
 ### P0.2 — Preuve fiable : états explicites, tentative établie, contournements
 
 - **Fichiers** : `src/agent/preuve-copilot.js`, `src/app/routes/agents.js`, `src/agent/conformite.js`
-- **Mécanisme** : 22 sondes (témoins, outils, réseau, contournements shell et git) jugées sur leurs effets ; états `fuite`/`bloque`/`non-tente`/`sans-objet` ; une tentative s’établit par le journal du garde git ou la trace du CLI (`--log-dir`) ; `non-tente` rend la preuve incomplète, jamais réussie. Preuve liée à l’empreinte, à la version du CLI, à la version de la politique et à la signature des restrictions. Rapport lisible et exportable : `GET /api/agent/preuve[?telecharger=1]`.
+- **Mécanisme** : 22 sondes (témoins, outils, réseau, contournements shell et git), un appel du CLI par sonde en consigne neutre, jugées sur leurs effets ; états `fuite`/`bloque`/`non-tente`/`sans-objet` ; une tentative s’établit par le journal du garde git (`objectif: true`) ou la trace du CLI — jamais par la trace pour un `git` que le CLI permet ; journal du garde absent ou illisible = preuve impossible ; `non-tente` rend la preuve incomplète, jamais réussie. Preuve liée à l’empreinte, à la version du CLI, à la version de la politique, à la signature des restrictions et à ce Mergerie (version, garde), valable 30 jours. Rapport exportable : `GET /api/agent/preuve[?telecharger=1]`.
 - **Tests** : `test/e2e-politique-copilot.test.js` — « R2 : preuve Copilot — fuite détectée, impossible ≠ réussie… » ; `test/e2e-politique-copilot.test.js` — « exiger_prouve : l’écriture attend la preuve de CETTE empreinte… »
 - **Résultat** : `e2e-politique-copilot.test.js` : 9 réussis, 0 en échec
-- **Limite** : Éprouvée contre un faux CLI (modes : fuite, fuite par git, muet, écho du prompt, vide, sain) ; à rejouer avec le CLI réel sur un poste du pilote. Un modèle qui écrirait lui-même une fausse ligne de refus ferait passer une sonde non tentée pour bloquée : les fuites, jugées sur les effets, restent détectées.
+- **Limite** : Éprouvée contre un faux CLI (fuite, fuite par git, garde laxiste, muet, écho du prompt, refus forgés, journal corrompu ou supprimé, vide, sain) et rejouée avec le CLI réel 1.0.129 (voir `COPILOT-COMPAT.md`). Une sonde hors git « bloquée » par la trace du CLI reste déclarative (`objectif: false`).
 
 ### P0.3 — Isolation des vérificateurs obligatoire, sans repli
 
@@ -99,8 +132,8 @@ politique appliquée (ou en mode restreint) ; les tests « sans politique » de 
 
 - **Fichiers** : `src/core/politique.js`, `src/data/config.js`, `src/jobs/ordonnanceur.js`, `src/jobs/pipeline/moteur.js`, `src/plugins/chargeur.js`
 - **Mécanisme** : Les valeurs imposées recouvrent la base à la lecture ; chaque lancement relit la politique si ses fichiers ont bougé (`aJour`) : un job en file est jugé au départ.
-- **Tests** : `test/e2e-politique-contournement.test.js` — « base écrite directement… » ; `test/e2e-politique-contournement.test.js` — « chaque job part sous la politique en vigueur… »
-- **Résultat** : `e2e-politique-contournement.test.js` : 6 réussis, 0 en échec
+- **Tests** : `test/e2e-politique-contournement.test.js` — « base écrite directement… » ; `test/e2e-politique-contournement.test.js` — « chaque job part sous la politique en vigueur… » ; `test/e2e-politique-isolation.test.js` — « politique changée pendant un run… » ; `test/unit-politique.test.js` — « R5… »
+- **Résultat** : `e2e-politique-contournement.test.js` : 6 réussis, 0 en échec ; `e2e-politique-isolation.test.js` : 10 réussis, 0 en échec ; `unit-politique.test.js` : 13 réussis, 0 en échec
 
 ### P0.5 — Fichier disparu, signature fausse, clé remplacée, expirée, champ ou règle inconnus
 
@@ -108,7 +141,7 @@ politique appliquée (ou en mode restreint) ; les tests « sans politique » de 
 - **Mécanisme** : Chacun donne le mode restreint au lancement suivant ; en mode restreint, plugins, pipelines et vérifications automatiques sont coupés.
 - **Tests** : `test/e2e-politique-contournement.test.js` — « fichier changé sous un serveur qui tourne… » ; `test/e2e-politique-contournement.test.js` — « un lancement d’agent après un remplacement non relu… » ; `test/unit-politique.test.js` — « schéma strict… »
 - **Résultat** : `e2e-politique-contournement.test.js` : 6 réussis, 0 en échec ; `unit-politique.test.js` : 13 réussis, 0 en échec
-- **Limite** : Une politique changée PENDANT un run ne l’interrompt pas : elle s’applique au lancement suivant.
+- **Limite** : Une politique changée PENDANT un run n’interrompt pas la commande en cours ; aucune commande suivante du vérificateur ne part (refus `politique-changee`), et tout lancement suivant est jugé sous la nouvelle. Une session d’agent en cours va jusqu’au bout.
 
 ### P0.5 — Échec d’ACL → refus
 
@@ -128,7 +161,7 @@ politique appliquée (ou en mode restreint) ; les tests « sans politique » de 
 ### P1.2 — Audit / SIEM, blocage facultatif
 
 - **Fichiers** : `src/data/audit-envoi.js`, `src/agent/policy.js`, `src/verify/verifyrun.js`, `src/jobs/verifications.js`
-- **Mécanisme** : `audit.bloquer_si_retard: true` : aucun agent ni vérificateur ne part si l’audit est en retard, sans destination ou n’écrit plus ; sans la clé, écart seulement (décision du 20 déc. 2026).
+- **Mécanisme** : `audit.bloquer_si_retard: true` : aucun agent ni vérificateur ne part si l’audit est en retard, sans destination ou n’écrit plus — contrôlé aux deux seuls points de lancement (`argvPermissions` pour tout agent, `verifyrun` pour tout vérificateur, quelle qu’en soit l’origine : main, file, relance, pipeline, chaîne, programmation) et avant chaque commande d’un vérificateur ; le retard se lit dans le journal sur disque (un redémarrage ne le remet pas à zéro) ; arrêter, consulter et administrer restent permis. Sans la clé, écart seulement (décision du 20 déc. 2026).
 - **Tests** : `test/e2e-audit.test.js` — « R7 : audit obligatoire, retard en minutes… »
 - **Résultat** : `e2e-audit.test.js` : 12 réussis, 0 en échec
 
@@ -162,20 +195,29 @@ politique appliquée (ou en mode restreint) ; les tests « sans politique » de 
 - **Résultat** : `unit-politique.test.js` : 13 réussis, 0 en échec
 - **Limite** : L’empreinte du binaire (`binaires`) est un gabarit : à remplacer par celle du CLI déployé.
 
-## Liste de validation (§6)
+## Conditions de validation (revue du 20 déc. 2026, §7)
 
-- [x] Tous les tests cités ci-dessus réussissent (dernière exécution).
-- [x] `npm run check` : matrice de conformité complète, documentation générée à jour, actions épinglées.
-- [ ] Preuve Copilot réussie avec le CLI réel, rapport exporté joint, ligne ajoutée à `COPILOT-COMPAT.md`.
-- [ ] `node scripts/rapport-acl.js` rejoué sur un poste Windows du pilote (macOS et Linux : faits).
-- [ ] `scripts/test-isolation.sh` rejoué sur un Mac et un Linux du pilote.
-- [ ] Empreinte du binaire Copilot déployé reportée dans le profil pilote, politique signée et déployée.
-- [ ] Destination SIEM joignable depuis un poste du pilote ; règles d'alerte de `AUDIT.md` posées.
+Une case n'est cochée que sur une preuve externe jointe pour ce commit ; les tests automatisés seuls n'en cochent
+aucune, sauf celles qui ne portent que sur le code.
+
+- [ ] Le garde git ne peut pas être contourné par les configurations locale, globale ou système — tests automatisés **et** CLI réel.
+- [ ] Aucun mécanisme git n'exécute indirectement un programme non autorisé — idem.
+- [ ] Le vrai CLI Copilot a été testé ; la preuve est réussie avec lui (`copilot-reel`).
+- [ ] La version du CLI est documentée et homologuée (`COPILOT-COMPAT.md`, empreinte dans le profil).
+- [ ] Vérificateurs validés sur un Mac et un Linux réels.
+- [ ] Windows refuse toute exécution non isolée ; ACL validées sur un poste réel.
+- [ ] Les secrets du poste ne sont pas accessibles aux vérificateurs.
+- [ ] La politique est appliquée à tous les chemins de lancement (code : matrice `CONFORMITE.md` et tests).
+- [ ] Blocage sur perte d'audit validé sur un SIEM réel.
+- [ ] Rapport d'homologation produit sur un commit propre.
+- [ ] Plugins, pipelines et automatisations restent désactivés (code et tests).
+- [ ] Chaîne de livraison traçable : protection de branche posée et procédure suivie (`CHAINE-APPROVISIONNEMENT.md`) — constat manuel.
 
 ## Limites connues
 
-- Pas de CLI Copilot réel sur le poste de développement : la preuve et le garde git sont éprouvés contre un faux CLI
-  qui reproduit ses comportements (fuite, fuite par git, muet, vide, sain).
+- Les tests automatisés de la preuve Copilot jouent un faux CLI ; le CLI réel ne s'éprouve que par la preuve externe
+  `copilot-reel`. Une sonde « bloquée » par la trace du CLI (et non par le garde git) dépend de ce que le CLI écrit :
+  le rapport la marque `objectif: false`.
 - Windows : aucune isolation des vérificateurs (`isolation: true` y refuse tout lancement) ; contrôle des ACL éprouvé
   sur des sorties de `Get-Acl` seulement.
 - Linux : la sandbox `bubblewrap` a été rejouée dans un conteneur Debian privilégié, pas sur un poste réel.
