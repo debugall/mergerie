@@ -125,7 +125,7 @@ describe('P5 — dépôt partagé sous politique', () => {
     // A (sans politique) écrit une note et un vérificateur ; B (sous politique) ne reçoit que la note.
     dans(A, NOTE('Pour tous', 'ok'));
     dans(A, VERIF('De A', 'npm test'));
-    const r = dans(B, `async ({ db, datasync, notes, MSGS }) => {
+    const r = dans(B, `async ({ db, datasync, notes, MSGS, r }) => {
       await datasync.tour();
       const recu = { notes: db.prepare('SELECT title FROM note_page').all().map((x) => x.title), verifs: db.prepare('SELECT name FROM verifier ORDER BY name').all().map((x) => x.name) };
       // B modifie puis SUPPRIME son propre vérificateur : rien ne part, rien n'est retiré du dépôt.
@@ -135,12 +135,18 @@ describe('P5 — dépôt partagé sous politique', () => {
       db.prepare('DELETE FROM verifier_command WHERE verifier_id = ?').run(v);
       db.prepare('DELETE FROM verifier WHERE id = ?').run(v);
       await datasync.commiter('suppr'); await datasync.tour();
-      // …et B écrit une note, qui part.
+      // …et B écrit une note, qui part — et l'envoi est publié (audit) avec les catégories en vigueur (revue : un objet
+      // étalé comme un tableau levait APRÈS le push, l'envoi passait pour un refus et n'était jamais audité).
+      const envois = [];
+      r('core/events').on('partage.envoi', (d) => { envois.push(d); });
       const p = notes.creerPage({ title: 'De B', content: 'note' }, MSGS);
       notes.majPage(p.id, { shared: 1 }, MSGS);
-      await datasync.commiter('note'); await datasync.tour();
-      return recu;
+      await datasync.commiter('note'); const t = await datasync.tour();
+      return { ...recu, envois: envois.map((e) => e.categories), erreur: (t && t.error) || null };
     }`, pol);
+    assert.deepEqual(r.envois, [['notes']], 'l’envoi publié, avec ses catégories');
+    assert.equal(r.erreur, null);
+    delete r.envois; delete r.erreur;
     assert.deepEqual(r, { notes: ['Pour tous'], verifs: ['De B'] }, 'la note arrive, le vérificateur de A non ; celui de B reste');
     const tete = fichiersDu(nu);
     assert.ok(tete.includes(fichierB), 'le fichier du vérificateur de B est TOUJOURS dans le dépôt');
@@ -314,13 +320,22 @@ describe('P5 — dépôt partagé sous politique', () => {
     const r = dans(B, `async ({ db, datasync, r, config }) => {
       await datasync.tour();
       const avant = db.prepare('SELECT prompt FROM question ORDER BY prompt').all().map((x) => x.prompt);
+      // Revue : le vivant ne s'efface pas — une session en cours depuis longtemps, ses passes ; ni une reprise récente.
+      const vieux = new Date(Date.now() - 200 * 864e5).toISOString();
+      const depot = db.prepare("INSERT INTO repo (project, url) VALUES ('ret/vivant', 'https://h/ret/vivant.git')").run().lastInsertRowid;
+      const t = db.prepare("INSERT INTO task (repo_id, prompt, branch, status, created_at, updated_at) VALUES (?, 'en cours', 'b', 'running', ?, ?)").run(depot, vieux, vieux).lastInsertRowid;
+      db.prepare("INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, created_at) VALUES ('task', ?, 'u', 1, 'code', 'p', ?)").run(t, vieux);
+      db.prepare("INSERT INTO question (prompt, status, created_at, updated_at) VALUES ('reprise', 'done', ?, ?)").run(vieux, new Date().toISOString());
       const bilan = r('data/retention-partage').purger();
+      const vivants = { task: db.prepare('SELECT COUNT(*) AS n FROM task WHERE id = ?').get(t).n, pass: db.prepare('SELECT COUNT(*) AS n FROM agent_pass WHERE task_id = ?').get(t).n };
+      db.prepare("DELETE FROM question WHERE prompt = 'reprise'").run();
       await datasync.commiter('apres'); await datasync.tour();
-      return { avant, bilan, apres: db.prepare('SELECT prompt FROM question').all().map((x) => x.prompt),
+      return { avant, bilan, vivants, apres: db.prepare('SELECT prompt FROM question').all().map((x) => x.prompt),
         ecarts: config.ecartsPolitique().map((e) => e.regle) };
     }`, pol);
     assert.deepEqual(r.avant, ['ancienne', 'recente']);
     assert.deepEqual(r.bilan, { question: 1 });
+    assert.deepEqual(r.vivants, { task: 1, pass: 1 }, 'une session en cours et ses passes restent');
     assert.deepEqual(r.apres, ['recente']);
     assert.ok(r.ecarts.includes('retention-non-purgeable'), 'une catégorie que la rétention ne sait pas traiter est un écart');
     assert.equal(questionsDu(nu).length, 2, 'le dépôt garde les deux : la rétention est locale');
@@ -361,11 +376,15 @@ describe('P5 — dépôt partagé sous politique', () => {
   test('purge par l’auteur : suppression partout, pierre tombale ; un autre poste est refusé', async () => {
     const { nu, A, B } = equipe('purge');
     dans(A, NOTE('A purger', 'x'));
+    // Une capture de la page, dans le dossier de son nom (revue : elle restait dans le dépôt après la purge).
+    dans(A, `async ({ r, datasync }) => { r('data/store').ecrireFichier('notes/a-purger/capture.png', 'PNG'); await datasync.commiter('image'); await datasync.tour(); }`);
+    assert.ok(fichiersDu(nu).includes('notes/a-purger/capture.png'), fichiersDu(nu).join(' '));
     dans(B, TOUR);
     const refus = dans(B, `async ({ r }) => { try { await r('data/partage-purge').purger('notes/a-purger.md'); return 'passe'; } catch (e) { return e.code; } }`);
     assert.equal(refus, 'PURGE_AUTEUR');
     dans(A, `async ({ r, datasync }) => { await r('data/partage-purge').purger('notes/a-purger.md'); await datasync.commiter('purge'); await datasync.tour(); }`);
     assert.ok(!fichiersDu(nu).includes('notes/a-purger.md'));
+    assert.ok(!fichiersDu(nu).includes('notes/a-purger/capture.png'), 'ses captures partent avec elle');
     assert.ok(fichiersDu(nu).some((f) => f.startsWith('tombes/')));
     assert.deepEqual(dans(B, `async ({ db, datasync }) => { await datasync.tour(); return db.prepare('SELECT title FROM note_page').all(); }`), []);
   });

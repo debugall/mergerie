@@ -8,7 +8,9 @@ const configModule = require('../../data/config');
 const { wrap } = require('../http');
 
 app.get('/api/politique', wrap((req, res) => {
-  const e = politique.etat();
+  /* Jamais le document entier (revue) : il porte `audit.entete`, le jeton d'ingestion du SIEM, et chaque onglet — scripts
+     de plugins compris — lit cette route. L'écran n'a besoin que de l'état, des valeurs imposées et des écarts. */
+  const { parametres, ...e } = politique.etat();   // eslint-disable-line no-unused-vars
   let ecarts = [];
   try { ecarts = configModule.ecartsPolitique(); } catch { /* base pas prête */ }
   let agentBloque = null;

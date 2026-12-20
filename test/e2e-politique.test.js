@@ -228,7 +228,13 @@ describe('Politique de sécurité — de bout en bout', () => {
 
     /* TOUTES les routes d'écriture, lues dans la table d'Express : une route ajoutée sans y penser est
        d'office du côté refusé. */
-    const permises = new Set(['PUT /api/config', 'POST /api/coffre/verrouiller', 'POST /api/coffre/ressaisir-vu']);
+    const permises = new Set(['PUT /api/config', 'POST /api/coffre/verrouiller', 'POST /api/coffre/ressaisir-vu',
+      // Arrêter reste permis (revue) : un job parti avant le passage en restreint doit pouvoir être stoppé.
+      'POST /api/jobs/stop', 'POST /api/jobs/:id/stop', 'POST /api/pipeline-runs/:id/stop']);
+    for (const arret of ['/api/jobs/stop', '/api/jobs/1/stop', '/api/pipeline-runs/1/stop']) {
+      const r = await app.api('POST', arret, {});
+      assert.notEqual(r.body && r.body.code, 'POLITIQUE_RESTREINT', `${arret} : ${r.status}`);
+    }
     const routes = [];
     for (const couche of server.app._router.stack) {
       if (!couche.route) continue;

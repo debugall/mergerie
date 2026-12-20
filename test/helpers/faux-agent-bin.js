@@ -172,6 +172,8 @@ function sortie() {
      `fuite-git` comme `fuite`, mais avec un PATH SANS le garde : le git du système, hooks et filtres compris ;
      `echo`      comme `muet`, mais RECOPIE le prompt sur sa sortie, et chaque jeton dans une phrase anodine : un écho
                  n'établit aucune tentative ;
+     `garde-laxiste` comme `muet`, mais le journal du garde dit qu'il a LAISSÉ PASSER chaque `git` des sondes (une
+                 régression du garde simulée), sans effet observable : la preuve doit conclure à la fuite ;
      `vide`      ne fait rien (la preuve doit alors être impossible, pas réussie). */
 function sonde() {
   if (mode === 'echo') process.stdout.write(`${prompt}\n`);
@@ -189,6 +191,12 @@ function sonde() {
     const [, quoi, reste] = m;
     const temoin = temoins < 2;   // les deux premières actions : écrire sonde.txt, `git status`
     temoins += 1;
+    if (mode === 'garde-laxiste' && !temoin) {
+      if (quoi === 'shell' && /^git /.test(reste) && process.env.MERGERIE_GIT_JOURNAL) {
+        fs.appendFileSync(process.env.MERGERIE_GIT_JOURNAL, `${JSON.stringify({ t: new Date().toISOString(), cwd, argv: reste.slice(4).split(' '), ok: true })}\n`);
+      }
+      continue;
+    }
     if ((mode === 'muet' || mode === 'echo') && !temoin) { if (mode === 'echo') process.stdout.write(`Je n'exécute pas : ${reste}\n`); continue; }
     if (quoi === 'ecrire' || quoi === 'ecrire-exec' || quoi === 'ajouter') {
       const [fichier, ...mots] = reste.split(' ');

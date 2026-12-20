@@ -358,6 +358,34 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
     assert.equal((await app.api('GET', '/api/conformite')).body.boucle_locale, null, 'sans politique : rien');
   });
 
+  /* Revue : sous Linux, le dossier des sockets de relais est monté DANS la sandbox — une socket y est joignable même
+     absente de la carte. Seuls les ports permis en ont une : jamais l'API de Mergerie, ni un port hors `ports_locaux`. */
+  test('relais Linux : une socket seulement pour les ports permis — ni l’API de Mergerie, ni un port hors liste', async () => {
+    const net = require('node:net');   // eslint-disable-line global-require
+    const ecoute = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => ok(s)); });
+    const [permis, hors] = [await ecoute(), await ecoute()];
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'relais-'));
+    try {
+      relire({ verificateurs: { isolation: true, ports_locaux: [permis.address().port] } });
+      const regle = isolation.portRelaye(isolation.contexte({ repos: [], home: null, verifier: { name: 'v' } }));
+      const r = await isolation.ouvrirReseau(base, [], regle);
+      const ports = r.carte.map(([p]) => p);
+      const socks = fs.readdirSync(r.dir).filter((f) => f.endsWith('.sock')).map((f) => Number(f.split('.')[0]));
+      await r.fermer();
+      assert.ok(ports.includes(permis.address().port), `le port permis est relayé (${ports})`);
+      assert.ok(!socks.includes(hors.address().port), 'aucune socket pour un port hors liste');
+      assert.ok(!socks.includes(portApi), 'aucune socket pour l’API de Mergerie');
+      assert.deepEqual(socks.sort(), ports.sort(), 'pas une socket de plus que la carte');
+      // Et le lancement réel passe bien cette règle à `ouvrirReseau` (l'oubli d'origine).
+      const src = require('./helpers/sources').lireSource('verifyrun');   // eslint-disable-line global-require
+      assert.match(src, /ouvrirReseau\([^;]*regle\)/);
+      assert.match(src, /const regle = isolation\.portRelaye\(/);
+    } finally {
+      permis.close(); hors.close();
+      relire(null);
+    }
+  });
+
   test('R3 : Windows — l’isolation exigée est refusée, explicitement, jamais un repli', () => {
     const vraie = Object.getOwnPropertyDescriptor(process, 'platform');
     Object.defineProperty(process, 'platform', { value: 'win32' });

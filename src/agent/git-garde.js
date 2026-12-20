@@ -31,8 +31,24 @@ const INTERDITES_LISTE = ['--output', '--no-index', '--ext-diff', '--textconv', 
   '--recurse-submodules', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source',
   // `--help` lance `git help`, donc un visualiseur (`man.viewer`, `help.browser`) : refusé partout.
   '--help'];
-/* Les options dont la VALEUR est du texte (message, motif, format), jamais un chemin : non examinées comme chemins. */
-const VALEURS_TEXTE = new Set(['-m', '--message', '--author', '--date', '--grep', '-S', '-G', '--format', '--pretty', '-b', '-B', '--since', '--until', '--committer']);
+/* Les options dont la VALEUR SÉPARÉE est du texte (message, motif), jamais un chemin — PAR SOUS-COMMANDE : `diff -b`
+   est un drapeau, pas une option à valeur ; le sauter laisserait passer le chemin qui le suit. Ailleurs, tout argument
+   qui ressemble à un chemin est examiné. */
+const VALEURS_TEXTE = {
+  commit: new Set(['-m', '--message', '--author', '--date']),
+  log: new Set(['--grep', '--author', '--committer', '-S', '-G', '--since', '--until', '--format', '--pretty']),
+  show: new Set(['--grep', '--author', '--committer', '-S', '-G', '--format', '--pretty']),
+  diff: new Set(['-S', '-G']),
+  stash: new Set(['-m', '--message']),
+};
+/** Le dossier où git travaillera : le dossier courant, déplacé par chaque `-C` global, dans l'ordre. */
+function baseDe(argv, cwd) {
+  let base = cwd;
+  for (let i = 0; i < argv.length && String(argv[i]).startsWith('-'); i += 1) {
+    if (argv[i] === '-C') { base = path.resolve(base, String(argv[i + 1] || '')); i += 1; } else if (argv[i] === '-c') i += 1;
+  }
+  return base;
+}
 /* git accepte une option longue ABRÉGÉE (`--no-ind`, `--out=`, `--exe`) : un préfixe d'une option interdite est refusé,
    sauf une option exacte et inoffensive qui en est aussi le début (`--text`). */
 const EXACTES_SURES = new Set(['--text']);
@@ -49,6 +65,20 @@ const FICHIERS = {
   blame: ['--contents', '-S', '--ignore-revs-file'],
   diff: ['-O', '--orderfile'], log: ['-O', '--orderfile'], show: ['-O', '--orderfile'],
 };
+/* La valeur que l'argument `x` (suivi de `suivant`) donne à l'option `o`, ou null — comme git la lit : option longue
+   EXACTE ou ABRÉGÉE (`--fil=…`, `--fil …`), option courte seule, collée (`-F/x`) ou GROUPÉE (`-aF/x`, `-aF /x`). */
+function valeurDe(o, x, suivant) {
+  if (o.startsWith('--')) {
+    if (!x.startsWith('--')) return null;
+    const nom = x.split('=')[0];
+    if (nom.length < 3 || !o.startsWith(nom)) return null;
+    return x.includes('=') ? x.slice(x.indexOf('=') + 1) : (suivant == null ? null : suivant);
+  }
+  if (x.startsWith('--') || !/^-[a-zA-Z0-9]/.test(x)) return null;
+  const i = x.indexOf(o[1], 1);
+  if (i < 0) return null;
+  return x.slice(i + 1) || (suivant == null ? null : suivant);
+}
 const STRATEGIES = new Set(['ort', 'recursive', 'resolve', 'octopus', 'ours', 'subtree']);
 /* La configuration LOCALE (écrite dans `.git/config` par l'agent lui-même) qui ferait exécuter une commande. Celle de
    l'utilisateur (`~/.gitconfig`, git-lfs…) et du système reste la sienne : seule la portée locale est lue. */
@@ -80,14 +110,19 @@ function configLecture(reste) {
  * @param {string[]} argv @param {{ dansDepot: (f: string) => boolean, dansCwd: (d: string) => boolean }} o
  * @returns {{ ok: true, sous: string|null } | { ok: false, motif: string, detail: string }}
  */
-function verdict(argv, { dansDepot, dansCwd, existe = (f) => fs.existsSync(f) }) {
+function verdict(argv, { dansDepot: dansDepotAbs, dansCwd: dansCwdAbs, cwd = process.cwd(), existe: existeAbs = (f) => fs.existsSync(f) }) {
   const a = argv.map(String);
+  /* Tout chemin se lit depuis le dossier où git travaillera (`-C` appliqués), jamais depuis le dossier du garde. */
+  let base = cwd;
+  const dansCwd = (d) => dansCwdAbs(path.resolve(base, d));
+  const dansDepot = (f) => dansDepotAbs(path.resolve(base, f));
+  const existe = (f) => existeAbs(path.resolve(base, f));
   let i = 0;
   for (; i < a.length && a[i].startsWith('-'); i += 1) {
     const x = a[i];
     if (GLOBALES.has(x)) { if (x === '--version') return { ok: true, sous: null }; continue; }
     if (x === '-c') { if (!C_SURS.test(a[i + 1] || '')) return refus('option-globale', `-c ${a[i + 1] || ''}`); i += 1; continue; }
-    if (x === '-C') { if (!dansCwd(a[i + 1] || '')) return refus('hors-depot', `-C ${a[i + 1] || ''}`); i += 1; continue; }
+    if (x === '-C') { if (!dansCwd(a[i + 1] || '')) return refus('hors-depot', `-C ${a[i + 1] || ''}`); base = path.resolve(base, a[i + 1]); i += 1; continue; }
     return refus('option-globale', x);
   }
   const sous = a[i];
@@ -111,10 +146,7 @@ function verdict(argv, { dansDepot, dansCwd, existe = (f) => fs.existsSync(f) })
     }
     if (sous === 'rebase' && /^-s.+/.test(x) && !STRATEGIES.has(x.slice(2))) return refus('strategie', x.slice(2));
     for (const o of FICHIERS[sous] || []) {
-      let v = null;
-      if (x === o) v = reste[k + 1];
-      else if (o.startsWith('--') && x.startsWith(`${o}=`)) v = x.slice(o.length + 1);
-      else if (!o.startsWith('--') && x.startsWith(o) && x.length > o.length && !x.startsWith('--')) v = x.slice(o.length);
+      const v = valeurDe(o, x, reste[k + 1]);
       if (v != null && v !== '-' && !dansDepot(v)) return refus('fichier-hors-depot', `${o} ${v}`);
     }
   }
@@ -123,7 +155,7 @@ function verdict(argv, { dansDepot, dansCwd, existe = (f) => fs.existsSync(f) })
   for (let k = 0, apres = false; k < reste.length; k += 1) {
     const x = reste[k];
     if (x === '--') { apres = true; continue; }
-    if (!apres && x.startsWith('-')) { if (VALEURS_TEXTE.has(x)) k += 1; continue; }
+    if (!apres && x.startsWith('-')) { if ((VALEURS_TEXTE[sous] || new Set()).has(x)) k += 1; continue; }
     const chemin = /[\\/]/.test(x) || existe(x);
     if (chemin && !dansDepot(x.replace(/^[^:/\\]*:(?!\\)/, ''))) return refus('chemin-hors-depot', x);
   }
@@ -154,17 +186,23 @@ function principal() {
   const ecrire = (o) => { if (journal) { try { fs.appendFileSync(journal, `${JSON.stringify({ t: new Date().toISOString(), cwd: process.cwd(), argv, ...o })}\n`); } catch { /* best-effort */ } } };
   if (!reel) { process.stderr.write('mergerie: git indisponible (garde sans git réel)\n'); ecrire({ ok: false, motif: 'sans-git' }); process.exit(127); }
   const env = envReel(process.env);
-  const g = (args) => spawnSync(reel, [...durcis(sansHooks), ...args], { env, encoding: 'utf8' });
-  const top = (() => { const r = g(['rev-parse', '--show-toplevel']); return r.status === 0 ? r.stdout.trim() : process.cwd(); })();
+  /* Le dépôt du dossier courant (borne des `-C`), et celui où git travaillera (`-C` appliqués, revue) : c'est LUI
+     dont la configuration est examinée, et dans lequel tout chemin doit rester — un sous-dossier peut être un autre
+     dépôt, à la configuration piégée. */
+  const topDe = (dir) => { const r = spawnSync(reel, [...durcis(sansHooks), 'rev-parse', '--show-toplevel'], { env, cwd: dir, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
+  const base = baseDe(argv, process.cwd());
+  const top = topDe(process.cwd()) || process.cwd();
+  const topBase = (() => { try { return fs.statSync(base).isDirectory() ? topDe(base) : null; } catch { return null; } })();
   const v = verdict(argv, {
-    dansDepot: (f) => dedans(top, path.resolve(process.cwd(), f)),
-    dansCwd: (d) => dedans(top, path.resolve(process.cwd(), d)),
+    cwd: process.cwd(),
+    dansDepot: (f) => !!topBase && dedans(topBase, f),
+    dansCwd: (d) => dedans(top, d),
   });
   let r = v;
   // Hors de tout dépôt, git lit n'importe quel fichier (`diff a b` sans dépôt = `--no-index`) : refusé.
-  if (r.ok && r.sous && r.sous !== 'version' && spawnSync(reel, ['rev-parse', '--show-toplevel'], { env, encoding: 'utf8' }).status !== 0) r = refus('hors-depot', process.cwd());
-  if (v.ok && v.sous && v.sous !== 'version') {
-    const c = g(['config', '--list', '--show-scope', '-z']);
+  if (r.ok && r.sous && r.sous !== 'version' && !topBase) r = refus('hors-depot', base);
+  if (r.ok && v.sous && v.sous !== 'version') {
+    const c = spawnSync(reel, [...durcis(sansHooks), 'config', '--list', '--show-scope', '-z'], { env, cwd: base, encoding: 'utf8' });
     // `-z --show-scope` : `portée\0clé\nvaleur\0`, par paires.
     const champs = String(c.stdout || '').split('\0');
     const locales = [];
@@ -185,4 +223,4 @@ function principal() {
 if (require.main === module) principal();
 
 module.exports = {
-  configLecture, verdict, envReel, CONFIG_EXECUTABLE, ECRITURE, LECTURE };
+  configLecture, verdict, baseDe, envReel, CONFIG_EXECUTABLE, ECRITURE, LECTURE };

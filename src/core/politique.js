@@ -312,18 +312,22 @@ const abonnes = [];
 let minuterie = null;
 let derniereAlerte = '';
 
-function calculer(maintenant = new Date()) {
+function calculer(maintenant = new Date(), { dossierSysteme = DOSSIER_SYSTEME } = {}) {
   const base = { detail: [], doc: null, origine: null, chemin: null, empreinte: null, lu_le: maintenant.toISOString() };
   let fichier = null;
   let systeme = false;
-  if (fs.existsSync(FICHIER_SYSTEME)) { fichier = FICHIER_SYSTEME; systeme = true; }
+  const fichierSysteme = path.join(dossierSysteme, NOM);
+  /* Un poste ADMINISTRÉ (la clé de la DSI dans le dossier système) ne suit jamais la variable : sinon, la politique
+     système retirée, un utilisateur sortirait du mode restreint avec un fichier signé par sa propre clé. */
+  const administre = administreParDossier(dossierSysteme);
+  if (fs.existsSync(fichierSysteme)) { fichier = fichierSysteme; systeme = true; }
   /* Exigée, la politique ne peut venir que du dossier système : sinon n'importe qui satisferait l'exigence
      avec un fichier et une clé à lui. */
-  else if (FICHIER_VARIABLE && !EXIGEE) fichier = FICHIER_VARIABLE;
+  else if (FICHIER_VARIABLE && !EXIGEE && !administre) fichier = FICHIER_VARIABLE;
   /* Le fichier désigné par la variable et absent vaut « pas de politique » : c'est ainsi qu'un
      test la retire. Seule l'exigence (`MERGERIE_SECURITY_POLICY=managed`) rend l'absence fatale. */
   if (!fichier || (!systeme && !fs.existsSync(fichier))) {
-    if (EXIGEE || administreParDossier(DOSSIER_SYSTEME)) return { ...base, etat: 'restreint', raison: 'absente', chemin: fichier || FICHIER_SYSTEME };
+    if (EXIGEE || administre) return { ...base, etat: 'restreint', raison: 'absente', chemin: fichier || fichierSysteme };
     return { ...base, etat: 'absente', raison: null };
   }
   const origine = systeme ? 'systeme' : 'variable';
@@ -595,5 +599,5 @@ module.exports = {
   demarrerRelecture, arreterRelecture,
   imposes, superposer, contraindre, violation, ecarts, signalerRefus, normaliserUrl, hoteDe,
   // exposés pour les tests unitaires
-  valider, proprietaireSur, droitsDe, SCHEMA, administreParDossier, aclMac, aclLinux, aclWindows, ecrituresTierces,
+  valider, proprietaireSur, droitsDe, SCHEMA, administreParDossier, calculer, aclMac, aclLinux, aclWindows, ecrituresTierces,
 };

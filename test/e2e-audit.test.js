@@ -290,6 +290,11 @@ describe('Audit (P6)', { skip: cle ? false : 'openssl absent' }, () => {
       assert.ok(recus.length >= 1, JSON.stringify(r));
       assert.ok(recus.every((x) => x.auth === 'cle-de-test'), 'l’en-tête de la politique accompagne chaque envoi');
       assert.ok(recus.flatMap((x) => x.lignes).some((e) => e.type === 'test.https'));
+      // Revue : l'état de la politique servi au navigateur ne porte pas le jeton d'ingestion.
+      const pol = await app.api('GET', '/api/politique');
+      assert.equal(pol.body.etat, 'appliquee');
+      assert.ok(!JSON.stringify(pol.body).includes('cle-de-test'), 'aucun jeton SIEM dans /api/politique');
+      assert.ok(!JSON.stringify((await app.api('GET', '/api/conformite')).body).includes('cle-de-test'));
     } finally {
       relire(AUDIT());
       await new Promise((r) => srv.close(() => r()));

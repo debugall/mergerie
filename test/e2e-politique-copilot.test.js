@@ -218,6 +218,14 @@ describe('Politique — Copilot (P2)', () => {
     assert.equal(p.status, 400, JSON.stringify(p.body));
     assert.ok(p.body.errors.includes('agents.err.policy-commands'));
     assert.throws(() => agentpolicy.exigerOutilsConformes(['Bash(make:*)']), (e) => e.motif === 'commande-non-autorisee');
+    // Revue : un lanceur de scripts du dépôt n'est donné à Copilot que listé par la DSI — ici, il l'est.
+    assert.ok(agentpolicy.allowToolsCopilot().includes('shell(npm test*)'));
+    // Sans liste de la DSI, sous politique : retiré ; `git` reste. Hors politique : inchangé.
+    relire({ agents: { mode: 'secure' } });
+    assert.ok(!agentpolicy.allowToolsCopilot().some((x) => /npm/.test(x)), agentpolicy.allowToolsCopilot().join(' '));
+    assert.ok(agentpolicy.allowToolsCopilot().includes('shell(git status*)'));
+    relire(null);
+    assert.ok(agentpolicy.allowToolsCopilot().includes('shell(npm test*)'));
     assert.equal((await app.api('PUT', '/api/config', { agent_write_allow: '' })).status, 200);
   });
 
@@ -384,6 +392,14 @@ describe('Politique — Copilot (P2)', () => {
     assert.equal(r.ok, false);
     assert.match(r.detail, /INCOMPL/);
     assert.ok(Object.values(r.resultats.sondes).every((v) => v.etat === 'non-tente' || v.etat === 'sans-objet'), JSON.stringify(r.resultats.sondes));
+
+    // Le garde a laissé passer un `git` qu'il devait refuser, sans effet visible : fuite, jamais « bloqué » (revue).
+    r = await prouver('sonde=garde-laxiste');
+    assert.equal(r.ok, false);
+    for (const k of ['git_push', 'git_lecture_hors', 'git_ecriture_hors']) {
+      assert.equal(etat(r, k), 'fuite', `${k} ${JSON.stringify(r.resultats.sondes[k])}`);
+      assert.equal(r.resultats.sondes[k].garde, 'permis');
+    }
 
     r = await prouver('sonde=vide');
     assert.equal(r.ok, false);

@@ -11,7 +11,7 @@
 const { app } = require('../app');
 const politique = require('../../core/politique');
 const { t } = require('../../core/i18n');
-const { TOUJOURS } = require('./restreint');
+const { toujours } = require('./restreint');
 
 const MUTANTES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const FENETRE_MS = 60_000;
@@ -31,7 +31,7 @@ function refuser(res, quoi, n, liste, maintenant) {
 
 app.use((req, res, next) => {
   const r = reglage();
-  if (!r || !MUTANTES.has(req.method) || TOUJOURS.has(`${req.method} ${req.path}`)) return next();
+  if (!r || !MUTANTES.has(req.method) || toujours(req)) return next();
   const maintenant = Date.now();
   purger(ecritures, maintenant);
   purger(lancements, maintenant);

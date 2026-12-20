@@ -17,13 +17,33 @@ const JOUR_MS = 24 * 3600 * 1000;
 
 const { PURGEABLES } = require('./categories');
 
-const colonneDate = (table) => {
-  const cols = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
-  return ['created_at', 'updated_at', 'finished_at', 'started_at'].find((c) => cols.has(c)) || null;
+const colonnes = (table) => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+/* L'âge d'une ligne : sa DERNIÈRE activité (fin, mise à jour), pas sa création — une session reprise hier n'échoit pas. */
+const ageDe = (cols) => {
+  const c = ['finished_at', 'updated_at', 'created_at', 'started_at'].filter((x) => cols.has(x));
+  if (!c.length) return null;
+  return c.length === 1 ? c[0] : `COALESCE(${c.join(', ')})`;
 };
+
+/* LES DONNÉES VIVANTES NE S'EFFACENT PAS (revue) : un travail en cours, en file, en attente d'une réponse ou commité
+   sans être poussé, ce qui en dépend (passes, pièces jointes), et les rapports d'une MR encore ouverte. */
+const VIVANTS = "('running', 'queued', 'needs_input', 'committed')";
+const MR_OUVERTE = "SELECT id FROM mr WHERE NOT (status = 'done' OR closed_seen = 1 OR merged_at IS NOT NULL)";
+function epargne(table, cols) {
+  const c = [];
+  if (cols.has('status')) c.push(`COALESCE(status, '') NOT IN ${VIVANTS}`);
+  if (table === 'agent_pass') c.push(`NOT (scope LIKE 'task%' AND task_id IN (SELECT id FROM task WHERE status IN ${VIVANTS}))`);
+  if (table === 'piece_jointe') c.push(`NOT (scope LIKE 'task%' AND owner_id IN (SELECT id FROM task WHERE status IN ${VIVANTS}))`);
+  if (cols.has('mr_id') && (table === 'review' || table === 'review_version')) c.push(`mr_id NOT IN (${MR_OUVERTE})`);
+  return c.length ? ` AND ${c.join(' AND ')}` : '';
+}
+
+const LOT = 500;
 
 /**
  * Retire de la base locale ce qui a dépassé sa durée. Rend `{ <table>: n }`, ou `null` sans la clé.
+ * Par lots (identifiants seuls, puis chaque ligne lue au moment de la retirer) : jamais toute la partie échue en
+ * mémoire, jamais une seule transaction qui tiendrait l'écrivain SQLite pendant toute la passe.
  * @param {{ maintenant?: number }} [o]
  */
 function purger(o = {}) {
@@ -37,23 +57,30 @@ function purger(o = {}) {
     if (!tables) continue;
     const limite = new Date(maintenant - jours * JOUR_MS).toISOString();
     for (const table of tables) {
-      const col = colonneDate(table);
-      if (!col) continue;
-      const lignes = db.prepare(`SELECT rowid AS r, * FROM ${table} WHERE ${col} IS NOT NULL AND ${col} < ?`).all(limite);
-      if (!lignes.length) continue;
-      db.transaction(() => {
-        for (const row of lignes) {
-          // Ses chemins sont retenus AVANT de partir : le balayage qui suit les laisse à l'équipe.
-          try {
-            if (store.partageable(table, row, ctx)) {
-              for (const f of store.fichiersDe(table, row, ctx)) filtre.marquerEchu(f.chemin);
-              for (const b of store.binairesDe(table, row, ctx)) filtre.marquerEchu(b.chemin);
-            }
-          } catch { /* une ligne sans fichier calculable n'en a pas dans le dépôt */ }
-          db.prepare(`DELETE FROM ${table} WHERE rowid = ?`).run(row.r);
-        }
-      })();
-      bilan[table] = lignes.length;
+      const cols = colonnes(table);
+      const age = ageDe(cols);
+      if (!age) continue;
+      const sel = db.prepare(`SELECT rowid AS r FROM ${table} WHERE ${age} IS NOT NULL AND ${age} < ?${epargne(table, cols)} LIMIT ${LOT}`);
+      const lire = db.prepare(`SELECT * FROM ${table} WHERE rowid = ?`);
+      const del = db.prepare(`DELETE FROM ${table} WHERE rowid = ?`);
+      let n = 0;
+      for (let lot = sel.all(limite); lot.length; lot = sel.all(limite)) {
+        db.transaction(() => {
+          for (const { r } of lot) {
+            const row = lire.get(r);
+            // Ses chemins sont retenus AVANT de partir : le balayage qui suit les laisse à l'équipe.
+            try {
+              if (row && store.partageable(table, row, ctx)) {
+                for (const f of store.fichiersDe(table, row, ctx)) filtre.marquerEchu(f.chemin);
+                for (const b of store.binairesDe(table, row, ctx)) filtre.marquerEchu(b.chemin);
+              }
+            } catch { /* une ligne sans fichier calculable n'en a pas dans le dépôt */ }
+            del.run(r);
+          }
+        })();
+        n += lot.length;
+      }
+      if (n) bilan[table] = n;
     }
   }
   return bilan;

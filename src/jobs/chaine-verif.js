@@ -185,6 +185,14 @@ async function controlerDossiersChaine(chaine) {
 const enCours = new Set();   // chaînes en train de lancer leur côté suivant (les attentes ci-dessus)
 const etapeEnCours = new Set();   // chaînes dont l'étape tests est en train d'avancer
 
+/* La chaîne d'une session partie SEULE — un horaire d'agent ou une récurrence — est un run automatique (revue) : sous
+   `verificateurs.automatiques: false`, il ne part pas. Celle d'une session lancée par quelqu'un (date programmée
+   comprise : c'est une personne qui l'a fixée) reste `chaine`. */
+function origineChaine(taskId) {
+  const source = db.prepare('SELECT triggered_by, recurrence_uid FROM task WHERE id = ?').get(taskId) || {};
+  return source.triggered_by === 'schedule' || source.recurrence_uid ? 'automatique' : 'chaine';
+}
+
 async function lancerCote(chaine, index, quoi) {
   const step = chaine.steps[index];
   const sig = signature(chaine.task_id);
@@ -195,7 +203,7 @@ async function lancerCote(chaine, index, quoi) {
     await controlerDossiersChaine(chaine);
     const { cibles, positions } = await preparerCote(verifier, chaine.task_id, quoi);
     // En file plutôt que refusé : le même dépôt ou le même vérificateur occupé ailleurs fait attendre.
-    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, origine: 'chaine', positions });
+    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, origine: origineChaine(chaine.task_id), positions });
     db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(chaine.id, verification.id);
     run = { verification_id: verification.id, sig, at: maintenant() };
   } catch (e) {
@@ -397,7 +405,7 @@ async function lancerRejeu(chaine, task, index) {
     const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(step.verifier_id);
     if (!verifier) throw new Error(t('err.verify.verifier-gone'));
     const { cibles, positions } = await preparerCote(verifier, task.id, 'head', { tests: (scen.depots || []).filter((d) => d.zone === 'tests') });
-    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, origine: 'chaine', positions });
+    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, origine: origineChaine(chaine.task_id), positions });
     db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(chaine.id, verification.id);
     const frais = chaineDe(task.id).scenario;
     const r = (frais.rejeu || {})[step.verifier_id] || { runs: [], depuis: 0 };
@@ -752,4 +760,4 @@ function resume(taskId) {
   };
 }
 
-module.exports = { ESSAIS, idsChaine, normaliserChaine, apresSession, apresEdition, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, deciderCouvert, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };
+module.exports = { origineChaine, ESSAIS, idsChaine, normaliserChaine, apresSession, apresEdition, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, deciderCouvert, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };

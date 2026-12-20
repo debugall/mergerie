@@ -123,6 +123,8 @@ describe('Serveur local et API sous la politique (P7)', () => {
     assert.equal(r.status, 429);
     assert.equal(r.body.code, 'POLITIQUE_DEBIT');
     assert.ok(Number(r.headers.get('retry-after')) > 0);
+    const arret = await app.api('POST', '/api/jobs/stop', {});
+    assert.notEqual(arret.status, 429, 'arrêter n’est jamais limité');
 
     relire({ reseau: { debit: { ecritures_minute: 100, lancements_minute: 2 } } });
     debit.oublier();

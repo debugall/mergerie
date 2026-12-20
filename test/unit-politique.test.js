@@ -41,6 +41,16 @@ describe('Politique de sécurité — le module', () => {
     fs.writeFileSync(path.join(d, 'mergerie-policy.pub'), 'cle');
     assert.equal(politique.administreParDossier(d), true);
     assert.equal(politique.administreParDossier(path.join(d, 'absent')), false);
+    /* Revue : la clé de la DSI présente, la politique système absente, `MERGERIE_POLICY_FILE` posée (fichier signé par
+       une clé à l'utilisateur) : restreint, jamais « appliquée ». Sans la clé système, la variable reste suivie. */
+    assert.ok(politique.FICHIER_VARIABLE, 'la variable est posée dans ce fichier de test');
+    pol.poser({ agents: { mode: 'secure' } });
+    assert.equal(politique.calculer(new Date(), { dossierSysteme: path.join(d, 'absent') }).etat, 'appliquee', 'poste non administré : la variable vaut');
+    const c = politique.calculer(new Date(), { dossierSysteme: d });
+    assert.equal(c.etat, 'restreint');
+    assert.equal(c.raison, 'absente');
+    assert.notEqual(c.origine, 'variable');
+    pol.retirer();
   });
 
   test('une politique signée s’applique ; modifiée d’un octet, elle donne le mode restreint', () => {

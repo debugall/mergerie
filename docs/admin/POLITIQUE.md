@@ -210,7 +210,9 @@ rapport simulé.
   d'une session reprise — toutes se retrouvent dans l'argv final, qui seul est jugé.
 - **Les commandes des vérificateurs ne sont plus données à Copilot** (`--allow-tool shell(npm test:*)`) sous
   politique : elles tournent dans la chaîne de validation, isolées (`verificateurs.isolation`), jamais par l'agent
-  hors du bac à sable.
+  hors du bac à sable. Pour la même raison, une entrée d'`agent_write_allow` qui lance un **script du dépôt** (`npm`,
+  `yarn`, `pnpm`, `make`, `gradle`, `mvn`, `cargo`, `go`…) n'est donnée à Copilot que si la DSI l'a listée dans
+  `agents.commandes_autorisees` ; sinon elle est retirée au lancement (refus journalisé, motif `lanceur-de-scripts`).
 
 **Le garde git (sous toute politique appliquée).** Copilot a le droit d'appeler `git` ; or git exécute du code à la
 demande — crochets (`.git/hooks`), filtres et pilotes de diff de la configuration locale, `rebase -x`,
@@ -435,7 +437,10 @@ Chaque clé ne joue que si elle est posée ; sans elles, la synchronisation est 
 - **`retention.categories`** : `{ "sessions": 90, "reviews": 365, "verificateurs": 180, "specs": 365 }`, en jours.
   Rétention **locale** : l'élément échu quitte la base de ce poste, **reste dans le dépôt**, et l'import ne le fait
   pas revenir. Seuls les produits échoient (sessions, passes, pièces jointes ; rapports et versions ; verdicts ;
-  versions de spécifications) — une autre catégorie est un écart.
+  versions de spécifications) — une autre catégorie est un écart. L'âge se compte depuis la **dernière activité** (fin,
+  mise à jour), et le **vivant ne s'efface jamais** : une session en cours, en file, en attente d'une réponse ou
+  commitée sans être poussée, ses passes et pièces jointes, et les rapports d'une MR encore ouverte. La purge avance par
+  lots de 500, sans tenir la base pendant toute la passe.
 
 **Dans le dépôt, par l'administration.**
 
@@ -571,7 +576,8 @@ consultation seule.
 
 - Les lectures restent servies (merge requests, tableau de bord, historiques).
 - Toute autre requête est refusée (403), notes et todos comprises, sauf : déverrouiller et verrouiller
-  le coffre, changer la langue.
+  le coffre, changer la langue, et **arrêter** un job ou un lancement de pipeline déjà parti (jamais limité par
+  `reseau.debit` non plus).
 - Aucune tâche de fond ne tourne : synchronisation, suivi des MR, programmations, pipelines, plugins,
   purge de l'historique, archivage des todos. Plugins, pipelines et vérifications automatiques sont **coupés** comme
   sous `plugins.actifs: false`, `pipelines.actifs: false` et `verificateurs.automatiques: false` : une politique

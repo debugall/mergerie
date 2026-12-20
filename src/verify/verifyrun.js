@@ -65,8 +65,8 @@ function envMinimal() {
    dès que Mergerie tourne comme service et non depuis un terminal — et l'échec dirait
    « commande introuvable » sans rien laisser faire. */
 /** @param {{ timeout_s?: number, env_keys?: string, uid?: string }} verifier
- * @param {{ home?: string|null }} [options] */
-function envVerifier(verifier, { home } = {}) {
+ * @param {{ home?: string|null, onLog?: (l: string) => void }} [options] */
+function envVerifier(verifier, { home, onLog = null } = {}) {
   const base = envMinimal();
   if (home) base.HOME = home;
   /* LES VALEURS VIENNENT DU POSTE, pas de la ligne partagée : un `DATABASE_URL` ou un
@@ -78,12 +78,16 @@ function envVerifier(verifier, { home } = {}) {
   /* P8 : JAMAIS un jeton de Mergerie (forge, Jira, Confluence), même recopié par erreur dans une variable du
      vérificateur. On filtre par VALEUR, pas par forme : un `NPM_TOKEN` déclaré pour un registre privé reste le choix
      de l'utilisateur. */
-  /* Revue n°2 (P0.4) : ni le jeton local de Mergerie, ni ceux de GitHub / Copilot que porte le serveur, même recopiés
-     dans une variable au nom anodin. */
-  const interdits = new Set([...require('../data/jetons').valeursCoeur(),
-    ...['MERGERIE_ACCESS_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'COPILOT_GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
-      .map((k) => String(process.env[k] || '')).filter((x) => x.length >= 8)]);
-  for (const [k, v] of Object.entries(base)) if (interdits.has(String(v))) delete base[k];
+  /* Revue n°2 (P0.4), SOUS POLITIQUE seulement (hors mode administré, rien ne change — revue) : ni le jeton local de
+     Mergerie, ni ceux de GitHub / Copilot que porte le serveur, même recopiés dans une variable au nom anodin. */
+  const serveur = require('../core/politique').appliquee()
+    ? ['MERGERIE_ACCESS_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'COPILOT_GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
+      .map((k) => String(process.env[k] || '')).filter((x) => x.length >= 8) : [];
+  const interdits = new Set([...require('../data/jetons').valeursCoeur(), ...serveur]);
+  const retirees = [];
+  for (const [k, v] of Object.entries(base)) if (interdits.has(String(v))) { delete base[k]; retirees.push(k); }
+  // Jamais en silence : la commande qui échoue faute de sa variable doit pouvoir dire pourquoi (le nom, jamais la valeur).
+  if (retirees.length && onLog) onLog(t('log.verify.variables-retirees', { noms: retirees.join(', ') }));
   return base;
 }
 
@@ -252,7 +256,7 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
   const lignes = (commandes || []).map((c) => verify.normaliserCommande(c)).filter((c) => c && c.command);
   if (!lignes.length) return { erreur: 'aucune commande déclarée' };
 
-  const env = { ...envVerifier(verifier, { home }), ...(envSup || {}) };
+  const env = { ...envVerifier(verifier, { home, onLog }), ...(envSup || {}) };
   /* Posée vide, pour les commandes qui la lisaient : la chaîne de validation ne lance plus un scénario seul,
      elle rejoue les vérificateurs entiers (les tests écrits vivent dans les dossiers qu'ils jouent déjà). */
   env.MERGERIE_SCENARIO = '';
@@ -963,7 +967,10 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
       const docker = isolation.dockerPermis(verifier);
       noter(t(docker ? 'log.verify.isolation-docker' : 'log.verify.isolation', { outil: isolation.disponible().outil, hotes: hotes.join(', ') || '—' }));
       // Linux : la boucle locale de l'hôte, rouverte port par port dans l'espace réseau vide de la sandbox.
-      if (process.platform === 'linux') reseau = await isolation.ouvrirReseau(ensureDir(path.join(DATA_DIR, 'tmp')), proxy ? [proxy.port] : []);
+      if (process.platform === 'linux') {
+        const regle = isolation.portRelaye(isolation.contexte({ repos: [], home: null, verifier, cfg, proxy, reseau: null }));
+        reseau = await isolation.ouvrirReseau(ensureDir(path.join(DATA_DIR, 'tmp')), proxy ? [proxy.port] : [], regle);
+      }
       bac = (reposPrets) => isolation.contexte({ repos: reposPrets, home: homeIsole, verifier, cfg, proxy, reseau });
     }
     const lancer = async (role, reposPrets) => {

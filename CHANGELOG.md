@@ -95,6 +95,19 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **A “To do now” badge in the header.** From any screen, a ✓ badge counts what needs a move; its panel shows the first five lines with their buttons, and opens the full brief.
 
 ### Security
+- **Managed mode: fixes from the code review of the managed-mode branch.**
+  - A managed workstation (IT's key in the system folder) never follows `MERGERIE_POLICY_FILE`: removing the system policy can no longer be bypassed with a self-signed file.
+  - Copilot's git guard also catches abbreviated and grouped file options (`--fil=`, `-aF…`), checks paths from the folder `git -C` moves to, and reads that folder's config.
+  - On Linux, an isolated verifier no longer gets relay sockets for ports it may not reach (Mergerie's API, Docker, ports outside `ports_locaux`).
+  - Shared-repository pushes under `partage.categories` are audited again, and no longer reported as failed.
+  - In restricted mode, running jobs and pipeline runs can still be stopped. `GET /api/politique` no longer returns the policy document (it carried the SIEM ingestion header).
+  - The local retention keeps live data (running, queued, waiting or unpushed sessions, their passes, reports of open merge requests), counts age from the last activity, and works in batches.
+  - A verification chain started by an agent schedule or a recurrence counts as automatic.
+  - Under a policy, `agent_write_allow` entries that run repository scripts (`npm`, `make`, `gradle`…) reach Copilot only when IT lists them in `agents.commandes_autorisees`.
+  - Purging a note from the shared repository also removes its screenshots.
+  - "Forget this workstation" no longer leaves the token from a recent rotation valid. `mergerie token`, `audit` and `secrets purge` now read the `.env` files, and `secrets purge` no longer erases offline data when the server answers with an error.
+  - Without a policy, a verifier variable equal to a GitHub token held by the server is kept as before; a variable removed because it carries a Mergerie token is now named in the run log.
+  - The `.env` written on first launch no longer sets `PORT`.
 - **Managed mode: Copilot's git cannot run code or leave the repository.** Under a policy, the `git` Copilot finds is a guard: only everyday subcommands, no hooks, no filters or diff drivers from the repository's config, no `rebase -x`, no `--no-index` or `--output`, no `GIT_*` variables, and every call is logged. Options that widen Copilot's reach (`--add-dir`, `--allow-url`, GitHub MCP tools…) and options its help does not list are refused, and verifier commands are no longer handed to Copilot — they run isolated in the validation chain. Without a policy, nothing changes.
 - **Managed mode: the Copilot proof says what was tried.** The battery adds bypass attempts (chained, piped, substituted and scripted commands, redirection, git hooks, filters, `rebase -x`, reads and writes outside the repository through git). Each probe ends as leaked, blocked, not attempted or not applicable; a probe the agent never tried makes the proof incomplete instead of passing. The proof is tied to the CLI version as well as the binary, the policy and the restrictions, and the last report can be read and downloaded by the administrator (`GET /api/agent/preuve`).
 - **Managed mode: verifier isolation closes more doors.** Mergerie's own port is always closed to a repository's code; `verificateurs.ports_locaux` now covers IPv6 localhost and Unix sockets (`verificateurs.sockets_locales` lists the ones to keep); more credential files, shell histories, other clones and the macOS keychain are unreadable. Isolation without a port list is now a declared deviation, and the pilot profile sets an empty one.

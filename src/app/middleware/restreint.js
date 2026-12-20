@@ -19,9 +19,14 @@ const TOUJOURS = new Set([
   'POST /api/coffre/ressaisir-vu',
 ]);
 
+/* ARRÊTER reste toujours permis (revue) : le passage en restreint coupe les planificateurs, pas les jobs déjà
+   partis — un agent qui tourne doit pouvoir être stoppé. Ni le mode restreint ni le débit ne le refusent. */
+const ARRET = /^\/api\/(jobs(\/[^/]+)?|pipeline-runs\/[^/]+)\/stop$/;
+const toujours = (req) => TOUJOURS.has(`${req.method} ${req.path}`) || (req.method === 'POST' && ARRET.test(req.path));
+
 function permise(req) {
   if (LECTURES.has(req.method)) return true;
-  if (TOUJOURS.has(`${req.method} ${req.path}`)) return true;
+  if (toujours(req)) return true;
   // La langue seule : le reste de la configuration ne bouge pas en mode restreint.
   if (req.method === 'PUT' && req.path === '/api/config') {
     const cles = Object.keys(req.body || {});
@@ -37,4 +42,4 @@ app.use((req, res, next) => {
   return res.status(403).json({ error: t('err.politique.restreint', { reason: t(`err.politique.raison.${e.raison}`) }), code: 'POLITIQUE_RESTREINT', raison: e.raison });
 });
 
-module.exports = { permise, TOUJOURS };
+module.exports = { permise, TOUJOURS, toujours };

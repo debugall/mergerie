@@ -55,6 +55,9 @@ function regenerer() {
   return actuel;
 }
 
+/** Plus aucun ancien jeton accepté — « Oublier ce poste » ne laisse pas vivre celui d'une rotation récente (revue). */
+function oublierPrecedent() { precedent = ''; precedentJusqua = 0; }
+
 /** Une rotation : le jeton courant devient l'ancien (accepté encore GRACE_MS), un nouveau est écrit. */
 function tourner(maintenant = Date.now()) {
   precedent = actuel;
@@ -98,5 +101,5 @@ function poserCookie(req, res) {
 }
 
 module.exports = {
-  COOKIE, nomCookie, FICHIER, GRACE_MS, regenerer, tourner, demarrerRotation, arreterRotation, jeton, valide, verifier, poserCookie,
+  COOKIE, nomCookie, FICHIER, GRACE_MS, regenerer, oublierPrecedent, tourner, demarrerRotation, arreterRotation, jeton, valide, verifier, poserCookie,
 };

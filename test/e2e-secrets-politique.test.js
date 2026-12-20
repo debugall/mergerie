@@ -186,6 +186,9 @@ describe('Secrets sous la politique (P8)', () => {
     const mauvais = await app.api('POST', '/api/securite/oublier', { phrase: 'oui' });
     assert.equal(mauvais.status, 400);
     assert.equal(app.db.prepare('SELECT access_token FROM local_config WHERE id = 1').get().access_token, app.state.token, 'rien d’effacé');
+    // Une rotation juste avant (revue) : le jeton d'avant, encore en grâce, ne doit pas survivre à l'oubli.
+    const avantRotation = fs.readFileSync(path.join(app.dataDir, 'local-token'), 'utf8').trim();
+    require('../src/core/jetonlocal').tourner();
     const avant = fs.readFileSync(path.join(app.dataDir, 'local-token'), 'utf8').trim();
     const r = await app.api('POST', '/api/securite/oublier', { phrase: 'oublier ce poste' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -200,5 +203,9 @@ describe('Secrets sous la politique (P8)', () => {
     assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM plugin_secret').get().n, 0);
     assert.ok(!fs.existsSync(secret.FICHIER), 'le secret des nonces est parti');
     await attendre(() => fs.readFileSync(path.join(app.dataDir, 'local-token'), 'utf8').trim() !== avant, 'jeton local renouvelé');
+    for (const ancien of [avantRotation, avant]) {
+      const s = await fetch(`${app.base}/api/config`, { headers: { Authorization: `Bearer ${ancien}` } });
+      assert.equal(s.status, 401, 'aucun jeton d’avant l’oubli n’est encore accepté');
+    }
   });
 });

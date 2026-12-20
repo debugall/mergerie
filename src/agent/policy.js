@@ -377,6 +377,9 @@ function allowlistEcriture() {
    moindre commande git, alors que Claude recevait sa liste (`allowlistEcriture`). `write` pour les
    fichiers, `shell(git <cmd>*)` pour le sous-ensemble de git, les commandes des vérificateurs
    approuvés telles quelles, et ce que `agent_write_allow` ajoute — `Bash(x)` traduit en `shell(x)`. */
+/* Les programmes qui exécutent un script DU DÉPÔT (manifeste, Makefile, wrapper versionné). */
+const LANCEUR_DE_SCRIPTS = /^(\.\/)?(npm|npx|yarn|pnpm|bun|deno|make|gmake|just|task|gradle|gradlew|mvn|mvnw|ant|sbt|cargo|go|rake|bundle|composer|dotnet|tox|nox|pytest|poetry|pipenv|uv|mix|swift)(\s|:|$)/;
+const commandeDe = (entree) => String(entree).replace(/^Bash\((.*)\)$/, '$1').trim();
 function allowToolsCopilot() {
   const out = ['write', ...GIT_ALLOWLIST.map((s) => `shell(git ${s}*)`)];
   try {
@@ -385,7 +388,15 @@ function allowToolsCopilot() {
        vérificateurs tournent ensuite, isolés, dans la chaîne de validation. */
     if (!politique.appliquee()) for (const c of commandesVerificateursApprouves()) out.push(c.replace(/^Bash\((.*)\)$/, 'shell($1)'));
     const { getConfig } = require('../data/config');
+    /* Revue : pour la même raison, sous politique, une entrée d'`agent_write_allow` qui lance un SCRIPT DU DÉPÔT
+       (`npm test`, `make`, `./gradlew`…) n'est donnée à Copilot que si la DSI l'a listée (`agents.commandes_autorisees`) :
+       le poste seul ne décide pas d'exécuter, hors bac à sable, un code que l'agent vient de réécrire. */
+    const dsi = politique.appliquee() && Array.isArray(politique.agents().commandes_autorisees);
     for (const c of entreesAutorisees(getConfig().agent_write_allow)) {
+      if (politique.appliquee() && !dsi && LANCEUR_DE_SCRIPTS.test(commandeDe(c))) {
+        politique.signalerRefus('agent', { motif: 'lanceur-de-scripts', detail: c });
+        continue;
+      }
       out.push(c.replace(/^Bash\((.*)\)$/, 'shell($1)').replace(/:\*\)$/, '*)'));
     }
   } catch { /* base absente : la liste de base suffit */ }
@@ -753,7 +764,7 @@ function envAgent(backend, source = process.env) {
 
 module.exports = {
   LECTURE, ECRITURE, modeSecurise, avecMode, ecartConformite, ecartListes, argvCopilot, exigerConformite, exigerOutilsConformes, integriteExigee, backendDe, oublierBackend, niveauDe, saveurDe, sortieSurStdout, bornes, depenseDuJour, exigerBudget, argsMaxTurns, sansModeLarge, argvPermissions, capacites, oublierCapacites, envAgent,
-  OUTILS_LECTURE, INTERDITS_LECTURE, INTERDITS_ECRITURE, interditsDonnees,
+  OUTILS_LECTURE, INTERDITS_LECTURE, INTERDITS_ECRITURE, interditsDonnees, allowToolsCopilot,
   // Pour `docs/admin/COPILOT.md`, généré depuis ce code (`scripts/doc-copilot.js`).
   NOMS_ENV: [...NOMS], PREFIXES_ENV: { communs: PREFIXES_COMMUNS, ...PREFIXES },
   allowlistEcriture, sandboxSettings, BARE_KINDS, controlerArgvFinal, DENY_ECRITURE_COPILOT, DENY_LECTURE_COPILOT,

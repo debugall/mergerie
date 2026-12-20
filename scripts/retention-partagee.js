@@ -47,16 +47,28 @@ const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 /* Tous les fichiers suivis, regroupés par élément (le chemin canonique : `.md` pour un document à corps). */
 function elements() {
   const out = new Map();
-  const tous = git('ls-files').split('\n').filter(Boolean);
+  const tous = git('ls-files').split('\n').filter(Boolean).sort();
+  /* Les fichiers qui commencent par un préfixe : recherche dichotomique dans la liste triée (revue : la double boucle
+     était quadratique sur un dépôt de plusieurs milliers de fichiers). */
+  const commencentPar = (prefixe) => {
+    let bas = 0;
+    let haut = tous.length;
+    while (bas < haut) { const m = (bas + haut) >> 1; if (tous[m] < prefixe) bas = m + 1; else haut = m; }
+    const r = [];
+    for (let i = bas; i < tous.length && tous[i].startsWith(prefixe); i += 1) r.push(tous[i]);
+    return r;
+  };
   for (const f of tous) {
     const table = store.tablePour(f);
     if (!table) continue;
     const canon = f.endsWith('.json') && fs.existsSync(path.join(clone, f.replace(/\.json$/, '.md'))) ? f.replace(/\.json$/, '.md') : f;
     if (!out.has(canon)) out.set(canon, { table, fichiers: new Set() });
     out.get(canon).fichiers.add(f);
-    // Les binaires d'un élément (pièce jointe) : mêmes dossier et nom de base.
-    const stem = canon.replace(/\.(md|json)$/, '.');
-    for (const g of tous) if (g !== canon && g.startsWith(stem)) out.get(canon).fichiers.add(g);
+    // Les binaires d'un élément : mêmes dossier et nom de base (pièce jointe), ou dans le dossier de son nom (captures
+    // d'une page de notes, `notes/<slug>/<uid>.png`) — jamais un `.md`/`.json` de ce dossier, qui est une sous-page.
+    const base = canon.replace(/\.(md|json)$/, '');
+    for (const g of commencentPar(`${base}.`)) if (g !== canon) out.get(canon).fichiers.add(g);
+    for (const g of commencentPar(`${base}/`)) if (!/\.(md|json)$/.test(g) && !g.slice(base.length + 1).includes('/')) out.get(canon).fichiers.add(g);
   }
   return out;
 }

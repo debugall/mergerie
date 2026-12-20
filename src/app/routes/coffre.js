@@ -28,6 +28,6 @@ app.post('/api/securite/oublier', wrap((req, res) => {
   jetonlocal.arreterRotation();
   res.json(r);
   // Après la réponse : la requête courante portait l'ancien jeton.
-  setImmediate(() => { try { jetonlocal.regenerer(); jetonlocal.demarrerRotation(); } catch (e) { console.log(`[oubli] ${e.message}`); } });
+  setImmediate(() => { try { jetonlocal.oublierPrecedent(); jetonlocal.regenerer(); jetonlocal.demarrerRotation(); } catch (e) { console.log(`[oubli] ${e.message}`); } });
 }));
 app.post('/api/coffre/totp/desactiver', wrap((req, res) => res.json(coffre.desactiverTotp(corps(req).mdp))));

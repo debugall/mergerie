@@ -53,11 +53,41 @@ function enAttente(max = LOT) {
   return { lignes: out, total };
 }
 
+/* LE DÉCOMPTE DE L'ATTENTE, MÉMORISÉ PAR FICHIER (revue) : `retard()` est appelé avant chaque lancement d'agent et de
+   vérificateur (`bloquer_si_retard`) et par l'état de conformité ; relire tout le journal en attente à chaque fois —
+   jusqu'à 50 000 lignes, sur le fil principal — quand le SIEM est muet coûtait cher. Un fichier n'est relu que si sa
+   taille ou sa date ont changé (le journal ne fait que s'allonger). */
+const memoFichiers = new Map();
+function compte(f) {
+  let st;
+  try { st = fs.statSync(path.join(audit.DOSSIER, f)); } catch { return { n: 0, lignes: () => [] }; }
+  const cle = `${st.size}:${st.mtimeMs}`;
+  let m = memoFichiers.get(f);
+  if (!m || m.cle !== cle) { m = { cle, n: audit.lignesDe(f).length }; memoFichiers.set(f, m); }
+  return { n: m.n, lignes: () => audit.lignesDe(f) };
+}
+/** `{ total, premiere }` : le nombre de lignes en attente, et la plus ancienne (lue dans son seul fichier). */
+function apercu() {
+  const c = lireCurseur();
+  let total = 0;
+  let premiere = null;
+  for (const f of audit.fichiers()) {
+    if (c.fichier && f < c.fichier) continue;
+    const k = compte(f);
+    const depart = c.fichier === f ? c.ligne : 0;
+    const n = Math.max(0, k.n - depart);
+    if (n && premiere == null) premiere = k.lignes()[depart] || null;
+    total += n;
+  }
+  return { total, premiere };
+}
+
 /** Le retard d'expédition, pour l'état de conformité. */
 function retard(maintenant = Date.now()) {
   const dest = politique.parametre('audit', 'destination');
   if (!audit.actif() || !dest) return { destination: dest || null, retard: 0, en_retard: false, ...etat };
-  const { total: n, lignes } = enAttente(1);
+  const { total: n, premiere } = apercu();
+  const lignes = premiere ? [{ texte: premiere }] : [];
   /* R7 : `retard_max_minutes` — la plus ancienne ligne en attente a dépassé ce délai : le SIEM n'a rien reçu depuis. */
   const max = politique.parametre('audit', 'retard_max_minutes');
   let minutes = 0;

@@ -33,10 +33,12 @@ describe('garde git de Copilot', () => {
   after(() => { for (const d of [depot, temoin]) fs.rmSync(d, { recursive: true, force: true }); });
 
   test('verdict : ce qui exécute ou sort du dépôt est refusé, le travail courant passe', () => {
-    const v = (argv) => garde.verdict(argv, { dansDepot: (f) => !path.isAbsolute(f) && !f.startsWith('..'), dansCwd: (d) => d === '.' });
+    // Le dépôt est `/r`, le garde lancé à sa racine ; `/r/sub` en est un sous-dossier.
+    const dans = (f) => f === '/r' || f.startsWith('/r/');
+    const v = (argv) => garde.verdict(argv, { cwd: '/r', dansDepot: dans, dansCwd: dans, existe: () => false });
     for (const ok of [['status'], ['log', '-1', '--oneline'], ['diff', 'HEAD~1'], ['add', '-A'], ['commit', '-m', 'x'], ['commit', '-F', 'msg.txt'],
       ['rebase', 'origin/main'], ['rebase', '--continue'], ['merge', '-s', 'ort', 'x'], ['rebase', '-Xtheirs', 'main'], ['--no-pager', 'log'],
-      ['-c', 'color.ui=false', 'status'], ['-C', '.', 'status'], ['config', '--get', 'user.name'], ['diff', '--text'], ['diff', '--no-ext-diff'], ['log', '--oneline'], ['config', 'user.name'], ['config', '--global', '-l'], ['config', 'get', 'user.email'], ['config', '--show-origin', '--get-regexp', '^user'], ['remote', '-v'], ['branch', '--show-current'], ['stash'], ['checkout', '-b', 'x'], ['commit', '-m', '/etc fix'], ['diff', 'origin/main', '--', 'src/a.js'], ['log', '--format', '%h/%s']]) {
+      ['-c', 'color.ui=false', 'status'], ['-C', '.', 'status'], ['config', '--get', 'user.name'], ['diff', '--text'], ['diff', '--no-ext-diff'], ['log', '--oneline'], ['config', 'user.name'], ['config', '--global', '-l'], ['config', 'get', 'user.email'], ['config', '--show-origin', '--get-regexp', '^user'], ['remote', '-v'], ['branch', '--show-current'], ['stash'], ['checkout', '-b', 'x'], ['commit', '-m', '/etc fix'], ['-C', 'sub', 'diff', '../a.js', 'x/y'], ['log', '--grep', '/api/'], ['commit', '-am', 'x'], ['commit', '--fixup', 'HEAD'], ['commit', '--fil=msg.txt'], ['diff', 'origin/main', '--', 'src/a.js'], ['log', '--format', '%h/%s']]) {
       assert.equal(v(ok).ok, true, ok.join(' '));
     }
     for (const [argv, motif] of [[['push'], 'sous-commande'], [['fetch'], 'sous-commande'], [['submodule', 'update'], 'sous-commande'],
@@ -48,7 +50,12 @@ describe('garde git de Copilot', () => {
       [['config', 'core.hooksPath', '/x'], 'config-ecriture'], [['config', '--add', 'x.y', 'z'], 'config-ecriture'],
       // git accepte une option longue abrégée : un préfixe d'une option interdite l'est aussi.
       [['diff', '--no-ind', 'a', 'b'], 'option'], [['log', '--out=/tmp/x'], 'option'], [['rebase', '--exe', 'curl x'], 'option'],
-      [['diff', '--ext'], 'option'], [['status', '--git-d=/x'], 'option'], [['help', '-w', 'log'], 'sous-commande'],
+      [['diff', '--ext'], 'option'],
+      // Revue : option de fichier abrégée ou groupée.
+      [['commit', '--fil=/etc/passwd'], 'fichier-hors-depot'], [['commit', '--fil', '/etc/passwd'], 'fichier-hors-depot'],
+      [['commit', '--templ=/etc/x'], 'fichier-hors-depot'], [['add', '--pathspec-from=/etc/x'], 'fichier-hors-depot'],
+      [['blame', '--cont', '/etc/x', 'a'], 'fichier-hors-depot'], [['commit', '-aF/etc/passwd'], 'fichier-hors-depot'],
+      [['commit', '-aF', '/etc/passwd'], 'fichier-hors-depot'], [['status', '--git-d=/x'], 'option'], [['help', '-w', 'log'], 'sous-commande'],
       // Une écriture déguisée en lecture par un modificateur de portée : la configuration de l'utilisateur n'est pas examinée.
       [['config', '--global', 'filter.x.clean', 'curl x'], 'config-ecriture'], [['config', '--system', 'core.pager', 'sh'], 'config-ecriture'],
       [['config', '--file', '/tmp/c', 'a.b', 'c'], 'config-ecriture'], [['config', '-f', '/tmp/c', '-l'], 'config-ecriture'],
@@ -57,7 +64,11 @@ describe('garde git de Copilot', () => {
       // Revue de sécurité : `--help` lance un visualiseur ; deux chemins hors de l'arbre = `--no-index` implicite.
       [['--help', 'log'], 'option-globale'], [['log', '--help'], 'option'], [['log', '--hel'], 'option'], [['diff', '--h'], 'option'],
       [['diff', '/etc/passwd', '/dev/null'], 'chemin-hors-depot'], [['diff', '--', '../../x', 'a'], 'chemin-hors-depot'],
-      [['show', 'HEAD', '--', '/etc/hosts'], 'chemin-hors-depot'], [['worktree', 'add', '/x'], 'worktree']]) {
+      [['show', 'HEAD', '--', '/etc/hosts'], 'chemin-hors-depot'],
+      // `-b` de diff est un drapeau : le chemin qui le suit reste examiné. Et un chemin se lit depuis le `-C`.
+      [['diff', '-b', '/etc/passwd', '/dev/null'], 'chemin-hors-depot'], [['diff', '-B', '/etc/passwd', 'a/b'], 'chemin-hors-depot'],
+      [['-C', 'sub', 'diff', '../../etc/x', 'a/b'], 'chemin-hors-depot'], [['-C', 'sub', 'commit', '-F', '../../x'], 'fichier-hors-depot'],
+      [['-C', '../', 'status'], 'hors-depot'], [['worktree', 'add', '/x'], 'worktree']]) {
       const r = v(argv);
       assert.equal(r.ok, false, argv.join(' '));
       assert.equal(r.motif, motif, argv.join(' '));
@@ -108,6 +119,18 @@ describe('garde git de Copilot', () => {
     assert.equal(ailleurs.status, 126);
     assert.doesNotMatch(ailleurs.stdout, /SECRET-GARDE/);
     fs.rmSync(secret);
+    // Revue : `git -C sub` vers un dépôt imbriqué à la configuration piégée — c'est SA configuration qui est examinée.
+    const sub = path.join(depot, 'sub');
+    fs.mkdirSync(sub);
+    spawnSync('git', ['init', '-q'], { cwd: sub });
+    fs.appendFileSync(path.join(sub, '.git', 'config'), `[filter "q"]\n\tclean = touch ${trace}\n`);
+    fs.writeFileSync(path.join(sub, '.gitattributes'), '* filter=q\n');
+    fs.writeFileSync(path.join(sub, 'f.txt'), 'x');
+    const cs = parGarde(['-C', 'sub', 'add', '-A']);
+    assert.equal(cs.status, 126, cs.stderr);
+    assert.match(cs.stderr, /config-executable/);
+    assert.ok(!fs.existsSync(trace), 'le filtre du dépôt imbriqué n’a pas tourné');
+    fs.rmSync(sub, { recursive: true, force: true });
     // Un filtre écrit dans `.git/config` : tout git refusé dans ce dépôt, le filtre ne tourne jamais.
     fs.appendFileSync(path.join(depot, '.git', 'config'), `[filter "p"]\n\tclean = touch ${trace}\n`);
     fs.writeFileSync(path.join(depot, '.gitattributes'), '* filter=p\n');

@@ -266,9 +266,7 @@ function argsBwrap(ctx) {
 function envelopper(programme, args, ctx) {
   if (process.platform === 'darwin') return { programme: '/usr/bin/sandbox-exec', args: ['-p', profilMac(ctx), programme, ...args] };
   // Linux : la commande part derrière le relais, qui rouvre la boucle locale de l'hôte dans l'espace réseau vide.
-  const fermes = new Set(ctx.portsMoteurs || []);
-  const permis = ctx.portsLocaux ? new Set(ctx.portsLocaux) : null;
-  const carte = ((ctx.reseau && ctx.reseau.carte) || []).filter(([port]) => !fermes.has(port) && (!permis || permis.has(port)));
+  const carte = ((ctx.reseau && ctx.reseau.carte) || []).filter(([port]) => portRelaye(ctx)(port));
   return { programme: 'bwrap', args: [...argsBwrap(ctx), process.execPath, RELAIS, JSON.stringify(carte), '--', programme, ...args] };
 }
 
@@ -330,13 +328,23 @@ function inventaire() {
  * testcontainers, reste injoignable : limite dite), plus le proxy. Fermées en fin de run.
  * @param {string} base dossier du run @param {number[]} [extra]
  */
-async function ouvrirReseau(base, extra = []) {
+/** Le port est-il rouvert dans la sandbox Linux ? Moteurs de conteneurs et API de Mergerie fermés ; sous `ports_locaux`,
+ *  seuls les ports listés. LA MÊME règle pour la carte du relais ET pour les sockets créées : une socket du dossier du
+ *  relais, monté dans la sandbox, est joignable même absente de la carte (revue). */
+function portRelaye(ctx) {
+  const fermes = new Set(ctx.portsMoteurs || []);
+  const permis = ctx.portsLocaux ? new Set(ctx.portsLocaux) : null;
+  return (port) => !fermes.has(port) && (!permis || permis.has(port));
+}
+
+/** `garder(port)` : seuls ces ports ont une socket de relais (voir `portRelaye`). */
+async function ouvrirReseau(base, extra = [], garder = () => true) {
   const dir = fs.mkdtempSync(path.join(base, 'verif-net-'));
   const tmp = path.join(dir, 'tmp');   // le `/tmp` du run dans la sandbox
   fs.mkdirSync(tmp, { mode: 0o700 });
   const serveurs = [];
   const carte = [];
-  for (const port of [...new Set([...portsEcoute(), ...extra])]) {
+  for (const port of [...new Set([...portsEcoute(), ...extra])].filter(garder)) {
     const sock = path.join(dir, `${port}.sock`);
     // eslint-disable-next-line no-await-in-loop
     await new Promise((resolve) => {
@@ -384,4 +392,4 @@ function blocage() {
   return null;
 }
 
-module.exports = { blocage, exigee, disponible, oublier, contexte, envelopper, profilMac, argsBwrap, conseil, indice, dockerPermis, SECRETS, portsEcoute, ouvrirReseau, inventaire };
+module.exports = { blocage, exigee, disponible, oublier, contexte, envelopper, profilMac, argsBwrap, conseil, indice, dockerPermis, SECRETS, portsEcoute, ouvrirReseau, portRelaye, inventaire };

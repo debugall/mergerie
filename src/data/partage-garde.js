@@ -76,11 +76,21 @@ async function verifierSignatures(git, cible) {
   if (!s) return null;
   try { await git(['cat-file', '-e', `${s.depuis}^{commit}`]); } catch { return { raison: 'depuis-inconnu', sha: s.depuis }; }
   let liste = '';
-  // TOUS les commits, fusions comprises : une fusion non signée peut porter n'importe quel contenu.
-  try { liste = await git(['rev-list', `${s.depuis}..${cible}`]); } catch { return { raison: 'depuis-inconnu', sha: s.depuis }; }
-  // Le premier commit vérifié lui-même : `depuis..x` l'exclut, et c'est voulu (il est le point de départ connu).
   const fichier = fichierSignataires();
   const empreinte = crypto.createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 16);
+  /* La DERNIÈRE POINTE VÉRIFIÉE (revue) : tout ce qu'elle atteint l'a déjà été, sous cette même politique de signature.
+     Sans elle, chaque tour (toutes les 30 s) relisait tout l'historique depuis `depuis`. Réécrite ou ramassée par le
+     gc, elle n'existe plus : on repart de `depuis`. */
+  const cle = `_pointe:${empreinte}`;
+  const pointe = etat.lire('partage_signe', cle, 'sha');
+  let tete = null;
+  try { tete = String(await git(['rev-parse', `${cible}^{commit}`])).trim(); } catch { /* cible illisible : rev-list le dira */ }
+  if (pointe && tete && pointe === tete) return null;
+  // TOUS les commits, fusions comprises : une fusion non signée peut porter n'importe quel contenu.
+  // Le premier commit vérifié lui-même : `^depuis` l'exclut, et c'est voulu (il est le point de départ connu).
+  try { liste = await git(['rev-list', cible, `^${s.depuis}`, ...(pointe ? [`^${pointe}`] : [])]); } catch {
+    try { liste = await git(['rev-list', `${s.depuis}..${cible}`]); } catch { return { raison: 'depuis-inconnu', sha: s.depuis }; }
+  }
   for (const sha of liste.split('\n').filter(Boolean).reverse()) {
     if (etat.lire('partage_signe', sha, 'par') === empreinte) continue;
     try {
@@ -90,6 +100,7 @@ async function verifierSignatures(git, cible) {
     }
     etat.ecrire('partage_signe', sha, 'par', empreinte);
   }
+  if (tete) etat.ecrire('partage_signe', cle, 'sha', tete);
   return null;
 }
 

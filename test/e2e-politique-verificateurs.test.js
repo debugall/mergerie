@@ -102,6 +102,13 @@ describe('Politique — vérifications automatiques coupées', () => {
     const cibles = jobs.appliquerModes(v, [{ repo_id: repoId, mr_id: null, head_sha: 'origin/feature/x', base_sha: null, branch: 'feature/x', mode: 'worktree' }]);
     assert.throws(() => jobs.creerVerification({ verifier: v, cibles, enFile: true, automatique: true }), (e) => e.code === 'POLITIQUE' && e.status === 403);
     assert.throws(() => jobs.creerVerification({ verifier: v, cibles, enFile: true, origine: 'automatique' }), (e) => e.code === 'POLITIQUE');
+    // Revue : la chaîne de validation d'une session partie SEULE (horaire d'agent, récurrence) est automatique.
+    const { origineChaine } = require('../src/jobs/chaine-verif');   // eslint-disable-line global-require
+    const tache = (extra) => app.db.prepare(`INSERT INTO task (repo_id, prompt, branch, status${extra ? `, ${extra[0]}` : ''}) VALUES (?, 'p', 'b', 'done'${extra ? ', ?' : ''})`)
+      .run(repoId, ...(extra ? [extra[1]] : [])).lastInsertRowid;
+    const ids = [tache(['triggered_by', 'schedule']), tache(['recurrence_uid', 'r-1']), tache(null)];
+    assert.deepEqual(ids.map(origineChaine), ['automatique', 'automatique', 'chaine'], 'une session lancée par quelqu’un garde sa chaîne');
+    app.db.prepare(`DELETE FROM task WHERE id IN (${ids.join(',')})`).run();
 
     assert.equal((await app.api('GET', '/api/config')).body.policy.verifs_auto_interdites, true);
     assert.equal((await app.api('GET', '/api/politique')).body.verifs_auto_interdites, true);
@@ -345,6 +352,13 @@ describe('Politique — vérifications automatiques coupées', () => {
       assert.equal(env.AUTRE, 'normal');
       assert.ok(!Object.values(env).includes('gho_jetonDuServeurPourCopilot123'));
       assert.deepEqual(Object.keys(env).filter((k) => !['SETTINGS', 'AUTRE'].includes(k)).sort(), ['HOME', 'LANG', 'MERGERIE_VERIFY', 'PATH'], 'environnement en liste blanche');
+      const journal = [];
+      vr.envVerifier({ uid, env_keys: JSON.stringify(['SETTINGS', 'AUTRE']) }, { onLog: (l) => journal.push(l) });
+      assert.ok(journal.some((l) => l.includes('SETTINGS') && !l.includes('gho_')), 'le retrait est dit, par son nom');
+      // Hors politique, rien ne change : la variable choisie par l'utilisateur passe (revue).
+      relire(null);
+      assert.equal(vr.envVerifier({ uid, env_keys: JSON.stringify(['SETTINGS', 'AUTRE']) }).SETTINGS, 'gho_jetonDuServeurPourCopilot123');
+      relire(COUPE);
       venv.oublier(uid);
     } finally { if (avant === undefined) delete process.env.GH_TOKEN; else process.env.GH_TOKEN = avant; }
   });

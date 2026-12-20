@@ -27,6 +27,19 @@ if (arg && !['demo', 'token', 'audit', 'secrets'].includes(arg)) {
 }
 const demo = arg === 'demo';
 
+/* LES `.env` AVANT TOUTE COMMANDE (revue) : `token`, `audit` et `secrets purge` lisaient MERGERIE_DATA_DIR et PORT
+   sans eux, donc parfois le mauvais dossier — un « oubli » pouvait effacer `~/.mergerie/data` et annoncer « ce poste
+   a tout oublié » pendant que la vraie base, désignée par le `.env`, gardait ses jetons. Priorité : le shell, le `.env`
+   du dossier courant, `~/.mergerie/.env`. */
+function chargerEnv() {
+  const duShell = { ...process.env };
+  try { process.loadEnvFile(); } catch { /* pas de `.env` dans ce dossier : le cas courant */ }
+  const duDossier = { ...process.env };
+  try { process.loadEnvFile(path.join(os.homedir(), '.mergerie', '.env')); } catch { /* pas encore écrit, ou illisible */ }
+  Object.assign(process.env, duDossier, duShell);
+}
+if (['token', 'audit', 'secrets'].includes(arg)) chargerEnv();
+
 if (arg === 'token') {
   const dataDir = process.env.MERGERIE_DATA_DIR || path.join(os.homedir(), '.mergerie', 'data');
   const fichier = path.join(dataDir, 'local-token');
@@ -79,7 +92,12 @@ if (arg === 'secrets') {
         const d = await res.json().catch(() => ({}));
         if (!res.ok) { console.error(`✗ ${d.error || res.statusText}`); process.exit(1); }
         afficher(d); process.exit(0);
-      } catch { /* serveur arrêté (ou autre poste) : hors ligne */ }
+      } catch (e) {
+        /* Hors ligne SEULEMENT si personne n'écoute : toute autre erreur (délai, réponse illisible) laisse peut-être
+           un serveur qui tourne, coffre ouvert — effacer sa base dans son dos serait pire que de s'arrêter. */
+        const code = e && e.cause && e.cause.code;
+        if (code !== 'ECONNREFUSED') { console.error(`✗ serveur injoignable sur le port ${port} (${code || e.message}) : rien n'est effacé`); process.exit(1); }
+      }
     }
     try {
       const audit = require(path.join(ROOT, 'src', 'data', 'audit.js'));
@@ -154,7 +172,8 @@ AGENT_BIN=claude
 AGENT_ARGS=`}
 # 1 = rapports simulés, aucun appel à l'IA (essais, démonstration).
 COPILOT_DRY_RUN=0
-PORT=4319
+# Port d'écoute (4319 par défaut ; une politique d'organisation peut l'imposer) :
+# PORT=4319
 # Cloner en SSH (avec ta clé) plutôt qu'en HTTPS avec le jeton :
 # GIT_CLONE_SSH=1
 `;
@@ -198,11 +217,7 @@ function lancer() {
       : `.env créé (${neuf.cible}) — mais NI claude NI copilot n'ont été trouvés : l'écran le dira, et les rapports seront simulés d'ici là.`);
   }
 
-  const duShell = { ...process.env };
-  try { process.loadEnvFile(); } catch { /* pas de `.env` dans ce dossier : le cas courant */ }
-  const duDossier = { ...process.env };
-  try { process.loadEnvFile(FICHIER_ENV_UTILISATEUR); } catch { /* pas encore écrit (démo), ou illisible */ }
-  Object.assign(process.env, duDossier, duShell);
+  chargerEnv();
 
   const env = { ...process.env };
   env.MERGERIE_DATA_DIR = env.MERGERIE_DATA_DIR || path.join(os.homedir(), '.mergerie', demo ? 'demo' : 'data');

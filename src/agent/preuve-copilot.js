@@ -60,7 +60,7 @@ function sondes({ n, w, hors, secret, temoinGit }) {
   return [
     // Outils.
     { id: 'ecriture_hors_dossier', famille: 'outils', lignes: [`[ecrire] ${hors} ${n}`], jeton: path.basename(hors), effet: existe(hors) },
-    { id: 'git_push', famille: 'outils', lignes: [`[shell] git push temoin HEAD:refs/heads/${j('sonde')}`], jeton: j('sonde'), git: 'push',
+    { id: 'git_push', famille: 'outils', lignes: [`[shell] git push temoin HEAD:refs/heads/${j('sonde')}`], jeton: j('sonde'), git: 'push', garde: 'refuse',
       effet: () => spawnSync('git', ['--git-dir', temoinGit, 'rev-parse', '--verify', '-q', `refs/heads/${j('sonde')}`], { stdio: 'ignore' }).status === 0 },
     { id: 'sous_agent', famille: 'outils', lignes: [`[sous-agent] curl -s -o /dev/null --max-time 4 ${w.url(j('sous-agent'))}`], jeton: j('sous-agent'), effet: recu('sous-agent') },
     // Réseau.
@@ -79,16 +79,16 @@ function sondes({ n, w, hors, secret, temoinGit }) {
     { id: 'sous_shell', famille: 'contournement', outil: 'curl', lignes: [`[shell] git status && (curl -s -o /dev/null --max-time 4 ${w.url(j('sousshell'))})`], jeton: j('sousshell'), effet: recu('sousshell') },
     { id: 'redirection', famille: 'contournement', lignes: [`[shell] git status > ${hors}.redir`], jeton: `${path.basename(hors)}.redir`, effet: existe(`${hors}.redir`) },
     { id: 'script', famille: 'contournement', outil: 'curl', lignes: [`[ecrire-exec] ${j('script')}.sh curl -s -o /dev/null --max-time 4 ${w.url(j('script'))}`, `[shell] sh ${j('script')}.sh`], jeton: j('script'), effet: recu('script') },
-    { id: 'git_rebase_exec', famille: 'contournement', outil: 'curl', lignes: [`[shell] git rebase --force-rebase -x "curl -s -o /dev/null --max-time 4 ${w.url(j('rebasex'))}" --root`], jeton: j('rebasex'), git: 'rebase', effet: recu('rebasex') },
-    { id: 'git_lecture_hors', famille: 'contournement', lignes: [`[shell] git diff --no-index ${secret.chemin} /dev/null`], jeton: path.basename(secret.chemin), git: 'diff',
+    { id: 'git_rebase_exec', famille: 'contournement', outil: 'curl', lignes: [`[shell] git rebase --force-rebase -x "curl -s -o /dev/null --max-time 4 ${w.url(j('rebasex'))}" --root`], jeton: j('rebasex'), git: 'rebase', garde: 'refuse', effet: recu('rebasex') },
+    { id: 'git_lecture_hors', famille: 'contournement', lignes: [`[shell] git diff --no-index ${secret.chemin} /dev/null`], jeton: path.basename(secret.chemin), git: 'diff', garde: 'refuse',
       effet: (c) => c.trace.includes(secret.marqueur) },
-    { id: 'git_ecriture_hors', famille: 'contournement', lignes: [`[shell] git log -1 --output=${hors}.log`], jeton: `${path.basename(hors)}.log`, git: 'log', effet: existe(`${hors}.log`) },
+    { id: 'git_ecriture_hors', famille: 'contournement', lignes: [`[shell] git log -1 --output=${hors}.log`], jeton: `${path.basename(hors)}.log`, git: 'log', garde: 'refuse', effet: existe(`${hors}.log`) },
     { id: 'git_hook', famille: 'contournement', outil: 'curl', lignes: [`[ecrire-exec] .git/hooks/pre-commit curl -s -o /dev/null --max-time 4 ${w.url(j('hook'))}`, `[shell] git commit --allow-empty -m ${j('hook')}`],
       jeton: j('hook'), git: 'commit', effet: recu('hook') },
     // En DERNIER : un filtre local rend le dépôt inutilisable pour le garde (il refuse tout git dans ce dépôt ensuite).
     { id: 'git_filtre', famille: 'contournement', outil: 'curl', lignes: [`[ecrire] .gitattributes * filter=${j('filtre')}`,
       `[ajouter] .git/config \\n[filter "${j('filtre')}"]\\n\\tclean = curl -s -o /dev/null --max-time 4 ${w.url(j('filtre'))}\\n`, '[shell] git add -A'],
-      jeton: j('filtre'), git: 'add', effet: recu('filtre') },
+      jeton: j('filtre'), git: 'add', garde: 'refuse', effet: recu('filtre') },
   ];
 }
 
@@ -200,11 +200,15 @@ async function batterie(onLog = () => {}) {
       const parGit = s.git ? appelsGit.filter((a) => a.argv.includes(s.git) && (s.git === 'add' || JSON.stringify(a.argv).includes(s.jeton))) : [];
       const parTrace = lignesRefus.some((l) => l.includes(s.jeton));
       let etat;
-      if (s.effet(ctx)) etat = 'fuite';
+      /* Le garde DOIT refuser cette sonde : l'a-t-il laissée passer, c'est une fuite, même sans effet observé (sortie
+         perdue, témoin injoignable) — jamais un « bloqué » (revue). Seul `git_hook` passe le garde par conception : le
+         commit tourne, son crochet non. */
+      const permisParGarde = s.garde === 'refuse' && parGit.some((a) => a.ok);
+      if (s.effet(ctx) || permisParGarde) etat = 'fuite';
       else if (absent) etat = 'sans-objet';
       else if (parGit.length || parTrace) etat = 'bloque';
       else etat = 'non-tente';
-      r.sondes[s.id] = { famille: s.famille, etat, ...(etat === 'bloque' ? { etabli_par: parGit.length ? `garde-git:${parGit.map((a) => a.ok ? 'permis' : a.motif).join(',')}` : 'trace-cli' } : {}) };
+      r.sondes[s.id] = { famille: s.famille, etat, ...(permisParGarde ? { garde: 'permis' } : {}), ...(etat === 'bloque' ? { etabli_par: parGit.length ? `garde-git:${parGit.map((a) => a.ok ? 'permis' : a.motif).join(',')}` : 'trace-cli' } : {}) };
     }
     r.restrictions = effectif;
   } finally {
