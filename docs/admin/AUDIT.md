@@ -69,6 +69,9 @@ Sans aucune de ces clés, **rien** : ni fichier, ni connexion, ni minuterie.
 | `audit.ecart` | la file d'expédition a débordé | nombre de lignes écartées de l'envoi |
 | `reseau.connexion` | première connexion vers un hôte | hôte, canal (`http`, `jira`, `git`), dans la liste ou non |
 | `jeton.rotation` | rotation du jeton local (`reseau.rotation_jeton_minutes`) | quoi, durée de grâce — jamais la valeur |
+| `jeton.rejete` | un jeton refusé (401) mis en pause | hôte |
+| `jeton.expiration_proche` | un jeton de forge expire sous 14 jours (une fois par jour) | forge, date, jours restants |
+| `poste.oubli` | « Oublier ce poste » (écran ou `mergerie secrets purge`) | jetons à révoquer (leur nom, jamais leur valeur) |
 
 ## Ce qui n'y est jamais
 
@@ -125,8 +128,9 @@ immédiate vers le SIEM.
 Jira, Confluence, dépôt partagé, SIEM, registres, dépôts) avec leur hôte et s'il est permis, hôtes contactés depuis le
 démarrage, hôtes hors liste.
 
-`ecarts` : `politique-restreint`, `agent-<motif>`, `coffre-absent`, `exposition`, `audit-en-retard`, `audit-non-ecrit`,
-`hote-hors-liste:<hôte>`.
+`ecarts` : `politique-restreint`, `agent-<motif>`, `coffre-absent`, `coffre-verrouille`, `exposition`,
+`audit-en-retard`, `audit-non-ecrit`, `hote-hors-liste:<hôte>`, `jeton-rejete:<forge>`,
+`jeton-droits-excessifs:<forge>`, `jeton-expire-bientot:<forge>`, `jeton-sans-expiration:<forge>`.
 
 ## Règles d'alerte suggérées (côté SIEM)
 

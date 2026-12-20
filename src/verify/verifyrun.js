@@ -75,6 +75,11 @@ function envVerifier(verifier, { home } = {}) {
      de tourner avec la valeur d'un autre. */
   const sup = require('./verifierenv').valeurs(verifier);
   for (const [k, v] of Object.entries(sup)) if (k) base[String(k)] = String(v == null ? '' : v);
+  /* P8 : JAMAIS un jeton de Mergerie (forge, Jira, Confluence), même recopié par erreur dans une variable du
+     vérificateur. On filtre par VALEUR, pas par forme : un `NPM_TOKEN` déclaré pour un registre privé reste le choix
+     de l'utilisateur. */
+  const interdits = new Set(require('../data/jetons').valeursCoeur());
+  for (const [k, v] of Object.entries(base)) if (interdits.has(String(v))) delete base[k];
   return base;
 }
 

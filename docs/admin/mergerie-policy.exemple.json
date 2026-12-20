@@ -68,7 +68,7 @@
   },
   "audit": { "destination": "https://siem.acme.fr/ingest/mergerie", "entete": "Authorization: Bearer remplacez-moi", "retention_jours": 365,
              "ca": "-----BEGIN CERTIFICATE-----\nremplacez-moi par l'autorité (PEM) du SIEM si elle est interne\n-----END CERTIFICATE-----\n" },
-  "secrets": { "coffre_obligatoire": true },
+  "secrets": { "coffre_obligatoire": true, "expiration_obligatoire": true },
   "mises_a_jour": { "autorisees": false },
   "forges": { "hotes_autorises": ["gitlab.acme.fr", "github.com", "jira.acme.fr"] }
 }

@@ -70,6 +70,9 @@ function etat({ port: portVu = null } = {}) {
   if (p.etat !== 'appliquee' && p.etat !== 'absente') ecarts.push(`politique-${p.etat}`);
   if (blocage) ecarts.push(`agent-${blocage.motif}`);
   if (coffreExige && !c.actif) ecarts.push('coffre-absent');
+  // P8 : un coffre exigé resté verrouillé (après un redémarrage) : le fond attend — la RSSI le voit.
+  if (coffreExige && c.actif && c.verrouille) ecarts.push('coffre-verrouille');
+  try { ecarts.push(...require('../data/jetons').ecarts()); } catch { /* base pas prête */ }
   if (expose && politique.parametre('reseau', 'exposition') === false) ecarts.push('exposition');
   if (a.en_retard) ecarts.push('audit-en-retard');
   if (audit.lecteur()) ecarts.push('audit-non-ecrit');

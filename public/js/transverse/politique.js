@@ -20,6 +20,10 @@
     if (etat === 'restreint') {
       texte = tr('ui.policy.restricted', { reason: tr(`err.politique.raison.${p.raison}`) });
       bandeau.dataset.niveau = 'restreint';
+    } else if (etat === 'appliquee' && p.coffre_requis) {
+      // P8 : une seule cause, dite une fois — pas une erreur dans chaque écran qui appelle une forge.
+      texte = tr('err.politique.coffre-obligatoire');
+      bandeau.dataset.niveau = 'alerte';
     } else if (etat === 'appliquee' && p.agent_bloque) {
       // Une configuration de l'agent que la politique refuse : chaque lancement le serait (P1).
       texte = tr(`err.politique.agent.${p.agent_bloque.motif}`, { detail: p.agent_bloque.detail });
@@ -30,6 +34,11 @@
       bandeau.dataset.niveau = 'alerte';
     } else if (etat === 'appliquee' && p.expiration_proche) {
       texte = tr('ui.policy.expiring', { n: p.jours_restants });
+      bandeau.dataset.niveau = 'alerte';
+    } else if (etat === 'appliquee' && (p.jetons || []).some((j) => j.valide === false || j.expire_bientot)) {
+      // P8 : un jeton de forge refusé (révoqué ?) ou qui expire sous 14 jours.
+      const j = p.jetons.find((x) => x.valide === false) || p.jetons.find((x) => x.expire_bientot);
+      texte = j.valide === false ? tr('ui.policy.token-rejected', { forge: j.forge }) : tr('ui.policy.token-expiring', { forge: j.forge, n: j.jours_restants });
       bandeau.dataset.niveau = 'alerte';
     }
     $('#politiqueBannerText').textContent = texte;

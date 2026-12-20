@@ -12,6 +12,13 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
+- **Managed mode: tokens under the organization's control.**
+  - `secrets.coffre_obligatoire: true` now holds back every integration (forges, Jira, Confluence, registries, plugins) until the vault is enabled, and says so once in the banner instead of an error on every screen. **If your policy already sets it, a workstation without a vault sees its integrations suspended with this version.**
+  - Under any policy, backups no longer contain plain-text tokens: they are removed from the copy, never from your workstation. The archive's README and the screen say so; re-enter them after restoring.
+  - Under any policy, a token refused by the forge (401) is paused instead of being retried in a loop, and the banner says it may be revoked. Saving a new token resumes at once.
+  - Under any policy, Mergerie reads the scopes and expiry of GitLab and GitHub tokens (when saved, then once a day) and reports scopes beyond what it needs and tokens expiring within 14 days. Nothing is cut off.
+  - `secrets.expiration_obligatoire: true` refuses a **new** forge token without an expiry date. Tokens already in place are reported, never cut off.
+- **Forget this workstation.** *Settings → Security* (or `mergerie secrets purge`) erases tokens, the vault and its 2FA, and the agents' secret, keeps your work, and lists the tokens to revoke on each forge, with links. Guides: `docs/admin/JETONS.md`, `docs/admin/COMPROMISSION.md`.
 - **Managed mode: the local server and its API under the organization's control.** Each check applies only when its key is set.
   - `reseau.exposition: false` now stops a workstation from starting when it listens beyond localhost, and says where `HOST` came from (tcsh sets it on its own). A policy that arrives while the workstation is exposed closes Mergerie until it restarts.
   - `reseau.port` sets the port of the real instance; the demo keeps its own.
@@ -88,6 +95,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **A “To do now” badge in the header.** From any screen, a ✓ badge counts what needs a move; its panel shows the first five lines with their buttons, and opens the full brief.
 
 ### Security
+- API error messages never return a token, and a verifier's environment never receives one of Mergerie's tokens, even copied into a variable — variables you declared for your command stay.
 - Outgoing-host control now resolves git addresses the way git does (`insteadOf`, push URLs, remote groups, `--all`, submodules) and treats an address whose host cannot be read as outside the list.
 
 ### Changed

@@ -57,11 +57,36 @@ function fichiersDe(racine) {
 
 /* Copie cohérente de la base, via l'API de sauvegarde de SQLite. `db.backup()` est asynchrone
    et rend une promesse ; on écrit dans un fichier temporaire qu'on relit ensuite. */
+/* SOUS UNE POLITIQUE (P8, action 2), LES JETONS EN CLAIR RESTENT HORS DE L'ARCHIVE : vidés dans la COPIE, jamais
+   dans la base vivante — `local_config` (forge, Jira, Confluence) et `plugin_secret`. Le coffre, lui, reste : il
+   est chiffré par le mot de passe maître. Sans politique, l'archive garde ses jetons (elle sert aussi à migrer de
+   poste). Rend la liste de ce qui a été retiré. */
+function retirerJetons(fichier) {
+  const politique = require('../core/politique');
+  if (!politique.appliquee()) return [];
+  const Database = require('better-sqlite3');
+  const copie = new Database(fichier);
+  const retires = [];
+  try {
+    const { SECRETS_COEUR } = require('./coffre');
+    const ligne = copie.prepare('SELECT * FROM local_config WHERE id = 1').get() || {};
+    for (const k of SECRETS_COEUR) if (ligne[k]) retires.push(k);
+    copie.prepare(`UPDATE local_config SET ${SECRETS_COEUR.map((k) => `${k} = ''`).join(', ')} WHERE id = 1`).run();
+    const n = copie.prepare('SELECT COUNT(*) AS n FROM plugin_secret').get().n;
+    if (n) retires.push(`plugin_secret (${n})`);
+    copie.prepare('DELETE FROM plugin_secret').run();
+    // Les pages libérées ne doivent pas garder l'ancien contenu : VACUUM réécrit le fichier.
+    copie.exec('VACUUM');
+  } finally { copie.close(); }
+  return retires;
+}
+
 async function copierBase(db) {
   const tmp = path.join(os.tmpdir(), `mergerie-backup-${process.pid}-${Math.floor(Date.now())}.db`);
   try {
     await db.backup(tmp);
-    return fs.readFileSync(tmp);
+    const retires = retirerJetons(tmp);
+    return Object.assign(fs.readFileSync(tmp), { retires });
   } finally {
     try { fs.rmSync(tmp, { force: true }); } catch { /* déjà parti */ }
   }
@@ -75,8 +100,9 @@ async function construire(db, { maintenant = new Date() } = {}) {
   const contenu = [];
 
   const base = await copierBase(db);
+  const sansJetons = require('../core/politique').appliquee();
   entrees.push({ nom: 'reviewer.db', data: base });
-  contenu.push({ nom: 'reviewer.db', fichiers: 1, octets: base.length });
+  contenu.push({ nom: 'reviewer.db', fichiers: 1, octets: base.length, ...(sansJetons ? { jetons_retires: base.retires } : {}) });
 
   let total = base.length;
   for (const { dir, nom } of DOSSIERS) {
@@ -101,12 +127,24 @@ async function construire(db, { maintenant = new Date() } = {}) {
 
   /* Un mode d'emploi DANS l'archive : une sauvegarde qu'on ne sait plus restaurer ne vaut
      rien, et c'est six mois plus tard qu'on l'ouvre, sans se rappeler d'où elle vient. */
-  entrees.push({ nom: 'LISEZ-MOI.txt', data: Buffer.from(modeDEmploi(maintenant, contenu), 'utf8') });
+  entrees.push({ nom: 'LISEZ-MOI.txt', data: Buffer.from(modeDEmploi(maintenant, contenu, { sansJetons }), 'utf8') });
 
   return { buffer: zipper(entrees), contenu, octets: total };
 }
 
-function modeDEmploi(maintenant, contenu) {
+function modeDEmploi(maintenant, contenu, { sansJetons = false } = {}) {
+  const jetons = sansJetons ? [
+    'CETTE ARCHIVE NE CONTIENT PAS VOS JETONS EN CLAIR',
+    '  La politique de votre organisation les retire : jetons de forge, de Jira, de Confluence',
+    '  et des plugins. Après restauration, ressaisissez-les (Réglages). Si le coffre est actif,',
+    '  ses jetons, chiffrés par le mot de passe maître, sont restés : il le redemandera.',
+  ] : [
+    'CETTE ARCHIVE CONTIENT VOS JETONS',
+    '  La base qu’elle emporte garde les jetons de ce poste (forge, Jira, plugins) :',
+    '  gardez-la comme un mot de passe — pas dans un dossier partagé, pas en pièce jointe.',
+    '  Avec le coffre (Réglages → Sécurité), ils y sont chiffrés par le mot de passe maître :',
+    '  restaurée, l’archive le redemandera au lancement.',
+  ];
   const lignes = [
     'Sauvegarde Mergerie',
     `Faite le ${maintenant.toISOString()}`,
@@ -118,11 +156,7 @@ function modeDEmploi(maintenant, contenu) {
     '  Les clones git et les worktrees : ils se retrouvent avec un « git clone », et les',
     '  inclure multiplierait la taille de cette archive sans rien sauver d’irremplaçable.',
     '',
-    'CETTE ARCHIVE CONTIENT VOS JETONS',
-    '  La base qu’elle emporte garde les jetons de ce poste (forge, Jira, plugins) :',
-    '  gardez-la comme un mot de passe — pas dans un dossier partagé, pas en pièce jointe.',
-    '  Avec le coffre (Réglages → Sécurité), ils y sont chiffrés par le mot de passe maître :',
-    '  restaurée, l’archive le redemandera au lancement.',
+    ...jetons,
     '',
     'SI VOUS PARTAGEZ VOS DONNÉES AVEC UNE ÉQUIPE',
     '  Le travail accumulé — reviews, règles, vérificateurs, agents, notes, todos — vit alors',

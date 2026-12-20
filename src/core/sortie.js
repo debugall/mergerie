@@ -17,6 +17,10 @@ const politique = require('./politique');
 const events = require('./events');
 
 const vus = new Map();        // hôte → { canal, autorise, premiere }
+/* LES GARDES POSÉES PAR LES COUCHES HAUTES (P8) : `core` n'importe rien hors de lui, mais le coffre (data) doit
+   pouvoir dire « pas d'intégration tant que le coffre exigé n'existe pas ». Une garde lève, ou ne fait rien. */
+const gardes = [];
+const ajouterGarde = (fn) => { if (typeof fn === 'function' && !gardes.includes(fn)) gardes.push(fn); };
 const horsListe = new Map();  // hôte → { canal, refuse, n, derniere }
 
 /** L'hôte d'une adresse : `https://h/…`, `ssh://git@h/…`, `git@h:chemin` ; '' pour un chemin ou `file:`. */
@@ -73,6 +77,7 @@ const refuse = () => politique.parametre('reseau', 'connexions') === 'refuser';
 function controler(url, canal) {
   const hote = hoteReseau(url);
   if (!hote) return;
+  for (const g of gardes) g({ hote, canal, url });
   const ok = permis(hote);
   if (!vus.has(hote)) {
     vus.set(hote, { canal, autorise: ok, premiere: new Date().toISOString() });
@@ -99,4 +104,42 @@ function etat() {
 }
 const oublier = () => { vus.clear(); horsListe.clear(); };
 
-module.exports = { hoteDe, hoteReseau, INDETERMINE, liste, permis, controler, etat, oublier };
+/* ---------- LE JETON REFUSÉ (P8, action 4) ----------
+   Sous la politique, un 401 sur un hôte avec un jeton donné ARRÊTE les tentatives avec CE jeton : d'abord 1 min,
+   puis le double à chaque nouveau 401, jusqu'à 1 h — sans boucle contre une forge qui a révoqué le jeton. La clé est
+   l'empreinte du jeton présenté : un jeton corrigé dans les réglages repart aussitôt. Un succès efface tout. */
+const rejets = new Map();   // `${hote}\0${empreinte}` → { jusqua, attente }
+const ATTENTE_MIN_MS = 60_000;
+const ATTENTE_MAX_MS = 60 * 60_000;
+const ENTETES_JETON = ['authorization', 'private-token'];
+function cleRejet(url, headers = {}) {
+  const hote = hoteDe(url);
+  const brut = Object.entries(headers).filter(([k]) => ENTETES_JETON.includes(k.toLowerCase())).map(([, v]) => String(v)).join('\0');
+  if (!hote || !brut) return null;
+  return `${hote}\0${require('node:crypto').createHash('sha256').update(brut).digest('hex')}`;
+}
+/** Avant une requête : lève `JETON_REJETE` si ce jeton est en attente après un 401 sur cet hôte. */
+function avantRequete(url, headers) {
+  if (!politique.appliquee()) return;
+  const k = cleRejet(url, headers);
+  const r = k && rejets.get(k);
+  if (!r || Date.now() >= r.jusqua) return;
+  const e = /** @type {Error & { status?: number, code?: string }} */ (new Error(
+    `le jeton pour « ${hoteDe(url)} » a été refusé (401) : il est peut-être révoqué ou expiré. Corrigez-le dans les réglages ; Mergerie réessaiera dans ${Math.ceil((r.jusqua - Date.now()) / 60000)} min sinon.`));
+  e.status = 401; e.code = 'JETON_REJETE';
+  throw e;
+}
+/** Après une réponse : un 401 allonge l'attente (et l'annonce, une fois par jeton) ; un succès l'efface. */
+function apresRequete(url, headers, statut) {
+  const k = cleRejet(url, headers);
+  if (!k) return;
+  if (statut === 401 && politique.appliquee()) {
+    const avant = rejets.get(k);
+    const attente = avant ? Math.min(ATTENTE_MAX_MS, avant.attente * 2) : ATTENTE_MIN_MS;
+    rejets.set(k, { jusqua: Date.now() + attente, attente });
+    if (!avant) events.emit('jeton.rejete', { hote: hoteDe(url) }).catch(() => {});
+  } else if (statut >= 200 && statut < 300) rejets.delete(k);
+}
+const oublierRejets = () => rejets.clear();
+
+module.exports = { hoteDe, hoteReseau, INDETERMINE, liste, permis, controler, etat, oublier, ajouterGarde, avantRequete, apresRequete, oublierRejets };

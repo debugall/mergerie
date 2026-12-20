@@ -1,6 +1,7 @@
 'use strict';
 /* Les réglages : les lire sans leurs secrets (/api/footer, GET /api/config), les écrire (PUT), et le souvenir des tests de connexion.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
+const jetons = require('../../data/jetons');
 const { app } = require('../app');
 const db = require('../../db');
 const datasync = require('../../data/datasync');
@@ -222,7 +223,7 @@ app.get('/api/conn-tests', wrap((req, res) => {
   }
   res.json(out);
 }));
-app.put('/api/config', wrap((req, res) => {
+app.put('/api/config', wrap(async (req, res) => {
   const patch = { ...req.body };
   // ne pas écraser un secret si le front renvoie le masque
   if (patch.access_token === '***') delete patch.access_token;
@@ -230,7 +231,11 @@ app.put('/api/config', wrap((req, res) => {
   if (patch.github_token === '***') delete patch.github_token;
   if (patch.confluence_token === '***') delete patch.confluence_token;
   const avant = getConfig();
+  // P8 : sous `secrets.expiration_obligatoire`, un nouveau jeton de forge sans date est refusé à la saisie.
+  await jetons.exigerExpiration(patch, avant);
   const c = updateConfig(patch);
+  // P8 : un jeton changé est relu sur sa forge (droits, expiration), sans faire attendre la réponse.
+  if (['access_token', 'github_token', 'gitlab_url', 'github_url'].some((k) => k in patch)) jetons.rafraichir({ force: true }).catch(() => {});
   i18n.setLang(c.language);   // les messages d'erreur suivent la nouvelle langue
   /* La cadence de synchro s'applique tout de suite, comme celle du rafraîchissement : la boucle
      gardait l'ancienne jusqu'au redémarrage, pendant que l'écran annonçait la nouvelle. */

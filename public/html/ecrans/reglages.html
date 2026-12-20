@@ -545,6 +545,21 @@
                 <div class="form-actions"><button type="submit" class="btn btn-danger" data-i18n="settings.security.totp.disable-submit">Désactiver la 2FA</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
             </form>
         </div>
+        <!-- « Oublier ce poste » (P8) : efface jetons, coffre et secrets de ce poste, puis liste les jetons à révoquer
+             côté forge (js/ecrans/reglages/securite.js). -->
+        <div class="form reglages-secu-bloc">
+            <h3 data-i18n="settings.security.forget.title">Oublier ce poste</h3>
+            <p class="muted" data-i18n="settings.security.forget.help">Efface de ce poste les jetons (forges, Jira, Confluence, plugins), le coffre et sa 2FA, et le secret des agents. Le travail (reviews, notes, sessions) reste. Les onglets ouverts se rechargeront. Les jetons restent valides sur les forges : la liste à révoquer s'affiche ensuite.</p>
+            <div class="form-actions"><button type="button" class="btn btn-danger" id="secuOublier"><span data-i18n="settings.security.forget.open">Oublier ce poste…</span></button></div>
+            <form id="secuFormOublier" class="reglages-secu-form" hidden>
+                <label><span data-i18n="settings.security.forget.confirm">Pour confirmer, tapez « oublier ce poste »</span> <input type="text" name="phrase" autocomplete="off" required /></label>
+                <div class="form-actions"><button type="submit" class="btn btn-danger" data-i18n="settings.security.forget.submit">Tout effacer</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
+            </form>
+            <div id="secuOubliResultat" hidden>
+                <p data-i18n="settings.security.forget.done">Ce poste a tout oublié. Révoquez maintenant ces jetons sur leur forge :</p>
+                <ul id="secuOubliListe"></ul>
+            </div>
+        </div>
         </div><!-- /sub-security -->
 
         <!-- Sous-onglet : Git — connexion GitLab + dossier de clonage (déplacés depuis Général),

@@ -122,7 +122,9 @@ function tunnel(proxy, cible, tlsOpts, timeoutMs) {
  * @returns {Promise<{ status: number, statusText: string, body: string, headers: import('node:http').IncomingHttpHeaders }>}
  */
 async function request(url, { method = 'GET', headers = {}, body, agent, proxy = null, tls: tlsOpts = {}, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
-  require('./sortie').controler(url, 'http');   // P7 : l'hôte sous la politique, avant toute connexion
+  const sortie = require('./sortie');
+  sortie.controler(url, 'http');           // P7 : l'hôte sous la politique, avant toute connexion
+  sortie.avantRequete(url, headers);       // P8 : un jeton refusé (401) n'est pas réessayé en boucle
   const u = new URL(url);
   const secure = u.protocol === 'https:';
   const p = proxy ? new URL(proxy) : null;
@@ -151,7 +153,7 @@ async function request(url, { method = 'GET', headers = {}, body, agent, proxy =
       /** @type {Buffer[]} */
       const morceaux = [];
       res.on('data', (c) => { morceaux.push(Buffer.isBuffer(c) ? c : Buffer.from(c)); });
-      res.on('end', () => resolve({
+      res.on('end', () => { sortie.apresRequete(url, headers, res.statusCode || 0); }); res.on('end', () => resolve({
         status: res.statusCode || 0,
         statusText: res.statusMessage || '',
         body: corpsDe(res, morceaux),

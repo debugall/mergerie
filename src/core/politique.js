@@ -124,7 +124,7 @@ const SCHEMA = {
   audit: { destination: T.destination, retention_jours: T.entier, entete: (v) => typeof v === 'string' && /^[\w-]+:\s*\S/.test(v),
     ca: (v) => typeof v === 'string' && /-----BEGIN CERTIFICATE-----/.test(v) },
   retention: { historique_jours: T.entier, mr_jours: T.entier, categories: T.joursCategories },
-  secrets: { coffre_obligatoire: T.bool },
+  secrets: { coffre_obligatoire: T.bool, expiration_obligatoire: T.bool },
   mises_a_jour: { autorisees: T.bool },
   forges: { hotes_autorises: T.listeTextes },
 };

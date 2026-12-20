@@ -21,6 +21,19 @@ const db = require('../db');
 const { t } = require('../core/i18n');
 
 const SECRETS_COEUR = ['access_token', 'github_token', 'jira_token', 'confluence_token'];
+
+/* LE COFFRE OBLIGATOIRE (P8, `secrets.coffre_obligatoire`) : tant qu'il n'est pas créé, les intégrations (forges,
+   Jira, Confluence, registres) refusent de partir — une seule cause, dite une fois par le bandeau, pas des pannes
+   éparses. Créer le coffre rétablit tout, sans redémarrage. */
+const coffreRequis = () => {
+  const politique = require('../core/politique');
+  return politique.appliquee() && politique.parametre('secrets', 'coffre_obligatoire') === true && !actif();
+};
+require('../core/sortie').ajouterGarde(({ canal }) => {
+  if ((canal !== 'http' && canal !== 'jira') || !coffreRequis()) return;
+  require('../core/politique').signalerRefus('coffre-obligatoire', { canal });
+  throw Object.assign(new Error(t('err.politique.coffre-obligatoire')), { status: 403, code: 'COFFRE_OBLIGATOIRE' });
+});
 const MDP_MIN = 8;
 /* N = 2^17 : ~0,3 s et 128 Mio par dérivation — le prix d'un essai pour qui a copié le fichier. */
 const KDF = { N: 131072, r: 8, p: 1 };
@@ -238,6 +251,12 @@ function reinitialiser(phrase) {
   if (!etaitOuvert) for (const fn of ecouteurs.deverrouillage) { try { fn(); } catch (e) { console.log(`[coffre] ${e.message}`); } }
   return etat();
 }
+/* « OUBLIER CE POSTE » (P8, `data/oubli.js`) : le coffre et sa 2FA détruits, sans phrase (l'appelant l'a exigée), et
+   sans rien rouvrir. Coffre inactif : rien à faire. */
+function effacer() {
+  db.prepare(`UPDATE coffre SET actif = 0, kdf = '', sel = '', iv = '', tag = '', donnees = '', totp = 0, updated_at = ? WHERE id = 1`).run(new Date().toISOString());
+  cle = null; contenu = null; totpEnAttente = null; echecs = 0; bloqueJusqua = 0;
+}
 /** Après une réinitialisation, l'écran ouvre les réglages au chargement, puis l'acquitte. */
 function acquitterRessaisir() { ressaisir = false; }
 
@@ -309,7 +328,7 @@ function surDeverrouillage(fn) { ecouteurs.deverrouillage.push(fn); }
 function surVerrouillage(fn) { ecouteurs.verrouillage.push(fn); }
 
 module.exports = {
-  SECRETS_COEUR, MDP_MIN, etat, actif, verrouille,
+  SECRETS_COEUR, MDP_MIN, coffreRequis, effacer, etat, actif, verrouille,
   jetonsCoeur, ecrireJetonsCoeur, magasinPlugins,
   activer, desactiver, changerMotDePasse, deverrouiller, verrouiller, reinitialiser, acquitterRessaisir,
   preparerTotp, activerTotp, desactiverTotp, codeTotp, verifierTotp, base32, deBase32,

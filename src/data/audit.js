@@ -220,6 +220,9 @@ const DU_BUS = {
   'conformite.etat': 'conformite.etat',
   'politique.expiration_proche': 'politique.expiration_proche',
   'jeton.rotation': 'jeton.rotation',
+  'jeton.rejete': 'jeton.rejete',
+  'jeton.expiration_proche': 'jeton.expiration_proche',
+  'poste.oubli': 'poste.oubli',
   'reseau.connexion': 'reseau.connexion',
 };
 let branche = false;

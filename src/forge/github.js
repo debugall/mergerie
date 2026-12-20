@@ -918,7 +918,30 @@ async function appartenanceOrganisation({ hote, token, organisation }) {
   return { login, membre: etat === 'active', raison: etat === 'active' ? null : `etat-${etat || 'inconnu'}` };
 }
 
+/* CE QUE LE JETON PEUT, ET JUSQU'À QUAND (P8, action 3) : un `GET /user`, dont on lit les en-têtes — `X-OAuth-Scopes`
+   (jetons classiques ; absent pour un jeton fin) et `github-authentication-token-expiration` (absent : sans date). */
+async function infoJeton(cfg) {
+  if (!cfg.github_token) return null;
+  const res = await request(`${apiBase(cfg)}/user`, { headers: {
+    Authorization: `Bearer ${cfg.github_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'mergerie',
+  } });
+  if (res.status === 401) return { valide: false };
+  if (res.status < 200 || res.status >= 300) return { valide: true, inconnu: true };
+  const h = res.headers || {};
+  const brut = h['x-oauth-scopes'];
+  const exp = h['github-authentication-token-expiration'];
+  let expire = null;
+  if (exp) { const d = new Date(String(exp).replace(' UTC', 'Z').replace(' ', 'T')); expire = Number.isNaN(d.getTime()) ? null : d.toISOString(); }
+  return {
+    valide: true,
+    fin: brut === undefined,   // jeton fin (fine-grained) : ses droits ne se lisent pas dans un en-tête
+    scopes: brut === undefined ? null : String(brut).split(',').map((s) => s.trim()).filter(Boolean),
+    expire_le: expire,
+  };
+}
+
 module.exports = {
+  infoJeton,
   appartenanceOrganisation,
   // mêmes noms que gitlab.js (contrat commun consommé via src/forge.js)
   listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches,

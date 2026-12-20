@@ -13,6 +13,7 @@ const http = require('http');
 function freshState() {
   return {
     token: 'test-token',
+    tokenInfo: null,         // /personal_access_tokens/self : { scopes, expires_at, name } ; null = 404 (GitLab ancien)
     projects: [],            // [{ id, path_with_namespace, name_with_namespace, http_url_to_repo, ssh_url_to_repo }]
     mrs: {},                 // project -> [mr]
     branches: {},            // project -> [{ name, default, protected, merged, commit:{ id, committed_date, author_name } }]
@@ -83,6 +84,7 @@ function handleGitlab(req, res, pathname, query, body) {
   let m;
   // Compte associé au jeton — sert à savoir quels commentaires sont les miens.
   if (seg === '/user') return json(res, 200, { id: 1, username: 'testeur', name: 'Testeur' });
+  if (seg === '/personal_access_tokens/self') return state.tokenInfo ? json(res, 200, state.tokenInfo) : json(res, 404, { message: '404 Not Found' });
   // GET /projects (liste des projets accessibles)
   if (seg.startsWith('/projects?') || seg === '/projects') return json(res, 200, paged(state.projects));
 

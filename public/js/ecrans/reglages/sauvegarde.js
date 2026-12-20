@@ -18,10 +18,14 @@ $('#btnBackup') && $('#btnBackup').addEventListener('click', (e) => busy(e.curre
     const nom = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
     telecharger(blob, nom ? nom[1] : 'mergerie-backup.zip');
     let detail = '';
+    let sansJetons = false;
     try {
       const brut = res.headers.get('X-Mergerie-Backup');
       if (brut) {
-        detail = JSON.parse(atob(brut))
+        const contenu = JSON.parse(atob(brut));
+        // Sous la politique (P8), les jetons en clair ne sont pas dans l'archive : il faudra les ressaisir.
+        sansJetons = contenu.some((c) => Array.isArray(c.jetons_retires));
+        detail = contenu
           .filter((c) => c.fichiers)
           .map((c) => `${c.nom} ${c.fichiers}`).join(' · ');
       }
@@ -29,7 +33,7 @@ $('#btnBackup') && $('#btnBackup').addEventListener('click', (e) => busy(e.curre
     if (info) {
       info.className = 'muted ok';
       info.textContent = tr('settings.backup.done', { size: Math.max(1, Math.round(blob.size / 1024)) })
-        + (detail ? ` — ${detail}` : '');
+        + (detail ? ` — ${detail}` : '') + (sansJetons ? ` — ${tr('settings.backup.no-tokens')}` : '');
     }
   } catch (err) {
     if (info) { info.className = 'muted err'; info.textContent = explainError(err.message); }

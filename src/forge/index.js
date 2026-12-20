@@ -56,5 +56,7 @@ function refUrl(cfg, repo, kind, name) {
 /* L'appartenance d'un jeton GitHub à une organisation (identité de l'agent Copilot, P2) : propre à GitHub, pas au
    dépôt — ce n'est pas une méthode du contrat commun des clients. */
 const appartenanceGithub = (args) => github.appartenanceOrganisation(args);
+/* Les droits et l'expiration du jeton d'une forge (P8) : même forme des deux côtés, `null` sans jeton. */
+const infoJeton = (cfg, forge) => (forgeOf(forge) === 'github' ? github.infoJeton(cfg) : gitlab.infoJeton(cfg));
 
-module.exports = { FORGES, forgeOf, clientFor, normalizeForge, isConfigured, label, refUrl, appartenanceGithub, gitlab, github };
+module.exports = { FORGES, forgeOf, clientFor, normalizeForge, isConfigured, label, refUrl, appartenanceGithub, infoJeton, gitlab, github };

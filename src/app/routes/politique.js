@@ -15,5 +15,14 @@ app.get('/api/politique', wrap((req, res) => {
   try { agentBloque = require('../../agent/copilot').blocageAgent(); } catch { /* base pas prête */ }
   let verifBloque = null;
   try { verifBloque = require('../../verify/isolation').blocage(); } catch { /* sonde impossible : le run le dira */ }
-  res.json({ ...e, imposes: politique.imposes(), ecarts, agent_bloque: agentBloque, verifs_auto_interdites: politique.verifsAutoInterdites(), verif_bloque: verifBloque });
+  /* P8 : le coffre exigé mais absent (le bandeau le dit, une fois pour toutes les intégrations), et l'état des jetons
+     de forge — lu en cache ; relu sur la forge une fois par jour au plus, sans faire attendre cette réponse. */
+  const coffre = require('../../data/coffre');
+  const jetons = require('../../data/jetons');
+  let etatJetons = [];
+  try { etatJetons = jetons.etat(); if (jetons.perime()) jetons.rafraichir().catch(() => {}); } catch { /* base pas prête */ }
+  res.json({
+    ...e, imposes: politique.imposes(), ecarts, agent_bloque: agentBloque, verifs_auto_interdites: politique.verifsAutoInterdites(), verif_bloque: verifBloque,
+    coffre_requis: coffre.coffreRequis(), jetons: etatJetons,
+  });
 }));

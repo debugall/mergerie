@@ -11,6 +11,7 @@ const http = require('http');
 function freshState() {
   return {
     token: 'gh-test-token',
+    userHeaders: {},         // en-têtes de GET /user : x-oauth-scopes, github-authentication-token-expiration
     repos: [],               // [{ id, full_name, clone_url, ssh_url, default_branch }]
     pulls: {},               // project -> [pr]
     prCommits: {},           // `${project}#${number}` -> [{ sha }] rendus par /pulls/:n/commits (le plus ancien d'abord)
@@ -81,7 +82,10 @@ function handle(req, res, pathname, query, body) {
     if (pathname.includes(frag)) return json(res, err.status || 500, err.body || { message: 'boom' });
   }
 
-  if (pathname === '/user') return json(res, 200, { login: 'testeur', id: 1 });
+  if (pathname === '/user') {
+    res.writeHead(200, { 'Content-Type': 'application/json', ...state.userHeaders });
+    return res.end(JSON.stringify({ login: 'testeur', id: 1 }));
+  }
   /* GraphQL, réduit à ce que le client demande : les fils de review d'une PR (id, résolu,
      premier commentaire) et les deux mutations de résolution. L'id de fil est `T<rootId>`. */
   if (pathname === '/graphql' && req.method === 'POST') {

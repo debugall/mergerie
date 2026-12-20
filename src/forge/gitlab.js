@@ -710,6 +710,18 @@ async function listAllMRs(cfg, project, { updatedAfter = null } = {}) {
     }));
 }
 
-module.exports = { approveMergeRequest, unapproveMergeRequest, approvalState, mrThumbs, addMrThumb, removeMrThumb, normaliserPouces, resolveDiscussion, pipelineStatus, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
+/* CE QUE LE JETON PEUT, ET JUSQU'À QUAND (P8, action 3) : `GET /personal_access_tokens/self` (GitLab ≥ 15.5). Un 404
+   (GitLab plus ancien) ou un jeton d'un autre type rend `inconnu`, jamais une erreur : on signale, on ne refuse pas. */
+async function infoJeton(cfg) {
+  if (!cfg.access_token) return null;
+  const res = await request(`${apiBase(cfg)}/personal_access_tokens/self`, { headers: { 'PRIVATE-TOKEN': cfg.access_token } });
+  if (res.status === 401) return { valide: false };
+  if (res.status < 200 || res.status >= 300) return { valide: true, inconnu: true };
+  let d = {};
+  try { d = JSON.parse(res.body); } catch { return { valide: true, inconnu: true }; }
+  return { valide: true, scopes: Array.isArray(d.scopes) ? d.scopes : null, expire_le: d.expires_at || null, nom: d.name || null };
+}
+
+module.exports = { infoJeton, approveMergeRequest, unapproveMergeRequest, approvalState, mrThumbs, addMrThumb, removeMrThumb, normaliserPouces, resolveDiscussion, pipelineStatus, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
   listBranchesFull, listTags, listProtectedBranches, listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits,
   createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents };

@@ -21,8 +21,8 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 const arg = process.argv[2];
-if (arg && !['demo', 'token', 'audit'].includes(arg)) {
-  console.error(`usage : mergerie [demo|token|audit verifier]\n  demo   base fictive, IA simulée, aucun jeton\n  token  affiche le jeton de session local (pour un curl à la main)\n  audit verifier  vérifie la chaîne du journal d'audit (lecture seule)\n  (rien) l'outil sur ~/.mergerie/data — MERGERIE_DATA_DIR pour choisir ailleurs`);
+if (arg && !['demo', 'token', 'audit', 'secrets'].includes(arg)) {
+  console.error(`usage : mergerie [demo|token|audit verifier|secrets purge]\n  demo   base fictive, IA simulée, aucun jeton\n  token  affiche le jeton de session local (pour un curl à la main)\n  audit verifier  vérifie la chaîne du journal d'audit (lecture seule)\n  secrets purge   « oublier ce poste » : efface jetons, coffre et secrets (--phrase "oublier ce poste")\n  (rien) l'outil sur ~/.mergerie/data — MERGERIE_DATA_DIR pour choisir ailleurs`);
   process.exit(arg === '--help' || arg === '-h' ? 0 : 2);
 }
 const demo = arg === 'demo';
@@ -49,6 +49,52 @@ if (arg === 'audit') {
   if (r.ok) { console.log(`chaîne intacte : ${r.lignes} ligne(s) dans ${dossier}`); process.exit(0); }
   console.error(`chaîne ROMPUE : ${r.rompue.fichier}, ligne ${r.rompue.ligne} (${{ chaine: 'ligne modifiée, retirée ou insérée avant elle', sequence: 'numéro de séquence discontinu' }[r.rompue.raison] || 'ligne illisible'}) — ${r.lignes} ligne(s) intactes avant`);
   process.exit(1);
+}
+
+/* `mergerie secrets purge` : « OUBLIER CE POSTE » (P8) — poste perdu, départ, compromission. Le serveur tourne : on
+   passe par son API (lui seul écrit la base et le jeton local). Il ne tourne pas : on efface hors ligne, avec le même
+   module. La phrase est demandée (ou `--phrase "oublier ce poste"`) : rien d'irréversible sur une faute de frappe.
+   Imprime les jetons à révoquer côté forge. */
+if (arg === 'secrets') {
+  if (process.argv[3] !== 'purge') { console.error('usage : mergerie secrets purge [--phrase "oublier ce poste"]'); process.exit(2); }
+  const dataDir = process.env.MERGERIE_DATA_DIR || path.join(os.homedir(), '.mergerie', 'data');
+  const i = process.argv.indexOf('--phrase');
+  const afficher = (r) => {
+    console.log('Ce poste a tout oublié : jetons, coffre, secrets. Le travail (reviews, notes, sessions) reste.');
+    if (!r.revoquer.length) { console.log('Aucun jeton n’était posé.'); return; }
+    console.log('Révoquez maintenant ces jetons sur leur forge — ils y sont encore valides :');
+    for (const x of r.revoquer) console.log(`  - ${x.quoi}${x.url ? ` : ${x.url}` : ''}`);
+  };
+  const purger = async (phrase) => {
+    let jeton = null;
+    try { jeton = fs.readFileSync(path.join(dataDir, 'local-token'), 'utf8').trim(); } catch { /* jamais lancé */ }
+    process.env.MERGERIE_DATA_DIR = dataDir;
+    const imposes = require(path.join(ROOT, 'src', 'core', 'politique.js')).parametre('reseau', 'port');
+    const port = Number(process.env.PORT || imposes || 4319);
+    if (jeton) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/api/securite/oublier`, {
+          method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${jeton}` }, body: JSON.stringify({ phrase }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { console.error(`✗ ${d.error || res.statusText}`); process.exit(1); }
+        afficher(d); process.exit(0);
+      } catch { /* serveur arrêté (ou autre poste) : hors ligne */ }
+    }
+    try {
+      const audit = require(path.join(ROOT, 'src', 'data', 'audit.js'));
+      if (audit.actif()) audit.brancher();
+      const r = require(path.join(ROOT, 'src', 'data', 'oubli.js')).oublier(phrase);
+      try { fs.rmSync(path.join(dataDir, 'local-token'), { force: true }); } catch { /* recréé au lancement */ }
+      afficher(r);
+      setTimeout(() => process.exit(0), 200);   // le temps que l'audit écrive son événement
+    } catch (e) { console.error(`✗ ${e.message}`); process.exit(1); }
+  };
+  if (i > 0) purger(process.argv[i + 1] || '');
+  else {
+    const rl = require('node:readline').createInterface({ input: process.stdin, output: process.stdout });
+    rl.question('Efface jetons, coffre et secrets de ce poste. Tapez « oublier ce poste » pour confirmer : ', (r) => { rl.close(); purger(r); });
+  }
 }
 
 /* ---------------------------------------------------------------- le `.env` du premier jour
@@ -139,33 +185,38 @@ function creerEnvSiAbsent() {
    courant, `~/.mergerie/.env`. */
 /* On l'écrit AVANT de le lire — c'est tout l'objet de l'opération : le premier lancement doit
    partir avec les bons réglages, pas au lancement suivant. */
-const neuf = demo ? null : creerEnvSiAbsent();
-if (neuf && neuf.erreur) {
-  console.warn(`⚠ .env non créé (${neuf.cible}) : ${neuf.erreur} — l'outil démarre avec les valeurs par défaut.`);
-} else if (neuf) {
-  console.log(neuf.agent
-    ? `.env créé (${neuf.cible}) : agent « ${neuf.agent.bin} » (${neuf.agent.chemin}), port 4319.`
-    : `.env créé (${neuf.cible}) — mais NI claude NI copilot n'ont été trouvés : l'écran le dira, et les rapports seront simulés d'ici là.`);
+/* `secrets purge` s'arrête de lui-même (asynchrone) : le serveur ne part pas derrière lui. */
+if (arg !== 'secrets') lancer();
+
+function lancer() {
+  const neuf = demo ? null : creerEnvSiAbsent();
+  if (neuf && neuf.erreur) {
+    console.warn(`⚠ .env non créé (${neuf.cible}) : ${neuf.erreur} — l'outil démarre avec les valeurs par défaut.`);
+  } else if (neuf) {
+    console.log(neuf.agent
+      ? `.env créé (${neuf.cible}) : agent « ${neuf.agent.bin} » (${neuf.agent.chemin}), port 4319.`
+      : `.env créé (${neuf.cible}) — mais NI claude NI copilot n'ont été trouvés : l'écran le dira, et les rapports seront simulés d'ici là.`);
+  }
+
+  const duShell = { ...process.env };
+  try { process.loadEnvFile(); } catch { /* pas de `.env` dans ce dossier : le cas courant */ }
+  const duDossier = { ...process.env };
+  try { process.loadEnvFile(FICHIER_ENV_UTILISATEUR); } catch { /* pas encore écrit (démo), ou illisible */ }
+  Object.assign(process.env, duDossier, duShell);
+
+  const env = { ...process.env };
+  env.MERGERIE_DATA_DIR = env.MERGERIE_DATA_DIR || path.join(os.homedir(), '.mergerie', demo ? 'demo' : 'data');
+  if (demo) Object.assign(env, { MERGERIE_DEMO: '1', COPILOT_DRY_RUN: '1' });
+  /* LA DÉMO EFFACE SON DOSSIER avant de le resemer. Tant que le `.env` était ignoré, ce dossier
+     était toujours ~/.mergerie/demo ; il peut désormais venir du fichier, alors on le NOMME. */
+  if (demo) console.log(`démo : ${env.MERGERIE_DATA_DIR} est effacé, puis resemé`);
+
+  const nodeArgs = (file) => ['--env-file-if-exists=.env', path.join(ROOT, file)];
+  if (demo) {
+    const seed = spawnSync(process.execPath, nodeArgs(path.join('scripts', 'demo-seed.js')), { stdio: 'inherit', env });
+    if (seed.status !== 0) process.exit(seed.status || 1);
+  }
+  const server = spawn(process.execPath, nodeArgs(path.join('src', 'server.js')), { stdio: 'inherit', env });
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => server.kill(sig));
+  server.on('exit', (code, signal) => process.exit(code === null ? (signal ? 130 : 1) : code));
 }
-
-const duShell = { ...process.env };
-try { process.loadEnvFile(); } catch { /* pas de `.env` dans ce dossier : le cas courant */ }
-const duDossier = { ...process.env };
-try { process.loadEnvFile(FICHIER_ENV_UTILISATEUR); } catch { /* pas encore écrit (démo), ou illisible */ }
-Object.assign(process.env, duDossier, duShell);
-
-const env = { ...process.env };
-env.MERGERIE_DATA_DIR = env.MERGERIE_DATA_DIR || path.join(os.homedir(), '.mergerie', demo ? 'demo' : 'data');
-if (demo) Object.assign(env, { MERGERIE_DEMO: '1', COPILOT_DRY_RUN: '1' });
-/* LA DÉMO EFFACE SON DOSSIER avant de le resemer. Tant que le `.env` était ignoré, ce dossier
-   était toujours ~/.mergerie/demo ; il peut désormais venir du fichier, alors on le NOMME. */
-if (demo) console.log(`démo : ${env.MERGERIE_DATA_DIR} est effacé, puis resemé`);
-
-const nodeArgs = (file) => ['--env-file-if-exists=.env', path.join(ROOT, file)];
-if (demo) {
-  const seed = spawnSync(process.execPath, nodeArgs(path.join('scripts', 'demo-seed.js')), { stdio: 'inherit', env });
-  if (seed.status !== 0) process.exit(seed.status || 1);
-}
-const server = spawn(process.execPath, nodeArgs(path.join('src', 'server.js')), { stdio: 'inherit', env });
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => server.kill(sig));
-server.on('exit', (code, signal) => process.exit(code === null ? (signal ? 130 : 1) : code));

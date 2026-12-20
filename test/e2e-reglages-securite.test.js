@@ -187,6 +187,28 @@ describe('Réglages → Sécurité : coffre des jetons et 2FA', { skip: dispo ? 
     assert.equal(db.prepare('SELECT donnees FROM coffre WHERE id = 1').get().donnees, '');
   });
 
+  /* P8 : le bouton de l'écran, pas seulement la route. Le jeton local est renouvelé derrière : les tests suivants
+     n'appellent plus l'API. */
+  test('oublier ce poste : la phrase, puis la liste des jetons à révoquer avec leurs liens', async () => {
+    await app.configure();
+    db.prepare("INSERT OR REPLACE INTO plugin_secret (plugin, key, value, updated_at) VALUES ('hello', 'token', ?, '')").run(SECRET_PLUGIN);
+    await ouvrirSecurite();
+    await page.click('#secuOublier');
+    await page.fill('#secuFormOublier [name="phrase"]', 'non');
+    await page.click('#secuFormOublier button[type="submit"]');
+    await page.waitForSelector('.toast', { hasText: 'oublier ce poste', timeout: ATTENTE });
+    assert.equal(db.prepare('SELECT access_token FROM local_config WHERE id = 1').get().access_token, jeton, 'rien d’effacé');
+    await page.fill('#secuFormOublier [name="phrase"]', 'Oublier ce poste');
+    await page.click('#secuFormOublier button[type="submit"]');
+    await page.waitForSelector('#secuOubliResultat:not([hidden]) #secuOubliListe li', { timeout: ATTENTE });
+    const items = await page.$$eval('#secuOubliListe li', (li) => li.map((x) => x.textContent));
+    assert.ok(items.some((t) => t.startsWith('GitLab') && t.includes('/-/user_settings/personal_access_tokens')), items.join(' | '));
+    assert.ok(items.some((t) => t.startsWith('plugin hello')), items.join(' | '));
+    assert.equal(await page.isHidden('#secuFormOublier'), true);
+    assert.equal(db.prepare('SELECT access_token FROM local_config WHERE id = 1').get().access_token, '');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM plugin_secret').get().n, 0);
+  });
+
   test('le TOTP suit la RFC 6238 (vecteurs SHA-1, six chiffres)', () => {
     const secret = coffre.base32(Buffer.from('12345678901234567890'));
     assert.equal(coffre.codeTotp(secret, Math.floor(59 / 30)), '287082');

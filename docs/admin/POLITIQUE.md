@@ -83,7 +83,7 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
               "debit": { "ecritures_minute": 120, "lancements_minute": 30, "flux_sse": 32 }, "connexions": "signaler" },
   "audit": { "destination": "https://siem.acme.fr/ingest/mergerie", "entete": "Authorization: Bearer …", "retention_jours": 365 },
   "retention": { "historique_jours": 90, "mr_jours": 180, "categories": { "sessions": 90, "reviews": 365 } },
-  "secrets": { "coffre_obligatoire": true },
+  "secrets": { "coffre_obligatoire": true, "expiration_obligatoire": true },
   "mises_a_jour": { "autorisees": false },
   "forges": { "hotes_autorises": ["gitlab.acme.fr", "jira.acme.fr"] }
 }
@@ -368,6 +368,42 @@ rien n'est coupé sans `"connexions": "refuser"`. **Si elle porte `reseau.exposi
 démarre plus.
 
 **Preuve.** `test/e2e-reseau-politique.test.js`.
+
+### Secrets
+
+Chaque clé ne joue que si elle est posée ; plusieurs mesures jouent dès qu'une politique est appliquée.
+
+- **`secrets.coffre_obligatoire: true`** : tant que le coffre (Réglages → Sécurité) n'est pas activé, **aucune
+  intégration ne part** (forges, Jira, Confluence, registres, plugins) — le bandeau le dit une fois, au lieu d'une
+  erreur par écran ; le dépôt local, les notes et les reviews déjà faites restent. Écarts `coffre-absent` et
+  `coffre-verrouille` (coffre actif mais fermé : le fond attend le mot de passe maître).
+- **`secrets.expiration_obligatoire: true`** : un **nouveau** jeton de forge sans date d'expiration est refusé à la
+  saisie (403 `POLITIQUE_JETON`). Un jeton déjà en place n'est jamais coupé : il devient l'écart
+  `jeton-sans-expiration:<forge>`. Une forge qui ne dit rien (GitLab antérieur à 15.5) n'est pas un refus.
+- **Sous toute politique appliquée** :
+  - la **sauvegarde** (Réglages → Maintenance) ne contient plus les jetons en clair (forges, Jira, Confluence,
+    plugins) : ils sont retirés de la copie, jamais de la base du poste ; le coffre, chiffré, reste. Le `LISEZ-MOI`
+    et l'écran le disent : après restauration, il faut les ressaisir ;
+  - un jeton **refusé (401)** n'est plus rejoué en boucle : pause d'1 min, doublée à chaque refus jusqu'à 1 h, levée
+    dès qu'un autre jeton est saisi ou qu'un appel réussit. Événement `jeton.rejete` (audité) ;
+  - les **droits et l'expiration** des jetons GitLab et GitHub sont lus à la saisie puis une fois par jour, sans
+    appel de plus par rafraîchissement : droits au-delà du besoin (écart `jeton-droits-excessifs:<forge>`),
+    expiration sous 14 jours (bandeau, écart `jeton-expire-bientot:<forge>`, événement `jeton.expiration_proche`),
+    jeton refusé (bandeau, `jeton-rejete:<forge>`). Signalé, jamais coupé.
+- **Sans clé, pour tous** : un message d'erreur de l'API ne rend jamais un jeton (ceux du poste, par valeur, et tout
+  ce qui en a la forme) ; l'environnement d'un vérificateur ne reçoit jamais un jeton de Mergerie, même recopié dans
+  une variable — celles que l'utilisateur a déclarées pour sa commande restent ; **« Oublier ce poste »**
+  (Réglages → Sécurité, ou `mergerie secrets purge`) efface jetons, coffre et secret des agents, et donne la liste
+  des jetons à révoquer sur leur forge.
+
+Guides : `docs/admin/JETONS.md` (créer des jetons au plus juste), `docs/admin/COMPROMISSION.md` (poste perdu ou
+compromis).
+
+**Si votre politique porte déjà `secrets.coffre_obligatoire: true`** (l'exemple fourni la pose), un poste sans coffre
+voit ses intégrations suspendues avec cette version. **Sous toute politique**, la sauvegarde ne contient plus les
+jetons.
+
+**Preuve.** `test/e2e-secrets-politique.test.js`, `test/e2e-reglages-securite.test.js`.
 
 ### Audit
 
