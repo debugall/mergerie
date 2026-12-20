@@ -910,7 +910,7 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
     if (v.automatic || v.isolated_home || homeImpose) {
       homeIsole = fs.mkdtempSync(path.join(ensureDir(path.join(DATA_DIR, 'tmp')), 'verif-home-'));
       noter(t(v.automatic ? 'log.verify.home-isolated' : homeImpose && !v.isolated_home ? 'log.verify.home-isolated-policy' : 'log.verify.home-isolated-manual'));
-      politiqueVerif.preparerHome(homeIsole, noter);
+      politiqueVerif.preparerHome(homeIsole, noter, [...new Set(cibles.map((c) => projetDe(c.repo_id)).filter(Boolean))]);
     } else {
       // Un run à la main voit le vrai HOME — dit ici, pour qu'un verdict surprenant se relise avec ça.
       noter(t('log.verify.home-real'));

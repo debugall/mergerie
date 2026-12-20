@@ -207,8 +207,9 @@ effacé à la fin.
 - `home_fichiers` y recopie, en lecture seule, des fichiers du vrai HOME (un `.npmrc` de registre interne). Leur
   contenu n'est jamais journalisé, mais **le code du dépôt peut lire ce qu'ils portent** : c'est exactement ce que
   le HOME jetable cachait. Utilisez un jeton de registre **en lecture seule, propre aux vérificateurs**.
-- `home_caches` y lie des caches **propres aux vérificateurs** (`<données>/verif-caches/…`), jamais le vrai `~/.m2`
-  ou `~/.npm` du développeur, qu'une branche pourrait piéger. Les premiers runs retéléchargent tout. Valeurs
+- `home_caches` y lie des caches **propres aux vérificateurs et à chaque projet** (`<données>/verif-caches/<projet>/…`),
+  jamais le vrai `~/.m2` ou `~/.npm` du développeur, qu'une branche pourrait piéger. Entre les branches d'un même
+  projet, le cache reste commun : une branche peut y laisser un artefact que la suivante consommera. Les premiers runs retéléchargent tout. Valeurs
   usuelles : `.m2/repository`, `.gradle/caches`, `.npm`, `.cache/yarn`, `.pnpm-store`, `.cache/go-build`,
   `go/pkg/mod`, `.cargo/registry`, `.cache/pip` — sans elles, Go et Rust recompilent tout à chaque run.
 
@@ -228,7 +229,11 @@ pris en charge : sous `isolation`, ses vérificateurs s'arrêtent.
   est fermé, sauf les hôtes de `reseau_autorise`, joints par un proxy local à jeton (`HTTP(S)_PROXY`, `NO_PROXY`
   posés). Le journal nomme chaque hôte refusé. Un outil qui ignore ces variables échoue : Gradle demande
   `systemProp.https.proxyHost`/`proxyPort` dans `gradle.properties`.
-- **Docker** : le socket est fermé, sauf `docker: true` ou la liste des vérificateurs permis. **Docker permis veut
+- **Docker** : les moteurs de conteneurs sont fermés, sauf `docker: true` ou la liste des vérificateurs permis :
+  Docker Desktop, Colima, OrbStack, Rancher Desktop, Podman et containerd (rootful et rootless), les points d'accès
+  des contextes Docker, les cibles de `DOCKER_HOST` et `CONTAINER_HOST`, et l'API en TCP (2375, 2376 et le port
+  d'une cible locale). Un moteur installé ailleurs, sous un nom inconnu, n'est pas couvert : à fermer par
+  `lecture_interdite`. **Docker permis veut
   dire isolation levée** — un conteneur monte ce qu'il veut — et le journal du run le dit. testcontainers en a
   besoin ; sous Linux, un conteneur ouvert pendant le run reste de toute façon injoignable (seuls les ports ouverts
   au lancement sont relayés dans la sandbox).

@@ -64,6 +64,40 @@ function disponible() {
 }
 const oublier = () => { dispoCache = null; };
 
+/* LES MOTEURS DE CONTENEURS : Docker Desktop, Colima, OrbStack, Rancher Desktop, Podman, containerd (rootful et
+   rootless, sous le dossier d'exécution de l'utilisateur), les points d'accès des contextes Docker, et les cibles de
+   `DOCKER_HOST` / `CONTAINER_HOST`. Joindre l'un d'eux, c'est monter le poste entier dans un conteneur : fermés sauf
+   `docker` permis. Les dossiers sont fermés en entier (Colima ou Podman y rangent leurs sockets sous un nom variable).
+   Les ports TCP : 2375 et 2376, plus ceux que nomment ces cibles quand elles visent la machine elle-même. */
+function moteursConteneurs() {
+  const h = os.homedir();
+  const run = process.env.XDG_RUNTIME_DIR || (typeof process.getuid === 'function' ? `/run/user/${process.getuid()}` : '');
+  const sockets = ['/var/run/docker.sock', '/run/docker.sock', '/run/containerd', '/run/podman', '/run/docker',
+    path.join(h, '.docker', 'run'), path.join(h, '.colima'), path.join(h, '.orbstack'), path.join(h, '.rd'),
+    path.join(h, '.local', 'share', 'containers'), path.join(h, '.lima'),
+    path.join(h, 'Library', 'Containers', 'com.docker.docker', 'Data'),
+    ...(run ? ['docker.sock', 'docker', 'podman', 'containerd'].map((n) => path.join(run, n)) : [])];
+  const ports = new Set([2375, 2376]);
+  const cibles = [process.env.DOCKER_HOST, process.env.CONTAINER_HOST];
+  try {
+    const meta = path.join(h, '.docker', 'contexts', 'meta');
+    for (const d of fs.readdirSync(meta)) {
+      try {
+        const m = JSON.parse(fs.readFileSync(path.join(meta, d, 'meta.json'), 'utf8'));
+        for (const e of Object.values((m && m.Endpoints) || {})) cibles.push(e && e.Host);
+      } catch { /* contexte illisible */ }
+    }
+  } catch { /* pas de contexte */ }
+  for (const c of cibles) {
+    const s = String(c || '');
+    const u = /^unix:\/\/(.+)$/.exec(s);
+    if (u) { sockets.push(u[1]); continue; }
+    const tcp = /^(?:tcp|http|https):\/\/(?:localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0):(\d+)/i.exec(s);
+    if (tcp) ports.add(Number(tcp[1]));
+  }
+  return { sockets: [...new Set(sockets.map(reel))], ports: [...ports].sort((a, b) => a - b) };
+}
+
 /** Docker permis pour ce vérificateur ? `true`, ou la liste de leurs noms. */
 function dockerPermis(verifier) {
   const d = param('docker');
@@ -111,9 +145,10 @@ function contexte({ repos, home, verifier, cfg = {}, proxy = null, reseau = null
     reel(String((cfg && cfg.clone_path) || DEFAULT_CLONE_DIR)),
   ]);
   const docker = dockerPermis(verifier);
-  const sockets = docker ? [] : [...new Set(['/var/run/docker.sock', path.join(os.homedir(), '.docker', 'run', 'docker.sock')].map(reel))];
+  const moteurs = docker ? { sockets: [], ports: [] } : moteursConteneurs();
   if (reseau) lecture.add(reel(reseau.dir));
-  return { ecriture: [...ecriture], lecture: [...lecture], gitLecture: [...gitLecture], interdits: [...interdits], sockets, docker, proxy, reseau };
+  return { ecriture: [...ecriture], lecture: [...lecture], gitLecture: [...gitLecture], interdits: [...interdits],
+    sockets: moteurs.sockets, portsMoteurs: moteurs.ports, docker, proxy, reseau };
 }
 
 function ancetres(ctx) {
@@ -153,11 +188,13 @@ function profilMac(ctx) {
     ctx.gitLecture.length ? `(deny file-write* ${ctx.gitLecture.map((p) => `(subpath ${sb(p)})`).join(' ')})` : '',
     '(deny network-outbound)',
     '(allow network-outbound (remote ip "localhost:*") (remote unix-socket))',
+    // APRÈS la boucle locale : l'API des moteurs de conteneurs en TCP reste fermée.
+    ctx.portsMoteurs.length ? `(deny network-outbound ${ctx.portsMoteurs.map((p) => `(remote ip "localhost:${p}")`).join(' ')})` : '',
     /* Les agents : une socket Unix ne passe pas par le réseau. L'agent SSH de launchd (`SSH_AUTH_SOCK`), celui de
        GPG (`~/.gnupg/S.gpg-agent`) et toute socket sous une zone interdite signeraient pour le code du dépôt. */
     '(deny network-outbound (remote unix-socket (path-regex #"^/private/(tmp|var/run)/com\\.apple\\.launchd\\.[^/]+/Listeners$")))',
     `(deny network-outbound ${ctx.interdits.map((p) => `(remote unix-socket (subpath ${sb(p)}))`).join(' ')})`,
-    ...ctx.sockets.map((s) => `(deny network-outbound (remote unix-socket (path-literal ${sb(s)})))\n(deny file-read* (literal ${sb(s)}))`),
+    ...ctx.sockets.map((s) => `(deny network-outbound (remote unix-socket (subpath ${sb(s)})))\n(deny file-read-data (subpath ${sb(s)}))`),
   ].filter(Boolean).join('\n');
 }
 
@@ -176,7 +213,11 @@ function argsBwrap(ctx) {
     if (st.isDirectory()) a.push('--tmpfs', p);
     else a.push('--ro-bind', '/dev/null', p);
   }
-  for (const s of ctx.sockets) if (fs.existsSync(s)) a.push('--ro-bind', '/dev/null', s);
+  for (const s of ctx.sockets) {
+    let st;
+    try { st = fs.statSync(s); } catch { continue; }
+    a.push(...(st.isDirectory() ? ['--tmpfs', s] : ['--ro-bind', '/dev/null', s]));
+  }
   for (const p of ctx.lecture) if (fs.existsSync(p)) a.push('--ro-bind', p, p);
   if (ctx.reseau) a.push('--bind', ctx.reseau.dir, ctx.reseau.dir);
   for (const p of ctx.ecriture) { try { fs.mkdirSync(p, { recursive: true }); } catch { /* best-effort */ } a.push('--bind', p, p); }
@@ -193,7 +234,8 @@ function argsBwrap(ctx) {
 function envelopper(programme, args, ctx) {
   if (process.platform === 'darwin') return { programme: '/usr/bin/sandbox-exec', args: ['-p', profilMac(ctx), programme, ...args] };
   // Linux : la commande part derrière le relais, qui rouvre la boucle locale de l'hôte dans l'espace réseau vide.
-  const carte = (ctx.reseau && ctx.reseau.carte) || [];
+  const fermes = new Set(ctx.portsMoteurs || []);
+  const carte = ((ctx.reseau && ctx.reseau.carte) || []).filter(([port]) => !fermes.has(port));
   return { programme: 'bwrap', args: [...argsBwrap(ctx), process.execPath, RELAIS, JSON.stringify(carte), '--', programme, ...args] };
 }
 

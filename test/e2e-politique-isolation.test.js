@@ -220,9 +220,29 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
     relire({ verificateurs: { isolation: true } });
     const ctx = isolation.contexte({ repos: [], home: null, verifier: { name: 'v' } });
     assert.match(isolation.profilMac(ctx), /docker\.sock/);
+    // Les autres moteurs (Colima, OrbStack, Podman) et la cible de DOCKER_HOST aussi ; l'API Docker en TCP n'est pas relayée.
+    assert.match(isolation.profilMac(ctx), /\.colima/);
+    assert.match(isolation.profilMac(ctx), /\.orbstack/);
+    assert.match(isolation.profilMac(ctx), /localhost:2375/);
+    const avant = [process.env.DOCKER_HOST, process.env.CONTAINER_HOST];
+    process.env.DOCKER_HOST = 'unix:///opt/moteur/api.sock';
+    process.env.CONTAINER_HOST = 'tcp://127.0.0.1:2999';
+    try {
+      const p = isolation.profilMac(isolation.contexte({ repos: [], home: null, verifier: { name: 'v' } }));
+      assert.match(p, /\/opt\/moteur\/api\.sock/);
+      assert.match(p, /localhost:2999/, 'le port TCP d’un moteur local est fermé');
+    } finally {
+      for (const [k, v] of [['DOCKER_HOST', avant[0]], ['CONTAINER_HOST', avant[1]]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    }
+    const reseau = { dir: os.tmpdir(), carte: [[2375, '/x/2375.sock'], [5432, '/x/5432.sock']] };
+    const relayes = (c) => JSON.parse(isolation.envelopper.call(null, 'true', [], { ...c, reseau }).args.find((x) => /^\[\[/.test(x)) || '[]');
+    if (process.platform === 'linux') {
+      assert.deepEqual(relayes(ctx).map(([p]) => p), [5432], 'le port de l’API Docker n’est pas relayé');
+    }
     relire({ verificateurs: { isolation: true, docker: ['v'] } });
     const permis = isolation.contexte({ repos: [], home: null, verifier: { name: 'v' } });
     assert.ok(!/docker\.sock/.test(isolation.profilMac(permis)));
+    if (process.platform === 'linux') assert.deepEqual(relayes(permis).map(([p]) => p), [2375, 5432], 'Docker permis : relayé');
     assert.equal(isolation.dockerPermis({ name: 'autre' }), false);
   });
 });

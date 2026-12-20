@@ -28,6 +28,7 @@ const verifierenv = require('./verifierenv');
 const { normaliserCommande } = require('./verify');
 
 const CACHES_DIR = path.join(DATA_DIR, 'verif-caches');
+const cleProjets = (projets) => ([...new Set(projets || [])].sort().join('+') || '_').replace(/[^\w.+-]+/g, '_').slice(0, 200);
 const param = (champ) => politique.parametre('verificateurs', champ);
 
 /** L'empreinte d'une ligne de commande, la même sur tous les postes. */
@@ -83,9 +84,9 @@ const relatifSur = (rel) => typeof rel === 'string' && rel.trim() !== '' && !pat
 
 /**
  * Remplit un HOME jetable selon la politique : fichiers recopiés en lecture seule, caches liés.
- * @param {string} home @param {(l: string) => void} noter
+ * @param {string} home @param {(l: string) => void} noter @param {string[]} [projets] les projets du run
  */
-function preparerHome(home, noter = () => {}) {
+function preparerHome(home, noter = () => {}, projets = []) {
   const vrai = os.homedir();
   const copies = [];
   for (const rel of param('home_fichiers') || []) {
@@ -105,7 +106,10 @@ function preparerHome(home, noter = () => {}) {
   const caches = [];
   for (const rel of param('home_caches') || []) {
     if (!relatifSur(rel)) continue;
-    const dir = path.join(CACHES_DIR, rel.replace(/[\\/]+/g, '__'));
+    /* UN CACHE PAR PROJET : partagé, une branche d'un projet y déposerait un artefact que les runs d'un autre
+       projet consommeraient. Entre les branches d'un même projet, le cache reste commun — c'est son intérêt, et
+       la limite est dite dans le guide d'administration. */
+    const dir = path.join(CACHES_DIR, cleProjets(projets), rel.replace(/[\\/]+/g, '__'));
     fs.mkdirSync(dir, { recursive: true });
     const lien = path.join(home, rel);
     fs.mkdirSync(path.dirname(lien), { recursive: true });

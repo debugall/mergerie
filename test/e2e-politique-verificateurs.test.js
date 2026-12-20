@@ -236,7 +236,7 @@ describe('Politique — vérifications automatiques coupées', () => {
     assert.equal(vu.npmrc, 'registry=https://interne.test/\n', 'le fichier déclaré est là');
     assert.equal(vu.ecrit, false, 'en lecture seule');
     assert.equal(vu.secret, false, 'ce qui n’est pas déclaré ne passe pas');
-    assert.equal(fs.readFileSync(path.join(app.dataDir, 'verif-caches', '.cache-pol', 'trace'), 'utf8'), 'ok', 'le cache survit au HOME jetable');
+    assert.equal(fs.readFileSync(path.join(app.dataDir, 'verif-caches', 'grp_app', '.cache-pol', 'trace'), 'utf8'), 'ok', 'le cache survit au HOME jetable');
     assert.ok(!fs.existsSync(path.join(faux, '.cache-pol')), 'jamais le cache du vrai HOME');
     const log = String(verifications().at(-1).log || '') + JSON.stringify(verifications().at(-1));
     assert.ok(!log.includes('interne.test'), 'le contenu du fichier n’est jamais journalisé');
