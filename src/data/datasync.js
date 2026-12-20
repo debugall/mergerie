@@ -462,9 +462,11 @@ async function tourMaintenant() {
       await majCompteurs();
       if (!etatSync.enAvance) break;
       try {
+        const envoyes = etatSync.enAvance;
         await git(['push', 'origin', `HEAD:${branche()}`]);
         bilan.push = true;
         etatSync.dernierPush = new Date().toISOString();
+        require('../core/events').emit('partage.envoi', { commits: envoyes, branche: branche(), categories: [...(require('./categories').actives() || [])] }).catch(() => {});
         /* ET LES COMPTEURS SUIVENT. Ils avaient été relus JUSTE AVANT le push — c'est ainsi
            qu'on décide de pousser — et plus après : le pied de page annonçait donc « ↑1 » sur
            un dépôt qui venait d'envoyer, jusqu'au tour suivant. Un compteur qui ment sur ce

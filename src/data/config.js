@@ -524,7 +524,25 @@ function updateConfig(patchRecu) {
      ne doit pas les approuver en douce : le formulaire renvoie tous ses champs d'un coup, et
      cocher la langue n'est pas avoir lu « review automatique : activée ». */
   if (approbation.configApprouvee(current)) approbation.approuverConfig(configBrute());
+  auditerChangements(current, configBrute(), patch);
   return getConfig();
+}
+
+/* L'AUDIT (P6) : seules les valeurs qui CHANGENT, regroupées en un événement par écriture — la sauvegarde
+   automatique réécrit toutes les secondes des valeurs identiques, qui ne produisent rien. Un secret (jetons,
+   `agent_env`) n'a jamais sa valeur ici, ni avant ni après : seulement « changé ». Jeton au coffre, la base n'a
+   que du vide : un jeton FOURNI compte comme changé. */
+const SECRET_CONFIG = /(token|secret|password|_env$)/i;
+function auditerChangements(avant, apres, patch) {
+  const changes = [];
+  for (const k of Object.keys(patch)) {
+    if (!(k in apres)) continue;
+    const secret = SECRET_CONFIG.test(k);
+    const fourni = secret && coffre.SECRETS_COEUR.includes(k) && patch[k] != null && patch[k] !== '***' && String(patch[k]) !== '';
+    if (String(avant[k] ?? '') === String(apres[k] ?? '') && !fourni) continue;
+    changes.push(secret ? { cle: k, secret: true } : { cle: k, avant: avant[k] ?? null, apres: apres[k] ?? null });
+  }
+  if (changes.length) require('../core/events').emit('config.modification', { changes }).catch(() => {});
 }
 
 module.exports = { getConfig, configBrute, ecartsPolitique, updateConfig, destinationDe, CHAMPS_POSTE, normaliserEnvAgent, normaliserDelaiAgent, BACKENDS_AGENT };

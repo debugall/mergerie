@@ -321,7 +321,12 @@ async function runPrompt(prompt, cwd, meta = {}, onLog = () => {}) {
     output = mockReport(prompt, cwd, meta);
     onLog(t('log.copilot.mock-done', { n: output.length }));
   } else {
-    output = await runReal(prompt, cwd, onLog, meta);
+    const debut = Date.now();
+    const fin = (issue) => require('../core/events').emit('agent.fin', {
+      backend: require('./policy').backendDe(binActuel()), saveur: meta.saveur || meta.kind || null, duree_ms: Date.now() - debut, issue,
+      prompt: { sha256: require('crypto').createHash('sha256').update(String(prompt)).digest('hex'), taille: String(prompt).length },
+    }).catch(() => {});
+    try { output = await runReal(prompt, cwd, onLog, meta); fin('ok'); } catch (e) { fin('echec'); throw e; }
   }
   /* `meta.owner` : à QUI imputer cet appel. Sans lui, une review coûtait « la moyenne » et
      on ne pouvait pas dire laquelle avait été chère — alors que les sessions, elles, portent

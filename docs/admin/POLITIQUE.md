@@ -80,7 +80,7 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
     "signature": { "depuis": "4f2c9a1", "signataires": ["alice@acme.fr ssh-ed25519 AAAA…", "bob@acme.fr ssh-ed25519 AAAA…"] }
   },
   "reseau": { "exposition": false },
-  "audit": { "destination": "syslog", "retention_jours": 365 },
+  "audit": { "destination": "https://siem.acme.fr/ingest/mergerie", "entete": "Authorization: Bearer …", "retention_jours": 365 },
   "retention": { "historique_jours": 90, "mr_jours": 180, "categories": { "sessions": 90, "reviews": 365 } },
   "secrets": { "coffre_obligatoire": true },
   "mises_a_jour": { "autorisees": false },
@@ -136,7 +136,7 @@ toujours : un document dont la signature est cassée ne peut pas les autoriser.
   les autorise de nouveau, ou son retrait, les rend tels qu'ils étaient, et les lancements suspendus reprennent.
 
 Les autres paramètres sont lus et validés dès maintenant ; leur application arrive avec les chantiers
-suivants du plan de sécurité (réseau, audit, secrets).
+suivants du plan de sécurité (réseau, secrets).
 
 ### Agents
 
@@ -327,6 +327,20 @@ Chaque clé ne joue que si elle est posée ; sans elles, la synchronisation est 
   (sauvegardes, forks) ne sont pas touchées.
 
 **Preuve.** `test/e2e-partage-politique.test.js` : deux postes, un vrai dépôt, chaque épreuve ci-dessus.
+
+### Audit
+
+`audit.destination` (`syslog`, `syslog://hôte:port` sur TLS, `https://…`), `audit.entete` (en-tête d'authentification
+HTTPS), `audit.ca` (autorité PEM du SIEM) et `audit.retention_jours` activent le **journal d'audit** : une ligne JSON
+chaînée par décision qui compte (lancements d'agent, commandes, réglages modifiés, refus, synchronisation, coffre),
+expurgée de tout secret, expédiée au SIEM sans jamais bloquer le poste, et un état de conformité
+(`GET /api/conformite`, événement `conformite.etat` toutes les heures). Sans ces clés, aucun fichier ni connexion.
+Schéma, événements, expédition, intégrité (`mergerie audit verifier`) et règles d'alerte : `docs/admin/AUDIT.md`.
+
+**Si votre politique porte déjà une clé `audit`** (l'exemple fourni pose `destination`), elle se met à journaliser et
+à expédier avec cette version.
+
+**Preuve.** `test/e2e-audit.test.js`.
 
 ### Superposer à la lecture, refuser à l'écriture
 

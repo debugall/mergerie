@@ -115,6 +115,7 @@ require('./app/routes/agent-passes');
 require('./app/routes/agents');
 require('./app/routes/coffre');
 require('./app/routes/config');
+require('./app/routes/conformite');
 require('./app/routes/croisements');
 require('./app/routes/tests-touches');
 require('./app/routes/dependances');
@@ -327,8 +328,26 @@ function annoncerPolitique() {
     const b = require('./verify/isolation').blocage();
     if (b) console.log(`  ⚠ politique : vérificateurs bloqués — ${t(b.raison === 'limites-systemd' ? 'err.politique.limites-systemd' : `err.politique.isolation.${b.raison}`)}`);
   } catch { /* le run le dira */ }
+  try { demarrerAudit(); } catch (err) { console.log(`[audit] ${err.message}`); }   // avant les émissions : elles y entrent
   events.emit('politique.chargement', { ...politique.etat(), parametres: undefined, ecarts }).catch(() => {});
   if (ecarts.length) events.emit('politique.ecart', { version: e.version, ecarts }).catch(() => {});
+}
+
+/* L'AUDIT (P6) : sans clé `audit` dans la politique, rien — ni fichier, ni connexion, ni minuterie. Avec : les
+   abonnés au bus (écriture locale, jamais de réseau), l'expédition à part, l'état de conformité toutes les heures
+   et à chaque bascule de la politique. */
+let auditDemarre = false;
+function demarrerAudit() {
+  const audit = require('./data/audit');
+  if (!audit.actif()) return;
+  audit.brancher();
+  if (!auditDemarre) {
+    auditDemarre = true;
+    audit.ecrire('mergerie.demarrage', { version: require('../package.json').version, node: process.version, plateforme: process.platform, expose: HOST_EXPOSED });
+    audit.retenir();
+  }
+  require('./data/audit-envoi').demarrer();
+  require('./agent/etat-conformite').demarrer({ expose: HOST_EXPOSED });
 }
 
 /* CE QUI TOURNE EN FOND AVEC LES JETONS : rafraîchissements, surveillance Jira, agents et sessions
@@ -429,6 +448,11 @@ module.exports = {
   etatFond: () => ({ fond: fondDemarre, menage: Boolean(retentionTimer && archiveTimer) }),
   async close() {
     await events.emit('app.shutdown', {}).catch(() => {});
+    if (auditDemarre) {
+      require('./data/audit').ecrire('mergerie.arret', {});
+      require('./agent/etat-conformite').arreter();
+      await require('./data/audit-envoi').arreter(2000);   // borné : ce qui n'est pas parti partira au prochain démarrage
+    }
     await plugins.arreter().catch(() => {});
     planification.arreterAutoRefresh();
     // Un timer oublié garde le process en vie : la suite de tests ne rendrait jamais la main.

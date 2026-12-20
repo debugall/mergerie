@@ -286,6 +286,10 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
       return { erreur: `${d.programme} : ${res.erreurLancement} — vérifie le PATH du serveur, ou déclare les variables d'environnement du vérificateur` };
     }
     const resultat = { command: brut, repo: r.name, code: res.code, duration_ms: res.duration_ms, output: res.output, ...(globale ? { global: true } : {}) };
+    // L'audit (P6) : la commande, son dépôt et son commit, son issue — jamais sa sortie.
+    require('../core/events').emit('verify.commande', {
+      verificateur: verifier.name, commande: brut, depot: r.name, commit: r.sha || null, code: res.code, duree_ms: res.duration_ms,
+    }).catch(() => {});
     etat.get(r.name).resultats.push(resultat);
     tous.push(resultat);
     if (res.timedOut) return { erreur: `délai dépassé (${verifier.timeout_s} s) pendant « ${brut} »` };

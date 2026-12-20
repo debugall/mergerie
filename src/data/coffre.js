@@ -207,7 +207,12 @@ function deverrouiller(mdp, code = '') {
   const l = ligne();
   const k = deriver(mdp, Buffer.from(l.sel, 'base64'), JSON.parse(l.kdf || '{}'));
   const c = dechiffrer(k, l);
-  if (!c || (l.totp === 1 && !verifierTotp(c.totp, code))) { noterEchec(); throw erreur('bad-credentials', null, 403); }
+  if (!c || (l.totp === 1 && !verifierTotp(c.totp, code))) {
+    noterEchec();
+    require('../core/events').emit('coffre.echec', { echecs, bloque_s: attenteRestante() }).catch(() => {});
+    throw erreur('bad-credentials', null, 403);
+  }
+  require('../core/events').emit('coffre.deverrouillage', { totp: l.totp === 1, echecs_avant: echecs }).catch(() => {});
   echecs = 0; bloqueJusqua = 0;
   cle = k; contenu = c;
   for (const fn of ecouteurs.deverrouillage) { try { fn(); } catch (e) { console.log(`[coffre] ${e.message}`); } }

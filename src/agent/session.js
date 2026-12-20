@@ -283,7 +283,20 @@ function enrichCopilotError(e, bootstrap, home) {
  * le mode large de `COPILOT_ARGS` ; une saveur inconnue garde l'écriture. `addDirs` : dossiers
  * hors du cwd que la lecture doit pouvoir ouvrir.
  */
-async function runInSession({ key, handle, prompt: promptRecu, cwd, resume = false, onLog = () => {}, options, saveur, addDirs, onHandle }) {
+/* L'AUDIT (P6) : la fin de chaque passe — durée, coût, issue, empreinte et taille du prompt et de la réponse,
+   jamais leur texte. Émis sans attendre : le bus attend ses abonnés, la session ne les attend pas. */
+async function runInSession(o) {
+  const debut = Date.now();
+  const fin = (issue, r) => require('../core/events').emit('agent.fin', {
+    backend: backendName(), saveur: o.saveur || null, cle: o.key != null ? String(o.key) : null, reprise: !!o.resume,
+    duree_ms: Date.now() - debut, cout_usd: r && r.costUsd != null ? r.costUsd : null, issue,
+    prompt: empreinte(o.prompt), reponse: r ? empreinte(r.text) : null,
+  }).catch(() => {});
+  try { const r = await runInSessionBrut(o); fin('ok', r); return r; } catch (e) { fin('echec', null); throw e; }
+}
+const empreinte = (s) => (s == null ? null : { sha256: crypto.createHash('sha256').update(String(s)).digest('hex'), taille: String(s).length });
+
+async function runInSessionBrut({ key, handle, prompt: promptRecu, cwd, resume = false, onLog = () => {}, options, saveur, addDirs, onHandle }) {
   const backend = backendName();
   if (!reprenable()) throw new Error(t('err.agent.backend', { bin: copilot.COPILOT_BIN, backend: backendCourant().label }));
   agentpolicy.exigerBudget();                // le plafond du jour, avant de dépenser

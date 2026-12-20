@@ -130,7 +130,8 @@ const jetonDe = (env) => JETONS.map((k) => env[k]).find((v) => v && String(v).tr
     binaire change. Ne refuse rien : c'est le contrôle qui refuse, avec la raison. */
 async function preparer(bin, backend, env = process.env) {
   if (!politique.appliquee()) return;
-  if (controleBinaireDemande()) {
+  // Sous audit (P6), la version et l'empreinte du binaire vont dans `agent.lancement` : relues une fois, en cache.
+  if (controleBinaireDemande() || require('../data/audit').actif()) {
     const k = cleDe(bin);
     if (k && !cache.has(k.cle)) {
       let sortie = await versionAsync(k.resolu);

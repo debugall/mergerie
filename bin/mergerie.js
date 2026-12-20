@@ -21,8 +21,8 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 const arg = process.argv[2];
-if (arg && !['demo', 'token'].includes(arg)) {
-  console.error(`usage : mergerie [demo|token]\n  demo   base fictive, IA simulée, aucun jeton\n  token  affiche le jeton de session local (pour un curl à la main)\n  (rien) l'outil sur ~/.mergerie/data — MERGERIE_DATA_DIR pour choisir ailleurs`);
+if (arg && !['demo', 'token', 'audit'].includes(arg)) {
+  console.error(`usage : mergerie [demo|token|audit verifier]\n  demo   base fictive, IA simulée, aucun jeton\n  token  affiche le jeton de session local (pour un curl à la main)\n  audit verifier  vérifie la chaîne du journal d'audit (lecture seule)\n  (rien) l'outil sur ~/.mergerie/data — MERGERIE_DATA_DIR pour choisir ailleurs`);
   process.exit(arg === '--help' || arg === '-h' ? 0 : 2);
 }
 const demo = arg === 'demo';
@@ -37,6 +37,18 @@ if (arg === 'token') {
     console.error(`Jeton introuvable (${fichier}) — lance d'abord \`mergerie\`, ou pose MERGERIE_DATA_DIR sur le bon dossier.`);
     process.exit(1);
   }
+}
+
+/* `mergerie audit verifier` : la chaîne du journal d'audit (P6), en lecture seule — rien d'autre de `src/` n'est
+   chargé, ni la base, ni la politique ; le serveur peut tourner pendant ce temps (il est le seul écrivain). */
+if (arg === 'audit') {
+  if (process.argv[3] !== 'verifier') { console.error('usage : mergerie audit verifier'); process.exit(2); }
+  const dataDir = process.env.MERGERIE_DATA_DIR || path.join(os.homedir(), '.mergerie', 'data');
+  const dossier = path.join(dataDir, 'audit');
+  const r = require(path.join(ROOT, 'src', 'core', 'audit-chaine.js')).verifier(dossier);
+  if (r.ok) { console.log(`chaîne intacte : ${r.lignes} ligne(s) dans ${dossier}`); process.exit(0); }
+  console.error(`chaîne ROMPUE : ${r.rompue.fichier}, ligne ${r.rompue.ligne} (${r.rompue.raison === 'chaine' ? 'ligne modifiée, retirée ou insérée avant elle' : 'ligne illisible'}) — ${r.lignes} ligne(s) intactes avant`);
+  process.exit(1);
 }
 
 /* ---------------------------------------------------------------- le `.env` du premier jour

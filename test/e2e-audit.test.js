@@ -1,0 +1,309 @@
+'use strict';
+/* LE JOURNAL D'AUDIT ET SON EXPÉDITION (secu_action_plan.md, P6).
+ *
+ *   - sans clé `audit` dans la politique, rien : ni fichier, ni connexion ;
+ *   - avec : les événements attendus, corrélés (utilisateur, dépôt, commit), dans un journal chaîné ;
+ *   - aucun secret dans l'audit — un jeton connu, posé dans la configuration, un prompt et une erreur ;
+ *   - un collecteur syslog TLS reçoit ; coupé, la file attend, puis se vide ; pleine, elle écarte et le dit ;
+ *   - un SIEM injoignable ne retient ni un geste, ni l'arrêt ;
+ *   - une ligne modifiée à la main est détectée (`mergerie audit verifier`) ; un second processus n'écrit pas. */
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+const tls = require('node:tls');
+const { execFileSync, spawnSync } = require('node:child_process');
+const { preparerPolitique } = require('./helpers/politique');
+const { startApp, poserIdentiteGit, attendreServeur, ROOT } = require('./helpers/app');
+const { creerFauxAgent } = require('./helpers/faux-agent');
+
+const JETON = 'glpat-AUDITaudit0123456789xyz';
+const JETON_GH = 'ghp_AuditAuditAuditAuditAuditAudit012345';
+
+/* Un certificat jetable pour le collecteur (openssl : présent sur macOS et dans node:22). */
+function certificat() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-tls-'));
+  const r = spawnSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes',
+    '-keyout', path.join(dir, 'k.pem'), '-out', path.join(dir, 'c.pem'), '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'pipe' });
+  if (r.status !== 0) return null;
+  return { key: fs.readFileSync(path.join(dir, 'k.pem'), 'utf8'), cert: fs.readFileSync(path.join(dir, 'c.pem'), 'utf8') };
+}
+
+/* Un collecteur syslog TLS (RFC 5425 : trames « longueur message »). */
+function collecteur(cle) {
+  const recus = [];
+  const sockets = new Set();
+  const serveur = tls.createServer({ key: cle.key, cert: cle.cert }, (s) => {
+    sockets.add(s);
+    let tampon = Buffer.alloc(0);   // en OCTETS : la longueur RFC 5425 compte des octets, pas des caractères
+    s.on('data', (d) => {
+      tampon = Buffer.concat([tampon, d]);
+      for (;;) {
+        const m = /^(\d+) /.exec(tampon.toString('latin1', 0, 12));
+        if (!m || tampon.length < m[0].length + Number(m[1])) break;
+        const msg = tampon.toString('utf8', m[0].length, m[0].length + Number(m[1]));
+        tampon = tampon.subarray(m[0].length + Number(m[1]));
+        recus.push(JSON.parse(msg.slice(msg.indexOf('{'))));
+      }
+    });
+    s.on('close', () => sockets.delete(s));
+  });
+  return {
+    recus,
+    ecouter: (port = 0) => new Promise((r) => serveur.listen(port, '127.0.0.1', () => r(serveur.address().port))),
+    fermer: () => new Promise((r) => { for (const s of sockets) s.destroy(); serveur.close(() => r()); }),
+  };
+}
+
+const cle = certificat();
+
+describe('Audit (P6)', { skip: cle ? false : 'openssl absent' }, () => {
+  let pol; let app; let politique; let audit; let envoi; let events; let col; let port;
+  let faux; let mrId; let distant; let head;
+  const relire = (contenu) => { if (contenu === null) pol.retirer(); else pol.poser(contenu); return politique.relire(); };
+  const dossier = () => path.join(app.dataDir, 'audit');
+  const lignes = () => {
+    try {
+      return fs.readdirSync(dossier()).filter((f) => f.endsWith('.jsonl')).sort()
+        .flatMap((f) => fs.readFileSync(path.join(dossier(), f), 'utf8').split('\n').filter(Boolean));
+    } catch { return []; }
+  };
+  const evenements = (type) => lignes().map((l) => JSON.parse(l)).filter((e) => !type || e.type === type);
+  // Le bus appelle ses abonnés en différé : on attend la ligne, jamais on ne parie sur l'instant.
+  const attendre = (type, n = 1) => attendreServeur(async () => evenements(type).length >= n, `${n} × ${type} dans l'audit`, 30000);
+  const AUDIT = () => ({ audit: { destination: `syslog://127.0.0.1:${port}`, ca: cle.cert, retention_jours: 30 } });
+  const calme = () => attendreServeur(async () => {
+    const { body } = await app.api('GET', '/api/status');
+    return !body.running && !body.queued;
+  }, 'la file est vide', 90000);
+  const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
+
+  before(async () => {
+    pol = preparerPolitique();
+    delete process.env.MERGERIE_SECURITY_POLICY;
+    // Le `.env` d'un poste de dev peut poser des arguments larges : sous politique, ils bloqueraient les lancements (P1).
+    process.env.AGENT_ARGS = '';
+    process.env.COPILOT_ARGS = '';
+    app = await startApp();
+    /* eslint-disable global-require */
+    politique = require('../src/core/politique');
+    audit = require('../src/data/audit');
+    envoi = require('../src/data/audit-envoi');
+    events = require('../src/core/events');
+    /* eslint-enable global-require */
+    col = collecteur(cle);
+    port = await col.ecouter();
+    distant = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-depot-'));
+    git(distant, 'init', '-q', '-b', 'main');
+    poserIdentiteGit(distant);
+    fs.writeFileSync(path.join(distant, 'a.txt'), 'base\n');
+    git(distant, 'add', '-A'); git(distant, 'commit', '-qm', 'base');
+    git(distant, 'checkout', '-q', '-b', 'feat');
+    fs.writeFileSync(path.join(distant, 'a.txt'), 'tete\n');
+    git(distant, 'add', '-A'); git(distant, 'commit', '-qm', 'tete');
+    head = git(distant, 'rev-parse', 'HEAD');
+    git(distant, 'checkout', '-q', 'main');
+    await app.configure({ review_explain: '0' });
+    await app.api('POST', '/api/repos', { project: 'grp/audit', url: distant });
+    app.state.projects = [{ id: 1, path_with_namespace: 'grp/audit', http_url_to_repo: distant }];
+    app.state.mrs['grp/audit'] = [{
+      iid: 4, title: 'Tête', state: 'opened', source_branch: 'feat', target_branch: 'main',
+      web_url: 'http://x/4', sha: head, created_at: new Date().toISOString(), author: { name: 'A' },
+    }];
+    await app.api('POST', '/api/discover');
+    mrId = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 4).id;
+  });
+  after(async () => {
+    pol.retirer();
+    politique.relire();
+    try { await calme(); } catch { /* on coupe quand même */ }
+    await app.stop();
+    await col.fermer();
+  });
+
+  test('sans clé `audit` : ni fichier, ni connexion — même sous une politique', async () => {
+    assert.equal((await app.api('PUT', '/api/config', { agent_name: 'avant', access_token: JETON })).status, 200);
+    relire({ agents: { mode: 'secure' } });
+    assert.equal(audit.actif(), false);
+    assert.equal((await app.api('PUT', '/api/config', { agent_name: 'sans-audit' })).status, 200);
+    assert.equal(fs.existsSync(dossier()), false, 'aucun dossier d’audit');
+    assert.equal(col.recus.length, 0);
+    const c = await app.api('GET', '/api/conformite');
+    assert.equal(c.status, 200);
+    assert.equal(c.body.audit.actif, false);
+  });
+
+  test('avec la clé : démarrage, conformité, et l’état de conformité sans aucun secret', async () => {
+    relire({ agents: { mode: 'secure' }, ...AUDIT() });
+    assert.equal(audit.actif(), true);
+    await attendre('mergerie.demarrage');
+    await attendre('politique.chargement');
+    await attendre('conformite.etat');
+    const e = evenements('mergerie.demarrage')[0];
+    assert.equal(e.v, 1);
+    assert.match(e.id, /^[0-9A-HJKMNP-TV-Z]{26}$/);
+    assert.match(e.poste_id, /^[0-9a-f]{16}$/);
+    assert.ok(e.utilisateur && typeof e.utilisateur.compte === 'string');
+    assert.equal(e.politique, 'test-1');
+    const c = await app.api('GET', '/api/conformite');
+    assert.equal(c.body.politique.etat, 'appliquee');
+    assert.equal(c.body.audit.actif, true);
+    assert.equal(c.body.mode, 'gere');
+    assert.ok(!JSON.stringify(c.body).includes(JETON));
+  });
+
+  test('config.modification : seules les valeurs qui changent, un jeton jamais en clair', async () => {
+    const avant = evenements('config.modification').length;
+    assert.equal((await app.api('PUT', '/api/config', { agent_name: 'audite', access_token: JETON_GH })).status, 200);
+    await attendre('config.modification', avant + 1);
+    const apres = evenements('config.modification');
+    assert.equal(apres.length, avant + 1);
+    const changes = apres[apres.length - 1].donnees.changes;
+    assert.ok(changes.some((x) => x.cle === 'agent_name'), JSON.stringify(apres.map((x) => x.donnees)));
+    assert.deepEqual(changes.find((x) => x.cle === 'agent_name'), { cle: 'agent_name', avant: 'sans-audit', apres: 'audite' });
+    assert.deepEqual(changes.find((x) => x.cle === 'access_token'), { cle: 'access_token', secret: true });
+    // Dix sauvegardes identiques (la sauvegarde automatique) : rien.
+    for (let i = 0; i < 10; i++) assert.equal((await app.api('PUT', '/api/config', { agent_name: 'audite' })).status, 200);
+    // Un repère écrit APRÈS les dix sauvegardes, par le même bus : quand il est là, tout ce qui précède y serait.
+    await events.emit('politique.refus', { quoi: 'repere' });
+    await attendre('securite.refus');
+    assert.equal(evenements('config.modification').length, avant + 1);
+  });
+
+  test('securite.refus : `--yolo` sous mode sécurisé, et l’émetteur du bus garde son nom', async () => {
+    const vus = [];
+    const off = events.on('politique.refus', (p) => { vus.push(p); });
+    const r = await app.api('PUT', '/api/config', { agent_args: '--yolo' });
+    off();
+    assert.equal(r.status, 403);
+    assert.equal(vus.length, 1, 'le bus parle toujours de `politique.refus`');
+    await attendreServeur(async () => evenements('securite.refus').some((x) => x.donnees.quoi === 'config'), 'le refus est audité', 30000);
+    const refus = evenements('securite.refus').filter((x) => x.donnees.quoi === 'config');
+    assert.equal(refus[refus.length - 1].donnees.quoi, 'config');
+  });
+
+  test('agent.lancement et agent.fin : une review par un vrai processus, prompt réduit à son empreinte', async () => {
+    process.env.COPILOT_DRY_RUN = '0';
+    faux = creerFauxAgent(fs.mkdtempSync(path.join(app.dataDir, 'faux-agent-')));
+    faux.jouer('bien');
+    assert.equal((await app.api('PUT', '/api/config', { agent_bin: faux.bin })).status, 200);
+    const r = await app.api('POST', `/api/mrs/${mrId}/review`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await calme();
+    process.env.COPILOT_DRY_RUN = '1';
+    const mr = app.db.prepare('SELECT last_error FROM mr WHERE id = ?').get(mrId);
+    assert.equal(mr.last_error, null, `la review passe (${faux.appels().length} appel(s)) ${mr.last_error}`);
+    await attendre('agent.lancement');
+    await attendre('agent.fin');
+    const lancements = evenements('agent.lancement');
+    assert.ok(lancements[lancements.length - 1].donnees.empreinte, 'avec l’empreinte du binaire');
+    const fins = evenements('agent.fin');
+    const f = fins[fins.length - 1].donnees;
+    assert.equal(f.issue, 'ok');
+    assert.match(f.prompt.sha256, /^[0-9a-f]{64}$/);
+    assert.ok(f.prompt.taille > 0);
+  });
+
+  test('commande.execution : un vérificateur — utilisateur, dépôt, commit', async () => {
+    const repoId = (await app.api('GET', '/api/repos')).body.find((x) => x.project === 'grp/audit').id;
+    const v = await app.api('POST', '/api/verifiers', {
+      name: 'audit-v', kind: 'commands', commands: ['true'], timeout_s: 60, run_base: false,
+      repos: [{ repo_id: repoId, mode: 'worktree' }],
+    });
+    assert.equal(v.status, 200, JSON.stringify(v.body));
+    const r = await app.api('POST', `/api/mrs/${mrId}/verify`, { verifier_id: v.body.id });
+    assert.ok([200, 202].includes(r.status), JSON.stringify(r.body));
+    await attendreServeur(async () => evenements('commande.execution').length > 0, 'la commande est journalisée', 90000);
+    await calme();
+    const c = evenements('commande.execution').pop();
+    assert.equal(c.donnees.commande, 'true');
+    assert.equal(c.donnees.depot, 'grp/audit');
+    assert.equal(c.donnees.commit, head);
+    assert.equal(c.donnees.code, 0);
+    assert.ok(c.utilisateur.compte);
+  });
+
+  test('aucun secret dans tout l’audit : ni en clair, ni dans une erreur, ni dans un prompt', async () => {
+    // Une erreur et un refus qui portent le jeton : l'audit les masque.
+    await events.emit('politique.refus', { quoi: 'test', detail: `jeton ${JETON} refusé`, authorization: `Bearer ${JETON}` });
+    await attendreServeur(async () => evenements('securite.refus').some((x) => x.donnees.quoi === 'test'), 'le refus piégé est audité', 30000);
+    audit.ecrire('agent.fin', { erreur: `échec avec ${JETON_GH}`, prompt: `prompt ${JETON}`.repeat(300) });
+    const tout = lignes().join('\n');
+    assert.ok(tout.length > 0);
+    assert.equal(tout.includes(JETON), false, 'jeton GitLab absent');
+    assert.equal(tout.includes(JETON_GH), false, 'jeton GitHub absent');
+    assert.equal(tout.includes('Bearer'), false, 'en-tête masqué en entier');
+  });
+
+  test('le collecteur TLS reçoit ; coupé, la file attend puis se vide', async () => {
+    let r = await envoi.tour();
+    while (r.envoyes) r = await envoi.tour();
+    // `end()` rend la main quand les octets sont partis, pas quand le collecteur les a lus : on attend l'effet.
+    await attendreServeur(async () => col.recus.length === lignes().length, 'le collecteur a tout reçu', 30000);
+    assert.equal(envoi.retard().retard, 0);
+
+    await col.fermer();
+    audit.ecrire('test.coupure', { n: 1 });
+    audit.ecrire('test.coupure', { n: 2 });
+    r = await envoi.tour();
+    assert.ok(r.erreur, 'l’envoi échoue sans bloquer');
+    assert.equal(envoi.retard().retard, 2);
+
+    col = collecteur(cle);
+    await col.ecouter(port);
+    r = await envoi.tour();
+    assert.equal(r.envoyes, 2);
+    await attendreServeur(async () => col.recus.length === 2, 'le collecteur a reçu la file', 30000);
+    assert.deepEqual(col.recus.map((e) => e.donnees.n), [1, 2]);
+    assert.equal(envoi.retard().retard, 0);
+  });
+
+  test('SIEM injoignable : un geste répond aussitôt, l’arrêt est borné, la file pleine écarte et le dit', async () => {
+    await col.fermer();
+    envoi.plafond(3);
+    for (let i = 0; i < 6; i++) audit.ecrire('test.plein', { i });
+    const t0 = Date.now();
+    assert.equal((await app.api('PUT', '/api/config', { agent_name: 'injoignable' })).status, 200);
+    assert.ok(Date.now() - t0 < 2000, 'le geste n’attend pas le SIEM');
+    const r = await envoi.tour();
+    assert.ok(r.erreur);
+    const ecart = evenements('audit.ecart').pop();
+    assert.ok(ecart && ecart.donnees.ecartes >= 4, JSON.stringify(ecart));
+    assert.equal(envoi.retard().en_retard, true);
+    const c = await app.api('GET', '/api/conformite');
+    assert.ok(c.body.ecarts.includes('audit-en-retard'));
+    const t1 = Date.now();
+    await envoi.arreter(2000);
+    assert.ok(Date.now() - t1 < 3000, 'arrêt borné');
+    envoi.plafond(50000);
+  });
+
+  test('chaîne : intacte, puis une ligne modifiée est détectée ; un second processus n’écrit pas', () => {
+    const cli = (env = {}) => spawnSync(process.execPath, [path.join(ROOT, 'bin', 'mergerie.js'), 'audit', 'verifier'],
+      { env: { ...process.env, MERGERIE_DATA_DIR: app.dataDir, ...env }, encoding: 'utf8' });
+    let r = cli();
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /chaîne intacte/);
+
+    // Un autre processus sur le même dossier : lecteur, il n'écrit rien (le serveur est l'écrivain).
+    const n = lignes().length;
+    const autre = spawnSync(process.execPath, ['-e', `
+      const a = require(${JSON.stringify(path.join(ROOT, 'src', 'data', 'audit.js'))});
+      process.stdout.write(String(a.ecrire('test.autre', {})));
+    `], { env: { ...process.env, MERGERIE_DATA_DIR: app.dataDir }, encoding: 'utf8' });
+    assert.equal(autre.stdout.trim().split('\n').pop(), 'null', autre.stderr);
+    assert.equal(lignes().length, n);
+    assert.equal(cli().status, 0, 'la chaîne tient toujours');
+
+    const f = fs.readdirSync(dossier()).filter((x) => x.endsWith('.jsonl')).sort().pop();
+    const contenu = fs.readFileSync(path.join(dossier(), f), 'utf8').split('\n');
+    contenu[1] = contenu[1].replace('"type":"', '"type":"x');
+    fs.writeFileSync(path.join(dossier(), f), contenu.join('\n'));
+    r = cli();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /ROMPUE/);
+  });
+});

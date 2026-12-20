@@ -517,6 +517,13 @@ function argvPermissions(p) {
     pol.conformite = { backend, version: info && info.version, chemin: info && info.reel, empreinte: info && info.empreinte, identite: identite || '—' };
     require('../core/events').emit('politique.lancement', pol.conformite).catch(() => {});
   }
+  /* L'AUDIT (P6) : chaque lancement, sous politique ou non — l'audit ne l'écrit que si sa clé est posée. Le binaire
+     vient du cache rempli par `conformite.preparer` : aucune relecture ici. */
+  const bi = info || conformite.infoBinaire(bin);
+  require('../core/events').emit('agent.lancement', {
+    backend, niveau: niveauDe(bin), mode: modeSecurise() ? 'securise' : 'libre', saveur: saveurDe(kind), depot: p.cwd || null,
+    chemin: bi ? bi.reel : bin, version: bi ? bi.version : null, empreinte: bi ? bi.empreinte : null, identite: identite || null,
+  }).catch(() => {});
   return pol;
 }
 function argvSelonMode({ backend, bin, extra = [], kind, profil = false, addDirs = [], allowedToolsProfil = [], cwd }) {
