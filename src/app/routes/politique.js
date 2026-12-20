@@ -11,5 +11,7 @@ app.get('/api/politique', wrap((req, res) => {
   const e = politique.etat();
   let ecarts = [];
   try { ecarts = configModule.ecartsPolitique(); } catch { /* base pas prête */ }
-  res.json({ ...e, imposes: politique.imposes(), ecarts });
+  let agentBloque = null;
+  try { agentBloque = require('../../agent/copilot').blocageAgent(); } catch { /* base pas prête */ }
+  res.json({ ...e, imposes: politique.imposes(), ecarts, agent_bloque: agentBloque });
 }));

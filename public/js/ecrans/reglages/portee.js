@@ -71,6 +71,14 @@ function poserVerrousPolitique(policy) {
     badge.textContent = tr('settings.policy.locked', { version: policy.version });
     badge.title = badge.textContent;
   }
+  /* MODE SÉCURISÉ IMPOSÉ (P1) : « large » est un yolo déguisé, refusé par le serveur — l'option est grisée.
+     Un confort, pas le contrôle. */
+  const large = f.querySelector('select[name="agent_write_mode"] option[value="large"]');
+  if (large) {
+    const imposeLarge = !!(policy && policy.agents_securises);
+    large.disabled = imposeLarge;
+    large.title = imposeLarge ? tr('settings.policy.large-refused') : '';
+  }
 }
 
 async function loadConfig() {

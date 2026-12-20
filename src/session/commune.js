@@ -109,7 +109,7 @@ async function passeCommune(task, opts, h) {
   try {
     const imgBlock = h.attachImages(task, dossier, onLog, { imageIds });
     // Le relevé d'intégrité AVANT (mode sécurisé) : configuration et hooks Git de chaque clone, hors suivi Git.
-    const surveiller = agentpolicy.modeSecurise() && !copilot.isDryRun();
+    const surveiller = agentpolicy.integriteExigee() && !copilot.isDryRun();
     const empreintes = new Map();
     if (surveiller) for (const u of unites) empreintes.set(u.cwd, await integrite.empreindre(u.cwd));
 

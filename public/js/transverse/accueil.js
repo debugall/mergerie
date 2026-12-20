@@ -26,6 +26,7 @@ async function checkSetup() {
          l'avoir voulu, l'étape reste ouverte, et la bannière en haut le dit aussi. */
       agent: { bin: statut.copilotBin || '', ok: !!statut.copilotAvailable, force: !!statut.dryRunForced },
       agentMode: statut.agentMode === 'yolo' ? 'yolo' : 'secure',
+      agentModeImpose: !!statut.agentModeImpose,
       /* LA FORGE, L'UNE OU L'AUTRE. L'étape ne se cochait qu'avec GitLab : un utilisateur GitHub
          seul la gardait ouverte à vie. */
       configured: !!((cfg.gitlab_url && cfg.access_token) || cfg.github_token),
@@ -67,11 +68,14 @@ function onboardingHtml() {
       <span class="onboard-outils">
         <label class="inline-check"><input type="checkbox" data-outil="jira" /> <span>${esc(tr('onboard.s3.jira'))}</span></label>
         ${pluginsOnboarding().map((o) => `<label class="inline-check"><input type="checkbox" data-outil="${esc(o.tab)}" /> <span>${esc(o.label)}</span></label>`).join('')}
-        <label class="onboard-mode"><span>${esc(tr('onboard.s3.mode'))}</span>
+        ${s.agentModeImpose
+    // Imposé par l'organisation : un fait à lire, pas un choix (le serveur refuserait de toute façon).
+    ? `<span class="onboard-mode muted" data-agent-mode-impose>${esc(tr('onboard.s3.mode-impose'))}</span>`
+    : `<label class="onboard-mode"><span>${esc(tr('onboard.s3.mode'))}</span>
           <select data-agent-mode>
             <option value="secure" ${s.agentMode === 'yolo' ? '' : 'selected'}>${esc(tr('onboard.s3.mode-secure'))}</option>
             <option value="yolo" ${s.agentMode === 'yolo' ? 'selected' : ''}>${esc(tr('onboard.s3.mode-yolo'))}</option>
-          </select></label>
+          </select></label>`}
         ${btn('outils-ok', tr('onboard.s3.btn'), prochaine === 3)}
       </span>`;
   return `<div class="empty">

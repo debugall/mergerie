@@ -5,7 +5,7 @@
    outil qui écrirait demanderait, et personne ne répond sous `-p` : refusé), `auto_edit` en
    écriture (les éditions passent, les commandes demandent). `--yolo`/`-y` est son mode large,
    retiré par `LARGES`. Pas de reprise de session câblée ici. */
-const { sansModeLarge } = require('../modelarge');
+const { sansModeLarge } = require('../../core/modelarge');
 
 module.exports = {
   id: 'gemini',

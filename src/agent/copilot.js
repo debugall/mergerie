@@ -327,9 +327,17 @@ async function runPrompt(prompt, cwd, meta = {}, onLog = () => {}) {
   return output;
 }
 
+/** Ce qui, dans la configuration ACTUELLE de l'agent par défaut, ferait refuser chaque lancement sous
+    politique (P1) : `{ motif, detail }`, ou `null`. Pour le bandeau et le journal de démarrage — dire l'écart
+    avant que le premier lancement ne bute dessus. Ici et non dans `policy.js`, qui ne lit pas ce module. */
+function blocageAgent() {
+  const agentpolicy = require('./policy');
+  try { return agentpolicy.ecartConformite({ backend: agentpolicy.backendDe(binActuel()), argsUtilisateur: argsActuels() }); } catch { return null; }
+}
+
 module.exports = {
   runPrompt, recordUsage, addOutputToLastUsage, isDryRun, dryRunForce, binaryAvailable, redetecter, countTokens,
-  binActuel, argsActuels, timeoutActuel, DEFAUT_TIMEOUT_MS,
+  binActuel, argsActuels, timeoutActuel, DEFAUT_TIMEOUT_MS, blocageAgent,
 };
 /* `COPILOT_BIN` et `EXTRA_ARGS` restent lisibles sous leur ancien nom — mais RELUS à chaque
    accès : un `copilot.COPILOT_BIN` écrit avant que l'agent se règle à l'écran voit la valeur du

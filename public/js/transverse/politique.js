@@ -20,6 +20,10 @@
     if (etat === 'restreint') {
       texte = tr('ui.policy.restricted', { reason: tr(`err.politique.raison.${p.raison}`) });
       bandeau.dataset.niveau = 'restreint';
+    } else if (etat === 'appliquee' && p.agent_bloque) {
+      // Une configuration de l'agent que la politique refuse : chaque lancement le serait (P1).
+      texte = tr(`err.politique.agent.${p.agent_bloque.motif}`, { detail: p.agent_bloque.detail });
+      bandeau.dataset.niveau = 'alerte';
     } else if (etat === 'appliquee' && p.expiration_proche) {
       texte = tr('ui.policy.expiring', { n: p.jours_restants });
       bandeau.dataset.niveau = 'alerte';

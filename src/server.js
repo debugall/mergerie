@@ -218,7 +218,11 @@ const server = app.listen(PORT, HOST, () => {
     let cfg = {};
     try { cfg = getConfig(); } catch { /* base pas encore prête */ }
     console.log(`  mode    : ${cfg.agent_mode !== 'yolo' ? 'sécurisé (restrictions de l’agent actives)' : 'yolo (aucune restriction de l’agent — Réglages → Session IA pour passer en sécurisé)'}`);
-    if (cfg.agent_mode !== 'yolo' && LARGES_ENV.test(copilot.argsActuels().join(' '))) {
+    /* SOUS POLITIQUE (P1), l'avertissement devient un refus des LANCEMENTS, jamais du démarrage : un serveur
+       qui ne démarre pas empêcherait d'ouvrir l'interface pour corriger. */
+    const bloque = copilot.blocageAgent();
+    if (bloque) console.warn(`  ⚠ politique : chaque lancement d'agent sera refusé (${bloque.motif} : ${bloque.detail}) — à retirer de Réglages → Session IA, du profil de CLI ou du .env.`);
+    else if (cfg.agent_mode !== 'yolo' && LARGES_ENV.test(copilot.argsActuels().join(' '))) {
       const mode = cfg.agent_write_mode || 'sandbox';
       console.warn(`  ⚠ les arguments de l'agent portent un mode large — ignoré sauf agent_write_mode=large (Réglages → Session IA) ; réglage actuel : ${mode}.`);
     }
@@ -308,7 +312,7 @@ function annoncerPolitique() {
   if (e.etat === 'absente') return;
   if (e.etat === 'appliquee') console.log(`  politique : ${e.version} appliquée (${e.origine}, expire le ${e.expire_le})`);
   if (e.droits === 'dsi') console.log('  politique : sous Windows, la DSI doit s’assurer des droits du fichier (lecture seule pour les utilisateurs) — Mergerie ne peut pas les lire');
-  else console.log(`  ⚠ politique : mode restreint (${e.raison}${e.detail && e.detail.length ? ` — ${e.detail.join(' ; ')}` : ''})`);
+  if (e.etat === 'restreint') console.log(`  ⚠ politique : mode restreint (${e.raison}${e.detail && e.detail.length ? ` — ${e.detail.join(' ; ')}` : ''})`);
   let ecarts = [];
   try { ecarts = configModule.ecartsPolitique(); } catch { /* base pas prête */ }
   for (const x of ecarts) console.log(`    écart : ${x.champ} = ${JSON.stringify(x.base)} (${x.impose != null ? `imposé : ${x.impose}` : `règle : ${x.regle}`})`);

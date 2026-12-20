@@ -1,0 +1,127 @@
+'use strict';
+/* LE MODE LARGE, ET LE FILTRE QUI LE RETIRE — dans un module à part, importé par la politique
+   ET par chaque backend, pour qu'aucun des deux n'ait à importer l'autre. La liste des options
+   larges n'a de sens que dans `sansModeLarge` : `npm run check` refuse qu'elle soit lue
+   ailleurs, et refuse toute fonction d'argv qui rendrait `extra` sans être passée par ici. */
+
+/* Les options qui ÉLARGISSENT : retirées d'une saveur de lecture, et d'un profil qui porte sa
+   propre liste (sans quoi sa liste ne vaut rien). `--permission-mode` prend une valeur. Les
+   modes larges de chaque CLI connu sont là : claude, copilot, codex, gemini. */
+const LARGES = new Set([
+  '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions',
+  '--yolo', '-y', '--allow-all-tools',
+  '--dangerously-bypass-approvals-and-sandbox',
+]);
+function sansModeLarge(extra) {
+  const out = [];
+  const a = extra || [];
+  for (let i = 0; i < a.length; i++) {
+    const x = String(a[i]);
+    if (LARGES.has(x)) continue;
+    if (x === '--permission-mode' || x === '--approval-mode' || x === '--sandbox') { i += 1; continue; }
+    if (x.startsWith('--permission-mode=') || x.startsWith('--approval-mode=') || x.startsWith('--sandbox=')) continue;
+    out.push(a[i]);
+  }
+  return out;
+}
+
+/* ---------- SOUS POLITIQUE : DÉTECTER, POUR REFUSER (secu_action_plan.md, P1) ----------
+   Hors politique, le filtre ci-dessus suffit : il retire en silence. Sous une politique qui impose le
+   mode sécurisé, ce qui ÉLARGIT est refusé au lieu d'être retiré — mais seulement ce qui élargit :
+   `--sandbox read-only` ou `--permission-mode plan` RESTREIGNENT l'agent, et restent retirés en
+   silence comme aujourd'hui. */
+
+/* Les options à valeur dont certaines valeurs élargissent, par CLI (vérifié contre `claude --help` ;
+   codex et gemini d'après leur documentation, comme leurs backends). */
+const VALEURS_LARGES = {
+  '--permission-mode': ['bypassPermissions', 'auto'],
+  '--sandbox': ['danger-full-access'],
+  '--approval-mode': ['yolo'],
+  '--ask-for-approval': ['never'],
+};
+/* Les options sans valeur qui élargissent sont celles que `sansModeLarge` retire seules ; `-y` ne veut
+   dire « mode large » que pour gemini, ailleurs il reste retiré sans refus. */
+const SANS_VALEUR_AMBIGUES = { '-y': ['gemini'] };
+/* Les options qui élargissent PAR CE QU'ELLES CHARGENT ou ajoutent, pas par leur nom : un fichier de réglages
+   ou de serveurs MCP qui porte ses propres permissions, l'auto-approbation de codex. Refusées sous politique
+   quelle que soit leur valeur. Une liste noire reste une liste noire : sa limite est dite dans le guide. */
+const TOUJOURS_LARGES = new Set(['--settings', '--mcp-config', '--full-auto', '--dangerously-load-development-channels']);
+/* Les options à valeur LIBRE : refusées si leur valeur élargit (`-c sandbox_mode=danger-full-access`,
+   `--allowedTools Bash(*)`). */
+const OPTIONS_OUTILS = new Set(['--allowedTools', '--allowed-tools', '--allow-tool']);
+const OPTIONS_CONFIG = new Set(['-c', '--config']);
+const CONFIG_LARGE = /danger-full-access|approval_policy\s*=\s*"?never|bypassPermissions|yolo/i;
+
+/** Les arguments venus de l'utilisateur qui élargissent les droits de l'agent (vide : rien à refuser). */
+function modeLargeDans(extra, backend) {
+  const a = (extra || []).map(String);
+  const out = [];
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const [opt, egal] = x.includes('=') ? [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)] : [x, null];
+    if (TOUJOURS_LARGES.has(opt)) { out.push(opt); if (egal == null && a[i + 1] && !a[i + 1].startsWith('-')) i += 1; continue; }
+    if (OPTIONS_OUTILS.has(opt) || OPTIONS_CONFIG.has(opt)) {
+      // Une liste d'outils se lit jusqu'à l'option suivante (`--allowedTools Read Bash(*)`).
+      const vals = [];
+      if (egal != null) vals.push(egal);
+      else while (a[i + 1] != null && !a[i + 1].startsWith('-')) { i += 1; vals.push(a[i]); if (OPTIONS_CONFIG.has(opt)) break; }
+      const larges = OPTIONS_OUTILS.has(opt)
+        ? jokersTropLarges(vals.flatMap((v) => v.split(/[,\s]+/)))
+        : vals.filter((v) => CONFIG_LARGE.test(v));
+      if (larges.length) out.push(`${opt} ${larges.join(' ')}`);
+      continue;
+    }
+    if (VALEURS_LARGES[opt]) {
+      const v = egal != null ? egal : a[i + 1];
+      if (egal == null) i += 1;
+      if (VALEURS_LARGES[opt].includes(String(v))) out.push(`${opt} ${v}`);
+      continue;
+    }
+    if (sansModeLarge([x]).length) continue;            // ni large ni option à valeur : rien à dire
+    if (SANS_VALEUR_AMBIGUES[x] && !SANS_VALEUR_AMBIGUES[x].includes(backend)) continue;
+    if (x === '--sandbox' || x === '--approval-mode' || x === '--permission-mode') continue;
+    out.push(x);
+  }
+  return out;
+}
+
+/* Les entrées de liste d'outils qui autorisent TOUTE commande : `Bash`, `Bash(*)`, `Bash(*:*)`, `shell(*)`…
+   Une entrée précise (`Bash(npm test:*)`) reste permise. */
+/* Un interpréteur ou un lanceur suivi d'un joker exécute n'importe quoi : `Bash(sh:*)`, `Bash(env *)`,
+   `Bash(npx:*)` valent `Bash(*)`. */
+const INTERPRETES = /^(sh|bash|zsh|dash|fish|env|xargs|eval|exec|sudo|su|doas|nohup|time|timeout|npx|pnpx|bunx|python\d*(\.\d+)?|node|deno|bun|perl|ruby|php|lua|osascript|powershell|pwsh|cmd)$/i;
+function jokerTropLarge(entree) {
+  const e = String(entree || '').trim();
+  if (e === '*') return true;
+  const m = /^(bash|shell)(?:\((.*)\))?$/i.exec(e);
+  if (!m) return false;
+  if (m[2] === undefined) return true;
+  const dedans = m[2].trim();
+  if (['', '*', '*:*', ':*', '*:'].includes(dedans)) return true;
+  if (/^\*/.test(dedans)) return true;                                   // commande elle-même en joker
+  const cmd = dedans.split(/[\s:]/)[0];
+  return INTERPRETES.test(cmd) && /\*/.test(dedans);
+}
+const jokersTropLarges = (liste) => (liste || []).map((x) => String(x).trim()).filter(jokerTropLarge);
+/** `agent_write_allow` est une liste séparée par des virgules ou des retours à la ligne. */
+const entreesListe = (texte) => String(texte || '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+
+/* Les VARIABLES d'environnement qui élargissent un CLI : ce ne sont pas des options, `sansModeLarge` ne
+   les voit pas. Liste NOMMÉE, par CLI ; une variable absente passe — la limite est dite dans le guide.
+   `COPILOT_ALLOW_ALL` est l'équivalent de `--allow-all-tools` (documentation du CLI Copilot). */
+const VARIABLES_LARGES = {
+  copilot: ['COPILOT_ALLOW_ALL'],
+};
+/** Les variables de `env` (un objet) qui élargissent un CLI connu. */
+function variablesLarges(env) {
+  const noms = new Set(Object.values(VARIABLES_LARGES).flat());
+  return Object.keys(env || {}).filter((k) => noms.has(k) && String(env[k]).trim() !== '' && !/^(0|false|no)$/i.test(String(env[k]).trim()));
+}
+/** Les noms de variables d'un texte `NOM=valeur` par ligne (`agent_env`, un profil). */
+function envDeTexte(texte) {
+  const out = {};
+  for (const l of String(texte || '').split('\n')) { const i = l.indexOf('='); if (i > 0) out[l.slice(0, i).trim()] = l.slice(i + 1); }
+  return out;
+}
+
+module.exports = { sansModeLarge, modeLargeDans, jokerTropLarge, jokersTropLarges, entreesListe, variablesLarges, envDeTexte, VARIABLES_LARGES };

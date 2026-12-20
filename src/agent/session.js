@@ -346,6 +346,7 @@ const NOTES = {
    peut pas restreindre, et le MODE retenu pour une écriture (lot A, point 2). */
 function argvSaveur(backend, saveur, options, addDirs, cwd, onLog = () => {}) {
   const profil = !!(options && (options.permissionMode || (options.allowedTools || []).length));
+  agentpolicy.exigerOutilsConformes((options && options.allowedTools) || []);
   const pol = agentpolicy.argvPermissions({
     backend, bin: copilot.COPILOT_BIN, extra: copilot.EXTRA_ARGS, kind: saveur, profil, addDirs, cwd,
     allowedToolsProfil: (options && options.allowedTools) || [],

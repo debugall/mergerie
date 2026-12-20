@@ -35,6 +35,11 @@ describe('Politique de sécurité — de bout en bout', () => {
   before(async () => {
     pol = preparerPolitique();
     delete process.env.MERGERIE_SECURITY_POLICY;
+    /* Le `.env` du poste (chargé par le serveur en processus, sans écraser ce qui est déjà posé) peut porter
+       `COPILOT_ARGS=--dangerously-skip-permissions` : sous politique, il bloquerait les lancements (P1, voulu).
+       Vide ici, pour que le test ne dépende pas du poste qui le joue. */
+    process.env.AGENT_ARGS = '';
+    process.env.COPILOT_ARGS = '';
     app = await startApp();
     /* eslint-disable global-require */
     server = require('../src/server');
@@ -286,7 +291,7 @@ describe('Politique de sécurité — de bout en bout', () => {
         await page.goto(app.base);
         await page.waitForSelector('#politiqueBadge:not([hidden])');
         assert.match(await page.locator('#politiqueBadge').textContent(), /Politique appliquée|Policy applied/);
-        assert.equal(await page.locator('#politiqueBanner').isHidden(), true, 'pas de bandeau sous une politique valide');
+        assert.equal(await page.locator('#politiqueBanner').isHidden(), true, `pas de bandeau sous une politique valide : ${JSON.stringify((await app.api('GET', '/api/politique')).body.agent_bloque)}`);
         await page.locator('nav button[data-tab="admin"]').click();
         await page.locator('#tab-admin .subnav [data-sub="aisession"]').click();
         await page.waitForSelector('#cfgAgentMode[disabled]');

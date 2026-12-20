@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const events = require('./events');
+const modelarge = require('./modelarge');
 
 const NOM = 'mergerie-policy.json';
 const DOSSIERS_SYSTEME = {
@@ -241,6 +242,9 @@ const appliquee = () => courant.etat === 'appliquee';
 const pluginsCoupes = () => courant.etat !== 'absente'
   && !(courant.etat === 'appliquee' && courant.doc.plugins && courant.doc.plugins.actifs === true);
 const restreint = () => courant.etat === 'restreint';
+/* LE MODE SÉCURISÉ IMPOSÉ (P1) : tout ce qui suit sur l'agent ne joue que là. Sans politique, ou sous une
+   politique qui ne dit rien de `agents.mode`, rien ne change. */
+const agentsSecurises = () => courant.etat === 'appliquee' && !!(courant.doc.agents && courant.doc.agents.mode === 'secure');
 /** Pas de politique, ou une politique valide : ce qui n'a besoin que de « pas restreint ». */
 const valide = () => !restreint();
 /** La politique en vigueur (objet du fichier), ou `null`. */
@@ -282,6 +286,10 @@ function imposes() {
 /** La configuration recouverte par les valeurs imposées. Ne modifie pas son argument. */
 function superposer(cfg) {
   const i = imposes();
+  /* `agent_write_mode = 'large'` est un yolo déguisé (`extra` passe sans filtre) : sous mode sécurisé
+     imposé, il se lit `allowlist`, le mode le plus proche — jamais `sandbox`, qui couperait le réseau d'un
+     poste qui en a besoin. Une règle, pas une valeur imposée : `sandbox` reste au choix. */
+  if (agentsSecurises() && cfg && cfg.agent_write_mode === 'large') i.agent_write_mode = 'allowlist';
   return Object.keys(i).length ? { ...cfg, ...i } : cfg;
 }
 
@@ -309,6 +317,12 @@ function violation(champ, valeur) {
     const interdits = (d.agents && d.agents.args_interdits) || [];
     const jetons = v.split(/\s+/).filter(Boolean);
     if (interdits.some((a) => jetons.some((j) => j === a || j.startsWith(`${a}=`)))) return 'argument';
+    if (agentsSecurises() && modelarge.modeLargeDans(jetons, '').length) return 'mode-large';
+  }
+  if (agentsSecurises()) {
+    if (champ === 'agent_write_mode' && v === 'large') return 'mode-large';
+    if (champ === 'agent_write_allow' && modelarge.jokersTropLarges(modelarge.entreesListe(v)).length) return 'joker';
+    if (champ === 'agent_env' && modelarge.variablesLarges(modelarge.envDeTexte(v)).length) return 'variable-large';
   }
   if (CHAMPS_URL.includes(champ)) {
     const hotes = d.forges && d.forges.hotes_autorises;
@@ -320,7 +334,7 @@ function violation(champ, valeur) {
   }
   return null;
 }
-const CHAMPS_A_REGLE = ['agent_backend', 'agent_args', ...CHAMPS_URL, 'data_repo_url'];
+const CHAMPS_A_REGLE = ['agent_backend', 'agent_args', 'agent_write_mode', 'agent_write_allow', 'agent_env', ...CHAMPS_URL, 'data_repo_url'];
 
 /**
  * Le contrôle d'une écriture de configuration. `patch` : ce qui est reçu ; `avant` : la
@@ -337,6 +351,9 @@ function contraindre(patch, avant) {
     if (String(net[champ]) === String(valeur)) delete net[champ];
     else refus.push({ champ, raison: 'impose', impose: String(valeur) });
   }
+  /* Le formulaire renvoie ce qu'il affiche : `allowlist` superposé sur un `large` de la base. L'écrire
+     perdrait `large` au retrait de la politique — on le retire du patch, comme une valeur imposée. */
+  if (agentsSecurises() && avant && avant.agent_write_mode === 'large' && net.agent_write_mode === 'allowlist') delete net.agent_write_mode;
   for (const champ of CHAMPS_A_REGLE) {
     if (!(champ in net) || net[champ] == null) continue;
     const ancien = String(avant && avant[champ] != null ? avant[champ] : '');
@@ -373,7 +390,7 @@ courant = calculer();
 
 module.exports = {
   NOM, FICHIER_SYSTEME, FICHIER_VARIABLE, EXIGEE, RELECTURE_MS, JOURS_ALERTE,
-  relire, etat, appliquee, restreint, valide, pluginsCoupes, doc, parametre, surChangement,
+  relire, etat, appliquee, restreint, valide, pluginsCoupes, agentsSecurises, doc, parametre, surChangement,
   demarrerRelecture, arreterRelecture,
   imposes, superposer, contraindre, violation, ecarts, signalerRefus, normaliserUrl, hoteDe,
   // exposés pour les tests unitaires
