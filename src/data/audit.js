@@ -219,6 +219,8 @@ const DU_BUS = {
   'coffre.echec': 'coffre.echec',
   'conformite.etat': 'conformite.etat',
   'politique.expiration_proche': 'politique.expiration_proche',
+  'jeton.rotation': 'jeton.rotation',
+  'reseau.connexion': 'reseau.connexion',
 };
 let branche = false;
 function brancher() {

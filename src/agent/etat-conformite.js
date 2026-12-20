@@ -15,13 +15,47 @@ const conformite = require('./conformite');
 
 const HEURE_MS = 60 * 60 * 1000;
 let expose = false;
+let port = null;
+
+/* L'INVENTAIRE RÉSEAU (P7) : les destinations sortantes CONFIGURÉES, avec leur hôte et s'il est dans la liste de la
+   politique — ce qui tomberait sous `reseau.connexions: "refuser"`, vu avant de couper — et les hôtes effectivement
+   contactés depuis le démarrage (`core/sortie.js`). Aucune valeur secrète : des hôtes. */
+function inventaireReseau(portVu = null) {
+  const sortie = require('../core/sortie');
+  let cfg = {};
+  try { cfg = require('../data/config').configBrute(); } catch { /* base pas prête */ }
+  const dest = [];
+  const ajouter = (quoi, url) => { const hote = sortie.hoteDe(url); if (hote) dest.push({ quoi, hote, autorise: sortie.permis(hote) }); };
+  for (const [quoi, champ] of [['gitlab', 'gitlab_url'], ['github', 'github_url'], ['jira', 'jira_url'], ['confluence', 'confluence_url'], ['partage', 'data_repo_url']]) {
+    if (cfg[champ]) ajouter(quoi, cfg[champ]);
+  }
+  const siem = politique.parametre('audit', 'destination');
+  if (siem && siem !== 'syslog') ajouter('siem', siem);
+  if (Number(cfg.registry_enabled)) {
+    try { for (const u of Object.values(require('../core/registres').urlsDepuis(cfg.registry_urls))) ajouter('registre', u); } catch { /* réglage illisible */ }
+  }
+  try {
+    for (const r of require('../db').prepare('SELECT project, url FROM repo WHERE enabled = 1').all()) ajouter(`depot:${r.project}`, r.url);
+  } catch { /* base pas prête */ }
+  const s = sortie.etat();
+  const horsListe = [...new Set([...dest.filter((d) => !d.autorise).map((d) => d.hote), ...s.hors_liste.map((h) => h.hote)])].sort();
+  return {
+    port: port || portVu,
+    liste: sortie.liste() ? [...sortie.liste()].sort() : null,
+    connexions: politique.parametre('reseau', 'connexions') || 'signaler',
+    destinations: dest,
+    contactes: s.contactes.map((c) => c.hote).sort(),
+    hors_liste: horsListe,
+  };
+}
 let minuterie = null;
 let derniere = null;
 
 const version = (() => { try { return require('../../package.json').version; } catch { return '?'; } })();
 
 /** L'état, calculé. `conforme` : politique appliquée, aucun agent bloqué, coffre exigé tenu, audit à l'heure. */
-function etat() {
+/** @param {{ port?: number|null }} [o] le port vu par la requête, quand l'audit n'a pas démarré l'état */
+function etat({ port: portVu = null } = {}) {
   const p = politique.etat();
   const bin = copilot.binActuel();
   const backend = agentpolicy.backendDe(bin);
@@ -39,6 +73,8 @@ function etat() {
   if (expose && politique.parametre('reseau', 'exposition') === false) ecarts.push('exposition');
   if (a.en_retard) ecarts.push('audit-en-retard');
   if (audit.lecteur()) ecarts.push('audit-non-ecrit');
+  const reseau = inventaireReseau(portVu);
+  for (const h of reseau.hors_liste) ecarts.push(`hote-hors-liste:${h}`);
   return {
     mergerie: version,
     politique: { etat: p.etat, version: p.version, organisation: p.organisation, expire_le: p.expire_le, signee: p.etat === 'appliquee' },
@@ -47,6 +83,7 @@ function etat() {
     plugins,
     coffre: { actif: c.actif, verrouille: c.verrouille, totp: c.totp, exige: coffreExige },
     exposition: expose,
+    reseau,
     audit: { actif: audit.actif(), destination: a.destination, retard: a.retard, en_retard: a.en_retard, erreur: a.erreur, derniere_expedition: a.derniere_expedition },
     conforme: p.etat === 'appliquee' && !ecarts.length,
     ecarts,
@@ -70,8 +107,9 @@ function annoncer(force = false) {
 
 /** Au démarrage : l'exposition réseau (connue du serveur seul), l'état émis, puis toutes les heures. */
 let abonne = false;
-function demarrer({ expose: x = false } = {}) {
+function demarrer({ expose: x = false, port: p = null } = {}) {
   expose = !!x;
+  port = p;
   /* « À chaque changement » : un coffre ouvert, un réglage modifié peuvent changer l'état. Rien n'est attendu. */
   if (!abonne) {
     abonne = true;

@@ -5,4 +5,4 @@ const { app } = require('../app');
 const etatConformite = require('../../agent/etat-conformite');
 const { wrap } = require('../http');
 
-app.get('/api/conformite', wrap((req, res) => res.json(etatConformite.etat())));
+app.get('/api/conformite', wrap((req, res) => res.json(etatConformite.etat({ port: req.socket && req.socket.localPort }))));

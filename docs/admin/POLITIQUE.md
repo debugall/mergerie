@@ -79,7 +79,8 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
     "branche_protegee": true,
     "signature": { "depuis": "4f2c9a1", "signataires": ["alice@acme.fr ssh-ed25519 AAAA…", "bob@acme.fr ssh-ed25519 AAAA…"] }
   },
-  "reseau": { "exposition": false },
+  "reseau": { "exposition": false, "port": 4319, "rotation_jeton_minutes": 60,
+              "debit": { "ecritures_minute": 120, "lancements_minute": 30, "flux_sse": 32 }, "connexions": "signaler" },
   "audit": { "destination": "https://siem.acme.fr/ingest/mergerie", "entete": "Authorization: Bearer …", "retention_jours": 365 },
   "retention": { "historique_jours": 90, "mr_jours": 180, "categories": { "sessions": 90, "reviews": 365 } },
   "secrets": { "coffre_obligatoire": true },
@@ -327,6 +328,43 @@ Chaque clé ne joue que si elle est posée ; sans elles, la synchronisation est 
   (sauvegardes, forks) ne sont pas touchées.
 
 **Preuve.** `test/e2e-partage-politique.test.js` : deux postes, un vrai dépôt, chaque épreuve ci-dessus.
+
+### Réseau et API
+
+Chaque clé ne joue que si elle est posée.
+
+- **`reseau.exposition: false`** : un poste qui écoute hors de la boucle locale (`HOST` autre que `127.0.0.1`,
+  `localhost`, `::1`) **refuse de démarrer**, même avec `MERGERIE_ACCESS_TOKEN`. Le message dit d'où vient `HOST` :
+  tcsh le pose d'office au nom de la machine, et des images CI aussi. Une politique arrivée **après** le démarrage
+  ferme Mergerie (503 `POLITIQUE_EXPOSITION`, API et pages) jusqu'au redémarrage, sans couper les jobs en cours.
+- **`reseau.port`** : le port de l'instance réelle (`mergerie demo` garde le sien). Un `PORT` contraire, y compris
+  celui de `~/.mergerie/.env` écrit par `mergerie`, est refusé au démarrage : retirez-le.
+- **`reseau.rotation_jeton_minutes`** (5 au moins) : le jeton local est renouvelé en cours de route. L'ancien
+  reste accepté 10 min, et la réponse repose le nouveau cookie : un onglet ouvert ne recharge pas. Un script qui
+  lit `local-token` (`mergerie token`) doit le relire à chaque appel. Chaque rotation est auditée, sans la valeur.
+- **`reseau.debit`** : `ecritures_minute` (POST, PUT, PATCH, DELETE), `lancements_minute` (jobs lancés par
+  l'API), `flux_sse` (flux ouverts à la fois). Les lectures ne sont **jamais** limitées : l'interface interroge
+  le serveur sans cesse. Au-delà, 429 `POLITIQUE_DEBIT` avec `Retry-After`, et un refus audité.
+- **`forges.hotes_autorises`** couvre aussi les **connexions** : forges, Jira, Confluence, registres, git (clone,
+  fetch, push, sous-modules, dépôt partagé, palette). Le SIEM et `partage.depot_impose` sont admis d'office ; un
+  chemin local n'a pas d'hôte.
+  - **`reseau.connexions: "signaler"`** (par défaut) : un hôte absent de la liste reste joignable, mais il apparaît
+    dans l'état de conformité (`reseau.hors_liste`, écart `hote-hors-liste:<hôte>`) avec les destinations
+    configurées qui tomberaient. **Complétez la liste à partir de là**, avant de couper.
+  - **`"refuser"`** : l'hôte est refusé **avant toute connexion** (`POLITIQUE_HOTE`, refus audité).
+  - La première connexion vers chaque hôte émet `reseau.connexion` (audité).
+
+**Déjà en place, sans clé** : écoute sur `127.0.0.1` ; garde `Host` (DNS rebinding) ; `Sec-Fetch-Site` refusant le
+cross-site ; contrôle `Origin` sur toute écriture ; jeton local exigé sur toute route `/api/` (cookie `HttpOnly;
+SameSite=Strict`, régénéré à chaque démarrage) ; corps JSON borné à 20 Mo. Un test parcourt **toute la table des
+routes** et vérifie que chacune refuse une requête sans jeton local, sauf celles ouvertes par conception, déclarées
+avec leur raison (la page, les formulaires du coffre verrouillé, le code front des plugins).
+
+**Si votre politique porte déjà `forges.hotes_autorises`**, ses hôtes absents apparaissent désormais comme écarts ;
+rien n'est coupé sans `"connexions": "refuser"`. **Si elle porte `reseau.exposition: false`**, un poste exposé ne
+démarre plus.
+
+**Preuve.** `test/e2e-reseau-politique.test.js`.
 
 ### Audit
 

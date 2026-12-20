@@ -103,6 +103,7 @@ const etatSync = {
    maintenant lui aussi, alors qu'il tournait jusqu'ici avec `process.env` entier et sans aucune
    des deux protections. */
 async function git(args, opts = {}) {
+  gitcore.controlerReseau(args, opts.cwd || SHARED_DIR);   // P7 : l'hôte du dépôt partagé sous la politique
   const { stdout } = await execFileP('git', gitcore.argsDurcis(['-c', 'core.symlinks=false', ...args]), {
     cwd: opts.cwd || SHARED_DIR,
     timeout: opts.timeout || 120000,

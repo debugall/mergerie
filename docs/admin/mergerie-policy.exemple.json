@@ -59,7 +59,13 @@
     "categories": { "sessions": 90, "reviews": 365, "verificateurs": 180, "specs": 365 }
   },
 
-  "reseau": { "exposition": false },
+  "reseau": {
+    "exposition": false,
+    "port": 4319,
+    "rotation_jeton_minutes": 60,
+    "debit": { "ecritures_minute": 120, "lancements_minute": 30, "flux_sse": 32 },
+    "connexions": "signaler"
+  },
   "audit": { "destination": "https://siem.acme.fr/ingest/mergerie", "entete": "Authorization: Bearer remplacez-moi", "retention_jours": 365,
              "ca": "-----BEGIN CERTIFICATE-----\nremplacez-moi par l'autorité (PEM) du SIEM si elle est interne\n-----END CERTIFICATE-----\n" },
   "secrets": { "coffre_obligatoire": true },

@@ -103,6 +103,8 @@ require('./app/middleware/corps');
    seule. APRÈS `corps` — il lit le corps pour laisser passer le changement de langue seul — et
    après le coffre, qui sert déjà ses propres formulaires. */
 require('./app/middleware/restreint');
+// P7 : les limites de débit sous la politique (écritures et lancements seulement), après le mode restreint.
+require('./app/middleware/debit');
 
 /* LES ROUTES, un fichier par domaine, chargés dans l'ordre alphabétique. Express fait jouer
    l'ordre de déclaration sur les chemins qui se recouvrent (`/api/x/:id` avalerait
@@ -170,7 +172,10 @@ const { nommerBranches } = require('./app/lib/branches');
 const planification = require('./app/planification');
 const { restartAutoRefresh } = planification;
 
-const PORT = Number(process.env.PORT || 4319);
+/* LE PORT IMPOSÉ (P7, `reseau.port`) : seulement pour l'instance réelle — la démo garde le sien, sinon elle
+   entrerait en collision avec elle. Un `PORT` contraire est refusé au démarrage, plus bas. */
+const PORT_IMPOSE = process.env.MERGERIE_DEMO === '1' ? null : politique.parametre('reseau', 'port');
+const PORT = Number(process.env.PORT || PORT_IMPOSE || 4319);
 
 // Bind sûr par défaut : localhost SEULEMENT. HOST=0.0.0.0 est un opt-in explicite pour exposer
 // sur le réseau (voir la section Sécurité du README).
@@ -204,6 +209,17 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 /* EXPOSÉ SANS JETON, ON NE DÉMARRE PAS. Un avertissement dans la console ne protégeait
    personne : l'outil n'a pas de comptes, et quiconque joignait le port pilotait les agents du
    poste avec ses jetons. Le refus dit quoi faire. */
+/* SOUS UNE POLITIQUE QUI INTERDIT L'EXPOSITION (P7), ON NE DÉMARRE PAS EXPOSÉ — même avec un jeton d'accès. `HOST`
+   est souvent hérité (tcsh le pose au nom de la machine, des images CI aussi) : le message dit d'où il vient et quoi
+   retirer. */
+if (HOST_EXPOSED && politique.appliquee() && politique.parametre('reseau', 'exposition') === false) {
+  console.error(`✗ la politique de votre organisation interdit d'exposer Mergerie au réseau, et HOST=${HOST} l'expose. HOST vient de l'environnement (variable du shell — tcsh la pose d'office —, du .env ou du lanceur) : retirez-le, ou posez HOST=127.0.0.1.\n✗ your organization's policy forbids exposing Mergerie to the network, and HOST=${HOST} does. Unset HOST, or set HOST=127.0.0.1.`);
+  process.exit(1);
+}
+if (PORT_IMPOSE && process.env.PORT && Number(process.env.PORT) !== PORT_IMPOSE) {
+  console.error(`✗ la politique de votre organisation impose le port ${PORT_IMPOSE}, et PORT=${process.env.PORT} en demande un autre : retirez PORT (variable du shell, .env du dossier, ou ~/.mergerie/.env écrit par \`mergerie\`).\n✗ your organization's policy sets port ${PORT_IMPOSE}, and PORT=${process.env.PORT} asks for another: unset PORT.`);
+  process.exit(1);
+}
 if (HOST_EXPOSED && !JETON_ACCES) {
   console.error(`✗ HOST=${HOST} ouvre Mergerie au réseau, et il n'a pas de comptes : définis MERGERIE_ACCESS_TOKEN (une longue chaîne aléatoire) pour exiger un jeton, ou retire HOST pour rester sur localhost.`);
   process.exit(1);
@@ -310,6 +326,8 @@ function menage() {
    et ce qu'elle impose (une fois — l'écran les montre ensuite). */
 function annoncerPolitique() {
   const e = politique.etat();
+  // P7 : la rotation du jeton local suit la politique (démarrée, changée ou arrêtée à chaque bascule, retrait compris).
+  if (require('./core/jetonlocal').demarrerRotation()) console.log(`  politique : jeton local renouvelé toutes les ${politique.parametre('reseau', 'rotation_jeton_minutes')} min`);
   if (e.etat === 'absente') return;
   /* P2 : la version et l'empreinte du binaire par défaut, relues dès maintenant, hors de tout lancement — le
      premier lancement trouve le cache prêt, même sur une machine chargée. */
@@ -347,7 +365,7 @@ function demarrerAudit() {
     audit.retenir();
   }
   require('./data/audit-envoi').demarrer();
-  require('./agent/etat-conformite').demarrer({ expose: HOST_EXPOSED });
+  require('./agent/etat-conformite').demarrer({ expose: HOST_EXPOSED, port: server.address() ? server.address().port : PORT });
 }
 
 /* CE QUI TOURNE EN FOND AVEC LES JETONS : rafraîchissements, surveillance Jira, agents et sessions
@@ -460,6 +478,7 @@ module.exports = {
     if (retentionTimer) { clearInterval(retentionTimer); retentionTimer = null; }
     if (archiveTimer) { clearInterval(archiveTimer); archiveTimer = null; }
     politique.arreterRelecture();
+    require('./core/jetonlocal').arreterRotation();
     // Même raison pour le tic des horaires d'agents.
     agentschedule.arreter();
     jobs.programmation.arreter();

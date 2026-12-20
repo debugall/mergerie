@@ -111,7 +111,16 @@ const SCHEMA = {
     actif: T.bool, categories: T.listeTextes, depot_impose: T.url,
     secrets: T.secrets, motifs: T.motifs, tracer_poste: T.bool, branche_protegee: T.bool, signature: T.signature,
   },
-  reseau: { exposition: T.bool },
+  /* P7 : port imposé, rotation du jeton local, limites de débit, et ce que fait un hôte sortant hors de
+     `forges.hotes_autorises` (`signaler` par défaut : écart et audit ; `refuser` : coupé avant toute connexion). */
+  reseau: {
+    exposition: T.bool,
+    port: (v) => Number.isInteger(v) && v > 0 && v < 65536,
+    rotation_jeton_minutes: (v) => Number.isInteger(v) && v >= 5,
+    debit: (v) => estObjet(v) && Object.entries(v).every(([k, x]) => ['ecritures_minute', 'lancements_minute', 'flux_sse'].includes(k)
+      && Number.isInteger(x) && x > 0),
+    connexions: (v) => v === 'signaler' || v === 'refuser',
+  },
   audit: { destination: T.destination, retention_jours: T.entier, entete: (v) => typeof v === 'string' && /^[\w-]+:\s*\S/.test(v),
     ca: (v) => typeof v === 'string' && /-----BEGIN CERTIFICATE-----/.test(v) },
   retention: { historique_jours: T.entier, mr_jours: T.entier, categories: T.joursCategories },

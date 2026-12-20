@@ -67,6 +67,8 @@ Sans aucune de ces clés, **rien** : ni fichier, ni connexion, ni minuterie.
 | `coffre.deverrouillage` / `coffre.echec` | ouverture du coffre, mot de passe ou code refusé | 2FA, échecs, attente imposée |
 | `conformite.etat` | démarrage, toutes les heures, à chaque changement | l'état de conformité (ci-dessous) |
 | `audit.ecart` | la file d'expédition a débordé | nombre de lignes écartées de l'envoi |
+| `reseau.connexion` | première connexion vers un hôte | hôte, canal (`http`, `jira`, `git`), dans la liste ou non |
+| `jeton.rotation` | rotation du jeton local (`reseau.rotation_jeton_minutes`) | quoi, durée de grâce — jamais la valeur |
 
 ## Ce qui n'y est jamais
 
@@ -119,7 +121,12 @@ immédiate vers le SIEM.
   "conforme": true, "ecarts": [] }
 ```
 
-`ecarts` : `politique-restreint`, `agent-<motif>`, `coffre-absent`, `exposition`, `audit-en-retard`, `audit-non-ecrit`.
+`reseau` : port d'écoute, liste d'hôtes en vigueur, mode (`signaler` / `refuser`), destinations configurées (forges,
+Jira, Confluence, dépôt partagé, SIEM, registres, dépôts) avec leur hôte et s'il est permis, hôtes contactés depuis le
+démarrage, hôtes hors liste.
+
+`ecarts` : `politique-restreint`, `agent-<motif>`, `coffre-absent`, `exposition`, `audit-en-retard`, `audit-non-ecrit`,
+`hote-hors-liste:<hôte>`.
 
 ## Règles d'alerte suggérées (côté SIEM)
 

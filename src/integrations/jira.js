@@ -41,6 +41,7 @@ function delaiDemande(res, tentative) {
 }
 function requeteBrute(url, { method = 'GET', headers = {}, body = null } = {}) {
   return new Promise((resolve, reject) => {
+    try { require('../core/sortie').controler(url, 'jira'); } catch (e) { reject(e); return; }   // P7
     const u = new URL(url);
     const lib = u.protocol === 'http:' ? http : https;
     const req = lib.request({
@@ -1072,6 +1073,7 @@ async function transitionIssue(cfg, key, transitionId) {
    le token vers l'URL signée). Bufferisé, borné en taille (les pièces jointes sont modestes). */
 function requestBinary(url, headers, { maxBytes = 25 * 1024 * 1024, redirects = 4 } = {}) {
   return new Promise((resolve, reject) => {
+    try { require('../core/sortie').controler(url, 'jira'); } catch (e) { reject(e); return; }   // P7
     const u = new URL(url);
     const lib = u.protocol === 'http:' ? http : https;
     const req = lib.request({

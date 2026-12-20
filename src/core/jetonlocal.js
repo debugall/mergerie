@@ -31,26 +31,72 @@ const nomCookie = (req) => `${COOKIE}_${(req.socket && req.socket.localPort) || 
 const FICHIER = path.join(DATA_DIR, 'local-token');
 
 let actuel = '';
+/* LA ROTATION (P7, `reseau.rotation_jeton_minutes`) : l'ancien jeton reste accepté GRACE_MS après la bascule, et
+   toute réponse à une requête qui le porte repose le nouveau cookie (`jeton-local.js`) — un onglet ouvert ne
+   recharge jamais, rien de ce qu'on tape n'est perdu. Un script qui a lu `local-token` une fois casse après la
+   grâce : il doit relire le fichier à chaque appel. */
+const GRACE_MS = 10 * 60_000;
+let precedent = '';
+let precedentJusqua = 0;
+let minuterie = null;
+
+/* Écrit d'un coup : un lecteur (`mergerie token`, un script) ne voit jamais un fichier à moitié écrit. */
+function ecrire(valeur) {
+  const tmp = `${FICHIER}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, valeur, { mode: 0o600 });
+  try { fs.chmodSync(tmp, 0o600); } catch { /* umask restrictif : déjà le bon mode */ }
+  fs.renameSync(tmp, FICHIER);
+}
 
 /** Nouveau jeton, écrit sur disque (0600). À appeler une fois par démarrage du serveur. */
 function regenerer() {
   actuel = crypto.randomBytes(32).toString('hex');
-  fs.writeFileSync(FICHIER, actuel, { mode: 0o600 });
-  try { fs.chmodSync(FICHIER, 0o600); } catch { /* umask restrictif : déjà le bon mode */ }
+  ecrire(actuel);
   return actuel;
 }
+
+/** Une rotation : le jeton courant devient l'ancien (accepté encore GRACE_MS), un nouveau est écrit. */
+function tourner(maintenant = Date.now()) {
+  precedent = actuel;
+  precedentJusqua = maintenant + GRACE_MS;
+  regenerer();
+  // Ni l'ancien ni le nouveau : seulement le fait (l'audit le reprend, P6).
+  require('./events').emit('jeton.rotation', { quoi: 'jeton-local', grace_s: GRACE_MS / 1000 }).catch(() => {});
+}
+
+/** (Re)lit la période de la politique ; sans clé (ou sans politique appliquée), aucune rotation. */
+function demarrerRotation() {
+  arreterRotation();
+  const politique = require('./politique');
+  const minutes = politique.appliquee() ? politique.parametre('reseau', 'rotation_jeton_minutes') : null;
+  if (!Number.isInteger(minutes) || minutes <= 0) return false;
+  minuterie = setInterval(() => { try { tourner(); } catch (e) { console.log(`[jeton] rotation : ${e.message}`); } }, minutes * 60_000);
+  if (minuterie.unref) minuterie.unref();
+  return true;
+}
+function arreterRotation() { if (minuterie) { clearInterval(minuterie); minuterie = null; } }
 
 /** Le jeton du démarrage courant (mémoire, jamais relu sur disque : un seul processus l'écrit). */
 const jeton = () => actuel;
 
-/** La requête porte-t-elle le jeton courant, par cookie ou par `Authorization: Bearer` ? */
-function valide(req) {
-  return !!actuel && garde.memeJeton(garde.jetonPresente(req, nomCookie(req)), actuel);
+/**
+ * La requête porte-t-elle le jeton courant — ou l'ancien, pendant la grâce d'une rotation — par cookie ou par
+ * `Authorization: Bearer` ? Rend `'courant'`, `'ancien'` ou `null`.
+ */
+function verifier(req, maintenant = Date.now()) {
+  if (!actuel) return null;
+  const presente = garde.jetonPresente(req, nomCookie(req));
+  if (garde.memeJeton(presente, actuel)) return 'courant';
+  if (precedent && maintenant < precedentJusqua && garde.memeJeton(presente, precedent)) return 'ancien';
+  return null;
 }
+const valide = (req) => verifier(req) !== null;
 
 /** Pose le cookie du jeton local sur la réponse — `GET /`, `/index.html`, `/acces`. */
 function poserCookie(req, res) {
   res.setHeader('Set-Cookie', `${nomCookie(req)}=${encodeURIComponent(actuel)}; HttpOnly; SameSite=Strict; Path=/`);
 }
 
-module.exports = { COOKIE, nomCookie, FICHIER, regenerer, jeton, valide, poserCookie };
+module.exports = {
+  COOKIE, nomCookie, FICHIER, GRACE_MS, regenerer, tourner, demarrerRotation, arreterRotation, jeton, valide, verifier, poserCookie,
+};

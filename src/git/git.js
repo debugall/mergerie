@@ -137,10 +137,36 @@ function argsDurcis(args) {
    (`core/reessai.js`). Une commande locale qui échoue échouerait pareil la seconde fois. */
 const RESEAU = new Set(['fetch', 'clone', 'pull', 'push', 'ls-remote']);
 
+/* L'ADRESSE QU'UNE COMMANDE RÉSEAU VA JOINDRE (P7) : l'URL d'un `clone`, ou le dépôt distant nommé (`origin` par
+   défaut) relu dans la configuration du clone. `null` si on ne sait pas (dépôt neuf, distant inconnu) : git échouera
+   de lui-même. Seulement appelée quand la politique tient une liste d'hôtes. */
+function adresseDistante(args, i, cwd) {
+  const sous = String(args[i]);
+  const reste = args.slice(i + 1).map(String).filter((a) => !a.startsWith('-'));
+  if (sous === 'clone') return reste.length >= 2 ? reste[reste.length - 2] : reste[0] || null;
+  if (sous === 'submodule') return null;
+  const nom = reste[0] || 'origin';
+  if (/^[a-z][a-z0-9+.-]*:\/\/|^[^@\s/]+@[^:\s]+:/i.test(nom)) return nom;
+  try {
+    const r = require('child_process').spawnSync('git', ['config', '--get', `remote.${nom}.url`], { cwd: cwd || process.cwd(), encoding: 'utf8', timeout: 5000 });
+    return r.status === 0 ? r.stdout.trim() : null;
+  } catch { return null; }
+}
+/** P7 : contrôle de l'hôte d'une commande git réseau (lève `POLITIQUE_HOTE` sous `reseau.connexions: refuser`). */
+function controlerReseau(args, cwd) {
+  const sortie = require('../core/sortie');
+  if (!sortie.liste()) return;
+  const i = indexSousCommande(args);
+  if (i === -1 || !RESEAU.has(String(args[i]))) return;
+  const url = adresseDistante(args, i, cwd);
+  if (url) sortie.controler(url, 'git');
+}
+
 function run(cmd, args, opts = {}) {
   const i = cmd === 'git' ? indexSousCommande(args) : -1;
   const sous = i === -1 ? null : String(args[i]);
   if (!sous || !RESEAU.has(sous)) return lancer(cmd, args, opts);
+  try { controlerReseau(args, opts.cwd); } catch (e) { return Promise.reject(e); }
   /* Un clone raté laisse un dossier à moitié écrit, que le suivant refuserait (« already exists ») :
      on l'efface avant de rejouer — seulement s'il n'existait pas avant le premier essai. */
   const cible = sous === 'clone' ? path.resolve(opts.cwd || process.cwd(), String(args[args.length - 1])) : null;
@@ -286,6 +312,15 @@ async function updateSubmodules(dir, tls, secrets, onLog) {
      soit les trois quarts du temps git d'une chaîne de validation. Le fichier du parent est la seule source de
      sous-modules que ces deux commandes lisent : son absence les rend sans effet. */
   if (!fs.existsSync(path.join(dir, '.gitmodules'))) return;
+  /* P7 : les adresses des sous-modules, sous la politique, AVANT que git ne les joigne — il les ouvre lui-même. */
+  const sortie = require('../core/sortie');
+  if (sortie.liste()) {
+    let brut = '';
+    try { brut = fs.readFileSync(path.join(dir, '.gitmodules'), 'utf8'); } catch { /* illisible : git le dira */ }
+    try {
+      for (const m of brut.matchAll(/^\s*url\s*=\s*(\S+)/gm)) sortie.controler(m[1], 'git');
+    } catch (e) { onLog(`⚠ submodules : ${e.message} (on continue sans)`); return; }
+  }
   onLog(t('log.git.submodules'));
   try {
     /* PREMIER NIVEAU SEULEMENT. Le `.gitmodules` vient de la branche relue — donc de son auteur —
@@ -894,6 +929,7 @@ async function ensureCleanWorktree(cwd, onLog = () => {}) {
 }
 
 module.exports = {
+  controlerReseau,
   estSha, assertSha,
   estPropre,
   premiersParents, brancheDuTag,

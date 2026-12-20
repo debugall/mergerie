@@ -122,6 +122,7 @@ function tunnel(proxy, cible, tlsOpts, timeoutMs) {
  * @returns {Promise<{ status: number, statusText: string, body: string, headers: import('node:http').IncomingHttpHeaders }>}
  */
 async function request(url, { method = 'GET', headers = {}, body, agent, proxy = null, tls: tlsOpts = {}, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  require('./sortie').controler(url, 'http');   // P7 : l'hôte sous la politique, avant toute connexion
   const u = new URL(url);
   const secure = u.protocol === 'https:';
   const p = proxy ? new URL(proxy) : null;

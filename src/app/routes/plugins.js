@@ -14,6 +14,8 @@ const { t } = i18n;
 const politique = require('../../core/politique');
 
 const NOM = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+/* P7 : les flux SSE ouverts, tous plugins confondus (plafond `reseau.debit.flux_sse`). */
+let fluxOuverts = 0;
 const exigerNom = (nom) => { if (!NOM.test(String(nom || ''))) { const e = new Error(t('err.plugins.nom-invalide')); e.status = 400; throw e; } return String(nom); };
 
 /* PLUGINS COUPÉS PAR LA POLITIQUE DE L'ORGANISATION (P3.1) : les deux lectures de l'écran répondent le format
@@ -106,6 +108,16 @@ function routeurDe(nom) {
   }
   for (const { path: chemin, producer } of r.sse) {
     router.get(chemin, (req, res) => {
+      /* P7 : un plafond de flux ouverts sous `reseau.debit.flux_sse`, chaque flux libéré à sa fermeture. */
+      const plafond = politique.appliquee() && (politique.parametre('reseau', 'debit') || {}).flux_sse;
+      if (plafond && fluxOuverts >= plafond) {
+        politique.signalerRefus('flux-sse', { n: plafond });
+        return res.status(429).json({ error: t('err.politique.flux-sse', { n: plafond }), code: 'POLITIQUE_FLUX' });
+      }
+      fluxOuverts += 1;
+      let compte = true;
+      const liberer = () => { if (compte) { compte = false; fluxOuverts -= 1; } };
+      res.on('close', liberer);
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(': ok\n\n');
       let ferme = false;
