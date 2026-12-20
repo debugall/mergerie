@@ -36,13 +36,26 @@ function hoteDe(url) {
    `[user@]hôte:chemin` (aucun `/` avant le premier `:`, comme git), et `transport::adresse` (assistants distants :
    `ext::`, `fd::`… — indéterminé). */
 const INDETERMINE = '(indéterminé)';
+/* UNE URL À SCHÉMA : l'hôte n'est retenu que si deux lectures S'ACCORDENT — celle du navigateur (WHATWG, où `\` vaut
+   `/`, où `%41` et `0x7f.1` se normalisent) et celle de curl et git (l'autorité s'arrête au premier `/`, `?` ou `#`,
+   l'utilisateur au DERNIER `@`). `https://gitlab.acme.fr\@evil.example/` se lit `gitlab.acme.fr` d'un côté,
+   `evil.example` de l'autre : indéterminé. Antislash, espace ou caractère de contrôle : indéterminé d'office. */
+function hoteUrl(s, net) {
+  if (/[\\\s\x00-\x1f\x7f]/.test(s)) return INDETERMINE;
+  let whatwg;
+  try { whatwg = net(new URL(s).hostname); } catch { return INDETERMINE; }
+  const autorite = s.slice(s.indexOf('://') + 3).split(/[/?#]/)[0];
+  const hp = autorite.slice(autorite.lastIndexOf('@') + 1);
+  const strict = net(hp.startsWith('[') ? hp.slice(0, hp.indexOf(']') + 1) : hp.replace(/:[^:]*$/, ''));
+  return whatwg === strict ? whatwg : INDETERMINE;
+}
 function hoteReseau(url) {
   const s = String(url == null ? '' : url).trim();
   if (!s) return INDETERMINE;
   if (/^file:/i.test(s) || s.startsWith('/') || /^[A-Za-z]:[\\/]/.test(s)) return '';
   if (/^[a-z][a-z0-9+.-]*::/i.test(s)) return INDETERMINE;
   const net = (h) => String(h || '').toLowerCase().replace(/^\[|\]$/g, '') || INDETERMINE;
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) { try { return net(new URL(s).hostname); } catch { return INDETERMINE; } }
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return hoteUrl(s, net);
   const c = s.indexOf(':');
   const sl = s.indexOf('/');
   if (c >= 0 && (sl === -1 || c < sl)) return net(s.slice(0, c).replace(/^.*@/, ''));

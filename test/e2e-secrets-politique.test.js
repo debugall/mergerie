@@ -41,6 +41,7 @@ describe('Secrets sous la politique (P8)', () => {
       return {
         local: copie.prepare('SELECT * FROM local_config WHERE id = 1').get(),
         secrets: copie.prepare('SELECT * FROM plugin_secret').all(),
+        verif: copie.prepare("SELECT * FROM local_state WHERE kind = 'verifier_env'").all(),
         lisezMoi: execFileSync('unzip', ['-p', zip, 'LISEZ-MOI.txt']).toString(),
         contenu: JSON.parse(Buffer.from(res.headers.get('x-mergerie-backup'), 'base64').toString('utf8')),
       };
@@ -58,6 +59,9 @@ describe('Secrets sous la politique (P8)', () => {
     /* eslint-enable global-require */
     await app.configure();
     app.db.prepare("INSERT OR REPLACE INTO plugin_secret (plugin, key, value, updated_at) VALUES ('demo', 'cle', 'secret-de-plugin-123', '')").run();
+    // Les autres secrets du poste : variables d'agent et de vérificateur (revue de sécurité de 675cbef).
+    app.db.prepare("UPDATE local_config SET agent_env = 'CLE_API_AGENT=cle-agent-123456' WHERE id = 1").run();
+    app.db.prepare("INSERT OR REPLACE INTO local_state (kind, ref, key, value, updated_at) VALUES ('verifier_env', 'v-p8', 'NPM_TOKEN', 'npm-secret-123456', '')").run();
   });
   after(async () => { relire(null); if (app) await app.stop(); });
 
@@ -77,7 +81,9 @@ describe('Secrets sous la politique (P8)', () => {
     relire({ secrets: { coffre_obligatoire: false } });
     const b = await sauvegarder();
     assert.equal(b.local.access_token, '');
+    assert.equal(b.local.agent_env, '');
     assert.equal(b.secrets.length, 0);
+    assert.equal(b.verif.length, 0);
     assert.match(b.lisezMoi, /NE CONTIENT PAS VOS JETONS EN CLAIR/);
     const base = b.contenu.find((c) => c.nom === 'reviewer.db');
     assert.ok(base.jetons_retires.includes('access_token') && base.jetons_retires.includes('plugin_secret (1)'), JSON.stringify(base));
@@ -185,6 +191,9 @@ describe('Secrets sous la politique (P8)', () => {
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const quoi = r.body.revoquer.map((x) => x.quoi);
     assert.ok(quoi.includes('GitLab') && quoi.includes('GitHub') && quoi.includes('plugin demo'), quoi.join());
+    assert.ok(quoi.some((q) => q.includes('CLE_API_AGENT')) && quoi.some((q) => q.includes('NPM_TOKEN')), quoi.join());
+    assert.equal(app.db.prepare('SELECT agent_env FROM local_config WHERE id = 1').get().agent_env, '');
+    assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM local_state WHERE kind = 'verifier_env'").get().n, 0);
     assert.equal(r.body.revoquer.find((x) => x.quoi === 'GitLab').url, `${app.gitlabUrl}/-/user_settings/personal_access_tokens`);
     const l = app.db.prepare('SELECT access_token, github_token, jira_token, confluence_token FROM local_config WHERE id = 1').get();
     assert.deepEqual(Object.values(l), ['', '', '', '']);

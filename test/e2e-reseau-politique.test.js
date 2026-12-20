@@ -186,6 +186,22 @@ describe('Serveur local et API sous la politique (P7)', () => {
     g('config', 'url.https://evil.example/.insteadOf', 'https://gitlab.example.com/');
     refuse(['fetch', 'origin'], depot);
     fs.rmSync(depot, { recursive: true, force: true });
+    /* Deux lectures d'URL qui divergent (navigateur contre curl/git), et un sous-module RELATIF qui change d'hôte
+       (revue de sécurité de 17bfcc8). */
+    for (const u of ['https://gitlab.example.com\\@evil.example/x.git', 'https://evil.example\\@gitlab.example.com/x.git',
+      'https://gitl%61b.example.com/x.git', 'https://0x7f.1/x.git']) refuse(['ls-remote', u]);
+    assert.doesNotThrow(() => git.controlerReseau(['ls-remote', 'https://u:p@gitlab.example.com:8443/x.git']));
+    const sup = fs.mkdtempSync(path.join(os.tmpdir(), 'p7-sousmodule-'));
+    const gs = (...a) => spawnSync('git', a, { cwd: sup });
+    gs('init', '-q');
+    gs('remote', 'add', 'origin', 'https://gitlab.example.com/grp/x.git');
+    fs.writeFileSync(path.join(sup, '.gitmodules'), '[submodule "a"]\n\tpath = a\n\turl = ../../../evil.example/y.git\n');
+    gs('update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},a`);
+    const journal = [];
+    await git.updateSubmodules(sup, [], [], (l) => journal.push(l));
+    assert.ok(journal.some((l) => /POLITIQUE|evil\.example/.test(l)), journal.join('\n'));
+    assert.equal(gs('config', '--local', '--get-regexp', '^submodule\\.').stdout.toString().trim(), '', 'deinit : plus aucune adresse');
+    fs.rmSync(sup, { recursive: true, force: true });
     // Le dépôt imposé et le SIEM sont admis d'office.
     relire({ forges: { hotes_autorises: ['gitlab.example.com'] }, reseau: { connexions: 'refuser' }, partage: { depot_impose: 'https://donnees.acme.fr/equipe/d.git' } });
     assert.doesNotThrow(() => git.controlerReseau(['ls-remote', 'https://donnees.acme.fr/equipe/d.git']));

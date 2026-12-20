@@ -58,7 +58,8 @@ function fichiersDe(racine) {
 /* Copie cohérente de la base, via l'API de sauvegarde de SQLite. `db.backup()` est asynchrone
    et rend une promesse ; on écrit dans un fichier temporaire qu'on relit ensuite. */
 /* SOUS UNE POLITIQUE (P8, action 2), LES JETONS EN CLAIR RESTENT HORS DE L'ARCHIVE : vidés dans la COPIE, jamais
-   dans la base vivante — `local_config` (forge, Jira, Confluence) et `plugin_secret`. Le coffre, lui, reste : il
+   dans la base vivante — tout ce que liste `secrets-poste.js` (jetons, variables d'agent et de vérificateur, secrets
+   des plugins). Le coffre, lui, reste : il
    est chiffré par le mot de passe maître. Sans politique, l'archive garde ses jetons (elle sert aussi à migrer de
    poste). Rend la liste de ce qui a été retiré. */
 function retirerJetons(fichier) {
@@ -66,15 +67,10 @@ function retirerJetons(fichier) {
   if (!politique.appliquee()) return [];
   const Database = require('better-sqlite3');
   const copie = new Database(fichier);
-  const retires = [];
+  let retires = [];
   try {
-    const { SECRETS_COEUR } = require('./coffre');
-    const ligne = copie.prepare('SELECT * FROM local_config WHERE id = 1').get() || {};
-    for (const k of SECRETS_COEUR) if (ligne[k]) retires.push(k);
-    copie.prepare(`UPDATE local_config SET ${SECRETS_COEUR.map((k) => `${k} = ''`).join(', ')} WHERE id = 1`).run();
-    const n = copie.prepare('SELECT COUNT(*) AS n FROM plugin_secret').get().n;
-    if (n) retires.push(`plugin_secret (${n})`);
-    copie.prepare('DELETE FROM plugin_secret').run();
+    // La liste de ce qui donne accès (jetons, variables d'agent et de vérificateur, secrets de plugins) : secrets-poste.js.
+    ({ retires } = require('./secrets-poste').effacer(copie));
     // Les pages libérées ne doivent pas garder l'ancien contenu : VACUUM réécrit le fichier.
     copie.exec('VACUUM');
   } finally { copie.close(); }

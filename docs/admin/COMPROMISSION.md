@@ -1,6 +1,7 @@
 # Poste perdu ou compromis
 
-Ce qui donne accès à quelque chose depuis un poste Mergerie : les **jetons** (forges, Jira, Confluence, plugins), le
+Ce qui donne accès à quelque chose depuis un poste Mergerie : les **jetons** (forges, Jira, Confluence, plugins), les
+**variables d'environnement** des agents et des vérificateurs (clés d'API, `NPM_TOKEN`…), le
 **coffre** qui les chiffre, le **secret des agents** (`<données>/.protocol-secret`) et le **jeton local**
 (`<données>/local-token`). Le travail (reviews, notes, sessions) n'en donne aucun.
 
@@ -26,7 +27,7 @@ mergerie secrets purge --phrase "oublier ce poste"   # sans question (script de 
 ```
 
 Serveur lancé, la commande passe par lui ; arrêté, elle efface hors ligne. Effacés : jetons du cœur et des plugins,
-coffre et 2FA, cache des droits des jetons, secret des agents ; le jeton local est renouvelé. Refusé pendant un job.
+variables d'agent et de vérificateur (leurs noms sont listés : changez ces secrets là où ils ont été créés), coffre et 2FA, cache des droits des jetons, secret des agents ; le jeton local est renouvelé. Refusé pendant un job.
 La liste des jetons à révoquer s'affiche, avec leurs liens. L'événement `poste.oubli` est audité.
 
 ## 3. Le dépôt de données partagé

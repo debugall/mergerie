@@ -1,8 +1,8 @@
 'use strict';
 /* « OUBLIER CE POSTE » (secu_action_plan.md, P8, action 7) : Réglages → Sécurité, ou `mergerie secrets purge`.
  *
- * Efface ce qui donne accès à quelque chose depuis ce poste : les jetons du cœur (`local_config`), ceux des plugins
- * (`plugin_secret`), le coffre (et sa 2FA), le cache des droits des jetons, le secret des nonces de protocole. Le
+ * Efface ce qui donne accès à quelque chose depuis ce poste : tout ce que liste `secrets-poste.js` (jetons, variables
+ * d'agent et de vérificateur, secrets des plugins), le coffre (et sa 2FA), le secret des nonces de protocole. Le
  * jeton local, lui, est renouvelé par le serveur (`jetonlocal.js`, son seul écrivain). Rend la liste des jetons à
  * RÉVOQUER CÔTÉ FORGE, avec leurs liens : effacer ici ne les rend pas inutilisables ailleurs.
  *
@@ -44,10 +44,11 @@ function oublier(phrase) {
   const cfg = require('./config').configBrute();
   const plugins = db.prepare('SELECT DISTINCT plugin FROM plugin_secret').all().map((r) => r.plugin);
   const revoquer = aRevoquer(cfg, plugins);
-  db.prepare(`UPDATE local_config SET ${coffre.SECRETS_COEUR.map((k) => `${k} = ''`).join(', ')} WHERE id = 1`).run();
-  db.prepare('DELETE FROM plugin_secret').run();
+  const { noms } = require('./secrets-poste').effacer(db);
   coffre.effacer();
-  db.prepare("DELETE FROM local_state WHERE kind = 'jeton_info'").run();
+  // Ni Mergerie ni la forge ne les émettent : on dit lesquels changer, là où ils ont été créés.
+  if (noms.agent.length) revoquer.push({ quoi: `variables d'agent : ${noms.agent.join(', ')}`, url: null });
+  if (noms.verificateurs.length) revoquer.push({ quoi: `variables de vérificateur : ${noms.verificateurs.join(', ')}`, url: null });
   const secret = require('../core/protocolesecret');
   try { fs.rmSync(secret.FICHIER, { force: true }); } catch { /* déjà parti */ }
   secret.oublier();

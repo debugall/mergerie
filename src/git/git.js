@@ -365,20 +365,25 @@ async function updateSubmodules(dir, tls, secrets, onLog) {
   /* P7 : les adresses des sous-modules, sous la politique, AVANT que git ne les joigne — il les ouvre lui-même. */
   const sortie = require('../core/sortie');
   if (sortie.liste()) {
-    /* Lues par git (clés normalisées, valeurs déguillemetées), puis réécrites comme il les réécrira (`insteadOf`).
-       Illisibles : on n'initialise pas les sous-modules — mieux vaut sans eux qu'une adresse non vue. */
+    /* RÉSOLUES PAR GIT, sans réseau : `submodule init` puis `sync` écrivent dans `.git/config` l'adresse ABSOLUE de
+       chaque sous-module (une relative `../../x` est résolue contre le distant, et peut changer d'hôte), lue ensuite,
+       puis réécrite comme git la réécrira (`insteadOf`). Une adresse refusée ou illisible : `deinit`, sans sous-modules
+       — mieux vaut sans eux qu'une adresse non vue. */
     const { spawnSync } = require('child_process');
-    const r = spawnSync('git', ['config', '-f', '.gitmodules', '--get-regexp', '^submodule\\..*\\.url$'], { cwd: dir, encoding: 'utf8', timeout: 5000 });
-    if (r.status !== 0 && r.status !== 1) { onLog('⚠ submodules : .gitmodules illisible (on continue sans)'); return; }
+    const g = (a) => spawnSync('git', [...tls, ...a], { cwd: dir, encoding: 'utf8', timeout: 10000 });
     try {
+      if (g(['submodule', 'init']).status !== 0 || g(['submodule', 'sync']).status !== 0) throw new Error('.gitmodules illisible');
+      const r = g(['config', '--local', '--get-regexp', '^submodule\\..*\\.url$']);
+      if (r.status !== 0 && r.status !== 1) throw new Error('adresses illisibles');
       for (const ligne of String(r.stdout || '').split('\n').filter(Boolean)) {
-        const brute = ligne.slice(ligne.indexOf(' ') + 1).trim();
-        // Relative : résolue contre le distant du dépôt, déjà contrôlé.
-        if (brute.startsWith('./') || brute.startsWith('../')) continue;
-        const u = spawnSync('git', [...tls, 'ls-remote', '--get-url', '--', brute], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+        const u = g(['ls-remote', '--get-url', '--', ligne.slice(ligne.indexOf(' ') + 1).trim()]);
         sortie.controler(u.status === 0 ? u.stdout.trim() : null, 'git');
       }
-    } catch (e) { onLog(`⚠ submodules : ${e.message} (on continue sans)`); return; }
+    } catch (e) {
+      g(['submodule', 'deinit', '--all', '-f']);
+      onLog(`⚠ submodules : ${e.message} (on continue sans)`);
+      return;
+    }
   }
   onLog(t('log.git.submodules'));
   try {
@@ -988,7 +993,7 @@ async function ensureCleanWorktree(cwd, onLog = () => {}) {
 }
 
 module.exports = {
-  controlerReseau,
+  controlerReseau, updateSubmodules,
   estSha, assertSha,
   estPropre,
   premiersParents, brancheDuTag,

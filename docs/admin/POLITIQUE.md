@@ -350,7 +350,9 @@ Chaque clé ne joue que si elle est posée.
   fetch, push, sous-modules, dépôt partagé, palette). Le SIEM et `partage.depot_impose` sont admis d'office ; un
   chemin local n'a pas d'hôte. Pour git, l'adresse est celle que **git** ouvrira (`insteadOf`, `pushurl`, groupes de
   distants, `--all`, sous-modules lus par `git config -f .gitmodules`) ; une adresse dont l'hôte ne se lit pas
-  (`ext::`, URL sans hôte, distant introuvable) est **indéterminée** : hors liste, donc refusée sous `"refuser"`.
+  (`ext::`, URL sans hôte, distant introuvable, URL que le navigateur et git liraient différemment — antislash,
+  `%`-encodage, IP en hexadécimal) est **indéterminée** : hors liste, donc refusée sous `"refuser"`. Un sous-module
+  relatif (`../../autre-hote/x`) est contrôlé à l'adresse absolue que git en tire.
   - **`reseau.connexions: "signaler"`** (par défaut) : un hôte absent de la liste reste joignable, mais il apparaît
     dans l'état de conformité (`reseau.hors_liste`, écart `hote-hors-liste:<hôte>`) avec les destinations
     configurées qui tomberaient. **Complétez la liste à partir de là**, avant de couper.
@@ -381,8 +383,8 @@ Chaque clé ne joue que si elle est posée ; plusieurs mesures jouent dès qu'un
   saisie (403 `POLITIQUE_JETON`). Un jeton déjà en place n'est jamais coupé : il devient l'écart
   `jeton-sans-expiration:<forge>`. Une forge qui ne dit rien (GitLab antérieur à 15.5) n'est pas un refus.
 - **Sous toute politique appliquée** :
-  - la **sauvegarde** (Réglages → Maintenance) ne contient plus les jetons en clair (forges, Jira, Confluence,
-    plugins) : ils sont retirés de la copie, jamais de la base du poste ; le coffre, chiffré, reste. Le `LISEZ-MOI`
+  - la **sauvegarde** (Réglages → Maintenance) ne contient plus les secrets en clair (jetons des forges, de Jira, de
+    Confluence et des plugins, variables d'environnement des agents et des vérificateurs) : ils sont retirés de la copie, jamais de la base du poste ; le coffre, chiffré, reste. Le `LISEZ-MOI`
     et l'écran le disent : après restauration, il faut les ressaisir ;
   - un jeton **refusé (401)** n'est plus rejoué en boucle : pause d'1 min, doublée à chaque refus jusqu'à 1 h, levée
     dès qu'un autre jeton est saisi ou qu'un appel réussit. Événement `jeton.rejete` (audité) ;
@@ -393,8 +395,8 @@ Chaque clé ne joue que si elle est posée ; plusieurs mesures jouent dès qu'un
 - **Sans clé, pour tous** : un message d'erreur de l'API ne rend jamais un jeton (ceux du poste, par valeur, et tout
   ce qui en a la forme) ; l'environnement d'un vérificateur ne reçoit jamais un jeton de Mergerie, même recopié dans
   une variable — celles que l'utilisateur a déclarées pour sa commande restent ; **« Oublier ce poste »**
-  (Réglages → Sécurité, ou `mergerie secrets purge`) efface jetons, coffre et secret des agents, et donne la liste
-  des jetons à révoquer sur leur forge.
+  (Réglages → Sécurité, ou `mergerie secrets purge`) efface jetons, variables d'agent et de vérificateur, coffre et
+  secret des agents, et donne la liste de ce qu'il faut révoquer (jetons avec leurs liens, noms des variables).
 
 Guides : `docs/admin/JETONS.md` (créer des jetons au plus juste), `docs/admin/COMPROMISSION.md` (poste perdu ou
 compromis).
