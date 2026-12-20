@@ -99,6 +99,7 @@ function modeLargeDans(extra, backend) {
    Une entrée précise (`Bash(npm test:*)`) reste permise. */
 /* Un interpréteur ou un lanceur suivi d'un joker exécute n'importe quoi : `Bash(sh:*)`, `Bash(env *)`,
    `Bash(npx:*)` valent `Bash(*)`. */
+const SHELLS_A_COMMANDE = /^(cmd|powershell|pwsh|osascript)$/i;
 const INTERPRETES = /^(command|builtin|busybox|nice|ionice|stdbuf|chroot|setsid|sh|bash|zsh|dash|fish|env|xargs|eval|exec|sudo|su|doas|nohup|time|timeout|npx|pnpx|bunx|python\d*(\.\d+)?|node|deno|bun|perl|ruby|php|lua|osascript|powershell|pwsh|cmd)$/i;
 function jokerTropLarge(entree) {
   const e = String(entree || '').trim();
@@ -122,7 +123,10 @@ function jokerTropLarge(entree) {
   if (!ks.length) return false;
   /* Trop large avec un joker, SEUL en dernier mot (copilot lit `shell(node)` comme un PRÉFIXE : `node` suivi de
      n'importe quoi), ou suivi d'une option (`python3 -c`, `node -e`, `sh -c`). */
-  return /\*/.test(dedans) || ks.some((k) => k === mots.length - 1 || /^(-|\/[a-z]$)/i.test(mots[k + 1]));   // `-c`, ou `/c` de cmd.exe
+  /* Les shells Windows et osascript : ce qui les suit EST une commande (`cmd /c`, `powershell /Command`,
+     `osascript -e`) — trop larges dès qu'ils apparaissent. */
+  if (ks.some((k) => SHELLS_A_COMMANDE.test(nu(mots[k].replace(/^.*[\\/]/, ''))))) return true;
+  return /\*/.test(dedans) || ks.some((k) => k === mots.length - 1 || /^(-|\/[a-z]$)/i.test(mots[k + 1]));   // `/x` seul : une option, pas un chemin
 }
 const jokersTropLarges = (liste) => (liste || []).map((x) => String(x).trim()).filter(jokerTropLarge);
 /** `agent_write_allow` est une liste séparée par des virgules ou des retours à la ligne. */
