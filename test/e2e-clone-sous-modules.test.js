@@ -56,6 +56,21 @@ describe('Clone de Mergerie : les sous-modules, seulement quand il y en a', () =
     assert.deepEqual(vues.filter((v) => ['sync', 'update'].includes(v)), [], 'aucun submodule sync / update');
   });
 
+  /* Un job, la relecture des retouches en arrière-plan et la visionneuse appellent `ensureRepo` sur le même clone
+     sans se connaître : deux `remote set-url` simultanés se disputaient `.git/config.lock`, et le second échouait
+     (« could not lock config file .git/config: File exists »), mettant un projet de session en erreur. */
+  test('plusieurs ensureRepo simultanés sur le même clone : tous réussissent, l’un après l’autre', async () => {
+    const git = require('../src/git/git');
+    const { getConfig } = require('../src/data/config');
+    const r = makeRemoteRepo(path.join(racine, 'course'));
+    const id = (await app.api('POST', '/api/repos', { url: r.url, project: 'grp/course' })).body.id;
+    assert.equal((await app.api('POST', `/api/repos/${id}/reclone`)).status, 200);
+    const repo = app.db.prepare('SELECT * FROM repo WHERE id = ?').get(id);
+    const issues = await Promise.allSettled(Array.from({ length: 12 }, () => git.ensureRepo(getConfig(), repo, () => {})));
+    const echecs = issues.filter((x) => x.status === 'rejected').map((x) => String(x.reason && x.reason.message).split('\n')[0]);
+    assert.deepEqual(echecs, [], 'aucun appel ne bute sur le verrou de .git/config');
+  });
+
   test('un dépôt avec un sous-module : le sous-module est récupéré au clonage', async () => {
     const lib = makeRemoteRepo(path.join(racine, 'lib'), { mainFile: 'lib.js' });
     const sup = makeRemoteRepo(path.join(racine, 'sup'));

@@ -298,7 +298,23 @@ async function updateSubmodules(dir, tls, secrets, onLog) {
   }
 }
 
-async function ensureRepo(cfg, repo, onLog = () => {}) {
+/* UN SEUL `ensureRepo` À LA FOIS PAR CLONE. Un job, la relecture des retouches en arrière-plan, la visionneuse
+   appellent tous `ensureRepo` sur le même dossier, sans se connaître. Deux `remote set-url` simultanés se
+   disputent `.git/config.lock` (« could not lock config file … File exists ») et le second échoue — le projet
+   tombait en erreur ; deux fetch simultanés se disputent de même les refs. Le second appel attend la fin du
+   premier, puis fait le sien : il lui faut un état relu APRÈS sa demande, pas celui d'un fetch déjà parti. */
+const clonesEnCours = new Map();
+function ensureRepo(cfg, repo, onLog = () => {}) {
+  let dir;
+  try { dir = cloneDirFor(cfg, repo); } catch (e) { return Promise.reject(e); }   // rejet, comme avant, jamais un throw
+  const avant = clonesEnCours.get(dir) || Promise.resolve();
+  const suite = avant.catch(() => {}).then(() => ensureRepoSeul(cfg, repo, onLog));
+  clonesEnCours.set(dir, suite);
+  suite.finally(() => { if (clonesEnCours.get(dir) === suite) clonesEnCours.delete(dir); }).catch(() => {});
+  return suite;
+}
+
+async function ensureRepoSeul(cfg, repo, onLog) {
   const dir = cloneDirFor(cfg, repo);
   const gitDir = path.join(dir, '.git');
   const url = cloneUrl(cfg, repo);
