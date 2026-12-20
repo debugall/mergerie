@@ -38,10 +38,10 @@ const VALEURS_LARGES = {
   '--sandbox': ['danger-full-access'],
   '--approval-mode': ['yolo'],
   '--ask-for-approval': ['never'],
-  // Les alias courts de codex : détectés sous politique (le filtre hors politique, lui, ne change pas).
-  '-a': ['never'],
-  '-s': ['danger-full-access'],
 };
+/* Les alias courts de codex, pour codex seulement : ailleurs `-s` est un drapeau sans valeur (gemini) et lui
+   faire avaler l'argument suivant cacherait un `--yolo` derrière lui. */
+const ALIAS_CODEX = { '-a': '--ask-for-approval', '-s': '--sandbox' };
 /* Les options sans valeur qui élargissent sont celles que `sansModeLarge` retire seules ; `-y` ne veut
    dire « mode large » que pour gemini, ailleurs il reste retiré sans refus. */
 const SANS_VALEUR_AMBIGUES = { '-y': ['gemini'] };
@@ -61,7 +61,11 @@ function modeLargeDans(extra, backend) {
   const out = [];
   for (let i = 0; i < a.length; i++) {
     const x = a[i];
-    const [opt, egal] = x.includes('=') ? [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)] : [x, null];
+    let [opt, egal] = x.includes('=') ? [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)] : [x, null];
+    if (backend === 'codex') {
+      const court = /^(-[as])(.*)$/.exec(opt);              // `-s`, `-s=…` et la forme collée `-sdanger-full-access`
+      if (court && ALIAS_CODEX[court[1]]) { if (court[2] && egal == null) egal = court[2]; opt = ALIAS_CODEX[court[1]]; }
+    }
     if (TOUJOURS_LARGES.has(opt)) { out.push(opt); if (egal == null && a[i + 1] && !a[i + 1].startsWith('-')) i += 1; continue; }
     if (OPTIONS_OUTILS.has(opt) || OPTIONS_CONFIG.has(opt)) {
       // Une liste d'outils se lit jusqu'à l'option suivante (`--allowedTools Read Bash(*)`).
@@ -75,8 +79,10 @@ function modeLargeDans(extra, backend) {
       continue;
     }
     if (VALEURS_LARGES[opt]) {
-      const v = egal != null ? egal : a[i + 1];
-      if (egal == null) i += 1;
+      /* Une valeur ne commence jamais par `-` : sinon c'est l'option suivante, à examiner, pas à sauter. */
+      const suivant = a[i + 1];
+      const v = egal != null ? egal : (suivant != null && !String(suivant).startsWith('-') ? suivant : '');
+      if (egal == null && v !== '') i += 1;
       if (VALEURS_LARGES[opt].includes(String(v))) out.push(`${opt} ${v}`);
       continue;
     }
@@ -92,7 +98,7 @@ function modeLargeDans(extra, backend) {
    Une entrée précise (`Bash(npm test:*)`) reste permise. */
 /* Un interpréteur ou un lanceur suivi d'un joker exécute n'importe quoi : `Bash(sh:*)`, `Bash(env *)`,
    `Bash(npx:*)` valent `Bash(*)`. */
-const INTERPRETES = /^(sh|bash|zsh|dash|fish|env|xargs|eval|exec|sudo|su|doas|nohup|time|timeout|npx|pnpx|bunx|python\d*(\.\d+)?|node|deno|bun|perl|ruby|php|lua|osascript|powershell|pwsh|cmd)$/i;
+const INTERPRETES = /^(command|builtin|busybox|nice|ionice|stdbuf|chroot|setsid|sh|bash|zsh|dash|fish|env|xargs|eval|exec|sudo|su|doas|nohup|time|timeout|npx|pnpx|bunx|python\d*(\.\d+)?|node|deno|bun|perl|ruby|php|lua|osascript|powershell|pwsh|cmd)$/i;
 function jokerTropLarge(entree) {
   const e = String(entree || '').trim();
   if (e === '*') return true;
@@ -104,14 +110,15 @@ function jokerTropLarge(entree) {
   if (/^\*/.test(dedans)) return true;                                   // commande elle-même en joker
   /* La commande réelle : sans chemin (`/bin/sh`), et derrière les enveloppes qui ne font que la relayer
      (`command sh`, `busybox sh`). */
-  const mots = dedans.split(/[\s:]+/).filter(Boolean).map((m) => m.replace(/^.*[\\/]/, ''));
-  while (mots.length > 1 && ENVELOPPES.test(mots[0])) mots.shift();
-  if (!INTERPRETES.test(mots[0] || '')) return false;
-  /* Un interpréteur est trop large avec un joker, SEUL (copilot lit `shell(node)` comme un PRÉFIXE : `node`
-     suivi de n'importe quoi), ou suivi d'une option (`python3 -c`, `node -e`, `sh -c`). */
-  return /\*/.test(dedans) || mots.length === 1 || /^-/.test(mots[1]);
+  /* Les mots de la commande, sans guillemets ni chemin (`"/bin/sh"` → `sh`). Un interpréteur est cherché
+     PARTOUT, pas seulement en tête : une enveloppe et ses options (`nice -n 5 sh`, `command sh`) le précèdent. */
+  const mots = dedans.replace(/["'`\\]/g, '').split(/[\s:]+/).filter(Boolean).map((m) => m.replace(/^.*\//, ''));
+  const ks = mots.map((m, k) => (INTERPRETES.test(m) ? k : -1)).filter((k) => k >= 0);
+  if (!ks.length) return false;
+  /* Trop large avec un joker, SEUL en dernier mot (copilot lit `shell(node)` comme un PRÉFIXE : `node` suivi de
+     n'importe quoi), ou suivi d'une option (`python3 -c`, `node -e`, `sh -c`). */
+  return /\*/.test(dedans) || ks.some((k) => k === mots.length - 1 || /^-/.test(mots[k + 1]));
 }
-const ENVELOPPES = /^(command|builtin|busybox|nice|ionice|stdbuf|chroot|setsid)$/i;
 const jokersTropLarges = (liste) => (liste || []).map((x) => String(x).trim()).filter(jokerTropLarge);
 /** `agent_write_allow` est une liste séparée par des virgules ou des retours à la ligne. */
 const entreesListe = (texte) => String(texte || '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
