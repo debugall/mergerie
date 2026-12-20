@@ -175,4 +175,17 @@ describe('Politique — plugins coupés à chaud', () => {
     assert.equal((await app.api('POST', `/api/plugins/${NOM}/finir`, { token, result: { issue: 'done' } })).body.ok, true);
     await attendreServeur(async () => (await app.api('GET', `/api/pipeline-runs/${enCours}`)).body.etat === 'termine', 'le lancement se termine');
   });
+  test('une politique posée PENDANT une activation : le plugin n’est pas laissé actif', async () => {
+    relire(null);
+    await attendreServeur(async () => actif(), 'actif sans politique');
+    await plugins.desactiver(NOM, { persister: false });
+    const enCoursActivation = plugins.activer(NOM, { persister: false });   // passe la garde, puis attend son worker
+    relire({});
+    await plugins.arreter();
+    const f = await enCoursActivation;
+    assert.equal(f.actif, false, 'activation défaite après coup');
+    assert.equal(actif(), false);
+    relire(null);
+    await attendreServeur(async () => actif(), 'revient au retrait de la politique');
+  });
 });

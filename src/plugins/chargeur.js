@@ -158,6 +158,18 @@ async function activer(nom, { persister = true } = {}) {
       await hote.activer();
       f.instance = null; f.ctx = hote.ctx; f.sortie = sortie; f.hote = hote;
     }
+    /* Une politique arrivée PENDANT l'activation (son `arreter()` n'a pas vu ce plugin, encore inactif) : on défait
+       au lieu de le marquer actif. L'état persisté reste celui d'avant — rien n'est effacé. */
+    if (politique.pluginsCoupes()) {
+      try {
+        if (f.hote) await avecDelai(f.hote.desactiver(), 5_000, 'deactivate() n’a pas répondu');
+        else if (f.instance && typeof f.instance.deactivate === 'function') await avecDelai(f.instance.deactivate(), 5_000, 'deactivate() n’a pas répondu');
+      } catch (e) { log(`deactivate : ${e.message}`); }
+      nettoyer(nom, f);
+      f.actif = false;
+      log('activation annulée : plugins désactivés par la politique de l’organisation');
+      return f;
+    }
     f.actif = true; f.error = null; f.versionActive = f.manifeste.version; f.updateAvailable = false;
     if (persister) ecrireEtat(nom, { enabled: 1, version: f.manifeste.version, error: null, origin: f.origin });
     f.enabled = true;
