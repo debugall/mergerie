@@ -205,6 +205,25 @@ describe('P5 — dépôt partagé sous politique', () => {
     assert.ok(!execFileSync('git', ['--git-dir', nu, 'log', '-p', '--all'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).includes(JETON), 'le jeton n’est dans aucun commit');
   });
 
+  test('une pièce jointe au jeton bloque tout l’élément ; une image ordinaire passe', () => {
+    const { A } = equipe('pieces');
+    const pol = politique({ partage: { secrets: 'bloquer' } });
+    const env = path.join(racine, 'pieces.env');
+    fs.writeFileSync(env, `GITHUB_TOKEN=${JETON}\n`);
+    const png = path.join(racine, 'capture.png');
+    fs.writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6]));
+    const r = dans(A, `async ({ r }) => {
+      const f = r('data/partage-filtre');
+      const doc = [{ chemin: 'sessions/s/attachments/p.json', contenu: '{}' }];
+      return {
+        env: f.exporter('piece_jointe', doc, [{ chemin: 'sessions/s/attachments/p.env', source: ${JSON.stringify(env)} }]),
+        png: f.exporter('piece_jointe', doc, [{ chemin: 'sessions/s/attachments/p.png', source: ${JSON.stringify(png)} }]),
+        recue: f.binaireAdmis('sessions/s/attachments/q.env', ${JSON.stringify(env)}),
+      };
+    }`, pol);
+    assert.deepEqual(r, { env: false, png: true, recue: false });
+  });
+
   test('à l’import : un document au jeton n’entre pas, et la version déjà présente reste', () => {
     const { A, B } = equipe('import');
     const pol = politique({ partage: { secrets: 'bloquer' } });

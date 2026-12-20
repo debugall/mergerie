@@ -448,5 +448,5 @@ module.exports = {
   demarrerRelecture, arreterRelecture,
   imposes, superposer, contraindre, violation, ecarts, signalerRefus, normaliserUrl, hoteDe,
   // exposés pour les tests unitaires
-  valider, proprietaireSur, droitsDe,
+  valider, proprietaireSur, droitsDe, SCHEMA,
 };

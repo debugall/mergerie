@@ -90,6 +90,13 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
 
 `version` et `expire_le` sont obligatoires ; tout le reste est facultatif.
 
+**Point de départ : `docs/admin/mergerie-policy.exemple.json`.** Il porte **chaque** clé du schéma, avec des valeurs
+plausibles, et un test vérifie qu'il reste valide et complet. Copiez-le, **retirez ce que vous ne voulez pas
+imposer** (une clé absente ne contraint rien), remplacez les valeurs d'exemple — empreintes `0000…`/`1111…`
+(`scripts/empreinte-verificateur.js` pour les vérificateurs, `shasum -a 256` du binaire de l'agent), clés SSH des
+signataires, commit `depuis`, hôtes, dépôt imposé —, puis signez-le (*Outil de signature*). Le JSON n'admet pas de
+commentaires : chaque clé est expliquée dans ce guide.
+
 ### Ce que la v1 applique déjà
 
 | Paramètre | Effet |
@@ -276,7 +283,8 @@ Chaque clé ne joue que si elle est posée ; sans elles, la synchronisation est 
   faut la nommer — `specs`, qui la requiert, reste fermée sinon, et c'est dit. Un nom inconnu est **ignoré et
   signalé** (écart), sans mettre le poste en mode restreint. **Changement** : jusqu'ici, la clé était acceptée mais
   sans effet ; une politique déployée qui la porte s'applique maintenant.
-- **`secrets`** : `"bloquer"` ou `"signaler"`. Motifs précis (jetons GitHub, GitLab, Atlassian, AWS, Slack, Google,
+- **`secrets`** : `"bloquer"` ou `"signaler"`. Les pièces jointes sont lues aussi (jusqu'à 8 Mo) : un `.env` joint
+  bloque tout l'élément, à l'envoi comme à la réception. Motifs précis (jetons GitHub, GitLab, Atlassian, AWS, Slack, Google,
   clés privées, chaînes de connexion avec mot de passe) : un document qui en contient un **ne part pas** (ou
   n'entre pas à l'import), et l'écran *Réglages → Données partagées* dit lequel, où, et pourquoi — jamais le
   secret. Une longue chaîne aléatoire est seulement **signalée** (un rapport est plein de SHA et de base64). Ce qui

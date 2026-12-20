@@ -153,4 +153,17 @@ describe('Politique de sécurité — le module', () => {
     off();
     assert.deepEqual(vus, ['appliquee→absente', 'absente→restreint']);
   });
+
+  /* L'EXEMPLE DONNÉ AUX RSSI (`docs/admin/mergerie-policy.exemple.json`) : valide, et COMPLET — chaque clé du
+     schéma y figure, pour qu'une clé ajoutée sans son exemple fasse échouer ce test. */
+  test('l’exemple de politique des RSSI est valide et porte chaque clé du schéma', () => {
+    const exemple = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'admin', 'mergerie-policy.exemple.json'), 'utf8'));
+    assert.deepEqual(politique.valider(exemple), []);
+    const manquantes = [];
+    for (const [k, regle] of Object.entries(politique.SCHEMA)) {
+      if (!(k in exemple)) { manquantes.push(k); continue; }
+      if (typeof regle === 'object') for (const sk of Object.keys(regle)) if (!(sk in exemple[k])) manquantes.push(`${k}.${sk}`);
+    }
+    assert.deepEqual(manquantes, []);
+  });
 });

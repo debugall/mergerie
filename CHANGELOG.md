@@ -18,7 +18,9 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
   - `partage.branche_protegee` checks with the forge that the branch is protected; `partage.signature` requires SSH-signed commits from a starting commit on; `partage.tracer_poste` stamps each commit with an opaque workstation id. When a check fails, sync stops and says why.
   - `retention.categories` removes expired sessions, reports and verdicts from your workstation only; they stay in the repository for others and don't come back.
   - In the repository itself, `scripts/retention-partagee.js` removes items and leaves a tombstone so no workstation brings them back; the author of an item can purge it from Mergerie; `scripts/purge-historique.js` removes files from git history, and every workstation realigns on its own.
+  - Attachments are scanned too: an attached `.env` holds back the whole item.
   - See `docs/admin/POLITIQUE.md` § *Dépôt partagé*.
+- **Managed mode: a complete example policy for security officers.** `docs/admin/mergerie-policy.exemple.json` carries every key, with plausible values: copy it, drop what you don't want to enforce, replace the sample fingerprints and keys, sign it.
 - **Managed mode: verifiers under the organization's control.** Each check applies only when its own key is set; without a policy, verifiers run exactly as before.
   - `verificateurs.automatiques: false` now also stops verifications that start on their own: on a new merge request, when a verdict goes stale, or from a pipeline with an automatic trigger. Such a pipeline is shown *automatic trigger suspended* and can still be edited and run by hand. Verifier checkboxes are greyed out but kept. **If your workstation is already under this key, automatic verifications stop with this version.**
   - Each verification shows where it came from — by hand, automatically, by a pipeline or by a chain — and that origin cannot be rewritten in the shared data repository.

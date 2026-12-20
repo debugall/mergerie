@@ -78,7 +78,7 @@ const marquerEchu = (relatif) => etat.ecrire(ECHU, relatif, 'le', new Date().toI
  * Ces fichiers peuvent-ils partir ? `false` : rien n'est écrit ni retiré, la ligne reste ici.
  * @param {string} table @param {{ chemin: string, contenu: string }[]} fichiers
  */
-function exporter(table, fichiers) {
+function exporter(table, fichiers, binaires = []) {
   if (fichiers.some((f) => tombe(f.chemin))) return false;
   const r = reglage();
   if (!r.actif) return true;
@@ -88,7 +88,26 @@ function exporter(table, fichiers) {
     noter(f.chemin, 'export', bloque, signale);
     if (bloque.length) ok = false;
   }
+  // Les pièces jointes aussi : un `.env` ou une clé collés en pièce jointe bloquent tout l'élément.
+  for (const b of binaires) if (!binaireAdmis(b.chemin, b.source, 'export', r)) ok = false;
   return ok;
+}
+
+/* Le contenu d'un binaire, lu comme du texte (au plus 8 Mo : une capture d'écran ne contient pas de jeton lisible,
+   un fichier texte joint, si). */
+const BINAIRE_MAX = 8 * 1024 * 1024;
+/** Une pièce jointe peut-elle passer (à l'envoi ou à la réception) ? */
+function binaireAdmis(relatif, source, sens = 'import', r = reglage()) {
+  if (!r.actif) return true;
+  let texte = '';
+  try {
+    const st = fs.statSync(source);
+    if (st.size > BINAIRE_MAX) return true;
+    texte = fs.readFileSync(source).toString('latin1');
+  } catch { return true; }
+  const { bloque, signale } = trouvailles({ corps: texte }, r);
+  noter(relatif, sens, bloque, signale.filter((x) => x.type !== 'entropie'));
+  return !bloque.length;
 }
 
 /** Ce document peut-il entrer ? Rend la raison du refus, ou `null`. */
@@ -112,4 +131,4 @@ function liste() {
    la politique) ; sans elle, une pierre tombale reste soumise au garde-fou des disparitions massives. */
 const tombesAuthentifiees = () => !!politique.parametre('partage', 'signature');
 
-module.exports = { tombesAuthentifiees, exclue, exporter, importer, liste, tombe, cheminTombe, echu, marquerEchu, TOMBES, reglage };
+module.exports = { tombesAuthentifiees, binaireAdmis, exclue, exporter, importer, liste, tombe, cheminTombe, echu, marquerEchu, TOMBES, reglage };

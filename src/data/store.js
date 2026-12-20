@@ -278,6 +278,7 @@ function contexte() {
       let st;
       try { st = fs.lstatSync(source); } catch { return null; }
       if (!st.isFile() || st.size > TAILLE_MAX_DOCUMENT * 4) return null;
+      if (!filtre.binaireAdmis(relatif, source)) return null;   // P5 : un secret dans une pièce jointe reçue
       ensureDir(path.dirname(dest));
       try { fs.copyFileSync(source, dest); } catch { return null; }
       return dest;
@@ -490,8 +491,9 @@ function poser(table, row, ctx) {
     return;
   }
   const fichiers = fichiersDe(table, row, ctx);
-  // Un secret, un motif de la politique, une pierre tombale : rien ne part, la ligne reste ici.
-  if (!filtre.exporter(table, fichiers)) return;
+  const binaires = binairesDe(table, row, ctx);
+  // Un secret (document OU pièce jointe), un motif de la politique, une pierre tombale : rien ne part, la ligne reste ici.
+  if (!filtre.exporter(table, fichiers, binaires)) return;
   for (const f of fichiers) {
     ecrireFichier(f.chemin, f.contenu);
     /* Écrit ICI : on retient son empreinte, pour reconnaître plus tard une réécriture venue
@@ -500,7 +502,7 @@ function poser(table, row, ctx) {
       etat.ecrire(APPEND, f.chemin, 'sha', empreinte(f.contenu));
     }
   }
-  for (const b of binairesDe(table, row, ctx)) copierBinaire(b.chemin, b.source);
+  for (const b of binaires) copierBinaire(b.chemin, b.source);
 }
 
 /** Copie un fichier binaire dans le dépôt, sans le relire en mémoire. */
