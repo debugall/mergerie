@@ -226,6 +226,7 @@ if (HOST_EXPOSED && !JETON_ACCES) {
 }
 
 const server = app.listen(PORT, HOST, () => {
+  require('./core/ecoute').poser(server.address().port);
   console.log(`Mergerie sur http://${HOST_SHOWN}:${server.address().port}`);
   if (HOST_EXPOSED) console.log(`  ⚠ exposé hors de localhost (HOST=${HOST}) — accès par jeton (MERGERIE_ACCESS_TOKEN), page /acces`);
   console.log(`  agent   : ${copilot.binActuel()} ${[...copilot.argsActuels(), '-p', '"<prompt>"'].join(' ')}  (${require('./agent/policy').backendDe(copilot.binActuel())}${getConfig().agent_bin ? ', réglé à l’écran' : ', du .env'})`);
@@ -449,7 +450,9 @@ politique.surChangement(() => {
   }
   pluginsCoupesAvant = coupes;
   // Pipelines rendus par la politique (R5) : les lancements gelés pendant la coupure reprennent.
-  if (pipelinesCoupesAvant && !politique.pipelinesCoupes() && fondDemarre) pipelines.moteur.demarrage().catch((e) => console.log(`[pipelines] ${e.message}`));
+  /* Seulement si le fond tournait déjà : un fond qui vient de (re)démarrer — sortie du mode restreint — a déjà repris
+     les lancements, et deux reprises concurrentes du même lancement le laisseraient en suspens. */
+  if (pipelinesCoupesAvant && !politique.pipelinesCoupes() && fondAvant && fondDemarre) pipelines.moteur.demarrage().catch((e) => console.log(`[pipelines] ${e.message}`));
   pipelinesCoupesAvant = politique.pipelinesCoupes();
   annoncerPolitique();
 });

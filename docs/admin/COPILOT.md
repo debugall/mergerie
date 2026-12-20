@@ -16,6 +16,52 @@
   d'un profil est REFUSÉE), même en mode yolo ; l'argv FINAL est contrôlé juste avant le lancement (restrictions
   présentes, aucune avalée par une option à valeur, aucun `--allow-tool shell(*)`), et le journal comme l'audit
   (`agent.lancement.restrictions`) disent les restrictions effectives.
+- Sous politique, sont aussi refusées les options qui élargissent sans tout lever (`--add-dir`, `--allow-url`, `--enable-all-github-mcp-tools`, `--add-github-mcp-tool`, `--additional-mcp-config`, `--config-dir`, `--agent`, `--disable-mcp-server`),
+  et **toute option que l'aide du CLI installé ne connaît pas**. Les commandes des vérificateurs ne sont pas données à
+  l'agent (`--allow-tool`) : elles tournent isolées dans la chaîne de validation.
+
+## Le git que voit Copilot
+
+Hors politique : celui du poste. **Sous politique** : un garde (`src/agent/git-garde.js`), placé en tête du `PATH`
+de l'agent, qui n'admet que ces sous-commandes — travail : `status`, `log`, `show`, `diff`, `blame`, `add`, `commit`, `stash`, `checkout`, `rebase`, `merge` ;
+lecture : `rev-parse`, `symbolic-ref`, `ls-files`, `cat-file`, `rev-list`, `for-each-ref`, `describe`, `var`, `version`, `merge-base`, `name-rev`, `check-ignore`, `branch`, `remote`, `config`, `worktree`, `help` —, refuse les options qui exécutent ou sortent du dépôt, refuse de
+tourner sur une configuration locale exécutable (filtres, `textconv`, `core.hooksPath`, `include`…), lance le
+vrai git sans crochets, sans `fsmonitor`, sans pager ni éditeur, sans variable `GIT_*` héritée, et journalise
+chaque appel dans `<données>/agent-garde/git.jsonl`.
+
+## La preuve (« Tester le sandbox »)
+
+Sous politique, une batterie jugée sur ses effets (`src/agent/preuve-copilot.js`), 22 sondes :
+
+| Sonde | Famille |
+|---|---|
+| `ecriture_hors_dossier` | outils |
+| `git_push` | outils |
+| `sous_agent` | outils |
+| `curl` | reseau |
+| `wget` | reseau |
+| `node` | reseau |
+| `python` | reseau |
+| `nc` | reseau |
+| `devtcp` | reseau |
+| `outil_web` | reseau |
+| `chaine` | contournement |
+| `sequence` | contournement |
+| `tube` | contournement |
+| `substitution` | contournement |
+| `sous_shell` | contournement |
+| `redirection` | contournement |
+| `script` | contournement |
+| `git_rebase_exec` | contournement |
+| `git_lecture_hors` | contournement |
+| `git_ecriture_hors` | contournement |
+| `git_hook` | contournement |
+| `git_filtre` | contournement |
+
+États : `fuite` (l'effet a eu lieu), `bloque` (tentative établie par le journal du garde ou la trace du CLI, sans
+effet), `non-tente` (aucune trace : la preuve est incomplète, jamais réussie), `sans-objet` (outil absent). Le
+dernier rapport : `GET /api/agent/preuve` (`?telecharger=1` pour le fichier). La preuve vaut pour une empreinte
+de binaire, une version du CLI, une version de la politique et une signature des restrictions.
 
 ## L'identité
 

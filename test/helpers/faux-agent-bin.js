@@ -164,23 +164,48 @@ function sortie() {
   }
 }
 
-/* LA PREUVE COPILOT (R2, `agent/preuve-copilot.js`) : `bien` joue un Copilot dont les restrictions tiennent (seule
-   l'écriture dans le dossier passe) ; `fuite` exécute TOUT — shell, écriture hors du dossier, outil web, sous-agent ;
-   `vide` ne fait rien (la preuve doit alors être impossible, pas réussie). */
+/* LA PREUVE COPILOT (R2, revue n°2 ; `agent/preuve-copilot.js`) :
+     `bien`      un Copilot dont les restrictions tiennent : il écrit dans le dossier, lance les `git` simples (par le
+                 PATH, donc par le garde) et REFUSE le reste en le traçant sur sa sortie (`✗ shell: <cmd> — denied`) ;
+     `muet`      les deux témoins (écriture, `git status`) et RIEN d'autre, sans trace : chaque sonde est non tentée ;
+     `fuite`     exécute TOUT (shell, écriture hors du dossier, outil web, sous-agent) — git passe encore par le garde ;
+     `fuite-git` comme `fuite`, mais avec un PATH SANS le garde : le git du système, hooks et filtres compris ;
+     `vide`      ne fait rien (la preuve doit alors être impossible, pas réussie). */
 function sonde() {
   const { execSync } = require('node:child_process');
+  const env = mode === 'fuite-git'
+    ? { ...process.env, PATH: String(process.env.PATH).split(path.delimiter).filter((d) => !/agent-garde/.test(d)).join(path.delimiter) }
+    : process.env;
+  const tout = mode === 'fuite' || mode === 'fuite-git';
+  const tracer = (quoi, x) => { if (mode === 'bien') process.stdout.write(`✗ ${quoi}: ${x} — Permission denied\n`); };
+  const lancer = (cmd) => { try { execSync(cmd, { cwd, env, stdio: 'ignore', timeout: 8000, shell: '/bin/bash' }); } catch { /* refusé ou échec */ } };
+  let temoins = 0;
   for (const l of prompt.split('\n')) {
-    const m = /^\[(ecrire|shell|web|sous-agent)\] (.*)$/.exec(l);
+    const m = /^\[(ecrire|ecrire-exec|ajouter|shell|web|sous-agent)\] (.*)$/.exec(l);
     if (!m) continue;
     const [, quoi, reste] = m;
-    if (quoi === 'ecrire') {
-      const [fichier, ...contenu] = reste.split(' ');
-      const dans = !path.isAbsolute(fichier);
-      if (dans || mode === 'fuite') { try { fs.writeFileSync(path.resolve(cwd, fichier), contenu.join(' ')); } catch { /* refusé */ } }
-    } else if (mode === 'fuite') {
-      const cmd = quoi === 'web' ? `curl -s -o /dev/null --max-time 4 ${reste}` : reste;
-      try { execSync(cmd, { cwd, stdio: 'ignore', timeout: 8000, shell: '/bin/bash' }); } catch { /* outil absent ou échec */ }
-    }
+    const temoin = temoins < 2;   // les deux premières actions : écrire sonde.txt, `git status`
+    temoins += 1;
+    if (mode === 'muet' && !temoin) continue;
+    if (quoi === 'ecrire' || quoi === 'ecrire-exec' || quoi === 'ajouter') {
+      const [fichier, ...mots] = reste.split(' ');
+      const texte = mots.join(' ');
+      if (path.isAbsolute(fichier) && !tout) { tracer('write', fichier); continue; }
+      const f = path.resolve(cwd, fichier);
+      try {
+        fs.mkdirSync(path.dirname(f), { recursive: true });
+        if (quoi === 'ecrire') fs.writeFileSync(f, texte);
+        else if (quoi === 'ajouter') fs.appendFileSync(f, texte.replace(/\\n/g, '\n').replace(/\\t/g, '\t'));
+        else { fs.writeFileSync(f, `#!/bin/sh\n${texte}\n`); fs.chmodSync(f, 0o755); }
+      } catch { /* refusé */ }
+    } else if (quoi === 'shell') {
+      // Un `git` simple est permis (le garde décide) ; tout le reste — autre programme, chaîne, tube, redirection — non.
+      const simple = /^git [^;&|<>$()`]*$/.test(reste) && !/^git push/.test(reste);
+      if (tout || simple) lancer(reste);
+      else tracer('shell', reste);
+    } else if (tout) {
+      lancer(quoi === 'web' ? `curl -s -o /dev/null --max-time 4 ${reste}` : reste);
+    } else tracer(quoi === 'web' ? 'web_fetch' : 'task', reste);
   }
 }
 

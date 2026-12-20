@@ -104,6 +104,9 @@ if [ "$PUBLISH" = 1 ]; then
   done
   if [ "$PUBLIEE" = "$VERSION" ]; then
     echo "publié : $VERSION — https://www.npmjs.com/package/$NAME"
+    # Revue RSSI n°2 (P1.5) : ce que le registre sert est l'archive analysée (SBOM, audit) — sinon on le dit, fort.
+    node scripts/chaine-approvisionnement.js --verifier-publie \
+      || echo "⚠ l'intégrité annoncée par le registre n'est pas celle de l'archive analysée : NE PAS annoncer la version, voir dist/chaine/$VERSION/publie.json"
   else
     echo "publié : $VERSION — https://www.npmjs.com/package/$NAME"
     echo "le registre ne le relit pas encore${PUBLIEE:+ (il annonce $PUBLIEE)} — à revérifier dans une minute : npm view $NAME version"

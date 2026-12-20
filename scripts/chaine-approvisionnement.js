@@ -11,6 +11,9 @@
  *   node scripts/chaine-approvisionnement.js                 tout, échec sur une vulnérabilité élevée
  *   node scripts/chaine-approvisionnement.js --sans-reseau   sans `npm audit` (hors ligne) — dit dans le rapport
  *   node scripts/chaine-approvisionnement.js --sans-archive  sans `npm pack` (la CI, à chaque poussée)
+ *   node scripts/chaine-approvisionnement.js --verifier-publie
+ *       APRÈS la publication (revue n°2, P1.5) : l'intégrité que le registre npm annonce pour cette version doit être
+ *       celle de l'archive analysée (`rapport.json`) — sinon ce qui est distribué n'est pas ce qui a été contrôlé.
  *
  * Appelé par `scripts/publish-npm.sh` avant toute publication, et par la CI. Ne charge rien de `src/`. */
 const fs = require('node:fs');
@@ -27,6 +30,20 @@ fs.mkdirSync(SORTIE, { recursive: true });
 const lancer = (cmd, a) => spawnSync(cmd, a, { cwd: RACINE, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' });
 const sha256 = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const echecs = [];
+
+/* Revue n°2 (P1.5) : ce que le registre distribue EST l'archive analysée. Lit le rapport déjà écrit, ne refait rien. */
+if (args.has('--verifier-publie')) {
+  let rapport0 = null;
+  try { rapport0 = JSON.parse(fs.readFileSync(path.join(SORTIE, 'rapport.json'), 'utf8')); } catch { /* absent */ }
+  if (!rapport0 || !rapport0.archive) { console.error(`✗ aucun rapport d'archive pour ${pkg.version} : lancer d'abord ce script sans option`); process.exit(1); }
+  const r = lancer('npm', ['view', `${pkg.name}@${pkg.version}`, 'dist.integrity', '--json']);
+  const publie = r.status === 0 ? JSON.parse(r.stdout || 'null') : null;
+  if (!publie) { console.error(`✗ ${pkg.name}@${pkg.version} introuvable sur le registre`); process.exit(1); }
+  const ok = publie === rapport0.archive.integrite;
+  fs.writeFileSync(path.join(SORTIE, 'publie.json'), `${JSON.stringify({ verifie_le: new Date().toISOString(), registre: publie, analyse: rapport0.archive.integrite, conforme: ok }, null, 2)}\n`);
+  console.log(`${ok ? '✓' : '✗'} registre : ${publie}\n  analysé : ${rapport0.archive.integrite}`);
+  process.exit(ok ? 0 : 1);
+}
 
 // 1. SBOM des dépendances de production, d'après le fichier de verrouillage (rien n'est installé ni exécuté).
 const sbom = lancer('npm', ['sbom', '--sbom-format', 'cyclonedx', '--omit', 'dev', '--package-lock-only']);

@@ -27,7 +27,8 @@ Dans la politique (`docs/admin/POLITIQUE.md`) :
 | `ca` | l'autorité (PEM) du SIEM quand elle est interne, **ajoutée** aux autorités du système |
 | `retention_jours` | durée de conservation du journal **local** (365 jours par défaut). Seule, sans `destination`, elle active un journal local sans expédition |
 | `obligatoire` | `true` : l'audit est exigé. Sans `destination`, le journal local tourne et le poste est en **écart** `audit-sans-destination` — jamais bloqué |
-| `retard_max_minutes` | au-delà de ce délai sans que la plus ancienne ligne en attente soit reçue, le poste est « audit en retard » (écart `audit-en-retard`) — jamais bloqué |
+| `retard_max_minutes` | au-delà de ce délai sans que la plus ancienne ligne en attente soit reçue, le poste est « audit en retard » (écart `audit-en-retard`) — bloqué seulement avec `bloquer_si_retard` |
+| `bloquer_si_retard` | `true` : tant que l'audit est en retard, sans destination (sous `obligatoire`) ou n'écrit plus, **aucun agent ni vérificateur ne part** (403, refus journalisé, motif `audit-en-retard`, `audit-sans-destination`, `audit-non-ecrit`). Consultation et réglages restent permis ; les lancements reprennent avec l'audit. Absente : écart seulement |
 
 Sans aucune de ces clés, **rien** : ni fichier, ni connexion, ni minuterie.
 
@@ -156,6 +157,8 @@ blanche `ports_locaux`, ports joignables par le code d'un dépôt, moteurs de co
 | Audit perdu | `type = audit.ecart` |
 | SIEM injoignable | `type = audit.echec` (reçu en différé, au retour de la connexion) |
 | Binaire d'agent changé | `type = agent.binaire` et `donnees.precedente` non nul, hors fenêtre de mise à jour prévue |
+| Preuve Copilot en échec | `type = agent.preuve` et `donnees.ok = false` (une sonde en `fuite` : priorité haute) |
+| Lancement bloqué par l’audit | `type = securite.refus` et `donnees.motif` commence par `audit-` (reçu au retour du SIEM) |
 | Trou dans l'audit | pour un `poste_id`, `seq` reçu ≠ dernier `seq` + 1 (hors redémarrage à 1 après effacement du dossier — à examiner aussi) |
 
 ## Données personnelles

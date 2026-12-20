@@ -41,6 +41,15 @@ l'exception pour ce vérificateur, et l'identifiant doit être :
 - **à expiration** courte, renouvelé, et révoqué au moindre doute (`COMPROMISSION.md`).
 Un run parti seul (automatique, pipeline, chaîne de validation) ne le reçoit jamais.
 
+La politique borne ces exceptions dans le temps et dans l'espace :
+- `verificateurs.variables.exceptions_expirent_le` : passé cette date, **aucune** exception ne vaut plus — le
+  renouvellement du jeton et celui de l'exception vont ensemble. Des exceptions sans date sont un écart de conformité ;
+- `verificateurs.variables.noms_autorises` : la liste blanche des noms de variables, sensibles ou non ;
+- un fichier à secret déclaré (`fichiers_sensibles`, un `.npmrc` à `_authToken`) n'est recopié dans le HOME jetable
+  que pour un run lancé à la main.
+Les jetons du serveur lui-même (`MERGERIE_ACCESS_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN`,
+`GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`) ne passent jamais à un vérificateur, même recopiés sous un autre nom.
+
 ## Un jeton révoqué
 
 La forge répond 401. Sous une politique, Mergerie met ce jeton en pause (1 min, doublée jusqu'à 1 h) au lieu de le

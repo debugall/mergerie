@@ -84,6 +84,15 @@ function etat({ port: portVu = null } = {}) {
   if (politique.appliquee() && politique.parametre('verificateurs', 'isolation') === true) {
     const d = politique.parametre('verificateurs', 'docker');
     for (const n of d === true ? ['*'] : Array.isArray(d) ? d : []) ecarts.push(`docker-autorise:${n}`);
+    // Revue n°2 : sans liste, la boucle locale entière est offerte au code d'un dépôt — un écart, pas une fermeture.
+    if (!Array.isArray(politique.parametre('verificateurs', 'ports_locaux'))) ecarts.push('ports-locaux-absents');
+  }
+  // Revue n°2 (P0.4) : des exceptions de secrets sans date de fin, ou passées.
+  if (politique.appliquee()) {
+    const vv = politique.parametre('verificateurs', 'variables') || {};
+    const nb = Object.values(vv.sensibles_autorisees || {}).flat().length + (vv.fichiers_sensibles || []).length;
+    if (nb && !vv.exceptions_expirent_le) ecarts.push('exceptions-sans-expiration');
+    if (nb && vv.exceptions_expirent_le && Date.parse(vv.exceptions_expirent_le) <= Date.now()) ecarts.push('exceptions-expirees');
   }
   return {
     mergerie: version,

@@ -265,6 +265,10 @@ function filtrerEnv(backend, env) {
 
 /* Les options qui lèvent les restrictions de Copilot, quelle que soit leur source. */
 const LARGES_COPILOT = /^--(allow-all(-tools|-paths|-urls)?|yolo)(=|$)/;
+/* Revue n°2 (P0.1) : celles qui ÉLARGISSENT sans tout lever — un dossier de confiance de plus, une URL permise, les
+   outils MCP de GitHub (créer un gist, pousser par l'API), une configuration ou un agent venus d'ailleurs. */
+const ELARGISSANTS_LISTE = ['--add-dir', '--allow-url', '--enable-all-github-mcp-tools', '--add-github-mcp-tool', '--additional-mcp-config', '--config-dir', '--agent', '--disable-mcp-server'];
+const ELARGISSANTS_COPILOT = new RegExp(`^(${ELARGISSANTS_LISTE.join('|')})(=|$)`);
 /* Un outil autorisé qui vaut « tout le shell » : `shell`, `shell(*)`, et tout interpréteur ou enveloppe qui relaie
    une commande (`shell(bash*)`, `shell(python3 -c*)`, `shell(env X=1 node*)`) — les refus réseau tiennent encore,
    `node -e fetch` non. Même lecture que les outils d'un profil (`modelarge.jokerTropLarge`), casse et espaces
@@ -285,6 +289,9 @@ function exigerArgvCopilot(argv, { ecriture, cap, attendus }) {
   if (larges.length) refuser('copilot-argv-large', larges.join(', '));
   if (a.includes('--')) refuser('argument-interdit', '--');
   const aValeur = new Set((cap && cap.optionsAValeur) || []);
+  /* Une option que l'aide du CLI ne connaît pas : on ne sait pas ce qu'elle lève (revue n°2). L'aide illisible, aucune
+     option n'est connue — et le contrôle des capacités a déjà refusé. */
+  const connues = new Set((cap && cap.optionsConnues) || []);
   const refuses = []; const autorises = [];
   for (let i = 0; i < a.length; i += 1) {
     const x = a[i];
@@ -293,6 +300,11 @@ function exigerArgvCopilot(argv, { ecriture, cap, attendus }) {
       const v = m[2] !== undefined ? m[2] : a[(i += 1)];
       (m[1] === 'deny' ? refuses : autorises).push(String(v == null ? '' : v));
       continue;
+    }
+    if (/^-/.test(x)) {
+      const nom = x.split('=')[0];
+      if (ELARGISSANTS_COPILOT.test(x)) refuser('copilot-argv-large', nom);
+      if (!connues.has(nom)) refuser('copilot-option-inconnue', nom);
     }
     if (aValeur.has(x)) {
       const v = a[i + 1];
@@ -320,18 +332,20 @@ const signatureRestrictions = (refuses, autorises) => crypto.createHash('sha256'
    de la politique qui l'a demandée (R2) : une nouvelle politique redemande la preuve. */
 const versionPolitique = () => (politique.appliquee() && (politique.etat() || {}).version) || '';
 /** `restrictions` : l'empreinte des restrictions du lancement ; donnée, elle doit être celle que la preuve a vue. */
-function preuveEnregistree(empreinte, restrictions = null) {
+function preuveEnregistree(empreinte, restrictions = null, version = null) {
   if (!empreinte) return false;
   try {
     const { etat } = require('../data/localstate');
     const ref = `${PREUVE.cle}:${empreinte}`;
     return etat.lire(PREUVE.kind, ref, 'ok') === '1' && (etat.lire(PREUVE.kind, ref, 'politique') || '') === versionPolitique()
-      && (restrictions == null || etat.lire(PREUVE.kind, ref, 'restrictions') === restrictions);
+      && (restrictions == null || etat.lire(PREUVE.kind, ref, 'restrictions') === restrictions)
+      && (version == null || !etat.lire(PREUVE.kind, ref, 'version') || etat.lire(PREUVE.kind, ref, 'version') === version);
   } catch { return false; }
 }
-function enregistrerPreuve(empreinte, restrictions = null) {
+function enregistrerPreuve(empreinte, restrictions = null, version = null) {
   if (!empreinte) return;
   const { etat } = require('../data/localstate');
+  etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'version', version || null);
   etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'ok', '1');
   etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'politique', versionPolitique() || null);
   etat.ecrire(PREUVE.kind, `${PREUVE.cle}:${empreinte}`, 'restrictions', restrictions || null);
@@ -341,7 +355,7 @@ function exigerPreuveRestrictions(bin, ecriture, restrictions) {
   const c = (politique.appliquee() && politique.agents().copilot) || {};
   if (!c.exiger_prouve || !ecriture) return;
   const info = infoBinaire(bin);
-  if (!info || !preuveEnregistree(info.empreinte, restrictions)) refuser('copilot-non-prouve', `${(info && info.version) || '?'} — restrictions changées depuis la preuve`);
+  if (!info || !preuveEnregistree(info.empreinte, restrictions, info.version)) refuser('copilot-non-prouve', `${(info && info.version) || '?'} — restrictions changées depuis la preuve`);
 }
 /** Une saveur d'écriture sous `exiger_prouve` : refusée tant que ce binaire n'a pas été prouvé. */
 function exigerPreuve(backend, ecriture, info) {
@@ -351,6 +365,7 @@ function exigerPreuve(backend, ecriture, info) {
 }
 
 module.exports = {
+  ELARGISSANTS_LISTE,
   refuser, resoudre, paquetDe, preparer, oublier, empreinteDe, infoBinaire, comparer, versionDe,
   exigerBinaire, exigerArguments, exigerArgvCopilot, LARGES_COPILOT, exigerIdentite, filtrerEnv, exigerPreuve, exigerPreuveRestrictions, enregistrerPreuve, preuveEnregistree, JETONS,
 };

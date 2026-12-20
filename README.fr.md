@@ -314,7 +314,8 @@ Une organisation peut imposer ses réglages par une **politique de sécurité si
 ([mode administré](./docs/admin/POLITIQUE.md)) : appliquée côté serveur, sans jamais écraser les réglages
 du poste ; invalide ou expirée, elle passe le poste en consultation seule. Chaque clé est rattachée au code
 qui l'applique et au test qui le prouve ([matrice de conformité](./docs/admin/CONFORMITE.md)) ; chaque version
-vient avec son SBOM et l'empreinte de son archive ([chaîne d'approvisionnement](./docs/admin/CHAINE-APPROVISIONNEMENT.md)).
+vient avec son SBOM et l'empreinte de son archive ([chaîne d'approvisionnement](./docs/admin/CHAINE-APPROVISIONNEMENT.md)) ;
+la revue de sécurité a sa réponse point par point, tests à l'appui ([homologation](./docs/admin/HOMOLOGATION.md)).
 
 → **[Modèle de sécurité détaillé](./docs/guide.fr.md#sécurité)** · Signaler une vulnérabilité : [SECURITY.md](./SECURITY.md)
 

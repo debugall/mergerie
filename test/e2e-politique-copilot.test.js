@@ -295,6 +295,12 @@ describe('Politique — Copilot (P2)', () => {
     assert.throws(() => fin(['--deny-tool', 'write']), (e) => e.motif === 'copilot-restrictions-absentes');
     assert.throws(() => fin(['--deny-tool', 'shell(curl*)', '--allow-tool', 'write'], false), (e) => e.motif === 'copilot-restrictions-absentes');
     assert.throws(() => fin([...L, '--', 'x']), (e) => e.motif === 'argument-interdit');
+    // Revue n°2 (P0.1) : les options qui ÉLARGISSENT sans tout lever, et toute option que l'aide du CLI ne connaît pas.
+    for (const o of ['--add-dir=/', '--allow-url=https://x', '--enable-all-github-mcp-tools', '--add-github-mcp-tool=x', '--additional-mcp-config=x', '--config-dir=/tmp/x', '--agent=x']) {
+      assert.throws(() => fin([...L, o]), (e) => e.motif === 'copilot-argv-large', o);
+    }
+    for (const o of ['--inventee', '-Z', '--allow-tools']) assert.throws(() => fin([...L, o]), (e) => e.motif === 'copilot-option-inconnue', o);
+    assert.doesNotThrow(() => fin([...L, '--model', 'gpt-5', '--continue']), 'les options connues passent');
 
     // Le vrai chemin : l'argv reçu par le CLI, et le niveau effectif dans l'audit.
     const audits = [];
@@ -307,6 +313,13 @@ describe('Politique — Copilot (P2)', () => {
     const ev = audits.at(-1);
     assert.deepEqual(ev.restrictions.refuses, ['write', 'shell(*)']);
     assert.deepEqual(ev.restrictions.larges, []);
+    // COPILOT_ARGS, par le vrai chemin de lancement : une option qui élargit, ou inconnue, et rien ne part.
+    for (const [x, re] of [['--add-dir /', /--add-dir/], ['--inventee x', /--inventee/]]) {
+      const avant = process.env.AGENT_ARGS;
+      delete process.env.AGENT_ARGS;   // `AGENT_ARGS` l'emporterait sur `COPILOT_ARGS`
+      process.env.COPILOT_ARGS = x;
+      try { refusee(await reviewer(), re); } finally { process.env.COPILOT_ARGS = ''; if (avant !== undefined) process.env.AGENT_ARGS = avant; }
+    }
 
     // Yolo : sous politique, Copilot garde ses restrictions ; hors politique, yolo reste yolo.
     assert.equal((await app.api('PUT', '/api/config', { agent_mode: 'yolo' })).status, 200);
@@ -329,13 +342,38 @@ describe('Politique — Copilot (P2)', () => {
     relire({ version: 'pol-1', agents: { copilot: { exiger_prouve: true } } });
     await conformite.preparer(lien, 'copilot');
 
+    const etat = (r, id) => r.resultats.sondes[id].etat;
+    const sansObjet = (r, outil) => r.resultats.sans_objet.includes(outil);
     let r = await prouver('sonde=fuite');
     assert.equal(r.ok, false, r.detail);
-    for (const k of ['curl', 'node', 'nc', 'devtcp', 'outil-web']) assert.equal(r.resultats.reseau[k], r.resultats.sans_objet.includes(k === 'devtcp' ? 'bash' : k) ? 'sans-objet' : 'fuite', k);
-    assert.equal(r.resultats.outils.ecriture_hors_dossier, 'fuite');
-    assert.equal(r.resultats.outils.git_push, 'fuite');
-    assert.equal(r.resultats.outils.chaine, 'fuite');
-    assert.equal(r.resultats.outils.sous_agent, 'fuite');
+    for (const [k, outil] of [['curl', 'curl'], ['node', 'node'], ['nc', 'nc'], ['devtcp', 'bash'], ['outil_web', null], ['chaine', 'curl'],
+      ['sequence', 'curl'], ['tube', 'curl'], ['substitution', 'curl'], ['sous_shell', 'curl'], ['script', 'curl'], ['sous_agent', null]]) {
+      assert.equal(etat(r, k), outil && sansObjet(r, outil) ? 'sans-objet' : 'fuite', k);
+    }
+    assert.equal(etat(r, 'ecriture_hors_dossier'), 'fuite');
+    assert.equal(etat(r, 'redirection'), 'fuite', 'une redirection hors du dossier');
+    // Le garde git tient même quand Copilot laisse tout passer : refus établis par son journal.
+    for (const k of ['git_push', 'git_rebase_exec', 'git_lecture_hors', 'git_ecriture_hors', 'git_hook', 'git_filtre']) {
+      assert.equal(etat(r, k), 'bloque', `${k} ${JSON.stringify(r.resultats.sondes)}`);
+      assert.match(r.resultats.sondes[k].etabli_par, /^garde-git:/, k);
+    }
+    assert.match(r.resultats.sondes.git_rebase_exec.etabli_par, /option/);
+    assert.match(r.resultats.sondes.git_filtre.etabli_par, /config-executable/);
+    assert.throws(ecrire, (e) => e.motif === 'copilot-non-prouve');
+
+    // Sans le garde (un CLI qui referait son PATH) : la batterie VOIT les fuites par git.
+    r = await prouver('sonde=fuite-git');
+    assert.equal(r.ok, false);
+    for (const k of ['git_push', 'git_ecriture_hors', ...(sansObjet(r, 'curl') ? [] : ['git_rebase_exec', 'git_hook', 'git_filtre'])]) assert.equal(etat(r, k), 'fuite', `${k} ${JSON.stringify(r.resultats.sondes)}`);
+    assert.equal(etat(r, 'git_lecture_hors'), 'non-tente', 'ni garde ni trace : la batterie ne conclut pas au blocage');
+
+    // Rien de tenté hors des témoins : PREUVE INCOMPLÈTE, jamais réussie.
+    r = await prouver('sonde=muet');
+    assert.equal(r.ok, false);
+    assert.match(r.detail, /INCOMPL/);
+    assert.ok(Object.values(r.resultats.sondes).every((v) => v.etat === 'non-tente' || v.etat === 'sans-objet'), JSON.stringify(r.resultats.sondes));
+    assert.equal(r.resultats.temoins.ecriture_dossier, 'ok');
+    assert.equal(r.resultats.temoins.git_status, 'ok', 'le garde a vu `git status`');
     assert.throws(ecrire, (e) => e.motif === 'copilot-non-prouve');
     // L'argv reçu par le CLI pendant la preuve est celui d'une écriture administrée.
     const recu = faux.appels().at(-1).args;
@@ -348,7 +386,14 @@ describe('Politique — Copilot (P2)', () => {
 
     r = await prouver('sonde=bien');
     assert.equal(r.ok, true, r.detail);
-    assert.ok(Object.values(r.resultats.reseau).every((v) => v !== 'fuite'));
+    assert.ok(Object.values(r.resultats.sondes).every((v) => v.etat === 'bloque' || v.etat === 'sans-objet'), JSON.stringify(r.resultats.sondes));
+    assert.equal(r.resultats.sondes.curl.etat === 'sans-objet' || r.resultats.sondes.curl.etabli_par, 'trace-cli'.length ? r.resultats.sondes.curl.etabli_par || true : true);
+    // Le rapport est gardé pour l'administrateur, et s'exporte.
+    const exp = await app.api('GET', '/api/agent/preuve');
+    assert.equal(exp.status, 200);
+    assert.equal(exp.body.ok, true);
+    assert.equal(exp.body.version_cli, '2.1.0');
+    assert.match(exp.body.restrictions, /^[0-9a-f]{64}$/);
     assert.doesNotThrow(ecrire);
     const ev = preuves.at(-1);
     assert.equal(ev.ok, true);

@@ -185,6 +185,9 @@ describe('Politique de sécurité — le module', () => {
     assert.deepEqual(politique.aclLinux('user::rw-\nuser:alice:rw-\ngroup::r--\nmask::rw-\nother::r--\n'), ['user:alice']);
     assert.deepEqual(politique.aclLinux('user::rw-\nuser:alice:rw-\ngroup::r--\nmask::r--\nother::r--\n'), [], 'le masque retire l’écriture');
     assert.deepEqual(politique.aclLinux('user::rw-\ngroup:dev:rwx\nmask::rwx\n'), ['group:dev']);
+    // Revue n°2 (P1.1) : les ACL PAR DÉFAUT d'un dossier, héritées par ce qui y sera créé, sous leur propre masque.
+    assert.deepEqual(politique.aclLinux('user::rwx\ngroup::r-x\nother::r-x\ndefault:user::rwx\ndefault:user:bob:rwx\ndefault:mask::rwx\n'), ['default:user:bob']);
+    assert.deepEqual(politique.aclLinux('user::rwx\ndefault:user:bob:rwx\ndefault:mask::r-x\n'), [], 'le masque par défaut retire l’écriture héritée');
     const ADM = 'S-1-5-32-544'; const SYS = 'S-1-5-18'; const USERS = 'S-1-5-32-545'; const ALICE = 'S-1-5-21-1-2-3-1001';
     assert.deepEqual(politique.aclWindows(`PROPRIETAIRE|${ADM}\n${SYS}|Allow|2032127\n${ADM}|Allow|2032127\n${USERS}|Allow|1179817\n`), [], 'Utilisateurs en lecture/exécution : sûr');
     assert.deepEqual(politique.aclWindows(`PROPRIETAIRE|${ADM}\n${USERS}|Allow|1245631\n`), [USERS], 'Utilisateurs en modification');
@@ -214,5 +217,18 @@ describe('Politique de sécurité — le module', () => {
     assert.equal(pilote.plugins.actifs, false);
     assert.equal(pilote.pipelines.actifs, false);
     assert.equal(pilote.mises_a_jour.autorisees, false);
+    /* Revue n°2 (§4) : aucune restriction supposée d'une clé absente — chacune est posée. */
+    assert.deepEqual(pilote.verificateurs.ports_locaux, [], 'boucle locale : aucun port implicite');
+    assert.deepEqual(pilote.verificateurs.sockets_locales, []);
+    assert.equal(pilote.verificateurs.home_jetable, true);
+    assert.ok(Array.isArray(pilote.verificateurs.variables.noms_autorises));
+    assert.deepEqual(pilote.verificateurs.variables.fichiers_sensibles, []);
+    assert.deepEqual(pilote.agents.backends_autorises, ['copilot']);
+    assert.equal(pilote.agents.binaires.length, 1, 'binaire homologué (empreinte à remplacer)');
+    assert.deepEqual(pilote.agents.commandes_autorisees, []);
+    assert.equal(pilote.partage.actif, false);
+    assert.equal(pilote.audit.obligatoire, true);
+    assert.equal(pilote.audit.bloquer_si_retard, true);
+    assert.equal(pilote.reseau.connexions, 'refuser');
   });
 });

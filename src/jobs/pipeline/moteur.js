@@ -366,6 +366,7 @@ function lireEtat(run, noeud, p) {
 }
 
 async function avancerUneFois(runId) {
+  require('../../core/politique').aJour();   // revue n°2 (P0.5) : chaque pas d'un run, sous la politique en vigueur
   let run = stock.lireRun(runId);
   if (!run || run.stopped_at) return;
   /* Un lancement dont la définition FIGÉE utilise un nœud de plugin, sous une politique qui coupe les plugins : on

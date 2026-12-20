@@ -66,6 +66,20 @@ function retard(maintenant = Date.now()) {
   return { destination: dest, retard: n, retard_minutes: minutes, en_retard: n > RETARD_ALERTE || etat.ecartes > 0 || tropVieux, ...etat };
 }
 
+/* LE BLOCAGE SUR AUDIT MUET (revue n°2, P1.2) — seulement si la politique le demande (`audit.bloquer_si_retard`) ;
+   sans la clé, un SIEM muet reste un écart de conformité (décision du 20 déc. 2026). Avec elle : tant que l'audit est
+   en retard, sans destination alors qu'il est obligatoire, ou n'écrit plus, aucun agent ni vérificateur ne part. La
+   consultation, les réglages et l'arrêt restent permis ; l'audit reprend, les lancements aussi. */
+function exigerRemontee(quoi, maintenant = Date.now()) {
+  if (!politique.appliquee() || politique.parametre('audit', 'bloquer_si_retard') !== true) return;
+  const r = retard(maintenant);
+  const sansDestination = politique.parametre('audit', 'obligatoire') === true && !politique.parametre('audit', 'destination');
+  const motif = r.en_retard ? 'audit-en-retard' : sansDestination ? 'audit-sans-destination' : audit.lecteur() ? 'audit-non-ecrit' : null;
+  if (!motif) return;
+  politique.signalerRefus(quoi, { motif });
+  throw Object.assign(new Error(require('../core/i18n').t('err.politique.audit-bloque', { motif })), { code: 'POLITIQUE', status: 403, motif });
+}
+
 /* Une trame syslog RFC 5424 : facilité 13 (audit), gravité 6 (info). */
 const tls_ = require('node:tls');
 /** Les autorités : celles du système, plus `audit.ca` si la politique en donne une. */
@@ -191,4 +205,4 @@ async function arreter(delaiMs = 2000) {
 /** Pour les tests : un plafond de file plus bas que 50 000. */
 const plafond = (n) => { RETARD_MAX = n; };
 
-module.exports = { demarrer, arreter, tour, retard, enAttente, plafond, RETARD_ALERTE };
+module.exports = { demarrer, arreter, tour, retard, exigerRemontee, enAttente, plafond, RETARD_ALERTE };

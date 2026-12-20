@@ -37,7 +37,13 @@ const exigee = () => param('isolation') === true;
 /* Les secrets du vrai HOME, toujours interdits en lecture ; la politique en ajoute (`lecture_interdite`). */
 const SECRETS = ['.ssh', '.gnupg', '.gitconfig', '.git-credentials', '.config/gh', '.copilot', '.aws', '.azure',
   '.config/gcloud', '.kube', '.docker/config.json', '.npmrc', '.netrc', '.pypirc', '.m2/settings.xml',
-  '.gradle/gradle.properties', '.config/git/credentials'];
+  '.gradle/gradle.properties', '.config/git/credentials',
+  /* Revue RSSI n°2 (P0.4) : d'autres identifiants d'outils, les gestionnaires de mots de passe et trousseaux sur
+     disque, et les HISTORIQUES de shell (un jeton tapé en ligne de commande y reste). */
+  '.config/github-copilot', '.config/hub', '.config/containers/auth.json', '.config/op', '.password-store',
+  '.local/share/keyrings', 'Library/Keychains', '.vault-token', '.terraform.d/credentials.tfrc.json',
+  '.cargo/credentials', '.cargo/credentials.toml', '.gem/credentials', '.yarnrc.yml', '.oci', '.pgpass', '.my.cnf',
+  '.bash_history', '.zsh_history', '.zsh_sessions', '.python_history', '.node_repl_history', '.psql_history', '.mysql_history'];
 
 /* Le chemin RÉEL : `sandbox-exec` compare des chemins résolus (`/var` → `/private/var` sur macOS). */
 function reel(p) {
@@ -150,9 +156,16 @@ function contexte({ repos, home, verifier, cfg = {}, proxy = null, reseau = null
   const moteurs = docker ? { sockets: [], ports: [] } : moteursConteneurs();
   if (reseau) lecture.add(reel(reseau.dir));
   const liste = param('ports_locaux');
-  const portsLocaux = Array.isArray(liste) ? [...new Set([...liste, ...(proxy && proxy.port ? [proxy.port] : [])])].sort((a, b) => a - b) : null;
+  /* L'API DE MERGERIE, toujours fermée (revue n°2, P0.3) — même boucle locale ouverte, même port listé par erreur. */
+  const portMergerie = require('../core/ecoute').port();
+  const portsLocaux = Array.isArray(liste)
+    ? [...new Set([...liste, ...(proxy && proxy.port ? [proxy.port] : [])])].filter((p) => p !== portMergerie).sort((a, b) => a - b) : null;
+  /* Les SOCKETS UNIX suivent la liste des ports : `ports_locaux` posée, seules celles des dossiers du run et celles que
+     la politique nomme (`sockets_locales`) restent joignables. Sans la liste, rien ne change (décision du 20 déc.). */
+  const socketsLocales = Array.isArray(liste) ? [...(param('sockets_locales') || []).map((p) => reel(deplier(p)))] : null;
   return { ecriture: [...ecriture], lecture: [...lecture], gitLecture: [...gitLecture], interdits: [...interdits],
-    sockets: moteurs.sockets, portsMoteurs: moteurs.ports, portsLocaux, docker, proxy, reseau };
+    sockets: moteurs.sockets, portsMoteurs: [...new Set([...moteurs.ports, ...(portMergerie ? [portMergerie] : [])])],
+    portsLocaux, socketsLocales, docker, proxy, reseau };
 }
 
 function ancetres(ctx) {
@@ -192,7 +205,8 @@ function profilMac(ctx) {
     ctx.gitLecture.length ? `(deny file-write* ${ctx.gitLecture.map((p) => `(subpath ${sb(p)})`).join(' ')})` : '',
     '(deny network-outbound)',
     ctx.portsLocaux
-      ? `(allow network-outbound (remote unix-socket)${ctx.portsLocaux.map((p) => ` (remote ip "localhost:${p}")`).join('')})`
+      ? `(allow network-outbound${ctx.portsLocaux.map((p) => ` (remote ip "localhost:${p}")`).join('')}${
+        [...ctx.ecriture, ...(ctx.socketsLocales || [])].map((p) => ` (remote unix-socket (subpath ${sb(p)}))`).join('')})`
       : '(allow network-outbound (remote ip "localhost:*") (remote unix-socket))',
     // APRÈS la boucle locale : l'API des moteurs de conteneurs en TCP reste fermée.
     ctx.portsMoteurs.length ? `(deny network-outbound ${ctx.portsMoteurs.map((p) => `(remote ip "localhost:${p}")`).join(' ')})` : '',
@@ -200,6 +214,12 @@ function profilMac(ctx) {
        GPG (`~/.gnupg/S.gpg-agent`) et toute socket sous une zone interdite signeraient pour le code du dépôt. */
     '(deny network-outbound (remote unix-socket (path-regex #"^/private/(tmp|var/run)/com\\.apple\\.launchd\\.[^/]+/Listeners$")))',
     `(deny network-outbound ${ctx.interdits.map((p) => `(remote unix-socket (subpath ${sb(p)}))`).join(' ')})`,
+    // APRÈS les zones interdites : les sockets des dossiers du run (son HOME jetable vit sous le dossier de données).
+    `(allow network-outbound ${ctx.ecriture.map((p) => `(remote unix-socket (subpath ${sb(p)}))`).join(' ')})`,
+    /* LE TROUSSEAU (revue n°2, P0.4) : les mots de passe de session passent par des services Mach, pas par des
+       fichiers. Fermés : `security find-generic-password` n'y lit plus rien ; Node, Java, Python, curl et Git n'en
+       ont pas besoin (leurs certificats sont des fichiers, ou `trustd`, laissé ouvert). */
+    '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (global-name "com.apple.security.agent") (global-name "com.apple.secd"))',
     ...ctx.sockets.map((s) => `(deny network-outbound (remote unix-socket (subpath ${sb(s)})))\n(deny file-read-data (subpath ${sb(s)}))`),
   ].filter(Boolean).join('\n');
 }
@@ -213,6 +233,12 @@ function argsBwrap(ctx) {
     ...(ctx.reseau && ctx.reseau.tmp ? ['--bind', ctx.reseau.tmp, '/tmp'] : ['--tmpfs', '/tmp'])];
   const runUser = `/run/user/${typeof process.getuid === 'function' ? process.getuid() : ''}`;
   if (fs.existsSync(runUser)) a.push('--tmpfs', runUser);
+  /* `ports_locaux` posée : les sockets Unix du système (`/run/postgresql`, `/run/mysqld`, le bus système) masquées
+     aussi ; celles que la politique nomme sont remontées. */
+  if (ctx.socketsLocales) {
+    for (const d of ['/run', '/var/run']) { try { if (!fs.lstatSync(d).isSymbolicLink()) a.push('--tmpfs', d); } catch { /* absent */ } }
+    for (const s of ctx.socketsLocales) if (fs.existsSync(s)) a.push('--bind', s, s);
+  }
   for (const p of ctx.interdits) {
     let st;
     try { st = fs.statSync(p); } catch { continue; }
@@ -314,10 +340,17 @@ async function ouvrirReseau(base, extra = []) {
     const sock = path.join(dir, `${port}.sock`);
     // eslint-disable-next-line no-await-in-loop
     await new Promise((resolve) => {
+      /* Côté hôte, le service écoute sur 127.0.0.1 ou sur ::1 (revue n°2) : l'un, puis l'autre. */
       const s = net.createServer((c) => {
-        const amont = net.connect(port, '127.0.0.1');
-        c.pipe(amont); amont.pipe(c);
-        amont.on('error', () => c.destroy()); c.on('error', () => amont.destroy());
+        c.pause();
+        const relier = (amont) => { c.pipe(amont); amont.pipe(c); c.resume(); c.on('error', () => amont.destroy()); };
+        const v4 = net.connect(port, '127.0.0.1');
+        v4.once('connect', () => { relier(v4); v4.on('error', () => c.destroy()); });
+        v4.once('error', () => {
+          const v6 = net.connect(port, '::1');
+          v6.once('connect', () => { relier(v6); v6.on('error', () => c.destroy()); });
+          v6.once('error', () => c.destroy());
+        });
       });
       s.on('error', () => resolve());
       s.listen(sock, () => { serveurs.push(s); carte.push([port, sock]); resolve(); });

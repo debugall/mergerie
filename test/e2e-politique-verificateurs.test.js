@@ -308,8 +308,45 @@ describe('Politique — vérifications automatiques coupées', () => {
       ({ h } = remplir());
       assert.ok(fs.existsSync(path.join(h, '.npmrc')), 'déclaré par la DSI : recopié');
       assert.deepEqual((await app.api('GET', '/api/conformite')).body.exceptions.fichiers, ['.npmrc']);
+      assert.ok((await app.api('GET', '/api/conformite')).body.ecarts.includes('exceptions-sans-expiration'), 'une exception sans date de fin est un écart');
+      // Revue n°2 (P0.4) : jamais pour un run parti seul…
+      const auto = fs.mkdtempSync(path.join(os.tmpdir(), 'pol-r4-auto-'));
+      pv.preparerHome(auto, () => {}, [], { automatique: true });
+      assert.ok(!fs.existsSync(path.join(auto, '.npmrc')), 'run automatique : le fichier déclaré reste dehors');
+      // … ni passée la date d'expiration : fichiers et variables.
+      relire({ verificateurs: { home_jetable: true, home_fichiers: ['.npmrc'], variables: { fichiers_sensibles: ['.npmrc'], sensibles_autorisees: { 'vars-pol': ['NPM_TOKEN', 'CONFIG'] }, exceptions_expirent_le: '2020-01-01' } } });
+      ({ h } = remplir());
+      assert.ok(!fs.existsSync(path.join(h, '.npmrc')), 'exceptions expirées : le fichier reste dehors');
+      assert.throws(() => pv.exigerVariables(v, { automatique: false }), (e) => e.status === 403, 'exceptions expirées : les variables sont refusées');
+      const ce = (await app.api('GET', '/api/conformite')).body;
+      assert.ok(ce.ecarts.includes('exceptions-expirees'), JSON.stringify(ce.ecarts));
+      assert.equal(ce.exceptions.expirees, true);
+      relire({ verificateurs: { variables: { sensibles_autorisees: { 'vars-pol': ['NPM_TOKEN', 'CONFIG'] }, exceptions_expirent_le: '2999-01-01' } } });
+      assert.doesNotThrow(() => pv.exigerVariables(v, { automatique: false }), 'date à venir : l’exception vaut');
+      // La liste blanche des NOMS : une variable anodine hors liste est refusée aussi.
+      relire({ verificateurs: { variables: { sensibles_autorisees: { 'vars-pol': ['NPM_TOKEN', 'CONFIG'] }, exceptions_expirent_le: '2999-01-01', noms_autorises: ['NPM_TOKEN', 'CONFIG'] } } });
+      assert.throws(() => pv.exigerVariables(v, { automatique: false }), (e) => e.status === 403 && /LIBRE/.test(e.message));
     } finally { process.env.HOME = vrai; }
     relire(COUPE);
+  });
+
+  /* Revue n°2 (P0.4) : un jeton du serveur (accès local, GitHub/Copilot) recopié dans une variable au nom anodin ne part
+     jamais vers le code d'un dépôt. */
+  test('les jetons du serveur, même sous un nom anodin, ne passent pas à un vérificateur', () => {
+    const vr = require('../src/verify/verifyrun');   // eslint-disable-line global-require
+    const venv = require('../src/verify/verifierenv');   // eslint-disable-line global-require
+    const avant = process.env.GH_TOKEN;
+    process.env.GH_TOKEN = 'gho_jetonDuServeurPourCopilot123';
+    try {
+      const uid = `uid-jetons-${Date.now()}`;
+      venv.poser(uid, { SETTINGS: 'gho_jetonDuServeurPourCopilot123', AUTRE: 'normal' });
+      const env = vr.envVerifier({ uid, env_keys: JSON.stringify(['SETTINGS', 'AUTRE']) });
+      assert.equal(env.SETTINGS, undefined, 'retirée par valeur');
+      assert.equal(env.AUTRE, 'normal');
+      assert.ok(!Object.values(env).includes('gho_jetonDuServeurPourCopilot123'));
+      assert.deepEqual(Object.keys(env).filter((k) => !['SETTINGS', 'AUTRE'].includes(k)).sort(), ['HOME', 'LANG', 'MERGERIE_VERIFY', 'PATH'], 'environnement en liste blanche');
+      venv.oublier(uid);
+    } finally { if (avant === undefined) delete process.env.GH_TOKEN; else process.env.GH_TOKEN = avant; }
   });
 
   test('au retrait de la politique, l’automatique repart', async () => {

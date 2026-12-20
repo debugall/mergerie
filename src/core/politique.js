@@ -95,6 +95,9 @@ const T = {
       && l.every((n) => typeof n === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(n))),
     fichiers_sensibles: () => Array.isArray(x) && x.every((f) => typeof f === 'string' && f.trim() !== ''
       && !/^([\\/]|[A-Za-z]:)/.test(f) && !f.split(/[\\/]+/).includes('..')),
+    // Revue n°2 (P0.4) : la liste blanche des NOMS de variables, et la date où les exceptions cessent de valoir.
+    noms_autorises: () => Array.isArray(x) && x.every((n) => typeof n === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(n)),
+    exceptions_expirent_le: () => typeof x === 'string' && !Number.isNaN(Date.parse(x)),
   }[k] || (() => false))()),
   joursCategories: (v) => estObjet(v) && Object.values(v).every((x) => Number.isInteger(x) && x > 0),
 };
@@ -116,6 +119,7 @@ const SCHEMA = {
     variables: T.variablesVerif,
     // R3 : la liste blanche des ports de la boucle locale ; absente, la boucle reste ouverte (décision du 20 déc. 2026).
     ports_locaux: (v) => Array.isArray(v) && v.every((x) => Number.isInteger(x) && x > 0 && x < 65536),
+    sockets_locales: T.cheminsLecture,
   },
   pipelines: { actifs: T.bool },
   partage: {
@@ -134,7 +138,7 @@ const SCHEMA = {
   },
   /* R7 : `obligatoire` — sans destination, ou SIEM muet au-delà de `retard_max_minutes`, le poste est en ÉCART de
      conformité (décision du 20 déc. 2026 : jamais un blocage). */
-  audit: { obligatoire: T.bool, retard_max_minutes: (v) => Number.isInteger(v) && v >= 1,
+  audit: { obligatoire: T.bool, retard_max_minutes: (v) => Number.isInteger(v) && v >= 1, bloquer_si_retard: T.bool,
     destination: T.destination, retention_jours: T.entier, entete: (v) => typeof v === 'string' && /^[\w-]+:\s*\S/.test(v),
     ca: (v) => typeof v === 'string' && /-----BEGIN CERTIFICATE-----/.test(v) },
   retention: { historique_jours: T.entier, mr_jours: T.entier, categories: T.joursCategories },
@@ -193,12 +197,16 @@ function aclMac(sortie) {
 /** Linux, sortie de `getfacl -c` : les entrées NOMMÉES (utilisateur ou groupe) qui écrivent, masque compris. */
 function aclLinux(sortie) {
   const lignes = String(sortie || '').split('\n').map((l) => l.replace(/#.*$/, '').trim()).filter(Boolean);
-  const masque = lignes.map((l) => /^mask::([rwx-]{3})/.exec(l)).find(Boolean);
-  if (masque && masque[1][1] !== 'w') return [];
   const out = [];
-  for (const l of lignes) {
-    const m = /^(user|group):([^:]+):([rwx-]{3})/.exec(l);
-    if (m && m[3][1] === 'w' && m[2] !== 'root') out.push(`${m[1]}:${m[2]}`);
+  /* Les entrées d'accès sous leur masque ; les entrées PAR DÉFAUT (héritées par ce qui sera créé dans le dossier —
+     une politique remplacée demain) sous le leur (revue n°2, P1.1). */
+  for (const prefixe of ['', 'default:']) {
+    const masque = lignes.map((l) => new RegExp(`^${prefixe}mask::([rwx-]{3})`).exec(l)).find(Boolean);
+    if (masque && masque[1][1] !== 'w') continue;
+    for (const l of lignes) {
+      const m = new RegExp(`^${prefixe}(user|group):([^:]+):([rwx-]{3})`).exec(l);
+      if (m && m[3][1] === 'w' && m[2] !== 'root') out.push(`${prefixe}${m[1]}:${m[2]}`);
+    }
   }
   return out;
 }
@@ -334,9 +342,27 @@ const droitsDe = (origine, plateforme = process.platform) => (origine === 'varia
 
 const cle = (e) => `${e.etat}|${e.raison || ''}|${e.empreinte || ''}`;
 
+/* L'ÉTAT DES FICHIERS (revue n°2, P0.5) : inode, taille, dates de contenu et de métadonnées (une ACL changée touche
+   `ctime`) de la politique, de sa signature, de la clé et du dossier. Une relecture complète coûte (signature, ACL par
+   commande externe) ; un `stat` non : `aJour` relit dès que l'un d'eux bouge, AVANT chaque lancement. */
+let empreinteFs = null;
+function empreinteFichiers() {
+  const f = fs.existsSync(FICHIER_SYSTEME) ? FICHIER_SYSTEME : (FICHIER_VARIABLE || FICHIER_SYSTEME);
+  return [f, `${f}.sig`, cleDe(path.dirname(f)), path.dirname(f)].map((p) => {
+    try { const s = fs.statSync(p); return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`; } catch { return '-'; }
+  }).join('|');
+}
+/** Avant un lancement : la politique EN VIGUEUR, jamais celle d'il y a une minute. Rend l'état. */
+function aJour(maintenant = new Date()) {
+  const expiree = courant.etat === 'appliquee' && courant.doc && Date.parse(courant.doc.expire_le) <= maintenant.getTime();
+  if (expiree || empreinteFichiers() !== empreinteFs) return relire(maintenant);
+  return etat();
+}
+
 /** Relit et vérifie le fichier ; prévient les abonnés si l'état a changé. Rend l'état. */
 function relire(maintenant = new Date()) {
   const avant = courant;
+  empreinteFs = empreinteFichiers();
   courant = calculer(maintenant);
   if (cle(avant) !== cle(courant)) {
     for (const fn of abonnes) { try { fn(etat(), resume(avant)); } catch (e) { console.log(`[politique] ${e.message}`); } }
@@ -395,7 +421,10 @@ const pluginsCoupes = () => courant.etat !== 'absente'
 const restreint = () => courant.etat === 'restreint';
 /* PIPELINES COUPÉS PAR LA POLITIQUE (R5) : `pipelines.actifs: false` ne coupe pas que les déclencheurs (le réglage
    superposé) — aucun pipeline ne se crée, ne s'importe, ne se lance ni n'avance, même à la main ou par l'API. */
-const pipelinesCoupes = () => appliquee() && !!courant.doc.pipelines && courant.doc.pipelines.actifs === false;
+/* Revue n°2 (P1.4) : en mode RESTREINT aussi (politique invalide, expirée, retirée d'un poste administré) — une
+   politique cassée ne rouvre jamais l'automatisation. */
+const pipelinesCoupes = () => courant.etat === 'restreint'
+  || (appliquee() && !!courant.doc.pipelines && courant.doc.pipelines.actifs === false);
 /* LE MODE SÉCURISÉ IMPOSÉ (P1) : tout ce qui suit sur l'agent ne joue que là. Sans politique, ou sous une
    politique qui ne dit rien de `agents.mode`, rien ne change. */
 /** La liste des options interdites en vigueur : celle de la politique, sinon le défaut sous mode sécurisé. */
@@ -414,6 +443,7 @@ const doc = () => (appliquee() ? courant.doc : null);
 /* P4 : `verificateurs.automatiques: false` coupe aussi les VÉRIFICATIONS parties seules (découverte d'une MR,
    rapport périmé, pipeline à déclencheur automatique) — pas seulement les reviews. */
 const verifsAutoInterdites = () => {
+  if (courant.etat === 'restreint') return true;   // revue n°2 : rien ne part seul sous une politique cassée
   const d = doc();
   return !!(d && d.verificateurs && d.verificateurs.automatiques === false);
 };
@@ -561,7 +591,7 @@ courant = calculer();
 
 module.exports = {
   NOM, FICHIER_SYSTEME, FICHIER_VARIABLE, EXIGEE, RELECTURE_MS, JOURS_ALERTE,
-  relire, etat, appliquee, restreint, valide, pluginsCoupes, pipelinesCoupes, agentsSecurises, argsInterdits, agents, doc, parametre, surChangement, verifsAutoInterdites,
+  relire, aJour, etat, appliquee, restreint, valide, pluginsCoupes, pipelinesCoupes, agentsSecurises, argsInterdits, agents, doc, parametre, surChangement, verifsAutoInterdites,
   demarrerRelecture, arreterRelecture,
   imposes, superposer, contraindre, violation, ecarts, signalerRefus, normaliserUrl, hoteDe,
   // exposés pour les tests unitaires

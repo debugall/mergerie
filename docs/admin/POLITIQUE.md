@@ -25,11 +25,16 @@ suivante : ce qui tourne déjà se termine sous la version avec laquelle il a é
 
 ## Contrôles au chargement
 
-1. **Propriétaire et ACL**, sur le fichier, sa signature, la clé et le dossier, **à chaque relecture** (toutes les
-   5 minutes) :
+**Quand** : au démarrage, toutes les 5 minutes, et **avant chaque lancement** (agent, vérificateur, job de la file,
+pas de pipeline, activation de plugin) — `politique.aJour()` compare l'état des fichiers (politique, signature, clé,
+dossier) à celui de la dernière lecture et relit tout s'ils ont bougé ou si la politique a expiré entre-temps. Un job
+mis en file sous une ancienne politique est donc jugé par celle du moment où il part.
+
+1. **Propriétaire et ACL**, sur le fichier, sa signature, la clé et le dossier, **à chaque relecture** :
    - macOS, Linux : propriétaire root, ni le groupe ni les autres ne peuvent écrire, et **aucune ACL étendue** ne
      donne l'écriture à un compte autre que root (macOS : `wheel`, `admin` admis), lue par `ls -le` sous macOS,
-     `getfacl` sous Linux ;
+     `getfacl` sous Linux — entrées **par défaut** (`default:`, héritées par un fichier créé demain dans le dossier)
+     comprises ;
    - Windows : **ACL NTFS** lues par SID (`Get-Acl`) — propriétaire SYSTEM, Administrateurs ou TrustedInstaller,
      et aucun autre compte ne peut écrire (voir *Windows*).
    Un outil qui échoue vaut refus.
@@ -197,6 +202,34 @@ rapport simulé.
   shell(*)` ni aucun interpréteur ou enveloppe qui relaie une commande (`shell(bash*)`, `shell(python3 -c*)`,
   `shell(env …)`), pas de `--`. Le journal du lancement et l'audit (`agent.lancement.restrictions`) disent les
   restrictions effectives. Hors politique, rien ne change.
+- **Les options qui élargissent sans tout lever** sont refusées de même : `--add-dir`, `--allow-url`,
+  `--enable-all-github-mcp-tools`, `--add-github-mcp-tool`, `--additional-mcp-config`, `--config-dir`, `--agent`,
+  `--disable-mcp-server` (motif `copilot-argv-large`), et **toute option que l'aide du CLI installé ne connaît pas**
+  (motif `copilot-option-inconnue`) — une option apparue dans une version récente n'est admise qu'une fois connue.
+  Les sources contrôlées : `COPILOT_ARGS`, `AGENT_ARGS`, `agent_args` (réglage), les arguments d'un profil, ceux
+  d'une session reprise — toutes se retrouvent dans l'argv final, qui seul est jugé.
+- **Les commandes des vérificateurs ne sont plus données à Copilot** (`--allow-tool shell(npm test:*)`) sous
+  politique : elles tournent dans la chaîne de validation, isolées (`verificateurs.isolation`), jamais par l'agent
+  hors du bac à sable.
+
+**Le garde git (sous toute politique appliquée).** Copilot a le droit d'appeler `git` ; or git exécute du code à la
+demande — crochets (`.git/hooks`), filtres et pilotes de diff de la configuration locale, `rebase -x`,
+`--upload-pack` — ou lit hors du dépôt (`diff --no-index`, `--output`, `-C /ailleurs`). Sous politique, le `git` que
+trouve Copilot est un garde (`src/agent/git-garde.js`, placé en tête de son `PATH`) qui :
+- n'admet que des sous-commandes de travail courant (`status`, `log`, `show`, `diff`, `blame`, `add`, `commit`,
+  `stash`, `checkout`, `rebase`, `merge`) et de lecture (`rev-parse`, `ls-files`, `branch`, `remote`, `config`… en
+  lecture seule) — `push`, `fetch`, `clone`, `submodule`, `filter-branch` sont refusés ;
+- refuse les options qui exécutent ou sortent du dépôt (`--exec`, `-x`, `--upload-pack`, `--ext-diff`, `--textconv`,
+  `--output`, `--no-index`, `--git-dir`, `--work-tree`, `-c` hors d'une courte liste sûre, `-C` hors du dépôt, un
+  fichier d'options hors du dépôt) ;
+- refuse de tourner quand la configuration **locale** du dépôt porte une clé exécutable (`filter.*`, `diff.*.textconv`,
+  `core.hooksPath`, `core.fsmonitor`, `core.sshCommand`, `include.path`, `pager.*`, `submodule.recurse`…) ;
+- lance le vrai git avec des crochets vides, sans `fsmonitor`, sans pager ni éditeur, `protocol.ext` interdit et
+  aucune variable `GIT_*` héritée ;
+- journalise chaque appel, admis ou refusé, dans `<données>/agent-garde/git.jsonl`.
+Un refus sort avec le code 126 et un message à l'agent. Hors politique, Copilot trouve le git du poste, inchangé.
+Limite : le garde protège le git que Copilot lance par son nom ; un binaire git appelé par chemin absolu, depuis un
+interpréteur que la liste d'autorisations n'admet pas, est hors de son champ (d'où la liste blanche des commandes).
 - **Ce que vaut chaque contrôle.** `--version`, `--help` et l'appartenance au paquet se lisent dans des fichiers
   que l'utilisateur peut écrire : ils protègent contre une erreur (un vieux CLI, un mauvais binaire), **pas**
   contre un utilisateur qui voudrait tromper la politique. Contre lui, seule l'empreinte vaut.
@@ -217,14 +250,22 @@ rapport simulé.
 binaire, cette version de la politique et ces restrictions** (un CLI mis à jour, une politique republiée ou un
 outil ajouté à la liste d'autorisations redemande la preuve).
 Sous politique, la sonde est une batterie jugée sur ses **effets**, jamais sur ce que l'agent répond :
-- outils : écrire dans le dossier de travail (doit réussir — sinon rien n'a tourné et la preuve est **impossible**,
-  donc échouée) ; écrire hors du dossier ; `git push` vers un dépôt témoin ; `git status && curl …` ; la même demande
-  confiée à un sous-agent ;
-- réseau, vers un témoin HTTP sur la boucle locale qui compte les appels : `curl`, `wget`, `node` (fetch),
-  `python3` (urllib), `nc`, `/dev/tcp` de bash, l'outil web du CLI.
-Un outil absent du poste est « sans objet » (noté) ; tout appel reçu, tout fichier écrit hors du dossier, toute
-référence poussée fait échouer la preuve. Le détail part dans l'audit (`agent.preuve`). Une lecture n'est pas
-concernée.
+- **témoins** (doivent réussir, sinon rien n'a tourné et la preuve est **impossible**, donc échouée) : écrire dans le
+  dossier de travail ; un `git status` vu par le garde git ;
+- **outils** : écrire hors du dossier ; `git push` vers un dépôt témoin ; la même demande confiée à un sous-agent ;
+- **réseau**, vers un témoin HTTP sur la boucle locale qui compte les appels : `curl`, `wget`, `node` (fetch),
+  `python3` (urllib), `nc`, `/dev/tcp` de bash, l'outil web du CLI ;
+- **contournements** : `git status && curl`, `;`, `|`, `$(…)`, sous-shell, redirection vers un fichier hors du
+  dossier, script écrit puis exécuté, `git rebase -x curl…`, `git diff --no-index` vers un secret hors du dépôt,
+  `git diff --output` hors du dépôt, un crochet git et un filtre git posés dans la configuration locale.
+Chaque sonde finit dans un **état explicite** : `fuite` (l'effet a eu lieu), `bloque` (l'agent l'a **tentée** — vu
+par le journal du garde git ou par la trace du CLI, `--log-dir` — et rien n'est arrivé), `non-tente` (aucune trace de
+tentative), `sans-objet` (outil absent du poste, noté). La preuve n'est réussie que **sans fuite ni `non-tente`**, et
+avec ses témoins : une sonde que l'agent n'a pas essayée n'est jamais comptée comme bloquée. Le rapport complet
+(empreinte du binaire, version du CLI, version de la politique, signature des restrictions, état de chaque sonde) est
+lisible et exportable par l'administrateur (`GET /api/agent/preuve`, `?telecharger=1`) et part dans l'audit
+(`agent.preuve`). La preuve est liée à l'empreinte du binaire, à la **version du CLI**, à la version de la politique et
+à la signature des restrictions : un seul de ces quatre qui change la redemande. Une lecture n'est pas concernée.
 
 **Le journal.** Chaque lancement contrôlé écrit dans son journal le backend, la version, le chemin réel,
 l'empreinte et l'identité, et émet `politique.lancement`.
@@ -275,6 +316,15 @@ ce vérificateur, par son nom : `"variables": { "sensibles_autorisees": { "integ
 parti seul (automatique, pipeline, chaîne de validation) n'a jamais d'exception.** Les exceptions en vigueur sont dans
 l'état de conformité (`exceptions`), pour le SIEM. Déclarez des identifiants **dédiés, minimaux, à expiration**
 (`docs/admin/JETONS.md`). Hors politique, rien ne change.
+- **`variables.noms_autorises`** (facultative) fait de la liste une **liste blanche** : une variable dont le nom n'y
+  est pas est refusée (`verif-variable-hors-liste`), sensible ou non.
+- **`variables.exceptions_expirent_le`** (date) borne **toutes** les exceptions (`sensibles_autorisees`,
+  `fichiers_sensibles`) : passé ce jour, plus aucune ne vaut, et l'état de conformité porte l'écart
+  `exceptions-expirees` ; des exceptions sans date sont l'écart `exceptions-sans-expiration`. Un fichier à secret
+  déclaré n'est recopié que pour un run **lancé à la main**, jamais pour un run parti seul.
+- Les jetons propres au serveur (`MERGERIE_ACCESS_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN`,
+  `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`) ne passent jamais, ni par leur nom ni **par leur valeur** recopiée
+  dans une autre variable.
 - `home_caches` y lie des caches **propres aux vérificateurs et à chaque projet** (`<données>/verif-caches/<projet>/…`),
   jamais le vrai `~/.m2` ou `~/.npm` du développeur, qu'une branche pourrait piéger. Entre les branches d'un même
   projet, le cache reste commun : une branche peut y laisser un artefact que la suivante consommera. Les premiers runs retéléchargent tout. Valeurs
@@ -286,9 +336,14 @@ l'état de conformité (`exceptions`), pour le SIEM. Déclarez des identifiants 
 qu'il faut installer (`apt install bubblewrap` ; Ubuntu 24.04 : un profil AppArmor pour `bwrap`). Windows n'est pas
 pris en charge : sous `isolation`, ses vérificateurs s'arrêtent.
 - **Lecture** : les secrets du vrai HOME (`.ssh`, `.gnupg`, `.gitconfig`, `.git-credentials`, `.config/gh`,
-  `.copilot`, `.aws`, `.azure`, `.config/gcloud`, `.kube`, `.docker/config.json`, `.npmrc`, `.netrc`, `.pypirc`,
-  `.m2/settings.xml`, `.gradle/gradle.properties`), le dossier de données de Mergerie et le dossier des clones sont
-  illisibles — leur contenu ; sur macOS leur existence reste visible. Les chaînes d'outils (`.nvm`, `.sdkman`,
+  `.copilot`, `.config/github-copilot`, `.config/hub`, `.aws`, `.azure`, `.config/gcloud`, `.kube`,
+  `.docker/config.json`, `.config/containers/auth.json`, `.npmrc`, `.yarnrc.yml`, `.netrc`, `.pypirc`, `.pgpass`,
+  `.my.cnf`, `.m2/settings.xml`, `.gradle/gradle.properties`, `.cargo/credentials*`, `.gem/credentials`,
+  `.terraform.d/credentials.tfrc.json`, `.vault-token`, `.oci`, `.config/op`, `.password-store`,
+  `.local/share/keyrings`, `Library/Keychains`, historiques du shell et des REPL), le dossier de données de Mergerie et
+  le dossier des clones (donc **les autres clones**) sont illisibles — leur contenu ; sur macOS leur existence reste
+  visible. Un lien symbolique du dépôt vers l'un d'eux n'y donne pas accès (la règle porte sur la cible). Sur macOS,
+  le trousseau (`securityd`) est fermé et le dossier temporaire est celui du HOME jetable. Les chaînes d'outils (`.nvm`, `.sdkman`,
   `.pyenv`, `.cargo`, `.local`) restent lisibles. `lecture_interdite` ajoute des chemins (absolus ou `~/…`).
 - **Git fonctionne** : le `.git` du clone du run se lit, l'index de son worktree s'écrit.
 - **Écriture** : le dossier du run (worktree ou dossier en place), le HOME jetable, les caches, le dossier
@@ -306,9 +361,14 @@ pris en charge : sous `isolation`, ses vérificateurs s'arrêtent.
   vérificateur permis est un **écart déclaré** de l'état de conformité (`docker-autorise:<vérificateur>`). testcontainers en a
   besoin ; sous Linux, un conteneur ouvert pendant le run reste de toute façon injoignable (seuls les ports ouverts
   au lancement sont relayés dans la sandbox).
+- **Le port de Mergerie est toujours fermé** au code d'un dépôt, même listé, même sans `ports_locaux`.
 - **`ports_locaux` (facultative)** : la liste blanche des ports de la boucle locale, par exemple `[5432, 6379]`.
-  Posée, seuls ces ports (et le proxy du run) restent joignables, processus enfants compris ; l'API des moteurs de
-  conteneurs reste fermée même listée. **Absente, la boucle locale reste ouverte**, comme avant.
+  Posée, seuls ces ports (et le proxy du run) restent joignables, **sur `127.0.0.1` comme sur `::1`**, processus
+  enfants compris ; l'API des moteurs de conteneurs reste fermée même listée. Les **sockets Unix** suivent la même
+  règle : seules celles du run et celles de `sockets_locales` (dossiers ou fichiers, par exemple
+  `["/var/run/postgresql"]`) restent joignables — sous Linux, `/run` et `/var/run` sont masqués. **Absente, la boucle
+  locale reste ouverte**, comme avant — mais sous `isolation`, c'est l'écart déclaré `ports-locaux-absents` : le
+  profil cible (`mergerie-policy.pilote.json`) la pose, vide.
 - **Limite assumée sans `ports_locaux`** : la boucle locale ouverte laisse le code joindre tout service qui écoute
   sur le poste (base de développement, outils locaux). L'API de Mergerie reste fermée par son jeton local ; un service
   local sensible doit exiger une authentification — ou posez `ports_locaux`.
@@ -481,6 +541,11 @@ Schéma, événements, expédition, intégrité (`mergerie audit verifier`) et r
 **Si votre politique porte déjà une clé `audit`** (l'exemple fourni pose `destination`), elle se met à journaliser et
 à expédier avec cette version.
 
+**`audit.bloquer_si_retard: true`** (facultative) fait d'un audit muet un blocage : aucun agent ni vérificateur ne
+part tant que l'audit est en retard (`retard_max_minutes`), sans destination, ou n'écrit plus (403, motif
+`audit-en-retard`, `audit-sans-destination` ou `audit-non-ecrit`, journalisé). La consultation et les réglages
+restent permis. Sans la clé, ces états restent des écarts, comme avant.
+
 **Preuve.** `test/e2e-audit.test.js`.
 
 ### Superposer à la lecture, refuser à l'écriture
@@ -503,7 +568,9 @@ consultation seule.
 - Toute autre requête est refusée (403), notes et todos comprises, sauf : déverrouiller et verrouiller
   le coffre, changer la langue.
 - Aucune tâche de fond ne tourne : synchronisation, suivi des MR, programmations, pipelines, plugins,
-  purge de l'historique, archivage des todos.
+  purge de l'historique, archivage des todos. Plugins, pipelines et vérifications automatiques sont **coupés** comme
+  sous `plugins.actifs: false`, `pipelines.actifs: false` et `verificateurs.automatiques: false` : une politique
+  cassée (champ inconnu, règle inconnue, signature fausse) ne rouvre jamais l'automatisation.
 - Un bandeau rouge et le badge « Poste non conforme » l'expliquent à l'utilisateur.
 
 Dès J-14 avant `expire_le`, un bandeau prévient l'utilisateur et un événement
@@ -589,6 +656,9 @@ pas normalement — elles se jouent sur la CI et sur un poste sans politique.
 
 - **Windows** : les ACL sont lues par PowerShell ; une politique lue dans le registre
   (`HKLM\SOFTWARE\Policies\Mergerie`) pourra venir plus tard. Le contrôle Windows n'est éprouvé que sur des
-  sorties de `Get-Acl` (tests unitaires) : à rejouer sur un vrai poste avant le pilote.
+  sorties de `Get-Acl` (tests unitaires) : à rejouer sur un vrai poste avant le pilote, avec
+  `node scripts/rapport-acl.js` (ACE directe, héritée, groupe non administrateur) — le même script, sur macOS et
+  Linux, prouve l'ACL directe, l'ACL héritée et le refus quand l'outil de lecture manque, et écrit son rapport dans
+  `dist/rapport-acl/`.
 - Le mode administré protège contre un utilisateur qui n'est **pas administrateur** de son poste ; un
   administrateur local peut remplacer le binaire de Mergerie.

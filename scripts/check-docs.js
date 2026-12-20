@@ -206,6 +206,20 @@ nommes.length
   ? fail('Un plugin existant est nommé — le cœur présente les plugins, il n’en cite aucun', nommes)
   : ok(`Aucun plugin existant nommé (${PERIMETRE_NOMS.length} fichiers lus)`);
 
+/* Chaîne d'approvisionnement (revue RSSI n°2, P1.5) : chaque action d'un workflow est épinglée par SHA de commit —
+   une étiquette (`@v4`) se déplace, un SHA non. `docs/admin/CHAINE-APPROVISIONNEMENT.md` l'affirme. */
+{
+  const dossier = path.join(__dirname, '..', '.github', 'workflows');
+  const libres = [];
+  for (const f of fs.existsSync(dossier) ? fs.readdirSync(dossier).filter((x) => /\.ya?ml$/.test(x)) : []) {
+    fs.readFileSync(path.join(dossier, f), 'utf8').split('\n').forEach((l, i) => {
+      const m = /^\s*-?\s*uses:\s*([^\s#]+)/.exec(l);
+      if (m && !m[1].startsWith('./') && !/@[0-9a-f]{40}$/.test(m[1])) libres.push(`.github/workflows/${f}:${i + 1}  ${m[1]}`);
+    });
+  }
+  libres.length ? fail('Action de workflow non épinglée par SHA de commit', libres) : ok('Actions des workflows épinglées par SHA');
+}
+
 if (failures) {
   console.log(`\n${failures} contrôle(s) en échec.`);
   process.exit(1);

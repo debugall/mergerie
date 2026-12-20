@@ -334,6 +334,18 @@ describe('Audit (P6)', { skip: cle ? false : 'openssl absent' }, () => {
     audit.ecrire('test.retard', {});
     assert.equal(envoi.retard().en_retard, false, 'à l’instant : pas en retard');
     assert.equal(envoi.retard(Date.now() + 6 * 60_000).en_retard, true, 'six minutes plus tard : en retard');
+    // Revue n°2 (P1.2) : sans `bloquer_si_retard`, un écart seulement ; avec, aucun lancement tant que l'audit est muet.
+    assert.doesNotThrow(() => envoi.exigerRemontee('agent', Date.now() + 6 * 60_000));
+    relire({ agents: { mode: 'secure' }, audit: { ...AUDIT().audit, obligatoire: true, retard_max_minutes: 5, bloquer_si_retard: true } });
+    assert.doesNotThrow(() => envoi.exigerRemontee('agent'), 'à l’instant : rien n’est bloqué');
+    assert.throws(() => envoi.exigerRemontee('agent', Date.now() + 6 * 60_000), (e) => e.status === 403 && e.motif === 'audit-en-retard');
+    assert.equal((await app.api('PUT', '/api/config', { agent_name: 'bloque' })).status, 200, 'les réglages restent permis');
+    relire({ agents: { mode: 'secure' }, audit: { obligatoire: true, bloquer_si_retard: true } });
+    assert.throws(() => envoi.exigerRemontee('verificateur'), (e) => e.motif === 'audit-sans-destination');
+    const agentpolicy = require('../src/agent/policy');   // eslint-disable-line global-require
+    assert.throws(() => agentpolicy.argvPermissions({ backend: 'claude', bin: 'claude', extra: [], kind: 'review', cwd: app.dataDir }),
+      (e) => e.motif === 'audit-sans-destination', 'le vrai chemin de lancement d’un agent');
+    relire({ agents: { mode: 'secure' }, audit: { ...AUDIT().audit, obligatoire: true, retard_max_minutes: 5 } });
 
     // L'échec d'expédition, journalisé une fois à la bascule, pas à chaque essai.
     const avant = evenements('audit.echec').length;

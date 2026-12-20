@@ -380,7 +380,10 @@ function allowlistEcriture() {
 function allowToolsCopilot() {
   const out = ['write', ...GIT_ALLOWLIST.map((s) => `shell(git ${s}*)`)];
   try {
-    for (const c of commandesVerificateursApprouves()) out.push(c.replace(/^Bash\((.*)\)$/, 'shell($1)'));
+    /* Revue n°2 (P0.1) : SOUS POLITIQUE, pas de commandes de vérificateur. `npm test` après un `package.json` réécrit par
+       l'agent exécute n'importe quoi, hors du bac à sable des vérificateurs et avec l'environnement de l'agent ; les
+       vérificateurs tournent ensuite, isolés, dans la chaîne de validation. */
+    if (!politique.appliquee()) for (const c of commandesVerificateursApprouves()) out.push(c.replace(/^Bash\((.*)\)$/, 'shell($1)'));
     const { getConfig } = require('../data/config');
     for (const c of entreesAutorisees(getConfig().agent_write_allow)) {
       out.push(c.replace(/^Bash\((.*)\)$/, 'shell($1)').replace(/:\*\)$/, '*)'));
@@ -515,6 +518,8 @@ function argvCopilot({ extra, kind, bin }) {
  * @returns {{ extra: string[], args: string[], lecture: boolean, note: string|null, mode: string }}
  */
 function argvPermissions(p) {
+  politique.aJour();   // revue n°2 (P0.5) : la politique en vigueur à l'instant du lancement
+  require('../data/audit-envoi').exigerRemontee('agent');   // revue n°2 (P1.2) : `audit.bloquer_si_retard`
   const { backend, bin, extra = [], kind } = p;
   exigerConformite({ backend, argsUtilisateur: extra });
   /* P2 : les listes de l'organisation, le binaire (version, paquet, empreinte, `allege`), l'identité, la
@@ -739,7 +744,11 @@ function envAgent(backend, source = process.env) {
   delete env.MERGERIE_ACCESS_TOKEN;
   // `COPILOT_BIN`/`COPILOT_ARGS` sont les réglages de Mergerie, pas ceux de l'agent.
   delete env.COPILOT_ARGS;
-  return conformite.filtrerEnv(backend, env);
+  const filtre = conformite.filtrerEnv(backend, env);
+  /* Revue n°2 (P0.1) : sous politique, le git de Copilot passe par le garde (`git-garde.js`). `source` explicite = un
+     test sur la règle nue : rien n'est ajouté. */
+  if (backend === 'copilot' && source === process.env && politique.appliquee()) return require('./git-garde-env').garder(filtre);
+  return filtre;
 }
 
 module.exports = {

@@ -34,8 +34,10 @@
     "reseau_autorise": ["registry.npmjs.org", "repo.maven.apache.org", "*.interne.acme.fr"],
     "docker": ["integration"],
     "limites": { "memoire_mo": 4096, "processus": 512, "fichier_mo": 2048, "sortie_mo": 200 },
-    "variables": { "sensibles_autorisees": { "integration": ["NPM_TOKEN"] }, "fichiers_sensibles": [".npmrc"] },
-    "ports_locaux": [5432, 6379]
+    "variables": { "sensibles_autorisees": { "integration": ["NPM_TOKEN"] }, "fichiers_sensibles": [".npmrc"],
+                   "exceptions_expirent_le": "2027-03-31", "noms_autorises": ["NODE_ENV", "DATABASE_URL", "NPM_TOKEN"] },
+    "ports_locaux": [5432, 6379],
+    "sockets_locales": ["/var/run/postgresql"]
   },
 
   "partage": {
@@ -68,7 +70,7 @@
     "debit": { "ecritures_minute": 120, "lancements_minute": 30, "flux_sse": 32 },
     "connexions": "signaler"
   },
-  "audit": { "obligatoire": true, "retard_max_minutes": 60,
+  "audit": { "obligatoire": true, "retard_max_minutes": 60, "bloquer_si_retard": false,
              "destination": "https://siem.acme.fr/ingest/mergerie", "entete": "Authorization: Bearer remplacez-moi", "retention_jours": 365,
              "ca": "-----BEGIN CERTIFICATE-----\nremplacez-moi par l'autorité (PEM) du SIEM si elle est interne\n-----END CERTIFICATE-----\n" },
   "secrets": { "coffre_obligatoire": true, "expiration_obligatoire": true },

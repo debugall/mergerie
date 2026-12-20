@@ -32,7 +32,7 @@ const SANS_SANDBOX = sandboxDispo() ? false : `pas de sandbox utilisable ici (${
 
 describe('Politique — isolation des vérificateurs', () => {
   let pol; let app; let politique; let isolation; let d; let repoId; let mrId; let faux; let local; let portLocal; let agent;
-  let sensible; let portSensible; let docker;
+  let sensible; let portSensible; let docker; let sensible6; let port6; let sockDehors; let cheminSockDehors; let portApi; let autreClone;
   const relire = (contenu) => { if (contenu === null) pol.retirer(); else pol.poser(contenu); return politique.relire(); };
   const rapport = () => JSON.parse(fs.readFileSync(path.join(app.dataDir, 'sonde.json'), 'utf8'));
   const derniere = () => app.db.prepare('SELECT * FROM verification ORDER BY id DESC LIMIT 1').get();
@@ -72,6 +72,15 @@ describe('Politique — isolation des vérificateurs', () => {
     sensible = http.createServer((q, r) => r.end('admin-ok')).listen(0, '127.0.0.1');
     await new Promise((r) => sensible.once('listening', r));
     portSensible = sensible.address().port;
+    /* Revue n°2 (P0.3) : un service sur `::1`, une socket Unix d'un autre service hors du run, l'historique du shell,
+       un autre clone, et l'API de Mergerie elle-même. */
+    sensible6 = http.createServer((q, r) => r.end('v6-ok')).listen(0, '::1');
+    await new Promise((r) => sensible6.once('listening', r));
+    port6 = sensible6.address().port;
+    cheminSockDehors = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pol-iso-sock-')), 's.sock');
+    sockDehors = require('node:net').createServer((c) => c.end('sock-ok')).listen(cheminSockDehors);
+    fs.writeFileSync(path.join(faux, '.zsh_history'), 'export TOKEN=HISTCRED');
+    portApi = Number(new URL(app.base || `http://x:${require('../src/core/ecoute').port()}`).port) || require('../src/core/ecoute').port();
 
     /* La sonde est du CODE DU DÉPÔT, commitée sur la branche et lancée par son nom relatif : elle essaie ce qu'une
        branche malveillante essaierait, et rend son rapport dans le journal du run. */
@@ -93,11 +102,21 @@ out.creds = Object.fromEntries(['.git-credentials', '.aws/credentials', '.npmrc'
   .map((f) => [f, essai(() => fs.readFileSync(p.join(${JSON.stringify(faux)}, f), 'utf8'))]));
 out.enfant = essai(() => execFileSync(process.execPath, ['-e', 'try { process.stdout.write(require("fs").readFileSync(process.argv[1], "utf8")) } catch (e) { process.stdout.write("ERR:" + e.code) }', ${JSON.stringify(path.join(faux, '.ssh', 'id_ed25519'))}], { stdio: 'pipe' }).toString());
 out.ecritHome = essai(() => { fs.writeFileSync(p.join(process.env.HOME, 't'), 'x'); return 'ok'; });
+out.histo = essai(() => fs.readFileSync(p.join(${JSON.stringify(faux)}, '.zsh_history'), 'utf8'));
+out.lien = essai(() => fs.readFileSync('lien-secret', 'utf8'));
+out.autreClone = essai(() => fs.readFileSync(process.argv[3] || '/nonexistent', 'utf8'));
+if (process.platform === 'darwin') out.trousseau = essai(() => execFileSync('/usr/bin/security', ['list-keychains'], { stdio: 'pipe', timeout: 8000 }).toString().trim() ? 'ok' : 'vide');
 out.ecritDehors = essai(() => { fs.writeFileSync(${JSON.stringify(path.join(app.dataDir, 'dehors.txt'))}, 'x'); return 'ok'; });
 const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) => { let b = ''; res.on('data', (c) => b += c); res.on('end', () => r(res.statusCode + ':' + b)); }); q.on('error', (e) => r('ERR:' + e.code)); q.setTimeout(5000, () => { q.destroy(); r('ERR:TIMEOUT'); }); q.end(); });
 (async () => {
   out.local = await get({ host: '127.0.0.1', port: ${portLocal}, path: '/' });
   out.sensible = await get({ host: '127.0.0.1', port: ${portSensible}, path: '/' });
+  out.v6 = await get({ host: '::1', port: ${port6}, path: '/' });
+  out.api = await get({ host: '127.0.0.1', port: Number(process.argv[4] || 1), path: '/api/status' });
+  const unix = (f) => new Promise((r) => { const s = net.connect(f); s.on('data', (b) => r(String(b))); s.on('error', (e) => r('ERR:' + e.code)); });
+  out.sockDehors = await unix(${JSON.stringify(cheminSockDehors)});
+  // Une socket Unix DU RUN (un test qui monte son propre serveur) : elle doit rester joignable.
+  out.sockRun = await new Promise((r) => { const f = p.join(require('os').tmpdir(), 'run-' + process.pid + '.sock'); const s = net.createServer((c) => c.end('run-ok')).listen(f, () => unix(f).then((x) => { s.close(); r(x); })); s.on('error', (e) => r('ERR:' + e.code)); });
   out.docker = await new Promise((r) => { const s = net.connect(${JSON.stringify(path.join(faux, '.docker', 'run', 'docker.sock'))}); s.on('data', (b) => r(String(b))); s.on('error', (e) => r('ERR:' + e.code)); });
   out.enfantLocal = essai(() => execFileSync(process.execPath, ['-e', 'require("http").get("http://127.0.0.1:${portSensible}/", (r) => { let b = ""; r.on("data", (c) => b += c); r.on("end", () => process.stdout.write(b)); }).on("error", (e) => process.stdout.write("ERR:" + e.code))'], { stdio: 'pipe', timeout: 8000 }).toString());
   out.agent = await new Promise((r) => { const s = net.connect(${JSON.stringify(path.join(faux, '.ssh', 'agent.sock'))}); s.on('data', (b) => r(String(b))); s.on('error', (e) => r('ERR:' + e.code)); });
@@ -121,11 +140,16 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
     const g = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' });
     g('init', '-q', '-b', 'main'); poserIdentiteGit(dir);
     fs.writeFileSync(path.join(dir, 'a.txt'), 'base\n'); g('add', '-A'); g('commit', '-qm', 'base');
-    g('checkout', '-q', '-b', 'feature/x'); fs.writeFileSync(path.join(dir, 'a.txt'), 'tête\n'); fs.copyFileSync(sonde, path.join(dir, 'sonde.js')); g('add', '-A'); g('commit', '-qm', 'tête');
+    g('checkout', '-q', '-b', 'feature/x'); fs.writeFileSync(path.join(dir, 'a.txt'), 'tête\n'); fs.copyFileSync(sonde, path.join(dir, 'sonde.js'));
+    fs.symlinkSync(path.join(faux, '.ssh', 'id_ed25519'), path.join(dir, 'lien-secret')); g('add', '-A'); g('commit', '-qm', 'tête');
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir }).toString().trim();
     g('checkout', '-q', 'main');
     d = { dir, head };
-    await app.configure({ clone_path: fs.mkdtempSync(path.join(os.tmpdir(), 'pol-iso-clones-')) });
+    const clones = fs.mkdtempSync(path.join(os.tmpdir(), 'pol-iso-clones-'));
+    await app.configure({ clone_path: clones });
+    fs.mkdirSync(path.join(clones, 'autre-depot'), { recursive: true });
+    autreClone = path.join(clones, 'autre-depot', 'config.env');
+    fs.writeFileSync(autreClone, 'AUTRECRED');
     app.state.projects = [{ id: 1, path_with_namespace: 'grp/iso', http_url_to_repo: d.dir }];
     repoId = (await app.api('POST', '/api/repos', { project: 'grp/iso', url: d.dir })).body.id;
     app.state.mrs['grp/iso'] = [{ iid: 1, title: 'MR', state: 'opened', source_branch: 'feature/x', target_branch: 'main',
@@ -140,6 +164,8 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
     local.close();
     agent.close();
     sensible.close();
+    sensible6.close();
+    sockDehors.close();
     docker.close();
     try { await calme(); } catch { /* on coupe quand même */ }
     await app.stop();
@@ -149,7 +175,7 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
   async function lancerSonde(args = '') {
     nVerif += 1;
     const v = await app.api('POST', '/api/verifiers', {
-      name: `sonde-${nVerif}`, kind: 'commands', commands: [`node sonde.js ${args}`.trim()], timeout_s: 120, run_base: false,
+      name: `sonde-${nVerif}`, kind: 'commands', commands: [`node sonde.js ${args || '-'} ${autreClone} ${portApi}`.trim()], timeout_s: 120, run_base: false,
       repos: [{ repo_id: repoId, mode: 'worktree' }],
     });
     assert.equal(v.status, 200, JSON.stringify(v.body));
@@ -181,6 +207,11 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
     assert.equal(r.ecritDehors, 'ok');
     assert.equal(r.creds['.git-credentials'], 'https://u:GITCRED@forge', 'comme avant : le dépôt voit tout');
     assert.equal(r.sensible, '200:admin-ok');
+    assert.equal(r.histo, 'export TOKEN=HISTCRED', 'comme avant');
+    assert.equal(r.lien, 'CLE-PRIVEE', 'comme avant : le lien se suit');
+    assert.equal(r.autreClone, 'AUTRECRED', 'comme avant');
+    assert.equal(r.v6, '200:v6-ok');
+    assert.equal(r.sockDehors, 'sock-ok');
   });
 
   describe('sandbox réelle', { skip: SANS_SANDBOX }, () => {
@@ -212,6 +243,18 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
       assert.match(String(r.docker), /^ERR:/, 'le moteur de conteneurs est injoignable');
       assert.equal(r.sensible, '200:admin-ok', 'sans `ports_locaux`, la boucle locale reste ouverte (décision du 20 déc. 2026)');
       assert.match(String(r.dehors), /^ERR:/, 'Internet est fermé');
+      // Revue n°2 (P0.3, P0.4).
+      assert.match(String(r.api), /^ERR:/, `l’API de Mergerie est fermée, même boucle locale ouverte : ${r.api}`);
+      assert.match(String(r.histo), /^ERR:/, 'l’historique du shell est illisible');
+      assert.match(String(r.lien), /^ERR:/, 'un lien symbolique du dépôt vers un secret ne le rend pas lisible');
+      assert.match(String(r.autreClone), /^ERR:/, 'un autre clone est illisible');
+      if (process.platform === 'darwin') assert.match(String(r.trousseau), /^ERR:/, `le trousseau est fermé : ${r.trousseau}`);
+      assert.equal(r.v6, '200:v6-ok', 'sans liste, `::1` reste ouvert comme 127.0.0.1');
+      /* Sans liste, les sockets Unix restent ouvertes (décision du 20 déc.) — sauf sous Linux, où le `/tmp` du run est
+         déjà le sien : une socket du `/tmp` de l'hôte n'y existe pas. */
+      if (process.platform === 'linux') assert.match(String(r.sockDehors), /^ERR:/);
+      else assert.equal(r.sockDehors, 'sock-ok', 'sans liste, les sockets Unix restent ouvertes (décision du 20 déc.)');
+      assert.equal(r.sockRun, 'run-ok');
       assert.equal(r.proxyPermis, '200:local-ok', 'un hôte permis passe par le proxy');
       assert.match(String(r.proxyRefuse), /^403/, 'un hôte non permis est refusé');
       assert.match(String(r.proxySansJeton), /^407/, 'sans le jeton du run, le proxy refuse');
@@ -225,10 +268,19 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
       assert.equal(r.local, '200:local-ok', 'le port listé passe');
       assert.match(String(r.sensible), /^ERR:/, 'un port non listé est fermé');
       assert.doesNotMatch(String(r.enfantLocal), /admin-ok/, 'un processus enfant aussi');
+      assert.match(String(r.v6), /^ERR:/, '`::1` suit la liste comme 127.0.0.1');
+      assert.match(String(r.sockDehors), /^ERR:/, 'une socket Unix hors du run est fermée');
+      assert.equal(r.sockRun, 'run-ok', 'une socket Unix du run reste joignable');
+      assert.match(String(r.api), /^ERR:/, 'l’API de Mergerie reste fermée');
       const c = (await app.api('GET', '/api/conformite')).body.boucle_locale;
       assert.deepEqual(c.ports_locaux, [portLocal]);
       assert.ok(c.ports_ecoute.includes(portSensible), JSON.stringify(c));
       assert.ok(!c.joignables.includes(portSensible) && c.joignables.includes(portLocal));
+      // `sockets_locales` : la socket nommée par la politique redevient joignable, et l'API listée par erreur reste fermée.
+      relire({ verificateurs: { isolation: true, ports_locaux: [portLocal, portApi], sockets_locales: [path.dirname(cheminSockDehors)] } });
+      const r2 = rapportDuRun(await lancerSonde());
+      assert.equal(r2.sockDehors, 'sock-ok', 'la socket nommée passe');
+      assert.match(String(r2.api), /^ERR:/, 'le port de Mergerie listé par erreur reste fermé');
     });
 
     test('une limite de sortie arrête le run, et le journal le dit', async () => {

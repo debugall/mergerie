@@ -18,6 +18,12 @@ est traitée.
 Vérifier ce que le registre sert : `npm pack mergerie@<version>` puis `shasum -a 256` — l'empreinte doit être celle du
 rapport. Le commit du rapport est celui de l'étiquette `v<version>` du dépôt.
 
+**Ce qui est distribué est ce qui a été analysé.** Après la publication, `scripts/publish-npm.sh` lance
+`node scripts/chaine-approvisionnement.js --verifier-publie` : l'intégrité que le registre annonce
+(`npm view mergerie@<version> dist.integrity`) doit être celle de l'archive du rapport. Le résultat est écrit dans
+`dist/chaine/<version>/publie.json` et joint à la release ; un écart interdit d'annoncer la version. La DSI peut
+rejouer la même commande de son côté, depuis le dépôt à l'étiquette.
+
 **Scripts d'installation.** Une seule dépendance de production en exécute un : `better-sqlite3`, qui télécharge son
 binaire natif (ou le compile). Toute nouvelle entrée de cette liste est examinée avant la version.
 
@@ -29,7 +35,10 @@ Le job `chaine` de `.github/workflows/ci.yml` (la CI de référence est celle de
   toute trouvaille nouvelle**. Une exception se pose sur la ligne (`// nosemgrep: <règle> -- raison`), jamais en
   silence. Deux règles fondées sur les seuls noms d'identifiants (`node_secret`, `node_password`) sont retirées ;
   les vrais secrets sont cherchés par `src/core/secrets-scan.js`.
-Les actions GitHub sont épinglées par SHA de commit, et le jeton du workflow ne sait que lire le dépôt.
+Les actions GitHub sont épinglées par SHA de commit (une étiquette `@v4` est refusée par `npm run check:docs` — voir
+ci-dessous), et le jeton du workflow ne sait que lire le dépôt. La CI tourne sur `main` (la branche publiée) et
+`develop` à chaque poussée, et sur chaque demande de fusion : SBOM, audit et analyse statique portent donc sur le
+commit même qu'on étiquette.
 
 ## Corriger une faille d'une dépendance
 
@@ -41,6 +50,11 @@ Les actions GitHub sont épinglées par SHA de commit, et le jeton du workflow n
 4. **Annonce** : la section *Security* du CHANGELOG nomme la dépendance et l'avis, sans détail d'exploitation.
 
 ## Limites
+
+- **Provenance** : décision du 20 déc. 2026 (revue RSSI n°2) — la publication reste manuelle, avec un code à usage
+  unique sur un compte à double facteur ; aucun jeton de publication ne vit dans la CI. En contrepartie, pas
+  d'attestation SLSA. Ce qui la remplace : l'étiquette du commit, le rapport (SBOM, audit, SHA-256 et intégrité de
+  l'archive) produit **avant** la publication, et `--verifier-publie` **après**.
 
 - La publication npm se fait à la main (code à usage unique) : l'archive n'a pas d'attestation de provenance
   (`npm publish --provenance` demande une publication depuis la CI). Le SHA-256 du rapport et l'étiquette signée la

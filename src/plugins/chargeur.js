@@ -129,6 +129,7 @@ function dependancesManquantes(f) {
 /* R7 : chaque tentative d'activation, réussie, refusée ou en erreur, va sur le bus (`plugin.activation`, audité sous
    politique). */
 async function activer(nom, o = {}) {
+  require('../core/politique').aJour();   // revue n°2 (P0.5)
   let f;
   try { f = await activerBrut(nom, o); } catch (e) {
     events.emit('plugin.activation', { nom, resultat: 'refuse', erreur: String((e && e.message) || e).slice(0, 200) }).catch(() => {});

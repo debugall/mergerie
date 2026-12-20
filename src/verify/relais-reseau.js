@@ -23,15 +23,22 @@ function lancer() {
   p.on('exit', (code, signal) => process.exit(code == null ? (signal ? 128 : 1) : code));
 }
 
+/* Sur 127.0.0.1 ET sur ::1 (revue n°2, P0.3) : un client qui résout `localhost` en IPv6 doit trouver le même port. Une
+   adresse indisponible dans la sandbox (IPv6 coupé) ne bloque pas le lancement. */
+const ADRESSES = ['127.0.0.1', '::1'];
 let prets = 0;
+const attendus = carte.length * ADRESSES.length;
+const pret = () => { if (++prets === attendus) lancer(); };
 if (!carte.length) lancer();
 for (const [port, socket] of carte) {
-  net.createServer((client) => {
-    const amont = net.connect(socket);
-    client.pipe(amont);
-    amont.pipe(client);
-    amont.on('error', () => client.destroy());
-    client.on('error', () => amont.destroy());
-  }).on('error', () => { if (++prets === carte.length) lancer(); })   // port déjà pris dans la sandbox : on passe
-    .listen(port, '127.0.0.1', () => { if (++prets === carte.length) lancer(); });
+  for (const adresse of ADRESSES) {
+    net.createServer((client) => {
+      const amont = net.connect(socket);
+      client.pipe(amont);
+      amont.pipe(client);
+      amont.on('error', () => client.destroy());
+      client.on('error', () => amont.destroy());
+    }).on('error', pret)   // port déjà pris, ou adresse absente dans la sandbox : on passe
+      .listen(port, adresse, pret);
+  }
 }

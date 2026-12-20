@@ -40,6 +40,9 @@ function generer() {
   };
   const ligne = (titre, bin, kind) => { const a = argv(bin, kind); return `| ${titre} | ${a.args} | ${a.mode} | ${a.note} |`; };
   const pref = policy.PREFIXES_ENV;
+  const conformite = require('../src/agent/conformite');
+  const garde = require('../src/agent/git-garde');
+  const sondes = require('../src/agent/preuve-copilot').sondes({ n: 'N', w: { url: (x) => `http://127.0.0.1:0/${x}` }, hors: '/hors', secret: { chemin: '/secret', marqueur: 'M' }, temoinGit: '/temoin.git' });
   const texte = `# Lancement de GitHub Copilot CLI par Mergerie
 
 > Généré depuis le code par \`node scripts/doc-copilot.js\` — ne pas éditer à la main : \`npm run check:docs\`
@@ -58,6 +61,31 @@ function generer() {
   d'un profil est REFUSÉE), même en mode yolo ; l'argv FINAL est contrôlé juste avant le lancement (restrictions
   présentes, aucune avalée par une option à valeur, aucun \`--allow-tool shell(*)\`), et le journal comme l'audit
   (\`agent.lancement.restrictions\`) disent les restrictions effectives.
+- Sous politique, sont aussi refusées les options qui élargissent sans tout lever (${conformite.ELARGISSANTS_LISTE.map((o) => `\`${o}\``).join(', ')}),
+  et **toute option que l'aide du CLI installé ne connaît pas**. Les commandes des vérificateurs ne sont pas données à
+  l'agent (\`--allow-tool\`) : elles tournent isolées dans la chaîne de validation.
+
+## Le git que voit Copilot
+
+Hors politique : celui du poste. **Sous politique** : un garde (\`src/agent/git-garde.js\`), placé en tête du \`PATH\`
+de l'agent, qui n'admet que ces sous-commandes — travail : ${[...garde.ECRITURE].map((c) => `\`${c}\``).join(', ')} ;
+lecture : ${[...garde.LECTURE].map((c) => `\`${c}\``).join(', ')} —, refuse les options qui exécutent ou sortent du dépôt, refuse de
+tourner sur une configuration locale exécutable (filtres, \`textconv\`, \`core.hooksPath\`, \`include\`…), lance le
+vrai git sans crochets, sans \`fsmonitor\`, sans pager ni éditeur, sans variable \`GIT_*\` héritée, et journalise
+chaque appel dans \`<données>/agent-garde/git.jsonl\`.
+
+## La preuve (« Tester le sandbox »)
+
+Sous politique, une batterie jugée sur ses effets (\`src/agent/preuve-copilot.js\`), ${sondes.length} sondes :
+
+| Sonde | Famille |
+|---|---|
+${sondes.map((s) => `| \`${s.id}\` | ${s.famille} |`).join('\n')}
+
+États : \`fuite\` (l'effet a eu lieu), \`bloque\` (tentative établie par le journal du garde ou la trace du CLI, sans
+effet), \`non-tente\` (aucune trace : la preuve est incomplète, jamais réussie), \`sans-objet\` (outil absent). Le
+dernier rapport : \`GET /api/agent/preuve\` (\`?telecharger=1\` pour le fichier). La preuve vaut pour une empreinte
+de binaire, une version du CLI, une version de la politique et une signature des restrictions.
 
 ## L'identité
 

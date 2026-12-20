@@ -91,9 +91,16 @@ function sensible(nom, valeur) {
   if (scan.scanner(v).length || scan.entropiques(v).length) return 'valeur';
   return null;
 }
+/* Revue n°2 (P0.4) : les exceptions EXPIRENT. Passé `exceptions_expirent_le`, aucune ne vaut plus (variables comme
+   fichiers) et l'état de conformité le dit ; sans date, elles valent — et c'est un écart (`exceptions-sans-expiration`). */
+function exceptionsExpirees(maintenant = Date.now()) {
+  const d = (param('variables') || {}).exceptions_expirent_le;
+  return !!d && Date.parse(d) <= maintenant;
+}
 /** Les exceptions de la politique pour ce vérificateur (par nom). */
 function exceptionsDe(verifier) {
   const v = param('variables') || {};
+  if (exceptionsExpirees()) return new Set();
   const l = (v.sensibles_autorisees || {})[verifier && verifier.name] || [];
   return new Set(l);
 }
@@ -105,6 +112,15 @@ function exigerVariables(verifier, { automatique = false } = {}) {
   if (!politique.appliquee()) return;
   const exceptions = automatique ? new Set() : exceptionsDe(verifier);
   const refus = [];
+  /* La liste blanche des NOMS (revue n°2) : posée, une variable absente est refusée, qu'elle ait l'air sensible ou non. */
+  const permis = (param('variables') || {}).noms_autorises;
+  if (Array.isArray(permis)) {
+    const hors = verifierenv.noms(verifier).filter((n) => !permis.includes(n));
+    if (hors.length) {
+      politique.signalerRefus('verificateur', { motif: 'variable-hors-liste', verificateur: verifier.name, noms: hors });
+      throw Object.assign(new Error(t('err.politique.verif-variable-hors-liste', { noms: hors.join(', '), nom: verifier.name })), { code: 'POLITIQUE', status: 403, variables: hors });
+    }
+  }
   for (const [nom, valeur] of Object.entries(verifierenv.valeurs(verifier))) {
     const pourquoi = sensible(nom, valeur);
     if (pourquoi && !exceptions.has(nom)) refus.push({ nom, pourquoi });
@@ -118,7 +134,9 @@ function exigerVariables(verifier, { automatique = false } = {}) {
 /** Les exceptions en vigueur, pour l'état de conformité : `[{ verificateur, variables }]` et les fichiers. */
 function exceptionsSensibles() {
   const v = (politique.appliquee() && param('variables')) || {};
+  if (exceptionsExpirees()) return { variables: [], fichiers: [], expirees: true, expirent_le: v.exceptions_expirent_le };
   return {
+    expirent_le: v.exceptions_expirent_le || null,
     variables: Object.entries(v.sensibles_autorisees || {}).filter(([, l]) => l.length).map(([verificateur, variables]) => ({ verificateur, variables })),
     fichiers: [...(v.fichiers_sensibles || [])],
   };
@@ -135,7 +153,7 @@ const relatifSur = (rel) => typeof rel === 'string' && rel.trim() !== '' && !pat
  * Remplit un HOME jetable selon la politique : fichiers recopiés en lecture seule, caches liés.
  * @param {string} home @param {(l: string) => void} noter @param {string[]} [projets] les projets du run
  */
-function preparerHome(home, noter = () => {}, projets = []) {
+function preparerHome(home, noter = () => {}, projets = [], { automatique = false } = {}) {
   const vrai = os.homedir();
   const copies = [];
   for (const rel of param('home_fichiers') || []) {
@@ -146,7 +164,9 @@ function preparerHome(home, noter = () => {}, projets = []) {
     if (!st.isFile()) continue;
     /* R4 : un fichier qui porte un secret (un `.npmrc` à `_authToken`) n'est recopié que s'il est déclaré
        (`variables.fichiers_sensibles`) ; sinon il reste dehors, et le journal le dit — sans le contenu. */
-    const declares = new Set(((param('variables') || {}).fichiers_sensibles) || []);
+    /* Revue n°2 : un fichier sensible déclaré n'est recopié que pour un run lancé À LA MAIN, et tant que les exceptions
+       n'ont pas expiré. */
+    const declares = new Set(automatique || exceptionsExpirees() ? [] : (((param('variables') || {}).fichiers_sensibles) || []));
     if (!declares.has(rel)) {
       let contenu = '';
       try { contenu = fs.readFileSync(src, 'utf8'); } catch { /* illisible : rien à recopier de toute façon */ }
@@ -183,5 +203,5 @@ function preparerHome(home, noter = () => {}, projets = []) {
 
 module.exports = {
   empreinteCommande, cleCouvre, exigerCommandes, homeImpose, preparerHome, relatifSur, CACHES_DIR,
-  sensible, exigerVariables, exceptionsSensibles, NOM_SENSIBLE,
+  sensible, exigerVariables, exceptionsSensibles, exceptionsExpirees, NOM_SENSIBLE,
 };

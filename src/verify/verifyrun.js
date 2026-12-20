@@ -78,7 +78,11 @@ function envVerifier(verifier, { home } = {}) {
   /* P8 : JAMAIS un jeton de Mergerie (forge, Jira, Confluence), même recopié par erreur dans une variable du
      vérificateur. On filtre par VALEUR, pas par forme : un `NPM_TOKEN` déclaré pour un registre privé reste le choix
      de l'utilisateur. */
-  const interdits = new Set(require('../data/jetons').valeursCoeur());
+  /* Revue n°2 (P0.4) : ni le jeton local de Mergerie, ni ceux de GitHub / Copilot que porte le serveur, même recopiés
+     dans une variable au nom anodin. */
+  const interdits = new Set([...require('../data/jetons').valeursCoeur(),
+    ...['MERGERIE_ACCESS_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'COPILOT_GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
+      .map((k) => String(process.env[k] || '')).filter((x) => x.length >= 8)]);
   for (const [k, v] of Object.entries(base)) if (interdits.has(String(v))) delete base[k];
   return base;
 }
@@ -686,6 +690,8 @@ const nowIso = () => new Date().toISOString();
  */
 /** @param {number} verificationId @param {any} cfg @param {(ligne: string) => void} [onLog] */
 async function executerVerification(verificationId, cfg, onLog = () => {}) {
+  politique.aJour();   // revue n°2 (P0.5)
+  require('../data/audit-envoi').exigerRemontee('verificateur');   // revue n°2 (P1.2)
   const v = db.prepare('SELECT * FROM verification WHERE id = ?').get(verificationId);
   if (!v) throw new Error(t('err.verify.not-found'));
   const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(v.verifier_id);
@@ -929,7 +935,8 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
     if (v.automatic || v.isolated_home || homeImpose) {
       homeIsole = fs.mkdtempSync(path.join(ensureDir(path.join(DATA_DIR, 'tmp')), 'verif-home-'));
       noter(t(v.automatic ? 'log.verify.home-isolated' : homeImpose && !v.isolated_home ? 'log.verify.home-isolated-policy' : 'log.verify.home-isolated-manual'));
-      politiqueVerif.preparerHome(homeIsole, noter, [...new Set(cibles.map((c) => projetDe(c.repo_id)).filter(Boolean))]);
+      politiqueVerif.preparerHome(homeIsole, noter, [...new Set(cibles.map((c) => projetDe(c.repo_id)).filter(Boolean))],
+        { automatique: !!v.automatic || (!!v.origine && v.origine !== 'manuel') });
     } else {
       // Un run à la main voit le vrai HOME — dit ici, pour qu'un verdict surprenant se relise avec ça.
       noter(t('log.verify.home-real'));
@@ -945,6 +952,13 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
         proxy = await require('./proxy-verif').demarrer({ hotes, onRefus: (h) => { if (!dits.has(h)) { dits.add(h); noter(t('log.verify.proxy-refus', { hote: h })); } } });
         envSup = { HTTP_PROXY: proxy.url, HTTPS_PROXY: proxy.url, http_proxy: proxy.url, https_proxy: proxy.url,
           NO_PROXY: 'localhost,127.0.0.1,::1', no_proxy: 'localhost,127.0.0.1,::1' };
+      }
+      /* macOS : un dossier temporaire PROPRE AU RUN, dans son HOME jetable — `/tmp` est commun à tout le poste, et
+         sous `ports_locaux` une socket Unix n'est joignable que dans les dossiers du run (Linux a déjà son `/tmp`). */
+      if (process.platform === 'darwin' && homeIsole) {
+        const tmp = path.join(homeIsole, 'tmp');
+        fs.mkdirSync(tmp, { recursive: true });
+        envSup = { ...(envSup || {}), TMPDIR: tmp };
       }
       const docker = isolation.dockerPermis(verifier);
       noter(t(docker ? 'log.verify.isolation-docker' : 'log.verify.isolation', { outil: isolation.disponible().outil, hotes: hotes.join(', ') || '—' }));

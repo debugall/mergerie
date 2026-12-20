@@ -93,6 +93,7 @@ function creerVerification({ verifier, cibles, lotId = null, enFile = false, aut
   /* R4 : les variables sensibles, refusées tout de suite aussi ; rejouées au départ du job. Seul un run lancé par
      quelqu'un (`manuel`) peut porter une exception : automatique, pipeline et chaîne de validation partent seuls. */
   politiqueVerif.exigerVariables(verifier, { automatique: org !== 'manuel' });
+  require('../data/audit-envoi').exigerRemontee('verificateur');   // revue n°2 (P1.2) : refusé dès la demande
   const lot = lotId ? db.prepare('SELECT name FROM lot WHERE id = ?').get(lotId) : null;
   /* On recopie les noms : le rapport doit rester lisible après suppression du vérificateur
      ou du lot, et sa suppression ne doit jamais être bloquée par un vieux verdict. */
