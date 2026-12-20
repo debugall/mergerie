@@ -93,20 +93,33 @@ function exporter(table, fichiers, binaires = []) {
   return ok;
 }
 
-/* Le contenu d'un binaire, lu comme du texte (au plus 8 Mo : une capture d'écran ne contient pas de jeton lisible,
-   un fichier texte joint, si). */
-const BINAIRE_MAX = 8 * 1024 * 1024;
-/** Une pièce jointe peut-elle passer (à l'envoi ou à la réception) ? */
+/* Le contenu d'un binaire, lu comme du texte, EN ENTIER, par morceaux qui se chevauchent (un motif à cheval sur
+   deux morceaux est vu) : sous la politique, ce qu'on ne peut pas inspecter ne passe pas. */
+const MORCEAU = 1024 * 1024;
+const CHEVAUCHEMENT = 8 * 1024;
+/** Une pièce jointe peut-elle passer (à l'envoi ou à la réception) ? Illisible : refusée. */
 function binaireAdmis(relatif, source, sens = 'import', r = reglage()) {
   if (!r.actif) return true;
-  let texte = '';
+  const bloque = [];
+  const signale = [];
+  let fd = null;
   try {
-    const st = fs.statSync(source);
-    if (st.size > BINAIRE_MAX) return true;
-    texte = fs.readFileSync(source).toString('latin1');
-  } catch { return true; }
-  const { bloque, signale } = trouvailles({ corps: texte }, r);
-  noter(relatif, sens, bloque, signale.filter((x) => x.type !== 'entropie'));
+    fd = fs.openSync(source, 'r');
+    const buf = Buffer.alloc(MORCEAU);
+    let queue = '';   // la fin du morceau précédent, rescannée avec le suivant
+    for (let n = fs.readSync(fd, buf, 0, MORCEAU, null); n > 0; n = fs.readSync(fd, buf, 0, MORCEAU, null)) {
+      const texte = queue + buf.toString('latin1', 0, n);
+      const t = trouvailles({ corps: texte }, r);
+      for (const x of t.bloque) if (!bloque.some((y) => y.type === x.type)) bloque.push(x);
+      for (const x of t.signale) if (x.type !== 'entropie' && !signale.some((y) => y.type === x.type)) signale.push(x);
+      queue = texte.slice(-CHEVAUCHEMENT);
+    }
+  } catch {
+    bloque.push({ type: 'illisible', champ: 'pièce jointe' });
+  } finally {
+    if (fd !== null) try { fs.closeSync(fd); } catch { /* déjà fermé */ }
+  }
+  noter(relatif, sens, bloque, signale);
   return !bloque.length;
 }
 

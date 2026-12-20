@@ -210,6 +210,9 @@ describe('P5 — dépôt partagé sous politique', () => {
     const pol = politique({ partage: { secrets: 'bloquer' } });
     const env = path.join(racine, 'pieces.env');
     fs.writeFileSync(env, `GITHUB_TOKEN=${JETON}\n`);
+    // Un jeton à cheval sur deux morceaux d'1 Mo, au-delà des 8 Mo d'avant : vu quand même.
+    const gros = path.join(racine, 'gros.bin');
+    fs.writeFileSync(gros, Buffer.concat([Buffer.alloc(9 * 1024 * 1024 - 10, 0x20), Buffer.from(JETON)]));
     const png = path.join(racine, 'capture.png');
     fs.writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6]));
     const r = dans(A, `async ({ r }) => {
@@ -219,9 +222,11 @@ describe('P5 — dépôt partagé sous politique', () => {
         env: f.exporter('piece_jointe', doc, [{ chemin: 'sessions/s/attachments/p.env', source: ${JSON.stringify(env)} }]),
         png: f.exporter('piece_jointe', doc, [{ chemin: 'sessions/s/attachments/p.png', source: ${JSON.stringify(png)} }]),
         recue: f.binaireAdmis('sessions/s/attachments/q.env', ${JSON.stringify(env)}),
+        gros: f.binaireAdmis('sessions/s/attachments/g.bin', ${JSON.stringify(gros)}),
+        illisible: f.binaireAdmis('sessions/s/attachments/x.bin', '/nexiste/pas'),
       };
     }`, pol);
-    assert.deepEqual(r, { env: false, png: true, recue: false });
+    assert.deepEqual(r, { env: false, png: true, recue: false, gros: false, illisible: false });
   });
 
   test('à l’import : un document au jeton n’entre pas, et la version déjà présente reste', () => {

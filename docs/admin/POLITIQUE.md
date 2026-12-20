@@ -283,8 +283,8 @@ Chaque clé ne joue que si elle est posée ; sans elles, la synchronisation est 
   faut la nommer — `specs`, qui la requiert, reste fermée sinon, et c'est dit. Un nom inconnu est **ignoré et
   signalé** (écart), sans mettre le poste en mode restreint. **Changement** : jusqu'ici, la clé était acceptée mais
   sans effet ; une politique déployée qui la porte s'applique maintenant.
-- **`secrets`** : `"bloquer"` ou `"signaler"`. Les pièces jointes sont lues aussi (jusqu'à 8 Mo) : un `.env` joint
-  bloque tout l'élément, à l'envoi comme à la réception. Motifs précis (jetons GitHub, GitLab, Atlassian, AWS, Slack, Google,
+- **`secrets`** : `"bloquer"` ou `"signaler"`. Les pièces jointes sont lues aussi, en entier : un `.env` joint bloque
+  tout l'élément, à l'envoi comme à la réception ; une pièce illisible est refusée. Motifs précis (jetons GitHub, GitLab, Atlassian, AWS, Slack, Google,
   clés privées, chaînes de connexion avec mot de passe) : un document qui en contient un **ne part pas** (ou
   n'entre pas à l'import), et l'écran *Réglages → Données partagées* dit lequel, où, et pourquoi — jamais le
   secret. Une longue chaîne aléatoire est seulement **signalée** (un rapport est plein de SHA et de base64). Ce qui
