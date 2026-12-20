@@ -24,11 +24,15 @@ const ECRITURE = new Set(['status', 'log', 'show', 'diff', 'blame', 'add', 'comm
 const LECTURE = new Set(['rev-parse', 'symbolic-ref', 'ls-files', 'cat-file', 'rev-list', 'for-each-ref', 'describe', 'var',
   'version', 'merge-base', 'name-rev', 'check-ignore', 'branch', 'remote', 'config', 'worktree']);
 /* Les options GLOBALES (avant la sous-commande) tolérées : sans effet hors de l'affichage. `-c` : seulement ces clés. */
-const GLOBALES = new Set(['--no-pager', '--no-optional-locks', '--literal-pathspecs', '--no-replace-objects', '-P', '--version', '--help']);
+const GLOBALES = new Set(['--no-pager', '--no-optional-locks', '--literal-pathspecs', '--no-replace-objects', '-P', '--version']);
 const C_SURS = /^(color\.[\w.-]+|core\.quotepath|core\.abbrev|log\.showsignature|advice\.[\w.-]+|status\.[\w.-]+|diff\.noprefix|diff\.mnemonicprefix|i18n\.[\w.-]+|column\.ui)=/i;
 /* Les options qui exécutent, écrivent ou lisent hors du dépôt, quelle que soit la sous-commande. */
 const INTERDITES_LISTE = ['--output', '--no-index', '--ext-diff', '--textconv', '--exec', '--exec-path', '--upload-pack', '--receive-pack',
-  '--recurse-submodules', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source'];
+  '--recurse-submodules', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source',
+  // `--help` lance `git help`, donc un visualiseur (`man.viewer`, `help.browser`) : refusé partout.
+  '--help'];
+/* Les options dont la VALEUR est du texte (message, motif, format), jamais un chemin : non examinées comme chemins. */
+const VALEURS_TEXTE = new Set(['-m', '--message', '--author', '--date', '--grep', '-S', '-G', '--format', '--pretty', '-b', '-B', '--since', '--until', '--committer']);
 /* git accepte une option longue ABRÉGÉE (`--no-ind`, `--out=`, `--exe`) : un préfixe d'une option interdite est refusé,
    sauf une option exacte et inoffensive qui en est aussi le début (`--text`). */
 const EXACTES_SURES = new Set(['--text']);
@@ -76,12 +80,12 @@ function configLecture(reste) {
  * @param {string[]} argv @param {{ dansDepot: (f: string) => boolean, dansCwd: (d: string) => boolean }} o
  * @returns {{ ok: true, sous: string|null } | { ok: false, motif: string, detail: string }}
  */
-function verdict(argv, { dansDepot, dansCwd }) {
+function verdict(argv, { dansDepot, dansCwd, existe = (f) => fs.existsSync(f) }) {
   const a = argv.map(String);
   let i = 0;
   for (; i < a.length && a[i].startsWith('-'); i += 1) {
     const x = a[i];
-    if (GLOBALES.has(x)) { if (x === '--version' || x === '--help') return { ok: true, sous: null }; continue; }
+    if (GLOBALES.has(x)) { if (x === '--version') return { ok: true, sous: null }; continue; }
     if (x === '-c') { if (!C_SURS.test(a[i + 1] || '')) return refus('option-globale', `-c ${a[i + 1] || ''}`); i += 1; continue; }
     if (x === '-C') { if (!dansCwd(a[i + 1] || '')) return refus('hors-depot', `-C ${a[i + 1] || ''}`); i += 1; continue; }
     return refus('option-globale', x);
@@ -98,6 +102,7 @@ function verdict(argv, { dansDepot, dansCwd }) {
   for (let k = 0; k < reste.length; k += 1) {
     const x = reste[k];
     if (x === '--') break;
+    if (x === '--h') return refus('option', '--help');
     if (interdite(x)) return refus('option', x.split('=')[0]);
     if (sous === 'rebase' && (/^-[a-zA-Z]*x/.test(x) && !x.startsWith('--'))) return refus('option', '-x');
     if ((sous === 'rebase' || sous === 'merge') && /^(-s|--strategy)(=|$)/.test(x)) {
@@ -112,6 +117,15 @@ function verdict(argv, { dansDepot, dansCwd }) {
       else if (!o.startsWith('--') && x.startsWith(o) && x.length > o.length && !x.startsWith('--')) v = x.slice(o.length);
       if (v != null && v !== '-' && !dansDepot(v)) return refus('fichier-hors-depot', `${o} ${v}`);
     }
+  }
+  /* Chaque argument qui désigne un chemin — un séparateur, ou un fichier qui existe —, après `--` compris, doit rester
+     dans le dépôt : `git diff a b` avec un chemin hors de l'arbre passe sinon en `--no-index` IMPLICITE. */
+  for (let k = 0, apres = false; k < reste.length; k += 1) {
+    const x = reste[k];
+    if (x === '--') { apres = true; continue; }
+    if (!apres && x.startsWith('-')) { if (VALEURS_TEXTE.has(x)) k += 1; continue; }
+    const chemin = /[\\/]/.test(x) || existe(x);
+    if (chemin && !dansDepot(x.replace(/^[^:/\\]*:(?!\\)/, ''))) return refus('chemin-hors-depot', x);
   }
   return { ok: true, sous };
 }
@@ -147,6 +161,8 @@ function principal() {
     dansCwd: (d) => dedans(top, path.resolve(process.cwd(), d)),
   });
   let r = v;
+  // Hors de tout dépôt, git lit n'importe quel fichier (`diff a b` sans dépôt = `--no-index`) : refusé.
+  if (r.ok && r.sous && r.sous !== 'version' && spawnSync(reel, ['rev-parse', '--show-toplevel'], { env, encoding: 'utf8' }).status !== 0) r = refus('hors-depot', process.cwd());
   if (v.ok && v.sous && v.sous !== 'version') {
     const c = g(['config', '--list', '--show-scope', '-z']);
     // `-z --show-scope` : `portée\0clé\nvaleur\0`, par paires.

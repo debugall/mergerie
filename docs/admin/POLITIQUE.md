@@ -221,7 +221,9 @@ trouve Copilot est un garde (`src/agent/git-garde.js`, placé en tête de son `P
   lecture seule) — `push`, `fetch`, `clone`, `submodule`, `filter-branch` sont refusés ;
 - refuse les options qui exécutent ou sortent du dépôt (`--exec`, `-x`, `--upload-pack`, `--ext-diff`, `--textconv`,
   `--output`, `--no-index`, `--git-dir`, `--work-tree`, **et leurs abréviations** (`--no-ind`, `--out=`), `-c` hors
-  d'une courte liste sûre, `-C` hors du dépôt, un fichier d'options hors du dépôt) ; `git config` n'admet que la
+  d'une courte liste sûre, `-C` hors du dépôt, un fichier d'options hors du dépôt, `--help` qui lance un
+  visualiseur) ; tout argument qui désigne un chemin doit rester dans le dépôt (`git diff a b` avec un chemin hors de
+  l'arbre passerait en `--no-index` implicite), et git est refusé hors de tout dépôt ; `git config` n'admet que la
   lecture, y compris en `--global` ;
 - refuse de tourner quand la configuration **locale** du dépôt porte une clé exécutable (`filter.*`, `diff.*.textconv`,
   `core.hooksPath`, `core.fsmonitor`, `core.sshCommand`, `include.path`, `pager.*`, `submodule.recurse`,

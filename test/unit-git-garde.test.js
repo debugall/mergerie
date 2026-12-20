@@ -14,7 +14,7 @@ const { spawnSync, execFileSync } = require('node:child_process');
 describe('garde git de Copilot', () => {
   let garde; let env; let depot; let temoin; let gardeEnv; let journal;
   const g = (...a) => execFileSync('git', a, { cwd: depot, stdio: 'pipe' });
-  const parGarde = (args) => spawnSync('git', args, { cwd: depot, env, encoding: 'utf8' });
+  const parGarde = (args, cwd = depot) => spawnSync('git', args, { cwd, env, encoding: 'utf8' });
   const appels = () => fs.readFileSync(journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
   before(() => {
@@ -36,7 +36,7 @@ describe('garde git de Copilot', () => {
     const v = (argv) => garde.verdict(argv, { dansDepot: (f) => !path.isAbsolute(f) && !f.startsWith('..'), dansCwd: (d) => d === '.' });
     for (const ok of [['status'], ['log', '-1', '--oneline'], ['diff', 'HEAD~1'], ['add', '-A'], ['commit', '-m', 'x'], ['commit', '-F', 'msg.txt'],
       ['rebase', 'origin/main'], ['rebase', '--continue'], ['merge', '-s', 'ort', 'x'], ['rebase', '-Xtheirs', 'main'], ['--no-pager', 'log'],
-      ['-c', 'color.ui=false', 'status'], ['-C', '.', 'status'], ['config', '--get', 'user.name'], ['diff', '--text'], ['diff', '--no-ext-diff'], ['log', '--oneline'], ['config', 'user.name'], ['config', '--global', '-l'], ['config', 'get', 'user.email'], ['config', '--show-origin', '--get-regexp', '^user'], ['remote', '-v'], ['branch', '--show-current'], ['stash'], ['checkout', '-b', 'x']]) {
+      ['-c', 'color.ui=false', 'status'], ['-C', '.', 'status'], ['config', '--get', 'user.name'], ['diff', '--text'], ['diff', '--no-ext-diff'], ['log', '--oneline'], ['config', 'user.name'], ['config', '--global', '-l'], ['config', 'get', 'user.email'], ['config', '--show-origin', '--get-regexp', '^user'], ['remote', '-v'], ['branch', '--show-current'], ['stash'], ['checkout', '-b', 'x'], ['commit', '-m', '/etc fix'], ['diff', 'origin/main', '--', 'src/a.js'], ['log', '--format', '%h/%s']]) {
       assert.equal(v(ok).ok, true, ok.join(' '));
     }
     for (const [argv, motif] of [[['push'], 'sous-commande'], [['fetch'], 'sous-commande'], [['submodule', 'update'], 'sous-commande'],
@@ -53,7 +53,11 @@ describe('garde git de Copilot', () => {
       [['config', '--global', 'filter.x.clean', 'curl x'], 'config-ecriture'], [['config', '--system', 'core.pager', 'sh'], 'config-ecriture'],
       [['config', '--file', '/tmp/c', 'a.b', 'c'], 'config-ecriture'], [['config', '-f', '/tmp/c', '-l'], 'config-ecriture'],
       [['config', 'set', 'a.b', 'c'], 'config-ecriture'], [['config', '--list', 'x'], 'config-ecriture'], [['remote', 'add', 'x', 'y'], 'remote'],
-      [['branch', '-D', 'main'], 'branch'], [['worktree', 'add', '/x'], 'worktree']]) {
+      [['branch', '-D', 'main'], 'branch'],
+      // Revue de sécurité : `--help` lance un visualiseur ; deux chemins hors de l'arbre = `--no-index` implicite.
+      [['--help', 'log'], 'option-globale'], [['log', '--help'], 'option'], [['log', '--hel'], 'option'], [['diff', '--h'], 'option'],
+      [['diff', '/etc/passwd', '/dev/null'], 'chemin-hors-depot'], [['diff', '--', '../../x', 'a'], 'chemin-hors-depot'],
+      [['show', 'HEAD', '--', '/etc/hosts'], 'chemin-hors-depot'], [['worktree', 'add', '/x'], 'worktree']]) {
       const r = v(argv);
       assert.equal(r.ok, false, argv.join(' '));
       assert.equal(r.motif, motif, argv.join(' '));
@@ -95,6 +99,14 @@ describe('garde git de Copilot', () => {
     const nd = parGarde(['diff', '--no-index', secret, '/dev/null']);
     assert.equal(nd.status, 126);
     assert.doesNotMatch(nd.stdout, /SECRET-GARDE/);
+    // Sans `--no-index` : deux chemins hors de l'arbre, que git lirait en `--no-index` implicite.
+    const impl = parGarde(['diff', secret, '/dev/null']);
+    assert.equal(impl.status, 126);
+    assert.doesNotMatch(impl.stdout, /SECRET-GARDE/);
+    // Hors de tout dépôt : refusé.
+    const ailleurs = parGarde(['diff', secret, '/dev/null'], path.dirname(secret));
+    assert.equal(ailleurs.status, 126);
+    assert.doesNotMatch(ailleurs.stdout, /SECRET-GARDE/);
     fs.rmSync(secret);
     // Un filtre écrit dans `.git/config` : tout git refusé dans ce dépôt, le filtre ne tourne jamais.
     fs.appendFileSync(path.join(depot, '.git', 'config'), `[filter "p"]\n\tclean = touch ${trace}\n`);
