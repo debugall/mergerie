@@ -17,6 +17,7 @@ const modele = require('./modele');
 const valeurs = require('./valeurs');
 const stock = require('./stock');
 const politique = require('../../core/politique');
+const suspendus = require('./suspendus');
 
 const MAX_PASSAGES = 100;
 // Le plafond global de passages par lancement, quel que soit le dessin (réglable pour les tests).
@@ -367,6 +368,9 @@ function lireEtat(run, noeud, p) {
 async function avancerUneFois(runId) {
   let run = stock.lireRun(runId);
   if (!run || run.stopped_at) return;
+  /* Un lancement dont la définition FIGÉE utilise un nœud de plugin, sous une politique qui coupe les plugins : on
+     n'y touche pas — sinon ses passages finiraient en `type-absent`, et le retrait de la politique ne le rendrait pas. */
+  if (suspendus.suspendu(run.definition)) return;
   const g = modele.graphe(run.definition);
   let bouge = true;
   let garde = 0;

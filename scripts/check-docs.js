@@ -21,11 +21,19 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const GUIDES = ['docs/guide.fr.md', 'docs/guide.en.md'];
 
+// Déclarés AVANT le premier contrôle : il compte ses échecs dans `failures`.
+let failures = 0;
+const fail = (title, items) => {
+  failures++;
+  console.log(`\n❌ ${title} (${items.length})`);
+  items.forEach((i) => console.log(`   ${i}`));
+};
+const ok = (msg) => console.log(`✅ ${msg}`);
+
 /* LA DOCUMENTATION DES PLUGINS EXISTE EN DEUX LANGUES, page pour page : `docs/plugins/X.md` et
-   `docs/plugins/en/X.md`. Une page ajoutée d'un seul côté est un trou dans l'autre langue. Les
-   inventaires de chantier (JENKINS-INVENTORY, PLUGIN-CANDIDATES) sont des documents de travail en
-   français seulement : nommés ici, pour que l'exception soit dite. */
-const PLUGINS_FR_SEULEMENT = ['JENKINS-INVENTORY.md', 'PLUGIN-CANDIDATES.md'];
+   `docs/plugins/en/X.md`. Une page ajoutée d'un seul côté est un trou dans l'autre langue. Une page
+   volontairement en français seulement serait nommée ici, pour que l'exception soit dite. */
+const PLUGINS_FR_SEULEMENT = [];
 {
   const dir = path.join(ROOT, 'docs', 'plugins');
   if (fs.existsSync(dir)) {
@@ -37,14 +45,6 @@ const PLUGINS_FR_SEULEMENT = ['JENKINS-INVENTORY.md', 'PLUGIN-CANDIDATES.md'];
     else console.log(`✅ Documentation des plugins : ${fr.length} pages, en français et en anglais`);
   }
 }
-
-let failures = 0;
-const fail = (title, items) => {
-  failures++;
-  console.log(`\n❌ ${title} (${items.length})`);
-  items.forEach((i) => console.log(`   ${i}`));
-};
-const ok = (msg) => console.log(`✅ ${msg}`);
 
 const lire = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
@@ -149,6 +149,62 @@ for (const sec of ATTENDUES) {
 manquantes.length
   ? fail('Fonctionnalité livrée, guide muet', manquantes)
   : ok(`Les sections attendues existent dans les deux guides (${ATTENDUES.length})`);
+
+/* ---------- aucun plugin existant nommé ----------
+   Le cœur présente une CAPACITÉ d'extension, pas un catalogue (secu_action_plan.md, P3.2). On cherche des FORMES
+   précises, jamais les mots seuls : « liens » est un mot courant, « docker » désigne aussi un vérificateur qui lance
+   `docker compose`, et « un job Jenkins » peut décrire un usage générique — les chercher seuls ne donnerait que des
+   fausses alertes. Une vraie fausse alerte se règle par une exception nommée ci-dessous, avec sa raison, jamais en
+   élargissant le périmètre exclu.
+   Périmètre : ce qu'un lecteur ou un utilisateur voit. Exclus d'office, parce qu'ils DOIVENT encore les nommer :
+   `sdk/` (le contrat déclare `jenkins.job.*`, API publique), les pages générées depuis lui (`EVENTS.md`, `API.md`),
+   `src/db/schema/` (la migration des données doit rester rejouable), `test/`, et les commentaires de code. */
+const NOMS_DE_PLUGINS = [
+  /\b(?:docker|jenkins|link|monitor|kibana)-mergerie\b/i,
+  /\bjenkins-teams-notify\b/i,
+  /gitlab\.com\/amady\/[\w.-]*(?:-mergerie|teams-notify)/i,
+  /\bplugins? (?:Docker|Jenkins|Liens|Links|Kibana|Monitor)\b/i,
+  /\b(?:Docker|Jenkins|Liens|Links|Kibana|Monitor) plugins?\b/i,
+  /^#{2,6}\s+(?:Docker|Jenkins|Liens|Links)\s*$/i,
+  /\bJENKINS_CA_CERT\b/,
+];
+const EXCEPTIONS_NOMS = [];   // { fichier, motif: /…/, raison: '…' }
+const GENERES = new Set(['docs/plugins/EVENTS.md', 'docs/plugins/API.md', 'docs/plugins/en/EVENTS.md', 'docs/plugins/en/API.md']);
+function fichiersSous(rel, ext) {
+  const abs = path.join(ROOT, rel);
+  if (!fs.existsSync(abs)) return [];
+  return fs.readdirSync(abs, { withFileTypes: true }).flatMap((e) => {
+    const r = `${rel}/${e.name}`;
+    if (e.isDirectory()) return fichiersSous(r, ext);
+    return ext.some((x) => e.name.endsWith(x)) ? [r] : [];
+  });
+}
+const PERIMETRE_NOMS = [
+  'README.md', 'README.fr.md', 'SECURITY.md', ...GUIDES, 'scripts/demo-seed.js',
+  ...fichiersSous('docs/plugins', ['.md']).filter((f) => !GENERES.has(f)),
+  ...fichiersSous('public/i18n', ['.js']), ...fichiersSous('public/html', ['.html']),
+].filter((f) => fs.existsSync(path.join(ROOT, f)));
+const nommes = [];
+for (const rel of PERIMETRE_NOMS) {
+  const code = /\.(js|html)$/.test(rel);
+  let dansCommentaire = false;
+  lire(rel).split('\n').forEach((ligne, i) => {
+    if (code) {
+      // Les commentaires de code sont hors périmètre : ni lecteur ni utilisateur ne les voit.
+      if (dansCommentaire) { if (/\*\/|-->/.test(ligne)) dansCommentaire = false; return; }
+      if (/^\s*(\/\/|\*)/.test(ligne)) return;
+      if (/^\s*(\/\*|<!--)/.test(ligne)) { if (!/\*\/|-->/.test(ligne)) dansCommentaire = true; return; }
+    }
+    for (const motif of NOMS_DE_PLUGINS) {
+      if (!motif.test(ligne)) continue;
+      if (EXCEPTIONS_NOMS.some((x) => x.fichier === rel && x.motif.test(ligne))) continue;
+      nommes.push(`${rel}:${i + 1}  ${ligne.trim().slice(0, 100)}`);
+    }
+  });
+}
+nommes.length
+  ? fail('Un plugin existant est nommé — le cœur présente les plugins, il n’en cite aucun', nommes)
+  : ok(`Aucun plugin existant nommé (${PERIMETRE_NOMS.length} fichiers lus)`);
 
 if (failures) {
   console.log(`\n${failures} contrôle(s) en échec.`);

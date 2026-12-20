@@ -9,7 +9,7 @@ peut faire passe par le `ctx`, une liste fermée de primitives (réglages, secre
 tâches, événements, écran…). Un plugin embarqué dans le dépôt (`plugins/hello`)
 et un plugin que vous installez chez vous ont **exactement les mêmes droits**.
 
-> **Un abonné ne doit pas attendre.** Le bus appelle les abonnés d'un événement l'un après l'autre et en attend chacun (30 s au plus) : un travail long — un processus, un navigateur, un appel réseau lent — se met en file et **rend la main** (voir [`jenkins-teams-notify`](https://gitlab.com/amady/jenkins-teams-notify)), son issue va dans le journal du plugin.
+> **Un abonné ne doit pas attendre.** Le bus appelle les abonnés d'un événement l'un après l'autre et en attend chacun (30 s au plus) : un travail long — un processus, un navigateur, un appel réseau lent — se met en file et **rend la main**, son issue va dans le journal du plugin.
 
 ## Installer `hello`, l'activer, modifier un réglage
 
@@ -49,6 +49,22 @@ d'abord (un échec réseau laisse le plugin intact), puis le désactive, remplac
 migrations de tables en attente se jouent à l'activation. Augmentez `version` dans `plugin.json` avant de publier, c'est ce que l'écran affiche (`1.0.0 → 1.0.1`). Un plugin installé
 avant que l'adresse soit gardée n'a pas le bouton : l'installer une fois de plus depuis git suffit. Un plugin embarqué se met à jour avec Mergerie.
 
+## Tester un plugin
+
+Pas de CI pour les plugins : leurs tests se lancent à la main, après chaque modification du plugin, du
+SDK ou d'une primitive du `ctx`, sur un poste **sans** politique de sécurité système (sous politique, les
+plugins sont coupés).
+
+1. Dans Mergerie : `npm ci`, **puis** `npx playwright install chromium` (dans cet ordre).
+2. Dans le plugin : lier le SDK local (`npm link` dans `sdk/`, puis `npm link @mergerie/plugin-sdk`), ou
+   garder la version publiée pour tester comme un utilisateur.
+3. `MERGERIE_DIR=<Mergerie> npm test`, puis `MERGERIE_DIR=<Mergerie> npm run test:e2e`.
+4. Vérifier `# skipped 0` : sans `MERGERIE_DIR`, les e2e se mettent de côté et un `fail 0` ne prouve rien ;
+   avec `MERGERIE_E2E_REQUIRED=1`, ils échouent à la place.
+
+Depuis Mergerie, `scripts/test-plugins.sh` fait tout cela pour chaque dossier voisin qui porte un
+`plugin.json`, et échoue sur une mise de côté dont la raison n'est pas acceptée.
+
 ## Lire ensuite
 
 | Page | Pour |
@@ -61,8 +77,4 @@ avant que l'adresse soit gardée n'a pas le bouton : l'installer une fois de plu
 | [SECURITY.md](./SECURITY.md) | le modèle de confiance, ce qu'un plugin ne peut pas faire |
 | [PUBLISHING.md](./PUBLISHING.md) | nommer, documenter, publier (licence AGPL), être listé |
 | [MIGRATION.md](./MIGRATION.md) | comment l'`apiVersion` évolue, et ce que le cœur garantit |
-| [COMMUNITY.md](./COMMUNITY.md) | les plugins connus |
-
-Pour l'histoire du chantier : [JENKINS-INVENTORY.md](./JENKINS-INVENTORY.md) (l'inventaire qui a
-dimensionné l'API) et [PLUGIN-CANDIDATES.md](./PLUGIN-CANDIDATES.md) (Liens, Docker — fait, en plugin tiers — et Git, les
-prochains).
+| [COMMUNITY.md](./COMMUNITY.md) | plugins embarqués, installer un plugin tiers |

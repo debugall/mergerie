@@ -36,13 +36,13 @@ In plain words:
 This is not legal advice; when in doubt, ask for some. What matters to us: that a published plugin is
 **readable** — its users entrust it with their tokens and their machine.
 
-## Getting listed in COMMUNITY.md
+## Making your plugin known
 
-Open a merge request on the Mergerie repository adding a line to [COMMUNITY.md](./COMMUNITY.md):
-name, one sentence, the repository address, the licence, the targeted `apiVersion`, the permissions
-requested. Conditions: a conforming README, a CI that runs the plugin's tests, a compatible licence,
-and a `plugin.json` that `validateManifest` accepts. The list is not a registry: nothing is downloaded
-automatically, and Mergerie does not check the code of the plugins listed there.
+Mergerie keeps no list of third-party plugins: a plugin makes itself known through its own repository.
+Give there what a user must read before enabling it — a conforming README, the targeted `apiVersion`,
+the permissions requested, a compatible licence, how to run its tests — and a `plugin.json` that
+`validateManifest` accepts. Nothing is downloaded automatically, and Mergerie does not check a
+plugin's code: you install it by its address, knowingly.
 
 ## Versioning
 

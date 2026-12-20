@@ -17,6 +17,8 @@ function vuePipeline(p, { derniers = null, complet = true } = {}) {
   const v = complet ? donnees.valider(p.definition, { nom: p.name }) : null;
   return {
     uid: p.uid, name: p.name, enabled: p.enabled, draft: p.draft, builtin: p.builtin, shared: p.shared, version: p.version,
+    // Un nœud de plugin, sous une politique qui coupe les plugins : ni moteur ni déclencheur n'y touchent (P3.1).
+    suspendu: pipeline.suspendus.suspendu(p.definition),
     created_at: p.created_at, updated_at: p.updated_at,
     declencheur: d ? d.type : null, automatique: !!(d && d.type !== 'declencheur.manuel'),
     noeuds: (p.definition.noeuds || []).length,

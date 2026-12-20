@@ -23,7 +23,7 @@ read.
 | `db` | its `plugin_<name>_*` tables | any other table (tokens are in `local_config`, unreachable), `sqlite_master`, `ATTACH` |
 | `http` / `sse` | routes under `/api/plugins/<name>/`, behind the same guards as the core (origin, local token, CSP) | a path outside that prefix |
 | `net` | outgoing HTTP(S) requests, with the core's TLS convention (`<NAME>_CA_CERT`, `<NAME>_INSECURE_TLS`) | — (a plugin can reach any address: reading what it calls is up to you) |
-| `exec` | a binary, WITHOUT a shell, with an **allowlist of sub-commands** and refused flags (`-c`, `--exec`, `--config`, `--upload-pack`…), minimal environment (the `env` option cannot set `PATH`, `HOME`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `GIT_*`, `SHELL`, `BASH_ENV`), timeout. `ctx.execStream`: the same guard for a long-lived process (a `docker logs -f`), no timeout, closed by the caller | a shell, a flag that executes arbitrary code |
+| `exec` | a binary, WITHOUT a shell, with an **allowlist of sub-commands** and refused flags (`-c`, `--exec`, `--config`, `--upload-pack`…), minimal environment (the `env` option cannot set `PATH`, `HOME`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `GIT_*`, `SHELL`, `BASH_ENV`), timeout. `ctx.execStream`: the same guard for a long-lived process (a `tail -f`), no timeout, closed by the caller | a shell, a flag that executes arbitrary code |
 | `jobs` | jobs in the core's queue: live log, progress, a « Stop » that kills the process group, the jobs screen. The runner's `job` runs commands through the same guard as `exec`; a third-party plugin drives ONLY its own jobs | another plugin's or the core's job, access to git clones (a plugin job neither reserves nor touches any repository) |
 | `secrets` | its own secrets, masked `***` towards the screen — they can only be copied through the screen's "copy" button, on an explicit gesture, when the schema declares them `x-secret` | the core's or another plugin's secrets |
 | `settings` | its settings, validated by its schema | the core's settings |
@@ -42,8 +42,8 @@ Always present: `log`, `i18n`.
   (RPC). A plugin that throws, loops or crashes: its `activate()` is abandoned after 10 s, its worker
   killed, the plugin marked "in error" — Mergerie goes on. A route without an answer within 60 s
   returns 504.
-- A **built-in** plugin runs in the process (extracting Jenkins showed this was the condition for its
-  test suite to stay unchanged); it is reviewed like the core, and the CI checks
+- A **built-in** plugin runs in the process (extracting the first tabs showed this was the condition for
+  their test suite to stay unchanged); it is reviewed like the core, and the CI checks
   (`npm run check:plugins`) that it imports nothing from `src/`, that its SQL stays under its prefix,
   that its routes are relative, that its front only touches the core through the kit.
 - In both cases, a `require` leading into `src/` or into another plugin is **refused at load time**

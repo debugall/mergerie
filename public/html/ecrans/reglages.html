@@ -1017,11 +1017,11 @@
         <div id="sub-plugins" class="subtab">
         <h2 data-i18n="plugins.settings.sub">Plugins</h2>
         <p class="muted" style="max-width:760px" data-i18n="plugins.intro">Un plugin ajoute un onglet, des actions, des tâches de fond — sans toucher au cœur.</p>
-        <div class="form-actions">
+        <div class="form-actions" id="pluginActions">
             <button type="button" class="btn" id="pluginRescan" data-i18n-title="plugins.rescan.title" title="Relit les dossiers de plugins"><svg class="ico"><use href="#i-refresh"/></svg><span data-i18n="plugins.rescan">Rescanner</span></button>
             <label class="inline-check"><input type="checkbox" id="pluginUninstallDeleteData" /> <span data-i18n="plugins.uninstall.delete-data">Supprimer aussi ses données à la désinstallation</span></label>
         </div>
-        <details class="plugin-install">
+        <details class="plugin-install" id="pluginInstall">
             <summary data-i18n="plugins.install.title">Installer un plugin</summary>
             <form id="pluginInstallForm" class="form" autocomplete="off">
                 <label class="inline-check"><input type="radio" name="source" value="path" checked /> <span data-i18n="plugins.install.source-path">Depuis un dossier local</span></label>

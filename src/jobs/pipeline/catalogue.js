@@ -57,6 +57,8 @@ function charger() {
 /* Les nœuds des plugins actifs (`noeuds-plugins.js`), servis À CÔTÉ du catalogue du cœur : jamais à sa place. */
 // eslint-disable-next-line global-require
 const desPlugins = () => require('./noeuds-plugins').tous().filter((a) => !types.has(a.type));
+/** Le type est-il un nœud du CŒUR ? Un type absent de ce catalogue vient d'un plugin (`<plugin>.<id>`). */
+function duCoeur(type) { charger(); return types.has(type); }
 function declaration(type) { charger(); return types.get(type) || desPlugins().find((a) => a.type === type) || null; }
 function tous() { charger(); return [...types.values(), ...desPlugins()]; }
 
@@ -108,5 +110,5 @@ function publier() {
 
 module.exports = {
   TYPES_CHAMP, TYPES_FORMULAIRE, FAMILLES, SORTIES_COMMUNES, SOUS_CHAMPS,
-  enregistrer, retirer, declaration, tous, sortiesDe, issuesDe, premiereIssue, publier, nomType,
+  enregistrer, retirer, declaration, duCoeur, tous, sortiesDe, issuesDe, premiereIssue, publier, nomType,
 };

@@ -12,12 +12,12 @@ security model. For a quick start, stay on the [README](../README.md).
 ## Contents
 
 - [First real review in 5 minutes](#first-real-review-in-5-minutes)
-- [The tabs in detail](#the-tabs-in-detail) — Reviews, AI Dev, Agents, Notes, Jira, Git, Docker, Jenkins, Links, Stats, Settings
+- [The tabs in detail](#the-tabs-in-detail) — Reviews, AI Dev, Agents, Notes, Jira, Git, Stats, Settings, and those plugins add
 - [Objective verification (verifiers)](#objective-verification-verifiers)
 - [Pipelines](#pipelines) — draw your own sequence of operations, run it, follow it; one section per node
 - [Workspaces](#workspaces) — a team goal, what contributes to it, what is blocking and the decision log passed on to agents
 - [Configuration (.env)](#configuration-env)
-- [Self-hosted GitLab / GitHub Enterprise / internal Jenkins / corporate certificate](#self-hosted-gitlab--github-enterprise--internal-jenkins--corporate-certificate)
+- [Self-hosted GitLab / GitHub Enterprise / corporate certificate](#self-hosted-gitlab--github-enterprise--corporate-certificate)
 - [Dry-run mode (no AI)](#dry-run-mode-no-ai)
 - [Local clones](#local-clones)
 - [Sharing with a team (data repository)](#sharing-with-a-team-data-repository)
@@ -36,9 +36,9 @@ security model. For a quick start, stay on the [README](../README.md).
    (token, scope `repo`). One *Test* button per forge.
 4. **Pick your repositories** — Settings → Repositories, in bulk from the forge or one address at a time.
 5. **What your team uses** — Jira is built in, folded by default: tick it in Settings → General →
-   Menus to unfold its menu. Jenkins, Docker and the environments grid (Links) are **plugins**:
-   install the ones you use from Settings → Plugins (from a git address), then enable them — the
-   tab appears once they are. Nothing already running is lost either way.
+   Menus to unfold its menu. **Plugins can add tabs**: install the ones your team uses from
+   Settings → Plugins (from a git address), then enable them — the tab appears once they are.
+   Nothing already running is lost either way.
 6. **Fetch MRs** — the queue fills up (and refreshes every 5 minutes by default). On a card,
    **Review**: the report lands in the right-hand panel, with its score.
 
@@ -47,12 +47,18 @@ start with “(mock)”.
 
 ## The tabs in detail
 
-Twelve tabs, in a **left sidebar**, grouped by family — the core, what I have to do, the team, my machine and its
-links, the meta:
-**Reviews** · **AI Dev** · **Agents** — **Notes** · **Jira** — **Git** · **Docker** · **Jenkins** · **Links** — **Stats** · **Settings**.
-**Four of them — Git, Docker, Jenkins and Links — start folded away**: they are conveniences, you go
-there the day you need them, and a bar of eight entries reads better than a bar of twelve. Nothing is
-disabled: one tick in *Settings → General → Menus* brings them back, for good.
+Nine core tabs, in a **left sidebar**, grouped by family — the core, what I have to do, the team, my machine,
+the meta:
+**Reviews** · **AI Dev** · **Agents** — **Notes** · **Jira** — **Git** — **Stats** · **Settings**.
+**Git starts folded away**: a convenience, you go there the day you need it, and a bar of eight entries
+reads better than a bar of nine. Nothing is disabled: one tick in *Settings → General → Menus* brings it
+back, for good — and so does a **contextual door**: “Resolve in Git → Merge” on a conflicting merge request.
+
+**Plugins can add tabs**, each in its own git repository, installed from *Settings → Plugins* (a git
+address) then enabled. Until then, neither their tab nor anything attached to it exists: no button on a
+card, on a repository's row or on a merge request. Once enabled, they join the bar and start folded, for
+the same reason as Git; a contextual door opens them too, and the menu opened that way stays in the bar —
+the sub-tab a plugin adds to Settings follows its menu.
 The bar **collapses to icons** from a button at the foot of the column (the choice is remembered), and
 collapses on its own below 1100 px wide.
 Badges show **work waiting**, not totals (MRs to review, sessions not yet run). The **Reviews** tab carries
@@ -1411,9 +1417,9 @@ with the ticket.
   project, sequentially — **one failing project does not stop the others**. Each project then carries its
   own actions: **Diff · Push · Create MR · Merge**. The line also offers **`Review`** as soon as the merge
   request exists and has no report yet — the obvious next move, which meant going to find it in
-  Reviews — and **`Use the console`** when a linked Jenkins job is red on that branch: the follow-up is
-  filled with the last thirty console lines and the build number, exactly as *Use the verification
-  report*. Jenkins keeps the verdict; the agent only receives the text to fix.
+  Reviews — and **`Use the console`** when a linked CI job (provided by a plugin) is red on that branch:
+  the follow-up is filled with the last thirty console lines and the build number, exactly as *Use the
+  verification report*. The CI keeps the verdict; the agent only receives the text to fix.
   Once the merge request is open, the project's line says
   **what it became** — score, verdict, pending comments — instead of a bare `MR !216 ↗` that sent you back
   to Reviews, and **`Tell Jira`** comments the ticket with the merge request link then moves it to review
@@ -1945,8 +1951,8 @@ nothing happened, which was not the question. Every line reaches its object in o
 4 sexies. **Containers down** — what the background watch saw on its last round. A container is *down*
    when it is `restarting`, `dead`, or exited **in error**: a requested stop (`docker stop`) is not a
    failure, and painting it red would sound the alarm every day. The section is **dated** — it is a
-   reading, not a live state — and absent until Docker has been looked at, rather than announcing
-   “0 containers down” without having looked at anything.
+   reading, not a live state — and absent until a plugin has looked at the containers, rather than
+   announcing “0 containers down” without having looked at anything.
 5. **MRs to review** — the ones that **arrived since yesterday**, not the whole queue (which has its own
    tab and its own badge).
 6. **Dormant MRs** — reviewed more than **N days** ago (adjustable, 5 by default) and still open: the work
@@ -2108,9 +2114,9 @@ creating a silent duplicate would be the surest way to make the list useless wit
 Tuesday”, “this build breaks one time in three”, “this container goes down every night” are exactly what
 you jot down — and nothing carried them: the button existed only on a merge request and a ticket, so you
 wrote free text with no link back. The same button now sits on a **branch row** (explorer), a
-**verification report**, a **Jenkins build row** and a **container row**. The todo keeps what it needs to
-go back: the explorer opens on the branch's repository, the verification report reopens, so does the
-Jenkins job sheet.
+**verification report**, and the rows a plugin declares (a build, a container…). The todo keeps what it
+needs to go back: the explorer opens on the branch's repository, the verification report reopens, so does
+the sheet the plugin provides.
 
 #### Reminders
 The channel is the existing **desktop notifications**, with its own **“Reminders”** category (on by
@@ -2735,7 +2741,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   offered only when the branch has commits ahead. Ticking branches then `Delete selection` opens the
   pre-filled preview. **Every row also carries what the database knows about the branch**: the score of its
   merge request's review, the coding session that created it, **its Jira ticket and that ticket's state**,
-  the **last verification verdict** — and, when the repository has a declared Jenkins job, a button that
+  the **last verification verdict** — and, when a CI plugin has a job attached to the repository, a button that
   opens that job **with the branch already filled in**. The button existed only on a merge request verified
   green: a branch you want to deploy to staging *before* turning it into a merge request had no right to
   it. The sheet opens, never a run. The row finally takes a **todo** (“rebase before Monday”), which knows
@@ -2822,36 +2828,30 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
 > certain case. An inferred origin is shown **in italics with its confidence** (*likely* / *ambiguous*),
 > never as a fact.
 
-### Docker
+### Tabs added by plugins
 
-Third-party plugin — the screen (compose projects, `.env` configuration drift, batch actions, Makefile, live logs) is documented in its own repository: [docker-mergerie](https://gitlab.com/amady/docker-mergerie).
-
-### Jenkins
-
-Third-party plugin — the screen (job list, filters, a job's page, running with parameters, connection) is documented in its own repository: [jenkins-mergerie](https://gitlab.com/amady/jenkins-mergerie).
-
-### Links
-
-Third-party plugin — the screen (services × environments grid, free links, pasting addresses, contextual links on merge requests, bookmark import) is documented in its own repository: [link-mergerie](https://gitlab.com/amady/link-mergerie).
+An installed, enabled plugin can add its own tab, a Settings sub-tab, buttons on merge requests,
+repositories or sessions, and sources to the palette. Its screen is documented in its own repository; to
+write one, see the [plugin guide](./plugins/en/README.md).
 
 ### Command palette — `Ctrl`/`Cmd` + `K`, or the `o` key
-> The palette itself is a **core** feature: it works with no plugin at all. Installed plugins (Links, Jenkins, Docker…) each add their own sources to it — the grid and free links, a job's page, a compose project.
+> The palette itself is a **core** feature: it works with no plugin at all. Installed plugins each add their own sources to it — work addresses, a job's page, a compose project…
 
 The search field in the header opens the **global palette**, which searches **everything at once**:
-the grid's cells (“kibana staging”), free links, merge requests (by number or by words of the
+the installed plugins' sources (“logs staging”), merge requests (by number or by words of the
 title), **dev sessions** (label, prompt or branch), watched tickets, note pages, open todos, and
 navigation actions. Enter opens — an external
 link in a new tab, an internal object in its own place.
 
 - **On opening, with nothing typed**, it offers three short sections: **Actions**, **Recent merge
   requests**, **Recent sessions**, three of each. With no query everything scores the same, and it
-  was the most numerous source — the grid's links — that took every slot: the palette opened on
-  eight Kibana addresses without a single merge request. From the first letter the headings go
+  was the most numerous source — a plugin's addresses — that took every slot: the palette opened on
+  eight log addresses without a single merge request. From the first letter the headings go
   away and ranking is by relevance again.
 - **Fuzzy search**, accent- and case-insensitive — `generation` finds “Génération du rapport”, and
-  the other way round. You abbreviate **by words**: `kib pre` finds “Kibana · preprod”, each word
+  the other way round. You abbreviate **by words**: `log pre` finds “Logs · preprod”, each word
   you type having to appear *whole* somewhere in the target. Dropping a letter inside a word
-  (`kbana`) finds nothing, and that is deliberate: allowing gapped words all the way down into the
+  (`lgs`) finds nothing, and that is deliberate: allowing gapped words all the way down into the
   database would push more than half the rows past the ranking, which would then have nothing left
   to sort with. The ranking itself favours what **starts** a word — `api` brings up “api-core”
   ahead of “rapid”, which holds the same letters.
@@ -2860,14 +2860,14 @@ link in a new tab, an internal object in its own place.
   opened every day for a year.
 - **The palette ACTS, it no longer merely navigates.** Four everyday objects have joined it: a
   **verifier** (“Verify with *payment integration*” opens the branch-verification screen with that
-  verifier picked), a **Jenkins job** attached to a repository (its sheet opens — never a run: a job
+  verifier picked), a **CI job** attached to a repository (through a plugin) (its sheet opens — never a run: a job
   deploys, it gets started deliberately), a **compose project**, and a **saved git command**, dropped
   into the *Git commands* field where the repositories remain to be chosen. The principle does not
   change: the palette can do nothing the screen cannot already do, it takes you to the right place and
   clicks the real button. A merge request is also found by its **ticket key** (`PROJ-1408`), the way half
   a team refers to it.
 - The palette queries the **server**: it therefore sees everything, including what the current tab
-  has not loaded — searching for a merge request from Docker works. Filtering happens **in the database**, not
+  has not loaded — searching for a merge request from Stats works. Filtering happens **in the database**, not
   over a slice of it: a merge request three hundred older ones down is as findable as a fresh one.
   Only the *answer* is capped — at twelve rows, which is what a dropdown can show.
 
@@ -3210,7 +3210,7 @@ tree, and a button **re-reads the directory from disk** — a folder deleted by 
 cloned since appears, wherever the directory is offered; each repository also shows **its open merge requests**, **the date of the last discovery** and **the
 state of its clone**, with a **`Re-clone`** button — nothing is lost on the forge, but unpushed changes in
 the local clone are, so it asks first); a **`Sheet`** button unfolds **what is attached** to that
-repository — verifiers, Jenkins jobs, review rules limited to it, grid services, default linked projects,
+repository — verifiers, what plugins attach to it, review rules limited to it, default linked projects,
 agents it belongs to. The row said what concerns IT; the sheet answers “what breaks if I remove it?” and
 “which verifier tests it, again?”. Every entry leads to the screen where the object is edited, and nothing
 is asked of the server until the panel is unfolded) ·
@@ -3267,11 +3267,8 @@ comment — every other merge request of the ticket adds itself by rewriting it,
 entry each —, and the entry disappears once posted; merged later, its entry turns “merged”, box ticked or
 not. The Jira box of the merge window does the same, leaving the status alone —; feeds the *Jira* tab and the enrichment of a session from a ticket) ·
 **Plugins** (every installed plugin, its version, state and permissions; enable or disable it
-**without restarting**; install a third-party plugin from a local folder or a git address — this
-is where Jenkins, Docker and Links are installed and updated. An **enabled** plugin that declares
-its own settings adds its own sub-tab here, right after this one — Jenkins, for instance, brings
-back its URL, user, API token, jobs' refresh interval, linked jobs and **“Announce ALL jobs”**
-setting exactly where they used to live) ·
+**without restarting**; install a third-party plugin from a local folder or a git address. An **enabled** plugin that
+declares its own settings adds its own sub-tab here, right after this one) ·
 **AI sessions** (the **agent binaries** — the default and the others, see *Configuration* —, the **standing
 instructions**, see below, the daily limits, secure or yolo mode, the **three boxes ticked by
 default on a new session** — auto-push, the AI may ask questions, converge afterwards — moved
@@ -3310,11 +3307,9 @@ aside: a silent cap reads as “everything was done”). Off by default because 
 discovered**, **an MR merged** and **a container that went down** — on a development machine, containers
 stop every day for good reasons.
 
-**What the server now watches on its own.** The end of a Jenkins build *you started from Mergerie* was
-watched by the browser: it only arrived if the Jenkins tab had stayed open — when you start a build
-precisely to go and do something else. A background watch handles it server-side now, once a minute, and
-asks Jenkins nothing while no launch is pending. The same watch picks up fallen containers — a
-*transition*, never a state: a container stopped three days ago does not raise the alarm every morning. The notifications are
+**What the server watches on its own.** A plugin can hand a watch to the server (the end of a build
+started from Mergerie, fallen containers…): it runs in the background, even with the tab closed — you
+start a build precisely to go and do something else. A fall is a *transition*, never a state: a container stopped three days ago does not raise the alarm every morning. The notifications are
 **persistent**: they stay on screen until you click or dismiss them, so you do not miss them. A **click on
 the notification** brings you back to the right place (tab focus + opening the MR or the session concerned).
 A **“silent mode” toggle** in the bottom bar cuts everything in one click. Fine-grained settings live in the
@@ -3365,8 +3360,8 @@ data**: a skeleton while it loads, never a “0” that would read as “nothing
   a click outside. Windows that ask a **question** (a confirmation, picking a verifier) have no
   such button: they keep their caller waiting, and setting one aside would keep it waiting forever.
 - **The menu bar can be arranged** (Settings → General). It carries the everyday work by default —
-  Reviews, AI Dev, Agents, Notes, Jira, Stats, Settings — and leaves **Git, Docker, Jenkins and
-  Links folded away**, one tick from coming back. Then move **up** what you open ten times a day,
+  Reviews, AI Dev, Agents, Notes, Jira, Stats, Settings — and leaves **Git folded away**, along
+  with the tabs plugins add, one tick from coming back. Then move **up** what you open ten times a day,
   **hide** what you never use: drag and drop or arrows, applied at once. A menu can also be **renamed**:
   click its name, Enter — a chosen name is not translated when you switch language, and emptied, the menu
   takes back its own. “Restore the original
@@ -3376,9 +3371,9 @@ data**: a skeleton while it loads, never a “0” that would read as “nothing
   **feature itself stays**: nothing is disabled, only filed away. ⚠ **Settings cannot be hidden**
   (it is the way back), and the arrangement is remembered **in this browser**, like the theme —
   not in the database. **The folded menus are also found by use**: a door to one of them — “Resolve in
-  Git → Merge” on a conflicting merge request, “See the logs” from the brief, a Jenkins job from a card,
-  “this repository has a compose file: show Docker” on a repository's row — unfolds the menu for good, as if
-  the box had been ticked. The Jenkins sub-tab of Settings follows its menu.
+  Git → Merge” on a conflicting merge request, or a door a plugin puts on a card or a repository's row —
+  unfolds the menu for good, as if the box had been ticked. The Settings sub-tab a plugin adds follows its
+  menu.
 - **Command palette — `Ctrl`/`Cmd` + `K`.** You type a fragment and jump wherever you want: a tab, a stage,
   a merge request, a session — the search covers what is already loaded, so it answers without calling the
   server. `?` shows the full list of shortcuts.
@@ -3389,16 +3384,14 @@ data**: a skeleton while it loads, never a “0” that would read as “nothing
 - **Copy instead of retyping.** A branch name copies on click everywhere it shows (merge request
   card, a session's project line, the explorer, the report); **Shift-click** copies
   `git fetch origin && git checkout <branch>`. A merge request's ⋯ menu carries **"Copy the
-  reference"** — `!217 — 3× payment (8.1/10 · verified) <url>`, the message already written. On
-  the Docker side, every service, every log stream and every Make target carries its equivalent
-  command, to copy and continue in a terminal.
+  reference"** — `!217 — 3× payment (8.1/10 · verified) <url>`, the message already written.
 - **The palette opens a reference typed alone**: `!217` or `PROJ-1408` go straight there on
   `Enter`; `⌘`/`Ctrl` + `Enter` on a merge request opens its diff rather than its report.
 - **The quick capture (`n`) understands a short syntax**: `!217 reread the total @tomorrow !!`
   creates a todo linked to !217, due tomorrow at 9, high priority. `@monday` and `@12/09` work
   too; anything not recognised **stays in the title**, as written.
 - **An absolute date carries its "3 hours ago" on hover** — session cards, merge requests,
-  Jenkins builds.
+  builds.
 - **The interface keeps still.** A refresh that changes nothing no longer rebuilds the list: the page does
   not blink while you read it. When a list really does load, its cards arrive in a cascade — once, on load,
   not on every character typed into a filter.
@@ -3711,7 +3704,7 @@ silence.
 **And “Investigate” from the red.** A failed verification report carries an *Investigate* button next to
 *Fix*: the two do not address the same moment — a red test whose trace you do not understand is not fixed,
 it is searched for first. It opens the **incident investigator** with the broken tests and their log
-excerpts as the request. The same button sits on a **Jenkins build console**, at the exact place where you
+excerpts as the request. The same button sits on a **build console** provided by a plugin, at the exact place where you
 READ the trace, and only appears when the console actually holds one.
 
 **The comment template** can be edited (it appears under the box). What each field produces:
@@ -4478,35 +4471,22 @@ a list. It is “Start my day”.
   carry on with the others.
 
 <a id="pipelines-noeuds-de-plugin"></a>
-#### Nodes provided by a plugin: Teams, Outlook, Jenkins build
+#### Nodes provided by a plugin
 
 An installed and enabled plugin can add its own nodes to the palette. They carry the `⧉` mark, and their
 tooltip names the plugin that provides them. Their `?` card, fields and outputs come from the plugin,
 which translates them. They are wired like any other node: `done` when the plugin says it is done,
 `failure` otherwise, with its reason. With no arrow, `failure` gives “Your turn”.
 
-- **Teams notification** (plugin *jenkins-teams-notify*). It posts a message to a Teams channel: the
-  channel from the plugin's settings, or the one you type. The message takes the pipeline's variables,
-  for example `Release {{pipeline.nom}}: {{review.statut}}`.
-- **Outlook e-mail** (same plugin). It sends an e-mail through the Outlook account set up in the plugin.
-  The recipients are the ones you type, or the ones from the settings. It returns `recipients`.
-- **Jenkins build** (plugin *jenkins*). It starts a Jenkins job, then waits for the build to end: `done`
-  on SUCCESS, `failure` otherwise. It returns `number`, `result` and `url`.
-  - The job is the one you type. With the field empty, it is the job linked to the scope's first
-    repository.
-  - **The parameters are the job's own.** Once the job is typed, the panel reads them from Jenkins and
-    shows them as fields: choice list, checkbox, text, with their default value and description. Each
-    job therefore has its own.
-    - A parameter left empty keeps its default. Values take the pipeline's variables (`Insert a
-      variable`).
-    - A password is never offered: it would be written in clear in the drawing.
-    - Jenkins unreachable: the panel says so, and `Add` sets a parameter by hand. A value the job no
-      longer knows stays visible, flagged, with ✕ to remove it.
-  - **Branch parameter** picks, among the job's parameters, the one that receives the incoming branch:
-    a merged MR's target, a tag, a session's branch. Without it, it is the branch parameter of the job
-    linked to the repository. A value typed in that parameter wins.
-  - The wait survives a Mergerie restart. If no build appears within six hours, the node leaves through
-    `failure`.
+- **What a plugin node can do**: post a message, send an e-mail, start a CI job and wait for it to
+  end… Its fields and outputs are described in the plugin's documentation. Its fields can be
+  **dynamic**: the panel asks the plugin for the list of choices (a job's parameters, for example) and
+  shows them as fields — choice list, checkbox, text, with their default value. A password is never
+  offered: it would be written in clear in the drawing. Service unreachable: the panel says so, and
+  `Add` sets a value by hand.
+- Values take the pipeline's variables (`Insert a variable`), for example
+  `Release {{pipeline.nom}}: {{review.statut}}`.
+- A long wait (the end of a build) survives a Mergerie restart.
 
 A plugin node writes outside Mergerie, unless the plugin says otherwise. The automatic triggers' guard
 rails therefore apply to it just as they do to a Merge request.
@@ -4778,8 +4758,6 @@ with `npx mergerie`) — the local override. What the shell exports wins over bo
 | `GITLAB_INSECURE_TLS` | 0 | `1` = skip the TLS check **for GitLab only** (troubleshooting) |
 | `GITHUB_CA_CERT` | — | same for a **GitHub Enterprise** instance with an internal CA |
 | `GITHUB_INSECURE_TLS` | 0 | `1` = skip the TLS check **for GitHub only** (troubleshooting) |
-| `JENKINS_CA_CERT` | — | same for an **internal Jenkins** behind a corporate certificate |
-| `JENKINS_INSECURE_TLS` | 0 | `1` = skip the TLS check **for Jenkins only** (troubleshooting) |
 | `GIT_CLONE_SSH` | 0 | `1` = clone over SSH (your key) instead of HTTPS+token |
 | `MERGERIE_DATA_DIR` | `data/` | isolated data folder (useful for tests) |
 | `MERGERIE_RETRY_DELAYS_MS` | `2000,5000` | waits before replaying a transient network failure (`git fetch`, `clone`, `pull`, `push`, `ls-remote`, and GitLab/GitHub API reads): one wait per new attempt, so three attempts by default. `0` turns retrying off |
@@ -4810,20 +4788,18 @@ Coding sessions **write in the clone**: in **secured** mode the CLI's sandbox (o
 bounds them, in **yolo** nothing from the launcher does — see *Secured or yolo* in the Security section.
 Explorations, on the other hand, are read-only: the repositories are reset after each pass.
 
-## Self-hosted GitLab / GitHub Enterprise / internal Jenkins / corporate certificate
+## Self-hosted GitLab / GitHub Enterprise / corporate certificate
 
 If the API fails with `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` or `unable to get local issuer certificate`
 (an internal CA unknown to Node):
 - **the clean way**: export the CA (the full chain up to the root) and point `GITLAB_CA_CERT=/path/ca.pem`
-  at it (or `GITHUB_CA_CERT` for a GitHub Enterprise instance, `JENKINS_CA_CERT` for an internal Jenkins);
-- **troubleshooting**: `GITLAB_INSECURE_TLS=1` / `GITHUB_INSECURE_TLS=1` / `JENKINS_INSECURE_TLS=1`.
+  at it (or `GITHUB_CA_CERT` for a GitHub Enterprise instance);
+- **troubleshooting**: `GITLAB_INSECURE_TLS=1` / `GITHUB_INSECURE_TLS=1`.
 
-This is the common case with **Jenkins**: an internal server is almost always served by a certificate a
-freshly installed Node does not know. The Jenkins tab's message names both variables directly — the
-pinned CA first, disabling the check second.
+A plugin that calls an internal server may define its own CA variables; see its documentation.
 
-The three settings are **independent**: pinning your internal GitLab's CA changes nothing for calls to
-github.com or to your Jenkins. For the **clone**, `git` has its own store: either `GIT_CLONE_SSH=1` (an SSH key), or the
+The settings are **independent**: pinning your internal GitLab's CA changes nothing for calls to
+github.com or to a service a plugin calls. For the **clone**, `git` has its own store: either `GIT_CLONE_SSH=1` (an SSH key), or the
 settings above are applied to git as well.
 
 ## Recording a presentation video (ready for YouTube)
@@ -4841,8 +4817,7 @@ intro/outro **cards** and **explanatory captions** synchronised with each screen
 down cleanly (closing the context flushes the video). The route: *Reviews* → a scored report → the version
 selector **v1 → v2 → v3** (a progression from **5.8 to 8.4**) → resolution tracking → *AI Dev* (a session
 linked to its MR, a question asked by the AI) → *Notes* (morning brief, todos, pages) → *Jira* →
-*Git* (the branch explorer) → *Links* (grid, health, global palette) → *Docker* (`.env` drift + live
-logs) → *Stats* → the navigation column folding away. The `.webm` produced uploads straight to
+*Git* (the branch explorer) → *Stats* → the navigation column folding away. The `.webm` produced uploads straight to
 YouTube.
 
 **Both languages** are recorded one after the other against the same demo server, and the language is
@@ -4930,9 +4905,9 @@ is stale), not a presence board; a person is never a link there.
 this machine's absolute paths, tidied-away sessions, job logs. Every column of
 the database is classified by name, and an automatic check refuses a secret-looking column that is
 not declared — because **a secret committed to git is permanent**: history is immutable, every
-clone keeps it, the forge keeps it. Removing it is not enough; you have to revoke. **SIX TABS STAY LOCAL**: **Repositories**, **Links**, **Docker**, **Jenkins**,
-**Git** and **Jira**. The services × environments grid, a palette of git commands, a Jenkins job
-you point at, a container you backed up, a ticket you watch: all of that says where you go to
+clone keeps it, the forge keeps it. Removing it is not enough; you have to revoke. **THREE TABS STAY LOCAL**: **Repositories**,
+**Git** and **Jira** — and a plugin classifies its own tables. A palette of git commands, a ticket you
+watch: all of that says where you go to
 work and how you are wired up — not what you produced. Sharing it would impose one person's
 tooling on everyone, carry a log of actions nobody else can replay, and fill everyone's todo list
 the moment a ticket watched by one person changed state. **The repositories you follow are yours
@@ -5125,7 +5100,7 @@ To run tests without touching your database: `MERGERIE_DATA_DIR=/tmp/my-test npm
 ## Security
 
 **Trust model.** The tool is **local**: it runs on *your* machine, with *your* credentials, and performs
-powerful operations (git, Docker, AI agent, file reads/writes). By default **the server listens ONLY on
+powerful operations (git, AI agent, file reads/writes, and whatever installed plugins allow). By default **the server listens ONLY on
 `localhost`** (`127.0.0.1`) and asks for nothing: the machine's user **is** the app's user. No data is
 sent anywhere but to the services **you** configure (your GitLab, GitHub, Jira, agent CLI, data repository).
 
@@ -5272,7 +5247,7 @@ keys) — **knowingly**: the launch dialog says so at the moment you click (“t
 **throwaway HOME** box, remembered per verifier (Settings → Verifiers, “Throwaway HOME for hand-launched
 runs too”), removes it so that verifying a stranger's merge request is not a default choice.
 
-**Secrets.** Tokens (GitLab, GitHub, Jira, Jenkins) are stored **locally**, in a
+**Secrets.** Tokens (GitLab, GitHub, Jira, and those of plugins) are stored **locally**, in a
 machine-only table that never travels, under a data folder created as `0700`. The API and UI **never**
 return them in clear (`***`), and sending `***` **does not overwrite** them. A **“Test”** button whose
 address changed requires **retyping** the token: the saved token is only ever sent to its own address.
@@ -5289,7 +5264,7 @@ marked `x-secret`), third-party ones included; a setting named like a secret tha
 clear, and its card in Settings → Plugins says so. At startup, a warning flags a `.env` in the current folder that picks the agent binary (`AGENT_BIN`,
 `AGENT_ARGS`, or their old `COPILOT_*` names).
 
-**No shell, and hardened git.** git, Docker and the agent are launched via `spawn` with an **argument
+**No shell, and hardened git.** git and the agent are launched via `spawn` with an **argument
 array**, never a shell. Every git command Mergerie runs goes **without hooks**, without `fsmonitor`,
 without external diff or `textconv`, without the `ext::` protocol, with an allowlisted environment.
 
@@ -5301,9 +5276,6 @@ without external diff or `textconv`, without the `ext::` protocol, with an allow
   `--rec…`, `--out…`, `--no-index`, `--textconv`, `rebase -x/-i`; no absolute path nor `..`; a
   `remote add|set-url` only towards https or ssh. 60 s timeout, output capped while reading. The same
   filter applies when saving the palette.
-- **Docker** — an action's folder (`compose`, `make`, bulk action, `down` preview) must be that of a
-  compose file **found under your local folders**; service/container names are validated and separated by
-  `--`; `down` **previews** and **never touches volumes**; at most four live log streams.
 - **Data repository address** — `https://`, `ssh://`, `git@host:path`, an absolute path or `file://`;
   `http://`, `ext::`, `fd::` and `git://` are refused, an address cannot start with `-`.
 - **Jira** — `accountId` and `transitionId` are **validated** then quoted in the JQL.
@@ -5314,14 +5286,13 @@ before an allowlist), every URL goes through `safeUrl` (no `javascript:`), every
 `rel="noopener noreferrer"`. A file supplied by someone else — Jira or session attachment, note capture,
 ticket image — goes through **a single door**: `inline` only for a raster image or a PDF, `attachment` for
 the rest (an `.html`, an `.svg`), always with `nosniff` and a `sandbox` CSP. For Jira attachments: numeric
-`id`, URL built on the configured base (no SSRF), auth stripped off-host on redirect, bounded size. Docker
-**drift** masks a sensitive variable by its **name** and by its **value** (credentials in a URL, known
-token prefixes, random string).
+`id`, URL built on the configured base (no SSRF), auth stripped off-host on redirect, bounded size.
 
 **Destructive operations.** Mandatory preview of multi-repository git operations, **restorable**
-branch/tag deletions, Docker `down` previewed, and **never an automatic merge** of an MR.
+branch/tag deletions, and **never an automatic merge** of an MR.
 
-**Enterprise TLS.** For a self-hosted GitLab, a GitHub Enterprise or an internal Jenkins with an
-internal CA, supply `GITLAB_CA_CERT` / `GITHUB_CA_CERT` / `JENKINS_CA_CERT`. The matching
+**Enterprise TLS.** For a self-hosted GitLab or a GitHub Enterprise with an internal CA, supply
+`GITLAB_CA_CERT` / `GITHUB_CA_CERT` (a plugin may define its own CA variables; see its documentation).
+The matching
 `*_INSECURE_TLS=1` **disables** the certificate check for that service only: to be **reserved for a
 trusted internal network**.

@@ -134,6 +134,24 @@ npm test
   (`poserIdentiteGit` in `test/helpers/app.js`). Nothing reads — or writes — your global git
   configuration, so a bare machine passes and yours is left untouched.
 
+### Plugins
+
+Plugins live in their own repositories and have **no CI**: their tests are the net, run by hand after every change to a
+plugin, to `sdk/` (including `sdk/contract.js`) or to a `ctx` primitive, and before publishing the SDK or releasing.
+With the plugins checked out next to Mergerie:
+
+```bash
+npm ci && npx playwright install chromium   # here, in that order
+scripts/test-plugins.sh                     # every sibling folder holding a plugin.json; or name them
+```
+
+For each plugin it runs `npm test` and `npm run test:e2e` with `MERGERIE_DIR` pointing here (some unit tests drive
+Mergerie's Chromium too) and `MERGERIE_E2E_REQUIRED=1`, so an end-to-end test that cannot reach Mergerie fails instead
+of skipping. It fails on any skip whose reason is not in its accepted list — another plugin missing next to it, or
+`openssl` missing — and prints the count per reason. Run it on a workstation **without** an organization security
+policy: under one, plugins are turned off and their tests fail. Each plugin's `CONTRIBUTING.md` describes the same
+steps by hand.
+
 ## How the code is kept
 
 For the curious, and for anyone maintaining a fork — the rules the maintainer works by:

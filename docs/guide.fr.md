@@ -14,12 +14,12 @@ données & sauvegarde et le modèle de sécurité. Pour une prise en main rapide
 ## Sommaire
 
 - [Première review réelle en 5 minutes](#première-review-réelle-en-5-minutes)
-- [Les onglets en détail](#les-onglets-en-détail) — Reviews, Dev IA, Agents, Notes, Jira, Git, Stats, Réglages, et trois plugins tiers (Docker, Jenkins, Liens)
+- [Les onglets en détail](#les-onglets-en-détail) — Reviews, Dev IA, Agents, Notes, Jira, Git, Stats, Réglages, et ceux qu'ajoutent des plugins
 - [Vérification objective (vérificateurs)](#vérification-objective-vérificateurs)
 - [Pipelines](#pipelines) — dessiner son propre enchaînement d'opérations, le lancer, le suivre ; une section par nœud
 - [Chantiers](#chantiers) — un objectif d'équipe, ce qui y contribue, ce qui bloque et le journal des décisions transmis aux agents
 - [Configuration (.env)](#configuration-env)
-- [GitLab self-hosted / GitHub Enterprise / Jenkins interne / certificat d'entreprise](#gitlab-self-hosted--github-enterprise--jenkins-interne--certificat-dentreprise)
+- [GitLab self-hosted / GitHub Enterprise / certificat d'entreprise](#gitlab-self-hosted--github-enterprise--certificat-dentreprise)
 - [Mode dry-run (sans IA)](#mode-dry-run-sans-ia)
 - [Clones locaux](#clones-locaux)
 - [Partager avec une équipe (dépôt de données)](#partager-avec-une-équipe-dépôt-de-données)
@@ -37,10 +37,10 @@ données & sauvegarde et le modèle de sécurité. Pour une prise en main rapide
 3. **Connecter la forge** — GitLab (URL + jeton, scopes `api` et `read_repository`) **ou** GitHub
    (jeton, scope `repo`). Un bouton *Tester* par forge.
 4. **Choisir tes dépôts** — Réglages → Dépôts, en masse depuis la forge ou une adresse à la fois.
-5. **Ce que ton équipe utilise** — Jira est au cœur : coché, son menu se déplie. Jenkins, Docker et
-   les environnements (Liens) sont des plugins tiers ; si ton équipe s'en sert, installe-les depuis
-   *Réglages → Plugins* (une adresse git), active-les, puis même logique : coché déplie, le reste
-   reste replié. Rien n'est perdu : Réglages → Général → Menus.
+5. **Ce que ton équipe utilise** — Jira est au cœur : coché, son menu se déplie. Des plugins peuvent
+   ajouter des onglets ; si ton équipe s'en sert, installe-les depuis *Réglages → Plugins* (une
+   adresse git), active-les, puis même logique : coché déplie, le reste reste replié. Rien n'est
+   perdu : Réglages → Général → Menus.
 6. **Chercher les MR** — la file se remplit (et se rafraîchit toutes les 5 minutes d'office).
    Sur une carte, **Reviewer** : le rapport arrive dans le panneau de droite, avec sa note.
 
@@ -57,14 +57,12 @@ entrées se lit mieux qu'une barre de neuf. Rien n'est désactivé : une case da
 *Réglages → Général → Menus* le ramène, définitivement — et une **porte contextuelle** aussi :
 « Résoudre dans Git → Merge » sur une merge request en conflit.
 
-**Docker, Jenkins et Liens ne sont pas dans le cœur : ce sont des plugins tiers**, chacun dans son
-propre dépôt git, à installer depuis *Réglages → Plugins* (une adresse git) puis à activer. Tant
-que ce n'est pas fait, ni leur onglet ni ce qui s'y rattache n'existe : pas de job Jenkins sur une
-carte, pas de « ce dépôt a un compose : afficher Docker » sur la ligne d'un dépôt, pas de bouton
-d'environnement Liens sur une merge request. Une fois actifs, ils rejoignent la barre et démarrent
-repliés, pour la même raison que Git ; une porte contextuelle les ouvre aussi (« Voir les logs »
-depuis le brief, un job Jenkins ouvert depuis une carte…), et le menu ainsi ouvert reste dans la
-barre — le sous-onglet Jenkins des Réglages suit son menu.
+**Des plugins peuvent ajouter des onglets**, chacun dans son propre dépôt git, à installer depuis
+*Réglages → Plugins* (une adresse git) puis à activer. Tant que ce n'est pas fait, ni leur onglet ni
+ce qui s'y rattache n'existe : pas de bouton sur une carte, sur la ligne d'un dépôt ou sur une merge
+request. Une fois actifs, ils rejoignent la barre et démarrent repliés, pour la même raison que Git ;
+une porte contextuelle les ouvre aussi, et le menu ainsi ouvert reste dans la barre — le sous-onglet
+qu'un plugin ajoute aux Réglages suit son menu.
 La barre se **réduit en icônes** d'un bouton en pied de colonne (choix mémorisé), et se réduit d'elle-même
 sous 1100 px de large.
 Les badges signalent le **travail en attente** (MR à traiter, sessions non lancées), pas des totaux.
@@ -1479,9 +1477,9 @@ de plus : les commentaires viennent avec le ticket.
   Chaque projet a ensuite ses propres actions : **Voir le diff · Pousser · Créer la MR · Merger**.
   La ligne offre aussi **`Reviewer`** dès que la merge request existe et n'a pas encore de rapport —
   le geste suivant évident, qui demandait d'aller le chercher dans Reviews — et **`Reprendre la
-  console`** quand un job Jenkins lié est rouge sur cette branche : le suivi se remplit des trente
-  dernières lignes de console et du numéro de build, comme *Reprendre le rapport de vérif*. Le verdict
-  reste celui de Jenkins ; l'agent ne reçoit que le texte à corriger.
+  console`** quand un job de CI lié (fourni par un plugin) est rouge sur cette branche : le suivi se
+  remplit des trente dernières lignes de console et du numéro de build, comme *Reprendre le rapport de
+  vérif*. Le verdict reste celui de la CI ; l'agent ne reçoit que le texte à corriger.
   Une fois la merge request ouverte, la ligne du projet dit **ce qu'elle est devenue** — note, verdict,
   commentaires en attente — au lieu d'un `MR !216 ↗` qui renvoyait dans Reviews, et **`Prévenir Jira`**
   commente le ticket avec le lien de la MR puis le passe en revue quand Jira propose la transition,
@@ -2039,8 +2037,8 @@ apprend qu'il ne s'est rien passé, ce qui n'était pas la question. Chaque lign
 4 sexies. **Conteneurs tombés** — ce que la veille de fond a relevé au dernier tour. Un conteneur
    *tombé* est `restarting`, `dead`, ou sorti **en erreur** : un arrêt demandé (`docker stop`) n'est pas
    une panne, et le peindre en rouge ferait sonner l'alarme tous les jours. La section est **datée** —
-   c'est un relevé, pas un direct — et absente tant que Docker n'a pas été regardé, plutôt que d'annoncer
-   « 0 conteneur tombé » sans avoir rien regardé.
+   c'est un relevé, pas un direct — et absente tant qu'aucun plugin n'a regardé les conteneurs, plutôt que
+   d'annoncer « 0 conteneur tombé » sans avoir rien regardé.
 5. **MR à traiter** — celles **arrivées depuis hier**, pas la file entière (elle a son onglet et son badge).
 6. **MR dormantes** — reviewées il y a plus de **N jours** (réglable, 5 par défaut) et toujours ouvertes :
    le travail est fait, la décision manque.
@@ -2207,9 +2205,9 @@ créer un doublon silencieux serait la façon la plus sûre de rendre la liste i
 depuis mardi », « ce build casse une fois sur trois », « ce conteneur retombe toutes les nuits » sont
 exactement ce qu'on se note — et rien ne les portait : le bouton n'existait que sur une merge request et
 un ticket, alors on écrivait du texte libre, sans lien pour y retourner. Le même bouton est donc posé sur
-la **ligne d'une branche** (explorateur), le **rapport d'une vérification**, la **ligne d'un build
-Jenkins** et la **ligne d'un conteneur**. La todo garde de quoi y revenir : l'explorateur s'ouvre sur le
-dépôt de la branche, le rapport de vérification se rouvre, la fiche du job Jenkins aussi.
+la **ligne d'une branche** (explorateur), le **rapport d'une vérification**, et les lignes qu'un plugin
+déclare (un build, un conteneur…). La todo garde de quoi y revenir : l'explorateur s'ouvre sur le
+dépôt de la branche, le rapport de vérification se rouvre, la fiche fournie par le plugin aussi.
 
 #### Rappels
 Le canal est celui des **notifications bureau** existantes, avec sa propre catégorie **« Rappels »**
@@ -2871,8 +2869,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   même popup de titre que dans Dev IA, proposé seulement quand la branche a des commits d'avance. Cocher des
   branches puis `Supprimer la sélection` ouvre l'aperçu pré-rempli. **Chaque ligne porte aussi ce que la
   base sait de la branche** : la note de la review de sa merge request, la session de codage qui l'a créée,
-  **son ticket Jira et son état**, le **dernier verdict de vérification** — et, quand le dépôt a un job
-  Jenkins déclaré, un bouton qui ouvre ce job **avec la branche déjà posée**. Le bouton n'existait que sur
+  **son ticket Jira et son état**, le **dernier verdict de vérification** — et, quand un plugin de CI a un
+  job rattaché au dépôt, un bouton qui ouvre ce job **avec la branche déjà posée**. Le bouton n'existait que sur
   une merge request vérifiée verte : une branche qu'on veut déployer en recette *avant* d'en faire une
   merge request n'y avait pas droit. La fiche s'ouvre, jamais un lancement. La ligne accepte enfin une
   **todo** (« rebaser avant lundi »), qui saura y revenir. On peut aussi **explorer plusieurs dépôts
@@ -2964,36 +2962,30 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
 > request l'atteste — le seul cas certain. Une origine déduite s'affiche **en italique avec sa
 > confiance** (*probable* / *ambigu*), jamais comme un fait.
 
-### Docker
+### Onglets ajoutés par des plugins
 
-Plugin tiers — l'écran (projets compose, dérive de configuration `.env`, actions groupées, Makefile, logs en direct) est documenté dans son propre dépôt : [docker-mergerie](https://gitlab.com/amady/docker-mergerie).
-
-### Jenkins
-
-Plugin tiers — l'écran (liste des jobs, filtres, fiche d'un job, lancement avec paramètres, connexion) est documenté dans son propre dépôt : [jenkins-mergerie](https://gitlab.com/amady/jenkins-mergerie).
-
-### Liens
-
-Plugin tiers — l'écran (grille services × environnements, liens libres, collage d'adresses, liens contextuels sur les merge requests, import de marque-pages) est documenté dans son propre dépôt : [link-mergerie](https://gitlab.com/amady/link-mergerie).
+Un plugin installé et actif peut ajouter son propre onglet, un sous-onglet des Réglages, des boutons
+sur les merge requests, les dépôts ou les sessions, et des sources à la palette. Son écran est
+documenté dans son propre dépôt ; pour en écrire un, voir le [guide des plugins](./plugins/README.md).
 
 ### Palette de commandes — `Ctrl`/`Cmd` + `K`, ou la touche `o`
-> La palette elle-même est une fonctionnalité du **cœur** : elle fonctionne sans aucun plugin. Des plugins installés (Liens, Jenkins, Docker…) y ajoutent chacun leurs propres sources — grille et liens libres, fiche d'un job, projet compose.
+> La palette elle-même est une fonctionnalité du **cœur** : elle fonctionne sans aucun plugin. Des plugins installés y ajoutent chacun leurs propres sources — adresses de travail, fiche d'un job, projet compose…
 
 Le champ de recherche de l'en-tête ouvre la **palette globale**, qui cherche **partout à la fois** :
-les cases de la grille (« kibana preprod »), les liens libres, les merge requests (par numéro ou par
+les sources des plugins installés (« logs preprod »), les merge requests (par numéro ou par
 mots du titre), les **sessions de dev** (libellé, prompt ou branche), les tickets surveillés, les
 pages de notes, les todos ouvertes, et les actions de
 navigation. Entrée ouvre — un lien externe dans un nouvel onglet, un objet interne à sa place.
 
 - **À l'ouverture, sans rien taper**, elle propose trois sections courtes : **Actions**, **Merge
   requests récentes**, **Sessions récentes**, trois de chacune. Sans requête tout se vaut, et
-  c'était la source la plus nombreuse — les liens de la grille — qui prenait toutes les places :
-  on ouvrait la palette sur huit adresses Kibana, sans une seule merge request. Dès la première
+  c'était la source la plus nombreuse — les adresses d'un plugin — qui prenait toutes les places :
+  on ouvrait la palette sur huit adresses de logs, sans une seule merge request. Dès la première
   lettre, les sections disparaissent et le classement redevient celui de la pertinence.
 - **Recherche floue**, insensible aux accents et à la casse — `generation` trouve « Génération du
-  rapport », et inversement. On abrège **par mots** : `kib pre` trouve « Kibana · preprod », chaque
+  rapport », et inversement. On abrège **par mots** : `log pre` trouve « Logs · preprod », chaque
   mot tapé devant se retrouver *entier* quelque part dans la cible. Sauter une lettre au milieu
-  d'un mot (`kbana`) ne trouve rien, et c'est voulu : accepter les mots à trous jusque dans la base
+  d'un mot (`lgs`) ne trouve rien, et c'est voulu : accepter les mots à trous jusque dans la base
   ferait passer plus de la moitié des lignes devant le classement, qui n'aurait alors plus les
   moyens de trier. Le classement, lui, favorise ce qui **commence** un mot — `api` remonte
   « api-core » avant « rapidité », qui contient pourtant les mêmes lettres.
@@ -3002,14 +2994,14 @@ navigation. Entrée ouvre — un lien externe dans un nouvel onglet, un objet in
   perdrait ce qu'on ouvre chaque jour depuis un an.
 - **La palette AGIT, elle ne fait plus seulement naviguer.** Quatre objets du quotidien y sont entrés :
   un **vérificateur** (« Vérifier avec *intégration paiement* » ouvre l'écran de vérification de branche,
-  ce vérificateur choisi), un **job Jenkins** rattaché à un dépôt (sa fiche s'ouvre — jamais un
+  ce vérificateur choisi), un **job de CI** rattaché à un dépôt (via un plugin) (sa fiche s'ouvre — jamais un
   lancement : un job déploie, il se lance en connaissance de cause), un **projet compose**, et une
   **commande git enregistrée**, posée dans le champ de *Commandes Git* où il reste à choisir les dépôts.
   Le principe ne change pas : la palette ne sait rien faire que l'écran ne sache déjà faire, elle emmène
   au bon endroit et clique le vrai bouton. Une merge request se retrouve aussi par sa **clé de ticket**
   (`PROJ-1408`), la façon dont la moitié d'une équipe la désigne.
 - La palette interroge le **serveur** : elle voit donc tout, y compris ce que l'onglet courant n'a
-  pas chargé — chercher une merge request depuis Docker fonctionne. Le tri se fait **en base**, pas
+  pas chargé — chercher une merge request depuis Stats fonctionne. Le tri se fait **en base**, pas
   sur un extrait : une merge request vieille de trois cents autres se trouve aussi bien qu'une
   fraîche. Seule la *réponse* est bornée — à douze lignes, ce qu'un menu déroulant peut montrer.
 
@@ -3352,8 +3344,8 @@ d'après son **hôte**, comparé d'abord à ceux configurés dans Réglages → 
 d'ajout en masse le dit et renvoie vers le champ à remplir —, plus les **répertoires locaux** — un dossier de ta machine contenant un sous-dossier par projet git, qui alimente l'onglet *Git → Navigation* et le *Codage sur dépôt local* ; le décompte affiché « n projets git sur m dossiers » confirme d'un coup d'œil qu'on a désigné le bon niveau d'arborescence, et un bouton **relit le répertoire sur le disque** — un dossier supprimé à la main disparaît, un dépôt cloné depuis apparaît, partout où le répertoire est proposé) ; chaque dépôt affiche aussi **ses merge requests ouvertes**, **la date de la dernière
 recherche** et **l'état de son clone**, avec un bouton **`Re-cloner`** — rien n'est perdu côté forge, mais
 les modifications non poussées du clone local le sont, d'où la confirmation) ; un bouton **`Fiche`**
-déplie **ce qui est rattaché** à ce dépôt — vérificateurs, jobs Jenkins, règles de review limitées à lui,
-services de la grille, projets liés par défaut, agents dont il fait partie. La ligne disait ce qui le
+déplie **ce qui est rattaché** à ce dépôt — vérificateurs, ce que les plugins y rattachent, règles de review
+limitées à lui, projets liés par défaut, agents dont il fait partie. La ligne disait ce qui le
 concerne LUI ; la fiche répond à « qu'est-ce qui casse si je le retire ? » et « quel vérificateur le teste,
 déjà ? ». Chaque entrée mène à l'écran où l'objet se modifie, et rien n'est demandé au serveur tant que le
 panneau n'est pas déplié) ·
@@ -3444,8 +3436,7 @@ désactiver **sans redémarrer** (la page recharge, les données restent), un bo
 plugin installé depuis git ou un dossier (reclone, désactive, remplace le dossier, réactive si besoin,
 sans toucher à ses données ni ses secrets ; un échec réseau laisse le plugin tel quel ; grisé pour un
 plugin installé avant cette fonctionnalité — une réinstallation depuis git l'active), et l'installation
-d'un nouveau plugin depuis un dossier local ou une **adresse git** — Jenkins, Docker et Liens, entre
-autres, s'installent ainsi) ·
+d'un nouveau plugin depuis un dossier local ou une **adresse git**) ·
 **AI sessions** (les **binaires de l'agent** — le défaut et les autres, voir *Configuration* —, les
 **consignes permanentes**, voir ci-dessous, les bornes du jour, le mode sécurisé ou yolo, les **trois
 cases cochées d'office** d'une nouvelle session — auto-push, questions de l'IA (cochée sur une installation neuve), converger après (venues
@@ -3488,11 +3479,9 @@ un plafond silencieux se lit comme « tout a été fait »). Désactivées par d
 **nouvelle MR découverte**, **MR mergée** et **conteneur tombé** — sur une machine de développement,
 des conteneurs s'arrêtent tous les jours pour de bonnes raisons.
 
-**Ce que le serveur surveille désormais lui-même.** La fin d'un build Jenkins *que tu as lancé
-depuis Mergerie* était guettée par le navigateur : elle n'arrivait que si l'onglet Jenkins était
-resté ouvert — alors qu'on lance un build justement pour aller faire autre chose. Une veille de
-fond s'en charge maintenant côté serveur, à la minute, et ne demande rien à Jenkins tant qu'aucun
-lancement n'est attendu. La même veille relève les conteneurs tombés — une *transition*, jamais un
+**Ce que le serveur surveille lui-même.** Un plugin peut confier une veille au serveur (la fin d'un
+build lancé depuis Mergerie, des conteneurs tombés…) : elle tourne en fond, même onglet fermé — on
+lance un build justement pour aller faire autre chose. Une chute est une *transition*, jamais un
 état : un conteneur arrêté depuis trois jours ne redonne pas l'alerte tous les matins. Les notifications sont **persistantes** : elles restent
 affichées jusqu'à ce que tu cliques ou les fermes, pour ne pas les manquer. Un **clic sur la notif**
 ramène au bon endroit (focus de l'onglet + ouverture de la MR ou de la session concernée). Un **toggle
@@ -3546,8 +3535,8 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   une **question** (confirmation, choix d'un vérificateur) n'ont pas ce bouton : elles font
   attendre celui qui les a ouvertes, et les mettre de côté le laisserait attendre pour toujours.
 - **La barre de menus se range** (Réglages → Général). Elle porte d'office le travail de tous les
-  jours — Reviews, Dev IA, Agents, Notes, Jira, Stats, Réglages — et laisse **repliés Git, Docker,
-  Jenkins et Liens**, qu'une case rend. On **remonte** ensuite ce qu'on ouvre dix fois par
+  jours — Reviews, Dev IA, Agents, Notes, Jira, Stats, Réglages — et laisse **replié Git**, ainsi que
+  les onglets ajoutés par des plugins, qu'une case rend. On **remonte** ensuite ce qu'on ouvre dix fois par
   jour et on **masque** ce dont on ne se sert pas : glisser-déposer ou flèches, appliqué tout de
   suite. Un menu se **renomme** aussi : clic sur son nom, Entrée — le nom choisi ne se traduit pas
   quand on change de langue, et vide, le menu reprend le sien. « Rétablir les menus d'origine » revient à ce point de départ, replis compris. Un menu masqué quitte aussi la **palette** et les **raccourcis chiffrés** — `3` ouvre le
@@ -3567,15 +3556,14 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   (carte de merge request, ligne de projet d'une session, explorateur, rapport) ; **⇧-clic**
   copie `git fetch origin && git checkout <branche>`. Le menu ⋯ d'une merge request porte
   **« Copier la référence »** — `!217 — Paiement 3× (8,1/10 · vérifié) <url>`, le message tout
-  fait. Côté Docker, chaque service, chaque flux de logs et chaque cible Make portent la
-  commande équivalente, à copier pour continuer au terminal.
+  fait.
 - **La palette ouvre une référence tapée seule** : `!217` ou `PROJ-1408` y vont directement à
   `Entrée` ; `⌘`/`Ctrl` + `Entrée` sur une merge request ouvre son diff plutôt que son rapport.
 - **La capture rapide (`n`) comprend une syntaxe courte** : `!217 relire le calcul @demain !!`
   crée une todo liée à !217, échéance demain 9 h, priorité haute. `@lundi` et `@12/09` marchent
   aussi ; ce qui n'est pas reconnu **reste dans le titre**, tel qu'écrit.
 - **Une date absolue porte son « il y a 3 h » au survol** — cartes de session, merge requests,
-  builds Jenkins.
+  builds.
 - **L'interface se tient tranquille.** Un rafraîchissement qui ne change rien ne reconstruit plus la
   liste : la page ne cligne pas pendant qu'on la lit. Quand une liste se charge vraiment, ses cartes
   arrivent en cascade — une fois, au chargement, pas à chaque caractère tapé dans un filtre.
@@ -3895,7 +3883,7 @@ jamais menti coûterait plus cher que le silence.
 **Et « Enquêter » depuis le rouge.** Le rapport d'une vérification en échec porte un bouton *Enquêter* à
 côté de *Corriger* : les deux ne s'adressent pas au même moment — un test rouge dont on ne comprend pas la
 trace ne se corrige pas, il se cherche d'abord. Il ouvre l'**enquêteur d'incident** avec les tests cassés
-et leurs extraits de journal en demande. Le même bouton existe sur la **console d'un build Jenkins**, à
+et leurs extraits de journal en demande. Le même bouton existe sur la **console d'un build** fournie par un plugin, à
 l'endroit exact où l'on LIT la trace, et n'apparaît que si la console en contient bien une.
 
 **Le gabarit du commentaire** se modifie (il apparaît sous la case). Ce que contient chaque
@@ -4705,34 +4693,22 @@ ticket d'une liste. C'est « Lancer ma journée ».
   Sortie qui les signale, ou à la suite pour continuer avec les autres.
 
 <a id="pipelines-noeuds-de-plugin"></a>
-#### Nœuds proposés par un plugin : Teams, Outlook, Build Jenkins
+#### Nœuds proposés par un plugin
 
 Un plugin installé et activé peut ajouter ses propres nœuds à la palette. Ils y portent la marque `⧉`, et
 leur info-bulle nomme le plugin qui les fournit. Leur fiche `?`, leurs champs et leurs sorties sont ceux
 du plugin, traduits par lui. Ils se relient comme les autres : `fait` quand le plugin dit que c'est fait,
 `échec` sinon, avec sa raison. Sans flèche, `échec` donne « À toi ».
 
-- **Notification Teams** (plugin *jenkins-teams-notify*). Elle poste un message dans un canal Teams : le
-  canal des réglages du plugin, ou celui que tu saisis. Le message accepte les variables du pipeline,
-  par exemple `Release {{pipeline.nom}} : {{review.statut}}`.
-- **E-mail Outlook** (même plugin). Il envoie un e-mail par le compte Outlook configuré dans le plugin.
-  Les destinataires sont ceux que tu saisis, ou ceux des réglages. Il rend `recipients`.
-- **Build Jenkins** (plugin *jenkins*). Il lance un job Jenkins, puis attend la fin du build : `fait` sur
-  SUCCESS, `échec` sinon. Il rend `number`, `result` et `url`.
-  - Le job est celui que tu saisis. Champ vide, c'est le job rattaché au premier dépôt du périmètre.
-  - **Les paramètres sont ceux du job.** Une fois le job saisi, le panneau les lit chez Jenkins et les
-    montre comme des champs : liste de choix, case, texte, avec leur valeur par défaut et leur
-    description. Chaque job a donc les siens.
-    - Un paramètre laissé vide garde son défaut. Les valeurs acceptent les variables du pipeline
-      (`Insérer une variable`).
-    - Un mot de passe n'est jamais proposé : il serait écrit en clair dans le dessin.
-    - Jenkins injoignable : le panneau le dit, et `Ajouter` pose un paramètre à la main. Une valeur
-      que le job ne connaît plus reste visible, marquée, avec ✕ pour la retirer.
-  - **Paramètre de branche** choisit, parmi les paramètres du job, celui qui reçoit la branche d'entrée :
-    la cible d'une MR mergée, un tag, la branche d'une session. Sans lui, c'est le paramètre de branche
-    du job rattaché au dépôt. Une valeur saisie dans ce paramètre l'emporte.
-  - L'attente survit à un redémarrage de Mergerie. Si aucun build n'apparaît en six heures, le nœud
-    sort par `échec`.
+- **Ce qu'un nœud de plugin peut faire** : poster un message, envoyer un e-mail, lancer un job de CI et
+  attendre sa fin… Ses champs et ses sorties sont décrits dans la documentation du plugin. Ses champs
+  peuvent être **dynamiques** : le panneau demande au plugin la liste des choix (les paramètres d'un job,
+  par exemple) et les montre comme des champs — liste de choix, case, texte, avec leur valeur par défaut.
+  Un mot de passe n'est jamais proposé : il serait écrit en clair dans le dessin. Service injoignable :
+  le panneau le dit, et `Ajouter` pose une valeur à la main.
+- Les valeurs acceptent les variables du pipeline (`Insérer une variable`), par exemple
+  `Release {{pipeline.nom}} : {{review.statut}}`.
+- Une attente longue (la fin d'un build) survit à un redémarrage de Mergerie.
 
 Un nœud de plugin écrit hors de Mergerie, sauf si le plugin déclare le contraire. Les garde-fous des
 déclencheurs automatiques s'appliquent donc à lui comme à une Merge request.
@@ -5012,8 +4988,6 @@ deux. Les anciens noms `COPILOT_BIN`, `COPILOT_ARGS`, `COPILOT_TIMEOUT_MS` reste
 | `GITLAB_INSECURE_TLS` | 0 | `1` = ignore la vérif TLS **pour GitLab uniquement** (dépannage) |
 | `GITHUB_CA_CERT` | — | idem pour une instance **GitHub Enterprise** à CA interne |
 | `GITHUB_INSECURE_TLS` | 0 | `1` = ignore la vérif TLS **pour GitHub uniquement** (dépannage) |
-| `JENKINS_CA_CERT` | — | idem pour un **Jenkins interne** derrière un certificat d'entreprise |
-| `JENKINS_INSECURE_TLS` | 0 | `1` = ignore la vérif TLS **pour Jenkins uniquement** (dépannage) |
 | `GIT_CLONE_SSH` | 0 | `1` = clone via SSH (ta clé) au lieu de HTTPS+token |
 | `MERGERIE_DATA_DIR` | `data/` | dossier de données isolé (utile pour les tests) |
 | `MERGERIE_RETRY_DELAYS_MS` | `2000,5000` | les attentes avant de rejouer un échange réseau passager (`git fetch`, `clone`, `pull`, `push`, `ls-remote`, et les lectures de l'API GitLab/GitHub) : une attente par nouvel essai, donc trois essais par défaut. `0` coupe la relance |
@@ -5042,20 +5016,19 @@ la carte d'une session partagée dit le **nom** du binaire choisi, et sa relance
 
 Les sessions de codage **écrivent** dans le clone, en mode sécurisé comme en yolo (voir *Sécurisé ou yolo*, section Sécurité). Les explorations, elles, sont en lecture seule : les dépôts sont remis à zéro après chaque passe.
 
-## GitLab self-hosted / GitHub Enterprise / Jenkins interne / certificat d'entreprise
+## GitLab self-hosted / GitHub Enterprise / certificat d'entreprise
 
 Si l'API échoue avec `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` ou `unable to get local issuer certificate`
 (CA interne inconnue de Node) :
 - **propre** : exporte le CA (chaîne complète jusqu'à la racine) et pointe `GITLAB_CA_CERT=/chemin/ca.pem`
-  (ou `GITHUB_CA_CERT` pour une instance GitHub Enterprise, `JENKINS_CA_CERT` pour un Jenkins interne) ;
-- **dépannage** : `GITLAB_INSECURE_TLS=1` / `GITHUB_INSECURE_TLS=1` / `JENKINS_INSECURE_TLS=1`.
+  (ou `GITHUB_CA_CERT` pour une instance GitHub Enterprise) ;
+- **dépannage** : `GITLAB_INSECURE_TLS=1` / `GITHUB_INSECURE_TLS=1`.
 
-C'est le cas le plus courant avec **Jenkins** : un serveur interne est presque toujours servi par un
-certificat qu'un Node fraîchement installé ne connaît pas. Le message de l'onglet Jenkins nomme
-directement les deux variables — le CA épinglé d'abord, la désactivation ensuite.
+Un plugin qui appelle un serveur interne peut définir ses propres variables de CA ; voir sa
+documentation.
 
-Les trois réglages sont **indépendants** : épingler le CA de ton GitLab interne ne change rien aux appels
-vers github.com ni vers ton Jenkins. Pour le **clone**, `git` a son propre store : soit `GIT_CLONE_SSH=1` (clé SSH), soit les
+Les réglages sont **indépendants** : épingler le CA de ton GitLab interne ne change rien aux appels
+vers github.com ni vers un service appelé par un plugin. Pour le **clone**, `git` a son propre store : soit `GIT_CLONE_SSH=1` (clé SSH), soit les
 réglages ci-dessus sont aussi appliqués à git.
 
 ## Enregistrer une vidéo de présentation (prête pour YouTube)
@@ -5073,8 +5046,7 @@ pilote un Chromium qui enregistre en **1920×1080** une **visite guidée** avec 
 proprement (la fermeture du contexte flushe la vidéo). Le parcours : *Reviews* → un rapport noté →
 sélecteur de versions **v1 → v2 → v3** (progression **5,8 → 8,4**) → suivi de résolution → *Dev IA*
 (session reliée à sa MR, question posée par l'IA) → *Notes* (brief du matin, todos, pages) →
-*Jira* → *Git* (explorateur de branches) → *Liens* (grille, santé, palette globale) → *Docker*
-(drift `.env` + logs live) → *Stats* → la colonne de navigation qui se replie. Le `.webm` produit
+*Jira* → *Git* (explorateur de branches) → *Stats* → la colonne de navigation qui se replie. Le `.webm` produit
 s'uploade directement sur YouTube.
 
 **Les deux langues** sont enregistrées l'une après l'autre, sur le même serveur de démo, et la
@@ -5164,9 +5136,9 @@ les chemins absolus de cette machine, les sessions rangées, les journaux de
 jobs. Chaque colonne de la base est classée nommément, et un contrôle automatique refuse une
 colonne au nom de secret qui ne serait pas déclarée — parce qu'**un secret commité dans git est
 définitif** : l'historique est immuable, chaque clone le garde, la forge le garde. Le retirer ne
-suffit pas, il faut révoquer. **SIX ONGLETS RESTENT LOCAUX** : **Dépôts**, **Liens**, **Docker**, **Jenkins**, **Git**
-et **Jira**. La grille services × environnements, une palette de commandes git, un job Jenkins
-visé, un conteneur sauvegardé, un ticket surveillé : tout cela dit où l'on va travailler et
+suffit pas, il faut révoquer. **TROIS ONGLETS RESTENT LOCAUX** : **Dépôts**, **Git**
+et **Jira** — et un plugin classe lui-même ses tables. Une palette de commandes git, un ticket
+surveillé : tout cela dit où l'on va travailler et
 comment on est branché — pas ce qu'on a produit. Les partager imposerait à chacun l'outillage du
 voisin, ferait voyager un journal d'actions que personne d'autre ne peut rejouer, et remplirait
 la liste de todos de tout le monde au premier changement d'état d'un ticket suivi par un seul.
@@ -5371,7 +5343,7 @@ Pour lancer des tests sans toucher ta base : `MERGERIE_DATA_DIR=/tmp/mon-test np
 ## Sécurité
 
 **Modèle de confiance.** L'outil est **local** : il tourne sur *ta* machine, avec *tes* accès, et exécute
-des opérations puissantes (git, Docker, agent IA, lecture/écriture de fichiers). Par défaut **le serveur
+des opérations puissantes (git, agent IA, lecture/écriture de fichiers, et ce que permettent les plugins installés). Par défaut **le serveur
 n'écoute QUE sur `localhost`** (`127.0.0.1`) et ne demande rien : l'utilisateur du poste **est**
 l'utilisateur de l'app. Aucune donnée n'est envoyée ailleurs que vers les services que **tu** configures
 (ton GitLab, ton GitHub, ton Jira, ton CLI d'agent, ton dépôt de données).
@@ -5526,7 +5498,7 @@ le dit au moment du clic (« ce run voit ton HOME »), et une case **HOME jetabl
 vérificateur (Réglages → Vérificateurs, « HOME jetable aussi pour un run lancé à la main »), le retire
 pour que vérifier la merge request d'un inconnu ne soit pas un choix par défaut.
 
-**Secrets.** Les jetons (GitLab, GitHub, Jira, Jenkins) sont stockés **en local**, dans une
+**Secrets.** Les jetons (GitLab, GitHub, Jira, et ceux des plugins) sont stockés **en local**, dans une
 table de poste qui ne voyage jamais, sous un dossier de données créé en `0700`. L'API et l'UI ne les
 renvoient **jamais en clair** (`***`), et envoyer `***` **ne les écrase pas**. Un bouton **« Tester »**
 dont l'adresse a changé exige de **retaper** le jeton : le jeton enregistré n'est jamais envoyé qu'à son
@@ -5544,7 +5516,7 @@ marqués `x-secret`), tiers compris ; un réglage au nom de secret qu'il ne marq
 dans Réglages → Plugins le dit. Au démarrage, un avertissement signale un `.env` du dossier courant qui choisit le binaire de
 l'agent (`AGENT_BIN`, `AGENT_ARGS`, ou leurs anciens noms `COPILOT_*`).
 
-**Exécution sans shell, et git durci.** git, Docker et l'agent sont lancés via `spawn` avec un **tableau
+**Exécution sans shell, et git durci.** git et l'agent sont lancés via `spawn` avec un **tableau
 d'arguments**, jamais un shell. Chaque commande git de Mergerie part **sans hooks**, sans `fsmonitor`,
 sans diff externe ni `textconv`, sans protocole `ext::`, avec un environnement en liste blanche.
 
@@ -5556,10 +5528,6 @@ sans diff externe ni `textconv`, sans protocole `ext::`, avec un environnement e
   `--rec…`, `--out…`, `--no-index`, `--textconv`, `rebase -x/-i` ; aucun chemin absolu ni `..` ; un
   `remote add|set-url` seulement vers https ou ssh. Délai de 60 s, sortie plafonnée pendant la lecture.
   Le même filtre s'applique à l'enregistrement de la palette.
-- **Docker** — le dossier d'une action (`compose`, `make`, action groupée, aperçu d'un `down`) doit être
-  celui d'un fichier compose **trouvé sous tes répertoires locaux** ; les noms de service/container sont
-  validés et séparés par `--` ; `down` **prévisualise** et **ne touche jamais aux volumes** ; quatre flux
-  de journaux en direct au plus.
 - **Adresse du dépôt de données** — `https://`, `ssh://`, `git@hôte:chemin`, un chemin absolu ou
   `file://` ; `http://`, `ext::`, `fd::` et `git://` sont refusés, une adresse ne peut pas commencer par `-`.
 - **Jira** — les `accountId` et `transitionId` sont **validés** puis quotés dans le JQL.
@@ -5571,14 +5539,13 @@ porte `rel="noopener noreferrer"`. Un fichier fourni par quelqu'un d'autre — p
 session, capture d'une note, image de ticket — passe par **une seule porte** : `inline` seulement pour une
 image matricielle ou un PDF, `attachment` pour le reste (un `.html`, un `.svg`), toujours avec `nosniff`
 et une CSP `sandbox`. Côté pièces jointes Jira : `id` numérique, URL construite sur la base configurée
-(pas de SSRF), auth retirée hors hôte à la redirection, taille bornée. Le **drift** Docker masque une
-variable sensible par son **nom** et par sa **valeur** (identifiants dans une URL, préfixes de jetons,
-chaîne aléatoire).
+(pas de SSRF), auth retirée hors hôte à la redirection, taille bornée.
 
 **Opérations destructrices.** Aperçu obligatoire des opérations git multi-dépôts, suppressions de
-branches/tags **restaurables**, Docker `down` en aperçu, et **jamais de merge automatique** d'une MR.
+branches/tags **restaurables**, et **jamais de merge automatique** d'une MR.
 
-**TLS entreprise.** Pour un GitLab self-hosted, un GitHub Enterprise ou un Jenkins interne à CA interne,
-fournis `GITLAB_CA_CERT` / `GITHUB_CA_CERT` / `JENKINS_CA_CERT`. Le `*_INSECURE_TLS=1` correspondant
+**TLS entreprise.** Pour un GitLab self-hosted ou un GitHub Enterprise à CA interne, fournis
+`GITLAB_CA_CERT` / `GITHUB_CA_CERT` (un plugin peut définir ses propres variables de CA ; voir sa
+documentation). Le `*_INSECURE_TLS=1` correspondant
 **désactive** la vérification du certificat pour ce service uniquement : à **réserver à un réseau interne
 de confiance**.

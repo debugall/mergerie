@@ -11,12 +11,29 @@ const { wrap } = require('../http');
 const plugins = require('../../plugins');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
+const politique = require('../../core/politique');
 
 const NOM = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const exigerNom = (nom) => { if (!NOM.test(String(nom || ''))) { const e = new Error(t('err.plugins.nom-invalide')); e.status = 400; throw e; } return String(nom); };
 
-app.get('/api/plugins', wrap((req, res) => { res.json({ plugins: plugins.liste() }); }));
-app.get('/api/plugins/ui', wrap((req, res) => { res.json(plugins.uiPourNavigateur()); }));
+/* PLUGINS COUPÉS PAR LA POLITIQUE DE L'ORGANISATION (P3.1) : les deux lectures de l'écran répondent le format
+   habituel, vide, marqué `desactive_par_politique` — un 403 y ferait une boîte d'erreur au lieu d'un état clair.
+   Tout le reste (écritures, routes et fichiers d'un plugin) répond 403. */
+app.get('/api/plugins', wrap((req, res) => {
+  if (politique.pluginsCoupes()) return res.json({ plugins: [], desactive_par_politique: true });
+  return res.json({ plugins: plugins.liste() });
+}));
+app.get('/api/plugins/ui', wrap((req, res) => {
+  if (politique.pluginsCoupes()) return res.json({ plugins: {}, desactive_par_politique: true });
+  return res.json(plugins.uiPourNavigateur());
+}));
+const refuserSiCoupes = (req, res, next) => {
+  if (!politique.pluginsCoupes()) return next();
+  politique.signalerRefus('plugins', { route: `${req.method} ${req.path}` });
+  return res.status(403).json({ error: t('err.politique.plugins'), code: 'POLITIQUE_PLUGINS' });
+};
+app.use('/api/plugins', refuserSiCoupes);
+app.use('/plugins', refuserSiCoupes);
 app.post('/api/plugins/rescan', wrap((req, res) => { res.json({ plugins: plugins.decouvrir() }); }));
 app.post('/api/plugins/install', wrap(async (req, res) => {
   const b = req.body || {};

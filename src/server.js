@@ -330,8 +330,6 @@ function demarrerFond() {
   jobs.programmation.demarrer((m) => console.log(`[programmation] ${m}`));
   // Les sessions récurrentes : un modèle, une session neuve à chaque échéance.
   jobs.recurrences.demarrer((m) => console.log(`[récurrences] ${m}`));
-  // Les pipelines : les lancements non terminés sont réévalués, puis un tick par minute (pauses, horaires).
-  pipelines.demarrer((m) => console.log(`[pipelines] ${m}`));
   /* LES CLONES D'AVANT portaient le jeton de la forge dans `origin` : on le retire de ceux qui
      dorment, sans attendre leur prochain fetch. */
   git.nettoyerOrigines(getConfig())
@@ -347,6 +345,10 @@ function demarrerFond() {
   plugins.demarrer({ log: (m) => console.log(m) })
     .then((liste) => { const actifs = liste.filter((p) => p.active).map((p) => p.name); if (actifs.length) console.log(`  plugins : ${actifs.join(', ')}`); })
     .catch((e) => console.log(`[plugins] ${e.message}`))
+    /* Les pipelines APRÈS les plugins : leurs lancements non terminés sont réévalués, puis un tick par minute (pauses,
+       horaires). Avant, un nœud de plugin en attente n'avait pas encore son type au catalogue et finissait en
+       « type absent » à chaque redémarrage. */
+    .then(() => { if (fondDemarre) pipelines.demarrer((m) => console.log(`[pipelines] ${m}`)); })
     .then(() => events.emit('app.ready', { port: server.address().port, host: HOST, demo: demoMode.isDemo() }).catch(() => {}));
 }
 async function arreterFond() {
@@ -371,12 +373,29 @@ function reevaluerFond() {
 }
 coffre.surDeverrouillage(reevaluerFond);
 coffre.surVerrouillage(reevaluerFond);
+let pluginsCoupesAvant = politique.pluginsCoupes();
 politique.surChangement(() => {
   /* Un contrôle de binaire fait sous l'ancienne politique ne vaut plus. */
   const policy = require('./agent/policy');
   policy.oublierBackend(); policy.oublierCapacites();
+  const fondAvant = fondDemarre;
   reevaluerFond();
   menage();
+  /* LES PLUGINS SUIVENT LA POLITIQUE À CHAUD (P3.1) : déposée pendant que Mergerie tourne, elle les arrête —
+     `deactivate()`, puis tout ce qu'ils avaient posé, `require.cache` compris, sans toucher à leur état en base ;
+     retirée, ils repartent d'après `plugin_state` si les tâches de fond tournent. */
+  const coupes = politique.pluginsCoupes();
+  if (coupes) plugins.arreter().catch(() => {});
+  // Rouverts seulement s'ils étaient coupés ; un fond qui vient de (re)démarrer les a déjà lancés.
+  else if (pluginsCoupesAvant && fondAvant && fondDemarre) {
+    plugins.demarrer({ log: (m) => console.log(m) })
+      .then((liste) => { const actifs = liste.filter((p) => p.active).map((p) => p.name); if (actifs.length) console.log(`  plugins : ${actifs.join(', ')}`); })
+      .catch((e) => console.log(`[plugins] ${e.message}`))
+      // Les lancements suspendus pendant la coupure reprennent, leurs nœuds de nouveau au catalogue.
+      .then(() => pipelines.moteur.demarrage())
+      .catch((e) => console.log(`[pipelines] ${e.message}`));
+  }
+  pluginsCoupesAvant = coupes;
   annoncerPolitique();
 });
 

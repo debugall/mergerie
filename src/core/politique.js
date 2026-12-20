@@ -154,7 +154,9 @@ function calculer(maintenant = new Date()) {
   let fichier = null;
   let systeme = false;
   if (fs.existsSync(FICHIER_SYSTEME)) { fichier = FICHIER_SYSTEME; systeme = true; }
-  else if (FICHIER_VARIABLE) fichier = FICHIER_VARIABLE;
+  /* Exigée, la politique ne peut venir que du dossier système : sinon n'importe qui satisferait l'exigence
+     avec un fichier et une clé à lui. */
+  else if (FICHIER_VARIABLE && !EXIGEE) fichier = FICHIER_VARIABLE;
   /* Le fichier désigné par la variable et absent vaut « pas de politique » : c'est ainsi qu'un
      test la retire. Seule l'exigence (`MERGERIE_SECURITY_POLICY=managed`) rend l'absence fatale. */
   if (!fichier || (!systeme && !fs.existsSync(fichier))) {
@@ -233,6 +235,11 @@ function etat(maintenant = new Date()) {
 }
 
 const appliquee = () => courant.etat === 'appliquee';
+/* LES PLUGINS SONT COUPÉS dès qu'une politique est présente ou exigée, QUEL QUE SOIT SON ÉTAT, sauf si elle dit
+   explicitement `plugins.actifs: true`. En mode restreint, ce paramètre ne peut pas être lu : couper est la seule
+   réponse sûre — un poste dont la signature est cassée n'exécute pas du code que la DSI a peut-être interdit. */
+const pluginsCoupes = () => courant.etat !== 'absente'
+  && !(courant.etat === 'appliquee' && courant.doc.plugins && courant.doc.plugins.actifs === true);
 const restreint = () => courant.etat === 'restreint';
 /** Pas de politique, ou une politique valide : ce qui n'a besoin que de « pas restreint ». */
 const valide = () => !restreint();
@@ -366,7 +373,7 @@ courant = calculer();
 
 module.exports = {
   NOM, FICHIER_SYSTEME, FICHIER_VARIABLE, EXIGEE, RELECTURE_MS, JOURS_ALERTE,
-  relire, etat, appliquee, restreint, valide, doc, parametre, surChangement,
+  relire, etat, appliquee, restreint, valide, pluginsCoupes, doc, parametre, surChangement,
   demarrerRelecture, arreterRelecture,
   imposes, superposer, contraindre, violation, ecarts, signalerRefus, normaliserUrl, hoteDe,
   // exposés pour les tests unitaires

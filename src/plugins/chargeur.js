@@ -27,6 +27,7 @@ const horloge = require('./horloge');
 const events = require('../core/events');
 const garde = require('./garde-require');
 const pageplugins = require('./pageplugins');
+const politique = require('../core/politique');
 
 const RACINE = path.join(__dirname, '..', '..');
 /* Le dossier des plugins embarqués : celui du dépôt — ou, pour les tests d'extériorité, un autre
@@ -78,7 +79,16 @@ function scanner(dir, origin) {
 }
 
 /** (Re)lit les dossiers. Un plugin déjà actif dont la version a changé est signalé (`updateAvailable`). */
+/* LA POLITIQUE DE L'ORGANISATION COUPE LES PLUGINS (secu_action_plan.md, P3.1) : ni découverte, ni activation, ni
+   worker. Rien n'est effacé — `plugin_state` et les tables des plugins restent, pour que le retrait de la
+   politique rende l'état d'avant. */
+function exigerPluginsPermis() {
+  if (!politique.pluginsCoupes()) return;
+  politique.signalerRefus('plugins');
+  throw Object.assign(new Error('plugins désactivés par la politique de l’organisation'), { status: 403, code: 'POLITIQUE_PLUGINS' });
+}
 function decouvrir() {
+  if (politique.pluginsCoupes()) return [];
   const trouves = [...scanner(EMBARQUES, 'builtin'), ...scanner(dossierUser(), 'user')];
   const vus = new Set();
   for (const t of trouves) {
@@ -117,6 +127,7 @@ function dependancesManquantes(f) {
 }
 
 async function activer(nom, { persister = true } = {}) {
+  exigerPluginsPermis();
   const f = fiches.get(nom);
   if (!f) throw Object.assign(new Error(`plugin inconnu : ${nom}`), { status: 404 });
   if (f.actif) return f;
@@ -228,6 +239,8 @@ function pret(ms = 10_000) {
 /** Au démarrage : découverte, puis activation de ce qui est activé — dans l'ordre des dépendances. */
 async function demarrerPlugins({ log } = {}) {
   if (log) journal = log;
+  // Coupés : une liste vide, jamais une exception — `app.ready` part à la suite de cette promesse.
+  if (politique.pluginsCoupes()) return [];
   decouvrir();
   const aActiver = [...fiches.values()].filter((f) => f.enabled);
   const faits = new Set();
@@ -246,6 +259,8 @@ async function demarrerPlugins({ log } = {}) {
 
 /** À l'arrêt : deactivate() partout, sans toucher à l'état persisté. */
 async function arreter() {
+  // Un démarrage en cours finit d'abord : sinon un plugin activé après ce parcours resterait actif.
+  await pret();
   for (const [nom, f] of fiches) if (f.actif) await desactiver(nom, { persister: false, raison: 'arrêt' }).catch(() => {});
   horloge.arreter();
 }
@@ -262,6 +277,7 @@ function copierDossier(src, dst) {
 
 /** Installe depuis un dossier local : manifeste vérifié AVANT copie. Désactivé par défaut. */
 function installerDepuisDossier(source, { memoriser = true } = {}) {
+  exigerPluginsPermis();
   const src = path.resolve(String(source || ''));
   if (!src || !fs.existsSync(src) || !fs.statSync(src).isDirectory()) throw Object.assign(new Error('dossier introuvable'), { status: 400 });
   const lu = manifesteMod.lire(src);
@@ -299,6 +315,7 @@ async function cloner(url, ref) {
 
 /** Installe depuis une URL git : clone, manifeste vérifié, puis copie. L'adresse est gardée pour « Mettre à jour ». */
 async function installerDepuisGit(url, ref) {
+  exigerPluginsPermis();
   const c = await cloner(url, ref);
   try {
     const f = installerDepuisDossier(c.racine, { memoriser: false });
@@ -310,6 +327,7 @@ async function installerDepuisGit(url, ref) {
 /** METTRE À JOUR : rejoue l'installation depuis la même source — clone d'abord (un échec réseau laisse le plugin intact), puis désactive, remplace le dossier,
     réactive s'il l'était. Données, réglages et secrets ne bougent pas ; les migrations du plugin en attente se jouent à l'activation. */
 async function mettreAJour(nom) {
+  exigerPluginsPermis();
   const f = fiches.get(nom);
   if (!f) throw Object.assign(new Error(`plugin inconnu : ${nom}`), { status: 404 });
   if (f.origin === 'builtin') throw Object.assign(new Error('un plugin embarqué se met à jour avec Mergerie'), { status: 409 });
@@ -455,6 +473,7 @@ function ecrireReglages(nom, patch) {
 function reset() { fiches.clear(); dossierUtilisateur = null; }
 
 module.exports = {
+  exigerPluginsPermis,
   decouvrir, activer, desactiver, demarrer, pret, arreter, installerDepuisDossier, installerDepuisGit, mettreAJour, desinstaller,
   fiche, liste, actifsPourPage, routesDe, semerDemo, reglagesPourEcran, lireSecretPourCopie, ecrireReglages, dossierUser, reset,
   EMBARQUES, pageplugins,

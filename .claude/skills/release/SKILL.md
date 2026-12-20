@@ -86,7 +86,13 @@ Le flag est indispensable : `npm version` créerait sinon un commit et un tag no
 ```bash
 npm run check     # garde-fous front + parité i18n
 npm test          # doit être vert en totalité
+scripts/test-plugins.sh   # les plugins voisins : ils n'ont pas de CI, c'est leur seul filet
 ```
+
+`scripts/test-plugins.sh` lance, pour chaque dossier voisin qui porte un `plugin.json` (liste affichée au début),
+`npm test` puis `npm run test:e2e` contre CE Mergerie, et échoue sur une mise de côté dont la raison n'est pas
+acceptée. À lancer sur un poste **sans** politique de sécurité système (sous politique, les plugins sont coupés).
+Obligatoire avant toute release qui touche `sdk/` ou une primitive du `ctx`, et avant de publier le SDK.
 
 Puis un passage **réel** en mode démo — c'est ce qui attrape ce que les tests ne voient pas
 (un rendu cassé, une clé i18n manquante à l'écran, une donnée de seed incohérente) :

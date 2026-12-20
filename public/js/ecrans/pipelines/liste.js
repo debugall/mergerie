@@ -179,7 +179,7 @@ function plCompterAToi() { return plAToiDe(PL.ouverts).length; }
 
 function plLignePipeline(p) {
   const d = p.dernier;
-  const sous = [tr('plui.pl.noeuds', { n: p.noeuds, count: p.noeuds }), p.draft ? tr('plui.pl.brouillon') : '', p.builtin ? tr('plui.pl.livre') : '', p.shared ? tr('plui.pl.partage') : ''].filter(Boolean).join(' · ');
+  const sous = [tr('plui.pl.noeuds', { n: p.noeuds, count: p.noeuds }), p.suspendu ? tr('plui.pl.suspendu') : '', p.draft ? tr('plui.pl.brouillon') : '', p.builtin ? tr('plui.pl.livre') : '', p.shared ? tr('plui.pl.partage') : ''].filter(Boolean).join(' · ');
   const decl = plNomType(p.declencheur);
   const armer = p.automatique ? `<button type="button" class="pl-tag pl-bascule${p.enabled ? ' pl-vert' : ''}" data-action="pl-armer" data-uid="${esc(p.uid)}" data-on="${p.enabled ? 1 : 0}" aria-pressed="${p.enabled ? 'true' : 'false'}" title="${esc(tr(p.enabled ? 'plui.decl.desarmer-titre' : 'plui.decl.armer-titre'))}">${esc(tr(p.enabled ? 'plui.decl.arme' : 'plui.decl.desarme'))}</button>` : '';
   const dernier = d
@@ -190,7 +190,7 @@ function plLignePipeline(p) {
     <div class="pl-decl"><span class="pl-tag${p.automatique ? ' pl-violet' : ''}">${esc(decl)}</span>${armer}</div>
     <div class="pl-dernier">${dernier}</div>
     <div class="pl-actions">
-      <button type="button" class="btn btn-sm btn-primary" data-action="pl-lancer" data-uid="${esc(p.uid)}"${p.draft ? ` disabled title="${esc(tr('plui.pl.brouillon-titre'))}"` : ` title="${esc(tr('plui.act.lancer-titre'))}"`}><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('plui.act.lancer'))}</button>
+      <button type="button" class="btn btn-sm btn-primary" data-action="pl-lancer" data-uid="${esc(p.uid)}"${p.suspendu ? ` disabled title="${esc(tr('plui.pl.suspendu-titre'))}"` : p.draft ? ` disabled title="${esc(tr('plui.pl.brouillon-titre'))}"` : ` title="${esc(tr('plui.act.lancer-titre'))}"`}><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('plui.act.lancer'))}</button>
       <button type="button" class="btn btn-sm" data-action="pl-modifier" data-uid="${esc(p.uid)}">${esc(tr(p.builtin ? 'plui.act.voir' : 'plui.act.modifier'))}</button>
       <button type="button" class="btn btn-sm" data-action="pl-dupliquer" data-uid="${esc(p.uid)}">${esc(tr('plui.act.dupliquer'))}</button>
       <button type="button" class="btn btn-sm btn-icon" data-action="pl-exporter" data-uid="${esc(p.uid)}" title="${esc(tr('plui.act.exporter'))}" aria-label="${esc(tr('plui.act.exporter'))}"><svg class="ico ico-sm"><use href="#i-download"/></svg></button>

@@ -80,9 +80,27 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
 | `forges.hotes_autorises` | une nouvelle URL de forge, Jira ou Confluence hors liste est refusée |
 | `partage.actif: false` | la synchronisation du dépôt de données partagé ne tourne pas |
 | `partage.depot_impose` | la synchronisation ne tourne que si l'`origin` du clone est ce dépôt ; on ne peut se rattacher qu'à lui |
+| `plugins.actifs` | **seul `true` autorise les plugins** : absent ou `false`, ils sont coupés (voir *Plugins*) |
+
+### Plugins
+
+Dès qu'une politique est présente — ou exigée par `MERGERIE_SECURITY_POLICY=managed` —, **quel que soit son
+état**, les plugins sont coupés, sauf si elle dit `"plugins": { "actifs": true }`. En mode restreint, ils le sont
+toujours : un document dont la signature est cassée ne peut pas les autoriser.
+
+- Aucun plugin n'est découvert ni activé, aucun worker n'est créé. Une politique déposée pendant que Mergerie
+  tourne les arrête (`deactivate()`), sans redémarrage.
+- Réglages → Plugins affiche *Désactivé par votre organisation*. Toute écriture (installer, activer, mettre à
+  jour, désinstaller, réglages, secrets) et toute route ou fichier d'un plugin répondent 403 ; chaque refus est
+  journalisé (`politique.refus`).
+- Les nœuds de pipeline des plugins quittent le catalogue. Un pipeline qui en utilise un est **suspendu** : ni
+  lancé, ni armé, ni réévalué par le moteur, ni déclenché ; on ne peut l'enregistrer qu'en retirant ce nœud.
+  Le dupliquer, le supprimer, arrêter un lancement restent permis.
+- **Rien n'est effacé** : état d'activation, réglages, secrets et tables des plugins restent. Une politique qui
+  les autorise de nouveau, ou son retrait, les rend tels qu'ils étaient, et les lancements suspendus reprennent.
 
 Les autres paramètres sont lus et validés dès maintenant ; leur application arrive avec les chantiers
-suivants du plan de sécurité (contrôle des binaires et des versions au lancement, plugins,
+suivants du plan de sécurité (contrôle des binaires et des versions au lancement,
 vérificateurs, réseau, audit, secrets).
 
 ### Superposer à la lecture, refuser à l'écriture
@@ -162,7 +180,8 @@ démarrage, Mergerie rappelle dans son journal que ces droits sont à la charge 
 ## Tests et développement
 
 `MERGERIE_POLICY_FILE` désigne un autre fichier de politique, **seulement quand aucun fichier système
-n'existe**, dispensé du contrôle de propriétaire (signature, schéma et expiration restent vérifiés).
+n'existe** et que `MERGERIE_SECURITY_POLICY=managed` n'est pas posée, dispensé du contrôle de propriétaire
+(signature, schéma et expiration restent vérifiés).
 Elle sert aux tests ; elle ne peut ni retirer ni remplacer la politique de la DSI. Conséquence : sur un
 poste qui porte une politique système, la suite de tests de Mergerie et celle des plugins ne tournent
 pas normalement — elles se jouent sur la CI et sur un poste sans politique.

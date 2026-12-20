@@ -23,6 +23,7 @@ const stock = require('./stock');
 const donnees = require('./donnees');
 const actions = require('./actions');
 const depots = require('./depots');
+const suspendus = require('./suspendus');
 const { EVENEMENTS, EVENEMENTS_SUR_DEMANDE } = require('./noeuds/declencheurs');
 
 const TOLERANCE_CRENEAU_MS = 10 * 60000;
@@ -38,7 +39,9 @@ function declencheurDe(p) {
   for (const c of d.champs) if (params[c.cle] === undefined && c.defaut !== undefined) params[c.cle] = c.defaut;
   return { noeud: n, type: n.type, params };
 }
-const armes = (type) => donnees.tous().filter((p) => p.enabled && !p.draft).map((p) => ({ p, d: declencheurDe(p) })).filter((x) => x.d && (!type || x.d.type === type));
+/* Par ici passent TOUTES les entrées des déclencheurs — horaires, événements, tickets, file d'attente : un pipeline
+   suspendu par la politique (P3.1) n'en reçoit aucune, sans quoi un événement remplacerait son lancement en attente. */
+const armes = (type) => donnees.tous().filter((p) => p.enabled && !p.draft && !suspendus.suspendu(p.definition)).map((p) => ({ p, d: declencheurDe(p) })).filter((x) => x.d && (!type || x.d.type === type));
 
 /* Refusé à l'activation : écrire dehors dans un pipeline déclenché tout seul, sans l'avoir coché. */
 function controlerActivation(p) {

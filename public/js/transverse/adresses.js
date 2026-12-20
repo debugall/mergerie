@@ -205,11 +205,14 @@ function handleNotifEvent(e, p) {
         () => (e.mr_id ? navMrReport(e.mr_id) : navReviews('reviewed')));
       break;
     // Un lancement de pipeline (« à toi », fini, note) : son écran compose la notification ; sinon, un genre de plugin.
-    default: if (!plNotifier(e, p, showNotif)) pluginsNotif(e, p); break;
+    default: if (!plNotifierSiCharge(e, p, showNotif)) pluginsNotif(e, p); break;
   }
 }
 
 let notifCursor = null; // dernier id vu ; null = pas encore initialisé (on ne rejoue pas l'historique)
+/* Le premier relevé peut revenir pendant que la page charge encore ses scripts : ceux de l'écran Pipelines, plus bas dans
+   le manifeste, ne sont alors pas évalués, et `plNotifier` n'existe pas encore. L'écran se rechargera de lui-même. */
+const plNotifierSiCharge = (e, p, montrer) => (typeof plNotifier === 'function' ? plNotifier(e, p, montrer) : /^pipeline_/.test(e.type));
 async function pollNotifications() {
   let d;
   try { d = await api('/notifications?after=' + (notifCursor == null ? '' : notifCursor)); } catch { return; }
@@ -226,7 +229,7 @@ async function pollNotifications() {
   // De même pour une opération git aboutie : l'écran Git relit ses listes de refs (branches supprimées, créées).
   for (const e of (d.events || []).filter((x) => x.type === 'git_done')) document.dispatchEvent(new CustomEvent('mergerie:git-done', { detail: e }));
   // …et pour un lancement de pipeline : la liste et les badges suivent, notification affichée ou non.
-  if (p.muted || notifPermission() !== 'granted') for (const e of (d.events || [])) plNotifier(e, p, null);
+  if (p.muted || notifPermission() !== 'granted') for (const e of (d.events || [])) plNotifierSiCharge(e, p, null);
   // Muet ou permission non accordée : on avance quand même le curseur (pas d'accumulation).
   if (!p.muted && notifPermission() === 'granted') {
     for (const e of (d.events || [])) handleNotifEvent(e, p);
