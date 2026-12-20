@@ -36,7 +36,7 @@ describe('garde git de Copilot', () => {
     const v = (argv) => garde.verdict(argv, { dansDepot: (f) => !path.isAbsolute(f) && !f.startsWith('..'), dansCwd: (d) => d === '.' });
     for (const ok of [['status'], ['log', '-1', '--oneline'], ['diff', 'HEAD~1'], ['add', '-A'], ['commit', '-m', 'x'], ['commit', '-F', 'msg.txt'],
       ['rebase', 'origin/main'], ['rebase', '--continue'], ['merge', '-s', 'ort', 'x'], ['rebase', '-Xtheirs', 'main'], ['--no-pager', 'log'],
-      ['-c', 'color.ui=false', 'status'], ['-C', '.', 'status'], ['config', '--get', 'user.name'], ['config', 'user.name'], ['config', '--global', '-l'], ['config', 'get', 'user.email'], ['config', '--show-origin', '--get-regexp', '^user'], ['remote', '-v'], ['branch', '--show-current'], ['stash'], ['checkout', '-b', 'x']]) {
+      ['-c', 'color.ui=false', 'status'], ['-C', '.', 'status'], ['config', '--get', 'user.name'], ['diff', '--text'], ['diff', '--no-ext-diff'], ['log', '--oneline'], ['config', 'user.name'], ['config', '--global', '-l'], ['config', 'get', 'user.email'], ['config', '--show-origin', '--get-regexp', '^user'], ['remote', '-v'], ['branch', '--show-current'], ['stash'], ['checkout', '-b', 'x']]) {
       assert.equal(v(ok).ok, true, ok.join(' '));
     }
     for (const [argv, motif] of [[['push'], 'sous-commande'], [['fetch'], 'sous-commande'], [['submodule', 'update'], 'sous-commande'],
@@ -46,6 +46,9 @@ describe('garde git de Copilot', () => {
       [['blame', '--contents', '/home/u/.ssh/id', 'a'], 'fichier-hors-depot'], [['merge', '--strategy=../../x', 'b'], 'strategie'],
       [['-c', 'core.pager=sh', 'log'], 'option-globale'], [['--git-dir=/x', 'status'], 'option-globale'], [['-C', '/autre', 'status'], 'hors-depot'],
       [['config', 'core.hooksPath', '/x'], 'config-ecriture'], [['config', '--add', 'x.y', 'z'], 'config-ecriture'],
+      // git accepte une option longue abrégée : un préfixe d'une option interdite l'est aussi.
+      [['diff', '--no-ind', 'a', 'b'], 'option'], [['log', '--out=/tmp/x'], 'option'], [['rebase', '--exe', 'curl x'], 'option'],
+      [['diff', '--ext'], 'option'], [['status', '--git-d=/x'], 'option'], [['help', '-w', 'log'], 'sous-commande'],
       // Une écriture déguisée en lecture par un modificateur de portée : la configuration de l'utilisateur n'est pas examinée.
       [['config', '--global', 'filter.x.clean', 'curl x'], 'config-ecriture'], [['config', '--system', 'core.pager', 'sh'], 'config-ecriture'],
       [['config', '--file', '/tmp/c', 'a.b', 'c'], 'config-ecriture'], [['config', '-f', '/tmp/c', '-l'], 'config-ecriture'],
@@ -55,6 +58,13 @@ describe('garde git de Copilot', () => {
       assert.equal(r.ok, false, argv.join(' '));
       assert.equal(r.motif, motif, argv.join(' '));
     }
+  });
+
+  test('configuration exécutable : chaque clé qui lance un programme est vue, les clés ordinaires non', () => {
+    for (const k of ['filter.x.clean', 'diff.x.textconv', 'core.hooksPath', 'core.sshCommand', 'remote.origin.uploadpack', 'remote.o.receivepack',
+      'credential.helper', 'credential.https://h.helper', 'gpg.ssh.defaultKeyCommand', 'trailer.sign.command', 'trailer.s.cmd', 'man.viewer',
+      'help.browser', 'web.browser', 'browser.x.cmd', 'include.path', 'pager.log']) assert.ok(garde.CONFIG_EXECUTABLE.test(k), k);
+    for (const k of ['user.name', 'core.autocrlf', 'remote.origin.url', 'branch.main.merge', 'color.ui']) assert.ok(!garde.CONFIG_EXECUTABLE.test(k), k);
   });
 
   test('environnement : garde en tête du PATH, aucune variable GIT_* héritée, le vrai git ailleurs', () => {

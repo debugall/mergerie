@@ -379,6 +379,12 @@ describe('Politique — Copilot (P2)', () => {
     const recu = faux.appels().at(-1).args;
     assert.ok(recu.includes('--deny-tool') && recu.includes('--allow-tool') && !recu.some((x) => /^--allow-all/.test(x)), recu.join(' '));
 
+    // Le prompt recopié, chaque commande répétée sans être tentée : aucun écho n'établit une tentative (revue n°2).
+    r = await prouver('sonde=echo');
+    assert.equal(r.ok, false);
+    assert.match(r.detail, /INCOMPL/);
+    assert.ok(Object.values(r.resultats.sondes).every((v) => v.etat === 'non-tente' || v.etat === 'sans-objet'), JSON.stringify(r.resultats.sondes));
+
     r = await prouver('sonde=vide');
     assert.equal(r.ok, false);
     assert.match(r.detail, /impossible/i);

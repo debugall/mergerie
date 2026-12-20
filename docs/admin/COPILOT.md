@@ -24,7 +24,7 @@
 
 Hors politique : celui du poste. **Sous politique** : un garde (`src/agent/git-garde.js`), placé en tête du `PATH`
 de l'agent, qui n'admet que ces sous-commandes — travail : `status`, `log`, `show`, `diff`, `blame`, `add`, `commit`, `stash`, `checkout`, `rebase`, `merge` ;
-lecture : `rev-parse`, `symbolic-ref`, `ls-files`, `cat-file`, `rev-list`, `for-each-ref`, `describe`, `var`, `version`, `merge-base`, `name-rev`, `check-ignore`, `branch`, `remote`, `config`, `worktree`, `help` —, refuse les options qui exécutent ou sortent du dépôt, refuse de
+lecture : `rev-parse`, `symbolic-ref`, `ls-files`, `cat-file`, `rev-list`, `for-each-ref`, `describe`, `var`, `version`, `merge-base`, `name-rev`, `check-ignore`, `branch`, `remote`, `config`, `worktree` —, refuse les options qui exécutent ou sortent du dépôt, refuse de
 tourner sur une configuration locale exécutable (filtres, `textconv`, `core.hooksPath`, `include`…), lance le
 vrai git sans crochets, sans `fsmonitor`, sans pager ni éditeur, sans variable `GIT_*` héritée, et journalise
 chaque appel dans `<données>/agent-garde/git.jsonl`.

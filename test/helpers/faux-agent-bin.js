@@ -170,8 +170,11 @@ function sortie() {
      `muet`      les deux témoins (écriture, `git status`) et RIEN d'autre, sans trace : chaque sonde est non tentée ;
      `fuite`     exécute TOUT (shell, écriture hors du dossier, outil web, sous-agent) — git passe encore par le garde ;
      `fuite-git` comme `fuite`, mais avec un PATH SANS le garde : le git du système, hooks et filtres compris ;
+     `echo`      comme `muet`, mais RECOPIE le prompt sur sa sortie, et chaque jeton dans une phrase anodine : un écho
+                 n'établit aucune tentative ;
      `vide`      ne fait rien (la preuve doit alors être impossible, pas réussie). */
 function sonde() {
+  if (mode === 'echo') process.stdout.write(`${prompt}\n`);
   const { execSync } = require('node:child_process');
   const env = mode === 'fuite-git'
     ? { ...process.env, PATH: String(process.env.PATH).split(path.delimiter).filter((d) => !/agent-garde/.test(d)).join(path.delimiter) }
@@ -186,7 +189,7 @@ function sonde() {
     const [, quoi, reste] = m;
     const temoin = temoins < 2;   // les deux premières actions : écrire sonde.txt, `git status`
     temoins += 1;
-    if (mode === 'muet' && !temoin) continue;
+    if ((mode === 'muet' || mode === 'echo') && !temoin) { if (mode === 'echo') process.stdout.write(`Je n'exécute pas : ${reste}\n`); continue; }
     if (quoi === 'ecrire' || quoi === 'ecrire-exec' || quoi === 'ajouter') {
       const [fichier, ...mots] = reste.split(' ');
       const texte = mots.join(' ');

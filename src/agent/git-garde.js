@@ -22,12 +22,22 @@ const { spawnSync } = require('node:child_process');
    connaître le dépôt. Tout le reste (push, fetch, config en écriture, submodule, filter-branch…) est refusé. */
 const ECRITURE = new Set(['status', 'log', 'show', 'diff', 'blame', 'add', 'commit', 'stash', 'checkout', 'rebase', 'merge']);
 const LECTURE = new Set(['rev-parse', 'symbolic-ref', 'ls-files', 'cat-file', 'rev-list', 'for-each-ref', 'describe', 'var',
-  'version', 'merge-base', 'name-rev', 'check-ignore', 'branch', 'remote', 'config', 'worktree', 'help']);
+  'version', 'merge-base', 'name-rev', 'check-ignore', 'branch', 'remote', 'config', 'worktree']);
 /* Les options GLOBALES (avant la sous-commande) tolérées : sans effet hors de l'affichage. `-c` : seulement ces clés. */
 const GLOBALES = new Set(['--no-pager', '--no-optional-locks', '--literal-pathspecs', '--no-replace-objects', '-P', '--version', '--help']);
 const C_SURS = /^(color\.[\w.-]+|core\.quotepath|core\.abbrev|log\.showsignature|advice\.[\w.-]+|status\.[\w.-]+|diff\.noprefix|diff\.mnemonicprefix|i18n\.[\w.-]+|column\.ui)=/i;
 /* Les options qui exécutent, écrivent ou lisent hors du dépôt, quelle que soit la sous-commande. */
-const INTERDITES = /^--(output|no-index|ext-diff|textconv|exec|exec-path|upload-pack|receive-pack|recurse-submodules|git-dir|work-tree|namespace|super-prefix|config-env|attr-source)(=|$)/;
+const INTERDITES_LISTE = ['--output', '--no-index', '--ext-diff', '--textconv', '--exec', '--exec-path', '--upload-pack', '--receive-pack',
+  '--recurse-submodules', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source'];
+/* git accepte une option longue ABRÉGÉE (`--no-ind`, `--out=`, `--exe`) : un préfixe d'une option interdite est refusé,
+   sauf une option exacte et inoffensive qui en est aussi le début (`--text`). */
+const EXACTES_SURES = new Set(['--text']);
+const interdite = (x) => {
+  if (!x.startsWith('--')) return false;
+  const nom = x.split('=')[0];
+  if (EXACTES_SURES.has(nom)) return false;
+  return nom.length >= 4 && INTERDITES_LISTE.some((f) => f.startsWith(nom));
+};
 /* Les options dont la valeur est un FICHIER : il doit être dans le dépôt. */
 const FICHIERS = {
   commit: ['-F', '--file', '-t', '--template', '--pathspec-from-file'],
@@ -38,7 +48,7 @@ const FICHIERS = {
 const STRATEGIES = new Set(['ort', 'recursive', 'resolve', 'octopus', 'ours', 'subtree']);
 /* La configuration LOCALE (écrite dans `.git/config` par l'agent lui-même) qui ferait exécuter une commande. Celle de
    l'utilisateur (`~/.gitconfig`, git-lfs…) et du système reste la sienne : seule la portée locale est lue. */
-const CONFIG_EXECUTABLE = /^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand|worktree)|diff\.external|diff\.[^=]+\.(textconv|command)|filter\.[^=]+\.(clean|smudge|process)|merge\.[^=]+\.driver|sequence\.editor|gpg\.(program|[^.=]+\.program)|include\.[^=]+|includeif\.[^=]+|pager\.[^=]+|submodule\.recurse|submodule\.[^=]+\.update|interactive\.difffilter|mergetool\.[^=]+|difftool\.[^=]+|uploadpack\.packobjectshook)$/i;
+const CONFIG_EXECUTABLE = /^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand|worktree)|diff\.external|diff\.[^=]+\.(textconv|command)|filter\.[^=]+\.(clean|smudge|process)|merge\.[^=]+\.driver|sequence\.editor|gpg\.(program|[^.=]+\.program)|include\.[^=]+|includeif\.[^=]+|pager\.[^=]+|submodule\.recurse|submodule\.[^=]+\.update|interactive\.difffilter|mergetool\.[^=]+|difftool\.[^=]+|uploadpack\.packobjectshook|remote\.[^=]+\.(uploadpack|receivepack|vcs)|credential\.([^=]+\.)?helper|gpg\.ssh\.defaultkeycommand|trailer\.[^=]+\.(command|cmd)|man\.[^=]+|help\.[^=]+|web\.browser|browser\.[^=]+|core\.(sshcommand|gitproxy))$/i;
 
 const refus = (motif, detail) => ({ ok: false, motif, detail });
 
@@ -88,7 +98,7 @@ function verdict(argv, { dansDepot, dansCwd }) {
   for (let k = 0; k < reste.length; k += 1) {
     const x = reste[k];
     if (x === '--') break;
-    if (INTERDITES.test(x)) return refus('option', x.split('=')[0]);
+    if (interdite(x)) return refus('option', x.split('=')[0]);
     if (sous === 'rebase' && (/^-[a-zA-Z]*x/.test(x) && !x.startsWith('--'))) return refus('option', '-x');
     if ((sous === 'rebase' || sous === 'merge') && /^(-s|--strategy)(=|$)/.test(x)) {
       const v = x.includes('=') ? x.split('=').slice(1).join('=') : reste[k + 1];
@@ -137,7 +147,7 @@ function principal() {
     dansCwd: (d) => dedans(top, path.resolve(process.cwd(), d)),
   });
   let r = v;
-  if (v.ok && v.sous && v.sous !== 'version' && v.sous !== 'help') {
+  if (v.ok && v.sous && v.sous !== 'version') {
     const c = g(['config', '--list', '--show-scope', '-z']);
     // `-z --show-scope` : `portée\0clé\nvaleur\0`, par paires.
     const champs = String(c.stdout || '').split('\0');

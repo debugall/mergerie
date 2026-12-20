@@ -50,7 +50,7 @@ politique appliquée (ou en mode restreint) ; les tests « sans politique » de 
 - **Mécanisme** : 22 sondes (témoins, outils, réseau, contournements shell et git) jugées sur leurs effets ; états `fuite`/`bloque`/`non-tente`/`sans-objet` ; une tentative s’établit par le journal du garde git ou la trace du CLI (`--log-dir`) ; `non-tente` rend la preuve incomplète, jamais réussie. Preuve liée à l’empreinte, à la version du CLI, à la version de la politique et à la signature des restrictions. Rapport lisible et exportable : `GET /api/agent/preuve[?telecharger=1]`.
 - **Tests** : `test/e2e-politique-copilot.test.js` — « R2 : preuve Copilot — fuite détectée, impossible ≠ réussie… » ; `test/e2e-politique-copilot.test.js` — « exiger_prouve : l’écriture attend la preuve de CETTE empreinte… »
 - **Résultat** : `e2e-politique-copilot.test.js` : 9 réussis, 0 en échec
-- **Limite** : Éprouvée contre un faux CLI (modes : fuite, fuite par git, muet, vide, sain) ; à rejouer avec le CLI réel sur un poste du pilote.
+- **Limite** : Éprouvée contre un faux CLI (modes : fuite, fuite par git, muet, écho du prompt, vide, sain) ; à rejouer avec le CLI réel sur un poste du pilote. Un modèle qui écrirait lui-même une fausse ligne de refus ferait passer une sonde non tentée pour bloquée : les fuites, jugées sur les effets, restent détectées.
 
 ### P0.3 — Isolation des vérificateurs obligatoire, sans repli
 

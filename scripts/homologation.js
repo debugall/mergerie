@@ -40,7 +40,7 @@ const ACTIONS = [
     ['src/agent/preuve-copilot.js', 'src/app/routes/agents.js', 'src/agent/conformite.js'],
     '22 sondes (témoins, outils, réseau, contournements shell et git) jugées sur leurs effets ; états `fuite`/`bloque`/`non-tente`/`sans-objet` ; une tentative s’établit par le journal du garde git ou la trace du CLI (`--log-dir`) ; `non-tente` rend la preuve incomplète, jamais réussie. Preuve liée à l’empreinte, à la version du CLI, à la version de la politique et à la signature des restrictions. Rapport lisible et exportable : `GET /api/agent/preuve[?telecharger=1]`.',
     [['e2e-politique-copilot.test.js', 'R2 : preuve Copilot — fuite détectée, impossible ≠ réussie'], ['e2e-politique-copilot.test.js', 'exiger_prouve : l’écriture attend la preuve de CETTE empreinte']],
-    'Éprouvée contre un faux CLI (modes : fuite, fuite par git, muet, vide, sain) ; à rejouer avec le CLI réel sur un poste du pilote.'],
+    'Éprouvée contre un faux CLI (modes : fuite, fuite par git, muet, écho du prompt, vide, sain) ; à rejouer avec le CLI réel sur un poste du pilote. Un modèle qui écrirait lui-même une fausse ligne de refus ferait passer une sonde non tentée pour bloquée : les fuites, jugées sur les effets, restent détectées.'],
   ['P0.3', 'Isolation des vérificateurs obligatoire, sans repli',
     ['src/verify/isolation.js', 'src/verify/verifyrun.js', 'src/verify/politique-verif.js'],
     '`sandbox-exec` (macOS) ou `bubblewrap` (Linux) ; outil absent ou Windows : refus, jamais de repli. Un seul point d’exécution (`verifyrun`), quelle que soit l’origine (main, automatique, pipeline, chaîne).',
