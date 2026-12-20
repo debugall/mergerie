@@ -38,7 +38,8 @@
     "public",
     "plugins",
     "sdk",
-    "scripts/demo-seed.js"
+    "scripts/demo-seed.js",
+    "scripts/signer-politique.js"
   ],
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",

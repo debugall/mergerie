@@ -1,0 +1,374 @@
+'use strict';
+// @ts-check
+/* LA POLITIQUE DE SÉCURITÉ DÉPOSÉE PAR LA DSI (secu_action_plan.md, P0).
+ *
+ * Un fichier `mergerie-policy.json`, signé (Ed25519), posé par l'outil de gestion de postes dans
+ * un dossier système que le développeur ne peut pas modifier. Sa PRÉSENCE fait le mode
+ * administré ; sans lui, Mergerie fonctionne exactement comme avant, et chaque fonction de ce
+ * module répond « rien d'imposé ».
+ *
+ * Trois états :
+ *   - `absente`   : pas de politique, rien ne change (l'usage open source) ;
+ *   - `appliquee` : politique valide, ses valeurs se superposent à la configuration ;
+ *   - `restreint` : politique exigée mais absente, illisible, mal signée, mal possédée ou
+ *                   expirée. Fail-closed : consultation seule, aucune tâche de fond.
+ *
+ * Ce module est dans `core/` : il n'importe que `node:*` et le bus — pas `paths`, qui crée le dossier
+ * de données au chargement : l'outil de signature de la DSI le charge sans base. Il ne connaît pas
+ * la configuration ; `src/data/config.js` lui passe des valeurs et applique ses réponses. */
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const events = require('./events');
+
+const NOM = 'mergerie-policy.json';
+const DOSSIERS_SYSTEME = {
+  darwin: '/Library/Application Support/Mergerie',
+  linux: '/etc/mergerie',
+  win32: path.join(process.env.ProgramData || 'C:\\ProgramData', 'Mergerie'),
+};
+const DOSSIER_SYSTEME = DOSSIERS_SYSTEME[process.platform] || DOSSIERS_SYSTEME.linux;
+const FICHIER_SYSTEME = path.join(DOSSIER_SYSTEME, NOM);
+
+/* Lues UNE FOIS, au chargement, comme `MERGERIE_DATA_DIR`. `MERGERIE_POLICY_FILE` ne sert que
+   quand aucun fichier système n'existe : elle peut AJOUTER une politique, jamais retirer ni
+   remplacer celle de la DSI. */
+const FICHIER_VARIABLE = process.env.MERGERIE_POLICY_FILE ? path.resolve(process.env.MERGERIE_POLICY_FILE) : '';
+const EXIGEE = String(process.env.MERGERIE_SECURITY_POLICY || '').trim().toLowerCase() === 'managed';
+
+const RELECTURE_MS = 5 * 60 * 1000;
+const JOURS_ALERTE = 14;
+const JOUR_MS = 24 * 3600 * 1000;
+
+/* ---------------------------------------------------------------- schéma */
+
+/* Validation stricte : un champ inconnu est refusé — une faute de frappe dans un nom de
+   paramètre serait sinon une règle que la DSI croit posée et qui ne l'est pas. */
+const estObjet = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+const T = {
+  bool: (v) => typeof v === 'boolean',
+  texte: (v) => typeof v === 'string' && v.trim() !== '',
+  entier: (v) => Number.isInteger(v) && v >= 0,
+  listeTextes: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string' && x.trim() !== ''),
+  date: (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v)),
+  url: (v) => typeof v === 'string' && (/^(https?|ssh|git|file):\/\/|^[\w.-]+@[\w.-]+:/.test(v.trim()) || path.isAbsolute(v.trim())),
+  mode: (v) => v === 'secure',
+  versions: (v) => estObjet(v) && Object.values(v).every((x) => typeof x === 'string' && /^\d+(\.\d+)*$/.test(x)),
+  binaires: (v) => Array.isArray(v) && v.every((b) => estObjet(b)
+    && Object.keys(b).every((k) => ['backend', 'chemin', 'sha256'].includes(k))
+    && typeof b.chemin === 'string' && /^[0-9a-f]{64}$/i.test(String(b.sha256 || ''))),
+  commandes: (v) => estObjet(v) && Object.values(v).every((x) => Array.isArray(x) && x.every((h) => /^[0-9a-f]{64}$/i.test(String(h)))),
+  destination: (v) => typeof v === 'string' && (v === 'syslog' || /^syslog:\/\/|^https:\/\//.test(v)),
+};
+const SCHEMA = {
+  version: T.texte,
+  organisation: T.texte,
+  emise_le: T.date,
+  expire_le: T.date,
+  agents: {
+    mode: T.mode, backends_autorises: T.listeTextes, versions_min: T.versions,
+    binaires: T.binaires, args_interdits: T.listeTextes,
+  },
+  plugins: { actifs: T.bool },
+  verificateurs: { automatiques: T.bool, commandes_autorisees: T.commandes },
+  pipelines: { actifs: T.bool },
+  partage: { actif: T.bool, categories: T.listeTextes, depot_impose: T.url },
+  reseau: { exposition: T.bool },
+  audit: { destination: T.destination, retention_jours: T.entier },
+  retention: { historique_jours: T.entier, mr_jours: T.entier },
+  secrets: { coffre_obligatoire: T.bool },
+  mises_a_jour: { autorisees: T.bool },
+  forges: { hotes_autorises: T.listeTextes },
+};
+const OBLIGATOIRES = ['version', 'expire_le'];
+
+function valider(doc) {
+  const erreurs = [];
+  if (!estObjet(doc)) return ['la politique doit être un objet JSON'];
+  for (const k of OBLIGATOIRES) if (!(k in doc)) erreurs.push(`champ obligatoire absent : ${k}`);
+  for (const [k, v] of Object.entries(doc)) {
+    const regle = SCHEMA[k];
+    if (!regle) { erreurs.push(`champ inconnu : ${k}`); continue; }
+    if (typeof regle === 'function') { if (!regle(v)) erreurs.push(`valeur invalide : ${k}`); continue; }
+    if (!estObjet(v)) { erreurs.push(`${k} doit être un objet`); continue; }
+    for (const [sk, sv] of Object.entries(v)) {
+      if (!regle[sk]) erreurs.push(`champ inconnu : ${k}.${sk}`);
+      else if (!regle[sk](sv)) erreurs.push(`valeur invalide : ${k}.${sk}`);
+    }
+  }
+  return erreurs;
+}
+
+/* ---------------------------------------------------------------- intégrité */
+
+/* Le propriétaire : root, et personne d'autre ne peut écrire (ni le groupe ni les autres), pour
+   le fichier, sa signature, la clé et le dossier qui les contient. Pur : reçoit des `fs.Stats`,
+   pour qu'un test le vérifie sans fichier appartenant à root. */
+function proprietaireSur(stats) {
+  return stats.every((s) => s && s.uid === 0 && (s.mode & 0o022) === 0);
+}
+
+const cleDe = (dossier) => path.join(dossier, 'mergerie-policy.pub');
+
+function lireFichier(fichier, { systeme }) {
+  const dossier = path.dirname(fichier);
+  const sig = `${fichier}.sig`;
+  const cle = cleDe(dossier);
+  /* SOUS WINDOWS, `fs.stat().uid` vaut toujours 0 : le contrôle ne vérifierait rien, on ne le fait
+     donc pas. La politique s'applique (signature, schéma et expiration restent vérifiés), et c'est
+     à la DSI de s'assurer des droits du fichier au déploiement — dit dans l'état et à l'écran. */
+  if (systeme && process.platform !== 'win32') {
+    /* FAIL-CLOSED : un fichier absent est refusé plus bas (signature, clé illisibles) ; tout autre échec
+       de lecture des droits refuse la politique plutôt que de sauter le contrôle. */
+    const stats = [];
+    for (const p of [fichier, sig, cle, dossier]) {
+      try { stats.push(fs.statSync(p)); } catch (e) { if (e.code !== 'ENOENT') return { erreur: 'proprietaire' }; }
+    }
+    if (!proprietaireSur(stats)) return { erreur: 'proprietaire' };
+  }
+  let brut;
+  try { brut = fs.readFileSync(fichier); } catch { return { erreur: 'illisible' }; }
+  let signature;
+  let clePublique;
+  try { signature = Buffer.from(fs.readFileSync(sig, 'utf8').trim(), 'base64'); } catch { return { erreur: 'signature' }; }
+  try { clePublique = crypto.createPublicKey(fs.readFileSync(cle, 'utf8')); } catch { return { erreur: 'cle' }; }
+  let ok = false;
+  try { ok = crypto.verify(null, brut, clePublique, signature); } catch { ok = false; }
+  if (!ok) return { erreur: 'signature' };
+  let doc;
+  try { doc = JSON.parse(brut.toString('utf8')); } catch { return { erreur: 'schema', detail: ['JSON illisible'] }; }
+  const erreurs = valider(doc);
+  if (erreurs.length) return { erreur: 'schema', detail: erreurs };
+  return { doc, empreinte: crypto.createHash('sha256').update(brut).digest('hex') };
+}
+
+/* ---------------------------------------------------------------- état */
+
+let courant = { etat: 'absente', raison: null, detail: [], doc: null, origine: null, chemin: null, empreinte: null, lu_le: null };
+const abonnes = [];
+let minuterie = null;
+let derniereAlerte = '';
+
+function calculer(maintenant = new Date()) {
+  const base = { detail: [], doc: null, origine: null, chemin: null, empreinte: null, lu_le: maintenant.toISOString() };
+  let fichier = null;
+  let systeme = false;
+  if (fs.existsSync(FICHIER_SYSTEME)) { fichier = FICHIER_SYSTEME; systeme = true; }
+  else if (FICHIER_VARIABLE) fichier = FICHIER_VARIABLE;
+  /* Le fichier désigné par la variable et absent vaut « pas de politique » : c'est ainsi qu'un
+     test la retire. Seule l'exigence (`MERGERIE_SECURITY_POLICY=managed`) rend l'absence fatale. */
+  if (!fichier || (!systeme && !fs.existsSync(fichier))) {
+    if (EXIGEE) return { ...base, etat: 'restreint', raison: 'absente', chemin: fichier };
+    return { ...base, etat: 'absente', raison: null };
+  }
+  const origine = systeme ? 'systeme' : 'variable';
+  const lu = lireFichier(fichier, { systeme });
+  if (lu.erreur) return { ...base, etat: 'restreint', raison: lu.erreur, detail: lu.detail || [], origine, chemin: fichier };
+  if (Date.parse(lu.doc.expire_le) <= maintenant.getTime()) {
+    return { ...base, etat: 'restreint', raison: 'expiree', doc: lu.doc, origine, chemin: fichier, empreinte: lu.empreinte };
+  }
+  return { ...base, etat: 'appliquee', raison: null, doc: lu.doc, origine, chemin: fichier, empreinte: lu.empreinte };
+}
+
+/* Qui garantit que l'utilisateur ne peut pas modifier le fichier : Mergerie (propriétaire root
+   vérifié), la DSI (Windows : droits posés au déploiement, non lisibles ici), ou personne
+   (`MERGERIE_POLICY_FILE`, réservée aux tests). */
+const droitsDe = (origine, plateforme = process.platform) => {
+  if (origine === 'variable') return 'dispense';
+  return plateforme === 'win32' ? 'dsi' : 'verifies';
+};
+
+const cle = (e) => `${e.etat}|${e.raison || ''}|${e.empreinte || ''}`;
+
+/** Relit et vérifie le fichier ; prévient les abonnés si l'état a changé. Rend l'état. */
+function relire(maintenant = new Date()) {
+  const avant = courant;
+  courant = calculer(maintenant);
+  if (cle(avant) !== cle(courant)) {
+    for (const fn of abonnes) { try { fn(etat(), resume(avant)); } catch (e) { console.log(`[politique] ${e.message}`); } }
+    events.emit('politique.changement', { avant: resume(avant), apres: resume(courant) }).catch(() => {});
+  }
+  alerterExpiration(maintenant);
+  return etat();
+}
+
+function joursRestants(maintenant = new Date()) {
+  if (!courant.doc || courant.etat !== 'appliquee') return null;
+  return Math.max(0, Math.ceil((Date.parse(courant.doc.expire_le) - maintenant.getTime()) / JOUR_MS));
+}
+
+/* Une fois par jour au plus, tant qu'on est à J-14 ou moins : la DSI le voit avant que le parc
+   ne bascule d'un coup. */
+function alerterExpiration(maintenant) {
+  const j = joursRestants(maintenant);
+  if (j == null || j > JOURS_ALERTE) return;
+  const jour = maintenant.toISOString().slice(0, 10);
+  if (derniereAlerte === jour) return;
+  derniereAlerte = jour;
+  events.emit('politique.expiration_proche', { version: courant.doc.version, expire_le: courant.doc.expire_le, jours: j }).catch(() => {});
+}
+
+function resume(e = courant) {
+  return { etat: e.etat, raison: e.raison, version: e.doc ? e.doc.version : null, origine: e.origine };
+}
+
+/** L'état courant, sérialisable (route `GET /api/politique`, audit). */
+function etat(maintenant = new Date()) {
+  const j = joursRestants(maintenant);
+  return {
+    etat: courant.etat,
+    raison: courant.raison,
+    detail: courant.detail,
+    version: courant.doc ? courant.doc.version : null,
+    organisation: courant.doc ? courant.doc.organisation || null : null,
+    expire_le: courant.doc ? courant.doc.expire_le : null,
+    jours_restants: j,
+    expiration_proche: j != null && j <= JOURS_ALERTE,
+    origine: courant.origine,
+    droits: courant.origine ? droitsDe(courant.origine) : null,
+    chemin: courant.chemin,
+    lu_le: courant.lu_le,
+    parametres: courant.etat === 'appliquee' ? courant.doc : null,
+  };
+}
+
+const appliquee = () => courant.etat === 'appliquee';
+const restreint = () => courant.etat === 'restreint';
+/** Pas de politique, ou une politique valide : ce qui n'a besoin que de « pas restreint ». */
+const valide = () => !restreint();
+/** La politique en vigueur (objet du fichier), ou `null`. */
+const doc = () => (appliquee() ? courant.doc : null);
+const parametre = (section, champ) => {
+  const d = doc();
+  return d && d[section] && champ in d[section] ? d[section][champ] : undefined;
+};
+
+function surChangement(fn) { abonnes.push(fn); return () => { const i = abonnes.indexOf(fn); if (i >= 0) abonnes.splice(i, 1); }; }
+
+function demarrerRelecture() {
+  arreterRelecture();
+  minuterie = setInterval(() => relire(), RELECTURE_MS);
+  // Sinon le minuteur garde le processus en vie, et un fichier de test ne rend jamais la main.
+  if (minuterie.unref) minuterie.unref();
+}
+function arreterRelecture() { if (minuterie) clearInterval(minuterie); minuterie = null; }
+
+/* ---------------------------------------------------------------- règles sur la configuration */
+
+/* LES CHAMPS À VALEUR IMPOSÉE UNIQUE : la politique les recouvre à la lecture. Un paramètre qui
+   AUTORISE (`pipelines.actifs: true`) n'impose rien : l'utilisateur garde son choix. */
+function imposes() {
+  const d = doc();
+  if (!d) return {};
+  const out = {};
+  if (d.agents && d.agents.mode === 'secure') out.agent_mode = 'secure';
+  if (d.pipelines && d.pipelines.actifs === false) out.pipelines_enabled = '0';
+  if (d.verificateurs && d.verificateurs.automatiques === false) {
+    out.auto_review_new = '0';
+    out.auto_rereview_stale = '0';
+  }
+  if (d.retention && Number.isInteger(d.retention.historique_jours)) out.retention_days = d.retention.historique_jours;
+  if (d.retention && Number.isInteger(d.retention.mr_jours)) out.mr_retention_days = d.retention.mr_jours;
+  return out;
+}
+
+/** La configuration recouverte par les valeurs imposées. Ne modifie pas son argument. */
+function superposer(cfg) {
+  const i = imposes();
+  return Object.keys(i).length ? { ...cfg, ...i } : cfg;
+}
+
+const normaliserUrl = (v) => String(v || '').trim().replace(/\/+$/, '').replace(/\.git$/i, '').toLowerCase();
+function hoteDe(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  try { return new URL(s).hostname.toLowerCase(); } catch { /* forme scp : git@hote:chemin */ }
+  const m = /^[^@\s]+@([^:\s]+):/.exec(s);
+  return m ? m[1].toLowerCase() : '';
+}
+const CHAMPS_URL = ['gitlab_url', 'github_url', 'jira_url', 'confluence_url'];
+
+/* LES CHAMPS À RÈGLE : la politique n'y impose pas une valeur, elle en interdit certaines. La
+   valeur de la base reste, et n'est refusée qu'à l'écriture d'une valeur NOUVELLE contraire. */
+function violation(champ, valeur) {
+  const d = doc();
+  if (!d) return null;
+  const v = String(valeur == null ? '' : valeur);
+  if (champ === 'agent_backend') {
+    const liste = d.agents && d.agents.backends_autorises;
+    if (liste && v && v !== 'auto' && !liste.includes(v)) return 'backend';
+  }
+  if (champ === 'agent_args') {
+    const interdits = (d.agents && d.agents.args_interdits) || [];
+    const jetons = v.split(/\s+/).filter(Boolean);
+    if (interdits.some((a) => jetons.some((j) => j === a || j.startsWith(`${a}=`)))) return 'argument';
+  }
+  if (CHAMPS_URL.includes(champ)) {
+    const hotes = d.forges && d.forges.hotes_autorises;
+    if (hotes && v.trim() && !hotes.map((h) => h.toLowerCase()).includes(hoteDe(v))) return 'hote';
+  }
+  if (champ === 'data_repo_url') {
+    const impose = d.partage && d.partage.depot_impose;
+    if (impose && v.trim() && normaliserUrl(v) !== normaliserUrl(impose)) return 'depot';
+  }
+  return null;
+}
+const CHAMPS_A_REGLE = ['agent_backend', 'agent_args', ...CHAMPS_URL, 'data_repo_url'];
+
+/**
+ * Le contrôle d'une écriture de configuration. `patch` : ce qui est reçu ; `avant` : la
+ * configuration BRUTE (sans la politique). Rend le patch à écrire — les champs reçus avec la
+ * valeur imposée en sont RETIRÉS, pour qu'elle ne finisse jamais en base — et les refus.
+ */
+function contraindre(patch, avant) {
+  const i = imposes();
+  const net = { ...patch };
+  const refus = [];
+  if (!appliquee()) return { patch: net, refus };
+  for (const [champ, valeur] of Object.entries(i)) {
+    if (!(champ in net) || net[champ] == null) continue;
+    if (String(net[champ]) === String(valeur)) delete net[champ];
+    else refus.push({ champ, raison: 'impose', impose: String(valeur) });
+  }
+  for (const champ of CHAMPS_A_REGLE) {
+    if (!(champ in net) || net[champ] == null) continue;
+    const ancien = String(avant && avant[champ] != null ? avant[champ] : '');
+    if (String(net[champ]).trim() === ancien.trim()) continue;   // inchangé : un écart déjà là, pas une écriture
+    const r = violation(champ, net[champ]);
+    if (r) refus.push({ champ, raison: r });
+  }
+  return { patch: net, refus };
+}
+
+/** Les écarts entre la configuration brute et la politique, pour l'écran et le journal. */
+function ecarts(brute) {
+  if (!appliquee()) return [];
+  const out = [];
+  for (const [champ, valeur] of Object.entries(imposes())) {
+    if (String(brute[champ] == null ? '' : brute[champ]) !== String(valeur)) {
+      out.push({ champ, base: String(brute[champ] == null ? '' : brute[champ]), impose: String(valeur) });
+    }
+  }
+  for (const champ of CHAMPS_A_REGLE) {
+    const r = violation(champ, brute[champ]);
+    if (r) out.push({ champ, base: String(brute[champ] == null ? '' : brute[champ]), regle: r });
+  }
+  return out;
+}
+
+/** Signaler un refus : le bus le porte jusqu'à l'audit (P6). */
+function signalerRefus(quoi, detail = {}) {
+  events.emit('politique.refus', { quoi, version: doc() ? doc().version : null, ...detail }).catch(() => {});
+}
+
+// Le premier état, lu au chargement : tout module qui le consulte voit déjà la bonne réponse.
+courant = calculer();
+
+module.exports = {
+  NOM, FICHIER_SYSTEME, FICHIER_VARIABLE, EXIGEE, RELECTURE_MS, JOURS_ALERTE,
+  relire, etat, appliquee, restreint, valide, doc, parametre, surChangement,
+  demarrerRelecture, arreterRelecture,
+  imposes, superposer, contraindre, violation, ecarts, signalerRefus, normaliserUrl, hoteDe,
+  // exposés pour les tests unitaires
+  valider, proprietaireSur, droitsDe,
+};

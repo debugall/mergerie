@@ -326,6 +326,9 @@ sont stockés en local et **jamais renvoyés en clair** — et, si tu le veux, *
 mot de passe maître demandé à chaque lancement, avec double authentification (Réglages → Sécurité), secrets des plugins compris ; un réglage de plugin au nom de secret non déclaré comme tel est signalé. Exécution **sans shell**, git durci (ni hooks ni
 fsmonitor), palette git en **liste blanche**, rendu **anti-XSS**, opérations destructrices **restaurables**
 et **jamais de merge automatique**.
+Une organisation peut imposer ses réglages par une **politique de sécurité signée** déposée par sa DSI
+([mode administré](./docs/admin/POLITIQUE.md)) : appliquée côté serveur, sans jamais écraser les réglages
+du poste ; invalide ou expirée, elle passe le poste en consultation seule.
 
 → **[Modèle de sécurité détaillé](./docs/guide.fr.md#sécurité)** · Signaler une vulnérabilité : [SECURITY.md](./SECURITY.md)
 

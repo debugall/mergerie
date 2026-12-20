@@ -64,3 +64,7 @@ nav button:hover { color: var(--text); background: var(--hover); }
 .activite-vide { margin: 0; padding: var(--s-2) var(--s-4); font-size: var(--fs-sm); color: var(--muted); }
 .activite-pied { border-top: 1px solid var(--line); margin-top: var(--s-2); padding-top: var(--s-2); }
 .activite-atoi { color: var(--amber-text); }
+
+/* Le badge de la politique : vert quand elle s'applique, rouge quand le poste n'est pas conforme. */
+.politique-badge { border: 1px solid var(--green-text); color: var(--green-text); background: transparent; cursor: default; }
+.politique-badge[data-etat="restreint"] { border-color: var(--red-text); color: var(--red-text); }

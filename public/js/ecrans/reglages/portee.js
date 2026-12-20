@@ -40,10 +40,44 @@ function poserBadgesConfig(scopes) {
   }
 }
 
+/* UN RÉGLAGE IMPOSÉ PAR LA POLITIQUE DE L'ORGANISATION se grise, et sa pastille le dit. Le serveur le
+   refuserait de toute façon (403) : on ne laisse pas l'utilisateur le découvrir en enregistrant. Un
+   champ libéré (politique retirée) se rouvre ; sa pastille redevient « équipe » / « ce poste » par
+   `poserBadgesConfig`, appelée juste avant. */
+function poserVerrousPolitique(policy) {
+  const f = $('#configForm');
+  if (!f) return;
+  const imposes = (policy && policy.imposes) || {};
+  for (const el of [...f.elements]) {
+    if (!el.name) continue;
+    const impose = Object.prototype.hasOwnProperty.call(imposes, el.name);
+    if (!impose) {
+      if (el.dataset.politique) { el.disabled = false; delete el.dataset.politique; }
+      continue;
+    }
+    el.disabled = true;
+    el.dataset.politique = '1';
+    const label = el.closest('label');
+    if (!label) continue;
+    let badge = label.querySelector(':scope > .scope-badge');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'scope-badge';
+      const titre = label.querySelector(':scope > span');
+      if (titre) titre.insertAdjacentElement('afterend', badge);
+      else label.appendChild(badge);
+    }
+    badge.dataset.scope = 'politique';
+    badge.textContent = tr('settings.policy.locked', { version: policy.version });
+    badge.title = badge.textContent;
+  }
+}
+
 async function loadConfig() {
   const depart = Date.now();
   const c = await api('/config');
   poserBadgesConfig(c.scopes);   // avant les abandons ci-dessous : un badge ne touche à aucune valeur
+  poserVerrousPolitique(c.policy);
   chargerDataSync();             // l'état de la synchro, indépendant des champs
   if (configFrappe >= depart) return;      // l'utilisateur a tapé pendant ce temps : on s'abstient
   /* ET S'IL A TAPÉ AVANT ? Chaque sous-onglet de Réglages rappelle `loadConfig` en s'ouvrant :

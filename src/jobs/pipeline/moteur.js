@@ -16,6 +16,7 @@ const catalogue = require('./catalogue');
 const modele = require('./modele');
 const valeurs = require('./valeurs');
 const stock = require('./stock');
+const politique = require('../../core/politique');
 
 const MAX_PASSAGES = 100;
 // Le plafond global de passages par lancement, quel que soit le dessin (réglable pour les tests).
@@ -56,6 +57,10 @@ const files = new Map();      // runId → promesse du dernier `avancer`
 const planifies = new Set();  // runId dont un `avancer` est déjà planifié (setImmediate)
 function avancer(runId) {
   const id = Number(runId);
+  /* MODE RESTREINT : le moteur ne fait rien. Il avance aussi à la fin de chaque job (`jobFini`, posé au
+     chargement, hors des tâches de fond) : sans cette garde, un lancement en cours à la bascule
+     démarrerait ses nœuds suivants, agents compris. Le retour à la normale le réévalue (`demarrage`). */
+  if (politique.restreint()) return Promise.resolve();
   const avant = files.get(id) || Promise.resolve();
   const suite = avant.catch(() => {}).then(() => avancerUneFois(id)).catch((e) => {
     try { stock.journal(id, null, null, t('pl.log.erreur-moteur', { message: (e && e.message) || String(e) })); } catch { /* rien */ }

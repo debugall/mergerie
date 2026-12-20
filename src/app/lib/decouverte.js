@@ -235,7 +235,7 @@ async function mrsAMoi(quoi, mrIds) {
   const liste = (Array.isArray(mrIds) ? mrIds : []).filter((id) => id != null);
   /* LES RÉGLAGES QUI FONT TOURNER LES AUTOMATISMES ONT CHANGÉ PAR LA SYNCHRO, SANS ÊTRE VUS ICI :
      rien ne part tant qu'ils ne sont pas approuvés sur ce poste (Réglages → Merge Request). */
-  if (liste.length && !approbation.configApprouvee(getConfig())) {
+  if (liste.length && !approbation.configApprouvee(configModule.configBrute())) {
     direRefusAuto(`${quoi} : les réglages d'automatisme ont changé par la synchro — à approuver dans Réglages → Merge Request`);
     return [];
   }

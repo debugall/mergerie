@@ -83,6 +83,7 @@ const pipelines = require('./jobs/pipeline');
 const events = require('./core/events');
 const plugins = require('./plugins');
 const coffre = require('./data/coffre');
+const politique = require('./core/politique');
 
 /* L'ORDRE DE MONTAGE EST LA SÉCURITÉ DU SERVEUR (réorganisation de src/ par couches). Chaque fichier de
    `app/middleware/` s'accroche à l'application quand on le charge : la ligne où il est chargé
@@ -98,6 +99,10 @@ require('./app/middleware/langue');
 require('./app/middleware/coffre');
 require('./app/middleware/ecriture-depot');
 require('./app/middleware/corps');
+/* LE MODE RESTREINT (politique de l'organisation invalide ou absente alors qu'exigée) : consultation
+   seule. APRÈS `corps` — il lit le corps pour laisser passer le changement de langue seul — et
+   après le coffre, qui sert déjà ses propres formulaires. */
+require('./app/middleware/restreint');
 
 /* LES ROUTES, un fichier par domaine, chargés dans l'ordre alphabétique. Express fait jouer
    l'ordre de déclaration sur les chemins qui se recouvrent (`/api/x/:id` avalerait
@@ -139,6 +144,7 @@ require('./app/routes/periode');
 require('./app/routes/plans-verif');
 require('./app/routes/pieces');
 require('./app/routes/plugins');
+require('./app/routes/politique');
 require('./app/routes/programmation');
 require('./app/routes/recurrences');
 require('./app/routes/pipelines');
@@ -250,7 +256,7 @@ const server = app.listen(PORT, HOST, () => {
   /* L'EXISTANT EST APPROUVÉ UNE FOIS, avant que la synchro n'apporte quoi que ce soit : sans ça,
      la montée de version bloquerait d'un coup tous les vérificateurs et agents de l'utilisateur. */
   try {
-    const repris = approbation.reprendreLExistant(getConfig);
+    const repris = approbation.reprendreLExistant(configModule.configBrute);
     if (repris) console.log(`  approbations : ${repris} objet(s) existant(s) repris tels quels`);
   } catch (e) { console.log(`[approbation] ${e.message}`); }
   /* CE CODE EN SAIT-IL PLUS QU'HIER ? L'hydratation est incrémentale : un réglage d'équipe ajouté
@@ -265,20 +271,50 @@ const server = app.listen(PORT, HOST, () => {
   } catch (e) { console.log(`[store] rattrapage de format : ${e.message}`); }
   verifyrun.gcWorktrees((m) => console.log(`[verify] ${m}`));
   worktreeRevue.gc();   // les worktrees de review laissés par un arrêt brutal
-  // Ménage de l'historique : au démarrage, puis une fois par jour.
-  retentionTimer = retention.demarrer(
-    () => getConfig().retention_days,
-    (m) => console.log(`[retention] ${m}`),
-    () => getConfig().mr_retention_days,
-  );
-  // Les todos faites depuis plus de sept jours quittent la liste — sans jamais être supprimées.
-  archiveTimer = notes.demarrerArchivage((m) => console.log(`[notes] ${m}`));
-  // Santé des liens : opt-in, par environnement, et seulement si un client regarde.
+  annoncerPolitique();
+  menage();
   /* COFFRE VERROUILLÉ : ce qui parle à la forge, à Jira ou aux plugins attend le mot de passe maître —
      sans jetons, chaque tour échouerait, et un plugin démarrerait sans ses secrets. */
   if (coffre.verrouille()) console.log('  coffre : verrouillé — le mot de passe maître se saisit dans le navigateur');
+  else if (!politique.valide()) console.log('  politique : mode restreint — aucune tâche de fond');
   else demarrerFond();
+  politique.demarrerRelecture();
 });
+
+/* LE MÉNAGE (purge de l'historique, archivage des todos) : il écrit en base et retire des fichiers du
+   dépôt partagé, donc il s'arrête en mode restreint. Le coffre, lui, ne l'a jamais retenu. */
+function menage() {
+  if (!politique.valide()) {
+    if (retentionTimer) { clearInterval(retentionTimer); retentionTimer = null; }
+    if (archiveTimer) { clearInterval(archiveTimer); archiveTimer = null; }
+    return;
+  }
+  // Ménage de l'historique : au démarrage, puis une fois par jour.
+  if (!retentionTimer) {
+    retentionTimer = retention.demarrer(
+      () => getConfig().retention_days,
+      (m) => console.log(`[retention] ${m}`),
+      () => getConfig().mr_retention_days,
+    );
+  }
+  // Les todos faites depuis plus de sept jours quittent la liste — sans jamais être supprimées.
+  if (!archiveTimer) archiveTimer = notes.demarrerArchivage((m) => console.log(`[notes] ${m}`));
+}
+
+/* CE QUE LA POLITIQUE DIT AU DÉMARRAGE, et à chaque bascule : son état, et les écarts entre la base
+   et ce qu'elle impose (une fois — l'écran les montre ensuite). */
+function annoncerPolitique() {
+  const e = politique.etat();
+  if (e.etat === 'absente') return;
+  if (e.etat === 'appliquee') console.log(`  politique : ${e.version} appliquée (${e.origine}, expire le ${e.expire_le})`);
+  if (e.droits === 'dsi') console.log('  politique : sous Windows, la DSI doit s’assurer des droits du fichier (lecture seule pour les utilisateurs) — Mergerie ne peut pas les lire');
+  else console.log(`  ⚠ politique : mode restreint (${e.raison}${e.detail && e.detail.length ? ` — ${e.detail.join(' ; ')}` : ''})`);
+  let ecarts = [];
+  try { ecarts = configModule.ecartsPolitique(); } catch { /* base pas prête */ }
+  for (const x of ecarts) console.log(`    écart : ${x.champ} = ${JSON.stringify(x.base)} (${x.impose != null ? `imposé : ${x.impose}` : `règle : ${x.regle}`})`);
+  events.emit('politique.chargement', { ...politique.etat(), parametres: undefined, ecarts }).catch(() => {});
+  if (ecarts.length) events.emit('politique.ecart', { version: e.version, ecarts }).catch(() => {});
+}
 
 /* CE QUI TOURNE EN FOND AVEC LES JETONS : rafraîchissements, surveillance Jira, agents et sessions
    programmés, synchro du dépôt partagé, plugins. Démarré au lancement — ou au déverrouillage du coffre —,
@@ -325,8 +361,24 @@ async function arreterFond() {
   datasync.arreter();
   await plugins.arreter().catch(() => {});
 }
-coffre.surDeverrouillage(demarrerFond);
-coffre.surVerrouillage(() => { arreterFond().catch(() => {}); });
+/* LES TÂCHES DE FOND tournent si et seulement si le coffre est déverrouillé ET la politique valide : une
+   seule condition, que les deux événements (coffre, politique) réévaluent. Sinon, déverrouiller le
+   coffre en mode restreint redémarrerait tout. */
+const tachesAutorisees = () => !coffre.verrouille() && politique.valide();
+function reevaluerFond() {
+  if (tachesAutorisees()) demarrerFond();
+  else arreterFond().catch(() => {});
+}
+coffre.surDeverrouillage(reevaluerFond);
+coffre.surVerrouillage(reevaluerFond);
+politique.surChangement(() => {
+  /* Un contrôle de binaire fait sous l'ancienne politique ne vaut plus. */
+  const policy = require('./agent/policy');
+  policy.oublierBackend(); policy.oublierCapacites();
+  reevaluerFond();
+  menage();
+  annoncerPolitique();
+});
 
 /* Exporté pour les tests de bout en bout : ils lancent le serveur EN PROCESSUS
    (PORT=0 → port libre attribué par l'OS) et l'arrêtent proprement à la fin.
@@ -339,6 +391,8 @@ module.exports = {
      clone — la passer par un faux GitLab pour vérifier trois annotations n'éprouverait que le
      faux GitLab. */
   nommerBranches,
+  /* Exportée pour les tests du mode restreint : ce qui tourne en fond, et le ménage. */
+  etatFond: () => ({ fond: fondDemarre, menage: Boolean(retentionTimer && archiveTimer) }),
   async close() {
     await events.emit('app.shutdown', {}).catch(() => {});
     await plugins.arreter().catch(() => {});
@@ -347,6 +401,7 @@ module.exports = {
     arreterJiraWatch();
     if (retentionTimer) { clearInterval(retentionTimer); retentionTimer = null; }
     if (archiveTimer) { clearInterval(archiveTimer); archiveTimer = null; }
+    politique.arreterRelecture();
     // Même raison pour le tic des horaires d'agents.
     agentschedule.arreter();
     jobs.programmation.arreter();

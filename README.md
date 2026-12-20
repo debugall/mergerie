@@ -193,7 +193,8 @@ you with the tab closed.
   run it read-only, coding runs it under a CLI sandbox verified by a real test call, or a command
   allowlist; the default) or **yolo** (no restriction of the agent) — with, either way, a filtered
   environment, the forge token out of the clone, and every agent output block tied to the nonce of its
-  own run.
+  own run. Organizations can enforce settings with a signed security policy
+  ([managed mode](./docs/admin/POLITIQUE.md)).
 - 🤝 **[Contributing](./CONTRIBUTING.md)** — how to report a bug or an idea, how to run it in dev, and why
   **pull requests are not accepted**: Mergerie is written by one maintainer, who stays its only rights holder.
 - 🦊 **Development happens on [GitLab](https://gitlab.com/amady/mergerie)** — merge requests are opened there

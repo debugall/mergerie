@@ -10,3 +10,6 @@
 }
 .scope-badge[data-scope="equipe"] { color: var(--accent-text); border-color: var(--accent-text); }
 
+
+/* Un réglage imposé par la politique de l'organisation : grisé, et la mention le dit. */
+.scope-badge[data-scope="politique"] { color: var(--amber-text); border-color: var(--amber-text); }

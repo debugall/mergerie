@@ -38,6 +38,7 @@ const { SHARED_DIR } = require('../core/paths');
 const { getConfig } = require('./config');
 const gitcore = require('../git/git');
 const i18n = require('../core/i18n');
+const politique = require('../core/politique');
 
 const execFileP = promisify(execFile);
 
@@ -491,10 +492,32 @@ async function tourMaintenant() {
    travaille est SAUTÉ, pas mis en file : il repassera dans quelques secondes, et empiler des
    tours identiques derrière un rattachement lent ne ferait que les rejouer pour rien. Les
    gestes de l'utilisateur, eux, attendent — eux, on les a demandés. */
+/* LA POLITIQUE DE L'ORGANISATION SUR LE PARTAGE (secu_action_plan.md, P0). `partage.actif: false` coupe
+   tout échange ; `partage.depot_impose` se compare à l'`origin` RÉEL du clone, pas à l'URL des réglages :
+   c'est vers `origin` que partent `fetch` et `push`. Rend la raison du refus, ou `null`. */
+async function refusPolitique(adresse) {
+  if (politique.parametre('partage', 'actif') === false) return 'inactif';
+  const impose = politique.parametre('partage', 'depot_impose');
+  if (!impose) return null;
+  const reelle = adresse != null ? adresse : await gitOu(['remote', 'get-url', 'origin'], '');
+  return politique.normaliserUrl(reelle) === politique.normaliserUrl(impose) ? null : 'depot';
+}
+let dernierRefus = null;
 function tour() {
   if (!estConfigure() || !estDepot() || enCours) return Promise.resolve(null);
   enCours = true;
-  return seul(tourMaintenant).finally(() => { enCours = false; });
+  return seul(async () => {
+    const refus = await refusPolitique();
+    if (refus) {
+      etatSync.erreur = i18n.t(`err.politique.partage.${refus}`);
+      // Dit une fois par raison, pas à chaque tour : la boucle repasse toutes les 30 s.
+      if (dernierRefus !== refus) politique.signalerRefus('partage', { raison: refus });
+      dernierRefus = refus;
+      return null;
+    }
+    dernierRefus = null;
+    return tourMaintenant();
+  }).finally(() => { enCours = false; });
 }
 
 /* ---------- Conflits : jamais de blocage, jamais de marqueur ---------- */
@@ -812,6 +835,11 @@ async function compterDistant(url) {
 async function rattacherMaintenant({ url, onLog = () => {} } = {}) {
   const adresse = sansOptionAdresse(url) || urlDepot();
   if (!adresse) throw new Error('datasync: aucune URL de dépôt de données');
+  const refus = await refusPolitique(adresse);
+  if (refus) {
+    politique.signalerRefus('partage', { raison: refus, action: 'rattacher' });
+    throw Object.assign(new Error(i18n.t(`err.politique.partage.${refus}`)), { status: 403, code: 'POLITIQUE' });
+  }
   const qui = identite.identite();
   if (!qui.ok) throw new Error('datasync: git n’a pas de `user.name` — configurez-le avant de partager');
 
@@ -884,7 +912,7 @@ store.surEcriture((table, row, genre) => {
 
 function demarrer() {
   arreter();
-  if (!estConfigure()) return false;
+  if (!estConfigure() || politique.parametre('partage', 'actif') === false) return false;
   /* On note l'échéance À CHAQUE BATTEMENT plutôt que de la recalculer à la demande : un tour
      forcé à la main ne décale pas `setInterval`, et une échéance déduite de « dernier pull +
      cadence » mentirait dès qu'un tour aurait duré plus longtemps que prévu. */

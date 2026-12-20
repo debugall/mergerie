@@ -1,0 +1,33 @@
+'use strict';
+/* LA POLITIQUE DE SÉCURITÉ DE L'ORGANISATION, VUE DE N'IMPORTE QUEL ÉCRAN (secu_action_plan.md, P0).
+ *
+ * Le badge d'en-tête dit « Politique appliquée » ou « Poste non conforme » ; le bandeau explique le
+ * mode restreint (consultation seule) ou annonce l'expiration à J-14. Sans politique — l'usage
+ * ordinaire —, rien ne s'affiche. Le serveur la relit toutes les 5 minutes : on la redemande
+ * chaque minute, une lecture qui ne coûte rien. */
+(() => {
+  const dateCourte = (iso) => { try { return new Date(iso).toLocaleDateString(); } catch { return iso; } };
+  const afficher = (p) => {
+    const badge = $('#politiqueBadge');
+    const bandeau = $('#politiqueBanner');
+    if (!badge || !bandeau) return;
+    const etat = p && p.etat;
+    badge.hidden = !etat || etat === 'absente';
+    badge.dataset.etat = etat || '';
+    badge.textContent = etat === 'restreint' ? tr('ui.policy.nonconform') : tr('ui.policy.applied');
+    badge.title = p && p.version ? tr('ui.policy.tip', { version: p.version, date: dateCourte(p.expire_le) }) : '';
+    let texte = '';
+    if (etat === 'restreint') {
+      texte = tr('ui.policy.restricted', { reason: tr(`err.politique.raison.${p.raison}`) });
+      bandeau.dataset.niveau = 'restreint';
+    } else if (etat === 'appliquee' && p.expiration_proche) {
+      texte = tr('ui.policy.expiring', { n: p.jours_restants });
+      bandeau.dataset.niveau = 'alerte';
+    }
+    $('#politiqueBannerText').textContent = texte;
+    bandeau.hidden = !texte;
+  };
+  const charger = () => api('/politique').then(afficher).catch(() => { /* hors ligne : le prochain tour réessaiera */ });
+  charger();
+  setInterval(charger, 60000);
+})();

@@ -2326,7 +2326,7 @@ const counts = {
   // eslint-disable-next-line global-require
   const approbation = require('../src/data/approbation');
   // eslint-disable-next-line global-require
-  const { getConfig } = require('../src/data/config');
+  const { configBrute } = require('../src/data/config');
   const e2eId = db.prepare(`INSERT INTO verifier
     (name, kind, command, timeout_s, run_base, comment_on_forge, parse_tap, created_at)
     VALUES (?, 'commands', '', ?,?,?,1,?)`).run('e2e navigateur (démo)', 900, 0, 0, at(9)).lastInsertRowid;
@@ -2335,7 +2335,7 @@ const counts = {
   ['npm ci', 'npm run test:e2e'].forEach((c, i) => {
     db.prepare('INSERT INTO verifier_command (verifier_id, position, command) VALUES (?,?,?)').run(e2eId, i, c);
   });
-  approbation.reprendreLExistant(getConfig);
+  approbation.reprendreLExistant(configBrute);
   // …et la synchro apporte une commande de plus, jamais vue sur ce poste.
   db.prepare('UPDATE verifier_command SET position = 2 WHERE verifier_id = ? AND command = ?').run(e2eId, 'npm run test:e2e');
   db.prepare('INSERT INTO verifier_command (verifier_id, position, command) VALUES (?,?,?)')

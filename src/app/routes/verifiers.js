@@ -246,8 +246,10 @@ app.get('/api/verifiers', wrap((req, res) => {
     })));
 }));
 app.post('/api/config/approve-auto', wrap((req, res) => {
-  exigerMemeEtat((req.body || {}).signature, approbation.signature(approbation.empreinteConfig(getConfig())));
-  approbation.approuverConfig(getConfig());
+  exigerMemeEtat((req.body || {}).signature, approbation.signature(approbation.empreinteConfig(configModule.configBrute())));
+  /* La configuration BRUTE : sous une politique, approuver les valeurs imposées enregistrerait une
+     empreinte qui ne vaudrait plus à son retrait. */
+  approbation.approuverConfig(configModule.configBrute());
   res.json({ ok: true });
 }));
 app.post('/api/verifiers/:id/approve', wrap((req, res) => {

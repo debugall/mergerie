@@ -7,6 +7,7 @@ const { t } = require('../core/i18n');
 const { adresseAdmise, origineDe } = require('../core/garde');
 const approbation = require('./approbation');
 const coffre = require('./coffre');
+const politique = require('../core/politique');
 
 /* DEUX TABLES, UN SEUL OBJET. Les réglages vivent désormais dans `config` (ce que l'ÉQUIPE a
    décidé : gabarits de prompt, seuils, politiques, URL de la forge) et dans `local_config` (ce
@@ -20,7 +21,10 @@ const coffre = require('./coffre');
    dans le dépôt d'équipe. */
 const CHAMPS_POSTE = registre.localesDe('config').filter((c) => c !== 'id');
 
-function getConfig() {
+/* LA CONFIGURATION SANS LA POLITIQUE : ce que la base et le coffre contiennent. C'est le point de
+   départ de toute écriture et ce que l'approbation compare — calculés sur les valeurs imposées,
+   l'un écrirait la politique en base, l'autre approuverait ce que personne n'a choisi. */
+function configBrute() {
   const row = { ...db.prepare('SELECT * FROM config WHERE id = 1').get() };
   const local = db.prepare('SELECT * FROM local_config WHERE id = 1').get() || {};
   for (const champ of CHAMPS_POSTE) row[champ] = local[champ];
@@ -30,6 +34,14 @@ function getConfig() {
   if (!row.clone_path) row.clone_path = DEFAULT_CLONE_DIR;
   return row;
 }
+
+/* CE QUE L'APPLICATION VOIT : la configuration recouverte par les valeurs que la politique de
+   l'organisation impose (`src/core/politique.js`). Sans politique, c'est `configBrute()`. La base
+   n'est jamais réécrite : le retrait de la politique rend exactement l'état d'avant. */
+const getConfig = () => politique.superposer(configBrute());
+
+/** Les écarts entre la base et la politique en vigueur (écran, journal). */
+const ecartsPolitique = () => politique.ecarts(configBrute());
 
 /** Le champ est-il d'équipe (`config`) ou de ce poste (`local_config`) ? Sert aux badges. */
 const destinationDe = (champ) => (CHAMPS_POSTE.includes(champ) ? 'poste' : 'equipe');
@@ -86,8 +98,15 @@ function normaliserDelaiAgent(v) {
 }
 const BACKENDS_AGENT = ['auto', 'claude', 'copilot', 'codex', 'gemini', 'generic'];
 
-function updateConfig(patch) {
-  const current = getConfig();
+function updateConfig(patchRecu) {
+  const current = configBrute();
+  /* LA POLITIQUE À L'ÉCRITURE : une valeur contraire est refusée en entier (et dite), la valeur
+     imposée renvoyée telle quelle est retirée — elle ne finit jamais en base. */
+  const { patch, refus } = politique.contraindre(patchRecu || {}, current);
+  if (refus.length) {
+    politique.signalerRefus('config', { champs: refus.map((r) => r.champ) });
+    throw Object.assign(new Error(t('err.politique.config', { fields: refus.map((r) => r.champ).join(', ') })), { status: 403, code: 'POLITIQUE', refus });
+  }
   const next = { ...current };
   for (const key of ALLOWED) {
     if (key in patch && patch[key] != null) next[key] = String(patch[key]);
@@ -485,8 +504,8 @@ function updateConfig(patch) {
      l'équipe a changé ces réglages et qu'ils attendent, enregistrer n'importe quel AUTRE réglage
      ne doit pas les approuver en douce : le formulaire renvoie tous ses champs d'un coup, et
      cocher la langue n'est pas avoir lu « review automatique : activée ». */
-  if (approbation.configApprouvee(current)) approbation.approuverConfig(getConfig());
+  if (approbation.configApprouvee(current)) approbation.approuverConfig(configBrute());
   return getConfig();
 }
 
-module.exports = { getConfig, updateConfig, destinationDe, CHAMPS_POSTE, normaliserEnvAgent, normaliserDelaiAgent, BACKENDS_AGENT };
+module.exports = { getConfig, configBrute, ecartsPolitique, updateConfig, destinationDe, CHAMPS_POSTE, normaliserEnvAgent, normaliserDelaiAgent, BACKENDS_AGENT };

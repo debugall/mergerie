@@ -6,6 +6,7 @@ const db = require('../../db');
 const datasync = require('../../data/datasync');
 const approbation = require('../../data/approbation');
 const configModule = require('../../data/config');
+const politique = require('../../core/politique');
 const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { wrap } = require('../http');
@@ -191,16 +192,21 @@ app.get('/api/config', wrap((req, res) => {
   const scopes = {};
   for (const champ of Object.keys(c)) scopes[champ] = configModule.destinationDe(champ);
   /* LES RÉGLAGES D'AUTOMATISME QUI ATTENDENT : changés par la synchro, pas encore vus ici. */
+  /* Calculée sur la configuration BRUTE : la politique de l'organisation ne se fait pas approuver. */
+  const brute = configModule.configBrute();
   const autoApproval = {
-    pending: !approbation.configApprouvee(c),
+    pending: !approbation.configApprouvee(brute),
     before: approbation.configApprouveeAvant(),
-    signature: approbation.signature(approbation.empreinteConfig(c)),
+    signature: approbation.signature(approbation.empreinteConfig(brute)),
   };
   /* LE TEXTE QUI PART QUAND UN GABARIT EST VIDE : celui de la langue configurée, montré en grisé
      dans le champ et recopié par « Rétablir le défaut ». */
   const promptDefaults = {};
   for (const champ of prompts.FIELDS) promptDefaults[champ] = prompts.gabarit(champ, { language: c.language });
-  res.json({ ...sansSecrets(c), scopes, auto_approval: autoApproval, prompt_defaults: promptDefaults });
+  /* CE QUE LA POLITIQUE DE L'ORGANISATION IMPOSE : l'écran grise ces champs et le dit. */
+  const pol = politique.etat();
+  const policy = pol.etat === 'appliquee' ? { version: pol.version, imposes: politique.imposes() } : null;
+  res.json({ ...sansSecrets(c), scopes, auto_approval: autoApproval, prompt_defaults: promptDefaults, policy });
 }));
 /* « Tester » le binaire sem de la carte des entités : il répond, et c'est bien celui d'Ataraxy Labs
    (GNU Parallel installe aussi un `sem`). Le chemin tapé, pas encore enregistré : même confiance que
