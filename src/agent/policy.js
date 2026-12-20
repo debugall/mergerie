@@ -183,6 +183,11 @@ function capacites(bin) {
     skipGitRepoCheck: /--skip-git-repo-check\b/.test(aide),
     cdOpt: /(^|\s)-C\b|--cd\b/.test(aide),
     approvalMode: /--approval-mode\b/.test(aide),
+    /* Les options que l'aide annonce, et celles qui attendent une valeur (`--model <m>`, `--x=[v]`) : sous
+       politique, un argument d'utilisateur qui FINIT par une option à valeur avalerait la première restriction
+       que Mergerie ajoute après lui (`conformite.exigerArguments`). */
+    optionsConnues: [...new Set([...aide.matchAll(/(?:^|[\s,])(--?[\w][\w-]*)/g)].map((m) => m[1]))],
+    optionsAValeur: [...new Set([...aide.matchAll(/(?:^|[\s,])(--?[\w][\w-]*)(?:[ =])[<[]/g)].map((m) => m[1]))],
   };
   capaciteCache.set(bin, cap);
   return cap;
@@ -487,7 +492,7 @@ function argvPermissions(p) {
   exigerConformite({ backend, argsUtilisateur: extra });
   /* P2 : les listes de l'organisation, le binaire (version, paquet, empreinte, `allege`), l'identité, la
      preuve. Chaque contrôle ne joue que si sa clé est posée ; `conformite` rend ce que le journal écrit. */
-  conformite.exigerArguments(extra);
+  conformite.exigerArguments(extra, politique.appliquee() ? capacites(bin) : null);
   const info = conformite.exigerBinaire({ backend, bin, cap: politique.appliquee() ? capacites(bin) : null });
   const identite = conformite.exigerIdentite(backend, envAgent(backend));
   conformite.exigerPreuve(backend, saveurDe(kind) === 'ecriture', info);

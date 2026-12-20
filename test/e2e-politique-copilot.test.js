@@ -177,6 +177,16 @@ describe('Politique — Copilot (P2)', () => {
     relire({});
     assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model x --' })).status, 403);
     assert.throws(() => agentpolicy.argvPermissions({ backend: 'copilot', bin: lien, extra: ['--'], kind: 'review', cwd: app.dataDir }), (e) => e.motif === 'argument-interdit');
+    // Un dernier argument qui attend une valeur avalerait la première restriction de Mergerie : refusé.
+    faux.seFaireCopilot({ version: '2.1.0', options: ['--deny-tool', '--allow-tool', '--model'] });
+    fs.appendFileSync(path.join(faux.dir, 'aide'), '  --banner\n');
+    relire({});
+    const lancer = (extra) => agentpolicy.argvPermissions({ backend: 'copilot', bin: lien, extra, kind: 'review', cwd: app.dataDir });
+    assert.throws(() => lancer(['--model']), (e) => e.motif === 'argument-sans-valeur');
+    assert.throws(() => lancer(['--inconnue']), (e) => e.motif === 'argument-sans-valeur');
+    assert.doesNotThrow(() => lancer(['--model', 'gpt-5']));
+    assert.doesNotThrow(() => lancer(['--model=gpt-5']));
+    assert.doesNotThrow(() => lancer(['--model', 'gpt-5', '--banner']));   // option connue, sans valeur
     relire({ agents: { args_autorises: ['--model'] } });
     assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model gpt-5' })).status, 200);
     assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model gpt-5 -- --banner' })).status, 403);

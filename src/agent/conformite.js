@@ -193,11 +193,20 @@ function exigerBinaire({ backend, bin, cap }) {
 }
 
 /** Les arguments de l'UTILISATEUR (jamais ceux que Mergerie ajoute) : interdits, puis liste blanche. */
-function exigerArguments(argsUtilisateur) {
+function exigerArguments(argsUtilisateur, cap) {
   if (!politique.appliquee()) return;
   /* `--` (fin des options) dans les arguments de l'utilisateur, qui précèdent ceux de Mergerie, ferait lire au
      CLI `--deny-tool …` comme du texte : sous politique, refusé. */
   if ((argsUtilisateur || []).some((j) => String(j) === '--')) refuser('argument-interdit', '--');
+  /* LE DERNIER ARGUMENT DE L'UTILISATEUR NE DOIT PAS ATTENDRE DE VALEUR : les restrictions de Mergerie le suivent,
+     et `--model` en fin de liste prendrait `--deny-tool` pour sa valeur. Option à valeur selon `--help`, ou option
+     que l'aide ne connaît pas : refusé — écrire `--option=valeur`, ou mettre la valeur après. */
+  const dernier = String((argsUtilisateur || []).at(-1) || '');
+  if (/^-/.test(dernier) && !dernier.includes('=')) {
+    const connues = (cap && cap.optionsConnues) || [];
+    const aValeur = (cap && cap.optionsAValeur) || [];
+    if (aValeur.includes(dernier) || !connues.includes(dernier)) refuser('argument-sans-valeur', dernier);
+  }
   const modelarge = require('../core/modelarge');
   const interdits = modelarge.argsInterditsDans(argsUtilisateur, politique.argsInterdits());
   if (interdits.length) refuser('argument-interdit', interdits.join(', '));
