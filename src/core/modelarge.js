@@ -38,6 +38,9 @@ const VALEURS_LARGES = {
   '--sandbox': ['danger-full-access'],
   '--approval-mode': ['yolo'],
   '--ask-for-approval': ['never'],
+  // Les alias courts de codex : détectés sous politique (le filtre hors politique, lui, ne change pas).
+  '-a': ['never'],
+  '-s': ['danger-full-access'],
 };
 /* Les options sans valeur qui élargissent sont celles que `sansModeLarge` retire seules ; `-y` ne veut
    dire « mode large » que pour gemini, ailleurs il reste retiré sans refus. */
@@ -99,9 +102,16 @@ function jokerTropLarge(entree) {
   const dedans = m[2].trim();
   if (['', '*', '*:*', ':*', '*:'].includes(dedans)) return true;
   if (/^\*/.test(dedans)) return true;                                   // commande elle-même en joker
-  const cmd = dedans.split(/[\s:]/)[0];
-  return INTERPRETES.test(cmd) && /\*/.test(dedans);
+  /* La commande réelle : sans chemin (`/bin/sh`), et derrière les enveloppes qui ne font que la relayer
+     (`command sh`, `busybox sh`). */
+  const mots = dedans.split(/[\s:]+/).filter(Boolean).map((m) => m.replace(/^.*[\\/]/, ''));
+  while (mots.length > 1 && ENVELOPPES.test(mots[0])) mots.shift();
+  if (!INTERPRETES.test(mots[0] || '')) return false;
+  /* Un interpréteur est trop large avec un joker, SEUL (copilot lit `shell(node)` comme un PRÉFIXE : `node`
+     suivi de n'importe quoi), ou suivi d'une option (`python3 -c`, `node -e`, `sh -c`). */
+  return /\*/.test(dedans) || mots.length === 1 || /^-/.test(mots[1]);
 }
+const ENVELOPPES = /^(command|builtin|busybox|nice|ionice|stdbuf|chroot|setsid)$/i;
 const jokersTropLarges = (liste) => (liste || []).map((x) => String(x).trim()).filter(jokerTropLarge);
 /** `agent_write_allow` est une liste séparée par des virgules ou des retours à la ligne. */
 const entreesListe = (texte) => String(texte || '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean);

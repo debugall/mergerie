@@ -152,7 +152,7 @@ describe('Politique — mode sécurisé imposé à l’agent', () => {
     assert.throws(() => agentpolicy.exigerConformite({ backend: 'gemini', argsUtilisateur: ['-y'] }), /-y/);
     // Ce qui élargit par ce que l'option charge ou porte, pas par son nom.
     for (const args of [['--settings', 'perso.json'], ['--mcp-config', 'm.json'], ['--full-auto'], ['--allowedTools', 'Read', 'Bash(*)'],
-      ['--allowedTools=Bash(sh:*)'], ['-c', 'sandbox_mode=danger-full-access']]) {
+      ['--allowedTools=Bash(sh:*)'], ['-c', 'sandbox_mode=danger-full-access'], ['-a', 'never'], ['-s', 'danger-full-access']]) {
       assert.throws(() => agentpolicy.exigerConformite({ backend: 'codex', argsUtilisateur: args }), (e) => e.motif === 'argument-large', args.join(' '));
     }
     assert.doesNotThrow(() => agentpolicy.exigerConformite({ backend: 'claude', argsUtilisateur: ['--allowedTools', 'Bash(npm test:*)', '--model', 'x'] }));
@@ -179,10 +179,10 @@ describe('Politique — mode sécurisé imposé à l’agent', () => {
     assert.deepEqual(ancien.policy_nonconform, ['Bash(*)']);
     assert.throws(() => agentpolicy.exigerOutilsConformes(['Bash(*)']), (e) => e.motif === 'outil-large');
     // Un interpréteur suivi d'un joker exécute n'importe quoi.
-    for (const j of ['Bash(sh:*)', 'Bash(env *)', 'Bash(python3 -c:*)', 'Bash(*)']) {
+    for (const j of ['Bash(sh:*)', 'Bash(env *)', 'Bash(python3 -c:*)', 'Bash(*)', 'Bash(/bin/sh:*)', 'Bash(command sh:*)', 'Bash(busybox sh -c)', 'Bash(node)', 'shell(sh)', 'Bash(node -e)']) {
       assert.throws(() => agentpolicy.exigerOutilsConformes([j]), (e) => e.motif === 'outil-large', j);
     }
-    assert.doesNotThrow(() => agentpolicy.exigerOutilsConformes(['Bash(npm test:*)', 'Bash(git status)']));
+    assert.doesNotThrow(() => agentpolicy.exigerOutilsConformes(['Bash(npm test:*)', 'Bash(git status)', 'Bash(node scripts/build.js)']));
   });
 
   test('retrait de la politique : `large` revient tel qu’il était, plus aucun refus', async () => {
