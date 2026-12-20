@@ -137,29 +137,79 @@ function argsDurcis(args) {
    (`core/reessai.js`). Une commande locale qui échoue échouerait pareil la seconde fois. */
 const RESEAU = new Set(['fetch', 'clone', 'pull', 'push', 'ls-remote']);
 
-/* L'ADRESSE QU'UNE COMMANDE RÉSEAU VA JOINDRE (P7) : l'URL d'un `clone`, ou le dépôt distant nommé (`origin` par
-   défaut) relu dans la configuration du clone. `null` si on ne sait pas (dépôt neuf, distant inconnu) : git échouera
-   de lui-même. Seulement appelée quand la politique tient une liste d'hôtes. */
-function adresseDistante(args, i, cwd) {
-  const sous = String(args[i]);
-  const reste = args.slice(i + 1).map(String).filter((a) => !a.startsWith('-'));
-  if (sous === 'clone') return reste.length >= 2 ? reste[reste.length - 2] : reste[0] || null;
-  if (sous === 'submodule') return null;
-  const nom = reste[0] || 'origin';
-  if (/^[a-z][a-z0-9+.-]*:\/\/|^[^@\s/]+@[^:\s]+:/i.test(nom)) return nom;
-  try {
-    const r = require('child_process').spawnSync('git', ['config', '--get', `remote.${nom}.url`], { cwd: cwd || process.cwd(), encoding: 'utf8', timeout: 5000 });
-    return r.status === 0 ? r.stdout.trim() : null;
-  } catch { return null; }
+/* LES ADRESSES QU'UNE COMMANDE RÉSEAU VA JOINDRE (P7), RÉSOLUES PAR GIT LUI-MÊME — `insteadOf`, `pushurl`,
+   `pushInsteadOf`, groupes `remotes.<nom>`, `--all` : ce que git ouvrira vraiment, pas ce que la ligne de commande
+   en dit. Les options qui prennent une valeur sont sautées par sous-commande (`-u` est `--upload-pack` pour clone,
+   `--set-upstream` pour push). Une adresse introuvable vaut `null` : `controler(null)` la tient pour INDÉTERMINÉE —
+   hors liste, refusée sous `connexions: refuser`. Seulement appelée quand la politique tient une liste d'hôtes. */
+const AVEC_VALEUR = {
+  clone: ['-o', '--origin', '-b', '--branch', '-u', '--upload-pack', '--reference', '--reference-if-able', '--separate-git-dir',
+    '--depth', '--shallow-since', '--shallow-exclude', '-c', '--config', '--filter', '--server-option', '-j', '--jobs',
+    '--template', '--bundle-uri', '--ref-format'],
+  fetch: ['--upload-pack', '--depth', '--deepen', '--shallow-since', '--shallow-exclude', '-j', '--jobs', '--refmap', '-o',
+    '--server-option', '--negotiation-tip', '--filter', '--recurse-submodules-default'],
+  pull: ['--upload-pack', '--depth', '--deepen', '--shallow-since', '--shallow-exclude', '-j', '--jobs', '--refmap', '-o',
+    '--server-option', '--negotiation-tip', '--filter', '-s', '--strategy', '-X', '--strategy-option', '--cleanup'],
+  push: ['--repo', '--receive-pack', '--exec', '-o', '--push-option'],
+  'ls-remote': ['--upload-pack', '--sort', '-o', '--server-option'],
+};
+/** Les arguments positionnels d'une sous-commande, et les `-c` de `clone` (appliqués à sa première connexion). */
+function positionnels(sous, reste) {
+  const valeur = new Set(AVEC_VALEUR[sous] || []);
+  const pos = []; const config = []; let repo = null; let tout = false;
+  for (let k = 0; k < reste.length; k++) {
+    const a = reste[k];
+    if (a === '--') { pos.push(...reste.slice(k + 1)); break; }
+    if (a.startsWith('--repo=')) { repo = a.slice(7); continue; }
+    if (a === '--all' || a === '--multiple') { tout = true; continue; }
+    if (a.startsWith('-')) {
+      if (valeur.has(a)) {
+        const v = reste[k + 1];
+        if (sous === 'push' && a === '--repo') repo = v;
+        if (sous === 'clone' && (a === '-c' || a === '--config')) config.push('-c', v);
+        k += 1;
+      } else if (sous === 'clone' && a.startsWith('--config=')) config.push('-c', a.slice(9));
+      continue;
+    }
+    pos.push(a);
+  }
+  return { pos, repo, tout, config };
 }
-/** P7 : contrôle de l'hôte d'une commande git réseau (lève `POLITIQUE_HOTE` sous `reseau.connexions: refuser`). */
+function adressesDistantes(args, i, cwd) {
+  const { spawnSync } = require('child_process');
+  const sous = String(args[i]);
+  const pre = args.slice(0, i).map(String);
+  const g = (extra, suite) => {
+    try {
+      const r = spawnSync('git', [...pre, ...extra, ...suite], { cwd: cwd || process.cwd(), encoding: 'utf8', timeout: 5000 });
+      return r.status === 0 ? r.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : null;
+    } catch { return null; }
+  };
+  const { pos, repo, tout, config } = positionnels(sous, args.slice(i + 1).map(String));
+  const push = sous === 'push';
+  const duDistant = (nom) => g([], ['remote', 'get-url', '--all', ...(push ? ['--push'] : []), '--', nom]);
+  const tous = () => { const l = g([], ['remote']); return l && l.length ? l.flatMap((n) => duDistant(n) || [null]) : [null]; };
+  // Une adresse (pas un distant) : réécrite comme git la réécrira (`insteadOf`, et `pushInsteadOf` pour push).
+  const deLAdresse = (u) => (push
+    ? g(['-c', `remote.__mergerie__.url=${u}`], ['remote', 'get-url', '--all', '--push', '__mergerie__'])
+    : g(config, ['ls-remote', '--get-url', '--', u])) || [null];
+  if (sous === 'clone') return pos.length ? deLAdresse(pos[0]) : [null];
+  if (tout) return tous();
+  const cible = repo || pos[0];
+  if (!cible) return tous();
+  const nommes = duDistant(cible);
+  if (nommes) return nommes;
+  const groupe = g([], ['config', '--get-all', `remotes.${cible}`]);
+  if (groupe && groupe.length) return groupe.join(' ').split(/\s+/).flatMap((n) => duDistant(n) || [null]);
+  return deLAdresse(cible);
+}
+/** P7 : contrôle des hôtes d'une commande git réseau (lève `POLITIQUE_HOTE` sous `reseau.connexions: refuser`). */
 function controlerReseau(args, cwd) {
   const sortie = require('../core/sortie');
   if (!sortie.liste()) return;
   const i = indexSousCommande(args);
   if (i === -1 || !RESEAU.has(String(args[i]))) return;
-  const url = adresseDistante(args, i, cwd);
-  if (url) sortie.controler(url, 'git');
+  for (const url of adressesDistantes(args, i, cwd)) sortie.controler(url, 'git');
 }
 
 function run(cmd, args, opts = {}) {
@@ -315,10 +365,19 @@ async function updateSubmodules(dir, tls, secrets, onLog) {
   /* P7 : les adresses des sous-modules, sous la politique, AVANT que git ne les joigne — il les ouvre lui-même. */
   const sortie = require('../core/sortie');
   if (sortie.liste()) {
-    let brut = '';
-    try { brut = fs.readFileSync(path.join(dir, '.gitmodules'), 'utf8'); } catch { /* illisible : git le dira */ }
+    /* Lues par git (clés normalisées, valeurs déguillemetées), puis réécrites comme il les réécrira (`insteadOf`).
+       Illisibles : on n'initialise pas les sous-modules — mieux vaut sans eux qu'une adresse non vue. */
+    const { spawnSync } = require('child_process');
+    const r = spawnSync('git', ['config', '-f', '.gitmodules', '--get-regexp', '^submodule\\..*\\.url$'], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+    if (r.status !== 0 && r.status !== 1) { onLog('⚠ submodules : .gitmodules illisible (on continue sans)'); return; }
     try {
-      for (const m of brut.matchAll(/^\s*url\s*=\s*(\S+)/gm)) sortie.controler(m[1], 'git');
+      for (const ligne of String(r.stdout || '').split('\n').filter(Boolean)) {
+        const brute = ligne.slice(ligne.indexOf(' ') + 1).trim();
+        // Relative : résolue contre le distant du dépôt, déjà contrôlé.
+        if (brute.startsWith('./') || brute.startsWith('../')) continue;
+        const u = spawnSync('git', [...tls, 'ls-remote', '--get-url', '--', brute], { cwd: dir, encoding: 'utf8', timeout: 5000 });
+        sortie.controler(u.status === 0 ? u.stdout.trim() : null, 'git');
+      }
     } catch (e) { onLog(`⚠ submodules : ${e.message} (on continue sans)`); return; }
   }
   onLog(t('log.git.submodules'));

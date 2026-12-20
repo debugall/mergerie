@@ -39,8 +39,9 @@ app.use((req, res, next) => {
 app.use((req, res, next) => {
   if (EXPOSE || !garde.estApi(req)) return next();
   const v = jetonlocal.verifier(req);
-  // L'ancien jeton d'une rotation (P7) : accepté, et le nouveau cookie part avec la réponse — l'onglet ne recharge pas.
-  if (v === 'ancien') jetonlocal.poserCookie(req, res);
+  /* L'ancien jeton d'une rotation (P7) : accepté le temps de la grâce. Le nouveau ne repart que par COOKIE (l'onglet
+     ne recharge pas), jamais vers un `Authorization: Bearer` — un script qui a gardé l'ancien relit le fichier. */
+  if (v === 'ancien' && !/^bearer\s+/i.test(String(req.headers.authorization || ''))) jetonlocal.poserCookie(req, res);
   if (v) return next();
   /* `code: 'JETON_LOCAL'` (revue de add-secure-layer-2) : le jeton est RÉGÉNÉRÉ à chaque
      démarrage du serveur (voir jetonlocal.js) — un onglet déjà chargé avant un redémarrage

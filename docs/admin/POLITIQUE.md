@@ -340,14 +340,17 @@ Chaque clé ne joue que si elle est posée.
 - **`reseau.port`** : le port de l'instance réelle (`mergerie demo` garde le sien). Un `PORT` contraire, y compris
   celui de `~/.mergerie/.env` écrit par `mergerie`, est refusé au démarrage : retirez-le.
 - **`reseau.rotation_jeton_minutes`** (5 au moins) : le jeton local est renouvelé en cours de route. L'ancien
-  reste accepté 10 min, et la réponse repose le nouveau cookie : un onglet ouvert ne recharge pas. Un script qui
-  lit `local-token` (`mergerie token`) doit le relire à chaque appel. Chaque rotation est auditée, sans la valeur.
+  reste accepté 10 min, et la réponse repose le nouveau cookie : un onglet ouvert ne recharge pas. Le nouveau jeton
+  ne part que par cookie, jamais vers un `Authorization: Bearer` : un script qui lit `local-token` (`mergerie token`)
+  doit le relire à chaque appel. Chaque rotation est auditée, sans la valeur.
 - **`reseau.debit`** : `ecritures_minute` (POST, PUT, PATCH, DELETE), `lancements_minute` (jobs lancés par
   l'API), `flux_sse` (flux ouverts à la fois). Les lectures ne sont **jamais** limitées : l'interface interroge
   le serveur sans cesse. Au-delà, 429 `POLITIQUE_DEBIT` avec `Retry-After`, et un refus audité.
 - **`forges.hotes_autorises`** couvre aussi les **connexions** : forges, Jira, Confluence, registres, git (clone,
   fetch, push, sous-modules, dépôt partagé, palette). Le SIEM et `partage.depot_impose` sont admis d'office ; un
-  chemin local n'a pas d'hôte.
+  chemin local n'a pas d'hôte. Pour git, l'adresse est celle que **git** ouvrira (`insteadOf`, `pushurl`, groupes de
+  distants, `--all`, sous-modules lus par `git config -f .gitmodules`) ; une adresse dont l'hôte ne se lit pas
+  (`ext::`, URL sans hôte, distant introuvable) est **indéterminée** : hors liste, donc refusée sous `"refuser"`.
   - **`reseau.connexions: "signaler"`** (par défaut) : un hôte absent de la liste reste joignable, mais il apparaît
     dans l'état de conformité (`reseau.hors_liste`, écart `hote-hors-liste:<hôte>`) avec les destinations
     configurées qui tomberaient. **Complétez la liste à partir de là**, avant de couper.

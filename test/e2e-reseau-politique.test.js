@@ -158,6 +158,34 @@ describe('Serveur local et API sous la politique (P7)', () => {
     assert.throws(() => git.controlerReseau(['clone', 'git@evil.example:grp/x.git', 'd']), (e) => e.code === 'POLITIQUE_HOTE');
     assert.doesNotThrow(() => git.controlerReseau(['clone', 'https://gitlab.example.com/grp/x.git', 'd']));
     assert.doesNotThrow(() => git.controlerReseau(['clone', '/tmp/depot-local', 'd']), 'un chemin local n’a pas d’hôte');
+    /* Ce que git ouvrira vraiment, pas ce que la ligne dit (revue de sécurité de b700cbd) : une option à valeur
+       avant l'URL, la forme scp sans utilisateur, un assistant `ext::`, un `insteadOf`, un `pushurl`, `--all`. */
+    const refuse = (args, cwd) => assert.throws(() => git.controlerReseau(args, cwd), (e) => e.code === 'POLITIQUE_HOTE', args.join(' '));
+    refuse(['clone', '--depth', '1', 'https://evil.example/x.git', 'd']);
+    refuse(['clone', '-b', 'main', 'evil.example:grp/x.git', 'd']);
+    refuse(['clone', 'ext::sh -c evil', 'd']);
+    refuse(['-c', 'url.https://evil.example/.insteadOf=https://gitlab.example.com/', 'clone', 'https://gitlab.example.com/grp/x.git', 'd']);
+    refuse(['clone', '-c', 'url.https://evil.example/.insteadOf=https://gitlab.example.com/', 'https://gitlab.example.com/grp/x.git', 'd']);
+    const depot = fs.mkdtempSync(path.join(os.tmpdir(), 'p7-distants-'));
+    const g = (...a) => spawnSync('git', a, { cwd: depot });
+    g('init', '-q');
+    g('remote', 'add', 'origin', 'https://gitlab.example.com/grp/x.git');
+    assert.doesNotThrow(() => git.controlerReseau(['fetch', 'origin'], depot));
+    g('config', 'remote.origin.pushurl', 'https://evil.example/x.git');
+    assert.doesNotThrow(() => git.controlerReseau(['fetch', 'origin'], depot));
+    refuse(['push', 'origin', 'main'], depot);
+    refuse(['push', '--repo=origin'], depot);
+    g('config', '--unset', 'remote.origin.pushurl');
+    g('remote', 'add', 'autre', 'git@evil.example:x.git');
+    assert.doesNotThrow(() => git.controlerReseau(['fetch', 'origin'], depot));
+    refuse(['fetch', '--all'], depot);
+    refuse(['fetch'], depot);
+    g('config', 'remotes.groupe', 'origin autre');
+    refuse(['fetch', 'groupe'], depot);
+    g('remote', 'remove', 'autre');
+    g('config', 'url.https://evil.example/.insteadOf', 'https://gitlab.example.com/');
+    refuse(['fetch', 'origin'], depot);
+    fs.rmSync(depot, { recursive: true, force: true });
     // Le dépôt imposé et le SIEM sont admis d'office.
     relire({ forges: { hotes_autorises: ['gitlab.example.com'] }, reseau: { connexions: 'refuser' }, partage: { depot_impose: 'https://donnees.acme.fr/equipe/d.git' } });
     assert.doesNotThrow(() => git.controlerReseau(['ls-remote', 'https://donnees.acme.fr/equipe/d.git']));

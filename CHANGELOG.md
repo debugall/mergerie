@@ -87,6 +87,9 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **Pipelines: a full-screen editor.** A button next to *Close*, in the editor and in *Run…*, makes the window fill the screen; Esc or a second click leaves it, and the choice is remembered.
 - **A “To do now” badge in the header.** From any screen, a ✓ badge counts what needs a move; its panel shows the first five lines with their buttons, and opens the full brief.
 
+### Security
+- Outgoing-host control now resolves git addresses the way git does (`insteadOf`, push URLs, remote groups, `--all`, submodules) and treats an address whose host cannot be read as outside the list.
+
 ### Changed
 - **The documentation presents plugin extensibility without naming particular plugins.** The demo installs only the plugins listed in `MERGERIE_DEMO_PLUGINS`.
 - **Pipelines become an experimental feature, off by default.** They still evolve: tick *Settings → General → Experimental features → Pipelines* to show *AI Dev → Pipelines*. Unticked, the sub-tab disappears and no automatic trigger (schedule, event, ticket) fires; saved pipelines are kept and a run already started finishes. A machine that had already drawn or run a pipeline keeps them on after the update.

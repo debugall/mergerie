@@ -26,6 +26,25 @@ function hoteDe(url) {
   return politique.hoteDe(s);
 }
 
+/* L'HÔTE QU'UNE CONNEXION VA JOINDRE, LU COMME GIT LE LIT — et dans le doute, INDÉTERMINÉ, jamais « local » : sous
+   une liste, un hôte qu'on ne sait pas lire est hors liste (refusé sous `refuser`). Local : `file:`, chemin absolu ou
+   relatif (`./`, `../`, un nom sans `:`). Réseau : `schéma://hôte/…` (un hôte vide est indéterminé), la forme scp
+   `[user@]hôte:chemin` (aucun `/` avant le premier `:`, comme git), et `transport::adresse` (assistants distants :
+   `ext::`, `fd::`… — indéterminé). */
+const INDETERMINE = '(indéterminé)';
+function hoteReseau(url) {
+  const s = String(url == null ? '' : url).trim();
+  if (!s) return INDETERMINE;
+  if (/^file:/i.test(s) || s.startsWith('/') || /^[A-Za-z]:[\\/]/.test(s)) return '';
+  if (/^[a-z][a-z0-9+.-]*::/i.test(s)) return INDETERMINE;
+  const net = (h) => String(h || '').toLowerCase().replace(/^\[|\]$/g, '') || INDETERMINE;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) { try { return net(new URL(s).hostname); } catch { return INDETERMINE; } }
+  const c = s.indexOf(':');
+  const sl = s.indexOf('/');
+  if (c >= 0 && (sl === -1 || c < sl)) return net(s.slice(0, c).replace(/^.*@/, ''));
+  return '';
+}
+
 /** La liste en vigueur (en minuscules), ou `null` si rien n'est contrôlé. */
 function liste() {
   if (!politique.appliquee()) return null;
@@ -52,7 +71,7 @@ const refuse = () => politique.parametre('reseau', 'connexions') === 'refuser';
  * @param {string} url @param {string} canal `http`, `jira`, `git`…
  */
 function controler(url, canal) {
-  const hote = hoteDe(url);
+  const hote = hoteReseau(url);
   if (!hote) return;
   const ok = permis(hote);
   if (!vus.has(hote)) {
@@ -80,4 +99,4 @@ function etat() {
 }
 const oublier = () => { vus.clear(); horsListe.clear(); };
 
-module.exports = { hoteDe, liste, permis, controler, etat, oublier };
+module.exports = { hoteDe, hoteReseau, INDETERMINE, liste, permis, controler, etat, oublier };
