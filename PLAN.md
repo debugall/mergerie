@@ -1771,3 +1771,28 @@ WSL/MAC/Linux. GitLab self-hosted ou GitHub Enterprise avec CA d'entreprise → 
 ## Mode dry-run
 
 Sans binaire d'agent (ou `COPILOT_DRY_RUN=1`) : rapports/tâches mock générés depuis le diff → pipeline complet testable hors-ligne. (`npm run pipe` / `src/cli.js` a été retiré : ce smoke test écrivait `example.invalid` dans la configuration RÉELLE quand `MERGERIE_DATA_DIR` n'était pas posé ; `npm run demo` et la suite e2e couvrent le même chemin, isolés.)
+
+## Ce que la suite prouve, au-delà du chemin heureux
+
+Le dry-run joue l'agent bien luné, par un raccourci (ni processus, ni délai, ni sortie ratée) : il ne prouve
+rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés en décembre 2026 :
+
+- **Le faux agent scénarisé** (`test/helpers/faux-agent.js`, programme `faux-agent-bin.js`) : un vrai binaire
+  branché en `agent_bin`, lancé par `runReal` (politique, environnement filtré, délai, code de sortie), backend
+  `unknown`. Il lit le genre de l'appel au bloc que le prompt demande (FINDINGS, VERDICTS, DIAGNOSTIC,
+  QUESTIONS, F1H1, sinon du code) et joue un mode par genre et par appel : `bien`, `question`, `tronque`,
+  `sans-balise`, `bavard`, `mauvais-nonce`, `json-invalide`, `sans-commit`, `vide`, `delai`, `code-1`. Il note
+  chaque appel (`appels.ndjson`). `test/e2e-faux-agent.test.js` y passe la review et la session de codage.
+- **La couverture des issues de nœuds** (`scripts/couverture-issues.js`) : la matrice type × issue × valeur du
+  champ principal (`AXES`), moins les combinaisons impossibles déclarées (`EXCEPTIONS`, chacune avec sa
+  raison). `scripts/test.js` (c.-à-d. `npm test`) précharge `test/helpers/trace-issues.js` dans chaque
+  processus de la suite — il enveloppe `stock.ecrirePassage` et note chaque issue réellement prise, hors issues
+  techniques et nœuds sautés — puis échoue sur toute combinaison jamais empruntée. `check-pipelines.js`
+  (`npm run check`) contrôle, lui, que les axes sont des champs à choix et que chaque exception désigne encore
+  une combinaison. Les cas rares vivent dans `pipeline-issues.test.js` et `pipeline-diagnostic-tests.test.js`.
+- **Les suites générées** (`pipeline-sequences.test.js`, `session-sequences.test.js`) : une graine tire des
+  actions (lancer, répondre, arrêter, reprendre, rejouer, passer, relancer ; créer, lancer, arrêter le job,
+  répondre, suivi, effacer, supprimer, attendre) et des règles sont vérifiées après chaque pas — aucune 5xx,
+  des états connus, un lancement fini immobile, une approbation sortie seulement si quelqu'un a répondu,
+  plus rien « en cours » quand la file est vide. Sur les formes synchrones, le modèle connaît d'avance la
+  réponse d'une action. `MERGERIE_SEQ_SEEDS` / `MERGERIE_SEQ_STEPS` rejouent ou élargissent.

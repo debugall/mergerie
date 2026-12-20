@@ -152,7 +152,8 @@ function plBoutonsAToi(run, a, { ouvrirLancement = true } = {}) {
   };
   const b = (action, primaire) => `<button type="button" class="btn btn-sm${primaire ? ' btn-primary' : ''}" data-action="pl-${action}" ${cible}${couvert && action === 'refuser' ? ' disabled data-couvert-rejeter' : ''}>${esc(tr(libelle(action)))}</button>`;
   const out = [];
-  const actions = a.actions || [];
+  // Un lancement arrêté ne prend ni réponse ni « passer » : on le reprend d'abord (le bouton est dans son en-tête).
+  const actions = run.etat === 'arrete' ? (a.actions || []).filter((x) => x === 'rejouer') : (a.actions || []);
   for (const x of ['continuer', 'repondre', 'accorder', 'confirmer']) if (actions.includes(x)) out.push(b(x, true));
   for (const x of ['refuser', 'rejouer', 'passer']) if (actions.includes(x)) out.push(b(x, false));
   if (a.lien && a.lien.id != null) out.push(`<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(a.lien.genre)}" data-id="${esc(String(a.lien.id))}">${esc(tr(`plui.lien.${['session', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(a.lien.genre) ? a.lien.genre : 'objet'}`))}</button>`);

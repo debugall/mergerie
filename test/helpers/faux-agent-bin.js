@@ -1,0 +1,172 @@
+'use strict';
+/* LE PROGRAMME DU FAUX AGENT — ce que lance le serveur à la place du CLI d'IA (`agent_bin`), par le VRAI
+   chemin (`runReal` : politique, environnement filtré, délai, code de sortie, puis l'analyse de la sortie).
+   Le dry-run voulu (`COPILOT_DRY_RUN=1`) court-circuite tout cela et joue toujours l'agent bien luné : ce
+   programme joue aussi les autres. Il est lancé par l'enveloppe que `faux-agent.js` écrit, qui lui donne
+   son dossier (`FAUX_AGENT_DIR`) : le scénario y est lu (`scenario`), chaque appel y est noté (`appels.ndjson`).
+
+   LE SCÉNARIO : `mode`, ou `genre=mode,genre=mode,*=mode`. Le genre de l'appel se lit dans le prompt, au
+   bloc que Mergerie y demande : `questions` (session qui peut demander), `review` (FINDINGS), `controle`
+   (VERDICTS), `diagnostic` (DIAGNOSTIC), `merge` (F1H1), `code` sinon. `MERGERIE_FAUX_AGENT` dans
+   l'environnement l'emporte sur le fichier (passé par `MERGERIE_AGENT_ENV`, la liste blanche de l'agent).
+
+   LES MODES :
+     bien          répond au format demandé, au bon nonce ; en code, modifie un fichier du dossier
+     question      pose ses questions (bloc QUESTIONS valide) au lieu de coder
+     tronque       ouvre le bloc demandé et s'arrête au milieu, code de sortie 0
+     sans-balise   de la prose, sans le bloc demandé
+     bavard        200 Ko de prose, un faux bloc au mauvais nonce, un autre dans une clôture, puis le bon
+     mauvais-nonce le bloc, mais au nonce d'un autre run
+     json-invalide le bloc QUESTIONS, au bon nonce, avec un JSON cassé
+     sans-commit   « c'est fait », sans toucher un fichier
+     vide          rien sur la sortie, code 0
+     delai         ne rend jamais la main (le délai de l'agent doit le tuer)
+     code-1        un message sur stderr, code de sortie 1
+   `cause=<x>` dans le scénario règle la cause d'un diagnostic `bien` (branche par défaut : il corrige).
+   `a>b>c` enchaîne les modes d'un genre, appel après appel : le premier joue `a`, le deuxième `b`, puis `c` toujours. */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DIR = process.env.FAUX_AGENT_DIR;
+const argv = process.argv.slice(2);
+
+if (argv[0] === '--version') { process.stdout.write('faux-agent 1.0.0\n'); process.exit(0); }
+if (argv[0] === '--help') { process.stdout.write('faux-agent : -p <prompt>\n'); process.exit(0); }
+
+const i = argv.lastIndexOf('-p');
+const prompt = i >= 0 ? String(argv[i + 1] || '') : '';
+const cwd = process.cwd();
+
+const nonceDe = (nom) => (prompt.match(new RegExp(`<<<${nom} (\\S+)`)) || [])[1];
+function genreDe() {
+  if (nonceDe('FINDINGS')) return 'review';
+  if (nonceDe('VERDICTS')) return 'controle';
+  if (nonceDe('DIAGNOSTIC')) return 'diagnostic';
+  if (/<<<F\d+H\d+ \S+/.test(prompt)) return 'merge';
+  if (nonceDe('QUESTIONS')) return 'questions';
+  return 'code';
+}
+
+function lireScenario() {
+  let brut = process.env.MERGERIE_FAUX_AGENT || '';
+  if (!brut && DIR) { try { brut = fs.readFileSync(path.join(DIR, 'scenario'), 'utf8').trim(); } catch { /* bien */ } }
+  const regles = {};
+  for (const morceau of String(brut || 'bien').split(',').map((x) => x.trim()).filter(Boolean)) {
+    const [k, v] = morceau.includes('=') ? morceau.split('=') : ['*', morceau];
+    regles[k.trim()] = v.trim();
+  }
+  return regles;
+}
+
+const genre = genreDe();
+const regles = lireScenario();
+/* `bien>code-1` : le premier appel de ce genre joue `bien`, les suivants `code-1` (le dernier mode se répète). */
+function appelsDuGenre() {
+  if (!DIR) return 0;
+  try { return fs.readFileSync(path.join(DIR, 'appels.ndjson'), 'utf8').split('\n').filter((l) => l && JSON.parse(l).genre === genre).length; } catch { return 0; }
+}
+const suite = String(regles[genre] || (genre === 'questions' ? regles.code : null) || regles['*'] || 'bien').split('>');
+const mode = suite[Math.min(appelsDuGenre(), suite.length - 1)];
+const cause = regles.cause || 'branche';
+
+if (DIR) {
+  try {
+    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000) })}\n`);
+  } catch { /* le journal ne fait pas échouer l'agent */ }
+}
+
+/* Modifier un fichier du dossier de travail : ce que fait un agent qui a codé. */
+function coder() {
+  try { fs.appendFileSync(path.join(cwd, 'FAUX_AGENT.md'), `- ${prompt.split('\n')[0].slice(0, 120)}\n`); } catch { /* dossier en lecture */ }
+}
+
+/* Les lignes d'un bloc bien formé, pour le genre de l'appel. */
+function corps() {
+  if (genre === 'review') {
+    const lignes = [];
+    // Le diff n'est pas dans le prompt : son chemin, relatif au dossier de travail, l'est (`…/diff.patch`).
+    const chemin = (prompt.match(/(\S+\/diff\.patch)/) || [])[1];
+    let diff = prompt;
+    if (chemin) { try { diff = fs.readFileSync(path.resolve(cwd, chemin.replace(/[`'"]/g, '')), 'utf8'); } catch { /* diff illisible */ } }
+    const fichiers = [...diff.matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1]).filter((f) => !f.startsWith('ai-dev-tools-internal/'));
+    for (const f of fichiers.slice(0, 3)) lignes.push(`major | ${f} | 1 | Point relevé par le faux agent sur ${f}`);
+    if (lignes.length || chemin) return lignes;
+    // La révision après contrôle : pas de diff, la liste des verdicts. On garde ce qui n'est pas réfuté.
+    for (const m of prompt.matchAll(/^- \[([^\]]+)\] (\S+?)(?::(\d+))? — (.+?) : /gm)) {
+      if (!/r[ée]fut/i.test(m[1])) lignes.push(`major | ${m[2]} | ${m[3] || 1} | ${m[4]}`);
+    }
+    return lignes;
+  }
+  if (genre === 'controle') {
+    const n = (prompt.match(/^\d+\. \[/gm) || []).length;
+    return Array.from({ length: n }, (_, k) => `${k + 1} | confirmed | faux agent`);
+  }
+  if (genre === 'diagnostic') return [`cause: ${cause}`, 'preuve: lu par le faux agent'];
+  if (genre === 'questions') {
+    return [JSON.stringify([{ id: 'q1', question: 'Quel port écouter ?', context: 'Le dépôt en cite deux.', options: [{ value: '8080', label: '8080' }, { value: '9090', label: '9090' }] }])];
+  }
+  return [];
+}
+const nomBloc = () => ({ review: 'FINDINGS', controle: 'VERDICTS', diagnostic: 'DIAGNOSTIC', questions: 'QUESTIONS' })[genre];
+const bloc = (nonce, lignes) => [`<<<${nomBloc()} ${nonce}`, ...lignes, `${nomBloc()} ${nonce}>>>`].join('\n');
+
+function blocMerge(n) {
+  const nonce = (prompt.match(/<<<F\d+H\d+ (\S+)/) || [])[1];
+  const blocs = [...new Set([...prompt.matchAll(/<<<(F\d+H\d+) /g)].map((m) => m[1]))];
+  return blocs.map((b) => {
+    const r = b.replace(/^F/, 'R');
+    return `<<<${b} ${n || nonce}\nrésolu par le faux agent\n${b} ${n || nonce}>>>\n<<<${r} ${n || nonce}\nraison\n${r} ${n || nonce}>>>`;
+  }).join('\n');
+}
+
+function sortieBien() {
+  if (genre === 'code') { coder(); return '# Fait\n\nJ’ai modifié le dossier (faux agent).'; }
+  if (genre === 'merge') return blocMerge();
+  if (genre === 'questions') { coder(); return '# Fait\n\nRien d’ambigu (faux agent).'; }
+  if (genre === 'diagnostic' && cause === 'branche') coder();
+  return `# Rapport (faux agent)\n\n${bloc(nonceDe(nomBloc()), corps())}`;
+}
+
+function sortie() {
+  const nonce = nomBloc() ? nonceDe(nomBloc()) : null;
+  switch (mode) {
+    case 'bien': return sortieBien();
+    case 'question':
+      if (genre !== 'questions') return sortieBien();
+      return `J’ai besoin d’une décision.\n${bloc(nonce, corps())}`;
+    case 'tronque':
+      if (genre === 'merge') return blocMerge().slice(0, 40);
+      if (!nomBloc()) { coder(); return '# Rapport\n\nJe commence à expl'; }
+      return `# Rapport\n\n<<<${nomBloc()} ${nonce}\n${corps().join('\n').slice(0, 30)}`;
+    case 'sans-balise':
+      if (genre === 'code' || genre === 'questions') coder();
+      return '# Rapport\n\nTout me semble correct, rien à signaler.';
+    case 'bavard': {
+      const prose = 'Je réfléchis à voix haute. '.repeat(8000);
+      if (genre === 'code' || genre === 'questions') { coder(); return `${prose}\n# Fait`; }
+      if (genre === 'merge') return `${prose}\n${blocMerge('autre-nonce')}\n${blocMerge()}`;
+      return [prose, bloc('autre-nonce', corps()), '```', bloc(nonce, corps()), '```', bloc(nonce, corps())].join('\n');
+    }
+    case 'mauvais-nonce':
+      if (genre === 'merge') return blocMerge('autre-nonce');
+      if (!nomBloc()) return sortieBien();
+      return bloc('autre-nonce', corps());
+    case 'json-invalide':
+      if (genre !== 'questions') return sortieBien();
+      return `${bloc(nonce, ['[{"id": "q1", "question": "Quel port'])}`;
+    case 'sans-commit': return '# Fait\n\nC’est fait (mais rien n’a changé).';
+    case 'vide': return '';
+    default: return sortieBien();
+  }
+}
+
+if (mode === 'delai') {
+  process.stdout.write('Je commence…\n');
+  setInterval(() => {}, 1000);
+} else if (mode === 'code-1') {
+  process.stderr.write('faux-agent : quota dépassé (erreur simulée)\n');
+  process.exit(1);
+} else {
+  process.stdout.write(sortie());
+  process.stdout.write('\n');
+}

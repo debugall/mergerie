@@ -13,6 +13,10 @@
       les rubriques de sa fiche (`phrase`, `quand`, `quand_pas`, `il_faut`, et `ecrit` s'il peut écrire
       hors de Mergerie), et l'explication de chacune de ses issues.
 
+   3. la matrice des issues que la suite doit jouer (`scripts/couverture-issues.js`) cite un champ qui n'est pas un
+      champ à choix du type, ou déclare une exception qui ne désigne plus aucune combinaison (le contrôle qui
+      compare cette matrice à ce que la suite a joué tourne, lui, à la fin de `npm test`).
+
    La logique vit dans `controler()`, exportée : `test/pipeline-catalogue.test.js` la joue sur un type
    amputé. Ce fichier ne charge `src/` que lancé directement, derrière un `MERGERIE_DATA_DIR` jetable. */
 const fs = require('node:fs');
@@ -101,6 +105,8 @@ if (require.main === module) {
     const types = catalogue.tous();
     n = types.length;
     manques = controler({ types, dict, ...lireDossier(), communes: catalogue.SORTIES_COMMUNES, typesFormulaire: catalogue.TYPES_FORMULAIRE });
+    // La matrice des issues à jouer (`couverture-issues.js`) : ses axes et ses exceptions désignent le catalogue tel qu'il est.
+    manques.push(...require('./couverture-issues').controleStatique(types));
   } catch (e) {
     manques = [`le catalogue ne se charge pas : ${(e && e.stack) || e}`];
   } finally {

@@ -13,6 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { startApp, makeRemoteRepo, waitForJobs, attendreServeur, poserIdentiteGit } = require('./helpers/app');
+const { creerFauxAgent } = require('./helpers/faux-agent');
 
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
 
@@ -434,6 +435,108 @@ exit 0
     assert.equal(de(v, 'verif').length, 1, 'rien n’est rejoué');
     await app.api('POST', `/api/pipeline-runs/${run}/stop`);
     vider();
+  });
+
+  /* LA MATRICE DES DIAGNOSTICS : chaque conclusion, par chaque méthode (`scripts/couverture-issues.js`). Le montage
+     d'A-DIAG-05 (la branche d'un autre : le diagnostic constate), la cause soufflée au dry-run par le journal du
+     vérificateur — un mot hors liste donne `inconnu`. `échec` : la session elle-même tombe, ce que seul un agent
+     réel fait — le faux agent scénarisé (`helpers/faux-agent.js`), en code de sortie 1. */
+  const SKILL = { methode: 'skill', skill: { name: 'diag-verif', depot: 'gitlab:grp/dt-tests' } };
+  const MATRICE_DIAG = [
+    ['integree', 'base'], ['integree', 'instable'], ['integree', 'ovni', 'inconnu'], ['integree', 'echec'],
+    ['skill', 'branche'], ['skill', 'base'], ['skill', 'environnement'], ['skill', 'instable'], ['skill', 'ovni', 'inconnu'], ['skill', 'echec'],
+  ];
+  for (const [methode, cause, attendue = cause] of MATRICE_DIAG) {
+    test(`A-DIAG-07 Diagnostic ${methode} → \`${attendue}\` : l'issue, sa cause en sortie, « à toi » sans rien rejouer`, async () => {
+      vider();
+      let faux = null;
+      if (cause === 'echec') {
+        faux = creerFauxAgent(fs.mkdtempSync(path.join(app.dataDir, 'diag-faux-')));
+        faux.jouer('diagnostic=code-1,*=bien');
+        process.env.COPILOT_DRY_RUN = '0';
+        assert.equal((await app.api('PUT', '/api/config', { agent_bin: faux.bin })).status, 200);
+        echouer('pl-unit', 99);
+      } else echouer('pl-unit', 99, cause === 'branche' ? null : cause);
+      try {
+        const { b } = brancheDUnAutre();
+        const p = await creer([
+          n('verif', 'verification', 1, { verificateurs: ['pl-unit'], cotes: 'base_puis_branche', essais: 1 }),
+          n('diag', 'diagnostic', 2, methode === 'skill' ? SKILL : { methode: 'integree' }, { lig: 1 }),
+        ], fl(['depart', 'fait', 'verif'], ['verif', 'branche_cassee', 'diag'], ['diag', 'corrige', 'verif', { max: 1 }]));
+        const run = await lancer(p, entrees(b));
+        const v = await repos(run, 400000);
+        const diag = de(v, 'diag')[0];
+        assert.equal(diag.issue, attendue, JSON.stringify(v.passages.map((x) => [x.cle, x.issue, x.raison])));
+        assert.equal(v.etat, 'a_toi');
+        assert.equal(v.a_toi[0].cle, 'diag');
+        assert.equal(de(v, 'verif').length, 1, 'rien n’est rejoué');
+        if (attendue === 'echec') {
+          assert.match(diag.raison, /quota dépassé \(erreur simulée\)/, 'la panne de l’agent est dite');
+          assert.ok(faux.appels().some((a) => a.genre === 'diagnostic'), 'le diagnostic est passé par l’agent');
+        } else {
+          assert.equal(diag.sorties.cause, attendue);
+          if (methode === 'skill') assert.match(passes(porteuse(run)[0].id, DIAG)[0], /MÉTHODE MAISON/, 'la méthode du skill est dans la consigne');
+        }
+        await app.api('POST', `/api/pipeline-runs/${run}/stop`);
+      } finally {
+        if (faux) {
+          process.env.COPILOT_DRY_RUN = '1';
+          await app.api('PUT', '/api/config', { agent_bin: '' });
+        }
+        vider();
+      }
+    });
+  }
+
+  /* Le faux agent scénarisé à la place du dry-run, le temps de `fn` : ce que seul un agent réel fait (ne rien écrire,
+     tomber). Le dry-run et le binaire par défaut sont remis quoi qu'il arrive. */
+  async function avecFauxAgent(scenario, fn) {
+    const faux = creerFauxAgent(fs.mkdtempSync(path.join(app.dataDir, 'faux-')));
+    faux.jouer(scenario);
+    process.env.COPILOT_DRY_RUN = '0';
+    assert.equal((await app.api('PUT', '/api/config', { agent_bin: faux.bin })).status, 200);
+    try { return await fn(faux); } finally {
+      process.env.COPILOT_DRY_RUN = '1';
+      await app.api('PUT', '/api/config', { agent_bin: '' });
+    }
+  }
+
+  test('A-TST-10 Tests `rien` : l’agent n’écrit aucun test et n’en cite aucun — l’issue le dit, rien n’est poussé', async () => {
+    vider();
+    const { b, sha } = brancheDUnAutre();
+    const p = await creer([
+      n('verif', 'verification', 1, { verificateurs: ['pl-unit'], cotes: 'branche', essais: 1 }),
+      n('tests', 'tests', 2, { attendu: 'Un devis renvoie trois échéances.' }),
+    ], fl(['depart', 'fait', 'verif'], ['verif', 'vert', 'tests']));
+    await avecFauxAgent('sans-commit', async (faux) => {
+      const run = await lancer(p, entrees(b));
+      const v = await repos(run, 400000);
+      const tests = de(v, 'tests')[0];
+      assert.equal(tests.issue, 'rien', JSON.stringify([tests.raison, v.a_toi]));
+      assert.ok(tests.raison, 'la raison est dite');
+      assert.ok(faux.appels().length >= 1, 'l’agent a été appelé');
+      assert.equal(mrTests(b).length, 0, 'aucune merge request de tests');
+      assert.equal(g(appR.bare, 'rev-parse', b), sha);
+      assert.deepEqual(surMain(cloneTests), ['main', '']);
+      await app.api('POST', `/api/pipeline-runs/${run}/stop`);
+    });
+  });
+
+  test('A-VER-01 Vérification `échec` côté base : un vérificateur qui ne peut pas tourner ne conclut rien — « à toi », sans diagnostic', async () => {
+    vider();
+    const r = await app.api('POST', '/api/verifiers', { name: 'pl-introuvable', kind: 'commands', commands: [path.join(bin, 'nexiste-pas.sh')], timeout_s: 60, run_base: 0, repos: [{ repo_id: repoId, mode: 'worktree' }] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const p = await creer([
+      n('verif', 'verification', 1, { verificateurs: ['pl-introuvable'], cotes: 'base_puis_branche', essais: 1 }),
+      n('diag', 'diagnostic', 2, { methode: 'integree' }, { lig: 1 }),
+    ], fl(['depart', 'fait', 'verif'], ['verif', 'branche_cassee', 'diag'], ['verif', 'base_cassee', 'diag']));
+    const run = await lancer(p, entrees(branche()));
+    const v = await repos(run, 400000);
+    assert.deepEqual(v.passages.map((x) => `${x.cle}:${x.issue}`), ['depart:fait', 'verif:echec'], JSON.stringify(v.passages.map((x) => [x.cle, x.issue, x.raison])));
+    assert.equal(v.etat, 'a_toi');
+    assert.equal(v.a_toi[0].cle, 'verif');
+    await app.api('POST', `/api/pipeline-runs/${run}/stop`);
+    await app.api('DELETE', `/api/verifiers/${r.body.id}`);
   });
 
   test('A-TST-08 A-DIAG-06 sans Codage ni dépôt de tests renseigné : Tests écrit dans la branche reçue, Diagnostic la corrige — commités et poussés', async () => {

@@ -4238,7 +4238,9 @@ poussé, le délai maximal d'un nœud dépassé, le plafond de passages atteint.
 - **`Accorder une passe de plus`** à une boucle épuisée ;
 - **`Modifier la suite`** : éditer, ajouter ou supprimer les nœuds **pas encore partis** (ceux qui ont
   tourné sont verrouillés), puis `Enregistrer et reprendre` — pour ce lancement seulement ;
-- **`Arrêter`** le lancement, et le **`Reprendre`** ;
+- **`Arrêter`** le lancement, et le **`Reprendre`**. Un lancement arrêté ne prend ni réponse, ni « Passer », ni
+  confirmation de flèche — ses bandeaux « À toi » n'ont plus leurs boutons : on le reprend d'abord. « Rejouer » un
+  nœud, lui, reprend le lancement ;
 - **`Relancer avec modifications`** : rouvre la fenêtre « Lancer… » préremplie du dessin et des entrées de
   **ce lancement-là**, ajustements compris. Une relance ne rejoue que ce qui n'avait pas abouti : un nœud
   resté sur sa première issue (`fait`, `vert`, `oui`…) est repris sans être rejoué ; une branche cassée,

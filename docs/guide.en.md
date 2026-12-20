@@ -4037,7 +4037,8 @@ the cap of passes reached. Depending on the case, you can:
 - **`Grant one more pass`** to an exhausted loop;
 - **`Edit what follows`**: edit, add or delete the nodes that have **not started yet** (those that ran
   are locked), then `Save and resume` — for this run only;
-- **`Stop`** the run, and **`Resume`** it;
+- **`Stop`** the run, and **`Resume`** it. A stopped run takes no answer, no *Skip* and no arrow confirmation —
+  its *Your turn* banners lose their buttons: resume it first. *Replay* on a node, for its part, resumes the run;
 - **`Run again with changes`**: reopens the “Run…” window prefilled with the drawing and the inputs of
   **that run**, adjustments included. Running again only replays what had not succeeded: a node that
   ended on its first outcome (`done`, `green`, `yes`…) is reused without being replayed; a broken branch,

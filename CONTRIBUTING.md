@@ -103,6 +103,27 @@ npx playwright install chromium   # once: the browsers are downloaded separately
 npm test
 ```
 
+`npm test` does a little more than run the files (`scripts/test.js`):
+
+- **Three files at a time, and the validation-chain files one by one in a lane of their own.** On macOS,
+  processes launched in bursts from many test files at once get 15–20 times slower, and the tests' bounded
+  waits give up: more files in parallel means failures, not a shorter run. Each test and each file is capped at
+  5 minutes, so a hung promise fails instead of freezing the suite. `--test-concurrency=N` and
+  `--test-timeout=MS` override both.
+- **Every outcome of every pipeline node must be taken by the suite.** A tracer records the outcomes that runs
+  really take; once the suite is green, `scripts/couverture-issues.js` compares them with the catalogue — each
+  outcome, for each value of the node's main field (a Git node's variant, a Review's publication…). One never
+  taken fails `npm test`, listed by name: write the test that takes it, or declare it impossible in
+  `EXCEPTIONS`, with its reason. `npm test -- <files>` runs those files only, without this check.
+- **The agent can misbehave on purpose.** The test agent (`COPILOT_DRY_RUN=1`) always answers well;
+  `test/helpers/faux-agent.js` puts a real binary in its place, on the production path, that truncates its
+  block, forgets it, writes it for another run, breaks its JSON, writes nothing, times out or exits with 1 —
+  chosen per call kind (`review=tronque,*=bien`) or call after call (`bien>code-1`).
+- **Generated sequences.** `test/pipeline-sequences.test.js` and `test/session-sequences.test.js` play
+  random sequences of actions (start, answer, stop, resume, replay, skip, delete…) and check rules after
+  every step. A failure prints its seed and the actions played; `MERGERIE_SEQ_SEEDS=<seed>` replays it,
+  `MERGERIE_SEQ_SEEDS=1,2,3 MERGERIE_SEQ_STEPS=80` explores further.
+
 **One prerequisite, and one that is no longer one.**
 
 - The end-to-end UI suites drive a real Chromium. `npm ci` installs the `playwright` package but **not**

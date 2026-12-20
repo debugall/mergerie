@@ -204,6 +204,14 @@ function exigerOuvert(runId) {
   if (run.finished_at) throw refus(t('pl.err.deja-termine'), 409, { code: 'TERMINE' });
   return run;
 }
+/* AGIR SUR UN NŒUD D'UN LANCEMENT ARRÊTÉ : refusé, sauf « Rejouer » (qui le reprend, c'est son sens). Une réponse, un
+   « passer », une confirmation acceptés sur un lancement arrêté s'écrivaient sans que rien n'avance : l'écran disait
+   « fait », le lancement restait arrêté, et la dernière réponse donnée l'emportait à la reprise. */
+function exigerEnMarche(runId) {
+  const run = exigerOuvert(runId);
+  if (run.stopped_at) throw refus(t('pl.err.arrete-reprendre'), 409, { code: 'ARRETE' });
+  return run;
+}
 function noeudDe(run, cle) {
   const noeud = (run.definition.noeuds || []).find((n) => n.cle === cle);
   if (!noeud) throw refus(t('pl.err.noeud-introuvable'), 404);
@@ -265,7 +273,7 @@ async function rejouer(runId, cle) {
 
 /* Passer un nœud : sa première issue est suivie, ses sorties sont absentes (seul le périmètre traverse). */
 async function passer(runId, cle) {
-  const run = exigerOuvert(runId);
+  const run = exigerEnMarche(runId);
   const noeud = noeudDe(run, cle);
   const dernier = stock.passages(run.id).filter((p) => p.cle === cle).pop();
   if (!dernier) throw refus(t('pl.err.noeud-pas-parti'), 409);
@@ -285,7 +293,7 @@ async function passer(runId, cle) {
 
 /* Répondre à un « à toi » depuis l'écran Pipelines (approbation, question d'agent). */
 async function repondre(runId, cle, reponse) {
-  const run = exigerOuvert(runId);
+  const run = exigerEnMarche(runId);
   const noeud = noeudDe(run, cle);
   const d = catalogue.declaration(noeud.type);
   const p = stock.actifs(run.id).filter((x) => x.cle === cle).pop();
@@ -300,7 +308,7 @@ async function repondre(runId, cle, reponse) {
 
 /* Confirmer une flèche en pause « demander confirmation ». */
 async function confirmer(runId, fid) {
-  const run = exigerOuvert(runId);
+  const run = exigerEnMarche(runId);
   const x = run.attente.pauses.find((y) => y.fleche === fid && y.confirmer);
   if (!x) throw refus(t('pl.err.rien-a-confirmer'), 409);
   const f = (run.definition.fleches || []).find((y) => y.id === fid);
@@ -313,7 +321,7 @@ async function confirmer(runId, fid) {
 }
 /* Accorder une passe de plus à une boucle épuisée — pour ce lancement seulement. */
 async function accorder(runId, fid) {
-  const run = exigerOuvert(runId);
+  const run = exigerEnMarche(runId);
   const x = run.attente.atoi.find((y) => y.genre === 'epuisee' && y.fleche === fid);
   if (!x) throw refus(t('pl.err.rien-a-accorder'), 409);
   const f = (run.definition.fleches || []).find((y) => y.id === fid);

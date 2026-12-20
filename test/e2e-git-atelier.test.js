@@ -386,9 +386,16 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await confirmer();
     await surDisque(() => g('rev-parse', 'HEAD').trim() === distant.mainSha && lire('src/app.js') === INITIAL, 'branche ramenée (hard)');
 
-    await page.waitForSelector('#atlCorps .atl-sauvegardes');
-    await page.locator('#atlCorps .atl-sauvegardes summary').click();
-    await page.locator('#atlCorps [data-atl-retablir]').first().click();
+    /* Le bandeau liste DÉJÀ des sauvegardes des tests d'avant : tant que l'écran ne s'est pas relu après le
+       « hard », son premier « Rétablir » est une ancienne sauvegarde — la rétablir défait un autre geste et
+       laisse le dépôt faux pour la suite du fichier. On vise donc la sauvegarde du « hard », par son id. */
+    const hard = (await app.api('GET', `/api/git/atelier/etat?root_id=${idRacine}&name=proj`)).body.sauvegardes
+      .find((s) => s.head && s.mode === 'hard');
+    assert.ok(hard, 'la sauvegarde du hard est listée');
+    const bouton = page.locator(`#atlCorps [data-atl-retablir="${hard.id}"]`);
+    await bouton.waitFor({ state: 'attached' });
+    if (!await page.locator('#atlCorps .atl-sauvegardes[open]').count()) await page.locator('#atlCorps .atl-sauvegardes summary').click();
+    await bouton.click();
     await surDisque(() => g('rev-parse', 'HEAD').trim() === depart && lire('src/app.js') === 'travail en cours\n', 'hard rétabli');
   });
 

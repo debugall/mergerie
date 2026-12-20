@@ -349,6 +349,7 @@ app.post('/api/tasks/:id/targets/:tid/merge', wrap(async (req, res) => {
 }));
 // B6 : symétrique de /mrs/:id/clear-error — sinon l'erreur d'une tâche revient à chaque refresh.
 app.post('/api/tasks/:id/clear-error', wrap((req, res) => {
-  db.prepare('UPDATE task SET last_error = NULL WHERE id = ?').run(Number(req.params.id));
+  const r = db.prepare('UPDATE task SET last_error = NULL WHERE id = ?').run(Number(req.params.id));
+  if (!r.changes) return res.status(404).json({ error: t('err.session-introuvable') });
   res.json({ ok: true });
 }));

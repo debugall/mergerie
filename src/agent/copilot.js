@@ -179,7 +179,7 @@ function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
     const timer = setTimeout(() => {
       // Le GROUPE : l'agent a pu lancer un serveur ou des tests, qui lui survivraient (proc.js).
       proc.tuerGroupe(child, 'SIGKILL');
-      reject(new Error(t('err.cmd.timeout', { cmd: 'copilot', ms: TIMEOUT_MS })));
+      reject(new Error(t('err.cmd.timeout', { cmd: COPILOT_BIN, ms: TIMEOUT_MS })));
     }, TIMEOUT_MS);
     child.stdout.on('data', (d) => { stdout += d; obuf = emitLines(obuf + d, onLog); });
     child.stderr.on('data', (d) => { stderr += d; ebuf = emitLines(ebuf + d, onLog); });
@@ -191,7 +191,7 @@ function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
       if (ebuf) onLog(ebuf);
       if (proc.isCancelled()) return reject(new Error(t('err.job.stopped')));
       if (code === 0) resolve(stdout.trim());
-      else reject(new Error(t('err.cmd.failed', { cmd: 'copilot', code, sortie: stderr || stdout })));
+      else reject(new Error(t('err.cmd.failed', { cmd: COPILOT_BIN, code, sortie: stderr || stdout })));
     });
   });
 }

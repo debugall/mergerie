@@ -281,6 +281,11 @@ async function nettoyerOrigines(cfg) {
 // Clone si absent, sinon fetch. Renvoie le chemin du clone.
 // Récupère/initialise les submodules (best-effort : n'échoue pas la review).
 async function updateSubmodules(dir, tls, secrets, onLog) {
+  /* SANS `.gitmodules`, RIEN À FAIRE — et rien à lancer. `submodule sync` puis `update --init` coûtaient ~270 ms à
+     chaque `ensureRepo` d'un dépôt qui n'a aucun sous-module (le premier lance à lui seul une dizaine de processus git),
+     soit les trois quarts du temps git d'une chaîne de validation. Le fichier du parent est la seule source de
+     sous-modules que ces deux commandes lisent : son absence les rend sans effet. */
+  if (!fs.existsSync(path.join(dir, '.gitmodules'))) return;
   onLog(t('log.git.submodules'));
   try {
     /* PREMIER NIVEAU SEULEMENT. Le `.gitmodules` vient de la branche relue — donc de son auteur —

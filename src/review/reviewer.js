@@ -540,6 +540,10 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     // Le run en session ne passe pas par copilot.runPrompt : on compte ici l'appel (prompt +
     // diff en entrée, rapport en sortie).
     if (useSession) copilot.recordUsage(kind, prompt, content, diff, { kind: 'mr', id: mr.id });
+    /* UNE REVIEW SANS RAPPORT EST UN ÉCHEC, pas un rapport vide : un CLI qui sort en code 0 sans rien
+       écrire (session expirée, quota) passait la MR en « relue », avec un « aucun contenu produit » pour
+       rapport. On lève : la MR garde son rapport précédent et son erreur dit pourquoi. */
+    if (!content && kind === 'review') throw new Error(t('err.review-empty'));
     return content || '_(aucun contenu produit)_';
   }
 
@@ -957,7 +961,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     onLog(t('log.review.saved', { version }));
     if (demande) {
       if (noteValue == null) onLog(t('log.review.note-missing'));
-      await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog });
+      await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings) });
       return { mdPath, explPath, version };
     }
     /* Aucune note extraite : le rapport existe, mais la liste ne saura ni le colorer ni le
@@ -969,7 +973,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     require('../core/events').emit('review.completed', { mr_id: mr.id, iid: mr.iid, note10: noteValue == null ? null : Math.round(noteValue * 1000) / 100 }).catch(() => {});
 
     // Suivi de résolution : compare aux constats de la passe précédente.
-    await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog });
+    await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings) });
 
     /* Le SHA relu : la tête de la branche — ou, pour une MR mergée relue par sa ref, la tête
        de la MR telle que la forge la garde (`current_sha` peut dater d'avant le merge). */
@@ -991,8 +995,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
        jamais refermé — n'a pas suivi le format demandé : le motif le plus probable est une
        réponse détournée (une consigne glissée dans la MR). Il reste enregistré et publiable à
        la main ; il ne part pas chez les autres sans que quelqu'un l'ait lu. */
-    const debutBloc = rawReview.indexOf(resolution.START(nonceFindings));
-    const blocComplet = debutBloc !== -1 && rawReview.indexOf(resolution.END(nonceFindings), debutBloc) !== -1;
+    const blocComplet = blocDeConstatsComplet(rawReview, nonceFindings);
     if (cfg.auto_post_review === '1' && !blocComplet) {
       onLog(t('log.review.post-no-findings'));
     } else if (cfg.auto_post_review === '1') {
@@ -1029,11 +1032,30 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
 /* Persiste les constats de la passe `version` avec leur statut relatif à la passe
    précédente, et stocke les agrégats sur la ligne review_version. Best-effort :
    une défaillance du suivi ne doit pas faire échouer la review elle-même. */
-async function trackResolution({ cwd, mr, version, findings, newSha, onLog }) {
+/* Le bloc de constats au nonce de la passe, ouvert ET refermé. */
+function blocDeConstatsComplet(raw, nonce) {
+  const debut = String(raw || '').indexOf(resolution.START(nonce));
+  return debut !== -1 && String(raw).indexOf(resolution.END(nonce), debut) !== -1;
+}
+
+/* `blocComplet` faux — bloc absent, tronqué, au nonce d'un autre run : l'agent n'a pas dit ce qu'il voyait,
+   il n'a pas dit que tout était corrigé. Comparer une liste vide aux constats d'avant les passait tous en
+   « résolus » ou « disparus ». La version reprend donc ceux d'avant tels quels, sans agrégats : la suivante se
+   comparera à eux. */
+async function trackResolution({ cwd, mr, version, findings, newSha, onLog, blocComplet = true }) {
   try {
     const prevV = db.prepare(
       'SELECT version, reviewed_sha FROM review_version WHERE mr_id = ? AND version < ? ORDER BY version DESC LIMIT 1',
     ).get(mr.id, version);
+    if (!blocComplet) {
+      onLog(t('log.review.resolution-no-block'));
+      if (!prevV) return;
+      const now = new Date().toISOString();
+      db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at)
+        SELECT mr_id, ?, fingerprint, file, line, severity, title, status, ? FROM finding
+        WHERE mr_id = ? AND version = ? AND status != 'resolved'`).run(version, now, mr.id, prevV.version);
+      return;
+    }
     /* UN CONSTAT « RÉSOLU » (git-vérifié) NE REVIENT PLUS DANS LA BOUCLE. Sans ce filtre, il
        restait dans `previous` pour la passe suivante, et le nouveau diff — qui ne touche plus
        une ligne déjà corrigée — ne le retrouvait dans aucune plage changée : il retombait donc

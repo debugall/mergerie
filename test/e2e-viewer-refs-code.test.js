@@ -92,8 +92,10 @@ describe('Visionneuse — le rapport mène au code', { skip: dispo ? false : MSG
     // Un clic sur la PUCE du constat, hors du code, suffit.
     await page.locator('#splitMd li', { hasText: 'pas d\'index' }).click({ position: { x: 4, y: 4 } });
     await fichierOuvert('db/migration.sql');
-    assert.equal(await page.locator('#treeList details.tree-folder[data-dir="db"]').evaluate((d) => d.open), true, 'son dossier est déplié');
-    assert.equal(await page.locator('#treeList .tree-file.active').isVisible(), true);
+    // Le dépliage peut suivre l'affichage du fichier d'un rendu : on attend l'effet, il échoue s'il ne vient pas.
+    await page.waitForFunction(() => document.querySelector('#treeList details.tree-folder[data-dir="db"]')?.open === true,
+      null, { timeout: ATTENTE });
+    await page.locator('#treeList .tree-file.active').waitFor({ state: 'visible', timeout: ATTENTE });
     await page.waitForSelector('#fileContent .dl-row[data-new="1"]');
 
     await page.locator('#splitMd .md-ref', { hasText: 'src/app.js:2' }).click();
