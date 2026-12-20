@@ -69,10 +69,19 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
     "limites": { "memoire_mo": 4096, "processus": 512, "fichier_mo": 2048, "sortie_mo": 200 }
   },
   "pipelines": { "actifs": false },
-  "partage": { "actif": true, "categories": ["reviews"], "depot_impose": "https://gitlab.acme.fr/equipe/donnees.git" },
+  "partage": {
+    "actif": true,
+    "categories": ["reviews", "verificateurs", "agents", "regles"],
+    "depot_impose": "https://gitlab.acme.fr/equipe/donnees.git",
+    "secrets": "bloquer",
+    "motifs": { "client": "CLI-\\d{6}", "iban": "FR\\d{2}( ?\\d{4}){5}" },
+    "tracer_poste": true,
+    "branche_protegee": true,
+    "signature": { "depuis": "4f2c9a1", "signataires": ["alice@acme.fr ssh-ed25519 AAAA…", "bob@acme.fr ssh-ed25519 AAAA…"] }
+  },
   "reseau": { "exposition": false },
   "audit": { "destination": "syslog", "retention_jours": 365 },
-  "retention": { "historique_jours": 90, "mr_jours": 180 },
+  "retention": { "historique_jours": 90, "mr_jours": 180, "categories": { "sessions": 90, "reviews": 365 } },
   "secrets": { "coffre_obligatoire": true },
   "mises_a_jour": { "autorisees": false },
   "forges": { "hotes_autorises": ["gitlab.acme.fr", "jira.acme.fr"] }
@@ -99,6 +108,7 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
 | `forges.hotes_autorises` | une nouvelle URL de forge, Jira ou Confluence hors liste est refusée |
 | `partage.actif: false` | la synchronisation du dépôt de données partagé ne tourne pas |
 | `partage.depot_impose` | la synchronisation ne tourne que si l'`origin` du clone est ce dépôt ; on ne peut se rattacher qu'à lui |
+| `partage.*` (autres clés), `retention.categories` | catégories, secrets, signature, branche protégée, rétention (voir *Dépôt partagé*) |
 | `plugins.actifs` | **seul `true` autorise les plugins** : absent ou `false`, ils sont coupés (voir *Plugins*) |
 
 ### Plugins
@@ -251,6 +261,64 @@ toutes les 3 s. `processus` : gardez-le large (workers jest, forks Maven). `fich
 **Preuve.** `test/e2e-politique-verificateurs.test.js` et `test/e2e-politique-isolation.test.js` ; la CI ne sait pas
 ouvrir de sandbox : `scripts/test-isolation.sh` rejoue les épreuves sur un Mac et un Linux réels avant chaque
 version, et échoue sur tout saut inattendu.
+
+### Dépôt partagé
+
+Le dépôt de données est **commun à l'équipe** : ce qu'un poste sous politique supprime ou réécrit, il le fait pour
+des collègues qui n'ont peut-être pas la même politique. D'où deux principes, que chaque clé ci-dessous respecte :
+**un filtre ne supprime jamais rien** (ne plus envoyer n'est pas supprimer, refuser à l'import n'est pas effacer
+ici), et **la suppression dans le dépôt est un geste d'administration**, jamais l'effet d'un réglage de poste.
+Chaque clé ne joue que si elle est posée ; sans elles, la synchronisation est celle d'avant.
+
+- **`categories`** : liste blanche, par catégorie du catalogue (`docs/admin/DONNEES-PARTAGEES.md`). Une table fermée
+  n'est ni écrite, ni lue, ni retirée du dépôt ; la ligne locale reste. Une catégorie entraîne celles qu'elle
+  requiert (`reviews` entraîne `mrs`). `sessions` (prompts, sorties d'agents) est **sensible** : jamais entraînée, il
+  faut la nommer — `specs`, qui la requiert, reste fermée sinon, et c'est dit. Un nom inconnu est **ignoré et
+  signalé** (écart), sans mettre le poste en mode restreint. **Changement** : jusqu'ici, la clé était acceptée mais
+  sans effet ; une politique déployée qui la porte s'applique maintenant.
+- **`secrets`** : `"bloquer"` ou `"signaler"`. Motifs précis (jetons GitHub, GitLab, Atlassian, AWS, Slack, Google,
+  clés privées, chaînes de connexion avec mot de passe) : un document qui en contient un **ne part pas** (ou
+  n'entre pas à l'import), et l'écran *Réglages → Données partagées* dit lequel, où, et pourquoi — jamais le
+  secret. Une longue chaîne aléatoire est seulement **signalée** (un rapport est plein de SHA et de base64). Ce qui
+  est déjà en base n'en sort jamais ; un document corrigé repart.
+- **`motifs`** : `{ "nom": "expression régulière" }`, mêmes effets, même sans `secrets`. Aucun par défaut. Les
+  champs d'identité (auteur, mentions) n'y sont **jamais** soumis : un motif « e-mail » bloquerait sinon presque
+  tout.
+- **`depot_impose`** hors de `forges.hotes_autorises` : un écart signalé, sans couper la synchronisation.
+- **`tracer_poste`** : chaque commit porte `Mergerie-Poste: <16 hex>`, identifiant **opaque** (ni nom de machine ni
+  chemin). Chaque import émet l'événement `partage.import` (commits, auteurs, dates, postes), repris par l'audit.
+- **`branche_protegee`** : avant d'intégrer, la forge confirme par son API que la branche est protégée (réponse
+  gardée une heure). Dépôt hors d'une forge configurée, jeton manquant, forge injoignable : **refus**, rien n'entre
+  ni ne part, et l'écran le dit.
+- **`signature`** : `depuis` (un commit de l'historique) et `signataires` (format `allowed_signers` de git, clés
+  **SSH**). Chaque poste signe ses commits — fusions de la synchronisation comprises — avec sa clé git
+  (`git config gpg.format ssh`, `user.signingkey`) ; sans clé, il reçoit mais n'envoie plus, et le dit. Un commit
+  postérieur à `depuis` non signé par une clé de la liste **suspend la synchronisation** de tout le poste jusqu'à
+  son retrait. L'historique d'avant `depuis` reste lisible. **Toute l'équipe bascule ensemble** ; une arrivée
+  demande une nouvelle version de la politique.
+- **`retention.categories`** : `{ "sessions": 90, "reviews": 365, "verificateurs": 180, "specs": 365 }`, en jours.
+  Rétention **locale** : l'élément échu quitte la base de ce poste, **reste dans le dépôt**, et l'import ne le fait
+  pas revenir. Seuls les produits échoient (sessions, passes, pièces jointes ; rapports et versions ; verdicts ;
+  versions de spécifications) — une autre catégorie est un écart.
+
+**Dans le dépôt, par l'administration.**
+
+- `node scripts/retention-partagee.js <clone> --categorie sessions --jours 90 [--appliquer]` (ou `--chemin <fichier>`,
+  ou une catégorie entière) : retire les fichiers et pose une **pierre tombale** par élément (`tombes/`). À
+  l'import, chaque poste retire la ligne, et plus aucun ne la réécrit, même s'il l'avait modifiée entre-temps. À
+  blanc sans `--appliquer` ; l'envoi (`git push`) reste à l'administrateur.
+- **Purge par l'auteur**, depuis Mergerie (`POST /api/data-sync/purger`, `{ "chemin": "notes/x.md" }`) : seul
+  l'auteur d'un élément (le premier à l'avoir écrit, selon git) peut le purger d'ici ; l'élément d'un autre passe
+  par l'outil ci-dessus.
+- `node scripts/purge-historique.js <clone> --chemin <fichier> [--appliquer]` : un fichier retiré reste dans
+  l'historique git ; cet outil le **réécrit** (`git filter-branch`), pose les pierres tombales et un marqueur
+  `.mergerie-reecriture.json`, puis l'administrateur pousse en `--force`. Chaque poste reconnaît le marqueur et **se
+  recale** : il repart de la nouvelle histoire, et réexporte ce qui n'y est pas encore, pierres tombales exceptées.
+  Sous `signature`, la réécriture change tous les identifiants de commit : publiez une politique avec un `depuis`
+  pris dans la nouvelle histoire, sinon la synchronisation reste suspendue. Les copies faites ailleurs
+  (sauvegardes, forks) ne sont pas touchées.
+
+**Preuve.** `test/e2e-partage-politique.test.js` : deux postes, un vrai dépôt, chaque épreuve ci-dessus.
 
 ### Superposer à la lecture, refuser à l'écriture
 

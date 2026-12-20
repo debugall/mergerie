@@ -41,7 +41,26 @@ function configBrute() {
 const getConfig = () => politique.superposer(configBrute());
 
 /** Les écarts entre la base et la politique en vigueur (écran, journal). */
-const ecartsPolitique = () => politique.ecarts(configBrute());
+/* P5 : les incohérences de la politique de partage elle-même s'ajoutent aux écarts de la configuration. */
+const ecartsPolitique = () => [...politique.ecarts(configBrute()), ...ecartsPartage()];
+function ecartsPartage() {
+  if (!politique.appliquee()) return [];
+  const out = [];
+  // eslint-disable-next-line global-require
+  const a = require('./categories').actives();
+  if (a) {
+    for (const n of a.inconnues) out.push({ champ: 'partage.categories', base: n, regle: 'categorie-inconnue' });
+    for (const f of a.fermees) out.push({ champ: 'partage.categories', base: f.cle, regle: `categorie-fermee:${f.faute}` });
+  }
+  // eslint-disable-next-line global-require
+  for (const c of require('./categories').nonPurgeables()) out.push({ champ: 'retention.categories', base: c, regle: 'retention-non-purgeable' });
+  const impose = politique.parametre('partage', 'depot_impose');
+  const hotes = politique.parametre('forges', 'hotes_autorises');
+  if (impose && hotes && !hotes.map((h) => h.toLowerCase()).includes(politique.hoteDe(impose))) {
+    out.push({ champ: 'partage.depot_impose', base: impose, regle: 'hote-non-autorise' });
+  }
+  return out;
+}
 
 /** Le champ est-il d'équipe (`config`) ou de ce poste (`local_config`) ? Sert aux badges. */
 const destinationDe = (champ) => (CHAMPS_POSTE.includes(champ) ? 'poste' : 'equipe');

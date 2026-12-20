@@ -39,6 +39,9 @@ const { getConfig } = require('./config');
 const gitcore = require('../git/git');
 const i18n = require('../core/i18n');
 const politique = require('../core/politique');
+const garde = require('./partage-garde');
+const brancheProtegee = require('./partage-branche');
+const filtre = require('./partage-filtre');
 
 const execFileP = promisify(execFile);
 
@@ -327,9 +330,11 @@ async function commiterMaintenant(message = null) {
   const enAttente = await gitOu(['diff', '--cached', '--name-only'], '');
   if (!enAttente) return false;
   const texte = (message || dernierMessage || 'update shared data').replace(/\s+/g, ' ').trim().slice(0, 72);
+  // P5 : signature exigée sans clé configurée — on reçoit toujours, on n'envoie plus, et on le dit.
+  if (!(await garde.peutSigner(git))) { etatSync.erreur = i18n.t('err.politique.partage.signature-cle'); return false; }
   dernierMessage = null;
   await git(['-c', `user.name=${qui.name}`, '-c', `user.email=${qui.email || 'mergerie@local'}`,
-    'commit', '-m', texte]);
+    'commit', '-m', texte, ...garde.argsCommit()]);
   await majCompteurs();
   return true;
 }
@@ -363,6 +368,7 @@ async function hydraterDepuis(avant, apres) {
   const fichiers = diff.split('\n').map((x) => x.trim()).filter(Boolean);
   const bilan = fichiers.length ? store.hydraterFichiers(fichiers) : { ecrits: 0, supprimes: 0, orphelins: [] };
   if (fichiers.length) journaliserHydratation(apres, fichiers);
+  if (fichiers.length) await garde.journaliserImport(git, avant, apres, fichiers.length);
   poserHydrate(apres);
   return bilan;
 }
@@ -420,6 +426,12 @@ async function tourMaintenant() {
     try { await commiterMaintenant(); } catch { /* le tour suivant réessaiera */ }
     await git(['fetch', 'origin', branche()]);
     await majCompteurs();
+    // P5 : la branche protégée, les commits signés — avant d'intégrer quoi que ce soit.
+    const garde5 = await gardesAvantIntegration();
+    if (garde5) { etatSync.erreur = garde5; return bilan; }
+    // P5 : l'historique a été réécrit par l'administration (purge) — on repart de la nouvelle histoire.
+    const reecrite = await garde.reecritureAnnoncee(git, `origin/${branche()}`, dernierHydrate());
+    if (reecrite) { await recaler(reecrite); bilan.recale = true; }
     /* « RIEN À ÉCHANGER » NE VEUT PAS DIRE « RIEN À FAIRE ». Une base neuve devant un clone déjà
        à jour est à ↑0 ↓0 : on sortait donc ici, avant la branche qui hydrate quand ce poste n'a
        jamais hydraté — et « supprime `reviewer.db`, tout revient des fichiers » était faux tant
@@ -503,6 +515,41 @@ async function refusPolitique(adresse) {
   return politique.normaliserUrl(reelle) === politique.normaliserUrl(impose) ? null : 'depot';
 }
 let dernierRefus = null;
+
+/* SE RECALER APRÈS UNE RÉÉCRITURE ANNONCÉE (P5). Nos commits non envoyés sont abandonnés — leur contenu est
+   en base —, on repart de l'origine, on hydrate (les pierres tombales retirent ce qui a été purgé), puis on
+   réexporte ce qui n'y est pas encore : exactement le rattachement d'un poste qui rejoint l'équipe. */
+async function recaler(marqueur) {
+  await gitOu(['rebase', '--abort'], '');
+  await git(['reset', '--hard', `origin/${branche()}`]);
+  const sha = await gitOu(['rev-parse', 'HEAD'], '');
+  store.hydraterTout();
+  poserHydrate(sha);
+  store.exporterTout();
+  await commiterMaintenant('realign after history rewrite');
+  poserHydrate(await gitOu(['rev-parse', 'HEAD'], sha));
+  garde.reecritureAppliquee(marqueur.id);
+  await majCompteurs();
+}
+
+/* P5 : ce qui doit tenir AVANT d'intégrer l'origine — sinon rien n'entre et rien ne part, et l'écran dit pourquoi.
+   Rend le message, ou `null`. Dit une fois par raison à l'audit. */
+let dernierRefusGarde = null;
+async function gardesAvantIntegration() {
+  let refus = null;
+  const brancheRefus = await brancheProtegee.verifier(urlDepot(), branche());
+  if (brancheRefus) refus = { cle: `branche-${brancheRefus}`, detail: { branche: branche() } };
+  if (!refus) {
+    const s = await garde.verifierSignatures(git, `origin/${branche()}`);
+    if (s) refus = { cle: `signature-${s.raison}`, detail: { sha: s.sha ? String(s.sha).slice(0, 12) : '' } };
+  }
+  if (!refus) { dernierRefusGarde = null; return null; }
+  const cle = `${refus.cle}:${refus.detail.sha || ''}`;
+  if (dernierRefusGarde !== cle) politique.signalerRefus('partage', { raison: refus.cle, ...refus.detail });
+  dernierRefusGarde = cle;
+  return i18n.t(`err.politique.partage.${refus.cle}`, refus.detail);
+}
+
 function tour() {
   if (!estConfigure() || !estDepot() || enCours) return Promise.resolve(null);
   enCours = true;
@@ -516,7 +563,10 @@ function tour() {
       return null;
     }
     dernierRefus = null;
-    return tourMaintenant();
+    const bilan = await tourMaintenant();
+    // P5 : signature exigée sans clé — le tour a reçu, mais rien de ce poste ne part : ça reste dit.
+    if (!etatSync.erreur && !(await garde.peutSigner(git))) etatSync.erreur = i18n.t('err.politique.partage.signature-cle');
+    return bilan;
   }).finally(() => { enCours = false; });
 }
 
@@ -542,7 +592,15 @@ const MAX_ETAPES_REBASE = 40;
 async function rebaser() {
   const conflits = [];
   try {
-    await git(['pull', '--rebase', 'origin', branche()]);
+    if (garde.signature()) {
+      /* P5 : sous signature, on rejoue sur l'origine DÉJÀ VÉRIFIÉE — un `pull` irait la rechercher, et intégrerait
+         ce qui aurait été poussé entre la vérification et lui. Revérifiée ici : le tour peut avoir refait un fetch. */
+      const s = await garde.verifierSignatures(git, `origin/${branche()}`);
+      if (s) throw new Error(i18n.t(`err.politique.partage.signature-${s.raison}`, { sha: String(s.sha || '').slice(0, 12) }));
+      await git([...garde.optionsSignature(), 'rebase', `origin/${branche()}`]);
+    } else {
+      await git(['pull', '--rebase', 'origin', branche()]);
+    }
     return conflits;
   } catch {
     /* On est au milieu d'un rebase — et PENDANT UN REBASE, « ours » et « theirs » sont
@@ -562,13 +620,18 @@ async function rebaser() {
       const enConflit = (await gitOu(['diff', '--name-only', '--diff-filter=U'], ''))
         .split('\n').map((x) => x.trim()).filter(Boolean);
       for (const fichier of enConflit) {
+        /* P5 : un fichier que l'administration a enterré (pierre tombale) ne revient pas par notre commit. */
+        if (filtre.tombe(fichier) || filtre.tombe(fichier.replace(/\.json$/, '.md'))) {
+          await gitOu(['rm', '-q', '-f', '--', fichier], '');
+          continue;
+        }
         const mienne = await gitBrut(['show', `:3:${fichier}`], null); // étape 3 = le commit rejoué
         await gitOu(['checkout', '--ours', '--', fichier], '');        // étape 2 = ce qui est déjà en place
         await gitOu(['add', '--', fichier], '');
         conflits.push({ fichier, mienne });
       }
       try {
-        await git(['-c', 'core.editor=true', 'rebase', '--continue']);
+        await git([...garde.optionsSignature(), '-c', 'core.editor=true', 'rebase', '--continue']);
       } catch {
         /* DEUX RAISONS D'ÉCHOUER ICI, et une seule est un problème. Si la résolution a rendu le
            commit rejoué VIDE — on a pris la version d'en face, qui contenait déjà tout —, git
@@ -856,6 +919,8 @@ async function rattacherMaintenant({ url, onLog = () => {} } = {}) {
   if (distant) {
     onLog('fetch');
     await git(['fetch', 'origin', branche()]);
+    const refus5 = await gardesAvantIntegration();
+    if (refus5) throw Object.assign(new Error(refus5), { status: 403, code: 'POLITIQUE' });
     /* `--autostash` : le dossier local porte peut-être déjà des fichiers (le store écrit dès la
        première note). On les remet par-dessus plutôt que de refuser, et le premier commit les
        emportera — c'est exactement ce qu'on veut pour un poste qui rejoint l'équipe. */

@@ -33,7 +33,30 @@ async function chargerDataSync() {
   if (e.erreur) bouts.push(tr('datasync.state.error', { msg: e.erreur }));
   zone.textContent = bouts.join(' · ');
   rendreConflits(e.conflits || []);
+  rendrePolitiquePartage(e.politique);
   rendrePostes();
+}
+
+/* P5 : les catégories que la politique ouvre, et ce qui n'est pas parti ou pas entré — avec la raison. */
+function rendrePolitiquePartage(p) {
+  const zone = $('#dataSyncPolitique');
+  if (!zone) return;
+  if (!p || (!p.categories && !(p.bloques || []).length)) { zone.innerHTML = ''; return; }
+  const lignes = [];
+  if (p.categories) lignes.push(`<p class="muted partage-politique-cats">${esc(tr('datasync.policy.categories', { list: p.categories.join(', ') || '—' }))}</p>`);
+  for (const f of p.fermees || []) lignes.push(`<p class="muted">${esc(tr('datasync.policy.closed', { cat: f.cle, missing: f.faute }))}</p>`);
+  for (const n of p.inconnues || []) lignes.push(`<p class="muted">${esc(tr('datasync.policy.unknown', { cat: n }))}</p>`);
+  const bloques = p.bloques || [];
+  if (bloques.length) {
+    lignes.push(`<h3 class="partage-conflits-h">${esc(tr('datasync.policy.blocked-head', { n: bloques.length }))}</h3>`);
+    lignes.push(...bloques.slice(0, 50).map((b) => {
+      const types = [...new Set([...(b.bloque || []), ...(b.signale || [])].map((x) => x.type))].join(', ');
+      const cle = (b.bloque || []).length ? (b.sens === 'import' ? 'datasync.policy.blocked-in' : 'datasync.policy.blocked-out') : 'datasync.policy.flagged';
+      const champs = [...new Set([...(b.bloque || []), ...(b.signale || [])].map((x) => x.champ || 'corps'))].join(', ');
+      return `<div class="partage-bloque"><span class="partage-conflit-nom">${esc(b.chemin)}</span> <span class="muted">${esc(tr(cle, { types, fields: champs }))}</span></div>`;
+    }));
+  }
+  zone.innerHTML = lignes.join('');
 }
 
 /* LES POSTES DE L'ÉQUIPE : qui a commité en dernier dans le dépôt de données (`/api/data-sync/postes`).

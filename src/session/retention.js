@@ -27,6 +27,7 @@ const agentpass = require('../agent/pass');
 const git = require('../git/git');
 const croisements = require('../review/croisements');
 const { getConfig } = require('../data/config');
+const retentionPartage = require('../data/retention-partage');
 const { DATA_DIR, DB_PATH, DEFAULT_CLONE_DIR, REVIEWS_DIR, TASKS_DIR, TICKETS_DIR, TMP_DIR, NOTES_DIR, SHARED_DIR } = require('../core/paths');
 const { t } = require('../core/i18n');
 
@@ -202,6 +203,12 @@ async function menage({ jours, mrJours, onLog = () => {}, maintenant = Date.now(
   try {
     bilan.mrs = purgerMrs(mrJours, { maintenant });
     if (bilan.mrs && bilan.mrs.mrs) onLog(t('log.retention.mrs', { jours: bilan.mrs.jours, n: bilan.mrs.mrs, count: bilan.mrs.mrs, versions: bilan.mrs.versions }));
+  } catch (e) { onLog(t('log.retention.error', { message: e.message })); }
+  try {
+    // P5 : la rétention de la politique, par catégorie — LOCALE, le dépôt partagé n'est pas touché.
+    bilan.partage = retentionPartage.purger({ maintenant });
+    const n = bilan.partage ? Object.values(bilan.partage).reduce((a, b) => a + b, 0) : 0;
+    if (n) onLog(t('log.retention.partage', { n, count: n, detail: Object.entries(bilan.partage).map(([k, v]) => `${k} ${v}`).join(', ') }));
   } catch (e) { onLog(t('log.retention.error', { message: e.message })); }
   try {
     bilan.diffs = agentpass.purgerDiffsAnciens();

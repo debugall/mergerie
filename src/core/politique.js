@@ -81,6 +81,14 @@ const T = {
   cheminsHome: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string' && x.trim() !== '' && !/^([\\/]|[A-Za-z]:)/.test(x)
     && !x.split(/[\\/]+/).includes('..')),
   destination: (v) => typeof v === 'string' && (v === 'syslog' || /^syslog:\/\/|^https:\/\//.test(v)),
+  // P5 : détection de secrets, motifs de données (`{ nom: "regex" }`), signature, durées par catégorie.
+  secrets: (v) => v === 'bloquer' || v === 'signaler',
+  motifs: (v) => estObjet(v) && Object.entries(v).every(([k, x]) => /^[\w.-]+$/.test(k) && typeof x === 'string'
+    && (() => { try { new RegExp(x); return true; } catch { return false; } })()),
+  signature: (v) => estObjet(v) && Object.keys(v).every((k) => ['depuis', 'signataires'].includes(k))
+    && /^[0-9a-f]{7,40}$/i.test(String(v.depuis || '')) && Array.isArray(v.signataires) && v.signataires.length > 0
+    && v.signataires.every((x) => typeof x === 'string' && /^\S+\s+(ssh-|ecdsa-|sk-)/.test(x.trim())),
+  joursCategories: (v) => estObjet(v) && Object.values(v).every((x) => Number.isInteger(x) && x > 0),
 };
 const SCHEMA = {
   version: T.texte,
@@ -99,10 +107,13 @@ const SCHEMA = {
     isolation: T.bool, lecture_interdite: T.cheminsLecture, reseau_autorise: T.hotes, docker: T.docker, limites: T.limites,
   },
   pipelines: { actifs: T.bool },
-  partage: { actif: T.bool, categories: T.listeTextes, depot_impose: T.url },
+  partage: {
+    actif: T.bool, categories: T.listeTextes, depot_impose: T.url,
+    secrets: T.secrets, motifs: T.motifs, tracer_poste: T.bool, branche_protegee: T.bool, signature: T.signature,
+  },
   reseau: { exposition: T.bool },
   audit: { destination: T.destination, retention_jours: T.entier },
-  retention: { historique_jours: T.entier, mr_jours: T.entier },
+  retention: { historique_jours: T.entier, mr_jours: T.entier, categories: T.joursCategories },
   secrets: { coffre_obligatoire: T.bool },
   mises_a_jour: { autorisees: T.bool },
   forges: { hotes_autorises: T.listeTextes },
