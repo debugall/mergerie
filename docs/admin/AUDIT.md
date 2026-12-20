@@ -48,6 +48,7 @@ Sans aucune de ces clés, **rien** : ni fichier, ni connexion, ni minuterie.
 | `mergerie`, `politique` | versions de Mergerie et de la politique appliquée |
 | `session_id`, `job_id` | corrélation, quand le geste les connaît |
 | `donnees` | le détail de l'événement, **expurgé** |
+| `seq` | numéro de séquence du poste, +1 à chaque ligne : un trou se voit **au SIEM**, sans le journal local |
 | `prec` | SHA-256 de la ligne précédente (chaîne) |
 
 ## Événements (v1)
@@ -95,8 +96,14 @@ Chaque ligne porte l'empreinte de la précédente. Une ligne modifiée, retirée
 mergerie audit verifier        # 0 : chaîne intacte ; 1 : rompue (fichier et ligne)
 ```
 
-La commande ne fait que lire : le serveur est le **seul écrivain** (`audit/.ecrivain`, son PID). Un autre processus
-sur le même dossier n'écrit pas. La première ligne du plus ancien fichier gardé n'est pas vérifiable : son
+La commande ne fait que lire : le serveur est le **seul écrivain** (`audit/.ecrivain` : PID, nonce, horodatage
+rafraîchi chaque minute). Un autre processus sur le même dossier n'écrit pas ; un verrou de plus de 3 min (serveur
+tué, PID recyclé) est repris. Un serveur sous audit qui ne peut pas écrire le dit dans son état de conformité
+(`audit-non-ecrit`).
+
+**Ce que la chaîne ne prouve pas.** Le journal est dans le dossier de l'utilisateur : qui peut l'écrire peut
+réécrire toute la chaîne de façon cohérente, ou en couper la fin. L'autorité est le SIEM : il reçoit chaque ligne
+avec `seq` et `prec`, et une règle sur la continuité de `seq` par `poste_id` y détecte un trou ou une réécriture. La première ligne du plus ancien fichier gardé n'est pas vérifiable : son
 prédécesseur est parti avec la rétention. La chaîne est un filet : la vraie protection, c'est l'expédition
 immédiate vers le SIEM.
 
@@ -112,7 +119,7 @@ immédiate vers le SIEM.
   "conforme": true, "ecarts": [] }
 ```
 
-`ecarts` : `politique-restreint`, `agent-<motif>`, `coffre-absent`, `exposition`, `audit-en-retard`.
+`ecarts` : `politique-restreint`, `agent-<motif>`, `coffre-absent`, `exposition`, `audit-en-retard`, `audit-non-ecrit`.
 
 ## Règles d'alerte suggérées (côté SIEM)
 
@@ -124,6 +131,7 @@ immédiate vers le SIEM.
 | Écart à la politique | `type = politique.ecart` |
 | Coffre attaqué | plus de 5 `coffre.echec` d'un même poste en 15 min |
 | Audit perdu | `type = audit.ecart` |
+| Trou dans l'audit | pour un `poste_id`, `seq` reçu ≠ dernier `seq` + 1 (hors redémarrage à 1 après effacement du dossier — à examiner aussi) |
 
 ## Données personnelles
 

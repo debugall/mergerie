@@ -38,6 +38,7 @@ function etat() {
   if (coffreExige && !c.actif) ecarts.push('coffre-absent');
   if (expose && politique.parametre('reseau', 'exposition') === false) ecarts.push('exposition');
   if (a.en_retard) ecarts.push('audit-en-retard');
+  if (audit.lecteur()) ecarts.push('audit-non-ecrit');
   return {
     mergerie: version,
     politique: { etat: p.etat, version: p.version, organisation: p.organisation, expire_le: p.expire_le, signee: p.etat === 'appliquee' },

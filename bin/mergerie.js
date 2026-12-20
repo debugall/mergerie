@@ -47,7 +47,7 @@ if (arg === 'audit') {
   const dossier = path.join(dataDir, 'audit');
   const r = require(path.join(ROOT, 'src', 'core', 'audit-chaine.js')).verifier(dossier);
   if (r.ok) { console.log(`chaîne intacte : ${r.lignes} ligne(s) dans ${dossier}`); process.exit(0); }
-  console.error(`chaîne ROMPUE : ${r.rompue.fichier}, ligne ${r.rompue.ligne} (${r.rompue.raison === 'chaine' ? 'ligne modifiée, retirée ou insérée avant elle' : 'ligne illisible'}) — ${r.lignes} ligne(s) intactes avant`);
+  console.error(`chaîne ROMPUE : ${r.rompue.fichier}, ligne ${r.rompue.ligne} (${{ chaine: 'ligne modifiée, retirée ou insérée avant elle', sequence: 'numéro de séquence discontinu' }[r.rompue.raison] || 'ligne illisible'}) — ${r.lignes} ligne(s) intactes avant`);
   process.exit(1);
 }
 

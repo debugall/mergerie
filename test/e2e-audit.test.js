@@ -19,8 +19,9 @@ const { preparerPolitique } = require('./helpers/politique');
 const { startApp, poserIdentiteGit, attendreServeur, ROOT } = require('./helpers/app');
 const { creerFauxAgent } = require('./helpers/faux-agent');
 
-const JETON = 'glpat-AUDITaudit0123456789xyz';
-const JETON_GH = 'ghp_AuditAuditAuditAuditAuditAudit012345';
+// Des jetons FACTICES, assemblés à l'exécution : leur forme suffit à la détection, et aucun scanner ne les prend pour vrais.
+const JETON = ['glpat', 'AUDITaudit0123456789xyz'].join('-');
+const JETON_GH = `ghp_${'Audit'.repeat(6)}012345`;
 
 /* Un certificat jetable pour le collecteur (openssl : présent sur macOS et dans node:22). */
 function certificat() {
@@ -297,6 +298,25 @@ describe('Audit (P6)', { skip: cle ? false : 'openssl absent' }, () => {
     assert.equal(autre.stdout.trim().split('\n').pop(), 'null', autre.stderr);
     assert.equal(lignes().length, n);
     assert.equal(cli().status, 0, 'la chaîne tient toujours');
+
+    // Un verrou laissé par un processus vivant mais PÉRIMÉ (PID recyclé, serveur tué) ne fait pas taire l'audit.
+    const ailleurs = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-verrou-'));
+    fs.mkdirSync(path.join(ailleurs, 'audit'));
+    const essai = (ts) => {
+      fs.writeFileSync(path.join(ailleurs, 'audit', '.ecrivain'), JSON.stringify({ pid: process.pid, nonce: 'autre', ts }));
+      return spawnSync(process.execPath, ['-e', `
+        const a = require(${JSON.stringify(path.join(ROOT, 'src', 'data', 'audit.js'))});
+        const e = a.ecrire('test.verrou', {});
+        process.stdout.write(e ? 'ecrit:' + e.seq : 'null');
+      `], { env: { ...process.env, MERGERIE_DATA_DIR: ailleurs }, encoding: 'utf8' }).stdout.trim().split('\n').pop();
+    };
+    assert.equal(essai(Date.now()), 'null', 'verrou frais d’un processus vivant : lecteur');
+    assert.equal(essai(Date.now() - 10 * 60_000), 'ecrit:1', 'verrou périmé : repris, séquence à 1');
+    assert.equal(essai(Date.now() - 10 * 60_000), 'ecrit:2', 'la séquence continue');
+
+    // Les numéros de séquence se suivent ; une ligne retirée se voit (chaîne ou séquence).
+    const seqs = evenements().map((e) => e.seq);
+    assert.ok(seqs.every((x, i) => i === 0 || x === seqs[i - 1] + 1), JSON.stringify(seqs.slice(0, 20)));
 
     const f = fs.readdirSync(dossier()).filter((x) => x.endsWith('.jsonl')).sort().pop();
     const contenu = fs.readFileSync(path.join(dossier(), f), 'utf8').split('\n');

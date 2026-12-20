@@ -65,28 +65,67 @@ function expurger(v, cle = '', profondeur = 0) {
 
 /* ---------- L'écrivain ---------- */
 
-let ecrivain = null;        // { prec } une fois le verrou pris ; `false` si un autre processus écrit
+/* LE VERROU N'EST PAS UN PID NU. Un PID est recyclé : un verrou laissé par un serveur tué, dont le numéro est repris
+   par un autre programme, aurait fait taire l'audit pour toujours. Le verrou porte `{ pid, nonce, ts }` ; l'écrivain
+   rafraîchit `ts` chaque minute. Un verrou est tenu par un AUTRE seulement si son processus vit (EPERM = pas le
+   nôtre : il ne partage pas ce dossier 0700) ET si `ts` a moins de 3 min. Un lecteur réessaie toutes les 30 s, et
+   l'état de conformité dit « audit-non-ecrit » tant qu'un serveur sous audit n'écrit pas. */
+const FRAIS_MS = 3 * 60_000;
+const RAFRAICHIR_MS = 60_000;
+const RELIRE_MS = 30_000;
+const NONCE = require('node:crypto').randomBytes(8).toString('hex');
+let ecrivain = null;        // { prec, seq } une fois le verrou pris ; `false` si un autre processus écrit
+let lecteurJusqua = 0;
 let ditLecteur = false;
+let rafraichir = null;
 
-const vivant = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const vivant = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const lireVerrou = () => { try { return JSON.parse(fs.readFileSync(VERROU, 'utf8')); } catch { return null; } };
+const poserVerrou = () => fs.writeFileSync(VERROU, JSON.stringify({ pid: process.pid, nonce: NONCE, ts: Date.now() }), { mode: 0o600 });
+const aMoi = (v) => !!v && v.pid === process.pid && v.nonce === NONCE;
+const tenuParUnAutre = (v) => !!v && !aMoi(v) && Number.isInteger(v.pid) && vivant(v.pid) && Date.now() - Number(v.ts || 0) < FRAIS_MS;
 
 function prendre() {
-  if (ecrivain !== null) return ecrivain;
-  fs.mkdirSync(DOSSIER, { recursive: true, mode: 0o700 });
-  let pid = null;
-  try { pid = Number(fs.readFileSync(VERROU, 'utf8')); } catch { /* libre */ }
-  if (pid && pid !== process.pid && vivant(pid)) {
-    if (!ditLecteur) { ditLecteur = true; console.log(`[audit] le journal est tenu par le processus ${pid} : celui-ci ne l'écrit pas`); }
-    ecrivain = false;
-    return ecrivain;
+  if (ecrivain) {
+    // Encore à moi ? (un autre a pu le juger périmé pendant une longue mise en veille.)
+    if (aMoi(lireVerrou())) return ecrivain;
+    ecrivain = null;
   }
-  fs.writeFileSync(VERROU, String(process.pid), { mode: 0o600 });
-  ecrivain = { prec: derniereEmpreinte() };
+  if (ecrivain === false && Date.now() < lecteurJusqua) return false;
+  fs.mkdirSync(DOSSIER, { recursive: true, mode: 0o700 });
+  const v = lireVerrou();
+  if (tenuParUnAutre(v)) {
+    if (!ditLecteur) { ditLecteur = true; console.log(`[audit] le journal est tenu par le processus ${v.pid} : celui-ci ne l'écrit pas`); }
+    ecrivain = false;
+    lecteurJusqua = Date.now() + RELIRE_MS;
+    return false;
+  }
+  poserVerrou();
+  if (!rafraichir) {
+    rafraichir = setInterval(() => { if (ecrivain && aMoi(lireVerrou())) { try { poserVerrou(); } catch { /* disque */ } } }, RAFRAICHIR_MS);
+    if (rafraichir.unref) rafraichir.unref();
+  }
+  ditLecteur = false;
+  ecrivain = { prec: derniereEmpreinte(), seq: dernierSeq() + 1 };
   return ecrivain;
 }
 
+/** Ce processus, sous audit, est-il réduit à lire (un autre tient le journal) ? */
+const lecteur = () => actif() && ecrivain === false;
+
 const fichiers = () => chaine.fichiers(DOSSIER);
 const lignesDe = (f) => chaine.lignesDe(DOSSIER, f);
+function derniereLigne() {
+  const fs_ = fichiers();
+  for (let i = fs_.length - 1; i >= 0; i--) {
+    const l = lignesDe(fs_[i]);
+    if (l.length) return l[l.length - 1];
+  }
+  return null;
+}
+function dernierSeq() {
+  try { const n = Number(JSON.parse(derniereLigne()).seq); return Number.isInteger(n) ? n : 0; } catch { return 0; }
+}
 function derniereEmpreinte() {
   const fs_ = fichiers();
   for (let i = fs_.length - 1; i >= 0; i--) {
@@ -131,12 +170,14 @@ function ecrire(type, donnees = {}, corr = {}) {
       ...(corr.session_id != null ? { session_id: String(corr.session_id) } : {}),
       ...(corr.job_id != null ? { job_id: String(corr.job_id) } : {}),
       donnees: expurger(donnees),
+      seq: e.seq,
       prec: e.prec,
     };
     const ligne = JSON.stringify(evt);
     const jour = evt.ts.slice(0, 10);
     fs.appendFileSync(path.join(DOSSIER, `audit-${jour}.jsonl`), `${ligne}\n`, { mode: 0o600 });
     e.prec = sha(ligne);
+    e.seq += 1;
     return evt;
   } catch (err) {
     console.log(`[audit] écriture impossible : ${err.message}`);
@@ -194,10 +235,11 @@ function brancher() {
 
 /** Pour les tests : oublier l'écrivain (un autre processus de test prendra le verrou). */
 function relacher() {
-  if (ecrivain) { try { if (Number(fs.readFileSync(VERROU, 'utf8')) === process.pid) fs.unlinkSync(VERROU); } catch { /* libre */ } }
+  if (ecrivain && aMoi(lireVerrou())) { try { fs.unlinkSync(VERROU); } catch { /* libre */ } }
+  if (rafraichir) { clearInterval(rafraichir); rafraichir = null; }
   ecrivain = null;
 }
 
 module.exports = {
-  SCHEMA, DOSSIER, DU_BUS, actif, ecrire, expurger, verifier, retenir, brancher, relacher, fichiers, lignesDe, sha,
+  SCHEMA, DOSSIER, DU_BUS, actif, lecteur, ecrire, expurger, verifier, retenir, brancher, relacher, fichiers, lignesDe, sha,
 };
