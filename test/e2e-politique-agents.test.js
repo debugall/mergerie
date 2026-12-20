@@ -118,7 +118,7 @@ describe('Politique — mode sécurisé imposé à l’agent', () => {
   test('sous politique : arguments larges, joker et variable large refusés à l’écriture ; ce qui restreint passe', async () => {
     for (const [champ, valeur] of [
       ['agent_args', '--yolo'], ['agent_args', '--permission-mode bypassPermissions'], ['agent_args', '--sandbox=danger-full-access'],
-      ['agent_write_allow', 'Read, Bash(*)'], ['agent_write_allow', 'shell'], ['agent_env', 'COPILOT_ALLOW_ALL=true'],
+      ['agent_args', '-s danger-full-access'], ['agent_write_allow', 'Read, Bash(*)'], ['agent_write_allow', 'shell'], ['agent_env', 'COPILOT_ALLOW_ALL=true'],
     ]) {
       const r = await app.api('PUT', '/api/config', { [champ]: valeur });
       assert.equal(r.status, 403, `${champ}=${valeur} : ${JSON.stringify(r.body)}`);
@@ -158,6 +158,8 @@ describe('Politique — mode sécurisé imposé à l’agent', () => {
     assert.doesNotThrow(() => agentpolicy.exigerConformite({ backend: 'claude', argsUtilisateur: ['--allowedTools', 'Bash(npm test:*)', '--model', 'x'] }));
     // gemini : `-s` est un drapeau sans valeur, il n'avale pas le `--yolo` qui le suit.
     assert.throws(() => agentpolicy.exigerConformite({ backend: 'gemini', argsUtilisateur: ['-s', '--yolo'] }), /--yolo/);
+    // Backend inconnu (un binaire non reconnu peut être codex) : les alias courts sont lus, dans le doute.
+    assert.throws(() => agentpolicy.exigerConformite({ backend: 'unknown', argsUtilisateur: ['-a', 'never'] }), (e) => e.motif === 'argument-large');
     assert.throws(() => agentpolicy.exigerConformite({ backend: 'claude', argsUtilisateur: ['--permission-mode', '--yolo'] }), /--yolo/);
     assert.doesNotThrow(() => agentpolicy.exigerConformite({ backend: 'codex', argsUtilisateur: ['-s', 'workspace-write', '-a', 'on-request'] }));
     assert.throws(() => agentpolicy.avecMode('yolo', () => 1), (e) => e.code === 'POLITIQUE_AGENT');
@@ -183,10 +185,11 @@ describe('Politique — mode sécurisé imposé à l’agent', () => {
     assert.deepEqual(ancien.policy_nonconform, ['Bash(*)']);
     assert.throws(() => agentpolicy.exigerOutilsConformes(['Bash(*)']), (e) => e.motif === 'outil-large');
     // Un interpréteur suivi d'un joker exécute n'importe quoi.
-    for (const j of ['Bash(sh:*)', 'Bash(env *)', 'Bash(python3 -c:*)', 'Bash(*)', 'Bash(/bin/sh:*)', 'Bash(command sh:*)', 'Bash(busybox sh -c)', 'Bash(node)', 'shell(sh)', 'Bash(node -e)', 'Bash("sh":*)', 'Bash(\'/bin/sh\' -c)', 'Bash(nice -n 5 sh)', 'Bash(nice -n 5 sh -c:*)']) {
+    for (const j of ['Bash(sh:*)', 'Bash(env *)', 'Bash(python3 -c:*)', 'Bash(*)', 'Bash(/bin/sh:*)', 'Bash(command sh:*)', 'Bash(busybox sh -c)', 'Bash(node)', 'shell(sh)', 'Bash(node -e)', 'Bash("sh":*)', 'Bash(\'/bin/sh\' -c)', 'Bash(nice -n 5 sh)', 'Bash(nice -n 5 sh -c:*)',
+      'Bash(C:\\Windows\\System32\\cmd.exe /c)', 'Bash(s\\h:*)', 'Bash("C:\\Python311\\python.exe":*)', 'Bash(powershell.exe -Command)']) {
       assert.throws(() => agentpolicy.exigerOutilsConformes([j]), (e) => e.motif === 'outil-large', j);
     }
-    assert.doesNotThrow(() => agentpolicy.exigerOutilsConformes(['Bash(npm test:*)', 'Bash(git status)', 'Bash(node scripts/build.js)']));
+    assert.doesNotThrow(() => agentpolicy.exigerOutilsConformes(['Bash(npm test:*)', 'Bash(git status)', 'Bash(node scripts/build.js)', 'Bash(node /opt/outils/build.js)']));
   });
 
   test('retrait de la politique : `large` revient tel qu’il était, plus aucun refus', async () => {

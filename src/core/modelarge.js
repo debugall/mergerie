@@ -39,8 +39,9 @@ const VALEURS_LARGES = {
   '--approval-mode': ['yolo'],
   '--ask-for-approval': ['never'],
 };
-/* Les alias courts de codex, pour codex seulement : ailleurs `-s` est un drapeau sans valeur (gemini) et lui
-   faire avaler l'argument suivant cacherait un `--yolo` derrière lui. */
+/* Les alias courts de codex, lus comme tels pour TOUT backend sauf gemini, où `-s` et `-a` sont des drapeaux
+   sans valeur. Un backend inconnu (l'écriture de la configuration, un binaire non reconnu) peut être codex :
+   dans le doute, on refuse. Une valeur qui commence par `-` n'est jamais avalée (voir plus bas). */
 const ALIAS_CODEX = { '-a': '--ask-for-approval', '-s': '--sandbox' };
 /* Les options sans valeur qui élargissent sont celles que `sansModeLarge` retire seules ; `-y` ne veut
    dire « mode large » que pour gemini, ailleurs il reste retiré sans refus. */
@@ -62,7 +63,7 @@ function modeLargeDans(extra, backend) {
   for (let i = 0; i < a.length; i++) {
     const x = a[i];
     let [opt, egal] = x.includes('=') ? [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)] : [x, null];
-    if (backend === 'codex') {
+    if (backend !== 'gemini') {
       const court = /^(-[as])(.*)$/.exec(opt);              // `-s`, `-s=…` et la forme collée `-sdanger-full-access`
       if (court && ALIAS_CODEX[court[1]]) { if (court[2] && egal == null) egal = court[2]; opt = ALIAS_CODEX[court[1]]; }
     }
@@ -112,12 +113,16 @@ function jokerTropLarge(entree) {
      (`command sh`, `busybox sh`). */
   /* Les mots de la commande, sans guillemets ni chemin (`"/bin/sh"` → `sh`). Un interpréteur est cherché
      PARTOUT, pas seulement en tête : une enveloppe et ses options (`nice -n 5 sh`, `command sh`) le précèdent. */
-  const mots = dedans.replace(/["'`\\]/g, '').split(/[\s:]+/).filter(Boolean).map((m) => m.replace(/^.*\//, ''));
-  const ks = mots.map((m, k) => (INTERPRETES.test(m) ? k : -1)).filter((k) => k >= 0);
+  /* Chaque mot est lu deux fois : chemin retiré aux DEUX séparateurs (`C:\\Windows\\System32\\cmd.exe`), et
+     contre-obliques retirées (l'échappement du shell : `s\\h` vaut `sh`) ; l'extension Windows tombe. */
+  const nu = (m) => m.replace(/\.(exe|cmd|bat|com|ps1)$/i, '');
+  const estInterprete = (m) => INTERPRETES.test(nu(m.replace(/^.*[\\/]/, ''))) || INTERPRETES.test(nu(m.replace(/\\/g, '').replace(/^.*\//, '')));
+  const mots = dedans.replace(/["'`]/g, '').split(/(?:\s|:(?![\\/]))+/).filter(Boolean);
+  const ks = mots.map((m, k) => (estInterprete(m) ? k : -1)).filter((k) => k >= 0);
   if (!ks.length) return false;
   /* Trop large avec un joker, SEUL en dernier mot (copilot lit `shell(node)` comme un PRÉFIXE : `node` suivi de
      n'importe quoi), ou suivi d'une option (`python3 -c`, `node -e`, `sh -c`). */
-  return /\*/.test(dedans) || ks.some((k) => k === mots.length - 1 || /^-/.test(mots[k + 1]));
+  return /\*/.test(dedans) || ks.some((k) => k === mots.length - 1 || /^(-|\/[a-z]$)/i.test(mots[k + 1]));   // `-c`, ou `/c` de cmd.exe
 }
 const jokersTropLarges = (liste) => (liste || []).map((x) => String(x).trim()).filter(jokerTropLarge);
 /** `agent_write_allow` est une liste séparée par des virgules ou des retours à la ligne. */
