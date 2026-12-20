@@ -334,7 +334,7 @@ function violation(champ, valeur) {
   }
   if (champ === 'agent_args') {
     const jetons = v.split(/\s+/).filter(Boolean);
-    if (modelarge.argsInterditsDans(jetons, argsInterdits()).length) return 'argument';
+    if (jetons.includes('--') || modelarge.argsInterditsDans(jetons, argsInterdits()).length) return 'argument';
     const autorises = d.agents && d.agents.args_autorises;
     if (autorises && modelarge.optionsHorsListe(jetons, autorises).length) return 'argument-non-autorise';
     if (agentsSecurises() && modelarge.modeLargeDans(jetons, '').length) return 'mode-large';

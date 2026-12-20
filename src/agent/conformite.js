@@ -195,6 +195,9 @@ function exigerBinaire({ backend, bin, cap }) {
 /** Les arguments de l'UTILISATEUR (jamais ceux que Mergerie ajoute) : interdits, puis liste blanche. */
 function exigerArguments(argsUtilisateur) {
   if (!politique.appliquee()) return;
+  /* `--` (fin des options) dans les arguments de l'utilisateur, qui précèdent ceux de Mergerie, ferait lire au
+     CLI `--deny-tool …` comme du texte : sous politique, refusé. */
+  if ((argsUtilisateur || []).some((j) => String(j) === '--')) refuser('argument-interdit', '--');
   const modelarge = require('../core/modelarge');
   const interdits = modelarge.argsInterditsDans(argsUtilisateur, politique.argsInterdits());
   if (interdits.length) refuser('argument-interdit', interdits.join(', '));

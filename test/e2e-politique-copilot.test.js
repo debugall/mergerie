@@ -172,8 +172,14 @@ describe('Politique — Copilot (P2)', () => {
   test('args_interdits par défaut sous mode sécurisé, args_autorises et commandes_autorisees', async () => {
     relire({ agents: { mode: 'secure' } });
     assert.equal((await app.api('PUT', '/api/config', { agent_args: '--additional-mcp-config x.json' })).status, 403);
+    assert.equal((await app.api('PUT', '/api/config', { agent_args: '--allow-all' })).status, 403);
+    // `--` ferait lire au CLI les restrictions de Mergerie, qui suivent, comme du texte : refusé sous politique.
+    relire({});
+    assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model x --' })).status, 403);
+    assert.throws(() => agentpolicy.argvPermissions({ backend: 'copilot', bin: lien, extra: ['--'], kind: 'review', cwd: app.dataDir }), (e) => e.motif === 'argument-interdit');
     relire({ agents: { args_autorises: ['--model'] } });
     assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model gpt-5' })).status, 200);
+    assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model gpt-5 -- --banner' })).status, 403);
     assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model gpt-5 --banner' })).status, 403);
     // Une base écrite avant la politique : refusée au lancement.
     relire(null);

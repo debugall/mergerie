@@ -75,6 +75,7 @@ function ecartConformite({ backend, argsUtilisateur }) {
 /** Les listes de l'organisation (P2) sur les arguments, sans refuser : pour le bandeau. */
 function ecartListes(argsUtilisateur) {
   if (!politique.appliquee()) return null;
+  if ((argsUtilisateur || []).some((j) => String(j) === '--')) return { motif: 'argument-interdit', detail: '--' };
   const ml = require('../core/modelarge');
   const interdits = ml.argsInterditsDans(argsUtilisateur, politique.argsInterdits());
   if (interdits.length) return { motif: 'argument-interdit', detail: interdits.join(', ') };

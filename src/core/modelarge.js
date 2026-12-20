@@ -9,7 +9,7 @@
    modes larges de chaque CLI connu sont là : claude, copilot, codex, gemini. */
 const LARGES = new Set([
   '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions',
-  '--yolo', '-y', '--allow-all-tools',
+  '--yolo', '-y', '--allow-all-tools', '--allow-all',
   '--dangerously-bypass-approvals-and-sandbox',
 ]);
 function sansModeLarge(extra) {
@@ -154,7 +154,7 @@ function envDeTexte(texte) {
 /* ---------- P2 : LES LISTES DE L'ORGANISATION ----------
    `agents.args_interdits` : posée, elle vaut ; absente, sous mode sécurisé imposé, ce défaut. Jamais sous une
    politique qui ne dit rien des agents. */
-const ARGS_INTERDITS_DEFAUT = ['--allow-all-tools', '--allow-all-paths', '--allow-all-urls', '--yolo', '--config-dir', '--additional-mcp-config'];
+const ARGS_INTERDITS_DEFAUT = ['--allow-all', '--allow-all-tools', '--allow-all-paths', '--allow-all-urls', '--yolo', '--config-dir', '--additional-mcp-config'];
 const nomOption = (j) => String(j).split('=')[0];
 /** Les jetons qui sont (ou commencent par `x=`) une option interdite. */
 const argsInterditsDans = (jetons, interdits) => (jetons || []).map(String)
@@ -164,7 +164,7 @@ const argsInterditsDans = (jetons, interdits) => (jetons || []).map(String)
 function optionsHorsListe(jetons, autorises) {
   const out = [];
   for (const j of (jetons || []).map(String)) {
-    if (j === '--') break;
+    // `--` n'arrête pas la lecture : il ferait prendre pour du texte les restrictions que Mergerie ajoute APRÈS.
     if (/^-/.test(j) && !(autorises || []).includes(nomOption(j))) out.push(nomOption(j));
   }
   return out;
