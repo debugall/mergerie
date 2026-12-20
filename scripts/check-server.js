@@ -453,7 +453,8 @@ if (registre) {
        (`agent_write_mode` réglé sur `large`) — la retirer romprait le mode lui-même. */
     // `argvPermissions` ne fait QUE distribuer vers argvLecture/argvEcriture/argvCopilot — le
     // filtre s'applique dans chacune d'elles, pas dans le répartiteur qui ne fait pas de `return {`.
-    const PASSTHROUGH = ['argvPermissions'];
+    // `argvSelonMode` est ce répartiteur depuis que `argvPermissions` pose d'abord les contrôles de la politique (P2).
+    const PASSTHROUGH = ['argvPermissions', 'argvSelonMode'];
     for (const m of pol.matchAll(/^\s*(?:function\s+)?(\w+)\(\{[^)]*\bextra\b[^)]*\}\)\s*\{/gm)) {
       if (PASSTHROUGH.includes(m[1])) continue;
       const debut = m.index + m[0].length;

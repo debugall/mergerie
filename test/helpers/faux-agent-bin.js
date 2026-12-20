@@ -30,8 +30,11 @@ const path = require('node:path');
 const DIR = process.env.FAUX_AGENT_DIR;
 const argv = process.argv.slice(2);
 
-if (argv[0] === '--version') { process.stdout.write('faux-agent 1.0.0\n'); process.exit(0); }
-if (argv[0] === '--help') { process.stdout.write('faux-agent : -p <prompt>\n'); process.exit(0); }
+/* Ce qu'il répond à `--version` et `--help` : neutre par défaut (backend `unknown`), ou ce que le test a écrit
+   dans son dossier (`version`, `aide`) — pour jouer un GitHub Copilot CLI d'une version et de capacités données. */
+const lireDir = (nom, defaut) => { try { return DIR ? fs.readFileSync(path.join(DIR, nom), 'utf8') : defaut; } catch { return defaut; } };
+if (argv[0] === '--version') { process.stdout.write(lireDir('version', 'faux-agent 1.0.0\n')); process.exit(0); }
+if (argv[0] === '--help') { process.stdout.write(lireDir('aide', 'faux-agent : -p <prompt>\n')); process.exit(0); }
 
 const i = argv.lastIndexOf('-p');
 const prompt = i >= 0 ? String(argv[i + 1] || '') : '';
@@ -71,7 +74,7 @@ const cause = regles.cause || 'branche';
 
 if (DIR) {
   try {
-    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000) })}\n`);
+    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000), env: Object.keys(process.env).sort() })}\n`);
   } catch { /* le journal ne fait pas échouer l'agent */ }
 }
 

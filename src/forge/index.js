@@ -53,4 +53,8 @@ function refUrl(cfg, repo, kind, name) {
   return `${base}/${proj}/-/${seg}/${encodeURIComponent(name)}`;
 }
 
-module.exports = { FORGES, forgeOf, clientFor, normalizeForge, isConfigured, label, refUrl, gitlab, github };
+/* L'appartenance d'un jeton GitHub à une organisation (identité de l'agent Copilot, P2) : propre à GitHub, pas au
+   dépôt — ce n'est pas une méthode du contrat commun des clients. */
+const appartenanceGithub = (args) => github.appartenanceOrganisation(args);
+
+module.exports = { FORGES, forgeOf, clientFor, normalizeForge, isConfigured, label, refUrl, appartenanceGithub, gitlab, github };

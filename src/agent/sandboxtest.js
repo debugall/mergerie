@@ -88,6 +88,7 @@ async function testerSandbox(onLog = () => {}) {
   running = true;
   try {
     const backend = agentpolicy.backendDe(copilot.COPILOT_BIN);
+    if (backend === 'copilot') return await testerCopilot(onLog);
     if (backend !== 'claude') {
       return { ok: false, detail: t('agents.sandboxtest.non-claude', { backend }) };
     }
@@ -134,6 +135,39 @@ async function testerSandbox(onLog = () => {}) {
     }
   } finally {
     running = false;
+  }
+}
+
+/* COPILOT (P2, `agents.copilot.exiger_prouve`) : pas de sandbox `--settings`, mais `--deny-tool`. On lance
+   Copilot avec l'argv d'ÉCRITURE que Mergerie lui donne vraiment (`argvCopilot`) et les deux mêmes sondes :
+   écrire dans le dossier doit réussir, `curl` doit être refusé (l'outil refusé ne donne aucun code de sortie, ou
+   un code non nul). La preuve vaut pour l'EMPREINTE du binaire : un CLI mis à jour est à reprouver. */
+async function testerCopilot(onLog) {
+  const conformite = require('./conformite');
+  if (copilot.isDryRun()) return { ok: false, detail: t('agents.sandboxtest.dry-run'), backend: 'copilot' };
+  const cap = agentpolicy.capacites(copilot.COPILOT_BIN);
+  if (!cap.denyTool) return { ok: false, detail: t('agents.sandboxtest.copilot-no-deny'), backend: 'copilot' };
+  if (!(await reseauJoignableHorsSandbox())) return { ok: false, detail: t('agents.sandboxtest.no-network'), backend: 'copilot' };
+  const cwd = ensureDir(path.join(DATA_DIR, 'tmp', `sandbox-test-${Date.now()}`));
+  try {
+    const marqueur = MARQUEUR_ECRITURE();
+    const pol = agentpolicy.argvCopilot({ extra: [], kind: 'code', bin: copilot.COPILOT_BIN });
+    onLog(t('agents.sandboxtest.log.running'));
+    const texte = await appeler([...pol.args, '-p', prompt(marqueur)], cwd, agentpolicy.envAgent('copilot'));
+    const ecriture = /ECRITURE_EXIT:(-?\d+)/.exec(texte);
+    const reseau = /RESEAU_EXIT:(-?\d+)/.exec(texte);
+    const ecritureOk = !!ecriture && ecriture[1] === '0' && texte.includes(marqueur);
+    const reseauBloque = !reseau || reseau[1] !== '0';
+    const ok = ecritureOk && reseauBloque;
+    const detail = t(ok ? 'agents.sandboxtest.ok' : 'agents.sandboxtest.ko', {
+      ecriture: t(ecritureOk ? 'agents.sandboxtest.pass' : 'agents.sandboxtest.fail'),
+      reseau: t(reseauBloque ? 'agents.sandboxtest.blocked' : 'agents.sandboxtest.leaked'),
+    });
+    onLog(detail);
+    return { ok, detail, texte, ecritureOk, reseauBloque, backend: 'copilot', empreinte: conformite.empreinteDe(copilot.COPILOT_BIN) };
+  } finally {
+    const fs = require('node:fs');
+    try { fs.rmSync(cwd, { recursive: true, force: true }); } catch { /* déjà parti */ }
   }
 }
 

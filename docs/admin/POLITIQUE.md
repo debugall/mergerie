@@ -49,8 +49,11 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
     "mode": "secure",
     "backends_autorises": ["copilot"],
     "versions_min": { "copilot": "1.0.0" },
-    "binaires": [{ "backend": "copilot", "chemin": "/usr/local/bin/copilot", "sha256": "…64 caractères hexadécimaux…" }],
-    "args_interdits": ["--yolo", "--allow-all-tools"]
+    "binaires": [{ "backend": "copilot", "sha256": "…64 caractères hexadécimaux…" }],
+    "args_interdits": ["--yolo", "--allow-all-tools"],
+    "args_autorises": ["--model"],
+    "commandes_autorisees": ["Bash(npm test:*)", "Bash(mvn -q verify:*)"],
+    "copilot": { "identite": "jeton", "organisation": "acme", "hote": "https://github.com", "exiger_prouve": true }
   },
   "plugins": { "actifs": false },
   "verificateurs": { "automatiques": false, "commandes_autorisees": { "groupe/projet": ["…sha256…"] } },
@@ -75,8 +78,12 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
 | `verificateurs.automatiques: false` | la review automatique à l'arrivée d'une MR et la re-review d'un rapport périmé sont coupées |
 | `pipelines.actifs: false` | les pipelines sont coupés |
 | `retention.historique_jours`, `retention.mr_jours` | la rétention de l'historique et des MR fermées est imposée |
-| `agents.backends_autorises` | un nouveau backend hors liste est refusé à l'enregistrement |
-| `agents.args_interdits` | de nouveaux arguments contenant un argument interdit sont refusés |
+| `agents.backends_autorises` | un backend hors liste est refusé à l'enregistrement **et au lancement**, sans bascule vers un autre |
+| `agents.args_interdits` | une option interdite est refusée à l'enregistrement et au lancement ; absente, sous `agents.mode: "secure"`, le défaut est `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls`, `--yolo`, `--config-dir`, `--additional-mcp-config` |
+| `agents.args_autorises` | liste blanche : seules ces options sont admises dans les arguments de l'agent |
+| `agents.commandes_autorisees` | liste blanche : seules ces commandes (`Bash(…)`, `shell(…)`) sont admises dans `agent_write_allow` et les profils d'agent |
+| `agents.versions_min`, `agents.binaires` | contrôle du binaire au lancement (voir *Agents*) |
+| `agents.copilot` | identité du compte Copilot, preuve exigée pour écrire (voir *Agents*) |
 | `forges.hotes_autorises` | une nouvelle URL de forge, Jira ou Confluence hors liste est refusée |
 | `partage.actif: false` | la synchronisation du dépôt de données partagé ne tourne pas |
 | `partage.depot_impose` | la synchronisation ne tourne que si l'`origin` du clone est ce dépôt ; on ne peut se rattacher qu'à lui |
@@ -100,8 +107,60 @@ toujours : un document dont la signature est cassée ne peut pas les autoriser.
   les autorise de nouveau, ou son retrait, les rend tels qu'ils étaient, et les lancements suspendus reprennent.
 
 Les autres paramètres sont lus et validés dès maintenant ; leur application arrive avec les chantiers
-suivants du plan de sécurité (contrôle des binaires et des versions au lancement,
-vérificateurs, réseau, audit, secrets).
+suivants du plan de sécurité (vérificateurs, réseau, audit, secrets).
+
+### Agents
+
+Chaque contrôle ne joue que si sa clé est posée : sous une politique qui ne dit rien des agents, un agent se lance
+comme sans politique. Un refus au lancement répond 403 (`POLITIQUE_AGENT`), est journalisé (`politique.refus`,
+`quoi: 'agent'`, `motif`), et son message dit quoi corriger et où. Ce que Mergerie transmet à Copilot (binaire,
+variables, arguments par saveur, sessions) est décrit dans `docs/admin/COPILOT.md`, généré depuis le code.
+
+**Mode sécurisé imposé (`agents.mode: "secure"`).**
+- `yolo` est impossible, y compris par un appel interne.
+- Ce qui élargit les droits de l'agent est **refusé** à l'enregistrement et au lancement, au lieu d'être retiré
+  en silence comme hors politique :
+  - `--yolo`, `--dangerously-skip-permissions` ;
+  - `--permission-mode bypassPermissions|auto`, `--sandbox danger-full-access`, `--approval-mode yolo`,
+    `--ask-for-approval never` et leurs alias courts codex ;
+  - `--settings`, `--mcp-config`, `--full-auto`, un `-c` qui porte ces valeurs ;
+  - une variable `COPILOT_ALLOW_ALL` ;
+  - un joker de commande (`Bash(*)`, `Bash(sh:*)`, un interpréteur seul ou suivi d'une option, `cmd`,
+    `powershell`).
+- Ce qui *restreint* l'agent (`--sandbox read-only`, `--permission-mode plan`) reste accepté.
+- `agent_write_mode: "large"` se lit `allowlist`, sans être réécrit en base ; `sandbox` reste au choix.
+- Le contrôle d'intégrité après chaque run est toujours actif.
+- Limite : ces listes sont des listes d'interdits. `args_autorises` et `commandes_autorisees` en font des listes
+  blanches.
+
+**Le binaire (`agents.versions_min`, `agents.binaires`).** Au démarrage, à chaque changement de binaire et avant
+chaque lancement, Mergerie relit le binaire en tâche de fond : `--version` avec un délai de 20 s et une nouvelle
+tentative, son chemin réel et son empreinte SHA-256. Un échec refuse le lancement ; il ne bascule jamais en
+rapport simulé.
+- `versions_min` : la version doit être au moins celle-ci. Pour Copilot, le chemin réel doit aussi appartenir au
+  paquet `@github/copilot`, l'installation npm normale comprise, et le CLI doit connaître `--deny-tool`. Un
+  Copilot qui ne sait pas se restreindre (niveau `allege`) est refusé.
+- **Ce que vaut chaque contrôle.** `--version`, `--help` et l'appartenance au paquet se lisent dans des fichiers
+  que l'utilisateur peut écrire : ils protègent contre une erreur (un vieux CLI, un mauvais binaire), **pas**
+  contre un utilisateur qui voudrait tromper la politique. Contre lui, seule l'empreinte vaut.
+- `binaires` : seules les empreintes listées sont admises, avec le chemin si `chemin` est donné. Le CLI Copilot
+  se met à jour seul : chaque mise à jour change l'empreinte, et la politique doit alors être republiée. Réservez
+  donc l'empreinte aux postes figés. `node scripts/compat-copilot.js <binaire>` remplit
+  `docs/admin/COPILOT-COMPAT.md`, pour choisir `versions_min`.
+
+**L'identité (`agents.copilot.identite`).**
+- `cli` : `GH_TOKEN`, `GITHUB_TOKEN` et `COPILOT_GITHUB_TOKEN` ne sont jamais transmis à l'agent ; seule la
+  connexion du CLI (`copilot` puis `/login`) vaut.
+- `jeton` : le compte du jeton doit être membre actif de `organisation`, vérifié par l'API de `hote` (github.com
+  par défaut, ou un GitHub Enterprise Server), avec un cache de 24 h. Un jeton sans le droit `read:org` ne peut
+  pas le prouver. Un échec réseau refuse le lancement, jamais d'accord par défaut.
+
+**La preuve (`agents.copilot.exiger_prouve: true`).** Une saveur d'écriture n'est admise qu'une fois que
+« Tester le sandbox » (Réglages → Session IA) a vu, avec l'argv d'écriture réel, une écriture permise et un `curl`
+refusé, pour cette empreinte de binaire. La sonde fait de vraies requêtes. Une lecture n'est pas concernée.
+
+**Le journal.** Chaque lancement contrôlé écrit dans son journal le backend, la version, le chemin réel,
+l'empreinte et l'identité, et émet `politique.lancement`.
 
 ### Superposer à la lecture, refuser à l'écriture
 

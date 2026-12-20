@@ -55,9 +55,19 @@ const T = {
   url: (v) => typeof v === 'string' && (/^(https?|ssh|git|file):\/\/|^[\w.-]+@[\w.-]+:/.test(v.trim()) || path.isAbsolute(v.trim())),
   mode: (v) => v === 'secure',
   versions: (v) => estObjet(v) && Object.values(v).every((x) => typeof x === 'string' && /^\d+(\.\d+)*$/.test(x)),
+  /* `chemin` facultatif : l'empreinte seule désigne le binaire, où qu'il soit installé. */
   binaires: (v) => Array.isArray(v) && v.every((b) => estObjet(b)
     && Object.keys(b).every((k) => ['backend', 'chemin', 'sha256'].includes(k))
-    && typeof b.chemin === 'string' && /^[0-9a-f]{64}$/i.test(String(b.sha256 || ''))),
+    && typeof b.backend === 'string' && (b.chemin === undefined || typeof b.chemin === 'string')
+    && /^[0-9a-f]{64}$/i.test(String(b.sha256 || ''))),
+  copilot: (v) => estObjet(v) && Object.entries(v).every(([k, x]) => ({
+    identite: () => x === 'cli' || x === 'jeton',
+    organisation: () => typeof x === 'string' && /^[\w.-]+$/.test(x),
+    // https, ou http en boucle locale seulement (un GitHub de test sur le poste).
+    hote: () => typeof x === 'string' && /^(https:\/\/[^\s/]+|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?)\/?$/.test(x),
+    exiger_prouve: () => typeof x === 'boolean',
+  }[k] || (() => false))())
+    && (v.identite !== 'jeton' || typeof v.organisation === 'string'),
   commandes: (v) => estObjet(v) && Object.values(v).every((x) => Array.isArray(x) && x.every((h) => /^[0-9a-f]{64}$/i.test(String(h)))),
   destination: (v) => typeof v === 'string' && (v === 'syslog' || /^syslog:\/\/|^https:\/\//.test(v)),
 };
@@ -69,6 +79,7 @@ const SCHEMA = {
   agents: {
     mode: T.mode, backends_autorises: T.listeTextes, versions_min: T.versions,
     binaires: T.binaires, args_interdits: T.listeTextes,
+    args_autorises: T.listeTextes, commandes_autorisees: T.listeTextes, copilot: T.copilot,
   },
   plugins: { actifs: T.bool },
   verificateurs: { automatiques: T.bool, commandes_autorisees: T.commandes },
@@ -244,6 +255,14 @@ const pluginsCoupes = () => courant.etat !== 'absente'
 const restreint = () => courant.etat === 'restreint';
 /* LE MODE SÉCURISÉ IMPOSÉ (P1) : tout ce qui suit sur l'agent ne joue que là. Sans politique, ou sous une
    politique qui ne dit rien de `agents.mode`, rien ne change. */
+/** La liste des options interdites en vigueur : celle de la politique, sinon le défaut sous mode sécurisé. */
+const argsInterdits = () => {
+  const a = courant.etat === 'appliquee' && courant.doc.agents;
+  if (a && a.args_interdits) return a.args_interdits;
+  return agentsSecurises() ? modelarge.ARGS_INTERDITS_DEFAUT : [];
+};
+/** Un paramètre de la section `agents` (P2), ou `undefined` sans politique appliquée. */
+const agents = () => (courant.etat === 'appliquee' && courant.doc.agents) || {};
 const agentsSecurises = () => courant.etat === 'appliquee' && !!(courant.doc.agents && courant.doc.agents.mode === 'secure');
 /** Pas de politique, ou une politique valide : ce qui n'a besoin que de « pas restreint ». */
 const valide = () => !restreint();
@@ -314,14 +333,17 @@ function violation(champ, valeur) {
     if (liste && v && v !== 'auto' && !liste.includes(v)) return 'backend';
   }
   if (champ === 'agent_args') {
-    const interdits = (d.agents && d.agents.args_interdits) || [];
     const jetons = v.split(/\s+/).filter(Boolean);
-    if (interdits.some((a) => jetons.some((j) => j === a || j.startsWith(`${a}=`)))) return 'argument';
+    if (modelarge.argsInterditsDans(jetons, argsInterdits()).length) return 'argument';
+    const autorises = d.agents && d.agents.args_autorises;
+    if (autorises && modelarge.optionsHorsListe(jetons, autorises).length) return 'argument-non-autorise';
     if (agentsSecurises() && modelarge.modeLargeDans(jetons, '').length) return 'mode-large';
   }
   if (agentsSecurises()) {
     if (champ === 'agent_write_mode' && v === 'large') return 'mode-large';
     if (champ === 'agent_write_allow' && modelarge.jokersTropLarges(modelarge.entreesListe(v)).length) return 'joker';
+    const commandes = d.agents && d.agents.commandes_autorisees;
+    if (champ === 'agent_write_allow' && commandes && modelarge.commandesHorsListe(modelarge.entreesListe(v), commandes).length) return 'commande-non-autorisee';
     if (champ === 'agent_env' && modelarge.variablesLarges(modelarge.envDeTexte(v)).length) return 'variable-large';
   }
   if (CHAMPS_URL.includes(champ)) {
@@ -390,7 +412,7 @@ courant = calculer();
 
 module.exports = {
   NOM, FICHIER_SYSTEME, FICHIER_VARIABLE, EXIGEE, RELECTURE_MS, JOURS_ALERTE,
-  relire, etat, appliquee, restreint, valide, pluginsCoupes, agentsSecurises, doc, parametre, surChangement,
+  relire, etat, appliquee, restreint, valide, pluginsCoupes, agentsSecurises, argsInterdits, agents, doc, parametre, surChangement,
   demarrerRelecture, arreterRelecture,
   imposes, superposer, contraindre, violation, ecarts, signalerRefus, normaliserUrl, hoteDe,
   // exposés pour les tests unitaires

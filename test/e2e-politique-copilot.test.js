@@ -1,0 +1,234 @@
+'use strict';
+/* COPILOT SOUS LA POLITIQUE DE L'ORGANISATION (secu_action_plan.md, P2).
+ *
+ * Un serveur, un faux agent qui se fait passer pour le GitHub Copilot CLI (`--version`, `--help`), installé
+ * comme npm l'installe (lien → script du paquet `@github/copilot`), lancé par le vrai chemin d'une review ; une
+ * fausse API GitHub pour l'identité. Ce qu'on prouve :
+ *   - sans politique, et sous une politique sans les clés de P2 : rien ne change (Copilot `allege` se lance,
+ *     `GH_TOKEN` est transmis) ;
+ *   - `backends_autorises`, `versions_min`, `binaires` (empreinte), appartenance au paquet, `allege` refusé ;
+ *   - `args_interdits` par défaut sous mode sécurisé seulement, `args_autorises`, `commandes_autorisees` ;
+ *   - `identite: cli` retire les jetons, `identite: jeton` vérifie l'appartenance à l'organisation ;
+ *   - `exiger_prouve` : l'écriture attend la preuve de CETTE empreinte. */
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const http = require('node:http');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { preparerPolitique } = require('./helpers/politique');
+const { startApp, poserIdentiteGit, attendreServeur } = require('./helpers/app');
+const { creerFauxAgent } = require('./helpers/faux-agent');
+
+describe('Politique — Copilot (P2)', () => {
+  let pol; let app; let politique; let agentpolicy; let conformite; let faux; let mrId; let github; let lien;
+  const refus = [];
+  const lancements = [];
+  const membres = { etat: 'active', statut: 200 };
+  const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
+  const relire = (contenu) => {
+    if (contenu === null) pol.retirer(); else pol.poser(contenu);
+    const e = politique.relire();
+    conformite.oublier(); agentpolicy.oublierBackend(); agentpolicy.oublierCapacites();
+    return e;
+  };
+
+  before(async () => {
+    pol = preparerPolitique();
+    delete process.env.MERGERIE_SECURITY_POLICY;
+    process.env.AGENT_ARGS = '';
+    process.env.COPILOT_ARGS = '';
+    app = await startApp();
+    /* eslint-disable global-require */
+    politique = require('../src/core/politique');
+    agentpolicy = require('../src/agent/policy');
+    conformite = require('../src/agent/conformite');
+    require('../src/core/events').on('politique.refus', (p) => { refus.push(p); });
+    require('../src/core/events').on('politique.lancement', (p) => { lancements.push(p); });
+    /* eslint-enable global-require */
+    github = http.createServer((req, res) => {
+      const ok = req.headers.authorization === 'Bearer jeton-membre';
+      res.setHeader('content-type', 'application/json');
+      if (req.url === '/api/v3/user') { res.statusCode = ok ? 200 : 401; return res.end(JSON.stringify({ login: 'dev-acme' })); }
+      if (req.url === '/api/v3/user/memberships/orgs/acme') {
+        res.statusCode = ok ? membres.statut : 404;
+        return res.end(JSON.stringify({ state: membres.etat }));
+      }
+      res.statusCode = 404; return res.end('{}');
+    });
+    await new Promise((r) => github.listen(0, '127.0.0.1', r));
+
+    const distant = fs.mkdtempSync(path.join(os.tmpdir(), 'politique-copilot-'));
+    git(distant, 'init', '-q', '-b', 'main');
+    poserIdentiteGit(distant);
+    fs.writeFileSync(path.join(distant, 'a.txt'), 'base\n');
+    git(distant, 'add', '-A'); git(distant, 'commit', '-qm', 'base');
+    git(distant, 'checkout', '-q', '-b', 'feat');
+    fs.writeFileSync(path.join(distant, 'a.txt'), 'tete\n');
+    git(distant, 'add', '-A'); git(distant, 'commit', '-qm', 'tete');
+    const head = git(distant, 'rev-parse', 'HEAD');
+    git(distant, 'checkout', '-q', 'main');
+    await app.configure({ review_explain: '0', review_check_findings: '0' });
+    await app.api('POST', '/api/repos', { project: 'grp/cop', url: distant });
+    app.state.projects = [{ id: 1, path_with_namespace: 'grp/cop', http_url_to_repo: distant }];
+    app.state.mrs['grp/cop'] = [{
+      iid: 4, title: 'Tête', state: 'opened', source_branch: 'feat', target_branch: 'main',
+      web_url: 'http://x/4', sha: head, created_at: new Date().toISOString(), author: { name: 'A' },
+    }];
+    await app.api('POST', '/api/discover');
+    mrId = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 4).id;
+    process.env.COPILOT_DRY_RUN = '0';
+    process.env.GH_TOKEN = 'jeton-du-shell';
+    faux = creerFauxAgent(fs.mkdtempSync(path.join(app.dataDir, 'faux-copilot-')));
+    faux.jouer('bien');
+    faux.seFaireCopilot({ version: '1.0.0', options: [] });     // un Copilot ancien : pas de --deny-tool
+    lien = faux.installerEnPaquet({ version: '1.0.0' });
+    assert.equal((await app.api('PUT', '/api/config', { agent_bin: lien })).status, 200);
+  });
+  after(async () => {
+    delete process.env.GH_TOKEN;
+    pol.retirer();
+    politique.relire();
+    if (github) github.close();
+    await app.stop();
+  });
+
+  const calme = () => attendreServeur(async () => {
+    const { body } = await app.api('GET', '/api/status');
+    return !body.running && !body.queued;
+  }, 'la file est vide', 90000);
+  async function reviewer() {
+    faux.oublier();
+    const r = await app.api('POST', `/api/mrs/${mrId}/review`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await calme();
+    return app.db.prepare('SELECT * FROM mr WHERE id = ?').get(mrId);
+  }
+  const lancee = (m) => { assert.equal(m.last_error, null, String(m.last_error)); assert.ok(faux.appels().length, 'l’agent a été lancé'); };
+  const refusee = (m, re) => { assert.match(String(m.last_error), re); assert.equal(faux.appels().length, 0, 'l’agent n’a jamais été lancé'); };
+
+  test('sans politique, puis sous une politique sans les clés de P2 : Copilot allégé se lance, GH_TOKEN transmis', async () => {
+    assert.equal(agentpolicy.backendDe(lien), 'copilot');
+    lancee(await reviewer());
+    assert.ok(faux.appels()[0].env.includes('GH_TOKEN'));
+    relire({});
+    lancee(await reviewer());
+    assert.ok(faux.appels()[0].env.includes('GH_TOKEN'));
+    // Le défaut d'`args_interdits` ne joue pas sous une politique muette sur les agents.
+    assert.equal((await app.api('PUT', '/api/config', { agent_args: '--additional-mcp-config x.json' })).status, 200);
+    assert.equal((await app.api('PUT', '/api/config', { agent_args: '' })).status, 200);
+  });
+
+  test('backends_autorises : un moteur hors liste est refusé, jamais remplacé', async () => {
+    relire({ agents: { backends_autorises: ['claude'] } });
+    refusee(await reviewer(), /copilot/);
+    assert.ok(refus.some((r) => r.motif === 'backend-interdit'));
+    relire({ agents: { backends_autorises: ['copilot'] } });
+    lancee(await reviewer());
+  });
+
+  test('versions_min : version trop ancienne refusée, Copilot sans --deny-tool refusé, à jour accepté — journal à l’appui', async () => {
+    relire({ agents: { versions_min: { copilot: '2.0.0' } } });
+    refusee(await reviewer(), /1\.0\.0 < 2\.0\.0/);
+    faux.seFaireCopilot({ version: '2.1.0', options: [] });
+    relire({ agents: { versions_min: { copilot: '2.0.0' } } });
+    refusee(await reviewer(), /--deny-tool/);
+    assert.ok(refus.some((r) => r.motif === 'copilot-allege'));
+    faux.seFaireCopilot({ version: '2.1.0' });
+    relire({ agents: { versions_min: { copilot: '2.0.0' } } });
+    lancements.length = 0;
+    lancee(await reviewer());
+    // Chaque lancement contrôlé est journalisé : backend, version, chemin réel, empreinte.
+    const l = lancements.at(-1);
+    assert.equal(l.backend, 'copilot');
+    assert.equal(l.version, '2.1.0');
+    assert.match(l.chemin, /@github[\\/]copilot[\\/]index\.js$/);
+    assert.match(l.empreinte, /^[0-9a-f]{64}$/);
+  });
+
+  test('appartenance au paquet et empreinte : un script hors du paquet est refusé, une empreinte admise l’accepte', async () => {
+    assert.equal((await app.api('PUT', '/api/config', { agent_bin: faux.bin })).status, 200);
+    relire({ agents: { versions_min: { copilot: '2.0.0' } } });
+    refusee(await reviewer(), /@github\/copilot/);
+    // Un dossier qui se DIT `@github/copilot` mais dont le binaire n'est pas l'exécutable déclaré : refusé.
+    const leurre = path.join(path.dirname(faux.bin), 'leurre');
+    fs.mkdirSync(leurre, { recursive: true });
+    fs.writeFileSync(path.join(leurre, 'package.json'), JSON.stringify({ name: '@github/copilot', bin: { copilot: 'autre.js' } }));
+    fs.copyFileSync(faux.bin, path.join(leurre, 'copilot'));
+    fs.chmodSync(path.join(leurre, 'copilot'), 0o755);
+    assert.equal((await app.api('PUT', '/api/config', { agent_bin: path.join(leurre, 'copilot') })).status, 200);
+    refusee(await reviewer(), /@github\/copilot/);
+    assert.equal((await app.api('PUT', '/api/config', { agent_bin: faux.bin })).status, 200);
+    const sha = crypto.createHash('sha256').update(fs.readFileSync(faux.bin)).digest('hex');
+    relire({ agents: { binaires: [{ backend: 'copilot', sha256: sha }] } });
+    lancee(await reviewer());
+    relire({ agents: { binaires: [{ backend: 'copilot', sha256: '0'.repeat(64) }] } });
+    refusee(await reviewer(), new RegExp(sha));
+    assert.equal((await app.api('PUT', '/api/config', { agent_bin: lien })).status, 200);
+  });
+
+  test('args_interdits par défaut sous mode sécurisé, args_autorises et commandes_autorisees', async () => {
+    relire({ agents: { mode: 'secure' } });
+    assert.equal((await app.api('PUT', '/api/config', { agent_args: '--additional-mcp-config x.json' })).status, 403);
+    relire({ agents: { args_autorises: ['--model'] } });
+    assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model gpt-5' })).status, 200);
+    assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model gpt-5 --banner' })).status, 403);
+    // Une base écrite avant la politique : refusée au lancement.
+    relire(null);
+    assert.equal((await app.api('PUT', '/api/config', { agent_args: '--banner' })).status, 200);
+    relire({ agents: { args_autorises: ['--model'] } });
+    refusee(await reviewer(), /--banner/);
+    assert.equal((await app.api('GET', '/api/politique')).body.agent_bloque.motif, 'argument-non-autorise');
+    relire(null);
+    assert.equal((await app.api('PUT', '/api/config', { agent_args: '' })).status, 200);
+
+    relire({ agents: { mode: 'secure', commandes_autorisees: ['Bash(npm test:*)'] } });
+    assert.equal((await app.api('PUT', '/api/config', { agent_write_allow: 'Read, Bash(npm test:*)' })).status, 200);
+    assert.equal((await app.api('PUT', '/api/config', { agent_write_allow: 'Bash(make:*)' })).status, 403);
+    const p = await app.api('POST', '/api/agents', { name: 'Hors liste', allowed_tools_json: ['Bash(make:*)'] });
+    assert.equal(p.status, 400, JSON.stringify(p.body));
+    assert.ok(p.body.errors.includes('agents.err.policy-commands'));
+    assert.throws(() => agentpolicy.exigerOutilsConformes(['Bash(make:*)']), (e) => e.motif === 'commande-non-autorisee');
+    assert.equal((await app.api('PUT', '/api/config', { agent_write_allow: '' })).status, 200);
+  });
+
+  test('identite cli : les jetons ne vont pas à l’agent ; identite jeton : membre actif seulement', async () => {
+    relire({ agents: { copilot: { identite: 'cli' } } });
+    lancee(await reviewer());
+    assert.ok(!faux.appels()[0].env.includes('GH_TOKEN'), 'GH_TOKEN retiré');
+
+    const hote = `http://127.0.0.1:${github.address().port}`;
+    relire({ agents: { copilot: { identite: 'jeton', organisation: 'acme', hote } } });
+    refusee(await reviewer(), /acme/);          // le jeton du shell n'est pas celui d'un membre
+    process.env.GH_TOKEN = 'jeton-membre';
+    process.env.GITHUB_TOKEN = 'jeton-non-verifie';
+    conformite.oublier();
+    lancee(await reviewer());
+    assert.ok(!faux.appels()[0].env.includes('GITHUB_TOKEN'), 'seul le jeton vérifié va à l’agent');
+    assert.ok(faux.appels()[0].env.includes('GH_TOKEN'));
+    delete process.env.GITHUB_TOKEN;
+    membres.etat = 'pending';
+    conformite.oublier();
+    refusee(await reviewer(), /dev-acme/);
+    membres.etat = 'active';
+    delete process.env.GH_TOKEN;
+    conformite.oublier();
+    refusee(await reviewer(), /GH_TOKEN/);
+    process.env.GH_TOKEN = 'jeton-du-shell';
+  });
+
+  test('exiger_prouve : l’écriture attend la preuve de CETTE empreinte, la lecture passe', async () => {
+    relire({ agents: { copilot: { exiger_prouve: true } } });
+    lancee(await reviewer());                   // une review est une lecture
+    await conformite.preparer(lien, 'copilot');
+    const lancer = () => agentpolicy.argvPermissions({ backend: 'copilot', bin: lien, extra: [], kind: 'code', cwd: app.dataDir });
+    assert.throws(lancer, (e) => e.motif === 'copilot-non-prouve');
+    conformite.enregistrerPreuve(conformite.empreinteDe(lien));
+    const pol2 = lancer();
+    assert.ok(pol2.args.includes('--deny-tool'));
+    assert.equal(pol2.conformite.backend, 'copilot');
+    relire(null);
+  });
+});

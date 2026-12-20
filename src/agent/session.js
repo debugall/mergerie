@@ -287,7 +287,9 @@ async function runInSession({ key, handle, prompt: promptRecu, cwd, resume = fal
   const backend = backendName();
   if (!reprenable()) throw new Error(t('err.agent.backend', { bin: copilot.COPILOT_BIN, backend: backendCourant().label }));
   agentpolicy.exigerBudget();                // le plafond du jour, avant de dépenser
+  await require('./conformite').preparer(copilot.COPILOT_BIN, backend, agentpolicy.envAgent(backend));
   const pol = argvSaveur(backend, saveur, options, addDirs, cwd, onLog);
+  if (pol.conformite) onLog(t('agents.log.conformite', pol.conformite));
   const prompt = avecPreambule(promptRecu);  // ce qui est balisé comme donnée est dit tel
   const EXTRA = [...pol.extra, ...pol.args];
   /* UNE SAVEUR DE LECTURE GARDE LA LISTE DE `pol` SEULE (S3, plan_secure.md lot A) : si le

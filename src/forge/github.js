@@ -900,7 +900,26 @@ function refWebUrl(cfg, project, kind, name) {
   return `${webBase(cfg)}/${normalizeProject(project)}/${seg}/${encodeURIComponent(name)}`;
 }
 
+/* L'IDENTITÉ DU JETON DE L'AGENT COPILOT (politique `agents.copilot.identite: jeton`, P2) : à quel compte il
+   appartient, et si ce compte est membre ACTIF de l'organisation. `hote` : github.com ou un GitHub Enterprise
+   Server. Un 403/404 sur l'appartenance dit « non membre, ou jeton sans `read:org` » — jamais un accord. */
+async function appartenanceOrganisation({ hote, token, organisation }) {
+  const cfg = { github_url: hote || '', github_token: token };
+  const moi = await githubFetch(cfg, '/user');
+  const login = moi && moi.login;
+  let etat = null;
+  try {
+    const m = await githubFetch(cfg, `/user/memberships/orgs/${encodeURIComponent(organisation)}`);
+    etat = m && m.state;
+  } catch (e) {
+    if (/\b(403|404)\b/.test(String(e && e.message))) return { login, membre: false, raison: 'non-membre-ou-read-org' };
+    throw e;
+  }
+  return { login, membre: etat === 'active', raison: etat === 'active' ? null : `etat-${etat || 'inconnu'}` };
+}
+
 module.exports = {
+  appartenanceOrganisation,
   // mêmes noms que gitlab.js (contrat commun consommé via src/forge.js)
   listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches,
   updateNote, currentUser,

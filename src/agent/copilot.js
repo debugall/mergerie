@@ -138,12 +138,14 @@ function emitLines(buf, onLog) {
 /* `meta.saveur` (ou `meta.kind`) choisit les permissions (`agentpolicy`) : une review n'emporte
    pas le `--dangerously-skip-permissions` de `COPILOT_ARGS`. Requis ici, pas en tête : agentpolicy
    ne dépend de rien, mais on garde ce module chargeable tel quel par les scripts. */
-function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
+async function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
   const agentpolicy = require('./policy');
   const COPILOT_BIN = binActuel();
   const EXTRA_ARGS = argsActuels();
   const TIMEOUT_MS = timeoutActuel();
   const backend = agentpolicy.backendDe(COPILOT_BIN);
+  // Sous politique (P2) : version, empreinte et identité relues AVANT le contrôle synchrone de l'argv.
+  await require('./conformite').preparer(COPILOT_BIN, backend, agentpolicy.envAgent(backend));
   const pol = agentpolicy.argvPermissions({
     backend, bin: COPILOT_BIN, extra: EXTRA_ARGS, kind: meta.saveur || meta.kind, addDirs: meta.addDirs, cwd,
   });
@@ -156,6 +158,7 @@ function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
     onLog(t(NOTES[pol.note] || 'agents.log.copilot-not-restricted', pol.noteVars || {}));
   }
   onLog(t(`agents.log.level.${agentpolicy.niveauDe(COPILOT_BIN)}`, { backend: be.label }));
+  if (pol.conformite) onLog(t('agents.log.conformite', pol.conformite));
   agentpolicy.exigerBudget();                // le plafond du jour, avant de dépenser
   const flags = [...pol.extra, ...pol.args];
   flags.push(...agentpolicy.argsMaxTurns(backend, flags));
@@ -332,7 +335,10 @@ async function runPrompt(prompt, cwd, meta = {}, onLog = () => {}) {
     avant que le premier lancement ne bute dessus. Ici et non dans `policy.js`, qui ne lit pas ce module. */
 function blocageAgent() {
   const agentpolicy = require('./policy');
-  try { return agentpolicy.ecartConformite({ backend: agentpolicy.backendDe(binActuel()), argsUtilisateur: argsActuels() }); } catch { return null; }
+  try {
+    return agentpolicy.ecartConformite({ backend: agentpolicy.backendDe(binActuel()), argsUtilisateur: argsActuels() })
+      || agentpolicy.ecartListes(argsActuels());
+  } catch { return null; }
 }
 
 module.exports = {

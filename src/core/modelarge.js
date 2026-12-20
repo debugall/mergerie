@@ -151,4 +151,27 @@ function envDeTexte(texte) {
   return out;
 }
 
-module.exports = { sansModeLarge, modeLargeDans, jokerTropLarge, jokersTropLarges, entreesListe, variablesLarges, envDeTexte, VARIABLES_LARGES };
+/* ---------- P2 : LES LISTES DE L'ORGANISATION ----------
+   `agents.args_interdits` : posée, elle vaut ; absente, sous mode sécurisé imposé, ce défaut. Jamais sous une
+   politique qui ne dit rien des agents. */
+const ARGS_INTERDITS_DEFAUT = ['--allow-all-tools', '--allow-all-paths', '--allow-all-urls', '--yolo', '--config-dir', '--additional-mcp-config'];
+const nomOption = (j) => String(j).split('=')[0];
+/** Les jetons qui sont (ou commencent par `x=`) une option interdite. */
+const argsInterditsDans = (jetons, interdits) => (jetons || []).map(String)
+  .filter((j) => (interdits || []).some((a) => j === a || j.startsWith(`${a}=`)));
+/** `agents.args_autorises` (liste blanche) : les options de l'utilisateur hors de la liste. Une valeur (jeton
+    sans `-`) n'est pas une option ; `--` et ce qui suit non plus. */
+function optionsHorsListe(jetons, autorises) {
+  const out = [];
+  for (const j of (jetons || []).map(String)) {
+    if (j === '--') break;
+    if (/^-/.test(j) && !(autorises || []).includes(nomOption(j))) out.push(nomOption(j));
+  }
+  return out;
+}
+/** `agents.commandes_autorisees` : les entrées de commande (`Bash(…)`, `shell(…)`) absentes de la liste. Les
+    autres outils (`Read`, `Edit`…) ne sont pas des commandes et passent. */
+const commandesHorsListe = (entrees, liste) => (entrees || []).map((x) => String(x).trim())
+  .filter((e) => /^(bash|shell)\b/i.test(e) && !(liste || []).includes(e));
+
+module.exports = { ARGS_INTERDITS_DEFAUT, argsInterditsDans, optionsHorsListe, commandesHorsListe, sansModeLarge, modeLargeDans, jokerTropLarge, jokersTropLarges, entreesListe, variablesLarges, envDeTexte, VARIABLES_LARGES };

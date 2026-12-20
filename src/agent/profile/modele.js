@@ -153,6 +153,13 @@ function valider(body, id = null) {
     const jokers = require('../../core/modelarge').jokersTropLarges(Array.isArray(outils) ? outils : []);
     if (jokers.length) { errs.push('agents.err.policy-tools'); politique.signalerRefus('agent', { motif: 'outil-large', detail: jokers.join(', ') }); }
   }
+  /* `agents.commandes_autorisees` (P2) : posée, seules ses commandes entrent dans un profil. */
+  const commandes = politique.agents().commandes_autorisees;
+  if (commandes) {
+    const outils = Array.isArray(body.allowed_tools_json) ? body.allowed_tools_json : jsonOu(body.allowed_tools_json, []);
+    const hors = require('../../core/modelarge').commandesHorsListe(Array.isArray(outils) ? outils : [], commandes);
+    if (hors.length) { errs.push('agents.err.policy-commands'); politique.signalerRefus('agent', { motif: 'commande-non-autorisee', detail: hors.join(', ') }); }
+  }
   errs.push(...agentargs.validate({
     model: body.model,
     permissionMode: body.permission_mode,

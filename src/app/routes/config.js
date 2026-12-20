@@ -243,6 +243,9 @@ app.put('/api/config', wrap((req, res) => {
        ne valent plus — la politique doit relire `--version` et `--help`. */
     const policy = require('../../agent/policy');
     policy.oublierBackend(); policy.oublierCapacites();
+    // Sous politique (P2) : la version et l'empreinte du nouveau binaire, relues tout de suite, hors lancement.
+    const bin = require('../../agent/copilot').binActuel();
+    require('../../agent/conformite').preparer(bin, policy.backendDe(bin)).catch(() => {});
   }
   restartAutoRefresh(); // prend en compte le nouvel intervalle
   restartJiraWatch(); // idem pour la surveillance Jira (et le compteur du menu)

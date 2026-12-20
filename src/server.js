@@ -310,6 +310,12 @@ function menage() {
 function annoncerPolitique() {
   const e = politique.etat();
   if (e.etat === 'absente') return;
+  /* P2 : la version et l'empreinte du binaire par défaut, relues dès maintenant, hors de tout lancement — le
+     premier lancement trouve le cache prêt, même sur une machine chargée. */
+  try {
+    const bin = copilot.binActuel();
+    require('./agent/conformite').preparer(bin, require('./agent/policy').backendDe(bin)).catch(() => {});
+  } catch { /* base pas prête : le premier lancement relira */ }
   if (e.etat === 'appliquee') console.log(`  politique : ${e.version} appliquée (${e.origine}, expire le ${e.expire_le})`);
   if (e.droits === 'dsi') console.log('  politique : sous Windows, la DSI doit s’assurer des droits du fichier (lecture seule pour les utilisateurs) — Mergerie ne peut pas les lire');
   if (e.etat === 'restreint') console.log(`  ⚠ politique : mode restreint (${e.raison}${e.detail && e.detail.length ? ` — ${e.detail.join(' ; ')}` : ''})`);

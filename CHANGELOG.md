@@ -12,6 +12,24 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
+- **Managed mode: GitHub Copilot under the organization's control.** A policy can now pin the agent the way IT wants. Each check applies only when its own key is set:
+  - `agents.backends_autorises` refuses any other engine at launch, never switching silently to another.
+  - `agents.versions_min` checks the CLI's version and that it really is the `@github/copilot` package, npm installs included. It also refuses a Copilot that cannot restrict itself (no `--deny-tool`).
+  - `agents.binaires` accepts only listed SHA-256 fingerprints. Each CLI update then needs a new fingerprint.
+  - `agents.args_autorises` and `agents.commandes_autorisees` turn the agent's options and allowed commands into allow-lists.
+  - `agents.copilot.identite` either keeps GitHub tokens away from the agent (`cli`), or checks that the token's account is an active member of the organization (`jeton`).
+  - `agents.copilot.exiger_prouve` lets a Copilot session write only once “Test the sandbox” has proven that binary.
+  - Every checked launch logs the engine, version, real path, fingerprint and identity.
+  - `docs/admin/COPILOT.md` describes exactly how Mergerie runs Copilot. It is generated from the code and checked by `npm run check`. `node scripts/compat-copilot.js` fills a compatibility matrix per CLI version.
+- **Managed mode: secured agent mode cannot be bypassed.** Under a policy that enforces secured mode:
+  - whatever would widen the agent's rights is now refused instead of being silently removed: `--yolo`, `--permission-mode bypassPermissions`, `--sandbox danger-full-access`, `--settings`, wide variables such as `COPILOT_ALLOW_ALL`, and command wildcards such as `Bash(*)`, `Bash(sh:*)` or `cmd /c`. The refusal applies when saving and at every launch, and the message says what to remove and where;
+  - options that *restrict* the agent (`--sandbox read-only`, `--permission-mode plan`) are still accepted;
+  - the “wide” write mode reads as the allow-list, without being overwritten, and comes back when the policy is removed;
+  - an agent profile with such a wildcard is refused, and an existing one is marked *not compliant with the policy*;
+  - the startup wizard shows the enforced mode instead of offering a choice;
+  - a banner says when the current configuration would block every launch;
+  - the integrity check after each run is always on.
+  Without a policy, nothing changes.
 - **Managed mode: plugins follow the policy.** Under a policy, plugins are off unless it says `plugins.actifs: true` — and always off in restricted mode. Settings → Plugins then shows *Disabled by your organization*; nothing is erased, and they come back as they were when the policy allows them again. A pipeline that uses a plugin node is shown *suspended*: it neither starts nor runs, and can be edited only to remove that node.
 - **Managed mode: a security policy set by your organization.** An IT department can drop a signed `mergerie-policy.json` in a system folder (`/etc/mergerie/`, `/Library/Application Support/Mergerie/`). Mergerie checks its owner, Ed25519 signature, schema and expiry, re-reads it every 5 minutes, and applies it on the server: secured agent mode, automatic reviews and pipelines off, retention, allowed agent backends and arguments, allowed forge hosts, shared data repository. Enforced settings are greyed out in Settings with “enforced by your organization”, and the header shows *Policy applied*. Your own settings are never overwritten: removing the policy brings them back as they were. An invalid, unsigned or expired policy switches the workstation to **restricted mode** — read-only, no background tasks, explained by a red banner. Without a policy, nothing changes. See `docs/admin/POLITIQUE.md`.
 - **Pipelines: an “MR merged” trigger.** The *Event* trigger now offers `mr.merged`, next to `mr.created` (“MR opened”): it fires once per merge request, at the next refresh for a merge done on the forge and at once for one done from Mergerie, never for a merge older than 24 h. Its scope is the target branch at the merge commit, ready to verify, tag or deploy. Events now show a plain name in the editor's list. Plugins can subscribe to `mr.merged` too.

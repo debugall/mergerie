@@ -32,6 +32,7 @@ const { spawnSync } = require('node:child_process');
    sans qu'aucun des deux n'importe l'autre. */
 const { sansModeLarge, modeLargeDans, jokersTropLarges, entreesListe, variablesLarges } = require('../core/modelarge');
 const politique = require('../core/politique');
+const conformite = require('./conformite');
 
 /* SÉCURISÉ OU YOLO (ameliorations_proposal.md, §5). Un seul interrupteur, de poste
    (`agent_mode`, Réglages → Session IA). En YOLO — choisi exprès, le défaut est sécurisé — l'agent tourne SANS RESTRICTION du
@@ -60,11 +61,7 @@ function avecMode(mode, fn) {
    Sous une politique qui impose le mode sécurisé, ce qui élargit les droits de l'agent n'est plus retiré
    en silence : le lancement est REFUSÉ, journalisé (`politique.refus`), et le message dit quoi retirer et
    où — sinon l'arrêt de tout le travail d'agent se lit comme une panne. Hors politique : rien de tout ça. */
-function refuserLancement(motif, detail) {
-  politique.signalerRefus('agent', { motif, detail: String(detail) });
-  const { t: traduire } = require('../core/i18n');
-  throw Object.assign(new Error(traduire(`err.politique.agent.${motif}`, { detail: String(detail) })), { status: 403, code: 'POLITIQUE_AGENT', motif });
-}
+const refuserLancement = (motif, detail) => conformite.refuser(motif, detail);
 /** Refuse un lancement dont les arguments (`extra`, venus de l'utilisateur) ou l'environnement élargissent. */
 function ecartConformite({ backend, argsUtilisateur }) {
   if (!politique.agentsSecurises()) return null;
@@ -75,12 +72,28 @@ function ecartConformite({ backend, argsUtilisateur }) {
   if (vars.length) return { motif: 'variable-large', detail: vars.join(', ') };
   return null;
 }
+/** Les listes de l'organisation (P2) sur les arguments, sans refuser : pour le bandeau. */
+function ecartListes(argsUtilisateur) {
+  if (!politique.appliquee()) return null;
+  const ml = require('../core/modelarge');
+  const interdits = ml.argsInterditsDans(argsUtilisateur, politique.argsInterdits());
+  if (interdits.length) return { motif: 'argument-interdit', detail: interdits.join(', ') };
+  const autorises = politique.agents().args_autorises;
+  const hors = autorises ? ml.optionsHorsListe(argsUtilisateur, autorises) : [];
+  if (hors.length) return { motif: 'argument-non-autorise', detail: hors.join(', ') };
+  return null;
+}
 function exigerConformite(p) {
   const e = ecartConformite(p);
   if (e) refuserLancement(e.motif, e.detail);
 }
 /** Refuse un profil dont la liste d'outils autorise toute commande (`Bash(*)`…). */
 function exigerOutilsConformes(outils) {
+  const liste = politique.agents().commandes_autorisees;
+  if (liste) {
+    const hors = require('../core/modelarge').commandesHorsListe(outils, liste);
+    if (hors.length) refuserLancement('commande-non-autorisee', hors.join(', '));
+  }
   if (!politique.agentsSecurises()) return;
   const jokers = jokersTropLarges(outils);
   if (jokers.length) refuserLancement('outil-large', jokers.join(', '));
@@ -88,7 +101,13 @@ function exigerOutilsConformes(outils) {
 /* `agent_write_allow` : sous politique, une entrée qui autorise toute commande est RETIRÉE au lancement (une
    base écrite directement ne passe pas) ; l'API l'a déjà refusée à l'écriture. */
 function entreesAutorisees(texte) {
-  const e = entreesListe(texte);
+  let e = entreesListe(texte);
+  const liste = politique.agents().commandes_autorisees;
+  if (liste) {
+    const hors = require('../core/modelarge').commandesHorsListe(e, liste);
+    if (hors.length) politique.signalerRefus('agent', { motif: 'commande-non-autorisee', detail: hors.join(', ') });
+    e = e.filter((x) => !hors.includes(x));
+  }
   if (!politique.agentsSecurises()) return e;
   const jokers = jokersTropLarges(e);
   if (jokers.length) politique.signalerRefus('agent', { motif: 'outil-large', detail: jokers.join(', ') });
@@ -462,8 +481,23 @@ function argvCopilot({ extra, kind, bin }) {
  * @param {string} p.cwd      dossier de travail — borne l'écriture du sandbox
  * @returns {{ extra: string[], args: string[], lecture: boolean, note: string|null, mode: string }}
  */
-function argvPermissions({ backend, bin, extra = [], kind, profil = false, addDirs = [], allowedToolsProfil = [], cwd }) {
+function argvPermissions(p) {
+  const { backend, bin, extra = [], kind } = p;
   exigerConformite({ backend, argsUtilisateur: extra });
+  /* P2 : les listes de l'organisation, le binaire (version, paquet, empreinte, `allege`), l'identité, la
+     preuve. Chaque contrôle ne joue que si sa clé est posée ; `conformite` rend ce que le journal écrit. */
+  conformite.exigerArguments(extra);
+  const info = conformite.exigerBinaire({ backend, bin, cap: politique.appliquee() ? capacites(bin) : null });
+  const identite = conformite.exigerIdentite(backend, envAgent(backend));
+  conformite.exigerPreuve(backend, saveurDe(kind) === 'ecriture', info);
+  const pol = argvSelonMode(p);
+  if (info || identite) {
+    pol.conformite = { backend, version: info && info.version, chemin: info && info.reel, empreinte: info && info.empreinte, identite: identite || '—' };
+    require('../core/events').emit('politique.lancement', pol.conformite).catch(() => {});
+  }
+  return pol;
+}
+function argvSelonMode({ backend, bin, extra = [], kind, profil = false, addDirs = [], allowedToolsProfil = [], cwd }) {
   if (!modeSecurise()) return argvYolo({ extra, kind, addDirs, backend, bin });
   if (backend === 'copilot') return argvCopilot({ extra, kind, bin });
   if (backend !== 'claude') {
@@ -645,11 +679,13 @@ function envAgent(backend, source = process.env) {
   delete env.MERGERIE_ACCESS_TOKEN;
   // `COPILOT_BIN`/`COPILOT_ARGS` sont les réglages de Mergerie, pas ceux de l'agent.
   delete env.COPILOT_ARGS;
-  return env;
+  return conformite.filtrerEnv(backend, env);
 }
 
 module.exports = {
-  LECTURE, ECRITURE, modeSecurise, avecMode, ecartConformite, exigerConformite, exigerOutilsConformes, integriteExigee, backendDe, oublierBackend, niveauDe, saveurDe, sortieSurStdout, bornes, depenseDuJour, exigerBudget, argsMaxTurns, sansModeLarge, argvPermissions, capacites, oublierCapacites, envAgent,
+  LECTURE, ECRITURE, modeSecurise, avecMode, ecartConformite, ecartListes, argvCopilot, exigerConformite, exigerOutilsConformes, integriteExigee, backendDe, oublierBackend, niveauDe, saveurDe, sortieSurStdout, bornes, depenseDuJour, exigerBudget, argsMaxTurns, sansModeLarge, argvPermissions, capacites, oublierCapacites, envAgent,
   OUTILS_LECTURE, INTERDITS_LECTURE, INTERDITS_ECRITURE, interditsDonnees,
+  // Pour `docs/admin/COPILOT.md`, généré depuis ce code (`scripts/doc-copilot.js`).
+  NOMS_ENV: [...NOMS], PREFIXES_ENV: { communs: PREFIXES_COMMUNS, ...PREFIXES },
   allowlistEcriture, sandboxSettings, BARE_KINDS,
 };
