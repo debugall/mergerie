@@ -186,13 +186,27 @@ function capacites(bin) {
     /* Les options que l'aide annonce, et celles qui attendent une valeur (`--model <m>`, `--x=[v]`) : sous
        politique, un argument d'utilisateur qui FINIT par une option à valeur avalerait la première restriction
        que Mergerie ajoute après lui (`conformite.exigerArguments`). */
-    optionsConnues: [...new Set([...aide.matchAll(/(?:^|[\s,])(--?[\w][\w-]*)/g)].map((m) => m[1]))],
-    optionsAValeur: [...new Set([...aide.matchAll(/(?:^|[\s,])(--?[\w][\w-]*)(?:[ =])[<[]/g)].map((m) => m[1]))],
+    ...optionsDeLAide(aide),
   };
   capaciteCache.set(bin, cap);
   return cap;
 }
 const oublierCapacites = () => { capaciteCache.clear(); };
+
+/* LES OPTIONS DE L'AIDE, LIGNE PAR LIGNE : une ligne qui annonce une valeur (`<x>`, `[x]`, `=x`, une métavariable
+   en MAJUSCULES) la donne à TOUS ses alias (`-m, --model <m>` : `-m` aussi). Dans le doute, une option est « à
+   valeur » : sous politique, c'est un refus de plus, jamais une restriction avalée (`conformite.exigerArguments`). */
+function optionsDeLAide(aide) {
+  const connues = new Set();
+  const aValeur = new Set();
+  for (const ligne of String(aide || '').split('\n')) {
+    const opts = [...ligne.matchAll(/(?:^|[\s,])(--?[A-Za-z][\w-]*)/g)].map((m) => m[1]);
+    if (!opts.length) continue;
+    const valeur = /[<[]|=\S|(?:^|[\s,])--?[A-Za-z][\w-]*\s+[A-Z][A-Z0-9_-]+\b/.test(ligne);
+    for (const o of opts) { connues.add(o); if (valeur) aValeur.add(o); }
+  }
+  return { optionsConnues: [...connues], optionsAValeur: [...aValeur] };
+}
 
 /* Le backend que désigne `COPILOT_BIN` (plan_secure.md, lot A, S7/point 8) — d'après ce que le
    binaire répond à `--version`, PAS son seul nom : un wrapper neutre (`runPrompt`) qui relaie à
@@ -492,7 +506,9 @@ function argvPermissions(p) {
   exigerConformite({ backend, argsUtilisateur: extra });
   /* P2 : les listes de l'organisation, le binaire (version, paquet, empreinte, `allege`), l'identité, la
      preuve. Chaque contrôle ne joue que si sa clé est posée ; `conformite` rend ce que le journal écrit. */
-  conformite.exigerArguments(extra, politique.appliquee() ? capacites(bin) : null);
+  /* Le dernier argument se juge sur la liste ÉMISE : en mode sécurisé, `sansModeLarge` aura retiré `--yolo` & co,
+     et `--model --yolo` finirait par `--model`. */
+  conformite.exigerArguments(extra, politique.appliquee() ? capacites(bin) : null, modeSecurise() ? sansModeLarge(extra) : extra);
   const info = conformite.exigerBinaire({ backend, bin, cap: politique.appliquee() ? capacites(bin) : null });
   const identite = conformite.exigerIdentite(backend, envAgent(backend));
   conformite.exigerPreuve(backend, saveurDe(kind) === 'ecriture', info);

@@ -187,6 +187,13 @@ describe('Politique — Copilot (P2)', () => {
     assert.doesNotThrow(() => lancer(['--model', 'gpt-5']));
     assert.doesNotThrow(() => lancer(['--model=gpt-5']));
     assert.doesNotThrow(() => lancer(['--model', 'gpt-5', '--banner']));   // option connue, sans valeur
+    // Jugé sur ce qui est ÉMIS : `--yolo`, retiré en mode sécurisé, laisserait `--model` en dernier.
+    assert.throws(() => lancer(['--model', '--yolo']), (e) => e.motif === 'argument-sans-valeur');
+    // Un alias court sur la ligne d'une option à valeur en est une aussi ; une métavariable en majuscules aussi.
+    fs.appendFileSync(path.join(faux.dir, 'aide'), '  -m, --modele <m>\n  --effort LEVEL\n');
+    agentpolicy.oublierCapacites();
+    assert.throws(() => lancer(['-m']), (e) => e.motif === 'argument-sans-valeur');
+    assert.throws(() => lancer(['--effort']), (e) => e.motif === 'argument-sans-valeur');
     relire({ agents: { args_autorises: ['--model'] } });
     assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model gpt-5' })).status, 200);
     assert.equal((await app.api('PUT', '/api/config', { agent_args: '--model gpt-5 -- --banner' })).status, 403);
