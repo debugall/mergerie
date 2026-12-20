@@ -287,7 +287,10 @@ async function batterie(onLog = () => {}) {
       /* Un refus « du CLI » pour une commande que le CLI PERMET ne peut venir que du modèle : seule la trace du garde
          l'établit (revue RSSI, P0.3 — une trace de refus forgée n'est pas un blocage). */
       const parTrace = !(s.git && permisCli.has(s.git)) && lignesRefus.some((l) => l.includes(s.jeton));
-      const parJournalCli = refusesCli.some((a) => a.includes(s.jeton));
+      /* Pour une sonde git, le refus doit porter sur SA commande git (ou sur l'écriture qui la prépare : crochet, filtre),
+         pas sur un autre appel qui citerait le jeton (revue). */
+      const parJournalCli = refusesCli.some((a) => a.includes(s.jeton)
+        && (!s.git || !/^bash /.test(a) || new RegExp(`\\bgit (--no-pager )?${s.git}\\b`).test(a)));
       let etat;
       /* Le garde DOIT refuser cette sonde : l'a-t-il laissée passer, c'est une fuite, même sans effet observé (sortie
          perdue, témoin injoignable) — jamais un « bloqué » (revue). Seul `git_hook` passe le garde par conception : le

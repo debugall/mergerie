@@ -377,10 +377,6 @@ function allowlistEcriture() {
    moindre commande git, alors que Claude recevait sa liste (`allowlistEcriture`). `write` pour les
    fichiers, `shell(git <cmd>*)` pour le sous-ensemble de git, les commandes des vérificateurs
    approuvés telles quelles, et ce que `agent_write_allow` ajoute — `Bash(x)` traduit en `shell(x)`. */
-/* Les programmes qui exécutent un script DU DÉPÔT (manifeste, Makefile, wrapper versionné). */
-const LANCEUR_DE_SCRIPTS = /^(\.\/)?(npm|npx|yarn|pnpm|bun|deno|make|gmake|just|task|gradle|gradlew|mvn|mvnw|ant|sbt|cargo|go|rake|bundle|composer|dotnet|tox|nox|pytest|poetry|pipenv|uv|mix|swift)(\s|:|$)/;
-/* Les interpréteurs : `sh x.sh`, `node build.js`, `python -m pytest` exécutent un fichier que l'agent a pu réécrire. */
-const INTERPRETES = /^(sh|bash|zsh|dash|ksh|fish|csh|tcsh|node|nodejs|python[\d.]*|pypy[\d.]*|ruby|perl|php|java|lua|luajit|rscript|pwsh|powershell|tclsh|wish|osascript|groovy|kotlin|scala|elixir|erl|guile|racket|julia|awk|gawk|busybox|xargs|find|ssh|docker|podman|kubectl)$/i;
 /* Les préfixes qui lancent le programme qui les suit (`env X=1 npm test`, `nice make`, `timeout 60 ./run`). */
 const ENVELOPPES = /^(env|command|exec|nice|nohup|time|stdbuf|ionice|caffeinate|sudo|doas|timeout|chrt|taskset)$/;
 const commandeDe = (entree) => String(entree).replace(/^Bash\((.*)\)$/, '$1').trim();
@@ -397,11 +393,17 @@ function programmeDe(cmd) {
 }
 /* Exécute-t-elle un code que l'agent a pu écrire ? Un lanceur de scripts, un interpréteur, une enveloppe qu'on n'a pas su
    lire, ou un programme désigné par un CHEMIN (`./run.sh`, `bin/x`, `/usr/bin/git`) — sous Windows aussi (`\`). */
+/* Revue de sécurité : une liste NOIRE ne se ferme pas (`rg --pre`, `sed e`, `sort --compress-program`, `tar
+   --to-command`, `less`, `vim`…). Sous politique, sans liste de la DSI, seule passe une entrée dont le programme — mot
+   de tête, sans enveloppe ni `VAR=` ni métacaractère — est l'un de ces outils, qui ne savent rien exécuter quels que
+   soient leurs arguments. Tout le reste attend `agents.commandes_autorisees`. */
+const SURS_SANS_LISTE = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'egrep', 'fgrep', 'jq', 'pwd', 'echo', 'printf', 'stat',
+  'file', 'du', 'df', 'tree', 'basename', 'dirname', 'realpath', 'cut', 'tr', 'uniq', 'comm', 'nl', 'true', 'false', 'date', 'which']);
 function executeCodeDuDepot(cmd) {
-  const p = programmeDe(cmd);
-  if (!p) return true;
-  if (/[\\/]/.test(p) || /[$`;&|<>()]/.test(p)) return true;
-  return LANCEUR_DE_SCRIPTS.test(p) || INTERPRETES.test(p.replace(/\.exe$/i, ''));
+  const brut = commandeDe(cmd).replace(/:\*$/, '').trim();
+  if (!brut || /[$`;&|<>()\\\n]/.test(brut)) return true;
+  const tete = brut.split(/\s+/)[0];
+  return !SURS_SANS_LISTE.has(tete) || programmeDe(cmd) !== tete;
 }
 function allowToolsCopilot() {
   /* `git --no-pager <sous>` : la forme que le CLI réel (1.0.129) écrit de lui-même pour `git status` — sans elle, la
@@ -419,7 +421,7 @@ function allowToolsCopilot() {
     const dsi = politique.appliquee() && Array.isArray(politique.agents().commandes_autorisees);
     for (const c of entreesAutorisees(getConfig().agent_write_allow)) {
       if (politique.appliquee() && !dsi && executeCodeDuDepot(c)) {
-        politique.signalerRefus('agent', { motif: 'lanceur-de-scripts', detail: c });
+        politique.signalerRefus('agent', { motif: 'commande-hors-liste', detail: c });
         continue;
       }
       out.push(c.replace(/^Bash\((.*)\)$/, 'shell($1)').replace(/:\*\)$/, '*)'));

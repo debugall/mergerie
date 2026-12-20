@@ -227,8 +227,11 @@ describe('Politique — Copilot (P2)', () => {
     // Revue : le programme RÉEL est jugé — enveloppes, `VAR=`, interpréteurs, chemins compris.
     for (const c of ['Bash(env CI=1 npm test:*)', 'Bash(FOO=1 make:*)', 'Bash(sh scripts/x.sh:*)', 'Bash(bash -c:*)', 'Bash(node build.js:*)',
       'Bash(python3 -m pytest:*)', 'Bash(./run.sh:*)', 'Bash(bin/test:*)', 'Bash(/usr/bin/git:*)', 'Bash(timeout 60 ./gradlew:*)', 'Bash(nice -n 5 cargo test:*)',
-      'Bash(xargs:*)', 'Bash(perl -e:*)', 'Bash(scripts\\x.cmd:*)', 'Bash(:*)']) assert.equal(agentpolicy.executeCodeDuDepot(c), true, c);
-    for (const c of ['Bash(ls:*)', 'Bash(cat:*)', 'Bash(rg:*)', 'Bash(wc -l:*)', 'Bash(jq:*)']) assert.equal(agentpolicy.executeCodeDuDepot(c), false, c);
+      'Bash(xargs:*)', 'Bash(perl -e:*)', 'Bash(scripts\\x.cmd:*)', 'Bash(:*)',
+      // Liste fermée (revue) : ce qui sait exécuter par une option ou une commande interne n'y est pas, ni une enveloppe.
+      'Bash(rg:*)', 'Bash(sed:*)', 'Bash(sort:*)', 'Bash(tar:*)', 'Bash(less:*)', 'Bash(vim:*)', 'Bash(find:*)', 'Bash(env ls:*)',
+      'Bash(timeout -s KILL 5 ls:*)', 'Bash(ls; curl x:*)']) assert.equal(agentpolicy.executeCodeDuDepot(c), true, c);
+    for (const c of ['Bash(ls:*)', 'Bash(cat:*)', 'Bash(wc -l:*)', 'Bash(jq:*)', 'Bash(grep:*)']) assert.equal(agentpolicy.executeCodeDuDepot(c), false, c);
     relire(null);
     assert.ok(agentpolicy.allowToolsCopilot().includes('shell(npm test*)'));
     assert.equal((await app.api('PUT', '/api/config', { agent_write_allow: '' })).status, 200);

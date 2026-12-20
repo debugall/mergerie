@@ -210,9 +210,11 @@ rapport simulé.
   d'une session reprise — toutes se retrouvent dans l'argv final, qui seul est jugé.
 - **Les commandes des vérificateurs ne sont plus données à Copilot** (`--allow-tool shell(npm test:*)`) sous
   politique : elles tournent dans la chaîne de validation, isolées (`verificateurs.isolation`), jamais par l'agent
-  hors du bac à sable. Pour la même raison, une entrée d'`agent_write_allow` qui lance un **script du dépôt** (`npm`,
-  `yarn`, `pnpm`, `make`, `gradle`, `mvn`, `cargo`, `go`…) n'est donnée à Copilot que si la DSI l'a listée dans
-  `agents.commandes_autorisees` ; sinon elle est retirée au lancement (refus journalisé, motif `lanceur-de-scripts`).
+  hors du bac à sable. Pour la même raison, sans `agents.commandes_autorisees`, une entrée d'`agent_write_allow` n'est
+  donnée à Copilot que si son programme est l'un des outils qui ne savent rien exécuter (`ls`, `cat`, `head`, `tail`,
+  `wc`, `grep`, `jq`, `stat`, `cut`, `tr`…), écrit en tête, sans enveloppe (`env`, `timeout`…), sans `VAR=` ni
+  métacaractère ; tout le reste (`npm`, `make`, un interpréteur, `rg --pre`, `sed`, `sort`, `tar`, `find`…) attend que la
+  DSI le liste, et est retiré au lancement (refus journalisé, motif `commande-hors-liste`).
 
 **Le garde git (sous toute politique appliquée).** Copilot a le droit d'appeler `git` ; or git exécute du code à la
 demande — crochets (`.git/hooks`), filtres et pilotes de diff de la configuration locale, `rebase -x`,
