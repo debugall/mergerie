@@ -186,7 +186,7 @@ describe('Politique — mode sécurisé imposé à l’agent', () => {
     assert.throws(() => agentpolicy.exigerOutilsConformes(['Bash(*)']), (e) => e.motif === 'outil-large');
     // Un interpréteur suivi d'un joker exécute n'importe quoi.
     for (const j of ['Bash(sh:*)', 'Bash(env *)', 'Bash(python3 -c:*)', 'Bash(*)', 'Bash(/bin/sh:*)', 'Bash(command sh:*)', 'Bash(busybox sh -c)', 'Bash(node)', 'shell(sh)', 'Bash(node -e)', 'Bash("sh":*)', 'Bash(\'/bin/sh\' -c)', 'Bash(nice -n 5 sh)', 'Bash(nice -n 5 sh -c:*)',
-      'Bash(C:\\Windows\\System32\\cmd.exe /c)', 'Bash(s\\h:*)', 'Bash("C:\\Python311\\python.exe":*)', 'Bash(powershell.exe -Command)', 'Bash(powershell /Command Get-Item)', 'Bash(cmd /S /C dir)', 'Bash(pwsh.exe script.ps1)']) {
+      'Bash(C:\\Windows\\System32\\cmd.exe /c)', 'Bash(s\\h:*)', 'Bash("C:\\Python311\\python.exe":*)', 'Bash(powershell.exe -Command)', 'Bash(powershell /Command Get-Item)', 'Bash(cmd /S /C dir)', 'Bash(pwsh.exe script.ps1)', 'Bash(c\\md /c dir)', 'Bash(power\\shell Get-Item)']) {
       assert.throws(() => agentpolicy.exigerOutilsConformes([j]), (e) => e.motif === 'outil-large', j);
     }
     assert.doesNotThrow(() => agentpolicy.exigerOutilsConformes(['Bash(npm test:*)', 'Bash(git status)', 'Bash(node scripts/build.js)', 'Bash(node /opt/outils/build.js)']));

@@ -117,7 +117,8 @@ function jokerTropLarge(entree) {
   /* Chaque mot est lu deux fois : chemin retiré aux DEUX séparateurs (`C:\\Windows\\System32\\cmd.exe`), et
      contre-obliques retirées (l'échappement du shell : `s\\h` vaut `sh`) ; l'extension Windows tombe. */
   const nu = (m) => m.replace(/\.(exe|cmd|bat|com|ps1)$/i, '');
-  const estInterprete = (m) => INTERPRETES.test(nu(m.replace(/^.*[\\/]/, ''))) || INTERPRETES.test(nu(m.replace(/\\/g, '').replace(/^.*\//, '')));
+  const nomsDe = (m) => [nu(m.replace(/^.*[\\/]/, '')), nu(m.replace(/\\/g, '').replace(/^.*\//, ''))];
+  const estInterprete = (m) => nomsDe(m).some((n) => INTERPRETES.test(n));
   const mots = dedans.replace(/["'`]/g, '').split(/(?:\s|:(?![\\/]))+/).filter(Boolean);
   const ks = mots.map((m, k) => (estInterprete(m) ? k : -1)).filter((k) => k >= 0);
   if (!ks.length) return false;
@@ -125,7 +126,7 @@ function jokerTropLarge(entree) {
      n'importe quoi), ou suivi d'une option (`python3 -c`, `node -e`, `sh -c`). */
   /* Les shells Windows et osascript : ce qui les suit EST une commande (`cmd /c`, `powershell /Command`,
      `osascript -e`) — trop larges dès qu'ils apparaissent. */
-  if (ks.some((k) => SHELLS_A_COMMANDE.test(nu(mots[k].replace(/^.*[\\/]/, ''))))) return true;
+  if (ks.some((k) => nomsDe(mots[k]).some((n) => SHELLS_A_COMMANDE.test(n)))) return true;
   return /\*/.test(dedans) || ks.some((k) => k === mots.length - 1 || /^(-|\/[a-z]$)/i.test(mots[k + 1]));   // `/x` seul : une option, pas un chemin
 }
 const jokersTropLarges = (liste) => (liste || []).map((x) => String(x).trim()).filter(jokerTropLarge);
