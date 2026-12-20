@@ -237,6 +237,7 @@ function verifyReportHtml(d) {
        <strong>${esc(d.verifier_name || '')}</strong>
        ${todoV}
        ${d.lot_name ? `<span class="muted">· ${esc(tr('verify.report.lot', { name: d.lot_name }))}</span>` : ''}
+       ${d.origine ? `<span class="muted" data-origine="${esc(d.origine)}">· ${esc(tr(`verify.report.origine.${d.origine}`))}</span>` : ''}
        ${nTests}
        ${duree ? `<span class="muted">· ${esc(duree)}</span>` : ''}</p>
     ${tronque}

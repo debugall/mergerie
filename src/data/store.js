@@ -1308,7 +1308,8 @@ function hydraterFichiers(relatifs) {
     const connuAvant = e.verdictImmuable ? etat.lire(APPEND, relatif, 'sha') : null;
     const verificationEnCours = e.table === 'verification' && !doc.finished_at && !doc.verdict;
     if (e.verdictImmuable && (connuAvant || !verificationEnCours)) {
-      const sha = empreinte(JSON.stringify(e.verdictImmuable.map((champ) => (doc[champ] == null ? null : doc[champ]))));
+      const champs = [...e.verdictImmuable, ...(e.verdictImmuableSiPresent || []).filter((c) => doc[c] != null)];
+      const sha = empreinte(JSON.stringify(champs.map((champ) => (doc[champ] == null ? null : doc[champ]))));
       if (connuAvant && connuAvant !== sha) {
         bilan.orphelins.push(`${relatif} : modifié après sa création — ignoré, l'original reste celui qu'on lit`);
         continue;

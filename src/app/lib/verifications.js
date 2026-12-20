@@ -85,6 +85,7 @@ function detailVerification(v) {
     flaky: (() => { try { return verifyrun.testsInstables(v.id); } catch { return []; } })(),
     stale: verifyLib.estPerime(cibles, shaParMr),
     in_place: cibles.some((c) => c.mode === 'in_place'),
+    origine: jobs.origineDe(v),   // P4 : d'où vient le run, déduite pour les runs d'avant la colonne
     // Le nom courant si le vérificateur existe encore (il a pu être renommé), sinon l'archive.
     verifier_name: (db.prepare('SELECT name FROM verifier WHERE id = ?').get(v.verifier_id) || {}).name
       || v.verifier_name || '',

@@ -1,0 +1,118 @@
+'use strict';
+// @ts-check
+/* LES VÉRIFICATEURS SOUS LA POLITIQUE DE L'ORGANISATION (secu_action_plan.md, P4, lot 2).
+ *
+ * Sans politique, ou sous une politique qui ne pose pas ces clés, rien ici ne joue : un vérificateur se lance
+ * exactement comme avant.
+ *
+ *   — `verificateurs.commandes_autorisees` : `{ "<projet>" | "<groupe>/*" | "*": [empreintes] }`. Posée, une
+ *     commande absente de la liste des projets où elle tourne est REFUSÉE, même approuvée sur ce poste.
+ *     L'empreinte ne porte que ce qui est commun aux postes : l'argv, la portée (dans chaque dépôt ou une fois)
+ *     et les NOMS des variables du vérificateur — ni dossier en place, ni HOME, ni valeur, ni identifiant local
+ *     de dépôt. Sinon chaque poste aurait sa propre empreinte.
+ *   — `verificateurs.home_jetable` (ou `isolation`) : le HOME jetable, même pour un run lancé à la main.
+ *   — `verificateurs.home_fichiers` : fichiers du vrai HOME recopiés dans le jetable, en lecture seule (un
+ *     `.npmrc` de registre interne). Ce qu'ils portent est alors à portée du code du dépôt : c'est dit dans le
+ *     guide d'administration, qui recommande un jeton de lecture propre aux vérificateurs.
+ *   — `verificateurs.home_caches` : des caches PROPRES AUX VÉRIFICATEURS (`<données>/verif-caches/…`), liés dans
+ *     le HOME jetable — jamais le vrai `~/.m2` du développeur, qu'une branche pourrait piéger. */
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const politique = require('../core/politique');
+const { DATA_DIR } = require('../core/paths');
+const { t } = require('../core/i18n');
+const { decouperCommande } = require('../core/commande');
+const verifierenv = require('./verifierenv');
+const { normaliserCommande } = require('./verify');
+
+const CACHES_DIR = path.join(DATA_DIR, 'verif-caches');
+const param = (champ) => politique.parametre('verificateurs', champ);
+
+/** L'empreinte d'une ligne de commande, la même sur tous les postes. */
+function empreinteCommande(ligne, verifier) {
+  const c = normaliserCommande(ligne);
+  const d = decouperCommande(c.command);
+  const forme = {
+    argv: d.ok ? [d.programme, ...d.args] : [c.command],
+    portee: c.scope,
+    env: [...verifierenv.noms(verifier)].sort(),
+  };
+  return crypto.createHash('sha256').update(JSON.stringify(forme)).digest('hex');
+}
+
+/** Une clé de `commandes_autorisees` couvre-t-elle ce projet ? `*`, le projet exact, ou `groupe/*`. */
+const cleCouvre = (cle, projet) => cle === '*' || cle === projet
+  || (cle.endsWith('/*') && String(projet).startsWith(cle.slice(0, -1)));
+function autorisees(projet) {
+  const liste = param('commandes_autorisees');
+  const out = new Set();
+  for (const [cle, emp] of Object.entries(liste || {})) if (cleCouvre(cle, projet)) for (const e of emp) out.add(String(e).toLowerCase());
+  return out;
+}
+
+/**
+ * Refuse le run si une de ses commandes manque à la politique. `projets` : les projets du run ; `projetDe(id)` :
+ * le projet d'un dépôt (pour une commande globale rattachée à un dépôt).
+ * @param {any} verifier @param {any[]} commandes @param {string[]} projets @param {(id: number) => string|null} projetDe
+ */
+function exigerCommandes(verifier, commandes, projets, projetDe = () => null) {
+  if (!param('commandes_autorisees')) return;
+  for (const brute of commandes || []) {
+    const c = normaliserCommande(brute);
+    if (!c || !c.command) continue;
+    const emp = empreinteCommande(c, verifier);
+    const ou = c.scope === 'global' ? [projetDe(c.repo_id) || projets[0]].filter(Boolean) : projets;
+    const manque = ou.find((p) => !autorisees(p).has(emp));
+    if (manque === undefined) continue;
+    const d = decouperCommande(c.command);
+    const chemin = d.ok && path.isAbsolute(d.programme);
+    throw Object.assign(new Error(t(chemin ? 'err.politique.verif-commande-chemin' : 'err.politique.verif-commande', {
+      cmd: c.command, projet: manque, empreinte: emp,
+    })), { code: 'POLITIQUE', status: 403, empreinte: emp });
+  }
+}
+
+/** HOME jetable imposé, même à la main ? */
+const homeImpose = () => param('home_jetable') === true || param('isolation') === true;
+
+/* Un chemin relatif sous HOME, sans remontée : la politique est signée, mais on ne laisse pas un `..` sortir. */
+const relatifSur = (rel) => typeof rel === 'string' && rel.trim() !== '' && !path.isAbsolute(rel)
+  && !rel.split(/[\\/]+/).includes('..');
+
+/**
+ * Remplit un HOME jetable selon la politique : fichiers recopiés en lecture seule, caches liés.
+ * @param {string} home @param {(l: string) => void} noter
+ */
+function preparerHome(home, noter = () => {}) {
+  const vrai = os.homedir();
+  const copies = [];
+  for (const rel of param('home_fichiers') || []) {
+    if (!relatifSur(rel)) continue;
+    const src = path.join(vrai, rel);
+    let st;
+    try { st = fs.statSync(src); } catch { continue; }
+    if (!st.isFile()) continue;
+    const dst = path.join(home, rel);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
+    fs.chmodSync(dst, 0o400);
+    copies.push(rel);
+  }
+  // Les noms, jamais le contenu : un `.npmrc` porte un jeton.
+  if (copies.length) noter(t('log.verify.home-fichiers', { liste: copies.join(', ') }));
+  const caches = [];
+  for (const rel of param('home_caches') || []) {
+    if (!relatifSur(rel)) continue;
+    const dir = path.join(CACHES_DIR, rel.replace(/[\\/]+/g, '__'));
+    fs.mkdirSync(dir, { recursive: true });
+    const lien = path.join(home, rel);
+    fs.mkdirSync(path.dirname(lien), { recursive: true });
+    try { fs.symlinkSync(dir, lien, 'dir'); caches.push(rel); } catch { /* déjà là : un fichier recopié du même nom */ }
+  }
+  if (caches.length) noter(t('log.verify.home-caches', { liste: caches.join(', ') }));
+  return { fichiers: copies, caches };
+}
+
+module.exports = { empreinteCommande, cleCouvre, exigerCommandes, homeImpose, preparerHome, relatifSur, CACHES_DIR };

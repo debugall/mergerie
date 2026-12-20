@@ -205,7 +205,7 @@ app.get('/api/config', wrap((req, res) => {
   for (const champ of prompts.FIELDS) promptDefaults[champ] = prompts.gabarit(champ, { language: c.language });
   /* CE QUE LA POLITIQUE DE L'ORGANISATION IMPOSE : l'écran grise ces champs et le dit. */
   const pol = politique.etat();
-  const policy = pol.etat === 'appliquee' ? { version: pol.version, imposes: politique.imposes(), agents_securises: politique.agentsSecurises() } : null;
+  const policy = pol.etat === 'appliquee' ? { version: pol.version, imposes: politique.imposes(), agents_securises: politique.agentsSecurises(), verifs_auto_interdites: politique.verifsAutoInterdites() } : null;
   res.json({ ...sansSecrets(c), scopes, auto_approval: autoApproval, prompt_defaults: promptDefaults, policy });
 }));
 /* « Tester » le binaire sem de la carte des entités : il répond, et c'est bien celui d'Ataraxy Labs

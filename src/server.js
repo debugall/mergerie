@@ -322,6 +322,11 @@ function annoncerPolitique() {
   let ecarts = [];
   try { ecarts = configModule.ecartsPolitique(); } catch { /* base pas prête */ }
   for (const x of ecarts) console.log(`    écart : ${x.champ} = ${JSON.stringify(x.base)} (${x.impose != null ? `imposé : ${x.impose}` : `règle : ${x.regle}`})`);
+  // P4 : l'isolation des vérificateurs exigée mais impossible ici — dit au démarrage, avant le premier run.
+  try {
+    const b = require('./verify/isolation').blocage();
+    if (b) console.log(`  ⚠ politique : vérificateurs bloqués — ${t(b.raison === 'limites-systemd' ? 'err.politique.limites-systemd' : `err.politique.isolation.${b.raison}`)}`);
+  } catch { /* le run le dira */ }
   events.emit('politique.chargement', { ...politique.etat(), parametres: undefined, ecarts }).catch(() => {});
   if (ecarts.length) events.emit('politique.ecart', { version: e.version, ecarts }).catch(() => {});
 }

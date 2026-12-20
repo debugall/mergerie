@@ -8,6 +8,13 @@ const store = require('../data/store');
 const approbation = require('../data/approbation');
 const groupes = require('../data/groupes');
 const { t } = require('../core/i18n');
+const politique = require('../core/politique');
+const politiqueVerif = require('../verify/politique-verif');
+
+/* D'OÙ VIENT UN RUN (P4). Posée par l'appelant côté serveur, jamais par la requête : un run parti seul ne se fait
+   pas passer pour un run manuel. `chaine` : un enchaînement lancé par quelqu'un (chaîne de validation d'une
+   session, séquence de vérificateurs) ; `pipeline` : un pipeline lancé à la main. */
+const ORIGINES = ['manuel', 'automatique', 'pipeline', 'chaine'];
 const { verifyBloquePar } = require('./file');
 const { startVerifyJob } = require('./ordonnanceur');
 
@@ -50,7 +57,14 @@ function appliquerModes(verifier, cibles) {
 /* `planRunId` et `positions` : posés par un enchaînement de vérificateurs (`plan-verif.js`) — le lancement
    auquel la vérification appartient, et les dépôts du plan que CE vérificateur ne couvre pas, à mettre sur
    leur ref dans le clone local le temps du run. */
-function creerVerification({ verifier, cibles, lotId = null, enFile = false, automatique = false, homeJetable = null, planRunId = null, positions = null, repriseDe = null }) {
+function creerVerification({ verifier, cibles, lotId = null, enFile = false, automatique = false, origine = null, homeJetable = null, planRunId = null, positions = null, repriseDe = null }) {
+  const org = origine || (automatique ? 'automatique' : 'manuel');
+  if (!ORIGINES.includes(org)) throw new Error(`origine inconnue : ${org}`);
+  /* SOUS UNE POLITIQUE QUI COUPE L'AUTOMATIQUE (P4), un run parti seul est refusé ici — la porte de toutes les
+     entrées automatiques. Un run lancé par quelqu'un (manuel, chaîne, pipeline à la main) passe. */
+  if (org === 'automatique' && politique.verifsAutoInterdites()) {
+    throw Object.assign(new Error(t('err.politique.verif-auto')), { code: 'POLITIQUE', status: 403 });
+  }
   /* UN VÉRIFICATEUR HÉRITÉ DE LA FAMILLE « SCRIPT » NE TOURNE PLUS. Sa ligne est conservée
      — on ne supprime pas la configuration de quelqu'un sans le lui demander — mais le lancer
      n'aurait aucun sens : plus rien ne sait exécuter son contrat. On refuse ici, une fois pour
@@ -73,6 +87,9 @@ function creerVerification({ verifier, cibles, lotId = null, enFile = false, aut
   if (bloque) {
     throw new Error(t(bloque === 'integration' ? 'err.verify.integration-running' : 'err.verify.already-running'));
   }
+  /* LA LISTE BLANCHE DE LA POLITIQUE (P4), avant la mise en file : refusé tout de suite, avec l'empreinte à
+     publier. Rejouée au démarrage du job (`verifyrun`), où les commandes ont pu changer entre-temps. */
+  exigerCommandesPolitique(verifier, cibles);
   const lot = lotId ? db.prepare('SELECT name FROM lot WHERE id = ?').get(lotId) : null;
   /* On recopie les noms : le rapport doit rester lisible après suppression du vérificateur
      ou du lot, et sa suppression ne doit jamais être bloquée par un vieux verdict. */
@@ -85,10 +102,10 @@ function creerVerification({ verifier, cibles, lotId = null, enFile = false, aut
     store.ecrire('verifier', () => { db.prepare('UPDATE verifier SET isolated_home = ? WHERE id = ?').run(jetable, verifier.id); return verifier.id; });
   }
   const info = db.prepare(`INSERT INTO verification
-    (verifier_id, verifier_name, lot_id, lot_name, status, targets_json, created_at, automatic, isolated_home, plan_run_id, positions_json, reprise_de)
-    VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`).run(verifier.id, verifier.name, lotId,
+    (verifier_id, verifier_name, lot_id, lot_name, status, targets_json, created_at, automatic, isolated_home, plan_run_id, positions_json, reprise_de, origine)
+    VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)`).run(verifier.id, verifier.name, lotId,
     lot ? lot.name : null, JSON.stringify(cibles), new Date().toISOString(), automatique ? 1 : 0, jetable,
-    planRunId, positions && positions.length ? JSON.stringify(positions) : null, repriseDe);
+    planRunId, positions && positions.length ? JSON.stringify(positions) : null, repriseDe, org);
   const id = info.lastInsertRowid;
   const job = startVerifyJob(id);
   return { verification: db.prepare('SELECT * FROM verification WHERE id = ?').get(id), job };
@@ -130,4 +147,13 @@ function ciblesDepuisBranches(entrees) {
   return cibles;
 }
 
-module.exports = { verifierPour, appliquerModes, creerVerification, ciblesDepuisBranches, REF_SURE };
+const projetDe = (id) => (db.prepare('SELECT project FROM repo WHERE id = ?').get(Number(id)) || {}).project || null;
+function exigerCommandesPolitique(verifier, cibles) {
+  const commandes = db.prepare('SELECT command, scope, repo_id FROM verifier_command WHERE verifier_id = ? ORDER BY position').all(verifier.id);
+  const projets = [...new Set((cibles || []).map((c) => projetDe(c.repo_id)).filter(Boolean))];
+  politiqueVerif.exigerCommandes(verifier, commandes, projets, projetDe);
+}
+/** L'origine d'une ligne : la colonne, sinon déduite pour les runs d'avant P4. */
+const origineDe = (v) => (v && v.origine) || (v && (v.chaine_id || v.plan_run_id) ? 'chaine' : v && v.automatic ? 'automatique' : 'manuel');
+
+module.exports = { verifierPour, appliquerModes, creerVerification, ciblesDepuisBranches, REF_SURE, ORIGINES, origineDe };

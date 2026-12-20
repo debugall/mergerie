@@ -56,7 +56,18 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
     "copilot": { "identite": "jeton", "organisation": "acme", "hote": "https://github.com", "exiger_prouve": true }
   },
   "plugins": { "actifs": false },
-  "verificateurs": { "automatiques": false, "commandes_autorisees": { "groupe/projet": ["…sha256…"] } },
+  "verificateurs": {
+    "automatiques": false,
+    "commandes_autorisees": { "groupe/projet": ["…sha256…"], "groupe/*": ["…sha256…"] },
+    "home_jetable": true,
+    "home_fichiers": [".npmrc", ".m2/settings.xml"],
+    "home_caches": [".m2/repository", ".npm"],
+    "isolation": true,
+    "lecture_interdite": ["~/clients", "/srv/secrets"],
+    "reseau_autorise": ["registry.npmjs.org", "*.interne.acme.fr"],
+    "docker": ["integration"],
+    "limites": { "memoire_mo": 4096, "processus": 512, "fichier_mo": 2048, "sortie_mo": 200 }
+  },
   "pipelines": { "actifs": false },
   "partage": { "actif": true, "categories": ["reviews"], "depot_impose": "https://gitlab.acme.fr/equipe/donnees.git" },
   "reseau": { "exposition": false },
@@ -75,7 +86,8 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
 | Paramètre | Effet |
 |---|---|
 | `agents.mode: "secure"` | le mode de l'agent est sécurisé, quel que soit le réglage du poste |
-| `verificateurs.automatiques: false` | la review automatique à l'arrivée d'une MR et la re-review d'un rapport périmé sont coupées |
+| `verificateurs.automatiques: false` | la review automatique à l'arrivée d'une MR et la re-review d'un rapport périmé sont coupées, **ainsi que les vérifications parties seules** (voir *Vérificateurs*) |
+| `verificateurs.*` (autres clés) | liste blanche de commandes, HOME jetable, isolation système, réseau, limites (voir *Vérificateurs*) |
 | `pipelines.actifs: false` | les pipelines sont coupés |
 | `retention.historique_jours`, `retention.mr_jours` | la rétention de l'historique et des MR fermées est imposée |
 | `agents.backends_autorises` | un backend hors liste est refusé à l'enregistrement **et au lancement**, sans bascule vers un autre |
@@ -107,7 +119,7 @@ toujours : un document dont la signature est cassée ne peut pas les autoriser.
   les autorise de nouveau, ou son retrait, les rend tels qu'ils étaient, et les lancements suspendus reprennent.
 
 Les autres paramètres sont lus et validés dès maintenant ; leur application arrive avec les chantiers
-suivants du plan de sécurité (vérificateurs, réseau, audit, secrets).
+suivants du plan de sécurité (réseau, audit, secrets).
 
 ### Agents
 
@@ -161,6 +173,79 @@ refusé, pour cette empreinte de binaire. La sonde fait de vraies requêtes. Une
 
 **Le journal.** Chaque lancement contrôlé écrit dans son journal le backend, la version, le chemin réel,
 l'empreinte et l'identité, et émet `politique.lancement`.
+
+### Vérificateurs
+
+Un vérificateur lance les commandes d'un projet sur le code d'une branche : c'est le code de son auteur qui tourne
+sur le poste. **Chaque contrôle ne joue que si sa clé est posée** : sans politique, ou sous une politique qui ne dit
+rien des vérificateurs, un vérificateur se lance exactement comme avant. Un refus répond 403 (`POLITIQUE`) et son
+message dit quoi faire ; rien ne tourne à moitié.
+
+**Automatique (`automatiques: false`).** Plus aucune vérification ne part seule : ni à l'arrivée d'une MR, ni quand
+un verdict se périme, ni dans un pipeline à déclencheur automatique. Les cases du vérificateur restent cochées en
+base (grisées à l'écran) et reviennent au retrait de la politique. Un pipeline à déclencheur automatique qui
+contient une vérification est *suspendu pour ses déclencheurs* : il reste modifiable et lançable à la main. Une
+vérification lancée par quelqu'un — à la main, par une chaîne de validation de session, par un enchaînement ou un
+pipeline lancé à la main — passe. **Changement pour un poste déjà sous cette clé** : elle ne coupait que les
+reviews automatiques ; elle coupe désormais aussi les vérifications.
+
+Chaque run porte son **origine** (`manuel`, `automatique`, `pipeline`, `chaine`), posée par le serveur, affichée
+dans le rapport et partagée avec l'équipe ; elle fait partie de l'empreinte du verdict : réécrite dans le dépôt
+partagé, la ligne est refusée.
+
+**Liste blanche (`commandes_autorisees`).** Clé : un projet, `groupe/*` ou `*`. Valeur : les empreintes SHA-256
+des commandes permises. Posée, une commande absente de la liste des projets où elle tourne est refusée, même
+approuvée sur le poste. L'empreinte ne porte que ce qui est commun aux postes — l'argv, la portée (dans chaque dépôt
+ou une seule fois) et les **noms** des variables du vérificateur —, jamais un dossier, un HOME ou une valeur.
+`node scripts/empreinte-verificateur.js <projet> <vérificateur>` imprime le fragment à publier ; le message de refus
+donne aussi l'empreinte. Écrivez les commandes par leur nom sur le `PATH` (`npm test`, pas
+`/Users/alice/.nvm/…/npm test`) : un chemin propre au poste change l'empreinte, et le refus le signale. Toute
+modification d'une commande demande une nouvelle version de la politique.
+
+**HOME jetable (`home_jetable`, implicite sous `isolation`).** Même un run lancé à la main reçoit un HOME vide,
+effacé à la fin.
+- `home_fichiers` y recopie, en lecture seule, des fichiers du vrai HOME (un `.npmrc` de registre interne). Leur
+  contenu n'est jamais journalisé, mais **le code du dépôt peut lire ce qu'ils portent** : c'est exactement ce que
+  le HOME jetable cachait. Utilisez un jeton de registre **en lecture seule, propre aux vérificateurs**.
+- `home_caches` y lie des caches **propres aux vérificateurs** (`<données>/verif-caches/…`), jamais le vrai `~/.m2`
+  ou `~/.npm` du développeur, qu'une branche pourrait piéger. Les premiers runs retéléchargent tout. Valeurs
+  usuelles : `.m2/repository`, `.gradle/caches`, `.npm`, `.cache/yarn`, `.pnpm-store`, `.cache/go-build`,
+  `go/pkg/mod`, `.cargo/registry`, `.cache/pip` — sans elles, Go et Rust recompilent tout à chaque run.
+
+**Isolation système (`isolation: true`).** Chaque commande tourne dans une sandbox : `sandbox-exec` sur macOS,
+`bubblewrap` sous Linux. Ailleurs, ou outil indisponible, **refus**, annoncé par le bandeau et au démarrage avec ce
+qu'il faut installer (`apt install bubblewrap` ; Ubuntu 24.04 : un profil AppArmor pour `bwrap`). Windows n'est pas
+pris en charge : sous `isolation`, ses vérificateurs s'arrêtent.
+- **Lecture** : les secrets du vrai HOME (`.ssh`, `.gnupg`, `.gitconfig`, `.git-credentials`, `.config/gh`,
+  `.copilot`, `.aws`, `.azure`, `.config/gcloud`, `.kube`, `.docker/config.json`, `.npmrc`, `.netrc`, `.pypirc`,
+  `.m2/settings.xml`, `.gradle/gradle.properties`), le dossier de données de Mergerie et le dossier des clones sont
+  illisibles — leur contenu ; sur macOS leur existence reste visible. Les chaînes d'outils (`.nvm`, `.sdkman`,
+  `.pyenv`, `.cargo`, `.local`) restent lisibles. `lecture_interdite` ajoute des chemins (absolus ou `~/…`).
+- **Git fonctionne** : le `.git` du clone du run se lit, l'index de son worktree s'écrit.
+- **Écriture** : le dossier du run (worktree ou dossier en place), le HOME jetable, les caches, le dossier
+  temporaire. Sous Linux, une écriture ailleurs réussit dans un `tmpfs` jetable et disparaît avec la sandbox.
+- **Réseau** : **la boucle locale reste ouverte** (bases, Redis, `docker compose` sur `localhost`) ; tout le reste
+  est fermé, sauf les hôtes de `reseau_autorise`, joints par un proxy local à jeton (`HTTP(S)_PROXY`, `NO_PROXY`
+  posés). Le journal nomme chaque hôte refusé. Un outil qui ignore ces variables échoue : Gradle demande
+  `systemProp.https.proxyHost`/`proxyPort` dans `gradle.properties`.
+- **Docker** : le socket est fermé, sauf `docker: true` ou la liste des vérificateurs permis. **Docker permis veut
+  dire isolation levée** — un conteneur monte ce qu'il veut — et le journal du run le dit. testcontainers en a
+  besoin ; sous Linux, un conteneur ouvert pendant le run reste de toute façon injoignable (seuls les ports ouverts
+  au lancement sont relayés dans la sandbox).
+- **Limite assumée** : la boucle locale ouverte laisse le code joindre tout service qui écoute sur le poste (base de
+  développement, API Docker en TCP, outils locaux). L'API de Mergerie reste fermée par son jeton local ; un service
+  local sensible doit exiger une authentification.
+
+**Limites (`limites`, absentes par défaut).** Au dépassement, l'arbre de processus est arrêté et le run finit en
+erreur qui nomme la limite. `memoire_mo` porte sur la mémoire réellement utilisée (jamais `ulimit -v`, qui casse
+Java et Node) : cgroup `systemd-run --user` sous Linux — sans session utilisateur systemd (WSL, conteneur, serveur
+sans `loginctl enable-linger`), refus ; sur macOS, il n'existe pas de limite fiable : la mémoire est **surveillée**
+toutes les 3 s. `processus` : gardez-le large (workers jest, forks Maven). `fichier_mo` : taille d'un fichier écrit.
+`sortie_mo` : volume de sortie d'une commande.
+
+**Preuve.** `test/e2e-politique-verificateurs.test.js` et `test/e2e-politique-isolation.test.js` ; la CI ne sait pas
+ouvrir de sandbox : `scripts/test-isolation.sh` rejoue les épreuves sur un Mac et un Linux réels avant chaque
+version, et échoue sur tout saut inattendu.
 
 ### Superposer à la lecture, refuser à l'écriture
 

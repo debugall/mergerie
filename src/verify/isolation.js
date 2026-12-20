@@ -1,0 +1,271 @@
+'use strict';
+// @ts-check
+/* L'ISOLATION SYSTÈME D'UN RUN DE VÉRIFICATEUR (secu_action_plan.md, P4, points 6 à 8).
+ *
+ * Seulement si la politique pose `verificateurs.isolation: true` : sans elle, rien ici ne joue.
+ *
+ *   — LECTURE : on interdit les SECRETS, pas tout HOME (`nvm`, `sdkman`, `pyenv` restent lisibles — sinon `node`,
+ *     `java`, `mvn` deviennent introuvables), plus le dossier de données de Mergerie et les clones hors du run.
+ *     Exceptions dans le dossier de données : les dossiers du run, le `.git` de LEUR clone (Git doit marcher :
+ *     husky, `setuptools_scm`, les plugins de version), le HOME jetable et les caches de vérificateurs.
+ *   — ÉCRITURE : les dossiers du run (worktree ou dossier en place), l'index de leur worktree, le HOME jetable,
+ *     les caches, le dossier temporaire.
+ *   — RÉSEAU : la boucle locale reste ouverte (bases, Redis, `docker compose` sur `localhost` — la fermer a fait
+ *     retirer la première tentative) ; le reste passe par le proxy à jeton (`proxy-verif.js`), ou ne passe pas.
+ *   — DOCKER : le socket n'est joignable que si la politique le permet pour ce vérificateur — et alors l'isolation
+ *     tombe (un conteneur monte ce qu'il veut) : le journal le dit.
+ *
+ * macOS : un profil `sandbox-exec` qui AUTORISE TOUT PAR DÉFAUT puis interdit précisément — un profil qui
+ * interdit tout casse Xcode, `security`, la JVM et les services système. Linux : `bubblewrap` (montages) dans un
+ * espace réseau VIDE ; la boucle locale de l'hôte y est rouverte port par port (`relais-reseau.js`) — `pasta`
+ * laissait tout sortir, et ne savait pas porter `bwrap`. Ailleurs, ou outil absent : refus, avec quoi installer. */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const net = require('node:net');
+const politique = require('../core/politique');
+const { DATA_DIR, DEFAULT_CLONE_DIR } = require('../core/paths');
+const { t } = require('../core/i18n');
+const { CACHES_DIR } = require('./politique-verif');
+
+const param = (champ) => politique.parametre('verificateurs', champ);
+const exigee = () => param('isolation') === true;
+
+/* Les secrets du vrai HOME, toujours interdits en lecture ; la politique en ajoute (`lecture_interdite`). */
+const SECRETS = ['.ssh', '.gnupg', '.gitconfig', '.git-credentials', '.config/gh', '.copilot', '.aws', '.azure',
+  '.config/gcloud', '.kube', '.docker/config.json', '.npmrc', '.netrc', '.pypirc', '.m2/settings.xml',
+  '.gradle/gradle.properties', '.config/git/credentials'];
+
+/* Le chemin RÉEL : `sandbox-exec` compare des chemins résolus (`/var` → `/private/var` sur macOS). */
+function reel(p) {
+  try { return fs.realpathSync(p); } catch { /* absent : son parent résolu, s'il existe */ }
+  try { return path.join(fs.realpathSync(path.dirname(p)), path.basename(p)); } catch { return path.resolve(p); }
+}
+const deplier = (p) => (String(p).startsWith('~/') ? path.join(os.homedir(), String(p).slice(2)) : String(p));
+
+let dispoCache = null;
+/** L'isolation est-elle possible sur ce poste ? `{ ok, outil?, raison?, conseil? }` — mémorisé. */
+function disponible() {
+  if (dispoCache) return dispoCache;
+  const essai = (cmd, args) => spawnSync(cmd, args, { stdio: 'ignore', timeout: 10000 });
+  if (process.platform === 'darwin') {
+    const r = essai('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/true']);
+    dispoCache = r.status === 0 ? { ok: true, outil: 'sandbox-exec' } : { ok: false, raison: 'sandbox-exec' };
+  } else if (process.platform === 'linux') {
+    const b = essai('bwrap', ['--ro-bind', '/', '/', '--dev', '/dev', '--unshare-net', '--unshare-pid', '--proc', '/proc', '/bin/true']);
+    if (b.error) dispoCache = { ok: false, raison: 'bwrap-absent' };
+    else if (b.status !== 0) dispoCache = { ok: false, raison: 'espaces-bloques' };
+    else dispoCache = { ok: true, outil: 'bwrap' };
+  } else {
+    dispoCache = { ok: false, raison: 'plateforme' };
+  }
+  return dispoCache;
+}
+const oublier = () => { dispoCache = null; };
+
+/** Docker permis pour ce vérificateur ? `true`, ou la liste de leurs noms. */
+function dockerPermis(verifier) {
+  const d = param('docker');
+  return d === true || (Array.isArray(d) && d.includes(verifier && verifier.name));
+}
+
+/* Le `.git` d'un worktree est un FICHIER (`gitdir: <clone>/.git/worktrees/<nom>`) : ce dossier-là s'écrit (index,
+   HEAD du worktree), le `.git` du clone se lit (objets, refs). Un dossier en place a un vrai `.git` : il est dedans. */
+function gitDe(dir) {
+  try {
+    const brut = fs.readFileSync(path.join(dir, '.git'), 'utf8');
+    const m = /^gitdir:\s*(.+)$/m.exec(brut);
+    if (!m) return null;
+    const gitdir = path.resolve(dir, m[1].trim());
+    let commun = path.resolve(gitdir, '..', '..');
+    try { commun = path.resolve(gitdir, fs.readFileSync(path.join(gitdir, 'commondir'), 'utf8').trim()); } catch { /* défaut */ }
+    return { gitdir, commun };
+  } catch { return null; }
+}
+
+/**
+ * Le contexte d'un run : ce qui se lit, s'écrit, et comment sortir.
+ * @param {{ repos: { dir: string }[], home: string|null, verifier: any, cfg?: any, proxy?: { url: string }|null,
+ *   reseau?: { dir: string, carte: [number, string][], tmp?: string }|null }} o
+ */
+function contexte({ repos, home, verifier, cfg = {}, proxy = null, reseau = null }) {
+  const ecriture = new Set();
+  const lecture = new Set();   // exceptions de lecture dans ce qui est interdit
+  /* LE GIT DU RUN EN LECTURE SEULE : config, hooks, `commondir` écrits par la branche seraient EXÉCUTÉS par Mergerie
+     hors sandbox (restauration en place, retrait du worktree) — un `core.fsmonitor` ou un hook suffit. Git lit tout ;
+     ce qu'il voudrait écrire (index rafraîchi, `husky install`) échoue sans casser une lecture. */
+  const gitLecture = new Set();
+  for (const r of repos || []) {
+    ecriture.add(reel(r.dir));
+    gitLecture.add(reel(path.join(r.dir, '.git')));   // dossier (en place) ou fichier `gitdir:` (worktree)
+    const g = gitDe(r.dir);
+    if (g) { lecture.add(reel(g.gitdir)); lecture.add(reel(g.commun)); gitLecture.add(reel(g.gitdir)); }
+  }
+  if (home) ecriture.add(reel(home));
+  ecriture.add(reel(CACHES_DIR));
+  const interdits = new Set([
+    ...SECRETS.map((s) => reel(path.join(os.homedir(), s))),
+    ...(param('lecture_interdite') || []).map((p) => reel(deplier(p))),
+    reel(DATA_DIR),
+    reel(String((cfg && cfg.clone_path) || DEFAULT_CLONE_DIR)),
+  ]);
+  const docker = dockerPermis(verifier);
+  const sockets = docker ? [] : [...new Set(['/var/run/docker.sock', path.join(os.homedir(), '.docker', 'run', 'docker.sock')].map(reel))];
+  if (reseau) lecture.add(reel(reseau.dir));
+  return { ecriture: [...ecriture], lecture: [...lecture], gitLecture: [...gitLecture], interdits: [...interdits], sockets, docker, proxy, reseau };
+}
+
+function ancetres(ctx) {
+  const out = new Set();
+  for (const p of [...ctx.ecriture, ...ctx.lecture]) {
+    const racine = ctx.interdits.find((i) => p === i || p.startsWith(`${i}${path.sep}`));
+    if (!racine) continue;
+    for (let a = path.dirname(p); a.length >= racine.length; a = path.dirname(a)) {
+      out.add(a);
+      if (a === racine) break;
+    }
+  }
+  return [...out];
+}
+const sb = (p) => `"${String(p).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+/** Le profil `sandbox-exec` : tout autorisé, puis interdit précisément ; la dernière règle qui s'applique l'emporte. */
+function profilMac(ctx) {
+  // Le dossier temporaire de l'utilisateur et son voisin `C/` (caches de Xcode, de la JVM), plus `/tmp`.
+  const tmp = [path.dirname(reel(os.tmpdir())), '/private/tmp'];
+  return [
+    '(version 1)',
+    '(allow default)',
+    /* Le CONTENU (et la liste d'un dossier), pas les métadonnées : Git résout ses chemins en lisant celles des
+       dossiers parents du clone, et refuserait de travailler. Un secret reste illisible ; son existence se voit. */
+    `(deny file-read-data ${ctx.interdits.map((p) => `(subpath ${sb(p)})`).join(' ')})`,
+    '(deny file-write* (subpath "/"))',
+    `(allow file-write* (subpath "/dev") ${tmp.map((p) => `(subpath ${sb(p)})`).join(' ')})`,
+    // Le dossier de données peut vivre sous le dossier temporaire (tests) : refermé APRÈS l'avoir ouvert.
+    `(deny file-write* (subpath ${sb(reel(DATA_DIR))}))`,
+    // L'opération PRÉCISE : un `allow file-read*` (joker) ne l'emporte pas sur un `deny file-read-data`.
+    ctx.lecture.length ? `(allow file-read-data ${ctx.lecture.map((p) => `(subpath ${sb(p)})`).join(' ')})` : '',
+    /* Les ANCÊTRES d'un dossier du run sous une zone interdite (`<données>/worktrees`) : leur liste seule, pas leur
+       contenu — sans elle, `getcwd` échoue et Git avec. */
+    ancetres(ctx).length ? `(allow file-read-data ${ancetres(ctx).map((p) => `(literal ${sb(p)})`).join(' ')})` : '',
+    `(allow file-read-data file-write* ${ctx.ecriture.map((p) => `(subpath ${sb(p)})`).join(' ')})`,
+    // APRÈS l'écriture du run : son Git reste en lecture seule.
+    ctx.gitLecture.length ? `(deny file-write* ${ctx.gitLecture.map((p) => `(subpath ${sb(p)})`).join(' ')})` : '',
+    '(deny network-outbound)',
+    '(allow network-outbound (remote ip "localhost:*") (remote unix-socket))',
+    /* Les agents : une socket Unix ne passe pas par le réseau. L'agent SSH de launchd (`SSH_AUTH_SOCK`), celui de
+       GPG (`~/.gnupg/S.gpg-agent`) et toute socket sous une zone interdite signeraient pour le code du dépôt. */
+    '(deny network-outbound (remote unix-socket (path-regex #"^/private/(tmp|var/run)/com\\.apple\\.launchd\\.[^/]+/Listeners$")))',
+    `(deny network-outbound ${ctx.interdits.map((p) => `(remote unix-socket (subpath ${sb(p)}))`).join(' ')})`,
+    ...ctx.sockets.map((s) => `(deny network-outbound (remote unix-socket (path-literal ${sb(s)})))\n(deny file-read* (literal ${sb(s)}))`),
+  ].filter(Boolean).join('\n');
+}
+
+/** Les arguments `bwrap` : racine en lecture seule, interdits masqués, exceptions remontées par-dessus. */
+function argsBwrap(ctx) {
+  /* `/tmp` PROPRE AU RUN (partagé par ses commandes, qui s'y passent des fichiers) et `/run/user/<uid>` masqué : une
+     socket Unix traverse les espaces réseau, et l'agent SSH (`/tmp/ssh-*`, `/run/user/<uid>/keyring`), celui de
+     GPG ou le bus de session y vivent. */
+  const a = ['--die-with-parent', '--unshare-net', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc',
+    ...(ctx.reseau && ctx.reseau.tmp ? ['--bind', ctx.reseau.tmp, '/tmp'] : ['--tmpfs', '/tmp'])];
+  const runUser = `/run/user/${typeof process.getuid === 'function' ? process.getuid() : ''}`;
+  if (fs.existsSync(runUser)) a.push('--tmpfs', runUser);
+  for (const p of ctx.interdits) {
+    let st;
+    try { st = fs.statSync(p); } catch { continue; }
+    if (st.isDirectory()) a.push('--tmpfs', p);
+    else a.push('--ro-bind', '/dev/null', p);
+  }
+  for (const s of ctx.sockets) if (fs.existsSync(s)) a.push('--ro-bind', '/dev/null', s);
+  for (const p of ctx.lecture) if (fs.existsSync(p)) a.push('--ro-bind', p, p);
+  if (ctx.reseau) a.push('--bind', ctx.reseau.dir, ctx.reseau.dir);
+  for (const p of ctx.ecriture) { try { fs.mkdirSync(p, { recursive: true }); } catch { /* best-effort */ } a.push('--bind', p, p); }
+  // APRÈS les dossiers du run : leur Git remonté en lecture seule.
+  for (const p of ctx.gitLecture || []) if (fs.existsSync(p)) a.push('--ro-bind', p, p);
+  return a;
+}
+
+/**
+ * Enveloppe un programme dans la sandbox du poste.
+ * @param {string} programme @param {string[]} args @param {ReturnType<typeof contexte>} ctx
+ * @returns {{ programme: string, args: string[] }}
+ */
+function envelopper(programme, args, ctx) {
+  if (process.platform === 'darwin') return { programme: '/usr/bin/sandbox-exec', args: ['-p', profilMac(ctx), programme, ...args] };
+  // Linux : la commande part derrière le relais, qui rouvre la boucle locale de l'hôte dans l'espace réseau vide.
+  const carte = (ctx.reseau && ctx.reseau.carte) || [];
+  return { programme: 'bwrap', args: [...argsBwrap(ctx), process.execPath, RELAIS, JSON.stringify(carte), '--', programme, ...args] };
+}
+
+const RELAIS = path.join(__dirname, 'relais-reseau.js');
+
+/* Les ports TCP en écoute sur la boucle locale de l'hôte (ou sur toutes ses adresses), lus dans `/proc/net`. */
+function portsEcoute() {
+  const ports = new Set();
+  const LOCALES = new Set(['0100007F', '00000000', '00000000000000000000000001000000', '00000000000000000000000000000000']);
+  for (const f of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    let texte = '';
+    try { texte = fs.readFileSync(f, 'utf8'); } catch { continue; }
+    for (const l of texte.split('\n').slice(1)) {
+      const c = l.trim().split(/\s+/);
+      if (c.length < 4 || c[3] !== '0A') continue;   // 0A : LISTEN
+      const [ip, port] = c[1].split(':');
+      if (LOCALES.has(ip)) ports.add(parseInt(port, 16));
+    }
+  }
+  return [...ports].sort((x, y) => x - y);
+}
+
+/**
+ * Linux : une socket Unix par port d'écoute de l'hôte (relevés AU LANCEMENT — un conteneur ouvert pendant le run,
+ * testcontainers, reste injoignable : limite dite), plus le proxy. Fermées en fin de run.
+ * @param {string} base dossier du run @param {number[]} [extra]
+ */
+async function ouvrirReseau(base, extra = []) {
+  const dir = fs.mkdtempSync(path.join(base, 'verif-net-'));
+  const tmp = path.join(dir, 'tmp');   // le `/tmp` du run dans la sandbox
+  fs.mkdirSync(tmp, { mode: 0o700 });
+  const serveurs = [];
+  const carte = [];
+  for (const port of [...new Set([...portsEcoute(), ...extra])]) {
+    const sock = path.join(dir, `${port}.sock`);
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((resolve) => {
+      const s = net.createServer((c) => {
+        const amont = net.connect(port, '127.0.0.1');
+        c.pipe(amont); amont.pipe(c);
+        amont.on('error', () => c.destroy()); c.on('error', () => amont.destroy());
+      });
+      s.on('error', () => resolve());
+      s.listen(sock, () => { serveurs.push(s); carte.push([port, sock]); resolve(); });
+    });
+  }
+  return {
+    dir, carte, tmp,
+    fermer: async () => {
+      await Promise.all(serveurs.map((s) => new Promise((r) => s.close(() => r()))));
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort */ }
+    },
+  };
+}
+
+/** Le message d'indisponibilité, avec ce qu'il faut faire. */
+const conseil = (d) => t(`err.politique.isolation.${d.raison}`);
+
+/** Un indice dans la sortie d'une commande en échec : ce qu'il faut demander à la DSI. */
+function indice(sortie, ctx) {
+  if (!ctx) return null;
+  if (!ctx.docker && /docker\.sock|Cannot connect to the Docker daemon|testcontainers/i.test(sortie)) return t('log.verify.isolation-docker-refuse');
+  return null;
+}
+
+/** Diagnostic (bandeau, démarrage) : l'isolation exigée ne peut pas tenir sur ce poste — la raison, ou `null`. */
+function blocage() {
+  if (!exigee()) return null;
+  const d = disponible();
+  if (!d.ok) return { raison: d.raison };
+  try { require('./limites').exigerPossibles(); } catch { return { raison: 'limites-systemd' }; }   // eslint-disable-line global-require
+  return null;
+}
+
+module.exports = { blocage, exigee, disponible, oublier, contexte, envelopper, profilMac, argsBwrap, conseil, indice, dockerPermis, SECRETS, portsEcoute, ouvrirReseau };

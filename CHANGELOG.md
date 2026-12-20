@@ -12,6 +12,14 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
+- **Managed mode: verifiers under the organization's control.** Each check applies only when its own key is set; without a policy, verifiers run exactly as before.
+  - `verificateurs.automatiques: false` now also stops verifications that start on their own: on a new merge request, when a verdict goes stale, or from a pipeline with an automatic trigger. Such a pipeline is shown *automatic trigger suspended* and can still be edited and run by hand. Verifier checkboxes are greyed out but kept. **If your workstation is already under this key, automatic verifications stop with this version.**
+  - Each verification shows where it came from — by hand, automatically, by a pipeline or by a chain — and that origin cannot be rewritten in the shared data repository.
+  - `verificateurs.commandes_autorisees` accepts only commands whose fingerprint IT has published, per project or group. `node scripts/empreinte-verificateur.js <project> <verifier>` prints them, and the refusal message gives the missing one.
+  - `verificateurs.home_jetable` gives even a run started by hand an empty, throw-away HOME. `home_fichiers` copies chosen files into it, read-only (an `.npmrc` for an internal registry), and `home_caches` links caches kept for verifiers only.
+  - `verificateurs.isolation` runs each command in a sandbox (`sandbox-exec` on macOS, `bubblewrap` on Linux). Secrets and Mergerie's data can't be read. Writes stay inside the run. Git still works. `localhost` stays reachable, but the internet is closed, except the hosts listed in `reseau_autorise`, reached through a per-run proxy. Docker is reachable only when the policy allows it, and the log says isolation is then lifted. Where isolation is impossible, runs are refused, and a banner says what to install.
+  - `verificateurs.limites` stops a run that uses too much memory, too many processes, too big a file or too much output.
+  - See `docs/admin/POLITIQUE.md` § *Vérificateurs*.
 - **Managed mode: GitHub Copilot under the organization's control.** A policy can now pin the agent the way IT wants. Each check applies only when its own key is set:
   - `agents.backends_autorises` refuses any other engine at launch, never switching silently to another.
   - `agents.versions_min` checks the CLI's version and that it really is the `@github/copilot` package, npm installs included. It also refuses a Copilot that cannot restrict itself (no `--deny-tool`).

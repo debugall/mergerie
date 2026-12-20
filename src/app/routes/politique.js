@@ -13,5 +13,7 @@ app.get('/api/politique', wrap((req, res) => {
   try { ecarts = configModule.ecartsPolitique(); } catch { /* base pas prête */ }
   let agentBloque = null;
   try { agentBloque = require('../../agent/copilot').blocageAgent(); } catch { /* base pas prête */ }
-  res.json({ ...e, imposes: politique.imposes(), ecarts, agent_bloque: agentBloque });
+  let verifBloque = null;
+  try { verifBloque = require('../../verify/isolation').blocage(); } catch { /* sonde impossible : le run le dira */ }
+  res.json({ ...e, imposes: politique.imposes(), ecarts, agent_bloque: agentBloque, verifs_auto_interdites: politique.verifsAutoInterdites(), verif_bloque: verifBloque });
 }));

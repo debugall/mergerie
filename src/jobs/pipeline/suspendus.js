@@ -17,4 +17,18 @@ const aNoeudDePlugin = (definition) => noeudsDePlugin(definition).length > 0;
 /** Ce pipeline (ou ce lancement, par sa définition figée) est-il suspendu ? */
 const suspendu = (definition) => politique.pluginsCoupes() && aNoeudDePlugin(definition);
 
-module.exports = { noeudsDePlugin, aNoeudDePlugin, suspendu };
+/* DEUXIÈME RAISON (P4) : un pipeline à déclencheur AUTOMATIQUE qui contient une vérification, sous une politique
+   qui coupe les vérifications parties seules. Refusé dès le déclenchement — jamais au milieu, ce qui laisserait
+   des nœuds passés et une branche poussée. Il reste lançable et modifiable à la main : seuls les déclencheurs
+   l'ignorent (`declencheurs.armes`). */
+const noeuds = (definition) => (definition && definition.noeuds) || [];
+const declencheAuto = (definition) => noeuds(definition).some((n) => {
+  const d = catalogue.declaration(n.type);
+  return d && d.famille === 'declencheur' && n.type !== 'declencheur.manuel';
+});
+const aVerification = (definition) => noeuds(definition).some((n) => n.type === 'verification');
+const verifAutoInterdite = (definition) => politique.verifsAutoInterdites() && declencheAuto(definition) && aVerification(definition);
+/** La raison de suspension, `plugin` (rien ne tourne) ou `verif-auto` (pas de déclenchement automatique), ou `null`. */
+const raison = (definition) => (suspendu(definition) ? 'plugin' : verifAutoInterdite(definition) ? 'verif-auto' : null);
+
+module.exports = { noeudsDePlugin, aNoeudDePlugin, suspendu, verifAutoInterdite, raison };

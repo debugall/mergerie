@@ -68,7 +68,18 @@ const T = {
     exiger_prouve: () => typeof x === 'boolean',
   }[k] || (() => false))())
     && (v.identite !== 'jeton' || typeof v.organisation === 'string'),
-  commandes: (v) => estObjet(v) && Object.values(v).every((x) => Array.isArray(x) && x.every((h) => /^[0-9a-f]{64}$/i.test(String(h)))),
+  // `{ "<projet>" | "<groupe>/*" | "*": [empreintes] }` (P4).
+  commandes: (v) => estObjet(v) && Object.entries(v).every(([k, x]) => /^(\*|[\w.-]+(\/[\w.-]+)*(\/\*)?)$/.test(k)
+    && Array.isArray(x) && x.every((h) => /^[0-9a-f]{64}$/i.test(String(h)))),
+  // P4 : chemins absolus ou `~/…` interdits en lecture ; hôtes permis (`*.interne.fr`) ; limites en Mo et en nombre.
+  cheminsLecture: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string' && (x.startsWith('~/') || path.isAbsolute(x))),
+  hotes: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string' && /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i.test(x)),
+  docker: (v) => typeof v === 'boolean' || (Array.isArray(v) && v.every((x) => typeof x === 'string' && x.trim() !== '')),
+  limites: (v) => estObjet(v) && Object.entries(v).every(([k, x]) => ['memoire_mo', 'processus', 'fichier_mo', 'sortie_mo'].includes(k)
+    && Number.isInteger(x) && x > 0),
+  // Chemins relatifs sous HOME, sans remontée (P4).
+  cheminsHome: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string' && x.trim() !== '' && !/^([\\/]|[A-Za-z]:)/.test(x)
+    && !x.split(/[\\/]+/).includes('..')),
   destination: (v) => typeof v === 'string' && (v === 'syslog' || /^syslog:\/\/|^https:\/\//.test(v)),
 };
 const SCHEMA = {
@@ -82,7 +93,11 @@ const SCHEMA = {
     args_autorises: T.listeTextes, commandes_autorisees: T.listeTextes, copilot: T.copilot,
   },
   plugins: { actifs: T.bool },
-  verificateurs: { automatiques: T.bool, commandes_autorisees: T.commandes },
+  verificateurs: {
+    automatiques: T.bool, commandes_autorisees: T.commandes,
+    home_jetable: T.bool, home_fichiers: T.cheminsHome, home_caches: T.cheminsHome,
+    isolation: T.bool, lecture_interdite: T.cheminsLecture, reseau_autorise: T.hotes, docker: T.docker, limites: T.limites,
+  },
   pipelines: { actifs: T.bool },
   partage: { actif: T.bool, categories: T.listeTextes, depot_impose: T.url },
   reseau: { exposition: T.bool },
@@ -268,6 +283,12 @@ const agentsSecurises = () => courant.etat === 'appliquee' && !!(courant.doc.age
 const valide = () => !restreint();
 /** La politique en vigueur (objet du fichier), ou `null`. */
 const doc = () => (appliquee() ? courant.doc : null);
+/* P4 : `verificateurs.automatiques: false` coupe aussi les VÉRIFICATIONS parties seules (découverte d'une MR,
+   rapport périmé, pipeline à déclencheur automatique) — pas seulement les reviews. */
+const verifsAutoInterdites = () => {
+  const d = doc();
+  return !!(d && d.verificateurs && d.verificateurs.automatiques === false);
+};
 const parametre = (section, champ) => {
   const d = doc();
   return d && d[section] && champ in d[section] ? d[section][champ] : undefined;
@@ -412,7 +433,7 @@ courant = calculer();
 
 module.exports = {
   NOM, FICHIER_SYSTEME, FICHIER_VARIABLE, EXIGEE, RELECTURE_MS, JOURS_ALERTE,
-  relire, etat, appliquee, restreint, valide, pluginsCoupes, agentsSecurises, argsInterdits, agents, doc, parametre, surChangement,
+  relire, etat, appliquee, restreint, valide, pluginsCoupes, agentsSecurises, argsInterdits, agents, doc, parametre, surChangement, verifsAutoInterdites,
   demarrerRelecture, arreterRelecture,
   imposes, superposer, contraindre, violation, ecarts, signalerRefus, normaliserUrl, hoteDe,
   // exposés pour les tests unitaires

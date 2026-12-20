@@ -41,7 +41,7 @@ function declencheurDe(p) {
 }
 /* Par ici passent TOUTES les entrées des déclencheurs — horaires, événements, tickets, file d'attente : un pipeline
    suspendu par la politique (P3.1) n'en reçoit aucune, sans quoi un événement remplacerait son lancement en attente. */
-const armes = (type) => donnees.tous().filter((p) => p.enabled && !p.draft && !suspendus.suspendu(p.definition)).map((p) => ({ p, d: declencheurDe(p) })).filter((x) => x.d && (!type || x.d.type === type));
+const armes = (type) => donnees.tous().filter((p) => p.enabled && !p.draft && !suspendus.raison(p.definition)).map((p) => ({ p, d: declencheurDe(p) })).filter((x) => x.d && (!type || x.d.type === type));
 
 /* Refusé à l'activation : écrire dehors dans un pipeline déclenché tout seul, sans l'avoir coché. */
 function controlerActivation(p) {

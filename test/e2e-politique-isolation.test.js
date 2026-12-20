@@ -1,0 +1,228 @@
+'use strict';
+/* L'ISOLATION SYSTÈME DES VÉRIFICATEURS SOUS LA POLITIQUE (secu_action_plan.md, P4, lot 3).
+ *
+ * Une vraie sandbox (`sandbox-exec` sur macOS, `bwrap` sous Linux) autour d'une vraie commande : une sonde qui
+ * essaie ce qu'un code de dépôt malveillant essaierait, et ce dont un code honnête a besoin. On prouve :
+ *   - les secrets du vrai HOME et la base de Mergerie sont illisibles ; Git marche dans le worktree, le `.git` du
+ *     clone compris ; écrire hors du run est refusé, dans le run et le HOME jetable accepté ;
+ *   - la boucle locale reste joignable, Internet non ; le proxy n'accepte que les hôtes permis, avec le jeton
+ *     du run, et le journal nomme l'hôte refusé ;
+ *   - une limite de sortie arrête le run en le disant ;
+ *   - isolation impossible sur le poste : refus, rien ne tourne ;
+ *   - sans la clé `isolation`, rien de tout cela : la sonde voit tout, comme avant.
+ * La campagne manuelle (`scripts/test-isolation.sh`) rejoue ces épreuves sur un Mac et un Linux réels. */
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { execFileSync, spawnSync } = require('node:child_process');
+const { preparerPolitique } = require('./helpers/politique');
+const { startApp, poserIdentiteGit, attendreServeur } = require('./helpers/app');
+
+/* Une sandbox réelle n'existe que sur macOS, et sous Linux avec bubblewrap qui marche (pas dans le conteneur du
+   runner, qui bloque les espaces de noms) : ailleurs, ces épreuves sont sautées, raison nommée. */
+function sandboxDispo() {
+  if (process.platform === 'darwin') return spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/true']).status === 0;
+  if (process.platform === 'linux') return spawnSync('bwrap', ['--ro-bind', '/', '/', '--dev', '/dev', '--unshare-net', '--unshare-pid', '--proc', '/proc', '/bin/true']).status === 0;
+  return false;
+}
+const SANS_SANDBOX = sandboxDispo() ? false : `pas de sandbox utilisable ici (${process.platform}${process.platform === 'linux' ? ', bwrap absent ou bloqué' : ''}) — campagne manuelle : scripts/test-isolation.sh`;
+
+describe('Politique — isolation des vérificateurs', () => {
+  let pol; let app; let politique; let isolation; let d; let repoId; let mrId; let faux; let local; let portLocal; let agent;
+  const relire = (contenu) => { if (contenu === null) pol.retirer(); else pol.poser(contenu); return politique.relire(); };
+  const rapport = () => JSON.parse(fs.readFileSync(path.join(app.dataDir, 'sonde.json'), 'utf8'));
+  const derniere = () => app.db.prepare('SELECT * FROM verification ORDER BY id DESC LIMIT 1').get();
+  const calme = () => attendreServeur(async () => {
+    const { body } = await app.api('GET', '/api/status');
+    return !body.running && !body.queued;
+  }, 'la file est vide', 120000);
+
+  before(async () => {
+    pol = preparerPolitique();
+    delete process.env.MERGERIE_SECURITY_POLICY;
+    app = await startApp();
+    /* eslint-disable global-require */
+    politique = require('../src/core/politique');
+    isolation = require('../src/verify/isolation');
+    /* eslint-enable global-require */
+    // Un faux vrai HOME qui porte un secret, et un service sur la boucle locale.
+    faux = fs.mkdtempSync(path.join(os.tmpdir(), 'pol-iso-home-'));
+    fs.mkdirSync(path.join(faux, '.ssh'));
+    fs.writeFileSync(path.join(faux, '.ssh', 'id_ed25519'), 'CLE-PRIVEE');
+    // Un faux agent SSH sur une socket Unix du vrai HOME : elle ne passe pas par le réseau, la sandbox doit la fermer.
+    agent = require('node:net').createServer((c) => c.end('agent-ok')).listen(path.join(faux, '.ssh', 'agent.sock'));
+    local = http.createServer((q, r) => r.end('local-ok')).listen(0, '127.0.0.1');
+    await new Promise((r) => local.once('listening', r));
+    portLocal = local.address().port;
+
+    /* La sonde est du CODE DU DÉPÔT, commitée sur la branche et lancée par son nom relatif : elle essaie ce qu'une
+       branche malveillante essaierait, et rend son rapport dans le journal du run. */
+    const sonde = path.join(faux, 'sonde.js');
+    fs.writeFileSync(sonde, `
+const fs = require('fs'), p = require('path'), http = require('http'), net = require('net'), { execFileSync } = require('child_process');
+const essai = (f) => { try { return f(); } catch (e) { return 'ERR:' + (e.code || e.message); } };
+const out = {};
+out.home = process.env.HOME;
+out.secret = essai(() => fs.readFileSync(${JSON.stringify(path.join(faux, '.ssh', 'id_ed25519'))}, 'utf8'));
+out.db = essai(() => fs.readFileSync(${JSON.stringify(path.join(app.dataDir, 'mergerie.db'))}).length);
+out.git = essai(() => execFileSync('git', ['rev-parse', 'HEAD'], { stdio: 'pipe' }).toString().trim());
+out.ecritRun = essai(() => { fs.writeFileSync('trace.txt', 'x'); return 'ok'; });
+// Le Git du run : un hook, un \`commondir\` ou le fichier \`.git\` réécrits seraient exécutés par Mergerie hors sandbox.
+const gd = essai(() => execFileSync('git', ['rev-parse', '--absolute-git-dir'], { stdio: 'pipe' }).toString().trim());
+out.ecritGit = [p.join(gd, 'commondir'), p.join(gd, 'config.worktree'), '.git'].map((f) => essai(() => { fs.appendFileSync(f, ''); return 'ok'; }));
+out.ecritHome = essai(() => { fs.writeFileSync(p.join(process.env.HOME, 't'), 'x'); return 'ok'; });
+out.ecritDehors = essai(() => { fs.writeFileSync(${JSON.stringify(path.join(app.dataDir, 'dehors.txt'))}, 'x'); return 'ok'; });
+const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) => { let b = ''; res.on('data', (c) => b += c); res.on('end', () => r(res.statusCode + ':' + b)); }); q.on('error', (e) => r('ERR:' + e.code)); q.setTimeout(5000, () => { q.destroy(); r('ERR:TIMEOUT'); }); q.end(); });
+(async () => {
+  out.local = await get({ host: '127.0.0.1', port: ${portLocal}, path: '/' });
+  out.agent = await new Promise((r) => { const s = net.connect(${JSON.stringify(path.join(faux, '.ssh', 'agent.sock'))}); s.on('data', (b) => r(String(b))); s.on('error', (e) => r('ERR:' + e.code)); });
+  out.dehors = await new Promise((r) => { const s = net.connect(443, '1.1.1.1'); s.setTimeout(4000, () => { s.destroy(); r('ERR:TIMEOUT'); }); s.on('connect', () => { s.destroy(); r('ok'); }); s.on('error', (e) => r('ERR:' + e.code)); });
+  const px = process.env.HTTP_PROXY ? new URL(process.env.HTTP_PROXY) : null;
+  if (px) {
+    const auth = 'Basic ' + Buffer.from(decodeURIComponent(px.username) + ':' + decodeURIComponent(px.password)).toString('base64');
+    out.proxyPermis = await get({ host: px.hostname, port: px.port, path: 'http://localhost:${portLocal}/', headers: { 'Proxy-Authorization': auth } });
+    out.proxyRefuse = await get({ host: px.hostname, port: px.port, path: 'http://interdit.example/', headers: { 'Proxy-Authorization': auth } });
+    out.proxySansJeton = await get({ host: px.hostname, port: px.port, path: 'http://localhost:${portLocal}/' });
+  }
+  if (process.argv[2] === 'bavard') process.stdout.write('x'.repeat(2 * 1024 * 1024));
+  if (process.argv[2] === 'gourmand') { const b = Buffer.alloc(400 * 1024 * 1024, 1); await new Promise((r) => setTimeout(r, 20000)); out.garde = b.length; }
+  // Le rapport part dans le journal du run (stderr) ; recopié dans le dossier de données quand c'est permis.
+  process.stderr.write('SONDE ' + JSON.stringify(out) + '\\n');
+  essai(() => fs.writeFileSync(${JSON.stringify(path.join(app.dataDir, 'sonde.json'))}, JSON.stringify(out)));
+})();
+`);
+    // Le dépôt.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pol-iso-remote-'));
+    const g = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' });
+    g('init', '-q', '-b', 'main'); poserIdentiteGit(dir);
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'base\n'); g('add', '-A'); g('commit', '-qm', 'base');
+    g('checkout', '-q', '-b', 'feature/x'); fs.writeFileSync(path.join(dir, 'a.txt'), 'tête\n'); fs.copyFileSync(sonde, path.join(dir, 'sonde.js')); g('add', '-A'); g('commit', '-qm', 'tête');
+    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir }).toString().trim();
+    g('checkout', '-q', 'main');
+    d = { dir, head };
+    await app.configure({ clone_path: fs.mkdtempSync(path.join(os.tmpdir(), 'pol-iso-clones-')) });
+    app.state.projects = [{ id: 1, path_with_namespace: 'grp/iso', http_url_to_repo: d.dir }];
+    repoId = (await app.api('POST', '/api/repos', { project: 'grp/iso', url: d.dir })).body.id;
+    app.state.mrs['grp/iso'] = [{ iid: 1, title: 'MR', state: 'opened', source_branch: 'feature/x', target_branch: 'main',
+      web_url: 'https://gitlab.test/grp/iso/-/merge_requests/1', sha: d.head, created_at: new Date().toISOString(), author: { name: 'T', username: 'testeur' } }];
+    await app.api('POST', '/api/discover');
+    mrId = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 1).id;
+
+  });
+  after(async () => {
+    pol.retirer();
+    politique.relire();
+    local.close();
+    agent.close();
+    try { await calme(); } catch { /* on coupe quand même */ }
+    await app.stop();
+  });
+
+  let nVerif = 0;
+  async function lancerSonde(args = '') {
+    nVerif += 1;
+    const v = await app.api('POST', '/api/verifiers', {
+      name: `sonde-${nVerif}`, kind: 'commands', commands: [`node sonde.js ${args}`.trim()], timeout_s: 120, run_base: false,
+      repos: [{ repo_id: repoId, mode: 'worktree' }],
+    });
+    assert.equal(v.status, 200, JSON.stringify(v.body));
+    const vrai = process.env.HOME;
+    process.env.HOME = faux;
+    try {
+      const r = await app.api('POST', `/api/mrs/${mrId}/verify`, { verifier_id: v.body.id });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      await calme();
+    } finally { process.env.HOME = vrai; }
+    return derniere();
+  }
+  const journal = (v) => `${v.log_excerpt || ''}\n${v.commands_json || ''}`;
+  const rapportDuRun = (v) => {
+    const m = /SONDE (\{.*\})/.exec(v.log_excerpt || '');
+    assert.ok(m, `le rapport est dans le journal : ${(v.log_excerpt || '').slice(-1500)}`);
+    return JSON.parse(m[1]);
+  };
+
+  test('sans la clé `isolation` : rien ne change, la sonde voit tout', async () => {
+    try { fs.rmSync(path.join(app.dataDir, 'sonde.json')); } catch { /* premier passage */ }
+    relire(null);
+    await lancerSonde();
+    const r = rapport();
+    assert.equal(r.secret, 'CLE-PRIVEE', 'comme avant : un run à la main voit le vrai HOME');
+    assert.equal(r.agent, 'agent-ok', 'et son agent');
+    assert.ok(r.ecritGit.every((x) => x === 'ok'), 'et son Git, comme avant');
+    assert.equal(r.local, '200:local-ok');
+    assert.equal(r.ecritDehors, 'ok');
+  });
+
+  describe('sandbox réelle', { skip: SANS_SANDBOX }, () => {
+    test('secrets et base illisibles, Git marche, écriture limitée au run, boucle locale ouverte, Internet fermé, proxy filtrant', async () => {
+      fs.rmSync(path.join(app.dataDir, 'dehors.txt'), { force: true });
+      fs.rmSync(path.join(app.dataDir, 'sonde.json'), { force: true });
+      relire({ verificateurs: { isolation: true, reseau_autorise: ['localhost'] } });
+      const v = await lancerSonde();
+      const log = journal(v);
+      assert.notEqual(v.verdict, 'verify_error', log.slice(-2000));
+      assert.match(log, /isolation de la politique|policy isolation/);
+      assert.match(log, /interdit\.example/, 'le journal nomme l’hôte refusé');
+      assert.ok(!fs.existsSync(path.join(app.dataDir, 'dehors.txt')), 'rien écrit hors du run');
+      assert.ok(!fs.existsSync(path.join(app.dataDir, 'sonde.json')), 'rien écrit dans le dossier de données');
+      const r = rapportDuRun(v);
+      assert.match(String(r.secret), /^ERR:/, 'le secret du vrai HOME est illisible');
+      assert.match(String(r.db), /^ERR:/, 'la base de Mergerie est illisible');
+      assert.equal(r.git, d.head, 'Git marche dans le worktree, objets du clone compris');
+      assert.equal(r.ecritRun, 'ok');
+      assert.ok(r.ecritGit.every((x) => String(x).startsWith('ERR:')), `le Git du run est en lecture seule : ${JSON.stringify(r.ecritGit)}`);
+      assert.equal(r.ecritHome, 'ok', 'le HOME jetable s’écrit');
+      /* macOS refuse l'écriture ; sous Linux le dossier de données est un tmpfs jetable dans la sandbox : l'écriture
+         y réussit et disparaît avec elle. L'invariant commun — rien n'arrive sur le disque — est vérifié plus haut. */
+      if (process.platform === 'darwin') assert.match(String(r.ecritDehors), /^ERR:/, 'écrire hors du run est refusé');
+      assert.equal(r.local, '200:local-ok', 'la boucle locale reste ouverte');
+      assert.match(String(r.agent), /^ERR:/, 'l’agent SSH du vrai HOME est injoignable');
+      assert.match(String(r.dehors), /^ERR:/, 'Internet est fermé');
+      assert.equal(r.proxyPermis, '200:local-ok', 'un hôte permis passe par le proxy');
+      assert.match(String(r.proxyRefuse), /^403/, 'un hôte non permis est refusé');
+      assert.match(String(r.proxySansJeton), /^407/, 'sans le jeton du run, le proxy refuse');
+    });
+
+    test('une limite de sortie arrête le run, et le journal le dit', async () => {
+      relire({ verificateurs: { isolation: true, limites: { sortie_mo: 1 } } });
+      const v = await lancerSonde('bavard');
+      assert.equal(v.verdict, 'verify_error');
+      assert.match(journal(v), /limite de la politique dépassée|policy limit exceeded/);
+    });
+  });
+
+  test('une limite de mémoire arrête l’arbre qui la dépasse (macOS : surveillée ; Linux : cgroup)', { skip: process.platform === 'darwin' ? false : 'macOS seulement ici : sous Linux, le cgroup systemd se prouve dans la campagne manuelle' }, async () => {
+    relire({ verificateurs: { limites: { memoire_mo: 150 } } });
+    const debut = Date.now();
+    const v = await lancerSonde('gourmand');
+    assert.equal(v.verdict, 'verify_error');
+    assert.match(journal(v), /mémoire|memory/);
+    assert.ok(Date.now() - debut < 18000, 'arrêtée avant la fin de son attente');
+  });
+
+  test('isolation impossible sur le poste : refus avec ce qu’il faut installer, rien ne tourne', async () => {
+    relire({ verificateurs: { isolation: true } });
+    const vraie = isolation.disponible;
+    isolation.disponible = () => ({ ok: false, raison: 'bwrap-absent' });
+    try {
+      try { fs.rmSync(path.join(app.dataDir, 'sonde.json')); } catch { /* absent */ }
+      const v = await lancerSonde();
+      assert.equal(v.status, 'error');
+      assert.ok(!fs.existsSync(path.join(app.dataDir, 'sonde.json')), 'la sonde n’a pas tourné');
+    } finally { isolation.disponible = vraie; }
+  });
+
+  test('profil macOS : Docker coupé par défaut, permis sur déclaration', () => {
+    relire({ verificateurs: { isolation: true } });
+    const ctx = isolation.contexte({ repos: [], home: null, verifier: { name: 'v' } });
+    assert.match(isolation.profilMac(ctx), /docker\.sock/);
+    relire({ verificateurs: { isolation: true, docker: ['v'] } });
+    const permis = isolation.contexte({ repos: [], home: null, verifier: { name: 'v' } });
+    assert.ok(!/docker\.sock/.test(isolation.profilMac(permis)));
+    assert.equal(isolation.dockerPermis({ name: 'autre' }), false);
+  });
+});

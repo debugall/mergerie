@@ -207,6 +207,38 @@ describe('Import du dépôt partagé : ce qui vient d’ailleurs', () => {
       'le verdict d’origine reste celui que l’écran et l’automatisme lisent');
   });
 
+  /* P4 : l'ORIGINE d'un run fait partie du document — un run parti seul ne se réécrit pas en run manuel. Un fichier
+     d'avant P4 (sans origine) garde l'empreinte déjà connue : y ajouter le champ ne le fait pas refuser à tort. */
+  test('l’origine d’une vérification ne se réécrit pas ; un fichier sans origine garde son empreinte', () => {
+    const now = new Date().toISOString();
+    const vid = db.prepare(`INSERT INTO verifier (name, command, timeout_s, run_base, comment_on_forge, created_at)
+      VALUES ('origine', '', 60, 0, 0, ?)`).run(now).lastInsertRowid;
+    const id = db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, created_at, finished_at, automatic, origine)
+      VALUES (?, 'origine', 'done', 'verified_fail', '[]', ?, ?, 1, 'automatique')`).run(vid, now, now).lastInsertRowid;
+    store.rafraichir('verification', id);
+    const uid = db.prepare('SELECT uid FROM verification WHERE id = ?').get(id).uid;
+    const rel = `verifications/${uid}.json`;
+    const doc = lire(rel);
+    assert.equal(doc.origine, 'automatique', 'l’origine voyage');
+    store.hydraterFichiers([rel]);
+    for (const faux of [{ ...doc, origine: 'manuel' }, (({ origine, ...reste }) => reste)(doc)]) {
+      ecrire(rel, faux);
+      const bilan = store.hydraterFichiers([rel]);
+      assert.ok(bilan.orphelins.some((o) => /modifié après sa création/.test(o)), `réécrite ou retirée : refusé — ${bilan.orphelins.join(' | ')}`);
+      assert.equal(db.prepare('SELECT origine FROM verification WHERE id = ?').get(id).origine, 'automatique');
+    }
+
+    // Un run d'avant P4 : pas d'origine, empreinte connue ; relu tel quel, il passe.
+    const id2 = db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, created_at, finished_at)
+      VALUES (?, 'origine', 'done', 'verified_pass', '[]', ?, ?)`).run(vid, now, now).lastInsertRowid;
+    store.rafraichir('verification', id2);
+    const rel2 = `verifications/${db.prepare('SELECT uid FROM verification WHERE id = ?').get(id2).uid}.json`;
+    assert.ok(!('origine' in lire(rel2)), 'pas de champ inventé à l’export');
+    store.hydraterFichiers([rel2]);
+    const bilan2 = store.hydraterFichiers([rel2]);
+    assert.ok(!bilan2.orphelins.some((o) => /modifié après sa création/.test(o)), bilan2.orphelins.join(' | '));
+  });
+
   /* Revue de add-secure-layer-2 : une synchro tombée PENDANT le run (avant que `verdict` et
      `finished_at` n'existent) ne doit pas figer l'empreinte sur la version sans verdict — sinon
      le verdict final, arrivé ensuite, se fait refuser comme « modifié après sa création » et

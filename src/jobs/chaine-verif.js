@@ -195,7 +195,7 @@ async function lancerCote(chaine, index, quoi) {
     await controlerDossiersChaine(chaine);
     const { cibles, positions } = await preparerCote(verifier, chaine.task_id, quoi);
     // En file plutôt que refusé : le même dépôt ou le même vérificateur occupé ailleurs fait attendre.
-    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, positions });
+    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, origine: 'chaine', positions });
     db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(chaine.id, verification.id);
     run = { verification_id: verification.id, sig, at: maintenant() };
   } catch (e) {
@@ -397,7 +397,7 @@ async function lancerRejeu(chaine, task, index) {
     const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(step.verifier_id);
     if (!verifier) throw new Error(t('err.verify.verifier-gone'));
     const { cibles, positions } = await preparerCote(verifier, task.id, 'head', { tests: (scen.depots || []).filter((d) => d.zone === 'tests') });
-    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, positions });
+    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, origine: 'chaine', positions });
     db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(chaine.id, verification.id);
     const frais = chaineDe(task.id).scenario;
     const r = (frais.rejeu || {})[step.verifier_id] || { runs: [], depuis: 0 };

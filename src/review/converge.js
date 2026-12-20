@@ -298,6 +298,8 @@ function verificateurDePasse(ctx, repoId) {
     const v = lire(ctx.task.verifier_id);
     if (v && v.kind === 'commands' && groupes.couvertureVerifier(v.id).has(Number(repoId))) return v;
   }
+  // « Relancer quand le verdict se périme » est un déclenchement automatique : coupé sous la politique (P4).
+  if (require('../core/politique').verifsAutoInterdites()) return null;
   return db.prepare("SELECT * FROM verifier WHERE kind = 'commands' AND auto_on_stale = 1 ORDER BY name").all()
     .find((v) => groupes.couvertureVerifier(v.id).has(Number(repoId))) || null;
 }
