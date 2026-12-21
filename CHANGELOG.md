@@ -63,6 +63,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **Domain agents: a quieter card.** Version, size in tokens and age are now one discreet line instead of a row of filled badges; only what calls for action (unverified paths, gaps, a version to validate) stays in colour.
 
 ### Fixed
+- **Dev AI → Coding: “Read the plan” under the timeline now opens the plan.** It only scrolled to the session card, so clicking it from the card itself did nothing. A plan from a local-folder session also gets, in its view, the feedback box with **Regenerate the plan** and **Approve and code**, like a repository session.
 - **Dev AI → Coding: a merge request opened by a coding session on a local repository now shows “merged”.** Discovery only marked the merge requests of repository sessions; one opened from a local folder kept no trace of its merge. Merge requests merged before this fix are caught up by the next refresh.
 - **Pipelines: a highlighted arrow no longer goes dark when the canvas redraws under the mouse.** Hovering an arrow or an exit point lights it and dims the others; a redraw meanwhile left every arrow dimmed and none lit until the mouse moved again.
 - **Git → Local repository: a commit with a very large diff now lists its files.** Instead of a single “diff too large to display”, each file keeps its line and only the file over the limit says so. The diff of a commit or a stash also gets a **Fold all** / **Unfold all** button.

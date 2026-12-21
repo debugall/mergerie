@@ -385,7 +385,8 @@ app.get('/api/local-tasks/:id/dirs/:did/passes', wrap((req, res) => {
   const d = localdirs.resoudre(db.prepare('SELECT * FROM local_task_dir WHERE id = ? AND task_id = ?')
     .get(Number(req.params.did), Number(req.params.id)));
   if (!d) throw new Error(t('err.local-dir-introuvable'));
-  res.json(passesPayload('local', d.id, Number(req.params.id), req.query.n, d.path, d.output_path));
+  // `planned` : comme côté dépôt, la vue du plan porte alors les retours et l'approbation.
+  res.json({ ...passesPayload('local', d.id, Number(req.params.id), req.query.n, d.path, d.output_path), planned: d.status === 'planned' });
 }));
 /* LE DIFF D'UNE ITÉRATION HORS DÉPÔT. Mêmes trois routes, même viewer, même forme que côté
    dépôt : seule la provenance du patch change. Ici il n'y a ni branche ni commit dans le
