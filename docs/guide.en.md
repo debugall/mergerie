@@ -2684,7 +2684,9 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     default one.
   - **History** — the branch's commits (50 per page), each marked **pushed** (a remote branch contains it, as of
     the last fetch) or **not pushed** — nothing when the repository has no remote — and **the branches and tags that contain it** (three of each on the line, the rest in “+N”, the full lists in the detail; the current branch first, the one whose tip it is in bold), a search in the message or the
-    author, and for a commit its full SHA (one click copies it), its message and its diff (a merge against its first parent).
+    author, and for a commit its full SHA (one click copies it), its message and its diff (a merge against its first parent),
+    file by file, with **Fold all** / **Unfold all**; a diff too large to display still lists every file, only the one
+    over the limit says “this file's diff is too large to display”.
     Four actions: **Check out** (detached HEAD, refused while tracked files are modified; a banner takes you
     back to the branch), **Branch from here**, **Revert** (a reverting commit; a conflict undoes it all) and
     **Reset the branch here** (the changes stay staged, or, box ticked then a second confirmation, are

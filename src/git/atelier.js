@@ -324,6 +324,25 @@ function bornerDiff(diff) {
   return { diff, trop_gros: false, binaire };
 }
 
+/* LE DIFF D'UN COMMIT OU D'UN STASH, borné FICHIER PAR FICHIER. Au-delà de DIFF_MAX en tout, on ne jette plus tout :
+   les fichiers passent dans l'ordre tant que le budget tient ; un fichier qui ne tient plus garde son en-tête (son
+   nom, son renommage, ses modes) et part dans `omis` — l'écran le liste, « diff trop gros pour ce fichier ». */
+function bornerDiffParFichier(diff) {
+  const binaire = /^Binary files .* differ$/m.test(diff) || /^GIT binary patch$/m.test(diff);
+  if (diff.length <= DIFF_MAX) return { diff, trop_gros: false, binaire, omis: [] };
+  let reste = DIFF_MAX;
+  const garde = []; const omis = [];
+  for (const part of diff.split(/(?=^diff --git )/m)) {
+    const m = /^diff --git a\/.+? b\/(.+)$/m.exec(part);
+    if (!m) continue;
+    if (part.length <= reste) { garde.push(part); reste -= part.length; continue; }
+    const i = part.search(/^(@@|GIT binary patch|Binary files )/m);
+    garde.push(`${(i < 0 ? part : part.slice(0, i)).replace(/\s+$/, '')}\n`);
+    omis.push(m[1]);
+  }
+  return { diff: garde.join(''), trop_gros: false, binaire, omis };
+}
+
 async function diffFichier(rootId, name, chemin) {
   const dir = dossier(rootId, name);
   const st = await lireStatut(dir);
@@ -568,7 +587,7 @@ async function tirer(rootId, name) {
 }
 
 module.exports = {
-  dossier, g, verrou, lireStatut, choisir, dansLeDepot, sauvegarder, raison, erreur, bornerDiff, nettoyerDossiers,
+  dossier, g, verrou, lireStatut, choisir, dansLeDepot, sauvegarder, raison, erreur, bornerDiff, bornerDiffParFichier, nettoyerDossiers,
   etat, resumes, diffFichier, annuler, retablir, indexer, commiter, pousser, tirer,
   operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE, OPS_A_COMMIT, sansCommentaires, dossierGit,
 };

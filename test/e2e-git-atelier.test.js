@@ -834,6 +834,31 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     assert.equal(r3.status, 400);
   });
 
+  /* Un commit dont le diff dépasse la limite : il disait « diff trop gros » d'un bloc, sans même le nom des fichiers.
+     Chaque fichier garde sa ligne ; seul celui qui ne tient plus perd son diff. « Tout replier » / « Tout déplier ». */
+  test('un commit trop gros : chaque fichier garde son nom, seul le trop gros perd son diff ; tout replier, tout déplier', async () => {
+    fs.writeFileSync(path.join(dir, 'petit.txt'), 'petit\n');
+    fs.writeFileSync(path.join(dir, 'gros.txt'), Array.from({ length: 30000 }, (_, i) => `ligne ${i} ${'x'.repeat(20)}`).join('\n'));
+    g('add', 'petit.txt', 'gros.txt'); g('commit', '-q', '-m', 'un commit trop gros');
+    await page.evaluate(() => atlLogReinit());       // une recherche laissée par un test d'avant filtrerait la liste
+    await relire();
+    await onglet('historique');
+    await ouvrirCommit('un commit trop gros');
+    const fichiers = () => page.locator('#atlDetail details.atl-diff-fichier');
+    assert.deepEqual((await fichiers().locator('summary').allTextContents()).map((x) => x.trim()).sort(), ['gros.txt', 'petit.txt']);
+    assert.match(await fichiers().filter({ hasText: 'gros.txt' }).textContent(), /trop gros pour être affiché pour ce fichier/);
+    assert.match(await fichiers().filter({ hasText: 'petit.txt' }).locator('.atl-diff').textContent(), /petit/, 'le petit garde son diff');
+
+    const bouton = page.locator('#atlDetail [data-atl-diff-replier]');
+    assert.equal((await bouton.textContent()).trim(), 'Tout replier');
+    await bouton.click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#atlDetail details.atl-diff-fichier')].every((d) => !d.open));
+    assert.equal((await bouton.textContent()).trim(), 'Tout déplier');
+    await bouton.click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#atlDetail details.atl-diff-fichier')].every((d) => d.open));
+    assert.equal((await bouton.textContent()).trim(), 'Tout replier');
+  });
+
   test('aucune erreur JavaScript', () => {
     assert.deepEqual(erreurs, []);
   });

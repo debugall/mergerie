@@ -587,6 +587,7 @@ $('#atlCorps') && $('#atlCorps').addEventListener('click', (e) => {
   if (cible.dataset.atlHisto) { atlHistoriqueFichier(cible.dataset.atlHisto); return; }
   if (cible.id === 'atlCommit') { atlCommiter(cible); return; }
   if (cible.dataset.atlRetablir) { atlRetablir(cible.dataset.atlRetablir, cible); return; }
+  if (cible.dataset.atlDiffReplier !== undefined) { atlDiffReplier(cible); return; }
   if (cible.dataset.atab) { atlAllerOnglet(cible.dataset.atab); return; }
   if (cible.classList.contains('atl-ouvrir') && cible.closest('.atl-fichier')) {
     // Un fichier en conflit s'ouvre dans l'outil de résolution, comme dans IntelliJ.

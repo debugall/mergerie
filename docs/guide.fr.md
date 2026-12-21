@@ -2813,7 +2813,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   - **Historique** — les commits de la branche (50 par page), chacun marqué **poussé** (une branche distante le
     contient, d'après le dernier fetch) ou **non poussé** — rien quand le dépôt n'a aucun distant — et **les branches et les tags qui le contiennent** (trois de chaque sur la ligne, le reste dans « +N », les listes entières dans le détail ; la branche courante en tête, celle dont c'est la pointe en gras), une recherche dans le
     message ou l'auteur, et pour un commit son SHA complet (un clic le copie), son message et son diff (un merge contre son
-    premier parent). Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
+    premier parent), fichier par fichier, avec **Tout replier** / **Tout déplier** ; un diff trop gros pour être
+    affiché garde chaque fichier listé, seul celui qui dépasse dit « diff trop gros pour ce fichier ». Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
     sont modifiés ; un bandeau ramène sur la branche), **Créer une branche ici**, **Revert** (un commit
     d'inversion ; un conflit défait tout) et **Ramener la branche ici** (reset : les changements restent
     indexés, ou, case cochée puis seconde confirmation, sont jetés avec le travail en cours).
