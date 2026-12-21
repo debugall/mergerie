@@ -38,7 +38,8 @@
     "public",
     "plugins",
     "sdk",
-    "scripts/demo-seed.js"
+    "scripts/demo-seed.js",
+    "scripts/signer-politique.js"
   ],
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
@@ -49,7 +50,7 @@
     "i18n:check": "node scripts/i18n-check.js",
     "check:front": "node scripts/check-front.js",
     "check:server": "node scripts/check-server.js",
-    "check:docs": "node scripts/check-docs.js",
+    "check:docs": "node scripts/check-docs.js && node scripts/doc-copilot.js --check && node scripts/conformite-politique.js --check && node scripts/homologation.js --check",
     "check:deps": "node scripts/check-deps.js",
     "check:plugins": "node scripts/check-plugins.js",
     "check:pipelines": "node scripts/check-pipelines.js",

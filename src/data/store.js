@@ -37,6 +37,7 @@ const { SHARED_DIR, DATA_DIR, ensureDir } = require('../core/paths');
 const registre = require('./store-registry');
 const crypto = require('node:crypto');
 const { etat } = require('./localstate');
+const filtre = require('./partage-filtre');
 
 /* ---------- « Ajout seul », appliqué et non plus seulement déclaré ----------
  *
@@ -277,6 +278,7 @@ function contexte() {
       let st;
       try { st = fs.lstatSync(source); } catch { return null; }
       if (!st.isFile() || st.size > TAILLE_MAX_DOCUMENT * 4) return null;
+      if (!filtre.binaireAdmis(relatif, source)) return null;   // P5 : un secret dans une pièce jointe reçue
       ensureDir(path.dirname(dest));
       try { fs.copyFileSync(source, dest); } catch { return null; }
       return dest;
@@ -482,11 +484,17 @@ function cheminsDe(table, row, ctx) {
  * sinon la page resterait chez tout le monde, et la case aurait menti.
  */
 function poser(table, row, ctx) {
+  /* P5 : une catégorie fermée par la politique n'est ni écrite NI RETIRÉE — le dépôt est à l'équipe. */
+  if (filtre.exclue(table)) return;
   if (!partageable(table, row, ctx)) {
     for (const c of cheminsDe(table, row, ctx)) supprimerFichier(c);
     return;
   }
-  for (const f of fichiersDe(table, row, ctx)) {
+  const fichiers = fichiersDe(table, row, ctx);
+  const binaires = binairesDe(table, row, ctx);
+  // Un secret (document OU pièce jointe), un motif de la politique, une pierre tombale : rien ne part, la ligne reste ici.
+  if (!filtre.exporter(table, fichiers, binaires)) return;
+  for (const f of fichiers) {
     ecrireFichier(f.chemin, f.contenu);
     /* Écrit ICI : on retient son empreinte, pour reconnaître plus tard une réécriture venue
        d'ailleurs. Seulement la première fois — c'est la version d'origine qui fait foi. */
@@ -494,7 +502,7 @@ function poser(table, row, ctx) {
       etat.ecrire(APPEND, f.chemin, 'sha', empreinte(f.contenu));
     }
   }
-  for (const b of binairesDe(table, row, ctx)) copierBinaire(b.chemin, b.source);
+  for (const b of binaires) copierBinaire(b.chemin, b.source);
 }
 
 /** Copie un fichier binaire dans le dépôt, sans le relire en mémoire. */
@@ -553,7 +561,7 @@ function supprimer(table, id) {
     const ctx = contexte();
     const fichiers = cheminsDe(table, row, ctx);
     db.prepare(`DELETE FROM ${table} WHERE rowid = ?`).run(Number(id));
-    for (const c of fichiers) supprimerFichier(c);
+    if (!filtre.exclue(table)) for (const c of fichiers) supprimerFichier(c);
     prevenir(table, row, 'supprime');
     return true;
   })();
@@ -664,7 +672,7 @@ function ecouler() {
  */
 function balayer(table, ctx = contexte()) {
   const e = registre.pour(table);
-  if (!e || !e.chemin || !e.toFile) return 0;
+  if (!e || !e.chemin || !e.toFile || filtre.exclue(table)) return 0;
   const attendus = new Set();
   for (const row of db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()) {
     /* Une ligne qui ne se partage plus NE PROTÈGE PLUS SES FICHIERS : c'est ainsi que le
@@ -695,7 +703,7 @@ function balayer(table, ctx = contexte()) {
     if (attendus.has(relatif)) continue;
     const nom = canonique(e, relatif);
     if (!motif.test(nom)) continue;          // un fichier d'une autre table : ce n'est pas le nôtre
-    if (attendus.has(nom)) continue;
+    if (attendus.has(nom) || filtre.echu(nom)) continue;   // échu ICI : il reste à l'équipe
     /* UN FICHIER QUI DÉSIGNE UN DÉPÔT QUE CE POSTE NE SUIT PAS N'EST PAS À LUI DE LE JUGER.
        `repo` est locale depuis peu : ce poste n'hydrate plus les MR, reviews, convergences,
        sessions et pièces jointes des dépôts qu'il ne suit pas — leur absence d'ici ne veut donc
@@ -1248,12 +1256,26 @@ function hydraterFichiers(relatifs) {
   for (const relatif of relatifs) {
     const table = tablePour(relatif);
     if (!table) continue;
+    // P5 : fermée par la politique, ou échue ici — ni lue ni retirée ; sous une pierre tombale, retirée plus bas.
+    const canon = canonique(registre.pour(table), relatif);
+    if (filtre.exclue(table) || filtre.echu(canon) || filtre.tombe(canon)) continue;
     const cle = `${table}::${canonique(registre.pour(table), relatif)}`;
     if (vus.has(cle)) continue;            // les deux fichiers d'un document ne comptent qu'une fois
     vus.add(cle);
     aPoser.push({ table, relatif });
   }
   aPoser.sort((a, b) => (rang.get(a.table) - rang.get(b.table)));
+  /* LES PIERRES TOMBALES (P5) : une suppression VOULUE par l'administration, dite explicitement — elle échappe donc
+     au garde-fou des disparitions massives, et un collègue qui a encore la ligne ne la fait plus revenir. */
+  const tombees = [];
+  for (const t of relatifs.filter((r) => r.startsWith(`${filtre.TOMBES}/`))) {
+    let chemin = null;
+    try { chemin = JSON.parse(lireFichierImport(t) || 'null').chemin; } catch { /* illisible : ignorée */ }
+    const table = chemin && filtre.cheminTombe(chemin) === t && tablePour(chemin);   // son nom est l'empreinte de son chemin
+    if (table && !filtre.exclue(table)) tombees.push({ e: registre.pour(table), table, relatif: chemin });
+  }
+  // Authentifiées (signature), elles s'appliquent ; sinon, elles comptent comme des disparitions (garde-fou plus bas).
+  if (filtre.tombesAuthentifiees()) for (const d of tombees.splice(0)) if (supprimerLigne(d.e, d.table, d.relatif)) bilan.supprimes += 1;
 
   /* UNE SYNCHRO NE VIDE PAS UNE BASE.
    *
@@ -1267,7 +1289,7 @@ function hydraterFichiers(relatifs) {
    * documents d'un coup n'est pas une suppression, c'est un accident : on refuse, on garde
    * tout, et on le DIT — l'écran de la synchro passe au rouge avec la raison. Rien n'est perdu
    * dans les deux sens : les fichiers manquants se réécrivent d'un « Cloner / rattacher ». */
-  const disparus = [];
+  const disparus = [...tombees];
   const enAttente = [];
   for (const { table, relatif } of aPoser) {
     const e = registre.pour(table);
@@ -1279,7 +1301,7 @@ function hydraterFichiers(relatifs) {
       continue;
     }
     if (doc === null) { disparus.push({ e, table, relatif }); continue; }
-    const invalide = validerDocument(table, doc);
+    const invalide = validerDocument(table, doc) || filtre.importer(table, canonique(e, relatif), doc);
     if (invalide) { bilan.orphelins.push(`${relatif} : refusé — ${invalide}`); continue; }
     if (corpsAjoutSeul(table)) {
       const md = versMd(relatif);
@@ -1308,7 +1330,8 @@ function hydraterFichiers(relatifs) {
     const connuAvant = e.verdictImmuable ? etat.lire(APPEND, relatif, 'sha') : null;
     const verificationEnCours = e.table === 'verification' && !doc.finished_at && !doc.verdict;
     if (e.verdictImmuable && (connuAvant || !verificationEnCours)) {
-      const sha = empreinte(JSON.stringify(e.verdictImmuable.map((champ) => (doc[champ] == null ? null : doc[champ]))));
+      const champs = [...e.verdictImmuable, ...(e.verdictImmuableSiPresent || []).filter((c) => doc[c] != null)];
+      const sha = empreinte(JSON.stringify(champs.map((champ) => (doc[champ] == null ? null : doc[champ]))));
       if (connuAvant && connuAvant !== sha) {
         bilan.orphelins.push(`${relatif} : modifié après sa création — ignoré, l'original reste celui qu'on lit`);
         continue;
@@ -1402,7 +1425,8 @@ function hydraterFichiers(relatifs) {
      les documents qui ont été supprimés un par un. Le seuil de dix évite de gêner le cas
      ordinaire — supprimer trois notes reste possible. */
   if (disparus.length) {
-    const restants = listerFichiers().filter((f) => tablePour(f)).length;
+    // Un fichier sous pierre tombale n'est pas « restant » : la pierre le retire autant qu'une suppression.
+    const restants = listerFichiers().filter((f) => tablePour(f) && !filtre.tombe(canonique(registre.pour(tablePour(f)), f))).length;
     /* DEUX SIGNATURES D'ACCIDENT, pas une. La seconde — « il ne reste RIEN » — est celle d'un
        petit dépôt : à huit documents, le seuil de dix ne se déclencherait jamais, et une équipe
        qui débute perdrait tout par la même porte. Or personne ne supprime le dernier document

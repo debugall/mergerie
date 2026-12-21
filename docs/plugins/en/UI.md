@@ -30,7 +30,7 @@ places them in the page it serves, exactly like the core's own.
 | `html.sprite` | `<symbol id="i-…">` elements in the icon sprite |
 
 The tab button and the settings sub-tab button are **generated** by the server from
-`ctx.ui.registerTab` / `registerSettingsTab` (position `before:git`, `after:docker`, `end` — an anchor that is neither a core tab nor an installed plugin's tab puts the button at the end of the list, it never disappears; badges
+`ctx.ui.registerTab` / `registerSettingsTab` (position `before:git`, `after:<plugin>`, `end` — an anchor that is neither a core tab nor an installed plugin's tab puts the button at the end of the list, it never disappears; badges
 `#nav-<id>-count`, `#nav-<id>-err`, `#nav-<id>-warn`). The screen declarations of every active plugin
 are in the page, as JSON (`<script type="application/json" id="mergeriePlugins">`).
 

@@ -48,7 +48,14 @@ function decorer(a) {
   /* À APPROUVER SUR CE POSTE : permissions, outils ou horaire arrivés changés par la synchro.
      `approved_before` montre ce qui a changé, pas seulement que quelque chose a changé. */
   const approval = { pending: !approbation.agentApprouve(a.id), before: approbation.agentApprouveAvant(a.id) };
+  /* NON CONFORME À LA POLITIQUE (P1) : une liste d'outils qui autorise toute commande. Le lancement sera
+     refusé ; la carte le dit avant. */
+  const politique = require('../../core/politique');
+  let outils = [];
+  try { outils = JSON.parse(a.allowed_tools_json || '[]'); } catch { /* illisible : rien à dire */ }
+  const nonConforme = politique.agentsSecurises() ? require('../../core/modelarge').jokersTropLarges(Array.isArray(outils) ? outils : []) : [];
   return {
+    policy_nonconform: nonConforme,
     approval_pending: approval.pending,
     approved_before: approval.before,
     approval_signature: approbation.signature(approbation.empreinteAgent(a.id)),
@@ -138,6 +145,21 @@ function valider(body, id = null) {
      incomplet venu du formulaire — précisément le cas que la validation existe pour attraper. */
   const sous = (body.subagents_json && typeof body.subagents_json === 'object')
     ? body.subagents_json : jsonOu(body.subagents_json, {});
+  /* Sous mode sécurisé imposé par l'organisation (P1), une liste d'outils qui autorise toute commande est
+     refusée à l'enregistrement — et au lancement pour un profil venu d'ailleurs (`policy.exigerOutilsConformes`). */
+  const politique = require('../../core/politique');
+  if (politique.agentsSecurises()) {
+    const outils = Array.isArray(body.allowed_tools_json) ? body.allowed_tools_json : jsonOu(body.allowed_tools_json, []);
+    const jokers = require('../../core/modelarge').jokersTropLarges(Array.isArray(outils) ? outils : []);
+    if (jokers.length) { errs.push('agents.err.policy-tools'); politique.signalerRefus('agent', { motif: 'outil-large', detail: jokers.join(', ') }); }
+  }
+  /* `agents.commandes_autorisees` (P2) : posée, seules ses commandes entrent dans un profil. */
+  const commandes = politique.agents().commandes_autorisees;
+  if (commandes) {
+    const outils = Array.isArray(body.allowed_tools_json) ? body.allowed_tools_json : jsonOu(body.allowed_tools_json, []);
+    const hors = require('../../core/modelarge').commandesHorsListe(Array.isArray(outils) ? outils : [], commandes);
+    if (hors.length) { errs.push('agents.err.policy-commands'); politique.signalerRefus('agent', { motif: 'commande-non-autorisee', detail: hors.join(', ') }); }
+  }
   errs.push(...agentargs.validate({
     model: body.model,
     permissionMode: body.permission_mode,

@@ -28,8 +28,21 @@ jetonlocal.regenerer();
    rester joignable sans lui. */
 const PAGES = new Set(['/', '/index.html', '/acces']);
 app.use((req, res, next) => {
-  if (req.method === 'GET' && PAGES.has(req.path)) jetonlocal.poserCookie(req, res);
-  next();
+  if (req.method !== 'GET' || !PAGES.has(req.path)) return next();
+  // Hors politique (ou exposé, où MERGERIE_ACCESS_TOKEN ferme l'API) : inchangé.
+  if (EXPOSE || !jetonlocal.amorceExigee()) { jetonlocal.poserCookie(req, res); return next(); }
+  /* Sous politique (revue RSSI, B1) : le cookie ne se donne qu'en échange d'une amorce à usage unique ; un navigateur
+     qui l'a déjà passe (l'ancien d'une rotation repart avec le nouveau). */
+  const v = jetonlocal.verifier(req);
+  if (v) { if (v === 'ancien') jetonlocal.poserCookie(req, res); return next(); }
+  res.setHeader('Cache-Control', 'no-store');
+  if (jetonlocal.consommerAmorce(String(req.query.amorce || ''))) {
+    jetonlocal.poserCookie(req, res);
+    return res.redirect(303, req.path);   // l'amorce, déjà usée, quitte la barre d'adresse et l'historique
+  }
+  return res.status(401).type('html').send(`<!doctype html><meta charset="utf-8"><title>Mergerie</title>
+<body style="font-family:system-ui,sans-serif;max-width:40em;margin:4em auto;line-height:1.5">
+<h1>${i18n.t('err.jeton-local.amorce-titre')}</h1><p>${i18n.t('err.jeton-local.amorce-texte')}</p><pre>mergerie lien</pre></body>`);
 });
 
 /* SEULEMENT SUR LOOPBACK (`!EXPOSE`) : voir la note en tête de fichier. `garde.estApi` compare en
@@ -37,7 +50,12 @@ app.use((req, res, next) => {
    sensible à la casse laissait passer `GET /API/config` — même processus sans navigateur, même
    route atteinte, jeton jamais demandé (revue de add-secure-layer-2). */
 app.use((req, res, next) => {
-  if (EXPOSE || !garde.estApi(req) || jetonlocal.valide(req)) return next();
+  if (EXPOSE || !garde.estApi(req)) return next();
+  const v = jetonlocal.verifier(req);
+  /* L'ancien jeton d'une rotation (P7) : accepté le temps de la grâce. Le nouveau ne repart que par COOKIE (l'onglet
+     ne recharge pas), jamais vers un `Authorization: Bearer` — un script qui a gardé l'ancien relit le fichier. */
+  if (v === 'ancien' && !/^bearer\s+/i.test(String(req.headers.authorization || ''))) jetonlocal.poserCookie(req, res);
+  if (v) return next();
   /* `code: 'JETON_LOCAL'` (revue de add-secure-layer-2) : le jeton est RÉGÉNÉRÉ à chaque
      démarrage du serveur (voir jetonlocal.js) — un onglet déjà chargé avant un redémarrage
      porte l'ANCIEN cookie et resterait bloqué en 401 jusqu'à un rechargement manuel. Le code

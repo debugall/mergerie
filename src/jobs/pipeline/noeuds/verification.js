@@ -108,7 +108,7 @@ async function lancerCote(ctx, etat, params, { index, quoi }) {
   const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(v.verifier_id);
   if (!verifier) throw new Error(t('err.verify.verifier-gone'));
   const { cibles, positions } = await preparerCote(verifier, etat.perimetre, quoi);
-  const { verification, job } = creerVerification({ verifier, cibles, enFile: true, automatique: !!ctx.automatique, positions });
+  const { verification, job } = creerVerification({ verifier, cibles, enFile: true, automatique: !!ctx.automatique, origine: ctx.automatique ? 'automatique' : 'pipeline', positions });
   // HOME jetable demandé pour ce nœud : posé sur CE run, sans toucher au réglage du vérificateur.
   if (params.home_jetable) db.prepare('UPDATE verification SET isolated_home = 1 WHERE id = ?').run(verification.id);
   ctx.marquerObjet('verification', verification.id);

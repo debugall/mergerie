@@ -900,7 +900,59 @@ function refWebUrl(cfg, project, kind, name) {
   return `${webBase(cfg)}/${normalizeProject(project)}/${seg}/${encodeURIComponent(name)}`;
 }
 
+/* L'IDENTITÉ DU JETON DE L'AGENT COPILOT (politique `agents.copilot.identite: jeton`, P2) : à quel compte il
+   appartient, et si ce compte est membre ACTIF de l'organisation. `hote` : github.com ou un GitHub Enterprise
+   Server. Un 403/404 sur l'appartenance dit « non membre, ou jeton sans `read:org` » — jamais un accord. */
+async function appartenanceOrganisation({ hote, token, organisation }) {
+  const cfg = { github_url: hote || '', github_token: token };
+  /* Un jeton REFUSÉ (401, ou mis en pause après un 401 — P8) n'est pas une panne : ce n'est pas le jeton d'un membre.
+     Le message d'erreur porte le statut (le code est perdu dans l'enveloppe de `githubFetchRaw`). */
+  const refuse = (e) => /\b401\b|JETON_REJETE/.test(String((e && e.message) || e));
+  let moi;
+  try { moi = await githubFetch(cfg, '/user'); } catch (e) {
+    if (refuse(e)) return { login: null, membre: false, raison: 'jeton-refuse' };
+    throw e;
+  }
+  const login = moi && moi.login;
+  let etat = null;
+  try {
+    const m = await githubFetch(cfg, `/user/memberships/orgs/${encodeURIComponent(organisation)}`);
+    etat = m && m.state;
+  } catch (e) {
+    if (/\b(403|404)\b/.test(String(e && e.message))) return { login, membre: false, raison: 'non-membre-ou-read-org' };
+    /* Un jeton que GitHub vient de refuser sur `/user` est mis en pause (P8) : le second appel lève `JETON_REJETE`.
+       C'est la même réponse — ce jeton n'est pas celui d'un membre —, pas une panne. */
+    if (refuse(e)) return { login, membre: false, raison: 'jeton-refuse' };
+    throw e;
+  }
+  return { login, membre: etat === 'active', raison: etat === 'active' ? null : `etat-${etat || 'inconnu'}` };
+}
+
+/* CE QUE LE JETON PEUT, ET JUSQU'À QUAND (P8, action 3) : un `GET /user`, dont on lit les en-têtes — `X-OAuth-Scopes`
+   (jetons classiques ; absent pour un jeton fin) et `github-authentication-token-expiration` (absent : sans date). */
+async function infoJeton(cfg) {
+  if (!cfg.github_token) return null;
+  const res = await request(`${apiBase(cfg)}/user`, { headers: {
+    Authorization: `Bearer ${cfg.github_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'mergerie',
+  } });
+  if (res.status === 401) return { valide: false };
+  if (res.status < 200 || res.status >= 300) return { valide: true, inconnu: true };
+  const h = res.headers || {};
+  const brut = h['x-oauth-scopes'];
+  const exp = h['github-authentication-token-expiration'];
+  let expire = null;
+  if (exp) { const d = new Date(String(exp).replace(' UTC', 'Z').replace(' ', 'T')); expire = Number.isNaN(d.getTime()) ? null : d.toISOString(); }
+  return {
+    valide: true,
+    fin: brut === undefined,   // jeton fin (fine-grained) : ses droits ne se lisent pas dans un en-tête
+    scopes: brut === undefined ? null : String(brut).split(',').map((s) => s.trim()).filter(Boolean),
+    expire_le: expire,
+  };
+}
+
 module.exports = {
+  infoJeton,
+  appartenanceOrganisation,
   // mêmes noms que gitlab.js (contrat commun consommé via src/forge.js)
   listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches,
   updateNote, currentUser,

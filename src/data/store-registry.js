@@ -959,6 +959,9 @@ const REGISTRE = [
        `.json` unique. La garde vit dans `verdictImmuable` (store.js), même principe (empreinte
        à la première vue, refusé si elle change) pour un document JSON entier. */
     fusion: 'append-only', verdictImmuable: ['verdict', 'targets_json', 'base_run_json', 'head_run_json', 'imputable_json'],
+    /* `origine` (P4) fait partie du document — un run automatique ne se réécrit pas en manuel —, mais n'entre dans
+       l'empreinte QUE s'il est présent : un fichier d'avant P4 garde l'empreinte déjà connue. */
+    verdictImmuableSiPresent: ['origine'],
     note: 'une archive : elle recopie déjà `verifier_name` et `lot_name`, donc elle survit à la '
       + 'suppression du vérificateur. Un VERDICT est ce qu’une équipe a le plus intérêt à ne pas '
       + 'recalculer six fois.',
@@ -970,6 +973,7 @@ const REGISTRE = [
       lot: r.lot_id ? ctx.uid('lot', r.lot_id) : null,
       lot_name: r.lot_name || null,
       status: r.status,
+      ...(r.origine ? { origine: r.origine } : {}),
       verdict: r.verdict || null,
       targets_json: r.targets_json || null,
       context_json: ctx.masquer(r.context_json) || null,
@@ -999,6 +1003,7 @@ const REGISTRE = [
       lot_id: doc.lot ? ctx.id('lot', doc.lot) : null,
       lot_name: doc.lot_name || null,
       status: doc.status,
+      origine: ['manuel', 'automatique', 'pipeline', 'chaine'].includes(doc.origine) ? doc.origine : null,
       verdict: doc.verdict || null,
       targets_json: doc.targets_json || null,
       context_json: doc.context_json || null,

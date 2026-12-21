@@ -56,6 +56,9 @@ function runEntry(e) {
 /* Exécute un job dans SON contexte d'annulation. `lane` distingue la voie séquentielle de
    la voie supplémentaire : seule la première enchaîne la file quand elle se libère. */
 function launch(entry, lane) {
+  /* Revue n°2 (P0.5) : un job mis en file sous une politique part sous celle EN VIGUEUR — remplacée, révoquée ou
+     expirée entre-temps, c'est la nouvelle qui juge. */
+  try { require('../core/politique').aJour(); } catch { /* le contrôle de chaque lancement relit de toute façon */ }
   const { ctx, done } = proc.run(() => runEntry(entry));
   active.set(entry.jobId, { ctx, entry, lane });
   return done.finally(() => {

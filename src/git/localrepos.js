@@ -390,6 +390,8 @@ function envPalette() {
 }
 function runGitAt(dir, args) {
   const full = git.argsDurcis(args);
+  // P7 : une commande réseau de la palette passe le même contrôle d'hôte ; refusée, elle le dit comme une erreur git.
+  try { git.controlerReseau(args, dir); } catch (e) { return Promise.resolve({ code: 1, output: e.message }); }
   return new Promise((resolve) => {
     const child = spawn('git', full, proc.options({ cwd: dir, env: envPalette() }));
     let out = '';

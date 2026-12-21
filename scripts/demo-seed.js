@@ -1970,7 +1970,7 @@ mrsP3x.forEach((mr) => {
     done_at: at(12), archived_at: at(5), created_at: at(20) });
 }
 
-/* Les liens de travail (grille, liens libres, gabarits) sont semés par le plugin `links` quand il est installé : `mergerie demo` l'installe si `../link-mergerie` existe. */
+/* Ce qu'un onglet de plugin montre en démo, c'est le plugin qui le sème (`ctx.demo.seed`), quand `MERGERIE_DEMO_PLUGINS` l'installe. */
 
 /* ── CE QUE LA SECONDE PASSE A AJOUTÉ, RENDU VISIBLE ────────────────────────────────────────
    Placé À LA FIN, et pas à côté des autres inserts : ces trois blocs LISENT ce que le seed
@@ -2327,7 +2327,7 @@ const counts = {
   // eslint-disable-next-line global-require
   const approbation = require('../src/data/approbation');
   // eslint-disable-next-line global-require
-  const { getConfig } = require('../src/data/config');
+  const { configBrute } = require('../src/data/config');
   const e2eId = db.prepare(`INSERT INTO verifier
     (name, kind, command, timeout_s, run_base, comment_on_forge, parse_tap, created_at)
     VALUES (?, 'commands', '', ?,?,?,1,?)`).run('e2e navigateur (démo)', 900, 0, 0, at(9)).lastInsertRowid;
@@ -2336,7 +2336,7 @@ const counts = {
   ['npm ci', 'npm run test:e2e'].forEach((c, i) => {
     db.prepare('INSERT INTO verifier_command (verifier_id, position, command) VALUES (?,?,?)').run(e2eId, i, c);
   });
-  approbation.reprendreLExistant(getConfig);
+  approbation.reprendreLExistant(configBrute);
   // …et la synchro apporte une commande de plus, jamais vue sur ce poste.
   db.prepare('UPDATE verifier_command SET position = 2 WHERE verifier_id = ? AND command = ?').run(e2eId, 'npm run test:e2e');
   db.prepare('INSERT INTO verifier_command (verifier_id, position, command) VALUES (?,?,?)')
@@ -2459,15 +2459,17 @@ const counts = {
 }
 
 /* CE QUE LES PLUGINS SÈMENT (`ctx.demo.seed`) : les plugins embarqués sont démarrés le temps de
-   semer, sur la même base, puis arrêtés — et les plugins tiers que la démo montre (Docker, Jenkins, Liens) sont installés pour la démo (voir plus bas). */
+   semer, sur la même base, puis arrêtés — et les plugins tiers désignés par `MERGERIE_DEMO_PLUGINS` sont installés pour la démo (voir plus bas). */
 async function semerPlugins() {
   // eslint-disable-next-line global-require
   const plugins = require('../src/plugins');
   await plugins.demarrer({ log: () => {} });
   /* Les plugins embarqués sont désactivés sur une base neuve, et ils le restent, comme sur toute installation.
-     Les plugins TIERS que la démo MONTRE (Docker, Jenkins et Liens ne sont plus dans le cœur) : les dossiers de `MERGERIE_DEMO_PLUGINS` (séparés par `:`), ou, à défaut,
-     les dépôts voisins `../docker-mergerie`, `../jenkins-mergerie` et `../link-mergerie` s'ils sont là. Installés dans le dossier de données de la démo puis activés ; absents, la démo se passe de leur onglet. */
-  const tiers = (process.env.MERGERIE_DEMO_PLUGINS ? process.env.MERGERIE_DEMO_PLUGINS.split(':') : ['docker-mergerie', 'jenkins-mergerie', 'link-mergerie'].map((n) => path.join(__dirname, '..', '..', n))).filter((d) => d && fs.existsSync(path.join(d, 'plugin.json')));
+     Les plugins TIERS que la démo montre : les dossiers de `MERGERIE_DEMO_PLUGINS` (séparés par `:`), et eux seuls. Pas de
+     liste par défaut, ni de découverte des dossiers voisins : ce script est livré dans le paquet npm, où les « voisins » sont
+     les autres paquets de `node_modules` — tout paquet portant un manifeste de plugin y serait installé et activé.
+     Installés dans le dossier de données de la démo puis activés ; sans la variable, la démo n'a pas d'onglet de plugin. */
+  const tiers = (process.env.MERGERIE_DEMO_PLUGINS || '').split(':').filter((d) => d && fs.existsSync(path.join(d, 'plugin.json')));
   for (const dossier of tiers) {
     try { const f = plugins.installerDepuisDossier(dossier); await plugins.activer(f.nom); } catch (e) { console.log(`[demo] plugin ${dossier} ignoré : ${e.message}`); }
   }

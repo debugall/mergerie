@@ -1,0 +1,63 @@
+{
+  "env": {
+    "date": "2026-12-20T22:01:12.099Z",
+    "systeme": "Darwin 25.5.0 (darwin/arm64)",
+    "node": "v22.20.0",
+    "git": "2.46.2",
+    "commit": "f2956e2c",
+    "arbre_modifie": true,
+    "commande": "node scripts/homologation.js --executer",
+    "total": {
+      "pass": 80,
+      "fail": 0,
+      "skip": 0
+    }
+  },
+  "fichiers": {
+    "e2e-politique-copilot.test.js": {
+      "pass": 9,
+      "fail": 0,
+      "skip": 0
+    },
+    "e2e-politique-agents.test.js": {
+      "pass": 6,
+      "fail": 0,
+      "skip": 0
+    },
+    "unit-git-garde.test.js": {
+      "pass": 3,
+      "fail": 0,
+      "skip": 0
+    },
+    "e2e-politique-isolation.test.js": {
+      "pass": 10,
+      "fail": 0,
+      "skip": 0
+    },
+    "e2e-politique-contournement.test.js": {
+      "pass": 6,
+      "fail": 0,
+      "skip": 0
+    },
+    "e2e-politique-verificateurs.test.js": {
+      "pass": 12,
+      "fail": 0,
+      "skip": 0
+    },
+    "unit-politique.test.js": {
+      "pass": 13,
+      "fail": 0,
+      "skip": 0
+    },
+    "e2e-audit.test.js": {
+      "pass": 12,
+      "fail": 0,
+      "skip": 0
+    },
+    "e2e-politique-plugins.test.js": {
+      "pass": 9,
+      "fail": 0,
+      "skip": 0
+    }
+  }
+}

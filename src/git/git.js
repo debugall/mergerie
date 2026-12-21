@@ -98,6 +98,7 @@ function envGit(supplement = {}) {
   for (const [k, v] of Object.entries(process.env)) {
     if (ENV_GIT_NOMS.has(k) || ENV_GIT_PREFIXES.some((p) => k.startsWith(p))) env[k] = v;
   }
+  if (env.GIT_SSL_NO_VERIFY !== undefined && !require('../core/tlsnonsur').autorisee('GIT_SSL_NO_VERIFY')) delete env.GIT_SSL_NO_VERIFY;
   // Rien de ce qu'on configure plus bas ne doit venir d'ailleurs.
   for (const k of Object.keys(env)) if (/^GIT_CONFIG_(COUNT|KEY_|VALUE_)/.test(k)) delete env[k];
   env.GIT_TERMINAL_PROMPT = '0';             // jamais de demande de mot de passe : on ne la verrait pas
@@ -137,10 +138,86 @@ function argsDurcis(args) {
    (`core/reessai.js`). Une commande locale qui échoue échouerait pareil la seconde fois. */
 const RESEAU = new Set(['fetch', 'clone', 'pull', 'push', 'ls-remote']);
 
+/* LES ADRESSES QU'UNE COMMANDE RÉSEAU VA JOINDRE (P7), RÉSOLUES PAR GIT LUI-MÊME — `insteadOf`, `pushurl`,
+   `pushInsteadOf`, groupes `remotes.<nom>`, `--all` : ce que git ouvrira vraiment, pas ce que la ligne de commande
+   en dit. Les options qui prennent une valeur sont sautées par sous-commande (`-u` est `--upload-pack` pour clone,
+   `--set-upstream` pour push). Une adresse introuvable vaut `null` : `controler(null)` la tient pour INDÉTERMINÉE —
+   hors liste, refusée sous `connexions: refuser`. Seulement appelée quand la politique tient une liste d'hôtes. */
+const AVEC_VALEUR = {
+  clone: ['-o', '--origin', '-b', '--branch', '-u', '--upload-pack', '--reference', '--reference-if-able', '--separate-git-dir',
+    '--depth', '--shallow-since', '--shallow-exclude', '-c', '--config', '--filter', '--server-option', '-j', '--jobs',
+    '--template', '--bundle-uri', '--ref-format'],
+  fetch: ['--upload-pack', '--depth', '--deepen', '--shallow-since', '--shallow-exclude', '-j', '--jobs', '--refmap', '-o',
+    '--server-option', '--negotiation-tip', '--filter', '--recurse-submodules-default'],
+  pull: ['--upload-pack', '--depth', '--deepen', '--shallow-since', '--shallow-exclude', '-j', '--jobs', '--refmap', '-o',
+    '--server-option', '--negotiation-tip', '--filter', '-s', '--strategy', '-X', '--strategy-option', '--cleanup'],
+  push: ['--repo', '--receive-pack', '--exec', '-o', '--push-option'],
+  'ls-remote': ['--upload-pack', '--sort', '-o', '--server-option'],
+};
+/** Les arguments positionnels d'une sous-commande, et les `-c` de `clone` (appliqués à sa première connexion). */
+function positionnels(sous, reste) {
+  const valeur = new Set(AVEC_VALEUR[sous] || []);
+  const pos = []; const config = []; let repo = null; let tout = false;
+  for (let k = 0; k < reste.length; k++) {
+    const a = reste[k];
+    if (a === '--') { pos.push(...reste.slice(k + 1)); break; }
+    if (a.startsWith('--repo=')) { repo = a.slice(7); continue; }
+    if (a === '--all' || a === '--multiple') { tout = true; continue; }
+    if (a.startsWith('-')) {
+      if (valeur.has(a)) {
+        const v = reste[k + 1];
+        if (sous === 'push' && a === '--repo') repo = v;
+        if (sous === 'clone' && (a === '-c' || a === '--config')) config.push('-c', v);
+        k += 1;
+      } else if (sous === 'clone' && a.startsWith('--config=')) config.push('-c', a.slice(9));
+      continue;
+    }
+    pos.push(a);
+  }
+  return { pos, repo, tout, config };
+}
+function adressesDistantes(args, i, cwd) {
+  const { spawnSync } = require('child_process');
+  const sous = String(args[i]);
+  const pre = args.slice(0, i).map(String);
+  const g = (extra, suite) => {
+    try {
+      const r = spawnSync('git', [...pre, ...extra, ...suite], { cwd: cwd || process.cwd(), encoding: 'utf8', timeout: 5000 });
+      return r.status === 0 ? r.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : null;
+    } catch { return null; }
+  };
+  const { pos, repo, tout, config } = positionnels(sous, args.slice(i + 1).map(String));
+  const push = sous === 'push';
+  const duDistant = (nom) => g([], ['remote', 'get-url', '--all', ...(push ? ['--push'] : []), '--', nom]);
+  const tous = () => { const l = g([], ['remote']); return l && l.length ? l.flatMap((n) => duDistant(n) || [null]) : [null]; };
+  // Une adresse (pas un distant) : réécrite comme git la réécrira (`insteadOf`, et `pushInsteadOf` pour push).
+  const deLAdresse = (u) => (push
+    ? g(['-c', `remote.__mergerie__.url=${u}`], ['remote', 'get-url', '--all', '--push', '__mergerie__'])
+    : g(config, ['ls-remote', '--get-url', '--', u])) || [null];
+  if (sous === 'clone') return pos.length ? deLAdresse(pos[0]) : [null];
+  if (tout) return tous();
+  const cible = repo || pos[0];
+  if (!cible) return tous();
+  const nommes = duDistant(cible);
+  if (nommes) return nommes;
+  const groupe = g([], ['config', '--get-all', `remotes.${cible}`]);
+  if (groupe && groupe.length) return groupe.join(' ').split(/\s+/).flatMap((n) => duDistant(n) || [null]);
+  return deLAdresse(cible);
+}
+/** P7 : contrôle des hôtes d'une commande git réseau (lève `POLITIQUE_HOTE` sous `reseau.connexions: refuser`). */
+function controlerReseau(args, cwd) {
+  const sortie = require('../core/sortie');
+  if (!sortie.liste()) return;
+  const i = indexSousCommande(args);
+  if (i === -1 || !RESEAU.has(String(args[i]))) return;
+  for (const url of adressesDistantes(args, i, cwd)) sortie.controler(url, 'git');
+}
+
 function run(cmd, args, opts = {}) {
   const i = cmd === 'git' ? indexSousCommande(args) : -1;
   const sous = i === -1 ? null : String(args[i]);
   if (!sous || !RESEAU.has(sous)) return lancer(cmd, args, opts);
+  try { controlerReseau(args, opts.cwd); } catch (e) { return Promise.reject(e); }
   /* Un clone raté laisse un dossier à moitié écrit, que le suivant refuserait (« already exists ») :
      on l'efface avant de rejouer — seulement s'il n'existait pas avant le premier essai. */
   const cible = sous === 'clone' ? path.resolve(opts.cwd || process.cwd(), String(args[args.length - 1])) : null;
@@ -223,7 +300,8 @@ function cloneDirFor(cfg, repo) {
 // Config TLS passée à git, alignée sur les réglages de l'API Node.
 function gitTlsArgs() {
   if (process.env.GITLAB_CA_CERT) return ['-c', `http.sslCAInfo=${process.env.GITLAB_CA_CERT}`];
-  if (process.env.GITLAB_INSECURE_TLS === '1') return ['-c', 'http.sslVerify=false'];
+  // Sous politique, ni `GITLAB_INSECURE_TLS` ni `GIT_SSL_NO_VERIFY` (retirés de l'environnement : `core/tlsnonsur.js`).
+  if (process.env.GITLAB_INSECURE_TLS === '1' && require('../core/tlsnonsur').autorisee('GITLAB_INSECURE_TLS')) return ['-c', 'http.sslVerify=false'];
   return [];
 }
 
@@ -286,6 +364,29 @@ async function updateSubmodules(dir, tls, secrets, onLog) {
      soit les trois quarts du temps git d'une chaîne de validation. Le fichier du parent est la seule source de
      sous-modules que ces deux commandes lisent : son absence les rend sans effet. */
   if (!fs.existsSync(path.join(dir, '.gitmodules'))) return;
+  /* P7 : les adresses des sous-modules, sous la politique, AVANT que git ne les joigne — il les ouvre lui-même. */
+  const sortie = require('../core/sortie');
+  if (sortie.liste()) {
+    /* RÉSOLUES PAR GIT, sans réseau : `submodule init` puis `sync` écrivent dans `.git/config` l'adresse ABSOLUE de
+       chaque sous-module (une relative `../../x` est résolue contre le distant, et peut changer d'hôte), lue ensuite,
+       puis réécrite comme git la réécrira (`insteadOf`). Une adresse refusée ou illisible : `deinit`, sans sous-modules
+       — mieux vaut sans eux qu'une adresse non vue. */
+    const { spawnSync } = require('child_process');
+    const g = (a) => spawnSync('git', [...tls, ...a], { cwd: dir, encoding: 'utf8', timeout: 10000 });
+    try {
+      if (g(['submodule', 'init']).status !== 0 || g(['submodule', 'sync']).status !== 0) throw new Error('.gitmodules illisible');
+      const r = g(['config', '--local', '--get-regexp', '^submodule\\..*\\.url$']);
+      if (r.status !== 0 && r.status !== 1) throw new Error('adresses illisibles');
+      for (const ligne of String(r.stdout || '').split('\n').filter(Boolean)) {
+        const u = g(['ls-remote', '--get-url', '--', ligne.slice(ligne.indexOf(' ') + 1).trim()]);
+        sortie.controler(u.status === 0 ? u.stdout.trim() : null, 'git');
+      }
+    } catch (e) {
+      g(['submodule', 'deinit', '--all', '-f']);
+      onLog(`⚠ submodules : ${e.message} (on continue sans)`);
+      return;
+    }
+  }
   onLog(t('log.git.submodules'));
   try {
     /* PREMIER NIVEAU SEULEMENT. Le `.gitmodules` vient de la branche relue — donc de son auteur —
@@ -894,6 +995,7 @@ async function ensureCleanWorktree(cwd, onLog = () => {}) {
 }
 
 module.exports = {
+  controlerReseau, updateSubmodules,
   estSha, assertSha,
   estPropre,
   premiersParents, brancheDuTag,

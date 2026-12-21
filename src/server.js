@@ -83,6 +83,11 @@ const pipelines = require('./jobs/pipeline');
 const events = require('./core/events');
 const plugins = require('./plugins');
 const coffre = require('./data/coffre');
+const politique = require('./core/politique');
+/* B2 : sous politique, les variables qui coupent la vérification TLS sont retirées AVANT toute connexion, et à chaque
+   bascule de la politique ; hors politique, rien ne change (l'écran les signale). */
+const tlsnonsur = require('./core/tlsnonsur');
+tlsnonsur.brancher();
 
 /* L'ORDRE DE MONTAGE EST LA SÉCURITÉ DU SERVEUR (réorganisation de src/ par couches). Chaque fichier de
    `app/middleware/` s'accroche à l'application quand on le charge : la ligne où il est chargé
@@ -98,6 +103,12 @@ require('./app/middleware/langue');
 require('./app/middleware/coffre');
 require('./app/middleware/ecriture-depot');
 require('./app/middleware/corps');
+/* LE MODE RESTREINT (politique de l'organisation invalide ou absente alors qu'exigée) : consultation
+   seule. APRÈS `corps` — il lit le corps pour laisser passer le changement de langue seul — et
+   après le coffre, qui sert déjà ses propres formulaires. */
+require('./app/middleware/restreint');
+// P7 : les limites de débit sous la politique (écritures et lancements seulement), après le mode restreint.
+require('./app/middleware/debit');
 
 /* LES ROUTES, un fichier par domaine, chargés dans l'ordre alphabétique. Express fait jouer
    l'ordre de déclaration sur les chemins qui se recouvrent (`/api/x/:id` avalerait
@@ -110,6 +121,7 @@ require('./app/routes/agent-passes');
 require('./app/routes/agents');
 require('./app/routes/coffre');
 require('./app/routes/config');
+require('./app/routes/conformite');
 require('./app/routes/croisements');
 require('./app/routes/tests-touches');
 require('./app/routes/dependances');
@@ -139,6 +151,7 @@ require('./app/routes/periode');
 require('./app/routes/plans-verif');
 require('./app/routes/pieces');
 require('./app/routes/plugins');
+require('./app/routes/politique');
 require('./app/routes/programmation');
 require('./app/routes/recurrences');
 require('./app/routes/pipelines');
@@ -163,7 +176,10 @@ const { nommerBranches } = require('./app/lib/branches');
 const planification = require('./app/planification');
 const { restartAutoRefresh } = planification;
 
-const PORT = Number(process.env.PORT || 4319);
+/* LE PORT IMPOSÉ (P7, `reseau.port`) : seulement pour l'instance réelle — la démo garde le sien, sinon elle
+   entrerait en collision avec elle. Un `PORT` contraire est refusé au démarrage, plus bas. */
+const PORT_IMPOSE = process.env.MERGERIE_DEMO === '1' ? null : politique.parametre('reseau', 'port');
+const PORT = Number(process.env.PORT || PORT_IMPOSE || 4319);
 
 // Bind sûr par défaut : localhost SEULEMENT. HOST=0.0.0.0 est un opt-in explicite pour exposer
 // sur le réseau (voir la section Sécurité du README).
@@ -197,13 +213,30 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 /* EXPOSÉ SANS JETON, ON NE DÉMARRE PAS. Un avertissement dans la console ne protégeait
    personne : l'outil n'a pas de comptes, et quiconque joignait le port pilotait les agents du
    poste avec ses jetons. Le refus dit quoi faire. */
+/* SOUS UNE POLITIQUE QUI INTERDIT L'EXPOSITION (P7), ON NE DÉMARRE PAS EXPOSÉ — même avec un jeton d'accès. `HOST`
+   est souvent hérité (tcsh le pose au nom de la machine, des images CI aussi) : le message dit d'où il vient et quoi
+   retirer. */
+if (HOST_EXPOSED && politique.appliquee() && politique.parametre('reseau', 'exposition') === false) {
+  console.error(`✗ la politique de votre organisation interdit d'exposer Mergerie au réseau, et HOST=${HOST} l'expose. HOST vient de l'environnement (variable du shell — tcsh la pose d'office —, du .env ou du lanceur) : retirez-le, ou posez HOST=127.0.0.1.\n✗ your organization's policy forbids exposing Mergerie to the network, and HOST=${HOST} does. Unset HOST, or set HOST=127.0.0.1.`);
+  process.exit(1);
+}
+if (PORT_IMPOSE && process.env.PORT && Number(process.env.PORT) !== PORT_IMPOSE) {
+  console.error(`✗ la politique de votre organisation impose le port ${PORT_IMPOSE}, et PORT=${process.env.PORT} en demande un autre : retirez PORT (variable du shell, .env du dossier, ou ~/.mergerie/.env écrit par \`mergerie\`).\n✗ your organization's policy sets port ${PORT_IMPOSE}, and PORT=${process.env.PORT} asks for another: unset PORT.`);
+  process.exit(1);
+}
 if (HOST_EXPOSED && !JETON_ACCES) {
   console.error(`✗ HOST=${HOST} ouvre Mergerie au réseau, et il n'a pas de comptes : définis MERGERIE_ACCESS_TOKEN (une longue chaîne aléatoire) pour exiger un jeton, ou retire HOST pour rester sur localhost.`);
   process.exit(1);
 }
 
 const server = app.listen(PORT, HOST, () => {
+  require('./core/ecoute').poser(server.address().port);
   console.log(`Mergerie sur http://${HOST_SHOWN}:${server.address().port}`);
+  /* B1 : sous politique, la page ne donne le jeton qu'en échange d'une amorce — celle-ci, valable une heure et une
+     fois ; ensuite `mergerie lien` en imprime une neuve. */
+  if (!HOST_EXPOSED && require('./core/jetonlocal').amorceExigee()) {
+    console.log(`  politique : ouvrez http://${HOST_SHOWN}:${server.address().port}/?amorce=${require('./core/jetonlocal').creerAmorce(3600_000)} (une seule fois ; sinon \`mergerie lien\`)`);
+  }
   if (HOST_EXPOSED) console.log(`  ⚠ exposé hors de localhost (HOST=${HOST}) — accès par jeton (MERGERIE_ACCESS_TOKEN), page /acces`);
   console.log(`  agent   : ${copilot.binActuel()} ${[...copilot.argsActuels(), '-p', '"<prompt>"'].join(' ')}  (${require('./agent/policy').backendDe(copilot.binActuel())}${getConfig().agent_bin ? ', réglé à l’écran' : ', du .env'})`);
   console.log(`  dry-run : ${copilot.isDryRun()}${copilot.isDryRun() && !copilot.dryRunForce() ? '  ⚠ binaire introuvable — les rapports seront simulés' : ''}`);
@@ -212,7 +245,11 @@ const server = app.listen(PORT, HOST, () => {
     let cfg = {};
     try { cfg = getConfig(); } catch { /* base pas encore prête */ }
     console.log(`  mode    : ${cfg.agent_mode !== 'yolo' ? 'sécurisé (restrictions de l’agent actives)' : 'yolo (aucune restriction de l’agent — Réglages → Session IA pour passer en sécurisé)'}`);
-    if (cfg.agent_mode !== 'yolo' && LARGES_ENV.test(copilot.argsActuels().join(' '))) {
+    /* SOUS POLITIQUE (P1), l'avertissement devient un refus des LANCEMENTS, jamais du démarrage : un serveur
+       qui ne démarre pas empêcherait d'ouvrir l'interface pour corriger. */
+    const bloque = copilot.blocageAgent();
+    if (bloque) console.warn(`  ⚠ politique : chaque lancement d'agent sera refusé (${bloque.motif} : ${bloque.detail}) — à retirer de Réglages → Session IA, du profil de CLI ou du .env.`);
+    else if (cfg.agent_mode !== 'yolo' && LARGES_ENV.test(copilot.argsActuels().join(' '))) {
       const mode = cfg.agent_write_mode || 'sandbox';
       console.warn(`  ⚠ les arguments de l'agent portent un mode large — ignoré sauf agent_write_mode=large (Réglages → Session IA) ; réglage actuel : ${mode}.`);
     }
@@ -250,7 +287,7 @@ const server = app.listen(PORT, HOST, () => {
   /* L'EXISTANT EST APPROUVÉ UNE FOIS, avant que la synchro n'apporte quoi que ce soit : sans ça,
      la montée de version bloquerait d'un coup tous les vérificateurs et agents de l'utilisateur. */
   try {
-    const repris = approbation.reprendreLExistant(getConfig);
+    const repris = approbation.reprendreLExistant(configModule.configBrute);
     if (repris) console.log(`  approbations : ${repris} objet(s) existant(s) repris tels quels`);
   } catch (e) { console.log(`[approbation] ${e.message}`); }
   /* CE CODE EN SAIT-IL PLUS QU'HIER ? L'hydratation est incrémentale : un réglage d'équipe ajouté
@@ -265,20 +302,91 @@ const server = app.listen(PORT, HOST, () => {
   } catch (e) { console.log(`[store] rattrapage de format : ${e.message}`); }
   verifyrun.gcWorktrees((m) => console.log(`[verify] ${m}`));
   worktreeRevue.gc();   // les worktrees de review laissés par un arrêt brutal
-  // Ménage de l'historique : au démarrage, puis une fois par jour.
-  retentionTimer = retention.demarrer(
-    () => getConfig().retention_days,
-    (m) => console.log(`[retention] ${m}`),
-    () => getConfig().mr_retention_days,
-  );
-  // Les todos faites depuis plus de sept jours quittent la liste — sans jamais être supprimées.
-  archiveTimer = notes.demarrerArchivage((m) => console.log(`[notes] ${m}`));
-  // Santé des liens : opt-in, par environnement, et seulement si un client regarde.
+  annoncerPolitique();
+  menage();
   /* COFFRE VERROUILLÉ : ce qui parle à la forge, à Jira ou aux plugins attend le mot de passe maître —
      sans jetons, chaque tour échouerait, et un plugin démarrerait sans ses secrets. */
   if (coffre.verrouille()) console.log('  coffre : verrouillé — le mot de passe maître se saisit dans le navigateur');
+  else if (!politique.valide()) console.log('  politique : mode restreint — aucune tâche de fond');
   else demarrerFond();
+  politique.demarrerRelecture();
 });
+
+/* LE MÉNAGE (purge de l'historique, archivage des todos) : il écrit en base et retire des fichiers du
+   dépôt partagé, donc il s'arrête en mode restreint. Le coffre, lui, ne l'a jamais retenu. */
+function menage() {
+  if (!politique.valide()) {
+    if (retentionTimer) { clearInterval(retentionTimer); retentionTimer = null; }
+    if (archiveTimer) { clearInterval(archiveTimer); archiveTimer = null; }
+    return;
+  }
+  // Ménage de l'historique : au démarrage, puis une fois par jour.
+  if (!retentionTimer) {
+    retentionTimer = retention.demarrer(
+      () => getConfig().retention_days,
+      (m) => console.log(`[retention] ${m}`),
+      () => getConfig().mr_retention_days,
+    );
+  }
+  // Les todos faites depuis plus de sept jours quittent la liste — sans jamais être supprimées.
+  if (!archiveTimer) archiveTimer = notes.demarrerArchivage((m) => console.log(`[notes] ${m}`));
+}
+
+/* CE QUE LA POLITIQUE DIT AU DÉMARRAGE, et à chaque bascule : son état, et les écarts entre la base
+   et ce qu'elle impose (une fois — l'écran les montre ensuite). */
+function annoncerPolitique() {
+  const e = politique.etat();
+  // P7 : la rotation du jeton local suit la politique (démarrée, changée ou arrêtée à chaque bascule, retrait compris).
+  if (require('./core/jetonlocal').demarrerRotation()) console.log(`  politique : jeton local renouvelé toutes les ${politique.parametre('reseau', 'rotation_jeton_minutes')} min`);
+  const tls = tlsnonsur.etat();
+  if (e.etat === 'absente') return;
+  /* B4 : l'empreinte du code, calculée en arrière-plan sous politique ; l'état de conformité repart quand elle est
+     connue (le SIEM repère une copie non homologuée). */
+  require('./core/installation').calculer()
+    .then(() => {
+      const ec = require('./core/installation').ecarts();
+      if (ec.length) console.log(`  ⚠ politique : installation — ${ec.join(', ')}`);
+      require('./agent/etat-conformite').annoncer();
+    })
+    .catch((err) => console.log(`[installation] ${err.message}`));
+  if (tls.retirees.length) console.log(`  ⚠ politique : ${tls.retirees.join(', ')} ignorée(s), la vérification TLS reste active`);
+  /* P2 : la version et l'empreinte du binaire par défaut, relues dès maintenant, hors de tout lancement — le
+     premier lancement trouve le cache prêt, même sur une machine chargée. */
+  try {
+    const bin = copilot.binActuel();
+    require('./agent/conformite').preparer(bin, require('./agent/policy').backendDe(bin)).catch(() => {});
+  } catch { /* base pas prête : le premier lancement relira */ }
+  if (e.etat === 'appliquee') console.log(`  politique : ${e.version} appliquée (${e.origine}, expire le ${e.expire_le})`);
+  if (e.etat === 'restreint') console.log(`  ⚠ politique : mode restreint (${e.raison}${e.detail && e.detail.length ? ` — ${e.detail.join(' ; ')}` : ''})`);
+  let ecarts = [];
+  try { ecarts = configModule.ecartsPolitique(); } catch { /* base pas prête */ }
+  for (const x of ecarts) console.log(`    écart : ${x.champ} = ${JSON.stringify(x.base)} (${x.impose != null ? `imposé : ${x.impose}` : `règle : ${x.regle}`})`);
+  // P4 : l'isolation des vérificateurs exigée mais impossible ici — dit au démarrage, avant le premier run.
+  try {
+    const b = require('./verify/isolation').blocage();
+    if (b) console.log(`  ⚠ politique : vérificateurs bloqués — ${t(b.raison === 'limites-systemd' ? 'err.politique.limites-systemd' : `err.politique.isolation.${b.raison}`)}`);
+  } catch { /* le run le dira */ }
+  try { demarrerAudit(); } catch (err) { console.log(`[audit] ${err.message}`); }   // avant les émissions : elles y entrent
+  events.emit('politique.chargement', { ...politique.etat(), parametres: undefined, ecarts }).catch(() => {});
+  if (ecarts.length) events.emit('politique.ecart', { version: e.version, ecarts }).catch(() => {});
+}
+
+/* L'AUDIT (P6) : sans clé `audit` dans la politique, rien — ni fichier, ni connexion, ni minuterie. Avec : les
+   abonnés au bus (écriture locale, jamais de réseau), l'expédition à part, l'état de conformité toutes les heures
+   et à chaque bascule de la politique. */
+let auditDemarre = false;
+function demarrerAudit() {
+  const audit = require('./data/audit');
+  if (!audit.actif()) return;
+  audit.brancher();
+  if (!auditDemarre) {
+    auditDemarre = true;
+    audit.ecrire('mergerie.demarrage', { version: require('../package.json').version, node: process.version, plateforme: process.platform, expose: HOST_EXPOSED });
+    audit.retenir();
+  }
+  require('./data/audit-envoi').demarrer();
+  require('./agent/etat-conformite').demarrer({ expose: HOST_EXPOSED, port: server.address() ? server.address().port : PORT });
+}
 
 /* CE QUI TOURNE EN FOND AVEC LES JETONS : rafraîchissements, surveillance Jira, agents et sessions
    programmés, synchro du dépôt partagé, plugins. Démarré au lancement — ou au déverrouillage du coffre —,
@@ -294,8 +402,6 @@ function demarrerFond() {
   jobs.programmation.demarrer((m) => console.log(`[programmation] ${m}`));
   // Les sessions récurrentes : un modèle, une session neuve à chaque échéance.
   jobs.recurrences.demarrer((m) => console.log(`[récurrences] ${m}`));
-  // Les pipelines : les lancements non terminés sont réévalués, puis un tick par minute (pauses, horaires).
-  pipelines.demarrer((m) => console.log(`[pipelines] ${m}`));
   /* LES CLONES D'AVANT portaient le jeton de la forge dans `origin` : on le retire de ceux qui
      dorment, sans attendre leur prochain fetch. */
   git.nettoyerOrigines(getConfig())
@@ -311,6 +417,10 @@ function demarrerFond() {
   plugins.demarrer({ log: (m) => console.log(m) })
     .then((liste) => { const actifs = liste.filter((p) => p.active).map((p) => p.name); if (actifs.length) console.log(`  plugins : ${actifs.join(', ')}`); })
     .catch((e) => console.log(`[plugins] ${e.message}`))
+    /* Les pipelines APRÈS les plugins : leurs lancements non terminés sont réévalués, puis un tick par minute (pauses,
+       horaires). Avant, un nœud de plugin en attente n'avait pas encore son type au catalogue et finissait en
+       « type absent » à chaque redémarrage. */
+    .then(() => { if (fondDemarre) pipelines.demarrer((m) => console.log(`[pipelines] ${m}`)); })
     .then(() => events.emit('app.ready', { port: server.address().port, host: HOST, demo: demoMode.isDemo() }).catch(() => {}));
 }
 async function arreterFond() {
@@ -325,8 +435,47 @@ async function arreterFond() {
   datasync.arreter();
   await plugins.arreter().catch(() => {});
 }
-coffre.surDeverrouillage(demarrerFond);
-coffre.surVerrouillage(() => { arreterFond().catch(() => {}); });
+/* LES TÂCHES DE FOND tournent si et seulement si le coffre est déverrouillé ET la politique valide : une
+   seule condition, que les deux événements (coffre, politique) réévaluent. Sinon, déverrouiller le
+   coffre en mode restreint redémarrerait tout. */
+const tachesAutorisees = () => !coffre.verrouille() && politique.valide();
+function reevaluerFond() {
+  if (tachesAutorisees()) demarrerFond();
+  else arreterFond().catch(() => {});
+}
+coffre.surDeverrouillage(reevaluerFond);
+coffre.surVerrouillage(reevaluerFond);
+let pluginsCoupesAvant = politique.pluginsCoupes();
+let pipelinesCoupesAvant = politique.pipelinesCoupes();
+politique.surChangement(() => {
+  /* Un contrôle de binaire fait sous l'ancienne politique ne vaut plus. */
+  const policy = require('./agent/policy');
+  policy.oublierBackend(); policy.oublierCapacites();
+  const fondAvant = fondDemarre;
+  reevaluerFond();
+  menage();
+  /* LES PLUGINS SUIVENT LA POLITIQUE À CHAUD (P3.1) : déposée pendant que Mergerie tourne, elle les arrête —
+     `deactivate()`, puis tout ce qu'ils avaient posé, `require.cache` compris, sans toucher à leur état en base ;
+     retirée, ils repartent d'après `plugin_state` si les tâches de fond tournent. */
+  const coupes = politique.pluginsCoupes();
+  if (coupes) plugins.arreter().catch(() => {});
+  // Rouverts seulement s'ils étaient coupés ; un fond qui vient de (re)démarrer les a déjà lancés.
+  else if (pluginsCoupesAvant && fondAvant && fondDemarre) {
+    plugins.demarrer({ log: (m) => console.log(m) })
+      .then((liste) => { const actifs = liste.filter((p) => p.active).map((p) => p.name); if (actifs.length) console.log(`  plugins : ${actifs.join(', ')}`); })
+      .catch((e) => console.log(`[plugins] ${e.message}`))
+      // Les lancements suspendus pendant la coupure reprennent, leurs nœuds de nouveau au catalogue.
+      .then(() => pipelines.moteur.demarrage())
+      .catch((e) => console.log(`[pipelines] ${e.message}`));
+  }
+  pluginsCoupesAvant = coupes;
+  // Pipelines rendus par la politique (R5) : les lancements gelés pendant la coupure reprennent.
+  /* Seulement si le fond tournait déjà : un fond qui vient de (re)démarrer — sortie du mode restreint — a déjà repris
+     les lancements, et deux reprises concurrentes du même lancement le laisseraient en suspens. */
+  if (pipelinesCoupesAvant && !politique.pipelinesCoupes() && fondAvant && fondDemarre) pipelines.moteur.demarrage().catch((e) => console.log(`[pipelines] ${e.message}`));
+  pipelinesCoupesAvant = politique.pipelinesCoupes();
+  annoncerPolitique();
+});
 
 /* Exporté pour les tests de bout en bout : ils lancent le serveur EN PROCESSUS
    (PORT=0 → port libre attribué par l'OS) et l'arrêtent proprement à la fin.
@@ -339,14 +488,23 @@ module.exports = {
      clone — la passer par un faux GitLab pour vérifier trois annotations n'éprouverait que le
      faux GitLab. */
   nommerBranches,
+  /* Exportée pour les tests du mode restreint : ce qui tourne en fond, et le ménage. */
+  etatFond: () => ({ fond: fondDemarre, menage: Boolean(retentionTimer && archiveTimer) }),
   async close() {
     await events.emit('app.shutdown', {}).catch(() => {});
+    if (auditDemarre) {
+      require('./data/audit').ecrire('mergerie.arret', {});
+      require('./agent/etat-conformite').arreter();
+      await require('./data/audit-envoi').arreter(2000);   // borné : ce qui n'est pas parti partira au prochain démarrage
+    }
     await plugins.arreter().catch(() => {});
     planification.arreterAutoRefresh();
     // Un timer oublié garde le process en vie : la suite de tests ne rendrait jamais la main.
     arreterJiraWatch();
     if (retentionTimer) { clearInterval(retentionTimer); retentionTimer = null; }
     if (archiveTimer) { clearInterval(archiveTimer); archiveTimer = null; }
+    politique.arreterRelecture();
+    require('./core/jetonlocal').arreterRotation();
     // Même raison pour le tic des horaires d'agents.
     agentschedule.arreter();
     jobs.programmation.arreter();

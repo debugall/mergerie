@@ -178,6 +178,7 @@ app.get('/api/notes/:id/images/:imgId', wrap((req, res) => {
    porte des espaces, des accents et parfois un `/` — `Content-Disposition` n'est pas
    l'endroit où découvrir qu'un nom de page contenait une traversée de chemin. */
 app.get('/api/notes/:id/export', wrap((req, res) => {
+  // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- servi en text/markdown, en pièce jointe : jamais interprété
   const page = notes.lirePage(req.params.id);
   if (!page) throw Object.assign(new Error(t('err.notes.unknown')), { status: 404 });
   res.setHeader('Content-Type', 'text/markdown; charset=utf-8');

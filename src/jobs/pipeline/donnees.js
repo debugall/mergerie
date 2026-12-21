@@ -9,6 +9,7 @@ const { t } = require('../../core/i18n');
 const catalogue = require('./catalogue');
 const modele = require('./modele');
 const depots = require('./depots');
+const suspendus = require('./suspendus');
 
 const VERSIONS_GARDEES = 20;
 const maintenant = () => new Date().toISOString();
@@ -93,6 +94,9 @@ function enregistrer(uid, { name, definition, version, enabled }) {
   if (version != null && Number(version) !== p.version) throw refus(t('pl.err.modifie-ailleurs'), 409, { code: 'MODIFIE_AILLEURS', version: p.version });
   const nom = name !== undefined ? exigerNom(name, uid) : p.name;
   const defn = definition !== undefined ? definition : p.definition;
+  /* SUSPENDU PAR LA POLITIQUE (P3.1) : enregistrer revalide et le passerait en brouillon, désarmé pour de bon. La
+     seule écriture permise est celle qui retire ses nœuds de plugin — le moyen de le rendre exécutable. */
+  if (suspendus.suspendu(p.definition) && suspendus.aNoeudDePlugin(defn)) throw refus(t('err.politique.pipeline-plugin'), 403, { code: 'POLITIQUE_PLUGINS' });
   exigerTaille(defn);
   const v = valider(defn, { nom });
   const brouillon = v.erreurs.length ? 1 : 0;
@@ -199,6 +203,8 @@ function partager(uid, shared) {
 function activer(uid, enabled, { controle } = {}) {
   const p = parUid(uid);
   if (!p) throw refus(t('pl.err.introuvable'), 404);
+  // Suspendu : l'armer est refusé ; le désarmer reste permis (cela ne fait rien tourner).
+  if (enabled && suspendus.suspendu(p.definition)) throw refus(t('err.politique.pipeline-plugin'), 403, { code: 'POLITIQUE_PLUGINS' });
   if (enabled && p.draft) throw refus(t('pl.err.brouillon-non-activable'));
   if (enabled && controle) controle(p);
   const trigger = enabled && !p.enabled ? { ...p.trigger, depuis: maintenant(), tetes: null } : p.trigger;

@@ -120,6 +120,7 @@ function agentCardHtml(a) {
       <strong>${esc(a.name)}</strong>
       ${a.builtin_key ? `<span class="badge">${esc(tr('agents.card.builtin'))}</span>` : ''}
       ${a.is_domain ? `<span class="badge">${esc(tr('agents.card.domain'))}</span>` : ''}
+      ${(a.policy_nonconform || []).length ? `<span class="badge k-warn" data-policy-nonconform title="${esc(tr('agents.card.policy-nonconform-title', { outils: a.policy_nonconform.join(', ') }))}">${esc(tr('agents.card.policy-nonconform'))}</span>` : ''}
       <span class="muted">${esc(agentPerimetre(a))}</span>
       ${a.schedule ? `<span class="badge">${esc(a.schedule_said || a.schedule)}</span>` : ''}
       <span class="spacer"></span>

@@ -4,7 +4,7 @@
    d'intégrité après coup (`git/integrite.js`) dit si la lecture a écrit, et le journal annonce
    le niveau avant le premier appel. Ce qui reste fermé, comme pour tous : le mode large de
    `AGENT_ARGS`, la base, le `.env`, le jeton local, l'environnement hors liste blanche. */
-const { sansModeLarge } = require('../modelarge');
+const { sansModeLarge } = require('../../core/modelarge');
 
 module.exports = {
   id: 'unknown',

@@ -17,6 +17,7 @@ function uiPourNavigateur() {
 }
 
 module.exports = {
+  exigerPluginsPermis: chargeur.exigerPluginsPermis,
   demarrer: chargeur.demarrer, arreter: chargeur.arreter, pret: chargeur.pret,
   liste: chargeur.liste, fiche: chargeur.fiche, decouvrir: chargeur.decouvrir,
   activer: chargeur.activer, desactiver: chargeur.desactiver,

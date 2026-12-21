@@ -486,6 +486,7 @@
             <label class="inline-check"><input form="configForm" name="usage_share" type="checkbox" /> <span data-i18n="datasync.lbl.usage">Partager ma dépense IA (un total par jour)</span> <button type="button" class="hint" tabindex="-1" aria-label="Décoché, ce que coûte ton abonnement ne quitte pas ce poste. Coché, l'équipe voit un total par jour — jamais le détail par appel." data-tip="Décoché, ce que coûte ton abonnement ne quitte pas ce poste. Coché, l'équipe voit un total par jour — jamais le détail par appel." data-i18n-tip="datasync.tip.usage"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <div id="dataSyncState" class="muted"></div>
             <div id="dataSyncConflicts"></div>
+            <div id="dataSyncPolitique"></div>
             <!-- LES POSTES : une ligne par auteur du dépôt de données — sa dernière synchro, « silencieux »
                  au-delà du seuil ci-dessous. Un diagnostic de synchro (les données de qui sont périmées),
                  pas une présence (`src/data/postes.js`). -->
@@ -543,6 +544,21 @@
                 <label><span data-i18n="settings.security.password.current">Mot de passe maître actuel</span> <input type="password" name="mdp" autocomplete="current-password" required /></label>
                 <div class="form-actions"><button type="submit" class="btn btn-danger" data-i18n="settings.security.totp.disable-submit">Désactiver la 2FA</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
             </form>
+        </div>
+        <!-- « Oublier ce poste » (P8) : efface jetons, coffre et secrets de ce poste, puis liste les jetons à révoquer
+             côté forge (js/ecrans/reglages/securite.js). -->
+        <div class="form reglages-secu-bloc">
+            <h3 data-i18n="settings.security.forget.title">Oublier ce poste</h3>
+            <p class="muted" data-i18n="settings.security.forget.help">Efface de ce poste les jetons (forges, Jira, Confluence, plugins), le coffre et sa 2FA, et le secret des agents. Le travail (reviews, notes, sessions) reste. Les onglets ouverts se rechargeront. Les jetons restent valides sur les forges : la liste à révoquer s'affiche ensuite.</p>
+            <div class="form-actions"><button type="button" class="btn btn-danger" id="secuOublier"><span data-i18n="settings.security.forget.open">Oublier ce poste…</span></button></div>
+            <form id="secuFormOublier" class="reglages-secu-form" hidden>
+                <label><span data-i18n="settings.security.forget.confirm">Pour confirmer, tapez « oublier ce poste »</span> <input type="text" name="phrase" autocomplete="off" required /></label>
+                <div class="form-actions"><button type="submit" class="btn btn-danger" data-i18n="settings.security.forget.submit">Tout effacer</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
+            </form>
+            <div id="secuOubliResultat" hidden>
+                <p data-i18n="settings.security.forget.done">Ce poste a tout oublié. Révoquez maintenant ces jetons sur leur forge :</p>
+                <ul id="secuOubliListe"></ul>
+            </div>
         </div>
         </div><!-- /sub-security -->
 
@@ -1017,11 +1033,11 @@
         <div id="sub-plugins" class="subtab">
         <h2 data-i18n="plugins.settings.sub">Plugins</h2>
         <p class="muted" style="max-width:760px" data-i18n="plugins.intro">Un plugin ajoute un onglet, des actions, des tâches de fond — sans toucher au cœur.</p>
-        <div class="form-actions">
+        <div class="form-actions" id="pluginActions">
             <button type="button" class="btn" id="pluginRescan" data-i18n-title="plugins.rescan.title" title="Relit les dossiers de plugins"><svg class="ico"><use href="#i-refresh"/></svg><span data-i18n="plugins.rescan">Rescanner</span></button>
             <label class="inline-check"><input type="checkbox" id="pluginUninstallDeleteData" /> <span data-i18n="plugins.uninstall.delete-data">Supprimer aussi ses données à la désinstallation</span></label>
         </div>
-        <details class="plugin-install">
+        <details class="plugin-install" id="pluginInstall">
             <summary data-i18n="plugins.install.title">Installer un plugin</summary>
             <form id="pluginInstallForm" class="form" autocomplete="off">
                 <label class="inline-check"><input type="radio" name="source" value="path" checked /> <span data-i18n="plugins.install.source-path">Depuis un dossier local</span></label>

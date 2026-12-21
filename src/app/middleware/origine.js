@@ -41,6 +41,16 @@ app.use((req, res, next) => {
   if (garde.hoteAutorise(req.headers.host)) return next();
   res.status(421).json({ error: i18n.t('err.hote-inconnu', { host: garde.nomHote(req.headers.host) }) });
 });
+/* UNE POLITIQUE QUI INTERDIT L'EXPOSITION, ARRIVÉE APRÈS LE DÉMARRAGE (P7) : le serveur ne peut plus refuser de
+   démarrer. Il ferme tout — API et pages — en 503 jusqu'au redémarrage, sans couper net les jobs en cours. */
+const politique = require('../../core/politique');
+const expositionInterdite = () => EXPOSE && politique.appliquee() && politique.parametre('reseau', 'exposition') === false;
+app.use((req, res, next) => {
+  if (!expositionInterdite()) return next();
+  const message = i18n.t('err.politique.exposition', { host: process.env.HOST || '' });
+  if (garde.estApi(req)) return res.status(503).json({ error: message, code: 'POLITIQUE_EXPOSITION' });
+  return res.status(503).type('text/plain; charset=utf-8').send(message);
+});
 app.use((req, res, next) => {
   if (!garde.estApi(req) || !garde.siteEtranger(req)) return next();
   res.status(403).json({ error: i18n.t('err.origine-etrangere') });

@@ -7,6 +7,8 @@ const store = require('../../data/store');
 const datasync = require('../../data/datasync');
 const postes = require('../../data/postes');
 const registre = require('../../data/store-registry');
+const categories = require('../../data/categories');
+const filtre = require('../../data/partage-filtre');
 const configModule = require('../../data/config');
 const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
@@ -20,7 +22,12 @@ const { wrap } = require('../http');
    et trancher un conflit. L'utilisateur ne tape jamais une commande git pour ses données. */
 
 app.get('/api/data-sync', wrap((req, res) => {
-  res.json({ ...datasync.statut(), conflits: datasync.conflitsGardes() });
+  /* P5 : ce que la politique ferme, et ce qui n'est pas parti (ou pas entré) — l'écran dit pourquoi. */
+  const a = categories.actives();
+  res.json({
+    ...datasync.statut(), conflits: datasync.conflitsGardes(),
+    politique: { categories: a ? a.categories : null, inconnues: a ? a.inconnues : [], fermees: a ? a.fermees : [], bloques: filtre.liste() },
+  });
 }));
 // Les postes de l'équipe : leur dernière synchro, et lesquels sont silencieux.
 app.get('/api/data-sync/postes', wrap((req, res) => {
@@ -120,6 +127,12 @@ app.post('/api/data-sync/now', wrap(async (req, res) => {
 /* Trancher un conflit. `keep: 'mine'` réécrit sa version et la repousse ; `keep: 'theirs'`
    oublie simplement la version gardée. Dans les deux cas rien n'est perdu tant qu'on n'a pas
    choisi — c'est tout l'intérêt de garder la version écrasée plutôt que de la jeter. */
+/* P5 : purger un élément qu'on a soi-même écrit — sa suppression part avec une pierre tombale, qui empêche un
+   collègue de le faire revenir. L'élément d'un autre, ou une catégorie : l'outil d'administration. */
+app.post('/api/data-sync/purger', wrap(async (req, res) => {
+  res.json(await require('../../data/partage-purge').purger(req.body && req.body.chemin));
+}));
+
 app.post('/api/data-sync/conflicts/resolve', wrap((req, res) => {
   const fichier = String((req.body && req.body.file) || '').trim();
   const garder = (req.body && req.body.keep) === 'mine' ? 'mine' : 'theirs';
@@ -142,8 +155,10 @@ const nomDeFichier = (t2) => String(t2 || '').trim()
   .trim()
   .replace(/^[.\s]+|[.\s]+$/g, '');
 app.post('/api/export/docx', wrap((req, res) => {
+  // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- rendu en .docx (binaire, en pièce jointe), jamais en HTML
   const markdown = String((req.body && req.body.markdown) || '');
   if (!markdown.trim()) throw new Error(t('err.export.vide'));
+  // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- titre réduit à un nom de fichier sûr (`nomDeFichier`)
   const titre = String((req.body && req.body.title) || '').slice(0, 200);
   const fichier = `${nomDeFichier(titre) || 'mergerie'}.docx`;
   const buf = docx.markdownToDocx(titre, markdown);

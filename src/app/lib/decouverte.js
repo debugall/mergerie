@@ -69,9 +69,18 @@ async function servicesPretsPour(verifier, onLog = () => {}) {
   }
   return true;
 }
+let refusPolitiqueDit = false;
 async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
   const bilan = { lancees: 0, ignorees: 0, plafonnees: 0, services_arretes: 0 };
   if (!Array.isArray(mrIds) || !mrIds.length) return bilan;
+  /* P4 : la politique coupe les vérifications parties seules. Dit une fois au journal, pas à chaque découverte ;
+     les cases des vérificateurs restent cochées en base, pour le jour où la politique les rouvre. */
+  if (require('../../core/politique').verifsAutoInterdites()) {
+    if (!refusPolitiqueDit) { refusPolitiqueDit = true; console.log(`[verif-auto] ${t('log.verify.auto-politique')}`); }
+    bilan.politique = true;
+    return bilan;
+  }
+  refusPolitiqueDit = false;
   const candidates = await mrsAMoi('vérification automatique', mrIds);
   if (!candidates.length) return bilan;
   /* CE QUI N'EST PAS EXÉCUTÉ SANS UN CLIC. Une vérification lance les commandes du projet sur le
@@ -235,7 +244,7 @@ async function mrsAMoi(quoi, mrIds) {
   const liste = (Array.isArray(mrIds) ? mrIds : []).filter((id) => id != null);
   /* LES RÉGLAGES QUI FONT TOURNER LES AUTOMATISMES ONT CHANGÉ PAR LA SYNCHRO, SANS ÊTRE VUS ICI :
      rien ne part tant qu'ils ne sont pas approuvés sur ce poste (Réglages → Merge Request). */
-  if (liste.length && !approbation.configApprouvee(getConfig())) {
+  if (liste.length && !approbation.configApprouvee(configModule.configBrute())) {
     direRefusAuto(`${quoi} : les réglages d'automatisme ont changé par la synchro — à approuver dans Réglages → Merge Request`);
     return [];
   }

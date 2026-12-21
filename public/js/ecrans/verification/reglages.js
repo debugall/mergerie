@@ -480,6 +480,20 @@ function editerVerifier(id) {
   remplirFormVerifier(v, tr('verify.verifier.editing', { name: v.name }));
 }
 
+/* P4 : SOUS UNE POLITIQUE QUI COUPE L'AUTOMATIQUE, les deux cases se grisent sans changer leur valeur — une case
+   désactivée garde `checked`, l'enregistrement renvoie donc ce qui était en base. Le serveur refuse de toute façon
+   les lancements : c'est un confort, pas le contrôle. */
+function verrouillerAutoVerif(f) {
+  api('/politique').then((p) => {
+    const coupe = !!(p && p.verifs_auto_interdites);
+    for (const nom of ['auto_on_mr', 'auto_on_stale']) {
+      const el = f[nom];
+      if (!el) continue;
+      el.disabled = coupe;
+      el.closest('label').title = coupe ? tr('settings.verifier.policy-auto') : '';
+    }
+  }).catch(() => { /* hors ligne : les cases restent telles quelles */ });
+}
 function remplirFormVerifier(v, info) {
   const f = $('#verifierForm');
   f.id.value = v.id;
@@ -499,6 +513,7 @@ function remplirFormVerifier(v, info) {
   f.comment_on_forge.checked = !!v.comment_on_forge;
   f.auto_on_mr.checked = !!v.auto_on_mr;
   f.auto_on_stale.checked = !!v.auto_on_stale;
+  verrouillerAutoVerif(f);
   f.comment_template.value = v.comment_template || '';
   f.mentions.value = v.mentions || '';
   majBlocCommentaire();
@@ -546,6 +561,7 @@ function ouvrirFormVerifier(ouvert) {
 function viderFormVerifier() {
   const f = $('#verifierForm');
   f.reset(); f.id.value = ''; f.run_base.checked = true; f.parse_tap.checked = true; f.isolated_home.checked = false;
+  verrouillerAutoVerif(f);
   poserDepotTestsVerifier('');
   /* C15 — le délai effectif s'ÉCRIT. Vide, avec « 900 » en gris, on ne sait pas si le
      vérificateur n'a pas de limite ou s'il en a une qu'on ne voit pas. */

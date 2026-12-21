@@ -30,7 +30,7 @@ pose dans la page qu'il sert, exactement comme ceux du cœur.
 | `html.sprite` | des `<symbol id="i-…">` dans le sprite d'icônes |
 
 Le bouton d'onglet et le bouton de sous-onglet sont **générés** par le serveur depuis
-`ctx.ui.registerTab` / `registerSettingsTab` (position `before:git`, `after:docker`, `end` — une ancre qui n'est ni un onglet du cœur ni celui d'un plugin installé range le bouton en fin de liste, il ne disparaît jamais ; pastilles
+`ctx.ui.registerTab` / `registerSettingsTab` (position `before:git`, `after:<plugin>`, `end` — une ancre qui n'est ni un onglet du cœur ni celui d'un plugin installé range le bouton en fin de liste, il ne disparaît jamais ; pastilles
 `#nav-<id>-count`, `#nav-<id>-err`, `#nav-<id>-warn`). Les déclarations d'écran de tous les plugins
 actifs sont dans la page, en JSON (`<script type="application/json" id="mergeriePlugins">`).
 

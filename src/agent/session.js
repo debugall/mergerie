@@ -283,11 +283,26 @@ function enrichCopilotError(e, bootstrap, home) {
  * le mode large de `COPILOT_ARGS` ; une saveur inconnue garde l'écriture. `addDirs` : dossiers
  * hors du cwd que la lecture doit pouvoir ouvrir.
  */
-async function runInSession({ key, handle, prompt: promptRecu, cwd, resume = false, onLog = () => {}, options, saveur, addDirs, onHandle }) {
+/* L'AUDIT (P6) : la fin de chaque passe — durée, coût, issue, empreinte et taille du prompt et de la réponse,
+   jamais leur texte. Émis sans attendre : le bus attend ses abonnés, la session ne les attend pas. */
+async function runInSession(o) {
+  const debut = Date.now();
+  const fin = (issue, r) => require('../core/events').emit('agent.fin', {
+    backend: backendName(), saveur: o.saveur || null, cle: o.key != null ? String(o.key) : null, reprise: !!o.resume,
+    duree_ms: Date.now() - debut, cout_usd: r && r.costUsd != null ? r.costUsd : null, issue,
+    prompt: empreinte(o.prompt), reponse: r ? empreinte(r.text) : null,
+  }).catch(() => {});
+  try { const r = await runInSessionBrut(o); fin('ok', r); return r; } catch (e) { fin('echec', null); throw e; }
+}
+const empreinte = (s) => (s == null ? null : { sha256: crypto.createHash('sha256').update(String(s)).digest('hex'), taille: String(s).length });
+
+async function runInSessionBrut({ key, handle, prompt: promptRecu, cwd, resume = false, onLog = () => {}, options, saveur, addDirs, onHandle }) {
   const backend = backendName();
   if (!reprenable()) throw new Error(t('err.agent.backend', { bin: copilot.COPILOT_BIN, backend: backendCourant().label }));
   agentpolicy.exigerBudget();                // le plafond du jour, avant de dépenser
+  await require('./conformite').preparer(copilot.COPILOT_BIN, backend, agentpolicy.envAgent(backend));
   const pol = argvSaveur(backend, saveur, options, addDirs, cwd, onLog);
+  if (pol.conformite) onLog(t('agents.log.conformite', pol.conformite));
   const prompt = avecPreambule(promptRecu);  // ce qui est balisé comme donnée est dit tel
   const EXTRA = [...pol.extra, ...pol.args];
   /* UNE SAVEUR DE LECTURE GARDE LA LISTE DE `pol` SEULE (S3, plan_secure.md lot A) : si le
@@ -327,7 +342,11 @@ async function runInSession({ key, handle, prompt: promptRecu, cwd, resume = fal
     try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* neuf */ }
     bootstrap = bootstrapCopilotHome(home);
   }
-  const args = resume ? [...EXTRA, ...extra.args, '--continue', '-p', prompt] : [...EXTRA, ...extra.args, '-p', prompt];
+  const avantPrompt = resume ? [...EXTRA, ...extra.args, '--continue'] : [...EXTRA, ...extra.args];
+  // R1 : sous politique, l'argv réellement transmis (profil et reprise compris) porte les restrictions attendues.
+  const effectif = agentpolicy.controlerArgvFinal({ backend, bin: copilot.COPILOT_BIN, lecture: pol.lecture, argv: avantPrompt });
+  if (effectif) onLog(t('agents.log.copilot-effectif', { refuses: effectif.refuses.join(', '), autorises: effectif.autorises }));
+  const args = [...avantPrompt, '-p', prompt];
   try {
     const text = await spawnAgent({ args, cwd, env: { COPILOT_HOME: home } }, onLog);
     return { text, sessionId: null, handle: home, backend, costUsd: null, denials: [], contexte: contexte.contexteCopilot(home) };
@@ -346,6 +365,7 @@ const NOTES = {
    peut pas restreindre, et le MODE retenu pour une écriture (lot A, point 2). */
 function argvSaveur(backend, saveur, options, addDirs, cwd, onLog = () => {}) {
   const profil = !!(options && (options.permissionMode || (options.allowedTools || []).length));
+  agentpolicy.exigerOutilsConformes((options && options.allowedTools) || []);
   const pol = agentpolicy.argvPermissions({
     backend, bin: copilot.COPILOT_BIN, extra: copilot.EXTRA_ARGS, kind: saveur, profil, addDirs, cwd,
     allowedToolsProfil: (options && options.allowedTools) || [],

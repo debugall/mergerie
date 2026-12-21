@@ -174,7 +174,7 @@ async function lancerEtape(runId, index, { chaine }) {
     const cibles = appliquerModes(verifier, ciblesDepuisBranches(siens));
     /* En file plutôt que refusé : une séquence lancée puis laissée tourner ne doit pas s'arrêter
        parce qu'une autre vérification occupait les mêmes dépôts au moment de passer à la suivante. */
-    const { verification } = creerVerification({ verifier, cibles, enFile: true, planRunId: runId, positions });
+    const { verification } = creerVerification({ verifier, cibles, enFile: true, origine: 'chaine', planRunId: runId, positions });
     maj = { verification_id: verification.id, chaine: !!chaine, erreur: null };
   } catch (e) {
     maj = { verification_id: null, chaine: !!chaine, erreur: e.message };

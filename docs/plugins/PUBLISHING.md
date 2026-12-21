@@ -37,14 +37,13 @@ combinée**. En clair :
 Ce n'est pas un avis juridique ; en cas de doute, demandez-en un. Ce qui compte pour nous : qu'un
 plugin publié soit **lisible** — ses utilisateurs lui confient leurs jetons et leur machine.
 
-## Être listé dans COMMUNITY.md
+## Faire connaître son plugin
 
-Ouvrez une merge request sur le dépôt de Mergerie qui ajoute une ligne à
-[COMMUNITY.md](./COMMUNITY.md) : nom, une phrase, l'adresse du dépôt, la licence, l'`apiVersion`
-ciblée, les permissions demandées. Conditions : un README conforme, une CI qui lance les tests du
-plugin, une licence compatible, et un `plugin.json` que `validateManifest` accepte. La liste n'est
-pas un registre : rien n'est téléchargé automatiquement, et Mergerie ne vérifie pas le code des
-plugins qui y figurent.
+Mergerie ne tient pas de liste des plugins tiers : un plugin se fait connaître par son propre dépôt.
+Donnez-y ce qu'un utilisateur doit lire avant d'activer — un README conforme, l'`apiVersion` ciblée,
+les permissions demandées, une licence compatible, la façon de lancer ses tests — et un `plugin.json`
+que `validateManifest` accepte. Rien n'est téléchargé automatiquement, et Mergerie ne vérifie pas le
+code d'un plugin : on l'installe par son adresse, en connaissance de cause.
 
 ## Versionner
 

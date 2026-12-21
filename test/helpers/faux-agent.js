@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PROGRAMME = path.join(__dirname, 'faux-agent-bin.js');
-const MODES = ['bien', 'question', 'tronque', 'sans-balise', 'bavard', 'mauvais-nonce', 'json-invalide', 'sans-commit', 'vide', 'delai', 'code-1'];
+const MODES = ['bien', 'question', 'tronque', 'sans-balise', 'bavard', 'mauvais-nonce', 'json-invalide', 'sans-commit', 'vide', 'delai', 'code-1', 'fuite', 'fuite-git', 'muet', 'echo', 'garde-laxiste', 'refus-forge', 'journal-corrompu', 'journal-efface'];
 
 function creerFauxAgent(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -44,6 +44,29 @@ function creerFauxAgent(dir) {
       try { return fs.readFileSync(journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
     },
     oublier() { try { fs.unlinkSync(journal); } catch { /* rien à oublier */ } },
+    /** Répondre comme un GitHub Copilot CLI de cette version ; `aide` : les options que son `--help` annonce. */
+    seFaireCopilot({ version = '1.0.0', options = ['--deny-tool', '--allow-tool'] } = {}) {
+      fs.writeFileSync(path.join(dir, 'version'), `GitHub Copilot CLI ${version}\n`, 'utf8');
+      /* Les options courantes de tout Copilot (reprise, journal, modèle) ; celles de `options` sont celles du test. */
+      const communes = ['  --continue', '  --no-color', '  --log-dir <dir>', '  --log-level <niveau>', '  --model <m>'];
+      fs.writeFileSync(path.join(dir, 'aide'), `Usage: copilot [options]\n${options.map((o) => `  ${o} <x>`).join('\n')}\n${communes.join('\n')}\n  -p <prompt>\n`, 'utf8');
+    },
+    /** L'installation npm du CLI Copilot : `<prefixe>/bin/copilot` → lien vers le script du paquet `@github/copilot`
+     *  (`version` : celle de son package.json). Rend le chemin du lien, à poser dans `agent_bin`. */
+    installerEnPaquet({ version = '1.0.0', nom = '@github/copilot' } = {}) {
+      const paquet = path.join(dir, 'prefixe', 'lib', 'node_modules', ...nom.split('/'));
+      fs.mkdirSync(paquet, { recursive: true });
+      fs.writeFileSync(path.join(paquet, 'package.json'), JSON.stringify({ name: nom, version, bin: { copilot: 'index.js' } }), 'utf8');
+      const script = path.join(paquet, 'index.js');
+      fs.copyFileSync(bin, script);
+      fs.chmodSync(script, 0o755);
+      const dossierBin = path.join(dir, 'prefixe', 'bin');
+      fs.mkdirSync(dossierBin, { recursive: true });
+      const lien = path.join(dossierBin, 'copilot');
+      try { fs.unlinkSync(lien); } catch { /* premier appel */ }
+      fs.symlinkSync(script, lien);
+      return lien;
+    },
   };
 }
 

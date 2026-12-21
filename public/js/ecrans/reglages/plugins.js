@@ -52,10 +52,16 @@ async function loadPlugins() {
   const box = $('#pluginList');
   if (!box) return;
   box.innerHTML = skeleton(2);
+  let d;
   try {
-    const d = await api('/plugins');
+    d = await api('/plugins');
     pluginsListe = d.plugins || [];
   } catch (e) { box.innerHTML = errorBox(explainError(e.message)); return; }
+  /* COUPÉS PAR LA POLITIQUE DE L'ORGANISATION : un état, pas une erreur. Installer et rescanner disparaissent — le
+     serveur les refuserait. */
+  const coupes = !!d.desactive_par_politique;
+  for (const s of ['#pluginActions', '#pluginInstall']) { const el = $(s); if (el) el.hidden = coupes; }
+  if (coupes) { box.innerHTML = emptyState({ icon: 'plug', title: esc(tr('plugins.policy.title')), text: esc(tr('plugins.policy.text')) }); return; }
   box.innerHTML = pluginsListe.length ? pluginsListe.map(pluginCarteHtml).join('') : emptyState({ icon: 'plug', title: esc(tr('plugins.empty.title')), text: esc(tr('plugins.empty.text')) });
   for (const el of $$('#pluginList [data-plugin-settings-form]')) pluginsReglagesForm(el.dataset.pluginSettingsForm, el);
 }

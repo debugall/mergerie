@@ -7,6 +7,7 @@ const { t } = require('../core/i18n');
 const { adresseAdmise, origineDe } = require('../core/garde');
 const approbation = require('./approbation');
 const coffre = require('./coffre');
+const politique = require('../core/politique');
 
 /* DEUX TABLES, UN SEUL OBJET. Les réglages vivent désormais dans `config` (ce que l'ÉQUIPE a
    décidé : gabarits de prompt, seuils, politiques, URL de la forge) et dans `local_config` (ce
@@ -20,7 +21,10 @@ const coffre = require('./coffre');
    dans le dépôt d'équipe. */
 const CHAMPS_POSTE = registre.localesDe('config').filter((c) => c !== 'id');
 
-function getConfig() {
+/* LA CONFIGURATION SANS LA POLITIQUE : ce que la base et le coffre contiennent. C'est le point de
+   départ de toute écriture et ce que l'approbation compare — calculés sur les valeurs imposées,
+   l'un écrirait la politique en base, l'autre approuverait ce que personne n'a choisi. */
+function configBrute() {
   const row = { ...db.prepare('SELECT * FROM config WHERE id = 1').get() };
   const local = db.prepare('SELECT * FROM local_config WHERE id = 1').get() || {};
   for (const champ of CHAMPS_POSTE) row[champ] = local[champ];
@@ -29,6 +33,33 @@ function getConfig() {
   if (jetons) Object.assign(row, jetons);
   if (!row.clone_path) row.clone_path = DEFAULT_CLONE_DIR;
   return row;
+}
+
+/* CE QUE L'APPLICATION VOIT : la configuration recouverte par les valeurs que la politique de
+   l'organisation impose (`src/core/politique.js`). Sans politique, c'est `configBrute()`. La base
+   n'est jamais réécrite : le retrait de la politique rend exactement l'état d'avant. */
+const getConfig = () => politique.superposer(configBrute());
+
+/** Les écarts entre la base et la politique en vigueur (écran, journal). */
+/* P5 : les incohérences de la politique de partage elle-même s'ajoutent aux écarts de la configuration. */
+const ecartsPolitique = () => [...politique.ecarts(configBrute()), ...ecartsPartage(), ...require('../core/tlsnonsur').ecarts()];
+function ecartsPartage() {
+  if (!politique.appliquee()) return [];
+  const out = [];
+  // eslint-disable-next-line global-require
+  const a = require('./categories').actives();
+  if (a) {
+    for (const n of a.inconnues) out.push({ champ: 'partage.categories', base: n, regle: 'categorie-inconnue' });
+    for (const f of a.fermees) out.push({ champ: 'partage.categories', base: f.cle, regle: `categorie-fermee:${f.faute}` });
+  }
+  // eslint-disable-next-line global-require
+  for (const c of require('./categories').nonPurgeables()) out.push({ champ: 'retention.categories', base: c, regle: 'retention-non-purgeable' });
+  const impose = politique.parametre('partage', 'depot_impose');
+  const hotes = politique.parametre('forges', 'hotes_autorises');
+  if (impose && hotes && !hotes.map((h) => h.toLowerCase()).includes(politique.hoteDe(impose))) {
+    out.push({ champ: 'partage.depot_impose', base: impose, regle: 'hote-non-autorise' });
+  }
+  return out;
 }
 
 /** Le champ est-il d'équipe (`config`) ou de ce poste (`local_config`) ? Sert aux badges. */
@@ -86,8 +117,15 @@ function normaliserDelaiAgent(v) {
 }
 const BACKENDS_AGENT = ['auto', 'claude', 'copilot', 'codex', 'gemini', 'generic'];
 
-function updateConfig(patch) {
-  const current = getConfig();
+function updateConfig(patchRecu) {
+  const current = configBrute();
+  /* LA POLITIQUE À L'ÉCRITURE : une valeur contraire est refusée en entier (et dite), la valeur
+     imposée renvoyée telle quelle est retirée — elle ne finit jamais en base. */
+  const { patch, refus } = politique.contraindre(patchRecu || {}, current);
+  if (refus.length) {
+    politique.signalerRefus('config', { champs: refus.map((r) => r.champ) });
+    throw Object.assign(new Error(t('err.politique.config', { fields: refus.map((r) => r.champ).join(', ') })), { status: 403, code: 'POLITIQUE', refus });
+  }
   const next = { ...current };
   for (const key of ALLOWED) {
     if (key in patch && patch[key] != null) next[key] = String(patch[key]);
@@ -485,8 +523,26 @@ function updateConfig(patch) {
      l'équipe a changé ces réglages et qu'ils attendent, enregistrer n'importe quel AUTRE réglage
      ne doit pas les approuver en douce : le formulaire renvoie tous ses champs d'un coup, et
      cocher la langue n'est pas avoir lu « review automatique : activée ». */
-  if (approbation.configApprouvee(current)) approbation.approuverConfig(getConfig());
+  if (approbation.configApprouvee(current)) approbation.approuverConfig(configBrute());
+  auditerChangements(current, configBrute(), patch);
   return getConfig();
 }
 
-module.exports = { getConfig, updateConfig, destinationDe, CHAMPS_POSTE, normaliserEnvAgent, normaliserDelaiAgent, BACKENDS_AGENT };
+/* L'AUDIT (P6) : seules les valeurs qui CHANGENT, regroupées en un événement par écriture — la sauvegarde
+   automatique réécrit toutes les secondes des valeurs identiques, qui ne produisent rien. Un secret (jetons,
+   `agent_env`) n'a jamais sa valeur ici, ni avant ni après : seulement « changé ». Jeton au coffre, la base n'a
+   que du vide : un jeton FOURNI compte comme changé. */
+const SECRET_CONFIG = /(token|secret|password|_env$)/i;
+function auditerChangements(avant, apres, patch) {
+  const changes = [];
+  for (const k of Object.keys(patch)) {
+    if (!(k in apres)) continue;
+    const secret = SECRET_CONFIG.test(k);
+    const fourni = secret && coffre.SECRETS_COEUR.includes(k) && patch[k] != null && patch[k] !== '***' && String(patch[k]) !== '';
+    if (String(avant[k] ?? '') === String(apres[k] ?? '') && !fourni) continue;
+    changes.push(secret ? { cle: k, secret: true } : { cle: k, avant: avant[k] ?? null, apres: apres[k] ?? null });
+  }
+  if (changes.length) require('../core/events').emit('config.modification', { changes }).catch(() => {});
+}
+
+module.exports = { getConfig, configBrute, ecartsPolitique, updateConfig, destinationDe, CHAMPS_POSTE, normaliserEnvAgent, normaliserDelaiAgent, BACKENDS_AGENT };

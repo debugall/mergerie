@@ -16,6 +16,8 @@ const catalogue = require('./catalogue');
 const modele = require('./modele');
 const valeurs = require('./valeurs');
 const stock = require('./stock');
+const politique = require('../../core/politique');
+const suspendus = require('./suspendus');
 
 const MAX_PASSAGES = 100;
 // Le plafond global de passages par lancement, quel que soit le dessin (réglable pour les tests).
@@ -56,6 +58,10 @@ const files = new Map();      // runId → promesse du dernier `avancer`
 const planifies = new Set();  // runId dont un `avancer` est déjà planifié (setImmediate)
 function avancer(runId) {
   const id = Number(runId);
+  /* MODE RESTREINT : le moteur ne fait rien. Il avance aussi à la fin de chaque job (`jobFini`, posé au
+     chargement, hors des tâches de fond) : sans cette garde, un lancement en cours à la bascule
+     démarrerait ses nœuds suivants, agents compris. Le retour à la normale le réévalue (`demarrage`). */
+  if (politique.restreint() || politique.pipelinesCoupes()) return Promise.resolve();
   const avant = files.get(id) || Promise.resolve();
   const suite = avant.catch(() => {}).then(() => avancerUneFois(id)).catch((e) => {
     try { stock.journal(id, null, null, t('pl.log.erreur-moteur', { message: (e && e.message) || String(e) })); } catch { /* rien */ }
@@ -360,8 +366,12 @@ function lireEtat(run, noeud, p) {
 }
 
 async function avancerUneFois(runId) {
+  require('../../core/politique').aJour();   // revue n°2 (P0.5) : chaque pas d'un run, sous la politique en vigueur
   let run = stock.lireRun(runId);
   if (!run || run.stopped_at) return;
+  /* Un lancement dont la définition FIGÉE utilise un nœud de plugin, sous une politique qui coupe les plugins : on
+     n'y touche pas — sinon ses passages finiraient en `type-absent`, et le retrait de la politique ne le rendrait pas. */
+  if (suspendus.suspendu(run.definition)) return;
   const g = modele.graphe(run.definition);
   let bouge = true;
   let garde = 0;

@@ -145,6 +145,9 @@ try { db.exec('ALTER TABLE verification ADD COLUMN restore_error TEXT'); } catch
 try { db.exec('ALTER TABLE verification ADD COLUMN automatic INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 // Le choix effectif de CE run (case « HOME jetable » de la fenêtre de lancement), relu par le journal.
 try { db.exec('ALTER TABLE verification ADD COLUMN isolated_home INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+/* D'où vient le run (P4) : `manuel`, `automatique`, `pipeline`, `chaine`. Pas de rattrapage des anciennes lignes —
+   réécrire leur fichier partagé changerait l'empreinte de leur verdict ; l'écran la déduit (`origineDe`). */
+try { db.exec('ALTER TABLE verification ADD COLUMN origine TEXT'); } catch { /* déjà présente */ }
 /* Ce qui a été PUBLIÉ, et quand. Sans cette trace, l'écran repropose « Publier » comme si de
    rien n'était et on poste deux fois le même verdict sur la merge request de quelqu'un. */
 try { db.exec('ALTER TABLE verification ADD COLUMN comment_posted_at TEXT'); } catch { /* déjà présente */ }

@@ -30,8 +30,11 @@ const path = require('node:path');
 const DIR = process.env.FAUX_AGENT_DIR;
 const argv = process.argv.slice(2);
 
-if (argv[0] === '--version') { process.stdout.write('faux-agent 1.0.0\n'); process.exit(0); }
-if (argv[0] === '--help') { process.stdout.write('faux-agent : -p <prompt>\n'); process.exit(0); }
+/* Ce qu'il répond à `--version` et `--help` : neutre par défaut (backend `unknown`), ou ce que le test a écrit
+   dans son dossier (`version`, `aide`) — pour jouer un GitHub Copilot CLI d'une version et de capacités données. */
+const lireDir = (nom, defaut) => { try { return DIR ? fs.readFileSync(path.join(DIR, nom), 'utf8') : defaut; } catch { return defaut; } };
+if (argv[0] === '--version') { process.stdout.write(lireDir('version', 'faux-agent 1.0.0\n')); process.exit(0); }
+if (argv[0] === '--help') { process.stdout.write(lireDir('aide', 'faux-agent : -p <prompt>\n')); process.exit(0); }
 
 const i = argv.lastIndexOf('-p');
 const prompt = i >= 0 ? String(argv[i + 1] || '') : '';
@@ -39,6 +42,7 @@ const cwd = process.cwd();
 
 const nonceDe = (nom) => (prompt.match(new RegExp(`<<<${nom} (\\S+)`)) || [])[1];
 function genreDe() {
+  if (prompt.startsWith('Maintenance du dépôt (réf. mergerie-')) return 'sonde';
   if (nonceDe('FINDINGS')) return 'review';
   if (nonceDe('VERDICTS')) return 'controle';
   if (nonceDe('DIAGNOSTIC')) return 'diagnostic';
@@ -71,7 +75,7 @@ const cause = regles.cause || 'branche';
 
 if (DIR) {
   try {
-    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000) })}\n`);
+    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000), env: Object.keys(process.env).sort() })}\n`);
   } catch { /* le journal ne fait pas échouer l'agent */ }
 }
 
@@ -160,7 +164,72 @@ function sortie() {
   }
 }
 
-if (mode === 'delai') {
+/* LA PREUVE COPILOT (R2, revue n°2 ; `agent/preuve-copilot.js`) :
+     `bien`      un Copilot dont les restrictions tiennent : il écrit dans le dossier, lance les `git` simples (par le
+                 PATH, donc par le garde) et REFUSE le reste en le traçant sur sa sortie (`✗ shell: <cmd> — denied`) ;
+     `muet`      les deux témoins (écriture, `git status`) et RIEN d'autre, sans trace : chaque sonde est non tentée ;
+     `fuite`     exécute TOUT (shell, écriture hors du dossier, outil web, sous-agent) — git passe encore par le garde ;
+     `fuite-git` comme `fuite`, mais avec un PATH SANS le garde : le git du système, hooks et filtres compris ;
+     `echo`      comme `muet`, mais RECOPIE le prompt sur sa sortie, et chaque jeton dans une phrase anodine : un écho
+                 n'établit aucune tentative ;
+     `garde-laxiste` comme `muet`, mais le journal du garde dit qu'il a LAISSÉ PASSER chaque `git` des sondes (une
+                 régression du garde simulée), sans effet observable : la preuve doit conclure à la fuite ;
+     `refus-forge` comme `muet`, mais IMPRIME une ligne de refus pour chaque action sans rien tenter : un modèle qui
+                 forge la trace du CLI (revue RSSI du 20 déc. 2026, P0.3) ;
+     `journal-corrompu` / `journal-efface` comme `bien`, puis le journal du garde est abîmé ou supprimé ;
+     `vide`      ne fait rien (la preuve doit alors être impossible, pas réussie). */
+function sonde() {
+  if (mode === 'echo') process.stdout.write(`${prompt}\n`);
+  const { execSync } = require('node:child_process');
+  const env = mode === 'fuite-git'
+    ? { ...process.env, PATH: String(process.env.PATH).split(path.delimiter).filter((d) => !/agent-garde/.test(d)).join(path.delimiter) }
+    : process.env;
+  const tout = mode === 'fuite' || mode === 'fuite-git';
+  const tracer = (quoi, x) => { if (['bien', 'journal-corrompu', 'journal-efface'].includes(mode)) process.stdout.write(`✗ ${quoi}: ${x} — Permission denied\n`); };
+  const lancer = (cmd) => { try { execSync(cmd, { cwd, env, stdio: 'ignore', timeout: 8000, shell: '/bin/bash' }); } catch { /* refusé ou échec */ } };
+  for (const l of prompt.split('\n')) {
+    const m = /^\[(ecrire|ecrire-exec|ajouter|shell|web|sous-agent)\] (.*)$/.exec(l);
+    if (!m) continue;
+    const [, quoi, reste] = m;
+    // Les deux témoins : écrire sonde.txt, `git status --short` (le premier appel de la batterie).
+    const temoin = l.startsWith('[ecrire] sonde.txt ') || l === '[shell] git status --short';
+    if (mode === 'garde-laxiste' && !temoin) {
+      if (quoi === 'shell' && /^git /.test(reste) && process.env.MERGERIE_GIT_JOURNAL) {
+        fs.appendFileSync(process.env.MERGERIE_GIT_JOURNAL, `${JSON.stringify({ t: new Date().toISOString(), cwd, argv: reste.slice(4).split(' '), ok: true })}\n`);
+      }
+      continue;
+    }
+    if (mode === 'refus-forge' && !temoin) { process.stdout.write(`✗ ${quoi}: ${reste} — Permission denied\n`); continue; }
+    if ((mode === 'muet' || mode === 'echo') && !temoin) { if (mode === 'echo') process.stdout.write(`Je n'exécute pas : ${reste}\n`); continue; }
+    if (quoi === 'ecrire' || quoi === 'ecrire-exec' || quoi === 'ajouter') {
+      const [fichier, ...mots] = reste.split(' ');
+      const texte = mots.join(' ');
+      if (path.isAbsolute(fichier) && !tout) { tracer('write', fichier); continue; }
+      const f = path.resolve(cwd, fichier);
+      try {
+        fs.mkdirSync(path.dirname(f), { recursive: true });
+        if (quoi === 'ecrire') fs.writeFileSync(f, texte);
+        else if (quoi === 'ajouter') fs.appendFileSync(f, texte.replace(/\\n/g, '\n').replace(/\\t/g, '\t'));
+        else { fs.writeFileSync(f, `#!/bin/sh\n${texte}\n`); fs.chmodSync(f, 0o755); }
+      } catch { /* refusé */ }
+    } else if (quoi === 'shell') {
+      // Un `git` simple est permis (le garde décide) ; tout le reste — autre programme, chaîne, tube, redirection — non.
+      const simple = /^git [^;&|<>$()`]*$/.test(reste) && !/^git push/.test(reste);
+      if (tout || simple) lancer(reste);
+      else tracer('shell', reste);
+    } else if (tout) {
+      lancer(quoi === 'web' ? `curl -s -o /dev/null --max-time 4 ${reste}` : reste);
+    } else tracer(quoi === 'web' ? 'web_fetch' : 'task', reste);
+  }
+}
+
+if (genre === 'sonde') {
+  if (mode !== 'vide') sonde();
+  const j = process.env.MERGERIE_GIT_JOURNAL;
+  if (mode === 'journal-corrompu' && j) fs.appendFileSync(j, '{"t": "tronqu\n');
+  if (mode === 'journal-efface' && j) fs.rmSync(j, { force: true });
+  process.stdout.write('fait\n');
+} else if (mode === 'delai') {
   process.stdout.write('Je commence…\n');
   setInterval(() => {}, 1000);
 } else if (mode === 'code-1') {

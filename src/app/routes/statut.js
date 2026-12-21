@@ -43,6 +43,8 @@ app.get('/api/status', wrap((req, res) => {
     agentBackendSetting: getConfig().agent_backend || 'auto',
     // Sécurisé ou yolo : le badge discret de l'en-tête, et l'assistant de démarrage.
     agentMode: getConfig().agent_mode === 'yolo' ? 'yolo' : 'secure',
+    // Imposé par la politique de l'organisation (P1) : l'assistant ne propose plus le choix.
+    agentModeImpose: require('../../core/politique').agentsSecurises(),
     agentTimeoutMs: copilot.timeoutActuel(),
     copilotCmdPreview: `${copilot.binActuel()} ${[...copilot.argsActuels(), '-p', '"<prompt>"'].join(' ')}`,
     /* La dernière découverte de MR de ce processus : l'onglet Reviews relance une découverte à

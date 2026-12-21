@@ -5,6 +5,7 @@
 const db = require('../../db');
 const { t } = require('../../core/i18n');
 const catalogue = require('./catalogue');
+const suspendus = require('./suspendus');
 const modele = require('./modele');
 const valeurs = require('./valeurs');
 const stock = require('./stock');
@@ -78,6 +79,7 @@ function lancer(uid, { entrees = {}, definition = null, enregistrer = 'non', tri
   let p = donnees.parUid(uid);
   if (!p) throw refus(t('pl.err.introuvable'), 404);
   const defn = definition || p.definition;
+  if (suspendus.suspendu(defn)) throw refus(t('err.politique.pipeline-plugin'), 403, { code: 'POLITIQUE_PLUGINS' });
   const v = donnees.valider(defn, { nom: p.name });
   if (v.erreurs.length) throw refus(t('pl.err.brouillon'), 400, { erreurs: v.erreurs, avertissements: v.avertissements });
   const saisie = triggeredBy === 'manual' || !sortiesExtra ? normaliserEntrees(defn, entrees) : entrees;

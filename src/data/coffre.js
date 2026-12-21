@@ -21,6 +21,19 @@ const db = require('../db');
 const { t } = require('../core/i18n');
 
 const SECRETS_COEUR = ['access_token', 'github_token', 'jira_token', 'confluence_token'];
+
+/* LE COFFRE OBLIGATOIRE (P8, `secrets.coffre_obligatoire`) : tant qu'il n'est pas créé, les intégrations (forges,
+   Jira, Confluence, registres) refusent de partir — une seule cause, dite une fois par le bandeau, pas des pannes
+   éparses. Créer le coffre rétablit tout, sans redémarrage. */
+const coffreRequis = () => {
+  const politique = require('../core/politique');
+  return politique.appliquee() && politique.parametre('secrets', 'coffre_obligatoire') === true && !actif();
+};
+require('../core/sortie').ajouterGarde(({ canal }) => {
+  if ((canal !== 'http' && canal !== 'jira') || !coffreRequis()) return;
+  require('../core/politique').signalerRefus('coffre-obligatoire', { canal });
+  throw Object.assign(new Error(t('err.politique.coffre-obligatoire')), { status: 403, code: 'COFFRE_OBLIGATOIRE' });
+});
 const MDP_MIN = 8;
 /* N = 2^17 : ~0,3 s et 128 Mio par dérivation — le prix d'un essai pour qui a copié le fichier. */
 const KDF = { N: 131072, r: 8, p: 1 };
@@ -50,14 +63,15 @@ function deriver(mdp, sel, kdf) {
 }
 function chiffrer(k, objet) {
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', k, iv);
+  const c = crypto.createCipheriv('aes-256-gcm', k, iv, { authTagLength: 16 });
   const donnees = Buffer.concat([c.update(JSON.stringify(objet), 'utf8'), c.final()]);
   return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), donnees: donnees.toString('base64') };
 }
 /** Le contenu, ou null si la clé n'est pas la bonne (l'étiquette GCM ne passe pas). */
 function dechiffrer(k, l) {
   try {
-    const d = crypto.createDecipheriv('aes-256-gcm', k, Buffer.from(l.iv, 'base64'));
+    // L'étiquette fait 16 octets, exigé : une étiquette tronquée affaiblirait l'authentification (SAST, R10).
+    const d = crypto.createDecipheriv('aes-256-gcm', k, Buffer.from(l.iv, 'base64'), { authTagLength: 16 });
     d.setAuthTag(Buffer.from(l.tag, 'base64'));
     const brut = Buffer.concat([d.update(Buffer.from(l.donnees, 'base64')), d.final()]).toString('utf8');
     const o = JSON.parse(brut);
@@ -207,7 +221,12 @@ function deverrouiller(mdp, code = '') {
   const l = ligne();
   const k = deriver(mdp, Buffer.from(l.sel, 'base64'), JSON.parse(l.kdf || '{}'));
   const c = dechiffrer(k, l);
-  if (!c || (l.totp === 1 && !verifierTotp(c.totp, code))) { noterEchec(); throw erreur('bad-credentials', null, 403); }
+  if (!c || (l.totp === 1 && !verifierTotp(c.totp, code))) {
+    noterEchec();
+    require('../core/events').emit('coffre.echec', { echecs, bloque_s: attenteRestante() }).catch(() => {});
+    throw erreur('bad-credentials', null, 403);
+  }
+  require('../core/events').emit('coffre.deverrouillage', { totp: l.totp === 1, echecs_avant: echecs }).catch(() => {});
   echecs = 0; bloqueJusqua = 0;
   cle = k; contenu = c;
   for (const fn of ecouteurs.deverrouillage) { try { fn(); } catch (e) { console.log(`[coffre] ${e.message}`); } }
@@ -232,6 +251,12 @@ function reinitialiser(phrase) {
   compacter();
   if (!etaitOuvert) for (const fn of ecouteurs.deverrouillage) { try { fn(); } catch (e) { console.log(`[coffre] ${e.message}`); } }
   return etat();
+}
+/* « OUBLIER CE POSTE » (P8, `data/oubli.js`) : le coffre et sa 2FA détruits, sans phrase (l'appelant l'a exigée), et
+   sans rien rouvrir. Coffre inactif : rien à faire. */
+function effacer() {
+  db.prepare(`UPDATE coffre SET actif = 0, kdf = '', sel = '', iv = '', tag = '', donnees = '', totp = 0, updated_at = ? WHERE id = 1`).run(new Date().toISOString());
+  cle = null; contenu = null; totpEnAttente = null; echecs = 0; bloqueJusqua = 0;
 }
 /** Après une réinitialisation, l'écran ouvre les réglages au chargement, puis l'acquitte. */
 function acquitterRessaisir() { ressaisir = false; }
@@ -304,7 +329,7 @@ function surDeverrouillage(fn) { ecouteurs.deverrouillage.push(fn); }
 function surVerrouillage(fn) { ecouteurs.verrouillage.push(fn); }
 
 module.exports = {
-  SECRETS_COEUR, MDP_MIN, etat, actif, verrouille,
+  SECRETS_COEUR, MDP_MIN, coffreRequis, effacer, etat, actif, verrouille,
   jetonsCoeur, ecrireJetonsCoeur, magasinPlugins,
   activer, desactiver, changerMotDePasse, deverrouiller, verrouiller, reinitialiser, acquitterRessaisir,
   preparerTotp, activerTotp, desactiverTotp, codeTotp, verifierTotp, base32, deBase32,
