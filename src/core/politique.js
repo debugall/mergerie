@@ -144,6 +144,12 @@ const SCHEMA = {
   retention: { historique_jours: T.entier, mr_jours: T.entier, categories: T.joursCategories },
   secrets: { coffre_obligatoire: T.bool, expiration_obligatoire: T.bool },
   mises_a_jour: { autorisees: T.bool },
+  /* B4 : la version minimale de Mergerie lui-même et les empreintes admises de son code (`mergerie empreinte`). Hors
+     d'elles, un écart — jamais un blocage (décision du 21 déc. 2026). */
+  installation: {
+    version_min: (v) => typeof v === 'string' && /^\d+\.\d+\.\d+/.test(v),
+    empreintes: (v) => Array.isArray(v) && v.length > 0 && v.every((h) => /^[0-9a-f]{64}$/i.test(String(h))),
+  },
   forges: { hotes_autorises: T.listeTextes },
 };
 const OBLIGATOIRES = ['version', 'expire_le'];

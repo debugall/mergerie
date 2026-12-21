@@ -74,6 +74,8 @@ const M = {
   'secrets.coffre_obligatoire': ['appliquée', 'aucune intégration sans coffre ; écarts `coffre-absent`, `coffre-verrouille`', [['data/coffre.js', 'coffre_obligatoire']], [['e2e-secrets-politique.test.js', 'coffre_obligatoire']]],
   'secrets.expiration_obligatoire': ['appliquée', 'nouveau jeton de forge sans date refusé à la saisie', [['data/jetons.js', 'expiration_obligatoire']], [['e2e-secrets-politique.test.js', 'expiration_obligatoire']]],
   'mises_a_jour.autorisees': ['appliquée', '`false` : installation de plugin depuis git et mise à jour de plugin refusées (Mergerie ne se met jamais à jour seul)', [['app/routes/plugins.js', 'mises_a_jour']], [['e2e-politique-plugins.test.js', 'mises_a_jour: { autorisees: false }']]],
+  'installation.version_min': ['appliquée', 'version de Mergerie inférieure : écart `installation-version` (jamais un blocage) ; version et empreinte du code dans l’état de conformité (SIEM)', [['core/installation.js', 'version_min'], ['agent/etat-conformite.js', 'installation.ecarts']], [['unit-installation.test.js', 'version_min']]],
+  'installation.empreintes': ['appliquée', 'empreinte du code hors liste : écart `installation-empreinte` ; code modifiable par le compte : écart `installation-modifiable` (jamais un blocage)', [['core/installation.js', 'empreintes'], ['core/installation.js', 'installation-modifiable']], [['unit-installation.test.js', 'empreintes']]],
   'forges.hotes_autorises': ['appliquée', 'nouvelle URL hors liste refusée ; connexions contrôlées (`reseau.connexions`)', [['core/sortie.js', 'hotes_autorises'], ['core/politique.js', 'hotes_autorises']], [['e2e-reseau-politique.test.js', 'hotes_autorises']]],
 };
 
@@ -91,6 +93,7 @@ const SECTIONS = {
   retention: ['ménage périodique, `POST /api/retention/run`', [['e2e-politique-contournement.test.js', 'base écrite directement']]],
   secrets: ['saisie d’un jeton, coffre, sauvegarde', [['e2e-secrets-politique.test.js', 'expiration_obligatoire']]],
   mises_a_jour: ['installation et mise à jour de plugin', [['e2e-politique-plugins.test.js', 'mises_a_jour: { autorisees: false }']]],
+  installation: ['démarrage du serveur et chaque bascule de la politique ; état de conformité (audit)', [['unit-installation.test.js', 'copie modifiée']]],
   forges: ['configuration des forges, appels sortants', [['e2e-reseau-politique.test.js', 'hotes_autorises']]],
 };
 const sectionDe = (k) => (k.includes('.') ? k.split('.')[0] : '');

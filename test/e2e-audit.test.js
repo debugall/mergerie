@@ -157,6 +157,13 @@ describe('Audit (P6)', { skip: cle ? false : 'openssl absent' }, () => {
     assert.equal(c.body.audit.actif, true);
     assert.equal(c.body.mode, 'gere');
     assert.ok(!JSON.stringify(c.body).includes(JETON));
+    /* B4 : version et empreinte du code de ce Mergerie, envoyées au SIEM une fois calculées ; un checkout de dev est
+       modifiable par son compte — un écart, la politique reste appliquée. */
+    await attendreServeur(async () => evenements('conformite.etat').some((x) => x.donnees && x.donnees.installation && /^[0-9a-f]{64}$/.test(String(x.donnees.installation.empreinte))),
+      'empreinte de l’installation dans l’état de conformité', 60000);
+    const inst = (await app.api('GET', '/api/conformite')).body;
+    assert.match(inst.installation.empreinte, /^[0-9a-f]{64}$/);
+    assert.ok(inst.installation.modifiable.length && inst.ecarts.includes('installation-modifiable'), JSON.stringify(inst.ecarts));
   });
 
   test('config.modification : seules les valeurs qui changent, un jeton jamais en clair', async () => {

@@ -94,8 +94,13 @@ function etat({ port: portVu = null } = {}) {
     if (nb && !vv.exceptions_expirent_le) ecarts.push('exceptions-sans-expiration');
     if (nb && vv.exceptions_expirent_le && Date.parse(vv.exceptions_expirent_le) <= Date.now()) ecarts.push('exceptions-expirees');
   }
+  // B4 : une installation que ce compte peut modifier, une version ou une empreinte hors de la politique.
+  const installation = require('../core/installation');
+  ecarts.push(...installation.ecarts());
   return {
     mergerie: version,
+    // B4 : version, racine, empreinte du code et dossiers modifiables — null hors politique.
+    installation: installation.etat(),
     politique: { etat: p.etat, version: p.version, organisation: p.organisation, expire_le: p.expire_le, signee: p.etat === 'appliquee' },
     mode: p.etat === 'appliquee' ? 'gere' : p.etat === 'restreint' ? 'restreint' : 'libre',
     agent: { backend, autorises: politique.parametre('agents', 'backends_autorises') || null, version: info ? info.version : null, empreinte: info ? info.empreinte : null, bloque: blocage ? blocage.motif : null },

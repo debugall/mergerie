@@ -75,5 +75,6 @@
              "ca": "-----BEGIN CERTIFICATE-----\nremplacez-moi par l'autorité (PEM) du SIEM si elle est interne\n-----END CERTIFICATE-----\n" },
   "secrets": { "coffre_obligatoire": true, "expiration_obligatoire": true },
   "mises_a_jour": { "autorisees": false },
+  "installation": { "version_min": "4.3.0", "empreintes": ["0000000000000000000000000000000000000000000000000000000000000000"] },
   "forges": { "hotes_autorises": ["gitlab.acme.fr", "github.com", "jira.acme.fr"] }
 }

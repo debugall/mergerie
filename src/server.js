@@ -340,6 +340,15 @@ function annoncerPolitique() {
   if (require('./core/jetonlocal').demarrerRotation()) console.log(`  politique : jeton local renouvelé toutes les ${politique.parametre('reseau', 'rotation_jeton_minutes')} min`);
   const tls = tlsnonsur.etat();
   if (e.etat === 'absente') return;
+  /* B4 : l'empreinte du code, calculée en arrière-plan sous politique ; l'état de conformité repart quand elle est
+     connue (le SIEM repère une copie non homologuée). */
+  require('./core/installation').calculer()
+    .then(() => {
+      const ec = require('./core/installation').ecarts();
+      if (ec.length) console.log(`  ⚠ politique : installation — ${ec.join(', ')}`);
+      require('./agent/etat-conformite').annoncer();
+    })
+    .catch((err) => console.log(`[installation] ${err.message}`));
   if (tls.retirees.length) console.log(`  ⚠ politique : ${tls.retirees.join(', ')} ignorée(s), la vérification TLS reste active`);
   /* P2 : la version et l'empreinte du binaire par défaut, relues dès maintenant, hors de tout lancement — le
      premier lancement trouve le cache prêt, même sur une machine chargée. */

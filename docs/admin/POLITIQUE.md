@@ -97,6 +97,7 @@ poste démarre en mode restreint. Elle ne peut pas désactiver une politique pr�
   "retention": { "historique_jours": 90, "mr_jours": 180, "categories": { "sessions": 90, "reviews": 365 } },
   "secrets": { "coffre_obligatoire": true, "expiration_obligatoire": true },
   "mises_a_jour": { "autorisees": false },
+  "installation": { "version_min": "4.3.0", "empreintes": ["<sortie de `mergerie empreinte`>"] },
   "forges": { "hotes_autorises": ["gitlab.acme.fr", "jira.acme.fr"] }
 }
 ```
@@ -130,6 +131,7 @@ politique en disparaît : mode restreint, raison `absente`, jamais un retour sil
 | `verificateurs.*` (autres clés) | liste blanche de commandes, HOME jetable, isolation système, réseau, limites (voir *Vérificateurs*) |
 | `pipelines.actifs: false` | les pipelines sont coupés : aucun déclencheur, et par l'API aucune création, aucun import, aucun lancement ni rejeu ; les lancements ouverts sont gelés et reprennent au retrait. Arrêter reste permis |
 | `mises_a_jour.autorisees: false` | aucun code chargé en ligne : installation d'un plugin depuis git et mise à jour d'un plugin refusées (Mergerie ne se met jamais à jour seul) ; installer depuis un dossier du poste reste permis |
+| `installation.version_min`, `installation.empreintes` | une version de Mergerie plus ancienne, ou un code dont l'empreinte n'est pas listée : un **écart** (`installation-version`, `installation-empreinte`), jamais un blocage. Voir *Installation de Mergerie* |
 | `retention.historique_jours`, `retention.mr_jours` | la rétention de l'historique et des MR fermées est imposée |
 | `agents.backends_autorises` | un backend hors liste est refusé à l'enregistrement **et au lancement**, sans bascule vers un autre |
 | `agents.args_interdits` | une option interdite est refusée à l'enregistrement et au lancement ; absente, sous `agents.mode: "secure"`, le défaut est `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls`, `--yolo`, `--config-dir`, `--additional-mcp-config` |
@@ -677,6 +679,49 @@ met en mode restreint), puis la politique et sa signature **ensemble**.
 - **Contrôler** : `conformite.etat` dans le SIEM (version appliquée, écarts) ; `politique.chargement` à chaque
   bascule.
 
+## Installation de Mergerie (revue RSSI, B4)
+
+**Ce que le mode administré est, et n'est pas.** Mergerie tourne sous le compte de l'utilisateur. Installé par lui
+(`npm`, `npx`, un clone), son code lui appartient : il peut le modifier, lancer une version antérieure qui ignore la
+politique, ou une seconde copie, et le jeton de forge reste le sien dans tous les cas. Le mode administré est donc
+un **garde-fou pour un utilisateur coopératif** et une **barrière contre l'agent** (et le code des dépôts qu'il
+manipule) — **pas un contrôle opposable à l'utilisateur**. Le rendre opposable demande, côté poste, l'installation
+verrouillée et le contrôle d'applications décrits ci-dessous.
+
+**Ce que Mergerie rend visible, sous politique seulement** (jamais un blocage : une copie modifiée retirerait aussi
+le contrôle) :
+
+- au démarrage et à chaque bascule, l'**empreinte SHA-256 du code** (les fichiers publiés du paquet :
+  `package.json`, `bin/`, `src/`, `public/`, `plugins/`, `sdk/`…), sa version, sa racine et la version de Node
+  partent dans l'**état de conformité** (`GET /api/conformite`, événement d'audit `conformite.etat`). Le SIEM
+  repère une version ou une empreinte non homologuée — et un poste qui ne l'envoie pas se voit par son silence ;
+- écart **`installation-modifiable`** : le compte courant peut écrire dans le dossier du code, dans son `src/` ou
+  dans le dossier de Node ;
+- écart **`installation-version`** sous `installation.version_min` ;
+- écart **`installation-empreinte`** quand `installation.empreintes` est posée et que l'empreinte n'y est pas.
+  `mergerie empreinte`, lancé sur la copie homologuée, donne la valeur à inscrire (une par version déployée).
+
+**Installation verrouillée (procédure, pas de paquet fourni).** La DSI installe Mergerie **et Node** dans un dossier
+que l'utilisateur ne peut pas modifier, puis le déploie par son outil de gestion de postes :
+
+1. macOS / Linux : `sudo npm install -g --prefix /opt/mergerie mergerie@<version>` avec un Node installé par la DSI
+   (`/opt/mergerie/node`), propriétaire root, droits `755` sur les dossiers et `644` sur les fichiers ; un lien
+   `/usr/local/bin/mergerie` vers `/opt/mergerie/bin/mergerie`. Windows : `C:\Program Files\Mergerie`, ACL
+   `Administrators` et `SYSTEM` seuls en écriture, `Users` en lecture et exécution.
+2. `mergerie empreinte` sur cette copie ; l'empreinte et la version vont dans `installation.empreintes` et
+   `installation.version_min` de la politique.
+3. Les données restent dans `~/.mergerie/data` (propres à l'utilisateur) : seul le code est verrouillé.
+4. Vérifier sur un poste : `GET /api/conformite` → `installation.modifiable` vide, aucun écart `installation-*`.
+
+**Le complément attendu côté poste**, sans lequel la copie de l'utilisateur reste possible :
+
+- **contrôle d'applications** (AppLocker ou WDAC sous Windows, Santa sous macOS, fapolicyd sous Linux, ou un EDR) :
+  n'autoriser que le Node et le Mergerie installés par la DSI, refuser un `node` lancé depuis le dossier de
+  l'utilisateur ;
+- **jetons de forge à portée minimale** (lecture et écriture du dépôt, pas d'administration, expiration courte :
+  `secrets.expiration_obligatoire`), pour que ce qu'une copie non homologuée peut faire reste borné par la forge ;
+- surveillance, côté SIEM, des postes dont l'empreinte n'est pas homologuée ou qui n'envoient plus d'état.
+
 ## Windows : les droits du dossier
 
 Sous Windows, Node.js ne sait pas lire le propriétaire d'un fichier (`fs.stat()` rend toujours 0) : Mergerie lit
@@ -717,5 +762,8 @@ pas normalement — elles se jouent sur la CI et sur un poste sans politique.
   `node scripts/rapport-acl.js` (ACE directe, héritée, groupe non administrateur) — le même script, sur macOS et
   Linux, prouve l'ACL directe, l'ACL héritée et le refus quand l'outil de lecture manque, et écrit son rapport dans
   `dist/rapport-acl/`.
-- Le mode administré protège contre un utilisateur qui n'est **pas administrateur** de son poste ; un
-  administrateur local peut remplacer le binaire de Mergerie.
+- Le mode administré **n'est pas opposable à l'utilisateur** : Mergerie tourne sous son compte, et une copie qu'il
+  installe ou modifie lui-même peut ignorer la politique (voir *Installation de Mergerie*). C'est un garde-fou pour
+  un utilisateur coopératif et une barrière contre l'agent. Une installation verrouillée par la DSI et un contrôle
+  d'applications le rendent opposable à un utilisateur non administrateur ; un administrateur local peut toujours
+  remplacer le code et Node.

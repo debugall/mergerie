@@ -21,8 +21,8 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 const arg = process.argv[2];
-if (arg && !['demo', 'token', 'lien', 'audit', 'secrets'].includes(arg)) {
-  console.error(`usage : mergerie [demo|token|lien|audit verifier|secrets purge]\n  demo   base fictive, IA simulée, aucun jeton\n  token  affiche le jeton de session local (pour un curl à la main)\n  lien   affiche un lien d'accès à usage unique (sous politique, la page n'en accepte pas d'autre)\n  audit verifier  vérifie la chaîne du journal d'audit (lecture seule)\n  secrets purge   « oublier ce poste » : efface jetons, coffre et secrets (--phrase "oublier ce poste")\n  (rien) l'outil sur ~/.mergerie/data — MERGERIE_DATA_DIR pour choisir ailleurs`);
+if (arg && !['demo', 'token', 'lien', 'empreinte', 'audit', 'secrets'].includes(arg)) {
+  console.error(`usage : mergerie [demo|token|lien|empreinte|audit verifier|secrets purge]\n  demo   base fictive, IA simulée, aucun jeton\n  token  affiche le jeton de session local (pour un curl à la main)\n  lien   affiche un lien d'accès à usage unique (sous politique, la page n'en accepte pas d'autre)\n  empreinte  version et empreinte SHA-256 de ce Mergerie (pour \`installation.empreintes\` de la politique)\n  audit verifier  vérifie la chaîne du journal d'audit (lecture seule)\n  secrets purge   « oublier ce poste » : efface jetons, coffre et secrets (--phrase "oublier ce poste")\n  (rien) l'outil sur ~/.mergerie/data — MERGERIE_DATA_DIR pour choisir ailleurs`);
   process.exit(arg === '--help' || arg === '-h' ? 0 : 2);
 }
 const demo = arg === 'demo';
@@ -62,7 +62,9 @@ if (arg === 'lien') {
   process.env.MERGERIE_DATA_DIR = dataDir;
   const imposes = require(path.join(ROOT, 'src', 'core', 'politique.js')).parametre('reseau', 'port');
   const port = Number(process.env.PORT || imposes || 4319);
-  fetch(`http://localhost:${port}/api/jeton/amorce`, { method: 'POST', headers: { authorization: `Bearer ${jeton}` } })
+  /* 127.0.0.1, jamais `localhost` (revue) : résolu en `::1`, il enverrait le jeton à qui écouterait là sur ce port — un autre
+     compte d'une machine partagée —, le serveur n'écoutant que sur 127.0.0.1. */
+  fetch(`http://127.0.0.1:${port}/api/jeton/amorce`, { method: 'POST', headers: { authorization: `Bearer ${jeton}` } })
     .then(async (res) => {
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d.url) { console.error(`✗ ${d.error || res.statusText}`); process.exit(1); }
@@ -70,6 +72,18 @@ if (arg === 'lien') {
       process.exit(0);
     })
     .catch((e) => { console.error(`✗ serveur injoignable sur le port ${port} (${(e.cause && e.cause.code) || e.message})`); process.exit(1); });
+}
+
+/* `mergerie empreinte` (revue RSSI, B4) : ce que la DSI inscrit dans `installation.empreintes` — calculé sur le code
+   installé, comme le serveur le calcule sous politique. Rien d'autre n'est chargé. */
+if (arg === 'empreinte') {
+  const inst = require(path.join(ROOT, 'src', 'core', 'installation.js'));
+  inst.calculerEmpreinte().then((r) => {
+    console.log(`version   ${require(path.join(ROOT, 'package.json')).version}`);
+    console.log(`empreinte ${r.empreinte}`);
+    console.log(`fichiers  ${r.fichiers} (${ROOT})`);
+    process.exit(0);
+  }).catch((e) => { console.error(`✗ ${e.message}`); process.exit(1); });
 }
 
 /* `mergerie audit verifier` : la chaîne du journal d'audit (P6), en lecture seule — rien d'autre de `src/` n'est
@@ -225,7 +239,7 @@ function creerEnvSiAbsent() {
 /* On l'écrit AVANT de le lire — c'est tout l'objet de l'opération : le premier lancement doit
    partir avec les bons réglages, pas au lancement suivant. */
 /* `secrets purge` s'arrête de lui-même (asynchrone) : le serveur ne part pas derrière lui. */
-if (arg !== 'secrets' && arg !== 'lien') lancer();
+if (!['secrets', 'lien', 'empreinte'].includes(arg)) lancer();
 
 function lancer() {
   const neuf = demo ? null : creerEnvSiAbsent();
