@@ -77,6 +77,7 @@ function localGitTags(d) {
     : (note ? tr(`local.git.note.${note}`) : '');
   return `${d.git_status ? `<span class="tag">${esc(tr(`local.git.status.${d.git_status}`))}</span>` : ''}`
     + `${d.mr_iid ? (d.mr_url ? `<a class="tag" href="${esc(safeUrl(d.mr_url))}" target="_blank" rel="noopener noreferrer">MR !${d.mr_iid} ↗</a>` : `<span class="tag">MR !${d.mr_iid}</span>`) : ''}`
+    + `${d.mr_iid && d.mr_merged ? `<span class="tag merged">${esc(tr('task.tag.merged'))}</span>` : ''}`
     + `${noteTxt ? `<span class="muted" title="${esc(noteTxt)}">${svgIco('alert')} ${esc(noteTxt)}</span>` : ''}`;
 }
 
