@@ -124,7 +124,7 @@ function atlDepotAller(cle) {
   ATL.etat = null; ATL.mergerOuvert = false;
   ATL.onglet = v.onglet || ATL.onglet || 'modifs';
   ATL.choisis = new Set(v.choisis || []); ATL.fichier = v.fichier || null;
-  ATL.message = v.message || ''; ATL.filtre = v.filtre || '';
+  ATL.message = v.message || ''; ATL.filtre = v.filtre || ''; ATL.messageOp = null;
   atlStashReinit(); atlLogReinit(); atlArbReinit(); atlChronoReinit(); atlRechReinit(v.recherche);
   atlDepotsMemoriser();
   atlDepotsRendre();
@@ -147,7 +147,7 @@ function atlDepotFermer(cle) {
   const voisin = atlDepots[i] || atlDepots[i - 1];
   ATL.projet = ''; ATL.etat = null;
   if (voisin) { atlDepotAller(atlCle(voisin.rootId, voisin.projet)); return; }
-  ATL.choisis.clear(); ATL.fichier = null; ATL.message = ''; ATL.filtre = '';
+  ATL.choisis.clear(); ATL.fichier = null; ATL.message = ''; ATL.filtre = ''; ATL.messageOp = null;
   atlDepotsMemoriser();
   atlDepotsRendre();
   $('#atlCorps').innerHTML = emptyState({ icon: 'branch', title: esc(tr('git.atelier.depot.none')), text: esc(tr('git.atelier.depot.none-text')) });

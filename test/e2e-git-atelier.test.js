@@ -501,11 +501,41 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await surDisque(() => lire('fusion.txt') === 'un\nDEUX-main\nDEUX-theme\ntrois\nQUATRE\ncinq\nsix\n', 'résultat écrit');
     assert.ok(statut().includes('M  fusion.txt'), 'indexé : résolu');
     await page.waitForFunction(() => /Tous les conflits sont résolus/.test((document.querySelector('#atlCorps .atl-operation') || {}).textContent || ''));
-    assert.equal((await bulle('#atlOpTerminer')).cmd, 'git commit --no-edit');
+    // Comme `git commit` au terminal : le message préparé par git, la liste des conflits en commentaire.
+    await page.waitForFunction(() => /# Conflicts:/.test(document.querySelector('#atlMessage').value));
+    const propose = await page.locator('#atlMessage').inputValue();
+    assert.match(propose, /^Merge branch 'theme'/);
+    assert.match(propose, /#\s+fusion\.txt/, 'le fichier qui était en conflit est listé');
+    assert.equal(await page.locator('#atlCommit').isDisabled(), false, 'le commit termine le merge, sans case à cocher');
+    assert.equal((await bulle('#atlOpTerminer')).cmd, 'git commit --no-edit --cleanup=strip');
     await page.locator('#atlOpTerminer').click();
     await surDisque(() => !enMerge(), 'merge terminé');
     assert.equal(g('rev-list', '--parents', '-n1', 'HEAD').trim().split(' ').length, 3, 'un commit de merge');
+    assert.equal(g('log', '-1', '--format=%B').trim(), "Merge branch 'theme'", 'les lignes # sont retirées du message');
     await page.waitForFunction(() => !document.querySelector('#atlCorps .atl-operation'));
+    await page.waitForFunction(() => document.querySelector('#atlMessage').value === '', 'le message du merge s’en va avec lui');
+  });
+
+  /* Le geste du terminal : conflits résolus, `git commit` — message pré-rempli, retouché, et TOUT l'index part. */
+  test('conflits résolus : « Commiter » termine le merge avec le message retouché, l’index entier, sans les lignes #', async () => {
+    preparerConflit('theme3');
+    await relire();
+    await mergerDepuisLEntete('theme3');
+    fs.writeFileSync(path.join(dir, 'fusion.txt'), 'un\nDEUX-résolu\ntrois\nQUATRE\ncinq\nsix\n');
+    g('add', 'fusion.txt');
+    await relire();
+    await page.waitForFunction(() => /# Conflicts:/.test(document.querySelector('#atlMessage').value)
+      && !document.querySelector('#atlCommit').disabled);
+    assert.match(await page.locator('#atlCommitCompte').textContent(), /Tout l’index/);
+    assert.match((await bulle('#atlCommit')).cmd, /^git commit -q --cleanup=strip -m "Merge branch 'theme3'/);
+    const propose = await page.locator('#atlMessage').inputValue();
+    await page.locator('#atlMessage').fill(propose.replace("Merge branch 'theme3'", 'Merge theme3 : DEUX résolu à la main'));
+    await page.locator('#atlCommit').click();
+    await surDisque(() => !enMerge(), 'merge terminé par le commit');
+    assert.equal(g('rev-list', '--parents', '-n1', 'HEAD').trim().split(' ').length, 3, 'un commit de merge');
+    assert.equal(g('log', '-1', '--format=%B').trim(), 'Merge theme3 : DEUX résolu à la main');
+    assert.deepEqual(statut().filter((l) => !l.startsWith('??')), [], 'tout l’index est parti');
+    await page.waitForFunction(() => document.querySelector('#atlMessage').value === '');
   });
 
   test('un conflit se règle aussi d’un côté entier ; un merge s’abandonne', async () => {

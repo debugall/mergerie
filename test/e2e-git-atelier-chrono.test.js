@@ -311,6 +311,38 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     assert.equal(g('rev-parse', 'cible-c^2'), surOrigin, 'le merge prend la version d’origin');
   });
 
+  /* « Merger origin/<branche> ici » sur un conflit : l'écran envoyait `develop` au lieu d'`origin/develop`, et le
+     serveur, qui cherche `refs/remotes/<nom>`, répondait « nom de branche invalide ». */
+  test('origin/<branche> en conflit : « Merger … ici » lance le merge de la version d’origin', async () => {
+    const w = (...a) => git(distant.work, a).trim();
+    w('checkout', '-q', 'collegue');
+    fs.writeFileSync(path.join(distant.work, 'avance.txt'), 'le collègue aussi\n');
+    w('add', '-A'); w('commit', '-qm', 'collègue : avance.txt'); w('push', '-q', 'origin', 'collegue');
+    const surOrigin = git(distant.bare, ['rev-parse', 'collegue']).trim();
+    w('checkout', '-q', 'main');
+    // Ici, une branche courante qui a son propre avance.txt : le merge de la version d'origin tombe en conflit.
+    g('checkout', '-q', 'cible-c');
+    fs.writeFileSync(path.join(dir, 'avance.txt'), 'ici autrement\n');
+    g('add', '-A'); g('commit', '-qm', 'ici : avance.txt');
+
+    await recharge();
+    await ligne('cible-c').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-frise-recup-ouvrir]').click();
+    await page.locator('.git-frise-pop .cb-search[data-combo="git-frise-src"]').fill('origin/collegue');
+    await page.locator('.git-frise-pop .combo-opt[data-v="origin/collegue"]').click();
+    await page.locator('.git-frise-pop [data-frise-recup-verif]').click();
+    const merger = page.locator('.git-frise-pop [data-atl-recup-merger]');
+    await merger.waitFor();
+    assert.match(await page.locator('.git-frise-pop .git-frise-recup-res').textContent(), /conflit/);
+    await merger.click();
+    await attendreServeur(() => fs.existsSync(path.join(dir, '.git', 'MERGE_HEAD')), 'merge en cours, en conflit');
+    assert.equal(fs.readFileSync(path.join(dir, '.git', 'MERGE_HEAD'), 'utf8').trim(), surOrigin, 'la version d’origin');
+    await page.waitForFunction(() => ATL.etat && ATL.etat.operation);
+    g('merge', '--abort');
+    g('checkout', '-q', 'main');
+    await page.evaluate(() => atlCharger());
+  });
+
   test('supprimer une branche locale : la confirmation compte ses commits seuls et donne de quoi la recréer', async () => {
     g('checkout', '-b', 'jetable');
     fs.writeFileSync(path.join(dir, 'jetable.txt'), 'x\n');

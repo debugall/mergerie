@@ -12,7 +12,11 @@
 const ATL = {
   rootId: null, projet: '', etat: null, onglet: 'modifs',
   choisis: new Set(), fichier: null, message: '', filtre: '', jeton: 0, mergerOuvert: false, pleinEcran: false,
+  messageOp: null,   // le message de git (MERGE_MSG) posé dans le champ : tant qu'on n'y a pas touché, il le suit
 };
+/* Un merge, un cherry-pick ou un revert en cours : il se termine par UN commit de l'index entier, comme `git commit`
+   au terminal, avec le message que git a préparé (`.git/MERGE_MSG`, la liste des conflits en commentaire). */
+const atlOpCommit = () => { const op = ATL.etat && ATL.etat.operation; return op && typeof op.message === 'string' ? op : null; };
 const ATL_MEMO = 'aidevtools_git_atelier';
 const atlMemo = () => { try { return JSON.parse(localStorage.getItem(ATL_MEMO) || '{}'); } catch { return {}; } };
 function atlMemoriser(patch) {
@@ -68,6 +72,7 @@ function atlCmdsAnnuler(chemins) {
 function atlCmdCommit() {
   const m = String(ATL.message || '').trim();
   const court = m.split('\n')[0].slice(0, 60) + (m.length > 60 || m.includes('\n') ? '…' : '');
+  if (atlOpCommit()) return `git commit -q --cleanup=strip -m "${(court || tr('git.atelier.tip.message-ph')).replace(/"/g, '\\"')}"`;
   const ch = [...ATL.choisis];
   const liste = ch.length ? atlListe(atlAvecOrigines(ch)) : tr('git.atelier.tip.files-ph');
   return `git add -A -- ${liste}\ngit commit -q -m "${(court || tr('git.atelier.tip.message-ph')).replace(/"/g, '\\"')}" --only -- ${liste}`;
@@ -110,6 +115,12 @@ async function atlCharger({ silencieux = false } = {}) {
   if (jeton !== ATL.jeton) return;
   fini();
   ATL.etat = d;
+  /* Le message préparé par git, dans le champ — sauf si on y a écrit autre chose. L'opération finie, le message
+     qu'elle avait posé (et qu'on n'a pas retouché) s'en va avec elle. */
+  const prepare = d.operation && typeof d.operation.message === 'string' ? d.operation.message : null;
+  if (prepare !== null && (!ATL.message.trim() || ATL.message === ATL.messageOp)) ATL.message = prepare;
+  else if (prepare === null && ATL.messageOp !== null && ATL.message === ATL.messageOp) ATL.message = '';
+  ATL.messageOp = prepare;
   atlDepotsMajCourant(d);           // la pastille de son onglet suit ce qu'on vient de lire
   const presents = new Set(d.files.map((f) => f.path));
   for (const p of [...ATL.choisis]) if (!presents.has(p)) ATL.choisis.delete(p);
@@ -167,7 +178,7 @@ function atlMergerHtml(d) {
 /* Une opération arrêtée (merge, rebase, cherry-pick, revert, stash appliqué avec conflits) : ce
    qu'elle est, combien de conflits restent, et les deux portes — terminer, abandonner. */
 const ATL_OP_CMD = {
-  merge: ['git commit --no-edit', 'git merge --abort'],
+  merge: ['git commit --no-edit --cleanup=strip', 'git merge --abort'],
   rebase: ['git rebase --continue', 'git rebase --abort'],
   'cherry-pick': ['git cherry-pick --continue', 'git cherry-pick --abort'],
   revert: ['git revert --continue', 'git revert --abort'],
@@ -321,10 +332,15 @@ function atlMajSelection() {
   }
   for (const b of $$('#atlGrille [data-atl-sel]')) b.disabled = !n;
   // Commiter = les fichiers cochés : le bouton et son compte suivent les cases.
+  // En plein merge : tout l'index, quelles que soient les cases — et seulement une fois les conflits résolus.
+  const op = atlOpCommit();
   const commit = $('#atlCommit');
-  if (commit) { commit.disabled = !n; majTip(commit, commit.dataset.tip, atlCmdCommit()); }
+  if (commit) { commit.disabled = op ? op.conflits > 0 : !n; majTip(commit, commit.dataset.tip, atlCmdCommit()); }
   const pied = $('#atlCommitCompte');
-  if (pied) pied.textContent = n ? tr('git.atelier.commit-n', { n, count: n }) : tr('git.atelier.commit-none');
+  if (pied) {
+    pied.textContent = op ? tr(op.conflits ? 'git.atelier.commit-op-conflits' : 'git.atelier.commit-op', { op: tr(`git.atelier.op.nom-${op.type}`) })
+      : n ? tr('git.atelier.commit-n', { n, count: n }) : tr('git.atelier.commit-none');
+  }
   atlBullesSelection();
 }
 
@@ -403,10 +419,13 @@ async function atlIndexer(chemins, retirer, btn) {
 async function atlCommiter(btn) {
   const message = ($('#atlMessage') || {}).value || '';
   if (!message.trim()) { toast(tr('err.atelier.message-required'), true); $('#atlMessage').focus(); return; }
-  const paths = atlCheminsChoisis();
-  if (!paths.length) { toast(tr('err.atelier.no-file'), true); return; }
-  const r = await atlGeste(btn, () => atlPost('commit', { message, paths }));
+  const op = atlOpCommit();
+  const paths = op ? [] : atlCheminsChoisis();
+  if (!op && !paths.length) { toast(tr('err.atelier.no-file'), true); return; }
+  // En plein merge, pas de `paths` : le serveur commite l'index entier, comme `git commit`.
+  const r = await atlGeste(btn, () => atlPost('commit', op ? { message } : { message, paths }));
   if (!r) return;
+  if (op) ATL.choisis.clear();
   for (const p of paths) ATL.choisis.delete(p);
   ATL.message = '';
   ATL.logCharge = false;
@@ -499,7 +518,9 @@ async function atlOperation(geste, btn) {
     title: tr('git.atelier.op.abort-title'), text: tr(`git.atelier.op.abort-text-${op.type === 'stash' ? 'stash' : 'git'}`),
     detail: tr(`git.atelier.op.${op.type}`, { ours: op.ours || '', theirs: op.theirs || '', branche: op.branche || '' }), confirmLabel: tr('git.atelier.op.abort'),
   })) return;
-  const r = await atlGeste(btn, () => atlPost(geste === 'abandonner' ? 'abandonner' : 'continuer'));
+  // Terminer : avec le message du champ (celui de git, peut-être retouché), comme le `git commit` qui suit la résolution.
+  const corpsOp = geste !== 'abandonner' && atlOpCommit() ? { message: ATL.message } : {};
+  const r = await atlGeste(btn, () => atlPost(geste === 'abandonner' ? 'abandonner' : 'continuer', corpsOp));
   if (!r) return;
   if (geste === 'abandonner') toast(tr('git.atelier.op.aborted'));
   else if (r.conflits) toast(tr('git.atelier.op.next-conflicts', { n: r.conflits, count: r.conflits }), true);

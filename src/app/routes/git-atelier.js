@@ -115,7 +115,8 @@ app.post('/api/git/atelier/resoudre', wrap(async (req, res) => {
   res.json(await fusion.resoudre(...projet(b), { path: String(b.path || ''), texte: typeof b.texte === 'string' ? b.texte : undefined, garder: b.garder, eol: b.eol }));
 }));
 app.post('/api/git/atelier/continuer', wrap(async (req, res) => {
-  res.json(await fusion.continuer(...projet(corps(req))));
+  const b = corps(req);
+  res.json(await fusion.continuer(...projet(b), { message: typeof b.message === 'string' ? b.message : undefined }));
 }));
 app.post('/api/git/atelier/abandonner', wrap(async (req, res) => {
   res.json(await fusion.abandonner(...projet(corps(req))));

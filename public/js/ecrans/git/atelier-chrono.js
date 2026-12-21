@@ -151,11 +151,13 @@ async function atlChronoRecup(pop, quoi, btn) {
     const nomSource = source.startsWith('origin/') ? source.slice(7) : source;
     const s = d.branches.find((x) => x.name === nomSource);
     if (d.courante !== cible) {
-      const r = await atlGeste(btn, () => atlPost('seplacer', c && !c.local ? { distante: cible } : { branche: cible }));
+      // Une branche distante se nomme `origin/<nom>` pour le serveur (`refs/remotes/origin/<nom>`).
+      const r = await atlGeste(btn, () => atlPost('seplacer', c && !c.local ? { distante: `origin/${cible}` } : { branche: cible }));
       if (!r) return;
     }
     pop.remove();
-    await atlMerger(btn, `${source.startsWith('origin/') && s && s.distante || (s && !s.local) ? 'R' : 'L'}:${nomSource}`);
+    const distante = (source.startsWith('origin/') && s && s.distante) || (s && !s.local);
+    await atlMerger(btn, distante ? `R:origin/${nomSource}` : `L:${nomSource}`);
     return;
   }
   if (quoi === 'go' && !await confirmDialog({
