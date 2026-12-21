@@ -128,6 +128,13 @@ cd ../mergerie_site && npm run deploy                        # le site relit ver
 Le script de publication refuse tout seul hors de `main`, d'un arbre propre ou d'un HEAD non
 tagué, et répète `npx mergerie demo` depuis un dossier vide avant de publier.
 
+**Version présentée à l'homologation (mode administré)** — seulement si l'utilisateur le demande : ce n'est pas une
+étape des versions ordinaires. Suivre `docs/admin/CHAINE-APPROVISIONNEMENT.md` § *Une version présentée à
+l'homologation* : `node scripts/homologation.js --executer` sur le commit de `main`, les cinq preuves externes
+(`--consigner`, produites par l'utilisateur sur les postes du pilote), commit du seul dossier d'homologation, étiquette
+**signée** (`git tag -s`, pas `-a`), puis `node scripts/homologation.js --exiger` — qui doit réussir avant toute
+publication. Ne jamais consigner une preuve qu'on n'a pas vue produite.
+
 ## 7. Notes de release
 
 Proposer un texte tiré de la section `[X.Y.Z]` du CHANGELOG — trois à cinq points, les

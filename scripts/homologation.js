@@ -13,8 +13,10 @@
  *   node scripts/homologation.js --consigner <preuve> <rapport>
  *                                            joint une preuve EXTERNE (poste réel, CLI réel, SIEM réel) au commit
  *                                            courant : `docs/admin/preuves/<preuve>.json`. Preuves : voir PREUVES.
- *   node scripts/homologation.js --exiger    échoue si les résultats ne sont pas ceux du commit courant propre, ou si
- *                                            une preuve externe manque ou concerne un autre commit (avant une livraison)
+ *   node scripts/homologation.js --exiger    avant une livraison homologuée : échoue si les résultats ne sont pas ceux
+ *                                            d'un commit de `main` dont HEAD ne diffère que par le dossier d'homologation,
+ *                                            si une preuve externe manque ou vise un autre commit, ou si HEAD n'a pas
+ *                                            d'étiquette `v*` signée (`git verify-tag`)
  *
  * Ne charge rien de `src/`. Pour chaque action : le fichier modifié, le mécanisme, le test, le résultat obtenu. */
 const fs = require('node:fs');
@@ -34,6 +36,36 @@ const PREUVES = {
   'windows': 'Poste Windows du pilote — rapport ACL (`scripts/rapport-acl.js`) et refus des vérificateurs isolés',
   siem: 'SIEM réel — réception, blocage sur retard (`audit.bloquer_si_retard`), reprise après coupure',
 };
+/* LES PROPRIÉTAIRES DU CODE DE SÉCURITÉ (revue RSSI, B3) : un fichier par forge, chacun avec l'identifiant qu'elle
+   connaît. `--check` exige les deux, avec exactement ces chemins (chacun existant) et ce propriétaire, et chaque chemin
+   cité dans `docs/admin/CHAINE-APPROVISIONNEMENT.md`. */
+const CODEOWNERS = { '.gitlab/CODEOWNERS': '@amady', '.github/CODEOWNERS': '@debugall' };
+const CHEMINS_SENSIBLES = ['/src/core/politique.js', '/src/core/jetonlocal.js', '/src/core/tlsnonsur.js', '/src/core/installation.js',
+  '/src/app/middleware/jeton-local.js', '/src/agent/git-garde*.js', '/src/agent/conformite.js', '/src/agent/preuve-copilot.js',
+  '/src/agent/policy.js', '/src/verify/isolation.js', '/src/verify/relais-reseau.js', '/src/data/audit*.js', '/docs/admin/',
+  '/scripts/publish-npm.sh', '/scripts/chaine-approvisionnement.js', '/scripts/homologation.js', '/.github/workflows/',
+  '/.github/CODEOWNERS', '/.gitlab/CODEOWNERS'];
+function verifierCodeowners() {
+  const erreurs = [];
+  const existe = (c) => {
+    const rel = c.replace(/^\//, '');
+    if (!rel.includes('*')) return fs.existsSync(path.join(RACINE, rel));
+    const re = new RegExp(`^${path.basename(rel).replace(/[.]/g, '\\.').replace(/\*/g, '.*')}$`);
+    try { return fs.readdirSync(path.join(RACINE, path.dirname(rel))).some((n) => re.test(n)); } catch { return false; }
+  };
+  for (const c of CHEMINS_SENSIBLES) if (!existe(c)) erreurs.push(`CODEOWNERS : ${c} n'existe pas`);
+  const doc = lire(path.join(RACINE, 'docs', 'admin', 'CHAINE-APPROVISIONNEMENT.md')) || '';
+  for (const c of CHEMINS_SENSIBLES) if (!doc.includes(`\`${c.replace(/^\//, '')}\``)) erreurs.push(`CHAINE-APPROVISIONNEMENT.md ne cite pas \`${c.replace(/^\//, '')}\``);
+  for (const [f, qui] of Object.entries(CODEOWNERS)) {
+    const t = lire(path.join(RACINE, f));
+    if (t == null) { erreurs.push(`${f} absent`); continue; }
+    const regles = t.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
+    const chemins = regles.map((r) => r[0]);
+    if (JSON.stringify(chemins) !== JSON.stringify(CHEMINS_SENSIBLES)) erreurs.push(`${f} : chemins différents de CHEMINS_SENSIBLES`);
+    for (const r of regles) if (r.length !== 2 || r[1] !== qui) erreurs.push(`${f} : ${r[0]} doit appartenir à ${qui} seul`);
+  }
+  return erreurs;
+}
 /* La nature de chaque fichier de test : ce qu'il démontre, et ce qu'il ne fait que simuler. */
 const NATURE = (f) => (f === 'e2e-politique-copilot.test.js' ? 'intégration, faux CLI Copilot'
   : f.startsWith('unit-') ? 'unitaire' : 'intégration (serveur réel, base jetable)');
@@ -150,6 +182,22 @@ function lirePreuves() {
 }
 const gitDe = (...a) => { const r = spawnSync('git', a, { cwd: RACINE, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
 const arbreModifie = () => gitDe('status', '--porcelain', '--untracked-files=no') !== '';
+
+/* LE DOSSIER D'HOMOLOGATION (revue RSSI, B3) : les résultats et les preuves se commitent APRÈS le commit homologué —
+   HEAD n'est donc jamais ce commit. Il le reste tant que rien d'autre n'a changé depuis : seuls ces chemins. */
+const DOSSIER = ['docs/admin/homologation-resultats.json', 'docs/admin/HOMOLOGATION.md', 'docs/admin/preuves/'];
+const duDossier = (f) => DOSSIER.some((x) => (x.endsWith('/') ? f.startsWith(x) : f === x));
+/** Les fichiers changés entre `base` et HEAD hors du dossier d'homologation ; `null` si `base` n'est pas un ancêtre. */
+function horsDossierDepuis(base) {
+  if (!base || spawnSync('git', ['merge-base', '--is-ancestor', base, 'HEAD'], { cwd: RACINE }).status !== 0) return null;
+  return (gitDe('diff', '--name-only', base, 'HEAD') || '').split('\n').filter(Boolean).filter((f) => !duDossier(f));
+}
+/** Le commit homologué que HEAD représente : celui des résultats si seul le dossier a changé depuis, sinon HEAD. */
+function commitRepresente(r) {
+  const c = r && r.env && !r.env.brouillon ? r.env.commit : null;
+  const hors = horsDossierDepuis(c);
+  return hors && !hors.length ? c : gitDe('rev-parse', 'HEAD');
+}
 const fichiersTests = () => [...new Set(ACTIONS.flatMap((a) => a[4].map(([f]) => f)))];
 
 function generer(res) {
@@ -208,8 +256,9 @@ externes ci-dessous, et aucune case de la liste de validation n'est cochée sur 
 ## Preuves externes
 
 Jointes par \`node scripts/homologation.js --consigner <preuve> <rapport>\` dans \`docs/admin/preuves/\`, liées au
-commit où elles ont été produites ; \`--exiger\` échoue si l'une manque ou concerne un autre commit que celui des
-résultats ci-dessus.
+commit homologué ; \`--exiger\` échoue si l'une manque ou concerne un autre commit que celui des résultats ci-dessus, si
+ce commit n'est pas dans \`main\`, si quoi que ce soit d'autre que ce dossier a changé depuis, ou si HEAD ne porte pas
+d'étiquette \`v*\` signée. **L'avis de sécurité vaut pour ce commit étiqueté, pas pour une branche de travail.**
 
 | Preuve | Ce qu'elle démontre | État |
 |---|---|---|
@@ -278,7 +327,8 @@ if (process.argv.includes('--consigner')) {
     if (!r.ok || !etats.length || etats.some((e) => e === 'fuite' || e === 'non-tente')) { console.error('✗ preuve Copilot non réussie : rien de joint'); process.exit(1); }
   }
   fs.mkdirSync(PREUVES_DIR, { recursive: true });
-  const preuve = { preuve: id, commit: gitDe('rev-parse', 'HEAD'), arbre_modifie: arbreModifie(), date: new Date().toISOString(),
+  // Liée au commit homologué (celui des résultats) quand HEAD n'en diffère que par le dossier d'homologation.
+  const preuve = { preuve: id, commit: commitRepresente(res), arbre_modifie: arbreModifie(), date: new Date().toISOString(),
     systeme: `${os.type()} ${os.release()} (${process.platform}/${process.arch})`, source: path.basename(fichier), rapport: contenu };
   fs.writeFileSync(path.join(PREUVES_DIR, `${id}.json`), `${JSON.stringify(preuve, null, 2)}\n`);
   fs.writeFileSync(CIBLE, generer(res));
@@ -287,12 +337,25 @@ if (process.argv.includes('--consigner')) {
 }
 if (process.argv.includes('--exiger')) {
   const erreurs = [];
-  const head = gitDe('rev-parse', 'HEAD');
+  if (arbreModifie()) erreurs.push('arbre modifié : --exiger porte sur un commit');
   if (!res) erreurs.push('jamais exécuté : --executer');
   else {
     if (res.env.brouillon) erreurs.push('résultats en brouillon (arbre modifié)');
-    if (res.env.commit !== head) erreurs.push(`résultats du commit ${res.env.commit}, pas de ${head}`);
+    // HEAD = le commit homologué, plus le seul dossier d'homologation (résultats, preuves) commité ensuite.
+    const hors = horsDossierDepuis(res.env.commit);
+    if (hors === null) erreurs.push(`résultats du commit ${res.env.commit}, qui n'est pas un ancêtre de HEAD`);
+    else if (hors.length) erreurs.push(`modifié depuis le commit homologué ${res.env.commit.slice(0, 12)} : ${hors.slice(0, 10).join(', ')}${hors.length > 10 ? '…' : ''}`);
     if (res.env.total.fail) erreurs.push(`${res.env.total.fail} test(s) en échec`);
+    // Le commit livré : fusionné dans `main` (CI verte avant la fusion, branche protégée).
+    const dansMain = ['main', 'origin/main'].some((b) => gitDe('rev-parse', '--verify', '--quiet', b)
+      && spawnSync('git', ['merge-base', '--is-ancestor', res.env.commit, b], { cwd: RACINE }).status === 0);
+    if (!dansMain) erreurs.push(`le commit homologué ${res.env.commit.slice(0, 12)} n'est pas dans main`);
+  }
+  // L'étiquette de livraison, signée, sur ce commit : l'avis vaut pour elle, pas pour une branche de travail.
+  const etiquettes = (gitDe('tag', '--points-at', 'HEAD', '--list', 'v*') || '').split('\n').filter(Boolean);
+  if (!etiquettes.length) erreurs.push('aucune étiquette v* sur HEAD : git tag -s v<version>');
+  else if (!etiquettes.some((t) => spawnSync('git', ['verify-tag', t], { cwd: RACINE }).status === 0)) {
+    erreurs.push(`étiquette ${etiquettes.join(', ')} non signée ou signature non vérifiable (git verify-tag)`);
   }
   const preuves = lirePreuves();
   for (const id of Object.keys(PREUVES)) {
@@ -300,7 +363,7 @@ if (process.argv.includes('--exiger')) {
     else if (res && preuves[id].commit !== res.env.commit) erreurs.push(`preuve ${id} : commit ${preuves[id].commit}, pas ${res.env.commit}`);
   }
   if (erreurs.length) { console.error(`✗ ${erreurs.join('\n✗ ')}`); process.exit(1); }
-  console.log('✓ homologation complète pour ce commit');
+  console.log(`✓ homologation complète : commit ${res.env.commit.slice(0, 12)}, étiquette ${etiquettes.join(', ')}`);
   process.exit(0);
 }
 if (process.argv.includes('--executer')) {
@@ -338,6 +401,7 @@ if (process.argv.includes('--executer')) {
 const erreurs = verifier();
 if (process.argv.includes('--check')) {
   if (lire(CIBLE) !== generer(res)) erreurs.push('docs/admin/HOMOLOGATION.md ne correspond plus : node scripts/homologation.js');
+  erreurs.push(...verifierCodeowners());
   if (erreurs.length) { console.error(`✗ ${erreurs.join('\n✗ ')}`); process.exit(1); }
   console.log(`✓ homologation : ${ACTIONS.length} actions, chacune avec ses fichiers et ses tests`);
 } else {

@@ -41,8 +41,9 @@ externes ci-dessous, et aucune case de la liste de validation n'est cochée sur 
 ## Preuves externes
 
 Jointes par `node scripts/homologation.js --consigner <preuve> <rapport>` dans `docs/admin/preuves/`, liées au
-commit où elles ont été produites ; `--exiger` échoue si l'une manque ou concerne un autre commit que celui des
-résultats ci-dessus.
+commit homologué ; `--exiger` échoue si l'une manque ou concerne un autre commit que celui des résultats ci-dessus, si
+ce commit n'est pas dans `main`, si quoi que ce soit d'autre que ce dossier a changé depuis, ou si HEAD ne porte pas
+d'étiquette `v*` signée. **L'avis de sécurité vaut pour ce commit étiqueté, pas pour une branche de travail.**
 
 | Preuve | Ce qu'elle démontre | État |
 |---|---|---|

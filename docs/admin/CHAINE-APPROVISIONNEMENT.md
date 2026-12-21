@@ -50,25 +50,43 @@ d'homologation.
 (`managed`) :
 - aucune poussée directe — fusion par demande seulement, poussée forcée et suppression interdites ;
 - la CI (tests, `npm run check`, `check:docs`, job `chaine` : SBOM, audit, SAST) doit réussir avant la fusion ;
-- une approbation exigée, **par un propriétaire du code** pour les fichiers de sécurité. Fichier `CODEOWNERS` à poser
-  sur : `src/core/politique.js`, `src/agent/git-garde*.js`, `src/agent/conformite.js`, `src/agent/preuve-copilot.js`,
-  `src/agent/policy.js`, `src/verify/isolation.js`, `src/verify/relais-reseau.js`, `src/data/audit*.js`,
-  `docs/admin/`, `scripts/publish-npm.sh`, `scripts/chaine-approvisionnement.js`, `scripts/homologation.js`,
-  `.github/workflows/`.
+- une approbation exigée, **par un propriétaire du code** pour les fichiers de sécurité : `.gitlab/CODEOWNERS`
+  (`@amady`) et `.github/CODEOWNERS` (`@debugall`, le miroir) couvrent `src/core/politique.js`, `src/core/jetonlocal.js`,
+  `src/core/tlsnonsur.js`, `src/core/installation.js`, `src/app/middleware/jeton-local.js`, `src/agent/git-garde*.js`,
+  `src/agent/conformite.js`, `src/agent/preuve-copilot.js`, `src/agent/policy.js`, `src/verify/isolation.js`,
+  `src/verify/relais-reseau.js`, `src/data/audit*.js`, `docs/admin/`, `scripts/publish-npm.sh`,
+  `scripts/chaine-approvisionnement.js`, `scripts/homologation.js`, `.github/workflows/`, `.github/CODEOWNERS`,
+  `.gitlab/CODEOWNERS` (`npm run check:docs` échoue si les deux fichiers ou cette liste divergent). **Limite** : sur
+  GitLab gratuit, l'approbation obligatoire des propriétaires du code est une fonction Premium — le fichier y est
+  déclaratif ; elle s'applique sur GitHub (règle « Require review from Code Owners »). Avec un seul mainteneur,
+  l'approbation reste la sienne : la séparation des rôles demande un second mainteneur.
 - étiquettes `v*` protégées : seuls les mainteneurs nommés ci-dessous les créent.
 
 **Qui publie** : le mainteneur du dépôt, seul détenteur du compte npm à double facteur. Toute autre personne propose,
 ne publie pas.
 
-**Une version, dans l'ordre** :
+**Une version ordinaire, dans l'ordre** :
 1. `develop` → `main` par demande de fusion, CI verte, approbation.
-2. `node scripts/homologation.js --executer` sur le commit de `main` (arbre propre exigé), puis les preuves externes
-   (`--consigner`) ; `--exiger` doit réussir pour une version présentée à l'homologation.
-3. Étiquette **signée** sur ce commit : `git tag -s v<version>` ; la DSI vérifie par `git tag -v v<version>`. Le
-   commit étiqueté est celui des résultats d'homologation et du rapport de chaîne.
-4. `scripts/publish-npm.sh` : rapport de chaîne avant publication, publication, `--verifier-publie` après.
-5. Release : `dist/chaine/<version>/` (SBOM, rapport, archive, `SHA256SUMS`, `publie.json`) et le rapport SAST,
-   conservés avec la release ; la DSI reçoit le même jeu.
+2. Étiquette **signée** sur ce commit : `git tag -s v<version>` ; la DSI vérifie par `git tag -v v<version>`.
+3. `scripts/publish-npm.sh` : rapport de chaîne avant publication, publication, `--verifier-publie` après.
+
+**Une version présentée à l'homologation** (revue RSSI, B3) — étape **manuelle**, en plus : aucun déploiement en mode
+administré avant que `--exiger` réussisse. L'avis de sécurité vaut pour le commit étiqueté, jamais pour une branche de
+travail (`managed`, `develop`).
+1. La branche de travail fusionnée dans `develop` puis `main`, CI verte (tests, SBOM, audit, SAST).
+2. Sur le commit de `main`, arbre propre : `node scripts/homologation.js --executer`.
+3. Les cinq preuves externes, produites sur ce code (postes du pilote, CLI réel, SIEM réel) :
+   `node scripts/homologation.js --consigner <copilot-reel|isolation-macos|isolation-linux|windows|siem> <rapport>`.
+4. Commit du dossier d'homologation **seul** (`docs/admin/homologation-resultats.json`, `HOMOLOGATION.md`,
+   `docs/admin/preuves/`) — rien d'autre ne doit changer depuis le commit homologué — fusionné dans `main`.
+5. Étiquette signée sur ce commit : `git tag -s v<version>`.
+6. `node scripts/homologation.js --exiger` : résultats d'un commit de `main`, sans échec ; HEAD n'en diffère que par
+   le dossier ; les cinq preuves visent ce commit ; étiquette `v*` sur HEAD vérifiée par `git verify-tag`.
+7. Publication (`scripts/publish-npm.sh`), puis remise à la DSI : étiquette, `HOMOLOGATION.md`, preuves, jeu de
+   `dist/chaine/<version>/`.
+
+Dans les deux cas, la release garde `dist/chaine/<version>/` (SBOM, rapport, archive, `SHA256SUMS`, `publie.json`) et
+le rapport SAST ; la DSI reçoit le même jeu.
 
 **Retrait d'une version compromise** : `npm deprecate mergerie@<version> "<raison>"` immédiatement (un `unpublish`
 n'est possible que 72 h et casserait les verrouillages) ; version corrective publiée selon la procédure ; avis dans la
