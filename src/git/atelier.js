@@ -247,6 +247,12 @@ async function resumeDe(dir, ref) {
   return r ? r.stdout.trim().slice(0, 120) : null;
 }
 
+/* Les opérations qui finissent par UN commit de l'index entier, comme le `git commit` du terminal après la
+   résolution : son message vient de MERGE_MSG, ses lignes `#` sont retirées (`--cleanup=strip`). */
+const OPS_A_COMMIT = new Set(['merge', 'cherry-pick', 'revert']);
+// Ce qu'il reste d'un message une fois les commentaires retirés, comme `--cleanup=strip`.
+const sansCommentaires = (m) => String(m || '').split('\n').filter((l) => !l.startsWith('#')).join('\n').trim();
+
 async function operation(dir, st) {
   const gd = await dossierGit(dir);
   const existe = (n) => fs.existsSync(path.join(gd, n));
@@ -269,6 +275,9 @@ async function operation(dir, st) {
     const m = await lireMarqueStash(dir);
     if (m) op = { type: 'stash', ours: ici, theirs: m.message || 'stash', retirer: !!m.retirer };
   }
+  /* Le message que `git commit` proposerait, tel que git l'a préparé (`.git/MERGE_MSG`) : le sujet, puis la liste
+     des fichiers en conflit EN COMMENTAIRE (`# Conflicts:`). L'écran le met dans le champ du commit. */
+  if (op && OPS_A_COMMIT.has(op.type)) op.message = lireTexte(path.join(gd, 'MERGE_MSG')) || '';
   const conflits = st.files.filter((f) => f.nature === 'conflit').length;
   if (!op && conflits) op = { type: 'inconnue', ours: ici, theirs: null };
   if (op) op.conflits = conflits;
@@ -511,7 +520,14 @@ async function commiter(rootId, name, message, paths) {
     const st = await lireStatut(dir);
     if (st.files.some((f) => f.nature === 'conflit')) throw erreur('err.atelier.conflicts');
     let args = ['commit', '-q', '-m', msg];
-    if (paths !== undefined) {
+    const op = await operation(dir, st);
+    /* EN PLEIN MERGE (cherry-pick, revert), conflits résolus : le commit porte TOUT l'index, comme `git commit` au
+       terminal — git refuse un commit partiel ici, et les cases cochées n'ont pas de sens. Les lignes `#` du
+       message (la liste des conflits) sont retirées, comme quand l'éditeur se ferme. */
+    if (op && OPS_A_COMMIT.has(op.type)) {
+      if (!sansCommentaires(msg)) throw erreur('err.atelier.message-required');
+      args = ['commit', '-q', '--cleanup=strip', '-m', msg];
+    } else if (paths !== undefined) {
       const chemins = choisir(st, paths).flatMap((f) => (f.orig ? [f.path, f.orig] : [f.path]));
       await g(dir, ['add', '-A', '--', ...chemins]);
       args = [...args, '--only', '--', ...chemins];
@@ -554,5 +570,5 @@ async function tirer(rootId, name) {
 module.exports = {
   dossier, g, verrou, lireStatut, choisir, dansLeDepot, sauvegarder, raison, erreur, bornerDiff, nettoyerDossiers,
   etat, resumes, diffFichier, annuler, retablir, indexer, commiter, pousser, tirer,
-  operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE,
+  operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE, OPS_A_COMMIT, sansCommentaires, dossierGit,
 };

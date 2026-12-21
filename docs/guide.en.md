@@ -2641,7 +2641,11 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     by keeping a whole version or deleting it. While an operation is stopped on conflicts — a merge,
     rebase, cherry-pick or revert started here or in a terminal, or an applied stash —, a **banner** names
     it, counts the files left and offers **Finish** / **Continue** (once everything is resolved: the merge
-    commit, the rebase's next commit…) or **Abort** (confirmed; changed files are backed up first).
+    commit, the rebase's next commit…) or **Abort** (confirmed; changed files are backed up first). During a
+    merge, a cherry-pick or a revert, **the commit field is pre-filled like `git commit`** in a terminal: the
+    message git prepared, then the list of conflicted files as a comment (`# Conflicts:`). You can edit it;
+    **Commit** (or **Finish**) uses it, takes the whole index — ticked boxes do not count, git refuses a
+    partial commit in the middle of a merge — and removes the `#` lines, as when the editor closes.
   - **Files** — **the repository tree** as it is on disk: tracked files and new non-ignored ones, folders
     first. Each file in progress carries its badge (M, A, ?, U, D) and each folder the most urgent one of
     its content; folders holding a change open by themselves, the others unfold on click (and stay as you
@@ -2676,7 +2680,9 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     `git fetch --prune --prune-tags --force origin`: branches and tags gone from origin go from here — your
     local branches do not move, and the never-pushed local tags that would go are named in the confirmation
     first. A branch's popup also has the explorer's gestures, here in the folder. **Bring in changes from a
-    branch…** checks first without touching anything, then creates a merge commit **here, not pushed**; a
+    branch…** offers each branch twice, local and `origin/…` — your `develop` may be behind
+    `origin/develop` —, reads origin again (a fetch) before comparing, checks without touching anything,
+    then creates a merge commit **here, not pushed**; a
     branch other than the current one moves without the working tree moving. On a conflict, or on a branch
     only on origin, **Switch to … and merge** opens the conflict in the repository screen. **Delete the
     branch** deletes it here and, box ticked, on origin first: the confirmation says how many of its commits

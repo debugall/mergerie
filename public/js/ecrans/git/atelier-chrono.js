@@ -99,8 +99,12 @@ function atlChronoPop(ancre, kind, nom) {
     + infos.map((l) => `<div class="git-frise-pop-info muted">${esc(l)}</div>`).join('')
     + `<div class="git-frise-pop-gestes">${geste}</div>` + recup;
   frise.appendChild(pop);
-  if (recup) wireCombo(pop, 'git-frise-src', async () => d.branches.filter((x) => x.name !== nom)
-    .map((x) => ({ value: x.name, label: x.name, hint: x.default ? tr('git.refs.default-suffix') : '' })));
+  /* La locale ET celle d'origin, chacune son choix : `develop` en retard sur `origin/develop` ne dit pas la même
+     chose. Le serveur relit origin avant de comparer. */
+  if (recup) wireCombo(pop, 'git-frise-src', async () => d.branches.flatMap((x) => [
+    ...(x.local && x.name !== nom ? [{ value: x.name, label: x.name, hint: x.default ? tr('git.refs.default-suffix') : '' }] : []),
+    ...(x.distante ? [{ value: `origin/${x.name}`, label: `origin/${x.name}`, hint: x.default && !x.local ? tr('git.refs.default-suffix') : '' }] : []),
+  ]));
   const rf = frise.getBoundingClientRect(); const ra = ancre.getBoundingClientRect();
   pop.style.left = Math.min(Math.max(0, ra.left - rf.left), Math.max(0, rf.width - pop.offsetWidth)) + 'px';
   gitFrisePopPlacer(pop, frise, { top: ra.top - rf.top, bottom: ra.bottom - rf.top });
@@ -117,13 +121,15 @@ function atlChronoCmdSuppr(b, pousser = true) {
    résoudre dans l'écran du dépôt. */
 function atlChronoRecupRes(v, source, cible) {
   const d = ATL_CHRONO.d;
-  const seplacer = d.courante === cible ? '' : `<button type="button" class="btn btn-sm" data-atl-recup-merger${atlBulle('chrono-recup-merge', [`git switch ${atlQ(cible)}`, `git merge --no-edit ${atlQ(source)}`])}>${esc(tr('git.atelier.chrono.recup-switch', { cible }))}</button>`;
-  const merger = d.courante === cible ? `<button type="button" class="btn btn-sm" data-atl-recup-merger${atlBulle('chrono-recup-merge', `git merge --no-edit ${atlQ(source)}`)}>${esc(tr('git.atelier.chrono.recup-merge', { source }))}</button>` : seplacer;
+  // Ce que le serveur a vraiment comparé : `origin/<source>` quand la locale est en retard (relue après un fetch).
+  const ref = v.source_ref || source;
+  const seplacer = d.courante === cible ? '' : `<button type="button" class="btn btn-sm" data-atl-recup-merger${atlBulle('chrono-recup-merge', [`git switch ${atlQ(cible)}`, `git merge --no-edit ${atlQ(ref)}`])}>${esc(tr('git.atelier.chrono.recup-switch', { cible }))}</button>`;
+  const merger = d.courante === cible ? `<button type="button" class="btn btn-sm" data-atl-recup-merger${atlBulle('chrono-recup-merge', `git merge --no-edit ${atlQ(ref)}`)}>${esc(tr('git.atelier.chrono.recup-merge', { source }))}</button>` : seplacer;
   if (v.etat === 'a_jour') return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.frise.recup.a-jour', { source, cible }))}</div>`;
   if (v.etat === 'recupere') return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.atelier.chrono.recup-done', { source, cible, sha: String(v.commit_sha || '').slice(0, 8) }))}</div>`;
   if (v.etat === 'propre') {
     return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.frise.recup.propre', { n: v.commits, count: v.commits, source }))}</div>`
-      + (v.cible_locale ? `<button type="button" class="btn btn-sm btn-primary" data-atl-recup-go${atlBulle('chrono-recup', d.courante === cible ? `git merge --no-ff ${atlQ(source)}` : `git merge-tree --write-tree ${atlQ(cible)} ${atlQ(source)}`)}>${esc(tr('git.frise.recup.go', { source }))}</button>` : merger);
+      + (v.cible_locale ? `<button type="button" class="btn btn-sm btn-primary" data-atl-recup-go${atlBulle('chrono-recup', d.courante === cible ? `git merge --no-ff ${atlQ(ref)}` : `git merge-tree --write-tree ${atlQ(cible)} ${atlQ(ref)}`)}>${esc(tr('git.frise.recup.go', { source }))}</button>` : merger);
   }
   const fichiers = (v.conflits || []).slice(0, 5).map((x) => `<li><code>${esc(x)}</code></li>`).join('')
     + ((v.conflits || []).length > 5 ? `<li class="muted">${esc(tr('git.frise.recup.et-autres', { n: v.conflits.length - 5 }))}</li>` : '');
@@ -141,13 +147,17 @@ async function atlChronoRecup(pop, quoi, btn) {
   const d = ATL_CHRONO.d;
   if (quoi === 'merger') {
     // Se placer sur la branche (si besoin), puis le merge de l'en-tête : un conflit se résout dans l'écran du dépôt.
-    const c = d.branches.find((x) => x.name === cible); const s = d.branches.find((x) => x.name === source);
+    const c = d.branches.find((x) => x.name === cible);
+    const nomSource = source.startsWith('origin/') ? source.slice(7) : source;
+    const s = d.branches.find((x) => x.name === nomSource);
     if (d.courante !== cible) {
-      const r = await atlGeste(btn, () => atlPost('seplacer', c && !c.local ? { distante: cible } : { branche: cible }));
+      // Une branche distante se nomme `origin/<nom>` pour le serveur (`refs/remotes/origin/<nom>`).
+      const r = await atlGeste(btn, () => atlPost('seplacer', c && !c.local ? { distante: `origin/${cible}` } : { branche: cible }));
       if (!r) return;
     }
     pop.remove();
-    await atlMerger(btn, `${s && !s.local ? 'R' : 'L'}:${source}`);
+    const distante = (source.startsWith('origin/') && s && s.distante) || (s && !s.local);
+    await atlMerger(btn, distante ? `R:origin/${nomSource}` : `L:${nomSource}`);
     return;
   }
   if (quoi === 'go' && !await confirmDialog({

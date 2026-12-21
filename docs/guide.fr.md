@@ -2758,7 +2758,11 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     revert lancés d'ici ou d'un terminal, ou stash appliqué —, un **bandeau** la nomme, compte les
     fichiers restants et propose **Terminer** / **Continuer** (une fois tout résolu : le commit de merge,
     le commit suivant du rebase…) ou **Abandonner** (confirmé ; les fichiers modifiés sont sauvegardés
-    d'abord).
+    d'abord). Pendant un merge, un cherry-pick ou un revert, **le champ du commit est pré-rempli comme par
+    `git commit`** au terminal : le message préparé par git, puis la liste des fichiers en conflit en
+    commentaire (`# Conflicts:`). Tu peux le retoucher ; **Commiter** (ou **Terminer**) part avec lui, porte
+    tout l'index — les cases cochées ne comptent pas, git refuse un commit partiel au milieu d'un merge — et
+    retire les lignes `#`, comme quand l'éditeur se ferme.
   - **Fichiers** — **l'arbre du dépôt** tel qu'il est sur le disque : les fichiers suivis et les nouveaux
     non ignorés, dossiers d'abord. Chaque fichier en cours porte sa pastille (M, A, ?, U, D) et chaque
     dossier celle de son contenu le plus urgent ; les dossiers qui contiennent un changement s'ouvrent
@@ -2796,7 +2800,9 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     branches et les tags disparus d'origin disparaissent d'ici — tes branches locales ne bougent pas, et les
     tags locaux jamais poussés qui partiraient sont nommés dans la confirmation avant.
     La popup d'une branche a aussi les gestes de l'explorateur, ici dans le dossier. **Récupérer les
-    modifications d'une branche…** vérifie d'abord sans rien toucher, puis crée un commit de merge **ici, pas
+    modifications d'une branche…** propose chaque branche deux fois, locale et `origin/…` — ton `develop`
+    peut être en retard sur `origin/develop` —, relit origin (un fetch) avant de comparer, vérifie sans rien
+    toucher, puis crée un commit de merge **ici, pas
     poussé** ; une autre branche que la courante avance sans que l'arbre de travail bouge. En conflit, ou sur
     une branche qui n'est que sur origin, **Se placer sur … et merger** ouvre le conflit dans l'écran du dépôt.
     **Supprimer la branche** la supprime ici et, case cochée, sur origin d'abord : la confirmation dit combien

@@ -269,6 +269,80 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     assert.match(r.body.error, /que sur origin/);
   });
 
+  /* Une branche locale en retard sur origin : un collègue a poussé. La liste ne proposait que `collegue` (la locale)
+     et rien n'était relu d'origin : « rien à récupérer », quand `git pull origin collegue` apportait des commits.
+     Elle propose maintenant la locale ET `origin/collegue`, et la vérification relit origin d'abord. */
+  test('récupérer origin/<branche> : proposée à côté de la locale, relue après un fetch, c’est elle qui est mergée', async () => {
+    const w = (...a) => git(distant.work, a).trim();
+    w('checkout', '-q', '-b', 'collegue', 'main');
+    fs.writeFileSync(path.join(distant.work, 'partage.txt'), 'un\n');
+    w('add', '-A'); w('commit', '-qm', 'collègue : un'); w('push', '-q', 'origin', 'collegue');
+    g('fetch', '-q', 'origin');
+    g('branch', 'collegue', 'origin/collegue');
+    g('branch', 'cible-c', 'collegue');                        // contient déjà toute la locale
+    fs.writeFileSync(path.join(distant.work, 'partage.txt'), 'deux\n');
+    w('commit', '-qam', 'collègue : deux, poussé après notre fetch'); w('push', '-q', 'origin', 'collegue');
+    const surOrigin = git(distant.bare, ['rev-parse', 'collegue']).trim();
+    w('checkout', '-q', 'main');
+
+    await recharge();
+    await ligne('cible-c').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-frise-recup-ouvrir]').click();
+    // Le menu se remplit à la saisie : on attend que la liste filtrée porte l'option d'origin, la seule nouvelle.
+    await page.locator('.git-frise-pop .cb-search[data-combo="git-frise-src"]').fill('collegue');
+    await page.locator('.git-frise-pop .combo-opt[data-v="origin/collegue"]').waitFor({ state: 'attached' });
+    const proposees = await page.locator('.git-frise-pop .combo-opt[data-v]').evaluateAll((os) => os.map((o) => o.dataset.v));
+    assert.deepEqual(proposees.sort(), ['collegue', 'origin/collegue'], 'la locale et celle d’origin, chacune son choix');
+    await page.keyboard.press('Escape');
+
+    const corps = { root_id: idRacine, name: 'proj', cible: 'cible-c' };
+    const locale = await app.api('POST', '/api/git/atelier/branche/recup/verifier', { ...corps, source: 'collegue' });
+    assert.equal(locale.body.etat, 'a_jour', 'la locale, elle, n’a rien de plus');
+    const v = await app.api('POST', '/api/git/atelier/branche/recup/verifier', { ...corps, source: 'origin/collegue' });
+    assert.equal(v.status, 200, v.text);
+    assert.equal(v.body.etat, 'propre', 'origin a un commit de plus, relu par le fetch');
+    assert.equal(v.body.commits, 1);
+    assert.equal(v.body.source_ref, 'origin/collegue');
+    assert.equal(g('rev-parse', 'origin/collegue'), surOrigin, 'la vérification a relu origin');
+    assert.notEqual(g('rev-parse', 'collegue'), surOrigin, 'la branche locale ne bouge pas');
+
+    const r = await app.api('POST', '/api/git/atelier/branche/recup', { ...corps, source: 'origin/collegue' });
+    assert.equal(r.body.etat, 'recupere', r.text);
+    assert.equal(g('rev-parse', 'cible-c^2'), surOrigin, 'le merge prend la version d’origin');
+  });
+
+  /* « Merger origin/<branche> ici » sur un conflit : l'écran envoyait `develop` au lieu d'`origin/develop`, et le
+     serveur, qui cherche `refs/remotes/<nom>`, répondait « nom de branche invalide ». */
+  test('origin/<branche> en conflit : « Merger … ici » lance le merge de la version d’origin', async () => {
+    const w = (...a) => git(distant.work, a).trim();
+    w('checkout', '-q', 'collegue');
+    fs.writeFileSync(path.join(distant.work, 'avance.txt'), 'le collègue aussi\n');
+    w('add', '-A'); w('commit', '-qm', 'collègue : avance.txt'); w('push', '-q', 'origin', 'collegue');
+    const surOrigin = git(distant.bare, ['rev-parse', 'collegue']).trim();
+    w('checkout', '-q', 'main');
+    // Ici, une branche courante qui a son propre avance.txt : le merge de la version d'origin tombe en conflit.
+    g('checkout', '-q', 'cible-c');
+    fs.writeFileSync(path.join(dir, 'avance.txt'), 'ici autrement\n');
+    g('add', '-A'); g('commit', '-qm', 'ici : avance.txt');
+
+    await recharge();
+    await ligne('cible-c').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-frise-recup-ouvrir]').click();
+    await page.locator('.git-frise-pop .cb-search[data-combo="git-frise-src"]').fill('origin/collegue');
+    await page.locator('.git-frise-pop .combo-opt[data-v="origin/collegue"]').click();
+    await page.locator('.git-frise-pop [data-frise-recup-verif]').click();
+    const merger = page.locator('.git-frise-pop [data-atl-recup-merger]');
+    await merger.waitFor();
+    assert.match(await page.locator('.git-frise-pop .git-frise-recup-res').textContent(), /conflit/);
+    await merger.click();
+    await attendreServeur(() => fs.existsSync(path.join(dir, '.git', 'MERGE_HEAD')), 'merge en cours, en conflit');
+    assert.equal(fs.readFileSync(path.join(dir, '.git', 'MERGE_HEAD'), 'utf8').trim(), surOrigin, 'la version d’origin');
+    await page.waitForFunction(() => ATL.etat && ATL.etat.operation);
+    g('merge', '--abort');
+    g('checkout', '-q', 'main');
+    await page.evaluate(() => atlCharger());
+  });
+
   test('supprimer une branche locale : la confirmation compte ses commits seuls et donne de quoi la recréer', async () => {
     g('checkout', '-b', 'jetable');
     fs.writeFileSync(path.join(dir, 'jetable.txt'), 'x\n');
