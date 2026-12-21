@@ -507,17 +507,17 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     assert.match(propose, /^Merge branch 'theme'/);
     assert.match(propose, /#\s+fusion\.txt/, 'le fichier qui était en conflit est listé');
     assert.equal(await page.locator('#atlCommit').isDisabled(), false, 'le commit termine le merge, sans case à cocher');
-    assert.equal((await bulle('#atlOpTerminer')).cmd, 'git commit --no-edit --cleanup=strip');
+    assert.equal((await bulle('#atlOpTerminer')).cmd, 'git commit --no-edit --cleanup=whitespace');
     await page.locator('#atlOpTerminer').click();
     await surDisque(() => !enMerge(), 'merge terminé');
     assert.equal(g('rev-list', '--parents', '-n1', 'HEAD').trim().split(' ').length, 3, 'un commit de merge');
-    assert.equal(g('log', '-1', '--format=%B').trim(), "Merge branch 'theme'", 'les lignes # sont retirées du message');
+    assert.equal(g('log', '-1', '--format=%B').trim(), "Merge branch 'theme'\n\n# Conflicts:\n#\tfusion.txt", 'la liste des conflits reste dans le message, comme PhpStorm');
     await page.waitForFunction(() => !document.querySelector('#atlCorps .atl-operation'));
     await page.waitForFunction(() => document.querySelector('#atlMessage').value === '', 'le message du merge s’en va avec lui');
   });
 
   /* Le geste du terminal : conflits résolus, `git commit` — message pré-rempli, retouché, et TOUT l'index part. */
-  test('conflits résolus : « Commiter » termine le merge avec le message retouché, l’index entier, sans les lignes #', async () => {
+  test('conflits résolus : « Commiter » termine le merge avec le message retouché, l’index entier, la liste des conflits gardée', async () => {
     preparerConflit('theme3');
     await relire();
     await mergerDepuisLEntete('theme3');
@@ -527,13 +527,13 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await page.waitForFunction(() => /# Conflicts:/.test(document.querySelector('#atlMessage').value)
       && !document.querySelector('#atlCommit').disabled);
     assert.match(await page.locator('#atlCommitCompte').textContent(), /Tout l’index/);
-    assert.match((await bulle('#atlCommit')).cmd, /^git commit -q --cleanup=strip -m "Merge branch 'theme3'/);
+    assert.match((await bulle('#atlCommit')).cmd, /^git commit -q --cleanup=whitespace -m "Merge branch 'theme3'/);
     const propose = await page.locator('#atlMessage').inputValue();
     await page.locator('#atlMessage').fill(propose.replace("Merge branch 'theme3'", 'Merge theme3 : DEUX résolu à la main'));
     await page.locator('#atlCommit').click();
     await surDisque(() => !enMerge(), 'merge terminé par le commit');
     assert.equal(g('rev-list', '--parents', '-n1', 'HEAD').trim().split(' ').length, 3, 'un commit de merge');
-    assert.equal(g('log', '-1', '--format=%B').trim(), 'Merge theme3 : DEUX résolu à la main');
+    assert.equal(g('log', '-1', '--format=%B').trim(), 'Merge theme3 : DEUX résolu à la main\n\n# Conflicts:\n#\tfusion.txt');
     assert.deepEqual(statut().filter((l) => !l.startsWith('??')), [], 'tout l’index est parti');
     await page.waitForFunction(() => document.querySelector('#atlMessage').value === '');
   });
@@ -857,6 +857,28 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await bouton.click();
     await page.waitForFunction(() => [...document.querySelectorAll('#atlDetail details.atl-diff-fichier')].every((d) => d.open));
     assert.equal((await bouton.textContent()).trim(), 'Tout replier');
+  });
+
+  /* Un cherry-pick de DEUX commits arrêté sur le premier : « Terminer » le commite avec la liste des conflits (un
+     `--continue` seul l'aurait retirée), puis applique le second. */
+  test('cherry-pick de deux commits en conflit : Terminer garde la liste des conflits et applique la suite', async () => {
+    preparerConflit('theme4');
+    g('checkout', '-q', 'theme4');
+    fs.writeFileSync(path.join(dir, 'suite.txt'), 'suite\n');
+    g('add', 'suite.txt'); g('commit', '-q', '-m', 'theme4 : la suite');
+    g('checkout', '-q', 'main');
+    const depart = g('rev-parse', 'HEAD').trim();
+    try { g('cherry-pick', 'main..theme4'); } catch { /* arrêté sur le conflit, voulu */ }
+    assert.ok(fs.existsSync(path.join(dir, '.git', 'CHERRY_PICK_HEAD')), 'arrêté sur le premier commit');
+    fs.writeFileSync(path.join(dir, 'fusion.txt'), 'un\nDEUX-cp\ntrois\nQUATRE\ncinq\n');
+    g('add', 'fusion.txt');
+    const r = await app.api('POST', '/api/git/atelier/continuer', { root_id: idRacine, name: 'proj', message: "fusion : côté thème, repris\n\n# Conflicts:\n#\tfusion.txt" });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(g('rev-list', '--count', `${depart}..HEAD`).trim(), '2', 'les deux commits sont appliqués');
+    assert.equal(g('log', '-1', '--format=%s').trim(), 'theme4 : la suite');
+    assert.equal(g('log', '-1', '--format=%B', 'HEAD~1').trim(), 'fusion : côté thème, repris\n\n# Conflicts:\n#\tfusion.txt');
+    assert.ok(!fs.existsSync(path.join(dir, '.git', 'sequencer')), 'la séquence est finie');
+    await relire();
   });
 
   test('aucune erreur JavaScript', () => {

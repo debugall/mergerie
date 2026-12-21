@@ -2762,9 +2762,10 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     le commit suivant du rebase…) ou **Abandonner** (confirmé ; les fichiers modifiés sont sauvegardés
     d'abord). Pendant un merge, un cherry-pick ou un revert, **le champ du commit est pré-rempli comme par
     `git commit`** au terminal : le message préparé par git, puis la liste des fichiers en conflit en
-    commentaire (`# Conflicts:`). Tu peux le retoucher ; **Commiter** (ou **Terminer**) part avec lui, porte
-    tout l'index — les cases cochées ne comptent pas, git refuse un commit partiel au milieu d'un merge — et
-    retire les lignes `#`, comme quand l'éditeur se ferme.
+    commentaire (`# Conflicts:`). Tu peux le retoucher ; **Commiter** (ou **Terminer**) part avec lui et porte
+    tout l'index — les cases cochées ne comptent pas, git refuse un commit partiel au milieu d'un merge. La
+    liste des conflits **reste dans le message**, comme le fait PhpStorm : l'Historique dit quels fichiers ont
+    été résolus à la main.
   - **Fichiers** — **l'arbre du dépôt** tel qu'il est sur le disque : les fichiers suivis et les nouveaux
     non ignorés, dossiers d'abord. Chaque fichier en cours porte sa pastille (M, A, ?, U, D) et chaque
     dossier celle de son contenu le plus urgent ; les dossiers qui contiennent un changement s'ouvrent

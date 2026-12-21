@@ -2638,8 +2638,9 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     commit, the rebase's next commit…) or **Abort** (confirmed; changed files are backed up first). During a
     merge, a cherry-pick or a revert, **the commit field is pre-filled like `git commit`** in a terminal: the
     message git prepared, then the list of conflicted files as a comment (`# Conflicts:`). You can edit it;
-    **Commit** (or **Finish**) uses it, takes the whole index — ticked boxes do not count, git refuses a
-    partial commit in the middle of a merge — and removes the `#` lines, as when the editor closes.
+    **Commit** (or **Finish**) uses it and takes the whole index — ticked boxes do not count, git refuses a
+    partial commit in the middle of a merge. The list of conflicts **stays in the message**, as PhpStorm does:
+    the History tells which files were resolved by hand.
   - **Files** — **the repository tree** as it is on disk: tracked files and new non-ignored ones, folders
     first. Each file in progress carries its badge (M, A, ?, U, D) and each folder the most urgent one of
     its content; folders holding a change open by themselves, the others unfold on click (and stay as you

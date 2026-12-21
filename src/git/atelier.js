@@ -248,10 +248,20 @@ async function resumeDe(dir, ref) {
 }
 
 /* Les opérations qui finissent par UN commit de l'index entier, comme le `git commit` du terminal après la
-   résolution : son message vient de MERGE_MSG, ses lignes `#` sont retirées (`--cleanup=strip`). */
+   résolution : son message vient de MERGE_MSG. La liste des conflits (`# Conflicts:`) RESTE dans le message, comme
+   le fait PhpStorm (`--cleanup=whitespace`) : l'historique dit quels fichiers ont été résolus à la main. */
 const OPS_A_COMMIT = new Set(['merge', 'cherry-pick', 'revert']);
-// Ce qu'il reste d'un message une fois les commentaires retirés, comme `--cleanup=strip`.
+// Un message qui n'a que des lignes `#` n'a pas de sujet : refusé, comme un message vide.
 const sansCommentaires = (m) => String(m || '').split('\n').filter((l) => !l.startsWith('#')).join('\n').trim();
+
+/* Termine l'opération par son commit : `git commit` (le message du champ, sinon celui de MERGE_MSG), lignes `#`
+   gardées. Un cherry-pick ou un revert de PLUSIEURS commits continue ensuite avec la suite de sa séquence —
+   `--continue` seul aurait refait le commit en retirant les lignes `#`, quel que soit le réglage. */
+async function commitOperation(dir, op, message) {
+  const env = { GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true' };
+  await g(dir, ['commit', '-q', '--cleanup=whitespace', ...(typeof message === 'string' ? ['-m', message] : ['--no-edit'])], { env });
+  if (op.type !== 'merge' && fs.existsSync(path.join(await dossierGit(dir), 'sequencer'))) await g(dir, [op.type, '--continue'], { env });
+}
 
 async function operation(dir, st) {
   const gd = await dossierGit(dir);
@@ -541,11 +551,18 @@ async function commiter(rootId, name, message, paths) {
     let args = ['commit', '-q', '-m', msg];
     const op = await operation(dir, st);
     /* EN PLEIN MERGE (cherry-pick, revert), conflits résolus : le commit porte TOUT l'index, comme `git commit` au
-       terminal — git refuse un commit partiel ici, et les cases cochées n'ont pas de sens. Les lignes `#` du
-       message (la liste des conflits) sont retirées, comme quand l'éditeur se ferme. */
+       terminal — git refuse un commit partiel ici, et les cases cochées n'ont pas de sens. La liste des conflits
+       reste dans le message, comme PhpStorm. */
     if (op && OPS_A_COMMIT.has(op.type)) {
       if (!sansCommentaires(msg)) throw erreur('err.atelier.message-required');
-      args = ['commit', '-q', '--cleanup=strip', '-m', msg];
+      try { await commitOperation(dir, op, msg); }
+      catch (e) {
+        const n = (await lireStatut(dir)).files.filter((f) => f.nature === 'conflit').length;
+        if (!n) throw new Error(t('err.atelier.commit-failed', { raison: raison(e) }));
+      }
+      const { stdout: dernier } = await g(dir, ['log', '-1', '--format=%H%x1f%s']);
+      const [sha0, sujet0] = dernier.trim().split('\x1f');
+      return { ok: true, sha: sha0, sujet: sujet0 };
     } else if (paths !== undefined) {
       const chemins = choisir(st, paths).flatMap((f) => (f.orig ? [f.path, f.orig] : [f.path]));
       await g(dir, ['add', '-A', '--', ...chemins]);
@@ -589,5 +606,5 @@ async function tirer(rootId, name) {
 module.exports = {
   dossier, g, verrou, lireStatut, choisir, dansLeDepot, sauvegarder, raison, erreur, bornerDiff, bornerDiffParFichier, nettoyerDossiers,
   etat, resumes, diffFichier, annuler, retablir, indexer, commiter, pousser, tirer,
-  operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE, OPS_A_COMMIT, sansCommentaires, dossierGit,
+  operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE, OPS_A_COMMIT, sansCommentaires, commitOperation,
 };
