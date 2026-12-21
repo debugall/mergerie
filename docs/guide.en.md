@@ -2683,8 +2683,10 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     **even if it is not the current branch**: the push names the branch (`git push origin <branch>`), it does not
     need to switch to it. It goes to its tracked branch on origin, otherwise one of the same name, then tracked
     from that push. Never forced: if origin moved in the meantime, the push is refused, the merge commit stays here
-    and the message says why. On a conflict, or on a branch
-    only on origin, **Switch to … and merge** opens the conflict in the repository screen. **Delete the
+    and the message says why. A branch only on origin is created
+    here on the merge commit, tracking `origin/<name>`, still without switching to it. On a conflict, **Switch to …
+    and merge** opens the conflict in the repository screen: a conflict is resolved in a working tree, so you have
+    to be on the branch. **Delete the
     branch** deletes it here and, box ticked, on origin first: the confirmation says how many of its commits
     are on no other branch and gives the command that recreates it. Neither the current branch nor the
     default one.

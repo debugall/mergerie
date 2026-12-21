@@ -137,10 +137,12 @@ function atlChronoRecupRes(v, source, cible) {
        courante ou non (le push nomme la ref). Seulement s'il y a un origin ; le choix est retenu d'une fois sur l'autre. */
     const pousser = d.remote ? `<label class="atl-case atl-recup-pousser"><input type="checkbox" data-atl-recup-pousser${atlMemo().recupPousser ? ' checked' : ''} />
         <span>${esc(tr('git.atelier.chrono.recup-push', { cible }))}</span></label>` : '';
-    const cmds = [d.courante === cible ? `git merge --no-ff ${atlQ(ref)}` : `git merge-tree --write-tree ${atlQ(cible)} ${atlQ(ref)}`,
+    // Une cible qui n'est que sur origin : la branche locale est créée sur le commit de merge, sans s'y placer.
+    const cmds = [...(v.cible_locale ? [] : [`git branch --track ${atlQ(cible)} origin/${atlQ(cible)}`]),
+      d.courante === cible ? `git merge --no-ff ${atlQ(ref)}` : `git merge-tree --write-tree ${atlQ(cible)} ${atlQ(ref)}`,
       ...(d.remote ? [`git push origin ${atlQ(cible)}   # ${tr('git.atelier.chrono.recup-push-tip')}`] : [])];
     return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.frise.recup.propre', { n: v.commits, count: v.commits, source }))}</div>`
-      + (v.cible_locale ? `${pousser}<button type="button" class="btn btn-sm btn-primary" data-atl-recup-go${atlBulle('chrono-recup', cmds)}>${esc(tr('git.frise.recup.go', { source }))}</button>` : merger);
+      + `${v.cible_locale ? '' : `<div class="muted">${esc(tr('git.atelier.chrono.recup-cree', { cible }))}</div>`}${pousser}<button type="button" class="btn btn-sm btn-primary" data-atl-recup-go${atlBulle('chrono-recup', cmds)}>${esc(tr('git.frise.recup.go', { source }))}</button>`;
   }
   const fichiers = (v.conflits || []).slice(0, 5).map((x) => `<li><code>${esc(x)}</code></li>`).join('')
     + ((v.conflits || []).length > 5 ? `<li class="muted">${esc(tr('git.frise.recup.et-autres', { n: v.conflits.length - 5 }))}</li>` : '');

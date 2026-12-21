@@ -263,10 +263,30 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     await page.evaluate(() => atlCharger());
   });
 
-  test('récupérer dans une branche qui n’est que sur origin : refusé, il faut d’abord s’y placer', async () => {
-    const r = await app.api('POST', '/api/git/atelier/branche/recup', { root_id: idRacine, name: 'proj', source: 'main', cible: 'release/1.0' });
-    assert.notEqual(r.status, 200);
-    assert.match(r.body.error, /que sur origin/);
+  /* Une branche qui n'est que sur origin : sans conflit, plus besoin de s'y placer — la branche locale naît sur le
+     commit de merge, suit origin/<nom>, et part vers origin si « Pousser ensuite » est coché. */
+  test('récupérer dans une branche qui n’est que sur origin : créée ici sur le commit de merge, sans s’y placer, puis poussée', async () => {
+    const courante = g('rev-parse', '--abbrev-ref', 'HEAD');
+    const surOrigin = git(distant.bare, ['rev-parse', 'release/1.0']).trim();
+    assert.equal(g('branch', '--list', 'release/1.0'), '', 'pas encore ici');
+    await recharge();
+    await ligne('release/1.0').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-frise-recup-ouvrir]').click();
+    await page.locator('.git-frise-pop [data-frise-recup-verif]').click();
+    await page.locator('.git-frise-pop .git-frise-recup-res', { hasText: /n’est que sur origin : la branche est créée ici/ }).waitFor();
+    assert.equal(await page.locator('.git-frise-pop [data-atl-recup-merger]').count(), 0, 'plus de « Se placer sur … et merger »');
+    const caseP = page.locator('.git-frise-pop [data-atl-recup-pousser]');
+    if (!await caseP.isChecked()) await caseP.click();
+    await page.locator('.git-frise-pop [data-atl-recup-go]').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    await page.locator('#confirmOk').click();
+    await attendreServeur(() => git(distant.bare, ['rev-parse', 'release/1.0']).trim() !== surOrigin, 'release/1.0 poussée');
+    assert.equal(g('rev-parse', 'release/1.0^1'), surOrigin, 'le merge part de la version d’origin');
+    assert.equal(g('rev-parse', 'release/1.0^2'), g('rev-parse', 'main'));
+    assert.equal(git(distant.bare, ['rev-parse', 'release/1.0']).trim(), g('rev-parse', 'release/1.0'));
+    assert.equal(g('rev-parse', '--abbrev-ref', 'release/1.0@{upstream}'), 'origin/release/1.0', 'elle suit origin');
+    assert.equal(g('rev-parse', '--abbrev-ref', 'HEAD'), courante, 'on reste où on était');
+    await page.evaluate(() => atlMemoriser({ recupPousser: false }));
   });
 
   /* Une branche locale en retard sur origin : un collègue a poussé. La liste ne proposait que `collegue` (la locale)

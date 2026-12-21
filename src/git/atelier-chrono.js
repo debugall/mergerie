@@ -273,11 +273,17 @@ async function recupererBranche(rootId, name, { source, cible, pousser = false }
   return A.verrou(dir, async () => {
     const v = await analyseRecup(dir, String(source || ''), String(cible || ''));
     if (v.etat !== 'propre') { delete v.arbre; return v; }
-    if (!v.cible_locale) throw A.erreur('err.atelier.branch-origin-only', { name: cible });
     const sujet = `Merge branch '${v.source_ref}' into ${cible}`;
     const st = await A.lireStatut(dir);
     let sha;
-    if (st.branch === cible && !st.detached) {
+    if (!v.cible_locale) {
+      /* Une cible qui n'est que sur origin : la branche locale naît ici, sur le commit de merge, suivant
+         `origin/<cible>` — sans s'y placer. L'ancienne valeur vide : si elle est apparue entre-temps, rien n'est écrasé. */
+      sha = (await A.g(dir, ['commit-tree', v.arbre, '-p', v.cible_sha, '-p', v.source_sha, '-m', sujet])).stdout.trim();
+      try { await A.g(dir, ['update-ref', '-m', sujet, `refs/heads/${cible}`, sha, '']); }
+      catch { throw A.erreur('err.atelier.branch-moved', { name: cible }); }
+      await A.g(dir, ['branch', `--set-upstream-to=origin/${cible}`, cible]);
+    } else if (st.branch === cible && !st.detached) {
       try { await A.g(dir, ['merge', '--no-ff', '-m', sujet, v.source_sha]); }
       catch (e) { throw A.erreur('err.atelier.recup-refused', { raison: A.raison(e) }); }
       sha = (await A.g(dir, ['rev-parse', 'HEAD'])).stdout.trim();
@@ -288,7 +294,8 @@ async function recupererBranche(rootId, name, { source, cible, pousser = false }
       catch { throw A.erreur('err.atelier.branch-moved', { name: cible }); }
     }
     const push = pousser ? await pousserCible(dir, cible) : { pousse: false };
-    return { etat: 'recupere', commits: v.commits, conflits: [], commit_sha: sha, courante: st.branch === cible, ...push };
+    return { etat: 'recupere', commits: v.commits, conflits: [], commit_sha: sha, courante: st.branch === cible,
+      ...(v.cible_locale ? {} : { cree: true }), ...push };
   });
 }
 
