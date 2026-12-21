@@ -63,6 +63,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **Domain agents: a quieter card.** Version, size in tokens and age are now one discreet line instead of a row of filled badges; only what calls for action (unverified paths, gaps, a version to validate) stays in colour.
 
 ### Fixed
+- **Pipelines: a highlighted arrow no longer goes dark when the canvas redraws under the mouse.** Hovering an arrow or an exit point lights it and dims the others; a redraw meanwhile left every arrow dimmed and none lit until the mouse moved again.
 - **Git → Local repository: a commit with a very large diff now lists its files.** Instead of a single “diff too large to display”, each file keeps its line and only the file over the limit says so. The diff of a commit or a stash also gets a **Fold all** / **Unfold all** button.
 - **Git → Local repository: “Merge origin/… here” no longer fails with “invalid branch name”.** After a check that found conflicts with a branch from origin, the button sent the branch name without its `origin/` prefix; “Switch to … and merge” did the same for a branch only on origin.
 - **Git → Local repository: “Bring in changes from a branch” no longer says “nothing to bring in” when origin has new commits.** It compared your local copy of the branch, without reading origin again, so a branch behind origin looked up to date while `git pull origin <branch>` brought commits. The list now offers each branch both ways, `develop` and `origin/develop`, and origin is fetched before the check.
