@@ -96,11 +96,25 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     const carte = `#taskList [data-local="${ltId}"]`;
     await page.waitForSelector(`${carte} [data-frise-phase^="plan|"]`);
     await page.waitForSelector(`${carte} [data-lplanform]`);
+    // « Lire le plan » ouvre le plan à approuver, avec le bloc de retours à la place du suivi.
+    await page.locator(`${carte} [data-lplanform] [data-ldout]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden])');
+    await page.waitForSelector('#taskMdPlan:not([hidden])');
+    assert.match(await page.locator('#taskMdBody').textContent(), /\S/);
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
+    // Celui de la frise aussi, quand on est déjà sur la carte (il ne faisait que s'y rendre : rien ne bougeait).
+    await page.locator(`${carte} [data-frise-continuer][data-plan]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden]) #taskMdPlan:not([hidden])');
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
 
     await page.locator(`${carte} [data-ldplanrevise]`).click();
     await page.waitForSelector('.toast');
-    await page.locator(`${carte} [data-lplanform] .plan-remark`).fill('garde le cache en mémoire');
-    await page.locator(`${carte} [data-ldplanrevise]`).click();
+    // Les retours partent aussi depuis la vue du plan : elle se referme, le plan se réécrit.
+    await page.locator(`${carte} [data-frise-continuer][data-plan]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden]) #taskMdPlan:not([hidden])');
+    await page.locator('#taskMdPlanText').fill('garde le cache en mémoire');
+    await page.locator('#taskMdPlanRevise').click();
+    await page.waitForFunction(() => document.querySelector('#taskMdView').hidden === true);
     const dirId = (await lire(ltId)).dirs[0].id;
     await attendreServeur(() => passes(ltId, dirId).length === 2, 'le plan révisé');
     await waitForJobs(app.api);

@@ -281,7 +281,7 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
   const continuerSeul = k && k.action === 'chaine-corriger' ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="code" data-action="chaine-corriger"
       data-etape="${Number(k.etape) || 0}" title="${esc(tr('cockpit.wf.continue.chaine-corriger'))}">${svgIco('bot')}${esc(tr('task.chaine.fix'))}</button>
     <button type="button" class="btn btn-sm frise-continuer" data-frise-continuer="${s.id}" data-kind="code" data-action="chaine"
-      title="${esc(tr('task.chaine.relaunch-same-title'))}">${svgIco('refresh')}${esc(tr('task.chaine.relaunch-same'))}</button>` : k ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="${esc(s.kind || 'code')}" data-action="${esc(k.action)}"
+      title="${esc(tr('task.chaine.relaunch-same-title'))}">${svgIco('refresh')}${esc(tr('task.chaine.relaunch-same'))}</button>` : k ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="${esc(s.kind || 'code')}" data-action="${esc(k.action)}"${k.plan ? ' data-plan="1"' : ''}
       data-targets="${esc((k.targets || []).join(','))}" title="${esc(tr(`cockpit.wf.continue.${k.action}`))}">
       <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : k.action === 'suivi' ? 'repeat' : 'play'}"/></svg>${esc(tr(k.plan ? 'cockpit.wf.read-plan' : k.action === 'repondre' ? 'cockpit.wf.answer' : k.action === 'suivi' ? 'local.btn.replay-followup' : 'cockpit.wf.continue'))}</button>` : '';
   // Avec la mise à jour devant, les autres boutons ne sont plus primaires.
@@ -393,6 +393,12 @@ document.addEventListener('click', async (e) => {
     const carte = kind === 'local' ? `#taskList [data-local="${id}"]` : `#taskList .task-row[data-task="${id}"]`;
     const pli = $(`${carte} .targets-toggle[aria-expanded="false"]`);
     if (pli) pli.click();
+    /* « Lire le plan » LIT le plan : arriver sur la carte ne suffisait pas — déjà dessus, rien ne bougeait. On ouvre
+       le premier plan qui attend ; les retours et l'approbation se font depuis la vue elle-même. */
+    if (b.dataset.plan) {
+      const lire = $(`${carte} [data-lplanform] [data-ldout], ${carte} [data-planform] [data-tgout]`);
+      if (lire) lire.click();
+    }
     return;
   }
   const route = (FRISE_ROUTES[kind] || {})[b.dataset.action];

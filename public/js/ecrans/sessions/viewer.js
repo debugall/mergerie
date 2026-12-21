@@ -340,8 +340,10 @@ $('#taskMdFollowSend').addEventListener('click', async (e) => {
    carte ; la cible vient de `passCtx.base`. La vue se referme : le plan qu'on lisait est en train
    d'être réécrit — ou réalisé — et la carte montre la session en cours. */
 function cibleDuPlan() {
-  const m = /^\/tasks\/(\d+)\/targets\/(\d+)$/.exec(passCtx.base || '');
-  return m ? { task: Number(m[1]), target: Number(m[2]) } : null;
+  let m = /^\/tasks\/(\d+)\/targets\/(\d+)$/.exec(passCtx.base || '');
+  if (m) return { route: `/tasks/${m[1]}`, body: { targets: [Number(m[2])] } };
+  m = /^\/local-tasks\/(\d+)\/dirs\/(\d+)$/.exec(passCtx.base || '');
+  return m ? { route: `/local-tasks/${m[1]}`, body: { dirs: [Number(m[2])] } } : null;
 }
 async function envoyerRetoursPlan(bouton, action, instructionRequise) {
   const cible = cibleDuPlan();
@@ -349,7 +351,7 @@ async function envoyerRetoursPlan(bouton, action, instructionRequise) {
   const instruction = $('#taskMdPlanText').value.trim();
   if (instructionRequise && !instruction) { toast(tr('err.plan-retours-requis'), true); $('#taskMdPlanText').focus(); return; }
   try {
-    await busy(bouton, () => api(`/tasks/${cible.task}/${action}`, { method: 'POST', body: { targets: [cible.target], instruction } }));
+    await busy(bouton, () => api(`${cible.route}/${action}`, { method: 'POST', body: { ...cible.body, instruction } }));
     toast(tr('toast.lance'));
     $('#taskMdPlanText').value = '';
     $('#taskMdView').hidden = true;

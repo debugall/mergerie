@@ -54,6 +54,10 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     await page.waitForSelector(`${carte} [data-frise-phase^="plan|"]`);
     await page.waitForSelector(`${carte} [data-planform]`);
     assert.match(await page.locator(`${carte} .target-line .tag`).first().textContent(), /plan/i);
+    // « Lire le plan » de la frise, déjà sur la carte : il ouvre le plan (il ne faisait que s'y rendre).
+    await page.locator(`${carte} [data-frise-continuer][data-plan]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden]) #taskMdPlan:not([hidden])');
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
     // Lire le plan : la vue des itérations s'ouvre sur la passe « plan ».
     await page.locator(`${carte} [data-planform] [data-tgout]`).click();
     await page.waitForSelector('#taskMdView:not([hidden])');
@@ -151,9 +155,11 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     await page.locator('nav button[data-tab="task"]').click();
     await ongletSessions(page, 'code');
     const carte = `#taskList [data-task="${id}"]`;
-    // Les lignes des dépôts sont repliées : « Lire le plan », sous la frise, les déplie.
+    // Les lignes des dépôts sont repliées : « Lire le plan », sous la frise, les déplie et ouvre le premier plan.
     await page.locator(`${carte} [data-frise-continuer]`).first().click();
     await page.waitForFunction((sel) => [...document.querySelectorAll(`${sel} [data-planform]`)].filter((f) => f.offsetParent).length === 2, carte);
+    await page.waitForSelector('#taskMdView:not([hidden]) #taskMdPlan:not([hidden])');
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
     await page.locator(`${carte} [data-tgplanok="${t.targets[0].id}"]`).click();
     await attendreServeur(async () => (await lire()).targets[0].status === 'committed', 'le premier dépôt a codé');
     await waitForJobs(app.api);
