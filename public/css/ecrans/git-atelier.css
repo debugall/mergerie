@@ -93,6 +93,7 @@
 .atl-detail-actions { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .atl-diff .ln-comment { display: none; }
 .atl-diff .difflines { font-size: var(--fs-xs); }
+.atl-diff-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
 .atl-diff-fichier { border: 1px solid var(--line-soft); border-radius: var(--r-sm); margin: 6px 0; }
 .atl-diff-fichier summary { cursor: pointer; padding: 4px 8px; background: var(--panel2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .atl-confirm-liste { margin: 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: var(--fs-sm); }

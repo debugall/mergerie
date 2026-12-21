@@ -77,7 +77,7 @@ async function commit(rootId, name, sha) {
     : await A.g(dir, ['show', '--format=', '-p', '-M', complet]);
   const { stdout: tagsTexte } = await A.g(dir, ['tag', '--points-at', complet]).catch(() => ({ stdout: '' }));
   const tags = tagsTexte.split('\n').map((x) => x.trim()).filter(Boolean);
-  return { sha: complet, auteur, email, date, parents: nbParents, tags, message: corps.join('\x1f').trim(), ...A.bornerDiff(diff) };
+  return { sha: complet, auteur, email, date, parents: nbParents, tags, message: corps.join('\x1f').trim(), ...A.bornerDiffParFichier(diff) };
 }
 
 const traces = (st) => st.files.filter((f) => f.nature !== 'nouveau');

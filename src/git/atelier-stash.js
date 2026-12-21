@@ -47,7 +47,7 @@ async function detail(rootId, name, sha) {
   const s = await trouver(dir, sha);
   let { stdout: diff } = await A.g(dir, ['diff', '-M', `${sha}^1`, sha]);
   if (s.nonSuivis) diff += (await A.g(dir, ['show', '--format=', '-p', `${sha}^3`])).stdout;
-  return { ...s, ...A.bornerDiff(diff) };
+  return { ...s, ...A.bornerDiffParFichier(diff) };
 }
 
 async function creer(rootId, name, { message = '', paths = [], nonSuivis = false } = {}) {

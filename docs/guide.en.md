@@ -2644,8 +2644,9 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     commit, the rebase's next commit…) or **Abort** (confirmed; changed files are backed up first). During a
     merge, a cherry-pick or a revert, **the commit field is pre-filled like `git commit`** in a terminal: the
     message git prepared, then the list of conflicted files as a comment (`# Conflicts:`). You can edit it;
-    **Commit** (or **Finish**) uses it, takes the whole index — ticked boxes do not count, git refuses a
-    partial commit in the middle of a merge — and removes the `#` lines, as when the editor closes.
+    **Commit** (or **Finish**) uses it and takes the whole index — ticked boxes do not count, git refuses a
+    partial commit in the middle of a merge. The list of conflicts **stays in the message**, as PhpStorm does:
+    the History tells which files were resolved by hand.
   - **Files** — **the repository tree** as it is on disk: tracked files and new non-ignored ones, folders
     first. Each file in progress carries its badge (M, A, ?, U, D) and each folder the most urgent one of
     its content; folders holding a change open by themselves, the others unfold on click (and stay as you
@@ -2690,7 +2691,9 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     default one.
   - **History** — the branch's commits (50 per page), each marked **pushed** (a remote branch contains it, as of
     the last fetch) or **not pushed** — nothing when the repository has no remote — and **the branches and tags that contain it** (three of each on the line, the rest in “+N”, the full lists in the detail; the current branch first, the one whose tip it is in bold), a search in the message or the
-    author, and for a commit its full SHA (one click copies it), its message and its diff (a merge against its first parent).
+    author, and for a commit its full SHA (one click copies it), its message and its diff (a merge against its first parent),
+    file by file, with **Fold all** / **Unfold all**; a diff too large to display still lists every file, only the one
+    over the limit says “this file's diff is too large to display”.
     Four actions: **Check out** (detached HEAD, refused while tracked files are modified; a banner takes you
     back to the branch), **Branch from here**, **Revert** (a reverting commit; a conflict undoes it all) and
     **Reset the branch here** (the changes stay staged, or, box ticked then a second confirmation, are

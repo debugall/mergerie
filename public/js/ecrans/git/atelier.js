@@ -15,7 +15,7 @@ const ATL = {
   messageOp: null,   // le message de git (MERGE_MSG) posé dans le champ : tant qu'on n'y a pas touché, il le suit
 };
 /* Un merge, un cherry-pick ou un revert en cours : il se termine par UN commit de l'index entier, comme `git commit`
-   au terminal, avec le message que git a préparé (`.git/MERGE_MSG`, la liste des conflits en commentaire). */
+   au terminal, avec le message que git a préparé (`.git/MERGE_MSG`) ; la liste des conflits y reste, comme PhpStorm. */
 const atlOpCommit = () => { const op = ATL.etat && ATL.etat.operation; return op && typeof op.message === 'string' ? op : null; };
 const ATL_MEMO = 'aidevtools_git_atelier';
 const atlMemo = () => { try { return JSON.parse(localStorage.getItem(ATL_MEMO) || '{}'); } catch { return {}; } };
@@ -72,7 +72,7 @@ function atlCmdsAnnuler(chemins) {
 function atlCmdCommit() {
   const m = String(ATL.message || '').trim();
   const court = m.split('\n')[0].slice(0, 60) + (m.length > 60 || m.includes('\n') ? '…' : '');
-  if (atlOpCommit()) return `git commit -q --cleanup=strip -m "${(court || tr('git.atelier.tip.message-ph')).replace(/"/g, '\\"')}"`;
+  if (atlOpCommit()) return `git commit -q --cleanup=whitespace -m "${(court || tr('git.atelier.tip.message-ph')).replace(/"/g, '\\"')}"`;
   const ch = [...ATL.choisis];
   const liste = ch.length ? atlListe(atlAvecOrigines(ch)) : tr('git.atelier.tip.files-ph');
   return `git add -A -- ${liste}\ngit commit -q -m "${(court || tr('git.atelier.tip.message-ph')).replace(/"/g, '\\"')}" --only -- ${liste}`;
@@ -178,10 +178,10 @@ function atlMergerHtml(d) {
 /* Une opération arrêtée (merge, rebase, cherry-pick, revert, stash appliqué avec conflits) : ce
    qu'elle est, combien de conflits restent, et les deux portes — terminer, abandonner. */
 const ATL_OP_CMD = {
-  merge: ['git commit --no-edit --cleanup=strip', 'git merge --abort'],
+  merge: ['git commit --no-edit --cleanup=whitespace', 'git merge --abort'],
   rebase: ['git rebase --continue', 'git rebase --abort'],
-  'cherry-pick': ['git cherry-pick --continue', 'git cherry-pick --abort'],
-  revert: ['git revert --continue', 'git revert --abort'],
+  'cherry-pick': ['git commit --no-edit --cleanup=whitespace && git cherry-pick --continue', 'git cherry-pick --abort'],
+  revert: ['git commit --no-edit --cleanup=whitespace && git revert --continue', 'git revert --abort'],
 };
 function atlOperationHtml(d) {
   const op = d.operation; if (!op) return '';
@@ -587,6 +587,7 @@ $('#atlCorps') && $('#atlCorps').addEventListener('click', (e) => {
   if (cible.dataset.atlHisto) { atlHistoriqueFichier(cible.dataset.atlHisto); return; }
   if (cible.id === 'atlCommit') { atlCommiter(cible); return; }
   if (cible.dataset.atlRetablir) { atlRetablir(cible.dataset.atlRetablir, cible); return; }
+  if (cible.dataset.atlDiffReplier !== undefined) { atlDiffReplier(cible); return; }
   if (cible.dataset.atab) { atlAllerOnglet(cible.dataset.atab); return; }
   if (cible.classList.contains('atl-ouvrir') && cible.closest('.atl-fichier')) {
     // Un fichier en conflit s'ouvre dans l'outil de résolution, comme dans IntelliJ.

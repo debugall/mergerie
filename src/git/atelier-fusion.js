@@ -11,7 +11,6 @@
    pour annuler. Abandonner une opération aussi : `merge --abort` jette ce qu'on a résolu. */
 
 const fs = require('node:fs');
-const path = require('node:path');
 const { t } = require('../core/i18n');
 const A = require('./atelier');
 const { BRANCHE_RE } = require('./atelier-historique');
@@ -117,16 +116,13 @@ async function continuer(rootId, name, { message } = {}) {
     const st = await A.lireStatut(dir);
     const op = await operationOuRefus(dir, st);
     if (op.conflits) throw A.erreur('err.atelier.conflicts');
-    /* Le message du champ (pré-rempli de MERGE_MSG, peut-être retouché) remplace celui de git : c'est lui que
-       `commit --no-edit` et `--continue` relisent. `--cleanup=strip` / l'éditeur retirent les lignes `#` — sans lui,
-       `--no-edit` gardait « # Conflicts: … » dans le message du commit. */
-    if (typeof message === 'string' && A.OPS_A_COMMIT.has(op.type)) {
-      if (!A.sansCommentaires(message)) throw A.erreur('err.atelier.message-required');
-      fs.writeFileSync(path.join(await A.dossierGit(dir), 'MERGE_MSG'), `${message.trim()}\n`);
-    }
+    /* Le message du champ (pré-rempli de MERGE_MSG, peut-être retouché) remplace celui de git ; la liste des
+       conflits y reste, comme PhpStorm (`commitOperation`). */
+    const avecMessage = typeof message === 'string' && A.OPS_A_COMMIT.has(op.type);
+    if (avecMessage && !A.sansCommentaires(message)) throw A.erreur('err.atelier.message-required');
     try {
-      if (op.type === 'merge') await A.g(dir, ['commit', '-q', '--no-edit', '--cleanup=strip'], { env: SANS_EDITEUR });
-      else if (op.type === 'rebase' || op.type === 'cherry-pick' || op.type === 'revert') await A.g(dir, [op.type, '--continue'], { env: SANS_EDITEUR });
+      if (A.OPS_A_COMMIT.has(op.type)) await A.commitOperation(dir, op, avecMessage ? message.trim() : undefined);
+      else if (op.type === 'rebase') await A.g(dir, ['rebase', '--continue'], { env: SANS_EDITEUR });
       else if (op.type === 'stash') {
         const m = await A.lireMarqueStash(dir);
         if (m && m.retirer) {

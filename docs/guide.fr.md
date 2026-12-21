@@ -2760,9 +2760,10 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     le commit suivant du rebase…) ou **Abandonner** (confirmé ; les fichiers modifiés sont sauvegardés
     d'abord). Pendant un merge, un cherry-pick ou un revert, **le champ du commit est pré-rempli comme par
     `git commit`** au terminal : le message préparé par git, puis la liste des fichiers en conflit en
-    commentaire (`# Conflicts:`). Tu peux le retoucher ; **Commiter** (ou **Terminer**) part avec lui, porte
-    tout l'index — les cases cochées ne comptent pas, git refuse un commit partiel au milieu d'un merge — et
-    retire les lignes `#`, comme quand l'éditeur se ferme.
+    commentaire (`# Conflicts:`). Tu peux le retoucher ; **Commiter** (ou **Terminer**) part avec lui et porte
+    tout l'index — les cases cochées ne comptent pas, git refuse un commit partiel au milieu d'un merge. La
+    liste des conflits **reste dans le message**, comme le fait PhpStorm : l'Historique dit quels fichiers ont
+    été résolus à la main.
   - **Fichiers** — **l'arbre du dépôt** tel qu'il est sur le disque : les fichiers suivis et les nouveaux
     non ignorés, dossiers d'abord. Chaque fichier en cours porte sa pastille (M, A, ?, U, D) et chaque
     dossier celle de son contenu le plus urgent ; les dossiers qui contiennent un changement s'ouvrent
@@ -2811,7 +2812,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   - **Historique** — les commits de la branche (50 par page), chacun marqué **poussé** (une branche distante le
     contient, d'après le dernier fetch) ou **non poussé** — rien quand le dépôt n'a aucun distant — et **les branches et les tags qui le contiennent** (trois de chaque sur la ligne, le reste dans « +N », les listes entières dans le détail ; la branche courante en tête, celle dont c'est la pointe en gras), une recherche dans le
     message ou l'auteur, et pour un commit son SHA complet (un clic le copie), son message et son diff (un merge contre son
-    premier parent). Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
+    premier parent), fichier par fichier, avec **Tout replier** / **Tout déplier** ; un diff trop gros pour être
+    affiché garde chaque fichier listé, seul celui qui dépasse dit « diff trop gros pour ce fichier ». Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
     sont modifiés ; un bandeau ramène sur la branche), **Créer une branche ici**, **Revert** (un commit
     d'inversion ; un conflit défait tout) et **Ramener la branche ici** (reset : les changements restent
     indexés, ou, case cochée puis seconde confirmation, sont jetés avec le travail en cours).
