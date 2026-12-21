@@ -2947,7 +2947,10 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   qu'on la retrouve ; la liste montre les plus récemment créées d'abord) — une **recherche** au-dessus la filtre par nom, dépôt, branche ou tag et vérificateur, et l'œil d'une carte la **masque** (« Afficher les masquées » la rend, marquée), on coche des dépôts (liste filtrable), chacun sur une **branche ou un
   tag** (sélecteur à recherche, branche par défaut proposée), puis un ou plusieurs **vérificateurs** — l'ordre
   où on les coche est l'ordre où ils tourneront ; un vérificateur qui ne couvre aucun dépôt coché est grisé,
-  et la ligne dit combien il en couvre. **`Créer`** : la préparation rejoint la liste. Sur la carte, chaque
+  et la ligne dit combien il en couvre. **`Créer`** : la préparation rejoint la liste. Sur la carte, ses dépôts
+  sont **repliés derrière leur nombre** (« 3 projets ») : déplié, un tableau **Dépôt · Branche** (un tag s'y lit
+  avec son icône) et un bouton **`Copier`** qui le met au presse-papiers — en tableau pour Teams ou un mail, en
+  texte tabulé pour un tableur. Chaque
   vérificateur a son bouton **`Lancer`** pour le faire tourner **seul**, hors séquence (un nouveau lancement
   où les autres restent *non lancés*). **`Se positionner`** fait ce que fait la *Navigation*, sur les refs de la
   préparation : chaque dépôt est mis sur sa branche ou son tag **dans ton clone local** (trouvé par son remote

@@ -409,6 +409,22 @@ describe('Git → Vérificateur', () => {
 
       const carte = page.locator(`#planVerifList .pv-card[data-plan="${plan.id}"]`);
       assert.equal((await carte.locator('.pv-name').textContent()).trim(), 'Recette écran', 'la carte porte le nom');
+      // Les dépôts : un tableau Dépôt · Branche, replié derrière leur nombre ; « Copier » le met au presse-papiers.
+      const depots = carte.locator('details.pv-depots');
+      assert.equal(await depots.evaluate((d) => d.open), false, 'replié par défaut');
+      assert.equal((await depots.locator('summary').textContent()).trim(), '1 projet');
+      await depots.locator('summary').click();
+      assert.deepEqual(await depots.locator('thead th').allTextContents(), ['Dépôt', 'Branche']);
+      assert.deepEqual((await depots.locator('tbody td').allInnerTexts()).map((x) => x.trim()), ['grp/a', 'develop']);
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.base });
+      await depots.locator('[data-pvcopy]').click();
+      // Une boucle côté test : `waitForFunction` ne sait pas attendre un prédicat asynchrone.
+      let colle = '';
+      for (let i = 0; i < 50 && colle !== 'Dépôt\tBranche\ngrp/a\tdevelop'; i++) {
+        colle = await page.evaluate(() => navigator.clipboard.readText());
+        if (colle !== 'Dépôt\tBranche\ngrp/a\tdevelop') await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.equal(colle, 'Dépôt\tBranche\ngrp/a\tdevelop', 'le tableau, en texte tabulé');
       // Modifier rouvre la modale sur ce nom.
       await carte.locator('[data-pvedit]').click();
       await page.waitForFunction(() => document.querySelector('#planVerifName').value === 'Recette écran');
@@ -416,6 +432,7 @@ describe('Git → Vérificateur', () => {
       await carte.locator('[data-pvrun]').click();
       // Le verdict arrive sur la carte, sans recharger : l'écran relit tant que ça tourne.
       await carte.locator('.pv-step .tag.verify.ok').waitFor();
+      assert.equal(await carte.locator('details.pv-depots').evaluate((d) => d.open), true, 'la relecture ne referme pas le tableau');
       assert.equal(await carte.locator('[data-pvstep]').count(), 0, 'une étape verte n’a pas de bouton');
       // Chaque vérificateur de la préparation a son propre « Lancer » : un nouveau lancement.
       await carte.locator('[data-pvone]').waitFor({ state: 'visible' });
