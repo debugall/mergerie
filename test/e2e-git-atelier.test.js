@@ -141,6 +141,61 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await cocher('src/app.js');       // décoché : on repart d'une sélection vide
   });
 
+  /* PAR DOSSIER : un arbre, un dossier à un seul sous-dossier fondu avec lui ; cocher un dossier coche ses fichiers,
+     sous-dossiers compris (les visibles, comme « Tout cocher »), et sa case dit « en partie ». */
+  test('grouper par dossier : cocher un dossier coche tous ses fichiers, sous-dossiers compris', async () => {
+    fs.mkdirSync(path.join(dir, 'src/core/a'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src/core/a/x.js'), 'x\n');
+    fs.writeFileSync(path.join(dir, 'src/core/a/y.js'), 'y\n');
+    await relire();
+    await page.locator('#atlParDossier').click();
+    await page.waitForSelector('#atlGrille .atl-dossier');
+    const arbre = () => page.evaluate(() => [...document.querySelectorAll('#atlGrille .atl-dossier, #atlGrille .atl-fichier')]
+      .map((l) => (l.dataset.dossier != null ? `[${l.dataset.dossier}]` : l.dataset.path)));
+    assert.deepEqual(await arbre(), ['[lib]', 'lib/nouveau.js', '[notes]', 'notes/idee.txt', '[src]', '[src/core/a]',
+      'src/core/a/x.js', 'src/core/a/y.js', 'src/app.js', 'README.md']);
+    assert.equal((await page.locator('#atlGrille .atl-dossier[data-dossier="src/core/a"] code').textContent()).trim(), 'core/a', 'deux étages fondus en un');
+    assert.equal((await ligne('src/core/a/x.js').locator('code').textContent()).trim(), 'x.js', 'sous son dossier, le nom seul');
+
+    const caseDe = (d) => page.locator(`#atlGrille .atl-dossier[data-dossier="${d}"] .atl-coche-dossier`);
+    await caseDe('src').click();
+    for (const p of ['src/app.js', 'src/core/a/x.js', 'src/core/a/y.js']) assert.equal(await ligne(p).locator('.atl-coche').isChecked(), true, p);
+    assert.equal(await ligne('lib/nouveau.js').locator('.atl-coche').isChecked(), false);
+    assert.match(await page.locator('#atlCompte').textContent(), /3 fichiers cochés/);
+    assert.equal(await caseDe('src/core/a').isChecked(), true, 'le sous-dossier suit');
+
+    await cocher('src/core/a/x.js');   // décoché
+    const partiel = (d) => page.locator(`#atlGrille .atl-dossier[data-dossier="${d}"] .atl-coche-dossier`).evaluate((c) => c.indeterminate);
+    assert.equal(await partiel('src'), true, 'en partie');
+    assert.equal(await partiel('src/core/a'), true);
+    await caseDe('src').click();       // en partie → tout coché
+    assert.equal(await ligne('src/core/a/x.js').locator('.atl-coche').isChecked(), true);
+    await caseDe('src').click();       // tout décoché
+    assert.match(await page.locator('#atlCompte').textContent(), /Tout cocher/);
+
+    // Le filtre masque le dossier vide de résultats, et un dossier ne coche que ce qui se voit.
+    await page.locator('#atlFiltre').fill('x.js');
+    await page.waitForFunction(() => document.querySelector('#atlGrille .atl-dossier[data-dossier="lib"]').hidden);
+    await caseDe('src').click();
+    assert.equal(await ligne('src/core/a/x.js').locator('.atl-coche').isChecked(), true);
+    assert.equal(await ligne('src/core/a/y.js').locator('.atl-coche').isChecked(), false, 'masqué, pas coché');
+    await page.locator('#atlFiltre').fill('');
+    await cocher('src/core/a/x.js');
+
+    // Le choix se garde ; le retirer rend les sections par nature.
+    await page.reload();
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.locator('#tab-git .subnav [data-gsub="local"]').click();
+    await page.waitForSelector('#gsub-local.active #atlGrille .atl-dossier');
+    await page.locator('#atlParDossier').click();
+    await page.waitForFunction(() => !document.querySelector('#atlGrille .atl-dossier'));
+    fs.rmSync(path.join(dir, 'src/core'), { recursive: true });
+    await relire();
+    assert.deepEqual(await groupes(), {
+      'Modifiés': ['src/app.js'], 'Ajoutés': ['lib/nouveau.js'], 'Supprimés': ['README.md'], 'Nouveaux, jamais suivis': ['notes/idee.txt'],
+    });
+  });
+
   /* La bulle dit le geste, PUIS la commande exacte — avec les fichiers cochés, le message tapé. */
   /* Survoler fait défiler la page jusqu'au bouton s'il le faut, et TOUT défilement referme la bulle
      (elle est en position fixe) : un défilement qui arrive après le survol la referme aussitôt.

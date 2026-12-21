@@ -12,6 +12,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
+- **Git → Local repository: changes grouped by folder.** A **By folder** button lays the changed files out as a folder tree; ticking a folder ticks every file in it, subfolders included, and its box shows when only part of it is ticked.
 - **Managed mode: tokens under the organization's control.**
   - `secrets.coffre_obligatoire: true` now holds back every integration (forges, Jira, Confluence, registries, plugins) until the vault is enabled, and says so once in the banner instead of an error on every screen. **If your policy already sets it, a workstation without a vault sees its integrations suspended with this version.**
   - Under any policy, backups no longer contain plain-text secrets — tokens, and environment variables of agents and verifiers: they are removed from the copy, never from your workstation. The archive's README and the screen say so; re-enter them after restoring.

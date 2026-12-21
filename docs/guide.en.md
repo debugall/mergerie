@@ -2629,6 +2629,11 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     deleted. Under the list, the **commit message** and **Commit** (Ctrl+Enter), which commits **exactly the
     ticked files**, as they are on disk (no need to stage them first); what is staged but not ticked stays staged,
     out of the commit. The **History** button in a file's detail opens that file's history (see below).
+    **By folder** (next to the filter, remembered between visits) lays these files out **as a folder tree**, like
+    PhpStorm's “Group by Directory”: each row's letter gives its kind, and a folder holding only one subfolder
+    merges with it (`core/a`). **Ticking a folder ticks all its files**, subfolders included — the ones the filter
+    leaves visible, like *Select all*; its box shows “partly” when only some are ticked, and a second click ticks
+    the rest.
   - **Conflicts** — a file in conflict carries three actions, like IntelliJ's *Conflicts* window: **Mine**
     and **Theirs** keep one whole version (once confirmed: the other side is dropped), **Resolve…** (or a click on the file) opens the **three-pane
     resolution tool**, full screen: your version on the left, theirs on the right (each title says which

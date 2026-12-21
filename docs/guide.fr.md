@@ -2744,6 +2744,11 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     **message du commit** et **Commiter** (Ctrl+Entrée), qui commite **exactement les fichiers cochés**, tels qu'ils
     sont sur le disque (inutile de les indexer d'abord) ; ce qui est indexé sans être coché reste indexé, hors du commit.
     Le bouton **Historique** du détail d'un fichier ouvre l'historique de ce fichier (voir plus bas).
+    **Par dossier** (à côté du filtre, retenu d'une visite à l'autre) range ces fichiers **en arbre de dossiers**,
+    comme « Group by Directory » de PhpStorm : la lettre de chaque ligne dit sa nature, un dossier qui ne contient
+    qu'un sous-dossier se fond avec lui (`core/a`). **Cocher un dossier coche tous ses fichiers**, sous-dossiers
+    compris — ceux que le filtre laisse voir, comme *Tout cocher* ; sa case se dit « en partie » quand seule une
+    partie l'est, et un second clic coche le reste.
   - **Conflits** — un fichier en conflit porte trois gestes, comme la fenêtre *Conflicts* d'IntelliJ :
     **La mienne** et **La leur** gardent une version entière (après confirmation : l'autre côté est écarté), **Résoudre…** (ou un clic sur le fichier)
     ouvre l'**outil de résolution en trois volets**, plein écran : à gauche ta version, à droite la leur

@@ -69,6 +69,13 @@
 .atl-groupe h4 { margin: 10px 0 4px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .atl-fichiers, .atl-stashs, .atl-commits { list-style: none; margin: 0; padding: 0; }
 .atl-fichier { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: var(--r-sm); }
+/* Groupement par dossier : l'arbre se lit au retrait, le dossier se coche comme un fichier. */
+.atl-par-dossier .atl-fichier, .atl-dossier { padding-left: calc(4px + var(--atl-prof, 0) * 18px); }
+.atl-dossier { display: flex; align-items: center; gap: 6px; padding-top: 3px; padding-bottom: 3px; padding-right: 4px; font-size: var(--fs-sm); }
+.atl-dossier-nom { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+.atl-dossier-nom code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.atl-dossier-n { font-size: var(--fs-xs); }
+.atl-par-dossier-btn[aria-pressed="true"] { background: var(--panel2); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line); }
 .atl-fichier:hover, .atl-stash:hover, .atl-commit-ligne:hover { background: var(--hover); }
 .atl-fichier.active, .atl-stash.active, .atl-commit-ligne.active { background: var(--panel2); box-shadow: inset 3px 0 0 var(--accent); }
 .atl-ouvrir { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 3px 2px; cursor: pointer; }

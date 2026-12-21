@@ -246,14 +246,16 @@ function atlRendreOnglet() {
 
 /* ---------- Volet Modifications ---------- */
 
-function atlLigneHtml(f) {
+// `prof` : rangée sous son dossier (groupement par dossier) — la ligne ne porte alors que le nom du fichier.
+function atlLigneHtml(f, { prof = null } = {}) {
   const stat = f.binaire ? `<span class="muted">${esc(tr('git.atelier.binary'))}</span>`
     : `${f.plus != null ? `<span class="atl-plus">+${f.plus}</span>` : ''}${f.moins ? `<span class="atl-moins">−${f.moins}</span>` : ''}`;
   const etiquette = f.indexe && f.nonIndexe ? tr('git.atelier.partly-staged') : f.indexe ? tr('git.atelier.staged') : '';
-  return `<li class="atl-fichier${ATL.fichier === f.path ? ' active' : ''}" data-path="${esc(f.path)}">
+  const nom = prof == null ? f.path : f.path.split('/').pop();
+  return `<li class="atl-fichier${ATL.fichier === f.path ? ' active' : ''}" data-path="${esc(f.path)}"${prof == null ? '' : ` style="--atl-prof:${prof}"`}>
     <input type="checkbox" class="atl-coche" value="${esc(f.path)}" aria-label="${esc(f.path)}"${ATL.choisis.has(f.path) ? ' checked' : ''} />
     <button type="button" class="atl-ouvrir" data-path="${esc(f.path)}" title="${esc(f.orig ? `${f.orig} → ${f.path}` : f.path)}">
-      <span class="atl-nat atl-nat-${f.nature}" aria-hidden="true">${ATL_LETTRE[f.nature]}</span><code>${esc(f.path)}</code></button>
+      <span class="atl-nat atl-nat-${f.nature}" aria-hidden="true">${ATL_LETTRE[f.nature]}</span><code>${esc(nom)}</code></button>
     ${f.nature === 'conflit' ? atlConflitGestesHtml(f) : `<span class="atl-stat">${stat}</span>`}
     ${etiquette ? `<span class="tag atl-indexe">${esc(etiquette)}</span>` : ''}
   </li>`;
@@ -280,6 +282,7 @@ function atlModifsRendre() {
       <div class="atl-barre">
         <label class="atl-tout"><input type="checkbox" id="atlTout" /> <span id="atlCompte"></span></label>
         <input type="search" class="search atl-filtre" id="atlFiltre" value="${esc(ATL.filtre)}" aria-label="${esc(tr('git.atelier.filter'))}" placeholder="${esc(tr('git.atelier.filter'))}" />
+        <button type="button" class="btn btn-sm btn-ghost atl-par-dossier-btn" id="atlParDossier" aria-pressed="${atlParDossier()}" title="${esc(tr('git.atelier.group-folders-tip'))}">${svgIco('folder')}<span>${esc(tr('git.atelier.group-folders'))}</span></button>
       </div>
       <div class="atl-sel-actions">
         <button type="button" class="btn btn-sm" data-atl-sel="indexer"${atlBulle('stage-sel', [])}>${esc(tr('git.atelier.stage'))}</button>
@@ -288,7 +291,7 @@ function atlModifsRendre() {
         <button type="button" class="btn btn-sm btn-danger" data-atl-sel="annuler"${atlBulle('discard-sel', [])}>${svgIco('reset')}<span>${esc(tr('git.atelier.discard'))}</span></button>
       </div>
       ${d.tronque ? `<p class="converge-note">${svgIco('alert')} <span>${esc(tr('git.atelier.truncated'))}</span></p>` : ''}
-      ${groupes.map(([n, l]) => `<section class="atl-groupe"><h4>${esc(tr(`git.atelier.nature.${n}`))} <span class="tag">${l.length}</span></h4>
+      ${atlParDossier() ? atlDossiersHtml(d.files) : groupes.map(([n, l]) => `<section class="atl-groupe"><h4>${esc(tr(`git.atelier.nature.${n}`))} <span class="tag">${l.length}</span></h4>
         <ul class="atl-fichiers">${l.map(atlLigneHtml).join('')}</ul></section>`).join('')}
       <p class="muted atl-rien" id="atlRien" hidden>${esc(tr('git.atelier.no-match'))}</p>
       <div class="atl-commit">
@@ -315,6 +318,7 @@ function atlFiltrer() {
     const ok = !q || li.dataset.path.toLowerCase().includes(q);
     li.hidden = !ok; if (ok) vus += 1;
   }
+  atlFiltrerDossiers();
   for (const s of $$('#atlGrille .atl-groupe')) s.hidden = !$$('.atl-fichier', s).some((li) => !li.hidden);
   const rien = $('#atlRien'); if (rien) rien.hidden = vus > 0;
 }
@@ -330,6 +334,7 @@ function atlMajSelection() {
     tout.checked = visibles.length > 0 && cochees === visibles.length;
     tout.indeterminate = cochees > 0 && cochees < visibles.length;
   }
+  atlMajDossiers();
   for (const b of $$('#atlGrille [data-atl-sel]')) b.disabled = !n;
   // Commiter = les fichiers cochés : le bouton et son compte suivent les cases.
   // En plein merge : tout l'index, quelles que soient les cases — et seulement une fois les conflits résolus.
@@ -574,6 +579,7 @@ $('#atlCorps') && $('#atlCorps').addEventListener('click', (e) => {
   const cible = e.target.closest('button'); if (!cible) return;
   if (cible.id === 'atlRelire') { busy(cible, () => atlCharger({ silencieux: true })); return; }
   if (cible.id === 'atlPleinEcran') { atlPleinEcran(!ATL.pleinEcran); return; }
+  if (cible.id === 'atlParDossier') { atlMemoriser({ parDossier: !atlParDossier() }); atlModifsRendre(); return; }
   if (cible.id === 'atlPousser') { atlPousser(cible); return; }
   if (cible.id === 'atlTirer') { atlTirer(cible); return; }
   if (cible.id === 'atlActualiser') { atlActualiser(cible); return; }
@@ -628,6 +634,7 @@ $('#atlCorps') && $('#atlCorps').addEventListener('change', (e) => {
     atlMajSelection();
     return;
   }
+  if (e.target.classList.contains('atl-coche-dossier')) { atlCocherDossier(e.target); atlMajSelection(); return; }
   if (e.target.classList.contains('atl-coche')) {
     if (e.target.checked) ATL.choisis.add(e.target.value); else ATL.choisis.delete(e.target.value);
     atlMajSelection();
