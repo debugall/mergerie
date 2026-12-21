@@ -2815,7 +2815,10 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   give it a **name** (“Friday acceptance” — that is how you find it again; the list shows the most recently created first) — a **search** above filters it by name, repository, branch or tag and verifier, and the eye on a card **hides** it (“Show hidden” brings it back, marked), tick repositories (filterable list), each on a **branch or a tag** (search selector, default branch
   proposed), then one or more **verifiers** — the order you tick them in is the order they run in; a
   verifier that covers no ticked repository is greyed out, and the row says how many it covers.
-  **`Create`**: the preparation joins the list. On the card, each verifier has its own **`Run`** button to
+  **`Create`**: the preparation joins the list. On the card, its repositories are **folded behind their count**
+  (“3 projects”): unfolded, a **Repository · Branch** table (a tag shows with its icon) and a **`Copy`** button that
+  puts it on the clipboard — as a table for Teams or an email, as tab-separated text for a spreadsheet. Each verifier
+  has its own **`Run`** button to
   run it **alone**, outside the sequence (a new run where the others stay *not run*). **`Check out`** does what
   *Navigation* does, on the preparation's refs: each repository is put on its branch or tag **in your local clone**
   (found by its `origin` remote in the declared local directories) and **stays there** — a tag as a detached HEAD, a

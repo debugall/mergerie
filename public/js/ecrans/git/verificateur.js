@@ -33,7 +33,29 @@ function planVerifSuivre() {
   planVerifMinuteur = setTimeout(() => { if (visible()) planVerifCharger(); }, 2000);
 }
 
-const planVerifRefHtml = (c) => `<span class="pv-ref">${svgIco(c.tag ? 'tag' : 'branch')}<span class="pv-ref-projet">${esc(c.project)}</span><code>${esc(c.tag || c.branch || '')}</code></span>`;
+/* Les dépôts d'une préparation : un tableau Dépôt · Branche, REPLIÉ par défaut derrière « N projets » — une
+   préparation de trente dépôts ne pousse plus ses vérificateurs hors de l'écran. « Copier » le met dans le
+   presse-papiers (tableau pour Teams, texte tabulé pour un tableur). Un tag se lit dans la colonne Branche, avec
+   son icône. Le dépliage survit à la relecture toutes les deux secondes (`ouverts.depots`). */
+function planVerifDepotsHtml(p, ouvert) {
+  const n = p.targets.length;
+  const lignes = p.targets.map((c) => `<tr><td class="pv-depot">${esc(c.project)}</td>
+      <td class="pv-depot-ref">${svgIco(c.tag ? 'tag' : 'branch')}<code>${esc(c.tag || c.branch || '')}</code></td></tr>`).join('');
+  return `<details class="pv-depots"${ouvert ? ' open' : ''}><summary>${esc(tr('git.verif.repos-n', { n, count: n }))}</summary>
+      <div class="pv-depots-corps">
+        <table class="pv-depots-table"><thead><tr><th>${esc(tr('git.verif.col.repo'))}</th><th>${esc(tr('git.verif.col.branch'))}</th></tr></thead>
+          <tbody>${lignes}</tbody></table>
+        <button type="button" class="btn btn-sm" data-pvcopy="${p.id}" title="${esc(tr('git.verif.copy-repos-title'))}">${svgIco('copy')} ${esc(tr('ui.copy'))}</button>
+      </div></details>`;
+}
+
+function planVerifCopierDepots(id, btn) {
+  const p = planVerifPlans.find((x) => x.id === id); if (!p) return;
+  const tableau = gitTableauExport([tr('git.verif.col.repo'), tr('git.verif.col.branch')],
+    p.targets.map((c) => [{ html: esc(c.project), text: c.project }, { html: esc(c.tag || c.branch || ''), text: c.tag || c.branch || '' }]));
+  const n = p.targets.length;
+  return gitCopierTableau(tableau, tr('git.verif.repos-copied', { n, count: n }), btn);
+}
 
 /* Ce qu'on sait d'une étape : le badge du verdict (qui ouvre le rapport), l'attente, ou le refus. */
 function planVerifEtatHtml(s) {
@@ -143,7 +165,7 @@ function planVerifCarteHtml(p, ouverts) {
   return `<div class="card pv-card${p.running ? ' is-running' : ''}${p.hidden ? ' pv-masquee' : ''}" data-plan="${p.id}">
     <div class="pv-head">
       <div class="pv-titre"><h4 class="pv-name">${esc(p.name || tr('git.verif.unnamed'))}${p.hidden ? ` <span class="tag pv-tag-masquee">${esc(tr('git.verif.hidden-tag'))}</span>` : ''}</h4>
-        <div class="pv-refs">${p.targets.map(planVerifRefHtml).join('')}</div></div>
+        ${planVerifDepotsHtml(p, ouverts.depots && ouverts.depots.has(p.id))}</div>
       <div class="pv-actions">
         <button type="button" class="btn btn-primary btn-sm" data-pvrun="${p.id}"${p.running ? ' disabled' : ''}>${svgIco('play')} ${esc(tr(p.running ? 'git.verif.running' : 'git.verif.run'))}</button>
         <button type="button" class="btn btn-sm" data-pvpos="${p.id}" title="${esc(tr('git.verif.position-title'))}"${p.running ? ' disabled' : ''}>${svgIco('repeat')} ${esc(tr('git.verif.position'))}</button>
@@ -186,6 +208,7 @@ function planVerifRendre() {
   }
   // L'historique déplié le reste : la relecture toutes les deux secondes ne doit pas le refermer.
   const ouverts = new Set($$('.pv-card', box).filter((c) => { const d = $('.pv-hist', c); return d && d.open; }).map((c) => Number(c.dataset.plan)));
+  ouverts.depots = new Set($$('.pv-card', box).filter((c) => { const d = $('.pv-depots', c); return d && d.open; }).map((c) => Number(c.dataset.plan)));
   box.innerHTML = montres.map((p) => planVerifCarteHtml(p, ouverts)).join('');
 }
 
@@ -350,8 +373,9 @@ $('#planVerifMasquees') && $('#planVerifMasquees').addEventListener('change', (e
   planVerifRendre();
 });
 $('#planVerifList') && $('#planVerifList').addEventListener('click', async (e) => {
-  const b = e.target.closest && e.target.closest('[data-pvrun],[data-pvone],[data-pvstep],[data-pvedit],[data-pvdel],[data-pvpos],[data-pvposclose],[data-pvhide]');
+  const b = e.target.closest && e.target.closest('[data-pvcopy],[data-pvrun],[data-pvone],[data-pvstep],[data-pvedit],[data-pvdel],[data-pvpos],[data-pvposclose],[data-pvhide]');
   if (!b) return;
+  if (b.dataset.pvcopy) { planVerifCopierDepots(Number(b.dataset.pvcopy), b); return; }
   if (b.dataset.pvposclose) { planVerifBilans.delete(Number(b.dataset.pvposclose)); planVerifRendre(); return; }
   try {
     if (b.dataset.pvpos) {
