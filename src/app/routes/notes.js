@@ -35,6 +35,7 @@ const { mesNoms } = require('../lib/forge-identite');
 const msgNotes = () => ({
   titreVide: t('err.notes.title-required'),
   inconnue: t('err.notes.unknown'),
+  tropLongue: t('err.notes.page-too-long'),
   prioriteInvalide: t('err.notes.priority-invalid'),
   statutInvalide: t('err.notes.status-invalid'),
   dateInvalide: t('err.notes.due-invalid'),
@@ -121,6 +122,11 @@ app.put('/api/notes/:id', wrap((req, res) => {
     });
   }
   res.json(notes.majPage(req.params.id, corps, msgNotes()));
+}));
+/* Ajouter un texte à la fin d'une page (un retour de l'IA qu'on y range) : un seul geste côté serveur, sans écraser
+   ce qui a pu s'écrire dans la page depuis qu'on l'a choisie. */
+app.post('/api/notes/:id/append', wrap((req, res) => {
+  res.json(notes.ajouterAPage(req.params.id, (req.body || {}).content, msgNotes()));
 }));
 app.delete('/api/notes/:id', wrap((req, res) => {
   exigerAuteurSiRetrait('note_page', notes.lirePage(req.params.id), null);

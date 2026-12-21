@@ -194,6 +194,24 @@ function majPage(id, patch = {}, msgs) {
   return { ...lirePage(page.id), ...(partage === null ? {} : { entraine: propagerPartage(page, partage) }) };
 }
 
+/* AJOUTER À LA FIN D'UNE PAGE, côté serveur et d'un seul geste : lire la page à l'écran, y coller puis tout renvoyer
+   écraserait ce qu'un collègue ou l'éditeur ouvert a écrit entre-temps. Trop long, on REFUSE plutôt que de laisser
+   `lireContenu` couper la fin en silence — c'est justement ce qu'on vient d'ajouter qui disparaîtrait. */
+function ajouterAPage(id, texte, msgs) {
+  const page = lirePage(id);
+  if (!page) throw erreur(msgs.inconnue, 404);
+  const ajout = String(texte == null ? '' : texte).trim();
+  if (!ajout) return page;
+  const avant = String(page.content || '').replace(/\s+$/, '');
+  const contenu = avant ? `${avant}\n\n---\n\n${ajout}\n` : `${ajout}\n`;
+  if (contenu.length > MAX_PAGE) throw erreur(msgs.tropLongue);
+  store.ecrire('note_page', () => {
+    db.prepare('UPDATE note_page SET content = ?, updated_at = ? WHERE id = ?').run(contenu, nowIso(), page.id);
+    return page.id;
+  });
+  return lirePage(page.id);
+}
+
 /* UNE SOUS-PAGE PARTAGÉE SANS SA MÈRE EST ORPHELINE. Le fichier d'une sous-page désigne sa
    parente par son slug ; chez le collègue, ce slug ne correspond à rien, l'hydratation refuse
    de poser une ligne amputée, et la page arrive… nulle part. On tient donc l'invariant dans les
@@ -597,7 +615,7 @@ module.exports = {
   sousPages,
   reordonnerTodos, todoAuto, fermerTodoAuto, fermerTodosDeMr,
   MAX_TITLE, MAX_NOTE, MAX_PAGE, PRIORITES, LINK_KINDS, JOURS_AVANT_ARCHIVE, JOURS_AUTOLINK,
-  listerPages, lirePage, creerPage, majPage, supprimerPage, slugifier,
+  listerPages, lirePage, creerPage, majPage, ajouterAPage, supprimerPage, slugifier,
   listerTodos, lireTodo, creerTodo, majTodo, supprimerTodo, calculerSnooze,
   rappelsDus, marquerNotifie, archiver, demarrerArchivage, indexAutolink, citations,
 };

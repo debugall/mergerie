@@ -1540,6 +1540,11 @@ with the ticket.
   front of you, and Mergerie does not ship a 300 MB rendering engine for one button. In all three cases the
   document carries its title and its date: a file that gets forwarded loses its name long before its
   content.
+- **Save an answer to a note.** The same view carries **Save to a note**: the request and answer on screen (the
+  Markdown of **Copy**) go **into a new page** — the view's title is suggested — or **at the end of an existing
+  page**, picked with a search, after a separator line. The append happens server-side in one step: whatever was
+  written in the page meanwhile is kept. A page that would exceed 200 KB refuses the append rather than cutting its
+  end. **Open the page** then takes you there.
 - **Every iteration is kept.** A session iterates (launch, `Send a follow-up`, answers to questions,
   convergence passes): each pass keeps **the prompt actually sent** and **the matching AI output**. An
   From the second pass on, `AI output` lists the iterations **in a column on the left** — each with its
