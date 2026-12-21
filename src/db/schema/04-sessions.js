@@ -200,7 +200,7 @@ for (const col of ['branch TEXT', 'commit_message TEXT', 'auto_push INTEGER DEFA
   try { db.exec(`ALTER TABLE local_task ADD COLUMN ${col}`); } catch { /* déjà présente */ }
 }
 for (const col of ['branch TEXT', 'base_branch TEXT', 'commit_sha TEXT', 'repo_id INTEGER', 'mr_iid INTEGER',
-  'mr_url TEXT', 'git_note TEXT', 'git_status TEXT']) {
+  'mr_url TEXT', 'git_note TEXT', 'git_status TEXT', 'mr_merged INTEGER DEFAULT 0']) {
   try { db.exec(`ALTER TABLE local_task_dir ADD COLUMN ${col}`); } catch { /* déjà présente */ }
 }
 /* LE SUIVI QUI A ÉCHOUÉ dans ce dossier : sa consigne, pour « Rejouer le suivi ». Le brouillon de la session

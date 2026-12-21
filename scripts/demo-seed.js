@@ -1282,8 +1282,9 @@ db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUE
     VALUES (?,?,?,?,1,1,?,?)`)
     .run('Ajoute la pagination à GET /orders (limit/offset) et un test de bout en bout.', 'Pagination des commandes', 'done',
       'feature/orders-pagination', at(1.2), at(1.2));
-  const dir = db.prepare(`INSERT INTO local_task_dir (task_id, path, status, branch, base_branch, git_status, mr_iid, mr_url, updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?)`)
+  // Depuis mergée sur la forge : la ligne du dossier le dit (« mergée »).
+  const dir = db.prepare(`INSERT INTO local_task_dir (task_id, path, status, branch, base_branch, git_status, mr_iid, mr_url, mr_merged, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,1,?)`)
     .run(lt.lastInsertRowid, '/home/moi/dev/boutique-api', 'done', 'feature/orders-pagination', 'main', 'pushed', 312,
       'https://gitlab.demo/groupe/boutique-api/-/merge_requests/312', at(1.2));
   const sortie = ensureDir(path.join(TASKS_DIR, 'local', String(lt.lastInsertRowid), String(dir.lastInsertRowid)));

@@ -324,6 +324,25 @@ async function discoverAll() {
     }
   }
 
+  /* LES MR OUVERTES PAR UN CODAGE SUR DÉPÔT LOCAL — portées par le dossier (`local_task_dir`), pas par une
+     `task_target` : la boucle ci-dessus ne les voyait pas, et une MR mergée y restait sans « mergée ». Même
+     vérification ciblée et plafonnée ; elle rattrape aussi celles mergées avant que la colonne n'existe. */
+  const dossiersEnAttente = db.prepare(`SELECT d.id, d.mr_iid, d.branch, repo.project, repo.forge
+      FROM local_task_dir d JOIN repo ON repo.id = d.repo_id
+      WHERE d.mr_iid IS NOT NULL AND (d.mr_merged IS NULL OR d.mr_merged = 0)
+      ORDER BY d.updated_at DESC LIMIT ?`).all(MAX_TASK_CHECKS);
+  for (const dossier of dossiersEnAttente) {
+    try {
+      const m = await forge.clientFor(dossier).getMergeRequest(cfg, dossier.project, dossier.mr_iid);
+      if (m && m.state === 'merged') {
+        db.prepare('UPDATE local_task_dir SET mr_merged = 1, updated_at = ? WHERE id = ?').run(now, dossier.id);
+        result.tasksMerged += 1;
+      }
+    } catch (e) {
+      result.errors.push({ repo: dossier.project, error: `MR !${dossier.mr_iid} : ${e.message}` });
+    }
+  }
+
   // borne la taille du journal (on garde les 200 plus récents)
   db.prepare('DELETE FROM feed WHERE id NOT IN (SELECT id FROM feed ORDER BY at DESC LIMIT 200)').run();
   result.new_mr_ids = newMrs.map((m) => m.id);
@@ -340,6 +359,9 @@ function apresMerge(repo, mr, { mergee = true, cfg = getConfig(), now = new Date
   if (mergee && mr.source_branch) {
     db.prepare(`UPDATE task_target SET mr_iid = COALESCE(mr_iid, ?), mr_merged = 1, mr_conflicts = 0, updated_at = ?
       WHERE repo_id = ? AND branch = ? AND (mr_iid IS NULL OR mr_iid = ?)`).run(mr.iid, now, repo.id, mr.source_branch, mr.iid);
+    // Le dossier d'un codage sur dépôt local qui a ouvert cette MR : même lien, il porte sa propre MR.
+    db.prepare(`UPDATE local_task_dir SET mr_merged = 1, updated_at = ?
+      WHERE repo_id = ? AND branch = ? AND mr_iid = ?`).run(now, repo.id, mr.source_branch, mr.iid);
   }
   // Et le ticket apprend la fusion — en tâche de fond, best-effort : Jira ne retarde jamais la découverte.
   if (mergee && prevenirJira) prevenirJiraDuMerge(repo, mr.id, cfg, now).catch(() => {});
