@@ -28,12 +28,18 @@ const ageDe = (cols) => {
 /* LES DONNÉES VIVANTES NE S'EFFACENT PAS (revue) : un travail en cours, en file, en attente d'une réponse ou commité
    sans être poussé, ce qui en dépend (passes, pièces jointes), et les rapports d'une MR encore ouverte. */
 const VIVANTS = "('running', 'queued', 'needs_input', 'committed')";
+/* Le parent de chaque portée de passe ou de pièce jointe : une session hors dépôt ou une question vivante garde les
+   siennes comme une session de dépôt (revue). */
+const PARENT = { task: 'task', local: 'local_task', ask: 'question' };
+const vivantDe = (colonne) => Object.entries(PARENT)
+  .map(([s, t]) => `(scope ${s === 'task' ? "LIKE 'task%'" : `= '${s}'`} AND ${colonne} IN (SELECT id FROM ${t} WHERE status IN ${VIVANTS}))`)
+  .join(' OR ');
 const MR_OUVERTE = "SELECT id FROM mr WHERE NOT (status = 'done' OR closed_seen = 1 OR merged_at IS NOT NULL)";
 function epargne(table, cols) {
   const c = [];
   if (cols.has('status')) c.push(`COALESCE(status, '') NOT IN ${VIVANTS}`);
-  if (table === 'agent_pass') c.push(`NOT (scope LIKE 'task%' AND task_id IN (SELECT id FROM task WHERE status IN ${VIVANTS}))`);
-  if (table === 'piece_jointe') c.push(`NOT (scope LIKE 'task%' AND owner_id IN (SELECT id FROM task WHERE status IN ${VIVANTS}))`);
+  if (table === 'agent_pass') c.push(`NOT (${vivantDe('task_id')})`);
+  if (table === 'piece_jointe') c.push(`NOT (${vivantDe('owner_id')})`);
   if (cols.has('mr_id') && (table === 'review' || table === 'review_version')) c.push(`mr_id NOT IN (${MR_OUVERTE})`);
   return c.length ? ` AND ${c.join(' AND ')}` : '';
 }

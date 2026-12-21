@@ -326,16 +326,27 @@ describe('P5 — dépôt partagé sous politique', () => {
       const t = db.prepare("INSERT INTO task (repo_id, prompt, branch, status, created_at, updated_at) VALUES (?, 'en cours', 'b', 'running', ?, ?)").run(depot, vieux, vieux).lastInsertRowid;
       db.prepare("INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, created_at) VALUES ('task', ?, 'u', 1, 'code', 'p', ?)").run(t, vieux);
       db.prepare("INSERT INTO question (prompt, status, created_at, updated_at) VALUES ('reprise', 'done', ?, ?)").run(vieux, new Date().toISOString());
+      // Revue : de même une session hors dépôt en cours et une question qui attend une réponse, avec passes et pièces.
+      const lt = db.prepare("INSERT INTO local_task (prompt, status, created_at, updated_at) VALUES ('hors depot', 'running', ?, ?)").run(vieux, vieux).lastInsertRowid;
+      const qa = db.prepare("INSERT INTO question (prompt, status, created_at, updated_at) VALUES ('attend', 'needs_input', ?, ?)").run(vieux, vieux).lastInsertRowid;
+      for (const [scope, id] of [['local', lt], ['ask', qa]]) {
+        db.prepare("INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, created_at) VALUES (?, ?, 'u', 1, 'code', 'p', ?)").run(scope, id, vieux);
+        db.prepare("INSERT INTO piece_jointe (scope, owner_id, path, name, created_at) VALUES (?, ?, 'p', 'n', ?)").run(scope, id, vieux);
+      }
       const bilan = r('data/retention-partage').purger();
-      const vivants = { task: db.prepare('SELECT COUNT(*) AS n FROM task WHERE id = ?').get(t).n, pass: db.prepare('SELECT COUNT(*) AS n FROM agent_pass WHERE task_id = ?').get(t).n };
-      db.prepare("DELETE FROM question WHERE prompt = 'reprise'").run();
+      const vivants = { task: db.prepare('SELECT COUNT(*) AS n FROM task WHERE id = ?').get(t).n, pass: db.prepare("SELECT COUNT(*) AS n FROM agent_pass WHERE scope = 'task' AND task_id = ?").get(t).n };
+      vivants.horsTask = db.prepare("SELECT (SELECT COUNT(*) FROM agent_pass WHERE (scope = 'local' AND task_id = ?) OR (scope = 'ask' AND task_id = ?)) AS passes, (SELECT COUNT(*) FROM piece_jointe WHERE (scope = 'local' AND owner_id = ?) OR (scope = 'ask' AND owner_id = ?)) AS pieces").get(lt, qa, lt, qa);
+      db.prepare("DELETE FROM question WHERE prompt IN ('reprise', 'attend')").run();
+      db.prepare('DELETE FROM local_task WHERE id = ?').run(lt);
+      db.prepare("DELETE FROM agent_pass WHERE scope IN ('local', 'ask')").run();
+      db.prepare("DELETE FROM piece_jointe WHERE scope IN ('local', 'ask')").run();
       await datasync.commiter('apres'); await datasync.tour();
       return { avant, bilan, vivants, apres: db.prepare('SELECT prompt FROM question').all().map((x) => x.prompt),
         ecarts: config.ecartsPolitique().map((e) => e.regle) };
     }`, pol);
     assert.deepEqual(r.avant, ['ancienne', 'recente']);
     assert.deepEqual(r.bilan, { question: 1 });
-    assert.deepEqual(r.vivants, { task: 1, pass: 1 }, 'une session en cours et ses passes restent');
+    assert.deepEqual(r.vivants, { task: 1, pass: 1, horsTask: { passes: 2, pieces: 2 } }, 'une session en cours (de dépôt, hors dépôt, question en attente) et ses passes restent');
     assert.deepEqual(r.apres, ['recente']);
     assert.ok(r.ecarts.includes('retention-non-purgeable'), 'une catégorie que la rétention ne sait pas traiter est un écart');
     assert.equal(questionsDu(nu).length, 2, 'le dépôt garde les deux : la rétention est locale');
