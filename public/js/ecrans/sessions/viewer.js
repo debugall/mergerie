@@ -90,6 +90,7 @@ async function openPasses(base, n, dossiers = null) {
     // Une autre unité s'ouvre : le suivi qu'on tapait pour la précédente n'a plus sa place ici.
     $('#taskMdFollow').hidden = true;
     $('#taskMdFollowText').value = '';
+    $('#taskMdNote').hidden = true;
     /* UN PLAN À APPROUVER se lit pour être corrigé ou approuvé, pas pour recevoir un suivi :
        « Préparer un suivi » s'efface, le bloc de retours du plan prend sa place, déjà ouvert. */
     passCtx.planned = !!d.planned;

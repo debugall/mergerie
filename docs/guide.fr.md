@@ -1615,6 +1615,11 @@ de plus : les commentaires viennent avec le ticket.
   choisit « Enregistrer au format PDF » : le rendu est celui qu'on a sous les yeux, et Mergerie
   n'embarque pas un moteur de rendu de 300 Mo pour un bouton. Dans les trois cas, le document porte
   son titre et sa date : un fichier transféré perd son nom bien avant son contenu.
+- **Enregistrer une réponse dans une note.** La même vue porte **Enregistrer dans une note** : la demande et la
+  réponse affichées (le Markdown de **Copier**) partent **dans une nouvelle page** — le titre de la vue est
+  proposé — ou **à la fin d'une page existante**, choisie par une recherche, après un trait de séparation. L'ajout
+  se fait côté serveur d'un seul geste : ce qui s'est écrit dans la page entre-temps est gardé. Une page qui
+  dépasserait 200 Ko refuse l'ajout plutôt que d'en couper la fin. **Ouvrir la page** y mène ensuite.
 - **Toutes les itérations sont conservées.** Une session s'itère (lancement, `Envoyer un suivi`,
   réponses aux questions, passes de convergence) : chaque passe garde **le prompt réellement envoyé** et
   **le retour de l'IA correspondant**. Dès la deuxième passe, `Retour de l'IA` affiche les itérations

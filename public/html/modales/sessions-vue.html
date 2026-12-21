@@ -13,6 +13,8 @@
              carte de la session, puis rouvrir son formulaire de suivi pour continuer sur ce
              qu'on venait justement de relire ici. -->
         <button id="taskMdFollowToggle" class="btn btn-sm" title="" data-i18n-title="task.title.draft-followup"><svg class="ico"><use href="#i-repeat"/></svg><span data-i18n="task.btn.draft-followup">Préparer un suivi</span></button>
+        <!-- Ranger ce retour dans une page de notes : une nouvelle, ou à la suite d'une page existante. -->
+        <button id="taskMdNoteToggle" class="btn btn-sm" title="" data-i18n-title="task.note.title"><svg class="ico"><use href="#i-save"/></svg><span data-i18n="task.note.btn">Enregistrer dans une note</span></button>
         <button id="taskMdCopy" class="btn btn-sm" title="Copier la réponse en Markdown" data-i18n-title="context.title.copier-la-reponse-en-markdown"><svg class="ico"><use href="#i-copy"/></svg><span data-i18n="settings.btn.copier">Copier</span></button>
         <div class="split-menu-wrap">
             <button id="taskMdExport" class="btn btn-sm" aria-haspopup="true" aria-expanded="false" title="Exporter la réponse" data-i18n-title="export.title"><svg class="ico"><use href="#i-download"/></svg><span data-i18n="export.btn">Exporter</span></button>
@@ -37,6 +39,19 @@
             <button id="taskMdPlanRevise" class="btn" type="button" title="" data-i18n-title="task.title.revise-plan"><svg class="ico ico-sm"><use href="#i-repeat"/></svg><span data-i18n="task.btn.revise-plan">Régénérer le plan avec mes retours</span></button>
             <button id="taskMdPlanOk" class="btn btn-primary" type="button" title="" data-i18n-title="task.title.approve-plan"><svg class="ico ico-sm"><use href="#i-play"/></svg><span data-i18n="task.btn.approve-plan">Approuver et coder</span></button>
         </div>
+    </div>
+    <!-- LE RETOUR, RANGÉ DANS LES NOTES : la demande et la réponse affichées, dans une nouvelle page ou à la fin d'une
+         page choisie (avec une recherche : il peut y en avoir beaucoup). -->
+    <div id="taskMdNote" class="mr-create followup pass-note" hidden>
+        <label class="pass-note-choix"><input type="radio" name="taskMdNoteMode" value="new" checked /> <span data-i18n="task.note.new">Dans une nouvelle page</span></label>
+        <input id="taskMdNoteTitle" class="pass-note-champ" type="text" maxlength="200" placeholder="" data-i18n-placeholder="task.note.title-ph" data-i18n-aria="task.note.title-ph" aria-label="" />
+        <label class="pass-note-choix"><input type="radio" name="taskMdNoteMode" value="append" /> <span data-i18n="task.note.append">À la fin d'une page existante</span></label>
+        <div id="taskMdNotePage" class="pass-note-champ"></div>
+        <div class="plan-actions">
+            <button id="taskMdNoteCancel" class="btn" type="button" data-i18n="ui.cancel">Annuler</button>
+            <button id="taskMdNoteSave" class="btn btn-primary" type="button"><svg class="ico ico-sm"><use href="#i-save"/></svg><span data-i18n="task.note.save">Enregistrer</span></button>
+        </div>
+        <p id="taskMdNoteDone" class="field-note pass-note-fait" role="status" hidden></p>
     </div>
     <!-- Les ITÉRATIONS sont une liste à gauche, pas une liste déroulante : on les lit toutes
          d'un coup d'œil, avec la demande qui a produit chacune, et on cherche dedans. -->
