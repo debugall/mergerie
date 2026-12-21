@@ -371,6 +371,9 @@ describe('P5 — dépôt partagé sous politique', () => {
     }`);
     const clone = path.join(racine, 'admin-clone');
     execFileSync('git', ['clone', '-q', nu, clone]);
+    // L'admin a son identité git : sans elle, le commit du script échoue sur un poste (ou un runner) qui n'en a pas.
+    execFileSync('git', ['-C', clone, 'config', 'user.name', 'dsi']);
+    execFileSync('git', ['-C', clone, 'config', 'user.email', 'dsi@x']);
     const sec = execFileSync(process.execPath, [path.join(ROOT, 'scripts/retention-partagee.js'), clone, '--categorie', 'sessions', '--jours', '30'], { encoding: 'utf8' });
     assert.match(sec, /1 élément\(s\) — rien n’est changé/, 'à blanc d’abord');
     assert.equal(questionsDu(nu).length, 2);

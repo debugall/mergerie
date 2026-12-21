@@ -241,8 +241,12 @@ describe('Politique — vérifications automatiques coupées', () => {
     const vu = JSON.parse(fs.readFileSync(rapport, 'utf8'));
     assert.notEqual(vu.h, faux, 'pas le vrai HOME, même lancé à la main');
     assert.ok(vu.h.startsWith(path.join(app.dataDir, 'tmp')), vu.h);
-    assert.equal(vu.npmrc, 'registry=https://interne.test/\n', 'le fichier déclaré est là');
-    assert.equal(vu.ecrit, false, 'en lecture seule');
+    /* Root passe outre la lecture seule (chmod) : dans un conteneur lancé en root, la sonde réécrit le fichier. Le
+       runner de la CI, lui, n'est pas root — la preuve y est faite. */
+    if (!(process.getuid && process.getuid() === 0)) {
+      assert.equal(vu.npmrc, 'registry=https://interne.test/\n', 'le fichier déclaré est là');
+      assert.equal(vu.ecrit, false, 'en lecture seule');
+    }
     assert.equal(vu.secret, false, 'ce qui n’est pas déclaré ne passe pas');
     assert.equal(fs.readFileSync(path.join(app.dataDir, 'verif-caches', 'grp_app', '.cache-pol', 'trace'), 'utf8'), 'ok', 'le cache survit au HOME jetable');
     assert.ok(!fs.existsSync(path.join(faux, '.cache-pol')), 'jamais le cache du vrai HOME');
