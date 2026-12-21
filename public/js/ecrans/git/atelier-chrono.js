@@ -126,10 +126,23 @@ function atlChronoRecupRes(v, source, cible) {
   const seplacer = d.courante === cible ? '' : `<button type="button" class="btn btn-sm" data-atl-recup-merger${atlBulle('chrono-recup-merge', [`git switch ${atlQ(cible)}`, `git merge --no-edit ${atlQ(ref)}`])}>${esc(tr('git.atelier.chrono.recup-switch', { cible }))}</button>`;
   const merger = d.courante === cible ? `<button type="button" class="btn btn-sm" data-atl-recup-merger${atlBulle('chrono-recup-merge', `git merge --no-edit ${atlQ(ref)}`)}>${esc(tr('git.atelier.chrono.recup-merge', { source }))}</button>` : seplacer;
   if (v.etat === 'a_jour') return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.frise.recup.a-jour', { source, cible }))}</div>`;
-  if (v.etat === 'recupere') return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.atelier.chrono.recup-done', { source, cible, sha: String(v.commit_sha || '').slice(0, 8) }))}</div>`;
+  if (v.etat === 'recupere') {
+    const sha = String(v.commit_sha || '').slice(0, 8);
+    if (v.pousse) return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.atelier.chrono.recup-done-pushed', { source, cible, sha, distante: v.distante }))}</div>`;
+    if (v.push_erreur) return `<div class="git-frise-recup-ko">${svgIco('alert')} ${esc(tr('git.atelier.chrono.recup-done-push-failed', { source, cible, sha, raison: v.push_erreur }))}</div>`;
+    return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.atelier.chrono.recup-done', { source, cible, sha }))}</div>`;
+  }
   if (v.etat === 'propre') {
+    /* La case « Pousser ensuite » : la cible part vers origin juste après le commit de merge, qu'elle soit la branche
+       courante ou non (le push nomme la ref). Seulement s'il y a un origin ; le choix est retenu d'une fois sur l'autre. */
+    const pousser = d.remote ? `<label class="atl-case atl-recup-pousser"><input type="checkbox" data-atl-recup-pousser${atlMemo().recupPousser ? ' checked' : ''} />
+        <span>${esc(tr('git.atelier.chrono.recup-push', { cible }))}</span></label>` : '';
+    // Une cible qui n'est que sur origin : la branche locale est créée sur le commit de merge, sans s'y placer.
+    const cmds = [...(v.cible_locale ? [] : [`git branch --track ${atlQ(cible)} origin/${atlQ(cible)}`]),
+      d.courante === cible ? `git merge --no-ff ${atlQ(ref)}` : `git merge-tree --write-tree ${atlQ(cible)} ${atlQ(ref)}`,
+      ...(d.remote ? [`git push origin ${atlQ(cible)}   # ${tr('git.atelier.chrono.recup-push-tip')}`] : [])];
     return `<div class="git-frise-recup-ok">${svgIco('check')} ${esc(tr('git.frise.recup.propre', { n: v.commits, count: v.commits, source }))}</div>`
-      + (v.cible_locale ? `<button type="button" class="btn btn-sm btn-primary" data-atl-recup-go${atlBulle('chrono-recup', d.courante === cible ? `git merge --no-ff ${atlQ(ref)}` : `git merge-tree --write-tree ${atlQ(cible)} ${atlQ(ref)}`)}>${esc(tr('git.frise.recup.go', { source }))}</button>` : merger);
+      + `${v.cible_locale ? '' : `<div class="muted">${esc(tr('git.atelier.chrono.recup-cree', { cible }))}</div>`}${pousser}<button type="button" class="btn btn-sm btn-primary" data-atl-recup-go${atlBulle('chrono-recup', cmds)}>${esc(tr('git.frise.recup.go', { source }))}</button>`;
   }
   const fichiers = (v.conflits || []).slice(0, 5).map((x) => `<li><code>${esc(x)}</code></li>`).join('')
     + ((v.conflits || []).length > 5 ? `<li class="muted">${esc(tr('git.frise.recup.et-autres', { n: v.conflits.length - 5 }))}</li>` : '');
@@ -160,16 +173,22 @@ async function atlChronoRecup(pop, quoi, btn) {
     await atlMerger(btn, distante ? `R:origin/${nomSource}` : `L:${nomSource}`);
     return;
   }
+  const caseP = $('[data-atl-recup-pousser]', pop);
+  const pousser = quoi === 'go' && !!(caseP && caseP.checked);
+  if (quoi === 'go') atlMemoriser({ recupPousser: pousser });
   if (quoi === 'go' && !await confirmDialog({
     title: tr('git.frise.recup.go', { source }), text: tr('git.atelier.chrono.recup-confirm', { source, cible }),
-    detail: tr('git.atelier.chrono.recup-confirm-detail'), confirmLabel: tr('git.frise.recup.go', { source }), danger: false,
+    detail: tr(pousser ? 'git.atelier.chrono.recup-confirm-detail-push' : 'git.atelier.chrono.recup-confirm-detail', { cible }),
+    confirmLabel: tr('git.frise.recup.go', { source }), danger: false,
   })) return;
   try {
-    const v = await busy(btn, () => atlPost(quoi === 'go' ? 'branche/recup' : 'branche/recup/verifier', { source, cible }));
+    const v = await busy(btn, () => atlPost(quoi === 'go' ? 'branche/recup' : 'branche/recup/verifier', quoi === 'go' ? { source, cible, pousser } : { source, cible }));
     res.innerHTML = atlChronoRecupRes(v, source, cible);
     gitFrisePopPlacer(pop, $('#atlChrono .atl-chrono-frise'));
     if (v.etat === 'recupere') {
-      toast(tr('git.atelier.chrono.recup-done', { source, cible, sha: String(v.commit_sha || '').slice(0, 8) }));
+      const sha = String(v.commit_sha || '').slice(0, 8);
+      if (v.push_erreur) toast(tr('git.atelier.chrono.recup-done-push-failed', { source, cible, sha, raison: v.push_erreur }), true);
+      else toast(tr(v.pousse ? 'git.atelier.chrono.recup-done-pushed' : 'git.atelier.chrono.recup-done', { source, cible, sha, distante: v.distante }));
       ATL.logCharge = false;
       atlChronoRendre();
       atlCharger({ silencieux: true });

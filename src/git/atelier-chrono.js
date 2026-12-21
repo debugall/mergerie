@@ -252,16 +252,38 @@ async function verifierRecup(rootId, name, { source, cible } = {}) {
   });
 }
 
-async function recupererBranche(rootId, name, { source, cible } = {}) {
+/* POUSSER LA CIBLE APRÈS LA RÉCUPÉRATION — courante ou non. Un push nomme la ref : `git push origin
+   refs/heads/<cible>:refs/heads/<distante>` envoie la branche telle qu'elle est, sans s'y placer. La destination est
+   sa branche suivie sur origin (`<cible>@{upstream}`), sinon une branche du même nom, alors suivie dès ce push (`-u`).
+   Jamais forcé : origin qui a avancé refuse, et le commit de merge reste ici — on le dit, rien n'est perdu. */
+async function pousserCible(dir, cible) {
+  let distante = cible;
+  let suivie = false;
+  try {
+    const { stdout } = await A.g(dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', `${cible}@{upstream}`]);
+    const u = stdout.trim();
+    if (u.startsWith('origin/')) { distante = u.slice(7); suivie = true; }
+  } catch { /* pas de branche suivie : même nom sur origin */ }
+  const p = await versOrigin(dir, ['push', ...(suivie ? [] : ['-u']), 'origin', `refs/heads/${cible}:refs/heads/${distante}`]);
+  return { pousse: p.pousse, push_erreur: p.pousse ? null : p.erreur, distante: `origin/${distante}` };
+}
+
+async function recupererBranche(rootId, name, { source, cible, pousser = false } = {}) {
   const dir = A.dossier(rootId, name);
   return A.verrou(dir, async () => {
     const v = await analyseRecup(dir, String(source || ''), String(cible || ''));
     if (v.etat !== 'propre') { delete v.arbre; return v; }
-    if (!v.cible_locale) throw A.erreur('err.atelier.branch-origin-only', { name: cible });
     const sujet = `Merge branch '${v.source_ref}' into ${cible}`;
     const st = await A.lireStatut(dir);
     let sha;
-    if (st.branch === cible && !st.detached) {
+    if (!v.cible_locale) {
+      /* Une cible qui n'est que sur origin : la branche locale naît ici, sur le commit de merge, suivant
+         `origin/<cible>` — sans s'y placer. L'ancienne valeur vide : si elle est apparue entre-temps, rien n'est écrasé. */
+      sha = (await A.g(dir, ['commit-tree', v.arbre, '-p', v.cible_sha, '-p', v.source_sha, '-m', sujet])).stdout.trim();
+      try { await A.g(dir, ['update-ref', '-m', sujet, `refs/heads/${cible}`, sha, '']); }
+      catch { throw A.erreur('err.atelier.branch-moved', { name: cible }); }
+      await A.g(dir, ['branch', `--set-upstream-to=origin/${cible}`, cible]);
+    } else if (st.branch === cible && !st.detached) {
       try { await A.g(dir, ['merge', '--no-ff', '-m', sujet, v.source_sha]); }
       catch (e) { throw A.erreur('err.atelier.recup-refused', { raison: A.raison(e) }); }
       sha = (await A.g(dir, ['rev-parse', 'HEAD'])).stdout.trim();
@@ -271,7 +293,9 @@ async function recupererBranche(rootId, name, { source, cible } = {}) {
       try { await A.g(dir, ['update-ref', '-m', sujet, `refs/heads/${cible}`, sha, v.cible_sha]); }
       catch { throw A.erreur('err.atelier.branch-moved', { name: cible }); }
     }
-    return { etat: 'recupere', commits: v.commits, conflits: [], commit_sha: sha, courante: st.branch === cible };
+    const push = pousser ? await pousserCible(dir, cible) : { pousse: false };
+    return { etat: 'recupere', commits: v.commits, conflits: [], commit_sha: sha, courante: st.branch === cible,
+      ...(v.cible_locale ? {} : { cree: true }), ...push };
   });
 }
 
