@@ -5147,7 +5147,10 @@ a browser `Host` nor `Origin`, and so passed the three barriers above without ev
 purely local token closes that path: regenerated on every start, written to disk, never handed to a child
 process (agent, git, verifier), set as an `HttpOnly` cookie on the pages `GET` serves, and required on every
 `/api/` route while the server listens on loopback. On an **exposed** server this second token is not
-added: `MERGERIE_ACCESS_TOKEN` already closes that same path identically.
+added: `MERGERIE_ACCESS_TOKEN` already closes that same path identically. **Limit, without a policy:** the
+page sets that cookie on any `GET /`, so a process that requests the page first, or another account on a
+shared machine, gets it too. **Under a policy**, the page hands it out only in exchange for a single-use
+link: the one printed when the server starts, or a new one shown by `mergerie lien`.
 
 **A page open in another tab cannot act on your behalf.** Listening on `localhost` does nothing against
 that: it is **your** browser that sends. Three barriers:
@@ -5314,4 +5317,5 @@ branch/tag deletions, and **never an automatic merge** of an MR.
 `GITLAB_CA_CERT` / `GITHUB_CA_CERT` (a plugin may define its own CA variables; see its documentation).
 The matching
 `*_INSECURE_TLS=1` **disables** the certificate check for that service only: to be **reserved for a
-trusted internal network**.
+trusted internal network**. Under an organization policy, these variables (and
+`NODE_TLS_REJECT_UNAUTHORIZED=0`, `GIT_SSL_NO_VERIFY`) are ignored: certificates are still checked.

@@ -260,4 +260,91 @@ describe('Serveur local et API sous la politique (P7)', () => {
     }
     jetonlocal.arreterRotation();
   });
+
+  test('B1 — sous politique, le jeton local ne se donne qu’en échange d’une amorce à usage unique', async () => {
+    relire(null);
+    const cookieDe = (r) => r.headers.get('set-cookie') || '';
+    // Hors politique : inchangé, la page pose le cookie.
+    assert.ok(cookieDe(await brut('GET', '/')).includes(jetonlocal.jeton()), 'hors politique, comme avant');
+    relire({ reseau: { debit: { ecritures_minute: 1000 } } });
+    try {
+      // Aucun client sans cookie ne reçoit le jeton, sur aucune route ni aucune méthode.
+      for (const [m, chemin] of [['GET', '/'], ['GET', '/index.html'], ['GET', '/acces'], ['GET', '/?amorce='], ['GET', `/?amorce=${'0'.repeat(64)}`],
+        ['GET', '/INDEX.HTML'], ['HEAD', '/'], ['GET', '/api/config'], ['GET', '/js/demarrage.js'], ['POST', '/coffre/reinitialiser'], ['GET', '/nimporte']]) {
+        const r = await brut(m, chemin);
+        assert.ok(!cookieDe(r).includes(jetonlocal.jeton()), `${m} ${chemin} : pas de jeton (${cookieDe(r)})`);
+        assert.ok(!/mergerie_local/.test(cookieDe(r)), `${m} ${chemin} : aucun cookie de session`);
+        await r.arrayBuffer().catch(() => {});
+      }
+      const page = await brut('GET', '/');
+      assert.equal(page.status, 401);
+      assert.match(await page.text(), /mergerie lien/);
+      // Une amorce : demandée avec le jeton (ce que fait `mergerie lien`), échangée une fois, jamais deux.
+      assert.equal((await brut('POST', '/api/jeton/amorce')).status, 401, 'sans jeton, pas d’amorce');
+      // Le jeton COURANT : le test de rotation, plus haut, a remplacé celui du démarrage.
+      const d = await (await brut('POST', '/api/jeton/amorce', { headers: { authorization: `Bearer ${jetonlocal.jeton()}` } })).json();
+      assert.equal(d.exigee, true);
+      const chemin = new URL(d.url).pathname + new URL(d.url).search;
+      const echange = await brut('GET', chemin);
+      assert.equal(echange.status, 303);
+      assert.equal(echange.headers.get('location'), '/', 'l’amorce quitte la barre d’adresse');
+      assert.ok(cookieDe(echange).includes(jetonlocal.jeton()));
+      const rejeu = await brut('GET', chemin);
+      assert.equal(rejeu.status, 401, 'usage unique');
+      assert.ok(!cookieDe(rejeu).includes(jetonlocal.jeton()));
+      // Échue : refusée.
+      const vieille = jetonlocal.creerAmorce(1);
+      await new Promise((r) => { setTimeout(r, 5); });
+      assert.equal((await brut('GET', `/?amorce=${vieille}`)).status, 401);
+      // Le navigateur qui a déjà le cookie recharge la page normalement.
+      assert.equal((await avecJeton('GET', '/', jetonlocal.jeton())).status, 200);
+      // `mergerie lien` : la même chose depuis un terminal.
+      // Asynchrone : le serveur tourne dans CE processus, un `spawnSync` le bloquerait.
+      const { stdout } = await require('node:util').promisify(require('node:child_process').execFile)(process.execPath, [path.join(ROOT, 'bin', 'mergerie.js'), 'lien'], {
+        encoding: 'utf8', env: { ...process.env, MERGERIE_DATA_DIR: app.dataDir, PORT: new URL(app.base).port }, timeout: 30000,
+      });
+      const u = new URL(stdout.trim());
+      assert.equal((await brut('GET', u.pathname + u.search)).status, 303);
+    } finally { relire(null); }
+  });
+
+  test('B2 — sous politique, les variables qui coupent la vérification TLS sont retirées, signalées et rendues au retrait', async () => {
+    const tlsnonsur = require('../src/core/tlsnonsur');
+    const httpreq = require('../src/core/httpreq');
+    const VARS = { GITLAB_INSECURE_TLS: '1', GITHUB_INSECURE_TLS: '1', GIT_SSL_NO_VERIFY: '1' };
+    relire(null);
+    Object.assign(process.env, VARS);
+    try {
+      const agent = httpreq.makeAgentFactory('X_CA_ABSENT', 'GITLAB_INSECURE_TLS');
+      // Hors politique : inchangé.
+      assert.equal(agent().options.rejectUnauthorized, false);
+      assert.deepEqual(git.gitTlsArgs(), ['-c', 'http.sslVerify=false']);
+      assert.equal(git.envGit().GIT_SSL_NO_VERIFY, '1');
+      const lirePolitique = async () => (await avecJeton('GET', '/api/politique', jetonlocal.jeton())).json();
+      // Sous politique : retirées de l'environnement (donc de chaque enfant), vérification rétablie, écart, refus audité.
+      relire({ reseau: { debit: { ecritures_minute: 1000 } }, audit: { retention_jours: 30 } });
+      for (const v of Object.keys(VARS)) assert.equal(process.env[v], undefined, v);
+      assert.equal(agent(), undefined, 'agent par défaut : certificats vérifiés');
+      assert.deepEqual(git.gitTlsArgs(), []);
+      assert.equal(git.envGit().GIT_SSL_NO_VERIFY, undefined);
+      const sous = await lirePolitique();
+      assert.deepEqual(sous.tls.retirees, Object.keys(VARS).sort());
+      assert.deepEqual(sous.ecarts.filter((e) => e.regle === 'tls-non-verifie').map((e) => e.base), Object.keys(VARS).sort());
+      // Posée APRÈS l'application : ne vaut rien non plus, à la requête même.
+      process.env.GITLAB_INSECURE_TLS = '1';
+      assert.equal(agent(), undefined);
+      assert.equal(process.env.GITLAB_INSECURE_TLS, undefined);
+      const audit = path.join(app.dataDir, 'audit');
+      await attendreServeur(async () => fs.existsSync(audit) && fs.readdirSync(audit).filter((f) => f.endsWith('.jsonl'))
+        .some((f) => fs.readFileSync(path.join(audit, f), 'utf8').includes('tls-non-verifie')), 'refus TLS audité', 30000);
+      // Retrait de la politique : tout redevient comme avant.
+      relire(null);
+      for (const [v, val] of Object.entries(VARS)) assert.equal(process.env[v], val, v);
+      assert.equal(agent().options.rejectUnauthorized, false);
+      assert.deepEqual(tlsnonsur.ecarts(), []);
+    } finally {
+      for (const v of Object.keys(VARS)) delete process.env[v];
+      relire(null);
+    }
+  });
 });

@@ -5391,7 +5391,10 @@ déclencher. Un second jeton, purement local, ferme ce chemin : régénéré à 
 disque, jamais transmis à un enfant (agent, git, vérificateur), posé par cookie `HttpOnly` sur les pages
 que sert `GET`, et exigé sur toute route `/api/` tant que le serveur écoute en boucle. Sur un serveur
 **exposé**, ce second jeton ne s'ajoute pas : `MERGERIE_ACCESS_TOKEN` ferme déjà identiquement ce même
-chemin.
+chemin. **Limite, sans politique :** la page pose ce cookie sur tout `GET /`, donc un processus qui demande
+d'abord la page, ou un autre compte d'une machine partagée, l'obtient aussi. **Sous une politique**, la page ne
+le remet qu'en échange d'un lien à usage unique : celui imprimé au démarrage du serveur, ou un nouveau affiché
+par `mergerie lien`.
 
 **Une page ouverte dans un autre onglet ne peut pas agir à ta place.** Écouter sur `localhost` ne protège
 de rien contre ça : c'est **ton** navigateur qui émet. Trois barrières :
@@ -5566,4 +5569,5 @@ branches/tags **restaurables**, et **jamais de merge automatique** d'une MR.
 `GITLAB_CA_CERT` / `GITHUB_CA_CERT` (un plugin peut définir ses propres variables de CA ; voir sa
 documentation). Le `*_INSECURE_TLS=1` correspondant
 **désactive** la vérification du certificat pour ce service uniquement : à **réserver à un réseau interne
-de confiance**.
+de confiance**. Sous une politique d'organisation, ces variables (et
+`NODE_TLS_REJECT_UNAUTHORIZED=0`, `GIT_SSL_NO_VERIFY`) sont ignorées : la vérification reste active.

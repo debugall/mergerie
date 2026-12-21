@@ -7,6 +7,15 @@ const politique = require('../../core/politique');
 const configModule = require('../../data/config');
 const { wrap } = require('../http');
 
+/* B1 : une amorce neuve pour ouvrir la page sous politique (`mergerie lien`). Derrière le jeton local comme toute
+   l'API : seul qui le détient déjà (le navigateur, ou un lecteur de `local-token`) en obtient une. */
+app.post('/api/jeton/amorce', wrap((req, res) => {
+  // L'hôte de la requête (déjà vérifié par la garde d'origine) : le cookie se pose pour celui-là.
+  const hote = String(req.headers.host || `localhost:${(req.socket && req.socket.localPort) || 0}`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ url: `http://${hote}/?amorce=${require('../../core/jetonlocal').creerAmorce()}`, exigee: require('../../core/jetonlocal').amorceExigee() });
+}));
+
 app.get('/api/politique', wrap((req, res) => {
   /* Jamais le document entier (revue) : il porte `audit.entete`, le jeton d'ingestion du SIEM, et chaque onglet — scripts
      de plugins compris — lit cette route. L'écran n'a besoin que de l'état, des valeurs imposées et des écarts. */
@@ -25,6 +34,6 @@ app.get('/api/politique', wrap((req, res) => {
   try { etatJetons = jetons.etat(); if (jetons.perime()) jetons.rafraichir().catch(() => {}); } catch { /* base pas prête */ }
   res.json({
     ...e, imposes: politique.imposes(), ecarts, agent_bloque: agentBloque, verifs_auto_interdites: politique.verifsAutoInterdites(), verif_bloque: verifBloque,
-    coffre_requis: coffre.coffreRequis(), jetons: etatJetons,
+    coffre_requis: coffre.coffreRequis(), jetons: etatJetons, tls: require('../../core/tlsnonsur').etat(),
   });
 }));

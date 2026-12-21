@@ -31,6 +31,7 @@ describe('Réglages → Données partagées : sous la politique', { skip: dispo 
     assert.equal(r.status, 200, r.text);
     navigateur = await lancerNavigateur();
     page = await navigateur.newPage({ viewport: { width: 1500, height: 1000 } });
+    await page.context().addCookies([app.cookieLocal()]);   // sous politique, pas de cookie sans amorce (B1)
     await page.goto(app.base);
     await page.waitForSelector('nav button[data-tab="admin"]');
   });

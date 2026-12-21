@@ -142,6 +142,7 @@ describe('Politique — vérifications automatiques coupées', () => {
     before(async () => {
       navigateur = await lancerNavigateur();
       page = await navigateur.newPage({ viewport: { width: 1500, height: 1100 } });
+      await page.context().addCookies([app.cookieLocal()]);   // sous politique, pas de cookie sans amorce (B1)
     });
     after(async () => { if (navigateur) await navigateur.close(); });
     const ouvrir = async () => {

@@ -507,6 +507,20 @@ Chaque clé ne joue que si elle est posée.
   reste accepté 10 min, et la réponse repose le nouveau cookie : un onglet ouvert ne recharge pas. Le nouveau jeton
   ne part que par cookie, jamais vers un `Authorization: Bearer` : un script qui lit `local-token` (`mergerie token`)
   doit le relire à chaque appel. Chaque rotation est auditée, sans la valeur.
+- **Lien d'accès (d'office sous toute politique, revue RSSI B1)** : hors politique, `GET /` pose le cookie du jeton
+  local à qui le demande — un processus du poste qui charge la page, ou un autre compte d'une machine partagée,
+  l'obtient. Sous politique, la page ne le remet qu'en échange d'une **amorce à usage unique**
+  (`/?amorce=<32 octets>`, 10 min) : celle imprimée au démarrage (valable 1 h), ou une nouvelle affichée par
+  **`mergerie lien`**, qui lit `local-token` (0600, ce compte seulement). Sans cookie ni amorce, la page répond 401
+  et ne pose aucun cookie ; un onglet qui a déjà le cookie recharge normalement, mais après un redémarrage du
+  serveur il faut un nouveau lien. Non couvert : un processus du **même compte** peut lire `local-token`
+  (pas d'écoute sur socket Unix ni de contrôle de l'UID du pair).
+- **Vérification TLS (d'office sous toute politique, revue RSSI B2)** : `GITLAB_INSECURE_TLS=1`,
+  `GITHUB_INSECURE_TLS=1`, `<PLUGIN>_INSECURE_TLS=1`, `NODE_TLS_REJECT_UNAUTHORIZED=0` et `GIT_SSL_NO_VERIFY` sont
+  **retirées de l'environnement** au démarrage, à chaque bascule et à chaque requête (donc aussi des enfants : git,
+  agents, vérificateurs). Chacune est un écart (`tls-non-verifie`), un refus audité et un bandeau ; le retrait de
+  la politique les rend. Fournissez le certificat de l'organisation (`GITLAB_CA_CERT`…). Hors politique, rien ne
+  change.
 - **`reseau.debit`** : `ecritures_minute` (POST, PUT, PATCH, DELETE), `lancements_minute` (jobs lancés par
   l'API), `flux_sse` (flux ouverts à la fois). Les lectures ne sont **jamais** limitées : l'interface interroge
   le serveur sans cesse. Au-delà, 429 `POLITIQUE_DEBIT` avec `Retry-After`, et un refus audité.

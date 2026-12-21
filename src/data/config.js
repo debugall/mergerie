@@ -42,7 +42,7 @@ const getConfig = () => politique.superposer(configBrute());
 
 /** Les écarts entre la base et la politique en vigueur (écran, journal). */
 /* P5 : les incohérences de la politique de partage elle-même s'ajoutent aux écarts de la configuration. */
-const ecartsPolitique = () => [...politique.ecarts(configBrute()), ...ecartsPartage()];
+const ecartsPolitique = () => [...politique.ecarts(configBrute()), ...ecartsPartage(), ...require('../core/tlsnonsur').ecarts()];
 function ecartsPartage() {
   if (!politique.appliquee()) return [];
   const out = [];

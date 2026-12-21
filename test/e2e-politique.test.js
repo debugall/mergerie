@@ -292,6 +292,7 @@ describe('Politique de sécurité — de bout en bout', () => {
     try {
       for (const theme of ['dark', 'light']) {
         const page = await nav.newPage({ viewport: { width: 1400, height: 900 } });
+        await page.context().addCookies([app.cookieLocal()]);   // sous politique, pas de cookie sans amorce (B1)
         await page.addInitScript((t) => { localStorage.setItem('aidevtools_theme', t); }, theme);
         relire({ agents: { mode: 'secure' } });
         await page.goto(app.base);

@@ -21,21 +21,22 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /* Agent TLS d'une forge : CA épinglé (propre) ou vérification désactivée (dépannage).
    `caEnv`/`insecureEnv` sont les NOMS des variables d'environnement, pour que le
    message d'avertissement nomme celle que l'utilisateur a réellement posée. */
+/* Sous politique, `<NOM>_INSECURE_TLS` ne vaut rien (revue RSSI, B2, `core/tlsnonsur.js`) : relu à CHAQUE appel — la
+   politique peut s'appliquer après le premier — et l'agent de chaque cas gardé une fois calculé. */
 function makeAgentFactory(caEnv, insecureEnv) {
-  let computed = false;
-  let agent; // undefined = agent par défaut (vérification TLS normale)
+  const agents = new Map();
   return function tlsAgent() {
-    if (computed) return agent;
-    computed = true;
     const caPath = process.env[caEnv];
-    if (caPath) {
-      agent = new https.Agent({ ca: fs.readFileSync(caPath) });
-    } else if (process.env[insecureEnv] === '1') {
+    const insecure = !caPath && process.env[insecureEnv] === '1' && require('./tlsnonsur').autorisee(insecureEnv);
+    const cle = caPath ? `ca:${caPath}` : insecure ? 'insecure' : 'defaut';
+    if (agents.has(cle)) return agents.get(cle);
+    let agent; // undefined = agent par défaut (vérification TLS normale)
+    if (caPath) agent = new https.Agent({ ca: fs.readFileSync(caPath) });
+    else if (insecure) {
       console.warn(`⚠️  ${insecureEnv}=1 : vérification TLS désactivée pour ces requêtes uniquement.`);
       agent = new https.Agent({ rejectUnauthorized: false });
-    } else {
-      agent = undefined;
     }
+    agents.set(cle, agent);
     return agent;
   };
 }

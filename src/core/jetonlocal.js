@@ -95,11 +95,38 @@ function verifier(req, maintenant = Date.now()) {
 }
 const valide = (req) => verifier(req) !== null;
 
+/* L'AMORÇAGE (revue RSSI, B1). Hors politique, `GET /` pose le cookie à qui le demande : un processus du poste lit
+   `Set-Cookie` et appelle l'API, un autre compte d'une machine partagée aussi. SOUS POLITIQUE (appliquée ou mode
+   restreint), le cookie ne s'obtient plus qu'en échange d'une AMORCE à usage unique (`/?amorce=<32 octets>`) : celle
+   imprimée au démarrage, ou une nouvelle demandée par `mergerie lien` (qui lit `local-token`, 0600, et appelle
+   `POST /api/jeton/amorce`). Un client sans cookie ni amorce ne reçoit jamais le jeton. */
+const AMORCE_MS = 10 * 60_000;
+const amorces = new Map();   // amorce → échéance
+const amorceExigee = () => {
+  // eslint-disable-next-line global-require
+  const politique = require('./politique');
+  return politique.appliquee() || politique.restreint();
+};
+/** Une amorce neuve, valable `ttl` ms et une seule fois. */
+function creerAmorce(ttl = AMORCE_MS, maintenant = Date.now()) {
+  for (const [a, fin] of amorces) if (fin <= maintenant) amorces.delete(a);
+  const a = crypto.randomBytes(32).toString('hex');
+  amorces.set(a, maintenant + ttl);
+  return a;
+}
+/** Échange une amorce : vraie une fois, puis jamais plus. */
+function consommerAmorce(a, maintenant = Date.now()) {
+  if (typeof a !== 'string' || !/^[0-9a-f]{64}$/.test(a)) return false;
+  const fin = amorces.get(a);
+  amorces.delete(a);
+  return Boolean(fin && fin > maintenant);
+}
+
 /** Pose le cookie du jeton local sur la réponse — `GET /`, `/index.html`, `/acces`. */
 function poserCookie(req, res) {
   res.setHeader('Set-Cookie', `${nomCookie(req)}=${encodeURIComponent(actuel)}; HttpOnly; SameSite=Strict; Path=/`);
 }
 
 module.exports = {
-  COOKIE, nomCookie, FICHIER, GRACE_MS, regenerer, oublierPrecedent, tourner, demarrerRotation, arreterRotation, jeton, valide, verifier, poserCookie,
+  COOKIE, nomCookie, FICHIER, GRACE_MS, AMORCE_MS, amorceExigee, creerAmorce, consommerAmorce, regenerer, oublierPrecedent, tourner, demarrerRotation, arreterRotation, jeton, valide, verifier, poserCookie,
 };

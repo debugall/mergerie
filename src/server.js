@@ -84,6 +84,10 @@ const events = require('./core/events');
 const plugins = require('./plugins');
 const coffre = require('./data/coffre');
 const politique = require('./core/politique');
+/* B2 : sous politique, les variables qui coupent la vérification TLS sont retirées AVANT toute connexion, et à chaque
+   bascule de la politique ; hors politique, rien ne change (l'écran les signale). */
+const tlsnonsur = require('./core/tlsnonsur');
+tlsnonsur.brancher();
 
 /* L'ORDRE DE MONTAGE EST LA SÉCURITÉ DU SERVEUR (réorganisation de src/ par couches). Chaque fichier de
    `app/middleware/` s'accroche à l'application quand on le charge : la ligne où il est chargé
@@ -228,6 +232,11 @@ if (HOST_EXPOSED && !JETON_ACCES) {
 const server = app.listen(PORT, HOST, () => {
   require('./core/ecoute').poser(server.address().port);
   console.log(`Mergerie sur http://${HOST_SHOWN}:${server.address().port}`);
+  /* B1 : sous politique, la page ne donne le jeton qu'en échange d'une amorce — celle-ci, valable une heure et une
+     fois ; ensuite `mergerie lien` en imprime une neuve. */
+  if (!HOST_EXPOSED && require('./core/jetonlocal').amorceExigee()) {
+    console.log(`  politique : ouvrez http://${HOST_SHOWN}:${server.address().port}/?amorce=${require('./core/jetonlocal').creerAmorce(3600_000)} (une seule fois ; sinon \`mergerie lien\`)`);
+  }
   if (HOST_EXPOSED) console.log(`  ⚠ exposé hors de localhost (HOST=${HOST}) — accès par jeton (MERGERIE_ACCESS_TOKEN), page /acces`);
   console.log(`  agent   : ${copilot.binActuel()} ${[...copilot.argsActuels(), '-p', '"<prompt>"'].join(' ')}  (${require('./agent/policy').backendDe(copilot.binActuel())}${getConfig().agent_bin ? ', réglé à l’écran' : ', du .env'})`);
   console.log(`  dry-run : ${copilot.isDryRun()}${copilot.isDryRun() && !copilot.dryRunForce() ? '  ⚠ binaire introuvable — les rapports seront simulés' : ''}`);
@@ -329,7 +338,9 @@ function annoncerPolitique() {
   const e = politique.etat();
   // P7 : la rotation du jeton local suit la politique (démarrée, changée ou arrêtée à chaque bascule, retrait compris).
   if (require('./core/jetonlocal').demarrerRotation()) console.log(`  politique : jeton local renouvelé toutes les ${politique.parametre('reseau', 'rotation_jeton_minutes')} min`);
+  const tls = tlsnonsur.etat();
   if (e.etat === 'absente') return;
+  if (tls.retirees.length) console.log(`  ⚠ politique : ${tls.retirees.join(', ')} ignorée(s), la vérification TLS reste active`);
   /* P2 : la version et l'empreinte du binaire par défaut, relues dès maintenant, hors de tout lancement — le
      premier lancement trouve le cache prêt, même sur une machine chargée. */
   try {

@@ -98,6 +98,7 @@ function envGit(supplement = {}) {
   for (const [k, v] of Object.entries(process.env)) {
     if (ENV_GIT_NOMS.has(k) || ENV_GIT_PREFIXES.some((p) => k.startsWith(p))) env[k] = v;
   }
+  if (env.GIT_SSL_NO_VERIFY !== undefined && !require('../core/tlsnonsur').autorisee('GIT_SSL_NO_VERIFY')) delete env.GIT_SSL_NO_VERIFY;
   // Rien de ce qu'on configure plus bas ne doit venir d'ailleurs.
   for (const k of Object.keys(env)) if (/^GIT_CONFIG_(COUNT|KEY_|VALUE_)/.test(k)) delete env[k];
   env.GIT_TERMINAL_PROMPT = '0';             // jamais de demande de mot de passe : on ne la verrait pas
@@ -299,7 +300,8 @@ function cloneDirFor(cfg, repo) {
 // Config TLS passée à git, alignée sur les réglages de l'API Node.
 function gitTlsArgs() {
   if (process.env.GITLAB_CA_CERT) return ['-c', `http.sslCAInfo=${process.env.GITLAB_CA_CERT}`];
-  if (process.env.GITLAB_INSECURE_TLS === '1') return ['-c', 'http.sslVerify=false'];
+  // Sous politique, ni `GITLAB_INSECURE_TLS` ni `GIT_SSL_NO_VERIFY` (retirés de l'environnement : `core/tlsnonsur.js`).
+  if (process.env.GITLAB_INSECURE_TLS === '1' && require('../core/tlsnonsur').autorisee('GITLAB_INSECURE_TLS')) return ['-c', 'http.sslVerify=false'];
   return [];
 }
 

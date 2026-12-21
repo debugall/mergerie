@@ -142,8 +142,11 @@ async function startApp({ plugins = [] } = {}) {
     });
   }
 
+  /* Sous politique, la page ne pose plus le cookie du jeton local sans amorce (revue RSSI, B1) : un navigateur de test
+     le reçoit d'avance, comme celui qui a ouvert le lien d'accès. `await page.context().addCookies([app.cookieLocal()])`. */
+  const cookieLocal = () => ({ name: `mergerie_local_${server.server.address().port}`, value: localToken, url: base });
   return {
-    base, api, configure, configureGithub, dataDir, db, localToken,
+    base, api, configure, configureGithub, dataDir, db, localToken, cookieLocal,
     gitlabUrl: gitlab.url, githubUrl: github.url,
     state: mock.state, ghState: mockGh.state,
     async stop() {

@@ -40,6 +40,10 @@
       const j = p.jetons.find((x) => x.valide === false) || p.jetons.find((x) => x.expire_bientot);
       texte = j.valide === false ? tr('ui.policy.token-rejected', { forge: j.forge }) : tr('ui.policy.token-expiring', { forge: j.forge, n: j.jours_restants });
       bandeau.dataset.niveau = 'alerte';
+    } else if (etat === 'appliquee' && p.tls && p.tls.retirees.length) {
+      // B2 : une variable qui coupait la vérification TLS, ignorée sous la politique — un écart à corriger.
+      texte = tr('ui.policy.tls-removed', { vars: p.tls.retirees.join(', ') });
+      bandeau.dataset.niveau = 'alerte';
     }
     $('#politiqueBannerText').textContent = texte;
     bandeau.hidden = !texte;

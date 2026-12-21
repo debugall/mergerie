@@ -98,6 +98,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **A “To do now” badge in the header.** From any screen, a ✓ badge counts what needs a move; its panel shows the first five lines with their buttons, and opens the full brief.
 
 ### Security
+- **Managed mode: the local session token is no longer handed to whoever asks for the page.** Under a policy, the page sets its session cookie only in exchange for a single-use link: the one printed when the server starts, or a new one from `mergerie lien`. A tab that already has it reloads normally; after a server restart, open a new link. Without a policy, nothing changes; the documentation now states the limit (a local process or another account on a shared machine can get the cookie by requesting the page).
+- **Managed mode: TLS verification can no longer be turned off by the environment.** Under a policy, `GITLAB_INSECURE_TLS=1`, `GITHUB_INSECURE_TLS=1`, a plugin's `*_INSECURE_TLS=1`, `NODE_TLS_REJECT_UNAUTHORIZED=0` and `GIT_SSL_NO_VERIFY` are ignored — for requests, git, agents and verifiers — and reported as a compliance gap, in the audit trail and in the policy banner. Without a policy, nothing changes.
 - **Managed mode: answers to the IT security review of 20 Dec. 2026.**
   - Copilot's git never reads the system or user git configuration under a policy: a controlled global configuration (identity only, read-only) replaces it, and executable keys are refused in every scope. A `.gitattributes` naming a filter or diff driver finds no definition anywhere.
   - Copilot's git guard is checked before each launch and refused if modified. On Windows, Copilot is refused under a policy (a `git.cmd` guard cannot be made safe).

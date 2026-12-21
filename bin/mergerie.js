@@ -21,8 +21,8 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 const arg = process.argv[2];
-if (arg && !['demo', 'token', 'audit', 'secrets'].includes(arg)) {
-  console.error(`usage : mergerie [demo|token|audit verifier|secrets purge]\n  demo   base fictive, IA simulée, aucun jeton\n  token  affiche le jeton de session local (pour un curl à la main)\n  audit verifier  vérifie la chaîne du journal d'audit (lecture seule)\n  secrets purge   « oublier ce poste » : efface jetons, coffre et secrets (--phrase "oublier ce poste")\n  (rien) l'outil sur ~/.mergerie/data — MERGERIE_DATA_DIR pour choisir ailleurs`);
+if (arg && !['demo', 'token', 'lien', 'audit', 'secrets'].includes(arg)) {
+  console.error(`usage : mergerie [demo|token|lien|audit verifier|secrets purge]\n  demo   base fictive, IA simulée, aucun jeton\n  token  affiche le jeton de session local (pour un curl à la main)\n  lien   affiche un lien d'accès à usage unique (sous politique, la page n'en accepte pas d'autre)\n  audit verifier  vérifie la chaîne du journal d'audit (lecture seule)\n  secrets purge   « oublier ce poste » : efface jetons, coffre et secrets (--phrase "oublier ce poste")\n  (rien) l'outil sur ~/.mergerie/data — MERGERIE_DATA_DIR pour choisir ailleurs`);
   process.exit(arg === '--help' || arg === '-h' ? 0 : 2);
 }
 const demo = arg === 'demo';
@@ -38,7 +38,7 @@ function chargerEnv() {
   try { process.loadEnvFile(path.join(os.homedir(), '.mergerie', '.env')); } catch { /* pas encore écrit, ou illisible */ }
   Object.assign(process.env, duDossier, duShell);
 }
-if (['token', 'audit', 'secrets'].includes(arg)) chargerEnv();
+if (['token', 'lien', 'audit', 'secrets'].includes(arg)) chargerEnv();
 
 if (arg === 'token') {
   const dataDir = process.env.MERGERIE_DATA_DIR || path.join(os.homedir(), '.mergerie', 'data');
@@ -50,6 +50,26 @@ if (arg === 'token') {
     console.error(`Jeton introuvable (${fichier}) — lance d'abord \`mergerie\`, ou pose MERGERIE_DATA_DIR sur le bon dossier.`);
     process.exit(1);
   }
+}
+
+/* `mergerie lien` (revue RSSI, B1) : sous politique, la page ne pose le cookie de session qu'en échange d'une amorce à
+   usage unique. Ce lecteur de `local-token` (0600 : ce compte seulement) en demande une au serveur qui tourne. */
+if (arg === 'lien') {
+  const dataDir = process.env.MERGERIE_DATA_DIR || path.join(os.homedir(), '.mergerie', 'data');
+  let jeton = '';
+  try { jeton = fs.readFileSync(path.join(dataDir, 'local-token'), 'utf8').trim(); } catch { /* jamais lancé */ }
+  if (!jeton) { console.error(`Jeton introuvable dans ${dataDir} — lance d'abord \`mergerie\`, ou pose MERGERIE_DATA_DIR sur le bon dossier.`); process.exit(1); }
+  process.env.MERGERIE_DATA_DIR = dataDir;
+  const imposes = require(path.join(ROOT, 'src', 'core', 'politique.js')).parametre('reseau', 'port');
+  const port = Number(process.env.PORT || imposes || 4319);
+  fetch(`http://localhost:${port}/api/jeton/amorce`, { method: 'POST', headers: { authorization: `Bearer ${jeton}` } })
+    .then(async (res) => {
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.url) { console.error(`✗ ${d.error || res.statusText}`); process.exit(1); }
+      console.log(d.url);
+      process.exit(0);
+    })
+    .catch((e) => { console.error(`✗ serveur injoignable sur le port ${port} (${(e.cause && e.cause.code) || e.message})`); process.exit(1); });
 }
 
 /* `mergerie audit verifier` : la chaîne du journal d'audit (P6), en lecture seule — rien d'autre de `src/` n'est
@@ -205,7 +225,7 @@ function creerEnvSiAbsent() {
 /* On l'écrit AVANT de le lire — c'est tout l'objet de l'opération : le premier lancement doit
    partir avec les bons réglages, pas au lancement suivant. */
 /* `secrets purge` s'arrête de lui-même (asynchrone) : le serveur ne part pas derrière lui. */
-if (arg !== 'secrets') lancer();
+if (arg !== 'secrets' && arg !== 'lien') lancer();
 
 function lancer() {
   const neuf = demo ? null : creerEnvSiAbsent();
