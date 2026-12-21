@@ -692,11 +692,13 @@ verrouillée et le contrôle d'applications décrits ci-dessous.
 le contrôle) :
 
 - au démarrage et à chaque bascule, l'**empreinte SHA-256 du code** (les fichiers publiés du paquet :
-  `package.json`, `bin/`, `src/`, `public/`, `plugins/`, `sdk/`…), sa version, sa racine et la version de Node
+  `package.json`, `bin/`, `src/`, `public/`, `plugins/`, `sdk/`…, **et ses dépendances de production**, étiquetées
+  `nom@version` quelle que soit leur place dans `node_modules` ; le module natif de `better-sqlite3` en fait partie :
+  **une empreinte par plateforme** déployée), sa version, sa racine et la version de Node
   partent dans l'**état de conformité** (`GET /api/conformite`, événement d'audit `conformite.etat`). Le SIEM
   repère une version ou une empreinte non homologuée — et un poste qui ne l'envoie pas se voit par son silence ;
-- écart **`installation-modifiable`** : le compte courant peut écrire dans le dossier du code, dans son `src/` ou
-  dans le dossier de Node ;
+- écart **`installation-modifiable`** : le compte courant peut écrire dans **un** dossier ou fichier couvert par
+  l'empreinte (code et dépendances, vérifiés un par un), dans le dossier de Node ou dans Node lui-même ;
 - écart **`installation-version`** sous `installation.version_min` ;
 - écart **`installation-empreinte`** quand `installation.empreintes` est posée et que l'empreinte n'y est pas.
   `mergerie empreinte`, lancé sur la copie homologuée, donne la valeur à inscrire (une par version déployée).
