@@ -190,7 +190,11 @@ const duDossier = (f) => DOSSIER.some((x) => (x.endsWith('/') ? f.startsWith(x) 
 /** Les fichiers changés entre `base` et HEAD hors du dossier d'homologation ; `null` si `base` n'est pas un ancêtre. */
 function horsDossierDepuis(base) {
   if (!base || spawnSync('git', ['merge-base', '--is-ancestor', base, 'HEAD'], { cwd: RACINE }).status !== 0) return null;
-  return (gitDe('diff', '--name-only', base, 'HEAD') || '').split('\n').filter(Boolean).filter((f) => !duDossier(f));
+  /* `--no-renames` (revue) : un fichier du code RENOMMÉ dans le dossier n'apparaîtrait que sous son nouveau nom — sa
+     disparition passerait pour un ajout au dossier. `-z` : chemins bruts, jamais entre guillemets ni échappés. */
+  const r = spawnSync('git', ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, 'HEAD'], { cwd: RACINE, encoding: 'utf8' });
+  if (r.status !== 0) return null;
+  return r.stdout.split('\0').filter(Boolean).filter((f) => !duDossier(f));
 }
 /** Le commit homologué que HEAD représente : celui des résultats si seul le dossier a changé depuis, sinon HEAD. */
 function commitRepresente(r) {

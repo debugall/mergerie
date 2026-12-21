@@ -86,6 +86,14 @@ describe('Homologation : --exiger et --consigner (B3)', () => {
     assert.equal(r.ok, false);
     assert.match(r.sortie, /modifié depuis le commit homologué .*src\/code\.js/);
     git('reset', '-q', '--hard', 'v1.0.0');
+    // Revue : du code RENOMMÉ dans le dossier d'homologation (git n'en montrerait que l'arrivée) — refus quand même.
+    git('mv', 'src/code.js', 'docs/admin/preuves/code.js');
+    git('commit', '-q', '-m', 'déplacé dans le dossier');
+    git('tag', '-s', 'v1.0.2', '-m', '1.0.2');
+    r = exiger();
+    assert.equal(r.ok, false, r.sortie);
+    assert.match(r.sortie, /modifié depuis le commit homologué .*src\/code\.js/);
+    git('reset', '-q', '--hard', 'v1.0.0');
 
     // Le commit homologué hors de main (une branche de travail) : refus.
     git('checkout', '-q', '-b', 'managed');
