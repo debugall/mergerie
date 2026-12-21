@@ -292,6 +292,7 @@ function plEditeurMonter(racine, options) {
     ed.els.svg.setAttribute('height', ed.route.hauteur);
     ed.els.svg.innerHTML = plEdFlechesSvg(ed);
     ed.els.boites.innerHTML = ed.doc.noeuds.map((n) => (ed.route.boites[n.cle] ? plEdBoiteHtml(ed, n, ed.route.boites[n.cle]) : '')).join('');
+    if (ed.survol) plEdSurvoler(ed, ed.survol.filter((id) => plEdFleche(ed, id)));
     ed.els.zone.classList.toggle('pl-sel-noeud', !!(ed.sel && ed.sel.genre === 'noeud'));
     ed.els.zone.classList.toggle('pl-sel-fleche', !!(ed.sel && ed.sel.genre === 'fleche'));
     const cr = ed.els.outils.querySelector('[data-croisements]');
