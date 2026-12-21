@@ -252,7 +252,23 @@ async function verifierRecup(rootId, name, { source, cible } = {}) {
   });
 }
 
-async function recupererBranche(rootId, name, { source, cible } = {}) {
+/* POUSSER LA CIBLE APRÈS LA RÉCUPÉRATION — courante ou non. Un push nomme la ref : `git push origin
+   refs/heads/<cible>:refs/heads/<distante>` envoie la branche telle qu'elle est, sans s'y placer. La destination est
+   sa branche suivie sur origin (`<cible>@{upstream}`), sinon une branche du même nom, alors suivie dès ce push (`-u`).
+   Jamais forcé : origin qui a avancé refuse, et le commit de merge reste ici — on le dit, rien n'est perdu. */
+async function pousserCible(dir, cible) {
+  let distante = cible;
+  let suivie = false;
+  try {
+    const { stdout } = await A.g(dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', `${cible}@{upstream}`]);
+    const u = stdout.trim();
+    if (u.startsWith('origin/')) { distante = u.slice(7); suivie = true; }
+  } catch { /* pas de branche suivie : même nom sur origin */ }
+  const p = await versOrigin(dir, ['push', ...(suivie ? [] : ['-u']), 'origin', `refs/heads/${cible}:refs/heads/${distante}`]);
+  return { pousse: p.pousse, push_erreur: p.pousse ? null : p.erreur, distante: `origin/${distante}` };
+}
+
+async function recupererBranche(rootId, name, { source, cible, pousser = false } = {}) {
   const dir = A.dossier(rootId, name);
   return A.verrou(dir, async () => {
     const v = await analyseRecup(dir, String(source || ''), String(cible || ''));
@@ -271,7 +287,8 @@ async function recupererBranche(rootId, name, { source, cible } = {}) {
       try { await A.g(dir, ['update-ref', '-m', sujet, `refs/heads/${cible}`, sha, v.cible_sha]); }
       catch { throw A.erreur('err.atelier.branch-moved', { name: cible }); }
     }
-    return { etat: 'recupere', commits: v.commits, conflits: [], commit_sha: sha, courante: st.branch === cible };
+    const push = pousser ? await pousserCible(dir, cible) : { pousse: false };
+    return { etat: 'recupere', commits: v.commits, conflits: [], commit_sha: sha, courante: st.branch === cible, ...push };
   });
 }
 

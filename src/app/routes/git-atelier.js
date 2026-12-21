@@ -149,7 +149,7 @@ app.post('/api/git/atelier/branche/recup/verifier', wrap(async (req, res) => {
 }));
 app.post('/api/git/atelier/branche/recup', wrap(async (req, res) => {
   const b = corps(req);
-  res.json(await chrono.recupererBranche(...projet(b), { source: b.source, cible: b.cible }));
+  res.json(await chrono.recupererBranche(...projet(b), { source: b.source, cible: b.cible, pousser: b.pousser === true }));
 }));
 app.get('/api/git/atelier/branche/apercu', wrap(async (req, res) => {
   res.json(await chrono.apercuSuppression(...projet(req.query), req.query.nom));

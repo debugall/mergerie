@@ -2678,7 +2678,12 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     branch…** offers each branch twice, local and `origin/…` — your `develop` may be behind
     `origin/develop` —, reads origin again (a fetch) before comparing, checks without touching anything,
     then creates a merge commit **here, not pushed**; a
-    branch other than the current one moves without the working tree moving. On a conflict, or on a branch
+    branch other than the current one moves without the working tree moving. The **Push … to origin afterwards,
+    merge commit included** box (unticked by default, the choice is remembered) pushes the branch right after —
+    **even if it is not the current branch**: the push names the branch (`git push origin <branch>`), it does not
+    need to switch to it. It goes to its tracked branch on origin, otherwise one of the same name, then tracked
+    from that push. Never forced: if origin moved in the meantime, the push is refused, the merge commit stays here
+    and the message says why. On a conflict, or on a branch
     only on origin, **Switch to … and merge** opens the conflict in the repository screen. **Delete the
     branch** deletes it here and, box ticked, on origin first: the confirmation says how many of its commits
     are on no other branch and gives the command that recreates it. Neither the current branch nor the

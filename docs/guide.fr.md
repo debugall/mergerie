@@ -2806,7 +2806,12 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     modifications d'une branche…** propose chaque branche deux fois, locale et `origin/…` — ton `develop`
     peut être en retard sur `origin/develop` —, relit origin (un fetch) avant de comparer, vérifie sans rien
     toucher, puis crée un commit de merge **ici, pas
-    poussé** ; une autre branche que la courante avance sans que l'arbre de travail bouge. En conflit, ou sur
+    poussé** ; une autre branche que la courante avance sans que l'arbre de travail bouge. La case
+    **Pousser ensuite … vers origin, commit de merge compris** (décochée par défaut, le choix est retenu) pousse la
+    branche juste après — **même si ce n'est pas la branche courante** : le push nomme la branche
+    (`git push origin <branche>`), il n'a pas besoin de s'y placer. Elle part vers sa branche suivie sur origin,
+    sinon une du même nom, alors suivie dès ce push. Jamais forcé : si origin a avancé entre-temps, le push est
+    refusé, le commit de merge reste ici et le message dit pourquoi. En conflit, ou sur
     une branche qui n'est que sur origin, **Se placer sur … et merger** ouvre le conflit dans l'écran du dépôt.
     **Supprimer la branche** la supprime ici et, case cochée, sur origin d'abord : la confirmation dit combien
     de ses commits ne sont sur aucune autre branche et donne la commande qui la recrée. Ni la branche
