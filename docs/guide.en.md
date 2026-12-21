@@ -2670,7 +2670,9 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     `git fetch --prune --prune-tags --force origin`: branches and tags gone from origin go from here — your
     local branches do not move, and the never-pushed local tags that would go are named in the confirmation
     first. A branch's popup also has the explorer's gestures, here in the folder. **Bring in changes from a
-    branch…** checks first without touching anything, then creates a merge commit **here, not pushed**; a
+    branch…** offers each branch twice, local and `origin/…` — your `develop` may be behind
+    `origin/develop` —, reads origin again (a fetch) before comparing, checks without touching anything,
+    then creates a merge commit **here, not pushed**; a
     branch other than the current one moves without the working tree moving. On a conflict, or on a branch
     only on origin, **Switch to … and merge** opens the conflict in the repository screen. **Delete the
     branch** deletes it here and, box ticked, on origin first: the confirmation says how many of its commits

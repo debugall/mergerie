@@ -204,27 +204,52 @@ async function brancheDe(dir, nom, brs) {
   return b;
 }
 
+/* LA SOURCE : une branche locale (`develop`) ou celle d'origin (`origin/develop`), exactement celle choisie — la
+   liste propose les deux. Avant de comparer, on relit origin (best-effort : hors ligne, on compare avec ce qu'on
+   a) : sans ce fetch, `origin/develop` restait celle du dernier fetch, et la vérification disait « rien à
+   récupérer » quand un `git pull origin develop` apportait des commits. */
+async function relireOrigin(dir) {
+  if (!(await aOrigin(dir))) return null;
+  try { await A.g(dir, ['fetch', '--prune', 'origin']); return null; } catch (e) { return A.raison(e); }
+}
+
+async function sourceDe(dir, source, brs) {
+  const distante = source.startsWith('origin/') && brs.find((x) => x.name === source.slice(7) && x.distante);
+  if (distante) {
+    const { stdout } = await A.g(dir, ['rev-parse', '--verify', `refs/remotes/origin/${distante.name}^{commit}`]);
+    return { sha: stdout.trim(), ref: source, local: false };
+  }
+  const b = await brancheDe(dir, source, brs);
+  return { sha: b.sha, ref: b.local ? b.name : `origin/${b.name}`, local: b.local };
+}
+
 async function analyseRecup(dir, source, cible) {
   if (!source || !cible) throw new Error(t('err.merge.branches-required'));
   if (source === cible) throw new Error(t('err.merge.same-branch'));
+  const fetchErreur = await relireOrigin(dir);
   const brs = await branchesDe(dir);
-  const s = await brancheDe(dir, source, brs);
+  const src = await sourceDe(dir, source, brs);
   const c = await brancheDe(dir, cible, brs);
-  const commits = Number((await A.g(dir, ['rev-list', '--count', `${c.sha}..${s.sha}`])).stdout.trim()) || 0;
-  const base = { commits, conflits: [], source_sha: s.sha, cible_sha: c.sha, source_locale: s.local, cible_locale: c.local };
+  const commits = Number((await A.g(dir, ['rev-list', '--count', `${c.sha}..${src.sha}`])).stdout.trim()) || 0;
+  const base = { commits, conflits: [], source_sha: src.sha, source_ref: src.ref, cible_sha: c.sha, source_locale: src.local,
+    cible_locale: c.local, ...(fetchErreur ? { fetch_erreur: fetchErreur } : {}) };
   if (!commits) return { etat: 'a_jour', ...base };
-  if (!(await A.g(dir, ['merge-base', c.sha, s.sha], { okCodes: [1] })).stdout.trim()) return { etat: 'sans_ancetre', ...base };
+  if (!(await A.g(dir, ['merge-base', c.sha, src.sha], { okCodes: [1] })).stdout.trim()) return { etat: 'sans_ancetre', ...base };
   // Code 0 : propre, la première ligne est l'arbre. Code 1 : conflits, un chemin par ligne après l'arbre.
-  const r = await A.g(dir, ['merge-tree', '--write-tree', '--name-only', '--no-messages', c.sha, s.sha], { okCodes: [1] });
+  const r = await A.g(dir, ['merge-tree', '--write-tree', '--name-only', '--no-messages', c.sha, src.sha], { okCodes: [1] });
   const lignes = r.stdout.split('\n').map((l) => l.trim()).filter(Boolean);
   if (r.code === 0) return { etat: 'propre', ...base, arbre: lignes[0] };
   return { etat: 'conflit', ...base, conflits: [...new Set(lignes.slice(1))] };
 }
 
 async function verifierRecup(rootId, name, { source, cible } = {}) {
-  const v = await analyseRecup(A.dossier(rootId, name), String(source || ''), String(cible || ''));
-  delete v.arbre;
-  return v;
+  const dir = A.dossier(rootId, name);
+  // Sous le verrou du dépôt : le fetch écrit les refs d'origin, comme les autres gestes.
+  return A.verrou(dir, async () => {
+    const v = await analyseRecup(dir, String(source || ''), String(cible || ''));
+    delete v.arbre;
+    return v;
+  });
 }
 
 async function recupererBranche(rootId, name, { source, cible } = {}) {
@@ -233,7 +258,7 @@ async function recupererBranche(rootId, name, { source, cible } = {}) {
     const v = await analyseRecup(dir, String(source || ''), String(cible || ''));
     if (v.etat !== 'propre') { delete v.arbre; return v; }
     if (!v.cible_locale) throw A.erreur('err.atelier.branch-origin-only', { name: cible });
-    const sujet = `Merge branch '${source}' into ${cible}`;
+    const sujet = `Merge branch '${v.source_ref}' into ${cible}`;
     const st = await A.lireStatut(dir);
     let sha;
     if (st.branch === cible && !st.detached) {
