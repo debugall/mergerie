@@ -337,6 +337,56 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await waitForJobs(app.api, { timeout: 120000 });
   });
 
+  /* LA LISTE NE BOUGE PAS QUAND ON COCHE. Cocher remontait le dépôt en tête : la ligne sautait sous le curseur et
+     l'on perdait sa place. Le résumé au-dessus dit ce qui est choisi ; « Cochés seulement » masque le reste sans
+     rien décocher, et se cumule avec le filtre ; la croix d'une pastille décoche. */
+  test('« Où chercher » : cocher ne déplace aucune ligne, le résumé montre la sélection', async () => {
+    await allerAgents();
+    await page.locator('#btnNewDomainAgent').click();
+    await page.waitForSelector('#domainModal:not([hidden])');
+    await page.waitForFunction(() => document.querySelectorAll('#domainRepos .dom-repo').length >= 3);
+    const ordre = () => page.$$eval('#domainRepos .agent-repo-row', (ls) => ls.map((l) => l.dataset.repo));
+    const avant = await ordre();
+    const resume = page.locator('#domainReposBox').locator('xpath=preceding-sibling::div[contains(@class,"sel-resume")]');
+    assert.match(await resume.innerText(), /Aucun dépôt choisi/);
+    // Le dernier de la liste : c'est lui qui remontait.
+    await page.locator(`#domainRepos .dom-repo[value="${idFront}"]`).click();
+    await page.waitForFunction(() => /1 dépôt choisi/.test(document.querySelector('#domainModal .sel-resume').textContent));
+    assert.deepEqual(await ordre(), avant, 'cocher ne déplace aucune ligne');
+    assert.match(await resume.locator('.sel-pastille').innerText(), /groupe\/webapp-front/);
+
+    await page.locator(`#domainRepos .dom-repo[value="${idApi}"]`).click();
+    await page.waitForFunction(() => /2 dépôts choisis/.test(document.querySelector('#domainModal .sel-resume').textContent));
+    assert.deepEqual(await ordre(), avant);
+
+    // « Cochés seulement » : les autres lignes disparaissent, aucune case ne change.
+    await resume.locator('[data-sel-seuls]').click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#domainRepos .agent-repo-row')]
+      .filter((l) => l.offsetParent !== null).length === 2);
+    assert.equal(await page.locator('#domainRepos .dom-repo:checked').count(), 2, 'rien n’est décoché');
+    // Cumulé avec le filtre texte : « front » ne laisse que webapp-front.
+    await page.locator('#domainRepoFilter').fill('front');
+    await page.waitForFunction(() => [...document.querySelectorAll('#domainRepos .agent-repo-row')]
+      .filter((l) => l.offsetParent !== null).map((l) => l.textContent).join('|').includes('webapp-front')
+      && [...document.querySelectorAll('#domainRepos .agent-repo-row')].filter((l) => l.offsetParent !== null).length === 1);
+    await page.locator('#domainRepoFilter').fill('');
+    await page.evaluate(() => document.querySelector('#domainRepoFilter').dispatchEvent(new Event('input', { bubbles: true })));
+
+    // La croix décoche, depuis le résumé.
+    await resume.locator('.sel-pastille', { hasText: 'webapp-front' }).locator('.sel-retirer').click();
+    await page.waitForFunction(() => /1 dépôt choisi/.test(document.querySelector('#domainModal .sel-resume').textContent));
+    assert.equal(await page.locator(`#domainRepos .dom-repo[value="${idFront}"]`).isChecked(), false);
+    // Encore en « Cochés seulement » : la ligne décochée sort de la vue.
+    await page.waitForFunction(() => [...document.querySelectorAll('#domainRepos .agent-repo-row')]
+      .filter((l) => l.offsetParent !== null).length === 1);
+    await resume.locator('[data-sel-seuls]').click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#domainRepos .agent-repo-row')]
+      .filter((l) => l.offsetParent !== null).length >= 3);
+    assert.deepEqual(await ordre(), avant);
+    await page.locator('#domainCancel').click();
+    await page.waitForSelector('#domainModal', { state: 'hidden' });
+  });
+
   /* …ET LE GESTE LUI-MÊME, depuis le formulaire. Cocher un dépôt dans « Où chercher » n'est
      prouvé par aucun appel d'API : la case, son `value` et le corps posté forment une chaîne
      qui peut casser à elle seule, sans que la route bouge d'une ligne. */
@@ -433,8 +483,8 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     assert.ok(metas.some((m) => /token/i.test(m)), `la taille en tokens : ${metas.join(' | ')}`);
   });
 
-  /* LA CRÉATION : un libellé qui nomme l'agent, et les dépôts cochés qui remontent en tête. */
-  test('à la création, le libellé nomme l’agent et les dépôts cochés passent en tête', async () => {
+  /* LA CRÉATION : un libellé qui nomme l'agent ; cocher ne déplace plus les lignes (le résumé dit ce qui est choisi). */
+  test('à la création, le libellé nomme l’agent et cocher laisse chaque dépôt à sa place', async () => {
     await allerAgents();
     await page.locator('#btnNewDomainAgent').click();
     await page.waitForSelector('#domainModal:not([hidden])');
@@ -445,9 +495,9 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     const dernier = origine[origine.length - 1];
     assert.notEqual(dernier, 'groupe/api-core');
     await page.locator('#domainRepos .agent-repo-row', { hasText: dernier }).locator('.dom-repo').click();
-    assert.deepEqual(await ordre(), [dernier, ...origine.filter((x) => x !== dernier)], 'le dépôt coché remonte');
+    assert.deepEqual(await ordre(), origine, 'le dépôt coché reste à sa place');
     await page.locator('#domainRepos .agent-repo-row', { hasText: dernier }).locator('.dom-repo').click();
-    assert.deepEqual(await ordre(), origine, 'décoché, il reprend sa place');
+    assert.deepEqual(await ordre(), origine, 'décoché aussi');
 
     await page.locator('#domainName').fill('Facturation maison');
     await page.locator('#domainSubject').fill('la facturation : calcul, remises, export comptable');

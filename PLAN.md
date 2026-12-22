@@ -1670,6 +1670,12 @@ centaines) : la ref source de Git → Actions est un `comboHtml('git-ref')`, la 
 supprimer et le tableau de l'explorateur ont un filtre qui **masque des lignes sans toucher aux
 cases cochées** — on coche, on filtre autre chose, on coche encore, puis on supprime d'un coup.
 Le sélecteur de branche de Git → Navigation et ceux de la modale de session étaient déjà des combos.
+**Une liste à cocher ne bouge pas quand on coche** (`public/js/core/selection.js`, `selectionCochee(boite, { ligne, coche })`) :
+au-dessus, le nombre de cochés et une pastille par coché (le nom amène à la ligne, × décoche en émettant `change`),
+et « Cochés seulement » qui masque le reste par `data-sel-off` sous `[data-sel-seuls]`, en plus du `hidden` du filtre
+de l'écran. La boîte est l'élément stable ; un observateur suit les lignes redessinées ; une case cochée par le code
+se rattrape par `selectionMaj(boite)`. Posé sur l'agent de domaine, l'éditeur d'agent, les groupes, les vérificateurs,
+Git → Explorateur et la vérification d'un plan.
 **Validation des formulaires — une seule règle.** *Une erreur de champ s'affiche SOUS le champ,
 un toast n'annonce qu'un résultat d'action.* `erreurChamp(champ, message)` pose un `.field-error`
 de 12 px après le champ (ou après son enveloppe `.combo` / `.inline-check`, sinon l'`overflow` le

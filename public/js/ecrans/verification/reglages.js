@@ -47,6 +47,8 @@ function renderVerifierGroupBox(coches = []) {
 }
 const verifierGroupesFromForm = () => $$('#verifierGroupBox .vg-pick').filter((c) => c.checked).map((c) => Number(c.value));
 
+selectionCochee($('#verifierRepoBox'), { ligne: '.vr-row', coche: '.vr-pick' });
+
 function renderVerifierRepoBox(lignes = []) {
   const box = $('#verifierRepoBox');
   if (!box) return;

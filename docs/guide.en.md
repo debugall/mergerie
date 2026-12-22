@@ -1783,8 +1783,11 @@ structure — scope, repositories, entry points, mechanisms, types, configuratio
 found, team notes. **Every quoted path is opened inside the clone**; a path that does not exist is marked
 *(unverified)* and counted on the card. The agent is created directly: it has no effect until you launch
 it, and its knowledge can be edited. An optional **label** names it; left empty, the cartographer suggests
-a name from the subject (a number is added if it is taken). In *Where to look*, a ticked repository
-**moves to the top of the list** and returns to its place once unticked. On the agent's card, version,
+a name from the subject (a number is added if it is taken). In *Where to look*, ticking a repository
+**does not move the list**: above it, a summary gives the number of repositories selected and one chip per repository
+(the name scrolls to its row, × unticks it); **Ticked only** hides the others to review the selection and set the
+branches, without unticking anything. The same summary comes with the other repository checklists: agent editor,
+groups, verifiers, Git → Explorer and plan verification. On the agent's card, version,
 size in tokens and age fit on **one discreet line**; only the signals that call for action (unverified
 paths, gaps, a version to validate) are in colour.
 

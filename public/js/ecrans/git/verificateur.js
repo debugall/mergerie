@@ -308,6 +308,7 @@ function planVerifRendreVerifs() {
   }).join('');
 }
 
+selectionCochee($('#planVerifRepos'), { ligne: '.pv-repo-row', coche: '.pv-pick' });
 $('#planVerifRepos') && $('#planVerifRepos').addEventListener('input', (e) => {
   if (!e.target.classList.contains('pv-search')) return;
   const q = e.target.value.toLowerCase().trim();

@@ -110,6 +110,7 @@ document.addEventListener('click', async (e) => {
       $$('#gitExploreRepoBox .git-multi-pick:checked').forEach((x) => { x.checked = false; });
       c.checked = true;
       gitExploreMajCompte();   // cocher par le code ne déclenche pas `change`
+      selectionMaj($('#gitExploreRepoBox'));
     }
     const go = $('#gitExploreGo');
     if (go) go.click();

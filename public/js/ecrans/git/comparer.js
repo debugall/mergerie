@@ -235,6 +235,7 @@ function gitExploreMajCompte() {
 
 // Explorateur : sélection MULTIPLE de dépôts (cases à cocher) avec recherche à la frappe
 // (le nombre de dépôts peut être élevé). Pas de présélection : on n'analyse rien sans choix.
+selectionCochee($('#gitExploreRepoBox'), { ligne: '.repo-multi-item', coche: '.git-multi-pick' });
 function renderGitExploreRepos() {
   const box = $('#gitExploreRepoBox');
   if (!box) return;
@@ -258,12 +259,12 @@ function renderGitExploreRepos() {
   // « Tout cocher » ne coche que ce que le filtre montre encore — cocher un dépôt masqué
   // par la recherche surprendrait plus qu'il n'aiderait.
   $('.git-multi-all', box).addEventListener('click', () => {
-    $$('.repo-multi-item', box).forEach((it) => { if (!it.hidden) $('.git-multi-pick', it).checked = true; });
-    gitExploreMajCompte();
+    $$('.repo-multi-item', box).forEach((it) => { if (!it.hidden && !(box.dataset.selSeuls && it.dataset.selOff)) $('.git-multi-pick', it).checked = true; });
+    gitExploreMajCompte(); selectionMaj(box);
   });
   $('.git-multi-none', box).addEventListener('click', () => {
     $$('.git-multi-pick', box).forEach((cb) => { cb.checked = false; });
-    gitExploreMajCompte();
+    gitExploreMajCompte(); selectionMaj(box);
   });
   gitExploreMajCompte();
 }
