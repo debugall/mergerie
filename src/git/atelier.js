@@ -486,7 +486,8 @@ async function retablir(rootId, name, id) {
     if (pris.length) throw erreur('err.atelier.backup-conflict', { files: pris.slice(0, 5).join(', ') }, 409);
     if (m.head) {
       if (m.mode === 'hard' && st.files.some((f) => f.nature !== 'nouveau')) throw erreur('err.atelier.dirty');
-      await g(dir, ['reset', '-q', m.mode === 'soft' ? '--soft' : '--hard', m.head]);
+      // `keep` (un commit supprimé) : la branche revient, les modifications en cours restent — ou git refuse.
+      await g(dir, ['reset', '-q', m.mode === 'soft' ? '--soft' : m.mode === 'keep' ? '--keep' : '--hard', m.head]);
     }
     for (const sm of m.sousModules || []) await sousModules.retablir(g, dir, sm);
     for (const f of m.fichiers) {

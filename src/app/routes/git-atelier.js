@@ -78,6 +78,9 @@ app.post('/api/git/atelier/branche', wrap(async (req, res) => {
 app.post('/api/git/atelier/revert', wrap(async (req, res) => {
   res.json(await historique.revert(...projet(corps(req)), String(corps(req).sha || '')));
 }));
+app.post('/api/git/atelier/commit/supprimer', wrap(async (req, res) => {
+  res.json(await historique.supprimerCommit(...projet(corps(req)), String(corps(req).sha || '')));
+}));
 app.post('/api/git/atelier/reset', wrap(async (req, res) => {
   res.json(await historique.reset(...projet(corps(req)), String(corps(req).sha || ''), corps(req).mode));
 }));

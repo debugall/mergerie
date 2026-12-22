@@ -2730,7 +2730,7 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     branch it was created on, the 1/3/6/12-month periods and a field filtering the branches. Merge requests
     date the merges when the folder's `origin` is a registered repository. **New tag**: a name, a target
     (branch or commit, searchable list; the current branch by default, or the clicked branch through
-    **Create a tag on the tip**), an optional message (the tag is then annotated) and **Push to origin**,
+    **Create a tag on the tip** — the default branch too, by clicking its axis), an optional message (the tag is then annotated) and **Push to origin**,
     ticked by default. A click on a tag **deletes** it, on origin too while the confirmation's box stays
     ticked: a forge protecting the tag refuses, and it stays here too. **Update from origin**, in the repository header (greyed out without an `origin` remote), runs
     `git fetch --prune --prune-tags --force origin`: branches and tags gone from origin go from here — your
@@ -2756,9 +2756,12 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     author, and for a commit its full SHA (one click copies it), its message and its diff (a merge against its first parent),
     file by file, with **Fold all** / **Unfold all**; a diff too large to display still lists every file, only the one
     over the limit says “this file's diff is too large to display”.
-    Four actions: **Check out** (detached HEAD, refused while tracked files are modified; a banner takes you
-    back to the branch), **Branch from here**, **Revert** (a reverting commit; a conflict undoes it all) and
-    **Reset the branch here** (the changes stay staged, or, box ticked then a second confirmation, are
+    Five actions: **Check out** (detached HEAD, refused while tracked files are modified; a banner takes you
+    back to the branch), **Branch from here**, **Revert** (a reverting commit; a conflict undoes it all),
+    **Delete** (the commit leaves the branch with its changes, the ones after it are replayed without it, the work
+    in progress stays; only when it is **not pushed** — otherwise the button is off and points to revert —, neither a
+    merge nor followed by one, and when the replay has no conflict: otherwise nothing moves; can be restored from the
+    toast or the backups) and **Reset the branch here** (the changes stay staged, or, box ticked then a second confirmation, are
     thrown away along with the work in progress).
     **A file's history**: picking “one file (its history)” next to the search lets you choose one of the
     repository's tracked files, and the list becomes the commits that touched it **on every branch** — local,

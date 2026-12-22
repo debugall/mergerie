@@ -144,6 +144,7 @@ async function atlCommitOuvrir(sha) {
         <button type="button" class="btn btn-sm" data-atl-log="seplacer"${estHead ? ' disabled' : ''}${atlBulle('checkout', `git checkout -q --detach ${court}`)}>${svgIco('eye')}<span>${esc(tr('git.atelier.checkout'))}</span></button>
         <button type="button" class="btn btn-sm" data-atl-log="branche"${atlBulle('branch', `git checkout -q -b ${tr('git.atelier.tip.branch-ph')} ${court}`)}>${svgIco('branch')}<span>${esc(tr('git.atelier.branch-here'))}</span></button>
         <button type="button" class="btn btn-sm" data-atl-log="revert"${atlBulle('revert', `git revert --no-edit${d.parents > 1 ? ' -m 1' : ''} ${court}`)}>${svgIco('reset')}<span>${esc(tr('git.atelier.revert'))}</span></button>
+        ${atlBoutonSupprCommit(d)}
         <button type="button" class="btn btn-sm btn-danger" data-atl-log="reset"${estHead || (ATL.etat && ATL.etat.detached) ? ' disabled' : ''}${atlBulle('reset', [`git reset -q --soft ${court}`, `# ${tr('git.atelier.tip.reset-hard-cmd')} git reset -q --hard ${court}`])}>${svgIco('alert')}<span>${esc(tr('git.atelier.reset'))}</span></button>
       </span>
       <form class="atl-branche-form" id="atlBrancheForm" hidden>
@@ -154,6 +155,14 @@ async function atlCommitOuvrir(sha) {
     ${atlDiffParFichierHtml(d)}`;
   // Ouvert depuis un autre écran, le commit peut ne pas être dans la liste : ses branches à lui.
   if (!ATL_LOG.contenant[d.sha]) atlLogContenant([d.sha]);
+}
+
+/* « Supprimer » : pour un commit simple de la branche courante, pas poussé. Déjà poussé, le bouton est éteint et dit
+   pourquoi ; le serveur vérifie de nouveau (poussé, merge, conflit au rejeu) et refuse sans rien toucher. */
+function atlBoutonSupprCommit(d) {
+  const pousse = (ATL_LOG.commits.find((c) => c.sha === d.sha) || {}).pousse;
+  const off = pousse === true || d.parents !== 1 || (ATL.etat && ATL.etat.detached);
+  return `<button type="button" class="btn btn-sm btn-danger" data-atl-log="supprimer"${off ? ' disabled' : ''}${atlBulle(pousse === true ? 'drop-pushed' : 'drop', pousse === true ? [] : `git rebase --onto ${d.sha.slice(0, 7)}^ ${d.sha.slice(0, 7)}`)}>${svgIco('trash')}<span>${esc(tr('git.atelier.drop'))}</span></button>`;
 }
 
 // Les commits que « ramener la branche ici » fait quitter : ceux AU-DESSUS du commit, dans la
@@ -183,6 +192,17 @@ async function atlLogGeste(geste, btn) {
     if (!await confirmDialog({ title: tr('git.atelier.revert-title', { sha: court }), text: tr('git.atelier.revert-text'), confirmLabel: tr('git.atelier.revert'), danger: false })) return;
     r = await atlGeste(btn, () => atlPost('revert', { sha }));
     if (r) toast(tr('git.atelier.reverted', { sha: r.sha.slice(0, 7) }));
+  } else if (geste === 'supprimer') {
+    const dessus = atlCommitsAuDessus(sha);
+    const branch = ATL.etat.branch;
+    if (!await confirmDialog({
+      title: tr('git.atelier.drop-title', { sha: court }),
+      text: !dessus ? tr('git.atelier.drop-text-unknown', { branch })
+        : dessus.n ? tr('git.atelier.drop-text', { n: dessus.n, count: dessus.n, branch }) : tr('git.atelier.drop-text-head', { branch }),
+      confirmLabel: tr('git.atelier.drop'),
+    })) return;
+    r = await atlGeste(btn, () => atlPost('commit/supprimer', { sha }));
+    if (r) toastUndo(tr('git.atelier.dropped', { sha: court, branch }), () => atlRetablir(r.sauvegarde.id), 12000);
   } else if (geste === 'reset') {
     const dessus = atlCommitsAuDessus(sha);
     const texte = dessus

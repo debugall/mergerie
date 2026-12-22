@@ -2851,7 +2851,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     ou les deux), les tags chacun sur la branche où il a été posé, les périodes 1/3/6/12 mois et un champ qui
     filtre les branches. Les merge requests datent les merges quand l'`origin` du dossier est un dépôt
     enregistré. **Nouveau tag** : un nom, une cible (branche ou commit, liste avec recherche ; la branche
-    courante par défaut, ou la branche cliquée par **Créer un tag sur la pointe**), un message facultatif (le
+    courante par défaut, ou la branche cliquée par **Créer un tag sur la pointe** — la branche par défaut aussi,
+    par un clic sur son axe), un message facultatif (le
     tag est alors annoté) et **Pousser vers origin**, coché par défaut. Un clic sur un tag le **supprime**,
     sur origin aussi si la case de la confirmation reste cochée : une forge qui protège le tag refuse, et il
     reste ici aussi. **Actualiser depuis origin**, dans l'en-tête du dépôt (grisé sans remote `origin`), lance `git fetch --prune --prune-tags --force origin` : les
@@ -2877,10 +2878,13 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     contient, d'après le dernier fetch) ou **non poussé** — rien quand le dépôt n'a aucun distant — et **les branches et les tags qui le contiennent** (trois de chaque sur la ligne, le reste dans « +N », les listes entières dans le détail ; la branche courante en tête, celle dont c'est la pointe en gras), une recherche dans le
     message ou l'auteur, et pour un commit son SHA complet (un clic le copie), son message et son diff (un merge contre son
     premier parent), fichier par fichier, avec **Tout replier** / **Tout déplier** ; un diff trop gros pour être
-    affiché garde chaque fichier listé, seul celui qui dépasse dit « diff trop gros pour ce fichier ». Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
+    affiché garde chaque fichier listé, seul celui qui dépasse dit « diff trop gros pour ce fichier ». Cinq gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
     sont modifiés ; un bandeau ramène sur la branche), **Créer une branche ici**, **Revert** (un commit
-    d'inversion ; un conflit défait tout) et **Ramener la branche ici** (reset : les changements restent
-    indexés, ou, case cochée puis seconde confirmation, sont jetés avec le travail en cours).
+    d'inversion ; un conflit défait tout), **Supprimer** (le commit quitte la branche avec ses changements, les
+    suivants sont rejoués sans lui, le travail en cours reste ; seulement s'il n'est **pas poussé** — sinon le
+    bouton est éteint et renvoie au revert —, ni merge ni suivi d'un merge, et si le rejeu passe sans conflit :
+    sinon rien ne bouge ; rétablissable depuis le toast ou les sauvegardes) et **Ramener la branche ici** (reset :
+    les changements restent indexés, ou, case cochée puis seconde confirmation, sont jetés avec le travail en cours).
     **L'historique d'un fichier** : en choisissant « un fichier (son historique) » à côté de la recherche,
     on choisit l'un des fichiers suivis du dépôt, et la liste devient celle des commits qui l'ont touché
     **sur toutes les branches** — locales, distantes et tags, pas seulement la branche courante ; un commit
