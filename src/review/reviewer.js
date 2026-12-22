@@ -545,7 +545,9 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
        écrire (session expirée, quota) passait la MR en « relue », avec un « aucun contenu produit » pour
        rapport. On lève : la MR garde son rapport précédent et son erreur dit pourquoi. */
     if (!content && kind === 'review') throw new Error(t('err.review-empty'));
-    return content || '_(aucun contenu produit)_';
+    /* Le marqueur d'annexe (`note.js`) n'a pas sa place dans ce que rend l'agent : neutralisé DÈS la réception, avant
+       toute lecture de note (contrôle des constats, garde-fous), puis encore à l'enregistrement. */
+    return neutraliserAnnexes(content) || '_(aucun contenu produit)_';
   }
 
   /* LE CONTRÔLEUR DES CONSTATS : un appel UNIQUE, hors de la session de review (son avis doit être
@@ -921,7 +923,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       const s = await securite.passe({ cwd, mr, base: ctx.baseMr, onLog, demo });
       annexe = s.section;
       findings = [...findings, ...s.findings];
-      if (s.statut === 'ok') etatSecurite = 'ok';
+      if (s.statut === 'ok') etatSecurite = 'ok';   // `partiel` reste `incomplet` : constats ajoutés, publication retenue
     }
 
     /* LES CONSTATS QU'UNE DÉCISION DU CHANTIER A ÉCARTÉS (« Pas d'accord — retenir pourquoi ») : même
@@ -1087,7 +1089,7 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog, bloc
     try {
       previous = sansEcartes(previous, [...rejets.ecartes(mr.id, previous), ...decisionsChantier.ecartes(mr.id, previous)]);
     } catch { /* jamais au prix du suivi */ }
-    const partage = securite.partagerPrecedents(previous, etatSecurite);   // une passe sécurité muette ne résout rien
+    const partage = securite.partagerPrecedents(previous, etatSecurite, findings);   // une passe sécurité muette ne résout rien
     previous = partage.previous;
 
     const { rows, counts } = await resolution.diffFindings({

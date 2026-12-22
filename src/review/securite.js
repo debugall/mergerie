@@ -74,7 +74,8 @@ const SIGNATURES = [
   [/\.(exe|dll)$/i, [Buffer.from('MZ')]], [/\.(sqlite|db)$/i, [Buffer.from('SQLite format 3')]],
 ];
 const PLAFOND_CHAINES = 64 * 1024;
-/* Compressés ou compilés : leurs chaînes ne disent rien du contenu — nommés NON relus, sans extrait. */
+/* Compressés ou compilés : leurs chaînes ne disent qu'une partie du contenu — jointes quand même, et le fichier est
+   dit lu EN PARTIE (la passe aussi : statut `partiel`). */
 const COMPRESSES = /\.(zip|jar|war|ear|docx|xlsx|pptx|odt|gz|tgz|woff2?|class|so|o|exe|dll)$/i;
 const OPT_GIT = (cwd) => ({ cwd, maxBuffer: 1024 * 1024 * 64 });
 
@@ -104,11 +105,9 @@ async function diffDeLaMr(cwd, baseSha) {
     const cotes = [tete, await cote(cwd, base, f)].filter((c) => c != null);
     const binaire = (c) => sig[1].some((m) => c.subarray(0, m.length).equals(m)) && c.subarray(0, 8000).includes(0);
     if (!cotes.length || !cotes.every(binaire)) continue;
-    const compresse = COMPRESSES.test(f);
-    const texte = tete && !compresse ? chaines(tete) : '';
+    const texte = tete ? chaines(tete) : '';
     const tronque = texte.length > PLAFOND_CHAINES;
-    exclus.push({ chemin: f, lecture: compresse ? 'aucune' : 'chaines', tronque });
-    if (compresse) continue;
+    exclus.push({ chemin: f, partiel: COMPRESSES.test(f) || tronque, tronque });
     /* Chaque ligne extraite est préfixée (elle ne peut pas passer pour un en-tête de diff ni une consigne) et le
        tout balisé comme DONNÉE écrite par l'auteur de la MR. */
     const corps = tete ? texte.slice(0, PLAFOND_CHAINES).split('\n').map((l) => `| ${l}`).join('\n') : t('review.security.supprime');
@@ -121,7 +120,9 @@ async function diffDeLaMr(cwd, baseSha) {
 
 function prompt({ mode, base, nonce }) {
   const format = t('review.security.format', { start: resolution.START(nonce), end: resolution.END(nonce), nonce });
-  const portee = t('review.security.scope', { base, fichier: DIFF_REL });
+  /* Le préambule « donnée non fiable » est écrit ICI, après la commande : `avecPreambule` le poserait en tête du
+     prompt, devant `/security-review`, que le CLI ne reconnaîtrait plus. */
+  const portee = `${t('prompt.untrusted.preamble')}\n${t('review.security.scope', { base, fichier: DIFF_REL })}`;
   if (mode === 'commande') return `/security-review\n\n${REPERE}\n${portee}\n\n${format}`;
   return `${REPERE}\n${t('review.security.prompt')}\n\n${portee}\n\n${format}`;
 }
@@ -133,12 +134,14 @@ const estConstatSecurite = (f) => PREFIXES.some((p) => String((f && f.title) || 
 
 /* LE SUIVI QUAND LA PASSE N'A RIEN DIT. `incomplet` (échouée, ou non lancée : régénération sur demande) : ses
    constats d'avant ne sont ni résolus ni disparus — ils sont REPORTÉS tels quels, hors comparaison. `off` (réglage
-   décoché) : ils sortent du suivi sans verdict. `ok` : comparés comme les autres. */
-function partagerPrecedents(previous, etat) {
+   décoché) : ils sortent du suivi sans verdict. `ok` : comparés comme les autres. Une passe `partiel` (incomplète
+   mais parlante) : ce qu'elle a redit est comparé (persistant), le reste reporté. */
+function partagerPrecedents(previous, etat, current = []) {
   if (etat === 'ok') return { previous, reportes: [] };
+  const redits = new Set(current.filter(estConstatSecurite).map((f) => f.fingerprint));
   return {
-    previous: previous.filter((f) => !estConstatSecurite(f)),
-    reportes: etat === 'incomplet' ? previous.filter(estConstatSecurite) : [],
+    previous: previous.filter((f) => !estConstatSecurite(f) || redits.has(f.fingerprint)),
+    reportes: etat === 'incomplet' ? previous.filter((f) => estConstatSecurite(f) && !redits.has(f.fingerprint)) : [],
   };
 }
 
@@ -214,11 +217,14 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
   }
   const findings = marquer(resolution.parseFindings(resolution.splitFindings(texte, nonce).block));
   /* TOUT binaire sorti du diff brut est nommé : non relu (compressé, compilé), ou lu par ses seules chaînes. */
-  const etiquette = (e) => t(e.lecture === 'aucune' ? 'review.security.binaire-non-relu' : (e.tronque ? 'review.security.binaire-chaines-tronque' : 'review.security.binaire-chaines'));
+  const etiquette = (e) => t(e.tronque ? 'review.security.binaire-chaines-tronque' : (e.partiel ? 'review.security.binaire-non-relu' : 'review.security.binaire-chaines'));
   const nonRelus = exclus.length ? `\n\n${t('review.security.non-relus', { n: exclus.length })}\n${exclus.map((e) => `- \`${nomSur(e.chemin)}\` — ${etiquette(e)}`).join('\n')}` : '';
   const rendu = (nettoyer(texte, nonce) || t('review.security.none')) + nonRelus;
   onLog(t('log.review.security-done', { n: findings.length, count: findings.length, mode }));
-  return { statut: 'ok', findings, section: section(rendu), mode };
+  /* LU EN PARTIE (compressé, compilé, tronqué) : ses constats comptent, mais elle n'a pas tout vu — `reviewer.js`
+     retient la publication automatique et garde ceux d'avant qu'elle n'a pas revus. */
+  const statut = exclus.some((e) => e.partiel) ? 'partiel' : 'ok';
+  return { statut, findings, section: section(rendu), mode };
 }
 
 module.exports = { passe, diffDeLaMr, nomSur, prompt, nettoyer, arbrePeutRedefinir, partagerPrecedents, estConstatSecurite, PREFIXES, REPERE, DIFF_REL };

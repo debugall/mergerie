@@ -140,11 +140,11 @@ describe('Review — passe sécurité', () => {
     git(d, 'commit', '-qm', 'faille');
     const { diffDeLaMr } = require('../src/review/securite');
     const { diff, exclus } = await diffDeLaMr(d, base);
-    assert.deepEqual(exclus.map((e) => `${e.chemin}:${e.lecture}`).sort(), ['image.png:chaines', 'lib.jar:aucune', 'x.gif:chaines'],
-      'binaires de signature et de contenu ; faux.png (sans signature) est diffé ; le jar, compressé, n’est pas lu');
+    assert.deepEqual(exclus.map((e) => `${e.chemin}:${e.partiel}`).sort(), ['image.png:false', 'lib.jar:true', 'x.gif:false'],
+      'binaires de signature et de contenu ; faux.png (sans signature) est diffé ; le jar, compressé, n’est lu qu’en partie');
     assert.ok(diff.includes('| GIF89a=1;fetch(secret)'), 'chaque ligne extraite est préfixée');
     assert.match(diff, /<<<DONNEE \S+ chaînes imprimables/, 'et balisée comme donnée de l’auteur de la MR');
-    assert.doesNotMatch(diff, /Main\.class/, 'rien d’un compressé n’est donné pour lu');
+    assert.ok(diff.includes('| Main.class'), 'les chaînes d’un compressé sont jointes aussi');
     assert.match(diff, /^\+Subproject commit [0-9a-f]{40}$/m, 'le sous-module repointé est dans le diff');
     assert.ok(diff.includes('GIF89a=1;fetch(secret)'), 'le polyglotte reste lisible par ses chaînes imprimables');
     for (const ligne of ['+require("child_process").exec(x)', '+exec(req.query.cmd)', '+eval(req.body)', '+system(argv)', '+fs.readFileSync(p)', '-checkAuth(req)']) {
@@ -243,7 +243,17 @@ describe('Review — passe sécurité', () => {
       await reviewer();
       const appel = faux.appels().filter((a) => a.genre === 'securite').pop();
       assert.ok(appel.prompt.includes('ai-dev-tools-internal/securite.patch'));
-      const { estConstatSecurite, PREFIXES } = require('../src/review/securite');
+      const I18Nfr = require('../public/i18n/index.js').fr;
+      assert.ok(appel.prompt.includes(I18Nfr['prompt.untrusted.preamble']), 'le préambule « donnée non fiable » est dans le prompt');
+      // En mode commande, la commande reste en tête : le préambule vient après elle.
+      const { prompt: promptPasse } = require('../src/review/securite');
+      assert.ok(promptPasse({ mode: 'commande', base: 'abc1234', nonce: 'n' }).startsWith('/security-review\n'));
+      const { estConstatSecurite, PREFIXES, partagerPrecedents } = require('../src/review/securite');
+      // Passe partielle : ce qu'elle redit est comparé, le reste reporté tel quel ; les constats ordinaires, comparés.
+      const prec = [{ fingerprint: 'a', title: 'Sécurité : A' }, { fingerprint: 'b', title: 'Sécurité : B' }, { fingerprint: 'c', title: 'Autre' }];
+      const p = partagerPrecedents(prec, 'incomplet', [{ fingerprint: 'a', title: 'Sécurité : A' }]);
+      assert.deepEqual(p.previous.map((f) => f.fingerprint), ['a', 'c']);
+      assert.deepEqual(p.reportes.map((f) => f.fingerprint), ['b']);
       const I18N = require('../public/i18n/index.js');
       for (const lang of ['fr', 'en']) assert.ok(PREFIXES.includes(I18N[lang]['review.security.prefix']), `préfixe ${lang} reconnu`);
       assert.equal(estConstatSecurite({ title: 'Security: x' }), true);
