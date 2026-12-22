@@ -29,6 +29,25 @@ function masquer(texte, masques) {
   for (const m of masques) if (s.includes(m)) s = s.split(m).join('***');
   return s;
 }
+/* UN TEXTE COUPÉ peut garder au bord le DÉBUT d'un secret (coupé en fin) ou sa FIN (coupé en tête) : `masquer` ne
+   le reconnaît pas, il n'est pas entier. On retire ce bord-là, quel que soit l'endroit de la coupe — `***` étant plus
+   court que le secret, une marge comptée en positions ne suffit pas. */
+function retirerFragments(texte, masques, { debut = false, fin = false } = {}) {
+  let s = String(texte);
+  for (const m of masques) {
+    for (let k = Math.min(m.length - 1, s.length); fin && k > 0; k -= 1) if (s.endsWith(m.slice(0, k))) { s = s.slice(0, -k); break; }
+    for (let k = Math.min(m.length - 1, s.length); debut && k > 0; k -= 1) if (s.startsWith(m.slice(-k))) { s = s.slice(k); break; }
+  }
+  return s;
+}
+/* Masquer puis couper à `max` caractères (par le début ou par la fin) : rien d'un secret ne passe la coupe.
+   `coupeAvant` : le texte reçu était déjà coupé de ce côté-là (une ligne sans fin, une sortie trop longue). */
+function masquerCouper(texte, masques, max, { garder = 'debut', coupeAvant = false } = {}) {
+  const parDebut = garder === 'debut';
+  let s = retirerFragments(masquer(texte, masques), masques, parDebut ? { fin: coupeAvant } : { debut: coupeAvant });
+  if (s.length > max) s = retirerFragments(parDebut ? s.slice(0, max) : s.slice(-max), masques, parDebut ? { fin: true } : { debut: true });
+  return s;
+}
 
 /* `tap: false` (« Interpréter le TAP » décoché sur le vérificateur) : ni compteur, ni échec gardé au-delà du plafond. */
 /** @param {{ ecrire: (l: string) => void, statut?: ((m: string) => void) | null, periodeMs?: number, max?: number,
@@ -56,10 +75,12 @@ function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEch
   };
   const planifier = () => { if (!minuteur) { minuteur = setTimeout(vider, periodeMs); if (minuteur.unref) minuteur.unref(); } };
 
-  const ligne = (brute) => {
-    // Masquer AVANT de couper : un secret à cheval sur la coupure resterait sinon lisible à moitié.
-    // La marge (le plus long masque) garantit qu'un secret commencé avant LIGNE_MAX est entier dans ce qu'on masque.
-    let l = masquer(stripAnsi(brute).slice(0, LIGNE_MAX + marge), masques).slice(0, LIGNE_MAX).trimEnd();
+  const ligne = (brute, coupee = false) => {
+    /* Masquer AVANT de couper, puis retirer au bord le fragment d'un secret coupé (`masquerCouper`). La marge (le plus
+       long masque) : un secret commencé avant LIGNE_MAX est entier dans ce qu'on masque. */
+    const visible = stripAnsi(brute);
+    const l = masquerCouper(visible.slice(0, LIGNE_MAX + marge), masques, LIGNE_MAX,
+      { coupeAvant: coupee || visible.length > LIGNE_MAX + marge }).trimEnd();
     if (!l.trim()) return;
     const m = lireTap ? TAP_RE.exec(l) : null;
     const echec = !!(m && m[1]);
@@ -90,7 +111,7 @@ function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEch
       if (!r.jeter) {
         r.texte += dernier;
         // Trop longue sans retour à la ligne : on écrit son début, la suite est jetée jusqu'au prochain retour.
-        if (r.texte.length > LIGNE_MAX + marge) { ligne(r.texte); r.texte = ''; r.jeter = true; }
+        if (r.texte.length > LIGNE_MAX + marge) { ligne(r.texte, true); r.texte = ''; r.jeter = true; }
       }
       restes.set(flux, r);
     },
@@ -107,4 +128,4 @@ function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEch
   };
 }
 
-module.exports = { fluxDirect, masquer, preparerMasques };
+module.exports = { fluxDirect, masquer, masquerCouper, preparerMasques };

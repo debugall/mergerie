@@ -9,10 +9,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-let fluxDirect;
+let fluxDirect; let masquerCouper;
 before(() => {
   process.env.MERGERIE_DATA_DIR = process.env.MERGERIE_DATA_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'sortie-direct-'));
-  ({ fluxDirect } = require('../src/verify/sortie-direct'));   // eslint-disable-line global-require
+  ({ fluxDirect, masquerCouper } = require('../src/verify/sortie-direct'));   // eslint-disable-line global-require
 });
 
 const attendre = (cond) => new Promise((resolve, reject) => {
@@ -93,4 +93,18 @@ test('un secret coupé entre deux morceaux autour de la colonne 4000, ou noyé d
   f.pousser('out', `\x1b[31m${'w'.repeat(3990)}secret-0123456789\x1b[0m\n`);
   f.terminer();
   assert.ok(lignes.every((l) => !/secret-0/.test(l)), lignes.map((l) => l.slice(-30)).join(' | '));
+});
+
+test('des secrets entiers avant la coupe raccourcissent le texte : le secret coupé au bord ne reparaît pas pour autant', () => {
+  const S = 'secret-0123456789';
+  // Direct : trois secrets entiers en tête (le texte masqué rétrécit), un quatrième coupé par la fin de la fenêtre.
+  const lignes = [];
+  const f = fluxDirect({ ecrire: (l) => lignes.push(l), periodeMs: 10000, masques: [S] });
+  const tete = `${S} ${S} ${S} `;
+  f.pousser('out', `${tete}${'q'.repeat(4000 + S.length - tete.length - 6)}${S} fin\n`);
+  f.terminer();
+  assert.ok(!/secret|0123456789/.test(lignes[0]), lignes[0].slice(-40));
+  // Sortie gardée : coupée en tête au milieu d'un secret, d'autres entiers ensuite.
+  assert.equal(masquerCouper(`${S.slice(5)} ok ${S} puis ${S}`, [S], 1000, { garder: 'fin', coupeAvant: true }), ' ok *** puis ***');
+  assert.equal(masquerCouper(`${'a'.repeat(30)}${S}${'b'.repeat(5)}`, [S], 10, { garder: 'fin' }), 'aa***bbbbb');
 });

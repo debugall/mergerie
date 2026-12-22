@@ -32,7 +32,7 @@ const politiqueVerif = require('./politique-verif');
 const isolation = require('./isolation');
 const limites = require('./limites');
 const politique = require('../core/politique');
-const { fluxDirect, masquer, preparerMasques } = require('./sortie-direct');
+const { fluxDirect, masquerCouper, preparerMasques } = require('./sortie-direct');
 
 const WORKTREES_DIR = path.join(DATA_DIR, 'worktrees');
 // Copie de secours des fichiers suivis-mais-ignorés mis de côté le temps d'un run in place.
@@ -119,13 +119,12 @@ function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null, tap 
     /* La sortie défile dans le journal, stdout comme stderr : on suit un `npm test` en direct. `onLog.ligne` écrit
        sans toucher au message du job, que `onLog.statut` réserve au compteur TAP (runner `verify`) ; ailleurs, `onLog`. */
     const masquesPrets = preparerMasques(masques);
-    const margeMasque = masquesPrets.length ? masquesPrets[0].length : 0;
+    let tronquee = false;
     const direct = fluxDirect({ ecrire: onLog.ligne || onLog, statut: onLog.statut || null, tap, masques });
     const ajouter = (c) => {
       octets += c.length;
       sortie += stripAnsi(String(c));
-      // Une marge du plus long masque : un secret coupé en tête tombe dans ce que `terminer` retire APRÈS le masque.
-      if (sortie.length > verify.MAX_LOG + margeMasque) sortie = sortie.slice(-(verify.MAX_LOG + margeMasque));
+      if (sortie.length > verify.MAX_LOG) { sortie = sortie.slice(-verify.MAX_LOG); tronquee = true; }
       if (lim && lim.sortie_mo && octets > lim.sortie_mo * 1024 * 1024) depasser('sortie');
     };
     /* Comme dans `appelerScript` : `tueur` survit à `terminer` (qui résout au timeout, avant
@@ -138,7 +137,8 @@ function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null, tap 
       clearTimeout(minuteur);
       proc.clearActive(child);
       // La sortie gardée (analyse, `output_tail`) passe par le même masque que le direct.
-      resolve({ ...r, output: masquer(sortie, masquesPrets).slice(-verify.MAX_LOG), duration_ms: Date.now() - debut });
+      // Coupée en tête : le fragment d'un secret laissé au bord est retiré (`masquerCouper`), pas seulement les entiers.
+      resolve({ ...r, output: masquerCouper(sortie, masquesPrets, verify.MAX_LOG, { garder: 'fin', coupeAvant: tronquee }), duration_ms: Date.now() - debut });
     };
     const minuteur = setTimeout(() => {
       proc.tuerGroupe(child, 'SIGTERM');
