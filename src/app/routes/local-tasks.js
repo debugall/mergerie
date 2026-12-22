@@ -166,6 +166,8 @@ app.post('/api/local-tasks', wrap((req, res) => {
   }
   savePiecesEtImages('local', id, req.body || {}); // captures et documents (facultatif)
   if (connaissance) db.prepare('UPDATE local_task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissance, id);
+  // L'onglet Assistant IA (Git → Dépôt local) : Sessions la masque par défaut. Une seule valeur reconnue.
+  if ((req.body || {}).origine === 'assistant') db.prepare("UPDATE local_task SET origine = 'assistant' WHERE id = ?").run(id);
   chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'local_task', id);   // le champ « Chantier »
   res.json(localTaskById(id));
 }));

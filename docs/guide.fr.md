@@ -2840,7 +2840,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     travaille, sa réponse s'ajoute au fil, et ce qu'il a changé apparaît dans **Modifications**, à relire,
     commiter ou annuler. Les prompts suivants continuent **la même conversation** (l'agent garde le contexte) ;
     **Nouvelle conversation** repart de zéro. **Arrêter** coupe l'agent en cours. Derrière, c'est une session
-    hors dépôt sur ce dossier : elle apparaît dans Sessions, avec ses passes et leurs diffs. La conversation
+    hors dépôt sur ce dossier, avec ses passes et leurs diffs : Sessions les masque par défaut (et ne les compte
+    pas), la case **Afficher les conversations de l'assistant** les fait apparaître. La conversation
     de chaque dossier est retenue dans ce navigateur.
   - **Sous-modules** — n'apparaît que si le dépôt en déclare (`.gitmodules`). Pour chacun : le commit
     qu'enregistre le dépôt (et son tag, ou sa description `v1.4.2-3-gabc1234`), celui réellement sorti s'il

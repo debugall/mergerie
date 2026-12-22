@@ -2719,7 +2719,8 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     answer is added to the thread, and what it changed shows up in **Changes**, to review, commit or discard.
     The following prompts continue **the same conversation** (the agent keeps the context); **New
     conversation** starts over. **Stop** interrupts the running agent. Behind it is an out-of-repository
-    session on this folder: it shows in Sessions, with its passes and their diffs. Each folder's conversation
+    session on this folder, with its passes and their diffs: Sessions hides them by default (and does not
+    count them), the **Show assistant conversations** box brings them back. Each folder's conversation
     is remembered in this browser.
   - **Submodules** — only shown when the repository declares some (`.gitmodules`). For each: the commit the
     repository records (and its tag, or its description `v1.4.2-3-gabc1234`), the one actually checked out

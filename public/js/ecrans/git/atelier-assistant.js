@@ -137,7 +137,7 @@ async function atlIaEnvoyer() {
   let job; let taskId = ATL_IA.taskId;
   try {
     if (!taskId) {
-      const lt = await api('/local-tasks', { method: 'POST', body: { prompt: texte, dirs: [ATL.etat.path], label: tr('git.atelier.ia.label', { name: ATL.projet }) } });
+      const lt = await api('/local-tasks', { method: 'POST', body: { prompt: texte, dirs: [ATL.etat.path], label: tr('git.atelier.ia.label', { name: ATL.projet }), origine: 'assistant' } });
       taskId = lt.id;
       atlIaRetenir({ task: taskId, textes: {} });
       job = await api(`/local-tasks/${taskId}/run`, { method: 'POST', body: {} });

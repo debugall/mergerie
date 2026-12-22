@@ -14,6 +14,10 @@ let taskKind = 'code';         // sous-onglet courant : 'code' | 'explore' | 'as
 const vueDeKind = (k) => (k === 'local' ? 'code' : k);
 // Sessions rangées : masquées par défaut, la préférence est relue au démarrage.
 let showHiddenTasks = (() => { try { return localStorage.getItem('aidevtools_show_hidden') === '1'; } catch { return false; } })();
+/* Les conversations de l'assistant (Git → Dépôt local → Assistant IA, `origine = 'assistant'`) : une par dossier, relancée
+   à chaque prompt — elles noieraient les sessions de codage. Masquées, et hors des compteurs, tant que la case est décochée. */
+let showAssistantTasks = (() => { try { return localStorage.getItem('mergerie_show_assistant') === '1'; } catch { return false; } })();
+const estAssistant = (t) => t.origine === 'assistant';
 let allTasks = [];             // dernier chargement (sessions code/explore)
 let localTasks = [];           // sessions « Codage hors dépôt »
 let questions = [];            // « Question libre » : ni dépôt ni dossier
@@ -320,6 +324,11 @@ function revelerSessionLocale(id) {
   const t = localTasks.find((x) => x.id === Number(id));
   if (!t) return false;
   if (filtreSource === 'forge') { filtreSource = 'toutes'; try { localStorage.setItem('mergerie_task_source', 'toutes'); } catch { /* ignore */ } }
+  if (estAssistant(t) && !showAssistantTasks) {
+    showAssistantTasks = true;
+    const cb = $('#taskShowAssistant'); if (cb) cb.checked = true;
+    try { localStorage.setItem('mergerie_show_assistant', '1'); } catch { /* ignore */ }
+  }
   if (t.hidden && !showHiddenTasks) {
     showHiddenTasks = true;
     const cb = $('#taskShowHidden'); if (cb) cb.checked = true;
@@ -332,6 +341,12 @@ function revelerSessionLocale(id) {
 
 /* Combien de sessions le rangement retire de la vue. Affiché à côté de la case : une
    session qui disparaît sans laisser de trace se croit supprimée, et on la recrée. */
+// La case des conversations de l'assistant n'apparaît que s'il y en a : sans elles, elle n'aurait rien à dire.
+function reportAssistantCount(n) {
+  const box = $('#taskShowAssistantBox'); if (!box) return;
+  box.hidden = !n;
+  const nb = $('#taskAssistantCount'); if (nb) nb.textContent = n ? `(${n})` : '';
+}
 function reportHiddenCount(n) {
   const el = $('#taskHiddenCount');
   if (!el) return;
@@ -372,7 +387,8 @@ function renderTasks() {
   if (rech) rech.placeholder = tr(isAsk ? 'ask.search.ph' : 'task.search.ph');
 
   // « Codage » compte les deux sources : ce sont des sessions de codage.
-  const counts = { code: localTasks.length, explore: 0 };
+  const locales = showAssistantTasks ? localTasks : localTasks.filter((t) => !estAssistant(t));
+  const counts = { code: locales.length, explore: 0 };
   allTasks.forEach((t) => { if (!t.local_task_id) counts[t.kind === 'explore' ? 'explore' : 'code'] += 1; });
   $('#kindCountAsk').textContent = questions.length;
   $('#kindCountCode').textContent = counts.code;
@@ -385,13 +401,14 @@ function renderTasks() {
   const nav = $('#navCountTask');
   if (nav) {
     const pending = allTasks.filter((t) => t.status === 'new').length
-      + localTasks.filter((t) => t.status === 'new').length
+      + locales.filter((t) => t.status === 'new').length
       + questions.filter((q) => q.status === 'new').length;
     nav.textContent = pending;
     nav.hidden = !pending;
     nav.title = tr('task.nav.pending', { n: pending, count: pending });
   }
 
+  if (isAsk || isRecur) reportAssistantCount(0);
   if (isAsk) { renderQuestions(); return; }
   if (isRecur) { renderRecurrences(); return; }
 
@@ -407,11 +424,12 @@ function renderTasks() {
     .filter((t) => !t.local_task_id || t.id === taskEpinglee)
     // Les runs d'UN agent : c'est ce que « Ses sessions » ouvre depuis sa carte.
     .filter((t) => !agentFiltreSessions || Number(t.agent_id) === Number(agentFiltreSessions))
-    .concat(avecLocales ? localTasks : [])
+    .concat(avecLocales ? locales : [])
     .sort(triSessions);
   majFiltreChantier($('#taskChantier'), $('#taskChantierBox'), all);
   const visible = all.filter(taskVisible).filter((t) => chantierFiltreAccepte($('#taskChantier').value, t.chantiers));
   reportHiddenCount(all.length - all.filter(taskVisible).length);
+  reportAssistantCount(vue === 'code' && source !== 'forge' ? localTasks.filter(estAssistant).length : 0);
   const rows = visible.filter((t) => taskMatches(t, q, t.dirs
     ? (t.dirs || []).flatMap((d) => [d.path, d.dir_label, d.branch]).concat(t.branch || '')
     : (t.targets || []).flatMap((x) => [x.project, x.branch])));

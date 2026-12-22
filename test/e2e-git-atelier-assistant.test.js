@@ -118,6 +118,37 @@ describe('Git → Dépôt local → Assistant IA', { skip: dispo ? false : MSG_N
     await attendreServeur(async () => (await sessions()).length === 2, 'une seconde session');
   });
 
+  /* DANS SESSIONS : une conversation par dossier, relancée à chaque prompt, noierait les sessions de codage. Elles sont
+     masquées et hors du compteur tant que la case n'est pas cochée ; une session hors dépôt ordinaire reste visible. */
+  test('Sessions : les conversations de l’assistant sont masquées par défaut, une case les montre', async () => {
+    const assistant = await sessions();
+    assert.equal(assistant.length, 2);
+    assert.ok(assistant.every((x) => x.origine === 'assistant'), 'marquées à la création');
+    const autre = fs.mkdtempSync(path.join(app.dataDir, 'ldir-'));
+    const ordinaire = (await app.api('POST', '/api/local-tasks', { prompt: 'Une session ordinaire', dirs: [autre] })).body;
+    assert.equal(ordinaire.origine, null);
+
+    await page.locator('nav button[data-tab="task"]').click();
+    await page.waitForSelector('#tab-task.active');
+    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await page.locator(`#taskList [data-local="${ordinaire.id}"]`).waitFor();
+    for (const x of assistant) assert.equal(await page.locator(`#taskList [data-local="${x.id}"]`).count(), 0, 'masquée');
+    assert.equal(await page.locator('#kindCountCode').textContent(), '1', 'hors du compteur');
+    assert.match(await page.locator('#taskShowAssistantBox').textContent(), /\(2\)/);
+
+    await page.locator('#taskShowAssistant').click();
+    for (const x of assistant) await page.locator(`#taskList [data-local="${x.id}"]`).waitFor();
+    assert.equal(await page.locator('#kindCountCode').textContent(), '3');
+    await page.locator('#taskShowAssistant').click();
+    await page.waitForFunction((ids) => ids.every((id) => !document.querySelector(`#taskList [data-local="${id}"]`)), assistant.map((x) => x.id));
+    await app.api('DELETE', `/api/local-tasks/${ordinaire.id}`);
+    // Retour à l'atelier pour la suite.
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.locator('#tab-git .subnav [data-gsub="local"]').click();
+    await page.waitForSelector('#gsub-local.active #atlCorps [data-atab="assistant"]');
+    await ouvrirOnglet();
+  });
+
   /* CE QUE FAIT UN VRAI AGENT QUI TOURNE MAL — le faux agent, pas le dry-run qui répond toujours bien et tout de suite :
      un agent qui ne rend pas la main s'arrête par « Arrêter », un agent qui sort en 1 le dit ; dans les deux cas la
      saisie revient, et le fil ne gagne aucun tour. */

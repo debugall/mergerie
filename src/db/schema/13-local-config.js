@@ -152,6 +152,9 @@ try { db.exec('ALTER TABLE task ADD COLUMN cli_id INTEGER REFERENCES agent_cli(i
 try { db.exec('ALTER TABLE task ADD COLUMN cli_name TEXT'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE local_task ADD COLUMN cli_id INTEGER REFERENCES agent_cli(id) ON DELETE SET NULL'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE local_task ADD COLUMN cli_name TEXT'); } catch { /* déjà présente */ }
+/* D'où vient une session hors dépôt : NULL (le formulaire de Sessions) ou 'assistant' (Git → Dépôt local → Assistant IA,
+   une conversation par dossier) — celles-là ne s'affichent dans Sessions que si la case le demande. */
+try { db.exec('ALTER TABLE local_task ADD COLUMN origine TEXT'); } catch { /* déjà présente */ }
 
 /* LE DRAIN. Rejouable : la seconde exécution ne trouve plus rien à déplacer. On ne recopie que
    si la colonne de `config` porte encore quelque chose — sinon on écraserait ce que
