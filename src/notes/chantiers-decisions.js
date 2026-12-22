@@ -226,7 +226,8 @@ function blocDe(ws, genre, repoIds = []) {
     const entete = t('chantier.prompt.entete', { name: w.name, goal: complet && complet.goal ? complet.goal : '—' });
     const morceaux = [entete];
     if (retenues.length) morceaux.push(lignes.length ? nonFiable(t('chantier.prompt.etiquette'), lignes.join('\n')) : t('chantier.prompt.aucune'));
-    if (carte) morceaux.push(`${t('chantier.prompt.carte', { name: carte.name })}\n${nonFiable(`carte ${carte.name}`, carte.idx)}`);
+    /* Le nom de l'agent vient du dépôt partagé : il ne sort pas de l'enveloppe (l'index commence par `# <nom>`, dedans). */
+    if (carte) morceaux.push(`${t('chantier.prompt.carte')}\n${nonFiable('carte du domaine', carte.idx)}`);
     return morceaux.join('\n');
   }).filter(Boolean);
   const omises = toutes.length - retenues.length;

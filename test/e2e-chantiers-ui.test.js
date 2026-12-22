@@ -484,7 +484,9 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     // L'index de la carte part avec les décisions — mais pas dans une review, qui choisit ses cartes par le diff.
     const ap = (await app.api('GET', `/api/workspaces/${ws.uid}/apercu-session`)).body;
     assert.deepEqual(ap.cartes, ['Domaine paiement']);
-    assert.match(ap.texte, /Carte du domaine « Domaine paiement »/);
+    // Le nom de l'agent (donnée partagée) reste DANS l'enveloppe non fiable : l'index commence par lui.
+    assert.match(ap.texte, /Carte du domaine de l'agent rattaché/);
+    assert.match(ap.texte, /<<<DONNEE \w+ carte du domaine>>>\n# Domaine paiement/);
     assert.match(ap.texte, /grp\/pay — le cœur : `src\/virement\/`/);
     const decisionsChantier = require('../src/notes/chantiers-decisions');
     assert.doesNotMatch(decisionsChantier.blocPour('mr', mrId).texte, /Carte du domaine/);
