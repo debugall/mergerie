@@ -187,6 +187,10 @@ async function initialiser(rootId, name, chemin) {
   return A.verrou(dir, async () => {
     const sm = await unSousModule(dir, chemin);
     if (initialise(dir, sm)) return { ok: true, deja: true };
+    // Un nom à blancs de bord ou à caractère de contrôle ferait viser à `--git-path` un autre dossier que celui de git.
+    if (sm.nom !== sm.nom.trim() || /[\u0000-\u001f\u007f]/.test(sm.nom)) {
+      throw A.erreur('err.atelier.sm-init-failed', { path: sm.path, raison: 'name' });
+    }
     await A.g(dir, ['submodule', 'init', '--', sm.path]);
     try {
       // L'adresse que git a enregistrée, et elle seule : sans elle, on ne clone pas (pas de repli sur une relative brute).
@@ -202,7 +206,7 @@ async function initialiser(rootId, name, chemin) {
        récupèrerait depuis SES distants à lui (ou un `branch.*.remote`, ou en descendant dans ses sous-modules) sans
        contrôle. Aucun fetch implicite donc : un fetch EXPLICITE, vers un distant nommé, sans récursion, contrôlé par
        `git.run` — puis `--no-fetch`. Le dossier est localisé comme git le fait (`--git-path`, worktrees liés compris). */
-    const module = path.resolve(dir, (await sortieDe(dir, ['rev-parse', '--git-path', `modules/${sm.nom}`])).trim());
+    const module = path.resolve(dir, (await sortieDe(dir, ['rev-parse', '--git-path', `modules/${sm.nom}`])).replace(/\r?\n$/, ''));
     const reutilise = fs.existsSync(module);
     if (reutilise) {
       const distant = await distantDe(module);
