@@ -2162,7 +2162,7 @@ const REGISTRE = [
       /* `retention_days` RESTE D'ÉQUIPE, et c'est délibéré : une purge passe par le store, donc
          elle retire les fichiers du dépôt POUR TOUT LE MONDE. Une seule valeur évite qu'un poste
          réglé à sept jours efface l'historique des autres. */
-      'retention_days', 'mr_retention_days', 'review_explain', 'review_check_findings', 'verify_jira_comment',
+      'retention_days', 'mr_retention_days', 'review_explain', 'review_check_findings', 'review_security', 'verify_jira_comment',
       'converge_threshold', 'converge_max_passes', 'stale_mr_days', 'jira_test_key',
       // Ce qu'on appelle « entré sans relecture » : la branche par défaut, et les protégées ou non.
       'periode_watch_protected',

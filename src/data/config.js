@@ -69,7 +69,7 @@ const ALLOWED = [
   'gitlab_url', 'access_token', 'clone_path', 'jira_url',
   'github_url', 'github_token',
   'prompt_review', 'prompt_explain', 'prompt_fix', 'language', 'ai_extra_instructions',
-  'jira_email', 'jira_token', 'review_explain', 'review_check_findings', 'converge_threshold', 'converge_max_passes',
+  'jira_email', 'jira_token', 'review_explain', 'review_check_findings', 'review_security', 'converge_threshold', 'converge_max_passes',
   'brief_on_open', 'auto_post_review', 'auto_post_blocking_only', 'auto_post_review_link',
   'review_link_template', 'jira_notify_template', 'jira_notify_merge', 'jira_merge_template',
   'auto_review_new', 'review_auto_max', 'auto_rereview_stale',
@@ -258,6 +258,7 @@ function updateConfig(patchRecu) {
   // Explication : booléen stocké en texte, normalisé à '0'/'1' (défaut '1').
   next.review_explain = next.review_explain === '0' ? '0' : '1';
   next.review_check_findings = next.review_check_findings === '0' ? '0' : '1';
+  next.review_security = next.review_security === '1' ? '1' : '0';   // défaut inverse : un appel de plus
   /* Publication automatique du rapport sur la merge request : même stockage, DÉFAUT INVERSE.
      Le doute profite au silence — un réglage illisible ne doit pas se mettre à écrire chez
      les collègues à la prochaine review. */
@@ -410,6 +411,7 @@ function updateConfig(patchRecu) {
       spec_team_instructions = @spec_team_instructions,
       review_explain = @review_explain,
       review_check_findings = @review_check_findings,
+      review_security = @review_security,
       auto_post_review = @auto_post_review,
       auto_post_blocking_only = @auto_post_blocking_only,
       auto_post_review_link = @auto_post_review_link,

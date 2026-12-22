@@ -652,6 +652,17 @@ Mergerie la lit, il ne la remplace pas.
   moins 7 malgré un bloquant confirmé ; le rapport porte le badge *Constats contrôlés*. Si le contrôle
   ne va pas au bout, le brouillon est gardé, badge *Non vérifié*. Coût : deux appels IA de plus par
   review.
+- **Une passe sécurité, en option** (Réglages → Merge Request, *Passe sécurité après la review*, décochée
+  d'office). Un appel de plus, en lecture seule et hors de la session de review, qui ne cherche que les
+  **failles exploitables introduites par la merge request**. Avec Claude Code ou GitHub Copilot CLI, c'est
+  leur commande **`/security-review`** qui tourne — mais sur la **base de la merge request**, imposée en
+  commit : seule, la commande compare à la branche par défaut et imputerait à une MR vers `develop` ce que
+  `develop` contient déjà. Avec un autre CLI, ou un clone sans `origin/HEAD`, Mergerie donne sa propre
+  consigne. Pour Claude, cette passe seule a droit à `git status`, `diff`, `log` et `show` (la commande
+  les lance à son chargement), jamais avec `--output`, qui ferait écrire un fichier. Ses constats
+  rejoignent ceux de la review, préfixés **Sécurité :** — suivi de résolution, rejet et décisions de
+  chantier compris — et son rapport s'ajoute en section **Passe sécurité**. Si elle échoue, la review est
+  enregistrée quand même et la section le dit.
 - **L'agent lit le code de la merge request.** La review travaille dans un **worktree détaché au commit
   relu**, propre à la merge request, retiré à la fin du run (y compris après un `Stop`) : les fichiers
   que l'agent ouvre pour le contexte sont ceux du diff, quelle que soit la branche où se trouve le clone

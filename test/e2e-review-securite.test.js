@@ -1,0 +1,125 @@
+'use strict';
+/* LA PASSE SÉCURITÉ D'UNE REVIEW (`review/securite.js`) — Réglages → Merge requests → « Passe sécurité ».
+ *
+ * Ce qu'on prouve, par la route de review et la base :
+ *   - décochée (le défaut), la review est celle d'avant : ni section, ni constat de sécurité ;
+ *   - cochée, ses constats rejoignent ceux de la review (préfixés), et sa section s'ajoute au rapport ;
+ *   - LA BASE EST CELLE DE LA MR : `/security-review` compare à `origin/HEAD` (la branche par défaut) — sur
+ *     une MR vers `develop`, une faille déjà dans `develop` lui était imputée. Ici `develop` porte `d.txt`,
+ *     la MR n'apporte que `f.txt` : aucun constat ne doit viser `d.txt` ;
+ *   - un agent qui rate la passe (pas de bloc, bloc tronqué, mauvais nonce, code de sortie 1) ne coûte
+ *     jamais la review : elle est enregistrée, la section le dit, aucun constat de sécurité n'est inventé. */
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { startApp, poserIdentiteGit, attendreServeur } = require('./helpers/app');
+const { creerFauxAgent } = require('./helpers/faux-agent');
+
+describe('Review — passe sécurité', () => {
+  let app; let mrId; let distant; let baseDevelop;
+  const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
+
+  before(async () => {
+    app = await startApp();
+    distant = fs.mkdtempSync(path.join(os.tmpdir(), 'securite-depot-'));
+    git(distant, 'init', '-q', '-b', 'main');
+    poserIdentiteGit(distant);
+    fs.writeFileSync(path.join(distant, 'a.txt'), 'base\n');
+    git(distant, 'add', '-A'); git(distant, 'commit', '-qm', 'base');
+    git(distant, 'checkout', '-q', '-b', 'develop');
+    fs.writeFileSync(path.join(distant, 'd.txt'), 'déjà dans develop\n');
+    git(distant, 'add', '-A'); git(distant, 'commit', '-qm', 'develop');
+    baseDevelop = git(distant, 'rev-parse', 'HEAD');
+    git(distant, 'checkout', '-q', '-b', 'feat');
+    fs.writeFileSync(path.join(distant, 'f.txt'), 'apporté par la MR\n');
+    git(distant, 'add', '-A'); git(distant, 'commit', '-qm', 'feat');
+    const head = git(distant, 'rev-parse', 'HEAD');
+    git(distant, 'checkout', '-q', 'main');
+    await app.configure({ review_explain: '0' });
+    await app.api('POST', '/api/repos', { project: 'grp/secu', url: distant });
+    app.state.projects = [{ id: 1, path_with_namespace: 'grp/secu', http_url_to_repo: distant }];
+    app.state.mrs['grp/secu'] = [{
+      iid: 8, title: 'Recherche', state: 'opened', source_branch: 'feat', target_branch: 'develop',
+      web_url: 'http://x/8', sha: head, created_at: new Date().toISOString(), author: { name: 'A' },
+    }];
+    await app.api('POST', '/api/discover');
+    mrId = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 8).id;
+  });
+  after(async () => {
+    process.env.COPILOT_DRY_RUN = '1';
+    if (app) await app.stop();
+  });
+
+  const calme = () => attendreServeur(async () => {
+    const { body } = await app.api('GET', '/api/status');
+    return !body.running && !body.queued;
+  }, 'la file est vide', 90000);
+  const mr = () => app.db.prepare('SELECT * FROM mr WHERE id = ?').get(mrId);
+  const versionCourante = () => (app.db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(mrId) || {}).v || 0;
+  const constatsSecurite = () => app.db.prepare("SELECT file, severity, title FROM finding WHERE mr_id = ? AND version = ? AND status IN ('new', 'persistent') AND title LIKE 'Sécurité : %'")
+    .all(mrId, versionCourante());
+  const rapport = () => fs.readFileSync(app.db.prepare('SELECT md_path FROM review WHERE mr_id = ?').get(mrId).md_path, 'utf8');
+  async function reviewer() {
+    const avant = versionCourante();
+    const r = await app.api('POST', `/api/mrs/${mrId}/review`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await calme();
+    const m = mr();
+    assert.equal(m.last_error, null);
+    assert.equal(m.status, 'reviewed');
+    assert.equal(versionCourante(), avant + 1, 'une version de plus');
+    return m;
+  }
+
+  describe('agent simulé (dry-run)', () => {
+    test('décochée (le défaut) : la review d’avant, sans section ni constat de sécurité', async () => {
+      assert.equal((await app.api('GET', '/api/config')).body.review_security, '0');
+      await reviewer();
+      assert.doesNotMatch(rapport(), /## Passe sécurité/);
+      assert.deepEqual(constatsSecurite(), []);
+    });
+
+    test('cochée : la section s’ajoute, ses constats rejoignent la review — sur la base de la MR, pas de la branche par défaut', async () => {
+      assert.equal((await app.api('PUT', '/api/config', { review_security: '1' })).status, 200);
+      assert.equal((await app.api('GET', '/api/config')).body.review_security, '1', 'le réglage est enregistré');
+      await reviewer();
+      assert.match(rapport(), /## Passe sécurité/);
+      const c = constatsSecurite();
+      assert.equal(c.length, 1, JSON.stringify(c));
+      assert.equal(c[0].file, 'f.txt', 'le fichier de la MR, jamais d.txt (déjà dans develop)');
+      assert.equal(c[0].title, 'Sécurité : Entrée non validée (dry-run)');
+    });
+  });
+
+  describe('agent réel (faux agent scénarisé)', () => {
+    let faux;
+    before(async () => {
+      process.env.COPILOT_DRY_RUN = '0';
+      faux = creerFauxAgent(fs.mkdtempSync(path.join(app.dataDir, 'faux-agent-')));
+      assert.equal((await app.api('PUT', '/api/config', { agent_bin: faux.bin, review_security: '1' })).status, 200);
+    });
+
+    test('bien : un appel à part, au périmètre imposé en SHA ; ses constats préfixés et suivis', async () => {
+      faux.jouer('bien');
+      await reviewer();
+      const appel = faux.appels().filter((a) => a.genre === 'securite').pop();
+      assert.ok(appel, 'la passe sécurité a appelé l’agent');
+      assert.ok(appel.prompt.includes(`git diff ${baseDevelop}...HEAD`), 'la base de la MR, en SHA');
+      assert.equal(appel.prompt.startsWith('/security-review'), false, 'un CLI inconnu reçoit la consigne de Mergerie');
+      assert.deepEqual(constatsSecurite(), [{ file: 'src/faux.js', severity: 'blocker', title: 'Sécurité : Injection relevée par le faux agent' }]);
+      assert.match(rapport(), /## Passe sécurité/);
+    });
+
+    for (const mode of ['sans-balise', 'tronque', 'mauvais-nonce', 'code-1']) {
+      test(`${mode} : la review est enregistrée, la section dit l’échec, aucun constat de sécurité`, async () => {
+        faux.jouer(`securite=${mode},*=bien`);
+        await reviewer();
+        assert.match(rapport(), /La passe sécurité n'a pas abouti/);
+        assert.deepEqual(constatsSecurite(), []);
+      });
+    }
+  });
+});

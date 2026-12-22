@@ -28,6 +28,7 @@ const rejets = require('./rejets');
 const agentknowledge = require('../agent/knowledge');   // B7 : la carte du domaine touché
 const entitesMod = require('./entites');   // la carte des entités (sem)
 const controle = require('./controle-constats');   // le contrôle des constats avant la note
+const securite = require('./securite');   // la passe sécurité, en option
 const worktreeRevue = require('./worktree-revue');   // le code lu par l'agent : celui de la MR
 const demoDiff = require('../demo/diff');
 const demoComments = require('../demo/comments');
@@ -600,7 +601,9 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     }
     return diffs.length ? diffs.join(' ; ') : null;
   };
-  return { refMergee, cwd, outDir, diffStorePath, generate, cleanupLinked, incremental: usedIncremental, nonceFindings, releve, derive, entites,
+  /* LA BASE DE TOUTE LA MR (passe sécurité) : celle d'une MR mergée, sinon la cible — jamais le dernier SHA relu. */
+  const baseMr = refMergee ? refMergee.base : (bornes && bornes.cible) || (!usedIncremental && bornes && bornes.base) || `origin/${mr.target_branch}`;
+  return { refMergee, cwd, outDir, diffStorePath, generate, cleanupLinked, incremental: usedIncremental, nonceFindings, releve, derive, entites, baseMr,
     controler, poserBrouillon, lireTete: enDemo ? null : lireTete, racines: linkedDirs.map((d) => d.cwd), workRel };
 }
 
@@ -906,6 +909,15 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       if (c && c.statut === 'verified') ({ rawReview, markdown: reviewContent, findings, detail: findingsCheckDetail } = c);
       else if (c) reviewContent += controle.section({ verdicts: [], garde: { reintroduits: [] }, statut: 'unverified' });
       findingsCheck = c ? c.statut : null;
+    }
+
+    /* LA PASSE SÉCURITÉ, après le contrôle (elle n'est pas contrôlée : c'est un second avis) et avant les
+       rejets et les décisions, qui valent pour ses constats aussi. Sur toute la MR, même en incrémental. */
+    if (cfg.review_security === '1' && !demande) {
+      const demo = demoReview.isDemo() ? demoReview.constatSecurite(mr, demoDiff.diffPour(mr)) : undefined;
+      const s = await securite.passe({ cwd, mr, base: ctx.baseMr, onLog, demo });
+      reviewContent += s.section;
+      findings = [...findings, ...s.findings];
     }
 
     /* LES CONSTATS QU'UNE DÉCISION DU CHANTIER A ÉCARTÉS (« Pas d'accord — retenir pourquoi ») : même

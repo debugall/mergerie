@@ -150,6 +150,12 @@ function rapport(mr, diff, { START, END }) {
   return lignes.join('\n');
 }
 
+/** La passe sécurité de démo : un constat sur une ligne qui existe dans le diff (la dernière cible), ou rien. */
+function constatSecurite(mr, diff) {
+  const c = ciblesDuDiff(diff).slice(-1)[0];
+  return c ? { file: c.file, line: c.line, severity: 'major', title: t('demo.review.finding.security.title') } : null;
+}
+
 /** L'explication pédagogique — l'onglet « Explication » du rapport. */
 function explication(mr, diff) {
   const cibles = ciblesDuDiff(diff);
@@ -259,4 +265,4 @@ function entites(mr, diff) {
   };
 }
 
-module.exports = { isDemo, dossierTravail, rapport, explication, reponseQuestion, entites };
+module.exports = { isDemo, dossierTravail, rapport, explication, reponseQuestion, entites, constatSecurite };

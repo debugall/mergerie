@@ -187,6 +187,7 @@ function corpsConfig(f) {
   body.auto_refresh_minutes = f.auto_refresh_minutes.value;
   if (f.review_explain) body.review_explain = f.review_explain.checked ? '1' : '0';
   if (f.review_check_findings) body.review_check_findings = f.review_check_findings.checked ? '1' : '0';
+  if (f.review_security) body.review_security = f.review_security.checked ? '1' : '0';
   if (f.auto_post_review) body.auto_post_review = f.auto_post_review.checked ? '1' : '0';
   if (f.auto_post_blocking_only) body.auto_post_blocking_only = f.auto_post_blocking_only.checked ? '1' : '0';
   if (f.auto_review_new) body.auto_review_new = f.auto_review_new.checked ? '1' : '0';

@@ -631,6 +631,17 @@ overridden at launch**. A
   review kept, or a score of 7 or more despite a confirmed blocker; the report carries the *Findings
   checked* badge. If the check cannot finish, the draft is kept, badge *Not verified*. Cost: two more AI
   calls per review.
+- **An optional security pass** (Settings → Merge Request, *Security pass after the review*, unticked by
+  default). One more call, read-only and outside the review session, that looks only for **exploitable
+  vulnerabilities the merge request introduces**. With Claude Code or GitHub Copilot CLI, it runs their
+  **`/security-review`** command — but on the **merge request's base**, imposed as a commit: on its own,
+  the command compares with the default branch and would blame a merge request into `develop` for what
+  `develop` already holds. With another CLI, or a clone without `origin/HEAD`, Mergerie gives its own
+  instructions. For Claude, this pass alone may run `git status`, `diff`, `log` and `show` (the command
+  runs them as it loads), never with `--output`, which would write a file. Its findings join the review's,
+  prefixed **Security:** — resolution tracking, rejection and workspace decisions included — and its
+  report is added as a **Security pass** section. If it fails, the review is saved anyway and the section
+  says so.
 - **The agent reads the merge request's code.** The review works in a **detached worktree at the reviewed
   commit**, its own per merge request, removed at the end of the run (after a `Stop` too): the files the
   agent opens for context are those of the diff, whatever branch the shared clone is on, and a coding

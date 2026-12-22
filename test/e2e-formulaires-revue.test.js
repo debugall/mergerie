@@ -223,7 +223,7 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     const ordre = await page.$$eval('#sub-mr > .form > *',
       (els) => els.map((e) => (e.tagName === 'H3' ? `# ${e.textContent}` : ((e.querySelector('input, select, textarea') || {}).name || e.tagName))));
     assert.deepEqual(ordre, [
-      '# Review', 'review_explain', 'review_check_findings',
+      '# Review', 'review_explain', 'review_check_findings', 'review_security',
       // La carte des entités (sem) : l'interrupteur, puis le chemin du binaire et son bouton Tester, puis
       // l'avertissement « clone partiel » (P, caché tant que les deux cases ne sont pas cochées).
       'sem_enabled', 'sem_bin', 'P', 'auto_post_review', 'auto_post_blocking_only', 'auto_post_review_link',
@@ -329,6 +329,24 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     await app.api('PUT', '/api/config', {
       auto_post_review: '0', auto_post_review_link: '0', data_repo_url: '', review_link_template: '',
     });
+  });
+
+  /* La passe sécurité : décochée par défaut, cochée depuis l'écran, enregistrée, et relue cochée. */
+  test('« Passe sécurité » s’enregistre depuis le formulaire et revient cochée', async () => {
+    await ouvrirReglages('mr');
+    const caseSecu = page.locator('#sub-mr input[name="review_security"]');
+    assert.equal(await caseSecu.isChecked(), false, 'décochée par défaut');
+    await caseSecu.click();
+    await page.locator('#sub-mr button[type="submit"][form="configForm"]').first().click();
+    await attendreServeur(async () => (await app.api('GET', '/api/config')).body.review_security === '1',
+      'le serveur a enregistré la passe sécurité', ATTENTE);
+    await page.reload();
+    await ouvrirReglages('mr');
+    await page.waitForFunction(() => document.querySelector('#sub-mr input[name="review_security"]').checked, null, { timeout: ATTENTE });
+    await page.locator('#sub-mr input[name="review_security"]').click();
+    await page.locator('#sub-mr button[type="submit"][form="configForm"]').first().click();
+    await attendreServeur(async () => (await app.api('GET', '/api/config')).body.review_security === '0',
+      'décochée à nouveau', ATTENTE);
   });
 
   test('chaque template de prompt liste SES variables sous son champ, celles que le serveur remplit', async () => {

@@ -151,7 +151,8 @@ demandent de traverser des dossiers.
 
 - **Reviews** — les trois stades d'une MR (à traiter · reviewées · traitées), review IA notée et versionnée,
   chaque constat **contrôlé dans le code par un second agent en lecture seule avant la note** (la review
-  réécrit ensuite son rapport sans les réfutés), re-review incrémentale et **boucle de convergence autonome** (review → correction → re-review jusqu'au seuil).
+  réécrit ensuite son rapport sans les réfutés), une **passe sécurité** en option (le `/security-review` de
+  Claude Code ou de Copilot, sur la base de la MR), re-review incrémentale et **boucle de convergence autonome** (review → correction → re-review jusqu'au seuil).
   La convergence travaille sur la *review* ; la **vérification objective** vient après, sur la merge request
   elle-même — voir le guide.
   Les listes se filtrent par **couleur de note**. On peut **poser une question sur un rapport** —

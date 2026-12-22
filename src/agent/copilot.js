@@ -234,6 +234,19 @@ function mockReport(prompt, cwd, meta = {}) {
     const lignes = Array.from({ length: n }, (_, i) => `${i + 1} | confirmed | dry-run`);
     return [`<<<VERDICTS ${nonce}`, ...lignes, `VERDICTS ${nonce}>>>`].join('\n');
   }
+  /* PASSE SÉCURITÉ (dry-run) : un constat sur le premier fichier de `git diff <base>...HEAD`, la base que
+     le prompt impose — la file complète (prompt → bloc → constats préfixés → section) s'exerce sans agent. */
+  if (kind === 'security') {
+    const nonce = (String(prompt || '').match(/<<<FINDINGS (\S+)/) || [])[1] || 'dry-run';
+    const base = (String(prompt || '').match(/git diff ([0-9a-f]{7,40})\.\.\.HEAD/) || [])[1];
+    let fichier = '';
+    if (base && cwd) {
+      const r = require('node:child_process').spawnSync('git', ['diff', '--name-only', `${base}...HEAD`], { cwd, encoding: 'utf8' });
+      fichier = String(r.stdout || '').split('\n').map((x) => x.trim()).find((x) => x && !x.startsWith('ai-dev-tools-internal/')) || '';
+    }
+    return ['## Injection (dry-run)', '', 'Entrée non validée (simulation).', '', `<<<FINDINGS ${nonce}`,
+      ...(fichier ? [`major | ${fichier} | 1 | Entrée non validée (dry-run)`] : []), `FINDINGS ${nonce}>>>`].join('\n');
+  }
   if (kind === 'merge-ai') {
     const { decouper } = require('../git/conflits');
     const nonce = (String(prompt || '').match(/<<<F\d+H\d+ (\S+)/) || [])[1] || 'dry-run';

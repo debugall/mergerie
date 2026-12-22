@@ -2631,6 +2631,8 @@ async function semerPlugins() {
   db.prepare("UPDATE config SET registry_enabled = '1' WHERE id = 1").run();
   // Le dépôt de tests de la chaîne de validation (Réglages → Vérificateurs) : celui du vérificateur e2e.
   db.prepare("UPDATE config SET test_repo = 'gitlab/groupe/webapp-front' WHERE id = 1").run();
+  // La passe sécurité, cochée : une review lancée en démo montre sa section et son constat (aucun agent appelé).
+  db.prepare("UPDATE config SET review_security = '1' WHERE id = 1").run();
   registreDeps.poser('npm', 'left-pad', { status: 'unknown', reason: '404', now: at(0.01) });
   registreDeps.poser('npm', 'date-fns', { status: 'known', first_published: '2014-11-18T13:52:20.000Z', latest_published: at(40), now: at(0.01) });
   counts.registry_lookup = 2;

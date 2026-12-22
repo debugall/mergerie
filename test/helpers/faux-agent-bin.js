@@ -7,7 +7,7 @@
 
    LE SCÉNARIO : `mode`, ou `genre=mode,genre=mode,*=mode`. Le genre de l'appel se lit dans le prompt, au
    bloc que Mergerie y demande : `questions` (session qui peut demander), `review` (FINDINGS), `controle`
-   (VERDICTS), `diagnostic` (DIAGNOSTIC), `merge` (F1H1), `code` sinon. `MERGERIE_FAUX_AGENT` dans
+   (VERDICTS), `securite` (FINDINGS et le repère de la passe sécurité), `diagnostic` (DIAGNOSTIC), `merge` (F1H1), `code` sinon. `MERGERIE_FAUX_AGENT` dans
    l'environnement l'emporte sur le fichier (passé par `MERGERIE_AGENT_ENV`, la liste blanche de l'agent).
 
    LES MODES :
@@ -43,6 +43,7 @@ const cwd = process.cwd();
 const nonceDe = (nom) => (prompt.match(new RegExp(`<<<${nom} (\\S+)`)) || [])[1];
 function genreDe() {
   if (prompt.startsWith('Maintenance du dépôt (réf. mergerie-')) return 'sonde';
+  if (nonceDe('FINDINGS') && prompt.includes('[mergerie:security-pass]')) return 'securite';
   if (nonceDe('FINDINGS')) return 'review';
   if (nonceDe('VERDICTS')) return 'controle';
   if (nonceDe('DIAGNOSTIC')) return 'diagnostic';
@@ -101,6 +102,7 @@ function corps() {
     }
     return lignes;
   }
+  if (genre === 'securite') return ['blocker | src/faux.js | 2 | Injection relevée par le faux agent'];
   if (genre === 'controle') {
     const n = (prompt.match(/^\d+\. \[/gm) || []).length;
     return Array.from({ length: n }, (_, k) => `${k + 1} | confirmed | faux agent`);
@@ -111,7 +113,7 @@ function corps() {
   }
   return [];
 }
-const nomBloc = () => ({ review: 'FINDINGS', controle: 'VERDICTS', diagnostic: 'DIAGNOSTIC', questions: 'QUESTIONS' })[genre];
+const nomBloc = () => ({ review: 'FINDINGS', securite: 'FINDINGS', controle: 'VERDICTS', diagnostic: 'DIAGNOSTIC', questions: 'QUESTIONS' })[genre];
 const bloc = (nonce, lignes) => [`<<<${nomBloc()} ${nonce}`, ...lignes, `${nomBloc()} ${nonce}>>>`].join('\n');
 
 function blocMerge(n) {

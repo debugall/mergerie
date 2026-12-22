@@ -71,6 +71,36 @@ describe('agentpolicy : les saveurs de lecture perdent le mode large', { skip: p
     assert.equal(r.extra.includes('--dangerously-skip-permissions'), false);
   });
 
+  /* LA PASSE SÉCURITÉ (`review/securite.js`) : `/security-review` lance `git status/diff/log` à son chargement et
+     délègue à des sous-agents — refusés, la commande échoue avant de commencer (CLI réel, 22 déc. 2026). Ces
+     commandes-là, pour cette saveur-là ; une review ordinaire n'en gagne aucune. */
+  test('security : sous --restricted, Bash rendu par --tools mais borné à git status/diff/log/show et Task', () => {
+    const r = pol.argvPermissions({ backend: 'claude', bin: COMPLET, extra: YOLO, kind: 'security' });
+    const a = r.args;
+    assert.equal(r.lecture, true);
+    assert.ok(a.includes('--restricted'), a.join(' '));
+    assert.equal(a[a.indexOf('--tools') + 1], 'Read,Glob,Grep,Bash,Task');
+    assert.equal(a[a.indexOf('--permission-mode') + 1], 'default');
+    const permis = a[a.indexOf('--allowedTools') + 1].split(',');
+    for (const o of ['Task', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)']) assert.ok(permis.includes(o), o);
+    assert.equal(permis.some((o) => /^Bash\((?!git (status|diff|log|show):)/.test(o)), false, permis.join(','));
+    const refuses = a[a.indexOf('--disallowedTools') + 1];
+    assert.match(refuses, /Write.*Edit/);
+    assert.ok(refuses.includes('Bash(git * --output*)') && refuses.includes('Bash(git *--output=*)'), 'git diff --output écrit un fichier');
+    assert.equal(r.extra.includes('--dangerously-skip-permissions'), false);
+  });
+
+  test('review sous --restricted : ni --tools, ni Bash — la passe sécurité n’élargit qu’elle-même', () => {
+    const a = pol.argvPermissions({ backend: 'claude', bin: COMPLET, extra: [], kind: 'review' }).args;
+    assert.equal(a.includes('--tools'), false, a.join(' '));
+    assert.equal(a[a.indexOf('--allowedTools') + 1], 'Read,Glob,Grep');
+  });
+
+  test('une lecture qui a git diff/log/show (CLI sans --restricted) ne peut pas leur faire écrire un fichier', () => {
+    const a = pol.argvPermissions({ backend: 'claude', bin: ANCIEN, extra: [], kind: 'review' }).args;
+    assert.ok(a[a.indexOf('--disallowedTools') + 1].includes('Bash(git * --output*)'), a.join(' '));
+  });
+
   test('les projets liés d’une review restent lisibles (--add-dir)', () => {
     const r = pol.argvPermissions({ backend: 'claude', bin: COMPLET, extra: [], kind: 'review', addDirs: ['/clones/lib'] });
     assert.deepEqual(r.args.slice(-2), ['--add-dir', '/clones/lib']);
