@@ -2653,6 +2653,9 @@ function semerChantiers() {
     JSON.stringify({ epics: ['PROJ-800'], tickets: [], branches: ['feat/PROJ-833', 'feat/PROJ-655', 'feat/PROJ-500'], repos: [], groups: [] }), at(20), at(1));
   // Le premier est partagé avec l'équipe ; le second, monté hier, pas encore.
   db.prepare('UPDATE workspace SET shared = 1 WHERE uid = ?').run(pg);
+  // Son agent de domaine : la carte « Accès base de données » part avec ses décisions dans chaque session.
+  const agentBdd = db.prepare("SELECT uid FROM agent WHERE name = 'Accès base de données' AND knowledge_prompt IS NOT NULL").get();
+  if (agentBdd) db.prepare('UPDATE workspace SET agent_uid = ? WHERE uid = ?').run(agentBdd.uid, pg);
   const v34 = ulid();
   ins.run(v34, 'Version 3.4', 'Livrer la 3.4 : paiement revu, remises par paliers, alertes Slack.', 'amady',
     JSON.stringify({ epics: [], tickets: ['PROJ-845'], branches: ['feat/PROJ-720-checkout', 'feature/remise-paliers'], repos: [], groups: [] }), at(3), at(0.2));

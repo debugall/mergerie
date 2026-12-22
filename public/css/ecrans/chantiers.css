@@ -97,3 +97,29 @@
 .chantier-carte-avance { display: flex; align-items: center; gap: 8px; }
 .chantier-carte-avance .chantier-barre { flex: 1; }
 .chantier-carte-pc { font-size: var(--fs-xs); font-weight: var(--fw-med); color: var(--text); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }
+/* Les onglets de la page d'un chantier. */
+.chantier-onglets { display: flex; flex-wrap: wrap; gap: 2px; background: var(--bg); border-bottom: 1px solid var(--line); padding-top: 4px; }
+.chantier-onglets button { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 12px; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.chantier-onglets button:hover { color: var(--text); }
+.chantier-onglets button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: var(--fw-med); }
+.chantier-onglet-n { font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; background: var(--panel2); border-radius: var(--r-full); padding: 0 6px; }
+.chantier-onglets button.active .chantier-onglet-n { color: var(--accent-text); }
+.chantier-onglet-n.chantier-onglet-alerte { color: var(--amber-text); font-weight: 600; }
+.chantier-panneau { display: flex; flex-direction: column; gap: 14px; }
+.chantier-filtres { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.chantier-filtres .chantier-filtre { width: auto; flex: 0 1 280px; margin: 0; }
+.chantier-filtres .segmented { margin: 0; }
+.chantier-filtres .segmented button { padding: 4px 10px; }
+.chantier-filtres .segmented button:disabled { opacity: .5; cursor: default; }
+.chantier-filtre-compte { font-size: var(--fs-xs); }
+.chantier-liste-lignes > .chantier-ligne:first-child { border-top: 0; }
+/* UNE LONGUE LISTE DÉFILE DANS SON BLOC : l'en-tête, les onglets et le filtre restent sous les yeux. */
+.chantier-liste-lignes { max-height: max(320px, calc(100vh - 460px)); overflow-y: auto; overscroll-behavior: contain; }
+.chantier-ligne[hidden] { display: none; }
+/* L'agent de domaine : sous les critères de l'en-tête, et dans le formulaire. */
+.chantier-agent { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: var(--fs-sm); }
+.chantier-agent .ico { width: 14px; height: 14px; color: var(--muted); }
+.chantier-agent a { color: var(--accent-text); }
+.chantier-form-agent { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.chantier-form-agent .field-note { margin: 0; }
+.chantier-periode { margin-left: auto; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }

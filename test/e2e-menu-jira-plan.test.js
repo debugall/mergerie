@@ -217,6 +217,8 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
       (async () => {
         // Retour au chantier, puis la ligne du plan sur sa page.
         await page.locator('#chantierPlanRetour').click();
+        // Les plans du chantier sont dans l'onglet « Autres » de sa page.
+        await page.locator('#chantierPage [data-chonglet="autres"]').click();
         await page.locator(`#chantierPage [data-chplan="${planDb().id}"]`).click();
       })(),
     ]);

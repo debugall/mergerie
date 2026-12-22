@@ -4557,6 +4557,13 @@ the goal is reached.
 
 From an epic (or a ticket that has one), **Jira → Create a workspace** opens the form prefilled.
 
+**Domain agent** (optional): a searchable combo among the [domain agents](#domain-agents). Once picked, its name
+shows under the page's criteria and opens its knowledge; above all, **the index of its map** — the repositories,
+their role, the first paths that matter — goes with the decisions into every session, question and plan of the
+workspace, so the agent knows where to look. The index only: the full document stays in the Agents tab. A review
+gets nothing more, it already picks the maps its diff touches. A shared workspace carries its agent; on a
+colleague's machine without it, the page says "not on this machine" and nothing breaks.
+
 The content is **computed when you open it**, in SQL, with no AI and no network: an MR whose ticket key or
 branch matches comes in by itself; a session comes in by its Jira key, the branch of one of its targets or the
 MR of one of its targets; a todo linked to one of the workspace's MRs too; a Jira plan by one of its epics or
@@ -4586,7 +4593,16 @@ is fetched on display.
 In the **list**, each workspace shows its **progress percentage**: tickets done out of the total, or, with no
 ticket, merged MRs among its MRs; with neither, no figure.
 
+The page reads in **tabs**, each with its count: **Overview** (progress and what is blocking — the tab carries
+the number of blockers), **Merge requests**, **Tickets**, **Sessions** (and verifications), **Decisions**,
+**Pages**, then **Exchanges** and **Other** when there is something. The chosen tab stays from one workspace to
+the next. A list of more than five rows has a **filter** and, for MRs (open, merged, closed) and tickets (to do,
+in progress, done), a state filter; it scrolls inside its block, so the header and tabs stay in view. The filter
+hides without unticking: a row ticked for "Ask the AI" stays ticked.
+
 - **Progress**: tickets done out of the total, merged and open MRs, running sessions, last activity.
+- **Merge requests**: a merged MR says **into which branch and on which day** (time on hover); the list title
+  gives the **first and last merge** and the number of days between them — the workspace's actual duration.
 - **What is blocking**: a session waiting for an answer or a plan to approve, a verification chain needing
   attention, a failed verification, an MR in conflict or behind its target, a review under 6/10, an open ticket
   nothing has carried (no MR, no session) for more than 7 days. Each line leads to the object.
@@ -4657,8 +4673,8 @@ rewrite the protocol). A session in **two** workspaces receives both blocks, eac
 **one shared budget** (*Settings → AI sessions → Workspace decisions in a prompt*, 2,000 characters by
 default): pinned first, then the most recently confirmed; a line says how many were left out. The session card
 says “3 workspace decisions passed on”. **With no decision to pass on** — the workspace has none, or none
-applies to the session's repositories — **nothing** goes into the prompt: no instruction, no workspace name or
-goal.
+applies to the session's repositories — and no domain agent, **nothing** goes into the prompt: no instruction,
+no workspace name or goal. With a domain agent, the index of its map goes alone, under its own instruction.
 
 **Where decisions come from** — always validated by a person:
 

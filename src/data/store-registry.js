@@ -2017,7 +2017,7 @@ const REGISTRE = [
       return {
         uid: r.uid, name: r.name, goal: r.goal || '', status: r.status, owner: r.owner || null,
         criteria: lire(r.criteria_json, {}), links: lire(r.links_json, []), accepted: lire(r.accepted_json, []),
-        confluence: lire(r.confluence_json, []),
+        confluence: lire(r.confluence_json, []), agent: r.agent_uid || null,
         created_at: r.created_at, updated_at: r.updated_at, closed_at: r.closed_at || null,
       };
     },
@@ -2039,6 +2039,8 @@ const REGISTRE = [
         links_json: JSON.stringify(Array.isArray(doc.links) ? doc.links : []),
         accepted_json: JSON.stringify(Array.isArray(doc.accepted) ? doc.accepted : []),
         confluence_json: JSON.stringify(Array.isArray(doc.confluence) ? doc.confluence : []),
+        // L'agent de domaine par son uid : absent de ce poste, la page le dit, rien ne casse.
+        agent_uid: typeof doc.agent === 'string' && doc.agent ? doc.agent : null,
         created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at, closed_at: doc.closed_at || null,
         // DANS LE DÉPÔT, DONC PARTAGÉ — sinon le poste qui reçoit retirerait le fichier au premier écoulement.
         shared: 1,

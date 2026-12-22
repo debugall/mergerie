@@ -6,6 +6,12 @@
         <h3 id="chantierFormTitre" data-i18n="chantier.ui.nouveau">Nouveau chantier</h3>
         <label><span data-i18n="chantier.ui.nom">Nom</span><input name="name" required maxlength="120" /></label>
         <label><span data-i18n="chantier.ui.but">But</span><textarea name="goal" rows="2" maxlength="2000"></textarea></label>
+        <!-- L'agent de domaine : hors d'un <label>, un clic dans le combo ne doit rien activer d'autre. -->
+        <div class="chantier-form-agent">
+            <span data-i18n="chantier.agent.champ">Agent de domaine (facultatif)</span>
+            <div id="chantierAgentBox"></div>
+            <p class="field-note" data-i18n="chantier.agent.aide">L'index de sa carte part avec les décisions dans chaque session du chantier : l'agent sait où regarder.</p>
+        </div>
         <div class="chantier-form-criteres">
             <label><span data-i18n="chantier.ui.epics">Epics</span>
                 <span class="chantier-cles" data-cles="epics"><input name="epics" autocomplete="off" placeholder="PAY-100, PAY-200" /></span></label>

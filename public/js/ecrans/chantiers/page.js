@@ -14,7 +14,7 @@ const chantierLienMr = (m) => `#/reviews/${m.id}`;
 /* L'infobulle de « Nouvelle session dans ce chantier » : un résumé de ce que le chantier transmettra. */
 function chantierTitreNouvelleSession(ap) {
   const a = ap || { n: 0, epinglees: 0, omises: 0 };
-  if (!a.n) return tr('chantier.ui.ns-aucune');
+  if (!a.n) return (a.cartes || []).length ? tr('chantier.ui.ns-carte') : tr('chantier.ui.ns-aucune');
   return tr('chantier.ui.ns-titre', { n: a.n, count: a.n })
     + (a.epinglees ? tr('chantier.ui.ns-epinglees', { n: a.epinglees, count: a.epinglees }) : '')
     + (a.omises ? tr('chantier.ui.ns-omises', { n: a.omises, count: a.omises }) : '');
@@ -30,9 +30,12 @@ function chantierLienExterneHtml(url, titre) {
   if (!url) return '';
   return `<a class="btn btn-icon btn-sm btn-ghost" href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer" title="${esc(titre)}" aria-label="${esc(titre)}"><svg class="ico ico-sm"><use href="#i-external"/></svg></a>`;
 }
+/* Une MR mergée dit OÙ et QUAND : la branche cible et le jour (l'heure au survol). */
 function chantierMrExtra(m) {
-  const etat = m.merged_at ? tr('chantier.ui.mergee') : (m.closed_at || m.closed_seen) ? tr('chantier.ui.fermee') : '';
-  return `${etat ? `<span class="chantier-raison">${esc(etat)}</span>` : ''}${chantierNoteHtml(m.note_value)}`
+  const etat = m.merged_at
+    ? `<span class="chantier-raison chantier-merge" title="${esc(fmtDateHour(m.merged_at))}">${esc(tr('chantier.ui.mergee-dans', { branche: m.target_branch || '?', date: fmtDate(m.merged_at) }))}</span>`
+    : (m.closed_at || m.closed_seen) ? `<span class="chantier-raison">${esc(tr('chantier.ui.fermee'))}</span>` : '';
+  return `${etat}${chantierNoteHtml(m.note_value)}`
     + chantierLienExterneHtml(m.web_url, tr('mr.link.forge-title', { forge: forgeLabel(m.forge) }));
 }
 /* Une ligne de ticket : le titre mène à Jira, le statut est coloré par sa catégorie (à faire / en cours / terminé). */
@@ -45,13 +48,14 @@ function chantierTicketExtra(tk) {
 /* `externe` : un lien hors de l'application (forge, Jira), ouvert dans un nouvel onglet. */
 /* `plan` : l'id d'un plan Jira, ouvert dans Jira → Plans (il n'a pas d'adresse à lui). */
 /* `pioche` : « mr|12 », « ticket|PROJ-1 », « page|<url> » — une case pour joindre la ligne à une question à l'IA. */
-function chantierLigne({ href = '', externe = false, plan = null, titre, raison, extra = '', kind, id, pioche = '' }) {
+function chantierLigne({ href = '', externe = false, plan = null, titre, raison, extra = '', kind, id, pioche = '', etat = '' }) {
   const cible = externe ? ' target="_blank" rel="noopener noreferrer"' : '';
   const t = plan != null ? `<a href="#" data-chplan="${esc(String(plan))}">${esc(titre)}</a>`
     : href ? `<a href="${esc(safeUrl(href))}"${cible}>${esc(titre)}</a>` : esc(titre);
   const exclure = kind ? `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chexclure="${esc(kind)}:${esc(String(id))}" title="${esc(tr('chantier.ui.exclure'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>` : '';
   const caseP = pioche ? `<input type="checkbox" class="chantier-pioche" data-chpioche="${esc(pioche)}"${chantierPiocheCochee(pioche) ? ' checked' : ''} aria-label="${esc(tr('chantier.pioche.case'))}" />` : '';
-  return `<div class="chantier-ligne">${caseP}<span class="titre">${t}</span>${extra}${chantierRaisonHtml(raison)}${exclure}</div>`;
+  const filtre = ` data-cherche="${esc(String(titre || '').toLowerCase())}"${etat ? ` data-etat="${esc(etat)}"` : ''}`;
+  return `<div class="chantier-ligne"${filtre}>${caseP}<span class="titre">${t}</span>${extra}${chantierRaisonHtml(raison)}${exclure}</div>`;
 }
 
 /* LA PIOCHE : ce qu'on coche sur la page pour le joindre à une question à l'IA. Elle survit aux rechargements
@@ -80,6 +84,8 @@ function chantierPiocheBarreHtml() {
 function majPiocheBarre() {
   const b = $('#chantierPiocheBarre');
   if (b) b.outerHTML = chantierPiocheBarreHtml();
+  const box = $('#chantierPage');
+  if (box) chantierMontrerOnglet(box);
 }
 
 /* LES TICKETS : chacun peut être SORTI du chantier (un ticket de l'epic qui ne le concerne pas) — il ne compte plus,
@@ -87,8 +93,9 @@ function majPiocheBarre() {
 function chantierTicketsHtml(p) {
   const sortir = (tk) => (p.criteria.epics.includes(tk.ticket_key) ? ''
     : `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chticket-sortir="${esc(tk.ticket_key)}" title="${esc(tr('chantier.tickets.sortir'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>`);
+  const cat = (tk) => (['new', 'indeterminate', 'done'].includes(tk.status_category) ? tk.status_category : 'new');
   const lignes = (p.tickets || []).map((tk) => chantierLigne({
-    href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, pioche: `ticket|${tk.ticket_key}`,
+    href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, pioche: `ticket|${tk.ticket_key}`, etat: cat(tk),
     extra: (p.criteria.epics.includes(tk.ticket_key) ? `<span class="chantier-raison">${esc(tr('chantier.tickets.epic'))}</span>` : '') + chantierTicketExtra(tk) + sortir(tk),
   }));
   const sortis = p.tickets_sortis || [];
@@ -99,7 +106,9 @@ function chantierTicketsHtml(p) {
   })).join('')}</details>` : '';
   // Le décompte ne retient pas l'epic elle-même : elle est listée (son statut se lit), pas comptée — comme l'avancement.
   const n = (p.tickets || []).filter((tk) => !p.criteria.epics.includes(tk.ticket_key)).length;
-  return `<div class="chantier-bloc" id="chantierTickets"><h3>${esc(tr('chantier.ui.tickets'))} <span class="muted">${n}</span></h3>${lignes.join('')}${replie}</div>`;
+  const etats = ['new', 'indeterminate', 'done'].map((c) => ({ v: c, label: tr(`chantier.ui.categorie-${c}`), n: (p.tickets || []).filter((tk) => cat(tk) === c).length }));
+  return `<div class="chantier-bloc" id="chantierTickets"><h3>${esc(tr('chantier.ui.tickets'))} <span class="muted">${n}</span></h3>
+    ${chantierListeHtml('tickets', lignes, etats)}${replie}</div>`;
 }
 
 /* Les pages Confluence du chantier : une liste d'adresses, lues seulement quand une question les joint. */
@@ -120,9 +129,72 @@ function chantierPagesHtml(p) {
   </div>`;
 }
 
-function chantierSectionHtml(titre, lignes) {
-  if (!lignes.length) return '';
-  return `<div class="chantier-bloc"><h3>${esc(titre)} <span class="muted">${lignes.length}</span></h3>${lignes.join('')}</div>`;
+function chantierSectionHtml(titre, lignes, { cle = '', etats = null, vide = '', sousTitre = '' } = {}) {
+  if (!lignes.length) return vide ? `<div class="chantier-bloc"><h3>${esc(titre)}</h3><div class="chantier-vide">${esc(vide)}</div></div>` : '';
+  return `<div class="chantier-bloc"><h3>${esc(titre)} <span class="muted">${lignes.length}</span>${sousTitre ? `<span class="chantier-periode">${esc(sousTitre)}</span>` : ''}</h3>${cle ? chantierListeHtml(cle, lignes, etats) : lignes.join('')}</div>`;
+}
+
+/* UNE LISTE LONGUE SE FILTRE. Un chantier de cent MR et cent tickets faisait une page sans fin : chaque liste a son
+   onglet, et au-delà de quelques lignes un champ de recherche et, s'il y a lieu, un tri par état. Le filtre MASQUE :
+   une ligne cochée pour « Demander à l'IA » le reste, cachée ou non. Le filtre survit au rechargement de la page. */
+const CHANTIER_FILTRE_MIN = 6;
+const chantierFiltres = {};
+function chantierListeHtml(cle, lignes, etats = null) {
+  const f = chantierFiltres[cle] || { q: '', etat: '' };
+  const barre = lignes.length >= CHANTIER_FILTRE_MIN ? `<div class="chantier-filtres">
+      <input type="search" class="search chantier-filtre" data-chfiltre="${esc(cle)}" value="${esc(f.q)}" placeholder="${esc(tr('chantier.ui.filtrer'))}" aria-label="${esc(tr('chantier.ui.filtrer'))}" />
+      ${etats ? `<div class="segmented chantier-etats" role="group">${[{ v: '', label: tr('chantier.ui.etat-tous'), n: lignes.length }, ...etats].map((e) => `<button type="button" data-chetat="${esc(cle)}|${esc(e.v)}" class="${f.etat === e.v ? 'active' : ''}" aria-pressed="${f.etat === e.v ? 'true' : 'false'}"${e.n || !e.v ? '' : ' disabled'}>${esc(e.label)} <span class="seg-count">${e.n}</span></button>`).join('')}</div>` : ''}
+      <span class="muted chantier-filtre-compte" data-chcompte="${esc(cle)}"></span>
+    </div>` : '';
+  return `${barre}<div class="chantier-liste-lignes" data-chliste="${esc(cle)}">${lignes.join('')}<div class="chantier-vide" data-chaucun hidden>${esc(tr('chantier.ui.filtre-aucun'))}</div></div>`;
+}
+function chantierAppliquerFiltre(box, cle) {
+  const liste = box.querySelector(`[data-chliste="${cle}"]`);
+  if (!liste) return;
+  const f = chantierFiltres[cle] || { q: '', etat: '' };
+  const q = f.q.trim().toLowerCase();
+  const lignes = [...liste.querySelectorAll(':scope > .chantier-ligne')];
+  let vues = 0;
+  for (const l of lignes) {
+    l.hidden = (Boolean(q) && !(l.dataset.cherche || '').includes(q)) || (Boolean(f.etat) && l.dataset.etat !== f.etat);
+    if (!l.hidden) vues += 1;
+  }
+  liste.querySelector('[data-chaucun]').hidden = vues > 0 || !lignes.length;
+  const c = box.querySelector(`[data-chcompte="${cle}"]`);
+  if (c) c.textContent = vues === lignes.length ? '' : tr('chantier.ui.filtre-compte', { n: vues, total: lignes.length });
+}
+
+/* LES ONGLETS DE LA PAGE : l'aperçu (avancement, ce qui bloque), puis une liste par onglet, son nombre dans
+   l'onglet. Le choix tient d'un chantier à l'autre et d'une visite à l'autre ; un onglet vide se cache. */
+const CHANTIER_ONGLETS = ['apercu', 'mrs', 'tickets', 'sessions', 'decisions', 'pages', 'echanges', 'autres'];
+let chantierOnglet = (() => { try { return localStorage.getItem('aidevtools_chantier_onglet') || 'apercu'; } catch { return 'apercu'; } })();
+function chantierOngletsHtml(n, alerte) {
+  const visibles = CHANTIER_ONGLETS.filter((k) => !['echanges', 'autres'].includes(k) || n[k]);
+  return `<div class="chantier-onglets" role="tablist">${visibles.map((k) => `<button type="button" role="tab" data-chonglet="${k}" aria-selected="false">${esc(tr(`chantier.onglet.${k}`))}${k === 'apercu'
+    ? (alerte ? ` <span class="chantier-onglet-n chantier-onglet-alerte">${alerte}</span>` : '')
+    : ` <span class="chantier-onglet-n">${n[k] || 0}</span>`}</button>`).join('')}</div>`;
+}
+const CHANTIER_ONGLETS_PIOCHE = ['mrs', 'tickets', 'pages'];
+function chantierMontrerOnglet(box) {
+  if (!box.querySelector(`[data-chonglet="${chantierOnglet}"]`)) chantierOnglet = 'apercu';
+  for (const b of box.querySelectorAll('[data-chonglet]')) {
+    const on = b.dataset.chonglet === chantierOnglet;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+  for (const s of box.querySelectorAll('[data-chpanneau]')) s.hidden = s.dataset.chpanneau !== chantierOnglet;
+  // « Demander à l'IA » là où l'on pioche, ou dès qu'une sélection existe : elle se lit d'où qu'on soit.
+  const barre = box.querySelector('#chantierPiocheBarre');
+  if (barre) barre.hidden = !CHANTIER_ONGLETS_PIOCHE.includes(chantierOnglet) && !chantierPiocheTaille();
+}
+
+/* L'agent de domaine du chantier, sous ses critères : son nom ouvre sa connaissance. */
+function chantierAgentHtml(p) {
+  if (!p.agent_uid) return '';
+  const a = p.agent;
+  return `<div class="chantier-agent">${svgIco('bot')}<span class="muted">${esc(tr('chantier.agent.libelle'))}</span>
+    ${a ? `<a href="#" data-chagent="${esc(String(a.id))}" title="${esc(tr('chantier.agent.ouvrir'))}">${esc(a.name)}</a>`
+    : `<span class="chantier-raison">${esc(tr('chantier.agent.absent'))}</span>`}</div>`;
 }
 
 /* « Ce qui bloque » : chaque blocage peut être ACCEPTÉ à la main (il ne compte plus, l'objet n'est pas
@@ -226,6 +298,8 @@ function renderChantierPage() {
   const p = chantierPage;
   if (!p) { box.innerHTML = ''; delete box.dataset.uid; return; }
   const saisie = box.dataset.uid === p.uid ? chantierSaisie(box) : null;
+  // Un autre chantier : ses listes repartent sans filtre (l'onglet, lui, reste).
+  if (box.dataset.uid !== p.uid) for (const k of Object.keys(chantierFiltres)) delete chantierFiltres[k];
   chantierPiocheDe(p.uid);
   const av = p.avancement;
   const c = p.criteria;
@@ -233,12 +307,22 @@ function renderChantierPage() {
     .map((x) => `<span class="chantier-puce">${esc(x)}</span>`).join('');
   const ct = p.contenu;
   const fetched = av.tickets.fetched_at ? tr('chantier.ui.tickets-lus', { at: fmtDate(av.tickets.fetched_at) }) : tr('chantier.ui.tickets-jamais');
+  const exclus = (p.links || []).filter((l) => l.mode === 'exclude' && l.kind !== 'ticket');
+  const n = {
+    mrs: ct.mrs.length,
+    tickets: (p.tickets || []).filter((tk) => !c.epics.includes(tk.ticket_key)).length,
+    sessions: ct.sessions.length + ct.local_sessions.length + ct.verifications.length,
+    decisions: (p.decisions || []).filter((d) => d.status === 'active' || d.status === 'proposee').length,
+    pages: (p.confluence || []).length,
+    echanges: ct.questions.length,
+    autres: ct.lots.length + ct.specs.length + ct.plans.length + ct.notes.length + ct.todos.length + exclus.length,
+  };
   box.innerHTML = `
     <div class="chantier-bloc">
       <div class="chantier-entete">
         <div><h2>${esc(p.name)} <span class="chantier-statut chantier-statut-${esc(p.status)}">${esc(tr(`chantier.statut.${p.status}`))}</span>${p.shared ? ` <span class="chantier-partage" title="${esc(tr('chantier.ui.partage-titre'))}"><svg class="ico"><use href="#i-users"/></svg>${esc(tr('chantier.ui.partage'))}</span>` : ''}</h2>
           ${p.goal ? `<p class="chantier-but">${esc(p.goal)}</p>` : ''}
-          <div class="chantier-criteres">${puces}</div></div>
+          <div class="chantier-criteres">${puces}</div>${chantierAgentHtml(p)}</div>
         <span class="spacer"></span>
         ${c.epics.length || c.tickets.length ? `<button type="button" class="btn btn-sm" id="chantierRafraichir" title="${esc(tr('chantier.ui.rafraichir-titre', { n: p.appels_rafraichir, count: p.appels_rafraichir }))}"><svg class="ico"><use href="#i-refresh"/></svg>${esc(tr('chantier.ui.rafraichir'))}</button>` : ''}
         ${p.status === 'actif' ? `<button type="button" class="btn btn-sm btn-primary" id="chantierNouvelleSession" title="${esc(chantierTitreNouvelleSession(p.apercu_session))}"><svg class="ico"><use href="#i-bot"/></svg>${esc(tr('chantier.ui.nouvelle-session'))}</button>
@@ -255,6 +339,9 @@ function renderChantierPage() {
     </div>
     ${av.fin_proposee ? `<div class="chantier-bloc chantier-fin"><h3>${esc(tr('chantier.ui.fin-titre'))}</h3><p>${esc(tr('chantier.ui.fin-texte'))}</p>
       <button type="button" class="btn btn-primary btn-sm" data-chstatut="termine">${esc(tr('chantier.ui.terminer'))}</button></div>` : ''}
+    ${chantierOngletsHtml(n, p.blocages.length)}
+    ${chantierPiocheBarreHtml()}
+    <section class="chantier-panneau" data-chpanneau="apercu" role="tabpanel">
     <div class="chantier-bloc"><h3>${esc(tr('chantier.ui.avancement'))}</h3>
       ${chantierBarreHtml(av)}
       <div class="chantier-chiffres">
@@ -267,31 +354,61 @@ function renderChantierPage() {
       ${c.epics.length || c.tickets.length ? `<div class="muted">${esc(fetched)}</div>` : ''}
     </div>
     ${chantierBlocagesHtml(p)}
-    ${chantierDecisionsHtml(p)}
-    ${chantierPiocheBarreHtml()}
-    ${chantierSectionHtml(tr('chantier.ui.mrs'), ct.mrs.map((m) => chantierLigne({ href: chantierLienMr(m), titre: `${m.project} !${m.iid} — ${m.title || ''}`, raison: m.raison, kind: 'mr', id: m.id, extra: chantierMrExtra(m), pioche: `mr|${m.id}` })))}
+    </section>
+    <section class="chantier-panneau" data-chpanneau="mrs" role="tabpanel">
+    ${chantierSectionHtml(tr('chantier.ui.mrs'), ct.mrs.map((m) => chantierLigne({ href: chantierLienMr(m), titre: `${m.project} !${m.iid} — ${m.title || ''}`, raison: m.raison, kind: 'mr', id: m.id, extra: chantierMrExtra(m), pioche: `mr|${m.id}`, etat: chantierEtatMr(m) })), {
+    cle: 'mrs', vide: tr('chantier.ui.aucune-mr'), sousTitre: chantierPeriodeMerges(ct.mrs),
+    etats: ['ouverte', 'mergee', 'fermee'].map((v) => ({ v, label: tr(`chantier.ui.etat-${v}`), n: ct.mrs.filter((m) => chantierEtatMr(m) === v).length })),
+  })}
+    </section>
+    <section class="chantier-panneau" data-chpanneau="sessions" role="tabpanel">
     ${chantierSectionHtml(tr('chantier.ui.sessions'), [
     ...ct.sessions.map((s) => chantierLigne({ href: `#/sessions/${s.kind === 'explore' ? 'explore' : 'code'}/${s.id}`, titre: s.label || s.prompt, raison: s.raison, kind: 'task', id: s.id })),
     ...ct.local_sessions.map((s) => chantierLigne({ href: `#/sessions/local/${s.id}`, titre: s.label || s.prompt, raison: s.raison, kind: 'local_task', id: s.id })),
-  ])}
-    ${chantierSectionHtml(tr('chantier.ui.verifications'), ct.verifications.map((v) => chantierLigne({ titre: `${v.verifier_name || '#' + v.id} · ${v.verdict || v.status}`, raison: v.raison })))}
-    ${chantierTicketsHtml(p)}
+  ], { cle: 'sessions', vide: ct.verifications.length ? '' : tr('chantier.ui.aucune-session') })}
+    ${chantierSectionHtml(tr('chantier.ui.verifications'), ct.verifications.map((v) => chantierLigne({ titre: `${v.verifier_name || '#' + v.id} · ${v.verdict || v.status}`, raison: v.raison })), { cle: 'verifications' })}
+    </section>
+    <section class="chantier-panneau" data-chpanneau="tickets" role="tabpanel">
+    ${chantierTicketsHtml(p) || `<div class="chantier-bloc"><h3>${esc(tr('chantier.ui.tickets'))}</h3><div class="chantier-vide">${esc(tr('chantier.ui.aucun-ticket'))}</div></div>`}
+    </section>
+    <section class="chantier-panneau" data-chpanneau="decisions" role="tabpanel">
+    ${chantierDecisionsHtml(p)}
+    </section>
+    <section class="chantier-panneau" data-chpanneau="pages" role="tabpanel">
     ${chantierPagesHtml(p)}
+    </section>
+    <section class="chantier-panneau" data-chpanneau="echanges" role="tabpanel">
     ${chantierSectionHtml(tr('chantier.ui.echanges'), ct.questions.map((q) => chantierLigne({
     href: `#/sessions/ask/${q.id}`, titre: q.label || q.prompt, raison: q.raison, kind: 'question', id: q.id,
     extra: q.status ? `<span class="chantier-raison">${esc((TASK_STATUS[q.status] || { label: q.status }).label)}</span>` : '',
-  })))}
+  })), { cle: 'echanges' })}
+    </section>
+    <section class="chantier-panneau" data-chpanneau="autres" role="tabpanel">
     ${chantierSectionHtml(tr('chantier.ui.autres'), [
     ...ct.lots.map((l) => chantierLigne({ titre: l.name, raison: l.raison })),
     ...ct.specs.map((s) => chantierLigne({ titre: tr('chantier.ui.spec', { key: s.ticket_key }), raison: s.raison })),
     ...ct.plans.map((pl) => chantierLigne({ plan: pl.id, titre: tr('chantier.ui.plan', { label: pl.label || pl.epic_key || '' }), raison: pl.raison, kind: 'plan', id: pl.id, extra: pl.status ? `<span class="chantier-raison">${esc(tr(`jira.plan.status.${pl.status}`))}</span>` : '' })),
-    ...ct.notes.map((n) => chantierLigne({ href: `#/notes/${n.id}`, titre: n.title, raison: n.raison, kind: 'note', id: n.id })),
+    ...ct.notes.map((x) => chantierLigne({ href: `#/notes/${x.id}`, titre: x.title, raison: x.raison, kind: 'note', id: x.id })),
     ...ct.todos.map((x) => chantierLigne({ titre: x.title, raison: x.raison, kind: 'todo', id: x.id })),
-  ])}
-    ${(p.links || []).filter((l) => l.mode === 'exclude' && l.kind !== 'ticket').length ? `<div class="chantier-bloc"><h3>${esc(tr('chantier.ui.exclus'))}</h3>${p.links.filter((l) => l.mode === 'exclude' && l.kind !== 'ticket').map((l) => `<div class="chantier-ligne"><span class="titre">${esc(l.kind)} · ${esc(l.ref)}</span></div>`).join('')}</div>` : ''}`;
+  ], { cle: 'autres' })}
+    ${exclus.length ? `<div class="chantier-bloc"><h3>${esc(tr('chantier.ui.exclus'))}</h3>${exclus.map((l) => `<div class="chantier-ligne"><span class="titre">${esc(l.kind)} · ${esc(l.ref)}</span></div>`).join('')}</div>` : ''}
+    </section>`;
   box.dataset.uid = p.uid;
+  chantierMontrerOnglet(box);
+  for (const cle of Object.keys(chantierFiltres)) chantierAppliquerFiltre(box, cle);
   if (saisie) chantierRemettreSaisie(box, saisie);
 }
+/* LA DURÉE DU CHANTIER, lue sur ses merges : du premier au dernier. Une journée de calendrier près. */
+function chantierPeriodeMerges(mrs) {
+  const dates = mrs.map((m) => m.merged_at).filter(Boolean).sort();
+  if (!dates.length) return '';
+  const [debut, fin] = [dates[0], dates[dates.length - 1]];
+  if (fmtDate(debut) === fmtDate(fin)) return tr('chantier.ui.periode-un-jour', { date: fmtDate(debut), n: dates.length, count: dates.length });
+  const jour = (iso) => { const d = new Date(iso); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const jours = Math.round((jour(fin) - jour(debut)) / 86400000);
+  return tr('chantier.ui.periode-merges', { debut: fmtDate(debut), fin: fmtDate(fin), jours, count: jours });
+}
+const chantierEtatMr = (m) => (m.merged_at ? 'mergee' : (m.closed_at || m.closed_seen) ? 'fermee' : 'ouverte');
 
 /* Deux chargements peuvent se croiser (l'onglet ouvre le premier chantier, on clique aussitôt sur un autre) :
    seule la réponse du chantier OUVERT s'affiche, quel que soit l'ordre d'arrivée. */
@@ -310,6 +427,31 @@ async function chantierStatut(statut) {
 
 $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => {
   const p = chantierPage; if (!p) return;
+  const og = e.target.closest('[data-chonglet]');
+  if (og) {
+    chantierOnglet = og.dataset.chonglet;
+    try { localStorage.setItem('aidevtools_chantier_onglet', chantierOnglet); } catch { /* ignore */ }
+    chantierMontrerOnglet($('#chantierPage'));
+    return;
+  }
+  const et = e.target.closest('[data-chetat]');
+  if (et) {
+    const [cle, v] = et.dataset.chetat.split('|');
+    chantierFiltres[cle] = { ...(chantierFiltres[cle] || { q: '' }), etat: v };
+    for (const b of et.parentElement.querySelectorAll('[data-chetat]')) {
+      const on = b === et;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    chantierAppliquerFiltre($('#chantierPage'), cle);
+    return;
+  }
+  const ag = e.target.closest('[data-chagent]');
+  if (ag) {
+    e.preventDefault();
+    try { ouvrirConnaissance(await api(`/agents/${ag.dataset.chagent}`)); } catch (err) { toast(err.message, true); }
+    return;
+  }
   const acc = e.target.closest('[data-chaccept]');
   if (acc) {
     const [type, kind, id] = acc.dataset.chaccept.split('|');
@@ -444,6 +586,15 @@ $('#chantierPage') && $('#chantierPage').addEventListener('submit', async (e) =>
   f.reset();
   f.elements.replace.value = '';
   await chargerPageChantier(chantierPage.uid);
+});
+
+// Le filtre d'une liste du chantier : masque les lignes, ne décoche rien.
+$('#chantierPage') && $('#chantierPage').addEventListener('input', (e) => {
+  const f = e.target.closest && e.target.closest('[data-chfiltre]');
+  if (!f) return;
+  const cle = f.dataset.chfiltre;
+  chantierFiltres[cle] = { ...(chantierFiltres[cle] || { etat: '' }), q: f.value };
+  chantierAppliquerFiltre($('#chantierPage'), cle);
 });
 
 // Le filtre des dépôts d'une décision : masque les lignes, ne décoche rien.

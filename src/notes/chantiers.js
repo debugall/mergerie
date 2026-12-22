@@ -57,7 +57,24 @@ function versObjet(r) {
     criteria: normaliserCriteres(lireJson(r.criteria_json, {})), links: lireJson(r.links_json, []),
     created_at: r.created_at, updated_at: r.updated_at, closed_at: r.closed_at || null, shared: !!r.shared,
     accepted: lireJson(r.accepted_json, []), confluence: lireJson(r.confluence_json, []),
+    agent_uid: r.agent_uid || null,
   };
+}
+
+/* L'AGENT DE DOMAINE du chantier : un agent qui porte un sujet (`knowledge_prompt`). Choisi par son uid ; '' le retire.
+   Un uid déjà posé est gardé tel quel même s'il manque ici — un collègue l'a choisi, son agent n'est peut-être pas partagé. */
+function agentDomaineChoisi(v, actuel = null) {
+  const uid = String(v || '').trim();
+  if (!uid) return null;
+  if (uid === actuel) return uid;
+  const a = db.prepare('SELECT uid FROM agent WHERE uid = ? AND knowledge_prompt IS NOT NULL').get(uid);
+  if (!a) throw erreur('err.chantier.agent-inconnu');
+  return a.uid;
+}
+/** L'agent de domaine tel que ce poste le connaît ({ id, uid, name }), ou null. */
+function agentDe(w) {
+  if (!w || !w.agent_uid) return null;
+  return db.prepare('SELECT id, uid, name FROM agent WHERE uid = ? AND knowledge_prompt IS NOT NULL').get(w.agent_uid) || null;
 }
 
 const ligne = (uid) => db.prepare('SELECT * FROM workspace WHERE uid = ?').get(String(uid || ''));
@@ -86,14 +103,15 @@ function exigerNom(name, uid = null) {
   return nom;
 }
 
-function creer({ name, goal = '', owner, criteria = {}, status = 'actif' } = {}) {
+function creer({ name, goal = '', owner, criteria = {}, status = 'actif', agent_uid = null } = {}) {
   const nom = exigerNom(name);
+  const agent = agentDomaineChoisi(agent_uid);
   const uid = ulid();
   const now = maintenant();
-  db.prepare(`INSERT INTO workspace (uid, name, goal, status, owner, criteria_json, links_json, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, '[]', ?, ?)`).run(uid, nom, String(goal || '').trim().slice(0, 2000),
+  db.prepare(`INSERT INTO workspace (uid, name, goal, status, owner, criteria_json, links_json, created_at, updated_at, agent_uid)
+    VALUES (?, ?, ?, ?, ?, ?, '[]', ?, ?, ?)`).run(uid, nom, String(goal || '').trim().slice(0, 2000),
     STATUTS.includes(status) ? status : 'actif', owner === undefined ? (identite.nom() || null) : (owner || null),
-    JSON.stringify(normaliserCriteres(criteria)), now, now);
+    JSON.stringify(normaliserCriteres(criteria)), now, now, agent);
   return parUid(uid);
 }
 
@@ -103,9 +121,10 @@ function modifier(uid, patch = {}) {
   const status = patch.status !== undefined ? (STATUTS.includes(patch.status) ? patch.status : w.status) : w.status;
   const criteres = patch.criteria !== undefined ? normaliserCriteres(patch.criteria) : w.criteria;
   const ferme = status === 'actif' ? null : (w.closed_at || maintenant());
-  db.prepare(`UPDATE workspace SET name = ?, goal = ?, status = ?, owner = ?, criteria_json = ?, updated_at = ?, closed_at = ?
+  const agent = patch.agent_uid !== undefined ? agentDomaineChoisi(patch.agent_uid, w.agent_uid) : w.agent_uid;
+  db.prepare(`UPDATE workspace SET name = ?, goal = ?, status = ?, owner = ?, criteria_json = ?, updated_at = ?, closed_at = ?, agent_uid = ?
     WHERE uid = ?`).run(nom, patch.goal !== undefined ? String(patch.goal || '').trim().slice(0, 2000) : w.goal, status,
-    patch.owner !== undefined ? (patch.owner || null) : w.owner, JSON.stringify(criteres), maintenant(), ferme, w.uid);
+    patch.owner !== undefined ? (patch.owner || null) : w.owner, JSON.stringify(criteres), maintenant(), ferme, agent, w.uid);
   // Les epics ont changé : la photo des tickets d'une epic retirée n'a plus rien à faire là.
   const epics = new Set(criteres.epics);
   for (const r of db.prepare('SELECT DISTINCT epic_key FROM workspace_ticket WHERE workspace_uid = ? AND epic_key IS NOT NULL').all(w.uid)) {
@@ -614,7 +633,7 @@ function contenu(res) {
   const raison = (m, id) => m.get(id) || null;
   const q = (sql, arr) => (arr.length ? db.prepare(sql.replace('$IN', enIn(arr))).all(...arr) : []);
   return {
-    mrs: q(`SELECT mr.id, mr.iid, mr.title, mr.status, mr.merged_at, mr.closed_at, mr.closed_seen, mr.source_branch, mr.web_url, repo.project, repo.forge, rv.note_value
+    mrs: q(`SELECT mr.id, mr.iid, mr.title, mr.status, mr.merged_at, mr.closed_at, mr.closed_seen, mr.source_branch, mr.target_branch, mr.web_url, repo.project, repo.forge, rv.note_value
       FROM mr JOIN repo ON repo.id = mr.repo_id LEFT JOIN review rv ON rv.mr_id = mr.id WHERE mr.id IN ($IN) ORDER BY mr.id DESC`, ids(res.mr))
       .map((m) => ({ ...m, ref: refDe('mr', m.id), raison: raison(res.mr, m.id) })),
     sessions: q("SELECT id, uid, kind, status, label, prompt, created_at FROM task WHERE id IN ($IN) ORDER BY id DESC", ids(res.task))
@@ -671,6 +690,7 @@ function page(uid, opts = {}) {
     tickets: ticketsDe(w.uid),
     tickets_sortis: ticketsSortisDe(w),
     appels_rafraichir: appelsRafraichir(w),
+    agent: agentDe(w),
   };
 }
 
@@ -727,5 +747,5 @@ module.exports = {
   chantiersDuPlan, assurerChantierDuPlan, rattacherPlansOrphelins,
   STATUTS, GENRES_LIEN, normaliserCriteres, lister, parUid, exiger, creer, modifier, supprimer, rattacher, detacher,
   refDe, idDe, rattacherDepuisFormulaire, partager, resoudre, indexActifs, indexActifsListes, rafraichirTickets, noterStatutTicket, ticketsDe, ticketsSortisDe, sortirTicket, remettreTicket, ajouterPage, retirerPage, blocages, blocagesAcceptes, accepterBlocage, retablirBlocage, avancement, page, resume,
-  appelsRafraichir,
+  appelsRafraichir, agentDe,
 };

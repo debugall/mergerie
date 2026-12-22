@@ -17,6 +17,12 @@ const { dispo } = navigateurDispo();
 describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
   let app; let nav; let page; let ws; let mrId;
   const erreurs = [];
+  /* La page d'un chantier range ses listes en onglets : on ouvre celui qu'on va lire. Le choix tient d'un rendu à
+     l'autre, l'attente porte donc sur le panneau visible, pas sur le clic. */
+  const onglet = async (k) => {
+    await page.click(`#chantierPage [data-chonglet="${k}"]`);
+    await page.waitForSelector(`#chantierPage [data-chpanneau="${k}"]:not([hidden])`);
+  };
 
   before(async () => {
     app = await startApp();
@@ -41,6 +47,7 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.locator('nav button[data-tab="chantiers"]').click();
     await page.waitForSelector(`#chantierListe [data-chantier="${ws.uid}"]`);
     await page.waitForSelector('#chantierPage .chantier-entete h2');
+    await onglet('mrs');
     const ligne = page.locator('#chantierPage .chantier-ligne', { hasText: '!77' });
     await ligne.waitFor();
     assert.match(await ligne.textContent(), /feat\/sepa\*/, 'la raison : le préfixe de branche');
@@ -48,6 +55,7 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     assert.equal((await page.locator(`#chantierListe [data-chantier="${ws.uid}"] .chantier-carte-pc`).textContent()).trim(), '0 %');
 
     // Ajouter une décision limitée à un dépôt du chantier (le filtre masque sans décocher).
+    await onglet('decisions');
     await page.fill('#chantierDecisionForm [data-chdepots-filtre]', 'zzz');
     await page.locator('#chantierDecisionForm [data-chdepot="grp/pay"]').waitFor({ state: 'hidden' });
     await page.fill('#chantierDecisionForm [data-chdepots-filtre]', '');
@@ -155,10 +163,12 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await app.api('PUT', '/api/config', { jira_url: 'https://jira.test' });
     await page.locator('nav button[data-tab="chantiers"]').click();
     await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await onglet('mrs');
     const mr = page.locator('#chantierPage .chantier-ligne', { hasText: '!77' }).filter({ has: page.locator('[data-chexclure]') });
     await mr.locator('a[target=_blank]').waitFor();
     assert.equal(await mr.locator('a[target=_blank]').getAttribute('href'), 'https://gitlab.test/grp/pay/-/merge_requests/77');
     assert.match(await mr.locator('.chantier-note').textContent(), /5[,.]5\/10/);
+    await onglet('tickets');
     const tk = page.locator('#chantierPage .chantier-ligne', { hasText: 'PAY-7' });
     await tk.waitFor();
     assert.equal(await tk.locator('a').getAttribute('href'), 'https://jira.test/browse/PAY-7');
@@ -171,6 +181,7 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     // Le test précédent a posé 5,5/10 sur la MR !77 : sous le seuil, elle bloque.
     await page.locator('nav button[data-tab="chantiers"]').click();
     await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await onglet('apercu');
     const bloc = page.locator('#chantierBlocages');
     await bloc.locator('[data-chaccept^="note|mr|"]').click();
     await bloc.locator('.chantier-acceptes summary', { hasText: '1 blocage accepté' }).waitFor();
@@ -302,6 +313,7 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     // Retour au chantier : la ligne du plan y est, et le rouvre à la place de la page, avec son adresse.
     await page.locator('#chantierPlanRetour').click();
     await page.waitForSelector('#chantierPage', { state: 'visible' });
+    await onglet('autres');
     const ligne = page.locator('#chantierPage .chantier-ligne', { hasText: 'PLN-100, PLN-200' });
     await ligne.locator('[data-chplan]').click();
     await page.waitForSelector('#chantierPlan:not([hidden]) #jiraPlanForm');
@@ -329,15 +341,18 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.evaluate(() => document.querySelectorAll('#chantierPageForm').forEach((f) => { f.dataset.ancien = '1'; }));
     await page.locator('nav button[data-tab="chantiers"]').click();
     await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
-    await page.waitForSelector('#chantierPageForm:not([data-ancien])');
+    await page.waitForSelector('#chantierPageForm:not([data-ancien])', { state: 'attached' });
+    await onglet('pages');
     await page.fill('#chantierPageForm [name="url"]', `${app.gitlabUrl}/wiki/spaces/DEV/pages/4242/Sequence`);
     await page.fill('#chantierPageForm [name="title"]', 'Séquence virement');
     await page.click('#chantierPageForm [type=submit]');
     const lignePage = page.locator('#chantierPages .chantier-ligne', { hasText: 'Séquence virement' });
     await lignePage.waitFor();
 
-    // Cocher la MR et la page : la barre suit la sélection.
+    // Cocher la MR et la page : la barre suit la sélection, d'un onglet à l'autre.
+    await onglet('mrs');
     await page.locator('#chantierPage .chantier-ligne', { hasText: '!77' }).locator('[data-chpioche]').click();
+    await onglet('pages');
     await page.locator('#chantierPages .chantier-ligne', { hasText: 'Séquence virement' }).locator('[data-chpioche]').click();
     await page.locator('#chantierDemander', { hasText: '2' }).waitFor();
     await page.click('#chantierDemander');
@@ -383,6 +398,7 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
   test('une saisie en cours survit à un nouveau rendu de la page ; une décision envoyée vide le formulaire', async () => {
     await page.locator('nav button[data-tab="chantiers"]').click();
     await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await onglet('decisions');
     await page.waitForSelector('#chantierDecisionForm');
     await page.fill('#chantierDecisionForm [name="title"]', 'Idempotence des webhooks');
     await page.fill('#chantierDecisionForm [name="body"]', 'Un même événement arrive deux fois');
@@ -408,6 +424,7 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     tk.run(ws.uid, 'SEPA-9', 'Pas pour nous');
     await page.locator('nav button[data-tab="chantiers"]').click();
     await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await onglet('tickets');
     // L'epic est listée, mais ni comptée ni « sortable ».
     await page.locator('#chantierTickets .chantier-ligne', { hasText: 'SEPA-1' }).waitFor();
     assert.equal((await page.locator('#chantierTickets h3 .muted').textContent()).trim(), '1');
@@ -419,6 +436,109 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.locator('#chantierTicketsSortis [data-chticket-remettre="SEPA-9"]').click();
     await attendreServeur(async () => !(await sortis()).includes('SEPA-9'), 'le ticket remis');
     await page.locator('#chantierTickets [data-chticket-sortir="SEPA-9"]').waitFor();
+  });
+
+  test('agent de domaine : choisi dans « Modifier », montré sur la page, sa carte part avec les décisions', async () => {
+    const d = app.db;
+    const md = path.join(app.dataDir, 'carte-paiement.md');
+    fs.writeFileSync(md, '# Paiement\n\n## Périmètre\n\nLes virements et leurs rejets.\n');
+    const agentId = d.prepare(`INSERT INTO agent (name, kind, scope_kind, knowledge_prompt, created_at, updated_at)
+      VALUES ('Domaine paiement', 'explore', 'all_repos', 'les paiements', datetime('now'), datetime('now'))`).run().lastInsertRowid;
+    d.prepare(`INSERT INTO agent_knowledge (agent_id, version, status, md_path, repos_json, created_at, activated_at)
+      VALUES (?, 1, 'active', ?, ?, datetime('now'), datetime('now'))`).run(agentId, md, JSON.stringify([{ project: 'grp/pay', role: 'le cœur', paths: ['src/virement/'] }]));
+    const uid = d.prepare('SELECT uid FROM agent WHERE id = ?').get(agentId).uid;
+    // Un agent sans sujet n'est pas un agent de domaine : le serveur le refuse, le combo ne le propose pas.
+    d.prepare(`INSERT INTO agent (name, kind, scope_kind, created_at, updated_at) VALUES ('Agent simple', 'explore', 'all_repos', datetime('now'), datetime('now'))`).run();
+    const simple = d.prepare("SELECT uid FROM agent WHERE name = 'Agent simple'").get().uid;
+    assert.equal((await app.api('PUT', `/api/workspaces/${ws.uid}`, { agent_uid: simple })).status, 400);
+
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await page.click('#chantierModifier');
+    await page.waitForSelector('#chantierModal:not([hidden]) #chantierAgentBox .cb-search');
+    await page.locator('#chantierAgentBox .cb-search').click();
+    const options = page.locator('.combo-options:not([hidden]) .combo-opt');
+    await options.filter({ hasText: 'Domaine paiement' }).waitFor();
+    assert.equal(await options.filter({ hasText: 'Agent simple' }).count(), 0);
+    await options.filter({ hasText: 'Domaine paiement' }).click();
+    await page.click('#chantierForm [type=submit]');
+    const lire = async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body;
+    await attendreServeur(async () => (await lire()).agent_uid === uid, 'l’agent enregistré');
+    assert.equal((await lire()).agent.name, 'Domaine paiement');
+
+    // Sur la page : son nom, qui ouvre sa connaissance.
+    const lien = page.locator('#chantierPage .chantier-agent [data-chagent]');
+    await lien.waitFor();
+    assert.equal((await lien.textContent()).trim(), 'Domaine paiement');
+    await lien.click();
+    await page.waitForSelector('#knowledgeModal:not([hidden])');
+    await page.waitForFunction(() => /Les virements/.test(document.querySelector('#knowledgeBody').textContent));
+    await page.click('#knowledgeClose');
+    await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
+
+    // « Modifier » rouvre avec l'agent posé.
+    await page.click('#chantierModifier');
+    await page.waitForFunction(() => document.querySelector('#chantierAgentBox .cb-search').value === 'Domaine paiement');
+    await page.click('#chantierAnnuler');
+
+    // L'index de la carte part avec les décisions — mais pas dans une review, qui choisit ses cartes par le diff.
+    const ap = (await app.api('GET', `/api/workspaces/${ws.uid}/apercu-session`)).body;
+    assert.deepEqual(ap.cartes, ['Domaine paiement']);
+    assert.match(ap.texte, /Carte du domaine « Domaine paiement »/);
+    assert.match(ap.texte, /grp\/pay — le cœur : `src\/virement\/`/);
+    const decisionsChantier = require('../src/notes/chantiers-decisions');
+    assert.doesNotMatch(decisionsChantier.blocPour('mr', mrId).texte, /Carte du domaine/);
+
+    // Un chantier SANS décision mais avec un agent : la carte part seule, sous sa propre consigne.
+    const seul = (await app.api('POST', '/api/workspaces', { name: 'Carte seule', agent_uid: uid })).body;
+    const ap2 = (await app.api('GET', `/api/workspaces/${seul.uid}/apercu-session`)).body;
+    assert.equal(ap2.n, 0);
+    assert.match(ap2.texte, /^CARTE DU DOMAINE/);
+    await app.api('DELETE', `/api/workspaces/${seul.uid}`);
+
+    // « Aucun » le retire.
+    await app.api('PUT', `/api/workspaces/${ws.uid}`, { agent_uid: '' });
+    assert.equal((await lire()).agent_uid, null);
+    assert.doesNotMatch((await app.api('GET', `/api/workspaces/${ws.uid}/apercu-session`)).body.texte, /Carte du domaine/);
+  });
+
+  test('une longue liste de MR se filtre par texte et par état ; une MR cochée le reste, masquée', async () => {
+    const repo = app.db.prepare("SELECT id FROM repo WHERE project = 'grp/pay'").get().id;
+    const ins = app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, updated_at, merged_at)
+      VALUES (?, ?, ?, ?, 'main', 'to_review', datetime('now'), ?)`);
+    const merges = ['2026-11-03T10:00:00.000Z', '2026-11-20T10:00:00.000Z', '2026-12-22T10:00:00.000Z'];
+    for (let i = 0; i < 6; i += 1) ins.run(repo, 300 + i, `Lot ${i}`, `feat/sepa-lot-${i}`, merges[i] || null);
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await onglet('mrs');
+    await page.waitForSelector('#chantierPage [data-chliste="mrs"] .chantier-ligne[data-cherche*="lot 5"]');
+    assert.equal((await page.locator('#chantierPage [data-chonglet="mrs"] .chantier-onglet-n').textContent()).trim(), '7');
+    if (await page.locator('#chantierPiocheVider').count()) await page.click('#chantierPiocheVider');
+    // Une MR mergée dit où et quand ; le titre de la section dit la durée, du premier au dernier merge.
+    assert.match(await page.locator('#chantierPage .chantier-ligne', { hasText: 'Lot 0' }).textContent(), /mergée dans main le 03\/11\/2026/);
+    assert.equal((await page.locator('#chantierPage [data-chpanneau="mrs"] .chantier-periode').textContent()).trim(),
+      'premier merge le 03/11/2026 · dernier le 22/12/2026 · 49 jours');
+    const visibles = () => page.locator('#chantierPage [data-chliste="mrs"] > .chantier-ligne:not([hidden])');
+
+    await page.locator('#chantierPage .chantier-ligne', { hasText: '!77' }).locator('[data-chpioche]').click();
+    await page.locator('#chantierDemander', { hasText: '1' }).waitFor();
+    // « Mergées » : trois lignes, !77 (ouverte) masquée mais toujours cochée.
+    await page.click('#chantierPage [data-chetat="mrs|mergee"]');
+    await page.waitForFunction(() => document.querySelectorAll('#chantierPage [data-chliste="mrs"] > .chantier-ligne:not([hidden])').length === 3);
+    assert.equal((await page.locator('#chantierPage [data-chcompte="mrs"]').textContent()).trim(), '3 sur 7');
+    assert.ok(await page.locator('#chantierPage .chantier-ligne', { hasText: '!77' }).locator('[data-chpioche]').isChecked());
+    await page.locator('#chantierDemander', { hasText: '1' }).waitFor();
+    // Texte ET état : « lot 4 » n'est pas mergée — rien, et la liste le dit.
+    await page.fill('#chantierPage [data-chfiltre="mrs"]', 'lot 4');
+    await page.waitForSelector('#chantierPage [data-chliste="mrs"] [data-chaucun]:not([hidden])');
+    await page.click('#chantierPage [data-chetat="mrs|"]');
+    await page.waitForFunction(() => document.querySelectorAll('#chantierPage [data-chliste="mrs"] > .chantier-ligne:not([hidden])').length === 1);
+    assert.match(await visibles().first().textContent(), /Lot 4/);
+    // Le filtre survit à un nouveau rendu de la page.
+    await page.evaluate(() => renderChantierPage());
+    await page.waitForFunction(() => document.querySelectorAll('#chantierPage [data-chliste="mrs"] > .chantier-ligne:not([hidden])').length === 1);
+    assert.equal(await page.inputValue('#chantierPage [data-chfiltre="mrs"]'), 'lot 4');
+    await page.click('#chantierPiocheVider');
   });
 
   test('aucune erreur de page', () => {

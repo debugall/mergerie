@@ -49,7 +49,7 @@ app.get('/api/workspaces/:uid', wrap((req, res) => {
   res.json({
     ...p, tickets: p.tickets.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })),
     tickets_sortis: p.tickets_sortis.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })), decisions: decisions.lister(p.uid),
-    apercu_session: { n: ap.n, epinglees: ap.epinglees, omises: ap.omises },   // l'infobulle de « Nouvelle session »
+    apercu_session: { n: ap.n, epinglees: ap.epinglees, omises: ap.omises, cartes: ap.cartes },   // l'infobulle de « Nouvelle session »
   });
 }));
 
@@ -82,7 +82,7 @@ app.post('/api/workspaces/:uid/blocages/restore', wrap((req, res) => {
 app.get('/api/workspaces/:uid/apercu-session', wrap((req, res) => {
   const repoIds = String(req.query.repos || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
   const ap = decisions.apercu(req.params.uid, { repoIds });
-  res.json({ texte: ap.texte, n: ap.n, epinglees: ap.epinglees, omises: ap.omises });
+  res.json({ texte: ap.texte, n: ap.n, epinglees: ap.epinglees, omises: ap.omises, cartes: ap.cartes });
 }));
 
 /* Créer : depuis zéro ou depuis une epic (le corps porte alors `criteria.epics`). Les tickets d'epic sont
@@ -90,7 +90,7 @@ app.get('/api/workspaces/:uid/apercu-session', wrap((req, res) => {
    pas échouer la création : la page le dira, et « Rafraîchir les tickets » réessaiera. */
 app.post('/api/workspaces', wrap(async (req, res) => {
   const b = req.body || {};
-  const w = chantiers.creer({ name: b.name, goal: b.goal, criteria: b.criteria });
+  const w = chantiers.creer({ name: b.name, goal: b.goal, criteria: b.criteria, agent_uid: b.agent_uid });
   let lecture = null;
   if (w.criteria.epics.length || w.criteria.tickets.length) {
     try { lecture = await rafraichir(w.uid); } catch (e) { lecture = { erreur: e.message }; }

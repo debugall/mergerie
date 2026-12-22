@@ -143,6 +143,21 @@ function renderChantierRepos(choisis) {
     || `<span class="chantier-vide">${esc(tr('chantier.ui.aucun-depot'))}</span>`;
 }
 
+/* L'AGENT DE DOMAINE du chantier : un combo à recherche parmi les agents qui portent un sujet. Un agent choisi par un
+   collègue et absent de ce poste garde sa valeur (son uid) : on l'affiche comme tel, enregistrer ne l'efface pas. */
+function renderChantierAgent(w) {
+  const box = $('#chantierAgentBox'); if (!box) return;
+  const a = w && w.agent;
+  const uid = (w && w.agent_uid) || '';
+  const label = a ? a.name : (uid ? tr('chantier.agent.absent-court') : '');
+  box.innerHTML = comboHtml('chantier-agent-uid', { value: uid, label, ph: tr('chantier.agent.ph') });
+  wireCombo(box, 'chantier-agent-uid', async () => {
+    let liste = [];
+    try { liste = (await api('/agents')).filter((x) => x.knowledge_prompt); } catch { liste = []; }
+    return [{ value: '', label: tr('chantier.agent.aucun') }, ...liste.map((x) => ({ value: x.uid, label: x.name }))];
+  });
+}
+
 async function ouvrirFormChantier(w = null, preRempli = {}) {
   const f = $('#chantierForm');
   CHANTIERS.edition = w ? w.uid : null;
@@ -153,6 +168,7 @@ async function ouvrirFormChantier(w = null, preRempli = {}) {
   chantierClesPoser('epics', preRempli.epics || c.epics || []);
   chantierClesPoser('tickets', c.tickets || []);
   f.elements.branches.value = (c.branches || []).join(', ');
+  renderChantierAgent(w);
   if (!repoOptions || !repoOptions.length) await loadRepoOptions();
   $('#chantierReposFiltre').value = '';
   renderChantierRepos(c.repos);
@@ -195,6 +211,7 @@ $('#chantierForm') && $('#chantierForm').addEventListener('submit', async (e) =>
       branches: chantierCles(f.elements.branches.value),
       repos: $$('#chantierRepos input:checked').map((i) => i.value),
     },
+    agent_uid: ($('#chantierAgentBox .chantier-agent-uid') || {}).value || '',
   };
   await busy(f.querySelector('[type=submit]'), async () => {
     let w;

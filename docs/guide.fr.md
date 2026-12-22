@@ -4778,6 +4778,13 @@ atteint.
 
 Depuis une epic (ou un ticket qui en a une), **Jira → Créer un chantier** ouvre le formulaire prérempli.
 
+**Agent de domaine** (facultatif) : un combo à recherche parmi les [agents de domaine](#les-agents-de-domaine). Choisi, son nom
+s'affiche sous les critères de la page et ouvre sa connaissance ; surtout, **l'index de sa carte** — les dépôts,
+leur rôle, les premiers chemins qui comptent — part avec les décisions dans chaque session, question et plan du
+chantier, pour que l'agent sache où regarder. L'index seulement : le document entier reste dans l'onglet Agents.
+Une review n'en reçoit pas de plus, elle choisit déjà les cartes que son diff touche. Un chantier partagé emporte
+son agent ; chez un collègue qui ne l'a pas, la page le dit « absent de ce poste » et rien ne casse.
+
 La composition se **calcule à l'ouverture**, en SQL, sans IA ni réseau : une MR dont la clé de ticket ou la
 branche correspond entre seule ; une session y entre par sa clé Jira, la branche d'une de ses cibles ou la
 MR d'une de ses cibles ; une todo liée à une MR du chantier aussi ; un plan Jira par l'une de ses epics ou l'un
@@ -4808,7 +4815,17 @@ quand ils ont été lus. Rien ne part à l'affichage.
 Dans la **liste**, chaque chantier montre son **pourcentage d'avancement** : les tickets terminés sur le total,
 ou, sans ticket, les MR mergées parmi ses MR ; ni ticket ni MR, aucun chiffre.
 
+La page se lit en **onglets**, chacun avec son nombre : **Aperçu** (l'avancement et ce qui bloque — l'onglet
+porte le nombre de blocages), **Merge requests**, **Tickets**, **Sessions** (et vérifications), **Décisions**,
+**Pages**, puis **Échanges** et **Autres** s'il y a de quoi. L'onglet choisi reste d'un chantier à l'autre. Une
+liste de plus de cinq lignes a un **filtre** et, pour les MR (ouvertes, mergées, fermées) et les tickets (à faire,
+en cours, terminés), un tri par état ; elle défile dans son bloc, l'en-tête et les onglets restent sous les yeux.
+Le filtre masque sans décocher : une ligne cochée pour « Demander à l'IA » le reste.
+
 - **Avancement** : tickets terminés sur le total, MR mergées et ouvertes, sessions en cours, dernière activité.
+- **Merge requests** : une MR mergée dit **dans quelle branche et quel jour** (l'heure au survol) ; le titre de
+  la liste donne le **premier et le dernier merge** et le nombre de jours entre les deux — la durée réelle du
+  chantier.
 - **Ce qui bloque** : une session qui attend une réponse ou un plan à approuver, une chaîne de vérification
   en attention, une vérification en échec, une MR en conflit ou en retard sur sa cible, une review sous 6/10,
   un ticket ouvert que rien ne porte (ni MR ni session) depuis plus de 7 jours. Chaque ligne mène à l'objet.
@@ -4879,8 +4896,9 @@ peut pas réécrire le protocole). Une session dans **deux** chantiers reçoit l
 nom, mais sous **un seul budget commun** (*Réglages → Sessions IA → Décisions de chantier dans un prompt*,
 2 000 caractères par défaut) : les épinglées d'abord, puis les plus récemment confirmées ; une ligne dit
 combien sont restées de côté. La carte de session dit « 3 décisions du chantier transmises ». **Sans décision
-à transmettre** — le chantier n'en a aucune, ou aucune ne vaut pour les dépôts de la session —, **rien**
-n'entre dans le prompt : ni consigne, ni nom, ni but du chantier.
+à transmettre** — le chantier n'en a aucune, ou aucune ne vaut pour les dépôts de la session — ni agent de
+domaine, **rien** n'entre dans le prompt : ni consigne, ni nom, ni but du chantier. Avec un agent de domaine,
+l'index de sa carte part seul, sous sa propre consigne.
 
 **D'où viennent les décisions** — toujours validées par un humain :
 
