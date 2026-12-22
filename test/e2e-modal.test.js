@@ -170,7 +170,8 @@ describe('Modales : le clic sur le fond', { skip: dispo ? false : 'chromium abse
 
   test('filtrer une liste ne compte pas comme une saisie', async () => {
     await ouvrir();
-    const combo = page.locator('#taskModal .cb-search').first();
+    // Le premier combo VISIBLE : la ligne Agent, masquée dans une session ordinaire, en porte un aussi.
+    const combo = page.locator('#taskModal .cb-search:visible').first();
     if (await combo.count()) {
       await combo.fill('proj');
       await page.locator('#taskModalTitle').click(); // sort du combo sans rien choisir
