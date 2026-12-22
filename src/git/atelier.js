@@ -618,15 +618,45 @@ async function pousser(rootId, name) {
   });
 }
 
-async function tirer(rootId, name) {
+/* TIRER. Par défaut l'avance rapide seule : rien n'est fusionné ni réécrit. Une branche qui a DIVERGÉ (des commits
+   ici que l'amont n'a pas, et l'inverse) se tire en le disant : `rebase` rejoue les commits locaux par-dessus l'amont
+   (jamais poussés, par définition : les réécrire ne gêne personne), `merge` fait un commit de merge. Comme
+   « Merger… », refusé sur un arbre suivi modifié ; un conflit s'arrête et passe à l'outil de résolution (l'opération
+   en cours). Avant de bouger, le commit d'où l'on part est gardé : « Rétablir » y ramène la branche. */
+const SANS_EDITEUR = { GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true' };
+async function tirer(rootId, name, { mode = 'ff' } = {}) {
+  if (!['ff', 'rebase', 'merge'].includes(mode)) throw erreur('err.atelier.pull-mode');
   const dir = dossier(rootId, name);
   return verrou(dir, async () => {
     const st = await lireStatut(dir);
     if (!st.upstream) throw erreur('err.atelier.no-upstream');
-    try {
-      const r = await g(dir, ['pull', '--ff-only', '--no-rebase']);
-      return { ok: true, sortie: (r.stdout || r.stderr || '').trim().slice(0, 2000) };
-    } catch (e) { throw new Error(t('err.atelier.pull-failed', { raison: raison(e) })); }
+    if (mode === 'ff') {
+      try {
+        const r = await g(dir, ['pull', '--ff-only', '--no-rebase']);
+        return { ok: true, resultat: 'avance-rapide', sortie: (r.stdout || r.stderr || '').trim().slice(0, 2000) };
+      } catch (e) {
+        // Le fetch du pull a pu révéler la divergence : on la dit, avec les deux portes, plutôt que l'erreur de git.
+        const apres = await lireStatut(dir).catch(() => st);
+        if (apres.ahead && apres.behind) {
+          throw erreur('err.atelier.pull-diverged', { ahead: apres.ahead, behind: apres.behind, upstream: apres.upstream }, 409);
+        }
+        throw new Error(t('err.atelier.pull-failed', { raison: raison(e) }));
+      }
+    }
+    if (st.detached || !st.branch) throw erreur('err.atelier.detached');
+    if (await operation(dir, st)) throw erreur('err.atelier.operation-running', null, 409);
+    if (st.files.some((f) => f.nature !== 'nouveau')) throw erreur('err.atelier.dirty');
+    const sauvegarde = sauvegarder(dir, [], { raison: `tirer-${mode}`, head: st.sha, mode: 'hard' });
+    const args = mode === 'rebase' ? ['pull', '--rebase', '--no-autostash'] : ['pull', '--no-rebase', '--no-ff', '--no-edit'];
+    try { await g(dir, args, { env: SANS_EDITEUR }); }
+    catch (e) {
+      const apres = await lireStatut(dir);
+      const conflits = apres.files.filter((f) => f.nature === 'conflit').map((f) => f.path);
+      if (conflits.length) return { ok: true, resultat: 'conflits', mode, conflits, sauvegarde };
+      throw new Error(t('err.atelier.pull-failed-mode', { raison: raison(e) }));
+    }
+    const { stdout } = await g(dir, ['rev-parse', 'HEAD']);
+    return { ok: true, resultat: stdout.trim() === st.sha ? 'a-jour' : mode, sauvegarde };
   });
 }
 

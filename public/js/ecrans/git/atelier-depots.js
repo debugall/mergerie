@@ -121,7 +121,7 @@ function atlDepotAller(cle) {
   atlVueSauver();
   const v = d.vue || {};
   ATL.rootId = d.rootId; ATL.projet = d.projet;
-  ATL.etat = null; ATL.mergerOuvert = false;
+  ATL.etat = null; ATL.mergerOuvert = false; ATL.tirerOuvert = false;
   ATL.onglet = v.onglet || ATL.onglet || 'modifs';
   ATL.choisis = new Set(v.choisis || []); ATL.fichier = v.fichier || null;
   ATL.message = v.message || ''; ATL.filtre = v.filtre || ''; ATL.messageOp = null;

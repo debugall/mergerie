@@ -2630,7 +2630,12 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   Uncommitted changes come along to the new branch, as with `git switch`; git refuses if one of them would be
   overwritten, and nothing moves. The header also holds **Merge…** (another branch into the current one,
   picked from a searchable list; work in progress must be committed or stashed first), **Pull**
-  (fast-forward only), **Push** (creates the remote branch on the first push), **Update from origin** (see the Timeline below; it applies to every tab) and ⟳. Next to the folder's path, **Branch on the
+  (fast-forward; when the branch has **diverged** — commits here that upstream lacks, and the reverse — the button
+  becomes **Pull…** and opens a banner saying how many on each side, offering **Rebase my commits onto upstream**
+  (recommended: `git pull --rebase`, linear history, harmless since those commits were never pushed) or **Merge**
+  (`git pull --no-rebase --no-ff`, a merge commit, nothing rewritten); refused when a tracked file is modified, a
+  conflict stops and goes to the operation banner — resolve then Continue, or Abort —, and the starting commit is
+  kept in the backups, where **Restore** brings the branch back to it), **Push** (creates the remote branch on the first push), **Update from origin** (see the Timeline below; it applies to every tab) and ⟳. Next to the folder's path, **Branch on the
   forge** opens the tracked branch on GitLab or GitHub in a new tab (**View on the forge**, the repository's page, when
   the branch is not tracked or the forge not recognized); the address comes from the `origin` remote, SSH or HTTPS,
   without its credentials, and the link does not show for a repository with no remote. **Hovering any button says what it does and the exact git command it

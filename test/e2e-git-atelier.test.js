@@ -798,6 +798,84 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await page.waitForFunction(() => /↓ 0/.test(document.querySelector('#atlCorps .atl-tete').textContent));
   });
 
+  /* UNE BRANCHE QUI A DIVERGÉ : des commits ici qu'origin n'a pas, et l'inverse. L'avance rapide est impossible ;
+     « Tirer… » ouvre le choix — rebaser (historique linéaire) ou fusionner (commit de merge) —, un conflit passe à
+     l'outil de résolution, et un arbre modifié est refusé. */
+  test('tirer une branche qui a divergé : rebaser, fusionner, un conflit repris par le bandeau, un arbre modifié refusé', async () => {
+    const autre = path.join(app.dataDir, 'autre-clone');
+    const traces = statut().filter((l) => !l.startsWith('??'));
+    if (traces.length) g('stash', 'push', '-q');   // le travail laissé par les tests d'avant, rendu à la fin
+    const diverger = (nom, fichier = nom) => {
+      git(autre, ['pull', '-q', '--no-rebase', 'origin', 'main']);
+      fs.writeFileSync(path.join(autre, `${fichier}.txt`), `${nom} là-bas\n`);
+      git(autre, ['add', '-A']); git(autre, ['commit', '-q', '-m', `${nom} : là-bas`]); git(autre, ['push', '-q', 'origin', 'HEAD:main']);
+      fs.writeFileSync(path.join(dir, `${fichier === nom ? `${nom}-ici` : fichier}.txt`), `${nom} ici\n`);
+      g('add', '-A', '--', `${fichier === nom ? `${nom}-ici` : fichier}.txt`); g('commit', '-q', '-m', `${nom} : ici`);
+      g('fetch', '-q', 'origin');
+    };
+
+    // 1. Rebaser.
+    diverger('rebase1');
+    await relire();
+    await page.waitForFunction(() => /↑ 1/.test(document.querySelector('#atlCorps .atl-tete').textContent)
+      && /↓ 1/.test(document.querySelector('#atlCorps .atl-tete').textContent));
+    assert.match(await page.locator('#atlTirer').textContent(), /Tirer…/);
+    await page.locator('#atlTirer').click();
+    await page.locator('#atlTirerForm').waitFor();
+    assert.match(await page.locator('#atlTirerForm').textContent(), /1 commit ici que origin\/main n’a pas, et 1 là-bas/);
+    assert.equal((await bulle('#atlTirerForm [data-atl-tirer="rebase"]')).cmd, 'git pull --rebase --no-autostash');
+    assert.equal((await bulle('#atlTirerForm [data-atl-tirer="merge"]')).cmd, 'git pull --no-rebase --no-ff --no-edit');
+    await page.locator('#atlTirerForm [data-atl-tirer="rebase"]').click();
+    await surDisque(() => g('log', '-1', '--format=%s').trim() === 'rebase1 : ici' && g('rev-parse', 'HEAD~1').trim() === g('rev-parse', 'origin/main').trim(),
+      'le commit local rejoué par-dessus origin/main');
+    assert.ok(existe('rebase1.txt'), 'le commit d’origin est là');
+    await toastContient(/rejoués par-dessus l’amont/);
+    await page.waitForFunction(() => /↓ 0/.test(document.querySelector('#atlCorps .atl-tete').textContent) && !document.querySelector('#atlTirerForm'));
+    assert.match(await page.locator('#atlCorps .atl-sauvegardes summary').textContent(), /\d/);
+    assert.match(await page.locator('#atlCorps .atl-sauvegardes').textContent(), /Avant le rebase sur l’amont/);
+    g('push', '-q', 'origin', 'main');
+
+    // 2. Fusionner.
+    diverger('merge1');
+    await relire();
+    await page.waitForFunction(() => /↓ 1/.test(document.querySelector('#atlCorps .atl-tete').textContent));
+    await page.locator('#atlTirer').click();
+    await page.locator('#atlTirerForm [data-atl-tirer="merge"]').click();
+    await surDisque(() => g('rev-list', '--parents', '-n1', 'HEAD').trim().split(' ').length === 3, 'un commit de merge');
+    assert.ok(existe('merge1.txt') && existe('merge1-ici.txt'));
+    await toastContient(/commit de merge créé/);
+    g('push', '-q', 'origin', 'main');
+
+    // 3. Un conflit : le même fichier des deux côtés. Le rebase s'arrête, le bandeau d'opération le reprend.
+    diverger('conflit1', 'conflit-commun');
+    await relire();
+    await page.waitForFunction(() => /↓ 1/.test(document.querySelector('#atlCorps .atl-tete').textContent));
+    const avant = g('rev-parse', 'HEAD').trim();
+    await page.locator('#atlTirer').click();
+    await page.locator('#atlTirerForm [data-atl-tirer="rebase"]').click();
+    await toastContient(/Le rebase s’arrête sur 1 conflit/);
+    await page.waitForFunction(() => /Rebase/.test((document.querySelector('#atlCorps .atl-operation') || {}).textContent || ''));
+    await page.locator('#atlOpAbandonner').click();
+    await confirmer();
+    await surDisque(() => !fs.existsSync(path.join(dir, '.git', 'rebase-merge')) && g('rev-parse', 'HEAD').trim() === avant, 'rebase abandonné, rien perdu');
+
+    // 4. Un fichier suivi modifié : refusé, rien ne bouge ; un mode inconnu aussi.
+    fs.appendFileSync(path.join(dir, 'conflit-commun.txt'), 'en cours\n');
+    const corps = { root_id: idRacine, name: 'proj' };
+    const r = await app.api('POST', '/api/git/atelier/tirer', { ...corps, mode: 'merge' });
+    assert.notEqual(r.status, 200);
+    assert.match(r.body.error || r.text, /modifications en cours/);
+    assert.equal(g('rev-parse', 'HEAD').trim(), avant);
+    assert.equal((await app.api('POST', '/api/git/atelier/tirer', { ...corps, mode: 'force' })).status >= 400, true);
+    // L'avance rapide sur une branche divergée : refusée en le disant, pas avec le message brut de git.
+    const ff = await app.api('POST', '/api/git/atelier/tirer', corps);
+    assert.match(ff.body.error || ff.text, /a divergé/);
+    g('checkout', '-q', '--', 'conflit-commun.txt');
+    g('reset', '-q', '--hard', 'origin/main');
+    if (traces.length) g('stash', 'pop', '-q');
+    await relire();
+  });
+
   /* UNE OPÉRATION LANCÉE AILLEURS : un rebase arrêté sur un conflit dans le terminal. L'écran la reconnaît,
      la nomme, et la mène au bout — résoudre (ici, en gardant le commit rejoué), puis « Continuer ». */
   test('un rebase lancé dans le terminal : le bandeau le reprend, on résout, « Continuer » le termine', async () => {

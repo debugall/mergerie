@@ -41,7 +41,7 @@ app.post('/api/git/atelier/pousser', wrap(async (req, res) => {
   res.json(await atelier.pousser(...projet(corps(req))));
 }));
 app.post('/api/git/atelier/tirer', wrap(async (req, res) => {
-  res.json(await atelier.tirer(...projet(corps(req))));
+  res.json(await atelier.tirer(...projet(corps(req)), { mode: corps(req).mode || 'ff' }));
 }));
 
 app.get('/api/git/atelier/stashs', wrap(async (req, res) => {

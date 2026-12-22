@@ -11,7 +11,7 @@
  * bandeau « Sauvegardes » la garde au-delà du toast. */
 const ATL = {
   rootId: null, projet: '', etat: null, onglet: 'modifs',
-  choisis: new Set(), fichier: null, message: '', filtre: '', jeton: 0, mergerOuvert: false, pleinEcran: false,
+  choisis: new Set(), fichier: null, message: '', filtre: '', jeton: 0, mergerOuvert: false, tirerOuvert: false, pleinEcran: false,
   messageOp: null,   // le message de git (MERGE_MSG) posé dans le champ : tant qu'on n'y a pas touché, il le suit
 };
 /* Un merge, un cherry-pick ou un revert en cours : il se termine par UN commit de l'index entier, comme `git commit`
@@ -157,7 +157,9 @@ function atlTeteHtml(d) {
     <span class="atl-tete-actions">
       ${d.detached ? '' : `<button type="button" class="btn btn-sm" id="atlMergerOuvrir" aria-expanded="${ATL.mergerOuvert ? 'true' : 'false'}"${atlBulle('merge-open', 'git merge --no-edit <branche>', { branch: d.branch || '' })}>${svgIco('merge')}<span>${esc(tr('git.atelier.merge-open'))}</span></button>`}
       <button type="button" class="btn btn-sm" id="atlActualiser"${d.origin ? '' : ' disabled'}${atlBulle('refresh-origin', ATL_CMD_ACTUALISER)}>${svgIco('repeat')}<span>${esc(tr('git.atelier.refresh-origin'))}</span></button>
-      <button type="button" class="btn btn-sm" id="atlTirer"${d.upstream && d.behind ? '' : ' disabled'}${atlBulle('pull', 'git pull --ff-only --no-rebase', { upstream: d.upstream || '' })}>${svgIco('download')}<span>${esc(tr('git.atelier.pull'))}</span></button>
+      <button type="button" class="btn btn-sm" id="atlTirer"${d.upstream && d.behind ? '' : ' disabled'}${d.ahead && d.behind
+    ? ` aria-expanded="${ATL.tirerOuvert ? 'true' : 'false'}"${atlBulle('pull-diverged', [], { upstream: d.upstream || '', ahead: d.ahead, behind: d.behind })}`
+    : atlBulle('pull', 'git pull --ff-only --no-rebase', { upstream: d.upstream || '' })}>${svgIco('download')}<span>${esc(tr(d.ahead && d.behind ? 'git.atelier.pull-choose' : 'git.atelier.pull'))}</span></button>
       <button type="button" class="btn btn-sm" id="atlPousser"${!d.detached && d.remote && (d.ahead || !d.upstream) ? '' : ' disabled'}${d.upstream
     ? atlBulle('push', 'git push', { upstream: d.upstream })
     : atlBulle('push-new', `git push -u ${d.remote || 'origin'} ${atlQuote(d.branch || '<branche>')}`, { remote: d.remote || 'origin' })}>${svgIco('upload')}<span>${esc(tr('git.atelier.push'))}</span></button>
@@ -174,6 +176,18 @@ function atlDetacheeHtml(d) {
   return `<div class="note atl-bandeau">${svgIco('info')}<span>${esc(tr('git.atelier.detached-text'))}</span>
     <span class="atl-retour-box">${comboHtml('atl-retour', { value: vers, label: vers, ph: tr('git.atelier.back-ph') })}
     <button type="button" class="btn btn-sm btn-primary" id="atlRetour"${atlBulle('back', `git switch -q ${atlQuote(vers || '<branche>')}`)}>${esc(tr('git.atelier.back'))}</button></span></div>`;
+}
+
+/* UNE BRANCHE QUI A DIVERGÉ : « Tirer » ne peut plus avancer seul. Les deux façons de réunir, dites avec leur
+   conséquence — rejouer ses commits par-dessus (recommandé : ils n'ont jamais été poussés) ou un commit de merge. */
+function atlTirerHtml(d) {
+  if (!ATL.tirerOuvert || !(d.ahead && d.behind) || d.detached) return '';
+  const vars = { ahead: d.ahead, behind: d.behind, upstream: d.upstream || '', n: d.ahead, count: d.ahead };
+  return `<div class="note atl-bandeau atl-tirer" id="atlTirerForm">${svgIco('alert')}
+    <span>${esc(tr('git.atelier.diverged', vars))}</span>
+    <button type="button" class="btn btn-sm btn-primary" data-atl-tirer="rebase"${atlBulle('pull-rebase', 'git pull --rebase --no-autostash', vars)}>${esc(tr('git.atelier.pull-rebase'))}</button>
+    <button type="button" class="btn btn-sm" data-atl-tirer="merge"${atlBulle('pull-merge', 'git pull --no-rebase --no-ff --no-edit', vars)}>${esc(tr('git.atelier.pull-merge'))}</button>
+    <span class="muted atl-merger-note">${esc(tr('git.atelier.pull-note'))}</span></div>`;
 }
 
 /* Le formulaire « Merger une branche dans la courante », replié sous l'en-tête. */
@@ -229,7 +243,7 @@ function atlRendre() {
   const ecrit = document.activeElement && document.activeElement.id === 'atlMessage' ? document.activeElement : null;
   const curseur = ecrit ? [ecrit.selectionStart, ecrit.selectionEnd] : null;
   const onglet = (cle, libelle, n) => `<button type="button" role="tab" data-atab="${cle}" class="${ATL.onglet === cle ? 'active' : ''}">${esc(libelle)}${n != null ? ` <span class="seg-count">${n}</span>` : ''}</button>`;
-  corps.innerHTML = atlTeteHtml(d) + atlMergerHtml(d) + atlOperationHtml(d) + atlDetacheeHtml(d) + atlSauvegardesHtml(d)
+  corps.innerHTML = atlTeteHtml(d) + atlTirerHtml(d) + atlMergerHtml(d) + atlOperationHtml(d) + atlDetacheeHtml(d) + atlSauvegardesHtml(d)
     + `<div class="segmented atl-onglets" role="tablist">
       ${onglet('modifs', tr('git.atelier.tab.changes'), d.files.length)}
       ${onglet('fichiers', tr('git.atelier.tab.files'), null)}
@@ -458,10 +472,17 @@ async function atlPousser(btn) {
   atlCharger({ silencieux: true });
 }
 
-async function atlTirer(btn) {
-  const r = await atlGeste(btn, () => atlPost('tirer'));
-  if (!r) return;
-  toast(tr('git.atelier.pulled'));
+async function atlTirer(btn, mode = null) {
+  const d = ATL.etat || {};
+  // Divergée : le bouton ouvre le choix, il ne lance rien.
+  if (!mode && d.ahead && d.behind) { ATL.tirerOuvert = !ATL.tirerOuvert; atlRendre(); return; }
+  const r = await atlGeste(btn, () => atlPost('tirer', mode ? { mode } : {}));
+  if (!r) return;   // atlGeste relit l'état : une divergence découverte au fetch apparaît dans l'en-tête
+  ATL.tirerOuvert = false;
+  if (r.resultat === 'conflits') {
+    toast(tr(`git.atelier.pulled-conflicts-${r.mode}`, { n: r.conflits.length, count: r.conflits.length }), true);
+    ATL.onglet = 'modifs';
+  } else toast(tr(r.resultat === 'rebase' || r.resultat === 'merge' ? `git.atelier.pulled-${r.resultat}` : 'git.atelier.pulled'));
   ATL.logCharge = false;
   atlCharger({ silencieux: true });
 }
@@ -594,6 +615,7 @@ $('#atlCorps') && $('#atlCorps').addEventListener('click', (e) => {
   if (cible.id === 'atlParDossier') { atlMemoriser({ parDossier: !atlParDossier() }); atlModifsRendre(); return; }
   if (cible.id === 'atlPousser') { atlPousser(cible); return; }
   if (cible.id === 'atlTirer') { atlTirer(cible); return; }
+  if (cible.dataset.atlTirer) { atlTirer(cible, cible.dataset.atlTirer); return; }
   if (cible.id === 'atlActualiser') { atlActualiser(cible); return; }
   if (cible.id === 'atlRetour') { atlRetour(cible); return; }
   if (cible.id === 'atlMergerOuvrir') { ATL.mergerOuvert = !ATL.mergerOuvert; atlRendre(); if (ATL.mergerOuvert) $('#atlCorps [data-combo="atl-merger-src"]').focus(); return; }

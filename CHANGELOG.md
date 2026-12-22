@@ -12,6 +12,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
+- **Git → Local repository: pull a branch that has diverged.** Instead of git's “can't be fast-forwarded”, **Pull…** says how many commits are on each side and offers **Rebase my commits onto upstream** (recommended) or **Merge**. Conflicts stop in the resolution tool, and the starting point is kept in the backups to undo it.
 - **Git → Local repository: open it on the forge.** Next to the folder's path, a link opens the tracked branch on GitLab or GitHub (or the repository's page), read from the `origin` remote, SSH or HTTPS, never with its credentials.
 - **Sessions: attach a domain agent's knowledge.** The session window has a **Domain knowledge to attach** field, empty by default, for coding, exploration and local sessions. The session stays an ordinary one — auto-push, verifier and *Plan first* unchanged — and receives the agent's map as a file plus its index in the prompt, so it knows where to look; follow-ups get it too.
 - **Workspaces: a domain agent.** *Edit* now offers a domain agent; its name on the page opens its knowledge, and the session window opened with the workspace suggests attaching that knowledge in one click — nothing is attached by default.

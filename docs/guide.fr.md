@@ -2746,7 +2746,12 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   suivant). Les modifications en cours suivent sur la nouvelle branche, comme avec `git switch` ; git refuse
   si l'une d'elles serait écrasée, et rien ne bouge. L'en-tête porte aussi **Merger…** (une autre branche
   dans la courante, choisie dans une liste avec recherche ; le travail en cours doit être commité ou mis de
-  côté), **Actualiser depuis origin** (voir la Chronologie plus bas ; il vaut pour tous les onglets), **Tirer** (avance rapide seulement), **Pousser** (crée la branche distante au premier push) et ⟳. À côté du chemin du dossier, **Branche sur la forge**
+  côté), **Actualiser depuis origin** (voir la Chronologie plus bas ; il vaut pour tous les onglets), **Tirer** (avance rapide ; quand la branche a **divergé** — des commits ici que l'amont n'a pas, et l'inverse —
+  le bouton devient **Tirer…** et ouvre un bandeau qui dit combien de chaque côté et propose **Rebaser mes commits
+  sur l'amont** (recommandé : `git pull --rebase`, historique linéaire, sans gêne puisque ces commits n'ont jamais
+  été poussés) ou **Fusionner** (`git pull --no-rebase --no-ff`, un commit de merge, rien de réécrit) ; refusé si un
+  fichier suivi est modifié, un conflit s'arrête et passe au bandeau d'opération — résoudre puis Continuer, ou
+  Abandonner —, et le commit de départ est gardé dans les sauvegardes, d'où **Rétablir** y ramène la branche), **Pousser** (crée la branche distante au premier push) et ⟳. À côté du chemin du dossier, **Branche sur la forge**
   ouvre la branche suivie sur GitLab ou GitHub dans un nouvel onglet (**Voir sur la forge**, la page du dépôt, quand
   la branche n'est pas suivie ou la forge pas reconnue) ; l'adresse vient du remote `origin`, SSH ou HTTPS, sans ses
   identifiants, et le lien n'apparaît pas pour un dépôt sans remote. **Au survol, chaque bouton dit ce qu'il fait et la commande git exacte
