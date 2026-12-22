@@ -1751,9 +1751,9 @@ between humans.
 auto-push, hence no verifier and no *Plan first* —, and **Remove the agent** turns it back into an ordinary
 session. The window no longer offers to pick an agent. For an **ordinary** session to know where to look, the
 **Domain knowledge to attach** field (coding, exploration, local; empty by default) gives it a domain agent's
-map: the active document as a file — in the clone's internal folder, excluded from git, or by its stored path for
-a local session, nothing being dropped in your folder — and its index in the prompt, inside an untrusted-data
-envelope. The session keeps its push, its verifier and *Plan first*; its follow-ups get the map too. A shared
+map: the active document as a file — in the clone's internal folder, excluded from git, or in a Mergerie folder for
+a local session, nothing being dropped in your folder — and its index in the prompt, both inside an untrusted-data
+envelope: the agent uses it to know where to look, never as an instruction. The session keeps its push, its verifier and *Plan first*; its follow-ups get the map too. A shared
 session carries it; on a colleague's machine without the agent, nothing is attached and the log says so.
 
 #### The two shipped examples

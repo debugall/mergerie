@@ -18,6 +18,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const db = require('../db');
+const { ecrireSousRacine } = require('../core/ecriture-sure');
 const { t } = require('../core/i18n');
 
 // Les pièces à joindre à CETTE passe : celles de la consigne, plus celles du suivi en cours.
@@ -51,7 +52,7 @@ function blocPrompt(scope, ownerId, { ids = [], dest = null, sousDossier = '', o
     }
     const rel = `${sousDossier ? `${sousDossier}/` : ''}pj_${i + 1}${path.extname(p.path)}`;
     try {
-      fs.copyFileSync(p.path, path.join(dest, rel));
+      ecrireSousRacine(dest, rel, { copieDe: p.path });   // sans suivre de lien posé dans le clone
       lignes.push(`\n- \`${rel}\` (${p.name})`);
     } catch { /* une pièce illisible ne doit pas faire échouer la session */ }
   });

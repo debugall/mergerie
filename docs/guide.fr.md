@@ -1829,8 +1829,9 @@ entre humains.
 refait une session ordinaire. La fenêtre ne propose plus de choisir un agent. Pour qu'une session **ordinaire**
 sache où regarder, le champ **Connaissance de domaine à joindre** (codage, exploration, hors dépôt ; vide par
 défaut) lui donne la carte d'un agent de domaine : le document actif en fichier — dans le dossier interne du
-clone, exclu de git, ou par son chemin rangé hors dépôt, rien n'étant déposé dans ton dossier — et son index dans
-le prompt, sous enveloppe de donnée non fiable. La session garde son push, son vérificateur et « Planifier
+clone, exclu de git, ou hors dépôt dans un dossier de Mergerie, rien n'étant déposé dans ton dossier — et son index
+dans le prompt, l'un et l'autre enveloppés comme donnée non fiable : l'agent s'en sert pour savoir où regarder,
+jamais comme une consigne. La session garde son push, son vérificateur et « Planifier
 d'abord » ; ses suivis reçoivent la carte aussi. Une session partagée l'emporte ; chez un collègue qui n'a pas
 l'agent, rien n'est joint et le journal le dit.
 

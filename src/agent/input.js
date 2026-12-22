@@ -12,21 +12,16 @@
  * ailleurs, il finirait dans un `git add -A`.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
 const db = require('../db');
-const { ensureDir } = require('../core/paths');
+const { ecrireSousRacine } = require('../core/ecriture-sure');
 const { t } = require('../core/i18n');
 const plugins = require('../plugins');
 
 const WORK_REL = 'ai-dev-tools-internal';
 const MAX_RECENT = 30000;
 
-function ecrire(root, nom, contenu) {
-  ensureDir(path.join(root, WORK_REL));
-  fs.writeFileSync(path.join(root, WORK_REL, nom), contenu, 'utf8');
-  return `${WORK_REL}/${nom}`;
-}
+// Sans suivre de lien posé dans le clone (`core/ecriture-sure.js`).
+const ecrire = (root, nom, contenu) => ecrireSousRacine(root, `${WORK_REL}/${nom}`, { contenu });
 
 const jour = (iso) => String(iso || '').slice(0, 10);
 

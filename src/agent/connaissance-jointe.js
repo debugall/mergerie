@@ -5,7 +5,8 @@
  * — pas de push automatique, donc pas de vérificateur, pas de « Planifier d'abord ». Quand on veut seulement coder
  * en sachant où regarder, on JOINT sa connaissance : la session reste ordinaire, elle reçoit en plus le document actif
  * de la carte, en fichier comme une pièce jointe (dans le dossier interne des clones, exclu de git ; hors dépôt, son
- * chemin absolu — rien n'est déposé dans le dossier de l'utilisateur), et son index dans le prompt, sous enveloppe.
+ * copie rangée par Mergerie — rien n'est déposé dans le dossier de l'utilisateur), enveloppé comme donnée non fiable, et
+ * son index dans le prompt, sous enveloppe.
  *
  * Désignée par l'UID de l'agent : la session est partageable, l'id entier désignerait autre chose chez le voisin.
  * Une session lancée AVEC un agent n'en reçoit pas de plus : le run d'un agent de domaine a déjà la sienne.
@@ -13,6 +14,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const db = require('../db');
+const { DATA_DIR } = require('../core/paths');
+const { ecrireSousRacine } = require('../core/ecriture-sure');
 const { t } = require('../core/i18n');
 const { nonFiable } = require('../core/nonfiable');
 const knowledge = require('./knowledge');
@@ -43,22 +46,6 @@ function resume(uid) {
   return a ? { uid: a.uid, name: a.name } : null;
 }
 
-/* ÉCRIRE SANS SUIVRE DE LIEN : le clone appartient au dépôt et à l'agent, qui peuvent y avoir posé un lien symbolique
-   (`ai-dev-tools-internal` ou le fichier lui-même) vers ailleurs sur le poste. Le dossier réel doit rester DANS le
-   clone ; l'entrée existante est retirée (le lien, pas sa cible) et le fichier créé en exclusif. */
-function ecrireDansLeClone(dest, rel, contenu) {
-  const cible = path.join(dest, rel);
-  const parent = path.dirname(cible);
-  try { if (fs.lstatSync(parent).isSymbolicLink()) throw new Error('lien'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  fs.mkdirSync(parent, { recursive: true });
-  const racine = fs.realpathSync(dest);
-  const dossier = fs.realpathSync(parent);
-  if (dossier !== racine && !dossier.startsWith(racine + path.sep)) throw new Error('hors du clone');
-  const fichier = path.join(dossier, path.basename(cible));
-  fs.rmSync(fichier, { force: true });
-  fs.writeFileSync(fichier, contenu, { encoding: 'utf8', flag: 'wx' });
-}
-
 /**
  * Le bloc du prompt, ou '' : la connaissance écrite pour l'agent et l'index de la carte. `dest` : la racine où
  * l'agent travaille (le fichier va dans `sousDossier`) ; sans `dest`, le document est désigné là où il est rangé.
@@ -70,11 +57,19 @@ function bloc(task, { dest = null, sousDossier = '', onLog = () => {} } = {}) {
   const v = knowledge.versionActive(a.id);
   const contenu = v ? knowledge.contenuActif(a) : '';
   if (!String(contenu || '').trim()) { onLog(t('log.connaissance.vide', { name: a.name })); return ''; }
-  let chemin = v.md_path;
-  if (dest) {
-    const rel = `${sousDossier ? `${sousDossier}/` : ''}${FICHIER}`;
-    try { ecrireDansLeClone(dest, rel, contenu); chemin = rel; } catch { return ''; }   // jamais au prix de la passe
-  }
+  /* Le document ENTIER est une donnée : écrit par un agent qui a lu des dépôts, parfois reçu d'un collègue. Le fichier
+     joint en est donc une copie enveloppée — jamais le document rangé, que l'agent lirait comme une consigne. Hors
+     dépôt, la copie va dans un dossier de Mergerie, rien n'étant déposé dans le dossier de l'utilisateur. */
+  const enveloppe = nonFiable('connaissance de domaine', contenu);
+  let chemin;
+  try {
+    if (dest) chemin = ecrireSousRacine(dest, `${sousDossier ? `${sousDossier}/` : ''}${FICHIER}`, { contenu: enveloppe });
+    else {
+      const racine = path.join(DATA_DIR, 'connaissance-jointe');
+      fs.mkdirSync(racine, { recursive: true });
+      chemin = path.join(racine, ecrireSousRacine(racine, `${a.uid}-v${v.version}.md`, { contenu: enveloppe }));
+    }
+  } catch { return ''; }   // jamais au prix de la passe
   onLog(t('log.connaissance.jointe', { name: a.name, version: v.version }));
   let idx = '';
   try { idx = knowledge.indexFor(a); } catch { idx = ''; }
