@@ -12,6 +12,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
+- **Git → Local repository: open it on the forge.** Next to the folder's path, a link opens the tracked branch on GitLab or GitHub (or the repository's page), read from the `origin` remote, SSH or HTTPS, never with its credentials.
 - **Sessions: attach a domain agent's knowledge.** The session window has a **Domain knowledge to attach** field, empty by default, for coding, exploration and local sessions. The session stays an ordinary one — auto-push, verifier and *Plan first* unchanged — and receives the agent's map as a file plus its index in the prompt, so it knows where to look; follow-ups get it too.
 - **Workspaces: a domain agent.** *Edit* now offers a domain agent; its name on the page opens its knowledge, and the session window opened with the workspace suggests attaching that knowledge in one click — nothing is attached by default.
 - **Workspaces: when the merges happened.** Each merged MR shows the branch it went into and the day; the list title gives the first and last merge and the days between them.

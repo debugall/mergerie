@@ -211,6 +211,38 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     await page.waitForFunction(() => ATL.etat && ATL.projet === 'proj');
   });
 
+  test('le lien vers la forge : la branche suivie sur GitLab, rien sans remote, jamais les identifiants', async () => {
+    const { pageWeb } = require('../src/git/atelier');
+    assert.deepEqual(pageWeb('git@gitlab.com:amady/mergerie.git'), { url: 'https://gitlab.com/amady/mergerie', forge: 'gitlab' });
+    assert.deepEqual(pageWeb('ssh://git@gitlab.acme.fr:2222/grp/sous/p.git'), { url: 'https://gitlab.acme.fr/grp/sous/p', forge: 'gitlab' });
+    assert.deepEqual(pageWeb('https://oauth2:jeton@github.com/o/r.git\n'), { url: 'https://github.com/o/r', forge: 'github' });
+    assert.deepEqual(pageWeb('http://forge.local:8080/a/b'), { url: 'http://forge.local:8080/a/b', forge: null });
+    for (const u of ['/Users/x/repo', 'file:///x/y', 'C:\\repos\\x', 'git@hote:../../etc', 'javascript:alert(1)', 'https://h/a b', '']) {
+      assert.equal(pageWeb(u), null, u);
+    }
+
+    const enLigne = path.join(path.dirname(dir), 'en-ligne');
+    fs.mkdirSync(enLigne);
+    git(enLigne, ['init', '-q', '-b', 'feat/x']);
+    poserIdentiteGit(enLigne);
+    fs.writeFileSync(path.join(enLigne, 'a.txt'), 'a\n');
+    git(enLigne, ['add', '-A']); git(enLigne, ['commit', '-qm', 'init']);
+    git(enLigne, ['remote', 'add', 'origin', 'git@gitlab.example.com:grp/en-ligne.git']);
+    git(enLigne, ['update-ref', 'refs/remotes/origin/feat/x', 'HEAD']);
+    git(enLigne, ['branch', '-u', 'origin/feat/x']);
+    await page.evaluate(() => { ATL.projet = 'en-ligne'; atlChronoReinit(); return atlCharger(); });
+    const lien = page.locator('#atlCorps .atl-tete a.atl-forge');
+    await lien.waitFor();
+    assert.equal(await lien.getAttribute('href'), 'https://gitlab.example.com/grp/en-ligne/-/tree/feat/x');
+    assert.equal(await lien.getAttribute('target'), '_blank');
+
+    await page.evaluate(() => { ATL.projet = 'sans-origine'; atlChronoReinit(); return atlCharger(); });
+    await page.waitForFunction(() => ATL.etat && ATL.projet === 'sans-origine' && !document.querySelector('#atlCorps .atl-tete a.atl-forge')
+      && document.querySelector('#atlCorps .atl-tete'));
+    await page.evaluate(() => { ATL.projet = 'proj'; atlChronoReinit(); return atlCharger(); });
+    await page.waitForFunction(() => ATL.etat && ATL.projet === 'proj');
+  });
+
   /* Les gestes de l'explorateur sur une branche, ici, dans le dossier : récupérer les modifications d'une autre
      (vérifier sans rien toucher, puis un commit de merge LOCAL, pas poussé) et supprimer la branche. */
   test('récupérer main dans une autre branche : vérifié, puis un commit de merge ici, sans toucher l’arbre de travail', async () => {

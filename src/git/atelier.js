@@ -176,6 +176,7 @@ async function etat(rootId, name) {
   st.stashs = await nbStashs(dir);
   st.remote = await aUnRemote(dir);
   st.origin = await aOrigin(dir);
+  st.web = await lienForge(dir, st.origin ? 'origin' : st.remote);
   Object.assign(st, await brancheS(dir));
   /* HEAD détachée (après « Se placer sur ce commit ») : l'écran propose d'en sortir, vers la
      branche d'où l'on venait d'abord. */
@@ -298,6 +299,32 @@ async function operation(dir, st) {
 async function aOrigin(dir) {
   try { return (await g(dir, ['remote'])).stdout.split('\n').map((s) => s.trim()).includes('origin'); }
   catch { return false; }
+}
+
+/* LA PAGE DU DÉPÔT SUR SA FORGE, déduite de l'adresse du remote — `git@hôte:groupe/projet.git`,
+   `ssh://git@hôte:2222/groupe/projet.git` ou `https://jeton@hôte/groupe/projet.git` donnent tous
+   `https://hôte/groupe/projet`. Jamais les identifiants d'une URL ; rien pour un remote local (chemin, `file:`)
+   ou une adresse qu'on ne sait pas lire. `forge` (github / gitlab, à l'hôte) sert à viser la branche. */
+function pageWeb(url) {
+  const s = String(url || '').trim();
+  let hote = ''; let chemin = ''; let schema = 'https';
+  const m = /^(https?):\/\/(?:[^@/]*@)?([^/:]+)(:\d+)?\/(.+)$/i.exec(s);
+  const ssh = /^ssh:\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(s);
+  const scp = /^(?:[^@/:]+@)?([^/:]+):(?!\/\/)(.+)$/.exec(s);
+  if (m) { schema = m[1].toLowerCase(); hote = m[2] + (m[3] || ''); chemin = m[4]; }
+  else if (ssh) { hote = ssh[1]; chemin = ssh[2]; }
+  else if (scp && !/^[A-Za-z]$/.test(scp[1])) { hote = scp[1]; chemin = scp[2]; }   // `C:\…` n'est pas un hôte
+  chemin = chemin.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, '');
+  if (!/^[a-z0-9.-]+(:\d+)?$/i.test(hote) || !/^[\w.~-]+(\/[\w.~-]+)*$/.test(chemin)
+    || chemin.split('/').some((x) => /^\.+$/.test(x))) return null;
+  const nom = hote.toLowerCase().replace(/:\d+$/, '');
+  const forge = nom === 'github.com' || nom.startsWith('github.') ? 'github' : nom.includes('gitlab') ? 'gitlab' : null;
+  return { url: `${schema}://${hote.toLowerCase()}/${chemin}`, forge };
+}
+
+async function lienForge(dir, remote) {
+  if (!remote) return null;
+  try { return pageWeb((await g(dir, ['remote', 'get-url', remote])).stdout); } catch { return null; }
 }
 
 async function aUnRemote(dir) {
@@ -605,6 +632,6 @@ async function tirer(rootId, name) {
 
 module.exports = {
   dossier, g, verrou, lireStatut, choisir, dansLeDepot, sauvegarder, raison, erreur, bornerDiff, bornerDiffParFichier, nettoyerDossiers,
-  etat, resumes, diffFichier, annuler, retablir, indexer, commiter, pousser, tirer,
+  etat, resumes, diffFichier, pageWeb, annuler, retablir, indexer, commiter, pousser, tirer,
   operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE, OPS_A_COMMIT, sansCommentaires, commitOperation,
 };

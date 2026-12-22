@@ -2746,7 +2746,10 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   suivant). Les modifications en cours suivent sur la nouvelle branche, comme avec `git switch` ; git refuse
   si l'une d'elles serait écrasée, et rien ne bouge. L'en-tête porte aussi **Merger…** (une autre branche
   dans la courante, choisie dans une liste avec recherche ; le travail en cours doit être commité ou mis de
-  côté), **Actualiser depuis origin** (voir la Chronologie plus bas ; il vaut pour tous les onglets), **Tirer** (avance rapide seulement), **Pousser** (crée la branche distante au premier push) et ⟳. **Au survol, chaque bouton dit ce qu'il fait et la commande git exacte
+  côté), **Actualiser depuis origin** (voir la Chronologie plus bas ; il vaut pour tous les onglets), **Tirer** (avance rapide seulement), **Pousser** (crée la branche distante au premier push) et ⟳. À côté du chemin du dossier, **Branche sur la forge**
+  ouvre la branche suivie sur GitLab ou GitHub dans un nouvel onglet (**Voir sur la forge**, la page du dépôt, quand
+  la branche n'est pas suivie ou la forge pas reconnue) ; l'adresse vient du remote `origin`, SSH ou HTTPS, sans ses
+  identifiants, et le lien n'apparaît pas pour un dépôt sans remote. **Au survol, chaque bouton dit ce qu'il fait et la commande git exacte
   qu'il lancera** — avec les fichiers cochés, le SHA, la branche ou le message tapé. Le bouton **plein écran**, au bout de l'en-tête, étend la zone (en-tête, onglets, colonnes)
   à toute la fenêtre ; Échap ou le même bouton en sort. Quatre volets, la liste
   à gauche et le détail à droite :

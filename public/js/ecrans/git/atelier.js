@@ -131,6 +131,17 @@ async function atlCharger({ silencieux = false } = {}) {
 
 const ATL_CMD_ACTUALISER = 'git fetch --prune --prune-tags --force origin';
 
+/* Le dépôt sur sa forge : la branche suivie quand la forge est reconnue (GitHub, GitLab), la page du dépôt sinon. */
+function atlLienForgeHtml(d) {
+  const w = d.web;
+  if (!w || !w.url) return '';
+  const distante = d.upstream ? d.upstream.slice(d.upstream.indexOf('/') + 1) : '';
+  const voie = distante && w.forge === 'github' ? '/tree/' : distante && w.forge === 'gitlab' ? '/-/tree/' : '';
+  const url = voie ? `${w.url}${voie}${distante.split('/').map(encodeURIComponent).join('/')}` : w.url;
+  const ico = w.forge === 'github' ? 'github' : w.forge === 'gitlab' ? 'gitlab' : 'external';
+  return `<a class="btn btn-sm btn-ghost atl-forge" href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer" title="${esc(url)}">${svgIco(ico)}<span>${esc(tr(voie ? 'git.atelier.forge-branche' : 'git.atelier.forge'))}</span></a>`;
+}
+
 function atlTeteHtml(d) {
   const pos = d.detached
     ? `<span class="atl-branche atl-detachee">${svgIco('alert')} ${esc(tr('git.atelier.detached', { sha: String(d.sha || '').slice(0, 7) }))}</span>`
@@ -142,6 +153,7 @@ function atlTeteHtml(d) {
   return `<div class="atl-tete">
     ${pos}${suivi}
     <button type="button" class="git-cmd-copy atl-chemin" data-copy-txt="${esc(d.path)}" title="${esc(tr('ui.copy'))}"><code>${esc(d.path)}</code></button>
+    ${atlLienForgeHtml(d)}
     <span class="atl-tete-actions">
       ${d.detached ? '' : `<button type="button" class="btn btn-sm" id="atlMergerOuvrir" aria-expanded="${ATL.mergerOuvert ? 'true' : 'false'}"${atlBulle('merge-open', 'git merge --no-edit <branche>', { branch: d.branch || '' })}>${svgIco('merge')}<span>${esc(tr('git.atelier.merge-open'))}</span></button>`}
       <button type="button" class="btn btn-sm" id="atlActualiser"${d.origin ? '' : ' disabled'}${atlBulle('refresh-origin', ATL_CMD_ACTUALISER)}>${svgIco('repeat')}<span>${esc(tr('git.atelier.refresh-origin'))}</span></button>
