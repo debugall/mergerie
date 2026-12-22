@@ -108,3 +108,11 @@ test('des secrets entiers avant la coupe raccourcissent le texte : le secret cou
   assert.equal(masquerCouper(`${S.slice(5)} ok ${S} puis ${S}`, [S], 1000, { garder: 'fin', coupeAvant: true }), ' ok *** puis ***');
   assert.equal(masquerCouper(`${'a'.repeat(30)}${S}${'b'.repeat(5)}`, [S], 10, { garder: 'fin' }), 'aa***bbbbb');
 });
+
+test('un masque préfixe ou suffixe d’un autre : le fragment du plus long ne survit pas, dans les deux sens de coupe', () => {
+  const court = 'abcdefghij'; const long = 'abcdefghij-123456'; const fin = 'zz-abcdefghij';
+  const masques = [court, long, fin];
+  assert.equal(masquerCouper(`début ${long.slice(0, 13)}`, masques, 1000, { coupeAvant: true }), 'début ');
+  assert.equal(masquerCouper(`${fin.slice(3)} suite`, masques, 1000, { garder: 'fin', coupeAvant: true }), ' suite');
+  assert.equal(masquerCouper(`${long.slice(4)} et ${long}`, masques, 1000, { garder: 'fin', coupeAvant: true }), ' et ***');
+});

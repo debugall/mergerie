@@ -32,19 +32,29 @@ function masquer(texte, masques) {
 /* UN TEXTE COUPÉ peut garder au bord le DÉBUT d'un secret (coupé en fin) ou sa FIN (coupé en tête) : `masquer` ne
    le reconnaît pas, il n'est pas entier. On retire ce bord-là, quel que soit l'endroit de la coupe — `***` étant plus
    court que le secret, une marge comptée en positions ne suffit pas. */
+/* Le PLUS LONG fragment, tous masques confondus, et jusqu'à ce que plus rien ne corresponde : un secret qui en
+   contient un autre ne laisse pas sa fin derrière le plus court. Retirer un peu trop ne révèle rien. */
 function retirerFragments(texte, masques, { debut = false, fin = false } = {}) {
   let s = String(texte);
-  for (const m of masques) {
-    for (let k = Math.min(m.length - 1, s.length); fin && k > 0; k -= 1) if (s.endsWith(m.slice(0, k))) { s = s.slice(0, -k); break; }
-    for (let k = Math.min(m.length - 1, s.length); debut && k > 0; k -= 1) if (s.startsWith(m.slice(-k))) { s = s.slice(k); break; }
+  for (let encore = true; encore;) {
+    encore = false;
+    let kFin = 0; let kDebut = 0;
+    for (const m of masques) {
+      for (let k = Math.min(m.length - 1, s.length); fin && k > kFin; k -= 1) if (s.endsWith(m.slice(0, k))) { kFin = k; break; }
+      for (let k = Math.min(m.length - 1, s.length); debut && k > kDebut; k -= 1) if (s.startsWith(m.slice(-k))) { kDebut = k; break; }
+    }
+    if (kFin) { s = s.slice(0, -kFin); encore = true; }
+    if (kDebut) { s = s.slice(kDebut); encore = true; }
   }
   return s;
 }
 /* Masquer puis couper à `max` caractères (par le début ou par la fin) : rien d'un secret ne passe la coupe.
    `coupeAvant` : le texte reçu était déjà coupé de ce côté-là (une ligne sans fin, une sortie trop longue). */
 function masquerCouper(texte, masques, max, { garder = 'debut', coupeAvant = false } = {}) {
+  masques = preparerMasques(masques);   // eslint-disable-line no-param-reassign -- le plus long d'abord, quel que soit l'appelant
   const parDebut = garder === 'debut';
-  let s = retirerFragments(masquer(texte, masques), masques, parDebut ? { fin: coupeAvant } : { debut: coupeAvant });
+  // Les fragments du bord coupé, sur le texte BRUT : masqué d'abord, un secret plus court logé dedans les déguiserait.
+  let s = masquer(retirerFragments(texte, masques, parDebut ? { fin: coupeAvant } : { debut: coupeAvant }), masques);
   if (s.length > max) s = retirerFragments(parDebut ? s.slice(0, max) : s.slice(-max), masques, parDebut ? { fin: true } : { debut: true });
   return s;
 }
