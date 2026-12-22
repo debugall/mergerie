@@ -21,6 +21,7 @@ const planJira = require('./plan');
 const jiraplan = require('../integrations/jiraplan');
 const jiraspec = require('../integrations/jiraspec');
 const { avecConsignes, avecChantier, blocPerimetre } = require('../core/prompts');
+const { dossierSousRacine, retirerSousRacine, lienSousRacine, ecrireSousRacine } = require('../core/ecriture-sure');
 const connaissanceJointe = require('../agent/connaissance-jointe');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const agentpass = require('../agent/pass');
@@ -128,7 +129,7 @@ function syncTaskStatus(taskId) {
 /* Les pièces jointes, puis la connaissance d'un agent de domaine jointe à la session (une pièce de plus, écrite par
    Mergerie) : codage, exploration et session commune passent tous par ici, premières passes comme suivis. */
 function attachImages(task, cwd, onLog, { imageIds } = {}) {
-  ensureDir(path.join(cwd, WORK_REL));
+  dossierSousRacine(cwd, WORK_REL);   // un dossier interne qui serait un lien : refusé avant toute copie
   return pieces.blocPrompt('task', task.id, { ids: imageIds, dest: cwd, sousDossier: WORK_REL, onLog })
     + connaissanceJointe.bloc(task, { dest: cwd, sousDossier: WORK_REL, onLog });
 }
@@ -572,13 +573,13 @@ async function monterContexte(task, cwd, { cfg, onLog }) {
      qu'il expose, le schéma qu'il respecte) sans avoir le droit d'y toucher. Même dispositif
      que les « projets liés » d'une review (src/review/reviewer.js) : montés en symlink sous
      ai-dev-tools-internal/context/<projet> (déjà git-exclu), remis à zéro après. */
-  const ctxRoot = path.join(cwd, WORK_REL, 'context');
   const ctxDirs = []; // { cwd, sha } des clones liés, à remettre à zéro après (sha = avant toute écriture de l'agent)
   let ctxBlock = '';
   const ctxLinks = db.prepare('SELECT * FROM task_context_repo WHERE task_id = ?').all(task.id);
   if (ctxLinks.length) {
-    try { fs.rmSync(ctxRoot, { recursive: true, force: true }); } catch { /* rien à nettoyer */ }
-    ensureDir(ctxRoot);
+    // Sans suivre un lien posé dans le clone : un `ai-dev-tools-internal` lien vers ailleurs refuse le montage.
+    retirerSousRacine(cwd, `${WORK_REL}/context`);
+    dossierSousRacine(cwd, `${WORK_REL}/context`);
     const mounted = [];
     for (const link of ctxLinks) {
       const lrepo = db.prepare('SELECT * FROM repo WHERE id = ?').get(link.repo_id);
@@ -591,8 +592,7 @@ async function monterContexte(task, cwd, { cfg, onLog }) {
         else if (await git.refExists(lcwd, `refs/heads/${branch}`)) await git.checkoutBranch(lcwd, branch, onLog);
         else { onLog(t('log.task.context-missing', { project: lrepo.project, branch })); continue; }
         const slug = slugify(lrepo.project);
-        const linkPath = path.join(ctxRoot, slug);
-        try { fs.symlinkSync(lcwd, linkPath); } catch { fs.rmSync(linkPath, { recursive: true, force: true }); fs.symlinkSync(lcwd, linkPath); }
+        lienSousRacine(cwd, `${WORK_REL}/context/${slug}`, lcwd);
         // Capturé juste après le checkout, AVANT que l'agent n'y touche : c'est l'état auquel
         // le cleanup ramène le clone, plutôt qu'un simple `checkout -- .` qui laisse passer les
         // fichiers ignorés et un éventuel commit fait par l'agent malgré la consigne.
@@ -620,7 +620,7 @@ async function monterContexte(task, cwd, { cfg, onLog }) {
         await git.run('git', ['clean', '-fdx'], { cwd: d.cwd });
       } catch { /* best-effort */ }
     }
-    try { fs.rmSync(ctxRoot, { recursive: true, force: true }); } catch { /* déjà parti */ }
+    try { retirerSousRacine(cwd, `${WORK_REL}/context`); } catch { /* déjà parti, ou refusé : rien suivi */ }
     if (ctxDirs.length) onLog(t('log.task.context-reset'));
   }
   return { ctxBlock, cleanupContext };
@@ -1061,8 +1061,8 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
 
   const outRel = `${WORK_REL}/exploration.md`;
   const outAbs = path.join(root, outRel);
-  ensureDir(path.join(root, WORK_REL));
-  try { fs.rmSync(outAbs, { force: true }); } catch { /* pas de fichier précédent */ }
+  dossierSousRacine(root, WORK_REL);
+  retirerSousRacine(root, outRel);
 
   const imgBlock = attachImages(task, root, onLog, { imageIds });
   /* CE QUE MERGERIE ÉCRIT POUR L'AGENT. Une session lancée dans un clone a déjà le code ; ce
@@ -1163,7 +1163,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
       const agent = db.prepare('SELECT * FROM agent WHERE id = ?').get(task.agent_id) || {};
       onLog('$ (DRY-RUN — sortie d’agent simulée)');
       stdout = demoAgents.rapport(agent, 'ask', task.agent_question || question, prompt);
-      fs.writeFileSync(outAbs, stdout, 'utf8');
+      ecrireSousRacine(root, outRel, { contenu: stdout });
       /* ON COMPTE QUAND MÊME. `runPrompt` enregistre la consommation même en dry-run ; cette
          branche-ci court-circuite `runPrompt`, et les runs d'agent étaient donc les SEULS à
          n'apparaître nulle part — carte à « — tokens », footer de télémétrie muet, démo qui
@@ -1178,7 +1178,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
       const sp = specTicket.specDeTache(task.id);
       onLog('$ (DRY-RUN — proposition de spec simulée)');
       stdout = jiraspec.sortieDryRun(sp.nonce, sp.ticket_key);
-      fs.writeFileSync(outAbs, stdout, 'utf8');
+      ecrireSousRacine(root, outRel, { contenu: stdout });
       copilot.recordUsage('explore', prompt, stdout, null, { kind: 'task', id: task.id });
     } else if (copilot.isDryRun() && planJira.planDeTache(task.id) && (apresReponses || previous || !task.ask_questions)) {
       /* DRY-RUN + PLAN DE TICKETS : des blocs ORDRE · COMPLEMENT · NOUVEAU · SYNTHESE complets au
@@ -1186,7 +1186,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
       const pl = planJira.planDeTache(task.id);
       onLog('$ (DRY-RUN — plan de tickets simulé)');
       stdout = jiraplan.sortieDryRun(pl.nonce, planJira.clesAOrdonner(pl));
-      fs.writeFileSync(outAbs, stdout, 'utf8');
+      ecrireSousRacine(root, outRel, { contenu: stdout });
       copilot.recordUsage('explore', prompt, stdout, null, { kind: 'task', id: task.id });
     } else if (copilot.isDryRun() && task.ask_questions && !apresReponses) {
       /* Dry-run, première passe : l'agent simule ses questions au lieu de répondre — et il les
@@ -1196,7 +1196,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
          personne n'emprunte. (Le codage et le hors dépôt, eux, répondent sur la sortie
          standard : les deux chemins restent couverts.) */
       onLog('$ (DRY-RUN — l’agent pose des questions)');
-      fs.writeFileSync(outAbs, questions.dryrunQuestions(nonceExplore), 'utf8');
+      ecrireSousRacine(root, outRel, { contenu: questions.dryrunQuestions(nonceExplore) });
       stdout = 'J’ai besoin de précisions avant de répondre.';
     } else {
       stdout = await copilot.runPrompt(prompt, root, { kind: 'explore' }, onLog);

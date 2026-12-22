@@ -5,6 +5,8 @@ const db = require('../db');
 const localsession = require('../data/localsession');
 const { getConfig } = require('../data/config');
 const { REVIEWS_DIR, TMP_DIR, ensureDir, slugify } = require('../core/paths');
+// Ce que la review écrit dans le clone : sans suivre un lien que le dépôt ou un agent y aurait posé.
+const { ecrireSousRacine, dossierSousRacine, retirerSousRacine, lienSousRacine } = require('../core/ecriture-sure');
 const git = require('../git/git');
 const mrref = require('../git/mrref');
 const copilot = require('../agent/copilot');
@@ -243,9 +245,9 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   // IMPORTANT : les fichiers d'échange (diff + sorties) doivent être DANS le clone
   // (cwd de copilot), sinon copilot (bac à sable) ne peut ni les lire ni les écrire.
   const workRel = 'ai-dev-tools-internal';
-  ensureDir(path.join(cwd, workRel));
+  dossierSousRacine(cwd, workRel);   // un `ai-dev-tools-internal` qui serait un lien : la review est refusée
   const diffName = `${workRel}/diff.patch`;
-  fs.writeFileSync(path.join(cwd, diffName), diff, 'utf8');
+  ecrireSousRacine(cwd, diffName, { contenu: diff });
   const diffStorePath = path.join(outDir, 'diff.patch');
   fs.writeFileSync(diffStorePath, diffComplet, 'utf8');
 
@@ -254,7 +256,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
      parfois — et un numéro faux dans un rapport fait douter de tout le rapport. On lui donne
      le compte déjà fait, elle n'a plus qu'à lire. */
   const lignesName = `${workRel}/diff-lignes.txt`;
-  fs.writeFileSync(path.join(cwd, lignesName), diffnum.annoterDiff(diff), 'utf8');
+  ecrireSousRacine(cwd, lignesName, { contenu: diffnum.annoterDiff(diff) });
 
   const baseVars = {
     source: mr.source_branch,
@@ -298,7 +300,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     const ext = path.extname(mr.ticket_image) || '.png';
     const rel = `${workRel}/ticket${ext}`;
     try {
-      fs.copyFileSync(mr.ticket_image, path.join(cwd, rel));
+      ecrireSousRacine(cwd, rel, { copieDe: mr.ticket_image });
       ticketBlock += `\n\nUne capture d'écran jointe au contexte est disponible dans le fichier \`${rel}\` (chemin relatif au dépôt) — ouvre-la et prends son contenu en compte si pertinent.`;
       onLog('contexte : capture jointe');
     } catch (e) { onLog(t('log.review.context-skip', { message: e.message })); }
@@ -375,11 +377,10 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
      comme l'exploration. Best-effort : un projet lié en échec n'interrompt pas la review. */
   let linkedBlock = '';
   const linkedDirs = []; // { cwd } des clones liés, à remettre à zéro après
-  const linkRoot = path.join(cwd, workRel, 'linked');
   const links = db.prepare('SELECT * FROM mr_link WHERE mr_id = ?').all(mr.id);
   if (links.length) {
-    try { fs.rmSync(linkRoot, { recursive: true, force: true }); } catch { /* rien à nettoyer */ }
-    ensureDir(linkRoot);
+    retirerSousRacine(cwd, `${workRel}/linked`);
+    dossierSousRacine(cwd, `${workRel}/linked`);
     const mounted = [];
     for (const link of links) {
       const lrepo = db.prepare('SELECT * FROM repo WHERE id = ?').get(link.repo_id);
@@ -392,8 +393,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
         else if (await git.refExists(lcwd, `refs/heads/${branch}`)) await git.checkoutBranch(lcwd, branch, onLog);
         else { onLog(t('log.review.linked-missing', { project: lrepo.project, branch })); continue; }
         const slug = slugify(lrepo.project);
-        const linkPath = path.join(linkRoot, slug);
-        try { fs.symlinkSync(lcwd, linkPath); } catch { fs.rmSync(linkPath, { recursive: true, force: true }); fs.symlinkSync(lcwd, linkPath); }
+        lienSousRacine(cwd, `${workRel}/linked/${slug}`, lcwd);
         linkedDirs.push({ cwd: lcwd });
         mounted.push({ rel: `${workRel}/linked/${slug}`, project: lrepo.project, branch });
         onLog(t('log.review.linked-ok', { project: lrepo.project, branch }));
@@ -431,7 +431,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     }
     if (entites && entites.entities.length) {
       const nom = `${workRel}/entites.md`;
-      fs.writeFileSync(path.join(cwd, nom), entitesMod.markdown(entites), 'utf8');
+      ecrireSousRacine(cwd, nom, { contenu: entitesMod.markdown(entites) });
       entitesBlock = `\n\n${t('review.entities-context', { file: nom })}`;
       baseVars.entities_file = nom;
     }
@@ -440,7 +440,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   // Remet à zéro les worktrees des projets liés (garantie lecture seule) et retire les liens.
   async function cleanupLinked() {
     for (const d of linkedDirs) { try { await git.resetWorktree(d.cwd, () => {}); } catch { /* best-effort */ } }
-    try { fs.rmSync(linkRoot, { recursive: true, force: true }); } catch { /* déjà parti */ }
+    try { retirerSousRacine(cwd, `${workRel}/linked`); } catch { /* déjà parti, ou refusé : rien suivi */ }
     if (linkedDirs.length) onLog(t('log.review.linked-reset'));
     if (wt) await worktreeRevue.retirer(clone, wt.dir);
   }
@@ -462,7 +462,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
       return demoReview.rapport(mr, diff, { START: resolution.START(nonceFindings), END: resolution.END(nonceFindings) });
     }
     const outAbs = path.join(cwd, outRel);
-    try { fs.rmSync(outAbs, { force: true }); } catch { /* pas de fichier précédent */ }
+    retirerSousRacine(cwd, outRel);   // l'entrée seule, jamais ce qu'un lien désignerait
     /* En lecture seule (`agentpolicy`), l'agent n'a pas le droit d'écrire : il rend le document
        comme réponse finale, et on le lit là. Le repli sur la sortie standard existait déjà. */
     const instruction = agentpolicy.sortieSurStdout(kind, copilot.COPILOT_BIN)
@@ -569,7 +569,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   }
   const brouillonRel = `${workRel}/brouillon-review.md`;
   function poserBrouillon(brouillon) {
-    if (!enDemo) fs.writeFileSync(path.join(cwd, brouillonRel), brouillon, 'utf8');
+    if (!enDemo) ecrireSousRacine(cwd, brouillonRel, { contenu: brouillon });
     return brouillonRel;
   }
   async function controler(aControler) {
