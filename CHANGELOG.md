@@ -175,6 +175,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - **Domain agents: a quieter card.** Version, size in tokens and age are now one discreet line instead of a row of filled badges; only what calls for action (unverified paths, gaps, a version to validate) stays in colour.
 
 ### Fixed
+- **Git → Local repository: a conflict on a submodule pointer can be resolved.** *Resolve* failed with “git cat-file -s … could not get object info”; it now shows the commit each side points to (with its subject when the submodule is checked out) and keeps the one you pick. The submodule folder itself does not move: update it from the Submodules tab if needed.
 - **Repository groups are offered again when creating a session and in Git → Actions.** Their buttons (one click adds every repository of the group) only appeared after visiting the settings in the same page; they now load with the repositories.
 - **Verify a branch: repository names show again when opened from Notes → Period or the palette.** On a page that had not visited Git yet, the rows read “#1” instead of the project.
 - **Notes: “!217” in a quick capture or the todo bar links the merge request again on a page that never opened Reviews.** The link was silently dropped.

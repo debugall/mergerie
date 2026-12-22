@@ -267,6 +267,40 @@ describe('Git → Dépôt local → Sous-modules', { skip: dispo ? false : MSG_N
     } finally { git(dir, ['checkout', '-q', '--', '.gitmodules']); }
   });
 
+  /* UN CONFLIT SUR LE POINTEUR : chaque branche fait pointer `lib/sub` sur un autre commit. Le SHA de l'index désigne
+     un commit du SOUS-MODULE, absent du parent : lu comme un fichier, `cat-file -s` échouait (« could not get object
+     info ») et « Résoudre » ne s'ouvrait pas. */
+  test('un conflit sur le pointeur d’un sous-module s’ouvre et se résout d’un côté', async () => {
+    git(sub, ['reset', '-q', '--hard']); git(sub, ['clean', '-fdq']);
+    git(dir, ['reset', '-q', '--hard']);
+    const pointer = (ref) => { git(dir, ['update-index', '--cacheinfo', `160000,${sha[ref]},lib/sub`]); git(dir, ['commit', '-q', '-m', `sub → ${ref}`]); };
+    git(dir, ['checkout', '-q', '-b', 'sm-gauche']); pointer('v1.0.0');
+    git(dir, ['checkout', '-q', 'main']); pointer('v1.2.0');
+    assert.throws(() => git(dir, ['merge', '-q', '--no-edit', 'sm-gauche']), 'le merge s’arrête en conflit');
+    try {
+      const r = await app.api('GET', `/api/git/atelier/conflit?root_id=${idRacine}&name=proj&path=lib/sub`);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(r.body.texte, false);
+      assert.equal(r.body.sous_module.ours.sha, sha['v1.2.0']);
+      assert.equal(r.body.sous_module.theirs.sha, sha['v1.0.0']);
+      assert.equal(r.body.sous_module.ours.sujet, 'outil 3', 'le sujet, lu dans le sous-module extrait');
+
+      // À l'écran : les deux boutons disent le commit qu'ils posent.
+      await page.evaluate(() => atlFusionOuvrir('lib/sub'));   // eslint-disable-line no-undef
+      await page.waitForFunction((court) => /sous-module/i.test((document.querySelector('#atlFusionModal .atl-fus-binaire') || {}).textContent || '')
+        && document.querySelector('#atlFusionModal [data-fus-garder="theirs"]').textContent.includes(court), sha['v1.0.0'].slice(0, 8));
+      await page.locator('#atlFusionModal [data-fus-garder="theirs"]').click();
+      await page.waitForSelector('#confirmModal:not([hidden])');
+      await page.locator('#confirmOk').click();
+      await surDisque(() => !git(dir, ['ls-files', '-u', '--', 'lib/sub']).trim(), 'le conflit est résolu');
+      assert.match(git(dir, ['ls-files', '-s', '--', 'lib/sub']), new RegExp(`^160000 ${sha['v1.0.0']} 0\tlib/sub`), 'le pointeur de droite, à l’étage 0');
+    } finally {
+      try { git(dir, ['merge', '--abort']); } catch { /* déjà terminé */ }
+      git(dir, ['checkout', '-q', 'main']);
+      git(dir, ['branch', '-q', '-D', 'sm-gauche']);
+    }
+  });
+
   test('aucune erreur JavaScript', () => {
     assert.deepEqual(erreurs, []);
   });
