@@ -2821,7 +2821,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     *Afficher*, tel qu'il est sur une autre branche, locale ou distante, sans s'y placer — et
     **Historique**, le même historique de fichier que ci-dessous, dans le même volet. Un fichier en
     conflit propose **Résoudre…**, un fichier modifié **Voir la modification** (l'onglet Modifications,
-    sur lui).
+    sur lui). L'inverse existe : depuis le diff d'un fichier dans Modifications, **Fichier entier** l'ouvre ici,
+    choisi et visible dans l'arbre, avec tout son contenu sur le disque.
   - **Rechercher** — un texte dans **le contenu de tous les fichiers** du dépôt, suivis et nouveaux (pas les
     ignorés ni les binaires), par `git grep`. Texte exact par défaut ; **Aa** respecte la casse, **Mot** ne
     garde que les mots entiers, **.*** passe en expression régulière ; le second champ filtre les fichiers

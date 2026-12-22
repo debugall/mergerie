@@ -105,6 +105,8 @@ function atlArbListeRendre() {
   }
   ATL_ARB.noeuds = new Map();
   box.innerHTML = note + atlArbEnfantsHtml(buildTree(tous), '');
+  const actif = ATL_ARB.reveler && $('.atl-arb-fichier.active', box);
+  if (actif) { actif.scrollIntoView({ block: 'nearest' }); ATL_ARB.reveler = false; }
 }
 
 /* RECHERCHE DE FICHIER À LA INTELLIJ : les lettres tapées, dans l'ordre, pas forcément côte à côte (« packj » trouve
@@ -182,6 +184,16 @@ function atlFlouHtml(t) {
     return h;
   };
   return `<span class="atl-flou-nom">${morceau(coupe, p.length)}</span>${coupe ? ` <span class="atl-flou-dossier">${morceau(0, coupe - 1)}</span>` : ''}`;
+}
+
+/* DEPUIS MODIFICATIONS, « Voir le fichier entier » : l'onglet Fichiers, ce fichier choisi, son contenu sur le disque.
+   Le filtre est vidé et ses dossiers ouverts — sinon il pourrait être choisi sans être visible dans l'arbre —, et la
+   liste le fait défiler jusqu'à lui une fois dessinée (`reveler`). « Voir la modification » fait le chemin inverse. */
+function atlArbOuvrirFichier(chemin) {
+  Object.assign(ATL_ARB, { choisi: chemin, vue: 'contenu', ref: '', q: '', reveler: true });
+  const parts = chemin.split('/');
+  for (let i = 1; i < parts.length; i += 1) ATL_ARB.dirs[parts.slice(0, i).join('/')] = true;
+  atlAllerOnglet('fichiers');
 }
 
 function atlArbChoisir(chemin) {

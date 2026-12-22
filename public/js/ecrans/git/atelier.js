@@ -402,6 +402,7 @@ async function atlOuvrirFichier(chemin) {
       <span class="atl-detail-actions">
         ${f.nonIndexe ? `<button type="button" class="btn btn-sm" data-atl-un="indexer"${atlBulle('stage', `git add -A -- ${atlListe(f.orig ? [f.path, f.orig] : [f.path])}`)}>${esc(tr('git.atelier.stage'))}</button>` : ''}
         ${f.indexe ? `<button type="button" class="btn btn-sm" data-atl-un="desindexer"${atlBulle('unstage', `git reset -q -- ${atlListe(f.orig ? [f.path, f.orig] : [f.path])}`)}>${esc(tr('git.atelier.unstage'))}</button>` : ''}
+        ${f.nature !== 'supprime' ? `<button type="button" class="btn btn-sm" data-atl-entier="${esc(f.path)}"${atlBulle('file-whole', `cat ${atlQuote(f.path)}`)}>${svgIco('doc')}<span>${esc(tr('git.atelier.file-whole'))}</span></button>` : ''}
         ${f.nature !== 'nouveau' && f.nature !== 'ajoute' ? `<button type="button" class="btn btn-sm" data-atl-histo="${esc(f.orig || f.path)}"${atlBulle('file-history', `git log --follow --branches --remotes --tags HEAD -- ${atlQuote(f.orig || f.path)}`)}>${svgIco('clock')}<span>${esc(tr('git.atelier.file-history'))}</span></button>` : ''}
         <button type="button" class="btn btn-sm btn-danger" data-atl-un="annuler"${atlBulle('discard', atlCmdsAnnuler([f.path]))}>${svgIco('reset')}<span>${esc(tr('git.atelier.discard-file'))}</span></button>
       </span>
@@ -632,6 +633,7 @@ $('#atlCorps') && $('#atlCorps').addEventListener('click', (e) => {
   if (cible.dataset.atlFusion) { atlFusionOuvrir(cible.dataset.atlFusion); return; }
   if (cible.dataset.atlGarder) { atlFusGarder(cible.dataset.atlGarder, cible, cible.dataset.path); return; }
   if (cible.dataset.atlHisto) { atlHistoriqueFichier(cible.dataset.atlHisto); return; }
+  if (cible.dataset.atlEntier) { atlArbOuvrirFichier(cible.dataset.atlEntier); return; }
   if (cible.id === 'atlCommit') { atlCommiter(cible); return; }
   if (cible.dataset.atlRetablir) { atlRetablir(cible.dataset.atlRetablir, cible); return; }
   if (cible.dataset.atlDiffReplier !== undefined) { atlDiffReplier(cible); return; }

@@ -1014,6 +1014,36 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await relire();
   });
 
+  /* « FICHIER ENTIER » depuis le diff de Modifications : l'onglet Fichiers, ce fichier choisi et visible (dossier fermé
+     à la main rouvert, filtre vidé), tout son contenu sur le disque ; « Voir la modification » ramène au diff. */
+  test('depuis un diff, « Fichier entier » ouvre le fichier dans l’onglet Fichiers, et l’on en revient', async () => {
+    const rel = 'entier/profond/long.txt';
+    fs.mkdirSync(path.join(dir, 'entier/profond'), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), Array.from({ length: 300 }, (_, i) => `ligne ${i + 1}`).join('\n') + '\n');
+    try {
+      // Le dossier fermé à la main et un filtre qui ne le montre pas : le geste doit lever les deux.
+      await onglet('fichiers');
+      await page.locator('#atlArbQ').fill('rien-ne-correspond');
+      await page.evaluate(() => { ATL_ARB.dirs.entier = false; });   // eslint-disable-line no-undef
+      await relire();
+      await onglet('modifs');
+      await ligne(rel).locator('.atl-ouvrir').click();
+      await page.locator('#atlDetail [data-atl-entier]').click();
+      await page.waitForSelector('#atlCorps [data-atab="fichiers"].active');
+      const choisi = page.locator(`#atlArbre [data-arb-path="${rel}"].active`);
+      await choisi.waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#atlArbQ').inputValue(), '', 'filtre vidé');
+      await page.waitForFunction(() => /ligne 300$/.test((document.querySelector('#atlArbVue .atl-fich-code') || {}).textContent || ''));
+      assert.match(await page.locator('#atlArbVue .atl-fich-code').textContent(), /^ligne 1\n/);
+
+      await page.locator('#atlArbDetail [data-arb-modif]').click();
+      await page.waitForSelector('#atlCorps [data-atab="modifs"].active');
+      await page.waitForFunction(() => [...document.querySelectorAll('#atlDetail .dl-row.add')].some((r) => r.textContent.includes('ligne 300')));
+    } finally {
+      fs.rmSync(path.join(dir, 'entier'), { recursive: true, force: true });
+    }
+  });
+
   test('aucune erreur JavaScript', () => {
     assert.deepEqual(erreurs, []);
   });

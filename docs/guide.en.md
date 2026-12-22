@@ -2701,7 +2701,8 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     two views: **Content**, numbered and **highlighted** as in the merge request viewer — the one on disk,
     or, through the *Show* choice, as it is on another branch, local or remote, without checking it out —
     and **History**, the same file history as below, in the same pane. A file in conflict offers
-    **Resolve…**, a modified one **See the change** (the Changes tab, on that file).
+    **Resolve…**, a modified one **See the change** (the Changes tab, on that file). The other way round: from a
+    file's diff in Changes, **Whole file** opens it here, selected and visible in the tree, with its whole content on disk.
   - **Search** — a text in **the content of every file** of the repository, tracked and new (not ignored
     nor binary ones), through `git grep`. Exact text by default; **Aa** matches case, **Word** keeps whole
     words only, **.*** switches to a regular expression; the second field filters the files (`*.js`,
