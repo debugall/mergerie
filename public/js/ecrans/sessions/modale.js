@@ -67,9 +67,9 @@ function applyKindToModal(kind) {
   /* « Partager avec l'équipe » vaut pour LES TROIS SAVEURS — une question libre se partage
      comme une session de codage —, mais seulement quand il y a une équipe. */
   majCasePartageSession();
-  /* Le combo Agent est MASQUÉ hors dépôt et en question libre — un profil parle de dépôts, et
-     il n'y en a pas. Le champ reste dans le formulaire unique : il est simplement ignoré là. */
-  const agRow = $('#taskAgentRow'); if (agRow) agRow.hidden = isLocal || isAsk;
+  /* La ligne Agent : seulement quand un agent porte la session, jamais hors dépôt ni en question libre — un profil
+     parle de dépôts, et il n'y en a pas. La connaissance jointe suit (masquée pour un run d'agent). */
+  majLigneAgentSession();
   const skRow = $('#taskSkillsRow'); if (skRow) skRow.hidden = isAsk;
   const ta = $('#taskForm').prompt;
   ta.placeholder = isAsk ? tr('ask.prompt-ph')
@@ -318,6 +318,7 @@ async function openTaskModal(kind = taskKind) {
   /* A18 — un essai n'est valable que pour LA session qu'on ouvre : sans cet oubli, la suivante
      repartirait avec un profil que personne n'a redemandé (le piège des skills cochés, §5.6). */
   essaiAgent = null;
+  oublierAgentSession();   // une session neuve est ordinaire : un agent se pose APRÈS, par qui l'a lancé
   const bandeauEssai = $('#taskAgentEssai');
   if (bandeauEssai) bandeauEssai.hidden = true;
   const f = $('#taskForm');
@@ -381,6 +382,7 @@ function showTaskModal() {
   majVisibiliteRepetition();   // l'édition d'une session ordinaire n'a pas de « Répéter »
   majBoutonChaine();           // « Enregistrer et démarrer la chaîne » : l'édition qui le permet, aucune autre ouverture
   majChampChantier();          // le champ « Chantier » : la préselection de l'appelant, ou vide
+  majChampConnaissance();      // la connaissance jointe : vide ; une édition la repose après
   majSourceModale(taskKind);   // la bascule dépôts / dossiers locaux : à la création d'une session de codage seulement
   $('#taskModal').hidden = false;
   majCroisementsSession();   // ce que les dépôts cochés portent comme MR ouvertes

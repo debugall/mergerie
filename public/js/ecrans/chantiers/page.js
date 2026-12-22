@@ -14,7 +14,7 @@ const chantierLienMr = (m) => `#/reviews/${m.id}`;
 /* L'infobulle de « Nouvelle session dans ce chantier » : un résumé de ce que le chantier transmettra. */
 function chantierTitreNouvelleSession(ap) {
   const a = ap || { n: 0, epinglees: 0, omises: 0 };
-  if (!a.n) return (a.cartes || []).length ? tr('chantier.ui.ns-carte') : tr('chantier.ui.ns-aucune');
+  if (!a.n) return tr('chantier.ui.ns-aucune');
   return tr('chantier.ui.ns-titre', { n: a.n, count: a.n })
     + (a.epinglees ? tr('chantier.ui.ns-epinglees', { n: a.epinglees, count: a.epinglees }) : '')
     + (a.omises ? tr('chantier.ui.ns-omises', { n: a.omises, count: a.omises }) : '');

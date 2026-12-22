@@ -32,8 +32,8 @@ try { db.exec('ALTER TABLE workspace ADD COLUMN shared INTEGER NOT NULL DEFAULT 
 try { db.exec("ALTER TABLE workspace ADD COLUMN accepted_json TEXT NOT NULL DEFAULT '[]'"); } catch { /* déjà là */ }
 // Les pages Confluence du chantier : [{ url, title, added_by, added_at }]. Lues seulement quand une question les joint.
 try { db.exec("ALTER TABLE workspace ADD COLUMN confluence_json TEXT NOT NULL DEFAULT '[]'"); } catch { /* déjà là */ }
-/* L'agent de domaine du chantier, par son uid (partagé, l'id entier désignerait autre chose chez le voisin) : l'index de
-   sa carte part avec les décisions dans chaque session du chantier. Absent de ce poste, il est montré absent, rien de plus. */
+/* L'agent de domaine du chantier, par son uid (partagé, l'id entier désignerait autre chose chez le voisin) : la fenêtre
+   de session PROPOSE de joindre sa connaissance, sans l'imposer. Absent de ce poste, il est montré absent, rien de plus. */
 try { db.exec('ALTER TABLE workspace ADD COLUMN agent_uid TEXT'); } catch { /* déjà là */ }
 /* LA QUESTION LIBRE posée depuis un chantier (la table `question` vit plus haut, tranche 04) :
    - `ask_questions` : l'IA peut s'arrêter pour demander une précision, comme une exploration ;

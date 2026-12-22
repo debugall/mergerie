@@ -28,6 +28,7 @@ const decisionsChantier = require('../notes/chantiers-decisions');
 const { nonceRun } = require('../core/nonfiable');
 const questions = require('../agent/questions');
 const pieces = require('../agent/pieces');
+const connaissanceJointe = require('../agent/connaissance-jointe');
 const { t } = require('../core/i18n');
 
 const now = () => new Date().toISOString();
@@ -167,7 +168,9 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
      dossier de l'utilisateur — y déposer des fichiers de travail y laisserait des traces que
      personne n'a demandées. La règle « consigne initiale + suivi en cours » vit dans
      `pieces.js`, partagée avec les autres saveurs. */
-  const imgBlock = pieces.blocPrompt('local', taskId, { ids: opts.imageIds, onLog });
+  const imgBlock = pieces.blocPrompt('local', taskId, { ids: opts.imageIds, onLog })
+    // La connaissance jointe : désignée là où elle est rangée, rien n'est déposé dans le dossier de l'utilisateur.
+    + connaissanceJointe.bloc(task, { onLog });
 
   // Suivi : même esprit que `taskrunner.runTaskFollowup`, sans la mention de git
   // (ici l'IA travaille EN PLACE, il n'y a ni branche ni commit précédent).

@@ -1,6 +1,6 @@
 'use strict';
 /* Agents — lancer, choisir un agent dans la modale, le filtre par agent, l'enquêteur (B9), câblages. */
-// @expose agentChoisiDansModale, detecterTrace, enqueterSurTexte, essaiAgent, lancerAgentDepuisPalette, ouvrirSessionsAgent, poserAgentRelu, poserFiltreAgent, rendreComboAgentSession, rendreComboFiltreAgent
+// @expose majLigneAgentSession, oublierAgentSession, agentChoisiDansModale, detecterTrace, enqueterSurTexte, essaiAgent, lancerAgentDepuisPalette, ouvrirSessionsAgent, poserAgentRelu, poserFiltreAgent, rendreComboAgentSession, rendreComboFiltreAgent
 /* ---------- Lancer ---------- */
 
 async function agentDemander(a) {
@@ -30,6 +30,7 @@ function appliquerAgent(a) {
   if (h) { h.value = String(a.id); h.dataset.label = a.name; }
   const champ = box && box.querySelector('[data-combo="taskAgentVal"]');
   if (champ) { champ.value = a.name; champ.title = a.name; }
+  majLigneAgentSession();
   if (!a.id) return;
   const d = (() => { try { return JSON.parse(a.defaults_json || '{}'); } catch { return {}; } })();
   const f = $('#taskForm');
@@ -85,10 +86,30 @@ function poserAgentRelu(t) {
   if (champ) {
     champ.value = nom;
     champ.title = nom;
-    // Agent supprimé : le nom reste lisible, mais on ne peut plus le choisir de nouveau.
-    champ.disabled = !!(nom && !t.agent_id);
   }
+  majLigneAgentSession();
 }
+
+/* LA LIGNE « AGENT » de la fenêtre : visible seulement quand un agent porte la session (ouverte depuis un agent, ou
+   relue), toujours en lecture — on ne choisit plus un agent ici. Hors dépôt et en question libre, jamais. */
+function majLigneAgentSession() {
+  const row = $('#taskAgentRow');
+  if (!row) return;
+  const h = $('#taskAgentBox .taskAgentVal');
+  const champ = $('#taskAgentBox [data-combo="taskAgentVal"]');
+  if (champ) champ.disabled = true;
+  row.hidden = !(h && (h.value || h.dataset.label)) || taskKind === 'local' || taskKind === 'ask';
+  majVisibiliteConnaissance();
+}
+function oublierAgentSession() {
+  rendreComboAgentSession();
+  const h = $('#taskAgentBox .taskAgentVal');
+  const champ = $('#taskAgentBox [data-combo="taskAgentVal"]');
+  if (h) { h.value = ''; h.dataset.label = ''; }
+  if (champ) { champ.value = ''; champ.title = ''; }
+  majLigneAgentSession();
+}
+onEl($('#taskAgentRetirer'), 'click', oublierAgentSession);
 
 /* Le filtre par agent de la liste Dev IA. Rendu une fois : la liste, elle, se redessine
    toutes les secondes et demie, et recréer le combo à chaque fois emporterait la saisie. */

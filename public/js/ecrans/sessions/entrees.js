@@ -349,6 +349,7 @@ async function openTaskEdit(id, { chaine = false } = {}) {
        NOM sur la session : on l'affiche quand même, et le combo reste inerte — sinon la
        relecture d'une session ancienne perdrait l'information sans rien dire. */
     poserAgentRelu(t);
+    majChampConnaissance(t);
   } catch (e) { toast(explainError(e.message), true); }
 }
 
@@ -418,6 +419,7 @@ async function dupliquerTask(id, { rejeu = false } = {}) {
      cases, vérificateur — sauf le profil d'agent : la copie d'un run de l'enquêteur repartait
      en session ordinaire, sans son rôle, ses outils ni ses skills, et rien ne le disait. */
   poserAgentRelu(t);
+  majChampConnaissance(t);   // la connaissance jointe se copie aussi
   if (f.session_id) f.session_id.value = '';
   $('#taskModalTitle').textContent = tr(rejeu ? 'task.replay.title' : decale ? 'task.duplicate.title' : 'task.duplicate.title-explore');
   if (rejeu) {

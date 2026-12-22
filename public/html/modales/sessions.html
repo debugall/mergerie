@@ -61,9 +61,20 @@
                  session ordinaire, et l'on chercherait ensuite pourquoi elle se comporte
                  autrement. -->
             <p id="taskAgentEssai" class="field-note" hidden></p>
-            <label id="taskAgentRow"><span data-i18n="agents.task.agent">Agent (optionnel)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.task.agent-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
-                <div id="taskAgentBox"></div>
-            </label>
+            <!-- L'AGENT N'EST PLUS UN CHOIX DE LA FENÊTRE : on lance un agent depuis l'onglet Agents (Demander, Coder),
+                 « Enquêter » ou la palette. La ligne n'apparaît que pour une session ouverte ainsi (ou relue) : elle dit
+                 ce que ça change, et « Retirer l'agent » en refait une session ordinaire. -->
+            <div id="taskAgentRow" class="task-agent-row" hidden><span data-i18n="agents.task.agent">Agent</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.task.agent-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <div class="task-agent-ligne"><div id="taskAgentBox"></div>
+                <button type="button" id="taskAgentRetirer" class="btn btn-sm btn-ghost" data-i18n="agents.task.agent-retirer">Retirer l'agent</button></div>
+                <p class="field-note" data-i18n="agents.task.agent-note">Une session d'agent ne pousse pas d'elle-même : ni vérificateur, ni « Planifier d'abord ».</p>
+            </div>
+            <!-- LA CONNAISSANCE D'UN AGENT DE DOMAINE, jointe à une session ordinaire (`sessions/connaissance.js`). -->
+            <div id="taskConnaissanceRow" class="task-connaissance-row">
+                <span data-i18n="task.connaissance.label">Connaissance de domaine à joindre (facultatif)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="task.connaissance.tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <div id="taskConnaissanceBox"></div>
+                <p id="taskConnaissanceSuggestion" class="field-note task-connaissance-suggestion" hidden></p>
+            </div>
             <!-- OÙ L'IA CODE : un dépôt de la forge (clone, branche, push, MR) ou un dossier de ce poste (en place). Une
                  seule fenêtre de codage ; le choix bascule la saveur sans perdre le titre ni la demande. À la création. -->
             <div id="taskSourceSwitch" class="segmented task-source-switch" role="group" hidden>

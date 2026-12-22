@@ -17,7 +17,6 @@ const { t } = require('../core/i18n');
 const identite = require('../core/identite');
 const { nonFiable } = require('../core/nonfiable');
 const chantiers = require('./chantiers');
-const knowledge = require('../agent/knowledge');
 
 const SOURCES = ['manuelle', 'question', 'review', 'session'];
 const BUDGET_DEFAUT = 2000;
@@ -164,29 +163,13 @@ function blocPour(genre, id, { repoIds = [], index = null } = {}) {
  */
 function apercu(uid, { repoIds = [] } = {}) {
   const w = chantiers.parUid(String(uid || ''));
-  if (!w || w.status !== 'actif') return { texte: '', n: 0, epinglees: 0, omises: 0, chantiers: [], cartes: [] };
+  if (!w || w.status !== 'actif') return { texte: '', n: 0, epinglees: 0, omises: 0, chantiers: [] };
   return blocDe([{ uid: w.uid, name: w.name }], 'task', repoIds);
-}
-
-/* LA CARTE DU DOMAINE d'un chantier rattaché à un agent de domaine : l'INDEX seulement (dépôts, rôles, premiers
-   chemins), comme pour une review — de quoi savoir où regarder sans recopier le document à chaque passe. Pas pour une
-   MR : la review choisit déjà les cartes que son diff touche (B7), la même carte n'y entre pas deux fois. */
-function cartesDe(ws, genre) {
-  if (genre === 'mr') return [];
-  const out = [];
-  for (const w of ws) {
-    const a = chantiers.agentDe(chantiers.parUid(w.uid));
-    const ag = a && db.prepare('SELECT * FROM agent WHERE id = ?').get(a.id);
-    let idx = '';
-    try { idx = ag ? knowledge.indexFor(ag) : ''; } catch { idx = ''; }
-    if (idx) out.push({ uid: w.uid, name: ag.name, idx });
-  }
-  return out;
 }
 
 /* `ws` : les chantiers (`{ uid, name }`) dont l'objet relève ; `genre` décide si les décisions de review valent. */
 function blocDe(ws, genre, repoIds = []) {
-  if (!ws.length) return { texte: '', n: 0, epinglees: 0, omises: 0, chantiers: [], cartes: [] };
+  if (!ws.length) return { texte: '', n: 0, epinglees: 0, omises: 0, chantiers: [] };
   const refs = new Set(repoIds.map(repoRef).filter(Boolean));
   /* Une décision issue d'un constat de review ne vaut QUE pour la review : sa portée est l'empreinte
      du constat et son fichier, une session de codage n'a rien à en faire. */
@@ -212,28 +195,19 @@ function blocDe(ws, genre, repoIds = []) {
     retenues.push(x);
     taille += l.length;
   }
-  const cartes = cartesDe(ws, genre);
-  /* NI DÉCISION À TRANSMETTRE (le chantier n'en a pas, ou aucune ne vaut pour ces dépôts) NI CARTE DE DOMAINE :
-     RIEN n'entre dans le prompt — ni la consigne, ni le nom et le but du chantier. Un en-tête seul ne disait rien
+  /* AUCUNE DÉCISION À TRANSMETTRE (le chantier n'en a pas, ou aucune ne vaut pour ces dépôts) : RIEN n'entre
+     dans le prompt — ni la consigne, ni le nom et le but du chantier. Un en-tête sans décision ne disait rien
      d'utile à l'agent et lui coûtait du contexte. */
-  if (!retenues.length && !cartes.length) return { texte: '', n: 0, epinglees: 0, omises: 0, chantiers: ws, cartes: [] };
+  if (!retenues.length) return { texte: '', n: 0, epinglees: 0, omises: 0, chantiers: ws };
   const parChantier = ws.map((w) => {
     const complet = chantiers.parUid(w.uid);
     const lignes = retenues.filter((x) => x.w.uid === w.uid).map(ligneDe);
-    const carte = cartes.find((c) => c.uid === w.uid);
-    // Sans décision transmise, seul un chantier qui a une carte a quelque chose à dire.
-    if (!retenues.length && !carte) return '';
     const entete = t('chantier.prompt.entete', { name: w.name, goal: complet && complet.goal ? complet.goal : '—' });
-    const morceaux = [entete];
-    if (retenues.length) morceaux.push(lignes.length ? nonFiable(t('chantier.prompt.etiquette'), lignes.join('\n')) : t('chantier.prompt.aucune'));
-    /* Le nom de l'agent vient du dépôt partagé : il ne sort pas de l'enveloppe (l'index commence par `# <nom>`, dedans). */
-    if (carte) morceaux.push(`${t('chantier.prompt.carte')}\n${nonFiable('carte du domaine', carte.idx)}`);
-    return morceaux.join('\n');
-  }).filter(Boolean);
+    return `${entete}\n${lignes.length ? nonFiable(t('chantier.prompt.etiquette'), lignes.join('\n')) : t('chantier.prompt.aucune')}`;
+  });
   const omises = toutes.length - retenues.length;
-  const texte = [retenues.length ? t('chantier.prompt.consigne') : t('chantier.prompt.consigne-carte'), ...parChantier,
-    omises ? t('chantier.prompt.omises', { n: omises }) : ''].filter(Boolean).join('\n\n');
-  return { texte, n: retenues.length, epinglees: retenues.filter((x) => x.d.pinned).length, omises, chantiers: ws, cartes: cartes.map((c) => c.name) };
+  const texte = [t('chantier.prompt.consigne'), ...parChantier, omises ? t('chantier.prompt.omises', { n: omises }) : ''].filter(Boolean).join('\n\n');
+  return { texte, n: retenues.length, epinglees: retenues.filter((x) => x.d.pinned).length, omises, chantiers: ws };
 }
 
 /**

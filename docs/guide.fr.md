@@ -1823,6 +1823,17 @@ l'auto-push est forcé à zéro sur toute session portée par un agent. Un agent
 dépôt : il lui est donné, ou il le trouve avec une preuve et le dit. Un agent ne traite pas les échanges
 entre humains.
 
+**Lancer un agent, ou seulement joindre sa connaissance.** Un agent se lance depuis cet onglet (*Demander*,
+*Coder*), depuis *Enquêter* ou la palette : la fenêtre de session montre alors son nom en lecture, avec ce que
+ça change — pas de push automatique, donc ni vérificateur ni « Planifier d'abord » —, et **Retirer l'agent** en
+refait une session ordinaire. La fenêtre ne propose plus de choisir un agent. Pour qu'une session **ordinaire**
+sache où regarder, le champ **Connaissance de domaine à joindre** (codage, exploration, hors dépôt ; vide par
+défaut) lui donne la carte d'un agent de domaine : le document actif en fichier — dans le dossier interne du
+clone, exclu de git, ou par son chemin rangé hors dépôt, rien n'étant déposé dans ton dossier — et son index dans
+le prompt, sous enveloppe de donnée non fiable. La session garde son push, son vérificateur et « Planifier
+d'abord » ; ses suivis reçoivent la carte aussi. Une session partagée l'emporte ; chez un collègue qui n'a pas
+l'agent, rien n'est joint et le journal le dit.
+
 #### Les deux exemples livrés
 - **Enquêteur d'incident** — on lui colle une trace, un log, un extrait de ticket. Il la cherche dans
   **tous les clones** avec un sous-agent `chercheur` par dépôt, puis nomme le dépôt, le fichier et la
@@ -4779,11 +4790,10 @@ atteint.
 Depuis une epic (ou un ticket qui en a une), **Jira → Créer un chantier** ouvre le formulaire prérempli.
 
 **Agent de domaine** (facultatif) : un combo à recherche parmi les [agents de domaine](#les-agents-de-domaine). Choisi, son nom
-s'affiche sous les critères de la page et ouvre sa connaissance ; surtout, **l'index de sa carte** — les dépôts,
-leur rôle, les premiers chemins qui comptent — part avec les décisions dans chaque session, question et plan du
-chantier, pour que l'agent sache où regarder. L'index seulement : le document entier reste dans l'onglet Agents.
-Une review n'en reçoit pas de plus, elle choisit déjà les cartes que son diff touche. Un chantier partagé emporte
-son agent ; chez un collègue qui ne l'a pas, la page le dit « absent de ce poste » et rien ne casse.
+s'affiche sous les critères de la page et ouvre sa connaissance ; surtout, la fenêtre de session ouverte avec le
+chantier **propose** de joindre sa connaissance (« Le chantier … a un agent de domaine : + Nom »), d'un clic. Rien
+n'est joint d'office : toutes les sessions du chantier n'en ont pas l'usage. Un chantier partagé emporte son
+agent ; chez un collègue qui ne l'a pas, la page le dit « absent de ce poste » et rien ne casse.
 
 La composition se **calcule à l'ouverture**, en SQL, sans IA ni réseau : une MR dont la clé de ticket ou la
 branche correspond entre seule ; une session y entre par sa clé Jira, la branche d'une de ses cibles ou la
@@ -4896,9 +4906,9 @@ peut pas réécrire le protocole). Une session dans **deux** chantiers reçoit l
 nom, mais sous **un seul budget commun** (*Réglages → Sessions IA → Décisions de chantier dans un prompt*,
 2 000 caractères par défaut) : les épinglées d'abord, puis les plus récemment confirmées ; une ligne dit
 combien sont restées de côté. La carte de session dit « 3 décisions du chantier transmises ». **Sans décision
-à transmettre** — le chantier n'en a aucune, ou aucune ne vaut pour les dépôts de la session — ni agent de
-domaine, **rien** n'entre dans le prompt : ni consigne, ni nom, ni but du chantier. Avec un agent de domaine,
-l'index de sa carte part seul, sous sa propre consigne.
+à transmettre** — le chantier n'en a aucune, ou aucune ne vaut pour les dépôts de la session —,
+**rien** n'entre dans le prompt : ni consigne, ni nom, ni but du chantier. L'agent de domaine du chantier n'y
+ajoute rien : sa connaissance se joint dans la fenêtre de session.
 
 **D'où viennent les décisions** — toujours validées par un humain :
 

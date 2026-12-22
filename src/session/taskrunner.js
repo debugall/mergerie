@@ -21,6 +21,7 @@ const planJira = require('./plan');
 const jiraplan = require('../integrations/jiraplan');
 const jiraspec = require('../integrations/jiraspec');
 const { avecConsignes, avecChantier, blocPerimetre } = require('../core/prompts');
+const connaissanceJointe = require('../agent/connaissance-jointe');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const agentpass = require('../agent/pass');
 const protocol = require('../agent/protocol');
@@ -124,9 +125,12 @@ function syncTaskStatus(taskId) {
 /* Les pièces jointes de la session, copiées dans le dossier de travail de l'agent : il ne voit
    que son clone. La règle « consigne initiale + suivi en cours » vit dans `pieces.js`, partagée
    avec les trois autres saveurs. */
+/* Les pièces jointes, puis la connaissance d'un agent de domaine jointe à la session (une pièce de plus, écrite par
+   Mergerie) : codage, exploration et session commune passent tous par ici, premières passes comme suivis. */
 function attachImages(task, cwd, onLog, { imageIds } = {}) {
   ensureDir(path.join(cwd, WORK_REL));
-  return pieces.blocPrompt('task', task.id, { ids: imageIds, dest: cwd, sousDossier: WORK_REL, onLog });
+  return pieces.blocPrompt('task', task.id, { ids: imageIds, dest: cwd, sousDossier: WORK_REL, onLog })
+    + connaissanceJointe.bloc(task, { dest: cwd, sousDossier: WORK_REL, onLog });
 }
 
 /* ---------- Réconcilier l'état affiché avec l'état réel des branches ----------

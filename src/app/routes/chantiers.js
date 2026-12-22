@@ -38,7 +38,11 @@ app.get('/api/workspaces', wrap((req, res) => {
 }));
 /* L'index léger : « de quels chantiers actifs suis-je ? » pour les pastilles et les filtres. */
 app.get('/api/workspaces/actifs', wrap((req, res) => {
-  res.json(chantiers.lister({ statut: 'actif' }).map((w) => ({ uid: w.uid, name: w.name })));
+  // Avec son agent de domaine (s'il est sur ce poste) : la fenêtre de session propose de joindre sa connaissance.
+  res.json(chantiers.lister({ statut: 'actif' }).map((w) => {
+    const a = chantiers.agentDe(w);
+    return { uid: w.uid, name: w.name, agent: a ? { uid: a.uid, name: a.name } : null };
+  }));
 }));
 app.get('/api/workspaces/:uid', wrap((req, res) => {
   const p = chantiers.page(req.params.uid, seuils());
@@ -49,7 +53,7 @@ app.get('/api/workspaces/:uid', wrap((req, res) => {
   res.json({
     ...p, tickets: p.tickets.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })),
     tickets_sortis: p.tickets_sortis.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })), decisions: decisions.lister(p.uid),
-    apercu_session: { n: ap.n, epinglees: ap.epinglees, omises: ap.omises, cartes: ap.cartes },   // l'infobulle de « Nouvelle session »
+    apercu_session: { n: ap.n, epinglees: ap.epinglees, omises: ap.omises },   // l'infobulle de « Nouvelle session »
   });
 }));
 
@@ -82,7 +86,7 @@ app.post('/api/workspaces/:uid/blocages/restore', wrap((req, res) => {
 app.get('/api/workspaces/:uid/apercu-session', wrap((req, res) => {
   const repoIds = String(req.query.repos || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
   const ap = decisions.apercu(req.params.uid, { repoIds });
-  res.json({ texte: ap.texte, n: ap.n, epinglees: ap.epinglees, omises: ap.omises, cartes: ap.cartes });
+  res.json({ texte: ap.texte, n: ap.n, epinglees: ap.epinglees, omises: ap.omises });
 }));
 
 /* Créer : depuis zéro ou depuis une epic (le corps porte alors `criteria.epics`). Les tickets d'epic sont

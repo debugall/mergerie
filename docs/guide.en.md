@@ -1746,6 +1746,16 @@ auto-push is forced to zero on any session carried by an agent. An agent never *
 it is given one, or it finds one with evidence and says so. An agent does not handle conversations
 between humans.
 
+**Start an agent, or only attach its knowledge.** An agent is started from this tab (*Ask*, *Code*), from
+*Investigate* or the palette: the session window then shows its name read-only, with what it changes — no
+auto-push, hence no verifier and no *Plan first* —, and **Remove the agent** turns it back into an ordinary
+session. The window no longer offers to pick an agent. For an **ordinary** session to know where to look, the
+**Domain knowledge to attach** field (coding, exploration, local; empty by default) gives it a domain agent's
+map: the active document as a file — in the clone's internal folder, excluded from git, or by its stored path for
+a local session, nothing being dropped in your folder — and its index in the prompt, inside an untrusted-data
+envelope. The session keeps its push, its verifier and *Plan first*; its follow-ups get the map too. A shared
+session carries it; on a colleague's machine without the agent, nothing is attached and the log says so.
+
 #### The two shipped examples
 - **Incident investigator** — paste a trace, a log, a ticket excerpt. It searches **every clone** with
   one `chercheur` subagent per repository, then names the repository, the file and the line, with a
@@ -4558,10 +4568,9 @@ the goal is reached.
 From an epic (or a ticket that has one), **Jira → Create a workspace** opens the form prefilled.
 
 **Domain agent** (optional): a searchable combo among the [domain agents](#domain-agents). Once picked, its name
-shows under the page's criteria and opens its knowledge; above all, **the index of its map** — the repositories,
-their role, the first paths that matter — goes with the decisions into every session, question and plan of the
-workspace, so the agent knows where to look. The index only: the full document stays in the Agents tab. A review
-gets nothing more, it already picks the maps its diff touches. A shared workspace carries its agent; on a
+shows under the page's criteria and opens its knowledge; above all, the session window opened with the workspace
+**suggests** attaching its knowledge ("The workspace … has a domain agent: + Name"), in one click. Nothing is
+attached by default: not every session of the workspace needs it. A shared workspace carries its agent; on a
 colleague's machine without it, the page says "not on this machine" and nothing breaks.
 
 The content is **computed when you open it**, in SQL, with no AI and no network: an MR whose ticket key or
@@ -4673,8 +4682,8 @@ rewrite the protocol). A session in **two** workspaces receives both blocks, eac
 **one shared budget** (*Settings → AI sessions → Workspace decisions in a prompt*, 2,000 characters by
 default): pinned first, then the most recently confirmed; a line says how many were left out. The session card
 says “3 workspace decisions passed on”. **With no decision to pass on** — the workspace has none, or none
-applies to the session's repositories — and no domain agent, **nothing** goes into the prompt: no instruction,
-no workspace name or goal. With a domain agent, the index of its map goes alone, under its own instruction.
+applies to the session's repositories —, **nothing** goes into the prompt: no instruction, no workspace name or
+goal. The workspace's domain agent adds nothing there: its knowledge is attached in the session window.
 
 **Where decisions come from** — always validated by a person:
 

@@ -12,7 +12,8 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 ## [Unreleased]
 
 ### Added
-- **Workspaces: a domain agent.** *Edit* now offers a domain agent; the index of its map (repositories, roles, key paths) goes with the decisions into every session, question and plan of the workspace, and its name on the page opens its knowledge.
+- **Sessions: attach a domain agent's knowledge.** The session window has a **Domain knowledge to attach** field, empty by default, for coding, exploration and local sessions. The session stays an ordinary one — auto-push, verifier and *Plan first* unchanged — and receives the agent's map as a file plus its index in the prompt, so it knows where to look; follow-ups get it too.
+- **Workspaces: a domain agent.** *Edit* now offers a domain agent; its name on the page opens its knowledge, and the session window opened with the workspace suggests attaching that knowledge in one click — nothing is attached by default.
 - **Workspaces: when the merges happened.** Each merged MR shows the branch it went into and the day; the list title gives the first and last merge and the days between them.
 - **Git → Local repository: changes grouped by folder.** A **By folder** button lays the changed files out as a folder tree; ticking a folder ticks every file in it, subfolders included, and its box shows when only part of it is ticked.
 - **Managed mode: tokens under the organization's control.**
@@ -149,6 +150,7 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 - Outgoing-host control now resolves git addresses the way git does (`insteadOf`, push URLs, remote groups, `--all`, submodules) and treats an address whose host cannot be read — or that a browser and git would read differently — as outside the list. A relative submodule address is checked at the absolute address git derives from it.
 
 ### Changed
+- **Sessions: no more Agent field in the session window.** Picking an agent there turned the session into an agent's run (no auto-push, no verifier, no *Plan first*) without saying so. Agents are started from the Agents tab (*Ask*, *Code*), *Investigate* or the palette; a session started that way shows its agent read-only, with what it changes, and **Remove the agent** turns it back into an ordinary session. To give a session a domain's map, use *Domain knowledge to attach*.
 - **Workspaces: the page reads in tabs.** Overview, Merge requests, Tickets, Sessions, Decisions, Pages… each with its count; long lists get a text filter and a state filter (open / merged / closed, to do / in progress / done) and scroll inside their block, so a workspace with a hundred MRs no longer makes an endless page.
 - **Repository checklists no longer jump when you tick.** In the domain agent form, a ticked repository moved to the top of the list and you lost your place. The list now stays still; above it, a summary shows how many repositories are selected with one chip each (click to go to the row, × to untick), and **Ticked only** shows just the selection without unticking anything. The same summary is on the agent editor, repository groups, verifiers, Git → Explorer and plan verification lists.
 - **The documentation presents plugin extensibility without naming particular plugins.** The demo installs only the plugins listed in `MERGERIE_DEMO_PLUGINS`.

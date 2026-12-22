@@ -2653,9 +2653,14 @@ function semerChantiers() {
     JSON.stringify({ epics: ['PROJ-800'], tickets: [], branches: ['feat/PROJ-833', 'feat/PROJ-655', 'feat/PROJ-500'], repos: [], groups: [] }), at(20), at(1));
   // Le premier est partagé avec l'équipe ; le second, monté hier, pas encore.
   db.prepare('UPDATE workspace SET shared = 1 WHERE uid = ?').run(pg);
-  // Son agent de domaine : la carte « Accès base de données » part avec ses décisions dans chaque session.
+  /* Son agent de domaine : la fenêtre de session ouverte avec le chantier PROPOSE sa connaissance. La session du
+     schéma des commandes l'a jointe — elle reste ordinaire (push, vérificateur), avec la carte en plus. */
   const agentBdd = db.prepare("SELECT uid FROM agent WHERE name = 'Accès base de données' AND knowledge_prompt IS NOT NULL").get();
-  if (agentBdd) db.prepare('UPDATE workspace SET agent_uid = ? WHERE uid = ?').run(agentBdd.uid, pg);
+  if (agentBdd) {
+    db.prepare('UPDATE workspace SET agent_uid = ? WHERE uid = ?').run(agentBdd.uid, pg);
+    db.prepare(`UPDATE task SET knowledge_agent_uid = ? WHERE id = (SELECT id FROM task WHERE kind = 'code' AND agent_id IS NULL
+      AND branch = 'ai/orders-schema' ORDER BY id LIMIT 1)`).run(agentBdd.uid);
+  }
   const v34 = ulid();
   ins.run(v34, 'Version 3.4', 'Livrer la 3.4 : paiement revu, remises par paliers, alertes Slack.', 'amady',
     JSON.stringify({ epics: [], tickets: ['PROJ-845'], branches: ['feat/PROJ-720-checkout', 'feature/remise-paliers'], repos: [], groups: [] }), at(3), at(0.2));

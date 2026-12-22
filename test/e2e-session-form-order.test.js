@@ -100,10 +100,9 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'taskCommitRow',                 // …et celui du commit : ils ouvrent le formulaire
       'prompt',                        // QUOI : ce qu'on vient dire
       'taskJiraRow',                   // le ticket le remplit : il se lit contre lui
-      /* QUI la porte. Après la demande — la première chose qu'on lit reste ce qu'on vient
-         dire —, mais AVANT les dépôts : choisir un agent change les cibles, il faut donc
-         l'avoir lu avant de les regarder. */
-      'taskAgentRow',
+      /* CE QUE L'AGENT SAIT DU DOMAINE, après la demande. La ligne Agent n'apparaît que pour une session lancée
+         depuis un agent : une session ordinaire ne la montre pas. */
+      'taskConnaissanceRow',
       'taskSourceSwitch',              // OÙ : la source (dépôts de la forge ou dossiers locaux)…
       'taskReposWrap',                 // …puis les dépôts
       'groupe:task.group.after',       // APRÈS : les décisions qui changent le résultat
@@ -140,6 +139,7 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'label',                         // le message de commit attend une branche : masqué ici
       'prompt',
       'taskJiraRow',                   // le ticket remplit le prompt, hors dépôt aussi
+      'taskConnaissanceRow',           // la connaissance jointe, hors dépôt aussi
       'taskSourceSwitch',              // la source, juste avant ce qu'elle décide
       'taskLocalWrap',
       'taskLocalWarn',
@@ -165,7 +165,7 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'label',
       'prompt',
       'taskJiraRow',
-      'taskAgentRow',
+      'taskConnaissanceRow',
       'taskReposWrap',
       'taskImages',
       'taskAskQuestionsRow',

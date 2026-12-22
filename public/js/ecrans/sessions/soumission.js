@@ -121,6 +121,7 @@ async function openLocalTaskEdit(id) {
   $('#taskSubmit').innerHTML = `<svg class="ico"><use href="#i-save"/></svg>${tr('ui.save')}`;
   $('#taskSubmitOnly').hidden = true;   // on modifie une session existante : rien à créer
   showTaskModal();
+  majChampConnaissance(t);   // après l'ouverture, qui la remet à vide
   f.prompt.focus();
 }
 
@@ -345,6 +346,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
           commune: f.commune && !$('#taskCommuneRow').hidden ? f.commune.checked : false,
           cli_id: f.cli_id ? f.cli_id.value : '',
           workspace_uid: chantierChoisi(),   // le champ « Chantier » : câblé dans les trois envois
+          knowledge_agent_uid: connaissanceChoisie(),   // la connaissance jointe : idem
           ...corpsGitLocal(f),
         } }));
         await majProgrammationEdition(f, `/local-tasks/${editingTaskId}/schedule`, programmeA);
@@ -364,6 +366,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
         cli_id: f.cli_id ? f.cli_id.value : '',   // le binaire : câblé ici aussi, même raison
         skills: skillsChoisis(),                  // les skills cochés : idem, la liste s'affiche aussi hors dépôt
         workspace_uid: chantierChoisi(),          // le chantier : idem
+        knowledge_agent_uid: connaissanceChoisie(),   // la connaissance jointe : idem
         ...corpsGitLocal(f),                      // branche, message, push, MR, convergence : idem
         replays: replaysLocaux(dirs),             // un rejeu : le commit d'où chaque dossier repart
       } }));
@@ -475,6 +478,8 @@ $('#taskForm').addEventListener('submit', async (e) => {
     targets,
     // Le chantier : un rattachement manuel, à la création comme à l'édition.
     workspace_uid: chantierChoisi(),
+    // La connaissance d'un agent de domaine, jointe à une session ordinaire ; ignorée pour un run d'agent.
+    knowledge_agent_uid: connaissanceChoisie(),
     // Projets liés en lecture seule : codage seulement — une exploration n'en a pas l'usage.
     context_repos: taskKind === 'code' ? readCtxRepoRows() : undefined,
   };

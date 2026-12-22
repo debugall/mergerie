@@ -438,7 +438,7 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.locator('#chantierTickets [data-chticket-sortir="SEPA-9"]').waitFor();
   });
 
-  test('agent de domaine : choisi dans « Modifier », montré sur la page, sa carte part avec les décisions', async () => {
+  test('agent de domaine : choisi dans « Modifier », montré sur la page, proposé sans être imposé', async () => {
     const d = app.db;
     const md = path.join(app.dataDir, 'carte-paiement.md');
     fs.writeFileSync(md, '# Paiement\n\n## Périmètre\n\nLes virements et leurs rejets.\n');
@@ -481,27 +481,21 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.waitForFunction(() => document.querySelector('#chantierAgentBox .cb-search').value === 'Domaine paiement');
     await page.click('#chantierAnnuler');
 
-    // L'index de la carte part avec les décisions — mais pas dans une review, qui choisit ses cartes par le diff.
+    /* La carte ne part PAS d'office : le chantier la propose dans la fenêtre de session (`e2e-session-connaissance`).
+       La liste légère le dit ; le bloc des décisions n'en porte rien, même sans décision. */
+    const actif = (await app.api('GET', '/api/workspaces/actifs')).body.find((w) => w.uid === ws.uid);
+    assert.equal(actif.agent.name, 'Domaine paiement');
     const ap = (await app.api('GET', `/api/workspaces/${ws.uid}/apercu-session`)).body;
-    assert.deepEqual(ap.cartes, ['Domaine paiement']);
-    // Le nom de l'agent (donnée partagée) reste DANS l'enveloppe non fiable : l'index commence par lui.
-    assert.match(ap.texte, /Carte du domaine de l'agent rattaché/);
-    assert.match(ap.texte, /<<<DONNEE \w+ carte du domaine>>>\n# Domaine paiement/);
-    assert.match(ap.texte, /grp\/pay — le cœur : `src\/virement\/`/);
-    const decisionsChantier = require('../src/notes/chantiers-decisions');
-    assert.doesNotMatch(decisionsChantier.blocPour('mr', mrId).texte, /Carte du domaine/);
-
-    // Un chantier SANS décision mais avec un agent : la carte part seule, sous sa propre consigne.
+    assert.equal(ap.cartes, undefined);
+    assert.doesNotMatch(ap.texte, /carte du domaine/i);
     const seul = (await app.api('POST', '/api/workspaces', { name: 'Carte seule', agent_uid: uid })).body;
-    const ap2 = (await app.api('GET', `/api/workspaces/${seul.uid}/apercu-session`)).body;
-    assert.equal(ap2.n, 0);
-    assert.match(ap2.texte, /^CARTE DU DOMAINE/);
+    assert.equal((await app.api('GET', `/api/workspaces/${seul.uid}/apercu-session`)).body.texte, '');
     await app.api('DELETE', `/api/workspaces/${seul.uid}`);
 
     // « Aucun » le retire.
     await app.api('PUT', `/api/workspaces/${ws.uid}`, { agent_uid: '' });
     assert.equal((await lire()).agent_uid, null);
-    assert.doesNotMatch((await app.api('GET', `/api/workspaces/${ws.uid}/apercu-session`)).body.texte, /Carte du domaine/);
+    assert.equal((await app.api('GET', '/api/workspaces/actifs')).body.find((w) => w.uid === ws.uid).agent, null);
   });
 
   test('une longue liste de MR se filtre par texte et par état ; une MR cochée le reste, masquée', async () => {

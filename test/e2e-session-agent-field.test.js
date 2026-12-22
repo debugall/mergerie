@@ -296,11 +296,12 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     assert.match(r.body.prompt, /reserve/);
   });
 
-  /* ---------- Le combo Agent : présent partout, lu là où il a un sens ---------- */
+  /* ---------- La ligne Agent : un agent se lance depuis l'onglet Agents, la fenêtre le montre ---------- */
 
-  test('le combo Agent existe dans la modale de codage', async () => {
+  test('une session ordinaire n’a pas de ligne Agent, mais la connaissance de domaine à joindre', async () => {
     await ouvrirCodage();
-    assert.equal(await page.locator('#taskAgentRow').isVisible(), true);
+    assert.equal(await page.locator('#taskAgentRow').isVisible(), false);
+    assert.equal(await page.locator('#taskConnaissanceRow').isVisible(), true);
     await fermer();
   });
 
@@ -335,6 +336,13 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
       return c && c.value.length > 0;
     });
     assert.match(await page.locator('#taskAgentBox [data-combo="taskAgentVal"]').inputValue(), /Enquêteur/);
+    // En lecture : on ne choisit plus un agent ici. La connaissance jointe n'a pas de sens pour un run d'agent.
+    assert.equal(await page.locator('#taskAgentBox [data-combo="taskAgentVal"]').isDisabled(), true);
+    assert.equal(await page.locator('#taskConnaissanceRow').isVisible(), false);
+    // « Retirer l'agent » en refait une session ordinaire : la ligne part, la connaissance revient.
+    await page.click('#taskAgentRetirer');
+    await page.locator('#taskAgentRow').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#taskConnaissanceRow').isVisible(), true);
     await fermer();
   });
 

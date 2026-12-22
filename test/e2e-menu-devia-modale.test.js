@@ -156,13 +156,14 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
 
   const ATTENDU = {
     //                  dépôts local  avert. codeOnly commit agent jira  avancé skills
+    // La colonne « agent » est la connaissance de domaine à joindre : la ligne Agent ne se montre que pour un run d'agent.
     code: [true, false, false, true, true, true, true, true, true],
     explore: [true, false, false, false, false, true, true, true, true],
-    local: [false, true, true, true, false, false, true, true, true],
+    local: [false, true, true, true, false, true, true, true, true],
     ask: [false, false, false, false, false, false, false, false, false],
   };
   const BLOCS = ['#taskReposWrap', '#taskLocalWrap', '#taskLocalWarn', '#codeOnlyFields', '#taskCommitRow',
-    '#taskAgentRow', '#taskJiraRow', '#taskAdvanced', '#taskSkillsRow'];
+    '#taskConnaissanceRow', '#taskJiraRow', '#taskAdvanced', '#taskSkillsRow'];
 
   for (const [kind, attendu] of Object.entries(ATTENDU)) {
     test(`${kind} : la modale montre ce qui sert à cette saveur, et rien d’autre`, async () => {

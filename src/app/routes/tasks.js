@@ -19,6 +19,7 @@ const chaineScen = require('../../jobs/chaine-scenario');
 const git = require('../../git/git');
 const demoDiff = require('../../demo/diff');
 const tasks = require('../../agent/tasks');
+const connaissanceJointe = require('../../agent/connaissance-jointe');
 const jira = require('../../integrations/jira');
 const { gardeConfigAgent, parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { basculerPartage, exigerProprietaire, passesPayload } = require('../lib/partage');
@@ -28,6 +29,9 @@ const { targetCloneCtx, viewerFile, viewerFileDiff, viewerPayload } = require('.
 
 app.post('/api/tasks', wrap((req, res) => {
   const champs = champsDeSession(req.body || {});
+  // La connaissance d'un agent de domaine, jointe sans en faire un run d'agent ; un run d'agent a déjà la sienne.
+  // Lue AVANT de créer : un agent inconnu refuse la requête sans laisser de session à moitié faite.
+  const connaissance = champs.agentId ? null : connaissanceJointe.lireChoix((req.body || {}).knowledge_agent_uid);
   const taskId = tasks.creerTask(champs);
   // La chaîne de validation : codage, et code poussé — comme le vérificateur unique, qu'elle remplace.
   if (champs.kind === 'code' && champs.autoPush) {
@@ -44,6 +48,7 @@ app.post('/api/tasks', wrap((req, res) => {
   const cleTicket = String((req.body || {}).jira_key || '').trim().toUpperCase();
   if (champs.kind === 'code' && jira.cleValide(cleTicket)) db.prepare('UPDATE task SET jira_key = ? WHERE id = ?').run(cleTicket, taskId);
   savePiecesEtImages('task', taskId, req.body || {});
+  if (connaissance) db.prepare('UPDATE task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissance, taskId);
   chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'task', taskId);   // le champ « Chantier »
   res.json({ ...taskById(taskId), targets: taskTargets(taskId), context_repos: taskContextRepos(taskId) });
 }));
@@ -61,6 +66,9 @@ app.put('/api/tasks/:id', wrap((req, res) => {
   const tache = taskById(Number(req.params.id));
   if (!tache) throw new Error(t('err.session-introuvable'));
   const { prompt, commit_message, auto_push, images, targets, context_repos, ask_questions, session_id, verifier_id, label } = req.body || {};
+  // Absent du corps, on garde ; '' la retire ; lue avant toute écriture, comme à la création.
+  const connaissanceEdit = (req.body || {}).knowledge_agent_uid === undefined || tache.agent_id ? undefined
+    : connaissanceJointe.lireChoix(req.body.knowledge_agent_uid, tache.knowledge_agent_uid);
   // Le binaire : absent du corps, on garde ; `''`/null, on revient au défaut ; un id, on le photographie.
   const cliEdit = (req.body && req.body.cli_id) !== undefined ? lireCliSession(req.body) : { cliId: tache.cli_id, cliName: tache.cli_name };
   const sessionId = normalizeSessionId(session_id, cliEdit.cliId);
@@ -173,6 +181,7 @@ app.put('/api/tasks/:id', wrap((req, res) => {
     db.prepare('UPDATE task SET converge_after = ? WHERE id = ?').run(req.body.converge_after ? 1 : 0, tache.id);
   }
   savePiecesEtImages('task', tache.id, req.body || {});
+  if (connaissanceEdit !== undefined) db.prepare('UPDATE task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissanceEdit, tache.id);
   // Après une éventuelle recréation des cibles : celles-ci repartent sans handle.
   applySessionId('task_target', 'task_id', tache.id, sessionId, taskTargets(tache.id));
   chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'task', tache.id);

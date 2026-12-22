@@ -32,6 +32,7 @@ const path = require('path');
 const fs = require('fs');
 const { parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { auteurs, basculerPartage, exigerProprietaire, passesPayload, programmations, rangement } = require('../lib/partage');
+const connaissanceJointe = require('../../agent/connaissance-jointe');
 const { piecesExposees, savePiecesEtImages } = require('../lib/pieces');
 const { applySessionId, chapeauReponse, coutParSession, diffDePasse, dureeParSession, envoyerSuivi, envoyerSuiviCible, lireCliSession, lireLibelle, localDirsFor, localTaskById, normalizeDirIds, normalizeSessionId, poserSuivi, poserSuiviUnite } = require('../lib/sessions');
 const { viewerFile, viewerFileDiff, viewerPayload } = require('../lib/visionneuse');
@@ -120,6 +121,7 @@ app.post('/api/local-tasks', wrap((req, res) => {
   const sessionId = normalizeSessionId(session_id, cliChoisi.cliId);
   const list = (Array.isArray(dirs) ? dirs : []).map((d) => String(d || '').trim()).filter(Boolean);
   if (!list.length) throw new Error(t('err.local-dirs-required'));
+  const connaissance = connaissanceJointe.lireChoix((req.body || {}).knowledge_agent_uid);   // avant toute écriture
   const now = new Date().toISOString();
   const g = lireGit(req.body);
   const ch = lireChaine(req.body, g);
@@ -163,6 +165,7 @@ app.post('/api/local-tasks', wrap((req, res) => {
     }
   }
   savePiecesEtImages('local', id, req.body || {}); // captures et documents (facultatif)
+  if (connaissance) db.prepare('UPDATE local_task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissance, id);
   chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'local_task', id);   // le champ « Chantier »
   res.json(localTaskById(id));
 }));
@@ -180,6 +183,8 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
   const lt = localTaskById(Number(req.params.id));
   if (!lt) throw new Error(t('err.session-introuvable'));
   const { prompt, dirs, images, session_id, label, ask_questions, plan_first, commune } = req.body || {};
+  const connaissanceEdit = (req.body || {}).knowledge_agent_uid === undefined ? undefined
+    : connaissanceJointe.lireChoix(req.body.knowledge_agent_uid, lt.knowledge_agent_uid);
   // Le binaire : absent du corps, on garde ; vide, le défaut ; un id, on le photographie — comme sur dépôt.
   const cliEdit = (req.body && req.body.cli_id) !== undefined ? lireCliSession(req.body) : { cliId: lt.cli_id, cliName: lt.cli_name };
   const sessionId = normalizeSessionId(session_id, cliEdit.cliId);
@@ -226,6 +231,7 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
      vérificateur retiré avait lancé s'arrête. */
   if ((ch.verify_chain || null) !== (lt.verify_chain || null)) chaineLocale.apresEdition(lt.id);
   savePiecesEtImages('local', lt.id, req.body || {});
+  if (connaissanceEdit !== undefined) db.prepare('UPDATE local_task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissanceEdit, lt.id);
   applySessionId('local_task_dir', 'task_id', lt.id, sessionId, localDirsFor(lt.id));
   chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'local_task', lt.id);
   res.json(localTaskById(lt.id));

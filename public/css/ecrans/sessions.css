@@ -224,3 +224,9 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .task-chantier-selection .ico { width: 14px; height: 14px; color: var(--muted); }
 .task-chantier-selection .muted { font-size: var(--fs-xs); }
 .ask-selection { font-size: var(--fs-xs); }
+/* La ligne Agent (en lecture : un agent se lance depuis l'onglet Agents) et la connaissance de domaine jointe. */
+.task-agent-row, .task-connaissance-row { display: flex; gap: 6px 8px; align-items: center; flex-wrap: wrap; }
+.task-agent-ligne { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; }
+.task-agent-ligne #taskAgentBox, .task-connaissance-row #taskConnaissanceBox { flex: 1; min-width: 0; max-width: 420px; }
+.task-agent-row .field-note, .task-connaissance-row .field-note { flex-basis: 100%; margin: 0; }
+.task-connaissance-suggestion { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
