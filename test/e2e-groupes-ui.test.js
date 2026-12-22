@@ -90,6 +90,22 @@ describe('Groupes de dépôts — l’écran', { skip: dispo ? false : MSG_NAVIG
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
   });
 
+  test('page rechargée sans passer par les réglages : la modale de session et Git → Actions montrent les pastilles', async () => {
+    await page.goto(app.base);
+    await page.waitForSelector('nav button[data-tab="task"]');
+    await page.locator('nav button[data-tab="task"]').click();
+    await page.locator('#btnNewTask').click();
+    await page.waitForSelector('#taskGroupChips [data-groupe-chip]');
+    await page.locator('#taskGroupChips [data-groupe-chip]').click();
+    await page.waitForFunction(() => document.querySelectorAll('#targetRows .target-row').length === 2);
+    await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
+    await page.goto(app.base);
+    await page.waitForSelector('nav button[data-tab="git"]');
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.locator('#tab-git .subnav [data-gsub="actions"]').click();
+    await page.waitForSelector('#gitGroupChips [data-groupe-chip]');
+  });
+
   test('le formulaire d’un vérificateur propose la couverture par groupe', async () => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="admin"]').click();
