@@ -11,8 +11,11 @@ function frac(numStr, denStr) {
 
 /* LES ANNEXES NE PORTENT JAMAIS LA NOTE. Ce que Mergerie ajoute APRÈS le rapport de la review (la passe sécurité :
    texte d'un autre agent, noms de fichiers choisis par l'auteur de la MR) commence par ce marqueur ; tout ce qui
-   suit son PREMIER exemplaire est ignoré. Un marqueur glissé plus haut ne peut que taire la note, jamais en fabriquer. */
+   suit son PREMIER exemplaire est ignoré. Ce premier exemplaire est TOUJOURS celui de Mergerie : à l'enregistrement
+   (`reviewer.saveReviewVersion`), tout exemplaire du rapport de l'agent — qu'une MR aurait pu lui faire recopier
+   pour cacher sa vraie note sous une fausse — est neutralisé AVANT d'ajouter l'annexe. */
 const ANNEXE = '<!-- mergerie:annexe -->';
+const neutraliserAnnexes = (md) => String(md == null ? '' : md).split(ANNEXE).join('<!-- mergerie annexe neutralisée -->');
 const sansAnnexes = (md) => { const s = String(md || ''); const i = s.indexOf(ANNEXE); return i === -1 ? s : s.slice(0, i); };
 
 /* ⚠ On cherche TOUJOURS en partant de la FIN du rapport.
@@ -89,4 +92,4 @@ function extractNoteStricte(md) {
   return null;
 }
 
-module.exports = { extractNote, extractNoteStricte, ANNEXE };
+module.exports = { extractNote, extractNoteStricte, ANNEXE, neutraliserAnnexes };

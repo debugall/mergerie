@@ -13,7 +13,7 @@ const copilot = require('../agent/copilot');
 const agentpolicy = require('../agent/policy');
 const { nonFiable, nonceRun } = require('../core/nonfiable');
 const agentsession = require('../agent/session');
-const { extractNote, extractNoteStricte } = require('./note');
+const { extractNote, extractNoteStricte, neutraliserAnnexes } = require('./note');
 const resolution = require('../git/resolution');
 const glob = require('../core/glob');
 const empilees = require('./empilees');   // les MR empilées : une phrase de fait dans le contexte
@@ -623,7 +623,8 @@ function sansEcartes(findings, ecartes) {
   return findings.filter((f) => !ex.has(cleConstat(f)));
 }
 
-function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites, findingsCheck, findingsCheckDetail, ecartesChantier = [], dureeMs = null }) {
+function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites, findingsCheck, findingsCheckDetail, ecartesChantier = [], dureeMs = null, annexe = '' }) {
+  reviewContent = neutraliserAnnexes(reviewContent) + annexe;   // `note.js` : seul le marqueur de Mergerie compte
   const now = new Date().toISOString();
   const last = db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(mr.id);
   const version = (last && last.v ? last.v : 0) + 1;
@@ -914,10 +915,11 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     /* LA PASSE SÉCURITÉ, après le contrôle (elle n'est pas contrôlée : c'est un second avis) et avant les
        rejets et les décisions, qui valent pour ses constats aussi. Sur toute la MR, même en incrémental. */
     let etatSecurite = cfg.review_security === '1' ? 'incomplet' : 'off';   // le suivi de ses constats d'avant
+    let annexe = '';   // la section, ajoutée APRÈS neutralisation du rapport (`saveReviewVersion`)
     if (cfg.review_security === '1' && !demande) {
       const demo = demoReview.isDemo() ? demoReview.constatSecurite(mr, demoDiff.diffPour(mr)) : undefined;
       const s = await securite.passe({ cwd, mr, base: ctx.baseMr, onLog, demo });
-      reviewContent += s.section;
+      annexe = s.section;
       findings = [...findings, ...s.findings];
       if (s.statut === 'ok') etatSecurite = 'ok';
     }
@@ -961,7 +963,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       // une erreur de MR (last_error, journal, notification), le même chemin qu'un dépôt injoignable.
       saveReviewVersion(mr, outDir, {
         reviewContent, explainContent, diffStorePath, kind: demande ? 'modify' : 'review', noExplain: demande ? false : !explain,
-        instruction: demande || null, compromised: true, compromisedDetail: detail, entites, dureeMs: Date.now() - debut,
+        instruction: demande || null, compromised: true, compromisedDetail: detail, entites, dureeMs: Date.now() - debut, annexe,
       });
       onLog(t('log.review.compromised', { detail }));
       throw new Error(t('err.review-compromised', { detail }));
@@ -970,7 +972,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     // Régénération : `noExplain` faux et pas d'explication produite → l'explication précédente est gardée.
     const { version, mdPath, explPath, now, noteValue } = saveReviewVersion(mr, outDir, {
       reviewContent, explainContent, diffStorePath, kind: demande ? 'modify' : 'review', noExplain: demande ? false : !explain,
-      instruction: demande || null, entites, findingsCheck, findingsCheckDetail, ecartesChantier, dureeMs: Date.now() - debut,
+      instruction: demande || null, entites, findingsCheck, findingsCheckDetail, ecartesChantier, dureeMs: Date.now() - debut, annexe,
     });
     onLog(t('log.review.saved', { version }));
     if (demande) {
