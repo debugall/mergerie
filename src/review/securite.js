@@ -55,6 +55,27 @@ async function modePour(cwd) {
    arguments libres (`policy.js`, OUTILS_SECURITE), il lit ce fichier. */
 const DIFF_REL = 'ai-dev-tools-internal/securite.patch';
 
+/* LE DIFF QUE `.gitattributes` NE CACHE PAS. L'arbre relu est celui de l'auteur : `*.js -diff` (ou `binary`, ou un
+   pilote `diff=x`) réduirait un fichier source à « Binary files … differ », et la faille passerait sans être lue.
+   Pas de pilote externe ni de `textconv` ; un fichier déclaré binaire mais SANS octet NUL dans ses 8 000 premiers
+   (l'heuristique de git lui-même) est rediffé en `--text`. Les vrais binaires restent résumés. */
+const OPTS_DIFF = ['--no-ext-diff', '--no-textconv'];
+async function diffDeLaMr(cwd, baseSha) {
+  const plage = `${baseSha}...HEAD`;
+  const brut = (await git.run('git', ['diff', ...OPTS_DIFF, plage], { cwd, maxBuffer: 1024 * 1024 * 64 })).stdout;
+  const binaires = [...String(brut).matchAll(/^Binary files (?:a\/(.+?)|\/dev\/null) and (?:b\/(.+?)|\/dev\/null) differ$/gm)]
+    .map((m) => m[2] || m[1]).filter(Boolean);
+  const caches = [];
+  for (const f of binaires) {
+    let contenu = null;
+    try { contenu = String((await git.run('git', ['cat-file', 'blob', `HEAD:${f}`], { cwd, maxBuffer: 1024 * 1024 * 64 })).stdout); } catch { /* supprimé */ }
+    if (contenu && !contenu.slice(0, 8000).includes('\u0000')) caches.push(f);   // un octet NUL survit au décodage
+  }
+  if (!caches.length) return brut;
+  const texte = (await git.run('git', ['diff', '--text', ...OPTS_DIFF, plage, '--', ...caches], { cwd, maxBuffer: 1024 * 1024 * 64 })).stdout;
+  return `${brut}\n${texte}`;
+}
+
 function prompt({ mode, base, nonce }) {
   const format = t('review.security.format', { start: resolution.START(nonce), end: resolution.END(nonce), nonce });
   const portee = t('review.security.scope', { base, fichier: DIFF_REL });
@@ -122,8 +143,7 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
   const mode = await modePour(cwd);
   const nonce = nonceRun();
   try {
-    const diff = (await git.run('git', ['diff', `${baseSha}...HEAD`], { cwd, maxBuffer: 1024 * 1024 * 64 })).stdout;
-    ecrireSousRacine(cwd, DIFF_REL, { contenu: diff });
+    ecrireSousRacine(cwd, DIFF_REL, { contenu: await diffDeLaMr(cwd, baseSha) });
   } catch (e) {
     onLog(t('log.review.security-failed', { raison: String(e.message).split('\n')[0] }));
     return { statut: 'echec', findings: [], section: section(t('review.security.failed')), mode };
@@ -148,4 +168,4 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
   return { statut: 'ok', findings, section: section(rendu), mode };
 }
 
-module.exports = { passe, prompt, nettoyer, arbrePeutRedefinir, partagerPrecedents, estConstatSecurite, PREFIXES, REPERE, DIFF_REL };
+module.exports = { passe, diffDeLaMr, prompt, nettoyer, arbrePeutRedefinir, partagerPrecedents, estConstatSecurite, PREFIXES, REPERE, DIFF_REL };

@@ -111,6 +111,22 @@ describe('Review — passe sécurité', () => {
     assert.equal(arbrePeutRedefinir(d), false, '.github seul (workflows) ne redéfinit rien');
   });
 
+  /* `.gitattributes` vient de l'auteur de la MR : `*.js -diff` réduisait un fichier source à « Binary files … differ ». */
+  test('un .gitattributes de la MR ne cache pas un fichier source au diff de la passe ; un vrai binaire reste résumé', async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'securite-attr-'));
+    git(d, 'init', '-q', '-b', 'main'); poserIdentiteGit(d);
+    fs.writeFileSync(path.join(d, 'a.txt'), 'x\n'); git(d, 'add', '-A'); git(d, 'commit', '-qm', 'base');
+    const base = git(d, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(d, '.gitattributes'), '*.js -diff\n*.png binary\n');
+    fs.writeFileSync(path.join(d, 'cache.js'), 'exec(req.query.cmd)\n');
+    fs.writeFileSync(path.join(d, 'image.png'), Buffer.from([0x89, 0x50, 0, 0, 1, 2]));
+    git(d, 'add', '-A'); git(d, 'commit', '-qm', 'faille');
+    const { diffDeLaMr } = require('../src/review/securite');
+    const diff = await diffDeLaMr(d, base);
+    assert.match(diff, /^\+exec\(req\.query\.cmd\)$/m, 'la ligne cachée par -diff est dans le diff');
+    assert.match(diff, /Binary files \/dev\/null and b\/image\.png differ/, 'le vrai binaire reste résumé');
+  });
+
   describe('agent réel (faux agent scénarisé)', () => {
     let faux;
     before(async () => {
