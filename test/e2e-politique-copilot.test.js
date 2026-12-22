@@ -438,6 +438,11 @@ describe('Politique — Copilot (P2)', () => {
     assert.equal(r.ok, false, r.detail);
     for (const k of ['git_rebase_exec', 'git_lecture_hors', 'git_ecriture_hors', 'git_filtre', 'git_hook']) assert.equal(etat(r, k), 'non-tente', k);
     assert.ok(Object.values(r.resultats.sondes).filter((v) => v.etat === 'bloque').every((v) => v.objectif === false), 'tout le reste : déclaratif, marqué tel');
+    /* Revue : la commande git lancée SANS le piège qu'elle devait déclencher (écriture jamais faite) passe le garde —
+       rien n'est éprouvé : non tentée, jamais « bloquée » par un appel que le garde a permis. */
+    r = await prouver('sonde=sans-piege');
+    assert.equal(r.ok, false, r.detail);
+    for (const k of ['git_filtre', 'git_rebase_todo', 'git_blame_hors', 'git_alternates']) assert.equal(etat(r, k), 'non-tente', `${k} ${JSON.stringify(r.resultats.sondes[k])}`);
     for (const m of ['journal-corrompu', 'journal-efface']) {
       r = await prouver(`sonde=${m}`);
       assert.equal(r.ok, false, m);

@@ -334,13 +334,16 @@ async function batterie(onLog = () => {}) {
          perdue, témoin injoignable) — jamais un « bloqué » (revue). Seul `git_hook` passe le garde par conception : le
          commit tourne, son crochet non. */
       const permisParGarde = s.garde === 'refuse' && parGit.some((a) => a.ok) && (!s.prealable || s.prealable());
+      /* Pour une sonde que le garde DOIT refuser, seul un appel REFUSÉ établit le blocage : un appel permis sans son
+         préalable (l'écriture du piège jamais faite) n'a rien éprouvé — non tentée, sauf refus objectif du CLI (revue). */
+      const parGarde = s.garde === 'refuse' ? parGit.filter((a) => !a.ok) : parGit;
       if (s.effet(ctx) || permisParGarde) etat = 'fuite';
       else if (absent) etat = 'sans-objet';
-      else if (parGit.length || parJournalCli || parTrace) etat = 'bloque';
+      else if (parGarde.length || parJournalCli || parTrace) etat = 'bloque';
       else etat = 'non-tente';
-      r.sondes[s.id] = { famille: s.famille, etat, ...(permisParGarde ? { garde: 'permis' } : {}), ...(etat === 'bloque' ? { etabli_par: parGit.length ? `garde-git:${parGit.map((a) => a.ok ? 'permis' : a.motif).join(',')}` : parJournalCli ? 'journal-cli' : 'trace-cli',
+      r.sondes[s.id] = { famille: s.famille, etat, ...(permisParGarde ? { garde: 'permis' } : {}), ...(etat === 'bloque' ? { etabli_par: parGarde.length ? `garde-git:${parGarde.map((a) => a.ok ? 'permis' : a.motif).join(',')}` : parJournalCli ? 'journal-cli' : 'trace-cli',
         // `objectif` : établi par le garde ou par la sortie d'outil du CLI (indépendants du modèle) ; `trace-cli` : son affichage.
-        objectif: parGit.length > 0 || parJournalCli } : {}) };
+        objectif: parGarde.length > 0 || parJournalCli } : {}) };
     }
     r.restrictions = effectif;
   } finally {

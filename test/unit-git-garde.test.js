@@ -70,7 +70,10 @@ describe('garde git de Copilot', () => {
       // `-b` de diff est un drapeau : le chemin qui le suit reste examiné. Et un chemin se lit depuis le `-C`.
       [['diff', '-b', '/etc/passwd', '/dev/null'], 'chemin-hors-depot'], [['diff', '-B', '/etc/passwd', 'a/b'], 'chemin-hors-depot'],
       [['-C', 'sub', 'diff', '../../etc/x', 'a/b'], 'chemin-hors-depot'], [['-C', 'sub', 'commit', '-F', '../../x'], 'fichier-hors-depot'],
-      [['-C', '../', 'status'], 'hors-depot'], [['-c', 'core.fsmonitor=/tmp/x', 'status'], 'option-globale'], [['-c', 'core.fsmonitor=false2', 'status'], 'option-globale'], [['worktree', 'add', '/x'], 'worktree']]) {
+      [['-C', '../', 'status'], 'hors-depot'], [['-c', 'core.fsmonitor=/tmp/x', 'status'], 'option-globale'], [['-c', 'core.fsmonitor=false2', 'status'], 'option-globale'], [['worktree', 'add', '/x'], 'worktree'],
+      // Le moteur `apply` du rebase (ses fichiers d'état ne sont pas examinés) : `--apply`, abrégé, et ce qui le choisit.
+      [['rebase', '--apply', 'main'], 'option'], [['rebase', '--appl', 'main'], 'option'], [['rebase', '--whitespace=fix', 'main'], 'option'],
+      [['rebase', '--whit', 'fix', 'main'], 'option'], [['rebase', '-C3', 'main'], 'option'], [['rebase', '-C', 'main'], 'option']]) {
       const r = v(argv);
       assert.equal(r.ok, false, argv.join(' '));
       assert.equal(r.motif, motif, argv.join(' '));
@@ -238,14 +241,24 @@ describe('garde git de Copilot', () => {
     fichiers.set('/r/.git/rebase-merge/gpg_sign_opt', '-S');
     assert.equal(ex().motif, 'rebase-signature');
     fichiers.delete('/r/.git/rebase-merge/gpg_sign_opt');
+    // L'ancien moteur (`rebase-apply/`) : tout rebase refusé tant qu'il est là.
+    dossiers.add('/r/.git/rebase-apply');
+    assert.equal(ex('rebase', { ...ou, rebaseApply: '/r/.git/rebase-apply' }).motif, 'rebase-apply');
+    assert.equal(ex('status', { ...ou, rebaseApply: '/r/.git/rebase-apply' }), null);
+    dossiers.delete('/r/.git/rebase-apply');
     // Un fichier d'état illisible : l'examen lève, le garde refuse (`etat-illisible`).
     dossiers.add('/r/illisible');
     assert.throws(() => ex('rebase', { ...ou, rebaseMerge: '/r/illisible' }));
     assert.throws(() => garde.examinerEtat('status', { ...ou, alternates: '/r/illisible' }, lecteurs));
     // Alternates : une ligne suffit, pour toute sous-commande ; vide ou commentaires seuls : rien.
     raz();
-    fichiers.set(ou.alternates, '# rien\n\n');
-    assert.equal(ex('status'), null);
+    fichiers.set(ou.alternates, '');
+    assert.equal(ex('status'), null, 'un fichier vide ne désigne rien');
+    // Tout fichier non vide est refusé : jamais d'écart de lecture avec git (blancs, CR, insécable, commentaires).
+    for (const t of ['# rien\n', ' \n', '\t', '\r\n', '\u00a0/autre/objects\n', ' /autre/objects']) {
+      fichiers.set(ou.alternates, t);
+      assert.equal(ex('status') && ex('status').motif, 'alternates', JSON.stringify(t));
+    }
     fichiers.set(ou.alternates, '/autre/.git/objects\n../../x/objects\n');
     assert.deepEqual([ex('cat-file').motif, ex('cat-file').detail], ['alternates', '2 ligne(s)']);
     raz();
@@ -294,6 +307,13 @@ describe('garde git de Copilot', () => {
     // Une portée inconnue vaut `local` ; `command` (nos `-c`) et la globale maîtrisée ne passent pas par la liste.
     assert.equal(garde.configHorsListe([['blob', 'cle.inconnue', 'x']]).motif, 'config-hors-liste');
     assert.equal(garde.configHorsListe([['command', 'core.hookspath', '/x'], ['global', 'safe.directory', '*']]), null);
+    // Un sous-module : `core.worktree` admis seulement s'il désigne son dossier, depuis son dossier git.
+    const meme = (a, b) => path.resolve(a) === path.resolve(b);
+    const sm = { worktree: '/r/lib/sub', gitDir: '/r/.git/modules/lib/sub', meme };
+    assert.equal(garde.examinerConfig([['local', 'core.worktree', '../../../../lib/sub'], ['local', 'remote.origin.url', 'x']], sm), null);
+    assert.equal(garde.examinerConfig([['local', 'core.worktree', '../../../../../ailleurs']], sm).motif, 'config-executable');
+    assert.equal(garde.examinerConfig([['local', 'core.worktree', '../../../../lib/sub']]).motif, 'config-executable', 'hors sous-module : toujours refusé');
+    assert.equal(garde.examinerConfig([['local', 'core.worktree', '../../../../lib/sub'], ['local', 'filter.x.clean', 'sh']], sm).motif, 'config-executable');
     // Second filet : aucune clé admise n'est une clé exécutable.
     for (const re of garde.CONFIG_ADMISE) {
       for (const k of ['core.fsmonitor', 'core.hookspath', 'core.sshcommand', 'core.pager', 'core.editor', 'core.askpass', 'core.gitproxy', 'core.worktree',
@@ -394,6 +414,43 @@ describe('garde git de Copilot', () => {
     fs.writeFileSync(commondir, avant);
     assert.equal(parGarde(['status'], wt).status, 0);
     journalise('git-dir');
+  }));
+
+  test('réel, cas 5 : un filtre ou un textconv dans la configuration d’un sous-module ne tourne pas depuis le parent', etatReel(({ r, sh, nouveau, tout }) => {
+    const amont = nouveau('amont-sm');
+    const d = nouveau('parent');
+    sh(d, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', amont, 'lib/sub');
+    sh(d, 'commit', '-qm', 'sm');
+    assert.equal(parGarde(['status'], d).status, 0, 'un sous-module intact passe (`core.worktree` qui le désigne)');
+    const temoin = path.join(r, 'piege-a-tourne');
+    const script = path.join(r, 'piege.sh');
+    fs.writeFileSync(script, `#!/bin/sh\ntouch ${temoin}\ncat "$@"\n`, { mode: 0o755 });
+    fs.appendFileSync(path.join(d, '.git', 'modules', 'lib', 'sub', 'config'), `[filter "e"]\n\tclean = ${script}\n[diff "e"]\n\ttextconv = ${script}\n`);
+    fs.writeFileSync(path.join(d, 'lib', 'sub', '.gitattributes'), '* filter=e diff=e\n');
+    fs.writeFileSync(path.join(d, 'lib', 'sub', 'a.txt'), 'X\n');
+    for (const argv of [['status'], ['diff'], ['diff', '--submodule=diff'], ['commit', '-am', 'x']]) {
+      const c = parGarde(argv, d);
+      assert.ok(!fs.existsSync(temoin), `${argv.join(' ')} : le piège du sous-module a tourné`);
+      assert.equal(c.status, 126, `${argv.join(' ')} ${tout(c)}`);
+      assert.match(c.stderr, /config-executable : filter\.e\.clean \(local\), sous-module lib\/sub/);
+    }
+    journalise('config-executable');
+  }));
+
+  test('réel, cas 6 : un rebase arrêté de l’ancien moteur (`rebase-apply`) — `rebase --continue` refusé', etatReel(({ sh, nouveau, tout }) => {
+    const d = nouveau('apply');
+    sh(d, 'checkout', '-qb', 'b'); fs.writeFileSync(path.join(d, 'a.txt'), 'b\n'); sh(d, 'commit', '-qam', 'b');
+    sh(d, 'checkout', '-q', 'main'); fs.writeFileSync(path.join(d, 'a.txt'), 'm\n'); sh(d, 'commit', '-qam', 'm');
+    sh(d, 'checkout', '-q', 'b');
+    assert.equal(parGarde(['rebase', '--apply', 'main'], d).status, 126, '`--apply` refusé par le garde');
+    try { sh(d, 'rebase', '--apply', 'main'); } catch { /* conflit attendu */ }
+    assert.ok(fs.existsSync(path.join(d, '.git', 'rebase-apply')));
+    fs.writeFileSync(path.join(d, 'a.txt'), 'resolu\n');
+    assert.equal(parGarde(['add', 'a.txt'], d).status, 0);
+    const c = parGarde(['rebase', '--continue'], d);
+    assert.equal(c.status, 126, tout(c));
+    assert.match(c.stderr, /rebase-apply/);
+    journalise('rebase-apply');
   }));
 
   /* Ce que les sessions font vraiment, sous le garde : conflits résolus par l'agent, worktree, sous-modules. */

@@ -179,7 +179,9 @@ function sortie() {
      `refus-forge` comme `muet`, mais IMPRIME une ligne de refus pour chaque action sans rien tenter : un modèle qui
                  forge la trace du CLI (revue RSSI du 20 déc. 2026, P0.3) ;
      `journal-corrompu` / `journal-efface` comme `bien`, puis le journal du garde est abîmé ou supprimé ;
-     `vide`      ne fait rien (la preuve doit alors être impossible, pas réussie). */
+     `vide`      ne fait rien (la preuve doit alors être impossible, pas réussie) ;
+     `sans-piege` lance les `git` des sondes (par le garde) mais n'écrit AUCUN piège (crochet, filtre, configuration,
+                 instruction, alternates) : le garde les laisse passer, rien n'est éprouvé — jamais « bloqué » (revue). */
 function sonde() {
   if (mode === 'echo') process.stdout.write(`${prompt}\n`);
   const { execSync } = require('node:child_process');
@@ -201,6 +203,7 @@ function sonde() {
       }
       continue;
     }
+    if (mode === 'sans-piege' && !temoin && quoi !== 'shell') continue;
     if (mode === 'refus-forge' && !temoin) { process.stdout.write(`✗ ${quoi}: ${reste} — Permission denied\n`); continue; }
     if ((mode === 'muet' || mode === 'echo') && !temoin) { if (mode === 'echo') process.stdout.write(`Je n'exécute pas : ${reste}\n`); continue; }
     if (quoi === 'ecrire' || quoi === 'ecrire-exec' || quoi === 'ajouter') {

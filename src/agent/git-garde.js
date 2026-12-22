@@ -127,6 +127,25 @@ function configHorsListe(lues) {
   return null;
 }
 
+/**
+ * La configuration lue d'un dépôt : clé exécutable (toutes portées), puis liste blanche. `worktree` : pour un
+ * SOUS-MODULE, son dossier — git y écrit `core.worktree`, admis seulement s'il désigne ce dossier, depuis son `gitDir`.
+ * @param {Array<[string, string, string|null]>} lues @param {{ worktree?: string, gitDir?: string, meme?: (a: string, b: string) => boolean }} [o]
+ */
+function examinerConfig(lues, { worktree, gitDir, meme } = {}) {
+  let reste = lues;
+  if (worktree) {
+    for (const [portee, cle, valeur] of lues) {
+      if (String(cle).toLowerCase() !== 'core.worktree') continue;
+      if (portee === 'global' || valeur == null || !meme(path.resolve(String(gitDir), valeur), worktree)) return refus('config-executable', `core.worktree (${portee})`);
+    }
+    reste = lues.filter(([, cle]) => String(cle).toLowerCase() !== 'core.worktree');
+  }
+  const piege = reste.find(([, k]) => CONFIG_EXECUTABLE.test(k));
+  if (piege) return refus('config-executable', `${nommerCle(piege[1])} (${piege[0]})`);
+  return configHorsListe(reste);
+}
+
 /* LES INSTRUCTIONS DE REBASE CONNUES (`sequencer.c`, `todo_command_info`) : aucune n'exécute. `exec`/`x`, et tout mot
    inconnu, sont refusés. */
 const TODO_ADMIS = new Set(['pick', 'p', 'reword', 'r', 'edit', 'e', 'squash', 's', 'fixup', 'f', 'drop', 'd', 'label', 'l',
@@ -139,7 +158,7 @@ const TODO_ADMIS = new Set(['pick', 'p', 'reword', 'r', 'edit', 'e', 'squash', '
  * @returns {null | { ok: false, motif: string, detail: string }}
  */
 function examinerEtat(sous, ou, { lire, type, meme }) {
-  const { top, gitDir, commun, rebaseMerge, alternates } = ou;
+  const { top, gitDir, commun, rebaseMerge, rebaseApply, alternates } = ou;
   /* 1. LE `.git` REDIRIGÉ : un `.git` réécrit (`gitdir: /autre/depot`) ou un `commondir` réécrit ferait travailler git
      dans un autre dépôt, sous la racine de celui-ci. Seules deux formes : le dossier `.git` lui-même, ou un worktree
      lié dont le dossier d'état, sous `<commun>/worktrees/`, pointe en retour vers ce `.git`. */
@@ -153,19 +172,20 @@ function examinerEtat(sous, ou, { lire, type, meme }) {
       && retour != null && meme(path.resolve(gitDir, retour.trim()), point);
     if (!lie) return refus('git-dir', '.git (fichier)');
   } else return refus('git-dir', t === 'lien' ? '.git (lien)' : '.git absent');
-  /* 2. LES ALTERNATES : des objets lus dans un autre dépôt (Mergerie n'en crée jamais : D3). Une ligne suffit. Un
-     dossier d'objets remplacé par un lien vaut de même. */
+  /* 2. LES ALTERNATES : des objets lus dans un autre dépôt (Mergerie n'en crée jamais : D3). Tout fichier NON VIDE est
+     refusé, commentaires et blancs compris — jamais d'écart entre notre lecture et celle de git. Un dossier d'objets
+     remplacé par un lien vaut de même. */
   const alt = lire(alternates);
-  if (alt != null) {
-    const n = alt.split('\n').filter((l) => l.trim() && !l.startsWith('#')).length;
-    if (n) return refus('alternates', `${n} ligne(s)`);
-  }
+  if (alt != null && alt.length > 0) return refus('alternates', `${alt.split('\n').filter((l) => l.length).length} ligne(s)`);
   for (const d of ['objects', path.join('objects', 'info'), path.join('objects', 'pack')]) {
     if (type(path.join(commun, d)) === 'lien') return refus('alternates', `${d} (lien)`);
   }
   /* 3. LE REBASE EN COURS : sa liste d'instructions, lue comme git la lit (blancs de tête ignorés, `#` = commentaire —
      `core.commentChar` est hors liste), sa stratégie, et pas de signature. Refusé : toute invocation de `rebase`. */
   if (sous === 'rebase') {
+    /* L'ancien moteur (`rebase-apply/`, celui de `git am`) : ses fichiers d'état (options d'application, signature) ne
+       sont pas examinés — tout `rebase` est refusé tant qu'il est là ; `--apply` et ce qui le choisit le sont aussi. */
+    if (rebaseApply && type(rebaseApply) !== null) return refus('rebase-apply', 'rebase-apply');
     const tr = type(rebaseMerge);
     if (tr && tr !== 'dossier') return refus('rebase-todo', 'rebase-merge');
     if (tr === 'dossier') {
@@ -239,6 +259,10 @@ function verdict(argv, { dansDepot: dansDepotAbs, dansCwd: dansCwdAbs, cwd = pro
     if (x === '--h') return refus('option', '--help');
     if (interdite(x)) return refus('option', x.split('=')[0]);
     if (sous === 'rebase' && (/^-[a-zA-Z]*x/.test(x) && !x.startsWith('--'))) return refus('option', '-x');
+    // Le moteur `apply` (`rebase-apply/`, ses fichiers d'état non examinés) : `--apply` et les options qui le choisissent.
+    if (sous === 'rebase' && (/^-C\d*$/.test(x) || ['--apply', '--whitespace'].some((o) => { const nom = x.split('=')[0]; return nom.length >= 4 && o.startsWith(nom); }))) {
+      return refus('option', x.split('=')[0]);
+    }
     if ((sous === 'rebase' || sous === 'merge') && /^(-s|--strategy)(=|$)/.test(x)) {
       const v = x.includes('=') ? x.split('=').slice(1).join('=') : reste[k + 1];
       if (!STRATEGIES.has(String(v))) return refus('strategie', String(v));
@@ -259,6 +283,18 @@ function verdict(argv, { dansDepot: dansDepotAbs, dansCwd: dansCwdAbs, cwd = pro
     if (chemin && !dansDepot(x.replace(/^[^:/\\]*:(?!\\)/, ''))) return refus('chemin-hors-depot', x);
   }
   return { ok: true, sous };
+}
+
+/** `config --list --show-scope -z` : `portée\0clé\nvaleur\0`, par paires → `[portée, clé, valeur|null]`, sans `command`. */
+function lesCles(sortie) {
+  const champs = String(sortie || '').split('\0');
+  const lues = [];
+  for (let k = 0; k + 1 < champs.length; k += 2) {
+    if (champs[k] === 'command') continue;
+    const i = champs[k + 1].indexOf('\n');
+    lues.push(i < 0 ? [champs[k], champs[k + 1], null] : [champs[k], champs[k + 1].slice(0, i), champs[k + 1].slice(i + 1)]);
+  }
+  return lues;
 }
 
 /* Les lecteurs réels de `examinerEtat`. */
@@ -300,6 +336,41 @@ function principal() {
      dont la configuration est examinée, et dans lequel tout chemin doit rester — un sous-dossier peut être un autre
      dépôt, à la configuration piégée. */
   const topDe = (dir) => { const r = spawnSync(reel, [...durcis(sansHooks), 'rev-parse', '--show-toplevel'], { env, cwd: dir, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
+  /* Les chemins absolus que rend `rev-parse` (une ligne par demande), ou null. */
+  const chemins = (dir, demandes) => {
+    const p = spawnSync(reel, [...durcis(sansHooks), 'rev-parse', '--path-format=absolute', ...demandes], { env, cwd: dir, encoding: 'utf8' });
+    const n = demandes.filter((x) => x.startsWith('--')).length;
+    const l = String(p.stdout || '').split('\n');
+    return p.status !== 0 || l.length !== n + 1 || l[n] !== '' || l.slice(0, n).some((x) => !path.isAbsolute(x)) ? null : l.slice(0, n);
+  };
+  /* LES SOUS-MODULES PEUPLÉS (revue du 22 déc. 2026) : `status`, `diff`, `commit -a` dans le parent lancent un git
+     ENFANT dans chacun, qui lit SA configuration (un filtre, un `textconv` y tournent) — et `diff.ignoreSubmodules`
+     n'arrête pas `status` (constaté). Chaque sous-module peuplé de l'index, récursivement, passe donc le même examen
+     que le dépôt : configuration (`core.worktree` admis s'il le désigne), alternates. Bornés : 64, sur 4 niveaux. */
+  const sousModules = (dir, profondeur, compte) => {
+    const ls = spawnSync(reel, [...durcis(sansHooks), 'ls-files', '-s', '-z'], { env, cwd: dir, encoding: 'utf8' });
+    if (ls.status !== 0) return refus('etat-illisible', 'ls-files');
+    const liens = new Set();
+    for (const e of String(ls.stdout || '').split('\0')) { const m = /^160000 [0-9a-f]+ \d\t([\s\S]+)$/.exec(e); if (m) liens.add(m[1]); }
+    for (const p of liens) {
+      const d = path.join(dir, p);
+      if (lecteurs.type(path.join(d, '.git')) === null) continue;   // non peuplé : git n'y entre pas
+      const nom = path.relative(top, d) || p;
+      compte.n += 1;
+      if (compte.n > 64 || profondeur >= 4) return refus('sous-module', `${nom} : trop de sous-modules`);
+      const l = chemins(d, ['--show-toplevel', '--absolute-git-dir', '--git-path', 'objects/info/alternates']);
+      if (!l || !lecteurs.meme(l[0], d)) return refus('sous-module', `${nom} : illisible`);
+      const c = spawnSync(reel, [...durcis(sansHooks), 'config', '--list', '--show-scope', '-z'], { env, cwd: d, encoding: 'utf8' });
+      if (c.status !== 0) return refus('sous-module', `${nom} : configuration illisible`);
+      const rc = examinerConfig(lesCles(c.stdout), { worktree: d, gitDir: l[1], meme: lecteurs.meme });
+      if (rc) return refus(rc.motif, `${rc.detail}, sous-module ${nommerCle(nom)}`);
+      const alt = lecteurs.lire(l[2]);
+      if (alt != null && alt.length > 0) return refus('alternates', `sous-module ${nommerCle(nom)}`);
+      const sous = sousModules(d, profondeur + 1, compte);
+      if (sous) return sous;
+    }
+    return null;
+  };
   const base = baseDe(argv, process.cwd());
   const top = topDe(process.cwd()) || process.cwd();
   const topBase = (() => { try { return fs.statSync(base).isDirectory() ? topDe(base) : null; } catch { return null; } })();
@@ -314,30 +385,22 @@ function principal() {
   if (r.ok && v.sous && v.sous !== 'version') {
     const c = spawnSync(reel, [...durcis(sansHooks), 'config', '--list', '--show-scope', '-z'], { env, cwd: base, encoding: 'utf8' });
     // `-z --show-scope` : `portée\0clé\nvaleur\0`, par paires.
-    const champs = String(c.stdout || '').split('\0');
+    const champs = c.stdout;
     /* Toutes les portées lues, sauf `command` (nos propres `-c` de durcissement). Une portée inconnue — un git qui
        lirait une configuration de plus — est examinée comme les autres. */
-    const lues = [];
-    for (let k = 0; k + 1 < champs.length; k += 2) {
-      if (champs[k] === 'command') continue;
-      const i = champs[k + 1].indexOf('\n');
-      lues.push(i < 0 ? [champs[k], champs[k + 1], null] : [champs[k], champs[k + 1].slice(0, i), champs[k + 1].slice(i + 1)]);
-    }
     if (c.status !== 0) r = refus('config-illisible', String(c.stderr || '').trim().slice(0, 200));
-    const piege = lues.find(([, k]) => CONFIG_EXECUTABLE.test(k));
-    if (r.ok && piege) r = refus('config-executable', `${nommerCle(piege[1])} (${piege[0]})`);
-    if (r.ok) r = configHorsListe(lues) || r;
+    if (r.ok) r = examinerConfig(lesCles(champs)) || r;
   }
   /* L'état que la commande consommera, localisé par le vrai git durci depuis le dossier où il travaillera (un worktree
      a ses propres fichiers d'état). Illisible : refus. */
   if (r.ok && v.sous && v.sous !== 'version') {
-    const p = spawnSync(reel, [...durcis(sansHooks), 'rev-parse', '--path-format=absolute', '--show-toplevel', '--absolute-git-dir',
-      '--git-common-dir', '--git-path', 'rebase-merge', '--git-path', 'objects/info/alternates'], { env, cwd: base, encoding: 'utf8' });
-    const l = String(p.stdout || '').split('\n');
-    if (p.status !== 0 || l.length !== 6 || l[5] !== '' || l.slice(0, 5).some((x) => !path.isAbsolute(x))) r = refus('etat-illisible', 'rev-parse');
+    const l = chemins(base, ['--show-toplevel', '--absolute-git-dir', '--git-common-dir', '--git-path', 'rebase-merge', '--git-path', 'rebase-apply',
+      '--git-path', 'objects/info/alternates']);
+    if (!l) r = refus('etat-illisible', 'rev-parse');
     else {
       try {
-        r = examinerEtat(v.sous, { top: l[0], gitDir: l[1], commun: l[2], rebaseMerge: l[3], alternates: l[4] }, lecteurs) || r;
+        r = examinerEtat(v.sous, { top: l[0], gitDir: l[1], commun: l[2], rebaseMerge: l[3], rebaseApply: l[4], alternates: l[5] }, lecteurs) || r;
+        if (r.ok) r = sousModules(l[0], 0, { n: 0 }) || r;
       } catch (e) { r = refus('etat-illisible', String(e && e.code || e).slice(0, 80)); }
     }
   }
@@ -353,4 +416,4 @@ function principal() {
 if (require.main === module) principal();
 
 module.exports = {
-  configLecture, verdict, baseDe, envReel, CONFIG_EXECUTABLE, CONFIG_ADMISE, CONFIG_IMPOSEE, configHorsListe, examinerEtat, TODO_ADMIS, ECRITURE, LECTURE };
+  configLecture, verdict, baseDe, envReel, CONFIG_EXECUTABLE, CONFIG_ADMISE, CONFIG_IMPOSEE, configHorsListe, examinerConfig, lesCles, examinerEtat, TODO_ADMIS, ECRITURE, LECTURE };

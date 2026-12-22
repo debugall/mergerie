@@ -254,13 +254,19 @@ trouve Copilot est un garde (`src/agent/git-garde.js`, placé en tête de son `P
     `<dépôt>/.git/worktrees/`, pointe en retour vers lui. Un `.git` ou un `commondir` réécrits vers un autre dépôt
     sont refusés (`git-dir`) ;
   - **les alternates** : un `objects/info/alternates` non vide (ou un dossier d'objets remplacé par un lien) fait lire
-    les objets d'un autre clone ; Mergerie n'en crée jamais, toute ligne est refusée pour toute sous-commande
-    (`alternates`, le nombre de lignes, jamais les chemins) ;
+    les objets d'un autre clone ; Mergerie n'en crée jamais, tout fichier non vide — commentaires et blancs compris —
+    est refusé pour toute sous-commande (`alternates`, le nombre de lignes, jamais les chemins) ;
+  - **les sous-modules peuplés**, récursivement : `status`, `diff` ou `commit -a` dans le parent lancent un git enfant
+    dans chacun, qui lit **sa** configuration. Chacun passe le même examen (clé exécutable, liste blanche — son
+    `core.worktree` admis seulement s'il désigne son propre dossier —, alternates) ; au-delà de 64 sous-modules ou de 4
+    niveaux, refus (`sous-module`) ;
   - **un rebase en cours**, pour toute invocation de `git rebase` : chaque instruction de `rebase-merge/git-rebase-todo`
     doit être connue (`pick`, `reword`, `edit`, `squash`, `fixup`, `drop`, `label`, `reset`, `merge`, `break`, `noop`,
     `update-ref` et leurs lettres) — `exec`/`x` et tout mot inconnu sont refusés (`rebase-todo`, le numéro de ligne et
     le mot seulement) ; une stratégie hors liste (`strategie`) et une signature rétablie (`gpg_sign_opt`,
-    `rebase-signature`) aussi. Un fichier d'état illisible vaut refus (`etat-illisible`) ;
+    `rebase-signature`) aussi. L'ancien moteur (`rebase-apply/`, celui de `git am`) n'est pas examiné : tout `rebase`
+    est refusé tant qu'il est là (`rebase-apply`), et `--apply`, `--whitespace`, `-C<n>` qui le choisissent sont
+    refusés. Un fichier d'état illisible vaut refus (`etat-illisible`) ;
 - lance le vrai git avec des crochets vides, sans `fsmonitor`, sans pager ni éditeur, `protocol.ext` interdit et
   aucune variable `GIT_*` héritée (ni `GIT_CONFIG_*`, ni `GIT_SSH_COMMAND`, ni `GIT_EXTERNAL_DIFF`, ni
   `GIT_ALTERNATE_OBJECT_DIRECTORIES`) ;
