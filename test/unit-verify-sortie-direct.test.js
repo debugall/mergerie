@@ -58,3 +58,18 @@ test('plafond : au-delà, les lignes sont comptées sans être écrites — sauf
   assert.match(lignes[4], /3 lignes de sortie non affichées/);
   assert.match(lignes[5], /0 ok, 2 en échec/, 'le compteur compte tout, même ce qui n’est pas affiché');
 });
+
+test('bornes : une ligne sans fin n’accumule pas, l’indentation énorme ne coûte rien, les secrets déclarés sont masqués', () => {
+  const lignes = [];
+  const f = fluxDirect({ ecrire: (l) => lignes.push(l), periodeMs: 10000, masques: ['jeton-secret-123'] });
+  for (let i = 0; i < 50; i++) f.pousser('out', 'x'.repeat(100000));
+  f.pousser('out', 'reste de la longue ligne\nsuivante\n');
+  f.pousser('out', `${' '.repeat(5_000_000)}ok 1 - profond\n`);
+  f.pousser('err', 'npm ERR! token jeton-secret-123 refusé\n');
+  f.terminer();
+  assert.equal(lignes[0].length, 4000, 'le début de la ligne, borné');
+  assert.equal(lignes[1], 'suivante', 'la fin de la longue ligne est jetée, la suivante arrive');
+  assert.ok(lignes.every((l) => l.length <= 4000));
+  assert.ok(lignes.includes('npm ERR! token *** refusé'));
+  assert.ok(!lignes.some((l) => l.includes('jeton-secret-123')));
+});

@@ -93,7 +93,7 @@ function envVerifier(verifier, { home, onLog = null } = {}) {
 }
 
 // Une commande, sans shell, avec un délai RESTANT (le budget est global au vérificateur).
-function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null, tap = true }) {
+function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null, tap = true, masques = [] }) {
   return new Promise((resolve) => {
     const debut = Date.now();
     let child;
@@ -118,7 +118,7 @@ function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null, tap 
     const arreterSurveillance = limites.surveiller(child.pid, depasser, lim);
     /* La sortie défile dans le journal, stdout comme stderr : on suit un `npm test` en direct. `onLog.ligne` écrit
        sans toucher au message du job, que `onLog.statut` réserve au compteur TAP (runner `verify`) ; ailleurs, `onLog`. */
-    const direct = fluxDirect({ ecrire: onLog.ligne || onLog, statut: onLog.statut || null, tap });
+    const direct = fluxDirect({ ecrire: onLog.ligne || onLog, statut: onLog.statut || null, tap, masques });
     const ajouter = (c) => {
       octets += c.length;
       sortie += stripAnsi(String(c));
@@ -258,6 +258,10 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
   if (!lignes.length) return { erreur: 'aucune commande déclarée' };
 
   const env = { ...envVerifier(verifier, { home, onLog }), ...(envSup || {}) };
+  /* Les valeurs des variables DÉCLARÉES sur le vérificateur (un `NPM_TOKEN`…) et ajoutées par l'appelant : masquées
+     dans la sortie en direct, qui part au journal du job. 8 caractères au moins : `true` ou `1` ne sont pas des secrets. */
+  const masques = [...Object.values(require('./verifierenv').valeurs(verifier)), ...Object.values(envSup || {})]
+    .map((v) => String(v == null ? '' : v)).filter((v) => v.length >= 8);
   /* Posée vide, pour les commandes qui la lisaient : la chaîne de validation ne lance plus un scénario seul,
      elle rejoue les vérificateurs entiers (les tests écrits vivent dans les dossiers qu'ils jouent déjà). */
   env.MERGERIE_SCENARIO = '';
@@ -304,7 +308,7 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
     try { require('../data/audit-envoi').exigerRemontee('verificateur'); } catch (e) { return { erreur: e.message }; }
 
     onLog(globale ? t('log.verify.cmd-global', { cmd: brut, repo: r.name }) : `$ ${brut}`);
-    const res = await lancerUne(d.programme, d.args, { cwd: r.dir, env, resteMs: reste, onLog, bac: bac ? bac(repos) : null, tap: !!verifier.parse_tap });
+    const res = await lancerUne(d.programme, d.args, { cwd: r.dir, env, resteMs: reste, onLog, bac: bac ? bac(repos) : null, tap: !!verifier.parse_tap, masques });
     if (proc.isCancelled()) return { erreur: t('err.job.stopped') };
     if (res.erreurLancement) {
       return { erreur: `${d.programme} : ${res.erreurLancement} — vérifie le PATH du serveur, ou déclare les variables d'environnement du vérificateur` };

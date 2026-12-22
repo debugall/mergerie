@@ -16,18 +16,23 @@ const { stripAnsi } = require('../../public/runtime/ansi-runtime.js');
 const { t } = require('../core/i18n');
 
 const TAP_RE = /^\s*(not )?ok\s+\d+\b(.*)$/;
+/* Bornes : la sortie vient du code testé. Une ligne sans fin n'accumule pas sans limite (on garde son début, on jette
+   la suite jusqu'au prochain retour à la ligne) ; une ligne est coupée avant toute expression régulière. */
+const LIGNE_MAX = 4000;
 const DIRECTIVE_RE = /#\s*(skip|todo)\b/i;
 
 /* `tap: false` (« Interpréter le TAP » décoché sur le vérificateur) : ni compteur, ni échec gardé au-delà du plafond. */
 /** @param {{ ecrire: (l: string) => void, statut?: ((m: string) => void) | null, periodeMs?: number, max?: number,
- *   maxEchecs?: number, tap?: boolean }} options */
-function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEchecs = 500, tap: lireTap = true }) {
-  const restes = new Map();     // flux → morceau de ligne pas encore terminé
+ *   maxEchecs?: number, tap?: boolean, masques?: string[] }} options */
+function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEchecs = 500, tap: lireTap = true, masques = [] }) {
+  const restes = new Map();     // flux → { texte: morceau de ligne pas encore terminé, jeter: au-delà de LIGNE_MAX }
   let attente = [];
   let ecrites = 0; let echecsEnPlus = 0; let masquees = 0;
   const tap = { ok: 0, ko: 0, saut: 0, vu: false };
   let tapChange = false;
-  const sousTests = new Map();   // indentation → un point TAP plus indenté est passé depuis le dernier à ce niveau
+  /* Une SUITE (`node --test`) écrit sa ligne APRÈS celles de ses sous-tests, plus indentées : un point TAP qui suit un
+     point plus indenté que lui est donc une suite, et répéterait l'échec de son sous-test. */
+  let niveauPrecedent = -1;
   let minuteur = null;
 
   const compteur = () => t('log.verify.tap-compteur', { ok: tap.ok, ko: tap.ko, saut: tap.saut, n: tap.saut });
@@ -41,17 +46,14 @@ function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEch
   const planifier = () => { if (!minuteur) { minuteur = setTimeout(vider, periodeMs); if (minuteur.unref) minuteur.unref(); } };
 
   const ligne = (brute) => {
-    const l = stripAnsi(brute).replace(/\s+$/, '');
+    let l = stripAnsi(brute.slice(0, LIGNE_MAX)).trimEnd();
+    for (const s of masques) if (l.includes(s)) l = l.split(s).join('***');
     if (!l.trim()) return;
     const m = lireTap ? TAP_RE.exec(l) : null;
     const echec = !!(m && m[1]);
     const niveau = m ? l.length - l.trimStart().length : 0;
-    const suite = m && sousTests.get(niveau) === true;
-    if (m) {
-      sousTests.set(niveau, false);
-      for (const n of sousTests.keys()) if (n < niveau) sousTests.set(n, true);
-      for (let n = 0; n < niveau; n += 1) if (!sousTests.has(n)) sousTests.set(n, true);
-    }
+    const suite = !!m && niveauPrecedent > niveau;
+    if (m) niveauPrecedent = niveau;
     if (m && !suite) {
       tap.vu = true; tapChange = true;
       if (DIRECTIVE_RE.test(m[2])) tap.saut += 1;
@@ -66,14 +68,23 @@ function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEch
 
   return {
     pousser(flux, morceau) {
-      const texte = (restes.get(flux) || '') + String(morceau);
-      const lignes = texte.split(/\r?\n|\r/);
-      restes.set(flux, lignes.pop());
-      for (const l of lignes) ligne(l);
+      const r = restes.get(flux) || { texte: '', jeter: false };
+      const lignes = String(morceau).split(/\r?\n|\r/);   // le morceau seul : jamais tout ce qui précède
+      const dernier = lignes.pop();
+      for (const l of lignes) {
+        if (!r.jeter) ligne(r.texte + l);
+        r.texte = ''; r.jeter = false;
+      }
+      if (!r.jeter) {
+        r.texte += dernier;
+        // Trop longue sans retour à la ligne : on écrit son début, la suite est jetée jusqu'au prochain retour.
+        if (r.texte.length > LIGNE_MAX) { ligne(r.texte); r.texte = ''; r.jeter = true; }
+      }
+      restes.set(flux, r);
     },
     /* Fin de la commande : la dernière ligne sans `\n`, ce qui attendait, puis ce qu'on n'a pas écrit et le compte TAP. */
     terminer() {
-      for (const reste of restes.values()) if (reste) ligne(reste);
+      for (const r of restes.values()) if (r.texte && !r.jeter) ligne(r.texte);
       restes.clear();
       if (minuteur) clearTimeout(minuteur);
       vider();
