@@ -55,20 +55,29 @@ async function modePour(cwd) {
    arguments libres (`policy.js`, OUTILS_SECURITE), il lit ce fichier. */
 const DIFF_REL = 'ai-dev-tools-internal/securite.patch';
 
-/* LE DIFF QUE `.gitattributes` NE CACHE PAS. L'arbre relu est celui de l'auteur : `*.js -diff`, `binary` ou un pilote
-   `diff=x` réduiraient un fichier source à « Binary files … differ », et la faille passerait sans être lue. Tout est
-   donc diffé en `--text`, sans pilote externe ni `textconv` — SAUF un fichier binaire pour de vrai : extension de
-   binaire connue ET octet NUL de chaque côté où il existe (supprimé, ajouté, vidé : le côté présent suffit). Ceux-là
-   sont exclus par pathspec LITTÉRAL (un nom en `:!x.js` ne désigne que lui) et nommés en tête du patch comme non
-   relus. Les chemins viennent de `--numstat -z`, jamais du message lisible (guillemets, échappements). Un côté
-   illisible pour une autre raison qu'une absence fait échouer la passe. */
-const OPTS_DIFF = ['--no-ext-diff', '--no-textconv', '--no-renames'];
-const EXT_BINAIRES = /\.(png|jpe?g|gif|webp|ico|bmp|tiff?|pdf|zip|gz|tgz|bz2|xz|7z|rar|jar|war|ear|class|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|mov|avi|sqlite|db|so|dylib|dll|exe|bin|o|a|pyc)$/i;
+/* LE DIFF QUE L'ARBRE DE L'AUTEUR NE CACHE PAS. `.gitattributes` (`*.js -diff`, `binary`, pilote `diff=x`) réduirait
+   un fichier source à « Binary files … differ » ; `.gitmodules` (`ignore = all`) tairait un sous-module repointé. Tout
+   est donc diffé en `--text`, sans pilote externe ni `textconv`, sous-modules compris — SAUF un binaire pour de vrai :
+   extension connue ET signature de ce format (octets de tête) de chaque côté où il existe (supprimé, ajouté, vidé :
+   le côté présent suffit). Ceux-là sont exclus par pathspec LITTÉRAL (un nom en `:!x.js` ne désigne que lui), nommés
+   en tête du patch et dans la section du rapport comme NON relus. Les chemins viennent de `--numstat -z`, jamais du
+   message lisible (guillemets, échappements). */
+const OPTS_DIFF = ['--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=none'];
+const hex = (h) => Buffer.from(h, 'hex');
+const SIGNATURES = [
+  [/\.png$/i, [hex('89504e470d0a1a0a')]], [/\.jpe?g$/i, [hex('ffd8ff')]], [/\.gif$/i, [Buffer.from('GIF8')]],
+  [/\.pdf$/i, [Buffer.from('%PDF-')]], [/\.(zip|jar|war|ear|docx|xlsx|pptx|odt)$/i, [hex('504b0304'), hex('504b0506')]],
+  [/\.(gz|tgz)$/i, [hex('1f8b')]], [/\.class$/i, [hex('cafebabe')]], [/\.woff2?$/i, [Buffer.from('wOFF'), Buffer.from('wOF2')]],
+  [/\.ico$/i, [hex('00000100')]], [/\.webp$/i, [Buffer.from('RIFF')]], [/\.(so|o)$/i, [hex('7f454c46')]],
+  [/\.(exe|dll)$/i, [Buffer.from('MZ')]], [/\.(sqlite|db)$/i, [Buffer.from('SQLite format 3')]],
+];
 const OPT_GIT = (cwd) => ({ cwd, maxBuffer: 1024 * 1024 * 64 });
 
+/* Les octets d'un côté (`null` : absent de ce côté). `cat-file blob` n'exécute ni filtre ni hook ; il faut des octets
+   bruts (la porte `git.run` ne rend que du texte UTF-8, qui abîme les signatures). */
 async function cote(cwd, rev, f) {
-  try { await git.run('git', ['cat-file', '-e', `${rev}:${f}`], OPT_GIT(cwd)); } catch { return null; }   // absent de ce côté
-  return String((await git.run('git', ['cat-file', 'blob', `${rev}:${f}`], OPT_GIT(cwd))).stdout);
+  try { await git.run('git', ['cat-file', '-e', `${rev}:${f}`], OPT_GIT(cwd)); } catch { return null; }
+  return require('node:child_process').execFileSync('git', ['cat-file', 'blob', `${rev}:${f}`], { cwd, maxBuffer: 1024 * 1024 * 64 });
 }
 
 async function diffDeLaMr(cwd, baseSha) {
@@ -78,14 +87,15 @@ async function diffDeLaMr(cwd, baseSha) {
   const binaires = stat.split('\0').filter((r) => r.startsWith('-\t-\t')).map((r) => r.slice(4));
   const exclus = [];
   for (const f of binaires) {
-    if (!EXT_BINAIRES.test(f)) continue;
+    const sig = SIGNATURES.find(([re]) => re.test(f));
+    if (!sig) continue;
     const cotes = [await cote(cwd, 'HEAD', f), await cote(cwd, base, f)].filter((c) => c != null);
-    if (cotes.length && cotes.every((c) => c.slice(0, 8000).includes('\u0000'))) exclus.push(f);
+    if (cotes.length && cotes.every((c) => sig[1].some((m) => c.subarray(0, m.length).equals(m)))) exclus.push(f);
   }
   const specs = exclus.length ? ['--', '.', ...exclus.map((f) => `:(exclude,literal)${f}`)] : [];
   const diff = String((await git.run('git', ['diff', '--text', ...OPTS_DIFF, plage, ...specs], OPT_GIT(cwd))).stdout);
-  if (!exclus.length) return diff;
-  return `${t('review.security.binaires')}\n${exclus.map((f) => `#   ${JSON.stringify(f)}`).join('\n')}\n\n${diff}`;
+  const tete = exclus.length ? `${t('review.security.binaires')}\n${exclus.map((f) => `#   ${JSON.stringify(f)}`).join('\n')}\n\n` : '';
+  return { diff: tete + diff, exclus };
 }
 
 function prompt({ mode, base, nonce }) {
@@ -154,8 +164,9 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
   }
   const mode = await modePour(cwd);
   const nonce = nonceRun();
+  let exclus = [];
   try {
-    ecrireSousRacine(cwd, DIFF_REL, { contenu: await diffDeLaMr(cwd, baseSha) });
+    ({ exclus } = await diffDeLaMr(cwd, baseSha).then((r) => { ecrireSousRacine(cwd, DIFF_REL, { contenu: r.diff }); return r; }));
   } catch (e) {
     onLog(t('log.review.security-failed', { raison: String(e.message).split('\n')[0] }));
     return { statut: 'echec', findings: [], section: section(t('review.security.failed')), mode };
@@ -175,7 +186,8 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
     return { statut: 'echec', findings: [], section: section(t('review.security.failed')), mode };
   }
   const findings = marquer(resolution.parseFindings(resolution.splitFindings(texte, nonce).block));
-  const rendu = nettoyer(texte, nonce) || t('review.security.none');
+  const nonRelus = exclus.length ? `\n\n${t('review.security.non-relus', { n: exclus.length })}\n${exclus.map((f) => `- \`${f.replace(/[`\n]/g, '?')}\``).join('\n')}` : '';
+  const rendu = (nettoyer(texte, nonce) || t('review.security.none')) + nonRelus;
   onLog(t('log.review.security-done', { n: findings.length, count: findings.length, mode }));
   return { statut: 'ok', findings, section: section(rendu), mode };
 }
