@@ -21,10 +21,21 @@ const TAP_RE = /^\s*(not )?ok\s+\d+\b(.*)$/;
 const LIGNE_MAX = 4000;
 const DIRECTIVE_RE = /#\s*(skip|todo)\b/i;
 
+/* Les valeurs à masquer, sans doublon, la plus longue d'abord : un secret qui en contient un autre est masqué en
+   entier, pas en deux morceaux dont l'un resterait lisible. */
+const preparerMasques = (masques) => [...new Set((masques || []).map(String).filter(Boolean))].sort((a, b) => b.length - a.length);
+function masquer(texte, masques) {
+  let s = String(texte);
+  for (const m of masques) if (s.includes(m)) s = s.split(m).join('***');
+  return s;
+}
+
 /* `tap: false` (« Interpréter le TAP » décoché sur le vérificateur) : ni compteur, ni échec gardé au-delà du plafond. */
 /** @param {{ ecrire: (l: string) => void, statut?: ((m: string) => void) | null, periodeMs?: number, max?: number,
  *   maxEchecs?: number, tap?: boolean, masques?: string[] }} options */
-function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEchecs = 500, tap: lireTap = true, masques = [] }) {
+function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEchecs = 500, tap: lireTap = true, masques: brutes = [] }) {
+  const masques = preparerMasques(brutes);
+  const marge = masques.length ? masques[0].length : 0;
   const restes = new Map();     // flux → { texte: morceau de ligne pas encore terminé, jeter: au-delà de LIGNE_MAX }
   let attente = [];
   let ecrites = 0; let echecsEnPlus = 0; let masquees = 0;
@@ -46,8 +57,8 @@ function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEch
   const planifier = () => { if (!minuteur) { minuteur = setTimeout(vider, periodeMs); if (minuteur.unref) minuteur.unref(); } };
 
   const ligne = (brute) => {
-    let l = stripAnsi(brute.slice(0, LIGNE_MAX)).trimEnd();
-    for (const s of masques) if (l.includes(s)) l = l.split(s).join('***');
+    // Masquer AVANT de couper : un secret à cheval sur la coupure resterait sinon lisible à moitié.
+    let l = masquer(stripAnsi(brute.slice(0, LIGNE_MAX + marge)), masques).slice(0, LIGNE_MAX).trimEnd();
     if (!l.trim()) return;
     const m = lireTap ? TAP_RE.exec(l) : null;
     const echec = !!(m && m[1]);
@@ -95,4 +106,4 @@ function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEch
   };
 }
 
-module.exports = { fluxDirect };
+module.exports = { fluxDirect, masquer, preparerMasques };

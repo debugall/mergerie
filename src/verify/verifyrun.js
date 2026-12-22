@@ -32,7 +32,7 @@ const politiqueVerif = require('./politique-verif');
 const isolation = require('./isolation');
 const limites = require('./limites');
 const politique = require('../core/politique');
-const { fluxDirect } = require('./sortie-direct');
+const { fluxDirect, masquer, preparerMasques } = require('./sortie-direct');
 
 const WORKTREES_DIR = path.join(DATA_DIR, 'worktrees');
 // Copie de secours des fichiers suivis-mais-ignorés mis de côté le temps d'un run in place.
@@ -134,7 +134,8 @@ function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null, tap 
       direct.terminer();
       clearTimeout(minuteur);
       proc.clearActive(child);
-      resolve({ ...r, output: sortie, duration_ms: Date.now() - debut });
+      // La sortie gardée (analyse, `output_tail`) passe par le même masque que le direct.
+      resolve({ ...r, output: masquer(sortie, preparerMasques(masques)), duration_ms: Date.now() - debut });
     };
     const minuteur = setTimeout(() => {
       proc.tuerGroupe(child, 'SIGTERM');

@@ -73,3 +73,13 @@ test('bornes : une ligne sans fin n’accumule pas, l’indentation énorme ne c
   assert.ok(lignes.includes('npm ERR! token *** refusé'));
   assert.ok(!lignes.some((l) => l.includes('jeton-secret-123')));
 });
+
+test('masques : le plus long d’abord, et un secret à cheval sur la coupure de ligne ne reste pas lisible à moitié', () => {
+  const lignes = [];
+  const f = fluxDirect({ ecrire: (l) => lignes.push(l), periodeMs: 10000, masques: ['abcdefgh', 'abcdefgh-ijklmnop', 'abcdefgh'] });
+  f.pousser('out', 'clé abcdefgh-ijklmnop\n');
+  f.pousser('out', `${'y'.repeat(3995)}abcdefgh-ijklmnop\n`);
+  f.terminer();
+  assert.equal(lignes[0], 'clé ***');
+  assert.ok(!lignes[1].includes('abcd'), 'coupé après le masque, pas avant');
+});
