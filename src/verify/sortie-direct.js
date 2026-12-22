@@ -58,7 +58,8 @@ function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEch
 
   const ligne = (brute) => {
     // Masquer AVANT de couper : un secret à cheval sur la coupure resterait sinon lisible à moitié.
-    let l = masquer(stripAnsi(brute.slice(0, LIGNE_MAX + marge)), masques).slice(0, LIGNE_MAX).trimEnd();
+    // La marge (le plus long masque) garantit qu'un secret commencé avant LIGNE_MAX est entier dans ce qu'on masque.
+    let l = masquer(stripAnsi(brute).slice(0, LIGNE_MAX + marge), masques).slice(0, LIGNE_MAX).trimEnd();
     if (!l.trim()) return;
     const m = lireTap ? TAP_RE.exec(l) : null;
     const echec = !!(m && m[1]);
@@ -89,7 +90,7 @@ function fluxDirect({ ecrire, statut = null, periodeMs = 250, max = 2000, maxEch
       if (!r.jeter) {
         r.texte += dernier;
         // Trop longue sans retour à la ligne : on écrit son début, la suite est jetée jusqu'au prochain retour.
-        if (r.texte.length > LIGNE_MAX) { ligne(r.texte); r.texte = ''; r.jeter = true; }
+        if (r.texte.length > LIGNE_MAX + marge) { ligne(r.texte); r.texte = ''; r.jeter = true; }
       }
       restes.set(flux, r);
     },

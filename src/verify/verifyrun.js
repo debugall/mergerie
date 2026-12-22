@@ -118,11 +118,14 @@ function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null, tap 
     const arreterSurveillance = limites.surveiller(child.pid, depasser, lim);
     /* La sortie défile dans le journal, stdout comme stderr : on suit un `npm test` en direct. `onLog.ligne` écrit
        sans toucher au message du job, que `onLog.statut` réserve au compteur TAP (runner `verify`) ; ailleurs, `onLog`. */
+    const masquesPrets = preparerMasques(masques);
+    const margeMasque = masquesPrets.length ? masquesPrets[0].length : 0;
     const direct = fluxDirect({ ecrire: onLog.ligne || onLog, statut: onLog.statut || null, tap, masques });
     const ajouter = (c) => {
       octets += c.length;
       sortie += stripAnsi(String(c));
-      if (sortie.length > verify.MAX_LOG) sortie = sortie.slice(-verify.MAX_LOG);
+      // Une marge du plus long masque : un secret coupé en tête tombe dans ce que `terminer` retire APRÈS le masque.
+      if (sortie.length > verify.MAX_LOG + margeMasque) sortie = sortie.slice(-(verify.MAX_LOG + margeMasque));
       if (lim && lim.sortie_mo && octets > lim.sortie_mo * 1024 * 1024) depasser('sortie');
     };
     /* Comme dans `appelerScript` : `tueur` survit à `terminer` (qui résout au timeout, avant
@@ -135,7 +138,7 @@ function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null, tap 
       clearTimeout(minuteur);
       proc.clearActive(child);
       // La sortie gardée (analyse, `output_tail`) passe par le même masque que le direct.
-      resolve({ ...r, output: masquer(sortie, preparerMasques(masques)), duration_ms: Date.now() - debut });
+      resolve({ ...r, output: masquer(sortie, masquesPrets).slice(-verify.MAX_LOG), duration_ms: Date.now() - debut });
     };
     const minuteur = setTimeout(() => {
       proc.tuerGroupe(child, 'SIGTERM');

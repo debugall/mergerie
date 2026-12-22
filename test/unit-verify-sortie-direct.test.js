@@ -83,3 +83,14 @@ test('masques : le plus long d’abord, et un secret à cheval sur la coupure de
   assert.equal(lignes[0], 'clé ***');
   assert.ok(!lignes[1].includes('abcd'), 'coupé après le masque, pas avant');
 });
+
+test('un secret coupé entre deux morceaux autour de la colonne 4000, ou noyé dans l’ANSI, reste masqué', () => {
+  const lignes = [];
+  const f = fluxDirect({ ecrire: (l) => lignes.push(l), periodeMs: 10000, masques: ['secret-0123456789'] });
+  f.pousser('out', `${'z'.repeat(3995)}secret-01`);
+  f.pousser('out', '23456789 et la suite\n');
+  f.pousser('out', `${'\x1b[1m\x1b[0m'.repeat(2000)}secret-\x1b[0m`.replace('\x1b[0m', '') + '\n');
+  f.pousser('out', `\x1b[31m${'w'.repeat(3990)}secret-0123456789\x1b[0m\n`);
+  f.terminer();
+  assert.ok(lignes.every((l) => !/secret-0/.test(l)), lignes.map((l) => l.slice(-30)).join(' | '));
+});
