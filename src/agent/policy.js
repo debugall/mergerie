@@ -122,15 +122,20 @@ const ECRITURE = new Set(['code', 'fix', 'converge', 'local', 'task', 'rebase'])
 
 const OUTILS_LECTURE = ['Read', 'Glob', 'Grep', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git diff:*)', 'Bash(git blame:*)'];
 const INTERDITS_LECTURE = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'WebFetch', 'WebSearch'];
-/* LA PASSE SÉCURITÉ (`review/securite.js`) lance `/security-review`, qui exécute `git status`, `git diff` et
-   `git log` à son chargement et délègue à des sous-agents (`Task`) : refusés, la commande échoue avant de
-   commencer (constaté avec Claude Code 2.1.355). Ces commandes-là seulement, pour cette saveur-là seulement.
-   Sous `--restricted`, `--tools` rend Bash disponible — borné par la liste ci-dessous. */
-const OUTILS_SECURITE = ['Task', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)'];
+/* LA PASSE SÉCURITÉ (`review/securite.js`) lance `/security-review`, qui exécute à son chargement QUATRE commandes
+   fixes (lues dans le binaire de Claude Code 2.1.355) et délègue à des sous-agents (`Task`) : refusées, la commande
+   échoue avant de commencer. Ces quatre-là, À L'IDENTIQUE (règle sans `:*`) — jamais `git diff` à arguments libres,
+   qui lit n'importe quel fichier (`--no-index /chemin /dev/null`, ou un chemin hors du dépôt) et en écrit
+   (`--output`). Le diff de la MR sur SA base, Mergerie le calcule et le pose en fichier. Sous `--restricted`,
+   `--tools` rend Bash disponible — borné par ces quatre règles. Toute autre lecture garde Bash fermé. */
+const OUTILS_SECURITE = ['Task', 'Bash(git status)', 'Bash(git diff --name-only origin/HEAD...)',
+  'Bash(git log --no-decorate origin/HEAD...)', 'Bash(git diff origin/HEAD...)'];
 /* `git diff/log/show --output=<fichier>` ÉCRIT : une lecture qui a ces commandes (sans `--restricted`, ou la passe
    sécurité) les a sans cette option. Prouvé avec le CLI réel le 22 déc. 2026 : sans ces règles le fichier est
    écrit, avec elles l'appel est refusé. */
-const INTERDITS_GIT_SORTIE = ['Bash(git * --output*)', 'Bash(git *--output=*)'];
+/* Défense en profondeur pour une lecture d'un CLI sans `--restricted` (`Bash(git diff:*)`…) : des motifs de
+   texte, contournables par des guillemets — la vraie borne de ces CLI anciens reste le contrôle d'intégrité. */
+const INTERDITS_GIT_SORTIE = ['Bash(git * --output*)', 'Bash(git *--output=*)', 'Bash(git * --no-index*)'];
 const INTERDITS_ECRITURE = ['WebFetch', 'WebSearch', 'Bash(curl:*)', 'Bash(wget:*)', 'Bash(nc:*)', 'Bash(ssh:*)',
   'Bash(scp:*)', 'Bash(git push:*)', 'Bash(git remote:*)', 'Bash(git config:*)'];
 
@@ -279,8 +284,8 @@ function retrecir(listeLecture, demandeProfil) {
 function argvLecture({ bin, extra, addDirs, allowedToolsProfil, kind }) {
   const cap = capacites(bin);
   const securite = kind === 'security';
-  const base = retrecir(cap.restricted ? OUTILS_LECTURE.slice(0, 3) : OUTILS_LECTURE, allowedToolsProfil);
-  const outils = securite ? [...new Set([...base, ...OUTILS_SECURITE])] : base;
+  const base = retrecir(cap.restricted || securite ? OUTILS_LECTURE.slice(0, 3) : OUTILS_LECTURE, allowedToolsProfil);
+  const outils = securite ? [...base, ...OUTILS_SECURITE] : base;
   const avecGit = outils.some((o) => o.startsWith('Bash('));
   const disallowedTools = [...INTERDITS_LECTURE, ...(avecGit ? INTERDITS_GIT_SORTIE : []), ...interditsDonnees()].join(',');
   const bare = cap.bare && BARE_KINDS.has(String(kind || ''));

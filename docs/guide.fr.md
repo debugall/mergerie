@@ -658,11 +658,13 @@ Mergerie la lit, il ne la remplace pas.
   leur commande **`/security-review`** qui tourne — mais sur la **base de la merge request**, imposée en
   commit : seule, la commande compare à la branche par défaut et imputerait à une MR vers `develop` ce que
   `develop` contient déjà. Avec un autre CLI, un clone sans `origin/HEAD`, ou une MR dont l'arbre porte de quoi
-  redéfinir la commande (`.claude/`, skills ou agents du CLI), Mergerie donne sa propre consigne. Pour Claude, cette passe seule a droit à `git status`, `diff`, `log` et `show` (la commande
-  les lance à son chargement), jamais avec `--output`, qui ferait écrire un fichier. Ses constats
+  redéfinir la commande (`.claude/`, skills ou agents du CLI), Mergerie donne sa propre consigne. Le diff de la MR sur sa base est calculé par Mergerie et posé en fichier ; pour Claude, cette passe
+  seule a droit aux quatre commandes `git` fixes que la commande lance à son chargement, à l'identique —
+  jamais un `git diff` à arguments libres, qui lirait ou écrirait hors du dépôt. Ses constats
   rejoignent ceux de la review, préfixés **Sécurité :** — suivi de résolution, rejet et décisions de
   chantier compris — et son rapport s'ajoute en section **Passe sécurité**. Si elle échoue, la review est
-  enregistrée quand même et la section le dit.
+  enregistrée quand même, la section le dit, ses constats d'avant restent suivis tels quels (ni résolus ni
+  disparus) et la publication automatique est retenue.
 - **L'agent lit le code de la merge request.** La review travaille dans un **worktree détaché au commit
   relu**, propre à la merge request, retiré à la fin du run (y compris après un `Stop`) : les fichiers
   que l'agent ouvre pour le contexte sont ceux du diff, quelle que soit la branche où se trouve le clone

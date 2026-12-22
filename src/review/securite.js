@@ -21,6 +21,7 @@ const copilot = require('../agent/copilot');
 const agentpolicy = require('../agent/policy');
 const resolution = require('../git/resolution');
 const { nonceRun } = require('../core/nonfiable');
+const { ecrireSousRacine } = require('../core/ecriture-sure');
 const { t } = require('../core/i18n');
 
 /* Le repère que le faux agent des tests lit pour reconnaître l'appel ; inerte pour un vrai agent. */
@@ -50,11 +51,31 @@ async function modePour(cwd) {
   return (await shaDe(cwd, 'origin/HEAD')) ? 'commande' : 'consigne';
 }
 
+/* LE DIFF DE LA MR SUR SA BASE, calculé ici et posé dans le dossier d'échange : l'agent n'a aucune commande git à
+   arguments libres (`policy.js`, OUTILS_SECURITE), il lit ce fichier. */
+const DIFF_REL = 'ai-dev-tools-internal/securite.patch';
+
 function prompt({ mode, base, nonce }) {
   const format = t('review.security.format', { start: resolution.START(nonce), end: resolution.END(nonce), nonce });
-  const portee = t('review.security.scope', { base });
+  const portee = t('review.security.scope', { base, fichier: DIFF_REL });
   if (mode === 'commande') return `/security-review\n\n${REPERE}\n${portee}\n\n${format}`;
   return `${REPERE}\n${t('review.security.prompt')}\n\n${portee}\n\n${format}`;
+}
+
+/* LES CONSTATS DE LA PASSE, reconnus à leur préfixe dans les DEUX langues (un titre garde la langue de la passe qui
+   l'a écrit). Le test de la passe vérifie que ces préfixes sont bien ceux de l'i18n. */
+const PREFIXES = ['Sécurité : ', 'Security: '];
+const estConstatSecurite = (f) => PREFIXES.some((p) => String((f && f.title) || '').startsWith(p));
+
+/* LE SUIVI QUAND LA PASSE N'A RIEN DIT. `incomplet` (échouée, ou non lancée : régénération sur demande) : ses
+   constats d'avant ne sont ni résolus ni disparus — ils sont REPORTÉS tels quels, hors comparaison. `off` (réglage
+   décoché) : ils sortent du suivi sans verdict. `ok` : comparés comme les autres. */
+function partagerPrecedents(previous, etat) {
+  if (etat === 'ok') return { previous, reportes: [] };
+  return {
+    previous: previous.filter((f) => !estConstatSecurite(f)),
+    reportes: etat === 'incomplet' ? previous.filter(estConstatSecurite) : [],
+  };
 }
 
 /* Le texte rendu, sans l'habillage de Copilot (`● Security-review …`, `└ …`) ni ce qui suit le bloc (crédits,
@@ -100,6 +121,13 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
   }
   const mode = await modePour(cwd);
   const nonce = nonceRun();
+  try {
+    const diff = (await git.run('git', ['diff', `${baseSha}...HEAD`], { cwd, maxBuffer: 1024 * 1024 * 64 })).stdout;
+    ecrireSousRacine(cwd, DIFF_REL, { contenu: diff });
+  } catch (e) {
+    onLog(t('log.review.security-failed', { raison: String(e.message).split('\n')[0] }));
+    return { statut: 'echec', findings: [], section: section(t('review.security.failed')), mode };
+  }
   onLog(t(`log.review.security-run-${mode}`, { base: baseSha.slice(0, 8) }));
   let texte = '';
   try {
@@ -120,4 +148,4 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
   return { statut: 'ok', findings, section: section(rendu), mode };
 }
 
-module.exports = { passe, prompt, nettoyer, arbrePeutRedefinir, REPERE };
+module.exports = { passe, prompt, nettoyer, arbrePeutRedefinir, partagerPrecedents, estConstatSecurite, PREFIXES, REPERE, DIFF_REL };

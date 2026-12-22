@@ -913,11 +913,13 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
 
     /* LA PASSE SÉCURITÉ, après le contrôle (elle n'est pas contrôlée : c'est un second avis) et avant les
        rejets et les décisions, qui valent pour ses constats aussi. Sur toute la MR, même en incrémental. */
+    let etatSecurite = cfg.review_security === '1' ? 'incomplet' : 'off';   // le suivi de ses constats d'avant
     if (cfg.review_security === '1' && !demande) {
       const demo = demoReview.isDemo() ? demoReview.constatSecurite(mr, demoDiff.diffPour(mr)) : undefined;
       const s = await securite.passe({ cwd, mr, base: ctx.baseMr, onLog, demo });
       reviewContent += s.section;
       findings = [...findings, ...s.findings];
+      if (s.statut === 'ok') etatSecurite = 'ok';
     }
 
     /* LES CONSTATS QU'UNE DÉCISION DU CHANTIER A ÉCARTÉS (« Pas d'accord — retenir pourquoi ») : même
@@ -973,7 +975,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     onLog(t('log.review.saved', { version }));
     if (demande) {
       if (noteValue == null) onLog(t('log.review.note-missing'));
-      await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings) });
+      await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings), etatSecurite });
       return { mdPath, explPath, version };
     }
     /* Aucune note extraite : le rapport existe, mais la liste ne saura ni le colorer ni le
@@ -985,7 +987,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     require('../core/events').emit('review.completed', { mr_id: mr.id, iid: mr.iid, note10: noteValue == null ? null : Math.round(noteValue * 1000) / 100 }).catch(() => {});
 
     // Suivi de résolution : compare aux constats de la passe précédente.
-    await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings) });
+    await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings), etatSecurite });
 
     /* Le SHA relu : la tête de la branche — ou, pour une MR mergée relue par sa ref, la tête
        de la MR telle que la forge la garde (`current_sha` peut dater d'avant le merge). */
@@ -1010,6 +1012,8 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     const blocComplet = blocDeConstatsComplet(rawReview, nonceFindings);
     if (cfg.auto_post_review === '1' && !blocComplet) {
       onLog(t('log.review.post-no-findings'));
+    } else if (cfg.auto_post_review === '1' && etatSecurite === 'incomplet') {
+      onLog(t('log.review.post-security-incomplete'));   // un bloquant de sécurité a pu échapper : quelqu'un relit d'abord
     } else if (cfg.auto_post_review === '1') {
       if (publicationAutoRequise(cfg, findings, mr)) {
         /* LE RAPPORT, OU SON LIEN. Quand l'équipe partage un dépôt de données, elle peut
@@ -1054,7 +1058,7 @@ function blocDeConstatsComplet(raw, nonce) {
    il n'a pas dit que tout était corrigé. Comparer une liste vide aux constats d'avant les passait tous en
    « résolus » ou « disparus ». La version reprend donc ceux d'avant tels quels, sans agrégats : la suivante se
    comparera à eux. */
-async function trackResolution({ cwd, mr, version, findings, newSha, onLog, blocComplet = true }) {
+async function trackResolution({ cwd, mr, version, findings, newSha, onLog, blocComplet = true, etatSecurite = 'ok' }) {
   try {
     const prevV = db.prepare(
       'SELECT version, reviewed_sha FROM review_version WHERE mr_id = ? AND version < ? ORDER BY version DESC LIMIT 1',
@@ -1074,13 +1078,15 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog, bloc
        en « disparu, non vérifié », pour toujours, à chaque passe suivante. Un constat « disparu »,
        lui, reste dans la boucle : c'est justement ce qu'on n'a pas encore pu vérifier. */
     let previous = prevV
-      ? db.prepare("SELECT fingerprint, file, line, severity, title FROM finding WHERE mr_id = ? AND version = ? AND status != 'resolved'").all(mr.id, prevV.version)
+      ? db.prepare("SELECT fingerprint, file, line, severity, title, status FROM finding WHERE mr_id = ? AND version = ? AND status != 'resolved'").all(mr.id, prevV.version)
       : [];
     /* UN CONSTAT ÉCARTÉ (rejeté à la main, ou par une décision du chantier) n'est pas « résolu » : il sort
        de la comparaison, sinon le bandeau le compterait corrigé alors que personne n'a touché au code. */
     try {
       previous = sansEcartes(previous, [...rejets.ecartes(mr.id, previous), ...decisionsChantier.ecartes(mr.id, previous)]);
     } catch { /* jamais au prix du suivi */ }
+    const partage = securite.partagerPrecedents(previous, etatSecurite);   // une passe sécurité muette ne résout rien
+    previous = partage.previous;
 
     const { rows, counts } = await resolution.diffFindings({
       cwd, current: findings, previous,
@@ -1093,6 +1099,7 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog, bloc
       VALUES (?,?,?,?,?,?,?,?,?)`);
     const tx = db.transaction(() => {
       for (const r of rows) ins.run(mr.id, version, r.fingerprint, r.file, r.line, r.severity, r.title, r.status, now);
+      for (const r of partage.reportes) ins.run(mr.id, version, r.fingerprint, r.file, r.line, r.severity, r.title, r.status, now);
       // Les agrégats ne valent que dès la 2e passe (avant, tout est « nouveau »).
       if (prevV) {
         db.prepare('UPDATE review_version SET n_new=?, n_persistent=?, n_resolved=?, n_disappeared=? WHERE mr_id=? AND version=?')

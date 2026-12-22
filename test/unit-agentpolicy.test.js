@@ -74,7 +74,7 @@ describe('agentpolicy : les saveurs de lecture perdent le mode large', { skip: p
   /* LA PASSE SÉCURITÉ (`review/securite.js`) : `/security-review` lance `git status/diff/log` à son chargement et
      délègue à des sous-agents — refusés, la commande échoue avant de commencer (CLI réel, 22 déc. 2026). Ces
      commandes-là, pour cette saveur-là ; une review ordinaire n'en gagne aucune. */
-  test('security : sous --restricted, Bash rendu par --tools mais borné à git status/diff/log/show et Task', () => {
+  test('security : sous --restricted, Bash rendu par --tools mais borné aux quatre commandes EXACTES de la commande', () => {
     const r = pol.argvPermissions({ backend: 'claude', bin: COMPLET, extra: YOLO, kind: 'security' });
     const a = r.args;
     assert.equal(r.lecture, true);
@@ -82,8 +82,10 @@ describe('agentpolicy : les saveurs de lecture perdent le mode large', { skip: p
     assert.equal(a[a.indexOf('--tools') + 1], 'Read,Glob,Grep,Bash,Task');
     assert.equal(a[a.indexOf('--permission-mode') + 1], 'default');
     const permis = a[a.indexOf('--allowedTools') + 1].split(',');
-    for (const o of ['Task', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)']) assert.ok(permis.includes(o), o);
-    assert.equal(permis.some((o) => /^Bash\((?!git (status|diff|log|show):)/.test(o)), false, permis.join(','));
+    assert.deepEqual(permis.filter((o) => o.startsWith('Bash(')), ['Bash(git status)', 'Bash(git diff --name-only origin/HEAD...)',
+      'Bash(git log --no-decorate origin/HEAD...)', 'Bash(git diff origin/HEAD...)']);
+    assert.ok(permis.includes('Task'));
+    assert.equal(permis.some((o) => o.includes(':*')), false, 'aucune commande à arguments libres (git diff --no-index lit tout)');
     const refuses = a[a.indexOf('--disallowedTools') + 1];
     assert.match(refuses, /Write.*Edit/);
     assert.ok(refuses.includes('Bash(git * --output*)') && refuses.includes('Bash(git *--output=*)'), 'git diff --output écrit un fichier');
@@ -94,6 +96,11 @@ describe('agentpolicy : les saveurs de lecture perdent le mode large', { skip: p
     const a = pol.argvPermissions({ backend: 'claude', bin: COMPLET, extra: [], kind: 'review' }).args;
     assert.equal(a.includes('--tools'), false, a.join(' '));
     assert.equal(a[a.indexOf('--allowedTools') + 1], 'Read,Glob,Grep');
+  });
+
+  test('security sans --restricted : les mêmes quatre commandes exactes, pas la liste git:* de la lecture', () => {
+    const a = pol.argvPermissions({ backend: 'claude', bin: ANCIEN, extra: [], kind: 'security' }).args;
+    assert.equal(a[a.indexOf('--allowedTools') + 1].includes(':*'), false, a.join(' '));
   });
 
   test('une lecture qui a git diff/log/show (CLI sans --restricted) ne peut pas leur faire écrire un fichier', () => {

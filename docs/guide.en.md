@@ -637,11 +637,13 @@ overridden at launch**. A
   **`/security-review`** command — but on the **merge request's base**, imposed as a commit: on its own,
   the command compares with the default branch and would blame a merge request into `develop` for what
   `develop` already holds. With another CLI, a clone without `origin/HEAD`, or a merge request whose tree
-  could redefine the command (`.claude/`, the CLI's skills or agents), Mergerie gives its own instructions. For Claude, this pass alone may run `git status`, `diff`, `log` and `show` (the command
-  runs them as it loads), never with `--output`, which would write a file. Its findings join the review's,
+  could redefine the command (`.claude/`, the CLI's skills or agents), Mergerie gives its own instructions. The merge request's diff on its base is computed by Mergerie and handed over as a file; for
+  Claude, this pass alone may run the four fixed `git` commands the command runs as it loads, verbatim —
+  never a free-form `git diff`, which could read or write outside the repository. Its findings join the review's,
   prefixed **Security:** — resolution tracking, rejection and workspace decisions included — and its
-  report is added as a **Security pass** section. If it fails, the review is saved anyway and the section
-  says so.
+  report is added as a **Security pass** section. If it fails, the review is saved anyway, the section
+  says so, its earlier findings stay tracked as they were (neither resolved nor gone) and automatic
+  posting is held back.
 - **The agent reads the merge request's code.** The review works in a **detached worktree at the reviewed
   commit**, its own per merge request, removed at the end of the run (after a `Stop` too): the files the
   agent opens for context are those of the diff, whatever branch the shared clone is on, and a coding

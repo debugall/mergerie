@@ -130,13 +130,52 @@ describe('Review — passe sécurité', () => {
       assert.match(rapport(), /## Passe sécurité/);
     });
 
+    /* UNE PASSE MUETTE NE RÉSOUT RIEN : la faille relevée par « bien » ci-dessus reste suivie, telle quelle, au lieu
+       de passer en « résolue » ou « disparue » parce que l'agent n'a rien dit cette fois. */
+    const tousStatuts = () => app.db.prepare("SELECT status FROM finding WHERE mr_id = ? AND version = ? AND title LIKE 'Sécurité : %'")
+      .all(mrId, versionCourante()).map((r) => r.status);
     for (const mode of ['sans-balise', 'tronque', 'mauvais-nonce', 'code-1']) {
-      test(`${mode} : la review est enregistrée, la section dit l’échec, aucun constat de sécurité`, async () => {
+      test(`${mode} : la review est enregistrée, la section dit l’échec, la faille d’avant reste suivie`, async () => {
         faux.jouer(`securite=${mode},*=bien`);
         await reviewer();
         assert.match(rapport(), /La passe sécurité n'a pas abouti/);
-        assert.deepEqual(constatsSecurite(), []);
+        assert.deepEqual(constatsSecurite(), [{ file: 'src/faux.js', severity: 'blocker', title: 'Sécurité : Injection relevée par le faux agent' }]);
+        const st = app.db.prepare("SELECT status FROM finding WHERE mr_id = ? AND version = ? AND title = 'Sécurité : Injection relevée par le faux agent'")
+          .get(mrId, versionCourante()).status;
+        assert.ok(st === 'new' || st === 'persistent', `reporté tel quel, ni résolu ni disparu : ${st}`);
       });
     }
+
+    test('passe ratée : la publication automatique est retenue ; réussie, elle repart', async () => {
+      await app.api('PUT', '/api/config', { auto_post_review: '1', auto_post_blocking_only: '0' });
+      const postes = () => app.state.calls.filter((c) => c.method === 'POST' && /merge_requests\/8\/(notes|discussions)/.test(c.path)).length;
+      const avant = postes();
+      faux.jouer('securite=sans-balise,*=bien');
+      await reviewer();
+      assert.equal(postes(), avant, 'rien n’est parti : un bloquant de sécurité a pu échapper');
+      faux.jouer('bien');
+      await reviewer();
+      assert.ok(postes() > avant, 'passe complète : la publication reprend');
+      await app.api('PUT', '/api/config', { auto_post_review: '0' });
+    });
+
+    test('décochée : les constats de sécurité sortent du suivi sans être déclarés résolus', async () => {
+      await app.api('PUT', '/api/config', { review_security: '0' });
+      faux.jouer('bien');
+      await reviewer();
+      assert.deepEqual(tousStatuts(), []);
+      await app.api('PUT', '/api/config', { review_security: '1' });
+    });
+
+    test('l’agent ne reçoit le diff de la MR que dans un fichier, sur la bonne base', async () => {
+      faux.jouer('bien');
+      await reviewer();
+      const appel = faux.appels().filter((a) => a.genre === 'securite').pop();
+      assert.ok(appel.prompt.includes('ai-dev-tools-internal/securite.patch'));
+      const { estConstatSecurite, PREFIXES } = require('../src/review/securite');
+      const I18N = require('../public/i18n/index.js');
+      for (const lang of ['fr', 'en']) assert.ok(PREFIXES.includes(I18N[lang]['review.security.prefix']), `préfixe ${lang} reconnu`);
+      assert.equal(estConstatSecurite({ title: 'Security: x' }), true);
+    });
   });
 });
