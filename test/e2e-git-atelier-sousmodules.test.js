@@ -236,6 +236,15 @@ describe('Git → Dépôt local → Sous-modules', { skip: dispo ? false : MSG_N
       assert.equal(i.status, 403, JSON.stringify(i.body));
       assert.equal(fs.existsSync(path.join(autre, '.git')), false);
       assert.throws(() => git(dir, ['config', '--local', '--get', 'submodule.lib/autre.url']), 'init défaite : plus d’adresse');
+      /* Une adresse admise dans `.gitmodules`, mais le dossier git laissé par le `deinit` (réutilisé par
+         `submodule update`) récupère ailleurs : refusé aussi. */
+      git(dir, ['checkout', '-q', '--', '.gitmodules']);
+      const module = path.join(dir, '.git', 'modules', 'lib', 'autre');
+      git(module, ['remote', 'set-url', 'origin', 'https://evil.example/autre.git']);
+      const m = await app.api('POST', '/api/git/atelier/sousmodules/initialiser', corps({ path: 'lib/autre' }));
+      git(module, ['remote', 'set-url', 'origin', amont]);
+      assert.equal(m.status, 403, JSON.stringify(m.body));
+      assert.equal(fs.existsSync(path.join(autre, '.git')), false);
     } finally {
       git(dir, ['checkout', '-q', '--', '.gitmodules']);
       git(sub, ['remote', 'set-url', 'origin', amont]);
@@ -243,6 +252,19 @@ describe('Git → Dépôt local → Sous-modules', { skip: dispo ? false : MSG_N
       politique.relire();
       sortie.oublier();
     }
+  });
+
+  test('l’adresse affichée ne porte aucun identifiant', async () => {
+    try {
+      for (const [url, attendu] of [
+        ['https://jeton@gitlab.example.com/g/x.git', 'https://gitlab.example.com/g/x.git'],
+        ['https://moi:secret@gitlab.example.com/g/x.git', 'https://gitlab.example.com/g/x.git'],
+        ['git@gitlab.example.com:g/x.git', 'git@gitlab.example.com:g/x.git'],
+      ]) {
+        git(dir, ['config', '-f', '.gitmodules', 'submodule.lib/sub.url', url]);
+        assert.equal((await lister()).find((x) => x.path === 'lib/sub').url, attendu);
+      }
+    } finally { git(dir, ['checkout', '-q', '--', '.gitmodules']); }
   });
 
   test('aucune erreur JavaScript', () => {

@@ -25,8 +25,14 @@ const BORNE_REFS = 500;
 const sortieDe = async (dir, args, okCodes) => String((await A.g(dir, args, { okCodes })).stdout || '');
 const ligne = async (dir, args, okCodes) => (await sortieDe(dir, args, okCodes).catch(() => '')).trim();
 
-// Une adresse affichée sans son secret : `https://moi:jeton@hote/x` → `https://moi:***@hote/x`.
-const sansSecret = (u) => String(u || '').replace(/(\/\/[^/@:]*):[^/@]*@/, '$1:***@');
+/* Une adresse affichée sans identifiants : tout le `userinfo` d'une URL part (`https://jeton@hote/x` aussi) ; une
+   URL illisible est masquée jusqu'au dernier `@` de son autorité. `git@hote:x.git` (scp) n'a pas de secret. */
+function sansSecret(u) {
+  const s = String(u || '').trim();
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return s;
+  const propre = git.sansIdentifiants(s);
+  return propre === s && /^[^:]+:\/\/[^/]*@/.test(s) ? s.replace(/^([^:]+:\/\/)[^/]*@/, '$1***@') : propre;
+}
 
 /* Le `.gitmodules` du dossier, par nom : chemin, adresse, branche suivie. `-z` : « clé\nvaleur\0 ». */
 async function declares(dir) {
@@ -187,6 +193,11 @@ async function initialiser(rootId, name, chemin) {
       const url = await ligne(dir, ['config', '--local', '--get', `submodule.${sm.nom}.url`], [1]);
       if (!url) throw A.erreur('err.atelier.sm-init-failed', { path: sm.path, raison: '.gitmodules' });
       git.controlerReseau(['ls-remote', url], dir);
+      /* Un dossier git du sous-module déjà là (`<git>/modules/<nom>`, laissé par un `deinit`) est RÉUTILISÉ par
+         `submodule update`, qui récupère alors depuis SES distants à lui : contrôlés aussi. */
+      const commun = path.resolve(dir, await ligne(dir, ['rev-parse', '--git-common-dir']));
+      const module = path.join(commun, 'modules', sm.nom);
+      if (fs.existsSync(module)) git.controlerReseau(['fetch', '--all'], module);
     } catch (e) {
       // Pas `deinit` : il refuse sur un `.gitmodules` modifié. L'adresse refusée ne reste pas dans la config.
       await A.g(dir, ['config', '--local', '--remove-section', `submodule.${sm.nom}`]).catch(() => {});
@@ -208,7 +219,7 @@ async function actualiser(rootId, name, chemin) {
     const sd = path.join(dir, sm.path);
     const distant = await distantDe(sd);
     if (!distant) throw A.erreur('err.atelier.sm-no-remote', { path: sm.path });
-    try { await A.g(sd, ['fetch', '--tags', '--force', distant]); }
+    try { await A.g(sd, ['fetch', '--no-recurse-submodules', '--tags', '--force', distant]); }
     catch (e) {
       if (e && e.code === 'POLITIQUE_HOTE') throw e;
       throw A.erreur('err.atelier.sm-fetch-failed', { path: sm.path, raison: A.raison(e) });
