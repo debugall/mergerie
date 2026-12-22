@@ -812,7 +812,7 @@ function envAgent(backend, source = process.env) {
 
 module.exports = {
   LECTURE, ECRITURE, modeSecurise, avecMode, ecartConformite, ecartListes, argvCopilot, exigerConformite, exigerOutilsConformes, integriteExigee, backendDe, oublierBackend, niveauDe, saveurDe, sortieSurStdout, bornes, depenseDuJour, exigerBudget, argsMaxTurns, sansModeLarge, argvPermissions, capacites, oublierCapacites, envAgent,
-  OUTILS_LECTURE, INTERDITS_LECTURE, INTERDITS_ECRITURE, interditsDonnees, allowToolsCopilot, executeCodeDuDepot,
+  OUTILS_LECTURE, INTERDITS_LECTURE, INTERDITS_GIT_SORTIE, INTERDITS_ECRITURE, interditsDonnees, allowToolsCopilot, executeCodeDuDepot,
   // Pour `docs/admin/COPILOT.md`, généré depuis ce code (`scripts/doc-copilot.js`).
   NOMS_ENV: [...NOMS], PREFIXES_ENV: { communs: PREFIXES_COMMUNS, ...PREFIXES },
   allowlistEcriture, sandboxSettings, BARE_KINDS, controlerArgvFinal, DENY_ECRITURE_COPILOT, DENY_LECTURE_COPILOT,
