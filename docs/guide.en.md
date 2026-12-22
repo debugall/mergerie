@@ -3599,6 +3599,11 @@ output was truncated, the report says so instead of presenting a partial list as
 
 The *Parse TAP* switch exists for the day an exotic output would trigger the detection by mistake.
 
+**Live**: while a command runs, its output — standard and error — scrolls in the job log line by line
+(`ok N` in green, `not ok N` in red), and the job's message keeps the TAP count (*Tests (TAP): 41 ok, 2
+failed, 1 skipped*; a suite does not count its sub-test's failure again). Past 2,000 lines per command, the log
+shows only failures and says how many lines it left out; the analysis still reads the whole output.
+
 #### `npm: command not found`
 
 The commands' environment is **minimal** (`PATH`, `HOME`, `LANG`, `MERGERIE_VERIFY=1`, with no token at

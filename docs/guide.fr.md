@@ -3775,6 +3775,12 @@ une liste partielle comme exhaustive.
 L'interrupteur *Interpréter le TAP* existe pour le jour où une sortie exotique déclencherait la détection
 à tort.
 
+**En direct** : pendant qu'une commande tourne, sa sortie — standard et d'erreur — défile dans le journal du
+job, ligne à ligne (`ok N` en vert, `not ok N` en rouge), et le message du job tient le compte TAP
+(*Tests (TAP) : 41 ok, 2 en échec, 1 sauté* ; une suite ne recompte pas l'échec de son sous-test). Au-delà de
+2 000 lignes par commande, le journal ne montre plus que les échecs et dit combien de lignes il a laissées ;
+l'analyse, elle, lit toujours la sortie entière.
+
 #### `npm: command not found`
 
 L'environnement des commandes est **minimal** (`PATH`, `HOME`, `LANG`, `MERGERIE_VERIFY=1`, sans aucun

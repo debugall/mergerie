@@ -32,6 +32,7 @@ const politiqueVerif = require('./politique-verif');
 const isolation = require('./isolation');
 const limites = require('./limites');
 const politique = require('../core/politique');
+const { fluxDirect } = require('./sortie-direct');
 
 const WORKTREES_DIR = path.join(DATA_DIR, 'worktrees');
 // Copie de secours des fichiers suivis-mais-ignorés mis de côté le temps d'un run in place.
@@ -92,7 +93,7 @@ function envVerifier(verifier, { home, onLog = null } = {}) {
 }
 
 // Une commande, sans shell, avec un délai RESTANT (le budget est global au vérificateur).
-function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null }) {
+function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null, tap = true }) {
   return new Promise((resolve) => {
     const debut = Date.now();
     let child;
@@ -115,6 +116,9 @@ function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null }) {
       terminer({ code: null, limite: quoi });
     };
     const arreterSurveillance = limites.surveiller(child.pid, depasser, lim);
+    /* La sortie défile dans le journal, stdout comme stderr : on suit un `npm test` en direct. `onLog.ligne` écrit
+       sans toucher au message du job, que `onLog.statut` réserve au compteur TAP (runner `verify`) ; ailleurs, `onLog`. */
+    const direct = fluxDirect({ ecrire: onLog.ligne || onLog, statut: onLog.statut || null, tap });
     const ajouter = (c) => {
       octets += c.length;
       sortie += stripAnsi(String(c));
@@ -127,6 +131,7 @@ function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null }) {
       if (fini) return;
       fini = true;
       arreterSurveillance();
+      direct.terminer();
       clearTimeout(minuteur);
       proc.clearActive(child);
       resolve({ ...r, output: sortie, duration_ms: Date.now() - debut });
@@ -137,12 +142,8 @@ function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null }) {
       terminer({ code: null, timedOut: true });
     }, Math.max(1, resteMs));
 
-    child.stdout.on('data', ajouter);
-    child.stderr.on('data', (c) => {
-      ajouter(c);
-      // La sortie défile dans le panneau de log : on suit un `npm test` en direct.
-      for (const l of stripAnsi(String(c)).split('\n')) if (l.trim()) onLog(l.trim());
-    });
+    child.stdout.on('data', (c) => { ajouter(c); if (!fini) direct.pousser('out', c); });
+    child.stderr.on('data', (c) => { ajouter(c); if (!fini) direct.pousser('err', c); });
     child.on('error', (e) => terminer({ erreurLancement: e.message }));
     child.on('close', (code) => {
       if (tueur) clearTimeout(tueur);
@@ -238,7 +239,7 @@ function commandeReprise(reprise, ligne, repo, globale) {
 }
 
 /** @param {any} verifier @param {(string|{command:string,scope?:string,repo_id?:number|null})[]} commandes
- * @param {any[]} repos @param {(ligne: string) => void} [onLog]
+ * @param {any[]} repos @param {Journal} [onLog]
  * @param {{ home?: string|null, reprise?: { id: number, shas: Record<string,string>, commandes: any[] }|null,
  *   bac?: ((repos: any[]) => any)|null, envSup?: Record<string,string>|null }} [options] */
 async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { home, reprise = null, bac = null, envSup = null } = {}) {
@@ -303,7 +304,7 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
     try { require('../data/audit-envoi').exigerRemontee('verificateur'); } catch (e) { return { erreur: e.message }; }
 
     onLog(globale ? t('log.verify.cmd-global', { cmd: brut, repo: r.name }) : `$ ${brut}`);
-    const res = await lancerUne(d.programme, d.args, { cwd: r.dir, env, resteMs: reste, onLog, bac: bac ? bac(repos) : null });
+    const res = await lancerUne(d.programme, d.args, { cwd: r.dir, env, resteMs: reste, onLog, bac: bac ? bac(repos) : null, tap: !!verifier.parse_tap });
     if (proc.isCancelled()) return { erreur: t('err.job.stopped') };
     if (res.erreurLancement) {
       return { erreur: `${d.programme} : ${res.erreurLancement} — vérifie le PATH du serveur, ou déclare les variables d'environnement du vérificateur` };
@@ -702,7 +703,8 @@ const nowIso = () => new Date().toISOString();
  *
  * Renvoie le verdict pour le journal ; les détails sont en base.
  */
-/** @param {number} verificationId @param {any} cfg @param {(ligne: string) => void} [onLog] */
+/** @typedef {((ligne: string) => void) & { ligne?: (l: string) => void, statut?: ((m: string) => void) | null }} Journal */
+/** @param {number} verificationId @param {any} cfg @param {Journal} [onLog] */
 async function executerVerification(verificationId, cfg, onLog = () => {}) {
   politique.aJour();   // revue n°2 (P0.5)
   require('../data/audit-envoi').exigerRemontee('verificateur');   // revue n°2 (P1.2)
@@ -755,6 +757,13 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
   let reseau = null;      // Linux : relais de la boucle locale vers la sandbox (P4), fermé en fin de run
   let logs = '';
   const noter = (l) => { logs = `${logs}${l}\n`.slice(-verify.MAX_LOG); onLog(l); };
+  // Pour les commandes : leur sortie en direct (`lancerUne`, `.ligne`), gardée ici aussi, écrite au journal sans
+  // toucher au message du job, que `.statut` réserve au compteur TAP.
+  /** @type {Journal} */
+  const noterCommandes = Object.assign(noter, {
+    ligne: (l) => { logs = `${logs}${l}\n`.slice(-verify.MAX_LOG); (onLog.ligne || onLog)(l); },
+    statut: onLog.statut || null,
+  });
   /* La reprise : ce qu'avait fait la vérification relancée, rôle par rôle. `traces` : ce que fait celle-ci, gardé
      pour la suivante. */
   let reprise = null;
@@ -985,7 +994,7 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
     }
     const lancer = async (role, reposPrets) => {
       const avant = reprise && reprise[role] ? { ...reprise[role], id: v.reprise_de } : null;
-      const r = await lancerCommandes(verifier, commandes, reposPrets, noter, { home: homeIsole, reprise: avant, bac, envSup });
+      const r = await lancerCommandes(verifier, commandes, reposPrets, noterCommandes, { home: homeIsole, reprise: avant, bac, envSup });
       traces[role] = {
         shas: r.shas,
         commandes: r.faits.map((f) => ({

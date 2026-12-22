@@ -1,0 +1,60 @@
+'use strict';
+/* La sortie d'une commande de vérificateur, en direct dans le journal (`src/verify/sortie-direct.js`) :
+ * lignes recollées d'un morceau à l'autre, stdout et stderr chacun son reste, paquets, plafond qui garde les échecs,
+ * compteur TAP qui ne compte pas deux fois un échec répété par sa suite. */
+
+const { test, before } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+let fluxDirect;
+before(() => {
+  process.env.MERGERIE_DATA_DIR = process.env.MERGERIE_DATA_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'sortie-direct-'));
+  ({ fluxDirect } = require('../src/verify/sortie-direct'));   // eslint-disable-line global-require
+});
+
+const attendre = (cond) => new Promise((resolve, reject) => {
+  const fin = Date.now() + 5000;
+  const tour = () => (cond() ? resolve() : Date.now() > fin ? reject(new Error('délai')) : setTimeout(tour, 10));
+  tour();
+});
+
+test('une ligne coupée entre deux morceaux est recollée ; stdout et stderr gardent chacun leur reste ; rien de vide', async () => {
+  const lignes = [];
+  const f = fluxDirect({ ecrire: (l) => lignes.push(l), periodeMs: 5 });
+  f.pousser('out', 'premi');
+  f.pousser('err', 'erreur en co');
+  f.pousser('out', 'ère ligne\n\n  \nseconde\x1b[31m rouge\x1b[0m\r\nfin sans retour');
+  await attendre(() => lignes.length === 2);
+  assert.deepEqual(lignes, ['première ligne', 'seconde rouge'], 'écrites en direct, sans attendre la fin');
+  f.pousser('err', 'urs\n');
+  const r = f.terminer();
+  assert.deepEqual(lignes, ['première ligne', 'seconde rouge', 'erreur en cours', 'fin sans retour']);
+  assert.equal(r.tap, null, 'pas de TAP, pas de compteur');
+});
+
+test('TAP : le compteur avance en direct, une suite ne recompte pas l’échec de son sous-test, SKIP à part', async () => {
+  const lignes = []; const statuts = [];
+  const f = fluxDirect({ ecrire: (l) => lignes.push(l), statut: (s) => statuts.push(s), periodeMs: 5 });
+  f.pousser('out', ['TAP version 13', '# Subtest: panier', '    ok 1 - total', '    not ok 2 - remise',
+    '      ---', '      error: attendu 42', '      ...', '    ok 3 - a venir # SKIP', '    1..3', 'not ok 1 - panier',
+    '# Subtest: seul', 'ok 2 - seul', '1..2', ''].join('\n'));
+  await attendre(() => statuts.length > 0);
+  assert.match(statuts.at(-1), /2 ok, 1 en échec, 1 sauté/);
+  const r = f.terminer();
+  assert.deepEqual(r.tap, { ok: 2, ko: 1, saut: 1, vu: true });
+  assert.match(lignes.at(-1), /^Tests \(TAP\) : 2 ok, 1 en échec, 1 sauté$/, 'le compte final, écrit une fois au journal');
+});
+
+test('plafond : au-delà, les lignes sont comptées sans être écrites — sauf les échecs ; la dernière ligne le dit', () => {
+  const lignes = [];
+  const f = fluxDirect({ ecrire: (l) => lignes.push(l), periodeMs: 10000, max: 3, maxEchecs: 1 });
+  f.pousser('out', ['un', 'deux', 'trois', 'quatre', 'not ok 1 - casse', 'cinq', 'not ok 2 - encore', ''].join('\n'));
+  const r = f.terminer();
+  assert.equal(r.masquees, 3, 'quatre, cinq, et le second échec au-delà de maxEchecs');
+  assert.deepEqual(lignes.slice(0, 4), ['un', 'deux', 'trois', 'not ok 1 - casse']);
+  assert.match(lignes[4], /3 lignes de sortie non affichées/);
+  assert.match(lignes[5], /0 ok, 2 en échec/, 'le compteur compte tout, même ce qui n’est pas affiché');
+});

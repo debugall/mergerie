@@ -18,6 +18,9 @@ async function runVerifyJob(jobId, verificationId) {
   setJob(jobId, { status: 'running', total: 1, done_count: 0, started_at: new Date().toISOString(), message: t('job.msg.starting') });
   logLine(jobId, null, t('log.job.verify-start', { id: verificationId }));
   const onLog = (msg, annexe) => { logLine(jobId, null, msg, annexe); setJob(jobId, { message: String(msg).slice(0, 180) }); };
+  // La sortie des commandes, en direct : chaque ligne au journal ; le message du job, lui, porte le compteur TAP.
+  onLog.ligne = (msg) => logLine(jobId, null, msg);
+  onLog.statut = (msg) => setJob(jobId, { message: String(msg).slice(0, 180) });
   try {
     const verdict = await verifyrun.executerVerification(verificationId, getConfig(), onLog);
     /* Commentaire sur la forge : opt-in par vérificateur (§5.6). Il ne peut pas remettre le

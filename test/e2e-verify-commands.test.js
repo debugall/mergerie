@@ -318,6 +318,45 @@ describe('Vérification objective — vérificateur « commandes »', () => {
     await app.api('DELETE', `/api/verifiers/${v.id}`);
   });
 
+  /* LA SORTIE EN DIRECT : stdout (où `npm test` / `node --test` écrivent) défile dans le journal du job PENDANT la
+     commande, et le message du job porte le compteur TAP. La commande attend un fichier-signal pour finir : on lit
+     le journal pendant qu'elle tourne, sans parier sur une durée. */
+  test('la sortie d’une commande défile en direct dans le journal, avec le compteur TAP', async () => {
+    const signal = path.join(bin, 'fin-direct');
+    const v = await poser([outil('direct.sh', [
+      "echo 'TAP version 13'", "echo 'ok 1 - premier'", "echo 'sur stderr' >&2",
+      `while [ ! -f '${signal}' ]; do sleep 0.1; done`,
+      "echo 'not ok 2 - second'", "echo '1..2'", 'exit 1',
+    ].join('\n'))], { nom: 'cmd-direct', run_base: false });
+    const r = await app.api('POST', `/api/mrs/${mrId}/verify`, { verifier_id: v.id });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const jobId = r.body.job.id;
+    const journal = async () => (await app.api('GET', `/api/jobs/${jobId}/log?after=0`)).body;
+    try {
+      let j = null;
+      for (let i = 0; i < 300; i++) {
+        j = await journal();
+        if (j.lines.some((l) => l.text === 'ok 1 - premier') && /1 ok, 0 en échec/.test(j.message || '')) break;
+        await new Promise((res) => setTimeout(res, 50));
+      }
+      const textes = j.lines.map((l) => l.text);
+      assert.ok(textes.includes('ok 1 - premier'), `stdout en direct : ${textes.join(' | ')}`);
+      assert.ok(textes.includes('sur stderr'));
+      assert.match(j.message, /Tests \(TAP\) : 1 ok, 0 en échec/, 'le message du job porte le compteur');
+      assert.equal(j.status, 'running', 'tout cela AVANT la fin de la commande');
+      assert.ok(!textes.includes('not ok 2 - second'));
+    } finally { fs.writeFileSync(signal, ''); }   // un échec ci-dessus ne doit pas laisser la commande bloquer la suite
+
+    const d = await attendre(r.body.verification.id);
+    assert.equal(d.verdict, 'verified_fail');
+    const fin = (await journal()).lines.map((l) => l.text);
+    assert.ok(fin.includes('not ok 2 - second'));
+    assert.ok(fin.includes('Tests (TAP) : 1 ok, 1 en échec, 0 sautés'), fin.join(' | '));
+    assert.equal(fin.filter((l) => l === 'ok 1 - premier').length, 1, 'chaque ligne une fois');
+    fs.rmSync(signal);
+    await app.api('DELETE', `/api/verifiers/${v.id}`);
+  });
+
   test('l’interprétation du TAP peut être désactivée', async () => {
     const v = await poser([outil('tap2.sh', "echo 'TAP version 13'\necho 'not ok 1 - x'\necho '1..1'\nexit 1")],
       { nom: 'cmd-tap-off', run_base: false, parse_tap: 0 });
