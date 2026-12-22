@@ -10,6 +10,7 @@ const historique = require('../../git/atelier-historique');
 const fusion = require('../../git/atelier-fusion');
 const chrono = require('../../git/atelier-chrono');
 const recherche = require('../../git/atelier-recherche');
+const sousModules = require('../../git/atelier-sousmodules-maj');
 const { mrsDuDossier } = require('../lib/mrs-dossier');
 
 const projet = (src) => [Number(src.root_id), String(src.name || '')];
@@ -163,4 +164,21 @@ app.get('/api/git/atelier/actualiser', wrap(async (req, res) => {
 }));
 app.post('/api/git/atelier/actualiser', wrap(async (req, res) => {
   res.json(await chrono.actualiser(...projet(corps(req))));
+}));
+
+app.get('/api/git/atelier/sousmodules', wrap(async (req, res) => {
+  res.json(await sousModules.lister(...projet(req.query)));
+}));
+app.get('/api/git/atelier/sousmodules/refs', wrap(async (req, res) => {
+  res.json(await sousModules.refs(...projet(req.query), req.query.path));
+}));
+app.post('/api/git/atelier/sousmodules/initialiser', wrap(async (req, res) => {
+  res.json(await sousModules.initialiser(...projet(corps(req)), corps(req).path));
+}));
+app.post('/api/git/atelier/sousmodules/actualiser', wrap(async (req, res) => {
+  res.json(await sousModules.actualiser(...projet(corps(req)), corps(req).path));
+}));
+app.post('/api/git/atelier/sousmodules/pointer', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await sousModules.pointer(...projet(b), b.path, b.ref, { force: b.force === true }));
 }));

@@ -2822,6 +2822,17 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     conflits**, à résoudre dans l'outil à trois volets ; le bandeau propose alors **Terminer** (et, pour
     « Appliquer et retirer », le stash quitte enfin la liste) ou **Abandonner**, qui défait ce que le stash
     a touché — et seulement ça : le travail qui était là avant lui reste, et le stash aussi.
+  - **Sous-modules** — n'apparaît que si le dépôt en déclare (`.gitmodules`). Pour chacun : le commit
+    qu'enregistre le dépôt (et son tag, ou sa description `v1.4.2-3-gabc1234`), celui réellement sorti s'il
+    diffère, la branche suivie (celle du `.gitmodules`, sinon la branche par défaut du distant) avec son retard
+    ou son avance, et le dernier tag — lus sans réseau, sur ce qui a déjà été récupéré. **Actualiser** récupère
+    les branches et les tags de son distant (le seul geste réseau, contrôlé sous une politique comme tout
+    fetch) ; **Initialiser** clone un sous-module qui ne l'était pas. **Dernier commit de `<branche>`**,
+    **Dernier tag** et **Mettre à jour vers…** (tags et branches, avec recherche) placent le sous-module sur ce
+    commit **sans rien commiter** : le nouveau pointeur apparaît dans Modifications, le message de commit
+    pré-rempli (« Met à jour lib/sdk vers v2.1.0 ») ; tu le relis, le commites, ou l'annules. Revenir à un
+    commit plus ancien que celui enregistré demande confirmation ; un sous-module qui a du travail en cours
+    n'est pas mis à jour. Premier niveau seulement.
   - **Chronologie** — la frise de l'explorateur de branches, lue dans ton dossier : les branches **locales et
     d'origin**, réunies par nom (la popup d'une barre dit si elle est locale seulement, sur origin seulement,
     ou les deux), les tags chacun sur la branche où il a été posé, les périodes 1/3/6/12 mois et un champ qui

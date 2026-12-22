@@ -183,6 +183,21 @@ function posteDeDemo() {
   ecrire('src/panier.js', panier(['function total(lignes) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  return Math.round(brut * 100) / 100;', '}']));
   commit('panier : total arrondi au centime', KARIM, 3, 6);
   g({ GIT_COMMITTER_DATE: jour(3, 5) }, 'tag', '-a', 'v1.4.0', '-m', 'Release 1.4 — total arrondi');
+  /* Un sous-module, pour l'onglet Sous-modules : le SDK de paiement, enregistré sur v2.0.0 alors que v2.1.0 et un
+     commit de plus sont sortis — « Dernier tag » et « Dernier commit de main » ont de quoi faire. */
+  const sdk = path.join(DEMO_DIR, 'depots', 'paiement-sdk');
+  fs.mkdirSync(sdk, { recursive: true });
+  const s = (env, ...a) => execFileSync('git', a, { cwd: sdk, stdio: 'pipe', env: { ...process.env, ...env } });
+  s({}, 'init', '-q', '-b', 'main', '.');
+  [['v2.0.0', 'paiement : carte bancaire', 12], ['v2.1.0', 'paiement : 3-D Secure 2', 6], [null, 'paiement : délai de réponse configurable', 2]].forEach(([tag, msg, j]) => {
+    const env = { GIT_AUTHOR_NAME: 'Équipe paiement', GIT_AUTHOR_EMAIL: 'paiement@boutique.demo', GIT_COMMITTER_NAME: 'Équipe paiement', GIT_COMMITTER_EMAIL: 'paiement@boutique.demo', GIT_AUTHOR_DATE: jour(j, 0), GIT_COMMITTER_DATE: jour(j, 0) };
+    fs.writeFileSync(path.join(sdk, 'index.js'), `// SDK de paiement\nmodule.exports = { version: '${tag || 'main'}' };\n`);
+    s(env, 'add', '-A'); s(env, 'commit', '-qm', msg);
+    if (tag) s(env, 'tag', '-a', tag, '-m', `SDK ${tag}`);
+  });
+  g({}, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sdk, 'vendor/paiement-sdk');
+  execFileSync('git', ['checkout', '-q', 'v2.0.0'], { cwd: path.join(w, 'vendor/paiement-sdk'), stdio: 'pipe' });
+  commit('vendor : SDK de paiement en sous-module (v2.0.0)', KARIM, 3, 4);
   g({}, 'push', '-q', '-u', 'origin', 'main', '--follow-tags');
   // De quoi changer de branche : une locale, et une distante qu'on n'a pas encore chez soi.
   g({}, 'branch', 'correctif/tva');

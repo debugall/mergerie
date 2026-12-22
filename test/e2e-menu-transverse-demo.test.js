@@ -135,7 +135,7 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
   });
 
   /* Git → Dépôt local : en démo, « boutique-api » a une vraie copie de travail semée (cinq
-     fichiers en cours, deux stashs, deux commits pas encore poussés). */
+     fichiers en cours, deux stashs, deux commits pas encore poussés, un sous-module). */
   test('Git → Dépôt local montre la copie de travail de boutique-api', async () => {
     await aller('git');
     await page.locator('#tab-git .subnav [data-gsub="local"]').click();
@@ -143,6 +143,10 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
     assert.equal(await page.locator('#atlGrille .atl-fichier').count(), 5);
     assert.match(await page.locator('#atlCorps [data-atab="stash"]').textContent(), /2/);
     assert.match(await page.locator('#atlCorps .atl-tete').textContent(), /↑ 2/);
+    // Le SDK de paiement en sous-module, enregistré sur v2.0.0, avec un tag plus récent.
+    await page.locator('#atlCorps .atl-onglets [data-atab="sousmodules"]').click();
+    await page.waitForSelector('#atlGrille .atl-sm[data-sm="vendor/paiement-sdk"] [data-ref="refs/tags/v2.1.0"]');
+    await page.locator('#atlCorps .atl-onglets [data-atab="modifs"]').click();
   });
 
   /* …et « boutique-web » est arrêté en plein merge sur deux conflits : le bandeau le dit, l'outil à trois

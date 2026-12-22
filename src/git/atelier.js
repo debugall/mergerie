@@ -174,6 +174,7 @@ async function etat(rootId, name) {
   const st = await lireStatut(dir);
   await compterLignes(dir, st);
   st.stashs = await nbStashs(dir);
+  st.sousModules = await sousModules.compter(g, dir);
   st.remote = await aUnRemote(dir);
   st.origin = await aOrigin(dir);
   st.web = await lienForge(dir, st.origin ? 'origin' : st.remote);

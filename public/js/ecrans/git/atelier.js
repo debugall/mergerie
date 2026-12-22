@@ -242,6 +242,7 @@ function atlRendre() {
   // son message de commit garde la main et son curseur.
   const ecrit = document.activeElement && document.activeElement.id === 'atlMessage' ? document.activeElement : null;
   const curseur = ecrit ? [ecrit.selectionStart, ecrit.selectionEnd] : null;
+  if (ATL.onglet === 'sousmodules' && !d.sousModules) ATL.onglet = 'modifs';   // un dépôt sans sous-module n'a pas l'onglet
   const onglet = (cle, libelle, n) => `<button type="button" role="tab" data-atab="${cle}" class="${ATL.onglet === cle ? 'active' : ''}">${esc(libelle)}${n != null ? ` <span class="seg-count">${n}</span>` : ''}</button>`;
   corps.innerHTML = atlTeteHtml(d) + atlTirerHtml(d) + atlMergerHtml(d) + atlOperationHtml(d) + atlDetacheeHtml(d) + atlSauvegardesHtml(d)
     + `<div class="segmented atl-onglets" role="tablist">
@@ -249,6 +250,7 @@ function atlRendre() {
       ${onglet('fichiers', tr('git.atelier.tab.files'), null)}
       ${onglet('recherche', tr('git.atelier.tab.search'), null)}
       ${onglet('stash', tr('git.atelier.tab.stash'), d.stashs)}
+      ${d.sousModules ? onglet('sousmodules', tr('git.atelier.tab.submodules'), d.sousModules) : ''}
       ${onglet('chrono', tr('git.atelier.tab.timeline'), null)}
       ${onglet('historique', tr('git.atelier.tab.history'), null)}
     </div>
@@ -263,6 +265,7 @@ function atlRendre() {
 
 function atlRendreOnglet() {
   if (ATL.onglet === 'stash') atlStashRendre();
+  else if (ATL.onglet === 'sousmodules') atlSmRendre();
   else if (ATL.onglet === 'fichiers') atlArbRendre();
   else if (ATL.onglet === 'recherche') atlRechRendre();
   else if (ATL.onglet === 'historique') atlLogRendre();

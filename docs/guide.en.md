@@ -2701,6 +2701,17 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     tool; the banner then offers **Finish** (and, for “Apply and drop”, the stash finally leaves the list)
     or **Abort**, which undoes what the stash touched — and only that: the work that was there before it
     stays, and so does the stash.
+  - **Submodules** — only shown when the repository declares some (`.gitmodules`). For each: the commit the
+    repository records (and its tag, or its description `v1.4.2-3-gabc1234`), the one actually checked out
+    when it differs, the tracked branch (the `.gitmodules` one, otherwise the remote's default branch) with
+    how far behind or ahead it is, and the latest tag — read without the network, from what was already
+    fetched. **Fetch** gets the branches and tags of its remote (the only network action, checked under a
+    policy like any fetch); **Initialize** clones a submodule that was not. **Latest commit of `<branch>`**,
+    **Latest tag** and **Update to…** (tags and branches, with a search) check the submodule out on that
+    commit **without committing anything**: the new pointer shows in Changes, with the commit message
+    filled in (“Update lib/sdk to v2.1.0”); you review it, commit it, or discard it. Going back to a commit
+    older than the recorded one asks for confirmation; a submodule with work in progress is not updated.
+    First level only.
   - **Timeline** — the branch explorer's timeline, read from your folder: **local and origin** branches,
     merged by name (a bar's popup says whether it is local only, on origin only, or both), each tag on the
     branch it was created on, the 1/3/6/12-month periods and a field filtering the branches. Merge requests

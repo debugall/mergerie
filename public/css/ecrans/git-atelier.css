@@ -230,3 +230,20 @@
 .atl-contenant-detail { flex-direction: column; align-items: flex-start; flex-basis: 100%; width: 100%; margin-top: calc(var(--s-2) / 2); }
 .atl-contenant-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s-2) / 2); font-size: var(--fs-sm); }
 .atl-ailleurs { color: var(--amber-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
+
+/* ---------- Sous-modules : une carte par sous-module, sur toute la largeur ---------- */
+.atl-sms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.atl-sm { border: 1px solid var(--line-soft); border-radius: var(--r-md); padding: 8px 10px; background: var(--panel2); }
+.atl-sm-tete { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.atl-sm-chemin { font-weight: var(--fw-sem); }
+.atl-sm-url { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 160px; }
+.atl-sm-etat.atl-sm-a-jour { color: var(--green-text); }
+.atl-sm-etat.atl-sm-pointeur, .atl-sm-retard { color: var(--accent); border-color: var(--accent); }
+.atl-sm-etat.atl-sm-modifie { color: var(--red-text); border-color: var(--red); }
+.atl-sm-infos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 8px 0; font-size: var(--fs-sm); }
+.atl-sm-infos dt { color: var(--muted); }
+.atl-sm-infos dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atl-sm-note { margin: 6px 0; }
+.atl-sm-gestes, .atl-sm-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.atl-sm-form { margin-top: 8px; }
+.atl-sm-form .combo { flex: 0 1 320px; }

@@ -125,7 +125,7 @@ function atlDepotAller(cle) {
   ATL.onglet = v.onglet || ATL.onglet || 'modifs';
   ATL.choisis = new Set(v.choisis || []); ATL.fichier = v.fichier || null;
   ATL.message = v.message || ''; ATL.filtre = v.filtre || ''; ATL.messageOp = null;
-  atlStashReinit(); atlLogReinit(); atlArbReinit(); atlChronoReinit(); atlRechReinit(v.recherche);
+  atlStashReinit(); atlLogReinit(); atlArbReinit(); atlChronoReinit(); atlSmReinit(); atlRechReinit(v.recherche);
   atlDepotsMemoriser();
   atlDepotsRendre();
   atlCharger();
