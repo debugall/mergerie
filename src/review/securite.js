@@ -14,6 +14,8 @@
  * pour tout autre CLI.
  *
  * Un échec (CLI en erreur, bloc absent) ne coûte jamais la review : la section le dit, aucun constat n'est ajouté. */
+const fs = require('node:fs');
+const path = require('node:path');
 const git = require('../git/git');
 const copilot = require('../agent/copilot');
 const agentpolicy = require('../agent/policy');
@@ -29,9 +31,20 @@ async function shaDe(cwd, ref) {
   try { return (await git.run('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd })).stdout.trim() || null; } catch { return null; }
 }
 
-/** `commande` si le CLI a `/security-review` et que le clone le laisse tourner, sinon `consigne`. */
+/* LA COMMANDE SE RÉSOUT DANS L'ARBRE RELU, celui de l'auteur de la MR : un `.claude/commands/security-review.md`,
+   un skill ou un agent Copilot du même nom la remplacerait — avec ses propres `allowed-tools`. Un arbre qui porte
+   l'un de ces dossiers (même en lien symbolique, d'où `lstat`) reçoit la consigne de Mergerie, jamais la commande. */
+const DOSSIERS_REDEFINISSANTS = ['.claude', '.github/skills', '.github/prompts', '.github/agents', '.github/commands', '.agents', '.copilot'];
+function arbrePeutRedefinir(cwd) {
+  return DOSSIERS_REDEFINISSANTS.some((d) => {
+    try { fs.lstatSync(path.join(cwd, d)); return true; } catch (e) { return e.code !== 'ENOENT'; }
+  });
+}
+
+/** `commande` si le CLI a `/security-review`, que le clone le laisse tourner et que l'arbre ne peut pas la
+ *  redéfinir ; sinon `consigne`. */
 async function modePour(cwd) {
-  if (copilot.isDryRun()) return 'consigne';
+  if (copilot.isDryRun() || arbrePeutRedefinir(cwd)) return 'consigne';
   const backend = agentpolicy.backendDe(copilot.COPILOT_BIN);
   if (!['claude', 'copilot'].includes(backend)) return 'consigne';
   return (await shaDe(cwd, 'origin/HEAD')) ? 'commande' : 'consigne';
@@ -107,4 +120,4 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
   return { statut: 'ok', findings, section: section(rendu), mode };
 }
 
-module.exports = { passe, prompt, nettoyer, REPERE };
+module.exports = { passe, prompt, nettoyer, arbrePeutRedefinir, REPERE };

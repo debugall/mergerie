@@ -94,6 +94,23 @@ describe('Review — passe sécurité', () => {
     });
   });
 
+  /* La commande se résout dans l'arbre de l'auteur de la MR : un dossier qui peut la redéfinir (commande, skill,
+     agent du CLI), même en lien symbolique pendant, fait prendre la consigne de Mergerie. */
+  test('un arbre qui peut redéfinir /security-review n’a jamais la commande', () => {
+    const { arbrePeutRedefinir } = require('../src/review/securite');
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'securite-arbre-'));
+    assert.equal(arbrePeutRedefinir(d), false);
+    for (const rel of ['.claude', '.github/skills', '.github/agents', '.agents']) {
+      const p = path.join(d, rel);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.symlinkSync('/nulle-part', p);
+      assert.equal(arbrePeutRedefinir(d), true, rel);
+      fs.unlinkSync(p);
+    }
+    fs.mkdirSync(path.join(d, '.github'), { recursive: true });
+    assert.equal(arbrePeutRedefinir(d), false, '.github seul (workflows) ne redéfinit rien');
+  });
+
   describe('agent réel (faux agent scénarisé)', () => {
     let faux;
     before(async () => {

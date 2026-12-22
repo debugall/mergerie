@@ -636,8 +636,8 @@ overridden at launch**. A
   vulnerabilities the merge request introduces**. With Claude Code or GitHub Copilot CLI, it runs their
   **`/security-review`** command — but on the **merge request's base**, imposed as a commit: on its own,
   the command compares with the default branch and would blame a merge request into `develop` for what
-  `develop` already holds. With another CLI, or a clone without `origin/HEAD`, Mergerie gives its own
-  instructions. For Claude, this pass alone may run `git status`, `diff`, `log` and `show` (the command
+  `develop` already holds. With another CLI, a clone without `origin/HEAD`, or a merge request whose tree
+  could redefine the command (`.claude/`, the CLI's skills or agents), Mergerie gives its own instructions. For Claude, this pass alone may run `git status`, `diff`, `log` and `show` (the command
   runs them as it loads), never with `--output`, which would write a file. Its findings join the review's,
   prefixed **Security:** — resolution tracking, rejection and workspace decisions included — and its
   report is added as a **Security pass** section. If it fails, the review is saved anyway and the section

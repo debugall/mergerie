@@ -657,8 +657,8 @@ Mergerie la lit, il ne la remplace pas.
   **failles exploitables introduites par la merge request**. Avec Claude Code ou GitHub Copilot CLI, c'est
   leur commande **`/security-review`** qui tourne — mais sur la **base de la merge request**, imposée en
   commit : seule, la commande compare à la branche par défaut et imputerait à une MR vers `develop` ce que
-  `develop` contient déjà. Avec un autre CLI, ou un clone sans `origin/HEAD`, Mergerie donne sa propre
-  consigne. Pour Claude, cette passe seule a droit à `git status`, `diff`, `log` et `show` (la commande
+  `develop` contient déjà. Avec un autre CLI, un clone sans `origin/HEAD`, ou une MR dont l'arbre porte de quoi
+  redéfinir la commande (`.claude/`, skills ou agents du CLI), Mergerie donne sa propre consigne. Pour Claude, cette passe seule a droit à `git status`, `diff`, `log` et `show` (la commande
   les lance à son chargement), jamais avec `--output`, qui ferait écrire un fichier. Ses constats
   rejoignent ceux de la review, préfixés **Sécurité :** — suivi de résolution, rejet et décisions de
   chantier compris — et son rapport s'ajoute en section **Passe sécurité**. Si elle échoue, la review est
