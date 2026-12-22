@@ -22,6 +22,7 @@ const agentpolicy = require('../agent/policy');
 const resolution = require('../git/resolution');
 const { nonceRun } = require('../core/nonfiable');
 const { ecrireSousRacine } = require('../core/ecriture-sure');
+const { ANNEXE } = require('./note');
 const { t } = require('../core/i18n');
 
 /* Le repère que le faux agent des tests lit pour reconnaître l'appel ; inerte pour un vrai agent. */
@@ -57,12 +58,12 @@ const DIFF_REL = 'ai-dev-tools-internal/securite.patch';
 
 /* LE DIFF QUE L'ARBRE DE L'AUTEUR NE CACHE PAS. `.gitattributes` (`*.js -diff`, `binary`, pilote `diff=x`) réduirait
    un fichier source à « Binary files … differ » ; `.gitmodules` (`ignore = all`) tairait un sous-module repointé. Tout
-   est donc diffé en `--text`, sans pilote externe ni `textconv`, sous-modules compris — SAUF un binaire pour de vrai :
-   extension connue, signature de ce format (octets de tête) ET octet NUL dans ses 8 000 premiers, de chaque côté
-   où il existe (supprimé, ajouté, vidé : le côté présent suffit), et cité par AUCUN fichier texte du dépôt (un
-   `x.gif` en `GIF89a=1;…` est du JavaScript valide : si du code le charge, on le lit). Ceux-là sont exclus par pathspec LITTÉRAL (un nom en `:!x.js` ne désigne que lui), nommés
-   en tête du patch et dans la section du rapport comme NON relus. Les chemins viennent de `--numstat -z`, jamais du
-   message lisible (guillemets, échappements). */
+   est donc diffé en `--text`, sans pilote externe ni `textconv`, sous-modules compris. Rien n'est exclu sans être
+   montré : un binaire pour de vrai (signature de son format ET octet NUL, de chaque côté où il existe) quitte le
+   diff brut — par pathspec LITTÉRAL, un nom en `:!x.js` ne désigne que lui — mais ses CHAÎNES IMPRIMABLES (côté
+   tête) sont jointes au patch : un polyglotte (`GIF89a=1;…`, du JavaScript valide) y reste lisible. Au-delà du
+   plafond, le fichier est nommé comme lu en partie. Les chemins viennent de `--numstat -z`, jamais du message
+   lisible (guillemets, échappements). */
 const OPTS_DIFF = ['--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=none'];
 const hex = (h) => Buffer.from(h, 'hex');
 const SIGNATURES = [
@@ -72,6 +73,7 @@ const SIGNATURES = [
   [/\.ico$/i, [hex('00000100')]], [/\.webp$/i, [Buffer.from('RIFF')]], [/\.(so|o)$/i, [hex('7f454c46')]],
   [/\.(exe|dll)$/i, [Buffer.from('MZ')]], [/\.(sqlite|db)$/i, [Buffer.from('SQLite format 3')]],
 ];
+const PLAFOND_CHAINES = 64 * 1024;
 const OPT_GIT = (cwd) => ({ cwd, maxBuffer: 1024 * 1024 * 64 });
 
 /* Les octets d'un côté (`null` : absent de ce côté). `cat-file blob` n'exécute ni filtre ni hook ; il faut des octets
@@ -81,30 +83,33 @@ async function cote(cwd, rev, f) {
   return require('node:child_process').execFileSync('git', ['cat-file', 'blob', `${rev}:${f}`], { cwd, maxBuffer: 1024 * 1024 * 64 });
 }
 
+/** Les suites d'au moins 4 caractères imprimables (ASCII et tabulation), comme `strings`. */
+function chaines(octets) {
+  return (String(Buffer.from(octets).toString('latin1')).match(/[\x20-\x7e\t]{4,}/g) || []).join('\n');
+}
+
 async function diffDeLaMr(cwd, baseSha) {
   const plage = `${baseSha}...HEAD`;
   const base = (await git.run('git', ['merge-base', baseSha, 'HEAD'], OPT_GIT(cwd))).stdout.trim() || baseSha;
   const stat = String((await git.run('git', ['diff', '--numstat', '-z', ...OPTS_DIFF, plage], OPT_GIT(cwd))).stdout);
   const binaires = stat.split('\0').filter((r) => r.startsWith('-\t-\t')).map((r) => r.slice(4));
   const exclus = [];
+  const annexes = [];
   for (const f of binaires) {
     const sig = SIGNATURES.find(([re]) => re.test(f));
     if (!sig) continue;
-    const cotes = [await cote(cwd, 'HEAD', f), await cote(cwd, base, f)].filter((c) => c != null);
+    const tete = await cote(cwd, 'HEAD', f);
+    const cotes = [tete, await cote(cwd, base, f)].filter((c) => c != null);
     const binaire = (c) => sig[1].some((m) => c.subarray(0, m.length).equals(m)) && c.subarray(0, 8000).includes(0);
     if (!cotes.length || !cotes.every(binaire)) continue;
-    const nom = path.basename(f);
-    let cite = true;
-    try {
-      const r = await git.run('git', ['grep', '-F', '-a', '-l', '-e', nom, 'HEAD']   /* `-a` : `-I` suivrait aussi le `-diff` de l'arbre */, { ...OPT_GIT(cwd), okCodes: [0, 1] });
-      cite = String(r.stdout || '').split('\n').some((l) => l && l !== `HEAD:${f}`);
-    } catch { /* dans le doute, on le lit */ }
-    if (!cite) exclus.push(f);
+    const texte = tete ? chaines(tete) : '';
+    const partiel = texte.length > PLAFOND_CHAINES;
+    exclus.push({ chemin: f, partiel });
+    annexes.push(`${t('review.security.chaines', { fichier: JSON.stringify(f) })}\n${tete ? texte.slice(0, PLAFOND_CHAINES) : t('review.security.supprime')}`);
   }
-  const specs = exclus.length ? ['--', '.', ...exclus.map((f) => `:(exclude,literal)${f}`)] : [];
+  const specs = exclus.length ? ['--', '.', ...exclus.map((e) => `:(exclude,literal)${e.chemin}`)] : [];
   const diff = String((await git.run('git', ['diff', '--text', ...OPTS_DIFF, plage, ...specs], OPT_GIT(cwd))).stdout);
-  const tete = exclus.length ? `${t('review.security.binaires')}\n${exclus.map((f) => `#   ${JSON.stringify(f)}`).join('\n')}\n\n` : '';
-  return { diff: tete + diff, exclus };
+  return { diff: annexes.length ? `${diff}\n${annexes.join('\n\n')}\n` : diff, exclus };
 }
 
 function prompt({ mode, base, nonce }) {
@@ -149,8 +154,10 @@ function nettoyer(texte, nonce) {
    depuis la fin). Contrôles et accents graves deviennent `?`, toute barre oblique la barre de division U+2215. */
 const nomSur = (f) => String(f).replace(/[`\u0000-\u001f\u007f\u2028\u2029]/g, '?').replace(/\//g, '∕');
 
+/* Le marqueur d'annexe (`note.js`) d'abord : rien de cette section — texte d'un autre agent, noms choisis par
+   l'auteur de la MR — ne peut porter la note de la review. */
 function section(corps) {
-  return `\n\n## ${t('review.security.title')}\n\n${corps}`;
+  return `\n\n${ANNEXE}\n\n## ${t('review.security.title')}\n\n${corps}`;
 }
 
 /**
@@ -199,7 +206,8 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
     return { statut: 'echec', findings: [], section: section(t('review.security.failed')), mode };
   }
   const findings = marquer(resolution.parseFindings(resolution.splitFindings(texte, nonce).block));
-  const nonRelus = exclus.length ? `\n\n${t('review.security.non-relus', { n: exclus.length })}\n${exclus.map((f) => `- \`${nomSur(f)}\``).join('\n')}` : '';
+  const partiels = exclus.filter((e) => e.partiel);
+  const nonRelus = partiels.length ? `\n\n${t('review.security.non-relus', { n: partiels.length })}\n${partiels.map((e) => `- \`${nomSur(e.chemin)}\``).join('\n')}` : '';
   const rendu = (nettoyer(texte, nonce) || t('review.security.none')) + nonRelus;
   onLog(t('log.review.security-done', { n: findings.length, count: findings.length, mode }));
   return { statut: 'ok', findings, section: section(rendu), mode };
