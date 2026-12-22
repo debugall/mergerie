@@ -193,17 +193,26 @@ async function initialiser(rootId, name, chemin) {
       const url = await ligne(dir, ['config', '--local', '--get', `submodule.${sm.nom}.url`], [1]);
       if (!url) throw A.erreur('err.atelier.sm-init-failed', { path: sm.path, raison: '.gitmodules' });
       git.controlerReseau(['ls-remote', url], dir);
-      /* Un dossier git du sous-module déjà là (`<git>/modules/<nom>`, laissé par un `deinit`) est RÉUTILISÉ par
-         `submodule update`, qui récupère alors depuis SES distants à lui : contrôlés aussi. */
-      const commun = path.resolve(dir, await ligne(dir, ['rev-parse', '--git-common-dir']));
-      const module = path.join(commun, 'modules', sm.nom);
-      if (fs.existsSync(module)) git.controlerReseau(['fetch', '--all'], module);
     } catch (e) {
       // Pas `deinit` : il refuse sur un `.gitmodules` modifié. L'adresse refusée ne reste pas dans la config.
       await A.g(dir, ['config', '--local', '--remove-section', `submodule.${sm.nom}`]).catch(() => {});
       throw e;
     }
-    try { await A.g(dir, ['submodule', 'update', '--init', '--checkout', '--', sm.path]); }
+    /* Un dossier git du sous-module déjà là (laissé par un `deinit`) est RÉUTILISÉ par `submodule update`, qui
+       récupèrerait depuis SES distants à lui (ou un `branch.*.remote`, ou en descendant dans ses sous-modules) sans
+       contrôle. Aucun fetch implicite donc : un fetch EXPLICITE, vers un distant nommé, sans récursion, contrôlé par
+       `git.run` — puis `--no-fetch`. Le dossier est localisé comme git le fait (`--git-path`, worktrees liés compris). */
+    const module = path.resolve(dir, (await sortieDe(dir, ['rev-parse', '--git-path', `modules/${sm.nom}`])).trim());
+    const reutilise = fs.existsSync(module);
+    if (reutilise) {
+      const distant = await distantDe(module);
+      if (distant) {
+        try { await A.g(module, ['fetch', '--no-recurse-submodules', '--tags', distant]); }
+        catch (e) { if (e && e.code === 'POLITIQUE_HOTE') throw e; /* hors ligne : le commit est peut-être déjà là */ }
+      }
+    }
+    const args = ['-c', 'fetch.recurseSubmodules=false', 'submodule', 'update', '--init', '--checkout', ...(reutilise ? ['--no-fetch'] : []), '--', sm.path];
+    try { await A.g(dir, args); }
     catch (e) { throw A.erreur('err.atelier.sm-init-failed', { path: sm.path, raison: A.raison(e) }); }
     return { ok: true };
   });
