@@ -54,7 +54,9 @@ function avecPreambule(prompt) {
   const p = String(prompt == null ? '' : prompt);
   if (!p.includes(`${MARQUE} `)) return p;
   const pre = t('prompt.untrusted.preamble');
-  if (p.startsWith(pre)) return p;
+  /* DÉJÀ DIT, OÙ QUE CE SOIT : un prompt qui commence par une commande du CLI (`/security-review`, `review/securite.js`)
+     porte le préambule après elle — le remettre en tête ferait perdre la commande. */
+  if (p.includes(pre)) return p;
   return `${pre}\n\n${p}`;
 }
 

@@ -247,7 +247,17 @@ describe('Review — passe sécurité', () => {
       assert.ok(appel.prompt.includes(I18Nfr['prompt.untrusted.preamble']), 'le préambule « donnée non fiable » est dans le prompt');
       // En mode commande, la commande reste en tête : le préambule vient après elle.
       const { prompt: promptPasse } = require('../src/review/securite');
-      assert.ok(promptPasse({ mode: 'commande', base: 'abc1234', nonce: 'n' }).startsWith('/security-review\n'));
+      const { avecPreambule } = require('../src/core/nonfiable');
+      const i18nrt = require('../src/core/i18n');
+      const langue = i18nrt.getLang();
+      try {
+        for (const lang of ['fr', 'en']) {
+          i18nrt.setLang(lang);
+          const envoye = avecPreambule(promptPasse({ mode: 'commande', base: 'abc1234', nonce: 'n' }));
+          assert.ok(envoye.startsWith('/security-review\n'), `${lang} : le prompt ENVOYÉ commence par la commande`);
+          assert.equal(envoye.split(require('../public/i18n/index.js')[lang]['prompt.untrusted.preamble']).length, 2, `${lang} : préambule présent, une fois`);
+        }
+      } finally { i18nrt.setLang(langue); }
       const { estConstatSecurite, PREFIXES, partagerPrecedents } = require('../src/review/securite');
       // Passe partielle : ce qu'elle redit est comparé, le reste reporté tel quel ; les constats ordinaires, comparés.
       const prec = [{ fingerprint: 'a', title: 'Sécurité : A' }, { fingerprint: 'b', title: 'Sécurité : B' }, { fingerprint: 'c', title: 'Autre' }];
