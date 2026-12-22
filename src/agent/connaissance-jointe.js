@@ -43,6 +43,22 @@ function resume(uid) {
   return a ? { uid: a.uid, name: a.name } : null;
 }
 
+/* ÉCRIRE SANS SUIVRE DE LIEN : le clone appartient au dépôt et à l'agent, qui peuvent y avoir posé un lien symbolique
+   (`ai-dev-tools-internal` ou le fichier lui-même) vers ailleurs sur le poste. Le dossier réel doit rester DANS le
+   clone ; l'entrée existante est retirée (le lien, pas sa cible) et le fichier créé en exclusif. */
+function ecrireDansLeClone(dest, rel, contenu) {
+  const cible = path.join(dest, rel);
+  const parent = path.dirname(cible);
+  try { if (fs.lstatSync(parent).isSymbolicLink()) throw new Error('lien'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  fs.mkdirSync(parent, { recursive: true });
+  const racine = fs.realpathSync(dest);
+  const dossier = fs.realpathSync(parent);
+  if (dossier !== racine && !dossier.startsWith(racine + path.sep)) throw new Error('hors du clone');
+  const fichier = path.join(dossier, path.basename(cible));
+  fs.rmSync(fichier, { force: true });
+  fs.writeFileSync(fichier, contenu, { encoding: 'utf8', flag: 'wx' });
+}
+
 /**
  * Le bloc du prompt, ou '' : la connaissance écrite pour l'agent et l'index de la carte. `dest` : la racine où
  * l'agent travaille (le fichier va dans `sousDossier`) ; sans `dest`, le document est désigné là où il est rangé.
@@ -57,11 +73,7 @@ function bloc(task, { dest = null, sousDossier = '', onLog = () => {} } = {}) {
   let chemin = v.md_path;
   if (dest) {
     const rel = `${sousDossier ? `${sousDossier}/` : ''}${FICHIER}`;
-    try {
-      fs.mkdirSync(path.dirname(path.join(dest, rel)), { recursive: true });
-      fs.writeFileSync(path.join(dest, rel), contenu, 'utf8');
-      chemin = rel;
-    } catch { return ''; }   // jamais au prix de la passe
+    try { ecrireDansLeClone(dest, rel, contenu); chemin = rel; } catch { return ''; }   // jamais au prix de la passe
   }
   onLog(t('log.connaissance.jointe', { name: a.name, version: v.version }));
   let idx = '';

@@ -70,6 +70,26 @@ describe('Session : la connaissance d’un agent de domaine, jointe', () => {
     assert.doesNotMatch(fs.readFileSync(tg.diff_path, 'utf8'), /connaissance-domaine/, 'la carte n’entre pas dans le commit');
   });
 
+  test('un lien symbolique posé dans le clone n’est pas suivi : rien n’est écrit hors du clone', async () => {
+    const cj = require('../src/agent/connaissance-jointe');
+    const clone = fs.mkdtempSync(path.join(app.dataDir, 'clone-'));
+    const dehors = fs.mkdtempSync(path.join(app.dataDir, 'dehors-'));
+    const task = { id: 0, agent_id: null, knowledge_agent_uid: agent.uid };
+    // Le dossier interne est un lien vers ailleurs : refusé, la passe part sans la carte.
+    fs.symlinkSync(dehors, path.join(clone, 'ai-dev-tools-internal'));
+    assert.equal(cj.bloc(task, { dest: clone, sousDossier: 'ai-dev-tools-internal' }), '');
+    assert.deepEqual(fs.readdirSync(dehors), []);
+    // Le fichier est un lien vers un fichier du poste : le lien est remplacé, la cible intacte.
+    fs.rmSync(path.join(clone, 'ai-dev-tools-internal'));
+    fs.mkdirSync(path.join(clone, 'ai-dev-tools-internal'));
+    const victime = path.join(dehors, 'victime.txt');
+    fs.writeFileSync(victime, 'intact');
+    fs.symlinkSync(victime, path.join(clone, 'ai-dev-tools-internal', 'connaissance-domaine.md'));
+    assert.match(cj.bloc(task, { dest: clone, sousDossier: 'ai-dev-tools-internal' }), ENTETE);
+    assert.equal(fs.readFileSync(victime, 'utf8'), 'intact');
+    assert.equal(fs.lstatSync(path.join(clone, 'ai-dev-tools-internal', 'connaissance-domaine.md')).isSymbolicLink(), false);
+  });
+
   test('un suivi reçoit la carte lui aussi', async () => {
     const t = app.db.prepare("SELECT id FROM task WHERE prompt = 'Ajoute un contrôle IBAN'").get();
     const r = await app.api('POST', `/api/tasks/${t.id}/followup`, { instruction: 'Ajoute un test' });
