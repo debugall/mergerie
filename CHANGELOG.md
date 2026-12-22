@@ -164,6 +164,9 @@ them, and why it matters. Changes land under **Unreleased** as they are merged i
 
 ### Fixed
 - **Repository groups are offered again when creating a session and in Git → Actions.** Their buttons (one click adds every repository of the group) only appeared after visiting the settings in the same page; they now load with the repositories.
+- **Verify a branch: repository names show again when opened from Notes → Period or the palette.** On a page that had not visited Git yet, the rows read “#1” instead of the project.
+- **Notes: “!217” in a quick capture or the todo bar links the merge request again on a page that never opened Reviews.** The link was silently dropped.
+- **Jira: “Verify together” offers the verifier of the merge requests' repositories on a page that never opened Reviews.** It answered “no verifier” instead.
 - **No more script error on a page opened while a pipeline notification is pending.** The first notification check could come back before the Pipelines screen was loaded, and the page logged an error.
 - **Pipelines: a run waiting on a plugin node survives a restart.** On start, waiting runs were re-evaluated before plugins were loaded, and such a node ended as “type missing”. Pipelines now start once plugins are up.
 - **Dev AI → Coding: “Read the plan” under the timeline now opens the plan.** It only scrolled to the session card, so clicking it from the card itself did nothing. A plan from a local-folder session also gets, in its view, the feedback box with **Regenerate the plan** and **Approve and code**, like a repository session.

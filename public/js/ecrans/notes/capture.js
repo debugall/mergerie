@@ -143,8 +143,12 @@ function lireCaptureCourte(texte) {
 
 /* `!217` désigne un NUMÉRO de merge request ; la todo, elle, se lie à son identifiant interne.
    Sans correspondance connue, on ne lie rien plutôt que de lier à côté. */
-function idMrDepuisIid(iid) {
-  const m = (toReviewRows || []).concat(reportRows || []).find((x) => Number(x.iid) === Number(iid));
+async function idMrDepuisIid(iid) {
+  const meme = (x) => Number(x.iid) === Number(iid);
+  let m = (toReviewRows || []).concat(reportRows || []).find(meme);
+  /* Les listes Reviews ne se remplissent qu'à l'ouverture de cet onglet : depuis Notes sur une page fraîche, le lien
+     se perdait en silence. Toutes les MR connues, relues une fois. */
+  if (!m) { try { m = (await api('/mrs')).find(meme); } catch { m = null; } }
   return m ? String(m.id) : '';
 }
 
@@ -160,7 +164,7 @@ async function submitCapture() {
     due_at: (court && court.due_at) || $('#captureDue').value || null,
   };
   if (court && court.link_kind) {
-    const ref = court.link_kind === 'mr' ? idMrDepuisIid(court.link_ref) : court.link_ref;
+    const ref = court.link_kind === 'mr' ? await idMrDepuisIid(court.link_ref) : court.link_ref;
     if (ref) { body.link_kind = court.link_kind; body.link_ref = ref; }
     else { body.title = brut.trim(); }   // référence inconnue : on garde la phrase entière
   }

@@ -441,6 +441,33 @@ describe('Menu Jira — le ticket ouvert', { skip: dispo ? false : MSG_NAVIGATEU
     await page.waitForFunction(() => [...document.querySelectorAll('.toast.err')].some((t) => /Aucun vérificateur/.test(t.textContent)));
   });
 
+  /* Les listes Reviews ne se remplissent qu'à l'ouverture de leur onglet. Une page qui ATTERRIT sur Jira (dernier onglet
+     visité) ne les a jamais chargées : le dépôt des MR restait inconnu, et « Vérifier ensemble » disait « aucun
+     vérificateur » alors qu'un vérificateur les couvre. */
+  test('« Vérifier ensemble » sur une page qui atterrit sur Jira : le vérificateur des dépôts est proposé', async () => {
+    const v = await app.api('POST', '/api/verifiers', { name: 'Unitaires', kind: 'commands', commands: ['true'], timeout_s: 60,
+      repos: [{ repo_id: ids.repoApp, mode: 'worktree' }, { repo_id: ids.repoApi, mode: 'worktree' }] });
+    assert.equal(v.status, 200, v.text);
+    try {
+      await page.evaluate(() => {
+        for (const k of Object.keys(localStorage)) if (k.startsWith('aidevtools_jira')) localStorage.removeItem(k);
+        localStorage.setItem('aidevtools_tab', 'jira');
+      });
+      await page.reload();
+      await page.waitForSelector('#jiraList .jira-item');
+      assert.equal(await page.evaluate(() => toReviewRows.length + reportRows.length), 0, 'les listes Reviews ne sont pas chargées');
+      await ouvrirTicket('PROJ-10', TITRE);
+      await page.locator('#jiraMergerie [data-jira-lot]').click();
+      await page.waitForSelector('#verifyPickModal:not([hidden])');
+      assert.match(await page.locator('#verifyPickList').innerText(), /Unitaires/);
+      assert.match(await page.locator('#verifyPickWhat').innerText(), /!31/);
+      await page.locator('#verifyPickCancel').click();
+      await page.waitForSelector('#verifyPickModal', { state: 'hidden' });
+    } finally {
+      await app.api('DELETE', `/api/verifiers/${v.body.id}`);
+    }
+  });
+
   /* « J'ai poussé, voici la MR » : le composer du commentaire propose d'insérer la référence
      et le lien des merge requests qui portent la clé. L'écran lit `issue.mergerie.mrs`… que
      la route du détail ne renvoie jamais : les boutons n'apparaissent sur aucun ticket. */

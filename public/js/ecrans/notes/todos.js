@@ -316,7 +316,7 @@ async function todoQuickAdd() {
   if (court.priority) body.priority = court.priority;
   if (court.due_at) body.due_at = court.due_at;
   if (court.link_kind) {
-    const ref = court.link_kind === 'mr' ? idMrDepuisIid(court.link_ref) : court.link_ref;
+    const ref = court.link_kind === 'mr' ? await idMrDepuisIid(court.link_ref) : court.link_ref;
     if (ref) { body.link_kind = court.link_kind; body.link_ref = ref; } else body.title = titre;
   }
   try {

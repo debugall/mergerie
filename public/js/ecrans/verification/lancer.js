@@ -66,7 +66,9 @@ async function ouvrirVerifBranche(verifierId = null, { cibles = null } = {}) {
   $('#branchVerifyGo').disabled = true;
   modal.hidden = false;
   try {
-    const d = await api('/verifiers');
+    /* Les noms des dépôts viennent de `repoOptions`, que seuls certains écrans chargent : ouverte depuis Notes →
+       Période ou la palette sur une page fraîche, la modale affichait « #1 » à la place du projet. */
+    const [d] = await Promise.all([api('/verifiers'), loadRepoOptions()]);
     branchVerifVerifiers = (Array.isArray(d) ? d : (d.verifiers || [])).filter((v) => (v.repos || []).length);
   } catch (e) { refermerEtDire(modal, explainError(e.message)); return; }
   if (!branchVerifVerifiers.length) { refermerEtDire(modal, tr('verify.branch.none')); return; }
@@ -303,12 +305,13 @@ async function lancerVerification(mrIds, { lotId = null, repoIds = null } = {}) 
   /* `repoIds` : les dépôts déjà connus de l'appelant (membres d'un lot). Sans eux, on retombe
      sur les listes Reviews — vides tant que l'onglet n'a pas été chargé, et un lot lancé
      depuis « Dev IA » échouerait à tort sur « aucun vérificateur ». */
-  const repos = [...new Set(repoIds && repoIds.length ? repoIds : mrIds.map((id) => mrRepoId(id)).filter(Boolean))];
   let choix = null;
   try {
+    const mrs = await mrsConnues(mrIds);
+    const repos = [...new Set(repoIds && repoIds.length ? repoIds : mrs.map((m) => m.repo_id).filter(Boolean))];
     const r = await api(`/verifiers/for?repos=${repos.join(',')}`);
     if (!r.verifiers.length) { toast(tr('err.verify.no-verifier'), true); return; }
-    choix = await choisirVerifier(r.verifiers, mrIds, lotId);
+    choix = await choisirVerifier(r.verifiers, mrs, lotId);
     if (!choix) return;
   } catch (e) { toast(explainError(e.message), true); return; }
   memoriserVerifLot(lotId, choix.id);   // le même lot repartira sur le même vérificateur
@@ -324,6 +327,17 @@ async function lancerVerification(mrIds, { lotId = null, repoIds = null } = {}) 
 function mrRepoId(mrId) {
   const m = toReviewRows.find((x) => x.id === mrId) || reportRows.find((x) => x.id === mrId);
   return m ? m.repo_id : null;
+}
+
+/* Les MR à vérifier : celles des listes Reviews si elles y sont, sinon relues du serveur. Ces listes ne se remplissent
+   qu'à l'ouverture de l'onglet Reviews : appelé depuis Jira sur une page fraîche, le dépôt restait inconnu et l'écran
+   répondait « aucun vérificateur » à tort. */
+async function mrsConnues(mrIds) {
+  return (await Promise.all((mrIds || []).map(async (id) => {
+    const m = toReviewRows.find((x) => x.id === id) || reportRows.find((x) => x.id === id);
+    if (m) return m;
+    try { return (await api(`/mrs/${id}`)).mr || null; } catch { return null; }
+  }))).filter(Boolean);
 }
 
 let verifyPickResolve = null;
@@ -343,13 +357,12 @@ function memoriserVerifLot(lotId, verifierId) {
   } catch { /* stockage indisponible */ }
 }
 
-function choisirVerifier(listeBrute, mrIds, lotId = null) {
+function choisirVerifier(listeBrute, mrs, lotId = null) {
   /* Les vérificateurs hérités de la famille « script » ne sont pas proposés : le serveur
      refuserait de les lancer, et offrir un choix qui échoue au clic suivant est pire que ne pas
      l'offrir. Ils restent visibles dans les Réglages, où l'on peut les réécrire. */
   const liste = (listeBrute || []).filter((v) => v.kind === 'commands');
   verifyPickListe = liste;
-  const mrs = (mrIds || []).map((id) => toReviewRows.concat(reportRows).find((m) => m.id === id)).filter(Boolean);
   $('#verifyPickWhat').textContent = mrs.length
     ? tr('verify.pick.what', { n: mrs.length, list: mrs.map((m) => `${m.project} !${m.iid}`).join(', ') })
     : '';

@@ -406,6 +406,21 @@ describe('Menu Git : sous-onglets, Actions et Historique', { skip: dispo ? false
     await page.waitForSelector('#branchVerifyModal', { state: 'hidden' });
   });
 
+  /* Notes → Période et la palette ouvrent la même modale hors de l'écran Git, qui seul chargeait les dépôts : sur une
+     page fraîche, les lignes disaient « #1 » au lieu du projet. */
+  test('« Vérifier une branche » ouverte hors de Git sur une page fraîche : les lignes portent le nom du projet', async () => {
+    await page.evaluate(() => localStorage.setItem('aidevtools_tab', 'notes'));
+    await page.goto(app.base);
+    await page.waitForSelector('#tab-notes.active');
+    assert.equal(await page.evaluate(() => repoOptions.length), 0, 'aucun écran n’a encore chargé les dépôts');
+    await page.evaluate(() => ouvrirVerifBranche());   // ce qu'appellent le bouton de Période et la palette
+    await page.waitForSelector('#branchVerifyModal:not([hidden]) #branchVerifyGo:not([disabled])');
+    assert.match(await page.locator('#branchVerifyRows').innerText(), /grp\/alpha/);
+    await page.locator('#branchVerifyCancel').click();
+    await page.waitForSelector('#branchVerifyModal', { state: 'hidden' });
+    await page.locator('nav button[data-tab="git"]').click();
+  });
+
   test('B7 : les branches de merge requests mergées remplissent le lot et lancent l’aperçu', async () => {
     // Deux MR fermées sur old/3 et BRANCHE ; mais BRANCHE porte aussi une MR OUVERTE : elle vit encore.
     const ins = app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, closed_seen)
