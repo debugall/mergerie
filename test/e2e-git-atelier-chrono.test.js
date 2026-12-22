@@ -135,6 +135,27 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     assert.notEqual((await app.api('POST', '/api/git/atelier/tag', { root_id: idRacine, name: 'proj', nom: 'a b' })).status, 200, 'nom invalide');
   });
 
+  /* LA BRANCHE PAR DÉFAUT N'ÉTAIT QU'UN TRAIT : rien au clic. Son axe ouvre la même popup que les autres barres ; on y
+     pose un tag sur sa pointe. Le clic se fait au milieu de l'axe — par la souris, pas par `dispatchEvent` : c'est ce
+     que l'utilisateur fait, et un losange de tag par-dessus ne doit pas le prendre. */
+  test('la branche par défaut est cliquable : un tag sur sa pointe, depuis son axe', async () => {
+    await recharge();
+    const axe = ligne('main').locator('.git-frise-barre');
+    await axe.waitFor();
+    const r = await axe.boundingBox();
+    assert.ok(r && r.width > 100 && r.height >= 10, `une zone cliquable, pas un trait : ${JSON.stringify(r)}`);
+    await page.mouse.click(r.x + r.width * 0.37, r.y + r.height / 2);
+    await page.locator('.git-frise-pop[data-nom="main"] [data-atl-tag-pointe]').click();
+    await page.locator('#atlTagNom').waitFor();
+    assert.equal(await page.locator('#atlChronoForm .atl-tag-cible').inputValue(), 'main');
+    await page.locator('#atlTagNom').fill('sur-main');
+    await page.locator('#atlTagPousser').uncheck();
+    await page.locator('#atlTagCreer').click();
+    await attendreServeur(() => tagsIci().includes('sur-main'), 'créé ici');
+    assert.equal(g('rev-parse', 'sur-main'), g('rev-parse', 'main'));
+    g('tag', '-d', 'sur-main');
+  });
+
   test('supprimer un tag, ici et sur origin', async () => {
     await ligne('release/1.0').locator('[data-frise-tag="v1.0.0"]').click();
     await page.locator('.git-frise-pop [data-atl-tag-suppr]').click();

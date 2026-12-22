@@ -37,7 +37,10 @@
 .git-frise-ligne.is-defaut { font-weight: 600; min-height: 34px; align-items: flex-end; }
 .git-frise-ligne.is-defaut .git-frise-nom { padding-bottom: 6px; }
 .git-frise-ligne.is-defaut .git-frise-piste { height: 34px; }
-.git-frise-axe-defaut { position: absolute; left: 0; right: 0; top: 24px; height: 2px; background: var(--muted); border-radius: var(--r-xs); }
+/* L'axe de la branche par défaut : une barre cliquable (zone de 14 px) qui ne montre qu'un trait de 2 px. */
+.git-frise-barre.git-frise-axe-defaut { left: 0; right: 0; top: 18px; height: 14px; min-width: 0; background: transparent; z-index: 0; }
+.git-frise-axe-defaut::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--muted); border-radius: var(--r-xs); }
+.git-frise-axe-defaut:hover::before, .git-frise-axe-defaut:focus-visible::before { background: var(--accent); }
 .git-frise-tag { position: absolute; top: 17px; transform: translateX(-50%); color: var(--amber-text); font-size: var(--fs-xs); line-height: 16px; cursor: default; z-index: 1; }
 .git-frise-tag-nom {
   position: absolute; left: 50%; bottom: 15px; transform: translateX(calc(-50% + var(--decale, 0px)));
