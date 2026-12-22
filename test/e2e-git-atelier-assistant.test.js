@@ -1,0 +1,153 @@
+'use strict';
+/* GIT → « DÉPÔT LOCAL » → ASSISTANT IA : un prompt, et l'agent travaille DANS ce dossier.
+ *
+ * Dans un vrai navigateur, l'agent en dry-run (il écrit `PROJ_LOCAL_DRYRUN.md` dans le dossier traité) :
+ *   - le premier prompt crée une session hors dépôt sur CE dossier, sans branche, et la lance ; la réponse s'affiche
+ *     sous le texte tapé, le fichier écrit par l'agent apparaît dans Modifications ;
+ *   - le second est un SUIVI de la même session (l'agent garde le contexte) ;
+ *   - la conversation survit à un rechargement de la page, avec les textes tapés ;
+ *   - « Nouvelle conversation » repart d'un fil vide : le prompt suivant crée une autre session.
+ *
+ * Un seul `startApp()`, un seul navigateur ; les tests s'enchaînent dans l'ordre. */
+
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  startApp, git, poserIdentiteGit, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, afficherMenusOptionnels,
+} = require('./helpers/app');
+const { creerFauxAgent } = require('./helpers/faux-agent');
+
+const { dispo } = navigateurDispo();
+
+describe('Git → Dépôt local → Assistant IA', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
+  let app; let navigateur; let page; let dir;
+  const erreurs = [];
+  const sessions = async () => (await app.api('GET', '/api/local-tasks')).body
+    .filter((s) => /^Assistant · proj$/.test(s.label || ''));
+  const passes = async (lt) => {
+    const t = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task;
+    return (await app.api('GET', `/api/local-tasks/${t.id}/dirs/${t.dirs[0].id}/passes`)).body.passes;
+  };
+  const tours = () => page.locator('#atlIaFil .atl-ia-tour:not(.is-encours)');
+  async function envoyer(texte) {
+    await page.locator('#atlIaPrompt').fill(texte);
+    await page.locator('#atlIaPrompt').press('Control+Enter');
+  }
+  async function ouvrirOnglet() {
+    await page.locator('#atlCorps [data-atab="assistant"]').click();
+    await page.waitForSelector('#atlCorps [data-atab="assistant"].active');
+    await page.locator('#atlIaFil').waitFor();
+  }
+
+  before(async () => {
+    app = await startApp();
+    await app.configure();
+    const racine = path.join(app.dataDir, 'postes');
+    dir = path.join(racine, 'proj');
+    fs.mkdirSync(dir, { recursive: true });
+    git(dir, ['init', '-q', '-b', 'main']);
+    poserIdentiteGit(dir);
+    fs.writeFileSync(path.join(dir, 'README.md'), '# proj\n');
+    git(dir, ['add', '.']);
+    git(dir, ['commit', '-q', '-m', 'init']);
+    assert.ok((await app.api('POST', '/api/local-roots', { path: racine, label: 'postes' })).body.id);
+
+    navigateur = await lancerNavigateur();
+    page = await navigateur.newPage({ viewport: { width: 1500, height: 1000 } });
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    await afficherMenusOptionnels(page);
+    await page.goto(app.base);
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.waitForSelector('#tab-git.active');
+    await page.locator('#tab-git .subnav [data-gsub="local"]').click();
+    await page.waitForSelector('#gsub-local.active #atlCorps [data-atab="assistant"]');
+  });
+
+  after(async () => {
+    if (navigateur) await navigateur.close();
+    if (app) await app.stop();
+  });
+
+  test('le premier prompt : une session hors dépôt sur ce dossier, la réponse sous le texte tapé, le fichier dans Modifications', async () => {
+    await ouvrirOnglet();
+    assert.match(await page.locator('#atlIaFil').textContent(), /Aucune conversation/);
+    assert.match(await page.locator('#atlIa .atl-ia-note').textContent(), new RegExp(dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    await envoyer('Ajoute un fichier de notes');
+    await page.waitForFunction(() => /Tâche réalisée/.test((document.querySelector('#atlIaFil .atl-ia-tour:not(.is-encours) .atl-ia-rep') || {}).textContent || ''));
+    assert.equal(await tours().count(), 1);
+    assert.equal(await tours().first().locator('.atl-ia-moi').textContent(), 'Ajoute un fichier de notes');
+    assert.ok(fs.existsSync(path.join(dir, 'PROJ_LOCAL_DRYRUN.md')), 'l’agent a travaillé dans CE dossier');
+    // L'en-tête se relit à la fin du tour : le fichier écrit par l'agent est compté dans Modifications.
+    await page.waitForFunction(() => /1/.test((document.querySelector('#atlCorps [data-atab="modifs"] .seg-count') || {}).textContent || ''));
+    const s = await sessions();
+    assert.equal(s.length, 1, 'une session hors dépôt, visible dans Sessions');
+    const t = (await app.api('GET', `/api/local-tasks/${s[0].id}`)).body.task;
+    assert.equal(t.dirs.length, 1);
+    assert.equal(t.dirs[0].path, dir);
+    assert.ok(!t.branch, 'sans branche : ni commit ni push');
+    assert.equal(git(dir, ['rev-list', '--count', 'HEAD']).trim(), '1', 'rien n’a été commité');
+  });
+
+  test('le second prompt est un suivi de la même session ; le fil survit au rechargement', async () => {
+    await envoyer('Et une section installation');
+    await page.waitForFunction(() => document.querySelectorAll('#atlIaFil .atl-ia-tour:not(.is-encours)').length === 2);
+    assert.match(await tours().nth(1).locator('.atl-ia-rep').textContent(), /Suivi appliqué/);
+    const s = await sessions();
+    assert.equal(s.length, 1, 'pas de seconde session');
+    assert.deepEqual((await passes(s[0])).map((p) => p.kind), ['run', 'followup']);
+
+    await page.reload();
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.locator('#tab-git .subnav [data-gsub="local"]').click();
+    await page.waitForSelector('#gsub-local.active #atlCorps [data-atab="assistant"]');
+    await ouvrirOnglet();
+    await page.waitForFunction(() => document.querySelectorAll('#atlIaFil .atl-ia-tour').length === 2);
+    assert.deepEqual(await page.locator('#atlIaFil .atl-ia-moi').allTextContents(), ['Ajoute un fichier de notes', 'Et une section installation']);
+  });
+
+  test('« Nouvelle conversation » : un fil vide, et le prompt suivant crée une autre session', async () => {
+    await page.locator('#atlIaNouvelle').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    await page.locator('#confirmOk').click();
+    await page.waitForFunction(() => /Aucune conversation/.test(document.querySelector('#atlIaFil').textContent));
+    await envoyer('Repars de zéro');
+    await page.waitForFunction(() => document.querySelectorAll('#atlIaFil .atl-ia-tour:not(.is-encours) .atl-ia-rep').length === 1
+      && /Tâche réalisée/.test(document.querySelector('#atlIaFil .atl-ia-rep').textContent));
+    await attendreServeur(async () => (await sessions()).length === 2, 'une seconde session');
+  });
+
+  /* CE QUE FAIT UN VRAI AGENT QUI TOURNE MAL — le faux agent, pas le dry-run qui répond toujours bien et tout de suite :
+     un agent qui ne rend pas la main s'arrête par « Arrêter », un agent qui sort en 1 le dit ; dans les deux cas la
+     saisie revient, et le fil ne gagne aucun tour. */
+  test('un agent bloqué s’arrête par « Arrêter » ; un agent en échec le dit ; la saisie revient', async () => {
+    const faux = creerFauxAgent(path.join(app.dataDir, 'faux-agent'));
+    process.env.COPILOT_DRY_RUN = '0';
+    try {
+      await app.api('PUT', '/api/config', { agent_bin: faux.bin });
+      const avant = await tours().count();
+      faux.jouer('*=delai');
+      await envoyer('Une tâche qui ne finira pas');
+      await page.locator('#atlIaStop').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#atlIaEnvoyer').isDisabled(), true, 'pas de second envoi pendant qu’il travaille');
+      await attendreServeur(() => faux.appels().length > 0, 'l’agent est lancé');
+      await page.locator('#atlIaStop').click();
+      await page.locator('#atlIaStop').waitFor({ state: 'hidden' });
+      await page.waitForFunction(() => !document.querySelector('#atlIaEnvoyer').disabled);
+      assert.equal(await tours().count(), avant, 'arrêté : aucun tour de plus');
+
+      faux.jouer('*=code-1');
+      await envoyer('Celle-ci échoue');
+      await page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((t) => /L’agent a échoué/.test(t.textContent)));
+      await page.waitForFunction(() => !document.querySelector('#atlIaEnvoyer').disabled && document.querySelector('#atlIaStop').hidden);
+    } finally {
+      process.env.COPILOT_DRY_RUN = '1';
+      await app.api('PUT', '/api/config', { agent_bin: '' });
+    }
+  });
+
+  test('aucune erreur JavaScript', () => {
+    assert.deepEqual(erreurs, []);
+  });
+});

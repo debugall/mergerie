@@ -2835,6 +2835,13 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     conflits**, à résoudre dans l'outil à trois volets ; le bandeau propose alors **Terminer** (et, pour
     « Appliquer et retirer », le stash quitte enfin la liste) ou **Abandonner**, qui défait ce que le stash
     a touché — et seulement ça : le travail qui était là avant lui reste, et le stash aussi.
+  - **Assistant IA** — un prompt, et l'agent (celui des Réglages) travaille **dans ce dossier**, en place : il
+    modifie les fichiers, ne crée ni branche ni commit et ne pousse rien. Sa sortie défile pendant qu'il
+    travaille, sa réponse s'ajoute au fil, et ce qu'il a changé apparaît dans **Modifications**, à relire,
+    commiter ou annuler. Les prompts suivants continuent **la même conversation** (l'agent garde le contexte) ;
+    **Nouvelle conversation** repart de zéro. **Arrêter** coupe l'agent en cours. Derrière, c'est une session
+    hors dépôt sur ce dossier : elle apparaît dans Sessions, avec ses passes et leurs diffs. La conversation
+    de chaque dossier est retenue dans ce navigateur.
   - **Sous-modules** — n'apparaît que si le dépôt en déclare (`.gitmodules`). Pour chacun : le commit
     qu'enregistre le dépôt (et son tag, ou sa description `v1.4.2-3-gabc1234`), celui réellement sorti s'il
     diffère, la branche suivie (celle du `.gitmodules`, sinon la branche par défaut du distant) avec son retard

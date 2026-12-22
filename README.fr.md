@@ -247,8 +247,9 @@ demandent de traverser des dossiers.
   autre branche, son historique), **l'historique d'un fichier** (renommages suivis, branches et tags qui contiennent chaque version, récupérer une version), **merger une branche**
   et **résoudre les conflits dans un outil à trois volets à la IntelliJ** (ta version, le résultat éditable,
   la leur ; flèches par changement, « les deux », changements sans conflit appliqués d'office), puis
-  terminer ou abandonner le merge, le rebase ou le stash ; chaque geste qui jette du travail étant d'abord
-  sauvegardé et rétablissable.
+  terminer ou abandonner le merge, le rebase ou le stash ; un **assistant IA** (un prompt, l'agent travaille
+  dans le dossier en place, sans commit, ses changements à relire dans Modifications) ; chaque geste qui jette
+  du travail étant d'abord sauvegardé et rétablissable.
 - **Plugins** — étendre Mergerie sans toucher à son cœur : un plugin est un dossier avec un manifeste et un
   `activate(ctx)`, où `ctx` est une API fermée et documentée (réglages, secrets, ses propres tables, routes,
   tâches, événements, un onglet, des actions sur les merge requests, une section du brief, des notifications).

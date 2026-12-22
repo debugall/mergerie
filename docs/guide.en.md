@@ -2714,6 +2714,13 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     tool; the banner then offers **Finish** (and, for “Apply and drop”, the stash finally leaves the list)
     or **Abort**, which undoes what the stash touched — and only that: the work that was there before it
     stays, and so does the stash.
+  - **AI assistant** — a prompt, and the agent (the one from Settings) works **in this folder**, in place: it
+    edits the files, creates no branch or commit and pushes nothing. Its output scrolls while it works, its
+    answer is added to the thread, and what it changed shows up in **Changes**, to review, commit or discard.
+    The following prompts continue **the same conversation** (the agent keeps the context); **New
+    conversation** starts over. **Stop** interrupts the running agent. Behind it is an out-of-repository
+    session on this folder: it shows in Sessions, with its passes and their diffs. Each folder's conversation
+    is remembered in this browser.
   - **Submodules** — only shown when the repository declares some (`.gitmodules`). For each: the commit the
     repository records (and its tag, or its description `v1.4.2-3-gabc1234`), the one actually checked out
     when it differs, the tracked branch (the `.gitmodules` one, otherwise the remote's default branch) with

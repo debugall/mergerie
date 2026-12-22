@@ -240,7 +240,9 @@ function atlRendre() {
   const d = ATL.etat; const corps = $('#atlCorps'); if (!d || !corps) return;
   // Une relecture silencieuse (retour au sous-onglet, ouverture de la fenêtre) redessine tout : qui écrivait
   // son message de commit garde la main et son curseur.
-  const ecrit = document.activeElement && document.activeElement.id === 'atlMessage' ? document.activeElement : null;
+  // De même pour le prompt de l'onglet Assistant.
+  const ecrit = document.activeElement && ['atlMessage', 'atlIaPrompt'].includes(document.activeElement.id) ? document.activeElement : null;
+  const idEcrit = ecrit ? ecrit.id : null;
   const curseur = ecrit ? [ecrit.selectionStart, ecrit.selectionEnd] : null;
   if (ATL.onglet === 'sousmodules' && !d.sousModules) ATL.onglet = 'modifs';   // un dépôt sans sous-module n'a pas l'onglet
   const onglet = (cle, libelle, n) => `<button type="button" role="tab" data-atab="${cle}" class="${ATL.onglet === cle ? 'active' : ''}">${esc(libelle)}${n != null ? ` <span class="seg-count">${n}</span>` : ''}</button>`;
@@ -253,13 +255,14 @@ function atlRendre() {
       ${d.sousModules ? onglet('sousmodules', tr('git.atelier.tab.submodules'), d.sousModules) : ''}
       ${onglet('chrono', tr('git.atelier.tab.timeline'), null)}
       ${onglet('historique', tr('git.atelier.tab.history'), null)}
+      ${onglet('assistant', tr('git.atelier.tab.assistant'), null)}
     </div>
     <div class="atl-grille" id="atlGrille"></div>`;
   if (d.detached) wireCombo(corps, 'atl-retour', () => (ATL.etat.branches || []).map((b) => ({ value: b, label: b })));
   else wireCombo(corps, 'atl-branche-choix', atlBranchesOptions);
   if (ATL.mergerOuvert && !d.detached) wireCombo(corps, 'atl-merger-src', () => atlBranchesOptions().filter((o) => o.value !== `L:${d.branch}`));
   atlRendreOnglet();
-  const champ = curseur && $('#atlMessage');
+  const champ = curseur && $(`#${idEcrit}`);
   if (champ) { champ.focus(); champ.setSelectionRange(...curseur); }
 }
 
@@ -270,6 +273,7 @@ function atlRendreOnglet() {
   else if (ATL.onglet === 'recherche') atlRechRendre();
   else if (ATL.onglet === 'historique') atlLogRendre();
   else if (ATL.onglet === 'chrono') atlChronoRendre();
+  else if (ATL.onglet === 'assistant') atlIaRendre();
   else atlModifsRendre();
 }
 
