@@ -38,6 +38,7 @@ app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   if (jetonlocal.consommerAmorce(String(req.query.amorce || ''))) {
     jetonlocal.poserCookie(req, res);
+    // nosemgrep: ajinabraham.njsscan.redirect.open_redirect.express_open_redirect -- req.path est l'un des trois chemins de PAGES (filtré plus haut), jamais une URL
     return res.redirect(303, req.path);   // l'amorce, déjà usée, quitte la barre d'adresse et l'historique
   }
   return res.status(401).type('html').send(`<!doctype html><meta charset="utf-8"><title>Mergerie</title>
