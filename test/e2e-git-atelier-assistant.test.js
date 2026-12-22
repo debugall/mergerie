@@ -38,7 +38,11 @@ describe('Git → Dépôt local → Assistant IA', { skip: dispo ? false : MSG_N
   async function ouvrirOnglet() {
     await page.locator('#atlCorps [data-atab="assistant"]').click();
     await page.waitForSelector('#atlCorps [data-atab="assistant"].active');
-    await page.locator('#atlIaFil').waitFor();
+    await filCharge();
+  }
+  // Le fil s'ouvre sur un squelette, puis ses tours arrivent : compter avant, c'est compter zéro.
+  async function filCharge() {
+    await page.waitForFunction(() => { const f = document.querySelector('#atlIaFil'); return f && !f.querySelector('.sk-wrap'); });
   }
 
   before(async () => {
@@ -157,6 +161,7 @@ describe('Git → Dépôt local → Assistant IA', { skip: dispo ? false : MSG_N
     process.env.COPILOT_DRY_RUN = '0';
     try {
       await app.api('PUT', '/api/config', { agent_bin: faux.bin });
+      await filCharge();
       const avant = await tours().count();
       faux.jouer('*=delai');
       await envoyer('Une tâche qui ne finira pas');
@@ -166,6 +171,7 @@ describe('Git → Dépôt local → Assistant IA', { skip: dispo ? false : MSG_N
       await page.locator('#atlIaStop').click();
       await page.locator('#atlIaStop').waitFor({ state: 'hidden' });
       await page.waitForFunction(() => !document.querySelector('#atlIaEnvoyer').disabled);
+      await filCharge();
       assert.equal(await tours().count(), avant, 'arrêté : aucun tour de plus');
 
       faux.jouer('*=code-1');
