@@ -55,25 +55,37 @@ async function modePour(cwd) {
    arguments libres (`policy.js`, OUTILS_SECURITE), il lit ce fichier. */
 const DIFF_REL = 'ai-dev-tools-internal/securite.patch';
 
-/* LE DIFF QUE `.gitattributes` NE CACHE PAS. L'arbre relu est celui de l'auteur : `*.js -diff` (ou `binary`, ou un
-   pilote `diff=x`) réduirait un fichier source à « Binary files … differ », et la faille passerait sans être lue.
-   Pas de pilote externe ni de `textconv` ; un fichier déclaré binaire mais SANS octet NUL dans ses 8 000 premiers
-   (l'heuristique de git lui-même) est rediffé en `--text`. Les vrais binaires restent résumés. */
-const OPTS_DIFF = ['--no-ext-diff', '--no-textconv'];
+/* LE DIFF QUE `.gitattributes` NE CACHE PAS. L'arbre relu est celui de l'auteur : `*.js -diff`, `binary` ou un pilote
+   `diff=x` réduiraient un fichier source à « Binary files … differ », et la faille passerait sans être lue. Tout est
+   donc diffé en `--text`, sans pilote externe ni `textconv` — SAUF un fichier binaire pour de vrai : extension de
+   binaire connue ET octet NUL de chaque côté où il existe (supprimé, ajouté, vidé : le côté présent suffit). Ceux-là
+   sont exclus par pathspec LITTÉRAL (un nom en `:!x.js` ne désigne que lui) et nommés en tête du patch comme non
+   relus. Les chemins viennent de `--numstat -z`, jamais du message lisible (guillemets, échappements). Un côté
+   illisible pour une autre raison qu'une absence fait échouer la passe. */
+const OPTS_DIFF = ['--no-ext-diff', '--no-textconv', '--no-renames'];
+const EXT_BINAIRES = /\.(png|jpe?g|gif|webp|ico|bmp|tiff?|pdf|zip|gz|tgz|bz2|xz|7z|rar|jar|war|ear|class|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|mov|avi|sqlite|db|so|dylib|dll|exe|bin|o|a|pyc)$/i;
+const OPT_GIT = (cwd) => ({ cwd, maxBuffer: 1024 * 1024 * 64 });
+
+async function cote(cwd, rev, f) {
+  try { await git.run('git', ['cat-file', '-e', `${rev}:${f}`], OPT_GIT(cwd)); } catch { return null; }   // absent de ce côté
+  return String((await git.run('git', ['cat-file', 'blob', `${rev}:${f}`], OPT_GIT(cwd))).stdout);
+}
+
 async function diffDeLaMr(cwd, baseSha) {
   const plage = `${baseSha}...HEAD`;
-  const brut = (await git.run('git', ['diff', ...OPTS_DIFF, plage], { cwd, maxBuffer: 1024 * 1024 * 64 })).stdout;
-  const binaires = [...String(brut).matchAll(/^Binary files (?:a\/(.+?)|\/dev\/null) and (?:b\/(.+?)|\/dev\/null) differ$/gm)]
-    .map((m) => m[2] || m[1]).filter(Boolean);
-  const caches = [];
+  const base = (await git.run('git', ['merge-base', baseSha, 'HEAD'], OPT_GIT(cwd))).stdout.trim() || baseSha;
+  const stat = String((await git.run('git', ['diff', '--numstat', '-z', ...OPTS_DIFF, plage], OPT_GIT(cwd))).stdout);
+  const binaires = stat.split('\0').filter((r) => r.startsWith('-\t-\t')).map((r) => r.slice(4));
+  const exclus = [];
   for (const f of binaires) {
-    let contenu = null;
-    try { contenu = String((await git.run('git', ['cat-file', 'blob', `HEAD:${f}`], { cwd, maxBuffer: 1024 * 1024 * 64 })).stdout); } catch { /* supprimé */ }
-    if (contenu && !contenu.slice(0, 8000).includes('\u0000')) caches.push(f);   // un octet NUL survit au décodage
+    if (!EXT_BINAIRES.test(f)) continue;
+    const cotes = [await cote(cwd, 'HEAD', f), await cote(cwd, base, f)].filter((c) => c != null);
+    if (cotes.length && cotes.every((c) => c.slice(0, 8000).includes('\u0000'))) exclus.push(f);
   }
-  if (!caches.length) return brut;
-  const texte = (await git.run('git', ['diff', '--text', ...OPTS_DIFF, plage, '--', ...caches], { cwd, maxBuffer: 1024 * 1024 * 64 })).stdout;
-  return `${brut}\n${texte}`;
+  const specs = exclus.length ? ['--', '.', ...exclus.map((f) => `:(exclude,literal)${f}`)] : [];
+  const diff = String((await git.run('git', ['diff', '--text', ...OPTS_DIFF, plage, ...specs], OPT_GIT(cwd))).stdout);
+  if (!exclus.length) return diff;
+  return `${t('review.security.binaires')}\n${exclus.map((f) => `#   ${JSON.stringify(f)}`).join('\n')}\n\n${diff}`;
 }
 
 function prompt({ mode, base, nonce }) {
