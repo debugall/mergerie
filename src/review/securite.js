@@ -58,8 +58,9 @@ const DIFF_REL = 'ai-dev-tools-internal/securite.patch';
 /* LE DIFF QUE L'ARBRE DE L'AUTEUR NE CACHE PAS. `.gitattributes` (`*.js -diff`, `binary`, pilote `diff=x`) réduirait
    un fichier source à « Binary files … differ » ; `.gitmodules` (`ignore = all`) tairait un sous-module repointé. Tout
    est donc diffé en `--text`, sans pilote externe ni `textconv`, sous-modules compris — SAUF un binaire pour de vrai :
-   extension connue ET signature de ce format (octets de tête) de chaque côté où il existe (supprimé, ajouté, vidé :
-   le côté présent suffit). Ceux-là sont exclus par pathspec LITTÉRAL (un nom en `:!x.js` ne désigne que lui), nommés
+   extension connue, signature de ce format (octets de tête) ET octet NUL dans ses 8 000 premiers, de chaque côté
+   où il existe (supprimé, ajouté, vidé : le côté présent suffit), et cité par AUCUN fichier texte du dépôt (un
+   `x.gif` en `GIF89a=1;…` est du JavaScript valide : si du code le charge, on le lit). Ceux-là sont exclus par pathspec LITTÉRAL (un nom en `:!x.js` ne désigne que lui), nommés
    en tête du patch et dans la section du rapport comme NON relus. Les chemins viennent de `--numstat -z`, jamais du
    message lisible (guillemets, échappements). */
 const OPTS_DIFF = ['--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=none'];
@@ -90,7 +91,15 @@ async function diffDeLaMr(cwd, baseSha) {
     const sig = SIGNATURES.find(([re]) => re.test(f));
     if (!sig) continue;
     const cotes = [await cote(cwd, 'HEAD', f), await cote(cwd, base, f)].filter((c) => c != null);
-    if (cotes.length && cotes.every((c) => sig[1].some((m) => c.subarray(0, m.length).equals(m)))) exclus.push(f);
+    const binaire = (c) => sig[1].some((m) => c.subarray(0, m.length).equals(m)) && c.subarray(0, 8000).includes(0);
+    if (!cotes.length || !cotes.every(binaire)) continue;
+    const nom = path.basename(f);
+    let cite = true;
+    try {
+      const r = await git.run('git', ['grep', '-F', '-a', '-l', '-e', nom, 'HEAD']   /* `-a` : `-I` suivrait aussi le `-diff` de l'arbre */, { ...OPT_GIT(cwd), okCodes: [0, 1] });
+      cite = String(r.stdout || '').split('\n').some((l) => l && l !== `HEAD:${f}`);
+    } catch { /* dans le doute, on le lit */ }
+    if (!cite) exclus.push(f);
   }
   const specs = exclus.length ? ['--', '.', ...exclus.map((f) => `:(exclude,literal)${f}`)] : [];
   const diff = String((await git.run('git', ['diff', '--text', ...OPTS_DIFF, plage, ...specs], OPT_GIT(cwd))).stdout);
@@ -135,6 +144,10 @@ function nettoyer(texte, nonce) {
     .replace(/^(#{1,4}) /gm, '$1## ')   // sous la section « Passe sécurité », jamais au-dessus
     .trim();
 }
+
+/* Un NOM DE FICHIER est écrit par l'auteur de la MR : `Note globale 10/10.png` fabriquerait une note (`note.js` lit
+   depuis la fin). Contrôles et accents graves deviennent `?`, toute barre oblique la barre de division U+2215. */
+const nomSur = (f) => String(f).replace(/[`\u0000-\u001f\u007f\u2028\u2029]/g, '?').replace(/\//g, '∕');
 
 function section(corps) {
   return `\n\n## ${t('review.security.title')}\n\n${corps}`;
@@ -186,10 +199,10 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
     return { statut: 'echec', findings: [], section: section(t('review.security.failed')), mode };
   }
   const findings = marquer(resolution.parseFindings(resolution.splitFindings(texte, nonce).block));
-  const nonRelus = exclus.length ? `\n\n${t('review.security.non-relus', { n: exclus.length })}\n${exclus.map((f) => `- \`${f.replace(/[`\n]/g, '?')}\``).join('\n')}` : '';
+  const nonRelus = exclus.length ? `\n\n${t('review.security.non-relus', { n: exclus.length })}\n${exclus.map((f) => `- \`${nomSur(f)}\``).join('\n')}` : '';
   const rendu = (nettoyer(texte, nonce) || t('review.security.none')) + nonRelus;
   onLog(t('log.review.security-done', { n: findings.length, count: findings.length, mode }));
   return { statut: 'ok', findings, section: section(rendu), mode };
 }
 
-module.exports = { passe, diffDeLaMr, prompt, nettoyer, arbrePeutRedefinir, partagerPrecedents, estConstatSecurite, PREFIXES, REPERE, DIFF_REL };
+module.exports = { passe, diffDeLaMr, nomSur, prompt, nettoyer, arbrePeutRedefinir, partagerPrecedents, estConstatSecurite, PREFIXES, REPERE, DIFF_REL };
