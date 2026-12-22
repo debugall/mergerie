@@ -241,13 +241,47 @@ trouve Copilot est un garde (`src/agent/git-garde.js`, placé en tête de son `P
   clé exécutable (`filter.*`, `diff.external`, `diff.*.textconv`, `merge.*.driver`, `core.hooksPath`, `core.fsmonitor`,
   `core.sshCommand`, `sequence.editor`, `include.*`, `includeIf.*`, `pager.*`, `submodule.recurse`, `credential.helper`,
   `remote.*.uploadpack`, `trailer.*.command`, `man.*`, `help.*`, `web.browser`…) ;
+- n'admet, dans la configuration **locale** et **de worktree** (et toute portée inconnue), que les clés d'une **liste
+  blanche** : celles dont la valeur n'est ni un chemin, ni une commande, ni une adresse que git ouvrirait de lui-même
+  (`core.filemode`, `remote.*.url`, `branch.*.merge`, `user.name`, `submodule.*.url`, `pull.rebase`, `color.*`…,
+  `commit.gpgsign` et `tag.gpgsign` à `false` seulement). Toute autre clé refuse l'appel (motif `config-hors-liste`) et
+  le message nomme la clé et sa portée, jamais sa valeur : `blame.ignoreRevsFile`, `commit.template`,
+  `core.excludesFile`, `mailmap.file`, `core.commentChar`, `remote.*.promisor`, `url.*.insteadOf`, `http.*`,
+  `alias.*`, `branch.*.mergeOptions`, `pull.twohead`… La liste exécutable ci-dessous reste un second filet ;
+- examine, avant de lancer le vrai git, **l'état du dépôt que la commande consommera**, localisé par le vrai git durci
+  depuis le dossier où il travaillera (un worktree a son propre dossier d'état) :
+  - **le `.git` lui-même** : un dossier `.git`, ou le fichier `.git` d'un worktree lié dont le dossier d'état, sous
+    `<dépôt>/.git/worktrees/`, pointe en retour vers lui. Un `.git` ou un `commondir` réécrits vers un autre dépôt
+    sont refusés (`git-dir`) ;
+  - **les alternates** : un `objects/info/alternates` non vide (ou un dossier d'objets remplacé par un lien) fait lire
+    les objets d'un autre clone ; Mergerie n'en crée jamais, toute ligne est refusée pour toute sous-commande
+    (`alternates`, le nombre de lignes, jamais les chemins) ;
+  - **un rebase en cours**, pour toute invocation de `git rebase` : chaque instruction de `rebase-merge/git-rebase-todo`
+    doit être connue (`pick`, `reword`, `edit`, `squash`, `fixup`, `drop`, `label`, `reset`, `merge`, `break`, `noop`,
+    `update-ref` et leurs lettres) — `exec`/`x` et tout mot inconnu sont refusés (`rebase-todo`, le numéro de ligne et
+    le mot seulement) ; une stratégie hors liste (`strategie`) et une signature rétablie (`gpg_sign_opt`,
+    `rebase-signature`) aussi. Un fichier d'état illisible vaut refus (`etat-illisible`) ;
 - lance le vrai git avec des crochets vides, sans `fsmonitor`, sans pager ni éditeur, `protocol.ext` interdit et
-  aucune variable `GIT_*` héritée (ni `GIT_CONFIG_*`, ni `GIT_SSH_COMMAND`, ni `GIT_EXTERNAL_DIFF`) ;
+  aucune variable `GIT_*` héritée (ni `GIT_CONFIG_*`, ni `GIT_SSH_COMMAND`, ni `GIT_EXTERNAL_DIFF`, ni
+  `GIT_ALTERNATE_OBJECT_DIRECTORIES`) ;
 - journalise chaque appel, admis ou refusé, dans `<données>/agent-garde/git.jsonl`.
 Le garde lui-même est vérifié avant chaque lancement : modifié depuis le démarrage du serveur, il n'est plus lancé
 (refus `garde-git-modifie`) ; son enveloppe et la configuration maîtrisée sont réécrites à chaque lancement, en
 lecture seule. **Windows** : le garde n'y serait qu'un `git.cmd`, dont `cmd.exe` réinterprète les arguments avant de
 les lui donner — sous politique, Copilot y est donc refusé (`garde-git-windows`) ; utilisez un poste macOS ou Linux.
+
+**Effet sur les dépôts locaux.** Sous politique, une session sur un dépôt dont la configuration locale porte une clé
+hors liste est refusée dès le premier appel git de l'agent ; le message dit quelle clé retirer de `.git/config`. Git LFS
+reste refusé (`filter.lfs.*`), un clone **sans les blobs** (Réglages → Git, `--filter=blob:none`) aussi : ses clés
+`remote.origin.promisor` et `remote.origin.partialclonefilter` font récupérer les objets manquants par le réseau, git
+seul, hors du garde. Le garde exige git 2.31 ou plus récent (`rev-parse --path-format`) : plus ancien, tout appel est
+refusé (`etat-illisible`). L'agent ne peut pas travailler dans un sous-module (sa configuration porte `core.worktree`).
+
+**Limites résiduelles du garde.** git lit la liste d'instructions d'un rebase une fois par invocation et ne la relit
+qu'après un `exec` ou une édition : `exec` refusé, une écriture entre l'examen et le lancement ne change rien pour
+l'invocation en cours. Un sous-dossier d'objets (`objects/ab`) remplacé par un lien n'est pas examiné — l'agent sans
+shell ne sait pas créer de lien. `cherry-pick`, `revert` et `am` restent refusés : admis un jour, le même examen
+s'appliquera à `sequencer/todo` et à `rebase-apply/`.
 Un refus sort avec le code 126 et un message à l'agent. Hors politique, Copilot trouve le git du poste, inchangé.
 **Constaté avec le CLI réel (1.0.129, 20 déc. 2026)** : le CLI appelle lui-même git pour connaître le dépôt
 (`git --no-optional-locks -c core.fsmonitor=false …`), par le garde, qui l'admet ; il écrit parfois

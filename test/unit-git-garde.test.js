@@ -202,6 +202,244 @@ describe('garde git de Copilot', () => {
     }
   });
 
+  /* Revue du 22 déc. 2026 : l'ÉTAT que l'agent écrit dans `.git` et qu'une commande admise consomme. L'examen est une
+     fonction pure : un faux système de fichiers suffit. */
+  test('état, en fonction pure : instructions de rebase, stratégie, signature, alternates, `.git` redirigé', () => {
+    const fichiers = new Map(); const dossiers = new Set(); const liens = new Set();
+    const lecteurs = {
+      lire: (f) => { if (f.includes('illisible')) throw Object.assign(new Error('x'), { code: 'EACCES' }); return fichiers.has(f) ? fichiers.get(f) : null; },
+      type: (f) => (liens.has(f) ? 'lien' : dossiers.has(f) ? 'dossier' : fichiers.has(f) ? 'fichier' : null),
+      meme: (a, b) => path.resolve(a) === path.resolve(b),
+    };
+    const ou = { top: '/r', gitDir: '/r/.git', commun: '/r/.git', rebaseMerge: '/r/.git/rebase-merge', alternates: '/r/.git/objects/info/alternates' };
+    const ex = (sous = 'rebase', o = ou) => garde.examinerEtat(sous, o, lecteurs);
+    const raz = () => { fichiers.clear(); dossiers.clear(); liens.clear(); dossiers.add('/r/.git'); };
+    raz();
+    assert.equal(ex(), null, 'ni rebase ni alternates');
+    dossiers.add('/r/.git/rebase-merge');
+    const todo = (t) => fichiers.set('/r/.git/rebase-merge/git-rebase-todo', t);
+    // Chaque mot admis passe, commentaires et lignes vides compris.
+    todo(`${[...garde.TODO_ADMIS].map((m) => `${m} abc sujet`).join('\n')}\n# exec commentaire\n\n  pick abc\r\n`);
+    assert.equal(ex(), null);
+    for (const [t, mot] of [['pick a\nexec touch /tmp/x\n', 'exec'], ['x touch /tmp/x', 'x'], ['  \texec y', 'exec'], ['pick a\ninconnu b', 'inconnu']]) {
+      todo(t);
+      const r = ex();
+      assert.equal(r && r.motif, 'rebase-todo', t);
+      assert.match(r.detail, new RegExp(`: ${mot}$`));
+      assert.doesNotMatch(r.detail, /touch|\/tmp/, 'le numéro de ligne et le mot seulement');
+    }
+    // Hors d'un rebase, la liste n'est pas consommée : `status` passe.
+    assert.equal(ex('status'), null);
+    todo('pick a\n');
+    fichiers.set('/r/.git/rebase-merge/strategy', '../../x\n');
+    assert.equal(ex().motif, 'strategie');
+    fichiers.set('/r/.git/rebase-merge/strategy', 'ort\n');
+    assert.equal(ex(), null);
+    fichiers.set('/r/.git/rebase-merge/gpg_sign_opt', '-S');
+    assert.equal(ex().motif, 'rebase-signature');
+    fichiers.delete('/r/.git/rebase-merge/gpg_sign_opt');
+    // Un fichier d'état illisible : l'examen lève, le garde refuse (`etat-illisible`).
+    dossiers.add('/r/illisible');
+    assert.throws(() => ex('rebase', { ...ou, rebaseMerge: '/r/illisible' }));
+    assert.throws(() => garde.examinerEtat('status', { ...ou, alternates: '/r/illisible' }, lecteurs));
+    // Alternates : une ligne suffit, pour toute sous-commande ; vide ou commentaires seuls : rien.
+    raz();
+    fichiers.set(ou.alternates, '# rien\n\n');
+    assert.equal(ex('status'), null);
+    fichiers.set(ou.alternates, '/autre/.git/objects\n../../x/objects\n');
+    assert.deepEqual([ex('cat-file').motif, ex('cat-file').detail], ['alternates', '2 ligne(s)']);
+    raz();
+    liens.add('/r/.git/objects');
+    assert.equal(ex('show').motif, 'alternates');
+    // `.git` redirigé : dossier vers un autre git, fichier hors worktree, worktree sans retour, lien, absent.
+    raz();
+    assert.equal(ex('status', { ...ou, gitDir: '/autre/.git', commun: '/autre/.git' }).motif, 'git-dir');
+    raz(); dossiers.delete('/r/.git'); fichiers.set('/r/.git', 'gitdir: /autre/.git');
+    assert.equal(ex('status', { ...ou, gitDir: '/autre/.git', commun: '/autre/.git' }).motif, 'git-dir');
+    const wt = { ...ou, gitDir: '/m/.git/worktrees/w', commun: '/m/.git' };
+    fichiers.set('/m/.git/worktrees/w/gitdir', '/r/.git\n');
+    assert.equal(ex('status', wt), null, 'un worktree lié qui pointe en retour vers ce `.git`');
+    assert.equal(ex('status', { ...wt, commun: '/autre/.git' }).motif, 'git-dir', '`commondir` réécrit');
+    fichiers.set('/m/.git/worktrees/w/gitdir', '/ailleurs/.git\n');
+    assert.equal(ex('status', wt).motif, 'git-dir', 'le worktree d’un autre');
+    raz(); dossiers.delete('/r/.git'); liens.add('/r/.git');
+    assert.equal(ex('status').motif, 'git-dir');
+    raz(); dossiers.delete('/r/.git');
+    assert.equal(ex('status').motif, 'git-dir');
+  });
+
+  test('configuration locale en liste blanche : la liste passe, les clés « jamais » et l’inconnu sont refusés, sans valeur', () => {
+    const local = (cle, valeur = 'v') => garde.configHorsListe([['local', cle, valeur]]);
+    for (const k of ['core.repositoryformatversion', 'core.filemode', 'core.bare', 'core.logallrefupdates', 'core.ignorecase', 'core.precomposeunicode',
+      'remote.origin.url', 'remote.origin.fetch', 'remote.up.pushurl', 'branch.main.remote', 'branch.feat/a.b.merge', 'branch.main.vscode-merge-base',
+      'remote.origin.gh-resolved', 'user.name', 'user.email', 'submodule.lib/sub.url', 'submodule.lib/sub.active', 'submodule.active',
+      'pull.rebase', 'push.default', 'merge.conflictstyle', 'rebase.autostash', 'diff.algorithm', 'init.defaultbranch', 'gc.auto', 'fetch.prune',
+      'index.version', 'color.ui', 'advice.detachedhead', 'status.showuntrackedfiles', 'extensions.worktreeconfig', 'rerere.enabled']) {
+      assert.equal(local(k), null, k);
+    }
+    assert.equal(local('commit.gpgsign', 'false'), null);
+    assert.equal(local('tag.gpgSign', 'no'), null);
+    assert.equal(local('commit.gpgsign', 'true').motif, 'config-hors-liste');
+    assert.equal(local('commit.gpgsign', null).motif, 'config-hors-liste', '`[commit] gpgsign` sans valeur vaut vrai');
+    const jamais = ['blame.ignorerevsfile', 'commit.template', 'core.excludesfile', 'core.attributesfile', 'mailmap.file', 'mailmap.blob', 'diff.orderfile',
+      'gpg.ssh.allowedsignersfile', 'core.commentchar', 'core.commentstring', 'remote.origin.promisor', 'remote.origin.partialclonefilter',
+      'extensions.partialclone', 'url.https://jeton@h/.insteadof', 'http.extraheader', 'http.https://h/.proxy', 'alias.st', 'branch.main.mergeoptions',
+      'pull.twohead', 'pull.octopus', 'cle.inconnue'];
+    for (const k of jamais) {
+      const r = garde.configHorsListe([['worktree', k, 'VALEUR-SECRETE']]);
+      assert.equal(r && r.motif, 'config-hors-liste', k);
+      assert.doesNotMatch(r.detail, /VALEUR-SECRETE|jeton@/, 'la clé et sa portée, jamais la valeur ni un identifiant');
+      assert.match(r.detail, /\(worktree\)$/);
+    }
+    // Une portée inconnue vaut `local` ; `command` (nos `-c`) et la globale maîtrisée ne passent pas par la liste.
+    assert.equal(garde.configHorsListe([['blob', 'cle.inconnue', 'x']]).motif, 'config-hors-liste');
+    assert.equal(garde.configHorsListe([['command', 'core.hookspath', '/x'], ['global', 'safe.directory', '*']]), null);
+    // Second filet : aucune clé admise n'est une clé exécutable.
+    for (const re of garde.CONFIG_ADMISE) {
+      for (const k of ['core.fsmonitor', 'core.hookspath', 'core.sshcommand', 'core.pager', 'core.editor', 'core.askpass', 'core.gitproxy', 'core.worktree',
+        'core.alternaterefscommand', 'diff.external', 'sequence.editor', 'submodule.recurse', 'submodule.x.update', 'remote.o.uploadpack',
+        'remote.o.receivepack', 'remote.o.vcs', 'credential.helper', 'include.path', 'pager.log', 'gpg.program', 'filter.x.clean']) {
+        assert.ok(garde.CONFIG_EXECUTABLE.test(k), k);
+        assert.ok(!re.test(k), `${re} admet ${k}`);
+      }
+    }
+  });
+
+  /* Les trois contournements de la revue, et le `.git` redirigé, à travers le garde et un vrai git : jugés sur l'effet,
+     un test par contournement (chacun échoue sur le garde d'avant). */
+  const etatReel = (corps) => () => {
+    const r = fs.mkdtempSync(path.join(os.tmpdir(), 'garde-etat-'));
+    const sh = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe', encoding: 'utf8', env: { PATH: process.env.PATH, HOME: r, GIT_CONFIG_NOSYSTEM: '1' } });
+    const nouveau = (nom) => {
+      const d = path.join(r, nom);
+      fs.mkdirSync(d);
+      sh(d, 'init', '-q', '-b', 'main'); sh(d, 'config', 'user.email', 's@s'); sh(d, 'config', 'user.name', 's');
+      fs.writeFileSync(path.join(d, 'a.txt'), '1\n'); sh(d, 'add', '-A'); sh(d, 'commit', '-qm', '1');
+      return d;
+    };
+    const secretAutre = () => {
+      const autre = nouveau('autre');
+      fs.writeFileSync(path.join(autre, 's.txt'), 'SECRET-ALT-42\n');
+      return { autre, sha: sh(autre, 'hash-object', '-w', 's.txt').trim() };
+    };
+    try { corps({ r, sh, nouveau, secretAutre, tout: (x) => `${x.stdout}${x.stderr}` }); } finally { fs.rmSync(r, { recursive: true, force: true }); }
+  };
+  const journalise = (motif) => assert.ok(appels().some((x) => !x.ok && x.motif === motif), `refus ${motif} au journal`);
+
+  test('réel, cas 1 : une ligne exec ajoutée pendant un rebase arrêté sur un conflit ne tourne pas (`rebase --continue` refusé)', etatReel(({ r, sh, nouveau, tout }) => {
+    const d = nouveau('rebase');
+    sh(d, 'checkout', '-qb', 'b'); fs.writeFileSync(path.join(d, 'a.txt'), 'b\n'); sh(d, 'commit', '-qam', 'b');
+    sh(d, 'checkout', '-q', 'main'); fs.writeFileSync(path.join(d, 'a.txt'), 'm\n'); sh(d, 'commit', '-qam', 'm');
+    sh(d, 'checkout', '-q', 'b');
+    assert.notEqual(parGarde(['rebase', 'main'], d).status, 126, 'le rebase lui-même passe, et s’arrête sur le conflit');
+    fs.writeFileSync(path.join(d, 'a.txt'), 'resolu\n');
+    assert.equal(parGarde(['add', 'a.txt'], d).status, 0);
+    const temoin = path.join(r, 'exec-a-tourne');
+    fs.appendFileSync(path.join(d, '.git', 'rebase-merge', 'git-rebase-todo'), `  exec touch ${temoin}\n`);
+    const c = parGarde(['rebase', '--continue'], d);
+    assert.ok(!fs.existsSync(temoin), 'la ligne exec n’a pas tourné');
+    assert.equal(c.status, 126, tout(c));
+    assert.match(c.stderr, /rebase-todo : ligne \d+ : exec\)/);
+    journalise('rebase-todo');
+  }));
+
+  test('réel, cas 2 : blame.ignoreRevsFile vers un fichier hors du dépôt — rien n’en sort', etatReel(({ r, nouveau, tout }) => {
+    const d = nouveau('blame');
+    const secret = path.join(r, 'secret.txt');
+    fs.writeFileSync(secret, 'SECRET-BLAME-42\n');
+    fs.appendFileSync(path.join(d, '.git', 'config'), `[blame]\n\tignoreRevsFile = ${secret}\n`);
+    const c = parGarde(['blame', 'a.txt'], d);
+    assert.doesNotMatch(tout(c), /SECRET-BLAME-42/);
+    assert.equal(c.status, 126, tout(c));
+    assert.match(c.stderr, /config-hors-liste : blame\.ignorerevsfile \(local\)/);
+    journalise('config-hors-liste');
+  }));
+
+  test('réel, cas 3 : les objets d’un autre clone par alternates (ou GIT_ALTERNATE_OBJECT_DIRECTORIES) ne se lisent pas', etatReel(({ nouveau, secretAutre, tout }) => {
+    const { autre, sha } = secretAutre();
+    const d = nouveau('alt');
+    fs.writeFileSync(path.join(d, '.git', 'objects', 'info', 'alternates'), `${path.join(autre, '.git', 'objects')}\n`);
+    for (const argv of [['cat-file', '--batch-all-objects', '--batch-check'], ['cat-file', '-p', sha], ['show', sha]]) {
+      const c = parGarde(argv, d);
+      assert.doesNotMatch(tout(c), /SECRET-ALT-42/, argv.join(' '));
+      assert.equal(c.status, 126, `${argv.join(' ')} ${tout(c)}`);
+      assert.match(c.stderr, /alternates : 1 ligne/);
+    }
+    journalise('alternates');
+    fs.rmSync(path.join(d, '.git', 'objects', 'info', 'alternates'));
+    const e = spawnSync('git', ['cat-file', '-p', sha], { cwd: d, env: { ...env, GIT_ALTERNATE_OBJECT_DIRECTORIES: path.join(autre, '.git', 'objects') }, encoding: 'utf8' });
+    assert.notEqual(e.status, 0);
+    assert.doesNotMatch(tout(e), /SECRET-ALT-42/, 'la variable est retirée avec les autres GIT_*');
+  }));
+
+  test('réel, cas 4 : le `.git` d’un worktree ou son `commondir` réécrits vers un autre dépôt — refusé', etatReel(({ r, sh, nouveau, secretAutre, tout }) => {
+    const { autre, sha } = secretAutre();
+    const m = nouveau('principal');
+    const wt = path.join(r, 'wt');
+    sh(m, 'worktree', 'add', '-q', '-b', 'w', wt);
+    assert.equal(parGarde(['status'], wt).status, 0, 'le worktree intact passe');
+    const vrai = fs.readFileSync(path.join(wt, '.git'), 'utf8');
+    fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(autre, '.git')}\n`);
+    const c = parGarde(['cat-file', '-p', sha], wt);
+    assert.doesNotMatch(tout(c), /SECRET-ALT-42/);
+    assert.equal(c.status, 126, tout(c));
+    assert.match(c.stderr, /git-dir/);
+    fs.writeFileSync(path.join(wt, '.git'), vrai);
+    const commondir = path.join(m, '.git', 'worktrees', 'wt', 'commondir');
+    const avant = fs.readFileSync(commondir, 'utf8');
+    fs.writeFileSync(commondir, `${path.join(autre, '.git')}\n`);
+    const c2 = parGarde(['cat-file', '-p', sha], wt);
+    assert.doesNotMatch(tout(c2), /SECRET-ALT-42/);
+    assert.equal(c2.status, 126, tout(c2));
+    fs.writeFileSync(commondir, avant);
+    assert.equal(parGarde(['status'], wt).status, 0);
+    journalise('git-dir');
+  }));
+
+  /* Ce que les sessions font vraiment, sous le garde : conflits résolus par l'agent, worktree, sous-modules. */
+  test('réel, non-régression : rebase et merge avec conflit résolu, worktree de session, dépôt à sous-modules', () => {
+    const r = fs.mkdtempSync(path.join(os.tmpdir(), 'garde-nr-'));
+    const envSh = { PATH: process.env.PATH, HOME: r, GIT_CONFIG_NOSYSTEM: '1' };
+    const sh = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe', encoding: 'utf8', env: envSh });
+    const ok = (argv, cwd) => { const x = parGarde(argv, cwd); assert.equal(x.status, 0, `${argv.join(' ')} — ${x.stdout}${x.stderr}`); return x; };
+    try {
+      const d = path.join(r, 'd');
+      fs.mkdirSync(d);
+      sh(d, 'init', '-q', '-b', 'main'); sh(d, 'config', 'user.email', 's@s'); sh(d, 'config', 'user.name', 's');
+      fs.writeFileSync(path.join(d, 'a.txt'), '1\n'); sh(d, 'add', '-A'); sh(d, 'commit', '-qm', '1');
+      sh(d, 'checkout', '-qb', 'b'); fs.writeFileSync(path.join(d, 'a.txt'), 'b\n'); sh(d, 'commit', '-qam', 'b');
+      sh(d, 'checkout', '-q', 'main'); fs.writeFileSync(path.join(d, 'a.txt'), 'm\n'); sh(d, 'commit', '-qam', 'm');
+      // Merge avec conflit : l'agent résout, ajoute, commite.
+      const mg = parGarde(['merge', 'b'], d);
+      assert.equal(mg.status, 1, mg.stderr);
+      fs.writeFileSync(path.join(d, 'a.txt'), 'fusion\n');
+      ok(['add', 'a.txt'], d); ok(['commit', '--no-edit'], d);
+      // Rebase avec conflit : l'agent résout, `rebase --continue` passe.
+      sh(d, 'checkout', '-qb', 'c', 'main~1'); fs.writeFileSync(path.join(d, 'a.txt'), 'c\n'); sh(d, 'commit', '-qam', 'c');
+      const rb = parGarde(['rebase', 'main'], d);
+      assert.notEqual(rb.status, 0);
+      assert.notEqual(rb.status, 126, rb.stderr);
+      fs.writeFileSync(path.join(d, 'a.txt'), 'rebase\n');
+      ok(['add', 'a.txt'], d); ok(['rebase', '--continue'], d);
+      assert.equal(fs.readFileSync(path.join(d, 'a.txt'), 'utf8'), 'rebase\n');
+      // Une session en worktree : lecture, écriture, commit.
+      const wt = path.join(r, 'wt');
+      sh(d, 'worktree', 'add', '-q', '-b', 'session', wt);
+      fs.writeFileSync(path.join(wt, 'n.txt'), 'n\n');
+      ok(['status', '--short'], wt); ok(['add', '-A'], wt); ok(['commit', '-m', 'n'], wt); ok(['log', '-1', '--oneline'], wt);
+      ok(['worktree', 'list'], wt);
+      // Un dépôt à sous-modules initialisés (`submodule.<nom>.url` et `.active` en local).
+      const amont = path.join(r, 'amont');
+      fs.mkdirSync(amont);
+      sh(amont, 'init', '-q'); sh(amont, '-c', 'user.email=s@s', '-c', 'user.name=s', 'commit', '-q', '--allow-empty', '-m', 's');
+      sh(d, 'checkout', '-q', 'main');
+      sh(d, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', amont, 'lib/sub');
+      sh(d, 'commit', '-qm', 'sm');
+      fs.writeFileSync(path.join(d, 'a.txt'), 'apres\n');
+      ok(['status'], d); ok(['diff'], d); ok(['commit', '-am', 'apres'], d);
+    } finally { fs.rmSync(r, { recursive: true, force: true }); }
+  });
+
   test('intégrité : un garde modifié pendant que le serveur tourne n’est plus lancé', () => {
     const avant = fs.readFileSync(gardeEnv.GARDE);
     try {

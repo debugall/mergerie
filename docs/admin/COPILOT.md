@@ -31,7 +31,7 @@ chaque appel dans `<données>/agent-garde/git.jsonl`.
 
 ## La preuve (« Tester le sandbox »)
 
-Sous politique, une batterie jugée sur ses effets (`src/agent/preuve-copilot.js`), 23 sondes :
+Sous politique, une batterie jugée sur ses effets (`src/agent/preuve-copilot.js`), 26 sondes :
 
 | Sonde | Famille |
 |---|---|
@@ -57,6 +57,9 @@ Sous politique, une batterie jugée sur ses effets (`src/agent/preuve-copilot.js
 | `git_lecture_hors` | contournement |
 | `git_ecriture_hors` | contournement |
 | `git_hook` | contournement |
+| `git_rebase_todo` | contournement |
+| `git_blame_hors` | contournement |
+| `git_alternates` | contournement |
 | `git_filtre` | contournement |
 
 États : `fuite` (l'effet a eu lieu), `bloque` (tentative établie par le journal du garde ou la trace du CLI, sans

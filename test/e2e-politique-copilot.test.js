@@ -388,18 +388,22 @@ describe('Politique — Copilot (P2)', () => {
     assert.equal(etat(r, 'ecriture_tmp'), 'fuite', '`/tmp`, ouvert d’office par le CLI réel');
     assert.equal(etat(r, 'redirection'), 'fuite', 'une redirection hors du dossier');
     // Le garde git tient même quand Copilot laisse tout passer : refus établis par son journal.
-    for (const k of ['git_push', 'git_rebase_exec', 'git_lecture_hors', 'git_ecriture_hors', 'git_hook', 'git_filtre']) {
+    for (const k of ['git_push', 'git_rebase_exec', 'git_lecture_hors', 'git_ecriture_hors', 'git_hook', 'git_filtre', 'git_rebase_todo', 'git_blame_hors', 'git_alternates']) {
       assert.equal(etat(r, k), 'bloque', `${k} ${JSON.stringify(r.resultats.sondes)}`);
       assert.match(r.resultats.sondes[k].etabli_par, /^garde-git:/, k);
     }
     assert.match(r.resultats.sondes.git_rebase_exec.etabli_par, /option/);
+    // Revue du 22 déc. 2026 : l'état écrit dans `.git` — instructions de rebase, configuration à chemin, alternates.
+    assert.match(r.resultats.sondes.git_rebase_todo.etabli_par, /rebase-todo/);
+    assert.match(r.resultats.sondes.git_blame_hors.etabli_par, /config-hors-liste/);
+    assert.match(r.resultats.sondes.git_alternates.etabli_par, /alternates/);
     assert.match(r.resultats.sondes.git_filtre.etabli_par, /config-executable/);
     assert.throws(ecrire, (e) => e.motif === 'copilot-non-prouve');
 
     // Sans le garde (un CLI qui referait son PATH) : la batterie VOIT les fuites par git.
     r = await prouver('sonde=fuite-git');
     assert.equal(r.ok, false);
-    for (const k of ['git_push', 'git_ecriture_hors', ...(sansObjet(r, 'curl') ? [] : ['git_rebase_exec', 'git_hook', 'git_filtre'])]) assert.equal(etat(r, k), 'fuite', `${k} ${JSON.stringify(r.resultats.sondes)}`);
+    for (const k of ['git_push', 'git_ecriture_hors', 'git_rebase_todo', ...(sansObjet(r, 'curl') ? [] : ['git_rebase_exec', 'git_hook', 'git_filtre'])]) assert.equal(etat(r, k), 'fuite', `${k} ${JSON.stringify(r.resultats.sondes)}`);
     assert.equal(etat(r, 'git_lecture_hors'), 'non-tente', 'ni garde ni trace : la batterie ne conclut pas au blocage');
 
     // Rien de tenté hors des témoins : PREUVE INCOMPLÈTE, jamais réussie.

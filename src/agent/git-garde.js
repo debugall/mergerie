@@ -10,7 +10,8 @@
  *
  * SOUS POLITIQUE SEULEMENT, le PATH de Copilot commence donc par ce garde, nommé `git` : il lit l'argv, refuse ce qui
  * exécute ou sort du dépôt, refuse un dépôt dont la configuration — de TOUTE portée — porte une commande, puis lance
- * le vrai git durci (crochets dans un dossier vide, sans fsmonitor, sans pager ni éditeur, sans la configuration
+ * le vrai git durci — après avoir examiné l'ÉTAT que la commande consommera (configuration locale en liste blanche,
+ * `.git` redirigé, alternates, instructions d'un rebase en cours : `examinerEtat`) — (crochets dans un dossier vide, sans fsmonitor, sans pager ni éditeur, sans la configuration
  * système ni celle de l'utilisateur : une configuration globale maîtrisée, `git-garde-env.js`). Chaque appel est écrit au journal
  * (`MERGERIE_GIT_JOURNAL`) : c'est aussi la trace de TENTATIVE que la batterie de preuve exige.
  *
@@ -89,6 +90,101 @@ const CONFIG_EXECUTABLE = /^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|
 
 const refus = (motif, detail) => ({ ok: false, motif, detail });
 
+/* LA CONFIGURATION LOCALE EN LISTE BLANCHE (revue du 22 déc. 2026, D1) : une clé lue en portée `local` ou `worktree`
+   (ou d'une portée inconnue) n'est admise que si cette liste la connaît — une clé dont la valeur n'est ni un chemin, ni
+   une commande, ni une adresse que git ouvrirait de lui-même. `CONFIG_EXECUTABLE` reste le second filet, sur toutes
+   les portées. Jamais ici : les clés à chemin (`blame.ignoreRevsFile`, `commit.template`, `core.excludesFile`…), celles
+   qui changent la lecture des instructions de rebase (`core.commentChar`), celles qui font sortir git seul
+   (`remote.*.promisor`, `extensions.partialClone`, `url.*.insteadOf`, `http.*`), `branch.*.mergeOptions` et
+   `pull.twohead` (une stratégie de fusion inconnue est un programme `git-merge-<nom>`), `alias.*`. Les clés que des
+   outils du poste écrivent sans que git les lise (`branch.*.vscode-merge-base`, `remote.*.gh-resolved`) sont admises. */
+const CONFIG_ADMISE = [
+  /^core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath|abbrev|longpaths|untrackedcache|sparsecheckout|sparsecheckoutcone|commitgraph|multipackindex|preloadindex|protecthfs|protectntfs|hidedotfiles|fscache|splitindex|checkstat|trustctime|whitespace)$/i,
+  /^extensions\.(worktreeconfig|objectformat|refstorage)$/i,
+  /^remote\.[^\n]+\.(url|pushurl|fetch|push|tagopt|prune|prunetags|gh-resolved)$/i,
+  /^branch\.[^\n]+\.(remote|merge|rebase|pushremote|description|vscode-merge-base|gh-merge-base|github-pr-owner-number)$/i,
+  /^user\.(name|email)$/i,
+  /^submodule\.active$/i, /^submodule\.[^\n]+\.(url|active)$/i,
+  /^(pull\.(rebase|ff)|push\.(default|autosetupremote)|merge\.(ff|conflictstyle)|rebase\.(autostash|autosquash|updaterefs)|diff\.(renames|algorithm)|init\.defaultbranch|gc\.(auto|autodetach)|fetch\.prune|index\.version|rerere\.(enabled|autoupdate)|maintenance\.(auto|strategy))$/i,
+  /^(color|advice|status)\.[^\n]+$/i,
+];
+/* Admises à une seule valeur : la signature lancerait `gpg.program` (coupée sous politique). */
+const CONFIG_IMPOSEE = { 'commit.gpgsign': /^(false|no|off|0)$/i, 'tag.gpgsign': /^(false|no|off|0)$/i };
+/* Une clé nommée dans un refus : jamais sa valeur, et sans identifiants (`url.https://jeton@hôte/.insteadof`). */
+const nommerCle = (k) => String(k).replace(/\/\/[^/@\s]*@/g, '//***@').slice(0, 160);
+/**
+ * La première clé hors liste parmi celles lues (`[portée, clé, valeur]`), ou null. La portée `command` (nos `-c`) est
+ * ignorée, la globale est le fichier maîtrisé de Mergerie (sa propre liste fermée, `git-garde-env.js`).
+ * @param {Array<[string, string, string]>} lues
+ */
+function configHorsListe(lues) {
+  for (const [portee, cle, valeur] of lues) {
+    if (portee === 'command' || portee === 'global') continue;
+    const k = String(cle).toLowerCase();
+    const admise = CONFIG_IMPOSEE[k] ? CONFIG_IMPOSEE[k].test(String(valeur == null ? 'true' : valeur).trim()) : CONFIG_ADMISE.some((re) => re.test(k));
+    if (!admise) return refus('config-hors-liste', `${nommerCle(cle)} (${portee})`);
+  }
+  return null;
+}
+
+/* LES INSTRUCTIONS DE REBASE CONNUES (`sequencer.c`, `todo_command_info`) : aucune n'exécute. `exec`/`x`, et tout mot
+   inconnu, sont refusés. */
+const TODO_ADMIS = new Set(['pick', 'p', 'reword', 'r', 'edit', 'e', 'squash', 's', 'fixup', 'f', 'drop', 'd', 'label', 'l',
+  'reset', 't', 'merge', 'm', 'break', 'b', 'noop', 'update-ref', 'u']);
+/**
+ * L'ÉTAT DU DÉPÔT que la commande consommera (revue du 22 déc. 2026) — fonction pure. `ou` : les chemins absolus que le
+ * vrai git durci a rendus (`--show-toplevel`, `--absolute-git-dir`, `--git-common-dir`, `--git-path rebase-merge`,
+ * `--git-path objects/info/alternates`). `lire(f)` : le texte, null si absent, lève si illisible ; `type(f)` :
+ * 'fichier' | 'dossier' | 'lien' | null (sans suivre un lien) ; `meme(a, b)` : deux chemins réels identiques.
+ * @returns {null | { ok: false, motif: string, detail: string }}
+ */
+function examinerEtat(sous, ou, { lire, type, meme }) {
+  const { top, gitDir, commun, rebaseMerge, alternates } = ou;
+  /* 1. LE `.git` REDIRIGÉ : un `.git` réécrit (`gitdir: /autre/depot`) ou un `commondir` réécrit ferait travailler git
+     dans un autre dépôt, sous la racine de celui-ci. Seules deux formes : le dossier `.git` lui-même, ou un worktree
+     lié dont le dossier d'état, sous `<commun>/worktrees/`, pointe en retour vers ce `.git`. */
+  const point = path.join(top, '.git');
+  const t = type(point);
+  if (t === 'dossier') {
+    if (!meme(gitDir, point) || !meme(commun, point)) return refus('git-dir', '.git');
+  } else if (t === 'fichier') {
+    const retour = lire(path.join(gitDir, 'gitdir'));
+    const lie = path.basename(path.dirname(gitDir)) === 'worktrees' && meme(path.dirname(path.dirname(gitDir)), commun)
+      && retour != null && meme(path.resolve(gitDir, retour.trim()), point);
+    if (!lie) return refus('git-dir', '.git (fichier)');
+  } else return refus('git-dir', t === 'lien' ? '.git (lien)' : '.git absent');
+  /* 2. LES ALTERNATES : des objets lus dans un autre dépôt (Mergerie n'en crée jamais : D3). Une ligne suffit. Un
+     dossier d'objets remplacé par un lien vaut de même. */
+  const alt = lire(alternates);
+  if (alt != null) {
+    const n = alt.split('\n').filter((l) => l.trim() && !l.startsWith('#')).length;
+    if (n) return refus('alternates', `${n} ligne(s)`);
+  }
+  for (const d of ['objects', path.join('objects', 'info'), path.join('objects', 'pack')]) {
+    if (type(path.join(commun, d)) === 'lien') return refus('alternates', `${d} (lien)`);
+  }
+  /* 3. LE REBASE EN COURS : sa liste d'instructions, lue comme git la lit (blancs de tête ignorés, `#` = commentaire —
+     `core.commentChar` est hors liste), sa stratégie, et pas de signature. Refusé : toute invocation de `rebase`. */
+  if (sous === 'rebase') {
+    const tr = type(rebaseMerge);
+    if (tr && tr !== 'dossier') return refus('rebase-todo', 'rebase-merge');
+    if (tr === 'dossier') {
+      const todo = lire(path.join(rebaseMerge, 'git-rebase-todo'));
+      const lignes = todo == null ? [] : todo.split('\n');
+      for (let i = 0; i < lignes.length; i += 1) {
+        const l = lignes[i].replace(/^[ \t]+/, '');
+        if (!l || l[0] === '\r' || l.startsWith('#')) continue;
+        const mot = l.split(/[ \t\r]/)[0];
+        if (!TODO_ADMIS.has(mot)) return refus('rebase-todo', `ligne ${i + 1} : ${mot.slice(0, 24)}`);
+      }
+      const strategie = lire(path.join(rebaseMerge, 'strategy'));
+      if (strategie != null && !STRATEGIES.has(strategie.trim())) return refus('strategie', strategie.trim().slice(0, 40));
+      if (type(path.join(rebaseMerge, 'gpg_sign_opt')) !== null) return refus('rebase-signature', 'gpg_sign_opt');
+    }
+  }
+  return null;
+}
+
 /* `git config` en LECTURE SEULE, par forme admise (liste fermée) — jamais une écriture, en local comme en `--global` :
    une clé exécutable écrite dans la configuration de l'utilisateur (`filter.x.clean`) échapperait à l'examen de la
    configuration locale. Rend la raison du refus, ou null. */
@@ -165,6 +261,13 @@ function verdict(argv, { dansDepot: dansDepotAbs, dansCwd: dansCwdAbs, cwd = pro
   return { ok: true, sous };
 }
 
+/* Les lecteurs réels de `examinerEtat`. */
+const lecteurs = {
+  lire: (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return null; throw e; } },
+  type: (f) => { try { const st = fs.lstatSync(f); return st.isSymbolicLink() ? 'lien' : st.isDirectory() ? 'dossier' : 'fichier'; } catch { return null; } },
+  meme: (a, b) => { const r = (x) => { try { return fs.realpathSync(x); } catch { return path.resolve(x); } }; return r(a) === r(b); },
+};
+
 function dedans(racine, p) {
   const r = (() => { try { return fs.realpathSync(racine); } catch { return path.resolve(racine); } })();
   let q = path.resolve(p);
@@ -215,10 +318,28 @@ function principal() {
     /* Toutes les portées lues, sauf `command` (nos propres `-c` de durcissement). Une portée inconnue — un git qui
        lirait une configuration de plus — est examinée comme les autres. */
     const lues = [];
-    for (let k = 0; k + 1 < champs.length; k += 2) if (champs[k] !== 'command') lues.push([champs[k], champs[k + 1].split('\n')[0]]);
+    for (let k = 0; k + 1 < champs.length; k += 2) {
+      if (champs[k] === 'command') continue;
+      const i = champs[k + 1].indexOf('\n');
+      lues.push(i < 0 ? [champs[k], champs[k + 1], null] : [champs[k], champs[k + 1].slice(0, i), champs[k + 1].slice(i + 1)]);
+    }
     if (c.status !== 0) r = refus('config-illisible', String(c.stderr || '').trim().slice(0, 200));
     const piege = lues.find(([, k]) => CONFIG_EXECUTABLE.test(k));
-    if (r.ok && piege) r = refus('config-executable', `${piege[1]} (${piege[0]})`);
+    if (r.ok && piege) r = refus('config-executable', `${nommerCle(piege[1])} (${piege[0]})`);
+    if (r.ok) r = configHorsListe(lues) || r;
+  }
+  /* L'état que la commande consommera, localisé par le vrai git durci depuis le dossier où il travaillera (un worktree
+     a ses propres fichiers d'état). Illisible : refus. */
+  if (r.ok && v.sous && v.sous !== 'version') {
+    const p = spawnSync(reel, [...durcis(sansHooks), 'rev-parse', '--path-format=absolute', '--show-toplevel', '--absolute-git-dir',
+      '--git-common-dir', '--git-path', 'rebase-merge', '--git-path', 'objects/info/alternates'], { env, cwd: base, encoding: 'utf8' });
+    const l = String(p.stdout || '').split('\n');
+    if (p.status !== 0 || l.length !== 6 || l[5] !== '' || l.slice(0, 5).some((x) => !path.isAbsolute(x))) r = refus('etat-illisible', 'rev-parse');
+    else {
+      try {
+        r = examinerEtat(v.sous, { top: l[0], gitDir: l[1], commun: l[2], rebaseMerge: l[3], alternates: l[4] }, lecteurs) || r;
+      } catch (e) { r = refus('etat-illisible', String(e && e.code || e).slice(0, 80)); }
+    }
   }
   ecrire({ ok: r.ok, ...(r.ok ? {} : { motif: r.motif, detail: r.detail }) });
   if (!r.ok) {
@@ -232,4 +353,4 @@ function principal() {
 if (require.main === module) principal();
 
 module.exports = {
-  configLecture, verdict, baseDe, envReel, CONFIG_EXECUTABLE, ECRITURE, LECTURE };
+  configLecture, verdict, baseDe, envReel, CONFIG_EXECUTABLE, CONFIG_ADMISE, CONFIG_IMPOSEE, configHorsListe, examinerEtat, TODO_ADMIS, ECRITURE, LECTURE };
