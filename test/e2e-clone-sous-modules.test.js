@@ -149,6 +149,29 @@ describe('Clone de Mergerie : les sous-modules, seulement quand il y en a', () =
     assert.match(d.log_excerpt || '', /vendor\/autre/, 'le journal nomme le sous-module écarté');
   });
 
+  /* LA SÉLECTION NE SE LAISSE PAS TROMPER : une clé `url` répétée (git prend la dernière), un chemin déplacé, deux
+     déclarations sur le même chemin — et sans `origin/HEAD`, pas d'ancre de confiance : rien n'est retenu. */
+  test('sous-modules approuvés : clé répétée, chemin déplacé, chemin partagé, ancre absente — tous écartés', async () => {
+    const g = require('../src/git/git');
+    const bare = path.join(racine, 'sup', 'origin.git');
+    const clone = path.join(racine, 'clone-ancre');
+    git(racine, 'clone', '-q', bare, clone);
+    const copie = path.join(racine, 'copie-ancre');
+    git(racine, 'clone', '-q', bare, copie);
+    const url = git(copie, 'config', '-f', '.gitmodules', '--get', 'submodule.vendor/lib.url');
+    assert.deepEqual(await g.sousModulesApprouves(copie, clone), { chemins: ['vendor/lib'], ecartes: [] }, 'identique : retenu');
+    const ecrire = (txt) => fs.writeFileSync(path.join(copie, '.gitmodules'), txt);
+    ecrire(`[submodule "vendor/lib"]\n\tpath = vendor/lib\n\turl = ${url}\n\turl = https://forge.test/autre/projet.git\n`);
+    assert.deepEqual((await g.sousModulesApprouves(copie, clone)).chemins, [], 'url répétée');
+    ecrire(`[submodule "vendor/lib"]\n\tpath = ailleurs\n\turl = ${url}\n`);
+    assert.deepEqual((await g.sousModulesApprouves(copie, clone)).chemins, [], 'chemin déplacé');
+    ecrire(`[submodule "vendor/lib"]\n\tpath = vendor/lib\n\turl = ${url}\n[submodule "x"]\n\tpath = vendor/lib\n\turl = https://forge.test/x.git\n`);
+    assert.deepEqual((await g.sousModulesApprouves(copie, clone)).chemins, [], 'chemin déclaré deux fois');
+    git(copie, 'checkout', '-q', '--', '.gitmodules');
+    git(clone, 'remote', 'set-head', 'origin', '-d');
+    assert.deepEqual((await g.sousModulesApprouves(copie, clone)).chemins, [], 'sans origin/HEAD : rien');
+  });
+
   test('les adresses de sous-modules se lisent en -z : un nom avec espace et barre garde son adresse', () => {
     const { entreesUrl } = require('../src/git/git');
     const brut = 'submodule.lib a/b c.url\nhttps://forge.test/x/y.git\0submodule.z.url\n../z.git\0';

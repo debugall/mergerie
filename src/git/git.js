@@ -374,27 +374,55 @@ function entreesUrl(sortie) {
   return out;
 }
 
-/* LES SOUS-MODULES D'UN WORKTREE QU'ON PEUT PRÉPARER AVEC LES MOYENS DE MERGERIE (jeton de forge, certificat) : ceux
-   que la branche par défaut du dépôt déclare déjà À L'IDENTIQUE — même nom, même adresse, telle qu'écrite. Le
-   `.gitmodules` du worktree vient de la branche vérifiée, donc de son auteur : un sous-module ajouté ou dont l'adresse
-   change pourrait nommer un autre projet de la forge, que le jeton de l'opérateur irait chercher et que le code de la
-   branche lirait ensuite. Celui-là n'est pas préparé (la commande du vérificateur le fera, avec ses moyens à elle).
+/* Les déclarations `submodule.<nom>.<champ>` d'une config lue en `-z`, groupées par nom : chaque champ garde TOUTES
+   ses valeurs (un `.gitmodules` peut répéter une clé ; git ne prendrait que la dernière). Le champ est après le DERNIER
+   point — un nom peut en contenir. */
+function declarationsSousModules(sortie) {
+  const parNom = new Map();
+  for (const rec of String(sortie || '').split('\0').filter(Boolean)) {
+    const i = rec.indexOf('\n');
+    const cle = i < 0 ? rec : rec.slice(0, i);
+    const m = /^submodule\.(.+)\.([^.]+)$/s.exec(cle);
+    if (!m) throw new Error('déclaration de sous-module illisible');
+    const d = parNom.get(m[1]) || {};
+    (d[m[2].toLowerCase()] = d[m[2].toLowerCase()] || []).push(i < 0 ? '' : rec.slice(i + 1));
+    parNom.set(m[1], d);
+  }
+  return parNom;
+}
+
+/* LES SOUS-MODULES D'UN WORKTREE QU'ON PEUT PRÉPARER AVEC LES MOYENS DE MERGERIE (jeton de forge, certificat). Le
+   `.gitmodules` du worktree vient de la branche vérifiée, donc de son auteur : un sous-module qu'il ajoute, redirige ou
+   déplace pourrait faire aller chercher, avec le jeton de l'opérateur, un autre projet que le code de la branche lirait.
+   N'est donc préparé que ce que la BRANCHE PAR DÉFAUT déclare À L'IDENTIQUE :
+   — la référence de confiance est `origin/HEAD` et elle seule (jamais le HEAD du clone) : introuvable, rien n'est
+     préparé ; sans `.gitmodules` sur elle, rien non plus ;
+   — un nom n'est retenu qu'avec UNE adresse et UN chemin, des deux côtés, égaux ; un chemin déclaré deux fois est
+     écarté ; le chemin doit être un gitlink (mode 160000) de l'index du worktree — il sera passé en pathspec littéral.
    Rend les chemins approuvés et les noms écartés. */
 async function sousModulesApprouves(dir, cloneDir) {
-  const g = (cwd, a) => lancerSimple(cwd, a);
-  const lire = async (cwd, args) => entreesUrl(await g(cwd, ['config', '-z', ...args, '--get-regexp', '^submodule\\..*\\.url$']).catch((e) => {
+  const lireDecl = async (cwd, args) => declarationsSousModules(await lancerSimple(cwd, ['config', '-z', ...args, '--get-regexp', '^submodule\\.']).catch((e) => {
     if (e.code === 1) return ''; throw e;
   }));
-  const ici = await lire(dir, ['-f', '.gitmodules']);
-  let fiable = [];
-  for (const ref of ['refs/remotes/origin/HEAD', 'HEAD']) {
-    try { fiable = await lire(cloneDir, ['--blob', `${ref}:.gitmodules`]); break; } catch { /* ref ou fichier absent : la suivante */ }
-  }
+  const ici = await lireDecl(dir, ['-f', '.gitmodules']);
+  const tous = [...ici.keys()];
+  const ancre = await lancerSimple(cloneDir, ['rev-parse', '--verify', '-q', 'refs/remotes/origin/HEAD^{commit}']).catch(() => '');
+  if (!ancre.trim()) return { chemins: [], ecartes: tous };
+  const aDesSousModules = await lancerSimple(cloneDir, ['cat-file', '-e', `${ancre.trim()}:.gitmodules`]).then(() => true, () => false);
+  const fiable = aDesSousModules ? await lireDecl(cloneDir, ['--blob', `${ancre.trim()}:.gitmodules`]) : new Map();
+  const unique = (d, champ) => (d && Array.isArray(d[champ]) && d[champ].length === 1 ? d[champ][0] : null);
+  const parChemin = new Map();
+  for (const d of ici.values()) for (const p of d.path || []) parChemin.set(p, (parChemin.get(p) || 0) + 1);
   const chemins = []; const ecartes = [];
-  for (const e of ici) {
-    if (!fiable.some((f) => f.nom === e.nom && f.url === e.url)) { ecartes.push(e.nom); continue; }
-    const p = (await g(dir, ['config', '-z', '-f', '.gitmodules', '--get', `submodule.${e.nom}.path`]).catch(() => '')).replace(/\0$/, '');
-    if (p) chemins.push(p); else ecartes.push(e.nom);
+  for (const [nom, d] of ici) {
+    const f = fiable.get(nom);
+    const url = unique(d, 'url'); const chemin = unique(d, 'path');
+    const ok = f && url != null && chemin && url === unique(f, 'url') && chemin === unique(f, 'path') && parChemin.get(chemin) === 1;
+    if (!ok) { ecartes.push(nom); continue; }
+    const idx = await lancerSimple(dir, ['--literal-pathspecs', 'ls-files', '-s', '-z', '--', chemin]).catch(() => '');
+    const lignes = idx.split('\0').filter(Boolean);
+    if (lignes.length !== 1 || !lignes[0].startsWith('160000 ') || lignes[0].slice(lignes[0].indexOf('\t') + 1) !== chemin) { ecartes.push(nom); continue; }
+    chemins.push(chemin);
   }
   return { chemins, ecartes };
 }
@@ -425,8 +453,9 @@ async function updateSubmodules(dir, tls, secrets, onLog, { chemins = null } = {
     const { spawnSync } = require('child_process');
     const g = (a) => spawnSync('git', [...tls, ...a], { cwd: dir, encoding: 'utf8', timeout: 10000 });
     try {
+      const lit = chemins ? ['--literal-pathspecs'] : [];
       const portee = chemins ? ['--', ...chemins] : [];
-      if (g(['submodule', 'init', ...portee]).status !== 0 || g(['submodule', 'sync', ...portee]).status !== 0) throw new Error('.gitmodules illisible');
+      if (g([...lit, 'submodule', 'init', ...portee]).status !== 0 || g([...lit, 'submodule', 'sync', ...portee]).status !== 0) throw new Error('.gitmodules illisible');
       const r = g(['config', '--local', '-z', '--get-regexp', '^submodule\\..*\\.url$']);
       if (r.status !== 0 && r.status !== 1) throw new Error('adresses illisibles');
       for (const { url } of entreesUrl(r.stdout)) {
@@ -444,9 +473,11 @@ async function updateSubmodules(dir, tls, secrets, onLog, { chemins = null } = {
     /* PREMIER NIVEAU SEULEMENT. Le `.gitmodules` vient de la branche relue — donc de son auteur —
        et chaque niveau récursif est une liste d'adresses de plus qu'on irait chercher sans les
        avoir vues. Les transports dangereux sont de toute façon refusés par le durcissement. */
+    // Chemins approuvés passés LITTÉRALEMENT : ni joker, ni magie de pathspec venue d'un `.gitmodules`.
+    const lit = chemins ? ['--literal-pathspecs'] : [];
     const portee = chemins ? ['--', ...chemins] : [];
-    await run('git', [...tls, 'submodule', 'sync', ...portee], { cwd: dir, onLog, redactSecrets: secrets });
-    await run('git', [...tls, 'submodule', 'update', '--init', ...portee], { cwd: dir, onLog, redactSecrets: secrets });
+    await run('git', [...tls, ...lit, 'submodule', 'sync', ...portee], { cwd: dir, onLog, redactSecrets: secrets });
+    await run('git', [...tls, ...lit, 'submodule', 'update', '--init', ...portee], { cwd: dir, onLog, redactSecrets: secrets });
   } catch (e) {
     onLog(`⚠ submodules : ${String(e.message).split('\n')[0]} (on continue sans)`);
   }
@@ -1048,7 +1079,7 @@ async function ensureCleanWorktree(cwd, onLog = () => {}) {
 }
 
 module.exports = {
-  controlerReseau, updateSubmodules, sousModulesApprouves, entreesUrl,
+  controlerReseau, updateSubmodules, sousModulesApprouves, entreesUrl, declarationsSousModules,
   estSha, assertSha,
   estPropre,
   premiersParents, brancheDuTag,
