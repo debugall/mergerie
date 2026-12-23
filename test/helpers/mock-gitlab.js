@@ -31,6 +31,8 @@ function freshState() {
     approvals: {},           // `${project}!${iid}` -> [username] (qui a approuvé)
     awards: {},              // `${project}!${iid}` -> [{ id, name, user:{ username } }] (award emoji : 👍 = `thumbsup`)
     pipelines: {},           // `${project}!${iid}` -> [{ id, status, web_url }] (le plus récent d'abord)
+    pipelineJobs: {},        // id de pipeline -> [{ id, name, stage, status, duration, web_url, allow_failure }]
+    jobTraces: {},           // id de job -> texte brut du journal (`/jobs/:id/trace`)
     changes: {},             // `${project}!${iid}` -> [{ new_path }]
     mrCommits: {},           // `${project}!${iid}` -> [{ id }] rendus par /merge_requests/:iid/commits (le plus récent d'abord)
     jiraIssues: {},          // KEY -> { key, fields }
@@ -238,6 +240,15 @@ function handleGitlab(req, res, pathname, query, body) {
   if (rest === '/events' && req.method === 'GET') {
     const action = query.get('action');
     return json(res, 200, paged((state.events[project] || []).filter((e) => !action || e.action_name === action)));
+  }
+  /* Les jobs d'un pipeline, et le journal brut d'un job (du texte, pas du JSON) : la CI en détail. */
+  m = /^\/pipelines\/(\d+)\/jobs$/.exec(rest);
+  if (m && req.method === 'GET') return json(res, 200, paged(state.pipelineJobs[m[1]] || []));
+  m = /^\/jobs\/(\d+)\/trace$/.exec(rest);
+  if (m && req.method === 'GET') {
+    if (!(m[1] in state.jobTraces)) return json(res, 404, { message: '404 Not found' });
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end(state.jobTraces[m[1]]);
   }
   /* Un pipeline par son id : c'est lui qui porte `coverage` (la liste d'une MR ne la porte pas). */
   m = /^\/pipelines\/(\d+)$/.exec(rest);

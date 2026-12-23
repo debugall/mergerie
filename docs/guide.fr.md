@@ -452,8 +452,14 @@ Mergerie la lit, il ne la remplace pas.
   Sur chaque fil de discussion, **`Résoudre`** / **`Rouvrir`** clôt ce qu'une re-review a vu disparaître
   (GitLab : la discussion ; GitHub : le fil de review, par GraphQL — un commentaire général ne se résout
   pas là-bas, et l'outil le dit). Et chaque carte porte le **badge CI de la forge** — pipeline GitLab,
-  check-runs et statuts GitHub, agrégés en un mot : vert, rouge, en cours — avec le lien vers ce qui a
-  cassé. Quand le pipeline **déclare une couverture de tests** (`coverage:` dans `.gitlab-ci.yml`), le
+  check-runs et statuts GitHub, agrégés en un mot : vert, rouge, en cours. **Un clic l'ouvre** sur les
+  jobs du pipeline, étape par étape, avec leur durée ; le job en échec est choisi d'office et son
+  **journal** s'affiche à droite — la fin (2 000 lignes au plus), sans couleurs ni marqueurs de section,
+  les jetons de ce poste et ce qui ressemble à un secret masqués. Sur un job rouge, **Enquêter** passe
+  cette fin de journal à l'**enquêteur d'incident**, avec d'où elle vient (dépôt, MR, branche, job). Un
+  job GitHub Actions a son journal ; un check d'une autre application ou un statut historique n'a que
+  son lien. Rien n'est lu pendant le rafraîchissement de la liste : le détail coûte deux ou trois appels,
+  au clic. Quand le pipeline **déclare une couverture de tests** (`coverage:` dans `.gitlab-ci.yml`), le
   pourcentage s'affiche à côté — celui de toute la suite, pas de ce diff, et le survol le dit ; GitHub n'en
   publie pas. Ce n'est pas le verdict de Mergerie, qui reste un autre badge, d'un autre mot.
 - **Le 👍 de la forge, depuis le rapport.** Plus léger qu'une approbation : un « pour moi c'est bon ».

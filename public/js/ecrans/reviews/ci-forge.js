@@ -1,0 +1,151 @@
+'use strict';
+/* Reviews — LA CI DE LA FORGE EN DÉTAIL. Le badge « CI » d'une carte (rapports.js) disait vert ou rouge, avec un
+ * lien : pour savoir POURQUOI, il fallait aller sur la forge et chercher le job. Il s'ouvre ici sur les jobs du
+ * dernier pipeline (GitLab) ou les check-runs de la tête (GitHub), étape par étape ; un job choisi montre la fin de
+ * son journal, nettoyée et masquée par le serveur ; un job en échec porte *Enquêter*, qui passe l'extrait à
+ * l'enquêteur d'incident — le même geste que sur la console d'un build ou le rapport d'une vérification rouge.
+ * Tout est lu au clic : jamais d'appel à la forge pendant le rafraîchissement de la liste. */
+
+const CI_MOD = { mr: null, detail: null, job: null, journal: null, jeton: 0 };
+const CI_EXTRAIT_ENQUETE = 200;   // lignes de fin passées à l'enquêteur : l'erreur et ce qui la précède
+
+const ciSigne = (s) => ({ success: '✓', failed: '✗', running: '⋯', pending: '⋯', manual: '▸', canceled: '–', skipped: '–' }[s] || '?');
+
+function ciOuvrir(mrId) {
+  const m = (toReviewRows.concat(reportRows)).find((x) => String(x.id) === String(mrId)) || { id: Number(mrId) };
+  Object.assign(CI_MOD, { mr: m, detail: null, job: null, journal: null });
+  $('#ciMrTitre').innerHTML = m.iid ? titreMr(m) : '';
+  $('#ciModal').hidden = false;
+  ciCharger();
+}
+
+function ciFermer() { $('#ciModal').hidden = true; CI_MOD.jeton += 1; }
+
+async function ciCharger() {
+  const jeton = ++CI_MOD.jeton;
+  const box = $('#ciCorps');
+  box.innerHTML = skeleton(4);
+  let d;
+  try { d = await api(`/mrs/${CI_MOD.mr.id}/ci`); }
+  catch (e) { if (jeton === CI_MOD.jeton) box.innerHTML = errorBox(explainError(e.message)); return; }
+  if (jeton !== CI_MOD.jeton) return;
+  CI_MOD.detail = d;
+  // Le job qu'on vient lire : celui qu'on regardait s'il existe encore, sinon le premier en échec qui a un journal.
+  const jobs = d.jobs || [];
+  const garde = CI_MOD.job && jobs.find((j) => j.id === CI_MOD.job);
+  const choisi = garde || jobs.find((j) => j.state === 'failed' && j.logs) || null;
+  CI_MOD.job = choisi ? choisi.id : null;
+  CI_MOD.journal = null;
+  ciRendre();
+  if (choisi && choisi.logs) ciJournal(choisi.id);
+}
+
+function ciJobHtml(j) {
+  const actif = CI_MOD.job === j.id;
+  const duree = j.duration != null ? `<span class="muted rv-ci-duree">${esc(fmtElapsed(j.duration * 1000))}</span>` : '';
+  const tolere = j.allow_failure && j.state === 'failed' ? `<span class="tag" title="${esc(tr('mr.ci.allow-failure-tip'))}">${esc(tr('mr.ci.allow-failure'))}</span>` : '';
+  const lien = j.url ? `<a href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener noreferrer" class="rv-ci-lien" title="${esc(tr('mr.ci.open-job'))}" aria-label="${esc(tr('mr.ci.open-job'))}">${svgIco('external')}</a>` : '';
+  const corps = `<span class="rv-ci-etat rv-ci-${esc(j.state)}" title="${esc(tr(`mr.ci.state.${j.state}`))}" aria-hidden="true">${ciSigne(j.state)}</span>
+      <span class="rv-ci-nom">${esc(j.name)}</span>${tolere}${duree}`;
+  return `<li class="rv-ci-job${actif ? ' active' : ''}" data-ci-job-ligne="${esc(j.id)}">
+    ${j.logs ? `<button type="button" class="rv-ci-choisir" data-ci-job="${esc(j.id)}" aria-pressed="${actif}">${corps}</button>`
+    : `<span class="rv-ci-choisir is-sans" title="${esc(tr(j.stage === 'status' ? 'mr.ci.no-log-status' : 'mr.ci.no-log'))}">${corps}</span>`}
+    ${lien}</li>`;
+}
+
+function ciRendre() {
+  const box = $('#ciCorps'); if (!box) return;
+  const d = CI_MOD.detail;
+  if (!d || d.state === 'none' || !(d.jobs || []).length) {
+    box.innerHTML = `<p class="muted">${esc(tr('mr.ci.none'))}</p>`;
+    return;
+  }
+  // Les étapes dans l'ordre où la forge les rend (l'ordre du pipeline), chacune avec ses jobs.
+  const etapes = [];
+  for (const j of d.jobs) {
+    let e = etapes.find((x) => x.nom === j.stage);
+    if (!e) { e = { nom: j.stage, jobs: [] }; etapes.push(e); }
+    e.jobs.push(j);
+  }
+  const nb = (s) => d.jobs.filter((j) => j.state === s).length;
+  const resume = ['failed', 'running', 'pending', 'success'].filter((s) => nb(s)).map((s) => `<span class="rv-ci-etat rv-ci-${s}" aria-hidden="true">${ciSigne(s)}</span> ${esc(tr(`mr.ci.count.${s}`, { n: nb(s) }))}`).join(' · ');
+  box.innerHTML = `<div class="rv-ci-tete">
+      <span class="tag rv-ci-verdict rv-ci-${esc(d.state)}">${ciSigne(d.state)} ${esc(tr(`mr.ci.state.${d.state}`))}</span>
+      ${d.label ? `<code class="muted">${esc(d.label)}</code>` : ''}
+      <span class="muted">${resume}</span>
+      <span class="spacer"></span>
+      ${d.url ? `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">${svgIco('external')}<span>${esc(tr('mr.ci.open-forge'))}</span></a>` : ''}
+    </div>
+    <div class="rv-ci-grille">
+      <div class="rv-ci-jobs">${etapes.map((e) => `<div class="rv-ci-etape"><div class="rv-ci-etape-nom">${esc(e.nom || tr('mr.ci.no-stage'))}</div><ul>${e.jobs.map(ciJobHtml).join('')}</ul></div>`).join('')}</div>
+      <div class="rv-ci-journal" id="ciJournal">${ciJournalHtml()}</div>
+    </div>`;
+}
+
+function ciJournalHtml() {
+  const d = CI_MOD.detail;
+  const j = CI_MOD.job && d && (d.jobs || []).find((x) => x.id === CI_MOD.job);
+  if (!j) return `<p class="muted">${esc(tr('mr.ci.pick-job'))}</p>`;
+  const l = CI_MOD.journal;
+  if (!l) return skeleton(3);
+  if (l.erreur) return errorBox(explainError(l.erreur));
+  const note = l.tronque ? `<span class="muted">${esc(tr('mr.ci.log-truncated', { n: l.montrees, total: l.lignes }))}</span>` : '';
+  const enqueter = j.state === 'failed'
+    ? `<button type="button" class="btn btn-sm btn-primary" id="ciEnqueter" title="${esc(tr('mr.ci.investigate-tip'))}">${svgIco('search')}<span>${esc(tr('mr.ci.investigate'))}</span></button>` : '';
+  return `<div class="rv-ci-journal-tete">
+      <strong>${esc(j.name)}</strong>${j.failure_reason ? ` <span class="muted">${esc(j.failure_reason)}</span>` : ''} ${note}
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-sm" data-copy-txt="${esc(l.texte)}">${svgIco('copy')}<span>${esc(tr('ui.copy'))}</span></button>
+      ${enqueter}
+    </div>
+    <pre class="rv-ci-log" tabindex="0">${l.texte ? esc(l.texte) : `<span class="muted">${esc(tr('mr.ci.log-empty'))}</span>`}</pre>`;
+}
+
+async function ciJournal(jobId) {
+  CI_MOD.job = jobId;
+  CI_MOD.journal = null;
+  const jeton = CI_MOD.jeton;
+  for (const li of $$('#ciCorps [data-ci-job-ligne]')) {
+    const actif = li.dataset.ciJobLigne === jobId;
+    li.classList.toggle('active', actif);
+    const b = $('[data-ci-job]', li); if (b) b.setAttribute('aria-pressed', String(actif));
+  }
+  const box = $('#ciJournal'); if (box) box.innerHTML = ciJournalHtml();
+  let l;
+  try { l = await api(`/mrs/${CI_MOD.mr.id}/ci/jobs/${encodeURIComponent(jobId)}/log`); }
+  catch (e) { l = { erreur: e.message }; }
+  if (jeton !== CI_MOD.jeton || CI_MOD.job !== jobId) return;
+  CI_MOD.journal = l;
+  const b2 = $('#ciJournal'); if (!b2) return;
+  b2.innerHTML = ciJournalHtml();
+  const pre = $('.rv-ci-log', b2); if (pre) pre.scrollTop = pre.scrollHeight;   // l'erreur est en bas
+}
+
+/* L'extrait pour l'enquêteur : d'où il vient (forge, dépôt, MR, branche, job), puis la fin du journal. */
+async function ciEnqueter() {
+  const m = CI_MOD.mr || {};
+  const j = (CI_MOD.detail.jobs || []).find((x) => x.id === CI_MOD.job);
+  const l = CI_MOD.journal;
+  if (!j || !l || !l.texte) return;
+  const fin = l.texte.split('\n').slice(-CI_EXTRAIT_ENQUETE).join('\n');
+  const texte = `${tr('mr.ci.investigate-head', { job: j.name, stage: j.stage || '—', project: m.project || '', iid: m.iid || '', branch: m.source_branch || '' })}\n\n${fin}`;
+  ciFermer();
+  await enqueterSurTexte(texte);
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-ci-ouvrir]');
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  ciOuvrir(b.dataset.ciOuvrir);
+});
+$('#ciCorps').addEventListener('click', (e) => {
+  const j = e.target.closest('[data-ci-job]');
+  if (j) { ciJournal(j.dataset.ciJob); return; }
+  if (e.target.closest('#ciEnqueter')) ciEnqueter();
+});
+$('#ciRafraichir').addEventListener('click', ciCharger);
+$('#ciFermer').addEventListener('click', ciFermer);
+fermerAuFond('#ciModal', ciFermer, { salissable: false });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#ciModal').hidden) ciFermer(); });

@@ -26,6 +26,8 @@ function freshState() {
     resolvedThreads: {},     // `${project}#${n}` -> Set(rootId) — l'état « résolu », GraphQL seulement
     checkRuns: {},           // sha -> [{ status, conclusion, html_url }]
     statuses: {},            // sha -> [{ state, target_url }]
+    jobLogs: {},             // id de job Actions -> texte brut ; servi par une redirection vers un stockage signé
+    blobAuth: [],            // l'en-tête Authorization reçu par ce stockage (il ne doit jamais y arriver)
     issueComments: {},       // `${project}#${n}` -> [comment]
     reactions: {},           // `${project}#${n}` -> { '+1': n } rendus par /issues (liste)
     issueReactions: {},      // `${project}#${n}` -> [{ id, content, user:{ login } }] (/issues/:n/reactions)
@@ -71,6 +73,15 @@ function paged(res, req, query, arr) {
 const prState = (pr) => (pr.merged ? 'closed' : pr.state);
 
 function handle(req, res, pathname, query, body) {
+  /* Le stockage signé où GitHub redirige le journal d'un job : un autre « hôte », qui ne doit pas voir
+     le jeton : servi avant le contrôle d'authentification, et l'en-tête reçu est noté. */
+  const blob = /^\/blob\/job-(\d+)\.txt$/.exec(pathname);
+  if (blob) {
+    state.blobAuth.push(req.headers.authorization || null);
+    if (query.get('sig') !== 'ok' || !(blob[1] in state.jobLogs)) return json(res, 403, { message: 'signature' });
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end(state.jobLogs[blob[1]]);
+  }
   // Authentification (Bearer) et User-Agent : sans lui, GitHub répond 403 en vrai.
   const auth = req.headers.authorization || '';
   if (auth !== `Bearer ${state.token}`) return json(res, 401, { message: 'Bad credentials' });
@@ -289,6 +300,13 @@ function handle(req, res, pathname, query, body) {
     return json(res, 201, c);
   }
 
+  // --- Journal d'un job Actions : 302 vers le stockage signé ---
+  mm = /^\/actions\/jobs\/(\d+)\/logs$/.exec(rest);
+  if (mm && req.method === 'GET') {
+    if (!(mm[1] in state.jobLogs)) return json(res, 404, { message: 'Not Found' });
+    res.writeHead(302, { Location: `${state.base}/blob/job-${mm[1]}.txt?sig=ok` });
+    return res.end();
+  }
   // --- CI d'un commit : check-runs et statut combiné ---
   mm = /^\/commits\/([^/]+)\/check-runs$/.exec(rest);
   if (mm && req.method === 'GET') return json(res, 200, { total_count: (state.checkRuns[mm[1]] || []).length, check_runs: state.checkRuns[mm[1]] || [] });

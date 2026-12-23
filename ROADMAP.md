@@ -22,7 +22,9 @@ operation instead of a manual repo-by-repo chore.
 
 - 🟡 **Trigger and watch CI pipelines** — done **for Jenkins** (1.2.0): a tab listing every job the account
   sees, its latest verdict, its run history parameter by parameter, and the run button. **GitLab CI and
-  GitHub Actions are still to do**, and are the remaining half of this item. Since 1.4.0 a job can be
+  GitHub Actions are underway**: a merge request's CI badge already opens on the pipeline's jobs and the
+  log of the one that broke, with *Investigate*; re-running, cancelling and launching on a branch, then a
+  session that repairs a red pipeline, are what remains. Since 1.4.0 a job can be
   **linked to a repository**: a verified-green merge request then offers to run it with its branch already
   filled in, and the last build carrying a branch is written on the merge request card and on a coding
   session's project line — the CI verdict meets the review without leaving the tool.

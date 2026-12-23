@@ -513,4 +513,31 @@ describe('GitHub de bout en bout', () => {
     ci = (await app.api('GET', `/api/mrs-ci?ids=${mrId}`)).body[mrId];
     assert.equal(ci.state, 'success');
   });
+
+  /* LE DÉTAIL : un job Actions est un check-run de même id, d'où son journal ; un check d'une autre application et
+     un statut historique n'en ont pas. Le journal passe par une redirection vers un stockage signé, lu SANS le jeton. */
+  test('le détail de la CI : jobs Actions avec journal, checks externes sans ; le journal suit la redirection sans le jeton', async () => {
+    const sha = repo.branchSha;
+    app.ghState.checkRuns[sha] = [
+      { id: 7001, name: 'build', status: 'completed', conclusion: 'success', html_url: 'http://gh/run/7001', app: { slug: 'github-actions', name: 'GitHub Actions' }, started_at: '2026-12-01T10:00:00Z', completed_at: '2026-12-01T10:01:30Z' },
+      { id: 7002, name: 'test', status: 'completed', conclusion: 'failure', html_url: 'http://gh/run/7002', app: { slug: 'github-actions', name: 'GitHub Actions' }, started_at: '2026-12-01T10:00:00Z', completed_at: '2026-12-01T10:02:00Z' },
+      { id: 7003, name: 'codecov/patch', status: 'completed', conclusion: 'neutral', html_url: 'http://gh/codecov', app: { slug: 'codecov', name: 'Codecov' } },
+    ];
+    app.ghState.statuses[sha] = [{ id: 1, context: 'ci/legacy', state: 'success', target_url: 'http://gh/legacy' }];
+    const d = (await app.api('GET', `/api/mrs/${mrId}/ci`)).body;
+    assert.equal(d.state, 'failed');
+    assert.deepEqual(d.jobs.map((j) => [j.id, j.state, j.logs]), [['7001', 'success', true], ['7002', 'failed', true], ['7003', 'success', false], ['status:ci/legacy', 'success', false]]);
+    assert.equal(d.jobs[0].duration, 90);
+    assert.equal(d.url, 'http://gh/run/7002', 'le lien mène au job en échec');
+
+    app.ghState.jobLogs['7002'] = `2026-12-01T10:01:59.1234567Z ##[group]Run npm test\n2026-12-01T10:02:00.0000000Z not ok 1 - jeton ${app.ghState.token}\n2026-12-01T10:02:00.0000001Z ##[error]Process completed with exit code 1.\n`;
+    app.ghState.blobAuth = [];
+    const l = (await app.api('GET', `/api/mrs/${mrId}/ci/jobs/7002/log`)).body;
+    assert.match(l.texte, /^##\[group\]Run npm test\nnot ok 1/, 'horodatages retirés');
+    assert.match(l.texte, /exit code 1/);
+    assert.deepEqual(app.ghState.blobAuth, [null], 'le stockage signé ne voit pas le jeton');
+    assert.ok(!l.texte.includes(app.ghState.token) && /not ok 1 - jeton \[secret masqué\]/.test(l.texte), 'le jeton de ce poste est masqué');
+    assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/7999/log`)).status, 400, 'un job sans journal : l’erreur de la forge');
+    assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/..%2Fx/log`)).status, 400, 'un identifiant qui n’est pas un nombre est refusé');
+  });
 });

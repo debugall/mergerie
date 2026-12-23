@@ -546,6 +546,67 @@ async function pipelineDuSha(cfg, enc, head, urlRepli) {
   return { state, url, label: `${items.length}`, coverage: null };
 }
 
+/* LE DÉTAIL DE LA CI SUR LA TÊTE DE LA PR, même forme que GitLab : les check-runs (un job GitHub Actions est un
+   check-run de même id, d'où son journal) et les statuts historiques (sans journal : leur lien seulement). Lu au
+   clic sur le badge, jamais dans le rafraîchissement de la liste. */
+function etatCheckRun(r) {
+  if (r.status !== 'completed') return r.status === 'in_progress' ? 'running' : 'pending';
+  return { success: 'success', neutral: 'success', skipped: 'skipped', cancelled: 'canceled', failure: 'failed', timed_out: 'failed', action_required: 'failed', stale: 'pending' }[r.conclusion] || 'pending';
+}
+async function pipelineDetail(cfg, project, iid, sha) {
+  const enc = encodeProject(project);
+  let head = sha;
+  if (!head) { const pr = await githubFetch(cfg, `/repos/${enc}/pulls/${iid}`); head = pr && pr.head && pr.head.sha; }
+  const repli = `${webBase(cfg)}/${enc}/pull/${iid}/checks`;
+  if (!head) return { state: 'none', url: null, label: '', jobs: [] };
+  const [runs, combined] = await Promise.all([
+    githubFetch(cfg, `/repos/${enc}/commits/${head}/check-runs?per_page=100`).catch(() => null),
+    githubFetch(cfg, `/repos/${enc}/commits/${head}/status`).catch(() => null),
+  ]);
+  const secondes = (a, b) => (a && b ? Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 1000)) : null);
+  const jobs = ((runs && runs.check_runs) || []).map((r) => {
+    const actions = !!(r.app && r.app.slug === 'github-actions');
+    return {
+      id: String(r.id), name: r.name || '', stage: (r.app && r.app.name) || '', state: etatCheckRun(r),
+      duration: secondes(r.started_at, r.completed_at), url: r.html_url || r.details_url || null,
+      allow_failure: false, failure_reason: null, logs: actions && r.status === 'completed',
+    };
+  });
+  for (const st of (combined && combined.statuses) || []) {
+    jobs.push({
+      id: `status:${st.context || st.id}`, name: st.context || '', stage: 'status',
+      state: st.state === 'success' ? 'success' : st.state === 'pending' ? 'running' : 'failed',
+      duration: null, url: st.target_url || null, allow_failure: false, failure_reason: st.description || null, logs: false,
+    });
+  }
+  if (!jobs.length) return { state: 'none', url: null, label: '', sha: head, jobs };
+  const st = jobs.map((j) => j.state);
+  const state = st.includes('failed') ? 'failed' : st.includes('running') ? 'running' : st.includes('pending') ? 'pending'
+    : st.includes('success') ? 'success' : 'canceled';
+  const url = (jobs.find((j) => j.state === 'failed') || jobs[0]).url || repli;
+  return { state, url, label: `${jobs.length}`, sha: head, jobs };
+}
+
+/* LE JOURNAL D'UN JOB GITHUB ACTIONS : l'API répond 302 vers un stockage signé, à lire SANS le jeton (l'adresse
+   porte sa propre signature, et le jeton n'a rien à faire chez un autre hôte). En texte brut. */
+async function jobLog(cfg, project, jobId) {
+  if (!/^\d+$/.test(String(jobId))) throw new Error(t('err.ci-job-invalide'));
+  if (!cfg.github_token) throw new Error(t('err.token-github-non-configure'));
+  const chemin = `/repos/${encodeProject(project)}/actions/jobs/${jobId}/logs`;
+  const entetes = { Authorization: `Bearer ${cfg.github_token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'mergerie' };
+  let res;
+  try { res = await request(`${apiBase(cfg)}${chemin}`, { headers: entetes }); }
+  catch (e) { throw new Error(t('err.github-connection', { code: (e && e.code) || t('err.network'), url: webBase(cfg), detail: (e && e.message) || String(e) })); }
+  if (res.status >= 300 && res.status < 400 && res.headers.location) {
+    try { res = await request(String(res.headers.location), { headers: { 'User-Agent': 'mergerie' } }); }
+    catch (e) { throw new Error(t('err.github-connection', { code: (e && e.code) || t('err.network'), url: webBase(cfg), detail: (e && e.message) || String(e) })); }
+  }
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(t('err.github-http', { status: res.status, statusText: res.statusText, path: chemin, body: String(res.body).slice(0, 300) }));
+  }
+  return String(res.body || '');
+}
+
 async function listMrDiscussions(cfg, project, iid) {
   const enc = encodeProject(project);
   const [review, general, fils] = await Promise.all([
@@ -958,7 +1019,7 @@ module.exports = {
   updateNote, currentUser,
   latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion,
   listMrDiscussions, replyToDiscussion, listBranchesFull, listTags, listProtectedBranches,
-  approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus,
+  approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog,
   mrThumbs, addMrThumb, removeMrThumb, normaliserPouces,
   listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits, createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents,
   // propres à GitHub
