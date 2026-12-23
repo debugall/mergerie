@@ -17,6 +17,8 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-12-23
+
 ### Added
 - **Settings: the convergence loop as a skill.** *Export the reviewer as a skill* now also gives `/branch-converge [target] [threshold] [passes]`: it reviews the current branch with the exported review skill, fixes, commits locally and reviews again until the score reaches the threshold (8/10 and 3 passes by default, from your convergence settings), stops when the score drops or stalls, and never pushes. Each review runs in a fresh subagent, so the agent that fixes never scores its own work: enforced in Claude Code, required by the skill in Copilot, Gemini and Codex, where it stops rather than review itself. Both skills can be installed in `.claude/skills/` or `.agents/skills/`.
 - **Settings: the exported reviewer skill runs the security pass.** When *Security pass after the review* is on, the skill has a fresh read-only subagent look for exploitable vulnerabilities, with `/security-review` in Claude Code and Copilot (scoped to the target, not the default branch) and the application's instruction elsewhere, and adds a *Security pass* section to the report without changing the score.
@@ -131,7 +133,6 @@ belongs in the guide (`docs/guide.*.md`).
 - **Git → Verifier: search, hide, and run time.** A search field filters preparations, a preparation can be hidden (“Show hidden”), and each verifier shows how long its run took.
 - **New session: name and commit message first.** The session label and the commit message (coding only) now open the form, above the prompt.
 - **New session: “The AI may ask me questions” is ticked by default** on a fresh install. An existing install keeps its choice (*Settings → AI sessions*).
-- **Domain agents: ticked repositories come first.** In *Where to look*, a ticked repository moves to the top of the list and returns to its place when unticked.
 - **Domain agents: a quieter card.** Version, size and age are one discreet line; only what calls for action stays in colour.
 
 ### Fixed
@@ -139,6 +140,7 @@ belongs in the guide (`docs/guide.*.md`).
 - **Sessions: a commit made before the session keeps its message.** When the agent changed nothing on a picked-up local branch, its last commit was renamed to the session's commit message.
 - **Verifiers: a worktree comes with its submodules.** Mergerie now initializes the first-level submodules of a verifier's copy with its company certificate and forge token, so `git submodule update --init` no longer fails there. Only submodules the default branch declares identically are prepared this way.
 - **Git → Local repository → Files: submodules show their files.** An initialized submodule is now a folder in the tree with its files listed and readable, instead of an empty entry.
+- **Verifiers: the local folder picker shows even when the form is opened at once.** Opened before the local folders had loaded, the repository lines had no picker; they now get it, keeping what was ticked and typed.
 - **Verifiers: one mode for all repositories.** *Worktree* or *in place* is now chosen once, above the covered repositories, instead of on each line; in place, each repository still gives its own directory. A verifier that mixed both opens on the majority's mode and says which repositories will change.
 - **Sessions: the AI output of a GitHub Copilot session shows only its final answer.** Its intermediate messages and the commands it ran stay in the job log instead of cluttering *AI output*.
 - **Git → Local repository: the repository tabs stay pinned at the top.** Scrolling a long list of changes no longer takes the tab bar away; the open diff settles just below it.
@@ -399,7 +401,8 @@ belongs in the guide (`docs/guide.*.md`).
 - **Code viewer: a pending remark's buttons stay in view.** A draft remark of a full paragraph did not wrap under its line of code, so `Edit` and `Delete`, aligned to the right, went off the panel and had to be fetched with the horizontal scroll. The text now wraps, and `Edit` opens an editor as wide as the one for a new comment instead of a twenty-column textarea to enlarge every time. The amber mark of a pending remark, and the handle to reorder todos, had left with the Jenkins plugin when it was extracted: without that plugin a draft looked like a published comment, and with it the editor shrank to a few words wide. Both are back in the core.
 - **Git → Actions: a branch or tag name wraps in the list to delete.** The list is a narrow column and a long name was cut with an ellipsis, which does not tell two sibling branches apart. It now wraps over several lines, in full.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v4.3.0...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.4.0...HEAD
+[4.4.0]: https://github.com/debugall/mergerie/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/debugall/mergerie/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/debugall/mergerie/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/debugall/mergerie/compare/v4.0.0...v4.1.0

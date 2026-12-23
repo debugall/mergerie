@@ -14,7 +14,7 @@ données & sauvegarde et le modèle de sécurité. Pour une prise en main rapide
 ## Sommaire
 
 - [Première review réelle en 5 minutes](#première-review-réelle-en-5-minutes)
-- [Les onglets en détail](#les-onglets-en-détail) — Reviews, Dev IA, Agents, Notes, Jira, Git, Stats, Réglages, et ceux qu'ajoutent des plugins
+- [Les onglets en détail](#les-onglets-en-détail) — Reviews, Dev IA, Agents, Notes, Jira, Chantiers, Git, Stats, Réglages, et ceux qu'ajoutent des plugins
 - [Vérification objective (vérificateurs)](#vérification-objective-vérificateurs)
 - [Pipelines](#pipelines) — dessiner son propre enchaînement d'opérations, le lancer, le suivre ; une section par nœud
 - [Chantiers](#chantiers) — un objectif d'équipe, ce qui y contribue, ce qui bloque et le journal des décisions transmis aux agents
@@ -51,7 +51,7 @@ le rapport ne commence pas par « (mock) ».
 
 Neuf onglets au cœur, dans une **barre latérale** à gauche, rangés par familles — le cœur, ce que
 j'ai à faire, l'équipe, ma machine, le méta :
-**Reviews** · **Dev IA** · **Agents** — **Notes** · **Jira** — **Git** — **Stats** · **Réglages**.
+**Reviews** · **Dev IA** · **Agents** — **Notes** · **Jira** · **Chantiers** — **Git** — **Stats** · **Réglages**.
 **Git démarre replié** : une commodité, on y va le jour où on en a besoin, et une barre de huit
 entrées se lit mieux qu'une barre de neuf. Rien n'est désactivé : une case dans
 *Réglages → Général → Menus* le ramène, définitivement — et une **porte contextuelle** aussi :
@@ -1378,8 +1378,8 @@ jours n'y est plus ; une question ou un plan y reste, quel que soit son âge —
 et le Live en fait une file (« T'attend ») — le même compte partout, et y répondre la retire des quatre.
 Les sessions **sur dépôt local** y sont aussi, marquées *dépôt local*, avec leur frise dossier par dossier : un
 plan ou une question qui attend, un dossier en erreur — nommé avec son erreur, même quand un autre dossier
-attend son plan —, enregistrée sans être lancée, en cours, terminée ; la ligne ouvre sa carte dans **Codage
-sur dépôt local**, et la pastille les compte.
+attend son plan —, enregistrée sans être lancée, en cours, terminée ; la ligne ouvre sa carte dans **Codage**
+(filtre *Dossiers locaux*), et la pastille les compte.
 
 **Ce qui tourne, depuis n'importe quel écran.** En haut à droite, l'icône d'activité (à la place de l'ancien
 chrono de session de travail) tourne dès qu'une session est **En cours** et en porte le nombre ; au repos, elle
@@ -1387,7 +1387,7 @@ est grise et immobile. Un clic ouvre son panneau : chaque session en cours avec 
 quand, qui ouvre sa carte ; en bas, le rappel de ce qui t'attend et **Ouvrir la Supervision**. Échap ou un clic
 ailleurs le referme.
 
-**La frise du déroulé.** Chaque ligne — et, dans **Codage** et **Codage sur dépôt local**, chaque carte de
+**La frise du déroulé.** Chaque ligne — et, dans **Codage** (dépôts de la forge et dossiers locaux), chaque carte de
 session, relue toutes les 3 s tant qu'une étape tourne ou attend, sans recharger la page — montre **toutes les étapes** de la session, dans l'ordre, et ce qui va se passer : **Codage** → **Push** → la boucle de convergence (**Review** avec sa note, puis
 **Correction n** et **Review n** par passe, et la fin — seuil atteint, plafond, note en baisse) → chaque
 vérificateur de la chaîne (**base**, puis **branche**, et son **diagnostic** s'il y en a un) → le
@@ -3712,7 +3712,7 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   une **question** (confirmation, choix d'un vérificateur) n'ont pas ce bouton : elles font
   attendre celui qui les a ouvertes, et les mettre de côté le laisserait attendre pour toujours.
 - **La barre de menus se range** (Réglages → Général). Elle porte d'office le travail de tous les
-  jours — Reviews, Dev IA, Agents, Notes, Jira, Stats, Réglages — et laisse **replié Git**, ainsi que
+  jours — Reviews, Dev IA, Agents, Notes, Jira, Chantiers, Stats, Réglages — et laisse **replié Git**, ainsi que
   les onglets ajoutés par des plugins, qu'une case rend. On **remonte** ensuite ce qu'on ouvre dix fois par
   jour et on **masque** ce dont on ne se sert pas : glisser-déposer ou flèches, appliqué tout de
   suite. Un menu se **renomme** aussi : clic sur son nom, Entrée — le nom choisi ne se traduit pas
@@ -4973,7 +4973,8 @@ quand ils ont été lus. Rien ne part à l'affichage.
 ### La page
 
 Dans la **liste**, chaque chantier montre son **pourcentage d'avancement** : les tickets terminés sur le total,
-ou, sans ticket, les MR mergées parmi ses MR ; ni ticket ni MR, aucun chiffre.
+ou, sans ticket, les MR mergées parmi ses MR ; ni ticket ni MR, aucun chiffre. L'epic du chantier reste listée
+(marquée *epic du chantier*) mais ne compte pas dans le nombre de tickets.
 
 La page se lit en **onglets**, chacun avec son nombre : **Aperçu** (l'avancement et ce qui bloque — l'onglet
 porte le nombre de blocages), **Merge requests**, **Tickets**, **Sessions** (et vérifications), **Décisions**,
@@ -5551,6 +5552,16 @@ Pour lancer des tests sans toucher ta base : `MERGERIE_DATA_DIR=/tmp/mon-test np
 
 ## Sécurité
 
+**Mode administré.** Une organisation peut imposer une politique signée (`mergerie-policy.json`, déposée par sa
+DSI dans un dossier système) : Mergerie l'applique côté serveur, grise les réglages qu'elle fixe, et passe en
+**mode restreint** (consultation seule) si elle est invalide ou expirée. Les clés, l'audit vers un SIEM, Copilot
+et la matrice de conformité sont décrits dans `docs/admin/` (`POLITIQUE.md`, `AUDIT.md`, `COPILOT.md`,
+`CONFORMITE.md`). **Oublier ce poste** (Réglages → Sécurité, ou `mergerie secrets purge`) efface jetons,
+variables secrètes et coffre, garde ton travail et liste les jetons à révoquer (`docs/admin/COMPROMISSION.md`).
+
+**Le dossier d'échange reste dans le clone.** Si `ai-dev-tools-internal/` (ou un de ses sous-dossiers) devient un
+lien symbolique, Mergerie refuse d'y écrire, nomme le chemin et arrête la review ou la session.
+
 **Modèle de confiance.** L'outil est **local** : il tourne sur *ta* machine, avec *tes* accès, et exécute
 des opérations puissantes (git, agent IA, lecture/écriture de fichiers, et ce que permettent les plugins installés). Par défaut **le serveur
 n'écoute QUE sur `localhost`** (`127.0.0.1`) et ne demande rien : l'utilisateur du poste **est**
@@ -5621,7 +5632,7 @@ silencieuse est refusée. `task.auto_push` est un réglage **de ce poste**, jama
 une session reçue d'un collègue ne pousse pas d'elle-même. La synchro elle-même tourne avec le **même
 durcissement git** qu'un clone de code (sans hooks, sans `fsmonitor`, environnement en liste blanche) — une
 version ad hoc, plus faible, ne s'y glisse plus en silence. Le dossier local d'un vérificateur et
-l'autorisation d'y travailler « in place » ne voyagent pas. Chaque règle de review affiche qui l'a posée.
+son mode « in place » ne voyagent pas. Chaque règle de review affiche qui l'a posée.
 
 **Sécurisé ou yolo — un seul interrupteur, de poste** (Réglages → Session IA). Le **sécurisé** est le
 défaut d'une installation neuve (une installation existante garde son réglage). En **yolo**, l'agent tourne **sans restriction du lanceur**, toutes saveurs
@@ -5717,7 +5728,7 @@ table de poste qui ne voyage jamais, sous un dossier de données créé en `0700
 renvoient **jamais en clair** (`***`), et envoyer `***` **ne les écrase pas**. Un bouton **« Tester »**
 dont l'adresse a changé exige de **retaper** le jeton : le jeton enregistré n'est jamais envoyé qu'à son
 adresse. La **sauvegarde** emporte la base, donc **tes jetons** : son LISEZ-MOI le dit, garde-la comme un
-mot de passe. **Le coffre** (Réglages → Sécurité) les chiffre en AES-256-GCM par une clé que scrypt dérive
+mot de passe. Sous une politique, ils sont vidés de la copie (le coffre reste, chiffré). **Le coffre** (Réglages → Sécurité) les chiffre en AES-256-GCM par une clé que scrypt dérive
 du mot de passe maître (N = 2¹⁷), jamais écrite : elle vit dans la mémoire du processus, de la saisie à
 l'arrêt ou au verrouillage ; la base, son journal compris, est compactée à l'activation pour qu'aucune
 ancienne valeur en clair n'y survive. Le secret de la 2FA (TOTP, RFC 6238) est dans le contenu chiffré, et

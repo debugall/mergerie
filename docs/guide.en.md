@@ -12,7 +12,7 @@ security model. For a quick start, stay on the [README](../README.md).
 ## Contents
 
 - [First real review in 5 minutes](#first-real-review-in-5-minutes)
-- [The tabs in detail](#the-tabs-in-detail) — Reviews, AI Dev, Agents, Notes, Jira, Git, Stats, Settings, and those plugins add
+- [The tabs in detail](#the-tabs-in-detail) — Reviews, AI Dev, Agents, Notes, Jira, Workspaces, Git, Stats, Settings, and those plugins add
 - [Objective verification (verifiers)](#objective-verification-verifiers)
 - [Pipelines](#pipelines) — draw your own sequence of operations, run it, follow it; one section per node
 - [Workspaces](#workspaces) — a team goal, what contributes to it, what is blocking and the decision log passed on to agents
@@ -49,7 +49,7 @@ start with “(mock)”.
 
 Nine core tabs, in a **left sidebar**, grouped by family — the core, what I have to do, the team, my machine,
 the meta:
-**Reviews** · **AI Dev** · **Agents** — **Notes** · **Jira** — **Git** — **Stats** · **Settings**.
+**Reviews** · **AI Dev** · **Agents** — **Notes** · **Jira** · **Workspaces** — **Git** — **Stats** · **Settings**.
 **Git starts folded away**: a convenience, you go there the day you need it, and a bar of eight entries
 reads better than a bar of nine. Nothing is disabled: one tick in *Settings → General → Menus* brings it
 back, for good — and so does a **contextual door**: “Resolve in Git → Merge” on a conflicting merge request.
@@ -328,7 +328,7 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   the agents' configuration (`.claude/`, `.agents/`, `.github/`, `AGENTS.md`…) asks for your approval before the
   loop, and `/security-review` runs only when no folder of the repository can redefine it (`.claude/`, `.agents/`…):
   otherwise, Mergerie's instruction. Findings
-  rejected by hand and workstream decisions, specific to a Mergerie merge request, are not in it.
+  rejected by hand and workspace decisions, specific to a Mergerie merge request, are not in it.
   **The one who fixes does not score itself**: in Claude Code, the header of `branch-review` (`context: fork`)
   always runs it in a fresh subagent, without the caller's conversation. Copilot, Gemini and Codex ignore that
   field; there `branch-converge` requires the delegation (`task` in Copilot, a subagent such as `generalist` in
@@ -1325,14 +1325,14 @@ same count everywhere, and answering removes it from all four.
 Sessions idle for three days are left out. **Local repo** sessions are there too, tagged *local repo*, with
 their strip folder by folder: a plan or a question waiting, a folder in error — named with its error, even
 while another folder waits for its plan —, saved and not yet started, running, finished; the row opens the
-card in **Local repo coding**, and the badge counts them.
+card under **Coding** (*Local folders* filter), and the badge counts them.
 
 **What is running, from any screen.** At the top right, the activity icon (in place of the former work-session
 timer) spins as soon as a session is **Running** and shows how many; at rest it is grey and still. A click opens
 its panel: each running session with its step, its projects and for how long, opening its card; below, a reminder
 of what waits for you and **Open Supervision**. Escape or a click elsewhere closes it.
 
-**The workflow strip.** Each row — and, in **Coding** and **Local repo coding**, each session card, re-read every 3 s while a step is running or queued, without reloading the page — shows
+**The workflow strip.** Each row — and, in **Coding** (forge repositories and local folders), each session card, re-read every 3 s while a step is running or queued, without reloading the page — shows
 **every step** of the session, in order, and what is going to happen: **Coding** → **Push** → the convergence loop (**Review** with its score, then **Fix n** and
 **Review n** per pass, and the end — threshold reached, cap, score dropping) → each verifier of the chain
 (**base**, then **branch**, and its **diagnosis** if any) → the tests (**Tests written**,
@@ -3525,7 +3525,7 @@ data**: a skeleton while it loads, never a “0” that would read as “nothing
   a click outside. Windows that ask a **question** (a confirmation, picking a verifier) have no
   such button: they keep their caller waiting, and setting one aside would keep it waiting forever.
 - **The menu bar can be arranged** (Settings → General). It carries the everyday work by default —
-  Reviews, AI Dev, Agents, Notes, Jira, Stats, Settings — and leaves **Git folded away**, along
+  Reviews, AI Dev, Agents, Notes, Jira, Workspaces, Stats, Settings — and leaves **Git folded away**, along
   with the tabs plugins add, one tick from coming back. Then move **up** what you open ten times a day,
   **hide** what you never use: drag and drop or arrows, applied at once. A menu can also be **renamed**:
   click its name, Enter — a chosen name is not translated when you switch language, and emptied, the menu
@@ -4737,7 +4737,8 @@ is fetched on display.
 ### The page
 
 In the **list**, each workspace shows its **progress percentage**: tickets done out of the total, or, with no
-ticket, merged MRs among its MRs; with neither, no figure.
+ticket, merged MRs among its MRs; with neither, no figure. The workspace's epic stays listed (marked
+*workspace epic*) but does not count among its tickets.
 
 The page reads in **tabs**, each with its count: **Overview** (progress and what is blocking — the tab carries
 the number of blockers), **Merge requests**, **Tickets**, **Sessions** (and verifications), **Decisions**,
@@ -5293,6 +5294,16 @@ To run tests without touching your database: `MERGERIE_DATA_DIR=/tmp/my-test npm
 
 ## Security
 
+**Managed mode.** An organization can enforce a signed policy (`mergerie-policy.json`, dropped by IT in a system
+folder): Mergerie applies it server-side, greys out the settings it sets, and switches to **restricted mode**
+(read only) when it is invalid or expired. The keys, the SIEM audit trail, Copilot and the compliance matrix are
+described in `docs/admin/` (`POLITIQUE.md`, `AUDIT.md`, `COPILOT.md`, `CONFORMITE.md`). **Forget this
+workstation** (Settings → Security, or `mergerie secrets purge`) erases tokens, secret variables and the vault,
+keeps your work and lists the tokens to revoke (`docs/admin/COMPROMISSION.md`).
+
+**The exchange folder stays inside the clone.** If `ai-dev-tools-internal/` (or one of its subfolders) becomes a
+symbolic link, Mergerie refuses to write there, names the path and stops the review or session.
+
 **Trust model.** The tool is **local**: it runs on *your* machine, with *your* credentials, and performs
 powerful operations (git, AI agent, file reads/writes, and whatever installed plugins allow). By default **the server listens ONLY on
 `localhost`** (`127.0.0.1`) and asks for nothing: the machine's user **is** the app's user. No data is
@@ -5360,7 +5371,7 @@ verification verdicts, attachments) are checked by fingerprint: a silent rewrite
 `task.auto_push` is a **machine-local** setting, never imported from the shared repository: a session
 received from a colleague does not push on its own. Sync itself runs with the **same hardened git** calls
 as a code clone (no hooks, no `fsmonitor`, allowlisted environment) — a weaker ad hoc version no longer
-slips in unnoticed. A verifier's local folder and the permission to work “in place” do not travel. Each
+slips in unnoticed. A verifier's local folder and its “in place” mode do not travel. Each
 review rule shows who set it.
 
 **Secured or yolo — one switch, per machine** (Settings → AI session). **Secured** is the
@@ -5451,6 +5462,7 @@ machine-only table that never travels, under a data folder created as `0700`. Th
 return them in clear (`***`), and sending `***` **does not overwrite** them. A **“Test”** button whose
 address changed requires **retyping** the token: the saved token is only ever sent to its own address.
 The **backup** carries the database, hence **your tokens**: its README says so, keep it like a password.
+Under a policy they are emptied from the copy (the vault stays, encrypted).
 **The vault** (Settings → Security) encrypts them with AES-256-GCM under a key that scrypt derives from the
 master password (N = 2¹⁷), never written: it lives in the process memory, from the moment it is typed until
 the server stops or is locked; the database, its journal included, is compacted on activation so that no

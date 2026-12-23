@@ -243,7 +243,7 @@ demandent de traverser des dossiers.
   commune nécessaire), suppressions **restaurables**, tout **avec aperçu** ; et un **client git sur tes projets
   locaux** (*Dépôt local*, plusieurs ouverts côte à côte en onglets, aussi dans une fenêtre par-dessus n’importe quel écran — bouton de l’en-tête ou Ctrl+Shift+G) : changer de branche, fichiers en cours et leur diff, annuler un ou plusieurs
   fichiers, indexer, commiter, pousser, stash, **chronologie** des branches et des tags (créer, supprimer et pousser un tag, récupérer une branche dans une autre, supprimer une branche), actualiser depuis origin avec prune depuis l'en-tête, **une recherche dans le contenu de tous les fichiers** (casse, mot entier, expression régulière, filtre de chemins), **comparer avec une branche ou un tag** (les fichiers qui diffèrent en arbre, chacun côte à côte, à la IntelliJ), historique — les branches et tags qui contiennent chaque commit, se placer sur un commit, y brancher, revert,
-  reset, **squasher plusieurs commits** (déjà poussés : suivi d'un push `--force-with-lease`, jamais sur la branche par défaut) —, **l'arbre du dépôt** (le statut de chaque fichier, son contenu coloré sur le disque ou sur une
+  reset, **squasher plusieurs commits** (déjà poussés : suivi d'un push `--force-with-lease`, jamais sur la branche par défaut) —, **sous-modules** (ce que chacun pointe, son retard sur sa branche, mise à jour au dernier commit ou à un tag, sans commit), **l'arbre du dépôt** (le statut de chaque fichier, son contenu coloré sur le disque ou sur une
   autre branche, son historique), **l'historique d'un fichier** (renommages suivis, branches et tags qui contiennent chaque version, récupérer une version), **merger une branche**
   et **résoudre les conflits dans un outil à trois volets à la IntelliJ** (ta version, le résultat éditable,
   la leur ; flèches par changement, « les deux », changements sans conflit appliqués d'office), puis
@@ -317,7 +317,9 @@ Une organisation peut imposer ses réglages par une **politique de sécurité si
 du poste ; invalide ou expirée, elle passe le poste en consultation seule. Chaque clé est rattachée au code
 qui l'applique et au test qui le prouve ([matrice de conformité](./docs/admin/CONFORMITE.md)) ; chaque version
 vient avec son SBOM et l'empreinte de son archive ([chaîne d'approvisionnement](./docs/admin/CHAINE-APPROVISIONNEMENT.md)) ;
-la revue de sécurité a sa réponse point par point, tests à l'appui ([homologation](./docs/admin/HOMOLOGATION.md)).
+la revue de sécurité a sa réponse point par point, tests à l'appui ([homologation](./docs/admin/HOMOLOGATION.md)) ;
+un journal d'audit infalsifiable part vers son SIEM ([audit](./docs/admin/AUDIT.md)). Un poste perdu se traite d'un
+geste : *Oublier ce poste* efface ses jetons et liste ceux à révoquer ([compromission](./docs/admin/COMPROMISSION.md)).
 
 → **[Modèle de sécurité détaillé](./docs/guide.fr.md#sécurité)** · Signaler une vulnérabilité : [SECURITY.md](./SECURITY.md)
 
