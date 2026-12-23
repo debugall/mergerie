@@ -138,4 +138,23 @@ exit 0
     assert.ok(deA().length >= 2, 'A vérifié à la base et à la branche');
     for (const v of verifs) assert.equal(cibleB(v), undefined, 'B ne fait pas partie de la vérification');
   });
+
+  /* UNE VÉRIFICATION D'AVANT LA RÈGLE, relancée depuis son rapport : ses dépôts portent encore B tel quel, sans la
+     marque « une fois seulement ». La relance applique la règle : B n'est pas repris, rien n'y tourne. */
+  test('relancer depuis le rapport une vérification d’avant la règle : le voisin non désigné n’est pas repris', async () => {
+    const verifs = await passe();
+    const v = verifs[verifs.length - 1];
+    const ancienne = [...JSON.parse(v.targets_json).filter((c) => c.repo_id !== bId),
+      { repo_id: bId, mr_id: null, head_sha: null, base_sha: null, branch: null, tag: null, mode: 'worktree', tel_quel: true }];
+    app.db.prepare('UPDATE verification SET targets_json = ? WHERE id = ?').run(JSON.stringify(ancienne), v.id);
+    fs.rmSync(path.join(bin, 'trace'), { force: true });
+    const r = await app.api('POST', `/api/verifications/${v.id}/relaunch`, {});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const id = r.body.verification ? r.body.verification.id : r.body.id;
+    await attendreServeur(async () => !['queued', 'running'].includes((app.db.prepare('SELECT status FROM verification WHERE id = ?').get(id) || {}).status),
+      'la relance se termine', 60000);
+    assert.equal(deB().length, 0, 'rien n’a tourné dans B');
+    assert.ok(deA().length >= 1, 'A vérifié');
+    assert.equal(cibleB(app.db.prepare('SELECT * FROM verification WHERE id = ?').get(id)), undefined);
+  });
 });

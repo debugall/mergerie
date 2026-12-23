@@ -117,6 +117,23 @@ function etat(chaine) {
 /* Les cibles d'un côté : les dépôts que le vérificateur couvre — ceux de la session sur la base ou la
    branche, les siens (dépôt de tests) sur leur branche par défaut — et les positions : les dépôts de la
    session qu'il ne couvre pas, mis sur la même ref dans le clone local. */
+// Les dépôts qu'une commande « une fois » du vérificateur désigne.
+const reposDesignes = (verifierId) => new Set(db.prepare("SELECT repo_id FROM verifier_command WHERE verifier_id = ? AND scope = 'global' AND repo_id IS NOT NULL")
+  .all(verifierId).map((x) => x.repo_id));
+
+/* LA RELANCE D'UNE VÉRIFICATION DE CHAÎNE depuis son rapport recopie ses dépôts : une vérification d'avant la règle
+   (commandes de dépôt dans les seuls dépôts de la session) porte encore des voisins hors session sans `global_seul`.
+   La même règle que `preparerCote` s'y applique : quand le vérificateur couvre un dépôt de la session, un voisin tel
+   quel n'est gardé que si une commande « une fois » le désigne, et il ne reçoit qu'elle. Hors chaîne : inchangé. */
+function ciblesDeRelance(v, cibles) {
+  const ch = v && v.chaine_id ? db.prepare('SELECT task_id FROM verif_chaine WHERE id = ?').get(v.chaine_id) : null;
+  if (!ch) return cibles;
+  const siens = new Set(projets(ch.task_id).map((p) => p.repo_id));
+  if (!cibles.some((c) => !c.tel_quel && siens.has(c.repo_id))) return cibles;
+  const designes = reposDesignes(v.verifier_id);
+  return cibles.filter((c) => !c.tel_quel || designes.has(c.repo_id)).map((c) => (c.tel_quel ? { ...c, global_seul: true } : c));
+}
+
 async function preparerCote(verifier, taskId, quoi, { tests = [] } = {}) {
   const couverts = groupes.couvertureVerifier(verifier.id);
   const siens = projets(taskId);
@@ -133,8 +150,7 @@ async function preparerCote(verifier, taskId, quoi, { tests = [] } = {}) {
      « une fois » le désigne, et il ne reçoit qu'elle (`global_seul`). Il n'en couvre AUCUN (un dépôt de tests qui joue
      les projets de la session mis en position) : ses dépôts restent ce qu'il vérifie, comme avant. */
   const couvreSession = cibles.length > 0;
-  const designes = new Set(db.prepare("SELECT repo_id FROM verifier_command WHERE verifier_id = ? AND scope = 'global' AND repo_id IS NOT NULL")
-    .all(verifier.id).map((x) => x.repo_id));
+  const designes = reposDesignes(verifier.id);
   for (const repoId of couverts.keys()) {
     if (siens.some((p) => p.repo_id === repoId)) continue;
     if (!db.prepare('SELECT 1 FROM repo WHERE id = ?').get(repoId)) continue;
@@ -769,4 +785,4 @@ function resume(taskId) {
   };
 }
 
-module.exports = { origineChaine, ESSAIS, idsChaine, normaliserChaine, apresSession, apresEdition, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, deciderCouvert, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };
+module.exports = { ciblesDeRelance, origineChaine, ESSAIS, idsChaine, normaliserChaine, apresSession, apresEdition, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, deciderCouvert, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };

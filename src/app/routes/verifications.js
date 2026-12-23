@@ -369,7 +369,7 @@ app.post('/api/verifications/:id/relaunch', wrap((req, res) => {
     branch: null, tag: null, mode: 'worktree', tel_quel: true, workdir: c.workdir || null, ...(c.global_seul ? { global_seul: true } : {}) }));
   const autres = avant.filter((c) => !c.tel_quel);
   const cibles = mrIds.length ? ciblesDepuisMrs(mrIds)
-    : [...(autres.length ? ciblesDepuisBranches(autres.map((c) => (c.tag ? { repo_id: c.repo_id, tag: c.tag } : { repo_id: c.repo_id, branch: c.branch }))) : []), ...telsQuels];
+    : require('../../jobs/chaine-verif').ciblesDeRelance(v, [...(autres.length ? ciblesDepuisBranches(autres.map((c) => (c.tag ? { repo_id: c.repo_id, tag: c.tag } : { repo_id: c.repo_id, branch: c.branch }))) : []), ...telsQuels]);
   const verifier = verifierPour(cibles, v.verifier_id);
   let positions = null;
   try { positions = v.positions_json ? JSON.parse(v.positions_json) : null; } catch { positions = null; }
