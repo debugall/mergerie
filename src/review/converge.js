@@ -437,6 +437,14 @@ async function convergeSession(taskId, opts, onLog = () => {}) {
   /* SESSION COMMUNE : le code se fait en UNE passe pour tous les dépôts, avant la boucle ; chaque MR converge ensuite
      séparément. Un dépôt « inchangé » n'a pas de MR et ne converge pas ; un dépôt resté sans commit garde son erreur. */
   const enCommun = require('../session/commune').estCommune(task);
+  /* « PLANIFIER D'ABORD » : la convergence ne code JAMAIS un projet sans plan approuvé. Un projet sans commit d'une
+     telle session (plan à approuver, à rendre, en échec) est laissé de côté — il converge après son approbation. */
+  const sansPlanApprouve = (tg) => !!task.plan_first && !tg.commit_sha && tg.status !== 'unchanged';
+  if (enCommun && task.plan_first && targets.some(sansPlanApprouve)) {
+    onLog(t('log.converge.plan-attendu'));
+    taskrunner.syncTaskStatus(taskId);
+    return targets.map((tg) => ({ project: tg.project, status: 'planned' }));
+  }
   if (enCommun && targets.some((tg) => tg.status === 'new' || !tg.commit_sha)) {
     onLog(t('log.converge.commune-dev'));
     try {
@@ -454,6 +462,7 @@ async function convergeSession(taskId, opts, onLog = () => {}) {
     const tg = enCommun ? reloadTarget(tg0.id) : tg0;
     if (enCommun && tg.status === 'unchanged') { results.push({ project: tg.project, status: 'unchanged' }); continue; }
     if (enCommun && !tg.commit_sha) { results.push({ project: tg.project, status: 'error', error: tg.last_error || '' }); continue; }
+    if (sansPlanApprouve(reloadTarget(tg.id))) { onLog(t('log.converge.plan-attendu-projet', { project: tg.project })); results.push({ project: tg.project, status: 'planned' }); continue; }
     onLog(`════════ ${tg.project} · ${tg.branch} ════════`);
     taskrunner.setTarget(tg.id, { status: 'running', last_error: null });
     try {
