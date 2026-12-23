@@ -4,7 +4,17 @@
    de l'écran. Sous 900 px, les deux colonnes s'empilent. */
 .atl-intro { max-width: var(--w-lecture); }
 /* Un onglet par dépôt ouvert : le nom, la branche, les pastilles (● en cours, ⚠ conflit, ↑ pas poussé). */
-.atl-depots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+/* FIGÉE EN HAUT quand la page défile : sous l'en-tête collant (et la part encore visible des bandeaux), ou en haut de
+   la fenêtre « Dépôts locaux », qui défile elle-même. Fond opaque : ce qui passe dessous ne transparaît pas. Sa hauteur
+   (`--atl-depots-h`, mesurée par atelier-depots.js : la barre passe à la ligne avec beaucoup de dépôts) cale le
+   détail juste en dessous. */
+.atl-zone { --atl-haut: calc(var(--header-h, 56px) + var(--bandeaux-h, 0px)); }
+.atl-fenetre-corps .atl-zone { --atl-haut: -12px; }   /* le haut de la fenêtre, padding compris */
+.atl-depots {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; padding: 6px 0;
+  position: sticky; top: var(--atl-haut); z-index: calc(var(--z-entete) - 1); background: var(--bg);
+  border-bottom: 1px solid var(--line-soft);
+}
 .atl-depot { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
 .atl-depot.active { border-color: var(--accent); background: var(--panel); box-shadow: inset 0 -2px 0 var(--accent); }
 .atl-depot-nom { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 4px 5px 10px; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
@@ -53,7 +63,11 @@
 .atl-grille { display: grid; grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr); gap: 14px; align-items: start; }
 .atl-plein { grid-column: 1 / -1; }
 .atl-liste, .atl-detail { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 10px 12px; min-width: 0; }
-.atl-detail { position: sticky; top: calc(var(--bandeaux-h, 0px) + 8px); max-height: calc(100vh - var(--bandeaux-h, 0px) - var(--footer-h, 0px) - 24px); overflow: auto; }
+.atl-detail {
+  position: sticky; top: calc(var(--atl-haut) + var(--atl-depots-h, 0px) + 8px); overflow: auto;
+  max-height: calc(100vh - var(--atl-haut) - var(--atl-depots-h, 0px) - var(--footer-h, 0px) - 24px);
+}
+.atl-fenetre-corps .atl-detail { max-height: calc(100vh - 4vh - 80px - var(--atl-depots-h, 0px)); }
 .atl-vide { padding: 12px 0; margin: 0; }
 
 .atl-barre { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -133,7 +147,7 @@
   .atl-grille, .atl-ajout { grid-template-columns: minmax(0, 1fr); }
   .atl-fenetre { padding: 0; }
   .atl-fenetre-aide { display: none; }
-  .atl-detail { position: static; max-height: none; }
+  .atl-detail, .atl-fenetre-corps .atl-detail { position: static; max-height: none; }
   .atl-tete-actions { margin-left: 0; }
 }
 

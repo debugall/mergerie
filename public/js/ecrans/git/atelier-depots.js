@@ -289,6 +289,14 @@ document.addEventListener('keydown', (e) => {
   if ($$('.modal').some((m) => !m.hidden) || $('#atlFenetre .combo-options:not([hidden])')) return;
   atlFenetreFermer();
 });
+/* La barre des dépôts est figée en haut (git-atelier.css) : sa hauteur, qui change quand elle passe à la ligne, cale
+   le volet de détail juste en dessous. */
+if (window.ResizeObserver && $('#atlDepots')) {
+  new ResizeObserver(() => {
+    const zone = $('#atlZone'); const barre = $('#atlDepots');
+    if (zone && barre) zone.style.setProperty('--atl-depots-h', `${barre.offsetHeight}px`);
+  }).observe($('#atlDepots'));
+}
 // Les pastilles de l'en-tête dès le chargement, si des dépôts étaient ouverts la dernière fois.
 // (Une seule lecture : la relance des 30 s ne repart que si la zone est visible.)
 setTimeout(() => { atlDepotsLire(); if (atlDepots.length) atlResumesLire(); }, 0);

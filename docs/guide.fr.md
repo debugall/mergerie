@@ -2769,7 +2769,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   commencer par une sous-commande. Un projet en échec est **isolé** ; les autres s'exécutent quand même.
 - **Dépôt local** — un client git sur **les projets de tes répertoires locaux** (ceux de *Réglages → Dépôts →
   Répertoires locaux*). **Plusieurs dépôts s'ouvrent côte à côte**, un onglet chacun : **`Ouvrir un dépôt`**
-  (un répertoire, puis un projet) en ajoute un, **un clic sur un onglet** passe de l'un à l'autre, et chaque
+  (un répertoire, puis un projet) en ajoute un, **un clic sur un onglet** passe de l'un à l'autre — la barre des
+  onglets reste **figée en haut** quand la page défile, on change de dépôt sans remonter —, et chaque
   dépôt retrouve sa vue — le volet ouvert, les fichiers cochés, le fichier affiché, le message de commit en
   cours, et dans chaque volet ce qui y était ouvert : le fichier de *Fichiers*, le commit de l'*Historique*,
   la comparaison, le stash, la ligne trouvée. **Passer d'un onglet à l'autre ne relit rien** — ni un volet

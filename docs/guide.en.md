@@ -2651,7 +2651,8 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   the command must start with a subcommand. A failing project is **isolated**; the others still run.
 - **Local repository** — a git client on **the projects of your local directories** (those of *Settings →
   Repositories → Local directories*). **Several repositories open side by side**, one tab each: **`Open a
-  repository`** (a directory, then a project) adds one, **a click on a tab** switches to it, and each repository
+  repository`** (a directory, then a project) adds one, **a click on a tab** switches to it — the tab bar stays
+  **pinned at the top** while the page scrolls, so you switch repositories without scrolling back up — and each repository
   gets its own view back — the open pane, the ticked files, the file shown, the commit message in progress,
   and in each pane what was open there: the file in *Files*, the *History* commit, the comparison, the stash,
   the line found. **Switching tabs reads nothing again** — neither a pane already seen nor a repository already
