@@ -475,8 +475,18 @@ async function atlCommiter(btn) {
 }
 
 async function atlPousser(btn) {
-  const r = await atlGeste(btn, () => atlPost('pousser'));
+  const d = ATL.etat || {};
+  /* DIVERGÉE (après un squash ou un reset de commits poussés) : un push normal serait refusé. On propose le push forcé,
+     en le disant — `--force-with-lease`, refusé si quelqu'un a poussé entre-temps. Sinon « Tirer » reste la porte. */
+  const forcer = !!(d.upstream && d.ahead && d.behind);
+  if (forcer && !await confirmDialog({
+    title: tr('git.atelier.force-title', { ref: d.upstream }),
+    text: tr('git.atelier.force-text', { ref: d.upstream, ahead: d.ahead, behind: d.behind }),
+    confirmLabel: tr('git.atelier.force-push'),
+  })) return;
+  const r = await atlGeste(btn, () => atlPost('pousser', forcer ? { forcer: true } : {}));
   if (!r) return;
+  if (r.force) { toast(tr('git.atelier.force-pushed', { ref: r.cible })); ATL.logCharge = false; atlCharger({ silencieux: true }); return; }
   toast(tr(r.nouvelle ? 'git.atelier.pushed-new' : 'git.atelier.pushed', { branch: ATL.etat.branch }));
   ATL.logCharge = false;
   atlCharger({ silencieux: true });

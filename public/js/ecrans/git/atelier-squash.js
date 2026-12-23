@@ -3,13 +3,16 @@
  * un seul, comme « Squash Commits » d'IntelliJ. Le panneau (colonne de détail) liste les commits, dit si des commits
  * non choisis seront rejoués après (sélection non contiguë), et propose leurs messages bout à bout, à retoucher.
  * Le serveur (`src/git/atelier-squash.js`) revérifie tout — non poussés, pas de merge, pas de conflit au rejeu — et
- * refuse sans rien toucher. Une case est éteinte sur un commit poussé ou de merge, ou en HEAD détachée. */
+ * refuse sans rien toucher. Une case est éteinte sur un commit de merge ou le premier du dépôt, ou en HEAD détachée.
+ * Un commit DÉJÀ POUSSÉ se coche (sa bulle prévient) : le panneau dit alors que l'historique partagé sera réécrit,
+ * propose le push forcé (`--force-with-lease`, coché) et le squash demande une confirmation de plus. */
 
-const atlSqPossible = (c) => c.pousse !== true && c.parents === 1 && !(ATL.etat && ATL.etat.detached);
+const atlSqPossible = (c) => c.parents === 1 && !(ATL.etat && ATL.etat.detached);
 
 function atlSqCaseHtml(c) {
   const ok = atlSqPossible(c);
-  const pourquoi = ok ? tr('git.atelier.sq.check', { sha: c.court }) : tr(c.pousse === true ? 'git.atelier.sq.pushed' : 'git.atelier.sq.merge');
+  const pourquoi = !ok ? tr(c.parents === 0 ? 'git.atelier.sq.root' : 'git.atelier.sq.merge')
+    : tr(c.pousse === true ? 'git.atelier.sq.check-pushed' : 'git.atelier.sq.check', { sha: c.court });
   return `<input type="checkbox" class="atl-log-coche" value="${esc(c.sha)}" aria-label="${esc(pourquoi)}" title="${esc(pourquoi)}"${ATL_LOG.coches.has(c.sha) ? ' checked' : ''}${ok ? '' : ' disabled'} />`;
 }
 
@@ -55,12 +58,17 @@ async function atlSqOuvrir() {
       <h4>${esc(tr('git.atelier.sq.title', { n: d.commits.length, branch: ATL.etat.branch }))}</h4>
       <ol class="atl-sq-liste">${d.commits.map((c) => `<li><code>${esc(c.court)}</code><span>${esc(c.sujet)}</span></li>`).join('')}</ol>
       ${d.rejoues ? `<p class="converge-note">${svgIco('info')} <span>${esc(tr('git.atelier.sq.reorder', { n: d.rejoues, count: d.rejoues }))}</span></p>` : ''}
+      ${d.pousses ? `<div class="atl-sq-pousses" role="alert">
+        <p>${svgIco('alert')} <span>${esc(tr('git.atelier.sq.pushed-warn', { n: d.pousses, count: d.pousses, refs: d.distantes.join(', ') }))}</span></p>
+        ${d.forcer ? `<label class="atl-sq-forcer"><input type="checkbox" id="atlSqForcer" checked /> <span>${esc(tr('git.atelier.sq.force', { ref: d.forcer.cible }))}</span></label>`
+    : `<p class="muted">${esc(tr('git.atelier.sq.no-force'))}</p>`}
+      </div>` : ''}
       <label for="atlSqMessage" class="muted">${esc(tr('git.atelier.sq.message'))}</label>
       <textarea id="atlSqMessage" class="atl-sq-message" rows="8">${esc(d.message)}</textarea>
       <p class="muted atl-note">${esc(tr('git.atelier.sq.note'))}</p>
       <div class="atl-sq-pied">
         <button type="button" class="btn btn-sm btn-ghost" id="atlSqAnnuler">${esc(tr('ui.cancel'))}</button>
-        <button type="button" class="btn btn-sm btn-primary" id="atlSqOk"${atlBulle('squash', atlSqCmd())}>${svgIco('merge')}<span>${esc(tr('git.atelier.sq.do', { n: d.commits.length }))}</span></button>
+        <button type="button" class="btn btn-sm ${d.pousses ? 'btn-danger' : 'btn-primary'}" id="atlSqOk" data-pousses="${d.pousses}" data-forcer="${esc(d.forcer ? d.forcer.cible : '')}"${atlBulle('squash', atlSqCmd())}>${svgIco('merge')}<span>${esc(tr('git.atelier.sq.do', { n: d.commits.length }))}</span></button>
       </div>
     </div>`;
 }
@@ -69,9 +77,19 @@ async function atlSqLancer(btn) {
   const message = $('#atlSqMessage').value;
   if (!message.trim()) { toast(tr('err.atelier.squash-message'), true); $('#atlSqMessage').focus(); return; }
   const n = ATL_LOG.coches.size;
-  const r = await atlGeste(btn, () => atlPost('squash', { shas: [...ATL_LOG.coches], message }));
+  const pousses = Number(btn.dataset.pousses) > 0;
+  const caseForcer = $('#atlSqForcer');
+  const forcer = !!(caseForcer && caseForcer.checked);
+  if (pousses && !await confirmDialog({
+    title: tr('git.atelier.sq.confirm-title', { n }),
+    text: tr(forcer ? 'git.atelier.sq.confirm-force' : 'git.atelier.sq.confirm-local', { ref: btn.dataset.forcer, branch: ATL.etat.branch }),
+    confirmLabel: tr('git.atelier.sq.do', { n }),
+  })) return;
+  const r = await atlGeste(btn, () => atlPost('squash', { shas: [...ATL_LOG.coches], message, pousses, forcer }));
   if (!r) return;
   toastUndo(tr('git.atelier.sq.done', { n, sha: r.sha.slice(0, 7), branch: ATL.etat.branch }), () => atlRetablir(r.sauvegarde.id), 12000);
+  if (r.push && r.push.ok) toast(tr('git.atelier.force-pushed', { ref: r.push.cible }));
+  else if (r.push) toast(tr('git.atelier.sq.force-failed', { erreur: r.push.erreur }), true);
   ATL_LOG.coches = new Set(); ATL_LOG.squash = false; ATL_LOG.choisi = null;
   ATL.logCharge = false;
   await atlCharger({ silencieux: true });

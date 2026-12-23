@@ -232,6 +232,9 @@
 .atl-sq-liste { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .atl-sq-liste li { display: flex; gap: 8px; align-items: baseline; font-size: var(--fs-sm); }
 .atl-sq-message { width: 100%; min-height: 9em; font-family: var(--ff-mono); font-size: var(--fs-sm); }
+.atl-sq-pousses { padding: 8px 10px; border: 1px solid var(--amber); border-radius: var(--r-sm); background: color-mix(in srgb, var(--amber) 10%, transparent); color: var(--amber-text); font-size: var(--fs-sm); }
+.atl-sq-pousses p { margin: 0 0 6px; display: flex; gap: 6px; align-items: flex-start; }
+.atl-sq-forcer { display: flex; gap: 6px; align-items: center; color: var(--text); }
 .atl-sq-pied { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 .atl-branche { display: inline-flex; align-items: center; gap: calc(var(--s-2) / 2); color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
 .atl-branche .ico { width: 11px; height: 11px; flex-basis: 11px; }

@@ -41,7 +41,7 @@ app.post('/api/git/atelier/commit', wrap(async (req, res) => {
   res.json(await atelier.commiter(...projet(corps(req)), corps(req).message, corps(req).paths));
 }));
 app.post('/api/git/atelier/pousser', wrap(async (req, res) => {
-  res.json(await atelier.pousser(...projet(corps(req))));
+  res.json(await atelier.pousser(...projet(corps(req)), { forcer: corps(req).forcer === true }));
 }));
 app.post('/api/git/atelier/tirer', wrap(async (req, res) => {
   res.json(await atelier.tirer(...projet(corps(req)), { mode: corps(req).mode || 'ff' }));
@@ -88,7 +88,7 @@ app.post('/api/git/atelier/squash/apercu', wrap(async (req, res) => {
   res.json(await squash.apercu(...projet(corps(req)), corps(req).shas));
 }));
 app.post('/api/git/atelier/squash', wrap(async (req, res) => {
-  res.json(await squash.squasher(...projet(corps(req)), { shas: corps(req).shas, message: corps(req).message }));
+  res.json(await squash.squasher(...projet(corps(req)), { shas: corps(req).shas, message: corps(req).message, pousses: corps(req).pousses === true, forcer: corps(req).forcer === true }));
 }));
 app.post('/api/git/atelier/reset', wrap(async (req, res) => {
   res.json(await historique.reset(...projet(corps(req)), String(corps(req).sha || ''), corps(req).mode));

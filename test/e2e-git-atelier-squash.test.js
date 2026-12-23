@@ -3,10 +3,14 @@
  *
  * Sur un vrai dépôt cloné d'un origin, dans un vrai navigateur ; la vérité se lit SUR LE DISQUE.
  *   - à l'écran : cocher deux commits, « Squasher… », le message proposé (les deux bout à bout), le retoucher,
- *     squasher ; un commit poussé a sa case éteinte ; le toast rétablit ;
+ *     squasher ; le premier commit a sa case éteinte ; le toast rétablit ;
  *   - des commits non voisins : réunis à la place du plus ancien, celui qui les séparait rejoué après, le contenu final
  *     identique, l'auteur du plus ancien gardé ;
- *   - refusé sans rien toucher : un commit poussé, un seul commit, un rejeu en conflit, un message vide.
+ *   - refusé sans rien toucher : un commit poussé sans l'accord de l'écran, un seul commit, un rejeu en conflit, un
+ *     message vide ;
+ *   - DÉJÀ POUSSÉS : l'écran avertit, propose le push forcé, confirme, et le distant suit ; une lease périmée (le distant
+ *     a bougé) laisse le squash local et dit l'échec ; la branche par défaut du distant n'est jamais forcée ; une
+ *     branche divergée se pousse en forçant depuis « Pousser ».
  *
  * Un seul `startApp()`, un seul navigateur ; les tests s'enchaînent dans l'ordre. */
 
@@ -81,11 +85,11 @@ describe('Git → Dépôt local → Historique → Squasher', { skip: dispo ? fa
   };
   const coche = (sujet) => page.locator('#atlLogListe .atl-commit-ligne', { hasText: sujet }).first().locator('.atl-log-coche');
 
-  test('écran : cocher deux commits, le message proposé, squasher ; un commit poussé a sa case éteinte ; le toast rétablit', async () => {
+  test('écran : cocher deux commits, le message proposé, squasher ; le premier commit a sa case éteinte ; le toast rétablit', async () => {
     const depart = g('rev-parse', 'HEAD');
     await historique();
-    assert.equal(await coche('init').isDisabled(), true, 'poussé : case éteinte');
-    assert.match(await coche('init').getAttribute('title'), /Déjà poussé/);
+    assert.equal(await coche('init').isDisabled(), true, 'premier commit : case éteinte');
+    assert.match(await coche('init').getAttribute('title'), /premier commit/);
     await coche('deux').click();
     await page.waitForSelector('#atlLogSel:not([hidden])');
     assert.equal(await page.locator('#atlSqOuvrir').isDisabled(), true, 'un seul commit : pas de squash');
@@ -150,6 +154,91 @@ describe('Git → Dépôt local → Historique → Squasher', { skip: dispo ? fa
     assert.equal(r.status, 409, JSON.stringify(r.body));
     assert.match(r.body.error, new RegExp(`Le rejeu de ${sha.six.slice(0, 7)} tombe en conflit`));
     rienNaBouge(head2, st2);
+  });
+
+  const distantSha = (branche) => git(distant.bare, ['rev-parse', `refs/heads/${branche}`]).trim();
+  const recharger = async () => {
+    await page.reload();
+    await page.locator('#tab-git .subnav [data-gsub="local"]').click().catch(() => {});
+    await historique();
+  };
+
+  test('déjà poussés, à l’écran : avertissement, push forcé proposé, confirmation ; le distant suit', async () => {
+    g('checkout', '-q', '-b', 'feat');
+    commiter('p1', 'p.txt', 'p1\n');
+    commiter('p2', 'p.txt', 'p1\np2\n');
+    g('push', '-q', '-u', 'origin', 'feat');
+    const head = g('rev-parse', 'HEAD'); const st = g('status', '--porcelain');
+    const sans = await squasher([sha.p1, sha.p2]);
+    assert.equal(sans.status, 409, 'sans l’accord de l’écran : refusé');
+    assert.match(sans.body.error, /déjà poussé \(origin\/feat\)/);
+    rienNaBouge(head, st);
+
+    await recharger();
+    assert.equal(await coche('p1').isDisabled(), false, 'un commit poussé se coche');
+    assert.match(await coche('p1').getAttribute('title'), /déjà poussé/);
+    await coche('p1').click();
+    await coche('p2').click();
+    await page.waitForFunction(() => !document.querySelector('#atlSqOuvrir').disabled);
+    await page.locator('#atlSqOuvrir').click();
+    await page.locator('#atlDetail .atl-sq-pousses').waitFor();
+    assert.match(await page.locator('#atlDetail .atl-sq-pousses').textContent(), /2 de ces commits sont déjà poussés \(origin\/feat\)/);
+    assert.equal(await page.locator('#atlSqForcer').isChecked(), true, 'push forcé proposé, coché');
+    await page.locator('#atlSqOk').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    assert.match(await page.locator('#confirmText').textContent(), /poussée en forçant sur origin\/feat/);
+    await page.locator('#confirmOk').click();
+    await surDisque(() => sujets()[0] === 'p1' && distantSha('feat') === g('rev-parse', 'HEAD'), 'squashé et poussé en forçant');
+    assert.deepEqual(sujets().slice(0, 2), ['p1', 'six'], 'p1 + p2 réunis (message proposé : les deux)');
+    assert.equal(lire('p.txt'), 'p1\np2\n');
+    assert.equal(lire('src/app.js'), 'travail en cours\n');
+  });
+
+  test('lease périmée : le distant a bougé, le squash reste local et l’échec est dit ; « Pousser » force ensuite', async () => {
+    commiter('q1', 'q.txt', 'q1\n');
+    commiter('q2', 'q.txt', 'q1\nq2\n');
+    g('push', '-q', 'origin', 'feat');
+    // Quelqu'un d'autre pousse sur feat ; on n'a pas actualisé.
+    const autre = fs.mkdtempSync(path.join(app.dataDir, 'autre-'));
+    git(autre, ['clone', '-q', '-b', 'feat', distant.bare, 'c']);
+    const c = path.join(autre, 'c');
+    poserIdentiteGit(c);
+    fs.writeFileSync(path.join(c, 'z.txt'), 'z\n');
+    git(c, ['add', 'z.txt']); git(c, ['commit', '-q', '-m', 'z']); git(c, ['push', '-q', 'origin', 'feat']);
+    const leur = git(c, ['rev-parse', 'HEAD']).trim();
+    const r = await squasher([sha.q1, sha.q2], 'q');
+    assert.equal(r.status, 409, 'sans pousses: true : refusé');
+    const f = await app.api('POST', '/api/git/atelier/squash', { root_id: idRacine, name: 'proj', shas: [sha.q1, sha.q2], message: 'q', pousses: true, forcer: true });
+    assert.equal(f.status, 200, JSON.stringify(f.body));
+    assert.equal(f.body.push.ok, false);
+    assert.match(f.body.push.erreur, /refusé/);
+    assert.equal(sujets()[0], 'q', 'le squash est fait en local');
+    assert.equal(distantSha('feat'), leur, 'le distant garde le commit de l’autre');
+    // Pousser en forçant sans avoir actualisé : la lease (le suivi distant, périmé) refuse encore.
+    const p = await app.api('POST', '/api/git/atelier/pousser', { root_id: idRacine, name: 'proj', forcer: true });
+    assert.equal(p.status, 409, JSON.stringify(p.body));
+    assert.equal(distantSha('feat'), leur);
+    // Après actualisation, l'écran propose le push forcé sur la branche divergée, et il passe.
+    g('fetch', '-q', 'origin');
+    await recharger();
+    await page.locator('#atlPousser').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    assert.match(await page.locator('#confirmTitle').textContent(), /Pousser en forçant sur origin\/feat/);
+    await page.locator('#confirmOk').click();
+    await surDisque(() => distantSha('feat') === g('rev-parse', 'HEAD'), 'poussé en forçant');
+  });
+
+  test('la branche par défaut du distant n’est jamais forcée : squash de ses commits poussés refusé, push forcé refusé', async () => {
+    g('checkout', '-q', 'main');
+    g('push', '-q', 'origin', 'main');
+    const head = g('rev-parse', 'HEAD'); const st = g('status', '--porcelain');
+    const r = await app.api('POST', '/api/git/atelier/squash', { root_id: idRacine, name: 'proj', shas: [sha.un, sha.deux], message: 'x', pousses: true, forcer: true });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.match(r.body.error, /branche par défaut du distant/);
+    rienNaBouge(head, st);
+    const p = await app.api('POST', '/api/git/atelier/pousser', { root_id: idRacine, name: 'proj', forcer: true });
+    assert.equal(p.status, 409);
+    assert.match(p.body.error, /branche par défaut/);
   });
 
   test('aucune erreur JavaScript', () => {

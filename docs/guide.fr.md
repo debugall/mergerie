@@ -2921,9 +2921,15 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     **Squasher** : coche plusieurs commits dans la liste (une case par ligne), puis **Squasher…** ; le panneau liste
     les commits choisis et propose leurs messages bout à bout, à retoucher, et **Squasher N commits** les réunit en
     un seul, qui garde l'auteur et la date du plus ancien. Des commits qui ne se suivent pas sont réunis **à la place
-    du plus ancien**, ceux qui les séparaient rejoués après (le panneau le dit). Mêmes règles que Supprimer :
-    seulement des commits **non poussés** (la case d'un commit poussé ou de merge est éteinte), pas de merge au-dessus,
-    rejeu à part, rien ne bouge en cas de conflit, le travail en cours reste, rétablissable depuis le toast.
+    du plus ancien**, ceux qui les séparaient rejoués après (le panneau le dit). Pas de commit de merge (sa case est
+    éteinte) ni de merge au-dessus ; rejeu à part, rien ne bouge en cas de conflit, le travail en cours reste,
+    rétablissable depuis le toast. **Des commits déjà poussés** se squashent aussi : le panneau prévient que
+    l'historique partagé est réécrit et propose, coché, de **pousser ensuite en forçant** sur la branche suivie,
+    après une confirmation de plus. Le push passe par `--force-with-lease` : si quelqu'un y a poussé depuis ta
+    dernière actualisation, il est refusé et le squash reste local (le toast le dit). La **branche par défaut** du
+    distant (`origin/main` le plus souvent) n'est jamais forcée : squasher ses commits poussés est refusé. « Rétablir »
+    ramène ta branche locale, pas le distant. Sur une branche **divergée** (après un tel squash, ou un push forcé
+    refusé), **Pousser** propose le push forcé, avec la même garde.
     **L'historique d'un fichier** : en choisissant « un fichier (son historique) » à côté de la recherche,
     on choisit l'un des fichiers suivis du dépôt, et la liste devient celle des commits qui l'ont touché
     **sur toutes les branches** — locales, distantes et tags, pas seulement la branche courante ; un commit

@@ -605,11 +605,40 @@ async function commiter(rootId, name, message, paths) {
   });
 }
 
-async function pousser(rootId, name) {
+/* OÙ UN PUSH FORCÉ IRAIT : le distant et la branche suivis par la branche courante (config `branch.<b>.remote` /
+   `.merge`), le commit que l'on croit y trouver (le suivi distant, `@{u}`) — c'est la LEASE : si le distant a bougé
+   depuis le dernier fetch, git refuse —, et `defaut` quand c'est la branche par défaut du distant (`<distant>/HEAD`),
+   qu'on ne force jamais d'ici. `null` sans branche suivie. */
+async function cibleForcee(dir, branche) {
+  const conf = async (cle) => ((await g(dir, ['config', '--get', `branch.${branche}.${cle}`]).catch(() => null)) || { stdout: '' }).stdout.trim();
+  const remote = await conf('remote');
+  const merge = await conf('merge');
+  if (!remote || remote === '.' || !merge.startsWith('refs/heads/')) return null;
+  const suivi = `refs/remotes/${remote}/${merge.slice('refs/heads/'.length)}`;
+  const lease = await g(dir, ['rev-parse', '--verify', '-q', suivi]).then((r) => r.stdout.trim(), () => null);
+  const tete = await g(dir, ['symbolic-ref', '-q', `refs/remotes/${remote}/HEAD`]).then((r) => r.stdout.trim(), () => '');
+  return { remote, merge, lease, nom: `${remote}/${merge.slice('refs/heads/'.length)}`, defaut: tete === suivi };
+}
+
+/* LE PUSH FORCÉ, sous le verrou de l'appelant : `--force-with-lease` sur le commit attendu — jamais `--force` —, et
+   jamais sur la branche par défaut du distant. */
+async function pousserForceSansVerrou(dir, branche, cible = null) {
+  const c = cible || await cibleForcee(dir, branche);
+  if (!c) throw erreur('err.atelier.no-upstream');
+  if (c.defaut) throw erreur('err.atelier.force-default', { ref: c.nom }, 409);
+  const bail = c.lease ? `--force-with-lease=${c.merge}:${c.lease}` : `--force-with-lease=${c.merge}`;
+  try {
+    const r = await g(dir, ['push', bail, '--', c.remote, `HEAD:${c.merge}`]);
+    return { ok: true, force: true, cible: c.nom, sortie: (r.stderr || r.stdout || '').trim().slice(0, 2000) };
+  } catch (e) { throw Object.assign(new Error(t('err.atelier.force-failed', { ref: c.nom, raison: raison(e) })), { status: 409 }); }
+}
+
+async function pousser(rootId, name, { forcer = false } = {}) {
   const dir = dossier(rootId, name);
   return verrou(dir, async () => {
     const st = await lireStatut(dir);
     if (st.detached || !st.branch) throw erreur('err.atelier.detached');
+    if (forcer) return pousserForceSansVerrou(dir, st.branch);
     const remote = await aUnRemote(dir);
     if (!remote) throw erreur('err.atelier.no-remote');
     const args = st.upstream ? ['push'] : ['push', '-u', remote, st.branch];
@@ -664,6 +693,6 @@ async function tirer(rootId, name, { mode = 'ff' } = {}) {
 
 module.exports = {
   dossier, g, verrou, lireStatut, choisir, dansLeDepot, sauvegarder, raison, erreur, bornerDiff, bornerDiffParFichier, nettoyerDossiers,
-  etat, resumes, diffFichier, pageWeb, annuler, retablir, indexer, commiter, pousser, tirer,
+  etat, resumes, diffFichier, pageWeb, annuler, retablir, indexer, commiter, pousser, tirer, cibleForcee, pousserForceSansVerrou,
   operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE, OPS_A_COMMIT, sansCommentaires, commitOperation,
 };

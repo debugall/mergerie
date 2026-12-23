@@ -1,8 +1,13 @@
 'use strict';
 /* « Dépôt local » → Historique → SQUASHER plusieurs commits de la branche courante en un seul, comme « Squash Commits »
    d'IntelliJ. Mêmes garde-fous que « Supprimer un commit » (`atelier-historique.js`) :
-     — des commits de la branche courante, NON POUSSÉS (aucune branche distante connue ne les contient), simples (un
-       parent), sans merge au-dessus du plus ancien, et pas le premier commit du dépôt ;
+     — des commits de la branche courante, simples (un parent), sans merge au-dessus du plus ancien, et pas le premier
+       commit du dépôt ;
+     — des commits DÉJÀ POUSSÉS seulement si l'écran le dit (`pousses`, après l'avertissement) : c'est réécrire un
+       historique partagé. Le push forcé qui suit (`forcer`) passe par `--force-with-lease` sur le commit attendu
+       (`atelier.pousserForceSansVerrou`), jamais sur la branche par défaut du distant — qui refuse alors le squash de
+       ses commits poussés, puisqu'il ne pourrait aboutir. Un push forcé refusé (le distant a bougé) laisse le squash
+       fait en local, rétablissable : la réponse le dit ;
      — le rejeu se fait dans un WORKTREE TEMPORAIRE : le dépôt de l'utilisateur ne passe jamais par un état
        intermédiaire, et un rejeu en conflit ne touche à rien ;
      — la branche est posée sur le résultat par `reset --keep` (le travail en cours reste), avec une sauvegarde que
@@ -25,7 +30,7 @@ const refus = (cle, vars, status = 409) => A.erreur(cle, vars, status);
 
 /* Les commits choisis, validés et rangés du plus ancien au plus récent ; `dessus` = tous les commits depuis le plus
    ancien choisi jusqu'à HEAD, dans l'ordre (ceux à rejouer). */
-async function preparer(dir, shas) {
+async function preparer(dir, shas, { pousses = false } = {}) {
   const liste = [...new Set((Array.isArray(shas) ? shas : []).map(String))];
   if (liste.length < 2) throw refus('err.atelier.squash-two');
   if (liste.length > CHOIX_MAX || liste.some((s) => !SHA_RE.test(s))) throw refus('err.atelier.commit-unknown', null, 404);
@@ -45,19 +50,29 @@ async function preparer(dir, shas) {
   const choisis = [...new Set(complets)].sort((a, b) => index.get(a) - index.get(b));
   if (choisis.length < 2) throw refus('err.atelier.squash-two');
   const plusAncien = choisis[0];
-  // `origin/HEAD` n'est qu'un alias : on nomme la vraie branche distante.
+  // Les branches distantes qui contiennent déjà le plus ancien choisi (`origin/HEAD` n'est qu'un alias : écarté).
+  const distantes = (await A.g(dir, ['for-each-ref', '--contains', plusAncien, '--format=%(refname)', 'refs/remotes'])).stdout
+    .split('\n').filter((r) => r && !r.endsWith('/HEAD')).map((r) => r.replace(/^refs\/remotes\//, ''));
+  const pousseSurDistant = new Set();
   for (const c of choisis) {
     // eslint-disable-next-line no-await-in-loop
-    const pousse = (await A.g(dir, ['for-each-ref', '--contains', c, '--format=%(refname)', 'refs/remotes'])).stdout
-      .split('\n').filter(Boolean).sort((x, y) => x.endsWith('/HEAD') - y.endsWith('/HEAD'))[0];
-    if (pousse) throw refus('err.atelier.squash-pushed', { sha: c.slice(0, 7), ref: pousse.replace(/^refs\/remotes\//, '') });
+    const r = (await A.g(dir, ['for-each-ref', '--count=1', '--contains', c, '--format=%(refname)', 'refs/remotes'])).stdout.trim();
+    if (r) pousseSurDistant.add(c);
+  }
+  const cible = await A.cibleForcee(dir, st.branch);
+  if (pousseSurDistant.size) {
+    const c = [...pousseSurDistant][0];
+    if (!pousses) throw refus('err.atelier.squash-pushed', { sha: c.slice(0, 7), ref: distantes[0] || '?' });
+    if (cible && cible.defaut && distantes.includes(cible.nom)) throw refus('err.atelier.force-default', { ref: cible.nom });
   }
   const parents = (await A.g(dir, ['show', '-s', '--format=%P', plusAncien])).stdout.trim().split(' ').filter(Boolean);
   if (!parents.length) throw refus('err.atelier.squash-root');
   if (parents.length > 1) throw refus('err.atelier.squash-merge');
   if ((await A.g(dir, ['rev-list', '--count', '--merges', `${plusAncien}..HEAD`])).stdout.trim() !== '0') throw refus('err.atelier.squash-merge');
   const dessus = chaine.slice(index.get(plusAncien));
-  return { st, choisis, base: parents[0], dessus };
+  // Un push forcé n'a de sens que si la branche suivie contient déjà ce qu'on réécrit.
+  const aForcer = !!(pousseSurDistant.size && cible && distantes.includes(cible.nom));
+  return { st, choisis, base: parents[0], dessus, pousses: [...pousseSurDistant], distantes, cible, aForcer };
 }
 
 const messageDe = async (dir, sha) => (await A.g(dir, ['show', '-s', '--format=%B', sha])).stdout.replace(/\s+$/, '');
@@ -66,7 +81,7 @@ const messageDe = async (dir, sha) => (await A.g(dir, ['show', '-s', '--format=%
  *  message proposé (les messages bout à bout, comme git), et combien de commits non choisis seront rejoués après. */
 async function apercu(rootId, name, shas) {
   const dir = A.dossier(rootId, name);
-  const { choisis, dessus } = await preparer(dir, shas);
+  const { choisis, dessus, pousses, distantes, cible, aForcer } = await preparer(dir, shas, { pousses: true });
   const commits = [];
   for (const sha of choisis) {
     // eslint-disable-next-line no-await-in-loop
@@ -79,16 +94,20 @@ async function apercu(rootId, name, shas) {
     message: commits.map((c) => c.message).join('\n\n'),
     rejoues: dessus.filter((c) => !pris.has(c)).length,
     voisins: dessus.slice(0, choisis.length).every((c) => pris.has(c)),
+    // Déjà poussés : combien, où, et le push forcé proposé (sur la branche suivie seulement).
+    pousses: pousses.length,
+    distantes,
+    forcer: aForcer ? { cible: cible.nom } : null,
   };
 }
 
-async function squasher(rootId, name, { shas, message } = {}) {
+async function squasher(rootId, name, { shas, message, pousses = false, forcer = false } = {}) {
   const dir = A.dossier(rootId, name);
   const texte = String(message == null ? '' : message);
   if (!texte.trim()) throw refus('err.atelier.squash-message', null, 400);
   if (texte.length > MESSAGE_MAX) throw refus('err.atelier.squash-message', null, 400);
   return A.verrou(dir, async () => {
-    const { st, choisis, base, dessus } = await preparer(dir, shas);
+    const { st, choisis, base, dessus, cible, aForcer } = await preparer(dir, shas, { pousses });
     const pris = new Set(choisis);
     const autres = dessus.filter((c) => !pris.has(c));
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mergerie-squash-'));
@@ -117,7 +136,12 @@ async function squasher(rootId, name, { shas, message } = {}) {
     try { await A.g(dir, ['reset', '-q', '--keep', nouveau]); }
     catch (e) { throw Object.assign(new Error(t('err.atelier.drop-local-changes', { raison: A.raison(e) })), { status: 409 }); }
     const sauvegarde = A.sauvegarder(dir, [], { raison: 'squash', head: st.sha, mode: 'keep' });
-    return { ok: true, sauvegarde, sha: nouveau, squashes: choisis.length, rejoues: autres.length };
+    const fait = { ok: true, sauvegarde, sha: nouveau, squashes: choisis.length, rejoues: autres.length };
+    if (!forcer || !aForcer) return fait;
+    // La lease est le suivi distant lu AVANT le squash : un distant qui a bougé depuis fait refuser le push.
+    try { fait.push = await A.pousserForceSansVerrou(dir, st.branch, cible); }
+    catch (e) { fait.push = { ok: false, cible: cible.nom, erreur: e.message }; }
+    return fait;
   });
 }
 

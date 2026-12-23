@@ -2798,9 +2798,14 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     **Squash**: tick several commits in the list (one box per line), then **Squash…**; the panel lists the picked
     commits and suggests their messages one after the other, to edit, and **Squash N commits** combines them into
     one, which keeps the author and date of the oldest. Commits that are not adjacent are combined **in place of the
-    oldest**, the ones between them replayed after (the panel says so). Same rules as Delete: **unpushed** commits
-    only (the box of a pushed or merge commit is off), no merge above, replayed aside, nothing moves on a conflict,
-    the work in progress stays, restorable from the toast.
+    oldest**, the ones between them replayed after (the panel says so). No merge commit (its box is off) and no merge
+    above; replayed aside, nothing moves on a conflict, the work in progress stays, restorable from the toast.
+    **Already pushed commits** can be squashed too: the panel warns that shared history is rewritten and offers,
+    ticked, to **force push afterwards** to the tracked branch, after one more confirmation. The push uses
+    `--force-with-lease`: if someone pushed there since your last update, it is refused and the squash stays local
+    (the toast says so). The remote's **default branch** (`origin/main` most often) is never forced: squashing its
+    pushed commits is refused. “Restore” brings back your local branch, not the remote. On a **diverged** branch
+    (after such a squash, or a refused force push), **Push** offers the force push, with the same guard.
     **A file's history**: picking “one file (its history)” next to the search lets you choose one of the
     repository's tracked files, and the list becomes the commits that touched it **on every branch** — local,
     remote and tags, not only the current branch; a commit that is not on it carries “not on main” —,
