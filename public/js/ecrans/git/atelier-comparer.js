@@ -9,9 +9,14 @@
 const ATL_CMP = { refs: null, ref: '', cote: 'travail', liste: null, fichier: null, filtre: '', replies: new Set(), inverse: false, jeton: 0, changement: -1 };
 const ATL_CMP_LETTRE = { modifie: 'M', ajoute: 'A', renomme: 'R', supprime: 'D' };
 
-function atlCmpReinit() {
-  const memo = (atlMemo().cmp || {})[atlCle(ATL.rootId, ATL.projet)] || {};
-  Object.assign(ATL_CMP, { refs: null, ref: memo.ref || '', cote: memo.cote || 'travail', liste: null, fichier: null, filtre: '', replies: new Set(), changement: -1 });
+// `garder` : la comparaison que ce dépôt montrait quand on l'a quitté (`atlCmpVue`) ; sinon la référence retenue.
+function atlCmpReinit(garder = null) {
+  const memo = garder || (atlMemo().cmp || {})[atlCle(ATL.rootId, ATL.projet)] || {};
+  Object.assign(ATL_CMP, { refs: null, ref: memo.ref || '', cote: memo.cote || 'travail', liste: null, fichier: memo.fichier || null,
+    filtre: memo.filtre || '', replies: new Set(memo.replies || []), inverse: !!memo.inverse, changement: -1 });
+}
+function atlCmpVue() {
+  return { ref: ATL_CMP.ref, cote: ATL_CMP.cote, fichier: ATL_CMP.fichier, filtre: ATL_CMP.filtre, replies: [...ATL_CMP.replies], inverse: ATL_CMP.inverse };
 }
 function atlCmpMemoriser() {
   const tous = atlMemo().cmp || {};

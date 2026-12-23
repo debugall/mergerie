@@ -176,6 +176,40 @@ describe('Git → Dépôt local : plusieurs dépôts, et la fenêtre', { skip: d
     assert.match(await page.locator('#atlArbDetail .atl-detail-tete code').innerText(), /note\.txt/);
   });
 
+  /* REVENIR SUR UN DÉPÔT ROUVRE CE QU'IL MONTRAIT : le fichier de l'onglet Fichiers, le commit de l'Historique, la
+     ligne trouvée — sans rien rouvrir à la main. Chaque dépôt garde le sien. */
+  test('passer d’un dépôt à l’autre garde le fichier ouvert, le commit choisi, la ligne trouvée', async () => {
+    const actif = (nom) => page.waitForFunction((n) => document.querySelector('#atlDepots .atl-depot.active').textContent.includes(n), nom);
+    // beta est sur Fichiers, note.txt ouvert (test précédent). alpha ouvre README.md dans Fichiers.
+    await onglet('alpha').locator('.atl-depot-nom').click();
+    await actif('alpha');
+    await page.locator('#atlCorps [data-atab="fichiers"]').click();
+    await page.locator('#atlArbre .tree-file', { hasText: 'README.md' }).click();
+    await page.waitForFunction(() => /README\.md/.test((document.querySelector('#atlArbDetail .atl-detail-tete code') || {}).textContent || ''));
+    await onglet('beta').locator('.atl-depot-nom').click();
+    await actif('beta');
+    await page.waitForFunction(() => document.querySelector('#atlArbDetail .atl-fich-code')
+      && /note\.txt/.test(document.querySelector('#atlArbDetail .atl-detail-tete code').textContent), null, { timeout: 15000 });
+    // L'Historique : un commit ouvert, gardé au retour.
+    await page.locator('#atlCorps [data-atab="historique"]').click();
+    const premier = page.locator('#atlLogListe .atl-commit-ligne').first();
+    await premier.waitFor();
+    const sha = await premier.getAttribute('data-sha');
+    await premier.click();
+    await page.waitForSelector(`#atlLogListe .atl-commit-ligne.active[data-sha="${sha}"]`);
+    await onglet('alpha').locator('.atl-depot-nom').click();
+    await actif('alpha');
+    // alpha retrouve SON onglet et SON fichier.
+    await page.waitForFunction(() => /README\.md/.test((document.querySelector('#atlArbDetail .atl-detail-tete code') || {}).textContent || ''));
+    await onglet('beta').locator('.atl-depot-nom').click();
+    await actif('beta');
+    await page.waitForSelector(`#atlLogListe .atl-commit-ligne.active[data-sha="${sha}"]`);
+    await page.waitForFunction(() => !!document.querySelector('#atlDetail .atl-detail-tete'));
+    // La recherche rend aussi sa ligne trouvée.
+    await page.locator('#atlCorps [data-atab="recherche"]').click();
+    await page.locator('#atlRechVue .atl-rech-bande[data-ligne="1"]').waitFor();
+  });
+
   test('fermer un onglet le retire de la barre, sans toucher au dépôt', async () => {
     const avant = statut('beta');
     await page.locator('nav button[data-tab="git"]').click();

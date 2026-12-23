@@ -2771,7 +2771,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   Répertoires locaux*). **Plusieurs dépôts s'ouvrent côte à côte**, un onglet chacun : **`Ouvrir un dépôt`**
   (un répertoire, puis un projet) en ajoute un, **un clic sur un onglet** passe de l'un à l'autre, et chaque
   dépôt retrouve sa vue — le volet ouvert, les fichiers cochés, le fichier affiché, le message de commit en
-  cours. Chaque onglet porte sa branche et des pastilles : **●** les fichiers en cours, **⚠** (rouge) un
+  cours, et dans chaque volet ce qui y était ouvert : le fichier de *Fichiers*, le commit de l'*Historique*,
+  la comparaison, le stash, la ligne trouvée. Chaque onglet porte sa branche et des pastilles : **●** les fichiers en cours, **⚠** (rouge) un
   conflit ou une opération arrêtée, **↑** les commits pas encore poussés ; celles des dépôts qu'on ne regarde
   pas se relisent à l'ouverture et toutes les 30 s tant que l'écran est visible. La croix d'un onglet le
   ferme sans rien toucher au dépôt ; la liste des dépôts ouverts est retenue d'une visite à l'autre, sans

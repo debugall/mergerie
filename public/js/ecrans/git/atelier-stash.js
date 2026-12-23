@@ -4,7 +4,8 @@
    position `stash@{n}` bouge dès qu'on en crée ou en retire un. */
 const ATL_STASH = { liste: null, choisi: null };
 
-function atlStashReinit() { ATL_STASH.liste = null; ATL_STASH.choisi = null; }
+function atlStashReinit(garder = null) { ATL_STASH.liste = null; ATL_STASH.choisi = (garder && garder.choisi) || null; }
+const atlStashVue = () => ({ choisi: ATL_STASH.choisi });
 
 // La commande de « Tout mettre de côté », qui suit le message et la case des fichiers nouveaux.
 function atlCmdStashTout() {

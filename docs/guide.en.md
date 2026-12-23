@@ -2652,7 +2652,9 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
 - **Local repository** — a git client on **the projects of your local directories** (those of *Settings →
   Repositories → Local directories*). **Several repositories open side by side**, one tab each: **`Open a
   repository`** (a directory, then a project) adds one, **a click on a tab** switches to it, and each repository
-  gets its own view back — the open pane, the ticked files, the file shown, the commit message in progress.
+  gets its own view back — the open pane, the ticked files, the file shown, the commit message in progress,
+  and in each pane what was open there: the file in *Files*, the *History* commit, the comparison, the stash,
+  the line found.
   Each tab shows its branch and badges: **●** files in progress, **⚠** (red) a conflict or a stopped
   operation, **↑** commits not pushed yet; those of the repositories you are not looking at are read again on
   opening and every 30 s while the screen is visible. A tab's cross closes it without touching the

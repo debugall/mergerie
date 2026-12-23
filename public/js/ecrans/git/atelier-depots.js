@@ -112,7 +112,10 @@ function atlDepotsRendre() {
 
 function atlVueSauver() {
   const d = atlDepotCourant(); if (!d) return;
-  d.vue = { onglet: ATL.onglet, choisis: [...ATL.choisis], fichier: ATL.fichier, message: ATL.message, filtre: ATL.filtre, recherche: atlRechVue() };
+  /* CE QUE LE DÉPÔT MONTRAIT, ONGLET PAR ONGLET : le fichier ouvert dans Fichiers, le commit de l'Historique, la
+     comparaison, le stash, la ligne trouvée. Revenir sur ce dépôt rouvre tout là où on l'avait laissé. */
+  d.vue = { onglet: ATL.onglet, choisis: [...ATL.choisis], fichier: ATL.fichier, message: ATL.message, filtre: ATL.filtre, recherche: atlRechVue(),
+    arbre: atlArbVue(), log: atlLogVue(), cmp: atlCmpVue(), stash: atlStashVue() };
 }
 function atlDepotAller(cle) {
   const d = atlDepots.find((x) => atlCle(x.rootId, x.projet) === cle);
@@ -125,7 +128,7 @@ function atlDepotAller(cle) {
   ATL.onglet = v.onglet || ATL.onglet || 'modifs';
   ATL.choisis = new Set(v.choisis || []); ATL.fichier = v.fichier || null;
   ATL.message = v.message || ''; ATL.filtre = v.filtre || ''; ATL.messageOp = null;
-  atlStashReinit(); atlLogReinit(); atlArbReinit(); atlChronoReinit(); atlSmReinit(); atlRechReinit(v.recherche); atlCmpReinit();
+  atlStashReinit(v.stash); atlLogReinit(v.log); atlArbReinit(v.arbre); atlChronoReinit(); atlSmReinit(); atlRechReinit(v.recherche); atlCmpReinit(v.cmp);
   atlDepotsMemoriser();
   atlDepotsRendre();
   atlCharger();

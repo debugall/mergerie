@@ -5,7 +5,17 @@
    (reset). Ce dernier passe par une sauvegarde que le toast et le bandeau savent rétablir. */
 const ATL_LOG = { commits: [], suite: false, q: '', dans: 'message', choisi: null, contenant: {}, coches: new Set() };
 
-function atlLogReinit() { ATL_LOG.commits = []; ATL_LOG.suite = false; ATL_LOG.contenant = {}; ATL_LOG.q = ''; ATL_LOG.dans = 'message'; ATL_LOG.choisi = null; ATL_LOG.coches = new Set(); ATL.logCharge = false; atlFichReinit(); }
+// `garder` : la recherche, le commit ouvert et l'historique de fichier de ce dépôt, quand on y revient (`atlLogVue`).
+function atlLogReinit(garder = null) {
+  const g = garder || {};
+  ATL_LOG.commits = []; ATL_LOG.suite = false; ATL_LOG.contenant = {}; ATL_LOG.q = g.q || ''; ATL_LOG.dans = g.dans || 'message';
+  ATL_LOG.choisi = g.choisi || null; ATL_LOG.coches = new Set(); ATL.logCharge = false;
+  atlFichReinit();
+  if (g.fich) Object.assign(ATL_FICH, { chemin: g.fich.chemin || null, choisi: g.fich.choisi || null, vue: g.fich.vue || 'diff', q: g.fich.q || '' });
+}
+function atlLogVue() {
+  return { q: ATL_LOG.q, dans: ATL_LOG.dans, choisi: ATL_LOG.choisi, fich: { chemin: ATL_FICH.chemin, choisi: ATL_FICH.choisi, vue: ATL_FICH.vue, q: ATL_FICH.q } };
+}
 
 function atlLogRendre() {
   const grille = $('#atlGrille'); if (!grille) return;

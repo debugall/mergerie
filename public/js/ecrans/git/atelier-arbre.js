@@ -9,8 +9,13 @@
 const ATL_ARB = { fichiers: null, tronque: false, q: '', dirs: {}, choisi: null, vue: 'contenu', ref: '', jeton: 0, noeuds: new Map() };
 const ATL_ARB_MAX_TROUVES = 300;
 
-function atlArbReinit() {
-  Object.assign(ATL_ARB, { fichiers: null, tronque: false, q: '', dirs: {}, choisi: null, vue: 'contenu', ref: '' });
+// `garder` : ce que ce dépôt avait ouvert la dernière fois qu'on l'a quitté (`atlArbVue`, atelier-depots.js).
+function atlArbReinit(garder = null) {
+  const g = garder || {};
+  Object.assign(ATL_ARB, { fichiers: null, tronque: false, q: g.q || '', dirs: { ...(g.dirs || {}) }, choisi: g.choisi || null, vue: g.vue || 'contenu', ref: g.ref || '' });
+}
+function atlArbVue() {
+  return { q: ATL_ARB.q, dirs: { ...ATL_ARB.dirs }, choisi: ATL_ARB.choisi, vue: ATL_ARB.vue, ref: ATL_ARB.ref };
 }
 
 // Le code avec ses numéros de ligne, coloré (`highlightCode`, js/core/code.js).
