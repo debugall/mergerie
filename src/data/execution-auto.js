@@ -49,7 +49,11 @@ function mrsDuPerimetre(p) {
  *  désigne aucune merge request est une branche du dépôt lui-même (poussée par qui y a droit) : il passe. */
 async function refusPerimetreAuto(perimetres) {
   for (const p of perimetres.flat()) {
-    for (const mr of mrsDuPerimetre(p)) {
+    const mrs = mrsDuPerimetre(p);
+    // Une MR NOMMÉE (id, iid) mais introuvable : on ne sait pas d'où vient ce code — refusé.
+    const nommee = (p.mr_id && !mrs.some((m) => m.id === Number(p.mr_id))) || (p.mr_iid && !mrs.some((m) => Number(m.iid) === Number(p.mr_iid)));
+    if (nommee) return { mr: { iid: p.mr_iid || '?', repo_id: p.repo_id }, raison: 'origine' };
+    for (const mr of mrs) {
       // eslint-disable-next-line no-await-in-loop
       const raison = await refusExecutionAuto(mr);
       if (raison) return { mr, raison };

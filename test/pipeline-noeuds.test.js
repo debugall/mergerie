@@ -368,4 +368,20 @@ describe('U-NOE — les adaptateurs : la lecture d’état', () => {
       config.updateConfig({ verif_auto_authors: 'mine' });
     }
   });
+
+  /* Un sous-lancement « pour chaque » n'est pas « à la main » parce qu'il est né d'un nœud : il hérite de son lancement
+     racine. Un parent disparu compte comme automatique ; une MR nommée mais introuvable est refusée. */
+  test('Lancement automatique : « pour chaque » hérite de la racine, parent introuvable = automatique ; MR introuvable refusée', async () => {
+    const { moteur } = n.pipeline;
+    const run = (par, parent = null) => Number(db.prepare(`INSERT INTO pipeline_run (pipeline_uid, definition_json, triggered_by, started_at, parent_run_id)
+      VALUES ('u', '{}', ?, ?, ?)`).run(par, now(), parent).lastInsertRowid);
+    const lire = (id) => db.prepare('SELECT * FROM pipeline_run WHERE id = ?').get(id);
+    const evt = run('evenement'); const main = run('manual');
+    const sousEvt = run('pour_chaque', run('pour_chaque', evt));
+    assert.equal(moteur.lancementAutomatique(lire(sousEvt)), true, 'sous-sous-lancement d’un événement : automatique');
+    assert.equal(moteur.lancementAutomatique(lire(run('pour_chaque', main))), false, 'sous-lancement d’un lancement manuel');
+    assert.equal(moteur.lancementAutomatique(lire(run('pour_chaque', 987654))), true, 'parent introuvable : automatique');
+    const { refusPerimetreAuto } = require('../src/data/execution-auto');
+    assert.deepEqual((await refusPerimetreAuto([[{ repo_id: depotA, head: 'x', mr_iid: 9999 }]])).raison, 'origine');
+  });
 });

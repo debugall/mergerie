@@ -90,11 +90,20 @@ async function repos() {
 function passagePour(p) {
   return { id: p.id, run_id: p.run_id, cle: p.cle, tour: p.tour, ref_kind: p.ref_kind, ref_id: p.ref_id, state: p.state, entrees: p.entrees, params: p.params, started_at: p.started_at };
 }
+/* PARTI TOUT SEUL ? Un sous-lancement « pour chaque » hérite de la réponse de son lancement RACINE : c'est lui que
+   l'utilisateur a lancé à la main, ou un déclencheur. Un parent introuvable compte comme automatique (fermé par défaut). */
+function lancementAutomatique(run) {
+  let r = run;
+  for (let i = 0; r && r.triggered_by === 'pour_chaque' && i < 50; i += 1) {
+    r = r.parent_run_id ? db.prepare('SELECT triggered_by, parent_run_id FROM pipeline_run WHERE id = ?').get(r.parent_run_id) : null;
+  }
+  return !r || r.triggered_by !== 'manual';
+}
 function ctxAdaptateur(run, noeud, p) {
   const defn = run.definition;
   return {
     runId: run.id, passageId: p.id, cle: noeud.cle, tour: p.tour, run, noeud, definition: defn,
-    automatique: !['manual', 'pour_chaque'].includes(run.triggered_by) || (run.triggered_by === 'pour_chaque' && !!run.parent_auto),
+    automatique: lancementAutomatique(run),
     /* D'où vient la flèche qui a activé ce passage : le nœud de départ, son type et son issue. */
     via: (p.via || []).map((v) => { const x = v.passage ? stock.passage(v.passage) : null; const n = x ? (defn.noeuds || []).find((y) => y.cle === x.cle) : null; return x ? { cle: x.cle, type: n ? n.type : null, issue: x.issue } : null; }).filter(Boolean),
     maintenant: () => stock.horloge.maintenant(),
@@ -562,5 +571,5 @@ async function demarrage() {
 
 module.exports = {
   MAX_PASSAGES, reglages, brancher,
-  avancer, planifier, repos, jobFini, tick, demarrage, contexte, etatLancement, aToi, lireEtat, passagePour, ctxAdaptateur, figer, emprunter, projetDe,
+  avancer, planifier, repos, jobFini, tick, demarrage, contexte, etatLancement, aToi, lireEtat, passagePour, ctxAdaptateur, lancementAutomatique, figer, emprunter, projetDe,
 };
