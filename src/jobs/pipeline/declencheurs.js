@@ -138,7 +138,7 @@ function perimetreDe(nom, payload) {
     }
     if (nom === 'verify.finished') {
       const v = db.prepare('SELECT targets_json FROM verification WHERE id = ?').get(payload.verification_id);
-      return (lire(v && v.targets_json, []) || []).map((c) => ({ repo_id: c.repo_id, base: null, head: c.branch || null, head_sha: /^[0-9a-f]{7,40}$/.test(String(c.head_sha || '')) ? c.head_sha : null }));
+      return (lire(v && v.targets_json, []) || []).map((c) => ({ repo_id: c.repo_id, base: null, head: c.branch || null, head_sha: /^[0-9a-f]{7,40}$/.test(String(c.head_sha || '')) ? c.head_sha : null, ...(c.mr_id ? { mr_id: Number(c.mr_id) } : {}) }));
     }
     if (nom.startsWith('session.') && payload.kind === 'task') return require('./noeuds/codage').perimetreDe(payload.id);
   } catch { /* pas de périmètre */ }

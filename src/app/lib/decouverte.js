@@ -91,7 +91,6 @@ async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
        — et, sauf choix explicite (`verif_auto_authors = 'all'`), seules MES merge requests —
          reconnues par l'identifiant de forge, pas par le nom affiché.
      Tout ce qui est écarté garde son bouton « Vérifier » : exécuter reste possible, en le voulant. */
-  const tousAuteurs = getConfig().verif_auto_authors === 'all';
   const miennes = [];
   for (const id of candidates) {
     const m = db.prepare(`SELECT mr.author, mr.author_username, mr.is_draft, mr.is_fork, repo.forge
@@ -101,7 +100,7 @@ async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
     /* L'origine (fork, ou inconnue) et l'auteur : la règle commune à tout ce qui exécute le code d'une MR sans clic
        (`data/execution-auto.js`) — un pipeline automatique la suit aussi. Le bouton « Vérifier » reste là. */
     // eslint-disable-next-line no-await-in-loop
-    const refus = await refusExecutionAuto(m, { tousAuteurs });
+    const refus = await refusExecutionAuto(m);
     if (refus) {
       bilan.ignorees += 1;
       if (refus !== 'auteur') console.log(`[verif-auto] MR ${id} : ${t(`log.verify.auto-refus-${refus}`)}, pas de vérification automatique`);

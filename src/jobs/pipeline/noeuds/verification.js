@@ -18,8 +18,7 @@ const { cloneLocalDe } = require('../../plan-verif');
 const ordonnanceur = require('../../ordonnanceur');
 const { active, queue } = require('../../file');
 const depots = require('../depots');
-const { getConfig } = require('../../../data/config');
-const { refusExecutionAuto } = require('../../../data/execution-auto');
+const { refusPerimetreAuto } = require('../../../data/execution-auto');
 
 const ACTIVE = new Set(['queued', 'running']);
 const lire = (j, d) => { try { return JSON.parse(j); } catch { return d; } };
@@ -49,6 +48,16 @@ async function preparerCote(verifier, perimetre, quoi) {
     positions.push({ repo_id: repo.id, project: repo.project, branch: refDe(p), tag: null, workdir: await cloneLocalDe(repo) });
   }
   return { cibles: appliquerModes(verifier, cibles), positions };
+}
+
+/* Les périmètres qu'ont déjà sortis les nœuds de ce lancement — le déclencheur (horaire, événement, ticket) d'abord,
+   et tout nœud passé avant : une branche dérivée vient de l'un d'eux. Fermé par défaut, on les prend tous. */
+function perimetresEnAmont(ctx) {
+  if (typeof ctx.dernier !== 'function') return [];
+  return ((ctx.definition && ctx.definition.noeuds) || []).flatMap((n) => {
+    const fini = ctx.dernier(n.cle);
+    return fini && fini.sorties && Array.isArray(fini.sorties.perimetre) ? fini.sorties.perimetre : [];
+  });
 }
 
 /* L'état d'un côté, déduit des verdicts de ses vérifications. */
@@ -158,17 +167,13 @@ module.exports = {
     if (!verificateurs.length) throw new Error(t('pl.err.aucun-verificateur'));
     /* PARTI TOUT SEUL (horaire, événement, ticket), le nœud suit la règle de la vérification automatique : le code
        d'une merge request venue d'un fork, d'origine inconnue ou (sauf « tous les auteurs ») d'un autre auteur ne
-       s'exécute pas sans un clic (`data/execution-auto.js`). Une branche sans merge request est du dépôt lui-même :
-       elle passe. Lancé à la main, le pipeline est la décision de l'utilisateur. */
+       s'exécute pas sans un clic (`data/execution-auto.js`). Sont examinés le périmètre reçu ET ceux des nœuds passés :
+       une branche DÉRIVÉE (un nœud Git ou Codage parti du code d'une MR de fork) ne désigne plus cette MR, son
+       déclencheur si. Une branche sans aucune merge request est du dépôt lui-même : elle passe. Lancé à la main, le
+       pipeline est la décision de l'utilisateur. */
     if (ctx.automatique) {
-      const tousAuteurs = getConfig().verif_auto_authors === 'all';
-      for (const p of perimetre) {
-        const mr = depots.mrDe(p);
-        if (!mr) continue;
-        // eslint-disable-next-line no-await-in-loop
-        const refus = await refusExecutionAuto(mr, { tousAuteurs });
-        if (refus) throw new Error(t('pl.err.verif-auto-refusee', { iid: mr.iid, project: (depots.depot(mr.repo_id) || {}).project || '', raison: t(`pl.err.verif-auto-refus-${refus}`) }));
-      }
+      const refus = await refusPerimetreAuto([perimetre, perimetresEnAmont(ctx)]);
+      if (refus) throw new Error(t('pl.err.verif-auto-refusee', { iid: refus.mr.iid, project: (depots.depot(refus.mr.repo_id) || {}).project || '', raison: t(`pl.err.verif-auto-refus-${refus.raison}`) }));
     }
     // Un côté vert d'un tour précédent n'est pas rejoué tant que ses commits n'ont pas bougé.
     const avant = ctx.etatPrecedent() || {};
