@@ -344,7 +344,8 @@ Mergerie la lit, il ne la remplace pas.
   3 passes). Il exige un arbre propre, **ne pousse jamais** et ne réécrit aucun commit ; il termine par un
   bilan, `.branch-review/<branche>/<branche>-<date>-convergence.md` (note de chaque passe, commit, état).
   Une branche qui touche la configuration des agents (`.claude/`, `.agents/`, `.github/`, `AGENTS.md`…) demande
-  ton accord avant la boucle, et `/security-review` n'est lancée que si la branche ne peut pas la redéfinir.
+  ton accord avant la boucle, et `/security-review` n'est lancée que si aucun dossier du dépôt ne peut la redéfinir (`.claude/`, `.agents/`…) :
+  sinon, la consigne de Mergerie.
   Les constats rejetés à la main et les décisions de chantier, propres à une MR de Mergerie, n'y sont pas.
   **Celui qui corrige ne se note pas** : sous Claude Code, l'en-tête de `branch-review` (`context: fork`) le fait
   toujours tourner dans un sous-agent neuf, sans la conversation de l'appelant. Copilot, Gemini et Codex ignorent

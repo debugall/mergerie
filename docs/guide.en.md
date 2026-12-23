@@ -326,7 +326,8 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   clean working tree, **never pushes** and rewrites no commit; it ends with a summary,
   `.branch-review/<branch>/<branch>-<date>-convergence.md` (each pass's score, commit, state). A branch touching
   the agents' configuration (`.claude/`, `.agents/`, `.github/`, `AGENTS.md`…) asks for your approval before the
-  loop, and `/security-review` runs only when the branch cannot redefine it. Findings
+  loop, and `/security-review` runs only when no folder of the repository can redefine it (`.claude/`, `.agents/`…):
+  otherwise, Mergerie's instruction. Findings
   rejected by hand and workstream decisions, specific to a Mergerie merge request, are not in it.
   **The one who fixes does not score itself**: in Claude Code, the header of `branch-review` (`context: fork`)
   always runs it in a fresh subagent, without the caller's conversation. Copilot, Gemini and Codex ignore that
