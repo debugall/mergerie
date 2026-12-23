@@ -199,4 +199,25 @@ describe('Combo — le menu ne se fait ni rogner ni détacher', { skip: dispo ? 
     assert.equal(await ligne.locator('.vr-workdir').inputValue(), chemin,
       'le clic sur une option doit rester possible — c’est ce qu’un menu recouvert empêche');
   });
+
+  /* Le formulaire ouvert AVANT que les répertoires locaux reviennent (un runner chargé) dessinait ses
+     lignes sans le combo, pour de bon. On retarde la réponse pour rejouer cet ordre à coup sûr. */
+  test('formulaire ouvert avant le retour des répertoires locaux : le combo apparaît quand même', async () => {
+    let lacher; const retenue = new Promise((r) => { lacher = r; });
+    await page.route('**/api/local-roots', async (route) => { await retenue; await route.continue(); });
+    try {
+      await page.reload();
+      await page.locator('[data-tab="admin"]').click();
+      await page.locator('#tab-admin .subnav button', { hasText: 'Vérificateurs' }).click();
+      await page.locator('#btnNewVerifier').click();
+      const ligne = page.locator('#verifierRepoBox .vr-row').nth(1);
+      await ligne.locator('.vr-pick').click();
+      await page.locator('#verifierModeBox input[value="in_place"]').click();
+      await ligne.locator('.vr-workdir').fill('/chemin/saisi');
+      lacher();
+      await ligne.locator('.vr-local-combo .cb-search').waitFor();
+      assert.equal(await ligne.locator('.vr-pick').isChecked(), true, 'la case cochée avant reste cochée');
+      assert.equal(await ligne.locator('.vr-workdir').inputValue(), '/chemin/saisi', 'le chemin saisi avant est gardé');
+    } finally { lacher(); await page.unroute('**/api/local-roots'); }
+  });
 });

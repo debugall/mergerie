@@ -29,6 +29,11 @@ async function loadVerifiers() {
     renderVerifierRepoBox();
     renderCommandList([]);
     appliquerKind();
+  } else if (localRoots.length && !$('#verifierRepoBox .vr-local-combo')) {
+    /* Ouvert AVANT que les répertoires locaux soient revenus, le formulaire a dessiné ses lignes sans le
+       combo qui y pioche, et rien ne les redessinait : on les refait en gardant ce qui est coché et saisi. */
+    renderVerifierRepoBox($$('#verifierRepoBox .vr-row').filter((row) => $('.vr-pick', row).checked)
+      .map((row) => ({ repo_id: Number(row.dataset.repo), workdir: $('.vr-workdir', row).value.trim() || null })));
   }
   renderVerifierList();
 }
@@ -83,7 +88,6 @@ function renderVerifierRepoBox(lignes = []) {
   const box = $('#verifierRepoBox');
   if (!box) return;
   const par = new Map(lignes.map((l) => [l.repo_id, l]));
-  // L'autorisation de checkout est cochée d'office : seule une ligne déjà enregistrée « in place » SANS elle la garde décochée.
   const items = repoOptions.map((r) => {
     const l = par.get(r.id);
     return `<div class="vr-row" data-repo="${r.id}">
