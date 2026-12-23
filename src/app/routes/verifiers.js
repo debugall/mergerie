@@ -149,6 +149,8 @@ function lireVerifier(body, courant) {
       return { repo_id, mode, workdir: mode === 'in_place' ? workdir : null,
         checkout_allowed: mode === 'in_place' ? 1 : 0 };
     });
+  // UN mode pour tout le vérificateur ; et les groupes (toujours en worktree) n'ont pas leur place en in place.
+  if (repos && new Set(repos.map((l) => l.mode)).size > 1) throw new Error(t('err.verifier.mode-mixed'));
   const vus = new Set();
   for (const l of (repos || [])) {
     if (vus.has(l.repo_id)) throw new Error(t('err.verifier.repo-twice'));
@@ -157,6 +159,8 @@ function lireVerifier(body, courant) {
   /* Les GROUPES couverts : chacun doit exister. `null` = absent du corps, couverture inchangée. */
   const groupIds = b.groups == null ? null : [...new Set((Array.isArray(b.groups) ? b.groups : []).map(Number).filter(Boolean))];
   for (const gid of (groupIds || [])) if (!groupes.parId(gid)) throw new Error(t('err.group.not-found'));
+  const enPlace = (repos || []).some((l) => l.mode === 'in_place');
+  if (enPlace && groupIds && groupIds.length) throw new Error(t('err.verifier.mode-groups'));
   return {
     name, kind, command, commands, timeout_s, envPaires, report_path, test_repo, groups: groupIds,
     parse_tap: bool(b.parse_tap, courant ? courant.parse_tap : 1),

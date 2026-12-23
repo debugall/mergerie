@@ -21,7 +21,7 @@ const { startApp, makeRemoteRepo, attendreServeur } = require('./helpers/app');
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
 
 describe('Chaîne de validation : un dépôt hors session pris tel quel', () => {
-  let app; let a; let b; let aId; let bId; let vId; let bin; let racine; let monB; let n = 0;
+  let app; let a; let b; let aId; let bId; let vId; let bin; let racine; let monB; let monA; let n = 0;
   const trace = () => (fs.existsSync(path.join(bin, 'trace')) ? fs.readFileSync(path.join(bin, 'trace'), 'utf8') : '')
     .split('\n').filter(Boolean).map((l) => { const [depot, dir, branche, sha, sale] = l.split('|'); return { depot, dir, branche, sha, sale: sale === 'sale' }; });
   const deB = () => trace().filter((x) => x.depot === 'B');
@@ -43,9 +43,10 @@ describe('Chaîne de validation : un dépôt hors session pris tel quel', () => 
   const cibleB = (v) => JSON.parse(v.targets_json).find((c) => c.repo_id === bId);
   // Dans chaque dépôt (A seulement), puis une fois dans B.
   const commandes = () => [path.join(bin, 'v.sh'), { command: path.join(bin, 'v.sh'), scope: 'global', repo_id: bId }];
+  // Un mode pour tout le vérificateur : en place, A a aussi son dossier (un clone propre, hors de la racine locale).
   const verifier = (ligneB, cmds = commandes()) => app.api('PUT', `/api/verifiers/${vId}`, {
     name: 'voisin', kind: 'commands', commands: cmds, timeout_s: 60, run_base: 0,
-    repos: [{ repo_id: aId, mode: 'worktree' }, { repo_id: bId, ...ligneB }],
+    repos: [ligneB.mode === 'in_place' ? { repo_id: aId, mode: 'in_place', workdir: monA, checkout_allowed: true } : { repo_id: aId, mode: 'worktree' }, { repo_id: bId, ...ligneB }],
   });
 
   before(async () => {
@@ -64,6 +65,8 @@ describe('Chaîne de validation : un dépôt hors session pris tel quel', () => 
     git(monB, ['checkout', '-qb', 'ma-branche']);
     fs.writeFileSync(path.join(monB, 'B.txt'), 'b local\n'); git(monB, ['commit', '-qam', 'local']);
     fs.writeFileSync(path.join(monB, 'B.txt'), 'b en cours\n');
+    monA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tel-quel-a-')), 'a');
+    execFileSync('git', ['clone', '-q', a.url, monA], { stdio: 'pipe' });
     bin = fs.mkdtempSync(path.join(os.tmpdir(), 'tel-quel-bin-'));
     fs.writeFileSync(path.join(bin, 'v.sh'), `#!/bin/sh
 s=$(git status --porcelain --untracked-files=no | grep -q . && echo sale)
@@ -72,8 +75,9 @@ exit 0
 `, { mode: 0o755 });
     vId = (await app.api('POST', '/api/verifiers', {
       name: 'voisin', kind: 'commands', commands: commandes(), timeout_s: 60, run_base: 0,
-      repos: [{ repo_id: aId, mode: 'worktree' }, { repo_id: bId, mode: 'in_place', workdir: monB, checkout_allowed: true }],
+      repos: [{ repo_id: aId, mode: 'in_place', workdir: monA, checkout_allowed: true }, { repo_id: bId, mode: 'in_place', workdir: monB, checkout_allowed: true }],
     })).body.id;
+    assert.ok(vId, 'vérificateur créé, en place pour ses deux dépôts');
   });
   after(async () => { if (app) await app.stop(); });
 

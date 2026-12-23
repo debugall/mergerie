@@ -39,7 +39,10 @@ button.tag { font: inherit; font-size: var(--fs-2xs); line-height: 1.5; backgrou
    fois le dépôt coché — sinon le formulaire afficherait des champs sans objet. */
 .vr-row { padding: 2px 0; }
 .vr-cfg { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 0 8px 30px; }
-.vr-mode, .vr-workdir { background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+/* Le mode du vérificateur, une fois pour tous ses dépôts (worktree ou in place), et ce qu'il implique. */
+.vr-mode-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0 10px; }
+.vr-mode-box p { flex-basis: 100%; margin: 0; }
+.vr-workdir { background: var(--panel2); border: 1px solid var(--line); color: var(--text);
   border-radius: var(--radius); padding: 5px 8px; font: inherit; font-size: var(--fs-sm); }
 .vr-workdir { min-width: 260px; }
 .vr-ip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

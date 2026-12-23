@@ -3302,8 +3302,8 @@ and **standing instructions** — empty, the global settings apply. Resolution i
 value wins, and the repository's sheet says where each value comes from.
 
 What a group also carries: a **review rule** can be limited to it (it applies to every member,
-present and future), and a **verifier** can cover it as a whole (in worktree mode — “in place” and
-its consent stay line by line, a machine's folder is not declared for twenty repositories).
+present and future), and a **verifier** can cover it as a whole (in worktree mode — “in place” needs
+one folder per repository, which a group cannot give: an in-place verifier covers no group).
 Wherever repositories are picked — a multi-repository session, a Git action, a verifier's coverage
 — **one chip per group** adds or ticks all its members.
 
@@ -3686,14 +3686,19 @@ verification are prepared. The other covered repositories configured *in place* 
 read **read-only** and appear as **context** in the report (with a ⚠ if they are off their default branch or
 modified): a green obtained thanks to a neighbour left on an old branch must not go unnoticed.
 
-### Two modes, repository by repository
+### Two modes, one for the whole verifier
+
+The mode is chosen **once**, above the covered repositories: it applies to all of them. In *in place*, each ticked
+repository then gives **its** directory on its line, and the checkout permission is ticked once for all; groups are
+only covered in *worktree*. A verifier from before this rule, mixing both, opens in the majority's mode with a warning
+naming the repositories that will change — nothing moves until you save.
 
 - **worktree** (the default) — Mergerie creates a detached `git worktree` under `data/worktrees/`, removes
   it after the run, and collects the orphans at startup. Nothing you have on your machine is touched.
 - **in place** — the run happens in **your** working directory. Useful when the test environment cannot be
   recreated (a local database, containers already warm, `node_modules` installed). Three guard rails, in
-  this order: **explicit consent** (*I allow checking out into this directory*, ticked by default, untick it to
-  refuse the line), the repository's **identity** checked (the directory's `origin`
+  this order: **explicit consent** (*I allow checking out into these directories*, ticked by default, untick it to
+  refuse saving), the repository's **identity** checked (the directory's `origin`
   must be the repository's), and a **flat refusal if TRACKED files have been modified** — never an automatic
   `stash`. Every directory of the run is checked before any is prepared: several refused, one refusal naming
   them all. **Untracked** files do not block: they are in no commit, the detached checkout does not touch

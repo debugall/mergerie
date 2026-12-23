@@ -76,7 +76,7 @@ describe('Combo — le menu ne se fait ni rogner ni détacher', { skip: dispo ? 
     await page.waitForSelector('#verifierRepoBox .vr-row');
     const ligne = page.locator('#verifierRepoBox .vr-row').nth(indexLigne);
     if (!(await ligne.locator('.vr-pick').isChecked())) await ligne.locator('.vr-pick').check();
-    await ligne.locator('.vr-mode').selectOption('in_place');
+    await page.locator('#verifierModeBox input[value="in_place"]').check();
     // C'est ce mode qui fait apparaître le combo : on attend l'effet, pas un délai.
     await ligne.locator('.vr-local-combo .cb-search').waitFor();
     // Défiler la liste jusqu'en bas : c'est là que le menu manquait de place.
