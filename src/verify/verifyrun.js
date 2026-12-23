@@ -270,7 +270,7 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
      elle rejoue les vérificateurs entiers (les tests écrits vivent dans les dossiers qu'ils jouent déjà). */
   env.MERGERIE_SCENARIO = '';
   const fin = Date.now() + Math.max(1, verifier.timeout_s) * 1000;   // budget GLOBAL
-  const multi = repos.length > 1;
+  const multi = repos.filter((r) => !r.global_seul).length > 1;
   // Par dépôt : l'instant d'avant sa première commande (le rapport lu doit être le nôtre), ses
   // résultats, et s'il a déjà échoué (ses commandes suivantes ne tournent plus).
   const etat = new Map(repos.map((r) => [r.name, { debut: Date.now(), resultats: [], echoue: false }]));
@@ -339,7 +339,7 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
   for (const ligne of lignes) {
     if (ligne.scope === 'global') {
       if (echec) { onLog(t('log.verify.cmd-global-skipped', { cmd: ligne.command })); continue; }
-      const r = ligne.repo_id ? repos.find((x) => x.repo_id === ligne.repo_id) : repos[0];
+      const r = ligne.repo_id ? repos.find((x) => x.repo_id === ligne.repo_id) : (repos.find((x) => !x.global_seul) || repos[0]);
       if (!r) {
         const projet = (db.prepare('SELECT project FROM repo WHERE id = ?').get(ligne.repo_id) || {}).project || `#${ligne.repo_id}`;
         return { erreur: t('err.verify.global-repo-absent', { cmd: ligne.command, project: projet }) };
@@ -352,6 +352,8 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
     }
     for (const r of repos) {
       const e = etat.get(r.name);
+      // Hors de la session, préparé pour une commande « une fois » qui le désigne : les commandes de dépôt n'y vont pas.
+      if (r.global_seul) continue;
       if (e.echoue) continue;
       if (multi) onLog(`— ${r.name}`);
       const res = await executer(ligne, r, { globale: false });
@@ -360,7 +362,8 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
     }
   }
 
-  const details = repos.map((r) => {
+  // Un dépôt hors session où rien n'a tourné n'a pas de rapport de tests à lire.
+  const details = repos.filter((r) => !r.global_seul || etat.get(r.name).resultats.length).map((r) => {
     const e = etat.get(r.name);
     return detailDesTests(verifier, r.dir, e.resultats, onLog, multi ? r.name : null, e.debut);
   });
@@ -919,13 +922,13 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
         const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
         // Tel quel : le même état pour la base et la tête — il ne bouge pas entre les deux.
         if (c.tel_quel && c.workdir) {
-          repos.push({ repo_id: repo.id, name: repo.project, dir: c.workdir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true });
+          repos.push({ repo_id: repo.id, name: repo.project, dir: c.workdir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true, global_seul: !!c.global_seul });
           continue;
         }
         if (c.tel_quel) {
           const dir = await ajouterWorktree(cfg, repo, c.head_sha, noter, { sansFetch: true });
           aNettoyer.push({ clone: git.cloneDirFor(cfg, repo), dir });
-          repos.push({ repo_id: repo.id, name: repo.project, dir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true });
+          repos.push({ repo_id: repo.id, name: repo.project, dir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true, global_seul: !!c.global_seul });
           continue;
         }
         if (c.mode === 'in_place') {

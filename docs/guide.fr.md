@@ -1179,7 +1179,13 @@ sur la **base** de la session, puis — vert — sur sa **branche** :
 - **Tous les vérificateurs sont proposés**, qu'ils couvrent les dépôts de la session ou non : les dépôts de
   la session qu'il ne couvre pas sont mis sur la base ou la branche, selon le côté, dans ton **clone local**
   (Réglages → Dépôts → répertoires locaux) le temps du run, puis remis.
-- **Un dépôt hors de la session qu'un vérificateur couvre** (celui des tests, une bibliothèque voisine) est
+- **Les commandes « dans chaque dépôt » ne tournent que dans les dépôts de la session.** Un vérificateur qui
+  couvre A, B et C, dans une session sur A et B, lance `npm test` dans A et B — jamais dans C. Un dépôt hors
+  session qu'il couvre n'est préparé que si une commande « une fois » le désigne (`docker compose up` dans le
+  dépôt d'infra), et il ne reçoit qu'elle. Le dépôt de tests où l'étape tests a écrit, lui, reçoit les commandes
+  de chaque dépôt. Un vérificateur qui ne couvre **aucun** dépôt de la session (un dépôt de tests qui joue les
+  projets mis en position) garde ses dépôts : c'est eux qu'il vérifie.
+- **Un dépôt hors de la session qu'un vérificateur vérifie ainsi** (celui des tests, une bibliothèque voisine) est
   pris **tel quel** : ni fetch, ni checkout, ni remise en place — la même chose pour la base et la branche.
   *In place*, dans le dossier déclaré au vérificateur, sur sa branche et son commit du moment, modifications
   non commitées comprises (un dossier modifié n'est pas refusé : rien n'est déplacé). *Worktree*, dans ton

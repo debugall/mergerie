@@ -1,7 +1,9 @@
 'use strict';
 /* LA CHAÎNE DE VALIDATION PREND TEL QUEL UN DÉPÔT HORS SESSION. Un vérificateur couvre le dépôt de la session (A)
- * et un voisin (B) qui n'en fait pas partie. B n'est plus mis sur sa branche par défaut : il est lu dans l'état où il
- * est, sans fetch, sans checkout, sans restauration — base et branche.
+ * et un voisin (B) qui n'en fait pas partie. Ses commandes « dans chaque dépôt » ne vont que dans A ; B n'est préparé
+ * que pour une commande « une fois » qui le désigne. Il n'est plus mis sur sa branche par défaut : il est lu dans
+ * l'état où il est, sans fetch, sans checkout, sans restauration — base et branche.
+ *   — non désigné : jamais préparé, rien n'y tourne ;
  *   — en place : dans le dossier déclaré, sur sa branche locale, modifications non commitées comprises ; le dossier
  *     n'a pas bougé après la passe, et le journal dit ce qui a été vu ;
  *   — worktree avec un clone local (sous une racine déclarée) : dans ce clone, tel quel ;
@@ -39,8 +41,10 @@ describe('Chaîne de validation : un dépôt hors session pris tel quel', () => 
   };
   const journal = (verifs) => verifs.map((v) => v.log_excerpt || '').join('\n');
   const cibleB = (v) => JSON.parse(v.targets_json).find((c) => c.repo_id === bId);
-  const verifier = (ligneB) => app.api('PUT', `/api/verifiers/${vId}`, {
-    name: 'voisin', kind: 'commands', commands: [path.join(bin, 'v.sh')], timeout_s: 60, run_base: 0,
+  // Dans chaque dépôt (A seulement), puis une fois dans B.
+  const commandes = () => [path.join(bin, 'v.sh'), { command: path.join(bin, 'v.sh'), scope: 'global', repo_id: bId }];
+  const verifier = (ligneB, cmds = commandes()) => app.api('PUT', `/api/verifiers/${vId}`, {
+    name: 'voisin', kind: 'commands', commands: cmds, timeout_s: 60, run_base: 0,
     repos: [{ repo_id: aId, mode: 'worktree' }, { repo_id: bId, ...ligneB }],
   });
 
@@ -67,7 +71,7 @@ echo "$(test -f A.txt && echo A)$(test -f B.txt && echo B)|$(pwd -P)|$(git rev-p
 exit 0
 `, { mode: 0o755 });
     vId = (await app.api('POST', '/api/verifiers', {
-      name: 'voisin', kind: 'commands', commands: [path.join(bin, 'v.sh')], timeout_s: 60, run_base: 0,
+      name: 'voisin', kind: 'commands', commands: commandes(), timeout_s: 60, run_base: 0,
       repos: [{ repo_id: aId, mode: 'worktree' }, { repo_id: bId, mode: 'in_place', workdir: monB, checkout_allowed: true }],
     })).body.id;
   });
@@ -77,7 +81,8 @@ exit 0
     const avant = git(monB, ['rev-parse', 'HEAD']);
     const verifs = await passe();
     const vus = deB();
-    assert.ok(vus.length >= 2, 'B vu à la base et à la branche');
+    // Une fois par côté, par la commande « une fois » : la commande « dans chaque dépôt » n'y est pas allée.
+    assert.equal(vus.length, 2, 'B vu à la base et à la branche, une fois chacune');
     for (const x of vus) {
       assert.equal(x.dir, fs.realpathSync(monB), 'dans mon dossier');
       assert.equal(x.branche, 'ma-branche', 'sur ma branche, pas sur la branche par défaut');
@@ -122,5 +127,15 @@ exit 0
     }
     assert.notEqual(vu, git(b.bare, ['rev-parse', 'main']));
     assert.match(journal(verifs), /grp\/b \(hors session\) : pas de clone local, pris tel quel dans le clone de Mergerie, .* sans fetch/);
+  });
+
+  /* LE CAS COURANT : un vérificateur couvre plusieurs dépôts, la session n'en touche qu'un. La commande « dans chaque
+     dépôt » ne tourne que dans celui de la session ; l'autre n'est ni préparé ni touché. */
+  test('non désigné par une commande « une fois » : le voisin hors session n’est pas vérifié', async () => {
+    assert.equal((await verifier({ mode: 'worktree' }, [path.join(bin, 'v.sh')])).status, 200);
+    const verifs = await passe();
+    assert.equal(deB().length, 0, 'rien n’a tourné dans B');
+    assert.ok(deA().length >= 2, 'A vérifié à la base et à la branche');
+    for (const v of verifs) assert.equal(cibleB(v), undefined, 'B ne fait pas partie de la vérification');
   });
 });

@@ -366,7 +366,7 @@ app.post('/api/verifications/:id/relaunch', wrap((req, res) => {
   const mrIds = [...new Set(avant.map((c) => c.mr_id).filter(Boolean))];
   // Un dépôt pris tel quel (chaîne de validation, hors session) le reste à la relance : relu là où il est, pas rapatrié.
   const telsQuels = avant.filter((c) => c.tel_quel).map((c) => ({ repo_id: c.repo_id, mr_id: null, head_sha: null, base_sha: null,
-    branch: null, tag: null, mode: 'worktree', tel_quel: true, workdir: c.workdir || null }));
+    branch: null, tag: null, mode: 'worktree', tel_quel: true, workdir: c.workdir || null, ...(c.global_seul ? { global_seul: true } : {}) }));
   const autres = avant.filter((c) => !c.tel_quel);
   const cibles = mrIds.length ? ciblesDepuisMrs(mrIds)
     : [...(autres.length ? ciblesDepuisBranches(autres.map((c) => (c.tag ? { repo_id: c.repo_id, tag: c.tag } : { repo_id: c.repo_id, branch: c.branch }))) : []), ...telsQuels];

@@ -128,15 +128,24 @@ async function preparerCote(verifier, taskId, quoi, { tests = [] } = {}) {
     const ref = quoi === 'base' ? `origin/${refDe(p)}` : p.commit_sha;
     cibles.push({ repo_id: p.repo_id, mr_id: null, head_sha: ref, base_sha: null, branch: refDe(p), tag: null, mode: 'worktree' });
   }
+  /* LE VÉRIFICATEUR COUVRE DES DÉPÔTS DE LA SESSION : ses commandes « dans chaque dépôt » ne tournent que là (et dans
+     le dépôt de tests où l'étape tests a écrit). Un autre dépôt qu'il couvre n'est préparé que si une commande
+     « une fois » le désigne, et il ne reçoit qu'elle (`global_seul`). Il n'en couvre AUCUN (un dépôt de tests qui joue
+     les projets de la session mis en position) : ses dépôts restent ce qu'il vérifie, comme avant. */
+  const couvreSession = cibles.length > 0;
+  const designes = new Set(db.prepare("SELECT repo_id FROM verifier_command WHERE verifier_id = ? AND scope = 'global' AND repo_id IS NOT NULL")
+    .all(verifier.id).map((x) => x.repo_id));
   for (const repoId of couverts.keys()) {
     if (siens.some((p) => p.repo_id === repoId)) continue;
     if (!db.prepare('SELECT 1 FROM repo WHERE id = ?').get(repoId)) continue;
     // Un dépôt de tests où l'étape tests a écrit : la branche de la session, poussée, à son commit.
     const d = tests.find((x) => x.repo_id === repoId);
     if (d) { cibles.push({ repo_id: repoId, mr_id: null, head_sha: d.sha_final || d.sha_depart, base_sha: null, branch: d.branche, tag: null, mode: 'worktree' }); continue; }
+    if (couvreSession && !designes.has(repoId)) continue;
     /* UN DÉPÔT HORS SESSION : pris TEL QUEL — ni fetch, ni checkout, ni restauration. La chaîne vérifie la session ;
        un voisin qu'elle ne touche pas est lu dans l'état où il est (`verifyrun`, `tel_quel`), base et branche. */
-    cibles.push({ repo_id: repoId, mr_id: null, head_sha: null, base_sha: null, branch: null, tag: null, mode: 'worktree', tel_quel: true });
+    cibles.push({ repo_id: repoId, mr_id: null, head_sha: null, base_sha: null, branch: null, tag: null, mode: 'worktree', tel_quel: true,
+      ...(couvreSession ? { global_seul: true } : {}) });
   }
   if (!cibles.length) throw new Error(t('err.plan.verifier-covers-none', { name: verifier.name }));
   /* Où le lire : en place, le dossier déclaré au vérificateur ; sinon le clone local de l'utilisateur, sous une racine

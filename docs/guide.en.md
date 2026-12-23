@@ -1140,7 +1140,13 @@ without unticking). Chosen, it **replaces** `Verify afterwards` and ticks auto-p
 - **Every verifier is offered**, whether it covers the session's repositories or not: the session's
   repositories it does not cover are put on the base or the branch, depending on the side, in your
   **local clone** (Settings → Repositories → local directories) for the run, then put back.
-- **A repository outside the session that a verifier covers** (the test repository, a neighbouring library)
+- **Per-repository commands run only in the session's repositories.** A verifier covering A, B and C, in a
+  session on A and B, runs `npm test` in A and B — never in C. A repository outside the session that it covers
+  is prepared only when a *once* command names it (`docker compose up` in the infra repository), and gets only
+  that command. The test repository the tests step wrote into does get the per-repository commands. A verifier
+  covering **none** of the session's repositories (a test repository playing the projects put in position) keeps
+  its repositories: they are what it verifies.
+- **A repository outside the session that a verifier works in this way** (the test repository, a neighbouring library)
   is taken **as is**: no fetch, no checkout, nothing put back — the same for the base and the branch. *In
   place*, in the directory declared to the verifier, on its current branch and commit, uncommitted changes
   included (a modified directory is not refused: nothing is moved). *Worktree*, in your local clone if one
