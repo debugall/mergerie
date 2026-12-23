@@ -214,16 +214,36 @@ describe('Git → Dépôt local → Historique → Squasher', { skip: dispo ? fa
     assert.match(f.body.push.erreur, /refusé/);
     assert.equal(sujets()[0], 'q', 'le squash est fait en local');
     assert.equal(distantSha('feat'), leur, 'le distant garde le commit de l’autre');
-    // Pousser en forçant sans avoir actualisé : la lease (le suivi distant, périmé) refuse encore.
-    const p = await app.api('POST', '/api/git/atelier/pousser', { root_id: idRacine, name: 'proj', forcer: true });
+    // Un push forcé non confirmé (sans cible ni commit attendu) ou confirmé sur un autre commit : refusé.
+    const pousserForce = (extra) => app.api('POST', '/api/git/atelier/pousser', { root_id: idRacine, name: 'proj', forcer: true, ...extra });
+    let p = await pousserForce({});
     assert.equal(p.status, 409, JSON.stringify(p.body));
+    assert.match(p.body.error, /a changé depuis ta confirmation/);
+    const suivi = g('rev-parse', 'origin/feat');
+    p = await pousserForce({ cible: 'origin/feat', lease: 'f'.repeat(40) });
+    assert.equal(p.status, 409);
+    // Confirmé sur le suivi périmé : la lease (ce commit) ne correspond plus au distant, git refuse.
+    p = await pousserForce({ cible: 'origin/feat', lease: suivi });
+    assert.equal(p.status, 409, JSON.stringify(p.body));
+    assert.match(p.body.error, /push forcé sur origin\/feat a été refusé/);
     assert.equal(distantSha('feat'), leur);
-    // Après actualisation, l'écran propose le push forcé sur la branche divergée, et il passe.
+    // Actualisé : le distant a « z », que la branche n'a pas. Un squash suivi d'un push forcé l'effacerait : refusé avant tout.
     g('fetch', '-q', 'origin');
+    const head = g('rev-parse', 'HEAD'); const st = g('status', '--porcelain');
+    const p1 = g('rev-parse', 'HEAD^');   // « p1 » réécrit par le squash précédent, poussé en forçant
+    const ap = await app.api('POST', '/api/git/atelier/squash/apercu', { root_id: idRacine, name: 'proj', shas: [p1, f.body.sha] });
+    assert.equal(ap.status, 200, JSON.stringify(ap.body));
+    assert.equal(ap.body.forcer.retard, true);
+    const enRetard = await app.api('POST', '/api/git/atelier/squash', { root_id: idRacine, name: 'proj', shas: [p1, f.body.sha], message: 'x', pousses: true, forcer: true });
+    assert.equal(enRetard.status, 409, JSON.stringify(enRetard.body));
+    assert.match(enRetard.body.error, /a des commits que ta branche n’a pas/);
+    rienNaBouge(head, st);
+    // L'écran propose le push forcé sur la branche divergée, en nommant le commit remplacé, et il passe.
     await recharger();
     await page.locator('#atlPousser').click();
     await page.waitForSelector('#confirmModal:not([hidden])');
     assert.match(await page.locator('#confirmTitle').textContent(), /Pousser en forçant sur origin\/feat/);
+    assert.match(await page.locator('#confirmText').textContent(), new RegExp(`aujourd’hui sur ${leur.slice(0, 7)}`));
     await page.locator('#confirmOk').click();
     await surDisque(() => distantSha('feat') === g('rev-parse', 'HEAD'), 'poussé en forçant');
   });
@@ -236,9 +256,15 @@ describe('Git → Dépôt local → Historique → Squasher', { skip: dispo ? fa
     assert.equal(r.status, 409, JSON.stringify(r.body));
     assert.match(r.body.error, /branche par défaut du distant/);
     rienNaBouge(head, st);
-    const p = await app.api('POST', '/api/git/atelier/pousser', { root_id: idRacine, name: 'proj', forcer: true });
+    const pousserMain = () => app.api('POST', '/api/git/atelier/pousser', { root_id: idRacine, name: 'proj', forcer: true, cible: 'origin/main', lease: g('rev-parse', 'origin/main') });
+    let p = await pousserMain();
     assert.equal(p.status, 409);
     assert.match(p.body.error, /branche par défaut/);
+    // Sans `origin/HEAD` en local, on le demande au distant : toujours refusé.
+    g('symbolic-ref', '-d', 'refs/remotes/origin/HEAD');
+    p = await pousserMain();
+    assert.equal(p.status, 409);
+    assert.match(p.body.error, /branche par défaut du distant/);
   });
 
   test('aucune erreur JavaScript', () => {

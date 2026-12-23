@@ -72,7 +72,12 @@ async function preparer(dir, shas, { pousses = false } = {}) {
   const dessus = chaine.slice(index.get(plusAncien));
   // Un push forcé n'a de sens que si la branche suivie contient déjà ce qu'on réécrit.
   const aForcer = !!(pousseSurDistant.size && cible && distantes.includes(cible.nom));
-  return { st, choisis, base: parents[0], dessus, pousses: [...pousseSurDistant], distantes, cible, aForcer };
+  /* EN RETARD : le distant a des commits que la branche locale n'a pas (la lease n'est pas un ancêtre de HEAD). Les
+     forcer après le squash les effacerait sans qu'on les ait vus : le push forcé est refusé — tirer d'abord. */
+  const retard = aForcer && cible.lease
+    ? await A.g(dir, ['merge-base', '--is-ancestor', cible.lease, 'HEAD']).then(() => false, () => true) : false;
+  return {
+    retard, st, choisis, base: parents[0], dessus, pousses: [...pousseSurDistant], distantes, cible, aForcer };
 }
 
 const messageDe = async (dir, sha) => (await A.g(dir, ['show', '-s', '--format=%B', sha])).stdout.replace(/\s+$/, '');
@@ -81,7 +86,7 @@ const messageDe = async (dir, sha) => (await A.g(dir, ['show', '-s', '--format=%
  *  message proposé (les messages bout à bout, comme git), et combien de commits non choisis seront rejoués après. */
 async function apercu(rootId, name, shas) {
   const dir = A.dossier(rootId, name);
-  const { choisis, dessus, pousses, distantes, cible, aForcer } = await preparer(dir, shas, { pousses: true });
+  const { choisis, dessus, pousses, distantes, cible, aForcer, retard } = await preparer(dir, shas, { pousses: true });
   const commits = [];
   for (const sha of choisis) {
     // eslint-disable-next-line no-await-in-loop
@@ -97,7 +102,7 @@ async function apercu(rootId, name, shas) {
     // Déjà poussés : combien, où, et le push forcé proposé (sur la branche suivie seulement).
     pousses: pousses.length,
     distantes,
-    forcer: aForcer ? { cible: cible.nom } : null,
+    forcer: aForcer ? { cible: cible.nom, retard, defaut: cible.defaut } : null,
   };
 }
 
@@ -107,7 +112,11 @@ async function squasher(rootId, name, { shas, message, pousses = false, forcer =
   if (!texte.trim()) throw refus('err.atelier.squash-message', null, 400);
   if (texte.length > MESSAGE_MAX) throw refus('err.atelier.squash-message', null, 400);
   return A.verrou(dir, async () => {
-    const { st, choisis, base, dessus, cible, aForcer } = await preparer(dir, shas, { pousses });
+    const { st, choisis, base, dessus, cible, aForcer, retard } = await preparer(dir, shas, { pousses });
+    // Refusé AVANT de réécrire : un push forcé qui effacerait des commits distants jamais vus ici, ou vers une branche
+    // dont on ne sait pas si c'est la branche par défaut du distant.
+    if (forcer && aForcer && retard) throw refus('err.atelier.force-behind', { ref: cible.nom });
+    if (forcer && aForcer && cible.defaut === null) throw refus('err.atelier.force-default-unknown', { ref: cible.nom });
     const pris = new Set(choisis);
     const autres = dessus.filter((c) => !pris.has(c));
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mergerie-squash-'));

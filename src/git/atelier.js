@@ -179,6 +179,8 @@ async function etat(rootId, name) {
   st.origin = await aOrigin(dir);
   st.web = await lienForge(dir, st.origin ? 'origin' : st.remote);
   Object.assign(st, await brancheS(dir));
+  // Le commit du suivi distant : un push forcé confirmé à l'écran porte celui-ci, et rien d'autre (`pousser`).
+  st.upstreamSha = st.upstream ? await g(dir, ['rev-parse', '--verify', '-q', '@{u}']).then((r) => r.stdout.trim(), () => null) : null;
   /* HEAD détachée (après « Se placer sur ce commit ») : l'écran propose d'en sortir, vers la
      branche d'où l'on venait d'abord. */
   if (st.detached) {
@@ -607,8 +609,9 @@ async function commiter(rootId, name, message, paths) {
 
 /* OÙ UN PUSH FORCÉ IRAIT : le distant et la branche suivis par la branche courante (config `branch.<b>.remote` /
    `.merge`), le commit que l'on croit y trouver (le suivi distant, `@{u}`) — c'est la LEASE : si le distant a bougé
-   depuis le dernier fetch, git refuse —, et `defaut` quand c'est la branche par défaut du distant (`<distant>/HEAD`),
-   qu'on ne force jamais d'ici. `null` sans branche suivie. */
+   depuis le dernier fetch, git refuse —, et `defaut` quand c'est la branche par défaut du distant, qu'on ne force
+   jamais d'ici. FERMÉ PAR DÉFAUT : `<distant>/HEAD` d'abord, sinon on le demande au distant (`ls-remote --symref`) ;
+   introuvable, `defaut` vaut `null` (inconnu) et le push forcé est refusé. `null` sans branche suivie. */
 async function cibleForcee(dir, branche) {
   const conf = async (cle) => ((await g(dir, ['config', '--get', `branch.${branche}.${cle}`]).catch(() => null)) || { stdout: '' }).stdout.trim();
   const remote = await conf('remote');
@@ -616,8 +619,12 @@ async function cibleForcee(dir, branche) {
   if (!remote || remote === '.' || !merge.startsWith('refs/heads/')) return null;
   const suivi = `refs/remotes/${remote}/${merge.slice('refs/heads/'.length)}`;
   const lease = await g(dir, ['rev-parse', '--verify', '-q', suivi]).then((r) => r.stdout.trim(), () => null);
+  const nom = `${remote}/${merge.slice('refs/heads/'.length)}`;
   const tete = await g(dir, ['symbolic-ref', '-q', `refs/remotes/${remote}/HEAD`]).then((r) => r.stdout.trim(), () => '');
-  return { remote, merge, lease, nom: `${remote}/${merge.slice('refs/heads/'.length)}`, defaut: tete === suivi };
+  if (tete) return { remote, merge, lease, nom, defaut: tete === suivi };
+  const r = await g(dir, ['ls-remote', '--symref', '--', remote, 'HEAD']).catch(() => null);
+  const m = r && /^ref:\s+(refs\/heads\/\S+)\s+HEAD$/m.exec(r.stdout);
+  return { remote, merge, lease, nom, defaut: m ? m[1] === merge : null };
 }
 
 /* LE PUSH FORCÉ, sous le verrou de l'appelant : `--force-with-lease` sur le commit attendu — jamais `--force` —, et
@@ -626,6 +633,7 @@ async function pousserForceSansVerrou(dir, branche, cible = null) {
   const c = cible || await cibleForcee(dir, branche);
   if (!c) throw erreur('err.atelier.no-upstream');
   if (c.defaut) throw erreur('err.atelier.force-default', { ref: c.nom }, 409);
+  if (c.defaut === null) throw erreur('err.atelier.force-default-unknown', { ref: c.nom }, 409);
   const bail = c.lease ? `--force-with-lease=${c.merge}:${c.lease}` : `--force-with-lease=${c.merge}`;
   try {
     const r = await g(dir, ['push', bail, '--', c.remote, `HEAD:${c.merge}`]);
@@ -633,12 +641,20 @@ async function pousserForceSansVerrou(dir, branche, cible = null) {
   } catch (e) { throw Object.assign(new Error(t('err.atelier.force-failed', { ref: c.nom, raison: raison(e) })), { status: 409 }); }
 }
 
-async function pousser(rootId, name, { forcer = false } = {}) {
+/* `forcer` porte ce que l'écran a montré dans sa confirmation : la branche distante (`cible`) et son commit (`lease`).
+   Si l'une ou l'autre a changé depuis (autre suivi, actualisation entre-temps), refusé : l'utilisateur n'a pas confirmé
+   CE push-là. La lease est alors exactement le commit confirmé. */
+async function pousser(rootId, name, { forcer = false, cible = null, lease = null } = {}) {
   const dir = dossier(rootId, name);
   return verrou(dir, async () => {
     const st = await lireStatut(dir);
     if (st.detached || !st.branch) throw erreur('err.atelier.detached');
-    if (forcer) return pousserForceSansVerrou(dir, st.branch);
+    if (forcer) {
+      const c = await cibleForcee(dir, st.branch);
+      if (!c) throw erreur('err.atelier.no-upstream');
+      if (!cible || !lease || c.nom !== String(cible) || c.lease !== String(lease)) throw erreur('err.atelier.force-changed', { ref: c.nom }, 409);
+      return pousserForceSansVerrou(dir, st.branch, c);
+    }
     const remote = await aUnRemote(dir);
     if (!remote) throw erreur('err.atelier.no-remote');
     const args = st.upstream ? ['push'] : ['push', '-u', remote, st.branch];

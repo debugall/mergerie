@@ -60,7 +60,8 @@ async function atlSqOuvrir() {
       ${d.rejoues ? `<p class="converge-note">${svgIco('info')} <span>${esc(tr('git.atelier.sq.reorder', { n: d.rejoues, count: d.rejoues }))}</span></p>` : ''}
       ${d.pousses ? `<div class="atl-sq-pousses" role="alert">
         <p>${svgIco('alert')} <span>${esc(tr('git.atelier.sq.pushed-warn', { n: d.pousses, count: d.pousses, refs: d.distantes.join(', ') }))}</span></p>
-        ${d.forcer ? `<label class="atl-sq-forcer"><input type="checkbox" id="atlSqForcer" checked /> <span>${esc(tr('git.atelier.sq.force', { ref: d.forcer.cible }))}</span></label>`
+        ${d.forcer && (d.forcer.retard || d.forcer.defaut === null) ? `<p class="muted">${esc(tr(d.forcer.retard ? 'err.atelier.force-behind' : 'err.atelier.force-default-unknown', { ref: d.forcer.cible }))}</p>`
+    : d.forcer ? `<label class="atl-sq-forcer"><input type="checkbox" id="atlSqForcer" checked /> <span>${esc(tr('git.atelier.sq.force', { ref: d.forcer.cible }))}</span></label>`
     : `<p class="muted">${esc(tr('git.atelier.sq.no-force'))}</p>`}
       </div>` : ''}
       <label for="atlSqMessage" class="muted">${esc(tr('git.atelier.sq.message'))}</label>

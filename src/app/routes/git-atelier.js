@@ -41,7 +41,7 @@ app.post('/api/git/atelier/commit', wrap(async (req, res) => {
   res.json(await atelier.commiter(...projet(corps(req)), corps(req).message, corps(req).paths));
 }));
 app.post('/api/git/atelier/pousser', wrap(async (req, res) => {
-  res.json(await atelier.pousser(...projet(corps(req)), { forcer: corps(req).forcer === true }));
+  res.json(await atelier.pousser(...projet(corps(req)), { forcer: corps(req).forcer === true, cible: corps(req).cible || null, lease: corps(req).lease || null }));
 }));
 app.post('/api/git/atelier/tirer', wrap(async (req, res) => {
   res.json(await atelier.tirer(...projet(corps(req)), { mode: corps(req).mode || 'ff' }));

@@ -481,10 +481,10 @@ async function atlPousser(btn) {
   const forcer = !!(d.upstream && d.ahead && d.behind);
   if (forcer && !await confirmDialog({
     title: tr('git.atelier.force-title', { ref: d.upstream }),
-    text: tr('git.atelier.force-text', { ref: d.upstream, ahead: d.ahead, behind: d.behind }),
+    text: tr('git.atelier.force-text', { ref: d.upstream, ahead: d.ahead, behind: d.behind, sha: String(d.upstreamSha || '').slice(0, 7) }),
     confirmLabel: tr('git.atelier.force-push'),
   })) return;
-  const r = await atlGeste(btn, () => atlPost('pousser', forcer ? { forcer: true } : {}));
+  const r = await atlGeste(btn, () => atlPost('pousser', forcer ? { forcer: true, cible: d.upstream, lease: d.upstreamSha } : {}));
   if (!r) return;
   if (r.force) { toast(tr('git.atelier.force-pushed', { ref: r.cible })); ATL.logCharge = false; atlCharger({ silencieux: true }); return; }
   toast(tr(r.nouvelle ? 'git.atelier.pushed-new' : 'git.atelier.pushed', { branch: ATL.etat.branch }));
