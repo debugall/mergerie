@@ -316,9 +316,26 @@ async function versionAu(rootId, name, { sha, path: p } = {}) {
    conflit figure une fois par étage dans l'index : dédoublonné. */
 async function arbre(rootId, name) {
   const dir = A.dossier(rootId, name);
-  const { stdout } = await A.g(dir, ['ls-files', '-co', '--exclude-standard', '-z']);
-  const tous = [...new Set(stdout.split('\0').filter(Boolean))].sort();
+  const tous = [...new Set(await fichiersDe(dir, '', 0))].sort();
   return { fichiers: tous.slice(0, MAX_SUIVIS), tronque: tous.length > MAX_SUIVIS };
+}
+/* LES SOUS-MODULES INITIALISÉS SONT DES DOSSIERS : leurs fichiers (suivis et nouveaux) sont listés sous leur chemin,
+   récursivement (5 niveaux au plus). Un sous-module non initialisé, sans dépôt sur le disque, reste une entrée seule. */
+async function fichiersDe(dir, prefixe, profondeur) {
+  const { stdout } = await A.g(dir, ['ls-files', '-co', '--exclude-standard', '-z']);
+  const liste = stdout.split('\0').filter(Boolean);
+  const { stdout: etages } = await A.g(dir, ['ls-files', '-s', '-z']);
+  const sousModules = new Set(etages.split('\0').filter((l) => l.startsWith('160000 ')).map((l) => l.split('\t')[1]).filter(Boolean));
+  const out = [];
+  for (const f of liste) {
+    if (sousModules.has(f) && profondeur < 5 && fs.existsSync(path.join(dir, f, '.git'))) {
+      const dedans = await fichiersDe(path.join(dir, f), `${prefixe}${f}/`, profondeur + 1).catch(() => null);
+      if (dedans && dedans.length) { out.push(...dedans); continue; }
+    }
+    out.push(prefixe + f);
+    if (out.length > MAX_SUIVIS) break;
+  }
+  return out;
 }
 
 /* Le contenu d'un fichier : celui de la copie de travail, ou tel qu'il est sur une branche ou à

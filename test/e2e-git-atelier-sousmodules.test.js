@@ -127,6 +127,25 @@ describe('Git → Dépôt local → Sous-modules', { skip: dispo ? false : MSG_N
     assert.equal(a.enregistre.sha, sha['v1.1.0']);
   });
 
+  /* L'ONGLET FICHIERS DESCEND DANS LES SOUS-MODULES INITIALISÉS : leurs fichiers sous leur chemin, et leur contenu
+     s'ouvre. Un sous-module non initialisé n'a rien sur le disque : il reste une entrée. */
+  test('Fichiers : les fichiers d’un sous-module initialisé sont listés et s’ouvrent', async () => {
+    fs.writeFileSync(path.join(sub, 'nouveau.txt'), 'pas encore suivi\n');
+    const a = (await app.api('GET', `/api/git/atelier/arbre?root_id=${idRacine}&name=proj`)).body;
+    assert.ok(a.fichiers.includes('lib/sub/outil.js'), JSON.stringify(a.fichiers));
+    assert.ok(a.fichiers.includes('lib/sub/nouveau.txt'), 'un nouveau fichier du sous-module aussi');
+    assert.ok(!a.fichiers.includes('lib/sub'), 'le sous-module est un dossier, plus une entrée');
+    assert.ok(a.fichiers.includes('lib/autre'), 'non initialisé : une entrée seule');
+    const c = (await app.api('GET', `/api/git/atelier/contenu?root_id=${idRacine}&name=proj&path=${encodeURIComponent('lib/sub/outil.js')}`)).body;
+    assert.equal(c.texte, 'module.exports = 2;\n');
+    fs.rmSync(path.join(sub, 'nouveau.txt'));
+    await page.locator('#atlCorps .atl-onglets [data-atab="fichiers"]').click();
+    await page.locator('#atlArbQ').fill('outil');
+    await page.locator('#atlArbre .tree-file', { hasText: 'outil.js' }).click();
+    await page.waitForFunction(() => /module\.exports = 2/.test((document.querySelector('#atlArbDetail .atl-fich-code') || {}).textContent || ''));
+    await page.locator('#atlArbQ').fill('');
+  });
+
   test('l’onglet compte les sous-modules et montre chacun', async () => {
     const onglet = page.locator('#atlCorps .atl-onglets [data-atab="sousmodules"]');
     assert.match(await onglet.textContent(), /2/);

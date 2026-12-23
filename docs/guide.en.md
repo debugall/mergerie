@@ -2718,7 +2718,8 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     partial commit in the middle of a merge. The list of conflicts **stays in the message**, as PhpStorm does:
     the History tells which files were resolved by hand.
   - **Files** — **the repository tree** as it is on disk: tracked files and new non-ignored ones, folders
-    first. Each file in progress carries its badge (M, A, ?, U, D) and each folder the most urgent one of
+    first — those of **initialized submodules** included, under their path (a submodule that is not
+    initialized stays a single entry). Each file in progress carries its badge (M, A, ?, U, D) and each folder the most urgent one of
     its content; folders holding a change open by themselves, the others unfold on click (and stay as you
     left them). The **Find a file** field flattens the tree and searches like
     IntelliJ: the typed letters in order, not necessarily side by side (`packj` finds `package.json`), the

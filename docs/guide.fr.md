@@ -2838,7 +2838,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     liste des conflits **reste dans le message**, comme le fait PhpStorm : l'Historique dit quels fichiers ont
     été résolus à la main.
   - **Fichiers** — **l'arbre du dépôt** tel qu'il est sur le disque : les fichiers suivis et les nouveaux
-    non ignorés, dossiers d'abord. Chaque fichier en cours porte sa pastille (M, A, ?, U, D) et chaque
+    non ignorés, dossiers d'abord — ceux des **sous-modules initialisés** compris, sous leur chemin (un
+    sous-module non initialisé reste une entrée seule). Chaque fichier en cours porte sa pastille (M, A, ?, U, D) et chaque
     dossier celle de son contenu le plus urgent ; les dossiers qui contiennent un changement s'ouvrent
     seuls, les autres se déplient au clic (et restent comme on les a laissés). Le champ **Chercher un fichier** aplatit
     l'arbre et cherche comme IntelliJ : les lettres tapées dans l'ordre, pas forcément côte à côte
