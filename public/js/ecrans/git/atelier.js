@@ -251,6 +251,7 @@ function atlRendre() {
       ${onglet('modifs', tr('git.atelier.tab.changes'), d.files.length)}
       ${onglet('fichiers', tr('git.atelier.tab.files'), null)}
       ${onglet('recherche', tr('git.atelier.tab.search'), null)}
+      ${onglet('comparer', tr('git.atelier.tab.compare'), null)}
       ${onglet('stash', tr('git.atelier.tab.stash'), d.stashs)}
       ${d.sousModules ? onglet('sousmodules', tr('git.atelier.tab.submodules'), d.sousModules) : ''}
       ${onglet('chrono', tr('git.atelier.tab.timeline'), null)}
@@ -271,6 +272,7 @@ function atlRendreOnglet() {
   else if (ATL.onglet === 'sousmodules') atlSmRendre();
   else if (ATL.onglet === 'fichiers') atlArbRendre();
   else if (ATL.onglet === 'recherche') atlRechRendre();
+  else if (ATL.onglet === 'comparer') atlCmpRendre();
   else if (ATL.onglet === 'historique') atlLogRendre();
   else if (ATL.onglet === 'chrono') atlChronoRendre();
   else if (ATL.onglet === 'assistant') atlIaRendre();

@@ -2845,6 +2845,15 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     surlignée ; une ligne choisie affiche le fichier à droite, cette ligne marquée, et **Ouvrir dans
     Fichiers** l'ouvre dans l'onglet Fichiers. 50 lignes au plus par fichier, 1 000 en tout. Chaque dépôt
     ouvert garde sa recherche.
+  - **Comparer** — ta version face à une **autre branche, locale ou distante, ou un tag**, comme « Compare with
+    Branch… » d'IntelliJ. Choisis la référence dans la liste (avec recherche) ; **Copie de travail** (par défaut)
+    compare ce qui est sur le disque, modifications non commitées et fichiers nouveaux compris, **HEAD** le
+    dernier commit seulement. À gauche, l'**arbre des fichiers qui diffèrent** : dossiers repliables, une lettre
+    par fichier (**A** seulement chez toi, **D** seulement chez eux, **M** modifié, **R** renommé), un filtre qui
+    masque sans rien retirer du compte. Un clic sur un fichier l'ouvre **côte à côte** : ta version à gauche, la
+    leur à droite, lignes alignées et numérotées — vert ce que toi seul as, rouge ce qu'eux seuls ont, bleu ce
+    qui a changé des deux côtés. **↑ / ↓** sautent d'une différence à l'autre, **Inverser** échange les côtés.
+    Lecture seule : rien n'est modifié dans le dépôt. Chaque dépôt ouvert retient sa référence.
   - **Stash** — mettre tout de côté (avec ou sans les fichiers nouveaux, avec un message), la liste des
     stashs avec leur branche et leur âge, le contenu de chacun fichier par fichier, **Appliquer**,
     **Appliquer et retirer**, **Supprimer**. Un stash qui tombe en conflit **reste appliqué avec ses

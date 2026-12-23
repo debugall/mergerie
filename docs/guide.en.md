@@ -2723,6 +2723,15 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     `src/`, `!test/` to exclude). Found lines are grouped by file, the match highlighted; a picked line
     shows the file on the right with that line marked, and **Open in Files** opens it in the Files tab. At
     most 50 lines per file, 1,000 in all. Each open repository keeps its own search.
+  - **Compare** — your version against **another branch, local or remote, or a tag**, like IntelliJ's “Compare
+    with Branch…”. Pick the ref in the (searchable) list; **Working copy** (the default) compares what is on
+    disk, uncommitted changes and new files included, **HEAD** the last commit only. On the left, the **tree of
+    the files that differ**: collapsible folders, one letter per file (**A** only on your side, **D** only on
+    theirs, **M** modified, **R** renamed), a filter that hides without removing anything from the count. A
+    click on a file opens it **side by side**: your version on the left, theirs on the right, lines aligned and
+    numbered — green what only you have, red what only they have, blue what changed on both sides. **↑ / ↓**
+    jump from one difference to the next, **Swap** exchanges the sides. Read-only: nothing changes in the
+    repository. Each open repository remembers its ref.
   - **Stash** — stash everything (with or without new files, with a message), the list of stashes with
     their branch and age, each one's content file by file, **Apply**, **Apply and drop**, **Delete**. A
     stash that runs into a conflict **stays applied with its conflicts**, to be resolved in the three-pane

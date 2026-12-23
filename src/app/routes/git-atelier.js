@@ -10,6 +10,7 @@ const historique = require('../../git/atelier-historique');
 const fusion = require('../../git/atelier-fusion');
 const chrono = require('../../git/atelier-chrono');
 const recherche = require('../../git/atelier-recherche');
+const comparer = require('../../git/atelier-comparer');
 const sousModules = require('../../git/atelier-sousmodules-maj');
 const { mrsDuDossier } = require('../lib/mrs-dossier');
 
@@ -100,6 +101,16 @@ app.get('/api/git/atelier/diff-au', wrap(async (req, res) => {
 }));
 app.get('/api/git/atelier/version-au', wrap(async (req, res) => {
   res.json(await historique.versionAu(...projet(req.query), { sha: String(req.query.sha || ''), path: req.query.path }));
+}));
+// Comparer la copie de travail (ou HEAD) à une branche ou un tag : lecture seule.
+app.get('/api/git/atelier/comparer/refs', wrap(async (req, res) => {
+  res.json(await comparer.refs(...projet(req.query)));
+}));
+app.get('/api/git/atelier/comparer', wrap(async (req, res) => {
+  res.json(await comparer.comparer(...projet(req.query), { ref: req.query.ref, cote: req.query.cote }));
+}));
+app.get('/api/git/atelier/comparer/diff', wrap(async (req, res) => {
+  res.json(await comparer.diff(...projet(req.query), { ref: req.query.ref, cote: req.query.cote, path: req.query.path }));
 }));
 app.get('/api/git/atelier/arbre', wrap(async (req, res) => {
   res.json(await historique.arbre(...projet(req.query)));
