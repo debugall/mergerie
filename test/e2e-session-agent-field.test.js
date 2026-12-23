@@ -346,6 +346,25 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     await fermer();
   });
 
+  /* « PLANIFIER D'ABORD » N'EXISTE PAS POUR UN AGENT (le serveur l'ignore) : la case restait affichée, cochable, et la
+     session codait sans plan. Elle se retire avec un agent, revient quand on le retire. */
+  test('un agent de codage retire « Planifier d’abord », « Retirer l’agent » la rend', async () => {
+    const ag = (await app.api('POST', '/api/agents', { name: 'Codeur', kind: 'code' })).body;
+    const cree = (await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Corrige le bug', targets: [{ repo_id: repoId, branch: 'ai/plan-agent' }], agent_id: ag.id, plan_first: true,
+    })).body;
+    assert.equal(cree.plan_first, 0, 'le serveur ignore la case pour un agent');
+    await page.locator('nav button[data-tab="task"]').click();
+    // L'édition, ouverte comme le fait le bouton de la carte (la liste de codage regroupe ses lignes autrement).
+    await page.evaluate((id) => openTaskEdit(id), cree.id);
+    await page.waitForSelector('#taskModal:not([hidden])');
+    await page.locator('#taskAgentRow').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.querySelector('#taskPlanFirstRow').hidden === true);
+    await page.click('#taskAgentRetirer');
+    await page.waitForFunction(() => document.querySelector('#taskPlanFirstRow').hidden === false);
+    await fermer();
+  });
+
   test('un agent supprimé laisse son nom lisible, et le combo devient inerte', async () => {
     const cree = (await app.api('POST', '/api/agents', { name: 'Passager', kind: 'explore' })).body;
     const t = (await app.api('POST', '/api/tasks', {

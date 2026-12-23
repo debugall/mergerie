@@ -881,7 +881,9 @@ d'habitude. Le plan approuvé reste : **Plan approuvé**, sur la ligne du projet
 moment — même après dix suivis —, et la liste des itérations le marque *approuvé*. Hors dépôt, un dossier approuvé, codé et poussé ouvre sa merge request (et converge) **sans
 attendre les autres** dossiers encore *plan à approuver*. Relancer une session planifiée replanifie de zéro — sauf un dépôt ou dossier dont le plan approuvé a
 échoué au codage (la frise le montre *Plan ✓*, *Code* en échec) : **Lancer** ou **Continuer** le recode avec ce plan,
-sans le faire réapprouver. Avec
+sans le faire réapprouver. Avec « …puis converger » cochée aussi, le plan passe d'abord : **Approuver et coder**
+réalise le plan puis converge (push, merge request, boucle). Un agent choisi dans la modale retire la case — un run
+d'agent ne planifie pas d'abord. Avec
 Claude, la passe tourne dans son mode *plan* quoi que dise l'interrupteur sécurisé/yolo — c'est ce
 que la session demande, pas une restriction ; un autre backend suit la consigne, et la passe
 suivante repart de toute façon d'un clone propre.

@@ -369,7 +369,11 @@ app.post('/api/tasks/:id/run', wrap(async (req, res) => {
   /* Le lancement complet d'une session « …puis converger » converge : coder, pousser, ouvrir la MR, boucler. La case
      peut avoir été cochée après un premier lancement (à l'édition). Une fois la session convergée, une relance reste
      une relance — la convergence se redemande depuis la carte. */
-  if (tache.kind === 'code' && tache.converge_after && !targetIds && (tache.status === 'new' || !workflow.aConverge(tache))) {
+  /* « PLANIFIER D'ABORD » PASSE AVANT : tant que rien n'est codé, le lancement rend le plan ; la convergence suit
+     l'approbation (« Approuver et coder », runners/task.js). Sans cela, la convergence codait directement. */
+  const planAFaire = tache.kind === 'code' && tache.plan_first
+    && !db.prepare("SELECT 1 FROM task_target WHERE task_id = ? AND commit_sha IS NOT NULL AND commit_sha <> '' LIMIT 1").get(tache.id);
+  if (tache.kind === 'code' && tache.converge_after && !planAFaire && !targetIds && (tache.status === 'new' || !workflow.aConverge(tache))) {
     return res.json(jobs.startConvergeSessionJob(tache.id, parseConvergeOpts({})));
   }
   res.json(jobs.startTaskJob(tache.id, 'run', targetIds ? { targetIds } : {}));

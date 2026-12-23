@@ -99,6 +99,10 @@ function majLigneAgentSession() {
   const champ = $('#taskAgentBox [data-combo="taskAgentVal"]');
   if (champ) champ.disabled = true;
   row.hidden = !(h && (h.value || h.dataset.label)) || taskKind === 'local' || taskKind === 'ask';
+  /* Un agent choisi ne planifie pas d'abord (la session de son profil l'ignore, côté serveur) : la case se retire
+     plutôt que de rester cochée pour rien. Sans agent, elle revient pour les saveurs qui codent. */
+  const pf = $('#taskPlanFirstRow');
+  if (pf) pf.hidden = !row.hidden || (taskKind !== 'code' && taskKind !== 'local');
   majVisibiliteConnaissance();
 }
 function oublierAgentSession() {

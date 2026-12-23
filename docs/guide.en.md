@@ -850,7 +850,9 @@ remark included, then commits as usual. The approved plan stays: **Approved plan
 opens it again at any time — even ten follow-ups later —, and the iteration list marks it *approved*. Out of repo, a folder approved, coded and pushed opens its merge
 request (and converges) **without waiting for** the other folders still *plan to approve*. Relaunching a planned session plans again from scratch — except a repository or folder whose approved plan
 failed while coding (its strip shows *Plan ✓*, *Code* failed): **Run** or **Continue** codes it again with that plan,
-without approving it again. With Claude the pass runs in its *plan* mode whatever the
+without approving it again. With “…then converge” ticked too, the plan comes first: **Approve and code**
+carries it out then converges (push, merge request, loop). An agent chosen in the modal removes the box — an agent
+run does not plan first. With Claude the pass runs in its *plan* mode whatever the
 secure/yolo switch says — this is what the session asked for, not a restriction; another backend
 follows the instruction, and the next pass starts from a clean clone anyway.
 On a **local repo** session it is the same flow, **folder by folder**: each folder returns its plan (nothing

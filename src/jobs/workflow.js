@@ -372,7 +372,8 @@ function continuer(task, etapes, courante, cibles, chaine) {
       /* « …PUIS CONVERGER » PAS ENCORE FAIT : recoder seulement (`/run` avec des cibles) s'arrêtait au commit — ni push,
          ni MR, ni boucle. La convergence reprend tout : elle recode ce qui n'a pas de commit, garde le reste, pousse,
          ouvre la MR et boucle. */
-      if (task.converge_after && !aConverge(task)) return { action: 'converge' };
+      // Un PLAN en échec se refait (`code` → /run replanifie) : converger sauterait l'étape que la case demande.
+      if (task.converge_after && !aConverge(task) && e.cle !== 'plan') return { action: 'converge' };
       // Ceux en échec ; sinon ceux qui n'ont rien commité. Jamais tous d'office : ceux qui ont réussi n'ont rien à refaire.
       const enEchec = cibles.filter((c) => c.status === 'error').map((c) => c.id);
       const ids = enEchec.length ? enEchec

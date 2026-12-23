@@ -91,6 +91,34 @@ describe('Converger depuis une session de dev IA', () => {
     await waitForJobs(app.api);
   });
 
+  /* « PLANIFIER D'ABORD » + « …PUIS CONVERGER » : le lancement rend le plan et s'arrête — la convergence codait
+     directement, sans plan. L'approbation code le plan, puis la convergence prend la suite (push, MR, boucle). */
+  test('« Planifier d’abord » avec « …puis converger » : le plan d’abord, la convergence après l’approbation', async () => {
+    const { repoId } = await addRepo('plan', 'grp/plan');
+    const task = (await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Ajoute un endpoint /plan', plan_first: true, converge_after: true,
+      targets: [{ repo_id: repoId, branch: 'ai/plan', base_branch: 'main' }],
+    })).body;
+    assert.equal(task.plan_first, 1);
+    const job = await app.api('POST', `/api/tasks/${task.id}/run`, {});
+    assert.equal(job.body.kind, 'task', 'le premier lancement planifie, il ne converge pas');
+    await waitForJobs(app.api);
+    let lue = (await app.api('GET', `/api/tasks/${task.id}`)).body.task;
+    assert.equal(lue.status, 'planned', `la session attend l’approbation (${lue.last_error || ''})`);
+    assert.ok(!lue.targets[0].commit_sha && !lue.targets[0].mr_iid, 'rien n’est codé ni ouvert');
+    // Relancer avant d'approuver replanifie, toujours sans converger.
+    assert.equal((await app.api('POST', `/api/tasks/${task.id}/run`, {})).body.kind, 'task');
+    await waitForJobs(app.api);
+    const ok = await app.api('POST', `/api/tasks/${task.id}/approve-plan`, {});
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    await waitForJobs(app.api);
+    lue = (await app.api('GET', `/api/tasks/${task.id}`)).body.task;
+    assert.ok(lue.targets[0].commit_sha, `le plan approuvé est codé (${lue.last_error || ''})`);
+    assert.ok(lue.targets[0].mr_iid, 'la convergence a suivi : la MR est ouverte');
+    const mrRow = (await app.api('GET', '/api/mrs')).body.find((m) => m.project === 'grp/plan' && m.source_branch === 'ai/plan');
+    assert.equal((await app.api('GET', `/api/mrs/${mrRow.id}`)).body.convergence.status, 'converged');
+  });
+
   /* COCHÉE APRÈS COUP : une session lancée sans convergence, rouverte, « …puis converger » coché — le prochain
      « Lancer » complet converge, et la frise l'annonce dès l'enregistrement. */
   test('« …puis converger » coché sur une session déjà lancée : le prochain lancement complet converge', async () => {
