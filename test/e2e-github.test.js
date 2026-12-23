@@ -537,7 +537,12 @@ describe('GitHub de bout en bout', () => {
     assert.match(l.texte, /exit code 1/);
     assert.deepEqual(app.ghState.blobAuth, [null], 'le stockage signé ne voit pas le jeton');
     assert.ok(!l.texte.includes(app.ghState.token) && /not ok 1 - jeton \[secret masqué\]/.test(l.texte), 'le jeton de ce poste est masqué');
-    assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/7999/log`)).status, 400, 'un job sans journal : l’erreur de la forge');
+    assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/7999/log`)).status, 400, 'un job hors de la PR est refusé');
+    app.ghState.jobLogs['7777'] = 'journal d’un job d’une autre branche\n';
+    const ailleurs = await app.api('GET', `/api/mrs/${mrId}/ci/jobs/7777/log`);
+    assert.equal(ailleurs.status, 400);
+    assert.match(ailleurs.body.error, /pas \(ou plus\) dans le pipeline/);
+    assert.ok(!app.ghState.calls.some((c) => /\/actions\/jobs\/7777\/logs/.test(c.path)), 'la forge n’est même pas appelée');
     assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/..%2Fx/log`)).status, 400, 'un identifiant qui n’est pas un nombre est refusé');
   });
 
@@ -561,6 +566,12 @@ describe('GitHub de bout en bout', () => {
     assert.ok(posts(/\/actions\/runs\/(55|56)\/cancel$/).length >= 1, 'les runs qui tournent');
     assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer', job: '8002' })).status, 200);
     assert.equal(posts(/\/actions\/jobs\/8002\/rerun$/).length, 1);
+    // Un job hors de la tête de la PR ne se relance pas d'ici ; un job remis en file (8001, relancé plus haut) non plus.
+    const hors = await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer', job: '9999' });
+    assert.equal(hors.status, 400);
+    assert.ok(!app.ghState.calls.some((c) => /\/actions\/jobs\/9999\/rerun/.test(c.path)), 'aucun appel d’écriture');
+    app.ghState.checkRuns[sha].find((c) => c.id === 8001).status = 'in_progress';
+    assert.match((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer', job: '8001' })).body.error, /ne permet pas ce geste/);
     const refus = await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'annuler', job: '8002' });
     assert.equal(refus.status, 400);
     assert.match(refus.body.error, /annule le run/);
@@ -580,5 +591,18 @@ describe('GitHub de bout en bout', () => {
     assert.match(sans.body.error, /workflow_dispatch/);
     assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, {})).status, 400, 'GitHub exige un workflow');
     assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, { workflow: '../../x' })).status, 400, 'un workflow est un id ou un nom de fichier');
+
+    // Une PR venue d'un fork, ou d'origine inconnue : sa branche n'est pas dans ce dépôt, pas de nouveau pipeline.
+    const avant = app.ghState.dispatches.length;
+    try {
+      for (const fork of [1, null]) {
+        app.db.prepare('UPDATE mr SET is_fork = ? WHERE id = ?').run(fork, mrId);
+        assert.ok(!(await app.api('GET', `/api/mrs/${mrId}/ci`)).body.gestes.includes('nouveau'), `pas proposé (is_fork ${fork})`);
+        const r = await app.api('POST', `/api/mrs/${mrId}/ci/run`, { workflow: '301' });
+        assert.equal(r.status, 400);
+        assert.match(r.body.error, /fork/);
+      }
+      assert.equal(app.ghState.dispatches.length, avant, 'rien n’est déclenché');
+    } finally { app.db.prepare('UPDATE mr SET is_fork = 0 WHERE id = ?').run(mrId); }
   });
 });

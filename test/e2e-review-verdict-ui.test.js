@@ -237,6 +237,12 @@ describe('Menu Reviews — approuver, résoudre un fil, la CI de la forge', { sk
     await page.waitForFunction(() => /en attente/.test((document.querySelector('#ciCorps .rv-ci-verdict') || {}).textContent || ''));
     assert.match(await page.locator('#ciCorps .rv-ci-jobs').textContent(), /Pas encore de job/);
 
+    // Un job d'un autre pipeline du projet (une autre branche) ne se relance ni ne se lit d'ici.
+    app.state.pipelineJobs['999'] = [{ id: 950, name: 'main-deploy', stage: 'deploy', status: 'success' }];
+    app.state.jobTraces['950'] = 'journal de main\n';
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer', job: '950' })).status, 400);
+    assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/950/log`)).status, 400);
+    assert.equal(appels(/\/jobs\/950\//).length, 0, 'aucun appel d’écriture vers ce job');
     // L'API refuse un geste inconnu et des variables mal formées, sans appeler la forge.
     assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'supprimer' })).status, 400);
     assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, { variables: [{ key: 'a b', value: 'x' }] })).status, 400);

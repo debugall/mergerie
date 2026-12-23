@@ -466,6 +466,8 @@ Mergerie la lit, il ne la remplace pas.
   l'outil le dit sinon). Sur GitHub, les gestes portent sur les **runs** Actions : un job ne s'y annule
   pas seul. Ce sont des écritures : GitLab demande le scope `api` et le rôle Developer, GitHub un jeton
   qui écrit sur Actions (classique : `repo` ; fin : « Actions : Read and write ») — un refus le dit.
+  Seuls les jobs du pipeline de **cette** merge request se lisent et s'actionnent ; une merge request
+  venue d'un fork n'a pas de *Nouveau pipeline* (sa branche n'est pas dans le projet).
   Quand le pipeline **déclare une couverture de tests** (`coverage:` dans `.gitlab-ci.yml`), le
   pourcentage s'affiche à côté — celui de toute la suite, pas de ce diff, et le survol le dit ; GitHub n'en
   publie pas. Ce n'est pas le verdict de Mergerie, qui reste un autre badge, d'un autre mot.

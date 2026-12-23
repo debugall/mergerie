@@ -448,7 +448,9 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   inputs (GitHub — only a workflow that declares `workflow_dispatch` can be triggered by hand, and the tool
   says so otherwise). On GitHub the actions apply to Actions **runs**: a single job cannot be cancelled
   there. These are writes: GitLab needs the `api` scope and the Developer role, GitHub a token that writes
-  to Actions (classic: `repo`; fine-grained: “Actions: Read and write”) — a refusal says so. When the pipeline **declares a test coverage**
+  to Actions (classic: `repo`; fine-grained: “Actions: Read and write”) — a refusal says so. Only the
+  jobs of **this** merge request's pipeline can be read and acted on; a merge request from a fork has no
+  *New pipeline* (its branch is not in the project). When the pipeline **declares a test coverage**
   (`coverage:` in `.gitlab-ci.yml`), the percentage shows next to it — the whole suite's, not this
   diff's, and the hover says so; GitHub publishes none. It is not Mergerie's verdict, which stays a
   separate badge with a separate word.

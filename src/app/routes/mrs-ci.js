@@ -16,6 +16,24 @@ const { mrById, wrap } = require('../http');
 const masquesConfig = (cfg) => Object.entries(cfg || {})
   .filter(([k, v]) => /token|secret|password|pass$/i.test(k) && typeof v === 'string' && v.length >= 8).map(([, v]) => v);
 
+/* UN JOB DE CETTE MERGE REQUEST, PAS DU PROJET. Un id de job n'est qu'un nombre : sans ce contrôle, la page pouvait
+   lire le journal ou relancer n'importe quel job du projet (une autre branche, `main`). On relit le détail de la
+   MR à l'instant et l'on exige que le job y soit — et, pour un geste, qu'il le permette. Un appel de plus, au clic. */
+async function jobDeLaMr(client, cfg, mr, job, nom = null) {
+  const d = await client.pipelineDetail(cfg, mr.project, mr.iid, mr.current_sha);
+  const cible = (d.jobs || []).find((j) => j.id === String(job));
+  if (!cible) throw new Error(t('err.ci-job-hors-mr'));
+  if (nom && !(cible.gestes || []).includes(nom)) throw new Error(t('err.ci-geste-impossible', { name: cible.name }));
+  if (!nom && !cible.logs) throw new Error(t('err.ci-job-hors-mr'));
+  return cible;
+}
+
+/* UN NOUVEAU PIPELINE NE PART QUE POUR UNE MR DU PROJET LUI-MÊME. Celle d'un fork a sa branche dans le fork : lancer
+   « sur `source_branch` » dans le projet cible prendrait une branche homonyme d'ici — un autre code, peut-être posé
+   exprès. Origine inconnue (`is_fork` NULL, une ligne d'avant la colonne) : refusé aussi, la découverte suivante
+   la renseigne. Relancer ou annuler les jobs du pipeline DE la MR reste permis : ils lui sont attachés. */
+const surSonProjet = (mr) => mr.is_fork === 0;
+
 function mrOu404(req) {
   const mr = mrById(Number(req.params.id));
   if (!mr) throw new Error(t('err.mr-introuvable'));
@@ -25,7 +43,9 @@ function mrOu404(req) {
 app.get('/api/mrs/:id/ci', wrap(async (req, res) => {
   const mr = mrOu404(req);
   if (demoMode.isDemo()) return res.json(demoCi.detail(mr));   // les gestes simulés y sont relus (`demoCi.geste`)
-  res.json(await forge.clientFor(mr).pipelineDetail(getConfig(), mr.project, mr.iid, mr.current_sha));
+  const d = await forge.clientFor(mr).pipelineDetail(getConfig(), mr.project, mr.iid, mr.current_sha);
+  if (!surSonProjet(mr)) { d.gestes = (d.gestes || []).filter((g) => g !== 'nouveau'); d.fork = true; }
+  res.json(d);
 }));
 
 /* LES GESTES : relancer, annuler, lancer un job manuel, un nouveau pipeline sur la branche de la merge request.
@@ -64,9 +84,11 @@ app.post('/api/mrs/:id/ci/action', wrap(async (req, res) => {
   const fonction = job != null ? GESTES_JOB[nom] : GESTES_PIPELINE[nom];
   if (!fonction) throw new Error(t('err.ci-geste-inconnu'));
   if (job != null && !/^\d{1,20}$/.test(String(job))) throw new Error(t('err.ci-job-invalide'));
+  if (job != null && forge.forgeOf(mr) === 'github' && (nom === 'annuler' || nom === 'lancer')) throw new Error(t('err.ci-geste-github'));
   if (demoMode.isDemo()) return res.json(demoCi.geste(mr, nom, job));
   const client = forge.clientFor(mr);
   const cfg = getConfig();
+  if (job != null) await geste(mr, () => jobDeLaMr(client, cfg, mr, job, nom));
   const r = await geste(mr, () => (job != null ? client[fonction](cfg, mr.project, String(job)) : client[fonction](cfg, mr.project, mr.iid, mr.current_sha)));
   res.json({ ok: true, n: (r && r.n) || 1 });
 }));
@@ -80,6 +102,7 @@ app.get('/api/mrs/:id/ci/workflows', wrap(async (req, res) => {
 app.post('/api/mrs/:id/ci/run', wrap(async (req, res) => {
   const mr = mrOu404(req);
   if (!mr.source_branch) throw new Error(t('err.ci-sans-branche'));
+  if (!demoMode.isDemo() && !surSonProjet(mr)) throw new Error(t('err.ci-fork'));
   const variables = variablesDe((req.body || {}).variables);
   const workflow = (req.body || {}).workflow;
   if (demoMode.isDemo()) return res.json(demoCi.geste(mr, 'nouveau'));
@@ -92,6 +115,12 @@ app.get('/api/mrs/:id/ci/jobs/:job/log', wrap(async (req, res) => {
   const job = String(req.params.job || '');
   if (!/^\d{1,20}$/.test(job)) throw new Error(t('err.ci-job-invalide'));
   const cfg = getConfig();
-  const brut = demoMode.isDemo() ? demoCi.journal(mr, job) : await forge.clientFor(mr).jobLog(cfg, mr.project, job);
+  let brut;
+  if (demoMode.isDemo()) brut = demoCi.journal(mr, job);
+  else {
+    const client = forge.clientFor(mr);
+    await jobDeLaMr(client, cfg, mr, job);
+    brut = await client.jobLog(cfg, mr.project, job);
+  }
   res.json(nettoyerJournal(brut, { masques: masquesConfig(cfg) }));
 }));
