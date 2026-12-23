@@ -392,6 +392,12 @@ async function ajouterWorktree(cfg, repo, sha, onLog, { sansFetch = false } = {}
   ensureDir(WORKTREES_DIR);
   if (fs.existsSync(dir)) await retirerWorktree(clone, dir, onLog);
   await git.run('git', ['worktree', 'add', '--detach', dir, sha], { cwd: clone, onLog });
+  /* LES SOUS-MODULES DU WORKTREE, préparés par Mergerie avec SES moyens — le certificat (`GITLAB_CA_CERT`), le jeton
+     de forge, le contrôle des adresses sous politique — comme pour le dépôt principal. Une copie neuve ne les a pas, et
+     la commande du vérificateur, qui tourne avec un environnement réduit, échouait à les cloner (certificat d'entreprise
+     inconnu, pas de jeton). Premier niveau, comme le clone ; best effort : un échec est dit, le run continue. Pas pour
+     un dépôt pris tel quel : on ne va rien chercher sur le réseau pour lui. */
+  if (!sansFetch) await git.updateSubmodules(dir, git.gitTlsArgs(), git.secretsOf(cfg), onLog);
   return dir;
 }
 

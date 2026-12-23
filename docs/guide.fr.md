@@ -3851,7 +3851,9 @@ marche. Lancé par un service ou un lanceur de bureau, `npm` sera introuvable �
 **Mergerie fait tout le git.** Tes commandes ne font aucun checkout et ne connaissent aucune branche :
 elles tournent dans des répertoires déjà positionnés sur les bons commits et répondent « les tests
 passent-ils ». C'est ce qui permet à la même liste de servir en worktree jetable comme dans ton propre
-répertoire de travail.
+répertoire de travail. En worktree, les **sous-modules** (premier niveau) sont préparés aussi, par Mergerie, avec
+son certificat d'entreprise (`GITLAB_CA_CERT`) et son jeton de forge : ta commande n'a pas à les cloner — elle
+n'aurait ni l'un ni l'autre, son environnement est réduit.
 
 **Couverture déclarative ≠ checkout effectif.** Dans *Réglages → Vérificateurs*, déclarer un dépôt dit
 seulement « ce vérificateur sait tester ce dépôt-là ». Seuls les dépôts **effectivement visés** par une

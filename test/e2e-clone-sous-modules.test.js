@@ -85,4 +85,34 @@ describe('Clone de Mergerie : les sous-modules, seulement quand il y en a', () =
     assert.ok(vues.includes('sync') && vues.includes('update'), `submodule sync puis update lancés (vus : ${vues.join(', ')})`);
     assert.ok(fs.existsSync(path.join(reponse.body.dir, '.gitmodules')));
   });
+
+  /* LE WORKTREE D'UN VÉRIFICATEUR A SES SOUS-MODULES : Mergerie les prépare (son certificat, son jeton), la commande
+     du vérificateur n'a rien à cloner. Elle n'avait que son environnement réduit, et le clonage échouait sur un
+     certificat d'entreprise ou faute de jeton. */
+  test('un vérificateur en worktree trouve les sous-modules déjà préparés', async (t) => {
+    const id = app.db.prepare("SELECT id FROM repo WHERE project = 'grp/sup'").get().id;
+    /* Le sous-module est ici un chemin local : git refuse ce transport pour un sous-module (un `git clone` à part, qui
+       ne lit que la config globale). Une config globale de test l'autorise, le temps de ce test — en vrai, c'est du
+       https ou du ssh. */
+    const globale = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sm-gitconfig-')), 'gitconfig');
+    fs.writeFileSync(globale, '[protocol "file"]\n\tallow = always\n');
+    const avant = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = globale;
+    t.after(() => { if (avant === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = avant; });
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-verif-'));
+    const script = path.join(bin, 'v.sh');
+    fs.writeFileSync(script, '#!/bin/sh\ntest -f vendor/lib/lib.js || { echo "sous-module absent"; exit 1; }\n', { mode: 0o755 });
+    const v = (await app.api('POST', '/api/verifiers', {
+      name: 'sm', kind: 'commands', commands: [script], timeout_s: 60, run_base: 0, repos: [{ repo_id: id, mode: 'worktree' }],
+    })).body;
+    const r = await app.api('POST', '/api/verify/branches', { verifier_id: v.id, targets: [{ repo_id: id, branch: 'main' }] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    let d;
+    for (let i = 0; i < 600; i += 1) {
+      d = (await app.api('GET', `/api/verifications/${r.body.verification.id}`)).body;
+      if (d.status === 'done' || d.status === 'error') break;
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
+    assert.equal(d.verdict, 'verified_pass', d.log_excerpt || d.error || '');
+  });
 });
