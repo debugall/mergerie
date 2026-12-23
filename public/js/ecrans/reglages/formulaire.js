@@ -13,7 +13,7 @@ const CONFIG_FIELDS = ['gitlab_url', 'jira_url', 'jira_email', 'jira_token', 'ac
   'agent_write_mode', 'agent_write_allow', 'agent_sandbox_network_domains',
   'agent_mode',
   'task_default_auto_push', 'task_default_ask_questions',
-  'task_default_notify_jira', 'task_default_converge', 'verify_jira_comment',
+  'task_default_notify_jira', 'task_default_converge', 'task_default_plan_first', 'verify_jira_comment',
   'confluence_url', 'confluence_token', 'spec_marker', 'spec_team_instructions',
   'stale_mr_days', 'auto_runner', 'auto_post_review_link', 'review_link_template', 'jira_notify_template',
   'jira_notify_merge', 'jira_merge_template',

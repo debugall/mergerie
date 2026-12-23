@@ -200,8 +200,9 @@ async function defautsSession() {
       ask_questions: vrai(c.task_default_ask_questions),
       notify_jira: vrai(c.task_default_notify_jira),
       converge_after: vrai(c.task_default_converge),
+      plan_first: vrai(c.task_default_plan_first),
     };
-  } catch { taskDefauts = { auto_push: false, ask_questions: true, notify_jira: false, converge_after: false }; }
+  } catch { taskDefauts = { auto_push: false, ask_questions: true, notify_jira: false, converge_after: false, plan_first: false }; }
   return taskDefauts;
 }
 /* Posés APRÈS `f.reset()` et seulement sur une session NEUVE : rouvrir une session existante
@@ -211,7 +212,9 @@ async function appliquerDefautsSession(f) {
   /* Hors dépôt, le git se décide à chaque session : un push coché par défaut, sans branche, en
      exigerait une avant de pouvoir créer la moindre session. */
   const git = taskKind === 'local' ? ['auto_push', 'converge_after'] : [];
-  for (const [k, v] of Object.entries(d)) { if (f[k] && v && !git.includes(k)) f[k].checked = true; }
+  // « Planifier d'abord » ne vaut que pour le codage (sur dépôt ou hors dépôt) : l'exploration ne le montre pas.
+  const exclus = taskKind === 'code' || taskKind === 'local' ? git : [...git, 'plan_first'];
+  for (const [k, v] of Object.entries(d)) { if (f[k] && v && !exclus.includes(k)) f[k].checked = true; }
   majLienVerifPush();
 }
 /* HORS DÉPÔT, LE GIT EST FACULTATIF ET COMMENCE PAR UN NOM DE BRANCHE. Sans lui, le formulaire reste ce

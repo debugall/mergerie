@@ -66,6 +66,7 @@ const COLONNES_LOCALES = [
   ['task_default_ask_questions', 'INTEGER DEFAULT 1'],
   ['task_default_notify_jira', 'INTEGER DEFAULT 0'],
   ['task_default_converge', 'INTEGER DEFAULT 0'],
+  ['task_default_plan_first', 'INTEGER DEFAULT 0'],
   /* CLONE SANS LES BLOBS (`--filter=blob:none`) : un dépôt de dix ans se clone en secondes, git va
      chercher le contenu d'un fichier au moment où on le lit. Le choix de CE poste, pour ses clones
      À VENIR — un clone existant ne change pas. Décoché par défaut : un agent qui lit beaucoup de

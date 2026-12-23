@@ -70,6 +70,7 @@ describe('Réglages · la portée de chaque champ', { skip: dispo ? false : 'chr
     assert.equal(c.scopes.jira_watch_minutes, 'poste');
     assert.equal(c.scopes.todo_close_on_merge, 'poste');
     assert.equal(c.scopes.task_default_converge, 'poste');
+    assert.equal(c.scopes.task_default_plan_first, 'poste');
     /* …et ce qui RESTE d'équipe, pour que le reclassement ne déborde pas : une purge retire les
        fichiers du dépôt pour tout le monde, donc une seule valeur. */
     assert.equal(c.scopes.retention_days, 'equipe');

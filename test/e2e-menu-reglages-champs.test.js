@@ -70,6 +70,7 @@ function groupes(app) {
       ['task_default_auto_push', true],
       ['task_default_ask_questions', true],
       ['task_default_converge', true],
+      ['task_default_plan_first', true],
     ] },
     { sub: 'jiracfg', champs: [
       ['jira_url', 'https://jira.reglages.test'],

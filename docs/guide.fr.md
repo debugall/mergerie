@@ -3586,8 +3586,8 @@ sans toucher à ses données ni ses secrets ; un échec réseau laisse le plugin
 plugin installé avant cette fonctionnalité — une réinstallation depuis git l'active), et l'installation
 d'un nouveau plugin depuis un dossier local ou une **adresse git**) ·
 **AI sessions** (les **binaires de l'agent** — le défaut et les autres, voir *Configuration* —, les
-**consignes permanentes**, voir ci-dessous, les bornes du jour, le mode sécurisé ou yolo, les **trois
-cases cochées d'office** d'une nouvelle session — auto-push, questions de l'IA (cochée sur une installation neuve), converger après (venues
+**consignes permanentes**, voir ci-dessous, les bornes du jour, le mode sécurisé ou yolo, les **quatre
+cases cochées d'office** d'une nouvelle session — auto-push, questions de l'IA (cochée sur une installation neuve), converger après, planifier d'abord (sessions de codage seulement) (venues
 de Général) — et un test technique : deux passes
 dans la même session d'agent — mémorise un marqueur
 puis le rappelle en reprise — pour vérifier que la **reprise de session** fonctionne avec ton CLI ;

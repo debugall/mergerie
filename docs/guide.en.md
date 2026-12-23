@@ -3408,8 +3408,8 @@ not. The Jira box of the merge window does the same, leaving the status alone �
 **without restarting**; install a third-party plugin from a local folder or a git address. An **enabled** plugin that
 declares its own settings adds its own sub-tab here, right after this one) ·
 **AI sessions** (the **agent binaries** — the default and the others, see *Configuration* —, the **standing
-instructions**, see below, the daily limits, secure or yolo mode, the **three boxes ticked by
-default on a new session** — auto-push, the AI may ask questions, converge afterwards — moved
+instructions**, see below, the daily limits, secure or yolo mode, the **four boxes ticked by
+default on a new session** — auto-push, the AI may ask questions, converge afterwards, plan first (coding sessions only) — moved
 here from General, and a technical test: two passes inside the
 same agent session — it memorises a marker then
 recalls it on resume — to check that **session resuming** works with your CLI; it is the foundation of

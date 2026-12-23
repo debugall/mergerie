@@ -120,6 +120,7 @@ try { db.exec('ALTER TABLE config ADD COLUMN task_default_auto_push INTEGER DEFA
 try { db.exec('ALTER TABLE config ADD COLUMN task_default_ask_questions INTEGER DEFAULT 1'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE config ADD COLUMN task_default_notify_jira INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE config ADD COLUMN task_default_converge INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE config ADD COLUMN task_default_plan_first INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 
 /* B10 — LE VERDICT REMONTE VERS JIRA. Opt-in, et décoché par défaut comme « Prévenir Jira » :
    écrire chez quelqu'un d'autre (le ticket est lu par la QA, le chef de projet, le support)

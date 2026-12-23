@@ -2116,7 +2116,7 @@ const REGISTRE = [
          c'est rendre l'outil désagréable pour cinq personnes afin d'en arranger une. */
       'brief_on_open', 'auto_refresh_minutes', 'jira_watch_minutes', 'todo_close_on_merge',
       'task_default_auto_push', 'task_default_ask_questions', 'task_default_notify_jira',
-      'task_default_converge',
+      'task_default_converge', 'task_default_plan_first',
       // Le rattrapage d'une période : une bannière et un filtre d'affichage, à soi.
       'periode_banner_days', 'periode_hide_bots',
       // Les bornes d'un agent : le budget se dépense sur CE poste, et une borne d'équipe se
