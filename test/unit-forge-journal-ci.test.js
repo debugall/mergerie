@@ -32,6 +32,24 @@ test('les valeurs exactes données et les motifs de jetons sont masqués', () =>
   assert.equal(r.texte, 'echo [secret masqué]\ntoken=[secret masqué] fin\ncourt=abc');
 });
 
+test('une clé privée est masquée en entier — bloc complet, bloc sans fin, fin orpheline après la coupe', () => {
+  const bloc = '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nqwerty\n-----END RSA PRIVATE KEY-----';
+  assert.equal(nettoyerJournal(`avant\n${bloc}\naprès\n`).texte, 'avant\n[clé privée masquée]\naprès');
+  assert.equal(nettoyerJournal('x\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\nsuite\n').texte, 'x\n[clé privée masquée]');
+  // Le début du bloc est parti avec la coupe des 2 000 lignes : son corps et sa fin restent, et sont masqués.
+  const orpheline = Array.from({ length: MAX_LIGNES + 10 }, (_, i) => `k${i}`).join('\n') + '\n-----END PRIVATE KEY-----\nfin\n';
+  assert.equal(nettoyerJournal(`-----BEGIN PRIVATE KEY-----\n${orpheline}`.replace('-----BEGIN PRIVATE KEY-----\n', 'pas une clé\n')).texte.split('\n')[0], '[clé privée masquée]');
+});
+
+test('un brut énorme est coupé à sa fin avant tout traitement, sans inventer le total, et reste rapide', () => {
+  const debut = Date.now();
+  const r = nettoyerJournal(`${'section_start:1:a['.padEnd(5000, 'x')}\n`.repeat(1000) + 'dernière\n');
+  assert.ok(Date.now() - debut < 2000);
+  assert.equal(r.tronque, true);
+  assert.equal(r.lignes, null, 'le total n’est pas connu');
+  assert.match(r.texte, /dernière$/);
+});
+
 test('l’état d’un job GitLab sur le vocabulaire commun', () => {
   assert.deepEqual(['success', 'failed', 'running', 'created', 'waiting_for_resource', 'manual', 'skipped', 'canceling', ''].map(etatJobGitlab),
     ['success', 'failed', 'running', 'pending', 'pending', 'manual', 'skipped', 'canceled', 'pending']);

@@ -89,7 +89,7 @@ function ciJournalHtml() {
   const l = CI_MOD.journal;
   if (!l) return skeleton(3);
   if (l.erreur) return errorBox(explainError(l.erreur));
-  const note = l.tronque ? `<span class="muted">${esc(tr('mr.ci.log-truncated', { n: l.montrees, total: l.lignes }))}</span>` : '';
+  const note = !l.tronque ? '' : `<span class="muted">${esc(l.lignes == null ? tr('mr.ci.log-truncated-tail', { n: l.montrees }) : tr('mr.ci.log-truncated', { n: l.montrees, total: l.lignes }))}</span>`;
   const enqueter = j.state === 'failed'
     ? `<button type="button" class="btn btn-sm btn-primary" id="ciEnqueter" title="${esc(tr('mr.ci.investigate-tip'))}">${svgIco('search')}<span>${esc(tr('mr.ci.investigate'))}</span></button>` : '';
   return `<div class="rv-ci-journal-tete">
@@ -121,14 +121,24 @@ async function ciJournal(jobId) {
   const pre = $('.rv-ci-log', b2); if (pre) pre.scrollTop = pre.scrollHeight;   // l'erreur est en bas
 }
 
-/* L'extrait pour l'enquêteur : d'où il vient (forge, dépôt, MR, branche, job), puis la fin du journal. */
+/* L'extrait pour l'enquêteur : d'où il vient (dépôt, MR, branche, job), puis la fin du journal. Ce journal est écrit
+   par ce que la CI a exécuté — le code de la branche, ses dépendances : il est encadré par un délimiteur tiré au
+   hasard (qu'il ne peut pas refermer), avec la consigne de le lire comme des données ; les noms venus de la forge
+   tiennent sur une ligne, sans de quoi imiter le cadre. La demande reste à relire avant de lancer. */
+const ciUneLigne = (v) => String(v == null ? '' : v).replace(/[\r\n\t`<>]+/g, ' ').slice(0, 200).trim();
+function ciDelimiteur() {
+  const o = new Uint8Array(9); crypto.getRandomValues(o);
+  return `JOURNAL-CI-${[...o].map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+}
 async function ciEnqueter() {
   const m = CI_MOD.mr || {};
   const j = (CI_MOD.detail.jobs || []).find((x) => x.id === CI_MOD.job);
   const l = CI_MOD.journal;
   if (!j || !l || !l.texte) return;
-  const fin = l.texte.split('\n').slice(-CI_EXTRAIT_ENQUETE).join('\n');
-  const texte = `${tr('mr.ci.investigate-head', { job: j.name, stage: j.stage || '—', project: m.project || '', iid: m.iid || '', branch: m.source_branch || '' })}\n\n${fin}`;
+  const delim = ciDelimiteur();
+  const fin = l.texte.split('\n').slice(-CI_EXTRAIT_ENQUETE).join('\n').split(delim).join('');
+  const tete = tr('mr.ci.investigate-head', { job: ciUneLigne(j.name), stage: ciUneLigne(j.stage) || '—', project: ciUneLigne(m.project), iid: m.iid || '', branch: ciUneLigne(m.source_branch), delim });
+  const texte = `${tete}\n\n<<<${delim}\n${fin}\n${delim}>>>`;
   ciFermer();
   await enqueterSurTexte(texte);
 }

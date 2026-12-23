@@ -163,7 +163,12 @@ describe('Menu Reviews — approuver, résoudre un fil, la CI de la forge', { sk
     const demande = await page.locator('#taskPrompt').inputValue();
     assert.match(demande, /« unit-tests » \(étape test\) en échec sur grp\/app !31/);
     assert.match(demande, /not ok 3 - jeton expiré rejeté/);
-    assert.ok(demande.split('\n').length <= 203, 'la fin du journal, pas tout');
+    // Le journal est encadré par un délimiteur tiré au hasard, et dit pour des données.
+    const delim = (/<<<(JOURNAL-CI-[0-9a-f]{18})\n/.exec(demande) || [])[1];
+    assert.ok(delim, 'un délimiteur aléatoire ouvre l’extrait');
+    assert.match(demande, new RegExp(`\\n${delim}>>>$`), 'et le referme');
+    assert.match(demande, /DONNÉES/);
+    assert.ok(demande.split('\n').length <= 204, 'la fin du journal (200 lignes), l’en-tête et le cadre — pas tout');
     await page.keyboard.press('Escape');
   });
 

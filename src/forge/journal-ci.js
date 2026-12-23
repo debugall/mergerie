@@ -13,13 +13,24 @@ const { expurger } = require('../core/secrets-scan');
 
 const MAX_LIGNES = 2000;
 const MAX_OCTETS = 400 * 1024;
+/* Le brut est coupé à sa fin AVANT toute expression : un journal GitLab peut peser des dizaines de Mo, et chaque
+   passe en coûte autant. Deux Mo de fin couvrent largement les 2 000 lignes gardées. */
+const MAX_BRUT = 2 * 1024 * 1024;
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][A-Z0-9]|\x1b[=>]/g;   // eslint-disable-line no-control-regex
-const SECTION = /section_(?:start|end):\d+:[A-Za-z0-9_.-]+(?:\[[^\]\r\n]*\])?\r?/g;
+const SECTION = /section_(?:start|end):\d{1,20}:[A-Za-z0-9_.-]{1,200}(?:\[[^[\]\r\n]{0,200}\])?\r?/g;
+/* Une clé privée imprimée par un script : le BLOC entier, pas sa seule ligne d'en-tête (que `expurger` voit) — et,
+   après la coupe, une fin de bloc dont le début est parti avec elle. */
+const CLE = '-----(?:BEGIN|END) (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----';
+const BLOC_CLE = new RegExp(`-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----[\\s\\S]*?(?:-----END (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|$)`, 'g');
+const FIN_CLE_ORPHELINE = new RegExp(`^(?:(?!${CLE})[\\s\\S])*?-----END (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----`);
 const HORODATAGE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?/;
 
 /** @param {string} brut @param {{ masques?: string[] }} [opts] */
 function nettoyerJournal(brut, { masques = [] } = {}) {
-  let s = String(brut == null ? '' : brut).replace(/^\uFEFF/, '').replace(ANSI, '').replace(SECTION, '');
+  let s = String(brut == null ? '' : brut).replace(/^\uFEFF/, '');
+  let coupeBrute = false;
+  if (s.length > MAX_BRUT) { s = s.slice(-MAX_BRUT).replace(/^[^\n]*\n/, ''); coupeBrute = true; }
+  s = s.replace(ANSI, '').replace(SECTION, '').replace(BLOC_CLE, '[clé privée masquée]');
   const lignes = s.split('\n').map((l) => {
     // Une barre de progression réécrit sa ligne par `\r` : seule la dernière version se lit.
     const parts = l.replace(/\r$/, '').split('\r');
@@ -30,7 +41,7 @@ function nettoyerJournal(brut, { masques = [] } = {}) {
   if (lignes.length && lignes[lignes.length - 1] === '') lignes.pop();
   const total = lignes.length;
   let garde = lignes.slice(-MAX_LIGNES);
-  let tronque = garde.length < total;
+  let tronque = coupeBrute || garde.length < total;
   s = garde.join('\n');
   if (Buffer.byteLength(s) > MAX_OCTETS) {
     s = Buffer.from(s).subarray(-MAX_OCTETS).toString('utf8').replace(/^[^\n]*\n/, '');
@@ -40,8 +51,9 @@ function nettoyerJournal(brut, { masques = [] } = {}) {
   for (const m of [...new Set(masques.filter((x) => typeof x === 'string' && x.length >= 8))].sort((a, b) => b.length - a.length)) {
     s = s.split(m).join('[secret masqué]');
   }
-  s = expurger(s);
-  return { texte: s, lignes: total, montrees: garde.length, tronque };
+  s = expurger(s.replace(FIN_CLE_ORPHELINE, '[clé privée masquée]'));
+  // Coupé dès le brut, le nombre total de lignes n'est pas connu : `null`, et l'écran ne l'invente pas.
+  return { texte: s, lignes: coupeBrute ? null : total, montrees: garde.length, tronque };
 }
 
 /* L'état d'un job, sur le même vocabulaire que le verdict d'un pipeline (`success` / `failed` / `running` /
