@@ -13,6 +13,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -42,7 +43,7 @@ describe('Binaires d’agent — réglages, modale de session, carte', { skip: d
   const ouvrirModale = async (kind) => {
     await fermerModales();
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForLoadState('networkidle');
@@ -189,9 +190,9 @@ describe('Binaires d’agent — réglages, modale de session, carte', { skip: d
     localTask = lt;
     await fermerModales();
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    await page.waitForSelector(`#localList [data-local="${lt.id}"] .task-cli`);
-    await page.locator(`#localList [data-local="${lt.id}"] [data-ledit]`).click();
+    await ongletSessions(page, 'local');
+    await page.waitForSelector(`#taskList [data-local="${lt.id}"] .task-cli`);
+    await page.locator(`#taskList [data-local="${lt.id}"] [data-ledit]`).click();
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction((id) => document.querySelector('#taskCli').value === String(id), profil.id);
     assert.equal(await page.locator('#taskCliRow').isVisible(), true);
@@ -226,9 +227,9 @@ describe('Binaires d’agent — réglages, modale de session, carte', { skip: d
     await page.waitForFunction((id) => document.querySelector('#taskCli').value === String(id), profil.id);
     await fermer();
     // …hors dépôt aussi, par son propre envoi.
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    await page.waitForSelector(`#localList [data-local="${localTask.id}"] [data-lcopy]`);
-    await page.locator(`#localList [data-local="${localTask.id}"] [data-lcopy]`).click();
+    await ongletSessions(page, 'local');
+    await page.waitForSelector(`#taskList [data-local="${localTask.id}"] [data-lcopy]`);
+    await page.locator(`#taskList [data-local="${localTask.id}"] [data-lcopy]`).click();
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction((id) => document.querySelector('#taskCli').value === String(id), profil.id);
     await fermer();
@@ -249,7 +250,7 @@ describe('Binaires d’agent — réglages, modale de session, carte', { skip: d
     const t = app.db.prepare("SELECT cli_id, cli_name FROM task WHERE cli_name = 'Ollama qwen' ORDER BY id DESC LIMIT 1").get();
     assert.equal(t.cli_id, null); assert.equal(t.cli_name, 'Ollama qwen');
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.waitForSelector('#taskList .task-cli');
     // Sans autre binaire, une session neuve ne montre plus de sélecteur.
     await ouvrirModale('explore');

@@ -43,6 +43,9 @@ function mdToHtml(md, opts = {}) {
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
+    /* Un marqueur de Mergerie dans un rapport (`<!-- mergerie:annexe -->`, cf. `review/note.js`) : invisible sur la
+       forge (commentaire HTML), il ne s'affiche pas ici non plus — hors bloc de code, où il reste du texte. */
+    if (!inCode && /^<!-- mergerie:[a-z-]+ -->$/.test(raw.trim())) continue;
 
     // Continuation d'une puce : ligne indentée, sans marqueur, juste sous elle.
     if (fusion && li !== null && /^\s+\S/.test(raw) && !/^\s*([-*]|\d+[.)])\s+/.test(raw)

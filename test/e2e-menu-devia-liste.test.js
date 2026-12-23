@@ -19,6 +19,7 @@ const path = require('node:path');
 const {
   startApp, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -37,15 +38,17 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
   const CARTE = {
     code: (id) => `#taskList .card[data-task="${id}"]`,
     explore: (id) => `#taskList .card[data-task="${id}"]`,
-    local: (id) => `#localList .card[data-local="${id}"]`,
+    local: (id) => `#taskList .card[data-local="${id}"]`,
     ask: (id) => `#askList .card[data-ask="${id}"]`,
   };
 
+  // Les sessions hors dépôt vivent sous « Codage », filtre « Dossiers locaux » (`helpers/devia.js`).
+  const onglet = ongletDe;
   const aller = async (kind) => {
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`)
-      .classList.contains('active'), kind);
+      .classList.contains('active'), onglet(kind));
   };
   // Relit les sessions depuis le serveur, comme le fait le sondage — sans attendre qu'il passe.
   const recharger = () => page.evaluate(() => loadTasks());
@@ -87,7 +90,7 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
   for (const kind of ['code', 'local', 'explore', 'ask']) {
     test(`${kind} : la liste vide propose de commencer, dans la bonne saveur`, async () => {
       await aller(kind);
-      const liste = { code: '#taskList', explore: '#taskList', local: '#localList', ask: '#askList' }[kind];
+      const liste = { code: '#taskList', explore: '#taskList', local: '#taskList', ask: '#askList' }[kind];
       const porte = page.locator(`${liste} [data-empty-act="new-task"]`);
       await porte.waitFor();
       assert.equal((await porte.textContent()).trim(), await tr(`task.kind.${kind}.btn`));
@@ -159,9 +162,9 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     const locals = (await app.api('GET', '/api/local-tasks')).body;
     const asks = (await app.api('GET', '/api/questions')).body;
     const attendus = {
-      '#kindCountCode': tasks.filter((t) => t.kind !== 'explore').length,
+      // « Codage » compte les deux sources : sur dépôt et hors dépôt.
+      '#kindCountCode': tasks.filter((t) => t.kind !== 'explore' && !t.local_task_id).length + locals.length,
       '#kindCountExplore': tasks.filter((t) => t.kind === 'explore').length,
-      '#kindCountLocal': locals.length,
       '#kindCountAsk': asks.length,
     };
     for (const [sel, n] of Object.entries(attendus)) {
@@ -172,13 +175,13 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
       'la pastille du menu compte le travail jamais lancé, toutes saveurs confondues');
   });
 
-  for (const kind of ['code', 'local', 'explore', 'ask']) {
+  for (const kind of ['code', 'explore', 'ask']) {
     test(`${kind} : le sous-onglet montre sa liste, son bouton, son aide — et se retient`, async () => {
       await aller(kind);
       assert.equal((await page.locator('#btnNewTaskLabel').textContent()).trim(), await tr(`task.kind.${kind}.btn`));
       assert.equal((await page.locator('#taskKindHint').textContent()).trim(), await tr(`task.kind.${kind}.hint`));
-      assert.equal(await page.locator('#taskList').isHidden(), kind === 'local' || kind === 'ask');
-      assert.equal(await page.locator('#localPanel').isHidden(), kind !== 'local');
+      assert.equal(await page.locator('#taskList').isHidden(), kind === 'ask');
+      assert.equal(await page.locator('#tab-task .subnav [data-kind="local"]').count(), 0, 'plus d’onglet « dépôt local »');
       assert.equal(await page.locator('#askPanel').isHidden(), kind !== 'ask');
       assert.equal(await page.locator('#lotPanel').isHidden(), kind !== 'code', 'les lots ne vivent que sous le codage');
       assert.equal(await page.locator('#taskSearch').getAttribute('placeholder'),
@@ -189,12 +192,15 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     });
   }
 
-  test('le sous-onglet retenu est celui qui rouvre après un rechargement', async () => {
-    await aller('local');
+  /* L'ANCIEN ONGLET « DÉPÔT LOCAL », retenu par un navigateur d'avant la fusion, rouvre sur « Codage » — où vivent ses
+     sessions. */
+  test('le sous-onglet retenu est celui qui rouvre après un rechargement — l’ancien « local » rouvre sur Codage', async () => {
+    await aller('code');
+    await page.evaluate(() => localStorage.setItem('aidevtools_task_kind', 'local'));
     await page.reload();
     await page.locator('nav button[data-tab="task"]').click();
     await page.waitForSelector(CARTE.local(ids.local));
-    assert.equal(await page.locator('#tab-task .subnav [data-kind="local"]').getAttribute('class'), 'active');
+    assert.equal(await page.locator('#tab-task .subnav [data-kind="code"]').getAttribute('class'), 'active');
   });
 
   /* ------------------------------------------------------------ recherche ---- */
@@ -243,12 +249,12 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     await aller('local');
     await page.locator('#taskSearch').fill('scripts');
     await page.waitForFunction((id) => {
-      const c = [...document.querySelectorAll('#localList .card[data-local]')].map((e) => Number(e.dataset.local));
+      const c = [...document.querySelectorAll('#taskList .card[data-local]')].map((e) => Number(e.dataset.local));
       return c.length === 1 && c[0] === id;
     }, ids.local);
     await page.locator('#taskSearch').fill('rien-de-tel');
-    await page.waitForFunction(() => /rien-de-tel/.test(document.querySelector('#localList').textContent)
-      && !document.querySelector('#localList .card'));
+    await page.waitForFunction(() => /rien-de-tel/.test(document.querySelector('#taskList').textContent)
+      && !document.querySelector('#taskList .card'));
     await page.locator('#taskSearch').fill('');
     await page.waitForSelector(CARTE.local(ids.localJetable));
   });
@@ -585,11 +591,73 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
       await aller('code');
       await page.goto(`${app.base}/#/sessions/${kind}/${ids[cle]}`);
       await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`)
-        .classList.contains('active'), kind);
+        .classList.contains('active'), onglet(kind));
       await page.waitForSelector(CARTE[kind](ids[cle]), { state: 'visible' });
       assert.equal(await page.evaluate(() => location.hash), `#/sessions/${kind}/${ids[cle]}`);
     });
   }
+
+  /* ------------------------------------------------------------ un seul onglet, deux sources ---- */
+
+  /* « CODAGE » MONTRE LES DEUX SOURCES : les sessions sur un dépôt de la forge et celles dans un dossier local, mêlées
+     dans le même tri. Trois boutons rendent la vue séparée, retenue au rechargement ; « Nouvelle session » suit. */
+  test('codage : les deux sources dans une liste, et le filtre qui les sépare', async () => {
+    await page.evaluate(() => localStorage.setItem('mergerie_task_source', 'toutes'));
+    await aller('code');
+    await recharger();
+    await page.waitForSelector(CARTE.local(ids.local));
+    await page.waitForSelector(CARTE.code(ids.panier));
+    await page.waitForSelector('#taskSourceFiltre:not([hidden]) [data-task-source="local"]');
+
+    await page.locator('[data-task-source="local"]').click();
+    await page.waitForFunction(() => !document.querySelector('#taskList .card[data-task]') && document.querySelector('#taskList .card[data-local]'));
+    assert.equal((await page.locator('#btnNewTaskLabel').textContent()).trim(), await tr('task.kind.local.btn'), 'le bouton ouvre la saveur locale');
+    assert.equal(await page.evaluate(() => localStorage.getItem('mergerie_task_source')), 'local');
+
+    await page.locator('[data-task-source="forge"]').click();
+    await page.waitForFunction(() => !document.querySelector('#taskList .card[data-local]') && document.querySelector('#taskList .card[data-task]'));
+    assert.equal((await page.locator('#btnNewTaskLabel').textContent()).trim(), await tr('task.kind.code.btn'));
+
+    await page.locator('[data-task-source="toutes"]').click();
+    await page.waitForSelector(CARTE.local(ids.local));
+    await page.waitForSelector(CARTE.code(ids.panier));
+  });
+
+  /* LA FENÊTRE CHOISIT LA SOURCE : basculer garde le titre et la demande déjà écrits ; une édition garde la sienne. Et la
+     fermer, ouverte en local, laisse sur « Codage ». */
+  test('la fenêtre de codage bascule entre dépôts et dossiers locaux, sans perdre la demande', async () => {
+    await aller('code');
+    await page.locator('#btnNewTask').click();
+    await page.waitForSelector('#taskSourceSwitch:not([hidden]) [data-task-source-modale="code"].active');
+    await page.fill('#taskForm [name="label"]', 'Bascule de source');
+    await page.fill('#taskForm [name="prompt"]', 'La demande survit à la bascule');
+    await page.locator('[data-task-source-modale="local"]').click();
+    await page.waitForSelector('[data-task-source-modale="local"].active');
+    await page.waitForFunction(() => document.querySelector('#taskForm [name="prompt"]').value === 'La demande survit à la bascule');
+    assert.equal(await page.inputValue('#taskForm [name="label"]'), 'Bascule de source');
+    assert.equal(await page.locator('#taskLocalWrap').isVisible(), true, 'les dossiers locaux à la place des dépôts');
+    assert.equal(await page.locator('#taskReposWrap').isVisible(), false);
+    assert.equal((await page.locator('#taskModalTitle').textContent()).trim(), await tr('task.kind.local.title'));
+
+    await page.locator('[data-task-source-modale="code"]').click();
+    await page.waitForSelector('[data-task-source-modale="code"].active');
+    await page.waitForFunction(() => document.querySelector('#taskForm [name="prompt"]').value === 'La demande survit à la bascule');
+    assert.equal(await page.locator('#taskReposWrap').isVisible(), true);
+
+    await page.locator('[data-task-source-modale="local"]').click();
+    await page.waitForSelector('[data-task-source-modale="local"].active');
+    await page.locator('#taskCancel').click();
+    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
+    assert.equal(await page.locator('#tab-task .subnav [data-kind="code"]').getAttribute('class'), 'active', 'fermée, la fenêtre laisse sur Codage');
+    await page.waitForSelector(CARTE.code(ids.panier));
+
+    // L'édition d'une session hors dépôt garde sa source : pas de bascule.
+    await page.locator(`${CARTE.local(ids.local)} [data-ledit]`).click();
+    await page.waitForSelector('#taskModal:not([hidden]) #taskLocalWrap:not([hidden])');
+    assert.equal(await page.locator('#taskSourceSwitch').isHidden(), true);
+    await page.locator('#taskCancel').click();
+    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
+  });
 
   test('aucune erreur JavaScript pendant tout le parcours', () => {
     assert.deepEqual(erreurs, []);

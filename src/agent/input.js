@@ -12,21 +12,20 @@
  * ailleurs, il finirait dans un `git add -A`.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
 const db = require('../db');
-const { ensureDir } = require('../core/paths');
+const { ecrireSousRacine } = require('../core/ecriture-sure');
+const { nonFiable } = require('../core/nonfiable');
 const { t } = require('../core/i18n');
 const plugins = require('../plugins');
 
 const WORK_REL = 'ai-dev-tools-internal';
 const MAX_RECENT = 30000;
 
-function ecrire(root, nom, contenu) {
-  ensureDir(path.join(root, WORK_REL));
-  fs.writeFileSync(path.join(root, WORK_REL, nom), contenu, 'utf8');
-  return `${WORK_REL}/${nom}`;
-}
+/* Sans suivre de lien posé dans le clone (`core/ecriture-sure.js`), et ENVELOPPÉ comme donnée : une carte écrite par
+   un agent qui a lu des dépôts (parfois reçue d'un collègue), des titres de MR, des notes d'écart, des messages de
+   commit — rien de cela n'est une consigne. Le prompt le dit (`agents.prompt.inputs`), et sa mention de la balise
+   y fait poser le préambule des données (`avecPreambule`) même quand l'enveloppe n'est que dans les fichiers. */
+const ecrire = (root, nom, contenu, etiquette) => ecrireSousRacine(root, `${WORK_REL}/${nom}`, { contenu: nonFiable(etiquette, contenu) });
 
 const jour = (iso) => String(iso || '').slice(0, 10);
 
@@ -78,13 +77,13 @@ async function ecrireRecent(root, repos) {
     morceaux.push(texte);
   }
   if (tronque) morceaux.push(t('agents.input.truncated'));
-  return ecrire(root, 'recent.md', morceaux.join('\n'));
+  return ecrire(root, 'recent.md', morceaux.join('\n'), 'contexte récent des dépôts');
 }
 
 // `knowledge.md` — la version active de la connaissance d'un agent de domaine, telle quelle.
 function ecrireKnowledge(root, contenu) {
   if (!String(contenu || '').trim()) return null;
-  return ecrire(root, 'knowledge.md', String(contenu));
+  return ecrire(root, 'knowledge.md', String(contenu), 'connaissance de domaine');
 }
 
 /* Les trois fichiers d'une MISE À JOUR de connaissance : ce qu'on savait, ce qu'on a vu de
@@ -92,9 +91,9 @@ function ecrireKnowledge(root, contenu) {
    cartographie qui recommence à zéro et une qui vérifie. */
 function ecrireRefresh(root, { precedent, gaps, commits }) {
   const out = [];
-  if (String(precedent || '').trim()) out.push(ecrire(root, 'knowledge-previous.md', String(precedent)));
-  out.push(ecrire(root, 'gaps.md', rendreGaps(gaps)));
-  out.push(ecrire(root, 'commits.md', rendreCommits(commits)));
+  if (String(precedent || '').trim()) out.push(ecrire(root, 'knowledge-previous.md', String(precedent), 'connaissance précédente'));
+  out.push(ecrire(root, 'gaps.md', rendreGaps(gaps), 'écarts signalés'));
+  out.push(ecrire(root, 'commits.md', rendreCommits(commits), 'commits depuis la carte'));
   return out;
 }
 

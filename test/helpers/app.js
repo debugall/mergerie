@@ -8,6 +8,20 @@
    - le vrai binaire copilot n'est jamais appelé (dry-run) : les rapports produits
      sont les rapports mock déterministes de copilot.js. */
 
+/* LE CLIENT FERME LE PREMIER UNE CONNEXION INACTIVE. Par défaut un serveur Node la coupe à 5 s et `fetch` (undici) à
+   4 s : sous la charge de la suite, la boucle d'événements prend du retard, les deux se croisent, et une requête part
+   sur une connexion que le serveur vient de fermer — `fetch failed (ECONNRESET)`, puis des tests annulés en cascade,
+   au hasard des fichiers. Tout serveur créé dans un processus de test (l'application, le faux GitLab, le faux
+   GitHub, les registres…) garde donc ses connexions 65 s : c'est toujours le client qui ferme. */
+const http = require('http');
+const creerServeur = http.createServer;
+http.createServer = function createServerSansCoupure(...args) {
+  const srv = creerServeur.apply(this, args);
+  srv.keepAliveTimeout = 65000;
+  srv.headersTimeout = 66000;
+  return srv;
+};
+
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -39,6 +53,7 @@ function prepareEnv() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'proj-e2e-'));
   process.env.MERGERIE_DATA_DIR = dataDir;
   process.env.COPILOT_DRY_RUN = '1';
+  process.env.MERGERIE_RETRY_DELAYS_MS = '0,0';  // un échec réseau simulé se rejoue sans attendre
   process.env.PORT = '0';             // port libre attribué par l'OS
   delete process.env.HOST;            // écoute 127.0.0.1 : les tests s'y connectent en dur
   delete process.env.GIT_CLONE_SSH;
@@ -77,14 +92,21 @@ async function startApp({ plugins = [] } = {}) {
      le défaut lui-même est prouvé dans unit-local-config. */
 
   async function api(method, p, body) {
-    const res = await fetch(base + p, {
-      method,
-      headers: {
-        Authorization: `Bearer ${localToken}`,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    let res;
+    try {
+      res = await fetch(base + p, {
+        method,
+        headers: {
+          Authorization: `Bearer ${localToken}`,
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch (e) {
+      // « fetch failed » seul ne dit rien : la cause réseau (ECONNREFUSED, EMFILE…) et la requête, si.
+      const c = e.cause || {};
+      throw new Error(`${method} ${p} : ${e.message} (${c.code || c.name || ''} ${c.message || ''})`.trim());
+    }
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* réponse non-JSON (fichier, 404 vide) */ }
@@ -120,8 +142,11 @@ async function startApp({ plugins = [] } = {}) {
     });
   }
 
+  /* Sous politique, la page ne pose plus le cookie du jeton local sans amorce (revue RSSI, B1) : un navigateur de test
+     le reçoit d'avance, comme celui qui a ouvert le lien d'accès. `await page.context().addCookies([app.cookieLocal()])`. */
+  const cookieLocal = () => ({ name: `mergerie_local_${server.server.address().port}`, value: localToken, url: base });
   return {
-    base, api, configure, configureGithub, dataDir, db, localToken,
+    base, api, configure, configureGithub, dataDir, db, localToken, cookieLocal,
     gitlabUrl: gitlab.url, githubUrl: github.url,
     state: mock.state, ghState: mockGh.state,
     async stop() {

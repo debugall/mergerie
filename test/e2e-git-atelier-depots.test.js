@@ -176,6 +176,120 @@ describe('Git → Dépôt local : plusieurs dépôts, et la fenêtre', { skip: d
     assert.match(await page.locator('#atlArbDetail .atl-detail-tete code').innerText(), /note\.txt/);
   });
 
+  /* REVENIR SUR UN DÉPÔT ROUVRE CE QU'IL MONTRAIT : le fichier de l'onglet Fichiers, le commit de l'Historique, la
+     ligne trouvée — sans rien rouvrir à la main. Chaque dépôt garde le sien. */
+  test('passer d’un dépôt à l’autre garde le fichier ouvert, le commit choisi, la ligne trouvée', async () => {
+    const actif = (nom) => page.waitForFunction((n) => document.querySelector('#atlDepots .atl-depot.active').textContent.includes(n), nom);
+    // beta est sur Fichiers, note.txt ouvert (test précédent). alpha ouvre README.md dans Fichiers.
+    await onglet('alpha').locator('.atl-depot-nom').click();
+    await actif('alpha');
+    await page.locator('#atlCorps [data-atab="fichiers"]').click();
+    await page.locator('#atlArbre .tree-file', { hasText: 'README.md' }).click();
+    await page.waitForFunction(() => /README\.md/.test((document.querySelector('#atlArbDetail .atl-detail-tete code') || {}).textContent || ''));
+    await onglet('beta').locator('.atl-depot-nom').click();
+    await actif('beta');
+    await page.waitForFunction(() => document.querySelector('#atlArbDetail .atl-fich-code')
+      && /note\.txt/.test(document.querySelector('#atlArbDetail .atl-detail-tete code').textContent), null, { timeout: 15000 });
+    // L'Historique : un commit ouvert, gardé au retour.
+    await page.locator('#atlCorps [data-atab="historique"]').click();
+    const premier = page.locator('#atlLogListe .atl-commit-ligne').first();
+    await premier.waitFor();
+    const sha = await premier.getAttribute('data-sha');
+    await premier.click();
+    await page.waitForSelector(`#atlLogListe .atl-commit-ligne.active[data-sha="${sha}"]`);
+    await onglet('alpha').locator('.atl-depot-nom').click();
+    await actif('alpha');
+    // alpha retrouve SON onglet et SON fichier.
+    await page.waitForFunction(() => /README\.md/.test((document.querySelector('#atlArbDetail .atl-detail-tete code') || {}).textContent || ''));
+    await onglet('beta').locator('.atl-depot-nom').click();
+    await actif('beta');
+    await page.waitForSelector(`#atlLogListe .atl-commit-ligne.active[data-sha="${sha}"]`);
+    await page.waitForFunction(() => !!document.querySelector('#atlDetail .atl-detail-tete'));
+    // La recherche rend aussi sa ligne trouvée.
+    await page.locator('#atlCorps [data-atab="recherche"]').click();
+    await page.locator('#atlRechVue .atl-rech-bande[data-ligne="1"]').waitFor();
+  });
+
+  /* CHANGER D'ONGLET NE RELIT RIEN : ni un volet déjà vu, ni un dépôt déjà ouvert — un fichier écrit sur le disque entre-temps
+     n'apparaît pas tant qu'on ne demande pas ↻, qui relit l'état ET le volet ouvert. On compte les lectures du serveur. */
+  test('passer d’un onglet à l’autre redessine sans relire ; ↻ relit', async () => {
+    const actif = (nom) => page.waitForFunction((n) => document.querySelector('#atlDepots .atl-depot.active').textContent.includes(n), nom);
+    const lus = [];
+    const ecoute = (req) => { const m = /\/api\/git\/atelier\/([a-z/-]+)\?/.exec(req.url()); if (m && req.method() === 'GET') lus.push(m[1]); };
+    await onglet('beta').locator('.atl-depot-nom').click();
+    await actif('beta');
+    await page.locator('#atlCorps [data-atab="fichiers"]').click();
+    await page.locator('#atlArbre .tree-file', { hasText: 'note.txt' }).waitFor();
+    await page.locator('#atlCorps [data-atab="stash"]').click();
+    await page.locator('#atlStashListe .atl-vide, #atlStashListe li').first().waitFor();
+    page.on('request', ecoute);
+    try {
+      // Volets déjà vus : Fichiers, Stash, Historique, Modifications — puis l'autre dépôt, et retour.
+      for (const v of ['fichiers', 'historique', 'stash', 'modifs', 'fichiers']) {
+        await page.locator(`#atlCorps [data-atab="${v}"]`).click();
+        await page.waitForFunction((x) => document.querySelector(`#atlCorps [data-atab="${x}"]`).classList.contains('active'), v);
+      }
+      await page.locator('#atlArbre .tree-file', { hasText: 'note.txt' }).waitFor();
+      await onglet('alpha').locator('.atl-depot-nom').click();
+      await actif('alpha');
+      await page.locator('#atlArbre .tree-file', { hasText: 'README.md' }).waitFor();
+      fs.writeFileSync(path.join(racine, 'beta', 'nouveau-sur-disque.txt'), 'x\n');
+      await onglet('beta').locator('.atl-depot-nom').click();
+      await actif('beta');
+      await page.locator('#atlArbre .tree-file', { hasText: 'note.txt' }).waitFor();
+      assert.deepEqual(lus, [], `aucune lecture en changeant d'onglet : ${lus.join(', ')}`);
+      assert.equal(await page.locator('#atlArbre .tree-file', { hasText: 'nouveau-sur-disque.txt' }).count(), 0, 'pas relu : le fichier écrit n’est pas encore là');
+      // ↻ : l'état et l'arbre sont relus, le nouveau fichier apparaît.
+      await page.locator('#atlRelire').click();
+      await page.locator('#atlArbre .tree-file', { hasText: 'nouveau-sur-disque.txt' }).waitFor();
+      assert.ok(lus.includes('etat') && lus.includes('arbre'), `↻ relit l'état et le volet : ${lus.join(', ')}`);
+    } finally {
+      page.off('request', ecoute);
+      fs.rmSync(path.join(racine, 'beta', 'nouveau-sur-disque.txt'), { force: true });
+    }
+  });
+
+  /* LA BARRE DES DÉPÔTS EST FIGÉE : la page défile, elle reste sous l'en-tête, et le détail ouvert se cale sous elle ;
+     dans la fenêtre « Dépôts locaux », qui défile elle-même, elle reste en haut du cadre. Une page assez longue pour
+     défiler est simulée par une liste plus haute (une marge intérieure ne compte pas : un élément collant reste dans le contenu de son parent). */
+  test('la barre des dépôts reste en place quand on défile, sur la page comme dans la fenêtre', async () => {
+    await page.locator('nav button[data-tab="git"]').click();
+    await page.waitForSelector('#gsub-local.active #atlDepots .atl-depot');
+    await page.locator('#atlCorps [data-atab="modifs"]').click();
+    await page.locator('#atlGrille .atl-fichier[data-path="note.txt"] .atl-ouvrir').click();
+    await page.waitForSelector('#atlGrille .atl-detail .atl-diff, #atlGrille .atl-detail pre');
+    // Une liste longue, comme un dépôt en plein travail : c'est elle qui donne sa hauteur à la grille.
+    await page.addStyleTag({ content: '#atlGrille .atl-liste { min-height: 4000px; }' });
+    const mesure = () => page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      return { entete: r('body > header').bottom, barre: r('#atlDepots').top, barreBas: r('#atlDepots').bottom, fond: getComputedStyle(document.querySelector('#atlDepots')).backgroundColor };
+    });
+    const proche = (a, b, msg) => assert.ok(Math.abs(a - b) <= 1, `${msg} : ${a} ≠ ${b}`);
+    await page.evaluate(() => window.scrollTo(0, 800));
+    await page.waitForFunction(() => window.scrollY >= 800);
+    const a = await mesure();
+    proche(a.barre, a.entete, 'collée sous l’en-tête');
+    assert.notEqual(a.fond, 'rgba(0, 0, 0, 0)', 'un fond opaque');
+    await page.evaluate(() => window.scrollTo(0, 2000));
+    await page.waitForFunction(() => window.scrollY >= 2000);
+    proche((await mesure()).barre, a.barre, 'elle ne bouge pas');
+    // Le détail collant se cale sous la barre, pas dessous.
+    await page.waitForFunction(() => {
+      const d = document.querySelector('#atlGrille .atl-detail'); const b = document.querySelector('#atlDepots');
+      return d && Math.abs(d.getBoundingClientRect().top - (b.getBoundingClientRect().bottom + 8)) <= 1;
+    }, null, { timeout: 5000 }).catch(async () => assert.fail(`détail sous la barre : ${JSON.stringify(await page.evaluate(() => [document.querySelector('#atlGrille .atl-detail').getBoundingClientRect().top, document.querySelector('#atlDepots').getBoundingClientRect().bottom]))}`));
+    await page.evaluate(() => window.scrollTo(0, 0));
+
+    // La fenêtre : son corps défile, la barre reste en haut du cadre.
+    await page.locator('#atlFenetreBtn').click();
+    await page.waitForSelector('#atlFenetre:not([hidden]) #atlZone #atlCorps:not([aria-busy]) #atlGrille .atl-fichier');
+    await page.evaluate(() => { document.querySelector('#atlFenetreCorps').scrollTop = 1500; });
+    const f = await page.evaluate(() => ({ corps: document.querySelector('#atlFenetreCorps').getBoundingClientRect().top, barre: document.querySelector('#atlFenetre #atlDepots').getBoundingClientRect().top }));
+    proche(f.barre, f.corps, 'en haut de la fenêtre');
+    await page.locator('#atlFenetreFermer').click();
+    await page.waitForSelector('#atlFenetre', { state: 'hidden' });
+  });
+
   test('fermer un onglet le retire de la barre, sans toucher au dépôt', async () => {
     const avant = statut('beta');
     await page.locator('nav button[data-tab="git"]').click();

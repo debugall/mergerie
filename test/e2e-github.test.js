@@ -513,4 +513,96 @@ describe('GitHub de bout en bout', () => {
     ci = (await app.api('GET', `/api/mrs-ci?ids=${mrId}`)).body[mrId];
     assert.equal(ci.state, 'success');
   });
+
+  /* LE DÉTAIL : un job Actions est un check-run de même id, d'où son journal ; un check d'une autre application et
+     un statut historique n'en ont pas. Le journal passe par une redirection vers un stockage signé, lu SANS le jeton. */
+  test('le détail de la CI : jobs Actions avec journal, checks externes sans ; le journal suit la redirection sans le jeton', async () => {
+    const sha = repo.branchSha;
+    app.ghState.checkRuns[sha] = [
+      { id: 7001, name: 'build', status: 'completed', conclusion: 'success', html_url: 'http://gh/run/7001', app: { slug: 'github-actions', name: 'GitHub Actions' }, started_at: '2026-12-01T10:00:00Z', completed_at: '2026-12-01T10:01:30Z' },
+      { id: 7002, name: 'test', status: 'completed', conclusion: 'failure', html_url: 'http://gh/run/7002', app: { slug: 'github-actions', name: 'GitHub Actions' }, started_at: '2026-12-01T10:00:00Z', completed_at: '2026-12-01T10:02:00Z' },
+      { id: 7003, name: 'codecov/patch', status: 'completed', conclusion: 'neutral', html_url: 'http://gh/codecov', app: { slug: 'codecov', name: 'Codecov' } },
+    ];
+    app.ghState.statuses[sha] = [{ id: 1, context: 'ci/legacy', state: 'success', target_url: 'http://gh/legacy' }];
+    const d = (await app.api('GET', `/api/mrs/${mrId}/ci`)).body;
+    assert.equal(d.state, 'failed');
+    assert.deepEqual(d.jobs.map((j) => [j.id, j.state, j.logs]), [['7001', 'success', true], ['7002', 'failed', true], ['7003', 'success', false], ['status:ci/legacy', 'success', false]]);
+    assert.equal(d.jobs[0].duration, 90);
+    assert.equal(d.url, 'http://gh/run/7002', 'le lien mène au job en échec');
+
+    app.ghState.jobLogs['7002'] = `2026-12-01T10:01:59.1234567Z ##[group]Run npm test\n2026-12-01T10:02:00.0000000Z not ok 1 - jeton ${app.ghState.token}\n2026-12-01T10:02:00.0000001Z ##[error]Process completed with exit code 1.\n`;
+    app.ghState.blobAuth = [];
+    const l = (await app.api('GET', `/api/mrs/${mrId}/ci/jobs/7002/log`)).body;
+    assert.match(l.texte, /^##\[group\]Run npm test\nnot ok 1/, 'horodatages retirés');
+    assert.match(l.texte, /exit code 1/);
+    assert.deepEqual(app.ghState.blobAuth, [null], 'le stockage signé ne voit pas le jeton');
+    assert.ok(!l.texte.includes(app.ghState.token) && /not ok 1 - jeton \[secret masqué\]/.test(l.texte), 'le jeton de ce poste est masqué');
+    assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/7999/log`)).status, 400, 'un job hors de la PR est refusé');
+    app.ghState.jobLogs['7777'] = 'journal d’un job d’une autre branche\n';
+    const ailleurs = await app.api('GET', `/api/mrs/${mrId}/ci/jobs/7777/log`);
+    assert.equal(ailleurs.status, 400);
+    assert.match(ailleurs.body.error, /pas \(ou plus\) dans le pipeline/);
+    assert.ok(!app.ghState.calls.some((c) => /\/actions\/jobs\/7777\/logs/.test(c.path)), 'la forge n’est même pas appelée');
+    assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/..%2Fx/log`)).status, 400, 'un identifiant qui n’est pas un nombre est refusé');
+  });
+
+  /* LES GESTES SUR ACTIONS : par RUN (lu dans l'adresse du check-run) — relancer ses jobs en échec, l'annuler ; un
+     job se relance seul ; un workflow se déclenche sur la branche de la PR, ses entrées avec — et un workflow sans
+     `workflow_dispatch` le dit. GitHub n'annule pas un job seul : ce geste n'est jamais proposé, et refusé. */
+  test('les gestes Actions : relancer les échecs d’un run, annuler, relancer un job, déclencher un workflow', async () => {
+    const sha = repo.branchSha;
+    const run = (id, runId, status, conclusion) => ({ id, name: `job-${id}`, status, conclusion, html_url: `http://gh/acme/webapp/actions/runs/${runId}/job/${id}`, app: { slug: 'github-actions', name: 'GitHub Actions' } });
+    app.ghState.checkRuns[sha] = [run(8001, 55, 'completed', 'failure'), run(8002, 55, 'completed', 'success'), run(8003, 56, 'in_progress', null)];
+    app.ghState.statuses[sha] = [];
+    let d = (await app.api('GET', `/api/mrs/${mrId}/ci`)).body;
+    assert.deepEqual(d.gestes, ['annuler', 'relancer-echecs', 'nouveau']);
+    assert.deepEqual(d.jobs.map((j) => [j.run, j.gestes]), [['55', ['relancer']], ['55', ['relancer']], ['56', []]]);
+    const posts = (re) => app.ghState.calls.filter((c) => c.method === 'POST' && re.test(c.path));
+
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer-echecs' })).status, 200);
+    assert.equal(posts(/\/actions\/runs\/55\/rerun-failed-jobs$/).length, 1, 'le run du job en échec, seulement lui');
+    assert.equal(posts(/\/actions\/runs\/56\/rerun-failed-jobs$/).length, 0);
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'annuler' })).status, 200);
+    assert.ok(posts(/\/actions\/runs\/(55|56)\/cancel$/).length >= 1, 'les runs qui tournent');
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer', job: '8002' })).status, 200);
+    assert.equal(posts(/\/actions\/jobs\/8002\/rerun$/).length, 1);
+    // Un job hors de la tête de la PR ne se relance pas d'ici ; un job remis en file (8001, relancé plus haut) non plus.
+    const hors = await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer', job: '9999' });
+    assert.equal(hors.status, 400);
+    assert.ok(!app.ghState.calls.some((c) => /\/actions\/jobs\/9999\/rerun/.test(c.path)), 'aucun appel d’écriture');
+    app.ghState.checkRuns[sha].find((c) => c.id === 8001).status = 'in_progress';
+    assert.match((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer', job: '8001' })).body.error, /ne permet pas ce geste/);
+    const refus = await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'annuler', job: '8002' });
+    assert.equal(refus.status, 400);
+    assert.match(refus.body.error, /annule le run/);
+
+    app.ghState.workflows[PROJECT] = [
+      { id: 301, name: 'CI', path: '.github/workflows/ci.yml', state: 'active', dispatch: true },
+      { id: 302, name: 'Nightly', path: '.github/workflows/nightly.yml', state: 'active', dispatch: false },
+      { id: 303, name: 'Ancien', path: '.github/workflows/old.yml', state: 'disabled_manually', dispatch: true },
+    ];
+    const ws = (await app.api('GET', `/api/mrs/${mrId}/ci/workflows`)).body.workflows;
+    assert.deepEqual(ws.map((w) => w.id), ['301', '302'], 'les workflows actifs');
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, { workflow: '301', variables: [{ key: 'env', value: 'preview' }] })).status, 200);
+    const branche = app.db.prepare('SELECT source_branch FROM mr WHERE id = ?').get(mrId).source_branch;
+    assert.deepEqual(app.ghState.dispatches.at(-1), { project: PROJECT, workflow: '301', ref: branche, inputs: { env: 'preview' } });
+    const sans = await app.api('POST', `/api/mrs/${mrId}/ci/run`, { workflow: '302' });
+    assert.equal(sans.status, 400);
+    assert.match(sans.body.error, /workflow_dispatch/);
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, {})).status, 400, 'GitHub exige un workflow');
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, { workflow: '../../x' })).status, 400, 'un workflow est un id ou un nom de fichier');
+
+    // Une PR venue d'un fork, ou d'origine inconnue : sa branche n'est pas dans ce dépôt, pas de nouveau pipeline.
+    const avant = app.ghState.dispatches.length;
+    try {
+      for (const fork of [1, null]) {
+        app.db.prepare('UPDATE mr SET is_fork = ? WHERE id = ?').run(fork, mrId);
+        assert.ok(!(await app.api('GET', `/api/mrs/${mrId}/ci`)).body.gestes.includes('nouveau'), `pas proposé (is_fork ${fork})`);
+        const r = await app.api('POST', `/api/mrs/${mrId}/ci/run`, { workflow: '301' });
+        assert.equal(r.status, 400);
+        assert.match(r.body.error, /fork/);
+      }
+      assert.equal(app.ghState.dispatches.length, avant, 'rien n’est déclenché');
+    } finally { app.db.prepare('UPDATE mr SET is_fork = 0 WHERE id = ?').run(mrId); }
+  });
 });

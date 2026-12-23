@@ -36,7 +36,7 @@ const MARQUE = '<<<DONNEE';
    plus aucune raison de le perdre : `<<<findings`/`<<<fin donnee` doivent rester neutralisés
    autant que leur forme en majuscules. */
 // ORDRE · FONCTIONNEL · COMPLEMENT · NOUVEAU · SYNTHESE : les blocs du plan d'un lot de tickets (`integrations/jiraplan.js`).
-const IMITATION = /<<<(\s*)(DONNEE|FIN DONNEE|FINDINGS|QUESTIONS|REPO|AGENT|STALE|PAGE|SPEC|ORDRE|FONCTIONNEL|COMPLEMENT|NOUVEAU|SYNTHESE|DIAGNOSTIC|SCENARIO|COUVERT)\b/gi;
+const IMITATION = /<<<(\s*)(DONNEE|FIN DONNEE|FINDINGS|QUESTIONS|REPO|AGENT|STALE|PAGE|SPEC|ORDRE|FONCTIONNEL|COMPLEMENT|NOUVEAU|SYNTHESE|DIAGNOSTIC|SCENARIO|COUVERT|DECISIONS)\b/gi;
 
 const neutraliser = (texte) => String(texte == null ? '' : texte).replace(IMITATION, '‹‹‹$1$2');
 
@@ -54,7 +54,9 @@ function avecPreambule(prompt) {
   const p = String(prompt == null ? '' : prompt);
   if (!p.includes(`${MARQUE} `)) return p;
   const pre = t('prompt.untrusted.preamble');
-  if (p.startsWith(pre)) return p;
+  /* DÉJÀ DIT, OÙ QUE CE SOIT : un prompt qui commence par une commande du CLI (`/security-review`, `review/securite.js`)
+     porte le préambule après elle — le remettre en tête ferait perdre la commande. */
+  if (p.includes(pre)) return p;
   return `${pre}\n\n${p}`;
 }
 

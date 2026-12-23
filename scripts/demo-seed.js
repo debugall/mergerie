@@ -183,6 +183,21 @@ function posteDeDemo() {
   ecrire('src/panier.js', panier(['function total(lignes) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  return Math.round(brut * 100) / 100;', '}']));
   commit('panier : total arrondi au centime', KARIM, 3, 6);
   g({ GIT_COMMITTER_DATE: jour(3, 5) }, 'tag', '-a', 'v1.4.0', '-m', 'Release 1.4 — total arrondi');
+  /* Un sous-module, pour l'onglet Sous-modules : le SDK de paiement, enregistré sur v2.0.0 alors que v2.1.0 et un
+     commit de plus sont sortis — « Dernier tag » et « Dernier commit de main » ont de quoi faire. */
+  const sdk = path.join(DEMO_DIR, 'depots', 'paiement-sdk');
+  fs.mkdirSync(sdk, { recursive: true });
+  const s = (env, ...a) => execFileSync('git', a, { cwd: sdk, stdio: 'pipe', env: { ...process.env, ...env } });
+  s({}, 'init', '-q', '-b', 'main', '.');
+  [['v2.0.0', 'paiement : carte bancaire', 12], ['v2.1.0', 'paiement : 3-D Secure 2', 6], [null, 'paiement : délai de réponse configurable', 2]].forEach(([tag, msg, j]) => {
+    const env = { GIT_AUTHOR_NAME: 'Équipe paiement', GIT_AUTHOR_EMAIL: 'paiement@boutique.demo', GIT_COMMITTER_NAME: 'Équipe paiement', GIT_COMMITTER_EMAIL: 'paiement@boutique.demo', GIT_AUTHOR_DATE: jour(j, 0), GIT_COMMITTER_DATE: jour(j, 0) };
+    fs.writeFileSync(path.join(sdk, 'index.js'), `// SDK de paiement\nmodule.exports = { version: '${tag || 'main'}' };\n`);
+    s(env, 'add', '-A'); s(env, 'commit', '-qm', msg);
+    if (tag) s(env, 'tag', '-a', tag, '-m', `SDK ${tag}`);
+  });
+  g({}, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sdk, 'vendor/paiement-sdk');
+  execFileSync('git', ['checkout', '-q', 'v2.0.0'], { cwd: path.join(w, 'vendor/paiement-sdk'), stdio: 'pipe' });
+  commit('vendor : SDK de paiement en sous-module (v2.0.0)', KARIM, 3, 4);
   g({}, 'push', '-q', '-u', 'origin', 'main', '--follow-tags');
   // De quoi changer de branche : une locale, et une distante qu'on n'a pas encore chez soi.
   g({}, 'branch', 'correctif/tva');
@@ -293,6 +308,8 @@ db.prepare(`UPDATE config SET gitlab_url = ?, access_token = '', jira_url = ?, a
   .run('https://gitlab.demo', 'https://jira.demo',
     // Des consignes permanentes remplies : un champ vide ne montrerait pas à quoi il sert.
     'Commente en français.\nLance `npm run check` avant de committer.\nN’ajoute aucune dépendance sans le demander.');
+// Les pipelines sont expérimentaux (décochés d'office) : la démo les montre, cochés dans Réglages → Général.
+db.prepare("UPDATE local_config SET pipelines_enabled = '1' WHERE id = 1").run();
 
 // Un autre binaire que le défaut : la modale de session montre alors son sélecteur « Binaire ».
 const cliOllama = db.prepare(`INSERT INTO agent_cli (name, bin, args, env, timeout_ms, backend, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 'claude', ?, ?)`)
@@ -465,10 +482,11 @@ for (const m of REVIEWED) {
     { file: 'src/upload/handler.js', line: 22, severity: 'blocker', title: 'valider le type MIME réel' },
     { file: 'src/upload/handler.js', line: 40, severity: 'major', title: 'limiter la taille du fichier' },
     { file: 'src/upload/scan.js', line: 8, severity: 'minor', title: 'journaliser le résultat du scan' },
+    { file: 'src/upload/handler.js', line: 12, severity: 'minor', title: 'sortir la taille maximale en configuration' },
   ];
   const v1md = path.join(dir, 'review-v1.md'); fs.writeFileSync(v1md, reviewMd(mr, 6.4, v1f), 'utf8');
   db.prepare('INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, n_new, n_persistent, n_resolved, n_disappeared) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-    .run(mr.id, 1, v1md, 0.64, 'sha_v1', 'review', iso(5), 3, 0, 0, 0);
+    .run(mr.id, 1, v1md, 0.64, 'sha_v1', 'review', iso(5), 4, 0, 0, 0);
   for (const f of v1f) db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 1, fp(f.file, f.title), f.file, f.line, f.severity, f.title, 'new', iso(5));
   // v2 (il y a 2 j, note 8.1) : 1 persiste, 2 résolus
   const v2f = [{ file: 'src/upload/handler.js', line: 40, severity: 'major', title: 'limiter la taille du fichier' }];
@@ -495,6 +513,16 @@ for (const m of REVIEWED) {
   db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/handler.js', 'valider le type MIME réel'), 'src/upload/handler.js', 22, 'blocker', 'valider le type MIME réel', 'resolved', iso(2));
   db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/scan.js', 'journaliser le résultat du scan'), 'src/upload/scan.js', 8, 'minor', 'journaliser le résultat du scan', 'resolved', iso(2));
   db.prepare('INSERT INTO review (mr_id, md_path, explanation_path, diff_path, note_value, created_at, updated_at) VALUES (?,?,?,?,?,?,?)').run(mr.id, v2md, explPath, diffPath, 0.81, iso(2), iso(2));
+  /* UN CONSTAT REJETÉ À LA MAIN entre v1 et v2 (« Rejeter », raison obligatoire) : absent de v2, compté
+     dans « 1 constat écarté » du bandeau, avec qui, pourquoi et « Annuler le rejet ». */
+  {
+    const rej = { fingerprint: fp('src/upload/handler.js', 'sortir la taille maximale en configuration'), file: 'src/upload/handler.js', title: 'sortir la taille maximale en configuration', reason: 'La limite est fixée par le contrat du prestataire de stockage : une configuration laisserait croire qu’on peut la changer.', author: 'Karim Belkacem' };
+    const uidRej = require('../src/core/ulid').ulid();
+    db.prepare('INSERT INTO finding_rejection (uid, mr_id, fingerprint, file, title, reason, author, created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .run(uidRej, mr.id, rej.fingerprint, rej.file, rej.title, rej.reason, rej.author, iso(3));
+    db.prepare('UPDATE review_version SET workspace_dismissed_json = ? WHERE mr_id = ? AND version = 2')
+      .run(JSON.stringify([{ source: 'rejet', uid: uidRej, ...rej }]), mr.id);
+  }
 
   /* DEUX QUESTIONS POSÉES SUR CETTE REVUE. Elles ne figurent dans AUCUNE version : c'est
      exactement ce que la fonctionnalité promet, et sans exemple semé personne ne verrait la
@@ -1061,7 +1089,7 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
   const demoJiraSeed = require('../src/demo/jira');
   const cles = ['PROJ-1421', 'PROJ-1408', 'PROJ-1402', 'PROJ-1375'];
   const p = planDemo.creer({
-    label: 'Paiement et panier', epic_key: 'PROJ-1100', ticket_keys: cles,
+    label: 'Paiement et panier', epic_keys: ['PROJ-1100', 'PROJ-1050'], ticket_keys: cles,
     repo_ids: [repoIds['groupe/api-core'], repoIds['groupe/webapp-front']], repo_branches: { [repoIds['groupe/api-core']]: 'main' },
     complement: 'Le paiement en 3× doit sortir avant la fin du sprint ; l’équipe front est réduite de moitié cette semaine.',
     include_comments: false, ask_questions: true,
@@ -1269,8 +1297,9 @@ db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUE
     VALUES (?,?,?,?,1,1,?,?)`)
     .run('Ajoute la pagination à GET /orders (limit/offset) et un test de bout en bout.', 'Pagination des commandes', 'done',
       'feature/orders-pagination', at(1.2), at(1.2));
-  const dir = db.prepare(`INSERT INTO local_task_dir (task_id, path, status, branch, base_branch, git_status, mr_iid, mr_url, updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?)`)
+  // Depuis mergée sur la forge : la ligne du dossier le dit (« mergée »).
+  const dir = db.prepare(`INSERT INTO local_task_dir (task_id, path, status, branch, base_branch, git_status, mr_iid, mr_url, mr_merged, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,1,?)`)
     .run(lt.lastInsertRowid, '/home/moi/dev/boutique-api', 'done', 'feature/orders-pagination', 'main', 'pushed', 312,
       'https://gitlab.demo/groupe/boutique-api/-/merge_requests/312', at(1.2));
   const sortie = ensureDir(path.join(TASKS_DIR, 'local', String(lt.lastInsertRowid), String(dir.lastInsertRowid)));
@@ -1836,6 +1865,40 @@ mrsP3x.forEach((mr) => {
   db.prepare('UPDATE verif_chaine SET steps_json = ?, scenario_json = ? WHERE id = ?').run(JSON.stringify(etapes), JSON.stringify(scenario), chaineId);
 }
 
+/* ---------- « Couvert selon l'IA — à confirmer » ----------
+   Une session du jour dont l'agent, à l'étape tests, n'a rien écrit et cite un test existant : la chaîne, verte
+   sur la base et sur la branche, ne se valide pas sur sa parole. La carte montre le fichier cité, la raison de
+   l'agent, « passait déjà sur la base », et attend Confirmer ou Rejeter (raison obligatoire). */
+{
+  const api = repoIds['groupe/api-core'];
+  const BR = 'fix/PROJ-1437-arrondi-tva';
+  const sha = require('crypto').randomBytes(20).toString('hex');
+  const tId = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, verify_chain, verify_chain_scenario, auto_push, created_at, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`).run(api, 'Corrige l’arrondi de la TVA sur les lignes à quantité décimale.', BR, 'main', 'pushed', 'code',
+    'PROJ-1437 Arrondi de la TVA', 'PROJ-1437', JSON.stringify([verifierId]),
+    JSON.stringify({ actif: true, attendu: 'Une ligne de 2,5 × 3,99 € donne une TVA de 1,99 €, pas 2,00 €.', attendu_source: 'saisi' }),
+    at(0.04), at(0.015)).lastInsertRowid;
+  db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at) VALUES (?,?,?,?,?,?,?)')
+    .run(tId, api, BR, 'main', 'pushed', sha, at(0.03));
+  const chaineId = db.prepare('INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?,?,?,?,?)')
+    .run(tId, '[]', 'attention', at(0.03), at(0.015)).lastInsertRowid;
+  const run = (ref, quand, sig) => {
+    const id = db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, started_at, finished_at, created_at, chaine_id)
+      VALUES (?,?, 'done', 'verified_pass', ?, ?, ?, ?, ?)`).run(verifierId, 'integ (démo)', JSON.stringify([{ repo_id: api, mr_id: null, head_sha: ref, base_sha: null, branch: BR, mode: 'worktree' }]),
+      quand, quand, quand, chaineId).lastInsertRowid;
+    return { runs: [{ verification_id: id, sig, at: quand }], depuis: 0 };
+  };
+  const sig = `${api}:${sha}`;
+  const etapes = [{ verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null, base: run('main', at(0.028), ''), head: run(sha, at(0.025), sig) }];
+  const scenario = {
+    prepare: false, ecrit: true, a_rejouer: false, final: null, a_confirmer: true, corrections: 0, code_modifie: [], depots: [],
+    sig_chaine: sig, sigs_etape: [sig],
+    couvert: { par: [{ project: 'groupe/api-core', repo_id: api, chemin: 'tests/facturation/tva.test.js', inchange: true }],
+      raison: 'tva.test.js vérifie déjà l’arrondi au centime de chaque ligne (« arrondit au centime le plus proche »).' },
+  };
+  db.prepare('UPDATE verif_chaine SET steps_json = ?, scenario_json = ? WHERE id = ?').run(JSON.stringify(etapes), JSON.stringify(scenario), chaineId);
+}
+
 /* ---------- Notes, todos et rappels (plan_add_notes.md §10) ----------
    La démo doit montrer l'onglet VIVANT, brief compris : une page avec des références
    autolinkées vers de vraies MR et un vrai ticket, des todos de toutes les formes (haute
@@ -1922,7 +1985,7 @@ mrsP3x.forEach((mr) => {
     done_at: at(12), archived_at: at(5), created_at: at(20) });
 }
 
-/* Les liens de travail (grille, liens libres, gabarits) sont semés par le plugin `links` quand il est installé : `mergerie demo` l'installe si `../link-mergerie` existe. */
+/* Ce qu'un onglet de plugin montre en démo, c'est le plugin qui le sème (`ctx.demo.seed`), quand `MERGERIE_DEMO_PLUGINS` l'installe. */
 
 /* ── CE QUE LA SECONDE PASSE A AJOUTÉ, RENDU VISIBLE ────────────────────────────────────────
    Placé À LA FIN, et pas à côté des autres inserts : ces trois blocs LISENT ce que le seed
@@ -2279,7 +2342,7 @@ const counts = {
   // eslint-disable-next-line global-require
   const approbation = require('../src/data/approbation');
   // eslint-disable-next-line global-require
-  const { getConfig } = require('../src/data/config');
+  const { configBrute } = require('../src/data/config');
   const e2eId = db.prepare(`INSERT INTO verifier
     (name, kind, command, timeout_s, run_base, comment_on_forge, parse_tap, created_at)
     VALUES (?, 'commands', '', ?,?,?,1,?)`).run('e2e navigateur (démo)', 900, 0, 0, at(9)).lastInsertRowid;
@@ -2288,7 +2351,7 @@ const counts = {
   ['npm ci', 'npm run test:e2e'].forEach((c, i) => {
     db.prepare('INSERT INTO verifier_command (verifier_id, position, command) VALUES (?,?,?)').run(e2eId, i, c);
   });
-  approbation.reprendreLExistant(getConfig);
+  approbation.reprendreLExistant(configBrute);
   // …et la synchro apporte une commande de plus, jamais vue sur ce poste.
   db.prepare('UPDATE verifier_command SET position = 2 WHERE verifier_id = ? AND command = ?').run(e2eId, 'npm run test:e2e');
   db.prepare('INSERT INTO verifier_command (verifier_id, position, command) VALUES (?,?,?)')
@@ -2411,15 +2474,17 @@ const counts = {
 }
 
 /* CE QUE LES PLUGINS SÈMENT (`ctx.demo.seed`) : les plugins embarqués sont démarrés le temps de
-   semer, sur la même base, puis arrêtés — et les plugins tiers que la démo montre (Docker, Jenkins, Liens) sont installés pour la démo (voir plus bas). */
+   semer, sur la même base, puis arrêtés — et les plugins tiers désignés par `MERGERIE_DEMO_PLUGINS` sont installés pour la démo (voir plus bas). */
 async function semerPlugins() {
   // eslint-disable-next-line global-require
   const plugins = require('../src/plugins');
   await plugins.demarrer({ log: () => {} });
   /* Les plugins embarqués sont désactivés sur une base neuve, et ils le restent, comme sur toute installation.
-     Les plugins TIERS que la démo MONTRE (Docker, Jenkins et Liens ne sont plus dans le cœur) : les dossiers de `MERGERIE_DEMO_PLUGINS` (séparés par `:`), ou, à défaut,
-     les dépôts voisins `../docker-mergerie`, `../jenkins-mergerie` et `../link-mergerie` s'ils sont là. Installés dans le dossier de données de la démo puis activés ; absents, la démo se passe de leur onglet. */
-  const tiers = (process.env.MERGERIE_DEMO_PLUGINS ? process.env.MERGERIE_DEMO_PLUGINS.split(':') : ['docker-mergerie', 'jenkins-mergerie', 'link-mergerie'].map((n) => path.join(__dirname, '..', '..', n))).filter((d) => d && fs.existsSync(path.join(d, 'plugin.json')));
+     Les plugins TIERS que la démo montre : les dossiers de `MERGERIE_DEMO_PLUGINS` (séparés par `:`), et eux seuls. Pas de
+     liste par défaut, ni de découverte des dossiers voisins : ce script est livré dans le paquet npm, où les « voisins » sont
+     les autres paquets de `node_modules` — tout paquet portant un manifeste de plugin y serait installé et activé.
+     Installés dans le dossier de données de la démo puis activés ; sans la variable, la démo n'a pas d'onglet de plugin. */
+  const tiers = (process.env.MERGERIE_DEMO_PLUGINS || '').split(':').filter((d) => d && fs.existsSync(path.join(d, 'plugin.json')));
   for (const dossier of tiers) {
     try { const f = plugins.installerDepuisDossier(dossier); await plugins.activer(f.nom); } catch (e) { console.log(`[demo] plugin ${dossier} ignoré : ${e.message}`); }
   }
@@ -2566,6 +2631,8 @@ async function semerPlugins() {
   db.prepare("UPDATE config SET registry_enabled = '1' WHERE id = 1").run();
   // Le dépôt de tests de la chaîne de validation (Réglages → Vérificateurs) : celui du vérificateur e2e.
   db.prepare("UPDATE config SET test_repo = 'gitlab/groupe/webapp-front' WHERE id = 1").run();
+  // La passe sécurité, cochée : une review lancée en démo montre sa section et son constat (aucun agent appelé).
+  db.prepare("UPDATE config SET review_security = '1' WHERE id = 1").run();
   registreDeps.poser('npm', 'left-pad', { status: 'unknown', reason: '404', now: at(0.01) });
   registreDeps.poser('npm', 'date-fns', { status: 'known', first_published: '2014-11-18T13:52:20.000Z', latest_published: at(40), now: at(0.01) });
   counts.registry_lookup = 2;
@@ -2586,7 +2653,102 @@ async function semerPlugins() {
   const pl = require('../src/jobs/pipeline/demo').semer(db, at);
   counts.pipelines = pl.pipelines;
   counts.pipeline_runs = pl.lancements;
+  semerChantiers();
   semerLive();
+}
+
+/* LES CHANTIERS (onglet Chantiers, `workspace.md`) : « Migration PostgreSQL 15 », avancé, avec des blocages et
+   cinq décisions dont une remplacée ; « Version 3.4 », au début, qui attrape une session en attente de réponse
+   et le tunnel de paiement — avec un constat écarté par une décision de review. Reliés à ce qui est déjà semé :
+   rien n'est créé pour eux, c'est le principe. */
+function semerChantiers() {
+  const { ulid } = require('../src/core/ulid');
+  const ins = db.prepare(`INSERT INTO workspace (uid, name, goal, status, owner, criteria_json, links_json, created_at, updated_at)
+    VALUES (?, ?, ?, 'actif', ?, ?, '[]', ?, ?)`);
+  const pg = ulid();
+  ins.run(pg, 'Migration PostgreSQL 15', 'Toutes les bases en 15, l’ancien driver retiré.', 'Claire',
+    JSON.stringify({ epics: ['PROJ-800'], tickets: [], branches: ['feat/PROJ-833', 'feat/PROJ-655', 'feat/PROJ-500'], repos: [], groups: [] }), at(20), at(1));
+  // Le premier est partagé avec l'équipe ; le second, monté hier, pas encore.
+  db.prepare('UPDATE workspace SET shared = 1 WHERE uid = ?').run(pg);
+  /* Son agent de domaine : la fenêtre de session ouverte avec le chantier PROPOSE sa connaissance. La session du
+     schéma des commandes l'a jointe — elle reste ordinaire (push, vérificateur), avec la carte en plus. */
+  const agentBdd = db.prepare("SELECT uid FROM agent WHERE name = 'Accès base de données' AND knowledge_prompt IS NOT NULL").get();
+  if (agentBdd) {
+    db.prepare('UPDATE workspace SET agent_uid = ? WHERE uid = ?').run(agentBdd.uid, pg);
+    db.prepare(`UPDATE task SET knowledge_agent_uid = ? WHERE id = (SELECT id FROM task WHERE kind = 'code' AND agent_id IS NULL
+      AND branch = 'ai/orders-schema' ORDER BY id LIMIT 1)`).run(agentBdd.uid);
+  }
+  const v34 = ulid();
+  ins.run(v34, 'Version 3.4', 'Livrer la 3.4 : paiement revu, remises par paliers, alertes Slack.', 'amady',
+    JSON.stringify({ epics: [], tickets: ['PROJ-845'], branches: ['feat/PROJ-720-checkout', 'feature/remise-paliers'], repos: [], groups: [] }), at(3), at(0.2));
+  // Le plan « Paiement et panier », rattaché à la main par le champ « Chantier » de Jira → Plans.
+  const planPanier = db.prepare("SELECT uid FROM jira_plan WHERE label = 'Paiement et panier'").get();
+  if (planPanier) {
+    db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?')
+      .run(JSON.stringify([{ kind: 'plan', ref: planPanier.uid, mode: 'include', added_by: 'amady', added_at: at(1) }]), v34);
+  }
+  /* Ses pages Confluence (la démo ne lit pas Confluence : une page jointe y rend un texte de démonstration) et une
+     question posée « sur la sélection » — la MR du tunnel, le ticket et la page de séquence — où l'IA attend une
+     précision avant de répondre : on y voit la pioche, la question rattachée, et le formulaire de réponse. */
+  const pageSeq = 'https://confluence.demo/wiki/spaces/PAY/pages/731001/Sequence+paiement';
+  db.prepare('UPDATE workspace SET confluence_json = ? WHERE uid = ?').run(JSON.stringify([
+    { url: pageSeq, title: 'Diagramme de séquence — paiement', added_by: 'amady', added_at: at(2) },
+    { url: 'https://confluence.demo/wiki/spaces/PAY/pages/731044/Remises+par+paliers', title: 'Règles des remises par paliers', added_by: 'Claire', added_at: at(1.5) },
+  ]), v34);
+  const mrTunnel = db.prepare("SELECT id FROM mr WHERE source_branch = 'feat/PROJ-720-checkout' LIMIT 1").get();
+  {
+    const prompt = 'Le diagramme de séquence du paiement est-il entièrement couvert par ce qui a été implémenté ?';
+    const sel = { workspace_uid: v34, mrs: mrTunnel ? [mrTunnel.id] : [], tickets: ['PROJ-845'], pages: [pageSeq] };
+    const qs = [
+      { id: 'q1', question: 'L’étape « 3-D Secure » du diagramme est-elle à couvrir dans cette version ?', context: 'Le diagramme la montre, mais aucune MR du chantier n’y touche et le ticket n’en parle pas.', options: [{ value: 'oui', label: 'Oui, elle fait partie de la 3.4' }, { value: 'non', label: 'Non, elle viendra plus tard' }], answer: null },
+      { id: 'q2', question: 'Le remboursement partiel (dernière flèche) est-il géré par le PSP ou par notre service ?', context: 'Les deux lectures sont possibles d’après la page.', options: null, answer: null },
+    ];
+    const qid = db.prepare(`INSERT INTO question (prompt, label, status, ask_questions, questions_json, chantier_selection_json, created_at, updated_at)
+      VALUES (?, 'Couverture du paiement', 'needs_input', 1, ?, ?, ?, ?)`).run(prompt, JSON.stringify(qs), JSON.stringify(sel), at(0.1), at(0.1)).lastInsertRowid;
+    const dir = ensureDir(path.join(TASKS_DIR, 'ask', String(qid)));
+    fs.writeFileSync(path.join(dir, 'contexte-chantier.md'), 'ÉLÉMENTS DU CHANTIER « Version 3.4 » (contexte de démonstration, figé à la première passe).', 'utf8');
+    const quid = db.prepare('SELECT uid FROM question WHERE id = ?').get(qid).uid;
+    const liens = JSON.parse(db.prepare('SELECT links_json FROM workspace WHERE uid = ?').get(v34).links_json || '[]');
+    liens.push({ kind: 'question', ref: quid, mode: 'include', added_by: 'amady', added_at: at(0.1) });
+    db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?').run(JSON.stringify(liens), v34);
+  }
+  // La photo des tickets de l'epic, telle qu'un « Rafraîchir les tickets » l'aurait posée.
+  const tk = db.prepare(`INSERT INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, assignee, epic_key, fetched_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'PROJ-800', ?)`);
+  [['PROJ-833', 'Index sur orders(created_at) en 15', 'En cours', 'indeterminate', 'Lina'],
+    ['PROJ-655', 'Cache catalogue compatible 15', 'Terminé', 'done', 'Karim'],
+    ['PROJ-500', 'Reprise d’export sur la nouvelle base', 'Terminé', 'done', 'Claire'],
+    ['PROJ-879', 'Retirer l’ancien driver pg', 'À faire', 'new', null],
+    ['PROJ-880', 'Documenter la procédure de bascule', 'À faire', 'new', null],
+    ['PROJ-890', 'Migrer les rapports BI (équipe Data)', 'À faire', 'new', null]].forEach(([k, sum, st, cat, who]) => tk.run(pg, k, sum, st, cat, who, at(0.5)));
+  // PROJ-890 est dans l'epic mais pas dans l'objectif : Karim l'a SORTI du chantier (« Remettre » le ramène).
+  db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?')
+    .run(JSON.stringify([{ kind: 'ticket', ref: 'PROJ-890', mode: 'exclude', added_by: 'Karim', added_at: at(4) }]), pg);
+  // PROJ-880 ne bloque pas : l'équipe l'a ACCEPTÉ (« Ce qui bloque » → Accepter), la doc s'écrira après la bascule.
+  db.prepare('UPDATE workspace SET accepted_json = ? WHERE uid = ?')
+    .run(JSON.stringify([{ cle: 'ticket:ticket:PROJ-880', etat: null, by: 'Claire', at: at(2) }]), pg);
+  const dec = db.prepare(`INSERT INTO workspace_decision (uid, workspace_uid, title, body, status, replaced_by, source, source_ref, author,
+    pinned, confirmed_at, scope_fingerprint, scope_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const remplacante = ulid();
+  dec.run(ulid(), pg, 'Le pool de connexions passe en direct', 'Plus simple pour commencer.', 'remplacee', remplacante, 'manuelle', null, 'Claire', 0, at(18), null, null, at(18), at(9));
+  dec.run(remplacante, pg, 'Le pool de connexions passe par pgbouncer, jamais en direct', 'Le direct a saturé la base de recette le 9.', 'active', null, 'manuelle', null, 'Claire', 1, at(9), null, null, at(9), at(9));
+  dec.run(ulid(), pg, 'Les migrations sont réversibles', 'Chaque migration a son `down`, testé en CI.', 'active', null, 'manuelle', null, 'Karim', 0, at(2), null, null, at(16), at(2));
+  dec.run(ulid(), pg, 'Pas de colonne JSONB nouvelle avant la bascule', 'On garde le schéma identique des deux côtés tant que la 12 tourne.', 'active', null, 'question', 'demo#q1', 'Lina', 0, at(12), null, null, at(12), at(12));
+  dec.run(ulid(), pg, 'Les index se créent CONCURRENTLY', 'Jamais de verrou de table en production.', 'active', null, 'manuelle', null, 'amady', 0, at(6), null, null, at(6), at(6));
+  // Une proposition d'agent, en attente de relecture : elle ne part dans aucun prompt.
+  dec.run(ulid(), pg, 'Garder le driver actuel pour le batch jusqu’à la fin', 'Le batch tourne la nuit, on le bascule en dernier.', 'proposee', null, 'session', 'demo', null, 0, null, null, null, at(0.3), at(0.3));
+  dec.run(ulid(), v34, 'Le total se recalcule côté serveur, jamais depuis le panier', 'Le front affiche, le serveur décide.', 'active', null, 'manuelle', null, 'amady', 0, at(2), null, null, at(2), at(2));
+  // « Pas d'accord — retenir pourquoi » sur un constat du tunnel de paiement : la devise est déjà validée par le PSP.
+  const fpDevise = fp('src/checkout/total.js', 'valider la devise');
+  dec.run(ulid(), v34, 'Constat écarté : valider la devise', 'Le PSP refuse toute devise hors EUR : valider ici doublonne.', 'active', null, 'review',
+    'gitlab/groupe/webapp-front!' + ((db.prepare("SELECT iid FROM mr WHERE source_branch = 'feat/PROJ-720-checkout'").get() || {}).iid || 0) + '#' + fpDevise,
+    'amady', 0, at(1), fpDevise, 'src/checkout/total.js', at(1), at(1));
+  const checkout = db.prepare("SELECT id FROM mr WHERE source_branch = 'feat/PROJ-720-checkout' LIMIT 1").get();
+  if (checkout) {
+    db.prepare(`UPDATE review_version SET workspace_dismissed_json = ? WHERE mr_id = ? AND version = (SELECT MAX(version) FROM review_version WHERE mr_id = ?)`)
+      .run(JSON.stringify([{ fingerprint: fpDevise, file: 'src/checkout/total.js', title: 'valider la devise', decision: null, workspace: v34, workspace_name: 'Version 3.4' }]), checkout.id, checkout.id);
+  }
+  counts.chantiers = 2;
 }
 
 /* LE MODE LIVE (onglet Live) : la veille lit la semaine — merges et ouvertures d'hier pour le replay,
@@ -2647,6 +2809,18 @@ function semerLive() {
     job.run('Review terminée', debut.toISOString(), new Date(debut.getTime() + s * 1000).toISOString());
   });
   counts.live = mergees.length + (attend ? 1 : 0);
+  /* « Rejouer » (`rejeu.js`) : chaque session de codage qui a tourné porte son commit de départ, comme le note la
+     première passe — la carte propose alors de la rejouer avec un autre agent. Un SHA stable par cible. */
+  const crypto = require('node:crypto');
+  for (const tg of db.prepare(`SELECT tt.id, tt.base_branch FROM task_target tt JOIN task t ON t.id = tt.task_id
+      WHERE t.kind = 'code' AND tt.status <> 'new'`).all()) {
+    db.prepare('UPDATE task_target SET start_sha = ?, start_ref = ? WHERE id = ?')
+      .run(crypto.createHash('sha1').update(`demo-depart-${tg.id}`).digest('hex'), `origin/${tg.base_branch || 'main'}`, tg.id);
+  }
+  /* La durée de chaque review, affichée au-dessus du rapport : de 40 s à 8 min environ, stable d'un semis à l'autre. */
+  for (const v of db.prepare('SELECT id FROM review_version').all()) {
+    db.prepare('UPDATE review_version SET duration_ms = ? WHERE id = ?').run(40000 + ((v.id * 7919) % 440000), v.id);
+  }
 }
 
 semerDiffsLocaux().then(semerPlugins).then(() => {

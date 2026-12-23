@@ -23,6 +23,7 @@
 const db = require('../db');
 const notify = require('../core/notify');
 const notes = require('../notes/notes');
+const identite = require('../core/identite');
 const groupes = require('../data/groupes');
 const { t } = require('../core/i18n');
 const { appliquerModes, creerVerification } = require('./verifications');
@@ -116,6 +117,23 @@ function etat(chaine) {
 /* Les cibles d'un côté : les dépôts que le vérificateur couvre — ceux de la session sur la base ou la
    branche, les siens (dépôt de tests) sur leur branche par défaut — et les positions : les dépôts de la
    session qu'il ne couvre pas, mis sur la même ref dans le clone local. */
+// Les dépôts qu'une commande « une fois » du vérificateur désigne.
+const reposDesignes = (verifierId) => new Set(db.prepare("SELECT repo_id FROM verifier_command WHERE verifier_id = ? AND scope = 'global' AND repo_id IS NOT NULL")
+  .all(verifierId).map((x) => x.repo_id));
+
+/* LA RELANCE D'UNE VÉRIFICATION DE CHAÎNE depuis son rapport recopie ses dépôts : une vérification d'avant la règle
+   (commandes de dépôt dans les seuls dépôts de la session) porte encore des voisins hors session sans `global_seul`.
+   La même règle que `preparerCote` s'y applique : quand le vérificateur couvre un dépôt de la session, un voisin tel
+   quel n'est gardé que si une commande « une fois » le désigne, et il ne reçoit qu'elle. Hors chaîne : inchangé. */
+function ciblesDeRelance(v, cibles) {
+  const ch = v && v.chaine_id ? db.prepare('SELECT task_id FROM verif_chaine WHERE id = ?').get(v.chaine_id) : null;
+  if (!ch) return cibles;
+  const siens = new Set(projets(ch.task_id).map((p) => p.repo_id));
+  if (!cibles.some((c) => !c.tel_quel && siens.has(c.repo_id))) return cibles;
+  const designes = reposDesignes(v.verifier_id);
+  return cibles.filter((c) => !c.tel_quel || designes.has(c.repo_id)).map((c) => (c.tel_quel ? { ...c, global_seul: true } : c));
+}
+
 async function preparerCote(verifier, taskId, quoi, { tests = [] } = {}) {
   const couverts = groupes.couvertureVerifier(verifier.id);
   const siens = projets(taskId);
@@ -127,15 +145,23 @@ async function preparerCote(verifier, taskId, quoi, { tests = [] } = {}) {
     const ref = quoi === 'base' ? `origin/${refDe(p)}` : p.commit_sha;
     cibles.push({ repo_id: p.repo_id, mr_id: null, head_sha: ref, base_sha: null, branch: refDe(p), tag: null, mode: 'worktree' });
   }
+  /* LE VÉRIFICATEUR COUVRE DES DÉPÔTS DE LA SESSION : ses commandes « dans chaque dépôt » ne tournent que là (et dans
+     le dépôt de tests où l'étape tests a écrit). Un autre dépôt qu'il couvre n'est préparé que si une commande
+     « une fois » le désigne, et il ne reçoit qu'elle (`global_seul`). Il n'en couvre AUCUN (un dépôt de tests qui joue
+     les projets de la session mis en position) : ses dépôts restent ce qu'il vérifie, comme avant. */
+  const couvreSession = cibles.length > 0;
+  const designes = reposDesignes(verifier.id);
   for (const repoId of couverts.keys()) {
     if (siens.some((p) => p.repo_id === repoId)) continue;
     if (!db.prepare('SELECT 1 FROM repo WHERE id = ?').get(repoId)) continue;
     // Un dépôt de tests où l'étape tests a écrit : la branche de la session, poussée, à son commit.
     const d = tests.find((x) => x.repo_id === repoId);
     if (d) { cibles.push({ repo_id: repoId, mr_id: null, head_sha: d.sha_final || d.sha_depart, base_sha: null, branch: d.branche, tag: null, mode: 'worktree' }); continue; }
+    if (couvreSession && !designes.has(repoId)) continue;
     /* UN DÉPÔT HORS SESSION : pris TEL QUEL — ni fetch, ni checkout, ni restauration. La chaîne vérifie la session ;
        un voisin qu'elle ne touche pas est lu dans l'état où il est (`verifyrun`, `tel_quel`), base et branche. */
-    cibles.push({ repo_id: repoId, mr_id: null, head_sha: null, base_sha: null, branch: null, tag: null, mode: 'worktree', tel_quel: true });
+    cibles.push({ repo_id: repoId, mr_id: null, head_sha: null, base_sha: null, branch: null, tag: null, mode: 'worktree', tel_quel: true,
+      ...(couvreSession ? { global_seul: true } : {}) });
   }
   if (!cibles.length) throw new Error(t('err.plan.verifier-covers-none', { name: verifier.name }));
   /* Où le lire : en place, le dossier déclaré au vérificateur ; sinon le clone local de l'utilisateur, sous une racine
@@ -184,6 +210,14 @@ async function controlerDossiersChaine(chaine) {
 const enCours = new Set();   // chaînes en train de lancer leur côté suivant (les attentes ci-dessus)
 const etapeEnCours = new Set();   // chaînes dont l'étape tests est en train d'avancer
 
+/* La chaîne d'une session partie SEULE — un horaire d'agent ou une récurrence — est un run automatique (revue) : sous
+   `verificateurs.automatiques: false`, il ne part pas. Celle d'une session lancée par quelqu'un (date programmée
+   comprise : c'est une personne qui l'a fixée) reste `chaine`. */
+function origineChaine(taskId) {
+  const source = db.prepare('SELECT triggered_by, recurrence_uid FROM task WHERE id = ?').get(taskId) || {};
+  return source.triggered_by === 'schedule' || source.recurrence_uid ? 'automatique' : 'chaine';
+}
+
 async function lancerCote(chaine, index, quoi) {
   const step = chaine.steps[index];
   const sig = signature(chaine.task_id);
@@ -194,7 +228,7 @@ async function lancerCote(chaine, index, quoi) {
     await controlerDossiersChaine(chaine);
     const { cibles, positions } = await preparerCote(verifier, chaine.task_id, quoi);
     // En file plutôt que refusé : le même dépôt ou le même vérificateur occupé ailleurs fait attendre.
-    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, positions });
+    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, origine: origineChaine(chaine.task_id), positions });
     db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(chaine.id, verification.id);
     run = { verification_id: verification.id, sig, at: maintenant() };
   } catch (e) {
@@ -346,6 +380,8 @@ async function phaseScenario(chaine, task) {
   // Conclue par le constat (couvert, ou une erreur) : on sort par la porte.
   if (scen.final) return scen.prepare ? sortirScenario(chaine, task, scen, 'validated') : 'validated';
   if (scen.erreur) return scen.prepare ? sortirScenario(chaine, task, scen, 'attention') : 'attention';
+  // « Couvert selon l'IA » : rien ne se valide avant qu'un humain confirme ou rejette (`deciderCouvert`).
+  if (scen.a_confirmer) return scen.prepare ? sortirScenario(chaine, task, scen, 'attention') : 'attention';
   if (scen.en_cours) return 'lance';   // la passe de l'agent tourne : sa fin relancera
   if (!scen.prepare) {
     const r = await scenarioMod.preparer(task, scen);
@@ -362,7 +398,7 @@ async function phaseScenario(chaine, task) {
     }
     return lancerPasse(chaine, task, scen, { quoi: 'corriger', raison: scen.reprise.raison });
   }
-  if (scen.final === 'couvert' || (scen.couvert && !scen.a_rejouer)) return sortirScenario(chaine, task, { ...scen, final: 'couvert' }, 'validated');
+  if (scen.final === 'couvert') return sortirScenario(chaine, task, { ...scen, final: 'couvert' }, 'validated');
   if (!scen.a_rejouer) return 'attention';
   /* LE REJEU : tous les vérificateurs de la chaîne, dans l'ordre, côté branche seulement, commandes
      inchangées. Un vérificateur rouge deux fois n'arrête pas les suivants : ils tournent tous, puis on conclut. */
@@ -394,7 +430,7 @@ async function lancerRejeu(chaine, task, index) {
     const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(step.verifier_id);
     if (!verifier) throw new Error(t('err.verify.verifier-gone'));
     const { cibles, positions } = await preparerCote(verifier, task.id, 'head', { tests: (scen.depots || []).filter((d) => d.zone === 'tests') });
-    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, positions });
+    const { verification } = creerVerification({ verifier, cibles, enFile: true, automatique: true, origine: origineChaine(chaine.task_id), positions });
     db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(chaine.id, verification.id);
     const frais = chaineDe(task.id).scenario;
     const r = (frais.rejeu || {})[step.verifier_id] || { runs: [], depuis: 0 };
@@ -643,6 +679,19 @@ async function apresVerification(verificationId) {
 }
 
 /* L'étape tests, pour la carte et la frise. */
+/* « COUVERT SELON L'IA » : Confirmer (validée, avec qui et quand) ou Rejeter avec une raison (l'étape tests reprend
+   avec elle). La todo « À toi » se ferme : la chaîne repart d'elle-même. */
+async function deciderCouvert(taskId, { decision, raison } = {}) {
+  const chaine = chaineDe(taskId);
+  if (!chaine || !chaine.scenario) throw Object.assign(new Error(t('err.chaine.couvert-rien')), { status: 409 });
+  const scen = scenarioMod.decider(chaine.scenario, { decision, raison, par: identite.nom() || null });
+  ecrireScenario(chaine.id, scen);
+  ecrire(chaine.id, chaine.steps, 'running');
+  notes.fermerTodoAuto('chaine_verif', chaine.task_id);
+  await avancer(taskId);
+  return resume(taskId);
+}
+
 function resumeScenario(chaine) {
   const sc = chaine.scenario;
   const task = db.prepare('SELECT verify_chain_scenario FROM task WHERE id = ?').get(chaine.task_id) || {};
@@ -662,7 +711,8 @@ function resumeScenario(chaine) {
   return {
     en_cours: sc.en_cours ? sc.en_cours.quoi : null, final: sc.final || null,
     erreur: sc.erreur || null, cause: sc.cause || null, corrections: sc.corrections || 0, max: scenarioMod.MAX_CORRECTIONS,
-    couvert: sc.couvert || null, depots, code_modifie: sc.code_modifie || [],
+    // `a_confirmer` : couvert selon l'IA, en attente d'un humain. La chaîne n'arrive à l'étape tests que base verte.
+    couvert: sc.couvert ? { ...sc.couvert, base_verte: true } : null, a_confirmer: !!sc.a_confirmer, depots, code_modifie: sc.code_modifie || [],
     attendu: cfg.attendu || null, attendu_source: cfg.attendu_source || null, demarre: !!(sc.prepare || sc.ecrit || sc.en_cours),
     rejeu: sc.a_rejouer ? etatsRejeu(chaine) : [],
   };
@@ -685,7 +735,14 @@ function commitsDeTestsParMr() {
    clone local de l'utilisateur (zone Tests, lu par ses commits) ou le clone de Mergerie (zone Session). */
 function contexteDiffTests(taskId, repoId) {
   const chaine = chaineDe(taskId);
-  const d = chaine && chaine.scenario && (chaine.scenario.depots || []).find((x) => x.repo_id === Number(repoId) && x.sha_final);
+  let d = chaine && chaine.scenario && (chaine.scenario.depots || []).find((x) => x.repo_id === Number(repoId) && x.sha_final);
+  /* Un test COUVERT cité dans un dépôt de la session que l'étape n'a pas touché : on le lit à la tête de la branche
+     (« voir le fichier » de « couvert selon l'IA »). */
+  if (!d && chaine && chaine.scenario && chaine.scenario.couvert) {
+    const p = projets(taskId).find((x) => x.repo_id === Number(repoId));
+    const r = p && db.prepare('SELECT project FROM repo WHERE id = ?').get(p.repo_id);
+    if (p && r) d = { zone: 'session', repo_id: p.repo_id, project: r.project, branche: p.branch, sha_depart: p.commit_sha, sha_final: p.commit_sha };
+  }
   if (!d) return null;
   const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(d.repo_id);
   const cwd = d.zone === 'tests' ? d.chemin : (repo ? require('../git/git').cloneDirFor(require('../data/config').getConfig(), repo) : null);
@@ -728,4 +785,4 @@ function resume(taskId) {
   };
 }
 
-module.exports = { ESSAIS, idsChaine, normaliserChaine, apresSession, apresEdition, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };
+module.exports = { ciblesDeRelance, origineChaine, ESSAIS, idsChaine, normaliserChaine, apresSession, apresEdition, avancer, relancer, corriger, apercuCorrection, rattraper, apresVerification, apresArret, resume, deciderCouvert, reprendreApresRedemarrage, contexteDiffTests, commitsDeTestsParMr };

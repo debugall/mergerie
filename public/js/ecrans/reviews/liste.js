@@ -279,6 +279,7 @@ const ordonnerFile = (rows) => rows.slice().sort((a, b) => (mrsEnTete.has(b.id) 
   renderFiltreAuteur();
 })();
 
+$('#mrChantier') && $('#mrChantier').addEventListener('change', () => renderToReview());
 function renderToReview() {
   const el = $('#toReviewList');
   const q = ($('#searchReview').value || '').toLowerCase().trim();
@@ -304,7 +305,9 @@ function renderToReview() {
       });
     return;
   }
-  const filtrees = ordonnerFile(filtrerAuteur(q ? toReviewRows.filter((m) => matchMr(m, q)) : toReviewRows));
+  majFiltreChantier($('#mrChantier'), $('#mrChantierBox'), toReviewRows);
+  const parChantier = toReviewRows.filter((m) => chantierFiltreAccepte($('#mrChantier').value, m.chantiers));
+  const filtrees = ordonnerFile(filtrerAuteur(q ? parChantier.filter((m) => matchMr(m, q)) : parChantier));
   toReviewFiltrees = filtrees.map((m) => m.id);
   const { montres: rows, reste, pied } = trancheMrs(filtrees, 'file');
   assurerCIForge(rows);            // l'état de la CI de la forge, pour les cartes affichées
@@ -343,7 +346,7 @@ function renderToReview() {
     m.verifiable, mrSelection.has(m.id), m.jira_merge_notified_at,
     // Les badges de croisement et de tests touchés font partie de ce que la carte affiche.
     sigCroise(m), sigTests(m), sigDeps(m), sigStack(m), sigRetouches(m),
-    m.origin_task && [m.origin_task.id, m.origin_task.status].join(',')].join('\u0001')).join('\u0002') + `\u0003${reste}`;
+    m.origin_task && [m.origin_task.id, m.origin_task.status].join(','), chantierSig(m.chantiers)].join('\u0001')).join('\u0002') + `\u0003${reste}`;
   if (!renderIfChanged(el, sig, rows.map(mrCard).join('') + pied)) { majBoutonReview(); return; }
   stagger('#toReviewList .card');
   majBoutonReview();       // la recherche et les filtres viennent peut-être de changer la liste
@@ -479,7 +482,7 @@ function mrCard(m) {
     <label class="mr-pick-box" title="${esc(tr('verify.pick.mr-title'))}"><input type="checkbox" class="mr-pick" value="${m.id}" ${mrSelection.has(m.id) ? 'checked' : ''} /></label>
     <div class="card-main">
       <div class="title">${titreMr(m)}</div>
-      <div class="meta">${esc(m.project)}${m.author ? ` · ${esc(m.author)}` : ''}${m.gitlab_created_at ? ` · ${dateHtml(m.gitlab_created_at, fmtDateHour(m.gitlab_created_at))}` : ''}</div>
+      <div class="meta">${esc(m.project)}${m.author ? ` · ${esc(m.author)}` : ''}${m.gitlab_created_at ? ` · ${dateHtml(m.gitlab_created_at, fmtDateHour(m.gitlab_created_at))}` : ''} ${chantierPastillesHtml(m.chantiers)}</div>
       ${mrLinks(m)}
       <div class="meta branches">${chipBranche(m.source_branch)} <span class="branch-arrow">→</span> ${chipBranche(m.target_branch, { cible: true })}</div>
       ${tailleMr(m)}

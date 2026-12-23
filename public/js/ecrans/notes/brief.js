@@ -13,7 +13,7 @@ async function loadBrief() {
   box.innerHTML = skeleton(4);
   await notesIndex();
   let d;
-  try { d = await api('/brief'); } catch (err) { box.innerHTML = `<p class="err">${esc(explainError(err.message))}</p>`; return; }
+  try { d = await api(`/brief${briefTout() ? '' : '?moi=1'}`); } catch (err) { box.innerHTML = `<p class="err">${esc(explainError(err.message))}</p>`; return; }
   /* L'ABSENCE : « tu n'as pas ouvert Mergerie depuis 12 jours ». Mesurée sur un geste, pas sur
      le poll (voir transverse/presence.js) ; sans réponse, pas de bannière — jamais une fausse. */
   try { d.absence = await api('/periode/absence'); } catch { d.absence = null; }
@@ -22,6 +22,8 @@ async function loadBrief() {
   if (d.ready_threshold) seuilPret = Number(d.ready_threshold) || 8;
   dernierBrief = d;
   renderBrief(d);
+  // La pastille de l'en-tête se recale sur ce qu'on vient de lire, sans seconde requête.
+  majAFaire(d);
 }
 
 /* A/Notes 3 — LE TEXTE DU DAILY. Composé à partir de ce que le brief affiche DÉJÀ : rien
@@ -51,42 +53,43 @@ function texteDuDaily(d) {
 
 /* Une section vide n'est pas rendue. Un écran qui affiche sept titres dont six sous-titrés
    « rien » apprend qu'il ne s'est rien passé — ce qui n'était pas la question posée. */
-function briefSection(titre, corps, { icon = 'inbox', hint = '' } = {}) {
+function briefSection(titre, corps, { icon = 'inbox', hint = '', key = '', n = null } = {}) {
   if (!corps) return '';
-  return `<section class="brief-sec">
+  return `<section class="brief-sec"${key ? ` data-brief-key="${esc(key)}"` : ''}${n != null ? ` data-n="${Number(n) || 0}"` : ''}>
     <h3><svg class="ico"><use href="#i-${icon}"/></svg>${esc(titre)}</h3>
     ${hint ? `<p class="muted brief-hint">${esc(hint)}</p>` : ''}
     ${corps}
   </section>`;
 }
 
-/* Écarter une ligne : une croix discrète, à droite, sur chaque item qui peut revenir tous les
-   matins. Sans confirmation — rien n'est supprimé, et « Tout réafficher » est au pied du brief. */
+/* Écarter une ligne : une croix discrète, à droite, sur CHAQUE ligne du brief, pour toujours.
+   Sans confirmation — rien n'est supprimé, et « Tout réafficher » est au pied du brief. */
 const briefHideBtn = (kind, ref) => `<button type="button" class="btn btn-icon btn-sm brief-hide" data-brief-hide="${kind}:${ref}" title="${esc(tr('notes.brief.hide'))}" aria-label="${esc(tr('notes.brief.hide'))}"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>`;
 
-function renderBrief(d) {
-  const box = $('#briefBox');
-  const jour = new Date(d.date).toLocaleDateString(I18Nrt.currentLocale(), {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-  });
-
-  const rappels = (d.reminders || []).map((t) => briefTodoRow(t, true)).join('');
-  const todos = (d.todos || []).map((t) => briefTodoRow(t, false)).join('');
-
-  const sessions = (d.sessions || []).map((s) => `<div class="brief-item">
+/* UNE LIGNE PAR GENRE DE CONSTAT. Chaque genre a son rendu, et le même rendu sert partout où la
+   ligne paraît : dans « À faire maintenant », dans sa section, dans le panneau de l'en-tête. */
+const joursDepuisBrief = (iso) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400000));
+const BRIEF_LIGNES = {
+  // Un chantier où quelque chose bloque : la pastille l'ouvre, sa page dit quoi.
+  chantier: (w) => `<div class="brief-item">
+      <div class="brief-item-main"><div class="brief-item-title">${chantierPastillesHtml([w])}</div>
+        <div class="muted">${esc(tr('chantier.ui.blocages-n', { n: w.blocages, count: w.blocages }))}</div></div>
+    </div>`,
+  reminder: (t) => briefTodoRow(t, true),
+  todo: (t) => briefTodoRow(t, false),
+  /* Une ligne de « ce qui t'attend » (`jobs/attentes.js`) : ce qui l'arrête, et le geste qui la débloque. Un lancement
+     de pipeline s'ouvre depuis Supervision ; le reste, sur sa carte. Pas d'« écarter » : elle compte partout tant
+     qu'on n'y a pas répondu. */
+  session: (s) => `<div class="brief-item">
       <div class="brief-item-main">
         <div class="brief-item-title">${esc(String(s.prompt || '').slice(0, 120))}</div>
-        ${/* TOP 20 — une session HORS DÉPÔT n'a pas de projet : afficher « 0 projet » sous son
-              intitulé se lirait comme un défaut. On dit alors sa saveur, qui est l'information
-              utile — c'est elle qui dit dans quel sous-onglet on va atterrir. */''}
-        <div class="meta">${s.targets ? esc(tr('notes.brief.session.targets', { n: s.targets, count: s.targets }))
-    : esc(tr(`job.kind.${s.kind === 'ask' ? 'ask' : 'local'}`))}</div>
+        <div class="meta">${esc(tr(`notes.brief.attente.${s.genre || 'question'}`))}${s.kind && s.kind !== 'code' ? ` · ${esc(tr(`notes.brief.attente.source.${s.kind}`))}` : ''}${s.detail ? ` — ${esc(s.detail)}` : ''}</div>
       </div>
-      <button type="button" class="btn btn-primary" data-brief-session="${s.task_id}" data-brief-kind="${esc(s.kind === 'ask' ? 'ask' : (s.kind === 'local' ? 'local' : 'code'))}">${esc(tr('notes.brief.session.go'))}</button>
-      ${briefHideBtn('session', s.task_id)}
-    </div>`).join('');
-
-  const verifs = (d.verifications || []).map((v) => `<div class="brief-item">
+      ${s.kind === 'pipeline'
+    ? `<button type="button" class="btn btn-primary" data-brief-supervision>${esc(tr('notes.brief.attente.open'))}</button>`
+    : `<button type="button" class="btn btn-primary" data-brief-session="${s.task_id}" data-brief-kind="${esc(s.kind || 'code')}">${esc(tr(s.genre === 'question' || s.genre === 'plan' ? 'notes.brief.session.go' : 'notes.brief.attente.open'))}</button>`}
+    </div>`,
+  verification: (v) => `<div class="brief-item">
       <div class="brief-item-main">
         <div class="brief-item-title">${esc(v.lot_name || v.verifier_name || '')}${v.failed_label ? ` — <code>${esc(v.failed_label)}</code>` : ''}</div>
         ${/* Une vérification de BRANCHE n'a pas de numéro de MR : sans ce repli, sa ligne
@@ -96,84 +99,61 @@ function renderBrief(d) {
     ? ` · !${esc(c.iid)}`
     : ` · ${esc(c.project || '')}${c.branch ? ` · ${esc(c.branch)}` : ''}`)).join('')}</div>
       </div>
-      ${/* LE BRIEF PORTE L'ACTION, PAS SEULEMENT LE LIEN. Chaque ligne se fermait en trois
-             gestes : « voir », changer d'onglet, retrouver la carte, cliquer le vrai bouton.
-             Une action par ligne — celle qui la ferme —, jamais deux. */''}
+      ${/* LE BRIEF PORTE L'ACTION, PAS SEULEMENT LE LIEN. Une action par ligne — celle qui la
+             ferme —, jamais deux. */''}
       <button type="button" class="btn btn-primary" data-brief-verif-fix="${v.verification_id}" title="${esc(tr('notes.brief.verif.fix-title'))}">${esc(tr('notes.brief.verif.fix'))}</button>
       <button type="button" class="btn" data-brief-verif="${v.verification_id}">${esc(tr('notes.brief.verif.go'))}</button>
       ${briefHideBtn('verification', v.verification_id)}
-    </div>`).join('');
-
-  const fresh = (d.fresh_mrs || []).map((m) => `<div class="brief-item brief-clickable" data-brief-mr="${m.id}">
+    </div>`,
+  fresh: (m) => `<div class="brief-item brief-clickable" data-brief-mr="${m.id}">
       <div class="brief-item-main">
         <div class="brief-item-title">!${m.iid} — ${esc(m.title || '')}</div>
         <div class="meta">${esc(m.project)}${m.author ? ` · ${esc(m.author)}` : ''}</div>
       </div>
       <button type="button" class="btn btn-primary" data-brief-review="${m.id}" data-iid="${esc(m.iid)}">${esc(tr('mr.btn.review'))}</button>
       ${briefHideBtn('mr', m.id)}
-    </div>`).join('');
-
-  const stale = (d.stale_mrs || []).map((m) => `<div class="brief-item brief-clickable" data-brief-mr="${m.id}">
+    </div>`,
+  stale: (m) => `<div class="brief-item brief-clickable" data-brief-mr="${m.id}">
       <div class="brief-item-main">
         <div class="brief-item-title">!${m.iid} — ${esc(m.title || '')}</div>
         <div class="meta">${esc(m.project)} · ${esc(tr('notes.brief.stale.line', { n: m.days, count: m.days }))}</div>
       </div>
       ${briefHideBtn('mr', m.id)}
-    </div>`).join('');
-
-  const joursDepuis = (iso) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400000));
+    </div>`,
   /* LES MR QUI SE CROISENT : une ligne par paire, les plus anciennes d'abord. Clic : Reviews
      filtré sur le dépôt, les deux merge requests en tête. On écarte une paire, pas un dépôt. */
-  const croisements = (d.overlaps || []).map((p) => `<div class="brief-item brief-clickable" data-brief-croise="${p.a_id},${p.b_id}" data-project="${esc(p.project)}">
+  croise: (p) => `<div class="brief-item brief-clickable" data-brief-croise="${p.a_id},${p.b_id}" data-project="${esc(p.project)}">
       <div class="brief-item-main">
         <div class="brief-item-title">!${esc(p.a_iid)} ↔ !${esc(p.b_iid)}</div>
-        <div class="meta">${esc(p.project)} · ${esc(tr('mr.croise.files', { n: p.shared, count: p.shared }))}${p.since ? ` · ${esc(joursDepuis(p.since) ? tr('notes.brief.overlaps.since', { n: joursDepuis(p.since), count: joursDepuis(p.since) }) : tr('notes.brief.overlaps.today'))}` : ''}</div>
+        <div class="meta">${esc(p.project)} · ${esc(tr('mr.croise.files', { n: p.shared, count: p.shared }))}${p.since ? ` · ${esc(joursDepuisBrief(p.since) ? tr('notes.brief.overlaps.since', { n: joursDepuisBrief(p.since), count: joursDepuisBrief(p.since) }) : tr('notes.brief.overlaps.today'))}` : ''}</div>
       </div>
       ${briefHideBtn('croisement', p.key)}
-    </div>`).join('');
-
-  /* LES MR SANS TEST : celles qui portent le badge accentué, les plus anciennes d'abord. Clic : la
-     merge request dans Reviews. On écarte une merge request sur un SHA : un nouveau relevé la ramène. */
-  const sansTest = (d.no_tests || []).map((m) => `<div class="brief-item brief-clickable" data-brief-notest="${m.mr_id}" data-status="${esc(m.status || '')}">
+    </div>`,
+  /* LES MR SANS TEST : clic, la merge request dans Reviews ; écartée sur un SHA. */
+  sansTest: (m) => `<div class="brief-item brief-clickable" data-brief-notest="${m.mr_id}" data-status="${esc(m.status || '')}">
       <div class="brief-item-main">
         <div class="brief-item-title">!${esc(m.iid)} — ${esc(m.title || '')}</div>
         <div class="meta">${esc(m.project)} · ${esc(tr('mr.size.files', { n: m.code, count: m.code }))} · <span class="tag tests alert">${esc(tr('mr.tests.none'))}</span>${m.created_at ? ` · ${esc(tr('mr.croise.opened', { age: depuis(m.created_at) }))}` : ''}</div>
       </div>
       ${briefHideBtn('sanstest', m.key)}
-    </div>`).join('');
-
-  /* LES MR QUI AJOUTENT DES DÉPENDANCES : celles dont le badge est accentué, les plus anciennes
-     d'abord. Clic : la merge request dans Reviews. Écartée sur un SHA, comme les MR sans test. */
-  const avecDeps = (d.new_deps || []).map((m) => `<div class="brief-item brief-clickable" data-brief-deps="${m.mr_id}" data-status="${esc(m.status || '')}">
+    </div>`,
+  deps: (m) => `<div class="brief-item brief-clickable" data-brief-deps="${m.mr_id}" data-status="${esc(m.status || '')}">
       <div class="brief-item-main">
         <div class="brief-item-title">!${esc(m.iid)} — ${esc(m.title || '')}</div>
         <div class="meta">${esc(m.project)} · <span class="tag deps alert">${esc(tr('mr.deps.added', { n: m.added, count: m.added }))}${m.unknown ? ` · ${esc(tr('mr.deps.unknown', { n: m.unknown, count: m.unknown }))}` : ''}${m.recent ? ` · ${esc(tr('mr.deps.recent', { n: m.recent, count: m.recent }))}` : ''}${m.major ? ` · ${esc(tr('mr.deps.major', { n: m.major, count: m.major }))}` : ''}</span>${m.created_at ? ` · ${esc(tr('mr.croise.opened', { age: depuis(m.created_at) }))}` : ''}</div>
       </div>
       ${briefHideBtn('dependance', m.key)}
-    </div>`).join('');
-
-  /* LES SESSIONS QUI ATTENDENT UN GESTE. Trois attentes, un seul oubli : le travail est fait,
-     il ne manque qu'un clic. Des nombres, pas des listes — le détail vit dans Dev IA, et à trois
-     lignes de plus le brief cesserait d'être un brief. Une attente à zéro ne s'affiche pas. */
-  const ps = d.pending_sessions || {};
-  const attentes = [
-    ['to_run', 'notes.brief.sess.to-run', ps.to_run],
-    ['to_push', 'notes.brief.sess.to-push', ps.to_push],
-    ['to_mr', 'notes.brief.sess.to-mr', ps.to_mr],
-  ].filter(([, , n]) => n > 0).map(([cle, k, n]) => `<div class="brief-item brief-clickable" data-brief-sess="${cle}">
-      <div class="brief-item-main"><div class="brief-item-title">${esc(tr(k, { n, count: n }))}</div></div>
-      ${/* Le VERBE de l'attente : lancer, pousser, créer la MR. Il mène à Dev IA filtré sur
-            ces sessions-là — le geste lui-même reste sur la carte, qui seule sait sur quel
-            projet il porte. */''}
+    </div>`,
+  /* LES SESSIONS QUI ATTENDENT UN GESTE : lancer, pousser, créer la MR. Des nombres, pas des
+     listes — le détail vit dans Dev IA. */
+  sess: ({ cle, n }) => `<div class="brief-item brief-clickable" data-brief-sess="${cle}">
+      <div class="brief-item-main"><div class="brief-item-title">${esc(tr(`notes.brief.sess.${cle.replace('_', '-')}`, { n, count: n }))}</div></div>
       <button type="button" class="btn btn-primary" data-brief-sess-go="${cle}">${esc(tr(`notes.brief.sess.${cle.replace('_', '-')}.action`))}</button>
       ${briefHideBtn('sess', cle)}
-    </div>`).join('');
-
-  /* CE QUE LES AGENTS ONT PRODUIT PENDANT LA NUIT. Le documentaliste planifié tourne à 7:00 :
-     sans cette section, personne ne saurait qu'il a réécrit « Carte des services », et une page
-     dont on ignore qu'elle vient de changer ne sert à rien. On dit aussi ce qui ATTEND — un run
-     arrêté sur une question, une connaissance à valider. */
-  const agentsBrief = (d.agents || []).map((a) => {
+    </div>`,
+  /* CE QUE LES AGENTS ONT PRODUIT PENDANT LA NUIT, et ce qui ATTEND — un run arrêté sur une
+     question, une connaissance à valider. */
+  agent: (a) => {
     const bouton = a.kind === 'note_page'
       ? `<button type="button" class="btn btn-primary" data-brief-agent-page="${a.page_id}">${esc(tr('agents.brief.open-page'))}</button>`
       : (a.kind === 'pending'
@@ -185,59 +165,45 @@ function renderBrief(d) {
         <div class="meta">${esc(a.name || '')}${a.at ? ` · ${esc(fmtDateTime(a.at))}` : ''}</div>
       </div>
       ${bouton}
+      ${briefHideBtn('agent', a.hide)}
     </div>`;
-  }).join('');
-
-  /* B7 — LE BRIEF SIGNALE LE NETTOYAGE quand il y a vraiment de quoi. En dessous de dix, ce
-     serait un rappel de plus pour trois branches : le bouton de l'onglet Git suffit. */
-  const branches = (brMergees.total >= 10) ? `<div class="brief-item">
-      <div class="brief-item-main"><div class="brief-item-title">${esc(tr('notes.brief.branches', { n: brMergees.total, count: brMergees.total }))}</div></div>
-      <button type="button" class="btn btn-primary" data-brief-branches>${esc(tr('notes.brief.branches.go'))}</button>
-    </div>` : '';
-
-  /* B11 — CE QUE JE PEUX MERGER MAINTENANT. Une ligne, un nombre, une porte : le brief ne
-     refait pas la file, il dit combien ne demandent plus rien. Rien n'est mergé d'ici. */
-  const pretes = d.ready_to_merge ? `<div class="brief-item">
-      <div class="brief-item-main"><div class="brief-item-title">${esc(tr('notes.brief.ready', { n: d.ready_to_merge, count: d.ready_to_merge }))}</div>
-        <div class="brief-item-meta muted">${esc(tr('notes.brief.ready.hint', { seuil: d.ready_threshold }))}</div></div>
+  },
+  /* B11 — CE QUE JE PEUX MERGER MAINTENANT : un nombre et une porte. Rien n'est mergé d'ici. */
+  ready: ({ n, seuil }) => `<div class="brief-item">
+      <div class="brief-item-main"><div class="brief-item-title">${esc(tr('notes.brief.ready', { n, count: n }))}</div>
+        <div class="brief-item-meta muted">${esc(tr('notes.brief.ready.hint', { seuil }))}</div></div>
       <button type="button" class="btn btn-primary" data-brief-pretes>${esc(tr('notes.brief.ready.go'))}</button>
-    </div>` : '';
-
-  /* TOP 1 — LES REMARQUES ÉCRITES ET JAMAIS ENVOYÉES. La perte de travail la plus silencieuse
-     de l'outil : on rédige trois commentaires inline dans le viewer, on referme pour aller voir
-     autre chose, et la merge request se merge sans eux. Les plus anciens d'abord — c'est
-     l'ancienneté qui inquiète, pas le nombre. Le bouton ouvre le viewer, là où ils s'envoient. */
-  const brouillons = (d.drafts || []).map((b) => `<div class="brief-item">
+      ${briefHideBtn('section', 'ready')}
+    </div>`,
+  /* LES REMARQUES ÉCRITES ET JAMAIS ENVOYÉES — les plus anciennes d'abord ; le bouton ouvre le
+     viewer, là où elles s'envoient. */
+  draft: (b) => `<div class="brief-item">
       <div class="brief-item-main">
         <div class="brief-item-title">!${b.iid} — ${esc(String(b.title || '').slice(0, 80))}</div>
         <div class="brief-item-meta muted">${esc(b.project)} · ${esc(tr('notes.brief.drafts.n', { n: b.n, count: b.n }))}
           · <span data-when="${esc(b.depuis || '')}">${esc(depuis(b.depuis))}</span></div>
       </div>
       <button type="button" class="btn btn-primary" data-brief-drafts="${b.mr_id}">${esc(tr('notes.brief.drafts.go'))}</button>
-    </div>`).join('');
-
-  /* TOP 20 — LES SUIVIS ÉCRITS ET JAMAIS ENVOYÉS. Même famille, autre écran : on rédige une
-     correction pendant que la session tourne, puis on passe à autre chose. Ceux qui partent
-     tout seuls à la fin (« automatiquement ») sont dits comme tels — ils n'attendent personne. */
-  const suivis = (d.followups || []).map((f) => `<div class="brief-item">
+      ${briefHideBtn('brouillon', b.hide)}
+    </div>`,
+  /* LES SUIVIS ÉCRITS ET JAMAIS ENVOYÉS. Ceux qui partent tout seuls sont dits comme tels. */
+  followup: (f) => `<div class="brief-item">
       <div class="brief-item-main">
         <div class="brief-item-title">${esc(f.texte)}</div>
         <div class="brief-item-meta muted">${esc(f.label)}${f.auto ? ` · ${esc(tr('notes.brief.followups.auto'))}` : ''}</div>
       </div>
       <button type="button" class="btn btn-primary" data-brief-session="${f.id}" data-brief-kind="${esc(f.kind)}">${esc(tr('notes.brief.session.go'))}</button>
-    </div>`).join('');
-
-  /* B14 — CE QUE GIT A LAISSÉ EN PLAN. Un merge résolu à moitié la veille au soir ne vit que
-     dans un dossier de travail : aucun badge ne le rappelle, et on le retrouve trois jours plus
-     tard en cherchant autre chose. Une opération en échec (branche non supprimée, tag refusé)
-     ne se voyait qu'en rouvrant l'historique du lot. Les deux réclament un geste. */
-  const gitSuspens = (d.git || []).map((g) => (g.kind === 'merge' ? `<div class="brief-item">
+      ${briefHideBtn('suivi', f.hide)}
+    </div>`,
+  /* B14 — CE QUE GIT A LAISSÉ EN PLAN : un merge à moitié fait, une opération en échec. */
+  git: (g) => (g.kind === 'merge' ? `<div class="brief-item">
       <div class="brief-item-main">
         <div class="brief-item-title">${esc(g.source)} → ${esc(g.target)}</div>
         <div class="brief-item-meta muted">${esc(g.project)} · ${esc(tr(`git.merge.status.${g.status}`))}
           · <span data-when="${esc(g.at || '')}">${esc(depuis(g.at))}</span></div>
       </div>
       <button type="button" class="btn btn-primary" data-brief-merge="${g.merge_id}">${esc(tr('notes.brief.git.merge.go'))}</button>
+      ${briefHideBtn('git', g.hide)}
     </div>` : `<div class="brief-item">
       <div class="brief-item-main">
         <div class="brief-item-title">${esc(tr('notes.brief.git.failed', { n: g.n, count: g.n }))} — <code>${esc(g.ref)}</code></div>
@@ -245,36 +211,107 @@ function renderBrief(d) {
           · <span data-when="${esc(g.at || '')}">${esc(depuis(g.at))}</span></div>
       </div>
       <button type="button" class="btn" data-brief-gitop="${esc(g.project)}">${esc(tr('notes.brief.git.op.go'))}</button>
-    </div>`)).join('');
+      ${briefHideBtn('git', g.hide)}
+    </div>`),
+};
+
+/* « À FAIRE MAINTENANT » : les cinq lignes choisies par le serveur (`notes/brief.js`), dans son
+   ordre — ce que coûte l'oubli. Servi aussi au panneau de l'en-tête. */
+function briefMaintenantHtml(d) {
+  return (d.now || []).map((x) => (BRIEF_LIGNES[x.type] ? BRIEF_LIGNES[x.type](x.item) : '')).join('');
+}
+
+/* Les sections dépliées, retenues d'un jour à l'autre : celui qui lit toujours « MR dormantes »
+   la retrouve ouverte. */
+const BRIEF_OUVERTES_CLE = 'mergerie_brief_ouvertes';
+function briefOuvertes() {
+  try { return new Set(JSON.parse(localStorage.getItem(BRIEF_OUVERTES_CLE) || '[]')); } catch { return new Set(); }
+}
+function briefBasculer(cle) {
+  const o = briefOuvertes();
+  if (o.has(cle)) o.delete(cle); else o.add(cle);
+  try { localStorage.setItem(BRIEF_OUVERTES_CLE, JSON.stringify([...o])); } catch { /* stockage indisponible */ }
+  return o.has(cle);
+}
+/* « Les miennes » par défaut ; « toute l'équipe » se choisit et se retient. */
+const BRIEF_TOUT_CLE = 'mergerie_brief_tout';
+function briefTout() { try { return localStorage.getItem(BRIEF_TOUT_CLE) === '1'; } catch { return false; } }
+
+/* L'extrait de « ce qui t'attend », et le lien vers la liste entière quand il en reste : Supervision. Une ligne déjà
+   reprise en tête du brief n'est pas répétée, mais le lien compte tout. */
+function briefAttentes(d, lignes) {
+  const total = Number(d.attentes_total) || 0;
+  const montrees = (d.sessions || []).length;
+  if (!lignes && !(total > montrees)) return lignes;
+  const tout = total > montrees ? `<div class="brief-item"><div class="brief-item-main muted">${esc(tr('notes.brief.attente.more', { n: total - montrees, count: total - montrees }))}</div>
+      <button type="button" class="btn" data-brief-supervision>${esc(tr('notes.brief.attente.all', { n: total }))}</button></div>` : '';
+  return lignes + tout;
+}
+
+function renderBrief(d) {
+  const box = $('#briefBox');
+  const jour = new Date(d.date).toLocaleDateString(I18Nrt.currentLocale(), {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+  });
+  /* Une ligne reprise dans « À faire maintenant » (`in_now`) n'est pas répétée dans sa section. */
+  const restants = (xs) => (xs || []).filter((x) => !x.in_now);
+  const liste = (xs, f) => restants(xs).map(f).join('');
+  const enTete = (type) => (d.now || []).filter((x) => x.type === type).map((x) => x.item);
+  const ps = { ...(d.pending_sessions || {}) };
+  for (const x of enTete('sess')) ps[x.cle] = 0;
+  const pretes = enTete('ready').length ? 0 : d.ready_to_merge;
+  const attentes = ['to_run', 'to_push', 'to_mr'].filter((k) => ps[k] > 0).map((cle) => BRIEF_LIGNES.sess({ cle, n: ps[cle] })).join('');
+
+  /* B7 — LE BRIEF SIGNALE LE NETTOYAGE quand il y a vraiment de quoi. En dessous de dix, ce
+     serait un rappel de plus pour trois branches : le bouton de l'onglet Git suffit. */
+  const cachees = new Set(d.hidden_sections || []);
+  const branches = (brMergees.total >= 10 && !cachees.has('cleanup')) ? `<div class="brief-item">
+      <div class="brief-item-main"><div class="brief-item-title">${esc(tr('notes.brief.branches', { n: brMergees.total, count: brMergees.total }))}</div></div>
+      <button type="button" class="btn btn-primary" data-brief-branches>${esc(tr('notes.brief.branches.go'))}</button>
+      ${briefHideBtn('section', 'cleanup')}
+    </div>` : '';
 
   const a = d.activity;
-  const activite = a ? `<p class="brief-activity">${[
+  const activite = a ? `<div class="brief-item"><p class="brief-activity brief-item-main">${[
     a.merged ? esc(tr('notes.brief.activity.merged', { n: a.merged, count: a.merged })) : '',
     a.opened ? esc(tr('notes.brief.activity.opened', { n: a.opened, count: a.opened })) : '',
     a.verified ? esc(tr('notes.brief.activity.verified', { n: a.verified, count: a.verified })) : '',
-  ].filter(Boolean).join(' · ')}</p>` : '';
+  ].filter(Boolean).join(' · ')}</p>${briefHideBtn('section', 'activity')}</div>` : '';
 
-  const corps = [
-    briefSection(tr('notes.brief.sec.reminders'), rappels, { icon: 'clock' }),
-    briefSection(tr('notes.brief.sec.todos'), todos, { icon: 'check' }),
-    briefSection(tr('notes.brief.sec.sessions'), sessions, { icon: 'bot' }),
-    briefSection(tr('notes.brief.sec.verifications'), verifs, { icon: 'alert' }),
-    briefSection(tr('notes.brief.sec.drafts'), brouillons, { icon: 'doc', hint: tr('notes.brief.drafts.hint') }),
-    briefSection(tr('notes.brief.sec.followups'), suivis, { icon: 'repeat', hint: tr('notes.brief.followups.hint') }),
-    briefSection(tr('notes.brief.sec.pending'), attentes, { icon: 'bot', hint: tr('notes.brief.pending.hint') }),
-    briefSection(tr('notes.brief.sec.git'), gitSuspens, { icon: 'branch', hint: tr('notes.brief.git.hint') }),
-    briefSection(tr('agents.brief.title'), agentsBrief, { icon: 'zap', hint: tr('agents.brief.hint') }),
-    briefSection(tr('notes.brief.sec.fresh'), fresh, { icon: 'merge', hint: tr('notes.brief.fresh.hint') }),
-    briefSection(tr('notes.brief.sec.stale'), stale, { icon: 'clock', hint: tr('notes.brief.stale.hint', { n: d.stale_days }) }),
-    briefSection(tr('notes.brief.sec.overlaps'), croisements, { icon: 'branch', hint: tr('notes.brief.overlaps.hint') }),
-    briefSection(tr('notes.brief.sec.no-tests'), sansTest, { icon: 'check', hint: tr('notes.brief.no-tests.hint') }),
-    briefSection(tr('notes.brief.sec.new-deps'), avecDeps, { icon: 'inbox', hint: tr('notes.brief.new-deps.hint') }),
-    briefSection(tr('notes.brief.sec.ready'), pretes, { icon: 'merge' }),
-    briefSection(tr('notes.brief.sec.cleanup'), branches, { icon: 'branch' }),
-    briefSection(tr('notes.brief.sec.activity'), activite, { icon: 'chart' }),
+  /* LE RESTE : chaque section garde son contenu, mais se lit d'abord comme un COMPTEUR. Repliée
+     par défaut — un clic sur son compteur la déplie, et elle le reste. Les sections des plugins
+     suivent la même règle (repérées après coup, plus bas). */
+  const n = (xs) => restants(xs).length;
+  const reste = [
+    briefSection(tr('notes.brief.sec.reminders'), liste(d.reminders, BRIEF_LIGNES.reminder), { icon: 'clock', key: 'reminders', n: n(d.reminders) }),
+    briefSection(tr('notes.brief.sec.todos'), liste(d.todos, BRIEF_LIGNES.todo), { icon: 'check', key: 'todos', n: n(d.todos) }),
+    briefSection(tr('notes.brief.sec.sessions'), briefAttentes(d, liste(d.sessions, BRIEF_LIGNES.session)), { icon: 'bot', key: 'sessions', n: Math.max(0, (Number(d.attentes_total) || 0) - (d.sessions || []).filter((x) => x.in_now).length) }),
+    briefSection(tr('chantier.brief.titre'), liste(d.chantiers, BRIEF_LIGNES.chantier), { icon: 'target', hint: tr('chantier.brief.hint'), key: 'chantiers', n: n(d.chantiers) }),
+    briefSection(tr('notes.brief.sec.verifications'), liste(d.verifications, BRIEF_LIGNES.verification), { icon: 'alert', key: 'verifications', n: n(d.verifications) }),
+    briefSection(tr('notes.brief.sec.drafts'), liste(d.drafts, BRIEF_LIGNES.draft), { icon: 'doc', hint: tr('notes.brief.drafts.hint'), key: 'drafts', n: n(d.drafts) }),
+    briefSection(tr('notes.brief.sec.followups'), liste(d.followups, BRIEF_LIGNES.followup), { icon: 'repeat', hint: tr('notes.brief.followups.hint'), key: 'followups', n: n(d.followups) }),
+    briefSection(tr('notes.brief.sec.pending'), attentes, { icon: 'bot', hint: tr('notes.brief.pending.hint'), key: 'pending', n: ['to_run', 'to_push', 'to_mr'].reduce((t, k) => t + (ps[k] > 0 ? ps[k] : 0), 0) }),
+    briefSection(tr('notes.brief.sec.git'), liste(d.git, BRIEF_LIGNES.git), { icon: 'branch', hint: tr('notes.brief.git.hint'), key: 'git', n: n(d.git) }),
+    briefSection(tr('agents.brief.title'), liste(d.agents, BRIEF_LIGNES.agent), { icon: 'zap', hint: tr('agents.brief.hint'), key: 'agents', n: n(d.agents) }),
+    briefSection(tr('notes.brief.sec.fresh'), liste(d.fresh_mrs, BRIEF_LIGNES.fresh), { icon: 'merge', hint: tr('notes.brief.fresh.hint'), key: 'fresh', n: n(d.fresh_mrs) }),
+    briefSection(tr('notes.brief.sec.stale'), liste(d.stale_mrs, BRIEF_LIGNES.stale), { icon: 'clock', hint: tr('notes.brief.stale.hint', { n: d.stale_days }), key: 'stale', n: n(d.stale_mrs) }),
+    briefSection(tr('notes.brief.sec.overlaps'), liste(d.overlaps, BRIEF_LIGNES.croise), { icon: 'branch', hint: tr('notes.brief.overlaps.hint'), key: 'overlaps', n: n(d.overlaps) }),
+    briefSection(tr('notes.brief.sec.no-tests'), liste(d.no_tests, BRIEF_LIGNES.sansTest), { icon: 'check', hint: tr('notes.brief.no-tests.hint'), key: 'no-tests', n: n(d.no_tests) }),
+    briefSection(tr('notes.brief.sec.new-deps'), liste(d.new_deps, BRIEF_LIGNES.deps), { icon: 'inbox', hint: tr('notes.brief.new-deps.hint'), key: 'new-deps', n: n(d.new_deps) }),
+    briefSection(tr('notes.brief.sec.ready'), pretes ? BRIEF_LIGNES.ready({ n: pretes, seuil: d.ready_threshold }) : '', { icon: 'merge', key: 'ready', n: pretes }),
+    briefSection(tr('notes.brief.sec.cleanup'), branches, { icon: 'branch', key: 'cleanup', n: branches ? brMergees.total : 0 }),
+    briefSection(tr('notes.brief.sec.activity'), activite, { icon: 'chart', key: 'activity' }),
     // Les sections des plugins, après celles du cœur.
-    pluginsBriefSections(d),
+    pluginsBriefSections(d, cachees),
   ].join('');
+
+  const maintenant = briefMaintenantHtml(d);
+  const plus = Math.max(0, (d.now_total || 0) - (d.now || []).length);
+  const blocMaintenant = maintenant ? `<section class="brief-sec brief-now" data-brief-now>
+      <h3><svg class="ico"><use href="#i-zap"/></svg>${esc(tr('notes.brief.now.title'))}</h3>
+      <p class="muted brief-hint">${esc(plus ? tr('notes.brief.now.more', { n: plus, count: plus }) : tr('notes.brief.now.hint'))}</p>
+      ${maintenant}
+    </section>` : (reste ? `<p class="brief-now-calme muted" data-brief-now-empty>${svgIco('check')} ${esc(tr('notes.brief.now.empty'))}</p>` : '');
 
   const absence = d.absence && d.absence.banner ? `<div class="notes-periode-banner">
       ${svgIco('clock')}<span class="notes-periode-banner-text">${esc(d.absence.explicit
@@ -283,19 +320,29 @@ function renderBrief(d) {
       <button type="button" class="btn btn-primary btn-sm" id="briefAbsenceGo">${esc(tr('notes.periode.banner.go'))}</button>
       <button type="button" class="btn btn-icon btn-sm brief-hide" id="briefAbsenceHide" title="${esc(tr('notes.brief.hide'))}" aria-label="${esc(tr('notes.brief.hide'))}"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
     </div>` : '';
+  /* « LES MIENNES / TOUTE L'ÉQUIPE » — proposé seulement si l'identité sur la forge est connue. */
+  const tout = briefTout();
+  const filtre = d.mine_available ? `<div class="chips brief-filtre" role="group" aria-label="${esc(tr('notes.brief.mine.label'))}">
+      <button type="button" class="chip${tout ? '' : ' active'}" data-brief-tout="0" title="${esc(tr('notes.brief.mine.title'))}">${esc(tr('notes.brief.mine'))}</button>
+      <button type="button" class="chip${tout ? ' active' : ''}" data-brief-tout="1">${esc(tr('notes.brief.all'))}</button>
+    </div>` : '';
   box.innerHTML = `${absence}<header class="brief-head">
       <div class="brief-hello">${esc(tr('notes.brief.hello'))}</div>
       <div class="brief-date">${esc(jour)}</div>
       <span class="spacer"></span>
-      ${/* A/Notes 3 — LE DAILY. « Hier j'ai mergé deux MR, aujourd'hui il m'en reste trois à
-            traiter » se retape tous les matins alors que le brief l'a sous les yeux. Cinq
-            lignes de texte brut, prêtes à coller dans un canal ou un document — pas un
-            export, un presse-papiers. */''}
+      <div class="brief-head-actions">
+      ${filtre}
+      ${/* A/Notes 3 — LE DAILY : cinq lignes de texte brut, prêtes à coller. */''}
       <button type="button" class="btn btn-sm" id="briefCopy" title="${esc(tr('notes.brief.copy.title'))}">${svgIco('copy')}${esc(tr('notes.brief.copy'))}</button>
+      </div>
     </header>
-    ${corps || emptyState({ icon: 'check', title: esc(tr('notes.brief.empty.title')), text: esc(tr('notes.brief.empty.text')) })}
+    ${maintenant || reste ? `${blocMaintenant}
+    ${reste ? `<div class="brief-reste" role="group" aria-label="${esc(tr('notes.brief.rest'))}"><span class="brief-reste-titre muted">${esc(tr('notes.brief.rest'))}</span><span class="brief-reste-chips"></span></div>
+    <div class="brief-reste-secs">${reste}</div>` : ''}`
+    : emptyState({ icon: 'check', title: esc(tr('notes.brief.empty.title')), text: esc(tr('notes.brief.empty.text')) })}
     ${d.hidden_count ? `<p class="brief-hidden-foot muted">${esc(tr('notes.brief.hidden', { n: d.hidden_count, count: d.hidden_count }))}
       <button type="button" class="btn btn-sm" id="briefRestore">${esc(tr('notes.brief.restore'))}</button></p>` : ''}`;
+  briefCompteurs(box);
   const btnAbsence = $('#briefAbsenceGo');
   if (btnAbsence) btnAbsence.addEventListener('click', () => ouvrirPeriodeDepuis(d.absence.last_seen, d.absence.last_periode));
   const btnAbsenceHide = $('#briefAbsenceHide');
@@ -311,6 +358,25 @@ function renderBrief(d) {
   }
 }
 
+/* Les compteurs du reste, lus sur les sections RENDUES — celles du cœur comme celles des plugins,
+   dont le brief ne connaît que le HTML. Une section repliée est cachée, pas retirée : ses gestes
+   restent à portée d'un clic. */
+function briefCompteurs(box) {
+  const chips = box.querySelector('.brief-reste-chips');
+  if (!chips) return;
+  const ouvertes = briefOuvertes();
+  const secs = [...box.querySelectorAll('.brief-reste-secs > .brief-sec')];
+  chips.innerHTML = secs.map((sec) => {
+    if (!sec.dataset.briefKey && sec.dataset.pluginBrief) sec.dataset.briefKey = `plugin:${sec.dataset.pluginBrief}`;
+    const cle = sec.dataset.briefKey || '';
+    const ouverte = ouvertes.has(cle);
+    sec.hidden = !ouverte;
+    const titre = (sec.querySelector('h3') || {}).textContent || '';
+    const n = sec.dataset.n != null && sec.dataset.n !== '' ? Number(sec.dataset.n) : sec.querySelectorAll('.brief-item').length;
+    return `<button type="button" class="chip brief-chip${ouverte ? ' active' : ''}" data-brief-chip="${esc(cle)}" aria-expanded="${ouverte}">${esc(titre.trim())}${n ? ` <span class="brief-chip-n">${n}</span>` : ''}</button>`;
+  }).join('');
+}
+
 // Une ligne de todo dans le brief : cochable et snoozable sur place — c'est tout l'intérêt
 // d'un brief, agir sans changer d'écran.
 function briefTodoRow(t, avecSnooze) {
@@ -321,6 +387,7 @@ function briefTodoRow(t, avecSnooze) {
       <div class="meta">${todoPrioBadge(t.priority)}${todoDueHtml(t)}${todoLinkHtml(t)}${todoEtatMr(t)}${todoEtatTicket(t)}</div>
     </div>
     ${avecSnooze ? todoSnoozeHtml(t.id) : ''}
+    ${briefHideBtn('todo', t.id)}
   </div>`;
 }
 
@@ -361,6 +428,23 @@ function majBadgeNotes() {
 }
 
 document.addEventListener('click', async (e) => {
+  // Un compteur du reste : déplie ou replie sa section, et s'en souvient.
+  const chip = e.target.closest && e.target.closest('[data-brief-chip]');
+  if (chip) {
+    const cle = chip.dataset.briefChip;
+    const ouverte = briefBasculer(cle);
+    const sec = [...document.querySelectorAll('#briefBox .brief-reste-secs > .brief-sec')].find((x) => x.dataset.briefKey === cle);
+    if (sec) sec.hidden = !ouverte;
+    chip.classList.toggle('active', ouverte);
+    chip.setAttribute('aria-expanded', String(ouverte));
+    return;
+  }
+  const bt = e.target.closest && e.target.closest('[data-brief-tout]');
+  if (bt) {
+    try { localStorage.setItem(BRIEF_TOUT_CLE, bt.dataset.briefTout); } catch { /* stockage indisponible */ }
+    loadBrief();
+    return;
+  }
   /* La croix EST dans une ligne cliquable (une MR ouvre son rapport) : elle se teste donc en
      premier, sinon écarter une ligne l'ouvrirait en même temps. */
   const h = e.target.closest && e.target.closest('[data-brief-hide]');
@@ -384,6 +468,12 @@ document.addEventListener('click', async (e) => {
      liste de douze cartes ferait recommencer la recherche qu'il vient d'épargner. */
   const s = e.target.closest && e.target.closest('[data-brief-session]');
   if (s) { ouvrirSession(s.dataset.briefSession, s.dataset.briefKind || 'code'); return; }
+  if (e.target.closest && e.target.closest('[data-brief-supervision]')) {
+    navTab('task');
+    const sup = $('#tab-task .subnav [data-vue="cockpit"]');
+    if (sup) sup.click();
+    return;
+  }
   /* TOP 1 — les remarques jamais envoyées : on ouvre le viewer, là où elles s'envoient. */
   const bd = e.target.closest && e.target.closest('[data-brief-drafts]');
   if (bd) {

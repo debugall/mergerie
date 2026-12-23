@@ -1,6 +1,7 @@
 'use strict';
 /* Les notes, les todos, les rappels et le brief du matin.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
+const chantiers = require('../../notes/chantiers');
 const { app } = require('../app');
 const db = require('../../db');
 const { REVIEWS_DIR, TICKETS_DIR, TASKS_DIR, NOTES_DIR, TMP_DIR, ensureDir } = require('../../core/paths');
@@ -14,6 +15,7 @@ const jira = require('../../integrations/jira');
 const notes = require('../../notes/notes');
 const plugins = require('../../plugins');
 const brief = require('../../notes/brief');
+const attentes = require('../../jobs/attentes');
 const demoMode = require('../../demo/mode');
 const path = require('path');
 const fs = require('fs');
@@ -22,6 +24,7 @@ const { wrap } = require('../http');
 const { auteurDeLigne, auteurs, exigerProprietaire } = require('../lib/partage');
 const { decodeDataUrlImage } = require('../lib/pieces');
 const { dernieresVerificationsParMr } = require('../lib/verifications');
+const { mesNoms } = require('../../data/forge-identite');
 
 /* ---------- Notes, todos, rappels et brief (plan_add_notes.md) --------------
    Tout est local : rien ne part vers l'agent ni vers une forge. Les messages d'erreur
@@ -32,6 +35,7 @@ const { dernieresVerificationsParMr } = require('../lib/verifications');
 const msgNotes = () => ({
   titreVide: t('err.notes.title-required'),
   inconnue: t('err.notes.unknown'),
+  tropLongue: t('err.notes.page-too-long'),
   prioriteInvalide: t('err.notes.priority-invalid'),
   statutInvalide: t('err.notes.status-invalid'),
   dateInvalide: t('err.notes.due-invalid'),
@@ -119,6 +123,11 @@ app.put('/api/notes/:id', wrap((req, res) => {
   }
   res.json(notes.majPage(req.params.id, corps, msgNotes()));
 }));
+/* Ajouter un texte à la fin d'une page (un retour de l'IA qu'on y range) : un seul geste côté serveur, sans écraser
+   ce qui a pu s'écrire dans la page depuis qu'on l'a choisie. */
+app.post('/api/notes/:id/append', wrap((req, res) => {
+  res.json(notes.ajouterAPage(req.params.id, (req.body || {}).content, msgNotes()));
+}));
 app.delete('/api/notes/:id', wrap((req, res) => {
   exigerAuteurSiRetrait('note_page', notes.lirePage(req.params.id), null);
   // Les lignes partent en cascade ; les FICHIERS, eux, resteraient sur le disque.
@@ -169,6 +178,7 @@ app.get('/api/notes/:id/images/:imgId', wrap((req, res) => {
    porte des espaces, des accents et parfois un `/` — `Content-Disposition` n'est pas
    l'endroit où découvrir qu'un nom de page contenait une traversée de chemin. */
 app.get('/api/notes/:id/export', wrap((req, res) => {
+  // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- servi en text/markdown, en pièce jointe : jamais interprété
   const page = notes.lirePage(req.params.id);
   if (!page) throw Object.assign(new Error(t('err.notes.unknown')), { status: 404 });
   res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -282,18 +292,41 @@ app.post('/api/todos/:id/reminded', wrap((req, res) => {
 app.get('/api/notes-index', wrap((req, res) => {
   res.json({ mrs: notes.indexAutolink(), jira: demoMode.isDemo() || jira.isConfigured(getConfig()) });
 }));
-app.get('/api/brief', wrap((req, res) => {
+/* `?moi=1` : seulement MES merge requests (« les miennes », le défaut de l'écran) ; sans lui,
+   toute l'équipe, comme avant. `?leger=1` : seulement ce que lit la pastille « À faire » de
+   l'en-tête. L'identité vient des forges, mise en cache 30 min ; en démo, c'est l'un des auteurs
+   du jeu de données, pour que le filtre se voie. */
+const DEMO_MOI = ['amady'];
+const BRIEF_ATTENTES = 5;
+app.get('/api/brief', wrap(async (req, res) => {
   const cfgB = getConfig();
+  const noms = demoMode.isDemo() ? DEMO_MOI : await mesNoms().catch(() => []);
   const d = brief.construire({
     staleDays: cfgB.stale_mr_days,
     seuilPret: cfgB.converge_threshold,
+    moi: req.query.moi === '1' ? noms : null,
+    leger: req.query.leger === '1',
+    // « Ce qui t'attend » : les plus urgentes de la liste commune (Supervision, pastille, Live), et le total.
+    attentes: attentes.extrait(BRIEF_ATTENTES),
   });
+  /* Le filtre ne se propose que si l'identité est connue : sans elle, « les miennes » serait une
+     liste toujours vide. */
+  d.mine_available = noms.length > 0;
+  /* LES CHANTIERS ACTIFS OÙ QUELQUE CHOSE BLOQUE : une ligne chacun, qui mène au chantier. Pas pour la
+     pastille de l'en-tête (`leger`), qui ne lit que ses compteurs. */
+  d.chantiers = req.query.leger === '1' ? [] : chantiers.resume({ staleDays: 7, seuilNote: 6 })
+    .filter((w) => w.status === 'actif' && w.blocages > 0).map((w) => ({ uid: w.uid, name: w.name, blocages: w.blocages }));
   /* Les lignes de todo du brief sont les MÊMES que celles de la liste : elles portent donc le
      même état de merge request. Enrichi ici et pas dans `brief.js`, qui compose le brief et
      n'a pas à connaître les rapports de review. */
   const etats = etatMrDesTodos([...(d.reminders || []), ...(d.todos || [])]);
   const poser = (x) => ({ ...x, mr: x.link_kind === 'mr' ? (etats[Number(x.link_ref)] || null) : null });
-  res.json({ ...d, reminders: (d.reminders || []).map(poser), todos: (d.todos || []).map(poser) });
+  res.json({
+    ...d,
+    reminders: (d.reminders || []).map(poser),
+    todos: (d.todos || []).map(poser),
+    now: (d.now || []).map((x) => (x.type === 'reminder' || x.type === 'todo' ? { ...x, item: poser(x.item) } : x)),
+  });
 }));
 /* Écarter une ligne du brief. On garde l'objet ÉCARTÉ, pas le sujet : cette vérification-ci,
    cette MR-là. Le `kind` est validé contre la liste du brief — une clé inventée resterait

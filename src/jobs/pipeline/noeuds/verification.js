@@ -18,6 +18,7 @@ const { cloneLocalDe } = require('../../plan-verif');
 const ordonnanceur = require('../../ordonnanceur');
 const { active, queue } = require('../../file');
 const depots = require('../depots');
+const { refusPerimetreAuto } = require('../../../data/execution-auto');
 
 const ACTIVE = new Set(['queued', 'running']);
 const lire = (j, d) => { try { return JSON.parse(j); } catch { return d; } };
@@ -47,6 +48,16 @@ async function preparerCote(verifier, perimetre, quoi) {
     positions.push({ repo_id: repo.id, project: repo.project, branch: refDe(p), tag: null, workdir: await cloneLocalDe(repo) });
   }
   return { cibles: appliquerModes(verifier, cibles), positions };
+}
+
+/* Les périmètres qu'ont déjà sortis les nœuds de ce lancement — le déclencheur (horaire, événement, ticket) d'abord,
+   et tout nœud passé avant : une branche dérivée vient de l'un d'eux. Fermé par défaut, on les prend tous. */
+function perimetresEnAmont(ctx) {
+  if (typeof ctx.dernier !== 'function') return [];
+  return ((ctx.definition && ctx.definition.noeuds) || []).flatMap((n) => {
+    const fini = ctx.dernier(n.cle);
+    return fini && fini.sorties && Array.isArray(fini.sorties.perimetre) ? fini.sorties.perimetre : [];
+  });
 }
 
 /* L'état d'un côté, déduit des verdicts de ses vérifications. */
@@ -108,7 +119,7 @@ async function lancerCote(ctx, etat, params, { index, quoi }) {
   const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(v.verifier_id);
   if (!verifier) throw new Error(t('err.verify.verifier-gone'));
   const { cibles, positions } = await preparerCote(verifier, etat.perimetre, quoi);
-  const { verification, job } = creerVerification({ verifier, cibles, enFile: true, automatique: !!ctx.automatique, positions });
+  const { verification, job } = creerVerification({ verifier, cibles, enFile: true, automatique: !!ctx.automatique, origine: ctx.automatique ? 'automatique' : 'pipeline', positions });
   // HOME jetable demandé pour ce nœud : posé sur CE run, sans toucher au réglage du vérificateur.
   if (params.home_jetable) db.prepare('UPDATE verification SET isolated_home = 1 WHERE id = ?').run(verification.id);
   ctx.marquerObjet('verification', verification.id);
@@ -154,6 +165,16 @@ module.exports = {
       return v;
     });
     if (!verificateurs.length) throw new Error(t('pl.err.aucun-verificateur'));
+    /* PARTI TOUT SEUL (horaire, événement, ticket), le nœud suit la règle de la vérification automatique : le code
+       d'une merge request venue d'un fork, d'origine inconnue ou (sauf « tous les auteurs ») d'un autre auteur ne
+       s'exécute pas sans un clic (`data/execution-auto.js`). Sont examinés le périmètre reçu ET ceux des nœuds passés :
+       une branche DÉRIVÉE (un nœud Git ou Codage parti du code d'une MR de fork) ne désigne plus cette MR, son
+       déclencheur si. Une branche sans aucune merge request est du dépôt lui-même : elle passe. Lancé à la main, le
+       pipeline est la décision de l'utilisateur. */
+    if (ctx.automatique) {
+      const refus = await refusPerimetreAuto([perimetre, perimetresEnAmont(ctx)]);
+      if (refus) throw new Error(t('pl.err.verif-auto-refusee', { iid: refus.mr.iid, project: (depots.depot(refus.mr.repo_id) || {}).project || '', raison: t(`pl.err.verif-auto-refus-${refus.raison}`) }));
+    }
     // Un côté vert d'un tour précédent n'est pas rejoué tant que ses commits n'ont pas bougé.
     const avant = ctx.etatPrecedent() || {};
     const sh = sigHead(perimetre);

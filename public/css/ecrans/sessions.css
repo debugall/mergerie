@@ -25,7 +25,9 @@
 /* `position` et coordonnées sont posées en JS à l'ouverture (`placerMenu`) : le menu se pose en
    `fixed`, sinon le défilement d'un conteneur le rogne. L'absolu ci-dessous n'est que le repli
    si le menu s'affichait avant d'être placé. */
-.combo-options { position: absolute; z-index: var(--z-pop); left: 0; right: 0; top: 100%; margin-top: 2px; max-height: 240px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--sh-2); }
+/* Ouvert, le menu passe AU-DESSUS du journal flottant et du bandeau du bas : posé en `fixed` près du bas de l'écran, il glissait
+   dessous, et son option la plus basse ne se cliquait plus. */
+.combo-options { position: absolute; z-index: var(--z-dessus); left: 0; right: 0; top: 100%; margin-top: 2px; max-height: 240px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--sh-2); }
 .combo-opt { padding: 7px 10px; cursor: pointer; font-size: var(--fs-sm); }
 /* Mention accolée à une option de liste : « non exécutable en démo », le suffixe par défaut
    d'une branche. Discrète — elle qualifie l'option, elle ne la remplace pas. */
@@ -144,6 +146,8 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 /* La session d'analyse d'un ticket porte sa clé : un bouton, pas une étiquette — il ouvre le ticket. */
 .tag.task-spec { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font: inherit; font-size: inherit; color: var(--accent); border-color: var(--accent); background: transparent; }
 .tag.task-spec:hover, .tag.task-spec:focus-visible { background: var(--panel2); }
+.tag.task-jira { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); text-decoration: none; }
+.tag.task-jira:hover, .tag.task-jira:focus-visible { background: var(--panel2); text-decoration: underline; }
 
 /* L'atterrissage depuis ailleurs : la carte visée garde un contour tant qu'on n'a pas cliqué
    ailleurs — un balayage d'une seconde pendant un défilement, personne ne le voit — et le
@@ -208,3 +212,23 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .jauge-contexte.is-plein .jauge-contexte-barre { background: color-mix(in srgb, var(--red) 25%, transparent); }
 .jauge-contexte.is-plein { border-color: var(--red); }
 .followup-jira-cle { width: 190px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 4px 9px; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-sm); text-transform: uppercase; }
+/* Le filtre « Chantier » de Dev IA, à côté de la recherche. */
+.task-chantier-filtre { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); color: var(--muted); }
+/* Le champ « Chantier » de la modale de session. */
+.task-chantier-row { display: flex; gap: 8px; align-items: center; }
+.task-chantier-row .combo { flex: 1; min-width: 0; max-width: 420px; }
+/* L'aperçu de ce que le chantier ajoute au prompt : replié, le texte exact une fois ouvert. */
+.task-chantier-apercu { font-size: var(--fs-xs); color: var(--muted); }
+.task-chantier-apercu summary { cursor: pointer; }
+.task-chantier-apercu-texte { white-space: pre-wrap; max-height: 220px; overflow: auto; margin: 6px 0 0; padding: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); font-family: var(--ff-mono); color: var(--text); }
+/* Les éléments d'un chantier joints à une question libre, et ce que coûte leur lecture. */
+.task-chantier-selection { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-sm); padding: 6px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); }
+.task-chantier-selection .ico { width: 14px; height: 14px; color: var(--muted); }
+.task-chantier-selection .muted { font-size: var(--fs-xs); }
+.ask-selection { font-size: var(--fs-xs); }
+/* La ligne Agent (en lecture : un agent se lance depuis l'onglet Agents) et la connaissance de domaine jointe. */
+.task-agent-row, .task-connaissance-row { display: flex; gap: 6px 8px; align-items: center; flex-wrap: wrap; }
+.task-agent-ligne { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; }
+.task-agent-ligne #taskAgentBox, .task-connaissance-row #taskConnaissanceBox { flex: 1; min-width: 0; max-width: 420px; }
+.task-agent-row .field-note, .task-connaissance-row .field-note { flex-basis: 100%; margin: 0; }
+.task-connaissance-suggestion { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

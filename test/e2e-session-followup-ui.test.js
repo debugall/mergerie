@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 let chromium = null;
 let dispo = false;
@@ -59,12 +60,13 @@ describe('Suivi en attente — l’écran', { skip: dispo ? false : 'chromium ab
 
   // Les deux familles, leurs deux câblages, les mêmes gestes.
   for (const [kind, liste, ouvrir, enregistrer] of [
-    ['code', '#taskList', '[data-tfollow]', '[data-followsave]'],
-    ['local', '#localList', '[data-lfollow]', '[data-lfollowsave]'],
+    // Les deux sources partagent la liste : chaque famille se lit sur SES cartes.
+    ['code', '#taskList .card[data-task]', '[data-tfollow]', '[data-followsave]'],
+    ['local', '#taskList .card[data-local]', '[data-lfollow]', '[data-lfollowsave]'],
   ]) {
     test(`${kind} : on prépare un suivi pendant que la session tourne`, async () => {
-      await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
-      await page.waitForSelector(`${liste} .card`);
+      await ongletSessions(page, kind);
+      await page.waitForSelector(liste);
 
       const bouton = page.locator(`${liste} ${ouvrir}`).first();
       assert.match(await bouton.textContent(), /Préparer un suivi/,
@@ -87,7 +89,7 @@ describe('Suivi en attente — l’écran', { skip: dispo ? false : 'chromium ab
     });
 
     test(`${kind} : on le corrige tant qu’il n’est pas parti`, async () => {
-      await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+      await ongletSessions(page, kind);
       await page.waitForSelector(`${liste} .followup-draft`);
       await page.locator(`${liste} [data-followedit], ${liste} [data-lfollowedit]`).first().click();
 
@@ -107,7 +109,7 @@ describe('Suivi en attente — l’écran', { skip: dispo ? false : 'chromium ab
     /* Une session qui tourne recharge sa liste sans arrêt. Un suivi à moitié écrit doit y
        survivre : sinon il disparaît sous les doigts, et on ne le retape pas deux fois. */
     test(`${kind} : le texte en cours de frappe survit à un rafraîchissement`, async () => {
-      await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+      await ongletSessions(page, kind);
       await page.waitForSelector(`${liste} .followup-draft`);
       await page.locator(`${liste} [data-followedit], ${liste} [data-lfollowedit]`).first().click();
       const form = page.locator(`${liste} .followup`).first();
@@ -132,7 +134,7 @@ describe('Suivi en attente — l’écran', { skip: dispo ? false : 'chromium ab
     /* Armer, c'est décider. La carte doit le DIRE — sinon on croit avoir un suivi qui attend
        alors qu'il partira tout seul, ou l'inverse. */
     test(`${kind} : la case « automatique » est retenue et annoncée`, async () => {
-      await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+      await ongletSessions(page, kind);
       await page.waitForSelector(`${liste} .followup-draft`);
       await page.locator(`${liste} [data-followedit], ${liste} [data-lfollowedit]`).first().click();
       const form = page.locator(`${liste} .followup`).first();
@@ -152,7 +154,7 @@ describe('Suivi en attente — l’écran', { skip: dispo ? false : 'chromium ab
 
   test('la session finie, le suivi peut enfin partir', async () => {
     app.db.prepare("UPDATE task SET status = 'committed' WHERE id = ?").run(taskId);
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.evaluate(() => window.loadTasks());
     await page.waitForFunction(() => {
       const b = document.querySelector('#taskList [data-followsend]');
@@ -161,7 +163,8 @@ describe('Suivi en attente — l’écran', { skip: dispo ? false : 'chromium ab
 
     await page.locator('#taskList [data-followsend]').first().click();
     // Parti = consommé : le bloc disparaît, il n'y a plus rien en attente.
-    await page.waitForSelector('#taskList .followup-draft', { state: 'detached' });
+    // Sur la carte de CETTE session : celle hors dépôt, dans la même liste, garde le sien.
+    await page.waitForSelector(`#taskList .card[data-task="${taskId}"] .followup-draft`, { state: 'detached' });
     const t = (await app.api('GET', '/api/tasks')).body.find((x) => x.id === taskId);
     assert.equal(t.followup_draft, null);
   });

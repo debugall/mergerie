@@ -24,6 +24,7 @@ describe('Pipelines — les flèches à l’écran', { skip: dispo ? false : MSG
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     exemple = (await app.api('GET', '/api/pipeline-models')).body.modeles.find((m) => m.cle === 'ticket-mr').definition;
     catalogue = (await app.api('GET', '/api/pipeline-node-types')).body;
     navigateur = await lancerNavigateur();
@@ -120,7 +121,8 @@ describe('Pipelines — les flèches à l’écran', { skip: dispo ? false : MSG
     await page.mouse.move(pt.x, pt.y);
     await page.locator(`${R} .pl-zone.pl-survol .pl-fleche[data-id="f2"][data-survol]`).waitFor();
     assert.deepEqual((await page.locator(`${R} .pl-noeud[data-survol]`).evaluateAll((els) => els.map((x) => x.dataset.cle))).sort(), ['a', 'b'], 'ses deux nœuds s’allument');
-    assert.equal(await opacite(e.fl('f2')), 1);
+    // L'opacité passe par une transition : on attend l'état final, on ne le lit pas au vol.
+    await page.waitForFunction((sel) => Number(getComputedStyle(document.querySelector(`${sel} .pl-fleche[data-id="f2"]`)).opacity) === 1, R);
     await page.waitForFunction((sel) => Number(getComputedStyle(document.querySelector(`${sel} .pl-fleche[data-id="f1"]`)).opacity) < 0.5, R);
     assert.ok(await e.fl('f2').locator('.pl-fl-trait').evaluate((p) => parseFloat(getComputedStyle(p).strokeWidth)) > await e.fl('f3').locator('.pl-fl-trait').evaluate((p) => parseFloat(getComputedStyle(p).strokeWidth)), 'épaissie, pas seulement colorée');
     // quitter la flèche éteint tout
@@ -130,8 +132,17 @@ describe('Pipelines — les flèches à l’écran', { skip: dispo ? false : MSG
     // le point de sortie d'une issue allume ses flèches
     const s = await e.centre(e.sortie('b', 'echec'));
     await page.mouse.move(s.x, s.y);
-    await page.locator(`${R} .pl-zone.pl-survol .pl-fleche[data-id="f4"][data-survol]`).waitFor();
-    assert.equal(await page.locator(`${R} .pl-fleche[data-survol]`).count(), 1);
+    // f4 seule allumée, lu d'un seul tenant : compter après coup lisait un état que le survol a pu quitter entre-temps.
+    await page.waitForFunction((sel) => {
+      const allumees = [...document.querySelectorAll(`${sel} .pl-zone.pl-survol .pl-fleche[data-survol]`)].map((x) => x.dataset.id);
+      return allumees.length === 1 && allumees[0] === 'f4';
+    }, R);
+    /* Un rendu pendant le survol (le canevas se redessine) réécrit flèches et nœuds : le survol est réappliqué.
+       Avant, la zone restait estompée sans rien d'allumé — ce que la CI lisait comme « 0 flèche allumée ». */
+    await page.evaluate(() => PL_FEN.editeur.charger(PL_FEN.editeur.definition()));
+    assert.deepEqual(await page.locator(`${R} .pl-zone.pl-survol .pl-fleche[data-survol]`).evaluateAll((els) => els.map((x) => x.dataset.id)), ['f4'],
+      'toujours allumée après un rendu');
+    assert.deepEqual((await page.locator(`${R} .pl-noeud[data-survol]`).evaluateAll((els) => els.map((x) => x.dataset.cle))).sort(), ['a', 'b']);
   });
 
   test('E-FLE-07 — sélection d’un nœud : ses flèches entrantes et sortantes restent pleines, les autres s’estompent', async () => {

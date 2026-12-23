@@ -166,7 +166,7 @@ const CHAINE_ICONE = { pass: '✓', broken: '✗', running: '⟳', queued: '…'
    d'un dépôt de tests (brouillon jusqu'au vert, puis prête). Un bloc par dépôt touché ; « Demandé / Écrit » quand l'utilisateur a donné un scénario
    attendu ; ambre pour ce qui demande un regard (un test existant modifié, du code touché à cette étape). Un
    « déjà couvert » dit les tests cités et la raison — jamais « couverture prouvée » : le contrôle prouve que
-   le test existe, pas qu'il exerce le changement. */
+   le test existe, pas qu'il exerce le changement ; c'est pourquoi il attend qu'un humain confirme. */
 const comptesFichiers = (d) => [['ajoutes', 'added'], ['modifies', 'modified'], ['supprimes', 'deleted']]
   .filter(([k]) => d[k].length).map(([k, cle]) => tr(`task.chaine.tests.${cle}`, { n: d[k].length, count: d[k].length })).join(', ');
 function depotTestsHtml(taskId, d) {
@@ -198,14 +198,55 @@ function aFaireTestsHtml(taskId, sc) {
   }
   return items.length ? `<div class="task-chaine-afaire"><span class="task-chaine-afaire-titre">${esc(tr('task.chaine.todo.title'))}</span><ul>${items.join('')}</ul></div>` : '';
 }
+/* « COUVERT SELON L'IA — À CONFIRMER » : l'agent n'a rien écrit et cite des tests existants. Rien ne se valide sur sa
+   parole : les fichiers cités (chacun s'ouvre), sa raison, un fait relevé sans IA — le fichier n'a pas bougé entre la
+   base et la branche, il passait donc déjà sans le changement —, puis Confirmer, ou Rejeter avec une raison
+   (obligatoire), qui part dans la reprise de l'écriture. */
+function couvertAConfirmerHtml(taskId, sc) {
+  const c = sc.couvert;
+  const fichiers = c.par.map((p) => {
+    const ouvrir = p.repo_id ? `<button type="button" class="btn btn-sm" data-tests-diff="${taskId}" data-repo="${p.repo_id}" data-path="${esc(p.chemin)}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${esc(tr('task.chaine.couvert.voir'))}</button>` : '';
+    const fait = p.inchange === true ? `<span class="tag task-tests-alerte" title="${esc(tr('task.chaine.couvert.inchange-title'))}">${esc(tr(c.base_verte ? 'task.chaine.couvert.inchange-base' : 'task.chaine.couvert.inchange'))}</span>` : '';
+    return `<li><code>${esc(`${p.project}:${p.chemin}`)}</code> ${ouvrir} ${fait}</li>`;
+  }).join('');
+  return `<div class="task-tests-a-confirmer" data-couvert-task="${taskId}">
+    <span class="task-chaine-afaire-titre">${esc(tr('task.chaine.couvert.titre'))}</span>
+    <ul>${fichiers}</ul>
+    ${c.raison ? `<span class="task-chaine-preuve">${esc(tr('task.chaine.couvert.raison-agent', { raison: c.raison }))}</span>` : ''}
+    <textarea rows="2" maxlength="2000" data-couvert-raison data-garde-texte="couvert-${taskId}" placeholder="${esc(tr('task.chaine.couvert.rejet-ph'))}" aria-label="${esc(tr('task.chaine.couvert.rejet-ph'))}"></textarea>
+    <div class="task-tests-a-confirmer-gestes">
+      <button type="button" class="btn btn-sm btn-primary" data-couvert-decision="confirmer" data-task="${taskId}">${esc(tr('task.chaine.couvert.confirmer'))}</button>
+      <button type="button" class="btn btn-sm" data-couvert-decision="rejeter" data-task="${taskId}" disabled>${esc(tr('task.chaine.couvert.rejeter'))}</button>
+    </div>
+  </div>`;
+}
+document.addEventListener('input', (e) => {
+  const zone = e.target.closest && e.target.closest('[data-couvert-task] [data-couvert-raison]');
+  const btn = zone && zone.closest('[data-couvert-task]').querySelector('[data-couvert-decision="rejeter"]');
+  if (btn) btn.disabled = !zone.value.trim();
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-couvert-decision]');
+  if (!b || b.disabled) return;
+  const zone = b.closest('[data-couvert-task]').querySelector('[data-couvert-raison]');
+  const decision = b.dataset.couvertDecision;
+  try {
+    await busy(b, () => api(`/tasks/${b.dataset.task}/chaine/couvert`, { method: 'POST', body: { decision, raison: zone ? zone.value : '' } }));
+    if (zone) zone.value = '';
+    toast(tr(decision === 'confirmer' ? 'task.chaine.couvert.confirme' : 'task.chaine.couvert.rejete'));
+  } catch (err) { toast(explainError(err.message), true); }
+  loadTasks();
+});
 function scenarioChaineHtml(taskId, sc) {
   if (!sc) return '';
   // L'en-tête dit l'issue ; ce qui est en cours (écriture, correction, rejeu) est dans la phrase du haut.
   let statut = '';
   if (sc.final === 'couvert') statut = `<span class="tag task-chaine-diag is-branche">${esc(tr('task.chaine.tests.covered'))}</span>`;
+  else if (sc.a_confirmer) statut = `<span class="tag task-tests-alerte">${esc(tr('task.chaine.tests.covered-confirm'))}</span>`;
   else if (sc.final === 'vert') statut = `<span class="tag task-chaine-diag is-branche">${esc(tr('task.chaine.tests.green'))}</span>`;
-  const couvert = sc.couvert ? `<div class="task-tests-couvert">${sc.couvert.par.map((p) => `<span class="tag">${esc(tr('task.chaine.tests.covered-by', { repo: p.project, path: p.chemin }))}</span>`).join(' ')}
-    ${sc.couvert.raison ? `<span class="task-chaine-preuve">${esc(sc.couvert.raison)}</span>` : ''}</div>` : '';
+  const couvert = sc.a_confirmer && sc.couvert ? couvertAConfirmerHtml(taskId, sc) : (sc.couvert ? `<div class="task-tests-couvert">${sc.couvert.par.map((p) => `<span class="tag">${esc(tr('task.chaine.tests.covered-by', { repo: p.project, path: p.chemin }))}</span>`).join(' ')}
+    ${sc.couvert.raison ? `<span class="task-chaine-preuve">${esc(sc.couvert.raison)}</span>` : ''}
+    ${sc.couvert.confirme_par || sc.couvert.confirme_at ? `<span class="muted">${esc(tr('task.chaine.couvert.confirme-par', { who: sc.couvert.confirme_par || '—', when: sc.couvert.confirme_at ? fmtDateHour(sc.couvert.confirme_at) : '' }))}</span>` : ''}</div>` : '');
   // Une seule liste des fichiers écrits, chacun avec ce qui lui est arrivé.
   const marque = (cle) => `<span class="task-tests-marque is-${cle}">${esc(tr(`task.chaine.tests.mark.${cle}`))}</span>`;
   const ecrits = sc.depots.flatMap((d) => [...d.ajoutes.map((f) => [d, f, 'new']), ...d.modifies.map((f) => [d, f, 'modified']), ...d.supprimes.map((f) => [d, f, 'deleted'])]);
@@ -259,6 +300,7 @@ function maintenantChaine(c) {
   if (base) return tr('task.chaine.now.base-broken', { name: base.verifier_name || '?' });
   const head = c.steps.find((s) => s.head.etat === 'broken');
   if (head) return tr('task.chaine.now.head-broken', { name: head.verifier_name || '?' });
+  if (sc && sc.a_confirmer) return tr('task.chaine.now.covered-confirm');
   if (sc && sc.erreur) return tr('task.chaine.now.tests-error');
   return c.steps.some((s) => s.erreur) ? tr('task.chaine.now.error') : '';
 }

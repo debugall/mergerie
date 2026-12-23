@@ -24,6 +24,9 @@
         <kbd id="paletteKbd">Ctrl K</kbd>
     </button>
     <div class="header-right">
+        <!-- LA POLITIQUE DE SÉCURITÉ DE L'ORGANISATION : appliquée, ou poste non conforme (mode restreint).
+             Absente (l'usage ordinaire), rien ne s'affiche. -->
+        <span id="politiqueBadge" class="badge politique-badge" hidden></span>
         <span id="dryBadge" class="badge" hidden title="Mode dry-run : les rapports sont simulés, l'IA n'est pas appelée" data-i18n-title="ui.title.mode-dry-run-les-rapports">dry-run</span>
         <!-- LE MODE YOLO SE DIT, DISCRÈTEMENT : un badge, cliquable, qui mène au réglage. C'est le
              défaut d'une installation qui n'a rien touché ; le sécurisé se choisit. -->
@@ -31,6 +34,17 @@
              petit : l'icône tourne et compte les sessions en cours, son panneau les liste avec leur étape
              et ouvre leur carte. Elle a pris la place du chrono de session de travail, un minuteur
              personnel qui ne disait rien de l'application. -->
+        <!-- « À FAIRE », DEPUIS N'IMPORTE QUEL ÉCRAN : la pastille compte ce que le brief range dans
+             « À faire maintenant », son panneau en montre les cinq premiers avec leurs gestes
+             (notes/a-faire.js). -->
+        <div class="notes-afaire">
+            <button type="button" id="aFaireBtn" class="activite-btn" aria-haspopup="true" aria-expanded="false"
+                title="À faire maintenant" data-i18n-title="notes.afaire.title" aria-label="À faire maintenant">
+                <svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>
+                <span id="aFaireN" class="activite-n" hidden></span>
+            </button>
+            <div id="aFairePanel" class="activite-panel notes-afaire-panel" role="dialog" hidden></div>
+        </div>
         <!-- LE LIVE : l'écran « salle de contrôle », par-dessus l'application. Le point est un voyant :
              il s'allume quand un job tourne ou attend, depuis n'importe quel onglet. -->
         <button type="button" id="liveBtn" class="activite-btn live-btn" aria-haspopup="dialog"

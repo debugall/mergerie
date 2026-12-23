@@ -55,12 +55,14 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
     enfant.stderr.on('data', (d) => { sortie += d; });
     base = `http://127.0.0.1:${port}`;
     const jetonFichier = path.join(home, '.mergerie', 'demo', 'local-token');
-    await attendreServeur(async () => fs.existsSync(jetonFichier), `le jeton local existe :${port}\n${sortie}`, 120000);
+    /* 2 cœurs partagés avec les autres fichiers de test : semer la démo puis charger le serveur y a déjà dépassé deux
+       minutes (le jeton là, le serveur pas encore à l'écoute). On attend l'effet, avec de la marge. */
+    await attendreServeur(async () => fs.existsSync(jetonFichier), `le jeton local existe :${port}\n${sortie}`, 300000);
     const jeton = fs.readFileSync(jetonFichier, 'utf8').trim();
     const avecJeton = { headers: { Authorization: `Bearer ${jeton}` } };
     await attendreServeur(async () => {
       try { return (await fetch(`${base}/api/status`, avecJeton)).ok; } catch { return false; }
-    }, `la démo répond sur :${port}\n${sortie}`, 120000);
+    }, `la démo répond sur :${port}\n${sortie}`, 300000);
     assert.equal((await (await fetch(`${base}/api/status`, avecJeton)).json()).demo, true, 'le serveur tourne en mode démo');
     assert.ok(fs.existsSync(path.join(home, '.mergerie', 'demo')), 'la démo est semée dans le HOME jetable');
 
@@ -133,7 +135,7 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
   });
 
   /* Git → Dépôt local : en démo, « boutique-api » a une vraie copie de travail semée (cinq
-     fichiers en cours, deux stashs, deux commits pas encore poussés). */
+     fichiers en cours, deux stashs, deux commits pas encore poussés, un sous-module). */
   test('Git → Dépôt local montre la copie de travail de boutique-api', async () => {
     await aller('git');
     await page.locator('#tab-git .subnav [data-gsub="local"]').click();
@@ -141,6 +143,10 @@ describe('Transverse — le mode démo, parcouru au navigateur', { skip: dispo ?
     assert.equal(await page.locator('#atlGrille .atl-fichier').count(), 5);
     assert.match(await page.locator('#atlCorps [data-atab="stash"]').textContent(), /2/);
     assert.match(await page.locator('#atlCorps .atl-tete').textContent(), /↑ 2/);
+    // Le SDK de paiement en sous-module, enregistré sur v2.0.0, avec un tag plus récent.
+    await page.locator('#atlCorps .atl-onglets [data-atab="sousmodules"]').click();
+    await page.waitForSelector('#atlGrille .atl-sm[data-sm="vendor/paiement-sdk"] [data-ref="refs/tags/v2.1.0"]');
+    await page.locator('#atlCorps .atl-onglets [data-atab="modifs"]').click();
   });
 
   /* …et « boutique-web » est arrêté en plein merge sur deux conflits : le bandeau le dit, l'outil à trois

@@ -40,10 +40,52 @@ function poserBadgesConfig(scopes) {
   }
 }
 
+/* UN RÉGLAGE IMPOSÉ PAR LA POLITIQUE DE L'ORGANISATION se grise, et sa pastille le dit. Le serveur le
+   refuserait de toute façon (403) : on ne laisse pas l'utilisateur le découvrir en enregistrant. Un
+   champ libéré (politique retirée) se rouvre ; sa pastille redevient « équipe » / « ce poste » par
+   `poserBadgesConfig`, appelée juste avant. */
+function poserVerrousPolitique(policy) {
+  const f = $('#configForm');
+  if (!f) return;
+  const imposes = (policy && policy.imposes) || {};
+  for (const el of [...f.elements]) {
+    if (!el.name) continue;
+    const impose = Object.prototype.hasOwnProperty.call(imposes, el.name);
+    if (!impose) {
+      if (el.dataset.politique) { el.disabled = false; delete el.dataset.politique; }
+      continue;
+    }
+    el.disabled = true;
+    el.dataset.politique = '1';
+    const label = el.closest('label');
+    if (!label) continue;
+    let badge = label.querySelector(':scope > .scope-badge');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'scope-badge';
+      const titre = label.querySelector(':scope > span');
+      if (titre) titre.insertAdjacentElement('afterend', badge);
+      else label.appendChild(badge);
+    }
+    badge.dataset.scope = 'politique';
+    badge.textContent = tr('settings.policy.locked', { version: policy.version });
+    badge.title = badge.textContent;
+  }
+  /* MODE SÉCURISÉ IMPOSÉ (P1) : « large » est un yolo déguisé, refusé par le serveur — l'option est grisée.
+     Un confort, pas le contrôle. */
+  const large = f.querySelector('select[name="agent_write_mode"] option[value="large"]');
+  if (large) {
+    const imposeLarge = !!(policy && policy.agents_securises);
+    large.disabled = imposeLarge;
+    large.title = imposeLarge ? tr('settings.policy.large-refused') : '';
+  }
+}
+
 async function loadConfig() {
   const depart = Date.now();
   const c = await api('/config');
   poserBadgesConfig(c.scopes);   // avant les abandons ci-dessous : un badge ne touche à aucune valeur
+  poserVerrousPolitique(c.policy);
   chargerDataSync();             // l'état de la synchro, indépendant des champs
   if (configFrappe >= depart) return;      // l'utilisateur a tapé pendant ce temps : on s'abstient
   /* ET S'IL A TAPÉ AVANT ? Chaque sous-onglet de Réglages rappelle `loadConfig` en s'ouvrant :
@@ -61,6 +103,7 @@ async function loadConfig() {
   if (f.mr_retention_days) f.mr_retention_days.value = Number(c.mr_retention_days) || 0;
   if (f.review_explain) f.review_explain.checked = c.review_explain !== '0'; // défaut : activé
   if (f.review_check_findings) f.review_check_findings.checked = c.review_check_findings !== '0'; // défaut : activé
+  if (f.review_security) f.review_security.checked = c.review_security === '1'; // défaut : désactivé
   // Publication automatique : défaut DÉSACTIVÉ — le test est donc `=== '1'`, pas `!== '0'`.
   if (f.auto_post_review) f.auto_post_review.checked = c.auto_post_review === '1';
   if (f.auto_post_blocking_only) f.auto_post_blocking_only.checked = c.auto_post_blocking_only === '1';
@@ -98,7 +141,7 @@ async function loadConfig() {
   // tant qu'on n'y a pas touché.
   /* `String(...)` : ces colonnes-là sont des INTEGER, SQLite rend donc 1 et non '1'. Comparer
      strictement laissait la case décochée au rechargement — voir `defautsSession`. */
-  for (const k of ['task_default_auto_push', 'task_default_ask_questions', 'task_default_notify_jira', 'task_default_converge', 'verify_jira_comment', 'jira_notify_merge', 'clone_blobless']) {
+  for (const k of ['task_default_auto_push', 'task_default_ask_questions', 'task_default_notify_jira', 'task_default_converge', 'task_default_plan_first', 'verify_jira_comment', 'jira_notify_merge', 'clone_blobless']) {
     if (f[k]) f[k].checked = String(c[k]) === '1';
   }
   if (f.stale_mr_days) f.stale_mr_days.value = Number(c.stale_mr_days) || 5;
@@ -144,6 +187,8 @@ async function loadConfig() {
   // La carte des entités (sem) : DÉCOCHÉE d'office, le chemin du binaire de ce poste.
   if (f.sem_enabled) f.sem_enabled.checked = String(c.sem_enabled) === '1';
   if (f.sem_bin) f.sem_bin.value = c.sem_bin || '';
+  // Les pipelines (expérimental) : décochés d'office, de ce poste.
+  if (f.pipelines_enabled) f.pipelines_enabled.checked = String(c.pipelines_enabled) === '1';
   majAvertSem();
   majMotifsTests();
   syncReviewAutoMax();

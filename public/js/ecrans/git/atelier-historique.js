@@ -3,9 +3,19 @@
 /* Quatre gestes, du plus sûr au plus lourd : se placer sur le commit (HEAD détachée, sans rien
    perdre), y créer une branche, l'inverser (revert, un commit de plus), y ramener la branche
    (reset). Ce dernier passe par une sauvegarde que le toast et le bandeau savent rétablir. */
-const ATL_LOG = { commits: [], suite: false, q: '', dans: 'message', choisi: null, contenant: {} };
+const ATL_LOG = { commits: [], suite: false, q: '', dans: 'message', choisi: null, contenant: {}, coches: new Set() };
 
-function atlLogReinit() { ATL_LOG.commits = []; ATL_LOG.suite = false; ATL_LOG.contenant = {}; ATL_LOG.q = ''; ATL_LOG.dans = 'message'; ATL_LOG.choisi = null; ATL.logCharge = false; atlFichReinit(); }
+// `garder` : la recherche, le commit ouvert et l'historique de fichier de ce dépôt, quand on y revient (`atlLogVue`).
+function atlLogReinit(garder = null) {
+  const g = garder || {};
+  ATL_LOG.commits = []; ATL_LOG.suite = false; ATL_LOG.contenant = {}; ATL_LOG.q = g.q || ''; ATL_LOG.dans = g.dans || 'message';
+  ATL_LOG.choisi = g.choisi || null; ATL_LOG.coches = new Set(); ATL.logCharge = false;
+  atlFichReinit();
+  if (g.fich) Object.assign(ATL_FICH, { chemin: g.fich.chemin || null, choisi: g.fich.choisi || null, vue: g.fich.vue || 'diff', q: g.fich.q || '' });
+}
+function atlLogVue() {
+  return { q: ATL_LOG.q, dans: ATL_LOG.dans, choisi: ATL_LOG.choisi, fich: { chemin: ATL_FICH.chemin, choisi: ATL_FICH.choisi, vue: ATL_FICH.vue, q: ATL_FICH.q } };
+}
 
 function atlLogRendre() {
   const grille = $('#atlGrille'); if (!grille) return;
@@ -41,7 +51,8 @@ function atlLogListeRendre() {
   const box = $('#atlLogListe'); if (!box) return;
   const head = ATL.etat && ATL.etat.sha;
   if (!ATL_LOG.commits.length) { box.innerHTML = `<p class="muted atl-vide">${esc(tr(ATL_LOG.q ? 'git.atelier.log-no-match' : 'git.atelier.log-empty'))}</p>`; return; }
-  box.innerHTML = `<ul class="atl-commits">${ATL_LOG.commits.map((c) => `<li class="atl-commit-ligne${ATL_LOG.choisi === c.sha ? ' active' : ''}" data-sha="${esc(c.sha)}">
+  box.innerHTML = `${atlSqBarreHtml()}<ul class="atl-commits">${ATL_LOG.commits.map((c) => `<li class="atl-commit-ligne${ATL_LOG.choisi === c.sha ? ' active' : ''}" data-sha="${esc(c.sha)}">
+      ${atlSqCaseHtml(c)}
       <button type="button" class="atl-ouvrir" data-commit="${esc(c.sha)}">
         <span class="atl-commit-haut"><code>${esc(c.court)}</code> <span class="atl-commit-sujet">${esc(c.sujet)}</span></span>
         <span class="atl-commit-bas muted">${esc(c.auteur)} · <span title="${esc(fmtDateHour(c.date))}">${esc(depuis(c.date))}</span>
@@ -50,7 +61,9 @@ function atlLogListeRendre() {
         ${atlContenantLigneHtml(c.sha, ATL_LOG.contenant, c.refs, atlBrancheCourante())}
       </button></li>`).join('')}</ul>
     ${ATL_LOG.suite ? `<button type="button" class="btn btn-sm" id="atlLogPlus"${atlBulle('log-more', `git log -n ${50 + 1} --skip=${ATL_LOG.commits.length} HEAD`)}>${esc(tr('git.atelier.log-more'))}</button>` : ''}`;
-  if (ATL_LOG.choisi) atlCommitOuvrir(ATL_LOG.choisi);
+  atlSqMaj();
+  if (ATL_LOG.squash) atlSqOuvrir();
+  else if (ATL_LOG.choisi) atlCommitOuvrir(ATL_LOG.choisi);
   atlLogContenant();
 }
 function atlLogContenant(extra = []) {
@@ -121,7 +134,7 @@ function atlPousseTag(pousse) {
 }
 
 async function atlCommitOuvrir(sha) {
-  ATL_LOG.choisi = sha;
+  ATL_LOG.choisi = sha; ATL_LOG.squash = false;
   for (const li of $$('#atlLogListe .atl-commit-ligne')) li.classList.toggle('active', li.dataset.sha === sha);
   const box = $('#atlDetail'); if (!box) return;
   box.innerHTML = skeleton(3);
@@ -144,6 +157,7 @@ async function atlCommitOuvrir(sha) {
         <button type="button" class="btn btn-sm" data-atl-log="seplacer"${estHead ? ' disabled' : ''}${atlBulle('checkout', `git checkout -q --detach ${court}`)}>${svgIco('eye')}<span>${esc(tr('git.atelier.checkout'))}</span></button>
         <button type="button" class="btn btn-sm" data-atl-log="branche"${atlBulle('branch', `git checkout -q -b ${tr('git.atelier.tip.branch-ph')} ${court}`)}>${svgIco('branch')}<span>${esc(tr('git.atelier.branch-here'))}</span></button>
         <button type="button" class="btn btn-sm" data-atl-log="revert"${atlBulle('revert', `git revert --no-edit${d.parents > 1 ? ' -m 1' : ''} ${court}`)}>${svgIco('reset')}<span>${esc(tr('git.atelier.revert'))}</span></button>
+        ${atlBoutonSupprCommit(d)}
         <button type="button" class="btn btn-sm btn-danger" data-atl-log="reset"${estHead || (ATL.etat && ATL.etat.detached) ? ' disabled' : ''}${atlBulle('reset', [`git reset -q --soft ${court}`, `# ${tr('git.atelier.tip.reset-hard-cmd')} git reset -q --hard ${court}`])}>${svgIco('alert')}<span>${esc(tr('git.atelier.reset'))}</span></button>
       </span>
       <form class="atl-branche-form" id="atlBrancheForm" hidden>
@@ -154,6 +168,14 @@ async function atlCommitOuvrir(sha) {
     ${atlDiffParFichierHtml(d)}`;
   // Ouvert depuis un autre écran, le commit peut ne pas être dans la liste : ses branches à lui.
   if (!ATL_LOG.contenant[d.sha]) atlLogContenant([d.sha]);
+}
+
+/* « Supprimer » : pour un commit simple de la branche courante, pas poussé. Déjà poussé, le bouton est éteint et dit
+   pourquoi ; le serveur vérifie de nouveau (poussé, merge, conflit au rejeu) et refuse sans rien toucher. */
+function atlBoutonSupprCommit(d) {
+  const pousse = (ATL_LOG.commits.find((c) => c.sha === d.sha) || {}).pousse;
+  const off = pousse === true || d.parents !== 1 || (ATL.etat && ATL.etat.detached);
+  return `<button type="button" class="btn btn-sm btn-danger" data-atl-log="supprimer"${off ? ' disabled' : ''}${atlBulle(pousse === true ? 'drop-pushed' : 'drop', pousse === true ? [] : `git rebase --onto ${d.sha.slice(0, 7)}^ ${d.sha.slice(0, 7)}`)}>${svgIco('trash')}<span>${esc(tr('git.atelier.drop'))}</span></button>`;
 }
 
 // Les commits que « ramener la branche ici » fait quitter : ceux AU-DESSUS du commit, dans la
@@ -183,6 +205,17 @@ async function atlLogGeste(geste, btn) {
     if (!await confirmDialog({ title: tr('git.atelier.revert-title', { sha: court }), text: tr('git.atelier.revert-text'), confirmLabel: tr('git.atelier.revert'), danger: false })) return;
     r = await atlGeste(btn, () => atlPost('revert', { sha }));
     if (r) toast(tr('git.atelier.reverted', { sha: r.sha.slice(0, 7) }));
+  } else if (geste === 'supprimer') {
+    const dessus = atlCommitsAuDessus(sha);
+    const branch = ATL.etat.branch;
+    if (!await confirmDialog({
+      title: tr('git.atelier.drop-title', { sha: court }),
+      text: !dessus ? tr('git.atelier.drop-text-unknown', { branch })
+        : dessus.n ? tr('git.atelier.drop-text', { n: dessus.n, count: dessus.n, branch }) : tr('git.atelier.drop-text-head', { branch }),
+      confirmLabel: tr('git.atelier.drop'),
+    })) return;
+    r = await atlGeste(btn, () => atlPost('commit/supprimer', { sha }));
+    if (r) toastUndo(tr('git.atelier.dropped', { sha: court, branch }), () => atlRetablir(r.sauvegarde.id), 12000);
   } else if (geste === 'reset') {
     const dessus = atlCommitsAuDessus(sha);
     const texte = dessus

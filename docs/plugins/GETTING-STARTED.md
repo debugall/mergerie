@@ -81,5 +81,42 @@ de tables sont rejouées en avant seulement).
   événement émis non déclaré → refusés avec un message qui nomme la règle ;
 - `activate()` qui lève ou ne répond pas en 10 s → le plugin est « en erreur », Mergerie démarre quand même.
 
+## 6. Proposer un nœud de pipeline
+
+Avec la permission `pipelines`, un plugin ajoute ses nœuds à la palette des pipelines (Dev IA →
+Pipelines). Le type d'un nœud est `<plugin>.<id>`. Un nœud a deux issues, `done` et `failed` ; le moteur
+garde les flèches, les boucles et les garde-fous.
+
+```js
+ctx.pipelines.registerNode({
+  id: 'annoncer',
+  fields: [{ key: 'text', type: 'long_text', required: true }],   // text, long_text, number, checkbox, choice
+  outputs: [{ key: 'message' }],                                  // lisibles en {{…}} par la suite
+}, async (call) => {
+  // call : { token, type, params (variables déjà résolues), scope, run: { id, pipeline, automatic } }
+  envoyerPlusTard(call.params.text).then((r) => ctx.pipelines.finish(call.token, r.ok
+    ? { issue: 'done', outputs: { message: r.texte } }
+    : { issue: 'failed', reason: r.erreur }));
+  return { wait: true };                         // ou tout de suite : { issue: 'done', outputs: {…} }
+});
+```
+
+- **Les libellés.** Ils sont dans votre dictionnaire, sous `<plugin>.node.<id>.name`, `.phrase`,
+  `.when`, `.when_not`, `.needs`, `.field.<clé>`, `.choice.<clé>.<valeur>` et `.output.<clé>`.
+- **La fin d'une attente.** `finish` ne sert qu'une fois par jeton. Il rend `false` quand le lancement a
+  été arrêté entre-temps.
+- **Ce qui est écrit dehors.** Un nœud qui n'écrit rien hors de Mergerie le déclare
+  (`writesOutside: false`).
+- **Les champs dynamiques.** Ce que le nœud ne connaît qu'une fois un autre champ rempli (les
+  paramètres d'un job) se déclare `{ key, type: 'form', dependsOn: ['job'] }` (sa valeur est un objet
+  `{ nom: valeur }`) ou `{ key, type: 'choice', dynamicChoices: true, dependsOn: ['job'] }`.
+  `registerNode` prend alors un 3e argument, `describe(params)`, que l'éditeur appelle à chaque
+  changement de ces champs. Il rend `{ forms: { <key>: [{ name, type, default?, choices?, description? }] },
+  choices: { <key>: [valeur] }, error? }`. Le moteur ne vérifie pas les valeurs contre la description :
+  relisez ce que vous recevez.
+- **Les tests.** Ils jouent le nœud sans Mergerie :
+  `t.pipelines.start('annoncer', { params })`, puis `t.pipelines.finished(token)` ; `t.pipelines.describe(id, params)`
+  rend ce que l'éditeur recevrait.
+
 Ensuite : [UI.md](./UI.md) pour l'écran, [DATA.md](./DATA.md) pour les tables,
 [PUBLISHING.md](./PUBLISHING.md) pour partager.

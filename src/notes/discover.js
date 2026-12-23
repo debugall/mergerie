@@ -6,12 +6,14 @@ const jira = require('../integrations/jira');
 const notify = require('../core/notify');
 const notes = require('./notes');
 const { etat } = require('../data/localstate');
+const { noterMerge } = require('../data/mr-merge');
 const { t } = require('../core/i18n');
 const git = require('../git/git');
 const mrref = require('../git/mrref');
 const croisements = require('../review/croisements');
 const retouches = require('../review/retouches');
 const livraison = require('./livraison');
+const tagsVus = require('./tags');
 const fs = require('fs');
 const path = require('path');
 
@@ -104,7 +106,6 @@ async function discoverAll() {
     WHERE id = @id`);
   const insertFeed = db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)');
   const markClosed = db.prepare('UPDATE mr SET closed_seen = 1 WHERE id = ?');
-  const poserMerge = db.prepare('UPDATE mr SET merged_at = ? WHERE id = ? AND merged_at IS NULL');
   const poserFermeture = db.prepare('UPDATE mr SET closed_at = ? WHERE id = ? AND closed_at IS NULL');
   // On ne signale « mergée » que si la MR a été vue ouverte récemment (évite un burst
   // d'événements pour de vieilles MR fantômes au 1er passage). Fenêtre : 7 jours.
@@ -189,9 +190,9 @@ async function discoverAll() {
         let etat = null;
         try {
           const detail = await forge.clientFor(repo).getMergeRequest(cfg, repo.project, g.iid);
-          if (detail && detail.merged_at) { poserMerge.run(detail.merged_at, g.id); etat = 'merged'; }
+          if (detail) poserShas(g.id, detail); // ce qu'il faut pour relire son diff plus tard — et le commit de merge de l'événement
+          if (detail && detail.merged_at) { noterMerge(g.id, detail.merged_at); etat = 'merged'; }   // date + `mr.merged` si frais
           else if (detail && (detail.state === 'closed' || detail.closed_at)) { poserFermeture.run(detail.closed_at || now, g.id); etat = 'closed'; }
-          if (detail) poserShas(g.id, detail); // ce qu'il faut pour relire son diff plus tard
         } catch { /* la forge n'a pas répondu : le rattrapage ci-dessous s'en chargera */ }
         const mergee = etat === 'merged';
         const recent = g.updated_at && (Date.parse(now) - Date.parse(g.updated_at)) < FRESH_MS;
@@ -286,6 +287,10 @@ async function discoverAll() {
      clone existant. Zéro forge ; recalculé seulement quand les tags ou les branches ont bougé. */
   try { result.livraison = await livraison.tour(cfg); } catch (e) { console.log(`[livraison] ${e.message}`); }
 
+  /* LES TAGS QUI VIENNENT D'APPARAÎTRE (`notes/tags.js`, événement `tag.created`) : lus sur la forge seulement si
+     quelqu'un écoute — un pipeline armé, un plugin. Personne : zéro appel. */
+  try { result.tags = await tagsVus.tour(cfg); } catch (e) { console.log(`[tags] ${e.message}`); }
+
   // État réel des MR issues des Dev sessions : elles peuvent avoir été mergées
   // directement sur GitLab. Vérification CIBLÉE (uniquement les tâches dont la MR n'est
   // pas encore marquée mergée) et PLAFONNÉE, pour ménager les rate limits.
@@ -319,6 +324,25 @@ async function discoverAll() {
     }
   }
 
+  /* LES MR OUVERTES PAR UN CODAGE SUR DÉPÔT LOCAL — portées par le dossier (`local_task_dir`), pas par une
+     `task_target` : la boucle ci-dessus ne les voyait pas, et une MR mergée y restait sans « mergée ». Même
+     vérification ciblée et plafonnée ; elle rattrape aussi celles mergées avant que la colonne n'existe. */
+  const dossiersEnAttente = db.prepare(`SELECT d.id, d.mr_iid, d.branch, repo.project, repo.forge
+      FROM local_task_dir d JOIN repo ON repo.id = d.repo_id
+      WHERE d.mr_iid IS NOT NULL AND (d.mr_merged IS NULL OR d.mr_merged = 0)
+      ORDER BY d.updated_at DESC LIMIT ?`).all(MAX_TASK_CHECKS);
+  for (const dossier of dossiersEnAttente) {
+    try {
+      const m = await forge.clientFor(dossier).getMergeRequest(cfg, dossier.project, dossier.mr_iid);
+      if (m && m.state === 'merged') {
+        db.prepare('UPDATE local_task_dir SET mr_merged = 1, updated_at = ? WHERE id = ?').run(now, dossier.id);
+        result.tasksMerged += 1;
+      }
+    } catch (e) {
+      result.errors.push({ repo: dossier.project, error: `MR !${dossier.mr_iid} : ${e.message}` });
+    }
+  }
+
   // borne la taille du journal (on garde les 200 plus récents)
   db.prepare('DELETE FROM feed WHERE id NOT IN (SELECT id FROM feed ORDER BY at DESC LIMIT 200)').run();
   result.new_mr_ids = newMrs.map((m) => m.id);
@@ -335,6 +359,9 @@ function apresMerge(repo, mr, { mergee = true, cfg = getConfig(), now = new Date
   if (mergee && mr.source_branch) {
     db.prepare(`UPDATE task_target SET mr_iid = COALESCE(mr_iid, ?), mr_merged = 1, mr_conflicts = 0, updated_at = ?
       WHERE repo_id = ? AND branch = ? AND (mr_iid IS NULL OR mr_iid = ?)`).run(mr.iid, now, repo.id, mr.source_branch, mr.iid);
+    // Le dossier d'un codage sur dépôt local qui a ouvert cette MR : même lien, il porte sa propre MR.
+    db.prepare(`UPDATE local_task_dir SET mr_merged = 1, updated_at = ?
+      WHERE repo_id = ? AND branch = ? AND mr_iid = ?`).run(now, repo.id, mr.source_branch, mr.iid);
   }
   // Et le ticket apprend la fusion — en tâche de fond, best-effort : Jira ne retarde jamais la découverte.
   if (mergee && prevenirJira) prevenirJiraDuMerge(repo, mr.id, cfg, now).catch(() => {});

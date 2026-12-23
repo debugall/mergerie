@@ -7,7 +7,7 @@
    Le mode large de codex (`--dangerously-bypass-approvals-and-sandbox`) est dans `LARGES`
    (policy.js) : il est retiré comme les autres. Tant qu'aucun run réel n'a tourné ici, les
    Réglages le disent « non vérifié ». */
-const { sansModeLarge } = require('../modelarge');
+const { sansModeLarge } = require('../../core/modelarge');
 
 module.exports = {
   id: 'codex',

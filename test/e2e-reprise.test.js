@@ -69,6 +69,9 @@ describe('Reprendre la session d’un collègue sur ce poste', () => {
 
     // Ce poste : la forge factice connaît la branche telle que Claire l'a poussée ; on rejoint le dépôt d'équipe.
     await app.configure();
+    // « Mes réglages » : sans questions. Cochée (le défaut d'une installation neuve), l'agent factice
+    // en poserait une et la reprise s'arrêterait en attente au lieu de coder.
+    await app.api('PUT', '/api/config', { task_default_ask_questions: '0' });
     await app.api('POST', '/api/repos', { url: gl.url, project: GL });
     brancheMock(shaDe('feature/tva'));
     assert.equal((await app.api('PUT', '/api/config', { data_repo_url: nu, data_repo_branch: 'main', data_sync_seconds: '600' })).status, 200);

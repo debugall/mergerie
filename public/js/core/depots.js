@@ -23,8 +23,12 @@ function depotParDefaut() {
   } catch { /* status indisponible : pas de bannière */ }
 })();
 let repoOptions = [];          // dépôts disponibles pour les sélecteurs
+/* Les groupes viennent AVEC les dépôts : chaque sélecteur multi-dépôts pose ses pastilles au rendu, et un écran qui
+   ne charge que les dépôts (la modale de session, Git → Actions) n'en montrait aucune tant qu'on n'était pas passé
+   par les réglages dans la même page. */
 async function loadRepoOptions() {
   try { repoOptions = await api('/repos'); } catch { repoOptions = []; }
+  await loadGroupeOptions();
   return repoOptions;
 }
 

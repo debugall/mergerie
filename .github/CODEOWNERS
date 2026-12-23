@@ -1,0 +1,22 @@
+# Propriétaires du code de sécurité — GitHub (miroir).
+# Liste tenue par scripts/homologation.js (CODEOWNERS) et docs/admin/CHAINE-APPROVISIONNEMENT.md :
+# `npm run check:docs` échoue si ce fichier, l'autre forge ou la doc divergent.
+/src/core/politique.js                @debugall
+/src/core/jetonlocal.js               @debugall
+/src/core/tlsnonsur.js                @debugall
+/src/core/installation.js             @debugall
+/src/app/middleware/jeton-local.js    @debugall
+/src/agent/git-garde*.js              @debugall
+/src/agent/conformite.js              @debugall
+/src/agent/preuve-copilot.js          @debugall
+/src/agent/policy.js                  @debugall
+/src/verify/isolation.js              @debugall
+/src/verify/relais-reseau.js          @debugall
+/src/data/audit*.js                   @debugall
+/docs/admin/                          @debugall
+/scripts/publish-npm.sh               @debugall
+/scripts/chaine-approvisionnement.js  @debugall
+/scripts/homologation.js              @debugall
+/.github/workflows/                   @debugall
+/.github/CODEOWNERS                   @debugall
+/.gitlab/CODEOWNERS                   @debugall

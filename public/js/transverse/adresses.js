@@ -43,6 +43,12 @@ async function ouvrirDepuisAdresse() {
   const h = String(window.location.hash || '');
   // Le Live : une adresse à mettre en favori sur l'écran de l'équipe.
   if (h === '#/live') { ouvrirLive(); return true; }
+  // Un chantier : un lien à coller dans un message d'équipe.
+  const ch = /^#\/chantiers\/([A-Za-z0-9]+)$/.exec(h);
+  if (ch) { await ouvrirChantier(ch[1]); return true; }
+  // Le plan Jira d'un chantier.
+  const pl = /^#\/chantiers\/([A-Za-z0-9]+)\/plans\/(\d+)$/.exec(h);
+  if (pl) { await ouvrirPlanDeChantier(pl[1], Number(pl[2])); return true; }
   const m = /^#\/(reviews|sessions|notes)\/(.+)$/.exec(h);
   if (!m) return false;
   const [, quoi, reste] = m;
@@ -199,11 +205,14 @@ function handleNotifEvent(e, p) {
         () => (e.mr_id ? navMrReport(e.mr_id) : navReviews('reviewed')));
       break;
     // Un lancement de pipeline (« à toi », fini, note) : son écran compose la notification ; sinon, un genre de plugin.
-    default: if (!plNotifier(e, p, showNotif)) pluginsNotif(e, p); break;
+    default: if (!plNotifierSiCharge(e, p, showNotif)) pluginsNotif(e, p); break;
   }
 }
 
 let notifCursor = null; // dernier id vu ; null = pas encore initialisé (on ne rejoue pas l'historique)
+/* Le premier relevé peut revenir pendant que la page charge encore ses scripts : ceux de l'écran Pipelines, plus bas dans
+   le manifeste, ne sont alors pas évalués, et `plNotifier` n'existe pas encore. L'écran se rechargera de lui-même. */
+const plNotifierSiCharge = (e, p, montrer) => (typeof plNotifier === 'function' ? plNotifier(e, p, montrer) : /^pipeline_/.test(e.type));
 async function pollNotifications() {
   let d;
   try { d = await api('/notifications?after=' + (notifCursor == null ? '' : notifCursor)); } catch { return; }
@@ -220,7 +229,7 @@ async function pollNotifications() {
   // De même pour une opération git aboutie : l'écran Git relit ses listes de refs (branches supprimées, créées).
   for (const e of (d.events || []).filter((x) => x.type === 'git_done')) document.dispatchEvent(new CustomEvent('mergerie:git-done', { detail: e }));
   // …et pour un lancement de pipeline : la liste et les badges suivent, notification affichée ou non.
-  if (p.muted || notifPermission() !== 'granted') for (const e of (d.events || [])) plNotifier(e, p, null);
+  if (p.muted || notifPermission() !== 'granted') for (const e of (d.events || [])) plNotifierSiCharge(e, p, null);
   // Muet ou permission non accordée : on avance quand même le curseur (pas d'accumulation).
   if (!p.muted && notifPermission() === 'granted') {
     for (const e of (d.events || [])) handleNotifEvent(e, p);
@@ -257,7 +266,7 @@ function updateMuteBtn() {
    on défile dessus avec le même balayage unique que l'atterrissage d'un résultat.
    `kind` : 'code' | 'explore' | 'local' | 'ask'. */
 const SESSION_SELECTEUR = {
-  local: (id) => `#localList .card[data-local="${id}"]`,
+  local: (id) => `#taskList .card[data-local="${id}"]`,   // sous « Codage », avec les sessions sur dépôt
   ask: (id) => `#askList .card[data-ask="${id}"]`,
 };
 /* `depuis` : d'où l'on vient quand c'est une merge request ({ mr: '!12', project, branch }) — le
@@ -266,7 +275,8 @@ async function ouvrirSession(id, kind = 'code', { vivant = () => true, depuis = 
   const saveur = ['explore', 'local', 'ask'].includes(kind) ? kind : 'code';
   navTab('task');
   const adresse = window.location.hash;   // après navTab, qui l'efface hors routage
-  const sous = $(`#tab-task .subnav [data-kind="${saveur}"]`);
+  // Une session hors dépôt se range sous « Codage » : c'est ce sous-onglet qu'on ouvre.
+  const sous = $(`#tab-task .subnav [data-kind="${saveur === 'local' ? 'code' : saveur}"]`);
   if (sous && !sous.classList.contains('active')) sous.click();   // autre saveur, ou le cockpit
   await loadTasks();
   if (!vivant()) return;                 // l'utilisateur a repris la main pendant le chargement
@@ -275,6 +285,7 @@ async function ouvrirSession(id, kind = 'code', { vivant = () => true, depuis = 
   // Rangée, ou cachée par un filtre : on la révèle plutôt que de ne mener nulle part.
   let revelee = false;
   if (!carte && saveur !== 'local' && saveur !== 'ask' && revelerSession(Number(id))) { carte = $(sel); revelee = !!carte; }
+  if (!carte && saveur === 'local' && revelerSessionLocale(Number(id))) { carte = $(sel); revelee = !!carte; }
   if (!carte) return;
   // L'adresse est posée une fois qu'on a VRAIMENT atterri : une adresse vers une session
   // introuvable ne ramènerait nulle part au rechargement.

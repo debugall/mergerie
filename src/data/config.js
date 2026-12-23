@@ -7,6 +7,7 @@ const { t } = require('../core/i18n');
 const { adresseAdmise, origineDe } = require('../core/garde');
 const approbation = require('./approbation');
 const coffre = require('./coffre');
+const politique = require('../core/politique');
 
 /* DEUX TABLES, UN SEUL OBJET. Les réglages vivent désormais dans `config` (ce que l'ÉQUIPE a
    décidé : gabarits de prompt, seuils, politiques, URL de la forge) et dans `local_config` (ce
@@ -20,7 +21,10 @@ const coffre = require('./coffre');
    dans le dépôt d'équipe. */
 const CHAMPS_POSTE = registre.localesDe('config').filter((c) => c !== 'id');
 
-function getConfig() {
+/* LA CONFIGURATION SANS LA POLITIQUE : ce que la base et le coffre contiennent. C'est le point de
+   départ de toute écriture et ce que l'approbation compare — calculés sur les valeurs imposées,
+   l'un écrirait la politique en base, l'autre approuverait ce que personne n'a choisi. */
+function configBrute() {
   const row = { ...db.prepare('SELECT * FROM config WHERE id = 1').get() };
   const local = db.prepare('SELECT * FROM local_config WHERE id = 1').get() || {};
   for (const champ of CHAMPS_POSTE) row[champ] = local[champ];
@@ -31,6 +35,33 @@ function getConfig() {
   return row;
 }
 
+/* CE QUE L'APPLICATION VOIT : la configuration recouverte par les valeurs que la politique de
+   l'organisation impose (`src/core/politique.js`). Sans politique, c'est `configBrute()`. La base
+   n'est jamais réécrite : le retrait de la politique rend exactement l'état d'avant. */
+const getConfig = () => politique.superposer(configBrute());
+
+/** Les écarts entre la base et la politique en vigueur (écran, journal). */
+/* P5 : les incohérences de la politique de partage elle-même s'ajoutent aux écarts de la configuration. */
+const ecartsPolitique = () => [...politique.ecarts(configBrute()), ...ecartsPartage(), ...require('../core/tlsnonsur').ecarts()];
+function ecartsPartage() {
+  if (!politique.appliquee()) return [];
+  const out = [];
+  // eslint-disable-next-line global-require
+  const a = require('./categories').actives();
+  if (a) {
+    for (const n of a.inconnues) out.push({ champ: 'partage.categories', base: n, regle: 'categorie-inconnue' });
+    for (const f of a.fermees) out.push({ champ: 'partage.categories', base: f.cle, regle: `categorie-fermee:${f.faute}` });
+  }
+  // eslint-disable-next-line global-require
+  for (const c of require('./categories').nonPurgeables()) out.push({ champ: 'retention.categories', base: c, regle: 'retention-non-purgeable' });
+  const impose = politique.parametre('partage', 'depot_impose');
+  const hotes = politique.parametre('forges', 'hotes_autorises');
+  if (impose && hotes && !hotes.map((h) => h.toLowerCase()).includes(politique.hoteDe(impose))) {
+    out.push({ champ: 'partage.depot_impose', base: impose, regle: 'hote-non-autorise' });
+  }
+  return out;
+}
+
 /** Le champ est-il d'équipe (`config`) ou de ce poste (`local_config`) ? Sert aux badges. */
 const destinationDe = (champ) => (CHAMPS_POSTE.includes(champ) ? 'poste' : 'equipe');
 
@@ -38,18 +69,18 @@ const ALLOWED = [
   'gitlab_url', 'access_token', 'clone_path', 'jira_url',
   'github_url', 'github_token',
   'prompt_review', 'prompt_explain', 'prompt_fix', 'language', 'ai_extra_instructions',
-  'jira_email', 'jira_token', 'review_explain', 'review_check_findings', 'converge_threshold', 'converge_max_passes',
+  'jira_email', 'jira_token', 'review_explain', 'review_check_findings', 'review_security', 'converge_threshold', 'converge_max_passes',
   'brief_on_open', 'auto_post_review', 'auto_post_blocking_only', 'auto_post_review_link',
   'review_link_template', 'jira_notify_template', 'jira_notify_merge', 'jira_merge_template',
   'auto_review_new', 'review_auto_max', 'auto_rereview_stale',
   'auto_runner',
   'verif_auto_max', 'verif_auto_authors', 'test_repo', 'todo_close_on_merge', 'jira_test_key', 'agent_auto_max',
-  'agent_max_turns', 'agent_daily_budget_usd',
+  'agent_max_turns', 'agent_daily_budget_usd', 'workspace_prompt_budget',
   'agent_write_mode', 'agent_write_allow', 'agent_sandbox_network_domains', 'agent_read_unrestricted',
   'agent_bin', 'agent_args', 'agent_timeout_ms', 'agent_backend', 'agent_mode', 'agent_env', 'agent_name', 'clone_blobless',
   'mr_retention_days',
   'task_default_auto_push', 'task_default_ask_questions',
-  'task_default_notify_jira', 'task_default_converge',
+  'task_default_notify_jira', 'task_default_converge', 'task_default_plan_first',
   'verify_jira_comment',
   'confluence_url', 'confluence_token', 'spec_marker', 'spec_team_instructions',
   'data_repo_url', 'data_repo_branch', 'data_sync_seconds', 'usage_share',
@@ -63,6 +94,7 @@ const ALLOWED = [
   'registry_enabled', 'registry_recent_days', 'registry_max', 'private_patterns', 'registry_urls',
   'team_quiet_days',
   'sem_enabled', 'sem_bin',
+  'pipelines_enabled',
 ];
 
 /* `NOM=valeur`, une par ligne, lignes vides et `#` ignorés — la règle des variables d'un agent,
@@ -85,8 +117,15 @@ function normaliserDelaiAgent(v) {
 }
 const BACKENDS_AGENT = ['auto', 'claude', 'copilot', 'codex', 'gemini', 'generic'];
 
-function updateConfig(patch) {
-  const current = getConfig();
+function updateConfig(patchRecu) {
+  const current = configBrute();
+  /* LA POLITIQUE À L'ÉCRITURE : une valeur contraire est refusée en entier (et dite), la valeur
+     imposée renvoyée telle quelle est retirée — elle ne finit jamais en base. */
+  const { patch, refus } = politique.contraindre(patchRecu || {}, current);
+  if (refus.length) {
+    politique.signalerRefus('config', { champs: refus.map((r) => r.champ) });
+    throw Object.assign(new Error(t('err.politique.config', { fields: refus.map((r) => r.champ).join(', ') })), { status: 403, code: 'POLITIQUE', refus });
+  }
   const next = { ...current };
   for (const key of ALLOWED) {
     if (key in patch && patch[key] != null) next[key] = String(patch[key]);
@@ -187,6 +226,8 @@ function updateConfig(patch) {
   // La carte des entités : décochée d'office, le chemin du binaire tel quel (de ce poste).
   next.sem_enabled = String(next.sem_enabled) === '1' ? '1' : '0';
   next.sem_bin = String(next.sem_bin || '').trim();
+  // Les pipelines, fonction expérimentale : décochés sauf choix contraire (de ce poste).
+  next.pipelines_enabled = String(next.pipelines_enabled) === '1' ? '1' : '0';
   if ('registry_urls' in patch) next.registry_urls = require('../core/registres').normaliserUrls(patch.registry_urls);
   // La page Équipe : un poste silencieux après N jours ouvrés (2).
   if ('team_quiet_days' in patch) {
@@ -217,6 +258,7 @@ function updateConfig(patch) {
   // Explication : booléen stocké en texte, normalisé à '0'/'1' (défaut '1').
   next.review_explain = next.review_explain === '0' ? '0' : '1';
   next.review_check_findings = next.review_check_findings === '0' ? '0' : '1';
+  next.review_security = next.review_security === '1' ? '1' : '0';   // défaut inverse : un appel de plus
   /* Publication automatique du rapport sur la merge request : même stockage, DÉFAUT INVERSE.
      Le doute profite au silence — un réglage illisible ne doit pas se mettre à écrire chez
      les collègues à la prochaine review. */
@@ -274,6 +316,11 @@ function updateConfig(patch) {
   if ('agent_max_turns' in patch) {
     const mt = parseInt(patch.agent_max_turns, 10);
     next.agent_max_turns = Number.isFinite(mt) && mt >= 0 ? Math.min(10000, mt) : 200;
+  }
+  // Le budget COMMUN des décisions de chantier dans un prompt, en caractères (200 au moins, 20 000 au plus).
+  if ('workspace_prompt_budget' in patch) {
+    const wb = parseInt(patch.workspace_prompt_budget, 10);
+    next.workspace_prompt_budget = Number.isFinite(wb) ? Math.max(200, Math.min(20000, wb)) : 2000;
   }
   if ('agent_daily_budget_usd' in patch) {
     const b = parseFloat(String(patch.agent_daily_budget_usd).replace(',', '.'));
@@ -360,9 +407,11 @@ function updateConfig(patch) {
       verify_jira_comment = @verify_jira_comment,
       confluence_url = @confluence_url,
       spec_marker = @spec_marker,
+      workspace_prompt_budget = @workspace_prompt_budget,
       spec_team_instructions = @spec_team_instructions,
       review_explain = @review_explain,
       review_check_findings = @review_check_findings,
+      review_security = @review_security,
       auto_post_review = @auto_post_review,
       auto_post_blocking_only = @auto_post_blocking_only,
       auto_post_review_link = @auto_post_review_link,
@@ -434,6 +483,7 @@ function updateConfig(patch) {
       usage_share = @usage_share,
       registry_urls = @registry_urls,
       sem_enabled = @sem_enabled,
+      pipelines_enabled = @pipelines_enabled,
       sem_bin = @sem_bin,
       /* Des habitudes, pas des politiques : le brief au lancement, les cadences de CE poste,
          la fermeture des todos (devenues personnelles) et les cases d'office d'une session. */
@@ -447,6 +497,7 @@ function updateConfig(patch) {
       task_default_ask_questions = @task_default_ask_questions,
       task_default_notify_jira = @task_default_notify_jira,
       task_default_converge = @task_default_converge,
+      task_default_plan_first = @task_default_plan_first,
       agent_max_turns = @agent_max_turns,
       agent_daily_budget_usd = @agent_daily_budget_usd,
       agent_write_mode = @agent_write_mode,
@@ -475,8 +526,26 @@ function updateConfig(patch) {
      l'équipe a changé ces réglages et qu'ils attendent, enregistrer n'importe quel AUTRE réglage
      ne doit pas les approuver en douce : le formulaire renvoie tous ses champs d'un coup, et
      cocher la langue n'est pas avoir lu « review automatique : activée ». */
-  if (approbation.configApprouvee(current)) approbation.approuverConfig(getConfig());
+  if (approbation.configApprouvee(current)) approbation.approuverConfig(configBrute());
+  auditerChangements(current, configBrute(), patch);
   return getConfig();
 }
 
-module.exports = { getConfig, updateConfig, destinationDe, CHAMPS_POSTE, normaliserEnvAgent, normaliserDelaiAgent, BACKENDS_AGENT };
+/* L'AUDIT (P6) : seules les valeurs qui CHANGENT, regroupées en un événement par écriture — la sauvegarde
+   automatique réécrit toutes les secondes des valeurs identiques, qui ne produisent rien. Un secret (jetons,
+   `agent_env`) n'a jamais sa valeur ici, ni avant ni après : seulement « changé ». Jeton au coffre, la base n'a
+   que du vide : un jeton FOURNI compte comme changé. */
+const SECRET_CONFIG = /(token|secret|password|_env$)/i;
+function auditerChangements(avant, apres, patch) {
+  const changes = [];
+  for (const k of Object.keys(patch)) {
+    if (!(k in apres)) continue;
+    const secret = SECRET_CONFIG.test(k);
+    const fourni = secret && coffre.SECRETS_COEUR.includes(k) && patch[k] != null && patch[k] !== '***' && String(patch[k]) !== '';
+    if (String(avant[k] ?? '') === String(apres[k] ?? '') && !fourni) continue;
+    changes.push(secret ? { cle: k, secret: true } : { cle: k, avant: avant[k] ?? null, apres: apres[k] ?? null });
+  }
+  if (changes.length) require('../core/events').emit('config.modification', { changes }).catch(() => {});
+}
+
+module.exports = { getConfig, configBrute, ecartsPolitique, updateConfig, destinationDe, CHAMPS_POSTE, normaliserEnvAgent, normaliserDelaiAgent, BACKENDS_AGENT };

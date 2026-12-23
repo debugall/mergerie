@@ -28,6 +28,7 @@ const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur,
   navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, afficherMenusOptionnels,
 } = require('./helpers/app');
+const { briefToutDeplie } = require('./helpers/brief');
 
 const { dispo } = navigateurDispo();
 
@@ -60,6 +61,7 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
       });
     });
     await page.goto(app.base);
+    await briefToutDeplie(page);
   });
 
   after(async () => {
@@ -75,7 +77,6 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     await page.locator('#tab-notes .subnav button[data-nsub="today"]').click();
     await page.waitForSelector('#notesSubToday:not([hidden]) #briefBox .brief-head');
   };
-  const section = (titre) => page.locator('#briefBox .brief-sec').filter({ has: page.locator('h3', { hasText: titre }) });
 
   /* Tout ce qui remplit le brief, posé comme l'application le poserait. Les MR viennent du
      faux GitLab et d'un VRAI dépôt (le viewer des remarques a besoin d'un diff) ; ce qu'aucune
@@ -182,27 +183,104 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
   test('plein, le brief range chaque chose sous son titre', async () => {
     await peupler();
     await allerBrief();
-    await page.waitForFunction(() => document.querySelectorAll('#briefBox .brief-sec').length >= 12);
+    /* « À FAIRE MAINTENANT » d'abord : cinq lignes, la plus coûteuse à oublier en tête — une
+       session arrêtée sur une question. Le reste suit en sections (toutes dépliées ici). */
+    await page.waitForFunction(() => document.querySelectorAll('#briefBox [data-brief-now] .brief-item').length === 5);
+    const premiere = page.locator('#briefBox [data-brief-now] .brief-item').first();
+    assert.equal(await premiere.locator('[data-brief-session]').count(), 1, 'une session bloquée ouvre « À faire maintenant »');
+    assert.match(await page.locator('#briefBox [data-brief-now] .brief-hint').innerText(), /autres? attend/);
     // textContent et non innerText : les titres sont mis en capitales par la feuille de style.
-    const titres = await page.locator('#briefBox .brief-sec h3').allTextContents();
-    for (const t of ['Rappels', 'Todos du jour', 'Sessions en attente de réponse', 'Vérifications en échec',
-      'Remarques jamais envoyées', 'Suivis jamais envoyés', 'Sessions de dev en attente', 'Git en suspens',
-      'MR à traiter', 'MR dormantes', 'Prêtes à merger', 'Activité depuis hier']) {
+    const titres = await page.locator('#briefBox .brief-reste-secs .brief-sec h3').allTextContents();
+    for (const t of ['MR à traiter', 'MR dormantes', 'Activité depuis hier']) {
       assert.ok(titres.some((x) => x.trim() === t), `section « ${t} » absente : ${titres.join(' | ')}`);
     }
     assert.ok(titres.some((x) => /agent/i.test(x)), `la section des agents : ${titres.join(' | ')}`);
-    // Et ce qu'elles disent.
-    assert.match(await section('Vérifications en échec').innerText(), /2 tests cassés/);
-    assert.match(await section('Vérifications en échec').innerText(), /panier\.total/);
-    assert.match(await section('Remarques jamais envoyées').innerText(), /2 commentaires en attente/);
-    assert.match(await section('Sessions de dev en attente').innerText(), /1 session jamais lancée/);
-    assert.match(await section('Sessions de dev en attente').innerText(), /1 projet commité, pas encore poussé/);
-    assert.match(await section('Sessions de dev en attente').innerText(), /1 branche poussée sans merge request/);
-    assert.match(await section('MR dormantes').innerText(), /reviewée il y a 10 jours/);
-    assert.match(await section('Prêtes à merger').innerText(), /1 merge request ne demande plus rien/);
-    assert.match(await section('Activité depuis hier').innerText(), /1 MR mergée · 4 nouvelles · 2 vérifications/);
-    assert.match(await section('Git en suspens').innerText(), /main → release\/2\.0/);
-    assert.match(await section('Git en suspens').innerText(), /1 opération en échec — old\/feature/);
+    // Chaque section du reste a son compteur.
+    assert.equal(await page.locator('#briefBox [data-brief-chip]').count(), titres.length);
+    // Et ce qu'elles disent — où que la ligne soit rangée, en tête ou dans sa section.
+    const tout = await page.locator('#briefBox').innerText();
+    assert.match(tout, /2 tests cassés/);
+    assert.match(tout, /panier\.total/);
+    assert.match(tout, /2 commentaires en attente/);
+    assert.match(tout, /1 session jamais lancée/);
+    assert.match(tout, /1 projet commité, pas encore poussé/);
+    assert.match(tout, /1 branche poussée sans merge request/);
+    assert.match(tout, /reviewée il y a 10 jours/);
+    assert.match(tout, /1 merge request ne demande plus rien/);
+    assert.match(tout, /1 MR mergée · 4 nouvelles · 2 vérifications/);
+    assert.match(tout, /main → release\/2\.0/);
+    assert.match(tout, /1 opération en échec — old\/feature/);
+    // Une ligne n'est jamais dite deux fois : chaque session bloquée apparaît une seule fois.
+    for (const id of await page.locator('#briefBox [data-brief-session]').evaluateAll((els) => els.map((e) => `${e.dataset.briefKind}:${e.dataset.briefSession}`))) {
+      const [k, n] = id.split(':');
+      assert.equal(await page.locator(`#briefBox [data-brief-session="${n}"][data-brief-kind="${k}"]`).count(), 1, `${id} en double`);
+    }
+  });
+
+  test('par défaut, le reste se lit en compteurs repliés ; un compteur déplie sa section, et s’en souvient', async () => {
+    await page.evaluate(() => localStorage.removeItem('mergerie_brief_ouvertes'));
+    await allerBrief();
+    await page.waitForSelector('#briefBox [data-brief-chip]');
+    const visibles = () => page.locator('#briefBox .brief-reste-secs > .brief-sec:not([hidden])').count();
+    assert.equal(await visibles(), 0, 'tout le reste est replié');
+    // « À faire maintenant » reste, lui, toujours ouvert.
+    assert.equal(await page.locator('#briefBox [data-brief-now]').isVisible(), true);
+    const chip = page.locator('#briefBox [data-brief-chip="stale"]');
+    assert.match(await chip.innerText(), /MR dormantes\s*1/);
+    await chip.click();
+    await page.locator('#briefBox .brief-sec[data-brief-key="stale"]').waitFor({ state: 'visible' });
+    assert.equal(await chip.getAttribute('aria-expanded'), 'true');
+    await allerBrief();
+    await page.locator('#briefBox .brief-sec[data-brief-key="stale"]').waitFor({ state: 'visible' });
+    assert.equal(await visibles(), 1, 'seule la section dépliée l’est restée');
+    await briefToutDeplie(page);
+  });
+
+  test('« les miennes » : seules les merge requests où je suis auteur, relecteur ou assigné', async () => {
+    const brief = async (q = '') => (await app.api('GET', `/api/brief${q}`)).body;
+    let b = await brief();
+    assert.equal(b.mine_available, true, 'l’identité de la forge est connue');
+    assert.equal(b.mine, false, 'sans ?moi=1, toute l’équipe — le contrat d’avant');
+    assert.ok(b.fresh_mrs.some((m) => m.id === id[31]));
+    // !31 est d'Alice : elle n'est pas à moi.
+    b = await brief('?moi=1');
+    assert.equal(b.mine, true);
+    assert.ok(!b.fresh_mrs.some((m) => m.id === id[31]), 'la MR d’une autre ne compte pas');
+    // On me la demande en relecture : elle devient mienne, et entre dans « À faire maintenant ».
+    app.db.prepare("UPDATE mr SET reviewers = 'testeur' WHERE id = ?").run(id[31]);
+    b = await brief('?moi=1');
+    assert.ok(b.fresh_mrs.some((m) => m.id === id[31]), 'demandée en relecture : elle est à moi');
+    assert.ok(b.now_total > (await brief()).now_total, 'et elle compte dans ce qu’il y a à faire');
+
+    // À l'écran : « Les miennes » par défaut, « Toute l'équipe » se choisit et se retient.
+    await page.evaluate(() => localStorage.removeItem('mergerie_brief_tout'));
+    await allerBrief();
+    await page.locator('#briefBox [data-brief-tout="0"].active').waitFor();
+    await page.locator('#briefBox [data-brief-tout="1"]').click();
+    await page.locator('#briefBox [data-brief-tout="1"].active').waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('mergerie_brief_tout')), '1');
+    app.db.prepare("UPDATE mr SET reviewers = '' WHERE id = ?").run(id[31]);
+  });
+
+  test('la pastille « À faire » de l’en-tête compte, et son panneau montre les cinq premières lignes', async () => {
+    await allerBrief();
+    const total = (await app.api('GET', '/api/brief')).body.now_total;
+    assert.ok(total > 5);
+    await page.waitForFunction((n) => document.querySelector('#aFaireN').textContent === String(n) && !document.querySelector('#aFaireN').hidden, total);
+    // Depuis un autre écran : le panneau s'ouvre là où l'on est.
+    await page.locator('nav button[data-tab="review"]').click();
+    await page.waitForSelector('#tab-review.active');
+    await page.locator('#aFaireBtn').click();
+    await page.locator('#aFairePanel:not([hidden]) .brief-item').first().waitFor();
+    assert.equal(await page.locator('#aFairePanel .brief-item').count(), 5);
+    assert.equal(await page.locator('#aFaireBtn').getAttribute('aria-expanded'), 'true');
+    await page.keyboard.press('Escape');
+    await page.locator('#aFairePanel').waitFor({ state: 'hidden' });
+    // « Ouvrir le brief complet » mène à Notes → Aujourd'hui.
+    await page.locator('#aFaireBtn').click();
+    await page.locator('#aFairePanel [data-afaire-brief]').click();
+    await page.waitForSelector('#notesSubToday:not([hidden]) #briefBox .brief-head');
+    assert.equal(await page.locator('#aFairePanel').isHidden(), true);
   });
 
   test('« Copier pour le daily » met le résumé du brief dans le presse-papiers', async () => {
@@ -222,7 +300,7 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
 
   test('un rappel se reporte d’une heure, sans quitter le brief', async () => {
     await allerBrief();
-    const ligne = section('Rappels').locator(`.todo-row[data-todo="${s.rappel}"]`);
+    const ligne = page.locator(`#briefBox .todo-row[data-todo="${s.rappel}"]`);
     await ligne.locator('[data-snooze="hour"]').click();
     await attendreServeur(async () => {
       const t = (await app.api('GET', '/api/todos?status=open')).body.todos.find((x) => x.id === s.rappel);
@@ -234,7 +312,7 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
 
   test('cocher une todo du jour dans le brief la fait, et elle quitte le brief', async () => {
     await allerBrief();
-    const ligne = () => section('Todos du jour').locator(`.todo-row[data-todo="${s.haute}"]`);
+    const ligne = () => page.locator(`#briefBox .todo-row[data-todo="${s.haute}"]`);
     await ligne().waitFor();
     // `click()` : la ligne disparaît au succès, `check()` voudrait la relire.
     await ligne().locator('.todo-check').click();
@@ -245,28 +323,81 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     await page.waitForFunction((tid) => !document.querySelector(`#briefBox .todo-row[data-todo="${tid}"]`), s.haute);
   });
 
-  test('écarter une session, une vérification et une attente, puis tout réafficher', async () => {
+  test('écarter une vérification et une attente, puis tout réafficher ; une session arrêtée ne s’écarte pas', async () => {
     await allerBrief();
-    for (const cle of [`session:${s.question}`, `verification:${s.verif}`, 'sess:to_run']) {
+    /* « Ce qui t'attend » est la liste commune (`jobs/attentes.js`) : masquée ici, elle compterait encore dans
+       Supervision, la pastille et le Live. Elle s'en va quand on y répond — pas de croix. */
+    await page.waitForSelector(`#briefBox [data-brief-session="${s.question}"]`);
+    assert.equal(await page.locator(`#briefBox [data-brief-hide="session:${s.question}"]`).count(), 0);
+    for (const cle of [`verification:${s.verif}`, 'sess:to_run']) {
       await page.locator(`#briefBox [data-brief-hide="${cle}"]`).click();
       await page.waitForFunction((c) => !document.querySelector(`#briefBox [data-brief-hide="${c}"]`), cle);
     }
     const b = await brief();
-    assert.equal(b.hidden_count, 3);
-    assert.ok(!b.sessions.some((x) => x.task_id === s.question), 'la session n’est plus servie');
+    assert.equal(b.hidden_count, 2);
+    assert.ok(b.sessions.some((x) => x.task_id === s.question), 'la session arrêtée reste servie');
     assert.ok(!b.verifications.some((x) => x.verification_id === s.verif));
     assert.equal(b.pending_sessions.to_run, 0);
-    await page.waitForFunction(() => /3 éléments écartés du brief/.test(document.querySelector('#briefBox').textContent));
+    await page.waitForFunction(() => /2 éléments écartés du brief/.test(document.querySelector('#briefBox').textContent));
 
     await page.locator('#briefRestore').click();
     await attendreServeur(async () => (await brief()).hidden_count === 0, 'plus rien d’écarté');
-    await page.waitForSelector(`#briefBox [data-brief-hide="session:${s.question}"]`);
+    await page.waitForSelector(`#briefBox [data-brief-hide="verification:${s.verif}"]`);
     assert.equal(await page.locator('#briefRestore').count(), 0);
+  });
+
+  test('toute ligne a sa croix : todo, remarques, suivi, git, agent, prêtes à merger — écartées sans être touchées', async () => {
+    const todo = (await app.api('POST', '/api/todos', { title: 'Écrire la note de version', priority: 'high' })).body.id;
+    await allerBrief();
+    const cles = [`[data-brief-hide="todo:${todo}"]`, '[data-brief-hide^="brouillon:"]', '[data-brief-hide^="suivi:"]',
+      '[data-brief-hide^="git:"]', '[data-brief-hide^="agent:"]', '[data-brief-hide="section:ready"]'];
+    /* Chaque écart recharge le brief : entre le clic et le nouveau rendu, la boîte peut être vide un
+       instant. On attend donc que le serveur ait compté l'écart, puis que la croix SUIVANTE soit là —
+       compter tout de suite lisait 0 sur un runner lent, au milieu du rendu. */
+    for (const [i, sel] of cles.entries()) {
+      /* Compter DANS la page, au même instant que l'attente : un `waitFor` puis un `count()` séparés
+         laissaient un rendu du brief (la boîte vidée puis réécrite) passer entre les deux, et lire 0. */
+      const avant = await page.waitForFunction((q) => document.querySelectorAll(`#briefBox ${q}`).length || false, sel, { timeout: 30000 })
+        .then((h) => h.jsonValue()).catch(() => 0);
+      assert.ok(avant > 0, `une croix ${sel}`);
+      await page.locator(`#briefBox ${sel}`).first().click();
+      await attendreServeur(async () => (await brief()).hidden_count === i + 1, `écartée : ${sel}`);
+      await page.waitForFunction(([q, n]) => document.querySelectorAll(`#briefBox ${q}`).length < n, [sel, avant]);
+    }
+    const b = await brief();
+    assert.equal(b.hidden_count, cles.length);
+    assert.ok(![...b.todos, ...b.reminders].some((x) => x.id === todo), 'la todo quitte le brief');
+    assert.equal(b.ready_to_merge, 0);
+    assert.deepEqual(b.hidden_sections, ['ready']);
+    // Écarter n'est pas faire : la todo reste à faire dans sa liste.
+    assert.ok((await app.api('GET', '/api/todos?status=open')).body.todos.some((x) => x.id === todo));
+
+    await page.locator('#briefRestore').click();
+    await attendreServeur(async () => (await brief()).hidden_count === 0, 'plus rien d’écarté');
+    await page.waitForSelector(`#briefBox [data-brief-hide="todo:${todo}"]`);
+    await app.api('PUT', `/api/todos/${todo}`, { status: 'done' });
+  });
+
+  test('une ligne de section de plugin reçoit sa croix, clé = son titre ; écartée, elle n’est plus rendue', async () => {
+    const r = await page.evaluate(() => {
+      const corps = '<div class="brief-item"><div class="brief-item-title">web-1</div><span>il y a 5 s</span></div>'
+        + '<div class="brief-item"><div class="brief-item-title">db-1</div></div>';
+      const tout = pluginsBriefLignes('tombes', corps, new Set());
+      const sansWeb = pluginsBriefLignes('tombes', corps, new Set(['plugin:tombes:web-1']));
+      const rien = pluginsBriefLignes('tombes', corps, new Set(['plugin:tombes:web-1', 'plugin:tombes:db-1']));
+      const libre = pluginsBriefLignes('tombes', '<p>Un texte sans ligne</p>', new Set());
+      const cles = (h) => [...new DOMParser().parseFromString(h, 'text/html').querySelectorAll('[data-brief-hide]')].map((b) => b.dataset.briefHide);
+      return { tout: cles(tout), sansWeb: cles(sansWeb), rien, libre };
+    });
+    assert.deepEqual(r.tout, ['section:plugin:tombes:web-1', 'section:plugin:tombes:db-1']);
+    assert.deepEqual(r.sansWeb, ['section:plugin:tombes:db-1']);
+    assert.equal(r.rien, '', 'toutes écartées : la section disparaît');
+    assert.match(r.libre, /Un texte sans ligne/, 'un corps sans ligne reste tel quel');
   });
 
   test('« Répondre » mène à la session arrêtée sur sa question', async () => {
     await allerBrief();
-    await section('Sessions en attente de réponse').locator(`[data-brief-session="${s.question}"]`).click();
+    await page.locator(`#briefBox [data-brief-session="${s.question}"]`).click();
     await page.waitForSelector('#tab-task.active');
     await page.waitForFunction((t) => window.location.hash === `#/sessions/code/${t}`, s.question);
     await page.locator(`#taskList .task-row[data-task="${s.question}"]`).waitFor();
@@ -274,8 +405,8 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
 
   test('un suivi jamais envoyé mène à sa session', async () => {
     await allerBrief();
-    assert.match(await section('Suivis jamais envoyés').innerText(), /Ajoute aussi les tests du cache/);
-    await section('Suivis jamais envoyés').locator(`[data-brief-session="${s.suivi}"]`).click();
+    assert.match(await page.locator('#briefBox').innerText(), /Ajoute aussi les tests du cache/);
+    await page.locator(`#briefBox [data-brief-session="${s.suivi}"]`).click();
     await page.waitForSelector('#tab-task.active');
     await page.waitForFunction((t) => window.location.hash === `#/sessions/code/${t}`, s.suivi);
   });
@@ -326,14 +457,14 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
 
   test('« Reprendre » un merge mène à Git → Merge', async () => {
     await allerBrief();
-    await section('Git en suspens').locator('[data-brief-merge]').click();
+    await page.locator('#briefBox [data-brief-merge]').click();
     await page.waitForSelector('#tab-git.active');
     await page.waitForSelector('#gsub-merge.active');
   });
 
   test('« Voir l’historique » d’une opération en échec filtre l’historique git', async () => {
     await allerBrief();
-    await section('Git en suspens').locator('[data-brief-gitop="grp/app"]').click();
+    await page.locator('#briefBox [data-brief-gitop="grp/app"]').click();
     await page.waitForSelector('#tab-git.active');
     await page.waitForSelector('#gsub-history.active');
     assert.equal(await page.locator('#gitHistFilter').inputValue(), 'grp/app');

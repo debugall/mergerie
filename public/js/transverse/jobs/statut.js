@@ -221,12 +221,13 @@ async function refreshStatus() {
     jiraConfigured = !!s.jiraConfigured;
     setupAutoRefreshPolling(s.autoRefreshMinutes); // (re)configure le polling front si besoin
     $('#dryBadge').hidden = !s.dryRun;
+    poserPipelinesActifs(!!s.pipelinesActifs);   // fonction expérimentale : le sous-onglet suit le réglage
     /* La pastille ORANGE de Dev IA : ce que le cockpit range « à toi ». Le badge bleu, lui, compte les
        sessions jamais lancées — l'un dit ce qui reste à faire, l'autre ce qui t'attend maintenant. */
     const aToi = $('#navATOiTask');
     if (aToi) {
-      // …et les lancements de pipeline arrêtés sur quelqu'un : le Cockpit les range dans la même colonne.
-      const n = (s.tasksAToi || 0) + plCompterAToi();
+      // Sessions ET lancements de pipeline arrêtés sur quelqu'un : la liste de `jobs/attentes.js`, comptée par le serveur.
+      const n = s.tasksAToi || 0;
       aToi.textContent = n;
       aToi.hidden = !n;
       const bulle = tr('nav.tasks.a-toi', { n, count: n });

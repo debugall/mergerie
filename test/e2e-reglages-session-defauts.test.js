@@ -5,10 +5,11 @@
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, attendreServeur } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
-const CASES = ['task_default_auto_push', 'task_default_ask_questions', 'task_default_converge'];
-const MODALE = { task_default_auto_push: 'auto_push', task_default_ask_questions: 'ask_questions', task_default_converge: 'converge_after', task_default_notify_jira: 'notify_jira' };
+const CASES = ['task_default_auto_push', 'task_default_ask_questions', 'task_default_converge', 'task_default_plan_first'];
+const MODALE = { task_default_auto_push: 'auto_push', task_default_ask_questions: 'ask_questions', task_default_converge: 'converge_after', task_default_notify_jira: 'notify_jira', task_default_plan_first: 'plan_first' };
 
 describe('Réglages — cases d’une nouvelle session et gabarit Jira : affichage et édition', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
   let app; let navigateur; let page;
@@ -38,7 +39,32 @@ describe('Réglages — cases d’une nouvelle session et gabarit Jira : afficha
   const enregistrer = async (sub) => { await page.locator(`#sub-${sub} button[type="submit"][form="configForm"]`).first().click(); };
   const coche = (sub, nom) => page.locator(`#sub-${sub} [name="${nom}"]`);
 
-  test('affichage (français) : le titre, trois cases libellées, chacune avec son « i » rempli', async () => {
+  /* L'EFFET : ce qu'on règle ici, la fenêtre « Nouvelle session » le coche d'office. */
+  const ouvrirNouvelleSession = async (kind = 'code') => {
+    await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
+    await page.locator('nav button[data-tab="task"]').click();
+    await ongletSessions(page, kind);
+    await page.locator('#btnNewTask').click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    const etat = {};
+    for (const [reglage, nom] of Object.entries(MODALE)) etat[reglage] = await page.locator(`#taskForm [name="${nom}"]`).evaluate((e) => e.checked);
+    const jiraVisible = await page.locator('#taskNotifyJiraRow').isVisible();
+    await page.locator('#taskCancel').click();
+    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
+    return { etat, jiraVisible };
+  };
+
+  /* UNE BASE NEUVE, avant qu'on touche aux réglages : seule « l'IA peut poser des questions » part cochée.
+     S'arrêter pour demander vaut mieux que deviner ; pousser ou converger se décide. */
+  test('base neuve : seule « l’IA peut poser des questions » est cochée d’office', async () => {
+    assert.equal(String((await config()).task_default_ask_questions), '1', 'le réglage vaut 1 sur une base neuve');
+    await page.reload();
+    await page.waitForSelector('nav button[data-tab="task"]');
+    const { etat } = await ouvrirNouvelleSession();
+    assert.deepEqual(etat, { task_default_auto_push: false, task_default_ask_questions: true, task_default_converge: false, task_default_notify_jira: false, task_default_plan_first: false });
+  });
+
+  test('affichage (français) : le titre, quatre cases libellées, chacune avec son « i » rempli', async () => {
     await ouvrir('aisession');
     assert.match(await page.locator('#sub-aisession h2[data-i18n="settings.task-defaults.title"]').innerText(), /cases cochées d’office|cases cochées d'office/);
     for (const nom of CASES) {
@@ -131,27 +157,12 @@ describe('Réglages — cases d’une nouvelle session et gabarit Jira : afficha
     assert.equal(String((await config()).task_default_auto_push), '1', 'la case de Sessions IA est intacte');
   });
 
-  /* L'EFFET : ce qu'on règle ici, la fenêtre « Nouvelle session » le coche d'office. */
-  const ouvrirNouvelleSession = async (kind = 'code') => {
-    await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
-    await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
-    await page.locator('#btnNewTask').click();
-    await page.waitForSelector('#taskModal:not([hidden])');
-    const etat = {};
-    for (const [reglage, nom] of Object.entries(MODALE)) etat[reglage] = await page.locator(`#taskForm [name="${nom}"]`).evaluate((e) => e.checked);
-    const jiraVisible = await page.locator('#taskNotifyJiraRow').isVisible();
-    await page.locator('#taskCancel').click();
-    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
-    return { etat, jiraVisible };
-  };
-
   test('effet : cases cochées dans les réglages → cochées d’office dans la fenêtre de nouvelle session (Jira compris, Jira étant configuré)', async () => {
-    assert.equal((await app.api('PUT', '/api/config', { task_default_auto_push: 1, task_default_ask_questions: 1, task_default_converge: 1, task_default_notify_jira: 1 })).status, 200);
+    assert.equal((await app.api('PUT', '/api/config', { task_default_auto_push: 1, task_default_ask_questions: 1, task_default_converge: 1, task_default_notify_jira: 1, task_default_plan_first: 1 })).status, 200);
     await page.reload();
     await page.waitForSelector('nav button[data-tab="task"]');
     const { etat, jiraVisible } = await ouvrirNouvelleSession();
-    assert.deepEqual(etat, { task_default_auto_push: true, task_default_ask_questions: true, task_default_converge: true, task_default_notify_jira: true });
+    assert.deepEqual(etat, { task_default_auto_push: true, task_default_ask_questions: true, task_default_converge: true, task_default_notify_jira: true, task_default_plan_first: true });
     assert.equal(jiraVisible, true, 'Jira est configuré : la ligne « Prévenir Jira » est offerte');
   });
 
@@ -162,14 +173,20 @@ describe('Réglages — cases d’une nouvelle session et gabarit Jira : afficha
     assert.equal(etat.task_default_auto_push, false);
     assert.equal(etat.task_default_converge, false);
     assert.equal(etat.task_default_ask_questions, true);
+    assert.equal(etat.task_default_plan_first, true, 'hors dépôt reste du codage : planifier d’abord vaut');
+  });
+
+  test('effet en exploration : « Planifier d’abord » ne se coche pas d’office', async () => {
+    const { etat } = await ouvrirNouvelleSession('explore');
+    assert.equal(etat.task_default_plan_first, false);
   });
 
   test('effet : cases décochées → décochées dans la fenêtre', async () => {
-    assert.equal((await app.api('PUT', '/api/config', { task_default_auto_push: 0, task_default_ask_questions: 0, task_default_converge: 0, task_default_notify_jira: 0 })).status, 200);
+    assert.equal((await app.api('PUT', '/api/config', { task_default_auto_push: 0, task_default_ask_questions: 0, task_default_converge: 0, task_default_notify_jira: 0, task_default_plan_first: 0 })).status, 200);
     await page.reload();
     await page.waitForSelector('nav button[data-tab="task"]');
     const { etat } = await ouvrirNouvelleSession();
-    assert.deepEqual(etat, { task_default_auto_push: false, task_default_ask_questions: false, task_default_converge: false, task_default_notify_jira: false });
+    assert.deepEqual(etat, { task_default_auto_push: false, task_default_ask_questions: false, task_default_converge: false, task_default_notify_jira: false, task_default_plan_first: false });
   });
 
   test('aucune erreur de page pendant tout le parcours', () => {

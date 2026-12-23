@@ -1,0 +1,10 @@
+{
+  "name": "noeuds-pipeline",
+  "version": "1.0.0",
+  "apiVersion": "1",
+  "displayName": "Nœuds de pipeline",
+  "description": "Déclare deux nœuds de pipeline — l'un rend son issue tout de suite, l'autre attend et finit par ctx.pipelines.finish : prouve que la primitive traverse la frontière du worker.",
+  "license": "AGPL-3.0-only",
+  "main": "index.js",
+  "permissions": ["pipelines", "http"]
+}

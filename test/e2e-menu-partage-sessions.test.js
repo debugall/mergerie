@@ -27,6 +27,7 @@ const path = require('node:path');
 const {
   startApp, attendreServeur, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 const {
   creerDepotNu, fichiersDuDepot, collegue, synchroniserJusqua, uidDe,
 } = require('./helpers/partage');
@@ -37,7 +38,7 @@ const { dispo } = navigateurDispo();
    route de l'API et le bouton de suppression. */
 const SAVEURS = {
   explore: { liste: '#taskList', attr: 'data-task', table: 'task', fichier: 'session.json', route: 'tasks', suppr: 'data-tdel' },
-  local: { liste: '#localList', attr: 'data-local', table: 'local_task', fichier: 'local.json', route: 'local-tasks', suppr: 'data-ldel' },
+  local: { liste: '#taskList', attr: 'data-local', table: 'local_task', fichier: 'local.json', route: 'local-tasks', suppr: 'data-ldel' },
   ask: { liste: '#askList', attr: 'data-ask', table: 'question', fichier: 'question.json', route: 'questions', suppr: 'data-qdel' },
 };
 
@@ -64,9 +65,9 @@ describe('Partage — sessions hors dépôt, explorations et questions libres', 
   const aller = async (kind) => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`)
-      .classList.contains('active'), kind);
+      .classList.contains('active'), ongletDe(kind));
   };
   // Recharger la liste depuis le serveur, sans attendre le sondage.
   const recharger = () => page.evaluate(() => loadTasks());

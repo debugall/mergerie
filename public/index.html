@@ -52,7 +52,6 @@
     <link rel="stylesheet" href="/css/ecrans/jira.css" />
     <link rel="stylesheet" href="/css/ecrans/jira-spec.css" />
     <link rel="stylesheet" href="/css/ecrans/jira-stats.css" />
-    <link rel="stylesheet" href="/css/ecrans/jira-plan.css" />
     <link rel="stylesheet" href="/css/transverse/demo.css" />
     <link rel="stylesheet" href="/css/transverse/frise.css" />
     <link rel="stylesheet" href="/css/ecrans/verification.css" />
@@ -79,13 +78,17 @@
 <link rel="stylesheet" href="/css/ecrans/reglages-securite.css" />
 <link rel="stylesheet" href="/css/ecrans/cockpit.css" />
 <link rel="stylesheet" href="/css/ecrans/pipelines-canevas.css" />
+<link rel="stylesheet" href="/css/ecrans/reviews-ci.css" />
 <link rel="stylesheet" href="/css/ecrans/pipelines.css" />
 <link rel="stylesheet" href="/css/ecrans/git-frise.css" />
 <link rel="stylesheet" href="/css/ecrans/git-atelier.css" />
 <link rel="stylesheet" href="/css/ecrans/git-atelier-fusion.css" />
+<link rel="stylesheet" href="/css/ecrans/git-atelier-comparer.css" />
 <link rel="stylesheet" href="/css/ecrans/live.css" />
 <link rel="stylesheet" href="/css/ecrans/live-aquarium.css" />
 <link rel="stylesheet" href="/css/ecrans/live-openspace.css" />
+<link rel="stylesheet" href="/css/ecrans/chantiers.css" />
+    <link rel="stylesheet" href="/css/ecrans/chantiers-plan.css" />
     <!-- LES PLUGINS ACTIFS posent ici leurs feuilles de style (src/plugins/pageplugins.js). -->
     <!--@plugins:styles-->
     <!-- Le thème avant le premier rendu. Un FICHIER et non un script en ligne : la politique
@@ -104,6 +107,9 @@
     <button type="button" class="btn btn-sm" id="agentBannerSettings" data-i18n="ui.agent-banner.settings">Régler l'agent</button>
     <button type="button" class="btn btn-sm btn-ghost" id="agentBannerRetry" data-i18n="ui.agent-banner.retry">Réessayer</button>
 </div>
+<!-- LA POLITIQUE DE L'ORGANISATION, QUAND ELLE RESTREINT OU VA EXPIRER (js/transverse/politique.js) : le
+     mode restreint refuse toute écriture, l'écran dit pourquoi avant qu'on ne clique. -->
+<div id="politiqueBanner" hidden><span id="politiqueBannerText"></span></div>
 <!--@include html/sprite.html-->
 
 <!--@include html/entete.html-->
@@ -134,6 +140,8 @@
     <!--@include html/ecrans/jira.html-->
 
     <!--@include html/ecrans/notes.html-->
+
+    <!--@include html/ecrans/chantiers.html-->
 
 
     <!--@include html/ecrans/reglages.html-->
@@ -184,6 +192,10 @@
 
 <!--@include html/modales/reviews-vue.html-->
 
+<!--@include html/modales/chantiers.html-->
+
+<!--@include html/modales/reviews-ci.html-->
+
 <!-- Les modales des plugins actifs, après celles du cœur. -->
 <!--@plugins:modals-->
 
@@ -208,6 +220,7 @@
 <script src="/i18n/pipelines-ecran.js"></script>
 <script src="/i18n/pipelines-editeur.js"></script>
 <script src="/i18n/live.js"></script>
+<script src="/i18n/chantiers.js"></script>
 <!-- Les dictionnaires des plugins actifs, AVANT le moteur qui les lit ; puis leurs déclarations d'écran, en JSON (pas un script : du texte que js/transverse/plugins.js lit). -->
 <!--@plugins:i18n-->
 <!--@plugins:meta-->
@@ -231,6 +244,7 @@
 <script src="/js/core/theme.js"></script>
 <script src="/js/core/redessin.js"></script>
 <script src="/js/core/code.js"></script>
+<script src="/js/core/selection.js"></script>
 <script src="/js/transverse/plugins.js"></script>
 <script src="/js/transverse/erreurs.js"></script>
 <script src="/js/transverse/modale.js"></script>
@@ -253,6 +267,8 @@
 <script src="/js/transverse/presence.js"></script>
 <script src="/js/transverse/frise.js"></script>
 <script src="/js/transverse/activite-entete.js"></script>
+<script src="/js/transverse/chantiers.js"></script>
+<script src="/js/transverse/politique.js"></script>
 <script src="/js/ecrans/reviews/liste.js"></script>
 <script src="/js/ecrans/reviews/merge.js"></script>
 <script src="/js/ecrans/reviews/rapports.js"></script>
@@ -271,6 +287,7 @@
 <script src="/js/ecrans/reviews/rangement.js"></script>
 <script src="/js/ecrans/reviews/pouce.js"></script>
 <script src="/js/ecrans/reviews/entites.js"></script>
+<script src="/js/ecrans/reviews/ci-forge.js"></script>
 <script src="/js/ecrans/dashboard/dashboard.js"></script>
 <script src="/js/ecrans/dashboard/activite.js"></script>
 <script src="/js/ecrans/dashboard/apercu.js"></script>
@@ -324,6 +341,10 @@
 <script src="/js/ecrans/sessions/suivi-jira.js"></script>
 <script src="/js/ecrans/sessions/apres-merge.js"></script>
 <script src="/js/ecrans/sessions/contexte.js"></script>
+<script src="/js/ecrans/sessions/chantier-champ.js"></script>
+<script src="/js/ecrans/sessions/rejeu.js"></script>
+<script src="/js/ecrans/sessions/vers-note.js"></script>
+<script src="/js/ecrans/sessions/connaissance.js"></script>
 <script src="/js/ecrans/git/actions.js"></script>
 <script src="/js/ecrans/git/explorateur.js"></script>
 <script src="/js/ecrans/git/navigation.js"></script>
@@ -343,6 +364,12 @@
 <script src="/js/ecrans/git/atelier-chrono.js"></script>
 <script src="/js/ecrans/git/atelier-depots.js"></script>
 <script src="/js/ecrans/git/atelier-recherche.js"></script>
+<script src="/js/ecrans/git/trouver-ref.js"></script>
+<script src="/js/ecrans/git/atelier-dossiers.js"></script>
+<script src="/js/ecrans/git/atelier-sousmodules.js"></script>
+<script src="/js/ecrans/git/atelier-assistant.js"></script>
+<script src="/js/ecrans/git/atelier-comparer.js"></script>
+<script src="/js/ecrans/git/atelier-squash.js"></script>
 <script src="/js/ecrans/jira/liste.js"></script>
 <script src="/js/ecrans/jira/filtres.js"></script>
 <script src="/js/ecrans/jira/detail.js"></script>
@@ -350,8 +377,6 @@
 <script src="/js/ecrans/jira/spec.js"></script>
 <script src="/js/ecrans/jira/analyses.js"></script>
 <script src="/js/ecrans/jira/stats.js"></script>
-<script src="/js/ecrans/jira/plan.js"></script>
-<script src="/js/ecrans/jira/plan-resultat.js"></script>
 <script src="/js/ecrans/agents/disque.js"></script>
 <script src="/js/ecrans/agents/profils.js"></script>
 <script src="/js/ecrans/agents/editeur.js"></script>
@@ -368,6 +393,7 @@
 <script src="/js/ecrans/notes/capture.js"></script>
 <script src="/js/ecrans/notes/periode.js"></script>
 <script src="/js/ecrans/notes/periode-pied.js"></script>
+<script src="/js/ecrans/notes/a-faire.js"></script>
 <script src="/js/ecrans/verification/reglages.js"></script>
 <script src="/js/ecrans/verification/badges.js"></script>
 <script src="/js/ecrans/verification/rapport.js"></script>
@@ -396,6 +422,7 @@
 <script src="/js/ecrans/pipelines/fenetre.js"></script>
 <script src="/js/ecrans/pipelines/lancer.js"></script>
 <script src="/js/ecrans/pipelines/lancement.js"></script>
+<script src="/js/ecrans/pipelines/champs-plugin.js"></script>
 <script src="/js/ecrans/live/live.js"></script>
 <script src="/js/ecrans/live/direct.js"></script>
 <script src="/js/ecrans/live/veille.js"></script>
@@ -410,6 +437,10 @@
 <script src="/js/ecrans/live/openspace.js"></script>
 <script src="/js/ecrans/live/openspace-dessin.js"></script>
 <script src="/js/ecrans/live/aquarium-choix.js"></script>
+<script src="/js/ecrans/chantiers/liste.js"></script>
+<script src="/js/ecrans/chantiers/page.js"></script>
+<script src="/js/ecrans/chantiers/plan.js"></script>
+<script src="/js/ecrans/chantiers/plan-resultat.js"></script>
 <!-- Le bundle de chaque plugin actif (/plugins/<nom>/bundle.js) : après tous les écrans, avant le câblage. -->
 <!--@plugins:scripts-->
 <script src="/js/demarrage.js"></script>

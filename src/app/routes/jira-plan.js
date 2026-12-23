@@ -10,6 +10,7 @@ const jira = require('../../integrations/jira');
 const jiraplan = require('../../integrations/jiraplan');
 const confluence = require('../../integrations/confluence');
 const plan = require('../../session/plan');
+const chantiers = require('../../notes/chantiers');
 const jobs = require('../../jobs');
 const demoMode = require('../../demo/mode');
 const demoJira = require('../../demo/jira');
@@ -24,6 +25,7 @@ const planOu404 = (id) => {
 const marker = () => t('jira.plan.marker');
 const vueComplete = (p) => ({
   ...plan.vue(p), pieces: piecesExposees('plan', p.id),
+  chantiers: chantiers.indexActifs().de('plan', p.id),   // frais : le champ « Chantier » vient d'en poser un
   confluence_configured: demoMode.isDemo() || confluence.isConfigured(getConfig()),
 });
 const opts = () => ({ verifierOrigine: !demoMode.isDemo() });
@@ -44,11 +46,17 @@ function produireEnDemo(p, origin, instruction = null) {
 }
 
 app.get('/api/jira/plans', wrap((req, res) => {
-  res.json({ items: plan.lister() });
+  // Chaque plan avec son chantier : la liste se lit et se cherche par chantier (un index pour toute la liste).
+  const idx = chantiers.indexActifsListes();
+  res.json({ items: plan.lister().map((p) => ({ ...p, chantiers: idx.de('plan', p.id) })) });
 }));
+/* UN PLAN NAÎT D'UN CHANTIER (« Ordonnancer » sur sa page) : sans chantier existant, refusé avant d'écrire quoi que ce soit. */
 app.post('/api/jira/plans', wrap((req, res) => {
+  const uid = String((req.body || {}).workspace_uid || '').trim();
+  if (!uid || !chantiers.parUid(uid)) throw Object.assign(new Error(t('err.plan.chantier-requis')), { status: 400 });
   const p = plan.creer(req.body || {}, opts());
   savePiecesEtImages('plan', p.id, req.body || {});
+  chantiers.rattacher(uid, { kind: 'plan', id: p.id });
   res.json(vueComplete(p));
 }));
 app.get('/api/jira/plans/:id', wrap((req, res) => {

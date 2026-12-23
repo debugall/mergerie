@@ -14,6 +14,7 @@ describe('Pipelines — CRUD par l’API et données', () => {
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     await app.configure();
     const repo = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'crud-')));
     repoId = (await app.api('POST', '/api/repos', { url: repo.url, project: projet })).body.id;
@@ -234,16 +235,22 @@ describe('Pipelines — CRUD par l’API et données', () => {
       for (const t of ['04-sessions', '07-verification', '01-noyau']) assert.ok(tranches.indexOf(t) < tranches.indexOf('31-pipelines'));
     });
 
-    test('U-DB-04 les tables de pipelines sont de poste : absentes du dépôt de données partagé', () => {
+    test('U-DB-04 seul le DESSIN d’un pipeline se partage (et seulement coché) ; versions et lancements restent de poste', () => {
       // eslint-disable-next-line global-require
       const registre = require('../src/data/store-registry');
       const familles = registre.TABLES || registre.tables || registre.FAMILLES || registre;
       const lignes = Array.isArray(familles) ? familles : Object.values(registre).find((v) => Array.isArray(v) && v.some((x) => x && x.table === 'pipeline'));
-      for (const t of ['pipeline', 'pipeline_version', 'pipeline_run', 'pipeline_run_node', 'pipeline_run_log']) {
+      for (const t of ['pipeline_version', 'pipeline_run', 'pipeline_run_node', 'pipeline_run_log']) {
         const l = lignes.find((x) => x.table === t);
         assert.ok(l, `${t} est déclarée`);
         assert.equal(l.famille, 'L', `${t} est de poste`);
       }
+      const p = lignes.find((x) => x.table === 'pipeline');
+      assert.equal(p.famille, 'P');
+      assert.deepEqual([...p.locales].sort(), ['enabled', 'shared', 'trigger_json'], 'l’armement et l’état du déclencheur ne voyagent pas');
+      assert.equal(p.partageable({ shared: 0, builtin: 0 }), false, 'pas coché : reste sur le poste');
+      assert.equal(p.partageable({ shared: 1, builtin: 1 }), false, 'un pipeline livré ne part jamais');
+      assert.equal(p.partageable({ shared: 1, builtin: 0 }), true);
     });
 
     test('U-DB-05 21 enregistrements d’un pipeline : 20 versions gardées, la plus ancienne partie', async () => {

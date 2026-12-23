@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -37,7 +38,7 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     page.on('pageerror', (e) => erreurs.push(e.message));
     await page.goto(app.base);
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
   });
   after(async () => {
     if (nav) await nav.close();
@@ -53,6 +54,10 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     await page.waitForSelector(`${carte} [data-frise-phase^="plan|"]`);
     await page.waitForSelector(`${carte} [data-planform]`);
     assert.match(await page.locator(`${carte} .target-line .tag`).first().textContent(), /plan/i);
+    // « Lire le plan » de la frise, déjà sur la carte : il ouvre le plan (il ne faisait que s'y rendre).
+    await page.locator(`${carte} [data-frise-continuer][data-plan]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden]) #taskMdPlan:not([hidden])');
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
     // Lire le plan : la vue des itérations s'ouvre sur la passe « plan ».
     await page.locator(`${carte} [data-planform] [data-tgout]`).click();
     await page.waitForSelector('#taskMdView:not([hidden])');
@@ -148,11 +153,13 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
     // Sur la carte : un formulaire de plan par ligne de dépôt ; on n'approuve que le premier.
     await page.reload();
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     const carte = `#taskList [data-task="${id}"]`;
-    // Les lignes des dépôts sont repliées : « Lire le plan », sous la frise, les déplie.
+    // Les lignes des dépôts sont repliées : « Lire le plan », sous la frise, les déplie et ouvre le premier plan.
     await page.locator(`${carte} [data-frise-continuer]`).first().click();
     await page.waitForFunction((sel) => [...document.querySelectorAll(`${sel} [data-planform]`)].filter((f) => f.offsetParent).length === 2, carte);
+    await page.waitForSelector('#taskMdView:not([hidden]) #taskMdPlan:not([hidden])');
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
     await page.locator(`${carte} [data-tgplanok="${t.targets[0].id}"]`).click();
     await attendreServeur(async () => (await lire()).targets[0].status === 'committed', 'le premier dépôt a codé');
     await waitForJobs(app.api);
@@ -173,6 +180,32 @@ describe('Sessions · plan à approuver, sur la carte', { skip: dispo ? false : 
 
   /* UN PLAN APPROUVÉ QUI A ÉCHOUÉ AU CODAGE (l'état est posé tel que l'approbation le laisse) : relancer ce dépôt
      le recode avec son plan, sans repasser par « plan à approuver ». */
+  /* APPROUVÉ, EN ATTENTE DE SON TOUR : le job « approve-plan » d'un dépôt est en file (simulé, un dry-run
+     finirait avant qu'on regarde) ; sa ligne n'est plus « à approuver » et un second clic est refusé. */
+  test('un plan approuvé qui attend son tour : la ligne le dit, et un second clic est refusé', async () => {
+    const c = await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Un cache partagé', plan_first: true, label: 'Cache en file',
+      targets: [{ repo_id: repoId, branch: 'feat/file-plan' }],
+    });
+    const id = c.body.id;
+    await app.api('POST', `/api/tasks/${id}/run`);
+    await waitForJobs(app.api);
+    const carteApi = async () => (await app.api('GET', '/api/tasks')).body.find((x) => x.id === id);
+    const [tg] = (await carteApi()).targets;
+    assert.equal(tg.status, 'planned');
+    assert.equal(tg.approbation_en_file, false);
+    const { active } = require('../src/jobs/file');
+    active.set(-424243, { ctx: null, lane: 'extra', entry: { jobId: -424243, kind: 'task', action: 'approve-plan', taskId: id, opts: { targetIds: [tg.id] } } });
+    try {
+      assert.equal((await carteApi()).targets[0].approbation_en_file, true);
+      assert.equal((await app.api('POST', `/api/tasks/${id}/approve-plan`, {})).status, 409, 'déjà approuvé : pas remis en file');
+    } finally {
+      active.delete(-424243);
+    }
+    assert.equal((await app.api('POST', `/api/tasks/${id}/approve-plan`, {})).status, 200);
+    await waitForJobs(app.api);
+  });
+
   test('relancer un dépôt dont le plan approuvé a échoué au codage : recodé avec ce plan, sans replanifier', async () => {
     const id = (await app.api('POST', '/api/tasks', {
       kind: 'code', prompt: 'Passe en PHP 8.4', plan_first: true, targets: [{ repo_id: repoId, branch: 'feat/recode' }],

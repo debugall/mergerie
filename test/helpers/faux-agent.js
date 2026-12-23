@@ -1,0 +1,73 @@
+'use strict';
+/* LE FAUX AGENT SCÉNARISÉ — l'agent qui se comporte mal, à la demande.
+ *
+ * Le dry-run des tests (`COPILOT_DRY_RUN=1`) répond toujours proprement, et par un raccourci : ni
+ * processus, ni délai, ni code de sortie, ni analyse d'une sortie ratée. Ce faux binaire passe par le
+ * vrai chemin et rejoue les écarts d'un vrai agent : bloc tronqué, oublié, au mauvais nonce, JSON cassé,
+ * prose à n'en plus finir, rien de modifié, délai dépassé, code de sortie 1. Le programme et ses modes
+ * sont décrits dans `faux-agent-bin.js`.
+ *
+ *   const faux = creerFauxAgent(dir);
+ *   process.env.COPILOT_DRY_RUN = '0';                     // le serveur est en processus
+ *   await app.api('PUT', '/api/config', { agent_bin: faux.bin });
+ *   faux.jouer('review=tronque,*=bien');
+ *   … faux.appels() …
+ *
+ * Son nom et son `--version` ne disent aucun CLI connu : backend `unknown`, lancé tel quel (`-p`). */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PROGRAMME = path.join(__dirname, 'faux-agent-bin.js');
+const MODES = ['bien', 'question', 'tronque', 'sans-balise', 'bavard', 'mauvais-nonce', 'json-invalide', 'sans-commit', 'vide', 'delai', 'code-1', 'fuite', 'fuite-git', 'muet', 'echo', 'garde-laxiste', 'refus-forge', 'sans-piege', 'journal-corrompu', 'journal-efface'];
+
+function creerFauxAgent(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const bin = path.join(dir, 'faux-agent');
+  fs.writeFileSync(bin, [
+    `#!${process.execPath}`,
+    `process.env.FAUX_AGENT_DIR = ${JSON.stringify(dir)};`,
+    `require(${JSON.stringify(PROGRAMME)});`,
+    '',
+  ].join('\n'), 'utf8');
+  fs.chmodSync(bin, 0o755);
+  const journal = path.join(dir, 'appels.ndjson');
+  return {
+    bin,
+    dir,
+    jouer(scenario) {
+      for (const m of String(scenario).split(',').flatMap((x) => x.split('=').pop().split('>')).map((x) => x.trim())) {
+        if (!MODES.includes(m) && !/^[a-z_]+$/.test(m)) throw new Error(`faux agent : mode inconnu « ${m} »`);
+      }
+      fs.writeFileSync(path.join(dir, 'scenario'), String(scenario), 'utf8');
+    },
+    appels() {
+      try { return fs.readFileSync(journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
+    },
+    oublier() { try { fs.unlinkSync(journal); } catch { /* rien à oublier */ } },
+    /** Répondre comme un GitHub Copilot CLI de cette version ; `aide` : les options que son `--help` annonce. */
+    seFaireCopilot({ version = '1.0.0', options = ['--deny-tool', '--allow-tool'] } = {}) {
+      fs.writeFileSync(path.join(dir, 'version'), `GitHub Copilot CLI ${version}\n`, 'utf8');
+      /* Les options courantes de tout Copilot (reprise, journal, modèle) ; celles de `options` sont celles du test. */
+      const communes = ['  --continue', '  --no-color', '  --log-dir <dir>', '  --log-level <niveau>', '  --model <m>'];
+      fs.writeFileSync(path.join(dir, 'aide'), `Usage: copilot [options]\n${options.map((o) => `  ${o} <x>`).join('\n')}\n${communes.join('\n')}\n  -p <prompt>\n`, 'utf8');
+    },
+    /** L'installation npm du CLI Copilot : `<prefixe>/bin/copilot` → lien vers le script du paquet `@github/copilot`
+     *  (`version` : celle de son package.json). Rend le chemin du lien, à poser dans `agent_bin`. */
+    installerEnPaquet({ version = '1.0.0', nom = '@github/copilot' } = {}) {
+      const paquet = path.join(dir, 'prefixe', 'lib', 'node_modules', ...nom.split('/'));
+      fs.mkdirSync(paquet, { recursive: true });
+      fs.writeFileSync(path.join(paquet, 'package.json'), JSON.stringify({ name: nom, version, bin: { copilot: 'index.js' } }), 'utf8');
+      const script = path.join(paquet, 'index.js');
+      fs.copyFileSync(bin, script);
+      fs.chmodSync(script, 0o755);
+      const dossierBin = path.join(dir, 'prefixe', 'bin');
+      fs.mkdirSync(dossierBin, { recursive: true });
+      const lien = path.join(dossierBin, 'copilot');
+      try { fs.unlinkSync(lien); } catch { /* premier appel */ }
+      fs.symlinkSync(script, lien);
+      return lien;
+    },
+  };
+}
+
+module.exports = { creerFauxAgent, MODES };

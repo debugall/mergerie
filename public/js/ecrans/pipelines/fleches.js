@@ -88,9 +88,12 @@ function plEdFlechesSvg(ed) {
   return `<defs>${defs}</defs>${traits}${etiqs}${poignee}`;
 }
 
-/* Allumer des flèches (et leurs deux nœuds) : les autres s'estompent. `null` éteint. */
+/* Allumer des flèches (et leurs deux nœuds) : les autres s'estompent. `null` éteint. Retenu dans `ed.survol` :
+   un rendu réécrit flèches et nœuds — leurs `data-survol` partent, la classe de la zone reste — et le réapplique,
+   sans quoi tout restait estompé, rien d'allumé, jusqu'au prochain mouvement de souris. */
 function plEdSurvoler(ed, ids) {
   const zone = ed.els.zone;
+  ed.survol = ids && ids.length ? [...ids] : null;
   $$('[data-survol]', zone).forEach((el) => el.removeAttribute('data-survol'));
   zone.classList.toggle('pl-survol', !!(ids && ids.length));
   if (!ids || !ids.length) return;

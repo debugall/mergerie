@@ -29,6 +29,7 @@ describe('Pipelines — l’aide de la palette à l’écran', { skip: dispo ? f
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     const repo = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'app-')));
     const depot = (await app.api('POST', '/api/repos', { url: repo.url, project: 'grp/paiement' })).body.id;
     await app.api('POST', '/api/verifiers', { name: 'lint', kind: 'commands', commands: ['true'], timeout_s: 60, run_base: 0, repos: [{ repo_id: depot, mode: 'worktree' }] });

@@ -17,6 +17,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { startApp, waitForJobs } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 const { markdownToDocx } = require('../src/integrations/docx');
 
 let chromium = null;
@@ -120,8 +121,8 @@ describe('Export d’une réponse — le bouton', { skip: dispo ? false : 'chrom
     page = await navigateur.newPage({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
     await page.goto(app.base);
     await page.locator('[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    await page.waitForSelector('#localList .card');
+    await ongletSessions(page, 'local');
+    await page.waitForSelector('#taskList .card');
   });
 
   after(async () => {
@@ -131,7 +132,7 @@ describe('Export d’une réponse — le bouton', { skip: dispo ? false : 'chrom
 
   async function ouvrirReponse() {
     if (await page.locator('#taskMdView').isVisible()) await page.locator('#taskMdClose').click();
-    await page.locator('#localList [data-lout], #localList [data-ldirout]').first().click();
+    await page.locator('#taskList [data-lout], #taskList [data-ldirout]').first().click();
     await page.waitForSelector('#taskMdView:not([hidden])');
     await page.locator('#taskMdExport').click();
     await page.waitForSelector('#taskMdExportMenu:not([hidden])');
@@ -181,5 +182,52 @@ describe('Export d’une réponse — le bouton', { skip: dispo ? false : 'chrom
     assert.ok(!/<script /i.test(html), 'rien d’exécutable dans un document destiné à l’impression');
     // Le message qui dit quoi faire de la boîte d'impression : sans lui, on cherche le fichier.
     await page.locator('#toasts .toast-msg', { hasText: 'PDF' }).first().waitFor({ state: 'visible' });
+  });
+
+  /* RANGER LE RETOUR DANS LES NOTES : la demande et la réponse, dans une nouvelle page (titre de la vue proposé), puis
+     à la fin d'une page existante choisie par la recherche — sans rien perdre de ce qu'elle contenait. */
+  test('« Enregistrer dans une note » : une nouvelle page, puis à la fin d’une page existante', async () => {
+    if (await page.locator('#taskMdView').isVisible()) await page.locator('#taskMdClose').click();
+    await page.locator('#taskList [data-lout], #taskList [data-ldirout]').first().click();
+    await page.waitForSelector('#taskMdView:not([hidden])');
+    await page.locator('#taskMdNoteToggle').click();
+    await page.waitForSelector('#taskMdNote:not([hidden])');
+    assert.ok((await page.locator('#taskMdNoteTitle').inputValue()).length > 0, 'le titre de la vue est proposé');
+    await page.locator('#taskMdNoteTitle').fill('Retour rangé');
+    await page.locator('#taskMdNoteSave').click();
+    await page.waitForSelector('#taskMdNoteDone:not([hidden])');
+    const pages = async () => (await app.api('GET', '/api/notes')).body.pages;
+    const neuve = (await pages()).find((p) => p.title === 'Retour rangé');
+    assert.ok(neuve, 'la page est créée');
+    const contenu = (await app.api('GET', `/api/notes/${neuve.id}`)).body.content;
+    assert.match(contenu, /Range les imports/, 'la demande y est');
+    assert.match(contenu, /## (Réponse|Answer)/, 'la réponse aussi');
+
+    // À la fin d'une page existante : choisie par la recherche, son contenu est gardé, l'ajout vient après un trait.
+    const journal = (await app.api('POST', '/api/notes', { title: 'Journal de bord', content: 'Déjà écrit ici.' })).body;
+    await page.locator('#taskMdNoteToggle').click();      // referme
+    await page.locator('#taskMdNoteToggle').click();      // rouvre, à neuf
+    await page.waitForSelector('#taskMdNoteDone', { state: 'hidden' });
+    await page.locator('#taskMdNotePage .cb-search').fill('Journal');
+    await page.locator('#taskMdNotePage .combo-opt[data-v]', { hasText: 'Journal de bord' }).click();
+    assert.equal(await page.locator('input[name="taskMdNoteMode"][value="append"]').isChecked(), true);
+    await page.locator('#taskMdNoteSave').click();
+    await page.waitForSelector('#taskMdNoteDone:not([hidden])');
+    const apres = (await app.api('GET', `/api/notes/${journal.id}`)).body.content;
+    assert.match(apres, /^Déjà écrit ici\.\n\n---\n\n## [\s\S]*Range les imports/);
+    assert.equal((await pages()).filter((p) => p.title === 'Journal de bord').length, 1, 'aucune page en plus');
+
+    // « Ouvrir la page » mène à la page, dans les notes.
+    await page.locator('#taskMdNoteDone [data-note-ouvrir]').click();
+    await page.waitForFunction(() => (document.querySelector('#pageTitle') || {}).value === 'Journal de bord');
+    assert.equal(await page.locator('#taskMdView').isVisible(), false);
+  });
+
+  test('l’ajout à une page refuse plutôt que de couper : une page inconnue, une page trop longue', async () => {
+    assert.equal((await app.api('POST', '/api/notes/999999/append', { content: 'x' })).status, 404);
+    const grosse = (await app.api('POST', '/api/notes', { title: 'Grosse', content: 'a'.repeat(200 * 1024 - 10) })).body;
+    const r = await app.api('POST', `/api/notes/${grosse.id}/append`, { content: 'b'.repeat(100) });
+    assert.equal(r.status, 400);
+    assert.equal((await app.api('GET', `/api/notes/${grosse.id}`)).body.content.length, 200 * 1024 - 10, 'la page est intacte');
   });
 });

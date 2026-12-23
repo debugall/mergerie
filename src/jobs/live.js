@@ -26,6 +26,7 @@ const horaire = require('../agent/horaire');
 const workflow = require('./workflow');
 const chaineVerif = require('./chaine-verif');
 const { jobEnCoursPour, jobLocalEnCoursPour } = require('./ordonnanceur');
+const attentes = require('./attentes');
 
 const MAINTIEN_MS = 60 * 1000;            // une zone reste en direct une minute après la fin
 const FENETRE_EVENEMENTS_MS = 10 * 60 * 1000;   // un événement « en direct » a moins de dix minutes
@@ -400,6 +401,9 @@ function direct({ maintenant = Date.now() } = {}) {
     mrs: listeMrs.map(({ session, ...m }) => ({ ...m, agent: !!session })),
     pouls: pouls(maintenant),
     a_traiter: aTraiter(),
+    /* CE QUI T'ATTEND : la liste de `attentes.js` (la même que Supervision, la pastille de Dev IA et le brief), les
+       plus urgentes et le total. Ni titre ni détail : un libellé de session est du texte libre, l'écran se voit de loin. */
+    attentes: attentesDuLive(),
     open_space: bureaux(maintenant, listeMrs),
     activite: activite.slice(0, 14),
     maintien_ms: MAINTIEN_MS,
@@ -502,6 +506,11 @@ function replay(maintenant) {
    zone. Lue avec le direct (toutes les 4 s) : une MR qui arrive ou qui part se voit tout de suite.
    Ni auteur ni relecteur : l'écran se voit de loin. */
 const A_TRAITER_MAX = 5;
+const LIVE_ATTENTES = 3;
+function attentesDuLive() {
+  const { total, items } = attentes.extrait(LIVE_ATTENTES);
+  return { total, items: items.map(({ genre, source, id, depuis }) => ({ genre, source, id, depuis })) };
+}
 function aTraiter() {
   const ouvertes = `FROM mr JOIN repo ON repo.id = mr.repo_id WHERE repo.enabled = 1 AND mr.status = 'to_review'
     AND mr.merged_at IS NULL AND mr.closed_at IS NULL`;
@@ -660,7 +669,7 @@ function aVenir(maintenant) {
     if (s) out.push({ type: p.quoi === 'run' ? 'programmation' : 'relance', at: p.at, titre: court(s.label || s.prompt) });
   }
   // Les pipelines armés sur un horaire : leur prochain créneau.
-  for (const p of pipelines.tous()) {
+  for (const p of (require('./pipeline/actif').actif() ? pipelines.tous() : [])) {
     if (!p.enabled || p.draft) continue;
     const d = declencheurDe(p);
     if (!d || d.type !== 'declencheur.horaire') continue;

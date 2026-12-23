@@ -30,7 +30,9 @@
 const { spawnSync } = require('node:child_process');
 /* Le filtre du mode large vit dans `modelarge.js`, partagé avec chaque backend (`backends/`)
    sans qu'aucun des deux n'importe l'autre. */
-const { sansModeLarge } = require('./modelarge');
+const { sansModeLarge, modeLargeDans, jokersTropLarges, entreesListe, variablesLarges } = require('../core/modelarge');
+const politique = require('../core/politique');
+const conformite = require('./conformite');
 
 /* SÉCURISÉ OU YOLO (ameliorations_proposal.md, §5). Un seul interrupteur, de poste
    (`agent_mode`, Réglages → Session IA). En YOLO — choisi exprès, le défaut est sécurisé — l'agent tourne SANS RESTRICTION du
@@ -48,16 +50,92 @@ function modeSecurise() {
    SON agent, sans toucher au réglage du poste ni aux agents lancés au même moment. */
 let modeForce = null;
 function avecMode(mode, fn) {
+  // Sous mode sécurisé imposé, aucun appel ne passe en yolo, même le temps d'un export.
+  if (mode === 'yolo' && politique.agentsSecurises()) refuserLancement('yolo-interdit', 'yolo');
   const avant = modeForce;
   modeForce = mode;
   try { return fn(); } finally { modeForce = avant; }
 }
 
-const LECTURE = new Set(['review', 'explain', 'question', 'modify', 'explore', 'ask', 'test', 'check']);
+/* ---------- LE REFUS SOUS POLITIQUE (secu_action_plan.md, P1) ----------
+   Sous une politique qui impose le mode sécurisé, ce qui élargit les droits de l'agent n'est plus retiré
+   en silence : le lancement est REFUSÉ, journalisé (`politique.refus`), et le message dit quoi retirer et
+   où — sinon l'arrêt de tout le travail d'agent se lit comme une panne. Hors politique : rien de tout ça. */
+const refuserLancement = (motif, detail) => conformite.refuser(motif, detail);
+/** Refuse un lancement dont les arguments (`extra`, venus de l'utilisateur) ou l'environnement élargissent. */
+function ecartConformite({ backend, argsUtilisateur }) {
+  if (!politique.agentsSecurises()) return null;
+  if (!modeSecurise()) return { motif: 'yolo-interdit', detail: 'yolo' };
+  const larges = modeLargeDans(argsUtilisateur, backend);
+  if (larges.length) return { motif: 'argument-large', detail: larges.join(', ') };
+  const vars = variablesLarges(envAgent(backend));
+  if (vars.length) return { motif: 'variable-large', detail: vars.join(', ') };
+  return null;
+}
+/** Les listes de l'organisation (P2) sur les arguments, sans refuser : pour le bandeau. */
+function ecartListes(argsUtilisateur) {
+  if (!politique.appliquee()) return null;
+  if ((argsUtilisateur || []).some((j) => String(j) === '--')) return { motif: 'argument-interdit', detail: '--' };
+  const ml = require('../core/modelarge');
+  const interdits = ml.argsInterditsDans(argsUtilisateur, politique.argsInterdits());
+  if (interdits.length) return { motif: 'argument-interdit', detail: interdits.join(', ') };
+  const autorises = politique.agents().args_autorises;
+  const hors = autorises ? ml.optionsHorsListe(argsUtilisateur, autorises) : [];
+  if (hors.length) return { motif: 'argument-non-autorise', detail: hors.join(', ') };
+  return null;
+}
+function exigerConformite(p) {
+  const e = ecartConformite(p);
+  if (e) refuserLancement(e.motif, e.detail);
+}
+/** Refuse un profil dont la liste d'outils autorise toute commande (`Bash(*)`…). */
+function exigerOutilsConformes(outils) {
+  const liste = politique.agents().commandes_autorisees;
+  if (liste) {
+    const hors = require('../core/modelarge').commandesHorsListe(outils, liste);
+    if (hors.length) refuserLancement('commande-non-autorisee', hors.join(', '));
+  }
+  if (!politique.agentsSecurises()) return;
+  const jokers = jokersTropLarges(outils);
+  if (jokers.length) refuserLancement('outil-large', jokers.join(', '));
+}
+/* `agent_write_allow` : sous politique, une entrée qui autorise toute commande est RETIRÉE au lancement (une
+   base écrite directement ne passe pas) ; l'API l'a déjà refusée à l'écriture. */
+function entreesAutorisees(texte) {
+  let e = entreesListe(texte);
+  const liste = politique.agents().commandes_autorisees;
+  if (liste) {
+    const hors = require('../core/modelarge').commandesHorsListe(e, liste);
+    if (hors.length) politique.signalerRefus('agent', { motif: 'commande-non-autorisee', detail: hors.join(', ') });
+    e = e.filter((x) => !hors.includes(x));
+  }
+  if (!politique.agentsSecurises()) return e;
+  const jokers = jokersTropLarges(e);
+  if (jokers.length) politique.signalerRefus('agent', { motif: 'outil-large', detail: jokers.join(', ') });
+  return e.filter((x) => !jokers.includes(x));
+}
+/** Le contrôle d'intégrité après coup : en mode sécurisé, et toujours sous politique (P1). */
+const integriteExigee = () => modeSecurise() || politique.appliquee();
+
+const LECTURE = new Set(['review', 'explain', 'question', 'modify', 'explore', 'ask', 'test', 'check', 'security']);
 const ECRITURE = new Set(['code', 'fix', 'converge', 'local', 'task', 'rebase']);
 
 const OUTILS_LECTURE = ['Read', 'Glob', 'Grep', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git diff:*)', 'Bash(git blame:*)'];
 const INTERDITS_LECTURE = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'WebFetch', 'WebSearch'];
+/* LA PASSE SÉCURITÉ (`review/securite.js`) lance `/security-review`, qui exécute à son chargement QUATRE commandes
+   fixes (lues dans le binaire de Claude Code 2.1.355) et délègue à des sous-agents (`Task`) : refusées, la commande
+   échoue avant de commencer. Ces quatre-là, À L'IDENTIQUE (règle sans `:*`) — jamais `git diff` à arguments libres,
+   qui lit n'importe quel fichier (`--no-index /chemin /dev/null`, ou un chemin hors du dépôt) et en écrit
+   (`--output`). Le diff de la MR sur SA base, Mergerie le calcule et le pose en fichier. Sous `--restricted`,
+   `--tools` rend Bash disponible — borné par ces quatre règles. Toute autre lecture garde Bash fermé. */
+const OUTILS_SECURITE = ['Task', 'Bash(git status)', 'Bash(git diff --name-only origin/HEAD...)',
+  'Bash(git log --no-decorate origin/HEAD...)', 'Bash(git diff origin/HEAD...)'];
+/* `git diff/log/show --output=<fichier>` ÉCRIT : une lecture qui a ces commandes (sans `--restricted`, ou la passe
+   sécurité) les a sans cette option. Prouvé avec le CLI réel le 22 déc. 2026 : sans ces règles le fichier est
+   écrit, avec elles l'appel est refusé. */
+/* Défense en profondeur pour une lecture d'un CLI sans `--restricted` (`Bash(git diff:*)`…) : des motifs de
+   texte, contournables par des guillemets — la vraie borne de ces CLI anciens reste le contrôle d'intégrité. */
+const INTERDITS_GIT_SORTIE = ['Bash(git * --output*)', 'Bash(git *--output=*)', 'Bash(git * --no-index*)'];
 const INTERDITS_ECRITURE = ['WebFetch', 'WebSearch', 'Bash(curl:*)', 'Bash(wget:*)', 'Bash(nc:*)', 'Bash(ssh:*)',
   'Bash(scp:*)', 'Bash(git push:*)', 'Bash(git remote:*)', 'Bash(git config:*)'];
 
@@ -109,6 +187,8 @@ function capacites(bin) {
     permissionPrompts: /--permission-prompts\b/.test(aide),
     settings: /--settings\b/.test(aide),
     denyTool: /--deny-tool\b/.test(aide),
+    // `--output-format json` (Copilot : un événement JSON par ligne), à ne pas confondre avec le `stream-json` de claude.
+    sortieJson: /--output-format\b[^\n]*(\n[^\n-][^\n]*){0,3}'json'/.test(aide),
     allowTool: /--allow-tool\b/.test(aide),
     allowAllTools: /--allow-all-tools\b/.test(aide),
     allowAllPaths: /--allow-all-paths\b/.test(aide),
@@ -119,11 +199,30 @@ function capacites(bin) {
     skipGitRepoCheck: /--skip-git-repo-check\b/.test(aide),
     cdOpt: /(^|\s)-C\b|--cd\b/.test(aide),
     approvalMode: /--approval-mode\b/.test(aide),
+    /* Les options que l'aide annonce, et celles qui attendent une valeur (`--model <m>`, `--x=[v]`) : sous
+       politique, un argument d'utilisateur qui FINIT par une option à valeur avalerait la première restriction
+       que Mergerie ajoute après lui (`conformite.exigerArguments`). */
+    ...optionsDeLAide(aide),
   };
   capaciteCache.set(bin, cap);
   return cap;
 }
 const oublierCapacites = () => { capaciteCache.clear(); };
+
+/* LES OPTIONS DE L'AIDE, LIGNE PAR LIGNE : une ligne qui annonce une valeur (`<x>`, `[x]`, `=x`, une métavariable
+   en MAJUSCULES) la donne à TOUS ses alias (`-m, --model <m>` : `-m` aussi). Dans le doute, une option est « à
+   valeur » : sous politique, c'est un refus de plus, jamais une restriction avalée (`conformite.exigerArguments`). */
+function optionsDeLAide(aide) {
+  const connues = new Set();
+  const aValeur = new Set();
+  for (const ligne of String(aide || '').split('\n')) {
+    const opts = [...ligne.matchAll(/(?:^|[\s,])(--?[A-Za-z][\w-]*)/g)].map((m) => m[1]);
+    if (!opts.length) continue;
+    const valeur = /[<[]|=\S|(?:^|[\s,])--?[A-Za-z][\w-]*\s+[A-Z][A-Z0-9_-]+\b/.test(ligne);
+    for (const o of opts) { connues.add(o); if (valeur) aValeur.add(o); }
+  }
+  return { optionsConnues: [...connues], optionsAValeur: [...aValeur] };
+}
 
 /* Le backend que désigne `COPILOT_BIN` (plan_secure.md, lot A, S7/point 8) — d'après ce que le
    binaire répond à `--version`, PAS son seul nom : un wrapper neutre (`runPrompt`) qui relaie à
@@ -186,13 +285,16 @@ function retrecir(listeLecture, demandeProfil) {
 
 function argvLecture({ bin, extra, addDirs, allowedToolsProfil, kind }) {
   const cap = capacites(bin);
-  const outils = retrecir(cap.restricted ? OUTILS_LECTURE.slice(0, 3) : OUTILS_LECTURE, allowedToolsProfil);
-  const disallowedTools = [...INTERDITS_LECTURE, ...interditsDonnees()].join(',');
+  const securite = kind === 'security';
+  const base = retrecir(cap.restricted || securite ? OUTILS_LECTURE.slice(0, 3) : OUTILS_LECTURE, allowedToolsProfil);
+  const outils = securite ? [...base, ...OUTILS_SECURITE] : base;
+  const avecGit = outils.some((o) => o.startsWith('Bash('));
+  const disallowedTools = [...INTERDITS_LECTURE, ...(avecGit ? INTERDITS_GIT_SORTIE : []), ...interditsDonnees()].join(',');
   const bare = cap.bare && BARE_KINDS.has(String(kind || ''));
   const args = bare
     ? ['--bare', '--allowedTools', outils.join(','), '--disallowedTools', disallowedTools]
     : cap.restricted
-      ? ['--restricted', '--permission-mode', 'default', '--allowedTools', outils.join(','),
+      ? ['--restricted', ...(securite ? ['--tools', 'Read,Glob,Grep,Bash,Task'] : []), '--permission-mode', 'default', '--allowedTools', outils.join(','),
         '--disallowedTools', disallowedTools, ...(cap.strictMcp ? ['--strict-mcp-config'] : [])]
       : ['--permission-mode', 'default', '--allowedTools', outils.join(','),
         '--disallowedTools', disallowedTools,
@@ -278,7 +380,7 @@ const GIT_ALLOWLIST = ['status', 'log', 'show', 'diff', 'blame', 'add', 'commit'
 function allowlistEcriture() {
   const { getConfig } = require('../data/config');
   const cfg = getConfig();
-  const dits = String(cfg.agent_write_allow || '').split(/[,\n]/).map((s) => s.trim()).filter(Boolean)
+  const dits = entreesAutorisees(cfg.agent_write_allow)
     .map((c) => (c.startsWith('Bash(') || !/^[\w.-]+$/.test(c.split(':')[0]) ? c : `Bash(${c})`));
   return [...new Set([
     'Read', 'Edit', 'Write', 'MultiEdit', 'Glob', 'Grep',
@@ -294,12 +396,53 @@ function allowlistEcriture() {
    moindre commande git, alors que Claude recevait sa liste (`allowlistEcriture`). `write` pour les
    fichiers, `shell(git <cmd>*)` pour le sous-ensemble de git, les commandes des vérificateurs
    approuvés telles quelles, et ce que `agent_write_allow` ajoute — `Bash(x)` traduit en `shell(x)`. */
+/* Les préfixes qui lancent le programme qui les suit (`env X=1 npm test`, `nice make`, `timeout 60 ./run`). */
+const ENVELOPPES = /^(env|command|exec|nice|nohup|time|stdbuf|ionice|caffeinate|sudo|doas|timeout|chrt|taskset)$/;
+const commandeDe = (entree) => String(entree).replace(/^Bash\((.*)\)$/, '$1').trim();
+/** Le PREMIER PROGRAMME réellement lancé, préfixes `VAR=…` et enveloppes retirés (revue de sécurité). */
+function programmeDe(cmd) {
+  const mots = commandeDe(cmd).replace(/:\*$/, '').split(/\s+/).filter(Boolean);
+  let i = 0;
+  while (i < mots.length) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(mots[i])) { i += 1; continue; }
+    if (ENVELOPPES.test(mots[i])) { i += 1; while (i < mots.length && (/^-/.test(mots[i]) || /^\d+[smhd]?$/.test(mots[i]))) i += 1; continue; }
+    break;
+  }
+  return mots[i] || '';
+}
+/* Exécute-t-elle un code que l'agent a pu écrire ? Un lanceur de scripts, un interpréteur, une enveloppe qu'on n'a pas su
+   lire, ou un programme désigné par un CHEMIN (`./run.sh`, `bin/x`, `/usr/bin/git`) — sous Windows aussi (`\`). */
+/* Revue de sécurité : une liste NOIRE ne se ferme pas (`rg --pre`, `sed e`, `sort --compress-program`, `tar
+   --to-command`, `less`, `vim`…). Sous politique, sans liste de la DSI, seule passe une entrée dont le programme — mot
+   de tête, sans enveloppe ni `VAR=` ni métacaractère — est l'un de ces outils, qui ne savent rien exécuter quels que
+   soient leurs arguments. Tout le reste attend `agents.commandes_autorisees`. */
+const SURS_SANS_LISTE = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'egrep', 'fgrep', 'jq', 'pwd', 'echo', 'printf', 'stat',
+  'file', 'du', 'df', 'tree', 'basename', 'dirname', 'realpath', 'cut', 'tr', 'uniq', 'comm', 'nl', 'true', 'false', 'date', 'which']);
+function executeCodeDuDepot(cmd) {
+  const brut = commandeDe(cmd).replace(/:\*$/, '').trim();
+  if (!brut || /[$`;&|<>()\\\n]/.test(brut)) return true;
+  const tete = brut.split(/\s+/)[0];
+  return !SURS_SANS_LISTE.has(tete) || programmeDe(cmd) !== tete;
+}
 function allowToolsCopilot() {
-  const out = ['write', ...GIT_ALLOWLIST.map((s) => `shell(git ${s}*)`)];
+  /* `git --no-pager <sous>` : la forme que le CLI réel (1.0.129) écrit de lui-même pour `git status` — sans elle, la
+     commande permise est refusée. Le garde admet `--no-pager`. */
+  const out = ['write', ...GIT_ALLOWLIST.flatMap((s) => [`shell(git ${s}*)`, `shell(git --no-pager ${s}*)`])];
   try {
-    for (const c of commandesVerificateursApprouves()) out.push(c.replace(/^Bash\((.*)\)$/, 'shell($1)'));
+    /* Revue n°2 (P0.1) : SOUS POLITIQUE, pas de commandes de vérificateur. `npm test` après un `package.json` réécrit par
+       l'agent exécute n'importe quoi, hors du bac à sable des vérificateurs et avec l'environnement de l'agent ; les
+       vérificateurs tournent ensuite, isolés, dans la chaîne de validation. */
+    if (!politique.appliquee()) for (const c of commandesVerificateursApprouves()) out.push(c.replace(/^Bash\((.*)\)$/, 'shell($1)'));
     const { getConfig } = require('../data/config');
-    for (const c of String(getConfig().agent_write_allow || '').split(/[,\n]/).map((s) => s.trim()).filter(Boolean)) {
+    /* Revue : pour la même raison, sous politique, une entrée d'`agent_write_allow` qui lance un SCRIPT DU DÉPÔT
+       (`npm test`, `make`, `./gradlew`…) n'est donnée à Copilot que si la DSI l'a listée (`agents.commandes_autorisees`) :
+       le poste seul ne décide pas d'exécuter, hors bac à sable, un code que l'agent vient de réécrire. */
+    const dsi = politique.appliquee() && Array.isArray(politique.agents().commandes_autorisees);
+    for (const c of entreesAutorisees(getConfig().agent_write_allow)) {
+      if (politique.appliquee() && !dsi && executeCodeDuDepot(c)) {
+        politique.signalerRefus('agent', { motif: 'commande-hors-liste', detail: c });
+        continue;
+      }
       out.push(c.replace(/^Bash\((.*)\)$/, 'shell($1)').replace(/:\*\)$/, '*)'));
     }
   } catch { /* base absente : la liste de base suffit */ }
@@ -335,7 +478,8 @@ function argvEcriture({ bin, extra, profil, addDirs, cwd }) {
   const cfg = configLancement();
   const mode = cfg.agent_write_mode || 'sandbox';
 
-  if (mode === 'large') {
+  // Sous politique, `large` est déjà lu `allowlist` (`politique.superposer`) ; la garde ici tient même sans.
+  if (mode === 'large' && !politique.agentsSecurises()) {
     return { extra, args: ['--disallowedTools', disallowedTools], lecture: false, note: null, mode: 'large' };
   }
 
@@ -362,14 +506,33 @@ function argvEcriture({ bin, extra, profil, addDirs, cwd }) {
 
 /* ---------------------------------------------------------------- copilot */
 
+/* LES RESTRICTIONS QU'UN COPILOT ADMINISTRÉ DOIT PORTER (retours RSSI, R1) : ce que `conformite.exigerArgvCopilot`
+   cherche dans l'argv FINAL. Les refus réseau d'une écriture ; `write` et `shell(*)` pour une lecture. */
+const DENY_ECRITURE_COPILOT = ['shell(git push*)', 'shell(curl*)', 'shell(wget*)', 'shell(nc*)', 'shell(ssh*)', 'shell(scp*)'];
+const DENY_LECTURE_COPILOT = ['write', 'shell(*)'];
+
 function argvCopilot({ extra, kind, bin }) {
   const lecture = saveurDe(kind) === 'lecture';
   const cap = capacites(bin || 'copilot');
+  /* SOUS POLITIQUE (R1) : aucun mécanisme dégradé. Une option large dans `COPILOT_ARGS` est REFUSÉE (pas retirée en
+     silence) ; une écriture exige `--deny-tool` ET `--allow-tool`, une lecture `--deny-tool` ; Mergerie n'ajoute
+     jamais `--allow-all-tools`. Hors politique : le comportement d'avant, dégradation dite au journal. */
+  if (politique.appliquee()) {
+    const conformite = require('./conformite');
+    const larges = (extra || []).map(String).filter((x) => conformite.LARGES_COPILOT.test(x));
+    if (larges.length) conformite.refuser('copilot-argv-large', larges.join(', '));
+    if (!cap.denyTool) conformite.refuser('copilot-allege', '--deny-tool');
+    if (!lecture && !cap.allowTool) conformite.refuser('copilot-ecriture-non-restreinte', '--allow-tool');
+  }
   /* `extra` (COPILOT_ARGS) PASSE PAR LE MÊME FILTRE QUE CLAUDE : `LARGES` connaît
      `--allow-all-tools`, l'équivalent Copilot du mode large, précisément pour ce backend — le
      laisser passer intact aurait rouvert par COPILOT_ARGS ce que policy.js ferme partout
      ailleurs (plan_secure.md, lot A, S4). */
   const sansLarge = sansModeLarge(extra);
+  /* LE DOSSIER TEMPORAIRE, SOUS POLITIQUE (constaté avec le CLI réel 1.0.129, 20 déc. 2026) : le CLI donne d'office
+     l'accès à `TMPDIR` ET à `/tmp`, hors du dossier de travail — la preuve y a écrit. `--disallow-temp-dir` le ferme,
+     quand le CLI la connaît ; sinon la batterie de preuve voit la fuite. Hors politique : inchangé. */
+  const sansTemp = politique.appliquee() && (cap.optionsConnues || []).includes('--disallow-temp-dir') ? ['--disallow-temp-dir'] : [];
   if (!lecture) {
     /* Écriture : restreindre ce qui fuit, quand le binaire le sait faire — sondé une fois via
        `--help` (lot A, point 7). Un CLI qui ne connaît pas `--deny-tool` reçoit `extra` (mode
@@ -379,9 +542,7 @@ function argvCopilot({ extra, kind, bin }) {
        écrire un fichier ni lancer git. La liste blanche quand le CLI la connaît ; sinon
        `--allow-all-tools`, dit au journal ; sans aucune des deux, le CLI est trop ancien pour
        qu'on y puisse quoi que ce soit — dit aussi. */
-    const args = cap.denyTool
-      ? ["--deny-tool", "shell(git push*)", "--deny-tool", "shell(curl*)", "--deny-tool", "shell(wget*)", "--deny-tool", "shell(nc*)", "--deny-tool", "shell(ssh*)", "--deny-tool", "shell(scp*)"]
-      : [];
+    const args = [...sansTemp, ...(cap.denyTool ? DENY_ECRITURE_COPILOT.flatMap((d) => ['--deny-tool', d]) : [])];
     if (cap.allowTool) {
       for (const o of allowToolsCopilot()) args.push('--allow-tool', o);
       return { extra: sansLarge, args, lecture, note: cap.denyTool ? null : 'copilot-ecriture-non-restreinte', mode: 'copilot' };
@@ -396,7 +557,7 @@ function argvCopilot({ extra, kind, bin }) {
     return { extra: sansLarge, args: [], lecture, note: 'copilot-lecture-non-restreinte', mode: 'allege' };
   }
   return {
-    extra: sansLarge, args: ["--deny-tool", "write", "--deny-tool", "shell(*)"],
+    extra: sansLarge, args: [...sansTemp, ...DENY_LECTURE_COPILOT.flatMap((d) => ['--deny-tool', d])],
     lecture, note: null, mode: 'copilot',
   };
 }
@@ -417,7 +578,52 @@ function argvCopilot({ extra, kind, bin }) {
  * @param {string} p.cwd      dossier de travail — borne l'écriture du sandbox
  * @returns {{ extra: string[], args: string[], lecture: boolean, note: string|null, mode: string }}
  */
-function argvPermissions({ backend, bin, extra = [], kind, profil = false, addDirs = [], allowedToolsProfil = [], cwd }) {
+function argvPermissions(p) {
+  politique.aJour();   // revue n°2 (P0.5) : la politique en vigueur à l'instant du lancement
+  require('../data/audit-envoi').exigerRemontee('agent');   // revue n°2 (P1.2) : `audit.bloquer_si_retard`
+  const { backend, bin, extra = [], kind } = p;
+  exigerConformite({ backend, argsUtilisateur: extra });
+  /* P2 : les listes de l'organisation, le binaire (version, paquet, empreinte, `allege`), l'identité, la
+     preuve. Chaque contrôle ne joue que si sa clé est posée ; `conformite` rend ce que le journal écrit. */
+  /* Le dernier argument se juge sur la liste ÉMISE : en mode sécurisé, `sansModeLarge` aura retiré `--yolo` & co,
+     et `--model --yolo` finirait par `--model`. */
+  conformite.exigerArguments(extra, politique.appliquee() ? capacites(bin) : null, modeSecurise() ? sansModeLarge(extra) : extra);
+  const info = conformite.exigerBinaire({ backend, bin, cap: politique.appliquee() ? capacites(bin) : null });
+  const identite = conformite.exigerIdentite(backend, envAgent(backend));
+  conformite.exigerPreuve(backend, saveurDe(kind) === 'ecriture', info);
+  const pol = argvSelonMode(p);
+  if (info || identite) {
+    pol.conformite = { backend, version: info && info.version, chemin: info && info.reel, empreinte: info && info.empreinte, identite: identite || '—' };
+    require('../core/events').emit('politique.lancement', pol.conformite).catch(() => {});
+  }
+  /* L'AUDIT (P6) : chaque lancement, sous politique ou non — l'audit ne l'écrit que si sa clé est posée. Le binaire
+     vient du cache rempli par `conformite.preparer` : aucune relecture ici. */
+  const bi = info || conformite.infoBinaire(bin);
+  require('../core/events').emit('agent.lancement', {
+    backend, niveau: niveauDe(bin), mode: modeSecurise() ? 'securise' : 'libre', saveur: saveurDe(kind), depot: p.cwd || null,
+    // Le niveau EFFECTIF (R1) : le mode retenu par le lanceur et les restrictions qu'il pose, par nom.
+    restrictions: { mode: pol.mode, refuses: valeursDe(pol.args, '--deny-tool'), autorises: valeursDe(pol.args, '--allow-tool').length, larges: (pol.args || []).filter((x) => /^--(allow-all|yolo|dangerously)/.test(String(x))) },
+    chemin: bi ? bi.reel : bin, version: bi ? bi.version : null, empreinte: bi ? bi.empreinte : null, identite: identite || null,
+  }).catch(() => {});
+  return pol;
+}
+/** R1 : l'argv FINAL d'un Copilot sous politique (prompt exclu), contrôlé juste avant `spawn`. Rend le résumé à
+    écrire au journal, ou `null` (autre backend, hors politique). */
+/* `sansPreuve` : la batterie de preuve contrôle son argv sans exiger la preuve qu'elle est en train de produire. */
+function controlerArgvFinal({ backend, bin, lecture, argv, sansPreuve = false }) {
+  if (backend !== 'copilot') return null;
+  const conformite = require('./conformite');
+  const r = conformite.exigerArgvCopilot(argv, {
+    ecriture: !lecture, cap: capacites(bin), attendus: lecture ? DENY_LECTURE_COPILOT : DENY_ECRITURE_COPILOT,
+  });
+  if (r && !sansPreuve) conformite.exigerPreuveRestrictions(bin, !lecture, r.restrictions);
+  return r;
+}
+const valeursDe = (args, opt) => (args || []).map(String).flatMap((x, i, a) => (x === opt ? [a[i + 1]] : x.startsWith(`${opt}=`) ? [x.slice(opt.length + 1)] : []));
+function argvSelonMode({ backend, bin, extra = [], kind, profil = false, addDirs = [], allowedToolsProfil = [], cwd }) {
+  /* Sous politique, Copilot passe TOUJOURS par ses restrictions (R1), même en yolo : le yolo de Copilot est
+     `--allow-all-tools`, interdit en mode administré. Hors politique : inchangé. */
+  if (backend === 'copilot' && politique.appliquee()) return argvCopilot({ extra, kind, bin });
   if (!modeSecurise()) return argvYolo({ extra, kind, addDirs, backend, bin });
   if (backend === 'copilot') return argvCopilot({ extra, kind, bin });
   if (backend !== 'claude') {
@@ -599,11 +805,17 @@ function envAgent(backend, source = process.env) {
   delete env.MERGERIE_ACCESS_TOKEN;
   // `COPILOT_BIN`/`COPILOT_ARGS` sont les réglages de Mergerie, pas ceux de l'agent.
   delete env.COPILOT_ARGS;
-  return env;
+  const filtre = conformite.filtrerEnv(backend, env);
+  /* Revue n°2 (P0.1) : sous politique, le git de Copilot passe par le garde (`git-garde.js`). `source` explicite = un
+     test sur la règle nue : rien n'est ajouté. */
+  if (backend === 'copilot' && source === process.env && politique.appliquee()) return require('./git-garde-env').garder(filtre);
+  return filtre;
 }
 
 module.exports = {
-  LECTURE, ECRITURE, modeSecurise, avecMode, backendDe, oublierBackend, niveauDe, saveurDe, sortieSurStdout, bornes, depenseDuJour, exigerBudget, argsMaxTurns, sansModeLarge, argvPermissions, capacites, oublierCapacites, envAgent,
-  OUTILS_LECTURE, INTERDITS_LECTURE, INTERDITS_ECRITURE, interditsDonnees,
-  allowlistEcriture, sandboxSettings, BARE_KINDS,
+  LECTURE, ECRITURE, modeSecurise, avecMode, ecartConformite, ecartListes, argvCopilot, exigerConformite, exigerOutilsConformes, integriteExigee, backendDe, oublierBackend, niveauDe, saveurDe, sortieSurStdout, bornes, depenseDuJour, exigerBudget, argsMaxTurns, sansModeLarge, argvPermissions, capacites, oublierCapacites, envAgent,
+  OUTILS_LECTURE, INTERDITS_LECTURE, INTERDITS_GIT_SORTIE, INTERDITS_ECRITURE, interditsDonnees, allowToolsCopilot, executeCodeDuDepot,
+  // Pour `docs/admin/COPILOT.md`, généré depuis ce code (`scripts/doc-copilot.js`).
+  NOMS_ENV: [...NOMS], PREFIXES_ENV: { communs: PREFIXES_COMMUNS, ...PREFIXES },
+  allowlistEcriture, sandboxSettings, BARE_KINDS, controlerArgvFinal, DENY_ECRITURE_COPILOT, DENY_LECTURE_COPILOT,
 };

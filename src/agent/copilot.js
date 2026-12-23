@@ -138,12 +138,14 @@ function emitLines(buf, onLog) {
 /* `meta.saveur` (ou `meta.kind`) choisit les permissions (`agentpolicy`) : une review n'emporte
    pas le `--dangerously-skip-permissions` de `COPILOT_ARGS`. Requis ici, pas en tête : agentpolicy
    ne dépend de rien, mais on garde ce module chargeable tel quel par les scripts. */
-function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
+async function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
   const agentpolicy = require('./policy');
   const COPILOT_BIN = binActuel();
   const EXTRA_ARGS = argsActuels();
   const TIMEOUT_MS = timeoutActuel();
   const backend = agentpolicy.backendDe(COPILOT_BIN);
+  // Sous politique (P2) : version, empreinte et identité relues AVANT le contrôle synchrone de l'argv.
+  await require('./conformite').preparer(COPILOT_BIN, backend, agentpolicy.envAgent(backend));
   const pol = agentpolicy.argvPermissions({
     backend, bin: COPILOT_BIN, extra: EXTRA_ARGS, kind: meta.saveur || meta.kind, addDirs: meta.addDirs, cwd,
   });
@@ -156,9 +158,13 @@ function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
     onLog(t(NOTES[pol.note] || 'agents.log.copilot-not-restricted', pol.noteVars || {}));
   }
   onLog(t(`agents.log.level.${agentpolicy.niveauDe(COPILOT_BIN)}`, { backend: be.label }));
+  if (pol.conformite) onLog(t('agents.log.conformite', pol.conformite));
   agentpolicy.exigerBudget();                // le plafond du jour, avant de dépenser
   const flags = [...pol.extra, ...pol.args];
   flags.push(...agentpolicy.argsMaxTurns(backend, flags));
+  // R1 : sous politique, l'argv réellement transmis porte les restrictions attendues — ou rien ne part.
+  const effectif = agentpolicy.controlerArgvFinal({ backend, bin: COPILOT_BIN, lecture: pol.lecture, argv: flags });
+  if (effectif) onLog(t('agents.log.copilot-effectif', { refuses: effectif.refuses.join(', '), autorises: effectif.autorises }));
   prompt = require('../core/nonfiable').avecPreambule(prompt);   // ce qui est balisé comme donnée est dit tel
   return new Promise((resolve, reject) => {
     // flags additionnels placés AVANT le prompt ; la forme du prompt (`-p`, `exec`) est celle du backend
@@ -179,7 +185,7 @@ function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
     const timer = setTimeout(() => {
       // Le GROUPE : l'agent a pu lancer un serveur ou des tests, qui lui survivraient (proc.js).
       proc.tuerGroupe(child, 'SIGKILL');
-      reject(new Error(t('err.cmd.timeout', { cmd: 'copilot', ms: TIMEOUT_MS })));
+      reject(new Error(t('err.cmd.timeout', { cmd: COPILOT_BIN, ms: TIMEOUT_MS })));
     }, TIMEOUT_MS);
     child.stdout.on('data', (d) => { stdout += d; obuf = emitLines(obuf + d, onLog); });
     child.stderr.on('data', (d) => { stderr += d; ebuf = emitLines(ebuf + d, onLog); });
@@ -191,7 +197,7 @@ function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
       if (ebuf) onLog(ebuf);
       if (proc.isCancelled()) return reject(new Error(t('err.job.stopped')));
       if (code === 0) resolve(stdout.trim());
-      else reject(new Error(t('err.cmd.failed', { cmd: 'copilot', code, sortie: stderr || stdout })));
+      else reject(new Error(t('err.cmd.failed', { cmd: COPILOT_BIN, code, sortie: stderr || stdout })));
     });
   });
 }
@@ -227,6 +233,19 @@ function mockReport(prompt, cwd, meta = {}) {
     const n = (String(prompt || '').match(/^\d+\. \[/gm) || []).length;
     const lignes = Array.from({ length: n }, (_, i) => `${i + 1} | confirmed | dry-run`);
     return [`<<<VERDICTS ${nonce}`, ...lignes, `VERDICTS ${nonce}>>>`].join('\n');
+  }
+  /* PASSE SÉCURITÉ (dry-run) : un constat sur le premier fichier de `git diff <base>...HEAD`, la base que
+     le prompt impose — la file complète (prompt → bloc → constats préfixés → section) s'exerce sans agent. */
+  if (kind === 'security') {
+    const nonce = (String(prompt || '').match(/<<<FINDINGS (\S+)/) || [])[1] || 'dry-run';
+    const base = (String(prompt || '').match(/git diff ([0-9a-f]{7,40})\.\.\.HEAD/) || [])[1];
+    let fichier = '';
+    if (base && cwd) {
+      const r = require('node:child_process').spawnSync('git', ['diff', '--name-only', `${base}...HEAD`], { cwd, encoding: 'utf8' });
+      fichier = String(r.stdout || '').split('\n').map((x) => x.trim()).find((x) => x && !x.startsWith('ai-dev-tools-internal/')) || '';
+    }
+    return ['## Injection (dry-run)', '', 'Entrée non validée (simulation).', '', `<<<FINDINGS ${nonce}`,
+      ...(fichier ? [`major | ${fichier} | 1 | Entrée non validée (dry-run)`] : []), `FINDINGS ${nonce}>>>`].join('\n');
   }
   if (kind === 'merge-ai') {
     const { decouper } = require('../git/conflits');
@@ -318,7 +337,12 @@ async function runPrompt(prompt, cwd, meta = {}, onLog = () => {}) {
     output = mockReport(prompt, cwd, meta);
     onLog(t('log.copilot.mock-done', { n: output.length }));
   } else {
-    output = await runReal(prompt, cwd, onLog, meta);
+    const debut = Date.now();
+    const fin = (issue) => require('../core/events').emit('agent.fin', {
+      backend: require('./policy').backendDe(binActuel()), saveur: meta.saveur || meta.kind || null, duree_ms: Date.now() - debut, issue,
+      prompt: { sha256: require('crypto').createHash('sha256').update(String(prompt)).digest('hex'), taille: String(prompt).length },
+    }).catch(() => {});
+    try { output = await runReal(prompt, cwd, onLog, meta); fin('ok'); } catch (e) { fin('echec'); throw e; }
   }
   /* `meta.owner` : à QUI imputer cet appel. Sans lui, une review coûtait « la moyenne » et
      on ne pouvait pas dire laquelle avait été chère — alors que les sessions, elles, portent
@@ -327,9 +351,20 @@ async function runPrompt(prompt, cwd, meta = {}, onLog = () => {}) {
   return output;
 }
 
+/** Ce qui, dans la configuration ACTUELLE de l'agent par défaut, ferait refuser chaque lancement sous
+    politique (P1) : `{ motif, detail }`, ou `null`. Pour le bandeau et le journal de démarrage — dire l'écart
+    avant que le premier lancement ne bute dessus. Ici et non dans `policy.js`, qui ne lit pas ce module. */
+function blocageAgent() {
+  const agentpolicy = require('./policy');
+  try {
+    return agentpolicy.ecartConformite({ backend: agentpolicy.backendDe(binActuel()), argsUtilisateur: argsActuels() })
+      || agentpolicy.ecartListes(argsActuels());
+  } catch { return null; }
+}
+
 module.exports = {
   runPrompt, recordUsage, addOutputToLastUsage, isDryRun, dryRunForce, binaryAvailable, redetecter, countTokens,
-  binActuel, argsActuels, timeoutActuel, DEFAUT_TIMEOUT_MS,
+  binActuel, argsActuels, timeoutActuel, DEFAUT_TIMEOUT_MS, blocageAgent,
 };
 /* `COPILOT_BIN` et `EXTRA_ARGS` restent lisibles sous leur ancien nom — mais RELUS à chaque
    accès : un `copilot.COPILOT_BIN` écrit avant que l'agent se règle à l'écran voit la valeur du

@@ -94,6 +94,9 @@ onEl($('#logErrOnly'), 'change', filtrerJournal);
 function logLineClass(t) {
   if (t.startsWith('$ ')) return 'cmd';
   if (t.startsWith('===') || t.includes('────')) return 'hdr';
+  // La sortie TAP d'un vérificateur, qui défile en direct : un test qui casse se repère d'un coup d'œil.
+  if (/^\s*not ok\s+\d/.test(t)) return 'err';
+  if (/^\s*ok\s+\d/.test(t)) return 'tap-ok';
   if (/ERREUR|ERROR|❌|fatal|failed|échec|\berror\b/i.test(t)) return 'err';
   return '';
 }

@@ -1,0 +1,125 @@
+/* ===== Onglet Chantiers : la liste, la page d'un chantier (avancement, blocages, contenu, décisions) ===== */
+.chantier-layout { display: flex; gap: 18px; align-items: flex-start; margin-top: 12px; }
+.chantier-liste { flex: 0 0 300px; width: 300px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.chantier-page { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.chantier-carte { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; cursor: pointer; color: var(--text); display: flex; flex-direction: column; gap: 6px; transition: border-color var(--t-fast); }
+.chantier-carte:hover { border-color: var(--accent); }
+.chantier-carte.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.chantier-carte-nom { font-weight: 600; display: flex; gap: 6px; align-items: center; }
+.chantier-carte-pied { font-size: var(--fs-xs); color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+.chantier-statut { font-size: var(--fs-2xs); border-radius: var(--r-full); padding: 1px 8px; border: 1px solid var(--line); color: var(--muted); }
+.chantier-statut-actif { color: var(--ok-text); border-color: var(--ok); }
+.chantier-barre { height: 6px; border-radius: var(--r-full); background: var(--panel2); overflow: hidden; display: flex; }
+.chantier-barre > span { display: block; height: 100%; }
+.chantier-barre .fait { background: var(--ok); }
+.chantier-barre .encours { background: var(--accent); }
+.chantier-bloque { color: var(--amber-text); font-weight: 600; }
+.chantier-bloc { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; }
+.chantier-bloc h3 { margin: 0 0 8px; font-size: var(--fs-sm); display: flex; gap: 8px; align-items: center; }
+.chantier-entete { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.chantier-entete h2 { margin: 0; }
+.chantier-entete .spacer { flex: 1; }
+.chantier-but { color: var(--muted); margin: 4px 0 0; white-space: pre-wrap; }
+.chantier-criteres { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chantier-puce { font-size: var(--fs-xs); font-family: var(--ff-mono); background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-full); padding: 1px 8px; }
+.chantier-chiffres { display: flex; gap: 18px; flex-wrap: wrap; font-size: var(--fs-sm); }
+.chantier-chiffres b { font-size: 1.2em; }
+.chantier-fin { border-color: var(--ok); }
+.chantier-ligne { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); min-width: 0; }
+.chantier-ligne:first-of-type { border-top: 0; }
+.chantier-ligne .titre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chantier-ligne a { color: var(--text); }
+.chantier-raison { font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; }
+.chantier-blocage-type { font-size: var(--fs-2xs); color: var(--amber-text); white-space: nowrap; font-weight: 600; }
+.chantier-decision { border-top: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.chantier-decision:first-of-type { border-top: 0; }
+.chantier-decision-titre { font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.chantier-decision-corps { white-space: pre-wrap; font-size: var(--fs-sm); }
+.chantier-decision-meta { font-size: var(--fs-xs); color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.chantier-decision.remplacee .chantier-decision-titre,
+.chantier-decision.abandonnee .chantier-decision-titre { text-decoration: line-through; color: var(--muted); font-weight: 400; }
+.chantier-decision.proposee { background: var(--panel2); border-radius: var(--r-md); padding: 8px 10px; border-top: 0; margin-bottom: 6px; }
+.chantier-decision-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.chantier-form.modal-box { width: min(760px, 95vw); display: flex; flex-direction: column; gap: 10px; }
+.chantier-form h3 { margin: 0; }
+/* Plus précis que `.modal-box > label` (libellé et champ sur une ligne, centrés) : ici le libellé au-dessus, à gauche. */
+.chantier-form.modal-box label { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 4px; font-size: var(--fs-sm); }
+.chantier-form-criteres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.chantier-form-repos { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; }
+.chantier-form-repos .search { width: auto; margin: 0 0 6px; }
+.chantier-repos { max-height: 180px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.chantier-form .chantier-repos label { flex-direction: row; align-items: center; gap: 6px; }
+.chantier-pastille { font-size: var(--fs-2xs); border-radius: var(--r-full); padding: 0 7px; background: var(--panel2); border: 1px solid var(--line); color: var(--accent-text); white-space: nowrap; cursor: pointer; }
+.chantier-vide { color: var(--muted); font-size: var(--fs-sm); }
+@media (max-width: 900px) { .chantier-layout { flex-direction: column; } .chantier-liste { width: 100%; flex-basis: auto; } .chantier-form-criteres { grid-template-columns: 1fr; } }
+.chantier-recherche { width: auto; flex: 0 1 340px; margin: 0; }
+.chantier-form input, .chantier-form textarea,
+.chantier-decision-form input, .chantier-decision-form textarea { font: inherit; padding: 6px 8px; }
+.chantier-partage { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: var(--fw-med); color: var(--muted); vertical-align: middle; }
+.chantier-partage .ico, .chantier-carte-partage { width: 14px; height: 14px; color: var(--muted); vertical-align: middle; }
+/* Le champ à étiquettes (epics, tickets) : il a l'air d'un champ, l'input sans bordure prend la place restante. */
+.chantier-cles { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 38px; padding: 4px 6px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); cursor: text; }
+.chantier-cles:focus-within { border-color: var(--accent); }
+.modal-box .chantier-cles input { flex: 1 1 8ch; min-width: 8ch; width: auto; min-height: 30px; border: 0; background: transparent; padding: 3px 2px; }
+.modal-box .chantier-cles input:focus { outline: none; }
+.modal-box .chantier-cles input.is-invalid { color: var(--danger-text); text-decoration: underline wavy var(--danger); }
+.chantier-cle { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 8px; border-radius: var(--r-full); background: var(--panel); border: 1px solid var(--line); font-family: var(--ff-mono); font-size: var(--fs-xs); white-space: nowrap; }
+.chantier-cle-retirer { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 3px; font-size: var(--fs-sm); line-height: 1; }
+.chantier-cle-retirer:hover { color: var(--danger-text); }
+.chantier-cles-aide { margin: -4px 0 0; }
+.chantier-cle ~ input::placeholder { color: transparent; }
+/* Le statut d'un ticket, coloré par sa catégorie Jira — à faire, en cours, terminé. */
+.chantier-ticket-statut { font-size: var(--fs-2xs); white-space: nowrap; border-radius: var(--r-full); padding: 0 7px; border: 1px solid var(--line); color: var(--muted); }
+.chantier-ticket-indeterminate { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.chantier-ticket-done { color: var(--green-text); border-color: color-mix(in srgb, var(--green) 45%, var(--line)); }
+.chantier-note { font-size: var(--fs-2xs); }
+/* Les blocages acceptés à la main : repliés sous « Ce qui bloque », rétablissables. */
+.chantier-acceptes { margin-top: 6px; }
+.chantier-acceptes summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); }
+.chantier-acceptes .chantier-ligne { opacity: .75; }
+/* La portée d'une décision : les dépôts du chantier, cochables, filtrables. */
+.chantier-decision-depots { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px 8px; margin: 0; }
+.chantier-decision-depots legend { font-size: var(--fs-xs); color: var(--muted); padding: 0 4px; }
+.chantier-depots-filtre { width: 100%; max-width: 280px; margin-bottom: 6px; }
+.chantier-depots-liste { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 120px; overflow: auto; }
+.chantier-depot { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
+.chantier-depot[hidden] { display: none; }
+/* La pioche : une case en tête de ligne, et la barre « Demander à l'IA » qui suit la sélection. */
+.chantier-pioche { flex: none; margin: 0 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.chantier-pioche-barre { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+/* Les pages Confluence : la liste, puis l'ajout sur une ligne. */
+.chantier-page-form { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.chantier-page-form input { font: inherit; padding: 5px 8px; }
+.chantier-page-form input[name="url"] { flex: 2 1 280px; }
+.chantier-page-form input[name="title"] { flex: 1 1 160px; }
+.chantier-pages-note { font-size: var(--fs-xs); margin: 6px 0 0; }
+/* Le pourcentage d'avancement d'une carte : la barre prend la place, le chiffre reste lisible à droite. */
+.chantier-carte-avance { display: flex; align-items: center; gap: 8px; }
+.chantier-carte-avance .chantier-barre { flex: 1; }
+.chantier-carte-pc { font-size: var(--fs-xs); font-weight: var(--fw-med); color: var(--text); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }
+/* Les onglets de la page d'un chantier. */
+.chantier-onglets { display: flex; flex-wrap: wrap; gap: 2px; background: var(--bg); border-bottom: 1px solid var(--line); padding-top: 4px; }
+.chantier-onglets button { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 12px; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.chantier-onglets button:hover { color: var(--text); }
+.chantier-onglets button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: var(--fw-med); }
+.chantier-onglet-n { font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; background: var(--panel2); border-radius: var(--r-full); padding: 0 6px; }
+.chantier-onglets button.active .chantier-onglet-n { color: var(--accent-text); }
+.chantier-onglet-n.chantier-onglet-alerte { color: var(--amber-text); font-weight: 600; }
+.chantier-panneau { display: flex; flex-direction: column; gap: 14px; }
+.chantier-filtres { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.chantier-filtres .chantier-filtre { width: auto; flex: 0 1 280px; margin: 0; }
+.chantier-filtres .segmented { margin: 0; }
+.chantier-filtres .segmented button { padding: 4px 10px; }
+.chantier-filtres .segmented button:disabled { opacity: .5; cursor: default; }
+.chantier-filtre-compte { font-size: var(--fs-xs); }
+.chantier-liste-lignes > .chantier-ligne:first-child { border-top: 0; }
+/* UNE LONGUE LISTE DÉFILE DANS SON BLOC : l'en-tête, les onglets et le filtre restent sous les yeux. */
+.chantier-liste-lignes { max-height: max(320px, calc(100vh - 460px)); overflow-y: auto; overscroll-behavior: contain; }
+.chantier-ligne[hidden] { display: none; }
+/* L'agent de domaine : sous les critères de l'en-tête, et dans le formulaire. */
+.chantier-agent { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: var(--fs-sm); }
+.chantier-agent .ico { width: 14px; height: 14px; color: var(--muted); }
+.chantier-agent a { color: var(--accent-text); }
+.chantier-form-agent { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.chantier-form-agent .field-note { margin: 0; }
+.chantier-periode { margin-left: auto; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }

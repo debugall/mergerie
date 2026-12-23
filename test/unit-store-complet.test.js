@@ -115,8 +115,8 @@ describe('store — la base prévient, le store écrit', () => {
       .run(repoId, now).lastInsertRowid;
     const md = path.join(process.env.MERGERIE_DATA_DIR, 'rapport.md');
     fs.writeFileSync(md, '# Revue\n\nDeux constats.');
-    db.prepare(`INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at)
-      VALUES (?, 1, ?, 0.74, 'abc123', 'review', ?)`).run(mrId, md, now);
+    db.prepare(`INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, duration_ms)
+      VALUES (?, 1, ?, 0.74, 'abc123', 'review', ?, 245000)`).run(mrId, md, now);
     db.prepare(`INSERT INTO review (mr_id, md_path, note_value, created_at, updated_at)
       VALUES (?, ?, 0.74, ?, ?)`).run(mrId, md, now, now);
     db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at)
@@ -159,6 +159,7 @@ describe('store — la base prévient, le store écrit', () => {
       'le rapport part en TEXTE : c’est ce qui a de la valeur, et ça se relit hors de l’outil');
     const version = JSON.parse(store.lireFichier(`reviews/gitlab/acme/web/218/${uid}.json`));
     assert.equal(version.note_value, 0.74);
+    assert.equal(version.duration_ms, 245000, 'la durée de la review voyage avec elle');
     assert.equal(version.findings.length, 1);
     assert.equal(version.findings[0].file, 'src/pay.js');
     assert.ok(!('version' in version), 'le numéro de passe est un compteur LOCAL : il se recalcule');
@@ -192,6 +193,8 @@ describe('store — la base prévient, le store écrit', () => {
     assert.equal(m.gitlab_created_at, '2026-02-01T09:00:00Z');
     assert.equal(db.prepare('SELECT version FROM review_version WHERE mr_id = ?').get(m.id).version, 1,
       'la version se renumérote dans l’ordre des uid');
+    assert.equal(db.prepare('SELECT duration_ms FROM review_version WHERE mr_id = ?').get(m.id).duration_ms, 245000,
+      'la durée revient avec la version');
     assert.equal(db.prepare('SELECT COUNT(*) n FROM finding WHERE mr_id = ? AND version = 1').get(m.id).n, 1);
     // Le rapport a été REPOSÉ sur le disque local, là où l'application le lit.
     const v = db.prepare('SELECT md_path FROM review_version WHERE mr_id = ?').get(m.id);

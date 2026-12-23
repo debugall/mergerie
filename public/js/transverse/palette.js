@@ -114,6 +114,7 @@ function ouvrirResultatPalette(r) {
     if (champ) { champ.value = n.git_command; champ.dispatchEvent(new Event('input', { bubbles: true })); champ.focus(); }
     return;
   }
+  if (n.workspace) { ouvrirChantier(n.workspace); return; }
   if (n.mr_id) { navMrReport(n.mr_id); return; }
   if (n.ticket) { ouvrirTicketJira(n.ticket); return; }
   if (n.page_id) { navTab('notes'); showNotesSub('pages'); openNotePage(n.page_id); return; }

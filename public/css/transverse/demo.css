@@ -13,3 +13,9 @@
 
 .onboard-mode { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); color: var(--muted); }
 .onboard-mode select { font-size: var(--fs-xs); }
+
+/* La politique de l'organisation : rouge en mode restreint (rien ne s'écrit), ambre quand elle va
+   expirer. Mêmes teintes « texte » que la bannière de l'agent, qui suivent les deux thèmes. */
+#politiqueBanner { display: flex; justify-content: center; background: var(--panel2); color: var(--red-text); border-bottom: 2px solid var(--red); padding: 6px 12px; font-size: var(--fs-sm); font-weight: 600; }
+#politiqueBanner[hidden] { display: none; }
+#politiqueBanner[data-niveau="alerte"] { color: var(--amber-text); border-bottom-color: var(--amber); }

@@ -75,8 +75,11 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
   // Une frise FRAÎCHE : la lecture lancée par ce clic, pas celle d'avant (le jeton de la Chronologie a avancé et est servi).
   const recharge = async () => {
     const avant = await page.evaluate(() => ATL_CHRONO.jeton);
+    // Le dépôt a changé hors de l'écran (git, base) : recliquer l'onglet redessine ce qui était lu, ↻ relit.
     await page.locator('#atlCorps [data-atab="chrono"]').click();
-    await page.waitForFunction((n) => ATL_CHRONO.jeton > n && document.querySelector('#atlChrono .atl-chrono-frise .git-frise-grille'), avant);
+    await page.locator('#atlRelire').click();
+    // Deux dessins : celui de l'onglet (depuis ce qui était lu), puis celui de ↻ — c'est le second qu'on attend.
+    await page.waitForFunction((n) => ATL_CHRONO.jeton >= n + 2 && !document.querySelector('#atlCorps[aria-busy]') && document.querySelector('#atlChrono .atl-chrono-frise .git-frise-grille'), avant);
   };
 
   test('le serveur réunit branches locales et d’origin, et pose chaque tag sur la branche où il a été posé', async () => {
@@ -133,6 +136,27 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     assert.notEqual(r.status, 200);
     assert.match(r.body.error, /existe déjà/);
     assert.notEqual((await app.api('POST', '/api/git/atelier/tag', { root_id: idRacine, name: 'proj', nom: 'a b' })).status, 200, 'nom invalide');
+  });
+
+  /* LA BRANCHE PAR DÉFAUT N'ÉTAIT QU'UN TRAIT : rien au clic. Son axe ouvre la même popup que les autres barres ; on y
+     pose un tag sur sa pointe. Le clic se fait au milieu de l'axe — par la souris, pas par `dispatchEvent` : c'est ce
+     que l'utilisateur fait, et un losange de tag par-dessus ne doit pas le prendre. */
+  test('la branche par défaut est cliquable : un tag sur sa pointe, depuis son axe', async () => {
+    await recharge();
+    const axe = ligne('main').locator('.git-frise-barre');
+    await axe.waitFor();
+    const r = await axe.boundingBox();
+    assert.ok(r && r.width > 100 && r.height >= 10, `une zone cliquable, pas un trait : ${JSON.stringify(r)}`);
+    await page.mouse.click(r.x + r.width * 0.37, r.y + r.height / 2);
+    await page.locator('.git-frise-pop[data-nom="main"] [data-atl-tag-pointe]').click();
+    await page.locator('#atlTagNom').waitFor();
+    assert.equal(await page.locator('#atlChronoForm .atl-tag-cible').inputValue(), 'main');
+    await page.locator('#atlTagNom').fill('sur-main');
+    await page.locator('#atlTagPousser').uncheck();
+    await page.locator('#atlTagCreer').click();
+    await attendreServeur(() => tagsIci().includes('sur-main'), 'créé ici');
+    assert.equal(g('rev-parse', 'sur-main'), g('rev-parse', 'main'));
+    g('tag', '-d', 'sur-main');
   });
 
   test('supprimer un tag, ici et sur origin', async () => {
@@ -211,6 +235,38 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     await page.waitForFunction(() => ATL.etat && ATL.projet === 'proj');
   });
 
+  test('le lien vers la forge : la branche suivie sur GitLab, rien sans remote, jamais les identifiants', async () => {
+    const { pageWeb } = require('../src/git/atelier');
+    assert.deepEqual(pageWeb('git@gitlab.com:amady/mergerie.git'), { url: 'https://gitlab.com/amady/mergerie', forge: 'gitlab' });
+    assert.deepEqual(pageWeb('ssh://git@gitlab.acme.fr:2222/grp/sous/p.git'), { url: 'https://gitlab.acme.fr/grp/sous/p', forge: 'gitlab' });
+    assert.deepEqual(pageWeb('https://oauth2:jeton@github.com/o/r.git\n'), { url: 'https://github.com/o/r', forge: 'github' });
+    assert.deepEqual(pageWeb('http://forge.local:8080/a/b'), { url: 'http://forge.local:8080/a/b', forge: null });
+    for (const u of ['/Users/x/repo', 'file:///x/y', 'C:\\repos\\x', 'git@hote:../../etc', 'javascript:alert(1)', 'https://h/a b', '']) {
+      assert.equal(pageWeb(u), null, u);
+    }
+
+    const enLigne = path.join(path.dirname(dir), 'en-ligne');
+    fs.mkdirSync(enLigne);
+    git(enLigne, ['init', '-q', '-b', 'feat/x']);
+    poserIdentiteGit(enLigne);
+    fs.writeFileSync(path.join(enLigne, 'a.txt'), 'a\n');
+    git(enLigne, ['add', '-A']); git(enLigne, ['commit', '-qm', 'init']);
+    git(enLigne, ['remote', 'add', 'origin', 'git@gitlab.example.com:grp/en-ligne.git']);
+    git(enLigne, ['update-ref', 'refs/remotes/origin/feat/x', 'HEAD']);
+    git(enLigne, ['branch', '-u', 'origin/feat/x']);
+    await page.evaluate(() => { ATL.projet = 'en-ligne'; atlChronoReinit(); return atlCharger(); });
+    const lien = page.locator('#atlCorps .atl-tete a.atl-forge');
+    await lien.waitFor();
+    assert.equal(await lien.getAttribute('href'), 'https://gitlab.example.com/grp/en-ligne/-/tree/feat/x');
+    assert.equal(await lien.getAttribute('target'), '_blank');
+
+    await page.evaluate(() => { ATL.projet = 'sans-origine'; atlChronoReinit(); return atlCharger(); });
+    await page.waitForFunction(() => ATL.etat && ATL.projet === 'sans-origine' && !document.querySelector('#atlCorps .atl-tete a.atl-forge')
+      && document.querySelector('#atlCorps .atl-tete'));
+    await page.evaluate(() => { ATL.projet = 'proj'; atlChronoReinit(); return atlCharger(); });
+    await page.waitForFunction(() => ATL.etat && ATL.projet === 'proj');
+  });
+
   /* Les gestes de l'explorateur sur une branche, ici, dans le dossier : récupérer les modifications d'une autre
      (vérifier sans rien toucher, puis un commit de merge LOCAL, pas poussé) et supprimer la branche. */
   test('récupérer main dans une autre branche : vérifié, puis un commit de merge ici, sans toucher l’arbre de travail', async () => {
@@ -263,10 +319,160 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
     await page.evaluate(() => atlCharger());
   });
 
-  test('récupérer dans une branche qui n’est que sur origin : refusé, il faut d’abord s’y placer', async () => {
-    const r = await app.api('POST', '/api/git/atelier/branche/recup', { root_id: idRacine, name: 'proj', source: 'main', cible: 'release/1.0' });
-    assert.notEqual(r.status, 200);
-    assert.match(r.body.error, /que sur origin/);
+  /* Une branche qui n'est que sur origin : sans conflit, plus besoin de s'y placer — la branche locale naît sur le
+     commit de merge, suit origin/<nom>, et part vers origin si « Pousser ensuite » est coché. */
+  test('récupérer dans une branche qui n’est que sur origin : créée ici sur le commit de merge, sans s’y placer, puis poussée', async () => {
+    const courante = g('rev-parse', '--abbrev-ref', 'HEAD');
+    const surOrigin = git(distant.bare, ['rev-parse', 'release/1.0']).trim();
+    assert.equal(g('branch', '--list', 'release/1.0'), '', 'pas encore ici');
+    await recharge();
+    await ligne('release/1.0').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-frise-recup-ouvrir]').click();
+    await page.locator('.git-frise-pop [data-frise-recup-verif]').click();
+    await page.locator('.git-frise-pop .git-frise-recup-res', { hasText: /n’est que sur origin : la branche est créée ici/ }).waitFor();
+    assert.equal(await page.locator('.git-frise-pop [data-atl-recup-merger]').count(), 0, 'plus de « Se placer sur … et merger »');
+    const caseP = page.locator('.git-frise-pop [data-atl-recup-pousser]');
+    if (!await caseP.isChecked()) await caseP.click();
+    await page.locator('.git-frise-pop [data-atl-recup-go]').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    await page.locator('#confirmOk').click();
+    await attendreServeur(() => git(distant.bare, ['rev-parse', 'release/1.0']).trim() !== surOrigin, 'release/1.0 poussée');
+    assert.equal(g('rev-parse', 'release/1.0^1'), surOrigin, 'le merge part de la version d’origin');
+    assert.equal(g('rev-parse', 'release/1.0^2'), g('rev-parse', 'main'));
+    assert.equal(git(distant.bare, ['rev-parse', 'release/1.0']).trim(), g('rev-parse', 'release/1.0'));
+    assert.equal(g('rev-parse', '--abbrev-ref', 'release/1.0@{upstream}'), 'origin/release/1.0', 'elle suit origin');
+    assert.equal(g('rev-parse', '--abbrev-ref', 'HEAD'), courante, 'on reste où on était');
+    await page.evaluate(() => atlMemoriser({ recupPousser: false }));
+  });
+
+  /* Une branche locale en retard sur origin : un collègue a poussé. La liste ne proposait que `collegue` (la locale)
+     et rien n'était relu d'origin : « rien à récupérer », quand `git pull origin collegue` apportait des commits.
+     Elle propose maintenant la locale ET `origin/collegue`, et la vérification relit origin d'abord. */
+  test('récupérer origin/<branche> : proposée à côté de la locale, relue après un fetch, c’est elle qui est mergée', async () => {
+    const w = (...a) => git(distant.work, a).trim();
+    w('checkout', '-q', '-b', 'collegue', 'main');
+    fs.writeFileSync(path.join(distant.work, 'partage.txt'), 'un\n');
+    w('add', '-A'); w('commit', '-qm', 'collègue : un'); w('push', '-q', 'origin', 'collegue');
+    g('fetch', '-q', 'origin');
+    g('branch', 'collegue', 'origin/collegue');
+    g('branch', 'cible-c', 'collegue');                        // contient déjà toute la locale
+    fs.writeFileSync(path.join(distant.work, 'partage.txt'), 'deux\n');
+    w('commit', '-qam', 'collègue : deux, poussé après notre fetch'); w('push', '-q', 'origin', 'collegue');
+    const surOrigin = git(distant.bare, ['rev-parse', 'collegue']).trim();
+    w('checkout', '-q', 'main');
+
+    await recharge();
+    await ligne('cible-c').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-frise-recup-ouvrir]').click();
+    // Le menu se remplit à la saisie : on attend que la liste filtrée porte l'option d'origin, la seule nouvelle.
+    await page.locator('.git-frise-pop .cb-search[data-combo="git-frise-src"]').fill('collegue');
+    await page.locator('.git-frise-pop .combo-opt[data-v="origin/collegue"]').waitFor({ state: 'attached' });
+    const proposees = await page.locator('.git-frise-pop .combo-opt[data-v]').evaluateAll((os) => os.map((o) => o.dataset.v));
+    assert.deepEqual(proposees.sort(), ['collegue', 'origin/collegue'], 'la locale et celle d’origin, chacune son choix');
+    await page.keyboard.press('Escape');
+
+    const corps = { root_id: idRacine, name: 'proj', cible: 'cible-c' };
+    const locale = await app.api('POST', '/api/git/atelier/branche/recup/verifier', { ...corps, source: 'collegue' });
+    assert.equal(locale.body.etat, 'a_jour', 'la locale, elle, n’a rien de plus');
+    const v = await app.api('POST', '/api/git/atelier/branche/recup/verifier', { ...corps, source: 'origin/collegue' });
+    assert.equal(v.status, 200, v.text);
+    assert.equal(v.body.etat, 'propre', 'origin a un commit de plus, relu par le fetch');
+    assert.equal(v.body.commits, 1);
+    assert.equal(v.body.source_ref, 'origin/collegue');
+    assert.equal(g('rev-parse', 'origin/collegue'), surOrigin, 'la vérification a relu origin');
+    assert.notEqual(g('rev-parse', 'collegue'), surOrigin, 'la branche locale ne bouge pas');
+
+    const r = await app.api('POST', '/api/git/atelier/branche/recup', { ...corps, source: 'origin/collegue' });
+    assert.equal(r.body.etat, 'recupere', r.text);
+    assert.equal(g('rev-parse', 'cible-c^2'), surOrigin, 'le merge prend la version d’origin');
+  });
+
+  /* « Merger origin/<branche> ici » sur un conflit : l'écran envoyait `develop` au lieu d'`origin/develop`, et le
+     serveur, qui cherche `refs/remotes/<nom>`, répondait « nom de branche invalide ». */
+  test('origin/<branche> en conflit : « Merger … ici » lance le merge de la version d’origin', async () => {
+    const w = (...a) => git(distant.work, a).trim();
+    w('checkout', '-q', 'collegue');
+    fs.writeFileSync(path.join(distant.work, 'avance.txt'), 'le collègue aussi\n');
+    w('add', '-A'); w('commit', '-qm', 'collègue : avance.txt'); w('push', '-q', 'origin', 'collegue');
+    const surOrigin = git(distant.bare, ['rev-parse', 'collegue']).trim();
+    w('checkout', '-q', 'main');
+    // Ici, une branche courante qui a son propre avance.txt : le merge de la version d'origin tombe en conflit.
+    g('checkout', '-q', 'cible-c');
+    fs.writeFileSync(path.join(dir, 'avance.txt'), 'ici autrement\n');
+    g('add', '-A'); g('commit', '-qm', 'ici : avance.txt');
+
+    await recharge();
+    await ligne('cible-c').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-frise-recup-ouvrir]').click();
+    await page.locator('.git-frise-pop .cb-search[data-combo="git-frise-src"]').fill('origin/collegue');
+    await page.locator('.git-frise-pop .combo-opt[data-v="origin/collegue"]').click();
+    await page.locator('.git-frise-pop [data-frise-recup-verif]').click();
+    const merger = page.locator('.git-frise-pop [data-atl-recup-merger]');
+    await merger.waitFor();
+    assert.match(await page.locator('.git-frise-pop .git-frise-recup-res').textContent(), /conflit/);
+    await merger.click();
+    await attendreServeur(() => fs.existsSync(path.join(dir, '.git', 'MERGE_HEAD')), 'merge en cours, en conflit');
+    assert.equal(fs.readFileSync(path.join(dir, '.git', 'MERGE_HEAD'), 'utf8').trim(), surOrigin, 'la version d’origin');
+    await page.waitForFunction(() => ATL.etat && ATL.etat.operation);
+    g('merge', '--abort');
+    g('checkout', '-q', 'main');
+    await page.evaluate(() => atlCharger());
+  });
+
+  /* « Pousser ensuite » : la cible part vers origin juste après le commit de merge, même quand ce n'est pas la branche
+     courante — le push nomme la ref (`refs/heads/<cible>:refs/heads/<distante>`), il n'a pas besoin de s'y placer. */
+  test('récupérer avec « Pousser ensuite » coché : la cible, qui n’est pas la courante, est poussée vers sa branche d’origin', async () => {
+    g('checkout', '-q', 'main');
+    g('branch', 'suivie', 'main');
+    g('push', '-q', '-u', 'origin', 'suivie');
+    fs.writeFileSync(path.join(dir, 'pousse.txt'), 'main avance encore\n');
+    g('add', '-A'); g('commit', '-qm', 'main avance encore');
+    const avant = g('rev-parse', 'suivie');
+
+    await recharge();
+    await ligne('suivie').locator('.git-frise-barre').dispatchEvent('click');
+    await page.locator('.git-frise-pop [data-frise-recup-ouvrir]').click();
+    await page.locator('.git-frise-pop [data-frise-recup-verif]').click();
+    const caseP = page.locator('.git-frise-pop [data-atl-recup-pousser]');
+    await caseP.waitFor();
+    assert.equal(await caseP.isChecked(), false, 'décochée par défaut : rien ne part sans le demander');
+    await caseP.click();
+    await page.locator('.git-frise-pop [data-atl-recup-go]').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    assert.match(await page.locator('#confirmDetail').textContent(), /commit de merge est créé ici, puis suivie est poussée vers origin/);
+    await page.locator('#confirmOk').click();
+    await attendreServeur(() => git(distant.bare, ['rev-parse', 'suivie']).trim() !== avant, 'suivie poussée sur origin');
+    assert.equal(git(distant.bare, ['rev-parse', 'suivie']).trim(), g('rev-parse', 'suivie'), 'origin a le commit de merge');
+    assert.equal(g('rev-parse', 'suivie^2'), g('rev-parse', 'main'));
+    assert.equal(g('rev-parse', '--abbrev-ref', 'HEAD'), 'main', 'on reste sur main');
+    await toastContient(/poussé vers origin\/suivie/);
+    assert.equal(await page.evaluate(() => atlMemo().recupPousser), true, 'le choix est retenu pour la prochaine fois');
+  });
+
+  test('« Pousser ensuite » sur une branche jamais poussée : créée sur origin et suivie ; origin qui a avancé refuse, le merge reste ici', async () => {
+    const corps = { root_id: idRacine, name: 'proj', source: 'main', pousser: true };
+    g('branch', 'neuve', 'main^');
+    const r = await app.api('POST', '/api/git/atelier/branche/recup', { ...corps, cible: 'neuve' });
+    assert.equal(r.body.etat, 'recupere', r.text);
+    assert.equal(r.body.pousse, true, r.text);
+    assert.equal(r.body.distante, 'origin/neuve');
+    assert.equal(git(distant.bare, ['rev-parse', 'neuve']).trim(), g('rev-parse', 'neuve'));
+    assert.equal(g('rev-parse', '--abbrev-ref', 'neuve@{upstream}'), 'origin/neuve', 'suivie dès ce push');
+
+    // Un collègue pousse sur suivie ; ici, main avance encore : le push, jamais forcé, est refusé.
+    const w = (...a) => git(distant.work, a).trim();
+    w('fetch', '-q', 'origin'); w('checkout', '-q', '-b', 'suivie', 'origin/suivie');
+    fs.writeFileSync(path.join(distant.work, 'collegue-suivie.txt'), 'avant toi\n');
+    w('add', '-A'); w('commit', '-qm', 'collègue sur suivie'); w('push', '-q', 'origin', 'suivie'); w('checkout', '-q', 'main');
+    const surOrigin = git(distant.bare, ['rev-parse', 'suivie']).trim();
+    fs.writeFileSync(path.join(dir, 'pousse.txt'), 'et encore\n');
+    g('commit', '-qam', 'main avance toujours');
+    const k = await app.api('POST', '/api/git/atelier/branche/recup', { ...corps, cible: 'suivie' });
+    assert.equal(k.body.etat, 'recupere', k.text);
+    assert.equal(k.body.pousse, false);
+    assert.ok(k.body.push_erreur, 'la raison du refus est rendue');
+    assert.equal(g('rev-parse', 'suivie^2'), g('rev-parse', 'main'), 'le commit de merge reste ici');
+    assert.equal(git(distant.bare, ['rev-parse', 'suivie']).trim(), surOrigin, 'origin n’est pas écrasé');
   });
 
   test('supprimer une branche locale : la confirmation compte ses commits seuls et donne de quoi la recréer', async () => {

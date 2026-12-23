@@ -6,7 +6,7 @@
 
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { startApp } = require('./helpers/app');
+const { startApp, attendreServeur } = require('./helpers/app');
 
 const PNG = 'data:image/png;base64,aGVsbG8td29ybGQ=';
 
@@ -436,8 +436,7 @@ describe('API de bout en bout', () => {
     assert.equal(dup.status, 400);
     assert.match(dup.body.error, /existe déjà/);
 
-    /* Mode « in place » : chemin absolu ET consentement. Sans les deux, on ferait un checkout
-       dans un répertoire de travail sans que personne l'ait autorisé. */
+    /* Mode « in place » : un chemin absolu. Choisir ce mode vaut consentement au checkout. */
     const sansDir = await app.api('PUT', `/api/verifiers/${cree.body.id}`, {
       repos: [{ repo_id: repoId, mode: 'in_place', checkout_allowed: true }],
     });
@@ -446,8 +445,8 @@ describe('API de bout en bout', () => {
     const sansAccord = await app.api('PUT', `/api/verifiers/${cree.body.id}`, {
       repos: [{ repo_id: repoId, mode: 'in_place', workdir: '/tmp/wd' }],
     });
-    assert.equal(sansAccord.status, 400);
-    assert.match(sansAccord.body.error, /autorisation|permission/i);
+    assert.equal(sansAccord.status, 200, 'pas de case à part : choisir in place autorise le checkout');
+    assert.equal(sansAccord.body.repos[0].checkout_allowed, 1);
 
     const ok = await app.api('PUT', `/api/verifiers/${cree.body.id}`, {
       timeout_s: 300, run_base: false,
@@ -1133,7 +1132,10 @@ describe('API de bout en bout', () => {
     assert.equal((await app.api('POST', '/api/mrs/99999/done')).status, 400);
   });
 
+  /* L'ÉVÉNEMENT `mr.merged` (déclencheur « MR mergée » des pipelines) : un abonné au bus relève ce qui part. */
+  const mergesEmis = [];
   test('POST /api/mrs/:id/merge marque la MR mergée et alimente le journal', async () => {
+    require('../src/core/events').on('mr.merged', (p) => { mergesEmis.push(p); }, { proprietaire: 'test' });
     app.state.mergeRefuses = true;
     const refus = await app.api('POST', `/api/mrs/${mrId}/merge`);
     assert.equal(refus.body.merged, false, 'GitLab peut répondre 200 sans merger : on ne ment pas');
@@ -1149,6 +1151,9 @@ describe('API de bout en bout', () => {
     const evts = (await app.api('GET', '/api/notifications?after=0')).body.events;
     assert.ok(evts.some((n) => n.type === 'mr_merged' && n.iid === 7 && n.mine),
       `aucun événement mr_merged : ${evts.map((n) => n.type).join(', ')}`);
+    // …et l'événement du bus, que la découverte ne verra jamais pour un merge fait d'ici.
+    await attendreServeur(async () => mergesEmis.some((p) => p.iid === 7), 'mr.merged émis pour !7');
+    assert.equal(mergesEmis.find((p) => p.iid === 7).project, 'grp/app');
   });
 
   test('Une MR disparue de GitLab est signalée mergée puis oubliée', async () => {
@@ -1174,6 +1179,24 @@ describe('API de bout en bout', () => {
        rejoindre — d'où un délai de cycle vide de tout son passé. */
     const mr8 = app.db.prepare("SELECT merged_at FROM mr WHERE iid = 8").get();
     assert.equal(mr8.merged_at, '2026-03-02T10:00:00Z');
+    // Un merge de mars, vu des mois plus tard : la date est posée, mais aucun `mr.merged` ne part.
+    assert.ok(!mergesEmis.some((p) => p.iid === 8), 'un vieux merge ne déclenche rien');
+  });
+
+  test('Une MR mergée à l’instant, vue au rafraîchissement, émet `mr.merged` une seule fois', async () => {
+    app.state.mrs['grp/app'].push({
+      iid: 10, title: 'Mergée sur la forge', state: 'opened', source_branch: 'feat/frais', target_branch: 'main',
+      web_url: 'https://gitlab.test/grp/app/-/merge_requests/10', sha: 'sha10', created_at: new Date().toISOString(), author: { name: 'Dan' },
+    });
+    assert.equal((await app.api('POST', '/api/discover')).body.found, 1, 'vue ouverte une fois');
+    const partie = app.state.mrs['grp/app'].find((m) => m.iid === 10);
+    partie.state = 'merged';
+    partie.merged_at = new Date().toISOString();
+    await app.api('POST', '/api/discover');
+    await attendreServeur(async () => mergesEmis.some((p) => p.iid === 10), 'mr.merged émis pour !10');
+    await app.api('POST', '/api/discover');
+    assert.equal(mergesEmis.filter((p) => p.iid === 10).length, 1, 'une seule fois');
+    assert.equal(mergesEmis.find((p) => p.iid === 10).target_branch, 'main');
   });
 
   test('Une MR fermée SANS merge est signalée fermée, pas mergée — et sa branche n’est pas à supprimer', async () => {

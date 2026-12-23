@@ -18,6 +18,23 @@ const { readFileSafe, wrap } = require('../http');
 const { auteurs, avecRangement, basculerPartage, exigerProprietaire, passesPayload, rangement } = require('../lib/partage');
 const { piecesExposees, savePiecesEtImages } = require('../lib/pieces');
 const { chapeauReponse, coutParSession, dureeParSession, envoyerSuivi, lireLibelle, poserSuivi } = require('../lib/sessions');
+const demoMode = require('../../demo/mode');
+const demoJira = require('../../demo/jira');
+const notes = require('../../notes/notes');
+const chantiers = require('../../notes/chantiers');
+const chantierQuestion = require('../../notes/chantiers-question');
+const decisionsChantier = require('../../notes/chantiers-decisions');
+const questionsIA = require('../../agent/questions');
+
+/* LA DÉMO NE LIT NI JIRA NI CONFLUENCE : les tickets du décor quand la clé y est, une page de démonstration sinon. */
+const lecteursDemo = () => ({
+  lireTickets: async (cles) => cles.map((k) => demoJira.issue(k)).filter((x, i) => x && x.key === cles[i]),
+  lirePages: async (urls) => urls.map((url) => ({
+    url, title: '', markdown: t('chantier.question.page-demo'), fetched_at: new Date().toISOString(), chars: 0, truncated: false, error: null,
+  })),
+});
+// Les questions de l'IA, lues pour l'écran : le formulaire de réponse les attend déjà décodées.
+const questionsDe = (q) => { try { return q && q.questions_json ? JSON.parse(q.questions_json) : null; } catch { return null; } };
 
 /* ---------- Question libre ----------
    Une question posée à l'IA sans dépôt ni dossier, et sa réponse gardée. Mêmes gestes que les
@@ -29,7 +46,11 @@ const { chapeauReponse, coutParSession, dureeParSession, envoyerSuivi, lireLibel
 const questionById = (id) => {
   const q = localsession.resoudre('question',
     avecRangement('question', db.prepare('SELECT * FROM question WHERE id = ?').get(Number(id))));
-  return q ? { ...q, resume_cmd: agentsession.resumeCommand(q.session_backend, q.session_key, q.session_cwd) } : q;
+  return q ? {
+    ...q, resume_cmd: agentsession.resumeCommand(q.session_backend, q.session_key, q.session_cwd),
+    questions: questionsDe(q), chantier_selection: chantierQuestion.selectionDe(q),
+    chantiers: chantiers.indexActifsListes().de('question', q.id),
+  } : q;
 };
 const exigerQuestion = (id) => {
   const q = questionById(id);
@@ -60,17 +81,25 @@ app.get('/api/questions', wrap((req, res) => {
       duration_ms: durees[q.id] != null ? durees[q.id] : null,
       passes_count: passes[q.id] || 0,
       resume_cmd: agentsession.resumeCommand(q.session_backend, q.session_key, q.session_cwd),
+      questions: questionsDe(q),
+      chantier_selection: chantierQuestion.selectionDe(q),
+      chantiers: chantiers.indexActifsListes().de('question', q.id),
     };
   }));
 }));
 app.post('/api/questions', wrap((req, res) => {
   const { prompt, label } = req.body || {};
   if (!(prompt || '').trim()) throw new Error(t('err.prompt-requis'));
+  // Ce qu'on a pioché dans un chantier : validé AVANT la création, une sélection refusée ne laisse rien derrière.
+  const sel = chantierQuestion.normaliser(req.body && req.body.chantier_selection);
   const now = new Date().toISOString();
-  const id = db.prepare(`INSERT INTO question (prompt, label, shared, status, created_at, updated_at)
-    VALUES (?, ?, ?, 'new', ?, ?)`)
-    .run(String(prompt).trim(), lireLibelle(label), req.body && req.body.shared ? 1 : 0, now, now).lastInsertRowid;
+  const id = db.prepare(`INSERT INTO question (prompt, label, shared, ask_questions, chantier_selection_json, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 'new', ?, ?)`)
+    .run(String(prompt).trim(), lireLibelle(label), req.body && req.body.shared ? 1 : 0, req.body && req.body.ask_questions ? 1 : 0,
+      sel ? JSON.stringify(sel) : null, now, now).lastInsertRowid;
   savePiecesEtImages('ask', id, req.body || {});
+  // Le champ « Chantier » (ou le chantier d'où l'on a pioché) : un rattachement manuel.
+  chantiers.rattacherDepuisFormulaire((req.body && req.body.workspace_uid) || (sel && sel.workspace_uid), 'question', id);
   res.json(questionById(id));
 }));
 app.get('/api/questions/:id', wrap((req, res) => {
@@ -84,15 +113,44 @@ app.put('/api/questions/:id', wrap((req, res) => {
   const q = exigerQuestion(req.params.id);
   const { prompt, label } = req.body || {};
   if (prompt != null && !String(prompt).trim()) throw new Error(t('err.prompt-requis'));
-  db.prepare('UPDATE question SET prompt = ?, label = ?, updated_at = ? WHERE id = ?')
+  db.prepare('UPDATE question SET prompt = ?, label = ?, ask_questions = ?, updated_at = ? WHERE id = ?')
     .run(prompt != null ? String(prompt).trim() : q.prompt,
       label === undefined ? q.label : lireLibelle(label),
+      req.body && req.body.ask_questions !== undefined ? (req.body.ask_questions ? 1 : 0) : (q.ask_questions ? 1 : 0),
       new Date().toISOString(), q.id);
   savePiecesEtImages('ask', q.id, req.body || {});
+  chantiers.rattacherDepuisFormulaire(req.body && req.body.workspace_uid, 'question', q.id);
   res.json(questionById(q.id));
 }));
 app.post('/api/questions/:id/run', wrap((req, res) => {
-  res.json(jobs.startAskJob(exigerQuestion(req.params.id).id));
+  res.json(jobs.startAskJob(exigerQuestion(req.params.id).id, demoMode.isDemo() ? { lecteursChantier: lecteursDemo() } : {}));
+}));
+/* RÉPONDRE AUX QUESTIONS DE L'IA : les réponses reprennent la session, l'IA répond ensuite. « Répondu
+   ailleurs » solde l'attente sans relancer (on a eu la réponse dans un terminal). */
+app.post('/api/questions/:id/answer', wrap((req, res) => {
+  const q = exigerQuestion(req.params.id);
+  if (q.status !== 'needs_input') throw new Error(t('err.session-pas-en-attente'));
+  const now = new Date().toISOString();
+  if (req.body && req.body.elsewhere) {
+    db.prepare("UPDATE question SET questions_json = NULL, status = 'done', last_error = NULL, updated_at = ? WHERE id = ?").run(now, q.id);
+    try { notes.fermerTodoAuto('ask_question', q.id); } catch { /* best-effort */ }
+    return res.json({ ok: true, question: questionById(q.id) });
+  }
+  const answers = (req.body && req.body.answers) || {};
+  let filled = 0;
+  const qs = (q.questions || []).map((x) => {
+    const a = answers[x.id];
+    if (a != null && String(a).trim()) { filled += 1; return { ...x, answer: String(a).trim(), answeredAt: now }; }
+    return x;
+  });
+  if (!filled) throw new Error(t('err.reponses-manquantes'));
+  decisionsChantier.depuisReponses('question', q.id, qs, req.body && req.body.keep, q.uid || String(q.id));
+  // On quitte `needs_input` DÈS l'envoi : un rechargement ne réaffiche pas un formulaire déjà rempli.
+  db.prepare("UPDATE question SET questions_json = ?, status = 'running', last_error = NULL, updated_at = ? WHERE id = ?")
+    .run(JSON.stringify(qs), now, q.id);
+  try { notes.fermerTodoAuto('ask_question', q.id); } catch { /* best-effort */ }
+  const ajouts = demoMode.isDemo() ? { lecteursChantier: lecteursDemo() } : {};
+  res.json(jobs.startAskJob(q.id, { instruction: questionsIA.buildAnswerInstruction(qs), apresReponses: true, ...ajouts }));
 }));
 // Question de suivi : elle REPREND la session de l'agent, qui garde le fil de l'échange.
 app.post('/api/questions/:id/followup', wrap((req, res) => {

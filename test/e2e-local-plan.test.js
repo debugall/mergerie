@@ -13,6 +13,7 @@ const path = require('node:path');
 const {
   startApp, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -35,7 +36,7 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     page.on('pageerror', (e) => erreurs.push(e.message));
     await page.goto(app.base);
     await page.locator('[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
+    await ongletSessions(page, 'local');
   });
   after(async () => {
     if (nav) await nav.close();
@@ -51,6 +52,8 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.equal(await casePlan.isVisible(), true, 'proposée en hors dépôt');
     await page.locator('#taskForm [name="prompt"]').fill('Ajoute un cache au panier');
     await casePlan.check();
+    // Cochée par défaut : en dry-run, l'agent poserait une question au lieu de rendre son plan.
+    await page.locator('#taskForm [name="ask_questions"]').uncheck();
     await page.locator('#taskLocalDirRows .cb-search').first().fill(path.basename(dossier));
     await page.waitForSelector('.combo-options:not([hidden]) .combo-opt[data-v]');
     await page.locator('.combo-options:not([hidden]) .combo-opt[data-v]').first().click();
@@ -60,7 +63,7 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.equal(cree.plan_first, 1, 'cochée à l’écran, retenue en base');
     ltId = cree.id;
 
-    await page.locator(`#localList [data-local="${ltId}"] [data-ledit="${ltId}"]`).click();
+    await page.locator(`#taskList [data-local="${ltId}"] [data-ledit="${ltId}"]`).click();
     await page.waitForSelector('#taskModal:not([hidden])');
     assert.equal(await page.locator('#taskForm [name="plan_first"]').isChecked(), true, 'relue à l’édition');
     await page.locator('#taskForm [name="plan_first"]').uncheck();
@@ -89,15 +92,29 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
   test('sur la carte : la frise montre la phase Plan ; réviser exige des retours, puis approuver fait coder avec la remarque', async () => {
     await page.reload();
     await page.locator('[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
-    const carte = `#localList [data-local="${ltId}"]`;
+    await ongletSessions(page, 'local');
+    const carte = `#taskList [data-local="${ltId}"]`;
     await page.waitForSelector(`${carte} [data-frise-phase^="plan|"]`);
     await page.waitForSelector(`${carte} [data-lplanform]`);
+    // « Lire le plan » ouvre le plan à approuver, avec le bloc de retours à la place du suivi.
+    await page.locator(`${carte} [data-lplanform] [data-ldout]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden])');
+    await page.waitForSelector('#taskMdPlan:not([hidden])');
+    assert.match(await page.locator('#taskMdBody').textContent(), /\S/);
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
+    // Celui de la frise aussi, quand on est déjà sur la carte (il ne faisait que s'y rendre : rien ne bougeait).
+    await page.locator(`${carte} [data-frise-continuer][data-plan]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden]) #taskMdPlan:not([hidden])');
+    await page.evaluate(() => { document.querySelector('#taskMdView').hidden = true; });
 
     await page.locator(`${carte} [data-ldplanrevise]`).click();
     await page.waitForSelector('.toast');
-    await page.locator(`${carte} [data-lplanform] .plan-remark`).fill('garde le cache en mémoire');
-    await page.locator(`${carte} [data-ldplanrevise]`).click();
+    // Les retours partent aussi depuis la vue du plan : elle se referme, le plan se réécrit.
+    await page.locator(`${carte} [data-frise-continuer][data-plan]`).click();
+    await page.waitForSelector('#taskMdView:not([hidden]) #taskMdPlan:not([hidden])');
+    await page.locator('#taskMdPlanText').fill('garde le cache en mémoire');
+    await page.locator('#taskMdPlanRevise').click();
+    await page.waitForFunction(() => document.querySelector('#taskMdView').hidden === true);
     const dirId = (await lire(ltId)).dirs[0].id;
     await attendreServeur(() => passes(ltId, dirId).length === 2, 'le plan révisé');
     await waitForJobs(app.api);
@@ -171,6 +188,42 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.deepEqual(bandes(lt.workflow), ['a:plan:fait', 'a:code:fait', 'b:plan:fait', 'b:code:fait']);
   });
 
+  /* APPROUVÉ, EN ATTENTE DE SON TOUR. Sur une session à plusieurs dossiers, « Approuver et coder » met un job
+     en file ; le dossier reste « plan à approuver » jusqu'à ce que ce job l'atteigne. La carte gardait le
+     bouton, et un second clic remettait le même codage en file. Le job qui tourne est simulé par une entrée
+     de la file des actifs : un vrai job, en dry-run, finirait avant qu'on ait pu regarder la carte. */
+  test('un plan approuvé qui attend son tour : plus de bouton sur la carte, et un second clic est refusé', async () => {
+    const a = fs.mkdtempSync(path.join(path.dirname(dossier), 'lfile-a-'));
+    const b = fs.mkdtempSync(path.join(path.dirname(dossier), 'lfile-b-'));
+    const lt = (await app.api('POST', '/api/local-tasks', { prompt: 'Un en-tête commun', dirs: [a, b], plan_first: true })).body;
+    await app.api('POST', `/api/local-tasks/${lt.id}/run`);
+    await waitForJobs(app.api);
+    const [d1, d2] = (await lire(lt.id)).dirs;
+    assert.deepEqual([d1.status, d2.status], ['planned', 'planned']);
+
+    const { active } = require('../src/jobs/file');
+    active.set(-424242, { ctx: null, lane: 'extra', entry: { jobId: -424242, kind: 'local', taskId: lt.id, opts: { dirIds: [d1.id], approuver: { remarque: '' } } } });
+    try {
+      const l = await lire(lt.id);
+      assert.deepEqual(l.dirs.map((d) => d.approbation_en_file), [true, false], 'seul le dossier approuvé attend son tour');
+      const refus = await app.api('POST', `/api/local-tasks/${lt.id}/approve-plan`, { dirs: [d1.id] });
+      assert.equal(refus.status, 409, 'déjà approuvé : pas remis en file');
+
+      await page.reload();
+      await page.locator('[data-tab="task"]').click();
+      await ongletSessions(page, 'local');
+      const carte = `#taskList [data-local="${lt.id}"]`;
+      await page.waitForSelector(`${carte} [data-ldplanok="${d2.id}"]`, { state: 'attached' }); // dossiers repliés sur une carte à plusieurs
+      assert.equal(await page.locator(`${carte} [data-ldplanok="${d1.id}"]`).count(), 0, 'plus de bouton sur le dossier approuvé');
+      assert.equal(await page.locator(`${carte} .plan-en-file`).count(), 1, 'la carte dit qu’il attend son tour');
+    } finally {
+      active.delete(-424242);
+    }
+    assert.equal((await app.api('POST', `/api/local-tasks/${lt.id}/approve-plan`, {})).status, 200);
+    await waitForJobs(app.api);
+    assert.deepEqual((await lire(lt.id)).dirs.map((d) => d.status), ['done', 'done']);
+  });
+
   /* UN PLAN APPROUVÉ QUI ÉCHOUE AU CODAGE : relancer ce dossier le recode avec son plan, sans repasser par
      « plan à approuver » ; un dossier jamais planifié, dans la même relance, est planifié normalement. */
   test('relancer un dossier dont le plan approuvé a échoué au codage : recodé avec ce plan, sans replanifier', async () => {
@@ -197,6 +250,30 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.deepEqual(p.map((x) => x.kind), ['plan', 'run'], 'aucun nouveau plan');
     assert.match(p[1].prompt, /Le plan que tu as proposé est approuvé/);
     assert.ok(fs.existsSync(path.join(d1, 'PROJ_LOCAL_DRYRUN.md')), 'le dossier est codé');
+  });
+
+  /* LA TODO SUIT L'ÉTAT DE LA SESSION, pas le bouton qui l'a fait avancer : restée ouverte alors que plus rien
+     n'attend (ici posée à la main pour simuler un chemin qui ne la refermait pas), elle se coche à la fin du
+     job suivant ; tant qu'un plan attend, elle reste ; la session supprimée, elle se coche. */
+  test('la todo « répondre à l’IA » se referme dès que plus rien n’attend, quel que soit le chemin', async () => {
+    const notes = require('../src/notes/notes');   // eslint-disable-line global-require
+    const todo = (id) => app.db.prepare("SELECT status FROM todo WHERE auto_kind = 'local_question' AND auto_ref = ?").get(String(id));
+
+    const a = fs.mkdtempSync(path.join(path.dirname(dossier), 'ltodo-a-'));
+    const fini = (await app.api('POST', '/api/local-tasks', { prompt: 'Range le README', dirs: [a] })).body;
+    notes.todoAuto('local_question', fini.id, 'Répondre à l’IA', 'restée ouverte');
+    await app.api('POST', `/api/local-tasks/${fini.id}/run`);
+    await waitForJobs(app.api);
+    assert.equal((await lire(fini.id)).status, 'done');
+    assert.equal(todo(fini.id).status, 'done', 'plus rien n’attend : la todo est cochée');
+
+    const b = fs.mkdtempSync(path.join(path.dirname(dossier), 'ltodo-b-'));
+    const plan = (await app.api('POST', '/api/local-tasks', { prompt: 'Un plan à lire', dirs: [b], plan_first: true })).body;
+    await app.api('POST', `/api/local-tasks/${plan.id}/run`);
+    await waitForJobs(app.api);
+    assert.equal(todo(plan.id).status, 'open', 'un plan attend : la todo reste');
+    assert.equal((await app.api('DELETE', `/api/local-tasks/${plan.id}`)).status, 200);
+    assert.equal(todo(plan.id).status, 'done', 'session supprimée : la todo est cochée, pas effacée');
   });
 
   test('aucune erreur de page', () => { assert.deepEqual(erreurs, []); });

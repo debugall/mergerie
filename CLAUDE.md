@@ -69,8 +69,7 @@
   work through the RPC (no live object, no callback kept by the core). A plugin writes its files in `ctx.dataDir`
   (`<dataDir>/plugin-data/<name>/`, permission `storage`), never in its own folder — that one is code, replaced on update. A
   subscriber to a core event never awaits long work: the bus waits for it (30 s). A plugin's tests use
-  `createTestContext()` from `sdk/` and run with `npm test` (`plugins/*/test/`); a core test that needs Jenkins calls `configureJenkins()`
-  from `test/helpers/app.js`. **One Jenkins-era rule still applies to core migrations**: the move
+  `createTestContext()` from `sdk/` and run with `npm test` (`plugins/*/test/`). **One Jenkins-era rule still applies to core migrations**: the move
   of Jenkins data lives in `src/db/schema/18-plugins.js` and must stay replayable on a database
   from before it.
 
@@ -99,9 +98,13 @@
   end-to-end is not relevant or possible. **A feature also updates** README.md, PLAN.md, the demo
   mode, and `## [Unreleased]` in CHANGELOG.md (user-facing wording, not the commit message).
 
-- **A green local suite does not mean a green CI.** The runner has **2 cores** and takes ~5 min
-  where this machine takes ~80 s; any test assuming "the assertion runs before the screen
-  re-renders / before the job finishes" passes here and fails there. Replay under the runner's conditions
+- **A green local suite does not mean a green CI.** The runner has **2 cores** and plays the
+  files one by one, ~15 min in all; any test assuming "the assertion runs before the screen
+  re-renders / before the job finishes" passes here and fails there. Locally, `npm test` runs 3 files at a
+  time (the validation-chain files in their own lane, one at a time) and is **not faster**: on macOS,
+  processes launched in bursts from several programs at once get 15–20× slower (`syspolicyd` re-checks
+  each one; the "Developer Tools" exemption does not help — measured), so more files in parallel means
+  bounded waits timing out, not a shorter run. Replay under the runner's conditions
   before calling a change done — from `git archive`, so an untracked file cannot mask a missing one:
 
   ```bash
@@ -144,6 +147,13 @@
     reloads the list, then rewrites the editor: in between, `#pageContent` is still the previous
     page's textarea, and what you type leaves with it at the next render. Wait for something only
     the NEW screen satisfies (an empty field where the old was full), then check what landed.
+
+- **The suite proves the failures too, not only the happy path.** `npm test` fails when an outcome of a
+  pipeline node (for each value of its main field) is never taken by any test — a new node type or outcome
+  comes with the test that takes it, or an exception with its reason in `scripts/couverture-issues.js`.
+  What a real agent does wrong (truncated or missing block, wrong nonce, nothing written, timeout, exit 1)
+  is proved with `test/helpers/faux-agent.js`, never with the dry-run, which always answers well. A bug of
+  ordering gets a rule in `test/pipeline-sequences.test.js` or `test/session-sequences.test.js`.
 
 - **One `startApp()` per test file.** The server runs **in-process**: a second call returns the
   already-stopped instance and waits forever for `listening`, so the file times out instead of

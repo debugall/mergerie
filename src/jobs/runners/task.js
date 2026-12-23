@@ -11,12 +11,14 @@ const proc = require('../../core/proc');
 const notify = require('../../core/notify');
 const events = require('../../core/events');
 const { t } = require('../../core/i18n');
-const { suiviAutomatique, todoQuestion, verifierApresSession } = require('../apres-session');
+const { suiviAutomatique, todoQuestion, reconcilierTodoSession, verifierApresSession } = require('../apres-session');
 const { suivisUnitesAuto } = require('../suivis-unites');
 const chaineVerif = require('../chaine-verif');
 const chaineLocale = require('../chaine-locale');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
 const cli = require('../../agent/cli');
+const { startConvergeSessionJob } = require('../ordonnanceur');
+const { aConverge } = require('../workflow');
 
 async function runTaskJob(jobId, taskId, action, opts = {}) {
   setJob(jobId, { status: 'running', total: 1, done_count: 0, started_at: new Date().toISOString(), message: t('job.msg.starting') });
@@ -83,6 +85,14 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
          seul. La notification le dit avec les mots du plan, la todo est celle d'une question. */
       notify.push('needs_input', { task_id: task.id, plan: 1 });
       todoQuestion(task.id);
+    } else if (action === 'approve-plan' && task.converge_after && !aConverge(task)
+      && db.prepare("SELECT 1 FROM task_target WHERE task_id = ? AND commit_sha IS NOT NULL AND commit_sha <> '' LIMIT 1").get(task.id)
+      // Tant qu'un projet attend son approbation (ou une réponse), rien n'enchaîne : la convergence suit la dernière.
+      && !db.prepare("SELECT 1 FROM task_target WHERE task_id = ? AND status IN ('planned', 'needs_input') LIMIT 1").get(task.id)) {
+      /* « PLANIFIER D'ABORD » + « …PUIS CONVERGER » : le plan approuvé est codé, la convergence prend la suite —
+         elle ne recode pas ce qui a un commit, pousse, ouvre la MR et boucle ; la vérification vient à sa fin. */
+      onLog(t('log.task.plan-then-converge'));
+      startConvergeSessionJob(task.id, {});
     } else if (action === 'run' || action === 'answer' || action === 'approve-plan' || (action === 'followup' && opts.autoSuivi)) {
       /* Un suivi armé part MAINTENANT, et repasse ici en finissant : la notification de fin et
          la vérification attendent donc ce second tour. Annoncer « terminée » puis relancer
@@ -130,6 +140,7 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
   } finally {
     // `push`/`push-all` déplacent du code déjà produit : la session n'a pas tourné.
     if (action !== 'push' && action !== 'push-all') marquerFinExecution('task', task.id);
+    reconcilierTodoSession(task.id);
     /* Arrêtée ou en erreur pendant l'étape tests de la chaîne : la chaîne la conclut une fois ce job sorti
        de la file. */
     if (fin === 'stopped' || fin === 'error') setTimeout(() => { chaineVerif.apresArret(task.id).catch(() => {}); }, 50).unref();

@@ -20,3 +20,6 @@ design-review-captures/
 *.db-wal
 *.db-shm
 /src/data/shared/
+
+# Rapports de chaîne d’approvisionnement (scripts/chaine-approvisionnement.js) : générés, jamais suivis.
+/dist/

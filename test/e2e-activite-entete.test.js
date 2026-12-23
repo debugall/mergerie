@@ -89,8 +89,8 @@ describe('L’indicateur d’activité de l’en-tête', () => {
       assert.match(await page.locator('#activitePanel').textContent(), /1 session t’attend/);
       await ligne.click();
       await page.locator('#activitePanel').waitFor({ state: 'hidden' });
-      await page.locator(`#localList [data-local="${tourne}"]`).waitFor();
-      assert.equal(await page.locator('#tab-task .subnav [data-kind="local"].active').count(), 1);
+      await page.locator(`#taskList [data-local="${tourne}"]`).waitFor();
+      assert.equal(await page.locator('#tab-task .subnav [data-kind="code"].active').count(), 1);
     });
 
     test('« Ouvrir la Supervision », Échap et un clic ailleurs ferment le panneau', async () => {
@@ -100,7 +100,14 @@ describe('L’indicateur d’activité de l’en-tête', () => {
       await page.locator('#activitePanel').waitFor({ state: 'hidden' });
       await page.locator('#activiteBtn').click();
       await page.locator('#activitePanel').waitFor();
-      await page.locator('main').first().click({ position: { x: 5, y: 5 } });
+      /* Un clic dans la page, SOUS l'en-tête : le coin haut de `<main>` passe sous l'en-tête collant dès que la page a
+         défilé, et c'est alors l'en-tête qui reçoit le clic (Playwright réessaie 30 s puis échoue). */
+      const point = await page.evaluate(() => {
+        const m = document.querySelector('main').getBoundingClientRect();
+        const bas = Math.max(0, ...[...document.querySelectorAll('header')].map((h) => h.getBoundingClientRect().bottom));
+        return { x: Math.round(m.left) + 5, y: Math.round(Math.max(m.top, bas)) + 10 };
+      });
+      await page.mouse.click(point.x, point.y);
       await page.locator('#activitePanel').waitFor({ state: 'hidden' });
       await page.locator('#activiteBtn').click();
       await page.locator('#activitePanel [data-activite-sup]').last().click();

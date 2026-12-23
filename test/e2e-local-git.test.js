@@ -13,6 +13,7 @@ const { execFileSync } = require('node:child_process');
 const {
   startApp, waitForJobs, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
@@ -87,6 +88,45 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
     assert.equal(d.mr_iid, mr.iid);
     assert.ok(app.db.prepare('SELECT 1 FROM mr WHERE iid = ?').get(mr.iid), 'et la MR est connue de Mergerie');
     retourSurMain(connu);
+  });
+
+  /* LA MR MERGÉE D'UN CODAGE SUR DÉPÔT LOCAL. Elle est portée par le dossier (`local_task_dir`), pas par une
+     `task_target` : la découverte ne la marquait jamais, et la ligne n'avait pas de « mergée ». Deux chemins :
+     la MR connue de Mergerie qui quitte les ouvertes, et la vérification ciblée qui rattrape une MR mergée
+     avant (ici : la marque effacée, la MR déjà vue fermée — seule la vérification ciblée peut la reposer). */
+  test('la MR d’un dossier mergée sur la forge : la découverte la marque, et la ligne du dossier dit « mergée »', async (t) => {
+    const lt = await creer({ dirs: [connu.work], branch: 'feature/a-merger', create_mr: true });
+    const d = (await lancer(lt.id)).dirs[0];
+    assert.ok(d.mr_iid, 'la MR est ouverte');
+    assert.equal(d.mr_merged, 0);
+    retourSurMain(connu);
+    const mr = app.state.mrs['grp/local-git'].find((m) => m.iid === d.mr_iid);
+    mr.state = 'merged'; mr.merged_at = '2026-12-01T10:00:00Z';
+    await app.api('POST', '/api/discover');
+    const lire = async () => (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task.dirs[0];
+    assert.equal((await lire()).mr_merged, 1, 'marquée quand elle quitte les ouvertes');
+
+    app.db.prepare('UPDATE local_task_dir SET mr_merged = 0 WHERE id = ?').run(d.id);
+    const r = await app.api('POST', '/api/discover');
+    assert.equal((await lire()).mr_merged, 1, 'rattrapée par la vérification ciblée');
+    assert.ok(r.body.tasksMerged >= 1);
+
+    if (!navigateurDispo().dispo) { t.skip(MSG_NAVIGATEUR); return; }
+    const nav = await lancerNavigateur();
+    const page = await nav.newPage({ viewport: { width: 1400, height: 950 } });
+    const erreurs = [];
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    try {
+      await page.goto(app.base);
+      await page.locator('nav button[data-tab="task"]').click();
+      await ongletSessions(page, 'local');
+      const carte = page.locator(`#taskList [data-local="${lt.id}"]`);
+      await carte.waitFor();
+      if (await carte.locator('.targets').isHidden()) await carte.locator('.targets-toggle').click();
+      await carte.locator('.targets .tag.merged').waitFor();
+      assert.match(await carte.locator('.targets .tag.merged').textContent(), /merg/i);
+      assert.deepEqual(erreurs, []);
+    } finally { await nav.close(); }
   });
 
   /* RELANCÉ SANS RIEN DE NEUF (après une édition de la session, par exemple) : le dossier finit « rien à commiter »,
@@ -319,10 +359,10 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
     try {
       await page.goto(app.base);
       await page.locator('nav button[data-tab="task"]').click();
-      await page.locator('#tab-task .subnav [data-kind="local"]').click();
+      await ongletSessions(page, 'local');
       /* Les branches d'une carte, dossier par dossier : [départ, travail, à créer ?]. */
       const branches = async (id) => {
-        const carte = page.locator(`#localList [data-local="${id}"]`);
+        const carte = page.locator(`#taskList [data-local="${id}"]`);
         await carte.waitFor();
         if (await carte.locator('.targets').isHidden()) await carte.locator('.targets-toggle').click();
         await carte.locator('.targets .sp-branche-depot').first().waitFor();
@@ -341,7 +381,7 @@ describe('Codage hors dépôt : branche, commit, push, merge request, convergenc
       assert.deepEqual(await branches(lancee.id), [['autre-chose', 'feature/lancee', false]], 'lancée : départ → branche de la session');
       // Un clic sur un nom le copie, comme dans l'onglet Codage (même chip) ; ⇧-clic, la commande de récupération.
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.base });
-      const chip = page.locator(`#localList [data-local="${lancee.id}"] .sp-branche-dst .branch-chip`);
+      const chip = page.locator(`#taskList [data-local="${lancee.id}"] .sp-branche-dst .branch-chip`);
       await chip.click();
       await page.waitForFunction(() => navigator.clipboard.readText().then((x) => x === 'feature/lancee'));
       await chip.click({ modifiers: ['Shift'] });

@@ -1,0 +1,20 @@
+    <!-- Chantiers (`workspace.md`) : un objectif d'équipe qui RELIE ce qui existe déjà — epics, MR,
+         sessions, vérifications — et garde la mémoire de ses décisions. La liste à gauche, la page à
+         droite ; la page se calcule à l'ouverture, rien n'est copié. -->
+    <section id="tab-chantiers" class="tab">
+        <div class="toolbar">
+            <button id="chantierNouveau" type="button" class="btn btn-primary"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="chantier.ui.nouveau">Nouveau chantier</span></button>
+            <input id="chantierRecherche" type="search" class="search chantier-recherche" placeholder="Rechercher un chantier…" data-i18n-placeholder="chantier.ui.recherche" data-i18n-aria="chantier.ui.recherche" aria-label="Rechercher un chantier…" />
+            <label class="inline-check"><input type="checkbox" id="chantierVoirFermes" /> <span data-i18n="chantier.ui.voir-fermes">Voir terminés et archivés</span></label>
+        </div>
+        <div class="chantier-layout">
+            <div id="chantierListe" class="chantier-liste"></div>
+            <div id="chantierPage" class="chantier-page"></div>
+            <!-- Le plan Jira d'un chantier (« Ordonnancer », ou la ligne d'un plan) : ses entrées, son prompt, son
+                 résultat. Il prend la place de la page ; « ← chantier » y ramène. Adresse : #/chantiers/<uid>/plans/<id>. -->
+            <div id="chantierPlan" class="chantier-plan" hidden>
+                <button type="button" class="btn btn-sm btn-ghost chantier-plan-retour" id="chantierPlanRetour"><svg class="ico"><use href="#i-left"/></svg><span id="chantierPlanRetourLbl"></span></button>
+                <div id="jiraPlanMain" class="jira-plan-main"></div>
+            </div>
+        </div>
+    </section>

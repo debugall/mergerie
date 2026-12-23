@@ -117,7 +117,9 @@ function gitFriseHtml(d, mois) {
       const losanges = losangesDe(b.name);
       defaut = `<div class="git-frise-ligne is-defaut" data-frise-branche="${esc(b.name)}">`
         + gitFriseNomHtml(b.name)
-        + `<div class="git-frise-piste"><span class="git-frise-axe-defaut"></span>${losanges}</div></div>`;
+        /* L'AXE EST UNE BARRE comme les autres (même popup : tag sur sa pointe, récupérer des modifications) ; il
+           restait un trait inerte. Sous les losanges, qui gardent leur clic. */
+        + `<div class="git-frise-piste"><button type="button" class="git-frise-barre git-frise-axe-defaut" title="${esc(b.name)}" aria-label="${esc(b.name)}"></button>${losanges}</div></div>`;
       return '';
     }
     const mergee = gitFriseFinie(b);

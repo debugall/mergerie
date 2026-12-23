@@ -102,7 +102,50 @@ function plEdSquelette(ed) {
         ${outil('annuler', '↶', tr('pled.outil.annuler'))}${outil('refaire', '↷', tr('pled.outil.refaire'))}` : '<span class="pl-croisements" data-croisements="0" hidden></span>'}
       </div>
     </div>
-    ${edition ? '<aside class="pl-panneau"></aside>' : ''}`;
+    ${edition ? `<div class="pl-panneau-poignee" role="separator" aria-orientation="vertical" tabindex="0" title="${esc(tr('pled.panneau.largeur'))}" aria-label="${esc(tr('pled.panneau.largeur'))}"></div><aside class="pl-panneau"></aside>` : ''}`;
+}
+
+/* LA LARGEUR DU PANNEAU D'UN NŒUD : 460 px par défaut — un prompt s'écrit mal sur 330 —, et la poignée à sa
+   gauche la règle, de 300 px à 70 % de l'éditeur. Retenue pour le prochain nœud et la prochaine ouverture. */
+const PL_PANNEAU_CLE = 'mergerie_pl_panneau_largeur';
+const PL_PANNEAU_DEFAUT = 460;
+function plEdPanneauLargeur(racine, l) {
+  const max = Math.max(320, Math.round((racine.clientWidth || window.innerWidth) * 0.7));
+  const v = Math.round(Math.min(max, Math.max(300, Number(l) || PL_PANNEAU_DEFAUT)));
+  racine.style.setProperty('--pl-panneau-l', `${v}px`);
+  return v;
+}
+function plEdPoigneeCabler(racine) {
+  const poignee = racine.querySelector('.pl-panneau-poignee');
+  if (!poignee) return;
+  let memo = null;
+  try { memo = Number(localStorage.getItem(PL_PANNEAU_CLE)) || null; } catch { /* stockage indisponible */ }
+  plEdPanneauLargeur(racine, memo);
+  const retenir = (v) => { try { localStorage.setItem(PL_PANNEAU_CLE, String(v)); } catch { /* stockage indisponible */ } };
+  const actuelle = () => racine.querySelector('.pl-panneau').getBoundingClientRect().width;
+  poignee.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    poignee.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, l0 = actuelle();
+    racine.classList.add('pl-redim');
+    const bouger = (ev) => plEdPanneauLargeur(racine, l0 + (x0 - ev.clientX));
+    const finir = () => {
+      poignee.removeEventListener('pointermove', bouger);
+      racine.classList.remove('pl-redim');
+      retenir(Math.round(actuelle()));
+    };
+    poignee.addEventListener('pointermove', bouger);
+    poignee.addEventListener('pointerup', finir, { once: true });
+    poignee.addEventListener('pointercancel', finir, { once: true });
+  });
+  // Au clavier : flèches gauche / droite, 20 px par appui.
+  poignee.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    retenir(plEdPanneauLargeur(racine, actuelle() + (e.key === 'ArrowLeft' ? 20 : -20)));
+  });
+  // Double-clic : la largeur par défaut.
+  poignee.addEventListener('dblclick', () => retenir(plEdPanneauLargeur(racine, PL_PANNEAU_DEFAUT)));
 }
 
 function plEditeurMonter(racine, options) {
@@ -136,6 +179,7 @@ function plEditeurMonter(racine, options) {
     svg: racine.querySelector('.pl-fleches'), boites: racine.querySelector('.pl-boites'), panneau: racine.querySelector('.pl-panneau'),
     outils: racine.querySelector('.pl-outils'), avis: racine.querySelector('.pl-avis'), cible: racine.querySelector('.pl-cible'),
   };
+  plEdPoigneeCabler(racine);
 
   ed.boite = (cle) => ed.els.boites.querySelector(`.pl-noeud[data-cle="${CSS.escape(String(cle))}"]`);
   ed.estVerrouille = (cle) => !ed.editable || ed.verrouilles.has(cle);
@@ -248,6 +292,7 @@ function plEditeurMonter(racine, options) {
     ed.els.svg.setAttribute('height', ed.route.hauteur);
     ed.els.svg.innerHTML = plEdFlechesSvg(ed);
     ed.els.boites.innerHTML = ed.doc.noeuds.map((n) => (ed.route.boites[n.cle] ? plEdBoiteHtml(ed, n, ed.route.boites[n.cle]) : '')).join('');
+    if (ed.survol) plEdSurvoler(ed, ed.survol.filter((id) => plEdFleche(ed, id)));
     ed.els.zone.classList.toggle('pl-sel-noeud', !!(ed.sel && ed.sel.genre === 'noeud'));
     ed.els.zone.classList.toggle('pl-sel-fleche', !!(ed.sel && ed.sel.genre === 'fleche'));
     const cr = ed.els.outils.querySelector('[data-croisements]');

@@ -63,3 +63,5 @@
 
 /* « Afficher plus » au pied des listes de Reviews, centré. */
 .mr-plus { display: flex; justify-content: center; padding: var(--s-3) 0; }
+/* Le filtre « Chantier » de la file, à côté du tri. */
+.mr-chantier { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); color: var(--muted); }

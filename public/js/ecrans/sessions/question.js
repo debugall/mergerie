@@ -12,13 +12,17 @@ function askCard(q) {
   return `<div class="card task-row${q.hidden ? ' is-hidden' : ''}" data-ask="${q.id}">
     <div style="min-width:0;flex:1">
       <div class="title">
-        <span class="tag ${st.cls}">${st.label}</span>${shareMark(q)}
+        <span class="tag ${st.cls}">${st.label}</span>${shareMark(q)}${chantierPastillesHtml(q.chantiers)}
         <span class="task-date" title="${tr('task.created-at')}" data-when="${esc(q.created_at || '')}">${esc(fmtDateTime(q.created_at))}</span>
       </div>
       ${libelleBlock(q, 'ask')}
       ${promptBlock(q.prompt)}
+      ${questionSelectionHtml(q)}
       ${chapeauCarte(q)}
       ${coutCarte(q)}${badgeTodoAttente(q)}
+      ${/* L'IA A DEMANDÉ UNE PRÉCISION : le formulaire commun, la route de la question libre. L'identifiant
+           d'unité est préfixé — deux cartes de question ne partagent pas les noms de leurs boutons radio. */''}
+      ${q.status === 'needs_input' && (q.questions || []).length ? questionsForm(q, { id: `a${q.id}`, questions: q.questions }, `/questions/${q.id}/answer`) : ''}
       ${suiviBlock(q, 'q')}
       <div class="mr-create followup" data-qfollowform="${q.id}" hidden>
         <textarea class="followup-text" placeholder="${esc(tr('ask.followup.ph'))}">${esc(q.followup_draft || '')}</textarea>
@@ -49,6 +53,18 @@ function askCard(q) {
   ])}
     ${q.last_error ? errorBox(q.last_error, null, null, null, q.id) : ''}
   </div>`;
+}
+
+/* Ce qu'une question posée depuis un chantier a emporté : « 2 MR · 1 ticket · 1 page Confluence ». */
+function questionSelectionHtml(q) {
+  const s = q.chantier_selection;
+  if (!s) return '';
+  const bouts = [
+    s.mrs.length ? tr('ask.selection.mrs', { n: s.mrs.length, count: s.mrs.length }) : '',
+    s.tickets.length ? tr('ask.selection.tickets', { n: s.tickets.length, count: s.tickets.length }) : '',
+    s.pages.length ? tr('ask.selection.pages', { n: s.pages.length, count: s.pages.length }) : '',
+  ].filter(Boolean);
+  return `<div class="meta ask-selection">${esc(tr('ask.selection.titre'))} ${esc(bouts.join(' · '))}</div>`;
 }
 
 function renderQuestions() {

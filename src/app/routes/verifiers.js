@@ -143,12 +143,13 @@ function lireVerifier(body, courant) {
       if (mode === 'in_place') {
         // Le répertoire est celui de l'utilisateur : sans chemin absolu on ne saurait pas où.
         if (!workdir || !path.isAbsolute(workdir)) throw new Error(t('err.verifier.workdir-absolute'));
-        // Le consentement est explicite parce que la conséquence l'est : on y fera un checkout.
-        if (!l.checkout_allowed) throw new Error(t('err.verifier.checkout-consent'));
       }
+      // Choisir « in place », c'est autoriser le checkout dans ce répertoire : pas de case à part.
       return { repo_id, mode, workdir: mode === 'in_place' ? workdir : null,
         checkout_allowed: mode === 'in_place' ? 1 : 0 };
     });
+  // UN mode pour tout le vérificateur ; et les groupes (toujours en worktree) n'ont pas leur place en in place.
+  if (repos && new Set(repos.map((l) => l.mode)).size > 1) throw new Error(t('err.verifier.mode-mixed'));
   const vus = new Set();
   for (const l of (repos || [])) {
     if (vus.has(l.repo_id)) throw new Error(t('err.verifier.repo-twice'));
@@ -157,6 +158,8 @@ function lireVerifier(body, courant) {
   /* Les GROUPES couverts : chacun doit exister. `null` = absent du corps, couverture inchangée. */
   const groupIds = b.groups == null ? null : [...new Set((Array.isArray(b.groups) ? b.groups : []).map(Number).filter(Boolean))];
   for (const gid of (groupIds || [])) if (!groupes.parId(gid)) throw new Error(t('err.group.not-found'));
+  const enPlace = (repos || []).some((l) => l.mode === 'in_place');
+  if (enPlace && groupIds && groupIds.length) throw new Error(t('err.verifier.mode-groups'));
   return {
     name, kind, command, commands, timeout_s, envPaires, report_path, test_repo, groups: groupIds,
     parse_tap: bool(b.parse_tap, courant ? courant.parse_tap : 1),
@@ -246,8 +249,10 @@ app.get('/api/verifiers', wrap((req, res) => {
     })));
 }));
 app.post('/api/config/approve-auto', wrap((req, res) => {
-  exigerMemeEtat((req.body || {}).signature, approbation.signature(approbation.empreinteConfig(getConfig())));
-  approbation.approuverConfig(getConfig());
+  exigerMemeEtat((req.body || {}).signature, approbation.signature(approbation.empreinteConfig(configModule.configBrute())));
+  /* La configuration BRUTE : sous une politique, approuver les valeurs imposées enregistrerait une
+     empreinte qui ne vaudrait plus à son retrait. */
+  approbation.approuverConfig(configModule.configBrute());
   res.json({ ok: true });
 }));
 app.post('/api/verifiers/:id/approve', wrap((req, res) => {

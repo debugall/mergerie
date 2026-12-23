@@ -12,6 +12,7 @@
  *
  * Ce module ne connaît pas `atelier.js` (qui l'importe) : on lui passe `g`, la porte git du dépôt. */
 
+const fs = require('node:fs');
 const path = require('node:path');
 
 /* Le champ `S<c><m><u>` de `git status --porcelain=v2` : `N...` pour un fichier, `S` pour un
@@ -63,4 +64,14 @@ async function retablir(g, dir, s) {
   }
 }
 
-module.exports = { lireChamp, annuler, retablir };
+/* Combien de sous-modules le `.gitmodules` déclare : l'onglet n'existe que s'il y en a. Sans le fichier,
+   aucune commande lancée. */
+async function compter(g, dir) {
+  if (!fs.existsSync(path.join(dir, '.gitmodules'))) return 0;
+  try {
+    const r = await g(dir, ['config', '-f', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$'], { okCodes: [1] });
+    return String(r.stdout || '').split('\n').filter(Boolean).length;
+  } catch { return 0; }
+}
+
+module.exports = { lireChamp, annuler, retablir, compter };

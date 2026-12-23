@@ -6,6 +6,7 @@ const { DEFAULT_CLONE_DIR, DATA_DIR, ensureDir, slugify } = require('../core/pat
 const forge = require('../forge');
 const proc = require('../core/proc');
 const { t } = require('../core/i18n');
+const { avecReessais, gitPassager } = require('../core/reessai');
 
 /* QUI VEUT SAVOIR QU'UN CLONE A BOUGÉ. `skillscan` s'y inscrit pour vider son cache : ce module
    n'a pas à le connaître — un abonné, pas un import, et donc pas de cycle. */
@@ -51,6 +52,16 @@ function redact(args, secrets = []) {
  * `.git/config` qu'on ne neutralise pas nommément (un alias, un filtre). La vraie réponse est de
  * ne pas laisser un agent de lecture écrire dans `.git/` — c'est le rôle des permissions par
  * saveur. */
+/* UN SHA DE COMMIT, RIEN D'AUTRE : de l'hexadécimal. Vérifié juste avant de le passer à git, pas seulement à la
+   saisie — un rejeu peut venir du registre partagé (la session d'un collègue), et une valeur commençant par `-`
+   y serait lue comme une option (`git fetch origin --upload-pack=<commande>` exécute la commande). */
+const SHA_RE = /^[0-9a-f]{7,40}$/i;
+const estSha = (v) => typeof v === 'string' && SHA_RE.test(v);
+function assertSha(v) {
+  if (!estSha(v)) throw new Error(t('err.task.replay-sha-invalid'));
+  return v;
+}
+
 const DOSSIER_SANS_HOOKS = path.join(DATA_DIR, 'git-sans-hooks');
 function durcissement() {
   try { fs.mkdirSync(DOSSIER_SANS_HOOKS, { recursive: true }); } catch { /* le -c suffit même absent */ }
@@ -87,6 +98,7 @@ function envGit(supplement = {}) {
   for (const [k, v] of Object.entries(process.env)) {
     if (ENV_GIT_NOMS.has(k) || ENV_GIT_PREFIXES.some((p) => k.startsWith(p))) env[k] = v;
   }
+  if (env.GIT_SSL_NO_VERIFY !== undefined && !require('../core/tlsnonsur').autorisee('GIT_SSL_NO_VERIFY')) delete env.GIT_SSL_NO_VERIFY;
   // Rien de ce qu'on configure plus bas ne doit venir d'ailleurs.
   for (const k of Object.keys(env)) if (/^GIT_CONFIG_(COUNT|KEY_|VALUE_)/.test(k)) delete env[k];
   env.GIT_TERMINAL_PROMPT = '0';             // jamais de demande de mot de passe : on ne la verrait pas
@@ -122,7 +134,104 @@ function argsDurcis(args) {
   return out;
 }
 
+/* LES SOUS-COMMANDES QUI PARLENT AU SERVEUR : elles seules sont rejouées sur un échec réseau passager
+   (`core/reessai.js`). Une commande locale qui échoue échouerait pareil la seconde fois. */
+const RESEAU = new Set(['fetch', 'clone', 'pull', 'push', 'ls-remote']);
+
+/* LES ADRESSES QU'UNE COMMANDE RÉSEAU VA JOINDRE (P7), RÉSOLUES PAR GIT LUI-MÊME — `insteadOf`, `pushurl`,
+   `pushInsteadOf`, groupes `remotes.<nom>`, `--all` : ce que git ouvrira vraiment, pas ce que la ligne de commande
+   en dit. Les options qui prennent une valeur sont sautées par sous-commande (`-u` est `--upload-pack` pour clone,
+   `--set-upstream` pour push). Une adresse introuvable vaut `null` : `controler(null)` la tient pour INDÉTERMINÉE —
+   hors liste, refusée sous `connexions: refuser`. Seulement appelée quand la politique tient une liste d'hôtes. */
+const AVEC_VALEUR = {
+  clone: ['-o', '--origin', '-b', '--branch', '-u', '--upload-pack', '--reference', '--reference-if-able', '--separate-git-dir',
+    '--depth', '--shallow-since', '--shallow-exclude', '-c', '--config', '--filter', '--server-option', '-j', '--jobs',
+    '--template', '--bundle-uri', '--ref-format'],
+  fetch: ['--upload-pack', '--depth', '--deepen', '--shallow-since', '--shallow-exclude', '-j', '--jobs', '--refmap', '-o',
+    '--server-option', '--negotiation-tip', '--filter', '--recurse-submodules-default'],
+  pull: ['--upload-pack', '--depth', '--deepen', '--shallow-since', '--shallow-exclude', '-j', '--jobs', '--refmap', '-o',
+    '--server-option', '--negotiation-tip', '--filter', '-s', '--strategy', '-X', '--strategy-option', '--cleanup'],
+  push: ['--repo', '--receive-pack', '--exec', '-o', '--push-option'],
+  'ls-remote': ['--upload-pack', '--sort', '-o', '--server-option'],
+};
+/** Les arguments positionnels d'une sous-commande, et les `-c` de `clone` (appliqués à sa première connexion). */
+function positionnels(sous, reste) {
+  const valeur = new Set(AVEC_VALEUR[sous] || []);
+  const pos = []; const config = []; let repo = null; let tout = false;
+  for (let k = 0; k < reste.length; k++) {
+    const a = reste[k];
+    if (a === '--') { pos.push(...reste.slice(k + 1)); break; }
+    if (a.startsWith('--repo=')) { repo = a.slice(7); continue; }
+    if (a === '--all' || a === '--multiple') { tout = true; continue; }
+    if (a.startsWith('-')) {
+      if (valeur.has(a)) {
+        const v = reste[k + 1];
+        if (sous === 'push' && a === '--repo') repo = v;
+        if (sous === 'clone' && (a === '-c' || a === '--config')) config.push('-c', v);
+        k += 1;
+      } else if (sous === 'clone' && a.startsWith('--config=')) config.push('-c', a.slice(9));
+      continue;
+    }
+    pos.push(a);
+  }
+  return { pos, repo, tout, config };
+}
+function adressesDistantes(args, i, cwd) {
+  const { spawnSync } = require('child_process');
+  const sous = String(args[i]);
+  const pre = args.slice(0, i).map(String);
+  const g = (extra, suite) => {
+    try {
+      const r = spawnSync('git', [...pre, ...extra, ...suite], { cwd: cwd || process.cwd(), encoding: 'utf8', timeout: 5000 });
+      return r.status === 0 ? r.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : null;
+    } catch { return null; }
+  };
+  const { pos, repo, tout, config } = positionnels(sous, args.slice(i + 1).map(String));
+  const push = sous === 'push';
+  const duDistant = (nom) => g([], ['remote', 'get-url', '--all', ...(push ? ['--push'] : []), '--', nom]);
+  const tous = () => { const l = g([], ['remote']); return l && l.length ? l.flatMap((n) => duDistant(n) || [null]) : [null]; };
+  // Une adresse (pas un distant) : réécrite comme git la réécrira (`insteadOf`, et `pushInsteadOf` pour push).
+  const deLAdresse = (u) => (push
+    ? g(['-c', `remote.__mergerie__.url=${u}`], ['remote', 'get-url', '--all', '--push', '__mergerie__'])
+    : g(config, ['ls-remote', '--get-url', '--', u])) || [null];
+  if (sous === 'clone') return pos.length ? deLAdresse(pos[0]) : [null];
+  if (tout) return tous();
+  const cible = repo || pos[0];
+  if (!cible) return tous();
+  const nommes = duDistant(cible);
+  if (nommes) return nommes;
+  const groupe = g([], ['config', '--get-all', `remotes.${cible}`]);
+  if (groupe && groupe.length) return groupe.join(' ').split(/\s+/).flatMap((n) => duDistant(n) || [null]);
+  return deLAdresse(cible);
+}
+/** P7 : contrôle des hôtes d'une commande git réseau (lève `POLITIQUE_HOTE` sous `reseau.connexions: refuser`). */
+function controlerReseau(args, cwd) {
+  const sortie = require('../core/sortie');
+  if (!sortie.liste()) return;
+  const i = indexSousCommande(args);
+  if (i === -1 || !RESEAU.has(String(args[i]))) return;
+  for (const url of adressesDistantes(args, i, cwd)) sortie.controler(url, 'git');
+}
+
 function run(cmd, args, opts = {}) {
+  const i = cmd === 'git' ? indexSousCommande(args) : -1;
+  const sous = i === -1 ? null : String(args[i]);
+  if (!sous || !RESEAU.has(sous)) return lancer(cmd, args, opts);
+  try { controlerReseau(args, opts.cwd); } catch (e) { return Promise.reject(e); }
+  /* Un clone raté laisse un dossier à moitié écrit, que le suivant refuserait (« already exists ») :
+     on l'efface avant de rejouer — seulement s'il n'existait pas avant le premier essai. */
+  const cible = sous === 'clone' ? path.resolve(opts.cwd || process.cwd(), String(args[args.length - 1])) : null;
+  const cibleExistait = cible ? fs.existsSync(cible) : true;
+  return avecReessais(() => lancer(cmd, args, opts), {
+    passager: gitPassager,
+    surRelance: ({ essai, total, attenteMs, erreur }) => {
+      if (opts.onLog) opts.onLog(t('git.retry.log', { cmd: `git ${sous}`, essai, total, s: Math.round(attenteMs / 1000), cause: String(erreur.message || erreur).split('\n').filter(Boolean).pop() || '' }));
+    },
+    avantRelance: () => { if (cible && !cibleExistait) fs.rmSync(cible, { recursive: true, force: true }); },
+  });
+}
+
+function lancer(cmd, args, opts = {}) {
   const onLog = opts.onLog;
   const secrets = opts.redactSecrets || [];
   return new Promise((resolve, reject) => {
@@ -191,7 +300,8 @@ function cloneDirFor(cfg, repo) {
 // Config TLS passée à git, alignée sur les réglages de l'API Node.
 function gitTlsArgs() {
   if (process.env.GITLAB_CA_CERT) return ['-c', `http.sslCAInfo=${process.env.GITLAB_CA_CERT}`];
-  if (process.env.GITLAB_INSECURE_TLS === '1') return ['-c', 'http.sslVerify=false'];
+  // Sous politique, ni `GITLAB_INSECURE_TLS` ni `GIT_SSL_NO_VERIFY` (retirés de l'environnement : `core/tlsnonsur.js`).
+  if (process.env.GITLAB_INSECURE_TLS === '1' && require('../core/tlsnonsur').autorisee('GITLAB_INSECURE_TLS')) return ['-c', 'http.sslVerify=false'];
   return [];
 }
 
@@ -248,20 +358,148 @@ async function nettoyerOrigines(cfg) {
 
 // Clone si absent, sinon fetch. Renvoie le chemin du clone.
 // Récupère/initialise les submodules (best-effort : n'échoue pas la review).
-async function updateSubmodules(dir, tls, secrets, onLog) {
+/* Les entrées `submodule.<nom>.url` d'une config, lues en `-z` : clé et valeur séparées au PREMIER saut de ligne,
+   enregistrements au NUL. Un nom de sous-module peut contenir un espace ou une barre : un découpage à l'espace lirait
+   une autre adresse que celle que git ouvrira. Un enregistrement illisible est une erreur, pas une entrée ignorée. */
+function entreesUrl(sortie) {
+  const out = [];
+  for (const rec of String(sortie || '').split('\0').filter(Boolean)) {
+    const i = rec.indexOf('\n');
+    if (i < 0) throw new Error('adresse de sous-module illisible');
+    const cle = rec.slice(0, i);
+    const m = /^submodule\.(.+)\.url$/s.exec(cle);
+    if (!m) throw new Error('adresse de sous-module illisible');
+    out.push({ nom: m[1], url: rec.slice(i + 1) });
+  }
+  return out;
+}
+
+/* Les déclarations `submodule.<nom>.<champ>` d'une config lue en `-z`, groupées par nom : chaque champ garde TOUTES
+   ses valeurs (un `.gitmodules` peut répéter une clé ; git ne prendrait que la dernière). Le champ est après le DERNIER
+   point — un nom peut en contenir. */
+function declarationsSousModules(sortie) {
+  const parNom = new Map();
+  for (const rec of String(sortie || '').split('\0').filter(Boolean)) {
+    const i = rec.indexOf('\n');
+    const cle = i < 0 ? rec : rec.slice(0, i);
+    const m = /^submodule\.(.+)\.([^.]+)$/s.exec(cle);
+    if (!m) throw new Error('déclaration de sous-module illisible');
+    const d = parNom.get(m[1]) || {};
+    (d[m[2].toLowerCase()] = d[m[2].toLowerCase()] || []).push(i < 0 ? '' : rec.slice(i + 1));
+    parNom.set(m[1], d);
+  }
+  return parNom;
+}
+
+/* LES SOUS-MODULES D'UN WORKTREE QU'ON PEUT PRÉPARER AVEC LES MOYENS DE MERGERIE (jeton de forge, certificat). Le
+   `.gitmodules` du worktree vient de la branche vérifiée, donc de son auteur : un sous-module qu'il ajoute, redirige ou
+   déplace pourrait faire aller chercher, avec le jeton de l'opérateur, un autre projet que le code de la branche lirait.
+   N'est donc préparé que ce que la BRANCHE PAR DÉFAUT déclare À L'IDENTIQUE :
+   — la référence de confiance est `origin/HEAD` et elle seule (jamais le HEAD du clone) : introuvable, rien n'est
+     préparé ; sans `.gitmodules` sur elle, rien non plus ;
+   — un nom n'est retenu qu'avec UNE adresse et UN chemin, des deux côtés, égaux ; un chemin déclaré deux fois est
+     écarté ; le chemin doit être un gitlink (mode 160000) de l'index du worktree — il sera passé en pathspec littéral.
+   Rend les chemins approuvés et les noms écartés. */
+async function sousModulesApprouves(dir, cloneDir) {
+  const lireDecl = async (cwd, args) => declarationsSousModules(await lancerSimple(cwd, ['config', '-z', ...args, '--get-regexp', '^submodule\\.']).catch((e) => {
+    if (e.code === 1) return ''; throw e;
+  }));
+  const ici = await lireDecl(dir, ['-f', '.gitmodules']);
+  const tous = [...ici.keys()];
+  const ancre = await lancerSimple(cloneDir, ['rev-parse', '--verify', '-q', 'refs/remotes/origin/HEAD^{commit}']).catch(() => '');
+  if (!ancre.trim()) return { chemins: [], ecartes: tous };
+  const aDesSousModules = await lancerSimple(cloneDir, ['cat-file', '-e', `${ancre.trim()}:.gitmodules`]).then(() => true, () => false);
+  const fiable = aDesSousModules ? await lireDecl(cloneDir, ['--blob', `${ancre.trim()}:.gitmodules`]) : new Map();
+  const unique = (d, champ) => (d && Array.isArray(d[champ]) && d[champ].length === 1 ? d[champ][0] : null);
+  const parChemin = new Map();
+  for (const d of ici.values()) for (const p of d.path || []) parChemin.set(p, (parChemin.get(p) || 0) + 1);
+  const chemins = []; const ecartes = [];
+  for (const [nom, d] of ici) {
+    const f = fiable.get(nom);
+    const url = unique(d, 'url'); const chemin = unique(d, 'path');
+    const ok = f && url != null && chemin && url === unique(f, 'url') && chemin === unique(f, 'path') && parChemin.get(chemin) === 1;
+    if (!ok) { ecartes.push(nom); continue; }
+    const idx = await lancerSimple(dir, ['--literal-pathspecs', 'ls-files', '-s', '-z', '--', chemin]).catch(() => '');
+    const lignes = idx.split('\0').filter(Boolean);
+    if (lignes.length !== 1 || !lignes[0].startsWith('160000 ') || lignes[0].slice(lignes[0].indexOf('\t') + 1) !== chemin) { ecartes.push(nom); continue; }
+    chemins.push(chemin);
+  }
+  return { chemins, ecartes };
+}
+// Une commande git en lecture, sa sortie brute (`code` sur l'erreur, pour distinguer « rien trouvé » d'un échec).
+function lancerSimple(cwd, args) {
+  return new Promise((resolve, reject) => {
+    require('child_process').execFile('git', argsDurcis(args), { cwd, env: envGit(), maxBuffer: 1 << 20, timeout: 10000 }, (err, stdout) => {
+      if (err) { err.code = typeof err.code === 'number' ? err.code : -1; return reject(err); }
+      resolve(stdout);
+    });
+  });
+}
+
+/* `chemins` : ne préparer que ces sous-modules-là (un worktree de vérificateur : `sousModulesApprouves`). */
+async function updateSubmodules(dir, tls, secrets, onLog, { chemins = null } = {}) {
+  /* SANS `.gitmodules`, RIEN À FAIRE — et rien à lancer. `submodule sync` puis `update --init` coûtaient ~270 ms à
+     chaque `ensureRepo` d'un dépôt qui n'a aucun sous-module (le premier lance à lui seul une dizaine de processus git),
+     soit les trois quarts du temps git d'une chaîne de validation. Le fichier du parent est la seule source de
+     sous-modules que ces deux commandes lisent : son absence les rend sans effet. */
+  if (!fs.existsSync(path.join(dir, '.gitmodules'))) return;
+  /* P7 : les adresses des sous-modules, sous la politique, AVANT que git ne les joigne — il les ouvre lui-même. */
+  const sortie = require('../core/sortie');
+  if (sortie.liste()) {
+    /* RÉSOLUES PAR GIT, sans réseau : `submodule init` puis `sync` écrivent dans `.git/config` l'adresse ABSOLUE de
+       chaque sous-module (une relative `../../x` est résolue contre le distant, et peut changer d'hôte), lue ensuite,
+       puis réécrite comme git la réécrira (`insteadOf`). Une adresse refusée ou illisible : `deinit`, sans sous-modules
+       — mieux vaut sans eux qu'une adresse non vue. */
+    const { spawnSync } = require('child_process');
+    const g = (a) => spawnSync('git', [...tls, ...a], { cwd: dir, encoding: 'utf8', timeout: 10000 });
+    try {
+      const lit = chemins ? ['--literal-pathspecs'] : [];
+      const portee = chemins ? ['--', ...chemins] : [];
+      if (g([...lit, 'submodule', 'init', ...portee]).status !== 0 || g([...lit, 'submodule', 'sync', ...portee]).status !== 0) throw new Error('.gitmodules illisible');
+      const r = g(['config', '--local', '-z', '--get-regexp', '^submodule\\..*\\.url$']);
+      if (r.status !== 0 && r.status !== 1) throw new Error('adresses illisibles');
+      for (const { url } of entreesUrl(r.stdout)) {
+        const u = g(['ls-remote', '--get-url', '--', url]);
+        sortie.controler(u.status === 0 ? u.stdout.trim() : null, 'git');
+      }
+    } catch (e) {
+      g(['submodule', 'deinit', '--all', '-f']);
+      onLog(`⚠ submodules : ${e.message} (on continue sans)`);
+      return;
+    }
+  }
   onLog(t('log.git.submodules'));
   try {
     /* PREMIER NIVEAU SEULEMENT. Le `.gitmodules` vient de la branche relue — donc de son auteur —
        et chaque niveau récursif est une liste d'adresses de plus qu'on irait chercher sans les
        avoir vues. Les transports dangereux sont de toute façon refusés par le durcissement. */
-    await run('git', [...tls, 'submodule', 'sync'], { cwd: dir, onLog, redactSecrets: secrets });
-    await run('git', [...tls, 'submodule', 'update', '--init'], { cwd: dir, onLog, redactSecrets: secrets });
+    // Chemins approuvés passés LITTÉRALEMENT : ni joker, ni magie de pathspec venue d'un `.gitmodules`.
+    const lit = chemins ? ['--literal-pathspecs'] : [];
+    const portee = chemins ? ['--', ...chemins] : [];
+    await run('git', [...tls, ...lit, 'submodule', 'sync', ...portee], { cwd: dir, onLog, redactSecrets: secrets });
+    await run('git', [...tls, ...lit, 'submodule', 'update', '--init', ...portee], { cwd: dir, onLog, redactSecrets: secrets });
   } catch (e) {
     onLog(`⚠ submodules : ${String(e.message).split('\n')[0]} (on continue sans)`);
   }
 }
 
-async function ensureRepo(cfg, repo, onLog = () => {}) {
+/* UN SEUL `ensureRepo` À LA FOIS PAR CLONE. Un job, la relecture des retouches en arrière-plan, la visionneuse
+   appellent tous `ensureRepo` sur le même dossier, sans se connaître. Deux `remote set-url` simultanés se
+   disputent `.git/config.lock` (« could not lock config file … File exists ») et le second échoue — le projet
+   tombait en erreur ; deux fetch simultanés se disputent de même les refs. Le second appel attend la fin du
+   premier, puis fait le sien : il lui faut un état relu APRÈS sa demande, pas celui d'un fetch déjà parti. */
+const clonesEnCours = new Map();
+function ensureRepo(cfg, repo, onLog = () => {}) {
+  let dir;
+  try { dir = cloneDirFor(cfg, repo); } catch (e) { return Promise.reject(e); }   // rejet, comme avant, jamais un throw
+  const avant = clonesEnCours.get(dir) || Promise.resolve();
+  const suite = avant.catch(() => {}).then(() => ensureRepoSeul(cfg, repo, onLog));
+  clonesEnCours.set(dir, suite);
+  suite.finally(() => { if (clonesEnCours.get(dir) === suite) clonesEnCours.delete(dir); }).catch(() => {});
+  return suite;
+}
+
+async function ensureRepoSeul(cfg, repo, onLog) {
   const dir = cloneDirFor(cfg, repo);
   const gitDir = path.join(dir, '.git');
   const url = cloneUrl(cfg, repo);
@@ -841,6 +1079,8 @@ async function ensureCleanWorktree(cwd, onLog = () => {}) {
 }
 
 module.exports = {
+  controlerReseau, updateSubmodules, sousModulesApprouves, entreesUrl, declarationsSousModules,
+  estSha, assertSha,
   estPropre,
   premiersParents, brancheDuTag,
   diffDeuxArbres,

@@ -42,7 +42,10 @@
 .agent-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .agent-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .agent-desc { font-size: var(--fs-sm); }
-.agent-knowledge { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.agent-knowledge { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--muted); }
+.agent-k-meta { color: var(--muted); }
+.agent-k-sep { color: var(--line); }
+.agent-k-signal { color: var(--amber-text, var(--amber)); font-weight: 600; }
 .agent-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 /* L'âge est un BOUTON : il ouvre les commits qui ont vieilli la carte. Il n'a ni cadre ni
    fond — un badge cliquable, pas un bouton de plus dans une ligne qui en compte déjà dix —
@@ -117,6 +120,21 @@
 .task-filters > div { flex: 1 1 220px; min-width: 0; }
 /* Même hauteur pour la recherche et le filtre : 40 px contre 38, les bords ne s'alignaient pas. */
 .task-filters > .search, .task-filters .combo > input { height: 38px; box-sizing: border-box; margin: 0; padding-block: 0; }
+
+/* Plein écran de la connaissance : la boîte occupe la fenêtre, la colonne de lecture prend toute la hauteur. */
+.agents-plein-btn { display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; margin: -6px -6px 0 0; border-radius: var(--radius);
+  background: var(--panel); border: 1px solid transparent; color: var(--muted); cursor: pointer; }
+.agents-plein-btn:hover { border-color: var(--line); background: var(--panel2); color: var(--text); }
+.modal-box > h3.agents-titre-outils { padding-right: 30px; }
+.modal:has(> .knowledge-plein) { padding: 0; overflow: hidden; }
+.modal-box.modal-lg.knowledge-plein { position: fixed; inset: 0; width: auto; max-width: none; max-height: none; border-radius: 0;
+  display: flex; flex-direction: column; overflow: hidden; }
+.knowledge-plein .knowledge-split { flex: 1 1 auto; min-height: 0; }
+.knowledge-plein .knowledge-versions,
+.modal-box.knowledge-plein .knowledge-main,
+.modal-box.knowledge-plein .knowledge-main:has(> #knowledgeWf:not([hidden])) { max-height: none; }
+.knowledge-plein .knowledge-main > textarea { min-height: calc(100vh - 220px); }
 
 @media (max-width: 640px) {
   .knowledge-split { flex-direction: column; }

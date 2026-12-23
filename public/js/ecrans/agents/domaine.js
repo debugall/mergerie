@@ -17,6 +17,7 @@ let knowledgeCarte = null; // la carte de la version affichée, pour l'export
 async function ouvrirDomainModal() {
   await loadRepoOptions();
   $('#domainSubject').value = '';
+  $('#domainName').value = '';
   $('#domainWorkflows').checked = true;
   /* Une branche par dépôt, en combo à recherche ; vide = branche par défaut. Hors du `<label>` :
      un clic dans le combo ne doit pas cocher le dépôt. */
@@ -26,10 +27,13 @@ async function ouvrirDomainModal() {
     + `<div class="muted" data-no-match hidden>${esc(tr('agents.skills.no-match'))}</div>`;
   wireCombo($('#domainRepos'), 'dom-branch', chargerBranchesAgent);
   $('#domainModal').hidden = false;
-  $('#domainSubject').focus();
+  $('#domainName').focus();
 }
 
 onEl($('#btnNewDomainAgent'), 'click', ouvrirDomainModal);
+/* CE QUI EST COCHÉ, AU-DESSUS DE LA LISTE. Cocher remontait le dépôt en tête : la ligne sautait sous le curseur et
+   l'on perdait sa place à chaque case. La liste ne bouge plus ; le résumé montre la sélection (core/selection.js). */
+selectionCochee($('#domainReposBox'), { ligne: '.agent-repo-row', coche: '.dom-repo' });
 onEl($('#domainCancel'), 'click', () => { $('#domainModal').hidden = true; });
 onEl($('#domainForm'), 'submit', async (e) => {
   e.preventDefault();
@@ -39,7 +43,7 @@ onEl($('#domainForm'), 'submit', async (e) => {
     repo_id: Number(c.value), branch: c.closest('.agent-repo-row').querySelector('.dom-branch').value,
   }));
   try {
-    await busy($('#domainStart'), () => api('/agents/domain', { method: 'POST', body: { subject, repos, workflows: $('#domainWorkflows').checked } }));
+    await busy($('#domainStart'), () => api('/agents/domain', { method: 'POST', body: { subject, name: $('#domainName').value.trim(), repos, workflows: $('#domainWorkflows').checked } }));
     $('#domainModal').hidden = true;
     toast(tr('agents.domain.started'));
     // La cartographie est une session comme une autre : on va la regarder tourner.
@@ -64,6 +68,7 @@ async function ouvrirConnaissance(a, { pending = false } = {}) {
       ${v.workflows ? `<span class="badge">${esc(tr('agents.wf.badge', { n: v.workflows.workflows, count: v.workflows.workflows }))}</span>` : ''}
     </button>`).join('') || `<div class="muted">${esc(tr('agents.knowledge.none'))}</div>`;
   const choisie = pending ? (vs.find((v) => v.status === 'pending') || vs[0]) : (vs.find((v) => v.status === 'active') || vs[0]);
+  connaissancePleinEcran(false);   // chaque ouverture repart à la taille normale
   $('#knowledgeModal').hidden = false;
   if (choisie) await montrerVersion(choisie.version);
 }
@@ -151,6 +156,30 @@ function diffLignesHtml(avant, apres) {
 }
 
 onEl($('#knowledgeClose'), 'click', () => { $('#knowledgeModal').hidden = true; });
+
+/* PLEIN ÉCRAN de la connaissance : la fenêtre perd sa marge et ses plafonds de hauteur, le document (ou les
+   workflows, ou le diff) prend toute la place. Échap en sort AVANT de fermer la fenêtre. */
+const connaissanceEnPlein = () => !!$('#knowledgeModal > .modal-box.knowledge-plein');
+function connaissancePleinEcran(plein) {
+  const boite = $('#knowledgeModal > .modal-box');
+  const b = $('#knowledgeFullscreen');
+  if (!boite || !b) return;
+  boite.classList.toggle('knowledge-plein', plein);
+  const lib = tr(plein ? 'agents.knowledge.fullscreen-exit' : 'agents.knowledge.fullscreen');
+  b.title = lib;
+  b.setAttribute('aria-label', lib);
+  b.setAttribute('aria-pressed', plein ? 'true' : 'false');
+  b.innerHTML = `<svg class="ico ico-sm"><use href="#i-${plein ? 'shrink' : 'expand'}"/></svg>`;
+  window.dispatchEvent(new Event('resize'));   // les diagrammes de workflows se recadrent
+}
+onEl($('#knowledgeFullscreen'), 'click', () => connaissancePleinEcran(!connaissanceEnPlein()));
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || $('#knowledgeModal').hidden || !connaissanceEnPlein()) return;
+  if ($$('.modal').filter((m) => !m.hidden).pop() !== $('#knowledgeModal')) return;   // une fenêtre par-dessus : c'est elle qu'Échap ferme
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  connaissancePleinEcran(false);
+});
 onEl($('#knowledgeVersions'), 'click', (e) => {
   const b = e.target.closest('.knowledge-version');
   if (b) montrerVersion(Number(b.dataset.id));

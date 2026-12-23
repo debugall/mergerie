@@ -29,6 +29,7 @@ const assert = require('node:assert/strict');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const ecrire = (p, texte) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, texte, 'utf8'); };
@@ -49,9 +50,9 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
   const aller = async (kind) => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+    await ongletSessions(page, kind);
     await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`)
-      .classList.contains('active'), kind);
+      .classList.contains('active'), ongletDe(kind));
   };
   const ouvrir = async (kind) => {
     await aller(kind);
@@ -155,13 +156,14 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
 
   const ATTENDU = {
     //                  dépôts local  avert. codeOnly commit agent jira  avancé skills
+    // La colonne « agent » est la connaissance de domaine à joindre : la ligne Agent ne se montre que pour un run d'agent.
     code: [true, false, false, true, true, true, true, true, true],
     explore: [true, false, false, false, false, true, true, true, true],
-    local: [false, true, true, true, false, false, true, true, true],
+    local: [false, true, true, true, false, true, true, true, true],
     ask: [false, false, false, false, false, false, false, false, false],
   };
   const BLOCS = ['#taskReposWrap', '#taskLocalWrap', '#taskLocalWarn', '#codeOnlyFields', '#taskCommitRow',
-    '#taskAgentRow', '#taskJiraRow', '#taskAdvanced', '#taskSkillsRow'];
+    '#taskConnaissanceRow', '#taskJiraRow', '#taskAdvanced', '#taskSkillsRow'];
 
   for (const [kind, attendu] of Object.entries(ATTENDU)) {
     test(`${kind} : la modale montre ce qui sert à cette saveur, et rien d’autre`, async () => {
@@ -299,6 +301,19 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     await fermer();
   });
 
+  /* UNE BRANCHE QUI EXISTE SUR LE DÉPÔT : une information — elle sera reprise, pas recréée —, jamais un blocage. */
+  test('codage : une branche existante sur le dépôt est annoncée reprise, la note suit la saisie', async () => {
+    await ouvrir('code');
+    const champ = lignes().nth(0).locator('.t-branch');
+    await champ.fill('develop');
+    const note = page.locator('#targetRows .target-row').nth(0).locator('.t-branch-existe');
+    await note.waitFor();
+    assert.match(await note.textContent(), /reprise|picked up/);
+    await champ.fill('ai/neuve-de-zero');
+    await note.waitFor({ state: 'detached' });
+    await fermer();
+  });
+
   /* ------------------------------------------------------------ vérificateur ---- */
 
   test('codage : le vérificateur ne se propose que s’il couvre tous les dépôts, et coche l’auto-push', async () => {
@@ -431,6 +446,9 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     // UN seul vérificateur couvre le seul dépôt : il se choisit d'office, l'auto-push avec lui.
     await page.waitForFunction((v) => document.querySelector('#taskVerifier').value === String(v), verif.id);
     assert.equal(await page.locator('#taskForm [name="auto_push"]').isChecked(), true);
+    /* « L'IA peut poser des questions » part cochée d'office, et le dry-run pose alors sa question au premier
+       passage : on la décoche, ce test juge le codage, pas la file des questions. */
+    await page.locator('#taskForm [name="ask_questions"]').setChecked(false);
     await page.locator('#taskSubmit').click();
     await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
     await attendreServeur(async () => jobs() > avantJobs, 'un job est mis en file');
@@ -580,6 +598,9 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
       { fn: () => document.querySelector('#taskLocalDirRows .cb-search').value === 'docs' },
     );
     await page.locator('#taskPrompt').fill('Écrire la doc');
+    /* « L'IA peut poser des questions » part cochée d'office, et le dry-run pose alors sa question au premier
+       passage : on la décoche, ce test juge le codage, pas la file des questions. */
+    await page.locator('#taskForm [name="ask_questions"]').setChecked(false);
     await page.locator('#taskSubmit').click();
     await attendreServeur(async () => compte('local_task') === avant + 1, 'la session hors dépôt est créée');
     const id = derniere('local_task').id;
@@ -651,7 +672,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
 
     // L'édition relit tout, y compris les cases figées.
     await aller('local');
-    const carte = `#localList .card[data-local="${id}"]`;
+    const carte = `#taskList .card[data-local="${id}"]`;
     await page.waitForSelector(carte);
     await page.locator(`${carte} [data-ledit]`).click();
     await page.waitForSelector('#taskModal:not([hidden])');
@@ -684,13 +705,13 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
       .run({ ...patch, id: ligne });
     poser({ branch: 'feature/PROJ-9-rangement', git_status: 'pushed', mr_iid: 12, mr_url: 'https://gitlab.test/grp/x/-/merge_requests/12', git_note: null });
     await aller('local');
-    const ligneDossier = `#localList .card[data-local="${id}"] .target-line`;
+    const ligneDossier = `#taskList .card[data-local="${id}"] .target-line`;
     await page.waitForSelector(`${ligneDossier} a[href$="/merge_requests/12"]`);
     assert.match(await page.locator(ligneDossier).first().textContent(), /feature\/PROJ-9-rangement/);
     assert.match(await page.locator(`${ligneDossier} a`).first().textContent(), /MR !12/);
 
     poser({ mr_iid: null, mr_url: null, git_note: 'no-repo' });
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await aller('local');
     await page.waitForFunction(([sel, txt]) => document.querySelector(sel)
       && document.querySelector(sel).textContent.includes(txt), [ligneDossier, await tr('local.git.note.no-repo')]);
@@ -710,7 +731,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
       route.fulfill({ status: 200, contentType: 'application/json', body: '{"id":0,"status":"queued"}' });
     });
     await aller('local');
-    const carte = (id) => `#localList .card[data-local="${id}"]`;
+    const carte = (id) => `#taskList .card[data-local="${id}"]`;
     await page.waitForSelector(`${carte(avec.id)} [data-lconverge]`);
     await page.waitForSelector(carte(sans.id));
     assert.equal(await page.locator(`${carte(sans.id)} [data-lconverge]`).count(), 0, 'sans branche, pas de convergence');
@@ -843,7 +864,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
   test('hors dépôt : modifier relit le répertoire et les projets, et enregistre', async () => {
     const id = app.db.prepare("SELECT id FROM local_task WHERE label = 'Rangement'").get().id;
     await aller('local');
-    const carte = `#localList .card[data-local="${id}"]`;
+    const carte = `#taskList .card[data-local="${id}"]`;
     await page.waitForSelector(carte);
     await page.locator(`${carte} [data-ledit]`).click();
     await page.waitForSelector('#taskModal:not([hidden])');

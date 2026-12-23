@@ -32,6 +32,24 @@
 .brief-clickable { cursor: pointer; }
 .brief-clickable:hover { background: var(--panel2); }
 .brief-activity { margin: 0; color: var(--muted); }
+/* « À faire maintenant » : les cinq lignes qui réclament un geste, mises en avant ; le reste se
+   lit en compteurs qui déplient leur section. */
+.brief-now { padding: 12px 14px 6px; border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: var(--r-md); background: var(--panel); }
+.brief-now-calme { display: flex; align-items: center; gap: 8px; margin: 0 0 18px; }
+.brief-reste { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; }
+.brief-reste-titre { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
+.brief-reste-chips { display: contents; }
+.brief-chip-n { font-variant-numeric: tabular-nums; font-weight: var(--fw-bold); }
+.brief-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.brief-filtre { margin: 0; }
+/* La pastille « À faire » de l'en-tête, et son panneau. */
+.notes-afaire { position: relative; }
+#aFaireBtn.notes-afaire-actif { color: var(--amber-text, var(--amber)); }
+#aFaireBtn.notes-afaire-actif .activite-n { color: inherit; }
+.notes-afaire-panel { width: min(520px, calc(100vw - 32px)); }
+.notes-afaire-lignes { max-width: none; padding: 0 var(--s-2); }
+.notes-afaire-lignes .brief-item { font-size: var(--fs-sm); }
 
 /* ---- todos ---- */
 .todo-quick { flex: 1 1 320px; min-width: 200px; height: 38px; padding: 8px 12px; font: inherit;
@@ -218,3 +236,6 @@
 .brief-item > .btn:not(.brief-hide) { order: 2; }
 .notes-periode-banner > .brief-hide { order: 1; }
 .notes-periode-banner > .btn:not(.brief-hide) { order: 2; }
+/* La croix d'une section de plugin, dans son titre : visible au survol de la section. */
+.brief-sec h3 > .spacer { flex: 1; }
+.brief-sec:hover > h3 > .brief-hide { opacity: .8; }

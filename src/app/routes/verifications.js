@@ -101,6 +101,11 @@ app.get('/api/verifications/:id', wrap((req, res) => {
   if (!v) throw new Error(t('err.verify.not-found'));
   res.json(detailVerification(v));
 }));
+/* LE RAPPORT EST OUVERT : un échec vu n'a plus besoin de todo pour le rappeler. Un POST à part plutôt
+   qu'un effet du GET : relire un rapport (rafraîchissement, test, autre écran) ne doit rien cocher. */
+app.post('/api/verifications/:id/seen', wrap((req, res) => {
+  res.json({ ok: true, closed: verifyrun.todosVues(Number(req.params.id)) });
+}));
 /* LE CORPS PRÉ-REMPLI, tel qu'il partirait. Pas de composition côté écran : ce qui s'affiche
    dans la modale doit être exactement ce que la publication automatique enverrait, sinon relire
    avant de publier ne prouve rien. */
@@ -361,10 +366,10 @@ app.post('/api/verifications/:id/relaunch', wrap((req, res) => {
   const mrIds = [...new Set(avant.map((c) => c.mr_id).filter(Boolean))];
   // Un dépôt pris tel quel (chaîne de validation, hors session) le reste à la relance : relu là où il est, pas rapatrié.
   const telsQuels = avant.filter((c) => c.tel_quel).map((c) => ({ repo_id: c.repo_id, mr_id: null, head_sha: null, base_sha: null,
-    branch: null, tag: null, mode: 'worktree', tel_quel: true, workdir: c.workdir || null }));
+    branch: null, tag: null, mode: 'worktree', tel_quel: true, workdir: c.workdir || null, ...(c.global_seul ? { global_seul: true } : {}) }));
   const autres = avant.filter((c) => !c.tel_quel);
   const cibles = mrIds.length ? ciblesDepuisMrs(mrIds)
-    : [...(autres.length ? ciblesDepuisBranches(autres.map((c) => (c.tag ? { repo_id: c.repo_id, tag: c.tag } : { repo_id: c.repo_id, branch: c.branch }))) : []), ...telsQuels];
+    : require('../../jobs/chaine-verif').ciblesDeRelance(v, [...(autres.length ? ciblesDepuisBranches(autres.map((c) => (c.tag ? { repo_id: c.repo_id, tag: c.tag } : { repo_id: c.repo_id, branch: c.branch }))) : []), ...telsQuels]);
   const verifier = verifierPour(cibles, v.verifier_id);
   let positions = null;
   try { positions = v.positions_json ? JSON.parse(v.positions_json) : null; } catch { positions = null; }

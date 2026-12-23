@@ -13,6 +13,7 @@ const http = require('http');
 function freshState() {
   return {
     token: 'test-token',
+    tokenInfo: null,         // /personal_access_tokens/self : { scopes, expires_at, name } ; null = 404 (GitLab ancien)
     projects: [],            // [{ id, path_with_namespace, name_with_namespace, http_url_to_repo, ssh_url_to_repo }]
     mrs: {},                 // project -> [mr]
     branches: {},            // project -> [{ name, default, protected, merged, commit:{ id, committed_date, author_name } }]
@@ -30,6 +31,8 @@ function freshState() {
     approvals: {},           // `${project}!${iid}` -> [username] (qui a approuvé)
     awards: {},              // `${project}!${iid}` -> [{ id, name, user:{ username } }] (award emoji : 👍 = `thumbsup`)
     pipelines: {},           // `${project}!${iid}` -> [{ id, status, web_url }] (le plus récent d'abord)
+    pipelineJobs: {},        // id de pipeline -> [{ id, name, stage, status, duration, web_url, allow_failure }]
+    jobTraces: {},           // id de job -> texte brut du journal (`/jobs/:id/trace`)
     changes: {},             // `${project}!${iid}` -> [{ new_path }]
     mrCommits: {},           // `${project}!${iid}` -> [{ id }] rendus par /merge_requests/:iid/commits (le plus récent d'abord)
     jiraIssues: {},          // KEY -> { key, fields }
@@ -83,6 +86,7 @@ function handleGitlab(req, res, pathname, query, body) {
   let m;
   // Compte associé au jeton — sert à savoir quels commentaires sont les miens.
   if (seg === '/user') return json(res, 200, { id: 1, username: 'testeur', name: 'Testeur' });
+  if (seg === '/personal_access_tokens/self') return state.tokenInfo ? json(res, 200, state.tokenInfo) : json(res, 404, { message: '404 Not Found' });
   // GET /projects (liste des projets accessibles)
   if (seg.startsWith('/projects?') || seg === '/projects') return json(res, 200, paged(state.projects));
 
@@ -103,7 +107,10 @@ function handleGitlab(req, res, pathname, query, body) {
     const all = mrsOf().filter((x) => !wanted || wanted === 'all' || x.state === wanted);
     // Comme GitLab, `upvotes` compte aussi les 👍 posés par award emoji.
     const pouces = (x) => (state.awards[`${project}!${x.iid}`] || []).filter((a) => a.name === 'thumbsup').length;
-    return json(res, 200, paged(all.map((x) => (pouces(x) ? { ...x, upvotes: (Number(x.upvotes) || 0) + pouces(x) } : x))));
+    /* Comme GitLab, chaque merge request dit de quel projet elle vient et vers lequel elle va : même projet sauf si
+       le test pose autre chose (un fork, ou `null` pour une réponse qui ne le dit pas). */
+    const avecProjets = (x) => ({ source_project_id: 1, target_project_id: 1, ...x });
+    return json(res, 200, paged(all.map((x) => avecProjets(pouces(x) ? { ...x, upvotes: (Number(x.upvotes) || 0) + pouces(x) } : x))));
   }
   if (rest === '/merge_requests' && req.method === 'POST') {
     // GitLab refuse une 2e MR ouverte sur la même branche source (409). Le mock doit
@@ -236,6 +243,46 @@ function handleGitlab(req, res, pathname, query, body) {
   if (rest === '/events' && req.method === 'GET') {
     const action = query.get('action');
     return json(res, 200, paged((state.events[project] || []).filter((e) => !action || e.action_name === action)));
+  }
+  /* Les jobs d'un pipeline, et le journal brut d'un job (du texte, pas du JSON) : la CI en détail. */
+  m = /^\/pipelines\/(\d+)\/jobs$/.exec(rest);
+  if (m && req.method === 'GET') return json(res, 200, paged(state.pipelineJobs[m[1]] || []));
+  /* Les gestes sur la CI : comme GitLab, relancer un pipeline ne reprend que ses jobs en échec ou annulés,
+     l'annuler arrête ce qui tourne ou attend ; un job se relance fini, s'annule en cours, se lance manuel. */
+  const pipelineParId = (id) => Object.values(state.pipelines).flat().find((x) => String(x.id) === String(id));
+  m = /^\/pipelines\/(\d+)\/(retry|cancel)$/.exec(rest);
+  if (m && req.method === 'POST') {
+    const p = pipelineParId(m[1]);
+    if (!p) return json(res, 404, { message: '404 Not found' });
+    for (const j of state.pipelineJobs[m[1]] || []) {
+      if (m[2] === 'retry' && ['failed', 'canceled'].includes(j.status)) j.status = 'pending';
+      if (m[2] === 'cancel' && ['running', 'pending', 'created'].includes(j.status)) j.status = 'canceled';
+    }
+    p.status = m[2] === 'retry' ? 'running' : 'canceled';
+    return json(res, 201, p);
+  }
+  m = /^\/jobs\/(\d+)\/(retry|cancel|play)$/.exec(rest);
+  if (m && req.method === 'POST') {
+    const j = Object.values(state.pipelineJobs).flat().find((x) => String(x.id) === m[1]);
+    if (!j) return json(res, 404, { message: '404 Not found' });
+    const permis = { retry: ['failed', 'success', 'canceled'], cancel: ['running', 'pending'], play: ['manual'] }[m[2]];
+    if (!permis.includes(j.status)) return json(res, 400, { message: `400 job is ${j.status}` });
+    j.status = m[2] === 'cancel' ? 'canceled' : 'pending';
+    return json(res, 201, j);
+  }
+  /* Un nouveau pipeline sur une ref : il rejoint la liste de la MR dont c'est la branche (le plus récent d'abord). */
+  if (rest === '/pipeline' && req.method === 'POST') {
+    const mr = mrsOf().find((x) => x.source_branch === body.ref);
+    if (!mr) return json(res, 400, { message: { base: ['Reference not found'] } });
+    const p = { id: 7000 + state.calls.length, status: 'pending', ref: body.ref, sha: mr.sha, web_url: `https://gitlab.test/${project}/-/pipelines/new`, variables: body.variables || [] };
+    (state.pipelines[`${project}!${mr.iid}`] = state.pipelines[`${project}!${mr.iid}`] || []).unshift(p);
+    return json(res, 201, p);
+  }
+  m = /^\/jobs\/(\d+)\/trace$/.exec(rest);
+  if (m && req.method === 'GET') {
+    if (!(m[1] in state.jobTraces)) return json(res, 404, { message: '404 Not found' });
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end(state.jobTraces[m[1]]);
   }
   /* Un pipeline par son id : c'est lui qui porte `coverage` (la liste d'une MR ne la porte pas). */
   m = /^\/pipelines\/(\d+)$/.exec(rest);

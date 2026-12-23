@@ -10,6 +10,7 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { startApp } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 let chromium = null;
 let dispo = false;
@@ -38,7 +39,7 @@ describe('Sessions : la liste par tranches', { skip: dispo ? false : 'chromium a
     page = await navigateur.newPage({ viewport: { width: 1400, height: 900 } });
     await page.goto(app.base);
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
   });
   after(async () => {
     if (navigateur) await navigateur.close();
@@ -60,7 +61,7 @@ describe('Sessions : la liste par tranches', { skip: dispo ? false : 'chromium a
   test('changer de sous-onglet repart d’une tranche', async () => {
     await page.locator('#tab-task .subnav [data-kind="explore"]').click();
     await attendreCartes(1);
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await attendreCartes(40);
   });
 

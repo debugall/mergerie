@@ -24,10 +24,16 @@ async function loadVerifiers() {
      blocs que si le formulaire est fermé. */
   const f = $('#verifierForm');
   if (!f || f.hidden) {
+    renderVerifierModeBox();
     renderVerifierGroupBox();
     renderVerifierRepoBox();
     renderCommandList([]);
     appliquerKind();
+  } else if (localRoots.length && !$('#verifierRepoBox .vr-local-combo')) {
+    /* Ouvert AVANT que les répertoires locaux soient revenus, le formulaire a dessiné ses lignes sans le
+       combo qui y pioche, et rien ne les redessinait : on les refait en gardant ce qui est coché et saisi. */
+    renderVerifierRepoBox($$('#verifierRepoBox .vr-row').filter((row) => $('.vr-pick', row).checked)
+      .map((row) => ({ repo_id: Number(row.dataset.repo), workdir: $('.vr-workdir', row).value.trim() || null })));
   }
   renderVerifierList();
 }
@@ -45,23 +51,49 @@ function renderVerifierGroupBox(coches = []) {
     ? `<span class="muted">${esc(tr('settings.verifier.groups'))}</span> ` + groupeOptions.map((g) => `<label class="inline-check vg-item" title="${esc(g.repos.map((r) => r.project).join(', '))}"><input type="checkbox" class="vg-pick" value="${g.id}" ${set.has(g.id) ? 'checked' : ''} /> <span>${esc(g.name)} <span class="muted">(${g.repos.length})</span></span></label>`).join(' ')
     : '';
 }
-const verifierGroupesFromForm = () => $$('#verifierGroupBox .vg-pick').filter((c) => c.checked).map((c) => Number(c.value));
+// En « in place », pas de groupe : chaque dépôt y a SON dossier, qu'un groupe ne saurait pas donner.
+const verifierGroupesFromForm = () => (verifierModeChoisi() === 'in_place' ? []
+  : $$('#verifierGroupBox .vg-pick').filter((c) => c.checked).map((c) => Number(c.value)));
+
+/* LE MODE, UNE FOIS POUR TOUT LE VÉRIFICATEUR : worktree (une copie jetable par dépôt, créée par Mergerie) ou in place
+   (le répertoire de travail de chacun — son dossier reste à donner dépôt par dépôt). Un vérificateur d'avant, qui
+   mélangeait les deux, s'ouvre sur le mode de la majorité et le dit : rien ne change tant qu'on n'enregistre pas. */
+const verifierModeChoisi = () => { const r = $('#verifierModeBox input[name="vr_mode"]:checked'); return r ? r.value : 'worktree'; };
+function renderVerifierModeBox(lignes = [], groupes = []) {
+  const box = $('#verifierModeBox'); if (!box) return;
+  const enPlace = lignes.filter((l) => l.mode === 'in_place');
+  const mode = enPlace.length > lignes.length - enPlace.length ? 'in_place' : 'worktree';
+  const autres = lignes.filter((l) => (l.mode === 'in_place' ? 'in_place' : 'worktree') !== mode);
+  const nom = (id) => (repoOptions.find((r) => r.id === id) || {}).project || `#${id}`;
+  const melange = autres.length ? tr('settings.verifier.mode.mixed', { mode: tr(`verify.mode.${mode === 'in_place' ? 'in-place' : 'worktree'}-short`), repos: autres.map((l) => nom(l.repo_id)).join(', ') })
+    : (mode === 'in_place' && groupes.length ? tr('settings.verifier.mode.mixed-groups') : '');
+  const radio = (v, cle) => `<label class="inline-check"><input type="radio" name="vr_mode" value="${v}" ${mode === v ? 'checked' : ''} /> <span>${esc(tr(cle))}</span></label>`;
+  box.innerHTML = `<span class="muted">${esc(tr('settings.verifier.mode'))}</span> ${radio('worktree', 'verify.mode.worktree')} ${radio('in_place', 'verify.mode.in-place')}
+    <p class="muted vr-mode-groupes"${mode === 'in_place' ? '' : ' hidden'}>${esc(tr('settings.verifier.mode.no-groups'))}</p>
+    ${melange ? `<p class="note vr-mode-melange">${svgIco('alert')} <span>${esc(melange)}</span></p>` : ''}`;
+}
+// Le mode choisi décide de ce qui se montre : le dossier de chaque dépôt coché, les groupes.
+function appliquerModeVerifier() {
+  const enPlace = verifierModeChoisi() === 'in_place';
+  const box = $('#verifierModeBox');
+  if (box) $('.vr-mode-groupes', box).hidden = !enPlace;
+  $$('#verifierGroupBox .vg-pick').forEach((c) => { c.disabled = enPlace; });
+  $$('#verifierRepoBox .vr-row').forEach((row) => { $('.vr-cfg', row).hidden = !enPlace || !$('.vr-pick', row).checked; });
+}
+$('#verifierModeBox') && $('#verifierModeBox').addEventListener('change', (e) => { if (e.target.name === 'vr_mode') appliquerModeVerifier(); });
+
+selectionCochee($('#verifierRepoBox'), { ligne: '.vr-row', coche: '.vr-pick' });
 
 function renderVerifierRepoBox(lignes = []) {
   const box = $('#verifierRepoBox');
   if (!box) return;
   const par = new Map(lignes.map((l) => [l.repo_id, l]));
-  // L'autorisation de checkout est cochée d'office : seule une ligne déjà enregistrée « in place » SANS elle la garde décochée.
   const items = repoOptions.map((r) => {
     const l = par.get(r.id);
     return `<div class="vr-row" data-repo="${r.id}">
       <label class="repo-multi-item"><input type="checkbox" class="vr-pick" value="${r.id}" ${l ? 'checked' : ''} /> <span>${esc(r.project)}</span></label>
-      <div class="vr-cfg" ${l ? '' : 'hidden'}>
-        <select class="vr-mode">
-          <option value="worktree" ${!l || l.mode === 'worktree' ? 'selected' : ''}>${esc(tr('verify.mode.worktree'))}</option>
-          <option value="in_place" ${l && l.mode === 'in_place' ? 'selected' : ''}>${esc(tr('verify.mode.in-place'))}</option>
-        </select>
-        <span class="vr-ip" ${l && l.mode === 'in_place' ? '' : 'hidden'}>
+      <div class="vr-cfg" hidden>
+        <span class="vr-ip">
           ${/* Piocher dans les répertoires locaux déclarés plutôt que retaper un chemin : une
                 faute de frappe ici ne se découvre qu'au premier run, et coûte le run. Le champ
                 libre reste, pour un répertoire hors de toute racine déclarée. */''}
@@ -70,7 +102,6 @@ function renderVerifierRepoBox(lignes = []) {
     : `<span class="muted">${esc(tr('verify.no-local-root'))}</span>`}
           <input class="vr-workdir" type="text" aria-label="${esc(tr('verify.ph.workdir'))}" placeholder="${esc(tr('verify.ph.workdir'))}" value="${esc((l && l.workdir) || '')}" />
           <button type="button" class="btn vr-test">${esc(tr('verify.btn.test-workdir'))}</button>
-          <label class="inline-check"><input type="checkbox" class="vr-allow" ${l && l.mode === 'in_place' && !l.checkout_allowed ? '' : 'checked'} /> <span>${esc(tr('verify.lbl.checkout-allowed'))}</span></label>
           <span class="vr-test-info muted"></span>
         </span>
       </div>
@@ -84,6 +115,7 @@ function renderVerifierRepoBox(lignes = []) {
     $$('.vr-row', box).forEach((it) => { it.hidden = !!q && !$('.repo-multi-item span', it).textContent.toLowerCase().includes(q); });
   });
   cablerChoixLocal(box);
+  appliquerModeVerifier();
   // À l'ouverture d'un vérificateur existant, les dépôts sont déjà cochés : on propose d'emblée.
   majSuggestionsCommandes();
 }
@@ -290,26 +322,23 @@ function commandesDuFormulaire() {
 
 // Les lignes de couverture telles que l'API les attend.
 function verifierReposFromForm() {
-  return $$('#verifierRepoBox .vr-row').filter((row) => $('.vr-pick', row).checked).map((row) => {
-    const mode = $('.vr-mode', row).value;
-    return {
-      repo_id: Number(row.dataset.repo),
-      mode,
-      workdir: mode === 'in_place' ? $('.vr-workdir', row).value.trim() : null,
-      checkout_allowed: mode === 'in_place' && $('.vr-allow', row).checked ? 1 : 0,
-    };
-  });
+  const mode = verifierModeChoisi();
+  return $$('#verifierRepoBox .vr-row').filter((row) => $('.vr-pick', row).checked).map((row) => ({
+    repo_id: Number(row.dataset.repo),
+    mode,
+    workdir: mode === 'in_place' ? $('.vr-workdir', row).value.trim() : null,
+    checkout_allowed: mode === 'in_place' ? 1 : 0,
+  }));
 }
 
 $('#verifierRepoBox') && $('#verifierRepoBox').addEventListener('change', (e) => {
   const row = e.target.closest && e.target.closest('.vr-row');
   if (!row) return;
   if (e.target.classList.contains('vr-pick')) {
-    $('.vr-cfg', row).hidden = !e.target.checked;
+    $('.vr-cfg', row).hidden = !e.target.checked || verifierModeChoisi() !== 'in_place';
     // Les commandes proposées suivent les dépôts couverts : cocher en ajoute, décocher en retire.
     majSuggestionsCommandes();
   }
-  if (e.target.classList.contains('vr-mode')) $('.vr-ip', row).hidden = e.target.value !== 'in_place';
 });
 
 /* « Tester le répertoire » : on répond pendant que le formulaire est encore sous les yeux.
@@ -480,6 +509,20 @@ function editerVerifier(id) {
   remplirFormVerifier(v, tr('verify.verifier.editing', { name: v.name }));
 }
 
+/* P4 : SOUS UNE POLITIQUE QUI COUPE L'AUTOMATIQUE, les deux cases se grisent sans changer leur valeur — une case
+   désactivée garde `checked`, l'enregistrement renvoie donc ce qui était en base. Le serveur refuse de toute façon
+   les lancements : c'est un confort, pas le contrôle. */
+function verrouillerAutoVerif(f) {
+  api('/politique').then((p) => {
+    const coupe = !!(p && p.verifs_auto_interdites);
+    for (const nom of ['auto_on_mr', 'auto_on_stale']) {
+      const el = f[nom];
+      if (!el) continue;
+      el.disabled = coupe;
+      el.closest('label').title = coupe ? tr('settings.verifier.policy-auto') : '';
+    }
+  }).catch(() => { /* hors ligne : les cases restent telles quelles */ });
+}
 function remplirFormVerifier(v, info) {
   const f = $('#verifierForm');
   f.id.value = v.id;
@@ -499,10 +542,12 @@ function remplirFormVerifier(v, info) {
   f.comment_on_forge.checked = !!v.comment_on_forge;
   f.auto_on_mr.checked = !!v.auto_on_mr;
   f.auto_on_stale.checked = !!v.auto_on_stale;
+  verrouillerAutoVerif(f);
   f.comment_template.value = v.comment_template || '';
   f.mentions.value = v.mentions || '';
   majBlocCommentaire();
   renderCommandList(v.commands || []);
+  renderVerifierModeBox(v.repos || [], v.groups || []);
   renderVerifierGroupBox(v.groups || []);
   renderVerifierRepoBox(v.repos || []);
   appliquerKind();
@@ -546,10 +591,12 @@ function ouvrirFormVerifier(ouvert) {
 function viderFormVerifier() {
   const f = $('#verifierForm');
   f.reset(); f.id.value = ''; f.run_base.checked = true; f.parse_tap.checked = true; f.isolated_home.checked = false;
+  verrouillerAutoVerif(f);
   poserDepotTestsVerifier('');
   /* C15 — le délai effectif s'ÉCRIT. Vide, avec « 900 » en gris, on ne sait pas si le
      vérificateur n'a pas de limite ou s'il en a une qu'on ne voit pas. */
   if (f.timeout_s) f.timeout_s.value = 900;
+  renderVerifierModeBox([]);
   renderVerifierGroupBox([]);
   renderVerifierRepoBox([]);
   renderCommandList([]);

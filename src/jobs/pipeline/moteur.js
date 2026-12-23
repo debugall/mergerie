@@ -16,6 +16,8 @@ const catalogue = require('./catalogue');
 const modele = require('./modele');
 const valeurs = require('./valeurs');
 const stock = require('./stock');
+const politique = require('../../core/politique');
+const suspendus = require('./suspendus');
 
 const MAX_PASSAGES = 100;
 // Le plafond global de passages par lancement, quel que soit le dessin (réglable pour les tests).
@@ -56,6 +58,10 @@ const files = new Map();      // runId → promesse du dernier `avancer`
 const planifies = new Set();  // runId dont un `avancer` est déjà planifié (setImmediate)
 function avancer(runId) {
   const id = Number(runId);
+  /* MODE RESTREINT : le moteur ne fait rien. Il avance aussi à la fin de chaque job (`jobFini`, posé au
+     chargement, hors des tâches de fond) : sans cette garde, un lancement en cours à la bascule
+     démarrerait ses nœuds suivants, agents compris. Le retour à la normale le réévalue (`demarrage`). */
+  if (politique.restreint() || politique.pipelinesCoupes()) return Promise.resolve();
   const avant = files.get(id) || Promise.resolve();
   const suite = avant.catch(() => {}).then(() => avancerUneFois(id)).catch((e) => {
     try { stock.journal(id, null, null, t('pl.log.erreur-moteur', { message: (e && e.message) || String(e) })); } catch { /* rien */ }
@@ -84,11 +90,20 @@ async function repos() {
 function passagePour(p) {
   return { id: p.id, run_id: p.run_id, cle: p.cle, tour: p.tour, ref_kind: p.ref_kind, ref_id: p.ref_id, state: p.state, entrees: p.entrees, params: p.params, started_at: p.started_at };
 }
+/* PARTI TOUT SEUL ? Un sous-lancement « pour chaque » hérite de la réponse de son lancement RACINE : c'est lui que
+   l'utilisateur a lancé à la main, ou un déclencheur. Un parent introuvable compte comme automatique (fermé par défaut). */
+function lancementAutomatique(run) {
+  let r = run;
+  for (let i = 0; r && r.triggered_by === 'pour_chaque' && i < 50; i += 1) {
+    r = r.parent_run_id ? db.prepare('SELECT triggered_by, parent_run_id FROM pipeline_run WHERE id = ?').get(r.parent_run_id) : null;
+  }
+  return !r || r.triggered_by !== 'manual';
+}
 function ctxAdaptateur(run, noeud, p) {
   const defn = run.definition;
   return {
     runId: run.id, passageId: p.id, cle: noeud.cle, tour: p.tour, run, noeud, definition: defn,
-    automatique: !['manual', 'pour_chaque'].includes(run.triggered_by) || (run.triggered_by === 'pour_chaque' && !!run.parent_auto),
+    automatique: lancementAutomatique(run),
     /* D'où vient la flèche qui a activé ce passage : le nœud de départ, son type et son issue. */
     via: (p.via || []).map((v) => { const x = v.passage ? stock.passage(v.passage) : null; const n = x ? (defn.noeuds || []).find((y) => y.cle === x.cle) : null; return x ? { cle: x.cle, type: n ? n.type : null, issue: x.issue } : null; }).filter(Boolean),
     maintenant: () => stock.horloge.maintenant(),
@@ -225,8 +240,10 @@ function resoudre(run, g, noeud, arrivees) {
   };
   for (const c of d.champs) {
     const v = params[c.cle];
-    if (typeof v === 'string' && ['texte', 'texte_long', 'prompt', 'branche'].includes(c.type)) {
+    if (typeof v === 'string' && ['texte', 'texte_long', 'prompt', 'branche', 'choix_dynamique'].includes(c.type)) {
       params[c.cle] = remplir(v, c.type === 'prompt' ? 'prompt' : (c.type === 'branche' ? 'branche' : 'texte'));
+    } else if (c.type === 'valeurs' && v && typeof v === 'object' && !Array.isArray(v)) {
+      params[c.cle] = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' ? remplir(x, 'texte') : x]));
     } else if (c.type === 'depots' && Array.isArray(v)) {
       params[c.cle] = v.map((x) => ({ ...x, base: x.base ? remplir(x.base, 'branche') : x.base, head: x.head ? remplir(x.head, 'branche') : x.head }));
     }
@@ -358,8 +375,12 @@ function lireEtat(run, noeud, p) {
 }
 
 async function avancerUneFois(runId) {
+  require('../../core/politique').aJour();   // revue n°2 (P0.5) : chaque pas d'un run, sous la politique en vigueur
   let run = stock.lireRun(runId);
   if (!run || run.stopped_at) return;
+  /* Un lancement dont la définition FIGÉE utilise un nœud de plugin, sous une politique qui coupe les plugins : on
+     n'y touche pas — sinon ses passages finiraient en `type-absent`, et le retrait de la politique ne le rendrait pas. */
+  if (suspendus.suspendu(run.definition)) return;
   const g = modele.graphe(run.definition);
   let bouge = true;
   let garde = 0;
@@ -373,7 +394,8 @@ async function avancerUneFois(runId) {
       if (p.erreur) continue;
       const noeud = g.parCle.get(p.cle);
       const d = noeud && catalogue.declaration(noeud.type);
-      if (!noeud || !d) { stock.ecrirePassage(p.id, { erreur: t('pl.atoi.noeud-disparu') }); continue; }
+      // Un type disparu du catalogue : le plugin qui le déclarait est désactivé (ou désinstallé).
+      if (!noeud || !d) { stock.ecrirePassage(p.id, { erreur: noeud ? t('pl.atoi.type-absent', { type: String(noeud.type) }) : t('pl.atoi.noeud-disparu') }); continue; }
       if (!p.ref_kind) {
         // Écrit sans référence : le démarrage a été interrompu. On ne relance pas (une seconde session ?).
         stock.ecrirePassage(p.id, { erreur: t('pl.atoi.interrompu') });
@@ -549,5 +571,5 @@ async function demarrage() {
 
 module.exports = {
   MAX_PASSAGES, reglages, brancher,
-  avancer, planifier, repos, jobFini, tick, demarrage, contexte, etatLancement, aToi, lireEtat, passagePour, ctxAdaptateur, figer, emprunter, projetDe,
+  avancer, planifier, repos, jobFini, tick, demarrage, contexte, etatLancement, aToi, lireEtat, passagePour, ctxAdaptateur, lancementAutomatique, figer, emprunter, projetDe,
 };

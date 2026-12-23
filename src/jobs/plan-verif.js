@@ -88,9 +88,14 @@ function modifierPlan(id, body) {
 function supprimerPlan(id) {
   db.prepare('DELETE FROM verif_plan WHERE id = ?').run(Number(id));
 }
+function masquerPlan(id, masque) {
+  if (!planParId(id)) throw new Error(t('err.plan.not-found'));
+  db.prepare('UPDATE verif_plan SET hidden = ? WHERE id = ?').run(masque ? 1 : 0, Number(id));
+  return planParId(id);
+}
 function plans() {
-  // Par nom : on vient y chercher « la recette du vendredi », pas la dernière créée.
-  return db.prepare('SELECT id FROM verif_plan ORDER BY name COLLATE NOCASE, id DESC').all().map((p) => planParId(p.id));
+  // La plus récente d'abord : c'est celle qu'on vient de préparer, et celle qu'on relance le plus.
+  return db.prepare('SELECT id FROM verif_plan ORDER BY created_at DESC, id DESC').all().map((p) => planParId(p.id));
 }
 function lancementsDe(planId) {
   return db.prepare('SELECT id FROM verif_plan_run WHERE plan_id = ? ORDER BY id DESC').all(Number(planId)).map((r) => runParId(r.id));
@@ -169,7 +174,7 @@ async function lancerEtape(runId, index, { chaine }) {
     const cibles = appliquerModes(verifier, ciblesDepuisBranches(siens));
     /* En file plutôt que refusé : une séquence lancée puis laissée tourner ne doit pas s'arrêter
        parce qu'une autre vérification occupait les mêmes dépôts au moment de passer à la suivante. */
-    const { verification } = creerVerification({ verifier, cibles, enFile: true, planRunId: runId, positions });
+    const { verification } = creerVerification({ verifier, cibles, enFile: true, origine: 'chaine', planRunId: runId, positions });
     maj = { verification_id: verification.id, chaine: !!chaine, erreur: null };
   } catch (e) {
     maj = { verification_id: null, chaine: !!chaine, erreur: e.message };
@@ -250,6 +255,6 @@ async function positionnerPlan(planId) {
 }
 
 module.exports = {
-  plans, planParId, creerPlan, modifierPlan, supprimerPlan, lancementsDe, runParId, etatEtapes, runActif,
+  plans, planParId, creerPlan, modifierPlan, supprimerPlan, masquerPlan, lancementsDe, runParId, etatEtapes, runActif,
   lancerPlan, lancerEtapeSeule, apresVerification, cloneLocalDe, positionnerPlan,
 };

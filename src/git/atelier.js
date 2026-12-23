@@ -174,9 +174,13 @@ async function etat(rootId, name) {
   const st = await lireStatut(dir);
   await compterLignes(dir, st);
   st.stashs = await nbStashs(dir);
+  st.sousModules = await sousModules.compter(g, dir);
   st.remote = await aUnRemote(dir);
   st.origin = await aOrigin(dir);
+  st.web = await lienForge(dir, st.origin ? 'origin' : st.remote);
   Object.assign(st, await brancheS(dir));
+  // Le commit du suivi distant : un push forcé confirmé à l'écran porte celui-ci, et rien d'autre (`pousser`).
+  st.upstreamSha = st.upstream ? await g(dir, ['rev-parse', '--verify', '-q', '@{u}']).then((r) => r.stdout.trim(), () => null) : null;
   /* HEAD détachée (après « Se placer sur ce commit ») : l'écran propose d'en sortir, vers la
      branche d'où l'on venait d'abord. */
   if (st.detached) {
@@ -247,6 +251,22 @@ async function resumeDe(dir, ref) {
   return r ? r.stdout.trim().slice(0, 120) : null;
 }
 
+/* Les opérations qui finissent par UN commit de l'index entier, comme le `git commit` du terminal après la
+   résolution : son message vient de MERGE_MSG. La liste des conflits (`# Conflicts:`) RESTE dans le message, comme
+   le fait PhpStorm (`--cleanup=whitespace`) : l'historique dit quels fichiers ont été résolus à la main. */
+const OPS_A_COMMIT = new Set(['merge', 'cherry-pick', 'revert']);
+// Un message qui n'a que des lignes `#` n'a pas de sujet : refusé, comme un message vide.
+const sansCommentaires = (m) => String(m || '').split('\n').filter((l) => !l.startsWith('#')).join('\n').trim();
+
+/* Termine l'opération par son commit : `git commit` (le message du champ, sinon celui de MERGE_MSG), lignes `#`
+   gardées. Un cherry-pick ou un revert de PLUSIEURS commits continue ensuite avec la suite de sa séquence —
+   `--continue` seul aurait refait le commit en retirant les lignes `#`, quel que soit le réglage. */
+async function commitOperation(dir, op, message) {
+  const env = { GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true' };
+  await g(dir, ['commit', '-q', '--cleanup=whitespace', ...(typeof message === 'string' ? ['-m', message] : ['--no-edit'])], { env });
+  if (op.type !== 'merge' && fs.existsSync(path.join(await dossierGit(dir), 'sequencer'))) await g(dir, [op.type, '--continue'], { env });
+}
+
 async function operation(dir, st) {
   const gd = await dossierGit(dir);
   const existe = (n) => fs.existsSync(path.join(gd, n));
@@ -269,6 +289,9 @@ async function operation(dir, st) {
     const m = await lireMarqueStash(dir);
     if (m) op = { type: 'stash', ours: ici, theirs: m.message || 'stash', retirer: !!m.retirer };
   }
+  /* Le message que `git commit` proposerait, tel que git l'a préparé (`.git/MERGE_MSG`) : le sujet, puis la liste
+     des fichiers en conflit EN COMMENTAIRE (`# Conflicts:`). L'écran le met dans le champ du commit. */
+  if (op && OPS_A_COMMIT.has(op.type)) op.message = lireTexte(path.join(gd, 'MERGE_MSG')) || '';
   const conflits = st.files.filter((f) => f.nature === 'conflit').length;
   if (!op && conflits) op = { type: 'inconnue', ours: ici, theirs: null };
   if (op) op.conflits = conflits;
@@ -279,6 +302,32 @@ async function operation(dir, st) {
 async function aOrigin(dir) {
   try { return (await g(dir, ['remote'])).stdout.split('\n').map((s) => s.trim()).includes('origin'); }
   catch { return false; }
+}
+
+/* LA PAGE DU DÉPÔT SUR SA FORGE, déduite de l'adresse du remote — `git@hôte:groupe/projet.git`,
+   `ssh://git@hôte:2222/groupe/projet.git` ou `https://jeton@hôte/groupe/projet.git` donnent tous
+   `https://hôte/groupe/projet`. Jamais les identifiants d'une URL ; rien pour un remote local (chemin, `file:`)
+   ou une adresse qu'on ne sait pas lire. `forge` (github / gitlab, à l'hôte) sert à viser la branche. */
+function pageWeb(url) {
+  const s = String(url || '').trim();
+  let hote = ''; let chemin = ''; let schema = 'https';
+  const m = /^(https?):\/\/(?:[^@/]*@)?([^/:]+)(:\d+)?\/(.+)$/i.exec(s);
+  const ssh = /^ssh:\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(s);
+  const scp = /^(?:[^@/:]+@)?([^/:]+):(?!\/\/)(.+)$/.exec(s);
+  if (m) { schema = m[1].toLowerCase(); hote = m[2] + (m[3] || ''); chemin = m[4]; }
+  else if (ssh) { hote = ssh[1]; chemin = ssh[2]; }
+  else if (scp && !/^[A-Za-z]$/.test(scp[1])) { hote = scp[1]; chemin = scp[2]; }   // `C:\…` n'est pas un hôte
+  chemin = chemin.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, '');
+  if (!/^[a-z0-9.-]+(:\d+)?$/i.test(hote) || !/^[\w.~-]+(\/[\w.~-]+)*$/.test(chemin)
+    || chemin.split('/').some((x) => /^\.+$/.test(x))) return null;
+  const nom = hote.toLowerCase().replace(/:\d+$/, '');
+  const forge = nom === 'github.com' || nom.startsWith('github.') ? 'github' : nom.includes('gitlab') ? 'gitlab' : null;
+  return { url: `${schema}://${hote.toLowerCase()}/${chemin}`, forge };
+}
+
+async function lienForge(dir, remote) {
+  if (!remote) return null;
+  try { return pageWeb((await g(dir, ['remote', 'get-url', remote])).stdout); } catch { return null; }
 }
 
 async function aUnRemote(dir) {
@@ -313,6 +362,25 @@ function bornerDiff(diff) {
   const binaire = /^Binary files .* differ$/m.test(diff) || /^GIT binary patch$/m.test(diff);
   if (diff.length > DIFF_MAX) return { diff: '', trop_gros: true, binaire };
   return { diff, trop_gros: false, binaire };
+}
+
+/* LE DIFF D'UN COMMIT OU D'UN STASH, borné FICHIER PAR FICHIER. Au-delà de DIFF_MAX en tout, on ne jette plus tout :
+   les fichiers passent dans l'ordre tant que le budget tient ; un fichier qui ne tient plus garde son en-tête (son
+   nom, son renommage, ses modes) et part dans `omis` — l'écran le liste, « diff trop gros pour ce fichier ». */
+function bornerDiffParFichier(diff) {
+  const binaire = /^Binary files .* differ$/m.test(diff) || /^GIT binary patch$/m.test(diff);
+  if (diff.length <= DIFF_MAX) return { diff, trop_gros: false, binaire, omis: [] };
+  let reste = DIFF_MAX;
+  const garde = []; const omis = [];
+  for (const part of diff.split(/(?=^diff --git )/m)) {
+    const m = /^diff --git a\/.+? b\/(.+)$/m.exec(part);
+    if (!m) continue;
+    if (part.length <= reste) { garde.push(part); reste -= part.length; continue; }
+    const i = part.search(/^(@@|GIT binary patch|Binary files )/m);
+    garde.push(`${(i < 0 ? part : part.slice(0, i)).replace(/\s+$/, '')}\n`);
+    omis.push(m[1]);
+  }
+  return { diff: garde.join(''), trop_gros: false, binaire, omis };
 }
 
 async function diffFichier(rootId, name, chemin) {
@@ -420,7 +488,8 @@ async function retablir(rootId, name, id) {
     if (pris.length) throw erreur('err.atelier.backup-conflict', { files: pris.slice(0, 5).join(', ') }, 409);
     if (m.head) {
       if (m.mode === 'hard' && st.files.some((f) => f.nature !== 'nouveau')) throw erreur('err.atelier.dirty');
-      await g(dir, ['reset', '-q', m.mode === 'soft' ? '--soft' : '--hard', m.head]);
+      // `keep` (un commit supprimé) : la branche revient, les modifications en cours restent — ou git refuse.
+      await g(dir, ['reset', '-q', m.mode === 'soft' ? '--soft' : m.mode === 'keep' ? '--keep' : '--hard', m.head]);
     }
     for (const sm of m.sousModules || []) await sousModules.retablir(g, dir, sm);
     for (const f of m.fichiers) {
@@ -511,7 +580,21 @@ async function commiter(rootId, name, message, paths) {
     const st = await lireStatut(dir);
     if (st.files.some((f) => f.nature === 'conflit')) throw erreur('err.atelier.conflicts');
     let args = ['commit', '-q', '-m', msg];
-    if (paths !== undefined) {
+    const op = await operation(dir, st);
+    /* EN PLEIN MERGE (cherry-pick, revert), conflits résolus : le commit porte TOUT l'index, comme `git commit` au
+       terminal — git refuse un commit partiel ici, et les cases cochées n'ont pas de sens. La liste des conflits
+       reste dans le message, comme PhpStorm. */
+    if (op && OPS_A_COMMIT.has(op.type)) {
+      if (!sansCommentaires(msg)) throw erreur('err.atelier.message-required');
+      try { await commitOperation(dir, op, msg); }
+      catch (e) {
+        const n = (await lireStatut(dir)).files.filter((f) => f.nature === 'conflit').length;
+        if (!n) throw new Error(t('err.atelier.commit-failed', { raison: raison(e) }));
+      }
+      const { stdout: dernier } = await g(dir, ['log', '-1', '--format=%H%x1f%s']);
+      const [sha0, sujet0] = dernier.trim().split('\x1f');
+      return { ok: true, sha: sha0, sujet: sujet0 };
+    } else if (paths !== undefined) {
       const chemins = choisir(st, paths).flatMap((f) => (f.orig ? [f.path, f.orig] : [f.path]));
       await g(dir, ['add', '-A', '--', ...chemins]);
       args = [...args, '--only', '--', ...chemins];
@@ -524,11 +607,55 @@ async function commiter(rootId, name, message, paths) {
   });
 }
 
-async function pousser(rootId, name) {
+/* OÙ UN PUSH FORCÉ IRAIT : le distant et la branche suivis par la branche courante (config `branch.<b>.remote` /
+   `.merge`), le commit que l'on croit y trouver (le suivi distant, `@{u}`) — c'est la LEASE : si le distant a bougé
+   depuis le dernier fetch, git refuse —, et `defaut` quand c'est la branche par défaut du distant, qu'on ne force
+   jamais d'ici. FERMÉ PAR DÉFAUT : c'est le DISTANT qui fait foi (`ls-remote --symref`), son `<distant>/HEAD` local
+   pouvant être périmé ; on refuse si l'un OU l'autre désigne la branche, et un distant illisible rend `defaut: null`
+   (inconnu), refusé aussi. `null` sans branche suivie. */
+async function cibleForcee(dir, branche) {
+  const conf = async (cle) => ((await g(dir, ['config', '--get', `branch.${branche}.${cle}`]).catch(() => null)) || { stdout: '' }).stdout.trim();
+  const remote = await conf('remote');
+  const merge = await conf('merge');
+  if (!remote || remote === '.' || !merge.startsWith('refs/heads/')) return null;
+  const suivi = `refs/remotes/${remote}/${merge.slice('refs/heads/'.length)}`;
+  const lease = await g(dir, ['rev-parse', '--verify', '-q', suivi]).then((r) => r.stdout.trim(), () => null);
+  const nom = `${remote}/${merge.slice('refs/heads/'.length)}`;
+  const local = await g(dir, ['symbolic-ref', '-q', `refs/remotes/${remote}/HEAD`]).then((r) => r.stdout.trim(), () => '');
+  const r = await g(dir, ['ls-remote', '--symref', '--', remote, 'HEAD']).catch(() => null);
+  const m = r && /^ref:\s+(refs\/heads\/\S+)\s+HEAD$/m.exec(r.stdout);
+  const defaut = local === suivi || (m ? m[1] === merge : null);
+  return { remote, merge, lease, nom, defaut: defaut === true ? true : m ? false : null };
+}
+
+/* LE PUSH FORCÉ, sous le verrou de l'appelant : `--force-with-lease` sur le commit attendu — jamais `--force` —, et
+   jamais sur la branche par défaut du distant. */
+async function pousserForceSansVerrou(dir, branche, cible = null) {
+  const c = cible || await cibleForcee(dir, branche);
+  if (!c) throw erreur('err.atelier.no-upstream');
+  if (c.defaut) throw erreur('err.atelier.force-default', { ref: c.nom }, 409);
+  if (c.defaut === null) throw erreur('err.atelier.force-default-unknown', { ref: c.nom }, 409);
+  const bail = c.lease ? `--force-with-lease=${c.merge}:${c.lease}` : `--force-with-lease=${c.merge}`;
+  try {
+    const r = await g(dir, ['push', bail, '--', c.remote, `HEAD:${c.merge}`]);
+    return { ok: true, force: true, cible: c.nom, sortie: (r.stderr || r.stdout || '').trim().slice(0, 2000) };
+  } catch (e) { throw Object.assign(new Error(t('err.atelier.force-failed', { ref: c.nom, raison: raison(e) })), { status: 409 }); }
+}
+
+/* `forcer` porte ce que l'écran a montré dans sa confirmation : la branche distante (`cible`) et son commit (`lease`).
+   Si l'une ou l'autre a changé depuis (autre suivi, actualisation entre-temps), refusé : l'utilisateur n'a pas confirmé
+   CE push-là. La lease est alors exactement le commit confirmé. */
+async function pousser(rootId, name, { forcer = false, cible = null, lease = null } = {}) {
   const dir = dossier(rootId, name);
   return verrou(dir, async () => {
     const st = await lireStatut(dir);
     if (st.detached || !st.branch) throw erreur('err.atelier.detached');
+    if (forcer) {
+      const c = await cibleForcee(dir, st.branch);
+      if (!c) throw erreur('err.atelier.no-upstream');
+      if (!cible || !lease || c.nom !== String(cible) || c.lease !== String(lease)) throw erreur('err.atelier.force-changed', { ref: c.nom }, 409);
+      return pousserForceSansVerrou(dir, st.branch, c);
+    }
     const remote = await aUnRemote(dir);
     if (!remote) throw erreur('err.atelier.no-remote');
     const args = st.upstream ? ['push'] : ['push', '-u', remote, st.branch];
@@ -539,20 +666,50 @@ async function pousser(rootId, name) {
   });
 }
 
-async function tirer(rootId, name) {
+/* TIRER. Par défaut l'avance rapide seule : rien n'est fusionné ni réécrit. Une branche qui a DIVERGÉ (des commits
+   ici que l'amont n'a pas, et l'inverse) se tire en le disant : `rebase` rejoue les commits locaux par-dessus l'amont
+   (jamais poussés, par définition : les réécrire ne gêne personne), `merge` fait un commit de merge. Comme
+   « Merger… », refusé sur un arbre suivi modifié ; un conflit s'arrête et passe à l'outil de résolution (l'opération
+   en cours). Avant de bouger, le commit d'où l'on part est gardé : « Rétablir » y ramène la branche. */
+const SANS_EDITEUR = { GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true' };
+async function tirer(rootId, name, { mode = 'ff' } = {}) {
+  if (!['ff', 'rebase', 'merge'].includes(mode)) throw erreur('err.atelier.pull-mode');
   const dir = dossier(rootId, name);
   return verrou(dir, async () => {
     const st = await lireStatut(dir);
     if (!st.upstream) throw erreur('err.atelier.no-upstream');
-    try {
-      const r = await g(dir, ['pull', '--ff-only', '--no-rebase']);
-      return { ok: true, sortie: (r.stdout || r.stderr || '').trim().slice(0, 2000) };
-    } catch (e) { throw new Error(t('err.atelier.pull-failed', { raison: raison(e) })); }
+    if (mode === 'ff') {
+      try {
+        const r = await g(dir, ['pull', '--ff-only', '--no-rebase']);
+        return { ok: true, resultat: 'avance-rapide', sortie: (r.stdout || r.stderr || '').trim().slice(0, 2000) };
+      } catch (e) {
+        // Le fetch du pull a pu révéler la divergence : on la dit, avec les deux portes, plutôt que l'erreur de git.
+        const apres = await lireStatut(dir).catch(() => st);
+        if (apres.ahead && apres.behind) {
+          throw erreur('err.atelier.pull-diverged', { ahead: apres.ahead, behind: apres.behind, upstream: apres.upstream }, 409);
+        }
+        throw new Error(t('err.atelier.pull-failed', { raison: raison(e) }));
+      }
+    }
+    if (st.detached || !st.branch) throw erreur('err.atelier.detached');
+    if (await operation(dir, st)) throw erreur('err.atelier.operation-running', null, 409);
+    if (st.files.some((f) => f.nature !== 'nouveau')) throw erreur('err.atelier.dirty');
+    const sauvegarde = sauvegarder(dir, [], { raison: `tirer-${mode}`, head: st.sha, mode: 'hard' });
+    const args = mode === 'rebase' ? ['pull', '--rebase', '--no-autostash'] : ['pull', '--no-rebase', '--no-ff', '--no-edit'];
+    try { await g(dir, args, { env: SANS_EDITEUR }); }
+    catch (e) {
+      const apres = await lireStatut(dir);
+      const conflits = apres.files.filter((f) => f.nature === 'conflit').map((f) => f.path);
+      if (conflits.length) return { ok: true, resultat: 'conflits', mode, conflits, sauvegarde };
+      throw new Error(t('err.atelier.pull-failed-mode', { raison: raison(e) }));
+    }
+    const { stdout } = await g(dir, ['rev-parse', 'HEAD']);
+    return { ok: true, resultat: stdout.trim() === st.sha ? 'a-jour' : mode, sauvegarde };
   });
 }
 
 module.exports = {
-  dossier, g, verrou, lireStatut, choisir, dansLeDepot, sauvegarder, raison, erreur, bornerDiff, nettoyerDossiers,
-  etat, resumes, diffFichier, annuler, retablir, indexer, commiter, pousser, tirer,
-  operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE,
+  dossier, g, verrou, lireStatut, choisir, dansLeDepot, sauvegarder, raison, erreur, bornerDiff, bornerDiffParFichier, nettoyerDossiers,
+  etat, resumes, diffFichier, pageWeb, annuler, retablir, indexer, commiter, pousser, tirer, cibleForcee, pousserForceSansVerrou,
+  operation, lireMarqueStash, poserMarqueStash, noterApres, DIFF_MAX, ARBRE_VIDE, OPS_A_COMMIT, sansCommentaires, commitOperation,
 };

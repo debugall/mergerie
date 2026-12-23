@@ -113,3 +113,16 @@
 .rev-ent-sans-test { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--amber-text); }
 .rev-ent-lien { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-family: var(--ff-mono); font-size: var(--fs-xs); text-align: left; }
 .rev-ent-lien:hover { text-decoration: underline; }
+/* « Pas d'accord — retenir pourquoi » : une phrase sous le constat, devenue décision du chantier. */
+/* « Rejeter » un constat : la raison, puis la case chantier facultative et l'envoi sur une ligne. */
+.f-rejet-form { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px 28px; }
+.f-rejet-form textarea { width: 100%; min-width: 0; }
+.f-rejet-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.f-rejete { font-size: var(--fs-2xs); }
+/* Les constats écartés d'une passe : le chip se déplie en liste (qui, pourquoi, annuler). */
+.res-ecartes { flex-basis: 100%; }
+.res-ecartes summary { cursor: pointer; list-style: none; display: inline-flex; width: fit-content; }
+.res-ecartes summary::-webkit-details-marker { display: none; }
+.res-ecartes ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.res-ecartes li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.res-ecarte-quoi { font-family: var(--ff-mono); font-size: var(--fs-xs); }

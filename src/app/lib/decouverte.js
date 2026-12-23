@@ -15,7 +15,8 @@ const jobs = require('../../jobs');
 const forge = require('../../forge');
 const plugins = require('../../plugins');
 const { mrById } = require('../http');
-const { forgeIdentite } = require('./forge-identite');
+const { mrDeMoi } = require('../../data/forge-identite');
+const { refusExecutionAuto } = require('../../data/execution-auto');
 const { appliquerModes, ciblesDepuisMrs, creerVerification } = require('./verifications');
 
 /* ---------- Découverte + jobs ---------- */
@@ -69,9 +70,18 @@ async function servicesPretsPour(verifier, onLog = () => {}) {
   }
   return true;
 }
+let refusPolitiqueDit = false;
 async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
   const bilan = { lancees: 0, ignorees: 0, plafonnees: 0, services_arretes: 0 };
   if (!Array.isArray(mrIds) || !mrIds.length) return bilan;
+  /* P4 : la politique coupe les vérifications parties seules. Dit une fois au journal, pas à chaque découverte ;
+     les cases des vérificateurs restent cochées en base, pour le jour où la politique les rouvre. */
+  if (require('../../core/politique').verifsAutoInterdites()) {
+    if (!refusPolitiqueDit) { refusPolitiqueDit = true; console.log(`[verif-auto] ${t('log.verify.auto-politique')}`); }
+    bilan.politique = true;
+    return bilan;
+  }
+  refusPolitiqueDit = false;
   const candidates = await mrsAMoi('vérification automatique', mrIds);
   if (!candidates.length) return bilan;
   /* CE QUI N'EST PAS EXÉCUTÉ SANS UN CLIC. Une vérification lance les commandes du projet sur le
@@ -81,16 +91,21 @@ async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
        — et, sauf choix explicite (`verif_auto_authors = 'all'`), seules MES merge requests —
          reconnues par l'identifiant de forge, pas par le nom affiché.
      Tout ce qui est écarté garde son bouton « Vérifier » : exécuter reste possible, en le voulant. */
-  const tousAuteurs = getConfig().verif_auto_authors === 'all';
   const miennes = [];
   for (const id of candidates) {
     const m = db.prepare(`SELECT mr.author, mr.author_username, mr.is_draft, mr.is_fork, repo.forge
       FROM mr JOIN repo ON repo.id = mr.repo_id WHERE mr.id = ?`).get(Number(id));
     if (!m) continue;
     if (m.is_draft) { bilan.ignorees += 1; continue; }
-    if (m.is_fork) { bilan.ignorees += 1; console.log(`[verif-auto] MR ${id} : vient d'un fork, pas de vérification automatique`); continue; }
+    /* L'origine (fork, ou inconnue) et l'auteur : la règle commune à tout ce qui exécute le code d'une MR sans clic
+       (`data/execution-auto.js`) — un pipeline automatique la suit aussi. Le bouton « Vérifier » reste là. */
     // eslint-disable-next-line no-await-in-loop
-    if (!tousAuteurs && await mrDeMoi(m) !== true) { bilan.ignorees += 1; continue; }
+    const refus = await refusExecutionAuto(m);
+    if (refus) {
+      bilan.ignorees += 1;
+      if (refus !== 'auteur') console.log(`[verif-auto] MR ${id} : ${t(`log.verify.auto-refus-${refus}`)}, pas de vérification automatique`);
+      continue;
+    }
     miennes.push(id);
   }
   if (!miennes.length) return bilan;
@@ -211,31 +226,13 @@ function direRefusAuto(message) {
   dernierRefusAuto = Date.now();
   console.log(`[auto] ${message}`);
 }
-/* EST-ELLE DE MOI ? La forge stocke tantôt le pseudo, tantôt le nom affiché — GitLab pose
-   `author.name`, GitHub le `login` — et une installation peut suivre les deux forges. On
-   reconnaît donc les deux formes, comme le filtre « mes merge requests » de l'écran. Le compte
-   vient du JETON de la forge de cette merge request : c'est la seule définition de « moi » qui
-   ne dépende d'aucune convention de nommage. */
-async function mrDeMoi(mr) {
-  const auteur = String(mr.author || '').trim().toLowerCase();
-  const pseudo = String(mr.author_username || '').trim().toLowerCase();
-  if (!auteur && !pseudo) return false;
-  const moi = await forgeIdentite(forge.forgeOf(mr));
-  /* L'IDENTIFIANT D'ABORD : le nom affiché se change en deux clics, et « Alice Martin » chez un
-     inconnu suffisait à passer pour Alice. Le nom ne sert que de repli, pour une MR découverte
-     avant que l'identifiant ne soit relevé. */
-  if (pseudo && moi.username) return pseudo === String(moi.username).trim().toLowerCase();
-  const noms = [moi.username, moi.name].filter(Boolean).map((v) => String(v).trim().toLowerCase());
-  if (!noms.length) return null;      // compte inconnu : on ne peut pas trancher (≠ « pas de moi »)
-  return noms.includes(auteur);
-}
 /* LES MERGE REQUESTS SUR LESQUELLES CE POSTE DOIT AGIR. Remplace le « oui/non » global : en mode
    « l'auteur », la question n'a de réponse que merge request par merge request. */
 async function mrsAMoi(quoi, mrIds) {
   const liste = (Array.isArray(mrIds) ? mrIds : []).filter((id) => id != null);
   /* LES RÉGLAGES QUI FONT TOURNER LES AUTOMATISMES ONT CHANGÉ PAR LA SYNCHRO, SANS ÊTRE VUS ICI :
      rien ne part tant qu'ils ne sont pas approuvés sur ce poste (Réglages → Merge Request). */
-  if (liste.length && !approbation.configApprouvee(getConfig())) {
+  if (liste.length && !approbation.configApprouvee(configModule.configBrute())) {
     direRefusAuto(`${quoi} : les réglages d'automatisme ont changé par la synchro — à approuver dans Réglages → Merge Request`);
     return [];
   }

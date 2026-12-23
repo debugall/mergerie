@@ -22,7 +22,9 @@ operation instead of a manual repo-by-repo chore.
 
 - 🟡 **Trigger and watch CI pipelines** — done **for Jenkins** (1.2.0): a tab listing every job the account
   sees, its latest verdict, its run history parameter by parameter, and the run button. **GitLab CI and
-  GitHub Actions are still to do**, and are the remaining half of this item. Since 1.4.0 a job can be
+  GitHub Actions are underway**: a merge request's CI badge already opens on the pipeline's jobs and the
+  log of the one that broke, with *Investigate*; re-running, cancelling and starting a pipeline on its branch
+  work from the same panel. A session that repairs a red pipeline by itself is what remains. Since 1.4.0 a job can be
   **linked to a repository**: a verified-green merge request then offers to run it with its branch already
   filled in, and the last build carrying a branch is written on the merge request card and on a coding
   session's project line — the CI verdict meets the review without leaving the tool.
@@ -30,7 +32,8 @@ operation instead of a manual repo-by-repo chore.
   fix live?" is answered at a glance.
 - **CI diagnosis** — when a pipeline goes red, hand the failing job's log to the incident investigator
   (Agents, since 1.5.0): it already knows how to find, across every clone, which repository and
-  which file the trace names. The missing half is reading the pipeline itself, which is the item above.
+  which file the trace names. ✅ Done for GitLab CI and GitHub Actions: the CI badge opens the failed
+  job's log and *Investigate* hands it to the incident investigator.
 
 ## Objective convergence anchors
 
@@ -65,7 +68,8 @@ Replaying a fixed set against two configurations turns the change into figures.
   rules. Side by side: findings found or missed against those that led to a fix, new findings to sort by
   hand, score gap, tokens, duration. The input is frozen and the output comparable, so the signal is cheap
   and clear.
-- **Then replay coding sessions, judged by the verifiers.** Recreate the repository at the session's base
+- **Then replay coding sessions, judged by the verifiers.** First step shipped: *Replay* reruns a session's initial prompt with another agent or model on a
+  `-replay` branch from the same commit; the side-by-side judged by the verifiers remains. Recreate the repository at the session's base
   SHA (a worktree), run the same brief with each configuration, and let the validation chain decide:
   green or red, plus duration and cost. Limited to tickets that carry a chain — without an objective judge,
   two diffs cannot be ranked honestly.

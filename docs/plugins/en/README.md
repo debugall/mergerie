@@ -9,7 +9,7 @@ through the `ctx`, a closed list of primitives (settings, secrets, tables, route
 screen…). A plugin shipped in the repository (`plugins/hello`) and a plugin you
 install yourself have **exactly the same rights**.
 
-> **A subscriber must not wait.** The bus calls an event's subscribers one after the other and waits for each (30 s at most): long work — a process, a browser, a slow network call — goes into a queue and **returns at once** (see [`jenkins-teams-notify`](https://gitlab.com/amady/jenkins-teams-notify)); its outcome goes to the plugin's own log.
+> **A subscriber must not wait.** The bus calls an event's subscribers one after the other and waits for each (30 s at most): long work — a process, a browser, a slow network call — goes into a queue and **returns at once**; its outcome goes to the plugin's own log.
 
 ## Install `hello`, enable it, change a setting
 
@@ -48,6 +48,21 @@ plugin untouched), then disables it, replaces its folder and enables it again if
 `version` in `plugin.json` before publishing: that is what the screen shows (`1.0.0 → 1.0.1`). A plugin installed before the address was kept has no button: installing it once more from git is
 enough. A built-in plugin is updated with Mergerie.
 
+## Testing a plugin
+
+Plugins have no CI: run their tests by hand after every change to the plugin, the SDK or a `ctx`
+primitive, on a workstation **without** an organization security policy (under one, plugins are off).
+
+1. In Mergerie: `npm ci`, **then** `npx playwright install chromium` (in that order).
+2. In the plugin: link the local SDK (`npm link` in `sdk/`, then `npm link @mergerie/plugin-sdk`), or keep
+   the published version to test as a user does.
+3. `MERGERIE_DIR=<Mergerie> npm test`, then `MERGERIE_DIR=<Mergerie> npm run test:e2e`.
+4. Check `# skipped 0`: without `MERGERIE_DIR`, end-to-end tests skip themselves and a `fail 0` proves
+   nothing; with `MERGERIE_E2E_REQUIRED=1`, they fail instead.
+
+From Mergerie, `scripts/test-plugins.sh` does all this for every sibling folder holding a `plugin.json`,
+and fails on a skip whose reason is not accepted.
+
 ## Read next
 
 | Page | For |
@@ -60,8 +75,4 @@ enough. A built-in plugin is updated with Mergerie.
 | [SECURITY.md](./SECURITY.md) | the trust model, what a plugin cannot do |
 | [PUBLISHING.md](./PUBLISHING.md) | naming, documenting, publishing (AGPL licence), getting listed |
 | [MIGRATION.md](./MIGRATION.md) | how `apiVersion` evolves, and what the core guarantees |
-| [COMMUNITY.md](./COMMUNITY.md) | known plugins |
-
-For the history of the work: [../JENKINS-INVENTORY.md](../JENKINS-INVENTORY.md) (the inventory that
-sized the API) and [../PLUGIN-CANDIDATES.md](../PLUGIN-CANDIDATES.md) (Links, Docker — done, as a third-party plugin — and Git, next in
-line) — in French.
+| [COMMUNITY.md](./COMMUNITY.md) | built-in plugins, installing a third-party one |

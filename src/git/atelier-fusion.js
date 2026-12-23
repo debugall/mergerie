@@ -11,6 +11,7 @@
    pour annuler. Abandonner une opération aussi : `merge --abort` jette ce qu'on a résolu. */
 
 const fs = require('node:fs');
+const path = require('node:path');
 const { t } = require('../core/i18n');
 const A = require('./atelier');
 const { BRANCHE_RE } = require('./atelier-historique');
@@ -36,8 +37,22 @@ async function etages(dir, chemin) {
   return out;
 }
 
+/* UN POINTEUR DE SOUS-MODULE (mode 160000) n'est pas un fichier : son SHA désigne un commit du dépôt du
+   sous-module, absent de celui-ci — `cat-file` échouait (« could not get object info »). On rend le commit, et son
+   sujet quand le sous-module est extrait et le connaît. */
+async function pointeur(dir, chemin, e) {
+  if (!e) return null;
+  let sujet = null;
+  try {
+    const sous = A.dansLeDepot(dir, chemin);
+    if (fs.existsSync(path.join(sous, '.git'))) sujet = (await A.g(sous, ['log', '-1', '--format=%s', e.sha, '--'])).stdout.trim() || null;
+  } catch { /* commit pas encore récupéré dans le sous-module */ }
+  return { sha: e.sha, sujet };
+}
+
 async function contenu(dir, e) {
   if (!e) return { texte: null };
+  if (e.mode === '160000') return { texte: null, binaire: true };
   const taille = Number((await A.g(dir, ['cat-file', '-s', e.sha])).stdout.trim());
   if (taille > A.DIFF_MAX) return { texte: null, trop_gros: true };
   const { stdout } = await A.g(dir, ['cat-file', 'blob', e.sha]);
@@ -52,6 +67,9 @@ async function conflit(rootId, name, chemin) {
   const e = await etages(dir, f.path);
   const [base, ours, theirs] = await Promise.all([contenu(dir, e[1]), contenu(dir, e[2]), contenu(dir, e[3])]);
   const versions = [base, ours, theirs];
+  const sousModule = [e[1], e[2], e[3]].some((x) => x && x.mode === '160000')
+    ? { base: await pointeur(dir, f.path, e[1]), ours: await pointeur(dir, f.path, e[2]), theirs: await pointeur(dir, f.path, e[3]) }
+    : null;
   const crlf = [ours, theirs].some((v) => v.texte && v.texte.includes('\r\n'));
   const net = (v) => (v.texte == null ? null : v.texte.replace(/\r\n/g, '\n'));
   return {
@@ -61,6 +79,7 @@ async function conflit(rootId, name, chemin) {
     // Ligne à ligne seulement quand les deux côtés existent et sont du texte de taille raisonnable.
     texte: !!(e[2] && e[3]) && !versions.some((v) => v.binaire || v.trop_gros),
     trop_gros: versions.some((v) => v.trop_gros),
+    sous_module: sousModule,
     eol: crlf ? 'crlf' : 'lf',
     operation: await A.operation(dir, st),
   };
@@ -80,7 +99,11 @@ async function resoudre(rootId, name, { path: chemin, texte, garder, eol } = {})
       await A.g(dir, ['add', '--', f.path]);
     } else if (garder === 'ours' || garder === 'theirs') {
       const e = await etages(dir, f.path);
-      if (!e[garder === 'ours' ? 2 : 3]) await A.g(dir, ['rm', '-q', '-f', '--', f.path]);
+      const choisi = e[garder === 'ours' ? 2 : 3];
+      if (!choisi) await A.g(dir, ['rm', '-q', '-f', '--', f.path]);
+      /* Un sous-module : on repose le POINTEUR choisi dans l'index (`checkout --ours` ne sait pas le faire pour un
+         lien de sous-module). Son dossier n'est pas déplacé : Sous-modules → mettre à jour, si on le veut. */
+      else if (choisi.mode === '160000') await A.g(dir, ['update-index', '--cacheinfo', `160000,${choisi.sha},${f.path}`]);
       else {
         await A.g(dir, ['checkout', '-q', `--${garder}`, '--', f.path]);
         await A.g(dir, ['add', '--', f.path]);
@@ -110,15 +133,19 @@ async function indexStash(dir, sha) {
 /* Terminer : tous les conflits sont résolus. Un merge devient son commit (message par défaut), un
    rebase passe au commit suivant — qui peut tomber en conflit à son tour. Un stash : la marque
    saute, et un « appliquer et retirer » retire enfin le stash. */
-async function continuer(rootId, name) {
+async function continuer(rootId, name, { message } = {}) {
   const dir = A.dossier(rootId, name);
   return A.verrou(dir, async () => {
     const st = await A.lireStatut(dir);
     const op = await operationOuRefus(dir, st);
     if (op.conflits) throw A.erreur('err.atelier.conflicts');
+    /* Le message du champ (pré-rempli de MERGE_MSG, peut-être retouché) remplace celui de git ; la liste des
+       conflits y reste, comme PhpStorm (`commitOperation`). */
+    const avecMessage = typeof message === 'string' && A.OPS_A_COMMIT.has(op.type);
+    if (avecMessage && !A.sansCommentaires(message)) throw A.erreur('err.atelier.message-required');
     try {
-      if (op.type === 'merge') await A.g(dir, ['commit', '-q', '--no-edit'], { env: SANS_EDITEUR });
-      else if (op.type === 'rebase' || op.type === 'cherry-pick' || op.type === 'revert') await A.g(dir, [op.type, '--continue'], { env: SANS_EDITEUR });
+      if (A.OPS_A_COMMIT.has(op.type)) await A.commitOperation(dir, op, avecMessage ? message.trim() : undefined);
+      else if (op.type === 'rebase') await A.g(dir, ['rebase', '--continue'], { env: SANS_EDITEUR });
       else if (op.type === 'stash') {
         const m = await A.lireMarqueStash(dir);
         if (m && m.retirer) {

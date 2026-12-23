@@ -28,6 +28,11 @@ const { DATA_DIR, ensureDir } = require('../core/paths');
 const { stripAnsi } = require('../../public/runtime/ansi-runtime.js');
 const { t } = require('../core/i18n');
 const controleEnPlace = require('./controle-en-place');
+const politiqueVerif = require('./politique-verif');
+const isolation = require('./isolation');
+const limites = require('./limites');
+const politique = require('../core/politique');
+const { fluxDirect, masquerCouper, preparerMasques } = require('./sortie-direct');
 
 const WORKTREES_DIR = path.join(DATA_DIR, 'worktrees');
 // Copie de secours des fichiers suivis-mais-ignorés mis de côté le temps d'un run in place.
@@ -61,8 +66,8 @@ function envMinimal() {
    dès que Mergerie tourne comme service et non depuis un terminal — et l'échec dirait
    « commande introuvable » sans rien laisser faire. */
 /** @param {{ timeout_s?: number, env_keys?: string, uid?: string }} verifier
- * @param {{ home?: string|null }} [options] */
-function envVerifier(verifier, { home } = {}) {
+ * @param {{ home?: string|null, onLog?: (l: string) => void }} [options] */
+function envVerifier(verifier, { home, onLog = null } = {}) {
   const base = envMinimal();
   if (home) base.HOME = home;
   /* LES VALEURS VIENNENT DU POSTE, pas de la ligne partagée : un `DATABASE_URL` ou un
@@ -71,34 +76,69 @@ function envVerifier(verifier, { home } = {}) {
      de tourner avec la valeur d'un autre. */
   const sup = require('./verifierenv').valeurs(verifier);
   for (const [k, v] of Object.entries(sup)) if (k) base[String(k)] = String(v == null ? '' : v);
+  /* P8 : JAMAIS un jeton de Mergerie (forge, Jira, Confluence), même recopié par erreur dans une variable du
+     vérificateur. On filtre par VALEUR, pas par forme : un `NPM_TOKEN` déclaré pour un registre privé reste le choix
+     de l'utilisateur. */
+  /* Revue n°2 (P0.4), SOUS POLITIQUE seulement (hors mode administré, rien ne change — revue) : ni le jeton local de
+     Mergerie, ni ceux de GitHub / Copilot que porte le serveur, même recopiés dans une variable au nom anodin. */
+  const serveur = require('../core/politique').appliquee()
+    ? ['MERGERIE_ACCESS_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'COPILOT_GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
+      .map((k) => String(process.env[k] || '')).filter((x) => x.length >= 8) : [];
+  const interdits = new Set([...require('../data/jetons').valeursCoeur(), ...serveur]);
+  const retirees = [];
+  for (const [k, v] of Object.entries(base)) if (interdits.has(String(v))) { delete base[k]; retirees.push(k); }
+  // Jamais en silence : la commande qui échoue faute de sa variable doit pouvoir dire pourquoi (le nom, jamais la valeur).
+  if (retirees.length && onLog) onLog(t('log.verify.variables-retirees', { noms: retirees.join(', ') }));
   return base;
 }
 
 // Une commande, sans shell, avec un délai RESTANT (le budget est global au vérificateur).
-function lancerUne(programme, args, { cwd, env, resteMs, onLog }) {
+function lancerUne(programme, args, { cwd, env, resteMs, onLog, bac = null, tap = true, masques = [] }) {
   return new Promise((resolve) => {
     const debut = Date.now();
     let child;
+    /* P4 : sous la politique, la sandbox puis les limites — AUTOUR d'elle : `systemd-run` a besoin du bus de session,
+       que la sandbox masque — enveloppent la commande (`isolation.js`, `limites.js`). Sans elles, rien ne change. */
+    const lim = limites.enVigueur();
+    let lance = bac ? isolation.envelopper(programme, args, bac) : { programme, args };
+    lance = limites.envelopper(lance.programme, lance.args, lim);
     // Chef de son groupe : au délai comme à « Stop », on tue aussi ce que la commande a lancé.
-    try { child = spawn(programme, args, proc.options({ cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })); }
+    try { child = spawn(lance.programme, lance.args, proc.options({ cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })); }
     catch (e) { return resolve({ erreurLancement: e.message }); }
     proc.setActive(child);
 
     let sortie = '';
+    let octets = 0;
     let fini = false;
     let tueur = null;
+    const depasser = (quoi) => {
+      proc.tuerGroupe(child, 'SIGKILL');
+      terminer({ code: null, limite: quoi });
+    };
+    const arreterSurveillance = limites.surveiller(child.pid, depasser, lim);
+    /* La sortie défile dans le journal, stdout comme stderr : on suit un `npm test` en direct. `onLog.ligne` écrit
+       sans toucher au message du job, que `onLog.statut` réserve au compteur TAP (runner `verify`) ; ailleurs, `onLog`. */
+    const masquesPrets = preparerMasques(masques);
+    let tronquee = false;
+    const direct = fluxDirect({ ecrire: onLog.ligne || onLog, statut: onLog.statut || null, tap, masques });
     const ajouter = (c) => {
+      octets += c.length;
       sortie += stripAnsi(String(c));
-      if (sortie.length > verify.MAX_LOG) sortie = sortie.slice(-verify.MAX_LOG);
+      if (sortie.length > verify.MAX_LOG) { sortie = sortie.slice(-verify.MAX_LOG); tronquee = true; }
+      if (lim && lim.sortie_mo && octets > lim.sortie_mo * 1024 * 1024) depasser('sortie');
     };
     /* Comme dans `appelerScript` : `tueur` survit à `terminer` (qui résout au timeout, avant
        la mort réelle du processus) et n'est désarmé qu'à `close`. */
     const terminer = (r) => {
       if (fini) return;
       fini = true;
+      arreterSurveillance();
+      direct.terminer();
       clearTimeout(minuteur);
       proc.clearActive(child);
-      resolve({ ...r, output: sortie, duration_ms: Date.now() - debut });
+      // La sortie gardée (analyse, `output_tail`) passe par le même masque que le direct.
+      // Coupée en tête : le fragment d'un secret laissé au bord est retiré (`masquerCouper`), pas seulement les entiers.
+      resolve({ ...r, output: masquerCouper(sortie, masquesPrets, verify.MAX_LOG, { garder: 'fin', coupeAvant: tronquee }), duration_ms: Date.now() - debut });
     };
     const minuteur = setTimeout(() => {
       proc.tuerGroupe(child, 'SIGTERM');
@@ -106,12 +146,8 @@ function lancerUne(programme, args, { cwd, env, resteMs, onLog }) {
       terminer({ code: null, timedOut: true });
     }, Math.max(1, resteMs));
 
-    child.stdout.on('data', ajouter);
-    child.stderr.on('data', (c) => {
-      ajouter(c);
-      // La sortie défile dans le panneau de log : on suit un `npm test` en direct.
-      for (const l of stripAnsi(String(c)).split('\n')) if (l.trim()) onLog(l.trim());
-    });
+    child.stdout.on('data', (c) => { ajouter(c); if (!fini) direct.pousser('out', c); });
+    child.stderr.on('data', (c) => { ajouter(c); if (!fini) direct.pousser('err', c); });
     child.on('error', (e) => terminer({ erreurLancement: e.message }));
     child.on('close', (code) => {
       if (tueur) clearTimeout(tueur);
@@ -207,33 +243,42 @@ function commandeReprise(reprise, ligne, repo, globale) {
 }
 
 /** @param {any} verifier @param {(string|{command:string,scope?:string,repo_id?:number|null})[]} commandes
- * @param {any[]} repos @param {(ligne: string) => void} [onLog]
- * @param {{ home?: string|null, reprise?: { id: number, shas: Record<string,string>, commandes: any[] }|null }} [options] */
-async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { home, reprise = null } = {}) {
+ * @param {any[]} repos @param {Journal} [onLog]
+ * @param {{ home?: string|null, reprise?: { id: number, shas: Record<string,string>, commandes: any[] }|null,
+ *   bac?: ((repos: any[]) => any)|null, envSup?: Record<string,string>|null }} [options] */
+async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { home, reprise = null, bac = null, envSup = null } = {}) {
   /* CE QUI A TOURNÉ, rendu même quand le run s'arrête en erreur (délai, arrêt) : une relance « reprise » y retrouve
      les commandes qui avaient réussi. */
   const tous = [];
   const sur = reprise && memesCommits(reprise.shas, repos) ? reprise : null;
   if (reprise && !sur) onLog(t('log.verify.reprise-moved', { id: reprise.id }));
-  const r = await lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise: sur }, tous);
+  const r = await lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise: sur, bac, envSup }, tous);
   return { ...r, faits: tous, shas: shasDe(repos) };
 }
 /** @returns {Promise<{ erreur?: string, run?: any }>} */
-async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise }, tous) {
+async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise, bac = null, envSup = null }, tous) {
   if (!repos.length) return { erreur: 'aucun dépôt préparé' };
   const lignes = (commandes || []).map((c) => verify.normaliserCommande(c)).filter((c) => c && c.command);
   if (!lignes.length) return { erreur: 'aucune commande déclarée' };
 
-  const env = envVerifier(verifier, { home });
+  const env = { ...envVerifier(verifier, { home, onLog }), ...(envSup || {}) };
+  /* Les valeurs des variables DÉCLARÉES sur le vérificateur (un `NPM_TOKEN`…) et ajoutées par l'appelant : masquées
+     dans la sortie en direct, qui part au journal du job. 8 caractères au moins : `true` ou `1` ne sont pas des secrets. */
+  const masques = [...Object.values(require('./verifierenv').valeurs(verifier)), ...Object.values(envSup || {})]
+    .map((v) => String(v == null ? '' : v)).filter((v) => v.length >= 8);
   /* Posée vide, pour les commandes qui la lisaient : la chaîne de validation ne lance plus un scénario seul,
      elle rejoue les vérificateurs entiers (les tests écrits vivent dans les dossiers qu'ils jouent déjà). */
   env.MERGERIE_SCENARIO = '';
   const fin = Date.now() + Math.max(1, verifier.timeout_s) * 1000;   // budget GLOBAL
-  const multi = repos.length > 1;
+  const multi = repos.filter((r) => !r.global_seul).length > 1;
   // Par dépôt : l'instant d'avant sa première commande (le rapport lu doit être le nôtre), ses
   // résultats, et s'il a déjà échoué (ses commandes suivantes ne tournent plus).
   const etat = new Map(repos.map((r) => [r.name, { debut: Date.now(), resultats: [], echoue: false }]));
   let echec = false;
+  /* Revue RSSI du 20 déc. 2026 (P0.5) : une commande en cours n'est pas interrompue par une nouvelle politique, mais
+     AUCUNE COMMANDE DE PLUS ne part sous l'ancienne — ni quand l'audit s'est tu (`bloquer_si_retard`, P0.6). Sans
+     politique du début à la fin, rien ne change. */
+  const politiqueDepart = (politique.aJour(), politique.enVigueur());
 
   const executer = async (ligne, r, { globale }) => {
     const brut = ligne.command;
@@ -259,19 +304,32 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
        commande : avant pour ne pas en lancer une de plus, après parce que le code ≠ 0 qu'on
        vient de lire est la conséquence du kill, pas un résultat. */
     if (proc.isCancelled()) return { erreur: t('err.job.stopped') };
+    politique.aJour();
+    if (politique.enVigueur() !== politiqueDepart) {
+      politique.signalerRefus('verificateur', { motif: 'politique-changee', verificateur: verifier.name });
+      return { erreur: t('err.verify.politique-changee') };
+    }
+    try { require('../data/audit-envoi').exigerRemontee('verificateur'); } catch (e) { return { erreur: e.message }; }
 
     onLog(globale ? t('log.verify.cmd-global', { cmd: brut, repo: r.name }) : `$ ${brut}`);
-    const res = await lancerUne(d.programme, d.args, { cwd: r.dir, env, resteMs: reste, onLog });
+    const res = await lancerUne(d.programme, d.args, { cwd: r.dir, env, resteMs: reste, onLog, bac: bac ? bac(repos) : null, tap: !!verifier.parse_tap, masques });
     if (proc.isCancelled()) return { erreur: t('err.job.stopped') };
     if (res.erreurLancement) {
       return { erreur: `${d.programme} : ${res.erreurLancement} — vérifie le PATH du serveur, ou déclare les variables d'environnement du vérificateur` };
     }
     const resultat = { command: brut, repo: r.name, code: res.code, duration_ms: res.duration_ms, output: res.output, ...(globale ? { global: true } : {}) };
+    // L'audit (P6) : la commande, son dépôt et son commit, son issue — jamais sa sortie.
+    require('../core/events').emit('verify.commande', {
+      verificateur: verifier.name, commande: brut, depot: r.name, commit: r.sha || null, code: res.code, duree_ms: res.duration_ms,
+    }).catch(() => {});
     etat.get(r.name).resultats.push(resultat);
     tous.push(resultat);
     if (res.timedOut) return { erreur: `délai dépassé (${verifier.timeout_s} s) pendant « ${brut} »` };
+    if (res.limite) return { erreur: t('log.verify.limite', { quoi: t(`log.verify.limite.${res.limite}`), cmd: brut }) };
     if (res.code !== 0) {
       onLog(t('log.verify.cmd-failed', { cmd: brut, code: res.code }));
+      const aide = bac ? isolation.indice(res.output, bac(repos)) : null;
+      if (aide) onLog(aide);
       return { echec: true };
     }
     onLog(`« ${brut} » : ok (${Math.round(res.duration_ms / 1000)} s)`);
@@ -281,7 +339,7 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
   for (const ligne of lignes) {
     if (ligne.scope === 'global') {
       if (echec) { onLog(t('log.verify.cmd-global-skipped', { cmd: ligne.command })); continue; }
-      const r = ligne.repo_id ? repos.find((x) => x.repo_id === ligne.repo_id) : repos[0];
+      const r = ligne.repo_id ? repos.find((x) => x.repo_id === ligne.repo_id) : (repos.find((x) => !x.global_seul) || repos[0]);
       if (!r) {
         const projet = (db.prepare('SELECT project FROM repo WHERE id = ?').get(ligne.repo_id) || {}).project || `#${ligne.repo_id}`;
         return { erreur: t('err.verify.global-repo-absent', { cmd: ligne.command, project: projet }) };
@@ -294,6 +352,8 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
     }
     for (const r of repos) {
       const e = etat.get(r.name);
+      // Hors de la session, préparé pour une commande « une fois » qui le désigne : les commandes de dépôt n'y vont pas.
+      if (r.global_seul) continue;
       if (e.echoue) continue;
       if (multi) onLog(`— ${r.name}`);
       const res = await executer(ligne, r, { globale: false });
@@ -302,7 +362,8 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
     }
   }
 
-  const details = repos.map((r) => {
+  // Un dépôt hors session où rien n'a tourné n'a pas de rapport de tests à lire.
+  const details = repos.filter((r) => !r.global_seul || etat.get(r.name).resultats.length).map((r) => {
     const e = etat.get(r.name);
     return detailDesTests(verifier, r.dir, e.resultats, onLog, multi ? r.name : null, e.debut);
   });
@@ -331,6 +392,18 @@ async function ajouterWorktree(cfg, repo, sha, onLog, { sansFetch = false } = {}
   ensureDir(WORKTREES_DIR);
   if (fs.existsSync(dir)) await retirerWorktree(clone, dir, onLog);
   await git.run('git', ['worktree', 'add', '--detach', dir, sha], { cwd: clone, onLog });
+  /* LES SOUS-MODULES DU WORKTREE, préparés par Mergerie avec SES moyens — le certificat (`GITLAB_CA_CERT`), le jeton
+     de forge, le contrôle des adresses sous politique — comme pour le dépôt principal. Une copie neuve ne les a pas, et
+     la commande du vérificateur, qui tourne avec un environnement réduit, échouait à les cloner (certificat d'entreprise
+     inconnu, pas de jeton). Premier niveau, comme le clone ; best effort : un échec est dit, le run continue. Pas pour
+     un dépôt pris tel quel : on ne va rien chercher sur le réseau pour lui. */
+  if (!sansFetch && fs.existsSync(path.join(dir, '.gitmodules'))) {
+    try {
+      const { chemins, ecartes } = await git.sousModulesApprouves(dir, clone);
+      if (ecartes.length) onLog(t('log.verify.submodules-skipped', { noms: ecartes.join(', ') }));
+      if (chemins.length) await git.updateSubmodules(dir, git.gitTlsArgs(), git.secretsOf(cfg), onLog, { chemins });
+    } catch (e) { onLog(`⚠ submodules : ${String(e.message).split('\n')[0]} (on continue sans)`); }
+  }
   return dir;
 }
 
@@ -653,8 +726,11 @@ const nowIso = () => new Date().toISOString();
  *
  * Renvoie le verdict pour le journal ; les détails sont en base.
  */
-/** @param {number} verificationId @param {any} cfg @param {(ligne: string) => void} [onLog] */
+/** @typedef {((ligne: string) => void) & { ligne?: (l: string) => void, statut?: ((m: string) => void) | null }} Journal */
+/** @param {number} verificationId @param {any} cfg @param {Journal} [onLog] */
 async function executerVerification(verificationId, cfg, onLog = () => {}) {
+  politique.aJour();   // revue n°2 (P0.5)
+  require('../data/audit-envoi').exigerRemontee('verificateur');   // revue n°2 (P1.2)
   const v = db.prepare('SELECT * FROM verification WHERE id = ?').get(verificationId);
   if (!v) throw new Error(t('err.verify.not-found'));
   const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(v.verifier_id);
@@ -674,14 +750,43 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
   const cibles = JSON.parse(v.targets_json || '[]');
   const commandes = db.prepare('SELECT command, scope, repo_id, skip_if_passed FROM verifier_command WHERE verifier_id = ? ORDER BY position')
     .all(verifier.id).map((c) => verify.normaliserCommande(c));
+  /* P4 : isolation exigée mais impossible sur ce poste, ou limite qu'il ne sait pas tenir — refus, avec ce qu'il
+     faut installer. Jamais un run partiel ou non isolé à la place. */
+  if (isolation.exigee() && !demoVerify.isDemo()) {
+    const dispo = isolation.disponible();
+    if (!dispo.ok) throw Object.assign(new Error(isolation.conseil(dispo)), { code: 'POLITIQUE', status: 403 });
+    limites.exigerPossibles();
+  }
+  // La liste blanche de la politique (P4), relue au démarrage comme l'approbation.
+  const projetDe = (id) => (db.prepare('SELECT project FROM repo WHERE id = ?').get(Number(id)) || {}).project || null;
+  politiqueVerif.exigerCommandes(verifier, commandes, [...new Set(cibles.map((c) => projetDe(c.repo_id)).filter(Boolean))], projetDe);
+  // R4 : variables sensibles, relues au départ du run (une exception retirée de la politique vaut aussitôt).
+  if (!demoVerify.isDemo()) politiqueVerif.exigerVariables(verifier, { automatique: !!v.automatic || (!!v.origine && v.origine !== 'manuel') });
   db.prepare("UPDATE verification SET status = 'running', started_at = ? WHERE id = ?")
     .run(nowIso(), verificationId);
+  /* R7 : le lancement du vérificateur, en plus de chacune de ses commandes (`commande.execution`) : qui, quoi, d'où
+     il part, avec quelles protections. Des noms et des drapeaux, jamais une valeur de variable. */
+  require('../core/events').emit('verificateur.lancement', {
+    verification_id: verificationId, verificateur: verifier.name, origine: v.origine || (v.automatic ? 'automatique' : 'manuel'),
+    depots: [...new Set(cibles.map((c) => projetDe(c.repo_id)).filter(Boolean))], commandes: commandes.length,
+    variables: require('./verifierenv').noms(verifier), isolation: isolation.exigee(), home_jetable: !!(v.automatic || v.isolated_home || politiqueVerif.homeImpose()),
+    docker: isolation.exigee() ? isolation.dockerPermis(verifier) : null,
+  }).catch(() => {});
 
   const aNettoyer = [];   // [{ clone, dir }]
   const aRestaurer = [];  // [{ workdir, refOrigine }] — mode in place
   let homeIsole = null;   // HOME jetable d'un run automatique, effacé en fin de run
+  let proxy = null;       // proxy sortant à jeton d'un run isolé (P4), fermé en fin de run
+  let reseau = null;      // Linux : relais de la boucle locale vers la sandbox (P4), fermé en fin de run
   let logs = '';
   const noter = (l) => { logs = `${logs}${l}\n`.slice(-verify.MAX_LOG); onLog(l); };
+  // Pour les commandes : leur sortie en direct (`lancerUne`, `.ligne`), gardée ici aussi, écrite au journal sans
+  // toucher au message du job, que `.statut` réserve au compteur TAP.
+  /** @type {Journal} */
+  const noterCommandes = Object.assign(noter, {
+    ligne: (l) => { logs = `${logs}${l}\n`.slice(-verify.MAX_LOG); (onLog.ligne || onLog)(l); },
+    statut: onLog.statut || null,
+  });
   /* La reprise : ce qu'avait fait la vérification relancée, rôle par rôle. `traces` : ce que fait celle-ci, gardé
      pour la suivante. */
   let reprise = null;
@@ -829,13 +934,13 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
         const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(c.repo_id);
         // Tel quel : le même état pour la base et la tête — il ne bouge pas entre les deux.
         if (c.tel_quel && c.workdir) {
-          repos.push({ repo_id: repo.id, name: repo.project, dir: c.workdir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true });
+          repos.push({ repo_id: repo.id, name: repo.project, dir: c.workdir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true, global_seul: !!c.global_seul });
           continue;
         }
         if (c.tel_quel) {
           const dir = await ajouterWorktree(cfg, repo, c.head_sha, noter, { sansFetch: true });
           aNettoyer.push({ clone: git.cloneDirFor(cfg, repo), dir });
-          repos.push({ repo_id: repo.id, name: repo.project, dir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true });
+          repos.push({ repo_id: repo.id, name: repo.project, dir, sha: c.head_sha, branch: c.branch, mode: 'tel_quel', changed: true, global_seul: !!c.global_seul });
           continue;
         }
         if (c.mode === 'in_place') {
@@ -872,16 +977,47 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
        Redis ou un `docker-compose` sur `localhost` échouait alors en run automatique, sans
        échappatoire. Le jeton de session local (lot B) ferme déjà l'API à ce processus ; c'est la
        protection qui reste ici. */
-    if (v.automatic || v.isolated_home) {
+    const homeImpose = politiqueVerif.homeImpose();   // P4 : jetable même à la main, sous la politique
+    if (v.automatic || v.isolated_home || homeImpose) {
       homeIsole = fs.mkdtempSync(path.join(ensureDir(path.join(DATA_DIR, 'tmp')), 'verif-home-'));
-      noter(t(v.automatic ? 'log.verify.home-isolated' : 'log.verify.home-isolated-manual'));
+      noter(t(v.automatic ? 'log.verify.home-isolated' : homeImpose && !v.isolated_home ? 'log.verify.home-isolated-policy' : 'log.verify.home-isolated-manual'));
+      politiqueVerif.preparerHome(homeIsole, noter, [...new Set(cibles.map((c) => projetDe(c.repo_id)).filter(Boolean))],
+        { automatique: !!v.automatic || (!!v.origine && v.origine !== 'manuel') });
     } else {
       // Un run à la main voit le vrai HOME — dit ici, pour qu'un verdict surprenant se relise avec ça.
       noter(t('log.verify.home-real'));
     }
+    /* L'ISOLATION SYSTÈME (P4) : un proxy à jeton si des hôtes sont permis, et la sandbox de chaque commande,
+       construite sur les dossiers RÉELLEMENT préparés pour ce rôle (base ou tête). */
+    let bac = null;
+    let envSup = null;
+    if (isolation.exigee()) {
+      const hotes = politique.parametre('verificateurs', 'reseau_autorise') || [];
+      if (hotes.length) {
+        const dits = new Set();
+        proxy = await require('./proxy-verif').demarrer({ hotes, onRefus: (h) => { if (!dits.has(h)) { dits.add(h); noter(t('log.verify.proxy-refus', { hote: h })); } } });
+        envSup = { HTTP_PROXY: proxy.url, HTTPS_PROXY: proxy.url, http_proxy: proxy.url, https_proxy: proxy.url,
+          NO_PROXY: 'localhost,127.0.0.1,::1', no_proxy: 'localhost,127.0.0.1,::1' };
+      }
+      /* macOS : un dossier temporaire PROPRE AU RUN, dans son HOME jetable — `/tmp` est commun à tout le poste, et
+         sous `ports_locaux` une socket Unix n'est joignable que dans les dossiers du run (Linux a déjà son `/tmp`). */
+      if (process.platform === 'darwin' && homeIsole) {
+        const tmp = path.join(homeIsole, 'tmp');
+        fs.mkdirSync(tmp, { recursive: true });
+        envSup = { ...(envSup || {}), TMPDIR: tmp };
+      }
+      const docker = isolation.dockerPermis(verifier);
+      noter(t(docker ? 'log.verify.isolation-docker' : 'log.verify.isolation', { outil: isolation.disponible().outil, hotes: hotes.join(', ') || '—' }));
+      // Linux : la boucle locale de l'hôte, rouverte port par port dans l'espace réseau vide de la sandbox.
+      if (process.platform === 'linux') {
+        const regle = isolation.portRelaye(isolation.contexte({ repos: [], home: null, verifier, cfg, proxy, reseau: null }));
+        reseau = await isolation.ouvrirReseau(ensureDir(path.join(DATA_DIR, 'tmp')), proxy ? [proxy.port] : [], regle);
+      }
+      bac = (reposPrets) => isolation.contexte({ repos: reposPrets, home: homeIsole, verifier, cfg, proxy, reseau });
+    }
     const lancer = async (role, reposPrets) => {
       const avant = reprise && reprise[role] ? { ...reprise[role], id: v.reprise_de } : null;
-      const r = await lancerCommandes(verifier, commandes, reposPrets, noter, { home: homeIsole, reprise: avant });
+      const r = await lancerCommandes(verifier, commandes, reposPrets, noterCommandes, { home: homeIsole, reprise: avant, bac, envSup });
       traces[role] = {
         shas: r.shas,
         commandes: r.faits.map((f) => ({
@@ -943,6 +1079,8 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
   } finally {
     for (const { clone, dir } of aNettoyer) await retirerWorktree(clone, dir, () => {});
     if (homeIsole) { try { fs.rmSync(homeIsole, { recursive: true, force: true }); } catch { /* best-effort */ } }
+    if (proxy) await proxy.fermer();
+    if (reseau) await reseau.fermer();
     /* Restauration garantie : c'est la promesse du mode in place. Elle passe AVANT tout le
        reste dans l'ordre des priorités — un échec ici est signalé de façon persistante. */
     const echecs = [];
@@ -1160,7 +1298,11 @@ function todosDuVerdict(verificationId, verdict) {
       JOIN repo ON repo.id = mr.repo_id WHERE mr.id = ?`).get(c.mr_id);
     if (!mr) continue;
     const cle = `mr:${c.mr_id}`;
-    if (verdict === 'verified_fail') {
+    /* Lancée À LA MAIN (écran Vérification, préparation de Git → Vérificateur, Reviews) : tu es devant
+       le verdict, une todo ne ferait que le répéter. Seul un run parti sans toi (découverte, pipeline)
+       en pose une — sauf la chaîne d'une session, qui pose déjà la sienne sur la session
+       (`chaine_verif`). Un verdict vert referme toujours, d'où qu'il vienne. */
+    if (verdict === 'verified_fail' && (v.automatic || v.pipeline_run_id) && !v.chaine_id) {
       notes.todoAuto('verify_fail', cle,
         t('todo.verify-fail.title', { iid: mr.iid, verifier: v.verifier_name || '' }),
         t('todo.verify-fail.note', { project: mr.project, title: String(mr.title || '').slice(0, 80) }));
@@ -1170,6 +1312,17 @@ function todosDuVerdict(verificationId, verdict) {
     }
   }
   return n;
+}
+
+/* LE RAPPORT A ÉTÉ OUVERT : l'échec est vu, la todo qui le rappelait n'a plus d'objet. Cochée, pas
+   supprimée — elle reste dans « Faites ». Seulement sur un verdict rouge : c'est le seul qui en pose. */
+function todosVues(verificationId) {
+  const v = db.prepare('SELECT verdict, targets_json FROM verification WHERE id = ?').get(verificationId);
+  if (!v || v.verdict !== 'verified_fail') return 0;
+  const notes = require('../notes/notes');
+  let cibles = [];
+  try { cibles = JSON.parse(v.targets_json || '[]'); } catch { cibles = []; }
+  return cibles.filter((c) => c.mr_id).reduce((n, c) => n + notes.fermerTodoAuto('verify_fail', `mr:${c.mr_id}`), 0);
 }
 
 /* B10 — ET LE VERDICT REMONTE VERS JIRA. Le commentaire sur la merge request s'adresse à qui
@@ -1220,7 +1373,7 @@ async function commenterSurJira(verificationId, cfg, onLog) {
 }
 
 module.exports = {
-  WORKTREES_DIR, cheminWorktree, executerVerification, commenterSurForge, commenterSurJira, todosDuVerdict, noterTestsDuRun, testsInstables,
+  WORKTREES_DIR, cheminWorktree, executerVerification, commenterSurForge, commenterSurJira, todosDuVerdict, todosVues, noterTestsDuRun, testsInstables,
   corpsCommentaire, publierCommentaire, blocsCommentaire,
   lancerCommandes, detailDesTests, envVerifier, ajouterWorktree, retirerWorktree, gcWorktrees,
   inspecterWorkdir, preparerInPlace, preparerBrancheEnPlace, restaurerInPlace, lireContexte,

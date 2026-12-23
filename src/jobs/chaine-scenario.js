@@ -23,8 +23,11 @@
       prêtes.
 
    Un agent peut aussi ne rien écrire et citer des tests existants (bloc COUVERT) : chaque chemin est contrôlé
-   sur disque. Ce contrôle prouve que le test cité existe, rien de plus — juger qu'il exerce le changement
-   revient à l'utilisateur. */
+   sur disque. Ce contrôle prouve que le test cité existe, rien de plus : un COUVERT ne valide donc JAMAIS seul.
+   L'étape s'arrête « couvert selon l'IA — à confirmer » (`a_confirmer`), avec les fichiers cités, la raison de
+   l'agent et un fait relevé ici sans IA (`inchange` : le fichier cité n'a pas bougé entre la base et la branche —
+   il passait donc déjà sans le changement, normal pour un refactor, suspect pour un correctif). Un humain
+   confirme (`decider`), ou rejette avec sa raison : la passe d'écriture reprend avec elle. */
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -244,7 +247,7 @@ function depotsDeLaPasse(task, scen) {
   const cfg = getConfig();
   const session = db.prepare(`SELECT r.* FROM task_target tt JOIN repo r ON r.id = tt.repo_id
     WHERE tt.task_id = ? AND tt.commit_sha IS NOT NULL ORDER BY tt.id`).all(task.id)
-    .map((r) => ({ zone: 'session', repo_id: r.id, project: r.project, chemin: git.cloneDirFor(cfg, r) }));
+    .map((r) => ({ zone: 'session', repo_id: r.id, task_id: task.id, project: r.project, chemin: git.cloneDirFor(cfg, r) }));
   return [...session, ...(scen.depots || []).filter((d) => d.zone === 'tests')];
 }
 /* Pour une correction : pour chaque vérificateur rouge, ses tests en échec et la fin de son journal — sous
@@ -421,9 +424,37 @@ function controlerCouvert(bloc, depots) {
     if (!chemin) return { refus: t('task.chaine.scen.covered-unsafe', { path: p }) };
     if (!d) return { refus: t('task.chaine.scen.covered-unknown-repo', { repo: nom || p }) };
     if (!present(d, chemin)) return { refus: t('task.chaine.scen.covered-missing', { repo: d.project, path: chemin }) };
-    cites.push({ project: d.project, chemin });
+    cites.push({ project: d.project, repo_id: d.repo_id, chemin, inchange: inchange(d, chemin) });
   }
   return { par: cites, raison };
+}
+/* LE FICHIER CITÉ A-T-IL BOUGÉ ENTRE LA BASE ET LA BRANCHE ? `true` : il est le même des deux côtés — les
+   vérificateurs l'ont déjà vu passer sans le changement. Un dépôt de tests séparé : seule l'étape tests y écrit
+   (ajouté ou modifié par elle : `false`). Un dépôt de la session : le diff depuis la base (`origin/<base>...<commit>`).
+   `null` : on ne sait pas — on ne dit rien plutôt que de deviner. */
+function inchange(d, chemin) {
+  if (d.zone === 'tests') return !([...(d.ajoutes || []), ...(d.modifies || [])].includes(chemin));
+  const tt = db.prepare('SELECT base_branch, commit_sha FROM task_target WHERE repo_id = ? AND commit_sha IS NOT NULL AND task_id = ? ORDER BY id DESC LIMIT 1')
+    .get(d.repo_id, d.task_id || 0);
+  if (!tt || !tt.base_branch || !tt.commit_sha) return null;
+  try { return gitL(d.chemin, ['diff', '--name-only', `origin/${tt.base_branch}...${tt.commit_sha}`, '--', chemin]) === ''; } catch { return null; }
+}
+
+/* LA DÉCISION HUMAINE SUR UN « COUVERT » EN ATTENTE. `confirmer` : l'étape se conclut couverte, avec qui et quand.
+   `rejeter` (raison obligatoire) : le constat tombe, et la passe d'écriture reprend avec « le test cité ne couvre pas :
+   <raison> » — une reprise demandée, qui ne consomme pas la dernière correction. Rend le scénario à écrire. */
+function decider(scen, { decision, raison, par } = {}) {
+  if (!scen || !scen.a_confirmer || !scen.couvert) throw Object.assign(new Error(t('err.chaine.couvert-rien')), { status: 409 });
+  if (decision === 'confirmer') {
+    return { ...scen, a_confirmer: false, final: 'couvert',
+      couvert: { ...scen.couvert, confirme_par: par || null, confirme_at: new Date().toISOString() } };
+  }
+  if (decision !== 'rejeter') throw Object.assign(new Error(t('err.chaine.couvert-decision')), { status: 400 });
+  const r = String(raison || '').trim().slice(0, 2000);
+  if (!r) throw Object.assign(new Error(t('err.chaine.couvert-raison')), { status: 400 });
+  return { ...scen, a_confirmer: false, couvert: null, final: null,
+    corrections: Math.min(scen.corrections || 0, MAX_CORRECTIONS - 1),
+    reprise: { raison: t('task.chaine.scen.covered-rejected', { reason: r, who: par || '—' }), couvert: true, humaine: true } };
 }
 
 /* Ce que la passe a laissé. `fini` faux (session arrêtée, en erreur) : rien n'est constaté. Rend l'état
@@ -499,7 +530,9 @@ function conclure(task, scen, { fini = true } = {}) {
   if (bloc) {
     const c = controlerCouvert(bloc, depotsDeLaPasse(task, suite));
     if (c.refus) return { ...suite, ecrit: true, reprise: { raison: c.refus, couvert: true } };
-    return { ...suite, ecrit: true, couvert: { par: c.par, raison: c.raison }, final: suite.a_rejouer ? null : 'couvert' };
+    /* Des tests écrits plus tôt dans l'étape : c'est leur rejeu qui juge, le COUVERT n'y ajoute rien. Sinon il
+       attend un humain — la parole de l'agent ne clôt pas la vérification. */
+    return { ...suite, ecrit: true, couvert: { par: c.par, raison: c.raison }, a_confirmer: !suite.a_rejouer };
   }
   // Une correction qui ne change rien rejouerait le même rouge : comme rien du tout.
   return { ...suite, ecrit: true, erreur: t('task.chaine.scen.none'), cause: 'rien' };
@@ -507,5 +540,5 @@ function conclure(task, scen, { fini = true } = {}) {
 
 module.exports = {
   MAX_CORRECTIONS, MAX_ATTENDU, normaliserScenario, lireScenario, depotsTests, apercuDepots, preparer, nettoyerSession, marquerPretes,
-  lancerAgent, enRoute, conclure, nonceScen, cheminSur, controlerCouvert, consigneEcrire, consigneSession, consigneTests, depotsTestsDe,
+  lancerAgent, enRoute, conclure, nonceScen, cheminSur, controlerCouvert, decider, consigneEcrire, consigneSession, consigneTests, depotsTestsDe,
 };

@@ -32,6 +32,7 @@ const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, afficherMenusOptionnels,
   navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 const {
   creerDepotNu, fichiersDuDepot, contenuDuDepot, toutLeDepot, collegue, synchroniserJusqua, uidDe,
 } = require('./helpers/partage');
@@ -250,7 +251,7 @@ describe('Partage — objets d’équipe et objets de poste', { skip: dispo ? fa
 
     await fermerModales();
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.evaluate(() => loadLots());
     await page.locator('#lotList .card', { hasText: 'Lot de Claire' }).waitFor();
     const mien = page.locator(`#lotList .card[data-id="${l.body.id}"]`);

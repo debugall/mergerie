@@ -8,6 +8,8 @@
    contenu des fichiers modifiés qu'il écrase. Rétablir y ramène la branche. */
 
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { t } = require('../core/i18n');
 const A = require('./atelier');
 
@@ -77,7 +79,7 @@ async function commit(rootId, name, sha) {
     : await A.g(dir, ['show', '--format=', '-p', '-M', complet]);
   const { stdout: tagsTexte } = await A.g(dir, ['tag', '--points-at', complet]).catch(() => ({ stdout: '' }));
   const tags = tagsTexte.split('\n').map((x) => x.trim()).filter(Boolean);
-  return { sha: complet, auteur, email, date, parents: nbParents, tags, message: corps.join('\x1f').trim(), ...A.bornerDiff(diff) };
+  return { sha: complet, auteur, email, date, parents: nbParents, tags, message: corps.join('\x1f').trim(), ...A.bornerDiffParFichier(diff) };
 }
 
 const traces = (st) => st.files.filter((f) => f.nature !== 'nouveau');
@@ -160,6 +162,54 @@ async function reset(rootId, name, sha, mode) {
     const sauvegarde = A.sauvegarder(dir, fichiers, { raison: `reset-${m}`, head: st.sha, mode: m });
     await A.g(dir, ['reset', '-q', `--${m}`, sha]);
     return { ok: true, sauvegarde };
+  });
+}
+
+/* SUPPRIMER UN COMMIT de la branche courante — seulement s'il n'est pas poussé (aucune branche distante connue ne le
+   contient) et si cela se fait SANS conflit. Les commits au-dessus sont rejoués sur son parent dans un worktree
+   temporaire : le dépôt de l'utilisateur ne passe jamais par un état intermédiaire, et un rejeu en conflit ne touche
+   à rien. La branche est ensuite posée sur le résultat par `reset --keep`, qui garde les modifications en cours (et
+   refuse si l'une d'elles touche un fichier que le geste change). Rétablir ramène la branche où elle était. */
+async function supprimerCommit(rootId, name, sha) {
+  const dir = A.dossier(rootId, name);
+  return A.verrou(dir, async () => {
+    await verifierCommit(dir, sha);
+    const st = await A.lireStatut(dir);
+    if (st.detached) throw A.erreur('err.atelier.detached');
+    if (st.operation) throw A.erreur('err.atelier.operation-running', null, 409);
+    const complet = (await A.g(dir, ['rev-parse', '--verify', `${sha}^{commit}`])).stdout.trim();
+    const ancetre = await A.g(dir, ['merge-base', '--is-ancestor', complet, 'HEAD']).then(() => true, () => false);
+    if (!ancetre) throw A.erreur('err.atelier.not-ancestor');
+    // `origin/HEAD` n'est qu'un alias : on nomme la vraie branche distante.
+    const pousse = (await A.g(dir, ['for-each-ref', '--contains', complet, '--format=%(refname)', 'refs/remotes'])).stdout
+      .split('\n').filter(Boolean).sort((x, y) => x.endsWith('/HEAD') - y.endsWith('/HEAD'))[0];
+    if (pousse) throw A.erreur('err.atelier.drop-pushed', { ref: pousse.replace(/^refs\/remotes\//, '') }, 409);
+    const parents = (await A.g(dir, ['show', '-s', '--format=%P', complet])).stdout.trim().split(' ').filter(Boolean);
+    if (parents.length !== 1) throw A.erreur(parents.length ? 'err.atelier.drop-merge' : 'err.atelier.drop-root', null, 409);
+    if ((await A.g(dir, ['rev-list', '--count', '--merges', `${complet}..HEAD`])).stdout.trim() !== '0') throw A.erreur('err.atelier.drop-merge-above', null, 409);
+    const dessus = (await A.g(dir, ['rev-list', '--reverse', `${complet}..HEAD`])).stdout.split('\n').filter(Boolean);
+    let nouveau = parents[0];
+    if (dessus.length) {
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mergerie-drop-'));
+      try {
+        await A.g(dir, ['worktree', 'add', '-q', '--detach', tmp, parents[0]]);
+        for (const c of dessus) {
+          // Un commit qui devient vide sans celui qu'on retire reste (vide) : on n'en efface pas un second en silence.
+          try { await A.g(tmp, ['cherry-pick', '--allow-empty', '--keep-redundant-commits', c]); }
+          catch (e) { throw Object.assign(new Error(t('err.atelier.drop-conflict', { sha: c.slice(0, 7), raison: A.raison(e) })), { status: 409 }); }
+        }
+        nouveau = (await A.g(tmp, ['rev-parse', 'HEAD'])).stdout.trim();
+      } finally {
+        await A.g(tmp, ['cherry-pick', '--abort']).catch(() => {});
+        await A.g(dir, ['worktree', 'remove', '--force', tmp]).catch(() => {});
+        fs.rmSync(tmp, { recursive: true, force: true });
+        await A.g(dir, ['worktree', 'prune']).catch(() => {});
+      }
+    }
+    try { await A.g(dir, ['reset', '-q', '--keep', nouveau]); }
+    catch (e) { throw Object.assign(new Error(t('err.atelier.drop-local-changes', { raison: A.raison(e) })), { status: 409 }); }
+    const sauvegarde = A.sauvegarder(dir, [], { raison: 'supprimer-commit', head: st.sha, mode: 'keep' });
+    return { ok: true, sauvegarde, sha: nouveau, rejoues: dessus.length };
   });
 }
 
@@ -266,9 +316,26 @@ async function versionAu(rootId, name, { sha, path: p } = {}) {
    conflit figure une fois par étage dans l'index : dédoublonné. */
 async function arbre(rootId, name) {
   const dir = A.dossier(rootId, name);
-  const { stdout } = await A.g(dir, ['ls-files', '-co', '--exclude-standard', '-z']);
-  const tous = [...new Set(stdout.split('\0').filter(Boolean))].sort();
+  const tous = [...new Set(await fichiersDe(dir, '', 0))].sort();
   return { fichiers: tous.slice(0, MAX_SUIVIS), tronque: tous.length > MAX_SUIVIS };
+}
+/* LES SOUS-MODULES INITIALISÉS SONT DES DOSSIERS : leurs fichiers (suivis et nouveaux) sont listés sous leur chemin,
+   récursivement (5 niveaux au plus). Un sous-module non initialisé, sans dépôt sur le disque, reste une entrée seule. */
+async function fichiersDe(dir, prefixe, profondeur) {
+  const { stdout } = await A.g(dir, ['ls-files', '-co', '--exclude-standard', '-z']);
+  const liste = stdout.split('\0').filter(Boolean);
+  const { stdout: etages } = await A.g(dir, ['ls-files', '-s', '-z']);
+  const sousModules = new Set(etages.split('\0').filter((l) => l.startsWith('160000 ')).map((l) => l.split('\t')[1]).filter(Boolean));
+  const out = [];
+  for (const f of liste) {
+    if (sousModules.has(f) && profondeur < 5 && fs.existsSync(path.join(dir, f, '.git'))) {
+      const dedans = await fichiersDe(path.join(dir, f), `${prefixe}${f}/`, profondeur + 1).catch(() => null);
+      if (dedans && dedans.length) { out.push(...dedans); continue; }
+    }
+    out.push(prefixe + f);
+    if (out.length > MAX_SUIVIS) break;
+  }
+  return out;
 }
 
 /* Le contenu d'un fichier : celui de la copie de travail, ou tel qu'il est sur une branche ou à
@@ -313,4 +380,4 @@ async function recuperer(rootId, name, { sha, path: p } = {}) {
   });
 }
 
-module.exports = { log, commit, seplacer, brancheIci, revert, reset, BRANCHE_RE, fichiers, logFichier, contenant, diffFichierAu, versionAu, recuperer, arbre, contenu };
+module.exports = { log, commit, seplacer, brancheIci, revert, reset, supprimerCommit, BRANCHE_RE, fichiers, logFichier, contenant, diffFichierAu, versionAu, recuperer, arbre, contenu };

@@ -303,6 +303,7 @@ async function openTaskEdit(id, { chaine = false } = {}) {
     const t = d.task;
     editingTaskId = id; launchAfterCreate = false;
     taskKind = t.kind || 'code';
+    preselectionnerChantierDe((allTasks || []).find((x) => x.id === Number(id)));
     await loadRepoOptions();
     applyKindToModal(taskKind);
     renderTargetRows((t.targets || []).map((x) => ({ repo_id: x.repo_id, branch: x.branch, base_branch: x.base_branch })));
@@ -348,6 +349,7 @@ async function openTaskEdit(id, { chaine = false } = {}) {
        NOM sur la session : on l'affiche quand même, et le combo reste inerte — sinon la
        relecture d'une session ancienne perdrait l'information sans rien dire. */
     poserAgentRelu(t);
+    majChampConnaissance(t);
   } catch (e) { toast(explainError(e.message), true); }
 }
 
@@ -378,12 +380,14 @@ function brancheLibreSession(repoId, branche) {
      - la SESSION D'AGENT (« reprendre une session existante ») : la reprendre continuerait la
        conversation de l'originale, alors qu'on en démarre une neuve ;
      - les IMAGES attachées, qui vivent sur disque et appartiennent à la session d'origine. */
-async function dupliquerTask(id) {
+async function dupliquerTask(id, { rejeu = false } = {}) {
   const f = $('#taskForm');
   f.reset(); resetTaskFiles();
   const d = await api(`/tasks/${id}`);
   const t = d.task;
   editingTaskId = null; launchAfterCreate = false;
+  // Un rejeu (`rejeu.js`) : chaque dépôt repart du commit d'où l'originale était partie.
+  rejeuEnCours = rejeu ? { kind: 'code', shas: new Map((t.targets || []).filter((x) => x.start_sha).map((x) => [Number(x.repo_id), x.start_sha])) } : null;
   taskKind = t.kind || 'code';
   await loadRepoOptions();
   applyKindToModal(taskKind);
@@ -392,7 +396,7 @@ async function dupliquerTask(id) {
   const decale = taskKind === 'code';
   renderTargetRows((t.targets || []).map((x) => ({
     repo_id: x.repo_id,
-    branch: decale ? brancheLibreSession(x.repo_id, x.branch) : x.branch,
+    branch: rejeu ? brancheRejeu(x.repo_id, x.branch) : (decale ? brancheLibreSession(x.repo_id, x.branch) : x.branch),
     base_branch: x.base_branch,
   })));
   if (decale) renderCtxRepoRows((t.context_repos || []).map((x) => ({ repo_id: x.repo_id, branch: x.branch })));
@@ -415,9 +419,13 @@ async function dupliquerTask(id) {
      cases, vérificateur — sauf le profil d'agent : la copie d'un run de l'enquêteur repartait
      en session ordinaire, sans son rôle, ses outils ni ses skills, et rien ne le disait. */
   poserAgentRelu(t);
+  majChampConnaissance(t);   // la connaissance jointe se copie aussi
   if (f.session_id) f.session_id.value = '';
-  $('#taskModalTitle').textContent = tr(decale ? 'task.duplicate.title' : 'task.duplicate.title-explore');
-  infoDuplication(decale, (d.images && d.images.length) || 0);
+  $('#taskModalTitle').textContent = tr(rejeu ? 'task.replay.title' : decale ? 'task.duplicate.title' : 'task.duplicate.title-explore');
+  if (rejeu) {
+    await recopierPiecesInitiales('task', d.images);
+    infoRejeu(t.targets, taskNewImages.length);
+  } else infoDuplication(decale, (d.images && d.images.length) || 0);
   boutonsCreation();
   showTaskModal();
   f.prompt.focus();

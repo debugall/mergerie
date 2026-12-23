@@ -38,3 +38,11 @@
 #taskPassNoMatch { margin: 0; padding: 0 12px 12px; font-size: var(--fs-sm); }
 @media (max-width: 900px) { .pass-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } }
 
+/* Ranger un retour dans les notes : deux choix, chacun avec son champ, en grille. */
+.mr-create.pass-note { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; margin: 0; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.pass-note-choix { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); white-space: nowrap; }
+.pass-note-champ { width: 100%; }
+input.pass-note-champ { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 6px 10px; font: inherit; }
+.pass-note .plan-actions, .pass-note-fait { grid-column: 1 / -1; }
+.pass-note .plan-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.pass-note-fait { display: flex; align-items: center; gap: 8px; margin: 0; }

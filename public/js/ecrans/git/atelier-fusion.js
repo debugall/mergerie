@@ -60,13 +60,18 @@ function atlFusPreparer() {
 /* Binaire, trop gros, ou supprimé d'un côté : rien à fusionner ligne à ligne. On choisit un côté. */
 function atlFusNonTexte() {
   const d = ATL_FUS.d; const p = atlQuote(d.path);
-  const raison = d.trop_gros ? 'too-big' : d.absent.ours ? 'deleted-left' : d.absent.theirs ? 'deleted-right' : 'binary';
-  const garder = (cote) => (d.absent[cote] ? `git rm -q -f -- ${p}` : `git checkout -q --${cote} -- ${p}\ngit add -- ${p}`);
+  const sm = d.sous_module;
+  const raison = d.trop_gros ? 'too-big' : d.absent.ours ? 'deleted-left' : d.absent.theirs ? 'deleted-right' : sm ? 'submodule' : 'binary';
+  const garder = (cote) => (d.absent[cote] ? `git rm -q -f -- ${p}`
+    : sm && sm[cote] ? `git update-index --cacheinfo 160000,${sm[cote].sha},${p}`
+      : `git checkout -q --${cote} -- ${p}\ngit add -- ${p}`);
+  // Un sous-module : chaque bouton dit le commit qu'il pose (SHA court, et son sujet quand on le connaît).
+  const commit = (cote) => (sm && sm[cote] ? ` · ${sm[cote].sha.slice(0, 8)}${sm[cote].sujet ? ` — ${sm[cote].sujet}` : ''}` : '');
   $('#atlFusCorps').innerHTML = `<div class="atl-fus-binaire">
       <p>${esc(tr(`git.atelier.fus.whole.${raison}`))}</p>
       <div class="atl-fus-choix">
-        <button type="button" class="btn" data-fus-garder="ours"${atlBulle('fus-keep-left', garder('ours'))}>${svgIco('left')}<span>${esc(d.absent.ours ? tr('git.atelier.fus.keep-deleted', { nom: atlFusTitre('g') }) : atlFusTitre('g'))}</span></button>
-        <button type="button" class="btn" data-fus-garder="theirs"${atlBulle('fus-keep-right', garder('theirs'))}><span>${esc(d.absent.theirs ? tr('git.atelier.fus.keep-deleted', { nom: atlFusTitre('d') }) : atlFusTitre('d'))}</span>${svgIco('right')}</button>
+        <button type="button" class="btn" data-fus-garder="ours"${atlBulle('fus-keep-left', garder('ours'))}>${svgIco('left')}<span>${esc(d.absent.ours ? tr('git.atelier.fus.keep-deleted', { nom: atlFusTitre('g') }) : atlFusTitre('g') + commit('ours'))}</span></button>
+        <button type="button" class="btn" data-fus-garder="theirs"${atlBulle('fus-keep-right', garder('theirs'))}><span>${esc(d.absent.theirs ? tr('git.atelier.fus.keep-deleted', { nom: atlFusTitre('d') }) : atlFusTitre('d') + commit('theirs'))}</span>${svgIco('right')}</button>
         <button type="button" class="btn btn-danger" data-fus-garder="supprimer"${atlBulle('fus-delete', `git rm -q -f -- ${p}`)}>${svgIco('trash')}<span>${esc(tr('git.atelier.fus.delete'))}</span></button>
       </div>
     </div>`;

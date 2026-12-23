@@ -29,6 +29,8 @@ try { db.exec('ALTER TABLE task ADD COLUMN finished_at TEXT'); } catch { /* déj
 try { db.exec("ALTER TABLE config ADD COLUMN review_explain TEXT DEFAULT '1'"); } catch { /* déjà présente */ }
 // Contrôle des constats avant la note (`review/controle-constats.js`) : activé par défaut.
 try { db.exec("ALTER TABLE config ADD COLUMN review_check_findings TEXT DEFAULT '1'"); } catch { /* déjà présente */ }
+// Passe sécurité après la review (`review/securite.js`) : un appel de plus, désactivée par défaut.
+try { db.exec("ALTER TABLE config ADD COLUMN review_security TEXT DEFAULT '0'"); } catch { /* déjà présente */ }
 // Consommation de tokens de l'agent IA (estimée) — alimente le footer télémétrie.
 db.exec(`CREATE TABLE IF NOT EXISTS usage (
   id INTEGER PRIMARY KEY,

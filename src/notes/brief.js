@@ -23,10 +23,19 @@ const { getConfig } = require('../data/config');
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
 
-/* Les sections dont une ligne peut être ÉCARTÉE, et sous quelle clé. Une todo n'y est pas :
-   elle a déjà ses gestes propres (cocher, reporter), et un troisième verbe pour la faire
-   disparaître d'un seul écran sèmerait la confusion sur ce qu'on vient de faire d'elle. */
-const ECARTABLES = ['verification', 'session', 'mr', 'sess', 'croisement', 'sanstest', 'dependance'];
+/* TOUTE ligne du brief peut être ÉCARTÉE, pour toujours, et sous quelle clé. Écarter ne touche
+   pas à l'objet : une todo écartée reste à faire dans sa liste, un brouillon reste un brouillon —
+   elle quitte seulement le brief (et la pastille de l'en-tête). « Tout réafficher » les rend.
+   `section` écarte une section d'une seule ligne ou rendue hors du cœur : `ready`, `activity`,
+   `cleanup`, `plugin:<id>` — les deux premières filtrées ici, les autres par l'écran
+   (`hidden_sections`). */
+const ECARTABLES = ['verification', 'session', 'mr', 'sess', 'croisement', 'sanstest', 'dependance',
+  'todo', 'brouillon', 'suivi', 'git', 'agent', 'section'];
+
+// La clé d'écart de chaque genre de ligne : la même pour le filtre ici et la croix de l'écran.
+const cleSuivi = (f) => `${f.kind}:${f.id}`;
+const cleGit = (g) => `${g.kind}:${g.merge_id || g.batch_id}`;
+const cleAgent = (a) => `${a.kind}:${a.agent_id}:${a.task_id || a.version || a.page_id || ''}`;
 
 function ecartes() {
   const par = {};
@@ -72,27 +81,15 @@ function todosDuJour() {
     ORDER BY id DESC LIMIT ?`).all(MAX_PAR_SECTION);
 }
 
-/* 3. SESSIONS EN ATTENTE DE RÉPONSE — l'agent s'est arrêté sur une question. Ce sont les
-   items les plus coûteux à oublier : la session est bloquée, la file est libre, et rien ne
-   repartira tant qu'on n'aura pas répondu. */
-function sessionsEnAttente(limite = MAX_PAR_SECTION) {
-  const out = db.prepare(`SELECT t.id, t.prompt, t.kind, COUNT(*) n
-    FROM task_target tt JOIN task t ON t.id = tt.task_id
-    WHERE tt.status = 'needs_input'
-    GROUP BY t.id ORDER BY t.id DESC LIMIT ?`).all(limite)
-    .map((r) => ({ task_id: r.id, prompt: r.prompt, kind: r.kind, targets: r.n }));
-  /* TOP 20 — ET LES SESSIONS HORS DÉPÔT, qui attendent exactement de la même façon. La requête
-     ne lisait que `task_target` : une session hors dépôt arrêtée sur une question n'a pas de
-     projet, elle n'apparaissait donc nulle part — alors que c'est la plus facile à oublier,
-     puisqu'elle ne laisse ni branche ni merge request pour la rappeler. Une question libre
-     bloquée compte pour la même raison. */
-  const autres = (table, kind) => {
-    try {
-      return db.prepare(`SELECT id, prompt FROM ${table} WHERE status = 'needs_input'
-        ORDER BY id DESC LIMIT ?`).all(limite).map((r) => ({ task_id: r.id, prompt: r.prompt, kind, targets: 0 }));
-    } catch { return []; }
-  };
-  return [...out, ...autres('local_task', 'local'), ...autres('question', 'ask')].slice(0, limite);
+/* 3. CE QUI T'ATTEND — un EXTRAIT de la liste commune (`jobs/attentes.js`, la même que Supervision, la pastille de
+   Dev IA et le Live), passé par la route : `notes/` ne lit pas la couche des jobs. Les plus urgentes seulement, et le
+   total — l'écran renvoie à Supervision pour le reste. Pas d'« écarter » ici : une attente qu'on masquerait dans le
+   brief compterait encore partout ailleurs ; elle s'en va quand on y répond. Chaque ligne garde la forme qu'avaient les
+   sessions en attente (`task_id`, `prompt`, `kind`), plus son `genre`, son `detail` et son `lien`. */
+function attentesDuBrief(attentes) {
+  return ((attentes && attentes.items) || []).map((x) => ({
+    task_id: x.id, prompt: x.titre, kind: x.source, targets: 0, genre: x.genre, detail: x.detail || '', lien: x.lien, depuis: x.depuis,
+  }));
 }
 
 /* 4. VÉRIFICATIONS EN ÉCHEC — le dernier verdict rouge par lot / MR, périmés exclus.
@@ -363,7 +360,76 @@ function agentsRecents(maintenant, limite = MAX_PAR_SECTION) {
   return out.slice(0, limite);
 }
 
-function construire({ maintenant = new Date(), staleDays = 5, seuilPret = 8 } = {}) {
+/* « LES MIENNES ». Le brief listait les merge requests de toute l'équipe : sur un dépôt
+   partagé, les MR fraîches, celles qui se croisent ou qui n'ont pas de test étaient surtout
+   celles des autres, et on apprenait à ne plus lire. Une MR est « à moi » quand j'en suis
+   l'auteur, le relecteur demandé ou l'assigné — la forge stocke tantôt le pseudo, tantôt le
+   nom affiché, d'où une liste de noms reconnus, en minuscules. */
+function filtreMiennes(moi) {
+  const noms = new Set((moi || []).map((x) => String(x || '').trim().toLowerCase()).filter(Boolean));
+  if (!noms.size) return null;
+  const lire = db.prepare('SELECT author, reviewers, assignees FROM mr WHERE id = ?');
+  const cache = new Map();
+  return (id) => {
+    const k = Number(id);
+    if (cache.has(k)) return cache.get(k);
+    const r = lire.get(k);
+    const ok = !!r && [r.author, ...String(r.reviewers || '').split(','), ...String(r.assignees || '').split(',')]
+      .some((x) => noms.has(String(x || '').trim().toLowerCase()));
+    cache.set(k, ok);
+    return ok;
+  };
+}
+
+/* « À FAIRE MAINTENANT » — CINQ LIGNES, PAS DIX-HUIT SECTIONS. Un brief qui aligne toutes ses
+   sections ne se lit plus dès que trois sont remplies. On prend les constats qui réclament un
+   geste, rangés par ce que COÛTE l'oubli — une session bloquée sur une question n'avance plus
+   du tout ; des remarques rédigées se perdent au merge ; un merge à moitié fait ne vit que
+   dans un dossier ; une vérification rouge ; ce qu'on s'est soi-même rappelé ; puis le travail
+   fait à qui il manque un clic —, et on garde les cinq premiers. L'écran ne les répète pas dans
+   leur section : le reste se lit en compteurs, la même ligne n'est jamais dite deux fois. */
+const MAX_MAINTENANT = 5;
+function aFaireMaintenant(d) {
+  const c = [];
+  for (const x of d.sessions || []) c.push({ type: 'session', key: `session:${x.kind}:${x.task_id}`, item: x });
+  for (const x of d.drafts || []) c.push({ type: 'draft', key: `draft:${x.mr_id}`, item: x });
+  for (const x of d.git || []) c.push({ type: 'git', key: `git:${x.kind}:${x.merge_id || x.batch_id}`, item: x });
+  for (const x of d.verifications || []) c.push({ type: 'verification', key: `verification:${x.verification_id}`, item: x });
+  for (const x of d.reminders || []) c.push({ type: 'reminder', key: `todo:${x.id}`, item: x });
+  // Un suivi qui part tout seul à la fin n'attend personne : il reste dans sa section.
+  for (const x of d.followups || []) if (!x.auto) c.push({ type: 'followup', key: `followup:${x.kind}:${x.id}`, item: x });
+  const sessionsVues = new Set((d.sessions || []).map((x) => Number(x.task_id)));
+  for (const x of d.agents || []) if (x.kind === 'pending' || (x.kind === 'needs_input' && !sessionsVues.has(Number(x.task_id)))) c.push({ type: 'agent', key: `agent:${x.kind}:${x.agent_id}:${x.task_id || x.version}`, item: x });
+  for (const k of ['to_push', 'to_mr', 'to_run']) {
+    const n = (d.pending_sessions || {})[k];
+    if (n > 0) c.push({ type: 'sess', key: `sess:${k}`, item: { cle: k, n } });
+  }
+  for (const x of d.todos || []) c.push({ type: 'todo', key: `todo:${x.id}`, item: x });
+  if (d.ready_to_merge) c.push({ type: 'ready', key: 'ready', item: { n: d.ready_to_merge, seuil: d.ready_threshold } });
+  /* Une MR fraîche n'est MON travail que si elle me concerne : sans identité connue, ce serait
+     toute la file de l'équipe en tête du brief — elle reste alors dans sa section. */
+  if (d.mine) for (const x of d.fresh_mrs || []) c.push({ type: 'fresh', key: `fresh:${x.id}`, item: x });
+  return { items: c.slice(0, MAX_MAINTENANT), total: c.length };
+}
+
+/* Le brief complet. `moi` : les noms reconnus comme miens sur les forges ; vide ou absent, pas
+   de filtre (« les miennes » n'est proposé que si l'identité est connue). `leger` : seulement
+   ce qui alimente « À faire maintenant » — la pastille de l'en-tête le relit souvent, sans
+   payer les croisements, les tests et les dépendances. */
+function construire({ maintenant = new Date(), staleDays = 5, seuilPret = 8, moi = null, leger = false, attentes = null } = {}) {
+  const d = construireSections({ maintenant, staleDays, seuilPret, moi, leger, attentes });
+  const now = aFaireMaintenant(d);
+  /* Les sections restent ENTIÈRES — l'API garde son contrat, les plugins lisent les mêmes
+     listes ; une ligne reprise en tête est seulement marquée, et l'écran ne la répète pas. */
+  for (const x of now.items) if (x.item && typeof x.item === 'object') x.item.in_now = true;
+  d.now = now.items;
+  d.now_total = now.total;
+  return d;
+}
+
+function construireSections({ maintenant, staleDays, seuilPret, moi, leger, attentes }) {
+  const mienne = filtreMiennes(moi);
+  const garderMiennes = (liste, id) => (mienne ? liste.filter((x) => id(x).some(mienne)) : liste);
   const act = activite(maintenant);
   /* Le filtrage est posé ICI, après le calcul : chaque section garde une requête qui dit ce
      qui est VRAI, et l'écart se lit d'un seul endroit. Les sections plafonnent à huit lignes,
@@ -373,45 +439,53 @@ function construire({ maintenant = new Date(), staleDays = 5, seuilPret = 8 } = 
   // On demande MAX + ce qui est écarté : juste de quoi refaire le plein, jamais toute la table.
   const budget = (kind) => MAX_PAR_SECTION + hors[kind].size;
   const garder = (liste, kind, cle) => liste.filter((x) => !hors[kind].has(String(cle(x)))).slice(0, MAX_PAR_SECTION);
+  /* Écarte, et pose sur chaque ligne gardée sa clé d'écart (`hide`) : l'écran la renvoie telle
+     quelle, sans recalculer une règle qui finirait par diverger de celle-ci. */
+  const sans = (liste, kind, cle) => (liste || []).filter((x) => !hors[kind].has(String(cle(x))))
+    .map((x) => Object.assign(x, { hide: String(cle(x)) }));
+  const act2 = hors.section.has('activity') ? null : act;
   return {
     date: maintenant.toISOString(),
-    reminders: rappels(maintenant),
-    todos: todosDuJour(),
-    sessions: garder(sessionsEnAttente(budget('session')), 'session', (s) => s.task_id),
+    reminders: sans(rappels(maintenant), 'todo', (t) => t.id),
+    todos: sans(todosDuJour(), 'todo', (t) => t.id),
+    sessions: attentesDuBrief(attentes),
+    attentes_total: attentes ? attentes.total : 0,
     verifications: garder(verificationsEnEchec(budget('verification')), 'verification', (v) => v.verification_id),
     /* Écartable comme le reste : quelqu'un qui laisse volontiers des sessions non lancées ne
        veut pas qu'on le lui rappelle tous les matins. */
     pending_sessions: Object.fromEntries(Object.entries(sessionsEnAttente2())
       .map(([k, v]) => [k, hors.sess.has(k) ? 0 : v])),
-    fresh_mrs: garder(mrFraiches(maintenant, budget('mr')), 'mr', (m) => m.id),
+    fresh_mrs: garder(garderMiennes(mrFraiches(maintenant, budget('mr') + (mienne ? 50 : 0)), (m) => [m.id]), 'mr', (m) => m.id),
     stale_mrs: garder(mrDormantes(maintenant, staleDays, budget('mr')), 'mr', (m) => m.id),
     hidden_count: db.prepare('SELECT COUNT(*) c FROM brief_hidden').get().c,
     stale_days: Number(staleDays) > 0 ? Number(staleDays) : 5,
     // Une activité toute à zéro est un vide : la section se masque comme les autres.
-    activity: (act.merged || act.opened || act.verified) ? act : null,
-    ready_to_merge: pretesAMerger(seuilPret),
+    activity: act2 && (act2.merged || act2.opened || act2.verified) ? act2 : null,
+    ready_to_merge: hors.section.has('ready') ? 0 : pretesAMerger(seuilPret),
+    hidden_sections: [...hors.section],
     ready_threshold: Number(seuilPret) > 0 ? Number(seuilPret) : 8,
-    agents: agentsRecents(maintenant),
+    agents: sans(agentsRecents(maintenant), 'agent', cleAgent),
     /* TOP 1 — LES REMARQUES ÉCRITES ET JAMAIS ENVOYÉES. C'est la perte de travail la plus
        silencieuse de l'outil : trois commentaires inline rédigés dans le viewer, la fenêtre
        refermée, et la merge request qui se merge sans eux. Le brief est le bon endroit pour
        les rattraper — c'est l'écran qui dit ce qui attend un geste. */
-    drafts: brouillonsEnAttente(),
+    drafts: sans(brouillonsEnAttente(), 'brouillon', (b) => b.mr_id),
     /* TOP 20 — ET LES SUIVIS ÉCRITS, JAMAIS ENVOYÉS. Même famille : on rédige une correction
        pendant que la session tourne, on passe à autre chose, et elle attend pour toujours si
        la case « automatiquement » n'était pas cochée. */
-    followups: suivisEnAttente(),
+    followups: sans(suivisEnAttente(), 'suivi', cleSuivi),
     /* B14 — les merges à finir et les opérations git en échec. */
-    git: gitEnSuspens(maintenant),
+    git: sans(gitEnSuspens(maintenant), 'git', cleGit),
     /* LES MR QUI SE CROISENT : une ligne par paire, les plus anciennes d'abord — c'est l'âge qui
        dit laquelle attend l'autre. On écarte une paire, pas un dépôt : une paire nouvelle reparaît.
        Lu de la base (`review/croisements.js`), zéro réseau, zéro IA. */
-    overlaps: garder(croisements.paires(getConfig(), budget('croisement')), 'croisement', (p) => p.key),
+    overlaps: leger ? [] : garder(garderMiennes(croisements.paires(getConfig(), budget('croisement') + (mienne ? 50 : 0)), (p) => [p.a_id, p.b_id]), 'croisement', (p) => p.key),
     /* LES MR SANS TEST : celles qui portent le badge accentué, les plus anciennes d'abord. On écarte
        une merge request SUR UN SHA : un relevé sur un nouveau SHA la fait reparaître. */
-    no_tests: garder(testsTouches.sansTest(getConfig(), budget('sanstest')), 'sanstest', (m) => m.key),
-    new_deps: garder(dependances.ajoutantDesDependances(getConfig(), budget('dependance')), 'dependance', (m) => m.key),
+    no_tests: leger ? [] : garder(garderMiennes(testsTouches.sansTest(getConfig(), budget('sanstest') + (mienne ? 50 : 0)), (m) => [m.mr_id]), 'sanstest', (m) => m.key),
+    new_deps: leger ? [] : garder(garderMiennes(dependances.ajoutantDesDependances(getConfig(), budget('dependance') + (mienne ? 50 : 0)), (m) => [m.mr_id]), 'dependance', (m) => m.key),
+    mine: !!mienne,
   };
 }
 
-module.exports = { construire, MAX_PAR_SECTION, ECARTABLES };
+module.exports = { construire, aFaireMaintenant, MAX_PAR_SECTION, MAX_MAINTENANT, ECARTABLES };

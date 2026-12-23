@@ -1,0 +1,48 @@
+<!-- Chantiers : créer ou modifier un chantier — nom, but, critères (epics, tickets, préfixes de branche) et
+     périmètre de dépôts (un filtre qui CACHE sans décocher). Ouverte par « Nouveau chantier », « Modifier » sur
+     la page et « Créer un chantier » dans le détail Jira. -->
+<div id="chantierModal" class="modal" hidden>
+    <form id="chantierForm" class="modal-box chantier-form" role="dialog" aria-modal="true" aria-labelledby="chantierFormTitre">
+        <h3 id="chantierFormTitre" data-i18n="chantier.ui.nouveau">Nouveau chantier</h3>
+        <label><span data-i18n="chantier.ui.nom">Nom</span><input name="name" required maxlength="120" /></label>
+        <label><span data-i18n="chantier.ui.but">But</span><textarea name="goal" rows="2" maxlength="2000"></textarea></label>
+        <!-- L'agent de domaine : hors d'un <label>, un clic dans le combo ne doit rien activer d'autre. -->
+        <div class="chantier-form-agent">
+            <span data-i18n="chantier.agent.champ">Agent de domaine (facultatif)</span>
+            <div id="chantierAgentBox"></div>
+            <p class="field-note" data-i18n="chantier.agent.aide">La fenêtre de session propose de joindre sa connaissance, d'un clic : l'agent sait où regarder. Rien n'est joint d'office.</p>
+        </div>
+        <div class="chantier-form-criteres">
+            <label><span data-i18n="chantier.ui.epics">Epics</span>
+                <span class="chantier-cles" data-cles="epics"><input name="epics" autocomplete="off" placeholder="PAY-100, PAY-200" /></span></label>
+            <label><span data-i18n="chantier.ui.tickets">Tickets</span>
+                <span class="chantier-cles" data-cles="tickets"><input name="tickets" autocomplete="off" placeholder="PAY-12, PAY-13" /></span></label>
+            <label><span data-i18n="chantier.ui.branches">Préfixes de branche</span><input name="branches" placeholder="feat/paiement" /></label>
+        </div>
+        <p class="field-note chantier-cles-aide" data-i18n="chantier.ui.cles-aide">Plusieurs epics ou tickets : Entrée, virgule ou espace après chaque clé, ou colle une liste. Chaque epic est relue dans Jira (un appel par epic).</p>
+        <fieldset class="chantier-form-repos">
+            <legend data-i18n="chantier.ui.perimetre">Périmètre de dépôts (restreint, n'ajoute rien)</legend>
+            <input type="search" class="search" id="chantierReposFiltre" placeholder="Filtrer les dépôts…" data-i18n-placeholder="chantier.ui.filtrer-depots" data-i18n-aria="chantier.ui.filtrer-depots" aria-label="Filtrer les dépôts…" />
+            <div id="chantierRepos" class="chantier-repos"></div>
+        </fieldset>
+        <div class="modal-actions">
+            <button type="button" class="btn" id="chantierAnnuler" data-i18n="ui.cancel">Annuler</button>
+            <button type="submit" class="btn btn-primary" data-i18n="chantier.ui.enregistrer">Enregistrer</button>
+        </div>
+    </form>
+</div>
+
+<!-- Plan d’un chantier : publier le complément d'un ticket. Le texte EXACT qui partira, en lecture seule ;
+     valider le publie tel quel, ou met à jour le commentaire déjà publié par ce plan. -->
+<div id="jiraPlanPostModal" class="modal" hidden>
+    <div class="modal-box jira-plan-post-box">
+        <h3 id="jiraPlanPostTitle"></h3>
+        <p id="jiraPlanPostNote" class="muted"></p>
+        <pre id="jiraPlanPostText" class="jira-plan-post-text"></pre>
+        <div class="modal-actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn" id="jiraPlanPostCancel" data-i18n="ui.cancel">Annuler</button>
+            <button type="button" class="btn btn-primary" id="jiraPlanPostOk"><svg class="ico"><use href="#i-upload"/></svg><span id="jiraPlanPostOkLbl"></span></button>
+        </div>
+    </div>
+</div>

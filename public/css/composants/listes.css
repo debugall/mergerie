@@ -10,3 +10,21 @@
 /* barre latérale accent : bien plus lisible qu'une bordure de 1px */
 .list .card.active { background: var(--panel2); box-shadow: inset 3px 0 0 var(--accent); }
 
+
+/* Le résumé des cases cochées d'une longue liste (js/core/selection.js) : la liste ne bouge pas, on voit ici ce qui
+   est choisi. « Cochés seulement » masque les autres lignes par un attribut, sans toucher au `hidden` du filtre. */
+.sel-resume { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); margin: var(--s-1) 0; font-size: var(--fs-sm); }
+.sel-compte { font-weight: 600; margin-right: var(--s-1); }
+.sel-resume .muted.sel-compte { font-weight: normal; }
+.sel-pastille { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--panel2); overflow: hidden; }
+.sel-pastille button { font: inherit; font-size: var(--fs-xs); color: var(--text); background: none; border: 0; cursor: pointer; padding: 2px 6px; }
+.sel-pastille .sel-aller { padding-left: 8px; }
+.sel-pastille .sel-retirer { padding: 2px 7px 2px 4px; color: var(--muted); }
+.sel-pastille .sel-aller:hover { color: var(--accent-btn); }
+.sel-pastille .sel-retirer:hover { color: var(--danger-text); }
+.sel-plus { font: inherit; font-size: var(--fs-xs); background: none; border: 0; color: var(--accent-btn); cursor: pointer; }
+.sel-seuls { margin-left: auto; }
+.sel-seuls[aria-pressed="true"] { border-color: var(--accent-btn); color: var(--accent-btn); }
+[data-sel-seuls] [data-sel-off] { display: none !important; }
+@keyframes sel-eclat { from { background: var(--hover); } to { background: transparent; } }
+.sel-eclat { animation: sel-eclat 1.2s ease-out; }

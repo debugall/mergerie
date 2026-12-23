@@ -24,7 +24,7 @@ const etat = (nom, cat) => ({ name: nom, statusCategory: { key: cat } });
 const adf = (texte) => ({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: texte }] }] });
 
 describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
-  let app; let navigateur; let page; let idRepo;
+  let app; let navigateur; let page; let idRepo; let wsUid;
   const erreurs = [];
   const appels = (motif, methode = null) => app.state.calls.filter((c) => motif.test(c.path) && (!methode || c.method === methode));
   const planDb = () => app.db.prepare('SELECT * FROM jira_plan ORDER BY id DESC LIMIT 1').get();
@@ -45,6 +45,8 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
     app.state.confluencePages['4242'] = { title: 'Règles TVA', storage: '<p>Le taux <strong>réduit</strong>.</p>' };
     await app.configure({ jira_url: app.gitlabUrl, jira_email: 'moi@example.com', jira_token: 'jetonjira', jira_watch_minutes: '0' });
     idRepo = (await app.api('POST', '/api/repos', { url: repo.url, project: 'grp/app' })).body.id;
+    // Un plan naît d'un chantier : celui-ci n'a ni epic ni dépôt, le plan se remplit à la main.
+    wsUid = (await app.api('POST', '/api/workspaces', { name: 'Facturation' })).body.uid;
     // Un dépôt classé AVANT lui (« aaa/… ») : une fois « grp/app » coché, il doit passer derrière.
     const autre = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'planui-autre-')));
     await app.api('POST', '/api/repos', { url: autre.url, project: 'aaa/outils' });
@@ -66,11 +68,10 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
 
   test('une epic charge ses tickets, une clé s’ajoute, le filtre masque sans décocher, le budget est dit', async () => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
-    await page.locator('nav button[data-tab="jira"]').click();
-    await page.locator('#tab-jira .subnav [data-jsub="plan"]').click();
-    await page.waitForSelector('#jiraSubPlan:not([hidden]) #jiraPlanMain .empty-state, #jiraSubPlan:not([hidden]) #jiraPlanMain .empty');
-    await page.locator('#jiraPlanNew').click();
-    await page.waitForSelector('#jiraPlanForm');
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.locator(`#chantierListe [data-chantier="${wsUid}"]`).click();
+    await page.locator('#chantierOrdonnancer').click();
+    await page.waitForSelector('#chantierPlan:not([hidden]) #jiraPlanForm');
     await page.locator('#jiraPlanLabel').fill('Facturation T4');
     await page.locator('#jiraPlanEpic').fill('PROJ-200');
     await page.locator('[data-plan-epic-load]').click();
@@ -165,8 +166,13 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
   });
 
   test('publier : le texte exact, publié tel quel ; republier met à jour le même commentaire', async () => {
+    // Le complément dit l'état Jira du ticket, comme l'ordre de réalisation.
+    assert.equal((await page.locator('#jiraPlanResult [data-plan-compl="PROJ-20"] .jira-plan-state').textContent()).trim(), 'En cours');
+    // « Publier » ne publie rien : il ouvre la confirmation, avec le texte exact.
+    const avant = appels(/\/rest\/api\/3\/issue\/PROJ-20\/comment$/, 'POST').length;
     await page.locator('#jiraPlanResult [data-plan-post="PROJ-20"]').click();
     await page.waitForSelector('#jiraPlanPostModal:not([hidden])');
+    assert.equal(appels(/\/rest\/api\/3\/issue\/PROJ-20\/comment$/, 'POST').length, avant, 'rien ne part avant la confirmation');
     const texte = await page.locator('#jiraPlanPostText').textContent();
     assert.match(texte, /Complément de plan — Mergerie — Facturation T4 · v1 · plan [0-9a-z]{6}/, 'la ligne repère');
     assert.match(texte, /À préciser pour PROJ-20/);
@@ -208,7 +214,13 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
     // Le panneau d'avant était déjà sur le résultat : on attend la vue RELUE du serveur, puis l'ordre affiché en haut.
     await Promise.all([
       page.waitForResponse((r) => new RegExp(`/api/jira/plans/${planDb().id}$`).test(r.url()) && r.request().method() === 'GET'),
-      page.locator(`[data-plan-open="${planDb().id}"]`).click(),
+      (async () => {
+        // Retour au chantier, puis la ligne du plan sur sa page.
+        await page.locator('#chantierPlanRetour').click();
+        // Les plans du chantier sont dans l'onglet « Autres » de sa page.
+        await page.locator('#chantierPage [data-chonglet="autres"]').click();
+        await page.locator(`#chantierPage [data-chplan="${planDb().id}"]`).click();
+      })(),
     ]);
     await page.waitForFunction(() => {
       const ordre = document.querySelector('#jiraPlanResult .jira-plan-order');

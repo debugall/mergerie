@@ -25,7 +25,7 @@ const { dispo } = navigateurDispo();
 describe('Menu Réglages → Vérificateurs : chaque champ du formulaire', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
   let app; let navigateur; let page;
   const ids = {};
-  let workdir;
+  let workdir; let workdirFront;
   const erreurs = [];
 
   before(async () => {
@@ -45,6 +45,7 @@ describe('Menu Réglages → Vérificateurs : chaque champ du formulaire', { ski
     // Un répertoire local qui porte un clone de « back » : la cible du mode in place.
     const racine = fs.mkdtempSync(path.join(app.dataDir, 'racine-'));
     workdir = path.join(racine, 'back-local');
+    workdirFront = path.join(racine, 'front-local');
     git(racine, [...ARGS_IDENTITE_GIT, 'clone', '-q', back.url, workdir]);
     assert.equal((await app.api('POST', '/api/local-roots', { path: racine, label: 'Projets' })).status, 200);
 
@@ -156,8 +157,13 @@ describe('Menu Réglages → Vérificateurs : chaque champ du formulaire', { ski
     await page.locator('#verifierRepoBox .repo-multi-search').fill('');
     await page.waitForFunction((id) => !document.querySelector(`#verifierRepoBox .vr-row[data-repo="${id}"]`).hidden, ids.front);
 
-    // « back » en place : le répertoire se CHOISIT parmi les répertoires locaux, puis se teste.
-    await ligneDepot(ids.back).locator('.vr-mode').selectOption('in_place');
+    /* UN mode pour tout le vérificateur : « in place » choisi une fois, chaque dépôt coché donne alors SON répertoire.
+       Celui de « back » se CHOISIT parmi les répertoires locaux, puis se teste ; celui de « front » se tape. */
+    assert.equal(await ligneDepot(ids.back).locator('.vr-cfg').isHidden(), true, 'en worktree, pas de répertoire à donner');
+    await page.locator('#verifierModeBox input[value="in_place"]').click();
+    await ligneDepot(ids.back).locator('.vr-cfg').waitFor();
+    assert.equal(await page.locator('#verifierRepoBox .vr-mode').count(), 0, 'plus de mode dépôt par dépôt');
+    await ligneDepot(ids.front).locator('.vr-workdir').fill(workdirFront);
     await ligneDepot(ids.back).locator('.vr-local-combo .cb-search').click();
     await ligneDepot(ids.back).locator('.combo-opt[data-v]').first().waitFor();
     await ligneDepot(ids.back).locator('.combo-opt[data-v]').first().dispatchEvent('mousedown');
@@ -166,7 +172,7 @@ describe('Menu Réglages → Vérificateurs : chaque champ du formulaire', { ski
     await ligneDepot(ids.back).locator('.vr-test').click();
     await page.waitForFunction((id) => document.querySelector(`#verifierRepoBox .vr-row[data-repo="${id}"] .vr-test-info`).classList.contains('ok'), ids.back);
     assert.match(await ligneDepot(ids.back).locator('.vr-test-info').textContent(), /main/, 'le test dit la branche du répertoire');
-    assert.equal(await ligneDepot(ids.back).locator('.vr-allow').isChecked(), true, 'l’autorisation de checkout est cochée d’office');
+    assert.equal(await page.locator('#verifierModeBox .vr-allow').count(), 0, 'plus de case d’autorisation : choisir in place suffit');
 
     await form('[name="timeout_s"]').fill('120');
     await form('[name="auto_on_mr"]').click();
@@ -215,7 +221,8 @@ describe('Menu Réglages → Vérificateurs : chaque champ du formulaire', { ski
     assert.equal(Boolean(v.run_base), false);
     assert.equal(Boolean(v.isolated_home), true, '« HOME jetable aussi à la main » arrive en base');
     const couverture = Object.fromEntries(v.repos.map((r) => [r.repo_id, r]));
-    assert.equal(couverture[ids.front].mode, 'worktree');
+    assert.equal(couverture[ids.front].mode, 'in_place');
+    assert.equal(couverture[ids.front].workdir, workdirFront);
     assert.equal(couverture[ids.back].mode, 'in_place');
     assert.equal(couverture[ids.back].workdir, workdir);
     assert.equal(Boolean(couverture[ids.back].checkout_allowed), true);
@@ -241,9 +248,10 @@ describe('Menu Réglages → Vérificateurs : chaque champ du formulaire', { ski
     assert.equal(await form('[name="run_base"]').isChecked(), false);
     assert.equal(await form('[name="isolated_home"]').isChecked(), true);
     assert.equal(await ligneDepot(ids.front).locator('.vr-pick').isChecked(), true);
-    assert.equal(await ligneDepot(ids.back).locator('.vr-mode').inputValue(), 'in_place');
+    assert.equal(await page.locator('#verifierModeBox input[value="in_place"]').isChecked(), true);
     assert.equal(await ligneDepot(ids.back).locator('.vr-workdir').inputValue(), workdir);
-    assert.equal(await ligneDepot(ids.back).locator('.vr-allow').isChecked(), true);
+    assert.equal(await ligneDepot(ids.front).locator('.vr-workdir').inputValue(), workdirFront);
+    assert.equal(await page.locator('#verifierModeBox .vr-mode-melange').count(), 0, 'un seul mode : pas d’avertissement');
 
     // …et une modification écrase le même vérificateur, sans en créer un autre.
     await form('[name="timeout_s"]').fill('300');
@@ -261,6 +269,48 @@ describe('Menu Réglages → Vérificateurs : chaque champ du formulaire', { ski
      (réponse de POST/PUT) le recompose. Le champ s'ouvre donc vide, et « Enregistrer » envoie
      `env: ''`, que le serveur lit comme « plus aucune variable » : la valeur de ce poste est
      perdue sans qu'on y ait touché. */
+  /* UN VÉRIFICATEUR D'AVANT, QUI MÉLANGEAIT LES DEUX MODES : il s'ouvre sur celui de la majorité et nomme le dépôt qui
+     changera ; l'API, elle, refuse désormais le mélange — et les groupes en in place. */
+  test('un mode pour tout le vérificateur : mélange refusé par l’API, un ancien mélange s’ouvre averti', async () => {
+    const enPlace = { mode: 'in_place', workdir, checkout_allowed: 1 };
+    const melange = await app.api('POST', '/api/verifiers', { name: 'mélange', kind: 'commands', commands: ['true'],
+      repos: [{ repo_id: ids.front, mode: 'worktree' }, { repo_id: ids.back, ...enPlace }] });
+    assert.equal(melange.status, 400, melange.text);
+    assert.match(melange.body.error, /un seul mode/);
+    const g = await app.api('POST', '/api/repo-groups', { name: 'g-verif', repos: [ids.front] });
+    assert.ok([200, 201].includes(g.status), g.text);
+    const avecGroupe = await app.api('POST', '/api/verifiers', { name: 'groupe en place', kind: 'commands', commands: ['true'],
+      repos: [{ repo_id: ids.back, ...enPlace }], groups: [g.body.id] });
+    assert.equal(avecGroupe.status, 400, avecGroupe.text);
+    assert.match(avecGroupe.body.error, /qu'en worktree/);
+
+    // Un mélange d'avant la règle, écrit tel quel en base.
+    const v = (await app.api('POST', '/api/verifiers', { name: 'ancien mélange', kind: 'commands', commands: ['true'],
+      repos: [{ repo_id: ids.back, ...enPlace }] })).body;
+    app.db.prepare(`INSERT INTO verifier_repo (verifier_id, repo_id, mode, workdir, checkout_allowed) VALUES (?, ?, 'worktree', NULL, 0)`).run(v.id, ids.front);
+    await ouvrirOnglet();
+    await page.locator(`#verifierList .card[data-id="${v.id}"] [data-vedit]`).click();
+    await formOuvert(true);
+    const avert = page.locator('#verifierModeBox .vr-mode-melange');
+    await avert.waitFor();
+    // Égalité un partout : worktree l'emporte (le mode sans répertoire à donner), et « back » est nommé.
+    assert.equal(await page.locator('#verifierModeBox input[value="worktree"]').isChecked(), true);
+    assert.match(await avert.textContent(), /grp\/back/);
+    assert.equal(await page.locator('#verifierGroupBox .vg-pick').first().isDisabled(), false, 'en worktree, les groupes se cochent');
+    await page.locator('#verifierModeBox input[value="in_place"]').click();
+    await page.waitForFunction(() => document.querySelector('#verifierGroupBox .vg-pick').disabled);
+    await page.locator('#verifierModeBox input[value="worktree"]').click();
+    await form('button[type="submit"]').evaluate((b) => b.scrollIntoView({ block: 'center' }));
+    await form('button[type="submit"]').click();
+    await formOuvert(false);
+    await attendreServeur(async () => {
+      const x = await verificateur('ancien mélange');
+      return x && x.repos.length === 2 && x.repos.every((r) => r.mode === 'worktree');
+    }, 'enregistré dans un seul mode');
+    assert.equal((await app.api('DELETE', `/api/verifiers/${v.id}`)).status < 300, true);
+    await app.api('DELETE', `/api/repo-groups/${g.body.id}`);
+  });
+
   test('« Modifier » réaffiche l’environnement, et ré-enregistrer ne l’efface pas', async () => {
     const cree = (await app.api('POST', '/api/verifiers', {
       name: 'avec env', kind: 'commands', commands: ['npm test'], env: 'API_URL=http://localhost:9000',

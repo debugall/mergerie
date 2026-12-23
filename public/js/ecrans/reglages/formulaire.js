@@ -9,11 +9,11 @@ const CONFIG_FIELDS = ['gitlab_url', 'jira_url', 'jira_email', 'jira_token', 'ac
   'clone_path', 'prompt_review', 'prompt_explain', 'prompt_fix', 'ai_extra_instructions',
   'converge_threshold', 'converge_max_passes', 'jira_watch_minutes', 'retention_days', 'mr_retention_days', 'clone_blobless',
   'verif_auto_max', 'verif_auto_authors', 'test_repo', 'review_auto_max', 'todo_close_on_merge', 'jira_test_key', 'agent_auto_max',
-  'agent_max_turns', 'agent_daily_budget_usd',
+  'agent_max_turns', 'agent_daily_budget_usd', 'workspace_prompt_budget',
   'agent_write_mode', 'agent_write_allow', 'agent_sandbox_network_domains',
   'agent_mode',
   'task_default_auto_push', 'task_default_ask_questions',
-  'task_default_notify_jira', 'task_default_converge', 'verify_jira_comment',
+  'task_default_notify_jira', 'task_default_converge', 'task_default_plan_first', 'verify_jira_comment',
   'confluence_url', 'confluence_token', 'spec_marker', 'spec_team_instructions',
   'stale_mr_days', 'auto_runner', 'auto_post_review_link', 'review_link_template', 'jira_notify_template',
   'jira_notify_merge', 'jira_merge_template',
@@ -26,6 +26,7 @@ const CONFIG_FIELDS = ['gitlab_url', 'jira_url', 'jira_email', 'jira_token', 'ac
   'fix_links_enabled', 'fix_window_days', 'fix_min_lines', 'fix_links_max',
   'registry_enabled', 'registry_recent_days', 'registry_max', 'private_patterns', 'registry_urls',
   'sem_enabled', 'sem_bin',
+  'pipelines_enabled',
   /* Données partagées : l'adresse du dépôt d'équipe, sa branche, la cadence. De POSTE — c'est
      par là que cette machine rejoint l'équipe, et la mettre dans les réglages d'équipe serait
      circulaire : il faudrait déjà être rattaché pour savoir où se rattacher. */
@@ -186,6 +187,7 @@ function corpsConfig(f) {
   body.auto_refresh_minutes = f.auto_refresh_minutes.value;
   if (f.review_explain) body.review_explain = f.review_explain.checked ? '1' : '0';
   if (f.review_check_findings) body.review_check_findings = f.review_check_findings.checked ? '1' : '0';
+  if (f.review_security) body.review_security = f.review_security.checked ? '1' : '0';
   if (f.auto_post_review) body.auto_post_review = f.auto_post_review.checked ? '1' : '0';
   if (f.auto_post_blocking_only) body.auto_post_blocking_only = f.auto_post_blocking_only.checked ? '1' : '0';
   if (f.auto_review_new) body.auto_review_new = f.auto_review_new.checked ? '1' : '0';

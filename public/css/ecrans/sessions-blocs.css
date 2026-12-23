@@ -4,14 +4,13 @@
    l'un finit ni où l'autre commence. Ces listes-là abandonnent donc le rang au profit de la
    carte — un fond, un contour, et de l'air entre les éléments. Les listes de merge requests,
    elles, restent en rangs : leurs éléments sont courts, le filet y suffit. */
-#taskList, #localList, #lotList {
+#taskList, #lotList {
   gap: 14px; border: none; background: transparent; overflow: visible; padding: 6px 0;
 }
-#taskList > .card, #localList > .card, #lotList > .card {
+#taskList > .card, #lotList > .card {
   border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel);
 }
 :root[data-density="compact"] #taskList,
-:root[data-density="compact"] #localList,
 :root[data-density="compact"] #lotList { gap: 9px; }
 
 /* L'erreur appartient à SA session : dans la carte, pleine largeur sous les deux colonnes.
@@ -20,3 +19,7 @@
 
 /* « Afficher plus » au pied de la liste des sessions, centré. */
 .task-plus { display: flex; justify-content: center; padding: var(--s-3) 0; }
+
+/* La source d'une session de codage, en tête de la fenêtre : dépôts de la forge ou dossiers locaux. */
+.task-source-switch { display: inline-flex; margin: 2px 0 10px; }
+.task-source-switch button { display: inline-flex; align-items: center; gap: 6px; }

@@ -18,6 +18,7 @@ const { execFileSync } = require('node:child_process');
 const {
   startApp, poserIdentiteGit, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
@@ -52,7 +53,7 @@ describe('Menu Dev IA — les lots à vérifier ensemble', { skip: dispo ? false
 
   const aller = async () => {
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.waitForSelector('#lotPanel:not([hidden])');
   };
   const recharger = () => page.evaluate(() => loadTasks());
@@ -192,10 +193,10 @@ describe('Menu Dev IA — les lots à vérifier ensemble', { skip: dispo ? false
 
   test('le panneau des lots n’existe que sous le codage', async () => {
     for (const kind of ['local', 'explore', 'ask']) {
-      await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+      await ongletSessions(page, kind);
       await page.waitForSelector('#lotPanel', { state: 'hidden' });
     }
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.waitForSelector('#lotPanel', { state: 'visible' });
     await page.waitForSelector(carte(lotOrphelin.id));
   });

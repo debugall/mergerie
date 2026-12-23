@@ -16,6 +16,7 @@ const contrat = require('./contract');
 const { creerContexte, primitivesDe, SQL_SOCLE } = require('./lib/contexte');
 const { creerBus } = require('./lib/bus');
 const registreMod = require('./lib/registre');
+const noeudsPipeline = require('./lib/noeuds');
 const horlogeMod = require('./lib/horloge');
 const manifeste = require('./lib/manifeste');
 const schema = require('./lib/schema');
@@ -145,6 +146,43 @@ function creerJobs() {
   };
 }
 
+/** Les nœuds de pipeline d'un plugin sous test : `start` joue le démarrage comme le moteur (jeton, champs, périmètre)
+    et rend le résultat dans les mots du contrat ; un nœud qui attend se termine par `ctx.pipelines.finish`, que
+    `finished(token)` relit. */
+function creerPipelines(plugin, registre) {
+  const attentes = new Map(); let seq = 0;
+  return {
+    fournisseur: {
+      finish: (p, token, result) => {
+        const a = attentes.get(token);
+        if (!a || a.plugin !== p || a.fini) return false;
+        const r = noeudsPipeline.resultat(p, result, { attenteAdmise: false });
+        a.fini = { issue: r.issue === 'fait' ? 'done' : 'failed', outputs: r.sorties, reason: r.raison };
+        return true;
+      },
+    },
+    helper: {
+      nodes: () => registre.nodes().filter((n) => n.plugin === plugin).map((n) => ({ type: n.type, fields: n.decl.champs, outputs: n.decl.sorties, writesOutside: n.decl.ecritDehors })),
+      async start(id, { params = {}, scope = [], automatic = false, run = { id: 1, pipeline: 'test' } } = {}) {
+        const n = registre.nodes().find((x) => x.plugin === plugin && x.decl.id === id);
+        if (!n) throw new Error(`${plugin} : nœud de pipeline « ${id} » non déclaré`);
+        const token = `test-${++seq}`;
+        const r = noeudsPipeline.resultat(plugin, await n.start({ token, type: n.type, params, scope, run: { ...run, automatic } }));
+        if (r.attente) { attentes.set(token, { plugin, fini: null }); return { token, wait: true }; }
+        return { token, issue: r.issue === 'fait' ? 'done' : 'failed', outputs: r.sorties, reason: r.raison };
+      },
+      finished: (token) => { const a = attentes.get(token); return a ? a.fini : null; },
+      /** Ce que l'éditeur recevrait pour ces valeurs de champs : `describe(params)`, nettoyé comme le cœur le nettoie. */
+      async describe(id, params = {}) {
+        const n = registre.nodes().find((x) => x.plugin === plugin && x.decl.id === id);
+        if (!n) throw new Error(`${plugin} : nœud de pipeline « ${id} » non déclaré`);
+        if (!n.describe) throw new Error(`${plugin} : nœud de pipeline « ${id} » sans describe`);
+        return noeudsPipeline.description(plugin, n.decl, await n.describe(params));
+      },
+    },
+  };
+}
+
 /**
  * Un ctx en mémoire pour tester un plugin.
  * @param {object} [options]
@@ -179,6 +217,7 @@ function createTestContext(options = {}) {
   const horloge = horlogeMod.creer({ log });
   const notifications = [];
   const jobs = creerJobs();
+  const pipelines = creerPipelines(m.name, registre);
   const sortie = {};
   const ctx = creerContexte(m, {
     log, sortie, bus, i18n, registre, horloge,
@@ -192,6 +231,7 @@ function createTestContext(options = {}) {
       available: () => !!options.ask,
     },
     jobs,
+    pipelines: pipelines.fournisseur,
     // Les autres plugins que le test veut CONNUS (pour que le garde SQL départage deux préfixes qui se chevauchent).
     autresPlugins: () => options.otherPlugins || [],
     dataDir: () => options.dataDir || fs.mkdtempSync(path.join(os.tmpdir(), `mergerie-plugin-${m.name}-`)),
@@ -204,6 +244,8 @@ function createTestContext(options = {}) {
     db, bus, i18n, registre, horloge, log: journal, notifications, sortie,
     jobs: { list: jobs.list, wait: jobs.wait, cancel: jobs.cancel },
     http: creerHttp(sortie),
+    /** Les nœuds de pipeline du plugin : `nodes()`, `start(id, { params, scope })`, `finished(token)`. */
+    pipelines: pipelines.helper,
     /** Joue toutes les tâches périodiques du plugin, une fois. */
     tick: () => horloge.tick(m.name),
     /** Les déclarations d'écran du plugin. */

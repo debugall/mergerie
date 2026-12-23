@@ -204,6 +204,9 @@ describe('Qualité de vie · 4ᵉ passe', () => {
        appliqué. On éprouve le chemin complet : cocher, enregistrer, relire le SERVEUR (l'état
        de l'écran ne prouve rien), puis décocher et relire. */
     test('une case des réglages s’enregistre, et se décoche aussi', async () => {
+      // Cochée d'office sur une base neuve : on part décoché, pour éprouver le cochage.
+      assert.equal((await app.api('PUT', '/api/config', { task_default_ask_questions: 0 })).status, 200);
+      await page.reload();
       await page.locator('nav button[data-tab="admin"]').click();
       await page.locator('#tab-admin .subnav [data-sub="aisession"]').click();
       const caseAsk = page.locator('#configForm [name="task_default_ask_questions"], [form="configForm"][name="task_default_ask_questions"]').first();

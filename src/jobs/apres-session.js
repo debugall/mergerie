@@ -84,6 +84,19 @@ function todoQuestionLocal(taskId) {
       `L'agent attend une réponse sur : ${dossiers.join(', ')}.`);
   } catch { /* une todo qu'on n'a pas pu poser ne doit pas faire échouer la session */ }
 }
+/* LA TODO SUIT L'ÉTAT DE LA SESSION, pas le chemin pris pour en sortir. Elle n'était refermée que par
+   « Répondre » ou « Approuver », et seulement si plus rien n'attendait à cet instant : une session à
+   deux plans, approuvés l'un après l'autre, puis terminée, gardait sa todo — tout comme une session
+   relancée, poursuivie ou continuée sans passer par ces boutons. On la referme donc à la fin de CHAQUE
+   job dès qu'aucune unité n'attend plus de réponse ni d'approbation. */
+function reconcilierTodoSession(taskId) {
+  const attend = db.prepare("SELECT 1 FROM task_target WHERE task_id = ? AND status IN ('needs_input', 'planned') LIMIT 1").get(taskId);
+  if (!attend) try { notes.fermerTodoAuto('session_question', taskId); } catch { /* best-effort */ }
+}
+function reconcilierTodoLocale(taskId) {
+  const attend = db.prepare("SELECT 1 FROM local_task_dir WHERE task_id = ? AND status IN ('needs_input', 'planned') LIMIT 1").get(taskId);
+  if (!attend) try { notes.fermerTodoAuto('local_question', taskId); } catch { /* best-effort */ }
+}
 function todoQuestion(taskId) {
   const tache = db.prepare('SELECT * FROM task WHERE id = ?').get(taskId);
   if (!tache) return;
@@ -141,5 +154,5 @@ async function verifierApresSession(task, onLog) {
 }
 
 module.exports = {
-  preparerVerificationApres, todoQuestionLocal, todoQuestion, TABLE_SCOPE, suiviAutomatique, envoyerSuiviEnAttente, verifierApresSession,
+  preparerVerificationApres, todoQuestionLocal, todoQuestion, reconcilierTodoSession, reconcilierTodoLocale, TABLE_SCOPE, suiviAutomatique, envoyerSuiviEnAttente, verifierApresSession,
 };

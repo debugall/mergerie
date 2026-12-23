@@ -1,0 +1,80 @@
+{
+  "version": "2027.1",
+  "organisation": "ACME",
+  "emise_le": "2027-01-05T00:00:00Z",
+  "expire_le": "2027-07-01T00:00:00Z",
+
+  "agents": {
+    "mode": "secure",
+    "backends_autorises": ["copilot"],
+    "versions_min": { "copilot": "1.0.0" },
+    "binaires": [
+      { "backend": "copilot", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+    ],
+    "args_interdits": ["--yolo", "--allow-all-tools", "--allow-all-paths", "--allow-all-urls"],
+    "args_autorises": ["--model"],
+    "commandes_autorisees": ["Bash(npm test:*)", "Bash(mvn -q verify:*)"],
+    "copilot": { "identite": "jeton", "organisation": "acme", "hote": "https://github.com", "exiger_prouve": true }
+  },
+
+  "plugins": { "actifs": false },
+  "pipelines": { "actifs": false },
+
+  "verificateurs": {
+    "automatiques": false,
+    "commandes_autorisees": {
+      "equipe/api": ["1111111111111111111111111111111111111111111111111111111111111111"],
+      "equipe/*": ["2222222222222222222222222222222222222222222222222222222222222222"]
+    },
+    "home_jetable": true,
+    "home_fichiers": [".npmrc", ".m2/settings.xml"],
+    "home_caches": [".m2/repository", ".npm"],
+    "isolation": true,
+    "lecture_interdite": ["~/clients", "/srv/secrets"],
+    "reseau_autorise": ["registry.npmjs.org", "repo.maven.apache.org", "*.interne.acme.fr"],
+    "docker": ["integration"],
+    "limites": { "memoire_mo": 4096, "processus": 512, "fichier_mo": 2048, "sortie_mo": 200 },
+    "variables": { "sensibles_autorisees": { "integration": ["NPM_TOKEN"] }, "fichiers_sensibles": [".npmrc"],
+                   "exceptions_expirent_le": "2027-03-31", "noms_autorises": ["NODE_ENV", "DATABASE_URL", "NPM_TOKEN"] },
+    "ports_locaux": [5432, 6379],
+    "sockets_locales": ["/var/run/postgresql"]
+  },
+
+  "partage": {
+    "actif": true,
+    "depot_impose": "https://gitlab.acme.fr/equipe/donnees-mergerie.git",
+    "categories": ["reglages", "groupes", "mrs", "reviews", "regles", "verificateurs", "agents"],
+    "secrets": "bloquer",
+    "motifs": { "numero_client": "CLI-\\d{6}", "iban_fr": "FR\\d{2}( ?\\d{4}){5}" },
+    "tracer_poste": true,
+    "branche_protegee": true,
+    "signature": {
+      "depuis": "4f2c9a1",
+      "signataires": [
+        "alice@acme.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXEMPLEexempleEXEMPLEexempleEXEMPLEexemple0",
+        "bob@acme.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXEMPLEexempleEXEMPLEexempleEXEMPLEexemple1"
+      ]
+    }
+  },
+
+  "retention": {
+    "historique_jours": 90,
+    "mr_jours": 180,
+    "categories": { "sessions": 90, "reviews": 365, "verificateurs": 180, "specs": 365 }
+  },
+
+  "reseau": {
+    "exposition": false,
+    "port": 4319,
+    "rotation_jeton_minutes": 60,
+    "debit": { "ecritures_minute": 120, "lancements_minute": 30, "flux_sse": 32 },
+    "connexions": "signaler"
+  },
+  "audit": { "obligatoire": true, "retard_max_minutes": 60, "bloquer_si_retard": false,
+             "destination": "https://siem.acme.fr/ingest/mergerie", "entete": "Authorization: Bearer remplacez-moi", "retention_jours": 365,
+             "ca": "-----BEGIN CERTIFICATE-----\nremplacez-moi par l'autorité (PEM) du SIEM si elle est interne\n-----END CERTIFICATE-----\n" },
+  "secrets": { "coffre_obligatoire": true, "expiration_obligatoire": true },
+  "mises_a_jour": { "autorisees": false },
+  "installation": { "version_min": "4.3.0", "empreintes": ["0000000000000000000000000000000000000000000000000000000000000000"] },
+  "forges": { "hotes_autorises": ["gitlab.acme.fr", "github.com", "jira.acme.fr"] }
+}

@@ -21,21 +21,22 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /* Agent TLS d'une forge : CA épinglé (propre) ou vérification désactivée (dépannage).
    `caEnv`/`insecureEnv` sont les NOMS des variables d'environnement, pour que le
    message d'avertissement nomme celle que l'utilisateur a réellement posée. */
+/* Sous politique, `<NOM>_INSECURE_TLS` ne vaut rien (revue RSSI, B2, `core/tlsnonsur.js`) : relu à CHAQUE appel — la
+   politique peut s'appliquer après le premier — et l'agent de chaque cas gardé une fois calculé. */
 function makeAgentFactory(caEnv, insecureEnv) {
-  let computed = false;
-  let agent; // undefined = agent par défaut (vérification TLS normale)
+  const agents = new Map();
   return function tlsAgent() {
-    if (computed) return agent;
-    computed = true;
     const caPath = process.env[caEnv];
-    if (caPath) {
-      agent = new https.Agent({ ca: fs.readFileSync(caPath) });
-    } else if (process.env[insecureEnv] === '1') {
+    const insecure = !caPath && process.env[insecureEnv] === '1' && require('./tlsnonsur').autorisee(insecureEnv);
+    const cle = caPath ? `ca:${caPath}` : insecure ? 'insecure' : 'defaut';
+    if (agents.has(cle)) return agents.get(cle);
+    let agent; // undefined = agent par défaut (vérification TLS normale)
+    if (caPath) agent = new https.Agent({ ca: fs.readFileSync(caPath) });
+    else if (insecure) {
       console.warn(`⚠️  ${insecureEnv}=1 : vérification TLS désactivée pour ces requêtes uniquement.`);
       agent = new https.Agent({ rejectUnauthorized: false });
-    } else {
-      agent = undefined;
     }
+    agents.set(cle, agent);
     return agent;
   };
 }
@@ -91,6 +92,7 @@ function tunnel(proxy, cible, tlsOpts, timeoutMs) {
     const port = cible.port || 443;
     const headers = /** @type {Record<string, string>} */ ({ Host: `${cible.hostname}:${port}` });
     if (proxy.username) headers['Proxy-Authorization'] = `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password || '')}`).toString('base64')}`;
+    // nosemgrep: ajinabraham.njsscan.ssrf.ssrf_node.node_ssrf -- le proxy du poste (HTTPS_PROXY), la cible passe par core/sortie.js
     const req = lib.request({
       method: 'CONNECT', hostname: proxy.hostname, port: proxy.port || (proxy.protocol === 'https:' ? 443 : 80),
       path: `${cible.hostname}:${port}`, headers,
@@ -122,6 +124,9 @@ function tunnel(proxy, cible, tlsOpts, timeoutMs) {
  * @returns {Promise<{ status: number, statusText: string, body: string, headers: import('node:http').IncomingHttpHeaders }>}
  */
 async function request(url, { method = 'GET', headers = {}, body, agent, proxy = null, tls: tlsOpts = {}, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  const sortie = require('./sortie');
+  sortie.controler(url, 'http');           // P7 : l'hôte sous la politique, avant toute connexion
+  sortie.avantRequete(url, headers);       // P8 : un jeton refusé (401) n'est pas réessayé en boucle
   const u = new URL(url);
   const secure = u.protocol === 'https:';
   const p = proxy ? new URL(proxy) : null;
@@ -150,7 +155,7 @@ async function request(url, { method = 'GET', headers = {}, body, agent, proxy =
       /** @type {Buffer[]} */
       const morceaux = [];
       res.on('data', (c) => { morceaux.push(Buffer.isBuffer(c) ? c : Buffer.from(c)); });
-      res.on('end', () => resolve({
+      res.on('end', () => { sortie.apresRequete(url, headers, res.statusCode || 0); }); res.on('end', () => resolve({
         status: res.statusCode || 0,
         statusText: res.statusMessage || '',
         body: corpsDe(res, morceaux),

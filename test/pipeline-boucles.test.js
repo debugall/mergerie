@@ -23,6 +23,7 @@ describe('Pipelines — boucles et embranchements de bout en bout', () => {
   }
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     await app.configure({ review_explain: '0', converge_threshold: '8', converge_max_passes: '2' });
     await depot('a');
     await depot('b');

@@ -50,7 +50,7 @@ c'est le français qui prend du retard. Passer les quatre, dans cet ordre :
 
 | Fichier | Ce qu'il faut y vérifier |
 |---|---|
-| `CHANGELOG.md` | chaque nouveauté du cycle y a bien une entrée, **écrite pour qui utilise l'outil** |
+| `CHANGELOG.md` | chaque nouveauté du cycle y a bien une entrée, **écrite pour qui utilise l'outil** — **courte** : le titre en gras, puis une ou deux phrases ; le détail va dans le guide |
 | `README.md` / `README.fr.md` | la liste des onglets et le paragraphe transversal décrivent la version qui sort |
 | `docs/guide.fr.md` | le détail par onglet — c'est le fichier le plus long et le plus oublié |
 | `PLAN.md` | l'architecture, si des modules ou des mécanismes ont bougé |
@@ -72,6 +72,11 @@ Dans `CHANGELOG.md` :
    [Unreleased]: https://github.com/debugall/mergerie/compare/vX.Y.Z...HEAD
    [X.Y.Z]: https://github.com/debugall/mergerie/compare/v<précédente>...vX.Y.Z
    ```
+3. **Version MAJEURE** (X.0.0) : la majeure précédente part en archive. Déplacer ses sections
+   `## [N.y.z]` et leurs liens de bas de fichier dans `docs/changelog/CHANGELOG-N.x.md` (même forme
+   que les archives existantes), et ajouter ce fichier à la phrase « Older versions are archived… »
+   de l'en-tête. `CHANGELOG.md` ne garde que `[Unreleased]` et la majeure en cours. Le site
+   (`mergerie_site/build.js`, `lireChangelog`) relit les archives tout seul : rien à y changer.
 
 ## 4. Version du paquet
 
@@ -86,7 +91,13 @@ Le flag est indispensable : `npm version` créerait sinon un commit et un tag no
 ```bash
 npm run check     # garde-fous front + parité i18n
 npm test          # doit être vert en totalité
+scripts/test-plugins.sh   # les plugins voisins : ils n'ont pas de CI, c'est leur seul filet
 ```
+
+`scripts/test-plugins.sh` lance, pour chaque dossier voisin qui porte un `plugin.json` (liste affichée au début),
+`npm test` puis `npm run test:e2e` contre CE Mergerie, et échoue sur une mise de côté dont la raison n'est pas
+acceptée. À lancer sur un poste **sans** politique de sécurité système (sous politique, les plugins sont coupés).
+Obligatoire avant toute release qui touche `sdk/` ou une primitive du `ctx`, et avant de publier le SDK.
 
 Puis un passage **réel** en mode démo — c'est ce qui attrape ce que les tests ne voient pas
 (un rendu cassé, une clé i18n manquante à l'écran, une donnée de seed incohérente) :
@@ -121,6 +132,13 @@ cd ../mergerie_site && npm run deploy                        # le site relit ver
 
 Le script de publication refuse tout seul hors de `main`, d'un arbre propre ou d'un HEAD non
 tagué, et répète `npx mergerie demo` depuis un dossier vide avant de publier.
+
+**Version présentée à l'homologation (mode administré)** — seulement si l'utilisateur le demande : ce n'est pas une
+étape des versions ordinaires. Suivre `docs/admin/CHAINE-APPROVISIONNEMENT.md` § *Une version présentée à
+l'homologation* : `node scripts/homologation.js --executer` sur le commit de `main`, les cinq preuves externes
+(`--consigner`, produites par l'utilisateur sur les postes du pilote), commit du seul dossier d'homologation, étiquette
+**signée** (`git tag -s`, pas `-a`), puis `node scripts/homologation.js --exiger` — qui doit réussir avant toute
+publication. Ne jamais consigner une preuve qu'on n'a pas vue produite.
 
 ## 7. Notes de release
 

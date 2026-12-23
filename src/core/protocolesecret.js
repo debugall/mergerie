@@ -42,4 +42,7 @@ function hmac(texte, longueur = 12) {
   return crypto.createHmac('sha256', lire()).update(String(texte)).digest('hex').slice(0, longueur);
 }
 
-module.exports = { FICHIER, lire, hmac };
+/** Oublie le secret en mémoire : le prochain `lire()` en crée un neuf (« Oublier ce poste », P8). */
+const oublier = () => { cache = null; };
+
+module.exports = { FICHIER, lire, hmac, oublier };

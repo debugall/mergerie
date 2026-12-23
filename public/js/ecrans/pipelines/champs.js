@@ -143,9 +143,15 @@ PLED_CHAMPS.horaire = {
   html: (x) => `<input type="text" class="pl-saisie pl-mono" id="${x.id}" data-v autocomplete="off" placeholder="weekly mon,thu 07:00" value="${esc(x.v != null ? x.v : '')}" ${x.off} /><p class="pl-champ-note">${esc(tr('pled.horaire.note'))}</p>`,
   cabler: plEdChampTexteCabler,
 };
+/* LE LIBELLÉ D'UN ÉVÉNEMENT DU CŒUR (« MR ouverte », « MR mergée »…) ; un événement de plugin garde son nom. */
+function plEdLibelleEvenement(e) {
+  const cle = `pled.evt.${String(e || '').replace(/\./g, '-')}`;
+  const l = tr(cle);
+  return l && l !== cle ? l : String(e || '');
+}
 PLED_CHAMPS.evenement = {
   html: (x) => `<input type="text" class="pl-saisie pl-mono" id="${x.id}" data-v autocomplete="off" list="${x.id}-liste" value="${esc(x.v != null ? x.v : '')}" ${x.off} />
-    <datalist id="${x.id}-liste">${(x.ed.cat.evenements || []).map((e) => `<option value="${esc(e)}"></option>`).join('')}</datalist><p class="pl-champ-note">${esc(tr('pled.evenement.note'))}</p>`,
+    <datalist id="${x.id}-liste">${(x.ed.cat.evenements || []).map((e) => `<option value="${esc(e)}" label="${esc(plEdLibelleEvenement(e))}"></option>`).join('')}</datalist>${plEdLibelleEvenement(x.v) !== String(x.v || '') ? `<p class="pl-champ-note" data-evt-libelle>${esc(plEdLibelleEvenement(x.v))}</p>` : ''}<p class="pl-champ-note">${esc(tr('pled.evenement.note'))}</p>`,
   cabler: plEdChampTexteCabler,
 };
 function plEdChampLongHtml(x, lignes, plein) {
@@ -161,8 +167,8 @@ function plEdChampLongCabler(x, el) {
   const plein = el.querySelector('[data-plein]');
   if (plein) plein.addEventListener('click', () => plEdPleinEcran(x.ed, x.cle, x.c, champ));
 }
-PLED_CHAMPS.texte_long = { html: (x) => plEdChampLongHtml(x, 3, false), cabler: plEdChampLongCabler };
-PLED_CHAMPS.prompt = { html: (x) => plEdChampLongHtml(x, 6, true), cabler: plEdChampLongCabler };
+PLED_CHAMPS.texte_long = { html: (x) => plEdChampLongHtml(x, 4, true), cabler: plEdChampLongCabler };
+PLED_CHAMPS.prompt = { html: (x) => plEdChampLongHtml(x, 10, true), cabler: plEdChampLongCabler };
 
 PLED_CHAMPS.nombre = {
   enLigne: true,

@@ -1,6 +1,7 @@
 'use strict';
 /* Une session de codage : la créer, la modifier, la partager, la ranger, la lancer, la faire converger, voir le diff de chaque cible.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
+const chantiers = require('../../notes/chantiers');
 const { app } = require('../app');
 const db = require('../../db');
 const { REVIEWS_DIR, TICKETS_DIR, TASKS_DIR, NOTES_DIR, TMP_DIR, ensureDir } = require('../../core/paths');
@@ -18,6 +19,7 @@ const chaineScen = require('../../jobs/chaine-scenario');
 const git = require('../../git/git');
 const demoDiff = require('../../demo/diff');
 const tasks = require('../../agent/tasks');
+const connaissanceJointe = require('../../agent/connaissance-jointe');
 const jira = require('../../integrations/jira');
 const { gardeConfigAgent, parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { basculerPartage, exigerProprietaire, passesPayload } = require('../lib/partage');
@@ -27,6 +29,9 @@ const { targetCloneCtx, viewerFile, viewerFileDiff, viewerPayload } = require('.
 
 app.post('/api/tasks', wrap((req, res) => {
   const champs = champsDeSession(req.body || {});
+  // La connaissance d'un agent de domaine, jointe sans en faire un run d'agent ; un run d'agent a déjà la sienne.
+  // Lue AVANT de créer : un agent inconnu refuse la requête sans laisser de session à moitié faite.
+  const connaissance = champs.agentId ? null : connaissanceJointe.lireChoix((req.body || {}).knowledge_agent_uid);
   const taskId = tasks.creerTask(champs);
   // La chaîne de validation : codage, et code poussé — comme le vérificateur unique, qu'elle remplace.
   if (champs.kind === 'code' && champs.autoPush) {
@@ -43,6 +48,8 @@ app.post('/api/tasks', wrap((req, res) => {
   const cleTicket = String((req.body || {}).jira_key || '').trim().toUpperCase();
   if (champs.kind === 'code' && jira.cleValide(cleTicket)) db.prepare('UPDATE task SET jira_key = ? WHERE id = ?').run(cleTicket, taskId);
   savePiecesEtImages('task', taskId, req.body || {});
+  if (connaissance) db.prepare('UPDATE task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissance, taskId);
+  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'task', taskId);   // le champ « Chantier »
   res.json({ ...taskById(taskId), targets: taskTargets(taskId), context_repos: taskContextRepos(taskId) });
 }));
 /* LA CLÉ DU TICKET, SAISIE APRÈS COUP depuis un suivi (`suivi-jira.js`) : une session créée sans ticket connu le
@@ -59,6 +66,9 @@ app.put('/api/tasks/:id', wrap((req, res) => {
   const tache = taskById(Number(req.params.id));
   if (!tache) throw new Error(t('err.session-introuvable'));
   const { prompt, commit_message, auto_push, images, targets, context_repos, ask_questions, session_id, verifier_id, label } = req.body || {};
+  // Absent du corps, on garde ; '' la retire ; lue avant toute écriture, comme à la création.
+  const connaissanceEdit = (req.body || {}).knowledge_agent_uid === undefined || tache.agent_id ? undefined
+    : connaissanceJointe.lireChoix(req.body.knowledge_agent_uid, tache.knowledge_agent_uid);
   // Le binaire : absent du corps, on garde ; `''`/null, on revient au défaut ; un id, on le photographie.
   const cliEdit = (req.body && req.body.cli_id) !== undefined ? lireCliSession(req.body) : { cliId: tache.cli_id, cliName: tache.cli_name };
   const sessionId = normalizeSessionId(session_id, cliEdit.cliId);
@@ -171,8 +181,10 @@ app.put('/api/tasks/:id', wrap((req, res) => {
     db.prepare('UPDATE task SET converge_after = ? WHERE id = ?').run(req.body.converge_after ? 1 : 0, tache.id);
   }
   savePiecesEtImages('task', tache.id, req.body || {});
+  if (connaissanceEdit !== undefined) db.prepare('UPDATE task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissanceEdit, tache.id);
   // Après une éventuelle recréation des cibles : celles-ci repartent sans handle.
   applySessionId('task_target', 'task_id', tache.id, sessionId, taskTargets(tache.id));
+  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'task', tache.id);
   res.json({ ...taskById(tache.id), targets: taskTargets(tache.id), context_repos: taskContextRepos(tache.id) });
 }));
 /* LA CHAÎNE DE VALIDATION : son état (la carte le lit aussi dans la liste), et « Relancer » — les côtés
@@ -191,6 +203,12 @@ app.get('/api/tasks/:id/chaine/corriger', wrap((req, res) => {
   if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
   res.json(chaineVerif.apercuCorrection(Number(req.params.id), Number(req.query.index)));
 }));
+// « Couvert selon l'IA » : `decision` = confirmer | rejeter (avec `raison`, obligatoire).
+app.post('/api/tasks/:id/chaine/couvert', wrap(async (req, res) => {
+  if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
+  const b = req.body || {};
+  res.json(await chaineVerif.deciderCouvert(Number(req.params.id), { decision: b.decision, raison: b.raison }));
+}));
 // « Mettre à jour avec la base et relancer » : sans IA si le merge est propre, par la session en conflit.
 app.post('/api/tasks/:id/chaine/maj-base', wrap(async (req, res) => {
   if (!taskById(Number(req.params.id))) throw new Error(t('err.session-introuvable'));
@@ -207,6 +225,10 @@ app.delete('/api/tasks/:id', wrap((req, res) => {
   if (aSupprimer) exigerProprietaire('task', aSupprimer);
   tasks.supprimerTask(req.params.id);
   chaineScen.nettoyerSession(Number(req.params.id));   // ses worktrees de tests
+  // Une session supprimée n'attend plus rien de toi : ses todos se cochent (elles restent dans « Faites »).
+  for (const kind of ['session_question', 'chaine_verif']) {
+    try { require('../../notes/notes').fermerTodoAuto(kind, Number(req.params.id)); } catch { /* best-effort */ }
+  }
   res.json({ ok: true });
 }));
 /* Ranger / ressortir une session. Volontairement séparé de PUT /tasks/:id : c'est un geste
@@ -347,7 +369,11 @@ app.post('/api/tasks/:id/run', wrap(async (req, res) => {
   /* Le lancement complet d'une session « …puis converger » converge : coder, pousser, ouvrir la MR, boucler. La case
      peut avoir été cochée après un premier lancement (à l'édition). Une fois la session convergée, une relance reste
      une relance — la convergence se redemande depuis la carte. */
-  if (tache.kind === 'code' && tache.converge_after && !targetIds && (tache.status === 'new' || !workflow.aConverge(tache))) {
+  /* « PLANIFIER D'ABORD » PASSE AVANT : tant que rien n'est codé, le lancement rend le plan ; la convergence suit
+     l'approbation (« Approuver et coder », runners/task.js). Sans cela, la convergence codait directement. */
+  const planAFaire = tache.kind === 'code' && tache.plan_first
+    && !db.prepare("SELECT 1 FROM task_target WHERE task_id = ? AND commit_sha IS NOT NULL AND commit_sha <> '' LIMIT 1").get(tache.id);
+  if (tache.kind === 'code' && tache.converge_after && !planAFaire && !targetIds && (tache.status === 'new' || !workflow.aConverge(tache))) {
     return res.json(jobs.startConvergeSessionJob(tache.id, parseConvergeOpts({})));
   }
   res.json(jobs.startTaskJob(tache.id, 'run', targetIds ? { targetIds } : {}));

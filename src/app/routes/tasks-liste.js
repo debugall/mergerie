@@ -5,7 +5,8 @@ const { app } = require('../app');
 const db = require('../../db');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
-const { wrap } = require('../http');
+const { wrap, lienTicket } = require('../http');
+const { getConfig } = require('../../data/config');
 const agentpass = require('../../agent/pass');
 const { auteurs, avecRangement, programmations, rangement } = require('../lib/partage');
 const { piecesExposees } = require('../lib/pieces');
@@ -13,8 +14,9 @@ const { chapeauReponse, coutParSession, dureeParSession, taskById, taskContextRe
 const reprise = require('../../session/reprise');
 const chaineVerif = require('../../jobs/chaine-verif');
 const workflow = require('../../jobs/workflow');
-const { jobEnCoursPour } = require('../../jobs');
+const { jobEnCoursPour, approbationsEnFile } = require('../../jobs');
 const identite = require('../../core/identite');
+const chantiers = require('../../notes/chantiers');
 
 /* LA REPRISE D'UNE SESSION DE COLLÈGUE, sur la liste : d'où vient une reprise (`resumed_from`), qui a
    repris celle-ci (`resumed_by`, calculé — la session d'origine n'est jamais modifiée), et par cible
@@ -25,6 +27,8 @@ function filiation(rows, parQui) {
   const parUid = new Map(rows.map((r) => [r.uid, r]));
   return (tache, cibles) => {
     const auteur = parQui.get(tache.id) || null;
+    // Un plan déjà approuvé qui attend son tour n'est plus « à approuver » : la carte retire le bouton.
+    const approuves = approbationsEnFile('task', tache.id);
     const parMoi = reprises.get(tache.uid) || [];
     const origine = reprise.origineDe(tache);
     if (origine && origine.id == null && parUid.has(tache.resumed_from_uid)) origine.id = parUid.get(tache.resumed_from_uid).id;
@@ -34,6 +38,7 @@ function filiation(rows, parQui) {
       resumed_by: parMoi.map((r) => ({ ...r, author: parQui.get(r.id) || moi })),
       targets: (cibles || []).map((tg) => ({
         ...tg,
+        approbation_en_file: tg.status === 'planned' && approuves.has(tg.id),
         reprise: reprise.eligibilite(tache, tg, { auteur, moi }),
         resumed_by: parMoi.filter((r) => r.target_uid && r.target_uid === tg.uid).map((r) => ({ id: r.id, author: parQui.get(r.id) || moi, created_at: r.created_at })),
       })),
@@ -95,8 +100,17 @@ app.get('/api/tasks', wrap((req, res) => {
      ces sessions-là d'un geste — leur vrai écran est Jira. */
   const specParTache = new Map(db.prepare('SELECT task_id, ticket_key FROM ticket_spec WHERE task_id IS NOT NULL').all().map((r) => [r.task_id, r.ticket_key]));
   const lignee = filiation(rows, parQui);
-  res.json(rows.map((tache) => ({
+  const ch = chantiers.indexActifsListes();
+  const cfg = getConfig();
+  res.json(rows.map((tache) => ({ tache, cibles: taskTargets(tache.id) })).map(({ tache, cibles }) => ({
+    /* LE TICKET DE LA SESSION, en lien sur la carte : celui de la création (`jira_key`), sinon celui de la spec,
+       sinon celui que la branche ou la MR d'un projet désigne. Pas de lien sans URL Jira configurée. */
+    ...(() => {
+      const cle = tache.jira_key || specParTache.get(tache.id) || (cibles.find((c) => c.ticket_key) || {}).ticket_key || null;
+      return { ticket_key: cle, ticket_url: lienTicket(cfg, cle) };
+    })(),
     author: parQui.get(tache.id) || null,
+    chantiers: ch.de('task', tache.id),
     spec_key: specParTache.get(tache.id) || null,
     ...avecRangement('task', tache, range, prog),
     image_count: db.prepare('SELECT COUNT(*) c FROM piece_jointe WHERE scope = ? AND owner_id = ?').get('task', tache.id).c,
@@ -113,7 +127,7 @@ app.get('/api/tasks', wrap((req, res) => {
     todo_waiting: !!db.prepare(`SELECT 1 FROM todo
       WHERE auto_kind = 'session_question' AND auto_ref = ? AND status = 'open' AND archived_at IS NULL`)
       .get(String(tache.id)),
-    ...lignee(tache, taskTargets(tache.id)),
+    ...lignee(tache, cibles),
     // La chaîne de validation, vérificateur par vérificateur : base, branche, essai.
     ...(() => {
       const chaine = tache.verify_chain ? chaineVerif.resume(tache.id) : null;

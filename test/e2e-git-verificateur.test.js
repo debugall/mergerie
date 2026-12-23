@@ -175,6 +175,110 @@ describe('Git → Vérificateur', () => {
     assert.equal((await app.api('POST', `/api/verif-plans/${plan.id}/run`, { index: 3 })).status, 400, 'hors de la liste');
   });
 
+  /* LA DERNIÈRE EXÉCUTION DE CHAQUE VÉRIFICATEUR, pas le seul dernier lancement : « Lancer seul » ouvre un
+     lancement où les autres sont « non lancés », et la carte les disait jamais lancés. Chacun montre son
+     dernier statut et sa date de lancement ; un vérificateur qui n'a jamais tourné le dit. */
+  test('chaque vérificateur montre son dernier statut et sa date, tous lancements confondus', async (t) => {
+    if (!navigateurDispo().dispo) { t.skip(MSG_NAVIGATEUR); return; }
+    const un = await verificateur('pv-der-un', 'exit 0', [aId]);
+    const deux = await verificateur('pv-der-deux', 'exit 1', [aId]);
+    const trois = await verificateur('pv-der-trois', 'exit 0', [aId]);
+    const plan = (await app.api('POST', '/api/verif-plans', {
+      name: 'Dernières exécutions', targets: [{ repo_id: aId, branch: 'develop' }], verifier_ids: [un.id, deux.id, trois.id],
+    })).body;
+    assert.equal((await app.api('POST', `/api/verif-plans/${plan.id}/run`, { index: 0 })).status, 200);
+    await attendreFin(plan.id);
+    assert.equal((await app.api('POST', `/api/verif-plans/${plan.id}/run`, { index: 1 })).status, 200);
+    const fin = await attendreFin(plan.id);
+    assert.equal(fin.runs.length, 2);
+    assert.deepEqual(fin.runs[0].steps.map((s) => s.etat), ['not_run', 'done', 'not_run'], 'le dernier lancement ne porte que le deuxième');
+    assert.ok(fin.runs[1].steps[0].lance_at, 'une étape partie a sa date de lancement');
+    assert.equal(fin.runs[0].steps[0].lance_at, null, 'une étape non lancée n’en a pas');
+    const finie = fin.runs[1].steps[0];
+    assert.ok(finie.termine_at && new Date(finie.termine_at) >= new Date(finie.lance_at), 'une étape finie a sa fin : sa durée se calcule');
+
+    const nav = await lancerNavigateur();
+    const page = await nav.newPage({ viewport: { width: 1400, height: 950 } });
+    const erreurs = [];
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    try {
+      await afficherMenusOptionnels(page);
+      await page.goto(app.base);
+      await page.locator('nav button[data-tab="git"]').click();
+      await page.locator('#tab-git .subnav [data-gsub="verif"]').click();
+      const lignes = page.locator(`#planVerifList .pv-card[data-plan="${plan.id}"] .pv-courant .pv-row`);
+      await lignes.first().waitFor();
+      assert.equal(await lignes.count(), 3, 'une ligne par vérificateur, rien de plus');
+      // Le premier a tourné dans le lancement d'AVANT : vert, avec sa date — plus « non lancé ».
+      await lignes.nth(0).locator('.tag.verify.ok').waitFor();
+      assert.equal(await lignes.nth(0).locator('.pv-date').count(), 1, 'la date du premier');
+      assert.equal(await lignes.nth(1).locator('.pv-date').count(), 1, 'la date du deuxième');
+      // Et la durée d'exécution de chacun, à côté de sa date.
+      assert.match(await lignes.nth(0).locator('.pv-duree').innerText(), /\d+ s/);
+      assert.match(await lignes.nth(1).locator('.pv-duree').innerText(), /\d+ s/);
+      assert.equal(await lignes.nth(2).locator('.pv-duree').count(), 0, 'pas de durée sans exécution');
+      assert.equal(await lignes.nth(1).locator('.tag.verify.ok').count(), 0, 'le deuxième est rouge');
+      // Le troisième n'a jamais tourné : il le dit, sans date.
+      assert.equal(await lignes.nth(2).locator('.pv-jamais').count(), 1);
+      assert.equal(await lignes.nth(2).locator('.pv-date').count(), 0);
+      assert.deepEqual(erreurs, []);
+    } finally { await nav.close(); }
+  });
+
+  /* MASQUER, CHERCHER. Une préparation masquée sort de la liste et revient par « Afficher les masquées » ;
+     la recherche porte sur le nom, les dépôts, les refs et les vérificateurs, et masque sans rien retirer. */
+  test('masquer et afficher une préparation, et la retrouver par la recherche', async (t) => {
+    if (!navigateurDispo().dispo) { t.skip(MSG_NAVIGATEUR); return; }
+    const v = await verificateur('pv-cherche-zebre', 'exit 0', [aId]);
+    const p = (await app.api('POST', '/api/verif-plans', { name: 'Recette du mardi', targets: [{ repo_id: aId, branch: 'develop' }], verifier_ids: [v.id] })).body;
+    assert.equal(p.hidden, false, 'affichée à la création');
+    assert.equal((await app.api('POST', '/api/verif-plans/99999/hidden', { hidden: true })).status, 400);
+
+    const nav = await lancerNavigateur();
+    const page = await nav.newPage({ viewport: { width: 1400, height: 950 } });
+    const erreurs = [];
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    try {
+      await afficherMenusOptionnels(page);
+      await page.goto(app.base);
+      await page.evaluate(() => localStorage.removeItem('mergerie_pv_masquees'));
+      await page.locator('nav button[data-tab="git"]').click();
+      await page.locator('#tab-git .subnav [data-gsub="verif"]').click();
+      const carte = page.locator(`#planVerifList .pv-card[data-plan="${p.id}"]`);
+      await carte.waitFor();
+      assert.equal(await page.locator('#planVerifMasqueesRow').isHidden(), true, 'rien de masqué : pas de case');
+
+      // La recherche, par le nom d'un vérificateur : seule cette préparation reste.
+      await page.locator('#planVerifFiltre').fill('ZEBRE');
+      await page.waitForFunction((id) => [...document.querySelectorAll('#planVerifList .pv-card')].every((c) => c.dataset.plan === String(id)), p.id);
+      await page.locator('#planVerifFiltre').fill('aucune-preparation-ne-porte-ce-nom');
+      await page.locator('#planVerifList .empty').waitFor();
+      await page.locator('#planVerifFiltre').fill('');
+      await carte.waitFor();
+
+      // Masquer : la carte sort de la liste, et le serveur le garde.
+      await carte.locator('[data-pvhide]').click();
+      await carte.waitFor({ state: 'detached' });
+      assert.equal((await app.api('GET', '/api/verif-plans')).body.find((x) => x.id === p.id).hidden, true);
+      assert.equal(await page.locator('#planVerifMasqueesN').innerText(), '1');
+
+      // « Afficher les masquées » la rend, marquée ; le choix survit au rechargement.
+      await page.locator('#planVerifMasquees').click();
+      await carte.locator('.pv-tag-masquee').waitFor();
+      await page.reload();
+      await page.locator('nav button[data-tab="git"]').click();
+      await page.locator('#tab-git .subnav [data-gsub="verif"]').click();
+      await carte.locator('.pv-tag-masquee').waitFor();
+
+      // Et le bouton de la carte l'affiche de nouveau pour de bon.
+      await carte.locator('[data-pvhide]').click();
+      await page.waitForFunction((id) => !document.querySelector(`#planVerifList .pv-card[data-plan="${id}"] .pv-tag-masquee`), p.id);
+      assert.equal((await app.api('GET', '/api/verif-plans')).body.find((x) => x.id === p.id).hidden, false);
+      assert.equal(await page.locator('#planVerifMasqueesRow').isHidden(), true);
+      assert.deepEqual(erreurs, []);
+    } finally { await nav.close(); }
+  });
+
   test('une préparation se refuse sans dépôt, sans vérificateur, ou avec un vérificateur qui n’en couvre aucun', async () => {
     const seulB = await verificateur('pv-seul-b', 'exit 0', [bId]);
     const tente = (corps) => app.api('POST', '/api/verif-plans', { name: 'refusée', ...corps });
@@ -189,16 +293,17 @@ describe('Git → Vérificateur', () => {
     assert.equal((await tente({ targets: [{ repo_id: aId, branch: '--upload-pack=x' }], verifier_ids: [seulB.id] })).status, 400, 'une ref qui serait une option');
   });
 
-  test('le nom se change, et la liste est rangée par nom', async () => {
+  test('le nom se change, et la liste est rangée par date de création, la plus récente d’abord', async () => {
     const v = await verificateur('pv-nom', 'exit 0', [aId]);
     const corps = { targets: [{ repo_id: aId, branch: 'develop' }], verifier_ids: [v.id] };
     const p = (await app.api('POST', '/api/verif-plans', { ...corps, name: 'zz provisoire' })).body;
-    const renomme = await app.api('PUT', `/api/verif-plans/${p.id}`, { ...corps, name: 'Aaa nocturne' });
+    const renomme = await app.api('PUT', `/api/verif-plans/${p.id}`, { ...corps, name: 'Zzz nocturne' });
     assert.equal(renomme.status, 200, JSON.stringify(renomme.body));
-    assert.equal(renomme.body.name, 'Aaa nocturne');
-    const noms = (await app.api('GET', '/api/verif-plans')).body.map((x) => x.name);
-    assert.deepEqual(noms, [...noms].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
-    assert.equal(noms[0], 'Aaa nocturne');
+    assert.equal(renomme.body.name, 'Zzz nocturne');
+    const liste = (await app.api('GET', '/api/verif-plans')).body;
+    assert.equal(liste[0].id, p.id, 'la dernière créée ouvre la liste, quel que soit son nom');
+    const dates = liste.map((x) => x.created_at);
+    assert.deepEqual(dates, [...dates].sort().reverse(), 'rangées par date de création décroissante');
   });
 
   test('un dépôt non couvert sans clone local arrête le run en le disant', async () => {
@@ -304,6 +409,22 @@ describe('Git → Vérificateur', () => {
 
       const carte = page.locator(`#planVerifList .pv-card[data-plan="${plan.id}"]`);
       assert.equal((await carte.locator('.pv-name').textContent()).trim(), 'Recette écran', 'la carte porte le nom');
+      // Les dépôts : un tableau Dépôt · Branche, replié derrière leur nombre ; « Copier » le met au presse-papiers.
+      const depots = carte.locator('details.pv-depots');
+      assert.equal(await depots.evaluate((d) => d.open), false, 'replié par défaut');
+      assert.equal((await depots.locator('summary').textContent()).trim(), '1 projet');
+      await depots.locator('summary').click();
+      assert.deepEqual(await depots.locator('thead th').allTextContents(), ['Dépôt', 'Branche']);
+      assert.deepEqual((await depots.locator('tbody td').allInnerTexts()).map((x) => x.trim()), ['grp/a', 'develop']);
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.base });
+      await depots.locator('[data-pvcopy]').click();
+      // Une boucle côté test : `waitForFunction` ne sait pas attendre un prédicat asynchrone.
+      let colle = '';
+      for (let i = 0; i < 50 && colle !== 'Dépôt\tBranche\ngrp/a\tdevelop'; i++) {
+        colle = await page.evaluate(() => navigator.clipboard.readText());
+        if (colle !== 'Dépôt\tBranche\ngrp/a\tdevelop') await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.equal(colle, 'Dépôt\tBranche\ngrp/a\tdevelop', 'le tableau, en texte tabulé');
       // Modifier rouvre la modale sur ce nom.
       await carte.locator('[data-pvedit]').click();
       await page.waitForFunction(() => document.querySelector('#planVerifName').value === 'Recette écran');
@@ -311,6 +432,7 @@ describe('Git → Vérificateur', () => {
       await carte.locator('[data-pvrun]').click();
       // Le verdict arrive sur la carte, sans recharger : l'écran relit tant que ça tourne.
       await carte.locator('.pv-step .tag.verify.ok').waitFor();
+      assert.equal(await carte.locator('details.pv-depots').evaluate((d) => d.open), true, 'la relecture ne referme pas le tableau');
       assert.equal(await carte.locator('[data-pvstep]').count(), 0, 'une étape verte n’a pas de bouton');
       // Chaque vérificateur de la préparation a son propre « Lancer » : un nouveau lancement.
       await carte.locator('[data-pvone]').waitFor({ state: 'visible' });

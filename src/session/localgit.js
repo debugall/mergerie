@@ -72,7 +72,7 @@ async function brancheCourante(cwd) {
  *   laquelle se trouvait le dossier (le point de départ de la MR), `null` quand il était déjà sur la
  *   branche de la session ; `sales` = ce qui traînait avant la passe, à passer à `enregistrer`.
  */
-async function preparer(cwd, branch, onLog = () => {}) {
+async function preparer(cwd, branch, onLog = () => {}, { depart = null } = {}) {
   if (!(await estDepotGit(cwd))) throw new Error(t('err.local.git-not-repo', { path: cwd }));
   const courante = await brancheCourante(cwd);
   const sales = await releverSales(cwd);
@@ -80,8 +80,22 @@ async function preparer(cwd, branch, onLog = () => {}) {
   if (sales.size) onLog(t('log.local.git-dirty-kept', { n: sales.size }));
   if (await git.refExists(cwd, `refs/heads/${branch}`)) await git.checkoutBranch(cwd, branch, onLog);
   else if (await git.refExists(cwd, `origin/${branch}`)) await git.createBranchFrom(cwd, branch, `origin/${branch}`, onLog);
-  else await git.run('git', ['checkout', '-b', branch], { cwd, onLog });
+  else if (depart) {
+    git.assertSha(depart);
+    /* UN REJEU : la branche neuve part du commit d'où l'originale était partie. Un commit absent du dossier ne
+       se remplace pas par HEAD en silence — on comparerait deux codes différents. */
+    const present = await git.run('git', ['cat-file', '-e', `${depart}^{commit}`], { cwd }).then(() => true, () => false);
+    if (!present) throw new Error(t('err.task.replay-sha-missing', { sha: String(depart).slice(0, 10) }));
+    onLog(t('log.task.branch-replay', { branch, sha: String(depart).slice(0, 10) }));
+    await git.run('git', ['checkout', '-b', branch, depart], { cwd, onLog });
+  } else await git.run('git', ['checkout', '-b', branch], { cwd, onLog });
   return { base: courante, sales };
+}
+
+/** Le commit où se trouve le dossier, `null` hors dépôt git : le point de départ qu'un rejeu reprendra. */
+async function headSiGit(cwd) {
+  if (!(await estDepotGit(cwd))) return null;
+  return sortie(cwd, ['rev-parse', 'HEAD']).catch(() => null);
 }
 
 /**
@@ -117,4 +131,4 @@ async function enregistrer(cwd, { branch, message, push, sales }, onLog = () => 
   return { committed, sha, pushed };
 }
 
-module.exports = { brancheValide, estDepotGit, brancheCourante, preparer, enregistrer };
+module.exports = { brancheValide, estDepotGit, brancheCourante, preparer, enregistrer, headSiGit };

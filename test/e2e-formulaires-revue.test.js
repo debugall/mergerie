@@ -13,6 +13,7 @@
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, afficherMenusOptionnels, attendreServeur } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const ATTENTE = 20000;
@@ -82,7 +83,7 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
   async function ouvrirSession(kind = 'code') {
     await ecranPropre();
     await page.click('nav button[data-tab="task"]');
-    await page.click(`#tab-task .subnav [data-kind="${kind}"]`);
+    await ongletSessions(page, kind);
     await page.click('#btnNewTask');
     await page.waitForSelector('#taskModal:not([hidden])', { timeout: ATTENTE });
   }
@@ -91,14 +92,13 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     await page.waitForFunction(() => document.querySelector('#taskModal').hidden, null, { timeout: ATTENTE });
   }
 
-  test('ce qu’on vient dire se lit en premier, et le curseur y est déjà', async () => {
+  test('le nom et le commit ouvrent le formulaire, le curseur est déjà sur la demande', async () => {
     await ouvrirSession('code');
     /* Le pied de la modale (`.modal-actions`) vit dans le formulaire : on regarde les CHAMPS. */
     const ordre = await page.$$eval('#taskForm > *:not(.modal-actions)', (els) => els.filter((e) => !e.hidden)
       .map((e) => e.id || ((e.querySelector('textarea, input, select') || {}).name) || e.tagName));
-    assert.equal(ordre[0], 'prompt', 'la tâche à réaliser ouvre le formulaire');
-    assert.ok(ordre.indexOf('taskReposWrap') > 0, 'le bloc des projets vient APRÈS le prompt');
-    assert.ok(ordre.indexOf('label') > ordre.indexOf('taskReposWrap'), 'le libellé suit les projets');
+    assert.deepEqual(ordre.slice(0, 3), ['label', 'taskCommitRow', 'prompt'], 'le libellé et le message de commit ouvrent le formulaire');
+    assert.ok(ordre.indexOf('taskReposWrap') > ordre.indexOf('prompt'), 'le bloc des projets vient APRÈS le prompt');
     assert.ok(ordre.indexOf('taskImages') > ordre.indexOf('codeOnlyFields'),
       'les pièces jointes passent après les décisions qui changent le résultat');
     assert.equal(ordre[ordre.length - 1], 'taskAdvanced', 'l’avancé ferme le formulaire');
@@ -223,7 +223,7 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     const ordre = await page.$$eval('#sub-mr > .form > *',
       (els) => els.map((e) => (e.tagName === 'H3' ? `# ${e.textContent}` : ((e.querySelector('input, select, textarea') || {}).name || e.tagName))));
     assert.deepEqual(ordre, [
-      '# Review', 'review_explain', 'review_check_findings',
+      '# Review', 'review_explain', 'review_check_findings', 'review_security',
       // La carte des entités (sem) : l'interrupteur, puis le chemin du binaire et son bouton Tester, puis
       // l'avertissement « clone partiel » (P, caché tant que les deux cases ne sont pas cochées).
       'sem_enabled', 'sem_bin', 'P', 'auto_post_review', 'auto_post_blocking_only', 'auto_post_review_link',
@@ -329,6 +329,24 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     await app.api('PUT', '/api/config', {
       auto_post_review: '0', auto_post_review_link: '0', data_repo_url: '', review_link_template: '',
     });
+  });
+
+  /* La passe sécurité : décochée par défaut, cochée depuis l'écran, enregistrée, et relue cochée. */
+  test('« Passe sécurité » s’enregistre depuis le formulaire et revient cochée', async () => {
+    await ouvrirReglages('mr');
+    const caseSecu = page.locator('#sub-mr input[name="review_security"]');
+    assert.equal(await caseSecu.isChecked(), false, 'décochée par défaut');
+    await caseSecu.click();
+    await page.locator('#sub-mr button[type="submit"][form="configForm"]').first().click();
+    await attendreServeur(async () => (await app.api('GET', '/api/config')).body.review_security === '1',
+      'le serveur a enregistré la passe sécurité', ATTENTE);
+    await page.reload();
+    await ouvrirReglages('mr');
+    await page.waitForFunction(() => document.querySelector('#sub-mr input[name="review_security"]').checked, null, { timeout: ATTENTE });
+    await page.locator('#sub-mr input[name="review_security"]').click();
+    await page.locator('#sub-mr button[type="submit"][form="configForm"]').first().click();
+    await attendreServeur(async () => (await app.api('GET', '/api/config')).body.review_security === '0',
+      'décochée à nouveau', ATTENTE);
   });
 
   test('chaque template de prompt liste SES variables sous son champ, celles que le serveur remplit', async () => {

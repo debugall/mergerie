@@ -1,0 +1,51 @@
+/* ============ Reviews : la CI de la forge en détail (ci-forge.js) ============
+   Le badge « CI » d'une carte devient un bouton ; la modale montre les jobs par étape à gauche, le journal du job
+   choisi à droite, en monospace, défilé jusqu'en bas (l'erreur y est). */
+.tag.rv-ci-badge { cursor: pointer; font: inherit; font-size: inherit; background: transparent; }
+.tag.rv-ci-badge:hover { background: var(--panel2); }
+.tag.rv-ci-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.modal-box.rv-ci-box { width: min(1180px, 96vw); max-width: 96vw; }
+.rv-ci-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; }
+.rv-ci-grille { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 12px; min-height: 360px; }
+.rv-ci-jobs { overflow: auto; max-height: 62vh; border-right: 1px solid var(--line); padding-right: 8px; }
+.rv-ci-etape + .rv-ci-etape { margin-top: 10px; }
+.rv-ci-etape-nom { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin-bottom: 4px; }
+.rv-ci-etape ul { list-style: none; margin: 0; padding: 0; }
+.rv-ci-job { display: flex; align-items: center; gap: 4px; border-radius: var(--r-sm); }
+.rv-ci-job.active { background: var(--panel2); }
+.rv-ci-choisir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-sm); }
+.rv-ci-choisir:hover { background: var(--panel2); }
+.rv-ci-choisir:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rv-ci-choisir.is-sans { cursor: default; opacity: .75; }
+.rv-ci-choisir.is-sans:hover { background: transparent; }
+.rv-ci-nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-ci-duree { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.rv-ci-lien { color: var(--muted); display: inline-flex; padding: 2px; }
+.rv-ci-lien:hover { color: var(--accent); }
+.rv-ci-etat { display: inline-block; width: 1.1em; text-align: center; font-weight: 600; }
+.rv-ci-success { color: var(--green-text, var(--green)); }
+.rv-ci-failed { color: var(--red-text, var(--red)); }
+.rv-ci-running, .rv-ci-pending { color: var(--amber-text, var(--amber)); }
+.rv-ci-canceled, .rv-ci-skipped, .rv-ci-manual, .rv-ci-none { color: var(--muted); }
+.tag.rv-ci-verdict.rv-ci-success { border-color: var(--green); }
+.tag.rv-ci-verdict.rv-ci-failed { border-color: var(--red); }
+.tag.rv-ci-verdict.rv-ci-running, .tag.rv-ci-verdict.rv-ci-pending { border-color: var(--amber); }
+
+.rv-ci-journal { min-width: 0; display: flex; flex-direction: column; }
+.rv-ci-journal-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.rv-ci-log { flex: 1; margin: 0; max-height: 58vh; overflow: auto; padding: 8px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-family: var(--ff-mono); font-size: var(--fs-xs); line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+
+@media (max-width: 640px) {
+  .rv-ci-grille { grid-template-columns: 1fr; }
+  .rv-ci-jobs { border-right: 0; max-height: 30vh; }
+}
+
+/* Les gestes (lot B) : petits boutons d'icône sur la ligne d'un job, le formulaire « Nouveau pipeline » sous l'en-tête. */
+.rv-ci-geste { color: var(--muted); }
+.rv-ci-geste:hover, .rv-ci-geste:focus-visible { color: var(--accent); }
+.rv-ci-nouveau { display: grid; gap: 8px; margin: 0 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel2); }
+.rv-ci-nouveau label { display: grid; gap: 4px; }
+.rv-ci-nouveau textarea { font-family: var(--ff-mono); font-size: var(--fs-xs); }
+.rv-ci-nouveau-actions { display: flex; gap: 8px; }

@@ -16,6 +16,7 @@ describe('Pipelines — nœuds qui écrivent ailleurs, Git, Agent, Pour chaque',
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     await app.configure({ review_explain: '0', jira_url: app.gitlabUrl, jira_email: 'a@b.c', jira_token: 'jt', jira_notify_merge: 0 });
     await app.configureGithub();
     gl.repo = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'ext-gl-')));

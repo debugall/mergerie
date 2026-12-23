@@ -15,6 +15,7 @@
 
 const { t } = require('../core/i18n');
 const httpreq = require('../core/httpreq');
+const { lectureRejouee } = require('../core/reessai');
 
 // Agent TLS dédié (GitHub Enterprise à CA interne), scopé à ce client comme pour GitLab.
 const githubAgent = httpreq.makeAgentFactory('GITHUB_CA_CERT', 'GITHUB_INSECURE_TLS');
@@ -65,7 +66,7 @@ async function githubFetchRaw(cfg, pathAndQuery, opts = {}) {
   const url = /^https?:\/\//.test(pathAndQuery) ? pathAndQuery : `${apiBase(cfg)}${pathAndQuery}`;
   let res;
   try {
-    res = await request(url, {
+    res = await lectureRejouee(opts.method, () => request(url, {
       method: opts.method || 'GET',
       headers: {
         Authorization: `Bearer ${cfg.github_token}`,
@@ -77,7 +78,7 @@ async function githubFetchRaw(cfg, pathAndQuery, opts = {}) {
         ...(opts.headers || {}),
       },
       body: opts.body,
-    });
+    }));
   } catch (e) {
     const code = (e && e.code) || '';
     const detail = (e && e.message) || String(e);
@@ -545,6 +546,113 @@ async function pipelineDuSha(cfg, enc, head, urlRepli) {
   return { state, url, label: `${items.length}`, coverage: null };
 }
 
+/* LE DÉTAIL DE LA CI SUR LA TÊTE DE LA PR, même forme que GitLab : les check-runs (un job GitHub Actions est un
+   check-run de même id, d'où son journal) et les statuts historiques (sans journal : leur lien seulement). Lu au
+   clic sur le badge, jamais dans le rafraîchissement de la liste. */
+function etatCheckRun(r) {
+  if (r.status !== 'completed') return r.status === 'in_progress' ? 'running' : 'pending';
+  return { success: 'success', neutral: 'success', skipped: 'skipped', cancelled: 'canceled', failure: 'failed', timed_out: 'failed', action_required: 'failed', stale: 'pending' }[r.conclusion] || 'pending';
+}
+async function pipelineDetail(cfg, project, iid, sha) {
+  const enc = encodeProject(project);
+  let head = sha;
+  if (!head) { const pr = await githubFetch(cfg, `/repos/${enc}/pulls/${iid}`); head = pr && pr.head && pr.head.sha; }
+  const repli = `${webBase(cfg)}/${enc}/pull/${iid}/checks`;
+  if (!head) return { state: 'none', url: null, label: '', jobs: [] };
+  const [runs, combined] = await Promise.all([
+    githubFetch(cfg, `/repos/${enc}/commits/${head}/check-runs?per_page=100`).catch(() => null),
+    githubFetch(cfg, `/repos/${enc}/commits/${head}/status`).catch(() => null),
+  ]);
+  const secondes = (a, b) => (a && b ? Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 1000)) : null);
+  const jobs = ((runs && runs.check_runs) || []).map((r) => {
+    const actions = !!(r.app && r.app.slug === 'github-actions');
+    // Le run Actions d'un job se lit dans son adresse (`/actions/runs/<run>/job/<job>`) : pas d'appel de plus.
+    const run = actions ? ((/\/actions\/runs\/(\d+)/.exec(String(r.html_url || r.details_url || '')) || [])[1] || null) : null;
+    return {
+      id: String(r.id), name: r.name || '', stage: (r.app && r.app.name) || '', state: etatCheckRun(r),
+      duration: secondes(r.started_at, r.completed_at), url: r.html_url || r.details_url || null,
+      allow_failure: false, failure_reason: null, logs: actions && r.status === 'completed',
+      run, gestes: actions && r.status === 'completed' ? ['relancer'] : [],
+    };
+  });
+  for (const st of (combined && combined.statuses) || []) {
+    jobs.push({
+      id: `status:${st.context || st.id}`, name: st.context || '', stage: 'status',
+      state: st.state === 'success' ? 'success' : st.state === 'pending' ? 'running' : 'failed',
+      duration: null, url: st.target_url || null, allow_failure: false, failure_reason: st.description || null, logs: false,
+    });
+  }
+  if (!jobs.length) return { state: 'none', url: null, label: '', sha: head, jobs, gestes: ['nouveau'] };
+  const st = jobs.map((j) => j.state);
+  const state = st.includes('failed') ? 'failed' : st.includes('running') ? 'running' : st.includes('pending') ? 'pending'
+    : st.includes('success') ? 'success' : 'canceled';
+  const url = (jobs.find((j) => j.state === 'failed') || jobs[0]).url || repli;
+  /* Les gestes portent sur les RUNS Actions (un statut ou un check d'une autre application ne se relance pas
+     d'ici) : relancer les jobs en échec d'un run, annuler un run qui tourne, déclencher un workflow. */
+  const gestes = ['nouveau'];
+  if (runsDe(jobs, ['failed', 'canceled']).length) gestes.unshift('relancer-echecs');
+  if (runsDe(jobs, ['running', 'pending']).length) gestes.unshift('annuler');
+  return { state, url, label: `${jobs.length}`, sha: head, jobs, gestes };
+}
+const runsDe = (jobs, etats) => [...new Set(jobs.filter((j) => j.run && etats.includes(j.state)).map((j) => j.run))];
+
+const exigerId = (v) => { if (!/^\d{1,20}$/.test(String(v))) throw new Error(t('err.ci-job-invalide')); return String(v); };
+async function relancerJob(cfg, project, jobId) {
+  return githubFetch(cfg, `/repos/${encodeProject(project)}/actions/jobs/${exigerId(jobId)}/rerun`, { method: 'POST', body: '{}' });
+}
+// GitHub n'annule pas un job seul, ni ne « lance » un job manuel : ces gestes n'y sont jamais proposés.
+async function annulerJob() { throw new Error(t('err.ci-geste-github')); }
+async function lancerJob() { throw new Error(t('err.ci-geste-github')); }
+async function relancerEchecs(cfg, project, iid, sha) {
+  const runs = runsDe((await pipelineDetail(cfg, project, iid, sha)).jobs, ['failed', 'canceled']);
+  if (!runs.length) throw new Error(t('err.ci-rien-a-relancer'));
+  for (const r of runs) await githubFetch(cfg, `/repos/${encodeProject(project)}/actions/runs/${exigerId(r)}/rerun-failed-jobs`, { method: 'POST', body: '{}' });
+  return { ok: true, n: runs.length };
+}
+async function annulerPipeline(cfg, project, iid, sha) {
+  const runs = runsDe((await pipelineDetail(cfg, project, iid, sha)).jobs, ['running', 'pending']);
+  if (!runs.length) throw new Error(t('err.ci-rien-a-annuler'));
+  for (const r of runs) await githubFetch(cfg, `/repos/${encodeProject(project)}/actions/runs/${exigerId(r)}/cancel`, { method: 'POST', body: '{}' });
+  return { ok: true, n: runs.length };
+}
+/* Déclencher un workflow sur une branche (`workflow_dispatch`) : seul un workflow qui déclare ce déclencheur
+   l'accepte — GitHub répond 422 sinon, et la route le dit. Les variables deviennent ses `inputs`. */
+/** @param {any} cfg @param {string} project @param {string} ref @param {{ variables?: { key: string, value: string }[], workflow?: string }} [opts] */
+async function lancerPipeline(cfg, project, ref, { variables = [], workflow = '' } = {}) {
+  const w = String(workflow || '');
+  if (!/^(?:\d{1,20}|[A-Za-z0-9_.-]{1,200}\.ya?ml)$/.test(w)) throw new Error(t('err.ci-workflow-requis'));
+  const inputs = Object.fromEntries(variables.map((v) => [v.key, v.value]));
+  await githubFetch(cfg, `/repos/${encodeProject(project)}/actions/workflows/${encodeURIComponent(w)}/dispatches`, {
+    method: 'POST', body: JSON.stringify({ ref, inputs }),
+  });
+  return { ok: true, url: `${webBase(cfg)}/${encodeProject(project)}/actions` };
+}
+async function listerWorkflows(cfg, project) {
+  const d = await githubFetch(cfg, `/repos/${encodeProject(project)}/actions/workflows?per_page=100`);
+  return ((d && d.workflows) || []).filter((w) => w.state === 'active')
+    .map((w) => ({ id: String(w.id), name: w.name || w.path, path: w.path || '' }));
+}
+
+/* LE JOURNAL D'UN JOB GITHUB ACTIONS : l'API répond 302 vers un stockage signé, à lire SANS le jeton (l'adresse
+   porte sa propre signature, et le jeton n'a rien à faire chez un autre hôte). En texte brut. */
+async function jobLog(cfg, project, jobId) {
+  if (!/^\d+$/.test(String(jobId))) throw new Error(t('err.ci-job-invalide'));
+  if (!cfg.github_token) throw new Error(t('err.token-github-non-configure'));
+  const chemin = `/repos/${encodeProject(project)}/actions/jobs/${jobId}/logs`;
+  const entetes = { Authorization: `Bearer ${cfg.github_token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'mergerie' };
+  let res;
+  try { res = await request(`${apiBase(cfg)}${chemin}`, { headers: entetes }); }
+  catch (e) { throw new Error(t('err.github-connection', { code: (e && e.code) || t('err.network'), url: webBase(cfg), detail: (e && e.message) || String(e) })); }
+  if (res.status >= 300 && res.status < 400 && res.headers.location) {
+    try { res = await request(String(res.headers.location), { headers: { 'User-Agent': 'mergerie' } }); }
+    catch (e) { throw new Error(t('err.github-connection', { code: (e && e.code) || t('err.network'), url: webBase(cfg), detail: (e && e.message) || String(e) })); }
+  }
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(t('err.github-http', { status: res.status, statusText: res.statusText, path: chemin, body: String(res.body).slice(0, 300) }));
+  }
+  return String(res.body || '');
+}
+
 async function listMrDiscussions(cfg, project, iid) {
   const enc = encodeProject(project);
   const [review, general, fils] = await Promise.all([
@@ -899,13 +1007,66 @@ function refWebUrl(cfg, project, kind, name) {
   return `${webBase(cfg)}/${normalizeProject(project)}/${seg}/${encodeURIComponent(name)}`;
 }
 
+/* L'IDENTITÉ DU JETON DE L'AGENT COPILOT (politique `agents.copilot.identite: jeton`, P2) : à quel compte il
+   appartient, et si ce compte est membre ACTIF de l'organisation. `hote` : github.com ou un GitHub Enterprise
+   Server. Un 403/404 sur l'appartenance dit « non membre, ou jeton sans `read:org` » — jamais un accord. */
+async function appartenanceOrganisation({ hote, token, organisation }) {
+  const cfg = { github_url: hote || '', github_token: token };
+  /* Un jeton REFUSÉ (401, ou mis en pause après un 401 — P8) n'est pas une panne : ce n'est pas le jeton d'un membre.
+     Le message d'erreur porte le statut (le code est perdu dans l'enveloppe de `githubFetchRaw`). */
+  const refuse = (e) => /\b401\b|JETON_REJETE/.test(String((e && e.message) || e));
+  let moi;
+  try { moi = await githubFetch(cfg, '/user'); } catch (e) {
+    if (refuse(e)) return { login: null, membre: false, raison: 'jeton-refuse' };
+    throw e;
+  }
+  const login = moi && moi.login;
+  let etat = null;
+  try {
+    const m = await githubFetch(cfg, `/user/memberships/orgs/${encodeURIComponent(organisation)}`);
+    etat = m && m.state;
+  } catch (e) {
+    if (/\b(403|404)\b/.test(String(e && e.message))) return { login, membre: false, raison: 'non-membre-ou-read-org' };
+    /* Un jeton que GitHub vient de refuser sur `/user` est mis en pause (P8) : le second appel lève `JETON_REJETE`.
+       C'est la même réponse — ce jeton n'est pas celui d'un membre —, pas une panne. */
+    if (refuse(e)) return { login, membre: false, raison: 'jeton-refuse' };
+    throw e;
+  }
+  return { login, membre: etat === 'active', raison: etat === 'active' ? null : `etat-${etat || 'inconnu'}` };
+}
+
+/* CE QUE LE JETON PEUT, ET JUSQU'À QUAND (P8, action 3) : un `GET /user`, dont on lit les en-têtes — `X-OAuth-Scopes`
+   (jetons classiques ; absent pour un jeton fin) et `github-authentication-token-expiration` (absent : sans date). */
+async function infoJeton(cfg) {
+  if (!cfg.github_token) return null;
+  const res = await request(`${apiBase(cfg)}/user`, { headers: {
+    Authorization: `Bearer ${cfg.github_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'mergerie',
+  } });
+  if (res.status === 401) return { valide: false };
+  if (res.status < 200 || res.status >= 300) return { valide: true, inconnu: true };
+  const h = res.headers || {};
+  const brut = h['x-oauth-scopes'];
+  const exp = h['github-authentication-token-expiration'];
+  let expire = null;
+  if (exp) { const d = new Date(String(exp).replace(' UTC', 'Z').replace(' ', 'T')); expire = Number.isNaN(d.getTime()) ? null : d.toISOString(); }
+  return {
+    valide: true,
+    fin: brut === undefined,   // jeton fin (fine-grained) : ses droits ne se lisent pas dans un en-tête
+    scopes: brut === undefined ? null : String(brut).split(',').map((s) => s.trim()).filter(Boolean),
+    expire_le: expire,
+  };
+}
+
 module.exports = {
+  infoJeton,
+  appartenanceOrganisation,
   // mêmes noms que gitlab.js (contrat commun consommé via src/forge.js)
   listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches,
   updateNote, currentUser,
   latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion,
   listMrDiscussions, replyToDiscussion, listBranchesFull, listTags, listProtectedBranches,
-  approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus,
+  approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog,
+  relancerJob, annulerJob, lancerJob, relancerEchecs, annulerPipeline, lancerPipeline, listerWorkflows,
   mrThumbs, addMrThumb, removeMrThumb, normaliserPouces,
   listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits, createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents,
   // propres à GitHub

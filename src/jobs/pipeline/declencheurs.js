@@ -10,6 +10,7 @@
    — Horaire : pas de rattrapage — un créneau manqué (serveur arrêté) est perdu ; le créneau est marqué
      AVANT de lancer. */
 const db = require('../../db');
+const { actif } = require('./actif');
 const events = require('../../core/events');
 const { t } = require('../../core/i18n');
 const { getConfig } = require('../../data/config');
@@ -22,7 +23,8 @@ const stock = require('./stock');
 const donnees = require('./donnees');
 const actions = require('./actions');
 const depots = require('./depots');
-const { EVENEMENTS } = require('./noeuds/declencheurs');
+const suspendus = require('./suspendus');
+const { EVENEMENTS, EVENEMENTS_SUR_DEMANDE } = require('./noeuds/declencheurs');
 
 const TOLERANCE_CRENEAU_MS = 10 * 60000;
 const lire = (j, d) => { try { return JSON.parse(j); } catch { return d; } };
@@ -37,7 +39,9 @@ function declencheurDe(p) {
   for (const c of d.champs) if (params[c.cle] === undefined && c.defaut !== undefined) params[c.cle] = c.defaut;
   return { noeud: n, type: n.type, params };
 }
-const armes = (type) => donnees.tous().filter((p) => p.enabled && !p.draft).map((p) => ({ p, d: declencheurDe(p) })).filter((x) => x.d && (!type || x.d.type === type));
+/* Par ici passent TOUTES les entrées des déclencheurs — horaires, événements, tickets, file d'attente : un pipeline
+   suspendu par la politique (P3.1) n'en reçoit aucune, sans quoi un événement remplacerait son lancement en attente. */
+const armes = (type) => donnees.tous().filter((p) => p.enabled && !p.draft && !suspendus.raison(p.definition)).map((p) => ({ p, d: declencheurDe(p) })).filter((x) => x.d && (!type || x.d.type === type));
 
 /* Refusé à l'activation : écrire dehors dans un pipeline déclenché tout seul, sans l'avoir coché. */
 function controlerActivation(p) {
@@ -119,10 +123,22 @@ function produitPar(uid, nom, payload) {
 /* Le payload, traduit en périmètre quand il porte une MR, une vérification ou une session. */
 function perimetreDe(nom, payload) {
   try {
+    /* UNE MR MERGÉE : sa branche source est souvent supprimée avec le merge — le périmètre est la BRANCHE CIBLE, au
+       commit de merge. C'est ce qu'on vérifie, tague ou déploie après un merge. */
+    if (nom === 'mr.merged' && payload.mr_id) {
+      const [p] = depots.perimetreDeMr(payload.mr_id);
+      const sha = /^[0-9a-f]{7,40}$/i.test(String(payload.merge_commit_sha || '')) ? payload.merge_commit_sha : null;
+      return [{ ...p, head: p.base, head_sha: sha }];
+    }
     if (payload.mr_id) return depots.perimetreDeMr(payload.mr_id);
+    /* UN TAG : le dépôt, au commit tagué ; `head` est le nom du tag (une branche cible ne s'y applique pas). */
+    if (nom === 'tag.created' && payload.repo_id) {
+      const sha = /^[0-9a-f]{7,40}$/i.test(String(payload.sha || '')) ? payload.sha : null;
+      return [{ repo_id: Number(payload.repo_id), base: null, head: String(payload.tag || ''), head_sha: sha, tag: String(payload.tag || '') }];
+    }
     if (nom === 'verify.finished') {
       const v = db.prepare('SELECT targets_json FROM verification WHERE id = ?').get(payload.verification_id);
-      return (lire(v && v.targets_json, []) || []).map((c) => ({ repo_id: c.repo_id, base: null, head: c.branch || null, head_sha: /^[0-9a-f]{7,40}$/.test(String(c.head_sha || '')) ? c.head_sha : null }));
+      return (lire(v && v.targets_json, []) || []).map((c) => ({ repo_id: c.repo_id, base: null, head: c.branch || null, head_sha: /^[0-9a-f]{7,40}$/.test(String(c.head_sha || '')) ? c.head_sha : null, ...(c.mr_id ? { mr_id: Number(c.mr_id) } : {}) }));
     }
     if (nom.startsWith('session.') && payload.kind === 'task') return require('./noeuds/codage').perimetreDe(payload.id);
   } catch { /* pas de périmètre */ }
@@ -148,7 +164,7 @@ function filtre(d, nom, payload, perimetre) {
 }
 
 function recevoir(nom, payload = {}) {
-  if (demoMode.isDemo()) return [];
+  if (demoMode.isDemo() || !actif()) return [];
   const partis = [];
   for (const { p, d } of armes('declencheur.evenement')) {
     if (d.params.evenement !== nom) continue;
@@ -164,8 +180,10 @@ function recevoir(nom, payload = {}) {
 /* Les abonnements au bus : les événements du cœur, et ceux — de plugin — que citent les pipelines armés. */
 const abonnes = new Map();
 function rafraichirAbonnements() {
-  const voulus = new Set(EVENEMENTS);
-  for (const { d } of armes('declencheur.evenement')) if (d.params.evenement) voulus.add(String(d.params.evenement));
+  const voulus = new Set(EVENEMENTS.filter((e) => !EVENEMENTS_SUR_DEMANDE.includes(e)));
+  if (actif()) for (const { d } of armes('declencheur.evenement')) if (d.params.evenement) voulus.add(String(d.params.evenement));
+  // Un événement « sur demande » que plus aucun pipeline armé ne cite : on se désabonne, le cœur arrête de le guetter.
+  for (const nom of EVENEMENTS_SUR_DEMANDE) if (!voulus.has(nom) && abonnes.has(nom)) { try { abonnes.get(nom)(); } catch { /* rien */ } abonnes.delete(nom); }
   for (const nom of voulus) {
     if (abonnes.has(nom)) continue;
     const handler = (payload) => { try { recevoir(nom, payload || {}); } catch (e) { console.error(`[pipelines] événement ${nom} : ${e.message}`); } };
@@ -227,7 +245,7 @@ async function tickHoraires(now = stock.horloge.maintenant()) {
 /* Un ticket passe dans le statut visé (surveillance Jira), ou des tickets sont cochés dans « Mes tickets » :
    un lancement par ticket. `ticket` : { key, summary, context, status? }. */
 function ticketChange(ticket, { statut = null, coche = false } = {}) {
-  if (demoMode.isDemo()) return [];
+  if (demoMode.isDemo() || !actif()) return [];
   const partis = [];
   const normal = (s) => String(s || '').trim().toLowerCase();
   for (const { p, d } of armes('declencheur.ticket')) {
@@ -320,6 +338,7 @@ function budgetJira(definition) {
 
 async function tick(now = stock.horloge.maintenant()) {
   rafraichirAbonnements();
+  if (!actif()) return [];   // coupés : pas d'horaire, rien qui attende son tour ne part
   const a = viderAttente(now);
   const b = await tickHoraires(now);
   return [...a, ...b];

@@ -18,6 +18,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -331,7 +332,7 @@ describe('Cockpit et « Lancer ma journée »', () => {
       assert.match(await page.locator('#navATOiTask').getAttribute('aria-label'), /Supervision/);
       await page.locator('#navATOiTask').click();
       await page.locator('#tab-task.active.vue-cockpit #cockpitBox [data-cockpit-sec="a_toi"]').waitFor();
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       // Rouvrir Dev IA après un rechargement : la vue choisie est gardée.
       await page.locator('#tab-task .subnav [data-vue="cockpit"]').click();
       await page.goto(app.base);
@@ -456,7 +457,7 @@ describe('Cockpit et « Lancer ma journée »', () => {
       // Les cartes de Codage dessinent la même chose (la liste relue : la session vient d'être créée).
       await page.goto(app.base);
       await page.locator('nav button[data-tab="task"]').click();
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       // Sur la carte, chaque dépôt porte sa frise entière sur sa ligne (« Replier les projets ») ; repliée, la carte
       // montre un aperçu d'une ligne par dépôt, qui s'efface quand les lignes se déplient.
       const carte = page.locator(`#taskList .task-row[data-task="${t.id}"]`);

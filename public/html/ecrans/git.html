@@ -275,6 +275,9 @@
             <p class="muted" style="max-width:760px" data-i18n="git.verif.intro">Prépare une vérification : des dépôts, chacun sur une branche ou un tag, et un ou plusieurs vérificateurs. « Lancer » les fait tourner l'un après l'autre, en arrière-plan ; un échec arrête la suite. Un vérificateur tourne sur les dépôts qu'il couvre ; les autres dépôts du lot sont mis sur leur branche dans ton clone local le temps du run, puis remis.</p>
             <div class="toolbar">
                 <button id="planVerifNew" type="button" class="btn btn-primary"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="git.verif.new">Préparer une vérification</span></button>
+                <!-- LA RECHERCHE porte sur le nom, les dépôts, les refs et les vérificateurs : elle masque, ne retire rien. -->
+                <input id="planVerifFiltre" class="search pv-filtre" type="search" autocomplete="off" placeholder="Rechercher une préparation, un dépôt, un vérificateur…" data-i18n-placeholder="git.verif.search" aria-label="Rechercher" data-i18n-aria="git.verif.search" />
+                <label class="inline-check pv-voir-masquees" id="planVerifMasqueesRow" hidden><input type="checkbox" id="planVerifMasquees" /> <span data-i18n="git.verif.show-hidden">Afficher les masquées</span> <span id="planVerifMasqueesN" class="badge"></span></label>
             </div>
             <div id="planVerifList" class="list"></div>
         </div>

@@ -140,6 +140,21 @@ describe('contrôle des constats', () => {
     assert.deepEqual(r.findings, []);
   });
 
+  test('régénération : la réécriture après contrôle rappelle la demande ; l’ancien rapport perd sa section de contrôle', () => {
+    const verdicts = [{ verdict: 'confirmed', file: 'a.js', line: 3, title: 'X', raison: 'vu', severity: 'major' }];
+    assert.doesNotMatch(controle.promptRevision({ verdicts, brouillonRel: 'b.md' }), /PRIORITAIRE/, 'une review ordinaire n’a pas de demande');
+    const p = controle.promptRevision({ verdicts, brouillonRel: 'b.md', demande: 'Insiste sur la sécurité' });
+    assert.match(p, /DEMANDE DU RELECTEUR RESTE PRIORITAIRE : Insiste sur la sécurité/);
+    assert.match(p, /RÉFUTÉ/, 'un constat réfuté ne revient pas comme établi, même demandé');
+
+    const section = controle.section({ verdicts, garde: { reintroduits: [] }, statut: 'verified' });
+    const ancien = `# Rapport\n\nCorps.\n\n---\n\nSéparateur du rapport lui-même.${section}`;
+    const nettoye = controle.sansSection(ancien);
+    assert.doesNotMatch(nettoye, /Contrôle des constats/, 'la section, écrite pour l’ancienne version, ne part pas à l’agent');
+    assert.match(nettoye, /Séparateur du rapport lui-même\.$/, 'le reste du rapport est intact');
+    assert.equal(controle.sansSection('# Sans section'), '# Sans section');
+  });
+
   test('aucun constat : rien à contrôler, aucun appel', async () => {
     const { ctx, appels } = ctxFaux({ verdicts: '', final: '' });
     assert.equal(await reviewer.controlerEtReviser({ ctx, rawReview: rapport([]), findings: [], nonceFindings: NONCE, onLog: () => {} }), null);

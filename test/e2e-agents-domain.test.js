@@ -129,6 +129,36 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
   });
 
+  /* LE PLEIN ÉCRAN de la connaissance : la boîte prend la fenêtre, Échap en sort sans fermer, et une nouvelle
+     ouverture repart à la taille normale. */
+  test('« Plein écran » agrandit la connaissance ; Échap en sort sans fermer la fenêtre', async () => {
+    await allerAgents();
+    await carteDomaine().locator('.btn-agent-knowledge').click();
+    await page.waitForSelector('#knowledgeModal:not([hidden])');
+    const boite = page.locator('#knowledgeModal > .modal-box');
+    const largeurAvant = (await boite.boundingBox()).width;
+    await page.locator('#knowledgeFullscreen').click();
+    await page.waitForSelector('#knowledgeFullscreen[aria-pressed="true"]');
+    await page.waitForFunction(() => {
+      const r = document.querySelector('#knowledgeModal > .modal-box').getBoundingClientRect();
+      // `scrollbar-gutter: stable` (une fenêtre ouverte) réserve la gouttière : la boîte s'arrête juste avant.
+      return r.width >= window.innerWidth - 20 && r.top <= 0.5 && r.left <= 0.5;
+    });
+    assert.ok((await boite.boundingBox()).width > largeurAvant, 'plus large qu’avant');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#knowledgeFullscreen[aria-pressed="false"]');
+    assert.equal(await page.locator('#knowledgeModal').isVisible(), true, 'Échap sort du plein écran, la fenêtre reste');
+    await page.locator('#knowledgeFullscreen').click();
+    await page.waitForSelector('#knowledgeFullscreen[aria-pressed="true"]');
+    await page.locator('#knowledgeClose').click();
+    await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
+    await carteDomaine().locator('.btn-agent-knowledge').click();
+    await page.waitForSelector('#knowledgeModal:not([hidden])');
+    await page.waitForSelector('#knowledgeFullscreen[aria-pressed="false"]');
+    await page.locator('#knowledgeClose').click();
+    await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
+  });
+
   /* L'EXPORT : une page à donner à quelqu'un qui n'a pas Mergerie. Elle est ouverte ici depuis le
      disque, dans un contexte HORS LIGNE : si elle demandait quoi que ce soit au serveur, elle
      ne marcherait pas chez son destinataire. */
@@ -307,6 +337,56 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await waitForJobs(app.api, { timeout: 120000 });
   });
 
+  /* LA LISTE NE BOUGE PAS QUAND ON COCHE. Cocher remontait le dépôt en tête : la ligne sautait sous le curseur et
+     l'on perdait sa place. Le résumé au-dessus dit ce qui est choisi ; « Cochés seulement » masque le reste sans
+     rien décocher, et se cumule avec le filtre ; la croix d'une pastille décoche. */
+  test('« Où chercher » : cocher ne déplace aucune ligne, le résumé montre la sélection', async () => {
+    await allerAgents();
+    await page.locator('#btnNewDomainAgent').click();
+    await page.waitForSelector('#domainModal:not([hidden])');
+    await page.waitForFunction(() => document.querySelectorAll('#domainRepos .dom-repo').length >= 3);
+    const ordre = () => page.$$eval('#domainRepos .agent-repo-row', (ls) => ls.map((l) => l.dataset.repo));
+    const avant = await ordre();
+    const resume = page.locator('#domainReposBox').locator('xpath=preceding-sibling::div[contains(@class,"sel-resume")]');
+    assert.match(await resume.innerText(), /Aucun dépôt choisi/);
+    // Le dernier de la liste : c'est lui qui remontait.
+    await page.locator(`#domainRepos .dom-repo[value="${idFront}"]`).click();
+    await page.waitForFunction(() => /1 dépôt choisi/.test(document.querySelector('#domainModal .sel-resume').textContent));
+    assert.deepEqual(await ordre(), avant, 'cocher ne déplace aucune ligne');
+    assert.match(await resume.locator('.sel-pastille').innerText(), /groupe\/webapp-front/);
+
+    await page.locator(`#domainRepos .dom-repo[value="${idApi}"]`).click();
+    await page.waitForFunction(() => /2 dépôts choisis/.test(document.querySelector('#domainModal .sel-resume').textContent));
+    assert.deepEqual(await ordre(), avant);
+
+    // « Cochés seulement » : les autres lignes disparaissent, aucune case ne change.
+    await resume.locator('[data-sel-seuls]').click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#domainRepos .agent-repo-row')]
+      .filter((l) => l.offsetParent !== null).length === 2);
+    assert.equal(await page.locator('#domainRepos .dom-repo:checked').count(), 2, 'rien n’est décoché');
+    // Cumulé avec le filtre texte : « front » ne laisse que webapp-front.
+    await page.locator('#domainRepoFilter').fill('front');
+    await page.waitForFunction(() => [...document.querySelectorAll('#domainRepos .agent-repo-row')]
+      .filter((l) => l.offsetParent !== null).map((l) => l.textContent).join('|').includes('webapp-front')
+      && [...document.querySelectorAll('#domainRepos .agent-repo-row')].filter((l) => l.offsetParent !== null).length === 1);
+    await page.locator('#domainRepoFilter').fill('');
+    await page.evaluate(() => document.querySelector('#domainRepoFilter').dispatchEvent(new Event('input', { bubbles: true })));
+
+    // La croix décoche, depuis le résumé.
+    await resume.locator('.sel-pastille', { hasText: 'webapp-front' }).locator('.sel-retirer').click();
+    await page.waitForFunction(() => /1 dépôt choisi/.test(document.querySelector('#domainModal .sel-resume').textContent));
+    assert.equal(await page.locator(`#domainRepos .dom-repo[value="${idFront}"]`).isChecked(), false);
+    // Encore en « Cochés seulement » : la ligne décochée sort de la vue.
+    await page.waitForFunction(() => [...document.querySelectorAll('#domainRepos .agent-repo-row')]
+      .filter((l) => l.offsetParent !== null).length === 1);
+    await resume.locator('[data-sel-seuls]').click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#domainRepos .agent-repo-row')]
+      .filter((l) => l.offsetParent !== null).length >= 3);
+    assert.deepEqual(await ordre(), avant);
+    await page.locator('#domainCancel').click();
+    await page.waitForSelector('#domainModal', { state: 'hidden' });
+  });
+
   /* …ET LE GESTE LUI-MÊME, depuis le formulaire. Cocher un dépôt dans « Où chercher » n'est
      prouvé par aucun appel d'API : la case, son `value` et le corps posté forment une chaîne
      qui peut casser à elle seule, sans que la route bouge d'une ligne. */
@@ -389,6 +469,48 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     assert.match(versions, /token/i, versions);
     await page.locator('#knowledgeClose').click();
     await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
+  });
+
+  /* LA CARTE D'UN AGENT DE DOMAINE N'EST PAS UNE RANGÉE DE BADGES : version et taille sont une
+     ligne de repères en texte discret ; aucune pastille pleine dans le bloc connaissance. */
+  test('version et tokens tiennent en une ligne discrète, sans badge', async () => {
+    await allerAgents();
+    const bloc = carteDomaine().locator('.agent-knowledge');
+    await bloc.waitFor();
+    assert.equal(await bloc.locator('.badge').count(), 0, 'plus de badge dans la ligne connaissance');
+    const metas = await bloc.locator('.agent-k-meta').allInnerTexts();
+    assert.match(metas[0], /^v\d+$/, 'la version d’abord');
+    assert.ok(metas.some((m) => /token/i.test(m)), `la taille en tokens : ${metas.join(' | ')}`);
+  });
+
+  /* LA CRÉATION : un libellé qui nomme l'agent ; cocher ne déplace plus les lignes (le résumé dit ce qui est choisi). */
+  test('à la création, le libellé nomme l’agent et cocher laisse chaque dépôt à sa place', async () => {
+    await allerAgents();
+    await page.locator('#btnNewDomainAgent').click();
+    await page.waitForSelector('#domainModal:not([hidden])');
+    const ordre = () => page.locator('#domainRepos .agent-repo-row').evaluateAll((ls) => ls.map((l) => l.querySelector('span').textContent));
+    // Un troisième dépôt est ajouté plus haut dans ce fichier : on compare à l'ordre d'origine.
+    const origine = await ordre();
+    assert.equal(origine[0], 'groupe/api-core');
+    const dernier = origine[origine.length - 1];
+    assert.notEqual(dernier, 'groupe/api-core');
+    await page.locator('#domainRepos .agent-repo-row', { hasText: dernier }).locator('.dom-repo').click();
+    assert.deepEqual(await ordre(), origine, 'le dépôt coché reste à sa place');
+    await page.locator('#domainRepos .agent-repo-row', { hasText: dernier }).locator('.dom-repo').click();
+    assert.deepEqual(await ordre(), origine, 'décoché aussi');
+
+    await page.locator('#domainName').fill('Facturation maison');
+    await page.locator('#domainSubject').fill('la facturation : calcul, remises, export comptable');
+    await page.locator('#domainStart').click();
+    await page.waitForSelector('#domainModal', { state: 'hidden' });
+    await attendreServeur(async () => (await app.api('GET', '/api/tasks')).body.some((x) => /facturation/i.test(x.prompt)),
+      'la cartographie est partie');
+    await waitForJobs(app.api, { timeout: 120000 });
+    const parNom = async () => (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Facturation maison');
+    await attendreServeur(async () => !!(await parNom()), 'l’agent porte le libellé saisi');
+    const a = await parNom();
+    assert.ok(a.is_domain);
+    assert.match(a.knowledge_prompt, /facturation/, 'le sujet reste le sujet');
   });
 
   test('aucune erreur JavaScript pendant tout ce parcours', () => {

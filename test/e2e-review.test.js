@@ -314,6 +314,15 @@ describe('Review de bout en bout', () => {
     // ne dit pas ce qui avait été demandé pour arriver à ce rapport.
     assert.equal(versions[0].instruction, 'Insiste sur la sécurité');
     assert.equal(versions[0].created_at != null, true);
+    /* LE MÊME CONTRÔLE QU'UNE REVIEW : la version régénérée est la version courante (notée, publiable),
+       ses constats sont contrôlés avant la note — et sa section est la sienne, pas celle d'avant. */
+    assert.equal(versions[0].findings_check, 'verified', 'les constats de la régénération sont contrôlés');
+    const detail = (await app.api('GET', `/api/mrs/${mrId}`)).body;
+    assert.equal((detail.review.md.match(/Contrôle des constats/g) || []).length, 1, 'une seule section de contrôle');
+    assert.match(detail.review.explanation || '', /Explication/, 'l’explication précédente est gardée');
+    const log = (await app.api('GET', '/api/jobs/current/log')).body;
+    assert.ok(log.lines.some((l) => /ta demande en priorité/.test(l.text)), 'le journal dit le mode');
+    assert.ok(log.lines.some((l) => /contrôle des constats : \d+ confirmé/.test(l.text)), 'et les verdicts du contrôle');
 
     // Une seconde demande empile une nouvelle entrée, sans écraser la première.
     await app.api('POST', `/api/mrs/${mrId}/modify`, { instruction: 'Ajoute les risques de perf' });

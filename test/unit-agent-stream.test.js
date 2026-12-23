@@ -99,7 +99,10 @@ describe('flux d’agent : ce qu’on envoie', () => {
     assert.equal(argv.lastIndexOf('--disallowedTools'), i, 'une seule liste d’interdits');
     assert.equal(argv[argv.indexOf('--permission-mode') + 1], 'default');
     const pol = require('../src/agent/policy');
-    assert.equal(argv[i + 1], [...pol.INTERDITS_LECTURE, ...pol.interditsDonnees()].join(','));
+    /* Les interdits git (`--output`, `--no-index`) suivent la liste de lecture : présents quand elle ouvre Bash, ce
+       qui dépend de ce que `--help` du binaire annonce (`--restricted` ou non) — pas de ce test. */
+    const avecGit = argv[argv.indexOf('--allowedTools') + 1].split(',').some((o) => o.startsWith('Bash('));
+    assert.equal(argv[i + 1], [...pol.INTERDITS_LECTURE, ...(avecGit ? pol.INTERDITS_GIT_SORTIE : []), ...pol.interditsDonnees()].join(','));
   });
 });
 

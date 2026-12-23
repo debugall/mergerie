@@ -144,5 +144,16 @@ if (showHiddenEl) {
   });
 }
 
-try { taskKind = localStorage.getItem('aidevtools_task_kind') || 'code'; } catch { /* ignore */ }
+// Même chose pour les conversations de l'assistant (Git → Dépôt local), masquées par défaut.
+const showAssistantEl = $('#taskShowAssistant');
+if (showAssistantEl) {
+  showAssistantEl.checked = showAssistantTasks;
+  showAssistantEl.addEventListener('change', () => {
+    showAssistantTasks = showAssistantEl.checked;
+    try { localStorage.setItem('mergerie_show_assistant', showAssistantTasks ? '1' : '0'); } catch { /* ignore */ }
+    renderTasks();
+  });
+}
+
+try { taskKind = vueDeKind(localStorage.getItem('aidevtools_task_kind') || 'code'); } catch { /* ignore */ }   // l'ancien onglet « local » est sous Codage
 

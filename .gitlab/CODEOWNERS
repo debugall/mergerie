@@ -1,0 +1,22 @@
+# Propriétaires du code de sécurité — GitLab (source de vérité).
+# Liste tenue par scripts/homologation.js (CODEOWNERS) et docs/admin/CHAINE-APPROVISIONNEMENT.md :
+# `npm run check:docs` échoue si ce fichier, l'autre forge ou la doc divergent.
+/src/core/politique.js                @amady
+/src/core/jetonlocal.js               @amady
+/src/core/tlsnonsur.js                @amady
+/src/core/installation.js             @amady
+/src/app/middleware/jeton-local.js    @amady
+/src/agent/git-garde*.js              @amady
+/src/agent/conformite.js              @amady
+/src/agent/preuve-copilot.js          @amady
+/src/agent/policy.js                  @amady
+/src/verify/isolation.js              @amady
+/src/verify/relais-reseau.js          @amady
+/src/data/audit*.js                   @amady
+/docs/admin/                          @amady
+/scripts/publish-npm.sh               @amady
+/scripts/chaine-approvisionnement.js  @amady
+/scripts/homologation.js              @amady
+/.github/workflows/                   @amady
+/.github/CODEOWNERS                   @amady
+/.gitlab/CODEOWNERS                   @amady

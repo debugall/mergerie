@@ -3,7 +3,16 @@
     <div class="modal-box">
         <h3 id="taskModalTitle" data-i18n="task.head.nouvelle-tache-de-developpement">Nouvelle tâche de développement</h3>
         <form id="taskForm" class="form">
-            <!-- CE QU'ON VIENT DIRE EST LA PREMIÈRE CHOSE QU'ON LIT. Le bloc gris des projets
+            <!-- LE NOM ET LE MESSAGE DE COMMIT OUVRENT LE FORMULAIRE : deux lignes courtes, facultatives,
+                 qu'on remplit avant d'écrire la demande — le libellé nomme la carte, le message nomme le commit
+                 (vide, la première ligne du prompt). Le curseur se pose quand même sur le prompt. -->
+            <label><span data-i18n="task.lbl.label">Libellé (optionnel)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="task.tip.label" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <input name="label" maxlength="120" placeholder="ex. Migration TypeORM des entités" data-i18n-placeholder="task.ph.label" />
+            </label>
+            <label id="taskCommitRow"><span data-i18n="task.lbl.message-de-commit-optionnel">Message de commit (optionnel)</span> <button type="button" class="hint" tabindex="-1" aria-label="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-tip="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-i18n-tip="task.tip.message-du-commit-cree-par"><svg class="ico"><use href="#i-info"/></svg></button>
+                <input name="commit_message" placeholder="défaut : 1ère ligne du prompt" data-i18n-placeholder="task.ph.defaut-1ere-ligne-du-prompt" />
+            </label>
+            <!-- CE QU'ON VIENT DIRE PASSE AVANT LES DÉPÔTS. Le bloc gris des projets
                  ouvrait la modale : on choisissait des dépôts avant d'avoir formulé la tâche,
                  et l'autofocus tombait dans un formulaire qu'il fallait redescendre. -->
             <label><span data-i18n="task.lbl.tache-a-realiser-prompt">Tâche à réaliser (prompt)</span> <button type="button" class="hint" tabindex="-1" aria-label="En codage : ce que l'IA doit implémenter, appliqué à chaque projet sélectionné. En exploration : la question posée sur le code, sans aucune modification." data-tip="En codage : ce que l'IA doit implémenter, appliqué à chaque projet sélectionné. En exploration : la question posée sur le code, sans aucune modification." data-i18n-tip="task.tip.en-codage-ce-que-l"><svg class="ico"><use href="#i-info"/></svg></button>
@@ -52,9 +61,26 @@
                  session ordinaire, et l'on chercherait ensuite pourquoi elle se comporte
                  autrement. -->
             <p id="taskAgentEssai" class="field-note" hidden></p>
-            <label id="taskAgentRow"><span data-i18n="agents.task.agent">Agent (optionnel)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.task.agent-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
-                <div id="taskAgentBox"></div>
-            </label>
+            <!-- L'AGENT N'EST PLUS UN CHOIX DE LA FENÊTRE : on lance un agent depuis l'onglet Agents (Demander, Coder),
+                 « Enquêter » ou la palette. La ligne n'apparaît que pour une session ouverte ainsi (ou relue) : elle dit
+                 ce que ça change, et « Retirer l'agent » en refait une session ordinaire. -->
+            <div id="taskAgentRow" class="task-agent-row" hidden><span data-i18n="agents.task.agent">Agent</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.task.agent-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <div class="task-agent-ligne"><div id="taskAgentBox"></div>
+                <button type="button" id="taskAgentRetirer" class="btn btn-sm btn-ghost" data-i18n="agents.task.agent-retirer">Retirer l'agent</button></div>
+                <p class="field-note" data-i18n="agents.task.agent-note">Une session d'agent ne pousse pas d'elle-même : ni vérificateur, ni « Planifier d'abord ».</p>
+            </div>
+            <!-- LA CONNAISSANCE D'UN AGENT DE DOMAINE, jointe à une session ordinaire (`sessions/connaissance.js`). -->
+            <div id="taskConnaissanceRow" class="task-connaissance-row">
+                <span data-i18n="task.connaissance.label">Connaissance de domaine à joindre (facultatif)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="task.connaissance.tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <div id="taskConnaissanceBox"></div>
+                <p id="taskConnaissanceSuggestion" class="field-note task-connaissance-suggestion" hidden></p>
+            </div>
+            <!-- OÙ L'IA CODE : un dépôt de la forge (clone, branche, push, MR) ou un dossier de ce poste (en place). Une
+                 seule fenêtre de codage ; le choix bascule la saveur sans perdre le titre ni la demande. À la création. -->
+            <div id="taskSourceSwitch" class="segmented task-source-switch" role="group" hidden>
+                <button type="button" data-task-source-modale="code" title="L'IA clone le dépôt, code sur une branche, pousse et ouvre la MR" data-i18n-title="task.source.forge-title"><svg class="ico ico-sm"><use href="#i-gitlab"/></svg><span data-i18n="task.source.forge">Dépôts de la forge</span></button>
+                <button type="button" data-task-source-modale="local" title="L'IA code en place dans des dossiers de ce poste, git facultatif" data-i18n-title="task.source.local-title"><svg class="ico ico-sm"><use href="#i-folder"/></svg><span data-i18n="task.source.local">Dossiers locaux</span></button>
+            </div>
             <div id="taskReposWrap" class="targets-editor">
                 <div class="targets-head">
                     <span id="targetsLabel" data-i18n="task.span.projets-et-branches">Projets et branches</span> <button type="button" class="hint hint-code" id="taskJetonsTip" tabindex="-1" data-i18n-tip="task.tip.jetons" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
@@ -82,17 +108,13 @@
                     <button type="button" id="taskLocalAddDir" class="btn btn-sm" data-i18n-title="local.add-dir-title"><svg class="ico ico-sm"><use href="#i-plus"/></svg><span data-i18n="local.add-dir">Ajouter un projet</span></button>
                 </div>
                 <div id="taskLocalDirRows"></div>
+                <!-- Les jetons &&projet de la demande qui ne posent aucun dossier : inconnus, ambigus, trop courts. -->
+                <p class="field-note task-jetons-note" id="taskLocalJetonsNote" hidden></p>
                 <p class="muted" style="margin:6px 0 0" data-i18n="local.dirs-hint">Les projets du répertoire choisi. Le même prompt est appliqué à chacun, l'un après l'autre.</p>
             </div>
             <!-- L'avertissement suit le choix qu'il qualifie : lu en bas du formulaire, il
                  arrivait après la décision, une fois le prompt déjà écrit. -->
             <p id="taskLocalWarn" class="converge-note" hidden><svg class="ico ico-sm"><use href="#i-alert"/></svg> <span data-i18n-html="local.warn">L'IA modifie les fichiers <strong>en place</strong>, sans commit — sauf si tu donnes une branche plus bas. Si le dossier est un <strong>dépôt git</strong>, tu peux relire et annuler toi-même (git diff / git checkout) ; sinon, <strong>aucune annulation</strong> n'est possible.</span></p>
-            <!-- UN TITRE COURT, FACULTATIF. Une liste de sessions se lit par son prompt — trois
-                 lignes repliées dont les premiers mots se ressemblent d'une session à l'autre.
-                 Vide, la carte retombe sur le prompt : rien ne se perd. -->
-            <label><span data-i18n="task.lbl.label">Libellé (optionnel)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="task.tip.label" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
-                <input name="label" maxlength="120" placeholder="ex. Migration TypeORM des entités" data-i18n-placeholder="task.ph.label" />
-            </label>
             <!-- UNE BRANCHE, FACULTATIVE. Vide, l'agent écrit en place et rien n'est commité (comme avant) ; donnée,
                  elle est créée dans le dossier, commitée, et les cases « Une fois le code écrit » prennent leur sens. -->
             <div id="taskLocalBranchRow" hidden>
@@ -157,11 +179,6 @@
                 <!-- HORS DÉPÔT SEULEMENT : sur dépôt, la MR se crée depuis la carte ou par la convergence. Ici la
                      forge se retrouve par le remote du dossier ; sans remote connu, la branche est poussée et c'est tout. -->
                 <label id="taskCreateMrRow" class="inline-check" hidden><input type="checkbox" name="create_mr" /> <span data-i18n="local.git.create-mr">Créer la merge request (implique le push)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="local.git.create-mr-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
-                <!-- LE MESSAGE DE COMMIT, à côté du push qu'il précède : il se décide avec la session, il n'est
-                     pas un réglage qu'on cherche dans « Avancé ». -->
-                <label id="taskCommitRow"><span data-i18n="task.lbl.message-de-commit-optionnel">Message de commit (optionnel)</span> <button type="button" class="hint" tabindex="-1" aria-label="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-tip="Message du commit créé par l'IA. Vide = la première ligne du prompt est utilisée." data-i18n-tip="task.tip.message-du-commit-cree-par"><svg class="ico"><use href="#i-info"/></svg></button>
-                    <input name="commit_message" placeholder="défaut : 1ère ligne du prompt" data-i18n-placeholder="task.ph.defaut-1ere-ligne-du-prompt" />
-                </label>
             </div>
             <!-- UNE LIGNE, PAS UNE BOÎTE POINTILLÉE DE 80 PIXELS VIDE : joindre un fichier est
                  une possibilité, pas une étape. -->
@@ -179,6 +196,12 @@
                  un réglage avancé — elle vit donc SOUS LES YEUX, pour les trois saveurs qui ont
                  une cible (une question libre n'hésite sur rien). -->
             <label id="taskAskQuestionsRow" class="inline-check"><input type="checkbox" name="ask_questions" /> <span data-i18n="task.lbl.ask-questions">L'IA peut me poser des questions quand elle hésite</span> <button type="button" class="hint" tabindex="-1" aria-label="Coché, si l'IA rencontre une décision structurante qu'elle ne peut pas trancher, elle s'arrête et pose la question au lieu de deviner. Tu réponds depuis la carte de session, puis elle reprend là où elle s'était arrêtée." data-tip="Coché, si l'IA rencontre une décision structurante qu'elle ne peut pas trancher, elle s'arrête et pose la question au lieu de deviner. Tu réponds depuis la carte de session, puis elle reprend là où elle s'était arrêtée." data-i18n-tip="task.tip.ask-questions"><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <!-- LE CHANTIER : facultatif ; il pose un rattachement manuel à l'enregistrement. Caché sans chantier actif. -->
+            <div id="taskChantierRow" class="task-chantier-row" hidden><span data-i18n="chantier.champ.label">Chantier</span><div id="taskChantierCombo"></div></div>
+            <!-- CE QUE LE CHANTIER AJOUTE : le texte exact transmis à l'agent, recalculé quand le chantier ou les dépôts changent. -->
+            <details id="taskChantierApercu" class="task-chantier-apercu" hidden><summary></summary><pre class="task-chantier-apercu-texte"></pre></details>
+            <!-- LES ÉLÉMENTS PIOCHÉS dans un chantier pour une question libre, et le coût de leur lecture. -->
+            <div id="taskChantierSelection" class="task-chantier-selection" hidden></div>
             <!-- UN SEUL AGENT POUR TOUS LES DÉPÔTS : codage sur dépôt, à partir de deux lignes de projet. -->
             <label id="taskCommuneRow" class="inline-check" hidden><input type="checkbox" name="commune" /> <span data-i18n="task.lbl.commune">Un seul agent pour tous les dépôts</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="task.tip.commune"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <label id="taskPlanFirstRow" class="inline-check"><input type="checkbox" name="plan_first" /> <span data-i18n="task.lbl.plan-first">Planifier d'abord : l'IA propose un plan, je l'approuve, puis elle code</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="task.tip.plan-first"><svg class="ico"><use href="#i-info"/></svg></button></label>

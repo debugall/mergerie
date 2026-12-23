@@ -9,12 +9,22 @@ function frac(numStr, denStr) {
   return { raw: `${numStr}/${denStr}`, value: num / den };
 }
 
+/* LES ANNEXES NE PORTENT JAMAIS LA NOTE. Ce que Mergerie ajoute APRÈS le rapport de la review (la passe sécurité :
+   texte d'un autre agent, noms de fichiers choisis par l'auteur de la MR) commence par ce marqueur ; tout ce qui
+   suit son PREMIER exemplaire est ignoré. Ce premier exemplaire est TOUJOURS celui de Mergerie : à l'enregistrement
+   (`reviewer.saveReviewVersion`), tout exemplaire du rapport de l'agent — qu'une MR aurait pu lui faire recopier
+   pour cacher sa vraie note sous une fausse — est neutralisé AVANT d'ajouter l'annexe. */
+const ANNEXE = '<!-- mergerie:annexe -->';
+const neutraliserAnnexes = (md) => String(md == null ? '' : md).split(ANNEXE).join('<!-- mergerie annexe neutralisée -->');
+const sansAnnexes = (md) => { const s = String(md || ''); const i = s.indexOf(ANNEXE); return i === -1 ? s : s.slice(0, i); };
+
 /* ⚠ On cherche TOUJOURS en partant de la FIN du rapport.
    La note globale le CONCLUT (c'est ce que demandent les gabarits de prompt), alors
    qu'une re-review cite volontiers la note précédente dès son résumé d'ouverture
    (« la note passe de 5,8 à 8,4 »). Chercher depuis le début renvoyait donc l'ANCIENNE
    note après chaque « Relancer la review » — la liste restait bloquée sur la 1re note. */
 function extractNote(md) {
+  md = sansAnnexes(md);
   if (!md) return null;
   const lines = md.split('\n');
   const fracRe = /(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)/;
@@ -64,6 +74,7 @@ function extractNote(md) {
    en début de ligne — « Note globale : X/10 » (ou « Overall score: X/10 »), ou le titre
    « ## Note globale » suivi de « X/10 » —, la dernière du rapport. Rien d'autre : pas de note. */
 function extractNoteStricte(md) {
+  md = sansAnnexes(md);
   if (!md) return null;
   const lines = String(md).split('\n');
   const LIBELLE = '(?:note\\s+globale|overall\\s+score)';
@@ -81,4 +92,4 @@ function extractNoteStricte(md) {
   return null;
 }
 
-module.exports = { extractNote, extractNoteStricte };
+module.exports = { extractNote, extractNoteStricte, ANNEXE, neutraliserAnnexes };

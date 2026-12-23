@@ -4,7 +4,8 @@
    position `stash@{n}` bouge dès qu'on en crée ou en retire un. */
 const ATL_STASH = { liste: null, choisi: null };
 
-function atlStashReinit() { ATL_STASH.liste = null; ATL_STASH.choisi = null; }
+function atlStashReinit(garder = null) { ATL_STASH.liste = null; ATL_STASH.choisi = (garder && garder.choisi) || null; }
+const atlStashVue = () => ({ choisi: ATL_STASH.choisi });
 
 // La commande de « Tout mettre de côté », qui suit le message et la case des fichiers nouveaux.
 function atlCmdStashTout() {
@@ -14,16 +15,31 @@ function atlCmdStashTout() {
 }
 
 /* Le diff d'un stash ou d'un commit, fichier par fichier, chacun repliable. Au-delà de dix
-   fichiers, les suivants arrivent repliés : un commit de cent fichiers ne se déroule pas d'un bloc. */
+   fichiers, les suivants arrivent repliés : un commit de cent fichiers ne se déroule pas d'un bloc. Un fichier
+   dont le diff ne tient plus dans la limite garde sa ligne, son nom et « diff trop gros » (`omis`, serveur).
+   « Tout replier » / « Tout déplier » agit sur les fichiers de CE diff. */
 function atlDiffParFichierHtml(d) {
   if (d.trop_gros) return `<p class="muted atl-vide">${esc(tr('git.atelier.diff-too-big'))}</p>`;
   const parties = Object.entries(parseDiffByFile(d.diff || ''));
   if (!parties.length) return `<p class="muted atl-vide">${esc(tr('git.atelier.diff-empty'))}</p>`;
-  return `<p class="muted">${esc(tr('git.atelier.files-n', { n: parties.length, count: parties.length }))}</p>`
-    + parties.map(([chemin, diff], i) => `<details class="atl-diff-fichier"${i < 10 ? ' open' : ''}>
+  const omis = new Set(d.omis || []);
+  const corps = (chemin, diff) => (omis.has(chemin) ? `<p class="muted atl-vide">${esc(tr('git.atelier.diff-file-too-big'))}</p>`
+    : /^Binary files /m.test(diff) ? `<p class="muted atl-vide">${esc(tr('git.compare.binary'))}</p>` : renderDiffLines(diff).html);
+  return `<div class="atl-diff-tete"><span class="muted">${esc(tr('git.atelier.files-n', { n: parties.length, count: parties.length }))}</span>
+      <button type="button" class="btn btn-sm btn-ghost" data-atl-diff-replier>${esc(tr('git.atelier.diff-fold-all'))}</button></div>`
+    + parties.map(([chemin, diff], k) => `<details class="atl-diff-fichier${omis.has(chemin) ? ' atl-diff-omis' : ''}"${k < 10 ? ' open' : ''}>
       <summary><code>${esc(chemin)}</code></summary>
-      <div class="atl-diff">${/^Binary files /m.test(diff) ? `<p class="muted atl-vide">${esc(tr('git.compare.binary'))}</p>` : renderDiffLines(diff).html}</div>
+      <div class="atl-diff">${corps(chemin, diff)}</div>
     </details>`).join('');
+}
+
+/* Tout replier tant qu'un fichier est ouvert, sinon tout déplier ; le libellé dit le prochain geste. */
+function atlDiffReplier(btn) {
+  const zone = btn.closest('.atl-detail') || btn.parentElement.parentElement;
+  const fichiers = $$('details.atl-diff-fichier', zone);
+  const ouvrir = !fichiers.some((f) => f.open);
+  for (const f of fichiers) f.open = ouvrir;
+  btn.textContent = tr(ouvrir ? 'git.atelier.diff-fold-all' : 'git.atelier.diff-unfold-all');
 }
 
 async function atlStashRendre() {

@@ -4,14 +4,24 @@
    dernier résultat et une seule action, alignée à droite. `.card` centre ses enfants : on les étire. */
 .pv-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-3); }
 .pv-card.is-running { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.pv-card.pv-masquee { opacity: .65; }
+.pv-tag-masquee { font-size: var(--fs-xs, .75rem); vertical-align: middle; }
+.pv-filtre { flex: 1 1 18rem; max-width: 26rem; width: auto; margin: 0; }
+.pv-voir-masquees { white-space: nowrap; }
+.pv-row .pv-duree { font-variant-numeric: tabular-nums; }
+.pv-row .pv-date + .pv-duree::before { content: '·'; margin-right: var(--s-2); }
 .pv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
 .pv-titre { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; flex: 1 1 320px; }
 .pv-name { margin: 0; font-size: var(--fs-lg); font-weight: 600; text-transform: none; letter-spacing: normal; color: var(--text); overflow-wrap: anywhere; }
-.pv-refs { display: flex; flex-wrap: wrap; gap: var(--s-2); min-width: 0; }
-.pv-ref { display: inline-flex; align-items: center; gap: calc(var(--s-2) / 2); padding: 2px var(--s-2); border: 1px solid var(--line);
-  border-radius: var(--r-md); font-size: var(--fs-sm); white-space: nowrap; background: color-mix(in srgb, var(--accent) 5%, transparent); }
-.pv-ref .ico { color: var(--muted); }
-.pv-ref code { font-size: var(--fs-xs); color: var(--accent-text); background: none; padding: 0; }
+.pv-depots summary { cursor: pointer; font-size: var(--fs-sm); color: var(--muted); width: max-content; }
+.pv-depots-corps { display: flex; align-items: flex-start; gap: var(--s-3); flex-wrap: wrap; margin-top: var(--s-2); }
+.pv-depots-table { border-collapse: collapse; font-size: var(--fs-sm); min-width: 0; }
+.pv-depots-table th { text-align: left; font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+.pv-depots-table th, .pv-depots-table td { padding: 4px var(--s-3) 4px 0; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+.pv-depots-table .pv-depot { overflow-wrap: anywhere; }
+.pv-depot-ref { display: flex; align-items: center; gap: calc(var(--s-2) / 2); }
+.pv-depot-ref .ico { color: var(--muted); }
+.pv-depot-ref code { font-size: var(--fs-xs); color: var(--accent-text); background: none; padding: 0; overflow-wrap: anywhere; }
 .pv-actions { display: flex; gap: var(--s-2); flex-shrink: 0; flex-wrap: wrap; align-items: center; }
 
 .pv-run-head { display: flex; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; font-size: var(--fs-xs);

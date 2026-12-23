@@ -63,9 +63,10 @@ const COLONNES_LOCALES = [
   ['periode_banner_days', 'INTEGER DEFAULT 3'],
   ["periode_hide_bots", "TEXT DEFAULT '1'"],
   ['task_default_auto_push', 'INTEGER DEFAULT 0'],
-  ['task_default_ask_questions', 'INTEGER DEFAULT 0'],
+  ['task_default_ask_questions', 'INTEGER DEFAULT 1'],
   ['task_default_notify_jira', 'INTEGER DEFAULT 0'],
   ['task_default_converge', 'INTEGER DEFAULT 0'],
+  ['task_default_plan_first', 'INTEGER DEFAULT 0'],
   /* CLONE SANS LES BLOBS (`--filter=blob:none`) : un dépôt de dix ans se clone en secondes, git va
      chercher le contenu d'un fichier au moment où on le lit. Le choix de CE poste, pour ses clones
      À VENIR — un clone existant ne change pas. Décoché par défaut : un agent qui lit beaucoup de
@@ -152,6 +153,9 @@ try { db.exec('ALTER TABLE task ADD COLUMN cli_id INTEGER REFERENCES agent_cli(i
 try { db.exec('ALTER TABLE task ADD COLUMN cli_name TEXT'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE local_task ADD COLUMN cli_id INTEGER REFERENCES agent_cli(id) ON DELETE SET NULL'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE local_task ADD COLUMN cli_name TEXT'); } catch { /* déjà présente */ }
+/* D'où vient une session hors dépôt : NULL (le formulaire de Sessions) ou 'assistant' (Git → Dépôt local → Assistant IA,
+   une conversation par dossier) — celles-là ne s'affichent dans Sessions que si la case le demande. */
+try { db.exec('ALTER TABLE local_task ADD COLUMN origine TEXT'); } catch { /* déjà présente */ }
 
 /* LE DRAIN. Rejouable : la seconde exécution ne trouve plus rien à déplacer. On ne recopie que
    si la colonne de `config` porte encore quelque chose — sinon on écraserait ce que

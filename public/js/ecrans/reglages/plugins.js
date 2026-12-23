@@ -52,12 +52,32 @@ async function loadPlugins() {
   const box = $('#pluginList');
   if (!box) return;
   box.innerHTML = skeleton(2);
+  let d;
   try {
-    const d = await api('/plugins');
+    d = await api('/plugins');
     pluginsListe = d.plugins || [];
   } catch (e) { box.innerHTML = errorBox(explainError(e.message)); return; }
+  /* COUPÉS PAR LA POLITIQUE DE L'ORGANISATION : un état, pas une erreur. Installer et rescanner disparaissent — le
+     serveur les refuserait. */
+  const coupes = !!d.desactive_par_politique;
+  for (const s of ['#pluginActions', '#pluginInstall']) { const el = $(s); if (el) el.hidden = coupes; }
+  if (coupes) { box.innerHTML = emptyState({ icon: 'plug', title: esc(tr('plugins.policy.title')), text: esc(tr('plugins.policy.text')) }); return; }
   box.innerHTML = pluginsListe.length ? pluginsListe.map(pluginCarteHtml).join('') : emptyState({ icon: 'plug', title: esc(tr('plugins.empty.title')), text: esc(tr('plugins.empty.text')) });
   for (const el of $$('#pluginList [data-plugin-settings-form]')) pluginsReglagesForm(el.dataset.pluginSettingsForm, el);
+}
+
+/* RECHARGER APRÈS UNE BASCULE : le serveur peut redémarrer à cet instant (`npm run dev` relance le processus quand les
+   fichiers d'un plugin changent, à sa mise à jour). Recharger pendant ce temps donnait une page d'erreur, ou une page
+   servie avant que les plugins soient réactivés. On attend donc qu'il réponde — la page, côté serveur, attend ensuite
+   la fin de l'activation des plugins. */
+async function rechargerApresPlugin() {
+  const fin = Date.now() + 15000;
+  await new Promise((r) => { setTimeout(r, 300); });
+  while (Date.now() < fin) {
+    try { await fetch('/api/status', { cache: 'no-store' }); break; } catch { /* serveur en train de redémarrer */ }
+    await new Promise((r) => { setTimeout(r, 500); });
+  }
+  window.location.reload();
 }
 
 /* Activer ou désactiver : le serveur bascule à chaud ; la page se recharge pour que la barre,
@@ -67,7 +87,7 @@ document.addEventListener('click', async (e) => {
   if (on) {
     try {
       const r = await busy(on, () => api(`/plugins/${on.dataset.pluginEnable}/enable`, { method: 'POST' }));
-      if (r.ok) { toast(tr('plugins.enabled', { name: on.dataset.pluginEnable })); setTimeout(() => window.location.reload(), 300); }
+      if (r.ok) { toast(tr('plugins.enabled', { name: on.dataset.pluginEnable })); rechargerApresPlugin(); }
       else { toast(r.error || tr('plugins.enable-failed'), true); loadPlugins(); }
     } catch (err) { toast(explainError(err.message), true); }
     return;
@@ -79,7 +99,7 @@ document.addEventListener('click', async (e) => {
       const r = await busy(maj, () => api(`/plugins/${nom}/update`, { method: 'POST' }));
       toast(r.from && r.from !== r.to ? tr('plugins.updated', { name: nom, from: r.from, to: r.to }) : tr('plugins.updated.same', { name: nom, to: r.to }));
       // Un plugin actif a pu changer d'onglet, de réglages, de scripts : la page se recharge, comme après « Activer ».
-      if (r.wasActive || r.active) setTimeout(() => window.location.reload(), 300); else loadPlugins();
+      if (r.wasActive || r.active) rechargerApresPlugin(); else loadPlugins();
     } catch (err) { toast(tr('plugins.update.failed', { name: nom, error: explainError(err.message) }), true); loadPlugins(); }
     return;
   }
@@ -88,7 +108,7 @@ document.addEventListener('click', async (e) => {
     try {
       await busy(off, () => api(`/plugins/${off.dataset.pluginDisable}/disable`, { method: 'POST' }));
       toast(tr('plugins.disabled', { name: off.dataset.pluginDisable }));
-      setTimeout(() => window.location.reload(), 300);
+      rechargerApresPlugin();
     } catch (err) { toast(explainError(err.message), true); }
     return;
   }
@@ -103,7 +123,7 @@ document.addEventListener('click', async (e) => {
       await busy(un, () => api(`/plugins/${nom}/uninstall`, { method: 'POST', body: { deleteData: !garder } }));
       toast(tr('plugins.uninstalled', { name: nom }));
       // Retiré, un plugin actif laisse son onglet dans la barre jusqu'au rechargement (comme après « Désactiver »).
-      setTimeout(() => window.location.reload(), 300);
+      rechargerApresPlugin();
     } catch (err) { toast(explainError(err.message), true); }
   }
 });
@@ -125,7 +145,7 @@ onEl($('#pluginInstallForm'), 'submit', async (e) => {
     f.reset();
     /* Un plugin que l'installation a activé tout seul (un poste monté de version qui l'avait déjà) pose son onglet, ses réglages et ses scripts :
        la page se recharge, comme après « Activer ». Un plugin neuf reste désactivé : la liste suffit. */
-    if ((d.plugins || []).some((p) => p.name === d.name && p.active)) setTimeout(() => window.location.reload(), 300);
+    if ((d.plugins || []).some((p) => p.name === d.name && p.active)) rechargerApresPlugin();
     else loadPlugins();
   } catch (err) { toast(explainError(err.message), true); }
 });

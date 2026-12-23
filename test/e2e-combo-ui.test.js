@@ -18,6 +18,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { startApp, poserIdentiteGit } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
 
@@ -75,7 +76,7 @@ describe('Combo — le menu ne se fait ni rogner ni détacher', { skip: dispo ? 
     await page.waitForSelector('#verifierRepoBox .vr-row');
     const ligne = page.locator('#verifierRepoBox .vr-row').nth(indexLigne);
     if (!(await ligne.locator('.vr-pick').isChecked())) await ligne.locator('.vr-pick').check();
-    await ligne.locator('.vr-mode').selectOption('in_place');
+    await page.locator('#verifierModeBox input[value="in_place"]').check();
     // C'est ce mode qui fait apparaître le combo : on attend l'effet, pas un délai.
     await ligne.locator('.vr-local-combo .cb-search').waitFor();
     // Défiler la liste jusqu'en bas : c'est là que le menu manquait de place.
@@ -164,7 +165,7 @@ describe('Combo — le menu ne se fait ni rogner ni détacher', { skip: dispo ? 
      cliquable, ce qui est pire qu'invisible. */
   test('dans une modale, le menu passe au-dessus et reste cliquable', async () => {
     await page.locator('[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
+    await ongletSessions(page, 'local');
     await page.waitForSelector('#btnNewTask:not([hidden])');
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
@@ -197,5 +198,26 @@ describe('Combo — le menu ne se fait ni rogner ni détacher', { skip: dispo ? 
     await page.waitForFunction((c) => [...document.querySelectorAll('.vr-workdir')].some((e) => e.value === c), chemin);
     assert.equal(await ligne.locator('.vr-workdir').inputValue(), chemin,
       'le clic sur une option doit rester possible — c’est ce qu’un menu recouvert empêche');
+  });
+
+  /* Le formulaire ouvert AVANT que les répertoires locaux reviennent (un runner chargé) dessinait ses
+     lignes sans le combo, pour de bon. On retarde la réponse pour rejouer cet ordre à coup sûr. */
+  test('formulaire ouvert avant le retour des répertoires locaux : le combo apparaît quand même', async () => {
+    let lacher; const retenue = new Promise((r) => { lacher = r; });
+    await page.route('**/api/local-roots', async (route) => { await retenue; await route.continue(); });
+    try {
+      await page.reload();
+      await page.locator('[data-tab="admin"]').click();
+      await page.locator('#tab-admin .subnav button', { hasText: 'Vérificateurs' }).click();
+      await page.locator('#btnNewVerifier').click();
+      const ligne = page.locator('#verifierRepoBox .vr-row').nth(1);
+      await ligne.locator('.vr-pick').click();
+      await page.locator('#verifierModeBox input[value="in_place"]').click();
+      await ligne.locator('.vr-workdir').fill('/chemin/saisi');
+      lacher();
+      await ligne.locator('.vr-local-combo .cb-search').waitFor();
+      assert.equal(await ligne.locator('.vr-pick').isChecked(), true, 'la case cochée avant reste cochée');
+      assert.equal(await ligne.locator('.vr-workdir').inputValue(), '/chemin/saisi', 'le chemin saisi avant est gardé');
+    } finally { lacher(); await page.unroute('**/api/local-roots'); }
   });
 });

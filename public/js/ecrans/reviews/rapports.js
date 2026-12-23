@@ -309,8 +309,9 @@ function badgeCIForge(m) {
      nommée : « 61 % » seul, entre deux puces CI, se lisait comme un taux de réussite. */
   const pct = c.coverage == null ? '' : Number(c.coverage).toLocaleString(I18Nrt.currentLocale(), { maximumFractionDigits: 1 });
   const couv = pct ? `<span class="tag" data-ci-coverage="${m.id}" title="${esc(tr('mr.ci-forge.coverage', { pct }))}">${esc(tr('mr.ci-forge.coverage-short', { pct }))}</span>` : '';
-  const html = `<span class="tag ${cls}" data-ci-forge="${m.id}" title="${esc(titre)}">${tr('mr.ci-forge.label')} ${signe}</span>${couv}`;
-  return c.url ? `<a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener noreferrer" class="tag-link">${html}</a>` : html;
+  /* Un clic ouvre le détail (ci-forge.js) : les jobs, le journal d'un job, Enquêter. Le lien vers la forge est
+     dans la modale — le badge seul ne disait pas pourquoi c'était rouge. */
+  return `<button type="button" class="tag ${cls} rv-ci-badge" data-ci-forge="${m.id}" data-ci-ouvrir="${m.id}" title="${esc(`${titre} — ${tr('mr.ci-forge.open')}`)}">${tr('mr.ci-forge.label')} ${signe}</button>${couv}`;
 }
 
 

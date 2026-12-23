@@ -264,6 +264,16 @@ function launcher(q, { jiraConfigure = false, actions = [], agentsMsgs = null, m
     }
   }
 
+  /* 8. Les CHANTIERS ACTIFS : « Migration PostgreSQL » se tape plus vite qu'il ne se cherche dans un onglet. */
+  const fWs = preFiltre(requete, ['name', 'goal']);
+  for (const w of db.prepare(`SELECT uid, name, goal FROM workspace WHERE status = 'actif'
+      ${fWs.cond ? `AND ${fWs.cond}` : ''} ORDER BY updated_at DESC LIMIT ?`).all(...fWs.args, PAR_SOURCE)) {
+    pousser({
+      kind: 'workspace', ref: w.uid, group: 'chantiers', label: w.name, detail: String(w.goal || '').slice(0, 80),
+      nav: { workspace: w.uid }, texte: `${w.name} ${w.goal || ''}`,
+    });
+  }
+
   /* PALETTE OUVERTE, RIEN DE TAPÉ : on ne rend pas « les douze premiers de tout ». Sans
      requête, le score de correspondance est le même partout et c'est la source la plus
      nombreuse — les liens de la grille — qui prend les douze places : on ouvrait la palette

@@ -176,19 +176,36 @@ function tagsPeriodeExport() {
   return { html, text };
 }
 
-async function tagsPeriodeCopier(btn) {
-  const { html, text } = tagsPeriodeExport();
-  const n = tagsPeriodeVisibles().length;
+/* Un tableau dans le presse-papiers, sous ses deux formes (voir l'en-tête du fichier) ; `message` : le toast
+   d'une copie réussie. Partagé avec le Vérificateur (le tableau des dépôts d'une préparation). */
+async function gitCopierTableau({ html, text }, message, btn) {
   try {
     if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') throw new Error('texte seul');
     await navigator.clipboard.write([new ClipboardItem({
       'text/html': new Blob([html], { type: 'text/html' }),
       'text/plain': new Blob([text], { type: 'text/plain' }),
     })]);
-    toast(tr('git.tags.period.copied', { n, count: n }));
+    toast(message);
   } catch {
     await copyText(text, btn);
   }
+}
+
+/* Les deux formes d'un tableau simple : en-têtes, puis des lignes de cellules `{ html, text }`. HTML nu (bordures
+   en ligne, pas de classe) : c'est ce que Teams garde d'un collage. */
+function gitTableauExport(entetes, lignes) {
+  const cell = (s) => `<td style="border:1px solid #999;padding:4px 8px">${s}</td>`;
+  const propre = (s) => String(s || '').replace(/[\t\r\n]+/g, ' ');
+  const html = '<table style="border-collapse:collapse"><thead><tr>'
+    + entetes.map((c) => `<th style="border:1px solid #999;padding:4px 8px;text-align:left">${esc(c)}</th>`).join('')
+    + '</tr></thead><tbody>' + lignes.map((l) => `<tr>${l.map((c) => cell(c.html)).join('')}</tr>`).join('') + '</tbody></table>';
+  const text = [entetes.join('\t'), ...lignes.map((l) => l.map((c) => propre(c.text)).join('\t'))].join('\n');
+  return { html, text };
+}
+
+async function tagsPeriodeCopier(btn) {
+  const n = tagsPeriodeVisibles().length;
+  await gitCopierTableau(tagsPeriodeExport(), tr('git.tags.period.copied', { n, count: n }), btn);
 }
 
 $('#tagsPeriodForm') && $('#tagsPeriodForm').addEventListener('submit', tagsPeriodeChercher);

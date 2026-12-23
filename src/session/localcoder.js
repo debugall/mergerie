@@ -23,10 +23,12 @@ const localrepos = require('../git/localrepos');
 const communeLocale = require('./commune-locale');
 const { commitMessageFor, promptRevisionPlan } = require('./taskrunner');
 const { getConfig } = require('../data/config');
-const { avecConsignes, blocPerimetre } = require('../core/prompts');
+const { avecConsignes, avecChantier, blocPerimetre } = require('../core/prompts');
+const decisionsChantier = require('../notes/chantiers-decisions');
 const { nonceRun } = require('../core/nonfiable');
 const questions = require('../agent/questions');
 const pieces = require('../agent/pieces');
+const connaissanceJointe = require('../agent/connaissance-jointe');
 const { t } = require('../core/i18n');
 
 const now = () => new Date().toISOString();
@@ -166,7 +168,9 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
      dossier de l'utilisateur — y déposer des fichiers de travail y laisserait des traces que
      personne n'a demandées. La règle « consigne initiale + suivi en cours » vit dans
      `pieces.js`, partagée avec les autres saveurs. */
-  const imgBlock = pieces.blocPrompt('local', taskId, { ids: opts.imageIds, onLog });
+  const imgBlock = pieces.blocPrompt('local', taskId, { ids: opts.imageIds, onLog })
+    // La connaissance jointe : désignée là où elle est rangée, rien n'est déposé dans le dossier de l'utilisateur.
+    + connaissanceJointe.bloc(task, { onLog });
 
   // Suivi : même esprit que `taskrunner.runTaskFollowup`, sans la mention de git
   // (ici l'IA travaille EN PLACE, il n'y a ni branche ni commit précédent).
@@ -178,15 +182,26 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
   const repondu = reponses
     ? questions.buildAnswerInstruction(lireQuestions(dirs[0]))
     : null;
+  /* Les décisions des chantiers de la session, sous un budget commun (`workspace.md` § 8) ; une passe qui
+     code peut en proposer. '' hors chantier — et jamais au prix de la passe. */
+  let chantierLu = '';
+  try {
+    const b = decisionsChantier.blocPour('local_task', task.id);
+    decisionsChantier.noterTransmises('local_task', task.id, b.chantiers.length ? b.n : null);
+    chantierLu = b.chantiers.length ? b.texte : '';
+  } catch { chantierLu = ''; }
+  const nonceDecisions = chantierLu ? nonceRun() : null;
+  const chantierCodage = chantierLu ? `${chantierLu}\n\n${decisionsChantier.instruction(nonceDecisions)}` : '';
   // Le prompt d'UN dossier : la même demande partout, le périmètre propre à chacun.
   /* `m` : le mode de la passe d'UN dossier — celui du job, sauf pour un dossier dont le plan approuvé a
      échoué au codage, recodé avec ce plan (`apresPlan`, plus bas). */
-  const promptDe = (perim, { planifier, approuver }) => (planifier ? (reviser ? avecPerimetre(promptRevisionPlan(reviser), perim) : promptPlan(`${task.prompt}${imgBlock}`, perim))
-    : approuver ? promptApprobation(String(approuver.remarque || '').trim(), perim)
+  const promptDe = (perim, { planifier, approuver }) => (planifier ? (reviser ? avecPerimetre(promptRevisionPlan(reviser), perim) : avecChantier(promptPlan(`${task.prompt}${imgBlock}`, perim), chantierLu))
+    : approuver ? avecChantier(promptApprobation(String(approuver.remarque || '').trim(), perim), chantierCodage)
     : cadrer(repondu || (followup
     ? 'Tu as déjà travaillé dans ce dossier lors d’une passe précédente. Applique la demande '
       + `de suivi ci-dessous en modifiant directement les fichiers.\n\nDemande de suivi : ${followup}${imgBlock}`
     : introPremierePasse(`${task.prompt}${imgBlock}`)), perim)
+    + (chantierCodage ? `\n\n${chantierCodage}` : '')
     /* Option « l'IA peut poser des questions » : hors dépôt aussi. C'est même là qu'elle
        compte le plus — l'agent travaille EN PLACE, sans branche ni commit à relire : mieux
        vaut une question qu'un fichier réécrit selon une hypothèse qu'on n'a pas validée. */
@@ -200,6 +215,10 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
      et garde ses questions ; la file se libère. Rendre `true` fait sauter la fin du tour :
      marquer « fait » un dossier où rien n'a été décidé serait le pire des deux. */
   function attendQuestions(tache, id, dossier, texte, log) {
+    // Les décisions que la passe PROPOSE au chantier, lues ici : c'est le seul endroit où la sortie passe.
+    if (nonceDecisions) {
+      try { decisionsChantier.enregistrerProposees('local_task', tache.id, texte, nonceDecisions, tache.uid || String(tache.id)); } catch { /* jamais au prix de la passe */ }
+    }
     if (!tache.ask_questions) return false;
     const qs = questions.parseQuestions(texte, nonceQuestions);
     if (!qs || !qs.length) return false;
@@ -301,10 +320,12 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
          commit qui suit tombent dessus. Un dossier sale passe : ce qui y traîne est relevé, le commit le laissera. */
       let saleAvant = null;
       if (task.branch) {
-        const g = await localgit.preparer(d.path, task.branch, onLog);
+        const g = await localgit.preparer(d.path, task.branch, onLog, { depart: d.replay_sha });
         setDir(d.id, { branch: task.branch, base_branch: g.base || d.base_branch || null });
         saleAvant = g.sales;
       }
+      // Le point de départ, à la première passe : le commit du dossier (s'il est un dépôt git), ce qu'un rejeu reprendra.
+      if (!d.start_sha) setDir(d.id, { start_sha: await localgit.headSiGit(d.path) });
       // La branche de CETTE passe, figée : un changement de branche fait plus tard dans le dossier ne la réécrit pas.
       setDir(d.id, { branche_session: localrepos.brancheDuDossier(d.path) });
       const avant = await localsnapshot.avant(taskId, d.id, d.path, onLog);

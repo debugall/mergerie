@@ -46,8 +46,16 @@ const TRANCHES = [
   '31-pipelines',
   '32-sem',
   '33-branche-session',
+  '34-chantiers',
+  '35-rejets-constats',
+  '36-depart-sessions',
+  '37-attentes',
+  '38-duree-review',
+  '39-pipelines-experimental',
+  '40-tags-vus',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
+require('./schema/17-store').poserDeclencheursTardifs();
 require('./memoire-requetes').memoriserRequetes(db);
 const { DEFAULT_PROMPT_REVIEW, DEFAULT_PROMPT_EXPLAIN } = require('./schema/10-config-git');
 

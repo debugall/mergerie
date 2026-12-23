@@ -13,6 +13,7 @@ const path = require('node:path');
 const {
   startApp, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -95,8 +96,8 @@ describe('Supervision : les sessions hors dépôt', () => {
       await enErreur.waitFor();
       assert.deepEqual(await enErreur.locator('.cockpit-pourquoi').allTextContents(), ['front en erreur : Dossier introuvable']);
       await ligne.locator('[data-cockpit-open]').click();
-      await page.locator(`#localList [data-local="${planId}"]`).waitFor();
-      assert.equal(await page.locator('#tab-task .subnav [data-kind="local"].active').count(), 1, 'dans « Codage sur dépôt local »');
+      await page.locator(`#taskList [data-local="${planId}"]`).waitFor();
+      assert.equal(await page.locator('#tab-task .subnav [data-kind="code"].active').count(), 1, 'dans « Codage sur dépôt local »');
       assert.deepEqual(erreurs, []);
     });
   });
@@ -113,17 +114,17 @@ describe('Supervision : les sessions hors dépôt', () => {
       await page.clock.install();
       await page.goto(app.base);
       await page.locator('nav button[data-tab="task"]').click();
-      await page.locator('#tab-task .subnav [data-kind="local"]').click();
+      await ongletSessions(page, 'local');
     });
     after(async () => { if (nav) await nav.close(); });
 
     test('« depuis » se recalcule sans redessin de la carte', async () => {
-      const depuis = page.locator(`#localList [data-local="${planId}"] .frise-statut [data-frise-depuis]`).first();
+      const depuis = page.locator(`#taskList [data-local="${planId}"] .frise-statut [data-frise-depuis]`).first();
       await depuis.waitFor({ state: 'attached' });   // la ligne du dossier peut être repliée : le texte suit quand même
       const avant = await depuis.textContent();
       assert.doesNotMatch(avant, /2 h/);
       await page.clock.fastForward('02:00:00');
-      await page.waitForFunction((id) => /2 h/.test((document.querySelector(`#localList [data-local="${id}"] .frise-statut [data-frise-depuis]`) || {}).textContent || ''), planId);
+      await page.waitForFunction((id) => /2 h/.test((document.querySelector(`#taskList [data-local="${id}"] .frise-statut [data-frise-depuis]`) || {}).textContent || ''), planId);
     });
   });
 });

@@ -21,6 +21,7 @@ process.env.MERGERIE_CLAUDE_HOME = faussHome;
 
 // eslint-disable-next-line import/order
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 const ecrire = (p, texte) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, texte, 'utf8'); };
@@ -73,7 +74,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
        en ferait échouer quatre autres, et la vraie cause se perdrait dans la cascade. */
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="code"]').click();
+    await ongletSessions(page, 'code');
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
     // Les skills vivent dans l'accordéon « Avancé », replié par défaut : on le déplie.
@@ -260,7 +261,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     await app.configure({ agent_backend: 'copilot' });
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator('#tab-task .subnav [data-kind="local"]').click();
+    await ongletSessions(page, 'local');
     await page.waitForSelector('#btnNewTask:not([hidden])');
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
@@ -295,11 +296,12 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     assert.match(r.body.prompt, /reserve/);
   });
 
-  /* ---------- Le combo Agent : présent partout, lu là où il a un sens ---------- */
+  /* ---------- La ligne Agent : un agent se lance depuis l'onglet Agents, la fenêtre le montre ---------- */
 
-  test('le combo Agent existe dans la modale de codage', async () => {
+  test('une session ordinaire n’a pas de ligne Agent, mais la connaissance de domaine à joindre', async () => {
     await ouvrirCodage();
-    assert.equal(await page.locator('#taskAgentRow').isVisible(), true);
+    assert.equal(await page.locator('#taskAgentRow').isVisible(), false);
+    assert.equal(await page.locator('#taskConnaissanceRow').isVisible(), true);
     await fermer();
   });
 
@@ -307,7 +309,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     // Un profil parle de dépôts ; sans dépôt, le proposer promettrait quelque chose de faux.
     for (const kind of ['local', 'ask']) {
       await page.locator('nav button[data-tab="task"]').click();
-      await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
+      await ongletSessions(page, kind);
       await page.locator('#btnNewTask').click();
       await page.waitForSelector('#taskModal:not([hidden])');
       assert.equal(await page.locator('#taskAgentRow').isVisible(), false, kind);
@@ -334,6 +336,32 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
       return c && c.value.length > 0;
     });
     assert.match(await page.locator('#taskAgentBox [data-combo="taskAgentVal"]').inputValue(), /Enquêteur/);
+    // En lecture : on ne choisit plus un agent ici. La connaissance jointe n'a pas de sens pour un run d'agent.
+    assert.equal(await page.locator('#taskAgentBox [data-combo="taskAgentVal"]').isDisabled(), true);
+    assert.equal(await page.locator('#taskConnaissanceRow').isVisible(), false);
+    // « Retirer l'agent » en refait une session ordinaire : la ligne part, la connaissance revient.
+    await page.click('#taskAgentRetirer');
+    await page.locator('#taskAgentRow').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#taskConnaissanceRow').isVisible(), true);
+    await fermer();
+  });
+
+  /* « PLANIFIER D'ABORD » N'EXISTE PAS POUR UN AGENT (le serveur l'ignore) : la case restait affichée, cochable, et la
+     session codait sans plan. Elle se retire avec un agent, revient quand on le retire. */
+  test('un agent de codage retire « Planifier d’abord », « Retirer l’agent » la rend', async () => {
+    const ag = (await app.api('POST', '/api/agents', { name: 'Codeur', kind: 'code' })).body;
+    const cree = (await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'Corrige le bug', targets: [{ repo_id: repoId, branch: 'ai/plan-agent' }], agent_id: ag.id, plan_first: true,
+    })).body;
+    assert.equal(cree.plan_first, 0, 'le serveur ignore la case pour un agent');
+    await page.locator('nav button[data-tab="task"]').click();
+    // L'édition, ouverte comme le fait le bouton de la carte (la liste de codage regroupe ses lignes autrement).
+    await page.evaluate((id) => openTaskEdit(id), cree.id);
+    await page.waitForSelector('#taskModal:not([hidden])');
+    await page.locator('#taskAgentRow').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.querySelector('#taskPlanFirstRow').hidden === true);
+    await page.click('#taskAgentRetirer');
+    await page.waitForFunction(() => document.querySelector('#taskPlanFirstRow').hidden === false);
     await fermer();
   });
 

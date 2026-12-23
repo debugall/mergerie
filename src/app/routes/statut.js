@@ -43,6 +43,8 @@ app.get('/api/status', wrap((req, res) => {
     agentBackendSetting: getConfig().agent_backend || 'auto',
     // Sécurisé ou yolo : le badge discret de l'en-tête, et l'assistant de démarrage.
     agentMode: getConfig().agent_mode === 'yolo' ? 'yolo' : 'secure',
+    // Imposé par la politique de l'organisation (P1) : l'assistant ne propose plus le choix.
+    agentModeImpose: require('../../core/politique').agentsSecurises(),
     agentTimeoutMs: copilot.timeoutActuel(),
     copilotCmdPreview: `${copilot.binActuel()} ${[...copilot.argsActuels(), '-p', '"<prompt>"'].join(' ')}`,
     /* La dernière découverte de MR de ce processus : l'onglet Reviews relance une découverte à
@@ -61,9 +63,12 @@ app.get('/api/status', wrap((req, res) => {
        n'était jamais rempli — un compteur mort, invisible pour toujours. Une version en
        attente est exactement ce qu'on doit voir sans ouvrir l'onglet : l'agent continue de
        travailler sur l'ANCIENNE carte tant que personne ne relit la nouvelle. */
-    /* CE QUI T'ATTEND DANS DEV IA : les lignes « à toi » du cockpit (question, plan, chaîne arrêtée,
-       erreur) — la pastille orange du menu, visible depuis n'importe quel écran. */
-    tasksAToi: require('../../jobs/cockpit').compterAToi(),
+    /* CE QUI T'ATTEND : la liste de `jobs/attentes.js` (question, plan, chaîne arrêtée, erreur, lancement de
+       pipeline arrêté) — la pastille orange du menu, visible depuis n'importe quel écran. La même que Supervision,
+       le brief et le Live. */
+    tasksAToi: require('../../jobs/attentes').compter(),
+    // Les pipelines (fonction expérimentale) : l'écran montre ou retire son sous-onglet en suivant ce réglage.
+    pipelinesActifs: require('../../jobs/pipeline/actif').actif(),
     // …et ce qui tourne : l'indicateur d'activité de l'en-tête, qui remplace le chrono.
     tasksEnCours: require('../../jobs/cockpit').compterEnCours(),
     agentsPending: (db.prepare("SELECT COUNT(*) c FROM agent_knowledge WHERE status = 'pending'").get() || {}).c || 0,

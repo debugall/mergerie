@@ -103,6 +103,27 @@ npx playwright install chromium   # once: the browsers are downloaded separately
 npm test
 ```
 
+`npm test` does a little more than run the files (`scripts/test.js`):
+
+- **Three files at a time, and the validation-chain files one by one in a lane of their own.** On macOS,
+  processes launched in bursts from many test files at once get 15–20 times slower, and the tests' bounded
+  waits give up: more files in parallel means failures, not a shorter run. Each test and each file is capped at
+  5 minutes, so a hung promise fails instead of freezing the suite. `--test-concurrency=N` and
+  `--test-timeout=MS` override both.
+- **Every outcome of every pipeline node must be taken by the suite.** A tracer records the outcomes that runs
+  really take; once the suite is green, `scripts/couverture-issues.js` compares them with the catalogue — each
+  outcome, for each value of the node's main field (a Git node's variant, a Review's publication…). One never
+  taken fails `npm test`, listed by name: write the test that takes it, or declare it impossible in
+  `EXCEPTIONS`, with its reason. `npm test -- <files>` runs those files only, without this check.
+- **The agent can misbehave on purpose.** The test agent (`COPILOT_DRY_RUN=1`) always answers well;
+  `test/helpers/faux-agent.js` puts a real binary in its place, on the production path, that truncates its
+  block, forgets it, writes it for another run, breaks its JSON, writes nothing, times out or exits with 1 —
+  chosen per call kind (`review=tronque,*=bien`) or call after call (`bien>code-1`).
+- **Generated sequences.** `test/pipeline-sequences.test.js` and `test/session-sequences.test.js` play
+  random sequences of actions (start, answer, stop, resume, replay, skip, delete…) and check rules after
+  every step. A failure prints its seed and the actions played; `MERGERIE_SEQ_SEEDS=<seed>` replays it,
+  `MERGERIE_SEQ_SEEDS=1,2,3 MERGERIE_SEQ_STEPS=80` explores further.
+
 **One prerequisite, and one that is no longer one.**
 
 - The end-to-end UI suites drive a real Chromium. `npm ci` installs the `playwright` package but **not**
@@ -112,6 +133,24 @@ npm test
   each fixture repository carries its own local `user.name` / `user.email`
   (`poserIdentiteGit` in `test/helpers/app.js`). Nothing reads — or writes — your global git
   configuration, so a bare machine passes and yours is left untouched.
+
+### Plugins
+
+Plugins live in their own repositories and have **no CI**: their tests are the net, run by hand after every change to a
+plugin, to `sdk/` (including `sdk/contract.js`) or to a `ctx` primitive, and before publishing the SDK or releasing.
+With the plugins checked out next to Mergerie:
+
+```bash
+npm ci && npx playwright install chromium   # here, in that order
+scripts/test-plugins.sh                     # every sibling folder holding a plugin.json; or name them
+```
+
+For each plugin it runs `npm test` and `npm run test:e2e` with `MERGERIE_DIR` pointing here (some unit tests drive
+Mergerie's Chromium too) and `MERGERIE_E2E_REQUIRED=1`, so an end-to-end test that cannot reach Mergerie fails instead
+of skipping. It fails on any skip whose reason is not in its accepted list — another plugin missing next to it, or
+`openssl` missing — and prints the count per reason. Run it on a workstation **without** an organization security
+policy: under one, plugins are turned off and their tests fail. Each plugin's `CONTRIBUTING.md` describes the same
+steps by hand.
 
 ## How the code is kept
 

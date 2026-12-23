@@ -2,9 +2,9 @@
 // Types du ctx d'un plugin Mergerie, de son manifeste et des payloads d'événements.
 
 export type ApiVersion = '1';
-export type Permission = 'events' | 'settings' | 'secrets' | 'db' | 'http' | 'sse' | 'schedule' | 'exec' | 'net' | 'repos' | 'ui.tab' | 'ui.actions' | 'ui.palette' | 'notify' | 'demo' | 'env' | 'services' | 'jobs' | 'agent' | 'storage';
+export type Permission = 'events' | 'settings' | 'secrets' | 'db' | 'http' | 'sse' | 'schedule' | 'exec' | 'net' | 'repos' | 'ui.tab' | 'ui.actions' | 'ui.palette' | 'notify' | 'demo' | 'env' | 'services' | 'jobs' | 'agent' | 'pipelines' | 'storage';
 export type Target = 'mr' | 'mr-badge' | 'session-target' | 'session-target-badge' | 'branch' | 'branch-badge' | 'verification' | 'repo-sheet' | 'repo-row' | 'verify-launch' | 'mr-detail' | 'jira-ticket';
-export type EventName = 'app.ready' | 'app.shutdown' | 'repo.deleted' | 'session.started' | 'session.finished' | 'mr.created' | 'review.completed' | 'converge.finished' | 'verify.finished' | 'jenkins.job.started' | 'jenkins.job.finished' | (string & {});
+export type EventName = 'app.ready' | 'app.shutdown' | 'repo.deleted' | 'session.started' | 'session.finished' | 'mr.created' | 'mr.merged' | 'tag.created' | 'review.completed' | 'converge.finished' | 'verify.finished' | 'jenkins.job.started' | 'jenkins.job.finished' | (string & {});
 
 /** le serveur écoute et les plugins sont activés (cœur) */
 export interface AppReadyPayload {
@@ -57,6 +57,31 @@ export interface MrCreatedPayload {
   iid: number;
   project: string;
   title: string;
+}
+
+/** une merge request vient d’être mergée — vue au rafraîchissement ou mergée depuis Mergerie ; une fois par MR, jamais pour un merge de plus de 24 h (cœur) */
+export interface MrMergedPayload {
+  /** la version de l'événement dans le contrat */
+  version: number;
+  mr_id: number;
+  iid: number;
+  project: string;
+  title: string;
+  target_branch: string;
+  source_branch: string;
+  merge_commit_sha: string | null;
+}
+
+/** un tag vient d’apparaître sur un dépôt suivi — vu au rafraîchissement, lu sur la forge seulement tant que quelqu’un écoute cet événement ; jamais à la première lecture d’un dépôt, ni pour un tag daté de plus de 24 h (cœur) */
+export interface TagCreatedPayload {
+  /** la version de l'événement dans le contrat */
+  version: number;
+  repo_id: number;
+  project: string;
+  tag: string;
+  sha: string | null;
+  title: string;
+  message: string;
 }
 
 /** un rapport de review est enregistré (cœur) */
@@ -121,6 +146,8 @@ export interface EventPayloads {
   'session.started': SessionStartedPayload;
   'session.finished': SessionFinishedPayload;
   'mr.created': MrCreatedPayload;
+  'mr.merged': MrMergedPayload;
+  'tag.created': TagCreatedPayload;
   'review.completed': ReviewCompletedPayload;
   'converge.finished': ConvergeFinishedPayload;
   'verify.finished': VerifyFinishedPayload;
@@ -140,6 +167,13 @@ export interface PluginDb { prefix: string; prepare(sql: string): Statement; exe
 export interface TabSpec { id: string; label: string; title?: string; icon?: string; position?: 'end' | `before:${string}` | `after:${string}`; foldedByDefault?: boolean; shortcut?: string | null; searchField?: string | null; list?: string | null; onboarding?: { label: string; i18n?: string } | null; badgeLegend?: { text?: string; i18n?: string } | null; i18n?: { label?: string; title?: string } | null; }
 export interface SettingsTabSpec { id: string; label: string; title?: string; followsTab?: string | null; schemaForm?: boolean; i18n?: { label?: string; title?: string } | null; }
 export interface JobHandle { id: number; log(line: string): void; message(text: string): void; progress(done: number, total: number): void; exec(bin: string, args: string[], options: { cwd?: string, allowlist: string[], denyFlags?: string[], env?: Record<string, string> }): Promise<{ code: number; tail: string }>; isCancelled(): boolean; }
+export interface PipelineNodeField { key: string; type: 'text' | 'long_text' | 'number' | 'checkbox' | 'choice' | 'form'; required?: boolean; default?: unknown; choices?: string[]; dynamicChoices?: boolean; dependsOn?: string[]; }
+export interface PipelineNodeSpec { id: string; fields?: PipelineNodeField[]; outputs?: { key: string; type?: 'text' | 'number' }[]; writesOutside?: boolean; }
+export interface PipelineScope { repo_id: number; project: string | null; base: string | null; head: string | null; head_sha: string | null; mr_iid?: number | null; mr_url?: string | null; }
+export interface PipelineNodeCall { token: string; type: string; params: Record<string, unknown>; scope: PipelineScope[]; run: { id: number; pipeline: string; automatic: boolean }; }
+export interface PipelineNodeSubField { name: string; type?: 'text' | 'long_text' | 'number' | 'checkbox' | 'choice'; required?: boolean; default?: string | number | boolean; choices?: string[]; description?: string; }
+export interface PipelineNodeDescription { forms?: Record<string, PipelineNodeSubField[]>; choices?: Record<string, string[]>; error?: string; }
+export type PipelineNodeResult = { issue: 'done' | 'failed'; outputs?: Record<string, string | number>; reason?: string } | { wait: true };
 export interface PaletteEntry { label: string; ref?: string; detail?: string; text?: string; nav?: Record<string, unknown>; group?: string; }
 export interface SettingsSchemaProperty { type: 'string' | 'number' | 'integer' | 'boolean'; title?: string; description?: string; default?: unknown; enum?: unknown[]; minimum?: number; maximum?: number; minLength?: number; maxLength?: number; pattern?: string; format?: 'uri'; 'x-secret'?: boolean; 'x-bound-to'?: string; 'x-hidden'?: boolean; 'x-required'?: boolean; 'x-i18n'?: string; }
 export interface SettingsSchema { type: 'object'; properties: Record<string, SettingsSchemaProperty>; }
@@ -275,6 +309,12 @@ export interface PluginContext {
     /** un vrai agent est-il réglé et trouvé sur ce poste ? — permission `agent` */
     available: () => boolean;
   };
+  pipelines: {
+    /** déclare un nœud `<plugin>.<id>` (famille Opération) ; `start` reçoit les champs remplis et le périmètre, rend `{ issue: "done" | "failed", outputs?, reason? }` ou `{ wait: true }` — puis `finish`. Un champ `form` (formulaire dont le plugin donne les sous-champs) ou `choice` + `dynamicChoices` dépend d’autres champs (`dependsOn`) : l’éditeur appelle alors `describe(params)`, qui rend `{ forms: { <key>: [{ name, type, required?, default?, choices?, description? }] }, choices: { <key>: [valeur] }, error? }` ; la valeur d’un `form` est un objet `{ nom: valeur }`, variables remplies. Libellés : `<plugin>.node.<id>.name`, `.phrase`, `.when`, `.when_not`, `.needs`, `.field.<key>`, `.choice.<key>.<valeur>`, `.output.<key>`. Retiré à la désactivation — permission `pipelines` */
+    registerNode: (node: PipelineNodeSpec, start: (call: PipelineNodeCall) => PipelineNodeResult | Promise<PipelineNodeResult>, describe?: (params: Record<string, unknown>) => PipelineNodeDescription | Promise<PipelineNodeDescription>) => void;
+    /** termine un nœud qui avait répondu `{ wait: true }` ; `false` si le jeton est inconnu, d’un autre plugin, ou si son lancement est arrêté ou déjà terminé — permission `pipelines` */
+    finish: (token: string, result: { issue: "done" | "failed", outputs?: Record<string, string | number>, reason?: string }) => boolean;
+  };
   services: {
     /** expose un service nommé <plugin>.<nom> — permission `services` */
     register: (name: string, fn: (payload) => unknown) => void;
@@ -288,7 +328,7 @@ export interface PluginContext {
 export interface PluginModule { activate(ctx: PluginContext): void | Promise<void>; deactivate?(): void | Promise<void>; }
 
 /** Un ctx en mémoire pour tester un plugin sans lancer Mergerie. */
-export interface TestContext { ctx: PluginContext; db: any; bus: any; i18n: any; registre: any; horloge: any; log: string[]; notifications: { type: string; data: any; at: string }[]; sortie: any; http: { routes(): string[]; call(method: string, path: string, options?: { query?: Record<string, string>; body?: any; headers?: Record<string, string>; lang?: string }): Promise<{ status: number; body: any; headers?: Record<string, string> }>; express(): any }; tick(): Promise<number>; ui(): any; seed(): Promise<number>; emit(name: string, payload?: object): Promise<EmitResult>; close(): void; instance?: PluginModule; deactivate?: () => Promise<void>; }
+export interface TestContext { ctx: PluginContext; db: any; bus: any; i18n: any; registre: any; horloge: any; log: string[]; notifications: { type: string; data: any; at: string }[]; sortie: any; http: { routes(): string[]; call(method: string, path: string, options?: { query?: Record<string, string>; body?: any; headers?: Record<string, string>; lang?: string }): Promise<{ status: number; body: any; headers?: Record<string, string> }>; express(): any }; pipelines: { nodes(): { type: string; fields: unknown[]; outputs: unknown[]; writesOutside: boolean }[]; start(id: string, options?: { params?: Record<string, unknown>; scope?: Partial<PipelineScope>[]; automatic?: boolean }): Promise<{ token: string; wait?: true; issue?: "done" | "failed"; outputs?: Record<string, string | number>; reason?: string | null }>; finished(token: string): { issue: "done" | "failed"; outputs: Record<string, string | number>; reason: string | null } | null; describe(id: string, params?: Record<string, unknown>): Promise<{ forms: Record<string, PipelineNodeSubField[]>; choices: Record<string, string[]>; error: string | null }> }; tick(): Promise<number>; ui(): any; seed(): Promise<number>; emit(name: string, payload?: object): Promise<EmitResult>; close(): void; instance?: PluginModule; deactivate?: () => Promise<void>; }
 export function createTestContext(options?: { manifest?: PluginManifest; dir?: string; permissions?: Permission[]; repos?: Partial<Repo>[]; env?: Record<string, string>; demo?: boolean; lang?: string; log?: (m: string) => void }): TestContext;
 export function activatePlugin(dir: string, options?: Parameters<typeof createTestContext>[0]): Promise<TestContext>;
 export function primitivesDe(ctx: PluginContext): string[];

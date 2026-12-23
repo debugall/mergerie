@@ -17,8 +17,8 @@ request). Exemples visés :
 - ticket Jira → codage → review → **codage des retours** → vérificateurs → MR prête → ticket « En review » ;
 - nouvelle merge request d'un dépôt → review → vérificateur → commentaire sur la MR ;
 - chaque nuit : merge `develop → release` sur six dépôts → vérificateurs → tag (c'est le point
-  « Orchestrated multi-repo releases » de ROADMAP.md ; lancer ensuite un job Jenkins demanderait un nœud
-  de plugin, reporté) ;
+  « Orchestrated multi-repo releases » de ROADMAP.md ; lancer ensuite un job Jenkins : le nœud de plugin
+  « Build Jenkins », §12) ;
 - console Jenkins rouge → agent *incident investigator* → page de notes + todo.
 
 Règles produit :
@@ -221,10 +221,18 @@ ils sont refusés à la validation.
 
 **11. Sortie** — notifier (notification de bureau), écrire/compléter une page de notes, créer un todo.
 
-**12. Nœud de plugin — reporté.** Un plugin qui déclare ses propres nœuds (lancer un job Jenkins et
-attendre son verdict) demande une primitive neuve dans `sdk/contract.js` : on verra plus tard, hors de
-cette spec. Le catalogue de nœuds est fermé, tenu par le cœur. Ce qui reste possible sans cela : un
-déclencheur **Événement** écoute les événements qu'un plugin émet déjà (`jenkins.job.finished`).
+**12. Nœud de plugin** (livré le 19 déc. 2026, d'abord reporté). Un plugin qui a la permission `pipelines`
+déclare ses nœuds (`ctx.pipelines.registerNode(spec, start)`, contrat dans `sdk/contract.js`).
+- **La déclaration.** Des champs (texte, texte long, nombre, case, choix) et des sorties nommées. Un nœud
+  de plugin est une opération : deux issues, `fait` et `échec`. Il écrit dehors sauf
+  `writesOutside: false`.
+- **Le démarrage.** `start` rend son issue tout de suite, ou `{ wait: true }`. Dans ce cas, le plugin
+  rappelle `ctx.pipelines.finish(token, résultat)`, une seule fois : le jeton n'est valable que pour ce
+  passage, et seulement tant que le lancement n'est pas arrêté.
+- **Ce qui n'est jamais confié au plugin.** Les flèches, les boucles et les garde-fous restent au
+  moteur. Les variables sont résolues avant l'appel.
+- **Les premiers nœuds.** *Notification Teams* et *E-mail Outlook* (jenkins-teams-notify), *Build Jenkins*
+  (jenkins).
 
 ### C. Contrôle
 
@@ -1875,4 +1883,5 @@ Ce que le code fait autrement que ce qui est écrit plus haut — c'est le code 
 ## Questions ouvertes
 
 Aucune. Les quatre dernières ont été tranchées le 28 nov. 2026 (voir « Décisions ») : pas de partage
-d'équipe, pas de review sans merge request, nœuds de plugin et codage hors dépôt reportés.
+d'équipe, pas de review sans merge request, nœuds de plugin et codage hors dépôt reportés (les nœuds de
+plugin livrés depuis, §12).

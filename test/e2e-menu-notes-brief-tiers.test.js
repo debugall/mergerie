@@ -14,6 +14,7 @@ const assert = require('node:assert/strict');
 const {
   startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, afficherMenusOptionnels,
 } = require('./helpers/app');
+const { briefToutDeplie } = require('./helpers/brief');
 
 const { dispo } = navigateurDispo();
 
@@ -56,6 +57,7 @@ describe('Menu Notes · Aujourd’hui — Git et sessions sans dépôt', { skip:
     page.on('pageerror', (e) => erreurs.push(e.message));
     await afficherMenusOptionnels(page);
     await page.goto(app.base);
+    await briefToutDeplie(page);
     // L'application s'ouvre sur Reviews : la file (et ses branches) est chargée.
     await page.waitForSelector(`#toReviewList .card[data-id="${s.mr41}"]`);
   });
@@ -91,7 +93,8 @@ describe('Menu Notes · Aujourd’hui — Git et sessions sans dépôt', { skip:
 
   test('une session hors dépôt et une question libre en attente mènent chacune à leur carte', async () => {
     await allerBrief();
-    const sec = section('Sessions en attente de réponse');
+    /* Deux sessions bloquées : elles ouvrent « À faire maintenant », en tête du brief. */
+    const sec = page.locator('#briefBox [data-brief-now]');
     await sec.waitFor();
     assert.match(await sec.innerText(), /Ranger mes scripts/);
     assert.match(await sec.innerText(), /Pourquoi le cache expire/);
@@ -101,7 +104,7 @@ describe('Menu Notes · Aujourd’hui — Git et sessions sans dépôt', { skip:
     await page.waitForFunction((t) => window.location.hash === `#/sessions/local/${t}`, s.local);
 
     await allerBrief();
-    await section('Sessions en attente de réponse').locator(`[data-brief-session="${s.ask}"][data-brief-kind="ask"]`).click();
+    await page.locator(`#briefBox [data-brief-now] [data-brief-session="${s.ask}"][data-brief-kind="ask"]`).click();
     await page.waitForSelector('#tab-task.active');
     await page.waitForFunction((t) => window.location.hash === `#/sessions/ask/${t}`, s.ask);
   });

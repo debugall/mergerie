@@ -1,6 +1,6 @@
 {
   "name": "mergerie",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "description": "A personal AI software factory — from ticket to ready merge request, on your own machine, for GitLab and GitHub: planned and coded sessions across many repositories, review and convergence, objective verification, tests written, shared by a team through git.",
   "license": "AGPL-3.0-only",
   "author": "Amady (https://github.com/debugall)",
@@ -38,18 +38,19 @@
     "public",
     "plugins",
     "sdk",
-    "scripts/demo-seed.js"
+    "scripts/demo-seed.js",
+    "scripts/signer-politique.js"
   ],
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "dev": "node --env-file-if-exists=.env --watch src/server.js",
     "test:plugins": "scripts/test-plugins.sh",
-    "test": "node --test test/*.test.js plugins/*/test/*.test.js",
+    "test": "node scripts/test.js",
     "test:coverage": "node --test --experimental-test-coverage test/*.test.js",
     "i18n:check": "node scripts/i18n-check.js",
     "check:front": "node scripts/check-front.js",
     "check:server": "node scripts/check-server.js",
-    "check:docs": "node scripts/check-docs.js",
+    "check:docs": "node scripts/check-docs.js && node scripts/doc-copilot.js --check && node scripts/conformite-politique.js --check && node scripts/homologation.js --check",
     "check:deps": "node scripts/check-deps.js",
     "check:plugins": "node scripts/check-plugins.js",
     "check:pipelines": "node scripts/check-pipelines.js",

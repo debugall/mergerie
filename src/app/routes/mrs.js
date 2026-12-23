@@ -9,6 +9,7 @@ const localsession = require('../../data/localsession');
 const datasync = require('../../data/datasync');
 const { nonFiable } = require('../../core/nonfiable');
 const configModule = require('../../data/config');
+const chantiers = require('../../notes/chantiers');
 const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { t } = i18n;
@@ -17,6 +18,7 @@ const glob = require('../../core/glob');
 const notes = require('../../notes/notes');
 const jobs = require('../../jobs');
 const reviewer = require('../../review/reviewer');
+const rejets = require('../../review/rejets');
 const prompts = require('../../core/prompts');
 const converge = require('../../review/converge');
 const croisements = require('../../review/croisements');
@@ -175,6 +177,7 @@ app.get('/api/mrs', wrap((req, res) => {
     ...db.prepare('SELECT DISTINCT m.repo_id FROM verifier_group vg JOIN repo_group_member m ON m.group_id = vg.group_id').all().map((r) => r.repo_id),
   ]);
   const testsPousses = require('../../jobs/chaine-verif').commitsDeTestsParMr();
+  const ch = chantiers.indexActifsListes();   // la pastille « chantier » de chaque carte
   res.json(rows.map((r) => {
     /* LA CLÉ NE COMPTE QUE SI ELLE N'A PAS DÉJÀ ÉCHOUÉ. `ticket_jira_key` est posé au discover
        aussi bien sur succès QUE sur échec (404, accès refusé…) — c'est `ticket_jira_error` qui
@@ -187,6 +190,7 @@ app.get('/api/mrs', wrap((req, res) => {
       : jira.ticketKey(r.title, r.source_branch);
     return {
       ...r,
+      chantiers: ch.de('mr', r.id),
       verification: verifs.has(r.id) ? resumeVerification(detailVerification(verifs.get(r.id))) : null,
       verifiable: couverts.has(r.repo_id),
       // Un commit de tests poussé par l'étape tests de la chaîne, qu'aucune review ne couvre encore.
@@ -356,6 +360,9 @@ app.get('/api/mrs/:id', wrap((req, res) => {
        n'avait pas de réponse. Elle en a une maintenant, à l'endroit où on la lit. */
     tokens_est: (db.prepare(`SELECT SUM(tokens_est) n FROM usage
       WHERE owner_kind = 'mr' AND owner_id = ?`).get(mr.id) || {}).n || null,
+    // COMBIEN DE TEMPS ELLE A PRIS : la passe affichée (la dernière retenue — une passe écartée n'est pas le rapport).
+    review_duration_ms: (db.prepare(`SELECT duration_ms FROM review_version
+      WHERE mr_id = ? AND COALESCE(compromised, 0) = 0 ORDER BY version DESC LIMIT 1`).get(mr.id) || {}).duration_ms ?? null,
     verification: (() => {
       const v = dernieresVerificationsParMr().get(mr.id);
       return v ? resumeVerification(detailVerification(v)) : null;
@@ -553,9 +560,12 @@ app.post('/api/mrs/:id/converge', wrap(async (req, res) => {
 function promptCorrection(mr, reviewMd) {
   // Le gabarit du GROUPE du dépôt s'il en porte un, sinon le global (`data/groupes.js`).
   const cfgDepot = require('../../data/groupes').configPourDepot(getConfig(), mr.repo_id).config;
-  return reviewer.fillTemplate(prompts.gabarit('prompt_fix', cfgDepot), {
+  const consigne = reviewer.fillTemplate(prompts.gabarit('prompt_fix', cfgDepot), {
     source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
   });
+  // Les constats rejetés à la main : le rapport est complet, la consigne dit de ne pas les traiter.
+  const blocRejets = rejets.blocPrompt(mr.id);
+  return blocRejets ? `${consigne}\n\n${blocRejets}` : consigne;
 }
 app.post('/api/mrs/:id/fix-review', wrap(async (req, res) => {
   const mr = mrById(Number(req.params.id));

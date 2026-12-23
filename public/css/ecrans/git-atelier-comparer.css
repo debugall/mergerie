@@ -1,0 +1,30 @@
+/* ===== Git · Dépôt local → Comparer =====
+   L'arbre des fichiers qui diffèrent à gauche, le fichier en deux colonnes alignées à droite (ma version | la leur).
+   Les couleurs sont celles des diffs (`--diff-*`), définies dans les deux thèmes. */
+.atl-cmp-choix { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.atl-cmp-ref { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); color: var(--muted); flex: 1 1 220px; min-width: 0; }
+.atl-cmp-ref .combo { width: 100%; }
+.atl-cmp-liste { list-style: none; margin: 0; padding: 0; }
+.atl-cmp-dossier, .atl-cmp-fichier { padding-left: calc(var(--atl-prof, 0) * 14px); }
+.atl-cmp-plier, .atl-cmp-ouvrir { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px; background: none; border: 0; border-radius: var(--r-sm); color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.atl-cmp-plier:hover, .atl-cmp-ouvrir:hover { background: var(--panel2); }
+.atl-cmp-fichier.active .atl-cmp-ouvrir { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.atl-cmp-plier code, .atl-cmp-ouvrir code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atl-cmp-chevron { width: 1em; color: var(--muted); }
+.atl-cmp-plier .atl-dossier-n { margin-left: auto; font-size: var(--fs-xs); }
+.atl-cmp-orig { font-size: var(--fs-xs); white-space: nowrap; }
+
+.atl-cmp-entetes { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r-sm) var(--r-sm) 0 0; background: var(--panel2); font-size: var(--fs-xs); font-weight: var(--fw-bold); }
+.atl-cmp-entetes span { padding: 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atl-cmp-entetes span + span { border-left: 1px solid var(--line); }
+.atl-cmp-vue { overflow: auto; border: 1px solid var(--line); border-radius: 0 0 var(--r-sm) var(--r-sm); max-height: 70vh; }
+.atl-cmp-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-family: var(--ff-mono); font-size: var(--fs-xs); }
+.atl-cmp-table td { padding: 0 8px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.atl-cmp-n { width: 3.5em; text-align: right; color: var(--muted); user-select: none; background: var(--panel); }
+.atl-cmp-table td.atl-cmp-c + td.atl-cmp-n { border-left: 1px solid var(--line); }
+.atl-cmp-mod .atl-cmp-c { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.atl-cmp-moi .atl-cmp-c:not(.atl-cmp-vide) { background: var(--diff-add-bg); }
+.atl-cmp-eux .atl-cmp-c:not(.atl-cmp-vide) { background: var(--diff-del-bg); }
+.atl-cmp-moi .atl-cmp-vide, .atl-cmp-eux .atl-cmp-vide { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--panel2) 6px 8px); }
+.atl-cmp-courant td { box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
+@media (max-width: 640px) { .atl-cmp-n { width: 2.5em; } }

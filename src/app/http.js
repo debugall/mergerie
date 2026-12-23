@@ -20,8 +20,12 @@ const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).ca
   const status = e.code === 'BUSY' ? 409 : (Number.isInteger(e.status) && e.status >= 400 && e.status < 600 ? e.status : 400);
   /* `code` : un refus que l'écran doit pouvoir RECONNAÎTRE pour proposer autre chose qu'un
      toast rouge. Chercher un mot dans le message ne marcherait pas — il est traduit. */
+  /* P8 : un message d'erreur ne rend jamais un jeton — ni ceux du poste (par valeur), ni ce qui en a la forme. Une
+     forge qui recopie l'en-tête refusé, une URL avec identifiants dans une erreur git : masqués ici, au dernier pas. */
+  let message = e.message;
+  try { message = require('../data/jetons').expurger(e.message); } catch { /* base pas prête : le message tel quel */ }
   res.status(status).json({
-    error: e.message, ...(e.code ? { code: e.code } : {}),
+    error: message, ...(e.code ? { code: e.code } : {}),
     // CONFIG_AGENT : ce qu'il faut montrer, et ce qu'il faut renvoyer pour dire « j'ai vu ».
     ...(e.code === 'CONFIG_AGENT' ? { files: e.fichiers || [], empreinte: e.empreinte || null } : {}),
     // Ce que l'écran doit montrer pour décider (la version actuelle d'une page, son auteur…).
@@ -79,7 +83,12 @@ function readFileSafe(p) {
 function ticketUrl(cfg, key) {
   return (cfg.jira_url && key) ? `${cfg.jira_url}/browse/${key}` : null;
 }
+// Le lien d'un ticket affiché à l'écran : la démo a son faux Jira. Aucun appel, l'URL se compose.
+function lienTicket(cfg, key) {
+  if (!key) return null;
+  return require('../demo/mode').isDemo() ? `https://jira.demo/browse/${encodeURIComponent(key)}` : ticketUrl(cfg, key);
+}
 
 module.exports = {
-  wrap, gardeConfigAgent, parseConvergeOpts, repoById, mrById, readFileSafe, ticketUrl,
+  wrap, gardeConfigAgent, parseConvergeOpts, repoById, mrById, readFileSafe, ticketUrl, lienTicket,
 };

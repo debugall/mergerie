@@ -4,7 +4,7 @@
    passe et la 2FA rendent l'état, que l'on redessine. Verrouiller recharge la page : le serveur sert
    alors la page de connexion. */
 const SECU = { etat: null };
-const SECU_FORMS = ['#secuFormActiver', '#secuFormDesactiver', '#secuFormMdp', '#secuFormTotp', '#secuFormTotpOff'];
+const SECU_FORMS = ['#secuFormActiver', '#secuFormDesactiver', '#secuFormMdp', '#secuFormTotp', '#secuFormTotpOff', '#secuFormOublier'];
 
 function secuOuvrir(sel) {
   for (const f of SECU_FORMS) { const el = $(f); el.hidden = f !== sel; if (f !== sel) el.reset(); }
@@ -49,6 +49,23 @@ onEl($('#secuFormDesactiver'), 'submit', (e) => { e.preventDefault(); secuEnvoye
 onEl($('#secuFormMdp'), 'submit', (e) => { e.preventDefault(); secuEnvoyer(e.target, '/coffre/mot-de-passe', 'settings.security.toast.password'); });
 onEl($('#secuFormTotp'), 'submit', (e) => { e.preventDefault(); secuEnvoyer(e.target, '/coffre/totp/activer', 'settings.security.toast.totp-on'); });
 onEl($('#secuFormTotpOff'), 'submit', (e) => { e.preventDefault(); secuEnvoyer(e.target, '/coffre/totp/desactiver', 'settings.security.toast.totp-off'); });
+/* « OUBLIER CE POSTE » (P8) : la liste des jetons à révoquer s'affiche à la place du formulaire. Le jeton local est
+   renouvelé juste après la réponse : on laisse le temps de lire, la prochaine requête rechargera la page. */
+onEl($('#secuOublier'), 'click', () => { $('#secuOubliResultat').hidden = true; secuOuvrir('#secuFormOublier'); });
+onEl($('#secuFormOublier'), 'submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const bouton = form.querySelector('button[type="submit"]');
+  bouton.disabled = true;
+  try {
+    const r = await api('/securite/oublier', { method: 'POST', body: { phrase: new FormData(form).get('phrase') } });
+    secuOuvrir(null);
+    $('#secuOubliListe').innerHTML = (r.revoquer || []).length
+      ? r.revoquer.map((x) => `<li>${esc(x.quoi)}${x.url ? ` — <a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.url)}</a>` : ''}</li>`).join('')
+      : `<li class="muted">${esc(tr('settings.security.forget.none'))}</li>`;
+    $('#secuOubliResultat').hidden = false;
+  } catch (err) { toast(explainError(err.message), true); } finally { bouton.disabled = false; }
+});
 /* La case de la 2FA n'agit pas d'elle-même : cochée, elle montre le QR code à valider ; décochée, elle
    demande le mot de passe. Elle ne change d'état qu'une fois le serveur d'accord. */
 onEl($('#secuTotp'), 'change', async (e) => {

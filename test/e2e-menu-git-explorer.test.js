@@ -512,6 +512,109 @@ describe('Menu Git : Explorateur de branches et Trouver une ref', { skip: dispo 
     });
   });
 
+  /* Trouver une ref → agir sur les dépôts trouvés : merger la branche (vérifier, PUIS merger,
+     jamais d'un seul geste) et la supprimer partout. grp/alpha merge proprement ; grp/beta a
+     changé `src/app.js` sur main, que la branche touche aussi : conflit. */
+  describe('Trouver une ref : merger et supprimer sur les dépôts trouvés', () => {
+    const sha = (d, ref) => git(d.bare, ['rev-parse', ref]).trim();
+    const ligne = (id) => page.locator(`#findRefBox tr[data-findref-branch][data-repo="${id}"]`);
+    let mainAlphaAvant;
+
+    before(() => {
+      git(beta.work, ['checkout', 'main']);
+      fs.writeFileSync(path.join(beta.work, 'src/app.js'), 'const a = 10;\nconst c = 3;\nmodule.exports = { a, c };\n');
+      git(beta.work, ['commit', '-am', 'main bouge aussi']);
+      git(beta.work, ['push', 'origin', 'main']);
+      mainAlphaAvant = sha(alpha, 'main');
+    });
+
+    test('la colonne « Merger dans » pose la branche par défaut ; « Vérifier tout » ne merge rien', async () => {
+      await allerGit('findref');
+      await page.evaluate(() => { document.querySelector('#findRefBox').innerHTML = ''; });
+      await page.locator('#findRefName').fill(BRANCHE);
+      await page.locator('#findRefType').selectOption('branch');
+      await page.locator('#findRefGo').click();
+      await page.locator('#findRefBox [data-findref-check-all]').waitFor();
+      assert.match(await page.locator('#findRefBox thead').innerText(), /Merger dans/);
+      // La cible par défaut arrive après le chargement des branches de chaque dépôt.
+      await page.waitForFunction(() => [...document.querySelectorAll('#findRefBox .findref-target')]
+        .every((h) => h.value === 'main'));
+
+      await page.locator('#findRefBox [data-findref-check-all]').click();
+      await ligne(idAlpha).locator('[data-findref-merge]').waitFor({ timeout: 60000 });
+      await ligne(idBeta).locator('.findref-ko').waitFor({ timeout: 60000 });
+      assert.match(await ligne(idAlpha).innerText(), /Sans conflit/);
+      assert.match(await ligne(idBeta).innerText(), /1 fichier en conflit/);
+      assert.match(await ligne(idBeta).innerText(), /src\/app\.js/);
+      assert.equal(await ligne(idBeta).locator('[data-findref-merge]').count(), 0, 'pas de « Merger » sur un conflit');
+      assert.match(await page.locator('#findRefBox .findref-bar-sum').innerText(), /1 sans conflit · 1 en conflit/);
+      await page.locator('#findRefBox [data-findref-merge-all]:not([hidden])').waitFor();
+      assert.equal(sha(alpha, 'main'), mainAlphaAvant, 'vérifier ne pousse rien');
+    });
+
+    test('« Merger les lignes sans conflit » demande confirmation ; Annuler ne merge rien', async () => {
+      await page.locator('#findRefBox [data-findref-merge-all]').click();
+      await page.locator('#confirmModal:not([hidden])').waitFor();
+      assert.match(await page.locator('#confirmBody').innerText(), /grp\/alpha : feature\/PROJ-42-ajout → main/);
+      assert.doesNotMatch(await page.locator('#confirmBody').innerText(), /grp\/beta/);
+      await page.locator('#confirmCancel').click();
+      await page.locator('#confirmModal').waitFor({ state: 'hidden' });
+      assert.equal(sha(alpha, 'main'), mainAlphaAvant);
+    });
+
+    test('le second clic, « Merger dans main », merge et pousse', async () => {
+      await ligne(idAlpha).locator('[data-findref-merge]').click();
+      await ligne(idAlpha).getByText(/Mergé dans main/).waitFor({ timeout: 60000 });
+      assert.notEqual(sha(alpha, 'main'), mainAlphaAvant);
+      // La branche est désormais contenue dans main : `--is-ancestor` répond 0, sinon `git` lève.
+      git(alpha.bare, ['merge-base', '--is-ancestor', alpha.branchSha, 'main']);
+      assert.equal(sha(beta, 'main'), git(beta.work, ['rev-parse', 'main']).trim(), 'beta, en conflit, n’a pas bougé');
+    });
+
+    test('la corbeille d’une ligne ne supprime la branche que sur CE dépôt', async () => {
+      const JETABLE = 'tmp/a-jeter';
+      for (const [p, d] of [['grp/alpha', alpha], ['grp/beta', beta]]) {
+        app.state.branches[p].push({ name: JETABLE, default: false, protected: false, merged: false,
+          commit: { id: d.mainSha, committed_date: '2026-08-01T10:00:00Z', author_name: 'Alice' } });
+      }
+      await page.evaluate(() => { document.querySelector('#findRefBox').innerHTML = ''; });
+      await page.locator('#findRefName').fill(JETABLE);
+      await page.locator('#findRefGo').click();
+      await ligne(idBeta).locator('[data-findref-delete-row]').waitFor();
+      await ligne(idBeta).locator('[data-findref-delete-row]').click();
+      await page.locator('#confirmModal:not([hidden])').waitFor();
+      assert.match(await page.locator('#confirmText').innerText(), /sur 1 dépôt/);
+      assert.match(await page.locator('#confirmBody').innerText(), /grp\/beta/);
+      assert.doesNotMatch(await page.locator('#confirmBody').innerText(), /grp\/alpha/);
+      await page.locator('#confirmOk').click();
+      // La recherche relancée en fin de job ne trouve plus que grp/alpha.
+      await page.waitForFunction(() => document.querySelectorAll('#findRefBox tr[data-findref-branch]').length === 1
+        && !document.querySelector('#findRefBox [data-findref-delete][disabled]'), null, { timeout: 60000 });
+      assert.equal(await ligne(idAlpha).count(), 1);
+      assert.ok(!app.state.branches['grp/beta'].some((b) => b.name === JETABLE), 'supprimée sur grp/beta');
+      assert.ok(app.state.branches['grp/alpha'].some((b) => b.name === JETABLE), 'gardée sur grp/alpha');
+    });
+
+    test('« Supprimer la branche » : aperçu par dépôt, confirmation, puis supprimée partout', async () => {
+      await page.evaluate(() => { document.querySelector('#findRefBox').innerHTML = ''; });
+      await page.locator('#findRefName').fill(BRANCHE);
+      await page.locator('#findRefGo').click();
+      await page.locator('#findRefBox [data-findref-delete]').waitFor();
+      await page.locator('#findRefBox [data-findref-delete]').click();
+      await page.locator('#confirmModal:not([hidden])').waitFor();
+      const corps = await page.locator('#confirmBody').innerText();
+      assert.match(corps, /grp\/alpha/);
+      assert.match(corps, /grp\/beta/);
+      assert.match(await page.locator('#confirmText').innerText(), /sur 2 dépôts/);
+      await page.locator('#confirmOk').click();
+      // L'effet côté forge, puis la recherche relancée par l'écran qui ne trouve plus rien.
+      await page.waitForFunction(() => /Aucun dépôt avec/.test(document.querySelector('#findRefBox').textContent), null, { timeout: 60000 });
+      for (const p of ['grp/alpha', 'grp/beta']) {
+        assert.ok(!app.state.branches[p].some((b) => b.name === BRANCHE), `${p} n’a plus la branche`);
+      }
+    });
+  });
+
   test('aucune erreur JavaScript pendant tout le parcours', () => {
     assert.deepEqual(erreurs, []);
   });

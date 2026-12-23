@@ -40,6 +40,8 @@ async function loadGroupes() {
   }));
 }
 
+selectionCochee($('#groupRepoList') && $('#groupRepoList').parentElement, { ligne: '.repo-multi-item', coche: '.gr-pick' });
+
 function renderGroupRepoList(cochees = []) {
   const box = $('#groupRepoList');
   if (!box) return;

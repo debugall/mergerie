@@ -23,6 +23,8 @@ function semer(db, at) {
   };
   const p1 = completer('ticket-mr');
   const p2 = completer('mr-review-verif');
+  // Partagé avec l'équipe : la liste le dit, et l'éditeur montre la case cochée.
+  donnees.partager(p2.uid, true);
   completer('release-nocturne');
 
   const perimetre = [{ repo_id: repos[0].id, base: 'main', head: 'feature/PROJ-1408-echeancier', head_sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', mr_iid: 260, mr_url: null }];

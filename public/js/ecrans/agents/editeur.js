@@ -25,6 +25,8 @@ function agentReposHtml(choisis) {
   }).join('');
 }
 
+selectionCochee($('#agentReposBox'), { ligne: '.agent-repo-row', coche: '.ag-repo' });
+
 /* Les branches de la ligne, à l'ouverture du menu : la même source que la vérification. */
 function brancherAgentRepos() {
   wireCombo($('#agentRepos'), 'ag-branch', chargerBranchesAgent);

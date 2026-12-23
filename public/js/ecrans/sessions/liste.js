@@ -1,6 +1,6 @@
 'use strict';
 /* Dev IA : l'état des sessions, les sous-onglets codage / exploration, miennes / équipe / toutes. */
-// @expose allTasks, fmtDateTime, questions, renderTasks, revelerSession, taskKind
+// @expose allTasks, fmtDateTime, poserPipelinesActifs, questions, renderTasks, revelerSession, revelerSessionLocale, taskKind, TASK_STATUS
 /* ---------- Dev IA : sessions de codage et d'exploration ----------
    Une session porte sur UN OU PLUSIEURS projets, chacun avec sa branche.
    - Codage    : l'IA modifie le code de chaque projet → commit / push / MR PAR PROJET.
@@ -8,9 +8,16 @@
      et sa réponse est enregistrée dans un .md consultable. Ni diff ni merge. */
 let taskNewImages = [];        // captures du formulaire (data URLs)
 let piecesNoteProposees = [];   // B6 : captures d'une page de notes proposées à la session
-let taskKind = 'code';         // sous-onglet courant : 'code' | 'local' | 'explore'
+let taskKind = 'code';         // sous-onglet courant : 'code' | 'explore' | 'ask' | 'recur' — et 'local', la saveur de la
+//                                 MODALE quand la session vise un dossier local : sa liste est celle du codage.
+/* La liste d'une saveur : les sessions hors dépôt sont des sessions de codage, rangées sous « Codage ». */
+const vueDeKind = (k) => (k === 'local' ? 'code' : k);
 // Sessions rangées : masquées par défaut, la préférence est relue au démarrage.
 let showHiddenTasks = (() => { try { return localStorage.getItem('aidevtools_show_hidden') === '1'; } catch { return false; } })();
+/* Les conversations de l'assistant (Git → Dépôt local → Assistant IA, `origine = 'assistant'`) : une par dossier, relancée
+   à chaque prompt — elles noieraient les sessions de codage. Masquées, et hors des compteurs, tant que la case est décochée. */
+let showAssistantTasks = (() => { try { return localStorage.getItem('mergerie_show_assistant') === '1'; } catch { return false; } })();
+const estAssistant = (t) => t.origine === 'assistant';
 let allTasks = [];             // dernier chargement (sessions code/explore)
 let localTasks = [];           // sessions « Codage hors dépôt »
 let questions = [];            // « Question libre » : ni dépôt ni dossier
@@ -33,7 +40,7 @@ function poserVueTask() {
   $('#tab-task').classList.toggle('vue-cockpit', cockpit);
   $('#tab-task').classList.toggle('vue-pipelines', taskVue === 'pipelines');
   $$('#tab-task .subnav [data-vue]').forEach((b) => b.classList.toggle('active', b.dataset.vue === taskVue));
-  $$('#tab-task .subnav [data-kind]').forEach((b) => b.classList.toggle('active', taskVue === 'liste' && b.dataset.kind === taskKind));
+  $$('#tab-task .subnav [data-kind]').forEach((b) => b.classList.toggle('active', taskVue === 'liste' && b.dataset.kind === vueDeKind(taskKind)));
 }
 function changerVueTask(vue) {
   taskVue = vue;
@@ -43,6 +50,15 @@ function changerVueTask(vue) {
 poserVueTask();
 $$('#tab-task .subnav [data-vue="cockpit"]').forEach((b) => b.addEventListener('click', () => { changerVueTask('cockpit'); loadCockpit(); }));
 $$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => b.addEventListener('click', () => { changerVueTask('pipelines'); plAfficherListe(); }));
+/* LES PIPELINES SONT EXPÉRIMENTAUX (Réglages → Général) : leur sous-onglet n'apparaît qu'activés. Coupés pendant qu'on
+   les regarde, on revient à la liste des sessions. Appelé à chaque relecture de /api/status. */
+function poserPipelinesActifs(on) {
+  $$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => { b.hidden = !on; });
+  plActiver(on);
+  if (!on && taskVue === 'pipelines') changerVueTask('liste');
+}
+// Cachés jusqu'à la première réponse du serveur — sans toucher à la vue retenue, que cette réponse tranchera.
+$$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => { b.hidden = true; });
 // La pastille orange du menu (« à toi ») mène au cockpit : son clic remonte ensuite au bouton de Dev IA.
 const pastilleAToi = $('#navATOiTask');
 if (pastilleAToi) pastilleAToi.addEventListener('click', () => changerVueTask('cockpit'));
@@ -145,11 +161,25 @@ function captureTaskForms(racine = '#taskList') {
     });
     if (Object.keys(reponses).length || focus) state[`questions:${box.dataset.qtask}:${box.dataset.qtarget}`] = { reponses, focus };
   });
+  /* UN CHAMP LIBRE D'UNE CARTE (`data-garde-texte="<clé>"`, la raison d'un rejet de « couvert selon l'IA ») : son
+     texte, et le curseur s'il avait le focus. */
+  $$(`${racine} [data-garde-texte]`).forEach((el) => {
+    const actif = document.activeElement === el;
+    if (el.value || actif) state[`texte:${el.dataset.gardeTexte}`] = { v: el.value, focus: actif, debut: el.selectionStart, fin: el.selectionEnd };
+  });
   return state;
 }
 function restoreTaskForms(state, racine = '#taskList') {
   for (const [key, value] of Object.entries(state)) {
     if (key.startsWith('questions:')) { restaurerReponses(key, value, racine); continue; }
+    if (key.startsWith('texte:')) {
+      const el = $(`${racine} [data-garde-texte="${key.slice(6)}"]`);
+      if (!el) continue;
+      el.value = value.v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));   // l'état du bouton qui en dépend
+      if (value.focus) { el.focus(); try { el.setSelectionRange(value.debut, value.fin); } catch { /* champ sans sélection */ } }
+      continue;
+    }
     const i = key.indexOf(':');   // l'identifiant peut contenir un préfixe (« tg12 »)
     const f = $(`${racine} .mr-create[data-${key.slice(0, i)}="${key.slice(i + 1)}"]`);
     if (!f) continue;
@@ -218,6 +248,37 @@ document.addEventListener('click', (e) => {
   renderTasks();
 });
 
+/* LA SOURCE : tout, les dépôts de la forge, ou les dossiers de ce poste. N'a de sens que sous « Codage ». Mémorisé dans
+   le navigateur. */
+let filtreSource = 'toutes';
+try { filtreSource = localStorage.getItem('mergerie_task_source') || 'toutes'; } catch { /* ignore */ }
+if (!['toutes', 'forge', 'local'].includes(filtreSource)) filtreSource = 'toutes';
+function renderFiltreSource(montrer) {
+  const box = $('#taskSourceFiltre');
+  if (!box) return;
+  box.hidden = !montrer;
+  if (box.hidden) return;
+  const opts = [['toutes', 'task.source.all'], ['forge', 'task.source.forge'], ['local', 'task.source.local']];
+  box.innerHTML = opts.map(([v, k]) => `<button type="button" class="chip${filtreSource === v ? ' active' : ''}" data-task-source="${v}">${esc(tr(k))}</button>`).join('');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-task-source]');
+  if (!b) return;
+  filtreSource = b.dataset.taskSource;
+  try { localStorage.setItem('mergerie_task_source', filtreSource); } catch { /* ignore */ }
+  repartirTrancheTasks();
+  renderTasks();
+});
+/* Toujours là sous « Codage », même avec une seule source : « Dossiers locaux » est aussi le chemin vers la PREMIÈRE
+   session locale (sa liste vide propose de la créer) — l'ancien onglet le donnait, il ne doit pas disparaître avec lui. */
+const sourceEffective = () => filtreSource;
+// La saveur que « Nouvelle session » ouvre sous Codage : les dossiers locaux si c'est la vue choisie.
+const saveurNouvelleSession = () => (vueDeKind(taskKind) === 'code' && sourceEffective() === 'local' ? 'local' : vueDeKind(taskKind));
+/* Le tri commun des deux sources — celui du serveur pour chacune : ce qui tourne, puis le plus récent. */
+const cleTri = (t) => t.finished_at || t.created_at || '';
+const triSessions = (a, b) => ((b.status === 'running') - (a.status === 'running'))
+  || cleTri(b).localeCompare(cleTri(a)) || (b.id - a.id);
+
 /* « Les miennes » = ce que personne d'autre n'a écrit : une session sans auteur n'est jamais
    partie dans le dépôt, elle est donc à moi. */
 function duProprio(t) {
@@ -245,7 +306,29 @@ function revelerSession(id) {
   const t = allTasks.find((x) => x.id === Number(id));
   if (!t) return false;
   taskEpinglee = t.id;
+  // Une session sur dépôt, sous un filtre « Dossiers locaux » : on rend toutes les sources.
+  if (filtreSource === 'local' && t.kind !== 'explore') { filtreSource = 'toutes'; try { localStorage.setItem('mergerie_task_source', 'toutes'); } catch { /* ignore */ } }
   if (taskVisible(t)) { renderTasks(); return true; }
+  if (t.hidden && !showHiddenTasks) {
+    showHiddenTasks = true;
+    const cb = $('#taskShowHidden'); if (cb) cb.checked = true;
+    try { localStorage.setItem('aidevtools_show_hidden', '1'); } catch { /* ignore */ }
+  }
+  if (!duProprio(t)) { filtreProprio = 'toutes'; try { localStorage.setItem('mergerie_task_owner', 'toutes'); } catch { /* ignore */ } }
+  renderTasks();
+  return true;
+}
+
+// Même chose pour une session hors dépôt : la source « forge » la cachait aussi.
+function revelerSessionLocale(id) {
+  const t = localTasks.find((x) => x.id === Number(id));
+  if (!t) return false;
+  if (filtreSource === 'forge') { filtreSource = 'toutes'; try { localStorage.setItem('mergerie_task_source', 'toutes'); } catch { /* ignore */ } }
+  if (estAssistant(t) && !showAssistantTasks) {
+    showAssistantTasks = true;
+    const cb = $('#taskShowAssistant'); if (cb) cb.checked = true;
+    try { localStorage.setItem('mergerie_show_assistant', '1'); } catch { /* ignore */ }
+  }
   if (t.hidden && !showHiddenTasks) {
     showHiddenTasks = true;
     const cb = $('#taskShowHidden'); if (cb) cb.checked = true;
@@ -258,25 +341,30 @@ function revelerSession(id) {
 
 /* Combien de sessions le rangement retire de la vue. Affiché à côté de la case : une
    session qui disparaît sans laisser de trace se croit supprimée, et on la recrée. */
+// La case des conversations de l'assistant n'apparaît que s'il y en a : sans elles, elle n'aurait rien à dire.
+function reportAssistantCount(n) {
+  const box = $('#taskShowAssistantBox'); if (!box) return;
+  box.hidden = !n;
+  const nb = $('#taskAssistantCount'); if (nb) nb.textContent = n ? `(${n})` : '';
+}
 function reportHiddenCount(n) {
   const el = $('#taskHiddenCount');
   if (!el) return;
   el.textContent = n ? tr('task.hidden.count', { n, count: n }) : '';
 }
 
+$('#taskChantier') && $('#taskChantier').addEventListener('change', () => renderTasks());
 function renderTasks() {
   suivreFrises();
   renderFiltreProprio();
-  const isLocal = taskKind === 'local';
-  const isAsk = taskKind === 'ask';
-  const isRecur = taskKind === 'recur';
+  const vue = vueDeKind(taskKind);
+  const isAsk = vue === 'ask';
+  const isRecur = vue === 'recur';
   const el = $('#taskList');
-  const openForms = (isLocal || isAsk || isRecur) ? {} : captureTaskForms();
+  const openForms = (isAsk || isRecur) ? {} : captureTaskForms();
   poserVueTask();
-  // La barre d'outils (bouton « Nouvelle session ») reste visible pour tous les kinds —
-  // en local elle ouvre la MÊME modale que le codage. Seule la liste change.
-  el.hidden = isLocal || isAsk || isRecur;
-  $('#localPanel').hidden = !isLocal;
+  // La barre d'outils (bouton « Nouvelle session ») reste visible pour tous les kinds. Seule la liste change.
+  el.hidden = isAsk || isRecur;
   $('#askPanel').hidden = !isAsk;
   $('#recurPanel').hidden = !isRecur;
   $('#btnNewRecurExplore').hidden = !isRecur;
@@ -286,20 +374,25 @@ function renderTasks() {
   if (isRecur) { const x = $('#taskOwnerFiltre'); if (x) x.hidden = true; }
   // Un lot regroupe des merge requests : il n'a rien à faire sous le codage hors dépôt
   // ni sous l'exploration, qui ne produisent pas de MR.
-  $('#lotPanel').hidden = taskKind !== 'code';
-  $('#btnNewTaskLabel').textContent = KIND_LABEL[taskKind].btn;
-  $('#taskKindHint').textContent = KIND_LABEL[taskKind].hint;
+  const source = sourceEffective();
+  // Les lots regroupent des merge requests : rien à y faire sous « Dossiers locaux ».
+  $('#lotPanel').hidden = vue !== 'code' || source === 'local';
+  const saveur = saveurNouvelleSession();
+  $('#btnNewTaskLabel').textContent = KIND_LABEL[saveur].btn;
+  $('#taskKindHint').textContent = KIND_LABEL[saveur].hint;
+  renderFiltreSource(vue === 'code');
   /* Le champ de recherche est partagé par les quatre saveurs, mais son texte d'aide promettait
      « projet, branche, dossier » — trois choses qu'une question libre n'a pas. */
   const rech = $('#taskSearch');
   if (rech) rech.placeholder = tr(isAsk ? 'ask.search.ph' : 'task.search.ph');
 
-  const counts = { code: 0, explore: 0 };
+  // « Codage » compte les deux sources : ce sont des sessions de codage.
+  const locales = showAssistantTasks ? localTasks : localTasks.filter((t) => !estAssistant(t));
+  const counts = { code: locales.length, explore: 0 };
   allTasks.forEach((t) => { if (!t.local_task_id) counts[t.kind === 'explore' ? 'explore' : 'code'] += 1; });
   $('#kindCountAsk').textContent = questions.length;
   $('#kindCountCode').textContent = counts.code;
   $('#kindCountExplore').textContent = counts.explore;
-  $('#kindCountLocal').textContent = localTasks.length;
   $('#kindCountRecur').textContent = recurrencesListe.length;
   // Nés vides (`is-waiting`), comme ceux de Reviews : « 0 » pendant le chargement mentait.
   $$('#tab-task .subnav .seg-count.is-waiting').forEach((el) => el.classList.remove('is-waiting'));
@@ -308,35 +401,47 @@ function renderTasks() {
   const nav = $('#navCountTask');
   if (nav) {
     const pending = allTasks.filter((t) => t.status === 'new').length
-      + localTasks.filter((t) => t.status === 'new').length
+      + locales.filter((t) => t.status === 'new').length
       + questions.filter((q) => q.status === 'new').length;
     nav.textContent = pending;
     nav.hidden = !pending;
     nav.title = tr('task.nav.pending', { n: pending, count: pending });
   }
 
-  if (isLocal) { renderLocalTasks(); return; }
+  if (isAsk || isRecur) reportAssistantCount(0);
   if (isAsk) { renderQuestions(); return; }
   if (isRecur) { renderRecurrences(); return; }
 
   rendreComboFiltreAgent();
   const q = taskQuery();
+  /* Sous « Codage », les sessions hors dépôt s'ajoutent — sauf filtre d'agent (elles n'en ont pas) ou de source. */
+  const avecLocales = vue === 'code' && !agentFiltreSessions && source !== 'forge';
   const all = allTasks
-    .filter((t) => (t.kind === 'explore' ? 'explore' : 'code') === taskKind)
+    .filter((t) => (t.kind === 'explore' ? 'explore' : 'code') === vue)
+    .filter(() => !(vue === 'code' && source === 'local'))
     /* La session de validation d'une session hors dépôt vit sous elle (« Ouvrir sa session de validation ») : la liste ne
        la montre que quand on y vient par ce lien. */
     .filter((t) => !t.local_task_id || t.id === taskEpinglee)
     // Les runs d'UN agent : c'est ce que « Ses sessions » ouvre depuis sa carte.
-    .filter((t) => !agentFiltreSessions || Number(t.agent_id) === Number(agentFiltreSessions));
-  const visible = all.filter(taskVisible);
-  reportHiddenCount(all.length - visible.length);
-  const rows = visible.filter((t) => taskMatches(t, q, (t.targets || []).flatMap((x) => [x.project, x.branch])));
+    .filter((t) => !agentFiltreSessions || Number(t.agent_id) === Number(agentFiltreSessions))
+    .concat(avecLocales ? locales : [])
+    .sort(triSessions);
+  majFiltreChantier($('#taskChantier'), $('#taskChantierBox'), all);
+  const visible = all.filter(taskVisible).filter((t) => chantierFiltreAccepte($('#taskChantier').value, t.chantiers));
+  reportHiddenCount(all.length - all.filter(taskVisible).length);
+  reportAssistantCount(vue === 'code' && source !== 'forge' ? localTasks.filter(estAssistant).length : 0);
+  const rows = visible.filter((t) => taskMatches(t, q, t.dirs
+    ? (t.dirs || []).flatMap((d) => [d.path, d.dir_label, d.branch]).concat(t.branch || '')
+    : (t.targets || []).flatMap((x) => [x.project, x.branch])));
   if (!rows.length && q) {
     el.innerHTML = `<p class="muted">${tr('task.search.no-match', { q: esc(q) })}</p>`;
     return;
   }
   if (!rows.length) {
-    el.innerHTML = taskKind === 'code'
+    el.innerHTML = vue === 'code' && source === 'local'
+      ? emptyState({ icon: 'bot', title: tr('local.empty.title'), text: tr('local.empty.text'),
+        actions: [{ act: 'new-task', label: tr('task.kind.local.btn'), primary: true }] })
+      : vue === 'code'
       ? emptyState({ icon: 'bot', title: tr('task.empty.code.title'),
         text: tr('task.empty.code.text'),
         actions: [{ act: 'new-task', label: tr('task.kind.code.btn'), primary: true }] })
@@ -347,15 +452,16 @@ function renderTasks() {
   }
 
   friseHorloge();
-  const rangEpingle = taskEpinglee ? rows.findIndex((t) => t.id === taskEpinglee) : -1;
+  const rangEpingle = taskEpinglee ? rows.findIndex((t) => !t.dirs && t.id === taskEpinglee) : -1;
   if (rangEpingle >= taskLimite) taskLimite = Math.ceil((rangEpingle + 1) / TASK_TRANCHE) * TASK_TRANCHE;
   const montres = rows.slice(0, taskLimite);
   const reste = rows.length - montres.length;
-  el.innerHTML = montres.map((t) => (t.kind === 'explore' ? exploreCard(t) : codeCard(t))).join('')
+  el.innerHTML = montres.map((t) => (t.dirs ? localCard(t) : t.kind === 'explore' ? exploreCard(t) : codeCard(t))).join('')
     + (reste ? `<div class="task-plus"><button type="button" class="btn btn-sm" data-task-plus>${esc(tr('task.more', { n: Math.min(reste, TASK_TRANCHE), reste }))}</button></div>` : '');
   stagger('#taskList .card');
   wirePromptToggles('#taskList');
   wireTaskActions();
+  wireLocalTasks();
   restoreTaskForms(openForms);
 }
 

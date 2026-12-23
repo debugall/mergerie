@@ -96,6 +96,8 @@
                 <p class="muted" id="verifierRepoHint"></p>
                 <!-- La couverture PAR GROUPE : « teste tout le groupe backend », en worktree, et un
                      dépôt ajouté au groupe demain est couvert sans retoucher le vérificateur. -->
+                <!-- UN MODE POUR TOUT LE VÉRIFICATEUR (worktree ou in place), pas un par dépôt. -->
+                <div id="verifierModeBox" class="vr-mode-box"></div>
                 <div id="verifierGroupBox" class="verif-groupes"></div>
                 <div id="verifierRepoBox"></div>
                 <div id="verifierCommandsBlock">
@@ -426,6 +428,14 @@
             </div>
         </div>
 
+        <!-- LES FONCTIONS EXPÉRIMENTALES : ce qui évolue encore, à activer sur CE poste. Décoché, l'écran n'existe
+             pas et rien ne part tout seul. -->
+        <div class="form">
+            <h3 data-i18n="settings.experimental.titre">Fonctions expérimentales</h3>
+            <label class="inline-check"><input form="configForm" name="pipelines_enabled" type="checkbox" /> <span data-i18n="settings.lbl.pipelines-enabled">Pipelines : dessiner, lancer et suivre des enchaînements d'opérations</span>
+                <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.pipelines-enabled" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+        </div>
+
         <!-- ENREGISTRER, DEPUIS GÉNÉRAL AUSSI. Ce sous-onglet porte huit réglages de base (brief
              du matin, rétention, MR dormante, les quatre cases d'une nouvelle session…) et
              n'avait AUCUN bouton d'enregistrement : les champs appartiennent au formulaire
@@ -478,6 +488,7 @@
             <label class="inline-check"><input form="configForm" name="usage_share" type="checkbox" /> <span data-i18n="datasync.lbl.usage">Partager ma dépense IA (un total par jour)</span> <button type="button" class="hint" tabindex="-1" aria-label="Décoché, ce que coûte ton abonnement ne quitte pas ce poste. Coché, l'équipe voit un total par jour — jamais le détail par appel." data-tip="Décoché, ce que coûte ton abonnement ne quitte pas ce poste. Coché, l'équipe voit un total par jour — jamais le détail par appel." data-i18n-tip="datasync.tip.usage"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <div id="dataSyncState" class="muted"></div>
             <div id="dataSyncConflicts"></div>
+            <div id="dataSyncPolitique"></div>
             <!-- LES POSTES : une ligne par auteur du dépôt de données — sa dernière synchro, « silencieux »
                  au-delà du seuil ci-dessous. Un diagnostic de synchro (les données de qui sont périmées),
                  pas une présence (`src/data/postes.js`). -->
@@ -535,6 +546,21 @@
                 <label><span data-i18n="settings.security.password.current">Mot de passe maître actuel</span> <input type="password" name="mdp" autocomplete="current-password" required /></label>
                 <div class="form-actions"><button type="submit" class="btn btn-danger" data-i18n="settings.security.totp.disable-submit">Désactiver la 2FA</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
             </form>
+        </div>
+        <!-- « Oublier ce poste » (P8) : efface jetons, coffre et secrets de ce poste, puis liste les jetons à révoquer
+             côté forge (js/ecrans/reglages/securite.js). -->
+        <div class="form reglages-secu-bloc">
+            <h3 data-i18n="settings.security.forget.title">Oublier ce poste</h3>
+            <p class="muted" data-i18n="settings.security.forget.help">Efface de ce poste les jetons (forges, Jira, Confluence, plugins), le coffre et sa 2FA, et le secret des agents. Le travail (reviews, notes, sessions) reste. Les onglets ouverts se rechargeront. Les jetons restent valides sur les forges : la liste à révoquer s'affiche ensuite.</p>
+            <div class="form-actions"><button type="button" class="btn btn-danger" id="secuOublier"><span data-i18n="settings.security.forget.open">Oublier ce poste…</span></button></div>
+            <form id="secuFormOublier" class="reglages-secu-form" hidden>
+                <label><span data-i18n="settings.security.forget.confirm">Pour confirmer, tapez « oublier ce poste »</span> <input type="text" name="phrase" autocomplete="off" required /></label>
+                <div class="form-actions"><button type="submit" class="btn btn-danger" data-i18n="settings.security.forget.submit">Tout effacer</button><button type="button" class="btn" data-secu-annuler data-i18n="ui.cancel">Annuler</button></div>
+            </form>
+            <div id="secuOubliResultat" hidden>
+                <p data-i18n="settings.security.forget.done">Ce poste a tout oublié. Révoquez maintenant ces jetons sur leur forge :</p>
+                <ul id="secuOubliListe"></ul>
+            </div>
         </div>
         </div><!-- /sub-security -->
 
@@ -669,6 +695,8 @@
                 <button type="button" class="hint" tabindex="-1" aria-label="Un 2e appel IA après la review, qui alimente l'onglet Explication du rapport. Décoché : review seule (plus rapide, moins de tokens) — l'explication reste générable à la demande depuis le rapport." data-tip="Un 2e appel IA après la review, qui alimente l'onglet Explication du rapport. Décoché : review seule (plus rapide, moins de tokens) — l'explication reste générable à la demande depuis le rapport." data-i18n-tip="settings.tip.review-explain"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <label class="inline-check"><input form="configForm" name="review_check_findings" type="checkbox" /> <span data-i18n="settings.lbl.review-check">Contrôler chaque constat avant de noter</span>
                 <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-check"><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <label class="inline-check"><input form="configForm" name="review_security" type="checkbox" /> <span data-i18n="settings.lbl.review-security">Passe sécurité après la review</span>
+                <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-security"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <!-- LA CARTE DES ENTITÉS (sem) : un binaire externe, de CE poste, décoché d'office. « Tester »
                  refuse le `sem` de GNU Parallel, qui porte le même nom. -->
             <label class="inline-check"><input form="configForm" name="sem_enabled" type="checkbox" /> <span data-i18n="settings.lbl.sem-enabled">Joindre la carte des entités (sem) à la review</span>
@@ -856,11 +884,12 @@
         </div>
         <!-- LE REVIEWER, EMPORTÉ — une section à part, SOUS le formulaire : ce n'est pas un réglage qui
              s'enregistre, c'est un export de ce que le formulaire règle. Un skill Claude Code autonome qui
-             refait la même review sur la branche courante d'un dépôt. Un POST et une archive, comme la
+             refait la même review sur la branche courante d'un dépôt, et un second qui y fait tourner la boucle de
+             convergence. Un POST et une archive, comme la
              sauvegarde (reglages/skill-export.js). -->
         <section class="skill-export" aria-labelledby="skillExportTitle">
             <h3 id="skillExportTitle" data-i18n="settings.skill.section">Emporter le reviewer</h3>
-            <p class="muted" data-i18n="settings.skill.section.text">Un skill Claude Code autonome, un seul fichier, qui refait la même review — ce gabarit, ces règles, cette note — sur la branche courante de n’importe quel dépôt cloné, sans Mergerie.</p>
+            <p class="muted" data-i18n="settings.skill.section.text">Deux skills Claude Code autonomes : l’un refait la même review — ce gabarit, ces règles, cette note — sur la branche courante de n’importe quel dépôt cloné, sans Mergerie ; l’autre y fait tourner la boucle de convergence (review, correction, nouvelle review jusqu’au seuil).</p>
             <p class="form-actions skill-export-row">
                 <button type="button" id="btnSkillExport" class="btn"><svg class="ico"><use href="#i-download"/></svg><span data-i18n="settings.skill.btn">Exporter le reviewer en skill</span></button>
                 <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.skill.tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
@@ -922,6 +951,11 @@
                     <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.default-ask" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
                 <label class="inline-check"><input form="configForm" name="task_default_converge" type="checkbox" /> <span data-i18n="settings.lbl.default-converge">Converger après</span>
                     <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.default-converge" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+                <label class="inline-check"><input form="configForm" name="task_default_plan_first" type="checkbox" /> <span data-i18n="settings.lbl.default-plan-first">Planifier d'abord (sessions de codage)</span>
+                    <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.default-plan-first" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+                <!-- LES DÉCISIONS DE CHANTIER DANS UN PROMPT : un budget COMMUN à tous les chantiers d'une session. -->
+                <label><span data-i18n="settings.lbl.workspace-budget">Décisions de chantier dans un prompt, en caractères au plus</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.workspace-budget" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                    <input form="configForm" name="workspace_prompt_budget" type="number" min="200" max="20000" step="100" placeholder="2000" /></label>
             </div>
 
             <!-- CE QU'ON REDIT À CHAQUE SESSION SANS VOULOIR LE RETAPER. Le champ vit ici parce
@@ -1006,11 +1040,11 @@
         <div id="sub-plugins" class="subtab">
         <h2 data-i18n="plugins.settings.sub">Plugins</h2>
         <p class="muted" style="max-width:760px" data-i18n="plugins.intro">Un plugin ajoute un onglet, des actions, des tâches de fond — sans toucher au cœur.</p>
-        <div class="form-actions">
+        <div class="form-actions" id="pluginActions">
             <button type="button" class="btn" id="pluginRescan" data-i18n-title="plugins.rescan.title" title="Relit les dossiers de plugins"><svg class="ico"><use href="#i-refresh"/></svg><span data-i18n="plugins.rescan">Rescanner</span></button>
             <label class="inline-check"><input type="checkbox" id="pluginUninstallDeleteData" /> <span data-i18n="plugins.uninstall.delete-data">Supprimer aussi ses données à la désinstallation</span></label>
         </div>
-        <details class="plugin-install">
+        <details class="plugin-install" id="pluginInstall">
             <summary data-i18n="plugins.install.title">Installer un plugin</summary>
             <form id="pluginInstallForm" class="form" autocomplete="off">
                 <label class="inline-check"><input type="radio" name="source" value="path" checked /> <span data-i18n="plugins.install.source-path">Depuis un dossier local</span></label>

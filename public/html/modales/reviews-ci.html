@@ -1,0 +1,12 @@
+<!-- Modale : la CI de la forge d'une merge request — les jobs du dernier pipeline, le journal de l'un d'eux (ci-forge.js) -->
+<div id="ciModal" class="modal" hidden>
+    <div class="modal-box rv-ci-box" role="dialog" aria-labelledby="ciTitre">
+        <h3 id="ciTitre"><span data-i18n="mr.ci.title">CI de la forge</span> <span id="ciMrTitre" class="muted"></span></h3>
+        <div id="ciCorps"></div>
+        <div class="modal-actions">
+            <button type="button" id="ciRafraichir" class="btn"><svg class="ico"><use href="#i-refresh"/></svg><span data-i18n="mr.ci.refresh">Relire</span></button>
+            <span class="spacer"></span>
+            <button type="button" id="ciFermer" class="btn" data-i18n="ui.close">Fermer</button>
+        </div>
+    </div>
+</div>

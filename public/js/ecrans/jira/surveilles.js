@@ -206,8 +206,6 @@ function showJiraSub(sub) {
   $('#jiraSubWatch').hidden = sub !== 'watch';
   $('#jiraSubAnalysed').hidden = sub !== 'analysed';
   $('#jiraSubStats').hidden = sub !== 'stats';
-  $('#jiraSubPlan').hidden = sub !== 'plan';
-  if (sub === 'plan') chargerPlans();
   if (sub === 'watch') loadJiraWatch();
   if (sub === 'analysed') chargerAnalyses();
   if (sub === 'stats') chargerJiraStats();
@@ -298,6 +296,8 @@ $('#jiraList') && $('#jiraList').addEventListener('click', (e) => {
 surLeDetailJira('click', (e) => {
   const code = e.target.closest('[data-jiracode]');
   const hors = e.target.closest('[data-jiralocal]');
+  const ch = e.target.closest('[data-jirachantier]');
+  if (ch) { nouveauChantierDepuisEpic(ch.dataset.jirachantier, ch.dataset.jirachantierresume); return; }
   if (hors) { openLocalTaskForJira(hors.dataset.jiralocal).catch((err) => toast(explainError(err.message), true)); return; }
   if (code) { openTaskForJira(code.dataset.jiracode).catch((err) => toast(explainError(err.message), true)); return; }
   const img = e.target.closest('[data-jimg]'); if (!img) return; // vignettes ET images inline

@@ -15,6 +15,7 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { startApp, afficherMenusOptionnels } = require('./helpers/app');
+const { briefToutDeplie } = require('./helpers/brief');
 
 let chromium = null;
 let dispo = false;
@@ -75,6 +76,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
      atterrir sur Notes → Aujourd'hui, même si le dernier onglet consulté était un autre. */
   test('à la première ouverture du jour, l’application s’ouvre sur le brief', async () => {
     await page.goto(app.base);
+    await briefToutDeplie(page);
     await page.evaluate(() => {
       localStorage.setItem('aidevtools_tab', 'git');
       localStorage.removeItem('mergerie_brief_seen');   // le premier chargement l'a déjà posée
@@ -343,8 +345,8 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
     const barre = await page.locator('nav button[data-tab]').evaluateAll(
       (els) => els.map((e) => e.dataset.tab),
     );
-    assert.equal(barre.length, 8);
-    assert.deepEqual(barre, ['review', 'task', 'agents', 'notes', 'jira', 'git', 'dashboard', 'admin'],
+    assert.equal(barre.length, 9);
+    assert.deepEqual(barre, ['review', 'task', 'agents', 'notes', 'jira', 'chantiers', 'git', 'dashboard', 'admin'],
       'le cœur · ce que j’ai à faire · ma machine et son intégration · le méta (Docker, Jenkins, Liens : des plugins, absents tant qu’on ne les installe pas)');
 
     /* Les neuf premiers sur leur chiffre ; le DERNIER sur « 0 », faute de touche « 10 » — et

@@ -1,6 +1,7 @@
 'use strict';
 /* Ce qu’on fait d’une session finie : un suivi, une réponse, pousser, ouvrir la MR, la merger.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
+const decisionsChantier = require('../../notes/chantiers-decisions');
 const { app } = require('../app');
 const db = require('../../db');
 const localsession = require('../../data/localsession');
@@ -10,6 +11,7 @@ const i18n = require('../../core/i18n');
 const { t } = i18n;
 const jira = require('../../integrations/jira');
 const notify = require('../../core/notify');
+const { noterMerge } = require('../../data/mr-merge');
 const notes = require('../../notes/notes');
 const jobs = require('../../jobs');
 const forge = require('../../forge');
@@ -93,9 +95,13 @@ app.post('/api/tasks/:id/approve-plan', wrap((req, res) => {
   const tache = taskById(Number(req.params.id));
   if (!tache) throw new Error(t('err.session-introuvable'));
   const voulues = normalizeTargetIds(tache.id, req.body && req.body.targets);
-  const planifiees = db.prepare("SELECT id FROM task_target WHERE task_id = ? AND status = 'planned'").all(tache.id)
+  const aApprouver = db.prepare("SELECT id FROM task_target WHERE task_id = ? AND status = 'planned'").all(tache.id)
     .map((x) => x.id).filter((id) => !voulues || voulues.includes(id));
-  if (!planifiees.length) { const e = new Error(t('err.plan-rien-a-approuver')); e.code = 'BUSY'; throw e; }
+  if (!aApprouver.length) { const e = new Error(t('err.plan-rien-a-approuver')); e.code = 'BUSY'; throw e; }
+  // Déjà approuvé, en attente de son tour : un second clic ne le remet pas en file.
+  const enFile = jobs.approbationsEnFile('task', tache.id);
+  const planifiees = aApprouver.filter((id) => !enFile.has(id));
+  if (!planifiees.length) { const e = new Error(t('err.plan-deja-en-file')); e.code = 'BUSY'; throw e; }
   const instruction = String((req.body && req.body.instruction) || '').trim();
   const encore = db.prepare(`SELECT COUNT(*) c FROM task_target WHERE task_id = ? AND status = 'planned' AND id NOT IN (${planifiees.map(() => '?').join(',')})`).get(tache.id, ...planifiees).c;
   if (!encore) notes.fermerTodoAuto('session_question', tache.id);
@@ -206,6 +212,8 @@ app.post('/api/tasks/:id/targets/:tid/answer', wrap((req, res) => {
   // le moindre rechargement ré-affiche le formulaire (déjà répondu). Passage direct en running.
   db.prepare("UPDATE task_target SET questions_json = ?, status = 'running', last_error = NULL, updated_at = ? WHERE id = ?")
     .run(JSON.stringify(qs), new Date().toISOString(), tg.id);
+  // Les réponses cochées « Garder comme décision du chantier » — la passe qui reprend les reçoit déjà.
+  decisionsChantier.depuisReponses('task', Number(req.params.id), qs, req.body && req.body.keep, (tache && tache.uid) || req.params.id);
   /* La todo posée par l'outil se referme ici — mais SEULEMENT si plus aucun projet de la
      session n'attend : sur une session multi-dépôts, répondre au premier ne solde pas le
      travail, et une todo cochée trop tôt fait oublier les quatre autres. */
@@ -330,6 +338,8 @@ app.post('/api/tasks/:id/targets/:tid/merge', wrap(async (req, res) => {
     const linked = db.prepare('SELECT * FROM mr WHERE repo_id = ? AND iid = ?').get(tg.repo_id, eff.iid);
     if (linked) {
       db.prepare('UPDATE mr SET closed_seen = 1 WHERE id = ?').run(linked.id);
+      if (merged.merge_commit_sha) db.prepare('UPDATE mr SET merge_commit_sha = COALESCE(merge_commit_sha, ?) WHERE id = ?').run(merged.merge_commit_sha, linked.id);
+      noterMerge(linked.id, merged.merged_at || now);   // la date, et l'événement `mr.merged` (déclencheurs de pipeline)
       db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)')
         .run('mr_merged', linked.iid, tg.project, linked.author || '', linked.title || '', now);
       notify.push('mr_merged', { mr_id: linked.id, iid: linked.iid, project: tg.project, title: linked.title || '', mine: true });
@@ -339,6 +349,7 @@ app.post('/api/tasks/:id/targets/:tid/merge', wrap(async (req, res) => {
 }));
 // B6 : symétrique de /mrs/:id/clear-error — sinon l'erreur d'une tâche revient à chaque refresh.
 app.post('/api/tasks/:id/clear-error', wrap((req, res) => {
-  db.prepare('UPDATE task SET last_error = NULL WHERE id = ?').run(Number(req.params.id));
+  const r = db.prepare('UPDATE task SET last_error = NULL WHERE id = ?').run(Number(req.params.id));
+  if (!r.changes) return res.status(404).json({ error: t('err.session-introuvable') });
   res.json({ ok: true });
 }));

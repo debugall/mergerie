@@ -4,7 +4,17 @@
    de l'écran. Sous 900 px, les deux colonnes s'empilent. */
 .atl-intro { max-width: var(--w-lecture); }
 /* Un onglet par dépôt ouvert : le nom, la branche, les pastilles (● en cours, ⚠ conflit, ↑ pas poussé). */
-.atl-depots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+/* FIGÉE EN HAUT quand la page défile : sous l'en-tête collant (et la part encore visible des bandeaux), ou en haut de
+   la fenêtre « Dépôts locaux », qui défile elle-même. Fond opaque : ce qui passe dessous ne transparaît pas. Sa hauteur
+   (`--atl-depots-h`, mesurée par atelier-depots.js : la barre passe à la ligne avec beaucoup de dépôts) cale le
+   détail juste en dessous. */
+.atl-zone { --atl-haut: calc(var(--header-h, 56px) + var(--bandeaux-h, 0px)); }
+.atl-fenetre-corps .atl-zone { --atl-haut: -12px; }   /* le haut de la fenêtre, padding compris */
+.atl-depots {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; padding: 6px 0;
+  position: sticky; top: var(--atl-haut); z-index: calc(var(--z-entete) - 1); background: var(--bg);
+  border-bottom: 1px solid var(--line-soft);
+}
 .atl-depot { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
 .atl-depot.active { border-color: var(--accent); background: var(--panel); box-shadow: inset 0 -2px 0 var(--accent); }
 .atl-depot-nom { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 4px 5px 10px; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
@@ -53,7 +63,11 @@
 .atl-grille { display: grid; grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr); gap: 14px; align-items: start; }
 .atl-plein { grid-column: 1 / -1; }
 .atl-liste, .atl-detail { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 10px 12px; min-width: 0; }
-.atl-detail { position: sticky; top: calc(var(--bandeaux-h, 0px) + 8px); max-height: calc(100vh - var(--bandeaux-h, 0px) - var(--footer-h, 0px) - 24px); overflow: auto; }
+.atl-detail {
+  position: sticky; top: calc(var(--atl-haut) + var(--atl-depots-h, 0px) + 8px); overflow: auto;
+  max-height: calc(100vh - var(--atl-haut) - var(--atl-depots-h, 0px) - var(--footer-h, 0px) - 24px);
+}
+.atl-fenetre-corps .atl-detail { max-height: calc(100vh - 4vh - 80px - var(--atl-depots-h, 0px)); }
 .atl-vide { padding: 12px 0; margin: 0; }
 
 .atl-barre { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -69,6 +83,13 @@
 .atl-groupe h4 { margin: 10px 0 4px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .atl-fichiers, .atl-stashs, .atl-commits { list-style: none; margin: 0; padding: 0; }
 .atl-fichier { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: var(--r-sm); }
+/* Groupement par dossier : l'arbre se lit au retrait, le dossier se coche comme un fichier. */
+.atl-par-dossier .atl-fichier, .atl-dossier { padding-left: calc(4px + var(--atl-prof, 0) * 18px); }
+.atl-dossier { display: flex; align-items: center; gap: 6px; padding-top: 3px; padding-bottom: 3px; padding-right: 4px; font-size: var(--fs-sm); }
+.atl-dossier-nom { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+.atl-dossier-nom code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.atl-dossier-n { font-size: var(--fs-xs); }
+.atl-par-dossier-btn[aria-pressed="true"] { background: var(--panel2); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line); }
 .atl-fichier:hover, .atl-stash:hover, .atl-commit-ligne:hover { background: var(--hover); }
 .atl-fichier.active, .atl-stash.active, .atl-commit-ligne.active { background: var(--panel2); box-shadow: inset 3px 0 0 var(--accent); }
 .atl-ouvrir { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 3px 2px; cursor: pointer; }
@@ -93,6 +114,7 @@
 .atl-detail-actions { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .atl-diff .ln-comment { display: none; }
 .atl-diff .difflines { font-size: var(--fs-xs); }
+.atl-diff-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
 .atl-diff-fichier { border: 1px solid var(--line-soft); border-radius: var(--r-sm); margin: 6px 0; }
 .atl-diff-fichier summary { cursor: pointer; padding: 4px 8px; background: var(--panel2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .atl-confirm-liste { margin: 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: var(--fs-sm); }
@@ -125,7 +147,7 @@
   .atl-grille, .atl-ajout { grid-template-columns: minmax(0, 1fr); }
   .atl-fenetre { padding: 0; }
   .atl-fenetre-aide { display: none; }
-  .atl-detail { position: static; max-height: none; }
+  .atl-detail, .atl-fenetre-corps .atl-detail { position: static; max-height: none; }
   .atl-tete-actions { margin-left: 0; }
 }
 
@@ -215,6 +237,19 @@
 .atl-contenant { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s-2) / 2); }
 .atl-contenant:empty { display: none; }
 .atl-commit-ligne .atl-contenant { margin-top: calc(var(--s-2) / 2); }
+/* Squasher : une case par commit, la barre de sélection au-dessus, le panneau dans la colonne de détail. */
+.atl-commit-ligne { display: flex; align-items: flex-start; }
+.atl-commit-ligne .atl-log-coche { margin: 9px 0 0 6px; flex: none; }
+.atl-log-sel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.atl-sq { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.atl-sq h4 { margin: 0; }
+.atl-sq-liste { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.atl-sq-liste li { display: flex; gap: 8px; align-items: baseline; font-size: var(--fs-sm); }
+.atl-sq-message { width: 100%; min-height: 9em; font-family: var(--ff-mono); font-size: var(--fs-sm); }
+.atl-sq-pousses { padding: 8px 10px; border: 1px solid var(--amber); border-radius: var(--r-sm); background: color-mix(in srgb, var(--amber) 10%, transparent); color: var(--amber-text); font-size: var(--fs-sm); }
+.atl-sq-pousses p { margin: 0 0 6px; display: flex; gap: 6px; align-items: flex-start; }
+.atl-sq-forcer { display: flex; gap: 6px; align-items: center; color: var(--text); }
+.atl-sq-pied { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 .atl-branche { display: inline-flex; align-items: center; gap: calc(var(--s-2) / 2); color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
 .atl-branche .ico { width: 11px; height: 11px; flex-basis: 11px; }
 .atl-branche.is-pointe { font-weight: var(--fw-sem); background: color-mix(in srgb, var(--green) 14%, transparent); }
@@ -222,3 +257,36 @@
 .atl-contenant-detail { flex-direction: column; align-items: flex-start; flex-basis: 100%; width: 100%; margin-top: calc(var(--s-2) / 2); }
 .atl-contenant-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s-2) / 2); font-size: var(--fs-sm); }
 .atl-ailleurs { color: var(--amber-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
+
+/* ---------- Sous-modules : une carte par sous-module, sur toute la largeur ---------- */
+.atl-sms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.atl-sm { border: 1px solid var(--line-soft); border-radius: var(--r-md); padding: 8px 10px; background: var(--panel2); }
+.atl-sm-tete { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.atl-sm-chemin { font-weight: var(--fw-sem); }
+.atl-sm-url { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 160px; }
+.atl-sm-etat.atl-sm-a-jour { color: var(--green-text); }
+.atl-sm-etat.atl-sm-pointeur, .atl-sm-retard { color: var(--accent); border-color: var(--accent); }
+.atl-sm-etat.atl-sm-modifie { color: var(--red-text); border-color: var(--red); }
+.atl-sm-infos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 8px 0; font-size: var(--fs-sm); }
+.atl-sm-infos dt { color: var(--muted); }
+.atl-sm-infos dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atl-sm-note { margin: 6px 0; }
+.atl-sm-gestes, .atl-sm-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.atl-sm-form { margin-top: 8px; }
+.atl-sm-form .combo { flex: 0 1 320px; }
+
+/* ===== Onglet Assistant : un fil de conversation, la sortie de l'agent en direct, une zone de saisie. ===== */
+.atl-ia { display: flex; flex-direction: column; gap: 10px; max-width: var(--w-lecture); }
+.atl-ia-barre { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.atl-ia-note { margin: 0; font-size: var(--fs-xs); }
+.atl-ia-fil { display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
+.atl-ia-tour { display: flex; flex-direction: column; gap: 6px; }
+.atl-ia-moi { align-self: flex-end; max-width: 85%; padding: 6px 10px; border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--accent); white-space: pre-wrap; word-break: break-word; }
+.atl-ia-rep { padding: 2px 4px; }
+.atl-ia-envoye summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); }
+.atl-ia-envoye pre, .atl-ia-direct { margin: 0; max-height: 240px; overflow: auto; padding: 8px 10px; border-radius: var(--r-sm); background: var(--code-bg); color: var(--code-text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xs); white-space: pre-wrap; word-break: break-word; }
+.atl-ia-attente { font-size: var(--fs-xs); }
+.atl-ia-saisie { display: flex; flex-direction: column; gap: 6px; }
+.atl-ia-saisie textarea { width: 100%; resize: vertical; font: inherit; }
+.atl-ia-gestes { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.atl-ia-astuce { margin-right: auto; font-size: var(--fs-xs); }

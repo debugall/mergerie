@@ -1,4 +1,5 @@
 'use strict';
+// @expose reposOptions, brancheComboHtml, brancherCombosBranche
 /* PRÉCISION TECHNIQUE D'UN TICKET — la section « Précision technique » du détail Jira.
  *
  * Un ticket écrit par un PO dit le quoi, jamais le où ni le comment. Ici : on choisit des

@@ -18,6 +18,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { briefToutDeplie } = require('./helpers/brief');
 
 const { dispo } = navigateurDispo();
 
@@ -173,6 +174,7 @@ describe('Croisements de merge requests', () => {
       page = await navigateur.newPage({ viewport: { width: 1500, height: 950 } });
       page.on('pageerror', (e) => erreurs.push(e.message));
       await page.goto(app.base);
+      await briefToutDeplie(page);
       await page.locator('nav button[data-tab="review"]').click();
       await page.locator(`#toReviewList .card[data-id="${ids[1]}"]`).waitFor({ state: 'visible' });
     });

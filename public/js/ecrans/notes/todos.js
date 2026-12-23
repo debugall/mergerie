@@ -110,6 +110,7 @@ document.addEventListener('click', async (e) => {
       $$('#gitExploreRepoBox .git-multi-pick:checked').forEach((x) => { x.checked = false; });
       c.checked = true;
       gitExploreMajCompte();   // cocher par le code ne déclenche pas `change`
+      selectionMaj($('#gitExploreRepoBox'));
     }
     const go = $('#gitExploreGo');
     if (go) go.click();
@@ -316,7 +317,7 @@ async function todoQuickAdd() {
   if (court.priority) body.priority = court.priority;
   if (court.due_at) body.due_at = court.due_at;
   if (court.link_kind) {
-    const ref = court.link_kind === 'mr' ? idMrDepuisIid(court.link_ref) : court.link_ref;
+    const ref = court.link_kind === 'mr' ? await idMrDepuisIid(court.link_ref) : court.link_ref;
     if (ref) { body.link_kind = court.link_kind; body.link_ref = ref; } else body.title = titre;
   }
   try {

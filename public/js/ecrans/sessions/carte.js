@@ -108,8 +108,10 @@ function taskHead(t) {
       ${t.agent_name ? `<span class="tag tag-agent" title="${esc(tr('agents.card.ran-by'))}">${svgIco('zap')} ${esc(t.agent_name)}</span>` : ''}
       ${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}
       ${t.spec_key ? `<button type="button" class="tag task-spec" data-spec-open="${esc(t.spec_key)}" title="${esc(tr('task.card.spec-title', { key: t.spec_key }))}">${svgIco('tag')} ${esc(tr('task.card.spec', { key: t.spec_key }))}</button>` : ''}
+      ${/* Le ticket connu de la session (création, spec, branche ou MR) : un lien vers Jira, rien sans URL configurée. */''}
+      ${t.ticket_url && t.ticket_key ? `<a class="tag task-jira" href="${esc(safeUrl(t.ticket_url))}" target="_blank" rel="noopener noreferrer" title="${esc(tr('mr.link.ticket-title'))}">${svgIco('tag')} ${esc(t.ticket_key)} ↗</a>` : ''}
       ${t.triggered_by === 'schedule' ? `<span class="tag" title="${esc(tr('agents.card.by-schedule'))}">${svgIco('clock')}</span>` : ''}
-      ${badgeProgrammation(t, '')}${badgeRecurrence(t)}${plBadgeSession(t)}
+      ${badgeProgrammation(t, '')}${badgeRecurrence(t)}${plBadgeSession(t)}${chantierPastillesHtml(t.chantiers)}${t.workspace_decisions_sent ? `<span class="tag" title="${esc(tr('chantier.ui.transmises-titre'))}">${esc(tr('chantier.ui.transmises', { n: t.workspace_decisions_sent, count: t.workspace_decisions_sent }))}</span>` : ''}
       ${/* La session de validation d'une session hors dépôt : la porte retour vers elle. */''}
       ${t.local_task_id ? `<button type="button" class="tag task-validation-locale" data-local-origine="${t.local_task_id}" title="${esc(tr('task.chaine.local-open'))}">${svgIco('doc')} ${esc(tr('task.chaine.local-of', { id: t.local_task_id }))}</button>` : ''}
       ${/* Chez tout le monde, ou à soi : la question se pose d'un coup d'œil, comme pour une
@@ -281,6 +283,9 @@ function codeCard(t) {
   ], [
     `<button class="btn btn-icon btn-sm" data-tedit="${t.id}" title="${tr('task.title.edit')}"><svg class="ico"><use href="#i-edit"/></svg></button>`,
     `<button class="btn btn-icon btn-sm" data-tcopy="${t.id}" title="${esc(tr('task.title.duplicate'))}"><svg class="ico"><use href="#i-copy"/></svg></button>`,
+    // Rejouer (`rejeu.js`) : le même prompt initial, sur le commit de départ, avec un autre agent ou modèle.
+    t.kind === 'code' && rejouable(t.targets)
+      ? `<button class="btn btn-icon btn-sm" data-treplay="${t.id}" title="${esc(tr('task.title.replay'))}"><svg class="ico"><use href="#i-refresh"/></svg></button>` : '',
     `<button class="btn btn-icon btn-sm" data-trecur="${t.id}" title="${esc(tr('recur.title.make'))}"><svg class="ico"><use href="#i-repeat"/></svg></button>`,
     shareBtn('task', t),
     hideBtn('task', t),

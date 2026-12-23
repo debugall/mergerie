@@ -40,10 +40,11 @@ function applyKindToModal(kind) {
   const sr = $('#taskScheduleRow'); if (sr) sr.hidden = isAsk;
   majVisibiliteRepetition();   // Répéter : codage et exploration, à la création
   /* L'accordéon « Avancé » ne s'affiche que s'il lui reste quelque chose : une question libre
-     n'a ni session d'agent, ni message de commit, ni question à poser. */
+     n'a ni session d'agent ni message de commit. */
   const av = $('#taskAdvanced'); if (av) { av.hidden = isAsk; av.open = false; }   // replié à chaque ouverture
-  // La case « l'IA peut poser une question » vit hors de l'accordéon, pour les trois saveurs à cible.
-  const aq = $('#taskAskQuestionsRow'); if (aq) aq.hidden = isAsk;
+  // La case « l'IA peut poser une question » vit hors de l'accordéon, pour les quatre saveurs : une question
+  // libre aussi peut manquer d'une précision avant de répondre.
+  const aq = $('#taskAskQuestionsRow'); if (aq) aq.hidden = false;
   // « Planifier d'abord » : les deux saveurs qui codent — sur dépôt, et hors dépôt (câblée dans son propre envoi).
   const pf = $('#taskPlanFirstRow'); if (pf) pf.hidden = kind !== 'code' && !isLocal;
   majCaseCommune();
@@ -66,9 +67,9 @@ function applyKindToModal(kind) {
   /* « Partager avec l'équipe » vaut pour LES TROIS SAVEURS — une question libre se partage
      comme une session de codage —, mais seulement quand il y a une équipe. */
   majCasePartageSession();
-  /* Le combo Agent est MASQUÉ hors dépôt et en question libre — un profil parle de dépôts, et
-     il n'y en a pas. Le champ reste dans le formulaire unique : il est simplement ignoré là. */
-  const agRow = $('#taskAgentRow'); if (agRow) agRow.hidden = isLocal || isAsk;
+  /* La ligne Agent : seulement quand un agent porte la session, jamais hors dépôt ni en question libre — un profil
+     parle de dépôts, et il n'y en a pas. La connaissance jointe suit (masquée pour un run d'agent). */
+  majLigneAgentSession();
   const skRow = $('#taskSkillsRow'); if (skRow) skRow.hidden = isAsk;
   const ta = $('#taskForm').prompt;
   ta.placeholder = isAsk ? tr('ask.prompt-ph')
@@ -199,8 +200,9 @@ async function defautsSession() {
       ask_questions: vrai(c.task_default_ask_questions),
       notify_jira: vrai(c.task_default_notify_jira),
       converge_after: vrai(c.task_default_converge),
+      plan_first: vrai(c.task_default_plan_first),
     };
-  } catch { taskDefauts = { auto_push: false, ask_questions: false, notify_jira: false, converge_after: false }; }
+  } catch { taskDefauts = { auto_push: false, ask_questions: true, notify_jira: false, converge_after: false, plan_first: false }; }
   return taskDefauts;
 }
 /* Posés APRÈS `f.reset()` et seulement sur une session NEUVE : rouvrir une session existante
@@ -210,7 +212,9 @@ async function appliquerDefautsSession(f) {
   /* Hors dépôt, le git se décide à chaque session : un push coché par défaut, sans branche, en
      exigerait une avant de pouvoir créer la moindre session. */
   const git = taskKind === 'local' ? ['auto_push', 'converge_after'] : [];
-  for (const [k, v] of Object.entries(d)) { if (f[k] && v && !git.includes(k)) f[k].checked = true; }
+  // « Planifier d'abord » ne vaut que pour le codage (sur dépôt ou hors dépôt) : l'exploration ne le montre pas.
+  const exclus = taskKind === 'code' || taskKind === 'local' ? git : [...git, 'plan_first'];
+  for (const [k, v] of Object.entries(d)) { if (f[k] && v && !exclus.includes(k)) f[k].checked = true; }
   majLienVerifPush();
 }
 /* HORS DÉPÔT, LE GIT EST FACULTATIF ET COMMENCE PAR UN NOM DE BRANCHE. Sans lui, le formulaire reste ce
@@ -313,9 +317,11 @@ document.addEventListener('click', (e) => {
 
 async function openTaskModal(kind = taskKind) {
   editingTaskId = null; launchAfterCreate = false; cleJiraDeLaSession = null; forcePushCreation = false;
+  oublierRejeu();
   /* A18 — un essai n'est valable que pour LA session qu'on ouvre : sans cet oubli, la suivante
      repartirait avec un profil que personne n'a redemandé (le piège des skills cochés, §5.6). */
   essaiAgent = null;
+  oublierAgentSession();   // une session neuve est ordinaire : un agent se pose APRÈS, par qui l'a lancé
   const bandeauEssai = $('#taskAgentEssai');
   if (bandeauEssai) bandeauEssai.hidden = true;
   const f = $('#taskForm');
@@ -336,6 +342,32 @@ async function openTaskModal(kind = taskKind) {
   f.prompt.focus();
 }
 
+/* LA SOURCE, DANS LA FENÊTRE : codage sur un dépôt de la forge ou dans un dossier de ce poste. Montrée à la création
+   d'une session de codage seulement — une édition garde sa source, l'exploration et la question n'en ont pas. */
+function majSourceModale(kind) {
+  const box = $('#taskSourceSwitch');
+  if (!box) return;
+  box.hidden = !!editingTaskId || !['code', 'local'].includes(kind) || repetitionActive();
+  $$('[data-task-source-modale]', box).forEach((b) => {
+    const actif = b.dataset.taskSourceModale === kind;
+    b.classList.toggle('active', actif);
+    b.setAttribute('aria-pressed', actif ? 'true' : 'false');
+  });
+}
+// Changer de source rouvre la fenêtre dans l'autre saveur, avec le titre et la demande déjà écrits.
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-task-source-modale]');
+  if (!b || b.classList.contains('active')) return;
+  const f = $('#taskForm');
+  const garde = { label: f.label.value, prompt: f.prompt.value };
+  try {
+    await openTaskModal(b.dataset.taskSourceModale);
+  } catch (err) { toast(explainError(err.message), true); return; }
+  f.label.value = garde.label;
+  f.prompt.value = garde.prompt;
+  f.prompt.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
 // Depuis une MR : session de codage sur la branche de la MR, créée ET lancée.
 /* Affiche la modale de session. Passe obligé de TOUS les points d'entrée (nouvelle session,
    depuis une MR, depuis un ticket, édition) : la mention sous le champ « identifiant de session »
@@ -352,6 +384,9 @@ function showTaskModal() {
   if (hint) delete hint.dataset.keep;
   majVisibiliteRepetition();   // l'édition d'une session ordinaire n'a pas de « Répéter »
   majBoutonChaine();           // « Enregistrer et démarrer la chaîne » : l'édition qui le permet, aucune autre ouverture
+  majChampChantier();          // le champ « Chantier » : la préselection de l'appelant, ou vide
+  majChampConnaissance();      // la connaissance jointe : vide ; une édition la repose après
+  majSourceModale(taskKind);   // la bascule dépôts / dossiers locaux : à la création d'une session de codage seulement
   $('#taskModal').hidden = false;
   majCroisementsSession();   // ce que les dépôts cochés portent comme MR ouvertes
 }

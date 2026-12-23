@@ -33,7 +33,29 @@ function planVerifSuivre() {
   planVerifMinuteur = setTimeout(() => { if (visible()) planVerifCharger(); }, 2000);
 }
 
-const planVerifRefHtml = (c) => `<span class="pv-ref">${svgIco(c.tag ? 'tag' : 'branch')}<span class="pv-ref-projet">${esc(c.project)}</span><code>${esc(c.tag || c.branch || '')}</code></span>`;
+/* Les dépôts d'une préparation : un tableau Dépôt · Branche, REPLIÉ par défaut derrière « N projets » — une
+   préparation de trente dépôts ne pousse plus ses vérificateurs hors de l'écran. « Copier » le met dans le
+   presse-papiers (tableau pour Teams, texte tabulé pour un tableur). Un tag se lit dans la colonne Branche, avec
+   son icône. Le dépliage survit à la relecture toutes les deux secondes (`ouverts.depots`). */
+function planVerifDepotsHtml(p, ouvert) {
+  const n = p.targets.length;
+  const lignes = p.targets.map((c) => `<tr><td class="pv-depot">${esc(c.project)}</td>
+      <td class="pv-depot-ref">${svgIco(c.tag ? 'tag' : 'branch')}<code>${esc(c.tag || c.branch || '')}</code></td></tr>`).join('');
+  return `<details class="pv-depots"${ouvert ? ' open' : ''}><summary>${esc(tr('git.verif.repos-n', { n, count: n }))}</summary>
+      <div class="pv-depots-corps">
+        <table class="pv-depots-table"><thead><tr><th>${esc(tr('git.verif.col.repo'))}</th><th>${esc(tr('git.verif.col.branch'))}</th></tr></thead>
+          <tbody>${lignes}</tbody></table>
+        <button type="button" class="btn btn-sm" data-pvcopy="${p.id}" title="${esc(tr('git.verif.copy-repos-title'))}">${svgIco('copy')} ${esc(tr('ui.copy'))}</button>
+      </div></details>`;
+}
+
+function planVerifCopierDepots(id, btn) {
+  const p = planVerifPlans.find((x) => x.id === id); if (!p) return;
+  const tableau = gitTableauExport([tr('git.verif.col.repo'), tr('git.verif.col.branch')],
+    p.targets.map((c) => [{ html: esc(c.project), text: c.project }, { html: esc(c.tag || c.branch || ''), text: c.tag || c.branch || '' }]));
+  const n = p.targets.length;
+  return gitCopierTableau(tableau, tr('git.verif.repos-copied', { n, count: n }), btn);
+}
 
 /* Ce qu'on sait d'une étape : le badge du verdict (qui ouvre le rapport), l'attente, ou le refus. */
 function planVerifEtatHtml(s) {
@@ -63,27 +85,72 @@ const planVerifLigneHtml = ({ rang, nom, etat, action, classe = '', attrs = '' }
 // Un lancement de l'historique : ses étapes, dans le même gabarit de ligne.
 const planVerifRunHtml = (run, titre) => `<div class="pv-run"><div class="pv-run-head">${esc(titre)}</div>
   <ol class="pv-table">${run.steps.map((s, i) => planVerifLigneHtml({
-    rang: `${i + 1}`, nom: s.verifier_name || '?', etat: planVerifEtatHtml(s), action: planVerifBoutonEtape(run, s, i),
+    rang: `${i + 1}`, nom: s.verifier_name || '?', etat: `${planVerifEtatHtml(s)} ${planVerifDureeHtml(s)}`, action: planVerifBoutonEtape(run, s, i),
     classe: 'pv-step', attrs: ` data-etat="${esc(s.etat)}"`,
   })).join('')}</ol></div>`;
 
+/* LA DERNIÈRE EXÉCUTION DE CHAQUE VÉRIFICATEUR, tous lancements confondus. « Lancer seul » ouvre un
+   lancement où les autres sont « non lancés » : lire le seul dernier lancement les montrait jamais
+   lancés alors qu'ils avaient tourné la veille. On prend, pour la n-ième occurrence d'un vérificateur
+   dans la préparation, l'étape partie le plus récemment (`lance_at`) parmi les n-ièmes occurrences
+   de chaque lancement. */
+function planVerifDernieres(p) {
+  const occ = new Map();
+  return p.verifiers.map((v) => {
+    const n = occ.get(v.id) || 0; occ.set(v.id, n + 1);
+    let mieux = null;
+    for (const run of p.runs) {
+      let vu = 0;
+      const k = run.steps.findIndex((s) => s.verifier_id === v.id && vu++ === n);
+      const s = k >= 0 ? run.steps[k] : null;
+      if (!s || !s.lance_at) continue;
+      if (!mieux || s.lance_at > mieux.s.lance_at) mieux = { run, s, k };
+    }
+    return mieux;
+  });
+}
+
+/* « 42 s », « 3 min 12 s », « 1 h 05 min » : une durée d'exécution se lit d'un coup d'œil. */
+function planVerifDuree(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ${String(s % 60).padStart(2, '0')} s`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}
+/* Finie : du départ à la fin de sa vérification. En cours : depuis son départ (la carte se relit toutes les
+   deux secondes). Refusée ou en attente : pas de durée — rien n'a tourné. */
+function planVerifDureeHtml(s) {
+  if (!s || !s.lance_at || !s.verification) return '';
+  const fin = s.termine_at ? new Date(s.termine_at) : (s.etat === 'running' ? new Date() : null);
+  if (!fin) return '';
+  const ms = fin - new Date(s.lance_at);
+  if (!(ms >= 0)) return '';
+  const cle = s.termine_at ? 'git.verif.duration' : 'git.verif.duration-running';
+  return `<span class="muted pv-duree" title="${esc(tr('git.verif.duration-title'))}">${esc(tr(cle, { d: planVerifDuree(ms) }))}</span>`;
+}
+const planVerifDateHtml = (s) => (s && s.lance_at
+  ? `<span class="muted pv-date" title="${esc(tr('git.verif.launched-at-title'))}">${esc(fmtDateHour(s.lance_at))}</span>${planVerifDureeHtml(s)}` : '');
+
 function planVerifTableHtml(p, dernier) {
   const pris = new Set();
+  const dernieres = planVerifDernieres(p);
   const lignes = p.verifiers.map((v, i) => {
-    const k = dernier ? dernier.steps.findIndex((s, j) => !pris.has(j) && s.verifier_id === v.id) : -1;
-    if (k >= 0) pris.add(k);
-    const s = k >= 0 ? dernier.steps[k] : null;
-    const etat = s ? planVerifEtatHtml(s)
-      : `<span class="muted pv-jamais">${esc(tr(dernier ? 'git.verif.not-in-run' : 'git.verif.state.not_run'))}</span>`;
+    const m = dernieres[i];
+    if (m && m.run === dernier) pris.add(m.k);
+    const s = m ? m.s : null;
+    const etat = s ? `${planVerifEtatHtml(s)} ${planVerifDateHtml(s)}`
+      : `<span class="muted pv-jamais">${esc(tr('git.verif.never-run-one'))}</span>`;
     // Une étape à reprendre se relance dans son lancement ; sinon, le vérificateur part seul, hors séquence.
-    const action = (s && planVerifBoutonEtape(dernier, s, k))
+    const action = (s && planVerifBoutonEtape(m.run, s, m.k))
       || `<button type="button" class="btn btn-sm btn-ghost" data-pvone="${p.id}:${i}" title="${esc(tr('git.verif.run-one-title'))}"${p.running || !v.name ? ' disabled' : ''}>${svgIco('play')} ${esc(tr('git.verif.run-alone'))}</button>`;
     return planVerifLigneHtml({ rang: `${i + 1}`, nom: v.name || tr('git.verif.verifier-gone'), etat, action,
       classe: s ? 'pv-step' : '', attrs: s ? ` data-etat="${esc(s.etat)}"` : '' });
   });
   // Une étape du dernier lancement dont le vérificateur a quitté la préparation : montrée, grisée.
+  const presents = new Set(p.verifiers.map((v) => v.id));
   if (dernier) dernier.steps.forEach((s, j) => {
-    if (pris.has(j)) return;
+    if (pris.has(j) || presents.has(s.verifier_id)) return;
     lignes.push(planVerifLigneHtml({ rang: '–', nom: s.verifier_name || '?', etat: planVerifEtatHtml(s),
       action: planVerifBoutonEtape(dernier, s, j), classe: 'pv-step pv-hors', attrs: ` data-etat="${esc(s.etat)}"` }));
   });
@@ -95,13 +162,14 @@ function planVerifTableHtml(p, dernier) {
 
 function planVerifCarteHtml(p, ouverts) {
   const [dernier, ...hist] = p.runs;
-  return `<div class="card pv-card${p.running ? ' is-running' : ''}" data-plan="${p.id}">
+  return `<div class="card pv-card${p.running ? ' is-running' : ''}${p.hidden ? ' pv-masquee' : ''}" data-plan="${p.id}">
     <div class="pv-head">
-      <div class="pv-titre"><h4 class="pv-name">${esc(p.name || tr('git.verif.unnamed'))}</h4>
-        <div class="pv-refs">${p.targets.map(planVerifRefHtml).join('')}</div></div>
+      <div class="pv-titre"><h4 class="pv-name">${esc(p.name || tr('git.verif.unnamed'))}${p.hidden ? ` <span class="tag pv-tag-masquee">${esc(tr('git.verif.hidden-tag'))}</span>` : ''}</h4>
+        ${planVerifDepotsHtml(p, ouverts.depots && ouverts.depots.has(p.id))}</div>
       <div class="pv-actions">
         <button type="button" class="btn btn-primary btn-sm" data-pvrun="${p.id}"${p.running ? ' disabled' : ''}>${svgIco('play')} ${esc(tr(p.running ? 'git.verif.running' : 'git.verif.run'))}</button>
         <button type="button" class="btn btn-sm" data-pvpos="${p.id}" title="${esc(tr('git.verif.position-title'))}"${p.running ? ' disabled' : ''}>${svgIco('repeat')} ${esc(tr('git.verif.position'))}</button>
+        <button type="button" class="btn btn-icon btn-sm" data-pvhide="${p.id}" data-masquer="${p.hidden ? '0' : '1'}" title="${esc(tr(p.hidden ? 'git.verif.unhide' : 'git.verif.hide'))}" aria-label="${esc(tr(p.hidden ? 'git.verif.unhide' : 'git.verif.hide'))}">${svgIco(p.hidden ? 'eye' : 'eye-off')}</button>
         <button type="button" class="btn btn-icon btn-sm" data-pvedit="${p.id}" title="${esc(tr('git.verif.edit'))}" aria-label="${esc(tr('git.verif.edit'))}">${svgIco('edit')}</button>
         <button type="button" class="btn btn-icon btn-sm btn-danger" data-pvdel="${p.id}" title="${esc(tr('git.verif.delete'))}" aria-label="${esc(tr('git.verif.delete'))}">${svgIco('trash')}</button>
       </div>
@@ -113,15 +181,35 @@ function planVerifCarteHtml(p, ouverts) {
   </div>`;
 }
 
+/* Afficher les masquées : une préférence de ce navigateur, comme l'ordre des onglets. */
+const PV_MASQUEES_CLE = 'mergerie_pv_masquees';
+const planVerifVoirMasquees = () => { try { return localStorage.getItem(PV_MASQUEES_CLE) === '1'; } catch { return false; } };
+
+/* Ce que la recherche lit d'une préparation : son nom, ses dépôts et leurs refs, ses vérificateurs. */
+const planVerifTexte = (p) => [p.name, ...p.targets.flatMap((c) => [c.project, c.branch, c.tag]),
+  ...p.verifiers.map((v) => v.name)].filter(Boolean).join(' ').toLowerCase();
+
 function planVerifRendre() {
   const box = $('#planVerifList');
+  const nMasquees = planVerifPlans.filter((p) => p.hidden).length;
+  const ligne = $('#planVerifMasqueesRow');
+  if (ligne) { ligne.hidden = nMasquees === 0; $('#planVerifMasqueesN').textContent = nMasquees ? String(nMasquees) : ''; $('#planVerifMasquees').checked = planVerifVoirMasquees(); }
   if (!planVerifPlans.length) {
     box.innerHTML = emptyState({ icon: 'check', title: esc(tr('git.verif.empty')), text: esc(tr('git.verif.empty-text')) });
     return;
   }
+  const q = (($('#planVerifFiltre') || {}).value || '').trim().toLowerCase();
+  const voir = planVerifVoirMasquees();
+  const montres = planVerifPlans.filter((p) => (voir || !p.hidden) && (!q || planVerifTexte(p).includes(q)));
+  if (!montres.length) {
+    box.innerHTML = emptyState({ icon: 'search', title: esc(tr(q ? 'git.verif.no-match' : 'git.verif.all-hidden')),
+      text: esc(tr(q ? 'git.verif.no-match-text' : 'git.verif.all-hidden-text', { n: nMasquees, count: nMasquees })) });
+    return;
+  }
   // L'historique déplié le reste : la relecture toutes les deux secondes ne doit pas le refermer.
   const ouverts = new Set($$('.pv-card', box).filter((c) => { const d = $('.pv-hist', c); return d && d.open; }).map((c) => Number(c.dataset.plan)));
-  box.innerHTML = planVerifPlans.map((p) => planVerifCarteHtml(p, ouverts)).join('');
+  ouverts.depots = new Set($$('.pv-card', box).filter((c) => { const d = $('.pv-depots', c); return d && d.open; }).map((c) => Number(c.dataset.plan)));
+  box.innerHTML = montres.map((p) => planVerifCarteHtml(p, ouverts)).join('');
 }
 
 /* ---------- La modale : dépôts et refs, puis vérificateurs ---------- */
@@ -220,6 +308,7 @@ function planVerifRendreVerifs() {
   }).join('');
 }
 
+selectionCochee($('#planVerifRepos'), { ligne: '.pv-repo-row', coche: '.pv-pick' });
 $('#planVerifRepos') && $('#planVerifRepos').addEventListener('input', (e) => {
   if (!e.target.classList.contains('pv-search')) return;
   const q = e.target.value.toLowerCase().trim();
@@ -279,9 +368,15 @@ $('#planVerifSave') && $('#planVerifSave').addEventListener('click', async (e) =
 /* ---------- La liste ---------- */
 
 $('#planVerifNew') && $('#planVerifNew').addEventListener('click', () => planVerifOuvrir());
+$('#planVerifFiltre') && $('#planVerifFiltre').addEventListener('input', () => planVerifRendre());
+$('#planVerifMasquees') && $('#planVerifMasquees').addEventListener('change', (e) => {
+  try { localStorage.setItem(PV_MASQUEES_CLE, e.target.checked ? '1' : '0'); } catch { /* navigation privée : le choix ne survit pas */ }
+  planVerifRendre();
+});
 $('#planVerifList') && $('#planVerifList').addEventListener('click', async (e) => {
-  const b = e.target.closest && e.target.closest('[data-pvrun],[data-pvone],[data-pvstep],[data-pvedit],[data-pvdel],[data-pvpos],[data-pvposclose]');
+  const b = e.target.closest && e.target.closest('[data-pvcopy],[data-pvrun],[data-pvone],[data-pvstep],[data-pvedit],[data-pvdel],[data-pvpos],[data-pvposclose],[data-pvhide]');
   if (!b) return;
+  if (b.dataset.pvcopy) { planVerifCopierDepots(Number(b.dataset.pvcopy), b); return; }
   if (b.dataset.pvposclose) { planVerifBilans.delete(Number(b.dataset.pvposclose)); planVerifRendre(); return; }
   try {
     if (b.dataset.pvpos) {
@@ -292,6 +387,13 @@ $('#planVerifList') && $('#planVerifList').addEventListener('click', async (e) =
       localProjectsCache.clear();
       navBranchCache.clear();
       planVerifRendre();
+      return;
+    }
+    if (b.dataset.pvhide) {
+      const masquer = b.dataset.masquer === '1';
+      await busy(b, () => api(`/verif-plans/${b.dataset.pvhide}/hidden`, { method: 'POST', body: { hidden: masquer } }));
+      toast(tr(masquer ? 'git.verif.hidden-toast' : 'git.verif.unhidden-toast'));
+      planVerifCharger();
       return;
     }
     if (b.dataset.pvedit) { planVerifOuvrir(planVerifPlans.find((p) => p.id === Number(b.dataset.pvedit))); return; }

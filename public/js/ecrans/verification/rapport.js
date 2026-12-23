@@ -30,6 +30,8 @@ async function openVerifyReport(id) {
     const d = await api(`/verifications/${id}`);
     verifyReportVu = d;
     $('#verifyReport').innerHTML = verifyReportHtml(d);
+    // Un échec qu'on a sous les yeux : la todo qui le rappelait se coche (sans bloquer l'affichage).
+    if (d.verdict === 'verified_fail') api(`/verifications/${id}/seen`, { method: 'POST' }).catch(() => {});
     // « Corriger » n'a de sens que si l'échec est imputable aux branches testées — et un tag
     // ne bouge pas : il n'y a pas de branche où poser une correction.
     $('#verifyFix').hidden = d.verdict !== 'verified_fail' || (d.targets || []).some((c) => c.tag);
@@ -235,6 +237,7 @@ function verifyReportHtml(d) {
        <strong>${esc(d.verifier_name || '')}</strong>
        ${todoV}
        ${d.lot_name ? `<span class="muted">· ${esc(tr('verify.report.lot', { name: d.lot_name }))}</span>` : ''}
+       ${d.origine ? `<span class="muted" data-origine="${esc(d.origine)}">· ${esc(tr(`verify.report.origine.${d.origine}`))}</span>` : ''}
        ${nTests}
        ${duree ? `<span class="muted">· ${esc(duree)}</span>` : ''}</p>
     ${tronque}

@@ -96,7 +96,7 @@ describe('Menu Statistiques — les portes', { skip: dispo ? false : MSG_NAVIGAT
     await allerStats('cout');
     await page.locator(`#dashboard [data-go-session="${donnees.local}"][data-go-kind="local"]`).click();
     await page.waitForFunction((h) => window.location.hash === h, `#/sessions/local/${donnees.local}`);
-    assert.equal(await page.locator(`#localList .card[data-local="${donnees.local}"]`).isVisible(), true);
+    assert.equal(await page.locator(`#taskList .card[data-local="${donnees.local}"]`).isVisible(), true);
   });
 
   test('une question libre ouvre sa carte dans « Questions »', async () => {

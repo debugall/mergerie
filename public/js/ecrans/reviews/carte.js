@@ -211,7 +211,18 @@ async function renderResolution(id, versions) {
   const banniere = r ? `<div class="resolution-banner">
       <span class="res-title">${tr('resolution.title', { v: latest.version })}</span>${bits}<span class="res-note">${noteBit}</span>
     </div>` : '';
-  const controleBox = chipControle ? `<div class="reviews-findings-check">${chipControle}</div>` : '';
+  /* LES CONSTATS ÉCARTÉS à cette passe : par une décision du chantier (on mène au chantier, où l'on revient sur
+     la décision) ou rejetés à la main sur cette MR (qui, pourquoi, et « Annuler »). Déplié au clic. */
+  const ec = latest.ecartes_chantier || [];
+  const chipEcartes = ec.length
+    ? `<details class="res-ecartes" data-ecartes><summary class="res-chip muted">${esc(tr('review.rejet.ecartes', { n: ec.length, count: ec.length }))}</summary><ul>${ec.map((x) => `<li>
+        <span class="res-ecarte-quoi">${esc(x.file ? `${x.file} — ` : '')}${esc(x.title || '')}</span>
+        ${x.source === 'rejet'
+    ? `<span class="muted">${esc(tr('review.rejet.par', { who: x.author || '—', reason: x.reason || '' }))}</span> <button type="button" class="btn btn-sm" data-f-rejet-annuler="${esc(x.uid)}">${esc(tr('review.rejet.annuler'))}</button>`
+    : `<a href="#/chantiers/${esc(x.workspace)}" data-chantier-ecartes>${esc(tr('review.rejet.par-chantier', { name: x.workspace_name || '' }))}</a>`}
+      </li>`).join('')}</ul></details>`
+    : '';
+  const controleBox = chipControle || chipEcartes ? `<div class="reviews-findings-check">${chipControle}${chipEcartes}</div>` : '';
   box.innerHTML = `${banniere}${controleBox}<div id="findingsChips" class="findings-chips" hidden></div><div id="findingsList" class="findings-list"></div>`;
   box.hidden = false;
   /* Le compte des constats résolus se JOUE, une seule fois par (MR, version). C'est la seule
@@ -227,7 +238,13 @@ async function renderResolution(id, versions) {
      l'écran gagnerait un cadre vide là où il n'y avait rien. */
   const vide = () => { list.hidden = true; if (!r) box.hidden = true; };
   try { data = await api(`/mrs/${id}/findings`); } catch { vide(); return; }
+  /* « Annuler » ne vaut que pour un rejet TOUJOURS en place : un rejet déjà annulé (ici ou par un collègue)
+     n'en propose plus. */
+  const rejetsEnPlace = new Set((data.rejets || []).map((x) => x.uid));
+  $$('[data-f-rejet-annuler]', box).forEach((b) => { if (!rejetsEnPlace.has(b.dataset.fRejetAnnuler)) b.remove(); });
+  const rejetDe = (f) => (data.rejets || []).find((x) => x.fingerprint === f.fingerprint && (!x.file || !f.file || x.file === f.file));
   if (!data.findings || !data.findings.length) { vide(); return; }
+  list.dataset.chantiers = (data.chantiers || []).length ? '1' : '';
   list.innerHTML = data.findings.map((f) => {
     const st = FINDING_STATUS[f.status] || { icon: '·', cls: '', key: null };
     const sv = SEV[f.severity] || SEV.minor;
@@ -254,6 +271,14 @@ async function renderResolution(id, versions) {
                 souvent n'en garder qu'un ou deux. Pas de bouton sans ligne ni sur un constat
                 résolu : il n'y a rien où l'accrocher. */''}
           ${f.file && f.line && f.status !== 'resolved' ? `<button type="button" class="btn btn-sm btn-ghost f-draft" data-f-draft="${esc(f.fingerprint || '')}" title="${esc(tr('report.finding.draft-title'))}">${svgIco('doc')}</button>` : ''}
+          ${(() => {
+    /* REJETER, sur toute MR : un faux positif ne revient plus, et ni « Corriger » ni Converger ne le traitent.
+       Déjà rejeté (depuis cette passe) : on le dit, et l'on peut annuler. */
+    if (f.status === 'resolved') return '';
+    const rj = rejetDe(f);
+    if (rj) return `<span class="tag f-rejete" title="${esc(tr('review.rejet.par', { who: rj.author || '—', reason: rj.reason }))}">${esc(tr('review.rejet.rejete'))}</span><button type="button" class="btn btn-sm btn-ghost" data-f-rejet-annuler="${esc(rj.uid)}">${esc(tr('review.rejet.annuler'))}</button>`;
+    return `<button type="button" class="btn btn-sm btn-ghost f-rejet" data-f-rejet="${esc(f.fingerprint || '')}" data-f-file="${esc(f.file || '')}" data-f-title="${esc(f.title || '')}" title="${esc(tr('review.rejet.titre'))}">${esc(tr('review.rejet.bouton'))}</button>`;
+  })()}
           <button type="button" class="btn btn-sm btn-ghost f-fix" data-f-fix="${esc(f.title || '')}" data-f-file="${esc(f.file || '')}" data-f-line="${f.line || ''}" data-f-sev="${esc(f.severity || '')}" title="${esc(tr('report.finding.fix-title'))}">${svgIco('bot')}</button>
         </span>
         ${/* DEPUIS QUAND. « Persistant » dit « déjà là à la passe d'avant » ; il ne dit pas
@@ -305,6 +330,60 @@ async function renderResolution(id, versions) {
   appliquerFiltreConstats();
   list.hidden = false;
 }
+
+/* « REJETER » UN CONSTAT, sur toute merge request : une raison (obligatoire — le bouton reste grisé tant
+   qu'elle est vide), et, sur une MR de chantier, la case « Aussi comme décision du chantier », DÉCOCHÉE : un
+   faux positif est le plus souvent local. Un petit formulaire sous le constat, pas une modale. */
+async function rechargerConstats() {
+  if (!selectedMr) return;
+  const id = selectedMr;
+  try { const versions = await api(`/mrs/${id}/versions`); if (id === selectedMr) await renderResolution(id, versions); } catch { /* l'écran se relira */ }
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-f-rejet]');
+  const envoi = e.target.closest && e.target.closest('[data-f-rejet-envoi]');
+  const annuler = e.target.closest && e.target.closest('[data-f-rejet-annuler]');
+  if (annuler && selectedMr) {
+    try { await busy(annuler, () => api(`/mrs/${selectedMr}/findings/reject/${encodeURIComponent(annuler.dataset.fRejetAnnuler)}`, { method: 'DELETE' })); } catch (err) { toast(explainError(err.message), true); return; }
+    toast(tr('review.rejet.annule'));
+    await rechargerConstats();
+    return;
+  }
+  if (b && selectedMr) {
+    const ligne = b.closest('.finding');
+    const deja = ligne.nextElementSibling && ligne.nextElementSibling.classList.contains('f-rejet-form');
+    if (deja) { ligne.nextElementSibling.remove(); return; }
+    const chantier = ($('#findingsList') || {}).dataset && $('#findingsList').dataset.chantiers === '1';
+    ligne.insertAdjacentHTML('afterend', `<div class="f-rejet-form">
+      <textarea rows="2" maxlength="4000" placeholder="${esc(tr('review.rejet.ph'))}" aria-label="${esc(tr('review.rejet.ph'))}"></textarea>
+      <div class="f-rejet-actions">
+        ${chantier ? `<label class="inline-check"><input type="checkbox" class="f-rejet-chantier" /> <span>${esc(tr('review.rejet.aussi-chantier'))}</span></label>` : ''}
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-sm btn-primary" disabled data-f-rejet-envoi="${esc(b.dataset.fRejet)}" data-f-file="${esc(b.dataset.fFile)}" data-f-title="${esc(b.dataset.fTitle)}">${esc(tr('review.rejet.envoyer'))}</button>
+      </div>
+    </div>`);
+    ligne.nextElementSibling.querySelector('textarea').focus();
+    return;
+  }
+  if (!envoi || !selectedMr) return;
+  const form = envoi.closest('.f-rejet-form');
+  const caseChantier = form.querySelector('.f-rejet-chantier');
+  try {
+    await busy(envoi, () => api(`/mrs/${selectedMr}/findings/reject`, { method: 'POST', body: {
+      fingerprint: envoi.dataset.fRejetEnvoi, file: envoi.dataset.fFile, title: envoi.dataset.fTitle,
+      reason: form.querySelector('textarea').value, chantier: !!(caseChantier && caseChantier.checked),
+    } }));
+  } catch (err) { toast(explainError(err.message), true); return; }
+  toast(tr(caseChantier && caseChantier.checked ? 'review.rejet.fait-chantier' : 'review.rejet.fait'));
+  await rechargerConstats();
+});
+// La raison est obligatoire : le bouton s'allume quand elle n'est plus vide.
+document.addEventListener('input', (e) => {
+  const zone = e.target.closest && e.target.closest('.f-rejet-form textarea');
+  if (!zone) return;
+  const btn = zone.closest('.f-rejet-form').querySelector('[data-f-rejet-envoi]');
+  if (btn) btn.disabled = !zone.value.trim();
+});
 
 /* Un constat ou tout le rapport en brouillons : même route, même suite. `dire` fait la phrase du
    toast à partir de la réponse — le lot compte, le constat seul explique. */

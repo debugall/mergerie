@@ -12,12 +12,17 @@ function nomType(type) {
   // eslint-disable-next-line global-require
   const { t } = require('../../core/i18n');
   const cle = `pl.noeud.${type}.nom`;
-  const nom = t(cle);
-  return nom && nom !== cle ? nom : String(type);
+  // Un nœud de plugin : son libellé est dans le dictionnaire du plugin.
+  const d = declaration(type);
+  const vraie = d && d.libelles && d.libelles[cle] ? d.libelles[cle] : cle;
+  const nom = t(vraie);
+  return nom && nom !== vraie ? nom : String(type);
 }
 
 const TYPES_CHAMP = ['texte', 'texte_long', 'prompt', 'nombre', 'case', 'choix', 'depots', 'branche', 'verificateurs',
-  'profil', 'noeud', 'conditions', 'formulaire', 'horaire', 'evenement', 'skill'];
+  'profil', 'noeud', 'conditions', 'formulaire', 'horaire', 'evenement', 'skill',
+  // Les champs dynamiques d'un nœud de plugin : un formulaire { nom: valeur } et une liste, décrits par le plugin.
+  'valeurs', 'choix_dynamique'];
 const TYPES_FORMULAIRE = ['ticket', 'perimetre', 'texte', 'mr', 'tickets'];
 const FAMILLES = ['declencheur', 'operation', 'controle'];
 // Les sorties que tout nœud expose en plus des siennes.
@@ -49,8 +54,13 @@ function charger() {
   // eslint-disable-next-line global-require
   for (const a of require('./noeuds')) if (!types.has(a.type)) enregistrer(a);
 }
-function declaration(type) { charger(); return types.get(type) || null; }
-function tous() { charger(); return [...types.values()]; }
+/* Les nœuds des plugins actifs (`noeuds-plugins.js`), servis À CÔTÉ du catalogue du cœur : jamais à sa place. */
+// eslint-disable-next-line global-require
+const desPlugins = () => require('./noeuds-plugins').tous().filter((a) => !types.has(a.type));
+/** Le type est-il un nœud du CŒUR ? Un type absent de ce catalogue vient d'un plugin (`<plugin>.<id>`). */
+function duCoeur(type) { charger(); return types.has(type); }
+function declaration(type) { charger(); return types.get(type) || desPlugins().find((a) => a.type === type) || null; }
+function tous() { charger(); return [...types.values(), ...desPlugins()]; }
 
 /* Les sorties d'un nœud POSÉ : celles du type, ou — pour un déclencheur — celles que son formulaire ou
    son événement produit. */
@@ -63,6 +73,16 @@ function sortiesDe(noeud, definition) {
 const issuesDe = (type) => { const d = declaration(type); return d ? d.issues : []; };
 const premiereIssue = (type) => { const i = issuesDe(type)[0]; return i ? i.cle : null; };
 
+function textesDe(libelles) {
+  // eslint-disable-next-line global-require
+  const { dict } = require('../../core/i18n');
+  const out = {};
+  for (const [lang, d] of Object.entries(dict)) {
+    out[lang] = {};
+    for (const [cle, source] of Object.entries(libelles || {})) if (d[source] != null) out[lang][cle] = d[source];
+  }
+  return out;
+}
 /* Ce que l'API publie : la déclaration sans ses fonctions. `ecritDehors` devient la liste des variantes
    qui écrivent (quand le type a un champ `variante`), sinon un booléen. */
 function publier() {
@@ -82,11 +102,13 @@ function publier() {
       sorties: typeof d.sorties === 'function' ? d.sorties({ params: {} }, { formulaire: [] }) : d.sorties, sortiesDynamiques: d.type === 'declencheur.manuel',
       issues: d.issues, aide: d.aide, ecritDehors: ecrit,
       exigeMr: !!d.exigeMr, exigeSession: !!d.exigeSession, donneSession: !!d.donneSession,
+      // Un nœud de plugin : ses libellés, lus dans le dictionnaire du serveur (où `ctx.i18n.register` les a posés), langue par langue.
+      ...(d.plugin ? { plugin: d.plugin, libelles: d.libelles, textes: textesDe(d.libelles) } : {}),
     };
   });
 }
 
 module.exports = {
   TYPES_CHAMP, TYPES_FORMULAIRE, FAMILLES, SORTIES_COMMUNES, SOUS_CHAMPS,
-  enregistrer, retirer, declaration, tous, sortiesDe, issuesDe, premiereIssue, publier, nomType,
+  enregistrer, retirer, declaration, duCoeur, tous, sortiesDe, issuesDe, premiereIssue, publier, nomType,
 };

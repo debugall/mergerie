@@ -14,11 +14,12 @@ données & sauvegarde et le modèle de sécurité. Pour une prise en main rapide
 ## Sommaire
 
 - [Première review réelle en 5 minutes](#première-review-réelle-en-5-minutes)
-- [Les onglets en détail](#les-onglets-en-détail) — Reviews, Dev IA, Agents, Notes, Jira, Git, Stats, Réglages, et trois plugins tiers (Docker, Jenkins, Liens)
+- [Les onglets en détail](#les-onglets-en-détail) — Reviews, Dev IA, Agents, Notes, Jira, Chantiers, Git, Stats, Réglages, et ceux qu'ajoutent des plugins
 - [Vérification objective (vérificateurs)](#vérification-objective-vérificateurs)
 - [Pipelines](#pipelines) — dessiner son propre enchaînement d'opérations, le lancer, le suivre ; une section par nœud
+- [Chantiers](#chantiers) — un objectif d'équipe, ce qui y contribue, ce qui bloque et le journal des décisions transmis aux agents
 - [Configuration (.env)](#configuration-env)
-- [GitLab self-hosted / GitHub Enterprise / Jenkins interne / certificat d'entreprise](#gitlab-self-hosted--github-enterprise--jenkins-interne--certificat-dentreprise)
+- [GitLab self-hosted / GitHub Enterprise / certificat d'entreprise](#gitlab-self-hosted--github-enterprise--certificat-dentreprise)
 - [Mode dry-run (sans IA)](#mode-dry-run-sans-ia)
 - [Clones locaux](#clones-locaux)
 - [Partager avec une équipe (dépôt de données)](#partager-avec-une-équipe-dépôt-de-données)
@@ -36,10 +37,10 @@ données & sauvegarde et le modèle de sécurité. Pour une prise en main rapide
 3. **Connecter la forge** — GitLab (URL + jeton, scopes `api` et `read_repository`) **ou** GitHub
    (jeton, scope `repo`). Un bouton *Tester* par forge.
 4. **Choisir tes dépôts** — Réglages → Dépôts, en masse depuis la forge ou une adresse à la fois.
-5. **Ce que ton équipe utilise** — Jira est au cœur : coché, son menu se déplie. Jenkins, Docker et
-   les environnements (Liens) sont des plugins tiers ; si ton équipe s'en sert, installe-les depuis
-   *Réglages → Plugins* (une adresse git), active-les, puis même logique : coché déplie, le reste
-   reste replié. Rien n'est perdu : Réglages → Général → Menus.
+5. **Ce que ton équipe utilise** — Jira est au cœur : coché, son menu se déplie. Des plugins peuvent
+   ajouter des onglets ; si ton équipe s'en sert, installe-les depuis *Réglages → Plugins* (une
+   adresse git), active-les, puis même logique : coché déplie, le reste reste replié. Rien n'est
+   perdu : Réglages → Général → Menus.
 6. **Chercher les MR** — la file se remplit (et se rafraîchit toutes les 5 minutes d'office).
    Sur une carte, **Reviewer** : le rapport arrive dans le panneau de droite, avec sa note.
 
@@ -50,20 +51,18 @@ le rapport ne commence pas par « (mock) ».
 
 Neuf onglets au cœur, dans une **barre latérale** à gauche, rangés par familles — le cœur, ce que
 j'ai à faire, l'équipe, ma machine, le méta :
-**Reviews** · **Dev IA** · **Agents** — **Notes** · **Jira** — **Git** — **Stats** · **Réglages**.
+**Reviews** · **Dev IA** · **Agents** — **Notes** · **Jira** · **Chantiers** — **Git** — **Stats** · **Réglages**.
 **Git démarre replié** : une commodité, on y va le jour où on en a besoin, et une barre de huit
 entrées se lit mieux qu'une barre de neuf. Rien n'est désactivé : une case dans
 *Réglages → Général → Menus* le ramène, définitivement — et une **porte contextuelle** aussi :
 « Résoudre dans Git → Merge » sur une merge request en conflit.
 
-**Docker, Jenkins et Liens ne sont pas dans le cœur : ce sont des plugins tiers**, chacun dans son
-propre dépôt git, à installer depuis *Réglages → Plugins* (une adresse git) puis à activer. Tant
-que ce n'est pas fait, ni leur onglet ni ce qui s'y rattache n'existe : pas de job Jenkins sur une
-carte, pas de « ce dépôt a un compose : afficher Docker » sur la ligne d'un dépôt, pas de bouton
-d'environnement Liens sur une merge request. Une fois actifs, ils rejoignent la barre et démarrent
-repliés, pour la même raison que Git ; une porte contextuelle les ouvre aussi (« Voir les logs »
-depuis le brief, un job Jenkins ouvert depuis une carte…), et le menu ainsi ouvert reste dans la
-barre — le sous-onglet Jenkins des Réglages suit son menu.
+**Des plugins peuvent ajouter des onglets**, chacun dans son propre dépôt git, à installer depuis
+*Réglages → Plugins* (une adresse git) puis à activer. Tant que ce n'est pas fait, ni leur onglet ni
+ce qui s'y rattache n'existe : pas de bouton sur une carte, sur la ligne d'un dépôt ou sur une merge
+request. Une fois actifs, ils rejoignent la barre et démarrent repliés, pour la même raison que Git ;
+une porte contextuelle les ouvre aussi, et le menu ainsi ouvert reste dans la barre — le sous-onglet
+qu'un plugin ajoute aux Réglages suit son menu.
 La barre se **réduit en icônes** d'un bouton en pied de colonne (choix mémorisé), et se réduit d'elle-même
 sous 1100 px de large.
 Les badges signalent le **travail en attente** (MR à traiter, sessions non lancées), pas des totaux.
@@ -321,14 +320,43 @@ Mergerie la lit, il ne la remplace pas.
 - **Emporter le reviewer.** **Réglages → Merge Request**, section **« Emporter le reviewer »** sous le formulaire : **« Exporter le reviewer en skill »** télécharge un
   skill Claude Code **autonome** — un seul fichier `branch-review/SKILL.md`, sans script et sans référence à
   Mergerie — qui refait **la même review** sur la branche courante d'un dépôt cloné : le gabarit de review de
-  l'équipe mot pour mot, les règles de review actives avec leur condition et leur portée, la note sur 10.
+  l'équipe mot pour mot, les règles de review actives avec leur condition et leur portée, la note sur 10 — et,
+  quand **« Contrôler chaque constat avant de noter »** est coché, le même contrôle : le premier rapport est un
+  brouillon, chaque constat est vérifié (fichier et ligne, puis un sous-agent en lecture seule qui le tient pour
+  faux jusqu'à preuve dans le code), et le rapport est réécrit avec sa note refaite et une section « Contrôle des
+  constats ». Quand **« Passe sécurité après la review »** est coché, le skill ajoute la même passe : un sous-agent
+  neuf, en lecture seule, qui ne cherche que des failles exploitables — avec la commande `/security-review` sous
+  Claude Code et Copilot, suivie du périmètre imposé (la cible, jamais la branche par défaut, que la commande prend
+  sinon), et avec la consigne de Mergerie ailleurs — et une section « Passe sécurité » à la fin du rapport, sans
+  effet sur la note.
   `/branch-review [cible]` : la cible est la branche où le travail doit arriver (par défaut la branche par
   défaut du dépôt, lue sur `origin/HEAD` ; le skill demande quand plusieurs sont plausibles) ; la source est
   toujours la branche courante. L'agent lance lui-même `git fetch` et `git diff origin/<cible>...HEAD` (le
   diff depuis l'ancêtre commun, celui qu'une merge request montrerait) et lit les messages de commit en guise
   d'intention. Le rapport est rangé dans `.branch-review/<branche>/<branche>-<AAAA-MM-JJ-HH-mm-ss>.md`
-  (un sous-dossier par branche, un fichier par review, le diff effacé une fois le rapport écrit). À
-  poser dans `.claude/skills/` du dépôt ou de la machine.
+  (un sous-dossier par branche, un fichier par review, le diff effacé une fois le rapport écrit).
+  L'archive porte un second skill, `branch-converge/SKILL.md` : **la boucle de convergence**,
+  `/branch-converge [cible] [seuil] [passes]`. Il applique `branch-review` à chaque passe — par un sous-agent
+  neuf, pour que celui qui corrige ne se note pas — puis corrige avec le gabarit de correction de l'équipe
+  (celui de « Faire corriger par l'IA »), commite localement (`convergence passe N`) et refait
+  relire, jusqu'à une note au moins égale au seuil, une note qui baisse ou stagne, rien à corriger ou le
+  plafond de passes — le seuil et le plafond par défaut sont ceux de la convergence dans ces réglages (8/10,
+  3 passes). Il exige un arbre propre, **ne pousse jamais** et ne réécrit aucun commit ; il termine par un
+  bilan, `.branch-review/<branche>/<branche>-<date>-convergence.md` (note de chaque passe, commit, état).
+  Une branche qui touche la configuration des agents (`.claude/`, `.agents/`, `.github/`, `AGENTS.md`…) demande
+  ton accord avant la boucle, et `/security-review` n'est lancée que si aucun dossier du dépôt ne peut la redéfinir (`.claude/`, `.agents/`…) :
+  sinon, la consigne de Mergerie.
+  Les constats rejetés à la main et les décisions de chantier, propres à une MR de Mergerie, n'y sont pas.
+  **Celui qui corrige ne se note pas** : sous Claude Code, l'en-tête de `branch-review` (`context: fork`) le fait
+  toujours tourner dans un sous-agent neuf, sans la conversation de l'appelant. Copilot, Gemini et Codex ignorent
+  ce champ ; `branch-converge` y exige la délégation (`task` sous Copilot, un sous-agent comme `generalist` sous
+  Gemini, `spawn_agent` sous Codex) et s'arrête sur « review non faite » plutôt que de relire lui-même — une
+  consigne, pas un verrou. Chaque rapport doit être un fichier neuf, plus récent que le dernier commit, et le bilan
+  dit l'outil de délégation utilisé. La cible est fixée et vérifiée par `branch-converge` avant la boucle, là où il
+  peut encore demander, puis passée explicitement à chaque review : le sous-agent n'a jamais à la deviner. Sous Gemini et Codex, un sous-agent ne peut pas en lancer un autre : le
+  contrôle des constats se fait alors dans le sous-agent de review, toujours distinct du correcteur.
+  Les deux dossiers sont à poser ensemble dans `.claude/skills/` (Claude Code, Copilot) ou `.agents/skills/`
+  (Copilot, Gemini, Codex), du dépôt ou de la machine.
 - **Reviewer sans y penser.** **Réglages → Merge Request → « Lancer automatiquement la review à
   l'arrivée d'une MR »** met en review toute merge request nouvellement découverte, sans qu'on la
   demande. **Décoché par défaut**, et **plafonné** même une fois coché (**« Au plus N reviews automatiques par
@@ -453,8 +481,23 @@ Mergerie la lit, il ne la remplace pas.
   Sur chaque fil de discussion, **`Résoudre`** / **`Rouvrir`** clôt ce qu'une re-review a vu disparaître
   (GitLab : la discussion ; GitHub : le fil de review, par GraphQL — un commentaire général ne se résout
   pas là-bas, et l'outil le dit). Et chaque carte porte le **badge CI de la forge** — pipeline GitLab,
-  check-runs et statuts GitHub, agrégés en un mot : vert, rouge, en cours — avec le lien vers ce qui a
-  cassé. Quand le pipeline **déclare une couverture de tests** (`coverage:` dans `.gitlab-ci.yml`), le
+  check-runs et statuts GitHub, agrégés en un mot : vert, rouge, en cours. **Un clic l'ouvre** sur les
+  jobs du pipeline, étape par étape, avec leur durée ; le job en échec est choisi d'office et son
+  **journal** s'affiche à droite — la fin (2 000 lignes au plus), sans couleurs ni marqueurs de section,
+  les jetons de ce poste et ce qui ressemble à un secret masqués. Sur un job rouge, **Enquêter** passe
+  cette fin de journal à l'**enquêteur d'incident**, avec d'où elle vient (dépôt, MR, branche, job). Un
+  job GitHub Actions a son journal ; un check d'une autre application ou un statut historique n'a que
+  son lien. Rien n'est lu pendant le rafraîchissement de la liste : le détail coûte deux ou trois appels,
+  au clic. **On y agit aussi** : *Relancer les jobs en échec*, *Annuler* ce qui tourne (après
+  confirmation), et sur chaque job ↻ relancer, ■ annuler ou ▸ lancer un job manuel ; *Nouveau pipeline…*
+  en lance un sur la branche de la merge request, avec des variables `CLE=valeur` (GitLab) ou un workflow
+  et ses entrées (GitHub — seul un workflow qui déclare `workflow_dispatch` se déclenche à la main, et
+  l'outil le dit sinon). Sur GitHub, les gestes portent sur les **runs** Actions : un job ne s'y annule
+  pas seul. Ce sont des écritures : GitLab demande le scope `api` et le rôle Developer, GitHub un jeton
+  qui écrit sur Actions (classique : `repo` ; fin : « Actions : Read and write ») — un refus le dit.
+  Seuls les jobs du pipeline de **cette** merge request se lisent et s'actionnent ; une merge request
+  venue d'un fork n'a pas de *Nouveau pipeline* (sa branche n'est pas dans le projet).
+  Quand le pipeline **déclare une couverture de tests** (`coverage:` dans `.gitlab-ci.yml`), le
   pourcentage s'affiche à côté — celui de toute la suite, pas de ce diff, et le survol le dit ; GitHub n'en
   publie pas. Ce n'est pas le verdict de Mergerie, qui reste un autre badge, d'un autre mot.
 - **Le 👍 de la forge, depuis le rapport.** Plus léger qu'une approbation : un « pour moi c'est bon ».
@@ -611,6 +654,12 @@ Mergerie la lit, il ne la remplace pas.
   les demandes déjà faites sur ce rapport, **avec leur date**, et un bouton ouvre **le rapport que chacune
   a produit** (la version correspondante). On retrouve ainsi ce qui avait été demandé pour arriver à un
   rapport donné, au lieu de le reconstituer de mémoire.
+- **Régénérer, c'est une review complète, ta demande en tête.** « Régénérer le rapport » suit le même
+  parcours qu'une review : diff complet, constats structurés, note — puis le **contrôle des constats** et la
+  réécriture. Ta demande est la consigne **prioritaire**, rappelée à la réécriture pour qu'elle n'y soit pas
+  défaite ; seul un constat **réfuté** par le contrôleur ne revient pas comme établi (si ta demande y tient,
+  il reste signalé comme contesté). L'ancien rapport est donné sans sa section de contrôle, l'explication
+  précédente est gardée, et rien n'est publié tout seul.
 - **Poser une question sur la revue, sans la réécrire.** `Demander une modification à l'IA`
   **régénère** le rapport et en fait une version de plus : demander pourquoi un constat est
   bloquant coûtait donc le rapport qu'on était en train de lire, et la note pouvait bouger au
@@ -647,6 +696,19 @@ Mergerie la lit, il ne la remplace pas.
   moins 7 malgré un bloquant confirmé ; le rapport porte le badge *Constats contrôlés*. Si le contrôle
   ne va pas au bout, le brouillon est gardé, badge *Non vérifié*. Coût : deux appels IA de plus par
   review.
+- **Une passe sécurité, en option** (Réglages → Merge Request, *Passe sécurité après la review*, décochée
+  d'office). Un appel de plus, en lecture seule et hors de la session de review, qui ne cherche que les
+  **failles exploitables introduites par la merge request**. Avec Claude Code ou GitHub Copilot CLI, c'est
+  leur commande **`/security-review`** qui tourne — mais sur la **base de la merge request**, imposée en
+  commit : seule, la commande compare à la branche par défaut et imputerait à une MR vers `develop` ce que
+  `develop` contient déjà. Avec un autre CLI, un clone sans `origin/HEAD`, ou une MR dont l'arbre porte de quoi
+  redéfinir la commande (`.claude/`, skills ou agents du CLI), Mergerie donne sa propre consigne. Le diff de la MR sur sa base est calculé par Mergerie et posé en fichier ; pour Claude, cette passe
+  seule a droit aux quatre commandes `git` fixes que la commande lance à son chargement, à l'identique —
+  jamais un `git diff` à arguments libres, qui lirait ou écrirait hors du dépôt. Ses constats
+  rejoignent ceux de la review, préfixés **Sécurité :** — suivi de résolution, rejet et décisions de
+  chantier compris — et son rapport s'ajoute en section **Passe sécurité**. Si elle échoue, la review est
+  enregistrée quand même, la section le dit, ses constats d'avant restent suivis tels quels (ni résolus ni
+  disparus) et la publication automatique est retenue.
 - **L'agent lit le code de la merge request.** La review travaille dans un **worktree détaché au commit
   relu**, propre à la merge request, retiré à la fin du run (y compris après un `Stop`) : les fichiers
   que l'agent ouvre pour le contexte sont ceux du diff, quelle que soit la branche où se trouve le clone
@@ -658,6 +720,18 @@ Mergerie la lit, il ne la remplace pas.
   Les constats viennent d'un bloc structuré que l'IA émet en plus du rapport (invisible à la lecture) ;
   **ton template de prompt de review n'est pas modifié**, l'instruction est ajoutée à la volée.
   L'onglet Stats en tire un **taux de résolution par projet**.
+- **Rejeter un constat.** Un faux positif que le contrôle des constats n'avait pas réfuté revenait à
+  chaque passe, entrait dans « Corriger » et faisait tourner Converger sur du code qui n'avait pas à
+  changer. Chaque constat non résolu porte **Rejeter** : une ligne s'ouvre dessous pour la **raison,
+  obligatoire** (le bouton reste grisé tant qu'elle est vide). Dès lors, le constat de même empreinte
+  **dans le même fichier** sort de la liste suivie des passes suivantes — sans être compté « résolu » —,
+  et la re-review, « Corriger » et chaque passe de Converger reçoivent la liste des constats rejetés avec
+  leurs raisons, et la consigne de ne pas les ressortir ni les traiter (l'empreinte est le titre
+  normalisé : c'est la consigne qui rattrape un constat reformulé). Le bandeau dit « N constats
+  écartés » ; déplié, il montre qui a rejeté chacun et pourquoi, et **Annuler le rejet** le fait revenir
+  à la review suivante. Le rejet voyage avec la MR dans le dépôt de données partagé. Sur une MR de
+  chantier, la case **Aussi comme décision du chantier**, décochée par défaut, garde en plus la raison
+  comme décision du chantier, qui vaut alors pour ses autres MR.
 - **Les constats deviennent des remarques d'un geste.** Huit constats, c'était huit ouvertures du
   viewer : chercher le fichier, descendre à la ligne, cliquer « + », recopier le constat. Deux boutons
   au-dessus de la liste — **`Mettre en brouillons`** et **`Les N bloquants`** — en font des commentaires
@@ -681,6 +755,9 @@ Mergerie la lit, il ne la remplace pas.
 - **L'en-tête dit sur quel commit le rapport porte** (`cf4fea90`), et le sélecteur de versions le
   répète pour chacune : deux passes d'un même après-midi ne se distinguaient que par l'heure, alors
   qu'elles décrivent deux états du code.
+- **…et combien de temps la review a pris** (`review en 4 min 05 s`) : du lancement, préparation du clone
+  comprise, au rapport enregistré. La durée suit la version choisie dans le sélecteur, voyage avec le rapport
+  partagé, et manque simplement sur une review d'avant cette mesure.
 - **Le bandeau de convergence nomme sa meilleure version** (« meilleure : v3 ») et y mène en un clic —
   après trois passes, le rapport affiché n'est pas forcément celui qui porte la meilleure note. Quand la
   boucle s'est arrêtée sur une question, il le dit aussi : elle ne repartira pas toute seule.
@@ -780,6 +857,9 @@ tourner. Une session jamais lancée se range à sa date de création.
 Deux sous-onglets. Dans les deux cas, une session porte sur **un ou plusieurs projets**, chacun avec
 sa propre branche, et sa date de création est affichée. Le **choix du dépôt se fait au clavier**
 (sélecteur avec recherche), comme celui des branches — utile quand la liste des dépôts est longue.
+Quand le **ticket Jira** de la session est connu — donné à la création, celui de sa spec, ou lu dans la branche
+ou la merge request d'un projet —, sa clé s'affiche sur la carte, en lien vers le ticket (si l'URL Jira est
+configurée).
 
 **Plusieurs dépôts ou dossiers : chaque passe a son périmètre.** Chaque projet (ou dossier) est traité par
 sa propre passe, dans sa propre session d'agent, mais toutes reçoivent la même demande. Le prompt de chaque
@@ -833,7 +913,9 @@ d'habitude. Le plan approuvé reste : **Plan approuvé**, sur la ligne du projet
 moment — même après dix suivis —, et la liste des itérations le marque *approuvé*. Hors dépôt, un dossier approuvé, codé et poussé ouvre sa merge request (et converge) **sans
 attendre les autres** dossiers encore *plan à approuver*. Relancer une session planifiée replanifie de zéro — sauf un dépôt ou dossier dont le plan approuvé a
 échoué au codage (la frise le montre *Plan ✓*, *Code* en échec) : **Lancer** ou **Continuer** le recode avec ce plan,
-sans le faire réapprouver. Avec
+sans le faire réapprouver. Avec « …puis converger » cochée aussi, le plan passe d'abord : **Approuver et coder**
+réalise le plan puis converge (push, merge request, boucle). Un agent choisi dans la modale retire la case — un run
+d'agent ne planifie pas d'abord. Avec
 Claude, la passe tourne dans son mode *plan* quoi que dise l'interrupteur sécurisé/yolo — c'est ce
 que la session demande, pas une restriction ; un autre backend suit la consigne, et la passe
 suivante repart de toute façon d'un clone propre.
@@ -896,7 +978,9 @@ quelque chose, une **todo de priorité haute** est créée automatiquement — �
 session #12 », avec les projets concernés en note. La file est libre, plus rien ne repartira, et
 la notification est fermée depuis longtemps : la todo, elle, reste sous les yeux dans *Notes* et
 dans le brief du matin. **Répondre la referme** (cochée, pas supprimée : ce qu'on a fait de sa
-journée se relit dans « Faites »).
+journée se relit dans « Faites »). Elle suit l'**état** de la session, pas le bouton : à la fin de chaque
+passe, si plus aucun projet n'attend de réponse ni d'approbation de plan, elle se coche — même quand la
+session a avancé par « Continuer », une relance ou un suivi. Une session supprimée coche la sienne.
 
 ⚠ Sur une session **multi-dépôts**, elle ne se referme que lorsque **plus aucun** projet n'attend :
 répondre au premier ne solde pas le travail, et une todo cochée trop tôt fait oublier les quatre
@@ -917,6 +1001,22 @@ dossiers, branche de départ, options, vérificateur — sauf ce qui suit, dit s
   qu'on **lit** : elle se recopie telle quelle, la décaler pointerait vers une branche inexistante ;
 - les **images** attachées à l'originale ne sont pas copiées ; leur nombre est rappelé.
 
+**Rejouer une session** avec un autre agent ou un autre modèle, sur **le même code**. La première passe
+d'une session de codage note le commit d'où elle est partie (sur dépôt : la tête de `origin/<base>`,
+ou de la branche reprise ; sur dépôt local : le commit où se trouvait le dossier, s'il est un dépôt git).
+Un suivi ne le réécrit pas. Le bouton **Rejouer** de la carte (à côté de *Dupliquer*) ouvre le formulaire
+pré-rempli comme une duplication, avec trois différences :
+- la nouvelle branche (`feature/x-replay`, puis `-replay-2`…) part de **ce commit**, pas de la branche
+  de départ d'aujourd'hui, qui a bougé depuis — sinon on comparerait deux modèles sur deux codes ;
+- seul le **prompt initial** est rejoué, avec ses pièces jointes, recopiées ; les suivis ne le sont pas,
+  ils répondaient au code de l'autre modèle ;
+- l'agent, le binaire ou le modèle se choisissent dans la fenêtre — c'est ce qu'on vient comparer.
+
+Le commit de départ est rappelé sous le prompt. Un commit introuvable (branche supprimée, historique
+réécrit) arrête le lancement avec un message, plutôt que de coder ailleurs. Sur dépôt local, le rejeu
+demande une branche : il bascule le dossier sur une branche neuve créée depuis ce commit. Le bouton
+n'apparaît que sur les sessions dont une passe a tourné depuis que Mergerie note ce point de départ.
+
 Les boutons sont ceux d'une création — `Créer et lancer` accompagné de `Créer sans lancer`,
 comme partout ailleurs : un bouton qui changerait de sens selon qu'on crée ou qu'on copie serait un
 piège. Tout reste modifiable avant d'enregistrer : c'est une
@@ -934,7 +1034,8 @@ intertitres discrets séparent les trois derniers groupes ; une **question libre
 elle n'a que la demande.
 
 **Un libellé, facultatif.** Un titre court à la création d'une session — codage, sur dépôt local ou
-exploration. Une liste se lit sinon par son prompt, trois lignes repliées dont les premiers mots se
+exploration. Il ouvre le formulaire, avec juste dessous le *Message de commit* (codage seulement),
+au-dessus du prompt. Une liste se lit sinon par son prompt, trois lignes repliées dont les premiers mots se
 ressemblent d'une session à l'autre ; le libellé dit **de quoi il s'agit** quand le prompt dit **ce
 qu'il faut faire**. Il s'affiche en tête de carte, entre dans la recherche, et se modifie après coup.
 Laissé vide, la carte est exactement ce qu'elle était.
@@ -1022,7 +1123,7 @@ le `Relancer` d'un projet en particulier.
 **La case est en vue, « Avancé » est replié.** « L'IA peut me poser des questions » a quitté
 l'accordéon Avancé : c'est une décision prise pour chaque session, pas un réglage à aller chercher — elle
 est au-dessus de « Lancer plus tard », dans les formulaires de codage, d'exploration et sur dépôt local. Le **message de commit** est
-sorti lui aussi : il suit « Auto-push », avec les décisions git de la session. L'accordéon
+sorti lui aussi : il ouvre le formulaire, juste sous le libellé. La case est cochée d'office sur une installation neuve. L'accordéon
 (session d'agent à reprendre, skills) s'ouvre replié pour que le formulaire tienne à
 l'écran ; un clic le déplie, et l'édition d'une session le déplie d'elle-même quand un de ses champs
 porte une valeur.
@@ -1107,7 +1208,13 @@ sur la **base** de la session, puis — vert — sur sa **branche** :
 - **Tous les vérificateurs sont proposés**, qu'ils couvrent les dépôts de la session ou non : les dépôts de
   la session qu'il ne couvre pas sont mis sur la base ou la branche, selon le côté, dans ton **clone local**
   (Réglages → Dépôts → répertoires locaux) le temps du run, puis remis.
-- **Un dépôt hors de la session qu'un vérificateur couvre** (celui des tests, une bibliothèque voisine) est
+- **Les commandes « dans chaque dépôt » ne tournent que dans les dépôts de la session.** Un vérificateur qui
+  couvre A, B et C, dans une session sur A et B, lance `npm test` dans A et B — jamais dans C. Un dépôt hors
+  session qu'il couvre n'est préparé que si une commande « une fois » le désigne (`docker compose up` dans le
+  dépôt d'infra), et il ne reçoit qu'elle. Le dépôt de tests où l'étape tests a écrit, lui, reçoit les commandes
+  de chaque dépôt. Un vérificateur qui ne couvre **aucun** dépôt de la session (un dépôt de tests qui joue les
+  projets mis en position) garde ses dépôts : c'est eux qu'il vérifie.
+- **Un dépôt hors de la session qu'un vérificateur vérifie ainsi** (celui des tests, une bibliothèque voisine) est
   pris **tel quel** : ni fetch, ni checkout, ni remise en place — la même chose pour la base et la branche.
   *In place*, dans le dossier déclaré au vérificateur, sur sa branche et son commit du moment, modifications
   non commitées comprises (un dossier modifié n'est pas refusé : rien n'est déplacé). *Worktree*, dans ton
@@ -1236,9 +1343,16 @@ les dépôts de la session ».
    refusé, comptent dans ces deux), puis « À toi » ; la MR de tests reste en brouillon. **Vert : la merge
    request de tests passe de brouillon à prête.**
 4. L'agent peut aussi **ne rien écrire et citer des tests existants** (`par: <dépôt>:<chemin>`, et la
-   raison) : chaque chemin est contrôlé sur disque — il prouve que le test cité existe, rien de plus ; le
-   juger revient à toi, en relisant. Rien n'a bougé : pas de rejeu, pas de merge request, la tâche est
-   **« couverte par un test existant »**.
+   raison) : chaque chemin est contrôlé sur disque — ce qui prouve que le test cité existe, rien de plus. La
+   chaîne **ne se valide donc pas sur sa parole** : elle s'arrête sur « À toi », **couvert selon l'IA — à
+   confirmer** (todo et notification comme pour tout « À toi »). La carte montre les fichiers cités (chacun
+   s'ouvre avec **Voir le fichier**), la raison de l'agent, et un fait relevé sans IA : **« passait déjà sur la
+   base »** quand le fichier est identique sur la base et sur la branche — les vérificateurs l'ont vu passer
+   sans le changement ; normal pour un refactor, suspect pour un correctif ou une fonctionnalité. Deux gestes :
+   **Confirmer** valide la chaîne (« couverte par un test existant », confirmé par qui et quand) ; **Rejeter et
+   faire écrire les tests**, avec ta raison — obligatoire, le bouton reste grisé tant qu'elle est vide —, fait
+   reprendre l'étape tests avec cette raison dans la consigne (une reprise demandée ne consomme pas la dernière
+   correction). Rien n'a bougé tant que tu n'as pas décidé : pas de rejeu, pas de merge request.
 
 La carte de la session montre un bloc **Tests** par dépôt touché — sa zone, « 2 ajoutés, 1 modifié », `Voir le
 diff` (avec le retour de l'agent du dépôt de tests), la branche et le lien de la MR de tests avec son état
@@ -1253,15 +1367,19 @@ scénarios sont ignorés, et l'étape écrit désormais ses tests elle-même pui
 (`MERGERIE_SCENARIO` reste posée, vide).
 
 **La supervision.** Le sous-onglet **Supervision**, le dernier de **Dev IA**, est la vue qu'on laisse ouverte (la pastille orange du menu Dev IA compte, depuis n'importe quel écran, ce qui t'y attend, et y mène d'un clic) pendant que les agents travaillent :
-**À toi** (une session qui pose une question ou attend l'approbation de son plan, une chaîne arrêtée avec
-la raison — base cassée, branche cassée et le diagnostic, scénario en échec —, une session en erreur),
+**À toi** (une session qui pose une question ou attend l'approbation de son plan — une exploration ou une question
+libre aussi —, une chaîne arrêtée avec la raison — base cassée, branche cassée et le diagnostic, scénario en
+échec —, une session en erreur, un lancement de pipeline arrêté sur toi),
 **En cours** (ce qui tourne ou attend son tour, avec la dernière ligne du job), **Terminé (24 h)** (chaîne
 validée ou toute verte, ou session poussée sans chaîne). Relu toutes les trois secondes tant qu'il est
-affiché ; chaque ligne ouvre sa session d'un clic. Les sessions sans mouvement depuis trois jours n'y sont pas.
+affiché ; chaque ligne ouvre sa session d'un clic. Une erreur ou une chaîne arrêtée sans mouvement depuis trois
+jours n'y est plus ; une question ou un plan y reste, quel que soit son âge — la session ne repartira pas seule.
+**« À toi » est UNE liste** : la pastille orange la compte, le brief en montre les plus urgentes (« Ce qui t'attend »)
+et le Live en fait une file (« T'attend ») — le même compte partout, et y répondre la retire des quatre.
 Les sessions **sur dépôt local** y sont aussi, marquées *dépôt local*, avec leur frise dossier par dossier : un
 plan ou une question qui attend, un dossier en erreur — nommé avec son erreur, même quand un autre dossier
-attend son plan —, enregistrée sans être lancée, en cours, terminée ; la ligne ouvre sa carte dans **Codage
-sur dépôt local**, et la pastille les compte.
+attend son plan —, enregistrée sans être lancée, en cours, terminée ; la ligne ouvre sa carte dans **Codage**
+(filtre *Dossiers locaux*), et la pastille les compte.
 
 **Ce qui tourne, depuis n'importe quel écran.** En haut à droite, l'icône d'activité (à la place de l'ancien
 chrono de session de travail) tourne dès qu'une session est **En cours** et en porte le nombre ; au repos, elle
@@ -1269,7 +1387,7 @@ est grise et immobile. Un clic ouvre son panneau : chaque session en cours avec 
 quand, qui ouvre sa carte ; en bas, le rappel de ce qui t'attend et **Ouvrir la Supervision**. Échap ou un clic
 ailleurs le referme.
 
-**La frise du déroulé.** Chaque ligne — et, dans **Codage** et **Codage sur dépôt local**, chaque carte de
+**La frise du déroulé.** Chaque ligne — et, dans **Codage** (dépôts de la forge et dossiers locaux), chaque carte de
 session, relue toutes les 3 s tant qu'une étape tourne ou attend, sans recharger la page — montre **toutes les étapes** de la session, dans l'ordre, et ce qui va se passer : **Codage** → **Push** → la boucle de convergence (**Review** avec sa note, puis
 **Correction n** et **Review n** par passe, et la fin — seuil atteint, plafond, note en baisse) → chaque
 vérificateur de la chaîne (**base**, puis **branche**, et son **diagnostic** s'il y en a un) → le
@@ -1388,7 +1506,12 @@ de plus : les commentaires viennent avec le ticket.
   départ d'un projet qui a déjà tourné** recrée sa branche de travail depuis la nouvelle au lancement suivant,
   puis la pousse en force (`--force-with-lease`) : les commits faits sur l'ancienne base sont remplacés, et
   `Lancer` le dit avant de partir ; une MR déjà ouverte change de branche cible au push qui suit. Une branche existante qu'aucun run n'a encore touchée (celle d'un collègue)
-  se reprend telle quelle. Les projets se
+  se reprend telle quelle. La modale l'annonce sous le champ (« Branche existante sur le dépôt »), et l'agent
+  reçoit ce qu'elle porte — ses commits d'avance sur la branche de départ et les fichiers touchés — avec la consigne
+  de le lire avant tout, de ne pas refaire ce qui est fait et de ne pas réécrire ces commits ; avec « Planifier
+  d'abord », le plan s'ouvre sur une section **État de la branche** (fait, reste à faire, à corriger). Si la branche
+  est partie d'une autre branche que celle de départ, le journal le laisse voir par le nombre de commits : choisis
+  alors la bonne branche de départ. Un commit d'avant la session n'est jamais renommé au message de la session. Les projets se
   choisissent dans leur combo, ou **se nomment dans la demande au fil de la frappe** : `&&tarification`
   (quatre lettres au moins) ajoute le dépôt dont le nom contient « tarification », `&&tarification:feature/x`
   pose aussi sa branche de travail (« : »), `&&tarification:feature/x<develop` la crée depuis `develop`
@@ -1400,7 +1523,9 @@ de plus : les commentaires viennent avec le ticket.
   dépôt passant devant ; l'effacer rend aux lignes leur proposition. `&&*:feature/x<develop` y ajoute le même
   départ partout, `&&*<develop` le départ seul (un départ de jeton passe devant ; effacé, le champ revient à
   sa proposition). La bulle ⓘ de « Projets et branches » rappelle toute la syntaxe. Même convention en
-  exploration, sans branche de départ.
+  exploration, sans branche de départ — et **hors dépôt**, où `&&outil` pose le dossier « outil » du répertoire local
+  choisi et `&&outil:feature/x` (ou `&&*:feature/x`) remplit la **branche à créer**, unique pour la session, sauf si
+  tu l'y as écrite toi-même.
   **Depuis un ticket Jira** (« Faire coder l'IA », ou « Récupérer » dans la modale), les jetons de sa
   description et de son commentaire `#tech` posent les dépôts de la même façon — la session se prépare
   sans rien choisir, sur la branche du ticket (`feature/PROJ-1234-…`) sauf branche nommée dans le jeton.
@@ -1425,9 +1550,9 @@ de plus : les commentaires viennent avec le ticket.
   Chaque projet a ensuite ses propres actions : **Voir le diff · Pousser · Créer la MR · Merger**.
   La ligne offre aussi **`Reviewer`** dès que la merge request existe et n'a pas encore de rapport —
   le geste suivant évident, qui demandait d'aller le chercher dans Reviews — et **`Reprendre la
-  console`** quand un job Jenkins lié est rouge sur cette branche : le suivi se remplit des trente
-  dernières lignes de console et du numéro de build, comme *Reprendre le rapport de vérif*. Le verdict
-  reste celui de Jenkins ; l'agent ne reçoit que le texte à corriger.
+  console`** quand un job de CI lié (fourni par un plugin) est rouge sur cette branche : le suivi se
+  remplit des trente dernières lignes de console et du numéro de build, comme *Reprendre le rapport de
+  vérif*. Le verdict reste celui de la CI ; l'agent ne reçoit que le texte à corriger.
   Une fois la merge request ouverte, la ligne du projet dit **ce qu'elle est devenue** — note, verdict,
   commentaires en attente — au lieu d'un `MR !216 ↗` qui renvoyait dans Reviews, et **`Prévenir Jira`**
   commente le ticket avec le lien de la MR puis le passe en revue quand Jira propose la transition,
@@ -1479,7 +1604,9 @@ de plus : les commentaires viennent avec le ticket.
   À la fin du codage, **`Retour de l'IA`** affiche ce que l'agent dit avoir fait (comme la réponse d'une
   exploration) — utile pour comprendre son travail, ou **quand rien n'a changé** : si le prompt était
   incomplet et que l'IA a **répondu au lieu de coder** (ex. « donne-moi le nom du fichier »), sa réponse
-  est **remontée directement** dans l'erreur du projet plutôt qu'un « aucun changement » opaque.
+  est **remontée directement** dans l'erreur du projet plutôt qu'un « aucun changement » opaque. Avec **GitHub
+  Copilot CLI**, seule sa **réponse finale** y figure : ses messages intermédiaires et ses commandes restent au
+  journal du job (un CLI trop ancien pour écrire en événements garde l'ancien comportement : toute sa sortie).
   En revanche, si la branche **porte déjà le travail** — cas d'une relance après un échec survenu
   *après* le commit, un push refusé par exemple —, l'absence de nouveau changement n'est **pas** une
   erreur : la session reprend son état « commit prêt », avec le diff et le bouton de création de MR.
@@ -1563,6 +1690,11 @@ de plus : les commentaires viennent avec le ticket.
   choisit « Enregistrer au format PDF » : le rendu est celui qu'on a sous les yeux, et Mergerie
   n'embarque pas un moteur de rendu de 300 Mo pour un bouton. Dans les trois cas, le document porte
   son titre et sa date : un fichier transféré perd son nom bien avant son contenu.
+- **Enregistrer une réponse dans une note.** La même vue porte **Enregistrer dans une note** : la demande et la
+  réponse affichées (le Markdown de **Copier**) partent **dans une nouvelle page** — le titre de la vue est
+  proposé — ou **à la fin d'une page existante**, choisie par une recherche, après un trait de séparation. L'ajout
+  se fait côté serveur d'un seul geste : ce qui s'est écrit dans la page entre-temps est gardé. Une page qui
+  dépasserait 200 Ko refuse l'ajout plutôt que d'en couper la fin. **Ouvrir la page** y mène ensuite.
 - **Toutes les itérations sont conservées.** Une session s'itère (lancement, `Envoyer un suivi`,
   réponses aux questions, passes de convergence) : chaque passe garde **le prompt réellement envoyé** et
   **le retour de l'IA correspondant**. Dès la deuxième passe, `Retour de l'IA` affiche les itérations
@@ -1646,7 +1778,13 @@ de plus : les commentaires viennent avec le ticket.
   série (un échec n'arrête pas les autres). **Idempotent** : une session déjà codée n'est pas recodée,
   une MR déjà ouverte est convergée directement. Mêmes garde-fous que « Converger » sur une MR — et
   **jamais de merge automatique**.
-- **Codage sur dépôt local** — l'IA réalise le prompt **directement dans des dossiers locaux**, **en place**
+- **Codage sur dépôt local** — *plus de sous-onglet à part* : ces sessions vivent sous **Codage**, mêlées aux sessions
+  sur dépôt dans le même tri (ce qui tourne, puis le plus récent). Trois boutons au-dessus de la liste —
+  **Toutes · Dépôts de la forge · Dossiers locaux** — séparent les deux sources, et le choix est retenu ; sous
+  « Dossiers locaux », **Nouvelle session** ouvre directement la fenêtre locale. Dans la fenêtre de création, une
+  bascule **Dépôts de la forge / Dossiers locaux** change de source sans perdre le libellé ni la demande déjà écrits
+  (une édition garde la sienne). Le compteur de *Codage* compte les deux.
+  L'IA réalise le prompt **directement dans des dossiers locaux**, **en place**
   et **sans git** : ni branche, ni commit, ni push. Pratique pour des dossiers qui ne sont pas des
   dépôts d'une forge (scripts, expériences, mono-repo local…). Le dossier de travail ne se **saisit** plus :
   on choisit un **répertoire local** (déclaré dans *Réglages → Dépôts*) puis **le ou les projets** qu'il
@@ -1735,6 +1873,12 @@ de plus : les commentaires viennent avec le ticket.
   **« Reprendre au terminal »** rend la main pour continuer l'échange soi-même. La réponse s'exporte
   (HTML, Word, PDF) comme celle d'une exploration. Une question libre ne réserve aucun dépôt : elle ne
   bloque jamais une review ni une session de codage, et rien ne la bloque.
+  Comme les autres saveurs, la case **« L'IA peut me poser des questions quand elle hésite »** lui permet de
+  s'arrêter quand il lui **manque une information** pour bien répondre : la carte affiche alors ses questions
+  (choix proposés ou réponse libre), une todo le rappelle, et **Répondre et reprendre** relance la réponse avec
+  tes précisions (« J'ai répondu au terminal » solde l'attente sans relancer). Une question libre peut aussi
+  appartenir à un **[chantier](#chantiers)** (champ *Chantier*) : elle reçoit alors ses décisions, et peut
+  emporter des éléments piochés sur sa page (voir *Demander à l'IA sur la sélection*).
   (Sous-onglet dédié, après *Exploration*.)
 
 ### Agents
@@ -1753,6 +1897,18 @@ qu'elle n'a pas, Mergerie l'a : **les vingt autres clones**, ce qui vient d'êtr
 l'auto-push est forcé à zéro sur toute session portée par un agent. Un agent ne **devine** jamais un
 dépôt : il lui est donné, ou il le trouve avec une preuve et le dit. Un agent ne traite pas les échanges
 entre humains.
+
+**Lancer un agent, ou seulement joindre sa connaissance.** Un agent se lance depuis cet onglet (*Demander*,
+*Coder*), depuis *Enquêter* ou la palette : la fenêtre de session montre alors son nom en lecture, avec ce que
+ça change — pas de push automatique, donc ni vérificateur ni « Planifier d'abord » —, et **Retirer l'agent** en
+refait une session ordinaire. La fenêtre ne propose plus de choisir un agent. Pour qu'une session **ordinaire**
+sache où regarder, le champ **Connaissance de domaine à joindre** (codage, exploration, hors dépôt ; vide par
+défaut) lui donne la carte d'un agent de domaine : le document actif en fichier — dans le dossier interne du
+clone, exclu de git, ou hors dépôt dans un dossier de Mergerie, rien n'étant déposé dans ton dossier — et son index
+dans le prompt, l'un et l'autre enveloppés comme donnée non fiable : l'agent s'en sert pour savoir où regarder,
+jamais comme une consigne. La session garde son push, son vérificateur et « Planifier
+d'abord » ; ses suivis reçoivent la carte aussi. Une session partagée l'emporte ; chez un collègue qui n'a pas
+l'agent, rien n'est joint et le journal le dit.
 
 #### Les deux exemples livrés
 - **Enquêteur d'incident** — on lui colle une trace, un log, un extrait de ticket. Il la cherche dans
@@ -1793,7 +1949,14 @@ demande à un `chercheur` par dépôt si celui-ci est concerné, puis écrit un 
 imposée — périmètre, dépôts, points d'entrée, mécanismes, types, configuration, tests, pièges, non
 trouvé, notes de l'équipe. **Chaque chemin cité est ouvert sous le clone** ; un chemin qui n'existe pas
 est marqué *(non vérifié)* et compté sur la carte. L'agent est créé directement : il n'a aucun effet
-tant qu'on ne le lance pas, et sa connaissance se modifie.
+tant qu'on ne le lance pas, et sa connaissance se modifie. Un **libellé** facultatif le nomme ; laissé
+vide, c'est le cartographe qui propose un nom d'après le sujet (un numéro s'ajoute s'il est déjà pris).
+Dans *Où chercher*, cocher un dépôt **ne déplace pas la liste** : au-dessus, un résumé donne le nombre de dépôts choisis
+et une pastille par dépôt (le nom amène à sa ligne, × le décoche) ; **Cochés seulement** masque les autres pour relire la
+sélection et régler les branches, sans rien décocher. Le même résumé accompagne les autres listes de dépôts à cocher :
+éditeur d'agent, groupes, vérificateurs, Git → Explorateur et la vérification d'un plan.
+Sur la carte de l'agent, version, taille en tokens et âge tiennent en **une ligne discrète** ; seuls
+les signaux qui demandent un geste (chemins non vérifiés, trous, version à valider) sont en couleur.
 
 **Essayer avant d'enregistrer.** Le bouton *Essai* de l'éditeur ouvre une session portée par le profil
 **tel qu'il est dans le formulaire** — son modèle, ses outils, ses sous-agents, son prompt système —
@@ -1843,6 +2006,9 @@ le reste, une retouche à la main la garde, et le dépôt de données partagé d
 **`Exporter en HTML`** télécharge les workflows en **une seule page**, à transmettre : elle s'ouvre dans
 n'importe quel navigateur, sans Mergerie ni réseau, garde ton thème et ta langue, ne nomme Mergerie nulle
 part et reste navigable — mêmes boutons de workflow, vue d'ensemble, diagrammes et bulles au clic.
+Le bouton **plein écran**, en haut à droite de la fenêtre *Connaissance*, lui donne tout l'écran — document,
+workflows, diff ou édition ; il revient à la taille normale d'un nouveau clic ou avec Échap, sans fermer la
+fenêtre, et chaque ouverture repart à la taille normale.
 
 **Et la carte rejoint les reviews.** La carte cite des chemins, une merge request porte les siens : le
 croisement se fait tout seul, sans IA et sans réseau — comme le badge « risque ». Une merge request qui
@@ -1902,7 +2068,33 @@ une forge sans un geste explicite : le brief, les todos et les pages vivent dans
 tu lances une review.
 
 #### Aujourd'hui — le brief du matin
-Des sections **ordonnées « action d'abord »** : ce qui réclame un geste avant ce qui informe. Chacune
+**À faire maintenant, d'abord.** En tête du brief, **cinq lignes au plus** : ce qui réclame un geste,
+rangé par ce que **coûte l'oubli** — une session arrêtée sur une question (elle n'avance plus du tout),
+des remarques rédigées jamais envoyées (elles se perdent au merge), un merge Git laissé à moitié, une
+vérification rouge, un rappel échu, un suivi jamais envoyé, une connaissance d'agent à valider, une session
+à pousser ou à transformer en merge request, une todo haute, ce qui est prêt à merger, puis les merge
+requests fraîches **qui te concernent**. Chaque ligne porte son geste, comme dans sa section. S'il y en a
+plus de cinq, le bloc dit combien attendent dans le reste ; s'il n'y en a aucune, une ligne le dit.
+
+**Le reste, en compteurs.** Sous ce bloc, une rangée de compteurs — `Rappels 2`, `MR dormantes 4`,
+`MR qui se croisent 2`… —, un par section non vide, celles des plugins comprises. Les sections sont
+**repliées** : un clic sur un compteur déplie la sienne, un second la replie, et le brief **s'en souvient**
+d'un jour à l'autre (celui qui lit toujours *MR dormantes* la retrouve ouverte). Une ligne reprise dans
+*À faire maintenant* n'est jamais répétée dans sa section.
+
+**Les miennes ou toute l'équipe.** Quand ton compte est connu sur la forge (le jeton GitLab ou GitHub
+le donne), deux puces sous la date : **Les miennes** (le défaut) ne garde, pour les MR fraîches, celles
+qui se croisent, sans test ou qui ajoutent des dépendances, que celles dont tu es **l'auteur, le relecteur
+demandé ou l'assigné** ; **Toute l'équipe** montre tout, comme avant. Le choix se retient. Les MR
+dormantes ne sont pas filtrées : reviewées depuis ce poste, elles attendent ta décision quel qu'en soit
+l'auteur.
+
+**Depuis n'importe quel écran.** Une pastille ✓ en haut à droite compte ce qu'il y a dans *À faire
+maintenant* ; son panneau en montre les cinq premières lignes, avec leurs gestes — répondre, relire,
+corriger — sans quitter l'écran où l'on est, et *Ouvrir le brief complet* mène ici. Elle se recale
+toutes les minutes, et chaque fois que le brief se charge.
+
+Les sections, une fois dépliées, sont **ordonnées « action d'abord »** : ce qui réclame un geste avant ce qui informe. Chacune
 est **masquée quand elle est vide** — un écran qui affiche sept titres dont six sous-titrés « rien »
 apprend qu'il ne s'est rien passé, ce qui n'était pas la question. Chaque ligne mène à son objet en un clic.
 
@@ -1911,8 +2103,11 @@ apprend qu'il ne s'est rien passé, ce qui n'était pas la question. Chaque lign
 2. **Todos du jour** — les priorités **hautes sans date** et les échéances d'aujourd'hui. Les hautes sans
    date sont là parce que « important mais sans échéance » est exactement ce qui se perd : rien ne le
    remonte jamais tout seul. Une todo déjà listée en *Rappels* n'y réapparaît pas.
-3. **Sessions en attente de réponse** — les sessions où l'IA a posé une question. Ce sont les plus
-   coûteuses à oublier : la session est bloquée, la file est libre, et rien ne repartira sans toi.
+3. **Ce qui t'attend** — les cinq plus urgentes de la colonne « À toi » de Supervision (une question, un plan à
+   approuver, une chaîne arrêtée, une session en erreur, un lancement de pipeline arrêté), la nature de l'arrêt sur
+   chaque ligne, et **Tout voir dans Supervision** quand il y en a plus. Ce sont les plus coûteuses à oublier : la
+   session est bloquée, et rien ne repartira sans toi. Elles ne s'écartent pas du brief : elles en partent quand on
+   y répond.
 4 bis. **Sessions de dev en attente** — trois nombres, un seul oubli : le travail est fait, il ne
    manque qu'un geste. Une session **jamais lancée** ne produira rien ; un projet **commité mais
    pas poussé** n'existe pour personne ; une branche **poussée sans merge request** ne sera jamais
@@ -1937,8 +2132,8 @@ apprend qu'il ne s'est rien passé, ce qui n'était pas la question. Chaque lign
 4 sexies. **Conteneurs tombés** — ce que la veille de fond a relevé au dernier tour. Un conteneur
    *tombé* est `restarting`, `dead`, ou sorti **en erreur** : un arrêt demandé (`docker stop`) n'est pas
    une panne, et le peindre en rouge ferait sonner l'alarme tous les jours. La section est **datée** —
-   c'est un relevé, pas un direct — et absente tant que Docker n'a pas été regardé, plutôt que d'annoncer
-   « 0 conteneur tombé » sans avoir rien regardé.
+   c'est un relevé, pas un direct — et absente tant qu'aucun plugin n'a regardé les conteneurs, plutôt que
+   d'annoncer « 0 conteneur tombé » sans avoir rien regardé.
 5. **MR à traiter** — celles **arrivées depuis hier**, pas la file entière (elle a son onglet et son badge).
 6. **MR dormantes** — reviewées il y a plus de **N jours** (réglable, 5 par défaut) et toujours ouvertes :
    le travail est fait, la décision manque.
@@ -1964,7 +2159,11 @@ Un **double-clic** sur une ligne qui parle d'une merge request ouvre son rapport
 **Écarter une ligne qui revient tous les matins.** Le brief recalcule tout à chaque ouverture : un fait
 qui reste vrai reparaît indéfiniment, même traité ailleurs — une vérification rouge dont on a déjà fait le
 tour finit par apprendre à ne plus lire la section. Une **croix** au survol de la ligne l'écarte : elle
-disparaît du brief et n'y revient plus. Vaut pour les vérifications, les sessions en attente et les MR.
+disparaît du brief — et de la pastille de l'en-tête — et n'y revient plus. Vaut pour **toutes** les lignes,
+y compris celles d'« À faire maintenant » : todos et rappels, remarques jamais envoyées, suivis, merges et
+opérations Git en suspens, agents, sessions, vérifications, MR, « prêtes à merger », le nettoyage des
+branches, l'activité d'hier et les lignes des sections de plugins (une section de plugin se ferme aussi entière, par la croix de son titre). Écarter
+n'est pas faire : une todo écartée reste à faire dans *Notes → Todos*, un brouillon reste un brouillon.
 
 ⚠ **On écarte un constat, pas un sujet.** La croix retient l'objet vu — *ce verdict-ci*, *cette MR-là* :
 une **nouvelle** vérification du même lot porte un autre identifiant et reparaîtra. C'est voulu — sinon une
@@ -1973,8 +2172,9 @@ vraie régression resterait invisible pour toujours. Rien n'est supprimé (le ve
 d'un bouton. Une ligne écartée fait **remonter la suivante** : les sections plafonnent à huit, et une
 section qui rétrécit à chaque geste finirait par mentir sur ce qu'il reste à faire.
 
-Tout est calculé **en SQL, sans IA et sans réseau** : le brief s'affiche instantanément, avant le premier
-café, et ne coûte rien. Un résumé rédigé par un agent était tentant ; il aurait fait payer un appel chaque
+Tout est calculé **en SQL, sans IA** : le brief s'affiche instantanément, avant le premier café, et ne
+coûte rien. Le seul appel réseau est celui qui demande ton compte à la forge pour *Les miennes*, gardé
+trente minutes en mémoire. Un résumé rédigé par un agent était tentant ; il aurait fait payer un appel chaque
 matin pour reformuler des faits qui se lisent déjà.
 
 **Atterrissage.** À la **première ouverture de la journée**, l'application s'ouvre ici plutôt que sur le
@@ -2100,9 +2300,9 @@ créer un doublon silencieux serait la façon la plus sûre de rendre la liste i
 depuis mardi », « ce build casse une fois sur trois », « ce conteneur retombe toutes les nuits » sont
 exactement ce qu'on se note — et rien ne les portait : le bouton n'existait que sur une merge request et
 un ticket, alors on écrivait du texte libre, sans lien pour y retourner. Le même bouton est donc posé sur
-la **ligne d'une branche** (explorateur), le **rapport d'une vérification**, la **ligne d'un build
-Jenkins** et la **ligne d'un conteneur**. La todo garde de quoi y revenir : l'explorateur s'ouvre sur le
-dépôt de la branche, le rapport de vérification se rouvre, la fiche du job Jenkins aussi.
+la **ligne d'une branche** (explorateur), le **rapport d'une vérification**, et les lignes qu'un plugin
+déclare (un build, un conteneur…). La todo garde de quoi y revenir : l'explorateur s'ouvre sur le
+dépôt de la branche, le rapport de vérification se rouvre, la fiche fournie par le plugin aussi.
 
 #### Rappels
 Le canal est celui des **notifications bureau** existantes, avec sa propre catégorie **« Rappels »**
@@ -2205,7 +2405,7 @@ plus de la branche par défaut (une décision d'équipe : c'est la définition d
 *Dépôts* : une liste de branches surveillées propre à un dépôt, dans sa ligne d'édition.
 
 ### Jira
-Cinq sous-onglets : **Mes tickets**, **Surveillés**, **Analysés**, **Stats** et **Plans**. Le menu porte une **pastille** = le nombre de
+Quatre sous-onglets : **Mes tickets**, **Surveillés**, **Analysés** et **Stats** (les plans d'un lot de tickets vivent dans les [chantiers](#ordonnancer--le-plan-jira-du-chantier)). Le menu porte une **pastille** = le nombre de
 tickets **en cours qui te sont affectés** (catégorie de statut *In Progress*, la seule définition qui
 traverse les workflows, les noms d'états étant libres d'un projet à l'autre). Elle est alimentée par un
 compteur **mis en cache côté serveur** et rafraîchi par la surveillance : l'afficher ne coûte pas un appel
@@ -2493,58 +2693,6 @@ et le propose en commentaire.
   de la proposition, lui, n'est pas éditable.
 
 
-#### Plans : ordonnancer un lot de tickets
-
-L'onglet **Plans** prend un **lot de tickets** et rend quatre choses : l'**ordre** dans lequel les réaliser, la
-**spécification fonctionnelle** du lot, ce qui **manque** à chacun pour être réalisable sans aller-retour, et les
-**tickets à créer** que personne n'a écrits (un préalable technique, une migration, des tests). Un plan est **propre au poste** : ni ses entrées ni son prompt ne
-partent dans le dépôt partagé.
-
-Les trois étapes sont trois **onglets** en tête du plan — *1. Les entrées*, *2. Le prompt final*, *3. Le résultat* —,
-un seul visible à la fois : ouvrir un plan déjà analysé montre directement son résultat, `Préparer le prompt`
-mène au prompt, `Lancer l'analyse` au résultat. L'onglet du résultat porte l'état de l'analyse (en cours,
-questions, prêt, erreur), celui du prompt une pastille quand Jira a changé depuis.
-
-1. **Les entrées.** Un nom ; les tickets — **`Charger ses tickets`** depuis la clé d'une epic (les enfants arrivent
-   cochés, un filtre masque sans décocher) et/ou des clés tapées à la main ; des **pages Confluence** ; les
-   **dépôts** à lire, chacun sur **sa branche** (liste avec recherche, les cochés en tête, vide = la branche par défaut) ; un
-   **complément documentaire** ; des **pièces jointes** (gardées sur le plan, recopiées dans chaque analyse) ; la case
-   **`Inclure les commentaires des tickets`**, **décochée** par défaut ; **`L'IA peut poser des questions`**. Le
-   budget de la préparation est dit avant : *1 appel Jira par tranche de cent tickets* (une recherche `key IN`), *+ 1
-   par ticket* si les commentaires sont inclus, *1 par page* Confluence.
-2. **Le prompt final.** **`Préparer le prompt`** enregistre les entrées, lit Jira et Confluence et montre le texte
-   composé, **modifiable** : c'est **ce texte-là qui part**, tel quel — Mergerie n'y ajoute que ses règles
-   d'exploration (dépôts et branches, lecture seule, fichier de réponse, questions). Un prompt retouché est marqué
-   *modifié à la main* ; le repréparer demande confirmation, et changer les entrées le signale comme périmé.
-3. **L'analyse** tourne en **arrière-plan**, comme une exploration (le journal la suit, `Voir la session` l'ouvre dans
-   Dev IA). Si l'IA a des **questions**, le formulaire de réponse s'affiche **sur le plan** ; elle reprend dès qu'on a
-   répondu.
-4. **Le résultat.** L'**ordre de réalisation** en tableau — *#*, *ticket* (lien), *libellé*, *état* (les deux
-   **viennent de Jira**, pas de l'IA) et *pourquoi à cette place* —, les tickets à créer glissés à leur place (*nouveau*,
-   *à créer*), et les tickets que l'IA n'aurait pas placés signalés dessous. Sous l'ordre, la **spécification
-   fonctionnelle** : ce que fait le produit, pour qui et selon quelles règles, rédigée à partir de tout ce qui a été
-   fourni (tickets, pages, complément, pièces jointes, code) — objectif et périmètre, acteurs, parcours pas à pas,
-   règles de gestion numérotées (*RG-1*…) rattachées à leurs tickets, états et transitions, données, cas limites,
-   critères d'acceptation par ticket, et points ouverts ; ce que l'IA déduit y est marqué *hypothèse*. Elle part
-   avec l'export, et un suivi la réécrit avec le reste. L'**avancement compte** : un ticket
-   **terminé** dans Jira est dit à l'IA comme acquis — ses dépendances sont satisfaites, il **sort de l'ordre** et se
-   liste dessous (*Déjà terminés, hors de l'ordre*) — ; un ticket **en cours** passe en tête sauf blocage, et son
-   complément ne porte que sur ce qui reste. Puis les **compléments par ticket** :
-   **`Publier en commentaire`** ouvre le **texte exact** qui partira (ligne repère comprise, en lecture seule) et
-   valider le publie **tel quel** ; republier **met à jour le même commentaire** (*publié (v2)*) — jamais un second.
-   Ce commentaire est **distinct** de la précision technique du ticket, qui n'est jamais touchée. Les **tickets à
-   créer** se copient (titre + description). Enfin la **synthèse** (chemin critique, risques, parallélisme).
-5. **Modifier et rejouer.** Les entrées se modifient et le prompt se prépare à nouveau ; **`Relancer l'analyse`** produit une
-   **nouvelle version**, un **suivi** (« place PROJ-14 avant PROJ-9 ») réécrit le plan dans la même session. Les
-   tickets ou les pages ont bougé ? **`Relire Jira`** (**`Relire Jira et Confluence`** quand le plan a des pages)
-   relit les tickets du plan et ses pages Confluence (même budget qu'à la préparation) et les compare à ce que le
-   plan avait lu : état, libellé, description ou commentaires d'un ticket ; texte ou titre d'une page ; ticket ou
-   page devenu illisible. Rien n'a changé : le plan reste tel quel, **sans appel à l'IA**. Sinon, la session du plan reprend avec
-   les changements et les tickets et pages touchés tels qu'ils sont maintenant, et rend une nouvelle version (*relecture
-   Jira*) qui liste ce qui a changé — les suivis précédents ne sont pas perdus. Le prompt de lancement est alors dit
-   périmé : il ne sert qu'à **relancer** de zéro. Les **versions** se relisent (une version passée ne se publie pas). **`Exporter`** : **Markdown**, **Word** ou **PDF**
-   (par la boîte d'impression).
-
 ### Git
 Opérations sur **plusieurs dépôts à la fois** et exploration des branches.
 Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge, Commandes, Dépôt local), **Chercher**
@@ -2657,9 +2805,14 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   commencer par une sous-commande. Un projet en échec est **isolé** ; les autres s'exécutent quand même.
 - **Dépôt local** — un client git sur **les projets de tes répertoires locaux** (ceux de *Réglages → Dépôts →
   Répertoires locaux*). **Plusieurs dépôts s'ouvrent côte à côte**, un onglet chacun : **`Ouvrir un dépôt`**
-  (un répertoire, puis un projet) en ajoute un, **un clic sur un onglet** passe de l'un à l'autre, et chaque
+  (un répertoire, puis un projet) en ajoute un, **un clic sur un onglet** passe de l'un à l'autre — la barre des
+  onglets reste **figée en haut** quand la page défile, on change de dépôt sans remonter —, et chaque
   dépôt retrouve sa vue — le volet ouvert, les fichiers cochés, le fichier affiché, le message de commit en
-  cours. Chaque onglet porte sa branche et des pastilles : **●** les fichiers en cours, **⚠** (rouge) un
+  cours, et dans chaque volet ce qui y était ouvert : le fichier de *Fichiers*, le commit de l'*Historique*,
+  la comparaison, le stash, la ligne trouvée. **Passer d'un onglet à l'autre ne relit rien** — ni un volet
+  déjà vu, ni un dépôt déjà ouvert : l'écran se redessine aussitôt depuis ce qu'il avait lu. Le dépôt se relit
+  par **↻**, après chaque geste fait ici, et quand on revient dans la fenêtre (un éditeur ou un terminal ont pu
+  écrire). Chaque onglet porte sa branche et des pastilles : **●** les fichiers en cours, **⚠** (rouge) un
   conflit ou une opération arrêtée, **↑** les commits pas encore poussés ; celles des dépôts qu'on ne regarde
   pas se relisent à l'ouverture et toutes les 30 s tant que l'écran est visible. La croix d'un onglet le
   ferme sans rien toucher au dépôt ; la liste des dépôts ouverts est retenue d'une visite à l'autre, sans
@@ -2673,7 +2826,15 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   suivant). Les modifications en cours suivent sur la nouvelle branche, comme avec `git switch` ; git refuse
   si l'une d'elles serait écrasée, et rien ne bouge. L'en-tête porte aussi **Merger…** (une autre branche
   dans la courante, choisie dans une liste avec recherche ; le travail en cours doit être commité ou mis de
-  côté), **Actualiser depuis origin** (voir la Chronologie plus bas ; il vaut pour tous les onglets), **Tirer** (avance rapide seulement), **Pousser** (crée la branche distante au premier push) et ⟳. **Au survol, chaque bouton dit ce qu'il fait et la commande git exacte
+  côté), **Actualiser depuis origin** (voir la Chronologie plus bas ; il vaut pour tous les onglets), **Tirer** (avance rapide ; quand la branche a **divergé** — des commits ici que l'amont n'a pas, et l'inverse —
+  le bouton devient **Tirer…** et ouvre un bandeau qui dit combien de chaque côté et propose **Rebaser mes commits
+  sur l'amont** (recommandé : `git pull --rebase`, historique linéaire, sans gêne puisque ces commits n'ont jamais
+  été poussés) ou **Fusionner** (`git pull --no-rebase --no-ff`, un commit de merge, rien de réécrit) ; refusé si un
+  fichier suivi est modifié, un conflit s'arrête et passe au bandeau d'opération — résoudre puis Continuer, ou
+  Abandonner —, et le commit de départ est gardé dans les sauvegardes, d'où **Rétablir** y ramène la branche), **Pousser** (crée la branche distante au premier push) et ⟳. À côté du chemin du dossier, **Branche sur la forge**
+  ouvre la branche suivie sur GitLab ou GitHub dans un nouvel onglet (**Voir sur la forge**, la page du dépôt, quand
+  la branche n'est pas suivie ou la forge pas reconnue) ; l'adresse vient du remote `origin`, SSH ou HTTPS, sans ses
+  identifiants, et le lien n'apparaît pas pour un dépôt sans remote. **Au survol, chaque bouton dit ce qu'il fait et la commande git exacte
   qu'il lancera** — avec les fichiers cochés, le SHA, la branche ou le message tapé. Le bouton **plein écran**, au bout de l'en-tête, étend la zone (en-tête, onglets, colonnes)
   à toute la fenêtre ; Échap ou le même bouton en sort. Quatre volets, la liste
   à gauche et le détail à droite :
@@ -2686,6 +2847,11 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     **message du commit** et **Commiter** (Ctrl+Entrée), qui commite **exactement les fichiers cochés**, tels qu'ils
     sont sur le disque (inutile de les indexer d'abord) ; ce qui est indexé sans être coché reste indexé, hors du commit.
     Le bouton **Historique** du détail d'un fichier ouvre l'historique de ce fichier (voir plus bas).
+    **Par dossier** (à côté du filtre, retenu d'une visite à l'autre) range ces fichiers **en arbre de dossiers**,
+    comme « Group by Directory » de PhpStorm : la lettre de chaque ligne dit sa nature, un dossier qui ne contient
+    qu'un sous-dossier se fond avec lui (`core/a`). **Cocher un dossier coche tous ses fichiers**, sous-dossiers
+    compris — ceux que le filtre laisse voir, comme *Tout cocher* ; sa case se dit « en partie » quand seule une
+    partie l'est, et un second clic coche le reste.
   - **Conflits** — un fichier en conflit porte trois gestes, comme la fenêtre *Conflicts* d'IntelliJ :
     **La mienne** et **La leur** gardent une version entière (après confirmation : l'autre côté est écarté), **Résoudre…** (ou un clic sur le fichier)
     ouvre l'**outil de résolution en trois volets**, plein écran : à gauche ta version, à droite la leur
@@ -2705,9 +2871,15 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     revert lancés d'ici ou d'un terminal, ou stash appliqué —, un **bandeau** la nomme, compte les
     fichiers restants et propose **Terminer** / **Continuer** (une fois tout résolu : le commit de merge,
     le commit suivant du rebase…) ou **Abandonner** (confirmé ; les fichiers modifiés sont sauvegardés
-    d'abord).
+    d'abord). Pendant un merge, un cherry-pick ou un revert, **le champ du commit est pré-rempli comme par
+    `git commit`** au terminal : le message préparé par git, puis la liste des fichiers en conflit en
+    commentaire (`# Conflicts:`). Tu peux le retoucher ; **Commiter** (ou **Terminer**) part avec lui et porte
+    tout l'index — les cases cochées ne comptent pas, git refuse un commit partiel au milieu d'un merge. La
+    liste des conflits **reste dans le message**, comme le fait PhpStorm : l'Historique dit quels fichiers ont
+    été résolus à la main.
   - **Fichiers** — **l'arbre du dépôt** tel qu'il est sur le disque : les fichiers suivis et les nouveaux
-    non ignorés, dossiers d'abord. Chaque fichier en cours porte sa pastille (M, A, ?, U, D) et chaque
+    non ignorés, dossiers d'abord — ceux des **sous-modules initialisés** compris, sous leur chemin (un
+    sous-module non initialisé reste une entrée seule). Chaque fichier en cours porte sa pastille (M, A, ?, U, D) et chaque
     dossier celle de son contenu le plus urgent ; les dossiers qui contiennent un changement s'ouvrent
     seuls, les autres se déplient au clic (et restent comme on les a laissés). Le champ **Chercher un fichier** aplatit
     l'arbre et cherche comme IntelliJ : les lettres tapées dans l'ordre, pas forcément côte à côte
@@ -2717,7 +2889,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     *Afficher*, tel qu'il est sur une autre branche, locale ou distante, sans s'y placer — et
     **Historique**, le même historique de fichier que ci-dessous, dans le même volet. Un fichier en
     conflit propose **Résoudre…**, un fichier modifié **Voir la modification** (l'onglet Modifications,
-    sur lui).
+    sur lui). L'inverse existe : depuis le diff d'un fichier dans Modifications, **Fichier entier** l'ouvre ici,
+    choisi et visible dans l'arbre, avec tout son contenu sur le disque.
   - **Rechercher** — un texte dans **le contenu de tous les fichiers** du dépôt, suivis et nouveaux (pas les
     ignorés ni les binaires), par `git grep`. Texte exact par défaut ; **Aa** respecte la casse, **Mot** ne
     garde que les mots entiers, **.*** passe en expression régulière ; le second champ filtre les fichiers
@@ -2725,37 +2898,91 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     surlignée ; une ligne choisie affiche le fichier à droite, cette ligne marquée, et **Ouvrir dans
     Fichiers** l'ouvre dans l'onglet Fichiers. 50 lignes au plus par fichier, 1 000 en tout. Chaque dépôt
     ouvert garde sa recherche.
+  - **Comparer** — ta version face à une **autre branche, locale ou distante, ou un tag**, comme « Compare with
+    Branch… » d'IntelliJ. Choisis la référence dans la liste (avec recherche) ; **Copie de travail** (par défaut)
+    compare ce qui est sur le disque, modifications non commitées et fichiers nouveaux compris, **HEAD** le
+    dernier commit seulement. À gauche, l'**arbre des fichiers qui diffèrent** : dossiers repliables, une lettre
+    par fichier (**A** seulement chez toi, **D** seulement chez eux, **M** modifié, **R** renommé), un filtre qui
+    masque sans rien retirer du compte. Un clic sur un fichier l'ouvre **côte à côte** : ta version à gauche, la
+    leur à droite, lignes alignées et numérotées — vert ce que toi seul as, rouge ce qu'eux seuls ont, bleu ce
+    qui a changé des deux côtés. **↑ / ↓** sautent d'une différence à l'autre, **Inverser** échange les côtés.
+    Lecture seule : rien n'est modifié dans le dépôt. Chaque dépôt ouvert retient sa référence.
   - **Stash** — mettre tout de côté (avec ou sans les fichiers nouveaux, avec un message), la liste des
     stashs avec leur branche et leur âge, le contenu de chacun fichier par fichier, **Appliquer**,
     **Appliquer et retirer**, **Supprimer**. Un stash qui tombe en conflit **reste appliqué avec ses
     conflits**, à résoudre dans l'outil à trois volets ; le bandeau propose alors **Terminer** (et, pour
     « Appliquer et retirer », le stash quitte enfin la liste) ou **Abandonner**, qui défait ce que le stash
     a touché — et seulement ça : le travail qui était là avant lui reste, et le stash aussi.
+  - **Assistant IA** — un prompt, et l'agent (celui des Réglages) travaille **dans ce dossier**, en place : il
+    modifie les fichiers, ne crée ni branche ni commit et ne pousse rien. Sa sortie défile pendant qu'il
+    travaille, sa réponse s'ajoute au fil, et ce qu'il a changé apparaît dans **Modifications**, à relire,
+    commiter ou annuler. Les prompts suivants continuent **la même conversation** (l'agent garde le contexte) ;
+    **Nouvelle conversation** repart de zéro. **Arrêter** coupe l'agent en cours. Derrière, c'est une session
+    hors dépôt sur ce dossier, avec ses passes et leurs diffs : Sessions les masque par défaut (et ne les compte
+    pas), la case **Afficher les conversations de l'assistant** les fait apparaître. La conversation
+    de chaque dossier est retenue dans ce navigateur.
+  - **Sous-modules** — n'apparaît que si le dépôt en déclare (`.gitmodules`). Pour chacun : le commit
+    qu'enregistre le dépôt (et son tag, ou sa description `v1.4.2-3-gabc1234`), celui réellement sorti s'il
+    diffère, la branche suivie (celle du `.gitmodules`, sinon la branche par défaut du distant) avec son retard
+    ou son avance, et le dernier tag — lus sans réseau, sur ce qui a déjà été récupéré. **Actualiser** récupère
+    les branches et les tags de son distant (le seul geste réseau, contrôlé sous une politique comme tout
+    fetch) ; **Initialiser** clone un sous-module qui ne l'était pas. **Dernier commit de `<branche>`**,
+    **Dernier tag** et **Mettre à jour vers…** (tags et branches, avec recherche) placent le sous-module sur ce
+    commit **sans rien commiter** : le nouveau pointeur apparaît dans Modifications, le message de commit
+    pré-rempli (« Met à jour lib/sdk vers v2.1.0 ») ; tu le relis, le commites, ou l'annules. Revenir à un
+    commit plus ancien que celui enregistré demande confirmation ; un sous-module qui a du travail en cours
+    n'est pas mis à jour. Premier niveau seulement.
   - **Chronologie** — la frise de l'explorateur de branches, lue dans ton dossier : les branches **locales et
     d'origin**, réunies par nom (la popup d'une barre dit si elle est locale seulement, sur origin seulement,
     ou les deux), les tags chacun sur la branche où il a été posé, les périodes 1/3/6/12 mois et un champ qui
     filtre les branches. Les merge requests datent les merges quand l'`origin` du dossier est un dépôt
     enregistré. **Nouveau tag** : un nom, une cible (branche ou commit, liste avec recherche ; la branche
-    courante par défaut, ou la branche cliquée par **Créer un tag sur la pointe**), un message facultatif (le
+    courante par défaut, ou la branche cliquée par **Créer un tag sur la pointe** — la branche par défaut aussi,
+    par un clic sur son axe), un message facultatif (le
     tag est alors annoté) et **Pousser vers origin**, coché par défaut. Un clic sur un tag le **supprime**,
     sur origin aussi si la case de la confirmation reste cochée : une forge qui protège le tag refuse, et il
     reste ici aussi. **Actualiser depuis origin**, dans l'en-tête du dépôt (grisé sans remote `origin`), lance `git fetch --prune --prune-tags --force origin` : les
     branches et les tags disparus d'origin disparaissent d'ici — tes branches locales ne bougent pas, et les
     tags locaux jamais poussés qui partiraient sont nommés dans la confirmation avant.
     La popup d'une branche a aussi les gestes de l'explorateur, ici dans le dossier. **Récupérer les
-    modifications d'une branche…** vérifie d'abord sans rien toucher, puis crée un commit de merge **ici, pas
-    poussé** ; une autre branche que la courante avance sans que l'arbre de travail bouge. En conflit, ou sur
-    une branche qui n'est que sur origin, **Se placer sur … et merger** ouvre le conflit dans l'écran du dépôt.
+    modifications d'une branche…** propose chaque branche deux fois, locale et `origin/…` — ton `develop`
+    peut être en retard sur `origin/develop` —, relit origin (un fetch) avant de comparer, vérifie sans rien
+    toucher, puis crée un commit de merge **ici, pas
+    poussé** ; une autre branche que la courante avance sans que l'arbre de travail bouge. La case
+    **Pousser ensuite … vers origin, commit de merge compris** (décochée par défaut, le choix est retenu) pousse la
+    branche juste après — **même si ce n'est pas la branche courante** : le push nomme la branche
+    (`git push origin <branche>`), il n'a pas besoin de s'y placer. Elle part vers sa branche suivie sur origin,
+    sinon une du même nom, alors suivie dès ce push. Jamais forcé : si origin a avancé entre-temps, le push est
+    refusé, le commit de merge reste ici et le message dit pourquoi. Une branche qui n'est que sur origin
+    est créée ici sur le commit de merge et suit `origin/<nom>`, toujours sans s'y placer. En conflit,
+    **Se placer sur … et merger** ouvre le conflit dans l'écran du dépôt : un conflit se résout dans un dossier de
+    travail, il faut donc être sur la branche.
     **Supprimer la branche** la supprime ici et, case cochée, sur origin d'abord : la confirmation dit combien
     de ses commits ne sont sur aucune autre branche et donne la commande qui la recrée. Ni la branche
     courante ni celle par défaut.
   - **Historique** — les commits de la branche (50 par page), chacun marqué **poussé** (une branche distante le
     contient, d'après le dernier fetch) ou **non poussé** — rien quand le dépôt n'a aucun distant — et **les branches et les tags qui le contiennent** (trois de chaque sur la ligne, le reste dans « +N », les listes entières dans le détail ; la branche courante en tête, celle dont c'est la pointe en gras), une recherche dans le
     message ou l'auteur, et pour un commit son SHA complet (un clic le copie), son message et son diff (un merge contre son
-    premier parent). Quatre gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
+    premier parent), fichier par fichier, avec **Tout replier** / **Tout déplier** ; un diff trop gros pour être
+    affiché garde chaque fichier listé, seul celui qui dépasse dit « diff trop gros pour ce fichier ». Cinq gestes : **Se placer ici** (HEAD détachée, refusé tant que des fichiers suivis
     sont modifiés ; un bandeau ramène sur la branche), **Créer une branche ici**, **Revert** (un commit
-    d'inversion ; un conflit défait tout) et **Ramener la branche ici** (reset : les changements restent
-    indexés, ou, case cochée puis seconde confirmation, sont jetés avec le travail en cours).
+    d'inversion ; un conflit défait tout), **Supprimer** (le commit quitte la branche avec ses changements, les
+    suivants sont rejoués sans lui, le travail en cours reste ; seulement s'il n'est **pas poussé** — sinon le
+    bouton est éteint et renvoie au revert —, ni merge ni suivi d'un merge, et si le rejeu passe sans conflit :
+    sinon rien ne bouge ; rétablissable depuis le toast ou les sauvegardes) et **Ramener la branche ici** (reset :
+    les changements restent indexés, ou, case cochée puis seconde confirmation, sont jetés avec le travail en cours).
+    **Squasher** : coche plusieurs commits dans la liste (une case par ligne), puis **Squasher…** ; le panneau liste
+    les commits choisis et propose leurs messages bout à bout, à retoucher, et **Squasher N commits** les réunit en
+    un seul, qui garde l'auteur et la date du plus ancien. Des commits qui ne se suivent pas sont réunis **à la place
+    du plus ancien**, ceux qui les séparaient rejoués après (le panneau le dit). Pas de commit de merge (sa case est
+    éteinte) ni de merge au-dessus ; rejeu à part, rien ne bouge en cas de conflit, le travail en cours reste,
+    rétablissable depuis le toast. **Des commits déjà poussés** se squashent aussi : le panneau prévient que
+    l'historique partagé est réécrit et propose, coché, de **pousser ensuite en forçant** sur la branche suivie,
+    après une confirmation de plus. Le push passe par `--force-with-lease` : si quelqu'un y a poussé depuis ta
+    dernière actualisation, il est refusé et le squash reste local (le toast le dit). La **branche par défaut** du
+    distant (`origin/main` le plus souvent) n'est jamais forcée : squasher ses commits poussés est refusé. « Rétablir »
+    ramène ta branche locale, pas le distant. Sur une branche **divergée** (après un tel squash, ou un push forcé
+    refusé), **Pousser** propose le push forcé, avec la même garde.
     **L'historique d'un fichier** : en choisissant « un fichier (son historique) » à côté de la recherche,
     on choisit l'un des fichiers suivis du dépôt, et la liste devient celle des commits qui l'ont touché
     **sur toutes les branches** — locales, distantes et tags, pas seulement la branche courante ; un commit
@@ -2816,8 +3043,8 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   même popup de titre que dans Dev IA, proposé seulement quand la branche a des commits d'avance. Cocher des
   branches puis `Supprimer la sélection` ouvre l'aperçu pré-rempli. **Chaque ligne porte aussi ce que la
   base sait de la branche** : la note de la review de sa merge request, la session de codage qui l'a créée,
-  **son ticket Jira et son état**, le **dernier verdict de vérification** — et, quand le dépôt a un job
-  Jenkins déclaré, un bouton qui ouvre ce job **avec la branche déjà posée**. Le bouton n'existait que sur
+  **son ticket Jira et son état**, le **dernier verdict de vérification** — et, quand un plugin de CI a un
+  job rattaché au dépôt, un bouton qui ouvre ce job **avec la branche déjà posée**. Le bouton n'existait que sur
   une merge request vérifiée verte : une branche qu'on veut déployer en recette *avant* d'en faire une
   merge request n'y avait pas droit. La fiche s'ouvre, jamais un lancement. La ligne accepte enfin une
   **todo** (« rebaser avant lundi »), qui saura y revenir. On peut aussi **explorer plusieurs dépôts
@@ -2847,6 +3074,19 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   lien vers la forge, date,
   branche(s) portant le tag, auteur — avec le même bouton `Auteur du tag`. Un dépôt injoignable est
   signalé à part, jamais confondu avec « absente ».
+  Quand on a trouvé une **branche**, le tableau permet d'agir sur les dépôts qui la portent :
+  - **`Supprimer la branche`** la supprime sur tous les dépôts du tableau. Un aperçu liste d'abord chaque dépôt avec ce
+    qui l'attend (MR encore ouverte, déjà mergée, branche protégée ou par défaut — celles-là restent), puis il faut
+    confirmer. Chaque suppression est notée dans *Historique*, d'où elle se restaure. La corbeille au bout d'une ligne fait de même
+    sur ce seul dépôt ;
+  - la colonne **Merger dans** propose, par dépôt, une liste de ses branches avec recherche, la branche par défaut
+    déjà choisie. **`Vérifier conflit`** rejoue le merge sans rien toucher : *Sans conflit (N commits)*, *déjà à jour*, ou la
+    liste des fichiers en conflit avec un lien vers *Git → Merge* pour les résoudre. Seule une vérification sans conflit
+    fait apparaître **`Merger dans <branche>`** : c'est ce second clic qui merge et pousse (sans forçage ; le merge
+    est revérifié juste avant). Changer de branche cible efface la vérification ;
+  - **`Vérifier tout`** vérifie toutes les lignes et résume (*sans conflit · en conflit · déjà à jour · en erreur*) sans
+    rien merger ; **`Merger les N lignes sans conflit`** liste ensuite les dépôts et leurs cibles, et ne merge qu'après
+    confirmation.
 - **Tags** — « qu'a-t-on livré ces deux semaines ? ». Deux dates (raccourcis *7* et *30
   derniers jours* ; les 30 derniers sont posés à l'ouverture) et l'outil liste **tous les tags créés entre
   ces deux jours, bornes incluses, dans tous les dépôts actifs** : dépôt, tag (lien vers la forge), date **et heure**
@@ -2868,10 +3108,13 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   hasard ; un dépôt injoignable est nommé.
 - **Vérificateur** — des **préparations de vérification** qu'on relance quand on veut.
   **`Préparer une vérification`** : on lui donne un **nom** (« Recette du vendredi » — c'est par lui
-  qu'on la retrouve, la liste est rangée par nom), on coche des dépôts (liste filtrable), chacun sur une **branche ou un
+  qu'on la retrouve ; la liste montre les plus récemment créées d'abord) — une **recherche** au-dessus la filtre par nom, dépôt, branche ou tag et vérificateur, et l'œil d'une carte la **masque** (« Afficher les masquées » la rend, marquée), on coche des dépôts (liste filtrable), chacun sur une **branche ou un
   tag** (sélecteur à recherche, branche par défaut proposée), puis un ou plusieurs **vérificateurs** — l'ordre
   où on les coche est l'ordre où ils tourneront ; un vérificateur qui ne couvre aucun dépôt coché est grisé,
-  et la ligne dit combien il en couvre. **`Créer`** : la préparation rejoint la liste. Sur la carte, chaque
+  et la ligne dit combien il en couvre. **`Créer`** : la préparation rejoint la liste. Sur la carte, ses dépôts
+  sont **repliés derrière leur nombre** (« 3 projets ») : déplié, un tableau **Dépôt · Branche** (un tag s'y lit
+  avec son icône) et un bouton **`Copier`** qui le met au presse-papiers — en tableau pour Teams ou un mail, en
+  texte tabulé pour un tableur. Chaque
   vérificateur a son bouton **`Lancer`** pour le faire tourner **seul**, hors séquence (un nouveau lancement
   où les autres restent *non lancés*). **`Se positionner`** fait ce que fait la *Navigation*, sur les refs de la
   préparation : chaque dépôt est mis sur sa branche ou son tag **dans ton clone local** (trouvé par son remote
@@ -2887,7 +3130,7 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
   **autres dépôts de la préparation** sont mis sur leur ref **dans ton clone local** (trouvé dans les
   répertoires locaux déclarés, Réglages → Dépôts, par son remote `origin`) le temps de son run, puis remis où
   ils étaient — mêmes garde-fous que le mode *in place* : un clone avec des modifications suivies, ou
-  introuvable, arrête le run en le disant. La carte tient en **un tableau, une ligne par vérificateur** : son rang, son nom, le verdict de son dernier lancement (qui ouvre le rapport) et une seule action à droite — **`Lancer`** / **`Relancer`** pour une étape à reprendre, sinon **`Lancer seul`**, hors séquence. Le dernier lancement est donc sur la carte, les précédents dans
+  introuvable, arrête le run en le disant. La carte tient en **un tableau, une ligne par vérificateur** : son rang, son nom, le verdict de **sa propre dernière exécution** — quel que soit le lancement où il a tourné : un vérificateur lancé seul ne fait plus passer les autres pour *non lancés* — avec **sa date de lancement** et **sa durée d'exécution** (« en cours depuis… » tant qu'il tourne), ou *jamais lancé*, et une seule action à droite — **`Lancer`** / **`Relancer`** pour une étape à reprendre, sinon **`Lancer seul`**, hors séquence. Le dernier lancement est donc sur la carte, les précédents dans
   l'historique dépliable. Les préparations sont **personnelles** : elles ne partent pas dans le dépôt de
   données partagé (les rapports de vérification, eux, oui).
 
@@ -2896,36 +3139,30 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
 > request l'atteste — le seul cas certain. Une origine déduite s'affiche **en italique avec sa
 > confiance** (*probable* / *ambigu*), jamais comme un fait.
 
-### Docker
+### Onglets ajoutés par des plugins
 
-Plugin tiers — l'écran (projets compose, dérive de configuration `.env`, actions groupées, Makefile, logs en direct) est documenté dans son propre dépôt : [docker-mergerie](https://gitlab.com/amady/docker-mergerie).
-
-### Jenkins
-
-Plugin tiers — l'écran (liste des jobs, filtres, fiche d'un job, lancement avec paramètres, connexion) est documenté dans son propre dépôt : [jenkins-mergerie](https://gitlab.com/amady/jenkins-mergerie).
-
-### Liens
-
-Plugin tiers — l'écran (grille services × environnements, liens libres, collage d'adresses, liens contextuels sur les merge requests, import de marque-pages) est documenté dans son propre dépôt : [link-mergerie](https://gitlab.com/amady/link-mergerie).
+Un plugin installé et actif peut ajouter son propre onglet, un sous-onglet des Réglages, des boutons
+sur les merge requests, les dépôts ou les sessions, et des sources à la palette. Son écran est
+documenté dans son propre dépôt ; pour en écrire un, voir le [guide des plugins](./plugins/README.md).
 
 ### Palette de commandes — `Ctrl`/`Cmd` + `K`, ou la touche `o`
-> La palette elle-même est une fonctionnalité du **cœur** : elle fonctionne sans aucun plugin. Des plugins installés (Liens, Jenkins, Docker…) y ajoutent chacun leurs propres sources — grille et liens libres, fiche d'un job, projet compose.
+> La palette elle-même est une fonctionnalité du **cœur** : elle fonctionne sans aucun plugin. Des plugins installés y ajoutent chacun leurs propres sources — adresses de travail, fiche d'un job, projet compose…
 
 Le champ de recherche de l'en-tête ouvre la **palette globale**, qui cherche **partout à la fois** :
-les cases de la grille (« kibana preprod »), les liens libres, les merge requests (par numéro ou par
+les sources des plugins installés (« logs preprod »), les merge requests (par numéro ou par
 mots du titre), les **sessions de dev** (libellé, prompt ou branche), les tickets surveillés, les
 pages de notes, les todos ouvertes, et les actions de
 navigation. Entrée ouvre — un lien externe dans un nouvel onglet, un objet interne à sa place.
 
 - **À l'ouverture, sans rien taper**, elle propose trois sections courtes : **Actions**, **Merge
   requests récentes**, **Sessions récentes**, trois de chacune. Sans requête tout se vaut, et
-  c'était la source la plus nombreuse — les liens de la grille — qui prenait toutes les places :
-  on ouvrait la palette sur huit adresses Kibana, sans une seule merge request. Dès la première
+  c'était la source la plus nombreuse — les adresses d'un plugin — qui prenait toutes les places :
+  on ouvrait la palette sur huit adresses de logs, sans une seule merge request. Dès la première
   lettre, les sections disparaissent et le classement redevient celui de la pertinence.
 - **Recherche floue**, insensible aux accents et à la casse — `generation` trouve « Génération du
-  rapport », et inversement. On abrège **par mots** : `kib pre` trouve « Kibana · preprod », chaque
+  rapport », et inversement. On abrège **par mots** : `log pre` trouve « Logs · preprod », chaque
   mot tapé devant se retrouver *entier* quelque part dans la cible. Sauter une lettre au milieu
-  d'un mot (`kbana`) ne trouve rien, et c'est voulu : accepter les mots à trous jusque dans la base
+  d'un mot (`lgs`) ne trouve rien, et c'est voulu : accepter les mots à trous jusque dans la base
   ferait passer plus de la moitié des lignes devant le classement, qui n'aurait alors plus les
   moyens de trier. Le classement, lui, favorise ce qui **commence** un mot — `api` remonte
   « api-core » avant « rapidité », qui contient pourtant les mêmes lettres.
@@ -2934,14 +3171,14 @@ navigation. Entrée ouvre — un lien externe dans un nouvel onglet, un objet in
   perdrait ce qu'on ouvre chaque jour depuis un an.
 - **La palette AGIT, elle ne fait plus seulement naviguer.** Quatre objets du quotidien y sont entrés :
   un **vérificateur** (« Vérifier avec *intégration paiement* » ouvre l'écran de vérification de branche,
-  ce vérificateur choisi), un **job Jenkins** rattaché à un dépôt (sa fiche s'ouvre — jamais un
+  ce vérificateur choisi), un **job de CI** rattaché à un dépôt (via un plugin) (sa fiche s'ouvre — jamais un
   lancement : un job déploie, il se lance en connaissance de cause), un **projet compose**, et une
   **commande git enregistrée**, posée dans le champ de *Commandes Git* où il reste à choisir les dépôts.
   Le principe ne change pas : la palette ne sait rien faire que l'écran ne sache déjà faire, elle emmène
   au bon endroit et clique le vrai bouton. Une merge request se retrouve aussi par sa **clé de ticket**
   (`PROJ-1408`), la façon dont la moitié d'une équipe la désigne.
 - La palette interroge le **serveur** : elle voit donc tout, y compris ce que l'onglet courant n'a
-  pas chargé — chercher une merge request depuis Docker fonctionne. Le tri se fait **en base**, pas
+  pas chargé — chercher une merge request depuis Stats fonctionne. Le tri se fait **en base**, pas
   sur un extrait : une merge request vieille de trois cents autres se trouve aussi bien qu'une
   fraîche. Seule la *réponse* est bornée — à douze lignes, ce qu'un menu déroulant peut montrer.
 
@@ -3127,7 +3364,9 @@ dépôts qui attendent leur tour dans les sessions en cours (*dépôt suivant ·
 compte à rebours quand l'heure est connue), puis les jobs encore dans la file, dans l'ordre où ils
 partiront. Rien à annoncer : il disparaît.
 
-Dessous, toujours sur les deux faces, le bloc **À traiter** : combien de merge requests
+Au-dessus, quand quelque chose t'attend, le bloc **T'attend** : la même liste que la colonne « À toi » de
+Supervision, comptée pareil — sa nature (une question, un plan à approuver, une chaîne arrêtée…) et depuis quand,
+jamais son texte. Dessous, toujours sur les deux faces, le bloc **À traiter** : combien de merge requests
 ouvertes attendent encore d'être traitées, et les cinq qui attendent depuis le plus longtemps — leur
 numéro, leur titre, leur dépôt, *brouillon* ou *conflits* s'il y a lieu, leur dernière note si une
 review a déjà eu lieu, et leur âge qui avance à la seconde. C'est un stock, pas un événement : il
@@ -3246,8 +3485,8 @@ le plus ancien qui porte une valeur gagne, et la fiche du dépôt dit d'où vien
 
 Ce qu'un groupe porte encore : une **règle de review** peut lui être limitée (elle vaut pour tous
 ses membres, présents et futurs), et un **vérificateur** peut le couvrir en bloc (en worktree — le
-mode « in place » et son consentement restent ligne à ligne, un dossier de poste ne se déclare pas
-pour vingt dépôts). Partout où l'on choisit des dépôts — une session multi-dépôts, une action Git,
+mode « in place » demande un dossier par dépôt, qu'un groupe ne saurait pas donner : un vérificateur in place ne
+couvre pas de groupe). Partout où l'on choisit des dépôts — une session multi-dépôts, une action Git,
 la couverture d'un vérificateur — une **pastille par groupe** ajoute ou coche tous ses membres.
 
 Le groupe est d'**équipe** : il voyage par le dépôt de données, ses membres désignés par leur
@@ -3282,8 +3521,8 @@ d'après son **hôte**, comparé d'abord à ceux configurés dans Réglages → 
 d'ajout en masse le dit et renvoie vers le champ à remplir —, plus les **répertoires locaux** — un dossier de ta machine contenant un sous-dossier par projet git, qui alimente l'onglet *Git → Navigation* et le *Codage sur dépôt local* ; le décompte affiché « n projets git sur m dossiers » confirme d'un coup d'œil qu'on a désigné le bon niveau d'arborescence, et un bouton **relit le répertoire sur le disque** — un dossier supprimé à la main disparaît, un dépôt cloné depuis apparaît, partout où le répertoire est proposé) ; chaque dépôt affiche aussi **ses merge requests ouvertes**, **la date de la dernière
 recherche** et **l'état de son clone**, avec un bouton **`Re-cloner`** — rien n'est perdu côté forge, mais
 les modifications non poussées du clone local le sont, d'où la confirmation) ; un bouton **`Fiche`**
-déplie **ce qui est rattaché** à ce dépôt — vérificateurs, jobs Jenkins, règles de review limitées à lui,
-services de la grille, projets liés par défaut, agents dont il fait partie. La ligne disait ce qui le
+déplie **ce qui est rattaché** à ce dépôt — vérificateurs, ce que les plugins y rattachent, règles de review
+limitées à lui, projets liés par défaut, agents dont il fait partie. La ligne disait ce qui le
 concerne LUI ; la fiche répond à « qu'est-ce qui casse si je le retire ? » et « quel vérificateur le teste,
 déjà ? ». Chaque entrée mène à l'écran où l'objet se modifie, et rien n'est demandé au serveur tant que le
 panneau n'est pas déplié) ·
@@ -3374,11 +3613,10 @@ désactiver **sans redémarrer** (la page recharge, les données restent), un bo
 plugin installé depuis git ou un dossier (reclone, désactive, remplace le dossier, réactive si besoin,
 sans toucher à ses données ni ses secrets ; un échec réseau laisse le plugin tel quel ; grisé pour un
 plugin installé avant cette fonctionnalité — une réinstallation depuis git l'active), et l'installation
-d'un nouveau plugin depuis un dossier local ou une **adresse git** — Jenkins, Docker et Liens, entre
-autres, s'installent ainsi) ·
+d'un nouveau plugin depuis un dossier local ou une **adresse git**) ·
 **AI sessions** (les **binaires de l'agent** — le défaut et les autres, voir *Configuration* —, les
-**consignes permanentes**, voir ci-dessous, les bornes du jour, le mode sécurisé ou yolo, les **trois
-cases cochées d'office** d'une nouvelle session — auto-push, questions de l'IA, converger après (venues
+**consignes permanentes**, voir ci-dessous, les bornes du jour, le mode sécurisé ou yolo, les **quatre
+cases cochées d'office** d'une nouvelle session — auto-push, questions de l'IA (cochée sur une installation neuve), converger après, planifier d'abord (sessions de codage seulement) (venues
 de Général) — et un test technique : deux passes
 dans la même session d'agent — mémorise un marqueur
 puis le rappelle en reprise — pour vérifier que la **reprise de session** fonctionne avec ton CLI ;
@@ -3418,11 +3656,9 @@ un plafond silencieux se lit comme « tout a été fait »). Désactivées par d
 **nouvelle MR découverte**, **MR mergée** et **conteneur tombé** — sur une machine de développement,
 des conteneurs s'arrêtent tous les jours pour de bonnes raisons.
 
-**Ce que le serveur surveille désormais lui-même.** La fin d'un build Jenkins *que tu as lancé
-depuis Mergerie* était guettée par le navigateur : elle n'arrivait que si l'onglet Jenkins était
-resté ouvert — alors qu'on lance un build justement pour aller faire autre chose. Une veille de
-fond s'en charge maintenant côté serveur, à la minute, et ne demande rien à Jenkins tant qu'aucun
-lancement n'est attendu. La même veille relève les conteneurs tombés — une *transition*, jamais un
+**Ce que le serveur surveille lui-même.** Un plugin peut confier une veille au serveur (la fin d'un
+build lancé depuis Mergerie, des conteneurs tombés…) : elle tourne en fond, même onglet fermé — on
+lance un build justement pour aller faire autre chose. Une chute est une *transition*, jamais un
 état : un conteneur arrêté depuis trois jours ne redonne pas l'alerte tous les matins. Les notifications sont **persistantes** : elles restent
 affichées jusqu'à ce que tu cliques ou les fermes, pour ne pas les manquer. Un **clic sur la notif**
 ramène au bon endroit (focus de l'onglet + ouverture de la MR ou de la session concernée). Un **toggle
@@ -3476,8 +3712,8 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   une **question** (confirmation, choix d'un vérificateur) n'ont pas ce bouton : elles font
   attendre celui qui les a ouvertes, et les mettre de côté le laisserait attendre pour toujours.
 - **La barre de menus se range** (Réglages → Général). Elle porte d'office le travail de tous les
-  jours — Reviews, Dev IA, Agents, Notes, Jira, Stats, Réglages — et laisse **repliés Git, Docker,
-  Jenkins et Liens**, qu'une case rend. On **remonte** ensuite ce qu'on ouvre dix fois par
+  jours — Reviews, Dev IA, Agents, Notes, Jira, Chantiers, Stats, Réglages — et laisse **replié Git**, ainsi que
+  les onglets ajoutés par des plugins, qu'une case rend. On **remonte** ensuite ce qu'on ouvre dix fois par
   jour et on **masque** ce dont on ne se sert pas : glisser-déposer ou flèches, appliqué tout de
   suite. Un menu se **renomme** aussi : clic sur son nom, Entrée — le nom choisi ne se traduit pas
   quand on change de langue, et vide, le menu reprend le sien. « Rétablir les menus d'origine » revient à ce point de départ, replis compris. Un menu masqué quitte aussi la **palette** et les **raccourcis chiffrés** — `3` ouvre le
@@ -3497,15 +3733,14 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   (carte de merge request, ligne de projet d'une session, explorateur, rapport) ; **⇧-clic**
   copie `git fetch origin && git checkout <branche>`. Le menu ⋯ d'une merge request porte
   **« Copier la référence »** — `!217 — Paiement 3× (8,1/10 · vérifié) <url>`, le message tout
-  fait. Côté Docker, chaque service, chaque flux de logs et chaque cible Make portent la
-  commande équivalente, à copier pour continuer au terminal.
+  fait.
 - **La palette ouvre une référence tapée seule** : `!217` ou `PROJ-1408` y vont directement à
   `Entrée` ; `⌘`/`Ctrl` + `Entrée` sur une merge request ouvre son diff plutôt que son rapport.
 - **La capture rapide (`n`) comprend une syntaxe courte** : `!217 relire le calcul @demain !!`
   crée une todo liée à !217, échéance demain 9 h, priorité haute. `@lundi` et `@12/09` marchent
   aussi ; ce qui n'est pas reconnu **reste dans le titre**, tel qu'écrit.
 - **Une date absolue porte son « il y a 3 h » au survol** — cartes de session, merge requests,
-  builds Jenkins.
+  builds.
 - **L'interface se tient tranquille.** Un rafraîchissement qui ne change rien ne reconstruit plus la
   liste : la page ne cligne pas pendant qu'on la lit. Quand une liste se charge vraiment, ses cartes
   arrivent en cascade — une fois, au chargement, pas à chaque caractère tapé dans un filtre.
@@ -3638,6 +3873,12 @@ une liste partielle comme exhaustive.
 L'interrupteur *Interpréter le TAP* existe pour le jour où une sortie exotique déclencherait la détection
 à tort.
 
+**En direct** : pendant qu'une commande tourne, sa sortie — standard et d'erreur — défile dans le journal du
+job, ligne à ligne (`ok N` en vert, `not ok N` en rouge), et le message du job tient le compte TAP
+(*Tests (TAP) : 41 ok, 2 en échec, 1 sauté* ; une suite ne recompte pas l'échec de son sous-test). Au-delà de
+2 000 lignes par commande, le journal ne montre plus que les échecs et dit combien de lignes il a laissées ;
+l'analyse, elle, lit toujours la sortie entière.
+
 #### `npm: command not found`
 
 L'environnement des commandes est **minimal** (`PATH`, `HOME`, `LANG`, `MERGERIE_VERIFY=1`, sans aucun
@@ -3650,7 +3891,11 @@ marche. Lancé par un service ou un lanceur de bureau, `npm` sera introuvable �
 **Mergerie fait tout le git.** Tes commandes ne font aucun checkout et ne connaissent aucune branche :
 elles tournent dans des répertoires déjà positionnés sur les bons commits et répondent « les tests
 passent-ils ». C'est ce qui permet à la même liste de servir en worktree jetable comme dans ton propre
-répertoire de travail.
+répertoire de travail. En worktree, les **sous-modules** (premier niveau) sont préparés aussi, par Mergerie, avec
+son certificat d'entreprise (`GITLAB_CA_CERT`) et son jeton de forge : ta commande n'a pas à les cloner — elle
+n'aurait ni l'un ni l'autre, son environnement est réduit. Seuls ceux que la branche par défaut déclare déjà à
+l'identique (même nom, même adresse) : un sous-module ajouté ou redirigé par la branche vérifiée n'est pas
+récupéré avec ton jeton — le journal le dit, ta commande s'en charge avec ses propres moyens.
 
 **Couverture déclarative ≠ checkout effectif.** Dans *Réglages → Vérificateurs*, déclarer un dépôt dit
 seulement « ce vérificateur sait tester ce dépôt-là ». Seuls les dépôts **effectivement visés** par une
@@ -3659,14 +3904,19 @@ lus **en lecture seule** et apparaissent comme **contexte** dans le rapport (ave
 leur branche par défaut ou modifiés) : un vert obtenu grâce à un voisin resté sur une vieille branche ne
 doit pas passer inaperçu.
 
-### Deux modes, dépôt par dépôt
+### Deux modes, un pour tout le vérificateur
+
+Le mode se choisit **une fois**, au-dessus des dépôts couverts : il vaut pour tous. En *in place*, chaque dépôt coché
+donne alors **son** répertoire sur sa ligne, et choisir ce mode autorise le checkout dans ces répertoires ; les groupes,
+eux, ne se couvrent qu'en *worktree*. Un vérificateur d'avant cette règle, qui mélangeait les deux, s'ouvre sur le mode
+de la majorité avec un avertissement nommant les dépôts qui changeront — rien ne bouge tant qu'on n'enregistre pas.
 
 - **worktree** (par défaut) — Mergerie crée un `git worktree` détaché sous `data/worktrees/`, le supprime
   après le run, et ramasse les orphelins au démarrage. Rien de ce que tu as sur ta machine n'est touché.
 - **in place** — le run a lieu dans **ton** répertoire de travail. Utile quand l'environnement de test ne
   se recrée pas (base de données locale, containers déjà chauds, `node_modules` installés). Trois
-  garde-fous, dans cet ordre : **consentement explicite** (« j'autorise le checkout dans ce répertoire », coché
-  d'office, à décocher pour refuser la ligne), **identité du dépôt** vérifiée
+  garde-fous, dans cet ordre : **consentement** (choisir *in place*, c'est autoriser le checkout dans ces
+  répertoires : pas de case à part), **identité du dépôt** vérifiée
   (le `origin` du répertoire doit être celui du dépôt), et **refus net si des fichiers SUIVIS ont été
   modifiés** — jamais de `stash` automatique. Tous les répertoires du run sont contrôlés avant d'en préparer
   un seul : plusieurs refusés, un seul refus qui les nomme tous. Des fichiers **non suivis** ne bloquent pas : ils ne sont
@@ -3810,7 +4060,9 @@ relâché et le tour de découverte suivant réessaie.
 *Reviews*. Entre les deux, rien ne portait « il y a un test cassé sur !218 » jusqu'au lendemain matin.
 Une todo est donc posée **par merge request** (relancer trois fois la même vérification met à jour la même
 ligne, elle n'en empile pas trois), et un **vert la referme** — cochée, jamais supprimée : ce qui a été
-réparé aujourd'hui se relit dans les faites.
+réparé aujourd'hui se relit dans les faites. Elle n'est posée que pour un run **parti sans toi** (découverte,
+pipeline) : une vérification lancée à la main, tu as son verdict sous les yeux, et celle de la chaîne d'une
+session pose déjà la sienne sur la session. **Ouvrir le rapport** d'un rouge coche aussi sa todo : l'échec est vu.
 
 **Ce que le rapport dit d'autre.** Quand la sortie des tests porte des durées (`# time=` de vitest,
 `duration_ms` de node, l'attribut `time` de JUnit — jusque-là jetées avec le reste du commentaire), le
@@ -3823,7 +4075,7 @@ jamais menti coûterait plus cher que le silence.
 **Et « Enquêter » depuis le rouge.** Le rapport d'une vérification en échec porte un bouton *Enquêter* à
 côté de *Corriger* : les deux ne s'adressent pas au même moment — un test rouge dont on ne comprend pas la
 trace ne se corrige pas, il se cherche d'abord. Il ouvre l'**enquêteur d'incident** avec les tests cassés
-et leurs extraits de journal en demande. Le même bouton existe sur la **console d'un build Jenkins**, à
+et leurs extraits de journal en demande. Le même bouton existe sur la **console d'un build** fournie par un plugin, à
 l'endroit exact où l'on LIT la trace, et n'apparaît que si la console en contient bien une.
 
 **Le gabarit du commentaire** se modifie (il apparaît sous la case). Ce que contient chaque
@@ -3937,6 +4189,12 @@ configurée. En **mode démo**, en revanche, aucune commande n'est lancée : le 
 
 ## Pipelines
 
+> **Fonction expérimentale, à activer.** Les pipelines évoluent encore : ils n'apparaissent qu'une fois cochés dans
+> **Réglages → Général → Fonctions expérimentales** (réglage de ce poste). Décochés, le sous-onglet disparaît et aucun
+> déclencheur automatique (horaire, événement, ticket) ne part — rien n'est supprimé : les pipelines enregistrés
+> restent, et un lancement déjà parti va au bout. Un poste qui avait déjà dessiné ou lancé un pipeline avant ce
+> réglage le garde coché.
+
 **Dev IA → Pipelines.** Un pipeline est un enchaînement d'opérations que tu **dessines** : des **nœuds**
 posés sur un canevas, reliés par des flèches, lancé sur une entrée — un ticket, des dépôts et leurs
 branches, une merge request. Chaque nœud est une opération que Mergerie sait déjà faire, et l'objet qu'il
@@ -3968,8 +4226,9 @@ Trois choses à savoir avant de dessiner :
   s'applique.
 - **Un pipeline s'arrête sur « À toi », jamais en silence** : question d'agent, base cassée, conflit de
   merge, approbation demandée. Tu réponds sur place, il reprend.
-- **Les pipelines sont de ce poste.** Ils ne partent pas dans le dépôt de données d'équipe : on se passe
-  un pipeline par `Exporter` / `Importer`.
+- **Un pipeline est de ce poste, sauf si tu le partages.** `Partager avec l'équipe`, dans la barre de
+  l'éditeur, pose son dessin dans le dépôt de données d'équipe ; décoché, il en sort. Sans dépôt partagé,
+  on se passe un pipeline par `Exporter` / `Importer`.
 
 Ce qui n'existe pas (encore) : des nœuds déclarés par un plugin, le codage hors dépôt (le nœud Codage ne
 travaille que sur des dépôts suivis), la review d'une branche sans merge request.
@@ -4048,13 +4307,17 @@ pas exister.
 
 #### Le panneau d'un nœud, le panneau d'une flèche
 
-Cliquer une boîte ouvre son panneau. Il est généré depuis le type du nœud, toujours dans le même ordre :
+Cliquer une boîte ouvre son panneau. Il est large de 460 px ; la poignée sur son bord gauche l'élargit ou
+le rétrécit (flèches du clavier aussi, double-clic pour revenir à la largeur par défaut), et la largeur est
+retenue. Le bouton à côté de `Fermer`, dans la barre de l'éditeur comme dans `Lancer…`, passe la fenêtre en
+**plein écran** ; Échap ou un second clic en sort, et le choix est retenu.
+Le panneau est généré depuis le type du nœud, toujours dans le même ordre :
 
 - ce qui est commun à tous : **Nom**, **Note**, **Désactivé** (le nœud est sauté), **Délai max** en minutes
   (dépassé, le nœud est arrêté et le lancement passe sur « À toi ») ;
 - les réglages propres au type — les sélecteurs de dépôts, de branches, de vérificateurs et de profils
-  d'agent ont tous leur champ de recherche ; un prompt s'ouvre en `Plein écran` et propose
-  `Insérer une variable` ;
+  d'agent ont tous leur champ de recherche ; un prompt (et tout texte long) s'ouvre en `Plein écran` et
+  propose `Insérer une variable` ;
 - ses **Entrées** : pour chacune, *d'où elle vient* — « par défaut » (le nœud d'où vient la flèche), ou la
   sortie d'un nœud **en amont**, choisie dans une liste filtrée par type. Les flèches disent l'**ordre** ;
   les données se choisissent ici. Dans le cas courant, relier suffit ;
@@ -4155,7 +4418,9 @@ poussé, le délai maximal d'un nœud dépassé, le plafond de passages atteint.
 - **`Accorder une passe de plus`** à une boucle épuisée ;
 - **`Modifier la suite`** : éditer, ajouter ou supprimer les nœuds **pas encore partis** (ceux qui ont
   tourné sont verrouillés), puis `Enregistrer et reprendre` — pour ce lancement seulement ;
-- **`Arrêter`** le lancement, et le **`Reprendre`** ;
+- **`Arrêter`** le lancement, et le **`Reprendre`**. Un lancement arrêté ne prend ni réponse, ni « Passer », ni
+  confirmation de flèche — ses bandeaux « À toi » n'ont plus leurs boutons : on le reprend d'abord. « Rejouer » un
+  nœud, lui, reprend le lancement ;
 - **`Relancer avec modifications`** : rouvre la fenêtre « Lancer… » préremplie du dessin et des entrées de
   **ce lancement-là**, ajustements compris. Une relance ne rejoue que ce qui n'avait pas abouti : un nœud
   resté sur sa première issue (`fait`, `vert`, `oui`…) est repris sans être rejoué ; une branche cassée,
@@ -4203,7 +4468,14 @@ Rien ne se déclenche en mode démo.
   copie, à compléter avec ses dépôts et ses vérificateurs — elle reste en brouillon tant qu'il en manque.
 - **`Dupliquer`** : une copie complète nommée « &lt;nom&gt; (copie) ». Elle naît avec son déclencheur
   **désarmé** — deux pipelines identiques ne doivent pas répondre au même événement — et sans lancements.
-- **`Exporter` / `Importer`** (JSON) : la façon de passer un pipeline à un collègue. Dépôts et
+- **`Partager avec l'équipe`** (case de la barre de l'éditeur, sur un pipeline enregistré) : son dessin
+  part dans le dépôt de données partagé, et toute l'équipe le voit et le **modifie** — un enregistrement
+  fait ailleurs entre-temps est signalé comme d'habitude (`Recharger` ou `Enregistrer comme copie`).
+  Seul le dessin voyage : les lancements restent sur le poste qui les fait, et un déclencheur automatique
+  arrive **désarmé** chez les autres — chacun l'arme chez lui. Un pipeline reçu dont le nom est déjà pris
+  sur ce poste prend le suffixe « (équipe) » ; un dépôt qu'on ne suit pas est signalé dans l'éditeur. Un
+  modèle livré ne se partage pas. La liste dit « partagé avec l'équipe ».
+- **`Exporter` / `Importer`** (JSON) : l'autre façon de passer un pipeline à un collègue. Dépôts et
   vérificateurs y sont écrits par leur nom ; à l'import, ceux qui sont introuvables sur ce poste (dépôts,
   vérificateurs, profils d'agent) sont listés, à re-choisir.
 - **`Historique`**, dans l'éditeur : les 20 dernières versions enregistrées. Une version s'affiche sur le
@@ -4236,13 +4508,26 @@ nœud à jouer ; sans flèche, le lancement se termine aussitôt.
   `weekly mon,thu 07:00` ou `monthly 15 07:00`. Facultatif : sauter le créneau si aucune branche n'a bougé
   depuis le dernier lancement. Il rend `perimetre`.
 - **Événement** — lance le pipeline quand quelque chose se produit dans Mergerie : une merge request
-  découverte (`mr.created`), une review finie (`review.completed`), une vérification finie
+  **ouverte** (`mr.created`) ou **mergée** (`mr.merged`), un **tag créé** (`tag.created`), une review finie (`review.completed`), une vérification finie
   (`verify.finished`), une convergence finie (`converge.finished`), une session finie
   (`session.finished`) — ou un événement de plugin, saisi par son nom. Facultatif, pour filtrer : des
   dépôts, une branche cible, « seulement quand c'est un échec ». Le périmètre est déduit de l'événement
   quand il porte une MR, une vérification ou une session ; si la suite a besoin d'une merge request
-  (Review, Convergence), choisis un événement qui en porte une : MR créée, review finie, convergence
+  (Review, Convergence), choisis un événement qui en porte une : MR ouverte, review finie, convergence
   finie. Il rend `perimetre`, `evenement`, `titre`, `note`, `verdict`, `resultat`, `url`, `chemin`.
+  La liste des événements les nomme en clair (« MR ouverte », « MR mergée »…) ; c'est leur nom technique
+  qui s'enregistre.
+  **MR ouverte / MR mergée : quand ça part.** Mergerie lit la forge à la cadence du rafraîchissement : une
+  MR ouverte ou mergée sur la forge déclenche au tour suivant, pas à la seconde. Une MR mergée **depuis
+  Mergerie** (« Merger » d'un rapport ou d'une session) déclenche tout de suite. « MR mergée » part une fois
+  par MR, et jamais pour un merge de plus de 24 h (Mergerie éteint plusieurs jours, dépôt qu'on vient
+  d'ajouter) : pas de rafale sur l'histoire. Son périmètre est la **branche cible au commit de merge** — la
+  branche source est souvent supprimée avec le merge —, ce qu'on vérifie, tague ou déploie ensuite.
+  **Tag créé**, dans la même idée : un tag qui apparaît sur un dépôt suivi déclenche au rafraîchissement suivant.
+  Mergerie ne lit les tags sur la forge que tant qu'un pipeline armé écoute cet événement (sinon, aucun appel). La
+  première lecture d'un dépôt ne déclenche rien (elle note les tags existants), un tag supprimé puis recréé
+  redéclenche, et un tag annoté de plus de 24 h ne part pas. Le périmètre est le dépôt **au commit tagué** (le nom
+  du tag tient lieu de branche) ; le filtre « branche cible » ne s'y applique pas, `titre` rend le nom du tag.
 - **Ticket** — lance le pipeline pour un ticket Jira, un lancement par ticket : quand un ticket surveillé
   (Jira → Surveillés) passe dans le statut indiqué. Facultatifs : ce statut, et les dépôts et branches du
   périmètre — le nom de branche accepte `{{depart.ticket.key}}`. Il rend `ticket` (clé, résumé, contexte)
@@ -4420,8 +4705,10 @@ renseigné, les tests sont commités et poussés dans les branches reçues.
 - **Issues.** `écrits` : des fichiers de tests ont été ajoutés ou modifiés, ils restent à jouer ; on la
   relie à une Vérification qui reçoit aussi `{{tests.perimetre_tests}}` ; sans flèche, les tests sont
   écrits mais jamais joués. `couvert` : rien à écrire — l'agent cite des tests existants qui couvrent déjà
-  le changement, et chaque chemin cité a été contrôlé sur disque ; on la relie à la suite (Merge request
-  « prête »). `rien` : ni test écrit, ni couverture démontrée ; sans flèche, « À toi » ; relie-la à une
+  le changement, chaque chemin cité a été contrôlé sur disque, **et une personne l'a confirmé** : jusque-là le
+  nœud attend sur « À toi » (« couvert à confirmer »), avec *Confirmer : c'est couvert* et *Rejeter et faire
+  écrire les tests* — la raison, obligatoire, part dans la passe suivante de l'agent ; on la relie à la suite
+  (Merge request « prête »). `rien` : ni test écrit, ni couverture démontrée ; sans flèche, « À toi » ; relie-la à une
   Approbation si tu acceptes de continuer sans tests. `échec` : le nœud n'a pas pu travailler (pas de
   clone local d'un dépôt de tests, forge non configurée, branche du même nom venue d'ailleurs, push
   refusé) — la cause est donnée ; sans flèche, « À toi ».
@@ -4597,6 +4884,269 @@ ticket d'une liste. C'est « Lancer ma journée ».
   Sortie. `échec` : au moins un élément n'a pas fini au vert ; sans flèche, « À toi » ; relie-la à une
   Sortie qui les signale, ou à la suite pour continuer avec les autres.
 
+<a id="pipelines-noeuds-de-plugin"></a>
+#### Nœuds proposés par un plugin
+
+Un plugin installé et activé peut ajouter ses propres nœuds à la palette. Ils y portent la marque `⧉`, et
+leur info-bulle nomme le plugin qui les fournit. Leur fiche `?`, leurs champs et leurs sorties sont ceux
+du plugin, traduits par lui. Ils se relient comme les autres : `fait` quand le plugin dit que c'est fait,
+`échec` sinon, avec sa raison. Sans flèche, `échec` donne « À toi ».
+
+- **Ce qu'un nœud de plugin peut faire** : poster un message, envoyer un e-mail, lancer un job de CI et
+  attendre sa fin… Ses champs et ses sorties sont décrits dans la documentation du plugin. Ses champs
+  peuvent être **dynamiques** : le panneau demande au plugin la liste des choix (les paramètres d'un job,
+  par exemple) et les montre comme des champs — liste de choix, case, texte, avec leur valeur par défaut.
+  Un mot de passe n'est jamais proposé : il serait écrit en clair dans le dessin. Service injoignable :
+  le panneau le dit, et `Ajouter` pose une valeur à la main.
+- Les valeurs acceptent les variables du pipeline (`Insérer une variable`), par exemple
+  `Release {{pipeline.nom}} : {{review.statut}}`.
+- Une attente longue (la fin d'un build) survit à un redémarrage de Mergerie.
+
+Un nœud de plugin écrit hors de Mergerie, sauf si le plugin déclare le contraire. Les garde-fous des
+déclencheurs automatiques s'appliquent donc à lui comme à une Merge request.
+
+En démo, il ne contacte personne et rend `fait` avec la raison « simulé ».
+
+Si son plugin est désactivé, le nœud reste sur le dessin et le pipeline repasse en brouillon : il ne peut
+plus être lancé. Un lancement déjà en cours s'arrête sur ce nœud, en « À toi », avec le type manquant.
+Réactive le plugin et tout revient. Un arrêt du lancement annule aussi l'attente : un résultat qui arrive
+ensuite est ignoré.
+
+## Chantiers
+
+**Onglet Chantiers.** Un chantier est un **objectif d'équipe** — « Migration PostgreSQL 15 », « Version 3.4 » —
+qui **relie** ce qui existe déjà ailleurs dans Mergerie, sans rien copier : les tickets d'une epic, les merge
+requests, les sessions (sur dépôt et hors dépôt), les vérifications et lots, les précisions et les plans Jira,
+les questions, les notes et les todos. Il ne remplace aucun écran : il dit, pour un objectif, **où on en est**,
+**ce qui bloque** et **ce qui a été décidé**.
+
+**Groupe, lot ou chantier ?** Un [groupe de dépôts](#groupes-de-dépôts) dit **comment** on travaille sur des
+dépôts — règles, vérificateurs, consignes —, durablement, sans rien savoir du travail en cours. Un **lot**
+([vérification](#vérification-objective-vérificateurs)) réunit des MR ou des sessions qui ne valent **qu'ensemble**,
+le temps de les vérifier ensemble. Un chantier dit **pourquoi** : un objectif, tout ce qui y contribue — dépôts,
+tickets, MR, sessions, lots compris — et ce que l'équipe a décidé en route ; il se termine quand l'objectif est
+atteint.
+
+### Créer un chantier
+
+**Nouveau chantier** : un nom (unique), un but, puis des **critères** —
+
+- **Epics** : leurs tickets entrent dans le chantier, et les MR et sessions qui les portent avec eux ;
+- **Tickets** : une clé précise (`PAY-12`) ;
+- **Préfixes de branche** : `feat/paiement` attrape toutes les branches qui commencent ainsi ;
+- **Périmètre de dépôts** : il **restreint**, il n'ajoute rien — un chantier qui touche le monorepo n'aspire
+  pas tout le monorepo. Le filtre de la liste cache des dépôts sans rien décocher.
+
+Depuis une epic (ou un ticket qui en a une), **Jira → Créer un chantier** ouvre le formulaire prérempli.
+
+**Agent de domaine** (facultatif) : un combo à recherche parmi les [agents de domaine](#les-agents-de-domaine). Choisi, son nom
+s'affiche sous les critères de la page et ouvre sa connaissance ; surtout, la fenêtre de session ouverte avec le
+chantier **propose** de joindre sa connaissance (« Le chantier … a un agent de domaine : + Nom »), d'un clic. Rien
+n'est joint d'office : toutes les sessions du chantier n'en ont pas l'usage. Un chantier partagé emporte son
+agent ; chez un collègue qui ne l'a pas, la page le dit « absent de ce poste » et rien ne casse.
+
+La composition se **calcule à l'ouverture**, en SQL, sans IA ni réseau : une MR dont la clé de ticket ou la
+branche correspond entre seule ; une session y entre par sa clé Jira, la branche d'une de ses cibles ou la
+MR d'une de ses cibles ; une todo liée à une MR du chantier aussi ; un plan Jira par l'une de ses epics ou l'un
+de ses tickets. Chaque ligne affiche **sa raison**
+(« epic PAY-100 », « branche feat/paiement* », « ajouté à la main »). Le bouton œil d'une ligne l'**exclut** ;
+le champ **Chantier** de la fenêtre de session ou d'un plan Jira, ou « Nouvelle session dans ce chantier »,
+l'**inclut** à la main — c'est ce qui couvre une session hors dépôt sans ticket. À côté, **Codage sur dépôt
+local** ouvre la fenêtre du codage sur dossiers locaux avec le chantier déjà posé : la session reçoit ses
+décisions et apparaît dans son contenu. **Ordonnancer** ouvre, à la place de la page, un plan neuf déjà rempli de
+ce que le chantier sait — son nom, ses epics, les tickets de sa photo (sans appel Jira), ses pages Confluence, les
+dépôts de son périmètre — et rattaché à lui ; les décisions du chantier entrent dans le prompt du plan comme dans
+celui d'une session (voir [Ordonnancer](#ordonnancer--le-plan-jira-du-chantier)). C'est le seul endroit où un plan se
+crée. La ligne d'un plan le rouvre au même endroit ; une MR montre sa note et un lien vers la forge, un ticket son statut et un lien
+vers Jira.
+
+**Ce que le chantier ajoute à une session se voit avant de la lancer.** L'infobulle de « Nouvelle session dans ce
+chantier » le résume (« La session recevra 4 décisions de ce chantier, dont 1 épinglée »), et la fenêtre de
+session, dès qu'un chantier est choisi, montre sous le champ un aperçu replié **« Ce que le chantier ajoute au
+prompt »** : le texte exact transmis à l'agent, recalculé quand on change de chantier ou de dépôts (une décision
+peut être limitée à certains dépôts).
+
+**Jira ne se lit que sur demande.** Les tickets des epics sont lus à la création (ou quand les epics
+changent) et par **Rafraîchir les tickets**, dont l'infobulle annonce le nombre d'appels ; la page dit
+quand ils ont été lus. Rien ne part à l'affichage.
+
+### La page
+
+Dans la **liste**, chaque chantier montre son **pourcentage d'avancement** : les tickets terminés sur le total,
+ou, sans ticket, les MR mergées parmi ses MR ; ni ticket ni MR, aucun chiffre. L'epic du chantier reste listée
+(marquée *epic du chantier*) mais ne compte pas dans le nombre de tickets.
+
+La page se lit en **onglets**, chacun avec son nombre : **Aperçu** (l'avancement et ce qui bloque — l'onglet
+porte le nombre de blocages), **Merge requests**, **Tickets**, **Sessions** (et vérifications), **Décisions**,
+**Pages**, puis **Échanges** et **Autres** s'il y a de quoi. L'onglet choisi reste d'un chantier à l'autre. Une
+liste de plus de cinq lignes a un **filtre** et, pour les MR (ouvertes, mergées, fermées) et les tickets (à faire,
+en cours, terminés), un tri par état ; elle défile dans son bloc, l'en-tête et les onglets restent sous les yeux.
+Le filtre masque sans décocher : une ligne cochée pour « Demander à l'IA » le reste.
+
+- **Avancement** : tickets terminés sur le total, MR mergées et ouvertes, sessions en cours, dernière activité.
+- **Merge requests** : une MR mergée dit **dans quelle branche et quel jour** (l'heure au survol) ; le titre de
+  la liste donne le **premier et le dernier merge** et le nombre de jours entre les deux — la durée réelle du
+  chantier.
+- **Ce qui bloque** : une session qui attend une réponse ou un plan à approuver, une chaîne de vérification
+  en attention, une vérification en échec, une MR en conflit ou en retard sur sa cible, une review sous 6/10,
+  un ticket ouvert que rien ne porte (ni MR ni session) depuis plus de 7 jours. Chaque ligne mène à l'objet.
+  **Accepter** un blocage dit qu'il ne bloque pas ce chantier — une review à 5,5/10 jugée suffisante, un ticket qui
+  attendra : il ne compte plus (ni sur la page, ni dans la liste, ni dans le brief), sans que rien ne change sur
+  l'objet. Les blocages acceptés restent repliés sous la section, avec qui et quand, et **Rétablir** les ramène.
+  Une note acceptée vaut pour cette note : une review plus basse fait revenir le blocage. Les acceptations
+  suivent le chantier quand il est partagé.
+- **Décisions**, puis le contenu : MR, sessions, vérifications, tickets, **pages Confluence**, **échanges avec
+  l'IA** (les questions libres du chantier), et le reste.
+- **Tickets** : chacun avec son statut et son lien Jira. Un ticket de l'epic qui ne concerne pas le chantier se
+  **sort** (icône œil barré) : il ne compte plus dans l'avancement ni dans les blocages, et ses MR et sessions
+  sortent avec lui. Les tickets sortis restent repliés sous la liste, avec qui et quand ; **Remettre** les
+  ramène, sans appel à Jira. « Rafraîchir les tickets » ne les fait pas revenir. Une epic des critères ne se sort
+  pas : on la retire des critères.
+- **Pages Confluence** : la spécification, le diagramme de séquence, le compte rendu d'atelier — ajoutées par
+  leur adresse (sur le Jira ou le Confluence configurés : les identifiants ne partent nulle part ailleurs),
+  avec un libellé facultatif, vingt au plus. **Rien n'est lu à l'ajout** : une page coûte un appel seulement
+  quand une question la joint. Elles suivent le chantier quand il est partagé.
+
+### Demander à l'IA sur la sélection
+
+Chaque MR, ticket et page Confluence de la page porte une **case**. On coche ce qui compte pour la question,
+puis **Demander à l'IA sur N éléments** ouvre la fenêtre d'une **question libre** rattachée au chantier, qui
+annonce ce qui part et ce que coûtera sa lecture (« 1 MR · 1 page Confluence — lus une fois au lancement :
+1 appel »). Sans rien cocher, le bouton pose une question « sur le chantier » : elle ne reçoit que ses
+décisions. Exemple : « Le diagramme de séquence de la page est-il entièrement couvert par ce qui a été
+implémenté ? », avec la page et les MR du flux cochées.
+
+Ce que l'IA reçoit, chaque élément daté et encadré comme une donnée non fiable :
+
+- **une MR** : titre, branches, état, note, et le **rapport et le diff de sa dernière review** — déjà en base,
+  aucun appel à la forge ; une MR jamais reviewée le dit ;
+- **les tickets** : statut et **description**, lus dans Jira (un appel par tranche de cent) ;
+- **les pages** : leur texte (un appel par page, cinq au plus, tronquées comme pour un plan) ;
+- **les décisions** du chantier, comme pour une session.
+
+Le serveur ne lit que ce qui appartient au chantier (une MR, un ticket ou une page d'ailleurs est écarté). Le
+tout est lu **une fois**, à la première passe, et figé avec la question : un suivi, une reprise ou la réponse à
+une question de l'IA ne relisent rien. La carte de la question dit ce qu'elle emporte (« 1 MR · 1 ticket ·
+1 page Confluence »), et la question apparaît sous **Échanges avec l'IA** — elle ne compte ni dans
+l'avancement ni dans les blocages.
+
+**Les diagrammes** : d'une page Confluence, l'IA ne reçoit que le texte. Un diagramme **PlantUML** ou
+**Mermaid** arrive par son code source, et se lit donc ; une **image** ou un diagramme **draw.io** n'arrive
+pas — l'IA est prévenue, et doit le dire plutôt que de le supposer. Pour interroger un diagramme draw.io,
+colle son export texte dans la question ou joins une capture.
+- **La fin est proposée, jamais automatique** : quand tous les tickets sont terminés et qu'aucune MR n'est
+  ouverte, un encadré le dit ; rien ne change tant que tu ne cliques pas *Marquer terminé*. *Archiver* range
+  un chantier ; seul un chantier archivé se supprime (son journal avec lui, chez toute l'équipe).
+
+Un chantier a une adresse, `#/chantiers/<id>`, à coller dans un message.
+
+### Le journal des décisions
+
+Une décision : une ligne (« Le pool de connexions passe par pgbouncer »), un pourquoi facultatif, éventuellement
+une portée par dépôt. On ne la **supprime** pas : on la **remplace** (l'ancienne reste, barrée, pointant vers
+la nouvelle) ou on l'**abandonne** — l'historique est précisément ce qu'un collègue vient lire.
+
+- **Épingler** : la décision est **toujours** transmise, même au-delà du budget, et en tête de son bloc.
+- **Toujours valable** : la date de **dernière confirmation** passe à aujourd'hui. Affichée sur chaque
+  décision, elle dit si quelqu'un l'a relue récemment ; c'est aussi elle qui ordonne le budget.
+
+**Les décisions vont aux agents.** Toute session du chantier — codage, plan, approbation du plan, suivi,
+réponses aux questions, exploration, hors dépôt, convergence — et toute review d'une de ses MR reçoit ses
+décisions actives, après les consignes permanentes, encadrées comme une donnée non fiable (une décision ne
+peut pas réécrire le protocole). Une session dans **deux** chantiers reçoit les deux blocs, chacun sous son
+nom, mais sous **un seul budget commun** (*Réglages → Sessions IA → Décisions de chantier dans un prompt*,
+2 000 caractères par défaut) : les épinglées d'abord, puis les plus récemment confirmées ; une ligne dit
+combien sont restées de côté. La carte de session dit « 3 décisions du chantier transmises ». **Sans décision
+à transmettre** — le chantier n'en a aucune, ou aucune ne vaut pour les dépôts de la session —,
+**rien** n'entre dans le prompt : ni consigne, ni nom, ni but du chantier. L'agent de domaine du chantier n'y
+ajoute rien : sa connaissance se joint dans la fenêtre de session.
+
+**D'où viennent les décisions** — toujours validées par un humain :
+
+1. **La saisie directe**, sur la page. Le champ facultatif **Dépôts concernés** limite la décision à certains
+   dépôts du chantier (ceux de son périmètre, de ses MR et de ses sessions ; un filtre masque sans décocher) :
+   une session ou une review sur un autre dépôt ne la reçoit pas. Rien de coché : elle vaut partout.
+2. **Une réponse à une question d'agent** : sur une session d'un chantier, chaque question porte la case
+   **Garder comme décision du chantier**. Cochée, la question devient le titre, la réponse (le libellé de
+   l'option choisie) le corps.
+3. **Un constat de review contesté** : sur une MR d'un chantier, **Pas d'accord** ouvre une ligne sous le
+   constat ; la raison devient une décision **limitée à ce constat (son empreinte) dans ce fichier**. Elle ne
+   va qu'aux reviews — une session de codage n'en a que faire. Si le constat revient, il est **écarté** de
+   la liste suivie, et le rapport affiche « N constats écartés », qui mène au chantier. **Rejeter**, sur
+   toute MR, fait la même chose pour cette MR seule ; sa case **Aussi comme décision du chantier** (décochée)
+   en fait en plus une décision.
+4. **Une proposition de session** : une passe qui code peut rendre jusqu'à trois décisions qu'elle a prises.
+   Elles arrivent **à relire** sur la page — Accepter, Refuser — et n'entrent dans aucun prompt avant d'avoir
+   été acceptées ; une proposition refusée disparaît, elle n'a jamais quitté ton poste.
+
+### Partout ailleurs
+
+- une pastille **◆ nom du chantier** sur les cartes de MR et de session, qui ouvre le chantier ;
+- un filtre **Chantier** dans Reviews (file à traiter) et Dev IA (« Hors chantier » compris) ;
+- le champ **Chantier** de la fenêtre de session (codage, exploration, hors dépôt), avec recherche ;
+- une section **Chantiers bloqués** dans le brief du matin ;
+- les chantiers actifs dans la palette **Ctrl/Cmd+K**.
+
+**En équipe.** Un chantier se monte d'abord sur ton poste. **Partager avec l'équipe**, dans la barre de sa
+page, le pose dans le dépôt de données partagé avec ses décisions : tout le monde le voit, le modifie et
+reçoit tes changements ; une icône « partagé » le signale dans la liste et sur la page. **Ne plus partager**
+(après confirmation) le retire du dépôt — il disparaît chez les collègues au prochain échange et reste chez
+toi. Un chantier reçu dont le nom est déjà pris ici prend le suffixe « (équipe) » ; une proposition d'agent
+non acceptée reste sur ton poste ; la photo des tickets Jira est propre à chaque poste.
+
+### Ordonnancer : le plan Jira du chantier
+
+Un **plan** naît d'un chantier — **Ordonnancer** sur sa page — et s'ouvre à la place de celle-ci ; **← Retour à « chantier »** y ramène, et son adresse (`#/chantiers/<chantier>/plans/<n>`) le rouvre directement. Il prend un **lot de tickets** et rend quatre choses : l'**ordre** dans lequel les réaliser, la
+**spécification fonctionnelle** du lot, ce qui **manque** à chacun pour être réalisable sans aller-retour, et les
+**tickets à créer** que personne n'a écrits (un préalable technique, une migration, des tests). Un plan est **propre au poste** : ni ses entrées ni son prompt ne
+partent dans le dépôt partagé.
+
+Les trois étapes sont trois **onglets** en tête du plan — *1. Les entrées*, *2. Le prompt final*, *3. Le résultat* —,
+un seul visible à la fois : ouvrir un plan déjà analysé montre directement son résultat, `Préparer le prompt`
+mène au prompt, `Lancer l'analyse` au résultat. L'onglet du résultat porte l'état de l'analyse (en cours,
+questions, prêt, erreur), celui du prompt une pastille quand Jira a changé depuis.
+
+1. **Les entrées.** Un nom ; les tickets — **`Charger leurs tickets`** depuis une ou plusieurs epics, séparées par
+   une virgule ou une espace (un appel Jira par epic ; les enfants arrivent cochés, un filtre masque sans décocher)
+   et/ou des clés tapées à la main — Ordonnancer les a déjà remplis depuis le chantier, comme ses pages et ses dépôts ; des **pages Confluence** ; les
+   **dépôts** à lire, chacun sur **sa branche** (liste avec recherche, les cochés en tête, vide = la branche par défaut) ; un
+   **complément documentaire** ; des **pièces jointes** (gardées sur le plan, recopiées dans chaque analyse) ; la case
+   **`Inclure les commentaires des tickets`**, **décochée** par défaut ; **`L'IA peut poser des questions`**. Le
+   budget de la préparation est dit avant : *1 appel Jira par tranche de cent tickets* (une recherche `key IN`), *+ 1
+   par ticket* si les commentaires sont inclus, *1 par page* Confluence.
+2. **Le prompt final.** **`Préparer le prompt`** enregistre les entrées, lit Jira et Confluence et montre le texte
+   composé, **modifiable** : c'est **ce texte-là qui part**, tel quel — Mergerie n'y ajoute que ses règles
+   d'exploration (dépôts et branches, lecture seule, fichier de réponse, questions). Un prompt retouché est marqué
+   *modifié à la main* ; le repréparer demande confirmation, et changer les entrées le signale comme périmé.
+3. **L'analyse** tourne en **arrière-plan**, comme une exploration (le journal la suit, `Voir la session` l'ouvre dans
+   Dev IA). Si l'IA a des **questions**, le formulaire de réponse s'affiche **sur le plan** ; elle reprend dès qu'on a
+   répondu.
+4. **Le résultat.** L'**ordre de réalisation** en tableau — *#*, *ticket* (lien), *libellé*, *état* (les deux
+   **viennent de Jira**, pas de l'IA) et *pourquoi à cette place* —, les tickets à créer glissés à leur place (*nouveau*,
+   *à créer*), et les tickets que l'IA n'aurait pas placés signalés dessous. Sous l'ordre, la **spécification
+   fonctionnelle** : ce que fait le produit, pour qui et selon quelles règles, rédigée à partir de tout ce qui a été
+   fourni (tickets, pages, complément, pièces jointes, code) — objectif et périmètre, acteurs, parcours pas à pas,
+   règles de gestion numérotées (*RG-1*…) rattachées à leurs tickets, états et transitions, données, cas limites,
+   critères d'acceptation par ticket, et points ouverts ; ce que l'IA déduit y est marqué *hypothèse*. Elle part
+   avec l'export, et un suivi la réécrit avec le reste. L'**avancement compte** : un ticket
+   **terminé** dans Jira est dit à l'IA comme acquis — ses dépendances sont satisfaites, il **sort de l'ordre** et se
+   liste dessous (*Déjà terminés, hors de l'ordre*) — ; un ticket **en cours** passe en tête sauf blocage, et son
+   complément ne porte que sur ce qui reste. Puis les **compléments par ticket** :
+   **`Publier en commentaire`** ouvre le **texte exact** qui partira (ligne repère comprise, en lecture seule) et
+   valider le publie **tel quel** ; republier **met à jour le même commentaire** (*publié (v2)*) — jamais un second.
+   Ce commentaire est **distinct** de la précision technique du ticket, qui n'est jamais touchée. Les **tickets à
+   créer** se copient (titre + description). Enfin la **synthèse** (chemin critique, risques, parallélisme).
+5. **Modifier et rejouer.** Les entrées se modifient et le prompt se prépare à nouveau ; **`Relancer l'analyse`** produit une
+   **nouvelle version**, un **suivi** (« place PROJ-14 avant PROJ-9 ») réécrit le plan dans la même session. Les
+   tickets ou les pages ont bougé ? **`Relire Jira`** (**`Relire Jira et Confluence`** quand le plan a des pages)
+   relit les tickets du plan et ses pages Confluence (même budget qu'à la préparation) et les compare à ce que le
+   plan avait lu : état, libellé, description ou commentaires d'un ticket ; texte ou titre d'une page ; ticket ou
+   page devenu illisible. Rien n'a changé : le plan reste tel quel, **sans appel à l'IA**. Sinon, la session du plan reprend avec
+   les changements et les tickets et pages touchés tels qu'ils sont maintenant, et rend une nouvelle version (*relecture
+   Jira*) qui liste ce qui a changé — les suivis précédents ne sont pas perdus. Le prompt de lancement est alors dit
+   périmé : il ne sert qu'à **relancer** de zéro. Les **versions** se relisent (une version passée ne se publie pas). **`Exporter`** : **Markdown**, **Word** ou **PDF**
+   (par la boîte d'impression).
+
 ## Configuration (.env)
 
 **`npx mergerie` en écrit un au premier lancement**, dans `~/.mergerie/.env` — à côté des
@@ -4648,10 +5198,9 @@ deux. Les anciens noms `COPILOT_BIN`, `COPILOT_ARGS`, `COPILOT_TIMEOUT_MS` reste
 | `GITLAB_INSECURE_TLS` | 0 | `1` = ignore la vérif TLS **pour GitLab uniquement** (dépannage) |
 | `GITHUB_CA_CERT` | — | idem pour une instance **GitHub Enterprise** à CA interne |
 | `GITHUB_INSECURE_TLS` | 0 | `1` = ignore la vérif TLS **pour GitHub uniquement** (dépannage) |
-| `JENKINS_CA_CERT` | — | idem pour un **Jenkins interne** derrière un certificat d'entreprise |
-| `JENKINS_INSECURE_TLS` | 0 | `1` = ignore la vérif TLS **pour Jenkins uniquement** (dépannage) |
 | `GIT_CLONE_SSH` | 0 | `1` = clone via SSH (ta clé) au lieu de HTTPS+token |
 | `MERGERIE_DATA_DIR` | `data/` | dossier de données isolé (utile pour les tests) |
+| `MERGERIE_RETRY_DELAYS_MS` | `2000,5000` | les attentes avant de rejouer un échange réseau passager (`git fetch`, `clone`, `pull`, `push`, `ls-remote`, et les lectures de l'API GitLab/GitHub) : une attente par nouvel essai, donc trois essais par défaut. `0` coupe la relance |
 
 **Les variables que le CLI lit et que Mergerie ne connaît pas** — un Ollama derrière Claude Code
 (`ANTHROPIC_BASE_URL=http://localhost:11434`, `ANTHROPIC_AUTH_TOKEN=ollama`), un proxy, une clé — se posent
@@ -4677,20 +5226,19 @@ la carte d'une session partagée dit le **nom** du binaire choisi, et sa relance
 
 Les sessions de codage **écrivent** dans le clone, en mode sécurisé comme en yolo (voir *Sécurisé ou yolo*, section Sécurité). Les explorations, elles, sont en lecture seule : les dépôts sont remis à zéro après chaque passe.
 
-## GitLab self-hosted / GitHub Enterprise / Jenkins interne / certificat d'entreprise
+## GitLab self-hosted / GitHub Enterprise / certificat d'entreprise
 
 Si l'API échoue avec `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` ou `unable to get local issuer certificate`
 (CA interne inconnue de Node) :
 - **propre** : exporte le CA (chaîne complète jusqu'à la racine) et pointe `GITLAB_CA_CERT=/chemin/ca.pem`
-  (ou `GITHUB_CA_CERT` pour une instance GitHub Enterprise, `JENKINS_CA_CERT` pour un Jenkins interne) ;
-- **dépannage** : `GITLAB_INSECURE_TLS=1` / `GITHUB_INSECURE_TLS=1` / `JENKINS_INSECURE_TLS=1`.
+  (ou `GITHUB_CA_CERT` pour une instance GitHub Enterprise) ;
+- **dépannage** : `GITLAB_INSECURE_TLS=1` / `GITHUB_INSECURE_TLS=1`.
 
-C'est le cas le plus courant avec **Jenkins** : un serveur interne est presque toujours servi par un
-certificat qu'un Node fraîchement installé ne connaît pas. Le message de l'onglet Jenkins nomme
-directement les deux variables — le CA épinglé d'abord, la désactivation ensuite.
+Un plugin qui appelle un serveur interne peut définir ses propres variables de CA ; voir sa
+documentation.
 
-Les trois réglages sont **indépendants** : épingler le CA de ton GitLab interne ne change rien aux appels
-vers github.com ni vers ton Jenkins. Pour le **clone**, `git` a son propre store : soit `GIT_CLONE_SSH=1` (clé SSH), soit les
+Les réglages sont **indépendants** : épingler le CA de ton GitLab interne ne change rien aux appels
+vers github.com ni vers un service appelé par un plugin. Pour le **clone**, `git` a son propre store : soit `GIT_CLONE_SSH=1` (clé SSH), soit les
 réglages ci-dessus sont aussi appliqués à git.
 
 ## Enregistrer une vidéo de présentation (prête pour YouTube)
@@ -4708,8 +5256,7 @@ pilote un Chromium qui enregistre en **1920×1080** une **visite guidée** avec 
 proprement (la fermeture du contexte flushe la vidéo). Le parcours : *Reviews* → un rapport noté →
 sélecteur de versions **v1 → v2 → v3** (progression **5,8 → 8,4**) → suivi de résolution → *Dev IA*
 (session reliée à sa MR, question posée par l'IA) → *Notes* (brief du matin, todos, pages) →
-*Jira* → *Git* (explorateur de branches) → *Liens* (grille, santé, palette globale) → *Docker*
-(drift `.env` + logs live) → *Stats* → la colonne de navigation qui se replie. Le `.webm` produit
+*Jira* → *Git* (explorateur de branches) → *Stats* → la colonne de navigation qui se replie. Le `.webm` produit
 s'uploade directement sur YouTube.
 
 **Les deux langues** sont enregistrées l'une après l'autre, sur le même serveur de démo, et la
@@ -4799,9 +5346,9 @@ les chemins absolus de cette machine, les sessions rangées, les journaux de
 jobs. Chaque colonne de la base est classée nommément, et un contrôle automatique refuse une
 colonne au nom de secret qui ne serait pas déclarée — parce qu'**un secret commité dans git est
 définitif** : l'historique est immuable, chaque clone le garde, la forge le garde. Le retirer ne
-suffit pas, il faut révoquer. **SIX ONGLETS RESTENT LOCAUX** : **Dépôts**, **Liens**, **Docker**, **Jenkins**, **Git**
-et **Jira**. La grille services × environnements, une palette de commandes git, un job Jenkins
-visé, un conteneur sauvegardé, un ticket surveillé : tout cela dit où l'on va travailler et
+suffit pas, il faut révoquer. **TROIS ONGLETS RESTENT LOCAUX** : **Dépôts**, **Git**
+et **Jira** — et un plugin classe lui-même ses tables. Une palette de commandes git, un ticket
+surveillé : tout cela dit où l'on va travailler et
 comment on est branché — pas ce qu'on a produit. Les partager imposerait à chacun l'outillage du
 voisin, ferait voyager un journal d'actions que personne d'autre ne peut rejouer, et remplirait
 la liste de todos de tout le monde au premier changement d'état d'un ticket suivi par un seul.
@@ -5005,8 +5552,18 @@ Pour lancer des tests sans toucher ta base : `MERGERIE_DATA_DIR=/tmp/mon-test np
 
 ## Sécurité
 
+**Mode administré.** Une organisation peut imposer une politique signée (`mergerie-policy.json`, déposée par sa
+DSI dans un dossier système) : Mergerie l'applique côté serveur, grise les réglages qu'elle fixe, et passe en
+**mode restreint** (consultation seule) si elle est invalide ou expirée. Les clés, l'audit vers un SIEM, Copilot
+et la matrice de conformité sont décrits dans `docs/admin/` (`POLITIQUE.md`, `AUDIT.md`, `COPILOT.md`,
+`CONFORMITE.md`). **Oublier ce poste** (Réglages → Sécurité, ou `mergerie secrets purge`) efface jetons,
+variables secrètes et coffre, garde ton travail et liste les jetons à révoquer (`docs/admin/COMPROMISSION.md`).
+
+**Le dossier d'échange reste dans le clone.** Si `ai-dev-tools-internal/` (ou un de ses sous-dossiers) devient un
+lien symbolique, Mergerie refuse d'y écrire, nomme le chemin et arrête la review ou la session.
+
 **Modèle de confiance.** L'outil est **local** : il tourne sur *ta* machine, avec *tes* accès, et exécute
-des opérations puissantes (git, Docker, agent IA, lecture/écriture de fichiers). Par défaut **le serveur
+des opérations puissantes (git, agent IA, lecture/écriture de fichiers, et ce que permettent les plugins installés). Par défaut **le serveur
 n'écoute QUE sur `localhost`** (`127.0.0.1`) et ne demande rien : l'utilisateur du poste **est**
 l'utilisateur de l'app. Aucune donnée n'est envoyée ailleurs que vers les services que **tu** configures
 (ton GitLab, ton GitHub, ton Jira, ton CLI d'agent, ton dépôt de données).
@@ -5036,7 +5593,10 @@ déclencher. Un second jeton, purement local, ferme ce chemin : régénéré à 
 disque, jamais transmis à un enfant (agent, git, vérificateur), posé par cookie `HttpOnly` sur les pages
 que sert `GET`, et exigé sur toute route `/api/` tant que le serveur écoute en boucle. Sur un serveur
 **exposé**, ce second jeton ne s'ajoute pas : `MERGERIE_ACCESS_TOKEN` ferme déjà identiquement ce même
-chemin.
+chemin. **Limite, sans politique :** la page pose ce cookie sur tout `GET /`, donc un processus qui demande
+d'abord la page, ou un autre compte d'une machine partagée, l'obtient aussi. **Sous une politique**, la page ne
+le remet qu'en échange d'un lien à usage unique : celui imprimé au démarrage du serveur, ou un nouveau affiché
+par `mergerie lien`.
 
 **Une page ouverte dans un autre onglet ne peut pas agir à ta place.** Écouter sur `localhost` ne protège
 de rien contre ça : c'est **ton** navigateur qui émet. Trois barrières :
@@ -5072,7 +5632,7 @@ silencieuse est refusée. `task.auto_push` est un réglage **de ce poste**, jama
 une session reçue d'un collègue ne pousse pas d'elle-même. La synchro elle-même tourne avec le **même
 durcissement git** qu'un clone de code (sans hooks, sans `fsmonitor`, environnement en liste blanche) — une
 version ad hoc, plus faible, ne s'y glisse plus en silence. Le dossier local d'un vérificateur et
-l'autorisation d'y travailler « in place » ne voyagent pas. Chaque règle de review affiche qui l'a posée.
+son mode « in place » ne voyagent pas. Chaque règle de review affiche qui l'a posée.
 
 **Sécurisé ou yolo — un seul interrupteur, de poste** (Réglages → Session IA). Le **sécurisé** est le
 défaut d'une installation neuve (une installation existante garde son réglage). En **yolo**, l'agent tourne **sans restriction du lanceur**, toutes saveurs
@@ -5153,20 +5713,22 @@ contenu — un nouveau push qui les change redemande.
 Chaque commande vient de la **configuration** (approuvée ici), jamais d'un fichier du dépôt ; elle est
 lancée **sans shell**, avec un environnement minimal sans jeton, et « Stop » tue tout le groupe de
 processus. La **vérification automatique** ne part ni sur un **brouillon**, ni sur une MR venue d'un
-**fork**, et par défaut seulement sur **tes** merge requests (reconnues par l'identifiant de forge, pas
-par le nom affiché) — « tous les auteurs » est un choix explicite (Réglages → Vérificateurs). Un run
+**fork** (ou dont la forge n'a pas dit l'origine), et par défaut seulement sur **tes** merge requests (reconnues par l'identifiant de forge, pas
+par le nom affiché) — « tous les auteurs » est un choix explicite (Réglages → Vérificateurs). La même règle vaut pour le
+nœud **Vérification** d'un pipeline lancé tout seul (horaire, événement, ticket) : il refuse alors d'exécuter
+une telle merge request, et lancer le pipeline à la main reste possible. Un run
 automatique tourne avec un **`HOME` jetable** : ni `~/.ssh`, ni `~/.npmrc`, ni `~/.aws`. Un run lancé **à la
 main** garde le vrai `HOME` (caches npm/maven, clés) — **en connaissance de cause** : la fenêtre de lancement
 le dit au moment du clic (« ce run voit ton HOME »), et une case **HOME jetable**, mémorisée par
 vérificateur (Réglages → Vérificateurs, « HOME jetable aussi pour un run lancé à la main »), le retire
 pour que vérifier la merge request d'un inconnu ne soit pas un choix par défaut.
 
-**Secrets.** Les jetons (GitLab, GitHub, Jira, Jenkins) sont stockés **en local**, dans une
+**Secrets.** Les jetons (GitLab, GitHub, Jira, et ceux des plugins) sont stockés **en local**, dans une
 table de poste qui ne voyage jamais, sous un dossier de données créé en `0700`. L'API et l'UI ne les
 renvoient **jamais en clair** (`***`), et envoyer `***` **ne les écrase pas**. Un bouton **« Tester »**
 dont l'adresse a changé exige de **retaper** le jeton : le jeton enregistré n'est jamais envoyé qu'à son
 adresse. La **sauvegarde** emporte la base, donc **tes jetons** : son LISEZ-MOI le dit, garde-la comme un
-mot de passe. **Le coffre** (Réglages → Sécurité) les chiffre en AES-256-GCM par une clé que scrypt dérive
+mot de passe. Sous une politique, ils sont vidés de la copie (le coffre reste, chiffré). **Le coffre** (Réglages → Sécurité) les chiffre en AES-256-GCM par une clé que scrypt dérive
 du mot de passe maître (N = 2¹⁷), jamais écrite : elle vit dans la mémoire du processus, de la saisie à
 l'arrêt ou au verrouillage ; la base, son journal compris, est compactée à l'activation pour qu'aucune
 ancienne valeur en clair n'y survive. Le secret de la 2FA (TOTP, RFC 6238) est dans le contenu chiffré, et
@@ -5179,7 +5741,7 @@ marqués `x-secret`), tiers compris ; un réglage au nom de secret qu'il ne marq
 dans Réglages → Plugins le dit. Au démarrage, un avertissement signale un `.env` du dossier courant qui choisit le binaire de
 l'agent (`AGENT_BIN`, `AGENT_ARGS`, ou leurs anciens noms `COPILOT_*`).
 
-**Exécution sans shell, et git durci.** git, Docker et l'agent sont lancés via `spawn` avec un **tableau
+**Exécution sans shell, et git durci.** git et l'agent sont lancés via `spawn` avec un **tableau
 d'arguments**, jamais un shell. Chaque commande git de Mergerie part **sans hooks**, sans `fsmonitor`,
 sans diff externe ni `textconv`, sans protocole `ext::`, avec un environnement en liste blanche.
 
@@ -5191,10 +5753,6 @@ sans diff externe ni `textconv`, sans protocole `ext::`, avec un environnement e
   `--rec…`, `--out…`, `--no-index`, `--textconv`, `rebase -x/-i` ; aucun chemin absolu ni `..` ; un
   `remote add|set-url` seulement vers https ou ssh. Délai de 60 s, sortie plafonnée pendant la lecture.
   Le même filtre s'applique à l'enregistrement de la palette.
-- **Docker** — le dossier d'une action (`compose`, `make`, action groupée, aperçu d'un `down`) doit être
-  celui d'un fichier compose **trouvé sous tes répertoires locaux** ; les noms de service/container sont
-  validés et séparés par `--` ; `down` **prévisualise** et **ne touche jamais aux volumes** ; quatre flux
-  de journaux en direct au plus.
 - **Adresse du dépôt de données** — `https://`, `ssh://`, `git@hôte:chemin`, un chemin absolu ou
   `file://` ; `http://`, `ext::`, `fd::` et `git://` sont refusés, une adresse ne peut pas commencer par `-`.
 - **Jira** — les `accountId` et `transitionId` sont **validés** puis quotés dans le JQL.
@@ -5206,14 +5764,14 @@ porte `rel="noopener noreferrer"`. Un fichier fourni par quelqu'un d'autre — p
 session, capture d'une note, image de ticket — passe par **une seule porte** : `inline` seulement pour une
 image matricielle ou un PDF, `attachment` pour le reste (un `.html`, un `.svg`), toujours avec `nosniff`
 et une CSP `sandbox`. Côté pièces jointes Jira : `id` numérique, URL construite sur la base configurée
-(pas de SSRF), auth retirée hors hôte à la redirection, taille bornée. Le **drift** Docker masque une
-variable sensible par son **nom** et par sa **valeur** (identifiants dans une URL, préfixes de jetons,
-chaîne aléatoire).
+(pas de SSRF), auth retirée hors hôte à la redirection, taille bornée.
 
 **Opérations destructrices.** Aperçu obligatoire des opérations git multi-dépôts, suppressions de
-branches/tags **restaurables**, Docker `down` en aperçu, et **jamais de merge automatique** d'une MR.
+branches/tags **restaurables**, et **jamais de merge automatique** d'une MR.
 
-**TLS entreprise.** Pour un GitLab self-hosted, un GitHub Enterprise ou un Jenkins interne à CA interne,
-fournis `GITLAB_CA_CERT` / `GITHUB_CA_CERT` / `JENKINS_CA_CERT`. Le `*_INSECURE_TLS=1` correspondant
+**TLS entreprise.** Pour un GitLab self-hosted ou un GitHub Enterprise à CA interne, fournis
+`GITLAB_CA_CERT` / `GITHUB_CA_CERT` (un plugin peut définir ses propres variables de CA ; voir sa
+documentation). Le `*_INSECURE_TLS=1` correspondant
 **désactive** la vérification du certificat pour ce service uniquement : à **réserver à un réseau interne
-de confiance**.
+de confiance**. Sous une politique d'organisation, ces variables (et
+`NODE_TLS_REJECT_UNAUTHORIZED=0`, `GIT_SSL_NO_VERIFY`) sont ignorées : la vérification reste active.

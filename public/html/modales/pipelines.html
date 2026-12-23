@@ -9,6 +9,7 @@
         <div class="pl-fen-barre">
             <input id="plEditeurNom" class="pl-nom" type="text" maxlength="120" autocomplete="off" placeholder="Nom du pipeline" data-i18n-placeholder="plui.editeur.nom-ph" aria-label="Nom du pipeline" data-i18n-aria="plui.editeur.nom-ph" />
             <span id="plEditeurEtat" class="pl-fen-etat"></span>
+            <label class="pl-partage" id="plEditeurPartageLigne" title="Le dessin part dans le dépôt de données partagé : toute l'équipe le voit et le modifie. Le déclencheur automatique arrive désarmé chez les autres." data-i18n-title="plui.partage.titre" hidden><input type="checkbox" id="plEditeurPartage" /> <span data-i18n="plui.partage.label">Partager avec l'équipe</span></label>
             <span class="spacer"></span>
             <button type="button" class="btn btn-sm" data-action="pl-ed-journal-decl" hidden><svg class="ico ico-sm"><use href="#i-doc"/></svg><span data-i18n="plui.editeur.journal-decl">Journal du déclencheur</span></button>
             <button type="button" class="btn btn-sm" data-action="pl-ed-simuler"><svg class="ico ico-sm"><use href="#i-eye"/></svg><span data-i18n="plui.editeur.simuler">Simuler</span></button>
@@ -17,6 +18,7 @@
             <button type="button" class="btn btn-sm" data-action="pl-ed-dupliquer"><svg class="ico ico-sm"><use href="#i-copy"/></svg><span data-i18n="plui.act.dupliquer">Dupliquer</span></button>
             <button type="button" class="btn btn-sm" data-action="pl-ed-reprendre" hidden><svg class="ico ico-sm"><use href="#i-play"/></svg><span data-i18n="plui.suite.enregistrer-reprendre">Enregistrer et reprendre</span></button>
             <button type="button" class="btn btn-sm btn-primary" data-action="pl-ed-enregistrer"><svg class="ico ico-sm"><use href="#i-save"/></svg><span data-i18n="ui.save">Enregistrer</span></button>
+            <button type="button" class="btn btn-sm btn-ghost btn-icon pl-fen-plein" data-action="pl-fen-plein" title="Plein écran" data-i18n-title="plui.fenetre.plein" aria-label="Plein écran" data-i18n-aria="plui.fenetre.plein" aria-pressed="false"><svg class="ico ico-sm"><use href="#i-expand"/></svg></button>
             <button type="button" class="btn btn-sm btn-ghost pl-fen-fermer" data-action="pl-ed-fermer" title="Fermer" data-i18n-title="ui.close" aria-label="Fermer" data-i18n-aria="ui.close"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
         </div>
         <!-- Ce que la fenêtre a à dire : « modifié ailleurs », les erreurs de validation, la version affichée. -->
@@ -37,6 +39,7 @@
         <div class="pl-fen-barre">
             <span id="plLancerCompte" class="pl-tag pl-ambre" hidden></span>
             <span class="spacer"></span>
+            <button type="button" class="btn btn-sm btn-ghost btn-icon pl-fen-plein" data-action="pl-fen-plein" title="Plein écran" data-i18n-title="plui.fenetre.plein" aria-label="Plein écran" data-i18n-aria="plui.fenetre.plein" aria-pressed="false"><svg class="ico ico-sm"><use href="#i-expand"/></svg></button>
             <button type="button" class="btn btn-sm btn-ghost pl-fen-fermer" data-action="pl-lan-fermer" title="Fermer" data-i18n-title="ui.close" aria-label="Fermer" data-i18n-aria="ui.close"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
         </div>
         <div class="pl-fen-corps">

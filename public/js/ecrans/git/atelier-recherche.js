@@ -9,11 +9,11 @@ const ATL_RECH = { q: '', casse: false, mot: false, regex: false, chemin: '', re
 function atlRechReinit(garder = null) {
   clearTimeout(ATL_RECH.minuterie);
   const g = garder || {};
-  Object.assign(ATL_RECH, { q: g.q || '', casse: !!g.casse, mot: !!g.mot, regex: !!g.regex, chemin: g.chemin || '', res: null, choisi: null });
+  Object.assign(ATL_RECH, { q: g.q || '', casse: !!g.casse, mot: !!g.mot, regex: !!g.regex, chemin: g.chemin || '', res: null, choisi: g.choisi || null });
 }
 // Ce qu'un dépôt garde de sa recherche quand on passe à un autre (atelier-depots.js).
 function atlRechVue() {
-  return { q: ATL_RECH.q, casse: ATL_RECH.casse, mot: ATL_RECH.mot, regex: ATL_RECH.regex, chemin: ATL_RECH.chemin };
+  return { q: ATL_RECH.q, casse: ATL_RECH.casse, mot: ATL_RECH.mot, regex: ATL_RECH.regex, chemin: ATL_RECH.chemin, choisi: ATL_RECH.choisi };
 }
 
 function atlRechCmd() {

@@ -14,6 +14,7 @@
    — L'état est repris d'un tour à l'autre : mêmes dépôts, même branche, même MR brouillon. */
 const db = require('../../../db');
 const { t } = require('../../../core/i18n');
+const identite = require('../../../core/identite');
 const scenario = require('../../chaine-scenario');
 const ordonnanceur = require('../../ordonnanceur');
 const depots = require('../depots');
@@ -122,7 +123,14 @@ module.exports = {
       return { etat: 'fini', issue: 'echec', sorties: out, lien, raison: scen.erreur };
     }
     if (scen.a_rejouer) return { etat: 'fini', issue: 'ecrits', sorties: out, lien };
-    if (scen.final === 'couvert' || scen.couvert) return { etat: 'fini', issue: 'couvert', sorties: out, lien };
+    /* « Couvert selon l'IA » : le pipeline attend un humain — Confirmer (issue `couvert`) ou Rejeter avec une raison
+       (l'agent reprend l'écriture avec elle). La parole de l'agent ne fait pas sortir le nœud. */
+    if (scen.a_confirmer && scen.couvert) {
+      return { etat: 'a_toi', code: 'couvert', lien, actions: ['continuer', 'refuser'],
+        raison: t('pl.atoi.couvert', { files: (scen.couvert.par || []).map((p) => `${p.project}:${p.chemin}`).join(', ') }),
+        question: { genre: 'couvert', raison: scen.couvert.raison || '', par: scen.couvert.par || [] } };
+    }
+    if (scen.final === 'couvert') return { etat: 'fini', issue: 'couvert', sorties: out, lien };
     return { etat: 'fini', issue: 'rien', sorties: out, lien };
   },
 
@@ -141,6 +149,23 @@ module.exports = {
     }
     const fin = s.reprise ? { ...s, erreur: s.reprise.raison, cause: s.reprise.couvert ? 'couvert' : 'json', reprise: null } : s;
     return { ref_kind: 'task', ref_id: taskId, state: { ...etat, scen: fin }, journal: false };
+  },
+
+  /* La réponse à « couvert selon l'IA » : `continuer` confirme, `refuser` (avec `commentaire`, obligatoire) relance
+     l'écriture avec la raison. */
+  repondre(passage, reponse) {
+    const taskId = Number(passage.ref_id);
+    const task = db.prepare('SELECT * FROM task WHERE id = ?').get(taskId);
+    const etat = passage.state || {};
+    const choix = reponse && (reponse.reponse || reponse.issue);
+    const scen = scenario.decider(etat.scen, {
+      decision: choix === 'continuer' ? 'confirmer' : (choix === 'refuser' ? 'rejeter' : choix),
+      raison: reponse && reponse.commentaire, par: identite.nom() || null,
+    });
+    if (!scen.reprise) return { state: { ...etat, scen } };
+    const relance = scenario.lancerAgent(task, { ...scen, reprise: null }, { quoi: 'corriger', raison: scen.reprise.raison, sansSession: !!etat.sans_session });
+    const porte = ordonnanceur.jobEnCoursPour(taskId);
+    return { state: { ...etat, scen: relance }, jobs: porte ? [porte.jobId] : [] };
   },
 
   arreter(passage) {

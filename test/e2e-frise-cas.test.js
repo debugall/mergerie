@@ -22,6 +22,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -89,6 +90,29 @@ describe('La frise du déroulé, cas par cas', () => {
     assert.equal(f.courante, null);
     assert.equal(f.continuer, null);
     await app.api('DELETE', `/api/tasks/${t.id}`);
+  });
+
+  test('« …puis converger » en échec au codage : « Continuer » reprend la convergence (push, MR, boucle), pas le seul codage', async () => {
+    /* Le cas rapporté : session « un seul agent », auto-push, review et convergence cochés ; le codage échoue,
+       « Continuer » recodait par `/run` avec des cibles — qui ne converge pas —, et la session finissait sans MR. */
+    for (const commune of [false, true]) {
+      const t = await creer({ auto_push: true, converge_after: true, commune, review_after: true, targets: [{ repo_id: r1, branch: `ai/cv-${commune}` }, { repo_id: r2, branch: `ai/cv-${commune}` }] });
+      const [c1, c2] = cibles(t.id);
+      app.db.prepare("UPDATE task SET status = 'error', last_error = 'boom' WHERE id = ?").run(t.id);
+      app.db.prepare("UPDATE task_target SET status = 'committed', commit_sha = 'abc' WHERE id = ?").run(c1);
+      app.db.prepare("UPDATE task_target SET status = 'error', last_error = 'boom' WHERE id = ?").run(c2);
+      let f = wf.frise(tache(t.id));
+      assert.deepEqual(f.continuer, { action: 'converge' }, `commune=${commune}`);
+      // Déjà convergée une fois : une relance reste une relance, on ne recode que ce qui a échoué.
+      app.db.prepare("UPDATE task_target SET mr_iid = 7 WHERE id = ?").run(c1);
+      const mrId = app.db.prepare("INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, updated_at) VALUES (?, 7, 't', 'ai/x', 'main', 'new', ?)").run(r1, maintenant()).lastInsertRowid;
+      app.db.prepare("INSERT INTO convergence_run (mr_id, status, threshold, max_passes, started_at) VALUES (?, 'converged', 8, 3, ?)").run(mrId, maintenant());
+      f = wf.frise(tache(t.id));
+      assert.deepEqual(f.continuer, { action: 'code', targets: [c2] });
+      app.db.prepare('DELETE FROM convergence_run WHERE mr_id = ?').run(mrId);
+      app.db.prepare('DELETE FROM mr WHERE id = ?').run(mrId);
+      await app.api('DELETE', `/api/tasks/${t.id}`);
+    }
   });
 
   test('un job : en cours depuis son départ, en file sans heure — et rien à continuer tant qu’il tourne', async () => {
@@ -503,7 +527,7 @@ describe('La frise du déroulé, cas par cas', () => {
       const [c1] = cibles(t.id);
       app.db.prepare("UPDATE task SET status = 'running' WHERE id = ?").run(t.id);
       app.db.prepare("UPDATE task_target SET status = 'running' WHERE id = ?").run(c1);
-      await page.locator('#tab-task .subnav [data-kind="code"]').click();
+      await ongletSessions(page, 'code');
       await page.locator('nav button[data-tab="task"]').click();   // la liste relue une fois, avec la session qui tourne
       const code = page.locator(`#taskList [data-frise="code-${t.id}"] .ph-code`);
       await page.waitForFunction((id) => !!document.querySelector(`#taskList [data-frise="code-${id}"] .ph-code.is-en_cours`), t.id);

@@ -10,6 +10,9 @@ const historique = require('../../git/atelier-historique');
 const fusion = require('../../git/atelier-fusion');
 const chrono = require('../../git/atelier-chrono');
 const recherche = require('../../git/atelier-recherche');
+const comparer = require('../../git/atelier-comparer');
+const squash = require('../../git/atelier-squash');
+const sousModules = require('../../git/atelier-sousmodules-maj');
 const { mrsDuDossier } = require('../lib/mrs-dossier');
 
 const projet = (src) => [Number(src.root_id), String(src.name || '')];
@@ -38,10 +41,10 @@ app.post('/api/git/atelier/commit', wrap(async (req, res) => {
   res.json(await atelier.commiter(...projet(corps(req)), corps(req).message, corps(req).paths));
 }));
 app.post('/api/git/atelier/pousser', wrap(async (req, res) => {
-  res.json(await atelier.pousser(...projet(corps(req))));
+  res.json(await atelier.pousser(...projet(corps(req)), { forcer: corps(req).forcer === true, cible: corps(req).cible || null, lease: corps(req).lease || null }));
 }));
 app.post('/api/git/atelier/tirer', wrap(async (req, res) => {
-  res.json(await atelier.tirer(...projet(corps(req))));
+  res.json(await atelier.tirer(...projet(corps(req)), { mode: corps(req).mode || 'ff' }));
 }));
 
 app.get('/api/git/atelier/stashs', wrap(async (req, res) => {
@@ -77,6 +80,16 @@ app.post('/api/git/atelier/branche', wrap(async (req, res) => {
 app.post('/api/git/atelier/revert', wrap(async (req, res) => {
   res.json(await historique.revert(...projet(corps(req)), String(corps(req).sha || '')));
 }));
+app.post('/api/git/atelier/commit/supprimer', wrap(async (req, res) => {
+  res.json(await historique.supprimerCommit(...projet(corps(req)), String(corps(req).sha || '')));
+}));
+// Squasher plusieurs commits non poussés de la branche courante : l'aperçu (messages, rejeu), puis le geste.
+app.post('/api/git/atelier/squash/apercu', wrap(async (req, res) => {
+  res.json(await squash.apercu(...projet(corps(req)), corps(req).shas));
+}));
+app.post('/api/git/atelier/squash', wrap(async (req, res) => {
+  res.json(await squash.squasher(...projet(corps(req)), { shas: corps(req).shas, message: corps(req).message, pousses: corps(req).pousses === true, forcer: corps(req).forcer === true }));
+}));
 app.post('/api/git/atelier/reset', wrap(async (req, res) => {
   res.json(await historique.reset(...projet(corps(req)), String(corps(req).sha || ''), corps(req).mode));
 }));
@@ -97,6 +110,16 @@ app.get('/api/git/atelier/diff-au', wrap(async (req, res) => {
 app.get('/api/git/atelier/version-au', wrap(async (req, res) => {
   res.json(await historique.versionAu(...projet(req.query), { sha: String(req.query.sha || ''), path: req.query.path }));
 }));
+// Comparer la copie de travail (ou HEAD) à une branche ou un tag : lecture seule.
+app.get('/api/git/atelier/comparer/refs', wrap(async (req, res) => {
+  res.json(await comparer.refs(...projet(req.query)));
+}));
+app.get('/api/git/atelier/comparer', wrap(async (req, res) => {
+  res.json(await comparer.comparer(...projet(req.query), { ref: req.query.ref, cote: req.query.cote }));
+}));
+app.get('/api/git/atelier/comparer/diff', wrap(async (req, res) => {
+  res.json(await comparer.diff(...projet(req.query), { ref: req.query.ref, cote: req.query.cote, path: req.query.path }));
+}));
 app.get('/api/git/atelier/arbre', wrap(async (req, res) => {
   res.json(await historique.arbre(...projet(req.query)));
 }));
@@ -115,7 +138,8 @@ app.post('/api/git/atelier/resoudre', wrap(async (req, res) => {
   res.json(await fusion.resoudre(...projet(b), { path: String(b.path || ''), texte: typeof b.texte === 'string' ? b.texte : undefined, garder: b.garder, eol: b.eol }));
 }));
 app.post('/api/git/atelier/continuer', wrap(async (req, res) => {
-  res.json(await fusion.continuer(...projet(corps(req))));
+  const b = corps(req);
+  res.json(await fusion.continuer(...projet(b), { message: typeof b.message === 'string' ? b.message : undefined }));
 }));
 app.post('/api/git/atelier/abandonner', wrap(async (req, res) => {
   res.json(await fusion.abandonner(...projet(corps(req))));
@@ -148,7 +172,7 @@ app.post('/api/git/atelier/branche/recup/verifier', wrap(async (req, res) => {
 }));
 app.post('/api/git/atelier/branche/recup', wrap(async (req, res) => {
   const b = corps(req);
-  res.json(await chrono.recupererBranche(...projet(b), { source: b.source, cible: b.cible }));
+  res.json(await chrono.recupererBranche(...projet(b), { source: b.source, cible: b.cible, pousser: b.pousser === true }));
 }));
 app.get('/api/git/atelier/branche/apercu', wrap(async (req, res) => {
   res.json(await chrono.apercuSuppression(...projet(req.query), req.query.nom));
@@ -162,4 +186,21 @@ app.get('/api/git/atelier/actualiser', wrap(async (req, res) => {
 }));
 app.post('/api/git/atelier/actualiser', wrap(async (req, res) => {
   res.json(await chrono.actualiser(...projet(corps(req))));
+}));
+
+app.get('/api/git/atelier/sousmodules', wrap(async (req, res) => {
+  res.json(await sousModules.lister(...projet(req.query)));
+}));
+app.get('/api/git/atelier/sousmodules/refs', wrap(async (req, res) => {
+  res.json(await sousModules.refs(...projet(req.query), req.query.path));
+}));
+app.post('/api/git/atelier/sousmodules/initialiser', wrap(async (req, res) => {
+  res.json(await sousModules.initialiser(...projet(corps(req)), corps(req).path));
+}));
+app.post('/api/git/atelier/sousmodules/actualiser', wrap(async (req, res) => {
+  res.json(await sousModules.actualiser(...projet(corps(req)), corps(req).path));
+}));
+app.post('/api/git/atelier/sousmodules/pointer', wrap(async (req, res) => {
+  const b = corps(req);
+  res.json(await sousModules.pointer(...projet(b), b.path, b.ref, { force: b.force === true }));
 }));

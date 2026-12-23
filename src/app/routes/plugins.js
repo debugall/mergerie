@@ -11,12 +11,42 @@ const { wrap } = require('../http');
 const plugins = require('../../plugins');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
+const politique = require('../../core/politique');
 
 const NOM = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+/* P7 : les flux SSE ouverts, tous plugins confondus (plafond `reseau.debit.flux_sse`). */
+let fluxOuverts = 0;
 const exigerNom = (nom) => { if (!NOM.test(String(nom || ''))) { const e = new Error(t('err.plugins.nom-invalide')); e.status = 400; throw e; } return String(nom); };
 
-app.get('/api/plugins', wrap((req, res) => { res.json({ plugins: plugins.liste() }); }));
-app.get('/api/plugins/ui', wrap((req, res) => { res.json(plugins.uiPourNavigateur()); }));
+/* PLUGINS COUPÉS PAR LA POLITIQUE DE L'ORGANISATION (P3.1) : les deux lectures de l'écran répondent le format
+   habituel, vide, marqué `desactive_par_politique` — un 403 y ferait une boîte d'erreur au lieu d'un état clair.
+   Tout le reste (écritures, routes et fichiers d'un plugin) répond 403. */
+app.get('/api/plugins', wrap((req, res) => {
+  if (politique.pluginsCoupes()) return res.json({ plugins: [], desactive_par_politique: true });
+  return res.json({ plugins: plugins.liste() });
+}));
+app.get('/api/plugins/ui', wrap((req, res) => {
+  if (politique.pluginsCoupes()) return res.json({ plugins: {}, desactive_par_politique: true });
+  return res.json(plugins.uiPourNavigateur());
+}));
+const refuserSiCoupes = (req, res, next) => {
+  if (!politique.pluginsCoupes()) return next();
+  politique.signalerRefus('plugins', { route: `${req.method} ${req.path}` });
+  return res.status(403).json({ error: t('err.politique.plugins'), code: 'POLITIQUE_PLUGINS' });
+};
+app.use('/api/plugins', refuserSiCoupes);
+app.use('/plugins', refuserSiCoupes);
+/* `mises_a_jour.autorisees: false` (R5) : le seul code que Mergerie va chercher en ligne, ce sont les plugins — leur
+   installation depuis git et leur mise à jour sont alors refusées (installer depuis un dossier du poste reste). Ne joue
+   que si les plugins sont permis (`plugins.actifs: true`) : sinon tout est déjà refusé plus haut. */
+const refuserSiMajInterdites = (req, res, next) => {
+  if (!politique.appliquee() || politique.parametre('mises_a_jour', 'autorisees') !== false) return next();
+  if (/\/install$/.test(req.path) && !(req.body && req.body.url)) return next();
+  politique.signalerRefus('mises-a-jour', { route: `${req.method} ${req.path}` });
+  return res.status(403).json({ error: t('err.politique.mises-a-jour'), code: 'POLITIQUE_MISES_A_JOUR' });
+};
+app.post('/api/plugins/install', refuserSiMajInterdites);
+app.post('/api/plugins/:name/update', refuserSiMajInterdites);
 app.post('/api/plugins/rescan', wrap((req, res) => { res.json({ plugins: plugins.decouvrir() }); }));
 app.post('/api/plugins/install', wrap(async (req, res) => {
   const b = req.body || {};
@@ -89,6 +119,16 @@ function routeurDe(nom) {
   }
   for (const { path: chemin, producer } of r.sse) {
     router.get(chemin, (req, res) => {
+      /* P7 : un plafond de flux ouverts sous `reseau.debit.flux_sse`, chaque flux libéré à sa fermeture. */
+      const plafond = politique.appliquee() && (politique.parametre('reseau', 'debit') || {}).flux_sse;
+      if (plafond && fluxOuverts >= plafond) {
+        politique.signalerRefus('flux-sse', { n: plafond });
+        return res.status(429).json({ error: t('err.politique.flux-sse', { n: plafond }), code: 'POLITIQUE_FLUX' });
+      }
+      fluxOuverts += 1;
+      let compte = true;
+      const liberer = () => { if (compte) { compte = false; fluxOuverts -= 1; } };
+      res.on('close', liberer);
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(': ok\n\n');
       let ferme = false;

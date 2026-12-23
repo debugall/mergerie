@@ -7,19 +7,41 @@
    RELU, PAS RÉÉCRIT. Toutes les trois secondes tant qu'un lancement est ouvert et que l'écran est affiché, toutes
    les quinze sinon (un déclencheur automatique peut partir seul). Chaque section compare son HTML à celui d'avant :
    rien n'a changé, rien ne bouge — ni le champ de recherche, ni une réponse en cours de frappe. */
-// @expose plAfficherListe, plCharger, plCompterAToi
+// @expose plActiver, plAfficherListe, plCharger
 
 const PL = {
   pipelines: [], ouverts: [], finis: [], totalFinis: 0, modeles: null, origines: {}, catalogue: null,
   charge: false, seq: 0, tic: 0, html: {}, nAToi: -1,
+  actif: false,   // fonction expérimentale : suit `pipelinesActifs` de /api/status
 };
+/* ACTIVÉS OU NON (Réglages → Général). Coupés : plus aucune relecture, rien dans le cockpit, la palette ni le bouton
+   d'un ticket — l'écran d'avant les pipelines. Rallumés : on relit tout de suite ce qui est ouvert. */
+function plActiver(on) {
+  const avant = PL.actif;
+  PL.actif = !!on;
+  if (!PL.actif) { PL.pipelines = []; PL.ouverts = []; }
+  if (PL.actif && !avant) plChargerOuverts();
+}
 /* Les gestes de l'écran, par nom : `data-action="pl-…"` sur un bouton mène ici (voir `gestes.js`). */
 const PL_ACTIONS = {};
 
 const plIci = () => !!$('#tab-task.active.vue-pipelines');
 const plSurLancement = () => plIci() && !$('#plLancement').hidden;
+/* LES NŒUDS DE PLUGIN : leurs libellés sont dans le dictionnaire du plugin (`<plugin>.node.<id>.name`…), l'éditeur
+   les lit sous les noms du cœur (`pl.noeud.<type>.nom`…). Le catalogue les sert déjà traduits (`textes`, lus côté
+   serveur) ; on les pose, langue par langue, sans jamais écraser un libellé du cœur (`pl.choix.*`, `pl.sortie.*` sont
+   partagés). */
+function plAliasPlugins(cat) {
+  for (const d of (cat && cat.types) || []) {
+    for (const [lang, textes] of Object.entries(d.textes || {})) {
+      const dict = I18Nrt.dict[lang];
+      if (!dict) continue;
+      for (const [cle, texte] of Object.entries(textes)) if (dict[cle] == null) dict[cle] = texte;
+    }
+  }
+}
 async function plCatalogue() {
-  if (!PL.catalogue) PL.catalogue = await api('/pipeline-node-types');
+  if (!PL.catalogue) { PL.catalogue = await api('/pipeline-node-types'); plAliasPlugins(PL.catalogue); }
   return PL.catalogue;
 }
 const plNomType = (type) => (type ? tr(`pl.noeud.${type}.nom`) : tr('plui.decl.aucun'));
@@ -103,7 +125,7 @@ function plLigneFini(r) {
 
 /* ---------- « À toi » : la carte, et sa réponse sur place ---------- */
 
-const PL_CODES = new Set(['approbation', 'question', 'plan', 'echec', 'issue', 'epuisee', 'plafond', 'confirmer', 'arrete', 'erreur', 'conflit', 'pas_pousse']);
+const PL_CODES = new Set(['couvert', 'approbation', 'question', 'plan', 'echec', 'issue', 'epuisee', 'plafond', 'confirmer', 'arrete', 'erreur', 'conflit', 'pas_pousse']);
 /* Le formulaire d'une réponse : une zone par question de l'agent, ou une seule (plan, réponse libre). */
 function plReponseHtml(a) {
   const q = a.question || {};
@@ -113,11 +135,25 @@ function plReponseHtml(a) {
   }
   return `<div class="pl-reponse"><textarea rows="2" data-texte placeholder="${esc(tr(q.genre === 'plan' ? 'plui.atoi.plan-ph' : 'plui.atoi.reponse-ph'))}"></textarea></div>`;
 }
+/* « COUVERT SELON L'IA » : la raison de l'agent, puis la raison d'un rejet (obligatoire — « Rejeter » reste grisé
+   tant qu'elle est vide). */
+function plCouvertHtml(a) {
+  const q = a.question || {};
+  return `<div class="pl-reponse">${q.raison ? `<span class="pl-couvert-agent">${esc(tr('plui.couvert.agent', { raison: q.raison }))}</span>` : ''}
+    <textarea rows="2" data-couvert-raison placeholder="${esc(tr('plui.couvert.rejet-ph'))}" aria-label="${esc(tr('plui.couvert.rejet-ph'))}"></textarea></div>`;
+}
 function plBoutonsAToi(run, a, { ouvrirLancement = true } = {}) {
   const cible = `data-run="${run.id}"${a.cle ? ` data-cle="${esc(a.cle)}"` : ''}${a.fleche ? ` data-fleche="${esc(a.fleche)}"` : ''}`;
-  const b = (action, primaire) => `<button type="button" class="btn btn-sm${primaire ? ' btn-primary' : ''}" data-action="pl-${action}" ${cible}>${esc(tr(action === 'repondre' && (a.question || {}).genre === 'plan' ? 'plui.act.approuver' : `plui.act.${action}`))}</button>`;
+  const couvert = a.code === 'couvert';
+  const libelle = (action) => {
+    if (action === 'repondre' && (a.question || {}).genre === 'plan') return 'plui.act.approuver';
+    if (couvert && (action === 'continuer' || action === 'refuser')) return `plui.couvert.${action}`;
+    return `plui.act.${action}`;
+  };
+  const b = (action, primaire) => `<button type="button" class="btn btn-sm${primaire ? ' btn-primary' : ''}" data-action="pl-${action}" ${cible}${couvert && action === 'refuser' ? ' disabled data-couvert-rejeter' : ''}>${esc(tr(libelle(action)))}</button>`;
   const out = [];
-  const actions = a.actions || [];
+  // Un lancement arrêté ne prend ni réponse ni « passer » : on le reprend d'abord (le bouton est dans son en-tête).
+  const actions = run.etat === 'arrete' ? (a.actions || []).filter((x) => x === 'rejouer') : (a.actions || []);
   for (const x of ['continuer', 'repondre', 'accorder', 'confirmer']) if (actions.includes(x)) out.push(b(x, true));
   for (const x of ['refuser', 'rejouer', 'passer']) if (actions.includes(x)) out.push(b(x, false));
   if (a.lien && a.lien.id != null) out.push(`<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(a.lien.genre)}" data-id="${esc(String(a.lien.id))}">${esc(tr(`plui.lien.${['session', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(a.lien.genre) ? a.lien.genre : 'objet'}`))}</button>`);
@@ -132,7 +168,7 @@ function plAToiHtml(run, a, { bandeau = false } = {}) {
   const raison = bandeau ? (a.raison || '') : [a.nom, a.raison].filter(Boolean).join(' : ');
   return `<div class="pl-atoi${bandeau ? ' pl-bandeau' : ''}" ${plAttrsRun(run)} data-code="${esc(a.code || '')}"${a.cle ? ` data-cle="${esc(a.cle)}"` : ''}>
     <span class="pl-tag pl-ambre">${esc(tr(`plui.atoi.code.${code}`))}</span>
-    <div class="pl-quoi">${titre ? `<b>${esc(titre)}</b>` : ''}<span class="pl-raison">${esc(raison)}</span>${(a.actions || []).includes('repondre') ? plReponseHtml(a) : ''}</div>
+    <div class="pl-quoi">${titre ? `<b>${esc(titre)}</b>` : ''}<span class="pl-raison">${esc(raison)}</span>${(a.actions || []).includes('repondre') ? plReponseHtml(a) : ''}${a.code === 'couvert' ? plCouvertHtml(a) : ''}</div>
     <div class="pl-actions">${plBoutonsAToi(run, a, { ouvrirLancement: !bandeau })}</div>
   </div>`;
 }
@@ -143,7 +179,7 @@ function plCompterAToi() { return plAToiDe(PL.ouverts).length; }
 
 function plLignePipeline(p) {
   const d = p.dernier;
-  const sous = [tr('plui.pl.noeuds', { n: p.noeuds, count: p.noeuds }), p.draft ? tr('plui.pl.brouillon') : '', p.builtin ? tr('plui.pl.livre') : ''].filter(Boolean).join(' · ');
+  const sous = [tr('plui.pl.noeuds', { n: p.noeuds, count: p.noeuds }), p.suspendu ? tr('plui.pl.suspendu') : p.suspension === 'verif-auto' ? tr('plui.pl.suspendu-verif-auto') : '', p.draft ? tr('plui.pl.brouillon') : '', p.builtin ? tr('plui.pl.livre') : '', p.shared ? tr('plui.pl.partage') : ''].filter(Boolean).join(' · ');
   const decl = plNomType(p.declencheur);
   const armer = p.automatique ? `<button type="button" class="pl-tag pl-bascule${p.enabled ? ' pl-vert' : ''}" data-action="pl-armer" data-uid="${esc(p.uid)}" data-on="${p.enabled ? 1 : 0}" aria-pressed="${p.enabled ? 'true' : 'false'}" title="${esc(tr(p.enabled ? 'plui.decl.desarmer-titre' : 'plui.decl.armer-titre'))}">${esc(tr(p.enabled ? 'plui.decl.arme' : 'plui.decl.desarme'))}</button>` : '';
   const dernier = d
@@ -154,7 +190,7 @@ function plLignePipeline(p) {
     <div class="pl-decl"><span class="pl-tag${p.automatique ? ' pl-violet' : ''}">${esc(decl)}</span>${armer}</div>
     <div class="pl-dernier">${dernier}</div>
     <div class="pl-actions">
-      <button type="button" class="btn btn-sm btn-primary" data-action="pl-lancer" data-uid="${esc(p.uid)}"${p.draft ? ` disabled title="${esc(tr('plui.pl.brouillon-titre'))}"` : ` title="${esc(tr('plui.act.lancer-titre'))}"`}><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('plui.act.lancer'))}</button>
+      <button type="button" class="btn btn-sm btn-primary" data-action="pl-lancer" data-uid="${esc(p.uid)}"${p.suspendu ? ` disabled title="${esc(tr('plui.pl.suspendu-titre'))}"` : p.draft ? ` disabled title="${esc(tr('plui.pl.brouillon-titre'))}"` : ` title="${esc(tr('plui.act.lancer-titre'))}"`}><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('plui.act.lancer'))}</button>
       <button type="button" class="btn btn-sm" data-action="pl-modifier" data-uid="${esc(p.uid)}">${esc(tr(p.builtin ? 'plui.act.voir' : 'plui.act.modifier'))}</button>
       <button type="button" class="btn btn-sm" data-action="pl-dupliquer" data-uid="${esc(p.uid)}">${esc(tr('plui.act.dupliquer'))}</button>
       <button type="button" class="btn btn-sm btn-icon" data-action="pl-exporter" data-uid="${esc(p.uid)}" title="${esc(tr('plui.act.exporter'))}" aria-label="${esc(tr('plui.act.exporter'))}"><svg class="ico ico-sm"><use href="#i-download"/></svg></button>
@@ -230,7 +266,7 @@ function plRendreListe({ force = false } = {}) {
   plPoser('modeles', modeles ? `<p class="muted pl-vide">${esc(tr('plui.modeles.intro'))}</p><div class="pl-carte">${modeles}</div>` : '', null, { cache: !modeles });
 }
 
-/* Le badge du sous-onglet ; la pastille du menu, elle, additionne les sessions et les lancements dans `refreshStatus`. */
+/* Le badge du sous-onglet ; la pastille du menu, elle, vient du serveur (`jobs/attentes.js`), relue ici quand le compte bouge. */
 function plMajBadges() {
   const n = plCompterAToi();
   const b = $('#plCompteAToi');
@@ -281,7 +317,7 @@ function plAfficherListe() {
 }
 
 setInterval(() => {
-  if (document.hidden) return;
+  if (document.hidden || !PL.actif) return;
   PL.tic += 1;
   const lent = PL.tic % 5 === 0;
   if (plSurLancement()) { plRafraichirLancement(); if (lent) plChargerOuverts(); return; }

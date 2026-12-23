@@ -56,6 +56,9 @@ function runEntry(e) {
 /* Exécute un job dans SON contexte d'annulation. `lane` distingue la voie séquentielle de
    la voie supplémentaire : seule la première enchaîne la file quand elle se libère. */
 function launch(entry, lane) {
+  /* Revue n°2 (P0.5) : un job mis en file sous une politique part sous celle EN VIGUEUR — remplacée, révoquée ou
+     expirée entre-temps, c'est la nouvelle qui juge. */
+  try { require('../core/politique').aJour(); } catch { /* le contrôle de chaque lancement relit de toute façon */ }
   const { ctx, done } = proc.run(() => runEntry(entry));
   active.set(entry.jobId, { ctx, entry, lane });
   return done.finally(() => {
@@ -164,6 +167,23 @@ function jobLocalEnCoursPour(taskId) {
   for (const [jobId, a] of active.entries()) if (porte(a.entry)) return { jobId, entry: a.entry, enFile: false };
   const q = queue.find(porte);
   return q ? { jobId: q.jobId, entry: q, enFile: true } : null;
+}
+/* LES UNITÉS DONT LE PLAN EST DÉJÀ APPROUVÉ, en attente de leur tour. « Approuver et coder » met un job
+   en file ; l'unité reste « plan à approuver » jusqu'à ce que ce job l'atteigne — sur une session à
+   plusieurs dossiers ou dépôts, chacun attend que le précédent ait fini. Sans ceci la carte gardait le
+   bouton, et un second clic remettait le même travail en file. Lu dans la file et chez les jobs actifs :
+   rien d'écrit, rien à nettoyer après un redémarrage (la file, elle, n'y survit pas). `kind` : 'local'
+   (dossiers, `opts.approuver`) ou 'task' (cibles, action `approve-plan`). */
+function approbationsEnFile(kind, taskId) {
+  const id = Number(taskId);
+  const out = new Set();
+  const entrees = [...[...active.values()].map((a) => a.entry), ...queue];
+  for (const e of entrees) {
+    if (!e || Number(e.taskId) !== id || !e.opts) continue;
+    if (kind === 'local' && e.kind === 'local' && e.opts.approuver) for (const x of e.opts.dirIds || []) out.add(Number(x));
+    if (kind === 'task' && e.kind === 'task' && e.action === 'approve-plan') for (const x of e.opts.targetIds || []) out.add(Number(x));
+  }
+  return out;
 }
 /* Sort un job PRÉCIS de la file et le lance à côté de celui qui tourne. Refuse plutôt que
    d'avertir quand les deux touchent le même dépôt : un clone abîmé en cours de review ne
@@ -394,5 +414,5 @@ function isRunning() {
 }
 
 module.exports = {
-  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
+  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
 };

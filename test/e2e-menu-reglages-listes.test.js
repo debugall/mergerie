@@ -445,16 +445,17 @@ describe('Menu Réglages — dépôts, répertoires, règles, palette git', { sk
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('content-type'), 'application/zip');
     assert.match(res.headers.get('content-disposition') || '', /attachment; filename="branch-review\.zip"/);
-    assert.equal(res.headers.get('x-mergerie-skill'), 'branch-review/SKILL.md');
+    assert.equal(res.headers.get('x-mergerie-skill'), 'branch-review/SKILL.md,branch-converge/SKILL.md');
     const octets = Buffer.from(await res.arrayBuffer());
     assert.equal(octets.readUInt32LE(0), 0x04034b50, 'une archive zip');
     assert.ok(octets.includes(Buffer.from('branch-review/SKILL.md')));
+    assert.ok(octets.includes(Buffer.from('branch-converge/SKILL.md')), 'la boucle de convergence dans la même archive');
     // Depuis l'écran : le téléchargement part, et la ligne dit les fichiers.
     await ouvrir('mr');
     const telechargement = page.waitForEvent('download');
     await page.locator('#btnSkillExport').click();
     assert.equal((await telechargement).suggestedFilename(), 'branch-review.zip');
-    await page.waitForFunction(() => /SKILL\.md/.test(document.querySelector('#skillExportInfo')?.textContent || ''));
+    await page.waitForFunction(() => /branch-converge\/SKILL\.md/.test(document.querySelector('#skillExportInfo')?.textContent || ''));
     assert.match(await page.locator('.skill-export-row .hint').getAttribute('data-tip'), /skill|Skill/);
   });
 

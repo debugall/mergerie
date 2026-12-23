@@ -31,6 +31,29 @@ const { t } = require('../core/i18n');
 const verifyrun = require('../verify/verifyrun');
 const approbation = require('../data/approbation');
 const groupes = require('../data/groupes');
+const decisionsChantier = require('../notes/chantiers-decisions');
+const rejets = require('./rejets');
+
+/* LA CONSIGNE DE CORRECTION d'une passe de convergence : le gabarit `prompt_fix` (celui de « Faire corriger par
+   l'IA »), puis les DÉCISIONS DU CHANTIER de la MR. Sans elles, un correcteur qui ne reprend pas la session de dev —
+   reprise impossible, MR qui ne vient d'aucune session — défaisait ce que l'équipe avait tranché, et la review
+   suivante signalait l'écart. Un seul constructeur pour les deux chemins (session commune ou non). */
+function promptCorrection(cfg, mr, reviewMd, onLog = () => {}) {
+  const consigne = fillTemplate(prompts.gabarit('prompt_fix', groupes.configPourDepot(cfg, mr.repo_id).config), {
+    source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
+  });
+  let bloc = '';
+  try {
+    const b = decisionsChantier.blocPour('mr', mr.id, { repoIds: [mr.repo_id] });
+    if (b.n) {
+      bloc = b.texte;
+      onLog(t('log.chantier.transmises', { n: b.n, count: b.n, chantiers: b.chantiers.map((w) => w.name).join(', ') }));
+    }
+  } catch { /* jamais au prix de la correction */ }
+  // Le rapport passé est COMPLET : sans cette consigne, un constat rejeté à la main serait corrigé quand même.
+  const blocRejets = rejets.blocPrompt(mr.id);
+  return prompts.avecChantier(blocRejets ? `${consigne}\n\n${blocRejets}` : consigne, bloc);
+}
 
 function latestVersion(mrId) {
   return db.prepare('SELECT * FROM review_version WHERE mr_id = ? ORDER BY version DESC LIMIT 1').get(mrId);
@@ -45,8 +68,7 @@ function note10Of(v) {
 }
 
 // Réglages par défaut (surchargeables au lancement), bornés comme dans config.js.
-function convergeDefaults() {
-  const cfg = getConfig();
+function convergeDefaults(cfg = getConfig()) {
   const th = parseFloat(String(cfg.converge_threshold).replace(',', '.'));
   const mp = parseInt(cfg.converge_max_passes, 10);
   return {
@@ -80,9 +102,7 @@ async function applyFixAndPush(repo, mr, reviewMd, message, onLog, ctx = {}) {
   if (ctx.task && ctx.targetId && require('../session/commune').estCommune(ctx.task)) {
     const tg = reloadTarget(ctx.targetId);
     const avant = tg.commit_sha;
-    const consigne = fillTemplate(prompts.gabarit('prompt_fix', require('../data/groupes').configPourDepot(cfg, mr.repo_id).config), {
-      source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
-    });
+    const consigne = promptCorrection(cfg, mr, reviewMd, onLog);
     const r = await taskrunner.execOnTarget(ctx.task, tg, {
       promptText: consigne, message, allowCreate: false, onLog, forcePush: true, resume: true, passKind: 'converge-fix',
       focus: [tg.id], rienOk: true,
@@ -96,15 +116,15 @@ async function applyFixAndPush(repo, mr, reviewMd, message, onLog, ctx = {}) {
   /* LE MÊME GABARIT QUE « FAIRE CORRIGER PAR L'IA ». Ce texte était recopié ici en français,
      hors des réglages : ni traduit, ni éditable, et deux copies qui auraient divergé dès la
      première retouche de l'une d'elles. */
-  let prompt = fillTemplate(prompts.gabarit('prompt_fix', require('../data/groupes').configPourDepot(cfg, mr.repo_id).config), {
-    source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
-  });
+  let prompt = promptCorrection(cfg, mr, reviewMd, onLog);
   if (ask) prompt += questions.questionsInstruction(nonceQuestions);
 
   onLog(`correction IA (${copilot.isDryRun() ? 'dry-run' : 'copilot'})`);
   let agentText = '';
   if (copilot.isDryRun()) {
-    // dry-run : on produit un vrai changement pour que le commit ait de la matière.
+    // dry-run : on produit un vrai changement pour que le commit ait de la matière — et on montre, comme
+    // `copilot.runPrompt`, ce qui serait parti à l'agent.
+    onLog(`$ ${copilot.binActuel()} -p ${JSON.stringify(prompt)}  (DRY-RUN — copilot indisponible)`);
     fs.appendFileSync(path.join(cwd, 'PROJ_CONVERGE_DRYRUN.md'), `\n## ${message}\n`, 'utf8');
   } else if (ctx.targetId && agentsession.backendName() !== 'unknown') {
     // Continuité : reprend la MÊME session que le dev (clé task-…-target-…).
@@ -277,6 +297,8 @@ function verificateurDePasse(ctx, repoId) {
     const v = lire(ctx.task.verifier_id);
     if (v && v.kind === 'commands' && groupes.couvertureVerifier(v.id).has(Number(repoId))) return v;
   }
+  // « Relancer quand le verdict se périme » est un déclenchement automatique : coupé sous la politique (P4).
+  if (require('../core/politique').verifsAutoInterdites()) return null;
   return db.prepare("SELECT * FROM verifier WHERE kind = 'commands' AND auto_on_stale = 1 ORDER BY name").all()
     .find((v) => groupes.couvertureVerifier(v.id).has(Number(repoId))) || null;
 }
@@ -414,6 +436,14 @@ async function convergeSession(taskId, opts, onLog = () => {}) {
   /* SESSION COMMUNE : le code se fait en UNE passe pour tous les dépôts, avant la boucle ; chaque MR converge ensuite
      séparément. Un dépôt « inchangé » n'a pas de MR et ne converge pas ; un dépôt resté sans commit garde son erreur. */
   const enCommun = require('../session/commune').estCommune(task);
+  /* « PLANIFIER D'ABORD » : la convergence ne code JAMAIS un projet sans plan approuvé. Un projet sans commit d'une
+     telle session (plan à approuver, à rendre, en échec) est laissé de côté — il converge après son approbation. */
+  const sansPlanApprouve = (tg) => !!task.plan_first && !tg.commit_sha && tg.status !== 'unchanged';
+  if (enCommun && task.plan_first && targets.some(sansPlanApprouve)) {
+    onLog(t('log.converge.plan-attendu'));
+    taskrunner.syncTaskStatus(taskId);
+    return targets.map((tg) => ({ project: tg.project, status: 'planned' }));
+  }
   if (enCommun && targets.some((tg) => tg.status === 'new' || !tg.commit_sha)) {
     onLog(t('log.converge.commune-dev'));
     try {
@@ -431,6 +461,7 @@ async function convergeSession(taskId, opts, onLog = () => {}) {
     const tg = enCommun ? reloadTarget(tg0.id) : tg0;
     if (enCommun && tg.status === 'unchanged') { results.push({ project: tg.project, status: 'unchanged' }); continue; }
     if (enCommun && !tg.commit_sha) { results.push({ project: tg.project, status: 'error', error: tg.last_error || '' }); continue; }
+    if (sansPlanApprouve(reloadTarget(tg.id))) { onLog(t('log.converge.plan-attendu-projet', { project: tg.project })); results.push({ project: tg.project, status: 'planned' }); continue; }
     onLog(`════════ ${tg.project} · ${tg.branch} ════════`);
     taskrunner.setTarget(tg.id, { status: 'running', last_error: null });
     try {
@@ -466,4 +497,4 @@ async function convergeSession(taskId, opts, onLog = () => {}) {
   return results;
 }
 
-module.exports = { convergeRun, convergeSession, latestRun, convergeDefaults };
+module.exports = { convergeRun, convergeSession, latestRun, convergeDefaults, promptCorrection };

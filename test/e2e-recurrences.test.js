@@ -21,6 +21,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
 
@@ -43,8 +44,8 @@ describe('Sessions récurrentes', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
   const aller = async (kind) => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="task"]').click();
-    await page.locator(`#tab-task .subnav [data-kind="${kind}"]`).click();
-    await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`).classList.contains('active'), kind);
+    await ongletSessions(page, kind);
+    await page.waitForFunction((k) => document.querySelector(`#tab-task .subnav [data-kind="${k}"]`).classList.contains('active'), ongletDe(kind));
   };
   const recharger = async () => { await page.evaluate(() => loadTasks()); };
   const libelleBouton = async () => (await page.locator('#taskSubmit').textContent()).trim();
@@ -55,6 +56,9 @@ describe('Sessions récurrentes', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     app.state.branches['grp/app'] = [{ name: 'main', default: true, protected: false, merged: false, commit: { id: r1.mainSha } }];
     app.state.projects = [{ id: 1, path_with_namespace: 'grp/app', http_url_to_repo: r1.url }];
     await app.configure();
+    // Sans questions : cochée (le défaut d'une installation neuve), l'agent factice en poserait une et la
+    // session resterait en attente au lieu de finir.
+    await app.api('PUT', '/api/config', { task_default_ask_questions: '0' });
     repoApp = (await app.api('POST', '/api/repos', { url: r1.url, project: 'grp/app' })).body.id;
 
     nav = await lancerNavigateur();

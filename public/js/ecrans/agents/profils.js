@@ -91,23 +91,26 @@ function prochainRunHtml(a) {
 function agentKnowledgeHtml(a) {
   if (!a.is_domain) return '';
   const k = a.knowledge;
+  /* UNE LIGNE DISCRÈTE, PAS UNE RANGÉE DE BADGES : version, taille et âge sont des repères, pas des
+     alertes. Seuls les signaux qui demandent un geste (chemins non vérifiés, trous, version à
+     valider) gardent une couleur — en texte, sans pastille pleine. */
   const bouts = [];
-  if (k && k.version) bouts.push(`<span class="badge k-active">v${k.version}</span>`);
-  if (k && k.unverified) bouts.push(`<span class="badge k-warn">${esc(tr('agents.card.unverified', { n: k.unverified, count: k.unverified }))}</span>`);
-  if (k && k.gaps) bouts.push(`<span class="badge k-warn">${esc(tr('agents.card.gaps', { n: k.gaps, count: k.gaps }))}</span>`);
-  if (k && k.pending_version) bouts.push(`<span class="badge k-pending">${esc(tr('agents.card.pending', { version: k.pending_version }))}</span>`);
+  if (k && k.version) bouts.push(`<span class="agent-k-meta">v${k.version}</span>`);
   /* CE QUE LA CARTE COÛTE À LIRE. Elle est recopiée dans le prompt de CHAQUE run de l'agent :
      sa taille est une dépense qui revient à chaque fois, et le seul chiffre qui dise s'il
      faut l'élaguer. Le détail par version se lit dans la fenêtre « Connaissance ». */
   if (k && k.tokens) {
-    bouts.push(`<span class="badge" data-tip="${esc(tr('agents.card.knowledge-tokens-tip'))}">${esc(tr('agents.card.tokens', { n: fmtMilliers(k.tokens) }))}</span>`);
+    bouts.push(`<span class="agent-k-meta" data-tip="${esc(tr('agents.card.knowledge-tokens-tip'))}">${esc(tr('agents.card.tokens', { n: fmtMilliers(k.tokens) }))}</span>`);
   }
+  if (k && k.unverified) bouts.push(`<span class="agent-k-signal">${esc(tr('agents.card.unverified', { n: k.unverified, count: k.unverified }))}</span>`);
+  if (k && k.gaps) bouts.push(`<span class="agent-k-signal">${esc(tr('agents.card.gaps', { n: k.gaps, count: k.gaps }))}</span>`);
+  if (k && k.pending_version) bouts.push(`<span class="agent-k-signal">${esc(tr('agents.card.pending', { version: k.pending_version }))}</span>`);
   /* L'ÂGE est chargé à part : il fait un fetch par dépôt, et la liste se recharge à chaque
      passage sur l'onglet. Un point d'attente ici, le chiffre quand il arrive.
      C'est un BOUTON : « 12 commits depuis la carte » ne dit pas lesquels, et on relisait la
      carte sans savoir si douze typos ou une refonte l'avaient périmée. */
   bouts.push(`<button type="button" class="agent-age" data-agent-age="${a.id}" disabled>${esc(tr('agents.card.age-loading'))}</button>`);
-  return `<div class="agent-knowledge">${bouts.join(' ')}</div>`;
+  return `<div class="agent-knowledge">${bouts.join('<span class="agent-k-sep" aria-hidden="true">·</span>')}</div>`;
 }
 
 function agentCardHtml(a) {
@@ -117,6 +120,7 @@ function agentCardHtml(a) {
       <strong>${esc(a.name)}</strong>
       ${a.builtin_key ? `<span class="badge">${esc(tr('agents.card.builtin'))}</span>` : ''}
       ${a.is_domain ? `<span class="badge">${esc(tr('agents.card.domain'))}</span>` : ''}
+      ${(a.policy_nonconform || []).length ? `<span class="badge k-warn" data-policy-nonconform title="${esc(tr('agents.card.policy-nonconform-title', { outils: a.policy_nonconform.join(', ') }))}">${esc(tr('agents.card.policy-nonconform'))}</span>` : ''}
       <span class="muted">${esc(agentPerimetre(a))}</span>
       ${a.schedule ? `<span class="badge">${esc(a.schedule_said || a.schedule)}</span>` : ''}
       <span class="spacer"></span>

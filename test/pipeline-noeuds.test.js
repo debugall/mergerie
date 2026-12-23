@@ -313,4 +313,75 @@ describe('U-NOE — les adaptateurs : la lecture d’état', () => {
     assert.deepEqual([err.issue, err.raison], ['echec', 'agent introuvable']);
     assert.equal(etat('agent', passage('task', 987654)).code, 'disparu');
   });
+
+  /* PARTI TOUT SEUL, le nœud Vérification suit la règle de la vérification automatique (`data/execution-auto.js`) :
+     le code d'une MR venue d'un fork, d'origine inconnue ou d'un autre auteur ne s'exécute pas. Lancé à la main, il
+     passe ce contrôle ; une branche sans MR aussi. */
+  test('Vérification automatique : refusée sur une MR de fork, d’origine inconnue ou d’un autre auteur ; permise à la main', async () => {
+    const verif = catalogue.declaration('verification');
+    const mr = (iid, fork) => db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, author, author_username, is_fork)
+      VALUES (?, ?, 't', ?, 'main', 'Autre', 'autre', ?)`).run(depotA, iid, `feat/${iid}`, fork);
+    mr(601, 1); mr(602, null); mr(603, 0);
+    const ctx = (automatique) => ({ automatique, etatPrecedent: () => null, journal: () => {}, marquerObjet: () => {} });
+    const lancer = (automatique, iid) => verif.demarrer(ctx(automatique), { perimetre: [{ repo_id: depotA, base: 'main', head: `feat/${iid}`, mr_iid: iid }] }, { verificateurs: ['noe-verif'] });
+    const avant = db.prepare('SELECT COUNT(*) n FROM verification').get().n;
+    await assert.rejects(lancer(true, 601), /!601 \(grp\/noe-a\) — elle vient d’un fork/);
+    await assert.rejects(lancer(true, 602), /!602 .*la forge n’a pas dit d’où elle vient/);
+    await assert.rejects(lancer(true, 603), /!603 .*elle n’est pas de toi/);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM verification').get().n, avant, 'rien n’est lancé');
+    // À la main, ou sur une branche sans MR : le contrôle laisse passer (l'erreur suivante est celle du vérificateur sans dépôt).
+    await assert.rejects(lancer(false, 601), (e) => !/lancé tout seul/.test(e.message));
+    await assert.rejects(verif.demarrer(ctx(true), { perimetre: [{ repo_id: depotB, base: 'main', head: 'sans-mr' }] }, { verificateurs: ['noe-verif'] }), (e) => !/lancé tout seul/.test(e.message));
+  });
+
+  /* Les trois contournements d'une revue de sécurité : « tous les auteurs » arrivé par la synchro sans approbation ;
+     une branche homonyme qui masque une MR de fork (la plus récente n'est pas la seule) ; une branche DÉRIVÉE dont
+     seul le déclencheur connaît la MR. */
+  test('Vérification automatique : « tous les auteurs » non approuvé ne vaut rien ; homonyme et branche dérivée refusées', async () => {
+    const verif = catalogue.declaration('verification');
+    const config = require('../src/data/config');
+    const approbation = require('../src/data/approbation');
+    const mr = (iid, branche, fork, extra = {}) => Number(db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, author, author_username, is_fork, closed_seen, current_sha)
+      VALUES (?, ?, 't', ?, 'main', 'Autre', 'autre', ?, ?, ?)`).run(depotA, iid, branche, fork, extra.ferme ? 1 : 0, extra.sha || null).lastInsertRowid);
+    const fork = mr(611, 'partagee', 1, { ferme: true, sha: 'abcdef1234567' });
+    mr(612, 'partagee', 0);
+    mr(613, 'propre', 0);
+    const ctx = (dernier = () => null) => ({ automatique: true, etatPrecedent: () => null, journal: () => {}, marquerObjet: () => {}, dernier,
+      definition: { noeuds: [{ cle: 'depart', type: 'declencheur.evenement' }, { cle: 'v', type: 'verification' }] } });
+    const lancer = (c, p) => verif.demarrer(c, { perimetre: [{ repo_id: depotA, base: 'main', ...p }] }, { verificateurs: ['noe-verif'] });
+    const passe = (e) => !/lancé tout seul|Pipeline started/.test(e.message);
+    try {
+      config.updateConfig({ verif_auto_authors: 'all' });
+      // Arrivé « par la synchro » : non approuvé sur ce poste → la règle de l'auteur reste celle par défaut.
+      await assert.rejects(lancer(ctx(), { head: 'propre', mr_iid: 613 }), /!613 .*elle n’est pas de toi/);
+      approbation.approuverConfig(config.configBrute());
+      await assert.rejects(lancer(ctx(), { head: 'propre', mr_iid: 613 }), passe, 'approuvé : tous les auteurs');
+      // La branche « partagee » désigne une MR locale récente ET une MR de fork fermée : refusée.
+      await assert.rejects(lancer(ctx(), { head: 'partagee' }), /!611 .*fork/);
+      // Le commit vérifié est celui de la MR de fork, sous une autre branche : refusé.
+      await assert.rejects(lancer(ctx(), { head: 'autre-nom', head_sha: 'abcdef1234567' }), /!611 .*fork/);
+      // Branche dérivée sans MR, mais le déclencheur portait la MR de fork : refusée.
+      const dernier = (cle) => (cle === 'depart' ? { sorties: { perimetre: [{ repo_id: depotA, base: 'main', head: 'partagee', mr_id: fork }] } } : null);
+      await assert.rejects(lancer(ctx(dernier), { head: 'ai/derivee' }), /!611 .*fork/);
+      await assert.rejects(lancer(ctx(), { head: 'ai/derivee' }), passe, 'sans déclencheur de MR : branche du dépôt');
+    } finally {
+      config.updateConfig({ verif_auto_authors: 'mine' });
+    }
+  });
+
+  /* Un sous-lancement « pour chaque » n'est pas « à la main » parce qu'il est né d'un nœud : il hérite de son lancement
+     racine. Un parent disparu compte comme automatique ; une MR nommée mais introuvable est refusée. */
+  test('Lancement automatique : « pour chaque » hérite de la racine, parent introuvable = automatique ; MR introuvable refusée', async () => {
+    const { moteur } = n.pipeline;
+    const run = (par, parent = null) => Number(db.prepare(`INSERT INTO pipeline_run (pipeline_uid, definition_json, triggered_by, started_at, parent_run_id)
+      VALUES ('u', '{}', ?, ?, ?)`).run(par, now(), parent).lastInsertRowid);
+    const lire = (id) => db.prepare('SELECT * FROM pipeline_run WHERE id = ?').get(id);
+    const evt = run('evenement'); const main = run('manual');
+    const sousEvt = run('pour_chaque', run('pour_chaque', evt));
+    assert.equal(moteur.lancementAutomatique(lire(sousEvt)), true, 'sous-sous-lancement d’un événement : automatique');
+    assert.equal(moteur.lancementAutomatique(lire(run('pour_chaque', main))), false, 'sous-lancement d’un lancement manuel');
+    assert.equal(moteur.lancementAutomatique(lire(run('pour_chaque', 987654))), true, 'parent introuvable : automatique');
+    const { refusPerimetreAuto } = require('../src/data/execution-auto');
+    assert.deepEqual((await refusPerimetreAuto([[{ repo_id: depotA, head: 'x', mr_iid: 9999 }]])).raison, 'origine');
+  });
 });

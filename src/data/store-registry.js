@@ -40,6 +40,8 @@
 
 /* Les tables de travail des migrations : elles sont créées, remplies, renommées et n'existent
    plus après le démarrage. Les classer n'aurait aucun sens. */
+// Un SHA de commit venu d'un autre poste : de l'hexadécimal ou rien (il finit en argument de git).
+const shaOuNull = (v) => (typeof v === 'string' && /^[0-9a-f]{7,40}$/i.test(v) ? v : null);
 const TRANSITOIRES = ['todo_v2', 'service_url_v2', 'verification_new'];
 
 /* Ce qu'un nom de colonne ne doit jamais porter dans un fichier du dépôt. Le test unitaire du
@@ -310,6 +312,12 @@ const REGISTRE = [
         comment_log: ctx.enfants('comment_log', 'mr_id', r.id).map((c) => ({
           uid: c.uid, body: c.body, note_id: c.gitlab_note_id || null, sent_at: c.sent_at,
         })),
+        /* LES CONSTATS REJETÉS À LA MAIN (« Rejeter », raison obligatoire) : un rejet vaut pour toute
+           l'équipe — le faux positif écarté ici ne doit pas revenir dans la review du voisin. */
+        finding_rejections: ctx.enfants('finding_rejection', 'mr_id', r.id).map((x) => ({
+          uid: x.uid, fingerprint: x.fingerprint, file: x.file || '', title: x.title || '', reason: x.reason,
+          author: x.author || null, created_at: x.created_at,
+        })),
         /* LES RETOUCHES REQUALIFIÉES À LA MAIN — et elles seules. Le lien lui-même (lignes, délai,
            plages) se recalcule sur chaque poste depuis son clone ; ce qui ne se recalcule pas, c'est
            « Claire a dit : pas un correctif ». La MR qui retouche est désignée par son numéro, un
@@ -400,6 +408,15 @@ const REGISTRE = [
         },
       },
       {
+        table: 'finding_rejection',
+        liste: 'finding_rejections',
+        colonneParent: 'mr_id',
+        fromItem: (item, ctx, mr) => (item && item.uid && item.fingerprint && item.reason ? {
+          uid: item.uid, mr_id: mr.id, fingerprint: item.fingerprint, file: item.file || '', title: item.title || '',
+          reason: item.reason, author: item.author || null, created_at: item.created_at || new Date().toISOString(),
+        } : null),
+      },
+      {
         table: 'comment_log',
         liste: 'comment_log',
         colonneParent: 'mr_id',
@@ -443,6 +460,7 @@ const REGISTRE = [
      chaque poste relit sur son clone. `status`, `status_by`, `status_at` : ce qu'un humain a décidé,
      porté par le fichier de la merge request d'origine. */
   { table: 'mr_fix_link', famille: 'P', uidPropre: false /* pas de clé primaire propre : (origine, retouche, signal) la décrit entièrement */, parent: 'mr', liste: 'fix_links', fusion: 'parent' },
+  { table: 'tag_vu', famille: 'L', note: 'les tags que CE poste a déjà vus sur ses dépôts, pour dire qu’un tag vient d’apparaître (`tag.created`)' },
   { table: 'mr_fix_scan', famille: 'L', note: 'ce que CE poste a déjà analysé pour les retouches : une MR mergée par son SHA, une branche par sa pointe' },
   { table: 'mr_link', famille: 'P', uidPropre: true, parent: 'mr', liste: 'links', fusion: 'parent' },
   /* UN BROUILLON NE PART JAMAIS. Ces remarques-là ne sont pas encore des commentaires : elles
@@ -452,6 +470,7 @@ const REGISTRE = [
      les commentaires POSTÉS : ils vivent dans `comment_log` et sur la forge. */
   { table: 'mr_comment_draft', famille: 'L', uidPropre: true, note: 'des remarques pas encore envoyées : elles restent à celui qui les écrit' },
   { table: 'comment_log', famille: 'P', uidPropre: true, parent: 'mr', liste: 'comment_log', fusion: 'parent' },
+  { table: 'finding_rejection', famille: 'P', uidPropre: false /* tranche tardive (35) : son uid est posé à l'insertion par `review/rejets.js`, pas par la tranche 14 */, parent: 'mr', liste: 'finding_rejections', fusion: 'parent' },
   {
     /* UNE SEULE REVIEW COURANTE PAR MERGE REQUEST (`UNIQUE(mr_id)`) : c'est elle, l'identité.
        Deux postes qui reviewent la même MR en créent chacun une — c'est le même objet. */
@@ -530,6 +549,7 @@ const REGISTRE = [
         findings_check_detail: (() => { try { return r.findings_check_detail ? JSON.parse(r.findings_check_detail) : null; } catch { return null; } })(),
         n_new: r.n_new, n_persistent: r.n_persistent, n_resolved: r.n_resolved, n_disappeared: r.n_disappeared,
         created_at: r.created_at,
+        duration_ms: r.duration_ms == null ? null : r.duration_ms,
         /* LES CONSTATS vivent dans le fichier de LEUR passe : ils la décrivent, ne changent
            jamais après elle, et un conflit sur eux serait un conflit sur la passe. */
         findings: ctx.enfants('finding', 'mr_id', r.mr_id)
@@ -558,6 +578,7 @@ const REGISTRE = [
       kind: doc.kind || 'review',
       instruction: doc.instruction || null,
       findings_check: doc.findings_check || null,
+      duration_ms: Number.isFinite(Number(doc.duration_ms)) && doc.duration_ms != null ? Math.max(0, Math.round(Number(doc.duration_ms))) : null,
       /* Un objet venu d'ailleurs : rangé tel quel en JSON, LU avec méfiance (`controle.statistiques`
          ne garde que les verdicts, sources et sévérités de ses listes). */
       findings_check_detail: (() => {
@@ -938,6 +959,9 @@ const REGISTRE = [
        `.json` unique. La garde vit dans `verdictImmuable` (store.js), même principe (empreinte
        à la première vue, refusé si elle change) pour un document JSON entier. */
     fusion: 'append-only', verdictImmuable: ['verdict', 'targets_json', 'base_run_json', 'head_run_json', 'imputable_json'],
+    /* `origine` (P4) fait partie du document — un run automatique ne se réécrit pas en manuel —, mais n'entre dans
+       l'empreinte QUE s'il est présent : un fichier d'avant P4 garde l'empreinte déjà connue. */
+    verdictImmuableSiPresent: ['origine'],
     note: 'une archive : elle recopie déjà `verifier_name` et `lot_name`, donc elle survit à la '
       + 'suppression du vérificateur. Un VERDICT est ce qu’une équipe a le plus intérêt à ne pas '
       + 'recalculer six fois.',
@@ -949,6 +973,7 @@ const REGISTRE = [
       lot: r.lot_id ? ctx.uid('lot', r.lot_id) : null,
       lot_name: r.lot_name || null,
       status: r.status,
+      ...(r.origine ? { origine: r.origine } : {}),
       verdict: r.verdict || null,
       targets_json: r.targets_json || null,
       context_json: ctx.masquer(r.context_json) || null,
@@ -978,6 +1003,7 @@ const REGISTRE = [
       lot_id: doc.lot ? ctx.id('lot', doc.lot) : null,
       lot_name: doc.lot_name || null,
       status: doc.status,
+      origine: ['manuel', 'automatique', 'pipeline', 'chaine'].includes(doc.origine) ? doc.origine : null,
       verdict: doc.verdict || null,
       targets_json: doc.targets_json || null,
       context_json: doc.context_json || null,
@@ -1177,7 +1203,7 @@ const REGISTRE = [
        ESSAIE — l'endroit même où l'on tente un prompt sans engager l'équipe. */
     /* `auto_push` NE VOYAGE PAS (plan_secure.md, lot C, S5) : une session reçue du dépôt
        partagé avec `auto_push: 1` poussait, lue brute à l'exécution. */
-    fusion: 'last-writer', locales: ['md_path', 'diff_path', 'hidden', 'shared', 'followup_draft', 'agent_draft_json', 'auto_push', 'cli_id', 'recurrence_uid', 'jira_key', 'converge_after'],
+    fusion: 'last-writer', locales: ['md_path', 'diff_path', 'hidden', 'shared', 'followup_draft', 'agent_draft_json', 'auto_push', 'cli_id', 'recurrence_uid', 'jira_key', 'converge_after', 'workspace_decisions_sent'],
     /* LE FICHIER EST NOMMÉ PAR SON UID, PAS PAR SON DÉPÔT : comme `fromFile` ci-dessous, le
        balayage lit le dépôt de la PREMIÈRE cible — c'est elle qui décide si cette session
        s'hydrate ici. Une session sans cible connue n'a rien à juger. */
@@ -1194,6 +1220,7 @@ const REGISTRE = [
       kind: r.kind,
       prompt: r.prompt,
       agent_question: r.agent_question || null,
+      agent_domain_name: r.agent_domain_name || null,
       label: r.label || null,
       commit_message: r.commit_message || null,
       ask_questions: r.ask_questions ? 1 : 0,
@@ -1208,6 +1235,7 @@ const REGISTRE = [
       last_error: ctx.masquer(r.last_error) || null,
       agent: r.agent_id ? ctx.slug('agent', r.agent_id) : null,
       agent_name: r.agent_name || null,
+      knowledge_agent: r.knowledge_agent_uid || null,
       // Le binaire choisi, par son NOM : l'id est de poste, le collègue n'a pas ce profil.
       cli_name: r.cli_name || null,
       triggered_by: r.triggered_by || 'manual',
@@ -1236,6 +1264,10 @@ const REGISTRE = [
         base_branch: tg.base_branch || null,
         status: tg.status,
         commit_sha: tg.commit_sha || null,
+        // Le point de départ (un commit du remote) : partagé, un collègue peut rejouer la session.
+        start_sha: tg.start_sha || null,
+        start_ref: tg.start_ref || null,
+        replay_sha: tg.replay_sha || null,
         push_command: tg.push_command || null,
         mr_iid: tg.mr_iid == null ? null : tg.mr_iid,
         mr_url: tg.mr_url || null,
@@ -1273,6 +1305,7 @@ const REGISTRE = [
       kind: doc.kind || 'code',
       prompt: doc.prompt || '',
       agent_question: doc.agent_question || null,
+      agent_domain_name: typeof doc.agent_domain_name === 'string' ? doc.agent_domain_name.slice(0, 120) : null,
       label: doc.label || null,
       branch: ((doc.targets || [])[0] || {}).branch || '',
       base_branch: ((doc.targets || [])[0] || {}).base_branch || null,
@@ -1289,6 +1322,7 @@ const REGISTRE = [
       last_error: doc.last_error || null,
       agent_id: doc.agent ? ctx.idParSlug('agent', doc.agent) : null,
       agent_name: doc.agent_name || null,
+      knowledge_agent_uid: typeof doc.knowledge_agent === 'string' && doc.knowledge_agent ? doc.knowledge_agent : null,
       cli_name: doc.cli_name || null,
       triggered_by: doc.triggered_by || 'manual',
       verifier_id: doc.verifier ? ctx.id('verifier', doc.verifier) : null,
@@ -1320,6 +1354,9 @@ const REGISTRE = [
           output_path: item.output ? ctx.ecrireDisque(`tasks/${task.uid}`, `target-${item.uid}.md`, item.output) : null,
           base_branch: item.base_branch || null, status: item.status || 'new',
           commit_sha: item.commit_sha || null, push_command: item.push_command || null,
+          /* Deux SHA écrits par un AUTRE poste, qui finiront en argument de git (« Rejouer ») : ce qui n'est
+             pas de l'hexadécimal reste dehors. */
+          start_sha: shaOuNull(item.start_sha), start_ref: item.start_ref || null, replay_sha: shaOuNull(item.replay_sha),
           mr_iid: item.mr_iid == null ? null : item.mr_iid, mr_url: item.mr_url || null,
           mr_target: item.mr_target || null, mr_merged: item.mr_merged ? 1 : 0,
           mr_conflicts: item.mr_conflicts ? 1 : 0, force_push: item.force_push ? 1 : 0,
@@ -1353,7 +1390,8 @@ const REGISTRE = [
   {
     table: 'question', famille: 'P', uidPropre: true, cle: 'uid', chemin: 'sessions/{uid}/question.json',
     fusion: 'last-writer',
-    locales: ['md_path', 'session_key', 'session_backend', 'session_cwd', 'hidden', 'shared', 'followup_draft'],
+    locales: ['md_path', 'session_key', 'session_backend', 'session_cwd', 'hidden', 'shared', 'followup_draft',
+      'ask_questions', 'questions_json', 'chantier_selection_json'],
     note: 'une question libre et sa réponse — ni dépôt, ni dossier : rien à résoudre chez le voisin. '
       + 'PRIVÉE par défaut : « explique-moi ce code que je ne comprends pas » ne se publie pas.',
     partageable: (r) => Boolean(r.shared),
@@ -1387,7 +1425,7 @@ const REGISTRE = [
   },
   {
     table: 'local_task', famille: 'P', uidPropre: true, cle: 'uid', chemin: 'sessions/{uid}/local.json',
-    fusion: 'last-writer', locales: ['hidden', 'shared', 'followup_draft', 'cli_id'],
+    fusion: 'last-writer', locales: ['hidden', 'shared', 'followup_draft', 'cli_id', 'workspace_decisions_sent'],
     note: 'du codage hors dépôt : le dossier ne voyage pas, et la session ne part que si on l’a '
       + 'cochée — hors dépôt, c’est souvent un projet personnel',
     partageable: (r) => Boolean(r.shared),
@@ -1407,6 +1445,8 @@ const REGISTRE = [
       create_mr: r.create_mr ? 1 : 0,
       converge_after: r.converge_after ? 1 : 0,
       cli_name: r.cli_name || null,
+      origine: r.origine === 'assistant' ? 'assistant' : null,
+      knowledge_agent: r.knowledge_agent_uid || null,
       last_error: ctx.masquer(r.last_error) || null,
       followup_auto: r.followup_auto ? 1 : 0,
       created_at: r.created_at,
@@ -1436,6 +1476,8 @@ const REGISTRE = [
       create_mr: doc.create_mr ? 1 : 0,
       converge_after: doc.converge_after ? 1 : 0,
       cli_name: doc.cli_name || null,
+      origine: doc.origine === 'assistant' ? 'assistant' : null,
+      knowledge_agent_uid: typeof doc.knowledge_agent === 'string' && doc.knowledge_agent ? doc.knowledge_agent : null,
       last_error: doc.last_error || null,
       followup_auto: doc.followup_auto ? 1 : 0,
       created_at: doc.created_at,
@@ -1457,8 +1499,8 @@ const REGISTRE = [
   {
     table: 'local_task_dir', famille: 'P', uidPropre: true, parent: 'local_task', liste: 'dirs', fusion: 'parent',
     locales: ['path', 'session_key', 'session_backend', 'session_cwd', 'output_path',
-      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto', 'espace_nom',
-      'branche_session'],
+      'branch', 'base_branch', 'commit_sha', 'repo_id', 'mr_iid', 'mr_url', 'mr_merged', 'git_note', 'git_status', 'followup_failed', 'followup_draft', 'followup_auto', 'espace_nom',
+      'branche_session', 'start_sha', 'replay_sha'],
     note: '`path` est vidé et gelé : le chemin vit dans `local_dir_map`, sur le poste qui le '
       + 'connaît. La ligne porte `dir_hash`, `dir_label` et `owner`, qui eux voyagent — chez le '
       + 'voisin la session se relit avec son libellé, et « Relancer » est refusé plutôt que de '
@@ -1914,8 +1956,138 @@ const REGISTRE = [
   { table: 'verif_plan', famille: 'L', note: 'les préparations de vérification (Git → Vérificateur) : personnelles, elles restent sur CE poste' },
   { table: 'verif_plan_run', famille: 'L', note: 'les lancements d’une préparation de CE poste ; les rapports de vérification, eux, voyagent' },
   { table: 'verif_chaine', famille: 'L', note: 'l’avancement de la chaîne de validation d’une session sur CE poste — c’est lui qui lance ses vérifications' },
-  { table: 'pipeline', famille: 'L', note: 'les pipelines dessinés sur CE poste : on se les passe par export / import, pas par le dépôt d’équipe' },
-  { table: 'pipeline_version', famille: 'L', note: 'les 20 derniers enregistrements d’un pipeline de CE poste' },
+  {
+    table: 'pipeline', famille: 'P', cle: 'uid', chemin: 'pipelines/{uid}.json', fusion: 'last-writer',
+    /* PIPELINE PAR PIPELINE, comme une page de notes : on dessine d'abord pour soi, la case « Partager avec
+       l'équipe » de l'éditeur décide. Partagé, tout le monde le modifie ; « modifié ailleurs » protège
+       l'enregistrement, et chacun garde son historique de versions.
+       LE DESSIN SEUL VOYAGE. Le document est déjà portable : un dépôt s'y écrit `forge:projet`, un
+       vérificateur et un profil par leur nom (`jobs/pipeline/depots.js`). Ne partent pas :
+       `enabled` — un déclencheur armé partagé partirait sur chaque poste de l'équipe, il arrive donc
+       DÉSARMÉ et chacun l'arme chez lui —, `trigger_json` (l'état du déclencheur sur CE poste : depuis
+       quand, quelles têtes déjà vues) et `shared` (un fichier présent EST partagé). Un pipeline livré
+       ne part jamais : chaque poste a le sien. */
+    locales: ['enabled', 'trigger_json', 'shared'],
+    note: 'le dessin d’un pipeline coché « partager » ; ses lancements restent sur le poste qui les fait',
+    partageable: (r) => Boolean(r.shared) && !r.builtin,
+    commitMessage: (r) => `pipeline "${String(r.name || '').slice(0, 50)}"`,
+    toFile: (r) => {
+      let definition = {};
+      try { definition = JSON.parse(r.definition_json || '{}'); } catch { definition = {}; }
+      return {
+        uid: r.uid,
+        name: r.name,
+        definition,
+        version: r.version,
+        draft: r.draft ? 1 : 0,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+      };
+    },
+    fromFile: (doc, ctx) => {
+      if (!doc || !doc.uid || !doc.definition) return null;
+      /* `pipeline.name` est UNIQUE : un pipeline de ce poste porte peut-être déjà ce nom. Le reçu prend
+         alors le suffixe « (équipe) » plutôt que de faire échouer toute l'hydratation. */
+      let name = String(doc.name || doc.uid);
+      if (ctx.nomPris('pipeline', 'name', name, doc.uid)) {
+        const base = `${name} (équipe)`;
+        name = base;
+        for (let i = 2; ctx.nomPris('pipeline', 'name', name, doc.uid); i += 1) name = `${base} ${i}`;
+      }
+      return {
+        uid: doc.uid,
+        name,
+        definition_json: JSON.stringify(doc.definition),
+        version: Number(doc.version) || 1,
+        draft: doc.draft ? 1 : 0,
+        // DANS LE DÉPÔT, DONC PARTAGÉ — sinon le poste qui reçoit retirerait le fichier au premier écoulement.
+        shared: 1,
+        created_at: doc.created_at,
+        updated_at: doc.updated_at,
+      };
+    },
+  },
+  /* ── Les chantiers (`workspace.md`) ────────────────────────────────────────────────────────
+     CHANTIER PAR CHANTIER, comme un pipeline : on le monte d'abord pour soi, « Partager avec l'équipe »
+     le pose dans le dépôt ; « Ne plus partager » l'en retire, décisions comprises. Critères et
+     rattachements voyagent DANS le document, déjà par clé naturelle (`forge/projet`, `forge/projet!iid`,
+     uid) : rien à traduire à l'aller ni au retour. `shared` ne sort pas : un fichier présent EST partagé. */
+  {
+    table: 'workspace', famille: 'P', cle: 'uid', chemin: 'workspaces/{uid}.json', fusion: 'last-writer',
+    locales: ['shared'],
+    partageable: (r) => Boolean(r.shared),
+    note: 'un chantier coché « partager » : un objectif d’équipe, ses critères et ses rattachements ; sa composition se calcule à la lecture',
+    commitMessage: (r) => `chantier "${String(r.name || '').slice(0, 50)}"`,
+    toFile: (r) => {
+      const lire = (j, d) => { try { return JSON.parse(j || ''); } catch { return d; } };
+      return {
+        uid: r.uid, name: r.name, goal: r.goal || '', status: r.status, owner: r.owner || null,
+        criteria: lire(r.criteria_json, {}), links: lire(r.links_json, []), accepted: lire(r.accepted_json, []),
+        confluence: lire(r.confluence_json, []), agent: r.agent_uid || null,
+        created_at: r.created_at, updated_at: r.updated_at, closed_at: r.closed_at || null,
+      };
+    },
+    fromFile: (doc, ctx) => {
+      if (!doc || !doc.uid) return null;
+      /* `workspace.name` est UNIQUE : un chantier de ce poste porte peut-être déjà ce nom. Le reçu prend le
+         suffixe « (équipe) », comme un pipeline, plutôt que de faire échouer toute l'hydratation. */
+      let name = String(doc.name || doc.uid);
+      if (ctx.nomPris('workspace', 'name', name, doc.uid)) {
+        const base = `${name} (équipe)`;
+        name = base;
+        for (let i = 2; ctx.nomPris('workspace', 'name', name, doc.uid); i += 1) name = `${base} ${i}`;
+      }
+      return {
+        uid: doc.uid, name, goal: doc.goal || '',
+        status: ['actif', 'termine', 'archive'].includes(doc.status) ? doc.status : 'actif',
+        owner: doc.owner || null,
+        criteria_json: JSON.stringify(doc.criteria && typeof doc.criteria === 'object' ? doc.criteria : {}),
+        links_json: JSON.stringify(Array.isArray(doc.links) ? doc.links : []),
+        accepted_json: JSON.stringify(Array.isArray(doc.accepted) ? doc.accepted : []),
+        confluence_json: JSON.stringify(Array.isArray(doc.confluence) ? doc.confluence : []),
+        // L'agent de domaine par son uid : absent de ce poste, la page le dit, rien ne casse.
+        agent_uid: typeof doc.agent === 'string' && doc.agent ? doc.agent : null,
+        created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at, closed_at: doc.closed_at || null,
+        // DANS LE DÉPÔT, DONC PARTAGÉ — sinon le poste qui reçoit retirerait le fichier au premier écoulement.
+        shared: 1,
+      };
+    },
+  },
+  {
+    table: 'workspace_decision', famille: 'P', cle: 'uid', chemin: 'workspace-decisions/{uid}.json', fusion: 'last-writer',
+    /* Une décision suit son chantier ; PROPOSÉE par une session, elle n'a pas encore été lue par un humain :
+       elle ne part pas. */
+    partageable: (r, ctx) => r.status !== 'proposee' && ctx.chantierPartage(r.workspace_uid),
+    note: 'le journal des décisions d’un chantier partagé, décision par décision ; une proposition d’agent pas encore acceptée reste sur le poste',
+    commitMessage: (r) => `décision "${String(r.title || '').slice(0, 50)}"`,
+    toFile: (r) => {
+      let scope = null;
+      try { scope = r.scope_repos_json ? JSON.parse(r.scope_repos_json) : null; } catch { scope = null; }
+      return {
+        uid: r.uid, workspace: r.workspace_uid, title: r.title, body: r.body || '', status: r.status,
+        replaced_by: r.replaced_by || null, scope_repos: scope, source: r.source, source_ref: r.source_ref || null,
+        pinned: !!r.pinned, confirmed_at: r.confirmed_at || null,
+        scope_fingerprint: r.scope_fingerprint || null, scope_file: r.scope_file || null,
+        author: r.author || null, created_at: r.created_at, updated_at: r.updated_at,
+      };
+    },
+    fromFile: (doc) => {
+      if (!doc || !doc.uid || !doc.workspace || !doc.title) return null;
+      return {
+        uid: doc.uid, workspace_uid: doc.workspace, title: String(doc.title), body: doc.body || '',
+        status: ['active', 'remplacee', 'abandonnee'].includes(doc.status) ? doc.status : 'active',
+        replaced_by: doc.replaced_by || null,
+        scope_repos_json: Array.isArray(doc.scope_repos) && doc.scope_repos.length ? JSON.stringify(doc.scope_repos) : null,
+        source: ['manuelle', 'question', 'review', 'session'].includes(doc.source) ? doc.source : 'manuelle',
+        source_ref: doc.source_ref || null, author: doc.author || null,
+        pinned: doc.pinned ? 1 : 0, confirmed_at: doc.confirmed_at || null,
+        scope_fingerprint: doc.scope_fingerprint || null, scope_file: doc.scope_file || null,
+        created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at,
+      };
+    },
+  },
+  { table: 'workspace_ticket', famille: 'L', note: 'la photo des tickets d’epic d’un chantier, lue par CE poste — Jira se relit sur demande, jamais à l’affichage' },
+  { table: 'pipeline_version', famille: 'L', note: 'les 20 derniers enregistrements d’un pipeline SUR CE POSTE ; un dessin reçu du dépôt y entre à la première lecture de l’historique (`donnees.versions`)' },
   { table: 'pipeline_run', famille: 'L', note: 'les lancements d’un pipeline : c’est CE poste qui les fait avancer' },
   { table: 'pipeline_run_node', famille: 'L', note: 'les passages d’un lancement sur CE poste ; les sessions, rapports et vérifications qu’ils créent, eux, suivent leur propre règle' },
   { table: 'pipeline_run_log', famille: 'L', note: 'le journal de pipeline d’un lancement, et celui d’un déclencheur, sur CE poste' },
@@ -1944,7 +2116,7 @@ const REGISTRE = [
          c'est rendre l'outil désagréable pour cinq personnes afin d'en arranger une. */
       'brief_on_open', 'auto_refresh_minutes', 'jira_watch_minutes', 'todo_close_on_merge',
       'task_default_auto_push', 'task_default_ask_questions', 'task_default_notify_jira',
-      'task_default_converge',
+      'task_default_converge', 'task_default_plan_first',
       // Le rattrapage d'une période : une bannière et un filtre d'affichage, à soi.
       'periode_banner_days', 'periode_hide_bots',
       // Les bornes d'un agent : le budget se dépense sur CE poste, et une borne d'équipe se
@@ -1958,12 +2130,16 @@ const REGISTRE = [
       // Les URL des registres publics (contrôle au registre) : un miroir ou un proxy d'entreprise ne se partage pas.
       'registry_urls',
       // La carte des entités : le binaire sem est installé (ou non) sur CETTE machine.
-      'sem_enabled', 'sem_bin'],
+      'sem_enabled', 'sem_bin',
+      // Les pipelines, fonction expérimentale : chacun les essaie sur SON poste.
+      'pipelines_enabled'],
     partagees: [
       // Où est la forge, Jira : une équipe en a UNE. Le jeton, lui, reste de poste.
       'gitlab_url', 'github_url', 'jira_url', 'confluence_url',
       // La précision technique d'un ticket : la ligne repère et les consignes se décident à plusieurs.
       'spec_marker', 'spec_team_instructions',
+      // La place des décisions de chantier dans un prompt : les chantiers sont d'équipe, ce qu'en reçoivent les agents aussi.
+      'workspace_prompt_budget',
       // Ce qu'on demande à l'IA. D'équipe, et c'est le point : deux reviews de la même MR
       // faites avec des consignes différentes ne sont pas comparables.
       'prompt_review', 'prompt_explain', 'prompt_fix', 'review_skill',
@@ -1988,7 +2164,7 @@ const REGISTRE = [
       /* `retention_days` RESTE D'ÉQUIPE, et c'est délibéré : une purge passe par le store, donc
          elle retire les fichiers du dépôt POUR TOUT LE MONDE. Une seule valeur évite qu'un poste
          réglé à sept jours efface l'historique des autres. */
-      'retention_days', 'mr_retention_days', 'review_explain', 'review_check_findings', 'verify_jira_comment',
+      'retention_days', 'mr_retention_days', 'review_explain', 'review_check_findings', 'review_security', 'verify_jira_comment',
       'converge_threshold', 'converge_max_passes', 'stale_mr_days', 'jira_test_key',
       // Ce qu'on appelle « entré sans relecture » : la branche par défaut, et les protégées ou non.
       'periode_watch_protected',
@@ -2121,6 +2297,8 @@ function cleNaturelle(table) {
    est un « UNIQUE constraint failed » qui attend son équipe. */
 const UNIQUES_SANS_CLE = {
   'agent.name': 'le slug est dérivé du nom : même nom, même slug, donc déjà rapproché',
+  'workspace.name': 'deux chantiers de même nom sur deux postes sont deux objectifs : le reçu prend le suffixe « (équipe) » (`fromFile`, `ctx.nomPris`)',
+  'pipeline.name': 'deux pipelines de même nom sur deux postes sont deux dessins : le reçu prend le suffixe « (équipe) » (`fromFile`, `ctx.nomPris`)',
   'verifier_command.verifier_id+position': 'liste fille remplacée en bloc avec son vérificateur',
   'verifier_repo.verifier_id+repo_id': 'liste fille remplacée en bloc avec son vérificateur',
   'verifier_group.verifier_id+group_id': 'liste fille remplacée en bloc avec son vérificateur',

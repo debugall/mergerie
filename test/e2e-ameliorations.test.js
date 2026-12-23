@@ -124,6 +124,32 @@ describe('Améliorations — croisements et raccourcis', { skip: dispo ? false :
     assert.ok(todo.due_at, 'et l’échéance est posée');
   });
 
+  /* Les listes Reviews ne se remplissent qu'à l'ouverture de leur onglet : une page qui atterrit sur Notes ne les a
+     jamais chargées, et « !217 » se perdait en silence (ni lien, ni numéro retiré du titre). */
+  test('la capture « !217 » sur une page qui atterrit sur Notes : le lien est posé', async () => {
+    await page.evaluate(() => {
+      document.querySelectorAll('.modal').forEach((m) => { m.hidden = true; });
+      localStorage.setItem('aidevtools_tab', 'notes');
+    });
+    await page.reload();
+    await page.waitForSelector('#tab-notes.active', { timeout: ATTENTE });
+    assert.equal(await page.evaluate(() => toReviewRows.length + reportRows.length), 0, 'les listes Reviews ne sont pas chargées');
+    await page.keyboard.press('n');
+    await page.waitForSelector('#captureModal:not([hidden])', { timeout: ATTENTE });
+    await page.fill('#captureTitle', '!217 relancer la recette');
+    await page.press('#captureTitle', 'Enter');
+    const todo = await attendre(async () => {
+      const r = await app.api('GET', '/api/todos');
+      return (r.body.todos || []).find((x) => /relancer la recette/.test(x.title || ''));
+    }, 'la todo est créée');
+    assert.equal(todo.title, 'relancer la recette');
+    assert.equal(todo.link_kind, 'mr');
+    assert.equal(String(todo.link_ref), String(mrId));
+    await page.evaluate(() => localStorage.setItem('aidevtools_tab', 'review'));
+    await page.reload();
+    await page.waitForSelector('#tab-review.active', { timeout: ATTENTE });
+  });
+
   test('la palette ouvre « !217 » tapé seul', async () => {
     await page.evaluate(() => {
       document.querySelectorAll('.modal').forEach((m) => { m.hidden = true; });

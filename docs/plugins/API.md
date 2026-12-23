@@ -31,6 +31,7 @@ Déclarées dans `plugin.json` → `permissions`. Réglages → Plugins les affi
 | `services` | exposer et appeler des services nommés entre plugins et cœur (ctx.services) |
 | `jobs` | des jobs dans la file du cœur : journal en direct, progression, arrêt, écran des jobs (ctx.jobs) |
 | `agent` | poser une question à l’agent IA réglé dans Mergerie, en lecture seule et hors de tout dépôt (ctx.agent) |
+| `pipelines` | des nœuds de pipeline : déclarer une opération que l’éditeur des pipelines propose, et rendre son issue (ctx.pipelines) |
 | `storage` | un dossier privé où écrire des fichiers — un profil de navigateur, un cache — qui survit aux mises à jour du plugin (ctx.dataDir) |
 
 ## Primitives
@@ -83,6 +84,8 @@ Déclarées dans `plugin.json` → `permissions`. Réglages → Plugins les affi
 | `ctx.env.get` | `env` | `(name: string) => string \| undefined` | une variable <NAME>_* de l’environnement du serveur |
 | `ctx.agent.ask` | `agent` | `(prompt: string, options?: { data?: { label: string, text: string }[] }) => Promise<{ text: string, simulated: boolean }>` | une question à l’agent IA réglé (claude, copilot…), en lecture seule, dans un dossier vide ; `data` est balisé comme donnée NON FIABLE (des logs, un texte collé) ; `simulated` : pas d’agent sur ce poste, la réponse est factice ; compte dans le budget et la télémétrie ; peut durer des minutes — à lancer hors d’une requête HTTP |
 | `ctx.agent.available` | `agent` | `() => boolean` | un vrai agent est-il réglé et trouvé sur ce poste ? |
+| `ctx.pipelines.registerNode` | `pipelines` | `(node: PipelineNodeSpec, start: (call: PipelineNodeCall) => PipelineNodeResult \| Promise<PipelineNodeResult>, describe?: (params: Record<string, unknown>) => PipelineNodeDescription \| Promise<PipelineNodeDescription>) => void` | déclare un nœud `<plugin>.<id>` (famille Opération) ; `start` reçoit les champs remplis et le périmètre, rend `{ issue: "done" \| "failed", outputs?, reason? }` ou `{ wait: true }` — puis `finish`. Un champ `form` (formulaire dont le plugin donne les sous-champs) ou `choice` + `dynamicChoices` dépend d’autres champs (`dependsOn`) : l’éditeur appelle alors `describe(params)`, qui rend `{ forms: { <key>: [{ name, type, required?, default?, choices?, description? }] }, choices: { <key>: [valeur] }, error? }` ; la valeur d’un `form` est un objet `{ nom: valeur }`, variables remplies. Libellés : `<plugin>.node.<id>.name`, `.phrase`, `.when`, `.when_not`, `.needs`, `.field.<key>`, `.choice.<key>.<valeur>`, `.output.<key>`. Retiré à la désactivation |
+| `ctx.pipelines.finish` | `pipelines` | `(token: string, result: { issue: "done" \| "failed", outputs?: Record<string, string \| number>, reason?: string }) => boolean` | termine un nœud qui avait répondu `{ wait: true }` ; `false` si le jeton est inconnu, d’un autre plugin, ou si son lancement est arrêté ou déjà terminé |
 | `ctx.services.register` | `services` | `(name: string, fn: (payload) => unknown) => void` | expose un service nommé <plugin>.<nom> |
 | `ctx.services.call` | `services` | `(name: string, payload?) => Promise<unknown>` | appelle un service du cœur ou d’un autre plugin |
 | `ctx.services.has` | `services` | `(name: string) => boolean` | le service existe-t-il ? |

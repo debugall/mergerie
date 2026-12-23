@@ -151,6 +151,8 @@ app.post('/api/agents/domain', wrap((req, res) => {
   const branches = Object.fromEntries(choisis.filter((r) => r.branch).map((r) => [Number(r.repo_id), String(r.branch)]));
   res.json(agentprofile.lancer(carto, {
     mode: 'ask', question: subject, repoIds, branches, triggeredBy: 'manual', workflows: !!corps.workflows,
+    // Le libellé saisi : il nommera l'agent créé (sinon, le nom que propose le cartographe).
+    nomDomaine: String(corps.name || '').trim() || null,
   }));
 }));
 /* Déclencher un tick d'horaire à la main. Attendre la minute dans un test serait un pari sur
@@ -232,11 +234,28 @@ async function testerAgent() {
 // Le même essai, posé sur un autre binaire : `POST /api/agent-clis/:id/test` (routes/agent-clis.js).
 module.exports.testerAgent = testerAgent;
 app.post('/api/agent/test', wrap(async (req, res) => { res.json(await testerAgent()); }));
+/* Le dernier rapport de preuve Copilot (revue n°2, P0.2) : chaque sonde, son état et ce qui l'établit — consultable et
+   exportable par l'administrateur (`?telecharger=1` : en pièce jointe). */
+app.get('/api/agent/preuve', (req, res) => {
+  const r = require('../../agent/preuve-copilot').dernierRapport();
+  if (!r) return res.status(404).json({ error: 'aucune preuve' });
+  if (req.query.telecharger) res.setHeader('Content-Disposition', `attachment; filename="preuve-copilot-${String(r.le).slice(0, 10)}.json"`);
+  return res.json(r);
+});
+
 app.post('/api/agent/sandbox-test', wrap(async (req, res) => {
   const sandboxtest = require('../../agent/sandboxtest');
   const db = require('../../db');
   const logs = [];
   const r = await sandboxtest.testerSandbox((m) => logs.push(m));
+  if (r.backend === 'copilot') {
+    /* Copilot (P2) : la preuve est rattachée à l'empreinte du binaire ; le sandbox `--settings` de claude, lui,
+       n'est ni prouvé ni démenti par cet essai. */
+    if (r.ok) require('../../agent/conformite').enregistrerPreuve(r.empreinte, r.restrictions || null, r.version || null);
+    db.prepare('UPDATE local_config SET agent_sandbox_tested_at = ?, agent_sandbox_detail = ? WHERE id = 1')
+      .run(new Date().toISOString(), String(r.detail || '').slice(0, 500));
+    return res.json({ ...r, logs });
+  }
   db.prepare(`UPDATE local_config SET agent_sandbox_verified = ?, agent_sandbox_tested_at = ?, agent_sandbox_detail = ? WHERE id = 1`)
     .run(r.ok ? 1 : 0, new Date().toISOString(), String(r.detail || '').slice(0, 500));
   res.json({ ...r, logs });

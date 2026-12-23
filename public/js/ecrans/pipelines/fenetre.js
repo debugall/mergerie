@@ -8,7 +8,7 @@
      — « Modifier la suite » d'un lancement arrêté : les nœuds déjà partis sont verrouillés.
    Réduite dans le dock, la fenêtre est masquée, jamais reconstruite : le dessin en cours y reste. */
 
-const PL_FEN = { automatique: false, mode: null, uid: null, version: null, nom: '', builtin: false, modele: null, run: null, editeur: null, definition: null, tiroir: null, apercu: null, seqValid: 0 };
+const PL_FEN = { automatique: false, mode: null, uid: null, version: null, nom: '', builtin: false, shared: false, modele: null, run: null, editeur: null, definition: null, tiroir: null, apercu: null, seqValid: 0 };
 
 /* Monter le composant de dessin dans une racine. Tant qu'il n'est pas livré, l'écran reste utilisable : le message
    le dit, et les gestes qui n'ont pas besoin du dessin (nom, dupliquer, exporter, lancer tel quel) fonctionnent. */
@@ -101,6 +101,9 @@ function plFenBarre() {
   const sim = $('#plEditeurModal [data-action="pl-ed-simuler"]');
   sim.disabled = PL_FEN.mode === 'nouveau' || PL_FEN.mode === 'modele';
   sim.title = sim.disabled ? tr('plui.editeur.simuler-apres') : '';
+  // « Partager avec l'équipe » : seulement un pipeline enregistré, et jamais un modèle livré.
+  $('#plEditeurPartageLigne').hidden = PL_FEN.mode !== 'pipeline' || PL_FEN.builtin;
+  $('#plEditeurPartage').checked = !!PL_FEN.shared;
   const nom = $('#plEditeurNom');
   nom.hidden = suite;
   nom.readOnly = lecture;
@@ -111,9 +114,9 @@ function plFenBarre() {
   else titre.innerHTML = `${esc(tr('plui.editeur.titre'))}<span class="pl-titre-dock"> « ${esc(PL_FEN.nom || tr('plui.editeur.titre-nouveau'))} »</span>`;
 }
 /* Poser un pipeline (ou un dessin) dans la fenêtre. */
-function plFenPoser({ mode, uid = null, version = null, nom = '', builtin = false, modele = null, run = null, definition, validation = null, budget = 0, verrouilles = [], automatique = false }) {
+function plFenPoser({ mode, uid = null, version = null, nom = '', builtin = false, shared = false, modele = null, run = null, definition, validation = null, budget = 0, verrouilles = [], automatique = false }) {
   if (PL_FEN.editeur) { try { PL_FEN.editeur.detruire(); } catch { /* déjà défait */ } }
-  Object.assign(PL_FEN, { mode, uid, version, nom, builtin, modele, run, definition, validation, budget, automatique, apercu: null, editeur: null });
+  Object.assign(PL_FEN, { mode, uid, version, nom, builtin, shared, modele, run, definition, validation, budget, automatique, apercu: null, editeur: null });
   $('#plEditeurNom').value = nom;
   plFenAlerte('');
   plFenTiroir('');
@@ -149,7 +152,7 @@ async function plOuvrirEditeur({ uid = null, nouveau = false, modele = null } = 
       plFenPoser({ mode: 'nouveau', definition });
     } else {
       const p = await api(`/pipelines/${uid}`);
-      plFenPoser({ mode: 'pipeline', uid: p.uid, version: p.version, nom: p.name, builtin: !!p.builtin, definition: p.definition, validation: p.validation, budget: p.budget_jira || 0, automatique: !!p.automatique });
+      plFenPoser({ mode: 'pipeline', uid: p.uid, version: p.version, nom: p.name, builtin: !!p.builtin, shared: !!p.shared, definition: p.definition, validation: p.validation, budget: p.budget_jira || 0, automatique: !!p.automatique });
     }
   } catch (e) { toast(explainError(e.message), true); return; }
   fen.hidden = false;
@@ -189,7 +192,7 @@ onEl($('#plEditeurNom'), 'input', () => plFenEtat());
 /* ---------- Enregistrer ---------- */
 
 function plFenApresEnregistrement(p) {
-  Object.assign(PL_FEN, { mode: 'pipeline', uid: p.uid, version: p.version, nom: p.name, builtin: !!p.builtin, budget: p.budget_jira || 0, definition: p.definition, automatique: !!p.automatique, apercu: null });
+  Object.assign(PL_FEN, { mode: 'pipeline', uid: p.uid, version: p.version, nom: p.name, builtin: !!p.builtin, shared: !!p.shared, budget: p.budget_jira || 0, definition: p.definition, automatique: !!p.automatique, apercu: null });
   if (PL_FEN.editeur) PL_FEN.editeur.marquerEnregistre();
   delete $('#plEditeurModal').dataset.saisi;
   plFenAlerte('');
@@ -226,7 +229,7 @@ PL_ACTIONS['ed-enregistrer'] = async (b) => {
 };
 PL_ACTIONS['ed-recharger'] = async () => {
   const p = await api(`/pipelines/${PL_FEN.uid}`);
-  plFenPoser({ mode: 'pipeline', uid: p.uid, version: p.version, nom: p.name, builtin: !!p.builtin, definition: p.definition, validation: p.validation, budget: p.budget_jira || 0, automatique: !!p.automatique });
+  plFenPoser({ mode: 'pipeline', uid: p.uid, version: p.version, nom: p.name, builtin: !!p.builtin, shared: !!p.shared, definition: p.definition, validation: p.validation, budget: p.budget_jira || 0, automatique: !!p.automatique });
   delete $('#plEditeurModal').dataset.saisi;
 };
 PL_ACTIONS['ed-copie'] = (b) => busy(b, () => plFenCreer(tr('pl.copie', { nom: $('#plEditeurNom').value.trim() || PL_FEN.nom }))).then((p) => { $('#plEditeurNom').value = p.name; plFenEtat(); });
@@ -336,3 +339,53 @@ PL_ACTIONS['ed-simuler'] = async (b) => {
   const sim = await busy(b, () => api(`/pipelines/${PL_FEN.uid}/simulate`, { method: 'POST', body: { definition: plFenDefinition(), entrees: {} } }));
   plFenTiroir(`<h4>${esc(tr('plui.editeur.simuler'))}</h4><p class="muted">${esc(tr('plui.sim.aide'))}</p>${plSimulationHtml(sim)}`, 'simulation');
 };
+
+/* ---------- Partager avec l'équipe ---------- */
+
+/* Tout de suite, sans attendre « Enregistrer » : la case porte sur le pipeline enregistré. Un dessin pas encore
+   enregistré ne part pas ; il partira à son enregistrement. */
+onEl($('#plEditeurPartage'), 'change', async (e) => {
+  const caseP = e.currentTarget;
+  if (!PL_FEN.uid) { caseP.checked = false; return; }
+  const voulu = caseP.checked;
+  caseP.disabled = true;
+  try {
+    const p = await api(`/pipelines/${PL_FEN.uid}/share`, { method: 'POST', body: { shared: voulu } });
+    PL_FEN.shared = !!p.shared;
+    toast(tr(PL_FEN.shared ? 'plui.partage.on' : 'plui.partage.off'));
+    if (plIci() && !plSurLancement()) plCharger({ force: true });
+  } catch (err) {
+    caseP.checked = !voulu;
+    toast(explainError(err.message), true);
+  } finally { caseP.disabled = false; }
+});
+
+/* ---------- Plein écran (l'éditeur et « Lancer… ») ----------
+   La fenêtre perd sa marge et son plafond de taille. Le choix vaut pour les deux fenêtres et se retient ; Échap
+   en sort avant de fermer quoi que ce soit. */
+const PL_PLEIN_CLE = 'mergerie_pl_plein_ecran';
+function plPleinEcranPoser(plein) {
+  for (const boite of $$('#plEditeurModal > .modal-box, #plLancerModal > .modal-box')) boite.classList.toggle('pl-plein-ecran', plein);
+  for (const b of $$('[data-action="pl-fen-plein"]')) {
+    b.setAttribute('aria-pressed', plein ? 'true' : 'false');
+    const lib = tr(plein ? 'plui.fenetre.reduire' : 'plui.fenetre.plein');
+    b.title = lib;
+    b.setAttribute('aria-label', lib);
+    b.innerHTML = `<svg class="ico ico-sm"><use href="#i-${plein ? 'shrink' : 'expand'}"/></svg>`;
+  }
+  try { localStorage.setItem(PL_PLEIN_CLE, plein ? '1' : '0'); } catch { /* stockage indisponible */ }
+  // Le canevas se recadre sur sa nouvelle taille.
+  window.dispatchEvent(new Event('resize'));
+}
+const plPleinEcran = () => !!$('#plEditeurModal > .modal-box.pl-plein-ecran');
+PL_ACTIONS['fen-plein'] = () => plPleinEcranPoser(!plPleinEcran());
+try { if (localStorage.getItem(PL_PLEIN_CLE) === '1') plPleinEcranPoser(true); } catch { /* stockage indisponible */ }
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !plPleinEcran()) return;
+  // Une saisie agrandie (un prompt) ou une confirmation par-dessus : c'est elle qu'Échap ferme.
+  if ($('.pl-plein') || !$('#confirmModal').hidden) return;
+  if ($('#plEditeurModal').hidden && $('#plLancerModal').hidden) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  plPleinEcranPoser(false);
+}, true);

@@ -6,6 +6,7 @@ const { t } = require('../../core/i18n');
 const pipeline = require('../../jobs/pipeline');
 const demoMode = require('../../demo/mode');
 const { wrap } = require('../http');
+const politique = require('../../core/politique');
 
 const { catalogue, donnees, actions, declencheurs, modeles, moteur, stock, valeurs } = pipeline;
 const introuvable = (cle) => Object.assign(new Error(t(cle)), { status: 404 });
@@ -16,7 +17,11 @@ function vuePipeline(p, { derniers = null, complet = true } = {}) {
   const d = declencheurs.declencheurDe(p);
   const v = complet ? donnees.valider(p.definition, { nom: p.name }) : null;
   return {
-    uid: p.uid, name: p.name, enabled: p.enabled, draft: p.draft, builtin: p.builtin, version: p.version,
+    uid: p.uid, name: p.name, enabled: p.enabled, draft: p.draft, builtin: p.builtin, shared: p.shared, version: p.version,
+    // Un nœud de plugin, sous une politique qui coupe les plugins : ni moteur ni déclencheur n'y touchent (P3.1).
+    suspendu: pipeline.suspendus.suspendu(p.definition),
+    // Pourquoi : `plugin` (rien ne tourne) ou `verif-auto` (lançable à la main, aucun déclenchement automatique, P4).
+    suspension: pipeline.suspendus.raison(p.definition),
     created_at: p.created_at, updated_at: p.updated_at,
     declencheur: d ? d.type : null, automatique: !!(d && d.type !== 'declencheur.manuel'),
     noeuds: (p.definition.noeuds || []).length,
@@ -26,6 +31,16 @@ function vuePipeline(p, { derniers = null, complet = true } = {}) {
   };
 }
 
+/* `pipelines.actifs: false` (R5) : la lecture reste servie (l'écran dit pourquoi), toute écriture est refusée — créer,
+   importer, modifier, lancer, rejouer, répondre, avancer — sauf ARRÊTER, qui ne fait que retirer. Hors politique, ou
+   sous une politique qui ne dit rien des pipelines, rien ne change. */
+const refuserSiCoupes = (req, res, next) => {
+  if (req.method === 'GET' || !politique.pipelinesCoupes() || /^\/api\/pipeline-runs\/[^/]+\/stop$/.test(req.path)) return next();
+  politique.signalerRefus('pipelines', { route: `${req.method} ${req.path}` });
+  return res.status(403).json({ error: t('err.politique.pipelines'), code: 'POLITIQUE_PIPELINES' });
+};
+app.use(['/api/pipelines', '/api/pipeline-runs', '/api/pipelines-tick'], (req, res, next) => refuserSiCoupes({ method: req.method, path: req.originalUrl.split('?')[0] }, res, next));
+
 /* ---------- Catalogue, modèles ---------- */
 
 app.get('/api/pipeline-node-types', wrap((req, res) => {
@@ -34,6 +49,11 @@ app.get('/api/pipeline-node-types', wrap((req, res) => {
     types_formulaire: catalogue.TYPES_FORMULAIRE, operateurs: valeurs.OPERATEURS, sans_droite: [...valeurs.SANS_DROITE],
     evenements: require('../../jobs/pipeline/noeuds/declencheurs').EVENEMENTS, format: pipeline.modele.FORMAT, demo: demoMode.isDemo(),
   });
+}));
+/* Les champs dynamiques d'un nœud de plugin (les paramètres du job Jenkins choisi) : demandés par l'éditeur quand un champ
+   dont ils dépendent change. Une panne du plugin n'est pas une erreur HTTP : `erreur` le dit, l'éditeur reste utilisable. */
+app.post('/api/pipeline-node-types/:type/describe', wrap(async (req, res) => {
+  res.json(await pipeline.noeudsPlugins.decrire(String(req.params.type), (req.body && req.body.params) || {}));
 }));
 app.get('/api/pipeline-models', wrap((req, res) => {
   res.json({ modeles: modeles.lister().map((m) => ({ ...m, validation: donnees.valider(m.definition, { nom: m.nom }) })) });
@@ -83,6 +103,10 @@ app.delete('/api/pipelines/:uid', wrap((req, res) => {
   const p = exiger(req.params.uid);
   const ouverts = stock.nonTermines(p.uid).filter((id) => { const r = stock.lireRun(id); return r && !r.stopped_at; });
   res.json(donnees.supprimer(p.uid, { nonTermines: ouverts }));
+}));
+/* « Partager avec l'équipe » : le dessin part dans le dépôt de données (ou en sort), sans toucher au reste. */
+app.post('/api/pipelines/:uid/share', wrap((req, res) => {
+  res.json(vuePipeline(donnees.partager(exiger(req.params.uid).uid, !!(req.body && req.body.shared))));
 }));
 app.post('/api/pipelines/:uid/duplicate', wrap((req, res) => res.json(vuePipeline(donnees.dupliquer(exiger(req.params.uid).uid)))));
 app.get('/api/pipelines/:uid/versions', wrap((req, res) => res.json({ versions: donnees.versions(exiger(req.params.uid).uid) })));

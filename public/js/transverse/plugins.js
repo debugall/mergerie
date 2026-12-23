@@ -151,17 +151,38 @@ document.addEventListener('click', (e) => {
 });
 
 /* Les sections du brief, dans l'ordre de déclaration. Une section vide n'est pas rendue. */
-function pluginsBriefSections(d) {
+/* `cachees` : ce qui est écarté du brief (`hidden_sections`). Une section de plugin se ferme
+   entière (`plugin:<id>`, la croix de son titre) ou ligne par ligne : chaque `.brief-item` rendu
+   par le plugin reçoit sa croix, sous la clé `plugin:<id>:<titre de la ligne>` — le titre, pas le
+   texte entier, qui porte des durées (« il y a 5 s ») et changerait à chaque relecture. */
+const briefCroix = (ref) => `<button type="button" class="btn btn-icon btn-sm brief-hide" data-brief-hide="section:${esc(ref)}" title="${esc(tr('notes.brief.hide'))}" aria-label="${esc(tr('notes.brief.hide'))}"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>`;
+function pluginsBriefLignes(id, corps, cachees) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = corps;
+  for (const ligne of tpl.content.querySelectorAll('.brief-item')) {
+    if (ligne.querySelector('.brief-hide')) continue;
+    const t = ligne.querySelector('.brief-item-title') || ligne;
+    const titre = t.textContent.replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!titre) continue;
+    const ref = `plugin:${id}:${titre}`;
+    if (cachees.has(ref)) { ligne.remove(); continue; }
+    ligne.insertAdjacentHTML('beforeend', briefCroix(ref));
+  }
+  // Toutes les lignes écartées : la section n'a plus rien à dire.
+  return tpl.content.querySelector('.brief-item') || !corps.includes('brief-item') ? tpl.innerHTML.trim() : '';
+}
+function pluginsBriefSections(d, cachees = new Set()) {
   let out = '';
   for (const [plugin, m] of Object.entries(PLUGINS_META)) {
     for (const s of m.briefSections || []) {
       const render = PLUGINS_FRONT.brief.get(s.id);
-      if (!render) continue;
+      if (!render || cachees.has(`plugin:${s.id}`)) continue;
       let corps = '';
       try { corps = render(d) || ''; } catch (e) { console.error(`[plugins] brief ${plugin}/${s.id} : ${e.message}`); }
+      corps = corps && pluginsBriefLignes(s.id, corps, cachees);
       if (!corps) continue;
       const titre = s.i18n ? tr(s.i18n) : s.label;
-      out += `<section class="brief-sec" data-plugin-brief="${esc(s.id)}"><h3><svg class="ico"><use href="#i-${esc(s.icon || 'inbox')}"/></svg>${esc(titre)}</h3>${corps}</section>`;
+      out += `<section class="brief-sec" data-plugin-brief="${esc(s.id)}"><h3><svg class="ico"><use href="#i-${esc(s.icon || 'inbox')}"/></svg>${esc(titre)}<span class="spacer"></span>${briefCroix(`plugin:${s.id}`)}</h3>${corps}</section>`;
     }
   }
   return out;

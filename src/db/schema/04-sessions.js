@@ -114,11 +114,13 @@ try { db.exec('ALTER TABLE config ADD COLUMN jira_test_key TEXT'); } catch { /* 
    de la modale, y compris chez quelqu'un qui les coche toutes, tous les jours. Ce ne sont pas
    des habitudes de dépôt (celles-là sont mémorisées par dépôt) mais des habitudes de TRAVAIL :
    elles se règlent une fois. Décochées par défaut, comme aujourd'hui — poser ces réglages ne
-   change rien tant qu'on n'y a pas touché. */
+   change rien tant qu'on n'y a pas touché. Sauf « l'IA peut poser des questions », cochée d'office
+   sur une base neuve : s'arrêter pour demander vaut mieux que deviner. Une base existante garde sa valeur. */
 try { db.exec('ALTER TABLE config ADD COLUMN task_default_auto_push INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
-try { db.exec('ALTER TABLE config ADD COLUMN task_default_ask_questions INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE config ADD COLUMN task_default_ask_questions INTEGER DEFAULT 1'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE config ADD COLUMN task_default_notify_jira INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE config ADD COLUMN task_default_converge INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE config ADD COLUMN task_default_plan_first INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
 
 /* B10 — LE VERDICT REMONTE VERS JIRA. Opt-in, et décoché par défaut comme « Prévenir Jira » :
    écrire chez quelqu'un d'autre (le ticket est lu par la QA, le chef de projet, le support)
@@ -199,7 +201,7 @@ for (const col of ['branch TEXT', 'commit_message TEXT', 'auto_push INTEGER DEFA
   try { db.exec(`ALTER TABLE local_task ADD COLUMN ${col}`); } catch { /* déjà présente */ }
 }
 for (const col of ['branch TEXT', 'base_branch TEXT', 'commit_sha TEXT', 'repo_id INTEGER', 'mr_iid INTEGER',
-  'mr_url TEXT', 'git_note TEXT', 'git_status TEXT']) {
+  'mr_url TEXT', 'git_note TEXT', 'git_status TEXT', 'mr_merged INTEGER DEFAULT 0']) {
   try { db.exec(`ALTER TABLE local_task_dir ADD COLUMN ${col}`); } catch { /* déjà présente */ }
 }
 /* LE SUIVI QUI A ÉCHOUÉ dans ce dossier : sa consigne, pour « Rejouer le suivi ». Le brouillon de la session

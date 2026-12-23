@@ -12,6 +12,8 @@ const identite = require('../../core/identite');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const notes = require('../../notes/notes');
+const chantiers = require('../../notes/chantiers');
+const decisionsChantier = require('../../notes/chantiers-decisions');
 const jobs = require('../../jobs');
 const chaineVerif = require('../../jobs/chaine-verif');
 const chaineDiag = require('../../jobs/chaine-diagnostic');
@@ -30,6 +32,7 @@ const path = require('path');
 const fs = require('fs');
 const { parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { auteurs, basculerPartage, exigerProprietaire, passesPayload, programmations, rangement } = require('../lib/partage');
+const connaissanceJointe = require('../../agent/connaissance-jointe');
 const { piecesExposees, savePiecesEtImages } = require('../lib/pieces');
 const { applySessionId, chapeauReponse, coutParSession, diffDePasse, dureeParSession, envoyerSuivi, envoyerSuiviCible, lireCliSession, lireLibelle, localDirsFor, localTaskById, normalizeDirIds, normalizeSessionId, poserSuivi, poserSuiviUnite } = require('../lib/sessions');
 const { viewerFile, viewerFileDiff, viewerPayload } = require('../lib/visionneuse');
@@ -82,12 +85,17 @@ app.get('/api/local-tasks', wrap((req, res) => {
   /* « PAR QUI » — lu de git, sans colonne. C'est ce qui décide si la carte propose « supprimer »
      ou seulement « ranger » : la session d'un collègue ne se retire pas du dépôt. */
   const parQui = auteurs('local_task', list);
+  const ch = chantiers.indexActifsListes();
   for (const lt of list) {
     lt.author = parQui.get(lt.id) || null;
+    lt.chantiers = ch.de('local_task', lt.id);
     lt.hidden = range.get(lt.uid) === '1' ? 1 : 0;
     lt.scheduled_at = prog.run.get(lt.uid) || null;
     lt.followup_at = prog.followup.get(lt.uid) || null;
     lt.dirs = localDirsFor(lt.id);
+    // Un plan déjà approuvé qui attend son tour n'est plus « à approuver » : la carte retire le bouton.
+    const approuves = jobs.approbationsEnFile('local', lt.id);
+    for (const d of lt.dirs || []) d.approbation_en_file = d.status === 'planned' && approuves.has(d.id);
     /* Hors dépôt, la réponse vit PAR DOSSIER : on prend celle du premier qui en a une — la
        carte porte un chapeau, pas un rapport, et l'ouvrir donne toujours le détail complet. */
     const avecReponse = (lt.dirs || []).find((d) => d.output_path);
@@ -113,9 +121,20 @@ app.post('/api/local-tasks', wrap((req, res) => {
   const sessionId = normalizeSessionId(session_id, cliChoisi.cliId);
   const list = (Array.isArray(dirs) ? dirs : []).map((d) => String(d || '').trim()).filter(Boolean);
   if (!list.length) throw new Error(t('err.local-dirs-required'));
+  const connaissance = connaissanceJointe.lireChoix((req.body || {}).knowledge_agent_uid);   // avant toute écriture
   const now = new Date().toISOString();
   const g = lireGit(req.body);
   const ch = lireChaine(req.body, g);
+  /* UN REJEU : `replays` = { chemin: SHA } — le commit d'où chaque dossier repartira, sur une branche neuve. Sans
+     branche, le dossier coderait là où il est : le rejeu n'aurait rien de commun avec l'original. */
+  const replays = new Map();
+  for (const [p, sha] of Object.entries((req.body && req.body.replays) || {})) {
+    const v = String(sha || '').trim();
+    if (!v) continue;
+    git.assertSha(v);
+    replays.set(String(p).trim(), v.toLowerCase());
+  }
+  if (replays.size && !g.branch) throw new Error(t('err.local.replay-needs-branch'));
   // Les skills cochés ouvrent la demande, comme sur dépôt — à la création seulement, comme sur dépôt.
   const enTete = enTeteSkillsLocale(req.body.skills, cliChoisi.cliId);
   const id = db.prepare(`INSERT INTO local_task (prompt, label, ask_questions, plan_first, commune, shared, cli_id, cli_name, status,
@@ -129,12 +148,12 @@ app.post('/api/local-tasks', wrap((req, res) => {
   // si la première passe l'avait créée, `localcoder` la reprend alors sans rien savoir.
   /* `path` reste à la chaîne vide : la colonne est `NOT NULL` depuis l'origine, et elle est
      GELÉE — le chemin vit désormais dans `local_dir_map`, sur le poste qui le connaît. */
-  const ins = db.prepare(`INSERT INTO local_task_dir (task_id, path, dir_hash, dir_label, owner, status, updated_at)
-    VALUES (?, '', ?, ?, ?, 'new', ?)`);
+  const ins = db.prepare(`INSERT INTO local_task_dir (task_id, path, dir_hash, dir_label, owner, status, updated_at, replay_sha)
+    VALUES (?, '', ?, ?, ?, 'new', ?, ?)`);
   const moi = identite.nom() || null;
   for (const p of [...new Set(list)]) {
     const { dir_hash: h, dir_label: lbl } = localdirs.declarer(p);
-    const rowid = ins.run(id, h, lbl, moi, now).lastInsertRowid;
+    const rowid = ins.run(id, h, lbl, moi, now, replays.get(p) || null).lastInsertRowid;
     /* Le handle fourni à la création est rangé comme si la première passe l'avait produit :
        `localcoder` le reprend alors sans rien savoir. Il vit dans `local_session` — il ne vaut
        que sur cette machine. */
@@ -146,6 +165,10 @@ app.post('/api/local-tasks', wrap((req, res) => {
     }
   }
   savePiecesEtImages('local', id, req.body || {}); // captures et documents (facultatif)
+  if (connaissance) db.prepare('UPDATE local_task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissance, id);
+  // L'onglet Assistant IA (Git → Dépôt local) : Sessions la masque par défaut. Une seule valeur reconnue.
+  if ((req.body || {}).origine === 'assistant') db.prepare("UPDATE local_task SET origine = 'assistant' WHERE id = ?").run(id);
+  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'local_task', id);   // le champ « Chantier »
   res.json(localTaskById(id));
 }));
 // Détail d'une session hors dépôt (édition) — pendant de GET /api/tasks/:id.
@@ -162,6 +185,8 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
   const lt = localTaskById(Number(req.params.id));
   if (!lt) throw new Error(t('err.session-introuvable'));
   const { prompt, dirs, images, session_id, label, ask_questions, plan_first, commune } = req.body || {};
+  const connaissanceEdit = (req.body || {}).knowledge_agent_uid === undefined ? undefined
+    : connaissanceJointe.lireChoix(req.body.knowledge_agent_uid, lt.knowledge_agent_uid);
   // Le binaire : absent du corps, on garde ; vide, le défaut ; un id, on le photographie — comme sur dépôt.
   const cliEdit = (req.body && req.body.cli_id) !== undefined ? lireCliSession(req.body) : { cliId: lt.cli_id, cliName: lt.cli_name };
   const sessionId = normalizeSessionId(session_id, cliEdit.cliId);
@@ -208,7 +233,9 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
      vérificateur retiré avait lancé s'arrête. */
   if ((ch.verify_chain || null) !== (lt.verify_chain || null)) chaineLocale.apresEdition(lt.id);
   savePiecesEtImages('local', lt.id, req.body || {});
+  if (connaissanceEdit !== undefined) db.prepare('UPDATE local_task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissanceEdit, lt.id);
   applySessionId('local_task_dir', 'task_id', lt.id, sessionId, localDirsFor(lt.id));
+  chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'local_task', lt.id);
   res.json(localTaskById(lt.id));
 }));
 app.post('/api/local-tasks/:id/run', wrap((req, res) => {
@@ -224,8 +251,12 @@ app.post('/api/local-tasks/:id/run', wrap((req, res) => {
    plan » renvoie les retours (requis) et le dossier rend un plan réécrit, toujours à approuver. */
 function dossiersPlanifies(lt, body) {
   const voulus = normalizeDirIds(lt.id, body && body.dirs);
-  const ids = (lt.dirs || []).filter((d) => d.status === 'planned' && (!voulus || voulus.includes(d.id))).map((d) => d.id);
-  if (!ids.length) { const e = new Error(t('err.plan-rien-a-approuver')); e.code = 'BUSY'; throw e; }
+  const planifies = (lt.dirs || []).filter((d) => d.status === 'planned' && (!voulus || voulus.includes(d.id))).map((d) => d.id);
+  if (!planifies.length) { const e = new Error(t('err.plan-rien-a-approuver')); e.code = 'BUSY'; throw e; }
+  // Déjà approuvé, en attente de son tour : un second clic ne le remet pas en file.
+  const enFile = jobs.approbationsEnFile('local', lt.id);
+  const ids = planifies.filter((id) => !enFile.has(id));
+  if (!ids.length) { const e = new Error(t('err.plan-deja-en-file')); e.code = 'BUSY'; throw e; }
   return ids;
 }
 app.post('/api/local-tasks/:id/approve-plan', wrap((req, res) => {
@@ -288,6 +319,7 @@ app.post('/api/local-tasks/:id/dirs/:did/answer', wrap((req, res) => {
     return q;
   });
   if (!filled) throw new Error(t('err.reponses-manquantes'));
+  decisionsChantier.depuisReponses('local_task', lt.id, qs, req.body && req.body.keep, lt.uid || String(lt.id));
   // On quitte `needs_input` DÈS l'envoi : sinon un rechargement ré-affiche un formulaire déjà rempli.
   db.prepare("UPDATE local_task_dir SET questions_json = ?, status = 'running', last_error = NULL, updated_at = ? WHERE id = ?")
     .run(JSON.stringify(qs), new Date().toISOString(), d.id);
@@ -361,7 +393,8 @@ app.get('/api/local-tasks/:id/dirs/:did/passes', wrap((req, res) => {
   const d = localdirs.resoudre(db.prepare('SELECT * FROM local_task_dir WHERE id = ? AND task_id = ?')
     .get(Number(req.params.did), Number(req.params.id)));
   if (!d) throw new Error(t('err.local-dir-introuvable'));
-  res.json(passesPayload('local', d.id, Number(req.params.id), req.query.n, d.path, d.output_path));
+  // `planned` : comme côté dépôt, la vue du plan porte alors les retours et l'approbation.
+  res.json({ ...passesPayload('local', d.id, Number(req.params.id), req.query.n, d.path, d.output_path), planned: d.status === 'planned' });
 }));
 /* LE DIFF D'UNE ITÉRATION HORS DÉPÔT. Mêmes trois routes, même viewer, même forme que côté
    dépôt : seule la provenance du patch change. Ici il n'y a ni branche ni commit dans le
@@ -445,6 +478,8 @@ app.delete('/api/local-tasks/:id', wrap((req, res) => {
   pieces.removeOwner('local', id);
   chaineLocale.supprimer(id);                            // sa session de validation n'a pas de sens seule
   db.prepare('DELETE FROM local_task WHERE id = ?').run(id); // cascade sur dirs + images
+  // Supprimée, elle n'attend plus rien de toi : sa todo se coche (elle reste dans « Faites »).
+  try { notes.fermerTodoAuto('local_question', id); } catch { /* best-effort */ }
   try { fs.rmSync(path.join(TASKS_DIR, 'local', String(id)), { recursive: true, force: true }); } catch { /* rien */ }
   res.json({ ok: true });
 }));

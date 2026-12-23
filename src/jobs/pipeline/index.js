@@ -5,7 +5,8 @@
    — `modele.js` + `valeurs.js` : le document, sa validation, les variables et les conditions ;
    — `donnees.js` : les pipelines enregistrés ; `stock.js` : ce qui est écrit d'un lancement ;
    — `moteur.js` : `avancer`, la seule fonction qui fait bouger un lancement ; `actions.js` : ce qu'on en fait ;
-   — `declencheurs.js` : ce qui fait partir un pipeline tout seul ; `modeles.js` : ceux livrés par défaut.
+   — `declencheurs.js` : ce qui fait partir un pipeline tout seul ; `modeles.js` : ceux livrés par défaut ;
+   — `noeuds-plugins.js` : les nœuds que déclarent les plugins actifs (`ctx.pipelines.registerNode`).
    La file de jobs ne connaît pas ce module : il s'inscrit à sa fin de job (`file.surFinDeJob`). */
 const db = require('../../db');
 const { surFinDeJob } = require('../file');
@@ -20,8 +21,11 @@ const actions = require('./actions');
 const declencheurs = require('./declencheurs');
 const modeles = require('./modeles');
 const sousLancements = require('./sous-lancements');
+const noeudsPlugins = require('./noeuds-plugins');
 
 moteur.brancher({ sousLancements });
+/* `ctx.pipelines.finish` d'un plugin arrive ici, par `plugins/noeuds-pipeline.js` (le plugin n'importe pas le moteur). */
+require('./noeuds-plugins').brancher(moteur);
 
 /* Le crochet de fin de job : posé au chargement, pour qu'un lancement avance même si le service de fond
    (ticks, déclencheurs) n'est pas démarré — coffre verrouillé, tests. */
@@ -80,7 +84,9 @@ function originesDesSessions() {
   return par;
 }
 
+const suspendus = require('./suspendus');
+
 module.exports = {
-  catalogue, modele, valeurs, donnees, stock, moteur, actions, declencheurs, modeles,
+  catalogue, modele, valeurs, donnees, stock, moteur, actions, declencheurs, modeles, noeudsPlugins, suspendus,
   demarrer, arreter, tick, purgerJournaux, origine, originesDesSessions,
 };

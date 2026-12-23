@@ -14,8 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Actions épinglées par SHA de commit (un tag se déplace ; un SHA, non).
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -29,28 +29,20 @@ jobs:
       - run: npm run check
       - run: npm test
 
-  # Les plugins tiers (Docker, Jenkins, Liens, Jenkins Teams Notify) vivent dans leurs dépôts GitLab PUBLICS : on les clone à côté et on lance leurs tests contre CE Mergerie
-  # (unitaires, puis de bout en bout dans un navigateur). C'est ce qui garde un changement du cœur de casser un plugin sans que rien ne le dise.
-  # Leurs propres tests tournent sur le SDK PUBLIÉ sur npm (`@mergerie/plugin-sdk`), pas sur celui de cette copie : un changement de contrat doit donc être publié (voir scripts/publish-sdk.sh).
-  plugins:
+  # La chaîne d'approvisionnement (R10) : SBOM des dépendances de production, leurs vulnérabilités connues (élevée ou
+  # critique : échec), celles qui exécutent un script à l'installation ; puis l'analyse statique (Semgrep, gravité
+  # ERROR). Le rapport est imprimé dans le journal du job.
+  chaine:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
-      - name: Clone the plugin repositories
-        run: |
-          mkdir -p "$RUNNER_TEMP/plugins"
-          for p in docker-mergerie jenkins-mergerie jenkins-teams-notify link-mergerie; do
-            git clone --depth 1 --branch develop "https://gitlab.com/amady/$p.git" "$RUNNER_TEMP/plugins/$p"
-          done
-      - name: Run the plugins' tests against this Mergerie
-        env:
-          PLUGINS_DIR: ${{ runner.temp }}/plugins
-        run: scripts/test-plugins.sh
+      - run: node scripts/chaine-approvisionnement.js --sans-archive
+      - run: cat dist/chaine/*/rapport.json
+      - name: SAST (Semgrep)
+        run: sh scripts/sast.sh
+
+  # Pas de job pour les plugins : ils vivent dans leurs dépôts et n'ont pas de CI. Leurs tests se lancent à la main contre
+  # ce Mergerie (`scripts/test-plugins.sh`, voir CONTRIBUTING.md), après chaque changement du SDK ou du ctx et avant une release.

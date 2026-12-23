@@ -209,5 +209,21 @@ test('`mergerie` refuse un argument inconnu et explique', async () => {
   let err = ''; child.stderr.on('data', (d) => { err += d; });
   const code = await new Promise((r) => child.on('exit', r));
   assert.equal(code, 2);
-  assert.match(err, /usage : mergerie \[demo\|token\]/);
+  assert.match(err, /usage : mergerie \[demo\|token\|/);
+});
+
+/* Revue : `token`, `audit` et `secrets purge` lisent les `.env` comme le serveur — sinon `secrets purge` pouvait
+   effacer `~/.mergerie/data` pendant que la base désignée par le `.env` gardait ses jetons. */
+test('`mergerie token` lit le dossier de données désigné par le `.env` du dossier courant', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mergerie-home-'));
+  const projet = fs.mkdtempSync(path.join(os.tmpdir(), 'mergerie-projet-'));
+  const donnees = path.join(projet, 'donnees');
+  fs.mkdirSync(donnees);
+  fs.writeFileSync(path.join(donnees, 'local-token'), 'jeton-du-env\n');
+  fs.writeFileSync(path.join(projet, '.env'), `MERGERIE_DATA_DIR=${donnees}\n`);
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  delete env.MERGERIE_DATA_DIR;
+  const r = require('node:child_process').spawnSync(process.execPath, [BIN, 'token'], { env, cwd: projet, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), 'jeton-du-env');
 });

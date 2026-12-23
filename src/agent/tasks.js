@@ -15,6 +15,7 @@ const db = require('../db');
 const localsession = require('../data/localsession');
 const agentsession = require('./session');
 const { t } = require('../core/i18n');
+const git = require('../git/git');
 
 const repoById = (id) => db.prepare('SELECT * FROM repo WHERE id = ?').get(Number(id) || 0);
 
@@ -42,10 +43,15 @@ function normalizeTargets(targets, kind) {
     if (kind === 'code' && !raw) throw new Error(t('err.nom-de-branche-requis-pour'));
     // branche de départ facultative : vide = branche par défaut du dépôt
     const base = (cible.base_branch || '').trim();
+    /* UN REJEU : le commit d'où créer la branche, au lieu de `origin/<base>`. Un SHA, rien d'autre — il finit en
+       argument de `git checkout`. Codage seulement : une exploration lit une branche, elle n'en crée pas. */
+    const rejeu = kind === 'code' ? String(cible.replay_sha || '').trim() : '';
+    if (rejeu) git.assertSha(rejeu);
     return {
       repo_id: repoId,
       branch: raw ? assertValidBranch(raw) : null,
       base_branch: base ? assertValidBranch(base) : null,
+      replay_sha: rejeu ? rejeu.toLowerCase() : null,
     };
   });
 }
@@ -83,11 +89,11 @@ function insertTargets(taskId, list, sessionId, forcePush = false) {
      existant repart sur une session neuve avec le contexte réinjecté. */
   /* `forcePush` : la session va réécrire l'historique de sa branche (mise à jour d'une merge
      request en conflit) — « Pousser » forcera avec `--force-with-lease`, comme après un rattrapage. */
-  const ins = db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, updated_at, force_push)
-    VALUES (?, ?, ?, ?, 'new', ?, ?)`);
+  const ins = db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, updated_at, force_push, replay_sha)
+    VALUES (?, ?, ?, ?, 'new', ?, ?, ?)`);
   const now = new Date().toISOString();
   for (const cible of list) {
-    const rowid = ins.run(taskId, cible.repo_id, cible.branch, cible.base_branch || null, now, forcePush ? 1 : 0).lastInsertRowid;
+    const rowid = ins.run(taskId, cible.repo_id, cible.branch, cible.base_branch || null, now, forcePush ? 1 : 0, cible.replay_sha || null).lastInsertRowid;
     /* Le handle vit dans `local_session` : il ne vaut que sur cette machine, alors que le
        projet de session, lui, se partage. */
     if (sessionId) {
@@ -103,7 +109,7 @@ function creerTask(champs) {
   const {
     kind, prompt, branch, commitMessage, autoPush, askQuestions, verifierId, label,
     notifyJira, reviewAfter, targets, contextRepos, sessionId, agentId, agentName, triggeredBy, agentQuestion,
-    agentDraft, shared, planFirst, commune, cliId, cliName, forcePush, resumedFromUid, resumedTargetUid,
+    agentDomainName, agentDraft, shared, planFirst, commune, cliId, cliName, forcePush, resumedFromUid, resumedTargetUid,
   } = champs;
   const now = new Date().toISOString();
   /* `shared` À LA CRÉATION : décoché par défaut, ici comme à l'écran. Un agent planifié passe par
@@ -111,12 +117,13 @@ function creerTask(champs) {
      défaut : leur produit (page de notes, carte du code) part par son propre canal. */
   const info = db.prepare(`INSERT INTO task (repo_id, kind, prompt, branch, base_branch, commit_message, auto_push,
       ask_questions, verifier_id, label, notify_jira, review_after, agent_id, agent_name, triggered_by,
-      agent_question, agent_draft_json, shared, plan_first, commune, cli_id, cli_name, resumed_from_uid, resumed_target_uid, status, created_at, updated_at)
-    VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`).run(
+      agent_question, agent_domain_name, agent_draft_json, shared, plan_first, commune, cli_id, cli_name, resumed_from_uid, resumed_target_uid, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`).run(
     targets[0].repo_id, kind, prompt, branch || '',
     commitMessage || null, autoPush ? 1 : 0, askQuestions ? 1 : 0, verifierId || null, label || null,
     notifyJira ? 1 : 0, reviewAfter ? 1 : 0,
     agentId || null, agentName || null, triggeredBy || 'manual', agentQuestion || null,
+    String(agentDomainName || '').trim().slice(0, 120) || null,
     // A18 : le brouillon d'un profil qu'on essaie, sans l'enregistrer comme agent.
     agentDraft ? JSON.stringify(agentDraft) : null,
     shared ? 1 : 0,

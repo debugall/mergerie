@@ -22,6 +22,7 @@ describe('Pipelines — l’éditeur à l’écran', { skip: dispo ? false : MSG
 
   before(async () => {
     app = await startApp();
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
     const repo = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'app-')));
     const r1 = (await app.api('POST', '/api/repos', { url: repo.url, project: 'grp/paiement' })).body.id;
     await app.api('POST', '/api/repos', { url: repo.url, project: 'grp/facturation' });

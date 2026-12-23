@@ -32,12 +32,14 @@ function corpsGitLocal(f) {
    stockés en chemins absolus et la modale se pilote en « répertoire + noms de projets » —
    c'est la relecture d'`openLocalTaskEdit`, sans l'identifiant. Aucune branche ici : rien à
    décaler, les dossiers sont ceux qu'on veut retraiter. */
-async function dupliquerLocalTask(id) {
+async function dupliquerLocalTask(id, { rejeu = false } = {}) {
   const f = $('#taskForm');
   f.reset(); resetTaskFiles();
   const d = await api(`/local-tasks/${id}`);
   const t = d.task;
   editingTaskId = null; launchAfterCreate = false;
+  // Un rejeu (`rejeu.js`) : chaque dossier git repart, sur une branche neuve, du commit où l'original était.
+  rejeuEnCours = rejeu ? { kind: 'local', shas: new Map((t.dirs || []).filter((x) => x.start_sha).map((x) => [x.path, x.start_sha])) } : null;
   taskKind = 'local';
   await loadLocalRoots();
   const paths = (t.dirs || []).map((x) => x.path);
@@ -57,8 +59,15 @@ async function dupliquerLocalTask(id) {
   cliPreselection = t.cli_id || '';    // le binaire fait partie de ce qu'on copie
   if (f.session_id) f.session_id.value = '';
   await relireGitLocal(f, t);
-  $('#taskModalTitle').textContent = tr('task.duplicate.title-local');
-  infoDuplication(false, (d.images && d.images.length) || 0);
+  if (rejeu) {
+    // Sans branche, le dossier coderait là où il est : le rejeu en pose une, toujours.
+    if (f.branch) f.branch.value = brancheRejeu(null, t.branch || `replay-${t.id}`);
+    majGitLocal('local');
+    await recopierPiecesInitiales('local', d.images);
+  }
+  $('#taskModalTitle').textContent = tr(rejeu ? 'task.replay.title-local' : 'task.duplicate.title-local');
+  if (rejeu) infoRejeu(t.dirs, taskNewImages.length);
+  else infoDuplication(false, (d.images && d.images.length) || 0);
   boutonsCreation();
   showTaskModal();
   f.prompt.focus();
@@ -85,6 +94,7 @@ async function openLocalTaskEdit(id) {
   const d = await api(`/local-tasks/${id}`);
   const t = d.task;
   editingTaskId = id; launchAfterCreate = false;
+  preselectionnerChantierDe((localTasks || []).find((x) => x.id === Number(id)));
   taskKind = 'local';
   await loadLocalRoots();
   const paths = (t.dirs || []).map((x) => x.path);
@@ -111,6 +121,7 @@ async function openLocalTaskEdit(id) {
   $('#taskSubmit').innerHTML = `<svg class="ico"><use href="#i-save"/></svg>${tr('ui.save')}`;
   $('#taskSubmitOnly').hidden = true;   // on modifie une session existante : rien à créer
   showTaskModal();
+  majChampConnaissance(t);   // après l'ouverture, qui la remet à vide
   f.prompt.focus();
 }
 
@@ -126,6 +137,8 @@ async function openQuestionEdit(id) {
   applyKindToModal('ask');
   f.prompt.value = q.prompt || '';
   if (f.label) f.label.value = q.label || '';
+  if (f.ask_questions) f.ask_questions.checked = !!q.ask_questions;
+  preselectionnerChantierDe(q);
   $('#taskModalTitle').textContent = tr('ask.edit-title');
   $('#taskExistingImgs').textContent = '';
   setTaskPieces('ask', d.images);       // le codage libre joint des fichiers lui aussi
@@ -140,9 +153,12 @@ function closeTaskModal() {
   // sinon le submit suivant (session non lancée, modale de convergence à la place).
   editingTaskId = null; launchAfterCreate = false;
   oublierJetonsDepots();   // les lignes posées par les jetons de CETTE demande ne concernent pas la suivante
+  oublierRejeu();          // le commit de départ d'un rejeu ne vaut que pour SA fenêtre
   $('#taskModal').hidden = true;
   $('#taskSubmitOnly').hidden = true;
   $('#taskSubmit').innerHTML = `<svg class="ico"><use href="#i-save"/></svg>${tr('ui.save')}`;
+  // « local » n'est qu'une saveur de la fenêtre : la liste, elle, est celle du codage.
+  if (taskKind === 'local') taskKind = 'code';
   retourOngletRecurrence();
 }
 
@@ -241,7 +257,7 @@ $('#taskJiraFetch') && $('#taskJiraFetch').addEventListener('click', async () =>
     f.prompt.focus();
   } catch (e) { $('#taskJiraStatus').textContent = ''; toast(explainError(e.message), true); }
 });
-$('#btnNewTask').addEventListener('click', () => (taskKind === 'recur' ? nouvelleRecurrence('code') : openTaskModal(taskKind))
+$('#btnNewTask').addEventListener('click', () => (taskKind === 'recur' ? nouvelleRecurrence('code') : openTaskModal(saveurNouvelleSession()))
   .catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true)));
 /* Le champ « reprendre une session » : la mise en garde s'affiche dès qu'on saisit quelque
    chose. Elle vit sinon dans une info-bulle, qui ne s'ouvre pas toute seule — or c'est
@@ -294,6 +310,9 @@ $('#taskForm').addEventListener('submit', async (e) => {
   // ET lancé. Le serveur continue de recevoir des CHEMINS absolus : c'est la saisie
   // qui a changé, pas le contrat — les sessions déjà enregistrées restent lisibles.
   if (taskKind === 'local') {
+    // Les jetons `&&projet` ont posé les dossiers : l'agent ne les lit pas, comme en codage.
+    const promptLocal = retirerJetonsDepots(f.prompt.value);
+    if (!promptLocal) { signalerChamp(f.prompt, tr('task.jeton.prompt-vide')); return; }
     const picks = [...new Set(localPicks.map((p) => String(p || '').trim()).filter(Boolean))];
     let dirs = [];
     try {
@@ -320,12 +339,14 @@ $('#taskForm').addEventListener('submit', async (e) => {
       if (editingTaskId) {
         await busy(btn, () => api(`/local-tasks/${editingTaskId}`, { method: 'PUT', body: {
           label: f.label ? f.label.value : '',
-          prompt: f.prompt.value, dirs, files: fichiers,
+          prompt: promptLocal, dirs, files: fichiers,
           session_id: f.session_id ? f.session_id.value : '',
           ask_questions: f.ask_questions ? f.ask_questions.checked : false,
           plan_first: f.plan_first ? f.plan_first.checked : false,
           commune: f.commune && !$('#taskCommuneRow').hidden ? f.commune.checked : false,
           cli_id: f.cli_id ? f.cli_id.value : '',
+          workspace_uid: chantierChoisi(),   // le champ « Chantier » : câblé dans les trois envois
+          knowledge_agent_uid: connaissanceChoisie(),   // la connaissance jointe : idem
           ...corpsGitLocal(f),
         } }));
         await majProgrammationEdition(f, `/local-tasks/${editingTaskId}/schedule`, programmeA);
@@ -335,7 +356,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
       }
       const created = await busy(btn, () => api('/local-tasks', { method: 'POST', body: {
         label: f.label ? f.label.value : '',
-        prompt: f.prompt.value, dirs, files: fichiers, session_id: f.session_id ? f.session_id.value : '',
+        prompt: promptLocal, dirs, files: fichiers, session_id: f.session_id ? f.session_id.value : '',
         ask_questions: f.ask_questions ? f.ask_questions.checked : false,
         plan_first: f.plan_first ? f.plan_first.checked : false,   // « Planifier d'abord » : câblée ici aussi
         commune: f.commune && !$('#taskCommuneRow').hidden ? f.commune.checked : false,   // « Un seul agent » : idem
@@ -344,7 +365,10 @@ $('#taskForm').addEventListener('submit', async (e) => {
         shared: f.shared ? f.shared.checked : false,
         cli_id: f.cli_id ? f.cli_id.value : '',   // le binaire : câblé ici aussi, même raison
         skills: skillsChoisis(),                  // les skills cochés : idem, la liste s'affiche aussi hors dépôt
+        workspace_uid: chantierChoisi(),          // le chantier : idem
+        knowledge_agent_uid: connaissanceChoisie(),   // la connaissance jointe : idem
         ...corpsGitLocal(f),                      // branche, message, push, MR, convergence : idem
+        replays: replaysLocaux(dirs),             // un rejeu : le commit d'où chaque dossier repart
       } }));
       if (programmeA) {
         await api(`/local-tasks/${created.id}/schedule`, { method: 'PUT', body: { at: programmeA } });
@@ -369,7 +393,10 @@ $('#taskForm').addEventListener('submit', async (e) => {
     const body = {
       prompt: f.prompt.value, label: f.label ? f.label.value : '', files: taskNewImages,
       shared: f.shared ? f.shared.checked : false,
+      ask_questions: f.ask_questions ? f.ask_questions.checked : false,
+      workspace_uid: chantierChoisi(),
     };
+    if (!editingTaskId && chantierSelectionActive) body.chantier_selection = chantierSelectionActive;
     try {
       if (editingTaskId) {
         await busy(btn, () => api(`/questions/${editingTaskId}`, { method: 'PUT', body }));
@@ -390,7 +417,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
      demande qui n'en contient que des jetons n'a rien à lui dire — on le signale sous le champ. */
   const promptEnvoye = retirerJetonsDepots(f.prompt.value);
   if (!promptEnvoye) { signalerChamp(f.prompt, tr('task.jeton.prompt-vide')); return; }
-  const targets = readTargetRows();
+  const targets = ciblesAvecRejeu(readTargetRows());   // un rejeu : chaque cible emporte son commit de départ
   if (!targets.length) { toast(tr('toast.selectionne-au-moins-un-projet'), true); return; }
   /* LA BRANCHE DE TRAVAIL EST OBLIGATOIRE EN CODAGE, et on le dit SOUS le champ concerné.
      Le serveur la refusait vide, le client envoyait quand même, et un toast rouge annonçait
@@ -449,6 +476,10 @@ $('#taskForm').addEventListener('submit', async (e) => {
     shared: f.shared ? f.shared.checked : false,
     files: taskNewImages,
     targets,
+    // Le chantier : un rattachement manuel, à la création comme à l'édition.
+    workspace_uid: chantierChoisi(),
+    // La connaissance d'un agent de domaine, jointe à une session ordinaire ; ignorée pour un run d'agent.
+    knowledge_agent_uid: connaissanceChoisie(),
     // Projets liés en lecture seule : codage seulement — une exploration n'en a pas l'usage.
     context_repos: taskKind === 'code' ? readCtxRepoRows() : undefined,
   };

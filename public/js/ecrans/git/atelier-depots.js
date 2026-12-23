@@ -69,8 +69,8 @@ async function atelierOuvrir() {
   if (!atlDepotCourant()) [ATL.rootId, ATL.projet] = [atlDepots[0].rootId, atlDepots[0].projet];
   atlDepotsMemoriser();
   atlDepotsRendre();
-  // Revenir au sous-onglet relit l'état : on a pu commiter dans un terminal entre-temps.
-  atlCharger({ silencieux: !!ATL.etat });
+  // Revenir au sous-onglet montre ce qu'on y avait laissé ; un commit fait ailleurs se voit au retour dans la fenêtre, ou par ↻.
+  if (ATL.etat) atlRendre(); else atlCharger();
   atlResumesLire();
 }
 
@@ -112,7 +112,10 @@ function atlDepotsRendre() {
 
 function atlVueSauver() {
   const d = atlDepotCourant(); if (!d) return;
-  d.vue = { onglet: ATL.onglet, choisis: [...ATL.choisis], fichier: ATL.fichier, message: ATL.message, filtre: ATL.filtre, recherche: atlRechVue() };
+  /* CE QUE LE DÉPÔT MONTRAIT, ONGLET PAR ONGLET : le fichier ouvert dans Fichiers, le commit de l'Historique, la
+     comparaison, le stash, la ligne trouvée. Revenir sur ce dépôt rouvre tout là où on l'avait laissé. */
+  d.vue = { onglet: ATL.onglet, choisis: [...ATL.choisis], fichier: ATL.fichier, message: ATL.message, filtre: ATL.filtre, recherche: atlRechVue(),
+    arbre: atlArbVue(), log: atlLogVue(), cmp: atlCmpVue(), stash: atlStashVue() };
 }
 function atlDepotAller(cle) {
   const d = atlDepots.find((x) => atlCle(x.rootId, x.projet) === cle);
@@ -121,14 +124,16 @@ function atlDepotAller(cle) {
   atlVueSauver();
   const v = d.vue || {};
   ATL.rootId = d.rootId; ATL.projet = d.projet;
-  ATL.etat = null; ATL.mergerOuvert = false;
+  // Déjà lu : il revient tel qu'on l'a laissé, sans relecture (↻ la demande).
+  const lu = ATL_CACHE.get(cle);
+  ATL.etat = (lu && lu.etat) || null; ATL.mergerOuvert = false; ATL.tirerOuvert = false;
   ATL.onglet = v.onglet || ATL.onglet || 'modifs';
   ATL.choisis = new Set(v.choisis || []); ATL.fichier = v.fichier || null;
-  ATL.message = v.message || ''; ATL.filtre = v.filtre || '';
-  atlStashReinit(); atlLogReinit(); atlArbReinit(); atlChronoReinit(); atlRechReinit(v.recherche);
+  ATL.message = v.message || ''; ATL.filtre = v.filtre || ''; ATL.messageOp = null;
+  atlStashReinit(v.stash); atlLogReinit(v.log); atlArbReinit(v.arbre); atlChronoReinit(); atlSmReinit(); atlRechReinit(v.recherche); atlCmpReinit(v.cmp);
   atlDepotsMemoriser();
   atlDepotsRendre();
-  atlCharger();
+  if (ATL.etat) atlRendre(); else atlCharger();
 }
 function atlDepotOuvrir(rootId, projet) {
   const cle = atlCle(rootId, projet);
@@ -147,7 +152,7 @@ function atlDepotFermer(cle) {
   const voisin = atlDepots[i] || atlDepots[i - 1];
   ATL.projet = ''; ATL.etat = null;
   if (voisin) { atlDepotAller(atlCle(voisin.rootId, voisin.projet)); return; }
-  ATL.choisis.clear(); ATL.fichier = null; ATL.message = ''; ATL.filtre = '';
+  ATL.choisis.clear(); ATL.fichier = null; ATL.message = ''; ATL.filtre = ''; ATL.messageOp = null;
   atlDepotsMemoriser();
   atlDepotsRendre();
   $('#atlCorps').innerHTML = emptyState({ icon: 'branch', title: esc(tr('git.atelier.depot.none')), text: esc(tr('git.atelier.depot.none-text')) });
@@ -284,6 +289,14 @@ document.addEventListener('keydown', (e) => {
   if ($$('.modal').some((m) => !m.hidden) || $('#atlFenetre .combo-options:not([hidden])')) return;
   atlFenetreFermer();
 });
+/* La barre des dépôts est figée en haut (git-atelier.css) : sa hauteur, qui change quand elle passe à la ligne, cale
+   le volet de détail juste en dessous. */
+if (window.ResizeObserver && $('#atlDepots')) {
+  new ResizeObserver(() => {
+    const zone = $('#atlZone'); const barre = $('#atlDepots');
+    if (zone && barre) zone.style.setProperty('--atl-depots-h', `${barre.offsetHeight}px`);
+  }).observe($('#atlDepots'));
+}
 // Les pastilles de l'en-tête dès le chargement, si des dépôts étaient ouverts la dernière fois.
 // (Une seule lecture : la relance des 30 s ne repart que si la zone est visible.)
 setTimeout(() => { atlDepotsLire(); if (atlDepots.length) atlResumesLire(); }, 0);

@@ -40,7 +40,10 @@ function delaiDemande(res, tentative) {
   return Math.min(ATTENTE_MAX_MS, 1000 * 2 ** tentative);   // sans indication : 1 s, 2 s, 4 s
 }
 function requeteBrute(url, { method = 'GET', headers = {}, body = null } = {}) {
+  const sortie = require('../core/sortie');
   return new Promise((resolve, reject) => {
+    // P7 : l'hôte sous la politique ; P8 : un jeton refusé n'est pas réessayé en boucle.
+    try { sortie.controler(url, 'jira'); sortie.avantRequete(url, headers); } catch (e) { reject(e); return; }
     const u = new URL(url);
     const lib = u.protocol === 'http:' ? http : https;
     const req = lib.request({
@@ -49,7 +52,10 @@ function requeteBrute(url, { method = 'GET', headers = {}, body = null } = {}) {
     }, (res) => {
       let data = '';
       res.on('data', (c) => { data += c; });
-      res.on('end', () => resolve({ status: res.statusCode, statusText: res.statusMessage || '', body: data, headers: res.headers || {} }));
+      res.on('end', () => {
+        sortie.apresRequete(url, headers, res.statusCode || 0);
+        resolve({ status: res.statusCode, statusText: res.statusMessage || '', body: data, headers: res.headers || {} });
+      });
     });
     req.on('error', reject);
     req.setTimeout(15000, () => { req.destroy(new Error('timeout Jira (15 s)')); });
@@ -1072,6 +1078,7 @@ async function transitionIssue(cfg, key, transitionId) {
    le token vers l'URL signée). Bufferisé, borné en taille (les pièces jointes sont modestes). */
 function requestBinary(url, headers, { maxBytes = 25 * 1024 * 1024, redirects = 4 } = {}) {
   return new Promise((resolve, reject) => {
+    try { require('../core/sortie').controler(url, 'jira'); } catch (e) { reject(e); return; }   // P7
     const u = new URL(url);
     const lib = u.protocol === 'http:' ? http : https;
     const req = lib.request({

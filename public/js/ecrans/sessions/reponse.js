@@ -227,7 +227,11 @@ function questionsLecture(t, tg) {
    écrit des retours, et DEUX gestes : « Régénérer le plan » les renvoie à la même session, qui
    rend un plan réécrit et attend encore ; « Approuver et coder » la fait coder — avec la remarque,
    s'il y en a une. Autant de tours de retours qu'il faut avant d'approuver. */
+/* Le plan d'une unité déjà approuvé, qui attend que le job précédent de la session ait fini : on le
+   dit, à la place des boutons (dossiers hors dépôt comme dépôts). */
+const planApprouveEnFileHtml = () => `<p class="field-note plan-en-file" role="status">${svgIco('clock')} ${esc(tr('task.plan.approved-queued'))}</p>`;
 function planForm(t, tg) {
+  if (tg.approbation_en_file) return planApprouveEnFileHtml();
   return `<div class="mr-create followup plan-approve" data-planform="${tg.id}">
     <button type="button" class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('task.btn.read-plan'))}</button>
     <textarea class="plan-remark" placeholder="${esc(tr('task.plan.remark-ph'))}"></textarea>
@@ -261,6 +265,8 @@ function questionsForm(t, tg, route) {
         <div class="q-question">${esc(q.question)}</div>
         ${q.context ? `<div class="q-context muted">${esc(q.context)}</div>` : ''}
         ${field}
+        ${/* UNE RÉPONSE QUI VAUT POUR LA SUITE : elle devient une décision du chantier, transmise aux sessions suivantes. */''}
+        ${(t.chantiers || []).length ? `<label class="inline-check q-garder"><input type="checkbox" class="q-garder-box" /> <span>${esc(tr('chantier.ui.garder-decision'))}</span></label>` : ''}
       </div>`;
   }).join('');
   return `<div class="questions-box" data-qtask="${t.id}" data-qtarget="${tg.id}" data-qroute="${esc(route)}">
@@ -369,7 +375,8 @@ document.addEventListener('click', async (e) => {
 });
 
 function wireTaskActions() {
-  const on = (sel, fn) => $$(`#taskList ${sel}`).forEach((b) => b.addEventListener('click', () => fn(b)));
+  /* Les cartes hors dépôt partagent la liste (`[data-local]`) et ont leurs propres gestes (`wireLocalTasks`). */
+  const on = (sel, fn) => $$(`#taskList ${sel}`).filter((b) => !b.closest('[data-local]')).forEach((b) => b.addEventListener('click', () => fn(b)));
 
   /* `loadTasks()` sans attendre le prochain sondage : le serveur a déjà soldé l'échec à la mise
      en file, la carte doit cesser d'afficher « erreur » dans la seconde où l'on clique. */
@@ -457,6 +464,7 @@ function wireTaskActions() {
   on('[data-tedit]', (b) => openTaskEdit(Number(b.dataset.tedit)).catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true)));
   on('[data-tchaine-ajout]', (b) => openTaskEdit(Number(b.dataset.tchaineAjout), { chaine: true }).catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true)));
   on('[data-tcopy]', (b) => dupliquerTask(Number(b.dataset.tcopy)).catch((e) => toast(explainError(e.message), true)));
+  on('[data-treplay]', (b) => rejouerTask(Number(b.dataset.treplay)).catch((e) => toast(explainError(e.message), true)));
   on('[data-tmd]', (b) => openTaskMd(Number(b.dataset.tmd)));
   on('[data-tcode]', (b) => coderDepuisExploration(Number(b.dataset.tcode)));
   on('[data-tgjira]', async (b) => {
@@ -683,7 +691,7 @@ function wireTaskActions() {
 
 /* RÉPONDRE AUX QUESTIONS DE L'AGENT — délégué au document, et pas à une liste.
    Le même formulaire est rendu à TROIS endroits : la ligne d'un projet de codage et la carte
-   d'une exploration (dans `#taskList`), et la ligne d'un dossier hors dépôt (dans `#localList`).
+   d'une exploration, et la ligne d'un dossier hors dépôt — toutes dans `#taskList`.
    Câblé sur la première liste seulement, le bouton du hors dépôt ne faisait rien du tout : on
    répondait à tout, on cliquait, et il ne se passait rien — pas même un message d'erreur. La
    route voyage déjà dans `data-qroute`, il n'y avait donc rien à savoir de plus ici. */
@@ -730,8 +738,9 @@ document.addEventListener('click', async (e) => {
     if (!answers[qid]) missing = true;
   });
   if (missing) { toast(tr('task.questions.fill-all'), true); return; }
+  const keep = $$('.q-item', box).filter((item) => item.querySelector('.q-garder-box:checked')).map((item) => item.dataset.qid);
   try {
-    await busy(b, () => api(box.dataset.qroute, { method: 'POST', body: { answers } }));
+    await busy(b, () => api(box.dataset.qroute, { method: 'POST', body: { answers, keep } }));
     // Feedback immédiat : on remplace le formulaire par un état « reprise en cours »
     // sans attendre le prochain rechargement (le projet est déjà passé en running côté serveur).
     box.classList.add('resuming');

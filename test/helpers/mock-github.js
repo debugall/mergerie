@@ -11,6 +11,7 @@ const http = require('http');
 function freshState() {
   return {
     token: 'gh-test-token',
+    userHeaders: {},         // en-têtes de GET /user : x-oauth-scopes, github-authentication-token-expiration
     repos: [],               // [{ id, full_name, clone_url, ssh_url, default_branch }]
     pulls: {},               // project -> [pr]
     prCommits: {},           // `${project}#${number}` -> [{ sha }] rendus par /pulls/:n/commits (le plus ancien d'abord)
@@ -25,6 +26,10 @@ function freshState() {
     resolvedThreads: {},     // `${project}#${n}` -> Set(rootId) — l'état « résolu », GraphQL seulement
     checkRuns: {},           // sha -> [{ status, conclusion, html_url }]
     statuses: {},            // sha -> [{ state, target_url }]
+    jobLogs: {},             // id de job Actions -> texte brut ; servi par une redirection vers un stockage signé
+    workflows: {},           // project -> [{ id, name, path, state, dispatch }] ; `dispatch` faux → 422 au déclenchement
+    dispatches: [],          // { project, workflow, ref, inputs } déclenchés
+    blobAuth: [],            // l'en-tête Authorization reçu par ce stockage (il ne doit jamais y arriver)
     issueComments: {},       // `${project}#${n}` -> [comment]
     reactions: {},           // `${project}#${n}` -> { '+1': n } rendus par /issues (liste)
     issueReactions: {},      // `${project}#${n}` -> [{ id, content, user:{ login } }] (/issues/:n/reactions)
@@ -70,6 +75,15 @@ function paged(res, req, query, arr) {
 const prState = (pr) => (pr.merged ? 'closed' : pr.state);
 
 function handle(req, res, pathname, query, body) {
+  /* Le stockage signé où GitHub redirige le journal d'un job : un autre « hôte », qui ne doit pas voir
+     le jeton : servi avant le contrôle d'authentification, et l'en-tête reçu est noté. */
+  const blob = /^\/blob\/job-(\d+)\.txt$/.exec(pathname);
+  if (blob) {
+    state.blobAuth.push(req.headers.authorization || null);
+    if (query.get('sig') !== 'ok' || !(blob[1] in state.jobLogs)) return json(res, 403, { message: 'signature' });
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end(state.jobLogs[blob[1]]);
+  }
   // Authentification (Bearer) et User-Agent : sans lui, GitHub répond 403 en vrai.
   const auth = req.headers.authorization || '';
   if (auth !== `Bearer ${state.token}`) return json(res, 401, { message: 'Bad credentials' });
@@ -81,7 +95,10 @@ function handle(req, res, pathname, query, body) {
     if (pathname.includes(frag)) return json(res, err.status || 500, err.body || { message: 'boom' });
   }
 
-  if (pathname === '/user') return json(res, 200, { login: 'testeur', id: 1 });
+  if (pathname === '/user') {
+    res.writeHead(200, { 'Content-Type': 'application/json', ...state.userHeaders });
+    return res.end(JSON.stringify({ login: 'testeur', id: 1 }));
+  }
   /* GraphQL, réduit à ce que le client demande : les fils de review d'une PR (id, résolu,
      premier commentaire) et les deux mutations de résolution. L'id de fil est `T<rootId>`. */
   if (pathname === '/graphql' && req.method === 'POST') {
@@ -285,6 +302,46 @@ function handle(req, res, pathname, query, body) {
     return json(res, 201, c);
   }
 
+  // --- Gestes Actions : relancer un job, les jobs en échec d'un run, annuler un run, déclencher un workflow ---
+  const checksDe = () => Object.values(state.checkRuns).flat();
+  const duRun = (c, run) => new RegExp(`/actions/runs/${run}/`).test(String(c.html_url || ''));
+  mm = /^\/actions\/jobs\/(\d+)\/rerun$/.exec(rest);
+  if (mm && req.method === 'POST') {
+    const c = checksDe().find((x) => String(x.id) === mm[1]);
+    if (!c) return json(res, 404, { message: 'Not Found' });
+    Object.assign(c, { status: 'queued', conclusion: null });
+    return json(res, 201, {});
+  }
+  mm = /^\/actions\/runs\/(\d+)\/(rerun-failed-jobs|cancel)$/.exec(rest);
+  if (mm && req.method === 'POST') {
+    const cs = checksDe().filter((c) => duRun(c, mm[1]));
+    if (!cs.length) return json(res, 404, { message: 'Not Found' });
+    for (const c of cs) {
+      if (mm[2] === 'rerun-failed-jobs' && ['failure', 'cancelled', 'timed_out'].includes(c.conclusion)) Object.assign(c, { status: 'queued', conclusion: null });
+      if (mm[2] === 'cancel' && c.status !== 'completed') Object.assign(c, { status: 'completed', conclusion: 'cancelled' });
+    }
+    return json(res, mm[2] === 'cancel' ? 202 : 201, {});
+  }
+  if (rest === '/actions/workflows' && req.method === 'GET') {
+    const ws = state.workflows[project] || [];
+    return json(res, 200, { total_count: ws.length, workflows: ws });
+  }
+  mm = /^\/actions\/workflows\/([^/]+)\/dispatches$/.exec(rest);
+  if (mm && req.method === 'POST') {
+    const id = decodeURIComponent(mm[1]);
+    const w = (state.workflows[project] || []).find((x) => String(x.id) === id || x.path.endsWith(`/${id}`));
+    if (!w) return json(res, 404, { message: 'Not Found' });
+    if (!w.dispatch) return json(res, 422, { message: "Workflow does not have 'workflow_dispatch' trigger" });
+    state.dispatches.push({ project, workflow: String(w.id), ref: body.ref, inputs: body.inputs });
+    return json(res, 204, null);
+  }
+  // --- Journal d'un job Actions : 302 vers le stockage signé ---
+  mm = /^\/actions\/jobs\/(\d+)\/logs$/.exec(rest);
+  if (mm && req.method === 'GET') {
+    if (!(mm[1] in state.jobLogs)) return json(res, 404, { message: 'Not Found' });
+    res.writeHead(302, { Location: `${state.base}/blob/job-${mm[1]}.txt?sig=ok` });
+    return res.end();
+  }
   // --- CI d'un commit : check-runs et statut combiné ---
   mm = /^\/commits\/([^/]+)\/check-runs$/.exec(rest);
   if (mm && req.method === 'GET') return json(res, 200, { total_count: (state.checkRuns[mm[1]] || []).length, check_runs: state.checkRuns[mm[1]] || [] });

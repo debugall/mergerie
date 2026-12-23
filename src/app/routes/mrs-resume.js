@@ -9,6 +9,9 @@ const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const notes = require('../../notes/notes');
+const chantiers = require('../../notes/chantiers');
+const decisionsChantier = require('../../notes/chantiers-decisions');
+const rejets = require('../../review/rejets');
 const jobs = require('../../jobs');
 const reviewer = require('../../review/reviewer');
 const pouce = require('../../review/pouce');
@@ -19,7 +22,7 @@ const agentpass = require('../../agent/pass');
 const path = require('path');
 const fs = require('fs');
 const { mrById, readFileSafe, wrap } = require('../http');
-const { forgeIdentite, forgeUsername } = require('../lib/forge-identite');
+const { forgeUsername, mesIdentites } = require('../../data/forge-identite');
 const { passesPayload } = require('../lib/partage');
 const { targetById } = require('../lib/sessions');
 const { dernieresVerificationsParMr } = require('../lib/verifications');
@@ -62,7 +65,7 @@ app.get('/api/mrs/:id/stale-commits', wrap(async (req, res) => {
   } catch { res.json({ known: false, count: 0, commits: [] }); }
 }));
 app.get('/api/mrs/:id/versions', wrap((req, res) => {
-  const rows = db.prepare(`SELECT version, note_value, reviewed_sha, kind, created_at, instruction, findings_check,
+  const rows = db.prepare(`SELECT version, note_value, reviewed_sha, kind, created_at, instruction, findings_check, workspace_dismissed_json, duration_ms,
     n_new, n_persistent, n_resolved, n_disappeared
     FROM review_version WHERE mr_id = ? ORDER BY version DESC`).all(Number(req.params.id));
   res.json(rows.map((v) => ({
@@ -71,8 +74,11 @@ app.get('/api/mrs/:id/versions', wrap((req, res) => {
     sha: v.reviewed_sha ? String(v.reviewed_sha).slice(0, 8) : null,
     kind: v.kind,
     created_at: v.created_at,
+    duration_ms: v.duration_ms == null ? null : v.duration_ms,
     instruction: v.instruction || null,   // demande à l'origine d'une régénération
     findings_check: v.findings_check || null,   // constats contrôlés avant la note, ou brouillon non vérifié
+    // Les constats écartés par une décision de chantier à cette passe : le rapport les compte et mène au chantier.
+    ecartes_chantier: (() => { try { return JSON.parse(v.workspace_dismissed_json || '[]'); } catch { return []; } })(),
     // Delta de résolution (renseigné dès la 2e passe) pour le bandeau du rapport.
     resolution: v.n_resolved == null ? null
       : { resolved: v.n_resolved, persistent: v.n_persistent, new: v.n_new, disappeared: v.n_disappeared },
@@ -85,7 +91,11 @@ app.get('/api/mrs/:id/findings', wrap((req, res) => {
   const version = req.query.v
     ? Number(req.query.v)
     : (db.prepare('SELECT MAX(version) v FROM finding WHERE mr_id = ?').get(id) || {}).v;
-  if (!version) return res.json({ version: null, findings: [] });
+  // Les chantiers actifs de la MR : un constat y porte « Pas d'accord — retenir pourquoi ».
+  const ch = chantiers.indexActifsListes().de('mr', id);
+  // Les rejets en cours : un constat rejeté porte « Rejeté — Annuler » au lieu de « Rejeter ».
+  const rj = rejets.lister(id).map((r) => ({ uid: r.uid, fingerprint: r.fingerprint, file: r.file, title: r.title, reason: r.reason, author: r.author, created_at: r.created_at }));
+  if (!version) return res.json({ version: null, findings: [], chantiers: ch, rejets: rj });
   const rows = db.prepare(`SELECT fingerprint, file, line, severity, title, status
     FROM finding WHERE mr_id = ? AND version = ?
     ORDER BY CASE status WHEN 'new' THEN 0 WHEN 'persistent' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,
@@ -102,7 +112,22 @@ app.get('/api/mrs/:id/findings', wrap((req, res) => {
   res.json({
     version,
     findings: rows.map((r) => ({ ...r, since: depuis[r.fingerprint] || version })),
+    chantiers: ch,
+    rejets: rj,
   });
+}));
+/* REJETER UN CONSTAT, sur toute merge request : la raison est obligatoire. `chantier` (facultatif, décoché par
+   défaut à l'écran) le garde AUSSI comme décision des chantiers de la MR — elle vaut alors pour leurs autres MR. */
+app.post('/api/mrs/:id/findings/reject', wrap((req, res) => {
+  const id = Number(req.params.id);
+  const b = req.body || {};
+  const r = rejets.rejeter(id, b);
+  const decisions = b.chantier ? decisionsChantier.depuisConstat(id, { ...b, reason: r.reason }) : [];
+  res.json({ ok: true, rejet: r, decisions });
+}));
+app.delete('/api/mrs/:id/findings/reject/:uid', wrap((req, res) => {
+  rejets.annuler(Number(req.params.id), req.params.uid);
+  res.json({ ok: true });
 }));
 // Contenu d'une version précise (pour relire une review antérieure).
 app.get('/api/mrs/:id/versions/:v', wrap((req, res) => {
@@ -116,6 +141,8 @@ app.get('/api/mrs/:id/versions/:v', wrap((req, res) => {
     entities: entitesRevue.lire(v.md_path),
     note10: v.note_value == null ? null : Math.round(v.note_value * 100) / 10,
     created_at: v.created_at,
+    duration_ms: v.duration_ms == null ? null : v.duration_ms,
+    sha: v.reviewed_sha ? String(v.reviewed_sha).slice(0, 8) : null,
   });
 }));
 app.post('/api/mrs/:id/modify', wrap((req, res) => {
@@ -283,12 +310,7 @@ app.post('/api/mrs/:id/publish-review-link', wrap(async (req, res) => {
    démarrage — jamais depuis `/status`, qui est sondé toutes les deux secondes. Un échec n'est
    pas une erreur : la réponse est vide, et le filtre ne s'affiche simplement pas. */
 app.get('/api/me', wrap(async (req, res) => {
-  const cfg = getConfig();
-  const out = {};
-  if (cfg.gitlab_url && cfg.access_token) out.gitlab = await forgeIdentite('gitlab');
-  if (cfg.github_token) out.github = await forgeIdentite('github');
-  for (const k of Object.keys(out)) delete out[k].at;
-  res.json(out);
+  res.json(await mesIdentites());
 }));
 // Liste les discussions (commentaires) de la MR : inline (avec position) + générales.
 app.get('/api/mrs/:id/discussions', wrap(async (req, res) => {
@@ -409,7 +431,8 @@ app.get('/api/mrs-ci', wrap(async (req, res) => {
   const ids = String(req.query.ids || '').split(',').map((x) => Number(x)).filter((x) => Number.isFinite(x) && x > 0).slice(0, 60);
   const out = {};
   if (demoMode.isDemo()) {
-    ids.forEach((id, i) => { out[id] = { state: ['success', 'failed', 'running', 'success'][i % 4], url: null, label: '', coverage: [83.4, 61, null, 92.7][i % 4] }; });
+    // L'état suit l'id (`demo/ci.js`) : le même que le détail ouvert depuis le badge.
+    ids.forEach((id) => { out[id] = require('../../demo/ci').badge({ id }); });
     return res.json(out);
   }
   const cfg = getConfig();

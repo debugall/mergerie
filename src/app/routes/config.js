@@ -1,11 +1,13 @@
 'use strict';
 /* Les réglages : les lire sans leurs secrets (/api/footer, GET /api/config), les écrire (PUT), et le souvenir des tests de connexion.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
+const jetons = require('../../data/jetons');
 const { app } = require('../app');
 const db = require('../../db');
 const datasync = require('../../data/datasync');
 const approbation = require('../../data/approbation');
 const configModule = require('../../data/config');
+const politique = require('../../core/politique');
 const { getConfig, updateConfig } = configModule;
 const i18n = require('../../core/i18n');
 const { wrap } = require('../http');
@@ -191,16 +193,21 @@ app.get('/api/config', wrap((req, res) => {
   const scopes = {};
   for (const champ of Object.keys(c)) scopes[champ] = configModule.destinationDe(champ);
   /* LES RÉGLAGES D'AUTOMATISME QUI ATTENDENT : changés par la synchro, pas encore vus ici. */
+  /* Calculée sur la configuration BRUTE : la politique de l'organisation ne se fait pas approuver. */
+  const brute = configModule.configBrute();
   const autoApproval = {
-    pending: !approbation.configApprouvee(c),
+    pending: !approbation.configApprouvee(brute),
     before: approbation.configApprouveeAvant(),
-    signature: approbation.signature(approbation.empreinteConfig(c)),
+    signature: approbation.signature(approbation.empreinteConfig(brute)),
   };
   /* LE TEXTE QUI PART QUAND UN GABARIT EST VIDE : celui de la langue configurée, montré en grisé
      dans le champ et recopié par « Rétablir le défaut ». */
   const promptDefaults = {};
   for (const champ of prompts.FIELDS) promptDefaults[champ] = prompts.gabarit(champ, { language: c.language });
-  res.json({ ...sansSecrets(c), scopes, auto_approval: autoApproval, prompt_defaults: promptDefaults });
+  /* CE QUE LA POLITIQUE DE L'ORGANISATION IMPOSE : l'écran grise ces champs et le dit. */
+  const pol = politique.etat();
+  const policy = pol.etat === 'appliquee' ? { version: pol.version, imposes: politique.imposes(), agents_securises: politique.agentsSecurises(), verifs_auto_interdites: politique.verifsAutoInterdites() } : null;
+  res.json({ ...sansSecrets(c), scopes, auto_approval: autoApproval, prompt_defaults: promptDefaults, policy });
 }));
 /* « Tester » le binaire sem de la carte des entités : il répond, et c'est bien celui d'Ataraxy Labs
    (GNU Parallel installe aussi un `sem`). Le chemin tapé, pas encore enregistré : même confiance que
@@ -216,7 +223,7 @@ app.get('/api/conn-tests', wrap((req, res) => {
   }
   res.json(out);
 }));
-app.put('/api/config', wrap((req, res) => {
+app.put('/api/config', wrap(async (req, res) => {
   const patch = { ...req.body };
   // ne pas écraser un secret si le front renvoie le masque
   if (patch.access_token === '***') delete patch.access_token;
@@ -224,7 +231,11 @@ app.put('/api/config', wrap((req, res) => {
   if (patch.github_token === '***') delete patch.github_token;
   if (patch.confluence_token === '***') delete patch.confluence_token;
   const avant = getConfig();
+  // P8 : sous `secrets.expiration_obligatoire`, un nouveau jeton de forge sans date est refusé à la saisie.
+  await jetons.exigerExpiration(patch, avant);
   const c = updateConfig(patch);
+  // P8 : un jeton changé est relu sur sa forge (droits, expiration), sans faire attendre la réponse.
+  if (['access_token', 'github_token', 'gitlab_url', 'github_url'].some((k) => k in patch)) jetons.rafraichir({ force: true }).catch(() => {});
   i18n.setLang(c.language);   // les messages d'erreur suivent la nouvelle langue
   /* La cadence de synchro s'applique tout de suite, comme celle du rafraîchissement : la boucle
      gardait l'ancienne jusqu'au redémarrage, pendant que l'écran annonçait la nouvelle. */
@@ -237,6 +248,9 @@ app.put('/api/config', wrap((req, res) => {
        ne valent plus — la politique doit relire `--version` et `--help`. */
     const policy = require('../../agent/policy');
     policy.oublierBackend(); policy.oublierCapacites();
+    // Sous politique (P2) : la version et l'empreinte du nouveau binaire, relues tout de suite, hors lancement.
+    const bin = require('../../agent/copilot').binActuel();
+    require('../../agent/conformite').preparer(bin, policy.backendDe(bin)).catch(() => {});
   }
   restartAutoRefresh(); // prend en compte le nouvel intervalle
   restartJiraWatch(); // idem pour la surveillance Jira (et le compteur du menu)
