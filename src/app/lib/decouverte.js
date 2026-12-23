@@ -15,7 +15,8 @@ const jobs = require('../../jobs');
 const forge = require('../../forge');
 const plugins = require('../../plugins');
 const { mrById } = require('../http');
-const { forgeIdentite } = require('./forge-identite');
+const { mrDeMoi } = require('../../data/forge-identite');
+const { refusExecutionAuto } = require('../../data/execution-auto');
 const { appliquerModes, ciblesDepuisMrs, creerVerification } = require('./verifications');
 
 /* ---------- Découverte + jobs ---------- */
@@ -97,15 +98,15 @@ async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
       FROM mr JOIN repo ON repo.id = mr.repo_id WHERE mr.id = ?`).get(Number(id));
     if (!m) continue;
     if (m.is_draft) { bilan.ignorees += 1; continue; }
-    /* Fermé par défaut : un fork avéré, mais aussi une origine INCONNUE (la forge n'a pas dit les projets source et
-       cible) — c'est du code qu'on exécuterait sans savoir d'où il vient. Le bouton « Vérifier » reste là. */
-    if (m.is_fork !== 0) {
+    /* L'origine (fork, ou inconnue) et l'auteur : la règle commune à tout ce qui exécute le code d'une MR sans clic
+       (`data/execution-auto.js`) — un pipeline automatique la suit aussi. Le bouton « Vérifier » reste là. */
+    // eslint-disable-next-line no-await-in-loop
+    const refus = await refusExecutionAuto(m, { tousAuteurs });
+    if (refus) {
       bilan.ignorees += 1;
-      console.log(`[verif-auto] MR ${id} : ${m.is_fork ? 'vient d’un fork' : 'origine inconnue (projet source non dit par la forge)'}, pas de vérification automatique`);
+      if (refus !== 'auteur') console.log(`[verif-auto] MR ${id} : ${t(`log.verify.auto-refus-${refus}`)}, pas de vérification automatique`);
       continue;
     }
-    // eslint-disable-next-line no-await-in-loop
-    if (!tousAuteurs && await mrDeMoi(m) !== true) { bilan.ignorees += 1; continue; }
     miennes.push(id);
   }
   if (!miennes.length) return bilan;
@@ -225,24 +226,6 @@ function direRefusAuto(message) {
   if (Date.now() - dernierRefusAuto <= 60000) return;
   dernierRefusAuto = Date.now();
   console.log(`[auto] ${message}`);
-}
-/* EST-ELLE DE MOI ? La forge stocke tantôt le pseudo, tantôt le nom affiché — GitLab pose
-   `author.name`, GitHub le `login` — et une installation peut suivre les deux forges. On
-   reconnaît donc les deux formes, comme le filtre « mes merge requests » de l'écran. Le compte
-   vient du JETON de la forge de cette merge request : c'est la seule définition de « moi » qui
-   ne dépende d'aucune convention de nommage. */
-async function mrDeMoi(mr) {
-  const auteur = String(mr.author || '').trim().toLowerCase();
-  const pseudo = String(mr.author_username || '').trim().toLowerCase();
-  if (!auteur && !pseudo) return false;
-  const moi = await forgeIdentite(forge.forgeOf(mr));
-  /* L'IDENTIFIANT D'ABORD : le nom affiché se change en deux clics, et « Alice Martin » chez un
-     inconnu suffisait à passer pour Alice. Le nom ne sert que de repli, pour une MR découverte
-     avant que l'identifiant ne soit relevé. */
-  if (pseudo && moi.username) return pseudo === String(moi.username).trim().toLowerCase();
-  const noms = [moi.username, moi.name].filter(Boolean).map((v) => String(v).trim().toLowerCase());
-  if (!noms.length) return null;      // compte inconnu : on ne peut pas trancher (≠ « pas de moi »)
-  return noms.includes(auteur);
 }
 /* LES MERGE REQUESTS SUR LESQUELLES CE POSTE DOIT AGIR. Remplace le « oui/non » global : en mode
    « l'auteur », la question n'a de réponse que merge request par merge request. */

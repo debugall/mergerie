@@ -5364,7 +5364,9 @@ Each command comes from the **configuration** (approved here), never from a file
 run **without a shell**, with a minimal environment carrying no token, and “Stop” kills the whole process
 group. **Automatic verification** starts neither on a **draft**, nor on an MR from a **fork** (or whose origin the forge did not state), and by
 default only on **your** merge requests (recognised by the forge username, not the display name) — “all
-authors” is an explicit choice (Settings → Verifiers). An automatic run gets a **throwaway `HOME`**: no
+authors” is an explicit choice (Settings → Verifiers). The same rule holds for the **Verification**
+node of a pipeline that starts on its own (schedule, event, ticket): it then refuses to run such a merge
+request, and running the pipeline by hand stays possible. An automatic run gets a **throwaway `HOME`**: no
 `~/.ssh`, no `~/.npmrc`, no `~/.aws`. A run launched **by hand** keeps the real `HOME` (npm/maven caches,
 keys) — **knowingly**: the launch dialog says so at the moment you click (“this run sees your HOME”), and a
 **throwaway HOME** box, remembered per verifier (Settings → Verifiers, “Throwaway HOME for hand-launched

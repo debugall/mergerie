@@ -24,7 +24,7 @@ const { wrap } = require('../http');
 const { auteurDeLigne, auteurs, exigerProprietaire } = require('../lib/partage');
 const { decodeDataUrlImage } = require('../lib/pieces');
 const { dernieresVerificationsParMr } = require('../lib/verifications');
-const { mesNoms } = require('../lib/forge-identite');
+const { mesNoms } = require('../../data/forge-identite');
 
 /* ---------- Notes, todos, rappels et brief (plan_add_notes.md) --------------
    Tout est local : rien ne part vers l'agent ni vers une forge. Les messages d'erreur

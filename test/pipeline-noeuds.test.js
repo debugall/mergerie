@@ -313,4 +313,24 @@ describe('U-NOE — les adaptateurs : la lecture d’état', () => {
     assert.deepEqual([err.issue, err.raison], ['echec', 'agent introuvable']);
     assert.equal(etat('agent', passage('task', 987654)).code, 'disparu');
   });
+
+  /* PARTI TOUT SEUL, le nœud Vérification suit la règle de la vérification automatique (`data/execution-auto.js`) :
+     le code d'une MR venue d'un fork, d'origine inconnue ou d'un autre auteur ne s'exécute pas. Lancé à la main, il
+     passe ce contrôle ; une branche sans MR aussi. */
+  test('Vérification automatique : refusée sur une MR de fork, d’origine inconnue ou d’un autre auteur ; permise à la main', async () => {
+    const verif = catalogue.declaration('verification');
+    const mr = (iid, fork) => db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, author, author_username, is_fork)
+      VALUES (?, ?, 't', ?, 'main', 'Autre', 'autre', ?)`).run(depotA, iid, `feat/${iid}`, fork);
+    mr(601, 1); mr(602, null); mr(603, 0);
+    const ctx = (automatique) => ({ automatique, etatPrecedent: () => null, journal: () => {}, marquerObjet: () => {} });
+    const lancer = (automatique, iid) => verif.demarrer(ctx(automatique), { perimetre: [{ repo_id: depotA, base: 'main', head: `feat/${iid}`, mr_iid: iid }] }, { verificateurs: ['noe-verif'] });
+    const avant = db.prepare('SELECT COUNT(*) n FROM verification').get().n;
+    await assert.rejects(lancer(true, 601), /!601 \(grp\/noe-a\) — elle vient d’un fork/);
+    await assert.rejects(lancer(true, 602), /!602 .*la forge n’a pas dit d’où elle vient/);
+    await assert.rejects(lancer(true, 603), /!603 .*elle n’est pas de toi/);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM verification').get().n, avant, 'rien n’est lancé');
+    // À la main, ou sur une branche sans MR : le contrôle laisse passer (l'erreur suivante est celle du vérificateur sans dépôt).
+    await assert.rejects(lancer(false, 601), (e) => !/lancé tout seul/.test(e.message));
+    await assert.rejects(verif.demarrer(ctx(true), { perimetre: [{ repo_id: depotB, base: 'main', head: 'sans-mr' }] }, { verificateurs: ['noe-verif'] }), (e) => !/lancé tout seul/.test(e.message));
+  });
 });

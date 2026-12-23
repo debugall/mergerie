@@ -1,9 +1,9 @@
 'use strict';
 /* Qui je suis sur chaque forge — mémorisé, parce que l’écran le demande souvent.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
-const configModule = require('../../data/config');
+const configModule = require('./config');
 const { getConfig, updateConfig } = configModule;
-const forge = require('../../forge');
+const forge = require('../forge');
 
 /* Compte associé au jeton d'une forge. Sert à reconnaître MES commentaires, donc ceux que
    je peux modifier. Mis en cache : sans cela, chaque ouverture de rapport ajouterait un
@@ -44,6 +44,25 @@ async function mesNoms() {
   return [...new Set(Object.values(ids).flatMap((i) => [i && i.username, i && i.name]).filter(Boolean))];
 }
 
+/* EST-ELLE DE MOI ? La forge stocke tantôt le pseudo, tantôt le nom affiché — GitLab pose
+   `author.name`, GitHub le `login` — et une installation peut suivre les deux forges. On
+   reconnaît donc les deux formes, comme le filtre « mes merge requests » de l'écran. Le compte
+   vient du JETON de la forge de cette merge request : c'est la seule définition de « moi » qui
+   ne dépende d'aucune convention de nommage. */
+async function mrDeMoi(mr) {
+  const auteur = String(mr.author || '').trim().toLowerCase();
+  const pseudo = String(mr.author_username || '').trim().toLowerCase();
+  if (!auteur && !pseudo) return false;
+  const moi = await forgeIdentite(forge.forgeOf(mr));
+  /* L'IDENTIFIANT D'ABORD : le nom affiché se change en deux clics, et « Alice Martin » chez un
+     inconnu suffisait à passer pour Alice. Le nom ne sert que de repli, pour une MR découverte
+     avant que l'identifiant ne soit relevé. */
+  if (pseudo && moi.username) return pseudo === String(moi.username).trim().toLowerCase();
+  const noms = [moi.username, moi.name].filter(Boolean).map((v) => String(v).trim().toLowerCase());
+  if (!noms.length) return null;      // compte inconnu : on ne peut pas trancher (≠ « pas de moi »)
+  return noms.includes(auteur);
+}
+
 module.exports = {
-  meCache, ME_TTL_MS, forgeIdentite, forgeUsername, mesIdentites, mesNoms,
+  mrDeMoi, meCache, ME_TTL_MS, forgeIdentite, forgeUsername, mesIdentites, mesNoms,
 };
