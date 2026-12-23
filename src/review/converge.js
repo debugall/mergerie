@@ -68,8 +68,7 @@ function note10Of(v) {
 }
 
 // Réglages par défaut (surchargeables au lancement), bornés comme dans config.js.
-function convergeDefaults() {
-  const cfg = getConfig();
+function convergeDefaults(cfg = getConfig()) {
   const th = parseFloat(String(cfg.converge_threshold).replace(',', '.'));
   const mp = parseInt(cfg.converge_max_passes, 10);
   return {

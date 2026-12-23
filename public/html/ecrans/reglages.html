@@ -884,11 +884,12 @@
         </div>
         <!-- LE REVIEWER, EMPORTÉ — une section à part, SOUS le formulaire : ce n'est pas un réglage qui
              s'enregistre, c'est un export de ce que le formulaire règle. Un skill Claude Code autonome qui
-             refait la même review sur la branche courante d'un dépôt. Un POST et une archive, comme la
+             refait la même review sur la branche courante d'un dépôt, et un second qui y fait tourner la boucle de
+             convergence. Un POST et une archive, comme la
              sauvegarde (reglages/skill-export.js). -->
         <section class="skill-export" aria-labelledby="skillExportTitle">
             <h3 id="skillExportTitle" data-i18n="settings.skill.section">Emporter le reviewer</h3>
-            <p class="muted" data-i18n="settings.skill.section.text">Un skill Claude Code autonome, un seul fichier, qui refait la même review — ce gabarit, ces règles, cette note — sur la branche courante de n’importe quel dépôt cloné, sans Mergerie.</p>
+            <p class="muted" data-i18n="settings.skill.section.text">Deux skills Claude Code autonomes : l’un refait la même review — ce gabarit, ces règles, cette note — sur la branche courante de n’importe quel dépôt cloné, sans Mergerie ; l’autre y fait tourner la boucle de convergence (review, correction, nouvelle review jusqu’au seuil).</p>
             <p class="form-actions skill-export-row">
                 <button type="button" id="btnSkillExport" class="btn"><svg class="ico"><use href="#i-download"/></svg><span data-i18n="settings.skill.btn">Exporter le reviewer en skill</span></button>
                 <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.skill.tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>

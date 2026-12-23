@@ -18,6 +18,8 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Settings: the convergence loop as a skill.** *Export the reviewer as a skill* now also gives `/branch-converge [target] [threshold] [passes]`: it reviews the current branch with the exported review skill, fixes, commits locally and reviews again until the score reaches the threshold (8/10 and 3 passes by default, from your convergence settings), stops when the score drops or stalls, and never pushes. Each review runs in a fresh subagent, so the agent that fixes never scores its own work: enforced in Claude Code, required by the skill in Copilot, Gemini and Codex, where it stops rather than review itself. Both skills can be installed in `.claude/skills/` or `.agents/skills/`.
+- **Settings: the exported reviewer skill runs the security pass.** When *Security pass after the review* is on, the skill has a fresh read-only subagent look for exploitable vulnerabilities, with `/security-review` in Claude Code and Copilot (scoped to the target, not the default branch) and the application's instruction elsewhere, and adds a *Security pass* section to the report without changing the score.
 - **Sessions: coding on an existing branch builds on its work.** The branch is still picked up, never recreated; the modal now says it exists, and the agent is told which commits and files it already carries, to read them first and continue rather than redo. With *Plan first*, the plan opens on the branch's state: done, left to do, to fix.
 - **Sessions: the Jira ticket on the card.** A coding session whose ticket is known shows its key as a link to Jira (when a Jira URL is configured).
 - **Git → Local repository → History: squash several commits.** Tick commits, then *Squash…* to combine them into one with an editable message, keeping the oldest's author and date. Pushed commits can be squashed too, with a warning and a guarded force push, never on the default branch; *Push* offers the same on a diverged branch.
@@ -133,6 +135,7 @@ belongs in the guide (`docs/guide.*.md`).
 - **Domain agents: a quieter card.** Version, size and age are one discreet line; only what calls for action stays in colour.
 
 ### Fixed
+- **Settings: the exported reviewer skill checks its findings before scoring.** When *Check every finding before scoring* is on, the skill now writes a draft, has each finding verified in the code by a separate read-only subagent, then rewrites the report and redoes the score, as the application does.
 - **Sessions: a commit made before the session keeps its message.** When the agent changed nothing on a picked-up local branch, its last commit was renamed to the session's commit message.
 - **Verifiers: a worktree comes with its submodules.** Mergerie now initializes the first-level submodules of a verifier's copy with its company certificate and forge token, so `git submodule update --init` no longer fails there. Only submodules the default branch declares identically are prepared this way.
 - **Git → Local repository → Files: submodules show their files.** An initialized submodule is now a folder in the tree with its files listed and readable, instead of an empty entry.

@@ -303,14 +303,38 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
 - **Take the reviewer with you.** **Settings → Merge Request**, **“Take the reviewer with you”** section under the form: **“Export the reviewer as a skill”** downloads a
   **self-contained** Claude Code skill — a single `branch-review/SKILL.md`, no script and no reference to
   Mergerie — that does **the same review** on the current branch of a cloned repository: the team's review
-  template word for word, the active review rules with their condition and scope, the score out of 10.
+  template word for word, the active review rules with their condition and scope, the score out of 10 — and,
+  when **“Check every finding before scoring”** is ticked, the same check: the first report is a draft, each
+  finding is verified (file and line, then a read-only subagent that holds it false until the code proves it),
+  and the report is rewritten with its score redone and a “Findings check” section. When **“Security pass after
+  the review”** is ticked, the skill adds the same pass: a fresh read-only subagent looking only for exploitable
+  vulnerabilities — with the `/security-review` command in Claude Code and Copilot, followed by the imposed scope
+  (the target, never the default branch the command otherwise takes), and with Mergerie's instruction elsewhere —
+  and a “Security pass” section at the end of the report, with no effect on the score.
   `/branch-review [target]`: the target is the branch the work is meant to land in (the repository's default
   branch by default, read from `origin/HEAD`; the skill asks when several are plausible); the source is
   always the current branch. The agent runs `git fetch` and `git diff origin/<target>...HEAD` itself (the
   diff from the common ancestor, the one a merge request would show) and reads the commit messages as the
   intent. The report is filed under `.branch-review/<branch>/<branch>-<YYYY-MM-DD-HH-mm-ss>.md` (one
-  sub-folder per branch, one file per review, the diff deleted once the report is written). Drop
-  it in `.claude/skills/` of the repository or of the machine.
+  sub-folder per branch, one file per review, the diff deleted once the report is written).
+  The archive holds a second skill, `branch-converge/SKILL.md`: **the convergence loop**,
+  `/branch-converge [target] [threshold] [passes]`. It applies `branch-review` at every pass — through a fresh
+  subagent, so the one who fixes does not score itself — then fixes with the team's fix template (the one of
+  “Have the AI fix the code”), commits locally (`<branch>: convergence pass N`) and has it reviewed again, until a
+  score at least equal to the threshold, a score that drops or stalls, nothing to fix or the cap on passes —
+  the default threshold and cap are the convergence ones of these settings (8/10, 3 passes). It requires a
+  clean working tree, **never pushes** and rewrites no commit; it ends with a summary,
+  `.branch-review/<branch>/<branch>-<date>-convergence.md` (each pass's score, commit, state). Findings
+  rejected by hand and workstream decisions, specific to a Mergerie merge request, are not in it.
+  **The one who fixes does not score itself**: in Claude Code, the header of `branch-review` (`context: fork`)
+  always runs it in a fresh subagent, without the caller's conversation. Copilot, Gemini and Codex ignore that
+  field; there `branch-converge` requires the delegation (`task` in Copilot, a subagent such as `generalist` in
+  Gemini, `spawn_agent` in Codex) and stops on “review not done” rather than reviewing itself — an instruction,
+  not a lock. Every report must be a new file, newer than the last commit, and the summary names the delegation
+  tool used. The target is settled and checked by `branch-converge` before the loop, where it can still ask, then
+  passed explicitly to every review: the subagent never has to guess it. In Gemini and Codex a subagent cannot start another: the findings check then happens inside the
+  review subagent, still distinct from the fixer. Drop both folders together in `.claude/skills/` (Claude Code,
+  Copilot) or `.agents/skills/` (Copilot, Gemini, Codex), of the repository or of the machine.
 - **Review without thinking about it.** **Settings → Merge Request → “Automatically review a merge
   request when it arrives”** sends every newly discovered merge request out for review, unasked.
   **Unchecked by default**, and **capped** even when checked (**“At most N automatic reviews per MR

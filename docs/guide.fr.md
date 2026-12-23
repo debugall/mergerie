@@ -320,14 +320,40 @@ Mergerie la lit, il ne la remplace pas.
 - **Emporter le reviewer.** **Réglages → Merge Request**, section **« Emporter le reviewer »** sous le formulaire : **« Exporter le reviewer en skill »** télécharge un
   skill Claude Code **autonome** — un seul fichier `branch-review/SKILL.md`, sans script et sans référence à
   Mergerie — qui refait **la même review** sur la branche courante d'un dépôt cloné : le gabarit de review de
-  l'équipe mot pour mot, les règles de review actives avec leur condition et leur portée, la note sur 10.
+  l'équipe mot pour mot, les règles de review actives avec leur condition et leur portée, la note sur 10 — et,
+  quand **« Contrôler chaque constat avant de noter »** est coché, le même contrôle : le premier rapport est un
+  brouillon, chaque constat est vérifié (fichier et ligne, puis un sous-agent en lecture seule qui le tient pour
+  faux jusqu'à preuve dans le code), et le rapport est réécrit avec sa note refaite et une section « Contrôle des
+  constats ». Quand **« Passe sécurité après la review »** est coché, le skill ajoute la même passe : un sous-agent
+  neuf, en lecture seule, qui ne cherche que des failles exploitables — avec la commande `/security-review` sous
+  Claude Code et Copilot, suivie du périmètre imposé (la cible, jamais la branche par défaut, que la commande prend
+  sinon), et avec la consigne de Mergerie ailleurs — et une section « Passe sécurité » à la fin du rapport, sans
+  effet sur la note.
   `/branch-review [cible]` : la cible est la branche où le travail doit arriver (par défaut la branche par
   défaut du dépôt, lue sur `origin/HEAD` ; le skill demande quand plusieurs sont plausibles) ; la source est
   toujours la branche courante. L'agent lance lui-même `git fetch` et `git diff origin/<cible>...HEAD` (le
   diff depuis l'ancêtre commun, celui qu'une merge request montrerait) et lit les messages de commit en guise
   d'intention. Le rapport est rangé dans `.branch-review/<branche>/<branche>-<AAAA-MM-JJ-HH-mm-ss>.md`
-  (un sous-dossier par branche, un fichier par review, le diff effacé une fois le rapport écrit). À
-  poser dans `.claude/skills/` du dépôt ou de la machine.
+  (un sous-dossier par branche, un fichier par review, le diff effacé une fois le rapport écrit).
+  L'archive porte un second skill, `branch-converge/SKILL.md` : **la boucle de convergence**,
+  `/branch-converge [cible] [seuil] [passes]`. Il applique `branch-review` à chaque passe — par un sous-agent
+  neuf, pour que celui qui corrige ne se note pas — puis corrige avec le gabarit de correction de l'équipe
+  (celui de « Faire corriger par l'IA »), commite localement (`<branche>: convergence passe N`) et refait
+  relire, jusqu'à une note au moins égale au seuil, une note qui baisse ou stagne, rien à corriger ou le
+  plafond de passes — le seuil et le plafond par défaut sont ceux de la convergence dans ces réglages (8/10,
+  3 passes). Il exige un arbre propre, **ne pousse jamais** et ne réécrit aucun commit ; il termine par un
+  bilan, `.branch-review/<branche>/<branche>-<date>-convergence.md` (note de chaque passe, commit, état).
+  Les constats rejetés à la main et les décisions de chantier, propres à une MR de Mergerie, n'y sont pas.
+  **Celui qui corrige ne se note pas** : sous Claude Code, l'en-tête de `branch-review` (`context: fork`) le fait
+  toujours tourner dans un sous-agent neuf, sans la conversation de l'appelant. Copilot, Gemini et Codex ignorent
+  ce champ ; `branch-converge` y exige la délégation (`task` sous Copilot, un sous-agent comme `generalist` sous
+  Gemini, `spawn_agent` sous Codex) et s'arrête sur « review non faite » plutôt que de relire lui-même — une
+  consigne, pas un verrou. Chaque rapport doit être un fichier neuf, plus récent que le dernier commit, et le bilan
+  dit l'outil de délégation utilisé. La cible est fixée et vérifiée par `branch-converge` avant la boucle, là où il
+  peut encore demander, puis passée explicitement à chaque review : le sous-agent n'a jamais à la deviner. Sous Gemini et Codex, un sous-agent ne peut pas en lancer un autre : le
+  contrôle des constats se fait alors dans le sous-agent de review, toujours distinct du correcteur.
+  Les deux dossiers sont à poser ensemble dans `.claude/skills/` (Claude Code, Copilot) ou `.agents/skills/`
+  (Copilot, Gemini, Codex), du dépôt ou de la machine.
 - **Reviewer sans y penser.** **Réglages → Merge Request → « Lancer automatiquement la review à
   l'arrivée d'une MR »** met en review toute merge request nouvellement découverte, sans qu'on la
   demande. **Décoché par défaut**, et **plafonné** même une fois coché (**« Au plus N reviews automatiques par
