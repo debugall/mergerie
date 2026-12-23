@@ -24,8 +24,67 @@ function mrOu404(req) {
 
 app.get('/api/mrs/:id/ci', wrap(async (req, res) => {
   const mr = mrOu404(req);
-  if (demoMode.isDemo()) return res.json(demoCi.detail(mr));
+  if (demoMode.isDemo()) return res.json(demoCi.detail(mr));   // les gestes simulés y sont relus (`demoCi.geste`)
   res.json(await forge.clientFor(mr).pipelineDetail(getConfig(), mr.project, mr.iid, mr.current_sha));
+}));
+
+/* LES GESTES : relancer, annuler, lancer un job manuel, un nouveau pipeline sur la branche de la merge request.
+   Des écritures sur la forge, qui consomment ses runners : l'écran les demande un par un, au clic. La branche est
+   celle de la MR en base, jamais un paramètre ; un id de job n'est qu'un nombre ; un refus de droits est traduit
+   en ce qu'il faut au jeton. */
+const GESTES_JOB = { relancer: 'relancerJob', annuler: 'annulerJob', lancer: 'lancerJob' };
+const GESTES_PIPELINE = { 'relancer-echecs': 'relancerEchecs', annuler: 'annulerPipeline' };
+const CLE_VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,254}$/;
+
+function variablesDe(liste) {
+  if (liste == null) return [];
+  if (!Array.isArray(liste) || liste.length > 50) throw new Error(t('err.ci-variables'));
+  return liste.map((v) => {
+    const key = String((v && v.key) || '').trim();
+    const value = String((v && v.value) == null ? '' : v.value);
+    if (!CLE_VARIABLE.test(key) || value.length > 10000) throw new Error(t('err.ci-variables'));
+    return { key, value };
+  });
+}
+
+async function geste(mr, faire) {
+  try { return await faire(); }
+  catch (e) {
+    const m = String((e && e.message) || e);
+    const gh = forge.forgeOf(mr) === 'github';
+    if (/\b(401|403)\b/.test(m)) throw new Error(t(gh ? 'err.ci-droits-github' : 'err.ci-droits-gitlab', { detail: m }));
+    if (gh && /\b422\b/.test(m) && /workflow_dispatch/i.test(m)) throw new Error(t('err.ci-sans-dispatch'));
+    throw e;
+  }
+}
+
+app.post('/api/mrs/:id/ci/action', wrap(async (req, res) => {
+  const mr = mrOu404(req);
+  const { geste: nom, job } = req.body || {};
+  const fonction = job != null ? GESTES_JOB[nom] : GESTES_PIPELINE[nom];
+  if (!fonction) throw new Error(t('err.ci-geste-inconnu'));
+  if (job != null && !/^\d{1,20}$/.test(String(job))) throw new Error(t('err.ci-job-invalide'));
+  if (demoMode.isDemo()) return res.json(demoCi.geste(mr, nom, job));
+  const client = forge.clientFor(mr);
+  const cfg = getConfig();
+  const r = await geste(mr, () => (job != null ? client[fonction](cfg, mr.project, String(job)) : client[fonction](cfg, mr.project, mr.iid, mr.current_sha)));
+  res.json({ ok: true, n: (r && r.n) || 1 });
+}));
+
+app.get('/api/mrs/:id/ci/workflows', wrap(async (req, res) => {
+  const mr = mrOu404(req);
+  if (demoMode.isDemo()) return res.json({ workflows: forge.forgeOf(mr) === 'github' ? demoCi.workflows() : null });
+  res.json({ workflows: await geste(mr, () => forge.clientFor(mr).listerWorkflows(getConfig(), mr.project)) });
+}));
+
+app.post('/api/mrs/:id/ci/run', wrap(async (req, res) => {
+  const mr = mrOu404(req);
+  if (!mr.source_branch) throw new Error(t('err.ci-sans-branche'));
+  const variables = variablesDe((req.body || {}).variables);
+  const workflow = (req.body || {}).workflow;
+  if (demoMode.isDemo()) return res.json(demoCi.geste(mr, 'nouveau'));
+  const r = await geste(mr, () => forge.clientFor(mr).lancerPipeline(getConfig(), mr.project, mr.source_branch, { variables, workflow }));
+  res.json({ ok: true, url: (r && r.url) || null });
 }));
 
 app.get('/api/mrs/:id/ci/jobs/:job/log', wrap(async (req, res) => {

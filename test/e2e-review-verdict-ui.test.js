@@ -172,6 +172,77 @@ describe('Menu Reviews — approuver, résoudre un fil, la CI de la forge', { sk
     await page.keyboard.press('Escape');
   });
 
+  /* LES GESTES (lot B) : relancer les jobs en échec, annuler (confirmé), lancer un job manuel, relancer un job, un
+     nouveau pipeline sur la branche avec ses variables — chacun relu sur la forge ; une variable mal écrite est dite
+     sans rien envoyer ; un refus de droits dit ce qu'il faut au jeton. */
+  test('les gestes de la CI : relancer, annuler, lancer, nouveau pipeline avec variables, droits refusés', async () => {
+    await page.waitForSelector('#taskModal', { state: 'hidden' }).catch(() => {});
+    app.state.pipelines['grp/app!31'] = [{ id: 78, status: 'failed', web_url: 'https://gitlab.test/grp/app/-/pipelines/78', sha: repo.branchSha }];
+    app.state.pipelineJobs['78'] = [
+      { id: 901, name: 'install', stage: 'build', status: 'success', duration: 41 },
+      { id: 902, name: 'unit-tests', stage: 'test', status: 'failed', duration: 130 },
+      { id: 903, name: 'deploy', stage: 'deploy', status: 'manual', duration: null },
+    ];
+    app.state.jobTraces['902'] = 'not ok 1\n';
+    const appels = (re) => app.state.calls.filter((c) => c.method === 'POST' && re.test(c.path));
+    const etatAffiche = () => page.locator('#ciCorps .rv-ci-verdict').textContent();
+
+    await page.locator(`#reportList .card[data-id="${mrId}"] [data-ci-ouvrir]`).click();
+    await page.waitForSelector('#ciModal:not([hidden])');
+    await page.locator('#ciCorps [data-ci-geste="relancer-echecs"]').waitFor();
+    assert.equal(await page.locator('#ciCorps [data-ci-geste="annuler"]:not([data-job])').count(), 0, 'rien à annuler sur un pipeline fini');
+
+    await page.locator('#ciCorps [data-ci-geste="relancer-echecs"]').click();
+    await page.waitForFunction(() => /en cours/.test((document.querySelector('#ciCorps .rv-ci-verdict') || {}).textContent || ''));
+    assert.equal(appels(/\/pipelines\/78\/retry$/).length, 1);
+    assert.equal(await page.locator('#ciCorps [data-ci-geste="annuler"][data-job="902"]').count(), 1, 'le job relancé s’annule');
+
+    // Annuler : confirmé, puis relu.
+    await page.locator('#ciCorps [data-ci-geste="annuler"]:not([data-job])').click();
+    await page.waitForSelector('#confirmModal:not([hidden])');
+    await page.locator('#confirmOk').click();
+    await page.waitForFunction(() => /annulé/.test((document.querySelector('#ciCorps .rv-ci-verdict') || {}).textContent || ''));
+    assert.equal(appels(/\/pipelines\/78\/cancel$/).length, 1);
+    assert.match(await etatAffiche(), /annulé/);
+
+    // Un job manuel se lance, un job fini se relance.
+    await page.locator('#ciCorps [data-ci-geste="lancer"][data-job="903"]').click();
+    await page.locator('#ciCorps [data-ci-geste="annuler"][data-job="903"]').waitFor();
+    assert.equal(appels(/\/jobs\/903\/play$/).length, 1);
+    await page.locator('#ciCorps [data-ci-geste="relancer"][data-job="901"]').click();
+    await page.locator('#ciCorps [data-ci-geste="annuler"][data-job="901"]').waitFor();
+    assert.equal(appels(/\/jobs\/901\/retry$/).length, 1);
+
+    // Un refus de droits dit ce qu'il faut au jeton, et rien ne change.
+    app.state.fail['/jobs/902/retry'] = { status: 403, body: { message: '403 Forbidden' } };
+    try {
+      await page.locator('#ciCorps [data-ci-geste="relancer"][data-job="902"]').click();
+      await page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((t) => /scope `api`/.test(t.textContent)));
+    } finally { delete app.state.fail['/jobs/902/retry']; }
+
+    // Nouveau pipeline : une ligne mal écrite est dite sans rien envoyer, puis les variables partent avec la branche.
+    await page.locator('#ciNouveau').click();
+    await page.locator('#ciVariables').fill('1BAD=x');
+    await page.locator('#ciLancer').click();
+    await page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((t) => /Ligne illisible/.test(t.textContent)));
+    assert.equal(appels(/\/pipeline$/).length, 0);
+    await page.locator('#ciVariables').fill('DEPLOY_ENV=preview\n# un commentaire\nURL=https://x.test/?a=b');
+    await page.locator('#ciLancer').click();
+    await attendreServeur(() => appels(/\/projects\/[^/]+\/pipeline$/).length === 1, 'le pipeline est demandé');
+    const demande = appels(/\/projects\/[^/]+\/pipeline$/)[0].body;
+    assert.equal(demande.ref, repo.branch, 'sur la branche de la MR');
+    assert.deepEqual(demande.variables, [{ key: 'DEPLOY_ENV', value: 'preview', variable_type: 'env_var' }, { key: 'URL', value: 'https://x.test/?a=b', variable_type: 'env_var' }]);
+    await page.locator('#ciNouveauForm').waitFor({ state: 'detached' });
+    // Le nouveau pipeline est relu : le plus récent de la MR, encore sans job.
+    await page.waitForFunction(() => /en attente/.test((document.querySelector('#ciCorps .rv-ci-verdict') || {}).textContent || ''));
+    assert.match(await page.locator('#ciCorps .rv-ci-jobs').textContent(), /Pas encore de job/);
+
+    // L'API refuse un geste inconnu et des variables mal formées, sans appeler la forge.
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'supprimer' })).status, 400);
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, { variables: [{ key: 'a b', value: 'x' }] })).status, 400);
+    await page.locator('#ciFermer').click();
+  });
+
   test('aucune erreur JavaScript pendant tout le parcours', () => {
     assert.deepEqual(erreurs, []);
   });

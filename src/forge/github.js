@@ -566,10 +566,13 @@ async function pipelineDetail(cfg, project, iid, sha) {
   const secondes = (a, b) => (a && b ? Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 1000)) : null);
   const jobs = ((runs && runs.check_runs) || []).map((r) => {
     const actions = !!(r.app && r.app.slug === 'github-actions');
+    // Le run Actions d'un job se lit dans son adresse (`/actions/runs/<run>/job/<job>`) : pas d'appel de plus.
+    const run = actions ? ((/\/actions\/runs\/(\d+)/.exec(String(r.html_url || r.details_url || '')) || [])[1] || null) : null;
     return {
       id: String(r.id), name: r.name || '', stage: (r.app && r.app.name) || '', state: etatCheckRun(r),
       duration: secondes(r.started_at, r.completed_at), url: r.html_url || r.details_url || null,
       allow_failure: false, failure_reason: null, logs: actions && r.status === 'completed',
+      run, gestes: actions && r.status === 'completed' ? ['relancer'] : [],
     };
   });
   for (const st of (combined && combined.statuses) || []) {
@@ -579,12 +582,55 @@ async function pipelineDetail(cfg, project, iid, sha) {
       duration: null, url: st.target_url || null, allow_failure: false, failure_reason: st.description || null, logs: false,
     });
   }
-  if (!jobs.length) return { state: 'none', url: null, label: '', sha: head, jobs };
+  if (!jobs.length) return { state: 'none', url: null, label: '', sha: head, jobs, gestes: ['nouveau'] };
   const st = jobs.map((j) => j.state);
   const state = st.includes('failed') ? 'failed' : st.includes('running') ? 'running' : st.includes('pending') ? 'pending'
     : st.includes('success') ? 'success' : 'canceled';
   const url = (jobs.find((j) => j.state === 'failed') || jobs[0]).url || repli;
-  return { state, url, label: `${jobs.length}`, sha: head, jobs };
+  /* Les gestes portent sur les RUNS Actions (un statut ou un check d'une autre application ne se relance pas
+     d'ici) : relancer les jobs en échec d'un run, annuler un run qui tourne, déclencher un workflow. */
+  const gestes = ['nouveau'];
+  if (runsDe(jobs, ['failed', 'canceled']).length) gestes.unshift('relancer-echecs');
+  if (runsDe(jobs, ['running', 'pending']).length) gestes.unshift('annuler');
+  return { state, url, label: `${jobs.length}`, sha: head, jobs, gestes };
+}
+const runsDe = (jobs, etats) => [...new Set(jobs.filter((j) => j.run && etats.includes(j.state)).map((j) => j.run))];
+
+const exigerId = (v) => { if (!/^\d{1,20}$/.test(String(v))) throw new Error(t('err.ci-job-invalide')); return String(v); };
+async function relancerJob(cfg, project, jobId) {
+  return githubFetch(cfg, `/repos/${encodeProject(project)}/actions/jobs/${exigerId(jobId)}/rerun`, { method: 'POST', body: '{}' });
+}
+// GitHub n'annule pas un job seul, ni ne « lance » un job manuel : ces gestes n'y sont jamais proposés.
+async function annulerJob() { throw new Error(t('err.ci-geste-github')); }
+async function lancerJob() { throw new Error(t('err.ci-geste-github')); }
+async function relancerEchecs(cfg, project, iid, sha) {
+  const runs = runsDe((await pipelineDetail(cfg, project, iid, sha)).jobs, ['failed', 'canceled']);
+  if (!runs.length) throw new Error(t('err.ci-rien-a-relancer'));
+  for (const r of runs) await githubFetch(cfg, `/repos/${encodeProject(project)}/actions/runs/${exigerId(r)}/rerun-failed-jobs`, { method: 'POST', body: '{}' });
+  return { ok: true, n: runs.length };
+}
+async function annulerPipeline(cfg, project, iid, sha) {
+  const runs = runsDe((await pipelineDetail(cfg, project, iid, sha)).jobs, ['running', 'pending']);
+  if (!runs.length) throw new Error(t('err.ci-rien-a-annuler'));
+  for (const r of runs) await githubFetch(cfg, `/repos/${encodeProject(project)}/actions/runs/${exigerId(r)}/cancel`, { method: 'POST', body: '{}' });
+  return { ok: true, n: runs.length };
+}
+/* Déclencher un workflow sur une branche (`workflow_dispatch`) : seul un workflow qui déclare ce déclencheur
+   l'accepte — GitHub répond 422 sinon, et la route le dit. Les variables deviennent ses `inputs`. */
+/** @param {any} cfg @param {string} project @param {string} ref @param {{ variables?: { key: string, value: string }[], workflow?: string }} [opts] */
+async function lancerPipeline(cfg, project, ref, { variables = [], workflow = '' } = {}) {
+  const w = String(workflow || '');
+  if (!/^(?:\d{1,20}|[A-Za-z0-9_.-]{1,200}\.ya?ml)$/.test(w)) throw new Error(t('err.ci-workflow-requis'));
+  const inputs = Object.fromEntries(variables.map((v) => [v.key, v.value]));
+  await githubFetch(cfg, `/repos/${encodeProject(project)}/actions/workflows/${encodeURIComponent(w)}/dispatches`, {
+    method: 'POST', body: JSON.stringify({ ref, inputs }),
+  });
+  return { ok: true, url: `${webBase(cfg)}/${encodeProject(project)}/actions` };
+}
+async function listerWorkflows(cfg, project) {
+  const d = await githubFetch(cfg, `/repos/${encodeProject(project)}/actions/workflows?per_page=100`);
+  return ((d && d.workflows) || []).filter((w) => w.state === 'active')
+    .map((w) => ({ id: String(w.id), name: w.name || w.path, path: w.path || '' }));
 }
 
 /* LE JOURNAL D'UN JOB GITHUB ACTIONS : l'API répond 302 vers un stockage signé, à lire SANS le jeton (l'adresse
@@ -1020,6 +1066,7 @@ module.exports = {
   latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion,
   listMrDiscussions, replyToDiscussion, listBranchesFull, listTags, listProtectedBranches,
   approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog,
+  relancerJob, annulerJob, lancerJob, relancerEchecs, annulerPipeline, lancerPipeline, listerWorkflows,
   mrThumbs, addMrThumb, removeMrThumb, normaliserPouces,
   listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits, createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents,
   // propres à GitHub

@@ -459,7 +459,14 @@ Mergerie la lit, il ne la remplace pas.
   cette fin de journal à l'**enquêteur d'incident**, avec d'où elle vient (dépôt, MR, branche, job). Un
   job GitHub Actions a son journal ; un check d'une autre application ou un statut historique n'a que
   son lien. Rien n'est lu pendant le rafraîchissement de la liste : le détail coûte deux ou trois appels,
-  au clic. Quand le pipeline **déclare une couverture de tests** (`coverage:` dans `.gitlab-ci.yml`), le
+  au clic. **On y agit aussi** : *Relancer les jobs en échec*, *Annuler* ce qui tourne (après
+  confirmation), et sur chaque job ↻ relancer, ■ annuler ou ▸ lancer un job manuel ; *Nouveau pipeline…*
+  en lance un sur la branche de la merge request, avec des variables `CLE=valeur` (GitLab) ou un workflow
+  et ses entrées (GitHub — seul un workflow qui déclare `workflow_dispatch` se déclenche à la main, et
+  l'outil le dit sinon). Sur GitHub, les gestes portent sur les **runs** Actions : un job ne s'y annule
+  pas seul. Ce sont des écritures : GitLab demande le scope `api` et le rôle Developer, GitHub un jeton
+  qui écrit sur Actions (classique : `repo` ; fin : « Actions : Read and write ») — un refus le dit.
+  Quand le pipeline **déclare une couverture de tests** (`coverage:` dans `.gitlab-ci.yml`), le
   pourcentage s'affiche à côté — celui de toute la suite, pas de ce diff, et le survol le dit ; GitHub n'en
   publie pas. Ce n'est pas le verdict de Mergerie, qui reste un autre badge, d'un autre mot.
 - **Le 👍 de la forge, depuis le rapport.** Plus léger qu'une approbation : un « pour moi c'est bon ».

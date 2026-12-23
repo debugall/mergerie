@@ -27,6 +27,8 @@ function freshState() {
     checkRuns: {},           // sha -> [{ status, conclusion, html_url }]
     statuses: {},            // sha -> [{ state, target_url }]
     jobLogs: {},             // id de job Actions -> texte brut ; servi par une redirection vers un stockage signé
+    workflows: {},           // project -> [{ id, name, path, state, dispatch }] ; `dispatch` faux → 422 au déclenchement
+    dispatches: [],          // { project, workflow, ref, inputs } déclenchés
     blobAuth: [],            // l'en-tête Authorization reçu par ce stockage (il ne doit jamais y arriver)
     issueComments: {},       // `${project}#${n}` -> [comment]
     reactions: {},           // `${project}#${n}` -> { '+1': n } rendus par /issues (liste)
@@ -300,6 +302,39 @@ function handle(req, res, pathname, query, body) {
     return json(res, 201, c);
   }
 
+  // --- Gestes Actions : relancer un job, les jobs en échec d'un run, annuler un run, déclencher un workflow ---
+  const checksDe = () => Object.values(state.checkRuns).flat();
+  const duRun = (c, run) => new RegExp(`/actions/runs/${run}/`).test(String(c.html_url || ''));
+  mm = /^\/actions\/jobs\/(\d+)\/rerun$/.exec(rest);
+  if (mm && req.method === 'POST') {
+    const c = checksDe().find((x) => String(x.id) === mm[1]);
+    if (!c) return json(res, 404, { message: 'Not Found' });
+    Object.assign(c, { status: 'queued', conclusion: null });
+    return json(res, 201, {});
+  }
+  mm = /^\/actions\/runs\/(\d+)\/(rerun-failed-jobs|cancel)$/.exec(rest);
+  if (mm && req.method === 'POST') {
+    const cs = checksDe().filter((c) => duRun(c, mm[1]));
+    if (!cs.length) return json(res, 404, { message: 'Not Found' });
+    for (const c of cs) {
+      if (mm[2] === 'rerun-failed-jobs' && ['failure', 'cancelled', 'timed_out'].includes(c.conclusion)) Object.assign(c, { status: 'queued', conclusion: null });
+      if (mm[2] === 'cancel' && c.status !== 'completed') Object.assign(c, { status: 'completed', conclusion: 'cancelled' });
+    }
+    return json(res, mm[2] === 'cancel' ? 202 : 201, {});
+  }
+  if (rest === '/actions/workflows' && req.method === 'GET') {
+    const ws = state.workflows[project] || [];
+    return json(res, 200, { total_count: ws.length, workflows: ws });
+  }
+  mm = /^\/actions\/workflows\/([^/]+)\/dispatches$/.exec(rest);
+  if (mm && req.method === 'POST') {
+    const id = decodeURIComponent(mm[1]);
+    const w = (state.workflows[project] || []).find((x) => String(x.id) === id || x.path.endsWith(`/${id}`));
+    if (!w) return json(res, 404, { message: 'Not Found' });
+    if (!w.dispatch) return json(res, 422, { message: "Workflow does not have 'workflow_dispatch' trigger" });
+    state.dispatches.push({ project, workflow: String(w.id), ref: body.ref, inputs: body.inputs });
+    return json(res, 204, null);
+  }
   // --- Journal d'un job Actions : 302 vers le stockage signé ---
   mm = /^\/actions\/jobs\/(\d+)\/logs$/.exec(rest);
   if (mm && req.method === 'GET') {

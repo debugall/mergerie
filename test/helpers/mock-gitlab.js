@@ -244,6 +244,37 @@ function handleGitlab(req, res, pathname, query, body) {
   /* Les jobs d'un pipeline, et le journal brut d'un job (du texte, pas du JSON) : la CI en détail. */
   m = /^\/pipelines\/(\d+)\/jobs$/.exec(rest);
   if (m && req.method === 'GET') return json(res, 200, paged(state.pipelineJobs[m[1]] || []));
+  /* Les gestes sur la CI : comme GitLab, relancer un pipeline ne reprend que ses jobs en échec ou annulés,
+     l'annuler arrête ce qui tourne ou attend ; un job se relance fini, s'annule en cours, se lance manuel. */
+  const pipelineParId = (id) => Object.values(state.pipelines).flat().find((x) => String(x.id) === String(id));
+  m = /^\/pipelines\/(\d+)\/(retry|cancel)$/.exec(rest);
+  if (m && req.method === 'POST') {
+    const p = pipelineParId(m[1]);
+    if (!p) return json(res, 404, { message: '404 Not found' });
+    for (const j of state.pipelineJobs[m[1]] || []) {
+      if (m[2] === 'retry' && ['failed', 'canceled'].includes(j.status)) j.status = 'pending';
+      if (m[2] === 'cancel' && ['running', 'pending', 'created'].includes(j.status)) j.status = 'canceled';
+    }
+    p.status = m[2] === 'retry' ? 'running' : 'canceled';
+    return json(res, 201, p);
+  }
+  m = /^\/jobs\/(\d+)\/(retry|cancel|play)$/.exec(rest);
+  if (m && req.method === 'POST') {
+    const j = Object.values(state.pipelineJobs).flat().find((x) => String(x.id) === m[1]);
+    if (!j) return json(res, 404, { message: '404 Not found' });
+    const permis = { retry: ['failed', 'success', 'canceled'], cancel: ['running', 'pending'], play: ['manual'] }[m[2]];
+    if (!permis.includes(j.status)) return json(res, 400, { message: `400 job is ${j.status}` });
+    j.status = m[2] === 'cancel' ? 'canceled' : 'pending';
+    return json(res, 201, j);
+  }
+  /* Un nouveau pipeline sur une ref : il rejoint la liste de la MR dont c'est la branche (le plus récent d'abord). */
+  if (rest === '/pipeline' && req.method === 'POST') {
+    const mr = mrsOf().find((x) => x.source_branch === body.ref);
+    if (!mr) return json(res, 400, { message: { base: ['Reference not found'] } });
+    const p = { id: 7000 + state.calls.length, status: 'pending', ref: body.ref, sha: mr.sha, web_url: `https://gitlab.test/${project}/-/pipelines/new`, variables: body.variables || [] };
+    (state.pipelines[`${project}!${mr.iid}`] = state.pipelines[`${project}!${mr.iid}`] || []).unshift(p);
+    return json(res, 201, p);
+  }
   m = /^\/jobs\/(\d+)\/trace$/.exec(rest);
   if (m && req.method === 'GET') {
     if (!(m[1] in state.jobTraces)) return json(res, 404, { message: '404 Not found' });

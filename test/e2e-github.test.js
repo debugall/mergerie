@@ -540,4 +540,45 @@ describe('GitHub de bout en bout', () => {
     assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/7999/log`)).status, 400, 'un job sans journal : l’erreur de la forge');
     assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/..%2Fx/log`)).status, 400, 'un identifiant qui n’est pas un nombre est refusé');
   });
+
+  /* LES GESTES SUR ACTIONS : par RUN (lu dans l'adresse du check-run) — relancer ses jobs en échec, l'annuler ; un
+     job se relance seul ; un workflow se déclenche sur la branche de la PR, ses entrées avec — et un workflow sans
+     `workflow_dispatch` le dit. GitHub n'annule pas un job seul : ce geste n'est jamais proposé, et refusé. */
+  test('les gestes Actions : relancer les échecs d’un run, annuler, relancer un job, déclencher un workflow', async () => {
+    const sha = repo.branchSha;
+    const run = (id, runId, status, conclusion) => ({ id, name: `job-${id}`, status, conclusion, html_url: `http://gh/acme/webapp/actions/runs/${runId}/job/${id}`, app: { slug: 'github-actions', name: 'GitHub Actions' } });
+    app.ghState.checkRuns[sha] = [run(8001, 55, 'completed', 'failure'), run(8002, 55, 'completed', 'success'), run(8003, 56, 'in_progress', null)];
+    app.ghState.statuses[sha] = [];
+    let d = (await app.api('GET', `/api/mrs/${mrId}/ci`)).body;
+    assert.deepEqual(d.gestes, ['annuler', 'relancer-echecs', 'nouveau']);
+    assert.deepEqual(d.jobs.map((j) => [j.run, j.gestes]), [['55', ['relancer']], ['55', ['relancer']], ['56', []]]);
+    const posts = (re) => app.ghState.calls.filter((c) => c.method === 'POST' && re.test(c.path));
+
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer-echecs' })).status, 200);
+    assert.equal(posts(/\/actions\/runs\/55\/rerun-failed-jobs$/).length, 1, 'le run du job en échec, seulement lui');
+    assert.equal(posts(/\/actions\/runs\/56\/rerun-failed-jobs$/).length, 0);
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'annuler' })).status, 200);
+    assert.ok(posts(/\/actions\/runs\/(55|56)\/cancel$/).length >= 1, 'les runs qui tournent');
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer', job: '8002' })).status, 200);
+    assert.equal(posts(/\/actions\/jobs\/8002\/rerun$/).length, 1);
+    const refus = await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'annuler', job: '8002' });
+    assert.equal(refus.status, 400);
+    assert.match(refus.body.error, /annule le run/);
+
+    app.ghState.workflows[PROJECT] = [
+      { id: 301, name: 'CI', path: '.github/workflows/ci.yml', state: 'active', dispatch: true },
+      { id: 302, name: 'Nightly', path: '.github/workflows/nightly.yml', state: 'active', dispatch: false },
+      { id: 303, name: 'Ancien', path: '.github/workflows/old.yml', state: 'disabled_manually', dispatch: true },
+    ];
+    const ws = (await app.api('GET', `/api/mrs/${mrId}/ci/workflows`)).body.workflows;
+    assert.deepEqual(ws.map((w) => w.id), ['301', '302'], 'les workflows actifs');
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, { workflow: '301', variables: [{ key: 'env', value: 'preview' }] })).status, 200);
+    const branche = app.db.prepare('SELECT source_branch FROM mr WHERE id = ?').get(mrId).source_branch;
+    assert.deepEqual(app.ghState.dispatches.at(-1), { project: PROJECT, workflow: '301', ref: branche, inputs: { env: 'preview' } });
+    const sans = await app.api('POST', `/api/mrs/${mrId}/ci/run`, { workflow: '302' });
+    assert.equal(sans.status, 400);
+    assert.match(sans.body.error, /workflow_dispatch/);
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, {})).status, 400, 'GitHub exige un workflow');
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, { workflow: '../../x' })).status, 400, 'un workflow est un id ou un nom de fichier');
+  });
 });

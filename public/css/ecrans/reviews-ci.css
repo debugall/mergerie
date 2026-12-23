@@ -41,3 +41,11 @@
   .rv-ci-grille { grid-template-columns: 1fr; }
   .rv-ci-jobs { border-right: 0; max-height: 30vh; }
 }
+
+/* Les gestes (lot B) : petits boutons d'icône sur la ligne d'un job, le formulaire « Nouveau pipeline » sous l'en-tête. */
+.rv-ci-geste { color: var(--muted); }
+.rv-ci-geste:hover, .rv-ci-geste:focus-visible { color: var(--accent); }
+.rv-ci-nouveau { display: grid; gap: 8px; margin: 0 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel2); }
+.rv-ci-nouveau label { display: grid; gap: 4px; }
+.rv-ci-nouveau textarea { font-family: var(--ff-mono); font-size: var(--fs-xs); }
+.rv-ci-nouveau-actions { display: flex; gap: 8px; }

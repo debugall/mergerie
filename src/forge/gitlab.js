@@ -509,21 +509,69 @@ async function pipelineDetail(cfg, project, iid) {
   const enc = encodeProject(project);
   const items = await gitlabFetch(cfg, `/projects/${enc}/merge_requests/${iid}/pipelines?per_page=1`);
   const p = Array.isArray(items) && items[0];
-  if (!p) return { state: 'none', url: null, label: '', jobs: [] };
+  if (!p) return { state: 'none', url: null, label: '', jobs: [], gestes: ['nouveau'] };
   const jobs = await fetchAllPages(cfg, `/projects/${enc}/pipelines/${p.id}/jobs`);
-  return {
-    state: normaliserPipeline(p.status), url: p.web_url || null, label: `#${p.id}`, sha: p.sha || null,
-    jobs: jobs.map((j) => {
-      const etat = etatJobGitlab(j.status);
-      return {
-        id: String(j.id), name: j.name || '', stage: j.stage || '', state: etat,
-        duration: Number.isFinite(Number(j.duration)) && j.duration != null ? Math.round(Number(j.duration)) : null,
-        url: j.web_url || null, allow_failure: !!j.allow_failure, failure_reason: j.failure_reason || null,
-        logs: !['pending', 'manual', 'skipped'].includes(etat),
-      };
-    }),
-  };
+  const state = normaliserPipeline(p.status);
+  const normaux = jobs.map((j) => {
+    const etat = etatJobGitlab(j.status);
+    return {
+      id: String(j.id), name: j.name || '', stage: j.stage || '', state: etat,
+      duration: Number.isFinite(Number(j.duration)) && j.duration != null ? Math.round(Number(j.duration)) : null,
+      url: j.web_url || null, allow_failure: !!j.allow_failure, failure_reason: j.failure_reason || null,
+      logs: !['pending', 'manual', 'skipped'].includes(etat),
+      gestes: gestesJobGitlab(etat),
+    };
+  });
+  /* Les gestes du pipeline : relancer ses jobs en échec (`/retry` ne relance que ceux-là), l'annuler tant qu'il
+     tourne, en lancer un nouveau sur la branche. */
+  const gestes = ['nouveau'];
+  if (normaux.some((j) => j.state === 'failed' || j.state === 'canceled')) gestes.unshift('relancer-echecs');
+  if (state === 'running' || state === 'pending') gestes.unshift('annuler');
+  return { id: String(p.id), state, url: p.web_url || null, label: `#${p.id}`, sha: p.sha || null, jobs: normaux, gestes };
 }
+// Ce qu'un job permet : le relancer fini, l'annuler en cours, le lancer s'il attend une main (`when: manual`).
+function gestesJobGitlab(etat) {
+  if (etat === 'manual') return ['lancer'];
+  if (etat === 'running' || etat === 'pending') return ['annuler'];
+  if (etat === 'success' || etat === 'failed' || etat === 'canceled') return ['relancer'];
+  return [];
+}
+
+/* LES GESTES SUR LA CI — des écritures : `api` suffit chez GitLab, et le serveur refuse ce que le rôle n'autorise
+   pas (un 403 que la route traduit). L'id de pipeline vient TOUJOURS d'un détail relu à l'instant, jamais du client. */
+const exigerId = (v) => { if (!/^\d{1,20}$/.test(String(v))) throw new Error(t('err.ci-job-invalide')); return String(v); };
+async function relancerJob(cfg, project, jobId) {
+  return gitlabFetch(cfg, `/projects/${encodeProject(project)}/jobs/${exigerId(jobId)}/retry`, { method: 'POST' });
+}
+async function annulerJob(cfg, project, jobId) {
+  return gitlabFetch(cfg, `/projects/${encodeProject(project)}/jobs/${exigerId(jobId)}/cancel`, { method: 'POST' });
+}
+async function lancerJob(cfg, project, jobId) {
+  return gitlabFetch(cfg, `/projects/${encodeProject(project)}/jobs/${exigerId(jobId)}/play`, { method: 'POST' });
+}
+async function relancerEchecs(cfg, project, iid) {
+  const d = await pipelineDetail(cfg, project, iid);
+  if (!d.id) throw new Error(t('err.ci-rien-a-relancer'));
+  await gitlabFetch(cfg, `/projects/${encodeProject(project)}/pipelines/${exigerId(d.id)}/retry`, { method: 'POST' });
+  return { ok: true, n: 1 };
+}
+async function annulerPipeline(cfg, project, iid) {
+  const d = await pipelineDetail(cfg, project, iid);
+  if (!d.id || !d.gestes.includes('annuler')) throw new Error(t('err.ci-rien-a-annuler'));
+  await gitlabFetch(cfg, `/projects/${encodeProject(project)}/pipelines/${exigerId(d.id)}/cancel`, { method: 'POST' });
+  return { ok: true, n: 1 };
+}
+/* Un nouveau pipeline sur une branche, avec des variables (`KEY` = valeur, type variable d'environnement). */
+/** @param {any} cfg @param {string} project @param {string} ref @param {{ variables?: { key: string, value: string }[], workflow?: string }} [opts] */
+async function lancerPipeline(cfg, project, ref, { variables = [] } = {}) {
+  const p = await gitlabFetch(cfg, `/projects/${encodeProject(project)}/pipeline`, {
+    method: 'POST',
+    body: JSON.stringify({ ref, variables: variables.map((v) => ({ key: v.key, value: v.value, variable_type: 'env_var' })) }),
+  });
+  return { ok: true, url: (p && p.web_url) || null };
+}
+// GitLab n'a pas de « workflows » à choisir : le `.gitlab-ci.yml` de la branche décide.
+async function listerWorkflows() { return null; }
 
 // Le journal brut d'un job (`/jobs/:id/trace`, du texte) ; le nettoyage est celui de `journal-ci.js`.
 async function jobLog(cfg, project, jobId) {
@@ -753,6 +801,6 @@ async function infoJeton(cfg) {
   return { valide: true, scopes: Array.isArray(d.scopes) ? d.scopes : null, expire_le: d.expires_at || null, nom: d.name || null };
 }
 
-module.exports = { infoJeton, approveMergeRequest, unapproveMergeRequest, approvalState, mrThumbs, addMrThumb, removeMrThumb, normaliserPouces, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
+module.exports = { infoJeton, approveMergeRequest, unapproveMergeRequest, approvalState, mrThumbs, addMrThumb, removeMrThumb, normaliserPouces, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog, relancerJob, annulerJob, lancerJob, relancerEchecs, annulerPipeline, lancerPipeline, listerWorkflows, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
   listBranchesFull, listTags, listProtectedBranches, listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits,
   createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents };

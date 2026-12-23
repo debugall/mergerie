@@ -442,7 +442,13 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   masked. On a red job, **Investigate** hands that end of the log to the **incident investigator**, with
   where it comes from (repository, MR, branch, job). A GitHub Actions job has its log; a check from
   another app or a legacy status only has its link. Nothing is read while the list refreshes: the detail
-  costs two or three calls, on click. When the pipeline **declares a test coverage**
+  costs two or three calls, on click. **You can act there too**: *Retry failed jobs*, *Cancel* what is
+  running (after confirmation), and on each job ↻ retry, ■ cancel or ▸ run a manual job; *New pipeline…*
+  starts one on the merge request's branch, with `KEY=value` variables (GitLab) or a workflow and its
+  inputs (GitHub — only a workflow that declares `workflow_dispatch` can be triggered by hand, and the tool
+  says so otherwise). On GitHub the actions apply to Actions **runs**: a single job cannot be cancelled
+  there. These are writes: GitLab needs the `api` scope and the Developer role, GitHub a token that writes
+  to Actions (classic: `repo`; fine-grained: “Actions: Read and write”) — a refusal says so. When the pipeline **declares a test coverage**
   (`coverage:` in `.gitlab-ci.yml`), the percentage shows next to it — the whole suite's, not this
   diff's, and the hover says so; GitHub publishes none. It is not Mergerie's verdict, which stays a
   separate badge with a separate word.
