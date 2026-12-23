@@ -828,6 +828,9 @@ tourner. Une session jamais lancée se range à sa date de création.
 Deux sous-onglets. Dans les deux cas, une session porte sur **un ou plusieurs projets**, chacun avec
 sa propre branche, et sa date de création est affichée. Le **choix du dépôt se fait au clavier**
 (sélecteur avec recherche), comme celui des branches — utile quand la liste des dépôts est longue.
+Quand le **ticket Jira** de la session est connu — donné à la création, celui de sa spec, ou lu dans la branche
+ou la merge request d'un projet —, sa clé s'affiche sur la carte, en lien vers le ticket (si l'URL Jira est
+configurée).
 
 **Plusieurs dépôts ou dossiers : chaque passe a son périmètre.** Chaque projet (ou dossier) est traité par
 sa propre passe, dans sa propre session d'agent, mais toutes reçoivent la même demande. Le prompt de chaque

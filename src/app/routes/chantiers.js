@@ -9,7 +9,7 @@ const demoMode = require('../../demo/mode');
 const demoJira = require('../../demo/jira');
 const chantiers = require('../../notes/chantiers');
 const decisions = require('../../notes/chantiers-decisions');
-const { wrap, ticketUrl } = require('../http');
+const { wrap, lienTicket } = require('../http');
 
 // Un ticket sans rien depuis 7 jours, une review sous 6/10 : les seuils des blocages d'un chantier.
 const seuils = () => ({ staleDays: 7, seuilNote: 6 });
@@ -48,7 +48,7 @@ app.get('/api/workspaces/:uid', wrap((req, res) => {
   const p = chantiers.page(req.params.uid, seuils());
   // Le lien de chaque ticket vers Jira (la démo a son faux Jira) ; aucun appel, l'URL se compose.
   const cfg = getConfig();
-  const lien = (cle) => (demoMode.isDemo() ? `https://jira.demo/browse/${encodeURIComponent(cle)}` : ticketUrl(cfg, cle));
+  const lien = (cle) => lienTicket(cfg, cle);
   const ap = decisions.apercu(p.uid);
   res.json({
     ...p, tickets: p.tickets.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })),

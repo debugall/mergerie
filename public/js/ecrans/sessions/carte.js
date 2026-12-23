@@ -108,6 +108,8 @@ function taskHead(t) {
       ${t.agent_name ? `<span class="tag tag-agent" title="${esc(tr('agents.card.ran-by'))}">${svgIco('zap')} ${esc(t.agent_name)}</span>` : ''}
       ${t.cli_name ? `<span class="tag task-cli" title="${esc(tr('task.card.cli'))}">${svgIco('bot')} ${esc(t.cli_name)}</span>` : ''}
       ${t.spec_key ? `<button type="button" class="tag task-spec" data-spec-open="${esc(t.spec_key)}" title="${esc(tr('task.card.spec-title', { key: t.spec_key }))}">${svgIco('tag')} ${esc(tr('task.card.spec', { key: t.spec_key }))}</button>` : ''}
+      ${/* Le ticket connu de la session (création, spec, branche ou MR) : un lien vers Jira, rien sans URL configurée. */''}
+      ${t.ticket_url && t.ticket_key ? `<a class="tag task-jira" href="${esc(safeUrl(t.ticket_url))}" target="_blank" rel="noopener noreferrer" title="${esc(tr('mr.link.ticket-title'))}">${svgIco('tag')} ${esc(t.ticket_key)} ↗</a>` : ''}
       ${t.triggered_by === 'schedule' ? `<span class="tag" title="${esc(tr('agents.card.by-schedule'))}">${svgIco('clock')}</span>` : ''}
       ${badgeProgrammation(t, '')}${badgeRecurrence(t)}${plBadgeSession(t)}${chantierPastillesHtml(t.chantiers)}${t.workspace_decisions_sent ? `<span class="tag" title="${esc(tr('chantier.ui.transmises-titre'))}">${esc(tr('chantier.ui.transmises', { n: t.workspace_decisions_sent, count: t.workspace_decisions_sent }))}</span>` : ''}
       ${/* La session de validation d'une session hors dépôt : la porte retour vers elle. */''}

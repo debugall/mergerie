@@ -798,6 +798,8 @@ creation date.
 Two sub-tabs. In both cases a session covers **one or several projects**, each with its own branch, and its
 creation date is shown. The **repository is picked from the keyboard** (a selector with search), like the
 branches — which matters when the list of repositories is long.
+When the session's **Jira ticket** is known — given at creation, its spec's, or read from a project's branch or
+merge request —, its key shows on the card as a link to the ticket (when a Jira URL is configured).
 
 **Several repositories or folders: each pass has its scope.** Each project (or folder) is handled by its own
 pass, in its own agent session, but they all receive the same request. Each pass's prompt therefore says

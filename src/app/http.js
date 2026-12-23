@@ -83,7 +83,12 @@ function readFileSafe(p) {
 function ticketUrl(cfg, key) {
   return (cfg.jira_url && key) ? `${cfg.jira_url}/browse/${key}` : null;
 }
+// Le lien d'un ticket affiché à l'écran : la démo a son faux Jira. Aucun appel, l'URL se compose.
+function lienTicket(cfg, key) {
+  if (!key) return null;
+  return require('../demo/mode').isDemo() ? `https://jira.demo/browse/${encodeURIComponent(key)}` : ticketUrl(cfg, key);
+}
 
 module.exports = {
-  wrap, gardeConfigAgent, parseConvergeOpts, repoById, mrById, readFileSafe, ticketUrl,
+  wrap, gardeConfigAgent, parseConvergeOpts, repoById, mrById, readFileSafe, ticketUrl, lienTicket,
 };

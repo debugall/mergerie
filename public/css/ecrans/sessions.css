@@ -146,6 +146,8 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 /* La session d'analyse d'un ticket porte sa clé : un bouton, pas une étiquette — il ouvre le ticket. */
 .tag.task-spec { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font: inherit; font-size: inherit; color: var(--accent); border-color: var(--accent); background: transparent; }
 .tag.task-spec:hover, .tag.task-spec:focus-visible { background: var(--panel2); }
+.tag.task-jira { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); text-decoration: none; }
+.tag.task-jira:hover, .tag.task-jira:focus-visible { background: var(--panel2); text-decoration: underline; }
 
 /* L'atterrissage depuis ailleurs : la carte visée garde un contour tant qu'on n'a pas cliqué
    ailleurs — un balayage d'une seconde pendant un défilement, personne ne le voit — et le
