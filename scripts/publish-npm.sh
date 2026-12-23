@@ -51,7 +51,9 @@ npm pack --dry-run --json 2>/dev/null | node -e '
     console.log(`${files.length} fichiers, ${(p.size / 1e6).toFixed(1)} Mo archivés, ${(p.unpackedSize / 1e6).toFixed(1)} Mo décompressés`);
     if (manquants.length) { console.error("manquants : " + manquants.join(", ")); process.exit(1); }
     if (fuites.length) { console.error("ne doivent pas partir : " + fuites.join(", ")); process.exit(1); }
-    if (p.unpackedSize > 15e6) { console.error("archive trop lourde (> 15 Mo) : vérifier `files` dans package.json"); process.exit(1); }
+    /* Un garde-fou contre une inclusion accidentelle (données, vidéos, node_modules : des dizaines de Mo), pas un budget :
+       mermaid seul pèse 5,5 Mo, et la 4.4.0 décompressée dépassait l’ancien seuil de 15 Mo par la seule croissance du code. */
+    if (p.unpackedSize > 20e6) { console.error("archive trop lourde (> 20 Mo) : vérifier `files` dans package.json"); process.exit(1); }
   });' || fail "le contenu de l'archive n'est pas celui attendu (liste \`files\` de package.json)"
 
 say "4/6  Archive"
