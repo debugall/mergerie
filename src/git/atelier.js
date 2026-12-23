@@ -610,8 +610,9 @@ async function commiter(rootId, name, message, paths) {
 /* OÙ UN PUSH FORCÉ IRAIT : le distant et la branche suivis par la branche courante (config `branch.<b>.remote` /
    `.merge`), le commit que l'on croit y trouver (le suivi distant, `@{u}`) — c'est la LEASE : si le distant a bougé
    depuis le dernier fetch, git refuse —, et `defaut` quand c'est la branche par défaut du distant, qu'on ne force
-   jamais d'ici. FERMÉ PAR DÉFAUT : `<distant>/HEAD` d'abord, sinon on le demande au distant (`ls-remote --symref`) ;
-   introuvable, `defaut` vaut `null` (inconnu) et le push forcé est refusé. `null` sans branche suivie. */
+   jamais d'ici. FERMÉ PAR DÉFAUT : c'est le DISTANT qui fait foi (`ls-remote --symref`), son `<distant>/HEAD` local
+   pouvant être périmé ; on refuse si l'un OU l'autre désigne la branche, et un distant illisible rend `defaut: null`
+   (inconnu), refusé aussi. `null` sans branche suivie. */
 async function cibleForcee(dir, branche) {
   const conf = async (cle) => ((await g(dir, ['config', '--get', `branch.${branche}.${cle}`]).catch(() => null)) || { stdout: '' }).stdout.trim();
   const remote = await conf('remote');
@@ -620,11 +621,11 @@ async function cibleForcee(dir, branche) {
   const suivi = `refs/remotes/${remote}/${merge.slice('refs/heads/'.length)}`;
   const lease = await g(dir, ['rev-parse', '--verify', '-q', suivi]).then((r) => r.stdout.trim(), () => null);
   const nom = `${remote}/${merge.slice('refs/heads/'.length)}`;
-  const tete = await g(dir, ['symbolic-ref', '-q', `refs/remotes/${remote}/HEAD`]).then((r) => r.stdout.trim(), () => '');
-  if (tete) return { remote, merge, lease, nom, defaut: tete === suivi };
+  const local = await g(dir, ['symbolic-ref', '-q', `refs/remotes/${remote}/HEAD`]).then((r) => r.stdout.trim(), () => '');
   const r = await g(dir, ['ls-remote', '--symref', '--', remote, 'HEAD']).catch(() => null);
   const m = r && /^ref:\s+(refs\/heads\/\S+)\s+HEAD$/m.exec(r.stdout);
-  return { remote, merge, lease, nom, defaut: m ? m[1] === merge : null };
+  const defaut = local === suivi || (m ? m[1] === merge : null);
+  return { remote, merge, lease, nom, defaut: defaut === true ? true : m ? false : null };
 }
 
 /* LE PUSH FORCÉ, sous le verrou de l'appelant : `--force-with-lease` sur le commit attendu — jamais `--force` —, et

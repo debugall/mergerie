@@ -265,6 +265,11 @@ describe('Git → Dépôt local → Historique → Squasher', { skip: dispo ? fa
     p = await pousserMain();
     assert.equal(p.status, 409);
     assert.match(p.body.error, /branche par défaut du distant/);
+    // `origin/HEAD` local PÉRIMÉ (il désigne une autre branche) : c'est le distant qui fait foi, toujours refusé.
+    g('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/feat');
+    p = await pousserMain();
+    assert.equal(p.status, 409);
+    assert.match(p.body.error, /branche par défaut du distant/);
   });
 
   test('aucune erreur JavaScript', () => {

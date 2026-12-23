@@ -59,7 +59,8 @@ async function preparer(dir, shas, { pousses = false } = {}) {
     const r = (await A.g(dir, ['for-each-ref', '--count=1', '--contains', c, '--format=%(refname)', 'refs/remotes'])).stdout.trim();
     if (r) pousseSurDistant.add(c);
   }
-  const cible = await A.cibleForcee(dir, st.branch);
+  // Interroge le distant (branche par défaut) : seulement quand des commits poussés sont en jeu.
+  const cible = pousseSurDistant.size ? await A.cibleForcee(dir, st.branch) : null;
   if (pousseSurDistant.size) {
     const c = [...pousseSurDistant][0];
     if (!pousses) throw refus('err.atelier.squash-pushed', { sha: c.slice(0, 7), ref: distantes[0] || '?' });
