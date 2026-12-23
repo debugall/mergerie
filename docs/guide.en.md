@@ -2795,6 +2795,12 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     merge nor followed by one, and when the replay has no conflict: otherwise nothing moves; can be restored from the
     toast or the backups) and **Reset the branch here** (the changes stay staged, or, box ticked then a second confirmation, are
     thrown away along with the work in progress).
+    **Squash**: tick several commits in the list (one box per line), then **Squash…**; the panel lists the picked
+    commits and suggests their messages one after the other, to edit, and **Squash N commits** combines them into
+    one, which keeps the author and date of the oldest. Commits that are not adjacent are combined **in place of the
+    oldest**, the ones between them replayed after (the panel says so). Same rules as Delete: **unpushed** commits
+    only (the box of a pushed or merge commit is off), no merge above, replayed aside, nothing moves on a conflict,
+    the work in progress stays, restorable from the toast.
     **A file's history**: picking “one file (its history)” next to the search lets you choose one of the
     repository's tracked files, and the list becomes the commits that touched it **on every branch** — local,
     remote and tags, not only the current branch; a commit that is not on it carries “not on main” —,

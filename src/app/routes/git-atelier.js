@@ -11,6 +11,7 @@ const fusion = require('../../git/atelier-fusion');
 const chrono = require('../../git/atelier-chrono');
 const recherche = require('../../git/atelier-recherche');
 const comparer = require('../../git/atelier-comparer');
+const squash = require('../../git/atelier-squash');
 const sousModules = require('../../git/atelier-sousmodules-maj');
 const { mrsDuDossier } = require('../lib/mrs-dossier');
 
@@ -81,6 +82,13 @@ app.post('/api/git/atelier/revert', wrap(async (req, res) => {
 }));
 app.post('/api/git/atelier/commit/supprimer', wrap(async (req, res) => {
   res.json(await historique.supprimerCommit(...projet(corps(req)), String(corps(req).sha || '')));
+}));
+// Squasher plusieurs commits non poussés de la branche courante : l'aperçu (messages, rejeu), puis le geste.
+app.post('/api/git/atelier/squash/apercu', wrap(async (req, res) => {
+  res.json(await squash.apercu(...projet(corps(req)), corps(req).shas));
+}));
+app.post('/api/git/atelier/squash', wrap(async (req, res) => {
+  res.json(await squash.squasher(...projet(corps(req)), { shas: corps(req).shas, message: corps(req).message }));
 }));
 app.post('/api/git/atelier/reset', wrap(async (req, res) => {
   res.json(await historique.reset(...projet(corps(req)), String(corps(req).sha || ''), corps(req).mode));

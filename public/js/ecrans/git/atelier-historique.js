@@ -3,9 +3,9 @@
 /* Quatre gestes, du plus sûr au plus lourd : se placer sur le commit (HEAD détachée, sans rien
    perdre), y créer une branche, l'inverser (revert, un commit de plus), y ramener la branche
    (reset). Ce dernier passe par une sauvegarde que le toast et le bandeau savent rétablir. */
-const ATL_LOG = { commits: [], suite: false, q: '', dans: 'message', choisi: null, contenant: {} };
+const ATL_LOG = { commits: [], suite: false, q: '', dans: 'message', choisi: null, contenant: {}, coches: new Set() };
 
-function atlLogReinit() { ATL_LOG.commits = []; ATL_LOG.suite = false; ATL_LOG.contenant = {}; ATL_LOG.q = ''; ATL_LOG.dans = 'message'; ATL_LOG.choisi = null; ATL.logCharge = false; atlFichReinit(); }
+function atlLogReinit() { ATL_LOG.commits = []; ATL_LOG.suite = false; ATL_LOG.contenant = {}; ATL_LOG.q = ''; ATL_LOG.dans = 'message'; ATL_LOG.choisi = null; ATL_LOG.coches = new Set(); ATL.logCharge = false; atlFichReinit(); }
 
 function atlLogRendre() {
   const grille = $('#atlGrille'); if (!grille) return;
@@ -41,7 +41,8 @@ function atlLogListeRendre() {
   const box = $('#atlLogListe'); if (!box) return;
   const head = ATL.etat && ATL.etat.sha;
   if (!ATL_LOG.commits.length) { box.innerHTML = `<p class="muted atl-vide">${esc(tr(ATL_LOG.q ? 'git.atelier.log-no-match' : 'git.atelier.log-empty'))}</p>`; return; }
-  box.innerHTML = `<ul class="atl-commits">${ATL_LOG.commits.map((c) => `<li class="atl-commit-ligne${ATL_LOG.choisi === c.sha ? ' active' : ''}" data-sha="${esc(c.sha)}">
+  box.innerHTML = `${atlSqBarreHtml()}<ul class="atl-commits">${ATL_LOG.commits.map((c) => `<li class="atl-commit-ligne${ATL_LOG.choisi === c.sha ? ' active' : ''}" data-sha="${esc(c.sha)}">
+      ${atlSqCaseHtml(c)}
       <button type="button" class="atl-ouvrir" data-commit="${esc(c.sha)}">
         <span class="atl-commit-haut"><code>${esc(c.court)}</code> <span class="atl-commit-sujet">${esc(c.sujet)}</span></span>
         <span class="atl-commit-bas muted">${esc(c.auteur)} · <span title="${esc(fmtDateHour(c.date))}">${esc(depuis(c.date))}</span>
@@ -50,7 +51,9 @@ function atlLogListeRendre() {
         ${atlContenantLigneHtml(c.sha, ATL_LOG.contenant, c.refs, atlBrancheCourante())}
       </button></li>`).join('')}</ul>
     ${ATL_LOG.suite ? `<button type="button" class="btn btn-sm" id="atlLogPlus"${atlBulle('log-more', `git log -n ${50 + 1} --skip=${ATL_LOG.commits.length} HEAD`)}>${esc(tr('git.atelier.log-more'))}</button>` : ''}`;
-  if (ATL_LOG.choisi) atlCommitOuvrir(ATL_LOG.choisi);
+  atlSqMaj();
+  if (ATL_LOG.squash) atlSqOuvrir();
+  else if (ATL_LOG.choisi) atlCommitOuvrir(ATL_LOG.choisi);
   atlLogContenant();
 }
 function atlLogContenant(extra = []) {
@@ -121,7 +124,7 @@ function atlPousseTag(pousse) {
 }
 
 async function atlCommitOuvrir(sha) {
-  ATL_LOG.choisi = sha;
+  ATL_LOG.choisi = sha; ATL_LOG.squash = false;
   for (const li of $$('#atlLogListe .atl-commit-ligne')) li.classList.toggle('active', li.dataset.sha === sha);
   const box = $('#atlDetail'); if (!box) return;
   box.innerHTML = skeleton(3);

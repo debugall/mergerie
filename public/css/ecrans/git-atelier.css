@@ -223,6 +223,16 @@
 .atl-contenant { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s-2) / 2); }
 .atl-contenant:empty { display: none; }
 .atl-commit-ligne .atl-contenant { margin-top: calc(var(--s-2) / 2); }
+/* Squasher : une case par commit, la barre de sélection au-dessus, le panneau dans la colonne de détail. */
+.atl-commit-ligne { display: flex; align-items: flex-start; }
+.atl-commit-ligne .atl-log-coche { margin: 9px 0 0 6px; flex: none; }
+.atl-log-sel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.atl-sq { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.atl-sq h4 { margin: 0; }
+.atl-sq-liste { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.atl-sq-liste li { display: flex; gap: 8px; align-items: baseline; font-size: var(--fs-sm); }
+.atl-sq-message { width: 100%; min-height: 9em; font-family: var(--ff-mono); font-size: var(--fs-sm); }
+.atl-sq-pied { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 .atl-branche { display: inline-flex; align-items: center; gap: calc(var(--s-2) / 2); color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
 .atl-branche .ico { width: 11px; height: 11px; flex-basis: 11px; }
 .atl-branche.is-pointe { font-weight: var(--fw-sem); background: color-mix(in srgb, var(--green) 14%, transparent); }

@@ -2918,6 +2918,12 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     bouton est éteint et renvoie au revert —, ni merge ni suivi d'un merge, et si le rejeu passe sans conflit :
     sinon rien ne bouge ; rétablissable depuis le toast ou les sauvegardes) et **Ramener la branche ici** (reset :
     les changements restent indexés, ou, case cochée puis seconde confirmation, sont jetés avec le travail en cours).
+    **Squasher** : coche plusieurs commits dans la liste (une case par ligne), puis **Squasher…** ; le panneau liste
+    les commits choisis et propose leurs messages bout à bout, à retoucher, et **Squasher N commits** les réunit en
+    un seul, qui garde l'auteur et la date du plus ancien. Des commits qui ne se suivent pas sont réunis **à la place
+    du plus ancien**, ceux qui les séparaient rejoués après (le panneau le dit). Mêmes règles que Supprimer :
+    seulement des commits **non poussés** (la case d'un commit poussé ou de merge est éteinte), pas de merge au-dessus,
+    rejeu à part, rien ne bouge en cas de conflit, le travail en cours reste, rétablissable depuis le toast.
     **L'historique d'un fichier** : en choisissant « un fichier (son historique) » à côté de la recherche,
     on choisit l'un des fichiers suivis du dépôt, et la liste devient celle des commits qui l'ont touché
     **sur toutes les branches** — locales, distantes et tags, pas seulement la branche courante ; un commit
