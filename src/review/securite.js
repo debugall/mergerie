@@ -227,4 +227,4 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
   return { statut, findings, section: section(rendu), mode };
 }
 
-module.exports = { passe, diffDeLaMr, nomSur, prompt, nettoyer, arbrePeutRedefinir, partagerPrecedents, estConstatSecurite, PREFIXES, REPERE, DIFF_REL };
+module.exports = { passe, diffDeLaMr, nomSur, prompt, nettoyer, arbrePeutRedefinir, partagerPrecedents, estConstatSecurite, PREFIXES, REPERE, DIFF_REL, DOSSIERS_REDEFINISSANTS };

@@ -34,6 +34,24 @@ const FICHIERS = {
   bilan: `${DOSSIER}/<branche>/<branche>-<date>-convergence.md`,
 };
 
+/* LES CHEMINS QUI RÈGLENT LES AGENTS, en motifs git écrits par le code — jamais recopiés à la main dans un texte, où ils
+   divergeraient : à toute profondeur, sans casse (`:(top,icase,glob)`, valable lancé d'un sous-dossier), le dossier
+   lui-même compris (lien symbolique, sous-module). Les fichiers d'instructions des CLI pris en charge, plus ceux que
+   l'application tient pour sensibles (`data/configagent.js`, SENSIBLE — un test garde l'alignement). */
+const CONFIG_DOSSIERS = ['.claude', '.agents', '.github', '.copilot', '.gemini', '.codex'];
+const CONFIG_FICHIERS = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'AGENTS.override.md', 'GEMINI.md', '.mcp.json'];
+const motifs = (dossiers, fichiers = []) => [
+  ...dossiers.flatMap((d) => [`':(top,icase,glob)**/${d}'`, `':(top,icase,glob)**/${d}/**'`]),
+  ...fichiers.map((f) => `':(top,icase,glob)**/${f}'`),
+].join(' ');
+const MOTIFS_CONFIG = motifs(CONFIG_DOSSIERS, CONFIG_FICHIERS);
+/* Les dossiers où une commande du CLI se redéfinit : ceux de la passe sécurité de l'application, cherchés à la racine
+   (liens et fichiers non suivis compris) ET à toute profondeur dans l'arbre suivi. */
+const commandeRedefinissable = () => {
+  const dossiers = require('./securite').DOSSIERS_REDEFINISSANTS;
+  return `cd "$(git rev-parse --show-toplevel)" && { ls -d ${dossiers.join(' ')} 2>/dev/null; git ls-files -- ${motifs(dossiers)}; }`;
+};
+
 /* Une valeur du front matter, toujours entre guillemets doubles : un « : » ou un « # » nu dans la phrase
    est une erreur YAML, et le skill ne se charge pas. */
 const yaml = (texte) => `"${String(texte || '').replace(/\s*\n\s*/g, ' ').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -112,7 +130,7 @@ function etapeSecurite(n) {
   return [
     `## ${t('settings.skill.sec.head', { n })}`,
     '',
-    t('settings.skill.sec.body', { diff: FICHIERS.diff }),
+    t('settings.skill.sec.body', { diff: FICHIERS.diff, verif: commandeRedefinissable() }),
     '',
     '```text',
     consigne,
@@ -204,7 +222,7 @@ function skillMd(cfg, { lang = 'fr', maintenant = new Date() } = {}) {
    valide. Les constats rejetés à la main et les décisions de chantier, propres à une MR de l'application, n'y sont pas. */
 function convergeMd(cfg, { maintenant = new Date() } = {}) {
   const { threshold, maxPasses } = require('./converge').convergeDefaults(cfg);
-  const vars = { review: NOM, name: NOM_CONVERGE, threshold, max: maxPasses, dossier: DOSSIER, bilan: FICHIERS.bilan };
+  const vars = { review: NOM, name: NOM_CONVERGE, threshold, max: maxPasses, dossier: DOSSIER, bilan: FICHIERS.bilan, motifs: MOTIFS_CONFIG };
   const correction = remplir(gabarit(cfg, 'prompt_fix'), { report: t('settings.skill.conv.report') });
   return [
     '---',
@@ -258,4 +276,4 @@ function construire(cfg, opts = {}) {
   return { nom: `${NOM}.zip`, buffer: zipper(liste), fichiers: liste.map((f) => f.nom) };
 }
 
-module.exports = { NOM, NOM_CONVERGE, DOSSIER, FICHIERS, fichiers, construire, skillMd, convergeMd, promptReview, regles };
+module.exports = { NOM, NOM_CONVERGE, DOSSIER, FICHIERS, MOTIFS_CONFIG, CONFIG_DOSSIERS, CONFIG_FICHIERS, fichiers, construire, skillMd, convergeMd, promptReview, regles };

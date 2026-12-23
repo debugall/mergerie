@@ -60,8 +60,8 @@ describe('Exporter le reviewer en skill', () => {
     assert.ok(md.includes('Exporté le 2026-11-08'));
     assert.ok(md.includes('`/branch-review [cible]`') && md.includes('$ARGUMENTS'), 'la cible en argument');
     assert.ok(md.includes('refs/remotes/origin/HEAD'), 'le défaut de la cible : la branche par défaut du dépôt');
-    assert.ok(md.includes('git diff --no-ext-diff --no-textconv --ignore-submodules=none origin/<cible>...HEAD > .branch-review/diff.patch'), 'le diff depuis l’ancêtre commun, lancé par l’agent, sans pilote externe ni sous-module tu');
-    assert.ok(md.includes('Binary files … differ') && md.includes('jamais par une commande shell'), 'un fichier déclaré binaire par la branche est relu quand même, sans son nom dans le shell');
+    assert.ok(md.includes('git diff --text --no-ext-diff --no-textconv --ignore-submodules=none origin/<cible>...HEAD > .branch-review/diff.patch'), 'le diff depuis l’ancêtre commun, lancé par l’agent, tout en texte, sans pilote externe ni sous-module tu');
+    assert.ok(md.includes('un `.gitattributes` de la branche déclare binaire'), 'un attribut de la branche ne cache pas de code');
     assert.ok(!md.includes('-- <fichier>'), 'aucun nom de fichier venu de la branche dans une commande');
     assert.ok(md.includes('arrête-toi et dis-le. La **source**'), 'un nom de branche hors `[A-Za-z0-9._/-]` arrête : il passe dans le shell');
     assert.ok(md.includes("git log --no-merges --format='- %s%n%b' origin/<cible>..HEAD"), 'l’intention : les messages de commit');
@@ -117,7 +117,7 @@ describe('Exporter le reviewer en skill', () => {
     assert.ok(md.includes('## Étape 4 — la passe sécurité'), 'après le contrôle des constats');
     assert.ok(md.indexOf('## Étape 4 — la passe sécurité') < md.indexOf('## Étape 5 (optionnelle) — l’explication'), 'l’explication passe après');
     assert.ok(md.includes('`/security-review`') && md.includes('**Sous Claude Code et Copilot**'), 'la commande du CLI quand il l’a');
-    assert.ok(md.includes('ls -d .claude .agents .copilot .github/skills .github/prompts .github/agents .github/commands') && md.includes('celle de l’auteur de la branche'), 'jamais la commande quand l’arbre peut la redéfinir — la règle de l’application');
+    assert.ok(md.includes('ls -d .claude .github/skills') && md.includes("git ls-files -- ':(top,icase,glob)**/.claude'") && md.includes('celle de l’auteur de la branche'), 'jamais la commande quand l’arbre peut la redéfinir, à la racine ou plus bas — la règle de l’application');
     assert.ok(md.includes(i18n.t('review.security.prompt')), 'la consigne de l’application, mot pour mot, pour les autres');
     assert.ok(md.includes('la base est `origin/<cible>`') && md.includes('`origin/HEAD`, branche par défaut'), 'le périmètre imposé : la cible, jamais la branche par défaut');
     assert.ok(md.includes('**Confie-la à un sous-agent** neuf, en lecture seule'), 'un second avis indépendant');
@@ -131,6 +131,36 @@ describe('Exporter le reviewer en skill', () => {
     assert.ok(sansControle.includes('## Étape 3 — la passe sécurité') && sansControle.includes('## Étape 4 (optionnelle)'), 'numérotation sans le contrôle');
     db.prepare("UPDATE config SET review_security = '0' WHERE id = 1").run();
     assert.ok(!skill.skillMd(cfg(), { lang: 'fr' }).includes('passe sécurité'), 'décoché : pas de passe sécurité');
+  });
+
+  /* LES MOTIFS DE LA CONFIGURATION D'AGENT, ÉPROUVÉS PAR GIT : sur un vrai dépôt, chaque chemin que l'application tient
+     pour sensible (`configagent.estSensible`) est trouvé par la commande du skill — à toute profondeur, sans casse,
+     lancée d'un sous-dossier, lien symbolique compris — et un chemin ordinaire ne l'est pas. Une entrée ajoutée à
+     SENSIBLE sans son motif ici fait échouer ce test. Idem pour la détection des commandes redéfinissables. */
+  test('les motifs de configuration d’agent couvrent tout ce que l’application tient pour sensible, et rien d’ordinaire', () => {
+    const { execFileSync } = require('node:child_process');
+    const { estSensible } = require('../src/data/configagent');
+    const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-motifs-'));
+    git(dir, 'init', '-q'); git(dir, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'a'); git(dir, 'branch', 'base');
+    const sensibles = ['CLAUDE.md', 'pkg/CLAUDE.local.md', 'AGENTS.md', 'sub/AGENTS.override.md', 'GEMINI.md', '.mcp.json', '.claude/skills/x/SKILL.md',
+      'sub/.Claude/settings.json', '.github/copilot-instructions.md', '.github/instructions/a.md', '.github/agents/r.md', '.github/chatmodes/c.md',
+      '.agents/skills/y/SKILL.md', '.gemini/settings.json', '.codex/config.toml', '.copilot/x'];
+    const ordinaires = ['docs/agents-guide.md', 'src/claude.js', 'README.md'];   // « docs/agents.md » serait trouvé, et à raison : sans casse, c'est un AGENTS.md sur macOS
+    for (const f of [...sensibles, ...ordinaires]) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), 'x'); }
+    fs.mkdirSync(path.join(dir, 'sub', 'deep'), { recursive: true }); fs.writeFileSync(path.join(dir, 'sub', 'deep', 'ok.txt'), 'x');
+    git(dir, 'add', '-A'); git(dir, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'b');
+    const motifs = skill.MOTIFS_CONFIG.split(' ').map((m) => m.slice(1, -1));
+    const trouves = git(path.join(dir, 'sub', 'deep'), 'diff', '--name-only', 'base...HEAD', '--', ...motifs).split('\n').filter(Boolean);
+    for (const f of [...sensibles, ...ordinaires].filter(estSensible)) assert.ok(trouves.includes(f), `sensible pour l’application, trouvé par le skill : ${f}`);
+    for (const f of sensibles) assert.ok(trouves.includes(f), `trouvé : ${f}`);
+    for (const f of ordinaires) assert.ok(!trouves.includes(f), `pas trouvé : ${f}`);
+    // La détection des commandes redéfinissables : à la racine (`ls`) ou plus bas (`git ls-files`).
+    const md = (db.prepare("UPDATE config SET review_security = '1' WHERE id = 1").run(), skill.skillMd(cfg(), { lang: 'fr' }));
+    const cmd = md.match(/\(`(cd "\$\(git rev-parse --show-toplevel\)" && \{[^`]+\})`/)[1];
+    const sortie = execFileSync('bash', ['-c', cmd], { cwd: path.join(dir, 'sub', 'deep'), encoding: 'utf8' });
+    assert.ok(/\.claude/.test(sortie) && /sub\/\.Claude\/settings\.json/.test(sortie), 'trouvé à la racine et plus bas');
+    db.prepare("UPDATE config SET review_security = '0' WHERE id = 1").run();
   });
 
   test('les règles de review actives, avec leur condition et leur portée ; une règle désactivée n’y est pas', () => {
