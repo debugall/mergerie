@@ -1477,7 +1477,12 @@ de plus : les commentaires viennent avec le ticket.
   départ d'un projet qui a déjà tourné** recrée sa branche de travail depuis la nouvelle au lancement suivant,
   puis la pousse en force (`--force-with-lease`) : les commits faits sur l'ancienne base sont remplacés, et
   `Lancer` le dit avant de partir ; une MR déjà ouverte change de branche cible au push qui suit. Une branche existante qu'aucun run n'a encore touchée (celle d'un collègue)
-  se reprend telle quelle. Les projets se
+  se reprend telle quelle. La modale l'annonce sous le champ (« Branche existante sur le dépôt »), et l'agent
+  reçoit ce qu'elle porte — ses commits d'avance sur la branche de départ et les fichiers touchés — avec la consigne
+  de le lire avant tout, de ne pas refaire ce qui est fait et de ne pas réécrire ces commits ; avec « Planifier
+  d'abord », le plan s'ouvre sur une section **État de la branche** (fait, reste à faire, à corriger). Si la branche
+  est partie d'une autre branche que celle de départ, le journal le laisse voir par le nombre de commits : choisis
+  alors la bonne branche de départ. Un commit d'avant la session n'est jamais renommé au message de la session. Les projets se
   choisissent dans leur combo, ou **se nomment dans la demande au fil de la frappe** : `&&tarification`
   (quatre lettres au moins) ajoute le dépôt dont le nom contient « tarification », `&&tarification:feature/x`
   pose aussi sa branche de travail (« : »), `&&tarification:feature/x<develop` la crée depuis `develop`

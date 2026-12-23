@@ -105,6 +105,10 @@ async function passeCommune(task, opts, h) {
   const enTete = focus && focus.length ? espace.enTeteFocus(unites.filter((u) => focus.includes(u.tg.id)).map((u) => u.nom)) : '';
   promptText = `${enTete}${promptText}\n\n${blocEspace}${ctxBlock}`;
   if (promptRepli != null) promptRepli = `${enTete}${promptRepli}\n\n${blocEspace}${ctxBlock}`;
+  /* LE TRAVAIL DÉJÀ PRÉSENT sur les branches reprises, dépôt par dépôt : à toute session neuve, et au repli. */
+  const exBloc = unites.map((u) => h.blocTravailExistant(u.existant, { planOnly, nom: u.nom })).filter(Boolean).join('\n\n');
+  const avecExistant = (s) => (exBloc && !String(s).includes(exBloc) ? `${s}\n\n${exBloc}` : s);
+  if (exBloc && (!doResume || !agentsession.reprenable())) promptText = avecExistant(promptText);
 
   try {
     const imgBlock = h.attachImages(task, dossier, onLog, { imageIds });
@@ -128,7 +132,7 @@ async function passeCommune(task, opts, h) {
       const key = `task-${task.id}-commune`;
       const options = optionsFor(task);
       if (doResume && porteuse.session_cwd && path.resolve(porteuse.session_cwd) !== path.resolve(dossier)) { onLog(t('log.task.cwd-mismatch')); doResume = false; }
-      const reinjecte = () => (promptRepli != null ? promptRepli
+      const reinjecte = () => avecExistant(promptRepli != null ? promptRepli
         : [h.buildCodePrompt(task), h.transcriptionDesPasses(task.id, porteuse.id), promptText].filter(Boolean).join('\n\n'));
       const envoye = doResume ? [h.rattrapageDesPasses(task.id, porteuse), promptText].filter(Boolean).join('\n\n') : reinjecte();
       const onHandle = (hd) => { if (!doResume && hd) h.setTarget(porteuse.id, { session_key: hd, session_backend: 'claude', session_cwd: dossier }); };

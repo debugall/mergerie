@@ -18,6 +18,7 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Sessions: coding on an existing branch builds on its work.** The branch is still picked up, never recreated; the modal now says it exists, and the agent is told which commits and files it already carries, to read them first and continue rather than redo. With *Plan first*, the plan opens on the branch's state: done, left to do, to fix.
 - **Sessions: the Jira ticket on the card.** A coding session whose ticket is known shows its key as a link to Jira (when a Jira URL is configured).
 - **Git → Local repository → History: squash several commits.** Tick commits, then *Squash…* to combine them into one with an editable message, keeping the oldest's author and date. Pushed commits can be squashed too, with a warning and a guarded force push, never on the default branch; *Push* offers the same on a diverged branch.
 - **Git → Local repository: compare with a branch or a tag.** A new *Compare* tab lists the files that differ from another branch or a tag and opens each one side by side, with or without your uncommitted changes. Read-only.
@@ -132,6 +133,7 @@ belongs in the guide (`docs/guide.*.md`).
 - **Domain agents: a quieter card.** Version, size and age are one discreet line; only what calls for action stays in colour.
 
 ### Fixed
+- **Sessions: a commit made before the session keeps its message.** When the agent changed nothing on a picked-up local branch, its last commit was renamed to the session's commit message.
 - **Verifiers: a worktree comes with its submodules.** Mergerie now initializes the first-level submodules of a verifier's copy with its company certificate and forge token, so `git submodule update --init` no longer fails there. Only submodules the default branch declares identically are prepared this way.
 - **Git → Local repository → Files: submodules show their files.** An initialized submodule is now a folder in the tree with its files listed and readable, instead of an empty entry.
 - **Verifiers: one mode for all repositories.** *Worktree* or *in place* is now chosen once, above the covered repositories, instead of on each line; in place, each repository still gives its own directory. A verifier that mixed both opens on the majority's mode and says which repositories will change.

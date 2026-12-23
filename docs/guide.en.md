@@ -1419,7 +1419,7 @@ with the ticket.
   branch** (a dropdown with search; empty = the repository's default branch). **Changing the starting branch of a
   project that already ran** recreates its working branch from the new one at the next run, then force-pushes it
   (`--force-with-lease`): the commits made on the old base are replaced, and `Run` says so before starting; an
-  already open MR switches its target branch at the push that follows. An existing branch no run has touched yet (a colleague's) is picked up as it is. Projects are picked in their
+  already open MR switches its target branch at the push that follows. An existing branch no run has touched yet (a colleague's) is picked up as it is. The modal says so under the field (“Existing branch on the repository”), and the agent receives what it carries — its commits ahead of the base branch and the files touched — with the instruction to read it first, not to redo what is done and not to rewrite those commits; with “Plan first”, the plan opens on a **Branch state** section (done, left to do, to fix). If the branch forked from another branch than the base, the log shows it through the commit count: pick the right base branch then. A commit made before the session is never renamed to the session's message. Projects are picked in their
   combo, or **named in the request as you type**: `&&pricing` (four letters at least) adds the repository
   whose name contains "pricing", `&&pricing:feature/x` also sets its working branch (“:”),
   `&&pricing:feature/x<develop` creates it from `develop` (“<”, the **starting branch**), `&&pricing<develop`

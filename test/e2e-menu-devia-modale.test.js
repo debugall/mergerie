@@ -301,6 +301,19 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     await fermer();
   });
 
+  /* UNE BRANCHE QUI EXISTE SUR LE DÉPÔT : une information — elle sera reprise, pas recréée —, jamais un blocage. */
+  test('codage : une branche existante sur le dépôt est annoncée reprise, la note suit la saisie', async () => {
+    await ouvrir('code');
+    const champ = lignes().nth(0).locator('.t-branch');
+    await champ.fill('develop');
+    const note = page.locator('#targetRows .target-row').nth(0).locator('.t-branch-existe');
+    await note.waitFor();
+    assert.match(await note.textContent(), /reprise|picked up/);
+    await champ.fill('ai/neuve-de-zero');
+    await note.waitFor({ state: 'detached' });
+    await fermer();
+  });
+
   /* ------------------------------------------------------------ vérificateur ---- */
 
   test('codage : le vérificateur ne se propose que s’il couvre tous les dépôts, et coche l’auto-push', async () => {

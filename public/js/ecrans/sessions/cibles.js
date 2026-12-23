@@ -138,7 +138,39 @@ document.addEventListener('click', (e) => {
 });
 // La saisie d'une branche relance l'avertissement : il suit ce qu'on écrit, sans attendre.
 document.addEventListener('input', (e) => {
-  if (e.target.matches && e.target.matches('#targetRows input.t-branch')) avertirBrancheDejaPrise();
+  if (e.target.matches && e.target.matches('#targetRows input.t-branch')) { avertirBrancheDejaPrise(); noterBrancheExistante(); }
+});
+
+/* LA BRANCHE DE TRAVAIL EXISTE DÉJÀ SUR LE DÉPÔT : elle sera reprise, pas recréée, et l'agent lit d'abord ce qu'elle
+   porte. Une information, pas un blocage — c'est souvent exactement ce qu'on veut. La liste des branches est celle
+   du sélecteur de base (même cache) ; demandée seulement après une saisie, jamais à l'ouverture de la modale. */
+let noteExistanteMinuteur = null;
+function noterBrancheExistante() {
+  clearTimeout(noteExistanteMinuteur);
+  noteExistanteMinuteur = setTimeout(async () => {
+    if (taskKind !== 'code' || editingTaskId) return;
+    for (const champ of $$('#targetRows .target-row input.t-branch')) {
+      const row = champ.closest('.target-row');
+      const repoId = Number((row.querySelector('.t-repo') || {}).value || 0);
+      const nom = champ.value.trim();
+      let existe = false;
+      if (repoId && nom && champ.dataset.touche === '1') {
+        try { existe = (await branchesFor(repoId)).branches.includes(nom); } catch { existe = false; }
+      }
+      if (champ.value.trim() !== nom) continue;   // on a retapé pendant la requête : la saisie suivante tranchera
+      let note = row.querySelector('.t-branch-existe');
+      if (!existe) { if (note) note.remove(); continue; }
+      if (!note) {
+        note = document.createElement('div');
+        note.className = 'field-note t-branch-existe';
+        champ.closest('.combo, td, div').appendChild(note);
+      }
+      note.textContent = tr('task.branch.exists');
+    }
+  }, 350);
+}
+document.addEventListener('change', (e) => {
+  if (e.target.matches && e.target.matches('#targetRows .t-repo')) noterBrancheExistante();
 });
 
 function targetHeadHtml() {
