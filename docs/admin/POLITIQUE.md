@@ -259,7 +259,8 @@ trouve Copilot est un garde (`src/agent/git-garde.js`, placé en tête de son `P
   - **les sous-modules peuplés**, récursivement : `status`, `diff` ou `commit -a` dans le parent lancent un git enfant
     dans chacun, qui lit **sa** configuration. Sont examinés les liens de l'index et, pour `checkout`, `merge`,
     `rebase` et `stash` (qui peuvent amener le sous-module d'un commit cible, absent de l'index), tout dossier de
-    l'arbre de travail qui porte un `.git`. Chacun passe le même examen : son dossier git (un `.git` réel, ou un
+    l'arbre de travail qui porte un `.git`, à toute profondeur — y compris sous un autre dépôt imbriqué, qu'un leurre
+    ne cache rien. Chacun passe le même examen : son dossier git (un `.git` réel, ou un
     dossier sous `<dépôt>/.git/modules/` — jamais un lien ni un renvoi vers un autre dépôt), sa configuration (clé
     exécutable, liste blanche, son `core.worktree` admis seulement s'il désigne son propre dossier), ses alternates.
     Au-delà de 64 dépôts imbriqués ou de 4 niveaux, refus (`sous-module`) ; un chemin qui n'est pas de l'UTF-8 valide

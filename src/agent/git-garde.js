@@ -401,9 +401,12 @@ function principal() {
       for (const en of entrees) {
         if (!en.isDirectory()) continue;   // un lien n'est pas suivi
         const nom = texteExact(/** @type {Buffer} */ (/** @type {unknown} */ (en.name)));
-        if (rel === '' && nom === '.git') continue;
+        if (nom === '.git') continue;   // les internes de git, à tout niveau : pas de l'arbre
         const r = path.join(rel, nom);
-        if (lecteurs.type(path.join(racine, r, '.git')) !== null) out.push(r); else pile.push(r);
+        /* On DESCEND aussi dans un dépôt imbriqué (revue du 23 déc. 2026) : un leurre `sub/.git` propre ne doit pas
+           cacher `sub/inner`, lien du seul commit cible. Chaque dépôt, à toute profondeur, est examiné. */
+        if (lecteurs.type(path.join(racine, r, '.git')) !== null) out.push(r);
+        pile.push(r);
       }
     }
     return out;
@@ -418,6 +421,10 @@ function principal() {
       const d = path.join(dir, p);
       if (lecteurs.type(path.join(d, '.git')) === null) continue;   // non peuplé : git n'y entre pas
       const nom = nommerCle(path.relative(top, d) || p);
+      // Trouvé deux fois (lien d'un dépôt imbriqué ET dossier de l'arbre) : examiné une fois.
+      const cle = path.resolve(d);
+      if (compte.vus.has(cle)) continue;
+      compte.vus.add(cle);
       compte.n += 1;
       if (compte.n > 64 || profondeur >= 4) return refus('sous-module', `${nom} : trop de dépôts imbriqués`);
       const l = chemins(d, ['--show-toplevel', '--absolute-git-dir', '--git-common-dir', '--git-path', 'objects/info/alternates']);
@@ -462,7 +469,7 @@ function principal() {
     else {
       try {
         r = examinerEtat(v.sous, { top: l[0], gitDir: l[1], commun: l[2], rebaseMerge: l[3], rebaseApply: l[4], alternates: l[5] }, lecteurs) || r;
-        if (r.ok) r = sousModules(l[0], l[2], 0, { n: 0 }, CHANGENT_ARBRE.has(String(v.sous))) || r;
+        if (r.ok) r = sousModules(l[0], l[2], 0, { n: 0, vus: new Set() }, CHANGENT_ARBRE.has(String(v.sous))) || r;
       } catch (e) { r = refus('etat-illisible', String(e && e.code || e).slice(0, 80)); }
     }
   }

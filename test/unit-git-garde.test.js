@@ -496,6 +496,27 @@ describe('garde git de Copilot', () => {
     assert.match(c.stderr, /git-dir : \.git, sous-module lib\/sub|sous-module lib\/sub : illisible/);
   }));
 
+  test('réel, cas 9 : un leurre `sub/.git` propre ne cache pas `sub/inner`, sous-module piégé du seul commit cible', etatReel(({ r, sh, nouveau, tout }) => {
+    const amont = nouveau('amont-leurre');
+    const d = nouveau('leurre');
+    sh(d, 'checkout', '-qb', 'b');
+    sh(d, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', amont, 'sub/inner');
+    sh(d, 'commit', '-qm', 'sm');
+    const temoin = path.join(r, 'leurre-a-tourne');
+    const script = path.join(r, 'leurre.sh');
+    fs.writeFileSync(script, `#!/bin/sh\ntouch ${temoin}\ncat "$@"\n`, { mode: 0o755 });
+    fs.appendFileSync(path.join(d, '.git', 'modules', 'sub', 'inner', 'config'), `[filter "e"]\n\tclean = ${script}\n`);
+    fs.writeFileSync(path.join(d, 'sub', 'inner', '.gitattributes'), '* filter=e\n');
+    fs.writeFileSync(path.join(d, 'sub', 'inner', 'a.txt'), 'X\n');
+    try { sh(d, 'checkout', '-q', 'main'); } catch { /* « unable to rmdir sub/inner » : le dossier reste peuplé */ }
+    sh(d, 'init', '-q', 'sub');   // le leurre : un dépôt propre au-dessus
+    assert.ok(!sh(d, 'ls-files', '-s').includes('160000'), 'le lien n’est pas dans l’index');
+    const c = parGarde(['checkout', 'b'], d);
+    assert.ok(!fs.existsSync(temoin), 'le piège a tourné');
+    assert.equal(c.status, 126, tout(c));
+    assert.match(c.stderr, /config-executable : filter\.e\.clean \(local\), sous-module sub\/inner/);
+  }));
+
   test('réel, cas 6 : un rebase arrêté de l’ancien moteur (`rebase-apply`) — `rebase --continue` refusé', etatReel(({ sh, nouveau, tout }) => {
     const d = nouveau('apply');
     sh(d, 'checkout', '-qb', 'b'); fs.writeFileSync(path.join(d, 'a.txt'), 'b\n'); sh(d, 'commit', '-qam', 'b');
