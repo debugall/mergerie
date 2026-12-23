@@ -138,8 +138,10 @@ async function listOpenMRs(cfg, project, pattern) {
          merge request venue d'un fork porte le code de quelqu'un qui n'a pas accès au projet.
          La vérification automatique s'en sert pour ne pas l'exécuter. */
       author_username: (m.author && m.author.username) || '',
+      /* Sans les deux identifiants, l'origine est INCONNUE (null), pas « même projet » : ce qui en dépend (un
+         nouveau pipeline sur la branche, `routes/mrs-ci.js`) refuse alors, plutôt que de supposer. */
       is_fork: m.source_project_id != null && m.target_project_id != null
-        && m.source_project_id !== m.target_project_id,
+        ? m.source_project_id !== m.target_project_id : null,
     }));
 }
 

@@ -243,6 +243,23 @@ describe('Menu Reviews — approuver, résoudre un fil, la CI de la forge', { sk
     assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'relancer', job: '950' })).status, 400);
     assert.equal((await app.api('GET', `/api/mrs/${mrId}/ci/jobs/950/log`)).status, 400);
     assert.equal(appels(/\/jobs\/950\//).length, 0, 'aucun appel d’écriture vers ce job');
+    /* Une MR dont GitLab ne dit pas le projet source : origine inconnue après la découverte, pas de nouveau pipeline. */
+    const mrForge = app.state.mrs['grp/app'].find((x) => x.iid === 31);
+    mrForge.source_project_id = null;
+    try {
+      await app.api('POST', '/api/discover');
+      await waitForJobs(app.api);
+      await attendreServeur(() => app.db.prepare('SELECT is_fork FROM mr WHERE id = ?').get(mrId).is_fork === null, 'origine inconnue');
+      const avantRun = appels(/\/projects\/[^/]+\/pipeline$/).length;
+      const r = await app.api('POST', `/api/mrs/${mrId}/ci/run`, { variables: [] });
+      assert.equal(r.status, 400);
+      assert.match(r.body.error, /fork/);
+      assert.equal(appels(/\/projects\/[^/]+\/pipeline$/).length, avantRun, 'aucun pipeline demandé');
+    } finally {
+      delete mrForge.source_project_id;
+      await app.api('POST', '/api/discover');
+      await waitForJobs(app.api);
+    }
     // L'API refuse un geste inconnu et des variables mal formées, sans appeler la forge.
     assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/action`, { geste: 'supprimer' })).status, 400);
     assert.equal((await app.api('POST', `/api/mrs/${mrId}/ci/run`, { variables: [{ key: 'a b', value: 'x' }] })).status, 400);

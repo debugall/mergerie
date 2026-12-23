@@ -107,7 +107,10 @@ function handleGitlab(req, res, pathname, query, body) {
     const all = mrsOf().filter((x) => !wanted || wanted === 'all' || x.state === wanted);
     // Comme GitLab, `upvotes` compte aussi les 👍 posés par award emoji.
     const pouces = (x) => (state.awards[`${project}!${x.iid}`] || []).filter((a) => a.name === 'thumbsup').length;
-    return json(res, 200, paged(all.map((x) => (pouces(x) ? { ...x, upvotes: (Number(x.upvotes) || 0) + pouces(x) } : x))));
+    /* Comme GitLab, chaque merge request dit de quel projet elle vient et vers lequel elle va : même projet sauf si
+       le test pose autre chose (un fork, ou `null` pour une réponse qui ne le dit pas). */
+    const avecProjets = (x) => ({ source_project_id: 1, target_project_id: 1, ...x });
+    return json(res, 200, paged(all.map((x) => avecProjets(pouces(x) ? { ...x, upvotes: (Number(x.upvotes) || 0) + pouces(x) } : x))));
   }
   if (rest === '/merge_requests' && req.method === 'POST') {
     // GitLab refuse une 2e MR ouverte sur la même branche source (409). Le mock doit
