@@ -50,7 +50,7 @@ c'est le français qui prend du retard. Passer les quatre, dans cet ordre :
 
 | Fichier | Ce qu'il faut y vérifier |
 |---|---|
-| `CHANGELOG.md` | chaque nouveauté du cycle y a bien une entrée, **écrite pour qui utilise l'outil** |
+| `CHANGELOG.md` | chaque nouveauté du cycle y a bien une entrée, **écrite pour qui utilise l'outil** — **courte** : le titre en gras, puis une ou deux phrases ; le détail va dans le guide |
 | `README.md` / `README.fr.md` | la liste des onglets et le paragraphe transversal décrivent la version qui sort |
 | `docs/guide.fr.md` | le détail par onglet — c'est le fichier le plus long et le plus oublié |
 | `PLAN.md` | l'architecture, si des modules ou des mécanismes ont bougé |
@@ -72,6 +72,11 @@ Dans `CHANGELOG.md` :
    [Unreleased]: https://github.com/debugall/mergerie/compare/vX.Y.Z...HEAD
    [X.Y.Z]: https://github.com/debugall/mergerie/compare/v<précédente>...vX.Y.Z
    ```
+3. **Version MAJEURE** (X.0.0) : la majeure précédente part en archive. Déplacer ses sections
+   `## [N.y.z]` et leurs liens de bas de fichier dans `docs/changelog/CHANGELOG-N.x.md` (même forme
+   que les archives existantes), et ajouter ce fichier à la phrase « Older versions are archived… »
+   de l'en-tête. `CHANGELOG.md` ne garde que `[Unreleased]` et la majeure en cours. Le site
+   (`mergerie_site/build.js`, `lireChangelog`) relit les archives tout seul : rien à y changer.
 
 ## 4. Version du paquet
 
