@@ -3673,7 +3673,9 @@ works. Launched by a service or a desktop launcher, `npm` will not be found — 
 already positioned on the right commits and answer “do the tests pass”. That is what lets the same list
 serve in a throwaway worktree as well as in your own working directory. In a worktree, the **submodules**
 (first level) are prepared too, by Mergerie, with its company certificate (`GITLAB_CA_CERT`) and its forge
-token: your command does not have to clone them — it would have neither, its environment is reduced.
+token: your command does not have to clone them — it would have neither, its environment is reduced. Only those the default branch already declares identically
+(same name, same address): a submodule added or redirected by the branch being verified is not fetched with your
+token — the log says so, and your command handles it with its own means.
 
 **Declarative coverage ≠ actual checkout.** In *Settings → Verifiers*, declaring a repository only says
 “this verifier knows how to test that repository”. Only the repositories **actually targeted** by a

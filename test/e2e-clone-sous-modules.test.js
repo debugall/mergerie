@@ -115,4 +115,44 @@ describe('Clone de Mergerie : les sous-modules, seulement quand il y en a', () =
     }
     assert.equal(d.verdict, 'verified_pass', d.log_excerpt || d.error || '');
   });
+
+  /* LA BRANCHE VÉRIFIÉE NE CHOISIT PAS CE QUE LE JETON VA CHERCHER : un sous-module qu'elle ajoute (ou dont elle change
+     l'adresse) n'existe pas tel quel sur la branche par défaut — Mergerie ne le prépare pas, le journal le dit. */
+  test('un sous-module ajouté par la branche vérifiée n’est pas préparé par Mergerie', async (t) => {
+    const globale = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sm-gitconfig-')), 'gitconfig');
+    fs.writeFileSync(globale, '[protocol "file"]\n\tallow = always\n');
+    const avant = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = globale;
+    t.after(() => { if (avant === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = avant; });
+    const autre = makeRemoteRepo(path.join(racine, 'autre'), { mainFile: 'secret.txt' });
+    const sup = path.join(racine, 'sup', 'work');
+    git(sup, 'checkout', '-qb', 'ajout');
+    git(sup, 'submodule', 'add', '-q', autre.bare, 'vendor/autre');
+    git(sup, 'commit', '-qm', 'un sous-module de plus');
+    git(sup, 'push', '-q', 'origin', 'ajout');
+    const id = app.db.prepare("SELECT id FROM repo WHERE project = 'grp/sup'").get().id;
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-verif2-'));
+    const script = path.join(bin, 'v.sh');
+    fs.writeFileSync(script, '#!/bin/sh\ntest -f vendor/lib/lib.js || exit 1\ntest -f vendor/autre/secret.txt && { echo "autre préparé"; exit 1; }\nexit 0\n', { mode: 0o755 });
+    const v = (await app.api('POST', '/api/verifiers', {
+      name: 'sm2', kind: 'commands', commands: [script], timeout_s: 60, run_base: 0, repos: [{ repo_id: id, mode: 'worktree' }],
+    })).body;
+    const r = await app.api('POST', '/api/verify/branches', { verifier_id: v.id, targets: [{ repo_id: id, branch: 'ajout' }] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    let d;
+    for (let i = 0; i < 600; i += 1) {
+      d = (await app.api('GET', `/api/verifications/${r.body.verification.id}`)).body;
+      if (d.status === 'done' || d.status === 'error') break;
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
+    assert.equal(d.verdict, 'verified_pass', d.log_excerpt || d.error || '');
+    assert.match(d.log_excerpt || '', /vendor\/autre/, 'le journal nomme le sous-module écarté');
+  });
+
+  test('les adresses de sous-modules se lisent en -z : un nom avec espace et barre garde son adresse', () => {
+    const { entreesUrl } = require('../src/git/git');
+    const brut = 'submodule.lib a/b c.url\nhttps://forge.test/x/y.git\0submodule.z.url\n../z.git\0';
+    assert.deepEqual(entreesUrl(brut), [{ nom: 'lib a/b c', url: 'https://forge.test/x/y.git' }, { nom: 'z', url: '../z.git' }]);
+    assert.throws(() => entreesUrl('submodule.x.url sans saut\0'));
+  });
 });

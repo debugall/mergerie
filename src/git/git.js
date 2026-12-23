@@ -358,7 +358,58 @@ async function nettoyerOrigines(cfg) {
 
 // Clone si absent, sinon fetch. Renvoie le chemin du clone.
 // Récupère/initialise les submodules (best-effort : n'échoue pas la review).
-async function updateSubmodules(dir, tls, secrets, onLog) {
+/* Les entrées `submodule.<nom>.url` d'une config, lues en `-z` : clé et valeur séparées au PREMIER saut de ligne,
+   enregistrements au NUL. Un nom de sous-module peut contenir un espace ou une barre : un découpage à l'espace lirait
+   une autre adresse que celle que git ouvrira. Un enregistrement illisible est une erreur, pas une entrée ignorée. */
+function entreesUrl(sortie) {
+  const out = [];
+  for (const rec of String(sortie || '').split('\0').filter(Boolean)) {
+    const i = rec.indexOf('\n');
+    if (i < 0) throw new Error('adresse de sous-module illisible');
+    const cle = rec.slice(0, i);
+    const m = /^submodule\.(.+)\.url$/s.exec(cle);
+    if (!m) throw new Error('adresse de sous-module illisible');
+    out.push({ nom: m[1], url: rec.slice(i + 1) });
+  }
+  return out;
+}
+
+/* LES SOUS-MODULES D'UN WORKTREE QU'ON PEUT PRÉPARER AVEC LES MOYENS DE MERGERIE (jeton de forge, certificat) : ceux
+   que la branche par défaut du dépôt déclare déjà À L'IDENTIQUE — même nom, même adresse, telle qu'écrite. Le
+   `.gitmodules` du worktree vient de la branche vérifiée, donc de son auteur : un sous-module ajouté ou dont l'adresse
+   change pourrait nommer un autre projet de la forge, que le jeton de l'opérateur irait chercher et que le code de la
+   branche lirait ensuite. Celui-là n'est pas préparé (la commande du vérificateur le fera, avec ses moyens à elle).
+   Rend les chemins approuvés et les noms écartés. */
+async function sousModulesApprouves(dir, cloneDir) {
+  const g = (cwd, a) => lancerSimple(cwd, a);
+  const lire = async (cwd, args) => entreesUrl(await g(cwd, ['config', '-z', ...args, '--get-regexp', '^submodule\\..*\\.url$']).catch((e) => {
+    if (e.code === 1) return ''; throw e;
+  }));
+  const ici = await lire(dir, ['-f', '.gitmodules']);
+  let fiable = [];
+  for (const ref of ['refs/remotes/origin/HEAD', 'HEAD']) {
+    try { fiable = await lire(cloneDir, ['--blob', `${ref}:.gitmodules`]); break; } catch { /* ref ou fichier absent : la suivante */ }
+  }
+  const chemins = []; const ecartes = [];
+  for (const e of ici) {
+    if (!fiable.some((f) => f.nom === e.nom && f.url === e.url)) { ecartes.push(e.nom); continue; }
+    const p = (await g(dir, ['config', '-z', '-f', '.gitmodules', '--get', `submodule.${e.nom}.path`]).catch(() => '')).replace(/\0$/, '');
+    if (p) chemins.push(p); else ecartes.push(e.nom);
+  }
+  return { chemins, ecartes };
+}
+// Une commande git en lecture, sa sortie brute (`code` sur l'erreur, pour distinguer « rien trouvé » d'un échec).
+function lancerSimple(cwd, args) {
+  return new Promise((resolve, reject) => {
+    require('child_process').execFile('git', argsDurcis(args), { cwd, env: envGit(), maxBuffer: 1 << 20, timeout: 10000 }, (err, stdout) => {
+      if (err) { err.code = typeof err.code === 'number' ? err.code : -1; return reject(err); }
+      resolve(stdout);
+    });
+  });
+}
+
+/* `chemins` : ne préparer que ces sous-modules-là (un worktree de vérificateur : `sousModulesApprouves`). */
+async function updateSubmodules(dir, tls, secrets, onLog, { chemins = null } = {}) {
   /* SANS `.gitmodules`, RIEN À FAIRE — et rien à lancer. `submodule sync` puis `update --init` coûtaient ~270 ms à
      chaque `ensureRepo` d'un dépôt qui n'a aucun sous-module (le premier lance à lui seul une dizaine de processus git),
      soit les trois quarts du temps git d'une chaîne de validation. Le fichier du parent est la seule source de
@@ -374,11 +425,12 @@ async function updateSubmodules(dir, tls, secrets, onLog) {
     const { spawnSync } = require('child_process');
     const g = (a) => spawnSync('git', [...tls, ...a], { cwd: dir, encoding: 'utf8', timeout: 10000 });
     try {
-      if (g(['submodule', 'init']).status !== 0 || g(['submodule', 'sync']).status !== 0) throw new Error('.gitmodules illisible');
-      const r = g(['config', '--local', '--get-regexp', '^submodule\\..*\\.url$']);
+      const portee = chemins ? ['--', ...chemins] : [];
+      if (g(['submodule', 'init', ...portee]).status !== 0 || g(['submodule', 'sync', ...portee]).status !== 0) throw new Error('.gitmodules illisible');
+      const r = g(['config', '--local', '-z', '--get-regexp', '^submodule\\..*\\.url$']);
       if (r.status !== 0 && r.status !== 1) throw new Error('adresses illisibles');
-      for (const ligne of String(r.stdout || '').split('\n').filter(Boolean)) {
-        const u = g(['ls-remote', '--get-url', '--', ligne.slice(ligne.indexOf(' ') + 1).trim()]);
+      for (const { url } of entreesUrl(r.stdout)) {
+        const u = g(['ls-remote', '--get-url', '--', url]);
         sortie.controler(u.status === 0 ? u.stdout.trim() : null, 'git');
       }
     } catch (e) {
@@ -392,8 +444,9 @@ async function updateSubmodules(dir, tls, secrets, onLog) {
     /* PREMIER NIVEAU SEULEMENT. Le `.gitmodules` vient de la branche relue — donc de son auteur —
        et chaque niveau récursif est une liste d'adresses de plus qu'on irait chercher sans les
        avoir vues. Les transports dangereux sont de toute façon refusés par le durcissement. */
-    await run('git', [...tls, 'submodule', 'sync'], { cwd: dir, onLog, redactSecrets: secrets });
-    await run('git', [...tls, 'submodule', 'update', '--init'], { cwd: dir, onLog, redactSecrets: secrets });
+    const portee = chemins ? ['--', ...chemins] : [];
+    await run('git', [...tls, 'submodule', 'sync', ...portee], { cwd: dir, onLog, redactSecrets: secrets });
+    await run('git', [...tls, 'submodule', 'update', '--init', ...portee], { cwd: dir, onLog, redactSecrets: secrets });
   } catch (e) {
     onLog(`⚠ submodules : ${String(e.message).split('\n')[0]} (on continue sans)`);
   }
@@ -995,7 +1048,7 @@ async function ensureCleanWorktree(cwd, onLog = () => {}) {
 }
 
 module.exports = {
-  controlerReseau, updateSubmodules,
+  controlerReseau, updateSubmodules, sousModulesApprouves, entreesUrl,
   estSha, assertSha,
   estPropre,
   premiersParents, brancheDuTag,

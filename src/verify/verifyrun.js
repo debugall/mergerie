@@ -397,7 +397,13 @@ async function ajouterWorktree(cfg, repo, sha, onLog, { sansFetch = false } = {}
      la commande du vérificateur, qui tourne avec un environnement réduit, échouait à les cloner (certificat d'entreprise
      inconnu, pas de jeton). Premier niveau, comme le clone ; best effort : un échec est dit, le run continue. Pas pour
      un dépôt pris tel quel : on ne va rien chercher sur le réseau pour lui. */
-  if (!sansFetch) await git.updateSubmodules(dir, git.gitTlsArgs(), git.secretsOf(cfg), onLog);
+  if (!sansFetch && fs.existsSync(path.join(dir, '.gitmodules'))) {
+    try {
+      const { chemins, ecartes } = await git.sousModulesApprouves(dir, clone);
+      if (ecartes.length) onLog(t('log.verify.submodules-skipped', { noms: ecartes.join(', ') }));
+      if (chemins.length) await git.updateSubmodules(dir, git.gitTlsArgs(), git.secretsOf(cfg), onLog, { chemins });
+    } catch (e) { onLog(`⚠ submodules : ${String(e.message).split('\n')[0]} (on continue sans)`); }
+  }
   return dir;
 }
 

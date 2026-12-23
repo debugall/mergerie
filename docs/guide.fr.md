@@ -3853,7 +3853,9 @@ elles tournent dans des répertoires déjà positionnés sur les bons commits et
 passent-ils ». C'est ce qui permet à la même liste de servir en worktree jetable comme dans ton propre
 répertoire de travail. En worktree, les **sous-modules** (premier niveau) sont préparés aussi, par Mergerie, avec
 son certificat d'entreprise (`GITLAB_CA_CERT`) et son jeton de forge : ta commande n'a pas à les cloner — elle
-n'aurait ni l'un ni l'autre, son environnement est réduit.
+n'aurait ni l'un ni l'autre, son environnement est réduit. Seuls ceux que la branche par défaut déclare déjà à
+l'identique (même nom, même adresse) : un sous-module ajouté ou redirigé par la branche vérifiée n'est pas
+récupéré avec ton jeton — le journal le dit, ta commande s'en charge avec ses propres moyens.
 
 **Couverture déclarative ≠ checkout effectif.** Dans *Réglages → Vérificateurs*, déclarer un dépôt dit
 seulement « ce vérificateur sait tester ce dépôt-là ». Seuls les dépôts **effectivement visés** par une
