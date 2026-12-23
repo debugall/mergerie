@@ -51,7 +51,8 @@ const STDIO = ['ignore', 'pipe', 'pipe'];
    délai — quinze minutes à écrire dans le clone et à consommer des tokens. Or c'est le chemin
    NOMINAL (COPILOT_BIN=claude), c'est-à-dire précisément la phase qu'on veut pouvoir arrêter. */
 
-function spawnAgent({ args, cwd, env }, onLog = () => {}) {
+// `json` : la sortie est en événements (Copilot `--output-format json`) — lue par `sortie-copilot.js`.
+function spawnAgent({ args, cwd, env, json = false }, onLog = () => {}) {
   return new Promise((resolve, reject) => {
     const bin = copilot.COPILOT_BIN;
     const shown = args.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ');
@@ -64,14 +65,16 @@ function spawnAgent({ args, cwd, env }, onLog = () => {}) {
     const TIMEOUT_MS = timeoutMs();
     const timer = setTimeout(() => { proc.tuerGroupe(child, 'SIGKILL'); reject(new Error(t('err.cmd.timeout', { cmd: bin, ms: TIMEOUT_MS }))); }, TIMEOUT_MS);
     // Streame la sortie ligne par ligne : on voit l'agent avancer (copilot n'a pas de mode événements).
-    child.stdout.on('data', (d) => { stdout += d; obuf = emitLines(obuf + d, onLog); });
+    const ev = json ? require('./sortie-copilot').lecteur(onLog) : null;
+    const lignes = (buf) => { const parts = buf.split('\n'); const reste = parts.pop(); for (const p of parts) ev.ligne(p); return reste; };
+    child.stdout.on('data', (d) => { stdout += d; obuf = ev ? lignes(obuf + d) : emitLines(obuf + d, onLog); });
     child.stderr.on('data', (d) => { stderr += d; });
     child.on('error', (e) => { clearTimeout(timer); proc.clearActive(child); reject(e); });
     child.on('close', (code) => {
       clearTimeout(timer);
       proc.clearActive(child);
-      if (obuf) onLog(obuf);
-      if (code === 0) resolve(stdout.trim());
+      if (obuf) { if (ev) ev.ligne(obuf); else onLog(obuf); }
+      if (code === 0) resolve(ev ? ev.texte(stdout) : stdout.trim());
       else reject(new Error(t('err.cmd.failed', { cmd: bin, code, sortie: (stderr || stdout).slice(0, 500) })));
     });
   });
@@ -346,9 +349,12 @@ async function runInSessionBrut({ key, handle, prompt: promptRecu, cwd, resume =
   // R1 : sous politique, l'argv réellement transmis (profil et reprise compris) porte les restrictions attendues.
   const effectif = agentpolicy.controlerArgvFinal({ backend, bin: copilot.COPILOT_BIN, lecture: pol.lecture, argv: avantPrompt });
   if (effectif) onLog(t('agents.log.copilot-effectif', { refuses: effectif.refuses.join(', '), autorises: effectif.autorises }));
-  const args = [...avantPrompt, '-p', prompt];
+  /* En événements quand ce CLI le sait : le retour ne garde que la réponse finale, pas les messages intermédiaires
+     ni les lignes d'outil (`sortie-copilot.js`). Un CLI plus ancien reste en texte, comme avant. */
+  const json = !!agentpolicy.capacites(copilot.COPILOT_BIN).sortieJson;
+  const args = [...avantPrompt, ...(json ? ['--output-format', 'json'] : []), '-p', prompt];
   try {
-    const text = await spawnAgent({ args, cwd, env: { COPILOT_HOME: home } }, onLog);
+    const text = await spawnAgent({ args, cwd, env: { COPILOT_HOME: home }, json }, onLog);
     return { text, sessionId: null, handle: home, backend, costUsd: null, denials: [], contexte: contexte.contexteCopilot(home) };
   } catch (e) {
     throw enrichCopilotError(e, bootstrap, home);

@@ -240,6 +240,16 @@ if (genre === 'sonde') {
 } else if (mode === 'code-1') {
   process.stderr.write('faux-agent : quota dépassé (erreur simulée)\n');
   process.exit(1);
+} else if (argv.includes('--output-format') && argv[argv.indexOf('--output-format') + 1] === 'json') {
+  /* COMME UN COPILOT EN ÉVÉNEMENTS : un message intermédiaire, un outil, puis la réponse finale — que seule le
+     « Retour de l'IA » doit garder. */
+  const ev = (type, data) => process.stdout.write(`${JSON.stringify({ type, data })}\n`);
+  ev('session.start', { sessionId: 'faux' });
+  ev('assistant.message', { content: 'Je regarde d’abord le dépôt (message intermédiaire).', toolRequests: [{ toolCallId: 't1' }] });
+  ev('tool.execution_start', { toolCallId: 't1', toolName: 'bash', toolTitle: 'Shell', arguments: { command: 'ls' } });
+  ev('tool.execution_complete', { toolCallId: 't1', success: true });
+  ev('assistant.message', { content: sortie(), phase: 'final_answer' });
+  ev('result', {});
 } else {
   process.stdout.write(sortie());
   process.stdout.write('\n');

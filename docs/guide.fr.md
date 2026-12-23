@@ -1570,7 +1570,9 @@ de plus : les commentaires viennent avec le ticket.
   À la fin du codage, **`Retour de l'IA`** affiche ce que l'agent dit avoir fait (comme la réponse d'une
   exploration) — utile pour comprendre son travail, ou **quand rien n'a changé** : si le prompt était
   incomplet et que l'IA a **répondu au lieu de coder** (ex. « donne-moi le nom du fichier »), sa réponse
-  est **remontée directement** dans l'erreur du projet plutôt qu'un « aucun changement » opaque.
+  est **remontée directement** dans l'erreur du projet plutôt qu'un « aucun changement » opaque. Avec **GitHub
+  Copilot CLI**, seule sa **réponse finale** y figure : ses messages intermédiaires et ses commandes restent au
+  journal du job (un CLI trop ancien pour écrire en événements garde l'ancien comportement : toute sa sortie).
   En revanche, si la branche **porte déjà le travail** — cas d'une relance après un échec survenu
   *après* le commit, un push refusé par exemple —, l'absence de nouveau changement n'est **pas** une
   erreur : la session reprend son état « commit prêt », avec le diff et le bouton de création de MR.

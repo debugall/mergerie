@@ -1509,7 +1509,9 @@ with the ticket.
   When coding ends, **`AI output`** shows what the agent says it did (like an exploration's answer) — useful
   to understand its work, or **when nothing changed**: if the prompt was incomplete and the AI **answered
   instead of coding** (e.g. “give me the file name”), its answer is **surfaced directly** in the project's
-  error rather than an opaque “no change”. On the other hand, if the branch **already carries the work** —
+  error rather than an opaque “no change”. With **GitHub Copilot CLI**, only its **final answer** is shown there:
+  its intermediate messages and commands stay in the job log (a CLI too old to write events keeps the former
+  behaviour: its whole output). On the other hand, if the branch **already carries the work** —
   the case of a re-run after a failure that happened *after* the commit, a rejected push say — the absence
   of new changes is **not** an error: the session goes back to its “commit ready” state, with the diff and
   the MR creation button.

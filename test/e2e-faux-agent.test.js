@@ -191,6 +191,27 @@ describe('Faux agent scénarisé — review et session face à un agent qui se c
       assert.match(reprise.prompt, /8080/, 'la réponse est transmise à l’agent');
     });
 
+    /* UN COPILOT EN ÉVÉNEMENTS (`--output-format json`) : le « Retour de l'IA » ne garde que sa réponse finale — ni son
+       message intermédiaire, ni ses lignes d'outil, qui restent au journal. Un Copilot sans l'option reste en texte. */
+    test('Copilot en événements : le retour de l’IA ne garde que la réponse finale', async () => {
+      faux.seFaireCopilot({ version: '1.0.0', options: ['--deny-tool', '--allow-tool', "--output-format <format>  Output format: 'text' (default) or 'json'"] });
+      const lien = faux.installerEnPaquet({ version: '1.0.0' });
+      try {
+        assert.equal((await app.api('PUT', '/api/config', { agent_bin: lien })).status, 200);
+        const s = await session('bien');
+        assert.equal(s.cible.status, 'committed', s.cible.last_error);
+        const args = faux.appels().at(-1).args;
+        assert.equal(args[args.indexOf('--output-format') + 1], 'json', `demandé en événements : ${args.join(' ')}`);
+        const retour = (await app.api('GET', `/api/tasks/${s.id}/targets/${s.cible.id}/output`)).body.output;
+        assert.equal(retour.trim(), '# Fait\n\nRien d’ambigu (faux agent).');
+        const journal = app.db.prepare('SELECT text FROM job_log WHERE job_id = (SELECT MAX(id) FROM job) ORDER BY id').all().map((r) => r.text).join('\n');
+        assert.match(journal, /message intermédiaire[\s\S]*» Shell ls/, 'le journal, lui, garde tout');
+      } finally {
+        for (const f of ['version', 'aide']) fs.rmSync(path.join(faux.dir, f), { force: true });
+        assert.equal((await app.api('PUT', '/api/config', { agent_bin: faux.bin })).status, 200);
+      }
+    });
+
     // Sans modification du dépôt, rien n'est commité ; l'erreur est lisible (pas de pile en tête) et nomme la cause.
     const ECHECS = {
       'json-invalide': /aucun fichier|no file/i,

@@ -187,6 +187,8 @@ function capacites(bin) {
     permissionPrompts: /--permission-prompts\b/.test(aide),
     settings: /--settings\b/.test(aide),
     denyTool: /--deny-tool\b/.test(aide),
+    // `--output-format json` (Copilot : un événement JSON par ligne), à ne pas confondre avec le `stream-json` de claude.
+    sortieJson: /--output-format\b[^\n]*(\n[^\n-][^\n]*){0,3}'json'/.test(aide),
     allowTool: /--allow-tool\b/.test(aide),
     allowAllTools: /--allow-all-tools\b/.test(aide),
     allowAllPaths: /--allow-all-paths\b/.test(aide),
