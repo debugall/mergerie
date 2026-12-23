@@ -2654,7 +2654,9 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
   repository`** (a directory, then a project) adds one, **a click on a tab** switches to it, and each repository
   gets its own view back — the open pane, the ticked files, the file shown, the commit message in progress,
   and in each pane what was open there: the file in *Files*, the *History* commit, the comparison, the stash,
-  the line found.
+  the line found. **Switching tabs reads nothing again** — neither a pane already seen nor a repository already
+  open: the screen redraws at once from what it had read. The repository is read again by **↻**, after each
+  action taken here, and when you come back to the window (an editor or a terminal may have written).
   Each tab shows its branch and badges: **●** files in progress, **⚠** (red) a conflict or a stopped
   operation, **↑** commits not pushed yet; those of the repositories you are not looking at are read again on
   opening and every 30 s while the screen is visible. A tab's cross closes it without touching the

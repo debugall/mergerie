@@ -69,8 +69,8 @@ async function atelierOuvrir() {
   if (!atlDepotCourant()) [ATL.rootId, ATL.projet] = [atlDepots[0].rootId, atlDepots[0].projet];
   atlDepotsMemoriser();
   atlDepotsRendre();
-  // Revenir au sous-onglet relit l'état : on a pu commiter dans un terminal entre-temps.
-  atlCharger({ silencieux: !!ATL.etat });
+  // Revenir au sous-onglet montre ce qu'on y avait laissé ; un commit fait ailleurs se voit au retour dans la fenêtre, ou par ↻.
+  if (ATL.etat) atlRendre(); else atlCharger();
   atlResumesLire();
 }
 
@@ -124,14 +124,16 @@ function atlDepotAller(cle) {
   atlVueSauver();
   const v = d.vue || {};
   ATL.rootId = d.rootId; ATL.projet = d.projet;
-  ATL.etat = null; ATL.mergerOuvert = false; ATL.tirerOuvert = false;
+  // Déjà lu : il revient tel qu'on l'a laissé, sans relecture (↻ la demande).
+  const lu = ATL_CACHE.get(cle);
+  ATL.etat = (lu && lu.etat) || null; ATL.mergerOuvert = false; ATL.tirerOuvert = false;
   ATL.onglet = v.onglet || ATL.onglet || 'modifs';
   ATL.choisis = new Set(v.choisis || []); ATL.fichier = v.fichier || null;
   ATL.message = v.message || ''; ATL.filtre = v.filtre || ''; ATL.messageOp = null;
   atlStashReinit(v.stash); atlLogReinit(v.log); atlArbReinit(v.arbre); atlChronoReinit(); atlSmReinit(); atlRechReinit(v.recherche); atlCmpReinit(v.cmp);
   atlDepotsMemoriser();
   atlDepotsRendre();
-  atlCharger();
+  if (ATL.etat) atlRendre(); else atlCharger();
 }
 function atlDepotOuvrir(rootId, projet) {
   const cle = atlCle(rootId, projet);

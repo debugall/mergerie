@@ -75,8 +75,11 @@ describe('Git → Dépôt local → Chronologie', { skip: dispo ? false : MSG_NA
   // Une frise FRAÎCHE : la lecture lancée par ce clic, pas celle d'avant (le jeton de la Chronologie a avancé et est servi).
   const recharge = async () => {
     const avant = await page.evaluate(() => ATL_CHRONO.jeton);
+    // Le dépôt a changé hors de l'écran (git, base) : recliquer l'onglet redessine ce qui était lu, ↻ relit.
     await page.locator('#atlCorps [data-atab="chrono"]').click();
-    await page.waitForFunction((n) => ATL_CHRONO.jeton > n && document.querySelector('#atlChrono .atl-chrono-frise .git-frise-grille'), avant);
+    await page.locator('#atlRelire').click();
+    // Deux dessins : celui de l'onglet (depuis ce qui était lu), puis celui de ↻ — c'est le second qu'on attend.
+    await page.waitForFunction((n) => ATL_CHRONO.jeton >= n + 2 && !document.querySelector('#atlCorps[aria-busy]') && document.querySelector('#atlChrono .atl-chrono-frise .git-frise-grille'), avant);
   };
 
   test('le serveur réunit branches locales et d’origin, et pose chaque tag sur la branche où il a été posé', async () => {

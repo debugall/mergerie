@@ -134,6 +134,7 @@ belongs in the guide (`docs/guide.*.md`).
 ### Fixed
 - **Verifiers: a worktree comes with its submodules.** Mergerie now initializes the first-level submodules of a verifier's copy with its company certificate and forge token, so `git submodule update --init` no longer fails there. Only submodules the default branch declares identically are prepared this way.
 - **Git → Local repository → Files: submodules show their files.** An initialized submodule is now a folder in the tree with its files listed and readable, instead of an empty entry.
+- **Git → Local repository: switching tabs no longer reloads.** Going from one pane or one repository to another redraws at once from what was already read; *↻*, an action, or coming back to the window reads the repository again.
 - **Git → Local repository: switching repositories keeps what each pane showed.** Coming back to a repository's tab reopens the file, commit, comparison or stash each pane showed, instead of resetting them.
 - **Validation chain: per-repository commands run only in the session's repositories.** A verifier covering several repositories now runs its *in each repository* commands only in those the coding session touches, not in all of them.
 - **Sessions: *Plan first* is honoured with *…then converge*.** A session with both boxes ticked went straight to coding; it now returns its plan first, and *Approve and code* codes then converges.

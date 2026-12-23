@@ -24,10 +24,40 @@ function atlMemoriser(patch) {
 }
 
 const atlQs = () => `root_id=${encodeURIComponent(ATL.rootId)}&name=${encodeURIComponent(ATL.projet)}`;
-const atlGet = (route, extra = '') => api(`/git/atelier/${route}?${atlQs()}${extra}`);
-const atlPost = (route, body = {}) => api(`/git/atelier/${route}`, {
-  method: 'POST', body: { root_id: Number(ATL.rootId), name: ATL.projet, ...body },
-});
+/* LES LECTURES GARDÉES, DÉPÔT PAR DÉPÔT : passer d'un onglet à l'autre (volet ou dépôt) redessine depuis ce qu'on a
+   déjà lu, sans repasser par le serveur. Le dépôt n'est relu que par ↻, après un geste (tout `atlPost` vide la
+   mémoire du dépôt), ou au retour dans la fenêtre (un éditeur, un terminal ont pu écrire). Ce qui doit être frais au
+   moment du geste ne passe jamais par là : l'état (`atlCharger`), l'aperçu d'un fetch ou d'une suppression de
+   branche, l'outil de résolution. La promesse est gardée, pas la réponse : deux volets qui lisent la même chose en
+   même temps ne font qu'un appel ; un échec n'est pas gardé. */
+const ATL_CACHE = new Map();           // clé du dépôt → { etat, rep: Map(url → promesse) }
+const ATL_CACHE_MAX = 300;             // par dépôt : les plus anciennes lectures sortent d'abord
+const ATL_SANS_CACHE = new Set(['etat', 'actualiser', 'conflit', 'branche/apercu']);
+function atlCacheDe(cle = atlCle(ATL.rootId, ATL.projet)) {
+  let c = ATL_CACHE.get(cle);
+  if (!c) { c = { etat: null, rep: new Map() }; ATL_CACHE.set(cle, c); }
+  return c;
+}
+function atlCacheVider(cle = atlCle(ATL.rootId, ATL.projet)) { const c = ATL_CACHE.get(cle); if (c) c.rep.clear(); }
+function atlGet(route, extra = '') {
+  const url = `/git/atelier/${route}?${atlQs()}${extra}`;
+  if (ATL_SANS_CACHE.has(route)) return api(url);
+  const rep = atlCacheDe().rep;
+  if (rep.has(url)) return rep.get(url);
+  const p = api(url);
+  rep.set(url, p);
+  if (rep.size > ATL_CACHE_MAX) rep.delete(rep.keys().next().value);
+  p.catch(() => { if (rep.get(url) === p) rep.delete(url); });
+  return p;
+}
+function atlPost(route, body = {}) {
+  const cle = atlCle(ATL.rootId, ATL.projet);
+  atlCacheVider(cle);
+  const p = api(`/git/atelier/${route}`, { method: 'POST', body: { root_id: Number(ATL.rootId), name: ATL.projet, ...body } });
+  // Vidée aussi APRÈS : une lecture partie pendant le geste a vu le dépôt d'avant.
+  p.then(() => atlCacheVider(cle), () => atlCacheVider(cle));
+  return p;
+}
 
 /* Les natures d'un fichier, dans l'ordre où l'écran les groupe : ce qui bloque d'abord. */
 const ATL_NATURES = ['conflit', 'modifie', 'ajoute', 'renomme', 'supprime', 'nouveau'];
@@ -106,6 +136,8 @@ function atlBullesSelection() {
 async function atlCharger({ silencieux = false } = {}) {
   const corps = $('#atlCorps'); if (!corps || !ATL.projet) return;
   const jeton = ++ATL.jeton;
+  const cle = atlCle(ATL.rootId, ATL.projet);
+  atlCacheVider(cle);               // relire l'état, c'est relire tout le dépôt : chaque volet repassera par le serveur
   if (!silencieux && !ATL.etat) corps.innerHTML = skeleton(4);
   corps.setAttribute('aria-busy', 'true');
   const fini = () => { if (jeton === ATL.jeton) corps.removeAttribute('aria-busy'); };
@@ -115,6 +147,7 @@ async function atlCharger({ silencieux = false } = {}) {
   if (jeton !== ATL.jeton) return;
   fini();
   ATL.etat = d;
+  atlCacheDe(cle).etat = d;
   /* Le message préparé par git, dans le champ — sauf si on y a écrit autre chose. L'opération finie, le message
      qu'elle avait posé (et qu'on n'a pas retouché) s'en va avec elle. */
   const prepare = d.operation && typeof d.operation.message === 'string' ? d.operation.message : null;
@@ -705,5 +738,9 @@ $('#atlCorps') && $('#atlCorps').addEventListener('keydown', (e) => {
 });
 /* On revient d'un éditeur : ce qui a changé sur le disque pendant ce temps se relit seul. */
 window.addEventListener('focus', () => {
+  // Les autres dépôts ouverts se reliront quand on y reviendra ; celui-ci, au prochain volet ouvert (ou tout de suite sur Modifications).
+  const ici = atlCle(ATL.rootId, ATL.projet);
+  for (const cle of [...ATL_CACHE.keys()]) if (cle !== ici) ATL_CACHE.delete(cle);
+  atlCacheVider(ici); ATL.logCharge = false;
   if (atlZoneVisible() && ATL.projet && ATL.onglet === 'modifs') atlCharger({ silencieux: true });
 });

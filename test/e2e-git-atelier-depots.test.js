@@ -210,6 +210,45 @@ describe('Git → Dépôt local : plusieurs dépôts, et la fenêtre', { skip: d
     await page.locator('#atlRechVue .atl-rech-bande[data-ligne="1"]').waitFor();
   });
 
+  /* CHANGER D'ONGLET NE RELIT RIEN : ni un volet déjà vu, ni un dépôt déjà ouvert — un fichier écrit sur le disque entre-temps
+     n'apparaît pas tant qu'on ne demande pas ↻, qui relit l'état ET le volet ouvert. On compte les lectures du serveur. */
+  test('passer d’un onglet à l’autre redessine sans relire ; ↻ relit', async () => {
+    const actif = (nom) => page.waitForFunction((n) => document.querySelector('#atlDepots .atl-depot.active').textContent.includes(n), nom);
+    const lus = [];
+    const ecoute = (req) => { const m = /\/api\/git\/atelier\/([a-z/-]+)\?/.exec(req.url()); if (m && req.method() === 'GET') lus.push(m[1]); };
+    await onglet('beta').locator('.atl-depot-nom').click();
+    await actif('beta');
+    await page.locator('#atlCorps [data-atab="fichiers"]').click();
+    await page.locator('#atlArbre .tree-file', { hasText: 'note.txt' }).waitFor();
+    await page.locator('#atlCorps [data-atab="stash"]').click();
+    await page.locator('#atlStashListe .atl-vide, #atlStashListe li').first().waitFor();
+    page.on('request', ecoute);
+    try {
+      // Volets déjà vus : Fichiers, Stash, Historique, Modifications — puis l'autre dépôt, et retour.
+      for (const v of ['fichiers', 'historique', 'stash', 'modifs', 'fichiers']) {
+        await page.locator(`#atlCorps [data-atab="${v}"]`).click();
+        await page.waitForFunction((x) => document.querySelector(`#atlCorps [data-atab="${x}"]`).classList.contains('active'), v);
+      }
+      await page.locator('#atlArbre .tree-file', { hasText: 'note.txt' }).waitFor();
+      await onglet('alpha').locator('.atl-depot-nom').click();
+      await actif('alpha');
+      await page.locator('#atlArbre .tree-file', { hasText: 'README.md' }).waitFor();
+      fs.writeFileSync(path.join(racine, 'beta', 'nouveau-sur-disque.txt'), 'x\n');
+      await onglet('beta').locator('.atl-depot-nom').click();
+      await actif('beta');
+      await page.locator('#atlArbre .tree-file', { hasText: 'note.txt' }).waitFor();
+      assert.deepEqual(lus, [], `aucune lecture en changeant d'onglet : ${lus.join(', ')}`);
+      assert.equal(await page.locator('#atlArbre .tree-file', { hasText: 'nouveau-sur-disque.txt' }).count(), 0, 'pas relu : le fichier écrit n’est pas encore là');
+      // ↻ : l'état et l'arbre sont relus, le nouveau fichier apparaît.
+      await page.locator('#atlRelire').click();
+      await page.locator('#atlArbre .tree-file', { hasText: 'nouveau-sur-disque.txt' }).waitFor();
+      assert.ok(lus.includes('etat') && lus.includes('arbre'), `↻ relit l'état et le volet : ${lus.join(', ')}`);
+    } finally {
+      page.off('request', ecoute);
+      fs.rmSync(path.join(racine, 'beta', 'nouveau-sur-disque.txt'), { force: true });
+    }
+  });
+
   test('fermer un onglet le retire de la barre, sans toucher au dépôt', async () => {
     const avant = statut('beta');
     await page.locator('nav button[data-tab="git"]').click();
