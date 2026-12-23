@@ -3691,7 +3691,7 @@ modified): a green obtained thanks to a neighbour left on an old branch must not
 ### Two modes, one for the whole verifier
 
 The mode is chosen **once**, above the covered repositories: it applies to all of them. In *in place*, each ticked
-repository then gives **its** directory on its line, and the checkout permission is ticked once for all; groups are
+repository then gives **its** directory on its line, and choosing this mode allows checking out there; groups are
 only covered in *worktree*. A verifier from before this rule, mixing both, opens in the majority's mode with a warning
 naming the repositories that will change — nothing moves until you save.
 
@@ -3699,8 +3699,8 @@ naming the repositories that will change — nothing moves until you save.
   it after the run, and collects the orphans at startup. Nothing you have on your machine is touched.
 - **in place** — the run happens in **your** working directory. Useful when the test environment cannot be
   recreated (a local database, containers already warm, `node_modules` installed). Three guard rails, in
-  this order: **explicit consent** (*I allow checking out into these directories*, ticked by default, untick it to
-  refuse saving), the repository's **identity** checked (the directory's `origin`
+  this order: **consent** (choosing *in place* allows checking out into these directories: there is
+  no separate box), the repository's **identity** checked (the directory's `origin`
   must be the repository's), and a **flat refusal if TRACKED files have been modified** — never an automatic
   `stash`. Every directory of the run is checked before any is prepared: several refused, one refusal naming
   them all. **Untracked** files do not block: they are in no commit, the detached checkout does not touch

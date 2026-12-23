@@ -299,13 +299,14 @@ describe('Vérification objective — mode in place', () => {
     await app.api('POST', '/api/discover');
   });
 
-  test('sans consentement de checkout, la ligne in place est refusée à l’enregistrement', async () => {
+  test('choisir in place vaut consentement : la ligne s’enregistre avec le checkout autorisé', async () => {
     const r = await app.api('POST', '/api/verifiers', {
-      name: 'ip-sans-accord', kind: 'commands', commands: [script(PASSE, 'x')],
+      name: 'ip-sans-case', kind: 'commands', commands: [script(PASSE, 'x')],
       repos: [{ repo_id: repoId, mode: 'in_place', workdir }],
     });
-    assert.equal(r.status, 400);
-    assert.match(r.body.error, /autorisation/);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.repos[0].checkout_allowed, 1);
+    assert.equal((await app.api('DELETE', `/api/verifiers/${r.body.id}`)).status < 300, true);
   });
 
   /* Le CONTEXTE : les dépôts que le vérificateur sait tester mais qui n'étaient pas dans le

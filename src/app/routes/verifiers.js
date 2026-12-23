@@ -143,9 +143,8 @@ function lireVerifier(body, courant) {
       if (mode === 'in_place') {
         // Le répertoire est celui de l'utilisateur : sans chemin absolu on ne saurait pas où.
         if (!workdir || !path.isAbsolute(workdir)) throw new Error(t('err.verifier.workdir-absolute'));
-        // Le consentement est explicite parce que la conséquence l'est : on y fera un checkout.
-        if (!l.checkout_allowed) throw new Error(t('err.verifier.checkout-consent'));
       }
+      // Choisir « in place », c'est autoriser le checkout dans ce répertoire : pas de case à part.
       return { repo_id, mode, workdir: mode === 'in_place' ? workdir : null,
         checkout_allowed: mode === 'in_place' ? 1 : 0 };
     });

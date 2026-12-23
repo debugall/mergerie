@@ -172,7 +172,7 @@ describe('Menu Réglages → Vérificateurs : chaque champ du formulaire', { ski
     await ligneDepot(ids.back).locator('.vr-test').click();
     await page.waitForFunction((id) => document.querySelector(`#verifierRepoBox .vr-row[data-repo="${id}"] .vr-test-info`).classList.contains('ok'), ids.back);
     assert.match(await ligneDepot(ids.back).locator('.vr-test-info').textContent(), /main/, 'le test dit la branche du répertoire');
-    assert.equal(await page.locator('#verifierModeBox .vr-allow').isChecked(), true, 'l’autorisation de checkout est cochée d’office');
+    assert.equal(await page.locator('#verifierModeBox .vr-allow').count(), 0, 'plus de case d’autorisation : choisir in place suffit');
 
     await form('[name="timeout_s"]').fill('120');
     await form('[name="auto_on_mr"]').click();
@@ -251,7 +251,6 @@ describe('Menu Réglages → Vérificateurs : chaque champ du formulaire', { ski
     assert.equal(await page.locator('#verifierModeBox input[value="in_place"]').isChecked(), true);
     assert.equal(await ligneDepot(ids.back).locator('.vr-workdir').inputValue(), workdir);
     assert.equal(await ligneDepot(ids.front).locator('.vr-workdir').inputValue(), workdirFront);
-    assert.equal(await page.locator('#verifierModeBox .vr-allow').isChecked(), true);
     assert.equal(await page.locator('#verifierModeBox .vr-mode-melange').count(), 0, 'un seul mode : pas d’avertissement');
 
     // …et une modification écrase le même vérificateur, sans en créer un autre.

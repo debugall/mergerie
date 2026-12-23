@@ -97,9 +97,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS verifier_repo (
   repo_id INTEGER NOT NULL REFERENCES repo(id) ON DELETE CASCADE,
   mode TEXT NOT NULL CHECK (mode IN ('worktree','in_place')),
   workdir TEXT,                        -- requis en in_place (chemin absolu de l'utilisateur)
-  checkout_allowed INTEGER NOT NULL DEFAULT 0,  -- consentement explicite : on va y faire un checkout
+  checkout_allowed INTEGER NOT NULL DEFAULT 0,  -- vaut 1 dès que la ligne est in place (choisir ce mode, c'est l'autoriser)
   PRIMARY KEY (verifier_id, repo_id)
 )`);
+/* Choisir « in place », c'est autoriser le checkout : la case à part a disparu. Une ligne enregistrée décochée
+ * avant cela l'est donc d'office ; idempotent. */
+db.exec("UPDATE verifier_repo SET checkout_allowed = 1 WHERE mode = 'in_place' AND checkout_allowed = 0");
 
 // Un lot = des MR (ou des sessions) vérifiées ensemble, parce qu'elles ne valent qu'ensemble.
 db.exec(`CREATE TABLE IF NOT EXISTS lot (

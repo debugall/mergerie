@@ -436,8 +436,7 @@ describe('API de bout en bout', () => {
     assert.equal(dup.status, 400);
     assert.match(dup.body.error, /existe déjà/);
 
-    /* Mode « in place » : chemin absolu ET consentement. Sans les deux, on ferait un checkout
-       dans un répertoire de travail sans que personne l'ait autorisé. */
+    /* Mode « in place » : un chemin absolu. Choisir ce mode vaut consentement au checkout. */
     const sansDir = await app.api('PUT', `/api/verifiers/${cree.body.id}`, {
       repos: [{ repo_id: repoId, mode: 'in_place', checkout_allowed: true }],
     });
@@ -446,8 +445,8 @@ describe('API de bout en bout', () => {
     const sansAccord = await app.api('PUT', `/api/verifiers/${cree.body.id}`, {
       repos: [{ repo_id: repoId, mode: 'in_place', workdir: '/tmp/wd' }],
     });
-    assert.equal(sansAccord.status, 400);
-    assert.match(sansAccord.body.error, /autorisation|permission/i);
+    assert.equal(sansAccord.status, 200, 'pas de case à part : choisir in place autorise le checkout');
+    assert.equal(sansAccord.body.repos[0].checkout_allowed, 1);
 
     const ok = await app.api('PUT', `/api/verifiers/${cree.body.id}`, {
       timeout_s: 300, run_base: false,

@@ -64,15 +64,14 @@ function renderVerifierModeBox(lignes = [], groupes = []) {
     : (mode === 'in_place' && groupes.length ? tr('settings.verifier.mode.mixed-groups') : '');
   const radio = (v, cle) => `<label class="inline-check"><input type="radio" name="vr_mode" value="${v}" ${mode === v ? 'checked' : ''} /> <span>${esc(tr(cle))}</span></label>`;
   box.innerHTML = `<span class="muted">${esc(tr('settings.verifier.mode'))}</span> ${radio('worktree', 'verify.mode.worktree')} ${radio('in_place', 'verify.mode.in-place')}
-    <label class="inline-check vr-allow-tout"${mode === 'in_place' ? '' : ' hidden'}><input type="checkbox" class="vr-allow" ${enPlace.some((l) => !l.checkout_allowed) ? '' : 'checked'} /> <span>${esc(tr('settings.verifier.mode.checkout-allowed'))}</span></label>
     <p class="muted vr-mode-groupes"${mode === 'in_place' ? '' : ' hidden'}>${esc(tr('settings.verifier.mode.no-groups'))}</p>
     ${melange ? `<p class="note vr-mode-melange">${svgIco('alert')} <span>${esc(melange)}</span></p>` : ''}`;
 }
-// Le mode choisi décide de ce qui se montre : le dossier de chaque dépôt coché, l'autorisation, les groupes.
+// Le mode choisi décide de ce qui se montre : le dossier de chaque dépôt coché, les groupes.
 function appliquerModeVerifier() {
   const enPlace = verifierModeChoisi() === 'in_place';
   const box = $('#verifierModeBox');
-  if (box) { $('.vr-allow-tout', box).hidden = !enPlace; $('.vr-mode-groupes', box).hidden = !enPlace; }
+  if (box) $('.vr-mode-groupes', box).hidden = !enPlace;
   $$('#verifierGroupBox .vg-pick').forEach((c) => { c.disabled = enPlace; });
   $$('#verifierRepoBox .vr-row').forEach((row) => { $('.vr-cfg', row).hidden = !enPlace || !$('.vr-pick', row).checked; });
 }
@@ -320,12 +319,11 @@ function commandesDuFormulaire() {
 // Les lignes de couverture telles que l'API les attend.
 function verifierReposFromForm() {
   const mode = verifierModeChoisi();
-  const permis = !!($('#verifierModeBox .vr-allow') || {}).checked;
   return $$('#verifierRepoBox .vr-row').filter((row) => $('.vr-pick', row).checked).map((row) => ({
     repo_id: Number(row.dataset.repo),
     mode,
     workdir: mode === 'in_place' ? $('.vr-workdir', row).value.trim() : null,
-    checkout_allowed: mode === 'in_place' && permis ? 1 : 0,
+    checkout_allowed: mode === 'in_place' ? 1 : 0,
   }));
 }
 

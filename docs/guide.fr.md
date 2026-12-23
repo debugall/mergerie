@@ -3878,7 +3878,7 @@ doit pas passer inaperçu.
 ### Deux modes, un pour tout le vérificateur
 
 Le mode se choisit **une fois**, au-dessus des dépôts couverts : il vaut pour tous. En *in place*, chaque dépôt coché
-donne alors **son** répertoire sur sa ligne, et l'autorisation de checkout se coche une fois pour tous ; les groupes,
+donne alors **son** répertoire sur sa ligne, et choisir ce mode autorise le checkout dans ces répertoires ; les groupes,
 eux, ne se couvrent qu'en *worktree*. Un vérificateur d'avant cette règle, qui mélangeait les deux, s'ouvre sur le mode
 de la majorité avec un avertissement nommant les dépôts qui changeront — rien ne bouge tant qu'on n'enregistre pas.
 
@@ -3886,8 +3886,8 @@ de la majorité avec un avertissement nommant les dépôts qui changeront — ri
   après le run, et ramasse les orphelins au démarrage. Rien de ce que tu as sur ta machine n'est touché.
 - **in place** — le run a lieu dans **ton** répertoire de travail. Utile quand l'environnement de test ne
   se recrée pas (base de données locale, containers déjà chauds, `node_modules` installés). Trois
-  garde-fous, dans cet ordre : **consentement explicite** (« j'autorise le checkout dans ces répertoires », coché
-  d'office, à décocher pour refuser l'enregistrement), **identité du dépôt** vérifiée
+  garde-fous, dans cet ordre : **consentement** (choisir *in place*, c'est autoriser le checkout dans ces
+  répertoires : pas de case à part), **identité du dépôt** vérifiée
   (le `origin` du répertoire doit être celui du dépôt), et **refus net si des fichiers SUIVIS ont été
   modifiés** — jamais de `stash` automatique. Tous les répertoires du run sont contrôlés avant d'en préparer
   un seul : plusieurs refusés, un seul refus qui les nomme tous. Des fichiers **non suivis** ne bloquent pas : ils ne sont
