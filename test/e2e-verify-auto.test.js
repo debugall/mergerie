@@ -178,6 +178,8 @@ describe('Vérificateurs automatiques sur les nouvelles MR', () => {
     assert.equal(await lancees([{ ...mrApi(503), draft: true }]), 0, 'un brouillon attend son clic');
     assert.equal(await lancees([{ ...mrApi(504), source_project_id: 99, target_project_id: 1 }]), 0,
       'le code d’un fork ne s’exécute pas sans qu’on le veuille');
+    assert.equal(await lancees([{ ...mrApi(505), source_project_id: null }]), 0,
+      'une origine inconnue non plus : fermé par défaut');
 
     await app.api('PUT', '/api/config', { verif_auto_authors: 'mine' });
   });

@@ -5362,7 +5362,7 @@ again.
 **Verifiers.** Running a repository's tests **means running that repository's code**, with your rights.
 Each command comes from the **configuration** (approved here), never from a file in the repository; it is
 run **without a shell**, with a minimal environment carrying no token, and “Stop” kills the whole process
-group. **Automatic verification** starts neither on a **draft**, nor on an MR from a **fork**, and by
+group. **Automatic verification** starts neither on a **draft**, nor on an MR from a **fork** (or whose origin the forge did not state), and by
 default only on **your** merge requests (recognised by the forge username, not the display name) — “all
 authors” is an explicit choice (Settings → Verifiers). An automatic run gets a **throwaway `HOME`**: no
 `~/.ssh`, no `~/.npmrc`, no `~/.aws`. A run launched **by hand** keeps the real `HOME` (npm/maven caches,

@@ -5619,7 +5619,7 @@ contenu — un nouveau push qui les change redemande.
 Chaque commande vient de la **configuration** (approuvée ici), jamais d'un fichier du dépôt ; elle est
 lancée **sans shell**, avec un environnement minimal sans jeton, et « Stop » tue tout le groupe de
 processus. La **vérification automatique** ne part ni sur un **brouillon**, ni sur une MR venue d'un
-**fork**, et par défaut seulement sur **tes** merge requests (reconnues par l'identifiant de forge, pas
+**fork** (ou dont la forge n'a pas dit l'origine), et par défaut seulement sur **tes** merge requests (reconnues par l'identifiant de forge, pas
 par le nom affiché) — « tous les auteurs » est un choix explicite (Réglages → Vérificateurs). Un run
 automatique tourne avec un **`HOME` jetable** : ni `~/.ssh`, ni `~/.npmrc`, ni `~/.aws`. Un run lancé **à la
 main** garde le vrai `HOME` (caches npm/maven, clés) — **en connaissance de cause** : la fenêtre de lancement

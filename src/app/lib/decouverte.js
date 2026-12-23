@@ -97,7 +97,13 @@ async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
       FROM mr JOIN repo ON repo.id = mr.repo_id WHERE mr.id = ?`).get(Number(id));
     if (!m) continue;
     if (m.is_draft) { bilan.ignorees += 1; continue; }
-    if (m.is_fork) { bilan.ignorees += 1; console.log(`[verif-auto] MR ${id} : vient d'un fork, pas de vérification automatique`); continue; }
+    /* Fermé par défaut : un fork avéré, mais aussi une origine INCONNUE (la forge n'a pas dit les projets source et
+       cible) — c'est du code qu'on exécuterait sans savoir d'où il vient. Le bouton « Vérifier » reste là. */
+    if (m.is_fork !== 0) {
+      bilan.ignorees += 1;
+      console.log(`[verif-auto] MR ${id} : ${m.is_fork ? 'vient d’un fork' : 'origine inconnue (projet source non dit par la forge)'}, pas de vérification automatique`);
+      continue;
+    }
     // eslint-disable-next-line no-await-in-loop
     if (!tousAuteurs && await mrDeMoi(m) !== true) { bilan.ignorees += 1; continue; }
     miennes.push(id);
