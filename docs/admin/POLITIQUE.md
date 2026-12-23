@@ -257,9 +257,14 @@ trouve Copilot est un garde (`src/agent/git-garde.js`, placé en tête de son `P
     les objets d'un autre clone ; Mergerie n'en crée jamais, tout fichier non vide — commentaires et blancs compris —
     est refusé pour toute sous-commande (`alternates`, le nombre de lignes, jamais les chemins) ;
   - **les sous-modules peuplés**, récursivement : `status`, `diff` ou `commit -a` dans le parent lancent un git enfant
-    dans chacun, qui lit **sa** configuration. Chacun passe le même examen (clé exécutable, liste blanche — son
-    `core.worktree` admis seulement s'il désigne son propre dossier —, alternates) ; au-delà de 64 sous-modules ou de 4
-    niveaux, refus (`sous-module`) ;
+    dans chacun, qui lit **sa** configuration. Sont examinés les liens de l'index et, pour `checkout`, `merge`,
+    `rebase` et `stash` (qui peuvent amener le sous-module d'un commit cible, absent de l'index), tout dossier de
+    l'arbre de travail qui porte un `.git`. Chacun passe le même examen : son dossier git (un `.git` réel, ou un
+    dossier sous `<dépôt>/.git/modules/` — jamais un lien ni un renvoi vers un autre dépôt), sa configuration (clé
+    exécutable, liste blanche, son `core.worktree` admis seulement s'il désigne son propre dossier), ses alternates.
+    Au-delà de 64 dépôts imbriqués ou de 4 niveaux, refus (`sous-module`) ; un chemin qui n'est pas de l'UTF-8 valide
+    aussi (`etat-illisible`). `--submodule` (`diff`, `log`, `show`), qui entre dans le sous-module d'un arbre, est
+    refusé ;
   - **un rebase en cours**, pour toute invocation de `git rebase` : chaque instruction de `rebase-merge/git-rebase-todo`
     doit être connue (`pick`, `reword`, `edit`, `squash`, `fixup`, `drop`, `label`, `reset`, `merge`, `break`, `noop`,
     `update-ref` et leurs lettres) — `exec`/`x` et tout mot inconnu sont refusés (`rebase-todo`, le numéro de ligne et

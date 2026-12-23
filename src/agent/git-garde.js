@@ -32,7 +32,9 @@ const C_SURS_EXACTS = new Set(['core.fsmonitor=false']);
 const C_SURS = /^(color\.[\w.-]+|core\.quotepath|core\.abbrev|log\.showsignature|advice\.[\w.-]+|status\.[\w.-]+|diff\.noprefix|diff\.mnemonicprefix|i18n\.[\w.-]+|column\.ui)=/i;
 /* Les options qui exécutent, écrivent ou lisent hors du dépôt, quelle que soit la sous-commande. */
 const INTERDITES_LISTE = ['--output', '--no-index', '--ext-diff', '--textconv', '--exec', '--exec-path', '--upload-pack', '--receive-pack',
-  '--recurse-submodules', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source',
+  '--recurse-submodules', '--submodule', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source',
+  /* `--submodule=diff|log` (diff, log, show) : git entre dans le sous-module d'un ARBRE, peuplé hors de l'index — jamais
+     examiné (constaté, revue du 22 déc. 2026). */
   // `--help` lance `git help`, donc un visualiseur (`man.viewer`, `help.browser`) : refusé partout.
   '--help'];
 /* Les options dont la VALEUR SÉPARÉE est du texte (message, motif), jamais un chemin — PAR SOUS-COMMANDE : `diff -b`
@@ -144,6 +146,27 @@ function examinerConfig(lues, { worktree, gitDir, meme } = {}) {
   const piege = reste.find(([, k]) => CONFIG_EXECUTABLE.test(k));
   if (piege) return refus('config-executable', `${nommerCle(piege[1])} (${piege[0]})`);
   return configHorsListe(reste);
+}
+
+/**
+ * LE DOSSIER GIT D'UN SOUS-MODULE (ou d'un dépôt imbriqué) — fonction pure, sœur de l'étape 1 d'`examinerEtat` : un
+ * dossier `.git` réel, ou un fichier `.git` vers un dossier sous `<commun du parent>/modules/` ; jamais un lien, ni un
+ * `commondir` redirigé ; pas d'alternates, pas de dossier d'objets en lien.
+ * @param {{ d: string, gitDir: string, commun: string, alternates: string, modulesParent: string }} ou
+ */
+function examinerSousModule(ou, { lire, type, meme, dans }) {
+  const { d, gitDir, commun, alternates, modulesParent } = ou;
+  const point = path.join(d, '.git');
+  const t = type(point);
+  const local = t === 'dossier' && meme(gitDir, point);
+  const absorbe = t === 'fichier' && dans(gitDir, modulesParent) && !meme(gitDir, modulesParent);
+  if (!(local || absorbe) || !meme(commun, gitDir)) return refus('git-dir', '.git');
+  const alt = lire(alternates);
+  if (alt != null && alt.length > 0) return refus('alternates', `${alt.split('\n').filter((l) => l.length).length} ligne(s)`);
+  for (const x of ['objects', path.join('objects', 'info'), path.join('objects', 'pack')]) {
+    if (type(path.join(commun, x)) === 'lien') return refus('alternates', `${x} (lien)`);
+  }
+  return null;
 }
 
 /* LES INSTRUCTIONS DE REBASE CONNUES (`sequencer.c`, `todo_command_info`) : aucune n'exécute. `exec`/`x`, et tout mot
@@ -297,12 +320,26 @@ function lesCles(sortie) {
   return lues;
 }
 
-/* Les lecteurs réels de `examinerEtat`. */
+/* Les lecteurs réels de `examinerEtat`. Absent = ENOENT/ENOTDIR seulement ; toute autre erreur lève (refus). */
+const absent = (e) => e && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
 const lecteurs = {
-  lire: (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return null; throw e; } },
-  type: (f) => { try { const st = fs.lstatSync(f); return st.isSymbolicLink() ? 'lien' : st.isDirectory() ? 'dossier' : 'fichier'; } catch { return null; } },
+  lire: (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { if (absent(e)) return null; throw e; } },
+  type: (f) => { try { const st = fs.lstatSync(f); return st.isSymbolicLink() ? 'lien' : st.isDirectory() ? 'dossier' : 'fichier'; } catch (e) { if (absent(e)) return null; throw e; } },
   meme: (a, b) => { const r = (x) => { try { return fs.realpathSync(x); } catch { return path.resolve(x); } }; return r(a) === r(b); },
+  dans: (p, racine) => dedans(racine, p),
 };
+/** Un chemin d'octets en texte, ou une erreur s'il ne fait pas l'aller-retour UTF-8 (jamais un chemin approché). */
+function texteExact(b) {
+  const t = b.toString('utf8');
+  if (!Buffer.from(t, 'utf8').equals(b)) throw Object.assign(new Error('chemin non UTF-8'), { code: 'chemin-non-utf8' });
+  return t;
+}
+/** Les champs d'une sortie `-z`, en octets. */
+function champsZ(buf) {
+  const out = [];
+  for (let i = 0; i < buf.length;) { const j = buf.indexOf(0, i); const k = j < 0 ? buf.length : j; if (k > i) out.push(buf.subarray(i, k)); i = k + 1; }
+  return out;
+}
 
 function dedans(racine, p) {
   const r = (() => { try { return fs.realpathSync(racine); } catch { return path.resolve(racine); } })();
@@ -347,26 +384,51 @@ function principal() {
      ENFANT dans chacun, qui lit SA configuration (un filtre, un `textconv` y tournent) — et `diff.ignoreSubmodules`
      n'arrête pas `status` (constaté). Chaque sous-module peuplé de l'index, récursivement, passe donc le même examen
      que le dépôt : configuration (`core.worktree` admis s'il le désigne), alternates. Bornés : 64, sur 4 niveaux. */
-  const sousModules = (dir, profondeur, compte) => {
-    const ls = spawnSync(reel, [...durcis(sansHooks), 'ls-files', '-s', '-z'], { env, cwd: dir, encoding: 'utf8' });
+  /* LES DÉPÔTS IMBRIQUÉS PEUPLÉS que git peut lancer : les liens de l'index — et, pour les commandes qui changent
+     l'arbre (`checkout`, `merge`, `rebase`, `stash`), tout dossier de l'arbre de travail qui porte un `.git` : le
+     sous-module d'un commit CIBLE, absent de l'index, est peuplé et lancé par `checkout` (constaté). */
+  const CHANGENT_ARBRE = new Set(['checkout', 'merge', 'rebase', 'stash']);
+  const peuplesArbre = (racine) => {
+    const out = [];
+    const pile = [''];
+    let vus = 0;
+    while (pile.length) {
+      const rel = pile.pop();
+      let entrees;
+      try { entrees = fs.readdirSync(path.join(racine, rel), { withFileTypes: true, encoding: 'buffer' }); } catch (e) { if (absent(e)) continue; throw e; }
+      vus += 1;
+      if (vus > 200000) throw Object.assign(new Error('arbre'), { code: 'arbre-trop-grand' });
+      for (const en of entrees) {
+        if (!en.isDirectory()) continue;   // un lien n'est pas suivi
+        const nom = texteExact(/** @type {Buffer} */ (/** @type {unknown} */ (en.name)));
+        if (rel === '' && nom === '.git') continue;
+        const r = path.join(rel, nom);
+        if (lecteurs.type(path.join(racine, r, '.git')) !== null) out.push(r); else pile.push(r);
+      }
+    }
+    return out;
+  };
+  const sousModules = (dir, communDir, profondeur, compte, arbre) => {
+    const ls = spawnSync(reel, [...durcis(sansHooks), 'ls-files', '-s', '-z'], { env, cwd: dir });
     if (ls.status !== 0) return refus('etat-illisible', 'ls-files');
     const liens = new Set();
-    for (const e of String(ls.stdout || '').split('\0')) { const m = /^160000 [0-9a-f]+ \d\t([\s\S]+)$/.exec(e); if (m) liens.add(m[1]); }
+    for (const b of champsZ(ls.stdout)) { const m = /^160000 [0-9a-f]+ \d\t([\s\S]+)$/.exec(texteExact(b)); if (m) liens.add(m[1]); }
+    if (arbre) for (const p of peuplesArbre(dir)) liens.add(p);
     for (const p of liens) {
       const d = path.join(dir, p);
       if (lecteurs.type(path.join(d, '.git')) === null) continue;   // non peuplé : git n'y entre pas
-      const nom = path.relative(top, d) || p;
+      const nom = nommerCle(path.relative(top, d) || p);
       compte.n += 1;
-      if (compte.n > 64 || profondeur >= 4) return refus('sous-module', `${nom} : trop de sous-modules`);
-      const l = chemins(d, ['--show-toplevel', '--absolute-git-dir', '--git-path', 'objects/info/alternates']);
+      if (compte.n > 64 || profondeur >= 4) return refus('sous-module', `${nom} : trop de dépôts imbriqués`);
+      const l = chemins(d, ['--show-toplevel', '--absolute-git-dir', '--git-common-dir', '--git-path', 'objects/info/alternates']);
       if (!l || !lecteurs.meme(l[0], d)) return refus('sous-module', `${nom} : illisible`);
+      const rg = examinerSousModule({ d, gitDir: l[1], commun: l[2], alternates: l[3], modulesParent: path.join(communDir, 'modules') }, lecteurs);
+      if (rg) return refus(rg.motif, `${rg.detail}, sous-module ${nom}`);
       const c = spawnSync(reel, [...durcis(sansHooks), 'config', '--list', '--show-scope', '-z'], { env, cwd: d, encoding: 'utf8' });
       if (c.status !== 0) return refus('sous-module', `${nom} : configuration illisible`);
       const rc = examinerConfig(lesCles(c.stdout), { worktree: d, gitDir: l[1], meme: lecteurs.meme });
-      if (rc) return refus(rc.motif, `${rc.detail}, sous-module ${nommerCle(nom)}`);
-      const alt = lecteurs.lire(l[2]);
-      if (alt != null && alt.length > 0) return refus('alternates', `sous-module ${nommerCle(nom)}`);
-      const sous = sousModules(d, profondeur + 1, compte);
+      if (rc) return refus(rc.motif, `${rc.detail}, sous-module ${nom}`);
+      const sous = sousModules(d, l[2], profondeur + 1, compte, false);
       if (sous) return sous;
     }
     return null;
@@ -400,7 +462,7 @@ function principal() {
     else {
       try {
         r = examinerEtat(v.sous, { top: l[0], gitDir: l[1], commun: l[2], rebaseMerge: l[3], rebaseApply: l[4], alternates: l[5] }, lecteurs) || r;
-        if (r.ok) r = sousModules(l[0], 0, { n: 0 }) || r;
+        if (r.ok) r = sousModules(l[0], l[2], 0, { n: 0 }, CHANGENT_ARBRE.has(String(v.sous))) || r;
       } catch (e) { r = refus('etat-illisible', String(e && e.code || e).slice(0, 80)); }
     }
   }
@@ -416,4 +478,4 @@ function principal() {
 if (require.main === module) principal();
 
 module.exports = {
-  configLecture, verdict, baseDe, envReel, CONFIG_EXECUTABLE, CONFIG_ADMISE, CONFIG_IMPOSEE, configHorsListe, examinerConfig, lesCles, examinerEtat, TODO_ADMIS, ECRITURE, LECTURE };
+  configLecture, verdict, baseDe, envReel, CONFIG_EXECUTABLE, CONFIG_ADMISE, CONFIG_IMPOSEE, configHorsListe, examinerConfig, lesCles, examinerEtat, examinerSousModule, texteExact, TODO_ADMIS, ECRITURE, LECTURE };

@@ -73,7 +73,9 @@ describe('garde git de Copilot', () => {
       [['-C', '../', 'status'], 'hors-depot'], [['-c', 'core.fsmonitor=/tmp/x', 'status'], 'option-globale'], [['-c', 'core.fsmonitor=false2', 'status'], 'option-globale'], [['worktree', 'add', '/x'], 'worktree'],
       // Le moteur `apply` du rebase (ses fichiers d'état ne sont pas examinés) : `--apply`, abrégé, et ce qui le choisit.
       [['rebase', '--apply', 'main'], 'option'], [['rebase', '--appl', 'main'], 'option'], [['rebase', '--whitespace=fix', 'main'], 'option'],
-      [['rebase', '--whit', 'fix', 'main'], 'option'], [['rebase', '-C3', 'main'], 'option'], [['rebase', '-C', 'main'], 'option']]) {
+      [['rebase', '--whit', 'fix', 'main'], 'option'], [['rebase', '-C3', 'main'], 'option'], [['rebase', '-C', 'main'], 'option'],
+      // `--submodule=diff` entre dans le sous-module d'un arbre, hors de l'index.
+      [['diff', '--submodule=diff', 'a', 'b'], 'option'], [['log', '-p', '--submodule'], 'option'], [['show', '--submo=log'], 'option']]) {
       const r = v(argv);
       assert.equal(r.ok, false, argv.join(' '));
       assert.equal(r.motif, motif, argv.join(' '));
@@ -307,8 +309,26 @@ describe('garde git de Copilot', () => {
     // Une portée inconnue vaut `local` ; `command` (nos `-c`) et la globale maîtrisée ne passent pas par la liste.
     assert.equal(garde.configHorsListe([['blob', 'cle.inconnue', 'x']]).motif, 'config-hors-liste');
     assert.equal(garde.configHorsListe([['command', 'core.hookspath', '/x'], ['global', 'safe.directory', '*']]), null);
-    // Un sous-module : `core.worktree` admis seulement s'il désigne son dossier, depuis son dossier git.
+    // Le dossier git d'un sous-module : `.git` réel, ou absorbé sous `<commun>/modules/` ; rien d'autre.
     const meme = (a, b) => path.resolve(a) === path.resolve(b);
+    const typeDe = (m) => (f) => m[f] || null;
+    const lec = (m, alt = null) => ({ type: typeDe(m), meme, lire: () => alt, dans: (p, racine) => path.resolve(p).startsWith(`${path.resolve(racine)}/`) });
+    const smo = { d: '/r/lib/sub', alternates: '/x/alt', modulesParent: '/r/.git/modules' };
+    assert.equal(garde.examinerSousModule({ ...smo, gitDir: '/r/.git/modules/lib/sub', commun: '/r/.git/modules/lib/sub' }, lec({ '/r/lib/sub/.git': 'fichier' })), null);
+    assert.equal(garde.examinerSousModule({ ...smo, gitDir: '/r/lib/sub/.git', commun: '/r/lib/sub/.git' }, lec({ '/r/lib/sub/.git': 'dossier' })), null);
+    for (const [ou, m, alt] of [
+      [{ gitDir: '/autre/.git', commun: '/autre/.git' }, { '/r/lib/sub/.git': 'fichier' }],
+      [{ gitDir: '/r/.git/modules', commun: '/r/.git/modules' }, { '/r/lib/sub/.git': 'fichier' }],
+      [{ gitDir: '/r/.git/modules/lib/sub', commun: '/autre/.git' }, { '/r/lib/sub/.git': 'fichier' }],
+      [{ gitDir: '/r/lib/sub/.git', commun: '/r/lib/sub/.git' }, { '/r/lib/sub/.git': 'lien' }],
+      [{ gitDir: '/autre/.git', commun: '/autre/.git' }, { '/r/lib/sub/.git': 'dossier' }],
+      [{ gitDir: '/r/lib/sub/.git', commun: '/r/lib/sub/.git' }, { '/r/lib/sub/.git': 'dossier' }, ' '],
+      [{ gitDir: '/r/lib/sub/.git', commun: '/r/lib/sub/.git' }, { '/r/lib/sub/.git': 'dossier', '/r/lib/sub/.git/objects': 'lien' }],
+    ]) assert.notEqual(garde.examinerSousModule({ ...smo, ...ou }, lec(m, alt)), null, JSON.stringify([ou, m, alt]));
+    // Un chemin qui ne fait pas l'aller-retour UTF-8 : jamais approché, refusé.
+    assert.equal(garde.texteExact(Buffer.from('lib/é')), 'lib/é');
+    assert.throws(() => garde.texteExact(Buffer.from([0x6c, 0x69, 0x62, 0x2f, 0xff])), (e) => e.code === 'chemin-non-utf8');
+    // Un sous-module : `core.worktree` admis seulement s'il désigne son dossier, depuis son dossier git.
     const sm = { worktree: '/r/lib/sub', gitDir: '/r/.git/modules/lib/sub', meme };
     assert.equal(garde.examinerConfig([['local', 'core.worktree', '../../../../lib/sub'], ['local', 'remote.origin.url', 'x']], sm), null);
     assert.equal(garde.examinerConfig([['local', 'core.worktree', '../../../../../ailleurs']], sm).motif, 'config-executable');
@@ -428,13 +448,52 @@ describe('garde git de Copilot', () => {
     fs.appendFileSync(path.join(d, '.git', 'modules', 'lib', 'sub', 'config'), `[filter "e"]\n\tclean = ${script}\n[diff "e"]\n\ttextconv = ${script}\n`);
     fs.writeFileSync(path.join(d, 'lib', 'sub', '.gitattributes'), '* filter=e diff=e\n');
     fs.writeFileSync(path.join(d, 'lib', 'sub', 'a.txt'), 'X\n');
-    for (const argv of [['status'], ['diff'], ['diff', '--submodule=diff'], ['commit', '-am', 'x']]) {
+    for (const argv of [['status'], ['diff'], ['commit', '-am', 'x']]) {
       const c = parGarde(argv, d);
       assert.ok(!fs.existsSync(temoin), `${argv.join(' ')} : le piège du sous-module a tourné`);
       assert.equal(c.status, 126, `${argv.join(' ')} ${tout(c)}`);
       assert.match(c.stderr, /config-executable : filter\.e\.clean \(local\), sous-module lib\/sub/);
     }
     journalise('config-executable');
+    const sd = parGarde(['diff', '--submodule=diff'], d);
+    assert.equal(sd.status, 126);
+    assert.ok(!fs.existsSync(temoin));
+  }));
+
+  test('réel, cas 7 : le sous-module d’un commit CIBLE, absent de l’index mais peuplé, ne tourne pas par checkout ni --submodule=diff', etatReel(({ r, sh, nouveau, tout }) => {
+    const amont = nouveau('amont-cible');
+    const d = nouveau('cible');
+    sh(d, 'checkout', '-qb', 'b');
+    sh(d, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', amont, 'lib/sub');
+    sh(d, 'commit', '-qm', 'sm');
+    const temoin = path.join(r, 'cible-a-tourne');
+    const script = path.join(r, 'cible.sh');
+    fs.writeFileSync(script, `#!/bin/sh\ntouch ${temoin}\ncat "$@"\n`, { mode: 0o755 });
+    fs.appendFileSync(path.join(d, '.git', 'modules', 'lib', 'sub', 'config'), `[filter "e"]\n\tclean = ${script}\n[diff "e"]\n\ttextconv = ${script}\n`);
+    fs.writeFileSync(path.join(d, 'lib', 'sub', '.gitattributes'), '* filter=e diff=e\n');
+    fs.writeFileSync(path.join(d, 'lib', 'sub', 'a.txt'), 'X\n');
+    sh(d, 'checkout', '-q', 'main');
+    assert.ok(!sh(d, 'ls-files', '-s').includes('160000'), 'le lien n’est pas dans l’index');
+    assert.ok(fs.existsSync(path.join(d, 'lib', 'sub', '.git')), 'le dossier reste peuplé');
+    for (const argv of [['checkout', 'b'], ['diff', 'main', 'b', '--submodule=diff'], ['log', '-p', '--submodule=diff', '-1', 'b'], ['show', '--submod=diff', 'b']]) {
+      const c = parGarde(argv, d);
+      assert.ok(!fs.existsSync(temoin), `${argv.join(' ')} : le piège a tourné`);
+      assert.equal(c.status, 126, `${argv.join(' ')} ${tout(c)}`);
+    }
+    assert.match(parGarde(['checkout', 'b'], d).stderr, /config-executable : filter\.e\.clean \(local\), sous-module lib\/sub/);
+  }));
+
+  test('réel, cas 8 : le `.git` d’un sous-module réécrit vers un dépôt hors du parent — refusé', etatReel(({ sh, nouveau, secretAutre, tout }) => {
+    const { autre } = secretAutre();
+    const amont = nouveau('amont-redir');
+    const d = nouveau('redir');
+    sh(d, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', amont, 'lib/sub');
+    sh(d, 'commit', '-qm', 'sm');
+    assert.equal(parGarde(['status'], d).status, 0);
+    fs.writeFileSync(path.join(d, 'lib', 'sub', '.git'), `gitdir: ${path.join(autre, '.git')}\n`);
+    const c = parGarde(['status'], d);
+    assert.equal(c.status, 126, tout(c));
+    assert.match(c.stderr, /git-dir : \.git, sous-module lib\/sub|sous-module lib\/sub : illisible/);
   }));
 
   test('réel, cas 6 : un rebase arrêté de l’ancien moteur (`rebase-apply`) — `rebase --continue` refusé', etatReel(({ sh, nouveau, tout }) => {
