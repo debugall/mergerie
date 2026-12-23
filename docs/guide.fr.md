@@ -338,11 +338,13 @@ Mergerie la lit, il ne la remplace pas.
   L'archive porte un second skill, `branch-converge/SKILL.md` : **la boucle de convergence**,
   `/branch-converge [cible] [seuil] [passes]`. Il applique `branch-review` à chaque passe — par un sous-agent
   neuf, pour que celui qui corrige ne se note pas — puis corrige avec le gabarit de correction de l'équipe
-  (celui de « Faire corriger par l'IA »), commite localement (`<branche>: convergence passe N`) et refait
+  (celui de « Faire corriger par l'IA »), commite localement (`convergence passe N`) et refait
   relire, jusqu'à une note au moins égale au seuil, une note qui baisse ou stagne, rien à corriger ou le
   plafond de passes — le seuil et le plafond par défaut sont ceux de la convergence dans ces réglages (8/10,
   3 passes). Il exige un arbre propre, **ne pousse jamais** et ne réécrit aucun commit ; il termine par un
   bilan, `.branch-review/<branche>/<branche>-<date>-convergence.md` (note de chaque passe, commit, état).
+  Une branche qui touche la configuration des agents (`.claude/`, `.agents/`, `.github/`, `AGENTS.md`…) demande
+  ton accord avant la boucle, et `/security-review` n'est lancée que si la branche ne peut pas la redéfinir.
   Les constats rejetés à la main et les décisions de chantier, propres à une MR de Mergerie, n'y sont pas.
   **Celui qui corrige ne se note pas** : sous Claude Code, l'en-tête de `branch-review` (`context: fork`) le fait
   toujours tourner dans un sous-agent neuf, sans la conversation de l'appelant. Copilot, Gemini et Codex ignorent

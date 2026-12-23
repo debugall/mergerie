@@ -320,11 +320,13 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   The archive holds a second skill, `branch-converge/SKILL.md`: **the convergence loop**,
   `/branch-converge [target] [threshold] [passes]`. It applies `branch-review` at every pass — through a fresh
   subagent, so the one who fixes does not score itself — then fixes with the team's fix template (the one of
-  “Have the AI fix the code”), commits locally (`<branch>: convergence pass N`) and has it reviewed again, until a
+  “Have the AI fix the code”), commits locally (`convergence pass N`) and has it reviewed again, until a
   score at least equal to the threshold, a score that drops or stalls, nothing to fix or the cap on passes —
   the default threshold and cap are the convergence ones of these settings (8/10, 3 passes). It requires a
   clean working tree, **never pushes** and rewrites no commit; it ends with a summary,
-  `.branch-review/<branch>/<branch>-<date>-convergence.md` (each pass's score, commit, state). Findings
+  `.branch-review/<branch>/<branch>-<date>-convergence.md` (each pass's score, commit, state). A branch touching
+  the agents' configuration (`.claude/`, `.agents/`, `.github/`, `AGENTS.md`…) asks for your approval before the
+  loop, and `/security-review` runs only when the branch cannot redefine it. Findings
   rejected by hand and workstream decisions, specific to a Mergerie merge request, are not in it.
   **The one who fixes does not score itself**: in Claude Code, the header of `branch-review` (`context: fork`)
   always runs it in a fresh subagent, without the caller's conversation. Copilot, Gemini and Codex ignore that

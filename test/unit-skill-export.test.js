@@ -60,7 +60,9 @@ describe('Exporter le reviewer en skill', () => {
     assert.ok(md.includes('Exporté le 2026-11-08'));
     assert.ok(md.includes('`/branch-review [cible]`') && md.includes('$ARGUMENTS'), 'la cible en argument');
     assert.ok(md.includes('refs/remotes/origin/HEAD'), 'le défaut de la cible : la branche par défaut du dépôt');
-    assert.ok(md.includes('git diff origin/<cible>...HEAD > .branch-review/diff.patch'), 'le diff depuis l’ancêtre commun, lancé par l’agent');
+    assert.ok(md.includes('git diff --no-ext-diff --no-textconv --ignore-submodules=none origin/<cible>...HEAD > .branch-review/diff.patch'), 'le diff depuis l’ancêtre commun, lancé par l’agent, sans pilote externe ni sous-module tu');
+    assert.ok(md.includes('Binary files … differ') && md.includes('git diff --text'), 'un fichier déclaré binaire par la branche est relu quand même');
+    assert.ok(md.includes('arrête-toi et dis-le. La **source**'), 'un nom de branche hors `[A-Za-z0-9._/-]` arrête : il passe dans le shell');
     assert.ok(md.includes("git log --no-merges --format='- %s%n%b' origin/<cible>..HEAD"), 'l’intention : les messages de commit');
     for (const s of ['NUMÉROS DE LIGNE', 'NOTE GLOBALE', 'SORTIE —', '.git/info/exclude']) assert.ok(md.includes(s), `consigne « ${s} »`);
     assert.ok(md.includes('## Étape 3') && md.includes('Explique de façon pédagogique'), 'l’explication, puisque le réglage l’active, avec le gabarit livré');
@@ -114,6 +116,7 @@ describe('Exporter le reviewer en skill', () => {
     assert.ok(md.includes('## Étape 4 — la passe sécurité'), 'après le contrôle des constats');
     assert.ok(md.indexOf('## Étape 4 — la passe sécurité') < md.indexOf('## Étape 5 (optionnelle) — l’explication'), 'l’explication passe après');
     assert.ok(md.includes('`/security-review`') && md.includes('**Sous Claude Code et Copilot**'), 'la commande du CLI quand il l’a');
+    assert.ok(md.includes('.github/commands`') && md.includes('celle de l’auteur de la branche'), 'jamais la commande quand la branche peut la redéfinir');
     assert.ok(md.includes(i18n.t('review.security.prompt')), 'la consigne de l’application, mot pour mot, pour les autres');
     assert.ok(md.includes('la base est `origin/<cible>`') && md.includes('`origin/HEAD`, branche par défaut'), 'le périmètre imposé : la cible, jamais la branche par défaut');
     assert.ok(md.includes('**Confie-la à un sous-agent** neuf, en lecture seule'), 'un second avis indépendant');
@@ -166,7 +169,9 @@ describe('Exporter le reviewer en skill', () => {
     assert.ok(md.includes('« Note globale : X/10 »') && md.includes('« note illisible »'), 'la note lue dans sa ligne, sinon arrêt');
     for (const etat of ['« convergé »', '« régression »', '« plafond atteint »', '« rien à corriger »']) assert.ok(md.includes(etat), `l’arrêt ${etat}`);
     assert.ok(md.includes('inférieure ou égale à la précédente'), 'une note qui stagne arrête aussi');
-    assert.ok(md.includes('git commit -m "<branche courante>: convergence passe N"') && md.includes('Jamais de push'), 'un commit local par passe, jamais poussé');
+    assert.ok(md.includes('git commit -m "convergence passe N"') && md.includes('le nom de la branche n’entre pas dans la commande') && md.includes('Jamais de push'), 'un commit local par passe, jamais poussé, sans nom de branche dans le shell');
+    assert.ok(md.includes('**Configuration d’agent touchée par la branche**') && md.includes("':(glob)**/AGENTS.md'") && md.includes('accord explicite'), 'une branche qui touche la configuration des agents demande l’accord');
+    assert.ok(md.includes('**avant** la section « Passe sécurité »') && md.includes('plusieurs notes différentes'), 'la note lue avant l’annexe sécurité, unique, hors blocs de code');
     assert.ok(md.includes('`git status --porcelain`') && md.includes('.git/info/exclude'), 'arbre propre, dossiers de travail exclus');
     assert.ok(md.includes('.branch-review/<branche>/<branche>-<date>-convergence.md'), 'le bilan à côté des rapports');
     assert.ok(md.includes('Exporté le 2026-12-23'));
