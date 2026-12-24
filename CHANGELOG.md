@@ -20,6 +20,9 @@ belongs in the guide (`docs/guide.*.md`).
 ### Changed
 - **Workspaces: “What is blocking” keeps itself up to date.** While the overview is shown it re-reads every 30 s and when you come back to the window, without calling Jira; **↻** next to the title re-reads it at once. A blocker resolved elsewhere no longer lingers on screen.
 
+### Fixed
+- **Workspaces: a session whose validation chain was removed no longer shows “verification needs attention”.** The chain's last state stayed in the blockers after the step was taken off the session; a removed chain no longer counts, as in the session's timeline and the “waiting for you” list.
+
 ## [4.4.0] - 2026-12-23
 
 ### Added
