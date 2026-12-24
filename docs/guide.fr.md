@@ -4989,7 +4989,8 @@ Le filtre masque sans décocher : une ligne cochée pour « Demander à l'IA » 
   chantier.
 - **Ce qui bloque** : une session qui attend une réponse ou un plan à approuver, une chaîne de vérification
   en attention, une vérification en échec, une MR en conflit ou en retard sur sa cible, une review sous 6/10,
-  un ticket ouvert que rien ne porte (ni MR ni session) depuis plus de 7 jours. Chaque ligne mène à l'objet.
+  un ticket ouvert que rien ne porte (ni MR ni session) depuis plus de 7 jours. Chaque ligne mène à l'objet et dit
+  ce qu'il est, d'une étiquette devant son titre : *MR*, *Session*, *Session locale* ou *Ticket*.
   La section se tient à jour toute seule tant que l'aperçu est affiché — relue toutes les 30 s et au retour sur la
   fenêtre, sans appel à Jira, redessinée seulement si quelque chose a changé — et **↻** la relit tout de suite.
   **Accepter** un blocage dit qu'il ne bloque pas ce chantier — une review à 5,5/10 jugée suffisante, un ticket qui

@@ -183,6 +183,9 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
     await onglet('apercu');
     const bloc = page.locator('#chantierBlocages');
+    // Ce que c'est se lit sans cliquer : une étiquette « MR » devant le titre.
+    const ligneMr = bloc.locator('.chantier-ligne', { has: page.locator('[data-chaccept^="note|mr|"]') });
+    assert.equal((await ligneMr.locator('.chantier-nature-mr').textContent()).trim(), 'MR');
     await bloc.locator('[data-chaccept^="note|mr|"]').click();
     await bloc.locator('.chantier-acceptes summary', { hasText: '1 blocage accepté' }).waitFor();
     const lirePage = async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body;

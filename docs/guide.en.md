@@ -4752,7 +4752,8 @@ hides without unticking: a row ticked for "Ask the AI" stays ticked.
   gives the **first and last merge** and the number of days between them — the workspace's actual duration.
 - **What is blocking**: a session waiting for an answer or a plan to approve, a verification chain needing
   attention, a failed verification, an MR in conflict or behind its target, a review under 6/10, an open ticket
-  nothing has carried (no MR, no session) for more than 7 days. Each line leads to the object.
+  nothing has carried (no MR, no session) for more than 7 days. Each line leads to the object and says
+  what it is, with a label before its title: *MR*, *Session*, *Local session* or *Ticket*.
   The section keeps itself up to date while the overview is shown — re-read every 30 s and when you come back to
   the window, without calling Jira, redrawn only when something changed — and **↻** re-reads it at once.
   **Accept** a blocker to say it does not block this workspace — a review at 5.5/10 deemed good enough, a ticket

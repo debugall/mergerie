@@ -48,14 +48,14 @@ function chantierTicketExtra(tk) {
 /* `externe` : un lien hors de l'application (forge, Jira), ouvert dans un nouvel onglet. */
 /* `plan` : l'id d'un plan Jira, ouvert dans Jira → Plans (il n'a pas d'adresse à lui). */
 /* `pioche` : « mr|12 », « ticket|PROJ-1 », « page|<url> » — une case pour joindre la ligne à une question à l'IA. */
-function chantierLigne({ href = '', externe = false, plan = null, titre, raison, extra = '', kind, id, pioche = '', etat = '' }) {
+function chantierLigne({ href = '', externe = false, plan = null, titre, raison, extra = '', kind, id, pioche = '', etat = '', nature = '' }) {
   const cible = externe ? ' target="_blank" rel="noopener noreferrer"' : '';
   const t = plan != null ? `<a href="#" data-chplan="${esc(String(plan))}">${esc(titre)}</a>`
     : href ? `<a href="${esc(safeUrl(href))}"${cible}>${esc(titre)}</a>` : esc(titre);
   const exclure = kind ? `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chexclure="${esc(kind)}:${esc(String(id))}" title="${esc(tr('chantier.ui.exclure'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>` : '';
   const caseP = pioche ? `<input type="checkbox" class="chantier-pioche" data-chpioche="${esc(pioche)}"${chantierPiocheCochee(pioche) ? ' checked' : ''} aria-label="${esc(tr('chantier.pioche.case'))}" />` : '';
   const filtre = ` data-cherche="${esc(String(titre || '').toLowerCase())}"${etat ? ` data-etat="${esc(etat)}"` : ''}`;
-  return `<div class="chantier-ligne"${filtre}>${caseP}<span class="titre">${t}</span>${extra}${chantierRaisonHtml(raison)}${exclure}</div>`;
+  return `<div class="chantier-ligne"${filtre}>${caseP}${nature}<span class="titre">${t}</span>${extra}${chantierRaisonHtml(raison)}${exclure}</div>`;
 }
 
 /* LA PIOCHE : ce qu'on coche sur la page pour le joindre à une question à l'IA. Elle survit aux rechargements
@@ -204,13 +204,16 @@ function chantierBlocagesHtml(p) {
   const type = (b) => `<span class="chantier-blocage-type">${esc(tr(`chantier.blocage.${b.type}`, { n: b.n || 0, note: b.note || 0, jours: b.jours || 0 }))}</span>`;
   const accepter = (b) => `<button type="button" class="btn btn-sm" data-chaccept="${esc(b.type)}|${esc(b.kind)}|${esc(String(b.id))}" title="${esc(tr('chantier.ui.accepter-titre'))}">${esc(tr('chantier.ui.accepter'))}</button>`;
   const acceptes = p.blocages_acceptes || [];
+  // CE QUE C'EST, d'un coup d'œil : une MR, une session (sur dépôt ou dossier local), un ticket.
+  const NATURES = { mr: 'merge', task: 'bot', local_task: 'folder', ticket: 'tag' };
+  const nature = (b) => (NATURES[b.kind] ? `<span class="chantier-nature chantier-nature-${esc(b.kind)}">${svgIco(NATURES[b.kind])}${esc(tr(`chantier.nature.${b.kind}`))}</span>` : '');
   const replie = acceptes.length ? `<details class="chantier-acceptes"><summary>${esc(tr('chantier.ui.acceptes', { n: acceptes.length, count: acceptes.length }))}</summary>${acceptes.map((b) => chantierLigne({
-    href: lien(b), titre: b.titre,
+    href: lien(b), titre: b.titre, nature: nature(b),
     extra: `${type(b)}<span class="chantier-raison">${esc(tr('chantier.ui.accepte-par', { by: b.accepte_par || '—', at: fmtDate(b.accepte_le) }))}</span>`
       + `<button type="button" class="btn btn-sm" data-chrestore="${esc(b.cle)}">${esc(tr('chantier.ui.retablir'))}</button>`,
   })).join('')}</details>` : '';
   const lignes = p.blocages.length
-    ? p.blocages.map((b) => chantierLigne({ href: lien(b), titre: b.titre, extra: type(b) + accepter(b) })).join('')
+    ? p.blocages.map((b) => chantierLigne({ href: lien(b), titre: b.titre, nature: nature(b), extra: type(b) + accepter(b) })).join('')
     : `<div class="chantier-vide">${esc(tr('chantier.ui.aucun-blocage'))}</div>`;
   const relire = `<button type="button" class="btn btn-sm btn-icon chantier-relire" data-chrelire title="${esc(tr('chantier.ui.relire-titre'))}" aria-label="${esc(tr('chantier.ui.relire-titre'))}">${svgIco('refresh')}</button>`;
   return `<div class="chantier-bloc" id="chantierBlocages"><h3>${esc(tr('chantier.ui.blocages'))}${p.blocages.length ? ` <span class="muted">${p.blocages.length}</span>` : ''}${relire}</h3>${lignes}${replie}</div>`;
