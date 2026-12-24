@@ -12,7 +12,7 @@ const dashSection = (cle, corps) => `<section class="dash-section" data-qual-sec
     <h2 class="dash-section-titre">${esc(tr(`stats.qual.sec.${cle}`))}</h2>
     <p class="dash-section-aide">${esc(tr(`stats.qual.sec.${cle}.aide`))}</p>${corps}</section>`;
 /* La question en légende, le mode d'emploi replié : un pavé de quatre lignes sous le titre cachait le chiffre. */
-const dashLire = (question, modeDEmploi) => `${dashCap(question)}<details class="dash-lire"><summary>${esc(tr('stats.lire'))}</summary><p>${tr(modeDEmploi)}</p></details>`;
+const dashLire = (question, modeDEmploi, suite = '') => `${dashCap(question)}<details class="dash-lire"><summary>${esc(tr('stats.lire'))}</summary><p>${tr(modeDEmploi)}</p>${suite}</details>`;
 
 /* LES QUATRE CHIFFRES. Chacun répond à une question de l'onglet et mène à sa carte ; « — » quand la mesure
    n'existe pas encore (aucune review notée, contrôle jamais passé, retouches désactivées, moins de deux vérifications). */
@@ -194,32 +194,50 @@ document.addEventListener('click', (e) => {
    est mauvais). Sous 20 constats, la carte prévient que le chiffre est fragile. */
 function dashControleHtml(fc) {
   if (!fc) return '';
-  const pct = (v) => (v == null ? '—' : `${Number(v).toLocaleString(I18Nrt.currentLocale(), { maximumFractionDigits: 1 })} %`);
-  const ligne = (cle, valeur, detail) => `<tr data-check-mesure="${cle}"><th scope="row">${esc(tr(`stats.check.m.${cle}`))}</th>
-      <td class="stats-top-tok">${esc(valeur)}</td>
-      <td class="muted">${esc(detail ? `${detail} — ` : '')}${esc(tr(`stats.check.m.${cle}.help`))}</td></tr>`;
+  const pct = dashPct;
   if (!fc.total) {
     return `<div class="dash-card" id="dashControle"><h3>${esc(tr('stats.check.title'))}</h3>${dashLire('stats.check.question', 'stats.check.help')}
       <p class="muted">${esc(tr(fc.unverified ? 'stats.check.empty-unverified' : 'stats.check.empty', { n: fc.unverified, count: fc.unverified }))}</p></div>`;
   }
+  /* LA CARTE SE LIT EN TROIS COUPS D'ŒIL. Six lignes portant chacune trois phrases d'explication ne se
+     lisaient pas : on cherchait le chiffre dans le texte. Désormais —
+     1. UNE BARRE : les constats contrôlés se partagent en trois issues qui font 100 % (démentis, incertains,
+        confirmés), et la barre le montre avant qu'on lise un nombre ;
+     2. UNE LIGNE PAR ISSUE : nom, part, puis une demi-phrase ; les deux cas à relire (démentis mais gardés,
+        contrôles inaboutis) n'apparaissent que s'il y en a ;
+     3. TROIS PETITS TABLEAUX côte à côte : où la review se trompe — par gravité, par agent, par dépôt.
+     Les définitions complètes restent, repliées sous « Comment lire ces chiffres ». */
   const nb = (n) => tr('stats.check.of', { n, total: fc.total, count: n });
-  const mesures = `<div class="md-tablewrap"><table class="md-table stats-check-table"><tbody>
-      ${ligne('rejected', pct(fc.rate.rejected), nb(fc.refuted))}
-      ${ligne('mechanical', pct(fc.rate.mechanical), nb(fc.refutedMech))}
-      ${ligne('uncertain', pct(fc.rate.uncertain), nb(fc.uncertain))}
-      ${ligne('confirmed', pct(fc.rate.confirmed), nb(fc.confirmed))}
-      ${ligne('kept', String(fc.kept), '')}
-      ${ligne('unverified', String(fc.unverified), tr('stats.check.passes', { n: fc.passes, count: fc.passes }))}
-    </tbody></table></div>`;
-  const tableau = (titre, aide, entetes, lignes) => (lignes.length ? `<h4>${esc(tr(titre))}</h4><p class="muted dash-floor">${esc(tr(aide))}</p>
-    <div class="md-tablewrap"><table class="md-table"><thead><tr>${entetes.map((e) => `<th>${esc(tr(e))}</th>`).join('')}</tr></thead><tbody>${lignes.join('')}</tbody></table></div>` : '');
-  const sev = tableau('stats.check.sev.title', 'stats.check.sev.help', ['stats.check.col.severity', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate'],
+  const ligne = (cle, valeur, debut, cls = '') => `<div class="check-mesure ${cls}" data-check-mesure="${cle}">
+      <span class="check-nom">${cls.includes('is-sous') ? '' : `<i class="check-point" aria-hidden="true"></i>`}${esc(tr(`stats.check.m.${cle}`))}</span>
+      <span class="check-val">${esc(valeur)}</span>
+      <span class="check-dit">${esc(debut ? `${debut} — ` : '')}${esc(tr(`stats.check.m.${cle}.court`))}</span></div>`;
+  const parts = [['rejected', fc.refuted, fc.rate.rejected], ['uncertain', fc.uncertain, fc.rate.uncertain], ['confirmed', fc.confirmed, fc.rate.confirmed]];
+  const barre = `<div class="check-barre" role="img" aria-label="${esc(parts.map(([cle, , p]) => `${tr(`stats.check.m.${cle}`)} ${pct(p)}`).join(', '))}">
+      ${parts.filter(([, n]) => n > 0).map(([cle, n]) => `<span class="check-part is-${cle}" style="flex-grow:${n}"></span>`).join('')}</div>`;
+  const mesures = `<div class="check-mesures">
+      ${ligne('rejected', pct(fc.rate.rejected), nb(fc.refuted), 'is-rejected')}
+      ${fc.refutedMech ? ligne('mechanical', pct(fc.rate.mechanical), nb(fc.refutedMech), 'is-sous') : ''}
+      ${ligne('uncertain', pct(fc.rate.uncertain), nb(fc.uncertain), 'is-uncertain')}
+      ${ligne('confirmed', pct(fc.rate.confirmed), nb(fc.confirmed), 'is-confirmed')}
+    </div>`;
+  const aRelire = [
+    fc.kept ? ligne('kept', String(fc.kept), '', 'is-relire') : '',
+    fc.unverified ? ligne('unverified', String(fc.unverified), tr('stats.check.passes', { n: fc.passes, count: fc.passes }), 'is-relire') : '',
+  ].join('');
+  const tableau = (cle, entetes, lignes) => (lignes.length ? `<div class="check-coupe"><h4>${esc(tr(`stats.check.${cle}.title`))}</h4><p class="muted dash-floor">${esc(tr(`stats.check.${cle}.court`))}</p>
+    <div class="md-tablewrap"><table class="md-table"><thead><tr>${entetes.map((e) => `<th>${esc(tr(e))}</th>`).join('')}</tr></thead><tbody>${lignes.join('')}</tbody></table></div></div>` : '');
+  const sev = tableau('sev', ['stats.check.col.severity', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate'],
     fc.bySeverity.map((r) => `<tr><td>${esc(tr(`sev.${r.severity}`))}</td><td>${r.total}</td><td>${r.refuted}</td><td>${pct(r.rate)}</td></tr>`));
-  const agents = tableau('stats.check.agent.title', 'stats.check.agent.help', ['stats.check.col.agent', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate', 'stats.check.col.uncertain'],
+  const agents = tableau('agent', ['stats.check.col.agent', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate', 'stats.check.col.uncertain'],
     fc.byAgent.map((r) => `<tr><td><code>${esc(r.agent)}</code></td><td>${r.total}</td><td>${r.refuted}</td><td>${pct(r.rate)}</td><td>${pct(r.uncertainRate)}</td></tr>`));
-  const projets = tableau('stats.check.project.title', 'stats.check.project.help', ['stats.check.col.project', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate'],
+  const projets = tableau('project', ['stats.check.col.project', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate'],
     fc.byProject.map((r) => `<tr><td>${esc(r.project)}</td><td>${r.total}</td><td>${r.refuted}</td><td>${pct(r.rate)}</td></tr>`));
-  return `<div class="dash-card" id="dashControle"><h3>${esc(tr('stats.check.title'))}</h3>${dashLire('stats.check.question', 'stats.check.help')}
-    ${fc.total < 20 ? `<p class="muted dash-floor" data-check-fragile>${esc(tr('stats.check.fragile', { n: fc.total, count: fc.total }))}</p>` : ''}
-    ${mesures}${sev}${agents}${projets}</div>`;
+  const definitions = `<dl class="check-defs">${['rejected', 'mechanical', 'uncertain', 'confirmed', 'kept', 'unverified'].map((cle) => `<dt>${esc(tr(`stats.check.m.${cle}`))}</dt><dd data-check-def="${cle}">${esc(tr(`stats.check.m.${cle}.help`))}</dd>`).join('')}
+    ${['sev', 'agent', 'project'].map((cle) => `<dt>${esc(tr(`stats.check.${cle}.title`))}</dt><dd data-check-def="${cle}">${esc(tr(`stats.check.${cle}.help`))}</dd>`).join('')}</dl>`;
+  return `<div class="dash-card" id="dashControle"><h3>${esc(tr('stats.check.title'))}</h3>${dashLire('stats.check.question', 'stats.check.help', definitions)}
+    <p class="check-base">${esc(tr('stats.check.base', { n: fc.total, count: fc.total }))} ${esc(tr('stats.check.base-reviews', { n: fc.passes, count: fc.passes }))}${fc.total < 20 ? ` <span class="muted" data-check-fragile>— ${esc(tr('stats.check.fragile'))}</span>` : ''}</p>
+    ${barre}${mesures}
+    ${aRelire ? `<h4>${esc(tr('stats.check.relire'))}</h4><div class="check-mesures">${aRelire}</div>` : ''}
+    ${sev || agents || projets ? `<h4 class="check-ou">${esc(tr('stats.check.ou'))}</h4><div class="check-coupes">${sev}${agents}${projets}</div>` : ''}</div>`;
 }

@@ -109,33 +109,44 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
     assert.match(await c.locator('.dash-help').textContent(), /répartissent les notes/);
   });
 
-  /* LE CONTRÔLE DES CONSTATS : chaque mesure avec sa valeur ET sa phrase d'explication, puis les
-     tableaux par sévérité, par agent et par projet — chiffres posés par `stats-seed`. */
-  test('le contrôle des constats donne le taux de rejet, chaque mesure expliquée, par sévérité, agent et projet', async () => {
+  /* LE CONTRÔLE DES CONSTATS : une barre des trois issues, une ligne courte par issue, les deux cas à
+     relire, puis les tableaux par sévérité, par agent et par projet — chiffres posés par `stats-seed`.
+     Les définitions longues sont repliées sous « Comment lire ces chiffres ». */
+  test('le contrôle des constats : une barre, une ligne courte par issue, les définitions repliées, par sévérité, agent et projet', async () => {
     await ouvrirSousOnglet(page, 'qualite');
     const c = page.locator('#dashControle');
     await c.waitFor();
     const mesure = async (cle) => c.locator(`[data-check-mesure="${cle}"]`).evaluate((tr) => [...tr.children].map((x) => x.textContent.trim()));
     const [nomRejet, rejet, aideRejet] = await mesure('rejected');
-    assert.equal(nomRejet, 'Taux de rejet');
+    assert.equal(nomRejet, 'Démentis');
     assert.equal(sansEspaces(rejet), '42,9%');
-    assert.match(aideRejet, /^3 constats sur 7 — la part des constats que le code a démentis/);
+    assert.equal(aideRejet, '3 constats sur 7 — la review les affirmait, le code dit le contraire.');
     assert.equal(sansEspaces((await mesure('mechanical'))[1]), '14,3%');
-    assert.match((await mesure('mechanical'))[2], /fichier absent du commit relu/);
+    assert.match((await mesure('mechanical'))[2], /un fichier ou une ligne qui n’existe pas/);
     assert.equal(sansEspaces((await mesure('uncertain'))[1]), '14,3%');
     assert.equal(sansEspaces((await mesure('confirmed'))[1]), '42,9%');
-    assert.deepEqual((await mesure('kept')).slice(0, 2), ['Réfutés repris', '1']);
+    assert.deepEqual((await mesure('kept')).slice(0, 2), ['Démentis mais gardés', '1']);
     assert.equal((await mesure('unverified'))[1], '1');
-    assert.match((await mesure('unverified'))[2], /sur 2 reviews contrôlées/);
+    assert.match((await mesure('unverified'))[2], /^sur 2 reviews contrôlées — /);
+    // Une ligne se lit d'un trait : nom, part, une demi-phrase.
     for (const cle of ['rejected', 'mechanical', 'uncertain', 'confirmed', 'kept', 'unverified']) {
-      assert.ok((await mesure(cle))[2].length > 60, `la mesure ${cle} porte son explication`);
+      assert.ok((await mesure(cle))[2].length < 110, `la mesure ${cle} tient en une ligne`);
     }
+    assert.equal((await c.locator('.check-base').textContent()).replace(/\s+/g, ' ').trim(), '7 constats contrôlés dans 2 reviews — peu de constats, à lire comme une indication');
     assert.equal(await c.locator('[data-check-fragile]').count(), 1, 'sept constats : la carte prévient que le chiffre est fragile');
+    // La barre : un segment par issue, proportionnel à son nombre de constats (3 · 1 · 3), nommée pour un lecteur d'écran.
+    assert.deepEqual(await c.locator('.check-barre .check-part').evaluateAll((ps) => ps.map((p) => [p.className.replace('check-part is-', ''), p.style.flexGrow])),
+      [['rejected', '3'], ['uncertain', '1'], ['confirmed', '3']]);
+    assert.match(await c.locator('.check-barre').getAttribute('aria-label'), /^Démentis 42,9\s%, Incertains 14,3\s%, Confirmés 42,9\s%$/);
+    // Les définitions complètes sont là, repliées.
+    assert.equal(await c.locator('.dash-lire').evaluate((d) => d.open), false);
+    const defs = await c.locator('.check-defs [data-check-def]').evaluateAll((ds) => ds.map((d) => [d.dataset.checkDef, d.textContent.length > 60]));
+    assert.deepEqual(defs, ['rejected', 'mechanical', 'uncertain', 'confirmed', 'kept', 'unverified', 'sev', 'agent', 'project'].map((k) => [k, true]));
     const lignes = async (titre) => c.locator(`h4:has-text("${titre}") + p + .md-tablewrap tbody tr`).evaluateAll((trs) => trs.map((tr) => [...tr.children].map((x) => x.textContent.trim().replace(/\s/g, ''))));
     assert.deepEqual(await lignes('Par sévérité'), [['bloquant', '1', '1', '100%'], ['majeur', '2', '0', '0%'], ['mineur', '4', '2', '50%']]);
     assert.deepEqual(await lignes('Par agent'), [['claude', '4', '2', '50%', '25%'], ['copilot', '3', '1', '33,3%', '0%']]);
     assert.deepEqual(await lignes('Par projet'), [['grp/alpha', '4', '2', '50%'], ['grp/beta', '3', '1', '33,3%']]);
-    assert.match(await c.locator('h4:has-text("Par agent") + p').textContent(), /comparaison la plus juste/);
+    assert.match(await c.locator('h4:has-text("Par agent") + p').textContent(), /volumes proches/);
   });
 
   test('les reviews par semaine : huit semaines, chaque passe comptée une fois', async () => {

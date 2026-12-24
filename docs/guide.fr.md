@@ -3211,23 +3211,25 @@ n'avait pas de réponse.
 
 **Contrôle des constats** — « la review invente-t-elle ? ». Compte les constats du **brouillon** de
 chaque review contrôlée (voir *Chaque constat est contrôlé avant la note*), avant que la review ne
-retire les réfutés : ce que l'agent aurait affirmé sans contrôle. Chaque mesure porte son explication à
-l'écran :
-- **Taux de rejet** — la part des constats que le code a démentis : le taux de faux positifs qu'on
+retire les réfutés : ce que l'agent aurait affirmé sans contrôle. La carte se lit en trois temps : une
+**barre** partage les constats contrôlés entre démentis, incertains et confirmés ; une ligne par issue
+donne son nom, sa part et une demi-phrase ; les deux cas « à relire de près » n'apparaissent que s'il y en
+a. Les définitions complètes se déplient sous « Comment lire ces chiffres » :
+- **Démentis** — la part des constats que le code a démentis : le taux de faux positifs qu'on
   aurait eu sans contrôle. Plus il est bas, plus la review est fiable telle qu'elle sort ;
 - **dont hallucinations** — la part qui citait un fichier absent du commit relu ou une ligne au-delà
-  de la fin du fichier, réfutée sans IA ; comprise dans le rejet ;
+  de la fin du fichier, réfutée sans IA ; comptée dans les démentis ;
 - **Incertains** — ni confirmés ni démentis en lisant le code (comportement attendu inconnu,
   dépendance externe) : la review les requalifie ou les pose en question. Un taux élevé dit des
   constats vagues ;
-- **Confirmés** — vus dans le code ; rejet + incertains + confirmés = 100 % ;
-- **Réfutés repris** — gardés par la review malgré la réfutation, en citant du code ; ils restent dans
+- **Confirmés** — vus dans le code ; démentis + incertains + confirmés = 100 % ;
+- **Démentis mais gardés** — gardés par la review malgré la réfutation, en citant du code ; ils restent dans
   le rapport avec un avertissement. S'il monte, review et contrôleur ne sont pas d'accord ;
 - **Contrôles inaboutis** — reviews dont le contrôle n'a pas pu aller au bout : leur rapport est le
   brouillon, « Non vérifié », et leurs constats ne comptent pas.
 
-Puis trois tableaux : **par sévérité** (un bloquant inventé retient un merge pour rien ; un rejet plus
-fort sur les mineurs est attendu, ils sont plus subjectifs), **par agent** (le nom donné au binaire, sinon
+Puis, sous « Où la review se trompe », trois tableaux côte à côte : **par sévérité** (un bloquant inventé retient un merge pour rien ; une part démentie plus
+forte sur les mineurs est attendu, ils sont plus subjectifs), **par agent** (le nom donné au binaire, sinon
 son type : la comparaison la plus juste entre agents, puisqu'elle porte sur vos dépôts — à nombres
 comparables) et **par projet** (un dépôt où la review se trompe souvent manque de contexte : règles de
 review, carte de domaine). Sous 20 constats, la carte prévient que les taux sont fragiles. Seules les

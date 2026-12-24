@@ -3083,21 +3083,24 @@ no answer.
 
 **Findings check** — “does the review make things up?”. Counts the findings of the **draft** of every
 checked review (see *Every finding is checked before scoring*), before the review drops the refuted ones:
-what the agent would have claimed without the check. Each measure carries its explanation on screen:
-- **Rejection rate** — the share of findings the code contradicted: the false-positive rate you would
+what the agent would have claimed without the check. The card reads in three steps: a **bar** splits the
+checked findings between refuted, uncertain and confirmed; one line per outcome gives its name, its share
+and half a sentence; the two cases "worth a close read" only show when there are some. The full definitions
+unfold under "How to read these figures":
+- **Refuted** — the share of findings the code contradicted: the false-positive rate you would
   have had without the check. The lower, the more reliable the review as it comes out;
 - **of which hallucinations** — the share that cited a file missing from the reviewed commit or a line
-  past the end of the file, refuted without AI; included in the rejection rate;
+  past the end of the file, refuted without AI; counted among the refuted;
 - **Uncertain** — neither confirmed nor refuted by reading the code (unknown expected behaviour,
   external dependency): the review requalifies them or turns them into questions. A high rate means vague
   findings;
-- **Confirmed** — seen in the code; rejected + uncertain + confirmed = 100 %;
+- **Confirmed** — seen in the code; refuted + uncertain + confirmed = 100 %;
 - **Refuted but kept** — kept by the review despite the refutation, quoting code; they stay in the
   report with a warning. If it rises, the review and the checker disagree;
 - **Unfinished checks** — reviews whose check could not finish: their report is the draft, “Not
   verified”, and their findings are not counted.
 
-Then three tables: **by severity** (a made-up blocker holds a merge back for nothing; a higher rejection on
+Then, under "Where the review gets it wrong", three tables side by side: **by severity** (a made-up blocker holds a merge back for nothing; a higher refuted share on
 minor findings is expected, they are more subjective), **by agent** (the name given to the binary, else its
 type: the fairest comparison between agents, since it is made on your repositories — with comparable
 numbers) and **by project** (a repository where the review is often wrong lacks context: review rules, a
