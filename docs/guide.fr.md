@@ -3179,9 +3179,12 @@ navigation. Entrée ouvre — un lien externe dans un nouvel onglet, un objet in
 quatre (préférences de navigateur, comme le sous-onglet ouvert) : **Vue d'ensemble** (« où en est
 l'équipe ? » — un bandeau de six tuiles : à traiter, reviewées, traitées, note moyenne, part de MR
 retouchées, tokens de la période ; puis le Top 5 de la forge et l'activité des projets), **Flux**
-(« qu'est-ce qui passe, et à quelle vitesse ? » — reviews par semaine, délai de cycle, tableau par projet
-et son export, sessions de dev, opérations Git), **Qualité** (« ce qu'on dit est-il juste et utile ? » —
-distribution et tendance des notes, retouches, taux de vert, constats qui reviennent) et **Coût**
+(« qu'est-ce qui passe, et à quelle vitesse ? » — reviews par semaine, délai de cycle, sessions de dev,
+opérations Git), **Qualité** (« ce qu'on dit est-il juste et utile ? » — quatre chiffres en tête, note
+moyenne, constats démentis, MR retouchées, vérifications vertes, chacun menant à sa carte ; puis trois
+sections : *Les notes* (tableau par projet et son export, distribution, tendance), *La fiabilité des
+reviews* (contrôle des constats, retouches) et *Où agir* (taux de vert par dépôt, constats qui
+reviennent) ; le mode d'emploi d'une carte se déplie sous « Comment lire ces chiffres ») et **Coût**
 (« combien ça coûte, et où ? » — tokens, sessions, reviews et agents les plus coûteux, envoyé contre
 reçu). Chaque tuile du bandeau est une porte : un stade ouvre Reviews à ce stade, un indicateur ouvre le
 sous-onglet qui le détaille. Le serveur ne calcule que le sous-onglet affiché (`/api/stats?section=`) ;

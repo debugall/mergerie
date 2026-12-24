@@ -3,10 +3,10 @@
    sous-onglet qui la porte, et attend que SON contenu soit là — jamais un délai : changer de
    sous-onglet remplace le panneau par un squelette de façon synchrone, puis une réponse du
    serveur le remplit. Les marqueurs sont ce que chaque sous-onglet rend TOUJOURS, données ou
-   pas (le bandeau, le bouton d'export, les barres de notes, la carte des sessions). */
+   pas (le bandeau, les barres des reviews par semaine, les barres de notes, la carte des sessions). */
 const MARQUEURS = {
   apercu: '#dashKpi .stat-tile',
-  flux: '#statsExport',
+  flux: '#dashPanel .vbars',
   qualite: '#dashPanel .hbars',
   cout: '#dashPanel .dash-card',
 };

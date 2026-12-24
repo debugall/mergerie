@@ -194,7 +194,7 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
   });
 
   test('le tableau par projet : pires notes d’abord, résolution, tendance et dernier commit', async () => {
-    await ouvrirSousOnglet(page, 'flux');
+    await ouvrirSousOnglet(page, 'qualite');
     const c = carte('Par projet');
     const lignes = () => c.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.textContent.replace(/\s+/g, ' ').trim())));
     // Le dernier commit arrive à part, de la forge : on attend qu'il ait remplacé les « … ».
@@ -391,7 +391,7 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
       return t && t.textContent.trim() === '3';
     });
     // Et la ligne beta compte désormais deux MR en attente.
-    await ouvrirSousOnglet(page, 'flux');
+    await ouvrirSousOnglet(page, 'qualite');
     await page.waitForFunction(() => {
       const b = document.querySelector('#dashboard [data-stat-projet="grp/beta"][data-stat-seg="to_review"]');
       return b && b.textContent.trim() === '2';
@@ -403,15 +403,42 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
       const b = document.querySelector('#dashboard [data-stat-projet="grp/beta"][data-stat-seg="to_review"]');
       return b && b.textContent.trim() === '1';
     });
-    assert.equal(await page.locator('#dashboard [data-stats-sub].active').getAttribute('data-stats-sub'), 'flux');
+    assert.equal(await page.locator('#dashboard [data-stats-sub].active').getAttribute('data-stats-sub'), 'qualite');
     await ouvrirSousOnglet(page, 'apercu');
     assert.equal((await page.locator('#dashKpi .stat-tile').first().locator('.stat-val').textContent()).trim(), '2');
+  });
+
+  /* QUALITÉ SE LIT DE HAUT EN BAS : quatre chiffres, puis trois sections titrées par leur question, le
+     tableau par projet en tête de la première. Flux ne le porte plus. */
+  test('Qualité : quatre chiffres qui mènent à leur carte, trois sections, le tableau par projet en tête', async () => {
+    await ouvrirSousOnglet(page, 'flux');
+    assert.equal(await carte('Par projet').count(), 0, 'Flux ne porte plus le tableau par projet');
+    assert.equal(await page.locator('#statsExport').count(), 0);
+    await ouvrirSousOnglet(page, 'qualite');
+    const chiffres = await page.$$eval('#dashQualiteBref .stat-tile', (ts) => ts.map((t) => [t.querySelector('.stat-lbl').textContent.trim(), t.dataset.qualGo, t.tagName, Boolean(t.title)]));
+    assert.deepEqual(chiffres, [['Note moyenne', 'dashProjets', 'BUTTON', true], ['Constats démentis', 'dashControle', 'BUTTON', true],
+      ['MR retouchées', 'dashFix', 'BUTTON', true], ['Vérifications vertes', 'dashVerifs', 'BUTTON', true]]);
+    assert.equal((await page.locator('#dashQualiteBref [data-qual-kpi="note"] .stat-val').textContent()).trim(), '6.7/10');
+    const sections = await page.$$eval('#dashPanel .dash-section', (ss) => ss.map((x) => [x.dataset.qualSection,
+      x.querySelector('.dash-section-titre').textContent.trim(), /\?|\./.test(x.querySelector('.dash-section-aide').textContent),
+      [...x.querySelectorAll('.dash-card > h3')].map((h) => h.textContent.trim().split(/\s*[(\n]/)[0])[0]]));
+    assert.deepEqual(sections, [['notes', 'Les notes', true, 'Par projet'], ['confiance', 'La fiabilité des reviews', true, 'Contrôle des constats'],
+      ['agir', 'Où agir', true, 'Vérifications : taux de vert par dépôt']]);
+    // Le mode d'emploi long est replié : la question seule sous le titre.
+    const lire = page.locator('#dashControle .dash-lire');
+    assert.equal(await lire.evaluate((d) => d.open), false);
+    assert.match(await page.locator('#dashControle > .dash-help').textContent(), /invente-t-elle/);
+    await lire.locator('summary').click();
+    assert.equal(await lire.evaluate((d) => d.open), true);
+    // Un chiffre mène à sa carte, qui prend le focus.
+    await page.locator('#dashQualiteBref [data-qual-go="dashControle"]').click();
+    await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'dashControle');
   });
 
   /* L'export porte les colonnes du tableau, dans un format qu'Excel ouvre sans question sur un
      poste français : BOM, séparateur « ; », et une cellule contenant « ; » mise entre guillemets. */
   test('« Exporter (CSV) » télécharge le tableau par projet, prêt pour un tableur', async () => {
-    await ouvrirSousOnglet(page, 'flux');
+    await ouvrirSousOnglet(page, 'qualite');
     const [dl] = await Promise.all([
       page.waitForEvent('download'),
       page.locator('#statsExport').click(),

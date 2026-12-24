@@ -147,8 +147,8 @@ function delaiDeCycle(projet, depuis) {
  * coûtent une requête et le bandeau de l'écran les montre quel que soit le sous-onglet. */
 const STATS_SECTIONS = {
   apercu: ['notes', 'tokens', 'fixLinks'],
-  flux: ['projects', 'weekly', 'tasks', 'resolution', 'gitOps', 'cycle', 'commentsPosted'],
-  qualite: ['notes', 'scoreTrend', 'verifsParDepot', 'recurrents', 'recurrentsCross', 'fixLinks', 'findingsCheck'],
+  flux: ['weekly', 'tasks', 'gitOps', 'cycle', 'commentsPosted'],
+  qualite: ['notes', 'projects', 'resolution', 'scoreTrend', 'verifsParDepot', 'recurrents', 'recurrentsCross', 'fixLinks', 'findingsCheck'],
   cout: ['tokens', 'topTasks', 'topReviews', 'ratio', 'agentCosts'],
 };
 app.get('/api/stats', wrap((req, res) => {

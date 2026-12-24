@@ -64,6 +64,8 @@ describe('Menu Statistiques — états vides et dégradés', { skip: dispo ? fal
     assert.match(await texte(page.locator('#dashActivity')), /Connecte GitLab ou GitHub/);
 
     await ouvrirSousOnglet(page, 'qualite');
+    assert.equal(await texte(carte('Par projet').locator('tbody')), 'Aucune donnée');
+    assert.equal(await carte('Par projet').locator('.stats-res-global').count(), 0, 'pas de taux global sans passe');
     // Aucune tranche de note ne dessine de barre : toutes portent `is-zero`.
     assert.equal(await carte('Distribution des notes').locator('.hbar-fill:not(.is-zero)').count(), 0);
     assert.doesNotMatch(await texte(carte('Distribution des notes').locator('h3')), /moyenne/);
@@ -78,8 +80,6 @@ describe('Menu Statistiques — états vides et dégradés', { skip: dispo ? fal
 
     await ouvrirSousOnglet(page, 'flux');
     assert.equal(await carte('Reviews par semaine').locator('.vbar-fill:not(.is-zero)').count(), 0);
-    assert.equal(await texte(carte('Par projet').locator('tbody')), 'Aucune donnée');
-    assert.equal(await carte('Par projet').locator('.stats-res-global').count(), 0, 'pas de taux global sans passe');
     assert.equal(await texte(carte('Opérations Git').locator('p.muted').last()), 'Aucune opération Git sur la période.');
     assert.equal(await carte('Délai de cycle').count(), 0, '« Délai de cycle » absente');
     const dev = await page.$$eval('#dashboard .dash-card', (cs) => {
@@ -125,8 +125,8 @@ describe('Menu Statistiques — états vides et dégradés', { skip: dispo ? fal
       assert.match(await texte(page.locator('#dashTop5')), /Activité de la forge indisponible pour le moment/);
       // Le reste de l'écran, local, ne dépend pas de la forge.
       assert.equal((await page.locator('#dashKpi .stat-val').first().textContent()).trim(), '1');
-      // Flux : le dernier commit du tableau ne reste pas sur « … », il passe à « — ».
-      await ouvrirSousOnglet(page, 'flux');
+      // Qualité : le dernier commit du tableau ne reste pas sur « … », il passe à « — ».
+      await ouvrirSousOnglet(page, 'qualite');
       await page.waitForFunction(() => {
         const td = document.querySelector('.dash-lastcommit[data-project="grp/calme"]');
         return td && td.textContent.trim() === '—';

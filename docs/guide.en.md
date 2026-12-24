@@ -3032,9 +3032,11 @@ link in a new tab, an internal object in its own place.
 (browser preferences, like the open sub-tab): **Overview** ("where does the team stand?" — a strip of six
 tiles: to review, reviewed, done, average score, share of touched-up MRs, the period's tokens; then the
 forge's Top 5 and the projects' activity), **Flow** ("what goes through, and how fast?" — reviews per week,
-cycle time, the table per project and its export, dev sessions, Git operations), **Quality** ("is what we
-say right and useful?" — distribution and trend of the scores, follow-up fixes, green rate, findings that
-keep coming back) and **Cost** ("how much does it cost, and where?" — tokens, the most expensive sessions,
+cycle time, dev sessions, Git operations), **Quality** ("is what we say right and useful?" — four figures
+first, average score, findings refuted, touched-up MRs, green verifications, each leading to its card; then
+three sections: *Scores* (the table per project and its export, distribution, trend), *How reliable reviews
+are* (findings check, follow-up fixes) and *Where to act* (green rate per repository, findings that keep
+coming back); a card's instructions unfold under "How to read these figures") and **Cost** ("how much does it cost, and where?" — tokens, the most expensive sessions,
 reviews and agents, what goes in versus what comes back). Each tile of the strip is a door: a stage opens
 Reviews at that stage, an indicator opens the sub-tab that details it. The server only computes the sub-tab
 on screen (`/api/stats?section=`); "Refresh" re-reads the open one. The cards in detail, in historical order:

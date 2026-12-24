@@ -17,6 +17,20 @@ button.stat-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .dash-kpi { margin-top: var(--s-2); }
 .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
 @media (max-width: 900px) { .dash-grid { grid-template-columns: 1fr; } }
+/* Une grille à nombre impair de cartes laissait un trou à droite de la dernière : elle prend toute la largeur. */
+.dash-grid-impair > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Qualité : trois sections titrées par leur question, sous quatre chiffres qui mènent chacun à leur carte. */
+.dash-section { margin-top: var(--s-5); }
+.dash-section-titre { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-sem); }
+.dash-section-aide { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.dash-section .dash-card { scroll-margin-top: 72px; }
+.dash-section .dash-card:focus { outline: none; }
+.dash-section .dash-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Le mode d'emploi d'une carte, replié : la question reste seule sous le titre. */
+.dash-lire { margin: -6px 0 12px; font-size: var(--fs-sm); color: var(--muted); }
+.dash-lire > summary { cursor: pointer; width: fit-content; }
+.dash-lire > summary:hover { color: var(--text); }
+.dash-lire > p { margin: 6px 0 0; max-width: 90ch; line-height: 1.5; }
 .dash-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 12px 0; }
 /* La taille vient du niveau unique déclaré plus haut ; ici on ne garde que la marge. */
 .dash-card h3 { margin: 0 0 12px; }

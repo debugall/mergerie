@@ -166,8 +166,8 @@ async function showStatsSub(sub) {
 function dashRendreSection(sub, s) {
   const panneau = $('#dashPanel');
   if (!panneau) return;
-  if (sub === 'flux') { panneau.innerHTML = dashFluxHtml(s); dashFluxBrancher(s); }
-  else if (sub === 'qualite') { panneau.innerHTML = dashQualiteHtml(s); }
+  if (sub === 'flux') { panneau.innerHTML = dashFluxHtml(s); }
+  else if (sub === 'qualite') { panneau.innerHTML = dashQualiteHtml(s); dashQualiteBrancher(s); }
   else if (sub === 'cout') { panneau.innerHTML = dashCoutHtml(s); dashCoutBrancher(); }
   else { panneau.innerHTML = dashApercuHtml(s); dashApercuBrancher(); }
 }
