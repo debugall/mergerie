@@ -97,8 +97,8 @@ describe('Chantier : demander à l’IA sur la sélection', () => {
     assert.equal(lu.questions.length, 2);
     assert.equal(appels(/\/rest\/api\/3\/search/).length - jiraAvant, 1, 'un seul appel Jira pour les tickets');
     assert.equal(appels(/\/wiki\//).length - wikiAvant, 1, 'un appel par page');
-    const todo = () => app.db.prepare("SELECT status FROM todo WHERE auto_kind = 'ask_question' AND auto_ref = ? AND archived_at IS NULL").get(String(q.id));
-    assert.equal(todo() && todo().status, 'open', 'une todo rappelle qu’une réponse est attendue');
+    assert.equal(app.db.prepare("SELECT COUNT(*) n FROM todo WHERE auto_kind = 'ask_question'").get().n, 0,
+      'aucune todo automatique : l’attente se lit sur la pastille et dans « À faire »');
 
     const ctx = fs.readFileSync(path.join(app.dataDir, 'tasks', 'ask', String(q.id), 'contexte-chantier.md'), 'utf8');
     for (const m of ['RAPPORT-MARQUEUR', 'DIFF-MARQUEUR', 'DESCRIPTION-MARQUEUR', 'PAGE-MARQUEUR', 'Stock -> Paiement : debiter']) {
@@ -112,7 +112,7 @@ describe('Chantier : demander à l’IA sur la sélection', () => {
     assert.match(logs, /décision de chantier transmise|decision passed/);
   });
 
-  test('répondre à l’IA : la réponse arrive, rien n’est relu, la todo se ferme', async () => {
+  test('répondre à l’IA : la réponse arrive, rien n’est relu', async () => {
     const q = (await app.api('GET', '/api/questions')).body.find((x) => x.status === 'needs_input');
     const wikiAvant = appels(/\/wiki\//).length;
     const vide = await app.api('POST', `/api/questions/${q.id}/answer`, { answers: {} });
@@ -121,8 +121,6 @@ describe('Chantier : demander à l’IA sur la sélection', () => {
       answers: { q1: 'decorator', q2: 'Non, rien à migrer.' }, keep: ['q2'],
     });
     assert.equal(r.status, 200, r.text);
-    const todo = app.db.prepare("SELECT status FROM todo WHERE auto_kind = 'ask_question' AND auto_ref = ? AND archived_at IS NULL").get(String(q.id));
-    assert.notEqual(todo && todo.status, 'open', 'répondre ferme la todo');
     await waitForJobs(app.api);
     const lu = (await app.api('GET', '/api/questions')).body.find((x) => x.id === q.id);
     assert.equal(lu.status, 'done', lu.last_error || '');

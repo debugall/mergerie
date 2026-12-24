@@ -6,7 +6,7 @@ const proc = require('../../core/proc');
 const notify = require('../../core/notify');
 const converge = require('../../review/converge');
 const { t } = require('../../core/i18n');
-const { suiviAutomatique, todoQuestion, verifierApresSession } = require('../apres-session');
+const { suiviAutomatique, verifierApresSession } = require('../apres-session');
 const chaineVerif = require('../chaine-verif');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
 const cli = require('../../agent/cli');
@@ -30,7 +30,7 @@ async function runConvergeSessionJob(jobId, taskId, opts = {}) {
     // Une passe a pu mettre un projet EN ATTENTE (l'IA a posé une question) : la boucle s'est
     // arrêtée là, on avertit pour que l'utilisateur réponde puis relance Converger.
     const after = db.prepare('SELECT status FROM task WHERE id = ?').get(taskId);
-    if (after && after.status === 'needs_input') { notify.push('needs_input', { task_id: taskId }); todoQuestion(taskId); }
+    if (after && after.status === 'needs_input') notify.push('needs_input', { task_id: taskId });
     /* APRÈS la boucle, pas à chaque passe : vérifier trois fois de suite le même dépôt coûterait
        trois montages d'environnement pour un seul verdict qui compte, le dernier. On ne lance
        pas non plus si un projet attend une réponse — le code n'est pas fini. */

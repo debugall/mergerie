@@ -20,7 +20,6 @@ const { piecesExposees, savePiecesEtImages } = require('../lib/pieces');
 const { chapeauReponse, coutParSession, dureeParSession, envoyerSuivi, lireLibelle, poserSuivi } = require('../lib/sessions');
 const demoMode = require('../../demo/mode');
 const demoJira = require('../../demo/jira');
-const notes = require('../../notes/notes');
 const chantiers = require('../../notes/chantiers');
 const chantierQuestion = require('../../notes/chantiers-question');
 const decisionsChantier = require('../../notes/chantiers-decisions');
@@ -133,7 +132,6 @@ app.post('/api/questions/:id/answer', wrap((req, res) => {
   const now = new Date().toISOString();
   if (req.body && req.body.elsewhere) {
     db.prepare("UPDATE question SET questions_json = NULL, status = 'done', last_error = NULL, updated_at = ? WHERE id = ?").run(now, q.id);
-    try { notes.fermerTodoAuto('ask_question', q.id); } catch { /* best-effort */ }
     return res.json({ ok: true, question: questionById(q.id) });
   }
   const answers = (req.body && req.body.answers) || {};
@@ -148,7 +146,6 @@ app.post('/api/questions/:id/answer', wrap((req, res) => {
   // On quitte `needs_input` DÈS l'envoi : un rechargement ne réaffiche pas un formulaire déjà rempli.
   db.prepare("UPDATE question SET questions_json = ?, status = 'running', last_error = NULL, updated_at = ? WHERE id = ?")
     .run(JSON.stringify(qs), now, q.id);
-  try { notes.fermerTodoAuto('ask_question', q.id); } catch { /* best-effort */ }
   const ajouts = demoMode.isDemo() ? { lecteursChantier: lecteursDemo() } : {};
   res.json(jobs.startAskJob(q.id, { instruction: questionsIA.buildAnswerInstruction(qs), apresReponses: true, ...ajouts }));
 }));

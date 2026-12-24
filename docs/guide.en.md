@@ -929,7 +929,7 @@ the whole history of their session, then your instruction. See *Sharing with a t
 **And if you answered in your terminal?** “Resume in terminal” copies the agent session, so you can
 answer there and let the agent carry on — inside Mergerie's clone, which knows nothing about it. The
 **`I answered in the terminal`** button, next to `Answer and resume`, settles that wait: the
-questions go away, the todo closes, and **nothing is re-run**. The state is not guessed: on a
+questions go away, and **nothing is re-run**. The state is not guessed: on a
 repository session Mergerie **re-reads the branch** (the same machinery as `Check branch state`) —
 commits ahead and the project goes back to *committed* or *pushed* with its diff, nothing at all and
 it returns to *to do*. Out of a repository there is neither branch nor commit to question: the
@@ -937,19 +937,11 @@ folder is returned to *done*, and what it contains is what your terminal made of
 gesture the project stayed waiting forever, and the form offered to answer a second time — which
 would have sent the agent back over work already finished.
 
-**A session stopped on a question raises its own todo.** When the AI interrupts itself to ask
-something, a **high-priority todo** is created automatically — "Reply to the AI — session #12",
-with the projects concerned in its note. The queue is free, nothing will restart, and the
-notification was dismissed long ago: the todo stays in sight, in *Notes* and in the morning
-brief. **Answering closes it** (ticked, not deleted: what you did with your day is re-read in
-"Done"). It follows the session's **state**, not the button: at the end of every pass, once no project is
-waiting for an answer or a plan approval, it is ticked — even when the session moved on through “Continue”,
-a relaunch or a follow-up. Deleting a session ticks its todo.
-
-⚠ On a **multi-repository** session it only closes when **no** project is waiting any more:
-answering the first does not settle the work, and a todo ticked too early makes you forget the
-other four. It stays an **ordinary** todo — you can tick, edit or delete it: the tool raises it
-and closes it, it does not take over what you did with it.
+**A session stopped on a question raises no todo.** The wait reads where Mergerie already shows what is
+waiting for you: the *AI Dev* badge, *Supervision*, and **To do now** (the header ✓ button), with its *Answer*
+button. A “Reply to the AI — session #12” todo said it a second time, in the same list; it is no longer
+created, and those left open are ticked at startup. The same goes for a session outside a repository, a free
+question, a plan to approve and a stopped validation chain.
 
 **Duplicate a session.** On the card, next to *Edit*, a button opens the form **pre-filled** from
 that session — **coding, exploration and local repo coding**. There is no identifier behind it:
@@ -3867,14 +3859,10 @@ nothing for a merge request closed without merging, nothing without a ticket key
 title, and nothing from a *Period* catch-up — ten days of tickets need not learn at once what the team
 already knows. When Jira refuses, the marker is released and the next discovery round retries.
 
-**A red verdict leaves a todo behind.** The notification goes by and is forgotten; the badge assumes you
-reopen *Reviews*. Between the two, nothing carried “there is a broken test on !218” through to the next
-morning. A todo is therefore created **per merge request** (running the same verification three times
-updates the same row rather than stacking three), and a **green run closes it** — ticked, never deleted:
-what got fixed today is read back under the done ones. It is only created for a run **started without you**
-(discovery, pipeline): a verification you launched yourself has its verdict right in front of you, and one run
-by a session's chain already raises its own todo on the session. **Opening the report** of a red run ticks its
-todo too: the failure has been seen.
+**A red verdict leaves no todo behind.** It has its **Failed verifications** section in the brief and its
+line in *To do now*: a todo per merge request repeated it. Todos of that kind left open are ticked at startup.
+Only two todos are still raised by the tool: the **working folder to put back in order** after a verification
+(shown nowhere else), and the **watched Jira ticket** when you ticked the box on that ticket.
 
 **What else the report says.** When the test output carries durations (vitest's `# time=`, node's
 `duration_ms`, JUnit's `time` attribute — until now thrown away with the rest of the comment), the

@@ -168,7 +168,7 @@ moved to review pushes its merge requests to the top; an exploration turns into 
 **in the same agent session**; the branches of merged merge requests gather into one lot; and a
 verification that runs in place says the state of the local services before it starts (when a plugin provides it).
 A review report says **which notes cite it** and **which domain map it touches** — and hands that map
-to the AI as review context; a red verdict leaves a todo behind and, if you ask, a comment on the
+to the AI as review context; a red verdict leaves, if you ask, a comment on the
 Jira ticket; a failed CI console and a red verification open the **incident investigator** with
 the trace already in the request; and the morning brief picks up **the merge left half-resolved
 yesterday**, the Git operations that failed and the containers that went down — the last of these

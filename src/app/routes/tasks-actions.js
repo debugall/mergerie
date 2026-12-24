@@ -12,7 +12,6 @@ const { t } = i18n;
 const jira = require('../../integrations/jira');
 const notify = require('../../core/notify');
 const { noterMerge } = require('../../data/mr-merge');
-const notes = require('../../notes/notes');
 const jobs = require('../../jobs');
 const forge = require('../../forge');
 const { wrap } = require('../http');
@@ -103,13 +102,11 @@ app.post('/api/tasks/:id/approve-plan', wrap((req, res) => {
   const planifiees = aApprouver.filter((id) => !enFile.has(id));
   if (!planifiees.length) { const e = new Error(t('err.plan-deja-en-file')); e.code = 'BUSY'; throw e; }
   const instruction = String((req.body && req.body.instruction) || '').trim();
-  const encore = db.prepare(`SELECT COUNT(*) c FROM task_target WHERE task_id = ? AND status = 'planned' AND id NOT IN (${planifiees.map(() => '?').join(',')})`).get(tache.id, ...planifiees).c;
-  if (!encore) notes.fermerTodoAuto('session_question', tache.id);
   res.json(jobs.startTaskJob(tache.id, 'approve-plan', { targetIds: planifiees, ...(instruction ? { instruction } : {}) }));
 }));
 /* « RÉGÉNÉRER LE PLAN AVEC MES RETOURS » : les retours sont requis (sans eux, replanifier ne change
    rien), les cibles planifiées reprennent leur session et rendent un plan réécrit — la ligne reste
-   « plan à approuver », et l'attente (todo) aussi : rien n'est encore approuvé. */
+   « plan à approuver », et l'attente aussi : rien n'est encore approuvé. */
 app.post('/api/tasks/:id/revise-plan', wrap((req, res) => {
   const tache = taskById(Number(req.params.id));
   if (!tache) throw new Error(t('err.session-introuvable'));
@@ -166,9 +163,8 @@ app.post('/api/tasks/:id/targets/:tid/answer', wrap((req, res) => {
   /* UNE EXPLORATION N'A QU'UNE SESSION POUR TOUS SES DÉPÔTS. La question est donc posée sur
      CHAQUE cible — c'est ce qui la fait apparaître où qu'on regarde — mais y répondre répond
      pour la session ENTIÈRE : la reprise débloque d'elle-même les autres cibles avant de
-     relancer l'agent. Le décompte plus bas les voyait encore en attente et laissait la todo
-     posée par l'outil ouverte pour toujours dès qu'il y avait deux dépôts — c'est-à-dire pour
-     les trois agents livrés, tous en périmètre « tous les dépôts ». On solde donc l'attente
+     relancer l'agent. Sans cela elles resteraient en attente pour toujours dès qu'il y a deux
+     dépôts — c'est-à-dire pour les trois agents livrés, tous en périmètre « tous les dépôts ». On solde donc l'attente
      ici, APRÈS validation (une demande refusée ne doit rien changer) et avant de compter.
      En CODAGE la condition reste entière : chaque dépôt y a sa propre session et ses propres
      questions, et répondre au premier ne solde pas les quatre autres. */
@@ -190,9 +186,6 @@ app.post('/api/tasks/:id/targets/:tid/answer', wrap((req, res) => {
     db.prepare("UPDATE task_target SET questions_json = NULL, status = 'running', last_error = NULL, updated_at = ? WHERE id = ?")
       .run(new Date().toISOString(), tg.id);
     solderExploration();
-    const attendent = db.prepare("SELECT COUNT(*) c FROM task_target WHERE task_id = ? AND status = 'needs_input'")
-      .get(Number(req.params.id)).c;
-    if (!attendent) notes.fermerTodoAuto('session_question', Number(req.params.id));
     return res.json(jobs.startReconcileJob(Number(req.params.id), {
       statuts: ['running'], targetIds: [tg.id], siRien: 'new',
     }));
@@ -214,13 +207,7 @@ app.post('/api/tasks/:id/targets/:tid/answer', wrap((req, res) => {
     .run(JSON.stringify(qs), new Date().toISOString(), tg.id);
   // Les réponses cochées « Garder comme décision du chantier » — la passe qui reprend les reçoit déjà.
   decisionsChantier.depuisReponses('task', Number(req.params.id), qs, req.body && req.body.keep, (tache && tache.uid) || req.params.id);
-  /* La todo posée par l'outil se referme ici — mais SEULEMENT si plus aucun projet de la
-     session n'attend : sur une session multi-dépôts, répondre au premier ne solde pas le
-     travail, et une todo cochée trop tôt fait oublier les quatre autres. */
   solderExploration();
-  const encore = db.prepare("SELECT COUNT(*) c FROM task_target WHERE task_id = ? AND status = 'needs_input'")
-    .get(Number(req.params.id)).c;
-  if (!encore) notes.fermerTodoAuto('session_question', Number(req.params.id));
   res.json(jobs.startTaskJob(Number(req.params.id), 'answer', { targetId: tg.id }));
 }));
 // Push d'UN projet de la session.

@@ -76,10 +76,9 @@ describe('Questions de l’agent : exploration et hors dépôt', () => {
     assert.equal((await app.api('GET', `/api/tasks/${t.id}/md`)).body.md, null,
       'aucune réponse n’est enregistrée tant que la question tient');
 
-    // La todo posée par l'outil : la file est libre, plus rien ne repartira tout seul.
-    const todos = (await app.api('GET', '/api/todos')).body.todos;
-    assert.ok(todos.some((x) => x.auto_kind === 'session_question' && x.auto_ref === String(t.id)),
-      'une todo rappelle qu’une session attend');
+    // Aucune todo automatique : l'attente se lit sur la pastille de Dev IA, en Supervision et dans « À faire ».
+    const todos = (await app.api('GET', '/api/todos?status=all')).body.todos;
+    assert.equal(todos.some((x) => x.auto_kind === 'session_question'), false, 'pas de todo pour une session qui attend');
 
     // On répond → l'exploration repart dans la MÊME session et produit sa synthèse.
     const rep = await app.api('POST', `/api/tasks/${t.id}/targets/${tg.id}/answer`, {
@@ -115,18 +114,15 @@ describe('Questions de l’agent : exploration et hors dépôt', () => {
     assert.equal(task.targets.length, 2, 'les deux dépôts sont bien des cibles de la même session');
     assert.equal(task.targets.filter((x) => x.status === 'needs_input').length, 2,
       'la question est posée sur chaque cible — c’est ce qui piégeait le décompte');
-    const todoDe = async (statut) => ((await app.api('GET', `/api/todos?status=${statut}`)).body.todos)
-      .find((x) => x.auto_kind === 'session_question' && x.auto_ref === String(t.id));
-    assert.ok(await todoDe('open'), 'la todo est bien posée');
 
     await app.api('POST', `/api/tasks/${t.id}/targets/${task.targets[0].id}/answer`, {
       answers: { q1: 'decorator', q2: 'Oui' },
     });
     await waitForJobs(app.api);
 
-    assert.equal(await todoDe('open'), undefined, 'la todo ne doit plus être en attente');
-    const faite = await todoDe('done');
-    assert.ok(faite, 'elle est COCHÉE, pas supprimée : « Faites » doit garder la trace du geste');
+    // Répondre sur UNE cible solde la session entière : plus aucune cible n'attend.
+    const apres = (await app.api('GET', `/api/tasks/${t.id}`)).body.task;
+    assert.equal(apres.targets.filter((x) => x.status === 'needs_input').length, 0, 'plus aucune cible en attente');
   });
 
   test('sans la case, une exploration ne pose rien et répond du premier coup', async () => {
@@ -162,10 +158,9 @@ describe('Questions de l’agent : exploration et hors dépôt', () => {
     assert.equal(fs.existsSync(path.join(dossier, 'PROJ_LOCAL_DRYRUN.md')), false,
       'aucun fichier touché tant que la question tient');
 
-    // La todo hors dépôt porte SON propre genre : deux tables, deux jeux d'identifiants.
-    const todos = (await app.api('GET', '/api/todos')).body.todos;
-    assert.ok(todos.some((x) => x.auto_kind === 'local_question' && x.auto_ref === String(lt.id)),
-      'la todo d’une session hors dépôt ne se confond pas avec celle d’une session de dépôt');
+    // Hors dépôt non plus, aucune todo automatique.
+    const todos = (await app.api('GET', '/api/todos?status=all')).body.todos;
+    assert.equal(todos.some((x) => x.auto_kind === 'local_question'), false, 'pas de todo pour une session hors dépôt qui attend');
 
     // Réponses vides → refus explicite, comme sur dépôt.
     assert.equal((await app.api('POST', `/api/local-tasks/${lt.id}/dirs/${courant.dirs[0].id}/answer`,
@@ -183,9 +178,6 @@ describe('Questions de l’agent : exploration et hors dépôt', () => {
     assert.equal(fs.existsSync(path.join(dossier, 'PROJ_LOCAL_DRYRUN.md')), true,
       'et cette fois le travail a bien eu lieu');
 
-    const apres = (await app.api('GET', '/api/todos?status=done')).body.todos;
-    assert.ok(apres.some((x) => x.auto_kind === 'local_question' && x.auto_ref === String(lt.id)),
-      'répondre referme la todo');
   });
 
   /* UN SEUL DOSSIER REPART. Les autres n'ont rien demandé : les refaire travailler coûterait

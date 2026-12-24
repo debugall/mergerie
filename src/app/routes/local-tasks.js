@@ -11,7 +11,6 @@ const localsession = require('../../data/localsession');
 const identite = require('../../core/identite');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
-const notes = require('../../notes/notes');
 const chantiers = require('../../notes/chantiers');
 const decisionsChantier = require('../../notes/chantiers-decisions');
 const jobs = require('../../jobs');
@@ -104,9 +103,6 @@ app.get('/api/local-tasks', wrap((req, res) => {
     lt.cost_usd = (couts[lt.id] || {}).cost_usd ?? null;
     lt.duration_ms = durees[lt.id] != null ? durees[lt.id] : null;
     lt.passes_count = passes[lt.id] || 0;
-    lt.todo_waiting = !!db.prepare(`SELECT 1 FROM todo
-      WHERE auto_kind = 'local_question' AND auto_ref = ? AND status = 'open' AND archived_at IS NULL`)
-      .get(String(lt.id));
     // Les étapes de son déroulé, dossier par dossier, et celle où elle en est.
     lt.workflow = workflow.friseLocale(lt, { job: jobs.jobLocalEnCoursPour(lt.id) });
     // Sa session de validation (chaîne choisie, dossiers poussés) : l'id et l'état de la chaîne, pour la carte.
@@ -263,8 +259,6 @@ app.post('/api/local-tasks/:id/approve-plan', wrap((req, res) => {
   const lt = localTaskById(Number(req.params.id));
   if (!lt) throw new Error(t('err.session-introuvable'));
   const dirIds = dossiersPlanifies(lt, req.body);
-  const attendent = (lt.dirs || []).filter((d) => (d.status === 'planned' || d.status === 'needs_input') && !dirIds.includes(d.id)).length;
-  if (!attendent) notes.fermerTodoAuto('local_question', lt.id);
   res.json(jobs.startLocalJob(lt.id, { dirIds, approuver: { remarque: String((req.body && req.body.instruction) || '').trim() } }));
 }));
 app.post('/api/local-tasks/:id/revise-plan', wrap((req, res) => {
@@ -302,9 +296,6 @@ app.post('/api/local-tasks/:id/dirs/:did/answer', wrap((req, res) => {
   if (req.body && req.body.elsewhere) {
     db.prepare("UPDATE local_task_dir SET questions_json = NULL, status = 'done', last_error = NULL, updated_at = ? WHERE id = ?")
       .run(new Date().toISOString(), d.id);
-    const attendent = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status IN ('needs_input', 'planned')")
-      .get(lt.id).c;
-    if (!attendent) notes.fermerTodoAuto('local_question', lt.id);
     localcoder.syncStatus(lt.id);   // le statut de la session suit celui de ses dossiers
     return res.json({ ok: true, task: localTaskById(lt.id) });
   }
@@ -323,11 +314,6 @@ app.post('/api/local-tasks/:id/dirs/:did/answer', wrap((req, res) => {
   // On quitte `needs_input` DÈS l'envoi : sinon un rechargement ré-affiche un formulaire déjà rempli.
   db.prepare("UPDATE local_task_dir SET questions_json = ?, status = 'running', last_error = NULL, updated_at = ? WHERE id = ?")
     .run(JSON.stringify(qs), new Date().toISOString(), d.id);
-  /* La todo ne se referme que si plus AUCUN dossier n'attend : sur une session à cinq
-     dossiers, répondre au premier ne solde pas le travail. */
-  const encore = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status IN ('needs_input', 'planned')")
-    .get(lt.id).c;
-  if (!encore) notes.fermerTodoAuto('local_question', lt.id);
   res.json(jobs.startLocalJob(lt.id, { answersDirId: d.id }));
 }));
 app.post('/api/local-tasks/:id/followup', wrap((req, res) => {
@@ -478,8 +464,6 @@ app.delete('/api/local-tasks/:id', wrap((req, res) => {
   pieces.removeOwner('local', id);
   chaineLocale.supprimer(id);                            // sa session de validation n'a pas de sens seule
   db.prepare('DELETE FROM local_task WHERE id = ?').run(id); // cascade sur dirs + images
-  // Supprimée, elle n'attend plus rien de toi : sa todo se coche (elle reste dans « Faites »).
-  try { notes.fermerTodoAuto('local_question', id); } catch { /* best-effort */ }
   try { fs.rmSync(path.join(TASKS_DIR, 'local', String(id)), { recursive: true, force: true }); } catch { /* rien */ }
   res.json({ ok: true });
 }));

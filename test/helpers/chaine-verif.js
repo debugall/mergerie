@@ -150,7 +150,8 @@ function suiteChaineVerif(voulue) {
       assert.equal(c.steps[0].base.etat, 'broken');
       assert.equal(c.steps[0].head.etat, 'waiting', 'la branche ne part pas sur une base cassée');
       assert.deepEqual([c.steps[1].base.etat, c.steps[1].head.etat], ['pass', 'pass'], 'le suivant ne dépend pas de lui');
-      assert.ok(app.db.prepare("SELECT 1 FROM todo WHERE auto_kind = 'chaine_verif' AND auto_ref = ? AND status = 'open'").get(String(id)), 'une todo « À toi »');
+      // Une chaîne arrêtée ne pose plus de todo : elle se lit sur la carte, en Supervision et dans « À faire ».
+      assert.equal(app.db.prepare("SELECT COUNT(*) n FROM todo WHERE auto_kind = 'chaine_verif'").get().n, 0, 'aucune todo automatique');
 
       vider();   // la base est « corrigée »
       const r = await app.api('POST', `/api/tasks/${id}/chaine/relancer`);
@@ -159,7 +160,6 @@ function suiteChaineVerif(voulue) {
       assert.equal(c.status, 'passed');
       assert.deepEqual(cotes('scenarios'), ['base', 'head'], 'seul le vérificateur cassé repart');
       assert.deepEqual(cotes('unitaires'), [], 'le vert reste vert');
-      assert.equal(app.db.prepare("SELECT 1 FROM todo WHERE auto_kind = 'chaine_verif' AND auto_ref = ? AND status = 'open'").get(String(id)), undefined, 'la todo est fermée');
     });
 
     cas('un correctif poussé à la main rejoue la branche de chacun, pas la base', async () => {
@@ -210,7 +210,6 @@ function suiteChaineVerif(voulue) {
       assert.match(c.steps[0].diag.preuve, /simulé/);
       assert.deepEqual(cotes('unitaires'), ['base', 'head', 'head'], 'pas de correctif : la branche ne repart pas');
       assert.equal(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length, 1, 'un seul diagnostic sur ces commits');
-      assert.ok(app.db.prepare("SELECT 1 FROM todo WHERE auto_kind = 'chaine_verif' AND auto_ref = ? AND status = 'open'").get(String(id)));
       // Cause hors du code : rejouer a du sens (l'environnement a pu être réparé) — pas annoncé « sans changement ».
       assert.equal(c.rejeu_sans_changement, false);
       assert.equal(c.steps[0].corrigeable, true, 'corriger reste possible : c’est l’utilisateur qui tranche');
@@ -295,7 +294,6 @@ function suiteChaineVerif(voulue) {
       assert.equal(etape.corriger, true);
       assert.equal(etape.pousse, true);
       assert.equal(apres.steps[0].diag.corriger, true);
-      assert.ok(!app.db.prepare("SELECT 1 FROM todo WHERE auto_kind = 'chaine_verif' AND auto_ref = ? AND status = 'open'").get(String(id)), 'la todo « À toi » est fermée');
       // Rien à corriger sur une étape verte.
       const refus = await app.api('POST', `/api/tasks/${id}/chaine/corriger`, { index: 0 });
       assert.equal(refus.status, 400);

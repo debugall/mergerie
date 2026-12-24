@@ -143,11 +143,6 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
       app.db.prepare('SELECT uid FROM question WHERE id = ?').get(ids.ask).uid,
       { session_key: 'sess-menu-devia', session_backend: 'claude', session_cwd: app.dataDir });
 
-    // L'agent s'est arrêté sur une question : l'outil a posé une todo, la carte doit le dire.
-    const maintenant = new Date().toISOString();
-    app.db.prepare(`INSERT INTO todo (title, created_at, updated_at, auto_kind, auto_ref)
-      VALUES ('Répondre à l’agent', ?, ?, 'session_question', ?)`).run(maintenant, maintenant, String(ids.panier));
-
     await aller('code');
     await recharger();
     await page.waitForSelector(CARTE.code(ids.panier));
@@ -480,17 +475,13 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     await page.waitForFunction((s) => document.querySelector(`${s} details.task-chapeau`).open, CARTE.explore(ids.explore));
   });
 
-  /* ------------------------------------------------------------ todo, reprise ---- */
+  /* ------------------------------------------------------------ reprise ---- */
 
-  test('« une todo t’attend » mène aux todos', async () => {
+  // Le badge « une todo t'attend » est parti avec les todos automatiques des sessions : aucune carte ne le porte.
+  test('aucune carte ne porte de badge « une todo t’attend »', async () => {
     await aller('code');
-    const badge = page.locator(`${CARTE.code(ids.panier)} [data-todo-attente]`);
-    await badge.waitFor();
-    assert.equal(await page.locator(`${CARTE.code(ids.long)} [data-todo-attente]`).count(), 0,
-      'seule la session dont l’agent attend porte le badge');
-    await badge.click();
-    await page.waitForFunction(() => document.querySelector('#tab-notes').classList.contains('active'));
-    await page.waitForFunction(() => /Répondre à l’agent/.test(document.querySelector('#tab-notes').textContent));
+    await page.waitForSelector(CARTE.code(ids.panier));
+    assert.equal(await page.locator('#tab-task [data-todo-attente]').count(), 0);
   });
 
   /* La commande de reprise : le bouton copie `cd … && claude --resume …` dans le presse-papiers.

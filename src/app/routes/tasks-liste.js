@@ -121,12 +121,6 @@ app.get('/api/tasks', wrap((req, res) => {
     // Le nombre d'itérations déjà faites, affiché à côté de « Préparer un suivi ».
     passes_count: passes[tache.id] || 0,
     duration_ms: durees[tache.id] != null ? durees[tache.id] : null,
-    /* UNE TODO T'ATTEND. L'outil en pose une quand l'agent s'arrête sur une question — elle
-       vit dans Notes, et la carte de session, elle, ne disait rien. On la signale là où on
-       regarde la session ; `auto_kind` était écrit et fermé depuis toujours, jamais rendu. */
-    todo_waiting: !!db.prepare(`SELECT 1 FROM todo
-      WHERE auto_kind = 'session_question' AND auto_ref = ? AND status = 'open' AND archived_at IS NULL`)
-      .get(String(tache.id)),
     ...lignee(tache, cibles),
     // La chaîne de validation, vérificateur par vérificateur : base, branche, essai.
     ...(() => {

@@ -101,11 +101,6 @@ app.get('/api/verifications/:id', wrap((req, res) => {
   if (!v) throw new Error(t('err.verify.not-found'));
   res.json(detailVerification(v));
 }));
-/* LE RAPPORT EST OUVERT : un échec vu n'a plus besoin de todo pour le rappeler. Un POST à part plutôt
-   qu'un effet du GET : relire un rapport (rafraîchissement, test, autre écran) ne doit rien cocher. */
-app.post('/api/verifications/:id/seen', wrap((req, res) => {
-  res.json({ ok: true, closed: verifyrun.todosVues(Number(req.params.id)) });
-}));
 /* LE CORPS PRÉ-REMPLI, tel qu'il partirait. Pas de composition côté écran : ce qui s'affiche
    dans la modale doit être exactement ce que la publication automatique enverrait, sinon relire
    avant de publier ne prouve rien. */

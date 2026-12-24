@@ -1,9 +1,8 @@
 'use strict';
-/* Ce qui se passe quand une session finit : le suivi automatique, la question devenue todo, la vérification qui s’enchaîne.
+/* Ce qui se passe quand une session finit : le suivi automatique, la vérification qui s’enchaîne.
    Extrait de jobs.js (réorganisation de src/ par couches) : les corps sont ceux d'origine, au mot près. */
 const path = require('node:path');
 const db = require('../db');
-const notes = require('../notes/notes');
 const { t } = require('../core/i18n');
 const { verifyBloquePar } = require('./file');
 const { startAskJob, startLocalJob, startTaskJob, startVerifyJob } = require('./ordonnanceur');
@@ -60,56 +59,6 @@ function preparerVerificationApres(task) {
     }),
   };
 }
-/* UNE SESSION QUI ATTEND UNE RÉPONSE POSE SA TODO. L'agent s'arrête, la file se libère, et
-   plus rien ne repartira tant que personne n'aura répondu — sauf qu'on est passé à autre chose
-   et que la notification est fermée depuis longtemps. La todo, elle, reste sous les yeux dans
-   l'onglet Notes et dans le brief du matin.
-
-   Une todo par SESSION, pas par projet : cinq questions sur cinq dépôts d'une même session sont
-   un seul geste à poser dans sa journée, et cinq lignes identiques ne diraient rien de plus. */
-/* La même todo, pour une session hors dépôt. Le `kind` DIFFÈRE de celui des sessions sur
-   dépôt : les deux tables ont leurs propres identifiants, et `session_question:3` désignerait
-   sinon deux sessions différentes — celle qu'on referme ne serait pas celle qui attend. */
-function todoQuestionLocal(taskId) {
-  const tache = db.prepare('SELECT * FROM local_task WHERE id = ?').get(taskId);
-  if (!tache) return;
-  // Un dossier dont le plan attend son approbation attend lui aussi : même todo.
-  const dossiers = db.prepare("SELECT path, dir_label FROM local_task_dir WHERE task_id = ? AND status IN ('needs_input', 'planned')")
-    .all(taskId).map((d) => d.path || d.dir_label);
-  if (!dossiers.length) return;
-  const quoi = (tache.label || tache.prompt || '').split('\n')[0].slice(0, 80);
-  try {
-    notes.todoAuto('local_question', taskId,
-      `Répondre à l'IA — session hors dépôt #${taskId}${quoi ? ` : ${quoi}` : ''}`,
-      `L'agent attend une réponse sur : ${dossiers.join(', ')}.`);
-  } catch { /* une todo qu'on n'a pas pu poser ne doit pas faire échouer la session */ }
-}
-/* LA TODO SUIT L'ÉTAT DE LA SESSION, pas le chemin pris pour en sortir. Elle n'était refermée que par
-   « Répondre » ou « Approuver », et seulement si plus rien n'attendait à cet instant : une session à
-   deux plans, approuvés l'un après l'autre, puis terminée, gardait sa todo — tout comme une session
-   relancée, poursuivie ou continuée sans passer par ces boutons. On la referme donc à la fin de CHAQUE
-   job dès qu'aucune unité n'attend plus de réponse ni d'approbation. */
-function reconcilierTodoSession(taskId) {
-  const attend = db.prepare("SELECT 1 FROM task_target WHERE task_id = ? AND status IN ('needs_input', 'planned') LIMIT 1").get(taskId);
-  if (!attend) try { notes.fermerTodoAuto('session_question', taskId); } catch { /* best-effort */ }
-}
-function reconcilierTodoLocale(taskId) {
-  const attend = db.prepare("SELECT 1 FROM local_task_dir WHERE task_id = ? AND status IN ('needs_input', 'planned') LIMIT 1").get(taskId);
-  if (!attend) try { notes.fermerTodoAuto('local_question', taskId); } catch { /* best-effort */ }
-}
-function todoQuestion(taskId) {
-  const tache = db.prepare('SELECT * FROM task WHERE id = ?').get(taskId);
-  if (!tache) return;
-  const cibles = db.prepare(`SELECT r.project FROM task_target tt JOIN repo r ON r.id = tt.repo_id
-    WHERE tt.task_id = ? AND tt.status = 'needs_input'`).all(taskId).map((x) => x.project);
-  if (!cibles.length) return;
-  const quoi = (tache.label || tache.prompt || '').split('\n')[0].slice(0, 80);
-  try {
-    notes.todoAuto('session_question', taskId,
-      `Répondre à l'IA — session #${taskId}${quoi ? ` : ${quoi}` : ''}`,
-      `L'agent attend une réponse sur : ${cibles.join(', ')}.`);
-  } catch { /* une todo qu'on n'a pas pu poser ne doit pas faire échouer la session */ }
-}
 /* LE SUIVI AUTOMATIQUE — le seul endroit du code qui envoie un suivi sans qu'on ait cliqué.
    Par défaut un suivi attend un geste ; coché à l'écran, il part de lui-même dès que la session
    a fini de travailler.
@@ -154,5 +103,5 @@ async function verifierApresSession(task, onLog) {
 }
 
 module.exports = {
-  preparerVerificationApres, todoQuestionLocal, todoQuestion, reconcilierTodoSession, reconcilierTodoLocale, TABLE_SCOPE, suiviAutomatique, envoyerSuiviEnAttente, verifierApresSession,
+  preparerVerificationApres, TABLE_SCOPE, suiviAutomatique, envoyerSuiviEnAttente, verifierApresSession,
 };

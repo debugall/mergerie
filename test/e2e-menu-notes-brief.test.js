@@ -530,6 +530,14 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     await page.waitForSelector('[data-seg="reviewed"].active');
   });
 
+  /* Une session arrêtée sur une question posait aussi une todo automatique « Répondre à l'IA — session #N » : le brief
+     disait deux fois la même chose. L'outil n'en pose plus ; la session, elle, reste dans « À faire maintenant ». */
+  test('une session qui attend n’est dite qu’une fois : sa ligne, et aucune todo automatique', async () => {
+    const b = (await app.api('GET', '/api/brief')).body;
+    assert.ok(b.sessions.some((x) => x.kind === 'code' && Number(x.task_id) === Number(s.question)), 'la session est dans le brief');
+    assert.equal([...b.todos, ...b.reminders].some((t) => /session_question|local_question|ask_question|chaine_verif|verify_fail/.test(t.auto_kind || '')), false);
+  });
+
   test('aucune erreur JavaScript pendant tout ce parcours', () => {
     assert.deepEqual(erreurs, []);
   });

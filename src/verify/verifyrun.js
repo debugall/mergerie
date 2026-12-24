@@ -1276,55 +1276,6 @@ async function commenterSurForge(verificationId, cfg, onLog) {
   return publierCommentaire(verificationId, cfg, { onLog });
 }
 
-/* B12 — UN VERDICT ROUGE DEVIENT UNE TODO. La notification passe et s'oublie ; le badge de
-   la merge request suppose qu'on rouvre Reviews. Entre les deux, rien ne portait « il y a un
-   test cassé sur !218 » jusqu'au lendemain matin — et c'est précisément ce qu'on voulait ne
-   pas perdre en lançant une vérification.
-
-   UNE TODO PAR MERGE REQUEST, pas par vérification : relancer la même vérification trois fois
-   dans l'après-midi doit mettre à jour la même ligne, pas en empiler trois. Et un vert la
-   REFERME — cochée, jamais supprimée : « ce qui a été réparé aujourd'hui » se relit dans les
-   faites, et une todo qui s'évapore donne l'impression de n'avoir rien fait. */
-function todosDuVerdict(verificationId, verdict) {
-  const notes = require('../notes/notes');
-  const v = db.prepare('SELECT * FROM verification WHERE id = ?').get(verificationId);
-  if (!v) return 0;
-  let cibles = [];
-  try { cibles = JSON.parse(v.targets_json || '[]'); } catch { cibles = []; }
-  let n = 0;
-  for (const c of cibles) {
-    if (!c.mr_id) continue;
-    const mr = db.prepare(`SELECT mr.iid, mr.title, repo.project AS project FROM mr
-      JOIN repo ON repo.id = mr.repo_id WHERE mr.id = ?`).get(c.mr_id);
-    if (!mr) continue;
-    const cle = `mr:${c.mr_id}`;
-    /* Lancée À LA MAIN (écran Vérification, préparation de Git → Vérificateur, Reviews) : tu es devant
-       le verdict, une todo ne ferait que le répéter. Seul un run parti sans toi (découverte, pipeline)
-       en pose une — sauf la chaîne d'une session, qui pose déjà la sienne sur la session
-       (`chaine_verif`). Un verdict vert referme toujours, d'où qu'il vienne. */
-    if (verdict === 'verified_fail' && (v.automatic || v.pipeline_run_id) && !v.chaine_id) {
-      notes.todoAuto('verify_fail', cle,
-        t('todo.verify-fail.title', { iid: mr.iid, verifier: v.verifier_name || '' }),
-        t('todo.verify-fail.note', { project: mr.project, title: String(mr.title || '').slice(0, 80) }));
-      n += 1;
-    } else if (verdict === 'verified_pass') {
-      n += notes.fermerTodoAuto('verify_fail', cle);
-    }
-  }
-  return n;
-}
-
-/* LE RAPPORT A ÉTÉ OUVERT : l'échec est vu, la todo qui le rappelait n'a plus d'objet. Cochée, pas
-   supprimée — elle reste dans « Faites ». Seulement sur un verdict rouge : c'est le seul qui en pose. */
-function todosVues(verificationId) {
-  const v = db.prepare('SELECT verdict, targets_json FROM verification WHERE id = ?').get(verificationId);
-  if (!v || v.verdict !== 'verified_fail') return 0;
-  const notes = require('../notes/notes');
-  let cibles = [];
-  try { cibles = JSON.parse(v.targets_json || '[]'); } catch { cibles = []; }
-  return cibles.filter((c) => c.mr_id).reduce((n, c) => n + notes.fermerTodoAuto('verify_fail', `mr:${c.mr_id}`), 0);
-}
-
 /* B10 — ET LE VERDICT REMONTE VERS JIRA. Le commentaire sur la merge request s'adresse à qui
    relit le code ; le ticket, lui, est lu par la QA, le chef de projet, le support — ceux qui
    demandent « c'est testé ? » sans jamais ouvrir la forge. Jusqu'ici `jira.js` ne connaissait
@@ -1373,7 +1324,7 @@ async function commenterSurJira(verificationId, cfg, onLog) {
 }
 
 module.exports = {
-  WORKTREES_DIR, cheminWorktree, executerVerification, commenterSurForge, commenterSurJira, todosDuVerdict, todosVues, noterTestsDuRun, testsInstables,
+  WORKTREES_DIR, cheminWorktree, executerVerification, commenterSurForge, commenterSurJira, noterTestsDuRun, testsInstables,
   corpsCommentaire, publierCommentaire, blocsCommentaire,
   lancerCommandes, detailDesTests, envVerifier, ajouterWorktree, retirerWorktree, gcWorktrees,
   inspecterWorkdir, preparerInPlace, preparerBrancheEnPlace, restaurerInPlace, lireContexte,

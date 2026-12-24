@@ -6,7 +6,6 @@ const proc = require('../../core/proc');
 const notify = require('../../core/notify');
 const events = require('../../core/events');
 const asker = require('../../session/asker');
-const notes = require('../../notes/notes');
 const { t } = require('../../core/i18n');
 const { suiviAutomatique } = require('../apres-session');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
@@ -28,19 +27,12 @@ async function runAskJob(jobId, questionId, opts = {}) {
     }
     setJob(jobId, { status: 'done', done_count: 1, finished_at: new Date().toISOString(), message: '' });
     logLine(jobId, null, t('log.job.ask-end', { id: jobId }));
-    /* L'IA A DEMANDÉ UNE PRÉCISION : la question attend, sa todo est posée, et aucun suivi automatique ne part
-       — il répondrait à côté. La todo se referme quand on répond (route `answer`). */
+    /* L'IA A DEMANDÉ UNE PRÉCISION : la question attend, et aucun suivi automatique ne part — il répondrait à
+       côté. Elle se lit sur la pastille de Dev IA, en Supervision et dans « À faire ». */
     if (r && r.needsInput) {
       notify.push('needs_input', { question_id: questionId });
-      const q = db.prepare('SELECT label, prompt FROM question WHERE id = ?').get(questionId) || {};
-      const quoi = (q.label || q.prompt || '').split('\n')[0].slice(0, 80);
-      try {
-        notes.todoAuto('ask_question', questionId, `Répondre à l'IA — question #${questionId}${quoi ? ` : ${quoi}` : ''}`,
-          'L’IA attend une précision avant de répondre.');
-      } catch { /* une todo qu'on n'a pas pu poser ne fait pas échouer la question */ }
       return;
     }
-    try { notes.fermerTodoAuto('ask_question', questionId); } catch { /* best-effort */ }
     if (!suiviAutomatique('ask', questionId, onLog)) notify.push('session_done', { question_id: questionId });
   } catch (e) {
     if (proc.isCancelled()) {

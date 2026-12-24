@@ -34,13 +34,6 @@ function coutCarte(t) {
   }
   return bouts.length ? `<span class="task-cout muted">${bouts.join(' · ')}</span>` : '';
 }
-/* UNE TODO T'ATTEND — l'agent s'est arrêté sur une question, l'outil a posé la todo, et la
-   carte n'en disait rien : on la retrouvait dans Notes, ou pas. Le badge y mène. */
-function badgeTodoAttente(t) {
-  if (!t || !t.todo_waiting) return '';
-  return `<button type="button" class="tag to_review" data-todo-attente`
-    + ` title="${esc(tr('task.todo-waiting.title'))}">${svgIco('clip')} ${esc(tr('task.todo-waiting'))}</button>`;
-}
 /* B9 — lancer la review depuis la ligne de projet. Le MÊME appel que la file : il n'y a
    qu'une façon de reviewer, et c'est celle-là. */
 document.addEventListener('click', async (e) => {
@@ -53,10 +46,6 @@ document.addEventListener('click', async (e) => {
   } catch (err) { toast(explainError(err.message), true); }
 });
 
-document.addEventListener('click', (e) => {
-  if (!(e.target.closest && e.target.closest('[data-todo-attente]'))) return;
-  navTab('notes'); showNotesSub('todos');
-});
 const fmtMilliers = (n) => Number(n).toLocaleString(I18Nrt.currentLocale());
 function dureeCourte(ms) {
   const s = Math.round(ms / 1000);

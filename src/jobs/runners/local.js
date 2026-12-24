@@ -7,7 +7,7 @@ const notify = require('../../core/notify');
 const events = require('../../core/events');
 const localcoder = require('../../session/localcoder');
 const { t } = require('../../core/i18n');
-const { suiviAutomatique, todoQuestionLocal, reconcilierTodoLocale } = require('../apres-session');
+const { suiviAutomatique } = require('../apres-session');
 const { suivisUnitesAuto } = require('../suivis-unites');
 const apresLocal = require('../apres-local');
 const chaineLocale = require('../chaine-locale');
@@ -38,8 +38,8 @@ async function runLocalJob(jobId, taskId, opts = {}) {
       fin = 'stopped';
       return;
     }
-    /* UN DOSSIER ATTEND UNE RÉPONSE : ce n'est ni une fin ni un échec. On prévient, on pose la
-       todo, et surtout on n'arme PAS le suivi automatique — il repartirait sur une question
+    /* UN DOSSIER ATTEND UNE RÉPONSE : ce n'est ni une fin ni un échec. On prévient, et
+       surtout on n'arme PAS le suivi automatique — il repartirait sur une question
        restée sans réponse. */
     /* …ou un PLAN attend son approbation (« Planifier d'abord ») : la même attente, rien ne repartira seul. */
     const attente = db.prepare("SELECT COUNT(*) c FROM local_task_dir WHERE task_id = ? AND status = 'needs_input'").get(taskId).c;
@@ -53,7 +53,6 @@ async function runLocalJob(jobId, taskId, opts = {}) {
       await cli.avecSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId), onLog,
         () => apresLocal.publier(taskId, onLog, converger, { dirIds: traites }));
       notify.push('needs_input', { local_task_id: taskId, ...(attente ? {} : { plan: 1 }) });
-      todoQuestionLocal(taskId);
     } else {
       // La MR et la convergence d'abord : un suivi armé repartirait sur une branche encore en chantier.
       await cli.avecSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId), onLog, () => apresLocal.publier(taskId, onLog, converger, { dirIds: traites }));
@@ -84,7 +83,6 @@ async function runLocalJob(jobId, taskId, opts = {}) {
     notify.push('job_failed', { local_task_id: taskId, message: String(e.message).slice(0, 200) });
   } finally {
     marquerFinExecution('local_task', taskId);
-    reconcilierTodoLocale(taskId);
     events.emit('session.finished', { kind: 'local', id: taskId, action: 'run', status: fin }).catch(() => {});
   }
 }

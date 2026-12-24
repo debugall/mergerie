@@ -965,7 +965,7 @@ recevra : tout l'historique de sa session, puis ta consigne. Voir *Partager avec
 **Et si tu as répondu dans ton terminal ?** « Reprendre au terminal » copie la session d'agent : on
 peut donc répondre là-bas, et l'agent y poursuit le travail — dans le clone de Mergerie, qui n'en
 sait rien. Le bouton **`J'ai répondu au terminal`**, à côté de `Répondre et reprendre`, solde cette
-attente : les questions disparaissent, la todo se referme, et **rien n'est relancé**. L'état, lui,
+attente : les questions disparaissent, et **rien n'est relancé**. L'état, lui,
 n'est pas deviné : sur une session de dépôt, Mergerie **relit la branche** (la même mécanique que
 `Vérifier l'état des branches`) — des commits d'avance et le projet repasse en *commité* ou *poussé*
 avec son diff, rien du tout et il revient à *à faire*. Hors dépôt, il n'y a ni branche ni commit à
@@ -973,19 +973,11 @@ interroger : le dossier est rendu à l'état *fait*, et ce qu'il contient est ce
 fait. Sans ce geste, le projet restait en attente pour toujours, et le formulaire proposait de
 répondre une seconde fois — ce qui aurait relancé l'agent sur un travail déjà terminé.
 
-**Une session arrêtée sur une question pose sa todo.** Quand l'IA s'interrompt pour demander
-quelque chose, une **todo de priorité haute** est créée automatiquement — « Répondre à l'IA —
-session #12 », avec les projets concernés en note. La file est libre, plus rien ne repartira, et
-la notification est fermée depuis longtemps : la todo, elle, reste sous les yeux dans *Notes* et
-dans le brief du matin. **Répondre la referme** (cochée, pas supprimée : ce qu'on a fait de sa
-journée se relit dans « Faites »). Elle suit l'**état** de la session, pas le bouton : à la fin de chaque
-passe, si plus aucun projet n'attend de réponse ni d'approbation de plan, elle se coche — même quand la
-session a avancé par « Continuer », une relance ou un suivi. Une session supprimée coche la sienne.
-
-⚠ Sur une session **multi-dépôts**, elle ne se referme que lorsque **plus aucun** projet n'attend :
-répondre au premier ne solde pas le travail, et une todo cochée trop tôt fait oublier les quatre
-autres. Elle reste une todo **ordinaire** — on peut la cocher, l'éditer, la supprimer : l'outil la
-pose et la referme, il ne reprend pas la main sur ce qu'on en a fait.
+**Une session arrêtée sur une question ne pose pas de todo.** L'attente se lit là où Mergerie montre déjà ce
+qui t'attend : la pastille de *Dev IA*, *Supervision*, et **À faire maintenant** (bouton ✓ de l'en-tête), avec
+son bouton *Répondre*. Une todo « Répondre à l'IA — session #12 » la disait une seconde fois, dans la même
+liste ; elle n'est plus créée, et celles qui restaient ouvertes sont cochées au démarrage. Même chose pour une
+session hors dépôt, une question libre, un plan à approuver et une chaîne de validation arrêtée.
 
 **Dupliquer une session.** Sur la carte, à côté de *Modifier*, un bouton ouvre le formulaire
 **pré-rempli** de la session — **codage, exploration et codage sur dépôt local**. Il n'y a pas
@@ -4061,13 +4053,11 @@ de ticket dans la branche ou le titre, et rien depuis le rattrapage d'une *Péri
 tickets n'ont pas à apprendre d'un coup ce que l'équipe sait déjà. Jira qui refuse : le marqueur est
 relâché et le tour de découverte suivant réessaie.
 
-**Un verdict rouge laisse une todo.** La notification passe et s'oublie ; le badge suppose qu'on rouvre
-*Reviews*. Entre les deux, rien ne portait « il y a un test cassé sur !218 » jusqu'au lendemain matin.
-Une todo est donc posée **par merge request** (relancer trois fois la même vérification met à jour la même
-ligne, elle n'en empile pas trois), et un **vert la referme** — cochée, jamais supprimée : ce qui a été
-réparé aujourd'hui se relit dans les faites. Elle n'est posée que pour un run **parti sans toi** (découverte,
-pipeline) : une vérification lancée à la main, tu as son verdict sous les yeux, et celle de la chaîne d'une
-session pose déjà la sienne sur la session. **Ouvrir le rapport** d'un rouge coche aussi sa todo : l'échec est vu.
+**Un verdict rouge ne laisse pas de todo.** Il a sa section **Vérifications en échec** dans le brief, et sa
+ligne dans *À faire maintenant* : une todo par merge request la répétait. Les todos de ce genre restées ouvertes
+sont cochées au démarrage. Seules deux todos sont encore posées par l'outil : le **dossier de travail à remettre
+en état** après une vérification (visible nulle part ailleurs), et le **ticket Jira surveillé** quand tu as coché
+la case sur ce ticket.
 
 **Ce que le rapport dit d'autre.** Quand la sortie des tests porte des durées (`# time=` de vitest,
 `duration_ms` de node, l'attribut `time` de JUnit — jusque-là jetées avec le reste du commentaire), le

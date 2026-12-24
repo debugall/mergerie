@@ -33,9 +33,6 @@ async function runVerifyJob(jobId, verificationId) {
        transforme pas un verdict acquis en échec de job. */
     try { await verifyrun.commenterSurJira(verificationId, getConfig(), onLog); }
     catch (e) { logLine(jobId, null, `commentaire Jira impossible : ${e.message}`); }
-    // B12 — le verdict laisse une trace qui survit à la notification : une todo par MR.
-    try { verifyrun.todosDuVerdict(verificationId, verdict); }
-    catch (e) { logLine(jobId, null, `todo de verdict impossible : ${e.message}`); }
     // Un verdict rouge n'est PAS une erreur de job : le job a parfaitement fait son travail.
     setJob(jobId, { status: 'done', done_count: 1, finished_at: new Date().toISOString(), message: '' });
     logLine(jobId, null, t('log.job.verify-end', { verdict }));
