@@ -68,7 +68,7 @@ sous 1100 px de large.
 Les badges signalent le **travail en attente** (MR à traiter, sessions non lancées), pas des totaux.
 L'onglet **Reviews** en porte deux : le bleu compte les merge requests **à traiter**, l'orange les
 **rapports notés sous 7/10 qui attendent encore une décision**. Le second dit lesquelles lire en premier ;
-il ne compte que le stade *À décider*, donc classer une merge request le fait redescendre — un compteur qui
+il ne compte que le stade *Reviewées*, donc classer une merge request le fait redescendre — un compteur qui
 ne redescend jamais cesse vite d'être regardé.
 L'onglet **Notes** en porte deux aussi : le **rouge** compte ce qui presse — todos **en retard** ou en
 **priorité haute** —, le **bleu** le reste des todos à faire. Leur somme est le nombre de todos ouvertes ;
@@ -77,7 +77,7 @@ une todo normale dont l'échéance est dépassée réclame autant, et c'est just
 
 ### Reviews
 Les trois stades d'une même merge request, réunis derrière un filtre segmenté —
-**À reviewer · À décider · Traitées**, puis la vue **Période** (le rattrapage d'une fenêtre de dates) — avec une recherche commune (titre, auteur, projet, ticket, numéro : « !260 »).
+**À reviewer · Reviewées · Traitées**, puis la vue **Période** (le rattrapage d'une fenêtre de dates) — avec une recherche commune (titre, auteur, projet, ticket, numéro : « !260 »).
 **« Traitée » est personnel** : la marquer ne la fait disparaître que de TA file. Avec un dépôt de données partagé,
 la review, sa note et une demande de relecture voyagent ; « traitée » reste sur ton poste, et chacun la remet
 « à traiter » quand il veut.
@@ -232,7 +232,7 @@ ne change ni la note, ni le verdict, ni le classement, et ne bloque jamais `Merg
 *Réglages → Merge Request → Découverte*.
 
 **Et un mois plus tard, l'outil dit si un rapport au vert a tenu : `retouchée par !230 · 3 j ·
-23 lignes`.** Sur la carte d'une merge request **mergée** (stade *À décider* ou *Traitées*) et en tête de
+23 lignes`.** Sur la carte d'une merge request **mergée** (stade *Reviewées* ou *Traitées*) et en tête de
 son rapport, un badge discret dit qu'une **autre merge request mergée dans les N jours suivants** (30
 par défaut) a **réécrit du code qu'elle avait introduit** — un fait de git, jamais un verdict de l'outil :
 pour chaque bloc du diff de la seconde, les lignes retirées existaient dans sa base, `git blame` donne le
@@ -774,7 +774,7 @@ Mergerie la lit, il ne la remplace pas.
   — pas de clone, commit réécrit par un rebase, MR hors de sa cible —, rien ne s'affiche plutôt qu'un
   « pas encore tagué » faux. Un cherry-pick sur une branche de release n'est pas reconnu (son SHA change).
   Un tag dit que le code est **publié**, pas qu'il est **déployé**.
-- **Filtrer par couleur de note.** Sous *À décider* et *Traitées*, quatre cases au-dessus de la liste —
+- **Filtrer par couleur de note.** Sous *Reviewées* et *Traitées*, quatre cases au-dessus de la liste —
   vert (≥ 7/10), orange (4 à 6,9), rouge (< 4) et **`— sans note`** — **se cumulent** : « montre-moi les rouges et les
   oranges » tient en deux clics, et chacune porte le nombre de merge requests qu'elle fera apparaître.
   Le choix est retenu d'une visite à l'autre ; décocher la dernière case ramène tout, plutôt que de

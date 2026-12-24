@@ -208,7 +208,7 @@ describe('Transverse — la palette de commandes', { skip: dispo ? false : MSG_N
   const NAVIGATION = [
     ['Aller aux reviews', '#tab-review.active'],
     ['Reviews — à reviewer', '#tab-review.active .segmented [data-seg="to_review"].active'],
-    ['Reviews — à décider', '#tab-review.active .segmented [data-seg="reviewed"].active'],
+    ['Reviews — reviewées', '#tab-review.active .segmented [data-seg="reviewed"].active'],
     ['Reviews — traitées', '#tab-review.active .segmented [data-seg="done"].active'],
     ['Aller à Dev IA', '#tab-task.active'],
     ['Notes — brief du jour', '#briefModal:not([hidden]) #briefBox'],

@@ -19,7 +19,7 @@ belongs in the guide (`docs/guide.*.md`).
 
 ### Changed
 - **What needs you is read on the menu badges; the “Today” sub-tab of Notes is gone.** The brief opens in a window from the header ✓ button (“Open the full brief”), over whatever screen you are on, and closes when you follow one of its links. The Reviews badge now also counts drafts to send and dormant merge requests, and Workspaces gets a badge when something is blocked. Notes keeps *Todos* and *Pages*.
-- **Reviews stages say whose turn it is: *To review · To decide · Done*.** *To review* is the AI's queue, *To decide* holds the reports waiting for you. A line under the stages says so. **Period** (what happened while you were away) moves from Notes to a view of Reviews.
+- **Reviews stages follow a merge request step by step: *To review · Reviewed · Done*.** *To review* is the AI's queue, *Reviewed* holds the reports waiting for your decision, *Done* what you have settled. A line under the stages says so. **Period** (what happened while you were away) moves from Notes to a view of Reviews.
 - **Dev IA opens on Overview, first sub-tab.** It was the sixth.
 - **A session card shows one main button, the one its state calls for.** The other actions stay as icons, each now named for screen readers.
 - **New session dialog: label and commit message stay first, side by side; the Jira ticket stays right under the prompt, then “Attach a file”.** The options are grouped — *How the AI works*, *Once the code is written*, *When and with what* — each foldable, with a one-line summary of what is chosen when folded. The title stays in view while scrolling.

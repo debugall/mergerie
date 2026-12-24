@@ -830,7 +830,7 @@ describe('Live — direct et veille, zone par zone', () => {
       await scene('entonnoir');
       assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Où en sont les merge requests');
       assert.deepEqual(await page.locator('#liveReplay .live-etage').allTextContents().then((xs) => xs.map((x) => x.trim())),
-        ['1à reviewer', '0à décider', '1traitées']);
+        ['1à reviewer', '0reviewées', '1traitées']);
       assert.equal(await page.locator('#liveReplay .live-scenes-pts .live-pt').count(), 5, 'un segment par scène : replay, entonnoir, taux de vert, la semaine, le circuit');
       assert.equal(await page.locator('#liveReplay .live-scenes-pts .live-pt.is-fait').count(), 1, 'le replay, passé, est plein');
       // Le segment de la scène en cours se remplit du temps qui passe.

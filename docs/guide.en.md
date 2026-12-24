@@ -63,7 +63,7 @@ The bar **collapses to icons** from a button at the foot of the column (the choi
 collapses on its own below 1100 px wide.
 Badges show **work waiting**, not totals (MRs to review, sessions not yet run). The **Reviews** tab carries
 two: the blue one counts merge requests **to review**, the orange one counts **reports scored under 7/10
-that still await a decision**. The second tells you which to read first; it only counts the *To decide*
+that still await a decision**. The second tells you which to read first; it only counts the *Reviewed*
 stage, so marking a merge request as done brings it back down — a counter that never goes down soon stops
 being looked at.
 The **Notes** tab carries two as well: the **red** one counts what presses — todos **overdue** or at **high
@@ -72,7 +72,7 @@ the red one says what it is made of, because it does not read off the “High”
 whose due date has passed asks just as much, and lateness is exactly what gets forgotten.
 
 ### Reviews
-The three stages of one merge request, behind a segmented filter — **To review · To decide · Done**, then the **Period** view (catching up on a date window) — with a
+The three stages of one merge request, behind a segmented filter — **To review · Reviewed · Done**, then the **Period** view (catching up on a date window) — with a
 shared search (title, author, project, ticket, number: "!260").
 **"Done" is personal**: marking a merge request done only takes it out of YOUR queue. With a shared data
 repository, the review, its score and a re-review request travel; "done" stays on your workstation, and anyone
@@ -221,7 +221,7 @@ the brief; the badge changes neither the score, nor the verdict, nor the ranking
 `Merge`. One setting, under *Settings → Merge Request → Discovery*.
 
 **And a month later, the tool tells you whether a green report held: `touched up by !230 · 3 d · 23
-lines`.** On the card of a **merged** merge request (*To decide* or *Done* stage) and in the header of its
+lines`.** On the card of a **merged** merge request (*Reviewed* or *Done* stage) and in the header of its
 report, a discreet badge says that **another merge request merged within the next N days** (30 by
 default) **rewrote code it had introduced** — a git fact, never a verdict of the tool: for each hunk of
 the second one's diff, the removed lines existed in its base, `git blame` gives the commit that wrote
@@ -745,7 +745,7 @@ overridden at launch**. A
   not create one for this). When it cannot tell — no clone, a commit rewritten by a rebase, an MR outside
   its target — nothing shows, rather than a wrong `not tagged yet`. A cherry-pick onto a release branch is
   not recognised (its SHA changes). A tag says the code is **released**, not that it is **deployed**.
-- **Filter by score colour.** Under *To decide* and *Done*, four checkboxes above the list — green
+- **Filter by score colour.** Under *Reviewed* and *Done*, four checkboxes above the list — green
   (≥ 7/10), amber (4 to 6.9), red (< 4) and **`— no score`** — **combine**: “show me the red and the amber ones” is two clicks,
   and each carries the number of merge requests it will bring up. The choice is remembered between visits;
   unticking the last box brings everything back, rather than leaving an empty list with no way out. The

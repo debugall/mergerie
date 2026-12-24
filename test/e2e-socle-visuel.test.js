@@ -164,7 +164,7 @@ describe('Socle visuel', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
   test('Reviews : trois stades nommés par qui doit agir, une phrase sous chacun, et Période en quatrième', async () => {
     await onglet('review');
     const libelles = await page.$$eval('#tab-review .segmented > button', (bs) => bs.map((b) => b.querySelector('[data-i18n]').textContent.trim()));
-    assert.deepEqual(libelles, ['À reviewer', 'À décider', 'Traitées', 'Période']);
+    assert.deepEqual(libelles, ['À reviewer', 'Reviewées', 'Traitées', 'Période']);
     const phrases = [];
     for (const seg of ['to_review', 'reviewed', 'done']) {
       await page.locator(`#tab-review .segmented [data-seg="${seg}"]`).click();
