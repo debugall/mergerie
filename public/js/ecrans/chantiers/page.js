@@ -212,7 +212,8 @@ function chantierBlocagesHtml(p) {
   const lignes = p.blocages.length
     ? p.blocages.map((b) => chantierLigne({ href: lien(b), titre: b.titre, extra: type(b) + accepter(b) })).join('')
     : `<div class="chantier-vide">${esc(tr('chantier.ui.aucun-blocage'))}</div>`;
-  return `<div class="chantier-bloc" id="chantierBlocages"><h3>${esc(tr('chantier.ui.blocages'))}${p.blocages.length ? ` <span class="muted">${p.blocages.length}</span>` : ''}</h3>${lignes}${replie}</div>`;
+  const relire = `<button type="button" class="btn btn-sm btn-icon chantier-relire" data-chrelire title="${esc(tr('chantier.ui.relire-titre'))}" aria-label="${esc(tr('chantier.ui.relire-titre'))}">${svgIco('refresh')}</button>`;
+  return `<div class="chantier-bloc" id="chantierBlocages"><h3>${esc(tr('chantier.ui.blocages'))}${p.blocages.length ? ` <span class="muted">${p.blocages.length}</span>` : ''}${relire}</h3>${lignes}${replie}</div>`;
 }
 
 function chantierDecisionHtml(d) {
@@ -420,6 +421,27 @@ async function chargerPageChantier(uid) {
   renderChantierPage();
 }
 
+/* « CE QUI BLOQUE » SE TIENT À JOUR TOUT SEUL tant que l'aperçu est sous les yeux : relu toutes les 30 s et au retour
+   sur la fenêtre, sans appel à Jira, et redessiné seulement si quelque chose a changé — un rendu pour rien fermerait le
+   repli des acceptés et ferait sauter l'écran. ↻ relit à la demande. */
+const CHANTIER_RELECTURE_MS = 30000;
+function chantierApercuVisible() {
+  return !!(CHANTIERS.ouvert && chantierPage && chantierOnglet === 'apercu' && document.visibilityState === 'visible'
+    && $('#tab-chantiers.active') && $('#chantierPlan') && $('#chantierPlan').hidden);
+}
+async function chantierRelireSiChange() {
+  if (!chantierApercuVisible()) return;
+  const uid = CHANTIERS.ouvert;
+  let p; let rows;
+  try { [p, rows] = await Promise.all([api(`/workspaces/${uid}`), api('/workspaces')]); } catch { return; }
+  if (uid !== CHANTIERS.ouvert) return;
+  if (JSON.stringify(rows) !== JSON.stringify(CHANTIERS.rows)) { CHANTIERS.rows = rows; renderChantiers(); }
+  if (JSON.stringify(p) !== JSON.stringify(chantierPage)) { chantierPage = p; renderChantierPage(); }
+}
+setInterval(chantierRelireSiChange, CHANTIER_RELECTURE_MS);
+window.addEventListener('focus', chantierRelireSiChange);
+document.addEventListener('visibilitychange', chantierRelireSiChange);
+
 async function chantierStatut(statut) {
   await api(`/workspaces/${chantierPage.uid}`, { method: 'PUT', body: { status: statut } });
   await loadChantiers();
@@ -510,6 +532,8 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
     await chargerPageChantier(p.uid);
     return;
   }
+  const rl = e.target.closest('[data-chrelire]');
+  if (rl) { await busy(rl, () => loadChantiers()); return; }
   if (e.target.closest('#chantierRafraichir')) {
     await busy(e.target.closest('#chantierRafraichir'), async () => {
       try { const r = await api(`/workspaces/${p.uid}/refresh-tickets`, { method: 'POST' }); toast(tr('chantier.ui.tickets-relus', { n: r.tickets, count: r.tickets })); } catch (err) { toast(err.message, true); }

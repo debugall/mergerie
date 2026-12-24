@@ -4753,6 +4753,8 @@ hides without unticking: a row ticked for "Ask the AI" stays ticked.
 - **What is blocking**: a session waiting for an answer or a plan to approve, a verification chain needing
   attention, a failed verification, an MR in conflict or behind its target, a review under 6/10, an open ticket
   nothing has carried (no MR, no session) for more than 7 days. Each line leads to the object.
+  The section keeps itself up to date while the overview is shown — re-read every 30 s and when you come back to
+  the window, without calling Jira, redrawn only when something changed — and **↻** re-reads it at once.
   **Accept** a blocker to say it does not block this workspace — a review at 5.5/10 deemed good enough, a ticket
   that will wait: it no longer counts (on the page, in the list, in the brief), and nothing changes on the
   object. Accepted blockers stay folded under the section, with who and when, and **Restore** brings one back.

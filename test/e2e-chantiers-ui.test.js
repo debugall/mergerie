@@ -193,6 +193,40 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     assert.equal((await lirePage()).blocages_acceptes.length, 0);
   });
 
+  /* Ce qui change AILLEURS (un collègue, un autre onglet, la forge) : ↻ le relit à la demande, et l'aperçu se relit
+     tout seul au retour sur la fenêtre (comme toutes les 30 s) — sans redessiner quand rien n'a bougé. */
+  test('« Ce qui bloque » se relit : ↻ à la demande, tout seul au retour sur la fenêtre, sans rendu pour rien', async () => {
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await onglet('apercu');
+    const bloc = page.locator('#chantierBlocages');
+    const mrId77 = (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.blocages.find((b) => b.type === 'note').id;
+    await bloc.locator('[data-chaccept^="note|mr|"]').waitFor();
+
+    // Accepté hors de cet écran : ↻ le range sous « acceptés ».
+    assert.equal((await app.api('POST', `/api/workspaces/${ws.uid}/blocages/accept`, { type: 'note', kind: 'mr', id: mrId77 })).status, 200);
+    await bloc.locator('[data-chrelire]').click();
+    await bloc.locator('.chantier-acceptes summary', { hasText: '1 blocage accepté' }).waitFor();
+
+    // Rétabli hors de cet écran : le retour sur la fenêtre suffit.
+    const cle = (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.blocages_acceptes[0].cle;
+    assert.equal((await app.api('POST', `/api/workspaces/${ws.uid}/blocages/restore`, { cle })).status, 200);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.locator('#chantierBlocages [data-chaccept^="note|mr|"]').waitFor();
+
+    // Rien n'a changé : relu, mais pas redessiné (le marqueur posé sur le bloc survit).
+    await page.evaluate(() => { document.querySelector('#chantierBlocages').dataset.marque = '1'; });
+    const relu = Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`/api/workspaces/${ws.uid}`) && r.request().method() === 'GET'),
+      page.waitForResponse((r) => r.url().endsWith('/api/workspaces') && r.request().method() === 'GET'),
+    ]);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await relu;
+    // Laisser la page traiter les deux réponses (comparaison, rendu éventuel) avant de juger.
+    await page.evaluate(() => new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); }));
+    assert.equal(await page.locator('#chantierBlocages[data-marque="1"]').count(), 1, 'pas de rendu quand rien ne change');
+  });
+
   test('la pastille d’une carte de MR ouvre le chantier', async () => {
     await page.locator('nav button[data-tab="review"]').click();
     const pastille = page.locator(`#toReviewList [data-chantier-ouvrir="${ws.uid}"]`).first();

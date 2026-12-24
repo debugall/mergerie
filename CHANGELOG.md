@@ -17,6 +17,9 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+### Changed
+- **Workspaces: “What is blocking” keeps itself up to date.** While the overview is shown it re-reads every 30 s and when you come back to the window, without calling Jira; **↻** next to the title re-reads it at once. A blocker resolved elsewhere no longer lingers on screen.
+
 ## [4.4.0] - 2026-12-23
 
 ### Added
