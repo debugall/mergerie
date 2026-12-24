@@ -18,7 +18,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
-const { briefToutDeplie } = require('./helpers/brief');
+const { briefToutDeplie, ouvrirBrief, fermerBrief } = require('./helpers/brief');
 
 const { dispo } = navigateurDispo();
 
@@ -210,8 +210,7 @@ describe('Croisements de merge requests', () => {
     });
 
     test('le brief liste la paire et l’ouvre dans Reviews, filtré sur le dépôt, les deux MR en tête', async () => {
-      await page.locator('nav button[data-tab="notes"]').click();
-      await page.locator('#tab-notes .subnav button[data-nsub="today"]').click();
+      await ouvrirBrief(page);
       const sec = page.locator('#briefBox .brief-sec').filter({ has: page.locator('h3', { hasText: /croisent|Overlapping/ }) });
       await sec.waitFor({ state: 'visible' });
       const ligne = sec.locator('[data-brief-croise]').first();

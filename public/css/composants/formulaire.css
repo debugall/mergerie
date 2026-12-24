@@ -9,6 +9,14 @@
   background: var(--panel2); border: 1px solid var(--line); color: var(--text);
   padding: 8px 10px; border-radius: var(--radius); font: inherit; width: 100%;
 }
+/* AUCUN CHAMP AU RENDU DU NAVIGATEUR. La règle ci-dessus ne connaît que trois conteneurs : une zone de
+   texte posée dans une carte (répondre à l'IA, commenter un plan, rejeter un test) tombait sur la
+   police à chasse fixe et le fond gris du système. Sans poids (`:where`) : toute règle d'écran
+   l'emporte, et la largeur reste celle que l'écran décide. */
+:where(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="submit"], [type="button"], [type="reset"], [type="image"])) {
+  background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+  padding: 6px 10px; border-radius: var(--radius); font: inherit;
+}
 /* Cases à cocher / radios : JAMAIS en largeur 100% (sinon la case occupe toute la
    ligne et écrase le libellé). Elles gardent leur taille intrinsèque. */
 .form input[type="checkbox"], .form input[type="radio"],
@@ -107,7 +115,13 @@ details summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
    messages (300), qui doivent rester lisibles par-dessus tout. */
 #confirmModal { z-index: var(--z-confirm); }
 /* Idem pour toute fenêtre modale ouverte : la page derrière reste où elle était. */
-html:has(.modal:not([hidden])) { overflow: hidden; scrollbar-gutter: stable; }
+/* La gouttière est réservée EN PERMANENCE : posée seulement à l'ouverture, la page se décalait d'une largeur de
+   barre de défilement (en-tête et filtres bougeaient) chaque fois qu'une fenêtre s'ouvrait sur une page courte. */
+html { scrollbar-gutter: stable; }
+html:has(.modal:not([hidden])) { overflow: hidden; }
 .modal { position: fixed; inset: 0; z-index: var(--z-modale); background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 20px; }
+/* La boîte reçoit le focus à l'ouverture quand la modale n'a aucun champ (transverse/modale.js) : c'est un
+   point de départ pour Tab, pas un contrôle — pas d'anneau autour de toute la fenêtre. */
+.modal-box:focus { outline: none; }
 .modal-box { overscroll-behavior: contain; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; width: 640px; max-width: 100%; max-height: 90vh; overflow-y: auto; }
 .modal-box h3 { margin: 0 0 4px; font-size: var(--fs-lg); }

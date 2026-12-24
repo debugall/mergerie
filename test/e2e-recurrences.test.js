@@ -21,6 +21,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -270,7 +271,7 @@ describe('Sessions récurrentes', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
 
   test('modifier un modèle : la branche garde {date}, « Jamais » n’est pas proposé, l’horaire change', async () => {
     await aller('recur');
-    await page.locator(`${carte(ids.code)} [data-recur-edit]`).click();
+    await cliquerAction(page.locator(`${carte(ids.code)} [data-recur-edit]`));
     await page.waitForSelector('#taskModal:not([hidden]) #taskRepeatDetail:not([hidden])');
     assert.equal((await page.locator('#taskModalTitle').textContent()).trim(), await tr('recur.title.edit'));
     assert.equal(await lignes().nth(0).locator('.t-branch').inputValue(), 'ai/deps-{date}');
@@ -292,7 +293,7 @@ describe('Sessions récurrentes', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     })).body;
     await aller('code');
     await recharger();
-    await page.locator(`#taskList .card[data-task="${s.id}"] [data-trecur]`).click();
+    await cliquerAction(page.locator(`#taskList .card[data-task="${s.id}"] [data-trecur]`));
     await page.waitForSelector('#taskModal:not([hidden]) #taskRepeatDetail:not([hidden])');
     assert.equal((await page.locator('#taskModalTitle').textContent()).trim(), await tr('recur.title.from-session'));
     assert.equal(await lignes().nth(0).locator('.t-branch').inputValue(), 'ai/typo');
@@ -311,7 +312,7 @@ describe('Sessions récurrentes', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     const uid = modele(ids.explore).uid;
     await aller('recur');
     await recharger();
-    await page.locator(`${carte(ids.explore)} [data-recur-del]`).click();
+    await cliquerAction(page.locator(`${carte(ids.explore)} [data-recur-del]`));
     await page.locator('#confirmOk').click();
     await page.waitForSelector(carte(ids.explore), { state: 'detached' });
     assert.equal(modele(ids.explore), undefined);

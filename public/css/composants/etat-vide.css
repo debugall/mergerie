@@ -17,6 +17,18 @@
 .step-txt { flex: 1; min-width: 0; }
 .step-t { font-size: var(--fs-sm); color: var(--text); font-weight: var(--fw-med); }
 .step-s { font-size: var(--fs-xs); color: var(--muted); }
+/* La coche d'une étape faite tient dans son rond : `.empty .ico` (34 px, estompée) vise la grande icône
+   de l'état vide et l'écrasait en ovale. */
+.step-n .ico { width: 14px; height: 14px; flex-basis: auto; opacity: 1; }
+/* L'ÉTAPE QUI PORTE DES CHOIX (« ce que ton équipe utilise ») les range SOUS son texte. Sur la même
+   ligne, cases, liste et bouton ne se repliaient pas : le texte, seul à pouvoir rétrécir, tombait à
+   un mot par ligne et les contrôles le recouvraient. */
+.step:has(.onboard-outils) { flex-wrap: wrap; }
+.onboard-outils { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4);
+  padding-left: calc(26px + var(--s-3)); font-size: var(--fs-sm); color: var(--text); }
+.onboard-outils .inline-check { display: inline-flex; margin: 0; }
+.onboard-mode { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--muted); min-width: 0; }
+.onboard-mode select { max-width: 100%; }
 /* un état vide (ou un message) rendu dans la liste ne doit pas cumuler deux cadres */
 .list:has(.empty), .list:has(> p) { border: none; background: transparent; border-radius: 0; }
 

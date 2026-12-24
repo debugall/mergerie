@@ -58,14 +58,13 @@ describe('Réglages : ordre des sous-onglets', { skip: dispo ? false : MSG_NAVIG
   test('la barre est rangée dans l’ordre du parcours', async () => {
     const ordre = await page.locator('#tab-admin .subnav [data-sub]')
       .evaluateAll((els) => els.map((e) => e.dataset.sub));
-    /* « AI sessions » ferme la marche : c'est le seul panneau qui porte un BANC D'ESSAI plutôt
-       qu'un simple réglage — on y vient pour éprouver une installation, pas pour cocher une
-       case en passant. */
+    /* « Agent IA » suit la forge, sous Connexion : c'est la deuxième chose à brancher (l'étape 1 du premier
+       lancement y envoie), et rangée en dernier sous « Avancé » on ne l'y cherchait pas. */
     /* « Données partagées » suit « Général » : les deux règlent L'OUTIL, l'un pour soi, l'autre
        à plusieurs. Elle passe avant Jira (et les plugins), qui branchent des services du dehors.
        « Sécurité » la suit : le coffre des jetons protège l'outil lui-même, pas un service. */
-    assert.deepEqual(ordre, ['gitcfg', 'repos', 'mr', 'rules', 'verifiers',
-      'config', 'notif', 'datasync', 'security', 'jiracfg', 'plugins', 'aisession']);
+    assert.deepEqual(ordre, ['gitcfg', 'aisession', 'repos', 'mr', 'rules', 'verifiers',
+      'config', 'notif', 'datasync', 'security', 'jiracfg', 'plugins']);
   });
 
   /* On revient dans Réglages pour finir ce qu'on y faisait : le dernier onglet consulté gagne

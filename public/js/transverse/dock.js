@@ -54,6 +54,9 @@ function poserBoutonReduire(modal, fermer) {
   b.innerHTML = '<svg class="ico ico-sm"><use href="#i-minimize"/></svg>';
   b.addEventListener('click', () => reduireModale(modal, fermer));
   rangee.appendChild(b);
+  /* « × » à côté de « – » : réduire garde la saisie, fermer l'abandonne. Une fenêtre plein cadre (pipelines) porte
+     déjà son « Fermer » dans sa propre barre. */
+  if (!boite.classList.contains('pl-fenetre')) rangee.appendChild(boutonFermerModale(modal, fermer));
   boite.prepend(rangee);
 }
 

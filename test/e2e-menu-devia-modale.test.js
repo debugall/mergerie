@@ -29,6 +29,7 @@ const assert = require('node:assert/strict');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -674,7 +675,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     await aller('local');
     const carte = `#taskList .card[data-local="${id}"]`;
     await page.waitForSelector(carte);
-    await page.locator(`${carte} [data-ledit]`).click();
+    await cliquerAction(page.locator(`${carte} [data-ledit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => document.querySelector('#taskLocalBranch').value === 'feature/PROJ-9-rangement');
     assert.deepEqual(await etat('create_mr'), [true, false]);
@@ -768,7 +769,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     await aller('code');
     const carte = `#taskList .card[data-task="${creee.id}"]`;
     await page.waitForSelector(carte);
-    await page.locator(`${carte} [data-tedit]`).click();
+    await cliquerAction(page.locator(`${carte} [data-tedit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => document.querySelectorAll('#targetRows .target-row').length === 2);
 
@@ -819,7 +820,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     await aller('code');
     const carte = `#taskList .card[data-task="${cree.id}"]`;
     await page.waitForSelector(carte);
-    await page.locator(`${carte} [data-tedit]`).click();
+    await cliquerAction(page.locator(`${carte} [data-tedit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.locator('#taskConvergeRow').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#taskConvergeRow [name="converge_after"]').isChecked(), false);
@@ -842,7 +843,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     await aller('code');
     const carte = `#taskList .card[data-task="${cree.id}"]`;
     await page.waitForSelector(carte);
-    await page.locator(`${carte} [data-tedit]`).click();
+    await cliquerAction(page.locator(`${carte} [data-tedit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction((v) => document.querySelector('#taskVerifier').value === String(v), verif.id);
 
@@ -852,7 +853,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     await attendreServeur(async () => (await app.api('GET', `/api/tasks/${cree.id}`)).body.task.verifier_id === null,
       '« aucun » est enregistré');
 
-    await page.locator(`${carte} [data-tedit]`).click();
+    await cliquerAction(page.locator(`${carte} [data-tedit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => document.querySelectorAll('#taskVerifier option').length > 1);
     assert.equal(await page.locator('#taskVerifier').inputValue(), '',
@@ -866,7 +867,7 @@ describe('Menu Dev IA — la modale de session', { skip: dispo ? false : MSG_NAV
     await aller('local');
     const carte = `#taskList .card[data-local="${id}"]`;
     await page.waitForSelector(carte);
-    await page.locator(`${carte} [data-ledit]`).click();
+    await cliquerAction(page.locator(`${carte} [data-ledit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => document.querySelectorAll('#taskLocalDirRows .local-dir-row').length === 2);
     assert.deepEqual((await page.$$eval('#taskLocalDirRows .cb-search', (els) => els.map((e) => e.value))).sort(), ['outils', 'scripts']);

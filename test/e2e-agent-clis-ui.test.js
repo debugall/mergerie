@@ -13,6 +13,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -170,7 +171,7 @@ describe('Binaires d’agent — réglages, modale de session, carte', { skip: d
     await page.waitForSelector(`#taskList [data-task="${t.id}"] .task-cli`);
     assert.match(await page.locator(`#taskList [data-task="${t.id}"] .task-cli`).textContent(), /Ollama qwen/);
     // L'édition relit le choix ; le vider ramène au défaut.
-    await page.locator(`#taskList [data-task="${t.id}"] [data-tedit]`).click();
+    await cliquerAction(page.locator(`#taskList [data-task="${t.id}"] [data-tedit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction((id) => document.querySelector('#taskCli').value === String(id), profil.id);
     await page.locator('#taskCli').selectOption('');
@@ -192,7 +193,7 @@ describe('Binaires d’agent — réglages, modale de session, carte', { skip: d
     await page.locator('nav button[data-tab="task"]').click();
     await ongletSessions(page, 'local');
     await page.waitForSelector(`#taskList [data-local="${lt.id}"] .task-cli`);
-    await page.locator(`#taskList [data-local="${lt.id}"] [data-ledit]`).click();
+    await cliquerAction(page.locator(`#taskList [data-local="${lt.id}"] [data-ledit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction((id) => document.querySelector('#taskCli').value === String(id), profil.id);
     assert.equal(await page.locator('#taskCliRow').isVisible(), true);
@@ -222,14 +223,14 @@ describe('Binaires d’agent — réglages, modale de session, carte', { skip: d
     assert.ok(journal.some((l) => l.includes('Ollama qwen') && l.includes('/opt/agents/claude-ollama')), `le journal nomme le binaire de la session :\n${journal.join('\n')}`);
     await page.waitForSelector(`#taskList [data-task="${t.id}"] .task-cli`);
     // Dupliquer reprend le binaire : la copie propose le même choix.
-    await page.locator(`#taskList [data-task="${t.id}"] [data-tcopy]`).click();
+    await cliquerAction(page.locator(`#taskList [data-task="${t.id}"] [data-tcopy]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction((id) => document.querySelector('#taskCli').value === String(id), profil.id);
     await fermer();
     // …hors dépôt aussi, par son propre envoi.
     await ongletSessions(page, 'local');
-    await page.waitForSelector(`#taskList [data-local="${localTask.id}"] [data-lcopy]`);
-    await page.locator(`#taskList [data-local="${localTask.id}"] [data-lcopy]`).click();
+    await page.waitForSelector(`#taskList [data-local="${localTask.id}"] [data-lcopy]`, { state: 'attached' });
+    await cliquerAction(page.locator(`#taskList [data-local="${localTask.id}"] [data-lcopy]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction((id) => document.querySelector('#taskCli').value === String(id), profil.id);
     await fermer();

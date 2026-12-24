@@ -9,9 +9,14 @@
              Données partagées, Sécurité) → les intégrations optionnelles (Jira, puis les plugins) → le
              banc d'essai. Les familles découpent cet ordre, elles ne le changent pas. -->
         <div class="reglages-barre-onglets">
+        <!-- LE FILTRE : douze sections, cent soixante-dix champs. On tape « densité », il reste la section qui la porte —
+             il cherche dans le nom de la section, sa description et les libellés de ses champs. Entrée ouvre la première. -->
+        <input type="search" id="reglagesFiltre" class="reglages-filtre" autocomplete="off" placeholder="Filtrer les réglages…" data-i18n-placeholder="settings.filtre.ph" aria-label="Filtrer les réglages" />
+        <p id="reglagesFiltreRien" class="muted reglages-filtre-rien" hidden data-i18n="settings.filtre.rien">Aucun réglage ne correspond</p>
         <div class="segmented subnav reglages-menu" role="tablist" aria-orientation="vertical">
             <span class="reglages-famille" data-i18n="settings.famille.connexion">Connexion</span>
-            <button data-sub="gitcfg" class="active" role="tab" title="Connexion GitLab et GitHub, dossier de clonage et palette de commandes git" data-i18n-title="settings.title.git" data-i18n="settings.sub.git">Git</button>
+            <button data-sub="gitcfg" class="active" role="tab" title="Connexion GitLab et GitHub, dossier de clonage et palette de commandes git" data-i18n-title="settings.title.git" data-i18n="settings.sub.git">GitLab et GitHub</button>
+            <button data-sub="aisession" role="tab" title="Les binaires d'agent, le bac à sable, les consignes permanentes et le test de reprise" data-i18n-title="settings.aisession.tab-title" data-i18n="settings.sub.aisession">Agent IA</button>
             <span class="reglages-famille" data-i18n="settings.famille.review">Code et review</span>
             <button data-sub="repos" role="tab" title="Les dépôts dont tu suis les merge requests, et tes répertoires locaux" data-i18n-title="settings.title.depots" data-i18n="settings.btn.depots">Dépôts</button>
             <button data-sub="mr" role="tab" title="Review, rafraîchissement des MR, convergence et templates de prompt" data-i18n-title="settings.title.merge-request" data-i18n="settings.sub.mr">Merge Request</button>
@@ -27,10 +32,17 @@
             <!-- Les sous-onglets des plugins actifs. -->
             <!--@plugins:settings-nav-->
             <button data-sub="plugins" role="tab" title="Les plugins installés : activer, désactiver, régler, installer" data-i18n-title="plugins.settings.title" data-i18n="plugins.settings.sub">Plugins</button>
-            <span class="reglages-famille" data-i18n="settings.famille.avance">Avancé</span>
-            <button data-sub="aisession" role="tab" title="Vérifier qu'on peut reprendre une session d'agent (test technique)" data-i18n-title="settings.aisession.tab-title" data-i18n="settings.sub.aisession">Sessions IA</button>
         </div>
         </div>
+
+        <!-- UNE SEULE RÈGLE, DITE UNE FOIS, et une barre qui suit de section en section tant qu'il reste quelque chose
+             à enregistrer : le formulaire est éclaté sur six sections, on en changeait sans savoir que rien n'était parti. -->
+            <p class="muted reglages-regle" data-i18n="settings.regle">Ce qu'on ajoute, coche dans une liste ou supprime (dépôts, règles, notifications, plugins, sécurité) s'applique tout de suite. Les champs d'un formulaire attendent « Enregistrer ».</p>
+            <div id="reglagesBarre" class="reglages-barre-sale" role="status" hidden>
+                <span class="reglages-barre-texte" data-i18n="settings.barre.texte">Modifications non enregistrées</span>
+                <button type="submit" form="configForm" class="btn btn-primary btn-sm" id="reglagesBarreEnregistrer"><svg class="ico"><use href="#i-save"/></svg><span data-i18n="settings.btn.enregistrer">Enregistrer</span></button>
+                <button type="button" class="btn btn-sm" id="reglagesBarreAnnuler" data-i18n="settings.barre.annuler">Annuler</button>
+            </div>
 
         <!-- Sous-onglet : Vérificateurs (vérification objective) -->
         <div id="sub-verifiers" class="subtab">
@@ -355,6 +367,9 @@
         <div id="sub-config" class="subtab">
         <h2 data-i18n="settings.btn.general">Général</h2>
         <div class="form">
+            <!-- TROIS GROUPES, PUIS LES MENUS. Thème, langue et densité se suivent (ils étaient à dix champs d'écart) ;
+                 ce qu'on garde et comment on l'emporte forment « Données ». -->
+            <h3 class="reglages-titre-groupe" data-i18n="settings.general.affichage">Affichage</h3>
             <label><span data-i18n="settings.lbl.apparence">Apparence</span> <button type="button" class="hint" tabindex="-1" aria-label="Auto suit le thème de ton système d'exploitation. Le choix est mémorisé dans ce navigateur, pas dans la base." data-tip="Auto suit le thème de ton système d'exploitation. Le choix est mémorisé dans ce navigateur, pas dans la base." data-i18n-tip="settings.tip.auto-suit-le-theme-de"><svg class="ico"><use href="#i-info"/></svg></button>
                 <select id="themeSelect" title="Thème de l'interface — appliqué immédiatement" data-i18n-title="settings.title.theme-de-l-interface-applique">
                     <option value="auto" data-i18n="settings.opt.auto-suit-le-systeme">Auto (suit le système)</option>
@@ -362,6 +377,38 @@
                     <option value="light" data-i18n="settings.opt.clair">Clair</option>
                 </select>
             </label>
+            <label><span data-i18n="settings.language">Langue</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.language.hint" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <select id="langSelect">
+                    <option value="fr" data-i18n="settings.language.fr">Français</option>
+                    <option value="en" data-i18n="settings.language.en">English</option>
+                </select>
+            </label>
+            <label><span data-i18n="settings.lbl.densite">Densité</span> <button type="button" class="hint" tabindex="-1" aria-label="Compact resserre les listes (Reviews, Dev IA) pour en voir plus à l'écran. Mémorisé dans ce navigateur." data-tip="Compact resserre les listes (Reviews, Dev IA) pour en voir plus à l'écran. Mémorisé dans ce navigateur." data-i18n-tip="settings.tip.densite"><svg class="ico"><use href="#i-info"/></svg></button>
+                <select id="densitySelect" title="Densité de l'affichage — appliquée immédiatement" data-i18n-title="settings.title.densite">
+                    <option value="cozy" data-i18n="settings.opt.confortable">Confortable</option>
+                    <option value="compact" data-i18n="settings.opt.compact">Compact</option>
+                </select>
+            </label>
+            <p class="muted" style="margin:0" data-i18n="settings.p.applique-immediatement-et-memorise-dans">Appliqué immédiatement et mémorisé dans ce navigateur (pas besoin d'enregistrer).</p>
+            <h3 class="reglages-titre-groupe" data-i18n="settings.general.notes">Notes et rattrapage</h3>
+            <!-- Brief du matin : l'atterrissage est un réglage de l'OUTIL (comme la langue),
+                 pas du navigateur — d'où la base et non le localStorage. -->
+            <label class="inline-check"><input form="configForm" name="brief_on_open" type="checkbox" /> <span data-i18n="settings.lbl.brief-on-open">Brief du matin à la première ouverture</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.brief-on-open" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <!-- B1 : une todo « suivre !201 » n'a plus de raison d'être une fois !201 mergée.
+                 Cochée, jamais supprimée — et débrayable pour qui préfère cocher lui-même. -->
+            <label class="inline-check"><input form="configForm" name="todo_close_on_merge" type="checkbox" /> <span data-i18n="settings.lbl.todo-close-on-merge">Cocher les todos liées quand leur merge request est mergée</span>
+                <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.todo-close-on-merge" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <!-- Le rattrapage d'une période (Reviews → Période) : le seuil de la bannière et le masquage
+                 des bots sont des habitudes de ce poste ; surveiller les branches protégées est une
+                 décision d'équipe — c'est la définition de « entré sans relecture ». -->
+            <label><span data-i18n="settings.lbl.periode-banner-days">Bannière « que s’est-il passé » au-delà de (jours, 0 = jamais)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.periode-banner-days" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <input form="configForm" name="periode_banner_days" type="number" min="0" max="365" step="1" placeholder="3" />
+            </label>
+            <label class="inline-check"><input form="configForm" name="periode_hide_bots" type="checkbox" /> <span data-i18n="settings.lbl.periode-hide-bots">Masquer les bots dans une période</span>
+                <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.periode-hide-bots" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <label class="inline-check"><input form="configForm" name="periode_watch_protected" type="checkbox" /> <span data-i18n="settings.lbl.periode-watch-protected">Surveiller aussi les branches protégées</span>
+                <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.periode-watch-protected" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <h3 class="reglages-titre-groupe" data-i18n="settings.general.donnees">Données</h3>
             <!-- Données : ce qu'on garde, et comment on l'emporte. Placé dans « Général »
                  parce que ça ne concerne ni les MR ni une forge en particulier. -->
             <label><span data-i18n="settings.lbl.retention">Conserver l'historique (jours, 0 = sans limite)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.retention" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
@@ -380,42 +427,11 @@
                 <div id="diskUsage" hidden></div>
                 <p id="retentionBilan" class="field-note" hidden></p>
             </div>
-            <!-- Brief du matin : l'atterrissage est un réglage de l'OUTIL (comme la langue),
-                 pas du navigateur — d'où la base et non le localStorage. -->
-            <label class="inline-check"><input form="configForm" name="brief_on_open" type="checkbox" /> <span data-i18n="settings.lbl.brief-on-open">Brief du matin à la première ouverture</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.brief-on-open" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
-            <!-- B1 : une todo « suivre !201 » n'a plus de raison d'être une fois !201 mergée.
-                 Cochée, jamais supprimée — et débrayable pour qui préfère cocher lui-même. -->
-            <label class="inline-check"><input form="configForm" name="todo_close_on_merge" type="checkbox" /> <span data-i18n="settings.lbl.todo-close-on-merge">Cocher les todos liées quand leur merge request est mergée</span>
-                <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.todo-close-on-merge" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
-            <!-- Le rattrapage d'une période (Notes → Période) : le seuil de la bannière et le masquage
-                 des bots sont des habitudes de ce poste ; surveiller les branches protégées est une
-                 décision d'équipe — c'est la définition de « entré sans relecture ». -->
-            <label><span data-i18n="settings.lbl.periode-banner-days">Bannière « que s’est-il passé » au-delà de (jours, 0 = jamais)</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.periode-banner-days" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
-                <input form="configForm" name="periode_banner_days" type="number" min="0" max="365" step="1" placeholder="3" />
-            </label>
-            <label class="inline-check"><input form="configForm" name="periode_hide_bots" type="checkbox" /> <span data-i18n="settings.lbl.periode-hide-bots">Masquer les bots dans une période</span>
-                <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.periode-hide-bots" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
-            <label class="inline-check"><input form="configForm" name="periode_watch_protected" type="checkbox" /> <span data-i18n="settings.lbl.periode-watch-protected">Surveiller aussi les branches protégées</span>
-                <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.periode-watch-protected" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
             <!-- Sauvegarde : la seule chose que Mergerie ne sait pas reconstruire. -->
             <div class="backup-row">
-                <button type="button" id="btnBackup" class="btn"><svg class="ico"><use href="#i-download"/></svg><span data-i18n="settings.backup.btn">Sauvegarder les données</span></button>
+                <button type="button" id="btnBackup" class="btn"><svg class="ico"><use href="#i-download"/></svg><span data-i18n="settings.backup.btn">Exporter une sauvegarde</span></button>
                 <span id="backupInfo" class="muted"></span>
             </div>
-
-            <label><span data-i18n="settings.language">Langue</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.language.hint" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
-                <select id="langSelect">
-                    <option value="fr" data-i18n="settings.language.fr">Français</option>
-                    <option value="en" data-i18n="settings.language.en">English</option>
-                </select>
-            </label>
-            <label><span data-i18n="settings.lbl.densite">Densité</span> <button type="button" class="hint" tabindex="-1" aria-label="Compact resserre les listes (Reviews, Dev IA) pour en voir plus à l'écran. Mémorisé dans ce navigateur." data-tip="Compact resserre les listes (Reviews, Dev IA) pour en voir plus à l'écran. Mémorisé dans ce navigateur." data-i18n-tip="settings.tip.densite"><svg class="ico"><use href="#i-info"/></svg></button>
-                <select id="densitySelect" title="Densité de l'affichage — appliquée immédiatement" data-i18n-title="settings.title.densite">
-                    <option value="cozy" data-i18n="settings.opt.confortable">Confortable</option>
-                    <option value="compact" data-i18n="settings.opt.compact">Compact</option>
-                </select>
-            </label>
-            <p class="muted" style="margin:0" data-i18n="settings.p.applique-immediatement-et-memorise-dans">Appliqué immédiatement et mémorisé dans ce navigateur (pas besoin d'enregistrer).</p>
             <!-- LA BARRE DE MENUS : son ordre et ce qu'on y montre. Préférence de ce navigateur,
                  comme le thème — c'est un arrangement d'écran, pas un réglage de
                  l'outil, et deux postes n'ont pas les mêmes habitudes. EN DERNIER : c'est le réglage le plus
@@ -568,7 +584,7 @@
              et la palette de commandes git de l'onglet « Commandes Git ». Champs rattachés à
              #configForm via form= (même logique d'enregistrement que le Général). -->
         <div id="sub-gitcfg" class="subtab active">
-        <h2 data-i18n="settings.sub.git">Git</h2>
+        <h2 data-i18n="settings.sub.git">GitLab et GitHub</h2>
         <div class="form">
             <label><span class="req" data-i18n="settings.lbl.url-gitlab">URL GitLab</span> <button type="button" class="hint" tabindex="-1" aria-label="L'adresse racine de ton GitLab, sans chemin de projet. Ex. https://gitlab.com ou https://gitlab.mon-entreprise.fr" data-tip="L'adresse racine de ton GitLab, sans chemin de projet. Ex. https://gitlab.com ou https://gitlab.mon-entreprise.fr" data-i18n-tip="settings.tip.l-adresse-racine-de-ton"><svg class="ico"><use href="#i-info"/></svg></button> <input form="configForm" name="gitlab_url" placeholder="https://gitlab.com" /></label>
             <label><span class="req" data-i18n="settings.lbl.access-token-pat">Access token (PAT)</span> <button type="button" class="hint" tabindex="-1" aria-label="Jeton d'accès personnel GitLab, avec les scopes api et read_repository. Il sert à lire les MR et à cloner les dépôts. Stocké en local uniquement." data-tip="Jeton d'accès personnel GitLab, avec les scopes api et read_repository. Il sert à lire les MR et à cloner les dépôts. Stocké en local uniquement." data-i18n-tip="settings.tip.jeton-d-acces-personnel-gitlab"><svg class="ico"><use href="#i-info"/></svg></button> <span class="secret-row"><input form="configForm" name="access_token" type="password" autocomplete="off" placeholder="glpat-…" data-i18n-placeholder="settings.ph.glpat" /><button type="button" class="btn btn-icon btn-sm secret-copy" data-secret-url="/config/secret" data-secret-key="access_token" data-i18n-title="settings.copy-token" title="Copier" aria-label="Copier"><svg class="ico"><use href="#i-copy"/></svg></button></span></label>

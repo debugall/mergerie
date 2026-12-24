@@ -5,18 +5,19 @@
  * question libre. Il raconte cinq choses, et l'ordre EST le propos —
  *
  *   1. LE NOM        le libellé de la session et le message de commit — deux lignes courtes,
- *                    facultatives, qui ouvrent le formulaire (le commit en codage seulement) ;
+ *                    facultatives, qui OUVRENT le formulaire (le commit en codage seulement). En bas, on
+ *                    les oubliait à chaque fois : ils ne bougent plus de là ;
  *   2. QUOI          le prompt : c'est ce que l'utilisateur vient dire, et c'est là que se pose
- *                    le curseur. Le ticket Jira, qui le REMPLIT, se lit juste après ;
+ *                    le curseur. Le ticket Jira, qui le REMPLIT, le suit IMMÉDIATEMENT — rien ne
+ *                    s'intercale. Puis les pièces jointes, qui enrichissent la demande elles aussi ;
  *   3. OÙ            projets et branches, ou répertoire et dossiers (et l'avertissement
  *                    « en place », qui qualifie ce choix-là) ;
- *   4. APRÈS         ce qui change le RÉSULTAT une fois le code écrit : le vérificateur, la
- *                    convergence, l'auto-push. Puis les pièces jointes, qui sont une possibilité ;
- *   5. COMMENT       l'IA peut-elle poser une question ? Une décision qu'on prend à chaque
- *                    session, pas un réglage : elle reste sous les yeux, hors de l'accordéon ;
- *   6. QUAND         la date d'un lancement différé — vide neuf fois sur dix, mais elle change
- *                    le BOUTON qui suit (« Créer et programmer ») : elle ferme donc le parcours
- *                    principal, juste au-dessus des actions, et hors de l'accordéon ;
+ *   4. COMMENT       un groupe repliable : la connaissance jointe, l'IA peut-elle poser une question,
+ *                    planifier d'abord. Ouvert par défaut — un champ hors de vue s'oublie ;
+ *   5. APRÈS         un groupe : ce qui change le RÉSULTAT une fois le code écrit — le vérificateur,
+ *                    la chaîne, la review, la convergence, l'auto-push ;
+ *   6. QUAND         un groupe : la date d'un lancement différé, la répétition — elles changent
+ *                    le BOUTON qui suit, et ferment donc le parcours principal ;
  *   7. AVANCÉ        reprise d'une session d'agent, skills — ce qu'on ne
  *                    touche pas une fois sur dix. Regroupés et REPLIÉS par défaut : ils ne
  *                    coupent plus le parcours principal, ils le ferment, et le formulaire tient.
@@ -69,10 +70,12 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
     await ongletSessions(page, kind);
     await page.locator('#btnNewTask').click();
     await page.waitForSelector('#taskModal:not([hidden])');
+    // Les groupes se règlent au rendu suivant l'ouverture : on attend qu'ils aient lu la saveur.
+    await page.waitForFunction(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
     const vu = await page.evaluate(() => {
       const out = [];
       const cle = (el) => {
-        if (el.dataset && el.classList.contains('form-group-title')) return `groupe:${el.dataset.i18n}`;
+        if (el.classList.contains('task-groupe')) return `groupe:${el.querySelector('.task-groupe-titre').dataset.i18n}`;
         if (el.id) return el.id;
         const champ = el.querySelector('[name]');
         return champ ? champ.name : el.className;
@@ -81,7 +84,10 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
         for (const el of parent.children) {
           if (el.hidden || el.getClientRects().length === 0) continue;
           // `taskCodeChecks` n'est qu'une enveloppe (elle se masque d'un bloc hors dépôt) : on lit ce qu'elle contient.
-          if (el.id === 'codeOnlyFields' || el.id === 'taskCodeChecks') { marche(el); continue; }
+          if (el.id === 'codeOnlyFields' || el.id === 'taskCodeChecks' || el.classList.contains('task-tete')) { marche(el); continue; }
+          if (el.tagName === 'SUMMARY') continue;
+          // Un groupe : son intertitre s'il en montre un (un groupe d'une seule ligne la montre nue), puis ses lignes.
+          if (el.classList.contains('task-groupe')) { if (!el.classList.contains('task-groupe-nu')) out.push(cle(el)); marche(el); continue; }
           if (el.classList.contains('modal-actions')) continue;
           out.push(cle(el));
         }
@@ -99,12 +105,14 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'label',                         // LE NOM de la session…
       'taskCommitRow',                 // …et celui du commit : ils ouvrent le formulaire
       'prompt',                        // QUOI : ce qu'on vient dire
-      'taskJiraRow',                   // le ticket le remplit : il se lit contre lui
-      /* CE QUE L'AGENT SAIT DU DOMAINE, après la demande. La ligne Agent n'apparaît que pour une session lancée
-         depuis un agent : une session ordinaire ne la montre pas. */
-      'taskConnaissanceRow',
+      'taskJiraRow',                   // le ticket le remplit : il le suit IMMÉDIATEMENT, rien ne s'intercale
+      'taskImages',                    // les pièces jointes enrichissent la demande : après le ticket, jamais avant
       'taskSourceSwitch',              // OÙ : la source (dépôts de la forge ou dossiers locaux)…
       'taskReposWrap',                 // …puis les dépôts
+      'groupe:task.group.before',      // COMMENT l'IA travaille
+      'taskConnaissanceRow',           // ce que l'agent sait du domaine
+      'taskAskQuestionsRow',           // l'IA peut demander
+      'taskPlanFirstRow',              // …et planifier d'abord : même famille, les saveurs qui codent
       'groupe:task.group.after',       // APRÈS : les décisions qui changent le résultat
       'verifier_id',
       /* La liste des vérificateurs est vide ici (aucun ne couvre le dépôt) : elle DIT pourquoi,
@@ -120,14 +128,14 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'taskReviewAfterRow',
       'taskConvergeRow',
       'taskAutoPushRow',
-      'taskImages',                    // une possibilité, pas une étape
-      'taskAskQuestionsRow',           // COMMENT : l'IA peut demander, hors de l'accordéon
-      'taskPlanFirstRow',              // …et planifier d'abord : même famille, les saveurs qui codent
-      'taskScheduleRow',               // QUAND : lancer plus tard, juste au-dessus du bouton qu'elle renomme
+      'groupe:task.group.when',        // QUAND et avec quoi
+      'taskScheduleRow',               // lancer plus tard, au-dessus du bouton qu'elle renomme
       'taskRepeatRow',                 // …ou répéter : l'autre façon de dire quand, elle aussi renomme le bouton
       'taskAdvanced',                  // session d'agent, skills — replié
     ]);
     assert.equal(await page.evaluate(() => document.querySelector('#taskAdvanced').open), false, 'l’avancé démarre replié');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#taskForm details.task-groupe')].map((g) => g.open)), [true, true, true],
+      'les trois groupes démarrent ouverts : un champ hors de vue est un champ oublié');
     assert.deepEqual(erreurs, []);
   });
 
@@ -139,19 +147,20 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'label',                         // le message de commit attend une branche : masqué ici
       'prompt',
       'taskJiraRow',                   // le ticket remplit le prompt, hors dépôt aussi
-      'taskConnaissanceRow',           // la connaissance jointe, hors dépôt aussi
+      'taskImages',
       'taskSourceSwitch',              // la source, juste avant ce qu'elle décide
       'taskLocalWrap',
       'taskLocalWarn',
       'taskLocalBranchRow',            // la branche, facultative : les cases git la proposent si elle manque
+      'groupe:task.group.before',
+      'taskConnaissanceRow',           // la connaissance jointe, hors dépôt aussi
+      'taskAskQuestionsRow',
+      'taskPlanFirstRow',              // planifier d'abord : hors dépôt aussi, à la même place qu'en codage
       'groupe:task.group.after',
       'taskConvergeRow',
       'taskAutoPushRow',
       'taskCreateMrRow',
-      'taskImages',
-      'taskAskQuestionsRow',
-      'taskPlanFirstRow',              // planifier d'abord : hors dépôt aussi, à la même place qu'en codage
-      'taskScheduleRow',
+      'taskScheduleRow',               // seule de son groupe : elle se montre nue
       'taskAdvanced',
     ]);
     assert.equal(ordre[ordre.indexOf('taskLocalWrap') + 1], 'taskLocalWarn',
@@ -165,10 +174,12 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'label',
       'prompt',
       'taskJiraRow',
-      'taskConnaissanceRow',
-      'taskReposWrap',
       'taskImages',
+      'taskReposWrap',
+      'groupe:task.group.before',
+      'taskConnaissanceRow',
       'taskAskQuestionsRow',
+      'groupe:task.group.when',
       'taskScheduleRow',
       'taskRepeatRow',
       'taskAdvanced',
@@ -185,6 +196,63 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
        questions » reste : une question aussi peut manquer d'une précision avant de répondre. */
     // Ni date : une question ne se programme pas, on programme un travail sur des fichiers.
     assert.deepEqual(await ordreAffiche('ask'), ['label', 'prompt', 'taskImages', 'taskAskQuestionsRow']);
+    assert.deepEqual(erreurs, []);
+  });
+
+  /* LA TÊTE TIENT DANS UNE HAUTEUR D'ÉCRAN. Libellé et message de commit côte à côte, le titre et le pied collants :
+     à 900 px de haut, on voit d'un coup ce qu'on nomme, ce qu'on demande, et le bouton qui crée. */
+  test('à 900 px de haut : libellé, message de commit, prompt et « Créer » visibles sans défiler, le titre reste en haut', async () => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await ongletSessions(page, 'code');
+    await page.locator('#btnNewTask').click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    const dansLaVue = (sel) => page.locator(sel).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight;
+    });
+    for (const sel of ['#taskForm [name="label"]', '#taskForm [name="commit_message"]', '#taskPrompt', '#taskSubmit', '#taskModalTitle']) {
+      assert.equal(await dansLaVue(sel), true, `${sel} est visible sans défiler`);
+    }
+    const cote = await page.evaluate(() => {
+      const a = document.querySelector('#taskForm [name="label"]').getBoundingClientRect();
+      const b = document.querySelector('#taskForm [name="commit_message"]').getBoundingClientRect();
+      return Math.abs(a.top - b.top) < 4 && b.left > a.right;
+    });
+    assert.equal(cote, true, 'libellé et message de commit sont côte à côte');
+    // On fait défiler jusqu'en bas : le titre ne part pas.
+    await page.locator('#taskModal .modal-box').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    assert.equal(await dansLaVue('#taskModalTitle'), true, 'le titre reste collé en haut');
+    await page.locator('#taskCancel').click();
+    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
+    await page.setViewportSize({ width: 1400, height: 1000 });
+  });
+
+  /* UN GROUPE REPLIÉ DIT CE QU'IL PORTE, et le choix de le replier est retenu. Sans le résumé, replier un groupe
+     reviendrait à cacher une case cochée — exactement ce qui faisait oublier des champs. */
+  test('un groupe replié résume ce qui y est choisi, reste replié à la réouverture, et se rouvre d’un clic', async () => {
+    await ongletSessions(page, 'code');
+    await page.locator('#btnNewTask').click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    const avant = page.locator('#taskGrpAvant');
+    const plan = page.locator('#taskForm [name="plan_first"]');
+    if (!(await plan.isChecked())) await plan.click();
+    await page.waitForFunction(() => document.querySelector('#taskForm [name="plan_first"]').checked);
+    await avant.locator('summary').click();
+    await page.waitForFunction(() => !document.querySelector('#taskGrpAvant').open
+      && /Planifier d’abord|Planifier d'abord/.test(document.querySelector('#taskGrpAvant .task-groupe-resume').textContent));
+    assert.equal(await plan.isVisible(), false, 'replié, la case n’est plus à l’écran — le résumé la dit');
+    await page.locator('#taskCancel').click();
+    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
+    // Rouverte : le groupe est resté replié (choix retenu), les deux autres ouverts.
+    await page.locator('#btnNewTask').click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    await page.waitForFunction(() => !document.querySelector('#taskGrpAvant').open && document.querySelector('#taskGrpAvant .task-groupe-resume').textContent.length > 0);
+    assert.deepEqual(await page.evaluate(() => ['taskGrpApres', 'taskGrpQuand'].map((id) => document.querySelector(`#${id}`).open)), [true, true]);
+    await avant.locator('summary').click();
+    await page.waitForFunction(() => document.querySelector('#taskGrpAvant').open && document.querySelector('#taskGrpAvant .task-groupe-resume').textContent === '');
+    assert.equal(await plan.isVisible(), true);
+    await page.locator('#taskCancel').click();
+    await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
     assert.deepEqual(erreurs, []);
   });
 });

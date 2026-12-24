@@ -17,7 +17,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
-const { briefToutDeplie } = require('./helpers/brief');
+const { briefToutDeplie, ouvrirBrief, fermerBrief } = require('./helpers/brief');
 const registres = require('./helpers/mock-registres');
 
 const { dispo } = navigateurDispo();
@@ -176,11 +176,11 @@ describe('Contrôle au registre des dépendances ajoutées', () => {
       await page.keyboard.press('Escape');
       await panneau.waitFor({ state: 'detached' });
 
-      await page.locator('nav button[data-tab="notes"]').click();
-      await page.locator('#tab-notes .subnav button[data-nsub="today"]').click();
+      await ouvrirBrief(page);
       const ligne = page.locator('#briefBox [data-brief-deps]').first();
       await ligne.waitFor({ state: 'visible' });
       assert.match(await ligne.innerText(), /\+2 (dépendances|dependencies) · 1 (inconnue|unknown)/);
+      await fermerBrief(page);
 
       await page.locator('nav button[data-tab="task"]').click();
       await page.locator(`#taskList .task-row[data-task="${taskId}"] .targets-toggle`).click();

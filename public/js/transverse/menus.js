@@ -52,10 +52,8 @@ async function refreshCounts() {
        n'ont pas été lues, l'autre lesquelles méritent d'être lues en premier. */
     const bas = $('#navLowScores');
     if (bas) {
-      const n = s.lowScores || 0;
-      bas.textContent = n;
-      bas.hidden = !n;
-      bas.title = tr('nav.low-scores', { n, count: n });
+      bas.dataset.faibles = s.lowScores || 0;
+      majPastilleReviews();
     }
     /* AGENTS : ce qui attend une relecture. Le badge existait dans le menu et n'était jamais
        rempli — donc jamais visible. Une carte de connaissance refaite pendant la nuit attendait
@@ -84,6 +82,7 @@ const PASTILLES = [
   ['nav.agents', 'shortcuts.badge.agents'],
   ['nav.notes', 'shortcuts.badge.notes'],
   ['nav.jira', 'shortcuts.badge.jira'],
+  ['nav.chantiers', 'shortcuts.badge.chantiers'],
 ];
 /* ---------- La barre de menus : ordre et visibilité ----------
    Préférence de ce NAVIGATEUR, comme le thème et la densité : c'est un arrangement d'écran,
@@ -357,3 +356,26 @@ $('#sidebarToggle') && $('#sidebarToggle').addEventListener('click', () => {
   if (v !== null) appliquerSidebar(v === '1');
 })();
 
+/* LA PASTILLE ORANGE DE REVIEWS = TOUT CE QUI Y ATTEND UN GESTE DE TOI. Elle ne comptait que les rapports faibles ;
+   les remarques rédigées jamais envoyées et les merge requests dormantes n'étaient dites que par le brief — qu'on
+   n'ouvre pas : on regarde les nombres du menu. Trois sources, une somme : les compteurs (rapports faibles) et la
+   lecture légère du brief (brouillons, dormantes) écrivent chacune leur part sur l'élément, et la bulle détaille. */
+function majPastilleReviews(parts) {
+  const bas = $('#navLowScores');
+  if (!bas) return;
+  if (parts) { bas.dataset.brouillons = parts.brouillons || 0; bas.dataset.dormantes = parts.dormantes || 0; }
+  const f = Number(bas.dataset.faibles) || 0;
+  const b = Number(bas.dataset.brouillons) || 0;
+  const d = Number(bas.dataset.dormantes) || 0;
+  const n = f + b + d;
+  bas.textContent = n;
+  bas.hidden = !n;
+  const bulle = [
+    f ? tr('nav.low-scores', { n: f, count: f }) : '',
+    b ? tr('nav.reviews.brouillons', { n: b, count: b }) : '',
+    d ? tr('nav.reviews.dormantes', { n: d, count: d }) : '',
+  ].filter(Boolean).join(' · ');
+  bas.dataset.tip = bulle;
+  bas.title = '';
+  bas.setAttribute('aria-label', bulle);
+}

@@ -6,8 +6,17 @@
 .modal-reduire { display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; padding: 0; margin: -6px -6px 0 0; border-radius: var(--radius);
   background: var(--panel); border: 1px solid transparent; color: var(--muted); cursor: pointer; }
-.modal-reduire:hover { border-color: var(--line); background: var(--panel2); color: var(--text); }
-.modal-reduisible > h3:first-of-type { padding-right: 30px; }
+.modal-reduire:hover, .modal-fermer:hover { border-color: var(--line); background: var(--panel2); color: var(--text); }
+.modal-fermer { display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; margin: -6px -6px 0 0; border-radius: var(--radius);
+  background: var(--panel); border: 1px solid transparent; color: var(--muted); cursor: pointer; }
+.modal-reduire + .modal-fermer { margin-left: 8px; }
+.modal-reduisible > h3:first-of-type, .modal-fermable > h3:first-of-type { padding-right: 64px; }
+/* LE TITRE RESTE EN HAUT, et les deux boutons sont posés dessus : sans cela ils flottaient sur le contenu qui
+   défilait. Vaut pour les boîtes ordinaires (marge intérieure de 18 px, titre juste après la rangée d'outils). */
+.modal-box:not(.pl-fenetre) > .modal-outils + h3 { position: sticky; top: -18px; z-index: 1;
+  margin: -18px -18px var(--s-3); padding: 14px 76px 10px 18px; background: var(--panel); }
+.modal-box.chantier-form > .modal-outils { margin-bottom: -10px; }
 
 .modal-box textarea { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 10px; font: inherit; margin: 8px 0; }
 /* JOINDRE UN FICHIER EST UNE POSSIBILITÉ, PAS UNE ÉTAPE. C'était une zone pointillée de

@@ -288,10 +288,11 @@ describe('Cockpit et « Lancer ma journée »', () => {
     });
     after(async () => { if (navigateur) await navigateur.close(); });
 
-    test('la Supervision est le dernier sous-onglet de Dev IA', async () => {
+    test('la Supervision est le premier sous-onglet de Dev IA, sous un œil et non un ▶', async () => {
       const ordre = await page.$$eval('#tab-task .subnav > button', (bs) => bs.map((b) => b.dataset.vue || b.dataset.kind));
-      assert.equal(ordre[0], 'code');
-      assert.equal(ordre.at(-1), 'cockpit');
+      assert.equal(ordre[0], 'cockpit');
+      assert.equal(ordre[1], 'code');
+      assert.equal(await page.locator('#tab-task .subnav [data-vue="cockpit"] use').getAttribute('href'), '#i-eye');
       assert.equal((await page.locator('#tab-task .subnav [data-vue="cockpit"]').innerText()).trim(), 'Supervision');
     });
 

@@ -187,7 +187,7 @@ describe('Transverse — la palette de commandes', { skip: dispo ? false : MSG_N
     assert.equal(choisie, libelles[1], 'deux fois bas, une fois haut : la deuxième ligne');
     await page.locator('#paletteInput').press('Enter');
     await page.waitForSelector('#paletteModal', { state: 'hidden' });
-    const attendu = { 'Notes — brief du jour': '#notesSubToday', 'Notes — todos': '#notesSubTodos', 'Notes — pages': '#notesSubPages' }[choisie];
+    const attendu = { 'Notes — brief du jour': '#briefModal', 'Notes — todos': '#notesSubTodos', 'Notes — pages': '#notesSubPages' }[choisie];
     assert.ok(attendu, `ligne inattendue : ${choisie}`);
     await page.waitForSelector(`${attendu}:not([hidden])`);
   });
@@ -207,11 +207,11 @@ describe('Transverse — la palette de commandes', { skip: dispo ? false : MSG_N
 
   const NAVIGATION = [
     ['Aller aux reviews', '#tab-review.active'],
-    ['Reviews — à traiter', '#tab-review.active .segmented [data-seg="to_review"].active'],
-    ['Reviews — reviewées', '#tab-review.active .segmented [data-seg="reviewed"].active'],
+    ['Reviews — à reviewer', '#tab-review.active .segmented [data-seg="to_review"].active'],
+    ['Reviews — à décider', '#tab-review.active .segmented [data-seg="reviewed"].active'],
     ['Reviews — traitées', '#tab-review.active .segmented [data-seg="done"].active'],
     ['Aller à Dev IA', '#tab-task.active'],
-    ['Notes — brief du jour', '#tab-notes.active #notesSubToday:not([hidden])'],
+    ['Notes — brief du jour', '#briefModal:not([hidden]) #briefBox'],
     ['Notes — todos', '#tab-notes.active #notesSubTodos:not([hidden])'],
     ['Notes — pages', '#tab-notes.active #notesSubPages:not([hidden])'],
     ['Aller à Jira', '#tab-jira.active'],

@@ -13,6 +13,7 @@ const path = require('node:path');
 const {
   startApp, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -63,7 +64,7 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.equal(cree.plan_first, 1, 'cochée à l’écran, retenue en base');
     ltId = cree.id;
 
-    await page.locator(`#taskList [data-local="${ltId}"] [data-ledit="${ltId}"]`).click();
+    await cliquerAction(page.locator(`#taskList [data-local="${ltId}"] [data-ledit="${ltId}"]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     assert.equal(await page.locator('#taskForm [name="plan_first"]').isChecked(), true, 'relue à l’édition');
     await page.locator('#taskForm [name="plan_first"]').uncheck();

@@ -156,16 +156,32 @@ describe('Modales : le clic sur le fond', { skip: dispo ? false : 'chromium abse
     await page.locator('#toasts .toast-msg', { hasText: 'Échap' }).first().waitFor({ state: 'visible' });
   });
 
-  test('Échap et Annuler ferment, saisie ou pas : le refus ne piège personne', async () => {
+  /* ÉCHAP NE JETTE PLUS LA SAISIE : il range la fenêtre dans le menu, d'où elle revient telle quelle. Le refus du clic
+     au fond ne piège toujours personne — « Annuler » et « × » ferment pour de bon, saisie ou pas. */
+  test('Échap range une fenêtre où l’on a écrit ; Annuler et « × » la ferment, saisie ou pas', async () => {
     await ouvrir();
-    await ecrire('à jeter');
+    await ecrire('à garder');
     await page.keyboard.press('Escape');
-    assert.equal(await ouverte(), false, 'Échap est un geste délibéré, lui');
-
-    await ouvrir();
-    await ecrire('à jeter aussi');
+    await page.waitForSelector('#modalDock [data-dock-open="taskModal"]');
+    assert.equal(await ouverte(), false, 'elle quitte l’écran…');
+    await page.locator('#modalDock [data-dock-open="taskModal"]').click();
+    await page.waitForSelector('#taskModal:not([hidden])');
+    assert.equal(await page.locator('#taskModal textarea[name="prompt"]').inputValue(), 'à garder', '…et revient avec son texte');
     await page.locator('#taskCancel').click();
     assert.equal(await ouverte(), false);
+    await page.locator('#modalDock').waitFor({ state: 'hidden' });
+
+    await ouvrir();
+    await ecrire('à jeter');
+    await page.locator('#taskModal .modal-fermer').click();
+    assert.equal(await ouverte(), false, '« × » ferme sans garder');
+    await page.locator('#modalDock').waitFor({ state: 'hidden' });
+
+    // Vierge, elle se ferme d'un Échap comme avant : rien à ranger.
+    await ouvrir();
+    await page.keyboard.press('Escape');
+    assert.equal(await ouverte(), false);
+    assert.equal(await page.locator('#modalDock').isHidden(), true);
   });
 
   test('filtrer une liste ne compte pas comme une saisie', async () => {
@@ -249,7 +265,7 @@ describe('Modales : le clic sur le fond', { skip: dispo ? false : 'chromium abse
     const { x, y } = await coinDuFond();
     await page.mouse.click(x, y);
     assert.equal(await ouverte(), true, 'une fenêtre reprise protège sa saisie comme avant');
-    await page.keyboard.press('Escape');
+    await page.locator('#taskModal .modal-fermer').click();   // Échap la rangerait de nouveau : on la ferme
   });
 
   /* LE BOUTON EST PARTOUT OÙ IL DOIT ÊTRE, ET NULLE PART AILLEURS. Il n'est écrit dans
@@ -327,7 +343,7 @@ describe('Modales : le clic sur le fond', { skip: dispo ? false : 'chromium abse
   test('la modale rouverte repart vierge', async () => {
     await ouvrir();
     await ecrire('resté d’une fois précédente');
-    await page.keyboard.press('Escape');
+    await page.locator('#taskModal .modal-fermer').click();   // Échap la rangerait : on la FERME
     await ouvrir();
     const { x, y } = await coinDuFond();
     await page.mouse.click(x, y);

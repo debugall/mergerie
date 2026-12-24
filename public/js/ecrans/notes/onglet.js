@@ -6,7 +6,7 @@
    déterministe : aucun appel IA, aucun token — le brief doit s'afficher instantanément à
    l'ouverture, avant même le premier café. */
 const NOTES = {
-  sub: 'today',
+  sub: 'todos',
   /* C6 — LE SEUL FILTRE QUOTIDIEN DE L'APPLICATION QUI REPARTAIT À ZÉRO. Reviews, Docker,
      Git et les plugins retiennent le leur ; celui des todos revenait à « À faire » à chaque
      visite, y compris pour qui vit dans « Faites » en fin de semaine. Mémoire de navigateur :
@@ -20,18 +20,16 @@ const NOTES = {
   affichees: [],        // la liste RÉELLEMENT à l'écran (le filtre courant), pour l'édition
 };
 
-const NOTES_SUBS = { today: 'notesSubToday', todos: 'notesSubTodos', pages: 'notesSubPages', periode: 'notesSubPeriode' };
+const NOTES_SUBS = { todos: 'notesSubTodos', pages: 'notesSubPages' };
 
 function showNotesSub(sub) {
-  NOTES.sub = NOTES_SUBS[sub] ? sub : 'today';
+  NOTES.sub = NOTES_SUBS[sub] ? sub : 'todos';   // « today », « periode » d'un ancien stockage : les todos
   $$('#tab-notes .subnav button').forEach((b) => b.classList.toggle('active', b.dataset.nsub === NOTES.sub));
   Object.entries(NOTES_SUBS).forEach(([k, id]) => { const el = $(`#${id}`); if (el) el.hidden = k !== NOTES.sub; });
   try { localStorage.setItem('mergerie_notes_sub', NOTES.sub); } catch { /* stockage indisponible */ }
   if (NOTES.sub !== 'pages') viderPageSave();
-  if (NOTES.sub === 'today') loadBrief();
   if (NOTES.sub === 'todos') loadTodos();
   if (NOTES.sub === 'pages') loadPages();
-  if (NOTES.sub === 'periode') loadPeriode();
 }
 $$('#tab-notes .subnav button').forEach((b) => b.addEventListener('click', () => showNotesSub(b.dataset.nsub)));
 

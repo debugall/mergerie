@@ -64,6 +64,9 @@ const mentionsConfig = () => $$('#configInfo, #configInfoGeneral, #configInfoMr,
 function marquerConfig(sale) {
   configSale = sale;
   for (const b of boutonsConfig()) b.classList.toggle('is-dirty', sale);
+  /* La barre suit de section en section : c'est elle qui dit, partout, qu'il reste quelque chose à enregistrer. */
+  const barre = $('#reglagesBarre');
+  if (barre) barre.hidden = !sale;
   for (const m of mentionsConfig()) {
     if (sale) { m.textContent = tr('settings.unsaved'); m.classList.add('form-info-dirty'); }
     else if (m.classList.contains('form-info-dirty')) { m.textContent = ''; m.classList.remove('form-info-dirty'); }

@@ -232,3 +232,28 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .task-agent-ligne #taskAgentBox, .task-connaissance-row #taskConnaissanceBox { flex: 1; min-width: 0; max-width: 420px; }
 .task-agent-row .field-note, .task-connaissance-row .field-note { flex-basis: 100%; margin: 0; }
 .task-connaissance-suggestion { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.session-pick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font-size: var(--fs-xs); }
+
+/* ---- La carte de session après son rendu (js/ecrans/sessions/cartes.js) ---- */
+
+/* ---- La fenêtre de session : tête, titre collant, groupes repliables (js/ecrans/sessions/groupes.js) ---- */
+/* Le titre reste en haut pendant qu'on fait défiler, comme le pied l'est déjà : on sait toujours ce qu'on crée. */
+#taskModal .task-modale-titre { position: sticky; top: -18px; z-index: 1; margin: -18px -18px var(--s-3); padding: 14px 48px 10px 18px;
+  background: var(--panel); border-bottom: 1px solid var(--line); }
+/* Libellé et message de commit côte à côte quand la fenêtre est large : la demande remonte d'une ligne, et les
+   deux restent en tête — c'est là qu'on ne les oublie pas. */
+.task-tete { display: flex; flex-direction: column; gap: 0; }
+.task-tete > label { flex: 1 1 0; min-width: 0; }
+@media (min-width: 1100px) { .task-tete { flex-direction: row; gap: var(--s-4); } }
+.task-groupe { border: 1px solid var(--line); border-radius: var(--radius); padding: 0 var(--s-3); margin: var(--s-3) 0; }
+.task-groupe[open] { padding-bottom: var(--s-3); }
+.task-groupe > summary { display: flex; align-items: baseline; gap: var(--s-3); padding: var(--s-2) 0; cursor: pointer; list-style: none; }
+.task-groupe > summary::-webkit-details-marker { display: none; }
+.task-groupe > summary::before { content: '▸'; color: var(--muted); font-size: var(--fs-xs); }
+.task-groupe[open] > summary::before { content: '▾'; }
+.task-groupe-titre { font-size: var(--fs-xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: .3px; color: var(--muted); white-space: nowrap; }
+.task-groupe-resume { font-size: var(--fs-xs); color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Une seule ligne dans le groupe : elle se montre nue, sans cadre ni titre à replier. */
+.task-groupe.task-groupe-nu { border: 0; padding: 0; margin: 0; }
+.task-groupe.task-groupe-nu > summary { display: none; }

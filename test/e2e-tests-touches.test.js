@@ -15,7 +15,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
-const { briefToutDeplie } = require('./helpers/brief');
+const { briefToutDeplie, ouvrirBrief, fermerBrief } = require('./helpers/brief');
 
 const { dispo } = navigateurDispo();
 
@@ -193,8 +193,7 @@ describe('Tests touchés par une merge request', () => {
     });
 
     test('le brief liste la MR sans test et mène à sa carte ; la ligne de session dit « 0 test modifié »', async () => {
-      await page.locator('nav button[data-tab="notes"]').click();
-      await page.locator('#tab-notes .subnav button[data-nsub="today"]').click();
+      await ouvrirBrief(page);
       const sec = page.locator('#briefBox .brief-sec').filter({ has: page.locator('h3', { hasText: /sans test|without tests/ }) });
       await sec.waitFor({ state: 'visible' });
       const ligne = sec.locator('[data-brief-notest]').first();

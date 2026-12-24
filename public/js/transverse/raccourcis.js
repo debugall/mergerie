@@ -59,6 +59,7 @@ function openShortcuts() {
   m.hidden = false;
 }
 $('#footerHelp') && $('#footerHelp').addEventListener('click', openShortcuts);
+$('#sidebarAide') && $('#sidebarAide').addEventListener('click', openShortcuts);
 $('#shortcutsClose') && $('#shortcutsClose').addEventListener('click', () => { $('#shortcutsModal').hidden = true; });
 fermerAuFond('#shortcutsModal', () => { $('#shortcutsModal').hidden = true; }, { salissable: false });
 

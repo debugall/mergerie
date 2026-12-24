@@ -85,12 +85,14 @@
 .secret-row input { flex: 1; min-width: 0; }
 .secret-copy.copied { color: var(--ok); border-color: var(--ok); }
 
-/* LA BARRE « ENREGISTRER » de Réglages → Sessions IA : un seul bouton pour tout l'onglet, collé au bas de l'écran pendant le défilement. */
+/* LA BARRE « ENREGISTRER » de Réglages → Sessions IA : un seul bouton pour tout l'onglet, collé au bas de l'écran pendant le défilement.
+   « Au bas de l'écran » s'arrête AU-DESSUS du bandeau fixe : à `bottom: 0`, il recouvrait les deux tiers
+   du bouton. Bandeau masqué, `--footer-h` vaut 0 et la barre redescend. */
 .reglages-barre-enregistrer {
-  position: sticky; bottom: 0; z-index: 5;
+  position: sticky; bottom: var(--footer-h); z-index: 5;
   display: flex; align-items: center; gap: 12px;
   margin-top: 18px; padding: 10px 0;
-  background: var(--bg); border-top: 1px solid var(--border);
+  background: var(--bg); border-top: 1px solid var(--line);
 }
 
 /* ---------- Merge Request : « Emporter le reviewer », une section à part sous le formulaire ---------- */
@@ -111,3 +113,24 @@
 .reglages-sem-ligne input { flex: 1; min-width: 0; }
 .reglages-sem-ko { color: var(--red-text); }
 .reglages-sem-avert { color: var(--amber-text); }
+
+/* ---------- Le filtre du menu, la règle d'enregistrement et la barre des modifications (S-08) ---------- */
+.reglages-filtre { width: 100%; margin: 0 0 var(--s-3); padding: 6px 10px; font-size: var(--fs-sm); }
+.reglages-filtre-rien { margin: 0 0 var(--s-3); font-size: var(--fs-xs); }
+.reglages-menu .filtre-cache { display: none !important; }
+.reglages-regle { margin: var(--s-4) 0 0; font-size: var(--fs-xs); max-width: 78ch; }
+/* Collée sous l'en-tête : les barres « Enregistrer » de certaines sections collent en bas, celle-ci ne les croise pas. */
+.reglages-barre-sale {
+  position: sticky; top: var(--header-h, 56px); z-index: 7;
+  display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap;
+  margin-top: var(--s-3); padding: 8px 12px;
+  background: var(--panel2); border: 1px solid var(--amber); border-radius: var(--r-md);
+}
+.reglages-barre-sale[hidden] { display: none; }
+.reglages-barre-texte { font-weight: var(--fw-sem); margin-right: auto; }
+.reglages-titre-groupe { margin: var(--s-5) 0 0; padding-top: var(--s-4); border-top: 1px solid var(--line);
+  font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.reglages-titre-groupe:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Les deux cases d'une rangée de dépôt tiennent sur UNE ligne : « récupérer les MR » se coupait en deux dans chaque rangée. */
+.repo-case { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex: none; }

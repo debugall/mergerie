@@ -17,6 +17,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -171,7 +172,7 @@ describe('Lancer plus tard : sessions et suivis programmés', { skip: dispo ? fa
 
   test('l’édition relit la date et l’enregistre avec le reste', async () => {
     await aller('code');
-    await page.locator(`${carte(ids.code)} [data-tedit]`).click();
+    await cliquerAction(page.locator(`${carte(ids.code)} [data-tedit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     assert.equal(await page.locator('#taskScheduleDate').inputValue(), '', 'plus de date après la croix');
     assert.equal(await page.locator('#taskScheduleTime').inputValue(), '', 'plus d’heure après la croix');
@@ -180,7 +181,7 @@ describe('Lancer plus tard : sessions et suivis programmés', { skip: dispo ? fa
     await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
     await attendreServeur(async () => (await session(ids.code)).scheduled_at === DATE_ISO, 'la date posée à l’édition est enregistrée');
     // Rouverte, la modale montre la date ; enregistrer sans y toucher la laisse en place.
-    await page.locator(`${carte(ids.code)} [data-tedit]`).click();
+    await cliquerAction(page.locator(`${carte(ids.code)} [data-tedit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     assert.equal(await page.locator('#taskScheduleDate').inputValue(), DATE_JOUR);
     assert.equal(await page.locator('#taskScheduleTime').inputValue(), DATE_HEURE);

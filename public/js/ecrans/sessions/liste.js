@@ -238,7 +238,7 @@ function renderFiltreProprio() {
   box.hidden = !(partageEtMoi && partageEtMoi.partage);
   if (box.hidden) return;
   const opts = [['toutes', 'session.filter.all'], ['miennes', 'session.filter.mine'], ['equipe', 'session.filter.team']];
-  box.innerHTML = opts.map(([v, k]) => `<button type="button" class="chip${filtreProprio === v ? ' active' : ''}" data-task-proprio="${v}">${esc(tr(k))}</button>`).join('');
+  box.innerHTML = opts.map(([v, k]) => `<button type="button" class="chip${filtreProprio === v ? ' active' : ''}" aria-pressed="${filtreProprio === v ? 'true' : 'false'}" data-task-proprio="${v}">${esc(tr(k))}</button>`).join('');
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-task-proprio]');
@@ -259,7 +259,7 @@ function renderFiltreSource(montrer) {
   box.hidden = !montrer;
   if (box.hidden) return;
   const opts = [['toutes', 'task.source.all'], ['forge', 'task.source.forge'], ['local', 'task.source.local']];
-  box.innerHTML = opts.map(([v, k]) => `<button type="button" class="chip${filtreSource === v ? ' active' : ''}" data-task-source="${v}">${esc(tr(k))}</button>`).join('');
+  box.innerHTML = opts.map(([v, k]) => `<button type="button" class="chip${filtreSource === v ? ' active' : ''}" aria-pressed="${filtreSource === v ? 'true' : 'false'}" data-task-source="${v}">${esc(tr(k))}</button>`).join('');
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-task-source]');

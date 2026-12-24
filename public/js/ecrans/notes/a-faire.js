@@ -17,6 +17,8 @@ function majAFaire(d) {
   btn.classList.toggle('notes-afaire-actif', n > 0);
   btn.setAttribute('aria-label', n ? tr('notes.afaire.n', { n, count: n }) : tr('notes.afaire.none'));
   if (!$('#aFairePanel').hidden) rendreAFaire();
+  // Le menu dit la même chose que le brief : ce qui attend dans Reviews s'ajoute à sa pastille orange.
+  majPastilleReviews({ brouillons: (d && d.drafts || []).length, dormantes: (d && d.stale_mrs || []).length });
 }
 
 async function chargerAFaire() {
@@ -48,7 +50,7 @@ function fermerAFaire() {
 
 $('#aFaireBtn').addEventListener('click', () => { if ($('#aFairePanel').hidden) ouvrirAFaire(); else fermerAFaire(); });
 $('#aFairePanel').addEventListener('click', (e) => {
-  if (e.target.closest('[data-afaire-brief]')) { fermerAFaire(); navTab('notes'); showNotesSub('today'); return; }
+  if (e.target.closest('[data-afaire-brief]')) { fermerAFaire(); ouvrirBrief(); return; }
   /* Un geste qui MÈNE ailleurs (ouvrir, répondre, reviewer) referme le panneau ; écarter une ligne,
      cocher une todo ou la reporter le laisse ouvert — la liste se recale sur place. */
   if (e.target.closest('[data-brief-hide], [data-todo-check], .todo-snooze, [data-snooze]')) return;

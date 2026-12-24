@@ -39,12 +39,9 @@
     if (!(c.gitlab_url && c.access_token)) { atterrir(); return; }
     marquerBriefVu();
     if (lienObjet) return;
-    tab = 'notes';
+    /* Le brief du matin ne déplace plus : on atterrit là où l'on était, et sa fenêtre s'ouvre par-dessus. */
     atterrir();
-    /* APRÈS le clic, et pas avant : ouvrir l'onglet appelle `loadNotes()`, qui restaure le
-       dernier sous-onglet consulté. On atterrirait donc sur Pages ou Todos — alors que ce
-       qu'on vient chercher, une fois par jour, est précisément le brief. */
-    showNotesSub('today');
+    ouvrirBrief();
   }).catch(atterrir);   // configuration illisible : on ne bloque jamais le démarrage
 })();
 rafraichirDemarrage();
@@ -87,6 +84,11 @@ document.addEventListener('keydown', (e) => {
   const open = $$('.modal').filter((m) => !m.hidden).pop();
   if (!open) return;
   e.preventDefault();
+  /* ÉCHAP NE JETTE PAS UNE SAISIE. Le clic au fond d'une fenêtre où l'on a écrit est refusé ; Échap, lui, la
+     fermait et emportait le texte. Il la RANGE dans le menu, d'où elle se reprend telle quelle : fermer sans
+     garder reste un geste explicite (« Annuler », « × »). Une fenêtre vierge se ferme comme avant. */
+  const reduire = open.dataset.saisi ? open.querySelector('.modal-box > .modal-outils > .modal-reduire') : null;
+  if (reduire) { reduire.click(); toast(tr('ui.modal.reduite')); return; }
   /* Certaines modales rendent une PROMESSE (choix d'un vérificateur, confirmation) : les
      masquer sans passer par leur bouton d'annulation laisse l'appelant en attente pour
      toujours — le bouton qui a ouvert la modale reste alors en chargement, indéfiniment.
@@ -95,3 +97,5 @@ document.addEventListener('keydown', (e) => {
   if (cancel) cancel.click(); else open.hidden = true;
 });
 
+/* « × » sur les fenêtres qui ne se réduisent pas : toutes les modales sont déclarées à ce point. */
+poserBoutonsFermer();

@@ -830,7 +830,7 @@ describe('Live — direct et veille, zone par zone', () => {
       await scene('entonnoir');
       assert.equal(await page.locator('#liveReplayTitre').textContent(), 'Où en sont les merge requests');
       assert.deepEqual(await page.locator('#liveReplay .live-etage').allTextContents().then((xs) => xs.map((x) => x.trim())),
-        ['1à traiter', '0reviewées', '1traitées']);
+        ['1à reviewer', '0à décider', '1traitées']);
       assert.equal(await page.locator('#liveReplay .live-scenes-pts .live-pt').count(), 5, 'un segment par scène : replay, entonnoir, taux de vert, la semaine, le circuit');
       assert.equal(await page.locator('#liveReplay .live-scenes-pts .live-pt.is-fait').count(), 1, 'le replay, passé, est plein');
       // Le segment de la scène en cours se remplit du temps qui passe.
@@ -987,17 +987,18 @@ describe('Live — direct et veille, zone par zone', () => {
       await page.locator('#liveVue').waitFor({ state: 'hidden' });
     });
 
-    test('le voyant de l’en-tête s’allume quand un job tourne, et s’éteint ensuite', async () => {
-      assert.equal(await page.locator('#liveBtn.running').count(), 0, 'rien ne tourne : éteint');
-      /* Un vrai job d'agent prendrait des minutes : on fait dire à `/api/status` (relu toutes les 5 s)
-         qu'un job tourne, et l'on attend que le voyant le montre. */
+    /* Le bouton portait un voyant vert dès qu'un job tournait : il redisait, à un bouton d'écart, le compteur
+       d'« Activité ». Le Live ouvre un écran, il n'annonce rien. */
+    test('le bouton de l’en-tête n’a pas de voyant : un job qui tourne ne le change pas', async () => {
       await page.route('**/api/status', async (route) => {
         const r = await route.fetch();
-        await route.fulfill({ response: r, json: { ...(await r.json()), running: true } });
+        await route.fulfill({ response: r, json: { ...(await r.json()), running: true, tasksEnCours: 1 } });
       });
-      await page.locator('#liveBtn.running').waitFor({ timeout: 20000 });
+      // L'état relu est bien arrivé à l'écran : le compteur d'Activité le montre, lui.
+      await page.locator('#activiteBtn.running').waitFor({ timeout: 20000 });
+      assert.equal(await page.locator('#liveBtn.running, #liveBtn .live-btn-point').count(), 0);
       await page.unroute('**/api/status');
-      await page.locator('#liveBtn:not(.running)').waitFor({ timeout: 20000 });
+      await page.locator('#activiteBtn:not(.running)').waitFor({ timeout: 20000 });
     });
 
     /* Placé en dernier : ses reviews et sa merge request changeraient les scènes et fiches de veille

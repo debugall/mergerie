@@ -12,6 +12,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { ouvrirBrief, fermerBrief } = require('./helpers/brief');
 
 const { dispo } = navigateurDispo();
 
@@ -99,9 +100,7 @@ describe('Ce qui m’attend : une liste, quatre écrans', () => {
       await aToi.locator(`[data-cockpit-explore="${explo.id}"].is-plan`).waitFor();
       assert.equal((await aToi.locator('h3 .seg-count').textContent()).trim(), '2');
 
-      await page.locator('nav button[data-tab="notes"]').click();
-      await page.waitForSelector('#tab-notes.active');
-      await page.locator('#tab-notes .subnav button[data-nsub="today"]').click();
+      await ouvrirBrief(page);
       await page.waitForFunction((id) => !!document.querySelector(`#briefBox [data-brief-session="${id}"][data-brief-kind="code"]`), code.id);
       assert.ok(await page.locator(`#briefBox [data-brief-session="${explo.id}"][data-brief-kind="explore"]`).count(), 'l’exploration aussi');
 

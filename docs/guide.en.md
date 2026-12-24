@@ -63,7 +63,7 @@ The bar **collapses to icons** from a button at the foot of the column (the choi
 collapses on its own below 1100 px wide.
 Badges show **work waiting**, not totals (MRs to review, sessions not yet run). The **Reviews** tab carries
 two: the blue one counts merge requests **to review**, the orange one counts **reports scored under 7/10
-that still await a decision**. The second tells you which to read first; it only counts the *Reviewed*
+that still await a decision**. The second tells you which to read first; it only counts the *To decide*
 stage, so marking a merge request as done brings it back down — a counter that never goes down soon stops
 being looked at.
 The **Notes** tab carries two as well: the **red** one counts what presses — todos **overdue** or at **high
@@ -72,7 +72,7 @@ the red one says what it is made of, because it does not read off the “High”
 whose due date has passed asks just as much, and lateness is exactly what gets forgotten.
 
 ### Reviews
-The three stages of one merge request, behind a segmented filter — **To review · Reviewed · Done** — with a
+The three stages of one merge request, behind a segmented filter — **To review · To decide · Done**, then the **Period** view (catching up on a date window) — with a
 shared search (title, author, project, ticket, number: "!260").
 **"Done" is personal**: marking a merge request done only takes it out of YOUR queue. With a shared data
 repository, the review, its score and a re-review request travel; "done" stays on your workstation, and anyone
@@ -221,7 +221,7 @@ the brief; the badge changes neither the score, nor the verdict, nor the ranking
 `Merge`. One setting, under *Settings → Merge Request → Discovery*.
 
 **And a month later, the tool tells you whether a green report held: `touched up by !230 · 3 d · 23
-lines`.** On the card of a **merged** merge request (*Reviewed* or *Done* stage) and in the header of its
+lines`.** On the card of a **merged** merge request (*To decide* or *Done* stage) and in the header of its
 report, a discreet badge says that **another merge request merged within the next N days** (30 by
 default) **rewrote code it had introduced** — a git fact, never a verdict of the tool: for each hunk of
 the second one's diff, the removed lines existed in its base, `git blame` gives the commit that wrote
@@ -745,7 +745,7 @@ overridden at launch**. A
   not create one for this). When it cannot tell — no clone, a commit rewritten by a rebase, an MR outside
   its target — nothing shows, rather than a wrong `not tagged yet`. A cherry-pick onto a release branch is
   not recognised (its SHA changes). A tag says the code is **released**, not that it is **deployed**.
-- **Filter by score colour.** Under *Reviewed* and *Done*, four checkboxes above the list — green
+- **Filter by score colour.** Under *To decide* and *Done*, four checkboxes above the list — green
   (≥ 7/10), amber (4 to 6.9), red (< 4) and **`— no score`** — **combine**: “show me the red and the amber ones” is two clicks,
   and each carries the number of merge requests it will bring up. The choice is remembered between visits;
   unticking the last box brings everything back, rather than leaving an empty list with no way out. The
@@ -1246,7 +1246,7 @@ round says on the timeline and the card whether it **pushed a commit** (its shor
 **The chain on the card** reads top to bottom. First the status, **one sentence** — what is running (“unitaires on
 branch · attempt 2”, “The session is diagnosing…”) or what is waiting for you (“unitaires is red on the base: repair
 it…”) — and the actions, only one in blue. Then **one line per verifier** (base, branch, with the tests), the
-diagnosis below it only when it explains a current red. Then the tests: **`To do`** gathers what needs your eyes
+diagnosis below it only when it explains a current red. Then the tests: **`Worth a look`** gathers what needs your eyes
 (review the tests commit, an existing test changed, code touched at the tests step), each with its diff; `Asked /
 Written` lists each file as *new*, *modified* or *deleted*. Last, **`History`**, folded: the diagnoses, fixes and
 updates with the base already concluded, dated. A branch that turned green again no longer leaves the timeline's
@@ -1681,7 +1681,7 @@ with the ticket.
   notification warns you); you answer from the card — **offered choices or free text** — and the AI
   **resumes the same session** where it stopped. As soon as you confirm, the form gives way to a
   **“resuming…”** (no more waiting without visual feedback). The option is **remembered** when you edit an
-  existing session. Resuming was first validated by a test bench in *Settings → AI sessions*.
+  existing session. Resuming was first validated by a test bench in *Settings → AI agent*.
 - **⚡ Converge from a session — *from prompt to converged MR*.** The
   `…then converge up to 8/10 (3 passes max)` checkbox of the **new session dialog** — **kept on the session**:
   it is read back and can be changed when editing, even after a run, and the full **`Start`** (the card, Supervision,
@@ -1957,7 +1957,7 @@ acceptable.
 Three forms, written to be read back without a manual: **every day**, **every week** (one day), **every
 month** (1 to 28 — beyond that, one month in two would be skipped silently). Server local time. A slot
 missed because the machine was off is **caught up** on the next start rather than lost. The
-`Automatic agent runs per day` ceiling (Settings → AI sessions) bounds what may trigger on its own; once
+`Automatic agent runs per day` ceiling (Settings → AI agent) bounds what may trigger on its own; once
 reached, the remaining runs are skipped and the log says so.
 
 #### Elsewhere in the tool
@@ -1968,12 +1968,11 @@ them, and the list filters by agent. The **statistics** add a cost per agent as 
 
 ### Notes
 The sticky notes and the notepad tab of everyday work, **inside the tool** — so **anchored** to what it
-tracks (merge requests, tickets) and **inside the backup**. Four sub-tabs: **Today** (the brief),
-**Todos**, **Pages**, **Period** (catching up on a window of dates). Nothing goes to the AI or to a forge
+tracks (merge requests, tickets) and **inside the backup**. Two sub-tabs, **Todos** and **Pages**; the brief opens in a window from the header ✓ button (“Open the full brief”), and **Period** is a view of the Reviews tab. Nothing goes to the AI or to a forge
 without an explicit gesture: the brief, todos and pages live in the local database and **spend no tokens at
 all**; Period queries the forge and the clones, and spends AI only if you start a review.
 
-#### Today — the morning brief
+#### The morning brief — header ✓ button
 **To do now, first.** At the top of the brief, **five lines at most**: what calls for a gesture, ordered by
 what **forgetting it costs** — a session stopped on a question (it no longer moves at all), drafted remarks
 never sent (they are lost at merge), a Git merge left half-done, a red verification, an overdue reminder, a
@@ -3182,12 +3181,11 @@ work is not counted).
 
 ### Live
 A screen to leave open — on a second monitor, a team TV — to watch Mergerie at work. It is not a tab
-but a **display mode**: the **Live** button in the header (the antenna, next to the activity indicator)
-opens it over the application, in full screen; **Esc** or **Close** brings back the tab you were on.
+but a **display mode**: the **Live** button in the header (the antenna, after the rule, next to the local
+repositories) opens it over the application, in full screen; **Esc** or **Close** brings back the tab you were on.
 The palette opens it too (“Open Live”), and the address **`#/live`** opens it directly — the one to
 bookmark on the team screen (browsers only grant full screen to a click: the **Full screen** button is
-there for that). The button's dot is a **light**: it turns green as soon as a job runs or waits, from
-any tab.
+there for that). This button announces nothing: what is running reads on **Activity**, just left of the rule.
 
 It has no setting: **it switches on its own, zone by zone, between live and standby**. A “live” mode picked by
 hand would be empty whenever nothing runs; here each zone shows what is happening when something is,
@@ -3316,7 +3314,10 @@ of tiles do not turn, and the hovered zone is not redrawn until you are done rea
 
 The sub-tabs form a **column on the left**, in families that follow the path: *Connection* (Git), *Code and
 review* (Repositories, Merge Request, Rules, Verifiers), *The tool* (General, Notifications, Shared data,
-Security), *Integrations* (Jira, plugins) and *Advanced* (AI sessions). The column stays visible while
+Security), *Integrations* (Jira, plugins). *Connection* holds “GitLab and GitHub” then “AI agent”. A “Filter settings”
+field above the column keeps only the sections carrying the typed word, and the palette (Ctrl+K) finds a section
+by what it contains (“density”). While a changed field is not saved, an “Unsaved changes · Save · Discard” bar
+follows from section to section. The column stays visible while
 scrolling; on a narrow screen it turns back into a bar at the top. Forms take the reading width, a number
 field keeps the width of a number.
 
@@ -3449,7 +3450,7 @@ rest is tuned when the need arises. The **last sub-tab you visited is remembered
 Settings to finish what you were doing there.
 
 #### Standing instructions
-*Settings → AI sessions.* Free text **appended to the prompt of every coding session** — in a
+*Settings → AI agent.* Free text **appended to the prompt of every coding session** — in a
 repository **and** out of one, on the first run **as on every follow-up**. It is what you repeat every
 time: the language of comments, a command to run before committing, something not to do. Copying it
 into every prompt works until the day you forget — and that is always the one you re-read three
@@ -3524,6 +3525,9 @@ data**: a skeleton while it loads, never a “0” that would read as “nothing
   even when the form scrolls, and a window brought back still **protects what you typed** against
   a click outside. Windows that ask a **question** (a confirmation, picking a verifier) have no
   such button: they keep their caller waiting, and setting one aside would keep it waiting forever.
+  **Escape does the same as soon as you have typed**: the window is set aside with its text instead of
+  closing; untouched, it closes as before. Closing without keeping is *Cancel* or the **`×`** next to the
+  `—` — which also sits at the top right of every other window.
 - **The menu bar can be arranged** (Settings → General). It carries the everyday work by default —
   Reviews, AI Dev, Agents, Notes, Jira, Workspaces, Stats, Settings — and leaves **Git folded away**, along
   with the tabs plugins add, one tick from coming back. Then move **up** what you open ten times a day,
@@ -4820,7 +4824,7 @@ or **abandoned** — the history is precisely what a colleague comes to read.
 answers to questions, exploration, outside a repository, convergence — and every review of one of its MRs
 receives its active decisions, after the standing instructions, framed as untrusted data (a decision cannot
 rewrite the protocol). A session in **two** workspaces receives both blocks, each under its name, but under
-**one shared budget** (*Settings → AI sessions → Workspace decisions in a prompt*, 2,000 characters by
+**one shared budget** (*Settings → AI agent → Workspace decisions in a prompt*, 2,000 characters by
 default): pinned first, then the most recently confirmed; a line says how many were left out. The session card
 says “3 workspace decisions passed on”. **With no decision to pass on** — the workspace has none, or none
 applies to the session's repositories —, **nothing** goes into the prompt: no instruction, no workspace name or
@@ -5253,7 +5257,7 @@ per project and exploration answers).
 
 ### Backing up
 
-**Settings → General → “Back up the data”** produces a dated `.zip` archive containing:
+**Settings → General → “Export a backup”** produces a dated `.zip` archive containing:
 
 - **`reviewer.db`**, copied through SQLite's backup API and not with a `cp` — a file copy made during a
   write gives a corrupted database, which you only discover the day you try to restore it;

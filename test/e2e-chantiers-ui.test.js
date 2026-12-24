@@ -182,6 +182,11 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.locator('nav button[data-tab="chantiers"]').click();
     await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
     await onglet('apercu');
+    // Le menu le dit sans ouvrir l'écran : la pastille orange compte ce qui bloque dans les chantiers actifs.
+    const attendus = (await app.api('GET', '/api/workspaces')).body.filter((w) => w.status === 'actif').reduce((n, w) => n + (w.blocages || 0), 0);
+    assert.ok(attendus >= 1);
+    await page.waitForFunction((n) => { const el = document.querySelector('#navChantiersBloque'); return !el.hidden && Number(el.textContent) === n; }, attendus);
+    assert.match(await page.locator('#navChantiersBloque').getAttribute('aria-label'), /blocage/);
     const bloc = page.locator('#chantierBlocages');
     // Ce que c'est se lit sans cliquer : une étiquette « MR » devant le titre.
     const ligneMr = bloc.locator('.chantier-ligne', { has: page.locator('[data-chaccept^="note|mr|"]') });

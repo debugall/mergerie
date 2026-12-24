@@ -173,7 +173,7 @@ describe('Transverse — accueil, états vides, bandeau, notifications, langue',
   /* ------------------------------------------------------ le bandeau du bas ---- */
 
   test('« live / stats » bascule d’un clic, libellé et bulle compris', async () => {
-    await page.waitForFunction(() => document.querySelector('#footerMode').textContent === 'live');
+    await page.waitForFunction(() => document.querySelector('#footerMode').textContent === 'direct');
     await page.locator('#footerMode').click();
     await page.waitForFunction(() => document.querySelector('#footerMode').textContent === 'stats');
     assert.match(await page.locator('#footerMode').getAttribute('title'), /Mode stats/);
@@ -274,7 +274,7 @@ describe('Transverse — accueil, états vides, bandeau, notifications, langue',
       // La barre et l'en-tête.
       assert.equal((await page.locator('nav button[data-tab="admin"]').textContent()).trim(), 'Settings');
       assert.equal((await page.locator('nav button[data-tab="task"] [data-i18n]').textContent()).trim(), 'AI Dev');
-      assert.match(await page.locator('#paletteTrigger').textContent(), /Search a link/);
+      assert.match(await page.locator('#paletteTrigger').textContent(), /Go to… or search an MR/);
 
       // La palette : actions du client ET résultats libellés par le serveur.
       await page.locator('#paletteTrigger').click();

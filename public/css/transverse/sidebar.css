@@ -66,14 +66,15 @@ body.sidebar-compacte .sidebar button > span:not([class]) { display: none; }
 body.sidebar-compacte .sidebar button[data-tab] { justify-content: center; padding: 9px 0; position: relative; }
 body.sidebar-compacte .sidebar-toggle { justify-content: center; }
 body.sidebar-compacte .sidebar-toggle .ico { transform: rotate(180deg); }
-/* Les badges d'un menu compact se posent sur l'icône, l'un AU-DESSUS de l'autre : posés au même
-   endroit, le second cachait le premier — et c'était l'alerte qui disparaissait. Le compte en
-   haut, l'alerte en bas, toujours à droite. */
+/* Les badges d'un menu compact sont des POINTS, dans les coins à droite de l'icône : en chiffres, deux pastilles
+   recouvraient l'icône et l'onglet ne se reconnaissait plus. Le compte en haut, l'alerte en bas ; le nombre reste
+   dans l'infobulle du point et dans son nom accessible. */
 body.sidebar-compacte .sidebar .nav-count, body.sidebar-compacte .sidebar .nav-health {
-  position: absolute; right: 2px; font-size: var(--fs-2xs); min-width: 14px; height: 14px; line-height: 14px; padding: 0 3px; margin: 0;
+  position: absolute; right: 1px; width: 7px; min-width: 7px; height: 7px; padding: 0; margin: 0;
+  border-radius: 50%; font-size: 0; line-height: 0; overflow: hidden;
 }
-body.sidebar-compacte .sidebar .nav-count { top: 0; }
-body.sidebar-compacte .sidebar .nav-health { bottom: 0; }
+body.sidebar-compacte .sidebar .nav-count { top: 3px; }
+body.sidebar-compacte .sidebar .nav-health { bottom: 3px; }
 @media (max-width: 1100px) {
   body:not(.sidebar-large) { --sidebar-w: 56px; }
   body:not(.sidebar-large) .sidebar button > span:not([class]) { display: none; }
@@ -81,10 +82,11 @@ body.sidebar-compacte .sidebar .nav-health { bottom: 0; }
   body:not(.sidebar-large) .sidebar-toggle { justify-content: center; }
   body:not(.sidebar-large) .sidebar-toggle .ico { transform: rotate(180deg); }
   body:not(.sidebar-large) .sidebar .nav-count, body:not(.sidebar-large) .sidebar .nav-health {
-    position: absolute; right: 2px; font-size: var(--fs-2xs); min-width: 14px; height: 14px; line-height: 14px; padding: 0 3px; margin: 0;
+    position: absolute; right: 1px; width: 7px; min-width: 7px; height: 7px; padding: 0; margin: 0;
+    border-radius: 50%; font-size: 0; line-height: 0; overflow: hidden;
   }
-  body:not(.sidebar-large) .sidebar .nav-count { top: 0; }
-  body:not(.sidebar-large) .sidebar .nav-health { bottom: 0; }
+  body:not(.sidebar-large) .sidebar .nav-count { top: 3px; }
+  body:not(.sidebar-large) .sidebar .nav-health { bottom: 3px; }
   body:not(.sidebar-large) .modal-dock .dock-titre, body:not(.sidebar-large) .modal-dock .dock-close { display: none; }
   body:not(.sidebar-large) .modal-dock .dock-open { justify-content: center; padding: 8px 0; }
 }
@@ -111,3 +113,15 @@ body.sidebar-compacte .sidebar .nav-health { bottom: 0; }
 
 button { font-family: inherit; }
 
+
+/* « Aide », juste au-dessus de « Réduire » : même dessin, et c'est elle qui prend l'espace libre du bas. */
+.sidebar-aide {
+  margin-top: auto; background: transparent; border: 1px solid transparent; color: var(--muted);
+  padding: 7px 10px; border-radius: var(--radius); cursor: pointer; font-size: var(--fs-sm);
+  display: flex; align-items: center; gap: 9px; width: 100%;
+}
+.sidebar-aide:hover { background: var(--hover); color: var(--text); }
+.sidebar .sidebar-aide + .sidebar-toggle { margin-top: 0; }
+.modal-dock:not([hidden]) ~ .sidebar-aide { margin-top: 8px; }
+body.sidebar-compacte .sidebar-aide { justify-content: center; }
+@media (max-width: 1100px) { body:not(.sidebar-large) .sidebar-aide { justify-content: center; } }

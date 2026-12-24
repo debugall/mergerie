@@ -4,16 +4,11 @@
 .live-vue { position: fixed; inset: 0; z-index: var(--z-plein); background: var(--bg); padding: var(--s-5) var(--s-6); overflow: auto; }
 .live-vue[hidden] { display: none; }
 html.live-ouvert body { overflow: hidden; }
+/* Le Live couvre toute la fenêtre : il rend la gouttière de défilement, réservée ailleurs pour que les modales ne décalent pas la page. */
+html.live-ouvert { scrollbar-gutter: auto; }
 /* Sur grand écran, l'écran tient pile dans la fenêtre : une zone plus remplie qu'une autre se rogne
    au lieu de pousser le ruban hors de l'écran. */
 .live { display: flex; flex-direction: column; gap: var(--s-4); height: calc(100vh - var(--s-5) * 2); }
-
-/* Le bouton de l'en-tête : son point s'allume quand un job tourne ou attend. */
-.live-btn { position: relative; }
-.live-btn-point { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
-.live-btn.running { color: var(--ok-text); }
-.live-btn.running .live-btn-point { background: var(--green); animation: live-respire 1.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .live-btn.running .live-btn-point { animation: none; } }
 
 /* ---------- En-tête ---------- */
 .live-tete { display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; }

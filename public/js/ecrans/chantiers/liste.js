@@ -111,6 +111,7 @@ function renderChantiers() {
 
 async function loadChantiers() {
   try { CHANTIERS.rows = await api('/workspaces'); } catch (e) { toast(e.message, true); return; }
+  majPastilleChantiers(CHANTIERS.rows);
   renderChantiers();
   const ouvert = CHANTIERS.ouvert && CHANTIERS.rows.find((w) => w.uid === CHANTIERS.ouvert);
   if (ouvert) await chargerPageChantier(ouvert.uid);
@@ -230,3 +231,28 @@ $('#chantierListe') && $('#chantierListe').addEventListener('click', (e) => {
   const b = e.target.closest('[data-chantier]');
   if (b) ouvrirChantier(b.dataset.chantier, { sansNav: true });
 });
+
+/* LA PASTILLE DU MENU : ce qui bloque dans les chantiers ACTIFS. Sans elle il fallait ouvrir l'écran pour savoir
+   qu'un chantier attendait quelqu'un. Relue à l'ouverture de l'application puis toutes les cinq minutes, fenêtre
+   visible et menu affiché seulement ; l'écran ouvert la recale à chaque chargement. */
+function majPastilleChantiers(rows) {
+  const el = $('#navChantiersBloque');
+  if (!el) return;
+  const n = (rows || []).filter((w) => w.status === 'actif').reduce((s, w) => s + (Number(w.blocages) || 0), 0);
+  el.textContent = n;
+  el.hidden = !n;
+  const bulle = tr('nav.chantiers.bloque', { n, count: n });
+  el.dataset.tip = bulle;
+  el.title = '';
+  el.setAttribute('aria-label', bulle);
+}
+(async () => {
+  if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
+  const relire = async () => {
+    const b = $('nav button[data-tab="chantiers"]');
+    if (!b || b.hidden || document.hidden) return;
+    try { majPastilleChantiers(await api('/workspaces')); } catch { /* hors ligne : la pastille garde son dernier état */ }
+  };
+  relire();
+  setInterval(relire, 300000);
+})();

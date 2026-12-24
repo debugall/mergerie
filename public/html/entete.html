@@ -20,7 +20,7 @@
          découvre. -->
     <button type="button" id="paletteTrigger" class="palette-trigger" data-i18n-title="palette.open-title">
         <svg class="ico"><use href="#i-search"/></svg>
-        <span data-i18n="palette.open">Rechercher un lien, une MR, un ticket…</span>
+        <span data-i18n="palette.open">Aller à… ou chercher une MR, un ticket, une session</span>
         <kbd id="paletteKbd">Ctrl K</kbd>
     </button>
     <div class="header-right">
@@ -41,25 +41,31 @@
             <button type="button" id="aFaireBtn" class="activite-btn" aria-haspopup="true" aria-expanded="false"
                 title="À faire maintenant" data-i18n-title="notes.afaire.title" aria-label="À faire maintenant">
                 <svg class="ico ico-sm" aria-hidden="true"><use href="#i-check"/></svg>
+                <span class="activite-lib" data-i18n="notes.afaire.court">À faire</span>
                 <span id="aFaireN" class="activite-n" hidden></span>
             </button>
             <div id="aFairePanel" class="activite-panel notes-afaire-panel" role="dialog" hidden></div>
         </div>
-        <!-- LE LIVE : l'écran « salle de contrôle », par-dessus l'application. Le point est un voyant :
-             il s'allume quand un job tourne ou attend, depuis n'importe quel onglet. -->
-        <button type="button" id="liveBtn" class="activite-btn live-btn" aria-haspopup="dialog"
-            title="Ouvrir le Live — l’écran « salle de contrôle »" data-i18n-title="live.open-tip" data-i18n-aria="live.open-aria" aria-label="Ouvrir le Live">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-live"/></svg>
-            <span class="live-btn-point" aria-hidden="true"></span>
-        </button>
         <div class="activite">
             <button type="button" id="activiteBtn" class="activite-btn" aria-haspopup="true" aria-expanded="false"
                 title="Ce qui tourne" data-i18n-title="cockpit.activite.title">
-                <svg class="ico ico-sm activite-ico" aria-hidden="true"><use href="#i-refresh"/></svg>
+                <!-- Un pouls, pas la flèche de « Rafraîchir » : celle-ci est le dessin de tous les boutons qui
+                     rechargent, on la prenait pour un rechargement de la page. -->
+                <svg class="ico ico-sm activite-ico" aria-hidden="true"><use href="#i-pouls"/></svg>
+                <span class="activite-lib" data-i18n="cockpit.activite.court">Activité</span>
                 <span id="activiteN" class="activite-n" hidden></span>
             </button>
             <div id="activitePanel" class="activite-panel" role="dialog" hidden></div>
         </div>
+        <!-- DEUX GROUPES, séparés d'un filet. À gauche les ÉTATS, avec libellé et compteur : ce qui t'attend, ce que
+             la machine fait. À droite les FENÊTRES qu'on ouvre par-dessus l'écran : le Live, les dépôts locaux.
+             Le Live était planté entre les deux états, et portait un voyant qui redisait le compteur d'Activité. -->
+        <span class="entete-filet" aria-hidden="true"></span>
+        <!-- LE LIVE : l'écran « salle de contrôle », par-dessus l'application. -->
+        <button type="button" id="liveBtn" class="activite-btn live-btn" aria-haspopup="dialog"
+            title="Ouvrir le Live — l’écran « salle de contrôle »" data-i18n-title="live.open-tip" data-i18n-aria="live.open-aria" aria-label="Ouvrir le Live">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#i-live"/></svg>
+        </button>
         <!-- LES DÉPÔTS LOCAUX, DEPUIS N'IMPORTE QUEL ÉCRAN : Git → Dépôt local dans une fenêtre par-dessus
              (atelier-depots.js). La pastille compte les fichiers en cours de tous les dépôts ouverts,
              rouge s'il y a un conflit ou une opération arrêtée. -->

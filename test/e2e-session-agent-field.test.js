@@ -21,6 +21,7 @@ process.env.MERGERIE_CLAUDE_HOME = faussHome;
 
 // eslint-disable-next-line import/order
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -329,7 +330,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     await page.locator('nav button[data-tab="task"]').click();
     await page.locator('#tab-task .subnav [data-kind="explore"]').click();
     await page.waitForFunction((id) => document.querySelector(`#taskList .task-row[data-task="${id}"]`), cree.id);
-    await page.locator(`#taskList .task-row[data-task="${cree.id}"] [data-tedit]`).click();
+    await cliquerAction(page.locator(`#taskList .task-row[data-task="${cree.id}"] [data-tedit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => {
       const c = document.querySelector('#taskAgentBox [data-combo="taskAgentVal"]');
@@ -374,7 +375,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     await page.locator('nav button[data-tab="task"]').click();
     await page.locator('#tab-task .subnav [data-kind="explore"]').click();
     await page.waitForFunction((id) => document.querySelector(`#taskList .task-row[data-task="${id}"]`), t.id);
-    await page.locator(`#taskList .task-row[data-task="${t.id}"] [data-tedit]`).click();
+    await cliquerAction(page.locator(`#taskList .task-row[data-task="${t.id}"] [data-tedit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => {
       const c = document.querySelector('#taskAgentBox [data-combo="taskAgentVal"]');

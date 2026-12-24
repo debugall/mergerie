@@ -181,7 +181,7 @@ function depotTestsHtml(taskId, d) {
     ${d.sha_final ? `<button type="button" class="btn btn-sm" data-tests-diff="${taskId}" data-repo="${d.repo_id}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${esc(tr('mr.btn.diff'))}</button>` : ''}
   </div>`;
 }
-/* « À FAIRE » : ce qui demande ton regard dans les tests, chaque entrée avec son geste — un commit de tests à relire,
+/* « POINTS D'ATTENTION » (et non « À faire » : rien ne se coche, et la chaîne peut être validée) : ce qui demande ton regard dans les tests, chaque entrée avec son geste — un commit de tests à relire,
    un test existant modifié (son diff), du code touché à l'étape tests. Rien à faire : pas de bloc. */
 function aFaireTestsHtml(taskId, sc) {
   const items = [];

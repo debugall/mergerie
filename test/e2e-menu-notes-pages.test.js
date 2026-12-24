@@ -384,7 +384,7 @@ describe('Menu Notes · Pages', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.reload();
     await page.locator('nav button[data-tab="notes"]').click();
     await page.waitForSelector('#notesSubPages:not([hidden])');
-    assert.equal(await page.locator('#notesSubToday').isHidden(), true);
+    assert.equal(await page.locator('#notesSubTodos').isHidden(), true);
     assert.equal(await page.locator('#tab-notes .subnav button[data-nsub="pages"]').getAttribute('class'), 'active');
   });
 

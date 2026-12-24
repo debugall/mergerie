@@ -239,3 +239,15 @@
 /* La croix d'une section de plugin, dans son titre : visible au survol de la section. */
 .brief-sec h3 > .spacer { flex: 1; }
 .brief-sec:hover > h3 > .brief-hide { opacity: .8; }
+
+/* L'aide de syntaxe et les échéances rapides : discrètes, sous le champ qu'elles servent. */
+.todo-syntaxe { font-size: var(--fs-xs); margin: 2px 0 8px; }
+.todo-syntaxe code { font-size: var(--fs-2xs); }
+.capture-quick { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 8px; }
+
+/* ---- Le brief en fenêtre ---- large comme l'était l'onglet, le titre et la croix restent en haut pendant qu'on fait défiler. */
+.notes-brief-box { width: min(960px, 95vw); }
+.notes-brief-box .brief { max-width: none; }
+.notes-brief-tete { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+  position: sticky; top: -18px; z-index: 1; margin: -18px -18px 0; padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.notes-brief-tete h3 { margin: 0; }

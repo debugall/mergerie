@@ -22,6 +22,7 @@ const { execFileSync } = require('node:child_process');
 const {
   startApp, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -132,13 +133,13 @@ describe('Menu Dev IA — en équipe (dépôt de données partagé)', { skip: di
   test('« Partager » depuis la carte : le pictogramme apparaît, et « ne plus partager » le retire', async () => {
     await aller('code');
     const carte = `#taskList .card[data-task="${ids.mienne}"]`;
-    await page.waitForSelector(`${carte} [data-share][data-on="0"]`);
+    await page.waitForSelector(`${carte} [data-share][data-on="0"]`, { state: 'attached' });
     assert.equal(await page.locator(`${carte} .note-partagee`).count(), 0);
-    await page.locator(`${carte} [data-share]`).click();
+    await cliquerAction(page.locator(`${carte} [data-share]`));
     await attendreServeur(async () => app.db.prepare('SELECT shared FROM task WHERE id = ?').get(ids.mienne).shared === 1,
       'la session est partagée');
     await page.waitForSelector(`${carte} .note-partagee`);
-    await page.locator(`${carte} [data-share][data-on="1"]`).click();
+    await cliquerAction(page.locator(`${carte} [data-share][data-on="1"]`));
     await attendreServeur(async () => app.db.prepare('SELECT shared FROM task WHERE id = ?').get(ids.mienne).shared === 0,
       'la session n’est plus partagée');
     await page.waitForSelector(`${carte} .note-partagee`, { state: 'detached' });

@@ -68,7 +68,7 @@ sous 1100 px de large.
 Les badges signalent le **travail en attente** (MR à traiter, sessions non lancées), pas des totaux.
 L'onglet **Reviews** en porte deux : le bleu compte les merge requests **à traiter**, l'orange les
 **rapports notés sous 7/10 qui attendent encore une décision**. Le second dit lesquelles lire en premier ;
-il ne compte que le stade *Reviewées*, donc classer une merge request le fait redescendre — un compteur qui
+il ne compte que le stade *À décider*, donc classer une merge request le fait redescendre — un compteur qui
 ne redescend jamais cesse vite d'être regardé.
 L'onglet **Notes** en porte deux aussi : le **rouge** compte ce qui presse — todos **en retard** ou en
 **priorité haute** —, le **bleu** le reste des todos à faire. Leur somme est le nombre de todos ouvertes ;
@@ -77,7 +77,7 @@ une todo normale dont l'échéance est dépassée réclame autant, et c'est just
 
 ### Reviews
 Les trois stades d'une même merge request, réunis derrière un filtre segmenté —
-**À traiter · Reviewées · Traitées** — avec une recherche commune (titre, auteur, projet, ticket, numéro : « !260 »).
+**À reviewer · À décider · Traitées**, puis la vue **Période** (le rattrapage d'une fenêtre de dates) — avec une recherche commune (titre, auteur, projet, ticket, numéro : « !260 »).
 **« Traitée » est personnel** : la marquer ne la fait disparaître que de TA file. Avec un dépôt de données partagé,
 la review, sa note et une demande de relecture voyagent ; « traitée » reste sur ton poste, et chacun la remet
 « à traiter » quand il veut.
@@ -232,7 +232,7 @@ ne change ni la note, ni le verdict, ni le classement, et ne bloque jamais `Merg
 *Réglages → Merge Request → Découverte*.
 
 **Et un mois plus tard, l'outil dit si un rapport au vert a tenu : `retouchée par !230 · 3 j ·
-23 lignes`.** Sur la carte d'une merge request **mergée** (stade *Reviewées* ou *Traitées*) et en tête de
+23 lignes`.** Sur la carte d'une merge request **mergée** (stade *À décider* ou *Traitées*) et en tête de
 son rapport, un badge discret dit qu'une **autre merge request mergée dans les N jours suivants** (30
 par défaut) a **réécrit du code qu'elle avait introduit** — un fait de git, jamais un verdict de l'outil :
 pour chaque bloc du diff de la seconde, les lignes retirées existaient dans sa base, `git blame` donne le
@@ -774,11 +774,11 @@ Mergerie la lit, il ne la remplace pas.
   — pas de clone, commit réécrit par un rebase, MR hors de sa cible —, rien ne s'affiche plutôt qu'un
   « pas encore tagué » faux. Un cherry-pick sur une branche de release n'est pas reconnu (son SHA change).
   Un tag dit que le code est **publié**, pas qu'il est **déployé**.
-- **Filtrer par couleur de note.** Sous *Reviewées* et *Traitées*, quatre cases au-dessus de la liste —
+- **Filtrer par couleur de note.** Sous *À décider* et *Traitées*, quatre cases au-dessus de la liste —
   vert (≥ 7/10), orange (4 à 6,9), rouge (< 4) et **`— sans note`** — **se cumulent** : « montre-moi les rouges et les
   oranges » tient en deux clics, et chacune porte le nombre de merge requests qu'elle fera apparaître.
   Le choix est retenu d'une visite à l'autre ; décocher la dernière case ramène tout, plutôt que de
-  laisser une liste vide sans issue. Le résumé de droite suit le filtre. Le stade *À traiter* n'a pas
+  laisser une liste vide sans issue. Le résumé de droite suit le filtre. Le stade *À reviewer* n'a pas
   ces cases : une MR n'y revient qu'après suppression de son rapport, donc sans note à filtrer.
   - **`— sans note`** est une case comme les autres, et elle existe pour une raison : la note n'est pas
     calculée, elle est **relue du rapport**. Quand l'IA n'en écrit pas, la carte affiche `—` — et sans
@@ -1293,7 +1293,7 @@ fin du journal. Chaque tour fini dit dans la frise et sur la carte s'il a **pous
 **La chaîne sur la carte** se lit de haut en bas. En tête, le statut, **une phrase** — ce qui tourne (« unitaires
 sur branche · essai 2 », « La session diagnostique… ») ou ce qui t'attend (« unitaires est rouge sur la base : à
 toi… ») — et les gestes, un seul en bleu. Puis **une ligne par vérificateur** (base, branche, avec les tests), le
-diagnostic dessous seulement s'il explique un rouge présent. Puis les tests : **`À faire`** regroupe ce qui demande
+diagnostic dessous seulement s'il explique un rouge présent. Puis les tests : **`Points d’attention`** regroupe ce qui demande
 ton regard (relire le commit de tests, un test existant modifié, du code touché à l'étape tests), chacun avec son
 diff ; `Demandé / Écrit` liste chaque fichier avec *nouveau*, *modifié* ou *supprimé*. Enfin **`Historique`**, replié :
 les diagnostics, corrections et mises à jour avec la base déjà conclus, datés. Une branche redevenue verte ne laisse
@@ -2061,13 +2061,13 @@ agent dès qu'un agent a tourné.
 
 ### Notes
 Les post-it et l'onglet bloc-notes du quotidien, **dans l'outil** — donc **ancrés** à ce qu'on y suit
-(merge requests, tickets) et **dans la sauvegarde**. Quatre sous-onglets : **Aujourd'hui** (le brief),
-**Todos**, **Pages**, **Période** (le rattrapage d'une fenêtre de dates). Rien ne part vers l'IA ni vers
+(merge requests, tickets) et **dans la sauvegarde**. Deux sous-onglets : **Todos** et **Pages**. Le brief s'ouvre en fenêtre par le bouton ✓ de l'en-tête
+(« Ouvrir le brief complet »), et **Période** est une vue de l'onglet Reviews. Rien ne part vers l'IA ni vers
 une forge sans un geste explicite : le brief, les todos et les pages vivent dans la base locale et
 **ne consomment aucun token** ; Période interroge la forge et les clones, et ne dépense de l'IA que si
 tu lances une review.
 
-#### Aujourd'hui — le brief du matin
+#### Le brief du matin — bouton ✓ de l'en-tête
 **À faire maintenant, d'abord.** En tête du brief, **cinq lignes au plus** : ce qui réclame un geste,
 rangé par ce que **coûte l'oubli** — une session arrêtée sur une question (elle n'avance plus du tout),
 des remarques rédigées jamais envoyées (elles se perdent au merge), un merge Git laissé à moitié, une
@@ -2391,7 +2391,7 @@ une branche déjà mergée), les todos liées sont cochées, et le journal du br
 retour.
 
 **La bannière du brief.** Quand ce poste n'a pas vu un geste (clavier, souris) depuis plus de N jours
-(*Réglages → Général*, 3 par défaut — un week-end n'est pas une absence), *Aujourd'hui* ouvre sur « Tu n'as
+(*Réglages → Général*, 3 par défaut — un week-end n'est pas une absence), le brief ouvre sur « Tu n'as
 pas ouvert Mergerie depuis 12 jours — voir ce qui s'est passé » : un clic construit la période de
 l'absence. La présence se mesure sur un geste réel, pas sur un onglet resté ouvert : un poste de bureau
 allumé pendant tout le congé n'est pas « présent ». Et le premier geste du retour ne fait pas tomber la
@@ -3330,12 +3330,11 @@ travail interne de l'agent n'est pas compté).
 ### Live
 Un écran à laisser ouvert — sur un second écran, une télé de l'équipe — pour voir Mergerie
 travailler. Ce n'est pas un onglet mais un **mode d'affichage** : le bouton **Live** de l'en-tête
-(l'antenne, à côté de l'indicateur d'activité) l'ouvre par-dessus l'application, en plein écran ;
+(l'antenne, après le filet, à côté des dépôts locaux) l'ouvre par-dessus l'application, en plein écran ;
 **Échap** ou **Fermer** rend l'onglet où l'on était. La palette l'ouvre aussi (« Ouvrir le Live »),
 et l'adresse **`#/live`** l'ouvre directement — c'est celle à mettre en favori sur l'écran de l'équipe
 (le navigateur n'accorde le plein écran qu'à un clic : le bouton **Plein écran** est là pour ça).
-Le point du bouton est un **voyant** : il s'allume en vert dès qu'un job tourne ou attend, depuis
-n'importe quel onglet.
+Ce bouton n'annonce rien : ce qui tourne se lit sur **Activité**, juste à gauche du filet.
 
 Il ne se règle pas : **il passe tout seul, zone par zone, du direct à la veille**. Un
 mode « direct » choisi à la main serait vide dès que rien ne tourne ; ici, chaque zone montre ce qui
@@ -3469,7 +3468,10 @@ tournent pas, et la zone survolée n'est pas redessinée avant qu'on ait fini de
 
 Les sous-onglets forment une **colonne à gauche**, en familles qui suivent le parcours : *Connexion* (Git),
 *Code et review* (Dépôts, Merge Request, Règles, Vérificateurs), *L'outil* (Général, Notifications, Données
-partagées, Sécurité), *Intégrations* (Jira, les plugins) et *Avancé* (Sessions IA). La colonne reste visible
+partagées, Sécurité), *Intégrations* (Jira, les plugins). *Connexion* porte « GitLab et GitHub » puis « Agent IA ». Un champ
+« Filtrer les réglages » en tête de la colonne ne garde que les sections qui portent le mot tapé, et la palette
+(Ctrl+K) trouve une section par ce qu'elle contient (« densité »). Tant qu'un champ modifié n'est pas enregistré,
+une barre « Modifications non enregistrées · Enregistrer · Annuler » suit de section en section. La colonne reste visible
 pendant le défilement ; sur un écran étroit, elle redevient une barre en haut. Les formulaires prennent la
 largeur de lecture, un champ numérique garde une largeur de nombre.
 
@@ -3711,6 +3713,9 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   fenêtre reprise **protège toujours sa saisie** contre un clic à côté. Les fenêtres qui posent
   une **question** (confirmation, choix d'un vérificateur) n'ont pas ce bouton : elles font
   attendre celui qui les a ouvertes, et les mettre de côté le laisserait attendre pour toujours.
+  **Échap fait le même geste dès qu'on a écrit** : la fenêtre se range, saisie gardée, au lieu de se fermer ;
+  vierge, elle se ferme comme avant. Fermer sans garder, c'est *Annuler* ou le **`×`** qui se tient à côté
+  du `—` — et en haut à droite de toutes les autres fenêtres.
 - **La barre de menus se range** (Réglages → Général). Elle porte d'office le travail de tous les
   jours — Reviews, Dev IA, Agents, Notes, Jira, Chantiers, Stats, Réglages — et laisse **replié Git**, ainsi que
   les onglets ajoutés par des plugins, qu'une case rend. On **remonte** ensuite ce qu'on ouvre dix fois par
@@ -5057,7 +5062,7 @@ la nouvelle) ou on l'**abandonne** — l'historique est précisément ce qu'un c
 réponses aux questions, exploration, hors dépôt, convergence — et toute review d'une de ses MR reçoit ses
 décisions actives, après les consignes permanentes, encadrées comme une donnée non fiable (une décision ne
 peut pas réécrire le protocole). Une session dans **deux** chantiers reçoit les deux blocs, chacun sous son
-nom, mais sous **un seul budget commun** (*Réglages → Sessions IA → Décisions de chantier dans un prompt*,
+nom, mais sous **un seul budget commun** (*Réglages → Agent IA → Décisions de chantier dans un prompt*,
 2 000 caractères par défaut) : les épinglées d'abord, puis les plus récemment confirmées ; une ligne dit
 combien sont restées de côté. La carte de session dit « 3 décisions du chantier transmises ». **Sans décision
 à transmettre** — le chantier n'en a aucune, ou aucune ne vaut pour les dépôts de la session —,
@@ -5507,7 +5512,7 @@ Tout l'état vit dans **`data/`** (gitignored) : `reviewer.db` (SQLite), `clones
 
 ### Sauvegarder
 
-**Réglages → Général → « Sauvegarder les données »** produit une archive `.zip` datée contenant :
+**Réglages → Général → « Exporter une sauvegarde »** produit une archive `.zip` datée contenant :
 
 - **`reviewer.db`**, copiée par l'API de sauvegarde de SQLite et non par un `cp` — une copie de fichier
   faite pendant une écriture donne une base corrompue, ce qui ne se découvre que le jour où l'on essaie de

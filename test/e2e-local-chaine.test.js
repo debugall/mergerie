@@ -23,6 +23,7 @@ const { execFileSync } = require('node:child_process');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletSessions } = require('./helpers/devia');
 
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -189,7 +190,7 @@ describe('Hors dépôt : la chaîne de validation', () => {
       await app.api('POST', '/api/local-roots', { path: path.dirname(connu.work) });
       const editee = (await app.api('POST', '/api/local-tasks', { prompt: 'À éditer', dirs: [connu.work], branch: 'feature/editee', verify_chain: [vId] })).body.id;
       await page.evaluate(() => loadTasks());
-      await page.locator(`#taskList [data-local="${editee}"] [data-ledit="${editee}"]`).click();
+      await cliquerAction(page.locator(`#taskList [data-local="${editee}"] [data-ledit="${editee}"]`));
       await page.waitForSelector('#taskModal:not([hidden])');
       await page.locator('#taskChaineBox').waitFor();
       assert.equal(await page.locator(`#taskChaineList .task-chaine-pick[value="${vId}"]`).isChecked(), true);

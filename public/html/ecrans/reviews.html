@@ -6,9 +6,20 @@
             <span id="discoverInfo" class="muted"></span>
         </div>
         <div class="segmented" role="tablist">
-            <button data-seg="to_review" class="active" role="tab"><span data-i18n="review.seg.to-review">À traiter</span> <span class="seg-count is-waiting" id="segCountToReview"></span></button>
-            <button data-seg="reviewed" role="tab"><span data-i18n="review.seg.reviewed">Reviewées</span> <span class="seg-count is-waiting" id="segCountReviewed"></span></button>
+            <button data-seg="to_review" class="active" role="tab"><span data-i18n="review.seg.to-review">À reviewer</span> <span class="seg-count is-waiting" id="segCountToReview"></span></button>
+            <button data-seg="reviewed" role="tab"><span data-i18n="review.seg.reviewed">À décider</span> <span class="seg-count is-waiting" id="segCountReviewed"></span></button>
             <button data-seg="done" role="tab"><span data-i18n="review.seg.done">Traitées</span> <span class="seg-count is-waiting" id="segCountDone"></span></button>
+            <!-- PÉRIODE : le rattrapage d'une fenêtre de dates (« qu'est-ce qui s'est passé pendant mon absence ? »).
+                 Ce sont des merge requests et des pushs : il vivait dans Notes, on le cherchait ici. Une VUE et non un
+                 stade (`data-rvue`, classe `vue-periode` sur #tab-review) : `loadSegment` n'y voit que les trois stades.
+                 Le compteur = les lignes non vues de la dernière période construite. -->
+            <button data-rvue="periode" role="tab" data-i18n-title="notes.sub.periode-title"><svg class="ico"><use href="#i-clock"/></svg><span data-i18n="notes.sub.periode">Période</span><span class="nav-count" id="reviewPeriodeCount" hidden>0</span></button>
+        </div>
+        <!-- QUI DOIT AGIR, en une phrase sous les trois stades : « à reviewer » attend l'IA, « à décider » attend le
+             développeur. Remplie par `loadSegment` (reviews/liste.js). -->
+        <p id="segAide" class="muted mr-seg-aide"></p>
+        <div id="reviewPeriode" class="mr-periode-vue">
+            <div id="periodeBox" class="notes-periode"></div>
         </div>
         <!-- QUI ATTEND QUOI. Onze merge requests à traiter dont quatre à soi : ce que
              l'équipe attend, ce sont les sept autres. Le compte du jeton est connu des deux

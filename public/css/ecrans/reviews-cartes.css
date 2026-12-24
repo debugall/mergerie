@@ -65,3 +65,22 @@
 .mr-plus { display: flex; justify-content: center; padding: var(--s-3) 0; }
 /* Le filtre « Chantier » de la file, à côté du tri. */
 .mr-chantier { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); color: var(--muted); }
+
+/* QUI et DANS QUEL ORDRE, sur une seule ligne. Les pastilles d'auteur peuvent être masquées
+   (jeton dont on ne lit pas le compte) : le tri reste alors seul, à gauche, sans trou. */
+.mr-filtres { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0; }
+.mr-filtres .chips { margin: 0; }
+/* Même dessin que `.mr-chantier`, son voisin : deux libellés d'une même rangée, une seule couleur. */
+.mr-tri { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
+/* UN ORDRE INHABITUEL DOIT SE VOIR. Une file rangée par « note la plus basse » ressemble à une
+   file en désordre : sans marque, on cherche pourquoi la première carte n'est pas celle qu'on
+   attendait. */
+.mr-tri.actif select { border-color: var(--accent); color: var(--text); }
+/* « depuis v1 » : une précision, pas un badge — elle se lit après le constat, pas avant. */
+.f-since { font-size: var(--fs-2xs); white-space: nowrap; }
+/* La phrase d'aide sous les trois stades : discrète, elle dit qui doit agir. */
+.mr-seg-aide { margin: var(--s-1) 0 0; font-size: var(--fs-xs); }
+/* La vue « Période » : elle remplace tout l'écran sous les sous-onglets, comme la Supervision dans Dev IA. */
+.mr-periode-vue { display: none; }
+#tab-review.vue-periode .mr-periode-vue { display: block; }
+#tab-review.vue-periode > :not(.segmented):not(.mr-periode-vue) { display: none !important; }

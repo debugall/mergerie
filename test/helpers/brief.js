@@ -13,4 +13,20 @@ async function briefToutDeplie(page, autres = []) {
   }, [...SECTIONS_BRIEF, ...autres]);
 }
 
-module.exports = { SECTIONS_BRIEF, briefToutDeplie };
+/* LE BRIEF EST UNE FENÊTRE, ouverte par le ✓ de l'en-tête → « Ouvrir le brief complet ». On la referme d'abord
+   (un test précédent a pu la laisser ouverte) : la rouvrir RELIT `/api/brief`, comme le faisait un clic sur
+   l'ancien sous-onglet. Rend quand l'en-tête du brief est rendu. */
+async function ouvrirBrief(page) {
+  await page.evaluate(() => {
+    document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; });
+    document.querySelector('#aFairePanel').hidden = true;
+  });
+  await page.locator('#aFaireBtn').click();
+  await page.locator('#aFairePanel [data-afaire-brief]').click();
+  await page.waitForSelector('#briefModal:not([hidden]) #briefBox .brief-head');
+}
+async function fermerBrief(page) {
+  await page.evaluate(() => { document.querySelector('#briefModal').hidden = true; });
+}
+
+module.exports = { SECTIONS_BRIEF, briefToutDeplie, ouvrirBrief, fermerBrief };

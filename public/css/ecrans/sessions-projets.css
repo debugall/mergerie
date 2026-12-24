@@ -126,10 +126,16 @@
 .task-chaine-pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: running-pulse 1.4s ease-in-out infinite; }
 .task-chaine-gestes { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
 .task-chaine-gestes:empty { display: none; }
-/* « À faire » : un seul endroit pour ce qui t'attend dans les tests. */
+/* « Points d'attention » : un seul endroit pour ce qui mérite ton regard dans les tests. Une information, pas une tâche : rien ne la coche. */
 .task-chaine-afaire { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 6px 8px; border-radius: var(--r-xs);
-  background: color-mix(in srgb, var(--amber) 8%, transparent); border-left: 3px solid var(--amber); }
-.task-chaine-afaire-titre { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--amber-text, var(--amber)); }
+  background: var(--panel2); border-left: 3px solid var(--line); }
+/* NEUTRE, pas ambre : ce bloc informe (un test existant modifié, du code touché à l'étape tests), il n'alerte pas —
+   en ambre il criait plus fort que la chaîne validée au-dessus. L'ambre reste à « à confirmer », qui attend un geste. */
+.task-chaine-afaire .task-chaine-afaire-titre { color: var(--muted); }
+.task-chaine-afaire .task-tests-alerte { color: var(--text); border-color: var(--line); background: transparent; }
+.task-chaine-afaire button.task-tests-alerte:hover { border-color: var(--accent); color: var(--accent); }
+/* Une PHRASE, pas une étiquette : en capitales espacées elle ne se lisait plus. Gras, casse normale. */
+.task-chaine-afaire-titre { font-size: var(--fs-xs); font-weight: 650; color: var(--amber-text, var(--amber)); }
 .task-chaine-afaire ul { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
 .task-chaine-afaire li { display: inline-flex; align-items: center; gap: 6px; }
 .task-tests-marque { font-size: var(--fs-2xs); color: var(--muted); }

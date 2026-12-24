@@ -1,20 +1,12 @@
-    <!-- Notes : les post-it du poste de travail. Le brief ouvre la journée, les todos
+    <!-- Notes : les post-it du poste de travail. Les todos
          portent ce qui reste à faire, les pages remplacent le bloc-notes. Tout est local. -->
     <section id="tab-notes" class="tab">
         <div class="segmented subnav" role="tablist">
-            <button data-nsub="today" class="active" role="tab" data-i18n-title="notes.sub.today-title"><svg class="ico"><use href="#i-zap"/></svg><span data-i18n="notes.sub.today">Aujourd'hui</span></button>
-            <button data-nsub="todos" role="tab" data-i18n-title="notes.sub.todos-title"><svg class="ico"><use href="#i-check"/></svg><span data-i18n="notes.sub.todos">Todos</span><span class="nav-count" id="notesTodoCount" hidden>0</span></button>
+            <button data-nsub="todos" class="active" role="tab" data-i18n-title="notes.sub.todos-title"><svg class="ico"><use href="#i-check"/></svg><span data-i18n="notes.sub.todos">Todos</span><span class="nav-count" id="notesTodoCount" hidden>0</span></button>
             <button data-nsub="pages" role="tab" data-i18n-title="notes.sub.pages-title"><svg class="ico"><use href="#i-doc"/></svg><span data-i18n="notes.sub.pages">Pages</span></button>
-            <!-- Le rattrapage d'une période : ce qui s'est passé sur les dépôts entre deux dates. Le
-                 compteur = les lignes non vues de la dernière période construite. -->
-            <button data-nsub="periode" role="tab" data-i18n-title="notes.sub.periode-title"><svg class="ico"><use href="#i-clock"/></svg><span data-i18n="notes.sub.periode">Période</span><span class="nav-count" id="notesPeriodeCount" hidden>0</span></button>
         </div>
 
-        <div id="notesSubToday">
-            <div id="briefBox" class="brief"></div>
-        </div>
-
-        <div id="notesSubTodos" hidden>
+        <div id="notesSubTodos">
             <div class="toolbar">
                 <input id="todoQuickAdd" type="text" class="todo-quick" autocomplete="off" maxlength="200" placeholder="Ajouter une todo…" data-i18n-placeholder="notes.todo.add-ph" data-i18n-aria="notes.todo.add-ph" aria-label="Ajouter une todo" />
                 <button id="todoQuickBtn" class="btn btn-primary" data-i18n-title="notes.todo.add-title"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="notes.todo.add">Ajouter</span></button>
@@ -35,10 +27,6 @@
 
         <!-- Période : la barre de dates et de filtres est rendue par js/ecrans/notes/periode.js,
              les sections au-dessous. Tout vient d'un job : rien n'est calculé à l'affichage. -->
-        <div id="notesSubPeriode" hidden>
-            <div id="periodeBox" class="notes-periode"></div>
-        </div>
-
         <div id="notesSubPages" hidden>
             <div class="notes-layout">
                 <div class="notes-list-col">

@@ -15,7 +15,7 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { startApp, afficherMenusOptionnels } = require('./helpers/app');
-const { briefToutDeplie } = require('./helpers/brief');
+const { briefToutDeplie, ouvrirBrief, fermerBrief } = require('./helpers/brief');
 
 let chromium = null;
 let dispo = false;
@@ -74,7 +74,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
 
   /* Un profil neuf n'a jamais « déjà vu » le brief du jour : la première ouverture doit donc
      atterrir sur Notes → Aujourd'hui, même si le dernier onglet consulté était un autre. */
-  test('à la première ouverture du jour, l’application s’ouvre sur le brief', async () => {
+  test('à la première ouverture du jour, le brief s’ouvre en fenêtre par-dessus le dernier onglet', async () => {
     await page.goto(app.base);
     await briefToutDeplie(page);
     await page.evaluate(() => {
@@ -83,8 +83,8 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
     });
     await page.reload();
     await page.waitForSelector('#briefBox .brief-head');
-    assert.equal(await page.locator('#tab-notes').isVisible(), true);
-    assert.equal(await page.locator('#notesSubToday').isVisible(), true, 'et sur « Aujourd’hui »');
+    assert.equal(await page.locator('#briefModal').isVisible(), true, 'dans sa fenêtre');
+    assert.equal(await page.locator('#tab-git').isVisible(), true, 'par-dessus l’onglet où l’on était, qui n’a pas bougé');
     assert.match(await page.locator('.brief-date').innerText(), /\d{4}/, 'la date longue ouvre le brief');
   });
 
@@ -92,11 +92,13 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
      est en train de lire un rapport. On rejoue donc le geste réel — quitter le brief pour
      travailler ailleurs, puis recharger. */
   test('mais une seule fois par jour : on ne se fait plus ramener au brief', async () => {
-    await page.locator('nav button[data-tab="git"]').click();
-    await page.waitForSelector('#tab-git.active');
+    await page.locator('#briefClose').click();
+    await page.locator('#briefModal').waitFor({ state: 'hidden' });
     await page.reload();
     await page.waitForSelector('#tab-git.active');
-    assert.equal(await page.locator('#tab-notes').isVisible(), false, 'le brief ne revient pas');
+    // Le démarrage a fini de décider : la pastille « À faire » a été lue, et aucune fenêtre ne s'est ouverte.
+    await page.waitForFunction(() => document.querySelector('#aFaireBtn').hasAttribute('aria-label'));
+    assert.equal(await page.locator('#briefModal').isHidden(), true, 'le brief ne revient pas');
   });
 
   /* Et le réglage doit vraiment débrayer : on remet la date à zéro, mais l'option à '0'. */
@@ -105,8 +107,11 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
     await page.evaluate(() => localStorage.removeItem('mergerie_brief_seen'));
     await page.reload();
     await page.waitForSelector('#tab-git.active');
-    assert.equal(await page.locator('#tab-notes').isVisible(), false);
+    await page.waitForFunction(() => document.querySelector('#aFaireBtn').hasAttribute('aria-label'));
+    assert.equal(await page.locator('#briefModal').isHidden(), true);
     await app.api('PUT', '/api/config', { brief_on_open: '1' });
+    // Le brief est « vu » pour la suite : sinon chaque rechargement des tests suivants rouvrirait sa fenêtre.
+    await page.evaluate(() => localStorage.setItem('mergerie_brief_seen', new Date().toDateString()));
   });
 
   /* La capture doit coûter deux secondes DEPUIS N'IMPORTE OÙ : c'est ce qui la rend
@@ -382,8 +387,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
      temps le rapport de ce qu'on vient de vouloir ne plus voir. Ça ne se prouve qu'au clic. */
   test('la croix écarte la ligne sans ouvrir ce qu’elle porte', async () => {
     await page.reload();
-    await page.locator('nav button[data-tab="notes"]').click();
-    await page.locator('#tab-notes .subnav button[data-nsub="today"]').click();
+    await ouvrirBrief(page);
     await page.waitForSelector('#briefBox .brief-item [data-brief-hide^="mr:"]');
 
     const ligne = page.locator('#briefBox .brief-item').filter({ has: page.locator('[data-brief-hide^="mr:"]') }).first();
@@ -400,6 +404,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
     await page.locator('#briefRestore').click();
     await page.waitForFunction((t) => document.querySelector('#briefBox').textContent.includes(t), titre.trim());
     assert.equal(await page.locator('#briefRestore').count(), 0, 'plus rien de caché, plus de pied');
+    await fermerBrief(page);
   });
 
   /* RÉORDONNER À LA MAIN. Deux gestes pour le même résultat, et c'est délibéré : le
