@@ -14,6 +14,7 @@
  * fabrique pas d'URL : c'est le front qui sait où vivent les onglets.
  */
 
+const { HORS_ASSISTANT } = require('../data/origine-session');
 const db = require('../db');
 const verifyLib = require('../verify/verify');
 const croisements = require('../review/croisements');
@@ -156,7 +157,7 @@ function sessionsEnAttente2() {
   const c = (sql, ...a2) => db.prepare(sql).get(...a2).c;
   return {
     to_run: c("SELECT COUNT(*) c FROM task WHERE status = 'new'")
-      + c("SELECT COUNT(*) c FROM local_task WHERE status = 'new'"),
+      + c(`SELECT COUNT(*) c FROM local_task WHERE status = 'new' AND ${HORS_ASSISTANT()}`),
     to_push: c("SELECT COUNT(*) c FROM task_target WHERE status = 'committed'"),
     /* Poussée mais sans MR — ni celle qu'on a créée (`mr_iid`), ni celle qui existait DÉJÀ sur
        la branche : c'est une jointure et non une colonne, exactement comme dans la liste des
@@ -291,7 +292,7 @@ function suivisEnAttente(limite = MAX_PAR_SECTION) {
     try {
       return db.prepare(`SELECT id, label, prompt, followup_draft, followup_auto, updated_at FROM ${table}
         WHERE followup_draft IS NOT NULL AND TRIM(followup_draft) <> ''
-          AND status <> 'running'
+          AND status <> 'running'${table === 'local_task' ? ` AND ${HORS_ASSISTANT()}` : ''}
         ORDER BY updated_at DESC LIMIT ?`).all(limite);
     } catch { return []; }
   };

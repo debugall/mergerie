@@ -1,6 +1,7 @@
 'use strict';
 /* La liste des sessions de codage et d’exploration, une fiche, et les sessions d’agent — ce que l’onglet AI Dev affiche avant qu’on ouvre quoi que ce soit.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
+const { HORS_ASSISTANT } = require('../../data/origine-session');
 const { app } = require('../app');
 const db = require('../../db');
 const i18n = require('../../core/i18n');
@@ -67,7 +68,7 @@ app.get('/api/agent-sessions', wrap((req, res) => {
       lt.label AS libelle, lt.prompt AS prompt
     FROM local_session ls JOIN local_task_dir d ON d.uid = ls.ref
     JOIN local_task lt ON lt.id = d.task_id
-    WHERE ls.scope = 'local_task_dir' AND ls.session_key IS NOT NULL AND ls.session_key <> ''
+    WHERE ls.scope = 'local_task_dir' AND ls.session_key IS NOT NULL AND ls.session_key <> '' AND ${HORS_ASSISTANT('lt')}
     ORDER BY ls.updated_at DESC LIMIT 20`).all()) {
     out.push({ key: r.cle, when: r.at, label: r.libelle || String(r.prompt || '').slice(0, 70), where: r.quoi });
   }

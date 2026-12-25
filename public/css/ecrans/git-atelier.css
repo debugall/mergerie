@@ -287,6 +287,19 @@
 .atl-ia { display: flex; flex-direction: column; gap: 10px; grid-column: 1 / -1; min-width: 0; }
 .atl-ia-barre { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .atl-ia-note { margin: 0; font-size: var(--fs-xs); }
+.atl-ia-actions { display: inline-flex; align-items: flex-start; gap: 8px; flex: 0 0 auto; }
+.atl-ia-histo { position: relative; }
+.atl-ia-histo > summary { list-style: none; cursor: pointer; }
+.atl-ia-histo > summary::-webkit-details-marker { display: none; }
+.atl-ia-histo-liste { position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--z-pop); margin: 0; padding: 4px; list-style: none; width: min(420px, 80vw); max-height: 320px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--sh-3); }
+.atl-ia-histo-item { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.atl-ia-histo-item:hover, .atl-ia-histo-item:focus-visible { background: var(--hover); }
+.atl-ia-histo-titre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atl-ia-histo-item .muted { font-size: var(--fs-xs); }
+/* L'agent attend une réponse : sa question dans le fil, le prochain message y répond. */
+.atl-ia-question { padding: 8px 10px; border: 1px solid var(--accent); border-radius: var(--r-md); background: var(--panel); }
+.atl-ia-question-titre { display: flex; align-items: center; gap: 6px; font-weight: var(--fw-sem); font-size: var(--fs-sm); }
+.atl-ia-question ol { margin: 6px 0 0; padding-left: 20px; }
 .atl-ia-fil { display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
 .atl-ia-tour { display: flex; flex-direction: column; gap: 6px; }
 .atl-ia-moi { align-self: flex-end; max-width: 85%; padding: 6px 10px; border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--accent); white-space: pre-wrap; word-break: break-word; }

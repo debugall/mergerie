@@ -1,6 +1,7 @@
 'use strict';
 /* Les sessions hors dépôt : un dossier local à la place d’une branche, avec leurs passes, leurs diffs et leurs suivis.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
+const { HORS_ASSISTANT } = require('../../data/origine-session');
 const { app } = require('../app');
 const cliLib = require('../../agent/cli');
 const db = require('../../db');
@@ -74,7 +75,10 @@ function lireChaine(body, g, actuel = null) {
 
 app.get('/api/local-tasks', wrap((req, res) => {
   // Même tri que les sessions de codage : d'abord ce qui tourne, puis ce qui vient de finir.
-  const list = db.prepare(`SELECT * FROM local_task
+  /* Les conversations de l'assistant (Git → Dépôt local) ne sont pas des sessions de codage : la liste ne les rend
+     jamais. `?origine=assistant` rend elles seules — l'historique de l'onglet Assistant IA. */
+  const assistant = String(req.query.origine || '') === 'assistant';
+  const list = db.prepare(`SELECT * FROM local_task WHERE ${assistant ? "origine = 'assistant'" : HORS_ASSISTANT()}
     ORDER BY (status = 'running') DESC, COALESCE(finished_at, created_at) DESC, id DESC`).all();
   const couts = coutParSession('local');
   const durees = dureeParSession('local');
@@ -162,7 +166,7 @@ app.post('/api/local-tasks', wrap((req, res) => {
   }
   savePiecesEtImages('local', id, req.body || {}); // captures et documents (facultatif)
   if (connaissance) db.prepare('UPDATE local_task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissance, id);
-  // L'onglet Assistant IA (Git → Dépôt local) : Sessions la masque par défaut. Une seule valeur reconnue.
+  // L'onglet Assistant IA (Git → Dépôt local) : hors de Sessions et de tout ce qui les compte. Une seule valeur reconnue.
   if ((req.body || {}).origine === 'assistant') db.prepare("UPDATE local_task SET origine = 'assistant' WHERE id = ?").run(id);
   chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'local_task', id);   // le champ « Chantier »
   res.json(localTaskById(id));

@@ -16,6 +16,14 @@ const cli = require('../../agent/cli');
 
 // Exécute une session « Codage hors dépôt » : l'IA code dans chaque dossier local, en
 // place, sans git. Un seul job de fond ; les dossiers sont traités en série.
+/* Une conversation de l'assistant (Git → Dépôt local) ne notifie pas : celui qui l'a lancée a le fil sous les yeux,
+   et la notification mènerait à Sessions, où elle n'est pas. */
+function prevenir(type, charge) {
+  const lt = db.prepare('SELECT origine FROM local_task WHERE id = ?').get(charge.local_task_id);
+  if (lt && lt.origine === 'assistant') return;
+  notify.push(type, charge);
+}
+
 async function runLocalJob(jobId, taskId, opts = {}) {
   setJob(jobId, { status: 'running', total: 1, done_count: 0, started_at: new Date().toISOString(), message: t('job.msg.starting') });
   logLine(jobId, null, t('log.job.local-start', { id: jobId }));
@@ -52,7 +60,7 @@ async function runLocalJob(jobId, taskId, opts = {}) {
          MR) : un dossier déjà publié par un job précédent n'est pas reconvergé. */
       await cli.avecSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId), onLog,
         () => apresLocal.publier(taskId, onLog, converger, { dirIds: traites }));
-      notify.push('needs_input', { local_task_id: taskId, ...(attente ? {} : { plan: 1 }) });
+      prevenir('needs_input', { local_task_id: taskId, ...(attente ? {} : { plan: 1 }) });
     } else {
       // La MR et la convergence d'abord : un suivi armé repartirait sur une branche encore en chantier.
       await cli.avecSession(db.prepare('SELECT cli_id, cli_name FROM local_task WHERE id = ?').get(taskId), onLog, () => apresLocal.publier(taskId, onLog, converger, { dirIds: traites }));
@@ -60,7 +68,7 @@ async function runLocalJob(jobId, taskId, opts = {}) {
       /* La chaîne de validation, s'il y en a une : sa session de validation suit les SHA que les dossiers viennent
          de pousser. Une erreur ici ne fait pas échouer la passe : le code est poussé, la chaîne le dira. */
       try { await chaineLocale.synchroniser(taskId, onLog); } catch (e) { onLog(t('log.chaine.local.error', { message: e.message })); }
-      if (!suiviAutomatique('local', taskId, onLog)) notify.push('session_done', { local_task_id: taskId });
+      if (!suiviAutomatique('local', taskId, onLog)) prevenir('session_done', { local_task_id: taskId });
     }
     // Les suivis armés des dossiers, un job chacun, derrière celui-ci — même si un autre dossier attend une réponse.
     suivisUnitesAuto('local', taskId, onLog);
@@ -80,7 +88,7 @@ async function runLocalJob(jobId, taskId, opts = {}) {
     db.prepare("UPDATE local_task SET status = 'error', last_error = ?, updated_at = ? WHERE id = ?").run(full, new Date().toISOString(), taskId);
     logLine(jobId, null, t('log.job.local-error', { message: e.message }));
     setJob(jobId, { status: 'error', finished_at: new Date().toISOString(), message: e.message });
-    notify.push('job_failed', { local_task_id: taskId, message: String(e.message).slice(0, 200) });
+    prevenir('job_failed', { local_task_id: taskId, message: String(e.message).slice(0, 200) });
   } finally {
     marquerFinExecution('local_task', taskId);
     events.emit('session.finished', { kind: 'local', id: taskId, action: 'run', status: fin }).catch(() => {});

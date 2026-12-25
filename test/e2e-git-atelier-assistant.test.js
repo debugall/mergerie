@@ -6,7 +6,10 @@
  *     sous le texte tapé, le fichier écrit par l'agent apparaît dans Modifications ;
  *   - le second est un SUIVI de la même session (l'agent garde le contexte) ;
  *   - la conversation survit à un rechargement de la page, avec les textes tapés ;
- *   - « Nouvelle conversation » repart d'un fil vide : le prompt suivant crée une autre session.
+ *   - « Nouvelle conversation » repart d'un fil vide : le prompt suivant crée une autre session ;
+ *   - ce n'est PAS une session de codage : elle ne paraît ni dans Sessions ni dans ce qui les compte ;
+ *   - l'agent peut poser une question : elle s'affiche dans le fil, le message suivant y répond ;
+ *   - « Conversations précédentes » rouvre une conversation rangée.
  *
  * Un seul `startApp()`, un seul navigateur ; les tests s'enchaînent dans l'ordre. */
 
@@ -24,7 +27,7 @@ const { dispo } = navigateurDispo();
 describe('Git → Dépôt local → Assistant IA', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
   let app; let navigateur; let page; let dir;
   const erreurs = [];
-  const sessions = async () => (await app.api('GET', '/api/local-tasks')).body
+  const sessions = async () => (await app.api('GET', '/api/local-tasks?origine=assistant')).body
     .filter((s) => /^Assistant · proj$/.test(s.label || ''));
   const passes = async (lt) => {
     const t = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task;
@@ -125,12 +128,51 @@ describe('Git → Dépôt local → Assistant IA', { skip: dispo ? false : MSG_N
     await attendreServeur(async () => (await sessions()).length === 2, 'une seconde session');
   });
 
-  /* DANS SESSIONS : une conversation par dossier, relancée à chaque prompt, noierait les sessions de codage. Elles sont
-     masquées et hors du compteur tant que la case n'est pas cochée ; une session hors dépôt ordinaire reste visible. */
-  test('Sessions : les conversations de l’assistant sont masquées par défaut, une case les montre', async () => {
+  /* « CONVERSATIONS PRÉCÉDENTES » : la conversation rangée par « Nouvelle conversation » se rouvre, avec ses tours et
+     les textes tapés ; la courante prend sa place dans la liste. */
+  test('« Conversations précédentes » rouvre la conversation rangée, avec ses tours', async () => {
+    await page.waitForFunction(() => document.querySelector('#atlIaHistoN').textContent.trim() === '1');
+    await page.locator('#atlIaHisto > summary').click();
+    await page.locator('#atlIaHistoListe [data-ia-reprendre]').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    await page.locator('#atlIaHistoListe [data-ia-reprendre]').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#atlIaHistoListe [data-ia-reprendre]').textContent(), /Ajoute un fichier de notes/);
+    await page.locator('#atlIaHistoListe [data-ia-reprendre]').click();
+    await page.waitForFunction(() => document.querySelectorAll('#atlIaFil .atl-ia-tour:not(.is-encours)').length === 2);
+    assert.deepEqual(await page.locator('#atlIaFil .atl-ia-moi').allTextContents(), ['Ajoute un fichier de notes', 'Et une section installation']);
+    // L'autre est maintenant « précédente » ; on y revient pour la suite.
+    await page.waitForFunction(() => document.querySelector('#atlIaHistoN').textContent.trim() === '1');
+    await page.locator('#atlIaHisto > summary').click();
+    await page.locator('#atlIaHistoListe [data-ia-reprendre]').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#atlIaHistoListe [data-ia-reprendre]').textContent(), /Repars de zéro/);
+    await page.locator('#atlIaHistoListe [data-ia-reprendre]').click();
+    await page.waitForFunction(() => document.querySelectorAll('#atlIaFil .atl-ia-tour:not(.is-encours)').length === 1);
+    assert.deepEqual(await page.locator('#atlIaFil .atl-ia-moi').allTextContents(), ['Repars de zéro']);
+  });
+
+  /* CE N'EST PAS UNE SESSION DE CODAGE. Un prompt libre et sa réponse ne vivent que dans cet onglet : ni dans la liste
+     de Dev IA (plus de case pour les y montrer), ni dans ce qui compte ou liste des sessions. Écran par écran — un
+     futur écran qui lit `local_task` sans `HORS_ASSISTANT` (src/data/origine-session.js) doit être ajouté ici. */
+  const nullePart = async (quand) => {
+    const ids = (await sessions()).map((x) => x.id);
+    assert.ok(ids.length >= 2, 'des conversations existent');
+    const liste = (await app.api('GET', '/api/local-tasks')).body;
+    assert.deepEqual(liste.filter((x) => ids.includes(x.id) || x.origine === 'assistant'), [], `${quand} : liste des sessions`);
+    const statut = (await app.api('GET', '/api/status')).body;
+    assert.equal(statut.tasksAToi, 0, `${quand} : rien n’attend dans la pastille`);
+    const brief = JSON.stringify((await app.api('GET', '/api/brief')).body);
+    assert.doesNotMatch(brief, /Assistant · proj/, `${quand} : brief`);
+    const cockpit = JSON.stringify((await app.api('GET', '/api/cockpit')).body);
+    assert.doesNotMatch(cockpit, /Assistant · proj/, `${quand} : vue d’ensemble`);
+    const live = (await app.api('GET', '/api/live')).body;
+    assert.doesNotMatch(JSON.stringify(live), /"saveur":"local"/, `${quand} : Live`);
+    const notifs = JSON.stringify((await app.api('GET', '/api/notifications')).body);
+    assert.doesNotMatch(notifs, /local_task_id/, `${quand} : notifications`);
+  };
+  test('ce n’est pas une session de codage : ni dans Sessions, ni dans les attentes, le brief, la vue d’ensemble, Live, les notifications', async () => {
     const assistant = await sessions();
     assert.equal(assistant.length, 2);
     assert.ok(assistant.every((x) => x.origine === 'assistant'), 'marquées à la création');
+    await nullePart('après deux conversations');
     const autre = fs.mkdtempSync(path.join(app.dataDir, 'ldir-'));
     const ordinaire = (await app.api('POST', '/api/local-tasks', { prompt: 'Une session ordinaire', dirs: [autre] })).body;
     assert.equal(ordinaire.origine, null);
@@ -139,21 +181,62 @@ describe('Git → Dépôt local → Assistant IA', { skip: dispo ? false : MSG_N
     await page.waitForSelector('#tab-task.active');
     await page.locator('#tab-task .subnav [data-kind="code"]').click();
     await page.locator(`#taskList [data-local="${ordinaire.id}"]`).waitFor();
-    for (const x of assistant) assert.equal(await page.locator(`#taskList [data-local="${x.id}"]`).count(), 0, 'masquée');
+    for (const x of assistant) assert.equal(await page.locator(`#taskList [data-local="${x.id}"]`).count(), 0, 'absente de Sessions');
     assert.equal(await page.locator('#kindCountCode').textContent(), '1', 'hors du compteur');
-    assert.match(await page.locator('#taskShowAssistantBox').textContent(), /\(2\)/);
-
-    await page.locator('#taskShowAssistant').click();
-    for (const x of assistant) await page.locator(`#taskList [data-local="${x.id}"]`).waitFor();
-    assert.equal(await page.locator('#kindCountCode').textContent(), '3');
-    await page.locator('#taskShowAssistant').click();
-    await page.waitForFunction((ids) => ids.every((id) => !document.querySelector(`#taskList [data-local="${id}"]`)), assistant.map((x) => x.id));
+    assert.equal(await page.locator('#taskShowAssistantBox, #taskShowAssistant').count(), 0, 'plus de case pour les y montrer');
     await app.api('DELETE', `/api/local-tasks/${ordinaire.id}`);
+    // Leur coût, lui, reste compté : Statistiques → Coût les nomme, sans porte vers Sessions.
+    const top = (await app.api('GET', '/api/stats?section=cout')).body.topTasks.filter((x) => x.kind === 'local');
+    assert.ok(top.every((x) => x.assistant === true), JSON.stringify(top));
     // Retour à l'atelier pour la suite.
     await page.locator('nav button[data-tab="git"]').click();
     await page.locator('#tab-git .subnav [data-gsub="local"]').click();
     await page.waitForSelector('#gsub-local.active #atlCorps [data-atab="assistant"]');
     await ouvrirOnglet();
+  });
+
+  /* L'AGENT POSE UNE QUESTION — le faux agent, qui rend un bloc QUESTIONS valide. Elle s'affiche dans le fil ; le
+     message suivant est la réponse, et l'agent repart avec. Même en attente, rien n'en paraît ailleurs. */
+  test('l’agent pose une question : elle s’affiche dans le fil, le message suivant y répond', async () => {
+    const faux = creerFauxAgent(path.join(app.dataDir, 'faux-agent-q'));
+    process.env.COPILOT_DRY_RUN = '0';
+    try {
+      await app.api('PUT', '/api/config', { agent_bin: faux.bin });
+      await filCharge();
+      const avant = await tours().count();
+      faux.jouer('*=question');
+      await envoyer('Configure le serveur');
+      const q = page.locator('#atlIaQuestion');
+      await q.waitFor();
+      assert.match(await q.textContent(), /L’agent a une question/);
+      assert.match(await q.textContent(), /Quel port écouter \?/);
+      assert.match(await q.textContent(), /8080 · 9090/);
+      assert.equal(await page.locator('#atlIaPrompt').getAttribute('placeholder'), 'Ta réponse à l’agent…');
+      assert.equal(await page.locator('#atlIaEnvoyer').isDisabled(), false, 'on peut répondre');
+      const lt = (await sessions()).find((x) => x.status === 'needs_input');
+      assert.ok(lt, 'la conversation attend une réponse');
+      await nullePart('pendant que l’agent attend une réponse');
+      // Recharger ne perd pas la question.
+      await page.reload();
+      await page.locator('nav button[data-tab="git"]').click();
+      await page.locator('#tab-git .subnav [data-gsub="local"]').click();
+      await page.waitForSelector('#gsub-local.active #atlCorps [data-atab="assistant"]');
+      await ouvrirOnglet();
+      await page.locator('#atlIaQuestion').waitFor();
+
+      faux.jouer('*=bien');
+      await envoyer('Le 9090');
+      await page.locator('#atlIaQuestion').waitFor({ state: 'detached' });
+      await page.waitForFunction((n) => document.querySelectorAll('#atlIaFil .atl-ia-tour:not(.is-encours)').length > n
+        && !document.querySelector('#atlIaStop:not([hidden])'), avant);
+      const dossier = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task.dirs[0];
+      assert.notEqual(dossier.status, 'needs_input');
+      assert.equal((dossier.questions || [])[0].answer, 'Le 9090', 'la réponse est celle tapée dans le fil');
+      await nullePart('après la réponse');
+    } finally {
+      process.env.COPILOT_DRY_RUN = '1';
+      await app.api('PUT', '/api/config', { agent_bin: '' });
+    }
   });
 
   /* CE QUE FAIT UN VRAI AGENT QUI TOURNE MAL — le faux agent, pas le dry-run qui répond toujours bien et tout de suite :

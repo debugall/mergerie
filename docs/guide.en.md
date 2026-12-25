@@ -2774,14 +2774,16 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     tool; the banner then offers **Finish** (and, for “Apply and drop”, the stash finally leaves the list)
     or **Abort**, which undoes what the stash touched — and only that: the work that was there before it
     stays, and so does the stash.
-  - **AI assistant** — a prompt, and the agent (the one from Settings) works **in this folder**, in place: it
-    edits the files, creates no branch or commit and pushes nothing. Its output scrolls while it works, its
-    answer is added to the thread, and what it changed shows up in **Changes**, to review, commit or discard.
-    The following prompts continue **the same conversation** (the agent keeps the context); **New
-    conversation** starts over. **Stop** interrupts the running agent. Behind it is an out-of-repository
-    session on this folder, with its passes and their diffs: Sessions hides them by default (and does not
-    count them), the **Show assistant conversations** box brings them back. Each folder's conversation
-    is remembered in this browser.
+  - **AI assistant** — a **free prompt** and its answer: a question about the repository, or a change to make.
+    The agent (the one from Settings) works **in this folder**, in place: to a question it answers without
+    touching anything; to a change request it edits the files, creating no branch or commit and pushing
+    nothing. Its output scrolls while it works, its answer is added to the thread, and what it changed shows
+    up in **Changes**, to review, commit or discard. The following prompts continue **the same conversation**
+    (the agent keeps the context). **The agent may ask a question**: it shows in the thread, and your next
+    message is the answer. **New conversation** starts over; **Previous conversations** reopens those of this
+    folder. **Stop** interrupts the running agent. The prompt field and **Send** stay at the bottom of the
+    screen. **It is not a coding session**: a conversation shows neither in AI Dev, nor in "To do", the brief,
+    the badges or the notifications; only its cost is counted, in Statistics → Cost.
   - **Submodules** — only shown when the repository declares some (`.gitmodules`). For each: the commit the
     repository records (and its tag, or its description `v1.4.2-3-gabc1234`), the one actually checked out
     when it differs, the tracked branch (the `.gitmodules` one, otherwise the remote's default branch) with

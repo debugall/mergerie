@@ -12,6 +12,7 @@
 
    La SESSION DE VALIDATION d'une session hors dépôt (`task.local_task_id`, `chaine-locale.js`) n'a pas de ligne :
    sa chaîne se lit sur la ligne de sa session hors dépôt, qui la range (`validation_task_id` y mène). */
+const { HORS_ASSISTANT } = require('../data/origine-session');
 const db = require('../db');
 const chaineVerif = require('./chaine-verif');
 const workflow = require('./workflow');
@@ -82,7 +83,7 @@ function construire({ maintenant = new Date() } = {}) {
    même quand un autre attend son plan, et la ligne nomme les dossiers en échec avec leur erreur. Elles portent
    `kind: 'local'` et `local_id` ; l'écran ouvre leur carte dans « Codage sur dépôt local ». */
 function horsDepot({ depuis, hier, aToi, pret, enCours, termine }) {
-  const sessions = db.prepare(`SELECT * FROM local_task WHERE updated_at >= ? OR status IN ('needs_input', 'planned')
+  const sessions = db.prepare(`SELECT * FROM local_task WHERE (updated_at >= ? OR status IN ('needs_input', 'planned')) AND ${HORS_ASSISTANT()}
     ORDER BY updated_at DESC LIMIT 200`).all(depuis);
   for (const lt of sessions) {
     const dirs = db.prepare('SELECT id, dir_label, branch, status, last_error FROM local_task_dir WHERE task_id = ? ORDER BY id').all(lt.id);
@@ -131,7 +132,7 @@ function compterEnCours({ maintenant = new Date() } = {}) {
   const horsDepot = db.prepare(`SELECT lt.id, lt.status, EXISTS (SELECT 1 FROM local_task_dir d WHERE d.task_id = lt.id AND d.status = 'error') erreur,
     (SELECT v.id FROM task v WHERE v.local_task_id = lt.id ORDER BY v.id DESC LIMIT 1) val,
     (SELECT c.status FROM task v JOIN verif_chaine c ON c.task_id = v.id WHERE v.local_task_id = lt.id ORDER BY v.id DESC LIMIT 1) chaine
-    FROM local_task lt WHERE lt.updated_at >= ? AND lt.status NOT IN ('needs_input', 'planned')`).all(depuis)
+    FROM local_task lt WHERE lt.updated_at >= ? AND lt.status NOT IN ('needs_input', 'planned') AND ${HORS_ASSISTANT('lt')}`).all(depuis)
     .filter((l) => jobLocalEnCoursPour(l.id) || (l.val && jobEnCoursPour(l.val)) || ((l.status === 'running' || l.chaine === 'running') && !l.erreur)).length;
   return surDepot + horsDepot;
 }

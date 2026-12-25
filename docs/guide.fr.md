@@ -2905,14 +2905,17 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     conflits**, à résoudre dans l'outil à trois volets ; le bandeau propose alors **Terminer** (et, pour
     « Appliquer et retirer », le stash quitte enfin la liste) ou **Abandonner**, qui défait ce que le stash
     a touché — et seulement ça : le travail qui était là avant lui reste, et le stash aussi.
-  - **Assistant IA** — un prompt, et l'agent (celui des Réglages) travaille **dans ce dossier**, en place : il
-    modifie les fichiers, ne crée ni branche ni commit et ne pousse rien. Sa sortie défile pendant qu'il
-    travaille, sa réponse s'ajoute au fil, et ce qu'il a changé apparaît dans **Modifications**, à relire,
-    commiter ou annuler. Les prompts suivants continuent **la même conversation** (l'agent garde le contexte) ;
-    **Nouvelle conversation** repart de zéro. **Arrêter** coupe l'agent en cours. Derrière, c'est une session
-    hors dépôt sur ce dossier, avec ses passes et leurs diffs : Sessions les masque par défaut (et ne les compte
-    pas), la case **Afficher les conversations de l'assistant** les fait apparaître. La conversation
-    de chaque dossier est retenue dans ce navigateur.
+  - **Assistant IA** — un **prompt libre** et sa réponse : une question sur le dépôt, ou une modification à
+    faire. L'agent (celui des Réglages) travaille **dans ce dossier**, en place : à une question il répond sans
+    rien modifier ; à une demande de modification il édite les fichiers, sans créer de branche ni de commit et
+    sans rien pousser. Sa sortie défile pendant qu'il travaille, sa réponse s'ajoute au fil, et ce qu'il a
+    changé apparaît dans **Modifications**, à relire, commiter ou annuler. Les prompts suivants continuent **la
+    même conversation** (l'agent garde le contexte). **L'agent peut poser une question** : elle s'affiche dans
+    le fil, et ton message suivant est la réponse. **Nouvelle conversation** repart de zéro ; **Conversations
+    précédentes** rouvre celles de ce dossier. **Arrêter** coupe l'agent en cours. Le champ de saisie et
+    **Envoyer** restent en bas de l'écran. **Ce n'est pas une session de codage** : une conversation ne paraît
+    ni dans Dev IA, ni dans « À faire », le brief, les pastilles ou les notifications ; seul son coût est
+    compté, dans Statistiques → Coût.
   - **Sous-modules** — n'apparaît que si le dépôt en déclare (`.gitmodules`). Pour chacun : le commit
     qu'enregistre le dépôt (et son tag, ou sa description `v1.4.2-3-gabc1234`), celui réellement sorti s'il
     diffère, la branche suivie (celle du `.gitmodules`, sinon la branche par défaut du distant) avec son retard

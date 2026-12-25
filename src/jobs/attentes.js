@@ -19,6 +19,7 @@
    une chaîne arrêtée n'attend que FENETRE_JOURS sans mouvement — au-delà, c'est de l'histoire. Ce qu'un job fait
    tourner (une relance, un diagnostic) n'attend pas : il avance. Lecture seule, aucun appel sortant, assez légère pour
    la pastille relue avec l'état de l'application. */
+const { HORS_ASSISTANT } = require('../data/origine-session');
 const db = require('../db');
 const { jobEnCoursPour, jobLocalEnCoursPour } = require('./ordonnanceur');
 
@@ -80,6 +81,7 @@ function sessionsHorsDepot(depuis) {
       CASE WHEN lt.verify_chain IS NOT NULL THEN (SELECT c.status FROM task v JOIN verif_chaine c ON c.task_id = v.id WHERE v.local_task_id = lt.id ORDER BY v.id DESC LIMIT 1) END chaine
     FROM local_task lt WHERE lt.id IN (SELECT id FROM local_task WHERE status IN ('needs_input', 'planned')
         UNION SELECT id FROM local_task WHERE updated_at >= ?)
+      AND ${HORS_ASSISTANT('lt')}
       AND (lt.status IN ('needs_input', 'planned')
       OR (lt.updated_at >= ? AND (lt.status = 'error'
         OR EXISTS (SELECT 1 FROM local_task_dir d WHERE d.task_id = lt.id AND d.status = 'error')
