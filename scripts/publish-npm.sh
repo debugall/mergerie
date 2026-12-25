@@ -85,13 +85,15 @@ if [ "$CI_PUBLIER" = 1 ]; then
   # Depuis le DOSSIER (c'est ce qui fait écrire `gitHead`, le commit, dans la fiche du registre), sans script de
   # cycle de vie. npm échange le jeton OIDC du workflow et attache l'attestation de provenance.
   npm publish --ignore-scripts
-  # Le registre écrit plus vite qu'il ne relit (voir plus bas) : on lui laisse le temps, puis on compare.
+  # Le registre écrit plus vite qu'il ne relit (voir plus bas), et une version attestée est d'abord « being
+  # processed » : la 4.5.0 a mis plus d'une minute à être relisible, le job a fini vert SANS avoir comparé. On lui
+  # laisse dix minutes ; la comparaison est la raison d'être de cette étape.
   SERVIE=""
   i=0
-  while [ $i -lt 20 ]; do
+  while [ $i -lt 60 ]; do
     SERVIE=$(npm view "$NAME@$VERSION" dist.integrity --prefer-online 2>/dev/null || true)
     [ -n "$SERVIE" ] && break
-    i=$((i + 1)); sleep 3
+    i=$((i + 1)); sleep 10
   done
   echo "publié : $VERSION — https://www.npmjs.com/package/$NAME"
   if [ -z "$SERVIE" ]; then
