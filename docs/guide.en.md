@@ -1152,7 +1152,7 @@ without unticking). Chosen, it **replaces** `Verify afterwards` and ticks auto-p
 - **Two attempts per side.** A red (or an error) runs the same verifier again, on the same side, once.
   Red twice on the base: the base is broken, that verifier stops and **waits** — the next ones go on,
   they do not depend on it. Red twice on the branch: same stop.
-- **“Your turn”**: a notification (like a question from the AI) and a todo. Fix it, then **`Run
+- **“Your turn”**: a notification (like a question from the AI); the session counts in *To do* and in the menu badge, with no todo created. Fix it, then **`Run
   again`** on the card: only the broken sides run again, a green stays green.
 - **A pushed fix** (a follow-up, a push) replays every verifier's **branch** — a green only holds for
   the commits it saw —, not the base.
@@ -1285,8 +1285,7 @@ repository: the tests will go into the session's repositories”.
    goes from draft to ready.**
 4. The agent can also **write nothing and cite existing tests** (`par: <repository>:<path>`, and the reason):
    each path is checked on disk — which proves the cited test exists, nothing more. The chain is therefore **not
-   validated on its word**: it stops on *your turn*, **covered according to the AI — to confirm** (todo and
-   notification as for any *your turn*). The card shows the cited files (each opens with **View the file**), the
+   validated on its word**: it stops on *your turn*, **covered according to the AI — to confirm** (notification as for any *your turn*). The card shows the cited files (each opens with **View the file**), the
    agent's reason, and a fact read without AI: **“already passed on the base”** when the file is identical on the
    base and on the branch — the verifiers saw it pass without the change; normal for a refactoring, suspicious for
    a fix or a feature. Two actions: **Confirm** validates the chain (“covered by an existing test”, confirmed by
@@ -1755,8 +1754,8 @@ with the ticket.
   error is **cleared for good** (the cross on the error box), and does not come back on the next
   refresh. ⚠ **No safety net**: the agent modifies
   the files in place, without a backup; on a git repository you can review and undo yourself (`git diff` /
-  `git checkout`), on a non-git folder there is **no undo** — a warning says so. (Dedicated sub-tab, between
-  *Coding* and *Exploration*.)
+  `git checkout`), on a non-git folder there is **no undo** — a warning says so. (In the *Coding*
+  sub-tab, with the repository sessions: no separate sub-tab.)
 - **Exploration** — **read-only**: you ask a question about one or several projects, the AI explores the
   code and writes **a single synthesis answer** saved as `.md`, readable at any time through `View answer`.
   No diff, no merge. A **follow-up question resumes the same agent session** — as for coding — instead of
@@ -1781,7 +1780,7 @@ with the ticket.
   review or a coding session, and nothing blocks it.
   As with the other flavours, the box **“The AI may ask me questions when unsure”** lets it stop when it
   **lacks information** to answer well: the card then shows its questions (proposed choices or a free answer),
-  a todo reminds you, and **Answer and resume** runs the answer again with your details (“I answered in the
+  it counts in *To do* and in the menu badge, with no todo created, and **Answer and resume** runs the answer again with your details (“I answered in the
   terminal” closes the wait without running). A free question can also belong to a
   **[workspace](#workspaces)** (*Workspace* field): it then receives its decisions, and can carry items picked
   on its page (see *Ask the AI about the selection*).
@@ -3543,8 +3542,7 @@ data**: a skeleton while it loads, never a “0” that would read as “nothing
   unfolds the menu for good, as if the box had been ticked. The Settings sub-tab a plugin adds follows its
   menu.
 - **Command palette — `Ctrl`/`Cmd` + `K`.** You type a fragment and jump wherever you want: a tab, a stage,
-  a merge request, a session — the search covers what is already loaded, so it answers without calling the
-  server. `?` shows the full list of shortcuts.
+  a merge request, a session — the search queries the server (see *Command palette*). `?` shows the full list of shortcuts.
 - **Browse the list from the keyboard**: `j` / `k` move down and up in the visible list, `Enter` opens, `Esc`
   releases. On the focused card: `d` the diff, `v` verify, `c` the context, `m` mark handled,
   `x` tick for a joint verification — each one clicks the RENDERED button, so what is disabled

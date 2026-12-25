@@ -1193,7 +1193,7 @@ sur la **base** de la session, puis — vert — sur sa **branche** :
 - **Deux essais par côté.** Un rouge (ou une erreur) relance le même vérificateur, du même côté, une
   fois. Rouge deux fois sur la base : la base est cassée, ce vérificateur s'arrête et **attend** — les
   suivants continuent, ils ne dépendent pas de lui. Rouge deux fois sur la branche : même arrêt.
-- **« À toi »** : une notification (comme une question de l'IA) et une todo. Corrige, puis
+- **« À toi »** : une notification (comme une question de l'IA) ; la session compte dans « À faire » et la pastille du menu, sans todo créée. Corrige, puis
   **`Relancer`** sur la carte : seuls les côtés cassés repartent, un vert reste vert.
 - **Un correctif poussé** (un suivi, un push) rejoue la **branche** de chaque vérificateur — un vert ne
   vaut que pour les commits qu'il a vus —, pas la base.
@@ -1337,7 +1337,7 @@ les dépôts de la session ».
 4. L'agent peut aussi **ne rien écrire et citer des tests existants** (`par: <dépôt>:<chemin>`, et la
    raison) : chaque chemin est contrôlé sur disque — ce qui prouve que le test cité existe, rien de plus. La
    chaîne **ne se valide donc pas sur sa parole** : elle s'arrête sur « À toi », **couvert selon l'IA — à
-   confirmer** (todo et notification comme pour tout « À toi »). La carte montre les fichiers cités (chacun
+   confirmer** (notification comme pour tout « À toi »). La carte montre les fichiers cités (chacun
    s'ouvre avec **Voir le fichier**), la raison de l'agent, et un fait relevé sans IA : **« passait déjà sur la
    base »** quand le fichier est identique sur la base et sur la branche — les vérificateurs l'ont vu passer
    sans le changement ; normal pour un refactor, suspect pour un correctif ou une fonctionnalité. Deux gestes :
@@ -1749,7 +1749,7 @@ de plus : les commentaires viennent avec le ticket.
   coller** : `cd` vers le bon dossier + lancement de l'agent avec l'**identifiant de session** (claude
   `--resume <id>`, copilot `COPILOT_HOME=… --continue`). Tu reprends toi-même la conversation de l'IA,
   avec tout son contexte, là où l'app l'a laissée.
-- **🙋 L'IA peut te poser une question.** Option **par session** (case à cocher, désactivée par défaut) :
+- **🙋 L'IA peut te poser une question.** Option **par session** (case à cocher, cochée d'office sur une installation neuve — le défaut se règle dans Réglages → Général) :
   si l'IA rencontre une décision structurante qu'elle ne peut pas trancher (choix d'archi, ambiguïté,
   conflit de conventions), elle **s'arrête et te demande** au lieu de deviner. La session passe **en
   attente** (la file se libère, une notification t'avertit) ; tu réponds depuis la carte — **choix
@@ -1841,8 +1841,8 @@ de plus : les commentaires viennent avec le ticket.
   L'erreur d'une session **s'efface pour de bon** (la croix de l'encart), et ne revient pas au
   rafraîchissement suivant. ⚠ **Aucun filet** : l'agent modifie les fichiers en place, sans
   sauvegarde ; sur un dépôt git tu peux relire/annuler toi-même (`git diff` / `git checkout`), sur un
-  dossier non-git il n'y a **pas d'annulation** — un avertissement le rappelle. (Sous-onglet dédié, entre
-  *Codage* et *Exploration*.)
+  dossier non-git il n'y a **pas d'annulation** — un avertissement le rappelle. (Dans le sous-onglet
+  *Codage*, avec les sessions sur dépôt : pas de sous-onglet à part.)
 - **Exploration** — **lecture seule** : tu poses une question sur un ou plusieurs projets, l'IA explore
   le code et rédige **une seule réponse de synthèse** enregistrée en `.md`, consultable à tout moment
   via `Voir la réponse`. Ni diff ni merge. Une **question de suivi reprend la même session d'agent** —
@@ -1867,7 +1867,7 @@ de plus : les commentaires viennent avec le ticket.
   bloque jamais une review ni une session de codage, et rien ne la bloque.
   Comme les autres saveurs, la case **« L'IA peut me poser des questions quand elle hésite »** lui permet de
   s'arrêter quand il lui **manque une information** pour bien répondre : la carte affiche alors ses questions
-  (choix proposés ou réponse libre), une todo le rappelle, et **Répondre et reprendre** relance la réponse avec
+  (choix proposés ou réponse libre) — elle compte dans « À faire » et la pastille du menu, sans todo créée —, et **Répondre et reprendre** relance la réponse avec
   tes précisions (« J'ai répondu au terminal » solde l'attente sans relancer). Une question libre peut aussi
   appartenir à un **[chantier](#chantiers)** (champ *Chantier*) : elle reçoit alors ses décisions, et peut
   emporter des éléments piochés sur sa page (voir *Demander à l'IA sur la sélection*).
@@ -3727,8 +3727,7 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   désactivé, seulement rangé. ⚠ **Réglages ne se masque pas** (c'est le chemin du retour), et
   l'arrangement est mémorisé **dans ce navigateur**, comme le thème — pas dans la base.
 - **Palette de commandes — `Ctrl`/`Cmd` + `K`.** On tape un fragment et on saute où l'on veut : un
-  onglet, un stade, une merge request, une session — la recherche porte sur ce qui est déjà chargé,
-  donc elle répond sans appeler le serveur. `?` affiche la liste complète des raccourcis.
+  onglet, un stade, une merge request, une session — la recherche interroge le serveur (voir *Palette de commandes*). `?` affiche la liste complète des raccourcis.
 - **Parcourir la liste au clavier** : `j` / `k` descendent et remontent dans la liste visible, `Entrée`
   ouvre, `Échap` relâche. Sur la carte au focus : `d` le diff, `v` vérifier, `c` le contexte,
   `m` marquer traitée, `x` cocher pour une vérification commune — chacun clique le bouton
