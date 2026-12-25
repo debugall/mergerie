@@ -6,10 +6,15 @@
 #   sh scripts/publish-npm.sh --publish   la même chose, puis `npm publish` — depuis main, arbre
 #                                         propre, après `npm login` (le code OTP est demandé).
 #                                         LE SECOURS : une version publiée ainsi n'a pas d'attestation.
-#   sh scripts/publish-npm.sh --ci        LA VOIE NORMALE, lancée par .github/workflows/publish.yml à l'arrivée
-#                                         d'une étiquette vX.Y.Z : mêmes contrôles, même essai, puis `npm publish`
-#                                         par publication de confiance (OIDC) — aucun jeton, aucun `npm login`,
-#                                         et le registre attache l'attestation de provenance au commit étiqueté.
+#
+# LA VOIE NORMALE est .github/workflows/publish.yml, à l'arrivée d'une étiquette vX.Y.Z, en DEUX jobs — pour que le
+# droit de publier ne côtoie jamais du code de dépendances :
+#   sh scripts/publish-npm.sh --ci-verifier   job `verify`, SANS droit de publier : contrôles, archive, essai réel ;
+#                                             écrit l'intégrité de l'archive essayée dans $GITHUB_OUTPUT
+#   sh scripts/publish-npm.sh --ci-publier    job `publish`, sur un clone neuf, SANS `npm ci` ni code du projet :
+#                                             refuse si ce qu'il empaquette n'a pas l'intégrité INTEGRITE_ATTENDUE,
+#                                             puis `npm publish --ignore-scripts` par publication de confiance
+#                                             (OIDC) — aucun jeton, et le registre attache l'attestation de provenance
 #
 # L'essai est ce qui compte : il prouve que le binaire natif de better-sqlite3 se télécharge, que
 # la démo se sème dans ~/.mergerie/demo (pas dans le cache de npx), et que le serveur répond avec
@@ -18,14 +23,29 @@ set -eu
 cd "$(dirname "$0")/.."
 PUBLISH=0
 CI_MODE=0
+CI_PUBLIER=0
 for a in "$@"; do
   [ "$a" = "--publish" ] && PUBLISH=1
-  [ "$a" = "--ci" ] && { PUBLISH=1; CI_MODE=1; }
+  [ "$a" = "--ci-verifier" ] && CI_MODE=1
+  [ "$a" = "--ci-publier" ] && { PUBLISH=1; CI_MODE=1; CI_PUBLIER=1; }
 done
 NAME=$(node -p "require('./package.json').name")
 VERSION=$(node -p "require('./package.json').version")
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31m✗ %s\033[0m\n' "$*"; exit 1; }
+EMBARQUES=$(node -p "require('./package.json').files.join(' ')")
+# Dans la CI, l'archive ne contient QUE ce que le commit étiqueté suit : ni fichier suivi modifié, ni fichier non
+# suivi sous `files` — ignoré par git ou non, npm l'empaquetterait quand même. Rejoué juste avant d'empaqueter :
+# les contrôles et l'installation tournent entre-temps.
+arbre_exact() {
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "$1 : un fichier suivi a été modifié"
+  # shellcheck disable=SC2086
+  EN_TROP=$(git ls-files --others -- $EMBARQUES)
+  [ -z "$EN_TROP" ] || fail "$1 : fichiers hors du commit qui partiraient dans l'archive : $EN_TROP"
+}
+integrite_du_dossier() {
+  npm pack --dry-run --json --ignore-scripts 2>/dev/null | node -e 'let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => { console.log(JSON.parse(s)[0].integrity || ""); })'
+}
 
 say "1/6  $NAME $VERSION — état des lieux"
 BRANCH=$(git branch --show-current)
@@ -37,8 +57,9 @@ if [ "$CI_MODE" = 1 ]; then
   [ "$ETIQUETTE" = "v$VERSION" ] || fail "l'étiquette de HEAD (${ETIQUETTE:-aucune}) n'est pas v$VERSION, la version de package.json"
   git fetch --quiet origin main || fail "impossible de lire main sur origin"
   git merge-base --is-ancestor HEAD FETCH_HEAD || fail "le commit étiqueté n'est pas dans main : on ne publie que ce qui y est mergé"
-  [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "arbre de travail sale dans la CI"
-  # La publication de confiance demande npm 11.5.1 au moins (docs.npmjs.com/trusted-publishers).
+  arbre_exact "à l'arrivée"
+  # La publication de confiance demande npm 11.5.1 au moins (docs.npmjs.com/trusted-publishers). Les deux jobs
+  # tournent sous le même Node et le même npm : c'est ce qui rend leurs archives comparables octet pour octet.
   node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)" \
     || fail "npm $(npm --version) : la publication de confiance demande npm 11.5.1 ou plus"
 elif [ "$PUBLISH" = 1 ]; then
@@ -46,12 +67,41 @@ elif [ "$PUBLISH" = 1 ]; then
   # Un fichier suivi modifié bloque. Un fichier non suivi ne bloque que s'il partirait dans l'archive (sous `files`
   # de package.json) : une note de travail à la racine (IA.md…) n'y entre pas.
   [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "arbre de travail sale : commiter ou remiser avant de publier"
-  EMBARQUES=$(node -p "require('./package.json').files.join(' ')")
   # shellcheck disable=SC2086
   NON_SUIVIS=$(git ls-files --others --exclude-standard -- $EMBARQUES)
   [ -z "$NON_SUIVIS" ] || fail "fichiers non suivis qui partiraient dans l'archive : $NON_SUIVIS"
   git describe --tags --exact-match >/dev/null 2>&1 || fail "HEAD n'est pas tagué : la release (vX.Y.Z) vient avant la publication"
   npm whoami >/dev/null 2>&1 || fail "pas connecté au registre : npm login d'abord (compte npmjs.com avec 2FA)"
+fi
+
+if [ "$CI_PUBLIER" = 1 ]; then
+  say "2/2  Publication de confiance"
+  [ -n "${INTEGRITE_ATTENDUE:-}" ] || fail "INTEGRITE_ATTENDUE manque : c'est l'intégrité de l'archive essayée par le job verify"
+  [ ! -d node_modules ] || fail "node_modules présent : le job qui publie n'installe rien"
+  PREVUE=$(integrite_du_dossier)
+  echo "essayée : $INTEGRITE_ATTENDUE"
+  echo "à publier : $PREVUE"
+  [ "$PREVUE" = "$INTEGRITE_ATTENDUE" ] || fail "ce clone n'empaquette pas l'archive que le job verify a contrôlée et essayée"
+  # Depuis le DOSSIER (c'est ce qui fait écrire `gitHead`, le commit, dans la fiche du registre), sans script de
+  # cycle de vie. npm échange le jeton OIDC du workflow et attache l'attestation de provenance.
+  npm publish --ignore-scripts
+  # Le registre écrit plus vite qu'il ne relit (voir plus bas) : on lui laisse le temps, puis on compare.
+  SERVIE=""
+  i=0
+  while [ $i -lt 20 ]; do
+    SERVIE=$(npm view "$NAME@$VERSION" dist.integrity --prefer-online 2>/dev/null || true)
+    [ -n "$SERVIE" ] && break
+    i=$((i + 1)); sleep 3
+  done
+  echo "publié : $VERSION — https://www.npmjs.com/package/$NAME"
+  if [ -z "$SERVIE" ]; then
+    echo "le registre ne relit pas encore cette version — à revérifier : npm view $NAME@$VERSION dist.integrity"
+  elif [ "$SERVIE" != "$INTEGRITE_ATTENDUE" ]; then
+    fail "le registre sert $SERVIE, pas l'archive contrôlée : NE PAS annoncer la version"
+  else
+    echo "✓ le registre sert l'archive contrôlée ($SERVIE)"
+  fi
+  exit 0
 fi
 
 say "2/6  Contrôles du projet"
@@ -77,6 +127,7 @@ npm pack --dry-run --json 2>/dev/null | node -e '
   });' || fail "le contenu de l'archive n'est pas celui attendu (liste \`files\` de package.json)"
 
 say "4/6  Archive"
+[ "$CI_MODE" = 1 ] && arbre_exact "avant d'empaqueter"
 TMP=$(mktemp -d)
 TGZ="$TMP/$(npm pack --pack-destination "$TMP" 2>/dev/null | tail -1)"
 echo "$TGZ"
@@ -111,18 +162,7 @@ wait "$RUNNER" 2>/dev/null || true
 
 say "6/6  Publication"
 if [ "$PUBLISH" = 1 ]; then
-  if [ "$CI_MODE" = 1 ]; then
-    # DEPUIS LE DOSSIER, pas depuis l'archive : c'est ce qui fait écrire `gitHead` (le commit) dans la fiche du
-    # registre. Les octets sont les mêmes — on le PROUVE avant d'envoyer : l'intégrité de ce que `npm publish`
-    # empaquetterait doit être celle de l'archive essayée à l'étape 5 et analysée à l'étape 2.
-    ESSAYEE=$(node -e 'const c = require("crypto"), f = require("fs"); console.log("sha512-" + c.createHash("sha512").update(f.readFileSync(process.argv[1])).digest("base64"))' "$TGZ")
-    PREVUE=$(npm publish --dry-run --json 2>/dev/null | node -e 'let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => { const j = JSON.parse(s); console.log((j.integrity || (Object.values(j)[0] || {}).integrity) || ""); })')
-    [ -n "$PREVUE" ] && [ "$PREVUE" = "$ESSAYEE" ] || fail "ce que npm publierait ($PREVUE) n'est pas l'archive essayée ($ESSAYEE)"
-    # Publication de confiance : npm échange le jeton OIDC du workflow, et attache l'attestation de provenance.
-    npm publish
-  else
-    npm publish "$TGZ"
-  fi
+  npm publish "$TGZ"
   # LE REGISTRE ÉCRIT PLUS VITE QU'IL NE RELIT. Interrogé dans la foulée du `publish`, `npm view`
   # répond 404 — le paquet est bien parti, la lecture n'a pas encore propagé. La ligne annonçait
   # alors « publié :  » (version vide) précédée d'une erreur 404 en travers d'une publication
@@ -151,6 +191,12 @@ Reste à faire, à la main :
     (le site affichera alors « npx mergerie demo » et « npx mergerie »), puis npm run deploy
   - vérifier depuis une autre machine : npx mergerie@latest demo
 EOF
+elif [ "$CI_MODE" = 1 ]; then
+  ESSAYEE=$(node -e 'const c = require("crypto"), f = require("fs"); console.log("sha512-" + c.createHash("sha512").update(f.readFileSync(process.argv[1])).digest("base64"))' "$TGZ")
+  # Ce que le job publish empaquettera depuis son clone neuf doit être CETTE archive : on le vérifie déjà ici.
+  [ "$(integrite_du_dossier)" = "$ESSAYEE" ] || fail "le dossier n'empaquette pas l'archive essayée ($ESSAYEE)"
+  echo "archive contrôlée et essayée : $ESSAYEE"
+  [ -z "${GITHUB_OUTPUT:-}" ] || echo "integrite=$ESSAYEE" >> "$GITHUB_OUTPUT"
 else
   cat <<EOF
 

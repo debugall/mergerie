@@ -69,8 +69,9 @@ ne publie pas.
 1. `develop` → `main` par demande de fusion, CI verte, approbation.
 2. Étiquette **signée** sur ce commit : `git tag -s v<version>` ; la DSI vérifie par `git tag -v v<version>`.
 3. L'étiquette poussée déclenche `.github/workflows/publish.yml` sur le miroir GitHub ; le mainteneur approuve le
-   job (environnement `npm`). `scripts/publish-npm.sh --ci` y fait tout : rapport de chaîne avant publication,
-   essai réel de l'archive, publication de confiance avec attestation de provenance, `--verifier-publie` après.
+   job (environnement `npm`). Deux jobs : `verify` (`scripts/publish-npm.sh --ci-verifier` : rapport de chaîne,
+   essai réel de l'archive) puis `publish` (`--ci-publier` : publication de confiance avec attestation de
+   provenance, puis relecture de l'intégrité servie par le registre).
 
 **La publication, et ce qui la rend vérifiable.** npm n'atteste la provenance que d'une archive publiée depuis une
 CI reconnue. Le workflow `publish.yml` publie par **publication de confiance** (OIDC) : npm échange le jeton du
@@ -79,6 +80,13 @@ attache l'attestation, qui nomme le dépôt, le workflow et le commit. Qui insta
 `npm audit signatures` ; la fiche du paquet porte aussi `gitHead`. Avant d'envoyer, le script refuse une étiquette
 qui n'est pas celle de la version, un commit hors de `main`, et une archive dont l'intégrité n'est pas celle de
 l'archive essayée.
+
+**Le droit de publier ne côtoie pas de code tiers.** `npm ci`, les contrôles et l'essai exécutent du code de
+dépendances (scripts d'installation compris) : ils tournent dans le job `verify`, dont le jeton ne sait que lire le
+dépôt. Le job `publish`, seul à porter `id-token: write`, part d'un clone neuf du commit étiqueté, n'installe rien,
+n'exécute aucun script du paquet (`--ignore-scripts`), et refuse de publier si ce qu'il empaquette n'a pas, à
+l'octet près, l'intégrité de l'archive que `verify` a essayée. L'archive ne peut donc contenir que ce que le commit
+suit : un fichier écrit pendant l'installation ou les contrôles fait échouer la comparaison.
 
 Réglé une fois, hors du dépôt :
 - **GitHub** → Settings → Environments → `npm` : *Required reviewers* (le mainteneur), et *Deployment branches and
@@ -103,7 +111,7 @@ travail (`managed`, `develop`).
 5. Étiquette signée sur ce commit : `git tag -s v<version>`.
 6. `node scripts/homologation.js --exiger` : résultats d'un commit de `main`, sans échec ; HEAD n'en diffère que par
    le dossier ; les cinq preuves visent ce commit ; étiquette `v*` sur HEAD vérifiée par `git verify-tag`.
-7. Publication (`publish.yml`, qui lance `scripts/publish-npm.sh --ci`), puis remise à la DSI : étiquette, `HOMOLOGATION.md`, preuves, jeu de
+7. Publication (`publish.yml`, jobs `verify` puis `publish`), puis remise à la DSI : étiquette, `HOMOLOGATION.md`, preuves, jeu de
    `dist/chaine/<version>/`.
 
 Dans les deux cas, la release garde `dist/chaine/<version>/` (SBOM, rapport, archive, `SHA256SUMS`, `publie.json`) et
