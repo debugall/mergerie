@@ -17,6 +17,12 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- **The README's animation tells the whole story in 50 seconds.** It showed only reviews; it now goes from the
+  Jira ticket to the plan to approve, the scored review, the verifiers' verdict and what waits for your decision —
+  in English on the English page, in French on the French one.
+
 ## [4.5.1] - 2026-12-25
 
 ### Security

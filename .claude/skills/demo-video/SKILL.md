@@ -32,7 +32,7 @@ consiste alors à **ajouter une étape**, pas à tout refaire — voir « Ajoute
 | durée | ~14 min | ~2 min 40 |
 | voix | narration synthétisée | aucune, des légendes à l'écran |
 | sortie | `demo-live-real-{fr,en}.mp4` | `demo-recordings/mergerie-demo-{fr,en}.webm` |
-| sert à | la présentation longue | le GIF du README (`npm run demo:gif`) et YouTube |
+| sert à | la présentation longue | YouTube ; son mode `--court` (~50 s, du ticket à la MR vérifiée) donne les GIF des README (`npm run demo:gif`) |
 
 Les deux sont **bilingues** et parcourent la même application, mais ne partagent aucun code. Une
 fonctionnalité nouvelle doit entrer dans les deux — et les deux se lancent sur le port 4321.

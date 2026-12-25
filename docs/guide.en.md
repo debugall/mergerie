@@ -5003,7 +5003,8 @@ settings above are applied to git as well.
 npm i -D playwright && npx playwright install chromium   # once
 npm run record:demo                                       # both languages, one after the other
 npm run record:demo -- --lang=en                          # → demo-recordings/mergerie-demo-en.webm
-npm run demo:gif                                          # → docs/demo.gif (the README one)
+npm run record:demo -- --court                            # the 50 s tour: from ticket to verified MR
+npm run demo:gif                                          # → docs/demo.gif (README) and docs/demo.fr.gif (README.fr)
 ```
 
 `scripts/record-demo.js` is self-contained: it launches the app in demo mode itself, waits for port 4319,
@@ -5026,11 +5027,14 @@ You saw the cursor click, then the value change on its own — the least intelli
 video. The stand-in is built from the element's real options; it is a recording device, living in
 `scripts/record-demo.js` and nowhere else.
 
-**The README's GIF** comes from the same recording: `npm run demo:gif`. Its settings (6 fps, 640 px,
-32 colours, palette computed on the video) are tuned to stay under ~4.5 MB — a file GitHub reloads
-on every visit to the landing page — without making the interface unreadable. The palette dropped
-from 64 to 32 colours the day the tour gained the Agents tab and the dark theme: at 64, the same
-GIF weighed 6.7 MB. They live in
+**The README's GIF** comes from a **short tour** (`npm run record:demo -- --court`, ~50 s) that does
+not walk the tabs: it tells one story in five shots — the Jira ticket and its technical brief, the
+plan to approve, the merge request reviewed and scored, the verifiers' verdict, and Supervision,
+where what is left to decide waits. Cut from the long tour, the GIF only showed its first seconds,
+hence only the review. `npm run demo:gif` builds both languages: `docs/demo.gif` (English,
+README.md) and `docs/demo.fr.gif` (README.fr.md). Its settings (6 fps, 800 px, 32 colours, palette
+computed on the video) are tuned to stay under ~4.5 MB — a file GitHub reloads on every visit to the
+landing page — without making the interface unreadable. They live in
 `scripts/demo-gif.sh` rather than in a command to be rediscovered: working them out again costs half
 an hour and yields a file twice too heavy.
 

@@ -29,7 +29,7 @@ documentation, et tout autre CLI tourne tel quel, avec son niveau de garantie di
 d'API ni jeton supplémentaire à acheter. Voir [PLAN.md](./PLAN.md) pour l'architecture détaillée, et le
 **[Guide complet](./docs/guide.fr.md)** pour le détail de chaque onglet.
 
-![démo](docs/demo.gif)
+![démo](docs/demo.fr.gif)
 
 ## Comment tourne l'usine
 

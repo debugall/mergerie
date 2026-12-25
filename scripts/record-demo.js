@@ -3,6 +3,7 @@
  *
  *   npm run record:demo               les deux langues, l'une après l'autre
  *   npm run record:demo -- --lang=en  une seule
+ *   npm run record:demo -- --court    la version de 40 s, celle du GIF du README (`npm run demo:gif`)
  *   DEMO_PORT=4321 npm run record:demo
  *
  * Autonome et rejouable : lance l'app EN MODE DÉMO (npm run demo → données fictives seedées,
@@ -20,7 +21,12 @@
  * Prérequis (installation unique) :
  *   npm i -D playwright && npx playwright install chromium
  *
- * Vidéos écrites dans demo-recordings/mergerie-demo-<langue>.webm.
+ * Vidéos écrites dans demo-recordings/mergerie-demo-<langue>.webm (mergerie-demo-court-<langue>.webm
+ * pour la version courte).
+ *
+ * DEUX VISITES, UN SEUL OUTILLAGE. La longue fait le tour des onglets ; la courte raconte une seule
+ * histoire, celle que le README promet : du ticket à la merge request vérifiée. Un GIF de page
+ * d'accueil est regardé vingt secondes — tiré de la visite longue, il ne montrait que la review.
  */
 
 const { spawn } = require('node:child_process');
@@ -80,6 +86,13 @@ const TEXTES = {
     sidebar: 'Tous les onglets tiennent dans une colonne, qui se replie en icônes quand l’écran manque',
     finTitre: 'Mergerie — npm run demo',
     finSous: (u) => `30 secondes pour l’essayer. Aucune config, aucun token\n${u}`,
+    courtIntroSous: 'Du ticket à la merge request vérifiée',
+    courtTicket: 'Un ticket Jira, précisé par l’IA — puis une session de codage en un clic',
+    courtPlan: 'L’IA propose son plan. Elle ne code qu’après ton accord',
+    courtReview: 'Elle code, pousse, ouvre la MR — aussitôt reviewée et notée',
+    courtVerif: 'Tes tests et ton build tranchent : un verdict, pas un avis',
+    courtDecide: 'Tout ce qui attend ta décision, au même endroit. Le merge reste à toi',
+    courtFinTitre: 'npx mergerie demo',
   },
   en: {
     locale: 'en-GB',
@@ -108,6 +121,13 @@ const TEXTES = {
     sidebar: 'Every tab fits in one column, which folds down to icons when the screen runs short',
     finTitre: 'Mergerie — npm run demo',
     finSous: (u) => `Thirty seconds to try it. No config, no token\n${u}`,
+    courtIntroSous: 'From ticket to verified merge request',
+    courtTicket: 'A Jira ticket, made precise by the AI — then a coding session in one click',
+    courtPlan: 'The AI proposes its plan. It only codes once you agree',
+    courtReview: 'It codes, pushes, opens the MR — reviewed and scored right away',
+    courtVerif: 'Your tests and your build decide: a verdict, not an opinion',
+    courtDecide: 'Everything waiting for your decision, in one place. The merge stays yours',
+    courtFinTitre: 'npx mergerie demo',
   },
 };
 
@@ -303,6 +323,7 @@ async function main() {
   const args = process.argv.slice(2);
   const demande = (args.find((a) => a.startsWith('--lang=')) || '').split('=')[1] || process.env.DEMO_LANG;
   const langues = demande ? [demande] : ['fr', 'en'];
+  const court = args.includes('--court');
   for (const l of langues) {
     if (!TEXTES[l]) throw new Error(`Langue inconnue : « ${l} » (attendu : ${Object.keys(TEXTES).join(', ')}).`);
   }
@@ -326,17 +347,17 @@ async function main() {
 
   try {
     for (const lang of langues) {
-      console.log(`\n• Enregistrement « ${lang} » …`);
-      await enregistrer(lang);
+      console.log(`\n• Enregistrement « ${lang} »${court ? ' (version courte)' : ''} …`);
+      await enregistrer(lang, court);
     }
   } finally {
     if (demo) stopDemo(demo);
   }
 }
 
-async function enregistrer(lang) {
+async function enregistrer(lang, court = false) {
   const T = TEXTES[lang];
-  const OUT_FILE = path.join(OUT_DIR, `mergerie-demo-${lang}.webm`);
+  const OUT_FILE = path.join(OUT_DIR, `mergerie-demo-${court ? 'court-' : ''}${lang}.webm`);
   const warnings = [];
   px = W / 2; py = H / 2;
 
@@ -394,266 +415,19 @@ async function enregistrer(lang) {
     await sleep(400);
 
     // ═══ Carton d'intro (≈3 s) ═══
-    await card(page, T.introTitre, T.introSous);
-    await sleep(3200);
+    await card(page, T.introTitre, court ? T.courtIntroSous : T.introSous);
+    await sleep(court ? 2000 : 3200);
     await cardHide(page);
-    await sleep(800);
+    await sleep(court ? 500 : 800);
 
-    // ═══ 1) Reviews → le rapport de la MR convergée (le moment fort d'abord) ═══
-    await section('Reviews · rapport de la MR convergée', async () => {
-      await clickEl(page, page.locator('nav button[data-tab="review"]'));
-      await sleep(600);
-      await clickEl(page, page.locator('button[data-seg="reviewed"]'));
-      await page.waitForSelector('#reportList .card', { state: 'visible', timeout: 10000 });
-      await sleep(700);
-      await cap(page, T.review);
-      await sleep(900);
-      const target = page.locator('#reportList .card').first();
-      if (!(await need(page, '#reportList .card', 'MR convergée'))) return;
-      await clickEl(page, target);
-      await page.waitForSelector('#mdView', { state: 'visible', timeout: 10000 });
-      await glide(page, W * 0.5, H * 0.42);
-      await sleep(4400);
-    });
-
-    // ═══ 2) Boucle « Converger » : v1 → v2 → v3, la liste déroulante VISIBLE ═══
-    await section('Converger · progression des versions', async () => {
-      if (!(await need(page, '#mdVersion', 'Sélecteur de versions'))) return;
-      await cap(page, T.converge);
-      await sleep(900);
-      await pickOption(page, '#mdVersion', '1', { lire: 1100, apres: 1300 });
-      await pickOption(page, '#mdVersion', '2', { lire: 500, apres: 1300 });
-      await pickOption(page, '#mdVersion', '3', { lire: 500, apres: 1500 });
-    });
-
-    // ═══ 3) Suivi de résolution ═══
-    await section('Suivi de résolution', async () => {
-      if (!(await need(page, '#resolutionBox .res-chip', 'Suivi de résolution'))) return;
-      await cap(page, T.resolution);
-      await sleep(900);
-      const chips = page.locator('#resolutionBox .res-chip');
-      const cn = Math.min(await chips.count(), 4);
-      for (let i = 0; i < cn; i += 1) { await moveTo(page, chips.nth(i), 450); await sleep(650); }
-      await sleep(1600);
-    });
-
-    /* ═══ 3 bis) Vérification objective ═══
-       La review est un avis d'IA ; le vérificateur, lui, exécute. C'est la réponse à
-       « et si l'IA se trompait ? », donc ça se montre à côté du rapport, pas à la fin. */
-    await section('Vérification · verdict objectif', async () => {
-      await clickEl(page, page.locator('button[data-seg="to_review"]'));
-      await page.waitForSelector('#toReviewList .card', { state: 'visible', timeout: 10000 }).catch(() => {});
-      if (!(await need(page, '#toReviewList .tag.verify:not(.none)', 'Badge de vérification'))) return;
-      await cap(page, T.verif);
-      await sleep(900);
-      await moveTo(page, page.locator('#toReviewList .tag.verify:not(.none)').first());
-      await sleep(2400);
-      if (!(await present(page, '#toReviewList [data-vresults]'))) {
-        warnings.push('« Vérification » : aucun résultat semé sur une carte (modale non filmée)');
-        return;
-      }
-      await cap(page, T.verifAuto);
-      /* « Voir le résultat » a quitté la carte pour le menu « ⋯ » (trois actions fixes + un
-         menu : la colonne de boutons redevient un rail). L'entrée existe donc dans le DOM
-         mais reste INVISIBLE tant que le menu est fermé — la cliquer directement expirait.
-         On ouvre le menu de LA carte qui porte le résultat, pas d'une carte voisine. */
-      const carteVerif = page.locator('#toReviewList .card').filter({ has: page.locator('[data-vresults]') }).first();
-      await clickEl(page, carteVerif.locator('[data-more]').first());
-      await page.waitForSelector('#toReviewList .split-menu:not([hidden])', { state: 'visible', timeout: 6000 }).catch(() => {});
-      await sleep(650);
-      await clickEl(page, carteVerif.locator('[data-vresults]').first());
-      await page.waitForSelector('#verifyModal .verify-bloc', { state: 'visible', timeout: 8000 }).catch(() => {});
-      await glide(page, W * 0.5, H * 0.45);
-      await sleep(4200);
-      await page.keyboard.press('Escape');
-      await sleep(700);
-    });
-
-    // ═══ 4) Dev IA : la session qui a produit CETTE MR (du prompt à la MR convergée) ═══
-    await section('Dev IA · session reliée à la MR', async () => {
-      await clickEl(page, page.locator('nav button[data-tab="task"]'));
-      await sleep(700);
-      await cap(page, T.session);
-      await sleep(900);
-      if (await need(page, '#taskList .card', 'Session reliée')) {
-        await moveTo(page, page.locator('#taskList .card').first());
-        await sleep(4200);
-      }
-    });
-
-    // ═══ 5) Une session « l'IA pose une question » (needs_input) ═══
-    await section('Dev IA · l’IA pose une question', async () => {
-      if (!(await need(page, '#taskList .q-opt', 'Session en attente de réponse'))) return;
-      await cap(page, T.question);
-      await sleep(900);
-      await moveTo(page, page.locator('#taskList .q-opt').first());
-      await sleep(4000);
-    });
-
-    /* ═══ 5 bis) Supervision ═══
-       Le dernier sous-onglet de Dev IA : toutes les sessions du jour rangées par ce qu'elles
-       attendent de toi, chacune avec sa frise en pipeline. On ouvre la phase courante d'une
-       chaîne arrêtée « à toi », puis on survole la courbe de convergence d'une session en cours. */
-    await section('Dev IA · Supervision', async () => {
-      await clickEl(page, page.locator('#tab-task .subnav [data-vue="cockpit"]'));
-      await page.waitForSelector('#cockpitBox [data-cockpit-sec]', { state: 'visible', timeout: 10000 }).catch(() => {});
-      if (!(await need(page, '#cockpitBox .cockpit-item', 'Supervision'))) return;
-      await cap(page, T.supervision);
-      await sleep(900);
-      await glide(page, W * 0.5, H * 0.4);
-      await sleep(2600);
-      await cap(page, T.supervisionFrise);
-      const courbe = page.locator('#cockpitBox svg.frise-courbe').first();
-      if (await present(page, '#cockpitBox svg.frise-courbe')) { await moveTo(page, courbe, 520); await sleep(2200); }
-      else warnings.push('« Supervision » : aucune courbe de convergence en démo');
-      const tete = page.locator('#cockpitBox .frise-phase.is-courante .frise-phase-tete').first();
-      if (await present(page, '#cockpitBox .frise-phase.is-courante .frise-phase-tete')) {
-        await clickEl(page, tete);
-        await sleep(3200);
-      }
-    });
-
-    /* ═══ 5 bis) Agents ═══
-       L'onglet n'existait pas au tournage précédent, et c'est la nouveauté la plus visible :
-       une session peut être un PROFIL réutilisable — et un agent de domaine garde une carte
-       de son sujet, qui vieillit et le dit. Deux temps, pas plus : le GIF du README a un
-       budget, et chaque seconde y coûte des kilo-octets. */
-    await section('Agents · profils de session et connaissance', async () => {
-      await clickEl(page, page.locator('nav button[data-tab="agents"]'));
-      await page.waitForSelector('#agentList .card', { state: 'visible', timeout: 10000 }).catch(() => {});
-      if (!(await need(page, '#agentList .card', 'Liste des agents'))) return;
-      await cap(page, T.agents);
-      await sleep(900);
-      await moveTo(page, page.locator('#agentList .card').first());
-      await sleep(2600);
-      /* La connaissance d'un agent de domaine : la version active, et l'âge de la carte.
-         Visée par sa classe — un libellé ne survivrait pas à la traduction. */
-      if (await present(page, '#agentList .agent-age-stale')) {
-        await cap(page, T.agentsKnow);
-        await sleep(700);
-        await moveTo(page, page.locator('#agentList .agent-age-stale').first(), 460);
-        await sleep(2800);
-      } else warnings.push('« Agents » : aucun agent de domaine à carte périmée en démo (second temps non filmé)');
-    });
-
-    /* ═══ 6) Notes : le brief du matin, les todos, les pages ═══
-       L'onglet n'existait pas quand la vidéo précédente a été tournée. C'est aussi le seul
-       écran qui rassemble le travail des autres — il mérite ses trois temps. */
-    await section('Notes · brief, todos et pages', async () => {
-      await clickEl(page, page.locator('nav button[data-tab="notes"]'));
-      await page.waitForSelector('#briefBox .brief-sec', { state: 'visible', timeout: 10000 }).catch(() => {});
-      if (!(await need(page, '#briefBox .brief-sec', 'Brief du matin'))) return;
-      await cap(page, T.brief);
-      await sleep(900);
-      await glide(page, W * 0.5, H * 0.45);
-      await sleep(3800);
-
-      await clickEl(page, page.locator('button[data-nsub="todos"]'));
-      await page.waitForSelector('#todoList .todo-row', { state: 'visible', timeout: 8000 }).catch(() => {});
-      if (await present(page, '#todoList .todo-row')) {
-        await cap(page, T.todos);
-        await sleep(700);
-        const rows = page.locator('#todoList .todo-row');
-        const n = Math.min(await rows.count(), 3);
-        for (let i = 0; i < n; i += 1) { await moveTo(page, rows.nth(i), 480); await sleep(700); }
-        await sleep(1600);
-      } else warnings.push('« Notes · todos » : aucune todo en démo (non filmé)');
-
-      await clickEl(page, page.locator('button[data-nsub="pages"]'));
-      await page.waitForSelector('#pageList .note-item', { state: 'visible', timeout: 8000 }).catch(() => {});
-      if (await present(page, '#pageList .note-item')) {
-        await cap(page, T.pages);
-        await sleep(700);
-        await clickEl(page, page.locator('#pageList .note-item').first());
-        await page.waitForSelector('#pageEditor', { state: 'visible', timeout: 6000 }).catch(() => {});
-        await glide(page, W * 0.62, H * 0.45);
-        await sleep(3800);
-      } else warnings.push('« Notes · pages » : aucune page en démo (non filmé)');
-    });
-
-    // ═══ 7) Jira : liste puis détail d'un ticket ═══
-    await section('Jira · tickets et détail', async () => {
-      await clickEl(page, page.locator('nav button[data-tab="jira"]'));
-      await page.waitForSelector('.jira-item', { state: 'visible', timeout: 10000 });
-      await cap(page, T.jira);
-      await sleep(900);
-      if (!(await need(page, '.jira-item', 'Liste Jira'))) return;
-      await clickEl(page, page.locator('.jira-item').first());
-      await page.waitForSelector('#jiraDetail', { state: 'visible', timeout: 8000 }).catch(() => {});
-      await glide(page, W * 0.62, H * 0.4);
-      await sleep(3400);
-      if (await present(page, '.jira-comment')) { await moveTo(page, page.locator('.jira-comment').first()); await sleep(2000); }
-      else await sleep(1400);
-    });
-
-    // ═══ 8) Git : explorateur de branches multi-dépôts ═══
-    await section('Git · explorateur de branches', async () => {
-      await clickEl(page, page.locator('nav button[data-tab="git"]'));
-      await sleep(500);
-      await clickEl(page, page.locator('button[data-gsub="explore"]'));
-      await cap(page, T.git);
-      await sleep(900);
-      if (!(await need(page, '#gitExploreRepoBox .git-multi-pick', 'Sélecteur de dépôts'))) return;
-      await clickEl(page, page.locator('#gitExploreRepoBox .git-multi-pick').first());
-      await sleep(400);
-      await cap(page, T.gitExplore);
-      await clickEl(page, page.locator('#gitExploreGo'));
-      await page.waitForSelector('#gitExploreBox .git-ex-project', { state: 'visible', timeout: 10000 });
-      await sleep(700);
-      await clickEl(page, page.locator('#gitExploreBox .git-ex-project summary').first());
-      await page.waitForSelector('#gitExploreBox table', { state: 'visible', timeout: 6000 }).catch(() => {});
-      await glide(page, W * 0.5, H * 0.5);
-      await sleep(3800);
-    });
-
-    /* ═══ 9) La palette globale ═══
-       Un lanceur qui trouve tout au clavier. « paiement » et non « kib » : c'est le fil rouge
-       de la démo, et le mot qui ressort à la fois d'une merge request, d'un ticket surveillé
-       et d'une todo — la légende promet que la palette traverse tout le cockpit. */
-    await section('Palette · recherche globale', async () => {
-      await clickEl(page, page.locator('#paletteTrigger'));
-      await sleep(500);
-      await cap(page, T.palette);
-      await page.locator('#paletteInput').type('paiement', { delay: 130 });
-      await sleep(2800);
-      await page.keyboard.press('Escape');
-      await sleep(700);
-    });
-
-    await section('Statistiques', async () => {
-      await clickEl(page, page.locator('nav button[data-tab="dashboard"]'));
-      await page.waitForSelector('#tab-dashboard.active', { state: 'visible', timeout: 8000 }).catch(() => {});
-      await cap(page, T.stats);
-      await sleep(900);
-      await glide(page, W * 0.5, H * 0.42);
-      await sleep(3400);
-      await page.mouse.wheel(0, 520).catch(() => {});
-      await sleep(3200);
-    });
-
-    /* ═══ 13) La colonne de navigation, qui se replie ═══
-       Dernier plan avant le carton : il montre l'app entière d'un coup, et le geste explique
-       à lui seul pourquoi la navigation a quitté le bandeau du haut. */
-    await section('Navigation · la colonne se replie', async () => {
-      if (!(await need(page, '#sidebarToggle', 'Bouton de repli'))) return;
-      /* REMONTER D'ABORD. L'écran précédent s'est terminé en bas de page ; sans ça, le
-         dernier plan de la vidéo — celui qui montre l'application entière — se jouait sur
-         une zone blanche, et l'outil avait l'air vide au moment de conclure. */
-      await page.mouse.wheel(0, -3000).catch(() => {});
-      await sleep(900);
-      await cap(page, T.sidebar);
-      await sleep(900);
-      await clickEl(page, page.locator('#sidebarToggle'));
-      await sleep(2200);
-      await clickEl(page, page.locator('#sidebarToggle'));
-      await sleep(1400);
-    });
+    const outils = { page, T, section, need, present, warnings };
+    if (court) await visiteCourte(outils); else await visiteLongue(outils);
 
     // ═══ Carton de fin (≈4 s) ═══
     await capHide(page);
     await sleep(500);
-    await card(page, T.finTitre, T.finSous(REPO_URL));
-    await sleep(4000);
+    await card(page, court ? T.courtFinTitre : T.finTitre, T.finSous(REPO_URL));
+    await sleep(court ? 3200 : 4000);
   } finally {
     const recMs = Date.now() - recStart;
     await context.close(); // flush de la vidéo
@@ -667,7 +441,8 @@ async function enregistrer(lang) {
 
     const secs = Math.round(recMs / 1000);
     console.log(`  ✓ ${path.relative(ROOT, OUT_FILE)}  (~${secs}s)`);
-    if (secs < 150 || secs > 300) console.warn(`  ⚠ Durée hors cible 150–300 s (${secs}s).`);
+    const [mini, maxi] = court ? [30, 60] : [150, 300];
+    if (secs < mini || secs > maxi) console.warn(`  ⚠ Durée hors cible ${mini}–${maxi} s (${secs}s).`);
     if (warnings.length) {
       console.warn('  ⚠ Écrans/sections à vérifier :');
       for (const w of warnings) console.warn('     -', w);
@@ -675,6 +450,339 @@ async function enregistrer(lang) {
       console.log('    Tous les écrans attendus ont été filmés.');
     }
   }
+}
+
+/* ------------------------------------------------------------ visite courte ----
+   Cinq plans, une seule histoire, dans l'ordre où elle se vit : le ticket, le plan qu'on
+   approuve, la merge request reviewée, le verdict des commandes, la décision qui reste humaine.
+   Chaque plan tient en six à huit secondes : au-delà, le GIF du README repasse les 4,5 Mo et,
+   surtout, personne ne voit la fin. Une idée de plus = un plan de moins ailleurs. */
+async function visiteCourte({ page, T, section, need, present, warnings }) {
+  // ═══ 1) Le ticket, sa précision technique, le bouton qui ouvre la session ═══
+  await section('Court · ticket', async () => {
+    await clickEl(page, page.locator('nav button[data-tab="jira"]'));
+    await page.waitForSelector('.jira-item', { state: 'visible', timeout: 10000 });
+    if (!(await need(page, '.jira-item', 'Liste Jira'))) return;
+    await clickEl(page, page.locator('.jira-item').first());
+    await page.waitForSelector('#jiraDetail [data-jiracode]', { state: 'visible', timeout: 8000 });
+    await cap(page, T.courtTicket);
+    await glide(page, W * 0.62, H * 0.62, 700);
+    await sleep(1500);
+    await moveTo(page, page.locator('#jiraDetail [data-jiracode]').first(), 700);
+    await sleep(1900);
+  });
+
+  // ═══ 2) Le plan à approuver : l'IA n'a encore rien écrit ═══
+  await section('Court · plan à approuver', async () => {
+    await cap(page, T.courtPlan);
+    await clickEl(page, page.locator('nav button[data-tab="task"]'));
+    await clickEl(page, page.locator('#tab-task .subnav [data-kind="code"]'));
+    await page.waitForSelector('#taskList .card', { state: 'visible', timeout: 10000 });
+    if (!(await need(page, '#taskList [data-tgplanok]', 'Session en attente d’approbation du plan'))) return;
+    /* Défilement doux jusqu'à la carte : `scrollIntoViewIfNeeded` saute d'un coup, et à
+       6 images par seconde un saut se lit comme une coupe ratée. */
+    await page.evaluate(() => {
+      const b = document.querySelector('#taskList [data-tgplanok]');
+      b.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    await sleep(1500);
+    await moveTo(page, page.locator('#taskList [data-tgplanok]').first(), 700);
+    await sleep(2600);
+  });
+
+  // ═══ 3) La merge request, reviewée et notée ═══
+  await section('Court · review notée', async () => {
+    await cap(page, T.courtReview);
+    await clickEl(page, page.locator('nav button[data-tab="review"]'));
+    await clickEl(page, page.locator('button[data-seg="reviewed"]'));
+    await page.waitForSelector('#reportList .card', { state: 'visible', timeout: 10000 });
+    await clickEl(page, page.locator('#reportList .card').first());
+    await page.waitForSelector('#mdView', { state: 'visible', timeout: 10000 });
+    await glide(page, W * 0.5, H * 0.42, 600);
+    await sleep(2700);
+  });
+
+  // ═══ 4) Le verdict des commandes de l'équipe ═══
+  await section('Court · vérification', async () => {
+    await cap(page, T.courtVerif);
+    await clickEl(page, page.locator('button[data-seg="to_review"]'));
+    await page.waitForSelector('#toReviewList .card', { state: 'visible', timeout: 10000 });
+    if (!(await need(page, '#toReviewList [data-vresults]', 'Résultat de vérification'))) return;
+    // Même détour que la visite longue : l'entrée vit dans le menu « ⋯ » de SA carte.
+    const carte = page.locator('#toReviewList .card').filter({ has: page.locator('[data-vresults]') }).first();
+    await clickEl(page, carte.locator('[data-more]').first());
+    await page.waitForSelector('#toReviewList .split-menu:not([hidden])', { state: 'visible', timeout: 6000 });
+    await clickEl(page, carte.locator('[data-vresults]').first());
+    await page.waitForSelector('#verifyModal .verify-bloc', { state: 'visible', timeout: 8000 });
+    await glide(page, W * 0.5, H * 0.45, 600);
+    await sleep(3400);
+    await page.keyboard.press('Escape');
+    await sleep(400);
+  });
+
+  // ═══ 5) La Supervision : ce qui attend une décision humaine ═══
+  await section('Court · supervision', async () => {
+    await cap(page, T.courtDecide);
+    await clickEl(page, page.locator('nav button[data-tab="task"]'));
+    await clickEl(page, page.locator('#tab-task .subnav [data-vue="cockpit"]'));
+    await page.waitForSelector('#cockpitBox .cockpit-item', { state: 'visible', timeout: 10000 });
+    if (await present(page, '#cockpitBox svg.frise-courbe')) await moveTo(page, page.locator('#cockpitBox svg.frise-courbe').first(), 800);
+    else { warnings.push('« Court · supervision » : aucune courbe de convergence en démo'); await glide(page, W * 0.5, H * 0.45); }
+    await sleep(3600);
+  });
+}
+
+/* ------------------------------------------------------------ visite longue ---- */
+async function visiteLongue({ page, T, section, need, present, warnings }) {
+  // ═══ 1) Reviews → le rapport de la MR convergée (le moment fort d'abord) ═══
+  await section('Reviews · rapport de la MR convergée', async () => {
+    await clickEl(page, page.locator('nav button[data-tab="review"]'));
+    await sleep(600);
+    await clickEl(page, page.locator('button[data-seg="reviewed"]'));
+    await page.waitForSelector('#reportList .card', { state: 'visible', timeout: 10000 });
+    await sleep(700);
+    await cap(page, T.review);
+    await sleep(900);
+    const target = page.locator('#reportList .card').first();
+    if (!(await need(page, '#reportList .card', 'MR convergée'))) return;
+    await clickEl(page, target);
+    await page.waitForSelector('#mdView', { state: 'visible', timeout: 10000 });
+    await glide(page, W * 0.5, H * 0.42);
+    await sleep(4400);
+  });
+
+  // ═══ 2) Boucle « Converger » : v1 → v2 → v3, la liste déroulante VISIBLE ═══
+  await section('Converger · progression des versions', async () => {
+    if (!(await need(page, '#mdVersion', 'Sélecteur de versions'))) return;
+    await cap(page, T.converge);
+    await sleep(900);
+    await pickOption(page, '#mdVersion', '1', { lire: 1100, apres: 1300 });
+    await pickOption(page, '#mdVersion', '2', { lire: 500, apres: 1300 });
+    await pickOption(page, '#mdVersion', '3', { lire: 500, apres: 1500 });
+  });
+
+  // ═══ 3) Suivi de résolution ═══
+  await section('Suivi de résolution', async () => {
+    if (!(await need(page, '#resolutionBox .res-chip', 'Suivi de résolution'))) return;
+    await cap(page, T.resolution);
+    await sleep(900);
+    const chips = page.locator('#resolutionBox .res-chip');
+    const cn = Math.min(await chips.count(), 4);
+    for (let i = 0; i < cn; i += 1) { await moveTo(page, chips.nth(i), 450); await sleep(650); }
+    await sleep(1600);
+  });
+
+  /* ═══ 3 bis) Vérification objective ═══
+     La review est un avis d'IA ; le vérificateur, lui, exécute. C'est la réponse à
+     « et si l'IA se trompait ? », donc ça se montre à côté du rapport, pas à la fin. */
+  await section('Vérification · verdict objectif', async () => {
+    await clickEl(page, page.locator('button[data-seg="to_review"]'));
+    await page.waitForSelector('#toReviewList .card', { state: 'visible', timeout: 10000 }).catch(() => {});
+    if (!(await need(page, '#toReviewList .tag.verify:not(.none)', 'Badge de vérification'))) return;
+    await cap(page, T.verif);
+    await sleep(900);
+    await moveTo(page, page.locator('#toReviewList .tag.verify:not(.none)').first());
+    await sleep(2400);
+    if (!(await present(page, '#toReviewList [data-vresults]'))) {
+      warnings.push('« Vérification » : aucun résultat semé sur une carte (modale non filmée)');
+      return;
+    }
+    await cap(page, T.verifAuto);
+    /* « Voir le résultat » a quitté la carte pour le menu « ⋯ » (trois actions fixes + un
+       menu : la colonne de boutons redevient un rail). L'entrée existe donc dans le DOM
+       mais reste INVISIBLE tant que le menu est fermé — la cliquer directement expirait.
+       On ouvre le menu de LA carte qui porte le résultat, pas d'une carte voisine. */
+    const carteVerif = page.locator('#toReviewList .card').filter({ has: page.locator('[data-vresults]') }).first();
+    await clickEl(page, carteVerif.locator('[data-more]').first());
+    await page.waitForSelector('#toReviewList .split-menu:not([hidden])', { state: 'visible', timeout: 6000 }).catch(() => {});
+    await sleep(650);
+    await clickEl(page, carteVerif.locator('[data-vresults]').first());
+    await page.waitForSelector('#verifyModal .verify-bloc', { state: 'visible', timeout: 8000 }).catch(() => {});
+    await glide(page, W * 0.5, H * 0.45);
+    await sleep(4200);
+    await page.keyboard.press('Escape');
+    await sleep(700);
+  });
+
+  // ═══ 4) Dev IA : la session qui a produit CETTE MR (du prompt à la MR convergée) ═══
+  await section('Dev IA · session reliée à la MR', async () => {
+    await clickEl(page, page.locator('nav button[data-tab="task"]'));
+    await sleep(700);
+    await cap(page, T.session);
+    await sleep(900);
+    if (await need(page, '#taskList .card', 'Session reliée')) {
+      await moveTo(page, page.locator('#taskList .card').first());
+      await sleep(4200);
+    }
+  });
+
+  // ═══ 5) Une session « l'IA pose une question » (needs_input) ═══
+  await section('Dev IA · l’IA pose une question', async () => {
+    if (!(await need(page, '#taskList .q-opt', 'Session en attente de réponse'))) return;
+    await cap(page, T.question);
+    await sleep(900);
+    await moveTo(page, page.locator('#taskList .q-opt').first());
+    await sleep(4000);
+  });
+
+  /* ═══ 5 bis) Supervision ═══
+     Le dernier sous-onglet de Dev IA : toutes les sessions du jour rangées par ce qu'elles
+     attendent de toi, chacune avec sa frise en pipeline. On ouvre la phase courante d'une
+     chaîne arrêtée « à toi », puis on survole la courbe de convergence d'une session en cours. */
+  await section('Dev IA · Supervision', async () => {
+    await clickEl(page, page.locator('#tab-task .subnav [data-vue="cockpit"]'));
+    await page.waitForSelector('#cockpitBox [data-cockpit-sec]', { state: 'visible', timeout: 10000 }).catch(() => {});
+    if (!(await need(page, '#cockpitBox .cockpit-item', 'Supervision'))) return;
+    await cap(page, T.supervision);
+    await sleep(900);
+    await glide(page, W * 0.5, H * 0.4);
+    await sleep(2600);
+    await cap(page, T.supervisionFrise);
+    const courbe = page.locator('#cockpitBox svg.frise-courbe').first();
+    if (await present(page, '#cockpitBox svg.frise-courbe')) { await moveTo(page, courbe, 520); await sleep(2200); }
+    else warnings.push('« Supervision » : aucune courbe de convergence en démo');
+    const tete = page.locator('#cockpitBox .frise-phase.is-courante .frise-phase-tete').first();
+    if (await present(page, '#cockpitBox .frise-phase.is-courante .frise-phase-tete')) {
+      await clickEl(page, tete);
+      await sleep(3200);
+    }
+  });
+
+  /* ═══ 5 bis) Agents ═══
+     L'onglet n'existait pas au tournage précédent, et c'est la nouveauté la plus visible :
+     une session peut être un PROFIL réutilisable — et un agent de domaine garde une carte
+     de son sujet, qui vieillit et le dit. Deux temps, pas plus : le GIF du README a un
+     budget, et chaque seconde y coûte des kilo-octets. */
+  await section('Agents · profils de session et connaissance', async () => {
+    await clickEl(page, page.locator('nav button[data-tab="agents"]'));
+    await page.waitForSelector('#agentList .card', { state: 'visible', timeout: 10000 }).catch(() => {});
+    if (!(await need(page, '#agentList .card', 'Liste des agents'))) return;
+    await cap(page, T.agents);
+    await sleep(900);
+    await moveTo(page, page.locator('#agentList .card').first());
+    await sleep(2600);
+    /* La connaissance d'un agent de domaine : la version active, et l'âge de la carte.
+       Visée par sa classe — un libellé ne survivrait pas à la traduction. */
+    if (await present(page, '#agentList .agent-age-stale')) {
+      await cap(page, T.agentsKnow);
+      await sleep(700);
+      await moveTo(page, page.locator('#agentList .agent-age-stale').first(), 460);
+      await sleep(2800);
+    } else warnings.push('« Agents » : aucun agent de domaine à carte périmée en démo (second temps non filmé)');
+  });
+
+  /* ═══ 6) Notes : le brief du matin, les todos, les pages ═══
+     L'onglet n'existait pas quand la vidéo précédente a été tournée. C'est aussi le seul
+     écran qui rassemble le travail des autres — il mérite ses trois temps. */
+  await section('Notes · brief, todos et pages', async () => {
+    await clickEl(page, page.locator('nav button[data-tab="notes"]'));
+    await page.waitForSelector('#briefBox .brief-sec', { state: 'visible', timeout: 10000 }).catch(() => {});
+    if (!(await need(page, '#briefBox .brief-sec', 'Brief du matin'))) return;
+    await cap(page, T.brief);
+    await sleep(900);
+    await glide(page, W * 0.5, H * 0.45);
+    await sleep(3800);
+
+    await clickEl(page, page.locator('button[data-nsub="todos"]'));
+    await page.waitForSelector('#todoList .todo-row', { state: 'visible', timeout: 8000 }).catch(() => {});
+    if (await present(page, '#todoList .todo-row')) {
+      await cap(page, T.todos);
+      await sleep(700);
+      const rows = page.locator('#todoList .todo-row');
+      const n = Math.min(await rows.count(), 3);
+      for (let i = 0; i < n; i += 1) { await moveTo(page, rows.nth(i), 480); await sleep(700); }
+      await sleep(1600);
+    } else warnings.push('« Notes · todos » : aucune todo en démo (non filmé)');
+
+    await clickEl(page, page.locator('button[data-nsub="pages"]'));
+    await page.waitForSelector('#pageList .note-item', { state: 'visible', timeout: 8000 }).catch(() => {});
+    if (await present(page, '#pageList .note-item')) {
+      await cap(page, T.pages);
+      await sleep(700);
+      await clickEl(page, page.locator('#pageList .note-item').first());
+      await page.waitForSelector('#pageEditor', { state: 'visible', timeout: 6000 }).catch(() => {});
+      await glide(page, W * 0.62, H * 0.45);
+      await sleep(3800);
+    } else warnings.push('« Notes · pages » : aucune page en démo (non filmé)');
+  });
+
+  // ═══ 7) Jira : liste puis détail d'un ticket ═══
+  await section('Jira · tickets et détail', async () => {
+    await clickEl(page, page.locator('nav button[data-tab="jira"]'));
+    await page.waitForSelector('.jira-item', { state: 'visible', timeout: 10000 });
+    await cap(page, T.jira);
+    await sleep(900);
+    if (!(await need(page, '.jira-item', 'Liste Jira'))) return;
+    await clickEl(page, page.locator('.jira-item').first());
+    await page.waitForSelector('#jiraDetail', { state: 'visible', timeout: 8000 }).catch(() => {});
+    await glide(page, W * 0.62, H * 0.4);
+    await sleep(3400);
+    if (await present(page, '.jira-comment')) { await moveTo(page, page.locator('.jira-comment').first()); await sleep(2000); }
+    else await sleep(1400);
+  });
+
+  // ═══ 8) Git : explorateur de branches multi-dépôts ═══
+  await section('Git · explorateur de branches', async () => {
+    await clickEl(page, page.locator('nav button[data-tab="git"]'));
+    await sleep(500);
+    await clickEl(page, page.locator('button[data-gsub="explore"]'));
+    await cap(page, T.git);
+    await sleep(900);
+    if (!(await need(page, '#gitExploreRepoBox .git-multi-pick', 'Sélecteur de dépôts'))) return;
+    await clickEl(page, page.locator('#gitExploreRepoBox .git-multi-pick').first());
+    await sleep(400);
+    await cap(page, T.gitExplore);
+    await clickEl(page, page.locator('#gitExploreGo'));
+    await page.waitForSelector('#gitExploreBox .git-ex-project', { state: 'visible', timeout: 10000 });
+    await sleep(700);
+    await clickEl(page, page.locator('#gitExploreBox .git-ex-project summary').first());
+    await page.waitForSelector('#gitExploreBox table', { state: 'visible', timeout: 6000 }).catch(() => {});
+    await glide(page, W * 0.5, H * 0.5);
+    await sleep(3800);
+  });
+
+  /* ═══ 9) La palette globale ═══
+     Un lanceur qui trouve tout au clavier. « paiement » et non « kib » : c'est le fil rouge
+     de la démo, et le mot qui ressort à la fois d'une merge request, d'un ticket surveillé
+     et d'une todo — la légende promet que la palette traverse tout le cockpit. */
+  await section('Palette · recherche globale', async () => {
+    await clickEl(page, page.locator('#paletteTrigger'));
+    await sleep(500);
+    await cap(page, T.palette);
+    await page.locator('#paletteInput').type('paiement', { delay: 130 });
+    await sleep(2800);
+    await page.keyboard.press('Escape');
+    await sleep(700);
+  });
+
+  await section('Statistiques', async () => {
+    await clickEl(page, page.locator('nav button[data-tab="dashboard"]'));
+    await page.waitForSelector('#tab-dashboard.active', { state: 'visible', timeout: 8000 }).catch(() => {});
+    await cap(page, T.stats);
+    await sleep(900);
+    await glide(page, W * 0.5, H * 0.42);
+    await sleep(3400);
+    await page.mouse.wheel(0, 520).catch(() => {});
+    await sleep(3200);
+  });
+
+  /* ═══ 13) La colonne de navigation, qui se replie ═══
+     Dernier plan avant le carton : il montre l'app entière d'un coup, et le geste explique
+     à lui seul pourquoi la navigation a quitté le bandeau du haut. */
+  await section('Navigation · la colonne se replie', async () => {
+    if (!(await need(page, '#sidebarToggle', 'Bouton de repli'))) return;
+    /* REMONTER D'ABORD. L'écran précédent s'est terminé en bas de page ; sans ça, le
+       dernier plan de la vidéo — celui qui montre l'application entière — se jouait sur
+       une zone blanche, et l'outil avait l'air vide au moment de conclure. */
+    await page.mouse.wheel(0, -3000).catch(() => {});
+    await sleep(900);
+    await cap(page, T.sidebar);
+    await sleep(900);
+    await clickEl(page, page.locator('#sidebarToggle'));
+    await sleep(2200);
+    await clickEl(page, page.locator('#sidebarToggle'));
+    await sleep(1400);
+  });
 }
 
 main().catch((e) => { console.error('\n✗ Échec :', e.message); process.exit(1); });

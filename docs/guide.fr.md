@@ -5252,7 +5252,8 @@ réglages ci-dessus sont aussi appliqués à git.
 npm i -D playwright && npx playwright install chromium   # une seule fois
 npm run record:demo                                       # les deux langues, l'une après l'autre
 npm run record:demo -- --lang=en                          # → demo-recordings/mergerie-demo-en.webm
-npm run demo:gif                                          # → docs/demo.gif (celui du README)
+npm run record:demo -- --court                            # la visite de 50 s : du ticket à la MR vérifiée
+npm run demo:gif                                          # → docs/demo.gif (README) et docs/demo.fr.gif (README.fr)
 ```
 
 `scripts/record-demo.js` est autonome : il lance lui-même l'app en mode démo, attend le port 4319,
@@ -5276,11 +5277,14 @@ geste le plus incompréhensible de la vidéo. Le double est construit à partir 
 l'élément ; c'est un artifice d'enregistrement, il vit dans `scripts/record-demo.js` et nulle part
 ailleurs.
 
-**Le GIF du README** se fabrique du même enregistrement : `npm run demo:gif`. Les réglages (6 im/s,
-640 px, 32 couleurs, palette calculée sur la vidéo) sont calés pour tenir sous ~4,5 Mo — un fichier
-que GitHub recharge à chaque visite de la page d'accueil — sans rendre l'interface illisible. La
-palette est passée de 64 à 32 couleurs le jour où la visite a gagné l'onglet Agents et le thème
-sombre : à 64, le même GIF pesait 6,7 Mo. Ils
+**Le GIF du README** vient d'une **visite courte** (`npm run record:demo -- --court`, ~50 s), qui ne
+fait pas le tour des onglets : elle raconte une seule histoire en cinq plans — le ticket Jira et sa
+précision technique, le plan à approuver, la merge request reviewée et notée, le verdict des
+vérificateurs, la Supervision où attend ce qui reste à décider. Tiré de la visite longue, le GIF ne
+montrait que ses premières secondes, donc que la review. `npm run demo:gif` produit les deux langues :
+`docs/demo.gif` (anglais, README.md) et `docs/demo.fr.gif` (README.fr.md). Les réglages (6 im/s,
+800 px, 32 couleurs, palette calculée sur la vidéo) sont calés pour tenir sous ~4,5 Mo — un fichier
+que GitHub recharge à chaque visite de la page d'accueil — sans rendre l'interface illisible. Ils
 vivent dans `scripts/demo-gif.sh` plutôt que dans une commande à retrouver : les redécouvrir coûte
 une demi-heure et donne un fichier deux fois trop lourd.
 
