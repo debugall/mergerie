@@ -147,8 +147,8 @@ function delaiDeCycle(projet, depuis) {
  * coûtent une requête et le bandeau de l'écran les montre quel que soit le sous-onglet. */
 const STATS_SECTIONS = {
   apercu: ['notes', 'tokens', 'fixLinks'],
-  flux: ['projects', 'weekly', 'tasks', 'resolution', 'gitOps', 'cycle', 'commentsPosted'],
-  qualite: ['notes', 'scoreTrend', 'verifsParDepot', 'recurrents', 'recurrentsCross', 'fixLinks', 'findingsCheck'],
+  flux: ['weekly', 'tasks', 'gitOps', 'cycle', 'commentsPosted'],
+  qualite: ['notes', 'projects', 'resolution', 'scoreTrend', 'verifsParDepot', 'recurrents', 'recurrentsCross', 'fixLinks', 'findingsCheck'],
   cout: ['tokens', 'topTasks', 'topReviews', 'ratio', 'agentCosts'],
 };
 app.get('/api/stats', wrap((req, res) => {
@@ -372,9 +372,10 @@ app.get('/api/stats', wrap((req, res) => {
     .map((r) => {
       const table = r.kind === 'ask' ? 'question' : (r.kind === 'local' ? 'local_task' : 'task');
       // Une exploration se compte comme une session `task` : sa saveur dit dans quelle liste l'ouvrir.
-      const row = db.prepare(`SELECT label, prompt${table === 'task' ? ', kind AS saveur' : ''} FROM ${table} WHERE id = ?`).get(r.id) || {};
+      const row = db.prepare(`SELECT label, prompt${table === 'task' ? ', kind AS saveur' : ''}${table === 'local_task' ? ', origine' : ''} FROM ${table} WHERE id = ?`).get(r.id) || {};
       return {
-        ...r, saveur: row.saveur || null, label: row.label || '', prompt: String(row.prompt || '').slice(0, 120),
+        // Une conversation de l'assistant (Git → Dépôt local) : son coût est réel, mais elle n'a pas de carte dans Sessions.
+        ...r, assistant: row.origine === 'assistant', saveur: row.saveur || null, label: row.label || '', prompt: String(row.prompt || '').slice(0, 120),
       };
     })
     .filter((r) => r.prompt || r.label);

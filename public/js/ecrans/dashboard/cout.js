@@ -35,8 +35,8 @@ function dashCoutHtml(s) {
           l'autre quand les tarifs bougent. */''}
     ${top.length ? `<div class="md-tablewrap"><table class="md-table"><tbody>${top.map((x) => `<tr>
         <td class="stats-top-tok">${esc(fmtNum(x.tokens))}</td>
-        <td><button type="button" class="stat-porte" data-go-session="${x.id}" data-go-kind="${esc(x.kind === 'local' ? 'local' : (x.kind === 'ask' ? 'ask' : (x.saveur === 'explore' ? 'explore' : 'code')))}"
-          title="${esc(tr('stats.go.session'))}">${esc(x.label || x.prompt)}</button></td></tr>`).join('')}</tbody></table></div>`
+        <td>${x.assistant ? `<span data-stat-assistant>${esc(x.label || x.prompt)}</span>` : `<button type="button" class="stat-porte" data-go-session="${x.id}" data-go-kind="${esc(x.kind === 'local' ? 'local' : (x.kind === 'ask' ? 'ask' : (x.saveur === 'explore' ? 'explore' : 'code')))}"
+          title="${esc(tr('stats.go.session'))}">${esc(x.label || x.prompt)}</button>`}</td></tr>`).join('')}</tbody></table></div>`
     : `<p class="muted">${esc(tr('stats.top-tasks.empty'))}</p>`}</div>`;
 
   /* A/Stats 1 — LES REVIEWS LES PLUS CHÈRES, à côté des sessions : même question, autre

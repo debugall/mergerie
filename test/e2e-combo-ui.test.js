@@ -124,8 +124,12 @@ describe('Combo — le menu ne se fait ni rogner ni détacher', { skip: dispo ? 
 
     assert.ok(g.menu, 'le menu est ouvert');
     // Collé au champ : l'écart d'avant était de 186 px, le menu flottait sous le bloc.
-    assert.ok(Math.abs(g.menu.top - g.champ.bas) <= 6,
-      `le menu doit suivre le champ (champ bas ${g.champ.bas}, menu haut ${g.menu.top})`);
+    /* Dessous quand la place y est, DESSUS sinon (le test suivant) : où tombe le champ dépend de la hauteur de ce
+       qui le précède dans la page, et l'invariant est « collé au champ », pas « sous le champ ». */
+    const dessous = Math.abs(g.menu.top - g.champ.bas) <= 6;
+    const auDessus = Math.abs(g.menu.bas - g.champ.top) <= 6;
+    assert.ok(dessous || auDessus,
+      `le menu doit suivre le champ (champ ${g.champ.top}→${g.champ.bas}, menu ${g.menu.top}→${g.menu.bas})`);
     assert.ok(Math.abs(g.menu.gauche - g.champ.gauche) <= 2, 'et rester aligné à gauche sur lui');
     // Entièrement dans la fenêtre : un menu qui déborde par le bas est inatteignable.
     assert.ok(g.menu.top >= 0 && g.menu.bas <= g.fenetre,

@@ -285,7 +285,7 @@
   const modeBtn = $('#footerMode');
   function setMode(m) {
     mode = m;
-    if (modeBtn) { modeBtn.textContent = m === 'live' ? 'live' : 'stats'; modeBtn.title = m === 'live' ? tr('footer.mode.live-title') : tr('footer.mode.stats-title'); }
+    if (modeBtn) { modeBtn.textContent = tr(m === 'live' ? 'footer.mode.live' : 'footer.mode.stats'); modeBtn.title = m === 'live' ? tr('footer.mode.live-title') : tr('footer.mode.stats-title'); }
     try { localStorage.setItem('aidevtools_footer_mode', m); } catch { /* ignore */ }
     shownAt.clear();
     if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }

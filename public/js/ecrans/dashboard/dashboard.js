@@ -106,7 +106,7 @@ async function loadDashboard() {
      dépôt vient de la liste déjà chargée — pas d'appel de plus pour remplir un menu. */
   const barre = `<div class="dash-periode">
     <span class="muted">${esc(tr('stats.period.label'))}</span>
-    ${STATS_PERIODES.map((j) => `<button type="button" class="chip${statsJours === j ? ' active' : ''}" data-stats-jours="${j}">${esc(j ? tr('stats.period.days', { n: j }) : tr('stats.period.all'))}</button>`).join('')}
+    ${STATS_PERIODES.map((j) => `<button type="button" class="chip${statsJours === j ? ' active' : ''}" aria-pressed="${statsJours === j ? 'true' : 'false'}" data-stats-jours="${j}">${esc(j ? tr('stats.period.days', { n: j }) : tr('stats.period.all'))}</button>`).join('')}
     <span class="spacer"></span>
     ${/* Un combo À RECHERCHE, pas un `select` : la règle du projet vaut ici comme partout —
           une installation peut suivre quarante dépôts, et `npm run check` refuse la liste nue. */''}
@@ -166,8 +166,8 @@ async function showStatsSub(sub) {
 function dashRendreSection(sub, s) {
   const panneau = $('#dashPanel');
   if (!panneau) return;
-  if (sub === 'flux') { panneau.innerHTML = dashFluxHtml(s); dashFluxBrancher(s); }
-  else if (sub === 'qualite') { panneau.innerHTML = dashQualiteHtml(s); }
+  if (sub === 'flux') { panneau.innerHTML = dashFluxHtml(s); }
+  else if (sub === 'qualite') { panneau.innerHTML = dashQualiteHtml(s); dashQualiteBrancher(s); }
   else if (sub === 'cout') { panneau.innerHTML = dashCoutHtml(s); dashCoutBrancher(); }
   else { panneau.innerHTML = dashApercuHtml(s); dashApercuBrancher(); }
 }

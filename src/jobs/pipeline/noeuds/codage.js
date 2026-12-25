@@ -13,7 +13,6 @@ const { nonFiable } = require('../../../core/nonfiable');
 const { getConfig } = require('../../../data/config');
 const forge = require('../../../forge');
 const tasks = require('../../../agent/tasks');
-const notes = require('../../../notes/notes');
 const discover = require('../../../notes/discover');
 const { champsDeSession } = require('../../../session/champs');
 const mrsDeSession = require('../../../session/mrs');
@@ -200,7 +199,6 @@ module.exports = {
     if (task.status === 'planned') {
       const planifiees = db.prepare("SELECT id FROM task_target WHERE task_id = ? AND status = 'planned'").all(task.id).map((x) => x.id);
       const instruction = String((reponse && reponse.texte) || '').trim();
-      notes.fermerTodoAuto('session_question', task.id);
       jobs.push(ordonnanceur.startTaskJob(task.id, 'approve-plan', { targetIds: planifiees, ...(instruction ? { instruction } : {}) }).id);
       return { jobs };
     }
@@ -225,7 +223,6 @@ module.exports = {
       db.prepare("UPDATE task_target SET questions_json = ?, status = 'running', last_error = NULL, updated_at = ? WHERE id = ?").run(JSON.stringify(qs), now, tg.id);
       jobs.push(ordonnanceur.startTaskJob(task.id, 'answer', { targetId: tg.id }).id);
     }
-    notes.fermerTodoAuto('session_question', task.id);
     return { jobs };
   },
 

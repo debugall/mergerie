@@ -13,6 +13,7 @@ const path = require('node:path');
 const {
   startApp, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -63,7 +64,7 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.equal(cree.plan_first, 1, 'cochée à l’écran, retenue en base');
     ltId = cree.id;
 
-    await page.locator(`#taskList [data-local="${ltId}"] [data-ledit="${ltId}"]`).click();
+    await cliquerAction(page.locator(`#taskList [data-local="${ltId}"] [data-ledit="${ltId}"]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     assert.equal(await page.locator('#taskForm [name="plan_first"]').isChecked(), true, 'relue à l’édition');
     await page.locator('#taskForm [name="plan_first"]').uncheck();
@@ -85,8 +86,8 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.equal(ecrit(), false, 'une passe de plan n’écrit rien dans le dossier');
     assert.deepEqual(etapes(lt), ['plan:a_toi', 'code:a_venir']);
     assert.deepEqual(lt.workflow.continuer, { action: 'repondre', plan: true }, '« Lire le plan » ouvre la session');
-    const todos = (await app.api('GET', '/api/todos')).body;
-    assert.ok((todos.todos || todos).some((x) => x.auto_kind === 'local_question' && x.auto_ref === String(ltId)), 'une todo attend l’approbation');
+    const todos = (await app.api('GET', '/api/todos?status=all')).body.todos;
+    assert.equal(todos.some((x) => x.auto_kind === 'local_question'), false, 'aucune todo automatique : le plan à approuver se lit sur la carte et dans « À faire »');
   });
 
   test('sur la carte : la frise montre la phase Plan ; réviser exige des retours, puis approuver fait coder avec la remarque', async () => {
@@ -176,9 +177,6 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.equal(lt.status, 'planned', 'la session attend tant qu’un dossier attend');
     assert.ok(fs.existsSync(path.join(a, 'PROJ_LOCAL_DRYRUN.md')) && !fs.existsSync(path.join(b, 'PROJ_LOCAL_DRYRUN.md')));
     assert.deepEqual(bandes(lt.workflow), ['a:plan:fait', 'a:code:fait', 'b:plan:a_toi', 'b:code:a_venir']);
-    const todos = (await app.api('GET', '/api/todos')).body;
-    assert.ok((todos.todos || todos).some((x) => x.auto_kind === 'local_question' && x.auto_ref === String(cree.id) && x.status === 'open'),
-      'la todo reste ouverte tant qu’un plan attend');
 
     assert.equal((await app.api('POST', `/api/local-tasks/${cree.id}/approve-plan`, {})).status, 200);
     await waitForJobs(app.api);
@@ -252,28 +250,19 @@ describe('Hors dépôt — planifier d’abord', { skip: dispo ? false : MSG_NAV
     assert.ok(fs.existsSync(path.join(d1, 'PROJ_LOCAL_DRYRUN.md')), 'le dossier est codé');
   });
 
-  /* LA TODO SUIT L'ÉTAT DE LA SESSION, pas le bouton qui l'a fait avancer : restée ouverte alors que plus rien
-     n'attend (ici posée à la main pour simuler un chemin qui ne la refermait pas), elle se coche à la fin du
-     job suivant ; tant qu'un plan attend, elle reste ; la session supprimée, elle se coche. */
-  test('la todo « répondre à l’IA » se referme dès que plus rien n’attend, quel que soit le chemin', async () => {
+  /* LES TODOS AUTOMATIQUES D'UN GENRE RETIRÉ (question de session, de session hors dépôt, de question libre, chaîne
+     arrêtée, vérification rouge) ne sont plus posées, donc plus jamais refermées par leur session : celles qu'une
+     version précédente a laissées ouvertes sont cochées au démarrage. Les deux genres gardés ne sont pas touchés. */
+  test('les todos automatiques d’un genre retiré, restées ouvertes, sont cochées — pas celles des genres gardés', async () => {
     const notes = require('../src/notes/notes');   // eslint-disable-line global-require
-    const todo = (id) => app.db.prepare("SELECT status FROM todo WHERE auto_kind = 'local_question' AND auto_ref = ?").get(String(id));
-
-    const a = fs.mkdtempSync(path.join(path.dirname(dossier), 'ltodo-a-'));
-    const fini = (await app.api('POST', '/api/local-tasks', { prompt: 'Range le README', dirs: [a] })).body;
-    notes.todoAuto('local_question', fini.id, 'Répondre à l’IA', 'restée ouverte');
-    await app.api('POST', `/api/local-tasks/${fini.id}/run`);
-    await waitForJobs(app.api);
-    assert.equal((await lire(fini.id)).status, 'done');
-    assert.equal(todo(fini.id).status, 'done', 'plus rien n’attend : la todo est cochée');
-
-    const b = fs.mkdtempSync(path.join(path.dirname(dossier), 'ltodo-b-'));
-    const plan = (await app.api('POST', '/api/local-tasks', { prompt: 'Un plan à lire', dirs: [b], plan_first: true })).body;
-    await app.api('POST', `/api/local-tasks/${plan.id}/run`);
-    await waitForJobs(app.api);
-    assert.equal(todo(plan.id).status, 'open', 'un plan attend : la todo reste');
-    assert.equal((await app.api('DELETE', `/api/local-tasks/${plan.id}`)).status, 200);
-    assert.equal(todo(plan.id).status, 'done', 'session supprimée : la todo est cochée, pas effacée');
+    const etat = (kind) => app.db.prepare('SELECT status FROM todo WHERE auto_kind = ? AND auto_ref = ?').get(kind, 'retrait-1').status;
+    const retirees = ['session_question', 'local_question', 'ask_question', 'chaine_verif', 'verify_fail'];
+    for (const k of [...retirees, 'restore_error', 'jira_watch']) notes.todoAuto(k, 'retrait-1', `todo ${k}`, '');
+    assert.equal(notes.fermerTodosAutoRetirees(), retirees.length);
+    for (const k of retirees) assert.equal(etat(k), 'done', `${k} : cochée, pas effacée`);
+    for (const k of ['restore_error', 'jira_watch']) assert.equal(etat(k), 'open', `${k} : gardée`);
+    assert.equal(notes.fermerTodosAutoRetirees(), 0, 'un second passage ne fait rien');
+    for (const k of ['restore_error', 'jira_watch']) notes.fermerTodoAuto(k, 'retrait-1');
   });
 
   test('aucune erreur de page', () => { assert.deepEqual(erreurs, []); });

@@ -321,6 +321,11 @@ function menage() {
     if (archiveTimer) { clearInterval(archiveTimer); archiveTimer = null; }
     return;
   }
+  // Les todos automatiques d'un genre retiré, restées ouvertes : cochées une fois (`notes.fermerTodosAutoRetirees`).
+  try {
+    const fermees = require('./notes/notes').fermerTodosAutoRetirees();
+    if (fermees) console.log(`  todos automatiques retirées : ${fermees} refermée(s)`);
+  } catch (e) { console.log(`[notes] todos automatiques retirées : ${e.message}`); }
   // Ménage de l'historique : au démarrage, puis une fois par jour.
   if (!retentionTimer) {
     retentionTimer = retention.demarrer(

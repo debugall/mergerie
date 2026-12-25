@@ -126,7 +126,7 @@ function taskHead(t) {
     ${ligneOrigine(t)}
     ${promptBlock(t.prompt)}
     ${chapeauCarte(t)}
-    ${coutCarte(t)}${badgeTodoAttente(t)}
+    ${coutCarte(t)}
     ${/* Plusieurs projets : chacun porte sa frise sur sa ligne (« Replier les projets ») ; ici, l'étape en cours,
           « Continuer » et ce qui porte sur l'ensemble. */''}
     ${friseHtml({ id: t.id, kind: 'code', workflow: t.workflow }, { commun: (t.targets || []).length > 1 })}

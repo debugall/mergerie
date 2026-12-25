@@ -22,7 +22,6 @@
    point à partir duquel on compte les échecs (`depuis`, avancé par « Relancer »). */
 const db = require('../db');
 const notify = require('../core/notify');
-const notes = require('../notes/notes');
 const identite = require('../core/identite');
 const groupes = require('../data/groupes');
 const { t } = require('../core/i18n');
@@ -312,7 +311,6 @@ async function avancer(taskId) {
   if (finale !== chaine.status) {
     ecrire(chaine.id, chaine.steps, finale);
     if (finale === 'passed' || finale === 'validated') {
-      notes.fermerTodoAuto('chaine_verif', chaine.task_id);
       notify.push('session_done', { task_id: chaine.task_id, chaine: finale });
     } else signalerAttention(chaine);
   }
@@ -485,17 +483,11 @@ function reprendreApresRedemarrage() {
   }
 }
 
-/* « À toi » : la notification d'une question, et une todo qui reste sous les yeux. */
+/* « À toi » : la notification d'une question. L'attente se lit sur la carte, en Supervision et dans « À faire ». */
 function signalerAttention(chaine) {
   // La branche est peut-être en retard sur sa base : on le mesure tout de suite, pour proposer de la mettre à jour.
   majBase.mesurer(chaine.id, projets(chaine.task_id), signature(chaine.task_id)).catch(() => {});
-  const tache = db.prepare('SELECT label, prompt FROM task WHERE id = ?').get(chaine.task_id) || {};
-  const quoi = (tache.label || tache.prompt || '').split('\n')[0].slice(0, 80);
   notify.push('needs_input', { task_id: chaine.task_id, chaine: 1 });
-  try {
-    notes.todoAuto('chaine_verif', chaine.task_id,
-      t('task.chaine.todo-title', { id: chaine.task_id, quoi }), t('task.chaine.todo-note'));
-  } catch { /* une todo qu'on n'a pas pu poser ne doit pas arrêter la chaîne */ }
 }
 
 /* ---------- Les portes ---------- */
@@ -604,7 +596,6 @@ async function relancer(taskId) {
       ecrit: ['rien', 'interrompu', 'redemarrage', 'push', 'clone', 'restauration'].includes(sc.cause) ? !!sc.a_rejouer : sc.ecrit,
       reprise: null, ...(sc.cause === 'rouge' ? { rejeu, corrections: 0 } : {}) });
   }
-  notes.fermerTodoAuto('chaine_verif', chaine.task_id);
   await avancer(taskId);
   return resume(taskId);
 }
@@ -629,7 +620,6 @@ async function rattraper(taskId) {
   if (r.demo) return { ...resume(taskId), maj_resultat: { recuperes: r.recuperes, conflits: 0, base: r.base } };
   const steps = chaineDe(taskId).steps.map((s) => ({ ...s, erreur: null }));
   ecrire(chaine.id, steps, 'running');
-  notes.fermerTodoAuto('chaine_verif', chaine.task_id);
   if (!r.job) await avancer(taskId);
   return { ...resume(taskId), maj_resultat: { recuperes: r.recuperes, conflits: r.conflits, base: r.base } };
 }
@@ -658,7 +648,6 @@ async function corriger(taskId, index, { consigne = null } = {}) {
     { ...contexte, corriger: true, instruction: consigne && String(consigne).trim() ? String(consigne) : null });
   chaine.steps[i] = { ...step, erreur: null, diag };
   ecrire(chaine.id, chaine.steps, 'running');
-  notes.fermerTodoAuto('chaine_verif', chaine.task_id);
   return resume(taskId);
 }
 
@@ -680,14 +669,13 @@ async function apresVerification(verificationId) {
 
 /* L'étape tests, pour la carte et la frise. */
 /* « COUVERT SELON L'IA » : Confirmer (validée, avec qui et quand) ou Rejeter avec une raison (l'étape tests reprend
-   avec elle). La todo « À toi » se ferme : la chaîne repart d'elle-même. */
+   avec elle). La chaîne repart d'elle-même. */
 async function deciderCouvert(taskId, { decision, raison } = {}) {
   const chaine = chaineDe(taskId);
   if (!chaine || !chaine.scenario) throw Object.assign(new Error(t('err.chaine.couvert-rien')), { status: 409 });
   const scen = scenarioMod.decider(chaine.scenario, { decision, raison, par: identite.nom() || null });
   ecrireScenario(chaine.id, scen);
   ecrire(chaine.id, chaine.steps, 'running');
-  notes.fermerTodoAuto('chaine_verif', chaine.task_id);
   await avancer(taskId);
   return resume(taskId);
 }

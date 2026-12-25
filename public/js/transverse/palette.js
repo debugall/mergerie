@@ -15,7 +15,8 @@ const PALETTE_ACTIONS = [
   { key: 'palette.go.reviewed', tab: 'review', run: () => { $('nav button[data-tab="review"]').click(); loadSegment('reviewed'); } },
   { key: 'palette.go.done', tab: 'review', run: () => { $('nav button[data-tab="review"]').click(); loadSegment('done'); } },
   { key: 'palette.go.task', tab: 'task', run: () => $('nav button[data-tab="task"]').click() },
-  { key: 'palette.go.notes', tab: 'notes', run: () => { navTab('notes'); showNotesSub('today'); } },
+  // Le brief n'a plus d'onglet : la ligne ouvre sa fenêtre, par-dessus l'écran où l'on est.
+  { key: 'palette.go.notes', run: () => ouvrirBrief() },
   { key: 'palette.go.todos', tab: 'notes', run: () => { navTab('notes'); showNotesSub('todos'); } },
   { key: 'palette.go.pages', tab: 'notes', run: () => { navTab('notes'); showNotesSub('pages'); } },
   { key: 'palette.go.jira', tab: 'jira', run: () => $('nav button[data-tab="jira"]').click() },
@@ -48,22 +49,39 @@ let paletteSeq = 0;
 /* Les actions du cœur, puis celles que les plugins ont enregistrées (`mergerie.ui.registerPaletteAction`) :
    un seul tableau, un seul index. */
 /* …puis « Pipelines » et le nom de chaque pipeline (`js/ecrans/pipelines/gestes.js`). */
+/* …et, en dernier, chaque section des Réglages avec sa description (`js/ecrans/reglages/filtre.js`). */
 /* …puis « Dépôts locaux » et chaque dépôt ouvert dans Git → Dépôt local (`js/ecrans/git/atelier-depots.js`). */
-const actionsPalette = () => [...PALETTE_ACTIONS, ...pluginsPaletteActions()].concat(plPaletteActions(), atlPaletteActions());
+const actionsPalette = () => [...PALETTE_ACTIONS, ...pluginsPaletteActions()].concat(plPaletteActions(), atlPaletteActions(), reglagesPaletteActions());
 const libelleAction = (a) => (a.key ? tr(a.key) : a.label);
-const paletteActions = () => actionsPalette()
-  .map((a, i) => ({ id: `act:${i}`, label: libelleAction(a), tab: a.tab }))
-  .filter((a) => !a.tab || !navMasque(a.tab))
-  .map(({ id, label }) => ({ id, label }));
+/* UNE ACTION « STRICTE » ne se propose que si chaque mot tapé s'y lit EN TOUTES LETTRES (accents à part). Les sections
+   des Réglages portent leur description dans leur libellé : en sous-séquence, une phrase de dix mots répond à presque
+   n'importe quelle frappe et chasserait les vrais résultats. Rien de tapé : elles ne sont pas proposées. */
+const paletteNorme = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const paletteActions = (q) => {
+  const mots = paletteNorme(q).split(/[^a-z0-9]+/).filter(Boolean);
+  return actionsPalette()
+    .map((a, i) => ({ id: `act:${i}`, label: libelleAction(a), tab: a.tab, strict: !!a.strict }))
+    .filter((a) => !a.tab || !navMasque(a.tab))
+    .filter((a) => !a.strict || (mots.length > 0 && mots.every((m) => paletteNorme(a.label).includes(m))))
+    .map(({ id, label }) => ({ id, label }));
+};
 
 /* La palette interroge le SERVEUR. Auparavant elle ne fouillait que les objets déjà chargés
    dans l'onglet courant : chercher une MR depuis Docker ne rendait rien, et les liens
    n'existaient nulle part. Une requête par frappe, débouncée, et le résultat le plus récent
    gagne — `paletteSeq` écarte la réponse d'une frappe précédente arrivée en retard. */
+function etiquettePalette(r) {
+  let type = tr(`palette.group.${r.group}`);
+  if (r.group === 'nav' && r.action) {
+    const a = actionsPalette()[Number(String(r.action).split(':')[1])];
+    type = a && a.strict ? tr('palette.group.reglage') : '';
+  }
+  return [r.detail, type].filter(Boolean).join(' · ');
+}
 async function paletteChercher(q) {
   const seq = ++paletteSeq;
   let d;
-  try { d = await api('/launcher', { method: 'POST', body: { q, actions: paletteActions() } }); }
+  try { d = await api('/launcher', { method: 'POST', body: { q, actions: paletteActions(q) } }); }
   catch { return; }
   if (seq !== paletteSeq) return;              // une frappe plus récente a déjà répondu
   paletteVide = !String(q || '').trim();
@@ -72,7 +90,9 @@ async function paletteChercher(q) {
     /* L'ÉTIQUETTE DE TYPE, toujours. Une ligne de merge request n'affichait que son projet :
        à côté d'une action et d'un ticket qui, eux, disent « Action » et « À faire », on ne
        savait pas ce qu'on s'apprêtait à ouvrir. */
-    kind: r.detail ? `${r.detail} · ${tr(`palette.group.${r.group}`)}` : tr(`palette.group.${r.group}`),
+    /* …sauf « Action », qui se répétait à droite de chaque ligne de navigation sans rien distinguer : l'étiquette
+       ne reste que là où elle dit un TYPE (merge request, session, ticket, réglage). */
+    kind: etiquettePalette(r),
     group: r.group,
     // Ce qu'il faut pour reconnaître une référence tapée seule, et pour ouvrir le diff.
     iid: r.nav && r.nav.mr_iid ? Number(r.nav.mr_iid) : null,

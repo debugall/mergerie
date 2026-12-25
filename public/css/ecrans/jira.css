@@ -240,3 +240,8 @@
 .jira-empty { padding: 24px; }
 @media (max-width: 900px) { .jira-layout { flex-direction: column; align-items: stretch; } .jira-list-col { flex-basis: auto; max-width: none; width: 100%; } .jira-detail-col { width: 100%; } .jira-list { max-height: 40vh; } .jira-sf-pop { max-width: calc(100vw - 32px); } }
 
+
+/* Une surveillance en échec doit se voir : sinon le ticket paraît simplement immobile. */
+.jira-watch-err { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: var(--fs-xs); color: var(--red-text); }
+/* Les raccourcis d'insertion sous le champ de commentaire Jira : discrets, alignés. */
+.jira-insert-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: var(--fs-xs); }

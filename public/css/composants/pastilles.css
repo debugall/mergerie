@@ -56,7 +56,9 @@
 .jira-piece span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
 /* L'état du clone d'un dépôt : présent (vert), absent (gris), modifié (ambre). */
-.repo-etat { margin-top: 2px; }
+/* L'état d'un dépôt porte une COMMANDE (« recloner ») : coupée par des points de suspension, elle disparaissait sur
+   une fenêtre étroite, et sa zone de clic était rognée. La ligne passe à la suivante au lieu de se tronquer. */
+.list .card .meta.repo-etat { margin-top: 2px; overflow: visible; text-overflow: clip; white-space: normal; }
 .repo-clone-present { color: var(--green-text, var(--green)); }
 .repo-clone-dirty { color: var(--amber-text, var(--amber)); }
 /* Une règle qui ne touche plus rien se signale : elle n'est pas fausse, elle est morte. */
@@ -220,3 +222,34 @@ button.tag:hover, button.tag:focus-visible { background: var(--hover); text-deco
 .groupe-chip:hover { border-color: var(--accent-btn); color: var(--accent-btn); }
 .groupe-chip .groupe-n { color: var(--muted); }
 .groupe-tag { display: inline-block; padding: 0 6px; border-radius: var(--r-full); border: 1px solid var(--line); font-size: var(--fs-xs); color: var(--muted); }
+
+/* LA PASTILLE DE FILTRE, une seule fois pour toute l'application. Règle : pastilles quand les
+   valeurs sont peu nombreuses et stables (propriétaire, source, période, tranches de note),
+   liste à cocher avec champ de filtre au-delà (dépôts, dossiers, branches, personnes).
+   Elle vit ICI, dans le cœur : elle logeait dans la feuille de l'onglet Liens et en est partie
+   avec lui — le filtre actif ne se distinguait plus de ses voisins sur six écrans. */
+.chip {
+  padding: 3px 10px; border-radius: var(--r-full); font: inherit; font-size: var(--fs-xs); line-height: 1.5;
+  cursor: pointer; background: var(--panel2); border: 1px solid var(--line); color: var(--muted);
+}
+.chip:hover { color: var(--text); }
+.chip.active { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--on-accent); }
+/* Un groupe de pastilles : même gouttière partout, et il se replie plutôt que de déborder. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* Ce qui se copie d'un clic doit RESTER ce qu'il est à l'œil : une clé, un SHA, une commande.
+   Pas de cadre, pas de fond — seul le curseur et le soulignement au survol le disent. */
+.jira-key-copy, .git-sha-copy, .code-copy { font: inherit; background: none; border: 0; padding: 0;
+  color: inherit; cursor: pointer; }
+.jira-key-copy:hover, .git-sha-copy:hover, .code-copy:hover { text-decoration: underline; }
+.jira-key-copy:focus-visible, .git-sha-copy:focus-visible, .code-copy:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Zones de clic (F-05) ----------
+   Pastilles, liens de merge request, crayon du libellé : 16 à 22 px de haut, sous le seuil de 24 px. La zone de clic
+   s'agrandit par un pseudo-élément centré — le DESSIN ne bouge pas, les listes gardent leur densité. */
+button.tag, a.tag, .chantier-pastille, .task-label-edit, .frise-mr, .croise-go, .lien-reglage { position: relative; }
+button.tag::after, a.tag::after, .chantier-pastille::after, .task-label-edit::after, .frise-mr::after, .croise-go::after,
+.lien-reglage::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; min-width: 24px; min-height: 24px;
+  transform: translate(-50%, -50%);
+}

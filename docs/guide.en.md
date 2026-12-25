@@ -72,7 +72,7 @@ the red one says what it is made of, because it does not read off the “High”
 whose due date has passed asks just as much, and lateness is exactly what gets forgotten.
 
 ### Reviews
-The three stages of one merge request, behind a segmented filter — **To review · Reviewed · Done** — with a
+The three stages of one merge request, behind a segmented filter — **To review · Reviewed · Done**, then the **Period** view (catching up on a date window) — with a
 shared search (title, author, project, ticket, number: "!260").
 **"Done" is personal**: marking a merge request done only takes it out of YOUR queue. With a shared data
 repository, the review, its score and a re-review request travel; "done" stays on your workstation, and anyone
@@ -929,7 +929,7 @@ the whole history of their session, then your instruction. See *Sharing with a t
 **And if you answered in your terminal?** “Resume in terminal” copies the agent session, so you can
 answer there and let the agent carry on — inside Mergerie's clone, which knows nothing about it. The
 **`I answered in the terminal`** button, next to `Answer and resume`, settles that wait: the
-questions go away, the todo closes, and **nothing is re-run**. The state is not guessed: on a
+questions go away, and **nothing is re-run**. The state is not guessed: on a
 repository session Mergerie **re-reads the branch** (the same machinery as `Check branch state`) —
 commits ahead and the project goes back to *committed* or *pushed* with its diff, nothing at all and
 it returns to *to do*. Out of a repository there is neither branch nor commit to question: the
@@ -937,19 +937,11 @@ folder is returned to *done*, and what it contains is what your terminal made of
 gesture the project stayed waiting forever, and the form offered to answer a second time — which
 would have sent the agent back over work already finished.
 
-**A session stopped on a question raises its own todo.** When the AI interrupts itself to ask
-something, a **high-priority todo** is created automatically — "Reply to the AI — session #12",
-with the projects concerned in its note. The queue is free, nothing will restart, and the
-notification was dismissed long ago: the todo stays in sight, in *Notes* and in the morning
-brief. **Answering closes it** (ticked, not deleted: what you did with your day is re-read in
-"Done"). It follows the session's **state**, not the button: at the end of every pass, once no project is
-waiting for an answer or a plan approval, it is ticked — even when the session moved on through “Continue”,
-a relaunch or a follow-up. Deleting a session ticks its todo.
-
-⚠ On a **multi-repository** session it only closes when **no** project is waiting any more:
-answering the first does not settle the work, and a todo ticked too early makes you forget the
-other four. It stays an **ordinary** todo — you can tick, edit or delete it: the tool raises it
-and closes it, it does not take over what you did with it.
+**A session stopped on a question raises no todo.** The wait reads where Mergerie already shows what is
+waiting for you: the *AI Dev* badge, *Supervision*, and **To do now** (the header ✓ button), with its *Answer*
+button. A “Reply to the AI — session #12” todo said it a second time, in the same list; it is no longer
+created, and those left open are ticked at startup. The same goes for a session outside a repository, a free
+question, a plan to approve and a stopped validation chain.
 
 **Duplicate a session.** On the card, next to *Edit*, a button opens the form **pre-filled** from
 that session — **coding, exploration and local repo coding**. There is no identifier behind it:
@@ -1160,7 +1152,7 @@ without unticking). Chosen, it **replaces** `Verify afterwards` and ticks auto-p
 - **Two attempts per side.** A red (or an error) runs the same verifier again, on the same side, once.
   Red twice on the base: the base is broken, that verifier stops and **waits** — the next ones go on,
   they do not depend on it. Red twice on the branch: same stop.
-- **“Your turn”**: a notification (like a question from the AI) and a todo. Fix it, then **`Run
+- **“Your turn”**: a notification (like a question from the AI); the session counts in *To do* and in the menu badge, with no todo created. Fix it, then **`Run
   again`** on the card: only the broken sides run again, a green stays green.
 - **A pushed fix** (a follow-up, a push) replays every verifier's **branch** — a green only holds for
   the commits it saw —, not the base.
@@ -1246,7 +1238,7 @@ round says on the timeline and the card whether it **pushed a commit** (its shor
 **The chain on the card** reads top to bottom. First the status, **one sentence** — what is running (“unitaires on
 branch · attempt 2”, “The session is diagnosing…”) or what is waiting for you (“unitaires is red on the base: repair
 it…”) — and the actions, only one in blue. Then **one line per verifier** (base, branch, with the tests), the
-diagnosis below it only when it explains a current red. Then the tests: **`To do`** gathers what needs your eyes
+diagnosis below it only when it explains a current red. Then the tests: **`Worth a look`** gathers what needs your eyes
 (review the tests commit, an existing test changed, code touched at the tests step), each with its diff; `Asked /
 Written` lists each file as *new*, *modified* or *deleted*. Last, **`History`**, folded: the diagnoses, fixes and
 updates with the base already concluded, dated. A branch that turned green again no longer leaves the timeline's
@@ -1293,8 +1285,7 @@ repository: the tests will go into the session's repositories”.
    goes from draft to ready.**
 4. The agent can also **write nothing and cite existing tests** (`par: <repository>:<path>`, and the reason):
    each path is checked on disk — which proves the cited test exists, nothing more. The chain is therefore **not
-   validated on its word**: it stops on *your turn*, **covered according to the AI — to confirm** (todo and
-   notification as for any *your turn*). The card shows the cited files (each opens with **View the file**), the
+   validated on its word**: it stops on *your turn*, **covered according to the AI — to confirm** (notification as for any *your turn*). The card shows the cited files (each opens with **View the file**), the
    agent's reason, and a fact read without AI: **“already passed on the base”** when the file is identical on the
    base and on the branch — the verifiers saw it pass without the change; normal for a refactoring, suspicious for
    a fix or a feature. Two actions: **Confirm** validates the chain (“covered by an existing test”, confirmed by
@@ -1681,7 +1672,7 @@ with the ticket.
   notification warns you); you answer from the card — **offered choices or free text** — and the AI
   **resumes the same session** where it stopped. As soon as you confirm, the form gives way to a
   **“resuming…”** (no more waiting without visual feedback). The option is **remembered** when you edit an
-  existing session. Resuming was first validated by a test bench in *Settings → AI sessions*.
+  existing session. Resuming was first validated by a test bench in *Settings → AI agent*.
 - **⚡ Converge from a session — *from prompt to converged MR*.** The
   `…then converge up to 8/10 (3 passes max)` checkbox of the **new session dialog** — **kept on the session**:
   it is read back and can be changed when editing, even after a run, and the full **`Start`** (the card, Supervision,
@@ -1763,8 +1754,8 @@ with the ticket.
   error is **cleared for good** (the cross on the error box), and does not come back on the next
   refresh. ⚠ **No safety net**: the agent modifies
   the files in place, without a backup; on a git repository you can review and undo yourself (`git diff` /
-  `git checkout`), on a non-git folder there is **no undo** — a warning says so. (Dedicated sub-tab, between
-  *Coding* and *Exploration*.)
+  `git checkout`), on a non-git folder there is **no undo** — a warning says so. (In the *Coding*
+  sub-tab, with the repository sessions: no separate sub-tab.)
 - **Exploration** — **read-only**: you ask a question about one or several projects, the AI explores the
   code and writes **a single synthesis answer** saved as `.md`, readable at any time through `View answer`.
   No diff, no merge. A **follow-up question resumes the same agent session** — as for coding — instead of
@@ -1789,7 +1780,7 @@ with the ticket.
   review or a coding session, and nothing blocks it.
   As with the other flavours, the box **“The AI may ask me questions when unsure”** lets it stop when it
   **lacks information** to answer well: the card then shows its questions (proposed choices or a free answer),
-  a todo reminds you, and **Answer and resume** runs the answer again with your details (“I answered in the
+  it counts in *To do* and in the menu badge, with no todo created, and **Answer and resume** runs the answer again with your details (“I answered in the
   terminal” closes the wait without running). A free question can also belong to a
   **[workspace](#workspaces)** (*Workspace* field): it then receives its decisions, and can carry items picked
   on its page (see *Ask the AI about the selection*).
@@ -1957,7 +1948,7 @@ acceptable.
 Three forms, written to be read back without a manual: **every day**, **every week** (one day), **every
 month** (1 to 28 — beyond that, one month in two would be skipped silently). Server local time. A slot
 missed because the machine was off is **caught up** on the next start rather than lost. The
-`Automatic agent runs per day` ceiling (Settings → AI sessions) bounds what may trigger on its own; once
+`Automatic agent runs per day` ceiling (Settings → AI agent) bounds what may trigger on its own; once
 reached, the remaining runs are skipped and the log says so.
 
 #### Elsewhere in the tool
@@ -1968,12 +1959,11 @@ them, and the list filters by agent. The **statistics** add a cost per agent as 
 
 ### Notes
 The sticky notes and the notepad tab of everyday work, **inside the tool** — so **anchored** to what it
-tracks (merge requests, tickets) and **inside the backup**. Four sub-tabs: **Today** (the brief),
-**Todos**, **Pages**, **Period** (catching up on a window of dates). Nothing goes to the AI or to a forge
+tracks (merge requests, tickets) and **inside the backup**. Two sub-tabs, **Todos** and **Pages**; the brief opens in a window from the header ✓ button (“Open the full brief”), and **Period** is a view of the Reviews tab. Nothing goes to the AI or to a forge
 without an explicit gesture: the brief, todos and pages live in the local database and **spend no tokens at
 all**; Period queries the forge and the clones, and spends AI only if you start a review.
 
-#### Today — the morning brief
+#### The morning brief — header ✓ button
 **To do now, first.** At the top of the brief, **five lines at most**: what calls for a gesture, ordered by
 what **forgetting it costs** — a session stopped on a question (it no longer moves at all), drafted remarks
 never sent (they are lost at merge), a Git merge left half-done, a red verification, an overdue reminder, a
@@ -2783,14 +2773,16 @@ Compare, Find a ref, Tags, Navigation) and **Check** (Verifier, History).
     tool; the banner then offers **Finish** (and, for “Apply and drop”, the stash finally leaves the list)
     or **Abort**, which undoes what the stash touched — and only that: the work that was there before it
     stays, and so does the stash.
-  - **AI assistant** — a prompt, and the agent (the one from Settings) works **in this folder**, in place: it
-    edits the files, creates no branch or commit and pushes nothing. Its output scrolls while it works, its
-    answer is added to the thread, and what it changed shows up in **Changes**, to review, commit or discard.
-    The following prompts continue **the same conversation** (the agent keeps the context); **New
-    conversation** starts over. **Stop** interrupts the running agent. Behind it is an out-of-repository
-    session on this folder, with its passes and their diffs: Sessions hides them by default (and does not
-    count them), the **Show assistant conversations** box brings them back. Each folder's conversation
-    is remembered in this browser.
+  - **AI assistant** — a **free prompt** and its answer: a question about the repository, or a change to make.
+    The agent (the one from Settings) works **in this folder**, in place: to a question it answers without
+    touching anything; to a change request it edits the files, creating no branch or commit and pushing
+    nothing. Its output scrolls while it works, its answer is added to the thread, and what it changed shows
+    up in **Changes**, to review, commit or discard. The following prompts continue **the same conversation**
+    (the agent keeps the context). **The agent may ask a question**: it shows in the thread, and your next
+    message is the answer. **New conversation** starts over; **Previous conversations** reopens those of this
+    folder. **Stop** interrupts the running agent. The prompt field and **Send** stay at the bottom of the
+    screen. **It is not a coding session**: a conversation shows neither in AI Dev, nor in "To do", the brief,
+    the badges or the notifications; only its cost is counted, in Statistics → Cost.
   - **Submodules** — only shown when the repository declares some (`.gitmodules`). For each: the commit the
     repository records (and its tag, or its description `v1.4.2-3-gabc1234`), the one actually checked out
     when it differs, the tracked branch (the `.gitmodules` one, otherwise the remote's default branch) with
@@ -3041,9 +3033,11 @@ link in a new tab, an internal object in its own place.
 (browser preferences, like the open sub-tab): **Overview** ("where does the team stand?" — a strip of six
 tiles: to review, reviewed, done, average score, share of touched-up MRs, the period's tokens; then the
 forge's Top 5 and the projects' activity), **Flow** ("what goes through, and how fast?" — reviews per week,
-cycle time, the table per project and its export, dev sessions, Git operations), **Quality** ("is what we
-say right and useful?" — distribution and trend of the scores, follow-up fixes, green rate, findings that
-keep coming back) and **Cost** ("how much does it cost, and where?" — tokens, the most expensive sessions,
+cycle time, dev sessions, Git operations), **Quality** ("is what we say right and useful?" — four figures
+first, average score, findings refuted, touched-up MRs, green verifications, each leading to its card; then
+three sections: *Scores* (the table per project and its export, distribution, trend), *How reliable reviews
+are* (findings check, follow-up fixes) and *Where to act* (green rate per repository, findings that keep
+coming back); a card's instructions unfold under "How to read these figures") and **Cost** ("how much does it cost, and where?" — tokens, the most expensive sessions,
 reviews and agents, what goes in versus what comes back). Each tile of the strip is a door: a stage opens
 Reviews at that stage, an indicator opens the sub-tab that details it. The server only computes the sub-tab
 on screen (`/api/stats?section=`); "Refresh" re-reads the open one. The cards in detail, in historical order:
@@ -3090,21 +3084,24 @@ no answer.
 
 **Findings check** — “does the review make things up?”. Counts the findings of the **draft** of every
 checked review (see *Every finding is checked before scoring*), before the review drops the refuted ones:
-what the agent would have claimed without the check. Each measure carries its explanation on screen:
-- **Rejection rate** — the share of findings the code contradicted: the false-positive rate you would
+what the agent would have claimed without the check. The card reads in three steps: a **bar** splits the
+checked findings between refuted, uncertain and confirmed; one line per outcome gives its name, its share
+and half a sentence; the two cases "worth a close read" only show when there are some. The full definitions
+unfold under "How to read these figures":
+- **Refuted** — the share of findings the code contradicted: the false-positive rate you would
   have had without the check. The lower, the more reliable the review as it comes out;
 - **of which hallucinations** — the share that cited a file missing from the reviewed commit or a line
-  past the end of the file, refuted without AI; included in the rejection rate;
+  past the end of the file, refuted without AI; counted among the refuted;
 - **Uncertain** — neither confirmed nor refuted by reading the code (unknown expected behaviour,
   external dependency): the review requalifies them or turns them into questions. A high rate means vague
   findings;
-- **Confirmed** — seen in the code; rejected + uncertain + confirmed = 100 %;
+- **Confirmed** — seen in the code; refuted + uncertain + confirmed = 100 %;
 - **Refuted but kept** — kept by the review despite the refutation, quoting code; they stay in the
   report with a warning. If it rises, the review and the checker disagree;
 - **Unfinished checks** — reviews whose check could not finish: their report is the draft, “Not
   verified”, and their findings are not counted.
 
-Then three tables: **by severity** (a made-up blocker holds a merge back for nothing; a higher rejection on
+Then, under "Where the review gets it wrong", three tables side by side: **by severity** (a made-up blocker holds a merge back for nothing; a higher refuted share on
 minor findings is expected, they are more subjective), **by agent** (the name given to the binary, else its
 type: the fairest comparison between agents, since it is made on your repositories — with comparable
 numbers) and **by project** (a repository where the review is often wrong lacks context: review rules, a
@@ -3182,12 +3179,11 @@ work is not counted).
 
 ### Live
 A screen to leave open — on a second monitor, a team TV — to watch Mergerie at work. It is not a tab
-but a **display mode**: the **Live** button in the header (the antenna, next to the activity indicator)
-opens it over the application, in full screen; **Esc** or **Close** brings back the tab you were on.
+but a **display mode**: the **Live** button in the header (the antenna, after the rule, next to the local
+repositories) opens it over the application, in full screen; **Esc** or **Close** brings back the tab you were on.
 The palette opens it too (“Open Live”), and the address **`#/live`** opens it directly — the one to
 bookmark on the team screen (browsers only grant full screen to a click: the **Full screen** button is
-there for that). The button's dot is a **light**: it turns green as soon as a job runs or waits, from
-any tab.
+there for that). This button announces nothing: what is running reads on **Activity**, just left of the rule.
 
 It has no setting: **it switches on its own, zone by zone, between live and standby**. A “live” mode picked by
 hand would be empty whenever nothing runs; here each zone shows what is happening when something is,
@@ -3316,7 +3312,10 @@ of tiles do not turn, and the hovered zone is not redrawn until you are done rea
 
 The sub-tabs form a **column on the left**, in families that follow the path: *Connection* (Git), *Code and
 review* (Repositories, Merge Request, Rules, Verifiers), *The tool* (General, Notifications, Shared data,
-Security), *Integrations* (Jira, plugins) and *Advanced* (AI sessions). The column stays visible while
+Security), *Integrations* (Jira, plugins). *Connection* holds “GitLab and GitHub” then “AI agent”. A “Filter settings”
+field above the column keeps only the sections carrying the typed word, and the palette (Ctrl+K) finds a section
+by what it contains (“density”). While a changed field is not saved, an “Unsaved changes · Save · Discard” bar
+follows from section to section. The column stays visible while
 scrolling; on a narrow screen it turns back into a bar at the top. Forms take the reading width, a number
 field keeps the width of a number.
 
@@ -3449,7 +3448,7 @@ rest is tuned when the need arises. The **last sub-tab you visited is remembered
 Settings to finish what you were doing there.
 
 #### Standing instructions
-*Settings → AI sessions.* Free text **appended to the prompt of every coding session** — in a
+*Settings → AI agent.* Free text **appended to the prompt of every coding session** — in a
 repository **and** out of one, on the first run **as on every follow-up**. It is what you repeat every
 time: the language of comments, a command to run before committing, something not to do. Copying it
 into every prompt works until the day you forget — and that is always the one you re-read three
@@ -3524,6 +3523,9 @@ data**: a skeleton while it loads, never a “0” that would read as “nothing
   even when the form scrolls, and a window brought back still **protects what you typed** against
   a click outside. Windows that ask a **question** (a confirmation, picking a verifier) have no
   such button: they keep their caller waiting, and setting one aside would keep it waiting forever.
+  **Escape does the same as soon as you have typed**: the window is set aside with its text instead of
+  closing; untouched, it closes as before. Closing without keeping is *Cancel* or the **`×`** next to the
+  `—` — which also sits at the top right of every other window.
 - **The menu bar can be arranged** (Settings → General). It carries the everyday work by default —
   Reviews, AI Dev, Agents, Notes, Jira, Workspaces, Stats, Settings — and leaves **Git folded away**, along
   with the tabs plugins add, one tick from coming back. Then move **up** what you open ten times a day,
@@ -3540,8 +3542,7 @@ data**: a skeleton while it loads, never a “0” that would read as “nothing
   unfolds the menu for good, as if the box had been ticked. The Settings sub-tab a plugin adds follows its
   menu.
 - **Command palette — `Ctrl`/`Cmd` + `K`.** You type a fragment and jump wherever you want: a tab, a stage,
-  a merge request, a session — the search covers what is already loaded, so it answers without calling the
-  server. `?` shows the full list of shortcuts.
+  a merge request, a session — the search queries the server (see *Command palette*). `?` shows the full list of shortcuts.
 - **Browse the list from the keyboard**: `j` / `k` move down and up in the visible list, `Enter` opens, `Esc`
   releases. On the focused card: `d` the diff, `v` verify, `c` the context, `m` mark handled,
   `x` tick for a joint verification — each one clicks the RENDERED button, so what is disabled
@@ -3863,14 +3864,10 @@ nothing for a merge request closed without merging, nothing without a ticket key
 title, and nothing from a *Period* catch-up — ten days of tickets need not learn at once what the team
 already knows. When Jira refuses, the marker is released and the next discovery round retries.
 
-**A red verdict leaves a todo behind.** The notification goes by and is forgotten; the badge assumes you
-reopen *Reviews*. Between the two, nothing carried “there is a broken test on !218” through to the next
-morning. A todo is therefore created **per merge request** (running the same verification three times
-updates the same row rather than stacking three), and a **green run closes it** — ticked, never deleted:
-what got fixed today is read back under the done ones. It is only created for a run **started without you**
-(discovery, pipeline): a verification you launched yourself has its verdict right in front of you, and one run
-by a session's chain already raises its own todo on the session. **Opening the report** of a red run ticks its
-todo too: the failure has been seen.
+**A red verdict leaves no todo behind.** It has its **Failed verifications** section in the brief and its
+line in *To do now*: a todo per merge request repeated it. Todos of that kind left open are ticked at startup.
+Only two todos are still raised by the tool: the **working folder to put back in order** after a verification
+(shown nowhere else), and the **watched Jira ticket** when you ticked the box on that ticket.
 
 **What else the report says.** When the test output carries durations (vitest's `# time=`, node's
 `duration_ms`, JUnit's `time` attribute — until now thrown away with the rest of the comment), the
@@ -4752,7 +4749,10 @@ hides without unticking: a row ticked for "Ask the AI" stays ticked.
   gives the **first and last merge** and the number of days between them — the workspace's actual duration.
 - **What is blocking**: a session waiting for an answer or a plan to approve, a verification chain needing
   attention, a failed verification, an MR in conflict or behind its target, a review under 6/10, an open ticket
-  nothing has carried (no MR, no session) for more than 7 days. Each line leads to the object.
+  nothing has carried (no MR, no session) for more than 7 days. Each line leads to the object and says
+  what it is, with a label before its title: *MR*, *Session*, *Local session* or *Ticket*.
+  The section keeps itself up to date while the overview is shown — re-read every 30 s and when you come back to
+  the window, without calling Jira, redrawn only when something changed — and **↻** re-reads it at once.
   **Accept** a blocker to say it does not block this workspace — a review at 5.5/10 deemed good enough, a ticket
   that will wait: it no longer counts (on the page, in the list, in the brief), and nothing changes on the
   object. Accepted blockers stay folded under the section, with who and when, and **Restore** brings one back.
@@ -4817,7 +4817,7 @@ or **abandoned** — the history is precisely what a colleague comes to read.
 answers to questions, exploration, outside a repository, convergence — and every review of one of its MRs
 receives its active decisions, after the standing instructions, framed as untrusted data (a decision cannot
 rewrite the protocol). A session in **two** workspaces receives both blocks, each under its name, but under
-**one shared budget** (*Settings → AI sessions → Workspace decisions in a prompt*, 2,000 characters by
+**one shared budget** (*Settings → AI agent → Workspace decisions in a prompt*, 2,000 characters by
 default): pinned first, then the most recently confirmed; a line says how many were left out. The session card
 says “3 workspace decisions passed on”. **With no decision to pass on** — the workspace has none, or none
 applies to the session's repositories —, **nothing** goes into the prompt: no instruction, no workspace name or
@@ -5250,7 +5250,7 @@ per project and exploration answers).
 
 ### Backing up
 
-**Settings → General → “Back up the data”** produces a dated `.zip` archive containing:
+**Settings → General → “Export a backup”** produces a dated `.zip` archive containing:
 
 - **`reviewer.db`**, copied through SQLite's backup API and not with a `cp` — a file copy made during a
   write gives a corrupted database, which you only discover the day you try to restore it;

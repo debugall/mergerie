@@ -28,7 +28,7 @@ const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur,
   navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, afficherMenusOptionnels,
 } = require('./helpers/app');
-const { briefToutDeplie } = require('./helpers/brief');
+const { briefToutDeplie, ouvrirBrief, fermerBrief } = require('./helpers/brief');
 
 const { dispo } = navigateurDispo();
 
@@ -72,10 +72,7 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
   // Notes → Aujourd'hui, brief RECHARGÉ (le sous-onglet relit /api/brief à chaque clic).
   const allerBrief = async () => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
-    await page.locator('nav button[data-tab="notes"]').click();
-    await page.waitForSelector('#tab-notes.active');
-    await page.locator('#tab-notes .subnav button[data-nsub="today"]').click();
-    await page.waitForSelector('#notesSubToday:not([hidden]) #briefBox .brief-head');
+    await ouvrirBrief(page);
   };
 
   /* Tout ce qui remplit le brief, posé comme l'application le poserait. Les MR viennent du
@@ -191,7 +188,7 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     assert.match(await page.locator('#briefBox [data-brief-now] .brief-hint').innerText(), /autres? attend/);
     // textContent et non innerText : les titres sont mis en capitales par la feuille de style.
     const titres = await page.locator('#briefBox .brief-reste-secs .brief-sec h3').allTextContents();
-    for (const t of ['MR à traiter', 'MR dormantes', 'Activité depuis hier']) {
+    for (const t of ['MR à reviewer', 'MR dormantes', 'Activité depuis hier']) {
       assert.ok(titres.some((x) => x.trim() === t), `section « ${t} » absente : ${titres.join(' | ')}`);
     }
     assert.ok(titres.some((x) => /agent/i.test(x)), `la section des agents : ${titres.join(' | ')}`);
@@ -262,11 +259,29 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     app.db.prepare("UPDATE mr SET reviewers = '' WHERE id = ?").run(id[31]);
   });
 
+  /* Le brief n'a plus d'onglet : ce qu'il sait doit se lire sur les MENUS. La pastille orange de Reviews porte
+     donc, en plus des rapports faibles, les remarques jamais envoyées et les MR dormantes — et sa bulle détaille. */
+  test('la pastille orange du menu Reviews compte aussi les remarques jamais envoyées et les MR dormantes', async () => {
+    await allerBrief();
+    await fermerBrief(page);
+    const b = (await app.api('GET', '/api/brief?leger=1&moi=1')).body;
+    const attendu = b.drafts.length + b.stale_mrs.length;
+    assert.ok(b.drafts.length >= 1 && b.stale_mrs.length >= 1, 'le jeu de données porte un brouillon et une dormante');
+    await page.waitForFunction((n) => {
+      const el = document.querySelector('#navLowScores');
+      return !el.hidden && Number(el.textContent) === n + (Number(el.dataset.faibles) || 0);
+    }, attendu);
+    const bulle = await page.locator('#navLowScores').getAttribute('aria-label');
+    assert.match(bulle, /remarques jamais envoyées/);
+    assert.match(bulle, /qui dor/);
+  });
+
   test('la pastille « À faire » de l’en-tête compte, et son panneau montre les cinq premières lignes', async () => {
     await allerBrief();
     const total = (await app.api('GET', '/api/brief')).body.now_total;
     assert.ok(total > 5);
     await page.waitForFunction((n) => document.querySelector('#aFaireN').textContent === String(n) && !document.querySelector('#aFaireN').hidden, total);
+    await fermerBrief(page);
     // Depuis un autre écran : le panneau s'ouvre là où l'on est.
     await page.locator('nav button[data-tab="review"]').click();
     await page.waitForSelector('#tab-review.active');
@@ -276,11 +291,13 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     assert.equal(await page.locator('#aFaireBtn').getAttribute('aria-expanded'), 'true');
     await page.keyboard.press('Escape');
     await page.locator('#aFairePanel').waitFor({ state: 'hidden' });
-    // « Ouvrir le brief complet » mène à Notes → Aujourd'hui.
+    // « Ouvrir le brief complet » ouvre sa fenêtre, par-dessus l'écran où l'on est.
     await page.locator('#aFaireBtn').click();
     await page.locator('#aFairePanel [data-afaire-brief]').click();
-    await page.waitForSelector('#notesSubToday:not([hidden]) #briefBox .brief-head');
+    await page.waitForSelector('#briefModal:not([hidden]) #briefBox .brief-head');
     assert.equal(await page.locator('#aFairePanel').isHidden(), true);
+    assert.equal(await page.locator('#tab-review').isVisible(), true, 'l’écran où l’on était n’a pas bougé');
+    await fermerBrief(page);
   });
 
   test('« Copier pour le daily » met le résumé du brief dans le presse-papiers', async () => {
@@ -290,7 +307,7 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     await page.waitForFunction((n) => window.__copies.length === n + 1, avant);
     const texte = await page.evaluate(() => window.__copies.at(-1));
     assert.match(texte, /Activité depuis hier : .*1 MR mergée/);
-    assert.match(texte, /MR à traiter : 1/);
+    assert.match(texte, /MR à reviewer : 1/);
     assert.match(texte, /MR dormantes : 1/);
     assert.match(texte, /Prêtes à merger : 1/);
     assert.match(texte, /Sessions de dev en attente : 3/);
@@ -307,7 +324,7 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
       return t && new Date(t.due_at).getTime() > Date.now() + 50 * 60e3;
     }, 'l’échéance est repoussée d’une heure');
     await page.locator('.toast', { hasText: 'Rappel repoussé.' }).first().waitFor();
-    assert.equal(await page.locator('#tab-notes').isVisible(), true, 'on reste sur le brief');
+    assert.equal(await page.locator('#briefModal').isVisible(), true, 'on reste sur le brief');
   });
 
   test('cocher une todo du jour dans le brief la fait, et elle quitte le brief', async () => {
@@ -503,7 +520,7 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     await attendreServeur(async () => (await app.api('GET', `/api/mrs/${id[31]}`)).body.review != null,
       'la review de !31 est faite', 60000);
     await waitForJobs(app.api);
-    assert.equal(await page.locator('#tab-notes').isVisible(), true, 'le bouton ne fait pas changer d’écran');
+    assert.equal(await page.locator('#briefModal').isVisible(), true, 'le bouton ne referme pas le brief');
   });
 
   test('« Les voir » mène aux MR reviewées', async () => {
@@ -511,6 +528,14 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     await page.locator('#briefBox [data-brief-pretes]').click();
     await page.waitForSelector('#tab-review.active');
     await page.waitForSelector('[data-seg="reviewed"].active');
+  });
+
+  /* Une session arrêtée sur une question posait aussi une todo automatique « Répondre à l'IA — session #N » : le brief
+     disait deux fois la même chose. L'outil n'en pose plus ; la session, elle, reste dans « À faire maintenant ». */
+  test('une session qui attend n’est dite qu’une fois : sa ligne, et aucune todo automatique', async () => {
+    const b = (await app.api('GET', '/api/brief')).body;
+    assert.ok(b.sessions.some((x) => x.kind === 'code' && Number(x.task_id) === Number(s.question)), 'la session est dans le brief');
+    assert.equal([...b.todos, ...b.reminders].some((t) => /session_question|local_question|ask_question|chaine_verif|verify_fail/.test(t.auto_kind || '')), false);
   });
 
   test('aucune erreur JavaScript pendant tout ce parcours', () => {

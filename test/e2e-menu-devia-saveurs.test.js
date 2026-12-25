@@ -22,6 +22,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -356,7 +357,7 @@ describe('Menu Dev IA — exploration, hors dépôt, question libre', { skip: di
   test('question libre : « Modifier » relit la question et enregistre la correction', async () => {
     // La modale de codage ouverte juste avant a fait passer la saveur courante au codage.
     await aller('ask');
-    await page.locator(`${CARTE.ask(ids.ask)} [data-qedit]`).click();
+    await cliquerAction(page.locator(`${CARTE.ask(ids.ask)} [data-qedit]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     assert.equal((await page.locator('#taskModalTitle').textContent()).trim(), await tr('ask.edit-title'));
     assert.equal(await page.locator('#taskPrompt').inputValue(), 'Qu’est-ce qu’un quorum ?');

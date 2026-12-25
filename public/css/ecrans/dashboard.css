@@ -17,6 +17,48 @@ button.stat-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .dash-kpi { margin-top: var(--s-2); }
 .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
 @media (max-width: 900px) { .dash-grid { grid-template-columns: 1fr; } }
+/* Une grille à nombre impair de cartes laissait un trou à droite de la dernière : elle prend toute la largeur. */
+.dash-grid-impair > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Qualité : trois sections titrées par leur question, sous quatre chiffres qui mènent chacun à leur carte. */
+.dash-section { margin-top: var(--s-5); }
+.dash-section-titre { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-sem); }
+.dash-section-aide { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.dash-section .dash-card { scroll-margin-top: 72px; }
+.dash-section .dash-card:focus { outline: none; }
+.dash-section .dash-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Le mode d'emploi d'une carte, replié : la question reste seule sous le titre. */
+.dash-lire { margin: -6px 0 12px; font-size: var(--fs-sm); color: var(--muted); }
+.dash-lire > summary { cursor: pointer; width: fit-content; }
+.dash-lire > summary:hover { color: var(--text); }
+.dash-lire > p { margin: 6px 0 0; max-width: 90ch; line-height: 1.5; }
+/* Contrôle des constats : une barre des trois issues, une ligne par issue, puis trois tableaux côte à côte. */
+.check-base { margin: 0 0 8px; }
+.check-barre { display: flex; gap: 2px; height: 12px; border-radius: var(--r-full); overflow: hidden; max-width: 720px; }
+.check-part { min-width: 4px; }
+.check-part.is-rejected, .check-mesure.is-rejected .check-point { background: var(--red); }
+.check-part.is-uncertain, .check-mesure.is-uncertain .check-point { background: var(--muted); }
+.check-part.is-confirmed, .check-mesure.is-confirmed .check-point { background: var(--green); }
+.check-mesures { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 6px 16px; margin: 12px 0 0; align-items: baseline; max-width: 900px; }
+.check-mesure { display: contents; }
+.check-nom { font-weight: var(--fw-sem); display: inline-flex; align-items: center; gap: 8px; }
+.check-point { width: 10px; height: 10px; border-radius: var(--r-xs); flex: 0 0 10px; }
+.check-mesure.is-relire .check-point { background: var(--amber); }
+.check-mesure.is-sous .check-nom { font-weight: var(--fw-reg, 400); color: var(--muted); padding-left: 18px; }
+.check-mesure.is-sous .check-val { color: var(--muted); }
+.check-val { font-variant-numeric: tabular-nums; font-weight: var(--fw-sem); text-align: right; }
+.check-dit { color: var(--muted); font-size: var(--fs-sm); }
+#dashControle h4 { margin: 18px 0 0; }
+.check-coupes { display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: flex-start; }
+.check-coupes h4 { margin-top: 10px !important; }
+.check-coupe .dash-floor { margin: 2px 0 6px; }
+.check-defs { margin: 10px 0 0; max-width: 90ch; display: grid; gap: 4px; }
+.check-defs dt { font-weight: var(--fw-sem); color: var(--text); margin-top: 6px; }
+.check-defs dd { margin: 0; line-height: 1.5; }
+.check-defs dd::first-letter { text-transform: uppercase; }
+@media (max-width: 640px) {
+  .check-mesures { grid-template-columns: max-content minmax(0, 1fr); }
+  .check-dit { grid-column: 1 / -1; margin-top: -4px; }
+}
 .dash-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 12px 0; }
 /* La taille vient du niveau unique déclaré plus haut ; ici on ne garde que la marge. */
 .dash-card h3 { margin: 0 0 12px; }

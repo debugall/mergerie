@@ -14,9 +14,12 @@ const {
 
 const { dispo } = navigateurDispo();
 
+/* Mergerie INTERROGE le binaire avant de s'en servir (`--version` pour reconnaître le backend, `--help` pour lire ses
+   options), depuis le dossier du serveur — ici la racine du dépôt. Un faux agent qui écrit son fichier à chaque appel
+   y laissait donc un résidu par lancement : il sort sans rien faire sur ces deux options. */
 function binaire(dir, nom, corps) {
   const bin = path.join(dir, nom);
-  fs.writeFileSync(bin, `#!/usr/bin/env node\nconst fs = require('fs');\nconst path = require('path');\n${corps}\n`, 'utf8');
+  fs.writeFileSync(bin, `#!/usr/bin/env node\nif (process.argv.includes('--version') || process.argv.includes('--help')) process.exit(0);\nconst fs = require('fs');\nconst path = require('path');\n${corps}\n`, 'utf8');
   fs.chmodSync(bin, 0o755);
   return bin;
 }

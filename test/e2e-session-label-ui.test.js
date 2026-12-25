@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletSessions } = require('./helpers/devia');
 
 let chromium = null;
@@ -61,7 +62,7 @@ describe('Libellé de session — les trois formulaires', { skip: dispo ? false 
       await page.waitForSelector(`${liste} .card`);
       const attendu = `Libellé ${titre}`;
 
-      await page.locator(`${liste} .card`).first().locator('[data-tedit], [data-ledit]').first().click();
+      await cliquerAction(page.locator(`${liste} .card`).first().locator('[data-tedit], [data-ledit]').first());
       await page.waitForSelector('#taskModal:not([hidden])');
       assert.equal(await page.locator('#taskForm [name="label"]').isVisible(), true,
         'le champ existe pour les trois familles');
@@ -72,7 +73,7 @@ describe('Libellé de session — les trois formulaires', { skip: dispo ? false 
         .some((e) => e.textContent.trim() === t), attendu);
 
       // …et il revient dans le champ quand on rouvre : enregistré ne suffit pas, il faut relu.
-      await page.locator(`${liste} .card`).first().locator('[data-tedit], [data-ledit]').first().click();
+      await cliquerAction(page.locator(`${liste} .card`).first().locator('[data-tedit], [data-ledit]').first());
       await page.waitForSelector('#taskModal:not([hidden])');
       assert.equal(await page.locator('#taskForm [name="label"]').inputValue(), attendu);
       await page.locator('#taskCancel').click();

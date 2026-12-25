@@ -16,6 +16,7 @@
 
    Aucun appel Jira : les tickets montrés sont ceux que Mergerie a déjà en base (clé liée à une
    merge request ou à une session). Aucun nom de personne, aucun coût : l'écran se voit de loin. */
+const { HORS_ASSISTANT } = require('../data/origine-session');
 const db = require('../db');
 const { runningJobs, queueCount, queuedJobs } = require('./file');
 const recurrences = require('./recurrences');
@@ -461,7 +462,7 @@ function bureaux(maintenant, mrs = []) {
   const depot = db.prepare(`${SQL_SESSION} WHERE COALESCE(task.hidden, 0) = 0 AND (task.${attente} OR task.updated_at >= ?)
     ORDER BY task.updated_at DESC LIMIT 40`).all(jour);
   const hors = db.prepare(`SELECT id, status, 'local' saveur, NULL mr_merged, updated_at, NULL project FROM local_task
-    WHERE COALESCE(hidden, 0) = 0 AND (${attente} OR updated_at >= ?) ORDER BY updated_at DESC LIMIT 40`).all(jour);
+    WHERE COALESCE(hidden, 0) = 0 AND ${HORS_ASSISTANT()} AND (${attente} OR updated_at >= ?) ORDER BY updated_at DESC LIMIT 40`).all(jour);
   const questions = db.prepare(`SELECT id, status, 'ask' saveur, NULL mr_merged, updated_at, NULL project FROM question
     WHERE COALESCE(hidden, 0) = 0 AND (${attente} OR updated_at >= ?) ORDER BY updated_at DESC LIMIT 40`).all(jour);
   const session = (t, cle) => ({ cle, saveur: t.saveur, etat: etatBureau(t), projet: t.project, depuis: t.updated_at || null, mr: null, bouge: t.status === 'running' });

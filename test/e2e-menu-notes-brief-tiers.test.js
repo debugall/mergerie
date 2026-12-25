@@ -14,7 +14,7 @@ const assert = require('node:assert/strict');
 const {
   startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, afficherMenusOptionnels,
 } = require('./helpers/app');
-const { briefToutDeplie } = require('./helpers/brief');
+const { briefToutDeplie, ouvrirBrief, fermerBrief } = require('./helpers/brief');
 
 const { dispo } = navigateurDispo();
 
@@ -69,10 +69,7 @@ describe('Menu Notes · Aujourd’hui — Git et sessions sans dépôt', { skip:
 
   const allerBrief = async () => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
-    await page.locator('nav button[data-tab="notes"]').click();
-    await page.waitForSelector('#tab-notes.active');
-    await page.locator('#tab-notes .subnav button[data-nsub="today"]').click();
-    await page.waitForSelector('#notesSubToday:not([hidden]) #briefBox .brief-head');
+    await ouvrirBrief(page);
   };
   const section = (titre) => page.locator('#briefBox .brief-sec').filter({ has: page.locator('h3', { hasText: titre }) });
 

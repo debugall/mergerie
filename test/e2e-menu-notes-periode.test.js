@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { startApp, git, poserIdentiteGit, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR, attendreServeur } = require('./helpers/app');
+const { ouvrirBrief, fermerBrief } = require('./helpers/brief');
 
 const { dispo } = navigateurDispo();
 const ISO = (d = Date.now()) => new Date(d).toISOString();
@@ -84,10 +85,10 @@ describe('Menu Notes · Période', { skip: dispo ? false : MSG_NAVIGATEUR }, () 
 
   const allerPeriode = async () => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
-    await page.locator('nav button[data-tab="notes"]').click();
-    await page.waitForSelector('#tab-notes.active');
-    await page.locator('#tab-notes .subnav button[data-nsub="periode"]').click();
-    await page.waitForSelector('#notesSubPeriode:not([hidden]) #periodeBarre');
+    await page.locator('nav button[data-tab="review"]').click();
+    await page.waitForSelector('#tab-review.active');
+    await page.locator('#tab-review .segmented [data-rvue="periode"]').click();
+    await page.waitForSelector('#tab-review.vue-periode #periodeBarre');
   };
 
   test('vide au départ, puis construite depuis deux dates : les pushs directs en tête, la MR mergée dessous', async () => {
@@ -108,7 +109,7 @@ describe('Menu Notes · Période', { skip: dispo ? false : MSG_NAVIGATEUR }, () 
     assert.match(await mergees.first().innerText(), /!1 — Ajout de a/);
     assert.match(await mergees.first().innerText(), /jamais reviewée|never reviewed/);
     // Le compteur du sous-onglet = les lignes non vues.
-    const badge = await page.locator('#notesPeriodeCount').innerText();
+    const badge = await page.locator('#reviewPeriodeCount').innerText();
     assert.ok(Number(badge) >= 2, `badge : ${badge}`);
   });
 
@@ -232,32 +233,28 @@ describe('Menu Notes · Période', { skip: dispo ? false : MSG_NAVIGATEUR }, () 
 
   test('la bannière du brief : jamais sans dernier geste connu, présente au-delà du seuil, et son bouton ouvre la période', async () => {
     const allerBrief = async () => {
-      await page.locator('#tab-notes .subnav button[data-nsub="today"]').click();
-      await page.waitForSelector('#notesSubToday:not([hidden]) #briefBox .brief-head');
+      await ouvrirBrief(page);
     };
     // Les clics des tests précédents ont déjà écrit la présence : c'est le premier effet attendu.
     assert.ok((await app.api('GET', '/api/periode/absence')).body.last_seen, 'les gestes précédents ont écrit la présence');
     app.db.prepare("DELETE FROM local_state WHERE kind = 'absence'").run();
     // Page rechargée : le client ne retient plus son dernier envoi (au plus un par minute).
     await page.reload();
-    await page.locator('nav button[data-tab="notes"]').click();
-    await page.waitForSelector('#tab-notes.active');
     await allerBrief();
     assert.equal(await page.locator('#briefBox .notes-periode-banner').count(), 0, 'pas de dernier geste connu : pas de bannière');
     // Un geste dans la page : la présence part (transverse/presence.js), et ce n'est pas une absence.
     await page.keyboard.press('Shift');
     await attendreServeur(async () => (await app.api('GET', '/api/periode/absence')).body.last_seen, 'la présence est écrite sur un geste');
-    await page.locator('#tab-notes .subnav button[data-nsub="todos"]').click();
-    await allerBrief();
+    await allerBrief();   // rouvrir la fenêtre relit le brief
     assert.equal(await page.locator('#briefBox .notes-periode-banner').count(), 0, 'vu à l’instant : pas une absence');
     app.db.prepare("UPDATE local_state SET value = ? WHERE kind = 'absence' AND ref = 'poste' AND key = 'last_seen'").run(ISO(Date.now() - 12 * JOUR));
-    await page.locator('#tab-notes .subnav button[data-nsub="todos"]').click();
-    await allerBrief();
+    await allerBrief();   // rouvrir la fenêtre relit le brief
     const banniere = page.locator('#briefBox .notes-periode-banner');
     assert.equal(await banniere.count(), 1);
     assert.match(await banniere.innerText(), /12/);
     await banniere.locator('#briefAbsenceGo').click();
-    await page.waitForSelector('#notesSubPeriode:not([hidden]) #periodeBarre');
+    await page.waitForSelector('#tab-review.active.vue-periode #periodeBarre');
+    assert.equal(await page.locator('#briefModal').isHidden(), true, 'la fenêtre du brief s’est refermée');
     /* L'EFFET QUE SEUL LE NOUVEL ÉCRAN SATISFAIT : la date de départ de l'absence dans le champ. La
        période précédente peut s'afficher un instant avant (sa lecture était déjà partie) — attendre
        une section ne prouverait rien. */

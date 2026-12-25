@@ -804,8 +804,20 @@ function suiteChaineTests(voulue) {
         assert.match(await bloc.locator('.task-tests-demande').textContent(), /Demandé[\s\S]*DRYRUN_TESTS=modifie-existant[\s\S]*Écrit[\s\S]*grp\/tests:tests\/existant\.test\.sh/);
         // Le fichier écrit porte ce qui lui est arrivé.
         assert.match(await bloc.locator('.task-tests-demande').textContent(), /existant\.test\.sh\s*modifié/);
-        // « À faire » : le test existant modifié, qui ouvre le diff de ce fichier — et la ligne du dépôt ne le répète pas.
+        // « Points d'attention » : le test existant modifié, qui ouvre le diff de ce fichier — et la ligne du dépôt ne
+        // le répète pas. Le titre ne dit pas « À faire » : rien ne se coche ici, et la chaîne peut être validée.
         assert.equal(await depot.locator('.task-tests-alerte').count(), 0);
+        assert.equal(await bloc.locator('.task-chaine-afaire-titre').textContent(), 'Points d’attention');
+        // Et il n'est pas ambre : une information, pas une alerte — ni le filet du bloc, ni le titre, ni la pastille.
+        const teintes = await bloc.locator('.task-chaine-afaire').evaluate((b) => {
+          const ambre = getComputedStyle(document.documentElement).getPropertyValue('--amber').trim();
+          const sonde = document.createElement('i'); sonde.style.color = ambre; b.appendChild(sonde);
+          const rgb = getComputedStyle(sonde).color; sonde.remove();
+          const lu = [getComputedStyle(b).borderLeftColor, getComputedStyle(b.querySelector('.task-chaine-afaire-titre')).color,
+            getComputedStyle(b.querySelector('.task-tests-alerte')).borderTopColor];
+          return { rgb, lu };
+        });
+        assert.ok(!teintes.lu.includes(teintes.rgb), `aucune teinte ambre : ${teintes.lu.join(' | ')}`);
         await bloc.locator('.task-chaine-afaire .task-tests-alerte').click();
         await page.locator('#splitView:not([hidden])').waitFor();
         await page.waitForFunction(() => /existant\.test\.sh/.test(document.querySelector('#fileName').textContent));

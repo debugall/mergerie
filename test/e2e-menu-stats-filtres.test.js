@@ -194,7 +194,7 @@ describe('Menu Statistiques — période et dépôt', { skip: dispo ? false : MS
   test('choisir un dépôt ne laisse que lui dans « Par projet »', async () => {
     await choisirDepot('bet', 'grp/beta');
     try {
-      await ouvrirSousOnglet(page, 'flux');
+      await ouvrirSousOnglet(page, 'qualite');
       const projets = await carte('Par projet').locator('tbody tr td:first-child').allTextContents();
       assert.deepEqual(projets.map((p) => p.trim()), ['grp/beta']);
     } finally { await choisirDepot('', ''); }

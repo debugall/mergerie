@@ -16,6 +16,11 @@
 .chantier-bloque { color: var(--amber-text); font-weight: 600; }
 .chantier-bloc { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; }
 .chantier-bloc h3 { margin: 0 0 8px; font-size: var(--fs-sm); display: flex; gap: 8px; align-items: center; }
+.chantier-bloc h3 .chantier-relire { margin-left: auto; }
+/* La nature d'un blocage (MR, session, ticket) : une étiquette discrète, de largeur fixe pour aligner les titres. */
+.chantier-nature { flex: none; display: inline-flex; align-items: center; gap: 4px; min-width: 96px; padding: 1px 6px;
+  border: 1px solid var(--line); border-radius: var(--r-full); color: var(--muted-text); font-size: var(--fs-xs); white-space: nowrap; }
+.chantier-nature .ico { width: 12px; height: 12px; }
 .chantier-entete { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
 .chantier-entete h2 { margin: 0; }
 .chantier-entete .spacer { flex: 1; }

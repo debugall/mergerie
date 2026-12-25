@@ -19,6 +19,7 @@ const path = require('node:path');
 const {
   startApp, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletDe, ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -141,11 +142,6 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     require('../src/data/localsession').ecrire('question',
       app.db.prepare('SELECT uid FROM question WHERE id = ?').get(ids.ask).uid,
       { session_key: 'sess-menu-devia', session_backend: 'claude', session_cwd: app.dataDir });
-
-    // L'agent s'est arrêté sur une question : l'outil a posé une todo, la carte doit le dire.
-    const maintenant = new Date().toISOString();
-    app.db.prepare(`INSERT INTO todo (title, created_at, updated_at, auto_kind, auto_ref)
-      VALUES ('Répondre à l’agent', ?, ?, 'session_question', ?)`).run(maintenant, maintenant, String(ids.panier));
 
     await aller('code');
     await recharger();
@@ -333,7 +329,7 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
       await aller(kind);
       const carte = CARTE[kind](id);
       await page.waitForSelector(carte);
-      await page.locator(`${carte} [data-hide][data-on="0"]`).click();
+      await cliquerAction(page.locator(`${carte} [data-hide][data-on="0"]`));
 
       await attendreServeur(async () => (await lire()) === 1, 'la session est rangée côté serveur');
       await page.waitForSelector(carte, { state: 'detached' });
@@ -342,7 +338,7 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
 
       await page.locator('#taskShowHidden').check();
       await page.waitForSelector(`${carte}.is-hidden`);
-      await page.locator(`${carte} [data-hide][data-on="1"]`).click();
+      await cliquerAction(page.locator(`${carte} [data-hide][data-on="1"]`));
       await attendreServeur(async () => (await lire()) === 0, 'la session est ressortie côté serveur');
       await page.waitForSelector(`${carte}:not(.is-hidden)`);
       await page.locator('#taskShowHidden').uncheck();
@@ -479,17 +475,13 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     await page.waitForFunction((s) => document.querySelector(`${s} details.task-chapeau`).open, CARTE.explore(ids.explore));
   });
 
-  /* ------------------------------------------------------------ todo, reprise ---- */
+  /* ------------------------------------------------------------ reprise ---- */
 
-  test('« une todo t’attend » mène aux todos', async () => {
+  // Le badge « une todo t'attend » est parti avec les todos automatiques des sessions : aucune carte ne le porte.
+  test('aucune carte ne porte de badge « une todo t’attend »', async () => {
     await aller('code');
-    const badge = page.locator(`${CARTE.code(ids.panier)} [data-todo-attente]`);
-    await badge.waitFor();
-    assert.equal(await page.locator(`${CARTE.code(ids.long)} [data-todo-attente]`).count(), 0,
-      'seule la session dont l’agent attend porte le badge');
-    await badge.click();
-    await page.waitForFunction(() => document.querySelector('#tab-notes').classList.contains('active'));
-    await page.waitForFunction(() => /Répondre à l’agent/.test(document.querySelector('#tab-notes').textContent));
+    await page.waitForSelector(CARTE.code(ids.panier));
+    assert.equal(await page.locator('#tab-task [data-todo-attente]').count(), 0);
   });
 
   /* La commande de reprise : le bouton copie `cd … && claude --resume …` dans le presse-papiers.
@@ -535,13 +527,13 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     await page.waitForSelector(carte);
 
     // Renoncer à la confirmation : rien ne bouge.
-    await page.locator(`${carte} [data-tdel]`).click();
+    await cliquerAction(page.locator(`${carte} [data-tdel]`));
     await page.waitForSelector('#confirmModal:not([hidden])');
     await page.locator('#confirmCancel').click();
     assert.equal(await visible(carte), true);
 
     // Confirmer, puis « Annuler » dans le bandeau : la carte revient, la session est intacte.
-    await page.locator(`${carte} [data-tdel]`).click();
+    await cliquerAction(page.locator(`${carte} [data-tdel]`));
     await confirmer();
     await page.waitForSelector(carte, { state: 'hidden' });
     await page.locator('.toast .toast-btn').last().click();
@@ -549,7 +541,7 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     assert.equal((await app.api('GET', `/api/tasks/${ids.jetable}`)).status, 200, 'rien n’a été supprimé');
 
     // Confirmer et laisser filer : la suppression part après le délai.
-    await page.locator(`${carte} [data-tdel]`).click();
+    await cliquerAction(page.locator(`${carte} [data-tdel]`));
     await confirmer();
     await attendreServeur(async () => (await app.api('GET', `/api/tasks/${ids.jetable}`)).status >= 400,
       'la session est supprimée côté serveur', 30000);
@@ -560,11 +552,11 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     await aller('local');
     const carte = CARTE.local(ids.localJetable);
     await page.waitForSelector(carte);
-    await page.locator(`${carte} [data-ldel]`).click();
+    await cliquerAction(page.locator(`${carte} [data-ldel]`));
     await page.waitForSelector('#confirmModal:not([hidden])');
     await page.locator('#confirmCancel').click();
     assert.ok((await app.api('GET', '/api/local-tasks')).body.some((x) => x.id === ids.localJetable));
-    await page.locator(`${carte} [data-ldel]`).click();
+    await cliquerAction(page.locator(`${carte} [data-ldel]`));
     await confirmer();
     await attendreServeur(async () => !(await app.api('GET', '/api/local-tasks')).body.some((x) => x.id === ids.localJetable),
       'la session hors dépôt est supprimée');
@@ -575,7 +567,7 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     await aller('ask');
     const carte = CARTE.ask(ids.askJetable);
     await page.waitForSelector(carte);
-    await page.locator(`${carte} [data-qdel]`).click();
+    await cliquerAction(page.locator(`${carte} [data-qdel]`));
     await confirmer();
     await attendreServeur(async () => !(await app.api('GET', '/api/questions')).body.some((x) => x.id === ids.askJetable),
       'la question est supprimée');
@@ -652,7 +644,7 @@ describe('Menu Dev IA — la liste', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     await page.waitForSelector(CARTE.code(ids.panier));
 
     // L'édition d'une session hors dépôt garde sa source : pas de bascule.
-    await page.locator(`${CARTE.local(ids.local)} [data-ledit]`).click();
+    await cliquerAction(page.locator(`${CARTE.local(ids.local)} [data-ledit]`));
     await page.waitForSelector('#taskModal:not([hidden]) #taskLocalWrap:not([hidden])');
     assert.equal(await page.locator('#taskSourceSwitch').isHidden(), true);
     await page.locator('#taskCancel').click();

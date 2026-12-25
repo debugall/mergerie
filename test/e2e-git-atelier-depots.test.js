@@ -273,10 +273,13 @@ describe('Git → Dépôt local : plusieurs dépôts, et la fenêtre', { skip: d
     await page.evaluate(() => window.scrollTo(0, 2000));
     await page.waitForFunction(() => window.scrollY >= 2000);
     proche((await mesure()).barre, a.barre, 'elle ne bouge pas');
-    // Le détail collant se cale sous la barre, pas dessous.
+    // Sous la barre : l'en-tête du dépôt, puis ses onglets, figés eux aussi ; le détail collant se cale dessous.
+    const pile = await page.evaluate(() => ['#atlDepots', '#atlCorps .atl-tete', '#atlCorps .atl-onglets-barre'].map((x) => { const r = document.querySelector(x).getBoundingClientRect(); return [r.top, r.bottom]; }));
+    proche(pile[1][0], pile[0][1], 'l’en-tête du dépôt sous la barre');
+    proche(pile[2][0], pile[1][1], 'les onglets sous l’en-tête');
     await page.waitForFunction(() => {
-      const d = document.querySelector('#atlGrille .atl-detail'); const b = document.querySelector('#atlDepots');
-      return d && Math.abs(d.getBoundingClientRect().top - (b.getBoundingClientRect().bottom + 8)) <= 1;
+      const d = document.querySelector('#atlGrille .atl-detail'); const b = document.querySelector('#atlCorps .atl-onglets-barre');
+      return d && Math.abs(d.getBoundingClientRect().top - b.getBoundingClientRect().bottom) <= 1;
     }, null, { timeout: 5000 }).catch(async () => assert.fail(`détail sous la barre : ${JSON.stringify(await page.evaluate(() => [document.querySelector('#atlGrille .atl-detail').getBoundingClientRect().top, document.querySelector('#atlDepots').getBoundingClientRect().bottom]))}`));
     await page.evaluate(() => window.scrollTo(0, 0));
 

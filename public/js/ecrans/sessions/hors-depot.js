@@ -203,7 +203,7 @@ function localCard(t) {
       ${libelleBlock(t, 'local')}
       ${promptBlock(t.prompt)}
       ${chapeauCarte(t)}
-      ${coutCarte(t)}${badgeTodoAttente(t)}
+      ${coutCarte(t)}
       ${/* Plusieurs dossiers : chacun porte sa frise sur sa ligne ; ici, l'étape en cours et « Continuer ». */''}
       ${friseHtml({ id: t.id, kind: 'local', workflow: t.workflow }, { commun: n > 1 })}
       ${chaineLocaleHtml(t)}

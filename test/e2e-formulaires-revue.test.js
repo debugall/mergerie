@@ -95,12 +95,17 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
   test('le nom et le commit ouvrent le formulaire, le curseur est déjà sur la demande', async () => {
     await ouvrirSession('code');
     /* Le pied de la modale (`.modal-actions`) vit dans le formulaire : on regarde les CHAMPS. */
+    // `.task-tete` n'est qu'une enveloppe (libellé et message de commit côte à côte) : on lit ce qu'elle contient.
     const ordre = await page.$$eval('#taskForm > *:not(.modal-actions)', (els) => els.filter((e) => !e.hidden)
+      .flatMap((e) => (e.classList.contains('task-tete') ? [...e.children].filter((x) => !x.hidden) : [e]))
       .map((e) => e.id || ((e.querySelector('textarea, input, select') || {}).name) || e.tagName));
     assert.deepEqual(ordre.slice(0, 3), ['label', 'taskCommitRow', 'prompt'], 'le libellé et le message de commit ouvrent le formulaire');
     assert.ok(ordre.indexOf('taskReposWrap') > ordre.indexOf('prompt'), 'le bloc des projets vient APRÈS le prompt');
-    assert.ok(ordre.indexOf('taskImages') > ordre.indexOf('codeOnlyFields'),
-      'les pièces jointes passent après les décisions qui changent le résultat');
+    /* Les pièces jointes enrichissent la DEMANDE : elles se lisent avec elle, avant les dépôts — et non au milieu
+       de ce qui se passe une fois le code écrit. */
+    assert.ok(ordre.indexOf('taskImages') > ordre.indexOf('prompt') && ordre.indexOf('taskImages') < ordre.indexOf('taskReposWrap'),
+      'les pièces jointes suivent la demande, avant les dépôts');
+    assert.ok(ordre.indexOf('taskGrpApres') > ordre.indexOf('taskReposWrap'), 'ce qui se passe une fois le code écrit vient après les dépôts');
     assert.equal(ordre[ordre.length - 1], 'taskAdvanced', 'l’avancé ferme le formulaire');
     assert.equal(await page.evaluate(() => document.activeElement.name), 'prompt');
     await fermerSession();

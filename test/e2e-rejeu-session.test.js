@@ -15,6 +15,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, makeRemoteRepo, waitForJobs, git, pushChange, attendreServeur, navigateurDispo, lancerNavigateur } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -161,8 +162,7 @@ describe('Rejouer une session de codage', () => {
       await page.locator('nav button[data-tab="task"]').click();
       await ongletSessions(page, 'code');
       const bouton = page.locator(`[data-treplay="${origine.id}"]`).first();
-      await bouton.waitFor();
-      await bouton.click();
+      await cliquerAction(bouton);
       await page.waitForSelector('#taskModal:not([hidden])');
       await page.waitForFunction(() => /Rejouer une session de codage/.test(document.querySelector('#taskModalTitle').textContent));
       // feature/cache-replay est prise par le rejeu précédent : la proposition passe à -2.

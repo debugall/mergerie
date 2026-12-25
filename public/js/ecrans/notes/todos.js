@@ -342,7 +342,8 @@ document.addEventListener('change', async (e) => {
     await api(`/todos/${id}`, { method: 'PUT', body: { status: cb.checked ? 'done' : 'open' } });
     toast(tr(cb.checked ? 'notes.todo.done' : 'notes.todo.reopened'));
     await refreshOpenTodos();
-    if (NOTES.sub === 'todos') loadTodos(); else loadBrief();
+    if (NOTES.sub === 'todos') loadTodos();
+    loadBrief();
   } catch (err) { cb.checked = !cb.checked; toast(explainError(err.message), true); }
 });
 
@@ -352,7 +353,8 @@ document.addEventListener('click', async (e) => {
     try {
       await api(`/todos/${Number(sn.dataset.todoId)}`, { method: 'PUT', body: { snooze: sn.dataset.snooze } });
       toast(tr('notes.todo.snoozed'));
-      if (NOTES.sub === 'todos') loadTodos(); else loadBrief();
+      if (NOTES.sub === 'todos') loadTodos();
+      loadBrief();
     } catch (err) { toast(explainError(err.message), true); }
     return;
   }

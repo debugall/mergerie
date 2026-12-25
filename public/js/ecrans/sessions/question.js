@@ -19,7 +19,7 @@ function askCard(q) {
       ${promptBlock(q.prompt)}
       ${questionSelectionHtml(q)}
       ${chapeauCarte(q)}
-      ${coutCarte(q)}${badgeTodoAttente(q)}
+      ${coutCarte(q)}
       ${/* L'IA A DEMANDÉ UNE PRÉCISION : le formulaire commun, la route de la question libre. L'identifiant
            d'unité est préfixé — deux cartes de question ne partagent pas les noms de leurs boutons radio. */''}
       ${q.status === 'needs_input' && (q.questions || []).length ? questionsForm(q, { id: `a${q.id}`, questions: q.questions }, `/questions/${q.id}/answer`) : ''}

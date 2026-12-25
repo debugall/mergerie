@@ -126,7 +126,9 @@ git checkout develop
 
 ```bash
 git push origin main --follow-tags     # GitLab ; le miroir GitHub suit
-git checkout main && sh scripts/publish-npm.sh --publish   # npm : `npx mergerie demo` (npm login avant)
+# npm : l'étiquette arrivée sur GitHub lance .github/workflows/publish.yml — approuver le job (environnement `npm`),
+#       il publie avec attestation de provenance. Secours sans attestation, si Actions est en panne :
+#       git checkout main && sh scripts/publish-npm.sh --publish   (npm login avant)
 cd ../mergerie_site && npm run deploy                        # le site relit version, changelog et guides
 ```
 

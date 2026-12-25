@@ -358,6 +358,26 @@ describe('Chantiers', () => {
     await app.api('DELETE', `/api/workspaces/${ws.uid}`);
   });
 
+  test('une chaîne en attention bloque ; retirée de la session, elle ne bloque plus', async () => {
+    const d = app.db;
+    const ws = (await app.api('POST', '/api/workspaces', { name: 'Chaîne retirée', criteria: { branches: ['feat/chaine'] } })).body;
+    const taskId = d.prepare(`INSERT INTO task (uid, repo_id, branch, kind, prompt, status, verify_chain, created_at, updated_at)
+      VALUES ('t-chaine', ?, 'feat/chaine-1', 'code', 'Coder', 'done', '[1]', datetime('now'), datetime('now'))`).run(repoA).lastInsertRowid;
+    d.prepare("INSERT INTO task_target (task_id, repo_id, branch, status) VALUES (?, ?, 'feat/chaine-1', 'done')").run(taskId, repoA);
+    d.prepare("INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?, '[]', 'attention', datetime('now'), datetime('now'))").run(taskId);
+    const bloque = async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.blocages.some((b) => b.type === 'chaine' && b.id === taskId);
+    assert.equal(await bloque(), true, 'chaîne sur la session, en attention : elle bloque');
+    // L'étape de validation retirée de la session (il ne reste que la convergence) : son dernier état reste en base.
+    d.prepare('UPDATE task SET verify_chain = NULL WHERE id = ?').run(taskId);
+    assert.equal(await bloque(), false, 'retirée : elle ne bloque plus');
+    const compte = (await app.api('GET', '/api/workspaces')).body.find((w) => w.uid === ws.uid).blocages;
+    assert.equal(compte, 0, 'ni dans la liste');
+    d.prepare('DELETE FROM verif_chaine WHERE task_id = ?').run(taskId);
+    d.prepare('DELETE FROM task_target WHERE task_id = ?').run(taskId);
+    d.prepare('DELETE FROM task WHERE id = ?').run(taskId);
+    await app.api('DELETE', `/api/workspaces/${ws.uid}`);
+  });
+
   test('une MR fermée sans merge ne bloque plus et ne compte plus parmi les ouvertes', async () => {
     const ws = (await app.api('POST', '/api/workspaces', { name: 'Fermées', criteria: { branches: ['feat/fermee'] } })).body;
     const id = app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, has_conflicts, updated_at)

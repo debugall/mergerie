@@ -33,7 +33,7 @@ const { SONDE } = require('./helpers/contraste');
    après, et ce sont elles qui portent les couleurs qu'on mesure (puces d'état, statuts,
    étiquettes). Sans ces témoins, la sonde ne voyait que des menus et rendait toujours vert. */
 const ONGLETS = [
-  ['notes', '#briefBox'],
+  ['notes', '#notesSubTodos'],   // le brief est une fenêtre (bouton ✓), plus un sous-onglet
   ['review', null],
   ['task', '#taskList .card'],
   /* Les cartes d'agent portent des badges de statut de connaissance (en service, à valider,

@@ -65,7 +65,12 @@ function loadSegment(seg = currentSeg) {
   if (seg !== currentSeg) repartirTrancheMrs();
   currentSeg = seg;
   try { localStorage.setItem('aidevtools_seg', seg); } catch { /* stockage indisponible */ }
-  $$('.segmented [data-seg]').forEach((b) => b.classList.toggle('active', b.dataset.seg === seg));
+  /* La vue « Période » tient lieu de quatrième sous-onglet : tant qu'elle est affichée, aucun stade n'est « actif »,
+     et un rechargement de fond (fin de job, synchro) ne l'en fait pas sortir — seuls un clic sur un stade ou sur
+     le menu le font. */
+  const enPeriode = $('#tab-review').classList.contains('vue-periode');
+  $$('.segmented [data-seg]').forEach((b) => b.classList.toggle('active', !enPeriode && b.dataset.seg === seg));
+  const aide = $('#segAide'); if (aide) aide.textContent = tr(`review.seg.aide.${seg}`);
   const isToReview = seg === 'to_review';
   $('#toReviewList').hidden = !isToReview;
   $('#reportSplit').hidden = isToReview;
@@ -75,7 +80,7 @@ function loadSegment(seg = currentSeg) {
   refreshCounts();
   return isToReview ? loadToReview() : loadReports(seg);
 }
-$$('.segmented [data-seg]').forEach((b) => b.addEventListener('click', () => loadSegment(b.dataset.seg)));
+$$('.segmented [data-seg]').forEach((b) => b.addEventListener('click', () => { quitterPeriode(); loadSegment(b.dataset.seg); }));
 
 /* ---------- Recherche (filtre client sur titre / auteur / projet / ticket / numéro) ----------
    « 260 » ou « !260 » retrouve la merge request : c'est sous ce numéro que les croisements et
@@ -161,7 +166,7 @@ function renderFiltreAuteur() {
      n'y apparaissait jamais — là même où la demande de relecture attend. */
   const lignes = currentSeg === 'to_review' ? toReviewRows : reportRows;
   if (filtreAuteur === 'demandee' || (lignes || []).some(demandeeAMoi)) opts.push(['demandee', 'mr.filter.to-review-by-me']);
-  box.innerHTML = opts.map(([v, k]) => `<button type="button" class="chip${filtreAuteur === v ? ' active' : ''}" data-mr-auteur="${v}"`
+  box.innerHTML = opts.map(([v, k]) => `<button type="button" class="chip${filtreAuteur === v ? ' active' : ''}" aria-pressed="${filtreAuteur === v ? 'true' : 'false'}" data-mr-auteur="${v}"`
     + `${v === 'demandee' ? ` title="${esc(tr('mr.filter.to-review-by-me-title'))}"` : ''}>${esc(tr(k))}</button>`).join('');
 }
 document.addEventListener('click', (e) => {

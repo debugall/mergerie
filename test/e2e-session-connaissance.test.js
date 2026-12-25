@@ -15,6 +15,7 @@ const path = require('node:path');
 const {
   startApp, makeRemoteRepo, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -193,7 +194,7 @@ describe('Session : la connaissance d’un agent de domaine, jointe', () => {
       await page.locator('nav button[data-tab="task"]').click();
       await ongletSessions(page, 'code');
       await page.waitForFunction((id) => document.querySelector(`#taskList .task-row[data-task="${id}"]`), t.id);
-      await page.locator(`#taskList .task-row[data-task="${t.id}"] [data-tedit]`).click();
+      await cliquerAction(page.locator(`#taskList .task-row[data-task="${t.id}"] [data-tedit]`));
       await page.waitForSelector('#taskModal:not([hidden])');
       await page.waitForFunction(() => (document.querySelector('#taskConnaissanceBox .cb-search') || {}).value === 'Domaine paiement');
       await page.locator('#taskConnaissanceBox .cb-search').click();

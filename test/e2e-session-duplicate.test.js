@@ -22,6 +22,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletSessions } = require('./helpers/devia');
 
 const { dispo } = navigateurDispo();
@@ -100,7 +101,7 @@ describe('Dupliquer une session', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
       await page.locator('#taskCancel').click();
       await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
     }
-    await page.locator(`#taskList .card[data-task="${origine.id}"] [data-tcopy]`).click();
+    await cliquerAction(page.locator(`#taskList .card[data-task="${origine.id}"] [data-tcopy]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => document.querySelector('#taskForm [name="prompt"]').value !== '');
   };
@@ -190,7 +191,7 @@ describe('Dupliquer une session', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
       await page.locator('#taskCancel').click();
       await page.waitForSelector('#taskModal[hidden]', { state: 'attached' });
     }
-    await page.locator(`#taskList .card[data-task="${sansVerif.id}"] [data-tcopy]`).click();
+    await cliquerAction(page.locator(`#taskList .card[data-task="${sansVerif.id}"] [data-tcopy]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => document.querySelectorAll('#taskVerifier option').length > 1);
     assert.equal(await page.locator('#taskVerifier').inputValue(), '',
@@ -214,7 +215,7 @@ describe('Dupliquer une session', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
   test('exploration : la branche lue n’est pas décalée, et enregistrer crée', async () => {
     await allerA('explore', '#taskList');
     const avant = (await app.api('GET', '/api/tasks')).body.length;
-    await page.locator(`#taskList .card[data-task="${exploration.id}"] [data-tcopy]`).click();
+    await cliquerAction(page.locator(`#taskList .card[data-task="${exploration.id}"] [data-tcopy]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => document.querySelector('#taskForm [name="prompt"]').value !== '');
 
@@ -247,7 +248,7 @@ describe('Dupliquer une session', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
   test('hors dépôt : les dossiers et les options se recopient, et « Créer sans lancer » crée', async () => {
     await allerA('local', '#taskList');
     const avant = (await app.api('GET', '/api/local-tasks')).body.length;
-    await page.locator(`#taskList .card[data-local="${horsDepot.id}"] [data-lcopy]`).click();
+    await cliquerAction(page.locator(`#taskList .card[data-local="${horsDepot.id}"] [data-lcopy]`));
     await page.waitForSelector('#taskModal:not([hidden])');
     await page.waitForFunction(() => document.querySelector('#taskForm [name="prompt"]').value !== '');
 

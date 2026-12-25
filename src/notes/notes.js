@@ -345,6 +345,21 @@ function fermerTodoAuto(kind, ref) {
   return n;
 }
 
+/* CINQ GENRES DE TODO AUTOMATIQUE NE SONT PLUS POSÉS (déc. 2026) : la question d'une session, d'une session hors
+   dépôt ou d'une question libre, la chaîne de validation arrêtée, la vérification rouge partie sans toi. Chacune
+   redisait une attente que l'application montre déjà (pastille de Dev IA, Supervision, « À faire », section
+   « Vérifications en échec » du brief) — deux lignes pour la même session. Restent posées par l'outil : la
+   restauration échouée (`restore_error`), visible nulle part ailleurs, et le ticket Jira surveillé (`jira_watch`),
+   qu'on demande ticket par ticket.
+   Celles qu'une version précédente a laissées OUVERTES ne seraient plus jamais refermées par personne : on les coche
+   au démarrage. Cochées, pas supprimées, comme toute todo de l'outil ; sans effet dès le second démarrage. */
+const TODOS_AUTO_RETIREES = ['session_question', 'local_question', 'ask_question', 'chaine_verif', 'verify_fail'];
+function fermerTodosAutoRetirees() {
+  const ouvertes = db.prepare(`SELECT DISTINCT auto_kind, auto_ref FROM todo
+    WHERE status = 'open' AND auto_kind IN (${TODOS_AUTO_RETIREES.map(() => '?').join(',')})`).all(...TODOS_AUTO_RETIREES);
+  return ouvertes.reduce((n, t) => n + fermerTodoAuto(t.auto_kind, t.auto_ref), 0);
+}
+
 /* ---------- B1 : une todo liée à une merge request se ferme avec elle ----------
    « Suivre !201 » restait en rappel échu des jours après le merge : on ouvrait Reviews pour
    vérifier, puis on revenait cocher. Quand la découverte voit une merge request mergée ou
@@ -613,7 +628,7 @@ function indexAutolink({ maintenant = Date.now() } = {}) {
 
 module.exports = {
   sousPages,
-  reordonnerTodos, todoAuto, fermerTodoAuto, fermerTodosDeMr,
+  reordonnerTodos, todoAuto, fermerTodoAuto, fermerTodosAutoRetirees, fermerTodosDeMr,
   MAX_TITLE, MAX_NOTE, MAX_PAGE, PRIORITES, LINK_KINDS, JOURS_AVANT_ARCHIVE, JOURS_AUTOLINK,
   listerPages, lirePage, creerPage, majPage, ajouterAPage, supprimerPage, slugifier,
   listerTodos, lireTodo, creerTodo, majTodo, supprimerTodo, calculerSnooze,

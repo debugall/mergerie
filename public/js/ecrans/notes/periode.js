@@ -1,5 +1,6 @@
 'use strict';
-/* Notes → Période : le rattrapage d'une fenêtre de dates — « qu'est-ce qui s'est passé pendant mon absence ? ». */
+// @expose quitterPeriode
+/* Reviews → Période : le rattrapage d'une fenêtre de dates — « qu'est-ce qui s'est passé pendant mon absence ? ». */
 /* ============ Le rattrapage d'une période ============
    L'écran est une LISTE QU'ON VIDE, pas un rapport qu'on lit : chaque ligne porte « vu », l'état
    survit au recalcul. Rien n'est calculé ici — tout vient d'un job (la forge et le clone de chaque
@@ -17,6 +18,21 @@ const PERIODE = {
 };
 
 const pBox = () => $('#periodeBox');
+
+/* LA VUE. Période est le quatrième sous-onglet de Reviews, sans être un stade : une classe sur l'écran la montre
+   à la place de la file et des rapports. (Le fichier vit encore sous `notes/` : `move-front.js` exige un arbre
+   git propre, le déplacement se fait dans son propre commit.) */
+function montrerPeriode() {
+  $('#tab-review').classList.add('vue-periode');
+  $$('#tab-review .segmented [data-seg]').forEach((b) => b.classList.remove('active'));
+  $('#tab-review .segmented [data-rvue="periode"]').classList.add('active');
+  loadPeriode();
+}
+function quitterPeriode() {
+  $('#tab-review').classList.remove('vue-periode');
+  $('#tab-review .segmented [data-rvue="periode"]').classList.remove('active');
+}
+$('#tab-review .segmented [data-rvue="periode"]').addEventListener('click', montrerPeriode);
 const pJourIso = (d) => new Date(d).toISOString().slice(0, 10);
 const JOB_FINI_P = ['done', 'error', 'stopped'];
 
@@ -60,7 +76,7 @@ async function chargerPeriode(id, periodes = null) {
 function suivreJobPeriode(id, champ = 'job') {
   if (PERIODE.poll) clearInterval(PERIODE.poll);
   PERIODE.poll = setInterval(async () => {
-    if (PERIODE.id !== id || !$('#tab-notes').classList.contains('active')) return;
+    if (PERIODE.id !== id || !$('#tab-review').classList.contains('active')) return;
     let d;
     try { d = await api(`/periode/${id}`); } catch { return; }
     if (d[champ] && !JOB_FINI_P.includes(d[champ].status)) return;
@@ -83,7 +99,7 @@ async function enrichirMrs(d) {
 }
 
 function majBadgePeriode(n) {
-  const el = $('#notesPeriodeCount');
+  const el = $('#reviewPeriodeCount');
   if (!el) return;
   el.hidden = !n;
   el.textContent = String(n || 0);
@@ -180,7 +196,8 @@ async function construirePeriode(depuis, jusqua, { repoIds = null } = {}) {
    suffit. Une période déjà construite sur ces dates est réutilisée. */
 async function ouvrirPeriodeDepuis(lastSeen, lastPeriode) {
   api('/periode/absence/dismiss', { method: 'POST' }).catch(() => {});   // la bannière a servi
-  showNotesSub('periode');
+  navTab('review');
+  montrerPeriode();
   const depuis = pJourIso(lastSeen);
   const jusqua = pJourIso(Date.now());
   if (lastPeriode && pJourIso(lastPeriode.depuis) === depuis && pJourIso(lastPeriode.jusqua) === jusqua && lastPeriode.built_at) {
@@ -460,8 +477,8 @@ function brancherGestesPeriode(d) {
   });
   // L'équipe : la session, la page, la todo, là où elles vivent.
   $$('[data-psession]', corps).forEach((b) => b.addEventListener('click', () => ouvrirSession(Number(b.dataset.psession), b.dataset.kind || 'code')));
-  $$('[data-ppage]', corps).forEach((b) => b.addEventListener('click', () => { showNotesSub('pages'); openNotePage(Number(b.dataset.ppage)); }));
-  $$('[data-ptodo]', corps).forEach((b) => b.addEventListener('click', () => showNotesSub('todos')));
+  $$('[data-ppage]', corps).forEach((b) => b.addEventListener('click', () => { navTab('notes'); showNotesSub('pages'); openNotePage(Number(b.dataset.ppage)); }));
+  $$('[data-ptodo]', corps).forEach((b) => b.addEventListener('click', () => { navTab('notes'); showNotesSub('todos'); }));
   brancherGestesPied(corps);
 }
 

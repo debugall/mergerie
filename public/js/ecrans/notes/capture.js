@@ -182,7 +182,8 @@ async function submitCapture() {
     toast(tr(edit ? 'notes.todo.saved' : 'notes.capture.added'));
     await refreshOpenTodos();
     // Pas de navigation après une capture : on était en train de faire autre chose.
-    if ($('#tab-notes').classList.contains('active')) { if (NOTES.sub === 'todos') loadTodos(); else loadBrief(); }
+    if ($('#tab-notes').classList.contains('active') && NOTES.sub === 'todos') loadTodos();
+    loadBrief();
     majBoutonsTodo();
   } catch (e) { toast(explainError(e.message), true); }
 }
@@ -276,7 +277,7 @@ async function pollReminders() {
   if (p.muted || notifPermission() !== 'granted' || !p.reminder) return;
   if (rattrapage) {
     showNotif(tr('notif.reminders-group.title', { n: dus.length, count: dus.length }),
-      tr('notif.reminders-group.body'), () => { navTab('notes'); showNotesSub('today'); });
+      tr('notif.reminders-group.body'), () => ouvrirBrief());
   } else {
     for (const t of dus) {
       showNotif(tr('notif.reminder.title', { title: t.title }), tr('notif.reminder.body'),

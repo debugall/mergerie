@@ -58,7 +58,7 @@ function marquerEnCours(targets) {
     if ($('#tab-review').classList.contains('active')) loadSegment(currentSeg);
     // Les compteurs ne sont pas dans la liste : sans ça, ils gardent la valeur d'avant.
     refreshCounts();
-    if ($('#tab-notes').classList.contains('active')) loadBrief();
+    if (briefOuvert()) loadBrief();
   }
   ciblesEnCours = targets;
   const t = targets || { mrs: [], tasks: [], locals: [], verifying: [] };
@@ -178,8 +178,8 @@ async function rafraichirApresSynchro() {
       } else if (selectedMr) openReport(selectedMr, { keep: true });
     }
   }
+  if (briefOuvert()) loadBrief();
   if (actif('notes')) {
-    if (NOTES.sub === 'today') loadBrief();
     if (NOTES.sub === 'todos') loadTodos();
     if (NOTES.sub === 'pages') await rafraichirPagesApresSynchro();
   }
@@ -278,7 +278,7 @@ async function refreshStatus() {
            visible du résultat sur cet écran. */
         refreshCounts();
         // Et le brief, qui compte les MR fraîches et les rapports qui attendent une décision.
-        if ($('#tab-notes').classList.contains('active')) loadBrief();
+        if (briefOuvert()) loadBrief();
         if ($('#tab-task').classList.contains('active')) loadTasks();
         // Un job fini intéresse aussi les plugins (une action Docker terminée recharge sa liste) : le bus front le dit.
         pluginsEvenements.emit('job.finished', { id: job.id, kind: job.kind, status: job.status });

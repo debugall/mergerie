@@ -300,7 +300,7 @@ function carteRecurrence(r) {
       <div class="meta muted">${esc(tr('recur.kept', { n: r.sessions, count: r.sessions, keep: r.keep_last }))}</div>
     </div>
     ${taskActions([
-    `<button class="btn btn-primary" data-recur-run="${r.id}" title="${esc(tr('recur.title.run'))}">${svgIco('play')}${esc(tr('recur.btn.run'))}</button>`,
+    `<button class="btn" data-recur-run="${r.id}" title="${esc(tr('recur.title.run'))}">${svgIco('play')}${esc(tr('recur.btn.run'))}</button>`,
     `<button class="btn" data-recur-pause="${r.id}" data-on="${r.paused ? 0 : 1}">${svgIco(r.paused ? 'play' : 'pause')}${esc(tr(r.paused ? 'recur.btn.resume' : 'recur.btn.pause'))}</button>`,
   ], [
     `<button class="btn btn-icon btn-sm" data-recur-edit="${r.id}" title="${esc(tr('recur.title.edit'))}">${svgIco('edit')}</button>`,

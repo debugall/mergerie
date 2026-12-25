@@ -112,6 +112,13 @@ function cadrer(texte, perimetre = '') {
 const avecPerimetre = (texte, perimetre) => (perimetre ? `${texte}\n\n${perimetre}` : texte);
 const introPremierePasse = (demande) => 'Réalise la tâche de développement suivante dans ce dossier. '
   + `Modifie directement les fichiers nécessaires.\n\n${demande}`;
+/* L'ONGLET ASSISTANT IA (Git → Dépôt local, `origine = 'assistant'`) : un PROMPT LIBRE, pas une tâche de
+   développement. Le cadrage d'une session de codage (« réalise la tâche », « applique en modifiant les fichiers »)
+   pousserait l'agent à écrire du code pour répondre à une simple question : ici, c'est le message qui décide. */
+const REGLE_ASSISTANT = 'Si c’est une question, réponds-y sans modifier aucun fichier. Si c’est une demande de modification, '
+  + 'fais-la directement dans les fichiers de ce dossier. Dans les deux cas, ne commite et ne pousse rien.';
+const introAssistant = (message) => `L’utilisateur t’écrit librement à propos de ce dossier. ${REGLE_ASSISTANT}\n\nMessage : ${message}`;
+const suiviAssistant = (message) => `Suite de la conversation, dans le même dossier. ${REGLE_ASSISTANT}\n\nMessage : ${message}`;
 /* « PLANIFIER D'ABORD », hors dépôt : la première passe lit le dossier et rend un plan, sans rien écrire
    (l'agent tourne avec la saveur `plan`) ; « Approuver et coder » reprend la session du dossier avec l'ordre
    de le réaliser ; « Régénérer le plan » lui renvoie les retours. Pas de « libre d'écrire à côté » ici :
@@ -197,7 +204,9 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
      échoué au codage, recodé avec ce plan (`apresPlan`, plus bas). */
   const promptDe = (perim, { planifier, approuver }) => (planifier ? (reviser ? avecPerimetre(promptRevisionPlan(reviser), perim) : avecChantier(promptPlan(`${task.prompt}${imgBlock}`, perim), chantierLu))
     : approuver ? avecChantier(promptApprobation(String(approuver.remarque || '').trim(), perim), chantierCodage)
-    : cadrer(repondu || (followup
+    : cadrer(repondu || (task.origine === 'assistant'
+    ? (followup ? suiviAssistant(`${followup}${imgBlock}`) : introAssistant(`${task.prompt}${imgBlock}`))
+    : followup
     ? 'Tu as déjà travaillé dans ce dossier lors d’une passe précédente. Applique la demande '
       + `de suivi ci-dessous en modifiant directement les fichiers.\n\nDemande de suivi : ${followup}${imgBlock}`
     : introPremierePasse(`${task.prompt}${imgBlock}`)), perim)
@@ -341,7 +350,8 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
       };
 
       onLog(`codage (${copilot.isDryRun() ? 'dry-run' : 'IA'})`);
-      if (copilot.isDryRun() && task.ask_questions && !followup && !reponses) {
+      // (Pas pour une conversation de l'assistant : son premier message reçoit une réponse, pas une question simulée.)
+      if (copilot.isDryRun() && task.ask_questions && task.origine !== 'assistant' && !followup && !reponses) {
         // Dry-run, première passe : l'agent simule ses questions plutôt que de coder.
         onLog('$ (DRY-RUN — l’agent pose des questions)');
         const dryText = questions.dryrunQuestions(nonceQuestions);

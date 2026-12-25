@@ -11,7 +11,7 @@ const proc = require('../../core/proc');
 const notify = require('../../core/notify');
 const events = require('../../core/events');
 const { t } = require('../../core/i18n');
-const { suiviAutomatique, todoQuestion, reconcilierTodoSession, verifierApresSession } = require('../apres-session');
+const { suiviAutomatique, verifierApresSession } = require('../apres-session');
 const { suivisUnitesAuto } = require('../suivis-unites');
 const chaineVerif = require('../chaine-verif');
 const chaineLocale = require('../chaine-locale');
@@ -79,12 +79,10 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
     if (after && (after.status === 'needs_input' || after.status === 'planned')) fin = 'needs_input';
     if (after && after.status === 'needs_input') {
       notify.push('needs_input', { task_id: task.id });
-      todoQuestion(task.id);
     } else if (after && after.status === 'planned') {
       /* UN PLAN ATTEND SON APPROBATION : la même attente qu'une question — rien ne repartira
-         seul. La notification le dit avec les mots du plan, la todo est celle d'une question. */
+         seul. La notification le dit avec les mots du plan. */
       notify.push('needs_input', { task_id: task.id, plan: 1 });
-      todoQuestion(task.id);
     } else if (action === 'approve-plan' && task.converge_after && !aConverge(task)
       && db.prepare("SELECT 1 FROM task_target WHERE task_id = ? AND commit_sha IS NOT NULL AND commit_sha <> '' LIMIT 1").get(task.id)
       // Tant qu'un projet attend son approbation (ou une réponse), rien n'enchaîne : la convergence suit la dernière.
@@ -140,7 +138,6 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
   } finally {
     // `push`/`push-all` déplacent du code déjà produit : la session n'a pas tourné.
     if (action !== 'push' && action !== 'push-all') marquerFinExecution('task', task.id);
-    reconcilierTodoSession(task.id);
     /* Arrêtée ou en erreur pendant l'étape tests de la chaîne : la chaîne la conclut une fois ce job sorti
        de la file. */
     if (fin === 'stopped' || fin === 'error') setTimeout(() => { chaineVerif.apresArret(task.id).catch(() => {}); }, 50).unref();

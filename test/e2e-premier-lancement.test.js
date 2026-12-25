@@ -73,6 +73,32 @@ describe('Premier lancement', { skip: dispo ? false : 'chromium absent — npx p
     assert.equal(await page.locator('#toReviewList .step[data-step="1"] [data-empty-act="go-config-github"]').count(), 1);
   });
 
+  /* L'ÉTAPE QUI PORTE DES CHOIX RESTE LISIBLE. Cases, liste « mode de l'agent » et bouton partageaient
+     la ligne du texte sans pouvoir se replier : le texte, seul à rétrécir, tombait à un mot par ligne
+     sur 450 px de haut, sous les contrôles. Et la coche d'une étape faite héritait des 34 px de la
+     grande icône de l'état vide. */
+  test('l’étape « ton équipe utilise » range ses choix sous son texte, sans recouvrement', async () => {
+    for (const largeur of [1400, 768]) {
+      await page.setViewportSize({ width: largeur, height: 900 });
+      await page.waitForSelector('#toReviewList .step[data-step="3"] .onboard-outils', { timeout: ATTENTE });
+      const m = await page.evaluate(() => {
+        const etape = document.querySelector('#toReviewList .step[data-step="3"]');
+        const r = (el) => el.getBoundingClientRect();
+        const texte = r(etape.querySelector('.step-txt'));
+        const choix = r(etape.querySelector('.onboard-outils'));
+        const coche = r(document.querySelector('#toReviewList .step.done .step-n .ico'));
+        const rond = r(document.querySelector('#toReviewList .step.done .step-n'));
+        return { hauteur: r(etape).height, texteBas: texte.bottom, texteLarge: texte.width, choixHaut: choix.top,
+          cocheDedans: coche.width <= rond.width && coche.height <= rond.height, rondCarre: Math.abs(rond.width - rond.height) < 1 };
+      });
+      assert.ok(m.hauteur < 220, `${largeur}px : l’étape fait ${m.hauteur}px de haut`);
+      assert.ok(m.texteLarge > 200, `${largeur}px : le texte tient sur ${m.texteLarge}px de large`);
+      assert.ok(m.choixHaut >= m.texteBas - 0.5, `${largeur}px : les choix recouvrent le texte`);
+      assert.ok(m.cocheDedans && m.rondCarre, `${largeur}px : la coche déborde de son rond`);
+    }
+    await page.setViewportSize({ width: 1400, height: 900 });
+  });
+
   /* TROIS CARTES GRISES PLUTÔT QU'UN BLANC MUET. Le squelette était posé par le JavaScript,
      au moment où partait la requête des merge requests — mais celle-ci ne part qu'APRÈS la
      configuration, qui décide de l'onglet à ouvrir. Sur une instance lente, cela laissait

@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletSessions } = require('./helpers/devia');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFElEQVR42mP8z8BQz0AEYBxVSF+FAP5FDvcfRYWgAAAAAElFTkSuQmCC';
@@ -83,7 +84,7 @@ describe('Pièces jointes : ce que montre le formulaire d’édition', { skip: d
 
   test('codage : les pièces s’affichent pour de vrai, s’ouvrent, et se retirent', async () => {
     await allerA('code', '#taskList');
-    await page.locator(`#taskList .card[data-task="${codage.id}"] [data-tedit]`).click();
+    await cliquerAction(page.locator(`#taskList .card[data-task="${codage.id}"] [data-tedit]`));
     await attendreFormulaire();
 
     await page.waitForSelector('#taskPieces .task-prev');
@@ -136,7 +137,7 @@ describe('Pièces jointes : ce que montre le formulaire d’édition', { skip: d
       instruction: 'Vois le retour', files: [{ name: 'retour.pdf', data: PDF }],
     });
     await allerA('code', '#taskList');
-    await page.locator(`#taskList .card[data-task="${codage.id}"] [data-tedit]`).click();
+    await cliquerAction(page.locator(`#taskList .card[data-task="${codage.id}"] [data-tedit]`));
     await attendreFormulaire();
     await page.waitForFunction(() => document.querySelectorAll('#taskPieces .task-prev').length === 2);
     const suivi = page.locator('#taskPieces .task-prev-suivi');
@@ -149,7 +150,7 @@ describe('Pièces jointes : ce que montre le formulaire d’édition', { skip: d
      afficher ses pièces pendant que celui-ci n'affiche rien. */
   test('hors dépôt : la pièce est là, servie par la route de sa saveur', async () => {
     await allerA('local', '#taskList');
-    await page.locator(`#taskList .card[data-local="${horsDepot.id}"] [data-ledit]`).click();
+    await cliquerAction(page.locator(`#taskList .card[data-local="${horsDepot.id}"] [data-ledit]`));
     await attendreFormulaire();
     await page.waitForSelector('#taskPieces .task-prev');
     assert.deepEqual(await page.locator('#taskPieces .task-prev-nom').allTextContents(), ['tableau.csv']);
@@ -162,7 +163,7 @@ describe('Pièces jointes : ce que montre le formulaire d’édition', { skip: d
 
   test('question libre : elle aussi montre son document', async () => {
     await allerA('ask', '#askList');
-    await page.locator(`#askList .card[data-ask="${question.id}"] [data-qedit]`).click();
+    await cliquerAction(page.locator(`#askList .card[data-ask="${question.id}"] [data-qedit]`));
     await attendreFormulaire();
     await page.waitForSelector('#taskPieces .task-prev');
     assert.deepEqual(await page.locator('#taskPieces .task-prev-nom').allTextContents(), ['contrat.pdf']);
@@ -175,7 +176,7 @@ describe('Pièces jointes : ce que montre le formulaire d’édition', { skip: d
      rouvert derrière une édition garderait sinon les vignettes de la session précédente. */
   test('créer une session part d’un formulaire vide', async () => {
     await allerA('code', '#taskList');
-    await page.locator(`#taskList .card[data-task="${codage.id}"] [data-tedit]`).click();
+    await cliquerAction(page.locator(`#taskList .card[data-task="${codage.id}"] [data-tedit]`));
     await attendreFormulaire();
     await page.waitForSelector('#taskPieces .task-prev');
     await page.locator('#taskCancel').click();

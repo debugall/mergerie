@@ -28,7 +28,10 @@ const g = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdi
 function fauxClaude(dir) {
   const bin = path.join(dir, 'claude-faux');
   const journal = path.join(dir, 'argv.ndjson');
+  // Sur `--version` et `--help` (Mergerie interroge le binaire depuis le dossier du serveur, la racine du dépôt), il
+  // sort sans rien écrire ni compter : sinon chaque lancement laissait `passe-1.txt` et `passe-2.txt` à la racine.
   fs.writeFileSync(bin, `#!/usr/bin/env node
+if (process.argv.includes('--version') || process.argv.includes('--help')) process.exit(0);
 const fs = require('fs');
 const a = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(journal)}, JSON.stringify(a) + '\\n');

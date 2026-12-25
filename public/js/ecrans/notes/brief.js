@@ -1,15 +1,33 @@
 'use strict';
-/* Le brief « Aujourd'hui ». */
-// @expose loadBrief, rafraichirBrief
+/* Le brief du jour, dans sa fenêtre (`#briefModal`). */
+// @expose briefOuvert, loadBrief, ouvrirBrief, rafraichirBrief
 let dernierBrief = null;
 /* Redessine le brief avec les dernières données reçues : un plugin dont la section arrive après
    coup (une liste chargée en retard) l'appelle, sans refaire la requête. */
-function rafraichirBrief() { if (dernierBrief && $('#briefBox') && $('#tab-notes').classList.contains('active')) renderBrief(dernierBrief); }
+function rafraichirBrief() { if (dernierBrief && briefOuvert()) renderBrief(dernierBrief); }
+/* LA FENÊTRE. Le brief n'a plus d'onglet : il s'ouvre par-dessus l'écran courant, depuis « À faire » (le ✓ de
+   l'en-tête), la palette, un rappel, ou seul à la première ouverture du jour. */
+function briefOuvert() { const m = $('#briefModal'); return !!m && !m.hidden; }
+function ouvrirBrief() { $('#briefModal').hidden = false; return loadBrief(); }
+function fermerBrief() { $('#briefModal').hidden = true; }
+$('#briefClose').addEventListener('click', fermerBrief);
+fermerAuFond('#briefModal', fermerBrief, { salissable: false });
+/* Un geste qui MÈNE ailleurs (ouvrir une session, un rapport, un onglet) referme la fenêtre ; écarter une ligne,
+   cocher ou reporter une todo, lancer une review, déplier une section, changer de filtre, copier le daily la
+   laissent ouverte.
+   En phase de capture : les gestes du brief se décident sur `document`, après. */
+$('#briefBox').addEventListener('click', (e) => {
+  if (e.target.closest('[data-brief-hide], [data-todo-check], .todo-snooze, [data-snooze], [data-brief-chip], [data-brief-tout], [data-brief-review], #briefRestore, #briefCopy, #briefAbsenceHide, summary, input, select, label')) return;
+  if (e.target.closest('button, a, .brief-clickable')) fermerBrief();
+}, true);
 /* ---------- Le brief « Aujourd'hui » ---------- */
 
 async function loadBrief() {
   const box = $('#briefBox');
   if (!box) return;
+  /* Fenêtre fermée : personne ne lit le brief, seule la pastille « À faire » de l'en-tête doit se recaler — la
+     lecture légère suffit. Tous ceux qui appelaient `loadBrief()` « si le brief est à l'écran » passent par ici. */
+  if (!briefOuvert()) { chargerAFaire(); return; }
   box.innerHTML = skeleton(4);
   await notesIndex();
   let d;
@@ -323,8 +341,8 @@ function renderBrief(d) {
   /* « LES MIENNES / TOUTE L'ÉQUIPE » — proposé seulement si l'identité sur la forge est connue. */
   const tout = briefTout();
   const filtre = d.mine_available ? `<div class="chips brief-filtre" role="group" aria-label="${esc(tr('notes.brief.mine.label'))}">
-      <button type="button" class="chip${tout ? '' : ' active'}" data-brief-tout="0" title="${esc(tr('notes.brief.mine.title'))}">${esc(tr('notes.brief.mine'))}</button>
-      <button type="button" class="chip${tout ? ' active' : ''}" data-brief-tout="1">${esc(tr('notes.brief.all'))}</button>
+      <button type="button" class="chip${tout ? '' : ' active'}" aria-pressed="${tout ? 'false' : 'true'}" data-brief-tout="0" title="${esc(tr('notes.brief.mine.title'))}">${esc(tr('notes.brief.mine'))}</button>
+      <button type="button" class="chip${tout ? ' active' : ''}" aria-pressed="${tout ? 'true' : 'false'}" data-brief-tout="1">${esc(tr('notes.brief.all'))}</button>
     </div>` : '';
   box.innerHTML = `${absence}<header class="brief-head">
       <div class="brief-hello">${esc(tr('notes.brief.hello'))}</div>

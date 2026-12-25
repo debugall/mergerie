@@ -27,6 +27,7 @@ const path = require('node:path');
 const {
   startApp, attendreServeur, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR,
 } = require('./helpers/app');
+const { cliquerAction } = require('./helpers/cartes');
 const { ongletDe, ongletSessions } = require('./helpers/devia');
 const {
   creerDepotNu, fichiersDuDepot, collegue, synchroniserJusqua, uidDe,
@@ -127,10 +128,10 @@ describe('Partage — sessions hors dépôt, explorations et questions libres', 
       await aller(kind);
       await recharger();
       const c = carte(kind, id);
-      await page.waitForSelector(`${c} [data-share][data-on="0"]`);
+      await page.waitForSelector(`${c} [data-share][data-on="0"]`, { state: 'attached' });
       assert.equal(await page.locator(`${c} .note-partagee`).count(), 0);
 
-      await page.locator(`${c} [data-share]`).click();
+      await cliquerAction(page.locator(`${c} [data-share]`));
       await attendreServeur(async () => (await lire(kind, id)).shared === 1, 'le drapeau est posé côté serveur');
       await page.waitForSelector(`${c} .note-partagee`);
       await synchroniserJusqua(app, async () => dansLeDepot(fichier), `le fichier ${fichier} est dans le dépôt`);
@@ -138,7 +139,7 @@ describe('Partage — sessions hors dépôt, explorations et questions libres', 
       if (kind === 'ask') assert.ok(passes.length > 0, 'la question simulée a une passe');
       for (const p of passes) assert.ok(dansLeDepot(p), `la passe suit sa session : ${p}`);
 
-      await page.locator(`${c} [data-share][data-on="1"]`).click();
+      await cliquerAction(page.locator(`${c} [data-share][data-on="1"]`));
       await attendreServeur(async () => (await lire(kind, id)).shared === 0, 'le drapeau est retiré côté serveur');
       await page.waitForSelector(`${c} .note-partagee`, { state: 'detached' });
       await synchroniserJusqua(app, async () => !dansLeDepot(fichier), `le fichier ${fichier} a quitté le dépôt`);
@@ -194,12 +195,12 @@ describe('Partage — sessions hors dépôt, explorations et questions libres', 
       assert.equal(await page.locator(`${c} [data-hide]`).count(), 1, 'ranger reste possible : c’est une préférence de poste');
       // …et ma session à moi, dans la même liste, garde ses deux boutons.
       const m = carte(kind, ids.miennes[kind]);
-      await page.waitForSelector(`${m} [data-share]`);
+      await page.waitForSelector(`${m} [data-share]`, { state: 'attached' });
       assert.equal(await page.locator(`${m} [${SAVEURS[kind].suppr}]`).count(), 1);
 
       // Ranger : la carte quitte la vue, la préférence est posée, le fichier reste dans le dépôt.
       const fichier = cheminDe(kind, ids.claire[kind]);
-      await page.locator(`${c} [data-hide]`).click();
+      await cliquerAction(page.locator(`${c} [data-hide]`));
       await attendreServeur(async () => (await lire(kind, ids.claire[kind])).hidden === 1, 'la session est rangée');
       await page.waitForSelector(c, { state: 'detached' });
       await app.api('POST', '/api/data-sync/now');

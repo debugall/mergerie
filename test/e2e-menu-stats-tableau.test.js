@@ -82,7 +82,7 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
       t.tagName, t.dataset.kpiSeg || t.dataset.statsGo,
     ]));
     assert.deepEqual(tuiles, [
-      ['À traiter', '2', 'BUTTON', 'to_review'], ['Reviewées', '3', 'BUTTON', 'reviewed'], ['Traitées', '1', 'BUTTON', 'done'],
+      ['À reviewer', '2', 'BUTTON', 'to_review'], ['Reviewées', '3', 'BUTTON', 'reviewed'], ['Traitées', '1', 'BUTTON', 'done'],
       ['Note moyenne', '6.7/10', 'BUTTON', 'qualite'], ['MR retouchées', '0%', 'BUTTON', 'qualite'], ['Tokens (minorant)', '20500', 'BUTTON', 'cout'],
     ]);
     const onglets = await page.$$eval('#dashboard [data-stats-sub]', (bs) => bs.map((b) => [b.textContent.trim(), b.classList.contains('active')]));
@@ -109,33 +109,44 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
     assert.match(await c.locator('.dash-help').textContent(), /répartissent les notes/);
   });
 
-  /* LE CONTRÔLE DES CONSTATS : chaque mesure avec sa valeur ET sa phrase d'explication, puis les
-     tableaux par sévérité, par agent et par projet — chiffres posés par `stats-seed`. */
-  test('le contrôle des constats donne le taux de rejet, chaque mesure expliquée, par sévérité, agent et projet', async () => {
+  /* LE CONTRÔLE DES CONSTATS : une barre des trois issues, une ligne courte par issue, les deux cas à
+     relire, puis les tableaux par sévérité, par agent et par projet — chiffres posés par `stats-seed`.
+     Les définitions longues sont repliées sous « Comment lire ces chiffres ». */
+  test('le contrôle des constats : une barre, une ligne courte par issue, les définitions repliées, par sévérité, agent et projet', async () => {
     await ouvrirSousOnglet(page, 'qualite');
     const c = page.locator('#dashControle');
     await c.waitFor();
     const mesure = async (cle) => c.locator(`[data-check-mesure="${cle}"]`).evaluate((tr) => [...tr.children].map((x) => x.textContent.trim()));
     const [nomRejet, rejet, aideRejet] = await mesure('rejected');
-    assert.equal(nomRejet, 'Taux de rejet');
+    assert.equal(nomRejet, 'Démentis');
     assert.equal(sansEspaces(rejet), '42,9%');
-    assert.match(aideRejet, /^3 constats sur 7 — la part des constats que le code a démentis/);
+    assert.equal(aideRejet, '3 constats sur 7 — la review les affirmait, le code dit le contraire.');
     assert.equal(sansEspaces((await mesure('mechanical'))[1]), '14,3%');
-    assert.match((await mesure('mechanical'))[2], /fichier absent du commit relu/);
+    assert.match((await mesure('mechanical'))[2], /un fichier ou une ligne qui n’existe pas/);
     assert.equal(sansEspaces((await mesure('uncertain'))[1]), '14,3%');
     assert.equal(sansEspaces((await mesure('confirmed'))[1]), '42,9%');
-    assert.deepEqual((await mesure('kept')).slice(0, 2), ['Réfutés repris', '1']);
+    assert.deepEqual((await mesure('kept')).slice(0, 2), ['Démentis mais gardés', '1']);
     assert.equal((await mesure('unverified'))[1], '1');
-    assert.match((await mesure('unverified'))[2], /sur 2 reviews contrôlées/);
+    assert.match((await mesure('unverified'))[2], /^sur 2 reviews contrôlées — /);
+    // Une ligne se lit d'un trait : nom, part, une demi-phrase.
     for (const cle of ['rejected', 'mechanical', 'uncertain', 'confirmed', 'kept', 'unverified']) {
-      assert.ok((await mesure(cle))[2].length > 60, `la mesure ${cle} porte son explication`);
+      assert.ok((await mesure(cle))[2].length < 110, `la mesure ${cle} tient en une ligne`);
     }
+    assert.equal((await c.locator('.check-base').textContent()).replace(/\s+/g, ' ').trim(), '7 constats contrôlés dans 2 reviews — peu de constats, à lire comme une indication');
     assert.equal(await c.locator('[data-check-fragile]').count(), 1, 'sept constats : la carte prévient que le chiffre est fragile');
+    // La barre : un segment par issue, proportionnel à son nombre de constats (3 · 1 · 3), nommée pour un lecteur d'écran.
+    assert.deepEqual(await c.locator('.check-barre .check-part').evaluateAll((ps) => ps.map((p) => [p.className.replace('check-part is-', ''), p.style.flexGrow])),
+      [['rejected', '3'], ['uncertain', '1'], ['confirmed', '3']]);
+    assert.match(await c.locator('.check-barre').getAttribute('aria-label'), /^Démentis 42,9\s%, Incertains 14,3\s%, Confirmés 42,9\s%$/);
+    // Les définitions complètes sont là, repliées.
+    assert.equal(await c.locator('.dash-lire').evaluate((d) => d.open), false);
+    const defs = await c.locator('.check-defs [data-check-def]').evaluateAll((ds) => ds.map((d) => [d.dataset.checkDef, d.textContent.length > 60]));
+    assert.deepEqual(defs, ['rejected', 'mechanical', 'uncertain', 'confirmed', 'kept', 'unverified', 'sev', 'agent', 'project'].map((k) => [k, true]));
     const lignes = async (titre) => c.locator(`h4:has-text("${titre}") + p + .md-tablewrap tbody tr`).evaluateAll((trs) => trs.map((tr) => [...tr.children].map((x) => x.textContent.trim().replace(/\s/g, ''))));
     assert.deepEqual(await lignes('Par sévérité'), [['bloquant', '1', '1', '100%'], ['majeur', '2', '0', '0%'], ['mineur', '4', '2', '50%']]);
     assert.deepEqual(await lignes('Par agent'), [['claude', '4', '2', '50%', '25%'], ['copilot', '3', '1', '33,3%', '0%']]);
     assert.deepEqual(await lignes('Par projet'), [['grp/alpha', '4', '2', '50%'], ['grp/beta', '3', '1', '33,3%']]);
-    assert.match(await c.locator('h4:has-text("Par agent") + p').textContent(), /comparaison la plus juste/);
+    assert.match(await c.locator('h4:has-text("Par agent") + p').textContent(), /volumes proches/);
   });
 
   test('les reviews par semaine : huit semaines, chaque passe comptée une fois', async () => {
@@ -194,7 +205,7 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
   });
 
   test('le tableau par projet : pires notes d’abord, résolution, tendance et dernier commit', async () => {
-    await ouvrirSousOnglet(page, 'flux');
+    await ouvrirSousOnglet(page, 'qualite');
     const c = carte('Par projet');
     const lignes = () => c.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.textContent.replace(/\s+/g, ' ').trim())));
     // Le dernier commit arrive à part, de la forge : on attend qu'il ait remplacé les « … ».
@@ -391,7 +402,7 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
       return t && t.textContent.trim() === '3';
     });
     // Et la ligne beta compte désormais deux MR en attente.
-    await ouvrirSousOnglet(page, 'flux');
+    await ouvrirSousOnglet(page, 'qualite');
     await page.waitForFunction(() => {
       const b = document.querySelector('#dashboard [data-stat-projet="grp/beta"][data-stat-seg="to_review"]');
       return b && b.textContent.trim() === '2';
@@ -403,15 +414,42 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
       const b = document.querySelector('#dashboard [data-stat-projet="grp/beta"][data-stat-seg="to_review"]');
       return b && b.textContent.trim() === '1';
     });
-    assert.equal(await page.locator('#dashboard [data-stats-sub].active').getAttribute('data-stats-sub'), 'flux');
+    assert.equal(await page.locator('#dashboard [data-stats-sub].active').getAttribute('data-stats-sub'), 'qualite');
     await ouvrirSousOnglet(page, 'apercu');
     assert.equal((await page.locator('#dashKpi .stat-tile').first().locator('.stat-val').textContent()).trim(), '2');
+  });
+
+  /* QUALITÉ SE LIT DE HAUT EN BAS : quatre chiffres, puis trois sections titrées par leur question, le
+     tableau par projet en tête de la première. Flux ne le porte plus. */
+  test('Qualité : quatre chiffres qui mènent à leur carte, trois sections, le tableau par projet en tête', async () => {
+    await ouvrirSousOnglet(page, 'flux');
+    assert.equal(await carte('Par projet').count(), 0, 'Flux ne porte plus le tableau par projet');
+    assert.equal(await page.locator('#statsExport').count(), 0);
+    await ouvrirSousOnglet(page, 'qualite');
+    const chiffres = await page.$$eval('#dashQualiteBref .stat-tile', (ts) => ts.map((t) => [t.querySelector('.stat-lbl').textContent.trim(), t.dataset.qualGo, t.tagName, Boolean(t.title)]));
+    assert.deepEqual(chiffres, [['Note moyenne', 'dashProjets', 'BUTTON', true], ['Constats démentis', 'dashControle', 'BUTTON', true],
+      ['MR retouchées', 'dashFix', 'BUTTON', true], ['Vérifications vertes', 'dashVerifs', 'BUTTON', true]]);
+    assert.equal((await page.locator('#dashQualiteBref [data-qual-kpi="note"] .stat-val').textContent()).trim(), '6.7/10');
+    const sections = await page.$$eval('#dashPanel .dash-section', (ss) => ss.map((x) => [x.dataset.qualSection,
+      x.querySelector('.dash-section-titre').textContent.trim(), /\?|\./.test(x.querySelector('.dash-section-aide').textContent),
+      [...x.querySelectorAll('.dash-card > h3')].map((h) => h.textContent.trim().split(/\s*[(\n]/)[0])[0]]));
+    assert.deepEqual(sections, [['notes', 'Les notes', true, 'Par projet'], ['confiance', 'La fiabilité des reviews', true, 'Contrôle des constats'],
+      ['agir', 'Où agir', true, 'Vérifications : taux de vert par dépôt']]);
+    // Le mode d'emploi long est replié : la question seule sous le titre.
+    const lire = page.locator('#dashControle .dash-lire');
+    assert.equal(await lire.evaluate((d) => d.open), false);
+    assert.match(await page.locator('#dashControle > .dash-help').textContent(), /invente-t-elle/);
+    await lire.locator('summary').click();
+    assert.equal(await lire.evaluate((d) => d.open), true);
+    // Un chiffre mène à sa carte, qui prend le focus.
+    await page.locator('#dashQualiteBref [data-qual-go="dashControle"]').click();
+    await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'dashControle');
   });
 
   /* L'export porte les colonnes du tableau, dans un format qu'Excel ouvre sans question sur un
      poste français : BOM, séparateur « ; », et une cellule contenant « ; » mise entre guillemets. */
   test('« Exporter (CSV) » télécharge le tableau par projet, prêt pour un tableur', async () => {
-    await ouvrirSousOnglet(page, 'flux');
+    await ouvrirSousOnglet(page, 'qualite');
     const [dl] = await Promise.all([
       page.waitForEvent('download'),
       page.locator('#statsExport').click(),

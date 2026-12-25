@@ -508,6 +508,19 @@ describe('La frise du déroulé, cas par cas', () => {
       assert.match(await boite().locator('.frise-phase.is-terminus .frise-statut.is-mr-prete').textContent(), /MR de tests prête/);
     });
 
+    /* Le nœud est posé en absolu dans la PHASE, au-dessus du nom. Un `position: relative` sur l'en-tête (posé un jour
+       pour agrandir sa zone de clic) le ramenait sur le libellé : l'icône et le texte se recouvraient. */
+    test('le nœud d’une phase reste au-dessus de son libellé : ils ne se chevauchent pas', async () => {
+      await poser({ id: 9104, kind: 'code', workflow: { etapes: [{ cle: 'code', etat: 'fait' }, { cle: 'push', etat: 'fait' }, { cle: 'review', n: 0, etat: 'en_cours', seuil: 8, max: 3 }], courante: 2, continuer: null } });
+      const paires = await boite().locator('.frise-phase').evaluateAll((ps) => ps.map((p) => {
+        const n = p.querySelector('.frise-noeud').getBoundingClientRect();
+        const t = p.querySelector('.frise-phase-nom').getBoundingClientRect();
+        return { bas: Math.round(n.bottom), haut: Math.round(t.top) };
+      }));
+      assert.ok(paires.length >= 2);
+      for (const { bas, haut } of paires) assert.ok(bas <= haut, `le nœud finit (${bas}) avant que le libellé commence (${haut})`);
+    });
+
     test('une phase dépliée le reste quand la frise est redessinée ; l’en-tête se déplie au clavier', async () => {
       const s = { id: 9105, kind: 'code', workflow: { etapes: [{ cle: 'code', etat: 'fait' }, { cle: 'push', etat: 'fait' }, { cle: 'review', n: 0, etat: 'en_cours', seuil: 8, max: 3 }], courante: 2, continuer: null } };
       await poser(s);

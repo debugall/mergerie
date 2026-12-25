@@ -77,7 +77,7 @@ une todo normale dont l'échéance est dépassée réclame autant, et c'est just
 
 ### Reviews
 Les trois stades d'une même merge request, réunis derrière un filtre segmenté —
-**À traiter · Reviewées · Traitées** — avec une recherche commune (titre, auteur, projet, ticket, numéro : « !260 »).
+**À reviewer · Reviewées · Traitées**, puis la vue **Période** (le rattrapage d'une fenêtre de dates) — avec une recherche commune (titre, auteur, projet, ticket, numéro : « !260 »).
 **« Traitée » est personnel** : la marquer ne la fait disparaître que de TA file. Avec un dépôt de données partagé,
 la review, sa note et une demande de relecture voyagent ; « traitée » reste sur ton poste, et chacun la remet
 « à traiter » quand il veut.
@@ -778,7 +778,7 @@ Mergerie la lit, il ne la remplace pas.
   vert (≥ 7/10), orange (4 à 6,9), rouge (< 4) et **`— sans note`** — **se cumulent** : « montre-moi les rouges et les
   oranges » tient en deux clics, et chacune porte le nombre de merge requests qu'elle fera apparaître.
   Le choix est retenu d'une visite à l'autre ; décocher la dernière case ramène tout, plutôt que de
-  laisser une liste vide sans issue. Le résumé de droite suit le filtre. Le stade *À traiter* n'a pas
+  laisser une liste vide sans issue. Le résumé de droite suit le filtre. Le stade *À reviewer* n'a pas
   ces cases : une MR n'y revient qu'après suppression de son rapport, donc sans note à filtrer.
   - **`— sans note`** est une case comme les autres, et elle existe pour une raison : la note n'est pas
     calculée, elle est **relue du rapport**. Quand l'IA n'en écrit pas, la carte affiche `—` — et sans
@@ -965,7 +965,7 @@ recevra : tout l'historique de sa session, puis ta consigne. Voir *Partager avec
 **Et si tu as répondu dans ton terminal ?** « Reprendre au terminal » copie la session d'agent : on
 peut donc répondre là-bas, et l'agent y poursuit le travail — dans le clone de Mergerie, qui n'en
 sait rien. Le bouton **`J'ai répondu au terminal`**, à côté de `Répondre et reprendre`, solde cette
-attente : les questions disparaissent, la todo se referme, et **rien n'est relancé**. L'état, lui,
+attente : les questions disparaissent, et **rien n'est relancé**. L'état, lui,
 n'est pas deviné : sur une session de dépôt, Mergerie **relit la branche** (la même mécanique que
 `Vérifier l'état des branches`) — des commits d'avance et le projet repasse en *commité* ou *poussé*
 avec son diff, rien du tout et il revient à *à faire*. Hors dépôt, il n'y a ni branche ni commit à
@@ -973,19 +973,11 @@ interroger : le dossier est rendu à l'état *fait*, et ce qu'il contient est ce
 fait. Sans ce geste, le projet restait en attente pour toujours, et le formulaire proposait de
 répondre une seconde fois — ce qui aurait relancé l'agent sur un travail déjà terminé.
 
-**Une session arrêtée sur une question pose sa todo.** Quand l'IA s'interrompt pour demander
-quelque chose, une **todo de priorité haute** est créée automatiquement — « Répondre à l'IA —
-session #12 », avec les projets concernés en note. La file est libre, plus rien ne repartira, et
-la notification est fermée depuis longtemps : la todo, elle, reste sous les yeux dans *Notes* et
-dans le brief du matin. **Répondre la referme** (cochée, pas supprimée : ce qu'on a fait de sa
-journée se relit dans « Faites »). Elle suit l'**état** de la session, pas le bouton : à la fin de chaque
-passe, si plus aucun projet n'attend de réponse ni d'approbation de plan, elle se coche — même quand la
-session a avancé par « Continuer », une relance ou un suivi. Une session supprimée coche la sienne.
-
-⚠ Sur une session **multi-dépôts**, elle ne se referme que lorsque **plus aucun** projet n'attend :
-répondre au premier ne solde pas le travail, et une todo cochée trop tôt fait oublier les quatre
-autres. Elle reste une todo **ordinaire** — on peut la cocher, l'éditer, la supprimer : l'outil la
-pose et la referme, il ne reprend pas la main sur ce qu'on en a fait.
+**Une session arrêtée sur une question ne pose pas de todo.** L'attente se lit là où Mergerie montre déjà ce
+qui t'attend : la pastille de *Dev IA*, *Supervision*, et **À faire maintenant** (bouton ✓ de l'en-tête), avec
+son bouton *Répondre*. Une todo « Répondre à l'IA — session #12 » la disait une seconde fois, dans la même
+liste ; elle n'est plus créée, et celles qui restaient ouvertes sont cochées au démarrage. Même chose pour une
+session hors dépôt, une question libre, un plan à approuver et une chaîne de validation arrêtée.
 
 **Dupliquer une session.** Sur la carte, à côté de *Modifier*, un bouton ouvre le formulaire
 **pré-rempli** de la session — **codage, exploration et codage sur dépôt local**. Il n'y a pas
@@ -1201,7 +1193,7 @@ sur la **base** de la session, puis — vert — sur sa **branche** :
 - **Deux essais par côté.** Un rouge (ou une erreur) relance le même vérificateur, du même côté, une
   fois. Rouge deux fois sur la base : la base est cassée, ce vérificateur s'arrête et **attend** — les
   suivants continuent, ils ne dépendent pas de lui. Rouge deux fois sur la branche : même arrêt.
-- **« À toi »** : une notification (comme une question de l'IA) et une todo. Corrige, puis
+- **« À toi »** : une notification (comme une question de l'IA) ; la session compte dans « À faire » et la pastille du menu, sans todo créée. Corrige, puis
   **`Relancer`** sur la carte : seuls les côtés cassés repartent, un vert reste vert.
 - **Un correctif poussé** (un suivi, un push) rejoue la **branche** de chaque vérificateur — un vert ne
   vaut que pour les commits qu'il a vus —, pas la base.
@@ -1293,7 +1285,7 @@ fin du journal. Chaque tour fini dit dans la frise et sur la carte s'il a **pous
 **La chaîne sur la carte** se lit de haut en bas. En tête, le statut, **une phrase** — ce qui tourne (« unitaires
 sur branche · essai 2 », « La session diagnostique… ») ou ce qui t'attend (« unitaires est rouge sur la base : à
 toi… ») — et les gestes, un seul en bleu. Puis **une ligne par vérificateur** (base, branche, avec les tests), le
-diagnostic dessous seulement s'il explique un rouge présent. Puis les tests : **`À faire`** regroupe ce qui demande
+diagnostic dessous seulement s'il explique un rouge présent. Puis les tests : **`Points d’attention`** regroupe ce qui demande
 ton regard (relire le commit de tests, un test existant modifié, du code touché à l'étape tests), chacun avec son
 diff ; `Demandé / Écrit` liste chaque fichier avec *nouveau*, *modifié* ou *supprimé*. Enfin **`Historique`**, replié :
 les diagnostics, corrections et mises à jour avec la base déjà conclus, datés. Une branche redevenue verte ne laisse
@@ -1345,7 +1337,7 @@ les dépôts de la session ».
 4. L'agent peut aussi **ne rien écrire et citer des tests existants** (`par: <dépôt>:<chemin>`, et la
    raison) : chaque chemin est contrôlé sur disque — ce qui prouve que le test cité existe, rien de plus. La
    chaîne **ne se valide donc pas sur sa parole** : elle s'arrête sur « À toi », **couvert selon l'IA — à
-   confirmer** (todo et notification comme pour tout « À toi »). La carte montre les fichiers cités (chacun
+   confirmer** (notification comme pour tout « À toi »). La carte montre les fichiers cités (chacun
    s'ouvre avec **Voir le fichier**), la raison de l'agent, et un fait relevé sans IA : **« passait déjà sur la
    base »** quand le fichier est identique sur la base et sur la branche — les vérificateurs l'ont vu passer
    sans le changement ; normal pour un refactor, suspect pour un correctif ou une fonctionnalité. Deux gestes :
@@ -1757,7 +1749,7 @@ de plus : les commentaires viennent avec le ticket.
   coller** : `cd` vers le bon dossier + lancement de l'agent avec l'**identifiant de session** (claude
   `--resume <id>`, copilot `COPILOT_HOME=… --continue`). Tu reprends toi-même la conversation de l'IA,
   avec tout son contexte, là où l'app l'a laissée.
-- **🙋 L'IA peut te poser une question.** Option **par session** (case à cocher, désactivée par défaut) :
+- **🙋 L'IA peut te poser une question.** Option **par session** (case à cocher, cochée d'office sur une installation neuve — le défaut se règle dans Réglages → Général) :
   si l'IA rencontre une décision structurante qu'elle ne peut pas trancher (choix d'archi, ambiguïté,
   conflit de conventions), elle **s'arrête et te demande** au lieu de deviner. La session passe **en
   attente** (la file se libère, une notification t'avertit) ; tu réponds depuis la carte — **choix
@@ -1849,8 +1841,8 @@ de plus : les commentaires viennent avec le ticket.
   L'erreur d'une session **s'efface pour de bon** (la croix de l'encart), et ne revient pas au
   rafraîchissement suivant. ⚠ **Aucun filet** : l'agent modifie les fichiers en place, sans
   sauvegarde ; sur un dépôt git tu peux relire/annuler toi-même (`git diff` / `git checkout`), sur un
-  dossier non-git il n'y a **pas d'annulation** — un avertissement le rappelle. (Sous-onglet dédié, entre
-  *Codage* et *Exploration*.)
+  dossier non-git il n'y a **pas d'annulation** — un avertissement le rappelle. (Dans le sous-onglet
+  *Codage*, avec les sessions sur dépôt : pas de sous-onglet à part.)
 - **Exploration** — **lecture seule** : tu poses une question sur un ou plusieurs projets, l'IA explore
   le code et rédige **une seule réponse de synthèse** enregistrée en `.md`, consultable à tout moment
   via `Voir la réponse`. Ni diff ni merge. Une **question de suivi reprend la même session d'agent** —
@@ -1875,7 +1867,7 @@ de plus : les commentaires viennent avec le ticket.
   bloque jamais une review ni une session de codage, et rien ne la bloque.
   Comme les autres saveurs, la case **« L'IA peut me poser des questions quand elle hésite »** lui permet de
   s'arrêter quand il lui **manque une information** pour bien répondre : la carte affiche alors ses questions
-  (choix proposés ou réponse libre), une todo le rappelle, et **Répondre et reprendre** relance la réponse avec
+  (choix proposés ou réponse libre) — elle compte dans « À faire » et la pastille du menu, sans todo créée —, et **Répondre et reprendre** relance la réponse avec
   tes précisions (« J'ai répondu au terminal » solde l'attente sans relancer). Une question libre peut aussi
   appartenir à un **[chantier](#chantiers)** (champ *Chantier*) : elle reçoit alors ses décisions, et peut
   emporter des éléments piochés sur sa page (voir *Demander à l'IA sur la sélection*).
@@ -2061,13 +2053,13 @@ agent dès qu'un agent a tourné.
 
 ### Notes
 Les post-it et l'onglet bloc-notes du quotidien, **dans l'outil** — donc **ancrés** à ce qu'on y suit
-(merge requests, tickets) et **dans la sauvegarde**. Quatre sous-onglets : **Aujourd'hui** (le brief),
-**Todos**, **Pages**, **Période** (le rattrapage d'une fenêtre de dates). Rien ne part vers l'IA ni vers
+(merge requests, tickets) et **dans la sauvegarde**. Deux sous-onglets : **Todos** et **Pages**. Le brief s'ouvre en fenêtre par le bouton ✓ de l'en-tête
+(« Ouvrir le brief complet »), et **Période** est une vue de l'onglet Reviews. Rien ne part vers l'IA ni vers
 une forge sans un geste explicite : le brief, les todos et les pages vivent dans la base locale et
 **ne consomment aucun token** ; Période interroge la forge et les clones, et ne dépense de l'IA que si
 tu lances une review.
 
-#### Aujourd'hui — le brief du matin
+#### Le brief du matin — bouton ✓ de l'en-tête
 **À faire maintenant, d'abord.** En tête du brief, **cinq lignes au plus** : ce qui réclame un geste,
 rangé par ce que **coûte l'oubli** — une session arrêtée sur une question (elle n'avance plus du tout),
 des remarques rédigées jamais envoyées (elles se perdent au merge), un merge Git laissé à moitié, une
@@ -2391,7 +2383,7 @@ une branche déjà mergée), les todos liées sont cochées, et le journal du br
 retour.
 
 **La bannière du brief.** Quand ce poste n'a pas vu un geste (clavier, souris) depuis plus de N jours
-(*Réglages → Général*, 3 par défaut — un week-end n'est pas une absence), *Aujourd'hui* ouvre sur « Tu n'as
+(*Réglages → Général*, 3 par défaut — un week-end n'est pas une absence), le brief ouvre sur « Tu n'as
 pas ouvert Mergerie depuis 12 jours — voir ce qui s'est passé » : un clic construit la période de
 l'absence. La présence se mesure sur un geste réel, pas sur un onglet resté ouvert : un poste de bureau
 allumé pendant tout le congé n'est pas « présent ». Et le premier geste du retour ne fait pas tomber la
@@ -2913,14 +2905,17 @@ Les onze sous-onglets sont rangés en trois familles : **Agir** (Actions, Merge,
     conflits**, à résoudre dans l'outil à trois volets ; le bandeau propose alors **Terminer** (et, pour
     « Appliquer et retirer », le stash quitte enfin la liste) ou **Abandonner**, qui défait ce que le stash
     a touché — et seulement ça : le travail qui était là avant lui reste, et le stash aussi.
-  - **Assistant IA** — un prompt, et l'agent (celui des Réglages) travaille **dans ce dossier**, en place : il
-    modifie les fichiers, ne crée ni branche ni commit et ne pousse rien. Sa sortie défile pendant qu'il
-    travaille, sa réponse s'ajoute au fil, et ce qu'il a changé apparaît dans **Modifications**, à relire,
-    commiter ou annuler. Les prompts suivants continuent **la même conversation** (l'agent garde le contexte) ;
-    **Nouvelle conversation** repart de zéro. **Arrêter** coupe l'agent en cours. Derrière, c'est une session
-    hors dépôt sur ce dossier, avec ses passes et leurs diffs : Sessions les masque par défaut (et ne les compte
-    pas), la case **Afficher les conversations de l'assistant** les fait apparaître. La conversation
-    de chaque dossier est retenue dans ce navigateur.
+  - **Assistant IA** — un **prompt libre** et sa réponse : une question sur le dépôt, ou une modification à
+    faire. L'agent (celui des Réglages) travaille **dans ce dossier**, en place : à une question il répond sans
+    rien modifier ; à une demande de modification il édite les fichiers, sans créer de branche ni de commit et
+    sans rien pousser. Sa sortie défile pendant qu'il travaille, sa réponse s'ajoute au fil, et ce qu'il a
+    changé apparaît dans **Modifications**, à relire, commiter ou annuler. Les prompts suivants continuent **la
+    même conversation** (l'agent garde le contexte). **L'agent peut poser une question** : elle s'affiche dans
+    le fil, et ton message suivant est la réponse. **Nouvelle conversation** repart de zéro ; **Conversations
+    précédentes** rouvre celles de ce dossier. **Arrêter** coupe l'agent en cours. Le champ de saisie et
+    **Envoyer** restent en bas de l'écran. **Ce n'est pas une session de codage** : une conversation ne paraît
+    ni dans Dev IA, ni dans « À faire », le brief, les pastilles ou les notifications ; seul son coût est
+    compté, dans Statistiques → Coût.
   - **Sous-modules** — n'apparaît que si le dépôt en déclare (`.gitmodules`). Pour chacun : le commit
     qu'enregistre le dépôt (et son tag, ou sa description `v1.4.2-3-gabc1234`), celui réellement sorti s'il
     diffère, la branche suivie (celle du `.gitmodules`, sinon la branche par défaut du distant) avec son retard
@@ -3187,9 +3182,12 @@ navigation. Entrée ouvre — un lien externe dans un nouvel onglet, un objet in
 quatre (préférences de navigateur, comme le sous-onglet ouvert) : **Vue d'ensemble** (« où en est
 l'équipe ? » — un bandeau de six tuiles : à traiter, reviewées, traitées, note moyenne, part de MR
 retouchées, tokens de la période ; puis le Top 5 de la forge et l'activité des projets), **Flux**
-(« qu'est-ce qui passe, et à quelle vitesse ? » — reviews par semaine, délai de cycle, tableau par projet
-et son export, sessions de dev, opérations Git), **Qualité** (« ce qu'on dit est-il juste et utile ? » —
-distribution et tendance des notes, retouches, taux de vert, constats qui reviennent) et **Coût**
+(« qu'est-ce qui passe, et à quelle vitesse ? » — reviews par semaine, délai de cycle, sessions de dev,
+opérations Git), **Qualité** (« ce qu'on dit est-il juste et utile ? » — quatre chiffres en tête, note
+moyenne, constats démentis, MR retouchées, vérifications vertes, chacun menant à sa carte ; puis trois
+sections : *Les notes* (tableau par projet et son export, distribution, tendance), *La fiabilité des
+reviews* (contrôle des constats, retouches) et *Où agir* (taux de vert par dépôt, constats qui
+reviennent) ; le mode d'emploi d'une carte se déplie sous « Comment lire ces chiffres ») et **Coût**
 (« combien ça coûte, et où ? » — tokens, sessions, reviews et agents les plus coûteux, envoyé contre
 reçu). Chaque tuile du bandeau est une porte : un stade ouvre Reviews à ce stade, un indicateur ouvre le
 sous-onglet qui le détaille. Le serveur ne calcule que le sous-onglet affiché (`/api/stats?section=`) ;
@@ -3216,23 +3214,25 @@ n'avait pas de réponse.
 
 **Contrôle des constats** — « la review invente-t-elle ? ». Compte les constats du **brouillon** de
 chaque review contrôlée (voir *Chaque constat est contrôlé avant la note*), avant que la review ne
-retire les réfutés : ce que l'agent aurait affirmé sans contrôle. Chaque mesure porte son explication à
-l'écran :
-- **Taux de rejet** — la part des constats que le code a démentis : le taux de faux positifs qu'on
+retire les réfutés : ce que l'agent aurait affirmé sans contrôle. La carte se lit en trois temps : une
+**barre** partage les constats contrôlés entre démentis, incertains et confirmés ; une ligne par issue
+donne son nom, sa part et une demi-phrase ; les deux cas « à relire de près » n'apparaissent que s'il y en
+a. Les définitions complètes se déplient sous « Comment lire ces chiffres » :
+- **Démentis** — la part des constats que le code a démentis : le taux de faux positifs qu'on
   aurait eu sans contrôle. Plus il est bas, plus la review est fiable telle qu'elle sort ;
 - **dont hallucinations** — la part qui citait un fichier absent du commit relu ou une ligne au-delà
-  de la fin du fichier, réfutée sans IA ; comprise dans le rejet ;
+  de la fin du fichier, réfutée sans IA ; comptée dans les démentis ;
 - **Incertains** — ni confirmés ni démentis en lisant le code (comportement attendu inconnu,
   dépendance externe) : la review les requalifie ou les pose en question. Un taux élevé dit des
   constats vagues ;
-- **Confirmés** — vus dans le code ; rejet + incertains + confirmés = 100 % ;
-- **Réfutés repris** — gardés par la review malgré la réfutation, en citant du code ; ils restent dans
+- **Confirmés** — vus dans le code ; démentis + incertains + confirmés = 100 % ;
+- **Démentis mais gardés** — gardés par la review malgré la réfutation, en citant du code ; ils restent dans
   le rapport avec un avertissement. S'il monte, review et contrôleur ne sont pas d'accord ;
 - **Contrôles inaboutis** — reviews dont le contrôle n'a pas pu aller au bout : leur rapport est le
   brouillon, « Non vérifié », et leurs constats ne comptent pas.
 
-Puis trois tableaux : **par sévérité** (un bloquant inventé retient un merge pour rien ; un rejet plus
-fort sur les mineurs est attendu, ils sont plus subjectifs), **par agent** (le nom donné au binaire, sinon
+Puis, sous « Où la review se trompe », trois tableaux côte à côte : **par sévérité** (un bloquant inventé retient un merge pour rien ; une part démentie plus
+forte sur les mineurs est attendu, ils sont plus subjectifs), **par agent** (le nom donné au binaire, sinon
 son type : la comparaison la plus juste entre agents, puisqu'elle porte sur vos dépôts — à nombres
 comparables) et **par projet** (un dépôt où la review se trompe souvent manque de contexte : règles de
 review, carte de domaine). Sous 20 constats, la carte prévient que les taux sont fragiles. Seules les
@@ -3330,12 +3330,11 @@ travail interne de l'agent n'est pas compté).
 ### Live
 Un écran à laisser ouvert — sur un second écran, une télé de l'équipe — pour voir Mergerie
 travailler. Ce n'est pas un onglet mais un **mode d'affichage** : le bouton **Live** de l'en-tête
-(l'antenne, à côté de l'indicateur d'activité) l'ouvre par-dessus l'application, en plein écran ;
+(l'antenne, après le filet, à côté des dépôts locaux) l'ouvre par-dessus l'application, en plein écran ;
 **Échap** ou **Fermer** rend l'onglet où l'on était. La palette l'ouvre aussi (« Ouvrir le Live »),
 et l'adresse **`#/live`** l'ouvre directement — c'est celle à mettre en favori sur l'écran de l'équipe
 (le navigateur n'accorde le plein écran qu'à un clic : le bouton **Plein écran** est là pour ça).
-Le point du bouton est un **voyant** : il s'allume en vert dès qu'un job tourne ou attend, depuis
-n'importe quel onglet.
+Ce bouton n'annonce rien : ce qui tourne se lit sur **Activité**, juste à gauche du filet.
 
 Il ne se règle pas : **il passe tout seul, zone par zone, du direct à la veille**. Un
 mode « direct » choisi à la main serait vide dès que rien ne tourne ; ici, chaque zone montre ce qui
@@ -3469,7 +3468,10 @@ tournent pas, et la zone survolée n'est pas redessinée avant qu'on ait fini de
 
 Les sous-onglets forment une **colonne à gauche**, en familles qui suivent le parcours : *Connexion* (Git),
 *Code et review* (Dépôts, Merge Request, Règles, Vérificateurs), *L'outil* (Général, Notifications, Données
-partagées, Sécurité), *Intégrations* (Jira, les plugins) et *Avancé* (Sessions IA). La colonne reste visible
+partagées, Sécurité), *Intégrations* (Jira, les plugins). *Connexion* porte « GitLab et GitHub » puis « Agent IA ». Un champ
+« Filtrer les réglages » en tête de la colonne ne garde que les sections qui portent le mot tapé, et la palette
+(Ctrl+K) trouve une section par ce qu'elle contient (« densité »). Tant qu'un champ modifié n'est pas enregistré,
+une barre « Modifications non enregistrées · Enregistrer · Annuler » suit de section en section. La colonne reste visible
 pendant le défilement ; sur un écran étroit, elle redevient une barre en haut. Les formulaires prennent la
 largeur de lecture, un champ numérique garde une largeur de nombre.
 
@@ -3711,6 +3713,9 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   fenêtre reprise **protège toujours sa saisie** contre un clic à côté. Les fenêtres qui posent
   une **question** (confirmation, choix d'un vérificateur) n'ont pas ce bouton : elles font
   attendre celui qui les a ouvertes, et les mettre de côté le laisserait attendre pour toujours.
+  **Échap fait le même geste dès qu'on a écrit** : la fenêtre se range, saisie gardée, au lieu de se fermer ;
+  vierge, elle se ferme comme avant. Fermer sans garder, c'est *Annuler* ou le **`×`** qui se tient à côté
+  du `—` — et en haut à droite de toutes les autres fenêtres.
 - **La barre de menus se range** (Réglages → Général). Elle porte d'office le travail de tous les
   jours — Reviews, Dev IA, Agents, Notes, Jira, Chantiers, Stats, Réglages — et laisse **replié Git**, ainsi que
   les onglets ajoutés par des plugins, qu'une case rend. On **remonte** ensuite ce qu'on ouvre dix fois par
@@ -3722,8 +3727,7 @@ donnée** : squelette pendant le chargement, jamais un « 0 » qui voudrait dire
   désactivé, seulement rangé. ⚠ **Réglages ne se masque pas** (c'est le chemin du retour), et
   l'arrangement est mémorisé **dans ce navigateur**, comme le thème — pas dans la base.
 - **Palette de commandes — `Ctrl`/`Cmd` + `K`.** On tape un fragment et on saute où l'on veut : un
-  onglet, un stade, une merge request, une session — la recherche porte sur ce qui est déjà chargé,
-  donc elle répond sans appeler le serveur. `?` affiche la liste complète des raccourcis.
+  onglet, un stade, une merge request, une session — la recherche interroge le serveur (voir *Palette de commandes*). `?` affiche la liste complète des raccourcis.
 - **Parcourir la liste au clavier** : `j` / `k` descendent et remontent dans la liste visible, `Entrée`
   ouvre, `Échap` relâche. Sur la carte au focus : `d` le diff, `v` vérifier, `c` le contexte,
   `m` marquer traitée, `x` cocher pour une vérification commune — chacun clique le bouton
@@ -4056,13 +4060,11 @@ de ticket dans la branche ou le titre, et rien depuis le rattrapage d'une *Péri
 tickets n'ont pas à apprendre d'un coup ce que l'équipe sait déjà. Jira qui refuse : le marqueur est
 relâché et le tour de découverte suivant réessaie.
 
-**Un verdict rouge laisse une todo.** La notification passe et s'oublie ; le badge suppose qu'on rouvre
-*Reviews*. Entre les deux, rien ne portait « il y a un test cassé sur !218 » jusqu'au lendemain matin.
-Une todo est donc posée **par merge request** (relancer trois fois la même vérification met à jour la même
-ligne, elle n'en empile pas trois), et un **vert la referme** — cochée, jamais supprimée : ce qui a été
-réparé aujourd'hui se relit dans les faites. Elle n'est posée que pour un run **parti sans toi** (découverte,
-pipeline) : une vérification lancée à la main, tu as son verdict sous les yeux, et celle de la chaîne d'une
-session pose déjà la sienne sur la session. **Ouvrir le rapport** d'un rouge coche aussi sa todo : l'échec est vu.
+**Un verdict rouge ne laisse pas de todo.** Il a sa section **Vérifications en échec** dans le brief, et sa
+ligne dans *À faire maintenant* : une todo par merge request la répétait. Les todos de ce genre restées ouvertes
+sont cochées au démarrage. Seules deux todos sont encore posées par l'outil : le **dossier de travail à remettre
+en état** après une vérification (visible nulle part ailleurs), et le **ticket Jira surveillé** quand tu as coché
+la case sur ce ticket.
 
 **Ce que le rapport dit d'autre.** Quand la sortie des tests porte des durées (`# time=` de vitest,
 `duration_ms` de node, l'attribut `time` de JUnit — jusque-là jetées avec le reste du commentaire), le
@@ -4989,7 +4991,10 @@ Le filtre masque sans décocher : une ligne cochée pour « Demander à l'IA » 
   chantier.
 - **Ce qui bloque** : une session qui attend une réponse ou un plan à approuver, une chaîne de vérification
   en attention, une vérification en échec, une MR en conflit ou en retard sur sa cible, une review sous 6/10,
-  un ticket ouvert que rien ne porte (ni MR ni session) depuis plus de 7 jours. Chaque ligne mène à l'objet.
+  un ticket ouvert que rien ne porte (ni MR ni session) depuis plus de 7 jours. Chaque ligne mène à l'objet et dit
+  ce qu'il est, d'une étiquette devant son titre : *MR*, *Session*, *Session locale* ou *Ticket*.
+  La section se tient à jour toute seule tant que l'aperçu est affiché — relue toutes les 30 s et au retour sur la
+  fenêtre, sans appel à Jira, redessinée seulement si quelque chose a changé — et **↻** la relit tout de suite.
   **Accepter** un blocage dit qu'il ne bloque pas ce chantier — une review à 5,5/10 jugée suffisante, un ticket qui
   attendra : il ne compte plus (ni sur la page, ni dans la liste, ni dans le brief), sans que rien ne change sur
   l'objet. Les blocages acceptés restent repliés sous la section, avec qui et quand, et **Rétablir** les ramène.
@@ -5054,7 +5059,7 @@ la nouvelle) ou on l'**abandonne** — l'historique est précisément ce qu'un c
 réponses aux questions, exploration, hors dépôt, convergence — et toute review d'une de ses MR reçoit ses
 décisions actives, après les consignes permanentes, encadrées comme une donnée non fiable (une décision ne
 peut pas réécrire le protocole). Une session dans **deux** chantiers reçoit les deux blocs, chacun sous son
-nom, mais sous **un seul budget commun** (*Réglages → Sessions IA → Décisions de chantier dans un prompt*,
+nom, mais sous **un seul budget commun** (*Réglages → Agent IA → Décisions de chantier dans un prompt*,
 2 000 caractères par défaut) : les épinglées d'abord, puis les plus récemment confirmées ; une ligne dit
 combien sont restées de côté. La carte de session dit « 3 décisions du chantier transmises ». **Sans décision
 à transmettre** — le chantier n'en a aucune, ou aucune ne vaut pour les dépôts de la session —,
@@ -5504,7 +5509,7 @@ Tout l'état vit dans **`data/`** (gitignored) : `reviewer.db` (SQLite), `clones
 
 ### Sauvegarder
 
-**Réglages → Général → « Sauvegarder les données »** produit une archive `.zip` datée contenant :
+**Réglages → Général → « Exporter une sauvegarde »** produit une archive `.zip` datée contenant :
 
 - **`reviewer.db`**, copiée par l'API de sauvegarde de SQLite et non par un `cp` — une copie de fichier
   faite pendant une écriture donne une base corrompue, ce qui ne se découvre que le jour où l'on essaie de

@@ -1,0 +1,13 @@
+<!-- LE BRIEF, EN FENÊTRE. Il vivait dans Notes → Aujourd'hui, un sous-onglet où l'on n'allait pas : ce sont les
+     pastilles des menus et le ✓ de l'en-tête qu'on regarde. « Ouvrir le brief complet » (panneau « À faire ») et le
+     brief du matin l'ouvrent ici, par-dessus l'écran où l'on est. Placé AVANT les autres modales : ce qu'il ouvre
+     (une session, une capture) passe au-dessus, et Échap referme d'abord celle-là. -->
+<div id="briefModal" class="modal" hidden>
+    <div class="modal-box notes-brief-box">
+        <div class="notes-brief-tete">
+            <h3 data-i18n="notes.brief.fenetre">Brief du jour</h3>
+            <button id="briefClose" type="button" class="btn btn-icon btn-sm" title="Fermer" data-i18n-title="ui.close" aria-label="Fermer" data-i18n-aria="ui.close"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
+        </div>
+        <div id="briefBox" class="brief"></div>
+    </div>
+</div>

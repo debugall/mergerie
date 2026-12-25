@@ -17,6 +17,7 @@
  * Le côté est lu par le script dans le clone local : sur le SHA de main, c'est la base. */
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
+const { cliquerAction } = require('./cartes');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -149,7 +150,8 @@ function suiteChaineVerif(voulue) {
       assert.equal(c.steps[0].base.etat, 'broken');
       assert.equal(c.steps[0].head.etat, 'waiting', 'la branche ne part pas sur une base cassée');
       assert.deepEqual([c.steps[1].base.etat, c.steps[1].head.etat], ['pass', 'pass'], 'le suivant ne dépend pas de lui');
-      assert.ok(app.db.prepare("SELECT 1 FROM todo WHERE auto_kind = 'chaine_verif' AND auto_ref = ? AND status = 'open'").get(String(id)), 'une todo « À toi »');
+      // Une chaîne arrêtée ne pose plus de todo : elle se lit sur la carte, en Supervision et dans « À faire ».
+      assert.equal(app.db.prepare("SELECT COUNT(*) n FROM todo WHERE auto_kind = 'chaine_verif'").get().n, 0, 'aucune todo automatique');
 
       vider();   // la base est « corrigée »
       const r = await app.api('POST', `/api/tasks/${id}/chaine/relancer`);
@@ -158,7 +160,6 @@ function suiteChaineVerif(voulue) {
       assert.equal(c.status, 'passed');
       assert.deepEqual(cotes('scenarios'), ['base', 'head'], 'seul le vérificateur cassé repart');
       assert.deepEqual(cotes('unitaires'), [], 'le vert reste vert');
-      assert.equal(app.db.prepare("SELECT 1 FROM todo WHERE auto_kind = 'chaine_verif' AND auto_ref = ? AND status = 'open'").get(String(id)), undefined, 'la todo est fermée');
     });
 
     cas('un correctif poussé à la main rejoue la branche de chacun, pas la base', async () => {
@@ -209,7 +210,6 @@ function suiteChaineVerif(voulue) {
       assert.match(c.steps[0].diag.preuve, /simulé/);
       assert.deepEqual(cotes('unitaires'), ['base', 'head', 'head'], 'pas de correctif : la branche ne repart pas');
       assert.equal(passes(id).filter((p) => /<<<DIAGNOSTIC /.test(p.prompt)).length, 1, 'un seul diagnostic sur ces commits');
-      assert.ok(app.db.prepare("SELECT 1 FROM todo WHERE auto_kind = 'chaine_verif' AND auto_ref = ? AND status = 'open'").get(String(id)));
       // Cause hors du code : rejouer a du sens (l'environnement a pu être réparé) — pas annoncé « sans changement ».
       assert.equal(c.rejeu_sans_changement, false);
       assert.equal(c.steps[0].corrigeable, true, 'corriger reste possible : c’est l’utilisateur qui tranche');
@@ -294,7 +294,6 @@ function suiteChaineVerif(voulue) {
       assert.equal(etape.corriger, true);
       assert.equal(etape.pousse, true);
       assert.equal(apres.steps[0].diag.corriger, true);
-      assert.ok(!app.db.prepare("SELECT 1 FROM todo WHERE auto_kind = 'chaine_verif' AND auto_ref = ? AND status = 'open'").get(String(id)), 'la todo « À toi » est fermée');
       // Rien à corriger sur une étape verte.
       const refus = await app.api('POST', `/api/tasks/${id}/chaine/corriger`, { index: 0 });
       assert.equal(refus.status, 400);
@@ -694,10 +693,13 @@ function suiteChaineVerif(voulue) {
           await page.evaluate(() => loadTasks());
           return (await page.locator(`.task-chaine[data-chaine-task="${id}"] [data-chaine-corriger]`).count()) > 0;
         }, 'la carte propose de corriger');
-        assert.match(await carte.locator('[data-chaine-corriger]').getAttribute('class'), /btn-primary/, 'corriger passe devant');
         assert.equal((await carte.locator(`[data-chaine-relancer="${id}"]`).textContent()).trim(), 'Rejouer sans changement');
         // La frise de la session : les deux gestes, corriger en premier.
         const ligne = page.locator(`#taskList .task-row[data-task="${id}"]`);
+        /* UN SEUL BOUTON PRINCIPAL PAR CARTE, et c'est « corriger » : la frise et le bloc de la chaîne proposent le même
+           geste, la frise le porte en principal (c'est elle qui dit « à toi »), le bloc le garde en secondaire. */
+        await page.waitForFunction((n) => [...document.querySelectorAll(`#taskList .task-row[data-task="${n}"] .btn-primary`)].filter((b) => b.getClientRects().length).length === 1, id);
+        assert.equal(await ligne.locator('.btn-primary:visible').getAttribute('data-action'), 'chaine-corriger', 'corriger passe devant');
         assert.deepEqual(await ligne.locator('.frise-continuer').evaluateAll((bs) => bs.map((b) => b.dataset.action)), ['chaine-corriger', 'chaine']);
         // Celui de la frise ouvre la même fenêtre ; « Annuler » ne lance rien.
         await ligne.locator('.frise-continuer[data-action="chaine-corriger"]').dispatchEvent('click');
@@ -740,10 +742,11 @@ function suiteChaineVerif(voulue) {
         }, 'la carte propose la mise à jour');
         const bouton = carte.locator('[data-chaine-maj]');
         assert.equal((await bouton.textContent()).trim(), 'Mettre à jour avec main (1 commit) et relancer');
-        assert.match(await bouton.getAttribute('class'), /btn-primary/, 'la mise à jour passe devant');
         const ligne = page.locator(`#taskList .task-row[data-task="${id}"]`);
         assert.equal(await ligne.locator('.frise-continuer').first().getAttribute('data-action'), 'chaine-maj', 'la frise aussi, en premier');
-        assert.equal(await ligne.locator('.frise-continuer.btn-primary').count(), 1, 'un seul geste primaire');
+        // Un seul bouton principal sur toute la carte : celui de la frise ; le bloc de la chaîne porte le même geste en secondaire.
+        await page.waitForFunction((n) => [...document.querySelectorAll(`#taskList .task-row[data-task="${n}"] .btn-primary`)].filter((b) => b.getClientRects().length).length === 1, id);
+        assert.equal(await ligne.locator('.btn-primary:visible').getAttribute('data-action'), 'chaine-maj', 'la mise à jour passe devant');
         await bouton.click();
         await finie(id);
         await attendreServeur(async () => {
@@ -828,7 +831,7 @@ function suiteChaineVerif(voulue) {
         assert.equal(await ajout.count(), 0);
 
         // Rouverte : « Enregistrer et démarrer la chaîne » la lance.
-        await page.locator(`#taskList .task-row[data-task="${id}"] [data-tedit="${id}"]`).click();
+        await cliquerAction(page.locator(`#taskList .task-row[data-task="${id}"] [data-tedit="${id}"]`));
         await page.waitForSelector('#taskModal:not([hidden])');
         await page.locator(`#taskChaineList .task-chaine-pick[value="${vApp}"]:checked`).waitFor({ state: 'attached' });
         await page.locator('#taskSubmitChaine:not([disabled])').click();
@@ -838,7 +841,7 @@ function suiteChaineVerif(voulue) {
         assert.deepEqual(cotes('unitaires').slice(0, 2), ['base', 'head']);
 
         // Partie : l'édition n'offre plus de la démarrer.
-        await page.locator(`#taskList .task-row[data-task="${id}"] [data-tedit="${id}"]`).click();
+        await cliquerAction(page.locator(`#taskList .task-row[data-task="${id}"] [data-tedit="${id}"]`));
         await page.waitForSelector('#taskModal:not([hidden])');
         await page.locator(`#taskChaineList .task-chaine-pick[value="${vApp}"]:checked`).waitFor({ state: 'attached' });
         assert.equal(await page.locator('#taskSubmitChaine').isHidden(), true, 'chaîne déjà partie : pas de second démarrage');

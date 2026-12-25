@@ -560,7 +560,10 @@ function blocagesBruts(w, res, { staleDays = 7, seuilNote = 6 } = {}) {
       FROM task t JOIN task_target tt ON tt.task_id = t.id WHERE t.id IN (${enIn(tids)}) GROUP BY t.id HAVING q > 0 OR p > 0`).all(...tids)) {
       out.push({ type: r.q ? 'question' : 'plan', kind: 'task', id: r.id, titre: r.label || String(r.prompt || '').split('\n')[0].slice(0, 90) });
     }
-    for (const c of db.prepare(`SELECT task_id FROM verif_chaine WHERE status = 'attention' AND task_id IN (${enIn(tids)})`).all(...tids)) {
+    /* La chaîne ne bloque que tant qu'elle est sur la session : retirée (`verify_chain` vidé), son dernier état reste
+       en base mais n'est plus qu'histoire — comme pour la frise et la liste « à toi ». */
+    for (const c of db.prepare(`SELECT v.task_id FROM verif_chaine v JOIN task t ON t.id = v.task_id
+      WHERE v.status = 'attention' AND t.verify_chain IS NOT NULL AND v.task_id IN (${enIn(tids)})`).all(...tids)) {
       const tk = db.prepare('SELECT label, prompt FROM task WHERE id = ?').get(c.task_id) || {};
       out.push({ type: 'chaine', kind: 'task', id: c.task_id, titre: tk.label || String(tk.prompt || '').split('\n')[0].slice(0, 90) });
     }

@@ -58,7 +58,7 @@ describe('Menu Statistiques — les portes', { skip: dispo ? false : MSG_NAVIGAT
   const hash = () => page.evaluate(() => window.location.hash);
 
   test('« En attente » ouvre Reviews → À traiter, filtré sur ce projet', async () => {
-    await allerStats('flux');
+    await allerStats('qualite');
     await page.locator('#dashboard [data-stat-projet="grp/alpha"][data-stat-seg="to_review"]').click();
     await page.waitForSelector('#tab-review.active');
     await page.waitForFunction(() => document.querySelector('.segmented [data-seg="to_review"]').classList.contains('active'));
@@ -71,8 +71,9 @@ describe('Menu Statistiques — les portes', { skip: dispo ? false : MSG_NAVIGAT
   });
 
   test('« Pire » ouvre Reviews → Reviewées, filtré sur ce projet', async () => {
-    await allerStats('flux');
-    await page.locator('#dashboard [data-stat-projet="grp/beta"][data-stat-seg="reviewed"]').click();
+    await allerStats('qualite');
+    // Dans le tableau par projet : « Retouches », plus bas dans l'onglet, porte aussi des portes de dépôt.
+    await page.locator('#dashProjets [data-stat-projet="grp/beta"][data-stat-seg="reviewed"]').click();
     await page.waitForFunction(() => document.querySelector('.segmented [data-seg="reviewed"]').classList.contains('active'));
     assert.equal(await page.locator('#searchReview').inputValue(), 'grp/beta');
     await page.waitForFunction((attendu) => {

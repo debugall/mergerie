@@ -298,7 +298,7 @@ async function renderResolution(id, versions) {
   if (chips) {
     chips.innerHTML = ['blocker', 'major', 'minor', 'info']
       .filter((k) => parSev[k])
-      .map((k) => `<button type="button" class="chip${sevMasquees.has(k) ? '' : ' active'}" data-f-sev-chip="${k}"
+      .map((k) => `<button type="button" class="chip${sevMasquees.has(k) ? '' : ' active'}" aria-pressed="${sevMasquees.has(k) ? 'false' : 'true'}" data-f-sev-chip="${k}"
         title="${esc(tr('report.finding.chip-title'))}">${esc(tr((SEV[k] || SEV.minor).key))} <span class="muted">${parSev[k]}</span></button>`).join('')
       + (resolus ? `<label class="inline-check"><input type="checkbox" id="masquerResolus"${masquerResolus ? ' checked' : ''} />
         <span>${esc(tr('report.finding.hide-resolved', { n: resolus, count: resolus }))}</span></label>` : '')
@@ -413,7 +413,11 @@ function appliquerFiltreConstats() {
     const masque = sevMasquees.has(f.dataset.sev) || (masquerResolus && f.dataset.status === 'resolved');
     f.hidden = masque;
   });
-  $$('#findingsChips [data-f-sev-chip]').forEach((c) => c.classList.toggle('active', !sevMasquees.has(c.dataset.fSevChip)));
+  $$('#findingsChips [data-f-sev-chip]').forEach((c) => {
+    const actif = !sevMasquees.has(c.dataset.fSevChip);
+    c.classList.toggle('active', actif);
+    c.setAttribute('aria-pressed', String(actif));
+  });
 }
 /* Où se trouve le constat, écrit une fois : le prompt le cite pour que l'IA n'ait pas à le
    rechercher, et la phrase reste lisible quand la ligne manque. */
