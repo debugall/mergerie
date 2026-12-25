@@ -269,6 +269,25 @@ function atlSauvegardesHtml(d) {
     <p class="muted">${esc(tr('git.atelier.backups-note'))}</p></details>`;
 }
 
+/* L'EN-TÊTE DU DÉPÔT ET SES ONGLETS RESTENT EN HAUT quand on défile (git-atelier.css). Deux blocs collants, pas
+   un : les panneaux « Tirer », « Merger », opération en cours… s'ouvrent ENTRE eux et défilent, eux. L'en-tête passe
+   à la ligne sur un écran étroit : sa hauteur cale les onglets, et leur somme cale le volet de détail. Le rendu
+   remplace les deux blocs, d'où un observateur reposé à chaque fois. */
+let atlFigeObs = null;
+function atlCalerFige() {
+  const zone = $('#atlZone'); const tete = $('#atlCorps .atl-tete'); const barre = $('#atlCorps .atl-onglets-barre');
+  if (!zone || !tete || !barre) return;
+  const caler = () => {
+    zone.style.setProperty('--atl-tete-h', `${tete.offsetHeight}px`);
+    zone.style.setProperty('--atl-fige-h', `${tete.offsetHeight + barre.offsetHeight}px`);
+  };
+  caler();
+  if (!window.ResizeObserver) return;
+  if (atlFigeObs) atlFigeObs.disconnect();
+  atlFigeObs = new ResizeObserver(caler);
+  atlFigeObs.observe(tete); atlFigeObs.observe(barre);
+}
+
 function atlRendre() {
   const d = ATL.etat; const corps = $('#atlCorps'); if (!d || !corps) return;
   // Une relecture silencieuse (retour au sous-onglet, ouverture de la fenêtre) redessine tout : qui écrivait
@@ -280,7 +299,7 @@ function atlRendre() {
   if (ATL.onglet === 'sousmodules' && !d.sousModules) ATL.onglet = 'modifs';   // un dépôt sans sous-module n'a pas l'onglet
   const onglet = (cle, libelle, n) => `<button type="button" role="tab" data-atab="${cle}" class="${ATL.onglet === cle ? 'active' : ''}">${esc(libelle)}${n != null ? ` <span class="seg-count">${n}</span>` : ''}</button>`;
   corps.innerHTML = atlTeteHtml(d) + atlTirerHtml(d) + atlMergerHtml(d) + atlOperationHtml(d) + atlDetacheeHtml(d) + atlSauvegardesHtml(d)
-    + `<div class="segmented atl-onglets" role="tablist">
+    + `<div class="atl-onglets-barre"><div class="segmented atl-onglets" role="tablist">
       ${onglet('modifs', tr('git.atelier.tab.changes'), d.files.length)}
       ${onglet('fichiers', tr('git.atelier.tab.files'), null)}
       ${onglet('recherche', tr('git.atelier.tab.search'), null)}
@@ -290,8 +309,9 @@ function atlRendre() {
       ${onglet('chrono', tr('git.atelier.tab.timeline'), null)}
       ${onglet('historique', tr('git.atelier.tab.history'), null)}
       ${onglet('assistant', tr('git.atelier.tab.assistant'), null)}
-    </div>
+    </div></div>
     <div class="atl-grille" id="atlGrille"></div>`;
+  atlCalerFige();
   if (d.detached) wireCombo(corps, 'atl-retour', () => (ATL.etat.branches || []).map((b) => ({ value: b, label: b })));
   else wireCombo(corps, 'atl-branche-choix', atlBranchesOptions);
   if (ATL.mergerOuvert && !d.detached) wireCombo(corps, 'atl-merger-src', () => atlBranchesOptions().filter((o) => o.value !== `L:${d.branch}`));

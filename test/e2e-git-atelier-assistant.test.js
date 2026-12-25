@@ -77,6 +77,9 @@ describe('Git → Dépôt local → Assistant IA', { skip: dispo ? false : MSG_N
   test('le premier prompt : une session hors dépôt sur ce dossier, la réponse sous le texte tapé, le fichier dans Modifications', async () => {
     await ouvrirOnglet();
     assert.match(await page.locator('#atlIaFil').textContent(), /Aucune conversation/);
+    // L'assistant occupe toute la largeur de l'atelier, pas la seule colonne de gauche de sa grille.
+    const [large, grille] = await page.evaluate(() => [document.querySelector('#atlIa').getBoundingClientRect().width, document.querySelector('#atlGrille').getBoundingClientRect().width]);
+    assert.ok(large >= grille - 1, `assistant ${large}px pour une grille de ${grille}px`);
     assert.match(await page.locator('#atlIa .atl-ia-note').textContent(), new RegExp(dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     await envoyer('Ajoute un fichier de notes');
     await page.waitForFunction(() => /Tâche réalisée/.test((document.querySelector('#atlIaFil .atl-ia-tour:not(.is-encours) .atl-ia-rep') || {}).textContent || ''));
@@ -187,4 +190,32 @@ describe('Git → Dépôt local → Assistant IA', { skip: dispo ? false : MSG_N
   test('aucune erreur JavaScript', () => {
     assert.deepEqual(erreurs, []);
   });
+  /* FIGÉS : l'en-tête du dépôt et ses onglets en haut, la saisie et « Envoyer » en bas. Sur une fenêtre basse
+     la page dépasse l'écran ; où qu'on soit dans le défilement, les quatre restent dans la partie visible. */
+  test('en défilant, l’en-tête du dépôt et les onglets restent en haut, la saisie et « Envoyer » en bas', async () => {
+    await page.setViewportSize({ width: 1500, height: 700 });
+    try {
+      await ouvrirOnglet();
+      // Un fil long, comme après une vraie conversation : il prend sa hauteur maximale.
+      await page.evaluate(() => { document.querySelector('#atlIaFil').style.minHeight = '2000px'; });
+      const visibles = () => page.evaluate(() => {
+        const dans = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight + 1; };
+        return ['#atlCorps .atl-tete', '#atlCorps .atl-onglets', '#atlIaPrompt', '#atlIaForm button[type="submit"]'].filter((s) => !dans(s));
+      });
+      const defilable = await page.evaluate(() => document.scrollingElement.scrollHeight - window.innerHeight);
+      assert.ok(defilable > 100, `la page doit dépasser l’écran pour que le test prouve quelque chose (${defilable}px)`);
+      for (const y of [0, Math.round(defilable / 2), defilable]) {
+        await page.evaluate((v) => window.scrollTo(0, v), y);
+        await page.waitForFunction((v) => Math.abs(window.scrollY - v) <= 1, y);
+        assert.deepEqual(await visibles(), [], `hors de l’écran à ${y}px : ${JSON.stringify(await page.evaluate(() => ['#atlCorps .atl-tete', '#atlIa', '#atlIaForm'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [s, Math.round(r.top), Math.round(r.bottom)]; })))}`);
+      }
+      // L'en-tête ne recouvre pas les onglets, ni les onglets le haut du fil.
+      const [tete, onglets] = await page.evaluate(() => ['.atl-tete', '.atl-onglets-barre'].map((s) => { const r = document.querySelector(`#atlCorps ${s}`).getBoundingClientRect(); return [r.top, r.bottom]; }));
+      assert.ok(onglets[0] >= tete[1] - 1, `onglets (${onglets[0]}) sous l’en-tête (${tete[1]})`);
+    } finally {
+      await page.evaluate(() => { document.querySelector('#atlIaFil').style.minHeight = ''; window.scrollTo(0, 0); });
+      await page.setViewportSize({ width: 1500, height: 1000 });
+    }
+  });
+
 });

@@ -8,8 +8,15 @@
    la fenêtre « Dépôts locaux », qui défile elle-même. Fond opaque : ce qui passe dessous ne transparaît pas. Sa hauteur
    (`--atl-depots-h`, mesurée par atelier-depots.js : la barre passe à la ligne avec beaucoup de dépôts) cale le
    détail juste en dessous. */
-.atl-zone { --atl-haut: calc(var(--header-h, 56px) + var(--bandeaux-h, 0px)); }
-.atl-fenetre-corps .atl-zone { --atl-haut: -12px; }   /* le haut de la fenêtre, padding compris */
+.atl-zone { --atl-haut: calc(var(--header-h, 56px) + var(--bandeaux-h, 0px)); --atl-bas: var(--footer-h, 0px); }
+.atl-fenetre-corps .atl-zone { --atl-haut: -12px; --atl-bas: -12px; }   /* le haut et le bas de la fenêtre, padding compris */
+/* En plein écran, c'est le corps lui-même qui défile, sans la barre des dépôts au-dessus. */
+.atl-zone .atl-plein-ecran { --atl-haut: -16px; --atl-bas: -16px; --atl-depots-h: 0px; }
+/* L'en-tête du dépôt (branche, tirer, pousser) et ses onglets restent en haut, sous la barre des dépôts : on change
+   de vue ou on pousse sans remonter. Hauteurs mesurées par `atlCalerFige` (atelier.js). */
+.atl-zone .atl-tete { position: sticky; top: calc(var(--atl-haut) + var(--atl-depots-h, 0px)); z-index: calc(var(--z-entete) - 2); box-shadow: 0 0 0 4px var(--bg); }
+.atl-onglets-barre { position: sticky; top: calc(var(--atl-haut) + var(--atl-depots-h, 0px) + var(--atl-tete-h, 0px)); z-index: calc(var(--z-entete) - 3); background: var(--bg); padding: 8px 0; }
+.atl-onglets-barre .atl-onglets { margin: 0; }
 .atl-depots {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; padding: 6px 0;
   position: sticky; top: var(--atl-haut); z-index: calc(var(--z-entete) - 1); background: var(--bg);
@@ -64,10 +71,10 @@
 .atl-plein { grid-column: 1 / -1; }
 .atl-liste, .atl-detail { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 10px 12px; min-width: 0; }
 .atl-detail {
-  position: sticky; top: calc(var(--atl-haut) + var(--atl-depots-h, 0px) + 8px); overflow: auto;
-  max-height: calc(100vh - var(--atl-haut) - var(--atl-depots-h, 0px) - var(--footer-h, 0px) - 24px);
+  position: sticky; top: calc(var(--atl-haut) + var(--atl-depots-h, 0px) + var(--atl-fige-h, 0px)); overflow: auto;
+  max-height: calc(100vh - var(--atl-haut) - var(--atl-depots-h, 0px) - var(--atl-fige-h, 0px) - var(--footer-h, 0px) - 16px);
 }
-.atl-fenetre-corps .atl-detail { max-height: calc(100vh - 4vh - 80px - var(--atl-depots-h, 0px)); }
+.atl-fenetre-corps .atl-detail { max-height: calc(100vh - 4vh - 72px - var(--atl-depots-h, 0px) - var(--atl-fige-h, 0px)); }
 .atl-vide { padding: 12px 0; margin: 0; }
 
 .atl-barre { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -276,7 +283,8 @@
 .atl-sm-form .combo { flex: 0 1 320px; }
 
 /* ===== Onglet Assistant : un fil de conversation, la sortie de l'agent en direct, une zone de saisie. ===== */
-.atl-ia { display: flex; flex-direction: column; gap: 10px; max-width: var(--w-lecture); }
+/* Seul dans la grille à deux colonnes de l'atelier : il les prend toutes les deux. */
+.atl-ia { display: flex; flex-direction: column; gap: 10px; grid-column: 1 / -1; min-width: 0; }
 .atl-ia-barre { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .atl-ia-note { margin: 0; font-size: var(--fs-xs); }
 .atl-ia-fil { display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
@@ -286,7 +294,8 @@
 .atl-ia-envoye summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); }
 .atl-ia-envoye pre, .atl-ia-direct { margin: 0; max-height: 240px; overflow: auto; padding: 8px 10px; border-radius: var(--r-sm); background: var(--code-bg); color: var(--code-text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-xs); white-space: pre-wrap; word-break: break-word; }
 .atl-ia-attente { font-size: var(--fs-xs); }
-.atl-ia-saisie { display: flex; flex-direction: column; gap: 6px; }
+/* La saisie et « Envoyer » restent en bas de l'écran, quelle que soit la longueur du fil. */
+.atl-ia-saisie { display: flex; flex-direction: column; gap: 6px; position: sticky; bottom: var(--atl-bas, 0px); z-index: 1; background: var(--bg); padding: 6px 0 8px; }
 .atl-ia-saisie textarea { width: 100%; resize: vertical; font: inherit; }
 .atl-ia-gestes { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .atl-ia-astuce { margin-right: auto; font-size: var(--fs-xs); }
