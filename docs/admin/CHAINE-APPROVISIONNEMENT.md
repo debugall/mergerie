@@ -55,7 +55,7 @@ d'homologation.
   `src/core/tlsnonsur.js`, `src/core/installation.js`, `src/app/middleware/jeton-local.js`, `src/agent/git-garde*.js`,
   `src/agent/conformite.js`, `src/agent/preuve-copilot.js`, `src/agent/policy.js`, `src/verify/isolation.js`,
   `src/verify/relais-reseau.js`, `src/data/audit*.js`, `docs/admin/`, `scripts/publish-npm.sh`,
-  `scripts/chaine-approvisionnement.js`, `scripts/homologation.js`, `.github/workflows/`, `.github/CODEOWNERS`,
+  `scripts/chaine-approvisionnement.js`, `scripts/homologation.js`, `.github/workflows/`, `.github/allowed_signers`, `.github/CODEOWNERS`,
   `.gitlab/CODEOWNERS` (`npm run check:docs` échoue si les deux fichiers ou cette liste divergent). **Limite** : sur
   GitLab gratuit, l'approbation obligatoire des propriétaires du code est une fonction Premium — le fichier y est
   déclaratif ; elle s'applique sur GitHub (règle « Require review from Code Owners »). Avec un seul mainteneur,

@@ -50,7 +50,12 @@ etiquette_signee() {
   [ "$CI_MODE" = 1 ] && { git fetch --quiet --force origin "refs/tags/v$VERSION:refs/tags/v$VERSION" || fail "impossible de relire l'étiquette v$VERSION sur origin"; }
   [ "$(git cat-file -t "refs/tags/v$VERSION" 2>/dev/null)" = tag ] || fail "v$VERSION n'est pas une étiquette annotée et signée (git tag -s)"
   [ "$(git rev-parse "refs/tags/v$VERSION^{commit}")" = "$(git rev-parse HEAD)" ] || fail "l'étiquette v$VERSION ne désigne pas HEAD"
-  git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$PWD/.github/allowed_signers" verify-tag "v$VERSION" \
+  # Une signature SSH, et rien d'autre : git choisit son vérificateur d'après l'en-tête de la signature — une
+  # étiquette signée en PGP ou X.509 serait jugée par gpg et le trousseau de la machine, pas par allowed_signers.
+  git cat-file tag "refs/tags/v$VERSION" | grep -q '^-----BEGIN SSH SIGNATURE-----$' || fail "l'étiquette v$VERSION ne porte pas de signature SSH"
+  if git cat-file tag "refs/tags/v$VERSION" | grep -Eq '^-----BEGIN (PGP|SIGNED) '; then fail "l'étiquette v$VERSION porte une signature d'un autre format que SSH"; fi
+  git -c gpg.format=ssh -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false \
+    -c gpg.ssh.allowedSignersFile="$PWD/.github/allowed_signers" verify-tag "v$VERSION" \
     || fail "l'étiquette v$VERSION n'est pas signée par une clé de .github/allowed_signers"
 }
 integrite_du_dossier() {
