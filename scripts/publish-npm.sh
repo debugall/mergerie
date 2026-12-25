@@ -43,6 +43,16 @@ arbre_exact() {
   EN_TROP=$(git ls-files --others -- $EMBARQUES)
   [ -z "$EN_TROP" ] || fail "$1 : fichiers hors du commit qui partiraient dans l'archive : $EN_TROP"
 }
+# Une version vient du mainteneur ou ne part pas : l'étiquette doit être SIGNÉE par une clé de
+# .github/allowed_signers (signature SSH de git). L'objet étiquette est relu sur origin d'abord : sur un push
+# d'étiquette, actions/checkout peut ne garder qu'une référence légère vers le commit, qui n'a rien à vérifier.
+etiquette_signee() {
+  [ "$CI_MODE" = 1 ] && { git fetch --quiet --force origin "refs/tags/v$VERSION:refs/tags/v$VERSION" || fail "impossible de relire l'étiquette v$VERSION sur origin"; }
+  [ "$(git cat-file -t "refs/tags/v$VERSION" 2>/dev/null)" = tag ] || fail "v$VERSION n'est pas une étiquette annotée et signée (git tag -s)"
+  [ "$(git rev-parse "refs/tags/v$VERSION^{commit}")" = "$(git rev-parse HEAD)" ] || fail "l'étiquette v$VERSION ne désigne pas HEAD"
+  git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$PWD/.github/allowed_signers" verify-tag "v$VERSION" \
+    || fail "l'étiquette v$VERSION n'est pas signée par une clé de .github/allowed_signers"
+}
 integrite_du_dossier() {
   npm pack --dry-run --json --ignore-scripts 2>/dev/null | node -e 'let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => { console.log(JSON.parse(s)[0].integrity || ""); })'
 }
@@ -58,6 +68,7 @@ if [ "$CI_MODE" = 1 ]; then
   git fetch --quiet origin main || fail "impossible de lire main sur origin"
   git merge-base --is-ancestor HEAD FETCH_HEAD || fail "le commit étiqueté n'est pas dans main : on ne publie que ce qui y est mergé"
   arbre_exact "à l'arrivée"
+  etiquette_signee
   # La publication de confiance demande npm 11.5.1 au moins (docs.npmjs.com/trusted-publishers). Les deux jobs
   # tournent sous le même Node et le même npm : c'est ce qui rend leurs archives comparables octet pour octet.
   node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)" \
@@ -71,6 +82,7 @@ elif [ "$PUBLISH" = 1 ]; then
   NON_SUIVIS=$(git ls-files --others --exclude-standard -- $EMBARQUES)
   [ -z "$NON_SUIVIS" ] || fail "fichiers non suivis qui partiraient dans l'archive : $NON_SUIVIS"
   git describe --tags --exact-match >/dev/null 2>&1 || fail "HEAD n'est pas tagué : la release (vX.Y.Z) vient avant la publication"
+  etiquette_signee
   npm whoami >/dev/null 2>&1 || fail "pas connecté au registre : npm login d'abord (compte npmjs.com avec 2FA)"
 fi
 

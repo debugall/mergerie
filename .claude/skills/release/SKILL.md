@@ -11,6 +11,9 @@ procédure réelle du dépôt, pas une recette générique.
 ## Contraintes du projet à ne jamais enfreindre
 
 - **Ne jamais pousser.** L'utilisateur pousse lui-même, y compris `main` et le tag.
+- **Étiquette de version signée** (`git tag -s`, jamais `-a`) et commits signés par la clé SSH du dépôt
+  (`commit.gpgsign`, réglé en local : rien à ajouter à la commande). Si la signature échoue, s'arrêter et le dire —
+  ne jamais contourner par `--no-gpg-sign` ni par une étiquette non signée.
 - **Commits signés DCO** : toujours `git commit -s`. Message **d'une seule ligne, en anglais**,
   sans `Co-Authored-By`.
 - **GitLab `gitlab.com/amady/mergerie` est la source de vérité** (remote `origin`).
@@ -118,7 +121,8 @@ Commiter le tout en une fois : `git commit -s -m "Prepare release X.Y.Z"`.
 ```bash
 git checkout main
 git merge --no-ff develop -m "Release X.Y.Z"
-git tag -a vX.Y.Z -m "X.Y.Z"
+git tag -s vX.Y.Z -m "X.Y.Z"          # SIGNÉE (clé SSH du mainteneur) : la publication refuse une étiquette qui ne l'est pas
+git verify-tag vX.Y.Z                 # doit répondre « Good "git" signature »
 git checkout develop
 ```
 

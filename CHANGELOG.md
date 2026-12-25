@@ -17,6 +17,9 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+### Security
+- **Release tags and commits are signed.** From this version on, each release tag is signed with the maintainer's SSH key, published in the repository (`.github/allowed_signers`): `git verify-tag` proves a version comes from the maintainer, on GitLab and on the GitHub mirror alike. The npm publication refuses a tag that is not signed.
+
 ## [4.5.0] - 2026-12-25
 
 ### Changed
