@@ -18,5 +18,6 @@
 /scripts/chaine-approvisionnement.js  @amady
 /scripts/homologation.js              @amady
 /.github/workflows/                   @amady
+/.github/allowed_signers              @amady
 /.github/CODEOWNERS                   @amady
 /.gitlab/CODEOWNERS                   @amady

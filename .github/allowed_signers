@@ -1,0 +1,4 @@
+# Clés qui signent les commits et les étiquettes de version de Mergerie (signature SSH de git).
+# Vérifier une version :  git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag vX.Y.Z
+# Format : man ssh-keygen, section ALLOWED SIGNERS.
+amady@mergerie.dev namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII3ryNLvsqKwEUUG21hyIR9lAA5iy8QCf4yYo/YS2jSz

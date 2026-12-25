@@ -55,7 +55,7 @@ d'homologation.
   `src/core/tlsnonsur.js`, `src/core/installation.js`, `src/app/middleware/jeton-local.js`, `src/agent/git-garde*.js`,
   `src/agent/conformite.js`, `src/agent/preuve-copilot.js`, `src/agent/policy.js`, `src/verify/isolation.js`,
   `src/verify/relais-reseau.js`, `src/data/audit*.js`, `docs/admin/`, `scripts/publish-npm.sh`,
-  `scripts/chaine-approvisionnement.js`, `scripts/homologation.js`, `.github/workflows/`, `.github/CODEOWNERS`,
+  `scripts/chaine-approvisionnement.js`, `scripts/homologation.js`, `.github/workflows/`, `.github/allowed_signers`, `.github/CODEOWNERS`,
   `.gitlab/CODEOWNERS` (`npm run check:docs` échoue si les deux fichiers ou cette liste divergent). **Limite** : sur
   GitLab gratuit, l'approbation obligatoire des propriétaires du code est une fonction Premium — le fichier y est
   déclaratif ; elle s'applique sur GitHub (règle « Require review from Code Owners »). Avec un seul mainteneur,
@@ -67,7 +67,14 @@ ne publie pas.
 
 **Une version ordinaire, dans l'ordre** :
 1. `develop` → `main` par demande de fusion, CI verte, approbation.
-2. Étiquette **signée** sur ce commit : `git tag -s v<version>` ; la DSI vérifie par `git tag -v v<version>`.
+2. Étiquette **signée** sur ce commit : `git tag -s v<version>` (signature SSH de git, clé du mainteneur). La clé
+   publique est dans le dépôt, `.github/allowed_signers` ; la DSI vérifie hors ligne, sans se fier à une forge :
+   `git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag v<version>`. La publication refuse une
+   étiquette non signée ou signée par une autre clé (`scripts/publish-npm.sh`, dans les deux jobs et à la main).
+   **Depuis quand** : la 4.5.1. Les étiquettes jusqu'à `v4.5.0` comprise sont annotées mais
+   **non signées**, comme tous les commits antérieurs au 25 déc. 2026 ; elles ne sont pas re-signées (ce serait
+   déplacer des étiquettes publiées, ou réécrire l'historique). Les commits sont signés par la même clé depuis
+   cette date.
 3. L'étiquette poussée déclenche `.github/workflows/publish.yml` sur le miroir GitHub ; le mainteneur approuve le
    job (environnement `npm`). Deux jobs : `verify` (`scripts/publish-npm.sh --ci-verifier` : rapport de chaîne,
    essai réel de l'archive) puis `publish` (`--ci-publier` : publication de confiance avec attestation de
@@ -137,7 +144,8 @@ la release est marquée retirée.
   manuelle pour qu'aucun jeton de publication ne vive dans la CI ; la publication de confiance tient cette exigence
   (OIDC, aucun jeton) et apporte l'attestation. Effectif à partir de la version qui suit la 4.4.0 : les versions
   jusqu'à la 4.4.0 comprise ont été publiées à la main, sans attestation ni `gitHead`, et ne peuvent pas en
-  recevoir après coup — pour elles, l'étiquette signée, le rapport et `--verifier-publie` restent les preuves.
+  recevoir après coup — pour elles, l'étiquette (non signée jusqu'à `v4.5.0`), le rapport et `--verifier-publie`
+  restent les preuves.
   **Risque résiduel** : la publication part du miroir GitHub ; qui peut y pousser une étiquette `v*` sur un commit
   de `main` peut demander une publication — l'approbation de l'environnement `npm` l'arrête, et l'attestation dit
   de quel commit sort l'archive.

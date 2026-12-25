@@ -24,6 +24,11 @@
    ligne, cases, liste et bouton ne se repliaient pas : le texte, seul à pouvoir rétrécir, tombait à
    un mot par ligne et les contrôles le recouvraient. */
 .step:has(.onboard-outils) { flex-wrap: wrap; }
+/* LA PROPOSITION (le coffre) : une ligne de l'assistant sans numéro, en retrait des étapes — un cadenas, un trait
+   en pointillé. Ses deux boutons passent sous le texte quand la place manque. */
+.step-conseil { flex-wrap: wrap; background: transparent; border-style: dashed; }
+.step-conseil .step-n { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.step-actions { display: inline-flex; flex-wrap: wrap; gap: var(--s-2); }
 .onboard-outils { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4);
   padding-left: calc(26px + var(--s-3)); font-size: var(--fs-sm); color: var(--text); }
 .onboard-outils .inline-check { display: inline-flex; margin: 0; }

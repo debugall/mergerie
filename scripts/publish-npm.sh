@@ -43,6 +43,21 @@ arbre_exact() {
   EN_TROP=$(git ls-files --others -- $EMBARQUES)
   [ -z "$EN_TROP" ] || fail "$1 : fichiers hors du commit qui partiraient dans l'archive : $EN_TROP"
 }
+# Une version vient du mainteneur ou ne part pas : l'étiquette doit être SIGNÉE par une clé de
+# .github/allowed_signers (signature SSH de git). L'objet étiquette est relu sur origin d'abord : sur un push
+# d'étiquette, actions/checkout peut ne garder qu'une référence légère vers le commit, qui n'a rien à vérifier.
+etiquette_signee() {
+  [ "$CI_MODE" = 1 ] && { git fetch --quiet --force origin "refs/tags/v$VERSION:refs/tags/v$VERSION" || fail "impossible de relire l'étiquette v$VERSION sur origin"; }
+  [ "$(git cat-file -t "refs/tags/v$VERSION" 2>/dev/null)" = tag ] || fail "v$VERSION n'est pas une étiquette annotée et signée (git tag -s)"
+  [ "$(git rev-parse "refs/tags/v$VERSION^{commit}")" = "$(git rev-parse HEAD)" ] || fail "l'étiquette v$VERSION ne désigne pas HEAD"
+  # Une signature SSH, et rien d'autre : git choisit son vérificateur d'après l'en-tête de la signature — une
+  # étiquette signée en PGP ou X.509 serait jugée par gpg et le trousseau de la machine, pas par allowed_signers.
+  git cat-file tag "refs/tags/v$VERSION" | grep -q '^-----BEGIN SSH SIGNATURE-----$' || fail "l'étiquette v$VERSION ne porte pas de signature SSH"
+  if git cat-file tag "refs/tags/v$VERSION" | grep -Eq '^-----BEGIN (PGP|SIGNED) '; then fail "l'étiquette v$VERSION porte une signature d'un autre format que SSH"; fi
+  git -c gpg.format=ssh -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false \
+    -c gpg.ssh.allowedSignersFile="$PWD/.github/allowed_signers" verify-tag "v$VERSION" \
+    || fail "l'étiquette v$VERSION n'est pas signée par une clé de .github/allowed_signers"
+}
 integrite_du_dossier() {
   npm pack --dry-run --json --ignore-scripts 2>/dev/null | node -e 'let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => { console.log(JSON.parse(s)[0].integrity || ""); })'
 }
@@ -58,6 +73,7 @@ if [ "$CI_MODE" = 1 ]; then
   git fetch --quiet origin main || fail "impossible de lire main sur origin"
   git merge-base --is-ancestor HEAD FETCH_HEAD || fail "le commit étiqueté n'est pas dans main : on ne publie que ce qui y est mergé"
   arbre_exact "à l'arrivée"
+  etiquette_signee
   # La publication de confiance demande npm 11.5.1 au moins (docs.npmjs.com/trusted-publishers). Les deux jobs
   # tournent sous le même Node et le même npm : c'est ce qui rend leurs archives comparables octet pour octet.
   node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)" \
@@ -71,6 +87,7 @@ elif [ "$PUBLISH" = 1 ]; then
   NON_SUIVIS=$(git ls-files --others --exclude-standard -- $EMBARQUES)
   [ -z "$NON_SUIVIS" ] || fail "fichiers non suivis qui partiraient dans l'archive : $NON_SUIVIS"
   git describe --tags --exact-match >/dev/null 2>&1 || fail "HEAD n'est pas tagué : la release (vX.Y.Z) vient avant la publication"
+  etiquette_signee
   npm whoami >/dev/null 2>&1 || fail "pas connecté au registre : npm login d'abord (compte npmjs.com avec 2FA)"
 fi
 
@@ -85,13 +102,15 @@ if [ "$CI_PUBLIER" = 1 ]; then
   # Depuis le DOSSIER (c'est ce qui fait écrire `gitHead`, le commit, dans la fiche du registre), sans script de
   # cycle de vie. npm échange le jeton OIDC du workflow et attache l'attestation de provenance.
   npm publish --ignore-scripts
-  # Le registre écrit plus vite qu'il ne relit (voir plus bas) : on lui laisse le temps, puis on compare.
+  # Le registre écrit plus vite qu'il ne relit (voir plus bas), et une version attestée est d'abord « being
+  # processed » : la 4.5.0 a mis plus d'une minute à être relisible, le job a fini vert SANS avoir comparé. On lui
+  # laisse dix minutes ; la comparaison est la raison d'être de cette étape.
   SERVIE=""
   i=0
-  while [ $i -lt 20 ]; do
+  while [ $i -lt 60 ]; do
     SERVIE=$(npm view "$NAME@$VERSION" dist.integrity --prefer-online 2>/dev/null || true)
     [ -n "$SERVIE" ] && break
-    i=$((i + 1)); sleep 3
+    i=$((i + 1)); sleep 10
   done
   echo "publié : $VERSION — https://www.npmjs.com/package/$NAME"
   if [ -z "$SERVIE" ]; then

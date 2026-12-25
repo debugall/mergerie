@@ -3403,7 +3403,7 @@ reset) ·
 **Notifications** (a dedicated sub-tab, see below) ·
 **Shared data** (the git repository a team uses to share its accumulated settings, templates and
 rules — see *Sharing with a team* below) ·
-**Security** (the **token vault**: “Protect the tokens in a vault” asks for a master password, typed twice —
+**Security** (the **token vault**, also offered by the start-up assistant once the forge is connected: “Protect the tokens in a vault” asks for a master password, typed twice —
 eight characters at least —, then encrypts the GitLab, GitHub, Jira, Confluence tokens **and** the plugin
 secrets, and removes them from the database in plain text, down to the bytes of the file. From then on,
 Mergerie opens on a **sign-in page** at every start: the API stays closed and nothing runs in the
@@ -3510,7 +3510,7 @@ else**: no search, no dialog, no open report, because a stale state is worse tha
 found, timeout, network — including **“Mergerie is not responding”** with a *Try again* button when the
 server is down) · a **five-step start-up assistant** (agent, forge — GitLab or GitHub —, repositories, what your
 team uses, first fetch) as long as the connection and the repositories are not configured, **with the steps
-ticked off as you go**, and as long as nothing is configured that is the screen the app opens on (the morning brief takes over from the next day) · every form field carries an
+ticked off as you go** — once the forge is connected, an unnumbered line offers to **encrypt the tokens** (“Encrypt my tokens” opens the vault in Settings → Security, its form already open; “Later” removes the line, blocking nothing) —, and as long as nothing is configured that is the screen the app opens on (the morning brief takes over from the next day) · every form field carries an
 **i icon** whose hover (or keyboard focus) explains what it is for · **no counter is shown before its
 data**: a skeleton while it loads, never a “0” that would read as “nothing to review”.
 

@@ -11,6 +11,9 @@ procédure réelle du dépôt, pas une recette générique.
 ## Contraintes du projet à ne jamais enfreindre
 
 - **Ne jamais pousser.** L'utilisateur pousse lui-même, y compris `main` et le tag.
+- **Étiquette de version signée** (`git tag -s`, jamais `-a`) et commits signés par la clé SSH du dépôt
+  (`commit.gpgsign`, réglé en local : rien à ajouter à la commande). Si la signature échoue, s'arrêter et le dire —
+  ne jamais contourner par `--no-gpg-sign` ni par une étiquette non signée.
 - **Commits signés DCO** : toujours `git commit -s`. Message **d'une seule ligne, en anglais**,
   sans `Co-Authored-By`.
 - **GitLab `gitlab.com/amady/mergerie` est la source de vérité** (remote `origin`).
@@ -90,9 +93,15 @@ Le flag est indispensable : `npm version` créerait sinon un commit et un tag no
 
 ```bash
 npm run check     # garde-fous front + parité i18n
-npm test          # doit être vert en totalité
+npm test          # SEULEMENT si du code n'est pas encore passé par la CI (voir ci-dessous)
 scripts/test-plugins.sh   # les plugins voisins : ils n'ont pas de CI, c'est leur seul filet
 ```
+
+**La suite complète, c'est la CI qui la juge.** Si le dernier commit de code de `develop` est poussé et vert sur
+GitHub Actions (`gh run list -R debugall/mergerie --workflow ci.yml --limit 3`), on s'appuie sur ce résultat : le
+runner à 2 cœurs est plus strict que le poste, et la suite locale coûte 30 minutes pour ne rien apprendre de plus.
+On ne relance `npm test` en local que si du code a changé depuis ce commit vert — un numéro de version, le
+CHANGELOG ou de la documentation n'en sont pas. Dire dans le compte rendu sur quel commit la CI était verte.
 
 `scripts/test-plugins.sh` lance, pour chaque dossier voisin qui porte un `plugin.json` (liste affichée au début),
 `npm test` puis `npm run test:e2e` contre CE Mergerie, et échoue sur une mise de côté dont la raison n'est pas
@@ -118,7 +127,8 @@ Commiter le tout en une fois : `git commit -s -m "Prepare release X.Y.Z"`.
 ```bash
 git checkout main
 git merge --no-ff develop -m "Release X.Y.Z"
-git tag -a vX.Y.Z -m "X.Y.Z"
+git tag -s vX.Y.Z -m "X.Y.Z"          # SIGNÉE (clé SSH du mainteneur) : la publication refuse une étiquette qui ne l'est pas
+git verify-tag vX.Y.Z                 # doit répondre « Good "git" signature »
 git checkout develop
 ```
 

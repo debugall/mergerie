@@ -54,6 +54,13 @@ memory only — with optional TOTP two-factor authentication, and Mergerie serve
 until it is entered. It protects copies of the data folder (backups, stolen disk), not a session already
 compromised under the same account.
 
+**Releases are signed and attested.** From version 4.5.1, each release tag is signed with the
+maintainer's SSH key, and so are the commits; the public key is in the repository
+(`.github/allowed_signers`), so anyone can check a version offline, without trusting a forge:
+`git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag vX.Y.Z`. The npm package is published
+from CI with a provenance attestation tying it to that tagged commit (`npm audit signatures`); the publish
+job refuses a tag that is not signed by that key. Tags up to `v4.5.0` and earlier commits are not signed.
+
 The full trust model — access, approval, agent permissions and their limits, prompt injection, verifiers,
 secrets, no-shell execution, targeted guards, served files, destructive operations — is documented in the
 **[security section of the guide](./docs/guide.en.md#security)** (also
