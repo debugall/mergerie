@@ -93,9 +93,15 @@ Le flag est indispensable : `npm version` créerait sinon un commit et un tag no
 
 ```bash
 npm run check     # garde-fous front + parité i18n
-npm test          # doit être vert en totalité
+npm test          # SEULEMENT si du code n'est pas encore passé par la CI (voir ci-dessous)
 scripts/test-plugins.sh   # les plugins voisins : ils n'ont pas de CI, c'est leur seul filet
 ```
+
+**La suite complète, c'est la CI qui la juge.** Si le dernier commit de code de `develop` est poussé et vert sur
+GitHub Actions (`gh run list -R debugall/mergerie --workflow ci.yml --limit 3`), on s'appuie sur ce résultat : le
+runner à 2 cœurs est plus strict que le poste, et la suite locale coûte 30 minutes pour ne rien apprendre de plus.
+On ne relance `npm test` en local que si du code a changé depuis ce commit vert — un numéro de version, le
+CHANGELOG ou de la documentation n'en sont pas. Dire dans le compte rendu sur quel commit la CI était verte.
 
 `scripts/test-plugins.sh` lance, pour chaque dossier voisin qui porte un `plugin.json` (liste affichée au début),
 `npm test` puis `npm run test:e2e` contre CE Mergerie, et échoue sur une mise de côté dont la raison n'est pas

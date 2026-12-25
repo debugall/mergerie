@@ -71,7 +71,7 @@ ne publie pas.
    publique est dans le dépôt, `.github/allowed_signers` ; la DSI vérifie hors ligne, sans se fier à une forge :
    `git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag v<version>`. La publication refuse une
    étiquette non signée ou signée par une autre clé (`scripts/publish-npm.sh`, dans les deux jobs et à la main).
-   **Depuis quand** : la version qui suit la 4.5.0. Les étiquettes jusqu'à `v4.5.0` comprise sont annotées mais
+   **Depuis quand** : la 4.5.1. Les étiquettes jusqu'à `v4.5.0` comprise sont annotées mais
    **non signées**, comme tous les commits antérieurs au 25 déc. 2026 ; elles ne sont pas re-signées (ce serait
    déplacer des étiquettes publiées, ou réécrire l'historique). Les commits sont signés par la même clé depuis
    cette date.

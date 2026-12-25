@@ -17,6 +17,8 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+## [4.5.1] - 2026-12-25
+
 ### Security
 - **The start-up assistant offers to encrypt your tokens.** As soon as the forge is connected, a line says the tokens are stored in clear on this machine and opens the vault (Settings → Security) with its form ready; “Later” dismisses it. Optional: the vault asks for its master password at every start.
 - **Release tags and commits are signed.** From this version on, each release tag is signed with the maintainer's SSH key, published in the repository (`.github/allowed_signers`): `git verify-tag` proves a version comes from the maintainer, on GitLab and on the GitHub mirror alike. The npm publication refuses a tag that is not signed.
@@ -435,7 +437,8 @@ belongs in the guide (`docs/guide.*.md`).
 - **Code viewer: a pending remark's buttons stay in view.** A draft remark of a full paragraph did not wrap under its line of code, so `Edit` and `Delete`, aligned to the right, went off the panel and had to be fetched with the horizontal scroll. The text now wraps, and `Edit` opens an editor as wide as the one for a new comment instead of a twenty-column textarea to enlarge every time. The amber mark of a pending remark, and the handle to reorder todos, had left with the Jenkins plugin when it was extracted: without that plugin a draft looked like a published comment, and with it the editor shrank to a few words wide. Both are back in the core.
 - **Git → Actions: a branch or tag name wraps in the list to delete.** The list is a narrow column and a long name was cut with an ellipsis, which does not tell two sibling branches apart. It now wraps over several lines, in full.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v4.5.0...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.5.1...HEAD
+[4.5.1]: https://github.com/debugall/mergerie/compare/v4.5.0...v4.5.1
 [4.5.0]: https://github.com/debugall/mergerie/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/debugall/mergerie/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/debugall/mergerie/compare/v4.2.0...v4.3.0

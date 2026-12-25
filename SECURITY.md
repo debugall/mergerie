@@ -54,7 +54,7 @@ memory only — with optional TOTP two-factor authentication, and Mergerie serve
 until it is entered. It protects copies of the data folder (backups, stolen disk), not a session already
 compromised under the same account.
 
-**Releases are signed and attested.** From the version after 4.5.0, each release tag is signed with the
+**Releases are signed and attested.** From version 4.5.1, each release tag is signed with the
 maintainer's SSH key, and so are the commits; the public key is in the repository
 (`.github/allowed_signers`), so anyone can check a version offline, without trusting a forge:
 `git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag vX.Y.Z`. The npm package is published
