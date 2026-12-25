@@ -1,0 +1,65 @@
+name: Publish
+
+# LA PUBLICATION NPM, DEPUIS LA CI — pour que chaque version soit liée à un commit VÉRIFIABLE.
+#
+# Publiée depuis un poste, une archive n'a ni attestation de provenance ni `gitHead` : rien ne prouve qu'elle sort du
+# commit étiqueté. Ici, npm échange le jeton OIDC de CE workflow (« publication de confiance »,
+# docs.npmjs.com/trusted-publishers) : aucun jeton npm n'est stocké, ni dans le dépôt ni dans ses secrets, et le
+# registre attache lui-même l'attestation — `npm audit signatures` la vérifie chez qui installe.
+#
+# Ce qui déclenche : l'arrivée d'une étiquette vX.Y.Z (poussée sur GitLab, recopiée ici par le miroir).
+# Ce qui retient : l'environnement `npm`, dont le mainteneur est l'approbateur — il remplace le code à usage unique de
+# la publication manuelle. Rien ne part sans ce clic.
+#
+# À régler UNE FOIS, hors de ce fichier (voir docs/admin/CHAINE-APPROVISIONNEMENT.md § Publication) :
+#   - GitHub → Settings → Environments → `npm` : « Required reviewers », et « Deployment branches and tags » limité à `v*` ;
+#   - npmjs.com → le paquet → Settings → Trusted publisher : GitHub Actions, `debugall` / `mergerie`, workflow
+#     `publish.yml`, environnement `npm` — puis « Require two-factor authentication and disallow tokens ».
+# Renommer ce fichier ou l'environnement casse la publication : npm compare les deux noms, à la lettre.
+
+on:
+  push:
+    tags: ['v*']
+
+# Par défaut le jeton du workflow ne sait que LIRE le dépôt ; le job ajoute le seul droit qu'il lui faut.
+permissions:
+  contents: read
+
+# Deux étiquettes poussées coup sur coup ne publient pas en parallèle.
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Un fork qui recopie ce fichier ne tente rien : npm le refuserait, autant ne pas lancer.
+    if: github.repository == 'debugall/mergerie'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write   # le jeton OIDC que npm échange — rien d'autre
+    steps:
+      # Actions épinglées par SHA de commit (un tag se déplace ; un SHA, non). Historique complet : le script vérifie
+      # que le commit étiqueté est dans main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Node 24 : son npm (11.x) sait faire la publication de confiance, qui demande npm ≥ 11.5.1 et Node ≥ 22.14 —
+      # le script le revérifie. PAS de cache : une publication ne part pas d'un cache qu'un autre job a pu écrire.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - run: npm ci
+      # Tout est dans le script, le même qu'à la main : étiquette = version de package.json, commit dans main,
+      # `npm run check`, SBOM et audit, contenu de l'archive, essai réel `npx mergerie demo`, preuve que ce qui part
+      # est l'archive essayée, `npm publish`, puis relecture de l'intégrité servie par le registre.
+      - name: Check, try and publish
+        run: sh scripts/publish-npm.sh --ci
+      # Le rapport de la chaîne d'approvisionnement (SBOM, audit, SHA-256, intégrité publiée) dans le journal du job.
+      - name: Supply-chain report
+        if: always()
+        run: cat dist/chaine/*/rapport.json dist/chaine/*/publie.json 2>/dev/null || true

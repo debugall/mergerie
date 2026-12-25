@@ -4,7 +4,12 @@
 #   sh scripts/publish-npm.sh             contrôles, archive, puis ESSAI RÉEL : `npx mergerie demo`
 #                                         depuis un dossier vide, avec un HOME jetable
 #   sh scripts/publish-npm.sh --publish   la même chose, puis `npm publish` — depuis main, arbre
-#                                         propre, après `npm login` (le code OTP est demandé)
+#                                         propre, après `npm login` (le code OTP est demandé).
+#                                         LE SECOURS : une version publiée ainsi n'a pas d'attestation.
+#   sh scripts/publish-npm.sh --ci        LA VOIE NORMALE, lancée par .github/workflows/publish.yml à l'arrivée
+#                                         d'une étiquette vX.Y.Z : mêmes contrôles, même essai, puis `npm publish`
+#                                         par publication de confiance (OIDC) — aucun jeton, aucun `npm login`,
+#                                         et le registre attache l'attestation de provenance au commit étiqueté.
 #
 # L'essai est ce qui compte : il prouve que le binaire natif de better-sqlite3 se télécharge, que
 # la démo se sème dans ~/.mergerie/demo (pas dans le cache de npx), et que le serveur répond avec
@@ -12,7 +17,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 PUBLISH=0
-for a in "$@"; do [ "$a" = "--publish" ] && PUBLISH=1; done
+CI_MODE=0
+for a in "$@"; do
+  [ "$a" = "--publish" ] && PUBLISH=1
+  [ "$a" = "--ci" ] && { PUBLISH=1; CI_MODE=1; }
+done
 NAME=$(node -p "require('./package.json').name")
 VERSION=$(node -p "require('./package.json').version")
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -21,7 +30,18 @@ fail() { printf '\n\033[31m✗ %s\033[0m\n' "$*"; exit 1; }
 say "1/6  $NAME $VERSION — état des lieux"
 BRANCH=$(git branch --show-current)
 echo "branche : $BRANCH, node $(node --version), npm $(npm --version)"
-if [ "$PUBLISH" = 1 ]; then
+if [ "$CI_MODE" = 1 ]; then
+  # Dans la CI, HEAD est détaché sur l'étiquette : pas de branche à lire. Ce qui compte : l'étiquette est celle de
+  # CETTE version, et son commit est dans main — une étiquette posée sur une branche de travail ne publie rien.
+  ETIQUETTE=$(git describe --tags --exact-match 2>/dev/null || true)
+  [ "$ETIQUETTE" = "v$VERSION" ] || fail "l'étiquette de HEAD (${ETIQUETTE:-aucune}) n'est pas v$VERSION, la version de package.json"
+  git fetch --quiet origin main || fail "impossible de lire main sur origin"
+  git merge-base --is-ancestor HEAD FETCH_HEAD || fail "le commit étiqueté n'est pas dans main : on ne publie que ce qui y est mergé"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "arbre de travail sale dans la CI"
+  # La publication de confiance demande npm 11.5.1 au moins (docs.npmjs.com/trusted-publishers).
+  node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)" \
+    || fail "npm $(npm --version) : la publication de confiance demande npm 11.5.1 ou plus"
+elif [ "$PUBLISH" = 1 ]; then
   [ "$BRANCH" = main ] || fail "on publie depuis main (ici : $BRANCH) — la version taguée, jamais develop"
   # Un fichier suivi modifié bloque. Un fichier non suivi ne bloque que s'il partirait dans l'archive (sous `files`
   # de package.json) : une note de travail à la racine (IA.md…) n'y entre pas.
@@ -91,7 +111,18 @@ wait "$RUNNER" 2>/dev/null || true
 
 say "6/6  Publication"
 if [ "$PUBLISH" = 1 ]; then
-  npm publish "$TGZ"
+  if [ "$CI_MODE" = 1 ]; then
+    # DEPUIS LE DOSSIER, pas depuis l'archive : c'est ce qui fait écrire `gitHead` (le commit) dans la fiche du
+    # registre. Les octets sont les mêmes — on le PROUVE avant d'envoyer : l'intégrité de ce que `npm publish`
+    # empaquetterait doit être celle de l'archive essayée à l'étape 5 et analysée à l'étape 2.
+    ESSAYEE=$(node -e 'const c = require("crypto"), f = require("fs"); console.log("sha512-" + c.createHash("sha512").update(f.readFileSync(process.argv[1])).digest("base64"))' "$TGZ")
+    PREVUE=$(npm publish --dry-run --json 2>/dev/null | node -e 'let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => { const j = JSON.parse(s); console.log((j.integrity || (Object.values(j)[0] || {}).integrity) || ""); })')
+    [ -n "$PREVUE" ] && [ "$PREVUE" = "$ESSAYEE" ] || fail "ce que npm publierait ($PREVUE) n'est pas l'archive essayée ($ESSAYEE)"
+    # Publication de confiance : npm échange le jeton OIDC du workflow, et attache l'attestation de provenance.
+    npm publish
+  else
+    npm publish "$TGZ"
+  fi
   # LE REGISTRE ÉCRIT PLUS VITE QU'IL NE RELIT. Interrogé dans la foulée du `publish`, `npm view`
   # répond 404 — le paquet est bien parti, la lecture n'a pas encore propagé. La ligne annonçait
   # alors « publié :  » (version vide) précédée d'une erreur 404 en travers d'une publication

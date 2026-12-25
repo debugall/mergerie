@@ -34,6 +34,9 @@ belongs in the guide (`docs/guide.*.md`).
 - **Workspaces: “What is blocking” keeps itself up to date.** While the overview is shown it re-reads every 30 s and when you come back to the window, without calling Jira; **↻** next to the title re-reads it at once. A blocker resolved elsewhere no longer lingers on screen.
 - **Workspaces: each blocker says what it is.** A label before its title — *MR*, *Session*, *Local session* or *Ticket* — tells at a glance what is blocking.
 
+### Security
+- **npm releases are published from CI, with a provenance attestation.** From the next version on, the package is published by GitHub Actions through npm trusted publishing: no npm token is stored anywhere, each version is tied to the tagged commit, and `npm audit signatures` verifies it. Versions up to 4.4.0 were published by hand and carry no attestation.
+
 ### Fixed
 - **Workspaces: a session whose validation chain was removed no longer shows “verification needs attention”.** The chain's last state stayed in the blockers after the step was taken off the session; a removed chain no longer counts, as in the session's timeline and the “waiting for you” list.
 - **Filter pills show which one is selected again.** Since the Links tab moved to a plugin, the pills of Dev IA (*All / Mine / Team*, forge or local), the brief, the Statistics period and the report severities all looked the same, selected or not.

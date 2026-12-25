@@ -68,7 +68,28 @@ ne publie pas.
 **Une version ordinaire, dans l'ordre** :
 1. `develop` → `main` par demande de fusion, CI verte, approbation.
 2. Étiquette **signée** sur ce commit : `git tag -s v<version>` ; la DSI vérifie par `git tag -v v<version>`.
-3. `scripts/publish-npm.sh` : rapport de chaîne avant publication, publication, `--verifier-publie` après.
+3. L'étiquette poussée déclenche `.github/workflows/publish.yml` sur le miroir GitHub ; le mainteneur approuve le
+   job (environnement `npm`). `scripts/publish-npm.sh --ci` y fait tout : rapport de chaîne avant publication,
+   essai réel de l'archive, publication de confiance avec attestation de provenance, `--verifier-publie` après.
+
+**La publication, et ce qui la rend vérifiable.** npm n'atteste la provenance que d'une archive publiée depuis une
+CI reconnue. Le workflow `publish.yml` publie par **publication de confiance** (OIDC) : npm échange le jeton du
+workflow, **aucun jeton npm n'est stocké** — ni dans le dépôt, ni dans ses secrets, ni sur un poste — et le registre
+attache l'attestation, qui nomme le dépôt, le workflow et le commit. Qui installe la vérifie par
+`npm audit signatures` ; la fiche du paquet porte aussi `gitHead`. Avant d'envoyer, le script refuse une étiquette
+qui n'est pas celle de la version, un commit hors de `main`, et une archive dont l'intégrité n'est pas celle de
+l'archive essayée.
+
+Réglé une fois, hors du dépôt :
+- **GitHub** → Settings → Environments → `npm` : *Required reviewers* (le mainteneur), et *Deployment branches and
+  tags* limité à `v*`. L'approbation remplace le code à usage unique de la publication manuelle.
+- **npmjs.com** → le paquet → Settings → *Trusted publisher* : GitHub Actions, `debugall` / `mergerie`, workflow
+  `publish.yml`, environnement `npm` ; puis *Require two-factor authentication and disallow tokens*. Une
+  configuration neuve expire si elle ne publie pas dans les deux jours : la poser juste avant une version.
+  Renommer le fichier ou l'environnement casse la publication (npm compare les noms à la lettre).
+
+**Le secours** : `sh scripts/publish-npm.sh --publish`, depuis `main`, à la main, avec le code à usage unique —
+quand GitHub Actions est indisponible. Une version publiée ainsi n'a **pas** d'attestation : le dire dans sa note.
 
 **Une version présentée à l'homologation** (revue RSSI, B3) — étape **manuelle**, en plus : aucun déploiement en mode
 administré avant que `--exiger` réussisse. L'avis de sécurité vaut pour le commit étiqueté, jamais pour une branche de
@@ -82,7 +103,7 @@ travail (`managed`, `develop`).
 5. Étiquette signée sur ce commit : `git tag -s v<version>`.
 6. `node scripts/homologation.js --exiger` : résultats d'un commit de `main`, sans échec ; HEAD n'en diffère que par
    le dossier ; les cinq preuves visent ce commit ; étiquette `v*` sur HEAD vérifiée par `git verify-tag`.
-7. Publication (`scripts/publish-npm.sh`), puis remise à la DSI : étiquette, `HOMOLOGATION.md`, preuves, jeu de
+7. Publication (`publish.yml`, qui lance `scripts/publish-npm.sh --ci`), puis remise à la DSI : étiquette, `HOMOLOGATION.md`, preuves, jeu de
    `dist/chaine/<version>/`.
 
 Dans les deux cas, la release garde `dist/chaine/<version>/` (SBOM, rapport, archive, `SHA256SUMS`, `publie.json`) et
@@ -104,15 +125,13 @@ la release est marquée retirée.
 
 ## Limites
 
-- **Provenance** : décision du 20 déc. 2026 (revue RSSI n°2) — la publication reste manuelle, avec un code à usage
-  unique sur un compte à double facteur ; aucun jeton de publication ne vit dans la CI. En contrepartie, pas
-  d'attestation SLSA. Ce qui la remplace : l'étiquette du commit, le rapport (SBOM, audit, SHA-256 et intégrité de
-  l'archive) produit **avant** la publication, et `--verifier-publie` **après**.
-
-- La publication npm se fait à la main (code à usage unique) : l'archive n'a pas d'attestation de provenance
-  (`npm publish --provenance` demande une publication depuis la CI). Le SHA-256 du rapport et l'étiquette signée la
-  remplacent. **Risque résiduel** : un poste du mainteneur compromis pourrait publier une archive différente du commit
-  étiqueté ; `--verifier-publie` et la vérification par la DSI (`npm pack` + SHA-256, contre le rapport produit depuis
-  l'étiquette) le détectent après coup, pas avant. À accepter formellement par la DSI.
+- **Provenance** : décision du 20 déc. 2026 (revue RSSI n°2) **révisée le 25 déc. 2026**. La publication restait
+  manuelle pour qu'aucun jeton de publication ne vive dans la CI ; la publication de confiance tient cette exigence
+  (OIDC, aucun jeton) et apporte l'attestation. Effectif à partir de la version qui suit la 4.4.0 : les versions
+  jusqu'à la 4.4.0 comprise ont été publiées à la main, sans attestation ni `gitHead`, et ne peuvent pas en
+  recevoir après coup — pour elles, l'étiquette signée, le rapport et `--verifier-publie` restent les preuves.
+  **Risque résiduel** : la publication part du miroir GitHub ; qui peut y pousser une étiquette `v*` sur un commit
+  de `main` peut demander une publication — l'approbation de l'environnement `npm` l'arrête, et l'attestation dit
+  de quel commit sort l'archive.
 - `npm audit` ne connaît que les avis publiés ; le SBOM permet à la DSI de rejouer l'analyse avec son propre outil
   (OSV-Scanner, Dependency-Track).
