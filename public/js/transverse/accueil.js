@@ -8,6 +8,12 @@ let setupState = { agent: null, configured: false, hasRepos: false, outils: fals
    la première lecture — une installation en service n'a pas à repasser par l'assistant. */
 const ONBOARD_OUTILS_KEY = 'mergerie_onboard_outils';
 const outilsChoisis = () => { try { return !!localStorage.getItem(ONBOARD_OUTILS_KEY); } catch { return true; } };
+/* LE COFFRE, PROPOSÉ AU MOMENT OÙ LE PREMIER JETON EST POSÉ. Sans lui les jetons sont en clair dans la base du
+   poste : c'est ici, une fois la forge connectée, que la question a un sens — pas trois semaines plus tard au fond
+   des Réglages. Une proposition, pas une étape : elle ne porte pas de numéro et ne retient pas l'assistant.
+   « Plus tard » la retire de CE navigateur ; elle reste dans Réglages → Sécurité. */
+const ONBOARD_COFFRE_KEY = 'mergerie_onboard_coffre';
+const coffreRemisAPlusTard = () => { try { return !!localStorage.getItem(ONBOARD_COFFRE_KEY); } catch { return true; } };
 async function checkSetup() {
   try {
     /* `hasMrs` couvre la DERNIÈRE étape. Sans elle, l'assistant disparaissait dès la
@@ -17,7 +23,9 @@ async function checkSetup() {
        pas comme une progression.
        Le compte porte sur TOUS les stades : une file vide après une découverte est un état
        légitime (« tout est traité »), à ne pas confondre avec « on n'a jamais cherché ». */
-    const [cfg, repos, stats, statut] = await Promise.all([api('/config'), api('/repos'), api('/stats'), api('/status')]);
+    const [cfg, repos, stats, statut, coffre] = await Promise.all([api('/config'), api('/repos'), api('/stats'), api('/status'),
+      // Illisible, on ne propose rien : mieux vaut se taire que proposer de chiffrer ce qui l'est déjà.
+      api('/coffre').catch(() => null)]);
     const f = (stats && stats.funnel) || {};
     const hasMrs = ((f.to_review || 0) + (f.reviewed || 0) + (f.done || 0)) > 0;
     if (hasMrs && !outilsChoisis()) { try { localStorage.setItem(ONBOARD_OUTILS_KEY, 'skip'); } catch { /* ignore */ } }
@@ -32,6 +40,7 @@ async function checkSetup() {
       configured: !!((cfg.gitlab_url && cfg.access_token) || cfg.github_token),
       hasRepos: Array.isArray(repos) && repos.length > 0,
       outils: outilsChoisis(),
+      coffreAProposer: !!(coffre && !coffre.actif),
       hasMrs,
       checked: true,
     };
@@ -58,6 +67,13 @@ function onboardingHtml() {
       <span class="step-txt"><span class="step-t">${t}</span><br><span class="step-s">${sub}</span></span>
       ${done ? '' : boutons}
     </div>`;
+  /* La proposition du coffre : sous la forge, quand elle est connectée et que les jetons sont en clair. */
+  const coffreHtml = s.configured && s.coffreAProposer && !coffreRemisAPlusTard() ? `
+    <div class="step step-conseil" data-step="coffre">
+      <span class="step-n">${svgIco('lock')}</span>
+      <span class="step-txt"><span class="step-t">${esc(tr('onboard.vault.title'))}</span><br><span class="step-s">${esc(tr('onboard.vault.text'))}</span></span>
+      <span class="step-actions"><button class="btn btn-sm" data-empty-act="go-vault">${esc(tr('onboard.vault.btn'))}</button><button class="btn btn-sm btn-ghost" data-empty-act="vault-later">${esc(tr('onboard.vault.later'))}</button></span>
+    </div>` : '';
   const btn = (act, label, primaire) => `<button class="btn btn-sm ${primaire ? 'btn-primary' : ''}" data-empty-act="${act}">${label}</button>`;
   const ag = s.agent || { bin: '', ok: false, force: false };
   const agentTexte = ag.force ? tr('onboard.s0.dryrun')
@@ -87,6 +103,7 @@ function onboardingHtml() {
     btn('go-agent', tr('onboard.s0.btn'), prochaine === 0) + btn('agent-retry', tr('onboard.s0.retry')))}
       ${step(1, forgeFaite, tr('onboard.s1.title'), tr('onboard.s1.text'),
     btn('go-config', tr('onboard.s1.btn'), prochaine === 1) + btn('go-config-github', tr('onboard.s1.btn-github')))}
+      ${coffreHtml}
       ${step(2, s.hasRepos, tr('onboard.s2.title'), tr('onboard.s2.text'), btn('go-repos', tr('onboard.s2.btn'), prochaine === 2))}
       ${step(3, s.outils, tr('onboard.s3.title'), tr('onboard.s3.text'), outilsHtml)}
       ${/* La dernière se coche quand des merge requests sont VRAIMENT arrivées : c'est la
@@ -130,6 +147,12 @@ document.addEventListener('click', (e) => {
     /* La même porte, mais sur le champ de L'AUTRE forge : envoyer sur l'URL GitLab quelqu'un à
        qui il manque un jeton GitHub, c'est le faire chercher. */
     case 'go-config-github': closeBulk(); go('admin'); showAdminSub('gitcfg'); viser('[name="github_token"]'); break;
+    /* Le coffre : droit sur le formulaire ouvert, curseur dans le mot de passe. */
+    case 'go-vault': closeBulk(); secuProposerCoffre(); go('admin'); showAdminSub('security'); break;
+    case 'vault-later':
+      try { localStorage.setItem(ONBOARD_COFFRE_KEY, 'later'); } catch { /* ignore */ }
+      if (currentSeg === 'to_review') renderToReview();
+      break;
     case 'go-repos': go('admin'); showAdminSub('repos'); viser('#repoForm [name="url"]'); break;
     case 'go-rules': go('admin'); showAdminSub('rules'); break;
     case 'discover': go('review'); $('#btnDiscover').click(); break;

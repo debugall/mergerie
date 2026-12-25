@@ -1,9 +1,10 @@
 'use strict';
+// @expose secuProposerCoffre
 /* RÉGLAGES → SÉCURITÉ : le coffre des jetons (mot de passe maître) et la 2FA (src/data/coffre.js).
    Chaque action ouvre son petit formulaire ; un seul à la fois. Activer, désactiver, changer le mot de
    passe et la 2FA rendent l'état, que l'on redessine. Verrouiller recharge la page : le serveur sert
    alors la page de connexion. */
-const SECU = { etat: null };
+const SECU = { etat: null, proposer: false };
 const SECU_FORMS = ['#secuFormActiver', '#secuFormDesactiver', '#secuFormMdp', '#secuFormTotp', '#secuFormTotpOff', '#secuFormOublier'];
 
 function secuOuvrir(sel) {
@@ -20,8 +21,14 @@ function secuRendre(e) {
   for (const id of ['#secuDesactiver', '#secuChanger', '#secuVerrouiller']) $(id).hidden = !actif;
   $('#secuTotp').checked = !!e.totp;
   $('#secuTotp').disabled = !actif;
-  secuOuvrir(null);
+  /* Venu de l'assistant de démarrage : le formulaire s'ouvre de lui-même, une fois l'état connu. */
+  const proposer = SECU.proposer && !actif;
+  SECU.proposer = false;
+  secuOuvrir(proposer ? '#secuFormActiver' : null);
 }
+/* L'assistant de démarrage propose le coffre : au prochain affichage du panneau, « Protéger les tokens » est déjà
+   ouvert. Un drapeau, pas un appel direct — `showAdminSub` recharge l'état, et son rendu refermerait le formulaire. */
+function secuProposerCoffre() { SECU.proposer = true; }
 async function loadSecurite() {
   try { secuRendre(await api('/coffre')); } catch (e) { $('#secuEtat').textContent = explainError(e.message); }
 }
@@ -34,6 +41,8 @@ async function secuEnvoyer(form, chemin, succes) {
     const e = await api(chemin, { method: 'POST', body: corps });
     secuRendre(e);
     if (succes) toast(tr(succes));
+    // L'assistant de démarrage proposait peut-être le coffre : il n'a plus à le faire (ou doit le refaire).
+    if (typeof rafraichirDemarrage === 'function') rafraichirDemarrage();
   } catch (err) { toast(explainError(err.message), true); } finally { bouton.disabled = false; }
 }
 

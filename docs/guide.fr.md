@@ -3582,7 +3582,7 @@ ajouter d'un clic) ·
 conservation des données, sauvegarde, et une **zone dangereuse** pour la remise à zéro) ·
 **Données partagées** (le dépôt git où l'équipe partage son travail accumulé, voir *Partager avec une
 équipe* plus bas) ·
-**Sécurité** (le **coffre des jetons** : « Protéger les tokens en coffre » demande un mot de passe maître,
+**Sécurité** (le **coffre des jetons**, proposé aussi par l'assistant de démarrage dès la forge connectée : « Protéger les tokens en coffre » demande un mot de passe maître,
 tapé deux fois — huit caractères au moins —, puis chiffre les jetons GitLab, GitHub, Jira, Confluence **et**
 les secrets des plugins, et les retire de la base en clair, jusque dans les octets du fichier. Dès lors,
 Mergerie s'ouvre sur une **page de connexion** à chaque lancement : l'API reste fermée et rien ne tourne en
@@ -3697,7 +3697,7 @@ ni recherche, ni modale, ni rapport ouvert, car un état périmé est pire qu'un
 `Échap` ferme) · **favicon dynamique** pendant un job · messages d'erreur **traduits en actions**
 (certificat, token, CLI introuvable, timeout, réseau — dont **« Mergerie ne répond pas »** avec un
 bouton *Réessayer* quand le serveur est arrêté) · **assistant en cinq étapes** (agent, forge GitLab ou GitHub, dépôts, ce que l'équipe utilise, première
-recherche) tant que la connexion et les dépôts ne sont pas configurés, **étapes cochées au fur et à mesure**, et tant que
+recherche) tant que la connexion et les dépôts ne sont pas configurés, **étapes cochées au fur et à mesure** — dès la forge connectée, une ligne sans numéro propose de **chiffrer les jetons** (« Chiffrer mes jetons » ouvre le coffre dans Réglages → Sécurité, formulaire déjà ouvert ; « Plus tard » la retire, sans rien bloquer) —, et tant que
 rien n'est configuré c'est cet écran qui s'ouvre au démarrage (le brief du matin prend le relais
 dès le lendemain) · chaque champ de formulaire porte une **icône i** dont
 le survol (ou le focus clavier) explique à quoi il sert · **aucun compteur n'est affiché avant sa

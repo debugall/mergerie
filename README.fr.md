@@ -105,7 +105,7 @@ Au premier lancement, l'onglet **Reviews** affiche un assistant en **cinq étape
 bouton — **[Première review réelle en 5 minutes](./docs/guide.fr.md#première-review-réelle-en-5-minutes)**
 dans le guide les déroule :
 1. **L'agent IA** — trouvé, ou à régler (Réglages → Session IA, *Tester l'agent*).
-2. **La forge** — GitLab (URL + **access token**, scopes `api` + `read_repository`) **ou** GitHub (**token**, scope `repo`), dossier de clonage. Un bouton **Tester la connexion** par forge. *(Jira : onglet **Jira**, optionnel.)*
+2. **La forge** — GitLab (URL + **access token**, scopes `api` + `read_repository`) **ou** GitHub (**token**, scope `repo`), dossier de clonage. Un bouton **Tester la connexion** par forge. Une fois connectée, l'assistant propose de **chiffrer tes jetons** par un mot de passe maître (facultatif). *(Jira : onglet **Jira**, optionnel.)*
 3. **Dépôts** — un par un, ou en masse **depuis GitLab** ou **depuis GitHub**. Laisse le **pattern vide** pour prendre **toutes** les MR, ou mets un fragment (`PROJ-`) pour ne garder que ces branches. La case **récupérer les MR**, cochée par défaut, se décoche pour les dépôts dont tu ne relis pas les merge requests.
 4. **Ce que ton équipe utilise** — Jira, et les plugins que tu installes : ce qui est coché déplie son menu, le reste reste replié (Réglages → Général → Menus pour changer d'avis).
 5. De retour sur **Reviews**, `Chercher les nouvelles MR` remplit la liste — puis elle se rafraîchit toutes les 5 minutes d'office.

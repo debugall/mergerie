@@ -297,6 +297,53 @@ describe('Premier lancement', { skip: dispo ? false : 'chromium absent — npx p
       'une étape faite ne propose plus de la faire');
   });
 
+  /* LE COFFRE EST PROPOSÉ AU MOMENT OÙ LE PREMIER JETON EST POSÉ. Le jeton vient d'être enregistré, en clair : c'est
+     là que l'assistant le dit et offre de le chiffrer — sans numéro, sans retenir la suite. Le test va jusqu'au
+     bout du formulaire : arriver sur Réglages → Sécurité ne prouve pas que le jeton est chiffré. */
+  test('forge connectée, jetons en clair : l’assistant propose le coffre, « Plus tard » le retire, « Chiffrer » y mène', async () => {
+    const MDP = 'un-mot-de-passe-de-test';
+    const db = require('../src/db');
+    const jetonEnBase = () => db.prepare('SELECT access_token FROM local_config WHERE id = 1').get().access_token;
+    const proposition = page.locator('#toReviewList .step[data-step="coffre"]');
+    await proposition.waitFor({ state: 'visible', timeout: ATTENTE });
+    assert.equal(await proposition.evaluate((e) => e.classList.contains('done')), false, 'une proposition, pas une étape cochée');
+    assert.equal(await page.locator('#toReviewList .step.done').count(), 2, 'elle ne compte pas parmi les étapes');
+    assert.equal(jetonEnBase(), app.state.token, 'avant le coffre, le jeton est bien en clair dans la base');
+
+    // « Plus tard » : la ligne disparaît, l'assistant reste.
+    await proposition.locator('[data-empty-act="vault-later"]').click();
+    await proposition.waitFor({ state: 'detached', timeout: ATTENTE });
+    assert.equal(await page.locator('#toReviewList .steps').count(), 1);
+    /* Le choix est gardé par le navigateur : une relecture de l'état ne ramène pas la ligne. (Pas de rechargement
+       de page ici : forge connectée, il ouvrirait le brief du matin par-dessus l'assistant.) */
+    await page.evaluate(() => rafraichirDemarrage());
+    assert.equal(await page.evaluate(() => localStorage.getItem('mergerie_onboard_coffre')), 'later');
+    assert.equal(await proposition.count(), 0, '« Plus tard » tient à la relecture de l’état');
+
+    // Le choix oublié, elle revient ; « Chiffrer mes jetons » ouvre le formulaire, curseur dans le mot de passe.
+    await page.evaluate(() => { localStorage.removeItem('mergerie_onboard_coffre'); return rafraichirDemarrage(); });
+    await proposition.waitFor({ state: 'visible', timeout: ATTENTE });
+    await proposition.locator('[data-empty-act="go-vault"]').click();
+    await page.waitForSelector('#secuFormActiver:not([hidden])', { timeout: ATTENTE });
+    await page.waitForFunction(() => document.activeElement && document.activeElement.name === 'mdp', null, { timeout: ATTENTE });
+    await page.locator('#secuFormActiver input[name="mdp"]').fill(MDP);
+    await page.locator('#secuFormActiver input[name="confirmation"]').fill(MDP);
+    await page.locator('#secuFormActiver button[type="submit"]').click();
+    // L'effet, lu au serveur : le coffre est actif, et le jeton a quitté la table en clair.
+    await page.waitForFunction(() => fetch('/api/coffre').then((r) => r.json()).then((e) => e.actif === true), null, { timeout: ATTENTE });
+    assert.equal(jetonEnBase(), '', 'coffre actif : plus de jeton en clair dans local_config');
+
+    // De retour sur l'assistant : la forge reste connectée, la proposition n'a plus lieu d'être.
+    await page.locator('nav button[data-tab="review"]').click();
+    await page.waitForSelector('#toReviewList .step[data-step="1"].done', { timeout: ATTENTE });
+    await proposition.waitFor({ state: 'detached', timeout: ATTENTE });
+
+    // La suite du fichier se joue sans coffre, comme avant ce test ; le choix du navigateur est remis à zéro.
+    assert.equal((await app.api('POST', '/api/coffre/desactiver', { mdp: MDP })).status, 200);
+    assert.equal(jetonEnBase(), app.state.token, 'coffre désactivé : le jeton est revenu');
+    await page.evaluate(() => { localStorage.setItem('mergerie_onboard_coffre', 'later'); return rafraichirDemarrage(); });
+  });
+
   test('l’onglet Git sans dépôt suivi montre un vide guidé, pas trois impasses', async () => {
     /* AVANT le test qui ajoute un dépôt : c'est justement l'écran « aucun dépôt suivi » qu'on
        éprouve. Il affichait une ligne de projet désactivée portant « (ajoute d'abord un dépôt) »,

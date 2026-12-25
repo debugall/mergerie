@@ -18,6 +18,7 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Security
+- **The start-up assistant offers to encrypt your tokens.** As soon as the forge is connected, a line says the tokens are stored in clear on this machine and opens the vault (Settings → Security) with its form ready; “Later” dismisses it. Optional: the vault asks for its master password at every start.
 - **Release tags and commits are signed.** From this version on, each release tag is signed with the maintainer's SSH key, published in the repository (`.github/allowed_signers`): `git verify-tag` proves a version comes from the maintainer, on GitLab and on the GitHub mirror alike. The npm publication refuses a tag that is not signed.
 
 ## [4.5.0] - 2026-12-25
