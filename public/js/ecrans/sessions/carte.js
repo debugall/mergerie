@@ -42,6 +42,58 @@ const shareMark = (t) => (t.shared
    (403), mais proposer un bouton qui refuse est une promesse qu'on ne tient pas. */
 const estAMoi = (t) => !t.author || !partageEtMoi || !partageEtMoi.name || t.author === partageEtMoi.name;
 
+/* « DEMANDER À UN COLLÈGUE ». Une session arrêtée sur une question ou sur un plan attend quelqu'un : son auteur peut
+   dire QUI. La ligne a trois visages — le bouton (ma session, personne de désigné, une équipe existe), « Demandé à
+   Malik » avec de quoi retirer (chez l'auteur), et « Claire te demande » chez la personne désignée, où la session
+   est aussi en tête de « À faire ». Rien hors attente : la demande s'efface quand la session repart. */
+function demandeCarte(t) {
+  const attend = (x) => ['needs_input', 'planned'].includes(x.status);
+  if (!t || !(attend(t) || (t.targets || []).some(attend))) return '';
+  const moi = partageEtMoi && partageEtMoi.name;
+  const mot = t.asked_note ? ` — <span class="task-demande-mot">${esc(t.asked_note)}</span>` : '';
+  if (t.asked_to && moi && t.asked_to === moi) {
+    return `<p class="task-demande task-demande-moi" data-demande="pour-moi">${svgIco('users')}<span><strong>${esc(tr('task.ask.for-me', { who: t.asked_by || '?' }))}</strong>${mot}</span></p>`;
+  }
+  if (t.asked_to) {
+    return `<p class="task-demande" data-demande="posee">${svgIco('users')}<span>${esc(tr('task.ask.asked', { who: t.asked_to }))}${mot}</span>${estAMoi(t)
+      ? `<button type="button" class="btn btn-sm btn-ghost" data-demander-retirer="${t.id}">${esc(tr('task.ask.withdraw'))}</button>` : ''}</p>`;
+  }
+  if (!partageEtMoi || !partageEtMoi.partage || !estAMoi(t)) return '';
+  return `<p class="task-demande" data-demande="libre"><button type="button" class="btn btn-sm" data-demander="${t.id}" title="${esc(tr('task.ask.title'))}">${svgIco('users')}${esc(tr('task.ask.btn'))}</button></p>`;
+}
+document.addEventListener('click', async (e) => {
+  const retirer = e.target.closest('[data-demander-retirer]');
+  if (retirer) {
+    try { await busy(retirer, () => api(`/tasks/${retirer.dataset.demanderRetirer}/demander`, { method: 'POST', body: { a: '' } })); loadTasks(); refreshStatus(); }
+    catch (err) { toast(explainError(err.message), true); }
+    return;
+  }
+  const b = e.target.closest('[data-demander]');
+  if (!b) return;
+  let noms = [];
+  try { noms = (await api('/equipe/collegues')).collegues || []; } catch (err) { toast(explainError(err.message), true); return; }
+  if (!noms.length) { toast(tr('task.ask.nobody'), true); return; }
+  const ok = await confirmDialog({
+    title: tr('task.ask.btn'),
+    html: `<p class="muted">${esc(tr('task.ask.explain'))}</p>
+      <label class="demander-champ"><span>${esc(tr('task.ask.who'))}</span>
+        <select id="demanderQui">${noms.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>
+      <label class="demander-champ"><span>${esc(tr('task.ask.note'))}</span>
+        <textarea id="demanderNote" rows="2" maxlength="500" placeholder="${esc(tr('task.ask.note-ph'))}"></textarea></label>`,
+    confirmLabel: tr('task.ask.send'),
+    danger: false,
+  });
+  if (!ok) return;
+  // Les champs vivent dans le corps de la confirmation, encore dans la page une fois refermée.
+  const a = ($('#demanderQui') || {}).value || '';
+  const note = ($('#demanderNote') || {}).value || '';
+  try {
+    await api(`/tasks/${b.dataset.demander}/demander`, { method: 'POST', body: { a, note } });
+    toast(tr('task.ask.done', { who: a }));
+    loadTasks(); refreshStatus();
+  } catch (err) { toast(explainError(err.message), true); }
+});
+
 function taskActions(work, meta) {
   const w = work.filter(Boolean).join('');
   const m = meta.filter(Boolean).join('');
@@ -127,6 +179,7 @@ function taskHead(t) {
     ${promptBlock(t.prompt)}
     ${chapeauCarte(t)}
     ${coutCarte(t)}
+    ${demandeCarte(t)}
     ${/* Plusieurs projets : chacun porte sa frise sur sa ligne (« Replier les projets ») ; ici, l'étape en cours,
           « Continuer » et ce qui porte sur l'ensemble. */''}
     ${friseHtml({ id: t.id, kind: 'code', workflow: t.workflow }, { commun: (t.targets || []).length > 1 })}

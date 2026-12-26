@@ -158,6 +158,8 @@ and code are really worth. Mergerie is the frame.
   one click; the map of the code an agent drew is paid for once and reused by all.
 - **Work is shared and picked up.** Sessions, review reports, notes and decisions travel between
   colleagues; a session one person started continues at another's desk.
+- **Nobody works twice on the same thing.** Before a session starts, Mergerie says that a teammate already has
+  one on that ticket; a session waiting for an answer can be **asked to someone by name** and lands in their “To do”.
 - **A common goal stays readable.** A *workspace* links the tickets, merge requests, sessions and
   decisions of one subject, and says what is blocking.
 - **Everyone keeps the wheel.** Each developer launches, approves and merges themselves, with their own

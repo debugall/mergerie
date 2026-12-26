@@ -1,5 +1,6 @@
 'use strict';
 /* Données partagées : le dépôt git d'équipe. */
+// @expose partageRejoindre
 /* ---------- DONNÉES PARTAGÉES ----------
  *
  * L'écran de la synchronisation : où l'on en est, un bouton pour rattacher ce poste, un pour
@@ -157,10 +158,10 @@ function resumeApercu(a, pied) {
 }
 
 const btnDataAttach = $('#btnDataAttach');
-if (btnDataAttach) btnDataAttach.addEventListener('click', async () => {
+/* LE RATTACHEMENT, depuis le bouton de cet écran ou depuis l'assistant de démarrage (`partageRejoindre`) : le même
+   aperçu, la même confirmation, le même compte rendu — un seul chemin pour ouvrir son travail à d'autres. */
+async function rattacherPartage(url) {
   const btn = btnDataAttach;
-  const url = String(($('#configForm').data_repo_url || {}).value || '').trim();
-  if (!url) { toast(tr('datasync.err.url-required'), true); return; }
   /* L'APERÇU INTERROGE LE DÉPÔT DISTANT : un `ls-remote` sur un dépôt lointain prend
      facilement plusieurs secondes, et un bouton qui ne bouge pas se re-clique. Le bouton
      tourne, et la ligne d'état dit ce qu'on attend. */
@@ -197,9 +198,24 @@ if (btnDataAttach) btnDataAttach.addEventListener('click', async () => {
     $('#dataSyncInfo').textContent = r.mode === 'init'
       ? tr('datasync.done.init') : tr('datasync.done.clone', { n: emportes });
     await chargerDataSync();
+    /* Les réglages d'équipe viennent d'arriver (adresse de la forge comprise) : le formulaire les montre, et
+       l'assistant de démarrage relit où il en est — la proposition de rejoindre n'a plus lieu d'être. */
+    if (typeof loadConfig === 'function') await loadConfig();
+    rafraichirDemarrage();
   } catch (e) { $('#dataSyncInfo').textContent = ''; toast(explainError(e.message), true); }
   finally { btn.disabled = false; }
+}
+if (btnDataAttach) btnDataAttach.addEventListener('click', () => {
+  const url = String(($('#configForm').data_repo_url || {}).value || '').trim();
+  if (!url) { toast(tr('datasync.err.url-required'), true); return; }
+  rattacherPartage(url);
 });
+/* Depuis l'assistant : l'adresse est posée dans le champ (on voit ce qu'on rattache), puis le rattachement part. */
+function partageRejoindre(url) {
+  const champ = $('#configForm').data_repo_url;
+  if (champ) champ.value = url;
+  return rattacherPartage(url);
+}
 
 /* TOUT RÉ-ENVOYER. « Synchroniser » n'envoie que ce qui a CHANGÉ — après un dépôt vidé à la
    main, il ne remet donc rien. Ce bouton-là réécrit tout ce qui se partage, et il montre d'abord

@@ -4689,6 +4689,15 @@ the time it takes to verify them together. A workspace says **why**: a goal, eve
 repositories, tickets, MRs, sessions, batches included — and what the team decided along the way; it ends when
 the goal is reached.
 
+**The overview, as a team view.** It opens on **the next step** — one only, picked in a fixed order: what waits
+for someone (an agent's question, a plan to approve), then what prevents merging (conflict, failed verification,
+review under the threshold), then what can move (an MR rated high enough to merge, an MR never reviewed), last
+what is missing (tickets never read from Jira, a ticket nothing carries). Each line of “What is blocking” names
+**who can unblock it**: the author of the session or the MR, the teammate the session was
+asked to — or, in so many words, **nobody**. “Who holds what” gives one line per person: open sessions, open MRs,
+tickets to finish, blockers. A workspace defined by epics or tickets that were never read does not show “0%” but
+“tickets to read”, with the button.
+
 ### Creating a workspace
 
 **New workspace**: a name (unique), a goal, then **criteria** —
@@ -4748,9 +4757,10 @@ hides without unticking: a row ticked for "Ask the AI" stays ticked.
 - **Merge requests**: a merged MR says **into which branch and on which day** (time on hover); the list title
   gives the **first and last merge** and the number of days between them — the workspace's actual duration.
 - **What is blocking**: a session waiting for an answer or a plan to approve, a verification chain needing
-  attention, a failed verification, an MR in conflict or behind its target, a review under 6/10, an open ticket
-  nothing has carried (no MR, no session) for more than 7 days. Each line leads to the object and says
-  what it is, with a label before its title: *MR*, *Session*, *Local session* or *Ticket*.
+  attention, a failed verification, an MR in conflict or behind its target, a review under 6/10. An open ticket
+  nothing carries is **not** a blocker: it shows in “Who holds what” (the “nobody” line) and becomes the next step
+  when nothing else waits. Each line leads to the object and says what it is, with a label before its title:
+  *MR*, *Session* or *Local session*.
   The section keeps itself up to date while the overview is shown — re-read every 30 s and when you come back to
   the window, without calling Jira, redrawn only when something changed — and **↻** re-reads it at once.
   **Accept** a blocker to say it does not block this workspace — a review at 5.5/10 deemed good enough, a ticket
@@ -5072,6 +5082,18 @@ Mergerie keeps that work in it: **one file per object**, in readable text. Every
 instance, **their** tokens and **their** AI CLI subscription: requests leave their machine and are
 billed to them, and it is the result that is shared. There is nothing to install and nothing to
 administer: the team already has a forge, permissions, backups and a history.
+
+**From the first launch**, the first line of the start-up assistant takes the address of that repository (“Join
+the team”) — same preview, same confirmation as in Settings → Shared data; “I start alone” puts it away.
+
+**Not working twice on the same thing.** The new-session window warns as soon as the ticket key — typed, or read
+from the branch name — is already carried by a coding session, yours or a teammate's received from the repository:
+who, in what state, and a button to see it or take it over. It is a warning, not a refusal.
+
+**Ask a teammate.** A session stopped on a question or a plan waits for someone: “Ask a colleague”, on its card,
+says **who**, with a word. The session is shared if it was not; for the named person it goes to the top of “To do”
+(“Claire is asking you”), for the other teammates it no longer counts there. They answer by taking it over on
+their machine. The request is cleared when the session starts again, or with “Withdraw the request”.
 
 **Taking over a colleague's session on this machine.** A coding session received from the repository is
 *read*: the agent handle, the clone and the follow-ups live on the other machine — when Claire is away, the

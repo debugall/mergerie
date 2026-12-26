@@ -200,12 +200,13 @@ function chantierAgentHtml(p) {
 /* « Ce qui bloque » : chaque blocage peut être ACCEPTÉ à la main (il ne compte plus, l'objet n'est pas
    touché) ; les acceptés restent listés, repliés, avec qui et quand, et se rétablissent d'un clic. */
 function chantierBlocagesHtml(p) {
-  const lien = (b) => (b.kind === 'mr' ? `#/reviews/${b.id}` : b.kind === 'task' ? `#/sessions/code/${b.id}` : b.kind === 'local_task' ? `#/sessions/local/${b.id}` : '');
-  const type = (b) => `<span class="chantier-blocage-type">${esc(tr(`chantier.blocage.${b.type}`, { n: b.n || 0, note: b.note || 0, jours: b.jours || 0 }))}</span>`;
+  const lien = chantierLienObjet;
+  const moi = chantierMoi(p);
+  const type = (b) => `<span class="chantier-blocage-type">${esc(tr(`chantier.blocage.${b.type}`, { n: b.n || 0, note: b.note || 0 }))}</span>`;
   const accepter = (b) => `<button type="button" class="btn btn-sm" data-chaccept="${esc(b.type)}|${esc(b.kind)}|${esc(String(b.id))}" title="${esc(tr('chantier.ui.accepter-titre'))}">${esc(tr('chantier.ui.accepter'))}</button>`;
   const acceptes = p.blocages_acceptes || [];
-  // CE QUE C'EST, d'un coup d'œil : une MR, une session (sur dépôt ou dossier local), un ticket.
-  const NATURES = { mr: 'merge', task: 'bot', local_task: 'folder', ticket: 'tag' };
+  // CE QUE C'EST, d'un coup d'œil : une MR, une session (sur dépôt ou dossier local).
+  const NATURES = { mr: 'merge', task: 'bot', local_task: 'folder' };
   const nature = (b) => (NATURES[b.kind] ? `<span class="chantier-nature chantier-nature-${esc(b.kind)}">${svgIco(NATURES[b.kind])}${esc(tr(`chantier.nature.${b.kind}`))}</span>` : '');
   const replie = acceptes.length ? `<details class="chantier-acceptes"><summary>${esc(tr('chantier.ui.acceptes', { n: acceptes.length, count: acceptes.length }))}</summary>${acceptes.map((b) => chantierLigne({
     href: lien(b), titre: b.titre, nature: nature(b),
@@ -213,7 +214,7 @@ function chantierBlocagesHtml(p) {
       + `<button type="button" class="btn btn-sm" data-chrestore="${esc(b.cle)}">${esc(tr('chantier.ui.retablir'))}</button>`,
   })).join('')}</details>` : '';
   const lignes = p.blocages.length
-    ? p.blocages.map((b) => chantierLigne({ href: lien(b), titre: b.titre, nature: nature(b), extra: type(b) + accepter(b) })).join('')
+    ? p.blocages.map((b) => chantierLigne({ href: lien(b), titre: b.titre, nature: nature(b), extra: type(b) + chantierPorteurHtml(b, moi) + accepter(b) })).join('')
     : `<div class="chantier-vide">${esc(tr('chantier.ui.aucun-blocage'))}</div>`;
   const relire = `<button type="button" class="btn btn-sm btn-icon chantier-relire" data-chrelire title="${esc(tr('chantier.ui.relire-titre'))}" aria-label="${esc(tr('chantier.ui.relire-titre'))}">${svgIco('refresh')}</button>`;
   return `<div class="chantier-bloc" id="chantierBlocages"><h3>${esc(tr('chantier.ui.blocages'))}${p.blocages.length ? ` <span class="muted">${p.blocages.length}</span>` : ''}${relire}</h3>${lignes}${replie}</div>`;
@@ -307,10 +308,8 @@ function renderChantierPage() {
   chantierPiocheDe(p.uid);
   const av = p.avancement;
   const c = p.criteria;
-  const puces = [...c.epics.map((k) => `epic ${k}`), ...c.tickets, ...c.branches.map((b) => `${b}*`), ...c.repos, ...c.groups]
-    .map((x) => `<span class="chantier-puce">${esc(x)}</span>`).join('');
   const ct = p.contenu;
-  const fetched = av.tickets.fetched_at ? tr('chantier.ui.tickets-lus', { at: fmtDate(av.tickets.fetched_at) }) : tr('chantier.ui.tickets-jamais');
+  const fetched = av.tickets.fetched_at ? tr('chantier.ui.tickets-lus', { at: fmtDate(av.tickets.fetched_at) }) : '';
   const exclus = (p.links || []).filter((l) => l.mode === 'exclude' && l.kind !== 'ticket');
   const n = {
     mrs: ct.mrs.length,
@@ -322,30 +321,13 @@ function renderChantierPage() {
     autres: ct.lots.length + ct.specs.length + ct.plans.length + ct.notes.length + ct.todos.length + exclus.length,
   };
   box.innerHTML = `
-    <div class="chantier-bloc">
-      <div class="chantier-entete">
-        <div><h2>${esc(p.name)} <span class="chantier-statut chantier-statut-${esc(p.status)}">${esc(tr(`chantier.statut.${p.status}`))}</span>${p.shared ? ` <span class="chantier-partage" title="${esc(tr('chantier.ui.partage-titre'))}"><svg class="ico"><use href="#i-users"/></svg>${esc(tr('chantier.ui.partage'))}</span>` : ''}</h2>
-          ${p.goal ? `<p class="chantier-but">${esc(p.goal)}</p>` : ''}
-          <div class="chantier-criteres">${puces}</div>${chantierAgentHtml(p)}</div>
-        <span class="spacer"></span>
-        ${c.epics.length || c.tickets.length ? `<button type="button" class="btn btn-sm" id="chantierRafraichir" title="${esc(tr('chantier.ui.rafraichir-titre', { n: p.appels_rafraichir, count: p.appels_rafraichir }))}"><svg class="ico"><use href="#i-refresh"/></svg>${esc(tr('chantier.ui.rafraichir'))}</button>` : ''}
-        ${p.status === 'actif' ? `<button type="button" class="btn btn-sm btn-primary" id="chantierNouvelleSession" title="${esc(chantierTitreNouvelleSession(p.apercu_session))}"><svg class="ico"><use href="#i-bot"/></svg>${esc(tr('chantier.ui.nouvelle-session'))}</button>
-          <button type="button" class="btn btn-sm" id="chantierOrdonnancer" title="${esc(tr('chantier.ui.ordonnancer-titre'))}"><svg class="ico"><use href="#i-grid"/></svg>${esc(tr('chantier.ui.ordonnancer'))}</button>
-          <button type="button" class="btn btn-sm" id="chantierNouvelleLocale" title="${esc(`${tr('chantier.ui.nouvelle-locale-titre')} ${chantierTitreNouvelleSession(p.apercu_session)}`)}"><svg class="ico"><use href="#i-folder"/></svg>${esc(tr('chantier.ui.nouvelle-locale'))}</button>` : ''}
-        <button type="button" class="btn btn-sm" id="chantierPartager" data-shared="${p.shared ? '1' : '0'}" title="${esc(tr(p.shared ? 'chantier.ui.departager-titre' : 'chantier.ui.partager-titre'))}"><svg class="ico"><use href="#i-users"/></svg>${esc(tr(p.shared ? 'chantier.ui.departager' : 'chantier.ui.partager'))}</button>
-        <button type="button" class="btn btn-sm" id="chantierModifier"><svg class="ico"><use href="#i-edit"/></svg>${esc(tr('chantier.ui.modifier'))}</button>
-        ${p.status === 'actif'
-    ? `<button type="button" class="btn btn-sm" data-chstatut="termine">${esc(tr('chantier.ui.terminer'))}</button>`
-    : `<button type="button" class="btn btn-sm" data-chstatut="actif">${esc(tr('chantier.ui.rouvrir'))}</button>`}
-        ${p.status !== 'archive' ? `<button type="button" class="btn btn-sm btn-ghost" data-chstatut="archive"><svg class="ico"><use href="#i-archive"/></svg>${esc(tr('chantier.ui.archiver'))}</button>`
-    : `<button type="button" class="btn btn-sm btn-danger" id="chantierSupprimer"><svg class="ico"><use href="#i-trash"/></svg>${esc(tr('chantier.ui.supprimer'))}</button>`}
-      </div>
-    </div>
+    ${chantierEnteteHtml(p)}
     ${av.fin_proposee ? `<div class="chantier-bloc chantier-fin"><h3>${esc(tr('chantier.ui.fin-titre'))}</h3><p>${esc(tr('chantier.ui.fin-texte'))}</p>
       <button type="button" class="btn btn-primary btn-sm" data-chstatut="termine">${esc(tr('chantier.ui.terminer'))}</button></div>` : ''}
     ${chantierOngletsHtml(n, p.blocages.length)}
     ${chantierPiocheBarreHtml()}
     <section class="chantier-panneau" data-chpanneau="apercu" role="tabpanel">
+    ${chantierProchaineHtml(p)}
     <div class="chantier-bloc"><h3>${esc(tr('chantier.ui.avancement'))}</h3>
       ${chantierBarreHtml(av)}
       <div class="chantier-chiffres">
@@ -355,9 +337,10 @@ function renderChantierPage() {
         <span><b>${av.sessions_en_cours}</b> ${esc(tr('chantier.ui.sessions-en-cours'))}</span>
         <span class="muted">${esc(tr('chantier.ui.derniere-activite', { at: fmtDate(p.derniere_activite) }))}</span>
       </div>
-      ${c.epics.length || c.tickets.length ? `<div class="muted">${esc(fetched)}</div>` : ''}
+      ${chantierTicketsALire(p) ? chantierTicketsALireHtml() : (c.epics.length || c.tickets.length ? `<div class="muted">${esc(fetched)}</div>` : '')}
     </div>
     ${chantierBlocagesHtml(p)}
+    ${chantierQuiHtml(p)}
     </section>
     <section class="chantier-panneau" data-chpanneau="mrs" role="tabpanel">
     ${chantierSectionHtml(tr('chantier.ui.mrs'), ct.mrs.map((m) => chantierLigne({ href: chantierLienMr(m), titre: `${m.project} !${m.iid} — ${m.title || ''}`, raison: m.raison, kind: 'mr', id: m.id, extra: chantierMrExtra(m), pioche: `mr|${m.id}`, etat: chantierEtatMr(m) })), {

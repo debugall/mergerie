@@ -17,7 +17,26 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+### Added
+
+- **Join your team from the start-up assistant.** Its first line takes the address of the team's data repository:
+  rules, verifiers, agents and shared sessions arrive before you configure anything else. “I start alone” puts it away.
+- **“There is already a session on this ticket.”** The new-session window says so as soon as the ticket key or the
+  branch names a ticket that a coding session already carries — yours or a teammate's — and takes you to it.
+- **Ask a teammate.** On a session stopped on a question or a plan, “Ask a colleague” names who should answer, with
+  a word: the session lands at the top of their “To do” in your name, and leaves everyone else's.
+- **A workspace says who holds what.** Its overview opens on the next step, names who can unblock each blocker (or
+  that nobody holds it) and lists, per person, open sessions, open merge requests and tickets left.
+
 ### Changed
+
+- **A ticket nothing carries is no longer a blocker.** A workspace counts as blocking only what is stopped; a ticket
+  still to start shows under “nobody” in “Who holds what” and becomes the next step when nothing else waits.
+- **A workspace's header reads in three tiers.** Managing it (share, edit, finish, archive) sits next to the title;
+  its criteria are grouped by kind — epics, tickets, branches, repositories — with long lists folded; what you
+  launch (new session, local repository, schedule) has its own line.
+- **Unknown progress is no longer “0%”.** A workspace whose tickets were never read from Jira says so, with the
+  button to read them.
 
 - **The README's animation tells the whole story in 50 seconds.** It showed only reviews; it now goes from the
   Jira ticket to the plan to approve, the scored review, the verifiers' verdict and what waits for your decision —

@@ -54,6 +54,7 @@ function cockpitLigne(l, { quoi = null, pret = false } = {}) {
       ${cockpitActions(l, { pret })}
     </div>
     <div class="meta">${projets}</div>
+    ${l.demande ? `<div class="cockpit-pourquoi cockpit-demande">${svgIco('users')} ${esc(l.demande.pour_moi ? tr('task.ask.for-me', { who: l.demande.par || '?' }) : tr('task.ask.asked', { who: l.demande.a }))}${l.demande.note ? ` — ${esc(l.demande.note)}` : ''}</div>` : ''}
     ${pourquoi ? `<div class="cockpit-pourquoi">${esc(pourquoi)}</div>` : ''}${erreurs}
     ${l.workflow ? friseHtml({ id, kind: local ? 'local' : 'code', workflow: l.workflow }) : ''}
   </div>`;

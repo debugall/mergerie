@@ -935,6 +935,14 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
   // eslint-disable-next-line global-require
   const moiDemo = require('../src/core/identite').nom();
   if (moiDemo) etatDemo.ecrire('author', cheminTache(tR.lastInsertRowid), 'name', moiDemo);
+  /* « DEMANDER À UN COLLÈGUE » : Claire ne s'est pas contentée de partager sa session en attente, elle me l'a
+     DEMANDÉE — la carte dit « Claire te demande », avec son mot. Je l'ai reprise (ci-dessus) : pour moi c'est
+     répondu, elle ne compte plus dans « À faire ». Sans nom git sur le poste, pas de demande : elle ne serait
+     adressée à personne. */
+  if (moiDemo) {
+    db.prepare('UPDATE task SET asked_to = ?, asked_by = ?, asked_at = ?, asked_note = ? WHERE id = ?')
+      .run(moiDemo, 'Claire', at(1.2), 'Tu as écrit le calcul des remises : le cumul est-il plafonné ?', tC.lastInsertRowid);
+  }
   // compté plus bas, avec les autres (`counts` n'existe pas encore ici)
 }
 
@@ -2724,9 +2732,6 @@ function semerChantiers() {
   // PROJ-890 est dans l'epic mais pas dans l'objectif : Karim l'a SORTI du chantier (« Remettre » le ramène).
   db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?')
     .run(JSON.stringify([{ kind: 'ticket', ref: 'PROJ-890', mode: 'exclude', added_by: 'Karim', added_at: at(4) }]), pg);
-  // PROJ-880 ne bloque pas : l'équipe l'a ACCEPTÉ (« Ce qui bloque » → Accepter), la doc s'écrira après la bascule.
-  db.prepare('UPDATE workspace SET accepted_json = ? WHERE uid = ?')
-    .run(JSON.stringify([{ cle: 'ticket:ticket:PROJ-880', etat: null, by: 'Claire', at: at(2) }]), pg);
   const dec = db.prepare(`INSERT INTO workspace_decision (uid, workspace_uid, title, body, status, replaced_by, source, source_ref, author,
     pinned, confirmed_at, scope_fingerprint, scope_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const remplacante = ulid();

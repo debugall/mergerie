@@ -12,6 +12,14 @@
 #taskModal :is(.target-row, .target-head-row) .combo { flex: 2 1 150px; }
 /* Champ « ticket Jira » : occupe la largeur restante avant le bouton Récupérer. */
 #taskModal .task-jira .jira-fetch { flex-wrap: nowrap; }
+/* « Déjà une session sur ce ticket » : un avertissement, pas une erreur — bordure d'accent, fond discret. */
+#taskModal .task-deja { display: flex; gap: var(--s-2); align-items: flex-start; margin: var(--s-2) 0; padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-sm); background: var(--panel2); font-size: var(--fs-sm); }
+#taskModal .task-deja[hidden] { display: none; }
+#taskModal .task-deja-corps { flex: 1 1 auto; min-width: 0; }
+#taskModal .task-deja ul { list-style: none; margin: var(--s-1) 0; padding: 0; display: grid; gap: var(--s-1); }
+#taskModal .task-deja li { display: flex; gap: var(--s-2); align-items: center; justify-content: space-between; }
+#taskModal .task-deja li > span { min-width: 0; overflow-wrap: anywhere; }
 #taskModal .task-jira .jira-fetch input { flex: 1 1 auto; min-width: 160px; }
 #taskModal .task-jira .task-jira-combo { flex: 1 1 auto; display: inline-flex; }
 #taskModal .task-jira .task-jira-combo input { width: 100%; }
@@ -257,3 +265,12 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 /* Une seule ligne dans le groupe : elle se montre nue, sans cadre ni titre à replier. */
 .task-groupe.task-groupe-nu { border: 0; padding: 0; margin: 0; }
 .task-groupe.task-groupe-nu > summary { display: none; }
+
+/* « Demander à un collègue » sur la carte d'une session en attente : une ligne, discrète tant que personne n'est
+   désigné, accentuée quand c'est à moi qu'on demande. */
+.task-demande { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-2) 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.task-demande > .ico { flex: 0 0 auto; width: 14px; height: 14px; }
+.task-demande-moi { padding: var(--s-2) var(--s-3); border-left: 3px solid var(--accent); background: var(--panel2); border-radius: var(--r-sm); color: var(--text); }
+.task-demande-mot { font-style: italic; }
+.demander-champ { display: grid; gap: var(--s-1); margin-top: var(--s-3); }
+.demander-champ select, .demander-champ textarea { width: 100%; }

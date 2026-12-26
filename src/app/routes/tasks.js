@@ -23,6 +23,7 @@ const connaissanceJointe = require('../../agent/connaissance-jointe');
 const jira = require('../../integrations/jira');
 const { gardeConfigAgent, parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { basculerPartage, exigerProprietaire, passesPayload } = require('../lib/partage');
+const demande = require('../../session/demande');
 const { savePiecesEtImages } = require('../lib/pieces');
 const { applySessionId, champsDeSession, demoMrDe, insertTargets, insertContextRepos, lireCliSession, lireLibelle, lireVerifierSession, normalizeSessionId, normalizeTargetIds, normalizeTargets, normalizeContextRepos, targetById, taskById, taskContextRepos, taskTargets } = require('../lib/sessions');
 const { targetCloneCtx, viewerFile, viewerFileDiff, viewerPayload } = require('../lib/visionneuse');
@@ -238,6 +239,20 @@ app.post('/api/tasks/:id/share', wrap((req, res) => {
   if (!t2) throw new Error(t('err.session-introuvable'));
   const shared = basculerPartage('task', 'task', t2, req.body && req.body.shared);
   res.json({ ok: true, shared, task: taskById(t2.id) });
+}));
+/* « DEMANDER À UN COLLÈGUE » (`session/demande.js`) : l'auteur d'une session arrêtée sur une question ou un plan
+   désigne qui doit y répondre. Demander, c'est partager : la session part dans le dépôt de données si elle n'y
+   était pas — sans quoi le collègue ne la verrait jamais. `a` vide retire la demande. */
+app.get('/api/equipe/collegues', wrap((req, res) => { res.json({ collegues: demande.collegues() }); }));
+app.post('/api/tasks/:id/demander', wrap((req, res) => {
+  const t2 = taskById(Number(req.params.id));
+  if (!t2) throw new Error(t('err.session-introuvable'));
+  exigerProprietaire('task', t2);
+  const qui = String((req.body && req.body.a) || '').trim();
+  if (!qui) { demande.retirer(t2.id); return res.json({ ok: true, task: taskById(t2.id) }); }
+  demande.poser(t2.id, { a: qui, note: req.body && req.body.note });
+  if (!t2.shared) basculerPartage('task', 'task', t2, 1);
+  res.json({ ok: true, task: taskById(t2.id) });
 }));
 app.post('/api/tasks/:id/hidden', wrap((req, res) => {
   const t2 = taskById(Number(req.params.id));

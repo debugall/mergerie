@@ -4929,6 +4929,15 @@ le temps de les vérifier ensemble. Un chantier dit **pourquoi** : un objectif, 
 tickets, MR, sessions, lots compris — et ce que l'équipe a décidé en route ; il se termine quand l'objectif est
 atteint.
 
+**L'aperçu, vue d'équipe.** Il s'ouvre sur **la prochaine étape** — une seule, choisie par un ordre fixe : ce qui
+attend quelqu'un (une question de l'agent, un plan à approuver), puis ce qui empêche de merger (conflit,
+vérification en échec, review sous le seuil), puis ce qui peut avancer (une MR assez bien notée à merger, une MR
+jamais relue), enfin ce qui manque (les tickets jamais lus dans Jira, un ticket que rien ne porte). Chaque ligne de
+« Ce qui bloque » nomme **qui peut débloquer** : l'auteur de la session ou de la MR, le
+collègue à qui la session a été demandée — ou, en toutes lettres, **personne**. « Qui tient quoi » donne une ligne
+par personne : sessions ouvertes, MR ouvertes, tickets à finir, blocages. Un chantier défini par des epics ou des
+tickets jamais lus n'affiche pas « 0 % » mais « tickets à lire », avec le bouton.
+
 ### Créer un chantier
 
 **Nouveau chantier** : un nom (unique), un but, puis des **critères** —
@@ -4990,9 +4999,10 @@ Le filtre masque sans décocher : une ligne cochée pour « Demander à l'IA » 
   la liste donne le **premier et le dernier merge** et le nombre de jours entre les deux — la durée réelle du
   chantier.
 - **Ce qui bloque** : une session qui attend une réponse ou un plan à approuver, une chaîne de vérification
-  en attention, une vérification en échec, une MR en conflit ou en retard sur sa cible, une review sous 6/10,
-  un ticket ouvert que rien ne porte (ni MR ni session) depuis plus de 7 jours. Chaque ligne mène à l'objet et dit
-  ce qu'il est, d'une étiquette devant son titre : *MR*, *Session*, *Session locale* ou *Ticket*.
+  en attention, une vérification en échec, une MR en conflit ou en retard sur sa cible, une review sous 6/10.
+  Un ticket ouvert que rien ne porte n'est **pas** un blocage : il se lit dans « Qui tient quoi » (ligne
+  « personne ») et devient la prochaine étape quand rien d'autre n'attend. Chaque ligne mène à l'objet et dit
+  ce qu'il est, d'une étiquette devant son titre : *MR*, *Session* ou *Session locale*.
   La section se tient à jour toute seule tant que l'aperçu est affiché — relue toutes les 30 s et au retour sur la
   fenêtre, sans appel à Jira, redessinée seulement si quelque chose a changé — et **↻** la relit tout de suite.
   **Accepter** un blocage dit qu'il ne bloque pas ce chantier — une review à 5,5/10 jugée suffisante, un ticket qui
@@ -5319,7 +5329,20 @@ réponses légèrement différentes.
 **Le principe.** On désigne un dépôt git — celui de l'équipe, sur la forge qu'elle a déjà — et
 Mergerie y range ce travail : **un fichier par objet**, en texte lisible. Chacun garde **son**
 instance, **ses** jetons et **son** abonnement au CLI d'IA : les requêtes partent de son poste et
-lui sont facturées, et c'est le résultat qui est partagé. Il n'y a rien à installer, rien à
+lui sont facturées, et c'est le résultat qui est partagé. **Dès le premier lancement**, la première ligne de
+l'assistant de démarrage prend l'adresse de ce dépôt (« Rejoindre l'équipe ») — même aperçu, même confirmation
+que dans Réglages → Données partagées ; « Je démarre seul » la range.
+
+**Ne pas travailler à deux sur la même chose.** La fenêtre de nouvelle session prévient dès que la clé du ticket
+— saisie, ou lue dans le nom de la branche — est déjà portée par une session de codage, la tienne ou celle d'une
+collègue reçue du dépôt : qui, dans quel état, et un bouton pour la voir ou la reprendre. C'est un avertissement,
+pas un refus.
+
+**Demander à un collègue.** Une session arrêtée sur une question ou sur un plan attend quelqu'un : « Demander à un
+collègue », sur sa carte, dit **qui**, avec un mot. La session est partagée si elle ne l'était pas ; chez la
+personne désignée elle passe en tête de « À faire » (« Claire te demande »), chez les autres collègues elle n'y
+compte plus. Elle y répond en la reprenant sur son poste. La demande s'efface quand la session repart, ou d'un
+clic sur « Retirer la demande ». Il n'y a rien à installer, rien à
 administrer : l'équipe a déjà une forge, des droits, des sauvegardes et un historique.
 
 **Reprendre la session d'un collègue sur ce poste.** Une session de codage reçue du dépôt se *lit* : le

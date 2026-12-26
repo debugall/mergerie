@@ -90,6 +90,7 @@ function todosDuJour() {
 function attentesDuBrief(attentes) {
   return ((attentes && attentes.items) || []).map((x) => ({
     task_id: x.id, prompt: x.titre, kind: x.source, targets: 0, genre: x.genre, detail: x.detail || '', lien: x.lien, depuis: x.depuis,
+    demande: x.demande || null,   // « Claire te demande » : la ligne le dit avant ce qui l'arrête
   }));
 }
 

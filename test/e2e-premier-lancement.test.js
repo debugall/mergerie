@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { attendreServeur, startApp, afficherMenusOptionnels } = require('./helpers/app');
+const { creerDepotNu, collegue, fichiersDuDepot } = require('./helpers/partage');
 
 const FIXTURE_REPLIE = path.join(__dirname, 'fixtures', 'plugins', 'onglet-replie');
 
@@ -64,13 +65,61 @@ describe('Premier lancement', { skip: dispo ? false : 'chromium absent — npx p
       'le brief du matin est le bon écran d’accueil à partir du deuxième jour, pas à la première seconde');
 
     await page.waitForSelector('#toReviewList .steps', { timeout: ATTENTE });
-    assert.equal(await page.locator('#toReviewList .step').count(), 5, 'les cinq étapes de démarrage');
+    assert.equal(await page.locator('#toReviewList .step:not(.step-conseil)').count(), 5, 'les cinq étapes de démarrage');
     /* L'AGENT compte pour fait : les tests tournent en dry-run VOULU (COPILOT_DRY_RUN=1), et
        l'étape le dit — c'est l'agent INTROUVABLE, sans l'avoir voulu, qui la laisse ouverte. */
     assert.equal(await page.locator('#toReviewList .step.done').count(), 1, 'seul l’agent (simulé exprès) est coché');
     assert.match(await page.locator('#toReviewList .step[data-step="0"]').textContent(), /simul|COPILOT_DRY_RUN/i);
     /* LA FORGE, L'UNE OU L'AUTRE : l'étape propose GitLab ET GitHub, elle ne se cochait qu'avec GitLab. */
     assert.equal(await page.locator('#toReviewList .step[data-step="1"] [data-empty-act="go-config-github"]').count(), 1);
+  });
+
+  /* REJOINDRE UNE ÉQUIPE EST PROPOSÉ EN PREMIER. Le dépôt de données d'une équipe porte déjà ses règles : le deuxième
+     poste n'a pas à les refaire. La ligne ouvre le rattachement de Réglages → Données partagées — même aperçu, même
+     confirmation — et le test va jusqu'à la règle de la collègue arrivée dans la base de CE poste. */
+  test('l’assistant propose d’abord de rejoindre une équipe : la règle de la collègue arrive, la ligne disparaît', async () => {
+    const racine = fs.mkdtempSync(path.join(app.dataDir, 'equipe-'));
+    const nu = creerDepotNu(racine);
+    collegue(racine, nu, 'Claire').publier('règle de l’équipe', ({ ecrire }) => {
+      ecrire('rules/01EQUIPEREGLE000000000000AA.json', {
+        uid: '01EQUIPEREGLE000000000000AA', label: 'migrations-equipe', branch_match: '', path_match: 'migrations/**',
+        content: 'Toute migration a son retour arrière.', enabled: 1, repo: null, group: null, created_at: '2026-12-01T08:00:00.000Z',
+      });
+    });
+    const ligne = page.locator('#toReviewList .step[data-step="equipe"]');
+    await ligne.waitFor({ state: 'visible', timeout: ATTENTE });
+    assert.equal(await page.locator('#toReviewList .step').first().getAttribute('data-step'), 'equipe', 'en tête, avant l’agent');
+    assert.equal(await ligne.evaluate((e) => e.classList.contains('done')), false, 'une proposition, pas une étape cochée');
+
+    // Sans adresse : on reste sur l'assistant, curseur dans le champ.
+    await ligne.locator('[data-empty-act="join-team"]').click();
+    await page.waitForFunction(() => document.activeElement && document.activeElement.hasAttribute('data-equipe-url'), null, { timeout: ATTENTE });
+    assert.equal(await page.locator('#tab-review.active').count(), 1);
+
+    // « Je démarre seul » la retire, et le choix tient à la relecture de l'état.
+    await ligne.locator('[data-empty-act="team-later"]').click();
+    await ligne.waitFor({ state: 'detached', timeout: ATTENTE });
+    await page.evaluate(() => rafraichirDemarrage());
+    assert.equal(await ligne.count(), 0);
+    await page.evaluate(() => { localStorage.removeItem('mergerie_onboard_equipe'); return rafraichirDemarrage(); });
+    await ligne.waitFor({ state: 'visible', timeout: ATTENTE });
+
+    // Avec l'adresse : l'aperçu de Données partagées s'ouvre, on confirme, la règle de Claire est là.
+    await ligne.locator('[data-equipe-url]').fill(nu);
+    await ligne.locator('[data-empty-act="join-team"]').click();
+    await page.waitForSelector('#confirmModal:not([hidden]) #confirmOk', { timeout: ATTENTE });
+    assert.equal(await page.locator('#sub-datasync.active, #sub-datasync:not([hidden])').count() > 0, true, 'on est sur Données partagées');
+    await page.locator('#confirmOk').click();
+    await attendreServeur(async () => ((await app.api('GET', '/api/rules')).body || []).some((r) => r.label === 'migrations-equipe'), 'la règle de l’équipe est arrivée');
+    assert.equal((await app.api('GET', '/api/data-sync')).body.configure, true);
+    assert.equal(fichiersDuDepot(nu).includes('rules/01EQUIPEREGLE000000000000AA.json'), true, 'rien n’est retiré du dépôt de l’équipe');
+    assert.equal(await page.locator('input[name="data_repo_url"]').inputValue(), nu, 'le champ montre ce qui a été rattaché');
+
+    // De retour sur l'assistant : la proposition n'a plus lieu d'être, les étapes sont toujours là.
+    await page.locator('nav button[data-tab="review"]').click();
+    await page.waitForSelector('#toReviewList .steps', { timeout: ATTENTE });
+    await ligne.waitFor({ state: 'detached', timeout: ATTENTE });
+    assert.equal(await page.locator('#toReviewList .step:not(.step-conseil)').count(), 5);
   });
 
   /* L'ÉTAPE QUI PORTE DES CHOIX RESTE LISIBLE. Cases, liste « mode de l'agent » et bouton partageaient

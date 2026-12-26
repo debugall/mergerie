@@ -18,6 +18,7 @@ const chaineVerif = require('./chaine-verif');
 const workflow = require('./workflow');
 const { jobEnCoursPour, jobLocalEnCoursPour } = require('./ordonnanceur');
 const attentes = require('./attentes');
+const demande = require('../session/demande');
 
 // La fenêtre de « ce qui m'attend » : une erreur ou une chaîne arrêtée plus vieille n'y est plus.
 const { FENETRE_JOURS } = attentes;
@@ -62,6 +63,11 @@ function construire({ maintenant = new Date() } = {}) {
     };
     // « À toi » : la règle de `attentes.js`, la même que la pastille, le brief et le Live.
     const quoi = attentes.genreTache(t, { job, chaine: chaine ? chaine.status : null, cibleQuestion: !!t.cible_question });
+    /* Demandée à un collègue (`session/demande.js`) : elle n'est « à toi » que chez lui et chez son auteur — et la
+       ligne dit qui demande, ou à qui c'est demandé. */
+    const dem = demande.lire(t);
+    if (dem) ligne.demande = { a: dem.a, par: dem.par, note: dem.note, pour_moi: dem.pour_moi };
+    if (quoi && !demande.meConcerne(t)) continue;
     if (quoi === 'erreur') aToi.push({ ...ligne, quoi, detail: String(t.last_error || '').split('\n')[0].slice(0, 300) });
     else if (quoi === 'chaine') aToi.push({ ...ligne, quoi, raisons: raisonsChaine(chaine) });
     else if (quoi) aToi.push({ ...ligne, quoi });

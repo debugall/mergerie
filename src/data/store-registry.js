@@ -1246,6 +1246,9 @@ const REGISTRE = [
          relit dans la première passe). */
       resumed_from: r.resumed_from_uid || null,
       resumed_target: r.resumed_target_uid || null,
+      /* « DEMANDÉ À UN COLLÈGUE » (`session/demande.js`) : à qui, par qui, quand, et le mot — des noms git, ceux
+         que l'historique du dépôt porte déjà. Absent tant que personne n'est désigné. */
+      asked: r.asked_to ? { to: r.asked_to, by: r.asked_by || null, at: r.asked_at || null, note: r.asked_note || null } : null,
       created_at: r.created_at,
       updated_at: r.updated_at,
       finished_at: r.finished_at || null,
@@ -1329,6 +1332,10 @@ const REGISTRE = [
       followup_auto: doc.followup_auto ? 1 : 0,
       resumed_from_uid: doc.resumed_from || null,
       resumed_target_uid: doc.resumed_target || null,
+      asked_to: doc.asked && typeof doc.asked.to === 'string' ? doc.asked.to.slice(0, 120) : null,
+      asked_by: doc.asked && typeof doc.asked.by === 'string' ? doc.asked.by.slice(0, 120) : null,
+      asked_at: doc.asked && typeof doc.asked.at === 'string' ? doc.asked.at : null,
+      asked_note: doc.asked && typeof doc.asked.note === 'string' ? doc.asked.note.slice(0, 500) : null,
       created_at: doc.created_at,
       updated_at: doc.updated_at,
       finished_at: doc.finished_at || null,

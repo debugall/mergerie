@@ -314,7 +314,7 @@ app.get('/api/brief', wrap(async (req, res) => {
   d.mine_available = noms.length > 0;
   /* LES CHANTIERS ACTIFS OÙ QUELQUE CHOSE BLOQUE : une ligne chacun, qui mène au chantier. Pas pour la
      pastille de l'en-tête (`leger`), qui ne lit que ses compteurs. */
-  d.chantiers = req.query.leger === '1' ? [] : chantiers.resume({ staleDays: 7, seuilNote: 6 })
+  d.chantiers = req.query.leger === '1' ? [] : chantiers.resume({ seuilNote: 6 })
     .filter((w) => w.status === 'actif' && w.blocages > 0).map((w) => ({ uid: w.uid, name: w.name, blocages: w.blocages }));
   /* Les lignes de todo du brief sont les MÊMES que celles de la liste : elles portent donc le
      même état de merge request. Enrichi ici et pas dans `brief.js`, qui compose le brief et

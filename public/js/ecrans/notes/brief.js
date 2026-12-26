@@ -101,7 +101,7 @@ const BRIEF_LIGNES = {
   session: (s) => `<div class="brief-item">
       <div class="brief-item-main">
         <div class="brief-item-title">${esc(String(s.prompt || '').slice(0, 120))}</div>
-        <div class="meta">${esc(tr(`notes.brief.attente.${s.genre || 'question'}`))}${s.kind && s.kind !== 'code' ? ` · ${esc(tr(`notes.brief.attente.source.${s.kind}`))}` : ''}${s.detail ? ` — ${esc(s.detail)}` : ''}</div>
+        <div class="meta">${s.demande && s.demande.pour_moi ? `<strong class="brief-demande">${esc(tr('task.ask.for-me', { who: s.demande.par || '?' }))}</strong>${s.demande.note ? ` — ${esc(s.demande.note)}` : ''} · ` : ''}${esc(tr(`notes.brief.attente.${s.genre || 'question'}`))}${s.kind && s.kind !== 'code' ? ` · ${esc(tr(`notes.brief.attente.source.${s.kind}`))}` : ''}${s.detail ? ` — ${esc(s.detail)}` : ''}</div>
       </div>
       ${s.kind === 'pipeline'
     ? `<button type="button" class="btn btn-primary" data-brief-supervision>${esc(tr('notes.brief.attente.open'))}</button>`
