@@ -109,6 +109,8 @@ require('./app/middleware/corps');
 require('./app/middleware/restreint');
 // P7 : les limites de débit sous la politique (écritures et lancements seulement), après le mode restreint.
 require('./app/middleware/debit');
+// Une session partagée ne se pilote que chez son auteur : les routes d'action refusent un collègue.
+require('./app/middleware/pilote');
 
 /* LES ROUTES, un fichier par domaine, chargés dans l'ordre alphabétique. Express fait jouer
    l'ordre de déclaration sur les chemins qui se recouvrent (`/api/x/:id` avalerait

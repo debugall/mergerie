@@ -18,6 +18,7 @@ function majBoutonProgrammation() {
     btn.innerHTML = btn.dataset.avant;
     seul.hidden = btn.dataset.seulAvant === '1';
     delete btn.dataset.avant; delete btn.dataset.seulAvant;
+    majBoutonDiscussion();
   }
 }
 /* La date des deux champs, en ISO — `null` sans rien dans les deux, ou `false` si l'un des deux

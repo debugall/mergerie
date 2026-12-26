@@ -24,7 +24,54 @@ function majCaseDiscussion() {
   const partage = !!(partageEtMoi && partageEtMoi.partage);
   ligne.hidden = !partage || !!editingTaskId || !['code', 'explore'].includes(taskKind);
   if (ligne.hidden) ligne.querySelector('input').checked = false;
+  majBoutonDiscussion();
 }
+/* LA CASE COCHÉE CHANGE LE BOUTON : la session est créée et sa discussion ouverte, RIEN n'est lancé — « Créer et
+   lancer » promettait le contraire. « Créer sans lancer » disparaît : c'est déjà ce qui se passe. Une date de
+   programmation garde la main sur le bouton (`majBoutonProgrammation`), qui rappelle ceci quand elle s'efface. */
+/* … ET LA CASE DE PARTAGE : une discussion suppose une session partagée, le serveur la partage de toute façon. La
+   case « Partager avec l'équipe » le dit — cochée, et grisée tant que la discussion l'est : décocher le partage en
+   gardant la discussion n'aurait aucun sens. Décocher la discussion lui rend l'état qu'elle AVAIT, pas « décochée » :
+   qui avait choisi de partager garde son choix. Un `reset` du formulaire oublie tout (chaque ouverture en fait un). */
+function majPartageDiscussion() {
+  const ligne = $('#taskDiscussionRow');
+  const part = $('#taskShareRow') && $('#taskShareRow').querySelector('input');
+  if (!ligne || !part) return;
+  const coche = !ligne.hidden && !editingTaskId && ligne.querySelector('input').checked;
+  if (coche) {
+    if (part.dataset.avantDiscussion == null) part.dataset.avantDiscussion = part.checked ? '1' : '0';
+    part.checked = true; part.disabled = true;
+    $('#taskShareRow').title = tr('task.fil.partage-force');
+  } else if (part.dataset.avantDiscussion != null) {
+    part.checked = part.dataset.avantDiscussion === '1'; part.disabled = false;
+    delete part.dataset.avantDiscussion;
+    $('#taskShareRow').removeAttribute('title');
+  }
+}
+$('#taskForm') && $('#taskForm').addEventListener('reset', () => {
+  const part = $('#taskShareRow') && $('#taskShareRow').querySelector('input');
+  if (!part) return;
+  part.disabled = false; delete part.dataset.avantDiscussion;
+  $('#taskShareRow').removeAttribute('title');
+});
+function majBoutonDiscussion() {
+  majPartageDiscussion();
+  const btn = $('#taskSubmit');
+  const seul = $('#taskSubmitOnly');
+  const ligne = $('#taskDiscussionRow');
+  if (!btn || !seul || !ligne || btn.dataset.avant) return;
+  const coche = !ligne.hidden && !editingTaskId && ligne.querySelector('input').checked;
+  if (coche) {
+    if (!btn.dataset.avantDiscussion) { btn.dataset.avantDiscussion = btn.innerHTML; btn.dataset.seulAvantDiscussion = seul.hidden ? '1' : '0'; }
+    btn.innerHTML = `${svgIco('users')}${tr('task.btn.create-discuss')}`;
+    seul.hidden = true;
+  } else if (btn.dataset.avantDiscussion) {
+    btn.innerHTML = btn.dataset.avantDiscussion;
+    seul.hidden = btn.dataset.seulAvantDiscussion === '1';
+    delete btn.dataset.avantDiscussion; delete btn.dataset.seulAvantDiscussion;
+  }
+}
+$('#taskDiscussionRow') && $('#taskDiscussionRow').querySelector('input').addEventListener('change', majBoutonDiscussion);
 
 function applyKindToModal(kind) {
   const isLocal = kind === 'local';

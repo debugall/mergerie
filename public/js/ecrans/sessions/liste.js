@@ -163,10 +163,21 @@ function captureTaskForms(racine = '#taskList') {
     const actif = document.activeElement === el;
     if (el.value || actif) state[`texte:${el.dataset.gardeTexte}`] = { v: el.value, focus: actif, debut: el.selectionStart, fin: el.selectionEnd };
   });
+  // Où en est la lecture d'un fil (`fil.js`) : la liste défile dans sa carte, et un re-rendu la remettrait en haut.
+  $$(`${racine} [data-fil-messages]`).forEach((el) => {
+    state[`fil:${el.dataset.filMessages}`] = { haut: el.scrollTop, enBas: el.scrollHeight - el.scrollTop - el.clientHeight < 24 };
+  });
   return state;
 }
 function restoreTaskForms(state, racine = '#taskList') {
+  /* UN FIL SE LIT PAR LA FIN : le dernier message est celui qu'on attend. Il reste en bas tant qu'on y était (ou à
+     la première vue) ; remonté pour relire, il garde sa place. */
+  $$(`${racine} [data-fil-messages]`).forEach((el) => {
+    const avant = state[`fil:${el.dataset.filMessages}`];
+    el.scrollTop = !avant || avant.enBas ? el.scrollHeight : avant.haut;
+  });
   for (const [key, value] of Object.entries(state)) {
+    if (key.startsWith('fil:')) continue;
     if (key.startsWith('questions:')) { restaurerReponses(key, value, racine); continue; }
     if (key.startsWith('texte:')) {
       const el = $(`${racine} [data-garde-texte="${key.slice(6)}"]`);

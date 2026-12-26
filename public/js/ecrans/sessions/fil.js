@@ -135,7 +135,7 @@ function filCarte(t) {
     ${tete}
     ${f.ouvert ? `<p class="fil-qui-participe muted">${esc(tr('task.fil.participants', { who: f.participants.join(', '), owner: f.a_moi ? tr('task.fil.moi') : (f.proprietaire || '') }))}</p>` : ''}
     ${filMainHtml(t, f)}
-    ${f.messages.length ? `<ol class="fil-messages">${filMessagesHtml(t, f)}</ol>` : `<p class="muted fil-vide">${esc(tr('task.fil.vide'))}</p>`}
+    ${f.messages.length ? `<ol class="fil-messages" data-fil-messages="${t.id}">${filMessagesHtml(t, f)}</ol>` : `<p class="muted fil-vide">${esc(tr('task.fil.vide'))}</p>`}
     ${filAccordsHtml(f)}
     ${filAvisHtml(t, f)}
     ${filIaHtml(f)}

@@ -208,26 +208,28 @@ describe('Équipe · déjà une session sur ce ticket, demander à un collègue'
     await page.keyboard.press('Escape');
   });
 
-  test('à l’écran : je retire ma demande, puis je la repose depuis la carte', async () => {
+  test('à l’écran : je retire ma demande, puis je la repose depuis le fil — le bouton de la carte ne fait pas doublon', async () => {
     await allerCodage();
     const carte = page.locator(`#taskList .card[data-task="${ids.question}"]`);
     await carte.locator('[data-demande="posee"]').waitFor({ state: 'visible', timeout: ATTENTE });
     assert.match(await carte.locator('[data-demande="posee"]').innerText(), /Demandé à Claire/);
     await carte.locator('[data-demander-retirer]').click();
     await attendreServeur(async () => (await tache(ids.question)).asked_to == null, 'la demande est retirée');
-    await carte.locator('[data-demander]').waitFor({ state: 'visible', timeout: ATTENTE });
+    /* LA DEMANDE A OUVERT LE FIL, ET LE FIL PORTE DÉSORMAIS LE GESTE : « Demander l'avis de l'équipe ». Le bouton
+       « Demander à un collègue » ne revient pas à côté — deux boutons pour demander un avis, c'était un de trop. */
+    await carte.locator('[data-fil-avis-demander]').waitFor({ state: 'visible', timeout: ATTENTE });
+    assert.equal(await carte.locator('[data-demander]').count(), 0);
 
     // On re-résout le bouton à chaque geste : la carte se redessine seule.
-    await page.locator(`#taskList .card[data-task="${ids.question}"] [data-demander]`).click();
-    await page.waitForSelector('#confirmModal:not([hidden]) #demanderQui', { timeout: ATTENTE });
-    await page.locator('#demanderQui').selectOption('Claire');
-    await page.locator('#demanderNote').fill('vu avec le PO');
+    await page.locator(`#taskList .card[data-task="${ids.question}"] [data-fil-avis-demander]`).click();
+    await page.waitForSelector('#confirmModal:not([hidden]) #filAvisNote', { timeout: ATTENTE });
+    await page.locator('#filAvisNote').fill('vu avec le PO');
     await page.locator('#confirmOk').click();
     await attendreServeur(async () => {
-      const t = await tache(ids.question);
-      return t.asked_to === 'Claire' && t.asked_note === 'vu avec le PO';
-    }, 'la demande est posée depuis la carte');
-    await page.locator(`#taskList .card[data-task="${ids.question}"] [data-demande="posee"]`).waitFor({ state: 'visible', timeout: ATTENTE });
+      const l = app.db.prepare('SELECT avis_at, avis_note FROM task WHERE id = ?').get(ids.question);
+      return !!l.avis_at && l.avis_note === 'vu avec le PO';
+    }, 'la demande est posée depuis le fil');
+    await page.locator(`#taskList .card[data-task="${ids.question}"] [data-fil-avis-clore]`).waitFor({ state: 'visible', timeout: ATTENTE });
   });
 
   test('la demande ne survit pas à l’attente : la session repart, elle s’efface', async () => {

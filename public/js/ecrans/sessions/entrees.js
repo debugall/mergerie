@@ -469,6 +469,7 @@ function deplierAvanceSiRempli(f) {
 }
 function boutonsCreation() {
   launchAfterCreate = true;
+  delete $('#taskSubmit').dataset.avantDiscussion;   // un libellé retenu à l'ouverture précédente ne revient pas
   $('#taskSubmit').innerHTML = `<svg class="ico"><use href="#i-play"/></svg>${tr('task.btn.create-run')}`;
   $('#taskSubmitOnly').hidden = false;
 }

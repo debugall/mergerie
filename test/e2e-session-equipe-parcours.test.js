@@ -297,6 +297,16 @@ describe('Session d’équipe · le parcours complet, à trois, étape par étap
 
   test('A6 · le fil se relit étape par étape, tout est dans le dépôt, et rien n’a tourné que par mes gestes', async () => {
     const r = await recit(ids.a);
+    // À l'écran, un fil long se lit PAR LA FIN ; remonté pour relire, il garde sa place au rendu suivant.
+    await aller();
+    const liste = `${carte(ids.a)} [data-fil-messages]`;
+    await page.waitForFunction((sel) => {
+      const el = document.querySelector(sel);
+      return el && el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    }, liste, { timeout: ATTENTE });
+    await page.evaluate((sel) => { document.querySelector(sel).scrollTop = 0; }, liste);
+    await page.evaluate(() => loadTasks());
+    assert.equal(await page.evaluate((sel) => document.querySelector(sel).scrollTop, liste), 0, 'relire le début ne ramène pas à la fin');
     // L'ordre des étapes dans le récit : chacune apparaît, dans l'ordre où la session les a traversées.
     const ordre = r.map((l) => l.split('|')[0]).filter((e, i, t) => e !== t[i - 1]);
     // (« mr » avant « code » : Claire a écrit pendant le codage sous l'étape que SON poste voyait — la sienne est gardée.)
@@ -432,6 +442,11 @@ describe('Session d’équipe · le parcours complet, à trois, étape par étap
     // PLAN — je réponds d'abord par l'IA (sans effet), puis par un accord.
     await demande('plan', 'Et le plan ?', statut('planned'));
     assert.equal((await filDe(ids.c)).etape, 'plan');
+    // Le plan de Claire se lit, il ne s'approuve pas d'ici : ni retours, ni « Approuver et coder ».
+    await page.evaluate(() => loadTasks());
+    await page.waitForSelector(`${carte(ids.c)} [data-planlecture]`, { timeout: ATTENTE });
+    assert.match(await page.locator(`${carte(ids.c)} [data-planlecture]`).innerText(), /Claire approuve ce plan depuis son poste/);
+    assert.equal(await page.locator(`${carte(ids.c)} [data-planform], ${carte(ids.c)} [data-tgplanok], ${carte(ids.c)} [data-tgplanrevise], ${carte(ids.c)} .plan-remark`).count(), 0);
     await avisIa(ids.c, 'Ce plan tient-il ?');
     assert.ok(await avisPourMoi(ids.c), 'l’avis de mon IA ne répond pas à ma place');
     await ecrire(ids.c, 'ok pour le plan', 'accord');
@@ -461,10 +476,34 @@ describe('Session d’équipe · le parcours complet, à trois, étape par étap
       ['POST', `/api/tasks/${ids.c}/avis`, { note: 'x' }], ['DELETE', `/api/tasks/${ids.c}/avis`, null],
       ['POST', `/api/tasks/${ids.c}/discussion`, { participants: ['Ali'] }], ['POST', `/api/tasks/${ids.c}/main`, { a: 'Ali' }],
     ]) assert.equal((corps ? await app.api(m, url, corps) : await app.api(m, url)).status, 403, `${m} ${url}`);
+    // … ni l'agent, ni la branche : l'un et l'autre vivent sur le poste de Claire. Le refus dit quoi faire d'ici.
+    const cible = app.db.prepare('SELECT id FROM task_target WHERE task_id = ?').get(ids.c).id;
+    const jobsAvantRefus = app.db.prepare('SELECT COUNT(*) c FROM job').get().c;
+    for (const [m, url, corps] of [
+      ['POST', `/api/tasks/${ids.c}/run`, {}], ['POST', `/api/tasks/${ids.c}/converge`, {}],
+      ['POST', `/api/tasks/${ids.c}/followup`, { instruction: 'x' }], ['POST', `/api/tasks/${ids.c}/approve-plan`, {}],
+      ['POST', `/api/tasks/${ids.c}/revise-plan`, { remark: 'x' }], ['POST', `/api/tasks/${ids.c}/push-all`, {}],
+      ['POST', `/api/tasks/${ids.c}/mrs`, {}], ['PUT', `/api/tasks/${ids.c}`, { label: 'à moi' }],
+      ['PUT', `/api/tasks/${ids.c}/schedule`, { at: null }], ['POST', `/api/tasks/${ids.c}/targets/${cible}/push`, {}],
+      ['POST', `/api/tasks/${ids.c}/targets/${cible}/mr`, { title: 'x' }], ['POST', `/api/tasks/${ids.c}/targets/${cible}/merge`, {}],
+      ['POST', `/api/tasks/${ids.c}/targets/${cible}/answer`, { answers: {} }],
+    ]) {
+      const r = await app.api(m, url, corps);
+      assert.equal(r.status, 403, `${m} ${url}`);
+      assert.match(r.body.error, /celle de Claire : elle se pilote depuis son poste/, `${m} ${url}`);
+    }
+    assert.equal(app.db.prepare('SELECT COUNT(*) c FROM job').get().c, jobsAvantRefus, 'aucun refus n’a mis de job en file');
+    assert.equal(ligne(ids.c).label, 'Arrondi de la TVA');
     await aller();
     await page.waitForSelector(`${carte(ids.c)} .fil-messages [data-fil-etape="code"]`, { timeout: ATTENTE });
     assert.equal(await page.locator(`${carte(ids.c)} [data-fil-avis-demander], ${carte(ids.c)} [data-fil-reprendre], ${carte(ids.c)} [data-fil-avis-clore]`).count(), 0);
     assert.equal(await page.locator(`${carte(ids.c)} [data-fil-ia-demander], ${carte(ids.c)} [data-fil-envoyer]`).count(), 2, 'écrire et demander à mon IA : oui');
+    // Aucun bouton de pilotage sur sa carte ; lire, copier et ranger restent.
+    assert.equal(await page.locator(['trun', 'tconverge', 'tfollow', 'tedit', 'trecur', 'treplay', 'tdel', 'tgrun', 'tgfollow', 'tgpush', 'tgmr', 'tgmerge', 'tgrebase', 'tpushall', 'tmrall']
+      .map((a) => `${carte(ids.c)} [data-${a}]`).join(', ')).count(), 0, 'la session de Claire ne se pilote pas d’ici');
+    assert.equal(await page.locator(`${carte(ids.c)} [data-tcopy], ${carte(ids.c)} [data-hide]`).count(), 2);
+    // Sur la mienne, au même état, ils sont là : le masquage tient à l'auteur, pas à l'état.
+    assert.ok(await page.locator(`${carte(ids.a)} [data-tedit]`).count() === 1, 'ma session garde son édition');
     assert.deepEqual(await titres(ids.c), ['preparation', 'plan', 'question', 'code']);
     const r = await recit(ids.c);
     assert.ok(r.includes('plan|IA/moi|message') && r.includes('plan|moi|accord') && r.includes('question|Ali|message:EUR uniquement.'), r.join('\n'));

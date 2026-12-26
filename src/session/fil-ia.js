@@ -61,7 +61,8 @@ function ligneDepot(d) {
   const etat = d.quoi === 'travail'
     ? `branche de travail \`${sur(d.branche)}\`${d.poussee ? '' : ', telle qu’elle est sur ce poste (pas encore poussée, ou en avance sur la forge)'}`
     : `branche SOURCE \`${sur(d.branche)}\` — la branche de travail n'existe pas sur ce poste (rien de codé encore, ou rien de poussé) : tu lis le code AVANT la session`;
-  const diff = d.base ? ` ; ce que la branche change : \`git diff ${sur(d.base)}...HEAD\` dans ce dossier` : '';
+  // La base entre dans une COMMANDE proposée à l'agent : un nom de référence strict, ou pas de commande du tout.
+  const diff = d.base && /^[A-Za-z0-9._/-]{1,200}$/.test(d.base) && !d.base.startsWith('-') ? ` ; ce que la branche change : \`git diff ${sur(d.base)}...HEAD\` dans ce dossier` : '';
   return `- ${sur(d.project)} : \`${d.rel}\` — ${etat}, commit ${d.sha.slice(0, 8)}${d.rafraichi ? '' : ' (forge injoignable : non rafraîchi)'}${diff}`;
 }
 
@@ -143,26 +144,32 @@ async function demander(taskId, { question = '' } = {}, onLog = () => {}, annule
   const depots = await filDepots.poser(ciblesDe(tache.id), cwd, onLog);
   let texte;
   const derive = [];
+  let vus = [];
+  let avant = [];
+  let echec = null;
   try {
     if (annule()) return null;
     /* LECTURE SEULE, PROUVÉE APRÈS COUP, comme une review ou une exploration (`git/integrite.js`) : la copie de
        lecture ET le clone dont elle sort — ils partagent `.git/config` et `.git/hooks`. Relevé avant l'appel,
        comparé AVANT de retirer les copies. */
     const surveiller = agentpolicy.integriteExigee() && !copilot.isDryRun();
-    const vus = surveiller ? depots.flatMap((d) => [{ nom: d.project, cwd: d.dir }, { nom: `${d.project} (clone)`, cwd: d.clone }]) : [];
-    const avant = await Promise.all(vus.map((v) => integrite.empreindre(v.cwd)));
+    vus = surveiller ? depots.flatMap((d) => [{ nom: d.project, cwd: d.dir }, { nom: `${d.project} (clone)`, cwd: d.clone }]) : [];
+    avant = await Promise.all(vus.map((v) => integrite.empreindre(v.cwd)));
     const { prompt } = composerPrompt(tache, { question: q, depots });
     onLog(i18n.t('log.fil.avis-run', { mode: copilot.isDryRun() ? 'dry-run' : i18n.t('log.mode.ai'), n: depots.length, count: depots.length }));
     texte = String(await copilot.runPrompt(prompt, cwd, { kind: 'avis', owner: { kind: 'task', id: tache.id } }, onLog) || '').trim();
-    for (let i = 0; i < vus.length; i += 1) {
-      const c = integrite.comparer(avant[i], await integrite.empreindre(vus[i].cwd));
+  } catch (e) {
+    echec = e;   // un agent sorti en erreur a pu écrire quand même : la comparaison passe d'abord
+  } finally {
+    for (let i = 0; i < avant.length; i += 1) {
+      const c = integrite.comparer(avant[i], await integrite.empreindre(vus[i].cwd).catch(() => null));
       if (c) derive.push(`${vus[i].nom}: ${c.join(', ')}`);
     }
-  } finally {
     await filDepots.retirer(depots, cwd);   // le code sorti pour l'avis ne reste pas : rien ne s'accumule
   }
   // Un agent qui a écrit là où il devait lire : son avis n'entre pas dans le fil, même si la demande a été arrêtée.
   if (derive.length) throw new Error(i18n.t('err.fil.ia-compromis', { detail: derive.join(' ; ') }));
+  if (echec) throw echec;
   if (annule()) return null;
   if (!texte) throw new Error(i18n.t('err.fil.ia-vide'));
   return fil.inserer(tache.uid, { kind: 'message', body: borne(texte, REPONSE_MAX - 60), ia: true, question: q || null });

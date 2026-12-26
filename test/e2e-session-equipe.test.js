@@ -142,10 +142,30 @@ describe('Session d’équipe · le fil, les accords, la demande d’avis, laiss
     await page.locator('#targetRows .target-row input.t-branch').first().fill('feature/export-csv');
     await page.locator('#taskForm [name="label"]').fill('Export CSV des factures');
     await page.locator('#taskForm [name="prompt"]').fill('Ajoute un export CSV des factures');
+    // LE BOUTON DIT CE QUI VA SE PASSER : coché, rien n'est lancé — et « Créer sans lancer » n'a plus d'objet.
+    assert.match(await page.locator('#taskSubmit').innerText(), /Créer et lancer/);
+    assert.equal(await page.locator('#taskSubmitOnly').isVisible(), true);
+    await page.locator('#taskForm [name="discussion"]').check();
+    assert.match(await page.locator('#taskSubmit').innerText(), /Créer et ouvrir la discussion/);
+    assert.equal(await page.locator('#taskSubmitOnly').isVisible(), false);
+    // … ET LA CASE DE PARTAGE LE DIT AUSSI : cochée, grisée — une discussion suppose une session partagée.
+    const partage = page.locator('#taskForm [name="shared"]');
+    assert.deepEqual([await partage.isChecked(), await partage.isDisabled()], [true, true]);
+    assert.match(await page.locator('#taskShareRow').getAttribute('title'), /suppose une session partagée/);
+    await page.locator('#taskForm [name="discussion"]').uncheck();
+    assert.match(await page.locator('#taskSubmit').innerText(), /Créer et lancer/);
+    assert.equal(await page.locator('#taskSubmitOnly').isVisible(), true);
+    assert.deepEqual([await partage.isChecked(), await partage.isDisabled()], [false, false], 'elle retrouve son état d’avant');
+    // Qui avait déjà choisi de partager garde son choix en décochant la discussion.
+    await partage.check();
+    await page.locator('#taskForm [name="discussion"]').check();
+    await page.locator('#taskForm [name="discussion"]').uncheck();
+    assert.deepEqual([await partage.isChecked(), await partage.isDisabled()], [true, false]);
+    await partage.uncheck();
     await page.locator('#taskForm [name="discussion"]').check();
     const avant = app.db.prepare('SELECT COUNT(*) c FROM task').get().c;
     const jobsAvant = app.db.prepare('SELECT COUNT(*) c FROM job').get().c;
-    await page.locator('#taskSubmit').click();   // le bouton « créer et lancer » : la case l'emporte, rien ne part
+    await page.locator('#taskSubmit').click();   // « Créer et ouvrir la discussion » : rien ne part
     await page.waitForSelector('#taskModal[hidden]', { state: 'attached', timeout: ATTENTE });
     await attendreServeur(async () => app.db.prepare('SELECT COUNT(*) c FROM task').get().c === avant + 1, 'la session est créée');
     ids.a = app.db.prepare('SELECT id FROM task ORDER BY id DESC LIMIT 1').get().id;
@@ -371,6 +391,8 @@ describe('Session d’équipe · le fil, les accords, la demande d’avis, laiss
     // La case ne reste pas cochée pour la session suivante.
     await ouvrirModale('code');
     assert.equal(await page.locator('#taskForm [name="discussion"]').isChecked(), false);
+    // … et la case de partage n'en garde rien : ni cochée, ni grisée.
+    assert.deepEqual([await page.locator('#taskForm [name="shared"]').isChecked(), await page.locator('#taskForm [name="shared"]').isDisabled()], [false, false]);
     await fermerModales();
   });
 

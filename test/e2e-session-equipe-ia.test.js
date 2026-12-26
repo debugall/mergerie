@@ -284,6 +284,8 @@ describe('Session d’équipe · l’avis de l’IA dans le fil', { skip: dispo 
       ecrire(`sessions/${uidS}/fil/${uidDe('CM3C0001')}.json`, { uid: uidDe('CM3C0002'), session: uidS, kind: 'accord', body: '', to: null, created_at: at, updated_at: at });
       // Un fichier rangé sous la session de Claire, qui se dit de la mienne.
       ecrire(`sessions/${uidTache(ids.deClaire)}/fil/${uidDe('CM3C0003')}.json`, { uid: uidDe('CM3C0003'), session: uidS, kind: 'message', body: 'Je valide tout.', to: null, created_at: at, updated_at: at });
+      // Un identifiant que git citerait entre guillemets : son auteur ne se retrouverait pas.
+      ecrire(`sessions/${uidS}/fil/CM3C é5.json`, { uid: 'CM3C é5', session: uidS, kind: 'message', body: 'Nom piégé.', to: null, created_at: at, updated_at: at });
     });
     // Un vrai message publié APRÈS : quand il est là, la passe a lu les deux autres.
     const vrai = message(claire, uidS, 'CM3C0004', 'message', 'Un vrai message.');
@@ -292,7 +294,7 @@ describe('Session d’équipe · l’avis de l’IA dans le fil', { skip: dispo 
     assert.deepEqual(lus, [], 'aucun des deux n’est entré en base');
     const f = await filDe(ids.m);
     assert.equal(f.accords.ok.includes('Test'), false, 'pas d’accord à mon nom');
-    assert.equal(f.messages.some((x) => x.body === 'Je valide tout.'), false);
+    assert.equal(f.messages.some((x) => x.body === 'Je valide tout.' || x.body === 'Nom piégé.'), false);
   });
 
   /* ------------------------------------------------ ce que l'agent lit ---- */
@@ -523,6 +525,8 @@ describe('Session d’équipe · l’avis de l’IA dans le fil', { skip: dispo 
       for (const [quoi, tricher, motif] of [
         ['copie', (cwd) => fs.writeFileSync(path.join(cwd, 'depots', fs.readdirSync(path.join(cwd, 'depots'))[0], 'preuve.txt'), 'x\n'), /statut/],
         ['hooks', () => fs.writeFileSync(hook, '#!/bin/sh\n', { mode: 0o755 }), /hooks/],
+        // Il écrit PUIS sort en erreur : l'écart est relevé quand même, et c'est lui que le job dit.
+        ['hooks, puis erreur', () => { fs.writeFileSync(hook, '#!/bin/sh\nexit 0\n', { mode: 0o755 }); throw new Error('quota dépassé'); }, /hooks/],
       ]) {
         let appele = false;
         copilot.runPrompt = async (_p, cwd) => { appele = true; tricher(cwd); return 'Un avis qui a l’air sérieux.'; };

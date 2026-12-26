@@ -5340,14 +5340,22 @@ pas un refus.
 
 **La session d'équipe : discuter autour d'une session.** Une session reste pilotée par **une** personne — son
 auteur, chez qui l'agent tourne. Ce qui devient commun, c'est la discussion. À la création, « En discuter avec
-l'équipe avant de lancer » crée la session **partagée, son fil ouvert, et non lancée** ; sur une session déjà
+l'équipe avant de lancer » crée la session **partagée, son fil ouvert, et non lancée** (le bouton devient « Créer et
+ouvrir la discussion », et « Partager avec l'équipe » se coche et se grise) ; sur une session déjà
 partagée, « Ouvrir la discussion » fait de même à tout moment, avec les participants que tu coches. Le **fil**
 est sur la carte, chez tous : chacun y écrit (Ctrl/⌘ + Entrée envoie), et un message est signé par celui qui l'a
 écrit. Les participants disent **« C'est bon pour moi »** ; la carte compte (« 2 sur 3 d'accord ») et nomme ceux
 qui manquent. Si l'auteur **modifie le prompt ou les dépôts**, le fil le dit et les accords donnés avant sont à
 redire. L'accord **n'empêche jamais de lancer** : l'auteur tranche. Rien de ce qui s'écrit dans le fil ne part à
 l'agent sans un geste de l'auteur. Un message arrive chez les autres à la synchronisation suivante (envoyer en
-déclenche une ; ↻ sur le fil relit tout de suite).
+déclenche une ; ↻ sur le fil relit tout de suite). Le fil s'ouvre sur son dernier message et garde ta place quand
+la carte se rafraîchit.
+
+**Sur la session d'un collègue, tu ne pilotes rien.** Sa carte se lit — plan, retour de l'IA, diff —, se discute
+(le fil, l'avis de ton IA), se range, se copie, et se **reprend sur ce poste** quand sa branche est poussée. Elle ne
+propose ni lancement, ni suivi, ni approbation du plan, ni push, ni merge request, ni merge, ni édition : l'agent et
+la branche vivent sur le poste de l'auteur, et le serveur refuse ces gestes. Une remarque sur son plan se donne dans
+le fil, d'où il la reprend.
 
 **Suivre les étapes.** Chaque message porte l'**étape** où en était la session quand il a été écrit —
 préparation, plan, question de l'IA, code, review, tests, merge request — et le fil se relit étape par étape. À
@@ -5372,7 +5380,8 @@ l'équipe, et se reprend dans un suivi comme un autre. Elle **ne vaut ni accord 
 celui qui a demandé reste attendu. Pendant que l'IA lit, la carte le dit ; un échec s'y affiche, et l'on redemande.
 
 **Demander à un collègue.** Une session arrêtée sur une question ou sur un plan attend quelqu'un : « Demander à un
-collègue », sur sa carte, dit **qui**, avec un mot. La demande s'inscrit dans le fil ; chez la personne désignée
+collègue », sur sa carte, dit **qui**, avec un mot (une fois le fil ouvert, ce bouton laisse la place à « Demander
+l'avis de l'équipe », dans le fil). La demande s'inscrit dans le fil ; chez la personne désignée
 la session passe en tête de « À faire » (« Claire te demande »), chez les autres collègues elle n'y compte plus.
 Elle **répond dans le fil** — pour elle c'est alors répondu — et c'est **toi** qui réponds à l'agent, dans ta
 session. La demande s'efface quand la session repart, ou d'un clic sur « Retirer la demande ».

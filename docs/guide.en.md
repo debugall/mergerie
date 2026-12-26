@@ -5092,14 +5092,21 @@ who, in what state, and a button to see it or take it over. It is a warning, not
 
 **The team session: discussing around a session.** A session is still driven by **one** person — its author, on
 whose machine the agent runs. What becomes common is the discussion. At creation, “Discuss it with the team before
-starting” creates the session **shared, its thread open, and not started**; on a session already shared, “Open the
+starting” creates the session **shared, its thread open, and not started** (the button becomes “Create and open the
+discussion”, and “Share with the team” is ticked and locked); on a session already shared, “Open the
 discussion” does the same at any time, with the participants you tick. The **thread** is on the card, for
 everyone: each one writes in it (Ctrl/⌘ + Enter sends), and a message is signed by whoever wrote it. Participants
 say **“Fine by me”**; the card counts (“2 of 3 agree”) and names who is missing. If the author **changes the
 prompt or the repositories**, the thread says so and agreements given before must be given again. Agreement
 **never prevents starting**: the author decides. Nothing written in the thread goes to the agent without an action
 of the author. A message reaches the others at the next synchronisation (sending triggers one; ↻ on the thread
-re-reads at once).
+re-reads at once). The thread opens on its latest message and keeps your place when the card refreshes.
+
+**On a teammate's session, you drive nothing.** Its card can be read — plan, AI output, diff —, discussed (the
+thread, your AI's opinion), put away, copied, and **taken over on this machine** once its branch is pushed. It
+offers no run, follow-up, plan approval, push, merge request, merge or edit: the agent and the branch live on the
+author's machine, and the server refuses those actions. A remark on their plan goes in the thread, where they pick
+it up.
 
 **Following the steps.** Each message carries the **step** the session was at when it was written — preparation,
 plan, AI question, code, review, tests, merge request — and the thread reads step by step. At any time the author
@@ -5124,7 +5131,8 @@ follow-up like any other. It **counts neither as agreement nor as an answer** to
 is still expected. While the AI reads, the card says so; a failure shows there, and you ask again.
 
 **Ask a teammate.** A session stopped on a question or a plan waits for someone: “Ask a colleague”, on its card,
-says **who**, with a word. The request is written in the thread; for the named person the session goes to the top
+says **who**, with a word (once a thread is open, that button gives way to “Ask the team's opinion”, in the
+thread). The request is written in the thread; for the named person the session goes to the top
 of “To do” (“Claire is asking you”), for the other teammates it no longer counts there. They **answer in the
 thread** — for them it is then answered — and **you** answer the agent, in your session. The request is cleared
 when the session starts again, or with “Withdraw the request”.

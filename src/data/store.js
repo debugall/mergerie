@@ -1313,7 +1313,8 @@ function hydraterFichiers(relatifs) {
     if (e.cheminExact) {
       const m = motifDe(e).exec(canonique(e, relatif));
       const champs = (e.chemin.match(/\{(\w+)\}/g) || []).map((x) => x.slice(1, -1));
-      if (!m || champs.some((c, i) => String(doc[c]) !== m[i + 1])) {
+      // Des identifiants sans surprise : un nom que git citerait entre guillemets ne retrouverait pas son auteur.
+      if (!m || champs.some((c, i) => String(doc[c]) !== m[i + 1] || !/^[0-9A-Za-z_-]{1,64}$/.test(m[i + 1]))) {
         bilan.orphelins.push(`${relatif} : refusé — le document ne désigne pas ce fichier`);
         continue;
       }

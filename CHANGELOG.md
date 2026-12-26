@@ -41,6 +41,13 @@ belongs in the guide (`docs/guide.*.md`).
 
 ### Changed
 
+- **Team sessions: a teammate's session can no longer be driven from your machine.** Its card no longer offers
+  to run it, send a follow-up, approve its plan, push, open or merge its merge request, or edit it — and the server
+  refuses those actions. You read it, write in its thread, ask your AI, put it away, copy it or take it over.
+- **Team sessions: clearer buttons.** With “Discuss it with the team before starting” ticked, the button reads
+  “Create and open the discussion” and “Share with the team” is ticked and locked. Once a thread is open, “Ask a colleague” gives way to “Ask the team's opinion”.
+- **Team sessions: the thread opens on its latest message** and keeps your place when the card refreshes.
+
 - **A ticket nothing carries is no longer a blocker.** A workspace counts as blocking only what is stopped; a ticket
   still to start shows under “nobody” in “Who holds what” and becomes the next step when nothing else waits.
 - **A workspace's header reads in three tiers.** Managing it (share, edit, finish, archive) sits next to the title;
