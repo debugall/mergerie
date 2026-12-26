@@ -2,9 +2,11 @@ import { chromium } from '../../../../node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 export const ICI = path.dirname(new URL(import.meta.url).pathname);
-export const TRAVAIL = path.join(ICI, '..', 'travail', 'equipe');
+export const LANGUE = process.env.LANGUE === 'en' ? 'en' : 'fr';
+export const TRAVAIL = path.join(ICI, '..', 'travail', LANGUE === 'en' ? 'equipe-en' : 'equipe');
 export const PLATEAU = '/tmp/mergerie-film';
 export const P = JSON.parse(fs.readFileSync(path.join(PLATEAU, 'plateau.json'), 'utf8'));
+if ((P.langue || 'fr') !== LANGUE) throw new Error(`le plateau est monté en ${P.langue || 'fr'}, le film demandé en ${LANGUE} : LANGUE=${LANGUE} ./relance.sh`);
 export const LARGEUR = 1600; export const HAUTEUR = 900;
 export const poste = (cle) => {
   const p = P.postes.find((x) => x.cle === cle);
@@ -23,7 +25,7 @@ export async function jobsFinis(p, ms = 90000) {
 export async function synchro() { for (let k = 0; k < 2; k += 1) for (const c of ['lea', 'claire', 'ali']) await poste(c).api('POST', '/api/data-sync/now'); }
 export async function ouvrir(options = {}) {
   const nav = await chromium.launch({ headless: true });
-  const ctx = await nav.newContext({ viewport: { width: LARGEUR, height: HAUTEUR }, deviceScaleFactor: 1, locale: 'fr-FR', colorScheme: 'dark', ...options });
-  await ctx.addInitScript(() => { try { localStorage.setItem('aidevtools_lang', 'fr'); localStorage.setItem('aidevtools_theme', 'dark'); } catch { /* indisponible */ } });
+  const ctx = await nav.newContext({ viewport: { width: LARGEUR, height: HAUTEUR }, deviceScaleFactor: 1, locale: LANGUE === 'en' ? 'en-US' : 'fr-FR', colorScheme: 'dark', ...options });
+  await ctx.addInitScript((l) => { try { localStorage.setItem('aidevtools_lang', l); localStorage.setItem('aidevtools_theme', 'dark'); } catch { /* indisponible */ } }, LANGUE);
   return { nav, ctx };
 }

@@ -299,21 +299,32 @@ describe('Données partagées · l’écran et le dépôt', { skip: dispo ? fals
       execFileSync('git', ['-C', nu, 'ls-tree', '-r', '--name-only', 'main'], { encoding: 'utf8' })),
     'la session poussée avant que Claire ne la reprenne');
 
-    /* Claire la modifie de son côté : le dernier commit de CE fichier porte son nom, et c'est
-       exactement ce que l'outil lit pour dire « par Claire ». */
+    /* Claire publie la sienne, copiée de celle-ci sous un autre identifiant : c'est elle qui a CRÉÉ ce fichier, et
+       c'est ce que l'outil lit pour dire « par Claire ». Réécrire le fichier d'un autre ne suffit pas — le dernier
+       à l'avoir touché n'en devient pas l'auteur (`data/auteurs.js`), sans quoi ranger une session la donnerait. */
     const chezClaire = path.join(racine, 'claire');
     execFileSync('git', ['clone', nu, chezClaire], { stdio: 'ignore' });
-    const fichier = path.join(chezClaire, 'sessions', uid2, 'session.json');
-    const doc = JSON.parse(fs.readFileSync(fichier, 'utf8'));
-    doc.label = 'repris par Claire';
-    fs.writeFileSync(fichier, `${JSON.stringify(doc, null, 2)}\n`);
+    const doc = JSON.parse(fs.readFileSync(path.join(chezClaire, 'sessions', uid2, 'session.json'), 'utf8'));
+    const uidClaire = `${uid2.slice(0, 18)}CLA1RE02`;
+    doc.uid = uidClaire; doc.label = 'repris par Claire';
+    (doc.targets || []).forEach((tg, i) => { tg.uid = `${uid2.slice(0, 18)}CLA1R2T${i}`; });
+    fs.mkdirSync(path.join(chezClaire, 'sessions', uidClaire), { recursive: true });
+    fs.writeFileSync(path.join(chezClaire, 'sessions', uidClaire, 'session.json'), `${JSON.stringify(doc, null, 2)}\n`);
+    // … et elle retouche aussi LA MIENNE : cela ne la lui donne pas.
+    const mien = path.join(chezClaire, 'sessions', uid2, 'session.json');
+    fs.writeFileSync(mien, `${JSON.stringify({ ...JSON.parse(fs.readFileSync(mien, 'utf8')), label: 'retouchée par Claire' }, null, 2)}\n`);
     for (const args of [['add', '-A'], ['-c', 'user.name=Claire', '-c', 'user.email=claire@exemple.test',
       'commit', '-m', 'session de Claire', '--author=Claire <claire@exemple.test>'], ['push', 'origin', 'main']]) {
       execFileSync('git', ['-C', chezClaire, ...args], { stdio: 'ignore' });
     }
     await app.api('POST', '/api/data-sync/now');
+    await attendreServeur(async () => !!app.db.prepare('SELECT id FROM task WHERE uid = ?').get(uidClaire), 'la session de Claire est arrivée');
+    const mienne = t2.id;
+    t2.id = app.db.prepare('SELECT id FROM task WHERE uid = ?').get(uidClaire).id;
     await attendreServeur(async () => (await app.api('GET', '/api/tasks')).body.some((x) => x.id === t2.id && x.author === 'Claire'),
       'la session reconnue comme celle de Claire');
+    await attendreServeur(async () => app.db.prepare('SELECT label FROM task WHERE id = ?').get(mienne).label === 'retouchée par Claire', 'sa retouche de la mienne est arrivée');
+    assert.notEqual((await app.api('GET', '/api/tasks')).body.find((x) => x.id === mienne).author, 'Claire', 'retoucher mon fichier ne fait pas de Claire son autrice');
 
     const refus = await app.api('DELETE', `/api/tasks/${t2.id}`);
     assert.equal(refus.status, 403, 'effacer ici l’effacerait chez tout le monde');

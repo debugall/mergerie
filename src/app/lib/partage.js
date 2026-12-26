@@ -120,6 +120,17 @@ function exigerProprietaire(table, row) {
   e.status = 403;
   throw e;
 }
+/* SEUL SON AUTEUR PILOTE UNE SESSION : l'agent et la branche vivent sur son poste. Le garde des routes
+   `/api/tasks/:id/…` (`middleware/pilote.js`) passe par ici, et les routes qui atteignent une session par un autre
+   chemin — le plan ou la spec d'un ticket, qui relancent LEUR session — l'appellent elles-mêmes. */
+function exigerPilote(row) {
+  const auteur = row ? auteurDeLigne('task', row) : null;
+  const moi = identite.nom() || null;
+  if (!auteur || !moi || auteur === moi) return;
+  const e = new Error(t('session.err.not-pilot', { who: auteur }));
+  e.status = 403; e.code = 'SESSION_PAS_PILOTE';
+  throw e;
+}
 /* La bascule « partager / ne plus partager » d'une session, pour les trois saveurs.
    LES ENFANTS SUIVENT : passes et pièces jointes n'ont pas de case à elles, mais leurs fichiers
    doivent apparaître (ou disparaître) avec la session. Rien ne les a touchés, donc rien ne les a
@@ -167,5 +178,5 @@ const avecRangement = (kind, row, carte = null, prog = undefined) => {
 };
 
 module.exports = {
-  sansChangement, recalculable, unitesAvecRetour, passesPayload, auteurs, auteurDeLigne, exigerProprietaire, basculerPartage, rangement, avecRangement, programmations,
+  sansChangement, recalculable, unitesAvecRetour, passesPayload, auteurs, auteurDeLigne, exigerProprietaire, exigerPilote, basculerPartage, rangement, avecRangement, programmations,
 };

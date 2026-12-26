@@ -12,10 +12,11 @@ import sys
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 PARENT = os.path.dirname(ICI)
-TRAVAIL = os.path.join(PARENT, 'travail', 'equipe')
+LANGUE = 'en' if os.environ.get('LANGUE') == 'en' else 'fr'
+TRAVAIL = os.path.join(PARENT, 'travail', 'equipe-en' if LANGUE == 'en' else 'equipe')
 VOIX = os.path.join(TRAVAIL, 'voix')
 PY_EDGE = os.path.join(PARENT, 'travail', 'venv-tts', 'bin', 'python')
-VOIX_EDGE = os.environ.get('VOIX', 'fr-FR-RemyMultilingualNeural')
+VOIX_EDGE = os.environ.get('VOIX', 'en-US-AndrewMultilingualNeural' if LANGUE == 'en' else 'fr-FR-RemyMultilingualNeural')
 DEBIT = os.environ.get('DEBIT', '-4%')
 SILENCE_FIN = 0.6
 
@@ -24,14 +25,14 @@ from prononciation import dire  # noqa: E402
 
 # Ce que CE film ajoute aux règles communes, relevé à l'écoute.
 PROPRES = [
-    ('« ', ''), (' »', ''),
+    ('« ', ''), (' »', ''), ('“', ''), ('”', ''),
 ]
 
 
 def prononce(texte):
     for a, b in PROPRES:
         texte = texte.replace(a, b)
-    return dire(texte, 'fr', 'edge')
+    return dire(texte, LANGUE, 'edge')
 
 
 def main():

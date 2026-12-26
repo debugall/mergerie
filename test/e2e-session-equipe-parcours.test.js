@@ -492,7 +492,18 @@ describe('Session d’équipe · le parcours complet, à trois, étape par étap
       assert.equal(r.status, 403, `${m} ${url}`);
       assert.match(r.body.error, /celle de Claire : elle se pilote depuis son poste/, `${m} ${url}`);
     }
+    // Un identifiant écrit autrement, que la route comprendrait (`Number('1e0')`), ne passe pas le garde.
+    for (const forme of [`${ids.c}.0`, `${ids.c}e0`, `0x${ids.c.toString(16)}`]) {
+      assert.equal((await app.api('POST', `/api/tasks/${forme}/run`, {})).status, 403, `POST /api/tasks/${forme}/run`);
+    }
     assert.equal(app.db.prepare('SELECT COUNT(*) c FROM job').get().c, jobsAvantRefus, 'aucun refus n’a mis de job en file');
+    /* RANGER EST PERMIS, ET NE DONNE PAS LA SESSION : mon poste réécrit alors son fichier (`updated_at`) et le commite
+       à mon nom — l'auteur reste celle qui l'a créée, sans quoi ce geste m'aurait ouvert tout le reste. */
+    ok(await app.api('POST', `/api/tasks/${ids.c}/hidden`, { hidden: true }));
+    ok(await app.api('POST', `/api/tasks/${ids.c}/hidden`, { hidden: false }));
+    await synchroniserJusqua(app, async () => /Test/.test(require('node:child_process').execFileSync('git', ['log', '-1', '--format=%an', '--', fichierDe(ids.c)], { cwd: nu, encoding: 'utf8' })), 'mon poste a commité le fichier de Claire');
+    assert.equal((await app.api('POST', `/api/tasks/${ids.c}/run`, {})).status, 403, 'toujours celle de Claire');
+    assert.equal(((await app.api('GET', '/api/tasks')).body.tasks || (await app.api('GET', '/api/tasks')).body).find((x) => x.id === ids.c).author, 'Claire');
     assert.equal(ligne(ids.c).label, 'Arrondi de la TVA');
     await aller();
     await page.waitForSelector(`${carte(ids.c)} .fil-messages [data-fil-etape="code"]`, { timeout: ATTENTE });

@@ -157,6 +157,7 @@ describe('Partage — sessions hors dépôt, explorations et questions libres', 
     const maintenant = new Date().toISOString();
     const uq = uidDe('CLQUEST1');
     const ul = uidDe('CLLOCAL1');
+    const ue = uidDe('CLEXPLO1');
     // Le format que Mergerie écrit lui-même : clés triées, `flavour` qui dit la saveur.
     claire.publier('sessions de Claire', ({ ecrire, lireJson }) => {
       ecrire(`sessions/${uq}/question.json`, {
@@ -167,10 +168,17 @@ describe('Partage — sessions hors dépôt, explorations et questions libres', 
         ask_questions: 0, created_at: maintenant, dirs: [], flavour: 'local', followup_auto: 0,
         prompt: 'Nettoyage local de Claire', status: 'new', uid: ul, updated_at: maintenant,
       });
+      /* L'AUTEUR D'UNE SESSION EST CELUI QUI A CRÉÉ SON FICHIER, pas le dernier à l'avoir réécrit (`data/auteurs.js`) :
+         l'exploration de Claire est donc un fichier à ELLE, copié de la mienne sous un autre identifiant. */
       const doc = lireJson(fichierExplo);
-      doc.label = 'Reprise par Claire';
-      ecrire(fichierExplo, doc);
+      doc.uid = ue; doc.label = 'Reprise par Claire'; doc.updated_at = maintenant;
+      (doc.targets || []).forEach((tg, i) => { tg.uid = uidDe(`CLEXPT${i}`); });
+      ecrire(`sessions/${ue}/session.json`, doc);
     });
+    await synchroniserJusqua(app, async () => !!app.db.prepare('SELECT id FROM task WHERE uid = ?').get(ue), 'l’exploration de Claire est arrivée');
+    // Mon modèle a servi : il part, et la suite parle de celle de Claire.
+    assert.equal((await app.api('DELETE', `/api/tasks/${ids.claire.explore}`)).status, 200);
+    ids.claire.explore = app.db.prepare('SELECT id FROM task WHERE uid = ?').get(ue).id;
     await synchroniserJusqua(app, async () => {
       const q = ((await app.api('GET', '/api/questions')).body || []).find((x) => x.prompt === 'Question posée par Claire');
       const l = ((await app.api('GET', '/api/local-tasks')).body || []).find((x) => x.prompt === 'Nettoyage local de Claire');

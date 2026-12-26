@@ -13,11 +13,12 @@ import sys
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 LANGUE = os.environ.get('LANGUE', 'fr')
-RACINE = os.path.join(ICI, '..', 'travail', 'equipe')
+LANGUE = 'en' if LANGUE == 'en' else 'fr'
+RACINE = os.path.join(ICI, '..', 'travail', 'equipe-en' if LANGUE == 'en' else 'equipe')
 AUD = os.path.join(RACINE, 'voix')
 TRAVAIL = os.path.join(RACINE, 'montage')
 SORTIE = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath(
-    os.path.join(ICI, '..', '..', '..', '..', 'demo-session-equipe-fr.mp4'))
+    os.path.join(ICI, '..', '..', '..', '..', f'demo-session-equipe-{LANGUE}.mp4'))
 
 
 def sh(a):

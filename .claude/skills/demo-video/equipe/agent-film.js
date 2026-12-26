@@ -167,7 +167,17 @@ function avis() {
   ].join('\n');
 }
 
+const EN = process.env.AGENT_FILM_LANGUE === 'en' ? require('./agent-en.js') : null;
+const sortieEn = () => {
+  if (genre === 'avis') return EN.avis(prompt);
+  if (genre === 'plan') return EN.PLAN(false);
+  if (genre === 'plan-revise') return EN.PLAN(true);
+  if (genre === 'suivi') { fs.appendFileSync(path.join(cwd, EN.SUIVI.fichier), EN.SUIVI.ajout); return EN.SUIVI.sortie; }
+  for (const [rel, texte] of Object.entries(EN.FICHIERS)) ecrire(rel, texte);
+  return EN.FAIT;
+};
 const sortie = () => {
+  if (EN) return sortieEn();
   if (genre === 'avis') return avis();
   if (genre === 'plan') return PLAN(false);
   if (genre === 'plan-revise') return PLAN(true);

@@ -16,6 +16,7 @@ const demoMode = require('../../demo/mode');
 const demoJira = require('../../demo/jira');
 const { wrap } = require('../http');
 const { savePiecesEtImages } = require('../lib/pieces');
+const { exigerPilote } = require('../lib/partage');
 
 const MAX_LOT = 30;
 const specOu404 = (id) => {
@@ -227,6 +228,7 @@ app.post('/api/jira/spec/:id/followup', wrap((req, res) => {
   }
   const tache = s.task_id ? db.prepare('SELECT * FROM task WHERE id = ?').get(s.task_id) : null;
   if (!tache) throw new Error(t('err.spec.no-session'));
+  exigerPilote(tache);   // la session de la spec est peut-être celle d'un collègue
   if (['running', 'needs_input'].includes(tache.status)) throw new Error(t('err.spec.session-busy'));
   const texte = spec.instructionSuivi(s, instruction);
   const imageIds = savePiecesEtImages('task', tache.id, req.body || {}, { followup: 1 });

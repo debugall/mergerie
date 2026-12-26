@@ -12,17 +12,22 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 
+/* Le plateau vit dans /tmp et écrit les jetons locaux des trois instances (`plateau.json`, données des postes) :
+   tout ce que ce processus et ses enfants créent est réservé à son propriétaire. */
+process.umask(0o077);
+
 const RACINE = path.resolve(__dirname, '..', '..', '..', '..');
 /* Dans /tmp, sous un nom neutre : ces chemins passent À L'IMAGE (le journal d'un job cite le clone). */
 const TRAVAIL = '/tmp/mergerie-film';
 const mock = require(path.join(RACINE, 'test', 'helpers', 'mock-gitlab.js'));
+const { LANGUE, T, DEPOT } = require('./textes.js');
 
 const PERSONNES = [
   { nom: 'Léa', cle: 'lea', port: 4331 },
   { nom: 'Claire', cle: 'claire', port: 4332 },
   { nom: 'Ali', cle: 'ali', port: 4333 },
 ];
-const PROJET = 'boutique/facturation';
+const PROJET = LANGUE === 'en' ? 'shop/billing' : 'boutique/facturation';
 const TICKET = 'FACT-482';
 
 const envGit = (nom, cle) => ({
@@ -41,46 +46,10 @@ function depotDeCode() {
   git(bare, ['init', '-q', '--bare', '--initial-branch=main', '.']);
   git(work, ['init', '-q', '--initial-branch=main', '.']);
   git(work, ['remote', 'add', 'origin', bare]);
-  ecrire(path.join(work, 'README.md'), '# Facturation\n\nCalcul des factures de la boutique : lignes, remises, TVA.\n');
-  ecrire(path.join(work, 'package.json'), `${JSON.stringify({ name: 'facturation', version: '2.8.0', private: true, scripts: { test: 'node --test' } }, null, 2)}\n`);
-  ecrire(path.join(work, 'src', 'remise.js'), [
-    "'use strict';",
-    '',
-    '/** Applique une remise commerciale à un montant hors taxes. `taux` : 0.2 pour 20 %. */',
-    'function appliquerRemise(montant, taux) {',
-    "  if (taux < 0 || taux > 1) throw new Error('taux de remise invalide');",
-    '  return Math.round(montant * (1 - taux) * 100) / 100;',
-    '}',
-    '',
-    'module.exports = { appliquerRemise };',
-    '',
-  ].join('\n'));
-  ecrire(path.join(work, 'src', 'facture.js'), [
-    "'use strict';",
-    "const { appliquerRemise } = require('./remise');",
-    '',
-    '/** Le total hors taxes d’une facture : la somme des lignes, remise du client déduite. */',
-    'function totalHt(facture) {',
-    '  const brut = facture.lignes.reduce((s, l) => s + l.quantite * l.prixUnitaire, 0);',
-    '  return appliquerRemise(brut, facture.remise || 0);',
-    '}',
-    '',
-    'module.exports = { totalHt };',
-    '',
-  ].join('\n'));
-  ecrire(path.join(work, 'test', 'remise.test.js'), [
-    "'use strict';",
-    "const { test } = require('node:test');",
-    "const assert = require('node:assert/strict');",
-    "const { appliquerRemise } = require('../src/remise');",
-    '',
-    "test('20 % de remise sur 100 €', () => {",
-    '  assert.equal(appliquerRemise(100, 0.2), 80);',
-    '});',
-    '',
-  ].join('\n'));
+  ecrire(path.join(work, 'package.json'), `${JSON.stringify({ name: LANGUE === 'en' ? 'billing' : 'facturation', version: '2.8.0', private: true, scripts: { test: 'node --test' } }, null, 2)}\n`);
+  for (const [rel, texte] of Object.entries(DEPOT.fichiers)) ecrire(path.join(work, rel), texte);
   git(work, ['add', '-A']);
-  git(work, ['commit', '-q', '-m', 'Facturation : lignes, remises, total hors taxes']);
+  git(work, ['commit', '-q', '-m', DEPOT.commit]);
   git(work, ['push', '-q', '-u', 'origin', 'main']);
   return { bare, mainSha: git(work, ['rev-parse', 'HEAD']).trim() };
 }
@@ -104,19 +73,16 @@ async function main() {
   const donnees = path.join(TRAVAIL, 'donnees.git');
   execFileSync('git', ['init', '-q', '--bare', '--initial-branch=main', donnees]);
 
-  mock.state.projects.push({ id: 1, path_with_namespace: PROJET, name_with_namespace: 'Boutique / Facturation', http_url_to_repo: code.bare, ssh_url_to_repo: code.bare, default_branch: 'main' });
+  mock.state.projects.push({ id: 1, path_with_namespace: PROJET, name_with_namespace: LANGUE === 'en' ? 'Shop / Billing' : 'Boutique / Facturation', http_url_to_repo: code.bare, ssh_url_to_repo: code.bare, default_branch: 'main' });
   mock.state.branches[PROJET] = [{ name: 'main', default: true, protected: false, merged: false, commit: { id: code.mainSha } }];
   mock.state.jiraIssues[TICKET] = {
     key: TICKET,
     fields: {
-      summary: 'Plafonner les remises commerciales',
+      summary: T.ticket.titre,
       issuetype: { name: 'Story' }, priority: { name: 'High' },
-      status: { name: 'À faire', statusCategory: { key: 'new', name: 'To Do' } },
+      status: { name: T.ticket.statut, statusCategory: { key: 'new', name: 'To Do' } },
       assignee: { displayName: 'Léa', accountId: 'me-test' },
-      description: doc(
-        'Des commerciaux accordent des remises de 40 %, parfois plus. La direction financière demande un plafond.',
-        'Une remise ne doit plus dépasser le plafond en vigueur. Au-delà, la facture est refusée avec un message clair.',
-      ),
+      description: doc(...T.ticket.description),
     },
     comments: [],
   };
@@ -129,7 +95,7 @@ async function main() {
     const agentDir = path.join(TRAVAIL, `agent-${p.cle}`);
     fs.mkdirSync(agentDir, { recursive: true });
     const bin = path.join(agentDir, 'agent-ia');
-    fs.writeFileSync(bin, `#!${process.execPath}\nprocess.env.AGENT_FILM_DIR = ${JSON.stringify(agentDir)};\nrequire(${JSON.stringify(path.join(__dirname, 'agent-film.js'))});\n`);
+    fs.writeFileSync(bin, `#!${process.execPath}\nprocess.env.AGENT_FILM_DIR = ${JSON.stringify(agentDir)};\nprocess.env.AGENT_FILM_LANGUE = ${JSON.stringify(LANGUE)};\nrequire(${JSON.stringify(path.join(__dirname, 'agent-film.js'))});\n`);
     fs.chmodSync(bin, 0o755);
     const env = { ...process.env, ...envGit(p.nom, p.cle), MERGERIE_DATA_DIR: dataDir, PORT: String(p.port), COPILOT_DRY_RUN: '0', MERGERIE_RETRY_DELAYS_MS: '0,0' };
     for (const k of ['MERGERIE_DEMO', 'HOST', 'GIT_CLONE_SSH']) delete env[k];
@@ -151,7 +117,7 @@ async function main() {
     await api('PUT', '/api/config', {
       gitlab_url: forge.url, access_token: mock.state.token, clone_path: path.join(dataDir, 'clones'), brief_on_open: '0',
       jira_url: forge.url, jira_email: `${p.cle}@boutique.test`, jira_token: 'jeton-jira', jira_watch_minutes: '0',
-      agent_bin: bin, agent_mode: 'secure', data_sync_seconds: '600',
+      agent_bin: bin, agent_mode: 'secure', data_sync_seconds: '600', language: LANGUE,
     });
     const depot = await api('POST', '/api/repos', { project: PROJET, url: code.bare });
     await api('POST', '/api/data-sync/attach', { url: donnees });
@@ -160,10 +126,10 @@ async function main() {
   }
   /* Claire et Ali ont déjà partagé quelque chose : c'est ainsi que l'équipe connaît ses membres (les auteurs du dépôt). */
   const appel = (p, method, chemin, body) => fetch(p.base + chemin, { method, headers: { Authorization: `Bearer ${p.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
-  await appel(postes[1], 'POST', '/api/todos', { title: 'Relire la grille de TVA 2027', shared: 1 });
-  await appel(postes[2], 'POST', '/api/todos', { title: 'Mettre à jour le runbook de facturation', shared: 1 });
+  await appel(postes[1], 'POST', '/api/todos', { title: T.todos[0], shared: 1 });
+  await appel(postes[2], 'POST', '/api/todos', { title: T.todos[1], shared: 1 });
   for (let k = 0; k < 2; k += 1) for (const p of postes) await appel(p, 'POST', '/api/data-sync/now');
-  fs.writeFileSync(path.join(TRAVAIL, 'plateau.json'), JSON.stringify({ forge: forge.url, jetonForge: mock.state.token, code: code.bare, donnees, projet: PROJET, ticket: TICKET, postes }, null, 2));
+  fs.writeFileSync(path.join(TRAVAIL, 'plateau.json'), JSON.stringify({ forge: forge.url, jetonForge: mock.state.token, code: code.bare, donnees, projet: PROJET, ticket: TICKET, langue: LANGUE, postes }, null, 2));
   console.log('plateau prêt');
 
   /* Le faux serveur vit dans CE processus : le parcours lit son état par ce petit port de régie. */

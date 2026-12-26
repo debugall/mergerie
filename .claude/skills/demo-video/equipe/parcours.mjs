@@ -10,6 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ouvrir, poste, synchro, jobsFinis, dors, TRAVAIL, LARGEUR, HAUTEUR } from './lib.mjs';
 import { NARRATION } from './narration.mjs';
+import { createRequire } from 'node:module';
+const { T } = createRequire(import.meta.url)('./textes.js');
 
 const RAPIDE = process.env.RAPIDE === '1';
 const SORTIE = path.join(TRAVAIL, 'video-brute');
@@ -26,7 +28,7 @@ const FRAPPE = RAPIDE ? 0 : 26;
 const attenue = (t) => 3 * t * t - 2 * t * t * t;
 
 /* Le curseur (les vrais événements souris), la pastille « Poste de … » et le rideau de changement de poste. */
-const HABILLAGE = (postes) => {
+const HABILLAGE = ({ postes, mots }) => {
   const qui = postes[location.port];
   const poser = () => {
     if (document.getElementById('__curseur')) return;
@@ -50,11 +52,11 @@ const HABILLAGE = (postes) => {
     document.documentElement.appendChild(c);
     const p = document.createElement('div');
     p.id = '__poste';
-    p.innerHTML = `<i>${qui.nom[0]}</i><span><small>Poste de</small>${qui.nom}</span>`;
+    p.innerHTML = `<i>${qui.nom[0]}</i><span><small>${mots.posteDe}</small>${qui.nom}</span>`;
     document.documentElement.appendChild(p);
     const r = document.createElement('div');
     r.id = '__rideau';
-    r.innerHTML = `<div><span>${qui.role}</span>Sur le poste de <b>${qui.nom}</b></div>`;
+    r.innerHTML = `<div><span>${qui.role}</span>${mots.surLePoste} <b>${qui.nom}</b></div>`;
     document.documentElement.appendChild(r);
     window.__leverRideau = () => { r.style.opacity = '0'; setTimeout(() => r.remove(), 500); };
     addEventListener('mousemove', (e) => { c.style.left = `${e.clientX}px`; c.style.top = `${e.clientY}px`; }, true);
@@ -68,9 +70,9 @@ const HABILLAGE = (postes) => {
 };
 
 const QUI = {
-  lea: { nom: 'Léa', role: 'Développeuse — elle pilote la session', couleur: '#60a5fa' },
-  claire: { nom: 'Claire', role: 'Développeuse — elle connaît la finance', couleur: '#f472b6' },
-  ali: { nom: 'Ali', role: 'Lead technique', couleur: '#34d399' },
+  lea: { nom: 'Léa', role: T.roles.lea, couleur: '#60a5fa' },
+  claire: { nom: 'Claire', role: T.roles.claire, couleur: '#f472b6' },
+  ali: { nom: 'Ali', role: T.roles.ali, couleur: '#34d399' },
 };
 
 async function principal() {
@@ -79,7 +81,7 @@ async function principal() {
   const { nav, ctx } = await ouvrir(RAPIDE ? {} : { recordVideo: { dir: SORTIE, size: { width: LARGEUR, height: HAUTEUR } } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error('ERREUR PAGE :', e.message));
-  await page.addInitScript(HABILLAGE, parPort);
+  await page.addInitScript(HABILLAGE, { postes: parPort, mots: { posteDe: T.posteDe, surLePoste: T.surLePoste } });
 
   let sx = LARGEUR / 2; let sy = 40;
   const repere = []; let t0 = 0; let n = 0;
@@ -99,7 +101,9 @@ async function principal() {
       if (r2.top < haut) scrollBy(0, r2.top - haut);
     });
     await pause(300);
-    const b = await l.boundingBox();
+    // La carte se redessine seule : l'élément mesuré peut avoir été remplacé entre l'attente et la mesure.
+    let b = null;
+    for (let k = 0; k < 20 && !b; k += 1) { b = await l.boundingBox().catch(() => null); if (!b) await page.waitForTimeout(150); }
     if (!b) throw new Error(`pas de boîte pour ${cible}`);
     const x = b.x + Math.min(b.width - 4, Math.max(4, b.width * dx)); const y = b.y + Math.min(b.height - 4, Math.max(4, b.height * dy));
     for (let i = 1; i <= PAS; i += 1) {
@@ -164,9 +168,9 @@ async function principal() {
   // 0 — le ticket
   await dit(async () => {
     await pause(11500);
-    await versEl(page.locator('#tab-jira', { hasText: 'Plafonner' }).getByText('Plafonner les remises commerciales').first());
+    await versEl(page.locator('#tab-jira').getByText(T.ticket.titre).first());
     await pause(2600);
-    await versEl(page.getByText('Des commerciaux accordent').first());
+    await versEl(page.getByText(T.ticket.debut).first());
     await pause(2600);
     await versEl('[data-jiracode="FACT-482"]');
   });
@@ -176,7 +180,7 @@ async function principal() {
     await clique('[data-jiracode="FACT-482"]');
     await page.waitForFunction(() => { const p = document.querySelector('#taskPrompt'); return p && p.offsetParent && p.value.length > 20; });
     await pause(900);
-    await tape('#taskForm [name=label]', 'Plafond de remise par pays');
+    await tape('#taskForm [name=label]', T.saisie.nom);
   });
   // 2 — planifier d'abord
   await dit(async () => { await clique('#taskPlanFirstRow input'); });
@@ -193,7 +197,7 @@ async function principal() {
   await dit(async () => { await versEl(dansCarte('.task-prompt, .prompt, [data-fil-pli]')); });
   // 6 — Claire écrit
   await dit(async () => {
-    await tape(filTexte(), 'Le plafond dépend du pays : 30 % en France, 15 % au Portugal.');
+    await tape(filTexte(), T.saisie.claire);
     await clique(dansCarte('[data-fil-envoyer]'));
   });
 
@@ -201,7 +205,7 @@ async function principal() {
   await chez(ali);
   await dit(async () => {
     await clique(dansCarte('[data-fil-ia-demander]'));
-    await tape('#filIaQuestion', 'Le plafond : une table en base, ou en configuration ?');
+    await tape('#filIaQuestion', T.saisie.questionAli);
     await clique('#confirmOk');
   });
   // 8 — l'avis arrive
@@ -218,7 +222,7 @@ async function principal() {
     await clique('#taskPrompt', { dy: 0.9 });
     await page.keyboard.press('Meta+ArrowDown').catch(() => {});
     await page.evaluate(() => { const p = document.querySelector('#taskPrompt'); p.value = p.value.replace(/\s*---\s*$/, ''); p.selectionStart = p.selectionEnd = p.value.length; p.scrollTop = p.scrollHeight; });
-    const ajout = '\n\nLe plafond dépend du pays : 30 % en France, 15 % au Portugal, 25 % ailleurs. Il se lit en configuration, derrière une seule fonction.';
+    const ajout = T.saisie.prompt;
     if (RAPIDE) await page.evaluate((a) => { const p = document.querySelector('#taskPrompt'); p.value += a; p.dispatchEvent(new Event('input', { bubbles: true })); }, ajout);
     else await page.keyboard.type(ajout, { delay: FRAPPE });
     await pause(400);
@@ -239,11 +243,18 @@ async function principal() {
   await chez(lea, { attendre: `${carte} [data-fil-accords="2/2"]` });
   await dit(async () => { await versEl(dansCarte('[data-fil-accords]')); await pause(3500); await clique(dansCarte('[data-trun]')); });
   // 14 — le plan
-  const lirePlan = () => page.locator(`${carte} [data-tgout]`, { hasText: 'Lire le plan' }).last();
+  /* Le visualiseur s'ouvre sur « ce qui a été demandé », le prompt interne de Mergerie, écrit en français quelle que
+     soit la langue : dans le film anglais, on amène la réponse de l'IA en haut de l'écran. */
+  const versReponse = async () => {
+    if (!T.ui.reponseIa) return;
+    await pause(600);
+    await page.getByText(T.ui.reponseIa, { exact: true }).last().evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' })).catch(() => {});
+  };
+  const lirePlan = () => page.locator(`${carte} [data-tgout]`, { hasText: T.ui.lirePlan }).last();
   await dit(async () => {
     await lirePlan().waitFor({ state: 'visible', timeout: 90000 });
     await jobsFinis(lea);
-    await clique(lirePlan()); await pause(3500);
+    await clique(lirePlan()); await versReponse(); await pause(3500);
   });
   await photo('14-plan');
   await page.keyboard.press('Escape'); await pause(500);
@@ -251,18 +262,18 @@ async function principal() {
   // 15 — demander l'avis de l'équipe
   await dit(async () => {
     await clique(dansCarte('[data-fil-avis-demander]'));
-    await tape('#filAvisNote', 'Que pensez-vous du plan ?');
+    await tape('#filAvisNote', T.saisie.avisPlan);
     await clique('#confirmOk');
   });
 
   // 16 — chez Ali : ce qui l'attend, le plan, sa remarque
   await chez(ali);
   await dit(async () => {
-    await clique(page.locator('header button', { hasText: 'À faire' }));
+    await clique(page.locator('header button', { hasText: T.ui.aFaire }));
     await pause(2600);
     await photo('16-afaire');
     await page.keyboard.press('Escape'); await page.mouse.click(700, 500); await pause(400);
-    await tape(filTexte(), 'Le plan oublie les remises déjà accordées au-dessus du plafond. Il faut les migrer.');
+    await tape(filTexte(), T.saisie.ali);
     await clique(dansCarte('[data-fil-envoyer]'));
   });
 
@@ -281,7 +292,7 @@ async function principal() {
   await dit(async () => {
     await clique(dansCarte('[data-fil-avis-clore]'));   // elle a sa réponse : la demande sort du « À faire » de l'équipe
     if (await page.locator('#confirmModal:not([hidden]) #confirmOk').count()) await clique('#confirmOk');
-    await clique(lirePlan()); await pause(3200);
+    await clique(lirePlan()); await versReponse(); await pause(3200);
     await photo('18-plan2');
     await page.keyboard.press('Escape'); await pause(500);
     await clique(dansCarte('[data-tgplanok]'));
@@ -297,7 +308,7 @@ async function principal() {
   const nIa = await page.locator(`${carte} [data-fil-ia-message]`).count();
   await dit(async () => {
     await clique(dansCarte('[data-fil-ia-demander]'));
-    await tape('#filIaQuestion', 'Le code respecte-t-il le plan ?');
+    await tape('#filIaQuestion', T.saisie.questionLea);
     await clique('#confirmOk');
   });
   // 21 — le verdict
@@ -335,21 +346,21 @@ async function principal() {
   // 24, 25 — un dernier regard : Léa demande, Claire répond (Ali aussi, hors champ, depuis son poste)
   await dit(async () => {
     await clique(dansCarte('[data-fil-avis-demander]'));
-    await tape('#filAvisNote', 'Un dernier regard avant de merger ?');
+    await tape('#filAvisNote', T.saisie.avisMr);
     await clique('#confirmOk');
   });
   await chez(claire);
   await dit(async () => {
-    await clique(page.locator('header button', { hasText: 'À faire' }));
+    await clique(page.locator('header button', { hasText: T.ui.aFaire }));
     await pause(1800);
     await page.keyboard.press('Escape'); await page.mouse.click(700, 500); await pause(400);
-    await tape(filTexte(), 'Relu : le message d’erreur est clair. Pour moi, c’est bon.');
+    await tape(filTexte(), T.saisie.claireMr);
     await clique(dansCarte('[data-fil-envoyer]'));
   });
   const idTache = Number(await page.locator(carte).first().getAttribute('data-task'));
   await synchro();
   const idChezAli = ((await ali.api('GET', '/api/tasks')).body.tasks || (await ali.api('GET', '/api/tasks')).body)[0].id;
-  await ali.api('POST', `/api/tasks/${idChezAli}/fil`, { kind: 'message', body: 'Bon pour moi aussi.' });
+  await ali.api('POST', `/api/tasks/${idChezAli}/fil`, { kind: 'message', body: T.saisie.aliMr });
 
   // 26 — merge
   await chez(lea);
@@ -360,11 +371,11 @@ async function principal() {
     await pause(900);
     await photo('25-merge');
     await pause(1200);
-    await clique(page.locator('.modal:not([hidden]) button', { hasText: 'Merger' }).last());
+    await clique(page.locator('.modal:not([hidden]) button', { hasText: T.ui.merger }).last());
   });
   await page.waitForFunction(() => !document.querySelector('.modal:not([hidden])'), null, { timeout: 30000 });
   await jobsFinis(lea);
-  await versEl(page.locator(carte).getByText('mergée', { exact: true }).last());
+  await versEl(page.locator(carte).getByText(T.ui.mergee, { exact: true }).last());
   await pause(2200);
   await photo('25-apres-merge');
 

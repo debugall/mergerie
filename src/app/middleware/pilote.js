@@ -7,13 +7,12 @@
  *
  * La liste est écrite à l'endroit : ce qu'un collègue PEUT faire sur la session d'un autre, nommé un par un. Une
  * route ajoutée demain sous `/api/tasks/:id/` est donc refusée d'office tant qu'elle n'est pas rangée ici.
- * Les lectures passent toutes. L'auteur est celui qui a commité le fichier (`lib/partage.js`) : une session sans
- * auteur n'est jamais partie, elle est à nous. */
+ * Les lectures passent toutes. L'auteur est le PREMIER à avoir commité le fichier (`data/auteurs.js`) : une session
+ * sans auteur n'est jamais partie, elle est à nous — une session reçue en a toujours un, puisqu'elle est arrivée
+ * par un commit. Les routes qui atteignent une session par un autre chemin appellent `exigerPilote` elles-mêmes. */
 const { app } = require('../app');
 const db = require('../../db');
-const identite = require('../../core/identite');
-const { t } = require('../../core/i18n');
-const { auteurDeLigne } = require('../lib/partage');
+const { exigerPilote } = require('../lib/partage');
 
 const LECTURES = new Set(['GET', 'HEAD', 'OPTIONS']);
 const COLLEGUE = [
@@ -26,13 +25,15 @@ const COLLEGUE = [
 ];
 
 app.use('/api/tasks/:id', (req, res, next) => {
-  if (LECTURES.has(req.method) || !/^\d+$/.test(req.params.id)) return next();
+  if (LECTURES.has(req.method)) return next();
+  /* L'IDENTIFIANT SE LIT COMME LES ROUTES LE LISENT (`Number(req.params.id)`) : un garde qui n'aurait reconnu que
+     des chiffres aurait laissé passer « 1e0 » ou « 0x1 », que la route, elle, comprend. */
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return next();
   const reste = req.path.replace(/^\/+|\/+$/g, '');
   if (COLLEGUE.some((r) => r.test(reste)) && !(reste === '' && req.method !== 'DELETE')) return next();
-  const ligne = db.prepare('SELECT * FROM task WHERE id = ?').get(Number(req.params.id));
-  if (!ligne) return next();
-  const auteur = auteurDeLigne('task', ligne);
-  const moi = identite.nom() || null;
-  if (!auteur || !moi || auteur === moi) return next();
-  return res.status(403).json({ error: t('session.err.not-pilot', { who: auteur }), code: 'SESSION_PAS_PILOTE' });
+  try { exigerPilote(db.prepare('SELECT * FROM task WHERE id = ?').get(id)); } catch (e) {
+    return res.status(e.status || 403).json({ error: e.message, code: e.code });
+  }
+  return next();
 });

@@ -1,6 +1,6 @@
-# Film « Session d'équipe » (français, ~5 min 40)
+# Film « Session d'équipe » (français et anglais, ~5 min 40)
 
-Sortie : `demo-session-equipe-fr.mp4` à la racine (non versionné). Trois personnes — Léa, Claire, Ali — du ticket
+Sortie : `demo-session-equipe-fr.mp4` et `demo-session-equipe-en.mp4` à la racine (non versionnés). Trois personnes — Léa, Claire, Ali — du ticket
 Jira au merge, chacune sur SON instance de Mergerie.
 
 ```bash
@@ -21,3 +21,7 @@ python3 montage.py           # image + voix → mp4 1080p
 - `narration.mjs` et `parcours.mjs` se comptent : la Nième phrase est dite pendant le Nième `dit()`. Changer une
   phrase = supprimer son clip dans `travail/equipe/voix/` ; en insérer une = renuméroter les suivants.
 - `voir3.mjs <poste> <nom>` : une capture haute d'un poste, et la liste de ses boutons — pour retrouver un sélecteur.
+- **En anglais** : `export LANGUE=en` avant les cinq commandes. Tout suit — ticket, dépôt de départ, saisies et
+  libellés cherchés (`textes.js`), narration (`narration.mjs`, même compte de phrases), réponses et code de l'agent
+  (`agent-en.js`), interface et voix ; le travail va dans `travail/equipe-en/`. Le plateau se monte dans UNE langue :
+  `lib.mjs` refuse de tourner sur un plateau monté dans l'autre.

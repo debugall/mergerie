@@ -31,7 +31,10 @@ function auteurs(table, rows) {
   /* Une page ou une todo partagée se corrige à plusieurs : son auteur est celui qui l'a PARTAGÉE
      (le premier à avoir écrit son fichier), pas le dernier à l'avoir touchée. Sinon une
      correction de Claire faisait d'elle l'autrice de ma page — et m'interdisait de la retirer. */
-  const parFichier = datasync.auteursDe([...new Set(chemins.values())], { createur: table === 'note_page' || table === 'todo' });
+  /* UNE SESSION AUSSI, et là c'est une question de droits : son auteur est le seul à la piloter (`exigerPilote`),
+     or un collègue réécrit légitimement son fichier — la ranger chez lui déplace `updated_at`. Avec « le dernier à
+     avoir écrit », ce geste permis lui aurait donné la session. */
+  const parFichier = datasync.auteursDe([...new Set(chemins.values())], { createur: ['note_page', 'todo', 'task'].includes(table) });
   return new Map([...chemins].map(([id, c]) => [id, parFichier.get(c) || null]));
 }
 
