@@ -1310,6 +1310,14 @@ function hydraterFichiers(relatifs) {
     if (doc === null) { disparus.push({ e, table, relatif }); continue; }
     const invalide = validerDocument(table, doc) || filtre.importer(table, canonique(e, relatif), doc);
     if (invalide) { bilan.orphelins.push(`${relatif} : refusé — ${invalide}`); continue; }
+    if (e.cheminExact) {
+      const m = motifDe(e).exec(canonique(e, relatif));
+      const champs = (e.chemin.match(/\{(\w+)\}/g) || []).map((x) => x.slice(1, -1));
+      if (!m || champs.some((c, i) => String(doc[c]) !== m[i + 1])) {
+        bilan.orphelins.push(`${relatif} : refusé — le document ne désigne pas ce fichier`);
+        continue;
+      }
+    }
     if (corpsAjoutSeul(table)) {
       const md = versMd(relatif);
       const sha = empreinte(doc[e.corps]);

@@ -2110,6 +2110,10 @@ const REGISTRE = [
   },
   {
     table: 'session_message', famille: 'P', cle: 'uid', chemin: 'sessions/{session}/fil/{uid}.json', fusion: 'last-writer',
+    /* L'AUTEUR D'UN MESSAGE EST CELUI QUI A COMMITÉ SON FICHIER — celui que son CONTENU désigne. Un document posé
+       ailleurs (`fil/X.json` disant `uid: Y`, ou la session d'à côté) donnerait une ligne dont le fichier attendu
+       n'existe pas : sans auteur connu, elle se lisait « de moi », accord compris. Refusé à l'import. */
+    cheminExact: true,
     /* Un message suit sa session, comme une passe : il ne part que si elle est partagée. */
     partageable: (r, ctx) => ctx.sessionPartageeParUid(r.session_uid),
     note: 'le fil de discussion d’une session d’équipe, un fichier par message : son auteur est celui qui l’a commité',

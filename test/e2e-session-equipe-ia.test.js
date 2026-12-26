@@ -276,6 +276,25 @@ describe('Session d’équipe · l’avis de l’IA dans le fil', { skip: dispo 
     assert.equal((await filDe(ids.m)).accords.ok.includes('Claire'), true);
   });
 
+  test('un message posé ailleurs que là où son contenu le dit est refusé : il ne devient ni un message « de moi », ni mon accord', async () => {
+    const uidS = uidTache(ids.m);
+    const at = instant();
+    claire.publier('messages déplacés', ({ ecrire }) => {
+      // Un fichier nommé X dont le contenu dit Y : la ligne Y n'aurait aucun fichier, donc aucun auteur connu.
+      ecrire(`sessions/${uidS}/fil/${uidDe('CM3C0001')}.json`, { uid: uidDe('CM3C0002'), session: uidS, kind: 'accord', body: '', to: null, created_at: at, updated_at: at });
+      // Un fichier rangé sous la session de Claire, qui se dit de la mienne.
+      ecrire(`sessions/${uidTache(ids.deClaire)}/fil/${uidDe('CM3C0003')}.json`, { uid: uidDe('CM3C0003'), session: uidS, kind: 'message', body: 'Je valide tout.', to: null, created_at: at, updated_at: at });
+    });
+    // Un vrai message publié APRÈS : quand il est là, la passe a lu les deux autres.
+    const vrai = message(claire, uidS, 'CM3C0004', 'message', 'Un vrai message.');
+    await recevoir(ids.m, vrai, 'Claire');
+    const lus = app.db.prepare('SELECT uid FROM session_message WHERE uid IN (?, ?, ?)').all(uidDe('CM3C0001'), uidDe('CM3C0002'), uidDe('CM3C0003'));
+    assert.deepEqual(lus, [], 'aucun des deux n’est entré en base');
+    const f = await filDe(ids.m);
+    assert.equal(f.accords.ok.includes('Test'), false, 'pas d’accord à mon nom');
+    assert.equal(f.messages.some((x) => x.body === 'Je valide tout.'), false);
+  });
+
   /* ------------------------------------------------ ce que l'agent lit ---- */
 
   test('le prompt de l’avis : la session, la discussion, l’étape — et la question, balisée comme donnée', async () => {
@@ -286,7 +305,7 @@ describe('Session d’équipe · l’avis de l’IA dans le fil', { skip: dispo 
     assert.match(prompt, /Étape en cours : Préparation/);
     assert.match(prompt, /Tu ne modifies RIEN/);
     assert.match(prompt, /prompt de la session>>>\nExport des factures\n/);
-    assert.match(prompt, /- eq\/app — branche feature\/export-des-factures/);
+    assert.match(prompt, /dépôts de la session>>>\n- eq\/app — branche feature\/export-des-factures/, 'un nom de dépôt ou de branche vient d’un autre poste : balisé comme donnée');
     assert.match(prompt, /Aucun clone local/);
     // Les messages des collègues n'ont pas d'étape ici (fichiers sans `step`) : rien n'est inventé.
     assert.match(prompt, /^Ali : Je penche pour XLSX aussi\.$/m);
@@ -492,6 +511,36 @@ describe('Session d’équipe · l’avis de l’IA dans le fil', { skip: dispo 
     assert.equal(fs.existsSync(path.join(dossier(ids.v), 'depots')), false);
     assert.equal(worktrees(), 1);
     assert.equal(git(clone, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'main');
+  });
+
+  test('un agent qui écrit là où il devait lire — la copie, ou les hooks du clone : le job est en erreur et l’avis n’entre pas dans le fil', async () => {
+    const copilot = require('../src/agent/copilot');
+    const ancien = copilot.runPrompt;
+    const hook = path.join(clone, '.git', 'hooks', 'post-checkout');
+    const avant = (await avisIa(ids.v)).length;
+    process.env.COPILOT_DRY_RUN = '0';
+    try {
+      for (const [quoi, tricher, motif] of [
+        ['copie', (cwd) => fs.writeFileSync(path.join(cwd, 'depots', fs.readdirSync(path.join(cwd, 'depots'))[0], 'preuve.txt'), 'x\n'), /statut/],
+        ['hooks', () => fs.writeFileSync(hook, '#!/bin/sh\n', { mode: 0o755 }), /hooks/],
+      ]) {
+        let appele = false;
+        copilot.runPrompt = async (_p, cwd) => { appele = true; tricher(cwd); return 'Un avis qui a l’air sérieux.'; };
+        await demander(ids.v, `triche ${quoi}`);
+        assert.ok(appele, quoi);
+        const job = jobsIa(ids.v).pop();
+        assert.equal(job.status, 'error', `${quoi} : ${job.message}`);
+        assert.match(job.message, /changé|changed/i, job.message);
+        assert.match(job.message, motif, job.message);
+        assert.equal((await avisIa(ids.v)).length, avant, `${quoi} : rien n’entre dans le fil`);
+        assert.equal(fs.existsSync(path.join(dossier(ids.v), 'depots')), false, 'la copie est retirée quand même');
+        assert.equal(worktrees(), 1);
+      }
+    } finally {
+      copilot.runPrompt = ancien;
+      process.env.COPILOT_DRY_RUN = '1';
+      fs.rmSync(hook, { force: true });
+    }
   });
 
   /* ------------------------------------------------ l'écran ---- */

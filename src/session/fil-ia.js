@@ -27,6 +27,8 @@ const { auteurs } = require('../data/auteurs');
 const fil = require('./fil');
 const reprise = require('./reprise');
 const filDepots = require('./fil-depots');
+const integrite = require('../git/integrite');
+const agentpolicy = require('../agent/policy');
 
 const erreur = (cle, params, status = 400) => Object.assign(new Error(i18n.t(cle, params)), { status });
 const QUESTION_MAX = 1000;
@@ -50,13 +52,17 @@ function exiger(taskId) {
   return tache;
 }
 
+/* Un nom de dépôt, de branche ou de collègue vient d'un fichier qu'un autre poste a écrit, et il est cité HORS des
+   balises de donnée, au milieu de nos consignes : une seule ligne, bornée, sans de quoi fermer un `code`. */
+const sur = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f`]+/g, ' ').trim().slice(0, 200);
+
 /* Ce que l'agent a sous la main, dépôt par dépôt (`fil-depots.poser`) : QUELLE branche il lit, et ce que ça vaut. */
 function ligneDepot(d) {
   const etat = d.quoi === 'travail'
-    ? `branche de travail \`${d.branche}\`${d.poussee ? '' : ', telle qu’elle est sur ce poste (pas encore poussée, ou en avance sur la forge)'}`
-    : `branche SOURCE \`${d.branche}\` — la branche de travail n'existe pas sur ce poste (rien de codé encore, ou rien de poussé) : tu lis le code AVANT la session`;
-  const diff = d.base ? ` ; ce que la branche change : \`git diff ${d.base}...HEAD\` dans ce dossier` : '';
-  return `- ${d.project} : \`${d.rel}\` — ${etat}, commit ${d.sha.slice(0, 8)}${d.rafraichi ? '' : ' (forge injoignable : non rafraîchi)'}${diff}`;
+    ? `branche de travail \`${sur(d.branche)}\`${d.poussee ? '' : ', telle qu’elle est sur ce poste (pas encore poussée, ou en avance sur la forge)'}`
+    : `branche SOURCE \`${sur(d.branche)}\` — la branche de travail n'existe pas sur ce poste (rien de codé encore, ou rien de poussé) : tu lis le code AVANT la session`;
+  const diff = d.base ? ` ; ce que la branche change : \`git diff ${sur(d.base)}...HEAD\` dans ce dossier` : '';
+  return `- ${sur(d.project)} : \`${d.rel}\` — ${etat}, commit ${d.sha.slice(0, 8)}${d.rafraichi ? '' : ' (forge injoignable : non rafraîchi)'}${diff}`;
 }
 
 /* Une ligne du fil, telle que l'agent la lit. Les lignes d'événement sont dites en clair : il n'a pas l'écran. */
@@ -103,8 +109,8 @@ function composerPrompt(tache, { question = '', depots: sortis = [] } = {}) {
   const cibles = ciblesDe(tache.id);
   const f = fil.de(tache);
   const etape = f.etape;
-  const demandeur = identite.nom() || '?';
-  const proprio = auteurs('task', [tache]).get(tache.id) || demandeur;
+  const demandeur = sur(identite.nom()) || '?';
+  const proprio = sur(auteurs('task', [tache]).get(tache.id) || demandeur);
   const depots = cibles.map((c) => `- ${c.project || `dépôt ${c.repo_id}`}${c.branch ? ` — branche ${c.branch}` : ''}${c.base_branch ? ` (depuis ${c.base_branch})` : ''}`).join('\n');
   const messages = f.messages.slice(-MESSAGES_PROMPT).map(ligne).join('\n');
   const q = String(question || '').trim().slice(0, QUESTION_MAX);
@@ -113,7 +119,7 @@ function composerPrompt(tache, { question = '', depots: sortis = [] } = {}) {
       + `${demandeur} te demande TON AVIS, à verser dans leur discussion. Étape en cours : ${i18n.t(`task.fil.etape.${etape}`)}.`,
     'Tu ne modifies RIEN : tu ne peux écrire aucun fichier, tu ne lances aucune commande qui change quoi que ce soit, et tu ne réalises pas la demande — tu donnes un avis.',
     nonFiable('prompt de la session', tache.prompt || ''),
-    depots ? `Dépôts de la session :\n${depots}` : '',
+    depots ? nonFiable('dépôts de la session', depots) : '',
     sortis.length
       ? `Le code est lisible dans ton répertoire courant :\n${sortis.map(ligneDepot).join('\n')}\nLis-y ce qui t'aide à juger ; n'y écris rien.`
       : "Aucun clone local de ces dépôts n'est disponible sur ce poste : ton avis porte sur les textes ci-dessous, dis-le quand il te manque le code pour trancher.",
@@ -136,14 +142,27 @@ async function demander(taskId, { question = '' } = {}, onLog = () => {}, annule
   const cwd = ensureDir(path.join(TASKS_DIR, 'fil', String(tache.id)));
   const depots = await filDepots.poser(ciblesDe(tache.id), cwd, onLog);
   let texte;
+  const derive = [];
   try {
     if (annule()) return null;
+    /* LECTURE SEULE, PROUVÉE APRÈS COUP, comme une review ou une exploration (`git/integrite.js`) : la copie de
+       lecture ET le clone dont elle sort — ils partagent `.git/config` et `.git/hooks`. Relevé avant l'appel,
+       comparé AVANT de retirer les copies. */
+    const surveiller = agentpolicy.integriteExigee() && !copilot.isDryRun();
+    const vus = surveiller ? depots.flatMap((d) => [{ nom: d.project, cwd: d.dir }, { nom: `${d.project} (clone)`, cwd: d.clone }]) : [];
+    const avant = await Promise.all(vus.map((v) => integrite.empreindre(v.cwd)));
     const { prompt } = composerPrompt(tache, { question: q, depots });
     onLog(i18n.t('log.fil.avis-run', { mode: copilot.isDryRun() ? 'dry-run' : i18n.t('log.mode.ai'), n: depots.length, count: depots.length }));
     texte = String(await copilot.runPrompt(prompt, cwd, { kind: 'avis', owner: { kind: 'task', id: tache.id } }, onLog) || '').trim();
+    for (let i = 0; i < vus.length; i += 1) {
+      const c = integrite.comparer(avant[i], await integrite.empreindre(vus[i].cwd));
+      if (c) derive.push(`${vus[i].nom}: ${c.join(', ')}`);
+    }
   } finally {
     await filDepots.retirer(depots, cwd);   // le code sorti pour l'avis ne reste pas : rien ne s'accumule
   }
+  // Un agent qui a écrit là où il devait lire : son avis n'entre pas dans le fil, même si la demande a été arrêtée.
+  if (derive.length) throw new Error(i18n.t('err.fil.ia-compromis', { detail: derive.join(' ; ') }));
   if (annule()) return null;
   if (!texte) throw new Error(i18n.t('err.fil.ia-vide'));
   return fil.inserer(tache.uid, { kind: 'message', body: borne(texte, REPONSE_MAX - 60), ia: true, question: q || null });
