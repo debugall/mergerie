@@ -175,8 +175,8 @@ code générés. Mergerie est ce cadre.
 - **Le travail se partage et se reprend.** Sessions, rapports de review, notes et décisions circulent
   entre collègues ; une session commencée par l'un se poursuit chez l'autre.
 - **Personne ne travaille deux fois sur la même chose.** Avant de lancer une session, Mergerie dit qu'un collègue en
-  a déjà une sur ce ticket ; une session qui attend une réponse se **demande à quelqu'un, nommément**, et arrive dans
-  son « À faire ».
+  a déjà une sur ce ticket ; une session se **discute en équipe** avant d'être lancée — un fil sur sa carte, « C'est bon pour moi » de chacun —
+  un avis se **demande à quelqu'un, nommément**, dans son « À faire », ou **à l'IA**, dont la réponse entre dans le fil.
 - **Un objectif commun reste lisible.** Un *chantier* relie les tickets, merge requests, sessions et
   décisions d'un même sujet, et dit ce qui bloque.
 - **Chacun garde la main.** Chaque développeur lance, approuve et merge lui-même, avec son propre agent

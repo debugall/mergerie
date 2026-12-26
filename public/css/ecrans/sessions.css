@@ -274,3 +274,43 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .task-demande-mot { font-style: italic; }
 .demander-champ { display: grid; gap: var(--s-1); margin-top: var(--s-3); }
 .demander-champ select, .demander-champ textarea { width: 100%; }
+
+/* Le fil de discussion d'une session d'équipe, sur sa carte. */
+.task-fil { margin: var(--s-3) 0 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
+.task-fil .fil-pli { font-weight: 600; }
+.fil-qui-participe { margin: var(--s-1) 0 0; font-size: var(--fs-xs); }
+.fil-messages { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-2); max-height: 320px; overflow: auto; }
+.fil-message { font-size: var(--fs-sm); padding-left: var(--s-2); border-left: 2px solid var(--line); }
+.fil-message.fil-mien { border-left-color: var(--accent); }
+.fil-qui { font-weight: 600; margin-right: var(--s-2); }
+.fil-quand { font-size: var(--fs-xs); }
+.fil-corps { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fil-systeme { color: var(--muted-text); font-style: italic; }
+.fil-accord { display: inline-flex; align-items: center; gap: 4px; color: var(--ok-text); font-weight: 600; }
+.fil-accord .ico { width: 14px; height: 14px; }
+.fil-perime { color: var(--amber-text); }
+.fil-accords, .fil-main { margin: var(--s-2) 0 0; font-size: var(--fs-sm); }
+.fil-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); color: var(--amber-text); }
+.fil-main > .ico { width: 14px; height: 14px; flex: none; }
+.fil-vide { margin: var(--s-2) 0 0; font-size: var(--fs-sm); }
+.fil-saisie { margin-top: var(--s-2); display: grid; gap: var(--s-2); }
+.fil-saisie textarea { width: 100%; resize: vertical; }
+.fil-gestes { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.fil-gestes .spacer { flex: 1; }
+.fil-participants { display: grid; gap: var(--s-1); margin-top: var(--s-3); max-height: 240px; overflow: auto; }
+/* Lot 2 : les étapes dans le fil, l'avis demandé à l'équipe, « reprendre » un message. */
+.fil-etape { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-text); border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+.fil-avis { margin: var(--s-2) 0 0; padding: var(--s-2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.fil-avis > .ico { width: 14px; height: 14px; flex: none; }
+.fil-avis > span { flex: 1; min-width: 0; }
+.fil-avis-moi { border-color: var(--accent); border-left-width: 3px; }
+.fil-reprendre { float: right; padding: 0 var(--s-2); font-size: var(--fs-xs); }
+.fil-reprendre .ico { width: 12px; height: 12px; }
+/* Lot 3 : l'avis de l'IA dans le fil. */
+.fil-message.fil-ia { border-left-color: var(--violet-text, var(--accent)); border-left-style: dashed; }
+.fil-ia .fil-qui .ico { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+.fil-ia-question { margin: 0 0 var(--s-1); font-style: italic; }
+.fil-ia-texte { white-space: normal; }
+.fil-ia-texte > :first-child { margin-top: 0; }
+.fil-ia-texte > :last-child { margin-bottom: 0; }
+.fil-ia-attente, .fil-ia-erreur { margin: var(--s-2) 0 0; font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s-2); }

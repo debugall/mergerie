@@ -10,6 +10,10 @@
  *   — chez les autres collègues, elle ne compte plus : ce n'est pas à eux qu'on l'a demandé.
  * Rien ne naît à côté — ni todo ni notification : c'est l'attente de la session, adressée.
  *
+ * ELLE RÉPOND DANS LE FIL (`fil.js`), et l'auteur garde la main : la personne désignée écrit son avis, l'auteur répond
+ * lui-même à l'agent dans SA session. Elle ne pouvait d'abord que reprendre la session — impossible avant un premier
+ * push, et sur une autre branche. Dès qu'elle a écrit, pour elle c'est répondu (`repondue`).
+ *
  * LA DEMANDE NE SURVIT PAS À L'ATTENTE. Dès que la session repart (réponse, plan approuvé, relance), elle est
  * effacée (`solder`, appelé par le calcul du statut). Et chez la personne désignée, l'avoir REPRISE sur son poste
  * la solde pour elle : la session d'origine reste en attente chez son auteur, elle n'y peut plus rien.
@@ -17,8 +21,8 @@
  * Sessions sur dépôt seulement (codage, exploration) : une session hors dépôt ne quitte pas son poste. */
 const db = require('../db');
 const identite = require('../core/identite');
-const postes = require('../data/postes');
 const i18n = require('../core/i18n');
+const fil = require('./fil');
 
 const erreur = (cle, params, status = 400) => Object.assign(new Error(i18n.t(cle, params)), { status });
 const NOTE_MAX = 500;
@@ -27,10 +31,7 @@ const enAttente = (tache) => ['needs_input', 'planned'].includes(tache.status)
   || !!db.prepare("SELECT 1 FROM task_target WHERE task_id = ? AND status IN ('needs_input', 'planned')").get(tache.id);
 
 /** Les collègues à qui l'on peut demander : les postes du dépôt de données, sans soi. */
-function collegues() {
-  const moi = identite.nom();
-  return postes.postes().items.map((p) => p.name).filter((n) => n && n !== moi);
-}
+const collegues = () => fil.collegues();
 
 /**
  * La demande portée par une session, vue de CE poste — ou `null`.
@@ -45,14 +46,18 @@ function lire(tache) {
     a: tache.asked_to, par: tache.asked_by || null, note: tache.asked_note || '', at: tache.asked_at || null,
     pour_moi: pourMoi, de_moi: !tache.asked_by || tache.asked_by === moi,
     reprise: pourMoi && !!tache.uid && !!db.prepare('SELECT 1 FROM task WHERE resumed_from_uid = ? LIMIT 1').get(tache.uid),
+    // La personne désignée a écrit dans le fil depuis la demande : pour elle c'est répondu, l'auteur a son avis.
+    repondue: fil.aReponduDepuis(tache, tache.asked_to, tache.asked_at),
   };
 }
 
 /** Cette session compte-t-elle dans « ce qui m'attend » sur ce poste ? Sans demande : oui, comme avant. */
 function meConcerne(tache) {
+  // « Laisser la main » (`fil.laisserMain`) : l'auteur a dit que sa session n'attend plus personne.
+  if (tache && tache.handed_to) return false;
   const d = lire(tache);
   if (!d) return true;
-  if (d.pour_moi) return !d.reprise;
+  if (d.pour_moi) return !d.reprise && !d.repondue;
   return d.de_moi;
 }
 
@@ -70,8 +75,16 @@ function poser(taskId, { a, note = '' } = {}) {
   if (!enAttente(tache)) throw erreur('err.demande.pas-en-attente');
   if (!collegues().includes(qui)) throw erreur('err.demande.inconnu', { who: qui || '?' });
   const at = new Date().toISOString();
-  db.prepare('UPDATE task SET asked_to = ?, asked_by = ?, asked_at = ?, asked_note = ?, updated_at = ? WHERE id = ?')
-    .run(qui, identite.nom() || null, at, String(note || '').trim().slice(0, NOTE_MAX) || null, at, tache.id);
+  const mot = String(note || '').trim().slice(0, NOTE_MAX);
+  /* La demande ouvre la discussion si elle ne l'était pas, y fait entrer la personne désignée, et s'y inscrit :
+     c'est là qu'elle répondra. */
+  let participants = [];
+  try { participants = JSON.parse(tache.participants_json || '[]'); } catch { participants = []; }
+  if (!Array.isArray(participants)) participants = [];
+  if (!participants.includes(qui)) participants.push(qui);
+  db.prepare('UPDATE task SET asked_to = ?, asked_by = ?, asked_at = ?, asked_note = ?, discussion = 1, participants_json = ?, updated_at = ? WHERE id = ?')
+    .run(qui, identite.nom() || null, at, mot || null, JSON.stringify(participants), at, tache.id);
+  fil.inserer(tache.uid, { kind: 'demande', body: mot, cible: qui });
   return exiger(tache.id);
 }
 
@@ -87,7 +100,7 @@ function retirer(taskId) {
 /** La session vient de changer de statut : sortie de son attente, la demande n'a plus d'objet. */
 function solder(taskId, statut) {
   if (['needs_input', 'planned'].includes(statut)) return;
-  db.prepare('UPDATE task SET asked_to = NULL, asked_by = NULL, asked_at = NULL, asked_note = NULL WHERE id = ? AND asked_to IS NOT NULL').run(taskId);
+  db.prepare('UPDATE task SET asked_to = NULL, asked_by = NULL, asked_at = NULL, asked_note = NULL, handed_to = NULL WHERE id = ? AND (asked_to IS NOT NULL OR handed_to IS NOT NULL)').run(taskId);
 }
 
 module.exports = { lire, meConcerne, collegues, poser, retirer, solder, enAttente };

@@ -166,6 +166,7 @@ require('./app/routes/tasks');
 require('./app/routes/tasks-actions');
 require('./app/routes/tasks-iterations');
 require('./app/routes/tasks-liste');
+require('./app/routes/tasks-fil');
 require('./app/routes/tasks-reprise');
 require('./app/routes/tasks-tests');
 require('./app/routes/verifications');

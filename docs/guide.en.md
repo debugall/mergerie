@@ -5090,10 +5090,49 @@ the team”) — same preview, same confirmation as in Settings → Shared data;
 from the branch name — is already carried by a coding session, yours or a teammate's received from the repository:
 who, in what state, and a button to see it or take it over. It is a warning, not a refusal.
 
+**The team session: discussing around a session.** A session is still driven by **one** person — its author, on
+whose machine the agent runs. What becomes common is the discussion. At creation, “Discuss it with the team before
+starting” creates the session **shared, its thread open, and not started**; on a session already shared, “Open the
+discussion” does the same at any time, with the participants you tick. The **thread** is on the card, for
+everyone: each one writes in it (Ctrl/⌘ + Enter sends), and a message is signed by whoever wrote it. Participants
+say **“Fine by me”**; the card counts (“2 of 3 agree”) and names who is missing. If the author **changes the
+prompt or the repositories**, the thread says so and agreements given before must be given again. Agreement
+**never prevents starting**: the author decides. Nothing written in the thread goes to the agent without an action
+of the author. A message reaches the others at the next synchronisation (sending triggers one; ↻ on the thread
+re-reads at once).
+
+**Following the steps.** Each message carries the **step** the session was at when it was written — preparation,
+plan, AI question, code, review, tests, merge request — and the thread reads step by step. At any time the author
+can **“Ask the team's opinion”** with a word (“what do you think of the plan?”): the session lands in each
+participant's “To do” — badge, brief, Supervision, Live — **until they have written** in the thread, a message or
+“Fine by me”. The author's card counts the answers and names who is missing; “Close the request” removes it for
+everyone. To **take a message into account**, the author has a button on each one that puts it, quoted, in the
+field sent to the agent: “Use in the prompt” before starting, “Add to my remark on the plan” when a plan waits,
+“Use in a follow-up” afterwards. The field is pre-filled, nothing goes without the author's action.
+
+**Ask the AI's opinion.** In the thread, **anyone** — not only the author — can “Ask the AI's opinion”, with a
+question if they have one. **Your** agent answers, on **your** machine and subscription (one call): it reads the
+prompt, the discussion and what the step produced — the plan that waits, the agent's questions, its last output
+and the diff — and **the session's code**: each repository your machine has already cloned is refreshed, then
+checked out aside on the **working branch** (yours if you are the author, otherwise the pushed one), failing that
+on the **source branch** — the agent is then told it reads the code from before. Your clone does not move, and the
+copy is removed after the call. Nothing is cloned for an opinion: without a clone it bears on the text alone; with
+the forge unreachable, on what the clone had. The request waits its turn if a session or a review is already
+working in that repository. The agent runs **read-only**, in a folder of its own, and carries nothing out. Its
+answer joins the thread as a message “AI · asked by Claire”, seen by the whole team, and can be used in a
+follow-up like any other. It **counts neither as agreement nor as an answer** to an opinion request: whoever asked
+is still expected. While the AI reads, the card says so; a failure shows there, and you ask again.
+
 **Ask a teammate.** A session stopped on a question or a plan waits for someone: “Ask a colleague”, on its card,
-says **who**, with a word. The session is shared if it was not; for the named person it goes to the top of “To do”
-(“Claire is asking you”), for the other teammates it no longer counts there. They answer by taking it over on
-their machine. The request is cleared when the session starts again, or with “Withdraw the request”.
+says **who**, with a word. The request is written in the thread; for the named person the session goes to the top
+of “To do” (“Claire is asking you”), for the other teammates it no longer counts there. They **answer in the
+thread** — for them it is then answered — and **you** answer the agent, in your session. The request is cleared
+when the session starts again, or with “Withdraw the request”.
+
+**After a takeover.** Taking over a teammate's session always creates a session of your own, on another branch,
+shared or not as you choose. The original author is **always told**: a line “took this session over on their
+machine” enters their thread. If they were waiting, their card offers **“Hand over to Claire”**: the session no
+longer counts in “To do” (“Take it back” puts it back). Nothing is closed automatically.
 
 **Taking over a colleague's session on this machine.** A coding session received from the repository is
 *read*: the agent handle, the clone and the follow-ups live on the other machine — when Claire is away, the

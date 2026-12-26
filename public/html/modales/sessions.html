@@ -278,6 +278,9 @@
                  libre, qui se partage exactement comme les deux autres saveurs. Et elle
                  n'apparaît pas en mono-poste — il n'y aurait personne à qui partager. -->
             <label id="taskShareRow" class="inline-check" hidden><input type="checkbox" name="shared" /> <span data-i18n="session.share">Partager avec l'équipe</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="session.share-title" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <!-- LA SESSION D'ÉQUIPE : partagée, son fil de discussion ouvert, et PAS lancée — on s'accorde d'abord sur
+                 le prompt. Codage et exploration, à la création, quand une équipe existe. -->
+            <label id="taskDiscussionRow" class="inline-check" hidden><input type="checkbox" name="discussion" /> <span data-i18n="task.fil.case">En discuter avec l'équipe avant de lancer</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="task.fil.case-titre" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
             <!-- LE CHANTIER : facultatif ; il pose un rattachement manuel à l'enregistrement. Caché sans chantier actif. -->
             <div id="taskChantierRow" class="task-chantier-row" hidden><span data-i18n="chantier.champ.label">Chantier</span><div id="taskChantierCombo"></div></div>
             <!-- CE QUE LE CHANTIER AJOUTE : le texte exact transmis à l'agent, recalculé quand le chantier ou les dépôts changent. -->

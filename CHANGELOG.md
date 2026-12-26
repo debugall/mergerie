@@ -23,8 +23,19 @@ belongs in the guide (`docs/guide.*.md`).
   rules, verifiers, agents and shared sessions arrive before you configure anything else. “I start alone” puts it away.
 - **“There is already a session on this ticket.”** The new-session window says so as soon as the ticket key or the
   branch names a ticket that a coding session already carries — yours or a teammate's — and takes you to it.
-- **Ask a teammate.** On a session stopped on a question or a plan, “Ask a colleague” names who should answer, with
-  a word: the session lands at the top of their “To do” in your name, and leaves everyone else's.
+- **Team sessions: discuss around a session.** “Discuss it with the team before starting” creates a session shared,
+  with a thread on its card, and not started: teammates read the prompt, suggest, say “Fine by me”, and you start
+  when you decide. Changing the prompt makes earlier agreements void. Only the author drives the agent.
+- **Team sessions follow the steps.** Messages are grouped by step (plan, code, review, tests, merge request). “Ask
+  the team's opinion” puts the session in each participant's “To do” until they answer, and a teammate's message
+  can be dropped into the prompt, the plan remark or a follow-up in one click.
+- **Ask the AI's opinion in a team session.** Anyone in the thread can ask their own agent, with a question or
+  without: it reads the prompt, the discussion, the plan or diff and the session's working branch, read-only, and its answer joins the thread as a
+  message signed “AI · asked by …”. It never counts as someone's agreement.
+- **Ask a teammate.** On a session stopped on a question or a plan, “Ask a colleague” names who should give an
+  opinion, with a word: the session lands at the top of their “To do”, they answer in the thread, you keep driving.
+- **You are told when a teammate takes your session over.** A line enters its thread, and “Hand over” removes your
+  waiting session from “To do”.
 - **A workspace says who holds what.** Its overview opens on the next step, names who can unblock each blocker (or
   that nobody holds it) and lists, per person, open sessions, open merge requests and tickets left.
 

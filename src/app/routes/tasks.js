@@ -24,6 +24,7 @@ const jira = require('../../integrations/jira');
 const { gardeConfigAgent, parseConvergeOpts, readFileSafe, wrap } = require('../http');
 const { basculerPartage, exigerProprietaire, passesPayload } = require('../lib/partage');
 const demande = require('../../session/demande');
+const fil = require('../../session/fil');
 const { savePiecesEtImages } = require('../lib/pieces');
 const { applySessionId, champsDeSession, demoMrDe, insertTargets, insertContextRepos, lireCliSession, lireLibelle, lireVerifierSession, normalizeSessionId, normalizeTargetIds, normalizeTargets, normalizeContextRepos, targetById, taskById, taskContextRepos, taskTargets } = require('../lib/sessions');
 const { targetCloneCtx, viewerFile, viewerFileDiff, viewerPayload } = require('../lib/visionneuse');
@@ -51,6 +52,12 @@ app.post('/api/tasks', wrap((req, res) => {
   savePiecesEtImages('task', taskId, req.body || {});
   if (connaissance) db.prepare('UPDATE task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissance, taskId);
   chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'task', taskId);   // le champ « Chantier »
+  /* « EN DISCUTER AVEC L'ÉQUIPE » : la session naît partagée, son fil ouvert, et N'EST PAS LANCÉE — on s'accorde
+     d'abord sur le prompt (`session/fil.js`). Sans collègue connu, la case est ignorée : il n'y a personne. */
+  if ((req.body || {}).discussion && fil.collegues().length) {
+    fil.ouvrir(taskId, { participants: (req.body || {}).participants });
+    basculerPartage('task', 'task', taskById(taskId), 1);
+  }
   res.json({ ...taskById(taskId), targets: taskTargets(taskId), context_repos: taskContextRepos(taskId) });
 }));
 /* LA CLÉ DU TICKET, SAISIE APRÈS COUP depuis un suivi (`suivi-jira.js`) : une session créée sans ticket connu le
@@ -73,6 +80,7 @@ app.put('/api/tasks/:id', wrap((req, res) => {
   // Le binaire : absent du corps, on garde ; `''`/null, on revient au défaut ; un id, on le photographie.
   const cliEdit = (req.body && req.body.cli_id) !== undefined ? lireCliSession(req.body) : { cliId: tache.cli_id, cliName: tache.cli_name };
   const sessionId = normalizeSessionId(session_id, cliEdit.cliId);
+  const compositionAvant = fil.composition(tache.id);   // pour dire au fil que le prompt ou les dépôts ont changé
   /* LES DEUX RECRÉATIONS DANS UNE SEULE TRANSACTION. La revalidation des projets liés (plus
      bas) peut refuser la composition — un dépôt qu'on vient d'ajouter comme cible était déjà
      lié en lecture seule — et elle doit alors annuler la recréation des cibles qui la précède :
@@ -186,6 +194,8 @@ app.put('/api/tasks/:id', wrap((req, res) => {
   // Après une éventuelle recréation des cibles : celles-ci repartent sans handle.
   applySessionId('task_target', 'task_id', tache.id, sessionId, taskTargets(tache.id));
   chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'task', tache.id);
+  // Session en discussion : un prompt ou des dépôts modifiés périment les accords déjà donnés, et le fil le dit.
+  fil.noterModification(tache, compositionAvant);
   res.json({ ...taskById(tache.id), targets: taskTargets(tache.id), context_repos: taskContextRepos(tache.id) });
 }));
 /* LA CHAÎNE DE VALIDATION : son état (la carte le lit aussi dans la liste), et « Relancer » — les côtés
@@ -252,6 +262,7 @@ app.post('/api/tasks/:id/demander', wrap((req, res) => {
   if (!qui) { demande.retirer(t2.id); return res.json({ ok: true, task: taskById(t2.id) }); }
   demande.poser(t2.id, { a: qui, note: req.body && req.body.note });
   if (!t2.shared) basculerPartage('task', 'task', t2, 1);
+  else db.prepare("INSERT INTO store_sale (tbl, rid) SELECT 'session_message', rowid FROM session_message WHERE session_uid = ?").run(t2.uid);
   res.json({ ok: true, task: taskById(t2.id) });
 }));
 app.post('/api/tasks/:id/hidden', wrap((req, res) => {

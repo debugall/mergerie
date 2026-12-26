@@ -377,6 +377,13 @@ function contexte() {
         () => db.prepare(`SELECT shared FROM ${table} WHERE id = ?`).get(Number(id)));
       return Boolean(r && r.shared);
     },
+    /* …et la même question posée par l'UID de la session : un message du fil (`session_message`) désigne sa
+       session ainsi, pour ne pas dépendre de l'ordre d'arrivée des fichiers. */
+    sessionPartageeParUid(uid) {
+      if (!uid) return false;
+      const r = memoise(`spu:${uid}`, () => db.prepare('SELECT shared FROM task WHERE uid = ?').get(String(uid)));
+      return Boolean(r && r.shared);
+    },
     /* CE CHANTIER SE PARTAGE-T-IL ? Ses décisions n'ont pas de case à elles : elles suivent leur
        chantier, comme une passe suit sa session. */
     chantierPartage(uid) {

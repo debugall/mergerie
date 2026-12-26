@@ -48,18 +48,29 @@ const estAMoi = (t) => !t.author || !partageEtMoi || !partageEtMoi.name || t.aut
    est aussi en tête de « À faire ». Rien hors attente : la demande s'efface quand la session repart. */
 function demandeCarte(t) {
   const attend = (x) => ['needs_input', 'planned'].includes(x.status);
-  if (!t || !(attend(t) || (t.targets || []).some(attend))) return '';
+  if (!t) return '';
+  if (!(attend(t) || (t.targets || []).some(attend))) {
+    const b = discussionBtn(t);
+    return b ? `<p class="task-demande" data-demande="discussion">${b}</p>` : '';
+  }
   const moi = partageEtMoi && partageEtMoi.name;
   const mot = t.asked_note ? ` — <span class="task-demande-mot">${esc(t.asked_note)}</span>` : '';
   if (t.asked_to && moi && t.asked_to === moi) {
-    return `<p class="task-demande task-demande-moi" data-demande="pour-moi">${svgIco('users')}<span><strong>${esc(tr('task.ask.for-me', { who: t.asked_by || '?' }))}</strong>${mot}</span></p>`;
+    return `<p class="task-demande task-demande-moi" data-demande="pour-moi">${svgIco('users')}<span><strong>${esc(tr('task.ask.for-me', { who: t.asked_by || '?' }))}</strong>${mot}</span><span class="muted">${esc(tr('task.ask.answer-here'))}</span></p>`;
   }
   if (t.asked_to) {
     return `<p class="task-demande" data-demande="posee">${svgIco('users')}<span>${esc(tr('task.ask.asked', { who: t.asked_to }))}${mot}</span>${estAMoi(t)
       ? `<button type="button" class="btn btn-sm btn-ghost" data-demander-retirer="${t.id}">${esc(tr('task.ask.withdraw'))}</button>` : ''}</p>`;
   }
   if (!partageEtMoi || !partageEtMoi.partage || !estAMoi(t)) return '';
-  return `<p class="task-demande" data-demande="libre"><button type="button" class="btn btn-sm" data-demander="${t.id}" title="${esc(tr('task.ask.title'))}">${svgIco('users')}${esc(tr('task.ask.btn'))}</button></p>`;
+  return `<p class="task-demande" data-demande="libre"><button type="button" class="btn btn-sm" data-demander="${t.id}" title="${esc(tr('task.ask.title'))}">${svgIco('users')}${esc(tr('task.ask.btn'))}</button>${discussionBtn(t)}</p>`;
+}
+/* « OUVRIR LA DISCUSSION » : sur une session à moi (codage ou exploration) DÉJÀ PARTAGÉE dont le fil n'est pas encore
+   ouvert, quel que soit son état — on peut vouloir un avis sur un plan déjà généré. Pas sur une session privée : le
+   bouton serait sur toutes les cartes ; on la partage d'abord. Le fil lui-même : `fil.js`. */
+function discussionBtn(t) {
+  if (!partageEtMoi || !partageEtMoi.partage || !estAMoi(t) || !t.shared || !t.fil || t.fil.ouvert || t.local_task_id) return '';
+  return `<button type="button" class="btn btn-sm" data-fil-ouvrir="${t.id}" title="${esc(tr('task.fil.ouvrir-titre'))}">${svgIco('users')}${esc(tr('task.fil.ouvrir'))}</button>`;
 }
 document.addEventListener('click', async (e) => {
   const retirer = e.target.closest('[data-demander-retirer]');
@@ -180,6 +191,7 @@ function taskHead(t) {
     ${chapeauCarte(t)}
     ${coutCarte(t)}
     ${demandeCarte(t)}
+    ${filCarte(t)}
     ${/* Plusieurs projets : chacun porte sa frise sur sa ligne (« Replier les projets ») ; ici, l'étape en cours,
           « Continuer » et ce qui porte sur l'ensemble. */''}
     ${friseHtml({ id: t.id, kind: 'code', workflow: t.workflow }, { commun: (t.targets || []).length > 1 })}

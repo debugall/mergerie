@@ -136,6 +136,10 @@ function basculerPartage(table, scope, row, shared) {
     .run(scope, row.id);
   db.prepare("INSERT INTO store_sale (tbl, rid) SELECT 'piece_jointe', rowid FROM piece_jointe WHERE scope = ? AND owner_id = ?")
     .run(scope, row.id);
+  // …et le fil de discussion d'une session sur dépôt (`session_message`, désigné par l'uid de sa session).
+  if (table === 'task' && row.uid) {
+    db.prepare("INSERT INTO store_sale (tbl, rid) SELECT 'session_message', rowid FROM session_message WHERE session_uid = ?").run(row.uid);
+  }
   store.ecouler();
   return v;
 }

@@ -942,6 +942,30 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
   if (moiDemo) {
     db.prepare('UPDATE task SET asked_to = ?, asked_by = ?, asked_at = ?, asked_note = ? WHERE id = ?')
       .run(moiDemo, 'Claire', at(1.2), 'Tu as écrit le calcul des remises : le cumul est-il plafonné ?', tC.lastInsertRowid);
+    /* LA SESSION D'ÉQUIPE : la discussion est ouverte sur la session de Claire, j'y participe. Son fil raconte
+       l'histoire — sa demande, ma réponse, puis ma reprise. L'auteur d'un message est celui de son fichier
+       (`data/auteurs.js`) : semé dans l'état local, comme pour la session. */
+    db.prepare('UPDATE task SET discussion = 1, participants_json = ? WHERE id = ?').run(JSON.stringify([moiDemo, 'Ali']), tC.lastInsertRowid);
+    const msg = db.prepare("INSERT INTO session_message (uid, session_uid, kind, body, cible, etape, created_at, updated_at) VALUES (?,?,?,?,?,'question',?,?)");
+    const fil = (kind, body, cible, jours, auteur) => {
+      // eslint-disable-next-line global-require
+      const uid = require('../src/core/ulid').ulid();
+      msg.run(uid, uidC, kind, body, cible, at(jours), at(jours));
+      etatDemo.ecrire('author', storeDemo.cheminSur('session_message', db.prepare('SELECT * FROM session_message WHERE uid = ?').get(uid)), 'name', auteur);
+      return uid;
+    };
+    fil('demande', 'Tu as écrit le calcul des remises : le cumul est-il plafonné ?', moiDemo, 1.2, 'Claire');
+    fil('message', 'Oui, plafonné à 20 % : au-delà le service facturation refuse la ligne.', null, 1.15, moiDemo);
+    fil('message', 'Attention au Portugal, le plafond y est à 15 %.', null, 1.1, 'Ali');
+    fil('reprise', '', null, 1, moiDemo);
+    /* Ali a demandé l'avis de SON agent sur la question : la réponse est un message comme un autre, marqué IA. */
+    const avisIa = fil('message', '**Un plafond par pays**, lu dans une table plutôt qu’en dur.\n\n- Le code compare déjà `pays` pour la TVA : le plafond y a sa place.\n- Risque non relevé : les remises déjà émises au-delà de 15 % au Portugal.\n- À trancher : qui tient la table à jour.', null, 0.6, 'Ali');
+    db.prepare('UPDATE session_message SET ia = 1, question = ? WHERE uid = ?').run('Plafond unique ou par pays ?', avisIa);
+    /* Puis Claire demande l'avis de TOUTE l'équipe sur la question de l'agent : la session est dans mon « À faire »
+       à ce titre, jusqu'à ce que j'écrive dans le fil. */
+    fil('demande', 'Avant que je réponde à l’agent : on garde un plafond par pays ?', null, 0.2, 'Claire');
+    db.prepare('UPDATE task SET avis_at = ?, avis_etape = ?, avis_note = ? WHERE id = ?')
+      .run(at(0.2), 'question', 'Avant que je réponde à l’agent : on garde un plafond par pays ?', tC.lastInsertRowid);
   }
   // compté plus bas, avec les autres (`counts` n'existe pas encore ici)
 }

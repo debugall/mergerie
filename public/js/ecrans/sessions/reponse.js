@@ -223,7 +223,7 @@ function planForm(t, tg) {
   if (tg.approbation_en_file) return planApprouveEnFileHtml();
   return `<div class="mr-create followup plan-approve" data-planform="${tg.id}">
     <button type="button" class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('task.btn.read-plan'))}</button>
-    <textarea class="plan-remark" placeholder="${esc(tr('task.plan.remark-ph'))}"></textarea>
+    <textarea class="plan-remark" data-garde-texte="plan:${tg.id}" placeholder="${esc(tr('task.plan.remark-ph'))}"></textarea>
     <div class="plan-actions">
       <button type="button" class="btn" data-tgplanrevise="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.revise-plan'))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${esc(tr('task.btn.revise-plan'))}</button>
       <button type="button" class="btn btn-primary" data-tgplanok="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.approve-plan'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('task.btn.approve-plan'))}</button>

@@ -101,11 +101,11 @@ const BRIEF_LIGNES = {
   session: (s) => `<div class="brief-item">
       <div class="brief-item-main">
         <div class="brief-item-title">${esc(String(s.prompt || '').slice(0, 120))}</div>
-        <div class="meta">${s.demande && s.demande.pour_moi ? `<strong class="brief-demande">${esc(tr('task.ask.for-me', { who: s.demande.par || '?' }))}</strong>${s.demande.note ? ` — ${esc(s.demande.note)}` : ''} · ` : ''}${esc(tr(`notes.brief.attente.${s.genre || 'question'}`))}${s.kind && s.kind !== 'code' ? ` · ${esc(tr(`notes.brief.attente.source.${s.kind}`))}` : ''}${s.detail ? ` — ${esc(s.detail)}` : ''}</div>
+        <div class="meta">${s.demande && s.demande.pour_moi ? `<strong class="brief-demande">${esc(tr('task.ask.for-me', { who: s.demande.par || '?' }))}</strong>${s.demande.note ? ` — ${esc(s.demande.note)}` : ''} · ` : ''}${s.avis ? `<strong class="brief-demande">${esc(tr('task.fil.avis.pour-moi', { who: s.avis.par || '?', step: s.avis.etape ? tr(`task.fil.etape.${s.avis.etape}`) : '' }))}</strong>` : esc(tr(`notes.brief.attente.${s.genre || 'question'}`))}${s.kind && s.kind !== 'code' ? ` · ${esc(tr(`notes.brief.attente.source.${s.kind}`))}` : ''}${s.detail ? ` — ${esc(s.detail)}` : ''}</div>
       </div>
       ${s.kind === 'pipeline'
     ? `<button type="button" class="btn btn-primary" data-brief-supervision>${esc(tr('notes.brief.attente.open'))}</button>`
-    : `<button type="button" class="btn btn-primary" data-brief-session="${s.task_id}" data-brief-kind="${esc(s.kind || 'code')}">${esc(tr(s.genre === 'question' || s.genre === 'plan' ? 'notes.brief.session.go' : 'notes.brief.attente.open'))}</button>`}
+    : `<button type="button" class="btn btn-primary" data-brief-session="${s.task_id}" data-brief-kind="${esc(s.kind || 'code')}">${esc(tr(['question', 'plan', 'avis'].includes(s.genre) ? 'notes.brief.session.go' : 'notes.brief.attente.open'))}</button>`}
     </div>`,
   verification: (v) => `<div class="brief-item">
       <div class="brief-item-main">

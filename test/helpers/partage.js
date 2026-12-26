@@ -67,7 +67,15 @@ function collegue(racine, nu, nom, email = `${nom.toLowerCase()}@exemple.test`) 
       fn({ ecrire, lire, lireJson });
       git('add', '-A');
       git('commit', '-q', '-m', message);
-      git('push', '-q', 'origin', 'HEAD:main');
+      /* L'APPLICATION POUSSE AUSSI, quand elle veut (un job qui finit, un message écrit) : entre notre `pull` et
+         notre `push`, sa poussée peut passer devant. Ce n'est pas un échec du collègue : il se remet à jour et
+         repousse, comme le ferait son poste. */
+      for (let essai = 0; ; essai += 1) {
+        try { git('push', '-q', 'origin', 'HEAD:main'); break; } catch (e) {
+          if (essai >= 5 || !/rejected|fetch first|non-fast-forward/.test(String(e.stderr || e.message))) throw e;
+          git('pull', '-q', '--rebase', 'origin', 'main');
+        }
+      }
     },
   };
 }

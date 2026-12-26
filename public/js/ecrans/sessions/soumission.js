@@ -512,6 +512,8 @@ $('#taskForm').addEventListener('submit', async (e) => {
     agent_draft: essaiAgent && !agentChoisiDansModale() ? essaiAgent : undefined,
     // Partager cette session : décochée par défaut, et ignorée par le serveur à l'édition.
     shared: f.shared ? f.shared.checked : false,
+    // « En discuter avec l'équipe » : la session naît partagée, son fil ouvert, et n'est pas lancée.
+    discussion: !editingTaskId && !!(f.discussion && f.discussion.checked),
     files: taskNewImages,
     targets,
     // Le chantier : un rattachement manuel, à la création comme à l'édition.
@@ -563,6 +565,8 @@ $('#taskForm').addEventListener('submit', async (e) => {
       if (programmeA) {
         await api(`/tasks/${created.id}/schedule`, { method: 'PUT', body: { at: programmeA } });
         toast(tr('toast.session-programmee', { when: fmtDateTime(programmeA) }));
+      } else if (body.discussion) {
+        toast(tr('task.fil.creee'));
       } else if (launchAfterCreate) {
         // Retenue sur la session, la case fait converger ce premier lancement (le serveur en décide).
         await api(`/tasks/${created.id}/run`, { method: 'POST' });

@@ -1249,6 +1249,14 @@ const REGISTRE = [
       /* « DEMANDÉ À UN COLLÈGUE » (`session/demande.js`) : à qui, par qui, quand, et le mot — des noms git, ceux
          que l'historique du dépôt porte déjà. Absent tant que personne n'est désigné. */
       asked: r.asked_to ? { to: r.asked_to, by: r.asked_by || null, at: r.asked_at || null, note: r.asked_note || null } : null,
+      /* LA SESSION D'ÉQUIPE (`session/fil.js`) : le fil est-il ouvert, qui y participe, depuis quand le prompt est
+         dans son état actuel (un accord antérieur ne vaut plus), et à qui l'auteur a laissé la main. */
+      discussion: r.discussion ? 1 : 0,
+      participants: (() => { try { const v = JSON.parse(r.participants_json || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })(),
+      prompt_changed_at: r.prompt_changed_at || null,
+      // « Demander l'avis de l'équipe » : depuis quand, sur quelle étape, avec quel mot. Absent sans demande ouverte.
+      opinion: r.avis_at ? { at: r.avis_at, step: r.avis_etape || null, note: r.avis_note || null } : null,
+      handed_to: r.handed_to || null,
       created_at: r.created_at,
       updated_at: r.updated_at,
       finished_at: r.finished_at || null,
@@ -1336,6 +1344,13 @@ const REGISTRE = [
       asked_by: doc.asked && typeof doc.asked.by === 'string' ? doc.asked.by.slice(0, 120) : null,
       asked_at: doc.asked && typeof doc.asked.at === 'string' ? doc.asked.at : null,
       asked_note: doc.asked && typeof doc.asked.note === 'string' ? doc.asked.note.slice(0, 500) : null,
+      discussion: doc.discussion ? 1 : 0,
+      participants_json: JSON.stringify((Array.isArray(doc.participants) ? doc.participants : []).filter((p) => typeof p === 'string').map((p) => p.slice(0, 120)).slice(0, 50)),
+      prompt_changed_at: typeof doc.prompt_changed_at === 'string' ? doc.prompt_changed_at : null,
+      handed_to: typeof doc.handed_to === 'string' ? doc.handed_to.slice(0, 120) : null,
+      avis_at: doc.opinion && typeof doc.opinion.at === 'string' ? doc.opinion.at : null,
+      avis_etape: doc.opinion && typeof doc.opinion.step === 'string' ? doc.opinion.step.slice(0, 40) : null,
+      avis_note: doc.opinion && typeof doc.opinion.note === 'string' ? doc.opinion.note.slice(0, 500) : null,
       created_at: doc.created_at,
       updated_at: doc.updated_at,
       finished_at: doc.finished_at || null,
@@ -2089,6 +2104,30 @@ const REGISTRE = [
         source_ref: doc.source_ref || null, author: doc.author || null,
         pinned: doc.pinned ? 1 : 0, confirmed_at: doc.confirmed_at || null,
         scope_fingerprint: doc.scope_fingerprint || null, scope_file: doc.scope_file || null,
+        created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at,
+      };
+    },
+  },
+  {
+    table: 'session_message', famille: 'P', cle: 'uid', chemin: 'sessions/{session}/fil/{uid}.json', fusion: 'last-writer',
+    /* Un message suit sa session, comme une passe : il ne part que si elle est partagée. */
+    partageable: (r, ctx) => ctx.sessionPartageeParUid(r.session_uid),
+    note: 'le fil de discussion d’une session d’équipe, un fichier par message : son auteur est celui qui l’a commité',
+    commitMessage: (r) => `message ${r.kind}`,
+    toFile: (r) => ({ uid: r.uid, session: r.session_uid, kind: r.kind, body: r.body || '', to: r.cible || null, step: r.etape || null, ...(r.ia ? { ai: true, question: r.question || null } : {}), created_at: r.created_at, updated_at: r.updated_at }),
+    fromFile: (doc) => {
+      if (!doc || !doc.uid || !doc.session || !doc.created_at) return null;
+      const kind = ['message', 'accord', 'demande', 'prompt', 'reprise'].includes(doc.kind) ? doc.kind : 'message';
+      // `ai` ne vaut que sur un MESSAGE : un agent ne donne l'accord de personne, et ne demande l'avis de personne.
+      const ia = doc.ai === true && kind === 'message';
+      return {
+        uid: String(doc.uid), session_uid: String(doc.session),
+        kind,
+        body: typeof doc.body === 'string' ? doc.body.slice(0, 4000) : '',
+        cible: typeof doc.to === 'string' ? doc.to.slice(0, 120) : null,
+        etape: typeof doc.step === 'string' ? doc.step.slice(0, 40) : null,
+        ia: ia ? 1 : 0,
+        question: ia && typeof doc.question === 'string' ? doc.question.slice(0, 1000) : null,
         created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at,
       };
     },

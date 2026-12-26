@@ -18,6 +18,7 @@ const workflow = require('../../jobs/workflow');
 const { jobEnCoursPour, approbationsEnFile } = require('../../jobs');
 const identite = require('../../core/identite');
 const chantiers = require('../../notes/chantiers');
+const fil = require('../../session/fil');
 
 /* LA REPRISE D'UNE SESSION DE COLLÈGUE, sur la liste : d'où vient une reprise (`resumed_from`), qui a
    repris celle-ci (`resumed_by`, calculé — la session d'origine n'est jamais modifiée), et par cible
@@ -137,7 +138,9 @@ app.get('/api/tasks', wrap((req, res) => {
   const lignee = filiation(rows, parQui);
   const ch = chantiers.indexActifsListes();
   const cfg = getConfig();
+  const fils = fil.deListe(rows, parQui);   // la discussion d'équipe de chaque session, en une requête
   res.json(rows.map((tache) => ({ tache, cibles: taskTargets(tache.id) })).map(({ tache, cibles }) => ({
+    fil: fils.get(tache.id) || null,
     /* LE TICKET DE LA SESSION, en lien sur la carte : celui de la création (`jira_key`), sinon celui de la spec,
        sinon celui que la branche ou la MR d'un projet désigne. Pas de lien sans URL Jira configurée. */
     ...(() => {

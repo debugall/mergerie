@@ -14,6 +14,16 @@ async function majCasePartageSession() {
   const ligne = $('#taskShareRow');
   if (!ligne) return;
   ligne.hidden = !await partageActif();
+  majCaseDiscussion();
+}
+/* « En discuter avec l'équipe » : à la CRÉATION d'une session sur dépôt (codage, exploration), quand une équipe existe.
+   Une session existante ouvre sa discussion depuis sa carte. */
+function majCaseDiscussion() {
+  const ligne = $('#taskDiscussionRow');
+  if (!ligne) return;
+  const partage = !!(partageEtMoi && partageEtMoi.partage);
+  ligne.hidden = !partage || !!editingTaskId || !['code', 'explore'].includes(taskKind);
+  if (ligne.hidden) ligne.querySelector('input').checked = false;
 }
 
 function applyKindToModal(kind) {

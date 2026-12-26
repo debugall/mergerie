@@ -5338,11 +5338,49 @@ que dans Réglages → Données partagées ; « Je démarre seul » la range.
 collègue reçue du dépôt : qui, dans quel état, et un bouton pour la voir ou la reprendre. C'est un avertissement,
 pas un refus.
 
+**La session d'équipe : discuter autour d'une session.** Une session reste pilotée par **une** personne — son
+auteur, chez qui l'agent tourne. Ce qui devient commun, c'est la discussion. À la création, « En discuter avec
+l'équipe avant de lancer » crée la session **partagée, son fil ouvert, et non lancée** ; sur une session déjà
+partagée, « Ouvrir la discussion » fait de même à tout moment, avec les participants que tu coches. Le **fil**
+est sur la carte, chez tous : chacun y écrit (Ctrl/⌘ + Entrée envoie), et un message est signé par celui qui l'a
+écrit. Les participants disent **« C'est bon pour moi »** ; la carte compte (« 2 sur 3 d'accord ») et nomme ceux
+qui manquent. Si l'auteur **modifie le prompt ou les dépôts**, le fil le dit et les accords donnés avant sont à
+redire. L'accord **n'empêche jamais de lancer** : l'auteur tranche. Rien de ce qui s'écrit dans le fil ne part à
+l'agent sans un geste de l'auteur. Un message arrive chez les autres à la synchronisation suivante (envoyer en
+déclenche une ; ↻ sur le fil relit tout de suite).
+
+**Suivre les étapes.** Chaque message porte l'**étape** où en était la session quand il a été écrit —
+préparation, plan, question de l'IA, code, review, tests, merge request — et le fil se relit étape par étape. À
+tout moment, l'auteur peut **« Demander l'avis de l'équipe »** avec un mot (« que pensez-vous du plan ? ») : la
+session entre dans le « À faire » de chaque participant — pastille, brief, Supervision, Live — **jusqu'à ce qu'il
+ait écrit** dans le fil, un message ou « C'est bon pour moi ». La carte de l'auteur compte les réponses et nomme
+ceux qui manquent ; « Clore la demande » la retire à tout le monde. Pour **prendre en compte** un message, l'auteur
+a sur chacun un bouton qui le verse, cité, dans le champ qu'il envoie à l'agent : « Reprendre dans le prompt »
+avant le lancement, « Joindre à ma remarque sur le plan » quand un plan attend, « Reprendre dans un suivi » ensuite.
+Le champ est pré-rempli, rien ne part sans son geste.
+
+**Demander l'avis de l'IA.** Dans le fil, **tout le monde** — pas seulement l'auteur — peut « Demander l'avis de
+l'IA », avec une question s'il en a une. C'est **ton** agent qui répond, sur **ton** poste et ton abonnement (un
+appel) : il lit le prompt, la discussion et ce que l'étape a produit — le plan qui attend, les questions de
+l'agent, son dernier retour et le diff —, et **le code de la session** : chaque dépôt que ton poste a déjà cloné
+est rafraîchi, puis sorti à part sur la **branche de travail** (la tienne si tu es l'auteur, sinon celle qui est
+poussée), à défaut sur la **branche source** — l'agent sait alors qu'il lit le code d'avant. Ton clone ne bouge
+pas, et la copie est retirée après l'appel. Rien n'est cloné pour un avis : sans clone, il porte sur le texte seul ;
+forge injoignable, sur ce que le clone avait. La demande attend son tour si une session ou une review travaille
+déjà dans ce dépôt. L'agent tourne **en lecture seule**, dans un dossier à lui, et ne réalise rien. Sa réponse entre dans le fil comme un message « IA · demandé par Claire », visible de toute
+l'équipe, et se reprend dans un suivi comme un autre. Elle **ne vaut ni accord ni réponse** à une demande d'avis :
+celui qui a demandé reste attendu. Pendant que l'IA lit, la carte le dit ; un échec s'y affiche, et l'on redemande.
+
 **Demander à un collègue.** Une session arrêtée sur une question ou sur un plan attend quelqu'un : « Demander à un
-collègue », sur sa carte, dit **qui**, avec un mot. La session est partagée si elle ne l'était pas ; chez la
-personne désignée elle passe en tête de « À faire » (« Claire te demande »), chez les autres collègues elle n'y
-compte plus. Elle y répond en la reprenant sur son poste. La demande s'efface quand la session repart, ou d'un
-clic sur « Retirer la demande ». Il n'y a rien à installer, rien à
+collègue », sur sa carte, dit **qui**, avec un mot. La demande s'inscrit dans le fil ; chez la personne désignée
+la session passe en tête de « À faire » (« Claire te demande »), chez les autres collègues elle n'y compte plus.
+Elle **répond dans le fil** — pour elle c'est alors répondu — et c'est **toi** qui réponds à l'agent, dans ta
+session. La demande s'efface quand la session repart, ou d'un clic sur « Retirer la demande ».
+
+**Après une reprise.** Reprendre la session d'un collègue crée toujours une session à soi, sur une autre branche,
+partagée ou non selon son choix. L'auteur d'origine est **toujours prévenu** : une ligne « a repris cette session
+sur son poste » entre dans son fil. S'il attendait, sa carte propose **« Laisser la main à Claire »** : la
+session ne compte plus dans « À faire » (« Reprendre la main » l'y remet). Rien n'est fermé d'office. Il n'y a rien à installer, rien à
 administrer : l'équipe a déjà une forge, des droits, des sauvegardes et un historique.
 
 **Reprendre la session d'un collègue sur ce poste.** Une session de codage reçue du dépôt se *lit* : le
