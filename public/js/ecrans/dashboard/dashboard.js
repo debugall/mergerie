@@ -94,7 +94,7 @@ const dashRequete = (section) => `?days=${statsJours}${statsProjet ? `&project=$
 
 async function loadDashboard() {
   const el = $('#dashboard');
-  el.innerHTML = skeleton(4);
+  patienter(el, 4, dashRequete(statsSousOnglet));
   let s;
   try { s = await api(`/stats${dashRequete(statsSousOnglet)}`); } catch (e) { el.innerHTML = errorBox(e.message); return; }
   /* Le combo des dépôts lit `repoOptions`, que d'autres écrans chargent : ouvert en premier,

@@ -47,6 +47,13 @@ belongs in the guide (`docs/guide.*.md`).
 - **Team sessions: clearer buttons.** With “Discuss it with the team before starting” ticked, the button reads
   “Create and open the discussion” and “Share with the team” is ticked and locked. Once a thread is open, “Ask a colleague” gives way to “Ask the team's opinion”.
 - **Team sessions: the thread opens on its latest message** and keeps your place when the card refreshes.
+- **Shared data: what you write leaves at once, and a discussion is followed live.** A change is pushed as soon as
+  it is saved instead of waiting for the next round. While a session thread is on screen or active, your machine
+  checks the repository every two seconds: a teammate's message shows up within seconds, without clicking “Sync”.
+- **Lists no longer redraw when nothing changed.** While a session runs, only the cards that changed are refreshed:
+  the others keep your scroll position, hover, open details and what you were typing. Sessions and Reviews.
+- **Coming back to a tab shows what you left.** Statistics, to-dos, the brief and the agent list stay on screen
+  while they refresh, instead of blanking to placeholders.
 
 - **A ticket nothing carries is no longer a blocker.** A workspace counts as blocking only what is stopped; a ticket
   still to start shows under “nobody” in “Who holds what” and becomes the next step when nothing else waits.

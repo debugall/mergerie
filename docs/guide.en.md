@@ -5295,6 +5295,13 @@ same rule would wipe everything at once. A pass that would remove more than half
 repository holds (and at least ten documents) is therefore **refused**: nothing is deleted, and the
 indicator turns red with the reason. A “Clone / attach” then rewrites what is missing.
 
+**How long before a teammate sees what I write?** What you write goes to the repository as soon as it is saved (a
+few seconds), without waiting for the round set in *Settings → Shared data*. That round remains the pace at which
+your machine **fetches** other people's work — except during a discussion: as soon as a session thread is on your
+screen, or a message was just written or received in one, Mergerie asks the repository every two seconds whether it
+moved, and the screen shows the message within seconds. Ten minutes without an exchange, and the machine goes back
+to its set pace.
+
 **What if two people change the same thing?** It is rare by construction — one file per object,
 named by an identifier that depends on no machine: two machines only meet if they really changed
 the same object. When it happens, **the remote version wins**, and yours is **kept**:

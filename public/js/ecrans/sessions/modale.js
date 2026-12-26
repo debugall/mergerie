@@ -33,6 +33,15 @@ function majCaseDiscussion() {
    case « Partager avec l'équipe » le dit — cochée, et grisée tant que la discussion l'est : décocher le partage en
    gardant la discussion n'aurait aucun sens. Décocher la discussion lui rend l'état qu'elle AVAIT, pas « décochée » :
    qui avait choisi de partager garde son choix. Un `reset` du formulaire oublie tout (chaque ouverture en fait un). */
+/* Pourquoi la case est verrouillée se lit au même endroit que le reste : dans la bulle ⓘ de la ligne, pas dans une
+   infobulle native que seule cette case aurait. */
+function poserBullePartage(cle) {
+  const bulle = $('#taskShareRow .hint');
+  if (!bulle) return;
+  bulle.dataset.i18nTip = cle;
+  bulle.dataset.tip = tr(cle);
+  bulle.setAttribute('aria-label', tr(cle));
+}
 function majPartageDiscussion() {
   const ligne = $('#taskDiscussionRow');
   const part = $('#taskShareRow') && $('#taskShareRow').querySelector('input');
@@ -41,18 +50,18 @@ function majPartageDiscussion() {
   if (coche) {
     if (part.dataset.avantDiscussion == null) part.dataset.avantDiscussion = part.checked ? '1' : '0';
     part.checked = true; part.disabled = true;
-    $('#taskShareRow').title = tr('task.fil.partage-force');
+    poserBullePartage('task.fil.partage-force');
   } else if (part.dataset.avantDiscussion != null) {
     part.checked = part.dataset.avantDiscussion === '1'; part.disabled = false;
     delete part.dataset.avantDiscussion;
-    $('#taskShareRow').removeAttribute('title');
+    poserBullePartage('session.share-title');
   }
 }
 $('#taskForm') && $('#taskForm').addEventListener('reset', () => {
   const part = $('#taskShareRow') && $('#taskShareRow').querySelector('input');
   if (!part) return;
   part.disabled = false; delete part.dataset.avantDiscussion;
-  $('#taskShareRow').removeAttribute('title');
+  poserBullePartage('session.share-title');
 });
 function majBoutonDiscussion() {
   majPartageDiscussion();

@@ -192,7 +192,7 @@ function resumeApprobationAgent(x) {
 async function loadAgentList() {
   const box = $('#agentList');
   if (!box) return;
-  box.innerHTML = skeleton(3);
+  patienter(box, 3);
   await Promise.all([chargerAgents(), loadRepoOptions()]);
   const warn = $('#agentListCopilotWarn');
   if (warn) warn.hidden = !agentBackendCourant || agentBackendCourant === 'claude';

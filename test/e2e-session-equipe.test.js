@@ -151,11 +151,17 @@ describe('Session d’équipe · le fil, les accords, la demande d’avis, laiss
     // … ET LA CASE DE PARTAGE LE DIT AUSSI : cochée, grisée — une discussion suppose une session partagée.
     const partage = page.locator('#taskForm [name="shared"]');
     assert.deepEqual([await partage.isChecked(), await partage.isDisabled()], [true, true]);
-    assert.match(await page.locator('#taskShareRow').getAttribute('title'), /suppose une session partagée/);
+    // La raison est dans la bulle ⓘ de la ligne, comme pour toutes les cases — pas dans une infobulle native.
+    assert.match(await page.locator('#taskShareRow .hint').getAttribute('data-tip'), /suppose une session partagée/);
+    assert.equal(await page.locator('#taskShareRow').getAttribute('title'), null);
     await page.locator('#taskForm [name="discussion"]').uncheck();
     assert.match(await page.locator('#taskSubmit').innerText(), /Créer et lancer/);
     assert.equal(await page.locator('#taskSubmitOnly').isVisible(), true);
     assert.deepEqual([await partage.isChecked(), await partage.isDisabled()], [false, false], 'elle retrouve son état d’avant');
+    assert.match(await page.locator('#taskShareRow .hint').getAttribute('data-tip'), /Envoyer cette session/, 'et sa bulle aussi');
+    // Aucune case du formulaire sans sa bulle ⓘ.
+    assert.deepEqual(await page.locator('#taskForm label:has(input[type="checkbox"])').evaluateAll((ls) => ls
+      .filter((l) => l.querySelector('[data-i18n]') && !l.querySelector('.hint')).map((l) => l.textContent.trim())), []);
     // Qui avait déjà choisi de partager garde son choix en décochant la discussion.
     await partage.check();
     await page.locator('#taskForm [name="discussion"]').check();

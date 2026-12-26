@@ -796,7 +796,7 @@ const GROUPES_APERCU = {
   mr: 'mrs', review: 'reviews', review_version: 'reviews', finding: 'reviews',
   convergence_run: 'reviews', review_rule: 'rules', verifier: 'verifiers', verification: 'verifiers',
   agent: 'agents', agent_knowledge: 'agents', task: 'sessions', local_task: 'sessions',
-  question: 'sessions', agent_pass: 'sessions', piece_jointe: 'sessions',
+  question: 'sessions', agent_pass: 'sessions', piece_jointe: 'sessions', session_message: 'sessions',
   note_page: 'notes', todo: 'todos', lot: 'lots', config: 'settings',
   repo_group: 'repo_groups', ticket_spec: 'specs', ticket_spec_version: 'specs',
 };

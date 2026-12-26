@@ -5556,6 +5556,13 @@ la même règle effacerait tout d'un coup. Une passe qui ferait disparaître plu
 que le dépôt porte (et au moins dix documents) est donc **refusée** : rien n'est supprimé, et le
 témoin passe au rouge avec la raison. Un « Cloner / rattacher » réécrit alors ce qui manque.
 
+**En combien de temps un collègue voit-il ce que j'écris ?** Ce que vous écrivez part dans le dépôt dès qu'il est
+enregistré (quelques secondes), sans attendre le tour réglé dans *Réglages → Données partagées*. Ce tour reste le
+rythme auquel votre poste va **chercher** le travail des autres — sauf pendant une discussion : dès qu'un fil de
+session est affiché chez vous, ou qu'un message vient d'y être écrit ou reçu, Mergerie demande au dépôt toutes les
+deux secondes s'il a bougé, et l'écran affiche le message dans les secondes qui suivent. Dix minutes sans échange,
+et le poste revient à son rythme réglé.
+
 **Et si deux personnes modifient la même chose ?** C'est rare par construction — un fichier par
 objet, nommé par un identifiant qui ne dépend d'aucun poste : deux postes ne se croisent que s'ils
 ont vraiment modifié le même objet. Quand ça arrive, **la version distante l'emporte**, et la

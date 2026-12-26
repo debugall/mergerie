@@ -122,6 +122,7 @@ async function annulerProgrammation(b, route) {
    disparaît sous les doigts. La liste hors dépôt y a droit autant que les autres — c'est
    justement pendant que ça tourne qu'on écrit un suivi. */
 const CLES_FORM = ['mrform', 'followform', 'lfollowform', 'qfollowform', 'mergeform'];
+const filPoses = new WeakSet();    // les listes de fil déjà posées à l'écran (voir `captureTaskForms`)
 function captureTaskForms(racine = '#taskList') {
   const state = {};
   $$(`${racine} .mr-create`).forEach((f) => {
@@ -164,7 +165,11 @@ function captureTaskForms(racine = '#taskList') {
     if (el.value || actif) state[`texte:${el.dataset.gardeTexte}`] = { v: el.value, focus: actif, debut: el.selectionStart, fin: el.selectionEnd };
   });
   // Où en est la lecture d'un fil (`fil.js`) : la liste défile dans sa carte, et un re-rendu la remettrait en haut.
+  /* SEULEMENT CE QU'ON A VU. Une liste née pendant que l'onglet était caché (fin d'un job, synchro) n'a jamais été
+     posée : revenue à l'écran, elle est en haut sans que personne ne l'y ait mise — la lire ici la figeait au début
+     du fil, pour de bon. On ne retient donc la place que d'une liste visible ET déjà posée (`filPoses`). */
   $$(`${racine} [data-fil-messages]`).forEach((el) => {
+    if (!el.clientHeight || !filPoses.has(el)) return;
     state[`fil:${el.dataset.filMessages}`] = { haut: el.scrollTop, enBas: el.scrollHeight - el.scrollTop - el.clientHeight < 24 };
   });
   return state;
@@ -173,8 +178,10 @@ function restoreTaskForms(state, racine = '#taskList') {
   /* UN FIL SE LIT PAR LA FIN : le dernier message est celui qu'on attend. Il reste en bas tant qu'on y était (ou à
      la première vue) ; remonté pour relire, il garde sa place. */
   $$(`${racine} [data-fil-messages]`).forEach((el) => {
+    if (!el.clientHeight) return;            // cachée : rien à poser, et sa place — si elle en a une — reste la sienne
     const avant = state[`fil:${el.dataset.filMessages}`];
     el.scrollTop = !avant || avant.enBas ? el.scrollHeight : avant.haut;
+    filPoses.add(el);
   });
   for (const [key, value] of Object.entries(state)) {
     if (key.startsWith('fil:')) continue;
@@ -449,8 +456,10 @@ function renderTasks() {
   if (rangEpingle >= taskLimite) taskLimite = Math.ceil((rangEpingle + 1) / TASK_TRANCHE) * TASK_TRANCHE;
   const montres = rows.slice(0, taskLimite);
   const reste = rows.length - montres.length;
-  el.innerHTML = montres.map((t) => (t.dirs ? localCard(t) : t.kind === 'explore' ? exploreCard(t) : codeCard(t))).join('')
-    + (reste ? `<div class="task-plus"><button type="button" class="btn btn-sm" data-task-plus>${esc(tr('task.more', { n: Math.min(reste, TASK_TRANCHE), reste }))}</button></div>` : '');
+  /* CARTE PAR CARTE (`morph`) : pendant qu'une session tourne, la liste se relit toutes les secondes et demie —
+     seules les cartes dont le rendu a changé sont refaites, les autres gardent leur nœud et leurs écouteurs. */
+  morph(el, montres.map((t) => (t.dirs ? localCard(t) : t.kind === 'explore' ? exploreCard(t) : codeCard(t))).join('')
+    + (reste ? `<div class="task-plus"><button type="button" class="btn btn-sm" data-task-plus>${esc(tr('task.more', { n: Math.min(reste, TASK_TRANCHE), reste }))}</button></div>` : ''), { cles: ['task', 'local'] });
   stagger('#taskList .card');
   wirePromptToggles('#taskList');
   wireTaskActions();

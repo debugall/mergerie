@@ -68,6 +68,9 @@ body.tab-cachee .card.running-now::before { animation-play-state: paused; }
 .ph-item:hover { border-color: var(--accent); }
 .ph-item-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Un écran gardé pendant sa relecture (`patienter`) : il ne s'estompe que si la réponse tarde. */
+.en-relecture { opacity: .6; transition: opacity .2s .3s; }
+@media (prefers-reduced-motion: reduce) { .en-relecture { transition: none; } }
 /* Squelettes de chargement : supprime le saut de mise en page et le « chargement… » gris */
 .sk-wrap { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) 0; }
 .sk { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg);

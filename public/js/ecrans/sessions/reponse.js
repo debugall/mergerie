@@ -375,7 +375,7 @@ document.addEventListener('click', async (e) => {
 
 function wireTaskActions() {
   /* Les cartes hors dépôt partagent la liste (`[data-local]`) et ont leurs propres gestes (`wireLocalTasks`). */
-  const on = (sel, fn) => $$(`#taskList ${sel}`).filter((b) => !b.closest('[data-local]')).forEach((b) => b.addEventListener('click', () => fn(b)));
+  const on = (sel, fn) => $$f(`#taskList ${sel}`).filter((b) => !b.closest('[data-local]')).forEach((b) => b.addEventListener('click', () => fn(b)));
 
   /* `loadTasks()` sans attendre le prochain sondage : le serveur a déjà soldé l'échec à la mise
      en file, la carte doit cesser d'afficher « erreur » dans la seconde où l'on clique. */

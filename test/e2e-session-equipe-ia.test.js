@@ -518,9 +518,13 @@ describe('Session d’équipe · l’avis de l’IA dans le fil', { skip: dispo 
   test('un agent qui écrit là où il devait lire — la copie, ou les hooks du clone : le job est en erreur et l’avis n’entre pas dans le fil', async () => {
     const copilot = require('../src/agent/copilot');
     const ancien = copilot.runPrompt;
+    const ancienDryRun = copilot.isDryRun;
     const hook = path.join(clone, '.git', 'hooks', 'post-checkout');
     const avant = (await avisIa(ids.v)).length;
     process.env.COPILOT_DRY_RUN = '0';
+    /* « Pas en dry-run » ne doit pas dépendre du POSTE : sans binaire d'agent installé (la CI), `isDryRun()` répond
+       vrai quoi que dise la variable, le contrôle d'intégrité ne s'arme pas, et ce test passait ici pour échouer là. */
+    copilot.isDryRun = () => false;
     try {
       for (const [quoi, tricher, motif] of [
         ['copie', (cwd) => fs.writeFileSync(path.join(cwd, 'depots', fs.readdirSync(path.join(cwd, 'depots'))[0], 'preuve.txt'), 'x\n'), /statut/],
@@ -542,6 +546,7 @@ describe('Session d’équipe · l’avis de l’IA dans le fil', { skip: dispo 
       }
     } finally {
       copilot.runPrompt = ancien;
+      copilot.isDryRun = ancienDryRun;
       process.env.COPILOT_DRY_RUN = '1';
       fs.rmSync(hook, { force: true });
     }

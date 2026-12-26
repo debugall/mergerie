@@ -307,6 +307,18 @@ describe('Session d’équipe · le parcours complet, à trois, étape par étap
     await page.evaluate((sel) => { document.querySelector(sel).scrollTop = 0; }, liste);
     await page.evaluate(() => loadTasks());
     assert.equal(await page.evaluate((sel) => document.querySelector(sel).scrollTop, liste), 0, 'relire le début ne ramène pas à la fin');
+    /* NÉE CACHÉE : la carte est refaite pendant qu'on regarde un autre onglet (ici son libellé change ; en vrai, la fin
+       d'un job ou une synchro). De retour, son fil n'a jamais été posé : il s'ouvre par la fin, pas figé au début. */
+    await page.locator('nav button[data-tab="review"]').click();
+    ok(await app.api('PUT', `/api/tasks/${ids.a}`, { label: 'Plafond de remise (bis)' }));
+    await page.evaluate(() => loadTasks());
+    await page.waitForFunction((sel) => { const c = document.querySelector(sel); return c && c.textContent.includes('(bis)'); }, carte(ids.a));
+    ok(await app.api('PUT', `/api/tasks/${ids.a}`, { label: 'Plafond de remise' }));
+    await aller();
+    await page.waitForFunction((sel) => {
+      const el = document.querySelector(sel);
+      return el && el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    }, liste, { timeout: ATTENTE });
     // L'ordre des étapes dans le récit : chacune apparaît, dans l'ordre où la session les a traversées.
     const ordre = r.map((l) => l.split('|')[0]).filter((e, i, t) => e !== t[i - 1]);
     // (« mr » avant « code » : Claire a écrit pendant le codage sous l'étape que SON poste voyait — la sienne est gardée.)

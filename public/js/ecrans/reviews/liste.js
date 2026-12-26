@@ -355,18 +355,18 @@ function renderToReview() {
   if (!renderIfChanged(el, sig, rows.map(mrCard).join('') + pied)) { majBoutonReview(); return; }
   stagger('#toReviewList .card');
   majBoutonReview();       // la recherche et les filtres viennent peut-être de changer la liste
-  $$('#toReviewList .mr-pick').forEach((c) => c.addEventListener('change', () => {
+  $$f('#toReviewList .mr-pick').forEach((c) => c.addEventListener('change', () => {
     if (c.checked) mrSelection.add(Number(c.value)); else mrSelection.delete(Number(c.value));
     renderMrBulkBar();
   }));
-  $$('#toReviewList [data-verify]').forEach((b) => b.addEventListener('click', () => {
+  $$f('#toReviewList [data-verify]').forEach((b) => b.addEventListener('click', () => {
     busy(b, () => lancerVerification([Number(b.dataset.verify)]));
   }));
-  $$('#toReviewList [data-review]').forEach((b) => b.addEventListener('click', async () => {
+  $$f('#toReviewList [data-review]').forEach((b) => b.addEventListener('click', async () => {
     try { await busy(b, () => api(`/mrs/${b.dataset.review}/review`, { method: 'POST' })); toast(tr('toast.review-de-lancee', { iid: b.dataset.iid })); refreshStatus(); }
     catch (e) { toast(explainError(e.message), true); }
   }));
-  $$('#toReviewList [data-more]').forEach((b) => b.addEventListener('click', (e) => {
+  $$f('#toReviewList [data-more]').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation();
     const menu = b.parentElement.querySelector('.split-menu');
     const ouvrir = menu.hidden;
@@ -391,7 +391,7 @@ function renderToReview() {
     }
   }));
   // Split-button : le caret ouvre le menu de surcharge ponctuelle (avec/sans explication).
-  $$('#toReviewList [data-review-menu]').forEach((b) => b.addEventListener('click', (e) => {
+  $$f('#toReviewList [data-review-menu]').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation();
     const menu = b.parentElement.querySelector('.split-menu');
     const open = menu.hidden;
@@ -406,7 +406,7 @@ function renderToReview() {
       const list = b.closest('.list'); if (list) list.classList.add('menu-open');
     }
   }));
-  $$('#toReviewList [data-review-run]').forEach((b) => b.addEventListener('click', async () => {
+  $$f('#toReviewList [data-review-run]').forEach((b) => b.addEventListener('click', async () => {
     closeSplitMenus();
     try {
       await busy(b, () => api(`/mrs/${b.dataset.reviewRun}/review`, { method: 'POST', body: { explain: b.dataset.explain } }));
@@ -414,7 +414,7 @@ function renderToReview() {
       refreshStatus();
     } catch (e) { toast(explainError(e.message), true); }
   }));
-  $$('#toReviewList [data-done]').forEach((b) => b.addEventListener('click', async () => {
+  $$f('#toReviewList [data-done]').forEach((b) => b.addEventListener('click', async () => {
     try {
       const id = b.dataset.done;
       await busy(b, () => api(`/mrs/${id}/done`, { method: 'POST' }));
@@ -425,16 +425,16 @@ function renderToReview() {
     }
     catch (e) { toast(explainError(e.message), true); }
   }));
-  $$('#toReviewList [data-diff]').forEach((b) => b.addEventListener('click', () => {
+  $$f('#toReviewList [data-diff]').forEach((b) => b.addEventListener('click', () => {
     const m = toReviewRows.find((x) => x.id === Number(b.dataset.diff));
     if (m) busy(b, () => openDiffPreview(m));
   }));
-  $$('#toReviewList [data-merge]').forEach((b) => b.addEventListener('click', () => {
+  $$f('#toReviewList [data-merge]').forEach((b) => b.addEventListener('click', () => {
     const m = toReviewRows.find((x) => x.id === Number(b.dataset.merge));
     if (m) mergeMrFromQueue(m, () => { loadToReview(); refreshCounts(); });
   }));
-  $$('#toReviewList [data-ticket]').forEach((b) => b.addEventListener('click', () => openTicket(Number(b.dataset.ticket), b.dataset.title)));
-  $$('#toReviewList [data-dev]').forEach((b) => b.addEventListener('click', () => {
+  $$f('#toReviewList [data-ticket]').forEach((b) => b.addEventListener('click', () => openTicket(Number(b.dataset.ticket), b.dataset.title)));
+  $$f('#toReviewList [data-dev]').forEach((b) => b.addEventListener('click', () => {
     const m = toReviewRows.find((x) => x.id === Number(b.dataset.dev));
     if (!m) { toast(tr('toast.mr-introuvable-dans-la-liste'), true); return; }
     openTaskForMr(m).catch((e) => toast(tr('toast.ouverture-impossible', { message: e.message }), true));

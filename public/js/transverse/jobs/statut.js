@@ -163,6 +163,27 @@ function suivreVersionDonnees(v) {
   versionDonneesVue = v;
   rafraichirApresSynchro().catch(() => { /* un écran qui ne se recharge pas n'est pas une panne */ });
 }
+/* LE POULS D'UNE DISCUSSION. Hors discussion, `/api/status` (5 s) suffit à voir qu'une synchro a posé des lignes.
+   Pendant une discussion — le serveur le dit (`syncVif`), ou un fil est affiché ici —, on relit chaque seconde le seul
+   numéro des données : un message de collègue arrive à l'écran dans la seconde qui suit sa réception. `?fil=1` dit au
+   serveur qu'un fil est sous les yeux de quelqu'un : il écoute alors le dépôt de près. Le battement s'arrête de
+   lui-même quand la discussion retombe ; `syncVif: null` = pas de partage, rien à écouter. */
+let poulsTimer = null;
+let poulsEnVol = false;
+const filALEcran = () => !document.hidden && !!document.querySelector('#tab-task.active [data-fil-messages], #tab-task.active .fil-vide');
+function suivrePouls(vif) {
+  if (vif === null || vif === undefined || poulsTimer) return;
+  if (vif || filALEcran()) poulsTimer = setInterval(battrePouls, 1000);
+}
+async function battrePouls() {
+  if (document.hidden || poulsEnVol) return;
+  poulsEnVol = true;
+  try {
+    const p = await api(`/data-sync/pouls${filALEcran() ? '?fil=1' : ''}`);
+    suivreVersionDonnees(p.version);
+    if (!p.vif) { clearInterval(poulsTimer); poulsTimer = null; }
+  } catch { /* le prochain battement réessaiera */ } finally { poulsEnVol = false; }
+}
 async function rafraichirApresSynchro() {
   const actif = (id) => { const t = $(`#tab-${id}`); return !!(t && t.classList.contains('active')); };
   refreshCounts();
@@ -211,6 +232,7 @@ async function refreshStatus() {
   try {
     const s = await api('/status');
     suivreVersionDonnees(s.dataVersion);
+    suivrePouls(s.syncVif);
     // Le binaire configuré : c'est lui qui décide si un profil d'agent s'applique en entier
     // (claude) ou seulement par son modèle (copilot). L'éditeur le dit avant la sauvegarde.
     copilotBinCourant = s.copilotBin || '';

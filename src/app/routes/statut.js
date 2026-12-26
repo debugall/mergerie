@@ -6,6 +6,7 @@ const db = require('../../db');
 const { extractNote } = require('../../review/note');
 const controleConstats = require('../../review/controle-constats');
 const store = require('../../data/store');
+const datasync = require('../../data/datasync');
 const identite = require('../../core/identite');
 const configModule = require('../../data/config');
 const { getConfig, updateConfig } = configModule;
@@ -75,6 +76,8 @@ app.get('/api/status', wrap((req, res) => {
     /* LE NUMÉRO DES DONNÉES REÇUES D'UNE SYNCHRO : quand il change, la page recharge l'écran
        affiché — un collègue a reviewé, coché, écrit. Voir `store.versionDonnees`. */
     dataVersion: store.versionDonnees(),
+    // Une discussion d'équipe est en cours : l'écran relit le pouls des données chaque seconde. `null` sans partage.
+    syncVif: datasync.estConfigure() ? datasync.estVif() : null,
   });
 }));
 /* A37 — LE DÉLAI DE CYCLE : ouverture → première review → merge.

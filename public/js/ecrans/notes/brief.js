@@ -28,7 +28,7 @@ async function loadBrief() {
   /* Fenêtre fermée : personne ne lit le brief, seule la pastille « À faire » de l'en-tête doit se recaler — la
      lecture légère suffit. Tous ceux qui appelaient `loadBrief()` « si le brief est à l'écran » passent par ici. */
   if (!briefOuvert()) { chargerAFaire(); return; }
-  box.innerHTML = skeleton(4);
+  patienter(box, 4, briefTout() ? 'tout' : 'moi');
   await notesIndex();
   let d;
   try { d = await api(`/brief${briefTout() ? '' : '?moi=1'}`); } catch (err) { box.innerHTML = `<p class="err">${esc(explainError(err.message))}</p>`; return; }

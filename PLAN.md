@@ -882,6 +882,19 @@ partout.
   et une MR touchée ; sans regroupement, quatre commits pour un seul geste. Message généré, en
   anglais, sur une ligne, **à partir du geste** (`note "Prod deploy"`, `todo done: …`) — pas
   « update 3 files ».
+- **Le direct** (« Le direct », en tête de `datasync.js`) — on retire l'attente, pas la cadence. **Un commit groupé
+  part aussitôt** : la minuterie de `marquerSale` commite puis appelle `tourBientot()` (un tour tout de suite, ou
+  juste après celui qui tourne — `tourRedemande`). **Une parole n'attend pas trois secondes** : une écriture d'une
+  table de `TABLES_VIVES` (`session_message`) commite après `REGROUPEMENT_VIF_MS` (400 ms), sauf si une écriture
+  ordinaire attend déjà (`ecritureLente`). **Pendant une discussion, une sonde écoute** : `eveiller()` ouvre une
+  fenêtre de `VIF_MS` (10 min) — à l'écriture d'un message, à l'hydratation d'un fichier `sessions/*/fil/*`, ou quand
+  l'écran dit qu'un fil est affiché (`GET /api/data-sync/pouls?fil=1`) ; `sonder()` lit alors `ls-remote` toutes les
+  `SONDE_MS` (2 s), hors de la file `seul` (elle ne prend pas l'index), et ne demande un tour que si la tête distante
+  diffère de `refs/remotes/origin/<branche>`. Hors fenêtre, elle ne fait rien. **Côté écran**
+  (`transverse/jobs/statut.js`) : `/api/status` porte `syncVif` ; `suivrePouls` relit alors `/api/data-sync/pouls`
+  chaque seconde (le seul numéro `versionDonnees`) et s'arrête quand la discussion retombe. Pas de flux SSE : quinze
+  fichiers de test attendent `networkidle`, et un navigateur plafonne à six connexions par origine. Prouvé à deux
+  postes réels, cadence à 600 s, par `test/e2e-direct.test.js`.
 - **Boucle** `fetch` → `pull --rebase` → hydratation incrémentale → `push`, trois essais puis on
   laisse les commits locaux. **Hors ligne est le cas normal**, pas une panne.
 - **Conflits** : la version distante l'emporte, la sienne est **gardée** dans `local_state` et
@@ -1688,6 +1701,18 @@ centaines) : la ref source de Git → Actions est un `comboHtml('git-ref')`, la 
 supprimer et le tableau de l'explorateur ont un filtre qui **masque des lignes sans toucher aux
 cases cochées** — on coche, on filtre autre chose, on coche encore, puis on supprime d'un coup.
 Le sélecteur de branche de Git → Navigation et ceux de la modale de session étaient déjà des combos.
+**Une liste qui se relit ne se refait pas** (`morph(el, html, { cles })`, `public/js/core/rendu.js`) : le rendu voulu est comparé
+à ce qui est là ENFANT PAR ENFANT (une carte). Un enfant dont le HTML est celui dont il est né garde son nœud — donc ses
+écouteurs, le focus, un `<details>` ouvert, un texte tapé ; un enfant modifié est remplacé, lui seul. Le grain est la carte,
+pas le nœud : les gestes d'une carte sont câblés sur ses boutons au rendu. Les enfants gardés portent `data-morph-garde`
+jusqu'à la fin du tour synchrone, et **le câblage qui suit un `morph` passe par `$$f`** (`core/dom.js`), qui les écarte —
+`$$` y doublerait les écouteurs. Une case d'un enfant gardé reprend l'état du rendu voulu ; `el.morphStable` empêche
+`stagger` de rejouer l'entrée d'une liste déjà là. Branché sur `#taskList` (`renderTasks`) et, par `renderIfChanged`
+(`transverse/signature.js`), sur `#toReviewList` et `#reportList`. **Revenir sur un onglet ne le vide pas**
+(`patienter(box, n, contexte)`, `core/feedback.js`) : ce qui est affiché reste, marqué `en-relecture` (estompé seulement si
+la réponse tarde), jusqu'au rendu suivant ; le squelette reste pour le premier affichage et dès que le `contexte` change
+(autre filtre, autre période). Stats, todos, brief, liste des agents. Prouvé par `test/e2e-fluidite.test.js`.
+
 **Une liste à cocher ne bouge pas quand on coche** (`public/js/core/selection.js`, `selectionCochee(boite, { ligne, coche })`) :
 au-dessus, le nombre de cochés et une pastille par coché (le nom amène à la ligne, × décoche en émettant `change`),
 et « Cochés seulement » qui masque le reste par `data-sel-off` sous `[data-sel-seuls]`, en plus du `hidden` du filtre
