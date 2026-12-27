@@ -60,10 +60,35 @@ function rendrePolitiquePartage(p) {
   zone.innerHTML = lignes.join('');
 }
 
+/* L'INVITATION : `mergerie-equipe:<adresse>`. Le serveur en est la source (`notes/equipe.js`) ; ici on sait
+   seulement la reconnaître, pour qu'un collègue puisse la coller dans le champ « Dépôt de données ». */
+const PREFIXE_INVITATION = 'mergerie-equipe:';
+function adresseInvitation(texte) {
+  const s = String(texte || '').trim();
+  return s.toLowerCase().startsWith(PREFIXE_INVITATION) ? s.slice(PREFIXE_INVITATION.length).trim() : '';
+}
+async function rendreInvitation() {
+  const zone = $('#dataSyncInvite');
+  if (!zone) return;
+  let d = null;
+  try { d = await api('/equipe/invitation'); } catch { d = null; }
+  zone.hidden = !(d && d.ligne);
+  if (zone.hidden) return;
+  $('#dataSyncInviteLigne').textContent = d.ligne;
+  zone.dataset.texte = d.texte || d.ligne;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('#btnDataInvite');
+  if (!b) return;
+  await copyText($('#dataSyncInvite').dataset.texte || '');
+  toast(tr('datasync.invite.copie'));
+});
+
 /* LES POSTES DE L'ÉQUIPE : qui a commité en dernier dans le dépôt de données (`/api/data-sync/postes`).
    « Silencieux » = rien depuis N jours ouvrés : ses données sont peut-être périmées, c'est tout ce que la
    ligne dit. Une personne n'est pas un lien. */
 async function rendrePostes() {
+  rendreInvitation();
   const zone = $('#dataSyncPostes');
   if (!zone) return;
   let d;
@@ -160,7 +185,9 @@ function resumeApercu(a, pied) {
 const btnDataAttach = $('#btnDataAttach');
 /* LE RATTACHEMENT, depuis le bouton de cet écran ou depuis l'assistant de démarrage (`partageRejoindre`) : le même
    aperçu, la même confirmation, le même compte rendu — un seul chemin pour ouvrir son travail à d'autres. */
-async function rattacherPartage(url) {
+async function rattacherPartage(recue) {
+  // Une ligne d'invitation collée ici vaut son adresse.
+  const url = adresseInvitation(recue) || recue;
   const btn = btnDataAttach;
   /* L'APERÇU INTERROGE LE DÉPÔT DISTANT : un `ls-remote` sur un dépôt lointain prend
      facilement plusieurs secondes, et un bouton qui ne bouge pas se re-clique. Le bouton

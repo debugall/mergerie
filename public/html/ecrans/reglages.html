@@ -510,6 +510,13 @@
                  pas une présence (`src/data/postes.js`). -->
             <h3 data-i18n="datasync.group.team">Postes de l'équipe</h3>
             <div id="dataSyncPostes" class="datasync-postes"></div>
+            <!-- INVITER UN COLLÈGUE : la ligne qu'il colle au premier lancement (ou dans le champ ci-dessus). Sans
+                 identifiants, même si l'adresse enregistrée en porte. Cachée tant qu'aucun dépôt n'est rattaché. -->
+            <div id="dataSyncInvite" class="datasync-invite" hidden>
+                <button class="btn" type="button" id="btnDataInvite"><svg class="ico"><use href="#i-users"/></svg><span data-i18n="datasync.invite.btn">Inviter un collègue</span></button>
+                <code id="dataSyncInviteLigne"></code>
+                <p class="muted" data-i18n="datasync.invite.hint">Copie un message avec cette ligne : ton collègue la colle au premier lancement, et ce poste rejoint le dépôt de l'équipe. Elle ne porte aucun identifiant.</p>
+            </div>
             <label><span data-i18n="datasync.lbl.team-quiet-days">Poste silencieux après N jours ouvrés</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="datasync.tip.team-quiet-days" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button> <input form="configForm" name="team_quiet_days" type="number" min="0" max="365" step="1" placeholder="2" /></label>
         </div>
         </div><!-- /sub-datasync -->
@@ -713,6 +720,11 @@
                 <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-check"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <label class="inline-check"><input form="configForm" name="review_security" type="checkbox" /> <span data-i18n="settings.lbl.review-security">Passe sécurité après la review</span>
                 <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-security"><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <!-- LA SIGNATURE : une ligne « Relu avec Mergerie » sous ce qui est publié sur la forge. Décochée d'office. -->
+            <label class="inline-check"><input form="configForm" name="review_signature" type="checkbox" /> <span data-i18n="settings.lbl.review-signature">Signer les commentaires de review publiés sur la forge</span>
+                <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-signature"><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <label><span data-i18n="settings.lbl.review-signature-text">Texte de la signature</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-signature-text"><svg class="ico"><use href="#i-info"/></svg></button>
+                <input form="configForm" name="review_signature_text" maxlength="300" placeholder="_Relu avec [Mergerie](https://mergerie.dev)_" data-i18n-placeholder="report.signature" /></label>
             <!-- LA CARTE DES ENTITÉS (sem) : un binaire externe, de CE poste, décoché d'office. « Tester »
                  refuse le `sem` de GNU Parallel, qui porte le même nom. -->
             <label class="inline-check"><input form="configForm" name="sem_enabled" type="checkbox" /> <span data-i18n="settings.lbl.sem-enabled">Joindre la carte des entités (sem) à la review</span>

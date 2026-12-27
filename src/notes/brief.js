@@ -23,6 +23,7 @@ const dependances = require('../review/dependances');
 const { getConfig } = require('../data/config');
 const nouvelles = require('./nouvelles');
 const gainReview = require('../review/gain');
+const equipe = require('./equipe');
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
 
@@ -481,6 +482,8 @@ function construireSections({ maintenant, staleDays, seuilPret, moi, identite, l
     date: maintenant.toISOString(),
     news: nouv.items,
     news_total: nouv.total,
+    // Ce que les collègues ont fait pour moi dans Mergerie (`notes/equipe.js`) : même bloc, mêmes coches.
+    team_news: leger ? [] : equipe.nouvelles({ noms: identite || moi || [], maintenant }).slice(0, MAX_PAR_SECTION),
     gains,
     waiting: attendues.slice(0, MAX_PAR_SECTION),
     waiting_total: attendues.length,

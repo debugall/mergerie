@@ -193,6 +193,9 @@ async function openReport(id, opts = {}) {
                 : esc(tr('report.btn.publish-link-title'))}">${dejaLien
                 ? tr('report.btn.publish-link-again') : tr('report.btn.publish-link')}</button>`;
             })() : ''}
+            ${/* POUR L'AUTEUR : ce que la review a trouvé, en un message à lui envoyer, avec de quoi l'ouvrir chez lui
+                  (`notes/equipe.js`). Copié, jamais envoyé d'ici. */''}
+            ${d.review ? `<button id="aInvite" role="menuitem" title="${esc(tr('report.btn.invite-title'))}">${esc(tr('report.btn.invite'))}</button>` : ''}
             ${addTodoBtn('mr', m.id, tr('notes.add-todo.mr', { iid: m.iid, title: String(m.title || '').slice(0, 60) }))}
             ${resumeCmdBtn(d.resume_cmd)}
             <div class="menu-sep"></div>
@@ -453,6 +456,14 @@ async function openReport(id, opts = {}) {
       } catch (e) { toast(e.message, true); }
     });
   }
+  const aInvite = $('#aInvite');
+  if (aInvite) aInvite.addEventListener('click', async () => {
+    try {
+      const r = await api(`/mrs/${id}/invitation`);
+      await copyText(r.texte);
+      toast(tr('report.invite.copie'));
+    } catch (e) { toast(explainError(e.message), true); }
+  });
   const aPublish = $('#aPublish');   // absent tant qu'aucun rapport n'existe
   if (aPublish) aPublish.addEventListener('click', async () => {
     const forge = forgeLabel(m.forge);

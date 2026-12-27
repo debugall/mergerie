@@ -16,6 +16,7 @@ const notes = require('../../notes/notes');
 const plugins = require('../../plugins');
 const brief = require('../../notes/brief');
 const nouvelles = require('../../notes/nouvelles');
+const equipe = require('../../notes/equipe');
 const attentes = require('../../jobs/attentes');
 const demoMode = require('../../demo/mode');
 const path = require('path');
@@ -332,12 +333,18 @@ app.get('/api/brief', wrap(async (req, res) => {
 }));
 /* Une nouvelle de mes merge requests est VUE : une seule (`id`), toutes celles d'une merge request (`mr_id`, quand
    on l'ouvre depuis le brief), ou toutes (`all`). */
-app.post('/api/brief/news/seen', wrap((req, res) => {
+app.post('/api/brief/news/seen', wrap(async (req, res) => {
   const b = req.body || {};
   const id = Number(b.id) || null;
   const mrId = Number(b.mr_id) || null;
-  if (!id && !mrId && b.all !== true) throw new Error(t('err.brief-nouvelle-invalide'));
-  res.json({ ok: true, seen: nouvelles.marquerVues({ id, mr_id: mrId, tout: b.all === true }) });
+  // Une nouvelle d'ÉQUIPE se désigne par sa clé (`reprise:<session>`, `regle:<uid>`…) ; « tout » vaut pour les deux.
+  const cle = typeof b.cle === 'string' && /^[a-z_]+:[\w-]+$/.test(b.cle) ? b.cle : null;
+  if (!id && !mrId && !cle && b.all !== true) throw new Error(t('err.brief-nouvelle-invalide'));
+  const tout = b.all === true;
+  const noms = cle || tout ? (demoMode.isDemo() ? DEMO_MOI : await mesNoms().catch(() => [])) : [];
+  const vues = (id || mrId || tout ? nouvelles.marquerVues({ id, mr_id: mrId, tout }) : 0)
+    + (cle || tout ? equipe.marquerVues({ cle, tout }, { noms }) : 0);
+  res.json({ ok: true, seen: vues });
 }));
 /* Écarter une ligne du brief. On garde l'objet ÉCARTÉ, pas le sujet : cette vérification-ci,
    cette MR-là. Le `kind` est validé contre la liste du brief — une clé inventée resterait

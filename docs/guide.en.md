@@ -705,6 +705,14 @@ overridden at launch**. A
   come from a structured block the AI emits alongside the report (invisible when reading); **your review
   prompt template is not modified**, the instruction is added on the fly. The Stats tab turns this into
   a **resolution rate per project**.
+- **A message for the author.** In the report’s “⋯” menu, **Copy a message for the author** puts in the
+  clipboard what the review found on their merge request (the score, at most three open findings, the most
+  severe first, without those you rejected), the address of the report when the data repository has a web page,
+  then how to open it on their side: `npx mergerie` and, if your team shares a repository, the invitation line.
+  Nothing is sent: you paste the message wherever you want.
+- **Sign what is published** (Settings → Merge requests, **off by default**): adds a “Reviewed with Mergerie”
+  line under the report or the link published on the forge. Unticked, nothing is added to what you publish.
+  The **signature text** is changed right below (Markdown, one line); empty, it is the application's.
 - **Reject a finding.** A false positive the findings check did not refute used to come back at every
   pass, enter *Fix* and keep Converge busy on code that had no reason to change. Every unresolved finding
   has **Reject**: a line opens under it for the **reason, required** (the button stays greyed while it is
@@ -1987,7 +1995,7 @@ click on a counter unfolds its section, a second folds it, and the brief **remem
 next (whoever always reads *Dormant MRs* finds it open). A line shown in *To do now* is never repeated in
 its section.
 
-**News on your merge requests, before everything else.** At the top of the brief, what happened to the merge
+**News for you, before everything else.** At the top of the brief, what happened to the merge
 requests you authored and that you have not seen yet: **new comments** (“3 new comments from Claire, Bob”), an
 **approval**, a **failing CI** or one that is green again, a **merge** or a **close** by someone else. One line
 per merge request and per kind: three comments that arrived at three different times are counted on the same
@@ -2013,6 +2021,12 @@ The line leads to the card to review (or to the report when there is one), and c
 request of the brief. This block is about you whether the filter is on *Mine* or *Whole team*. Two limits: the
 age shown is the merge request's, not the review request's; and on GitLab you stay “requested” until you
 approve, even after leaving comments.
+
+**Your teammates in the news block.** With a shared data repository, the same block also says what the others
+did for you in Mergerie: a teammate **resumed your session**, **replied** in its thread, **added or changed a
+review rule** (it changes your next reviews), **reviewed your merge request**. One line per object, the same
+“seen” tick; opening the line leads to the session, the report or the rules. The first reading says nothing: it
+is the starting point. A reply that arrives after your tick brings the line back.
 
 **Fixed before the merge.** A section lists the merge requests **merged in the last seven days** on which the
 review found a defect that was then fixed: `!208 — Redis cache on the catalogue · 1 blocking defect, 1 major
@@ -3079,6 +3093,12 @@ link in a new tab, an internal object in its own place.
   Only the *answer* is capped — at twelve rows, which is what a dropdown can show.
 
 ### Stats
+**The team, over seven days** (at the top of the Overview). What the review got fixed before a merge (blocking
+and major defects, counted as in the brief), the number of team review rules and those added in the last thirty
+days, what the agents know about the code, the merge requests without a first review for longer than the
+stale-MR threshold, and the active coding sessions — **by repository, never by person**: no name appears in it.
+**Copy** gives the text, to paste in a status report.
+
 **Four sub-tabs, one question each**, under a period and repository bar that applies to all four
 (browser preferences, like the open sub-tab): **Overview** ("where does the team stand?" — a strip of six
 tiles: to review, reviewed, done, average score, share of touched-up MRs, the period's tokens; then the
@@ -5217,6 +5237,13 @@ repository** received from another machine, whose branch was pushed (`branch not
 otherwise) and is not merged (`branch merged (!214)`); the forge is re-read when the dialog opens (`branch
 missing from the forge`), and the header says when it is `N commits past the last known pass`. Out of a
 repository, explorations, free questions: nothing to take over in v1.
+
+**Invite a teammate.** Once this machine is attached, **Invite a teammate** copies a message carrying a
+`mergerie-equipe:<data repository address>` line. Your teammate runs `npx mergerie` and pastes that line in the
+start field (or in the *Data repository* field above): Mergerie shows what comes in and what goes out, then
+attaches their machine. They get the team's rules, repository groups and settings; only their own tokens are left
+to set. The line **never carries credentials**, even when the address saved here contains some; a machine already
+attached to another repository does not switch through an invitation — that is decided here.
 
 **The team's workstations.** Under *Team workstations*, one line per author of the data repository: their
 last sync, and `quiet` when they have committed nothing for more than N working days (weekends not counted;

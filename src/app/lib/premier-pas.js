@@ -14,6 +14,8 @@ const jira = require('../../integrations/jira');
 const { getConfig } = require('../../data/config');
 const { nonFiable } = require('../../core/nonfiable');
 const { t } = require('../../core/i18n');
+const equipe = require('../../notes/equipe');
+const datasync = require('../../data/datasync');
 
 const RE_CLE = /^[A-Z][A-Z0-9_]+-\d+$/;
 const sansFin = (s) => String(s || '').replace(/\/+$/, '');
@@ -55,6 +57,10 @@ function analyserUrl(u) {
 function analyser(adresse) {
   const s = String(adresse || '').trim();
   if (!s) return { genre: null };
+  // L'invitation d'un collègue : `mergerie-equipe:<adresse du dépôt de données>`. Testée d'abord — l'adresse
+  // qu'elle porte ressemble à celle d'un dépôt de code, et ce n'en est pas un.
+  const invitee = equipe.adresseInvitee(s);
+  if (invitee) return { genre: 'equipe', url: invitee };
   if (RE_CLE.test(s.toUpperCase())) return { genre: 'ticket', cle: s.toUpperCase(), jira_url: null };
   if (/^https?:\/\//i.test(s)) {
     let u;
@@ -97,6 +103,14 @@ function lienJeton(nomForge, hote) {
 function etat(adresse, cfg = getConfig()) {
   const a = analyser(adresse);
   if (!a.genre) return a;
+  if (a.genre === 'equipe') {
+    /* Rien n'est joint ici : le rattachement (Réglages → Données partagées) montre ce qui arrive et ce qui part
+       avant d'écrire. On refuse seulement ce qu'il refuserait de toute façon, et on dit si c'est déjà fait. */
+    const out = { ...a, manque: {} };
+    if (!datasync.adresseAdmise(a.url)) out.refus = 'equipe-adresse';
+    else if (datasync.estConfigure()) out.refus = equipe.sansIdentifiants(cfg.data_repo_url) === a.url ? 'equipe-deja' : 'equipe-autre';
+    return out;
+  }
   const suivis = db.prepare('SELECT id, project, forge FROM repo ORDER BY project').all();
   const out = { ...a, depots_suivis: suivis.length };
   if (a.genre === 'ticket') {

@@ -964,6 +964,16 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
     /* Puis Claire demande l'avis de TOUTE l'équipe sur la question de l'agent : la session est dans mon « À faire »
        à ce titre, jusqu'à ce que j'écrive dans le fil. */
     fil('demande', 'Avant que je réponde à l’agent : on garde un plafond par pays ?', null, 0.2, 'Claire');
+    /* UNE NOUVELLE D'ÉQUIPE DANS LE BRIEF (`notes/equipe.js`) : Claire a répondu dans le fil de MA session (la
+       reprise). Le point de départ des nouvelles d'équipe est posé deux jours plus tôt, sans quoi la première
+       lecture ne dirait rien. */
+    {
+      // eslint-disable-next-line global-require
+      const uid = require('../src/core/ulid').ulid();
+      msg.run(uid, db.prepare('SELECT uid FROM task WHERE id = ?').get(tR.lastInsertRowid).uid, 'message', 'Vu ta reprise : les tests par pays passent chez moi aussi.', null, at(0.1), at(0.1));
+      etatDemo.ecrire('author', storeDemo.cheminSur('session_message', db.prepare('SELECT * FROM session_message WHERE uid = ?').get(uid)), 'name', 'Claire');
+      etatDemo.ecrire('equipe', 'poste', 'init', at(2));
+    }
     db.prepare('UPDATE task SET avis_at = ?, avis_etape = ?, avis_note = ? WHERE id = ?')
       .run(at(0.2), 'question', 'Avant que je réponde à l’agent : on garde un plafond par pays ?', tC.lastInsertRowid);
   }

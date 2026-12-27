@@ -156,6 +156,7 @@ require('./app/routes/pieces');
 require('./app/routes/plugins');
 require('./app/routes/politique');
 require('./app/routes/premier-pas');
+require('./app/routes/equipe');
 require('./app/routes/programmation');
 require('./app/routes/recurrences');
 require('./app/routes/pipelines');

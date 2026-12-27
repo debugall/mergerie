@@ -17,7 +17,7 @@ fermerAuFond('#briefModal', fermerBrief, { salissable: false });
    laissent ouverte.
    En phase de capture : les gestes du brief se décident sur `document`, après. */
 $('#briefBox').addEventListener('click', (e) => {
-  if (e.target.closest('[data-brief-hide], [data-todo-check], .todo-snooze, [data-snooze], [data-brief-chip], [data-brief-tout], [data-brief-review], [data-brief-news-vu], [data-brief-news-lien], #briefNewsAll, #briefRestore, #briefCopy, #briefAbsenceHide, summary, input, select, label')) return;
+  if (e.target.closest('[data-brief-hide], [data-todo-check], .todo-snooze, [data-snooze], [data-brief-chip], [data-brief-tout], [data-brief-review], [data-brief-news-vu], [data-brief-team-vu], [data-brief-news-lien], #briefNewsAll, #briefRestore, #briefCopy, #briefAbsenceHide, summary, input, select, label')) return;
   if (e.target.closest('button, a, .brief-clickable')) fermerBrief();
 }, true);
 /* ---------- Le brief « Aujourd'hui » ---------- */
@@ -152,6 +152,15 @@ const BRIEF_LIGNES = {
       ${x.web_url ? `<a class="btn btn-sm" href="${esc(safeUrl(x.web_url))}" target="_blank" rel="noopener noreferrer" data-brief-news-lien="${x.mr_id}">${svgIco('external')}<span>${esc(tr('notes.brief.news.forge'))}</span></a>` : ''}
       <button type="button" class="btn btn-icon btn-sm brief-hide" data-brief-news-vu="${x.id}" title="${esc(tr('notes.brief.news.seen'))}" aria-label="${esc(tr('notes.brief.news.seen'))}"><svg class="ico ico-sm"><use href="#i-check"/></svg></button>
     </div>`,
+  /* UNE NOUVELLE D'ÉQUIPE (`notes/equipe.js`) : un collègue a repris ma session, y a répondu, a touché une règle, a
+     relu ma merge request. Même ligne, même coche ; le clic mène à l'objet et marque la ligne comme vue. */
+  team: (x) => `<div class="brief-item brief-clickable" data-brief-team="${esc(x.cle)}"${x.task_id ? ` data-team-task="${x.task_id}" data-team-kind="${esc(x.task_kind || 'code')}"` : ''}${x.mr_id ? ` data-team-mr="${x.mr_id}" data-status="${esc(x.status || '')}"` : ''}${x.rule_id ? ' data-team-regle="1"' : ''}>
+      <div class="brief-item-main">
+        <div class="brief-item-title">${esc(briefEquipeTexte(x))}</div>
+        <div class="meta">${x.iid ? `!${esc(x.iid)} — ` : ''}${esc(String(x.title || '').slice(0, 80))}${x.project ? ` · ${esc(x.project)}` : ''} · <span data-when="${esc(x.at || '')}">${esc(depuis(x.at))}</span></div>
+      </div>
+      <button type="button" class="btn btn-icon btn-sm brief-hide" data-brief-team-vu="${esc(x.cle)}" title="${esc(tr('notes.brief.news.seen'))}" aria-label="${esc(tr('notes.brief.news.seen'))}"><svg class="ico ico-sm"><use href="#i-check"/></svg></button>
+    </div>`,
   /* CORRIGÉ AVANT LE MERGE : une merge request mergée cette semaine, et ce que la review y a fait corriger. Clic :
      son rapport, où les constats résolus se lisent un par un. */
   gain: (m) => `<div class="brief-item brief-clickable" data-brief-mr="${m.id}" data-brief-gain="${m.id}">
@@ -262,6 +271,15 @@ const BRIEF_LIGNES = {
       ${briefHideBtn('git', g.hide)}
     </div>`),
 };
+
+/* Ce qu'une nouvelle d'équipe dit, en une phrase. */
+function briefEquipeTexte(x) {
+  const who = x.qui || '';
+  const n = Number(x.n) || 1;
+  if (x.genre === 'reponse') return tr('notes.brief.team.reponse', { who, n, count: n });
+  if (x.genre === 'review') return x.note == null ? tr('notes.brief.team.review', { who }) : tr('notes.brief.team.review.note', { who, note: Number(x.note).toLocaleString(I18Nrt.currentLocale(), { maximumFractionDigits: 1 }) });
+  return tr(`notes.brief.team.${x.genre === 'regle_ajoutee' ? 'regle-ajoutee' : (x.genre === 'regle_modifiee' ? 'regle-modifiee' : 'reprise')}`, { who });
+}
 
 /* « 1 défaut bloquant, 1 défaut majeur » : ce que la review a fait corriger avant le merge (`review/gain.js`). */
 function briefGainTexte(g) {
@@ -381,12 +399,14 @@ function renderBrief(d) {
   /* DU NOUVEAU SUR MES MERGE REQUESTS, AVANT TOUT LE RESTE : c'est ce que j'ignore encore en ouvrant. Absent
      quand il n'y a rien — un bloc vide chaque matin apprendrait à ne plus le lire. */
   const nvx = d.news || [];
+  const nvxEquipe = d.team_news || [];
   const nvxPlus = Math.max(0, (Number(d.news_total) || 0) - nvx.length);
-  const blocNouvelles = nvx.length ? `<section class="brief-sec brief-news" data-brief-news-bloc>
+  const blocNouvelles = (nvx.length || nvxEquipe.length) ? `<section class="brief-sec brief-news" data-brief-news-bloc>
       <h3><svg class="ico"><use href="#i-bell"/></svg>${esc(tr('notes.brief.news.title'))}<span class="spacer"></span>
         <button type="button" class="btn btn-sm" id="briefNewsAll">${esc(tr('notes.brief.news.seen-all'))}</button></h3>
       <p class="muted brief-hint">${esc(nvxPlus ? tr('notes.brief.news.more', { n: nvxPlus, count: nvxPlus }) : tr('notes.brief.news.hint'))}</p>
       ${nvx.map(BRIEF_LIGNES.news).join('')}
+      ${nvxEquipe.map(BRIEF_LIGNES.team).join('')}
     </section>` : '';
 
   const maintenant = briefMaintenantHtml(d);
@@ -548,6 +568,19 @@ document.addEventListener('click', async (e) => {
     const body = nv.id === 'briefNewsAll' ? { all: true }
       : (nv.dataset.briefNewsLien ? { mr_id: Number(nv.dataset.briefNewsLien) } : { id: Number(nv.dataset.briefNewsVu) });
     try { await api('/brief/news/seen', { method: 'POST', body }); loadBrief(); } catch (err) { toast(explainError(err.message), true); }
+    return;
+  }
+  const tv = e.target.closest && e.target.closest('[data-brief-team-vu]');
+  if (tv) {
+    try { await api('/brief/news/seen', { method: 'POST', body: { cle: tv.dataset.briefTeamVu } }); loadBrief(); } catch (err) { toast(explainError(err.message), true); }
+    return;
+  }
+  const te = e.target.closest && e.target.closest('[data-brief-team]');
+  if (te) {
+    try { await api('/brief/news/seen', { method: 'POST', body: { cle: te.dataset.briefTeam } }); } catch { /* la ligne reviendra : on ouvre quand même */ }
+    if (te.dataset.teamTask) ouvrirSession(te.dataset.teamTask, te.dataset.teamKind || 'code');
+    else if (te.dataset.teamMr) allerALaMr(Number(te.dataset.teamMr), te.dataset.status);
+    else if (te.dataset.teamRegle) { const o = $('nav button[data-tab="admin"]'); if (o) o.click(); showAdminSub('rules'); }
     return;
   }
   const nm = e.target.closest && e.target.closest('[data-brief-news-mr]');

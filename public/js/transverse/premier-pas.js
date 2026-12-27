@@ -174,13 +174,24 @@ async function ppContinuer() {
   if (!adresse) { ppChamp('adresse').focus(); return; }
   /* SANS AGENT, RIEN À MONTRER DE VRAI : le lancement tomberait sur un rapport simulé. On le dit ici, avant de
      demander un jeton pour rien. */
-  if (!agentPret()) { ppDire(tr('onboard.pp.err.agent'), true); return; }
+  if (!agentPret() && !/^mergerie-equipe:/i.test(adresse)) { ppDire(tr('onboard.pp.err.agent'), true); return; }
   ppOccuper(true);
   ppDire(tr('onboard.pp.lecture'));
   try {
     const v = await ppReconnaitre(adresse);
     if (!v.genre) throw new Error(tr('onboard.pp.err.inconnu'));
     if (v.refus) throw ppRefus(v);
+    /* L'INVITATION D'UN COLLÈGUE : pas de review à lancer, on rejoint. Le rattachement de Réglages → Données
+       partagées montre ce qui arrive et ce qui part avant d'écrire quoi que ce soit. */
+    if (v.genre === 'equipe') {
+      ppDire('');
+      closeBulk();
+      const onglet = $('nav button[data-tab="admin"]');
+      if (onglet) onglet.click();
+      showAdminSub('datasync');
+      partageRejoindre(v.url);
+      return;
+    }
     PP.vu = v;
     ppPoserVu();
     ppBouton();

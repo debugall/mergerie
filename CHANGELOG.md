@@ -21,6 +21,17 @@ belongs in the guide (`docs/guide.*.md`).
 
 - **The brief opens on what happened to your merge requests.** New comments, approvals, a failing CI, a merge by
   someone else: each stays at the top of the brief until you have seen it. Nothing is announced on the first reading.
+- **Invite a teammate in one line.** Settings → Shared data gives a `mergerie-equipe:…` line: pasted in the start
+  field, it joins the team repository after showing what comes in and what goes out. It never carries credentials.
+- **A review report, as a message for its author.** “Copy a message for the author” puts what the review found on
+  their merge request in the clipboard, with how to open the report on their side. Nothing is sent for you.
+- **Your teammates in the brief.** The news block also says when a teammate resumed your session, replied in its
+  thread, added or changed a review rule, or reviewed your merge request in Mergerie.
+- **The team’s week, by repository.** Stats → Overview shows the defects fixed before a merge, the team’s review
+  rules, the merge requests still waiting for a first review and the active sessions — never by person — and
+  copies it as text.
+- **Optional signature on published reviews.** A “Reviewed with Mergerie” line under the report or link posted on
+  the forge. Off by default, and its text is yours to change (Settings → Merge requests).
 - **“Fixed before the merge” in the brief.** The merge requests merged this week on which the review found a
   blocking or major defect that was then fixed — only fixes the following review verified in the code. The news of
   your own merge request merged by someone else says it too.

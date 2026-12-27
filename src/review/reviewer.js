@@ -700,12 +700,19 @@ function publicationAutoRequise(cfg, findings, mr = null) {
  * L'écran affiche peut-être une version antérieure, ou un rendu HTML : la source de vérité
  * est le fichier que la review a écrit.
  */
+/* LA SIGNATURE (`review_signature`, décochée d'office) : une ligne sous ce qui est publié sur la forge, lue par des
+   gens qui n'ont pas Mergerie. Un seul endroit la pose, pour le rapport comme pour son lien. Son texte est celui
+   de l'équipe (`review_signature_text`) ou, vide, celui de l'application. */
+const signer = (cfg, corps) => (cfg && cfg.review_signature === '1'
+  ? `${corps}\n\n---\n${String(cfg.review_signature_text || '').trim() || t('report.signature')}` : corps);
+
 async function publierRapport(mr, cfg, { onLog = () => {} } = {}) {
   const rev = db.prepare('SELECT * FROM review WHERE mr_id = ?').get(mr.id);
   const chemin = rev && rev.md_path;
   if (!chemin || !fs.existsSync(chemin)) throw new Error(t('err.review.no-report'));
-  const corps = fs.readFileSync(chemin, 'utf8').trim();
-  if (!corps) throw new Error(t('err.review.empty-report'));
+  const brut = fs.readFileSync(chemin, 'utf8').trim();
+  if (!brut) throw new Error(t('err.review.empty-report'));
+  const corps = signer(cfg, brut);
 
   const now = new Date().toISOString();
   /* En démo la forge n'existe pas : on écrit dans le fil de commentaires simulé, celui-là
@@ -818,10 +825,10 @@ async function publierLienRapport(mr, cfg, { onLog = () => {} } = {}) {
   if (!lien) throw new Error(t('err.review.no-web-url'));
 
   const note = version.note_value == null ? null : Math.round(version.note_value * 100) / 10;
-  const corps = messageLien(cfg, {
+  const corps = signer(cfg, messageLien(cfg, {
     url: lien, version: version.version, note: note == null ? null : String(note).replace('.', ','), mr,
     constats: constatsParSeverite(mr.id, version.version),
-  });
+  }));
 
   const now = new Date().toISOString();
   const forgeNote = demoReview.isDemo()

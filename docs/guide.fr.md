@@ -729,6 +729,14 @@ Mergerie la lit, il ne la remplace pas.
   Les constats viennent d'un bloc structuré que l'IA émet en plus du rapport (invisible à la lecture) ;
   **ton template de prompt de review n'est pas modifié**, l'instruction est ajoutée à la volée.
   L'onglet Stats en tire un **taux de résolution par projet**.
+- **Un message pour l'auteur.** Dans le menu « ⋯ » du rapport, **Copier un message pour l'auteur** met dans le
+  presse-papiers ce que la review a trouvé sur sa merge request (la note, trois constats ouverts au plus, les
+  plus graves d'abord, sans ceux que tu as rejetés), l'adresse du rapport quand le dépôt de données a une page
+  web, puis comment l'ouvrir chez lui : `npx mergerie` et, si ton équipe partage un dépôt, la ligne d'invitation.
+  Rien n'est envoyé : c'est toi qui colles le message où tu veux.
+- **Signer ce qui est publié** (Réglages → Merge requests, **décoché par défaut**) : ajoute une ligne « Relu avec
+  Mergerie » sous le rapport ou le lien publiés sur la forge. Décoché, rien n'est ajouté à ce que tu publies.
+  Le **texte de la signature** se change juste dessous (Markdown, une ligne) ; vide, c'est celui de l'application.
 - **Rejeter un constat.** Un faux positif que le contrôle des constats n'avait pas réfuté revenait à
   chaque passe, entrait dans « Corriger » et faisait tourner Converger sur du code qui n'avait pas à
   changer. Chaque constat non résolu porte **Rejeter** : une ligne s'ouvre dessous pour la **raison,
@@ -2083,7 +2091,7 @@ plus de cinq, le bloc dit combien attendent dans le reste ; s'il n'y en a aucune
 d'un jour à l'autre (celui qui lit toujours *MR dormantes* la retrouve ouverte). Une ligne reprise dans
 *À faire maintenant* n'est jamais répétée dans sa section.
 
-**Du nouveau sur tes merge requests, avant tout le reste.** En tête du brief, ce qui est arrivé aux merge
+**Du nouveau pour toi, avant tout le reste.** En tête du brief, ce qui est arrivé aux merge
 requests dont tu es l'auteur et que tu n'as pas encore vu : de **nouvelles remarques** (« 3 nouvelles remarques
 de Claire, Bob »), une **approbation**, une **CI en échec** ou repassée au vert, un **merge** ou une **fermeture**
 par quelqu'un d'autre. Une ligne par merge request et par genre : trois remarques arrivées en trois fois se
@@ -2110,6 +2118,12 @@ figure n'est pas répétée dans *MR à reviewer*. La ligne mène à la carte à
 s'écarte comme toute merge request du brief. Ce bloc parle de toi que le filtre soit sur *Les miennes* ou sur
 *Toute l'équipe*. Deux limites : l'âge affiché est celui de la merge request, pas de la demande de relecture ; et
 sur GitLab, tu restes « demandé » tant que tu n'as pas approuvé, même après avoir laissé des remarques.
+
+**Les collègues dans « Du nouveau ».** Avec un dépôt de données partagé, le même bloc dit aussi ce que les
+autres ont fait pour toi dans Mergerie : un collègue a **repris ta session**, y a **répondu** dans le fil, a
+**ajouté ou modifié une règle de review** (elle change tes prochaines reviews), a **relu ta merge request**. Une
+ligne par objet, la même coche « vu » ; ouvrir la ligne mène à la session, au rapport ou aux règles. La première
+lecture ne dit rien : elle sert de point de départ. Une réponse arrivée après ta coche fait revenir la ligne.
 
 **Corrigé avant le merge.** Une section liste les merge requests **mergées depuis sept jours** sur lesquelles
 la review a relevé un défaut ensuite corrigé : `!208 — Cache Redis sur le catalogue · 1 défaut bloquant, 1 défaut
@@ -3229,6 +3243,12 @@ navigation. Entrée ouvre — un lien externe dans un nouvel onglet, un objet in
   fraîche. Seule la *réponse* est bornée — à douze lignes, ce qu'un menu déroulant peut montrer.
 
 ### Stats
+**L'équipe, sur sept jours** (en tête de la Vue d'ensemble). Ce que la review a fait corriger avant un merge
+(défauts bloquants et majeurs, comptés comme dans le brief), le nombre de règles de review d'équipe et celles
+ajoutées depuis trente jours, ce que les agents savent du code, les merge requests sans première review depuis
+plus longtemps que le seuil des MR dormantes, et les sessions de codage actives — **par dépôt, jamais par
+personne** : aucun nom n'y figure. **Copier** en donne le texte, à coller dans un compte rendu.
+
 **Quatre sous-onglets, une question chacun**, sous une barre de période et de dépôt qui vaut pour les
 quatre (préférences de navigateur, comme le sous-onglet ouvert) : **Vue d'ensemble** (« où en est
 l'équipe ? » — un bandeau de six tuiles : à traiter, reviewées, traitées, note moyenne, part de MR
@@ -5469,6 +5489,13 @@ dont la branche a été poussée (`branche non poussée par Claire` sinon) et n'
 (!214)`) ; la forge est relue à l'ouverture (`branche absente de la forge`), et l'en-tête dit quand elle est
 `N commits plus loin que la dernière passe connue`. Hors dépôt, exploration, question libre : rien à
 reprendre en v1.
+
+**Inviter un collègue.** Une fois ce poste rattaché, **Inviter un collègue** copie un message qui porte une
+ligne `mergerie-equipe:<adresse du dépôt de données>`. Ton collègue lance `npx mergerie` et colle cette ligne dans
+le champ de démarrage (ou dans le champ *Dépôt de données* ci-dessus) : Mergerie lui montre ce qui arrive et ce
+qui part, puis rattache son poste. Il retrouve les règles, les groupes de dépôts et les réglages de l'équipe ; il
+ne lui reste que ses propres jetons. La ligne ne porte **jamais d'identifiants**, même si l'adresse enregistrée
+ici en contient ; un poste déjà rattaché à un autre dépôt ne bascule pas par une invitation, ça se décide ici.
 
 **Les postes de l'équipe.** Sous *Postes de l'équipe*, une ligne par auteur du dépôt de données : sa dernière
 synchro, et `silencieux` quand il n'a rien commité depuis plus de N jours ouvrés (le week-end ne compte pas ;

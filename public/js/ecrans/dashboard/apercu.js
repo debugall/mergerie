@@ -22,13 +22,45 @@ function dashApercuHtml(s) {
     ${porte(tr('stats.kpi.tokens'), tk.total ? fmtNum(tk.total) : '—', '', 'data-stats-go="cout"', tr('stats.sub.cout-title'))}
   </div>`;
   return kpi
+    + `<div id="dashEquipe" class="dash-card dash-equipe">${skeleton(2)}</div>`
     + `<div id="dashTop5" class="dash-card">${skeleton(2)}</div>`
     + `<div id="dashActivity" class="dash-card">${skeleton(3)}</div>`;
 }
 
 /* Les deux cartes de la forge se chargent à part : elles ne doivent ni ralentir l'écran ni le
    faire échouer quand GitLab est injoignable — et six mois d'historique se paginent. */
+/* LE BILAN D'ÉQUIPE (`/api/equipe/bilan`) : ce que la review a fait corriger avant le merge, ce que l'équipe a
+   accumulé, et où ça attend — par dépôt, jamais par personne. « Copier » en donne le texte pour un compte rendu. */
+async function fillDashboardEquipe() {
+  const zone = $('#dashEquipe');
+  if (!zone) return;
+  let b;
+  try { b = await api('/equipe/bilan?jours=7'); } catch { zone.hidden = true; return; }
+  const quoi = [
+    b.gain.blocker ? tr('review.gain.blocker', { n: b.gain.blocker, count: b.gain.blocker }) : '',
+    b.gain.major ? tr('review.gain.major', { n: b.gain.major, count: b.gain.major }) : '',
+  ].filter(Boolean).join(', ');
+  const lignes = [
+    `<li data-equipe="gain"><b>${esc(quoi ? tr('stats.team.gain', { what: quoi, n: b.gain.mrs, count: b.gain.mrs }) : tr('stats.team.gain.zero'))}</b></li>`,
+    `<li data-equipe="regles">${esc(tr('stats.team.regles', { n: b.regles.total, count: b.regles.total }))}${b.regles.mois ? ` ${esc(tr('stats.team.regles.mois', { n: b.regles.mois, count: b.regles.mois }))}` : ''}</li>`,
+    b.connaissances ? `<li data-equipe="connaissances">${esc(tr('stats.team.connaissances', { n: b.connaissances, count: b.connaissances }))}</li>` : '',
+    b.attente.length ? `<li data-equipe="attente">${esc(tr('stats.team.attente', { days: b.stale_days }))}<ul>${b.attente.map((a) => `<li>${esc(a.project)} : ${esc(tr('stats.team.attente.ligne', { n: a.n, count: a.n, days: a.days }))}</li>`).join('')}</ul></li>` : '',
+    b.sessions.length ? `<li data-equipe="sessions">${esc(tr('stats.team.sessions'))}<ul>${b.sessions.map((s2) => `<li>${esc(s2.project)} : ${esc(s2.n)}</li>`).join('')}</ul></li>` : '',
+  ].join('');
+  zone.innerHTML = `<h3>${esc(tr('stats.team.titre'))}<span class="spacer"></span><button type="button" class="btn btn-sm" id="dashEquipeCopier">${svgIco('copy')}<span>${esc(tr('stats.team.copier'))}</span></button></h3>
+    <p class="muted dash-help">${esc(tr('stats.team.hint'))}</p>
+    <ul class="dash-equipe-liste">${lignes}</ul>`;
+  zone.dataset.texte = b.texte || '';
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('#dashEquipeCopier');
+  if (!b) return;
+  await copyText($('#dashEquipe').dataset.texte || '');
+  toast(tr('stats.team.copie'));
+});
+
 function dashApercuBrancher() {
+  fillDashboardEquipe();
   fillDashboardCommits();
   fillDashboardActivity();
 }

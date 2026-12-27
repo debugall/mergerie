@@ -308,7 +308,7 @@ describe('Brief · nouvelles de mes merge requests et « on t’attend »', { sk
   test('les libellés existent en anglais', async () => {
     const en = await page.evaluate(() => ['notes.brief.news.title', 'notes.brief.sec.waiting', 'notes.brief.news.mergee.par']
       .map((k) => I18N.en[k]));
-    assert.deepEqual(en, ['News on your merge requests', 'Waiting on you', 'Merged by {who}']);
+    assert.deepEqual(en, ['News for you', 'Waiting on you', 'Merged by {who}']);
   });
 
   test('aucune erreur JavaScript pendant tout ce parcours', () => {

@@ -257,5 +257,5 @@ function aReponduDepuis(tache, qui, depuis) {
 
 module.exports = {
   ETAPES, collegues, ouvrir, ecrire, inserer, de, deListe, composition, noterModification, noterReprise, laisserMain, aReponduDepuis,
-  etapeDe, demanderAvis, cloreAvis, avisPourMoi,
+  etapeDe, demanderAvis, cloreAvis, avisPourMoi, messagesDe,
 };

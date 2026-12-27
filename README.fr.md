@@ -165,6 +165,8 @@ code générés. Mergerie est ce cadre.
   un verdict, pas une opinion. Plusieurs dépôts vérifiés ensemble.
 - **Pilotage des agents** — ce qui tourne, ce qui attend une décision humaine, ce qui est terminé ; des
   pipelines sur mesure, avec approbations et garde-fous, quand l'enchaînement standard n'est pas le tien.
+- **D'une personne à une équipe** — inviter un collègue par une ligne à coller, envoyer une review à son auteur
+  en un message tout prêt, et lire la semaine de l'équipe par dépôt, jamais par personne.
 - **Un brief qui ouvre la journée** — ce qui est arrivé à tes merge requests depuis ton dernier passage
   (remarques, approbations, CI en échec, merge par un collègue), qui attend ta relecture, ce qui réclame un
   geste, et les défauts que la review a fait corriger avant les merges de la semaine.
