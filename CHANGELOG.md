@@ -19,6 +19,10 @@ belongs in the guide (`docs/guide.*.md`).
 
 ### Added
 
+- **The brief opens on what happened to your merge requests.** New comments, approvals, a failing CI, a merge by
+  someone else: each stays at the top of the brief until you have seen it. Nothing is announced on the first reading.
+- **“Waiting on you” in the brief.** The merge requests where your review is requested and that you have not
+  approved, oldest first; the two oldest also show in “To do now”.
 - **A first result from one pasted address.** The start-up assistant opens on a single field: paste a merge request,
   a ticket or a repository. Mergerie recognises it, asks only for what is missing (a token, checked before it is
   saved), and starts a review, a session that returns its plan first, or an exploration on your question.

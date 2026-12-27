@@ -14,6 +14,7 @@ const croisements = require('../review/croisements');
 const retouches = require('../review/retouches');
 const livraison = require('./livraison');
 const tagsVus = require('./tags');
+const nouvelles = require('./nouvelles');
 const fs = require('fs');
 const path = require('path');
 
@@ -111,6 +112,7 @@ async function discoverAll() {
   // d'événements pour de vieilles MR fantômes au 1er passage). Fenêtre : 7 jours.
   const FRESH_MS = 7 * 24 * 3600 * 1000;
   const newMrs = []; // MR nouvelles : fetch Jira APRÈS la boucle, hors du chemin critique
+  const majForge = new Map(); // id de MR -> quand la forge dit qu'elle a bougé (`notes/nouvelles.js`)
 
   for (const repo of repos) {
     try {
@@ -159,6 +161,7 @@ async function discoverAll() {
           newMrs.push({ id: info.lastInsertRowid, title: m.title, branch: m.source_branch });
           result.created += 1;
         }
+        if (m.updated_at) majForge.set(Number(mrId), m.updated_at);
         /* EN RETARD SUR SA CIBLE ? La liste ne le dit pas : un appel par merge request ouverte
            (le détail chez GitLab, la comparaison chez GitHub), PLAFONNÉ par tour pour ménager les
            rate limits — le reste attend le tour suivant, ou l'ouverture de la modale de merge.
@@ -176,7 +179,7 @@ async function discoverAll() {
         }
       }
       // MR connues, jamais signalées closes, absentes du set ouvert → mergées/fermées.
-      const gone = db.prepare('SELECT id, iid, title, author, updated_at, source_branch FROM mr WHERE repo_id = ? AND (closed_seen IS NULL OR closed_seen = 0)').all(repo.id)
+      const gone = db.prepare('SELECT id, iid, title, author, author_username, updated_at, source_branch FROM mr WHERE repo_id = ? AND (closed_seen IS NULL OR closed_seen = 0)').all(repo.id)
         .filter((g) => !openIids.has(g.iid));
       for (const g of gone) {
         /* L'INSTANT DU MERGE VIENT DE LA FORGE, pas de nous. Une MR qui quitte la liste des
@@ -188,8 +191,10 @@ async function discoverAll() {
            badge « mergée », n'alimente pas « vient d'être mergée », et sa branche n'est pas morte.
            `null` : la forge n'a pas répondu — on ne dit rien plutôt que de dire faux. */
         let etat = null;
+        let finiPar = null;
         try {
           const detail = await forge.clientFor(repo).getMergeRequest(cfg, repo.project, g.iid);
+          finiPar = (detail && detail.ended_by) || null;
           if (detail) poserShas(g.id, detail); // ce qu'il faut pour relire son diff plus tard — et le commit de merge de l'événement
           if (detail && detail.merged_at) { noterMerge(g.id, detail.merged_at); etat = 'merged'; }   // date + `mr.merged` si frais
           else if (detail && (detail.state === 'closed' || detail.closed_at)) { poserFermeture.run(detail.closed_at || now, g.id); etat = 'closed'; }
@@ -198,6 +203,8 @@ async function discoverAll() {
         const recent = g.updated_at && (Date.parse(now) - Date.parse(g.updated_at)) < FRESH_MS;
         if (recent && mergee) { insertFeed.run('mr_merged', g.iid, repo.project, g.author || '', g.title || '', now); notify.push('mr_merged', { iid: g.iid, project: repo.project, title: g.title || '' }); } // 🔀 vient d'être mergée
         else if (recent && etat === 'closed') insertFeed.run('mr_closed', g.iid, repo.project, g.author || '', g.title || '', now);
+        /* Et si c'était LA MIENNE, mergée ou fermée par un autre : c'est une nouvelle pour moi (`notes/nouvelles.js`). */
+        if (recent && etat) await nouvelles.noterFin({ ...g, forge: repo.forge }, etat, finiPar).catch(() => {});
         markClosed.run(g.id); // dans tous les cas : ne pas re-signaler
         /* LE LIEN AVEC LA SESSION QUI L'A OUVERTE NE DOIT PAS DÉPENDRE DE QUI L'A MERGÉE.
            `/tasks/.../merge` pose déjà `mr_iid`/`mr_merged` — mais seulement quand la réponse de
@@ -277,6 +284,10 @@ async function discoverAll() {
      règles par chemin. Dans la découverte, jamais à l'affichage ; plafonné par tour ; best-effort
      par MR, le journal dit ce qui attend et ce qui a été refusé. */
   result.files = await croisements.releverTour(cfg);
+
+  /* CE QUI EST ARRIVÉ À MES MERGE REQUESTS (`notes/nouvelles.js`) : remarques, approbations, CI, relevées et
+     comparées au tour précédent. Plafonné, best-effort ; rien pour qui n'a ni merge request ni relecture demandée. */
+  try { result.nouvelles = await nouvelles.tour(cfg, { maj: majForge }); } catch (e) { console.log(`[nouvelles] ${e.message}`); }
 
   /* LES RETOUCHES APRÈS MERGE (`review/retouches.js`) : chaque MR passée à `merged` est analysée une
      fois, sur le clone — `git blame` sur les lignes que son diff retire —, sous son propre plafond.

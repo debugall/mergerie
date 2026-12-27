@@ -110,6 +110,9 @@ async function listOpenMRs(cfg, project, pattern) {
       web_url: m.web_url,
       sha: m.sha,
       created_at: m.created_at,
+      /* LA DERNIÈRE FOIS QUE LA MERGE REQUEST A BOUGÉ sur la forge (remarque, approbation, commit) : c'est ce qui
+         évite de relire ses remarques et ses approbations à chaque tour (`notes/nouvelles.js`). */
+      updated_at: m.updated_at || null,
       author: m.author ? (m.author.name || m.author.username || '') : '',
       /* CE QUE LA LISTE DIT DÉJÀ, et qu'on jetait. Le badge « en conflit » n'apparaissait
          qu'après une tentative de merge — donc jamais sur la merge request d'un collègue, où
@@ -309,7 +312,13 @@ async function getMergeRequest(cfg, project, iid) {
   /* `include_diverged_commits_count` : le RETARD de la branche sur sa cible vient avec le détail,
      au même prix — GitLab le calcule à la demande et le rend en `diverged_commits_count`. */
   const m = await gitlabFetch(cfg, `/projects/${enc}/merge_requests/${iid}?include_diverged_commits_count=true`);
-  return m && typeof m === 'object' ? { ...m, has_conflicts: conflitsDe(m), behind_by: retardDe(m), ...shasDe(m) } : m;
+  return m && typeof m === 'object' ? { ...m, has_conflicts: conflitsDe(m), behind_by: retardDe(m), ...shasDe(m), ended_by: quiAFini(m) } : m;
+}
+
+/* QUI l'a mergée, ou fermée : son identifiant, ou null. Sert à ne pas m'annoncer ce que j'ai fait moi-même. */
+function quiAFini(m) {
+  const u = m.merged_by || m.merge_user || m.closed_by || null;
+  return (u && u.username) || null;
 }
 
 /* LES QUATRE SHA D'UNE MERGE REQUEST, sous les mêmes noms que GitHub. `base_sha` est le

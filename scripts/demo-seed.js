@@ -2846,6 +2846,13 @@ function semerLive() {
     db.prepare('UPDATE task_target SET start_sha = ?, start_ref = ? WHERE id = ?')
       .run(crypto.createHash('sha1').update(`demo-depart-${tg.id}`).digest('hex'), `origin/${tg.base_branch || 'main'}`, tg.id);
   }
+  /* DU NOUVEAU SUR MES MERGE REQUESTS (`notes/nouvelles.js`) : en démo la forge n'existe pas, la découverte ne relève
+     rien — on pose donc trois nouvelles sur les merge requests ouvertes de l'auteur de la démo, pour que le bloc
+     de tête du brief se voie. « On t'attend », lui, se lit sur les relecteurs déjà semés. */
+  const miennes = db.prepare("SELECT id FROM mr WHERE author = 'amady' AND COALESCE(closed_seen, 0) = 0 ORDER BY id LIMIT 3").all();
+  const nouvelle = db.prepare('INSERT INTO mr_nouvelle (mr_id, genre, qui, n, at) VALUES (?, ?, ?, ?, ?)');
+  [['remarque', 'lina, karim', 3, 0.05], ['approuvee', 'sofia', 1, 0.2], ['ci_rouge', '', 1, 0.4]]
+    .forEach(([genre, qui, combien, jours], i) => { if (miennes[i]) nouvelle.run(miennes[i].id, genre, qui, combien, at(jours)); });
   /* La durée de chaque review, affichée au-dessus du rapport : de 40 s à 8 min environ, stable d'un semis à l'autre. */
   for (const v of db.prepare('SELECT id FROM review_version').all()) {
     db.prepare('UPDATE review_version SET duration_ms = ? WHERE id = ?').run(40000 + ((v.id * 7919) % 440000), v.id);

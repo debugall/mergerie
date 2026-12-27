@@ -1987,6 +1987,33 @@ click on a counter unfolds its section, a second folds it, and the brief **remem
 next (whoever always reads *Dormant MRs* finds it open). A line shown in *To do now* is never repeated in
 its section.
 
+**News on your merge requests, before everything else.** At the top of the brief, what happened to the merge
+requests you authored and that you have not seen yet: **new comments** (“3 new comments from Claire, Bob”), an
+**approval**, a **failing CI** or one that is green again, a **merge** or a **close** by someone else. One line
+per merge request and per kind: three comments that arrived at three different times are counted on the same
+line. Opening the line leads to the merge request's card and marks its news as seen; **View on the forge** opens
+it there; the tick marks that single line, **Mark all as seen** empties the block. News never seen goes away by
+itself after fourteen days. The block only exists when it has something to say.
+
+Mergerie records these facts each time it looks for merge requests, by comparing with what it read the time
+before. As a result:
+- **the first reading says nothing** — it is the starting point, otherwise installing the feature would announce
+  every comment ever written at once; only a merge request opened less than a day ago starts from zero;
+- **what you do yourself is not news**: your comments, your approval, a merge you made (from Mergerie or from
+  the forge);
+- **a CI fixed before you saw it was red is not announced**: the two cancel out;
+- comments and approvals are only read again when the forge says the merge request moved, the CI at most every
+  five minutes, twenty merge requests per round: news can therefore arrive one round later;
+- with the machine off, nothing is recorded: everything arrives at the first search after you open it.
+
+**Waiting on you.** A section lists the merge requests where **your review is requested** and that you have not
+approved — not drafts, not your own —, oldest first, with their author. The two oldest also rise into *To do
+now*, right after stopped sessions; a fresh merge request listed there is not repeated under *MRs to review*.
+The line leads to the card to review (or to the report when there is one), and can be dismissed like any merge
+request of the brief. This block is about you whether the filter is on *Mine* or *Whole team*. Two limits: the
+age shown is the merge request's, not the review request's; and on GitLab you stay “requested” until you
+approve, even after leaving comments.
+
 **Mine or the whole team.** When your account is known on the forge (the GitLab or GitHub token gives it),
 two chips under the date: **Mine** (the default) keeps, for fresh merge requests and those that overlap,
 have no tests or add dependencies, only the ones you **authored, were asked to review or are assigned to**;

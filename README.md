@@ -150,6 +150,8 @@ and code are really worth. Mergerie is the frame.
   verdict, not an opinion. Several repositories verified together.
 - **Supervising the agents** — what is running, what waits for a human decision, what is done; custom
   pipelines with approvals and guardrails when the standard sequence is not yours.
+- **A brief that opens the day** — what happened to your merge requests since you last looked (comments,
+  approvals, a failing CI, a merge by a teammate), who is waiting for your review, then what needs a gesture.
 - **Knowing the code** — an agent maps a subject across repositories, draws how it works, and finds where
   an incident comes from.
 - **Git across repositories** — branches, tags, versions and merges on twenty repositories in one

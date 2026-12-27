@@ -166,6 +166,8 @@ function toMr(pr) {
     squash_commit_sha: null,
     closed_at: pr.closed_at || null,
     updated_at: pr.updated_at || null,
+    // Qui l'a mergée (GitHub ne dit pas qui a fermé une pull request sans merge) : même champ que GitLab.
+    ended_by: (pr.merged_by && pr.merged_by.login) || null,
     /* CONFLITS. `mergeable` est calculé de façon ASYNCHRONE par GitHub : il vaut `null` tant
        que le calcul n'a pas tourné, et il n'est renvoyé que par la route d'une PR unique —
        jamais par la liste. On rend donc trois valeurs et pas deux : `true` (conflits), `false`
@@ -205,6 +207,8 @@ async function listOpenMRs(cfg, project, pattern) {
       return {
         iid: m.iid, title: m.title, source_branch: m.source_branch, target_branch: m.target_branch,
         web_url: m.web_url, sha: m.sha, created_at: m.created_at, author: m.author,
+        // Même champ que GitLab : la dernière fois que la pull request a bougé (`notes/nouvelles.js`).
+        updated_at: m.updated_at || null,
         /* ⚠ GitHub ne calcule `mergeable` QUE sur le détail d'une pull request, jamais dans la
            liste : `has_conflicts` vaut donc presque toujours `null` ici, et c'est exact — on
            ne sait pas. Le champ est quand même transmis pour ne pas dépendre de ce détail

@@ -36,7 +36,9 @@
        réclame ton attention » à quelqu'un qui n'a encore rien branché, et le seul écran qui
        explique par où commencer — les trois étapes de démarrage — est celui des Reviews. Le
        brief est le bon écran d'accueil À PARTIR DU DEUXIÈME JOUR, pas à la première seconde. */
-    if (!(c.gitlab_url && c.access_token)) { atterrir(); return; }
+    // « Configuré » comme dans l'assistant de démarrage : GitLab OU GitHub. Sans le second, un poste branché sur
+    // GitHub seul n'atterrissait jamais sur le brief.
+    if (!((c.gitlab_url && c.access_token) || c.github_token)) { atterrir(); return; }
     marquerBriefVu();
     if (lienObjet) return;
     /* Le brief du matin ne déplace plus : on atterrit là où l'on était, et sa fenêtre s'ouvre par-dessus. */

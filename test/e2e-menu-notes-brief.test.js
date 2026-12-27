@@ -244,10 +244,14 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     assert.equal(b.mine, true);
     assert.ok(!b.fresh_mrs.some((m) => m.id === id[31]), 'la MR d’une autre ne compte pas');
     // On me la demande en relecture : elle devient mienne, et entre dans « À faire maintenant ».
+    const avant = b.now_total;
     app.db.prepare("UPDATE mr SET reviewers = 'testeur' WHERE id = ?").run(id[31]);
     b = await brief('?moi=1');
     assert.ok(b.fresh_mrs.some((m) => m.id === id[31]), 'demandée en relecture : elle est à moi');
-    assert.ok(b.now_total > (await brief()).now_total, 'et elle compte dans ce qu’il y a à faire');
+    assert.equal(b.now_total, avant + 1, 'et elle compte dans ce qu’il y a à faire, une seule fois');
+    // Elle est dite dans « On t'attend » (e2e-brief-nouvelles), et marquée pour ne pas l'être deux fois.
+    assert.deepEqual(b.waiting.map((m) => m.id), [id[31]]);
+    assert.equal(b.fresh_mrs.find((m) => m.id === id[31]).in_waiting, true);
 
     // À l'écran : « Les miennes » par défaut, « Toute l'équipe » se choisit et se retient.
     await page.evaluate(() => localStorage.removeItem('mergerie_brief_tout'));

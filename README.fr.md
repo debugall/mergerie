@@ -165,6 +165,9 @@ code générés. Mergerie est ce cadre.
   un verdict, pas une opinion. Plusieurs dépôts vérifiés ensemble.
 - **Pilotage des agents** — ce qui tourne, ce qui attend une décision humaine, ce qui est terminé ; des
   pipelines sur mesure, avec approbations et garde-fous, quand l'enchaînement standard n'est pas le tien.
+- **Un brief qui ouvre la journée** — ce qui est arrivé à tes merge requests depuis ton dernier passage
+  (remarques, approbations, CI en échec, merge par un collègue), qui attend ta relecture, puis ce qui réclame
+  un geste.
 - **Connaissance du code** — un agent cartographie un sujet à travers les dépôts, en dessine le
   fonctionnement, et retrouve d'où vient un incident.
 - **Git multi-dépôts** — branches, tags, versions et merges sur vingt dépôts d'un seul geste, avec

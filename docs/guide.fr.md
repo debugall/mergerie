@@ -2083,6 +2083,34 @@ plus de cinq, le bloc dit combien attendent dans le reste ; s'il n'y en a aucune
 d'un jour à l'autre (celui qui lit toujours *MR dormantes* la retrouve ouverte). Une ligne reprise dans
 *À faire maintenant* n'est jamais répétée dans sa section.
 
+**Du nouveau sur tes merge requests, avant tout le reste.** En tête du brief, ce qui est arrivé aux merge
+requests dont tu es l'auteur et que tu n'as pas encore vu : de **nouvelles remarques** (« 3 nouvelles remarques
+de Claire, Bob »), une **approbation**, une **CI en échec** ou repassée au vert, un **merge** ou une **fermeture**
+par quelqu'un d'autre. Une ligne par merge request et par genre : trois remarques arrivées en trois fois se
+comptent sur la même ligne. Ouvrir la ligne mène à la carte de la merge request et marque ses nouvelles comme
+vues ; **Voir sur la forge** l'ouvre là-bas ; la coche marque cette seule ligne, **Tout marquer comme vu** vide
+le bloc. Une nouvelle jamais vue disparaît d'elle-même après quatorze jours. Le bloc n'existe que s'il a
+quelque chose à dire.
+
+Mergerie relève ces faits à chaque recherche des merge requests, en comparant à ce qu'il avait lu la fois
+précédente. Conséquences :
+- **le premier relevé ne dit rien** — il sert de point de départ, sinon l'installation annoncerait d'un coup
+  toutes les remarques jamais écrites ; seule une merge request ouverte depuis moins d'un jour part de zéro ;
+- **ce que tu fais toi-même n'est pas une nouvelle** : tes remarques, ton approbation, un merge fait par toi
+  (depuis Mergerie ou depuis la forge) ;
+- **une CI réparée avant que tu aies vu qu'elle était rouge ne se dit pas** : les deux s'annulent ;
+- remarques et approbations ne sont relues que si la forge dit que la merge request a bougé, la CI au plus
+  toutes les cinq minutes, vingt merge requests par tour : une nouvelle peut donc arriver un tour plus tard ;
+- poste éteint, rien n'est relevé : tout arrive à la première recherche après l'ouverture.
+
+**On t'attend.** Une section liste les merge requests où **ta relecture est demandée** et que tu n'as pas
+approuvées — pas les brouillons, pas les tiennes —, les plus anciennes d'abord, avec leur auteur. Les deux plus
+anciennes montent dans *À faire maintenant*, juste après les sessions arrêtées ; une merge request fraîche qui y
+figure n'est pas répétée dans *MR à reviewer*. La ligne mène à la carte à relire (ou au rapport s'il existe), et
+s'écarte comme toute merge request du brief. Ce bloc parle de toi que le filtre soit sur *Les miennes* ou sur
+*Toute l'équipe*. Deux limites : l'âge affiché est celui de la merge request, pas de la demande de relecture ; et
+sur GitLab, tu restes « demandé » tant que tu n'as pas approuvé, même après avoir laissé des remarques.
+
 **Les miennes ou toute l'équipe.** Quand ton compte est connu sur la forge (le jeton GitLab ou GitHub
 le donne), deux puces sous la date : **Les miennes** (le défaut) ne garde, pour les MR fraîches, celles
 qui se croisent, sans test ou qui ajoutent des dépendances, que celles dont tu es **l'auteur, le relecteur

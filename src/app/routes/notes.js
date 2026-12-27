@@ -15,6 +15,7 @@ const jira = require('../../integrations/jira');
 const notes = require('../../notes/notes');
 const plugins = require('../../plugins');
 const brief = require('../../notes/brief');
+const nouvelles = require('../../notes/nouvelles');
 const attentes = require('../../jobs/attentes');
 const demoMode = require('../../demo/mode');
 const path = require('path');
@@ -305,6 +306,7 @@ app.get('/api/brief', wrap(async (req, res) => {
     staleDays: cfgB.stale_mr_days,
     seuilPret: cfgB.converge_threshold,
     moi: req.query.moi === '1' ? noms : null,
+    identite: noms,
     leger: req.query.leger === '1',
     // « Ce qui t'attend » : les plus urgentes de la liste commune (Supervision, pastille, Live), et le total.
     attentes: attentes.extrait(BRIEF_ATTENTES),
@@ -327,6 +329,15 @@ app.get('/api/brief', wrap(async (req, res) => {
     todos: (d.todos || []).map(poser),
     now: (d.now || []).map((x) => (x.type === 'reminder' || x.type === 'todo' ? { ...x, item: poser(x.item) } : x)),
   });
+}));
+/* Une nouvelle de mes merge requests est VUE : une seule (`id`), toutes celles d'une merge request (`mr_id`, quand
+   on l'ouvre depuis le brief), ou toutes (`all`). */
+app.post('/api/brief/news/seen', wrap((req, res) => {
+  const b = req.body || {};
+  const id = Number(b.id) || null;
+  const mrId = Number(b.mr_id) || null;
+  if (!id && !mrId && b.all !== true) throw new Error(t('err.brief-nouvelle-invalide'));
+  res.json({ ok: true, seen: nouvelles.marquerVues({ id, mr_id: mrId, tout: b.all === true }) });
 }));
 /* Écarter une ligne du brief. On garde l'objet ÉCARTÉ, pas le sujet : cette vérification-ci,
    cette MR-là. Le `kind` est validé contre la liste du brief — une clé inventée resterait

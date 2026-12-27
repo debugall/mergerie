@@ -21,6 +21,7 @@ const croisements = require('../review/croisements');
 const testsTouches = require('../review/tests-touches');
 const dependances = require('../review/dependances');
 const { getConfig } = require('../data/config');
+const nouvelles = require('./nouvelles');
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
 
@@ -392,9 +393,15 @@ function filtreMiennes(moi) {
    fait à qui il manque un clic —, et on garde les cinq premiers. L'écran ne les répète pas dans
    leur section : le reste se lit en compteurs, la même ligne n'est jamais dite deux fois. */
 const MAX_MAINTENANT = 5;
+const MAX_ATTENDUES_EN_TETE = 2;
 function aFaireMaintenant(d) {
   const c = [];
   for (const x of d.sessions || []) c.push({ type: 'session', key: `session:${x.kind}:${x.task_id}`, item: x });
+  /* Un collègue qui attend ma relecture est arrêté comme une session sur sa question : rien n'avance sans moi. */
+  /* …mais DEUX au plus ici, les plus anciennes : demandé en relecture sur douze merge requests, je ne verrais
+     plus que cela en tête, et la session bloquée ou le merge à moitié fait passeraient derrière. Le reste se lit
+     dans sa section. */
+  for (const x of (d.waiting || []).slice(0, MAX_ATTENDUES_EN_TETE)) c.push({ type: 'waiting', key: `waiting:${x.id}`, item: x });
   for (const x of d.drafts || []) c.push({ type: 'draft', key: `draft:${x.mr_id}`, item: x });
   for (const x of d.git || []) c.push({ type: 'git', key: `git:${x.kind}:${x.merge_id || x.batch_id}`, item: x });
   for (const x of d.verifications || []) c.push({ type: 'verification', key: `verification:${x.verification_id}`, item: x });
@@ -411,16 +418,18 @@ function aFaireMaintenant(d) {
   if (d.ready_to_merge) c.push({ type: 'ready', key: 'ready', item: { n: d.ready_to_merge, seuil: d.ready_threshold } });
   /* Une MR fraîche n'est MON travail que si elle me concerne : sans identité connue, ce serait
      toute la file de l'équipe en tête du brief — elle reste alors dans sa section. */
-  if (d.mine) for (const x of d.fresh_mrs || []) c.push({ type: 'fresh', key: `fresh:${x.id}`, item: x });
+  // …et celle qui est déjà dite dans « On t'attend » ne l'est pas une seconde fois.
+  if (d.mine) for (const x of d.fresh_mrs || []) if (!x.in_waiting) c.push({ type: 'fresh', key: `fresh:${x.id}`, item: x });
   return { items: c.slice(0, MAX_MAINTENANT), total: c.length };
 }
 
 /* Le brief complet. `moi` : les noms reconnus comme miens sur les forges ; vide ou absent, pas
    de filtre (« les miennes » n'est proposé que si l'identité est connue). `leger` : seulement
    ce qui alimente « À faire maintenant » — la pastille de l'en-tête le relit souvent, sans
-   payer les croisements, les tests et les dépendances. */
-function construire({ maintenant = new Date(), staleDays = 5, seuilPret = 8, moi = null, leger = false, attentes = null } = {}) {
-  const d = construireSections({ maintenant, staleDays, seuilPret, moi, leger, attentes });
+   payer les croisements, les tests et les dépendances. `identite` : les mêmes noms, TOUJOURS — « on
+   t'attend » et les nouvelles de mes merge requests parlent de moi, que le filtre soit posé ou non. */
+function construire({ maintenant = new Date(), staleDays = 5, seuilPret = 8, moi = null, identite = null, leger = false, attentes = null } = {}) {
+  const d = construireSections({ maintenant, staleDays, seuilPret, moi, identite, leger, attentes });
   const now = aFaireMaintenant(d);
   /* Les sections restent ENTIÈRES — l'API garde son contrat, les plugins lisent les mêmes
      listes ; une ligne reprise en tête est seulement marquée, et l'écran ne la répète pas. */
@@ -430,7 +439,7 @@ function construire({ maintenant = new Date(), staleDays = 5, seuilPret = 8, moi
   return d;
 }
 
-function construireSections({ maintenant, staleDays, seuilPret, moi, leger, attentes }) {
+function construireSections({ maintenant, staleDays, seuilPret, moi, identite, leger, attentes }) {
   const mienne = filtreMiennes(moi);
   const garderMiennes = (liste, id) => (mienne ? liste.filter((x) => id(x).some(mienne)) : liste);
   const act = activite(maintenant);
@@ -447,8 +456,21 @@ function construireSections({ maintenant, staleDays, seuilPret, moi, leger, atte
   const sans = (liste, kind, cle) => (liste || []).filter((x) => !hors[kind].has(String(cle(x))))
     .map((x) => Object.assign(x, { hide: String(cle(x)) }));
   const act2 = hors.section.has('activity') ? null : act;
+  /* ON T'ATTEND : les merge requests où ma relecture est demandée (`notes/nouvelles.js`). Écartées comme toute
+     merge request du brief, sous la même clé. Une MR fraîche qui y figure est marquée, pour n'être dite qu'une fois. */
+  const attendues = nouvelles.onMAttend(identite || moi, maintenant).filter((m) => !hors.mr.has(String(m.id)));
+  const idsAttendus = new Set(attendues.map((m) => m.id));
+  const fraiches = garder(garderMiennes(mrFraiches(maintenant, budget('mr') + (mienne ? 50 : 0)), (m) => [m.id]), 'mr', (m) => m.id)
+    .map((m) => (idsAttendus.has(m.id) ? { ...m, in_waiting: true } : m));
+  /* DU NOUVEAU SUR MES MERGE REQUESTS : ce que la découverte a relevé et que je n'ai pas encore vu. Pas pour la
+     pastille de l'en-tête, qui ne lit que « À faire maintenant ». */
+  const nouv = leger ? { items: [], total: 0 } : nouvelles.lire(MAX_PAR_SECTION);
   return {
     date: maintenant.toISOString(),
+    news: nouv.items,
+    news_total: nouv.total,
+    waiting: attendues.slice(0, MAX_PAR_SECTION),
+    waiting_total: attendues.length,
     reminders: sans(rappels(maintenant), 'todo', (t) => t.id),
     todos: sans(todosDuJour(), 'todo', (t) => t.id),
     sessions: attentesDuBrief(attentes),
@@ -458,7 +480,7 @@ function construireSections({ maintenant, staleDays, seuilPret, moi, leger, atte
        veut pas qu'on le lui rappelle tous les matins. */
     pending_sessions: Object.fromEntries(Object.entries(sessionsEnAttente2())
       .map(([k, v]) => [k, hors.sess.has(k) ? 0 : v])),
-    fresh_mrs: garder(garderMiennes(mrFraiches(maintenant, budget('mr') + (mienne ? 50 : 0)), (m) => [m.id]), 'mr', (m) => m.id),
+    fresh_mrs: fraiches,
     stale_mrs: garder(mrDormantes(maintenant, staleDays, budget('mr')), 'mr', (m) => m.id),
     hidden_count: db.prepare('SELECT COUNT(*) c FROM brief_hidden').get().c,
     stale_days: Number(staleDays) > 0 ? Number(staleDays) : 5,
