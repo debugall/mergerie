@@ -102,6 +102,8 @@ function publier() {
       sorties: typeof d.sorties === 'function' ? d.sorties({ params: {} }, { formulaire: [] }) : d.sorties, sortiesDynamiques: d.type === 'declencheur.manuel',
       issues: d.issues, aide: d.aide, ecritDehors: ecrit,
       exigeMr: !!d.exigeMr, exigeSession: !!d.exigeSession, donneSession: !!d.donneSession,
+      // Ne lit jamais la BASE d'un dépôt du périmètre : quand tous les nœuds d'un dessin sont ainsi, l'éditeur ne la demande pas.
+      sansBase: !!d.sansBase,
       // Un nœud de plugin : ses libellés, lus dans le dictionnaire du serveur (où `ctx.i18n.register` les a posés), langue par langue.
       ...(d.plugin ? { plugin: d.plugin, libelles: d.libelles, textes: textesDe(d.libelles) } : {}),
     };

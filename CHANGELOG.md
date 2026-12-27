@@ -74,6 +74,8 @@ belongs in the guide (`docs/guide.*.md`).
   that nobody holds it) and lists, per person, open sessions, open merge requests and tickets left.
 
 ### Changed
+- **Pipelines: a trigger asks for a repository’s base only when a node reads it.** In “Red CI”, each repository now
+  shows the branch alone.
 - **Ctrl-C asks before interrupting running work.** When a review, a coding session, a verification or a queued job
   is in progress, the terminal lists it and asks “Stop anyway? [y/N]”; a second Ctrl-C stops without confirming.
 
@@ -109,6 +111,8 @@ belongs in the guide (`docs/guide.*.md`).
   in English on the English page, in French on the French one.
 
 ### Fixed
+- **The pipeline editor no longer reopens on an empty grid.** A drawing dragged out of view was remembered and
+  restored as such, for every pipeline; a saved view that shows no node is now reframed.
 - **A follow-up you started typing in “AI output” survives looking at another iteration.** Clicking an iteration in
   the left list emptied and closed the field; it now only resets when another session is opened.
 

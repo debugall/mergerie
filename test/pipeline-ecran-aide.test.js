@@ -309,6 +309,27 @@ describe('Pipelines — l’aide de la palette à l’écran', { skip: dispo ? f
     await opt.first().click();
   }
 
+  /* « CI rouge » ne vérifie qu'UNE branche par dépôt : son déclencheur ne demande pas de base. Dès qu'un nœud du
+     dessin en lit une (une Approbation n'est pas déclarée « sans base »), elle revient ; et une base déjà enregistrée
+     n'est jamais cachée. */
+  test('Ch-depots — la base n’est demandée que si un nœud du dessin la lit', async () => {
+    const ci = (params) => doc([N('depart', 'declencheur.horaire', 0, 0, { nom: 'Chaque matin', params }), N('chaque', 'pour_chaque', 1, 0, { nom: 'Chaque', params: { liste: 'depots' } }), N('ci', 'ci', 2, 0, { nom: 'CI' }), N('todo', 'sortie', 3, 0, { nom: 'Todo', params: { variante: 'todo', titre: 'CI rouge', texte: 'x' } })],
+      [F('f1', 'depart', 'fait', 'chaque'), F('f2', 'chaque', 'chaque', 'ci'), F('f3', 'ci', 'rouge', 'todo')]);
+    await e.ouvrir(ci({ horaire: 'daily 07:00' }));
+    await e.selectionner('depart');
+    const ligne = (k) => champ('depots').locator(`.pl-depot[data-rang="${k}"]`);
+    await champ('depots').locator('[data-ajouter-depot]').click();
+    await ligne(0).locator('[data-combo="pl-depot-head"]').waitFor();
+    assert.equal(await ligne(0).locator('[data-combo="pl-depot-base"]').count(), 0, 'pas de champ « Base »');
+    await choisirCombo(ligne(0), 'pl-depot-id', 'paie', 'gitlab:grp/paiement');
+    await choisirCombo(ligne(0), 'pl-depot-head', 'main', 'main');
+    await attendreParam('depart', 'depots', [{ depot: 'gitlab:grp/paiement', head: 'main' }]);
+    // Une base déjà enregistrée reste visible, donc effaçable.
+    await e.ouvrir(ci({ horaire: 'daily 07:00', depots: [{ depot: 'gitlab:grp/paiement', base: 'develop', head: 'main' }] }));
+    await e.selectionner('depart');
+    assert.equal(await ligne(0).locator('[data-combo="pl-depot-base"]').inputValue(), 'develop');
+  });
+
   test('Ch-horaire / Ch-depots / nombre — l’horaire, les dépôts (base, retirer une ligne) et « − » d’un déclencheur horaire, relus par l’API', async () => {
     await e.ouvrir(doc([N('depart', 'declencheur.horaire', 0, 0, { nom: 'Chaque matin' }), N('ok', 'approbation', 1, 0, { nom: 'OK', params: { texte: 'On continue ?' } })], [F('f1', 'depart', 'fait', 'ok')]));
     await e.selectionner('depart');

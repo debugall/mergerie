@@ -12,13 +12,21 @@ const PLED_CLES_FORM = { ticket: 'ticket', perimetre: 'depots', texte: 'texte', 
 
 /* ---------- dépôts ---------- */
 
+/* LA BASE N'EST DEMANDÉE QUE SI UN NŒUD LA LIT. Un dessin fait seulement de nœuds qui ne regardent qu'UNE branche par
+   dépôt (« CI ? », une Sortie, un Pour chaque) n'a que faire d'une paire : deux champs y posaient la question « la CI
+   est vérifiée sur laquelle ? ». Une base déjà saisie reste visible — on ne cache pas une valeur enregistrée. */
+function plEdSansBase(ed, lignes) {
+  const corps = ed.doc.noeuds.filter((n) => plEdFamille(ed, n.type) !== 'declencheur' && !n.inactif);
+  return corps.length > 0 && corps.every((n) => { const d = plEdDecl(ed, n.type); return !!(d && d.sansBase); }) && !lignes.some((l) => l.base);
+}
 function plEdDepotsRendre(x, boite, lignes) {
   const off = !!x.off;
+  const sansBase = plEdSansBase(x.ed, lignes);
   const nomDe = (cle) => String(cle || '').replace(/^[a-z]+:/, '');
   boite.innerHTML = `${lignes.map((l, k) => `<div class="pl-depot" data-row data-rang="${k}">
       <div class="pl-depot-tete">${comboHtml('pl-depot-id', { value: l.depot || '', label: nomDe(l.depot), ph: tr('pled.depots.chercher'), disabled: off, wrapClass: 'pl-combo' })}
         <button type="button" class="pl-retirer" data-retirer="${k}" aria-label="${esc(tr('pled.depots.retirer', { nom: nomDe(l.depot) || String(k + 1) }))}" title="${esc(tr('pled.depots.retirer', { nom: nomDe(l.depot) || String(k + 1) }))}" ${x.off}>×</button></div>
-      <div class="pl-depot-refs"><span>${esc(tr('pled.depots.base'))}</span>${comboHtml('pl-depot-base', { value: l.base || '', label: l.base || '', ph: tr('pled.depots.base-ph'), disabled: off, wrapClass: 'pl-combo' })}
+      <div class="pl-depot-refs">${sansBase ? '' : `<span>${esc(tr('pled.depots.base'))}</span>${comboHtml('pl-depot-base', { value: l.base || '', label: l.base || '', ph: tr('pled.depots.base-ph'), disabled: off, wrapClass: 'pl-combo' })}`}
         <span>${esc(tr('pled.depots.head'))}</span>${comboHtml('pl-depot-head', { value: l.head || '', label: l.head || '', ph: tr('pled.depots.head-ph'), disabled: off, wrapClass: 'pl-combo' })}</div>
     </div>`).join('')}
     <button type="button" class="btn btn-sm btn-ghost" data-ajouter-depot ${x.off}>${esc(tr('pled.depots.ajouter'))}</button>`;
@@ -27,7 +35,7 @@ function plEdDepotsRendre(x, boite, lignes) {
     const pris = new Set(lignes.map((l) => l.depot));
     return (await plEdDepots(x.ed)).map((r) => ({ value: plEdCleDepot(r), label: r.project, hint: pris.has(plEdCleDepot(r)) ? tr('pled.depots.deja') : (r.forge === 'github' ? 'GitHub' : '') }));
   });
-  for (const cote of ['base', 'head']) {
+  for (const cote of sansBase ? ['head'] : ['base', 'head']) {
     wireCombo(boite, `pl-depot-${cote}`, async (row) => {
       const l = lignes[Number(row.dataset.rang)] || {};
       const saisie = row.querySelector(`[data-combo="pl-depot-${cote}"]`).value;

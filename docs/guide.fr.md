@@ -4987,7 +4987,8 @@ dessus, sur GitLab comme sur GitHub. N'écrit rien, ne relance rien.
 - **Quand ne pas l'utiliser.** Pour jouer toi-même les contrôles d'une branche, c'est Vérification. Pour
   la CI d'une merge request, Reviews la montre sur sa carte.
 - **Il lui faut.** Un périmètre où chaque dépôt a sa **branche** : chacun peut avoir la sienne.
-  Facultatif : une branche dans le champ du nœud, qui s'impose alors à tous les dépôts.
+  Facultatif : une branche dans le champ du nœud, qui s'impose alors à tous les dépôts. La **base** d'un dépôt
+  ne lui sert pas : dans un pipeline qui ne fait que lire la CI, le déclencheur ne demande que la branche.
 - **Il rend.** `etat` (l'état de chaque dépôt, avec le lien vers son pipeline), `branches` (les dépôts et
   branches concernés, pour un titre), `rouges` (le nombre de dépôts rouges), et `perimetre`, réduit aux
   dépôts de l'issue.

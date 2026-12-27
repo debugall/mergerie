@@ -4746,7 +4746,8 @@ run on it, on GitLab as on GitHub. Writes nothing, reruns nothing.
 - **When not to use it.** To run a branch’s checks yourself, use Verification. For the CI of a merge
   request, Reviews shows it on its card.
 - **It needs.** A scope where each repository has its **branch**: each may have its own. Optional: a
-  branch in the node’s field, which then applies to every repository.
+  branch in the node’s field, which then applies to every repository. A repository’s **base** is of no use
+  to it: in a pipeline that only reads CI, the trigger asks for the branch alone.
 - **It returns.** `etat` (each repository’s state, with the link to its pipeline), `branches` (the
   repositories and branches concerned, for a title), `rouges` (the number of red repositories), and
   `perimetre`, reduced to the repositories of the outcome.

@@ -23,6 +23,8 @@ module.exports = {
   issues: [{ cle: 'vert', sansFleche: 'fin' }, { cle: 'rouge', sansFleche: 'fin' }, { cle: 'en_cours', sansFleche: 'fin' }, { cle: 'rien', sansFleche: 'fin' }, { cle: 'echec', sansFleche: 'a_toi' }],
   aide: { montage: ['declencheur.horaire', 'pour_chaque', 'ci', 'sortie'], avant: [], guide: 'ci' },
   ecritDehors: () => false,
+  // Une branche par dépôt, pas une paire : la base du périmètre ne lui sert à rien.
+  sansBase: true,
 
   async demarrer(ctx, entrees, params) {
     const perimetre = (entrees.perimetre || []).map((p) => ({ ...p }));

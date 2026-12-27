@@ -10,6 +10,7 @@ const msgs = () => ({ titreVide: t('pl.err.titre-vide'), inconnue: t('pl.err.pag
 
 module.exports = {
   type: 'sortie',
+  sansBase: true,   // ne lit pas la base d'un dépôt du périmètre (voir `catalogue.publier`)
   famille: 'operation',
   champs: [
     { cle: 'variante', type: 'choix', choix: ['notifier', 'page', 'todo'], defaut: 'notifier', obligatoire: true },
