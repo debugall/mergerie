@@ -128,6 +128,37 @@ onEl($('#agentBannerRetry'), 'click', async () => {
   await refreshStatus();
   if (typeof rafraichirDemarrage === 'function') rafraichirDemarrage();
 });
+/* ---------- La forge injoignable ----------
+   Derrière un VPN pas encore connecté, la forge ne répond pas : le serveur le sait (`core/joignable.js`), suspend ses
+   tâches de fond et refuse tout de suite ce qui la demande. L'écran le DIT — une bannière, le nom de la forge, un
+   « Réessayer » qui sonde sans attendre les 20 s du serveur. Au retour : un mot, et les listes relues dès que la
+   découverte de reprise a fini (`lastDiscoveryAt` change). */
+let forgesCoupees = '';
+let forgeRevenue = null;   // la dernière découverte connue au moment du retour : les listes sont relues quand elle change
+function afficherBanniereForge(s) {
+  const b = $('#forgeBanner');
+  if (!b) return;
+  const coupees = (s.forges || []).filter((f) => f.etat === 'injoignable');
+  const noms = coupees.map((f) => f.nom).join(', ');
+  b.hidden = !coupees.length;
+  if (coupees.length) $('#forgeBannerText').textContent = tr('ui.forge-banner.text', { forges: noms, hote: coupees.map((f) => f.hote).join(', ') });
+  if (forgesCoupees && !coupees.length) { toast(tr('ui.forge-banner.back', { forges: forgesCoupees })); forgeRevenue = { avant: s.lastDiscoveryAt || null }; }
+  forgesCoupees = noms;
+  if (forgeRevenue && (s.lastDiscoveryAt || null) !== forgeRevenue.avant) {
+    forgeRevenue = null;
+    if (typeof loadToReview === 'function') loadToReview().catch(() => {});
+    if (typeof rafraichirApresDecouverte === 'function') rafraichirApresDecouverte().catch(() => {});
+  }
+}
+onEl($('#forgeBannerRetry'), 'click', async () => {
+  const bouton = $('#forgeBannerRetry');
+  bouton.disabled = true;
+  try {
+    const r = await api('/forges/sonder', { method: 'POST' });
+    if ((r.forges || []).some((f) => f.etat === 'injoignable')) toast(tr('ui.forge-banner.still'), true);
+  } catch { /* le statut suivant dira */ } finally { bouton.disabled = false; }
+  await refreshStatus();
+});
 /* ---------- Une découverte à l'ouverture de Reviews, quand la dernière est vieille ----------
    Le rafraîchissement tourne à intervalle ; entre deux tours, ouvrir l'onglet ne montrait que ce
    que le dernier avait rapporté. Si le dernier tour date de plus d'un intervalle (ou n'a jamais
@@ -135,7 +166,7 @@ onEl($('#agentBannerRetry'), 'click', async () => {
 let decouverteEnVol = false;
 async function decouvrirSiPerime() {
   const min = Number(statutAgent.autoRefreshMinutes) || 0;
-  if (min <= 0 || decouverteEnVol) return;
+  if (min <= 0 || decouverteEnVol || forgesCoupees) return;   // forge injoignable : le serveur relancera au retour
   const last = statutAgent.lastDiscoveryAt ? Date.parse(statutAgent.lastDiscoveryAt) : 0;
   if (Date.now() - last < min * 60000) return;
   if (typeof setupState !== 'undefined' && setupState.checked && !setupState.hasRepos) return;
@@ -239,6 +270,7 @@ async function refreshStatus() {
     agentBackendCourant = s.agentBackend || '';
     statutAgent = { ok: !!s.copilotAvailable, force: !!s.dryRunForced, bin: s.copilotBin || '', lastDiscoveryAt: s.lastDiscoveryAt || null, autoRefreshMinutes: s.autoRefreshMinutes };
     afficherBanniereAgent(s);
+    afficherBanniereForge(s);
     marquerEnCours(s.running ? s.targets : null);
     jiraConfigured = !!s.jiraConfigured;
     setupAutoRefreshPolling(s.autoRefreshMinutes); // (re)configure le polling front si besoin

@@ -435,6 +435,8 @@ function demarrerFond() {
   if (fondDemarre) return;
   fondDemarre = true;
   restartAutoRefresh();
+  /* La forge est-elle joignable (VPN pas encore connecté) ? Sondée sans rien attendre ; à son retour, une découverte. */
+  require('./app/lib/connectivite').demarrer({ retour: () => require('./app/lib/decouverte').decouvrir() });
   restartJiraWatch();
   agentschedule.demarrer((m) => console.log(`[agents] ${m}`));
   // Les sessions et suivis programmés à une date : même cadence, même forme.
@@ -466,6 +468,7 @@ async function arreterFond() {
   if (!fondDemarre) return;
   fondDemarre = false;
   planification.arreterAutoRefresh();
+  require('./app/lib/connectivite').arreter();
   arreterJiraWatch();
   agentschedule.arreter();
   jobs.programmation.arreter();
@@ -538,6 +541,7 @@ module.exports = {
     }
     await plugins.arreter().catch(() => {});
     planification.arreterAutoRefresh();
+    require('./app/lib/connectivite').arreter();
     // Un timer oublié garde le process en vie : la suite de tests ne rendrait jamais la main.
     arreterJiraWatch();
     if (retentionTimer) { clearInterval(retentionTimer); retentionTimer = null; }

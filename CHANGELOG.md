@@ -18,6 +18,9 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **A forge behind a VPN no longer trips Mergerie up.** Started before the VPN is connected, it shows an
+  “unreachable” banner with Retry, pauses refreshes and postpones scheduled pipelines and sessions instead of
+  failing them, refuses manual actions at once with a clear message, and resumes on its own once connected.
 - **Pipelines: an “Out-of-repo coding” node.** The AI works in folders of your machine (your own clones) instead of
   Mergerie's; with a branch it commits, pushes and opens the merge request, and hands the repository, branch and
   MR to the next node (Review, CI?, Verification). A folder attached to no tracked repository takes a “no repository” outcome.
@@ -118,6 +121,8 @@ belongs in the guide (`docs/guide.*.md`).
   in English on the English page, in French on the French one.
 
 ### Fixed
+- **A network cut no longer damages data**: a merge request is not marked closed when the connection drops
+  mid-refresh, news baselines and token expiry are kept, and re-cloning refuses before deleting the clone.
 - **Pipelines: a merge request just opened by a node is no longer refused as “of unknown origin”** by a “CI?” or
   “Branches up to date” node wired right behind it.
 - **A session project no longer fails on “could not lock config file”.** A background refresh of the clone could

@@ -23,6 +23,7 @@
    vie : jamais une session qui tourne, partagée, ou dont une merge request est encore ouverte. */
 const db = require('../db');
 const { t } = require('../core/i18n');
+const joignable = require('../core/joignable');
 const { ulid } = require('../core/ulid');
 const horaire = require('../agent/horaire');
 const tasks = require('../agent/tasks');
@@ -247,8 +248,16 @@ function dues(now = new Date()) {
 /* Un tick. Le créneau est marqué AVANT de lancer : un échec ne le fait pas revenir à chaque
    minute. Un tick lent (la forge pour « si ça a bougé ») n'en chevauche pas un autre. */
 let tickEnCours = false;
+let reportDit = false;   // le report n'est dit qu'une fois par coupure, pas à chaque minute
 async function tick(now = new Date(), onLog = () => {}) {
   if (tickEnCours) return [];
+  /* FORGE INJOIGNABLE (VPN pas encore connecté) : rien n'est marqué, rien ne part — une session lancée maintenant
+     échouerait à son premier `git fetch`. Ce qui est dû le reste, et part une fois au retour de la forge. */
+  if (joignable.unInjoignable()) {
+    if (!reportDit && dues(now).length) { reportDit = true; onLog(t('log.recur.reportees')); }
+    return [];
+  }
+  reportDit = false;
   tickEnCours = true;
   const faits = [];
   try {

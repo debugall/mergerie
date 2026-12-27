@@ -176,7 +176,8 @@ async function tour(cfg, { maj = new Map() } = {}) {
     const role = roleDe(mr, moi);
     const avant = lireReleve.get(mr.id) || null;
     // Ni auteur ni relecteur (on m'a retiré de la relecture, le jeton a changé) : le relevé n'a plus d'objet.
-    if (!role) { if (avant) oterReleve.run(mr.id); continue; }
+    // Identité ILLISIBLE (forge injoignable au démarrage, pas de cache) : on ne sait pas — le relevé reste.
+    if (!role) { if (avant && moi) oterReleve.run(mr.id); continue; }
     candidats.push({ mr, role, moi, avant });
   }
   candidats.sort((a, b) => String((a.avant || {}).releve_le || '').localeCompare(String((b.avant || {}).releve_le || '')));

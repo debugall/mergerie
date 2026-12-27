@@ -4,6 +4,7 @@ const { getConfig } = require('../data/config');
 const forge = require('../forge');
 const jira = require('../integrations/jira');
 const notify = require('../core/notify');
+const joignable = require('../core/joignable');
 const notes = require('./notes');
 const { etat } = require('../data/localstate');
 const { noterMerge } = require('../data/mr-merge');
@@ -114,7 +115,13 @@ async function discoverAll() {
   const newMrs = []; // MR nouvelles : fetch Jira APRÈS la boucle, hors du chemin critique
   const majForge = new Map(); // id de MR -> quand la forge dit qu'elle a bougé (`notes/nouvelles.js`)
 
+  /* FORGE INJOIGNABLE (VPN pas encore connecté, `core/joignable.js`) : ses dépôts sont SAUTÉS, pas en erreur — rien
+     n'est lu, rien n'est écrit, et le tour ne se dit pas « fait ». L'état se répare tout seul ; la découverte repart
+     au retour de la forge. */
+  result.injoignables = [];
+  const coupee = (e) => joignable.estInjoignable(e) || !!(e && e.reseau);
   for (const repo of repos) {
+    if (joignable.injoignable(forge.adresseDe(cfg, repo))) { result.injoignables.push(repo.project); continue; }
     try {
       const mrs = await forge.clientFor(repo).listOpenMRs(cfg, repo.project, repo.branch_pattern);
       result.found += mrs.length;
@@ -198,7 +205,13 @@ async function discoverAll() {
           if (detail) poserShas(g.id, detail); // ce qu'il faut pour relire son diff plus tard — et le commit de merge de l'événement
           if (detail && detail.merged_at) { noterMerge(g.id, detail.merged_at); etat = 'merged'; }   // date + `mr.merged` si frais
           else if (detail && (detail.state === 'closed' || detail.closed_at)) { poserFermeture.run(detail.closed_at || now, g.id); etat = 'closed'; }
-        } catch { /* la forge n'a pas répondu : le rattrapage ci-dessous s'en chargera */ }
+        } catch (e) {
+          /* LA CONNEXION EST TOMBÉE ENTRE LA LISTE ET CE DÉTAIL : on ne sait ni si elle est mergée ni quand. La marquer
+             « vue fermée » maintenant perdrait `mr.merged` et sa notification pour toujours — le tour suivant la
+             retrouvera hors des ouvertes et reposera la question. */
+          if (coupee(e)) continue;
+          /* sinon, la forge a répondu autre chose : le rattrapage ci-dessous s'en chargera */
+        }
         const mergee = etat === 'merged';
         const recent = g.updated_at && (Date.parse(now) - Date.parse(g.updated_at)) < FRESH_MS;
         if (recent && mergee) { insertFeed.run('mr_merged', g.iid, repo.project, g.author || '', g.title || '', now); notify.push('mr_merged', { iid: g.iid, project: repo.project, title: g.title || '' }); } // 🔀 vient d'être mergée
@@ -270,9 +283,13 @@ async function discoverAll() {
       }
     } catch (e) {
       // fetch en échec : NE PAS considérer les MR de ce repo comme disparues.
-      result.errors.push({ repo: repo.project, error: e.message });
+      if (coupee(e)) result.injoignables.push(repo.project);
+      else result.errors.push({ repo: repo.project, error: e.message });
     }
   }
+  /* Une forge coupée : ce qui suit l'interroge MR par MR (fichiers, nouvelles) — et y noterait des refus ou des
+     relevés faux. Tout attend le tour du retour ; ce qui ne lit que les clones continue. */
+  const forgeCoupee = result.injoignables.length > 0 || joignable.unInjoignable();
   // Contexte Jira des MR nouvelles (zéro clic). Séquentiel et best-effort : chaque
   // échec est déjà capturé dans fetchJiraContext, il n'interrompt jamais le reste.
   if (jira.isConfigured(cfg) && newMrs.length) {
@@ -283,11 +300,11 @@ async function discoverAll() {
      tête actuelle, pour les croisements — et, au passage, les chemins du badge « risque » et des
      règles par chemin. Dans la découverte, jamais à l'affichage ; plafonné par tour ; best-effort
      par MR, le journal dit ce qui attend et ce qui a été refusé. */
-  result.files = await croisements.releverTour(cfg);
+  if (!forgeCoupee) result.files = await croisements.releverTour(cfg);
 
   /* CE QUI EST ARRIVÉ À MES MERGE REQUESTS (`notes/nouvelles.js`) : remarques, approbations, CI, relevées et
      comparées au tour précédent. Plafonné, best-effort ; rien pour qui n'a ni merge request ni relecture demandée. */
-  try { result.nouvelles = await nouvelles.tour(cfg, { maj: majForge }); } catch (e) { console.log(`[nouvelles] ${e.message}`); }
+  if (!forgeCoupee) try { result.nouvelles = await nouvelles.tour(cfg, { maj: majForge }); } catch (e) { console.log(`[nouvelles] ${e.message}`); }
 
   /* LES RETOUCHES APRÈS MERGE (`review/retouches.js`) : chaque MR passée à `merged` est analysée une
      fois, sur le clone — `git blame` sur les lignes que son diff retire —, sous son propre plafond.

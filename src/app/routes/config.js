@@ -253,6 +253,8 @@ app.put('/api/config', wrap(async (req, res) => {
     require('../../agent/conformite').preparer(bin, policy.backendDe(bin)).catch(() => {});
   }
   restartAutoRefresh(); // prend en compte le nouvel intervalle
+  // L'adresse ou le jeton d'une forge a pu changer : ses hôtes surveillés sont redéclarés, et sondés tout de suite.
+  { const connectivite = require('../lib/connectivite'); connectivite.declarer(); connectivite.sonderTout().catch(() => {}); }
   restartJiraWatch(); // idem pour la surveillance Jira (et le compteur du menu)
   oublierChampSprint(); // l'instance Jira visée a pu changer : on re-cherchera le champ sprint
   statutsParProjet.clear();

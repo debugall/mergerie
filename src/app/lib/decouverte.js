@@ -304,7 +304,8 @@ let derniereDecouverte = null;
 const derniereDecouverteA = () => derniereDecouverte;
 async function decouvrir() {
   const result = await discoverAll();
-  derniereDecouverte = new Date().toISOString();
+  // Une forge injoignable : ce tour n'a pas tout lu — l'écran ne doit pas tenir ses données pour fraîches.
+  if (!(result.injoignables || []).length) derniereDecouverte = new Date().toISOString();
   result.auto_verify = await lancerVerificationsAuto(result.new_mr_ids);
   result.auto_review = await lancerReviewsAuto(result.new_mr_ids);
   result.auto_rereview = await lancerRereviewsAuto(result.stale_mr_ids);

@@ -3397,6 +3397,27 @@ follows from section to section. The column stays visible while
 scrolling; on a narrow screen it turns back into a bar at the top. Forms take the reading width, a number
 field keeps the width of a number.
 
+<a id="forge-injoignable"></a>
+#### The forge behind a VPN: when it is unreachable
+
+If GitLab or GitHub is only reachable through a VPN, you can start Mergerie before connecting: nothing waits
+for the forge at startup, and there is nothing to tick. Mergerie probes each configured forge at launch, then
+keeps itself up to date on every call.
+
+- **You are told.** A banner “GitLab unreachable — VPN disconnected?” stays at the top of the screen while the
+  forge does not answer, with a **Retry** button. Mergerie probes again on its own every 20 seconds: the
+  banner goes away once you are connected.
+- **Nothing goes wrong meanwhile.** The merge request refresh is skipped — none is taken for closed, no
+  baseline is erased. Scheduled pipelines, recurring sessions and scheduled sessions are **postponed**: their
+  slot is not consumed.
+- **What you start by hand is refused right away**, with a message naming the forge — instead of waiting for
+  a network timeout. Run it again once connected. What does not need the forge (reading a report, an
+  out-of-repo session without push, notes) keeps working.
+- **When it is back**, a discovery starts at once, and each postponed slot is played **once** (a scheduled
+  pipeline within twelve hours of its time; beyond that, it waits for the next one).
+
+Plugins receive `forge.unreachable` and `forge.reachable`.
+
 #### Repository groups
 
 Twenty micro-services of one team share the same review rules, the same verification commands,
@@ -4451,8 +4472,9 @@ repository.
   as a tracked repository), with its base, branch, commit and MR, in the same shape as a Coding node's:
   Review, CI?, Verification, Convergence plug into it as is; `resume`; `dossiers` (one line per folder:
   what became of it, and why it is not in the scope).
-- **What it writes elsewhere.** With a branch: it pushes it to the folder's remote and opens the
-  requested merge request on its forge. Without a branch, nothing leaves your machine.
+- **What it writes elsewhere.** Always: the agent writes in your folders, outside Mergerie's clones — a
+  pipeline that starts on its own therefore needs "Writes allowed". With a branch, it pushes it to the
+  folder's remote and opens the requested merge request; without a branch, nothing leaves your machine.
 - **Outcomes.** `done`: at least one folder is attached. `no repository`: the session ended, but no
   folder is attached — no branch, branch not pushed, or remote unknown to Mergerie; the scope is empty,
   only wire a node that does without one (Output, Condition, Approval). `failure`: a folder ended in

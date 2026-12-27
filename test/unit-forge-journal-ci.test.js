@@ -150,3 +150,13 @@ test('extraireEchecs : masqué avant d’être découpé (clé privée à cheval
   assert.match(enorme.texte, /not ok 2 - à la fin$/);
   assert.ok(enorme.lignes < 200000, 'le milieu n’a pas été découpé en lignes');
 });
+
+test('extraireEchecs — un code de couleur DANS un en-tête de clé ou dans un secret ne déjoue pas le masque', () => {
+  const E = '\x1b[0m';
+  const corps = Array.from({ length: 8 }, (_, i) => `MIIEowIBAAKCAQEA${i}abcdefghijklmnop`).join('\n');
+  const brut = `${'calme\n'.repeat(50)}not ok 1 - faux\n-----BEGIN RSA${E} PRIVATE KEY-----\n${corps}\n-----END RSA PRIVATE KEY-----\njeton=jeton-se${E}cret-du-poste\n`;
+  const r = extraireEchecs(brut, { masques: ['jeton-secret-du-poste'] });
+  assert.ok(r.texte.includes('not ok 1'), r.texte);
+  assert.ok(!r.texte.includes('MIIEowIBAAKCAQEA'), 'le corps de la clé ne sort pas');
+  assert.ok(!r.texte.includes('jeton-secret-du-poste'), 'le secret ne sort pas');
+});

@@ -71,7 +71,7 @@ ouvrirDepuisAdresse();
   if (window.ResizeObserver) {
     const ro = new ResizeObserver(set);
     ro.observe(hdr);
-    ['#demoBanner', '#agentBanner', '#politiqueBanner'].forEach((s) => { const el = document.querySelector(s); if (el) ro.observe(el); });
+    ['#demoBanner', '#agentBanner', '#forgeBanner', '#politiqueBanner'].forEach((s) => { const el = document.querySelector(s); if (el) ro.observe(el); });
   }
   window.addEventListener('resize', set);
   window.addEventListener('scroll', bandeaux, { passive: true });

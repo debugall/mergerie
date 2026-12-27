@@ -109,6 +109,12 @@
 </div>
 <!-- LA POLITIQUE DE L'ORGANISATION, QUAND ELLE RESTREINT OU VA EXPIRER (js/transverse/politique.js) : le
      mode restreint refuse toute écriture, l'écran dit pourquoi avant qu'on ne clique. -->
+<!-- LA FORGE INJOIGNABLE (VPN pas encore connecté, panne) : dit en bannière, avec « Réessayer ». Le serveur sonde tout
+     seul toutes les 20 s ; elle disparaît d'elle-même au retour (js/transverse/jobs/statut.js). -->
+<div id="forgeBanner" hidden>
+    <span id="forgeBannerText"></span>
+    <button type="button" class="btn btn-sm" id="forgeBannerRetry" data-i18n="ui.forge-banner.retry">Réessayer</button>
+</div>
 <div id="politiqueBanner" hidden><span id="politiqueBannerText"></span></div>
 <!--@include html/sprite.html-->
 

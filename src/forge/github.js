@@ -16,6 +16,7 @@
 const { t } = require('../core/i18n');
 const httpreq = require('../core/httpreq');
 const { lectureRejouee } = require('../core/reessai');
+const joignable = require('../core/joignable');
 
 // Agent TLS dédié (GitHub Enterprise à CA interne), scopé à ce client comme pour GitLab.
 const githubAgent = httpreq.makeAgentFactory('GITHUB_CA_CERT', 'GITHUB_INSECURE_TLS');
@@ -64,6 +65,7 @@ function isConfigured(cfg) {
 async function githubFetchRaw(cfg, pathAndQuery, opts = {}) {
   if (!cfg.github_token) throw new Error(t('err.token-github-non-configure'));
   const url = /^https?:\/\//.test(pathAndQuery) ? pathAndQuery : `${apiBase(cfg)}${pathAndQuery}`;
+  await joignable.garde(url);   // forge injoignable (VPN ?) : refus immédiat
   let res;
   try {
     res = await lectureRejouee(opts.method, () => request(url, {
@@ -82,8 +84,10 @@ async function githubFetchRaw(cfg, pathAndQuery, opts = {}) {
   } catch (e) {
     const code = (e && e.code) || '';
     const detail = (e && e.message) || String(e);
-    throw new Error(t('err.github-connection', { code: code || t('err.network'), url: webBase(cfg), detail }));
+    joignable.noter(url, e);
+    throw Object.assign(new Error(t('err.github-connection', { code: code || t('err.network'), url: webBase(cfg), detail })), { code: code || undefined, reseau: joignable.codeReseau(e) });
   }
+  joignable.noter(url, null);
   if (res.status < 200 || res.status >= 300) {
     // Un quota épuisé se présente comme un 403 : le dire, plutôt que « token invalide ».
     const remaining = res.headers['x-ratelimit-remaining'];
@@ -1051,6 +1055,9 @@ async function appartenanceOrganisation({ hote, token, organisation }) {
 
 /* CE QUE LE JETON PEUT, ET JUSQU'À QUAND (P8, action 3) : un `GET /user`, dont on lit les en-têtes — `X-OAuth-Scopes`
    (jetons classiques ; absent pour un jeton fin) et `github-authentication-token-expiration` (absent : sans date). */
+/* La sonde de joignabilité (`core/joignable.js`) : un appel court, sans jeton ni réessai. */
+async function sonde(cfg) { await request(`${apiBase(cfg)}/zen`, { method: 'GET', headers: { 'User-Agent': 'mergerie' }, timeoutMs: 4000 }); }
+
 async function infoJeton(cfg) {
   if (!cfg.github_token) return null;
   const res = await request(`${apiBase(cfg)}/user`, { headers: {
@@ -1084,5 +1091,5 @@ module.exports = {
   mrThumbs, addMrThumb, removeMrThumb, normaliserPouces,
   listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits, createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, refPipelineEchecs, pushEvents,
   // propres à GitHub
-  isConfigured, testConnection, apiBase, webBase, refWebUrl,
+  isConfigured, testConnection, apiBase, webBase, refWebUrl, sonde,
 };

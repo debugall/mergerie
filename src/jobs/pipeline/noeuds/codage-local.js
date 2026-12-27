@@ -72,8 +72,9 @@ module.exports = {
   sorties: [{ cle: 'perimetre', type: 'perimetre' }, { cle: 'resume', type: 'texte' }, { cle: 'dossiers', type: 'texte' }],
   issues: [{ cle: 'fait', sansFleche: 'fin' }, { cle: 'sans_depot', sansFleche: 'fin' }, { cle: 'echec', sansFleche: 'a_toi' }],
   aide: { montage: ['declencheur.manuel', 'codage_local', 'ci'], avant: [], guide: 'codage-local' },
-  // Pousser une branche, ouvrir une MR : sans branche, l'agent n'écrit que dans le dossier, rien ne part.
-  ecritDehors: (params) => !!String(params.branche || '').trim() && (params.push !== false || !!params.mr),
+  /* TOUJOURS : même sans branche ni push, l'agent écrit dans un dossier de l'utilisateur, hors des clones de Mergerie.
+     Un pipeline qui part seul ne le fait qu'avec « Écritures autorisées » cochée. */
+  ecritDehors: () => true,
 
   demarrer(ctx, entrees, params) {
     const connus = projetsDuPoste();

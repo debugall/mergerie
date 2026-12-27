@@ -168,6 +168,7 @@
       "pl.decl.inchange": "{motif} : rien n’a bougé depuis le dernier lancement, créneau sauté.",
       "pl.decl.plafond-jour": "{motif} : plafond du jour atteint ({n} lancements), ignoré.",
       "pl.decl.creneau-manque": "Créneau du {creneau} manqué (Mergerie ne tournait pas) : pas de rattrapage.",
+      "pl.decl.reporte": "Créneau du {creneau} reporté : la forge est injoignable (VPN ?). Il partira à son retour.",
       // « À toi »
       "pl.atoi.question": "L’IA a posé une question.",
       "pl.atoi.couvert": "Couvert selon l’IA, à confirmer : {files}",
@@ -604,7 +605,7 @@
       "pl.aide.codage_local.quand": "Pour coder là où tu travailles déjà : ton clone, avec tes dépendances installées et tes fichiers non commités. Ou dans un dossier qui n’est pas un dépôt suivi.",
       "pl.aide.codage_local.quand_pas": "Pour un pipeline qui part seul chez tout le monde, ou sur une branche que personne n’a en local, c’est Codage : il travaille dans les clones de Mergerie, sans toucher à tes dossiers. Un dossier n’existe que sur un poste : un pipeline partagé qui en cite un s’enregistre en brouillon ailleurs.",
       "pl.aide.codage_local.il_faut": "Un ou plusieurs dossiers, pris dans tes répertoires locaux (Réglages → Dépôts), et un prompt (variables admises). Facultatifs : une branche de travail — sans elle l’agent écrit dans le dossier, rien n’est commité —, un message de commit, pousser, ouvrir la merge request, plan d’abord, questions autorisées.",
-      "pl.aide.codage_local.ecrit": "Avec une branche : il la pousse sur le remote du dossier et ouvre la merge request demandée sur sa forge. Sans branche, rien ne quitte ton poste.",
+      "pl.aide.codage_local.ecrit": "Toujours : l’agent écrit dans tes dossiers, hors des clones de Mergerie. Avec une branche, il la pousse sur le remote du dossier et ouvre la merge request demandée sur sa forge ; sans branche, rien ne quitte ton poste.",
       "pl.aide.codage_local.issue.fait": "Au moins un dossier est rattaché : sa branche est poussée et son remote est un dépôt suivi. Le périmètre rendu porte ces dépôts, leur branche et leur merge request, comme celui d’un Codage : Review, CI ?, Vérification s’y branchent. Une question de l’IA ou un plan à valider ne sont pas des issues : le nœud attend sur « À toi », et l’on répond dans Dev IA.",
       "pl.aide.codage_local.issue.sans_depot": "La session a fini, mais aucun dossier n’est rattaché à un dépôt suivi : pas de branche, branche non poussée, ou remote inconnu de Mergerie. Le périmètre est vide — n’y relie qu’un nœud qui s’en passe (Sortie, Condition, Approbation). Sans flèche : la branche du pipeline s’arrête là, normalement.",
       "pl.aide.codage_local.issue.echec": "Un dossier a fini en erreur, ou la merge request demandée n’a pas pu être ouverte. Sans flèche : « À toi ».",
@@ -883,6 +884,7 @@
       "pl.decl.inchange": "{motif}: nothing moved since the last run, slot skipped.",
       "pl.decl.plafond-jour": "{motif}: daily cap reached ({n} runs), ignored.",
       "pl.decl.creneau-manque": "Slot of {creneau} missed (Mergerie was not running): no catch-up.",
+      "pl.decl.reporte": "Slot of {creneau} postponed: the forge is unreachable (VPN?). It will start once it is back.",
       // « À toi »
       "pl.atoi.question": "The AI asked a question.",
       "pl.atoi.couvert": "Covered according to the AI, to confirm: {files}",
@@ -1319,7 +1321,7 @@
       "pl.aide.codage_local.quand": "To code where you already work: your clone, with its dependencies installed and your uncommitted files. Or in a folder that is not a tracked repository.",
       "pl.aide.codage_local.quand_pas": "For a pipeline that starts on its own for everyone, or on a branch nobody has locally, use Coding: it works in Mergerie’s clones and never touches your folders. A folder exists on one machine only: a shared pipeline that names one is saved as a draft elsewhere.",
       "pl.aide.codage_local.il_faut": "One or more folders, picked from your local directories (Settings → Repositories), and a prompt (variables allowed). Optional: a working branch — without it the agent writes in the folder and nothing is committed —, a commit message, push, open the merge request, plan first, questions allowed.",
-      "pl.aide.codage_local.ecrit": "With a branch: it pushes it to the folder’s remote and opens the requested merge request on its forge. Without a branch, nothing leaves your machine.",
+      "pl.aide.codage_local.ecrit": "Always: the agent writes in your folders, outside Mergerie’s clones. With a branch, it pushes it to the folder’s remote and opens the requested merge request on its forge; without a branch, nothing leaves your machine.",
       "pl.aide.codage_local.issue.fait": "At least one folder is attached: its branch is pushed and its remote is a tracked repository. The scope returned carries those repositories, their branch and their merge request, like a Coding node’s: Review, CI?, Verification plug into it. A question from the AI or a plan to validate are not outcomes: the node waits on “Your turn”, and you answer in Dev IA.",
       "pl.aide.codage_local.issue.sans_depot": "The session ended, but no folder is attached to a tracked repository: no branch, branch not pushed, or remote unknown to Mergerie. The scope is empty — only wire a node that does without one (Output, Condition, Approval). With no arrow: this branch of the pipeline stops there, normally.",
       "pl.aide.codage_local.issue.echec": "A folder ended in error, or the requested merge request could not be opened. With no arrow: “Your turn”.",

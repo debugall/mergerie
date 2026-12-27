@@ -28,8 +28,9 @@ const ERROR_HINTS = [
   [/UNABLE_TO_GET_ISSUER_CERT|self.signed|CERT_|DEPTH_ZERO/i, 'err.hint.cert'],
   [/\b401\b|\b403\b|Unauthorized|Forbidden|invalid.token/i, 'err.hint.token'],
   [/ENOENT|command not found|copilot.*introuvable|spawn .* ENOENT/i, 'err.hint.cli'],
+  /* La forge injoignable AVANT le délai d'agent : « ETIMEDOUT » vers la forge n'a rien à voir avec COPILOT_TIMEOUT_MS. */
+  [/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|getaddrinfo|EHOSTUNREACH|ENETUNREACH|Could not resolve host|\((?:ETIMEDOUT|ECONNRESET)\) (?:vers|to) http/i, 'err.hint.network'],
   [/timeout|ETIMEDOUT/i, 'err.hint.timeout'],
-  [/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|getaddrinfo/i, 'err.hint.network'],
 ];
 function errorHint(msg) {
   const hit = ERROR_HINTS.find(([re]) => re.test(String(msg || '')));

@@ -12,6 +12,7 @@
 const db = require('../../db');
 const { actif } = require('./actif');
 const events = require('../../core/events');
+const joignable = require('../../core/joignable');
 const { t } = require('../../core/i18n');
 const { getConfig } = require('../../data/config');
 const forge = require('../../forge');
@@ -27,6 +28,8 @@ const suspendus = require('./suspendus');
 const { EVENEMENTS, EVENEMENTS_SUR_DEMANDE } = require('./noeuds/declencheurs');
 
 const TOLERANCE_CRENEAU_MS = 10 * 60000;
+// Un créneau REPORTÉ parce que la forge était injoignable se rattrape à son retour — dans la demi-journée, pas au-delà.
+const REPORT_MAX_MS = 12 * 3600000;
 const lire = (j, d) => { try { return JSON.parse(j); } catch { return d; } };
 const journal = (uid, texte) => stock.journal(null, null, null, texte, uid);
 const lireJournal = (uid, limite = 100) => db.prepare('SELECT id, at, texte FROM pipeline_run_log WHERE pipeline_uid = ? AND run_id IS NULL ORDER BY id DESC LIMIT ?').all(uid, limite);
@@ -105,6 +108,10 @@ function viderAttente(now = stock.horloge.maintenant()) {
 function produitPar(uid, nom, payload) {
   const duPipeline = (runId) => { const r = runId ? db.prepare('SELECT pipeline_uid FROM pipeline_run WHERE id = ?').get(runId) : null; return !!r && r.pipeline_uid === uid; };
   if (nom.startsWith('session.') && payload.kind === 'task') return duPipeline((db.prepare('SELECT pipeline_run_id FROM task WHERE id = ?').get(payload.id) || {}).pipeline_run_id);
+  /* Une session HORS DÉPÔT (« Codage hors dépôt ») : elle ne porte pas de `pipeline_run_id` — son passage la désigne. */
+  const parSessionLocale = (taskId) => !!db.prepare(`SELECT 1 FROM pipeline_run_node n JOIN pipeline_run r ON r.id = n.run_id
+    WHERE r.pipeline_uid = ? AND n.ref_kind = 'local_task' AND n.ref_id = ? LIMIT 1`).get(uid, taskId);
+  if (nom.startsWith('session.') && payload.kind === 'local') return parSessionLocale(payload.id);
   if (nom === 'verify.finished') return duPipeline((db.prepare('SELECT pipeline_run_id FROM verification WHERE id = ?').get(payload.verification_id) || {}).pipeline_run_id);
   if (payload.mr_id) {
     // Une MR ouverte, reviewée ou convergée par un nœud de ce pipeline.
@@ -113,6 +120,9 @@ function produitPar(uid, nom, payload) {
     const session = db.prepare(`SELECT t.pipeline_run_id FROM task_target tt JOIN task t ON t.id = tt.task_id
       WHERE tt.repo_id = ? AND (tt.mr_iid = ? OR tt.branch = ?) AND t.pipeline_run_id IS NOT NULL ORDER BY t.id DESC LIMIT 1`).get(mr.repo_id, mr.iid, mr.source_branch);
     if (session && duPipeline(session.pipeline_run_id)) return true;
+    // …ou par un dossier d'une session hors dépôt de ce pipeline : par sa MR, ou par sa branche (la MR peut naître après).
+    const dossiers = db.prepare('SELECT DISTINCT task_id FROM local_task_dir WHERE repo_id = ? AND (mr_iid = ? OR branch = ?)').all(mr.repo_id, mr.iid, mr.source_branch);
+    if (dossiers.some((d) => parSessionLocale(d.task_id))) return true;
     const passage = db.prepare(`SELECT n.run_id FROM pipeline_run_node n JOIN pipeline_run r ON r.id = n.run_id
       WHERE r.pipeline_uid = ? AND n.ref_kind = 'mr' AND n.ref_id = ? ORDER BY n.id DESC LIMIT 1`).get(uid, mr.id);
     return !!passage;
@@ -229,9 +239,20 @@ async function tickHoraires(now = stock.horloge.maintenant()) {
     if (!creneau) continue;
     const depuis = p.trigger.dernier_creneau || p.trigger.depuis || p.updated_at;
     if (depuis && new Date(depuis) >= creneau) continue;
+    /* FORGE INJOIGNABLE (VPN pas encore connecté) : le créneau n'est PAS consommé — partir maintenant, c'est échouer
+       au premier nœud et attendre demain. Il est noté « reporté » (une fois, au journal) et rejoué au retour de la
+       forge, une seule fois, même passé la tolérance d'un créneau manqué. */
+    const cle = creneau.toISOString();
+    if (joignable.unInjoignable()) {
+      if (p.trigger.reporte !== cle) { donnees.ecrireTrigger(p.uid, { ...p.trigger, reporte: cle }); journal(p.uid, t('pl.decl.reporte', { creneau: cle })); }
+      continue;
+    }
+    const rattrape = p.trigger.reporte === cle && now.getTime() - creneau.getTime() <= REPORT_MAX_MS;
     // Le créneau est marqué AVANT de lancer : un échec ne le fait pas revenir à chaque minute.
+    const { reporte: _reporte, ...sansReport } = p.trigger;
+    p.trigger = sansReport;
     donnees.ecrireTrigger(p.uid, { ...p.trigger, dernier_creneau: now.toISOString() });
-    if (now.getTime() - creneau.getTime() > TOLERANCE_CRENEAU_MS) { journal(p.uid, t('pl.decl.creneau-manque', { creneau: creneau.toISOString() })); continue; }
+    if (!rattrape && now.getTime() - creneau.getTime() > TOLERANCE_CRENEAU_MS) { journal(p.uid, t('pl.decl.creneau-manque', { creneau: creneau.toISOString() })); continue; }
     let perimetre;
     try { perimetre = depots.perimetreDepuis(d.params.depots || []); } catch (e) { journal(p.uid, t('pl.decl.echec', { motif: d.params.horaire, message: e.message })); continue; }
     let vues = null;

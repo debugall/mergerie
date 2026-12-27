@@ -96,7 +96,9 @@ function extraireEchecs(brut, { masques = [], avant = 3, apres = 22, fin = 25, m
      coupait un bloc de clé privée après son en-tête — le corps de la clé sortait alors sans rien qui le signale —
      ou un jeton en deux. Ce qui suit ne découpe donc que du texte déjà masqué. */
   const masquer = (part) => {
-    let m = part.replace(BLOC_CLE, '[clé privée masquée]').replace(FIN_CLE_ORPHELINE, '[clé privée masquée]');
+    /* Les habillages du terminal partent AVANT : un code de couleur au milieu d'un en-tête de clé ou d'un jeton le
+       rendait méconnaissable au masque, puis disparaissait au nettoyage — le secret ressortait entier. */
+    let m = part.replace(ANSI, '').replace(SECTION, '').replace(BLOC_CLE, '[clé privée masquée]').replace(FIN_CLE_ORPHELINE, '[clé privée masquée]');
     for (const v of [...new Set(masques.filter((x) => typeof x === 'string' && x.length >= 8))].sort((a, b) => b.length - a.length)) m = m.split(v).join('[secret masqué]');
     return m;
   };

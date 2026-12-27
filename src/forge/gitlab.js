@@ -7,6 +7,7 @@
 const { t } = require('../core/i18n');
 const httpreq = require('../core/httpreq');
 const { lectureRejouee } = require('../core/reessai');
+const joignable = require('../core/joignable');
 const { etatJobGitlab } = require('./journal-ci');
 
 // Agent TLS dédié aux requêtes GitLab (calculé une fois), scopé à ce client.
@@ -44,6 +45,7 @@ const request = (url, opts = {}) => httpreq.request(url, { ...opts, agent: gitla
 async function gitlabFetch(cfg, pathAndQuery, opts = {}) {
   if (!cfg.access_token) throw new Error(t('err.token-gitlab-non-configure-configuration'));
   const url = `${apiBase(cfg)}${pathAndQuery}`;
+  await joignable.garde(url);   // forge injoignable (VPN ?) : refus immédiat, pas 30 s × 3 essais
   let res;
   try {
     res = await lectureRejouee(opts.method, () => request(url, {
@@ -70,9 +72,11 @@ async function gitlabFetch(cfg, pathAndQuery, opts = {}) {
       DEPTH_ZERO_SELF_SIGNED_CERT: 'certificat auto-signé (GitLab self-hosted). Fournis GITLAB_CA_CERT ou relance avec GITLAB_INSECURE_TLS=1.',
       ETIMEDOUT: 'délai dépassé : GitLab injoignable (réseau/proxy/VPN).',
     };
-    const hint = hints[code] || '';
-    throw new Error(t('err.gitlab-connection', { code: code || t('err.network'), url: cfg.gitlab_url, detail }));
+    joignable.noter(url, e);
+    // Le code réseau reste sur l'erreur : l'appelant distingue « injoignable » d'un refus sans lire le message.
+    throw Object.assign(new Error(t('err.gitlab-connection', { code: code || t('err.network'), url: cfg.gitlab_url, detail })), { code: code || undefined, reseau: joignable.codeReseau(e) });
   }
+  joignable.noter(url, null);
   if (res.status < 200 || res.status >= 300) {
     throw new Error(t('err.gitlab-http', { status: res.status, statusText: res.statusText, path: pathAndQuery, body: String(res.body).slice(0, 300) }));
   }
@@ -814,6 +818,10 @@ async function listAllMRs(cfg, project, { updatedAfter = null } = {}) {
 
 /* CE QUE LE JETON PEUT, ET JUSQU'À QUAND (P8, action 3) : `GET /personal_access_tokens/self` (GitLab ≥ 15.5). Un 404
    (GitLab plus ancien) ou un jeton d'un autre type rend `inconnu`, jamais une erreur : on signale, on ne refuse pas. */
+/* LA SONDE DE JOIGNABILITÉ (`core/joignable.js`) : un appel court, sans jeton ni réessai. Toute réponse HTTP vaut
+   « joignable » ; seule une erreur réseau remonte. */
+async function sonde(cfg) { await request(`${apiBase(cfg)}/version`, { method: 'GET', timeoutMs: 4000 }); }
+
 async function infoJeton(cfg) {
   if (!cfg.access_token) return null;
   const res = await request(`${apiBase(cfg)}/personal_access_tokens/self`, { headers: { 'PRIVATE-TOKEN': cfg.access_token } });
@@ -824,6 +832,6 @@ async function infoJeton(cfg) {
   return { valide: true, scopes: Array.isArray(d.scopes) ? d.scopes : null, expire_le: d.expires_at || null, nom: d.name || null };
 }
 
-module.exports = { infoJeton, approveMergeRequest, unapproveMergeRequest, approvalState, mrThumbs, addMrThumb, removeMrThumb, normaliserPouces, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog, relancerJob, annulerJob, lancerJob, relancerEchecs, annulerPipeline, lancerPipeline, listerWorkflows, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
+module.exports = { sonde, apiBase, infoJeton, approveMergeRequest, unapproveMergeRequest, approvalState, mrThumbs, addMrThumb, removeMrThumb, normaliserPouces, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog, relancerJob, annulerJob, lancerJob, relancerEchecs, annulerPipeline, lancerPipeline, listerWorkflows, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
   listBranchesFull, listTags, listProtectedBranches, listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits,
   createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, refPipelineEchecs, pushEvents };

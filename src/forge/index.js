@@ -39,6 +39,17 @@ function isConfigured(cfg, forge) {
     : !!(cfg && cfg.gitlab_url && cfg.access_token);
 }
 
+/* LES HÔTES À SURVEILLER (`core/joignable.js`) : une entrée par forge configurée — son nom, l'adresse de son API,
+   sa sonde. Qui démarre l'application les déclare ; un dépôt cloné en ssh sur le même hôte suit le même état. */
+function sondes(cfg) {
+  const out = [];
+  if (isConfigured(cfg, 'gitlab')) out.push({ forge: 'gitlab', nom: 'GitLab', url: gitlab.apiBase(cfg), sonde: () => gitlab.sonde(cfg) });
+  if (isConfigured(cfg, 'github')) out.push({ forge: 'github', nom: 'GitHub', url: github.apiBase(cfg), alias: [github.webBase(cfg)], sonde: () => github.sonde(cfg) });
+  return out;
+}
+/* L'adresse dont l'état dit si la forge de ce dépôt est joignable (`joignable.injoignable(adresse)`). */
+const adresseDe = (cfg, repo) => (forgeOf(repo) === 'github' ? github.apiBase(cfg) : gitlab.apiBase(cfg));
+
 // Libellé affichable (messages d'erreur, logs).
 function label(forge) {
   return forgeOf(forge) === 'github' ? 'GitHub' : 'GitLab';
@@ -74,4 +85,4 @@ function sansActionRapide(texte) {
   }).join('\n');
 }
 
-module.exports = { FORGES, forgeOf, clientFor, normalizeForge, isConfigured, label, refUrl, sansActionRapide, appartenanceGithub, infoJeton, gitlab, github };
+module.exports = { FORGES, forgeOf, clientFor, normalizeForge, isConfigured, label, refUrl, sondes, adresseDe, sansActionRapide, appartenanceGithub, infoJeton, gitlab, github };

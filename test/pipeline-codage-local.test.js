@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { startApp, makeRemoteRepo, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
+const { startApp, makeRemoteRepo, attendreServeur, waitForJobs, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
 const { ecran, doc, N, F, DEPART } = require('./helpers/pipeline-editeur');
 const { creerFauxAgent } = require('./helpers/faux-agent');
 
@@ -185,6 +185,35 @@ describe('Pipelines — « Codage hors dépôt »', () => {
     assert.deepEqual(local.lien, { genre: 'session_locale', id: local.ref_id });
     assert.deepEqual(erreurs, []);
     await page.close();
+  });
+
+  /* IL PART SEUL : l'agent écrit dans un dossier de l'utilisateur — même sans branche, c'est une écriture à consentir. Et
+     la MR qu'il ouvre ne relance pas son propre pipeline (une session hors dépôt ne porte pas de `pipeline_run_id`). */
+  test('déclenché par `mr.created` : refusé sans « Écritures autorisées », et la MR qu’il ouvre ne le relance pas', async () => {
+    const dessin = (depart, params) => ({ format: 1, formulaire: [], noeuds: [n('depart', 'declencheur.evenement', 0, depart), n('local', 'codage_local', 1, { prompt: 'Range', ...params })], fleches: fl(['depart', 'fait', 'local']) });
+    const sans = await app.api('POST', '/api/pipelines', { name: 'Hors dépôt auto sans', definition: dessin({ evenement: 'mr.created' }, { dossiers: [plat] }) });
+    assert.equal(sans.status, 200, JSON.stringify(sans.body));
+    const refus = await app.api('PUT', `/api/pipelines/${sans.body.uid}`, { enabled: true });
+    assert.equal(refus.status, 400, 'sans branche non plus : il écrit sur le poste');
+    assert.equal(refus.body.code, 'ECRITURES', JSON.stringify(refus.body));
+
+    const avec = await app.api('POST', '/api/pipelines', { name: 'Hors dépôt auto avec', definition: dessin({ evenement: 'mr.created', ecritures_autorisees: true, max_par_jour: 50, simultanes: 5 }, { dossiers: [connu.work], branche: 'pl/hors-depot-boucle', mr: true }) });
+    assert.equal((await app.api('PUT', `/api/pipelines/${avec.body.uid}`, { enabled: true })).status, 200);
+    const lancements = () => app.db.prepare('SELECT id FROM pipeline_run WHERE pipeline_uid = ? ORDER BY id').all(avec.body.uid);
+    // Une MR étrangère le fait partir une fois…
+    const etrangere = Number(app.db.prepare("INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, status, is_fork, updated_at) VALUES (?, 9001, 'autre', 'feature/autre', 'main', 'to_review', 0, ?)").run(repoId, new Date().toISOString()).lastInsertRowid);
+    // eslint-disable-next-line global-require
+    await require('../src/core/events').emit('mr.created', { mr_id: etrangere, iid: 9001, project: projet, title: 'autre' });
+    let v;
+    await attendreServeur(async () => { const l = lancements(); if (l.length < 1) return false; v = await lire(l[0].id); return v.etat !== 'en_cours'; }, 'le lancement déclenché se termine', 180000);
+    const local = v.passages.filter((x) => x.cle === 'local').pop();
+    assert.equal(local.issue, 'fait', JSON.stringify(local));
+    assert.ok(local.sorties.perimetre[0].mr_iid, 'il a ouvert sa MR — donc émis `mr.created`');
+    // …et sa propre MR ne le relance pas : toujours un seul lancement, une fois la file vide.
+    await waitForJobs(app.api);
+    assert.equal(lancements().length, 1, 'un seul lancement : la MR du nœud est reconnue comme la sienne');
+    await app.api('PUT', `/api/pipelines/${avec.body.uid}`, { enabled: false });
+    git(connu.work, ['checkout', 'main']);
   });
 
   test('echec : l’agent sort en code 1 — issue « échec », raison dite, « à toi » sans flèche', async () => {

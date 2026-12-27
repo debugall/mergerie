@@ -244,7 +244,8 @@ async function releverTour(cfg, { onLog = (m) => console.log(`[croisements] ${m}
         /* Une forge muette sur les commits ne prend pas une place du plafond à chaque tour : le refus
            est posé sur ce SHA, et le tour reprendra la liste quand la tête bougera. */
         bilan.commits.erreurs += 1;
-        empilees.poserCommits(mr.id, { sha: mr.current_sha, target: mr.target_branch, refused: 'error' });
+        // …sauf quand c'est le RÉSEAU qui a manqué (forge injoignable) : rien n'est posé, le tour du retour reprendra.
+        if (!(e && (e.reseau || e.code === 'FORGE_INJOIGNABLE'))) empilees.poserCommits(mr.id, { sha: mr.current_sha, target: mr.target_branch, refused: 'error' });
         onLog(`!${mr.iid} (${mr.project}) : commits non relevés — ${e.message}`);
       }
     }

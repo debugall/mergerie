@@ -25,6 +25,11 @@ const { readFileSafe, wrap } = require('../http');
 app.get('/api/notifications', wrap((req, res) => {
   res.json({ events: notify.since(req.query.after), latest: notify.latestId() });
 }));
+/* « Réessayer » du bandeau : sonder les forges maintenant, rendre leur état. */
+app.post('/api/forges/sonder', wrap(async (req, res) => {
+  const etats = await require('../lib/connectivite').sonderTout();
+  res.json({ forges: etats.map((e) => ({ nom: e.nom, hote: e.hote, etat: e.etat, depuis: e.depuis, code: e.code })) });
+}));
 app.get('/api/status', wrap((req, res) => {
   res.json({
     demo: process.env.MERGERIE_DEMO === '1', // mode démo : données fictives, bannière affichée
@@ -51,6 +56,8 @@ app.get('/api/status', wrap((req, res) => {
     /* La dernière découverte de MR de ce processus : l'onglet Reviews relance une découverte à
        l'ouverture quand elle date de plus d'un intervalle — sans attendre le prochain tour. */
     lastDiscoveryAt: require('../lib/decouverte').derniereDecouverteA(),
+    /* LES FORGES ET LEUR JOIGNABILITÉ (`core/joignable.js`) : le bandeau « GitLab injoignable — VPN déconnecté ? ». */
+    forges: require('../../core/joignable').tous().map((e) => ({ nom: e.nom, hote: e.hote, etat: e.etat, depuis: e.depuis, code: e.code })),
     job: require('../lib/verifications').verdictDuJob(jobs.currentJob()),
     running: jobs.isRunning(),
     // Objets en cours de traitement : le front marque la carte concernée (cf. P9).

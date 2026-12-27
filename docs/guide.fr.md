@@ -3554,6 +3554,27 @@ une barre « Modifications non enregistrées · Enregistrer · Annuler » suit d
 pendant le défilement ; sur un écran étroit, elle redevient une barre en haut. Les formulaires prennent la
 largeur de lecture, un champ numérique garde une largeur de nombre.
 
+<a id="forge-injoignable"></a>
+#### La forge derrière un VPN : quand elle est injoignable
+
+Si GitLab ou GitHub n'est accessible que par un VPN, tu peux lancer Mergerie avant de t'y connecter : rien
+n'attend la forge au démarrage, et rien n'est à cocher. Mergerie sonde chaque forge configurée au lancement,
+puis se tient à jour tout seul à chaque appel.
+
+- **Tu es prévenu.** Une bannière « GitLab injoignable — VPN déconnecté ? » reste en haut de l'écran tant que
+  la forge ne répond pas, avec un bouton **Réessayer**. Mergerie re-sonde de lui-même toutes les 20 secondes :
+  la bannière disparaît à la connexion.
+- **Rien ne se dérègle pendant ce temps.** Le rafraîchissement des merge requests est sauté — aucune n'est
+  tenue pour fermée, aucun repère n'est effacé. Pipelines horaires, sessions récurrentes et sessions
+  programmées sont **reportés** : leur créneau n'est pas consommé.
+- **Ce que tu lances à la main est refusé tout de suite**, avec un message qui nomme la forge — au lieu
+  d'attendre un délai réseau. Relance une fois connecté. Ce qui ne demande pas la forge (lire un rapport,
+  une session hors dépôt sans push, les notes) continue.
+- **Au retour**, une découverte part aussitôt, et chaque créneau reporté est joué **une fois** (un pipeline
+  horaire dans les douze heures qui suivent son heure ; au-delà, il attend le suivant).
+
+Les plugins reçoivent `forge.unreachable` et `forge.reachable`.
+
 #### Groupes de dépôts
 
 Vingt micro-services d'une même équipe partagent les mêmes règles de review, les mêmes commandes de
@@ -4675,8 +4696,9 @@ d'un dépôt suivi.
   dépôt suivi), avec sa base, sa branche, son commit et sa MR, sous la même forme qu'un Codage : Review,
   CI ?, Vérification, Convergence s'y branchent tels quels ; `resume` ; `dossiers` (une ligne par dossier :
   ce qu'il est devenu, et pourquoi il n'est pas dans le périmètre).
-- **Ce qu'il écrit ailleurs.** Avec une branche : il la pousse sur le remote du dossier et ouvre la merge
-  request demandée sur sa forge. Sans branche, rien ne quitte ton poste.
+- **Ce qu'il écrit ailleurs.** Toujours : l'agent écrit dans tes dossiers, hors des clones de Mergerie — un
+  pipeline qui part seul demande donc « Écritures autorisées ». Avec une branche, il la pousse sur le remote
+  du dossier et ouvre la merge request demandée ; sans branche, rien ne quitte ton poste.
 - **Issues.** `fait` : au moins un dossier est rattaché. `sans dépôt` : la session a fini, mais aucun
   dossier n'est rattaché — pas de branche, branche non poussée, ou remote inconnu de Mergerie ; le
   périmètre est vide, n'y relie qu'un nœud qui s'en passe (Sortie, Condition, Approbation). `échec` : un
