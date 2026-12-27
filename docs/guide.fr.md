@@ -32,6 +32,9 @@ données & sauvegarde et le modèle de sécurité. Pour une prise en main rapide
    fois pour se connecter) ou Copilot CLI (`npm i -g @github/copilot`, puis `copilot`). C'est ta
    souscription qui paie : Mergerie n'a ni clé ni quota à elle.
 2. **`npx mergerie`** — http://localhost:4319. L'onglet Reviews s'ouvre sur l'assistant de démarrage.
+   **Ctrl-C l'arrête** ; si un travail tourne encore (review, codage, vérification, job en attente), le
+   terminal le liste et demande « Arrêter quand même ? [o/N] » — Entrée seule vaut non, un second Ctrl-C
+   arrête sans confirmer. Lancé sans terminal (service, `kill`), il s'arrête sans rien demander.
    **Le plus court : son champ du haut.** Colle l'adresse d'une merge request (`…/-/merge_requests/12`,
    `…/pull/12`), d'un ticket (`…/browse/PROJ-12`) ou d'un dépôt : ce qui est reconnu s'affiche en une ligne, ce
    qui manque est demandé juste dessous — le jeton de la forge avec le lien de la page où le créer, ou l'e-mail et

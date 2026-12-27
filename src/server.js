@@ -63,6 +63,7 @@ const { app } = require('./app/app');
 const store = require('./data/store');
 const datasync = require('./data/datasync');
 const proc = require('./core/proc');
+const { creerArret, demanderClavier } = require('./core/arret');
 const approbation = require('./data/approbation');
 const identite = require('./core/identite');
 const configModule = require('./data/config');
@@ -209,12 +210,39 @@ const HOST_SHOWN = HOST === '0.0.0.0' ? 'localhost' : (HOST.includes(':') ? `[${
    tournent chacun dans leur propre groupe de processus (`proc.options`) : un Ctrl-C ne les
    atteint plus directement. Sans ce relais, arrêter Mergerie laissait un agent continuer
    d'écrire dans un clone, un `npm test` de tourner, sans plus personne pour les regarder. */
-for (const signal of ['SIGTERM', 'SIGINT']) {
-  process.once(signal, () => {
-    proc.tuerTout('SIGTERM');
-    setTimeout(() => { proc.tuerTout('SIGKILL'); process.exit(0); }, 500);
-  });
+let arretLance = false;
+function arreterTout() {
+  if (arretLance) return;
+  arretLance = true;
+  proc.tuerTout('SIGTERM');
+  setTimeout(() => { proc.tuerTout('SIGKILL'); process.exit(0); }, 500);
 }
+/* CE QUI TOURNE, dit en une ligne chacun : les jobs en cours (review, codage, vérification…), ceux qui attendent
+   leur tour, et — s'il n'y a aucun job — les processus lancés d'un écran (un push du dépôt local, un fetch). */
+function travauxEnCours() {
+  const lignes = jobs.runningJobs().map((j) => {
+    const cle = `job.kind.${j.kind}`;
+    const nom = t(cle);
+    return [nom === cle ? j.kind : nom, String(j.message || '').split('\n')[0].slice(0, 120)].filter(Boolean).join(' — ');
+  });
+  const attente = jobs.queueCount();
+  if (attente) lignes.push(t('job.arret.attente', { n: attente, count: attente }));
+  const vifs = proc.vivantsCount();
+  if (!lignes.length && vifs) lignes.push(t('job.arret.processus', { n: vifs, count: vifs }));
+  return lignes;
+}
+const surSignal = creerArret({
+  enCours: travauxEnCours,
+  arreter: arreterTout,
+  demander: () => demanderClavier(`${t('job.arret.question')} `),
+  interactif: () => !!(process.stdin.isTTY && process.stdout.isTTY),
+  dire: (quoi, lignes) => {
+    if (quoi === 'continue') { console.log(t('job.arret.continue')); return; }
+    console.log(`\n${t('job.arret.titre')}`);
+    for (const l of lignes) console.log(`  • ${l}`);
+  },
+});
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { surSignal(signal).catch(arreterTout); });
 
 /* EXPOSÉ SANS JETON, ON NE DÉMARRE PAS. Un avertissement dans la console ne protégeait
    personne : l'outil n'a pas de comptes, et quiconque joignait le port pilotait les agents du

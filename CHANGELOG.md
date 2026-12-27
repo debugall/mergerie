@@ -72,6 +72,8 @@ belongs in the guide (`docs/guide.*.md`).
   that nobody holds it) and lists, per person, open sessions, open merge requests and tickets left.
 
 ### Changed
+- **Ctrl-C asks before interrupting running work.** When a review, a coding session, a verification or a queued job
+  is in progress, the terminal lists it and asks “Stop anyway? [y/N]”; a second Ctrl-C stops without confirming.
 
 - **“Mark done” sits in the report’s action bar.** It was two clicks away in the “⋯” menu.
 - **Pipelines: finished runs sit under their pipeline.** The “Finished” section is gone: the “N finished” chip on a

@@ -30,6 +30,9 @@ security model. For a quick start, stay on the [README](../README.md).
    to sign in) or Copilot CLI (`npm i -g @github/copilot`, then `copilot`). Your subscription pays:
    Mergerie has no key and no quota of its own.
 2. **`npx mergerie`** — http://localhost:4319. The Reviews tab opens on the start-up assistant.
+   **Ctrl-C stops it**; if work is still running (review, coding, verification, a queued job), the terminal
+   lists it and asks “Stop anyway? [y/N]” — Enter alone means no, a second Ctrl-C stops without confirming.
+   Started without a terminal (service, `kill`), it stops without asking.
    **The shortest way: its top field.** Paste the address of a merge request (`…/-/merge_requests/12`,
    `…/pull/12`), a ticket (`…/browse/PROJ-12`) or a repository: what was recognised shows in one line, what is
    missing is asked right below — the forge token with the link to the page that creates it, or the Jira e-mail
