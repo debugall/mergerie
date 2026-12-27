@@ -9,6 +9,7 @@ module.exports = [
   declencheurs.evenement,
   declencheurs.ticket,
   require('./codage'),
+  require('./codage-local'),
   require('./review'),
   require('./convergence'),
   require('./verification'),

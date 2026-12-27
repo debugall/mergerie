@@ -75,6 +75,61 @@ PLED_CHAMPS.depots = {
   cabler: (x, el) => plEdDepotsRendre(x, el.querySelector('[data-depots]'), plEdClone(Array.isArray(x.v) ? x.v : []).map((l) => ({ depot: l.depot || '', base: l.base || '', head: l.head || '' }))),
 };
 
+/* ---------- dossiers : ceux des répertoires locaux de CE poste (Codage hors dépôt) ---------- */
+
+/* Tous les projets des répertoires locaux, `{ value: chemin absolu, label: « répertoire/projet » }`. La valeur est un
+   CHEMIN : le même que celui que reçoit une session hors dépôt. */
+const plEdNomDossier = (chemin) => String(chemin || '').split(/[\\/]/).filter(Boolean).slice(-2).join('/');
+async function plEdDossiersDuPoste() {
+  const out = [];
+  for (const r of await loadLocalRoots()) {
+    let projets = [];
+    try { projets = await localProjectsOf(r.id); } catch { /* répertoire illisible : aucun projet */ }
+    for (const p of projets) out.push({ value: p.path, label: `${r.label || plEdNomDossier(r.path).split('/').pop()}/${p.name}`, hint: p.git ? (p.branch || 'git') : '' });
+  }
+  return out;
+}
+function plEdDossiersRendre(x, boite, lignes) {
+  const off = !!x.off;
+  boite.innerHTML = `${lignes.map((l, k) => `<div class="pl-depot" data-row data-rang="${k}">
+      <div class="pl-depot-tete">${comboHtml('pl-dossier', { value: l, label: plEdNomDossier(l), ph: tr('pled.dossiers.chercher'), disabled: off, wrapClass: 'pl-combo' })}
+        <button type="button" class="pl-retirer" data-retirer="${k}" aria-label="${esc(tr('pled.dossiers.retirer', { nom: plEdNomDossier(l) || String(k + 1) }))}" title="${esc(tr('pled.dossiers.retirer', { nom: plEdNomDossier(l) || String(k + 1) }))}" ${x.off}>×</button></div>
+    </div>`).join('')}
+    <button type="button" class="btn btn-sm btn-ghost" data-ajouter-dossier ${x.off}>${esc(tr('pled.dossiers.ajouter'))}</button>
+    <p class="pl-champ-note">${esc(tr('pled.dossiers.note'))}</p>`;
+  const ecrire = () => plEdChampPoser(x.ed, x.cle, x.c, lignes.filter(Boolean), false);
+  wireCombo(boite, 'pl-dossier', async () => {
+    const pris = new Set(lignes);
+    const connus = await plEdDossiersDuPoste();
+    if (!connus.length) return [{ value: '', label: tr('pled.dossiers.aucun-repertoire') }];
+    return connus.map((d) => ({ ...d, hint: pris.has(d.value) ? tr('pled.dossiers.deja') : d.hint }));
+  });
+  boite.addEventListener('change', (e) => {
+    const row = e.target.closest('[data-row]');
+    if (!row || !e.target.matches('input[type="hidden"]')) return;
+    lignes[Number(row.dataset.rang)] = e.target.value;
+    ecrire();
+  });
+  boite.querySelector('[data-ajouter-dossier]').addEventListener('click', () => {
+    lignes.push('');
+    plEdDossiersReposer(x, boite, lignes);
+    const champ = boite.querySelector(`[data-rang="${lignes.length - 1}"] [data-combo="pl-dossier"]`);
+    if (champ) champ.focus();
+  });
+  for (const b of $$('[data-retirer]', boite)) {
+    b.addEventListener('click', () => { lignes.splice(Number(b.dataset.retirer), 1); plEdDossiersReposer(x, boite, lignes); ecrire(); });
+  }
+}
+function plEdDossiersReposer(x, boite, lignes) {
+  const neuf = boite.cloneNode(false);
+  boite.replaceWith(neuf);
+  plEdDossiersRendre(x, neuf, lignes);
+}
+PLED_CHAMPS.dossiers = {
+  html: () => '<div class="pl-depots" data-dossiers></div>',
+  cabler: (x, el) => plEdDossiersRendre(x, el.querySelector('[data-dossiers]'), (Array.isArray(x.v) ? x.v : []).map((p) => String(p || ''))),
+};
+
 /* ---------- vérificateurs : cochés, ordonnés, filtrés sans décocher ---------- */
 
 function plEdVerifsRendre(x, boite, connus, choisis) {

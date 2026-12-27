@@ -477,6 +477,12 @@ function prevenirJiraDuMerge(repo, mrId, cfg, now = new Date().toISOString()) {
    À l'INSERT, on reproduit l'enrichissement de discoverAll (projets liés par défaut,
    contexte Jira, journal) : sans lui, la MR de la session serait reviewée avec MOINS
    de contexte qu'une MR découverte — or ce sont ces notes qui pilotent la convergence. */
+/* L'ORIGINE d'une merge request telle que la forge la dit : 1 fork, 0 même projet, null quand la réponse ne le dit pas
+   (GitHub la rend normalisée en `is_fork`, GitLab par ses deux ids de projet). */
+function origineDe(m) {
+  if (m.is_fork === true || m.is_fork === false) return m.is_fork ? 1 : 0;
+  return m.source_project_id != null && m.target_project_id != null ? (m.source_project_id !== m.target_project_id ? 1 : 0) : null;
+}
 async function upsertMrFromApi(repoId, m) {
   const now = new Date().toISOString();
   const author = (m.author && (m.author.name || m.author.username)) || (typeof m.author === 'string' ? m.author : '') || '';
@@ -485,6 +491,7 @@ async function upsertMrFromApi(repoId, m) {
     db.prepare(`UPDATE mr SET title = ?, source_branch = ?, target_branch = ?, web_url = ?,
         current_sha = ?, gitlab_created_at = ?, author = ?, updated_at = ?, closed_seen = 0 WHERE id = ?`)
       .run(m.title, m.source_branch, m.target_branch, m.web_url, m.sha, m.created_at || null, author, now, existing.id);
+    db.prepare('UPDATE mr SET is_fork = COALESCE(?, is_fork) WHERE id = ?').run(origineDe(m), existing.id);
     return existing.id;
   }
   const info = db.prepare(`INSERT INTO mr
@@ -492,6 +499,9 @@ async function upsertMrFromApi(repoId, m) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'to_review', ?)`)
     .run(repoId, m.iid, m.title, m.source_branch, m.target_branch, m.web_url, m.sha, m.created_at || null, author, now);
   const id = info.lastInsertRowid;
+  /* Une MR que Mergerie vient d'ouvrir n'attend pas la découverte suivante pour que son origine soit connue : sans
+     elle, un nœud de pipeline branché derrière (« CI ? », « Branches à jour ») la refusait comme « d'origine inconnue ». */
+  db.prepare('UPDATE mr SET is_fork = ? WHERE id = ?').run(origineDe(m), id);
 
   const repo = db.prepare('SELECT project FROM repo WHERE id = ?').get(repoId);
   db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)')

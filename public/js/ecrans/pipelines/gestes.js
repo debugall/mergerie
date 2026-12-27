@@ -131,6 +131,7 @@ async function plAllerAuPipeline(uid) {
 }
 function plOuvrirLien(genre, id) {
   if (genre === 'session') return ouvrirSession(Number(id), 'code');
+  if (genre === 'session_locale') return ouvrirSession(Number(id), 'local');   // un Codage hors dépôt
   if (genre === 'mr') return navMrReport(Number(id));
   if (genre === 'verification') return openVerifyReport(Number(id));
   if (genre === 'merge') { navTab('git'); return showGitSub('merge'); }

@@ -4,6 +4,8 @@
    autre poste. Les ids sont résolus au lancement. */
 const db = require('../../db');
 const { t } = require('../../core/i18n');
+const path = require('node:path');
+const localrepos = require('../../git/localrepos');
 const { REF_SURE } = require('./valeurs');
 
 const cleDepot = (repo) => `${repo.forge || 'gitlab'}:${repo.project}`;
@@ -68,4 +70,18 @@ function branchesDuDepot(p) {
   return !!mr && mr.is_fork === 0;
 }
 
-module.exports = { cleDepot, depotParCle, verificateurParNom, perimetreDepuis, perimetreDeMr, mrDe, depot, branchesDuDepot };
+/* LES DOSSIERS D'UN « CODAGE HORS DÉPÔT » : un chemin absolu de CE poste, accepté seulement s'il est un projet d'un
+   répertoire local déclaré (Réglages → Dépôts) — un dessin importé ou partagé ne fait pas travailler un agent
+   n'importe où sur le disque. `chemin résolu -> libellé`. */
+function projetsDuPoste() {
+  const m = new Map();
+  for (const r of localrepos.roots()) {
+    let liste = [];
+    try { liste = localrepos.projects(r.id); } catch { /* répertoire illisible : aucun projet */ }
+    for (const p of liste) m.set(path.resolve(p.path), `${r.label || path.basename(r.path)}/${p.name}`);
+  }
+  return m;
+}
+const dossierConnu = (chemin) => typeof chemin === 'string' && !!chemin.trim() && projetsDuPoste().has(path.resolve(chemin.trim()));
+
+module.exports = { cleDepot, depotParCle, verificateurParNom, perimetreDepuis, perimetreDeMr, mrDe, depot, branchesDuDepot, projetsDuPoste, dossierConnu };

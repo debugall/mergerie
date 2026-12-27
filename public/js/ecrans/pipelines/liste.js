@@ -168,7 +168,7 @@ function plBoutonsAToi(run, a, { ouvrirLancement = true } = {}) {
   const actions = run.etat === 'arrete' ? (a.actions || []).filter((x) => x === 'rejouer') : (a.actions || []);
   for (const x of ['continuer', 'repondre', 'accorder', 'confirmer']) if (actions.includes(x)) out.push(b(x, true));
   for (const x of ['refuser', 'rejouer', 'passer']) if (actions.includes(x)) out.push(b(x, false));
-  if (a.lien && a.lien.id != null) out.push(`<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(a.lien.genre)}" data-id="${esc(String(a.lien.id))}">${esc(tr(`plui.lien.${['session', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(a.lien.genre) ? a.lien.genre : 'objet'}`))}</button>`);
+  if (a.lien && a.lien.id != null) out.push(`<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(a.lien.genre)}" data-id="${esc(String(a.lien.id))}">${esc(tr(`plui.lien.${['session', 'session_locale', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(a.lien.genre) ? a.lien.genre : 'objet'}`))}</button>`);
   if (ouvrirLancement) out.push(`<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lancement" data-run="${run.id}"${a.cle ? ` data-cle="${esc(a.cle)}"` : ''}>${esc(tr('plui.act.ouvrir-lancement'))}</button>`);
   return out.join('');
 }

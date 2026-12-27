@@ -4430,6 +4430,36 @@ merge request if you ask for it.
   returned keeps only the projects that succeeded; with no arrow, “Your turn”. An AI question or a plan
   to approve are not outcomes: the node waits on “Your turn”.
 
+<a id="pipelines-codage-local"></a>
+#### Out-of-repo coding
+
+An out-of-repo coding session: the AI works in **folders of your machine**, not in Mergerie's clones.
+With a branch, it commits, pushes, and opens the merge request if the folder is a clone of a tracked
+repository.
+
+- **When to use it.** To code where you already work: your clone, with its dependencies installed and
+  your uncommitted files. Or in a folder that is not a tracked repository.
+- **When not to use it.** For a pipeline that starts on its own for everyone, or on a branch nobody has
+  locally, use Coding: it works in Mergerie's clones and never touches your folders. A folder exists on
+  one machine only: a shared or imported pipeline naming a missing one is saved as a **draft** on the
+  colleague's machine, and says which.
+- **It needs.** One or more folders, picked from your local directories (Settings → Repositories — a
+  folder outside them is refused), and a prompt (variables allowed). Optional: a working branch (`{date}`
+  and `{timestamp}` allowed) — without it the agent writes in the folder and nothing is committed —, a
+  commit message, push, open the merge request, plan first, questions allowed.
+- **It returns.** `perimetre` — one repository per **attached** folder (branch pushed, remote recognised
+  as a tracked repository), with its base, branch, commit and MR, in the same shape as a Coding node's:
+  Review, CI?, Verification, Convergence plug into it as is; `resume`; `dossiers` (one line per folder:
+  what became of it, and why it is not in the scope).
+- **What it writes elsewhere.** With a branch: it pushes it to the folder's remote and opens the
+  requested merge request on its forge. Without a branch, nothing leaves your machine.
+- **Outcomes.** `done`: at least one folder is attached. `no repository`: the session ended, but no
+  folder is attached — no branch, branch not pushed, or remote unknown to Mergerie; the scope is empty,
+  only wire a node that does without one (Output, Condition, Approval). `failure`: a folder ended in
+  error (a branch requested in a folder without git, for instance), or the merge request could not be
+  opened; with no arrow, "Your turn". A question from the AI or a plan to validate are not outcomes: the
+  node waits on "Your turn", and you answer in Dev IA, on the session.
+
 <a id="pipelines-review"></a>
 #### Review
 

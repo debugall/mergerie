@@ -499,6 +499,25 @@ function ensureRepo(cfg, repo, onLog = () => {}) {
   return suite;
 }
 
+/* `origin` N'EST RÉÉCRIT QUE S'IL A CHANGÉ. Sérialiser `ensureRepo` ne suffisait pas : un `git push -u` de session écrit
+   lui aussi `.git/config` (le suivi de la branche), sans passer par là — et le `remote set-url` de la relecture des
+   retouches, en arrière-plan, butait sur son verrou (« could not lock config file … File exists »), mettant le projet
+   en erreur. Vu sur la CI, deux tests d'un coup. Lire l'adresse ne verrouille rien ; l'adresse ne change presque
+   jamais (un jeton ou un protocole modifié dans Réglages). Quand il faut vraiment l'écrire, on patiente sur le verrou. */
+async function poserOrigine(dir, url, opts = {}) {
+  try {
+    const { stdout } = await run('git', ['config', '--get', 'remote.origin.url'], { cwd: dir, okCodes: [1] });
+    if (String(stdout || '').trim() === url) return false;
+  } catch { /* illisible : on écrit */ }
+  for (let essai = 0; ; essai += 1) {
+    try { await run('git', ['remote', 'set-url', 'origin', url], { cwd: dir, ...opts }); return true; }   // eslint-disable-line no-await-in-loop
+    catch (e) {
+      if (essai >= 5 || !/could not lock config file/i.test(String(e && e.message))) throw e;
+      await new Promise((r) => { setTimeout(r, 120 * (essai + 1)); });   // eslint-disable-line no-await-in-loop
+    }
+  }
+}
+
 async function ensureRepoSeul(cfg, repo, onLog) {
   const dir = cloneDirFor(cfg, repo);
   const gitDir = path.join(dir, '.git');
@@ -510,7 +529,7 @@ async function ensureRepoSeul(cfg, repo, onLog) {
     // met à jour l'origin (au cas où le token/protocole a changé) puis fetch.
     // `--force` : un tag supprimé/recréé sur un autre SHA ferait sinon échouer le fetch
     // entier (« would clobber existing tag »). Le clone est un miroir : il suit le remote.
-    await run('git', ['remote', 'set-url', 'origin', url], { cwd: dir, onLog, redactSecrets: secrets });
+    await poserOrigine(dir, url, { onLog, redactSecrets: secrets });
     await run('git', [...tls, 'fetch', 'origin', '--prune', '--force'], { cwd: dir, onLog, redactSecrets: secrets });
   } else {
     onLog(`clone ${repo.project}`);

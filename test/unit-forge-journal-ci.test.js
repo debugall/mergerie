@@ -127,3 +127,26 @@ test('extraireEchecs : la ligne d’échec de chaque outil courant est reconnue,
     assert.equal(extraireEchecs(autour(ligne)).zones, 0, `pas un échec : « ${ligne} »`);
   }
 });
+
+/* Revue de sécurité : découper AVANT de masquer laissait sortir le corps d'une clé privée dont l'en-tête était hors de
+   la fenêtre gardée, et aucun plafond ne bornait un journal énorme. */
+test('extraireEchecs : masqué avant d’être découpé (clé privée à cheval sur une fenêtre, jeton), et borné', () => {
+  const corps = Array.from({ length: 40 }, (_, i) => `MIIEvQIBADANBgkqhkiG9w0BAQEFAASC${String(i).padStart(4, '0')}`).join('\n');
+  // L'en-tête de la clé est 30 lignes AVANT l'échec : hors de la fenêtre (3 lignes avant), son corps dedans.
+  const brut = `${'calme\n'.repeat(500)}-----BEGIN RSA PRIVATE KEY-----\n${corps.split('\n').slice(0, 30).join('\n')}\nnot ok 1 - total faux\n${corps.split('\n').slice(30).join('\n')}\n-----END RSA PRIVATE KEY-----\n`
+    + `jeton imprimé : jeton-secret-du-poste\n${'calme\n'.repeat(500)}`;
+  const r = extraireEchecs(brut, { masques: ['jeton-secret-du-poste'] });
+  assert.ok(!/MIIEvQIBADANBgkqhkiG9w0BAQEFAASC/.test(r.texte), 'aucune ligne du corps de la clé');
+  assert.ok(!r.texte.includes('jeton-secret-du-poste'));
+  // Une clé qui contient elle-même la marque d'échec : masquée en bloc, la zone montre le masque.
+  const dedans = extraireEchecs(`${'calme\n'.repeat(300)}AssertionError: avant\n-----BEGIN PRIVATE KEY-----\n${corps}\n-----END PRIVATE KEY-----\n${'calme\n'.repeat(300)}`);
+  assert.match(dedans.texte, /AssertionError: avant\n\[clé privée masquée\]/);
+  assert.ok(!/MIIEvQ/.test(dedans.texte));
+  // Quarante Mo : la tête et la queue sont lues, le milieu non — et vite.
+  const debut = Date.now();
+  const enorme = extraireEchecs(`not ok 1 - au début\n${'x'.repeat(99)}\n`.repeat(1) + `${'y'.repeat(99)}\n`.repeat(400000) + 'not ok 2 - à la fin\n');
+  assert.ok(Date.now() - debut < 5000, `${Date.now() - debut} ms`);
+  assert.match(enorme.texte, /not ok 1 - au début/);
+  assert.match(enorme.texte, /not ok 2 - à la fin$/);
+  assert.ok(enorme.lignes < 200000, 'le milieu n’a pas été découpé en lignes');
+});

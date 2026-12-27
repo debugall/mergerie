@@ -34,6 +34,9 @@ function referencesManquantes(definition) {
       const v = (n.params || {})[c.cle];
       if (v == null) continue;
       if (c.type === 'depots') for (const x of v) { if (!depots.depotParCle(x.repo_id != null ? x.repo_id : x.depot)) manque.push({ cle: n.cle, champ: c.cle, genre: 'depot', valeur: String(x.depot || x.repo_id) }); }
+      /* Un dossier vit sur UN poste : le dessin partagé ou importé qui en cite un absent d'ici s'enregistre en brouillon,
+         et le dit — plutôt que de partir et d'échouer. */
+      if (c.type === 'dossiers' && Array.isArray(v)) for (const p of v) { if (!depots.dossierConnu(p)) manque.push({ cle: n.cle, champ: c.cle, genre: 'dossier', valeur: String(p) }); }
       if (c.type === 'verificateurs') for (const nom of v) { if (!depots.verificateurParNom(nom)) manque.push({ cle: n.cle, champ: c.cle, genre: 'verificateur', valeur: String(nom) }); }
       if (c.type === 'profil' && v !== '' && !db.prepare('SELECT 1 FROM agent WHERE name = ? OR id = ?').get(String(v), Number(v) || -1)) manque.push({ cle: n.cle, champ: c.cle, genre: 'profil', valeur: String(v) });
     }

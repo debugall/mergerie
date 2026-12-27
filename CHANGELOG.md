@@ -18,6 +18,9 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Pipelines: an “Out-of-repo coding” node.** The AI works in folders of your machine (your own clones) instead of
+  Mergerie's; with a branch it commits, pushes and opens the merge request, and hands the repository, branch and
+  MR to the next node (Review, CI?, Verification). A folder attached to no tracked repository takes a “no repository” outcome.
 - **Pipelines: `{timestamp}` in a branch name**, next to `{date}`: the Unix second, so each run gets its own branch.
 - **Pipelines: “CI?” can hand a red branch to a Coding node.** A “Fix branch” field makes the red repository
   come out with the checked branch as base and that branch to work on, and `{{ci.journal}}` carries the failing passages
@@ -115,6 +118,10 @@ belongs in the guide (`docs/guide.*.md`).
   in English on the English page, in French on the French one.
 
 ### Fixed
+- **Pipelines: a merge request just opened by a node is no longer refused as “of unknown origin”** by a “CI?” or
+  “Branches up to date” node wired right behind it.
+- **A session project no longer fails on “could not lock config file”.** A background refresh of the clone could
+  collide with the session’s own push; the clone’s address is now rewritten only when it changed.
 - **Pipelines: long text fields of a node give room to write.** They grow with their content, and a height dragged by
   hand is kept when you come back to the node.
 - **A date in a branch name is no longer read as a Jira ticket.** `ci/fix-ci-2026-12-27` showed a “CI-2026” ticket on

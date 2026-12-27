@@ -85,17 +85,34 @@ const MARQUE_ECHEC = new RegExp([
   '\\berror TS\\d+', '\\berror\\[E\\d+\\]', ':\\d+:\\d+: (?:fatal )?error:',   // tsc, rustc, gcc / clang
   '\\b[A-Z]\\w*(?:Error|Exception)\\b', 'Traceback \\(most recent', '\\bpanic:', 'Segmentation fault', 'npm ERR!',   // exceptions de toute langue
 ].join('|'));
+// Huit Mo de tête, huit de queue ; au plus deux mille marques relevées (le budget n'en montre qu'une poignée).
+const MAX_EXTRAIT = 8 * 1024 * 1024, MARQUES_MAX = 2000;
 const PAS_UN_ECHEC = /^\s*(?:ok \d|# Subtest)/;
 /** @param {string} brut @param {{ masques?: string[], avant?: number, apres?: number, fin?: number, max?: number, repli?: number }} [opts] */
 function extraireEchecs(brut, { masques = [], avant = 3, apres = 22, fin = 25, max = 6000, repli = 120 } = {}) {
-  const lignes = String(brut == null ? '' : brut).replace(/^\uFEFF/, '').split('\n').map((l) => {
+  /* BORNÉ AVANT TOUTE PASSE, MASQUÉ AVANT TOUTE DÉCOUPE. Un journal de plusieurs centaines de Mo ne se découpe pas en
+     lignes : on en garde la tête et la queue (un échec est tôt ou tard, le milieu est le plus sacrifiable), et l'on
+     plafonne les marques relevées. Et un secret se masque sur le texte ENTIER : une fenêtre de quelques lignes
+     coupait un bloc de clé privée après son en-tête — le corps de la clé sortait alors sans rien qui le signale —
+     ou un jeton en deux. Ce qui suit ne découpe donc que du texte déjà masqué. */
+  const masquer = (part) => {
+    let m = part.replace(BLOC_CLE, '[clé privée masquée]').replace(FIN_CLE_ORPHELINE, '[clé privée masquée]');
+    for (const v of [...new Set(masques.filter((x) => typeof x === 'string' && x.length >= 8))].sort((a, b) => b.length - a.length)) m = m.split(v).join('[secret masqué]');
+    return m;
+  };
+  let entier = String(brut == null ? '' : brut).replace(/^\uFEFF/, '');
+  if (entier.length > 2 * MAX_EXTRAIT) {
+    const tete = entier.slice(0, MAX_EXTRAIT).replace(/\n[^\n]*$/, ''), queue = entier.slice(-MAX_EXTRAIT).replace(/^[^\n]*\n/, '');
+    entier = `${masquer(tete)}\n[… journal trop long : milieu non lu …]\n${masquer(queue)}`;
+  } else entier = masquer(entier);
+  const lignes = entier.split('\n').map((l) => {
     const parts = l.replace(/\r$/, '').split('\r');
     return (parts[parts.length - 1] || parts[0] || '').replace(ANSI, '').replace(SECTION, '').replace(HORODATAGE, '');
   });
   if (lignes.length && lignes[lignes.length - 1] === '') lignes.pop();
   const n = lignes.length;
   const touches = [];
-  for (let i = 0; i < n; i += 1) if (lignes[i].length < 2000 && MARQUE_ECHEC.test(lignes[i]) && !PAS_UN_ECHEC.test(lignes[i])) touches.push(i);
+  for (let i = 0; i < n && touches.length < MARQUES_MAX; i += 1) if (lignes[i].length < 2000 && MARQUE_ECHEC.test(lignes[i]) && !PAS_UN_ECHEC.test(lignes[i])) touches.push(i);
   const propre = (s) => nettoyerJournal(s, { masques }).texte;
   if (!touches.length) {
     const s = lignes.slice(-repli).join('\n');
@@ -110,7 +127,8 @@ function extraireEchecs(brut, { masques = [], avant = 3, apres = 22, fin = 25, m
   }
   // La fin est réservée ; le reste du budget va aux zones dans l'ordre du journal.
   const queue = zones.pop() || [0, n];
-  const texteDe = (/** @type {number[]} */ z) => lignes.slice(z[0], z[1]).join('\n');
+  // Les motifs de secrets (`expurger`) passent sur la zone ENTIÈRE, avant qu'on la raccourcisse.
+  const texteDe = (/** @type {number[]} */ z) => expurger(lignes.slice(z[0], z[1]).join('\n'));
   let finTexte = texteDe(queue);
   if (finTexte.length > max / 3) finTexte = finTexte.slice(-Math.floor(max / 3)).replace(/^[^\n]*\n/, '');
   let reste = max - finTexte.length;

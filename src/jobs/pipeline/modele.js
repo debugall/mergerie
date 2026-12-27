@@ -291,6 +291,8 @@ function valider(definition, { nom } = {}) {
       } else if (c.type === 'depots') {
         if (!Array.isArray(v) || v.some((x) => !x || !(x.depot || x.repo_id))) err('champ-depots', ou, { champ: c.cle });
         else for (const x of v) for (const k of ['base', 'head']) for (const vv of valeurs.variablesDe(x[k])) verifierVariable(n, vv, c.cle);
+      } else if (c.type === 'dossiers') {
+        if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !x.trim())) err('champ-dossiers', ou, { champ: c.cle });
       } else if (c.type === 'verificateurs') {
         if (!Array.isArray(v)) err('champ-liste', ou, { champ: c.cle });
       } else if (c.type === 'valeurs') {

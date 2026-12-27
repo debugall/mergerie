@@ -10,7 +10,7 @@
    qu'à la minute, et l'écran suit une réponse donnée ailleurs sans attendre. */
 
 const PL_RUN = { id: null, vue: null, editeur: null, sigDessin: '', sel: null, tour: null, sig: {}, journal: [], job: { id: null, apres: 0, encours: false }, seq: 0 };
-const PL_LIEN_REF = { task: 'session', verification: 'verification', mr: 'mr', git_merge: 'merge' };
+const PL_LIEN_REF = { task: 'session', local_task: 'session_locale', verification: 'verification', mr: 'mr', git_merge: 'merge' };
 
 const plHeure = (iso) => fmtHour(iso);
 const plDuree = (debut, fin) => { const a = Date.parse(debut); const b = fin ? Date.parse(fin) : Date.now(); return a ? fmtElapsed(Math.max(0, b - a)) : ''; };
@@ -89,7 +89,7 @@ function plRunNoeudHtml(run) {
     <p class="pl-run-meta muted">${esc(meta)}</p>
     ${p && p.raison ? `<p class="pl-raison">${esc(p.raison)}</p>` : ''}
     <div class="pl-actions pl-run-gestes">
-      ${lien ? `<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(lien.genre)}" data-id="${esc(String(lien.id))}">${esc(tr(`plui.lien.${['session', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(lien.genre) ? lien.genre : 'objet'}`))}</button>` : ''}
+      ${lien ? `<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(lien.genre)}" data-id="${esc(String(lien.id))}">${esc(tr(`plui.lien.${['session', 'session_locale', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(lien.genre) ? lien.genre : 'objet'}`))}</button>` : ''}
       ${p && ouvert && !actif ? `<button type="button" class="btn btn-sm" data-action="pl-rejouer" data-run="${run.id}" data-cle="${esc(cle)}">${esc(tr('plui.act.rejouer-noeud'))}</button>` : ''}
       ${p && ouvert && ['a_toi', 'echec', 'arrete'].includes(p.etat) ? `<button type="button" class="btn btn-sm" data-action="pl-passer" data-run="${run.id}" data-cle="${esc(cle)}">${esc(tr('plui.act.passer'))}</button>` : ''}
       ${jobId ? `<button type="button" class="btn btn-sm btn-ghost" data-action="pl-run-job" data-job="${jobId}">${esc(tr('plui.run.journal-job-ouvrir'))}</button>` : ''}

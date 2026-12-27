@@ -4654,6 +4654,36 @@ merge request si tu le demandes.
   ouverte ; le périmètre rendu ne garde que les projets qui ont abouti ; sans flèche, « À toi ». Une
   question de l'IA ou un plan à valider ne sont pas des issues : le nœud attend sur « À toi ».
 
+<a id="pipelines-codage-local"></a>
+#### Codage hors dépôt
+
+Une session de codage hors dépôt : l'IA travaille dans des **dossiers de ton poste**, pas dans les clones
+de Mergerie. Avec une branche, elle commite, pousse, et ouvre la merge request si le dossier est le clone
+d'un dépôt suivi.
+
+- **Quand l'utiliser.** Pour coder là où tu travailles déjà : ton clone, avec ses dépendances installées
+  et tes fichiers non commités. Ou dans un dossier qui n'est pas un dépôt suivi.
+- **Quand ne pas l'utiliser.** Pour un pipeline qui part seul chez tout le monde, ou sur une branche que
+  personne n'a en local, c'est Codage : il travaille dans les clones de Mergerie, sans toucher à tes
+  dossiers. Un dossier n'existe que sur un poste : un pipeline partagé ou importé qui en cite un absent
+  s'enregistre en **brouillon** chez le collègue, et dit lequel.
+- **Il lui faut.** Un ou plusieurs dossiers, pris dans tes répertoires locaux (Réglages → Dépôts — un
+  dossier hors de ces répertoires est refusé), et un prompt (variables admises). Facultatifs : une branche
+  de travail (`{date}` et `{timestamp}` admis) — sans elle l'agent écrit dans le dossier, rien n'est
+  commité —, un message de commit, pousser, ouvrir la merge request, plan d'abord, questions autorisées.
+- **Il rend.** `perimetre` — un dépôt par dossier **rattaché** (branche poussée, remote reconnu comme un
+  dépôt suivi), avec sa base, sa branche, son commit et sa MR, sous la même forme qu'un Codage : Review,
+  CI ?, Vérification, Convergence s'y branchent tels quels ; `resume` ; `dossiers` (une ligne par dossier :
+  ce qu'il est devenu, et pourquoi il n'est pas dans le périmètre).
+- **Ce qu'il écrit ailleurs.** Avec une branche : il la pousse sur le remote du dossier et ouvre la merge
+  request demandée sur sa forge. Sans branche, rien ne quitte ton poste.
+- **Issues.** `fait` : au moins un dossier est rattaché. `sans dépôt` : la session a fini, mais aucun
+  dossier n'est rattaché — pas de branche, branche non poussée, ou remote inconnu de Mergerie ; le
+  périmètre est vide, n'y relie qu'un nœud qui s'en passe (Sortie, Condition, Approbation). `échec` : un
+  dossier a fini en erreur (une branche demandée dans un dossier sans git, par exemple), ou la merge
+  request n'a pas pu être ouverte ; sans flèche, « À toi ». Une question de l'IA ou un plan à valider ne
+  sont pas des issues : le nœud attend sur « À toi », et l'on répond dans Dev IA, sur la session.
+
 <a id="pipelines-review"></a>
 #### Review
 

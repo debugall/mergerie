@@ -34,7 +34,7 @@ describe('Pipelines — CRUD par l’API et données', () => {
     assert.equal(r.status, 200);
     const types = r.body.types.map((x) => x.type);
     for (const attendu of ['declencheur.manuel', 'declencheur.horaire', 'declencheur.evenement', 'declencheur.ticket', 'codage', 'review', 'convergence',
-      'verification', 'diagnostic', 'tests', 'agent', 'git', 'merge_request', 'jira', 'sortie', 'condition', 'approbation', 'a_jour', 'ci', 'pour_chaque']) {
+      'codage_local', 'verification', 'diagnostic', 'tests', 'agent', 'git', 'merge_request', 'jira', 'sortie', 'condition', 'approbation', 'a_jour', 'ci', 'pour_chaque']) {
       assert.ok(types.includes(attendu), attendu);
     }
     assert.equal(types.some((x) => x.startsWith('test.')), false, 'aucun nœud de test n’est publié');
