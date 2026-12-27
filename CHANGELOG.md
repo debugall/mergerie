@@ -21,6 +21,9 @@ belongs in the guide (`docs/guide.*.md`).
 
 - **The brief opens on what happened to your merge requests.** New comments, approvals, a failing CI, a merge by
   someone else: each stays at the top of the brief until you have seen it. Nothing is announced on the first reading.
+- **“Fixed before the merge” in the brief.** The merge requests merged this week on which the review found a
+  blocking or major defect that was then fixed — only fixes the following review verified in the code. The news of
+  your own merge request merged by someone else says it too.
 - **“Waiting on you” in the brief.** The merge requests where your review is requested and that you have not
   approved, oldest first; the two oldest also show in “To do now”.
 - **A first result from one pasted address.** The start-up assistant opens on a single field: paste a merge request,

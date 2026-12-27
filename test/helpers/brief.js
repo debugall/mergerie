@@ -4,7 +4,7 @@
    helper pose les deux préférences, comme un utilisateur qui les aurait choisies. À appeler après
    le premier `page.goto` (le stockage local appartient à l'origine). */
 const SECTIONS_BRIEF = ['reminders', 'todos', 'sessions', 'verifications', 'drafts', 'followups', 'pending',
-  'git', 'agents', 'waiting', 'fresh', 'stale', 'overlaps', 'no-tests', 'new-deps', 'ready', 'cleanup', 'activity'];
+  'git', 'agents', 'waiting', 'fresh', 'stale', 'overlaps', 'no-tests', 'new-deps', 'ready', 'cleanup', 'gains', 'activity'];
 
 async function briefToutDeplie(page, autres = []) {
   await page.evaluate((cles) => {

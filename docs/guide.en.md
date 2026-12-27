@@ -2014,6 +2014,20 @@ request of the brief. This block is about you whether the filter is on *Mine* or
 age shown is the merge request's, not the review request's; and on GitLab you stay “requested” until you
 approve, even after leaving comments.
 
+**Fixed before the merge.** A section lists the merge requests **merged in the last seven days** on which the
+review found a defect that was then fixed: `!208 — Redis cache on the catalogue · 1 blocking defect, 1 major
+defect · merged 2 days ago`. A click opens the report, where resolved findings read one by one. When your own
+merge request is merged by someone else, the news says it too: “Merged by Paul — the review got 1 blocking defect
+fixed”. The count is deliberately strict:
+- only **resolved** findings, hence a fix verified in git by the following review — never a finding that is
+  merely “gone”;
+- only **blocking** and **major** ones;
+- only what a review made **before the merge** established;
+- neither a finding that came back and is still open at the last review, nor one rejected by hand.
+
+It therefore takes at least **two reviews before the merge**: a review never run again after the fixes cannot
+claim anything. A week with nothing does not show the section. *Mine* filters it like the rest.
+
 **Mine or the whole team.** When your account is known on the forge (the GitLab or GitHub token gives it),
 two chips under the date: **Mine** (the default) keeps, for fresh merge requests and those that overlap,
 have no tests or add dependencies, only the ones you **authored, were asked to review or are assigned to**;

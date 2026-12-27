@@ -2853,6 +2853,24 @@ function semerLive() {
   const nouvelle = db.prepare('INSERT INTO mr_nouvelle (mr_id, genre, qui, n, at) VALUES (?, ?, ?, ?, ?)');
   [['remarque', 'lina, karim', 3, 0.05], ['approuvee', 'sofia', 1, 0.2], ['ci_rouge', '', 1, 0.4]]
     .forEach(([genre, qui, combien, jours], i) => { if (miennes[i]) nouvelle.run(miennes[i].id, genre, qui, combien, at(jours)); });
+  /* CE QUE LA REVIEW A FAIT GAGNER (`review/gain.js`) : une merge request mergée dont deux défauts relevés à la
+     première passe ont été corrigés avant le merge — son rapport le dit en tête. Une seconde passe, une heure
+     avant le merge, les marque résolus. */
+  const gagnee = db.prepare(`SELECT mr.id, mr.merged_at FROM mr WHERE mr.merged_at IS NOT NULL AND mr.iid = 208
+    AND EXISTS (SELECT 1 FROM review_version rv WHERE rv.mr_id = mr.id AND rv.version = 1)
+    AND NOT EXISTS (SELECT 1 FROM review_version rv WHERE rv.mr_id = mr.id AND rv.version = 2)`).get();
+  if (gagnee) {
+    const avantMerge = new Date(Date.parse(gagnee.merged_at) - 3600 * 1000).toISOString();
+    db.prepare(`INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, n_new, n_persistent, n_resolved, n_disappeared)
+      SELECT mr_id, 2, md_path, note_value, reviewed_sha, kind, ?, 0, 0, 2, 0 FROM review_version WHERE mr_id = ? AND version = 1`).run(avantMerge, gagnee.id);
+    const pose = db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)');
+    [['blocker', 'src/catalogue/cache.js', 31, 'clé de cache sans le pays : un client lit le catalogue d’un autre pays'],
+      ['major', 'src/catalogue/cache.js', 58, 'aucune expiration : un prix modifié reste servi depuis le cache']]
+      .forEach(([sev, fichier, ligne, titre], i) => {
+        pose.run(gagnee.id, 1, `demo-gain-${i}`, fichier, ligne, sev, titre, 'new', avantMerge);
+        pose.run(gagnee.id, 2, `demo-gain-${i}`, fichier, ligne, sev, titre, 'resolved', avantMerge);
+      });
+  }
   /* La durée de chaque review, affichée au-dessus du rapport : de 40 s à 8 min environ, stable d'un semis à l'autre. */
   for (const v of db.prepare('SELECT id FROM review_version').all()) {
     db.prepare('UPDATE review_version SET duration_ms = ? WHERE id = ?').run(40000 + ((v.id * 7919) % 440000), v.id);

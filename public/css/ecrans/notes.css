@@ -40,6 +40,7 @@
 .brief-news { padding: 12px 14px 6px; border: 1px solid var(--line); border-left: 3px solid var(--purple);
   border-radius: var(--r-md); background: var(--panel); margin-bottom: 14px; }
 .brief-news h3 .btn { font-weight: 400; }
+.tag.brief-gain { color: var(--green); border-color: var(--green); }
 .brief-now-calme { display: flex; align-items: center; gap: 8px; margin: 0 0 18px; }
 .brief-reste { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; }
 .brief-reste-titre { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }

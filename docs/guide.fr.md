@@ -2111,6 +2111,20 @@ s'écarte comme toute merge request du brief. Ce bloc parle de toi que le filtre
 *Toute l'équipe*. Deux limites : l'âge affiché est celui de la merge request, pas de la demande de relecture ; et
 sur GitLab, tu restes « demandé » tant que tu n'as pas approuvé, même après avoir laissé des remarques.
 
+**Corrigé avant le merge.** Une section liste les merge requests **mergées depuis sept jours** sur lesquelles
+la review a relevé un défaut ensuite corrigé : `!208 — Cache Redis sur le catalogue · 1 défaut bloquant, 1 défaut
+majeur · mergée il y a 2 jours`. Un clic ouvre le rapport, où les constats résolus se lisent un par un. Quand ta
+propre merge request est mergée par un autre, la nouvelle le dit aussi : « Mergée par Paul — la review a fait
+corriger 1 défaut bloquant ». Le compte est volontairement serré :
+- seulement les constats **résolus**, donc une correction vérifiée dans git par la review suivante — jamais un
+  constat « disparu » ;
+- seulement les **bloquants** et les **majeurs** ;
+- seulement ce qu'une review faite **avant le merge** a établi ;
+- ni un constat revenu ensuite et encore ouvert à la dernière review, ni un constat rejeté à la main.
+
+Il faut donc au moins **deux reviews avant le merge** : une review jamais relancée après les corrections ne peut
+rien affirmer. Une semaine sans rien n'affiche pas la section. *Les miennes* la filtre comme le reste.
+
 **Les miennes ou toute l'équipe.** Quand ton compte est connu sur la forge (le jeton GitLab ou GitHub
 le donne), deux puces sous la date : **Les miennes** (le défaut) ne garde, pour les MR fraîches, celles
 qui se croisent, sans test ou qui ajoutent des dépendances, que celles dont tu es **l'auteur, le relecteur

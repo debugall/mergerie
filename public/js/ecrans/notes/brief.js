@@ -152,6 +152,15 @@ const BRIEF_LIGNES = {
       ${x.web_url ? `<a class="btn btn-sm" href="${esc(safeUrl(x.web_url))}" target="_blank" rel="noopener noreferrer" data-brief-news-lien="${x.mr_id}">${svgIco('external')}<span>${esc(tr('notes.brief.news.forge'))}</span></a>` : ''}
       <button type="button" class="btn btn-icon btn-sm brief-hide" data-brief-news-vu="${x.id}" title="${esc(tr('notes.brief.news.seen'))}" aria-label="${esc(tr('notes.brief.news.seen'))}"><svg class="ico ico-sm"><use href="#i-check"/></svg></button>
     </div>`,
+  /* CORRIGÉ AVANT LE MERGE : une merge request mergée cette semaine, et ce que la review y a fait corriger. Clic :
+     son rapport, où les constats résolus se lisent un par un. */
+  gain: (m) => `<div class="brief-item brief-clickable" data-brief-mr="${m.id}" data-brief-gain="${m.id}">
+      <div class="brief-item-main">
+        <div class="brief-item-title">!${esc(m.iid)} — ${esc(m.title || '')}</div>
+        <div class="meta">${esc(m.project)} · <span class="tag brief-gain">${esc(briefGainTexte(m))}</span>${m.merged_at ? ` · ${esc(tr('notes.brief.gains.merged', { age: depuis(m.merged_at) }))}` : ''}</div>
+      </div>
+      ${briefHideBtn('mr', m.id)}
+    </div>`,
   stale: (m) => `<div class="brief-item brief-clickable" data-brief-mr="${m.id}">
       <div class="brief-item-main">
         <div class="brief-item-title">!${m.iid} — ${esc(m.title || '')}</div>
@@ -254,13 +263,25 @@ const BRIEF_LIGNES = {
     </div>`),
 };
 
+/* « 1 défaut bloquant, 1 défaut majeur » : ce que la review a fait corriger avant le merge (`review/gain.js`). */
+function briefGainTexte(g) {
+  return [
+    g.blocker ? tr('review.gain.blocker', { n: g.blocker, count: g.blocker }) : '',
+    g.major ? tr('review.gain.major', { n: g.major, count: g.major }) : '',
+  ].filter(Boolean).join(', ');
+}
+
 /* Ce qu'une nouvelle dit, en une phrase. Le nom manque quand la forge ne l'a pas donné : la phrase s'en passe. */
 function briefNouvelleTexte(x) {
   const qui = String(x.qui || '').trim();
   const n = Number(x.n) || 1;
   if (x.genre === 'remarque') return qui ? tr('notes.brief.news.remarque', { n, count: n, who: qui }) : tr('notes.brief.news.remarque.anonyme', { n, count: n });
   if (x.genre === 'approuvee') return tr('notes.brief.news.approuvee', { who: qui });
-  if (x.genre === 'mergee' || x.genre === 'fermee') return qui ? tr(`notes.brief.news.${x.genre}.par`, { who: qui }) : tr(`notes.brief.news.${x.genre}`);
+  if (x.genre === 'mergee' || x.genre === 'fermee') {
+    const base = qui ? tr(`notes.brief.news.${x.genre}.par`, { who: qui }) : tr(`notes.brief.news.${x.genre}`);
+    // Mergée : ce que la review y a fait corriger avant, quand il y a quelque chose à dire.
+    return x.gain && briefGainTexte(x.gain) ? `${base} — ${tr('notes.brief.news.gain', { what: briefGainTexte(x.gain) })}` : base;
+  }
   return tr(`notes.brief.news.${x.genre === 'ci_rouge' ? 'ci-rouge' : 'ci-verte'}`);
 }
 
@@ -351,6 +372,7 @@ function renderBrief(d) {
     briefSection(tr('notes.brief.sec.new-deps'), liste(d.new_deps, BRIEF_LIGNES.deps), { icon: 'inbox', hint: tr('notes.brief.new-deps.hint'), key: 'new-deps', n: n(d.new_deps) }),
     briefSection(tr('notes.brief.sec.ready'), pretes ? BRIEF_LIGNES.ready({ n: pretes, seuil: d.ready_threshold }) : '', { icon: 'merge', key: 'ready', n: pretes }),
     briefSection(tr('notes.brief.sec.cleanup'), branches, { icon: 'branch', key: 'cleanup', n: branches ? brMergees.total : 0 }),
+    briefSection(tr('notes.brief.sec.gains'), liste(d.gains, BRIEF_LIGNES.gain), { icon: 'check', hint: tr('notes.brief.gains.hint'), key: 'gains', n: n(d.gains) }),
     briefSection(tr('notes.brief.sec.activity'), activite, { icon: 'chart', key: 'activity' }),
     // Les sections des plugins, après celles du cœur.
     pluginsBriefSections(d, cachees),

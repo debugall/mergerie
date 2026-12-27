@@ -22,6 +22,7 @@ const testsTouches = require('../review/tests-touches');
 const dependances = require('../review/dependances');
 const { getConfig } = require('../data/config');
 const nouvelles = require('./nouvelles');
+const gainReview = require('../review/gain');
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
 
@@ -465,10 +466,22 @@ function construireSections({ maintenant, staleDays, seuilPret, moi, identite, l
   /* DU NOUVEAU SUR MES MERGE REQUESTS : ce que la découverte a relevé et que je n'ai pas encore vu. Pas pour la
      pastille de l'en-tête, qui ne lit que « À faire maintenant ». */
   const nouv = leger ? { items: [], total: 0 } : nouvelles.lire(MAX_PAR_SECTION);
+  /* Une merge request À MOI mergée par un autre : la nouvelle dit aussi ce que la review y a fait corriger. */
+  for (const x of nouv.items) {
+    if (x.genre !== 'mergee') continue;
+    const g = gainReview.corrigesAvantMerge(x.mr_id);
+    if (g) x.gain = { blocker: g.blocker, major: g.major };
+  }
+  /* CORRIGÉ AVANT LE MERGE, CETTE SEMAINE (`review/gain.js`) : les merge requests mergées depuis sept jours où la
+     review a relevé un défaut bloquant ou majeur ensuite corrigé. C'est ce que l'outil a fait gagner, dit à qui ne
+     va pas le chercher ; « les miennes » le filtre comme le reste. Absent quand il n'y a rien : pas de ligne à zéro. */
+  const gains = leger ? [] : garder(garderMiennes(
+    gainReview.recents(new Date(maintenant.getTime() - 7 * JOUR_MS).toISOString(), budget('mr') + (mienne ? 50 : 0)), (m) => [m.id]), 'mr', (m) => m.id);
   return {
     date: maintenant.toISOString(),
     news: nouv.items,
     news_total: nouv.total,
+    gains,
     waiting: attendues.slice(0, MAX_PAR_SECTION),
     waiting_total: attendues.length,
     reminders: sans(rappels(maintenant), 'todo', (t) => t.id),
