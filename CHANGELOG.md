@@ -65,6 +65,7 @@ belongs in the guide (`docs/guide.*.md`).
 
 ### Changed
 
+- **“Mark done” sits in the report’s action bar.** It was two clicks away in the “⋯” menu.
 - **Pipelines: finished runs sit under their pipeline.** The “Finished” section is gone: the “N finished” chip on a
   pipeline's line unfolds its last ten runs, and “History” at the top of the list opens them all.
 - **Pipelines: an action shows at the click.** Answering a “Your turn”, stopping a run or launching one changes the

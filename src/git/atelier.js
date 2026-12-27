@@ -62,23 +62,59 @@ const ENV_ATELIER = { GIT_CONFIG_COUNT: '0', GIT_LITERAL_PATHSPECS: '1' };
    le terminal et l'éditeur. On PROLONGE donc la commande que git aurait utilisée, au lieu de la remplacer. Lue
    seulement pour les commandes qui joignent un distant : un `git config` de plus par `status` se paierait. */
 const RESEAU = new Set(['push', 'fetch', 'pull', 'ls-remote', 'clone', 'submodule', 'remote']);
-const sshSansInvite = (configuree) => `${String(configuree || '').trim() || 'ssh'} -o BatchMode=yes`;
+/* MAIS PAS N'IMPORTE QUELLE COMMANDE. Le `.git/config` d'un dossier n'est pas forcément écrit par son propriétaire
+   (une archive décompressée, un dossier copié) : c'est pour cela que `git.run` coupe déjà hooks et pilotes de diff.
+   Une valeur posée au niveau global ou système est celle de l'utilisateur : prise telle quelle. Une valeur du
+   DÉPÔT n'est acceptée que sous sa forme utile — `ssh` avec une clé (`-i`), un port (`-p`), `IdentitiesOnly`,
+   `-4`/`-6` — et reconstruite entre apostrophes ; tout le reste (`ProxyCommand`, un autre programme, un caractère du
+   shell) est ignoré, et l'échec qui suit le dit. */
+function sshDuDepot(valeur) {
+  const v = String(valeur || '').trim();
+  if (!/^[\w./~@:+=, -]+$/.test(v)) return null;
+  const mots = v.split(/\s+/);
+  if (mots.shift() !== 'ssh') return null;
+  const out = ['ssh'];
+  while (mots.length) {
+    const m = mots.shift();
+    if (m === '-4' || m === '-6') out.push(m);
+    else if (m === '-i' && mots.length && !mots[0].startsWith('-')) out.push('-i', `'${mots.shift()}'`);
+    else if (m === '-p' && /^\d{1,5}$/.test(mots[0] || '')) out.push('-p', mots.shift());
+    else if (m === '-o' && /^IdentitiesOnly=(yes|no)$/i.test(mots[0] || '')) out.push('-o', mots.shift());
+    else return null;
+  }
+  return out.join(' ');
+}
+async function commandeSsh(dir, env) {
+  let sortie = '';
+  /* `-z` : portée et valeur séparées par un octet NUL, qu'une valeur ne peut pas contenir. En texte, une valeur du
+     dépôt écrite sur deux lignes (« x », puis « global<tab>commande ») se faisait passer pour une valeur globale. */
+  try { sortie = (await git.run('git', ['config', '-z', '--show-scope', '--get', 'core.sshCommand'], { cwd: dir, okCodes: [0, 1], env })).stdout; } catch { sortie = ''; }
+  const [portee, valeur = ''] = String(sortie).split('\0');
+  if (!portee) return { commande: 'ssh', ignoree: false };
+  if (portee === 'global' || portee === 'system') return { commande: valeur.trim() || 'ssh', ignoree: false };
+  const sure = /[\r\n\t]/.test(valeur) ? null : sshDuDepot(valeur);
+  return { commande: sure || 'ssh', ignoree: !sure };
+}
 async function g(dir, args, opts = {}) {
   const env = { ...ENV_ATELIER, ...(opts.env || {}) };
+  let ignoree = false;
   if (!process.env.GIT_SSH_COMMAND) {
-    let configuree = '';
-    if (args.some((a) => RESEAU.has(String(a)))) {
-      try { configuree = (await git.run('git', ['config', '--get', 'core.sshCommand'], { cwd: dir, okCodes: [0, 1], env })).stdout; } catch { configuree = ''; }
-    }
-    env.GIT_SSH_COMMAND = sshSansInvite(configuree);
+    let commande = 'ssh';
+    if (args.some((a) => RESEAU.has(String(a)))) ({ commande, ignoree } = await commandeSsh(dir, env));
+    env.GIT_SSH_COMMAND = `${commande} -o BatchMode=yes`;
   }
-  return git.run('git', args, { cwd: dir, okCodes: opts.okCodes, env });
+  try { return await git.run('git', args, { cwd: dir, okCodes: opts.okCodes, env }); } catch (e) {
+    // La commande du dépôt a été écartée : si le distant refuse, c'est la première chose à savoir.
+    if (ignoree && e && e.message) e.message = `${e.message}\n${t('err.atelier.ssh-ignoree')}`;
+    throw e;
+  }
 }
-/* Les dernières lignes utiles d'une erreur git, sans la commande que `git.run` met en tête. QUATRE, pas trois : un
+/* Les dernières lignes utiles d'une erreur git, sans la commande que `git.run` met en tête. CINQ, pas trois : un
    refus ssh tient en quatre lignes et la cause est la première (« Permission denied (publickey) ») — à trois, il
-   ne restait que la phrase générique de git, qui ne dit pas quoi corriger. */
+   ne restait que la phrase générique de git, qui ne dit pas quoi corriger ; la cinquième est notre note quand la
+   commande ssh du dépôt a été écartée. */
 const raison = (e) => String((e && e.message) || e).split('\n').map((l) => l.trim())
-  .filter((l) => l && !/^(hint|astuce)\s*:/i.test(l)).slice(-4).join(' ').slice(0, 400);
+  .filter((l) => l && !/^(hint|astuce)\s*:/i.test(l)).slice(-5).join(' ').slice(0, 600);
 
 /* Une opération à la fois PAR DÉPÔT : deux clics rapprochés lanceraient deux git sur le même
    index, et le second échouerait sur `index.lock` avec un message incompréhensible. */
