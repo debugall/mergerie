@@ -27,7 +27,7 @@ const FORGE = `http://localhost:${PORT_FORGE}`;
 const PROJET = 'boutique/facturation';
 const BRANCHE = 'feature/FACT-471-remise-fidelite';
 const TICKET = 'FACT-482';
-const JETON = 'glpat-Zk3vQ8mN2xR7tLw5YbA1';
+const JETON = 'glpat-jeton-de-demonstration';
 
 const envGit = {
   GIT_AUTHOR_NAME: 'Claire', GIT_AUTHOR_EMAIL: 'claire@boutique.test',
