@@ -117,11 +117,15 @@ function produitPar(uid, nom, payload) {
     // Une MR ouverte, reviewée ou convergée par un nœud de ce pipeline.
     const mr = db.prepare('SELECT * FROM mr WHERE id = ?').get(payload.mr_id);
     if (!mr) return false;
+    /* PAR SA BRANCHE, seulement une MR DU MÊME PROJET (`is_fork === 0`) et tant que la session n'a pas encore sa MR :
+       un fork peut nommer sa branche comme celle d'une session — sa merge request passerait pour celle du pipeline,
+       et l'événement serait avalé. */
+    const memeProjet = mr.is_fork === 0 ? 1 : 0;
     const session = db.prepare(`SELECT t.pipeline_run_id FROM task_target tt JOIN task t ON t.id = tt.task_id
-      WHERE tt.repo_id = ? AND (tt.mr_iid = ? OR tt.branch = ?) AND t.pipeline_run_id IS NOT NULL ORDER BY t.id DESC LIMIT 1`).get(mr.repo_id, mr.iid, mr.source_branch);
+      WHERE tt.repo_id = ? AND (tt.mr_iid = ? OR (tt.mr_iid IS NULL AND tt.branch = ? AND ? = 1)) AND t.pipeline_run_id IS NOT NULL ORDER BY t.id DESC LIMIT 1`).get(mr.repo_id, mr.iid, mr.source_branch, memeProjet);
     if (session && duPipeline(session.pipeline_run_id)) return true;
     // …ou par un dossier d'une session hors dépôt de ce pipeline : par sa MR, ou par sa branche (la MR peut naître après).
-    const dossiers = db.prepare('SELECT DISTINCT task_id FROM local_task_dir WHERE repo_id = ? AND (mr_iid = ? OR branch = ?)').all(mr.repo_id, mr.iid, mr.source_branch);
+    const dossiers = db.prepare('SELECT DISTINCT task_id FROM local_task_dir WHERE repo_id = ? AND (mr_iid = ? OR (mr_iid IS NULL AND branch = ? AND ? = 1))').all(mr.repo_id, mr.iid, mr.source_branch, memeProjet);
     if (dossiers.some((d) => parSessionLocale(d.task_id))) return true;
     const passage = db.prepare(`SELECT n.run_id FROM pipeline_run_node n JOIN pipeline_run r ON r.id = n.run_id
       WHERE r.pipeline_uid = ? AND n.ref_kind = 'mr' AND n.ref_id = ? ORDER BY n.id DESC LIMIT 1`).get(uid, mr.id);
