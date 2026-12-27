@@ -5451,6 +5451,15 @@ the sessions, the verification worktrees, the tickets, the notes, the data repos
 folder weigh; “Clean up now” runs the daily pass right away — behind a confirmation, since what it deletes
 (old job logs, slimmed merge requests, compacted clones) does not come back — and says what left.
 
+**Slow spots and repeated gestures.** Right below, “Show slow spots and repeated gestures” shows two tables over
+seven days: the ten actions that make you wait the most (average time between the click and the display, server
+answer included; at least three measures, and the average turns amber above one second), and the actions made
+more than ten times in a single day, with the number of clicks it took to reach them from the moment you entered
+the screen. It is the list of what deserves to be made faster or shorter. The record **never leaves the
+machine**: it is neither shared with the team nor sent anywhere. It keeps daily totals only, by screen and by
+action — an action is the name of a button, never a merge request title or typed text — for thirty days; “Clear
+the record” empties it at once.
+
 To run tests without touching your database: `MERGERIE_DATA_DIR=/tmp/my-test npm start`.
 
 ## Security

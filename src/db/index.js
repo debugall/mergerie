@@ -57,6 +57,7 @@ const TRANCHES = [
   '42-fil-session',
   '43-nouvelles-mr',
   '44-equipe',
+  '45-mesures',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
 require('./schema/17-store').poserDeclencheursTardifs();

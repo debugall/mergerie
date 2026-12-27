@@ -427,6 +427,16 @@
                 <div id="diskUsage" hidden></div>
                 <p id="retentionBilan" class="field-note" hidden></p>
             </div>
+            <!-- OÙ L'INTERFACE FAIT ATTENDRE, QUELS GESTES SE RÉPÈTENT : un relevé local, lu au clic. Les dix pires
+                 attentes et les dix gestes les plus répétés des sept derniers jours ; rien ne quitte le poste. -->
+            <div class="mesures-box">
+                <div class="disk-actions">
+                    <button type="button" class="btn" id="btnMesuresVoir"><svg class="ico"><use href="#i-clock"/></svg><span data-i18n="settings.mesures.voir">Voir les lenteurs et les gestes répétés</span></button>
+                    <button type="button" class="btn" id="btnMesuresEffacer" hidden><svg class="ico"><use href="#i-trash"/></svg><span data-i18n="settings.mesures.effacer">Effacer le relevé</span></button>
+                </div>
+                <p class="field-note" data-i18n="settings.mesures.note">Mergerie relève, sur ce poste seulement, le temps entre un clic et l'affichage, et les actions répétées. Des totaux par jour, sans aucun contenu ; gardés trente jours.</p>
+                <div id="mesuresVue" hidden></div>
+            </div>
             <!-- Sauvegarde : la seule chose que Mergerie ne sait pas reconstruire. -->
             <div class="backup-row">
                 <button type="button" id="btnBackup" class="btn"><svg class="ico"><use href="#i-download"/></svg><span data-i18n="settings.backup.btn">Exporter une sauvegarde</span></button>

@@ -32,6 +32,9 @@ belongs in the guide (`docs/guide.*.md`).
   copies it as text.
 - **Optional signature on published reviews.** A “Reviewed with Mergerie” line under the report or link posted on
   the forge. Off by default, and its text is yours to change (Settings → Merge requests).
+- **Where the interface makes you wait.** Settings → General → “Show slow spots and repeated gestures” lists the ten
+  longest waits of the week and the actions you repeat more than ten times a day. Recorded on this machine only,
+  as daily totals with no content, kept thirty days, and erasable.
 - **“Fixed before the merge” in the brief.** The merge requests merged this week on which the review found a
   blocking or major defect that was then fixed — only fixes the following review verified in the code. The news of
   your own merge request merged by someone else says it too.
@@ -91,6 +94,11 @@ belongs in the guide (`docs/guide.*.md`).
 - **The README's animation tells the whole story in 50 seconds.** It showed only reviews; it now goes from the
   Jira ticket to the plan to approve, the scored review, the verifiers' verdict and what waits for your decision —
   in English on the English page, in French on the French one.
+
+### Security
+
+- **A published review can never run a GitLab quick action.** A line such as `/merge` or `/approve` in a report, a
+  link template or a signature is posted as plain text instead of being executed with your token.
 
 ## [4.5.1] - 2026-12-25
 

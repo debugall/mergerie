@@ -710,7 +710,10 @@ function texteSignature(cfg) {
   const brut = String((cfg && cfg.review_signature_text) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
   return brut && !brut.startsWith('/') ? brut : t('report.signature');
 }
-const signer = (cfg, corps) => (cfg && cfg.review_signature === '1' ? `${corps}\n\n---\n${texteSignature(cfg)}` : corps);
+/* Ce qui part est aussi DÉSARMÉ en entier (`forge.sansActionRapide`) : le rapport vient d'un agent qui a lu le code
+   de la merge request, le gabarit du lien vient du dépôt partagé — ni l'un ni l'autre ne doit pouvoir faire
+   exécuter `/merge` avec mon jeton. Tout commentaire publié par la review passe par `signer`. */
+const signer = (cfg, corps) => forge.sansActionRapide(cfg && cfg.review_signature === '1' ? `${corps}\n\n---\n${texteSignature(cfg)}` : corps);
 
 async function publierRapport(mr, cfg, { onLog = () => {} } = {}) {
   const rev = db.prepare('SELECT * FROM review WHERE mr_id = ?').get(mr.id);

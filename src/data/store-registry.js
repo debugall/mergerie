@@ -463,6 +463,7 @@ const REGISTRE = [
   { table: 'tag_vu', famille: 'L', note: 'les tags que CE poste a déjà vus sur ses dépôts, pour dire qu’un tag vient d’apparaître (`tag.created`)' },
   { table: 'mr_releve', famille: 'L', note: 'le dernier état lu sur la forge pour MES merge requests (auteur ou relecteur) : « moi » est le compte du jeton de ce poste' },
   { table: 'mr_nouvelle', famille: 'L', note: 'ce qui est arrivé à mes merge requests et que je n’ai pas encore vu sur ce poste' },
+  { table: 'mesure_geste', famille: 'L', note: 'où l’interface fait attendre et quels gestes se répètent, en totaux par jour sur CE poste : ce que quelqu’un fait dans l’outil ne se partage pas' },
   { table: 'mr_fix_scan', famille: 'L', note: 'ce que CE poste a déjà analysé pour les retouches : une MR mergée par son SHA, une branche par sa pointe' },
   { table: 'mr_link', famille: 'P', uidPropre: true, parent: 'mr', liste: 'links', fusion: 'parent' },
   /* UN BROUILLON NE PART JAMAIS. Ces remarques-là ne sont pas encore des commentaires : elles

@@ -59,4 +59,19 @@ const appartenanceGithub = (args) => github.appartenanceOrganisation(args);
 /* Les droits et l'expiration du jeton d'une forge (P8) : même forme des deux côtés, `null` sans jeton. */
 const infoJeton = (cfg, forge) => (forgeOf(forge) === 'github' ? github.infoJeton(cfg) : gitlab.infoJeton(cfg));
 
-module.exports = { FORGES, forgeOf, clientFor, normalizeForge, isConfigured, label, refUrl, appartenanceGithub, infoJeton, gitlab, github };
+/* UN TEXTE QU'ON N'A PAS ÉCRIT SOI-MÊME NE DOIT PAS COMMANDER LA FORGE. GitLab exécute, avec le jeton de qui
+   publie, toute ligne d'un commentaire de la forme `/commande` (`/merge`, `/approve`, `/assign @x`). Un rapport
+   écrit par un agent qui a lu du code inconnu, ou un gabarit venu du dépôt partagé, peut en porter une. On la
+   désarme sans changer ce qui s'affiche : une barre oblique échappée hors d'un bloc de code (Markdown rend « / »),
+   un espace de largeur nulle dedans (une barre inverse s'y verrait). Seules les lignes qui ONT la forme d'une
+   commande sont touchées — `// commentaire` et `/usr/bin/x` restent tels quels. Sans effet sur GitHub. */
+function sansActionRapide(texte) {
+  let dansBloc = false;
+  // Les retours chariot d'abord : GitLab les lit comme des fins de ligne, `/merge\r` passerait sinon entre les mailles.
+  return String(texte == null ? '' : texte).replace(/\r\n?/g, '\n').split('\n').map((ligne) => {
+    if (/^\s*(```|~~~)/.test(ligne)) { dansBloc = !dansBloc; return ligne; }
+    return ligne.replace(/^(\s*)\/(?=[a-z_]+(?:\s|$))/i, dansBloc ? '$1\u200b/' : '$1\\/');
+  }).join('\n');
+}
+
+module.exports = { FORGES, forgeOf, clientFor, normalizeForge, isConfigured, label, refUrl, sansActionRapide, appartenanceGithub, infoJeton, gitlab, github };

@@ -201,6 +201,21 @@ describe('Équipe · invitation, nouvelles des collègues, bilan par dépôt', {
     assert.ok(notesPostees().at(-1).endsWith('\n\n---\n_Relu avec [Mergerie](https://mergerie.dev)_'), 'le texte de l’application sert à la place');
     assert.ok(!/^\s*\/(approve|merge)/m.test(notesPostees().at(-1)));
 
+    /* Et le RAPPORT lui-même, écrit par un agent qui a lu du code inconnu : une ligne de la forme d'une commande y
+       est désarmée, sans que rien d'autre ne change. */
+    const forge = require('../src/forge');
+    assert.equal(forge.sansActionRapide('Rapport\n/merge\n  /assign @x\n// ok\n/usr/bin/x\n```sh\n/approve\n```\nfin /merge'),
+      'Rapport\n\\/merge\n  \\/assign @x\n// ok\n/usr/bin/x\n```sh\n\u200b/approve\n```\nfin /merge');
+    // Un retour chariot vaut une fin de ligne pour GitLab : il ne doit pas cacher une commande.
+    assert.equal(forge.sansActionRapide('a\r\n/merge\r\nb'), 'a\n\\/merge\nb');
+    assert.equal(forge.sansActionRapide('a\r/merge'), 'a\n\\/merge');
+    assert.equal(forge.sansActionRapide('/mer\rge\u00a0/approve'), '\\/mer\nge\u00a0/approve');
+    assert.equal(forge.sansActionRapide('/merge\u00a0now'), '\\/merge\u00a0now');
+    const rapport = app.db.prepare('SELECT md_path FROM review WHERE mr_id = ?').get(id[51]).md_path;
+    fs.appendFileSync(rapport, '\n\n/merge\n');
+    ok(await app.api('POST', `/api/mrs/${id[51]}/publish-review`));
+    assert.ok(/^\\\/merge$/m.test(notesPostees().at(-1)) && !/^\/merge$/m.test(notesPostees().at(-1)), 'la commande du rapport part désarmée');
+
     ok(await app.api('PUT', '/api/config', { review_signature: '0' }));
     ok(await app.api('POST', `/api/mrs/${id[51]}/publish-review`));
     assert.ok(!/mergerie\.dev|Paiement/.test(notesPostees().at(-1)), 'décochée, plus rien n’est ajouté, texte ou pas');

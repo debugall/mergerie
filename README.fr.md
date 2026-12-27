@@ -167,6 +167,8 @@ code générés. Mergerie est ce cadre.
   pipelines sur mesure, avec approbations et garde-fous, quand l'enchaînement standard n'est pas le tien.
 - **D'une personne à une équipe** — inviter un collègue par une ligne à coller, envoyer une review à son auteur
   en un message tout prêt, et lire la semaine de l'équipe par dépôt, jamais par personne.
+- **Les lenteurs, mesurées** — les dix attentes les plus longues de la semaine et les gestes que tu répètes le
+  plus, relevés sur ton poste seulement (Réglages → Général), pour corriger ce qui gêne vraiment.
 - **Un brief qui ouvre la journée** — ce qui est arrivé à tes merge requests depuis ton dernier passage
   (remarques, approbations, CI en échec, merge par un collègue), qui attend ta relecture, ce qui réclame un
   geste, et les défauts que la review a fait corriger avant les merges de la semaine.

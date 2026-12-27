@@ -5716,6 +5716,15 @@ clones, les rapports, les sessions, les worktrees de vérification, les tickets,
 données et le temporaire ; « Nettoyer maintenant » **demande confirmation** — journaux, versions de rapport, diffs, clones
 compactés : rien ne se restaure — puis lance la passe quotidienne tout de suite et dit ce qui est parti.
 
+**Les lenteurs et les gestes répétés.** Juste dessous, « Voir les lenteurs et les gestes répétés » montre deux
+tableaux sur sept jours : les dix actions qui font le plus attendre (temps moyen entre le clic et l'affichage,
+réponse du serveur comprise ; au moins trois mesures, et la moyenne passe à l'ambre au-delà d'une seconde), et
+les actions faites plus de dix fois dans une même journée, avec le nombre de clics qu'il a fallu pour y arriver
+depuis l'entrée sur l'écran. C'est la liste de ce qui mérite d'être accéléré ou raccourci. Le relevé **ne quitte
+pas le poste** : il n'est ni partagé avec l'équipe ni envoyé ailleurs. Il ne garde que des totaux par jour, par
+écran et par action — une action y est le nom d'un bouton, jamais un titre de merge request ni un texte saisi —
+pendant trente jours ; « Effacer le relevé » le vide tout de suite.
+
 Pour lancer des tests sans toucher ta base : `MERGERIE_DATA_DIR=/tmp/mon-test npm start`.
 
 ## Sécurité
