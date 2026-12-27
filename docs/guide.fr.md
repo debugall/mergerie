@@ -31,7 +31,16 @@ données & sauvegarde et le modèle de sécurité. Pour une prise en main rapide
 1. **Un agent CLI, connecté.** Claude Code (`npm i -g @anthropic-ai/claude-code`, puis `claude` une
    fois pour se connecter) ou Copilot CLI (`npm i -g @github/copilot`, puis `copilot`). C'est ta
    souscription qui paie : Mergerie n'a ni clé ni quota à elle.
-2. **`npx mergerie`** — http://localhost:4319. L'onglet Reviews s'ouvre sur l'assistant en cinq
+2. **`npx mergerie`** — http://localhost:4319. L'onglet Reviews s'ouvre sur l'assistant de démarrage.
+   **Le plus court : son champ du haut.** Colle l'adresse d'une merge request (`…/-/merge_requests/12`,
+   `…/pull/12`), d'un ticket (`…/browse/PROJ-12`) ou d'un dépôt : ce qui est reconnu s'affiche en une ligne, ce
+   qui manque est demandé juste dessous — le jeton de la forge avec le lien de la page où le créer, ou l'e-mail et
+   le jeton Jira, et pour un ticket le dépôt où il se code. Le jeton est **vérifié avant d'être enregistré** ; le
+   dépôt est suivi tout seul. Puis le premier résultat part : la **review** de la merge request (son rapport
+   s'ouvre quand il est prêt), une **session de codage qui rend d'abord son plan** pour le ticket, ou une
+   **exploration** sur la question que tu poses au dépôt. Sans agent trouvé, le champ refuse plutôt que de
+   montrer un résultat simulé. Une adresse sur un autre hôte que la forge déjà connectée se règle dans
+   Réglages → Git. Le reste de cette liste est le chemin pas à pas, sous le champ : cinq
    étapes. La première dit si l'agent est trouvé ; sinon, Réglages → Session IA → *Binaires de l'agent*,
    puis **Tester l'agent**.
 3. **Connecter la forge** — GitLab (URL + jeton, scopes `api` et `read_repository`) **ou** GitHub
@@ -3696,7 +3705,7 @@ ni recherche, ni modale, ni rapport ouvert, car un état périmé est pire qu'un
 **raccourcis clavier** (`1`-`9` puis `0` pour les dix onglets, `/` recherche, `n` nouvelle todo, `r` chercher les MR, `l` logs, `?` aide,
 `Échap` ferme) · **favicon dynamique** pendant un job · messages d'erreur **traduits en actions**
 (certificat, token, CLI introuvable, timeout, réseau — dont **« Mergerie ne répond pas »** avec un
-bouton *Réessayer* quand le serveur est arrêté) · **assistant en cinq étapes** (agent, forge GitLab ou GitHub, dépôts, ce que l'équipe utilise, première
+bouton *Réessayer* quand le serveur est arrêté) · **assistant de démarrage** : un champ où coller une merge request, un ticket ou un dépôt pour un premier résultat (review, plan, exploration), puis **cinq étapes** (agent, forge GitLab ou GitHub, dépôts, ce que l'équipe utilise, première
 recherche) tant que la connexion et les dépôts ne sont pas configurés, **étapes cochées au fur et à mesure** — dès la forge connectée, une ligne sans numéro propose de **chiffrer les jetons** (« Chiffrer mes jetons » ouvre le coffre dans Réglages → Sécurité, formulaire déjà ouvert ; « Plus tard » la retire, sans rien bloquer) —, et tant que
 rien n'est configuré c'est cet écran qui s'ouvre au démarrage (le brief du matin prend le relais
 dès le lendemain) · chaque champ de formulaire porte une **icône i** dont

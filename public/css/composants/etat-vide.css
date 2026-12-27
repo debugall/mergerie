@@ -83,3 +83,22 @@ body.tab-cachee .card.running-now::before { animation-play-state: paused; }
   border-radius: var(--r-sm); padding: 3px 8px; cursor: pointer; font: inherit; font-size: var(--fs-xs); white-space: nowrap; }
 .toast-btn:hover { border-color: var(--accent); }
 
+
+/* ---------- Le premier pas : un champ, en tête de l'assistant ---------- */
+.pp-ici { width: 100%; max-width: 560px; }
+.pp { display: flex; flex-direction: column; gap: var(--s-2); text-align: left; padding: var(--s-4); border: 1px solid var(--accent); border-radius: var(--r-lg); background: var(--panel2); }
+.pp-titre { font-size: var(--fs-md, var(--fs-sm)); color: var(--text); font-weight: var(--fw-sem); }
+.pp-aide, .pp-vu, .pp-etat { margin: 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted); }
+.pp-vu { color: var(--text); }
+.pp-etat:empty { display: none; }
+.pp-etat.err { color: var(--red-text, var(--red)); }
+.pp-ligne { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.pp-ligne input { flex: 1 1 260px; min-width: 0; }
+.pp-besoins { display: flex; flex-direction: column; gap: var(--s-3); }
+.pp-besoins:empty { display: none; }
+.pp-besoin { display: flex; flex-direction: column; gap: 6px; }
+.pp-besoin-t { font-size: var(--fs-xs); color: var(--text); }
+.pp-besoin-t a { color: var(--accent-text); }
+.pp-besoin input, .pp-besoin textarea { width: 100%; }
+.pp-occupe { opacity: .75; }
+.pp-ou { margin: var(--s-2) 0 0; font-size: var(--fs-xs); color: var(--muted); }

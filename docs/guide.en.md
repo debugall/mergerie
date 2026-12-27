@@ -29,7 +29,16 @@ security model. For a quick start, stay on the [README](../README.md).
 1. **An agent CLI, logged in.** Claude Code (`npm i -g @anthropic-ai/claude-code`, then `claude` once
    to sign in) or Copilot CLI (`npm i -g @github/copilot`, then `copilot`). Your subscription pays:
    Mergerie has no key and no quota of its own.
-2. **`npx mergerie`** — http://localhost:4319. The Reviews tab opens on the five-step assistant. The
+2. **`npx mergerie`** — http://localhost:4319. The Reviews tab opens on the start-up assistant.
+   **The shortest way: its top field.** Paste the address of a merge request (`…/-/merge_requests/12`,
+   `…/pull/12`), a ticket (`…/browse/PROJ-12`) or a repository: what was recognised shows in one line, what is
+   missing is asked right below — the forge token with the link to the page that creates it, or the Jira e-mail
+   and token, and for a ticket the repository it is coded in. The token is **checked before it is saved**; the
+   repository is tracked for you. Then the first result starts: the **review** of the merge request (its report
+   opens when ready), a **coding session that returns its plan first** for the ticket, or an **exploration** on
+   the question you ask the repository. With no agent found, the field refuses rather than show a simulated
+   result. An address on another host than the forge already connected is set in Settings → Git. The rest of
+   this list is the step-by-step way, below the field: five steps. The
    first step says whether the agent was found; if not, Settings → AI session → *Agent binaries*, then
    **Test** on the default line.
 3. **Connect the forge** — GitLab (URL + token, scopes `api` and `read_repository`) **or** GitHub
@@ -3508,7 +3517,7 @@ else**: no search, no dialog, no open report, because a stale state is worse tha
 **keyboard shortcuts** (`1`-`9` then `0` for the ten tabs, `/` search, `n` new todo, `r` fetch MRs, `l` logs, `?` help, `Esc` closes) · a
 **dynamic favicon** during a job · error messages **translated into actions** (certificate, token, CLI not
 found, timeout, network — including **“Mergerie is not responding”** with a *Try again* button when the
-server is down) · a **five-step start-up assistant** (agent, forge — GitLab or GitHub —, repositories, what your
+server is down) · a **start-up assistant**: one field to paste a merge request, a ticket or a repository for a first result (review, plan, exploration), then **five steps** (agent, forge — GitLab or GitHub —, repositories, what your
 team uses, first fetch) as long as the connection and the repositories are not configured, **with the steps
 ticked off as you go** — once the forge is connected, an unnumbered line offers to **encrypt the tokens** (“Encrypt my tokens” opens the vault in Settings → Security, its form already open; “Later” removes the line, blocking nothing) —, and as long as nothing is configured that is the screen the app opens on (the morning brief takes over from the next day) · every form field carries an
 **i icon** whose hover (or keyboard focus) explains what it is for · **no counter is shown before its

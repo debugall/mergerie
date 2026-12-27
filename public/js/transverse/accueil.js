@@ -1,5 +1,6 @@
 'use strict';
-/* L'assistant de démarrage : les trois étapes, ce qui les fait basculer, les portes des états vides. */
+/* L'assistant de démarrage : le premier pas en un champ (`premier-pas.js`), puis les étapes, ce qui les fait
+   basculer, les portes des états vides. */
 // Onboarding : tant que GitLab n'est pas connecté ou qu'aucun dépôt n'est suivi,
 // on remplace la liste par les 3 étapes de démarrage, chacune avec son action directe.
 let setupState = { agent: null, configured: false, hasRepos: false, outils: false, hasMrs: false, checked: false };
@@ -114,6 +115,8 @@ function onboardingHtml() {
     <svg class="ico"><use href="#i-bot"/></svg>
     <div class="empty-t">${tr('onboard.title')}</div>
     <p class="empty-s">${tr('onboard.subtitle')}</p>
+    ${premierPasHtml()}
+    <p class="pp-ou">${esc(tr('onboard.pp.ou'))}</p>
     <div class="steps">
       ${equipeHtml}
       ${step(0, agentPret(), tr('onboard.s0.title'), esc(agentTexte),

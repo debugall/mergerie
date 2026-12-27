@@ -19,6 +19,9 @@ belongs in the guide (`docs/guide.*.md`).
 
 ### Added
 
+- **A first result from one pasted address.** The start-up assistant opens on a single field: paste a merge request,
+  a ticket or a repository. Mergerie recognises it, asks only for what is missing (a token, checked before it is
+  saved), and starts a review, a session that returns its plan first, or an exploration on your question.
 - **Join your team from the start-up assistant.** Its first line takes the address of the team's data repository:
   rules, verifiers, agents and shared sessions arrive before you configure anything else. “I start alone” puts it away.
 - **“There is already a session on this ticket.”** The new-session window says so as soon as the ticket key or the

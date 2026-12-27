@@ -101,7 +101,12 @@ d'installation ; les rapports sont **simulés** et dits tels jusqu'à ce que ce 
 dans les deux cas. Un `.env` **dans le dossier d'où la commande est lancée** passe devant
 `~/.mergerie/.env`, et ce que le shell exporte passe devant les deux, comme partout avec Node.
 
-Au premier lancement, l'onglet **Reviews** affiche un assistant en **cinq étapes**, chacune avec son
+Au premier lancement, l'onglet **Reviews** s'ouvre sur **un champ** : colle l'adresse d'une **merge request**,
+d'un **ticket** ou d'un **dépôt**. Mergerie la reconnaît, ne demande que ce qui manque (un jeton, vérifié avant
+d'être enregistré, avec le lien pour le créer) et lance un premier résultat sur ton code — une **review**, une
+session qui rend d'abord son **plan**, ou une **exploration** sur ta question.
+
+En dessous, pour tout régler à ton rythme, un assistant en **cinq étapes**, chacune avec son
 bouton — **[Première review réelle en 5 minutes](./docs/guide.fr.md#première-review-réelle-en-5-minutes)**
 dans le guide les déroule :
 1. **L'agent IA** — trouvé, ou à régler (Réglages → Session IA, *Tester l'agent*).

@@ -92,7 +92,12 @@ variables, a *Test* button each), one being the default, as many others as you l
 a local Ollama next to your Claude Max), and a session picks its own — with no restart. If no agent is found, a banner says so, with the install commands; reports are **simulated**
 and say so until it is fixed.
 
-The **Reviews** tab opens on a five-step assistant: the agent, the forge (GitLab **or** GitHub — once it is connected, the assistant offers to encrypt your tokens with a master password), your
+The **Reviews** tab opens on **one field**: paste the address of a **merge request**, a **ticket** or a
+**repository**. Mergerie recognises it, asks only for what is missing (a token, checked before it is saved, with the
+link to create it) and starts a first result on your code — a **review**, a session that returns its **plan** first,
+or an **exploration** on your question.
+
+Below it, to set everything up at your own pace, a five-step assistant: the agent, the forge (GitLab **or** GitHub — once it is connected, the assistant offers to encrypt your tokens with a master password), your
 repositories, what your team uses (Jira, and the plugins you install — ticked menus unfold, the
 others stay folded), and the first fetch of merge requests, which then refreshes every 5 minutes by
 default. **[First real review in 5 minutes](./docs/guide.en.md#first-real-review-in-5-minutes)** in
