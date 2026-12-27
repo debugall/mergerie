@@ -4317,11 +4317,14 @@ Nothing fires in demo mode.
 
 ### Duplicating, exporting, importing, history
 
-- **Built-in templates.** Under the list, three templates: **“Ticket → MR ready”** (coding, review and
+- **Built-in templates.** Under the list, four templates: **“Ticket → MR ready”** (coding, review and
   feedback in a loop, verification, diagnosis, tests, then Jira and a notification), **“New MR → review +
   verification”** (on every merge request opened: a review, the verifiers, then a comment on the MR when
-  everything is green) and **“Nightly release”** (every weeknight, if something moved: merge develop into
-  release, verification, tag, notification). A template cannot be edited: you create a copy of it, to
+  everything is green), **“Nightly release”** (every weeknight, if something moved: merge develop into
+  release, verification, tag, notification) and **“Branches up to date”** (every weekday morning, for each
+  repository and its own pair of branches: behind without conflict, an approval then the merge; in conflict,
+  a todo, only one per repository and pair — repositories and their pairs are chosen in the trigger, and
+  “Writes allowed” is ticked before arming). A template cannot be edited: you create a copy of it, to
   complete with your repositories and verifiers — it stays a draft while any are missing.
 - **`Duplicate`**: a full copy named “&lt;name&gt; (copy)”. It is born with its trigger **disarmed** —
   two identical pipelines must not answer the same event — and with no runs.
@@ -4590,7 +4593,8 @@ tag, or run a saved command.
 - **When not to use it.** To merge a merge request on the forge, use Merge request “merge”. For the
   working branch of a Coding node, nothing to do: it creates it itself. To commit code, use Coding.
 - **It needs.** A scope, and depending on the operation: a branch or tag name (optional: from which ref,
-  a message); a source branch and a target branch for a merge (optional: the message); a command saved in
+  a message); a source branch and a target branch for a merge (optional: the message; left empty, each
+  repository merges its scope’s base into its branch); a command saved in
   Git → Commands, run in the local clone of each repository. Names accept variables and `{date}`.
 - **It returns.** `perimetre`, updated — the branch created, or the merge target, becomes its branch —
   and `sortie` (the command's output).
@@ -4657,7 +4661,8 @@ Says it is done, inside Mergerie: a desktop notification, a text added to a note
 - **When not to use it.** To write outside Mergerie: a comment on the merge request is Merge request
   “comment”; on the ticket, Jira “comment”. To stop the pipeline and ask for a decision, use Approval.
 - **It needs.** A text (variables allowed). For a notes page or a todo: a title — a page that already
-  bears that title is appended to, otherwise it is created.
+  bears that title is appended to, otherwise it is created. For a todo, the **“Only one todo per title”**
+  box updates the existing one (or reopens it if it was ticked) instead of creating one at every run.
 - **Outcomes.** `done`: it is notified or written; it is usually the last node. `failure`: the page or
   the todo could not be written (title empty once variables are filled in, for instance); with no arrow,
   “Your turn”.
@@ -4697,6 +4702,29 @@ answer: continue, or refuse.
 - **Outcomes.** `continue`: the person said to continue; wire it to what follows. `refuse`: the person
   refused; it is usually left with no arrow — this path of the pipeline ends there, with no further “Your
   turn” — or wired to an Output that keeps a record.
+
+<a id="pipelines-a-jour"></a>
+#### Up to date?
+
+Says, for each repository of the scope, whether a branch has everything its reference branch carries —
+and, if not, whether the merge would go through without conflict. Writes nothing: the merge is a dry run.
+
+- **When to use it.** To keep branches up to date without surprise: Schedule or Manual → For each
+  repository → Up to date? → Approval → Git “merge”. A conflict goes to an Output “todo” ticked “Only one
+  todo per title”. This is the **“Branches up to date”** template.
+- **When not to use it.** To merge without asking, Git “merge” is enough: “already up to date” counts as
+  done there. To know whether a merge request is mergeable, the forge says so, in Reviews.
+- **It needs.** A scope where each repository has its **base** (the reference) and its **branch** (the one
+  to keep up to date): each repository may have its own pair. Optional: two branches in the node’s fields,
+  which then apply to every repository. Git 2.38 or later.
+- **It returns.** `etat` (each repository’s lag, and the conflicting files), `branches` (the repositories
+  and pairs concerned, for a title), `retard` (the number of repositories behind), and `perimetre`, reduced
+  to the repositories of the outcome — ready for a Git “merge” left without branches.
+- **Outcomes.** The worst one wins over the scope; inside a For each, every repository gets its own.
+  `up to date`: no commit is missing. `behind`: commits are missing and the merge would go through without
+  conflict; connect it to an Approval, then to Git “merge”. `conflict`: the merge would conflict, or the two
+  branches share no common ancestor; connect it to an Output “todo”. `failure`: branch not found, incomplete
+  pair, unreachable repository; with no arrow, “Your turn”.
 
 <a id="pipelines-pour-chaque"></a>
 #### For each

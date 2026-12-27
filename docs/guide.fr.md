@@ -4537,11 +4537,14 @@ Rien ne se déclenche en mode démo.
 
 ### Dupliquer, exporter, importer, historique
 
-- **Modèles livrés.** Sous la liste, trois modèles : **« Ticket → MR prête »** (codage, review et retours
+- **Modèles livrés.** Sous la liste, quatre modèles : **« Ticket → MR prête »** (codage, review et retours
   en boucle, vérification, diagnostic, tests, puis Jira et une notification), **« Nouvelle MR → review +
   vérif »** (à chaque merge request ouverte : une review, les vérificateurs, puis un commentaire sur la MR
-  quand tout est vert) et **« Release nocturne »** (chaque nuit de semaine, si quelque chose a bougé : merge
-  de develop dans release, vérification, tag, notification). Un modèle ne se modifie pas : on en crée une
+  quand tout est vert), **« Release nocturne »** (chaque nuit de semaine, si quelque chose a bougé : merge
+  de develop dans release, vérification, tag, notification) et **« Branches à jour »** (chaque matin de
+  semaine, pour chaque dépôt et sa propre paire de branches : en retard sans conflit, une approbation puis
+  le merge ; en conflit, un todo, un seul par dépôt et par paire — les dépôts et leurs paires se
+  choisissent dans le déclencheur, et « Écritures autorisées » se coche avant d'armer). Un modèle ne se modifie pas : on en crée une
   copie, à compléter avec ses dépôts et ses vérificateurs — elle reste en brouillon tant qu'il en manque.
 - **`Dupliquer`** : une copie complète nommée « &lt;nom&gt; (copie) ». Elle naît avec son déclencheur
   **désarmé** — deux pipelines identiques ne doivent pas répondre au même événement — et sans lancements.
@@ -4823,7 +4826,7 @@ autre, poser un tag, ou lancer une commande enregistrée.
   code, c'est Codage.
 - **Il lui faut.** Un périmètre, et selon l'opération : un nom de branche ou de tag (facultatif : depuis
   quelle ref, un message) ; une branche source et une branche cible pour un merge (facultatif : le
-  message) ; une commande enregistrée dans Git → Commandes, jouée dans le clone local de chaque dépôt. Les
+  message ; laissées vides, chaque dépôt merge la base de son périmètre dans sa branche) ; une commande enregistrée dans Git → Commandes, jouée dans le clone local de chaque dépôt. Les
   noms acceptent les variables et `{date}`.
 - **Il rend.** `perimetre`, mis à jour — la branche créée, ou la cible du merge, devient sa branche — et
   `sortie` (la sortie de la commande).
@@ -4893,7 +4896,9 @@ un todo.
   Merge request « commenter » ; sur le ticket, c'est Jira « commenter ». Pour arrêter le pipeline et
   demander une décision, c'est Approbation.
 - **Il lui faut.** Un texte (variables admises). Pour une page de notes ou un todo : un titre — une page
-  qui porte déjà ce titre est complétée, sinon elle est créée.
+  qui porte déjà ce titre est complétée, sinon elle est créée. Pour un todo, la case **« Un seul todo par
+  titre »** met à jour celui qui existe (ou le rouvre s'il a été coché) au lieu d'en créer un à chaque
+  lancement.
 - **Issues.** `fait` : c'est notifié ou écrit ; c'est d'habitude le dernier nœud. `échec` : la page ou le
   todo n'a pas pu être écrit (titre vide après remplacement des variables, par exemple) ; sans flèche,
   « À toi ».
@@ -4937,6 +4942,29 @@ réponde : continuer, ou refuser.
 - **Issues.** `continuer` : la personne a dit de continuer ; on la relie à la suite. `refuser` : la
   personne a refusé ; on la laisse d'habitude sans flèche — la branche du pipeline s'arrête là, sans
   autre « À toi » — ou on la relie à une Sortie qui en garde la trace.
+
+<a id="pipelines-a-jour"></a>
+#### À jour ?
+
+Dit, pour chaque dépôt du périmètre, si une branche a tout ce que porte sa branche de référence — et,
+sinon, si le merge passerait sans conflit. N'écrit rien : le merge est joué à blanc.
+
+- **Quand l'utiliser.** Pour tenir des branches à jour sans surprise : Horaire ou Manuel → Pour chaque
+  dépôt → À jour ? → Approbation → Git « merge ». Le conflit part vers une Sortie « todo » cochée « Un seul
+  todo par titre ». C'est le modèle **« Branches à jour »**.
+- **Quand ne pas l'utiliser.** Pour merger sans demander, Git « merge » suffit : « déjà à jour » y compte
+  comme fait. Pour savoir si une merge request est mergeable, c'est la forge qui le dit, dans Reviews.
+- **Il lui faut.** Un périmètre où chaque dépôt a sa **base** (la référence) et sa **branche** (celle à
+  tenir à jour) : chaque dépôt peut avoir sa propre paire. Facultatif : deux branches dans les champs du
+  nœud, qui s'imposent alors à tous les dépôts. Git 2.38 ou plus récent.
+- **Il rend.** `etat` (le retard de chaque dépôt, et les fichiers en conflit), `branches` (les dépôts et
+  paires concernés, pour un titre), `retard` (le nombre de dépôts en retard), et `perimetre`, réduit aux
+  dépôts de l'issue — prêt pour un Git « merge » laissé sans branches.
+- **Issues.** La pire l'emporte sur le périmètre ; dans un Pour chaque, chaque dépôt a la sienne.
+  `à jour` : aucun commit ne manque. `en retard` : des commits manquent et le merge passerait sans
+  conflit ; on la relie à une Approbation, puis à Git « merge ». `conflit` : le merge conflirait, ou les
+  deux branches n'ont aucun ancêtre commun ; on la relie à une Sortie « todo ». `échec` : branche
+  introuvable, paire incomplète, dépôt injoignable ; sans flèche, « À toi ».
 
 <a id="pipelines-pour-chaque"></a>
 #### Pour chaque

@@ -15,6 +15,7 @@ module.exports = {
     { cle: 'variante', type: 'choix', choix: ['notifier', 'page', 'todo'], defaut: 'notifier', obligatoire: true },
     { cle: 'titre', type: 'texte', visibleSi: { cle: 'variante', parmi: ['page', 'todo'] }, obligatoire: true },
     { cle: 'texte', type: 'texte_long', obligatoire: true },
+    { cle: 'unique', type: 'case', defaut: false, visibleSi: { cle: 'variante', vaut: 'todo' } },
   ],
   entrees: [{ cle: 'perimetre', type: 'perimetre', defaut: 'amont' }],
   sorties: [{ cle: 'perimetre', type: 'perimetre' }],
@@ -33,6 +34,13 @@ module.exports = {
         }
         const page = notes.creerPage({ title: titre, content: texte }, msgs());
         return { issue: 'fait', sorties: {}, lien: { genre: 'page', id: page && page.id } };
+      }
+      /* UN SEUL TODO PAR TITRE : un pipeline joué chaque nuit redirait la même chose chaque matin. Le todo qui
+         porte déjà ce titre est mis à jour ; coché entre-temps, il se rouvre — le constat est revenu. */
+      if (params.variante === 'todo' && params.unique) {
+        const titre = String(params.titre || '').trim();
+        if (!titre) throw new Error(t('pl.err.titre-vide'));
+        return { issue: 'fait', sorties: {}, lien: { genre: 'todo', id: notes.todoAuto('pipeline', titre, titre, texte) } };
       }
       if (params.variante === 'todo') {
         const todo = notes.creerTodo({ title: String(params.titre || '').trim(), note: texte }, msgs());

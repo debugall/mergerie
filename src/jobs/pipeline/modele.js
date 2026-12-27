@@ -404,6 +404,13 @@ function valider(definition, { nom } = {}) {
       }
     }
   }
+  /* IL PART SEUL, IL ÉCRIT, ET LA CASE N'EST PAS COCHÉE : il ne pourra pas être armé (`declencheurs.controlerActivation`).
+     On le dit ICI, sur le déclencheur, pendant qu'on dessine — pas seulement au moment d'armer, où le refus
+     renvoie à l'éditeur. Un avertissement, pas une erreur : le dessin est valable, et se lance à la main. */
+  if (depart && depart.type !== 'declencheur.manuel' && !(depart.params || {}).ecritures_autorisees) {
+    const ecrivent = ecrituresDehors(definition);
+    if (ecrivent.length) avert('ecritures-non-cochees', { cle: depart.cle }, { noeuds: ecrivent.map((c) => (noeuds.find((n) => n.cle === c) || {}).nom || c).join(', ') });
+  }
   return { erreurs, avertissements };
 }
 

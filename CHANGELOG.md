@@ -32,6 +32,10 @@ belongs in the guide (`docs/guide.*.md`).
   copies it as text.
 - **Optional signature on published reviews.** A “Reviewed with Mergerie” line under the report or link posted on
   the forge. Off by default, and its text is yours to change (Settings → Merge requests).
+- **Pipelines: keep branches up to date, repository by repository.** A new “Up to date?” node says whether a
+  branch is behind its reference and whether the merge would conflict, without writing anything. The “Branches up
+  to date” template runs every weekday morning, asks before merging, and files a single todo per repository when
+  there is a conflict. “Skip the slot if nothing moved” now watches both branches of a repository.
 - **Where the interface makes you wait.** Settings → General → “Show slow spots and repeated gestures” lists the ten
   longest waits of the week and the actions you repeat more than ten times a day. Recorded on this machine only,
   as daily totals with no content, kept thirty days, and erasable.

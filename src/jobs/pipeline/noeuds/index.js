@@ -21,5 +21,6 @@ module.exports = [
   require('./sortie'),
   require('./condition'),
   require('./approbation'),
+  require('./a-jour'),
   require('./pour-chaque'),
 ];

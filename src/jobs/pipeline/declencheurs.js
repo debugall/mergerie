@@ -203,10 +203,17 @@ async function tetes(perimetre) {
     try {
       const client = forge.clientFor(repo);
       const branche = x.head || x.base || (await client.listBranches(cfg, repo.project)).default;
-      const ref = branche ? await client.getRef(cfg, repo.project, 'branch', branche) : null;
-      const sha = ref && ref.commit && ref.commit.id;
-      if (!sha) return null;
-      out[x.repo_id] = sha;
+      /* LES DEUX BRANCHES, quand le dépôt en a deux : pour « la branche est-elle à jour par rapport à sa base ? »,
+         c'est justement la BASE qui bouge. N'en regarder qu'une sauterait le créneau le jour où il sert. */
+      const branches = x.head && x.base && x.base !== x.head ? [x.head, x.base] : [branche];
+      const shas = [];
+      for (const b of branches) {
+        const ref = b ? await client.getRef(cfg, repo.project, 'branch', b) : null;
+        const sha = ref && ref.commit && ref.commit.id;
+        if (!sha) return null;
+        shas.push(sha);
+      }
+      out[x.repo_id] = shas.join('+');
     } catch { return null; }
   }
   return out;

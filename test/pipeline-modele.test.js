@@ -165,6 +165,23 @@ describe('U-MOD — validation d’un pipeline', () => {
     assert.deepEqual(v.erreurs, []);
     assert.deepEqual(v.avertissements.map((m) => [m.code, m.cle]), [['echec-sans-fleche', 'c'], ['echec-sans-fleche', 'm']], 'le Codage pousse : lui aussi écrit sur la forge');
   });
+  test('avertissement : un pipeline qui part seul et écrit dehors, sans « Écritures autorisées » → dit sur le déclencheur', () => {
+    const horaire = (extra = {}) => {
+      const d = doc([['m', 'test.ecrit'], ['suite']], [['depart', 'fait', 'm'], ['m', 'echec', 'suite']]);
+      d.noeuds[0] = { ...d.noeuds[0], type: 'declencheur.horaire', params: { horaire: 'daily 07:00', depots: [{ repo_id: 1, head: 'main' }], ...extra } };
+      return d;
+    };
+    const v = modele.valider(horaire(), { sansReferences: true });
+    assert.deepEqual(v.avertissements.map((m) => [m.code, m.cle]), [['ecritures-non-cochees', 'depart']]);
+    assert.match(v.avertissements[0].message, /écrit hors de Mergerie \(m\).*Écritures autorisées/);
+    // Cochée : plus rien à dire. Lancé à la main : la case n'existe pas, rien à dire non plus.
+    assert.deepEqual(modele.valider(horaire({ ecritures_autorisees: true }), { sansReferences: true }).avertissements, []);
+    assert.deepEqual(modele.valider(doc([['m', 'test.ecrit'], ['suite']], [['depart', 'fait', 'm'], ['m', 'echec', 'suite']])).avertissements, []);
+    // Un pipeline automatique qui n'écrit rien : rien non plus.
+    const lecture = horaire();
+    lecture.noeuds[1].type = 'test.etape';
+    assert.deepEqual(modele.valider(lecture, { sansReferences: true }).avertissements, []);
+  });
   test('U-MOD-25 avertissement : plus de 20 nœuds → lançable', () => {
     const cles = Array.from({ length: 21 }, (_, i) => `n${i}`);
     const v = modele.valider(doc(cles.map((c) => [c]), cles.map((c, i) => [i ? cles[i - 1] : 'depart', 'fait', c])));

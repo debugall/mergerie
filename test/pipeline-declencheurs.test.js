@@ -124,6 +124,31 @@ describe('Pipelines — déclencheurs automatiques et garde-fous', () => {
     assert.equal(runs(uid).length, 3);
   });
 
+  test('Horaire « sauter si rien n’a bougé » : un dépôt à DEUX branches est relancé quand sa base bouge', async () => {
+    instantane();
+    const sauve = app.state.branches[projet];
+    const poser = (develop, main) => { app.state.branches[projet] = [{ name: 'develop', default: true, commit: { id: develop } }, { name: 'main', commit: { id: main } }]; };
+    poser('sha-d-1', 'sha-m-1');
+    try {
+      const uid = await creer('declencheur.horaire', { horaire: 'daily 07:00', depots: [{ depot: `gitlab:${projet}`, base: 'main', head: 'develop' }], sauter_si_inchange: true });
+      depuis(uid, le(6, 0));
+      horloge(le(7, 0));
+      await declencheurs.tickHoraires(stock.horloge.maintenant());
+      await moteur.repos();
+      assert.equal(runs(uid).length, 1);
+      assert.deepEqual(donnees.parUid(uid).trigger.tetes, { [repoId]: 'sha-d-1+sha-m-1' }, 'la branche, puis sa base');
+      horloge(le(7, 0, 1));
+      await declencheurs.tickHoraires(stock.horloge.maintenant());
+      assert.equal(runs(uid).length, 1, 'aucune des deux n’a bougé : sauté');
+      // Seule la BASE avance : c'est le cas « ma branche vient de prendre du retard ».
+      poser('sha-d-1', 'sha-m-2');
+      horloge(le(7, 0, 2));
+      await declencheurs.tickHoraires(stock.horloge.maintenant());
+      await moteur.repos();
+      assert.equal(runs(uid).length, 2, 'la base a bougé : lancé');
+    } finally { app.state.branches[projet] = sauve; }
+  });
+
   test('U-DEC-04 Horaire : pipeline modifié ou réactivé → repart de maintenant', async () => {
     instantane();
     const uid = await creer('declencheur.horaire', { horaire: 'daily 07:00', depots: depotsDecl() });

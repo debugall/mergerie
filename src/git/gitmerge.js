@@ -183,6 +183,31 @@ async function demarrer(cfg, { repo_id: repoId, source, target, allow_unrelated:
   return etat(info.lastInsertRowid);
 }
 
+/* EN RETARD ? ET SI OUI, LE MERGE PASSERAIT-IL ? Sans rien écrire : ni worktree, ni ligne `git_merge`.
+   `retard` : le nombre de commits de `source` que `target` n'a pas (0 : à jour). S'il y en a, le merge est joué À
+   BLANC (`git merge-tree --write-tree`, git ≥ 2.38) : il calcule l'arbre fusionné dans la base d'objets et répond 1
+   s'il y a des conflits, avec leurs fichiers. Deux branches sans ancêtre commun comptent comme un conflit — le
+   merge les refuserait (`demarrer`). */
+async function retard(cfg, { repo_id: repoId, source, target }, onLog = () => {}) {
+  const repo = repoDe(repoId);
+  if (!source || !target) throw new Error(t('err.merge.branches-required'));
+  if (source === target) throw new Error(t('err.merge.same-branch'));
+  const clone = await git.ensureRepo(cfg, repo, onLog);
+  for (const ref of [`origin/${target}`, `origin/${source}`]) {
+    if (!await git.refExists(clone, ref)) throw new Error(t('err.merge.ref-missing', { ref }));
+  }
+  const compte = await git.run('git', ['rev-list', '--count', `origin/${target}..origin/${source}`], { cwd: clone });
+  const n = Number(String(compte.stdout).trim()) || 0;
+  if (!n) return { retard: 0, conflit: false, fichiers: [] };
+  let ancetre = '';
+  try { ancetre = (await git.run('git', ['merge-base', `origin/${target}`, `origin/${source}`], { cwd: clone })).stdout.trim(); } catch { ancetre = ''; }
+  if (!ancetre) return { retard: n, conflit: true, fichiers: [] };
+  const r = await git.run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', `origin/${target}`, `origin/${source}`], { cwd: clone, okCodes: [1] });
+  // Première ligne : l'arbre obtenu ; les suivantes, quand il y a conflit : les fichiers.
+  const fichiers = String(r.stdout).split('\n').map((l) => l.trim()).filter(Boolean).slice(1);
+  return { retard: n, conflit: r.code === 1, fichiers: r.code === 1 ? fichiers : [] };
+}
+
 /* RÉSOUDRE UN FICHIER. Le contenu vient de l'écran : c'est le texte que l'utilisateur a validé,
    qu'il l'ait obtenu par un bouton « Garder » ou en éditant à la main. On n'accepte QUE des
    chemins que git déclare en conflit — un chemin libre laisserait écrire n'importe où sur le
@@ -369,7 +394,7 @@ function enCours() {
 }
 
 module.exports = {
-  MERGES_DIR, demarrer, etat, resoudre, contenu, datesFichier, propositionsDe, enregistrerPropositionsMultiples,
+  MERGES_DIR, demarrer, retard, etat, resoudre, contenu, datesFichier, propositionsDe, enregistrerPropositionsMultiples,
   commiter, pousser, abandonner, enCours, diffCommit,
   // Réexportés par commodité pour les routes ; ils vivent dans `conflits.js`, qui ne touche
   // NI la base NI le disque — c'est ce qui les rend testables sans démarrer l'application.
