@@ -12,6 +12,14 @@
      ET celui que le lanceur relaie. */
 const REBOND_MS = 400;
 
+/* CE QUI S'ÉCRIT DANS LE TERMINAL EST NETTOYÉ. La ligne d'un job reprend son message, donc un titre de merge request
+   — un texte écrit par quelqu'un d'autre. Des séquences d'échappement y effaceraient la liste, réécriraient la
+   question ou le titre de la fenêtre ; des marques bidirectionnelles en inverseraient la lecture. Une ligne, sans
+   caractère de contrôle, 160 caractères au plus. */
+// eslint-disable-next-line no-control-regex
+const CONTROLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+const propre = (ligne) => String(ligne == null ? '' : ligne).replace(CONTROLE, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 160);
+
 function creerArret({ enCours, arreter, demander, dire, interactif, maintenant = Date.now }) {
   let question = false;
   let dernier = -Infinity;
@@ -23,7 +31,7 @@ function creerArret({ enCours, arreter, demander, dire, interactif, maintenant =
     if (rebond) return undefined;
     if (question) return arreter();
     let lignes = [];
-    try { lignes = interactif() ? enCours() : []; } catch { lignes = []; }   // ne jamais empêcher l'arrêt
+    try { lignes = interactif() ? enCours().map(propre).filter(Boolean) : []; } catch { lignes = []; }   // ne jamais empêcher l'arrêt
     if (!lignes.length) return arreter();
     question = true;
     let oui = true;
@@ -49,4 +57,4 @@ function demanderClavier(question, { entree = process.stdin, sortie = process.st
   });
 }
 
-module.exports = { creerArret, demanderClavier, REBOND_MS };
+module.exports = { creerArret, demanderClavier, propre, REBOND_MS };

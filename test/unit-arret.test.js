@@ -40,6 +40,18 @@ describe('Arrêt du serveur — Ctrl-C pendant qu’un travail tourne', () => {
     assert.deepEqual([b.vu.arrets, b.vu.questions], [0, 2]);
   });
 
+  test('la ligne d’un job reprend un titre écrit par quelqu’un d’autre : rien ne pilote le terminal', async () => {
+    const b = banc({ lignes: ['Review — \u001b[2J\u001b[1;1H\u001b]0;pwn\u0007Tout va bien\r\nligne 2', 'x\u202egnp.exe\u2066', '\u0007\u001b'] });
+    await b.surSignal('SIGINT');
+    const [, lignes] = b.vu.dits[0];
+    assert.deepEqual(lignes, ['Review — [2J [1;1H ]0;pwn Tout va bien ligne 2', 'x gnp.exe'], 'ni échappement, ni retour chariot, ni marque bidirectionnelle ; une ligne vide disparaît');
+    // eslint-disable-next-line no-control-regex
+    for (const l of lignes) assert.doesNotMatch(l, /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/);
+    const long = banc({ lignes: ['a'.repeat(500)] });
+    await long.surSignal('SIGINT');
+    assert.equal(long.vu.dits[0][1][0].length, 160);
+  });
+
   test('« oui » → arrêt', async () => {
     const b = banc({ reponse: () => true });
     await b.surSignal('SIGINT');
