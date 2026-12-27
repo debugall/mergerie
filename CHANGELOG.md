@@ -109,6 +109,8 @@ belongs in the guide (`docs/guide.*.md`).
   in English on the English page, in French on the French one.
 
 ### Fixed
+- **A follow-up you started typing in “AI output” survives looking at another iteration.** Clicking an iteration in
+  the left list emptied and closed the field; it now only resets when another session is opened.
 
 - **Git → Local repository: push and fetch use the repository's own SSH key.** A repository configured with
   `core.sshCommand` (one key per project) failed with “Could not read from remote repository” while the same push

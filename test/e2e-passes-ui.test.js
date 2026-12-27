@@ -393,5 +393,27 @@ describe('Retour de l’IA · itérations', { skip: dispo ? false : MSG_NAVIGATE
     await page.waitForSelector('#toasts .toast-msg');
     assert.match(await page.locator('#toasts .toast-msg').last().textContent(), /requise/i);
     assert.equal(app.db.prepare("SELECT COUNT(*) c FROM agent_pass WHERE scope = 'local' AND task_id = ?").get(seule.id).c, avant);
+    await page.locator('#taskMdFollowCancel').click();
+  });
+
+  /* ON RELIT AVANT DE FINIR SA PHRASE. Consulter une autre itération de la même session, à gauche, vidait et
+     repliait le suivi en cours de saisie. Il part à la même session quelle que soit l'itération affichée : il reste.
+     Ouvrir une AUTRE session, en revanche, repart de zéro — ce suivi n'était pas pour elle. */
+  test('un suivi commencé survit à la consultation d’une autre itération, pas à l’ouverture d’une autre session', async () => {
+    await ouvrirRetour(multi.id);
+    await page.locator('#taskMdFollowToggle').click();
+    await page.locator('#taskMdFollowText').fill('Reprends la conclusion de l’itération 1');
+    const autre = page.locator('#taskPassList .pass-item:not(.active) .pass-open').first();
+    const numero = await autre.evaluate((b) => b.closest('.pass-item').dataset.pass);
+    await autre.click();
+    // L'itération cliquée est bien affichée : c'est après ce re-rendu que le champ était vidé.
+    await page.waitForFunction((n) => { const c = document.querySelector('#taskPassList .pass-item.active'); return c && c.dataset.pass === n; }, numero);
+    assert.equal(await page.locator('#taskMdFollow').isVisible(), true, 'le bloc de suivi reste ouvert');
+    assert.equal(await page.locator('#taskMdFollowText').inputValue(), 'Reprends la conclusion de l’itération 1');
+
+    await page.locator('#taskMdClose').click();
+    await ouvrirRetour(seule.id);
+    assert.equal(await page.locator('#taskMdFollow').isVisible(), false, 'une autre session : replié');
+    assert.equal(await page.locator('#taskMdFollowText').inputValue(), '', 'et vide');
   });
 });
