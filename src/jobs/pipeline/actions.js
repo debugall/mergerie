@@ -129,6 +129,31 @@ function creerRun({ pipeline, definition, entrees, ajuste = false, triggeredBy =
 
 /* ---------- Lire ---------- */
 
+/* LES SOUS-LANCEMENTS D'UN LANCEMENT, pour qu'on puisse y ALLER. Un « Pour chaque » joue son corps dans un
+   sous-lancement par élément : sur le dessin du parent, les nœuds du corps restent « à venir », et le résultat — la
+   CI rouge, le conflit, la question posée — n'est lisible que dans l'enfant. Pour chacun : l'élément, son état, et
+   le DERNIER nœud du corps qu'il a joué avec son issue (« CI ? : vert »), ce qui suffit souvent à ne pas l'ouvrir. */
+function sousLancements(run) {
+  return db.prepare('SELECT id, parent_node_key, item_json FROM pipeline_run WHERE parent_run_id = ? ORDER BY id').all(run.id).map((l) => {
+    const enfant = stock.lireRun(l.id);
+    if (!enfant) return null;
+    const g = modele.graphe(enfant.definition);
+    let item = null;
+    try { item = JSON.parse(l.item_json || 'null'); } catch { /* élément illisible : le numéro suffira */ }
+    // Le corps : ni le déclencheur ni le « Pour chaque », que l'enfant rejoue en tête.
+    const corps = stock.passages(l.id).filter((p) => {
+      const n = g.parCle.get(p.cle);
+      return n && p.cle !== l.parent_node_key && !String(n.type).startsWith('declencheur.') && p.issue != null && !String(p.issue).startsWith('_');
+    });
+    const dernier = corps[corps.length - 1] || null;
+    return {
+      id: l.id, cle: l.parent_node_key, nom: String((item && (item.nom || item.key || item.titre)) || `#${l.id}`),
+      etat: moteur.etatLancement(enfant).etat,
+      dernier: dernier ? { cle: dernier.cle, nom: (g.parCle.get(dernier.cle) || {}).nom || dernier.cle, issue: dernier.issue } : null,
+    };
+  }).filter(Boolean);
+}
+
 function vue(runId, { leger = false } = {}) {
   const run = stock.lireRun(runId);
   if (!run) return null;
@@ -177,7 +202,7 @@ function vue(runId, { leger = false } = {}) {
       .map((f) => ({ id: f.id, de: f.de, vers: f.vers, emprunts: run.compteurs.emprunts[f.id], max: f.max + (run.compteurs.accordes[f.id] || 0) })),
   };
   if (leger) return base;
-  return { ...base, definition: run.definition, passages: lus, noeuds, fleches, compteurs: run.compteurs };
+  return { ...base, definition: run.definition, passages: lus, noeuds, fleches, compteurs: run.compteurs, sous_lancements: sousLancements(run) };
 }
 
 function lister({ etat = null, uid = null, limite = 50, depuis = 0, recherche = '' } = {}) {

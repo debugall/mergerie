@@ -4774,7 +4774,8 @@ a list. It is “Start my day”.
 - **It returns.** In the body, `ticket` and `element` refer to the current item; `en_echec` lists the
   items that did not end green; `perimetre`.
 - **Outcomes.** `each`: the body — what is wired here is played once per item, each in its own sub-run
-  (opened from the node); with no arrow, there is no body. `done`: every sub-run has finished, all of
+  (opened from the node: in the parent run, its panel lists one line per item, with the last node played and its
+  outcome); with no arrow, there is no body. `done`: every sub-run has finished, all of
   them green; wire it to what comes after the list, often an Output. `failure`: at least one item did not
   end green; with no arrow, “Your turn”; wire it to an Output that reports them, or to what follows to
   carry on with the others.

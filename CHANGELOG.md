@@ -111,6 +111,8 @@ belongs in the guide (`docs/guide.*.md`).
   in English on the English page, in French on the French one.
 
 ### Fixed
+- **Pipelines: a run now leads to its sub-runs.** The panel of a “For each” node lists one line per element —
+  its name, the last node it played and its outcome — and opens it. A finished sub-run could not be reached before.
 - **The pipeline editor no longer reopens on an empty grid.** A drawing dragged out of view was remembered and
   restored as such, for every pipeline; a saved view that shows no node is now reframed.
 - **A follow-up you started typing in “AI output” survives looking at another iteration.** Clicking an iteration in

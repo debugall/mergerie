@@ -5016,7 +5016,8 @@ ticket d'une liste. C'est « Lancer ma journée ».
 - **Il rend.** Dans le corps, `ticket` et `element` désignent l'élément en cours ; `en_echec` liste les
   éléments qui n'ont pas fini au vert ; `perimetre`.
 - **Issues.** `chaque` : le corps — ce qu'on relie ici est joué une fois par élément, chacun dans son
-  sous-lancement (ouvert depuis le nœud) ; sans flèche, il n'y a pas de corps. `fait` : tous les
+  sous-lancement (ouvert depuis le nœud : dans le lancement parent, son panneau liste une ligne par élément, avec
+  le dernier nœud joué et son issue) ; sans flèche, il n'y a pas de corps. `fait` : tous les
   sous-lancements ont fini, et tous au vert ; on la relie à ce qui vient après la liste, souvent une
   Sortie. `échec` : au moins un élément n'a pas fini au vert ; sans flèche, « À toi » ; relie-la à une
   Sortie qui les signale, ou à la suite pour continuer avec les autres.

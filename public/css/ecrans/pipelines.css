@@ -221,3 +221,11 @@ button.pl-finis-bascule[aria-expanded="true"] { border-color: var(--accent); col
   .pl-run-panneau, .pl-lan-gauche { flex: none; max-width: none; border-left: 0; border-right: 0; border-top: 1px solid var(--line); max-height: 44%; }
   .pl-tiroir { flex: none; border-left: 0; border-top: 1px solid var(--line); max-height: 40%; }
 }
+
+/* Les sous-lancements d'un « Pour chaque », dans le panneau du lancement parent : une ligne cliquable par élément. */
+.pl-run-sous { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pl-run-sous-lien { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 8px;
+  font: inherit; font-size: var(--fs-xs); text-align: left; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; }
+.pl-run-sous-lien:hover, .pl-run-sous-lien:focus-visible { border-color: var(--accent); }
+.pl-run-sous-nom { font-weight: 600; overflow-wrap: anywhere; }
+.pl-run-sous-fin { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }

@@ -163,6 +163,10 @@ describe('Pipelines — « CI ? » et le modèle « CI rouge »', () => {
     assert.deepEqual(corps(e['grp/ci-vert']), ['ci:vert'], 'verte : le sous-lancement s’arrête là');
     assert.equal(e['grp/ci-vert'].etat, 'termine');
     assert.deepEqual(corps(e['grp/ci-rouge']), ['ci:rouge', 'todo_ci:fait']);
+    // Le lancement PARENT dit où regarder : ses sous-lancements, l'élément de chacun et le dernier nœud joué.
+    const parent = app.db.prepare('SELECT parent_run_id p FROM pipeline_run WHERE id = ?').get(e['grp/ci-rouge'].id).p;
+    assert.deepEqual((await lire(parent)).sous_lancements.map((s) => [s.nom, s.cle, s.etat, s.dernier && `${s.dernier.cle}:${s.dernier.issue}`]),
+      [['grp/ci-vert', 'chaque', 'termine', 'ci:vert'], ['grp/ci-rouge', 'chaque', 'termine', 'todo_ci:fait']]);
     let liste = todosCi();
     assert.deepEqual(liste.map((x) => [x.title, x.status]), [['CI rouge : grp/ci-rouge (release/2)', 'open']]);
     assert.match(liste[0].note, /la CI est rouge sur release\/2\. https:\/\/gitlab\.test\/grp\/ci-rouge\/-\/pipelines\//);
