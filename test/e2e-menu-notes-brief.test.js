@@ -294,7 +294,7 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     // « Ouvrir le brief complet » ouvre sa fenêtre, par-dessus l'écran où l'on est.
     await page.locator('#aFaireBtn').click();
     await page.locator('#aFairePanel [data-afaire-brief]').click();
-    await page.waitForSelector('#briefModal:not([hidden]) #briefBox .brief-head');
+    await page.waitForSelector('#briefModal:not([hidden]) #briefBox:not(.en-relecture) .brief-head');
     assert.equal(await page.locator('#aFairePanel').isHidden(), true);
     assert.equal(await page.locator('#tab-review').isVisible(), true, 'l’écran où l’on était n’a pas bougé');
     await fermerBrief(page);

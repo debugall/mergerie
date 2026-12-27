@@ -188,6 +188,9 @@ async function rattacherPartage(url) {
       data_repo_branch: ($('#configForm').data_repo_branch || {}).value || 'main',
       data_sync_seconds: ($('#configForm').data_sync_seconds || {}).value || '30',
     } });
+    /* Venu de l'assistant, le champ a été posé AVANT que la lecture des réglages lancée par l'ouverture du
+       sous-onglet ne réponde — avec l'adresse d'avant, vide. Enregistrée, c'est elle que le champ montre. */
+    if ($('#configForm').data_repo_url) $('#configForm').data_repo_url.value = url;
     const r = await api('/data-sync/attach', { method: 'POST', body: { url } });
     /* ON VIENT DE REJOINDRE UNE ÉQUIPE : ce qui était caché faute d'équipe doit apparaître sans
        recharger la page — la case « partager » d'une page de notes, l'exécutant d'un agent. */

@@ -23,7 +23,8 @@ async function ouvrirBrief(page) {
   });
   await page.locator('#aFaireBtn').click();
   await page.locator('#aFairePanel [data-afaire-brief]').click();
-  await page.waitForSelector('#briefModal:not([hidden]) #briefBox .brief-head');
+  /* Rouvert, le brief garde un instant ce qu'il montrait (`en-relecture`) : c'est le rendu d'APRÈS qu'on attend. */
+  await page.waitForSelector('#briefModal:not([hidden]) #briefBox:not(.en-relecture) .brief-head');
 }
 async function fermerBrief(page) {
   await page.evaluate(() => { document.querySelector('#briefModal').hidden = true; });
