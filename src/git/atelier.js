@@ -55,14 +55,30 @@ function dossier(rootId, name) {
    `GIT_LITERAL_PATHSPECS` : un fichier nommé `[a].js` ou `*.log` est un NOM, pas un motif —
    sans lui, annuler ce fichier-là annulerait aussi tous ceux que le motif attrape. */
 const ENV_ATELIER = { GIT_CONFIG_COUNT: '0', GIT_LITERAL_PATHSPECS: '1' };
-function g(dir, args, opts = {}) {
+/* SSH SANS INVITE, MAIS AVEC LA CLÉ DU DÉPÔT. `BatchMode=yes` : jamais de question qu'on ne verrait pas. On le
+   posait par `GIT_SSH_COMMAND='ssh -o BatchMode=yes'` — or cette variable REMPLACE le `core.sshCommand` du dépôt
+   (`ssh -i ~/.ssh/cle_du_projet`, la façon courante d'avoir une clé par dépôt) : le push partait avec la clé par
+   défaut et le serveur répondait « Could not read from remote repository », alors que le même push passait dans
+   le terminal et l'éditeur. On PROLONGE donc la commande que git aurait utilisée, au lieu de la remplacer. Lue
+   seulement pour les commandes qui joignent un distant : un `git config` de plus par `status` se paierait. */
+const RESEAU = new Set(['push', 'fetch', 'pull', 'ls-remote', 'clone', 'submodule', 'remote']);
+const sshSansInvite = (configuree) => `${String(configuree || '').trim() || 'ssh'} -o BatchMode=yes`;
+async function g(dir, args, opts = {}) {
   const env = { ...ENV_ATELIER, ...(opts.env || {}) };
-  if (!process.env.GIT_SSH_COMMAND) env.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes';   // jamais d'invite qu'on ne verrait pas
+  if (!process.env.GIT_SSH_COMMAND) {
+    let configuree = '';
+    if (args.some((a) => RESEAU.has(String(a)))) {
+      try { configuree = (await git.run('git', ['config', '--get', 'core.sshCommand'], { cwd: dir, okCodes: [0, 1], env })).stdout; } catch { configuree = ''; }
+    }
+    env.GIT_SSH_COMMAND = sshSansInvite(configuree);
+  }
   return git.run('git', args, { cwd: dir, okCodes: opts.okCodes, env });
 }
-// Première ligne utile d'une erreur git, sans la commande que `git.run` met en tête.
+/* Les dernières lignes utiles d'une erreur git, sans la commande que `git.run` met en tête. QUATRE, pas trois : un
+   refus ssh tient en quatre lignes et la cause est la première (« Permission denied (publickey) ») — à trois, il
+   ne restait que la phrase générique de git, qui ne dit pas quoi corriger. */
 const raison = (e) => String((e && e.message) || e).split('\n').map((l) => l.trim())
-  .filter((l) => l && !/^(hint|astuce)\s*:/i.test(l)).slice(-3).join(' ').slice(0, 400);
+  .filter((l) => l && !/^(hint|astuce)\s*:/i.test(l)).slice(-4).join(' ').slice(0, 400);
 
 /* Une opération à la fois PAR DÉPÔT : deux clics rapprochés lanceraient deux git sur le même
    index, et le second échouerait sur `index.lock` avec un message incompréhensible. */

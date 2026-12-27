@@ -95,6 +95,12 @@ belongs in the guide (`docs/guide.*.md`).
   Jira ticket to the plan to approve, the scored review, the verifiers' verdict and what waits for your decision —
   in English on the English page, in French on the French one.
 
+### Fixed
+
+- **Git → Local repository: push and fetch use the repository's own SSH key.** A repository configured with
+  `core.sshCommand` (one key per project) failed with “Could not read from remote repository” while the same push
+  worked in a terminal. A refused push now also says why (“Permission denied (publickey)”).
+
 ### Security
 
 - **A published review can never run a GitLab quick action.** A line such as `/merge` or `/approve` in a report, a
