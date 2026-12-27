@@ -54,13 +54,13 @@ describe('Menu Statistiques — période et dépôt', { skip: dispo ? false : MS
 
   async function allerStats() {
     await page.locator('nav button[data-tab="dashboard"]').click();
-    await page.waitForSelector('#tab-dashboard.active #dashboard .dash-periode');
+    await page.waitForSelector('#tab-dashboard.active #dashboard:not(.en-relecture) .dash-periode');
   }
   /* Contournement du défaut couvert par le `todo` plus bas : un passage par Agents charge la
      liste des dépôts (`loadAgentList` l'attend avant de rendre ses cartes). */
   async function chargerDepots() {
     await page.locator('nav button[data-tab="agents"]').click();
-    await page.waitForSelector('#tab-agents.active #agentList .agent-card');
+    await page.waitForSelector('#tab-agents.active #agentList:not(.en-relecture) .agent-card');
     await allerStats();
   }
   const carte = (titre) => page.locator('#dashboard .dash-card').filter({ has: page.locator('h3', { hasText: titre }) });

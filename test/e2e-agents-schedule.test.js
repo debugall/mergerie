@@ -102,7 +102,7 @@ describe('Agents : horaires', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
 
   test('l’horaire se lit et s’écrit dans l’éditeur, en toutes lettres', async () => {
     await page.locator('nav button[data-tab="agents"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('#agentList .agent-card').length > 0);
+    await page.waitForFunction(() => document.querySelectorAll('#agentList:not(.en-relecture) .agent-card').length > 0);
     await page.locator('#agentList .agent-card', { hasText: 'Veilleur' }).first().locator('.btn-agent-edit').click();
     await page.waitForSelector('#agentModal:not([hidden])');
     await page.evaluate(() => { document.querySelectorAll('#agentForm details').forEach((d) => { d.open = true; }); });

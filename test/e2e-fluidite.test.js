@@ -159,5 +159,36 @@ describe('Fluidité · une relecture ne refait que ce qui a changé', { skip: di
     await page.unroute('**/api/stats?*');
   });
 
+  /* L'ÉCRAN D'AVANT RESTE CLIQUABLE PENDANT LA RELECTURE. Un sous-onglet choisi à ce moment-là doit gagner : la
+     réponse en retard, celle de la section d'avant, ne vient ni peindre son panneau ni laisser l'écran estompé. */
+  test('un sous-onglet choisi pendant la relecture gagne, et l’écran ne reste pas estompé', async () => {
+    await page.click('nav button[data-tab="task"]');
+    const portes = [];
+    await page.route('**/api/stats?*', async (route) => {
+      await new Promise((ok) => { portes.push({ url: route.request().url(), ok }); });
+      await route.continue();
+    });
+    await page.click('nav button[data-tab="dashboard"]');
+    await page.waitForFunction(() => document.querySelector('#dashboard').classList.contains('en-relecture'));
+    await page.locator('#dashboard [data-stats-sub="flux"]').click();
+    await page.waitForSelector('#dashPanel > .sk-wrap');
+    assert.equal(await page.evaluate(() => document.querySelector('#dashboard').classList.contains('en-relecture')), false, 'plus d’estompe : le panneau dit déjà qu’il charge');
+    const attendre = async (n) => { while (portes.length < n) await new Promise((r) => setImmediate(r)); };
+    await attendre(2);
+    // La réponse de la relecture d'abord — en retard sur le choix : elle est ignorée, le panneau attend toujours la sienne.
+    const reponse1 = page.waitForResponse((r) => r.url() === portes[0].url);
+    portes[0].ok();
+    await reponse1;
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.equal(await page.locator('#dashPanel > .sk-wrap').count(), 1, 'la réponse de l’autre section n’a rien peint');
+    assert.equal(await page.locator('#dashboard #dashKpi').count(), 0);
+    portes[1].ok();
+    await page.waitForSelector('#dashPanel .vbars');
+    assert.equal(await page.locator('#dashboard [data-stats-sub].active').getAttribute('data-stats-sub'), 'flux');
+    await page.unroute('**/api/stats?*');
+    await page.locator('#dashboard [data-stats-sub="apercu"]').click();
+    await page.waitForSelector('#dashboard #dashKpi');
+  });
+
   test('aucune erreur de script pendant le parcours', () => { assert.deepEqual(erreurs, []); });
 });

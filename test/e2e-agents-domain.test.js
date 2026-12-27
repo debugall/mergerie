@@ -54,7 +54,7 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await page.locator('nav button[data-tab="agents"]').click();
     await page.waitForSelector('#tab-agents.active');
     await page.locator('#tab-agents .subnav [data-sub="list"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('#agentList .agent-card').length > 0);
+    await page.waitForFunction(() => document.querySelectorAll('#agentList:not(.en-relecture) .agent-card').length > 0);
   };
   const carteDomaine = () => page.locator('#agentList .agent-card', { hasText: 'Notification' }).first();
 

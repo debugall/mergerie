@@ -46,7 +46,7 @@ describe('Menu Statistiques — états vides et dégradés', { skip: dispo ? fal
 
   async function allerStats(sub = 'apercu') {
     await page.locator('nav button[data-tab="dashboard"]').click();
-    await page.waitForSelector('#tab-dashboard.active #dashboard .dash-periode');
+    await page.waitForSelector('#tab-dashboard.active #dashboard:not(.en-relecture) .dash-periode');
     await ouvrirSousOnglet(page, sub);
   }
   const carte = (titre) => page.locator('#dashboard .dash-card').filter({ has: page.locator('h3', { hasText: titre }) });
@@ -150,7 +150,7 @@ describe('Menu Statistiques — états vides et dégradés', { skip: dispo ? fal
       await page.unroute('**/api/stats?*');
     }
     await page.locator('#dashboard .errretry').click();
-    await page.waitForSelector('#tab-dashboard.active #dashboard .dash-periode');
+    await page.waitForSelector('#tab-dashboard.active #dashboard:not(.en-relecture) .dash-periode');
     await page.waitForSelector('#dashKpi .stat-val');
     assert.equal(await page.locator('#dashboard .errbox').count(), 0);
     assert.equal((await page.locator('#dashKpi .stat-val').first().textContent()).trim(), '1');

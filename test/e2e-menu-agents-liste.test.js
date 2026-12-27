@@ -96,7 +96,7 @@ describe('Menu Agents : la liste, les cartes et les skills', { skip: dispo ? fal
     await page.locator('nav button[data-tab="agents"]').click();
     await page.waitForSelector('#tab-agents.active');
     await page.locator('#tab-agents .subnav [data-sub="list"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('#agentList .agent-card').length > 0);
+    await page.waitForFunction(() => document.querySelectorAll('#agentList:not(.en-relecture) .agent-card').length > 0);
   };
   const allerSkills = async () => {
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
