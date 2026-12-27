@@ -69,7 +69,7 @@ function plEdSorties(ed, n) {
     if (!propres.some((s) => s.cle === 'perimetre')) propres.push({ cle: 'perimetre', type: 'perimetre' });
   }
   const communes = ed.cat.sorties_communes || [];
-  return [...propres, ...communes.filter((c) => !propres.some((p) => p.cle === c.cle))];
+  return [...propres, ...communes.filter((c) => !propres.some((p) => p.cle === c.cle) && !(c.cle === 'lien' && d.sansLien))];
 }
 
 /* Les nœuds atteints depuis `cle` en remontant (`sens` < 0) ou en descendant les flèches. Sans `toutes`,

@@ -7,6 +7,7 @@ const valeurs = require('../valeurs');
 
 module.exports = {
   type: 'condition',
+  sansLien: true,   // ne crée aucun objet : pas de sortie « lien » (voir `catalogue.sortiesDe`)
   famille: 'controle',
   champs: [{ cle: 'regle', type: 'conditions', obligatoire: true }],
   entrees: [{ cle: 'perimetre', type: 'perimetre', defaut: 'amont' }],

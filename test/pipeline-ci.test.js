@@ -196,4 +196,68 @@ describe('Pipelines — « CI ? » et le modèle « CI rouge »', () => {
     assert.deepEqual(corps(e['grp/ci-rouge']), ['ci:rouge', 'todo_ci:fait']);
     assert.deepEqual(todosCi().map((x) => x.status), ['open'], 'le todo du matin, rouvert — pas un second');
   });
+
+  /* FAIRE CORRIGER LE ROUGE. Un Codage relié à « rouge » reçoit de quoi travailler : le dépôt rouge, la branche rouge
+     en BASE et une branche de correctif pour y écrire (sans elle il hériterait de la branche rouge et pousserait
+     dessus), et les ZONES D'ÉCHEC du journal des jobs qui rendent le pipeline rouge — nettoyées, jeton masqué, balisées « donnée »
+     dans le prompt. Un job toléré (`allow_failure`) n'en est pas ; un journal illisible ne casse rien. */
+  test('rouge → Codage : périmètre « base = branche rouge, branche = correctif », zones d’échec du journal dans le prompt', async () => {
+    await depot('casse', 'main', 'failed');
+    const pid = 500 + d.casse.id;
+    const jeton = app.state.token;
+    assert.ok(jeton && jeton.length >= 8);
+    app.state.pipelineJobs[pid] = [
+      { id: 9101, name: 'unit', stage: 'test', status: 'failed', web_url: 'https://gitlab.test/j/9101' },
+      { id: 9102, name: 'lint', stage: 'test', status: 'failed', allow_failure: true },
+      { id: 9103, name: 'build', stage: 'build', status: 'success' },
+      { id: 9104, name: 'e2e', stage: 'test', status: 'failed' },   // son journal n'existe pas : 404
+    ];
+    // L'échec est AU MILIEU : la suite continue 2 500 lignes après lui — sa fin seule ne le montrerait pas.
+    const bruit = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `ligne ${a + i}`).join('\n');
+    app.state.jobTraces['9101'] = `${bruit(1, 150)}\n\u001b[31mnot ok 7 - total faux\u001b[0m jeton ${jeton}\n  error: 'attendu 3, reçu 4'\n${bruit(151, 2650)}\n`;
+    app.state.jobTraces['9102'] = 'journal du job toléré\n';
+    seq += 1;
+    const definition = {
+      format: 1, formulaire: [{ cle: 'depots', type: 'perimetre', libelle: 'Dépôts', obligatoire: true }],
+      noeuds: [n('depart', 'declencheur.manuel', 0), n('ci', 'ci', 1, { branche_correctif: 'ai/fix-ci-{date}' }), n('corrige', 'codage', 2, { mode: 'nouvelle', prompt: 'Corrige la CI.\n{{ci.journal}}', push: false, mr: 'non' })],
+      fleches: [{ id: 'f1', de: 'depart', issue: 'fait', vers: 'ci' }, { id: 'f2', de: 'ci', issue: 'rouge', vers: 'corrige' }],
+    };
+    const p = await app.api('POST', '/api/pipelines', { name: `CI ${seq}`, definition });
+    assert.equal(p.status, 200, JSON.stringify(p.body));
+    assert.equal(p.body.draft, false, JSON.stringify(p.body.validation));
+    const r = await app.api('POST', `/api/pipelines/${p.body.uid}/runs`, { entrees: ligne('casse') });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    let v;
+    await attendreServeur(async () => { v = await lire(r.body.id); return v.passages.some((x) => x.cle === 'corrige' && x.ref_id); }, 'le Codage a créé sa session', 120000);
+    const ci1 = v.passages.find((x) => x.cle === 'ci');
+    assert.equal(ci1.issue, 'rouge');
+    assert.equal(ci1.sorties.pipeline_url, `https://gitlab.test/grp/ci-casse/-/pipelines/${pid}`);
+    assert.equal(ci1.sorties.perimetre.length, 1);
+    assert.equal(ci1.sorties.perimetre[0].repo_id, d.casse.id);
+    assert.equal(ci1.sorties.perimetre[0].base, 'main', 'la branche rouge devient la base');
+    assert.match(ci1.sorties.perimetre[0].head, /^ai\/fix-ci-[\d-]{8,10}$/);
+    const j = ci1.sorties.journal;
+    assert.match(j, /grp\/ci-casse — job « unit » \(étape test\)/);
+    assert.match(j, /not ok 7 - total faux/);
+    assert.ok(!j.includes('\u001b'), 'séquences de couleur retirées');
+    assert.ok(!j.includes(jeton), 'le jeton du poste est masqué');
+    assert.match(j, /attendu 3, reçu 4/, 'ce qui suit la ligne d’échec vient avec elle');
+    assert.ok(j.includes('ligne 2650') && !/ligne 100\n/.test(j) && !/ligne 1000\n/.test(j), 'la zone d’échec et la fin, pas le reste');
+    assert.ok(!j.includes('lint') && !j.includes('toléré'), 'un job toléré ne rend pas le pipeline rouge');
+    assert.match(j, /job « e2e »[^\n]*\n\(journal illisible/);
+    // La session : sur la branche de correctif, depuis la branche rouge, et le journal entre comme une DONNÉE.
+    const tache = v.passages.find((x) => x.cle === 'corrige').ref_id;
+    const cible = app.db.prepare('SELECT repo_id, branch, base_branch FROM task_target WHERE task_id = ?').all(tache);
+    assert.deepEqual(cible, [{ repo_id: d.casse.id, branch: ci1.sorties.perimetre[0].head, base_branch: 'main' }]);
+    const prompt = app.db.prepare('SELECT prompt FROM task WHERE id = ?').get(tache).prompt;
+    assert.match(prompt, /^Corrige la CI\.\n<<<DONNEE/);
+    assert.match(prompt, /not ok 7 - total faux/);
+    await repos(r.body.id);
+    // Sans le champ : le périmètre garde la branche vérifiée, comme avant.
+    const nu = await jouer(await creer(), ligne('casse'));
+    assert.deepEqual(nu.ci.sorties.perimetre.map((x) => [x.repo_id, x.head]), [[d.casse.id, 'main']]);
+    assert.match(nu.ci.sorties.journal, /not ok 7/);
+    // Verte : pas de journal.
+    assert.equal((await jouer(await creer(), ligne('vert'))).ci.sorties.journal, '');
+  });
 });

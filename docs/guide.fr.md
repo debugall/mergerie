@@ -4990,13 +4990,26 @@ dessus, sur GitLab comme sur GitHub. N'écrit rien, ne relance rien.
   Facultatif : une branche dans le champ du nœud, qui s'impose alors à tous les dépôts. La **base** d'un dépôt
   ne lui sert pas : dans un pipeline qui ne fait que lire la CI, le déclencheur ne demande que la branche.
 - **Il rend.** `etat` (l'état de chaque dépôt, avec le lien vers son pipeline), `branches` (les dépôts et
-  branches concernés, pour un titre), `rouges` (le nombre de dépôts rouges), et `perimetre`, réduit aux
-  dépôts de l'issue.
+  branches concernés, pour un titre), `rouges` (le nombre de dépôts rouges), `journal` (au rouge : les
+  passages en échec du journal des jobs rouges), `pipeline_url` (l'adresse du pipeline à la forge ; ce nœud ne
+  crée rien, il n'a pas de sortie `lien`), et `perimetre`, réduit aux dépôts de l'issue.
 - **Issues.** La pire l'emporte sur le périmètre ; dans un Pour chaque, chaque dépôt a la sienne.
   `rouge` : le dernier pipeline a échoué ; on la relie à une Sortie « todo ». `en cours` : la CI tourne ou
   attend encore. `rien` : aucun pipeline sur cette branche, ou le dernier a été annulé. `vert` : il a
   réussi. Sans flèche, ces trois-là arrêtent la branche du pipeline, normalement. `échec` : la forge ne
   répond pas, ou aucune branche n'est donnée ; sans flèche, « À toi ».
+- **Faire corriger le rouge.** Relie `rouge` à un **Codage** et remplis **« Branche de correctif »** dans
+  CI ? (par exemple `ai/fix-ci-{date}` : une branche par jour ; `{timestamp}`, la seconde Unix, en donne une par
+  lancement) : au rouge, le périmètre transmis est le dépôt rouge, la branche
+  vérifiée en base et celle-là en branche de travail — sans ce champ, le Codage hériterait de la branche
+  rouge et pousserait dessus. Dans son prompt, cite `{{ci.journal}}` : les passages en échec du journal de
+  chaque job rouge — quelques lignes autour de chaque erreur reconnue où qu'elle soit dans le journal, puis sa
+  fin ; à défaut d'erreur reconnue, la fin seule (trois jobs au plus, 5 500 caractères chacun, jobs tolérés
+  exclus, jetons masqués) —, remis à l'agent comme une donnée,
+  pas comme une consigne. Un Codage qui pousse demande « Écritures autorisées » sur un déclencheur horaire.
+  Le même nom de branche d'un jour à l'autre : la session reprend le travail déjà poussé. Laisse vide le champ
+  « Dépôts imposés » du Codage : rempli, il prend le pas sur le périmètre reçu. Sans branche de correctif,
+  l'éditeur avertit sur CI ?.
 
 <a id="pipelines-pour-chaque"></a>
 #### Pour chaque

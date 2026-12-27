@@ -65,4 +65,71 @@ function etatJobGitlab(status) {
   return 'pending';
 }
 
-module.exports = { nettoyerJournal, etatJobGitlab, MAX_LIGNES };
+/* CE QU'ON REMET À UN AGENT POUR CORRIGER : LES ZONES D'ÉCHEC, PAS LA FIN. Une suite de tests continue après un échec :
+   sur un journal de 40 000 lignes, le `not ok` est à la ligne 10 830 et les 120 dernières ne racontent que la suite.
+   On cherche donc, dans TOUT le brut, les lignes qui ont la forme d'un échec (TAP, annotations GitHub, exceptions,
+   compilateurs, npm…), on garde quelques lignes autour de chacune, les PREMIÈRES d'abord — la cause précède ses
+   conséquences — et toujours un peu de la fin (le code de sortie). Aucune forme reconnue : la fin seule, comme avant,
+   plutôt qu'un extrait vide. Le tout dans une borne de caractères, masqué comme le journal affiché. */
+/* PAS DE DÉTECTION DE L'OUTIL : une seule liste de formes, celles que les outils courants donnent à un échec. Chaque
+   ligne ci-dessous est une famille ; un outil qui n'y est pas tombe sur le repli (la fin du journal), et s'ajoute ici
+   avec sa ligne dans le test (`unit-forge-journal-ci`). */
+const MARQUE_ECHEC = new RegExp([
+  '^\\s*not ok\\b',                                             // TAP : node:test, tap, prove
+  '##\\[error\\]', '^\\s*ERROR: ',                               // annotations GitHub Actions, runner GitLab
+  '^\\s*(?:FAIL|FAILED|FAILURE|FATAL)\\b', '^\\s*--- FAIL',       // jest, pytest, go test
+  '^=+ (?:FAILURES|ERRORS) =+', '^E\\s{2,}\\S',                    // pytest : la section, puis ses lignes « E   … »
+  '^FAILURES!|^ERRORS!', '^There (?:was|were) \\d+ (?:failure|error)', 'Failed asserting that', '\\bPHP (?:Fatal|Parse) error', '^(?:Fatal|Parse) error: ',   // phpunit, php
+  '^\\[(?:ERROR|FATAL)\\]', '<<< (?:FAILURE|ERROR)!', 'BUILD FAIL',   // maven, gradle
+  '^\\s*\\d+:\\d+\\s+error\\b', '^\\s*[✗✖×]\\s',              // eslint, mocha et consorts
+  '\\berror TS\\d+', '\\berror\\[E\\d+\\]', ':\\d+:\\d+: (?:fatal )?error:',   // tsc, rustc, gcc / clang
+  '\\b[A-Z]\\w*(?:Error|Exception)\\b', 'Traceback \\(most recent', '\\bpanic:', 'Segmentation fault', 'npm ERR!',   // exceptions de toute langue
+].join('|'));
+const PAS_UN_ECHEC = /^\s*(?:ok \d|# Subtest)/;
+/** @param {string} brut @param {{ masques?: string[], avant?: number, apres?: number, fin?: number, max?: number, repli?: number }} [opts] */
+function extraireEchecs(brut, { masques = [], avant = 3, apres = 22, fin = 25, max = 6000, repli = 120 } = {}) {
+  const lignes = String(brut == null ? '' : brut).replace(/^\uFEFF/, '').split('\n').map((l) => {
+    const parts = l.replace(/\r$/, '').split('\r');
+    return (parts[parts.length - 1] || parts[0] || '').replace(ANSI, '').replace(SECTION, '').replace(HORODATAGE, '');
+  });
+  if (lignes.length && lignes[lignes.length - 1] === '') lignes.pop();
+  const n = lignes.length;
+  const touches = [];
+  for (let i = 0; i < n; i += 1) if (lignes[i].length < 2000 && MARQUE_ECHEC.test(lignes[i]) && !PAS_UN_ECHEC.test(lignes[i])) touches.push(i);
+  const propre = (s) => nettoyerJournal(s, { masques }).texte;
+  if (!touches.length) {
+    const s = lignes.slice(-repli).join('\n');
+    return { texte: propre(s.length > max ? s.slice(-max).replace(/^[^\n]*\n/, '') : s), zones: 0, lignes: n };
+  }
+  // Les zones, fusionnées quand elles se touchent ; la fin du journal en est toujours une.
+  const zones = [];
+  for (const i of [...touches, n - 1]) {
+    const a = i === n - 1 ? Math.max(0, n - fin) : Math.max(0, i - avant), b = Math.min(n, i + apres + 1);
+    const der = zones[zones.length - 1];
+    if (der && a <= der[1]) der[1] = Math.max(der[1], b); else zones.push([a, b]);
+  }
+  // La fin est réservée ; le reste du budget va aux zones dans l'ordre du journal.
+  const queue = zones.pop() || [0, n];
+  const texteDe = (/** @type {number[]} */ z) => lignes.slice(z[0], z[1]).join('\n');
+  let finTexte = texteDe(queue);
+  if (finTexte.length > max / 3) finTexte = finTexte.slice(-Math.floor(max / 3)).replace(/^[^\n]*\n/, '');
+  let reste = max - finTexte.length;
+  const morceaux = [];
+  let omises = 0;
+  for (const z of zones) {
+    if (reste < 200) { omises += 1; continue; }
+    let s = texteDe(z);
+    if (s.length > reste) s = s.slice(0, reste).replace(/\n[^\n]*$/, '');
+    reste -= s.length;
+    morceaux.push(`[ligne ${z[0] + 1}]\n${s}`);
+  }
+  if (omises) morceaux.push(`[… ${omises} autre(s) zone(s) d'échec non reprise(s)]`);
+  morceaux.push(`[fin du journal, ligne ${queue[0] + 1} à ${n}]\n${finTexte}`);
+  return { texte: propre(morceaux.join('\n[…]\n')), zones: zones.length, lignes: n };
+}
+
+// Les jetons de ce poste : jamais dans un journal affiché ou transmis, même si un script les a imprimés.
+const masquesConfig = (cfg) => Object.entries(cfg || {})
+  .filter(([k, v]) => /token|secret|password|pass$/i.test(k) && typeof v === 'string' && v.length >= 8).map(([, v]) => v);
+
+module.exports = { nettoyerJournal, extraireEchecs, etatJobGitlab, masquesConfig, MAX_LIGNES };

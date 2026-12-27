@@ -200,7 +200,8 @@ $('#taskModal') && $('#taskModal').addEventListener('change', (e) => {
 
 // Détecte une clé de ticket (PROJ-1234) dans un nom de branche — même logique que côté serveur.
 function jiraKeyFromBranch(branch) {
-  const m = /([A-Za-z]+-\d+)/.exec(branch || '');
+  // Ni une date (`fix-ci-2026-12-27`) ni un horodatage (plus de sept chiffres) ne sont un numéro de ticket.
+  const m = /(?<![A-Za-z0-9])([A-Za-z]+-(?!\d{4}-\d{2}-\d{2}(?!\d))\d{1,7})(?!\d)/.exec(branch || '');
   return m ? m[1].toUpperCase() : '';
 }
 // Prépare le bloc « enrichir depuis Jira » à l'ouverture de la modale : visible seulement

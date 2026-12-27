@@ -633,6 +633,18 @@ async function refPipeline(cfg, project, ref) {
   return { state: normaliserPipeline(p.status), url: p.web_url || null, label: `#${p.id || ''}`.trim(), raw: p.status || '', sha: p.sha || null, at: p.updated_at || p.created_at || null };
 }
 
+/* LES JOBS EN ÉCHEC DU DERNIER PIPELINE D'UNE BRANCHE — ceux qui le rendent rouge (`allow_failure` exclu) ; leur
+   journal se lit par `jobLog`. Deux appels (le pipeline, ses jobs). */
+async function refPipelineEchecs(cfg, project, ref) {
+  const enc = encodeProject(project);
+  const items = await gitlabFetch(cfg, `/projects/${enc}/pipelines?ref=${encodeURIComponent(ref)}&per_page=1`);
+  const p = Array.isArray(items) && items[0];
+  if (!p || !/^\d+$/.test(String(p.id))) return [];
+  const jobs = await fetchAllPages(cfg, `/projects/${enc}/pipelines/${p.id}/jobs`);
+  return jobs.filter((j) => etatJobGitlab(j.status) === 'failed' && !j.allow_failure)
+    .map((j) => ({ id: String(j.id), name: j.name || '', stage: j.stage || '', url: j.web_url || null, logs: true }));
+}
+
 /* LES PUSHS TELS QUE GITLAB LES A VUS (`events?action=pushed`) : `commit_from..commit_to` par
    push, ce qui rend EXACT le regroupement des commits directs là où l'heuristique (même auteur,
    moins de trente minutes) devine. GitHub n'expose pas les pushs hors webhooks : son client rend
@@ -814,4 +826,4 @@ async function infoJeton(cfg) {
 
 module.exports = { infoJeton, approveMergeRequest, unapproveMergeRequest, approvalState, mrThumbs, addMrThumb, removeMrThumb, normaliserPouces, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog, relancerJob, annulerJob, lancerJob, relancerEchecs, annulerPipeline, lancerPipeline, listerWorkflows, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
   listBranchesFull, listTags, listProtectedBranches, listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits,
-  createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents };
+  createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, refPipelineEchecs, pushEvents };

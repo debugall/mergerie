@@ -404,6 +404,18 @@ function valider(definition, { nom } = {}) {
       }
     }
   }
+  /* UN CODAGE RELIÉ AU « ROUGE » D'UN « CI ? » SANS BRANCHE DE CORRECTIF travaillerait SUR la branche rouge — `develop`,
+     `main` — et y pousserait : il hérite du périmètre, où la branche vérifiée est la branche de travail. Vu en vrai :
+     une session « plan à approuver » sur `develop`, auto-push. On le dit sur « CI ? », là où est le champ. Rien à
+     dire si le Codage a ses propres dépôts, ou lit son périmètre ailleurs. */
+  for (const f of fleches) {
+    const ci = g.parCle.get(f.de), codage = g.parCle.get(f.vers);
+    if (!ci || !codage || ci.type !== 'ci' || f.issue !== 'rouge' || codage.type !== 'codage' || ci.inactif || codage.inactif) continue;
+    const p = codage.params || {};
+    const lien = (codage.entrees || {}).perimetre;
+    if (p.mode === 'suite' || (Array.isArray(p.depots) && p.depots.length) || (lien && lien.de != null && aliasDepart(lien.de) !== ci.cle)) continue;
+    if (!String((ci.params || {}).branche_correctif || '').trim()) avert('codage-sur-branche-rouge', { cle: ci.cle, champ: 'branche_correctif' }, { codage: codage.nom || codage.cle });
+  }
   /* IL PART SEUL, IL ÉCRIT, ET LA CASE N'EST PAS COCHÉE : il ne pourra pas être armé (`declencheurs.controlerActivation`).
      On le dit ICI, sur le déclencheur, pendant qu'on dessine — pas seulement au moment d'armer, où le refus
      renvoie à l'éditeur. Un avertissement, pas une erreur : le dessin est valable, et se lance à la main. */

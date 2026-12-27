@@ -154,14 +154,23 @@ PLED_CHAMPS.evenement = {
     <datalist id="${x.id}-liste">${(x.ed.cat.evenements || []).map((e) => `<option value="${esc(e)}" label="${esc(plEdLibelleEvenement(e))}"></option>`).join('')}</datalist>${plEdLibelleEvenement(x.v) !== String(x.v || '') ? `<p class="pl-champ-note" data-evt-libelle>${esc(plEdLibelleEvenement(x.v))}</p>` : ''}<p class="pl-champ-note">${esc(tr('pled.evenement.note'))}</p>`,
   cabler: plEdChampTexteCabler,
 };
+/* UNE ZONE DE TEXTE QUI DONNE DE LA PLACE. Elle GRANDIT avec ce qu'on y écrit (`field-sizing: content`, bornée en CSS ;
+   `rows` reste le plancher, et la taille des navigateurs qui ne le connaissent pas) ; tirée à la main par son coin,
+   elle GARDE cette hauteur pour le nœud tant que l'éditeur est ouvert — le panneau est réécrit à chaque sélection, et
+   la hauteur choisie repartait avec lui. */
 function plEdChampLongHtml(x, lignes, plein) {
-  return `<textarea class="pl-saisie" id="${x.id}" data-v rows="${lignes}" spellcheck="false" ${x.off}>${esc(x.v != null ? x.v : '')}</textarea>
+  const haut = (x.ed.hauteurs || {})[`${x.cle}.${x.c.cle}`];
+  return `<textarea class="pl-saisie pl-saisie-longue" id="${x.id}" data-v rows="${lignes}" style="min-height:calc(${lignes} * 1.4em + 14px)${haut ? `;height:${esc(haut)}` : ''}"${haut ? ' data-tire' : ''} spellcheck="false" ${x.off}>${esc(x.v != null ? x.v : '')}</textarea>
     <div class="pl-champ-outils"><button type="button" class="btn btn-sm btn-ghost" data-var ${x.off}>${esc(tr('pled.vars.inserer'))}</button>
       ${plein ? `<button type="button" class="btn btn-sm btn-ghost" data-plein>${esc(tr('pled.prompt.plein'))}</button>` : ''}</div>
     <div class="pl-vars" data-vars>${plEdVarsHtml(x.ed, x.v)}</div>`;
 }
 function plEdChampLongCabler(x, el) {
   const champ = el.querySelector('[data-v]'), vars = el.querySelector('[data-vars]');
+  // Le coin tiré pose `style.height` : on le retient, pour le reposer au prochain rendu du panneau.
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => { if (champ.isConnected && champ.style.height) { champ.dataset.tire = ''; (x.ed.hauteurs = x.ed.hauteurs || {})[`${x.cle}.${x.c.cle}`] = champ.style.height; } }).observe(champ);
+  }
   champ.addEventListener('input', () => { plEdChampPoser(x.ed, x.cle, x.c, champ.value, false); vars.innerHTML = plEdVarsHtml(x.ed, champ.value); });
   el.querySelector('[data-var]').addEventListener('click', (e) => plEdInsererVariable(x.ed, x.cle, champ, e.currentTarget));
   const plein = el.querySelector('[data-plein]');

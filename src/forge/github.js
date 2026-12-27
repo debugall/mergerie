@@ -524,6 +524,16 @@ async function refPipeline(cfg, project, ref) {
   return { ...r, sha: head, at: null };
 }
 
+/* Les check-runs en échec de la tête de la branche ; seul un job GitHub Actions a un journal (`jobLog`, même id). */
+async function refPipelineEchecs(cfg, project, ref) {
+  const enc = encodeProject(project);
+  const c = await githubFetch(cfg, `/repos/${enc}/commits/${encodeURIComponent(ref)}`);
+  if (!c || !c.sha) return [];
+  const runs = await githubFetch(cfg, `/repos/${enc}/commits/${c.sha}/check-runs?per_page=100`);
+  return ((runs && runs.check_runs) || []).filter((r) => etatCheckRun(r) === 'failed')
+    .map((r) => ({ id: String(r.id), name: r.name || '', stage: (r.app && r.app.name) || '', url: r.html_url || r.details_url || null, logs: !!(r.app && r.app.slug === 'github-actions') }));
+}
+
 /* GitHub n'expose pas les pushs hors webhooks (les `events` du dépôt sont partiels et expirent
    vite) : `null` dit à l'appelant de regrouper les commits directs par l'heuristique. */
 async function pushEvents() { return null; }
@@ -1072,7 +1082,7 @@ module.exports = {
   approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog,
   relancerJob, annulerJob, lancerJob, relancerEchecs, annulerPipeline, lancerPipeline, listerWorkflows,
   mrThumbs, addMrThumb, removeMrThumb, normaliserPouces,
-  listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits, createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents,
+  listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits, createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, refPipelineEchecs, pushEvents,
   // propres à GitHub
   isConfigured, testConnection, apiBase, webBase, refWebUrl,
 };

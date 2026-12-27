@@ -18,6 +18,10 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Pipelines: `{timestamp}` in a branch name**, next to `{date}`: the Unix second, so each run gets its own branch.
+- **Pipelines: “CI?” can hand a red branch to a Coding node.** A “Fix branch” field makes the red repository
+  come out with the checked branch as base and that branch to work on, and `{{ci.journal}}` carries the failing passages
+  of the failed jobs’ logs into the prompt (GitLab and GitHub).
 - **Dev IA: a state filter on the session list.** *All · To run · In progress · Finished*, each with its count — one
   click brings back the session you prepared and never started.
 
@@ -111,6 +115,15 @@ belongs in the guide (`docs/guide.*.md`).
   in English on the English page, in French on the French one.
 
 ### Fixed
+- **Pipelines: long text fields of a node give room to write.** They grow with their content, and a height dragged by
+  hand is kept when you come back to the node.
+- **A date in a branch name is no longer read as a Jira ticket.** `ci/fix-ci-2026-12-27` showed a “CI-2026” ticket on
+  its session.
+- **Pipelines: “Link to the object created” is no longer offered on nodes that create nothing** (CI?, Up to date?,
+  Condition, Approval, For each). Picking it stopped the run with “no value at start time”; it is now refused when
+  saving. “CI?” gives the pipeline’s URL as `pipeline_url`.
+- **Pipelines: “Insert a variable” shows each label in full.** The list is wider and long labels wrap instead of
+  being cut.
 - **Pipelines: a run now leads to its sub-runs.** The panel of a “For each” node lists one line per element —
   its name, the last node it played and its outcome — and opens it. A finished sub-run could not be reached before.
 - **The pipeline editor no longer reopens on an empty grid.** A drawing dragged out of view was remembered and

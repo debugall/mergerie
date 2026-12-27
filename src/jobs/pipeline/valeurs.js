@@ -108,7 +108,8 @@ function remplir(texte, ctx, { mode = 'texte', types = {}, projetDe, fiables = [
     return s;
   });
   if (mode === 'branche') {
-    rendu = rendu.replace(/\{date\}/g, dateLocale());
+    // `{date}` : le jour (2026-12-27), une branche par jour. `{timestamp}` : la seconde Unix, une branche par lancement.
+    rendu = rendu.replace(/\{date\}/g, dateLocale()).replace(/\{timestamp\}/g, String(Math.floor(Date.now() / 1000)));
     if (!manquantes.length && !REF_SURE.test(rendu)) {
       const e = new Error(t('pl.err.ref-refusee', { ref: rendu }));
       e.code = 'REF';

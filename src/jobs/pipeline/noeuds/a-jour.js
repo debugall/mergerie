@@ -14,6 +14,7 @@ const depots = require('../depots');
 
 module.exports = {
   type: 'a_jour',
+  sansLien: true,   // ne crée aucun objet : pas de sortie « lien » (voir `catalogue.sortiesDe`)
   famille: 'controle',
   champs: [
     { cle: 'source', type: 'branche' },

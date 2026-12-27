@@ -5,6 +5,7 @@ const { t } = require('../../../core/i18n');
 
 module.exports = {
   type: 'approbation',
+  sansLien: true,   // ne crée aucun objet : pas de sortie « lien » (voir `catalogue.sortiesDe`)
   famille: 'controle',
   champs: [
     { cle: 'texte', type: 'texte_long', obligatoire: true },

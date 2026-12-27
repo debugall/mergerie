@@ -165,6 +165,37 @@ describe('U-MOD — validation d’un pipeline', () => {
     assert.deepEqual(v.erreurs, []);
     assert.deepEqual(v.avertissements.map((m) => [m.code, m.cle]), [['echec-sans-fleche', 'c'], ['echec-sans-fleche', 'm']], 'le Codage pousse : lui aussi écrit sur la forge');
   });
+  /* Vu en vrai : une session « plan à approuver » sur `develop`, auto-push — le Codage héritait de la branche que
+     « CI ? » venait de lire. L'éditeur le dit sur « CI ? », où se trouve le champ qui l'évite. */
+  test('avertissement : un Codage relié au « rouge » de « CI ? » sans branche de correctif → dit sur « CI ? »', () => {
+    const montage = (ci = {}, cod = {}, entrees = null) => {
+      const d = doc([['ci', 'ci'], ['c', 'codage']], [['depart', 'fait', 'ci'], ['ci', 'rouge', 'c']]);
+      d.noeuds = d.noeuds.map((x) => (x.cle === 'ci' ? { ...x, params: ci } : x.cle === 'c' ? { ...x, nom: 'Corriger', params: codage({ push: false, mr: 'non', ...cod }), ...(entrees ? { entrees } : {}) } : x));
+      return modele.valider(d, { sansReferences: true }).avertissements.filter((m) => m.code === 'codage-sur-branche-rouge');
+    };
+    const v = montage();
+    assert.deepEqual(v.map((m) => [m.cle, m.champ]), [['ci', 'branche_correctif']]);
+    assert.match(v[0].message, /« Corriger » travaillerait sur la branche rouge.*Branche de correctif.*ai\/fix-ci-\{date\}/);
+    assert.deepEqual(montage({ branche_correctif: 'ai/fix-ci' }), [], 'le champ rempli');
+    assert.deepEqual(montage({}, { depots: [{ repo_id: 1, base: 'main', head: 'ai/x' }] }), [], 'le Codage a ses propres dépôts');
+    assert.deepEqual(montage({}, {}, { perimetre: { de: 'depart', sortie: 'perimetre' } }), [], 'il lit son périmètre ailleurs');
+    assert.equal(montage({}, {}, { perimetre: { de: 'ci', sortie: 'perimetre' } }).length, 1, 'relié explicitement à « CI ? » : pareil');
+  });
+  /* Vu en vrai : `{{ci.lien}}` choisi dans « Insérer une variable », et le lancement arrêté sur « sans valeur au moment
+     de démarrer ». Un type qui ne crée aucun objet n'a pas de sortie « lien » : refusé à l'enregistrement, pas au lancement. */
+  test('`lien` n’existe pas sur un nœud qui ne crée rien (CI ?) ; il reste sur un Codage ; `pipeline_url` est l’adresse de la CI', () => {
+    const cite = (variable) => {
+      const d = doc([['ci', 'ci'], ['c', 'codage']], [['depart', 'fait', 'ci'], ['ci', 'rouge', 'c']]);
+      d.noeuds = d.noeuds.map((x) => (x.cle === 'ci' ? { ...x, params: { branche_correctif: 'ai/fix' } } : x.cle === 'c' ? { ...x, params: codage({ prompt: `Corrige ${variable}`, push: false, mr: 'non' }) } : x));
+      return modele.valider(d, { sansReferences: true }).erreurs.map((m) => [m.code, m.cle]);
+    };
+    assert.deepEqual(cite('{{ci.lien}}'), [['variable-sortie', 'c']]);
+    assert.deepEqual(cite('{{ci.pipeline_url}} {{ci.journal}} {{ci.statut}}'), []);
+    // eslint-disable-next-line global-require
+    const cat = require('../src/jobs/pipeline/catalogue');
+    assert.equal(cat.sortiesDe({ type: 'codage' }, {}).some((x) => x.cle === 'lien'), true);
+    assert.equal(cat.sortiesDe({ type: 'ci' }, {}).some((x) => x.cle === 'lien'), false);
+  });
   test('avertissement : un pipeline qui part seul et écrit dehors, sans « Écritures autorisées » → dit sur le déclencheur', () => {
     const horaire = (extra = {}) => {
       const d = doc([['m', 'test.ecrit'], ['suite']], [['depart', 'fait', 'm'], ['m', 'echec', 'suite']]);
@@ -383,6 +414,11 @@ describe('U-VAR — variables', () => {
   test('U-VAR-09 `{date}` dans une branche : le jour local', () => {
     assert.equal(valeurs.remplir('nightly-{date}', {}, { mode: 'branche' }).texte, `nightly-${valeurs.dateLocale()}`);
     assert.equal(valeurs.remplir('nightly-{date}', {}, { mode: 'texte' }).texte, 'nightly-{date}', 'seulement dans une branche');
+    // `{timestamp}` : la seconde Unix — une branche par lancement, là où `{date}` en donne une par jour.
+    const avant = Math.floor(Date.now() / 1000);
+    const m = /^ai\/fix-ci-(\d{10})$/.exec(valeurs.remplir('ai/fix-ci-{timestamp}', {}, { mode: 'branche' }).texte);
+    assert.ok(m && Number(m[1]) >= avant && Number(m[1]) <= avant + 5);
+    assert.equal(valeurs.remplir('x-{timestamp}', {}, { mode: 'texte' }).texte, 'x-{timestamp}');
   });
   test('U-VAR-10 les variables sont enregistrées par `cle`, affichées par `nom` : aller-retour exact, renommer ne change pas le document', () => {
     const noeuds = [{ cle: 'n1', nom: 'Review du code' }, { cle: 'depart', nom: 'Départ' }];

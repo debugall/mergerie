@@ -4749,13 +4749,23 @@ run on it, on GitLab as on GitHub. Writes nothing, reruns nothing.
   branch in the node’s field, which then applies to every repository. A repository’s **base** is of no use
   to it: in a pipeline that only reads CI, the trigger asks for the branch alone.
 - **It returns.** `etat` (each repository’s state, with the link to its pipeline), `branches` (the
-  repositories and branches concerned, for a title), `rouges` (the number of red repositories), and
-  `perimetre`, reduced to the repositories of the outcome.
+  repositories and branches concerned, for a title), `rouges` (the number of red repositories), `journal`
+  (on red: the failing passages of the failed jobs’ logs), `pipeline_url` (the pipeline’s URL on the forge; this
+  node creates nothing, so it has no `lien` output), and `perimetre`, reduced to the repositories of the outcome.
 - **Outcomes.** The worst one wins over the scope; inside a For each, every repository gets its own.
   `red`: the last pipeline failed; connect it to an Output “todo”. `running`: CI is still running or
   waiting. `nothing`: no pipeline on this branch, or the last one was canceled. `green`: it succeeded.
   With no arrow, these three stop this branch of the pipeline, normally. `failure`: the forge does not
   answer, or no branch is given; with no arrow, “Your turn”.
+- **Having the red fixed.** Wire `red` to a **Coding** node and fill **“Fix branch”** in CI? (for example
+  `ai/fix-ci-{date}`: one branch a day; `{timestamp}`, the Unix second, gives one per run): on red, the scope handed over is the red repository, the checked branch as base and
+  that one as working branch — without the field, Coding would inherit the red branch and push to it. In
+  its prompt, quote `{{ci.journal}}`: the failing passages of each failed job’s log — a few lines around each
+  recognized error wherever it sits in the log, then its end; with no recognized error, the end alone (three
+  jobs at most, 5,500 characters each, tolerated jobs excluded, tokens masked) —, given to the agent as data, not as an instruction. A Coding node that
+  pushes needs “Writes allowed” on a schedule trigger. With the same branch name day after day, the
+  session picks up the work already pushed. Leave Coding’s “Forced repositories” field empty: filled, it
+  overrides the scope received. Without a fix branch, the editor warns on CI?.
 
 <a id="pipelines-pour-chaque"></a>
 #### For each

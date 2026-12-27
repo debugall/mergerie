@@ -492,6 +492,8 @@ describe('Pipelines — l’aide de la palette à l’écran', { skip: dispo ? f
     await champ('texte').locator('[data-var]').click();
     const menu = page.locator(`${R} .pl-menu`);
     await menu.waitFor();
+    // Un libellé se lit en entier : aucun n'est coupé par « … », et le menu tient dans la fenêtre.
+    assert.deepEqual(await menu.evaluate((m) => { const r = m.getBoundingClientRect(); return [[...m.querySelectorAll('.pl-menu-el > span:first-child')].filter((s) => s.scrollWidth > s.clientWidth + 1 || getComputedStyle(s).textOverflow === 'ellipsis').length, r.left >= 0 && r.right <= window.innerWidth]; }), [0, true]);
     await menu.locator('[data-cherche$=" verif.verdict"]').click();
     await menu.waitFor({ state: 'detached' });
     await attendreParam('ok', 'texte', 'A{{verif.verdict}}B');
@@ -501,6 +503,17 @@ describe('Pipelines — l’aide de la palette à l’écran', { skip: dispo ? f
     assert.equal(await pastille.getAttribute('data-connue'), '1');
     assert.equal(await pastille.textContent(), 'Vérification.verdict', 'montrée par le NOM du nœud');
     assert.equal(await page.locator(`${R} .pl-plein`).count(), 0, 'sans passer par le plein écran');
+    /* LA ZONE DONNE DE LA PLACE : elle grandit avec le texte, et une hauteur tirée à la main survit au panneau
+       réécrit (choisir un autre nœud, revenir) — elle repartait à sa taille de départ. */
+    const haut = () => champ('texte').locator('[data-v]').evaluate((t) => Math.round(t.getBoundingClientRect().height));
+    const depart = await haut();
+    await zone.fill(Array.from({ length: 14 }, (_, i) => `ligne ${i + 1}`).join('\n'));
+    await page.waitForFunction(({ sel, h }) => document.querySelector(sel).getBoundingClientRect().height > h + 100, { sel: `${R} [data-champ="texte"] [data-v]`, h: depart });
+    await zone.evaluate((t) => { t.style.height = '333px'; });   // ce que fait le coin tiré
+    await page.waitForFunction((sel) => document.querySelector(sel).hasAttribute('data-tire'), `${R} [data-champ="texte"] [data-v]`);
+    await e.selectionner('verif');
+    await e.selectionner('ok');
+    await page.waitForFunction((sel) => { const t = document.querySelector(sel); return t && Math.round(t.getBoundingClientRect().height) === 333; }, `${R} [data-champ="texte"] [data-v]`);
   });
 
   test('Ch-conditions — ajouter et retirer une ligne de règle, « toutes » / « au moins une », relu par l’API', async () => {

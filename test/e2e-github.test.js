@@ -529,6 +529,13 @@ describe('GitHub de bout en bout', () => {
     assert.deepEqual(d.jobs.map((j) => [j.id, j.state, j.logs]), [['7001', 'success', true], ['7002', 'failed', true], ['7003', 'success', false], ['status:ci/legacy', 'success', false]]);
     assert.equal(d.jobs[0].duration, 90);
     assert.equal(d.url, 'http://gh/run/7002', 'le lien mène au job en échec');
+    // Les mêmes, lus par la BRANCHE (le nœud « CI ? » d'un pipeline) : seuls les échecs, avec ou sans journal.
+    // eslint-disable-next-line global-require
+    const ghClient = require('../src/forge').clientFor({ forge: 'github' });
+    const cfgGh = require('../src/data/config').getConfig();   // eslint-disable-line global-require
+    app.ghState.checkRuns[sha].push({ id: 7004, name: 'sonar', status: 'completed', conclusion: 'failure', html_url: 'http://gh/sonar', app: { slug: 'sonar', name: 'Sonar' } });
+    assert.deepEqual((await ghClient.refPipelineEchecs(cfgGh, PROJECT, sha)).map((x) => [x.id, x.name, x.logs]), [['7002', 'test', true], ['7004', 'sonar', false]]);
+    app.ghState.checkRuns[sha].pop();
 
     app.ghState.jobLogs['7002'] = `2026-12-01T10:01:59.1234567Z ##[group]Run npm test\n2026-12-01T10:02:00.0000000Z not ok 1 - jeton ${app.ghState.token}\n2026-12-01T10:02:00.0000001Z ##[error]Process completed with exit code 1.\n`;
     app.ghState.blobAuth = [];
