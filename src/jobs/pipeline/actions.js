@@ -94,7 +94,19 @@ function lancer(uid, { entrees = {}, definition = null, enregistrer = 'non', tri
   else if (definition && enregistrer === 'nouveau') {
     donnees.creer({ name: nomNouveau && String(nomNouveau).trim() ? nomNouveau : donnees.nomCopie(p.name), definition });
   }
-  return creerRun({ pipeline: p, definition: defn, entrees: saisie, ajuste, triggeredBy, sourceRunId, sortiesExtra });
+  /* LANCÉ À LA MAIN, UN PIPELINE À HEURE FIXE GARDE SES DÉPÔTS : ceux de son déclencheur, comme au créneau. Sans cela
+     « Lancer » partirait sur un périmètre vide — le pipeline tournerait à blanc, ou échouerait, alors qu'on veut
+     justement voir maintenant ce que le créneau de demain verra. Un périmètre saisi au formulaire l'emporte. */
+  let extra = sortiesExtra;
+  if (!extra && triggeredBy === 'manual') {
+    const depart = (defn.noeuds || []).find((x) => x.type === 'declencheur.horaire' && !x.inactif);
+    const fixes = depart && (depart.params || {}).depots;
+    const saisi = (defn.formulaire || []).some((c) => (c.type === 'perimetre' || c.type === 'mr') && saisie[c.cle]);
+    if (Array.isArray(fixes) && fixes.length && !saisi) {
+      try { extra = { perimetre: depots.perimetreDepuis(fixes) }; } catch (e) { throw refus(e.message, 400); }
+    }
+  }
+  return creerRun({ pipeline: p, definition: defn, entrees: saisie, ajuste, triggeredBy, sourceRunId, sortiesExtra: extra });
 }
 
 function creerRun({ pipeline, definition, entrees, ajuste = false, triggeredBy = 'manual', sourceRunId = null, sortiesExtra = null, parent = null }) {

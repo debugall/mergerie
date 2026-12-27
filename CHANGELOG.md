@@ -36,6 +36,10 @@ belongs in the guide (`docs/guide.*.md`).
   branch is behind its reference and whether the merge would conflict, without writing anything. The “Branches up
   to date” template runs every weekday morning, asks before merging, and files a single todo per repository when
   there is a conflict. “Skip the slot if nothing moved” now watches both branches of a repository.
+- **Pipelines: a todo when a branch’s CI is red.** A new “CI?” node reads the last pipeline of a branch on GitLab
+  or GitHub. The “Red CI” template checks the repositories and branches you choose every weekday morning and
+  files a single todo per repository and branch when it is red. A scheduled pipeline launched by hand now runs on
+  its trigger’s repositories, and a merge without named branches refuses the branch of a fork’s merge request.
 - **Where the interface makes you wait.** Settings → General → “Show slow spots and repeated gestures” lists the ten
   longest waits of the week and the actions you repeat more than ten times a day. Recorded on this machine only,
   as daily totals with no content, kept thirty days, and erasable.

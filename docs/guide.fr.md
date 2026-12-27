@@ -4537,14 +4537,16 @@ Rien ne se déclenche en mode démo.
 
 ### Dupliquer, exporter, importer, historique
 
-- **Modèles livrés.** Sous la liste, quatre modèles : **« Ticket → MR prête »** (codage, review et retours
+- **Modèles livrés.** Sous la liste, cinq modèles : **« Ticket → MR prête »** (codage, review et retours
   en boucle, vérification, diagnostic, tests, puis Jira et une notification), **« Nouvelle MR → review +
   vérif »** (à chaque merge request ouverte : une review, les vérificateurs, puis un commentaire sur la MR
   quand tout est vert), **« Release nocturne »** (chaque nuit de semaine, si quelque chose a bougé : merge
   de develop dans release, vérification, tag, notification) et **« Branches à jour »** (chaque matin de
   semaine, pour chaque dépôt et sa propre paire de branches : en retard sans conflit, une approbation puis
   le merge ; en conflit, un todo, un seul par dépôt et par paire — les dépôts et leurs paires se
-  choisissent dans le déclencheur, et « Écritures autorisées » se coche avant d'armer). Un modèle ne se modifie pas : on en crée une
+  choisissent dans le déclencheur, et « Écritures autorisées » se coche avant d'armer). Et **« CI rouge »**
+  (chaque matin de semaine, pour chaque dépôt, la CI de la branche choisie : rouge, un todo, un seul par
+  dépôt et par branche ; verte, rien). Un modèle ne se modifie pas : on en crée une
   copie, à compléter avec ses dépôts et ses vérificateurs — elle reste en brouillon tant qu'il en manque.
 - **`Dupliquer`** : une copie complète nommée « &lt;nom&gt; (copie) ». Elle naît avec son déclencheur
   **désarmé** — deux pipelines identiques ne doivent pas répondre au même événement — et sans lancements.
@@ -4965,6 +4967,27 @@ sinon, si le merge passerait sans conflit. N'écrit rien : le merge est joué à
   conflit ; on la relie à une Approbation, puis à Git « merge ». `conflit` : le merge conflirait, ou les
   deux branches n'ont aucun ancêtre commun ; on la relie à une Sortie « todo ». `échec` : branche
   introuvable, paire incomplète, dépôt injoignable ; sans flèche, « À toi ».
+
+<a id="pipelines-ci"></a>
+#### CI ?
+
+Lit, à la forge, où en est la CI d'une branche dans chaque dépôt du périmètre : le dernier pipeline lancé
+dessus, sur GitLab comme sur GitHub. N'écrit rien, ne relance rien.
+
+- **Quand l'utiliser.** Pour apprendre le matin qu'une branche est rouge : Horaire → Pour chaque dépôt →
+  CI ? → Sortie « todo » cochée « Un seul todo par titre ». C'est le modèle **« CI rouge »**.
+- **Quand ne pas l'utiliser.** Pour jouer toi-même les contrôles d'une branche, c'est Vérification. Pour
+  la CI d'une merge request, Reviews la montre sur sa carte.
+- **Il lui faut.** Un périmètre où chaque dépôt a sa **branche** : chacun peut avoir la sienne.
+  Facultatif : une branche dans le champ du nœud, qui s'impose alors à tous les dépôts.
+- **Il rend.** `etat` (l'état de chaque dépôt, avec le lien vers son pipeline), `branches` (les dépôts et
+  branches concernés, pour un titre), `rouges` (le nombre de dépôts rouges), et `perimetre`, réduit aux
+  dépôts de l'issue.
+- **Issues.** La pire l'emporte sur le périmètre ; dans un Pour chaque, chaque dépôt a la sienne.
+  `rouge` : le dernier pipeline a échoué ; on la relie à une Sortie « todo ». `en cours` : la CI tourne ou
+  attend encore. `rien` : aucun pipeline sur cette branche, ou le dernier a été annulé. `vert` : il a
+  réussi. Sans flèche, ces trois-là arrêtent la branche du pipeline, normalement. `échec` : la forge ne
+  répond pas, ou aucune branche n'est donnée ; sans flèche, « À toi ».
 
 <a id="pipelines-pour-chaque"></a>
 #### Pour chaque

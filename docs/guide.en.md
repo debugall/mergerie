@@ -4317,14 +4317,15 @@ Nothing fires in demo mode.
 
 ### Duplicating, exporting, importing, history
 
-- **Built-in templates.** Under the list, four templates: **“Ticket → MR ready”** (coding, review and
+- **Built-in templates.** Under the list, five templates: **“Ticket → MR ready”** (coding, review and
   feedback in a loop, verification, diagnosis, tests, then Jira and a notification), **“New MR → review +
   verification”** (on every merge request opened: a review, the verifiers, then a comment on the MR when
   everything is green), **“Nightly release”** (every weeknight, if something moved: merge develop into
   release, verification, tag, notification) and **“Branches up to date”** (every weekday morning, for each
   repository and its own pair of branches: behind without conflict, an approval then the merge; in conflict,
   a todo, only one per repository and pair — repositories and their pairs are chosen in the trigger, and
-  “Writes allowed” is ticked before arming). A template cannot be edited: you create a copy of it, to
+  “Writes allowed” is ticked before arming). And **“Red CI”** (every weekday morning, for each repository,
+  the CI of the chosen branch: red, a todo, only one per repository and branch; green, nothing). A template cannot be edited: you create a copy of it, to
   complete with your repositories and verifiers — it stays a draft while any are missing.
 - **`Duplicate`**: a full copy named “&lt;name&gt; (copy)”. It is born with its trigger **disarmed** —
   two identical pipelines must not answer the same event — and with no runs.
@@ -4725,6 +4726,27 @@ and, if not, whether the merge would go through without conflict. Writes nothing
   conflict; connect it to an Approval, then to Git “merge”. `conflict`: the merge would conflict, or the two
   branches share no common ancestor; connect it to an Output “todo”. `failure`: branch not found, incomplete
   pair, unreachable repository; with no arrow, “Your turn”.
+
+<a id="pipelines-ci"></a>
+#### CI?
+
+Reads, on the forge, where the CI of a branch stands in each repository of the scope: the last pipeline
+run on it, on GitLab as on GitHub. Writes nothing, reruns nothing.
+
+- **When to use it.** To learn in the morning that a branch is red: Schedule → For each repository → CI? →
+  Output “todo” ticked “Only one todo per title”. This is the **“Red CI”** template.
+- **When not to use it.** To run a branch’s checks yourself, use Verification. For the CI of a merge
+  request, Reviews shows it on its card.
+- **It needs.** A scope where each repository has its **branch**: each may have its own. Optional: a
+  branch in the node’s field, which then applies to every repository.
+- **It returns.** `etat` (each repository’s state, with the link to its pipeline), `branches` (the
+  repositories and branches concerned, for a title), `rouges` (the number of red repositories), and
+  `perimetre`, reduced to the repositories of the outcome.
+- **Outcomes.** The worst one wins over the scope; inside a For each, every repository gets its own.
+  `red`: the last pipeline failed; connect it to an Output “todo”. `running`: CI is still running or
+  waiting. `nothing`: no pipeline on this branch, or the last one was canceled. `green`: it succeeded.
+  With no arrow, these three stop this branch of the pipeline, normally. `failure`: the forge does not
+  answer, or no branch is given; with no arrow, “Your turn”.
 
 <a id="pipelines-pour-chaque"></a>
 #### For each

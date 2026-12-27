@@ -272,4 +272,54 @@ describe('Pipelines — « À jour ? » et le modèle « Branches à jour »', (
     await repos(await lancer(p, ligne('ok')));
     assert.equal((await todos()).filter((x) => x.title === 'Sans la case').length, 2);
   });
+
+  test('lancé à la main, le modèle à heure fixe garde les dépôts et les paires de son déclencheur', async () => {
+    const titre = 'Mettre à jour grp/aj-conflit : stable → travail (conflit)';
+    const avant = tete(d.refus, 'vieille');
+    const run = await lancer(d.modele, {});
+    assert.equal(app.db.prepare('SELECT triggered_by FROM pipeline_run WHERE id = ?').get(run).triggered_by, 'manual');
+    const e = await enfants(run, 4);
+    assert.deepEqual(corps(e['grp/aj-ok']), ['etat:a_jour']);
+    assert.deepEqual(corps(e['grp/aj-retard']), ['etat:a_jour'], 'mergé le premier matin');
+    assert.deepEqual(corps(e['grp/aj-conflit']), ['etat:conflit', 'todo:fait']);
+    assert.equal(app.db.prepare('SELECT COUNT(*) n FROM todo WHERE title = ? AND archived_at IS NULL').get(titre).n, 1, 'le todo des matins, pas un second');
+    // La question est posée comme au créneau, sur la paire du déclencheur ; refusée, rien n'est mergé.
+    assert.equal(e['grp/aj-refus'].a_toi[0].code, 'approbation');
+    assert.match(e['grp/aj-refus'].a_toi[0].question.a_relire, /vieille a \d+ commit\(s\) de retard sur main/);
+    await repondre(e['grp/aj-refus'], 'refuser');
+    await parentFini(run);
+    assert.equal(tete(d.refus, 'vieille'), avant);
+  });
+
+  /* Le périmètre d'un déclencheur « merge request » porte le NOM de la branche source. D'un fork, ce nom peut être
+     celui d'une branche du dépôt : sans garde, le nœud mergerait — et pousserait — dans `origin/<nom>`. */
+  test('périmètre né d’une merge request de fork, ou d’origine inconnue : ni « À jour ? » ni le merge ne lisent ses branches', async () => {
+    /* eslint-disable global-require */
+    const aJour = require('../src/jobs/pipeline/noeuds/a-jour');
+    const noeudGit = require('../src/jobs/pipeline/noeuds/git');
+    /* eslint-enable global-require */
+    const x = d.refus;   // `vieille` est en retard sur sa base, sans conflit : mergeable si on laissait faire
+    const mr = (iid, fork) => Number(app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, web_url, current_sha, status, updated_at, is_fork)
+      VALUES (?, ?, ?, ?, ?, ?, 'abc123', 'to_review', ?, ?)`).run(x.id, iid, `MR ${iid}`, x.head, x.base, `https://forge.test/mr/${iid}`, new Date().toISOString(), fork).lastInsertRowid);
+    const element = (iid, fork) => [{ repo_id: x.id, base: x.base, head: x.head, mr_iid: iid, mr_id: mr(iid, fork) }];
+    const ctx = { journal() {} };
+    const avant = tete(x, x.head);
+    for (const [iid, fork] of [[901, 1], [902, null]]) {
+      const perimetre = element(iid, fork);
+      const lu = await aJour.demarrer(ctx, { perimetre }, {});
+      assert.equal(lu.issue, 'echec', `is_fork = ${fork}`);
+      assert.match(lu.raison, /fork/);
+      const merge = await noeudGit.demarrer(ctx, { perimetre }, { variante: 'merge' });
+      assert.equal(merge.ref_id, 0, 'aucun merge n’est démarré');
+      assert.deepEqual(merge.state.merges.map((m) => [m.merge_id, /fork/.test(m.erreur)]), [[null, true]]);
+    }
+    assert.equal(app.db.prepare('SELECT COUNT(*) n FROM git_merge WHERE repo_id = ?').get(x.id).n, 0);
+    assert.equal(tete(x, x.head), avant, 'rien n’a été poussé');
+    // Origine locale CONNUE : les branches sont bien celles du dépôt.
+    const local = await aJour.demarrer(ctx, { perimetre: element(903, 0) }, {});
+    assert.equal(local.issue, 'en_retard', JSON.stringify(local));
+    // Branches NOMMÉES dans le nœud : c'est un choix, plus une lecture du périmètre.
+    const nomme = await aJour.demarrer(ctx, { perimetre: element(904, 1) }, { source: x.base, cible: x.head });
+    assert.equal(nomme.issue, 'en_retard');
+  });
 });

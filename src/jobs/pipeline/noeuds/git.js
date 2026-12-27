@@ -88,6 +88,11 @@ module.exports = {
       const source = String(params.source || p.base || '').trim();
       const cible = String(params.cible || p.head || '').trim();
       const paire = { repo_id: p.repo_id, source, cible };
+      // Une branche lue dans le périmètre d'une merge request de fork n'est pas une branche de ce dépôt.
+      if ((!params.source || !params.cible) && !depots.branchesDuDepot(p)) {
+        merges.push({ ...paire, merge_id: null, deja: false, erreur: t('pl.err.branches-de-fork', { depot: repo ? repo.project : p.repo_id }) });
+        continue;
+      }
       try {
         const m = await gitmerge.demarrer(cfg, { repo_id: p.repo_id, source, target: cible });
         merges.push({ ...paire, merge_id: m.id });

@@ -37,6 +37,7 @@ module.exports = {
       const source = String(params.source || p.base || '').trim();
       const cible = String(params.cible || p.head || '').trim();
       if (!source || !cible) { erreurs.push(t('pl.err.a-jour-branches', { depot: projet })); continue; }
+      if ((!params.source || !params.cible) && !depots.branchesDuDepot(p)) { erreurs.push(t('pl.err.branches-de-fork', { depot: projet })); continue; }
       try {
         // En démo la forge n'existe pas : un retard sans conflit, pour que le montage se lise jusqu'à l'approbation.
         const r = demoMode.isDemo() ? { retard: 3, conflit: false, fichiers: [] } : await gitmerge.retard(cfg, { repo_id: p.repo_id, source, target: cible });

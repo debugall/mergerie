@@ -117,7 +117,29 @@ function branchesAJour() {
   };
 }
 
-const MODELES = { 'ticket-mr': ticketMr, 'mr-review-verif': mrReviewVerif, 'release-nocturne': releaseNocturne, 'branches-a-jour': branchesAJour };
+/* « CI rouge » : chaque matin de semaine, pour chaque dépôt, la CI de SA branche. Rouge : un todo, un seul par dépôt
+   et par branche. Verte, en cours ou sans verdict : la branche du pipeline s'arrête là. Il ne lit que la forge —
+   rien à cocher pour l'armer — et ne saute pas un créneau « si rien n'a bougé » : une CI passe au rouge sans
+   nouveau commit (pipeline planifié, test instable). */
+function ciRouge() {
+  return {
+    format: 1,
+    formulaire: [],
+    noeuds: [
+      n('depart', 'declencheur.horaire', 0, 0, { horaire: 'weekly mon,tue,wed,thu,fri 09:00', depots: [], sauter_si_inchange: false, max_par_jour: 2, simultanes: 1, si_occupe: 'ignorer', ecritures_autorisees: false }),
+      n('chaque', 'pour_chaque', 1, 0, { liste: 'depots', ordre: 'parallele' }),
+      n('ci', 'ci', 2, 0),
+      n('todo_ci', 'sortie', 3, 0, { variante: 'todo', unique: true, titre: t('pl.modele.titre-todo-ci'), texte: '{{ci.etat}}' }),
+    ],
+    fleches: [
+      { id: 'f1', de: 'depart', issue: 'fait', vers: 'chaque' },
+      { id: 'f2', de: 'chaque', issue: 'chaque', vers: 'ci' },
+      { id: 'f3', de: 'ci', issue: 'rouge', vers: 'todo_ci' },
+    ],
+  };
+}
+
+const MODELES = { 'ticket-mr': ticketMr, 'mr-review-verif': mrReviewVerif, 'release-nocturne': releaseNocturne, 'branches-a-jour': branchesAJour, 'ci-rouge': ciRouge };
 
 const lister = () => Object.keys(MODELES).map((cle) => ({ cle, nom: t(`pl.modele.${cle}.nom`), description: t(`pl.modele.${cle}.description`), definition: MODELES[cle]() }));
 function lire(cle) {

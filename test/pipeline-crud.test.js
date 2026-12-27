@@ -34,7 +34,7 @@ describe('Pipelines — CRUD par l’API et données', () => {
     assert.equal(r.status, 200);
     const types = r.body.types.map((x) => x.type);
     for (const attendu of ['declencheur.manuel', 'declencheur.horaire', 'declencheur.evenement', 'declencheur.ticket', 'codage', 'review', 'convergence',
-      'verification', 'diagnostic', 'tests', 'agent', 'git', 'merge_request', 'jira', 'sortie', 'condition', 'approbation', 'a_jour', 'pour_chaque']) {
+      'verification', 'diagnostic', 'tests', 'agent', 'git', 'merge_request', 'jira', 'sortie', 'condition', 'approbation', 'a_jour', 'ci', 'pour_chaque']) {
       assert.ok(types.includes(attendu), attendu);
     }
     assert.equal(types.some((x) => x.startsWith('test.')), false, 'aucun nœud de test n’est publié');
@@ -140,7 +140,7 @@ describe('Pipelines — CRUD par l’API et données', () => {
     await app.api('PUT', `/api/pipelines/${p.uid}`, { enabled: false });
     // Depuis un modèle livré.
     const modeles = (await app.api('GET', '/api/pipeline-models')).body.modeles;
-    assert.deepEqual(modeles.map((m) => m.cle), ['ticket-mr', 'mr-review-verif', 'release-nocturne', 'branches-a-jour']);
+    assert.deepEqual(modeles.map((m) => m.cle), ['ticket-mr', 'mr-review-verif', 'release-nocturne', 'branches-a-jour', 'ci-rouge']);
     const depuis = await app.api('POST', '/api/pipelines', { modele: 'ticket-mr' });
     assert.equal(depuis.status, 200, JSON.stringify(depuis.body));
     assert.equal(depuis.body.draft, true, 'un modèle naît en brouillon : ses vérificateurs sont à choisir');
