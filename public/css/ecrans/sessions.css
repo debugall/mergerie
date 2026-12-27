@@ -314,3 +314,8 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .fil-ia-texte > :first-child { margin-top: 0; }
 .fil-ia-texte > :last-child { margin-bottom: 0; }
 .fil-ia-attente, .fil-ia-erreur { margin: var(--s-2) 0 0; font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s-2); }
+
+/* Le filtre d'état de la liste : le compte de chaque bouton, en retrait du libellé — lisible sur la pastille active
+   comme sur les autres, dans les deux thèmes (il hérite de la couleur du bouton). */
+.task-etat-n { margin-left: 4px; font-variant-numeric: tabular-nums; opacity: .72; }
+.task-etat-vide { display: flex; align-items: center; gap: 10px; }

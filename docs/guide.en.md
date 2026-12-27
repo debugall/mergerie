@@ -1711,6 +1711,11 @@ with the ticket.
   folders”, **New session** opens the local window directly. In the creation window, a **Forge repositories / Local
   folders** switch changes the source without losing the label or the request already written (an edit keeps its
   own). The *Coding* counter counts both.
+  **State filter** — above the Coding and Exploration lists, four buttons **All · To run · In progress ·
+  Finished**, each with its count: “To run” keeps only the sessions prepared and never started, which the date
+  order buries under the finished ones; “In progress” gathers everything started and not finished (running,
+  waiting for an answer, a plan to approve, a commit to push, an error). The choice is remembered, and landing
+  on a specific session (link, notification) lifts it.
   The AI carries out the prompt **directly in local folders**, **in place** and
   **without git**: no branch, no commit, no push. Handy for folders that are not repositories of a forge
   (scripts, experiments, a local mono-repo…). The working folder is no longer **typed in**: you pick a

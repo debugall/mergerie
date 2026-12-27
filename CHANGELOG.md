@@ -18,6 +18,8 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Dev IA: a state filter on the session list.** *All · To run · In progress · Finished*, each with its count — one
+  click brings back the session you prepared and never started.
 
 - **The brief opens on what happened to your merge requests.** New comments, approvals, a failing CI, a merge by
   someone else: each stays at the top of the brief until you have seen it. Nothing is announced on the first reading.

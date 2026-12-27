@@ -1796,6 +1796,11 @@ de plus : les commentaires viennent avec le ticket.
   « Dossiers locaux », **Nouvelle session** ouvre directement la fenêtre locale. Dans la fenêtre de création, une
   bascule **Dépôts de la forge / Dossiers locaux** change de source sans perdre le libellé ni la demande déjà écrits
   (une édition garde la sienne). Le compteur de *Codage* compte les deux.
+  **Filtre d'état** — au-dessus des listes Codage et Exploration, quatre boutons **Toutes · À lancer · En cours ·
+  Terminées**, chacun avec son compte : « À lancer » ne garde que les sessions préparées et jamais lancées, que le
+  tri par date enfouit sous les terminées ; « En cours » réunit tout ce qui a démarré sans être fini (elle tourne,
+  attend une réponse, un plan à approuver, un commit à pousser, une erreur). Le choix est retenu, et arriver sur
+  une session précise (lien, notification) le lève.
   L'IA réalise le prompt **directement dans des dossiers locaux**, **en place**
   et **sans git** : ni branche, ni commit, ni push. Pratique pour des dossiers qui ne sont pas des
   dépôts d'une forge (scripts, expériences, mono-repo local…). Le dossier de travail ne se **saisit** plus :
