@@ -383,8 +383,9 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
     // Chaque carte vit dans UN sous-onglet, et chacun porte la question à laquelle il répond.
     const toutes = Object.values(vues).flat();
     assert.equal(new Set(toutes).size, toutes.length, `une carte dans deux sous-onglets : ${toutes.join(' | ')}`);
-    // Dix-huit cartes à légende (« Coût par agent », exclue plus haut, est la dix-neuvième).
-    assert.equal(toutes.length, 18, toutes.join(' | '));
+    // Dix-neuf cartes à légende, dont « L'équipe, sur sept jours » (« Coût par agent », exclue plus haut, est la vingtième).
+    assert.equal(toutes.length, 19, toutes.join(' | '));
+    assert.ok(vues.apercu.some((t) => t.startsWith('L’équipe, sur sept jours')), vues.apercu.join(' | '));
     const questions = await page.$$eval('#dashboard [data-stats-sub]', (bs) => bs.map((b) => b.title));
     assert.ok(questions.every((q) => /\?/.test(q)), JSON.stringify(questions));
   });

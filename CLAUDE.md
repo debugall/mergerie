@@ -98,6 +98,13 @@
   end-to-end is not relevant or possible. **A feature also updates** README.md, PLAN.md, the demo
   mode, and `## [Unreleased]` in CHANGELOG.md (user-facing wording, not the commit message).
 
+- **Changing a screen breaks the tests that inventory it, not only the tests of the feature.** Some tests list
+  every field of a settings panel in order, count the cards of a Stats sub-tab, or name the buttons of an action
+  bar: adding one field, one card or one button fails them, and they are never the file you just wrote. Before
+  calling a screen change verified, search `test/` for the identifiers of what you touched — the container
+  (`#sub-mr`, `.detail-actions`, `.dash-card`), the field names, the button ids — and run every file that cites
+  them (`e2e-formulaires-revue` and `e2e-menu-stats-tableau` are two such inventories).
+
 - **A green local suite does not mean a green CI.** The runner has **2 cores** and plays the
   files one by one, ~15 min in all; any test assuming "the assertion runs before the screen
   re-renders / before the job finishes" passes here and fails there. Locally, `npm test` runs 3 files at a

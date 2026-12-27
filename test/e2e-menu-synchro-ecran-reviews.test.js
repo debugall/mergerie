@@ -290,7 +290,13 @@ describe('Reviews · l’écran suit ce que la collègue a fait, après une sync
     await page.waitForFunction(tuileReviewees, avant);
     await claireReviewe(4);
     await claire.synchroniser();
-    await synchroniserDepuisLePied(page);
+    /* UN TOUR PEUT NE PAS SUFFIRE : celui qu'on demande peut rejoindre un tour déjà parti (la cadence automatique),
+       commencé AVANT que Claire ne pousse — il réussit, et n'apporte rien. Vu une fois sur le runner (2 au lieu de
+       3). On redemande donc jusqu'à ce que le serveur porte la review ; c'est l'écran, plus bas, qui est le sujet. */
+    await attendreServeur(async () => {
+      await synchroniserDepuisLePied(page);
+      return (await app.api('GET', '/api/stats')).body.funnel.reviewed === avant + 1;
+    }, 'l’API compte la review de Claire', 60000);
     const apres = (await app.api('GET', '/api/stats')).body.funnel;
     assert.equal(apres.reviewed, avant + 1, 'l’API compte déjà la review de Claire');
     await exigerQueLEcranSuive(page, {
