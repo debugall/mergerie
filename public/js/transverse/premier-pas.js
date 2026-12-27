@@ -136,10 +136,17 @@ const PP_BESOIN_HTML = {
 function ppPoserBesoins(besoins, cible) {
   const zone = PP.noeud.querySelector('[data-pp-besoins]');
   let nouveau = false;
-  for (const el of $$('[data-besoin]', zone)) if (!besoins.includes(el.dataset.besoin)) el.remove();
+  /* DES IDENTIFIANTS SONT TAPÉS POUR UN HÔTE, celui que leur libellé nomme. L'adresse corrigée vers un autre hôte,
+     le bloc est refait VIDE : un jeton saisi pour une forge ne part jamais vers une autre. */
+  const lie = { jeton: cible && cible.manque ? `${cible.manque.forge}|${cible.hote}` : '', jira: PP.vu.jira_url || '' };
+  for (const el of $$('[data-besoin]', zone)) {
+    const b = el.dataset.besoin;
+    if (!besoins.includes(b) || (b in lie && el.dataset.lie !== lie[b])) el.remove();
+  }
   for (const b of besoins) {
     if (zone.querySelector(`[data-besoin="${b}"]`)) continue;
     zone.insertAdjacentHTML('beforeend', PP_BESOIN_HTML[b](PP.vu, cible));
+    if (b in lie) zone.lastElementChild.dataset.lie = lie[b];
     nouveau = true;
   }
   if (besoins.includes('choix-depot')) wireCombo(zone, 'pp-depot', async () => { await loadRepoOptions(); return repoOptions.map((r) => ({ value: r.id, label: r.project })); });
@@ -216,7 +223,8 @@ async function ppConnecterForge(cible) {
   const jeton = ppValeur('jeton');
   ppDire(tr('onboard.pp.connexion'));
   if (cible.manque.forge === 'github') {
-    const corps = { github_token: jeton, ...(/^https:\/\/github\.com$/i.test(cible.hote) ? {} : { github_url: cible.hote }) };
+    // L'hôte part TOUJOURS avec le jeton : sans lui, le serveur viserait l'adresse GitHub déjà en réglages, quelle qu'elle soit.
+    const corps = { github_token: jeton, github_url: cible.hote };
     await api('/github/test', { method: 'POST', body: corps });
     await api('/config', { method: 'PUT', body: corps });
   } else {
@@ -268,22 +276,24 @@ async function ppLancer(v, cible) {
   }
   if (v.genre === 'depot') {
     ppDire(tr('onboard.pp.lance.depot'));
-    const s = await api('/tasks', { method: 'POST', body: { kind: 'explore', prompt: ppValeur('question'), targets: [{ repo_id: repoId }] } });
+    const s = await api('/tasks', { method: 'POST', body: { kind: 'explore', label: tr('onboard.pp.nom.depot'), prompt: ppValeur('question'), targets: [{ repo_id: repoId }] } });
     await api(`/tasks/${s.id}/run`, { method: 'POST', body: {} });
     ppFini();
     toast(tr('onboard.pp.fait.depot'));
     refreshStatus();
+    rafraichirDemarrage();   // la forge et le dépôt viennent d'être réglés : leurs étapes se cochent
     await ouvrirSession(s.id, 'explore');
     return;
   }
   // Un ticket : son contexte fait la consigne, la session rend d'abord son plan — coder vient après, sur approbation.
   ppDire(tr('onboard.pp.lance.ticket', { key: v.cle }));
-  const ticket = await api('/jira/fetch', { method: 'POST', body: { key: v.cle } });
+  /* La consigne est composée par le SERVEUR : ce qui vient de Jira y est balisé comme une donnée, pas comme une
+     instruction — ici la session part sans que personne n'ait relu le ticket. */
+  const ticket = await api('/premier-pas/ticket', { method: 'POST', body: { key: v.cle } });
   const slug = ppSlug(ticket.summary);
-  const demande = String(ticket.demande || '').trim();
   const s = await api('/tasks', { method: 'POST', body: {
-    kind: 'code', plan_first: true, jira_key: ticket.key,
-    prompt: `${tr('task.jira.context-header', { key: ticket.key })}\n\n${String(ticket.context || '').trim()}\n\n---\n\n${demande || tr('onboard.pp.ticket.demande')}`,
+    kind: 'code', plan_first: true, jira_key: ticket.key, label: tr('onboard.pp.nom.ticket', { key: ticket.key }),
+    prompt: ticket.prompt,
     commit_message: `${ticket.key} ${ticket.summary || ''}`.trim(),
     targets: [{ repo_id: repoId, branch: `feature/${ticket.key}${slug ? `-${slug}` : ''}` }],
   } });
@@ -291,6 +301,7 @@ async function ppLancer(v, cible) {
   ppFini();
   toast(tr('onboard.pp.fait.ticket', { key: ticket.key }));
   refreshStatus();
+  rafraichirDemarrage();
   await ouvrirSession(s.id, 'code');
 }
 /* Parti : le champ se vide, les jetons saisis ne restent pas dans la page. */

@@ -11,9 +11,19 @@ const jobs = require('../../jobs');
 const discover = require('../../notes/discover');
 const { repoById, wrap } = require('../http');
 const premierPas = require('../lib/premier-pas');
+const jira = require('../../integrations/jira');
 
 app.post('/api/premier-pas/reconnaitre', wrap((req, res) => {
   res.json(premierPas.etat((req.body || {}).adresse));
+}));
+
+/* Le ticket collé : son titre, et la consigne de la session — le texte de Jira y est balisé comme donnée. */
+app.post('/api/premier-pas/ticket', wrap(async (req, res) => {
+  const key = String((req.body || {}).key || '').trim().toUpperCase();
+  const cfg = getConfig();
+  if (!jira.isConfigured(cfg)) throw new Error(t('err.jira.not-configured'));
+  const issue = await jira.fetchIssue(cfg, key);
+  res.json({ key: issue.key, summary: issue.summary, prompt: premierPas.consigneDuTicket(issue) });
 }));
 
 /* UNE merge request, par son numéro, sur un dépôt suivi : lue à la forge, rangée comme la découverte l'aurait

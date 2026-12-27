@@ -12,6 +12,8 @@ const db = require('../../db');
 const forge = require('../../forge');
 const jira = require('../../integrations/jira');
 const { getConfig } = require('../../data/config');
+const { nonFiable } = require('../../core/nonfiable');
+const { t } = require('../../core/i18n');
 
 const RE_CLE = /^[A-Z][A-Z0-9_]+-\d+$/;
 const sansFin = (s) => String(s || '').replace(/\/+$/, '');
@@ -126,4 +128,15 @@ function etat(adresse, cfg = getConfig()) {
   return out;
 }
 
-module.exports = { analyser, etat, lienJeton };
+/* LA CONSIGNE D'UNE SESSION NÉE D'UN TICKET COLLÉ. Ailleurs (Jira → « Faire coder l'IA »), le texte du ticket
+   est relu dans la fenêtre de session avant de partir ; ici la session part d'un clic. Tout ce qui vient de Jira
+   — titre, description, commentaire technique, demande écrite dans le ticket — est donc enveloppé comme DONNÉE
+   (`nonFiable`), et seule la consigne fixe reste dehors : rendre un plan. */
+function consigneDuTicket(issue) {
+  const { demande, context } = jira.demandeTicket(issue);
+  const donnee = nonFiable(`ticket ${issue.key}`, [context, demande].map((x) => String(x || '').trim()).filter(Boolean).join('\n\n'));
+  // La consigne d'abord : c'est elle que la carte de la session montre, le ticket suit.
+  return [t('onboard.pp.ticket.demande'), t('task.jira.context-header', { key: issue.key }), donnee].filter(Boolean).join('\n\n');
+}
+
+module.exports = { analyser, etat, lienJeton, consigneDuTicket };

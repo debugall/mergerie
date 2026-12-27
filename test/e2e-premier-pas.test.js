@@ -142,6 +142,7 @@ describe('Premier pas — une adresse collée, un premier résultat', { skip: di
     assert.equal(session.kind, 'code');
     assert.equal(Boolean(session.plan_first), true, '« planifier d’abord » : le plan vient avant le code');
     assert.match(session.prompt, /Une remise de dix pour cent/);
+    assert.match(session.prompt, /<<<DONNEE [0-9a-f]{16} ticket PROJ-77>>>[\s\S]*Une remise de dix pour cent[\s\S]*<<<FIN DONNEE [0-9a-f]{16}>>>/, 'le texte de Jira part comme une donnée, pas comme une consigne');
     const cibles = (await app.api('GET', `/api/tasks/${session.id}`)).body.task.targets;
     assert.equal(cibles.length, 1);
     assert.equal(cibles[0].branch, 'feature/PROJ-77-calculer-la-remise');
@@ -182,6 +183,8 @@ describe('Premier pas — une adresse collée, un premier résultat', { skip: di
     assert.equal(v.depots_suivis, 2);
     const voulu = (await app.api('GET', '/api/repos')).body.find((r) => r.url === depots.question.url);
     await versReviews();
+    // Ce que les collages précédents ont réglé se lit dans l'assistant : le dépôt est coché, sans rechargement.
+    await page.waitForSelector('#toReviewList .step[data-step="2"].done', { timeout: ATTENTE });
     await champ('adresse').fill(`${app.gitlabUrl}/browse/PROJ-78`);
     await go().click();
     await page.waitForSelector(`${PP} [data-besoin="choix-depot"]`, { timeout: ATTENTE });
