@@ -185,10 +185,21 @@ function resumeApercu(a, pied) {
 const btnDataAttach = $('#btnDataAttach');
 /* LE RATTACHEMENT, depuis le bouton de cet écran ou depuis l'assistant de démarrage (`partageRejoindre`) : le même
    aperçu, la même confirmation, le même compte rendu — un seul chemin pour ouvrir son travail à d'autres. */
-async function rattacherPartage(recue) {
+async function rattacherPartage(recue, { invitation = false } = {}) {
   // Une ligne d'invitation collée ici vaut son adresse.
-  const url = adresseInvitation(recue) || recue;
+  const invitee = adresseInvitation(recue);
+  const url = invitee || recue;
   const btn = btnDataAttach;
+  /* UNE ADRESSE QU'ON N'A PAS TAPÉE SOI-MÊME se confirme AVANT de joindre l'hôte : l'aperçu ci-dessous lance déjà
+     un `git ls-remote` vers elle. On la montre en entier, et on dit ce que rejoindre veut dire — ce dépôt recevra
+     ce que ce poste partage, et fournira les réglages et les règles de review de l'équipe. */
+  if ((invitation || invitee) && !await confirmDialog({
+    title: tr('datasync.invite.confirm.title'),
+    text: tr('datasync.invite.confirm.text'),
+    detail: url,
+    confirmLabel: tr('datasync.invite.confirm.go'),
+    danger: true,
+  })) return;
   /* L'APERÇU INTERROGE LE DÉPÔT DISTANT : un `ls-remote` sur un dépôt lointain prend
      facilement plusieurs secondes, et un bouton qui ne bouge pas se re-clique. Le bouton
      tourne, et la ligne d'état dit ce qu'on attend. */
@@ -241,10 +252,10 @@ if (btnDataAttach) btnDataAttach.addEventListener('click', () => {
   rattacherPartage(url);
 });
 /* Depuis l'assistant : l'adresse est posée dans le champ (on voit ce qu'on rattache), puis le rattachement part. */
-function partageRejoindre(url) {
+function partageRejoindre(url, opts = {}) {
   const champ = $('#configForm').data_repo_url;
   if (champ) champ.value = url;
-  return rattacherPartage(url);
+  return rattacherPartage(url, opts);
 }
 
 /* TOUT RÉ-ENVOYER. « Synchroniser » n'envoie que ce qui a CHANGÉ — après un dépôt vidé à la

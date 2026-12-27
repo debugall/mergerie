@@ -262,6 +262,8 @@ function updateConfig(patchRecu) {
   next.review_signature = next.review_signature === '1' ? '1' : '0';   // décochée d'office : on ne signe pas chez les autres sans l'avoir voulu   // défaut inverse : un appel de plus
   // Son texte, en Markdown, sur une ligne : vide = celui de l'application. Borné — il part sous chaque commentaire.
   next.review_signature_text = String(next.review_signature_text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  // Jamais une action rapide de GitLab (« /merge ») : elle s'exécuterait à la publication. `reviewer.js` le refuse aussi.
+  if (next.review_signature_text.startsWith('/')) next.review_signature_text = '';
   /* Publication automatique du rapport sur la merge request : même stockage, DÉFAUT INVERSE.
      Le doute profite au silence — un réglage illisible ne doit pas se mettre à écrire chez
      les collègues à la prochaine review. */

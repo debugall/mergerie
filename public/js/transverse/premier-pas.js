@@ -181,15 +181,15 @@ async function ppContinuer() {
     const v = await ppReconnaitre(adresse);
     if (!v.genre) throw new Error(tr('onboard.pp.err.inconnu'));
     if (v.refus) throw ppRefus(v);
-    /* L'INVITATION D'UN COLLÈGUE : pas de review à lancer, on rejoint. Le rattachement de Réglages → Données
-       partagées montre ce qui arrive et ce qui part avant d'écrire quoi que ce soit. */
+    /* L'INVITATION D'UN COLLÈGUE : pas de review à lancer, on rejoint. L'adresse, qu'on n'a pas tapée soi-même, est d'abord montrée et confirmée ;
+       le rattachement de Réglages → Données partagées montre ensuite ce qui arrive et ce qui part. */
     if (v.genre === 'equipe') {
       ppDire('');
       closeBulk();
       const onglet = $('nav button[data-tab="admin"]');
       if (onglet) onglet.click();
       showAdminSub('datasync');
-      partageRejoindre(v.url);
+      partageRejoindre(v.url, { invitation: true });
       return;
     }
     PP.vu = v;

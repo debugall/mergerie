@@ -40,8 +40,19 @@ const bas = (x) => String(x || '').trim().toLowerCase();
    ne porte pas de secret et reste telle quelle. */
 function sansIdentifiants(url) {
   const s = String(url || '').trim();
-  if (!/^https?:\/\//i.test(s)) return s;
-  try { const u = new URL(s); u.username = ''; u.password = ''; return u.toString(); } catch { return ''; }
+  // Pas de schéma : `git@hôte:chemin` ou un chemin de ce poste — rien à retirer.
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return s;
+  /* TOUT schéma (`https`, `ssh`, `git+ssh`…) : le mot de passe part toujours, la requête et le fragment aussi
+     (un jeton s'y loge parfois : `?private_token=`). L'utilisateur part en http(s), où il EST un identifiant ; en
+     ssh c'est le compte `git`, sans lequel l'adresse ne marche plus. Illisible : pas d'invitation du tout. */
+  try {
+    const u = new URL(s);
+    u.password = '';
+    if (/^https?:$/i.test(u.protocol)) u.username = '';
+    u.search = '';
+    u.hash = '';
+    return u.toString();
+  } catch { return ''; }
 }
 
 /** L'adresse que porte une ligne d'invitation, ou `null` si ce n'en est pas une. */

@@ -73,6 +73,9 @@ describe('Équipe · invitation, nouvelles des collègues, bilan par dépôt', {
   test('une adresse ne part jamais avec ses identifiants, et une ligne d’invitation se reconnaît', () => {
     assert.equal(equipe.sansIdentifiants('https://moi:glpat-secret@git.exemple.test/eq/donnees.git'), 'https://git.exemple.test/eq/donnees.git');
     assert.equal(equipe.sansIdentifiants('git@git.exemple.test:eq/donnees.git'), 'git@git.exemple.test:eq/donnees.git');
+    assert.equal(equipe.sansIdentifiants('ssh://git:secret@git.exemple.test/eq/donnees.git'), 'ssh://git@git.exemple.test/eq/donnees.git', 'en ssh, le compte reste, le mot de passe part');
+    assert.equal(equipe.sansIdentifiants('https://git.exemple.test/eq/donnees.git?private_token=glpat-x#y'), 'https://git.exemple.test/eq/donnees.git', 'un jeton se loge aussi dans la requête');
+    assert.equal(equipe.sansIdentifiants('https://[mal formée'), '', 'illisible : pas d’invitation du tout');
     assert.equal(equipe.adresseInvitee('  Mergerie-Equipe:git@h:eq/d.git '), 'git@h:eq/d.git');
     assert.equal(equipe.adresseInvitee('https://git.exemple.test/eq/donnees.git'), null, 'une adresse nue reste un dépôt de code');
   });
@@ -88,7 +91,12 @@ describe('Équipe · invitation, nouvelles des collègues, bilan par dépôt', {
     await page.locator(`${PP} [data-pp="adresse"]`).fill(ligne());
     await page.locator(`${PP} [data-pp-go]`).click();
     await page.waitForSelector('#sub-datasync.active', { timeout: ATTENTE });
-    await page.waitForSelector('#confirmModal:not([hidden])', { timeout: ATTENTE });   // ce qui arrive, ce qui part
+    // D'abord l'adresse, en entier : on ne l'a pas tapée soi-même, et rien ne l'a encore jointe.
+    await page.waitForFunction((u) => !document.querySelector('#confirmModal').hidden && document.querySelector('#confirmDetail').textContent === u, nu, { timeout: ATTENTE });
+    assert.equal(await page.locator('#confirmTitle').innerText(), 'Rejoindre ce dépôt d’équipe ?');
+    await page.locator('#confirmOk').click();
+    // Puis l'aperçu : ce qui arrive, ce qui part.
+    await page.waitForFunction(() => !document.querySelector('#confirmModal').hidden && !document.querySelector('#confirmBody').hidden, null, { timeout: ATTENTE });
     await page.locator('#confirmOk').click();
     await attendreServeur(async () => Boolean((await app.api('GET', '/api/data-sync')).body.dernierPush), 'ce poste a rejoint et poussé', 60000);
     assert.equal(ok(await app.api('GET', '/api/config')).data_repo_url, nu, 'l’adresse enregistrée est celle de l’invitation, sans son préfixe');
@@ -183,6 +191,15 @@ describe('Équipe · invitation, nouvelles des collègues, bilan par dépôt', {
     await page.locator('nav button[data-tab="admin"]').click();
     await page.locator('#tab-admin .subnav [data-sub="mr"]').click();
     await page.waitForFunction(() => (document.querySelector('#sub-mr [name="review_signature_text"]') || {}).value === 'Relu par l’équipe Paiement', null, { timeout: ATTENTE });
+
+    /* Un texte qui commence par « / » serait une action rapide de GitLab, exécutée avec mon jeton : refusé à
+       l'enregistrement, et à la publication même s'il arrive par le dépôt partagé sans passer par les réglages. */
+    ok(await app.api('PUT', '/api/config', { review_signature_text: '/merge' }));
+    assert.equal(ok(await app.api('GET', '/api/config')).review_signature_text, '');
+    app.db.prepare("UPDATE config SET review_signature_text = ' /approve\n/merge'").run();
+    ok(await app.api('POST', `/api/mrs/${id[51]}/publish-review`));
+    assert.ok(notesPostees().at(-1).endsWith('\n\n---\n_Relu avec [Mergerie](https://mergerie.dev)_'), 'le texte de l’application sert à la place');
+    assert.ok(!/^\s*\/(approve|merge)/m.test(notesPostees().at(-1)));
 
     ok(await app.api('PUT', '/api/config', { review_signature: '0' }));
     ok(await app.api('POST', `/api/mrs/${id[51]}/publish-review`));

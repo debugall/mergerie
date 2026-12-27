@@ -703,8 +703,14 @@ function publicationAutoRequise(cfg, findings, mr = null) {
 /* LA SIGNATURE (`review_signature`, décochée d'office) : une ligne sous ce qui est publié sur la forge, lue par des
    gens qui n'ont pas Mergerie. Un seul endroit la pose, pour le rapport comme pour son lien. Son texte est celui
    de l'équipe (`review_signature_text`) ou, vide, celui de l'application. */
-const signer = (cfg, corps) => (cfg && cfg.review_signature === '1'
-  ? `${corps}\n\n---\n${String(cfg.review_signature_text || '').trim() || t('report.signature')}` : corps);
+/* NETTOYÉ ICI, à l'usage : les réglages d'équipe arrivent aussi par le dépôt partagé, sans passer par
+   `updateConfig`. Une ligne, 300 caractères ; un texte qui commence par « / » serait lu par GitLab comme une
+   action rapide (`/merge`, `/approve`) exécutée avec MON jeton — il est refusé, le texte de l'application sert. */
+function texteSignature(cfg) {
+  const brut = String((cfg && cfg.review_signature_text) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return brut && !brut.startsWith('/') ? brut : t('report.signature');
+}
+const signer = (cfg, corps) => (cfg && cfg.review_signature === '1' ? `${corps}\n\n---\n${texteSignature(cfg)}` : corps);
 
 async function publierRapport(mr, cfg, { onLog = () => {} } = {}) {
   const rev = db.prepare('SELECT * FROM review WHERE mr_id = ?').get(mr.id);
