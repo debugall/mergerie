@@ -4392,9 +4392,13 @@ Un lancement identique déjà en cours est refusé, et dit lequel.
 
 ### Suivre un lancement, et répondre
 
-**En tête de l'onglet** : **À toi** (les lancements arrêtés, avec leur raison et la réponse sur place),
-**En cours** (une ligne compacte par lancement : les nœuds parcourus, dans l'ordre) et **Finis** ;
-`Tout voir` ouvre l'historique des lancements, avec recherche (pipeline, ticket, dépôt) et filtre par état.
+**En tête de l'onglet** : **À toi** (les lancements arrêtés, avec leur raison et la réponse sur place)
+et **En cours** (une ligne compacte par lancement : les nœuds parcourus, dans l'ordre). Les lancements finis ou
+arrêtés se rangent **sous leur pipeline** : la pastille « N finis » de sa ligne déplie les dix derniers (ouvrir,
+reprendre, relancer), et au-delà mène à l'historique de ce pipeline. `Historique`, en tête de la liste, ouvre celui
+de tous les lancements, avec recherche (pipeline, ticket, dépôt) et filtre par état. Un geste se voit au clic :
+répondre fait partir la carte, arrêter fait quitter « En cours », lancer referme la fenêtre — si le serveur refuse,
+l'écran revient à l'état vrai et le dit.
 La pastille du menu Dev IA compte les « À toi », la **Supervision** les range dans sa colonne « À toi » et
 liste les pipelines en cours, et une notification de bureau part pour chaque « À toi » et à la fin d'un
 lancement (Réglages → Notifications : trois cases, dont celle du nœud Sortie).

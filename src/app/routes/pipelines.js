@@ -13,7 +13,7 @@ const introuvable = (cle) => Object.assign(new Error(t(cle)), { status: 404 });
 const exiger = (uid) => { const p = donnees.parUid(uid); if (!p) throw introuvable('pl.err.introuvable'); return p; };
 
 /* Ce que l'écran montre d'un pipeline : son dessin, sa validation, son déclencheur, son dernier lancement. */
-function vuePipeline(p, { derniers = null, complet = true } = {}) {
+function vuePipeline(p, { derniers = null, finis = null, complet = true } = {}) {
   const d = declencheurs.declencheurDe(p);
   const v = complet ? donnees.valider(p.definition, { nom: p.name }) : null;
   return {
@@ -27,6 +27,7 @@ function vuePipeline(p, { derniers = null, complet = true } = {}) {
     noeuds: (p.definition.noeuds || []).length,
     formulaire_obligatoire: (p.definition.formulaire || []).some((c) => c && c.obligatoire),
     ...(derniers ? { dernier: derniers[p.uid] || null } : {}),
+    ...(finis ? { finis: finis[p.uid] || 0 } : {}),
     ...(complet ? { definition: p.definition, validation: v, budget_jira: declencheurs.budgetJira(p.definition), ecritures: pipeline.modele.ecrituresDehors(p.definition) } : {}),
   };
 }
@@ -63,7 +64,8 @@ app.get('/api/pipeline-models', wrap((req, res) => {
 
 app.get('/api/pipelines', wrap((req, res) => {
   const derniers = actions.derniers();
-  res.json({ pipelines: donnees.tous().map((p) => vuePipeline(p, { derniers, complet: false })) });
+  const finis = actions.comptesFinis();
+  res.json({ pipelines: donnees.tous().map((p) => vuePipeline(p, { derniers, finis, complet: false })) });
 }));
 app.post('/api/pipelines', wrap((req, res) => {
   const b = req.body || {};

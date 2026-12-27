@@ -25,9 +25,51 @@ async function plApresGeste(run) {
    (« déjà terminé », « rien à arrêter ») veut justement dire que l'écran était en retard. */
 async function plAgir(b, appel, dit) {
   let run = null;
+  const anticipe = plAnticiper(b);
   try { run = await busy(b, appel); if (dit) toast(dit); } catch (e) { toast(explainError(e.message), true); }
+  anticipe.lever();
+  if (run) anticipe.confirmer(); else anticipe.defaire();
   await plApresGeste(run);
+  if (!run) anticipe.rendre();
   return run;
+}
+/* L'EFFET ATTENDU, AU CLIC. Répondre à un « à toi » fait partir sa carte, arrêter fait quitter « En cours » — tout de
+   suite, où que soit le bouton (liste, écran du lancement, Cockpit) ; la réponse du serveur confirme. Refusé, l'écran
+   est relu tel qu'il est vraiment, et ce qu'on avait écrit dans la carte y revient. */
+const PL_REPONSES = new Set(['continuer', 'refuser', 'repondre', 'accorder', 'confirmer', 'passer', 'rejouer']);
+function plAnticiper(b) {
+  const action = (b.dataset.action || '').slice(3);
+  const runId = Number(b.dataset.run);
+  const carte = b.closest('.pl-atoi');
+  let lever;
+  let saisies = [];
+  if (action === 'arreter' && runId) {
+    PL.arretes.add(runId);
+    lever = () => PL.arretes.delete(runId);
+    // Sur l'écran du lancement : l'en-tête dit « arrêté » sans attendre.
+    if (plSurLancement() && PL_RUN.vue && PL_RUN.vue.id === runId) plRunMaj('tete', plRunTeteHtml({ ...PL_RUN.vue, etat: 'arrete', stopped_at: new Date().toISOString() }));
+  } else if (carte && PL_REPONSES.has(action) && runId) {
+    const cle = plCleAToi(runId, { cle: b.dataset.cle, fleche: b.dataset.fleche });
+    saisies = $$('textarea', carte).map((t) => t.value);
+    PL.partis.add(cle);
+    carte.hidden = true;
+    lever = () => PL.partis.delete(cle);
+  } else return { lever() {}, defaire() {}, confirmer() {}, rendre() {} };
+  plMajBadges();
+  if (plIci() && !plSurLancement()) plRendreListe();
+  return {
+    lever,
+    // Réussi : la carte, si elle est encore là, ne retient plus sa saisie — elle peut être réécrite.
+    confirmer() { if (carte) $$('textarea', carte).forEach((t) => { t.value = ''; }); },
+    // Refusé : les zones qui se gardaient d'être réécrites le sont, pour montrer l'état vrai.
+    defaire() { if (carte) carte.hidden = false; PL_RUN.sig = {}; plMajBadges(); },
+    rendre() {
+      if (!carte || !saisies.some(Boolean)) return;
+      const sel = `.pl-atoi[data-run="${runId}"]${carte.dataset.cle ? `[data-cle="${CSS.escape(carte.dataset.cle)}"]` : ''}`;
+      const revenue = $$(sel).find((c) => c.offsetParent !== null) || (carte.isConnected ? carte : null);
+      if (revenue) $$('textarea', revenue).forEach((t, i) => { if (saisies[i]) t.value = saisies[i]; });
+    },
+  };
 }
 const plPoster = (chemin, body) => api(chemin, { method: 'POST', body: body || {} });
 const plNoeud = (b) => `/pipeline-runs/${b.dataset.run}/nodes/${encodeURIComponent(b.dataset.cle)}`;
@@ -68,7 +110,6 @@ PL_ACTIONS.repondre = async (b) => {
     if (!texte && carte.dataset.code !== 'plan') { signalerChamp(t, tr('plui.atoi.reponse-requise')); return; }
     corps = { texte };
   }
-  $$('textarea', carte).forEach((t) => { t.value = ''; });   // la carte peut de nouveau être réécrite
   await plAgir(b, () => plPoster(`${plNoeud(b)}/answer`, corps), tr('plui.toast.repondu'));
 };
 
@@ -105,18 +146,40 @@ PL_ACTIONS['retour-liste'] = () => plAfficherListe();
 
 /* ---------- Arrêter, reprendre, relancer ---------- */
 
-PL_ACTIONS.arreter = (b) => plAgir(b, () => plPoster(`/pipeline-runs/${b.dataset.run}/stop`), tr('plui.toast.arrete'));
+/* Arrêté depuis la liste, le lancement quitte « En cours » : son pipeline se déplie, « Reprendre » reste sous la main. */
+PL_ACTIONS.arreter = (b) => {
+  const uid = plIci() && !plSurLancement() ? ((PL.ouverts.find((r) => r.id === Number(b.dataset.run)) || {}).pipeline_uid || null) : null;
+  if (uid && !PL.deplies.has(uid)) PL.deplies.set(uid, { runs: [], total: 0 });
+  return plAgir(b, () => plPoster(`/pipeline-runs/${b.dataset.run}/stop`), tr('plui.toast.arrete'));
+};
+/* Déplier, replier les lancements finis d'un pipeline. */
+PL_ACTIONS.finis = async (b) => {
+  const uid = b.dataset.uid;
+  if (PL.deplies.has(uid)) { PL.deplies.delete(uid); plRendreListe(); return; }
+  const d = await busy(b, () => plLireFinis(uid));
+  PL.deplies.set(uid, d);
+  plRendreListe();
+};
 PL_ACTIONS.reprendre = (b) => plAgir(b, () => plPoster(`/pipeline-runs/${b.dataset.run}/resume`), tr('plui.toast.repris'));
 PL_ACTIONS.relancer = (b) => { plHistoFermer(); return plOuvrirLancer(b.dataset.uid, { source: Number(b.dataset.run) }); };
 
 /* ---------- Les gestes d'une ligne de pipeline ---------- */
+
+/* Un lancement demandé : sa ligne « démarrage… » dans « En cours », jusqu'à la réponse du serveur. Rend de quoi la retirer. */
+function plPartir(nom) {
+  const x = { nom };
+  PL.partants.push(x);
+  if (plIci() && !plSurLancement()) plRendreListe();
+  return () => { PL.partants = PL.partants.filter((y) => y !== x); if (plIci() && !plSurLancement()) plRendreListe(); };
+}
 
 /* Maj+clic saute la fenêtre — quand le formulaire n'a aucun champ obligatoire ; sinon elle s'ouvre, il faut bien saisir. */
 PL_ACTIONS.lancer = async (b, e) => {
   if (!e || !e.shiftKey) return plOuvrirLancer(b.dataset.uid);
   const p = PL.pipelines.find((x) => x.uid === b.dataset.uid);
   if (!p || p.formulaire_obligatoire) return plOuvrirLancer(b.dataset.uid);
-  const run = await plAgir(b, () => plPoster(`/pipelines/${p.uid}/runs`, { entrees: {} }));
+  const partant = plPartir(p.name);
+  const run = await plAgir(b, () => plPoster(`/pipelines/${p.uid}/runs`, { entrees: {} }).finally(partant));
   if (run) toast(tr('plui.toast.lance', { id: run.id, nom: p.name }));
   return null;
 };
@@ -223,9 +286,10 @@ async function plHistoCharger(suite) {
     : `<p class="muted pl-vide">${esc(tr('plui.histo.vide'))}</p>`;
   $('#plHistoPlus').hidden = PL_HISTO.runs.length >= PL_HISTO.total;
 }
-PL_ACTIONS['tout-voir'] = () => {
-  PL_HISTO.etat = ''; PL_HISTO.q = ''; PL_HISTO.runs = [];
-  $('#plHistoRecherche').value = '';
+/* Depuis l'en-tête : tout l'historique. Depuis un pipeline déplié (`data-q`) : le sien. */
+PL_ACTIONS['tout-voir'] = (b) => {
+  PL_HISTO.etat = ''; PL_HISTO.q = (b && b.dataset.q) || ''; PL_HISTO.runs = [];
+  $('#plHistoRecherche').value = PL_HISTO.q;
   $('#plHistoModal').hidden = false;
   $('#plHistoRecherche').focus();
   return plHistoCharger(false);

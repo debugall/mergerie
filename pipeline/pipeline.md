@@ -747,7 +747,7 @@ du `pipeline_run`, le pipeline enregistré ne bouge pas.
   le journal du job en direct ; le journal du pipeline à droite. `Arrêter`, `Reprendre`, `Rejouer ce nœud`,
   `Modifier la suite`, `Relancer avec modifications`.
 - **En tête de l'onglet** : « À toi » (les lancements arrêtés, avec leur raison et la réponse sur place),
-  « En cours », « Finis ». Badge de menu = nombre de « À toi ».
+  « En cours ». Les finis se déplient sous leur pipeline. Badge de menu = nombre de « À toi ».
 - **Cockpit** : un lancement y a sa ligne, à côté des sessions, et ses « À toi » rejoignent la colonne
   existante — c'est l'écran qu'on laisse ouvert, un lancement arrêté doit s'y voir. Les lignes de session
   ne changent pas.
@@ -825,8 +825,10 @@ Ce que les sections précédentes laissaient implicite.
 - Zoom et position du canevas sont de poste (`local_pref`), jamais dans le pipeline.
 
 **Liste**
-- « Finis » : les 20 derniers, `Tout voir` ouvre l'historique avec recherche (pipeline, ticket, dépôt) et
-  filtre par état — la liste grandit sans limite, elle ne s'affiche jamais entière.
+- Les finis (terminés ou arrêtés) : sous leur pipeline, repliés ; la pastille « N finis » déplie les 10 derniers,
+  la suite ouvre l'historique filtré sur ce pipeline. `Historique` (en-tête) ouvre celui de tous les lancements,
+  avec recherche (pipeline, ticket, dépôt) et filtre par état — il ne s'affiche jamais entier.
+- Un geste se voit au clic (répondre, arrêter, lancer), avant la réponse du serveur ; un refus défait et le dit.
 
 ## Garde-fous
 
@@ -1648,7 +1650,7 @@ pour les `E-`. Un test qui lit un module comme texte passe par `test/helpers/sou
 | E-LST-05 | L1 | ligne compacte d'un lancement | les nœuds parcourus, dans l'ordre |
 | E-LST-06 | L1 | `Dupliquer` | l'éditeur s'ouvre sur la copie |
 | E-LST-07 | L1 | `Supprimer` | confirmation qui dit le nombre de lancements ; refus si l'un tourne |
-| E-LST-08 | L1 | « Finis » : plus de 20 | 20 affichés, `Tout voir` ouvre l'historique avec recherche et filtre |
+| E-LST-08 | L1 | Finis sous leur pipeline : plus de 10 | 10 affichés une fois déplié, la suite ouvre l'historique de ce pipeline, avec filtre |
 | E-LST-09 | L1 | liste vide | état vide avec « Nouveau pipeline » et les modèles à dupliquer |
 | E-LST-10 | L2 | `Importer` un fichier ; `Exporter` | pipeline créé ; fichier téléchargé |
 

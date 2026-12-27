@@ -174,6 +174,7 @@ function lister({ etat = null, uid = null, limite = 50, depuis = 0, recherche = 
   if (uid) { where.push('pipeline_uid = ?'); args.push(uid); }
   if (etat === 'termine') where.push('finished_at IS NOT NULL');
   else if (etat === 'arrete') where.push('finished_at IS NULL AND stopped_at IS NOT NULL');
+  else if (etat === 'fini') where.push('(finished_at IS NOT NULL OR stopped_at IS NOT NULL)');   // terminé ou arrêté : l'historique d'un pipeline
   else if (etat === 'en_cours' || etat === 'a_toi' || etat === 'ouvert') where.push('finished_at IS NULL AND stopped_at IS NULL');
   const q = String(recherche || '').trim().toLowerCase();
   if (q) { where.push('(LOWER(pipeline_name) LIKE ? OR LOWER(inputs_json) LIKE ?)'); args.push(`%${q}%`, `%${q}%`); }
@@ -195,6 +196,13 @@ function lister({ etat = null, uid = null, limite = 50, depuis = 0, recherche = 
 function derniers() {
   const par = {};
   for (const r of db.prepare('SELECT pipeline_uid, MAX(id) id FROM pipeline_run WHERE parent_run_id IS NULL GROUP BY pipeline_uid').all()) par[r.pipeline_uid] = vue(r.id, { leger: true });
+  return par;
+}
+
+/* Combien de lancements finis ou arrêtés porte chaque pipeline : la liste les replie sous lui, et dit combien. */
+function comptesFinis() {
+  const par = {};
+  for (const r of db.prepare('SELECT pipeline_uid, COUNT(*) n FROM pipeline_run WHERE parent_run_id IS NULL AND (finished_at IS NOT NULL OR stopped_at IS NOT NULL) GROUP BY pipeline_uid').all()) par[r.pipeline_uid] = r.n;
   return par;
 }
 
@@ -374,6 +382,6 @@ function relancer(runId, { definition = null, entrees = null } = {}) {
 }
 
 module.exports = {
-  refus, normaliserEntrees, sortiesDepart, lancer, creerRun, vue, lister, derniers,
+  refus, normaliserEntrees, sortiesDepart, lancer, creerRun, vue, lister, derniers, comptesFinis,
   arreter, reprendre, rejouer, passer, repondre, confirmer, accorder, modifierSuite, relancer,
 };

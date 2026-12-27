@@ -4178,9 +4178,13 @@ An identical run already in progress is refused, and names it.
 
 ### Following a run, and answering
 
-**At the top of the tab**: **Your turn** (the stopped runs, with their reason and the answer in place),
-**Running** (one compact line per run: the nodes gone through, in order) and **Finished**; `See all` opens
-the run history, with a search (pipeline, ticket, repository) and a filter by state. The AI Dev menu badge
+**At the top of the tab**: **Your turn** (the stopped runs, with their reason and the answer in place)
+and **Running** (one compact line per run: the nodes gone through, in order). Finished or stopped runs sit
+**under their pipeline**: the “N finished” chip on its line unfolds the last ten (open, resume, run again), and
+beyond that leads to that pipeline's history. `History`, at the top of the list, opens the history of every run,
+with a search (pipeline, ticket, repository) and a filter by state. An action shows at the click: answering makes
+the card leave, stopping takes the run out of “Running”, launching closes the window — if the server refuses, the
+screen goes back to the true state and says so. The AI Dev menu badge
 counts the “Your turn” items, **Supervision** puts them in its “Your turn” column and lists the running
 pipelines, and a desktop notification goes out for each “Your turn” and at the end of a run (Settings →
 Notifications: three boxes, including the Output node's).

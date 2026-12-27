@@ -41,6 +41,10 @@ belongs in the guide (`docs/guide.*.md`).
 
 ### Changed
 
+- **Pipelines: finished runs sit under their pipeline.** The “Finished” section is gone: the “N finished” chip on a
+  pipeline's line unfolds its last ten runs, and “History” at the top of the list opens them all.
+- **Pipelines: an action shows at the click.** Answering a “Your turn”, stopping a run or launching one changes the
+  screen at once, without waiting for the server; if it refuses, the screen goes back and says why.
 - **Team sessions: a teammate's session can no longer be driven from your machine.** Its card no longer offers
   to run it, send a follow-up, approve its plan, push, open or merge its merge request, or edit it — and the server
   refuses those actions. You read it, write in its thread, ask your AI, put it away, copy it or take it over.
